@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Iodine.Signals</RootNamespace>
+    <!-- Built for .NET 10 and .NET 11: on .NET 11 the framework's unions implement the runtime's own
+         IUnion. (Directory.Build.props sets a single TargetFramework, which would otherwise win.) -->
+    <TargetFramework></TargetFramework>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Iodine.Core/Iodine.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/UnionPolyfill.cs" Link="UnionPolyfill.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Iodine.Tests" />
+    <InternalsVisibleTo Include="Iodine.Bench" />
+  </ItemGroup>
+</Project>

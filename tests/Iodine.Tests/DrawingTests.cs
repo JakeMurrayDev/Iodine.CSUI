@@ -1,0 +1,726 @@
+using System.Numerics;
+using System.Runtime.ExceptionServices;
+using Iodine.Signals;
+using static Iodine.Signals.UI;
+
+namespace Iodine.Tests;
+
+/// <summary>
+/// Drawing beyond boxes and text: opacity, transforms, overlays, clipping, gradients, images, paths and SVG,
+/// scrollbars and scrolling. The CPU tests check the kept scene and input; the GPU tests check pixels.
+/// Each CPU test runs on a thread of its own with manual time.
+/// </summary>
+public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
+{
+    static readonly TimeSpan Ms = TimeSpan.FromMilliseconds(1);
+    static readonly Rgba Red = new(1, 0, 0, 1), Green = new(0, 1, 0, 1), Blue = new(0, 0, 1, 1), White = new(1, 1, 1, 1);
+
+    static void Run(Action<Dispatcher> body)
+    {
+        ExceptionDispatchInfo? error = null;
+        var t = new Thread(() =>
+        {
+            try
+            {
+                var d = Dispatcher.Current;
+                d.UseManualTime();
+                body(d);
+            }
+            catch (Exception e) { error = ExceptionDispatchInfo.Capture(e); }
+        }, 16 << 20);
+        t.Start();
+        t.Join();
+        error?.Throw();
+    }
+
+    static WindowHostTests.RecordingHost NewHost() => new(TextSystem.CreateDefault());
+
+    static void Click(SignalWindow w, Point p)
+    {
+        w.Dispatch(new MouseDownEvent(p, MouseButton.Left));
+        w.Dispatch(new MouseUpEvent(p, MouseButton.Left));
+    }
+
+    // ---------------------------------------------------------------- opacity and transforms
+
+    [Fact]
+    public void A_bound_opacity_fades_by_rewriting_its_layer_without_a_repaint() => Run(d =>
+    {
+        var opacity = Signal(1f);
+        Node card = default, label = default;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(
+            card = Div().W(200).H(100).Bg(White).Opacity(() => opacity.Value)
+                .Child(label = Div().W(50).H(20).Bg(Red))));
+        w.Draw();
+        int version = w.Scene.Version;
+        Assert.True(w.Scene.LayerCount > 1);
+        int layer = (int)w.Scene.Quad(w.Scene.QuadCount - 1).Layer;
+        Assert.True(layer > 0);
+
+        opacity.Value = 0.25f;
+        Assert.True(w.IsDirty);
+        w.Draw();
+        Assert.Equal(version, w.Scene.Version);           // restyled in place: nothing walked or sorted
+        Assert.Equal(0.25f, w.Scene.LayerOpacity(layer));
+        Assert.Equal(0.25f, w.Scene.Layers[layer].Opacity);
+
+        w.InvalidatePaint();                               // a repaint draws the same thing
+        w.Draw();
+        Assert.Equal(0.25f, w.Scene.LayerOpacity((int)w.Scene.Quad(w.Scene.QuadCount - 1).Layer));
+    });
+
+    [Fact]
+    public void A_fixed_opacity_change_repaints_once_to_add_its_layer() => Run(d =>
+    {
+        Node box = default;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(box = Div().W(100).H(100).Bg(Red)));
+        w.Draw();
+        Assert.Equal(1, w.Scene.LayerCount);
+        box.Opacity(0.5f);
+        int version = w.Scene.Version;
+        w.Draw();
+        Assert.NotEqual(version, w.Scene.Version);
+        Assert.Equal(2, w.Scene.LayerCount);
+        Assert.Equal(0.5f, w.Scene.LayerOpacity(1));
+    });
+
+    [Fact]
+    public void A_transformed_node_is_hit_where_it_is_drawn_not_where_layout_put_it() => Run(d =>
+    {
+        int scaled = 0, moved = 0;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull()
+            .Child(Div().Absolute().Left(100).Top(100).W(40).H(40).Bg(Red).Transform(Transform.Scale(2)).OnClick(_ => scaled++))
+            .Child(Div().Absolute().Left(400).Top(100).W(40).H(40).Bg(Blue).Transform(Transform.Translate(200, 0)).OnClick(_ => moved++)));
+        w.Draw();
+        Click(w, new Point(85, 85));       // outside its layout box, inside it scaled about its centre
+        Assert.Equal(1, scaled);
+        Click(w, new Point(410, 110));     // where layout put it: nothing is drawn there now
+        Assert.Equal(0, moved);
+        Click(w, new Point(610, 110));
+        Assert.Equal(1, moved);
+    });
+
+    [Fact]
+    public void A_rotated_box_is_hit_on_its_turned_shape() => Run(d =>
+    {
+        int hits = 0;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull()
+            .Child(Div().Absolute().Left(100).Top(190).W(200).H(20).Bg(Red).Transform(Transform.Rotate(90)).OnClick(_ => hits++)));
+        w.Draw();
+        Click(w, new Point(110, 200));     // the left end of the unturned bar: now empty
+        Assert.Equal(0, hits);
+        Click(w, new Point(200, 120));     // the top end of the turned bar
+        Assert.Equal(1, hits);
+    });
+
+    [Fact]
+    public void The_pointer_goes_to_the_topmost_node_and_its_ancestors_not_to_what_it_covers() => Run(d =>
+    {
+        // A click goes to the innermost clickable node on the path; the path holds only the topmost node and
+        // its ancestors, so a node drawn over another takes the click even where the other is "deeper".
+        var log = new List<string>();
+        var hovered = new List<string>();
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().OnClick(_ => log.Add("root"))
+            .Child(Div().Absolute().Left(0).Top(0).W(100).H(100).OnClick(_ => log.Add("under")).OnHover(h => { if (h) hovered.Add("under"); }))
+            .Child(Div().Absolute().Left(50).Top(50).W(100).H(100).OnClick(_ => log.Add("over")).OnHover(h => { if (h) hovered.Add("over"); })
+                .Child(Div().W(20).H(20).OnClick(_ => log.Add("inner")))));
+        w.Draw();
+        Click(w, new Point(60, 60));
+        Assert.Equal(["inner"], log);
+        Click(w, new Point(85, 85));       // in both squares: the one drawn on top
+        Assert.Equal(["inner", "over"], log);
+        Click(w, new Point(25, 25));
+        Assert.Equal(["inner", "over", "under"], log);
+        hovered.Clear();
+        w.Dispatch(new MouseMoveEvent(new Point(90, 90)));
+        Assert.Equal(["over"], hovered);
+    });
+
+    // ---------------------------------------------------------------- overlays and clipping
+
+    [Fact]
+    public void An_overlay_draws_last_outside_its_clips_and_is_hit_first() => Run(d =>
+    {
+        var log = new List<string>();
+        Node menu = default;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull()
+            .Child(Div().W(100).H(100).OverflowHidden().Opacity(0.5f)
+                .Child(menu = Div().Absolute().Left(60).Top(10).W(200).H(150).Bg(Green).Overlay().OnClick(_ => log.Add("menu"))))
+            .Child(Div().W(300).H(300).Bg(Blue).OnClick(_ => log.Add("page"))));
+        w.Draw();
+        var s = w.Scene;
+        var last = s.SortedQuads[s.QuadCount - 1];
+        Assert.Equal(Green, last.Background);                  // above the page drawn after it
+        Assert.Equal(0u, last.Layer);                          // not faded with its parent
+        Assert.True(last.ContentMask.Right >= 260 * 2);        // not clipped by its parent
+        Click(w, new Point(150, 130));
+        Assert.Equal(["menu"], log);                           // the page under it is not hit
+    });
+
+    [Fact]
+    public void An_overlay_past_the_window_edge_is_moved_inside_it() => Run(d =>
+    {
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull()
+            .Child(Div().Absolute().Left(1200).Top(780).W(200).H(100).Bg(Green).Overlay()));
+        w.Draw();
+        var q = w.Scene.SortedQuads[w.Scene.QuadCount - 1];
+        Assert.Equal(new Bounds((1280 - 200) * 2, (800 - 100) * 2, 400, 200), q.Bounds);
+    });
+
+    [Fact]
+    public void A_rounded_container_clips_what_it_holds_to_its_corners() => Run(d =>
+    {
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull()
+            .Child(Div().W(100).H(100).Rounded(20).OverflowHidden().Child(Div().SizeFull().Bg(Red))));
+        w.Draw();
+        Assert.Equal(2, w.Scene.ClipCount);
+        var child = w.Scene.SortedQuads[w.Scene.QuadCount - 1];
+        Assert.NotEqual(0u, child.Layer);
+        var layer = w.Scene.Layers[child.Layer];
+        Assert.Equal(1u, layer.Clip);
+        Assert.Equal(new Corners(40, 40, 40, 40), w.Scene.Clips[1].Radii);
+    });
+
+    // ---------------------------------------------------------------- scrollbars and scrolling
+
+    static Node List(int rows, out Node[] items, int rowHeight = 30)
+    {
+        var made = new Node[rows];
+        var list = Div().W(400).H(300).OverflowYScroll();
+        for (int i = 0; i < rows; i++) list.Child(made[i] = Div().H(rowHeight).FlexNone().Bg(i % 2 == 0 ? Red : Blue));
+        items = made;
+        return list;
+    }
+
+    [Fact]
+    public void Scrollbars_show_while_scrolling_then_fade_by_restyling_and_let_the_window_sleep() => Run(d =>
+    {
+        IdleTrim.Delay = Timeout.InfiniteTimeSpan;   // its one wake is tested on its own (TrimTests)
+        var host = NewHost();
+        Node list = default;
+        Node[] rows = [];
+        var w = SignalWindow.Mount(host, () => Div().SizeFull().Child(list = List(100, out rows)));
+        w.Draw();
+        bool IsThumb(QuadPrim q) => q.CornerRadii.TopLeft == 6;
+        Rgba Thumb() => w.Scene.SortedQuads[..w.Scene.QuadCount].ToArray().Last(IsThumb).Background;
+        Assert.DoesNotContain(w.Scene.SortedQuads[..w.Scene.QuadCount], IsThumb);   // none until it first scrolls
+
+        w.Dispatch(new ScrollWheelEvent(new Point(100, 100), new Point(0, -60), Precise: true));
+        w.Draw();
+        Assert.Equal(60, list.ScrollOffset.Y);
+        Assert.Equal(w.ScrollbarColor, Thumb());
+
+        int version = w.Scene.Version;
+        d.AdvanceTime(1000 * Ms);                                 // past the linger: fading
+        d.RunDue();
+        Assert.True(w.IsDirty);
+        w.Draw();
+        Assert.Equal(version, w.Scene.Version);                   // a restyle, not a repaint
+        Assert.InRange(Thumb().A, 0.01f, w.ScrollbarColor.A - 0.01f);
+        d.AdvanceTime(300 * Ms);
+        w.Draw();
+        Assert.Equal(0, Thumb().A);
+        Assert.Equal(version, w.Scene.Version);
+        Assert.False(w.IsDirty);
+        Assert.Equal(0, d.TimerCount);                            // nothing left to wake it
+    });
+
+    [Fact]
+    public void Dragging_a_thumb_scrolls_in_proportion_and_a_press_on_the_track_pages() => Run(d =>
+    {
+        Node list = default;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(list = List(100, out _)));
+        w.Draw();
+        w.Dispatch(new ScrollWheelEvent(new Point(100, 100), new Point(0, -1), Precise: true));
+        w.Draw();
+        // The thumb: 6 px wide at the right, inset 2; the track is 296 tall; content 3000 in a 300 view.
+        float x = 400 - 2 - 3;
+        w.Dispatch(new MouseDownEvent(new Point(x, 10), MouseButton.Left));
+        w.Dispatch(new MouseMoveEvent(new Point(x, 10 + 133)));
+        w.Dispatch(new MouseUpEvent(new Point(x, 10 + 133), MouseButton.Left));
+        w.Draw();
+        float thumb = MathF.Max(24, 296 * 300 / 3000f);
+        // Grabbed 1 px of travel below the top (it had scrolled 1 px), moved 133: the thumb's travel maps to 2700.
+        Assert.Equal(133 / (296 - thumb) * 2700 + 1, list.ScrollOffset.Y, 0.5f);
+
+        float before = list.ScrollOffset.Y;
+        w.Dispatch(new MouseDownEvent(new Point(x, 290), MouseButton.Left));   // below the thumb: a page down
+        w.Dispatch(new MouseUpEvent(new Point(x, 290), MouseButton.Left));
+        for (int i = 0; i < 20; i++) { d.AdvanceTime(16 * Ms); w.Draw(); }
+        Assert.Equal(before + 270, list.ScrollOffset.Y, 0.5f);
+    });
+
+    [Fact]
+    public void A_wheel_notch_glides_and_quick_notches_add_up() => Run(d =>
+    {
+        Node list = default;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(list = List(100, out _)));
+        w.Draw();
+        w.Dispatch(new ScrollWheelEvent(new Point(100, 100), new Point(0, -100)));
+        w.Draw();
+        Assert.Equal(0, list.ScrollOffset.Y);                      // eased from where it was
+        d.AdvanceTime(40 * Ms);
+        w.Draw();
+        float partway = list.ScrollOffset.Y;
+        Assert.InRange(partway, 1, 99);
+        w.Dispatch(new ScrollWheelEvent(new Point(100, 100), new Point(0, -100)));   // a second notch on the way
+        for (int i = 0; i < 20; i++) { d.AdvanceTime(16 * Ms); w.Draw(); }
+        Assert.Equal(200, list.ScrollOffset.Y);
+        Assert.False(w.IsDirty);
+    });
+
+    [Fact]
+    public void A_drag_scroll_view_follows_the_pointer_and_coasts_after_a_fling() => Run(d =>
+    {
+        int clicks = 0;
+        Node list = default;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(list = List(200, out _).DragScroll().OnClick(_ => clicks++)));
+        w.Draw();
+        float y = 280;
+        w.Dispatch(new MouseDownEvent(new Point(100, y), MouseButton.Left));
+        for (int i = 0; i < 8; i++)
+        {
+            d.AdvanceTime(10 * Ms);
+            y -= 20;
+            w.Dispatch(new MouseMoveEvent(new Point(100, y)));
+        }
+        Assert.Equal(160, list.ScrollOffset.Y);                    // follows the pointer exactly
+        w.Dispatch(new MouseUpEvent(new Point(100, y), MouseButton.Left));
+        Assert.Equal(0, clicks);                                   // a drag is not a click
+        float released = list.ScrollOffset.Y;
+        for (int i = 0; i < 120; i++) { d.AdvanceTime(16 * Ms); w.Draw(); }
+        float coasted = list.ScrollOffset.Y - released;
+        // At 2000 px/s, slowing by e every 0.325 s: about 650 px more before it stops.
+        Assert.InRange(coasted, 550, 700);
+        Assert.False(w.IsDirty);
+
+        // A press stops a coasting list where it is.
+        w.Dispatch(new MouseDownEvent(new Point(100, 200), MouseButton.Left));
+        for (int i = 0; i < 4; i++) { d.AdvanceTime(10 * Ms); w.Dispatch(new MouseMoveEvent(new Point(100, 200 - 30 * (i + 1)))); }
+        w.Dispatch(new MouseUpEvent(new Point(100, 80), MouseButton.Left));
+        w.Draw();
+        float flung = list.ScrollOffset.Y;
+        d.AdvanceTime(16 * Ms);
+        w.Draw();
+        Assert.True(list.ScrollOffset.Y > flung);
+        w.Dispatch(new MouseDownEvent(new Point(100, 200), MouseButton.Left));
+        float stopped = list.ScrollOffset.Y;
+        d.AdvanceTime(16 * Ms);
+        w.Draw();
+        Assert.Equal(stopped, list.ScrollOffset.Y);
+    });
+
+    [Fact]
+    public void Scroll_into_view_shows_a_node_by_its_alignment() => Run(d =>
+    {
+        Node list = default;
+        Node[] rows = [];
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(list = List(100, out rows)));
+        w.Draw();
+        rows[50].ScrollIntoView();
+        w.Draw();
+        Assert.Equal(51 * 30 - 300, list.ScrollOffset.Y);          // nearest from above: its bottom at the view's
+        rows[45].ScrollIntoView();
+        w.Draw();
+        Assert.Equal(51 * 30 - 300, list.ScrollOffset.Y);          // already shows: no move
+        rows[10].ScrollIntoView();
+        w.Draw();
+        Assert.Equal(10 * 30, list.ScrollOffset.Y);                // nearest from below: its top at the view's
+        rows[50].ScrollIntoView(ScrollAlign.Center);
+        w.Draw();
+        Assert.Equal(50 * 30 + 15 - 150, list.ScrollOffset.Y);
+        rows[99].ScrollIntoView(ScrollAlign.Start);
+        w.Draw();
+        Assert.Equal(2700, list.ScrollOffset.Y);                   // as far as it goes
+        rows[0].ScrollIntoView(ScrollAlign.End, animate: true);
+        w.Draw();
+        Assert.Equal(2700, list.ScrollOffset.Y);
+        for (int i = 0; i < 30; i++) { d.AdvanceTime(16 * Ms); w.Draw(); }
+        Assert.Equal(0, list.ScrollOffset.Y);
+    });
+
+    [Fact]
+    public void Tab_scrolls_the_node_it_focuses_into_view() => Run(d =>
+    {
+        Node list = default;
+        var fields = new Node[20];
+        var w = SignalWindow.Mount(NewHost(), () =>
+        {
+            list = Div().W(400).H(200).OverflowYScroll();
+            for (int i = 0; i < fields.Length; i++) list.Child(fields[i] = Div().H(40).FlexNone().Focusable());
+            return Div().SizeFull().Child(list);
+        });
+        w.Draw();
+        for (int i = 0; i < 6; i++) w.Dispatch(new KeyDownEvent(Key.Tab));
+        w.Draw();
+        Assert.True(fields[5].IsFocused);
+        Assert.Equal(6 * 40 - 200, list.ScrollOffset.Y);
+    });
+
+    // ---------------------------------------------------------------- content
+
+    static ImageData Checker()
+    {
+        // Red, green / blue, white.
+        byte[] px = [255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255];
+        return ImageData.FromRgba(2, 2, px, premultiplied: true);
+    }
+
+    [Fact]
+    public void An_image_sizes_its_box_by_its_natural_size_and_keeps_its_shape_when_narrowed() => Run(d =>
+    {
+        var wide = ImageData.FromRgba(200, 100, new byte[200 * 100 * 4], premultiplied: true);
+        Node natural = default, retina = default, narrow = default;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().ItemsStart()
+            .Child(natural = Image(wide))
+            .Child(retina = Image(wide, pixelScale: 2))
+            .Child(Div().W(100).Child(narrow = Image(wide))));
+        w.Draw();
+        Assert.Equal((200f, 100f), (natural.Layout.Width, natural.Layout.Height));
+        Assert.Equal((100f, 50f), (retina.Layout.Width, retina.Layout.Height));
+        Assert.Equal((100f, 50f), (narrow.Layout.Width, narrow.Layout.Height));
+        Assert.Equal(3, w.Scene.ImageCount);
+    });
+
+    [Fact]
+    public void An_image_from_a_file_loads_off_the_thread_then_lays_out() => Run(d =>
+    {
+        var dir = Directory.CreateTempSubdirectory("iodine-image-");
+        try
+        {
+            var file = Path.Combine(dir.FullName, "checker.png");
+            Png.Write(file, 4, 2, new byte[4 * 2 * 4]);
+            Node img = default;
+            var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().ItemsStart().Child(img = Image(file)));
+            w.Draw();
+            Assert.Equal(0, img.Layout.Width);
+            var until = DateTime.UtcNow.AddSeconds(10);
+            while (!d.HasPosted && DateTime.UtcNow < until) Thread.Sleep(1);
+            d.RunDue();
+            Assert.True(w.IsDirty);
+            w.Draw();
+            Assert.Equal((4f, 2f), (img.Layout.Width, img.Layout.Height));
+            Assert.Equal(1, w.Scene.ImageCount);
+        }
+        finally { dir.Delete(recursive: true); }
+    });
+
+    [Fact]
+    public void Covering_a_box_clips_the_image_to_it() => Run(d =>
+    {
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull()
+            .Child(Image(Checker(), ImageFit.Cover).W(100).H(50)));
+        w.Draw();
+        Assert.Equal(2, w.Scene.ClipCount);
+        var s = w.Scene.SortedImages[0];
+        Assert.Equal(new Bounds(0, -50, 200, 200), s.Bounds);
+    });
+
+    [Fact]
+    public void Image_pages_let_go_of_the_images_drawn_longest_ago_when_over_budget()
+    {
+        var pages = new ImagePages { Budget = 1 << 20 };
+        var a = ImageData.FromRgba(300, 300, new byte[300 * 300 * 4], true);
+        var b = ImageData.FromRgba(300, 300, new byte[300 * 300 * 4], true);
+        var c = ImageData.FromRgba(300, 300, new byte[300 * 300 * 4], true);
+        var sa = pages.Place(a); pages.EndFrame();
+        var sb = pages.Place(b); pages.EndFrame();
+        var sc = pages.Place(c); pages.EndFrame();
+        Assert.False(pages.HasPage(sa.Page));
+        Assert.True(pages.HasPage(sb.Page) && pages.HasPage(sc.Page));
+        Assert.True(pages.Bytes <= pages.Budget);
+
+        var small = ImageData.FromRgba(16, 16, new byte[16 * 16 * 4], true);
+        var s1 = pages.Place(small);
+        Assert.Equal(s1, pages.Place(small));                      // placed once, however often drawn
+    }
+
+    [Fact]
+    public void Paths_parse_and_rasterize_once_per_transform()
+    {
+        var path = VectorPath.Parse("M0 0 L10 0 L10 10 Z m 20 0 h 5 v 5 h -5 z");
+        Assert.Equal(new Bounds(0, 0, 25, 10), path.Bounds);
+        var arc = new PathBuilder().MoveTo(0, 0).ArcTo(10, 10, 0, false, true, 20, 0).ToPath();
+        Assert.InRange(arc.Bounds.Height, 9.5f, 10.5f);
+
+        var text = TextSystem.CreateDefault();
+        var scene = new Scene();
+        scene.Begin(new Size(200, 200));
+        text.Paths.Paint(scene, path, Matrix3x2.Identity, Red, Bounds.Infinite);
+        int tiles = text.Paths.TileCount;
+        text.Paths.Paint(scene, path, Matrix3x2.CreateTranslation(50, 50), Red, Bounds.Infinite);
+        Assert.Equal(tiles, text.Paths.TileCount);                // moved by whole pixels: the same tile
+        text.Paths.Paint(scene, path, Matrix3x2.CreateScale(2), Red, Bounds.Infinite);
+        Assert.Equal(tiles + 1, text.Paths.TileCount);
+        text.Paths.Paint(scene, path, Matrix3x2.Identity, Red, Bounds.Infinite, stroke: new StrokeStyle(2, LineCap.Round, LineJoin.Round));
+        Assert.Equal(tiles + 2, text.Paths.TileCount);
+        Assert.Equal(4, scene.SpriteCount);
+    }
+
+    [Fact]
+    public void Equal_paths_share_coverage_and_a_large_one_is_cut_into_pieces()
+    {
+        var text = TextSystem.CreateDefault();
+        var scene = new Scene();
+        scene.Begin(new Size(2000, 2000));
+        text.Paths.Paint(scene, VectorPath.Parse("M0 0 H10 V10 Z"), Matrix3x2.Identity, Red, Bounds.Infinite);
+        text.Paths.Paint(scene, VectorPath.Parse("M0 0 H10 V10 Z"), Matrix3x2.Identity, Red, Bounds.Infinite);
+        Assert.Equal(1, text.Paths.TileCount);                     // built twice, rasterized once
+
+        int sprites = scene.SpriteCount;
+        var big = new PathBuilder().AddRect(new Bounds(0, 0, 600, 600)).ToPath();
+        text.Paths.Paint(scene, big, Matrix3x2.Identity, Red, Bounds.Infinite);
+        Assert.Equal(sprites + 9, scene.SpriteCount);              // 3 × 3 pieces of at most 256 px
+        scene.Finish();
+        float area = 0;
+        for (int i = 0; i < scene.SpriteCount; i++) if (scene.SortedSprites[i].Bounds.Width > 20) area += scene.SortedSprites[i].Bounds.Width * scene.SortedSprites[i].Bounds.Height;
+        Assert.InRange(area, 600 * 600, 602 * 602);
+    }
+
+    [Fact]
+    public void Coverage_filled_in_pieces_matches_coverage_filled_whole()
+    {
+        // A zigzag with steep and shallow edges crossing every piece's sides, filled and stroked.
+        var r = new Iodine.Typography.GlyphRasterizer();
+        var rng = new Random(3);
+        r.BeginPath();
+        r.PathMoveTo(3, 300);
+        for (int x = 3; x < 700; x += 17) r.PathLineTo(x, 20 + (float)rng.NextDouble() * 260);
+        r.PathLineTo(700, 300);
+        r.PathClose();
+        r.PathMoveTo(100.5f, 100.25f); r.PathLineTo(600.75f, 150.5f); r.PathLineTo(350.2f, 290.9f); r.PathClose();
+        Assert.True(r.Finish());
+        int w = r.Width, h = r.Height;
+        foreach (bool evenOdd in (ReadOnlySpan<bool>)[false, true])
+        {
+            var whole = new byte[w * h];
+            r.Fill(whole, r.Left, r.Top, w, h, evenOdd);
+            const int P = 100;
+            for (int py = 0; py < h; py += P)
+            for (int px = 0; px < w; px += P)
+            {
+                int pw = Math.Min(P, w - px), ph = Math.Min(P, h - py);
+                var piece = new byte[pw * ph];
+                r.Fill(piece, r.Left + px, r.Top + py, pw, ph, evenOdd);
+                for (int y = 0; y < ph; y++)
+                for (int x = 0; x < pw; x++)
+                {
+                    int expected = whole[(py + y) * w + px + x], actual = piece[y * pw + x];
+                    Assert.True(Math.Abs(expected - actual) <= 1, $"evenOdd={evenOdd} at ({px + x},{py + y}): whole {expected}, piece {actual}");
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void A_full_atlas_is_emptied_and_windows_drawn_from_it_repaint() => Run(d =>
+    {
+        // A small atlas and a canvas whose path changes every frame: it fills, empties, fills again.
+        var text = new TextSystem(atlasSize: 256);
+        var host = new WindowHostTests.RecordingHost(text);
+        var radius = Signal(10f);
+        var w = SignalWindow.Mount(host, () => Div().SizeFull()
+            .Child(Text("Hello"))
+            .Child(Canvas(() => radius.Value, (c, r) => c.Fill(new PathBuilder().AddCircle(30, 30, r).ToPath(), Red)).W(60).H(60)));
+        var other = SignalWindow.Mount(host, () => Div().SizeFull().Child(Text("Another window")));
+        w.Draw();
+        other.Draw();
+        Assert.False(other.IsDirty);
+        int version = other.Scene.Version;
+        for (int i = 0; i < 80; i++)
+        {
+            radius.Value = 10 + i % 20 + i / 20 * 0.25f;
+            w.Draw();
+            Assert.Equal(6, w.Scene.SpriteCount);                   // the circle and "Hello"'s five glyphs, always
+        }
+        Assert.True(text.Atlas.Generation > 0);
+        Assert.True(other.IsDirty);                                 // its sprites were in the emptied atlas
+        other.Draw();
+        Assert.NotEqual(version, other.Scene.Version);
+        Assert.False(other.IsDirty);
+    });
+
+    [Fact]
+    public void Svg_parses_shapes_with_their_paint_and_current_color()
+    {
+        var svg = SvgDocument.Parse("""
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="48" height="48">
+              <g fill="currentColor">
+                <circle cx="12" cy="12" r="10"/>
+                <rect x="2" y="2" width="4" height="4" fill="#ff0000" stroke="blue" stroke-width="2"/>
+              </g>
+              <path d="M4 20 L20 20" stroke="currentColor" fill="none" stroke-linecap="round"/>
+            </svg>
+            """);
+        Assert.Equal(new Bounds(0, 0, 24, 24), svg.ViewBox);
+        Assert.Equal(new Size(48, 48), svg.Size);
+        Assert.Equal(3, svg.Shapes.Count);
+        Assert.Equal(new SvgPaint(White, Current: true), svg.Shapes[0].Fill);
+        Assert.Equal(Red, svg.Shapes[1].Fill!.Value.Color);
+        Assert.Equal(2, svg.Shapes[1].StrokeStyle.Width);
+        Assert.Null(svg.Shapes[2].Fill);
+        Assert.Equal(LineCap.Round, svg.Shapes[2].StrokeStyle.Cap);
+        Assert.Equal(Green, svg.Shapes[0].Fill!.Value.Resolve(Green));
+    }
+
+    [Fact]
+    public void Svg_reading_skips_what_it_does_not_draw_and_decodes_entities()
+    {
+        var svg = SvgDocument.Parse("""
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd" [
+              <!ENTITY thing "ignored">
+            ]>
+            <!-- made by hand -->
+            <svg:svg xmlns:svg="http://www.w3.org/2000/svg" viewBox='0 0 10 10'>
+              <defs><linearGradient id="g"><stop offset="0"/></linearGradient><path d="M0 0 H5"/></defs>
+              <svg:g style="fill: #00ff00; opacity: 0.5" transform="translate(1 2)">
+                <title>A &amp; B &lt;C&gt;</title>
+                <svg:rect x="0" y="0" width="2" height="&#x33;"/>
+                <![CDATA[ <path d="M0 0"/> ]]>
+              </svg:g>
+              <circle cx="5" cy="5" r="1" fill="red"></circle>
+            </svg:svg>
+            """);
+        Assert.Equal(2, svg.Shapes.Count);
+        var rect = svg.Shapes[0];
+        Assert.Equal(new Bounds(1, 2, 2, 3), rect.Path.Bounds);       // translated; the height an entity
+        Assert.Equal(new Rgba(0, 1, 0, 0.5f), rect.Fill!.Value.Color);
+        Assert.Equal(Red, svg.Shapes[1].Fill!.Value.Color);
+        Assert.Throws<FormatException>(() => SvgDocument.Parse("<html><body/></html>"));
+        Assert.Throws<FormatException>(() => SvgDocument.Parse("<svg viewBox=0 0 1 1></svg>"));
+    }
+
+    // ---------------------------------------------------------------- pixels
+
+    sealed class Frame(byte[] rgba, int width)
+    {
+        public (int R, int G, int B, int A) this[int x, int y]
+        {
+            get
+            {
+                int i = (y * width + x) * 4;
+                return (rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]);
+            }
+        }
+    }
+
+    static readonly (int, int, int, int) Clear = (0x16, 0x18, 0x1D, 255);
+
+    Frame Render(Func<Node> app, int width = 200, int height = 200)
+    {
+        if (gpu.Gpu == null) Assert.Skip($"No GPU adapter: {gpu.Error}");
+        Frame? frame = null;
+        Run(_ =>
+        {
+            using var host = new HeadlessHost(gpu.Gpu, TextSystem.CreateDefault(), new Size(width, height), 1f);
+            using var w = SignalWindow.Mount(host, app);
+            w.Draw();
+            frame = new Frame(host.ReadPixels(), width);
+        });
+        return frame!;
+    }
+
+    static void Near((int R, int G, int B, int A) actual, (int R, int G, int B, int A) expected, int tolerance = 3)
+    {
+        Assert.True(Math.Abs(actual.R - expected.R) <= tolerance && Math.Abs(actual.G - expected.G) <= tolerance
+            && Math.Abs(actual.B - expected.B) <= tolerance, $"expected {expected}, got {actual}");
+    }
+
+    [Fact]
+    public void A_linear_gradient_runs_from_its_first_stop_to_its_last()
+    {
+        var f = Render(() => Div().SizeFull().Child(Div().W(200).H(20).Bg(Gradient.Linear(90, Red, Blue))));
+        Near(f[0, 10], (255, 0, 0, 255), 4);
+        Near(f[199, 10], (0, 0, 255, 255), 4);
+        Near(f[100, 10], (127, 0, 127, 255), 4);
+        Near(f[100, 30], Clear);
+    }
+
+    [Fact]
+    public void A_radial_gradient_spreads_from_its_centre()
+    {
+        var f = Render(() => Div().SizeFull().Child(Div().W(200).H(200).Bg(Gradient.Radial(White, new Rgba(0, 0, 0, 1)))));
+        Near(f[100, 100], (255, 255, 255, 255), 4);
+        Assert.True(f[150, 100].R < f[120, 100].R && f[120, 100].R < f[100, 100].R);
+        Assert.True(f[0, 0].R < 10);
+    }
+
+    [Fact]
+    public void A_rounded_clip_cuts_the_child_at_the_corner()
+    {
+        var f = Render(() => Div().SizeFull().P(10).Child(Div().W(100).H(100).Rounded(40).OverflowHidden().Child(Div().SizeFull().Bg(Red))));
+        Near(f[12, 12], Clear);
+        Near(f[60, 60], (255, 0, 0, 255));
+        Near(f[60, 11], (255, 0, 0, 255));
+        Near(f[108, 108], Clear);
+    }
+
+    [Fact]
+    public void Opacity_fades_a_node_and_its_children_together()
+    {
+        var f = Render(() => Div().SizeFull()
+            .Child(Div().W(100).H(100).Opacity(0.5f).Child(Div().SizeFull().Bg(White))));
+        var expected = ((255 + 0x16) / 2, (255 + 0x18) / 2, (255 + 0x1D) / 2, 255);
+        Near(f[50, 50], expected, 2);
+        Near(f[150, 50], Clear);
+    }
+
+    [Fact]
+    public void A_turned_bar_draws_turned()
+    {
+        var f = Render(() => Div().SizeFull()
+            .Child(Div().Absolute().Left(20).Top(90).W(160).H(20).Bg(Red).Transform(Transform.Rotate(90))));
+        Near(f[100, 30], (255, 0, 0, 255));
+        Near(f[30, 100], Clear);
+    }
+
+    [Fact]
+    public void An_image_draws_its_texels_stretched_over_its_box()
+    {
+        var img = Checker();
+        var f = Render(() => Div().SizeFull().Child(Image(img, ImageFit.Fill).W(100).H(100)));
+        // Away from the middle, where bilinear filtering blends the four texels.
+        Near(f[20, 20], (255, 0, 0, 255), 2);
+        Near(f[80, 20], (0, 255, 0, 255), 2);
+        Near(f[20, 80], (0, 0, 255, 255), 2);
+        Near(f[80, 80], (255, 255, 255, 255), 2);
+        var middle = f[50, 50];
+        Assert.InRange(middle.R, 100, 155);
+        Near(f[150, 150], Clear);
+    }
+
+    [Fact]
+    public void A_canvas_fills_and_strokes_paths()
+    {
+        var triangle = VectorPath.Parse("M10 10 L90 10 L10 90 Z");
+        var line = VectorPath.Parse("M110 50 L190 50");
+        var f = Render(() => Div().SizeFull().Child(Canvas(c =>
+        {
+            c.Fill(triangle, Red);
+            c.Stroke(line, new StrokeStyle(10), Green);
+        }).SizeFull()));
+        Near(f[25, 25], (255, 0, 0, 255));
+        Near(f[80, 80], Clear);
+        Near(f[150, 50], (0, 255, 0, 255));
+        Near(f[150, 60], Clear);
+    }
+
+    [Fact]
+    public void An_svg_icon_takes_the_text_colour()
+    {
+        var svg = SvgDocument.Parse("""<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="currentColor"/></svg>""");
+        var f = Render(() => Div().SizeFull().Child(Svg(svg).W(100).H(100).TextColor(Green)));
+        Near(f[50, 50], (0, 255, 0, 255));
+        Near(f[3, 3], Clear);
+    }
+
+    [Fact]
+    public void An_overlay_shows_outside_its_parents_clip()
+    {
+        var f = Render(() => Div().SizeFull()
+            .Child(Div().W(50).H(50).OverflowHidden()
+                .Child(Div().Absolute().Left(60).Top(0).W(40).H(40).Bg(Red).Overlay())));
+        Near(f[80, 20], (255, 0, 0, 255));
+    }
+}

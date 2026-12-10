@@ -1,0 +1,1175 @@
+using System.Numerics;
+using System.Runtime.CompilerServices;
+
+namespace Iodine.Signals;
+
+/// <summary>
+/// Hosts a retained node tree. A frame happens only when an effect marked something stale.
+/// <list type="bullet">
+/// <item>Layout runs incrementally (clean subtrees hit their layout cache) and only when something
+/// changed size, position, text or visibility.</item>
+/// <item>A repaint walks the tree into a fresh scene, skipping subtrees whose ink misses the clip.</item>
+/// <item>When only box colours changed (a bound background, a border colour, hover), the window keeps
+/// last frame's scene and restyles those quads in place: no walk, no ordering, no sort, and the GPU
+/// receives just the edited quads.</item>
+/// </list>
+/// </summary>
+public sealed partial class SignalWindow : IDisposable
+{
+    static int s_nextStamp;
+
+    readonly IRenderHost _host;
+    readonly IWindowHost? _windowHost;   // cursor and text input, when the host is a window on screen
+    CursorStyle _cursor;
+    bool _textInputSynced;
+    int _textInputTarget;                // the node text input was started for, or 0
+    Bounds _imeArea;                     // where the input method was last told the edited line is
+    float _imeCursor;
+
+    readonly Dispatcher _dispatcher = Dispatcher.Current;   // this thread's clock and timers
+
+    // The focused editor's caret, if the last repaint drew one: a quad that blinking restyles in place.
+    int _caretQuad = -1;
+    Rgba _caretColor;
+    bool _caretShown;
+    long _blinkFrom;                     // the caret shows from here for an interval, hides for one, and so on
+    long _blinkAt;                       // when the blink timer is set for
+    TimerHandle _blinkTimer;             // wakes the loop when the caret next shows or hides
+    static readonly Action s_wake = static () => { };
+    readonly UiStore _store;
+    readonly Owner _owner;
+    readonly Node _root;
+    Scene _scene = new();
+    Size _lastViewport;
+    float _lastScale;
+    int _stamp;               // this window's last repaint; nodes it drew carry it in UiRecord.PaintStamp
+    bool _repaint = true;     // scroll or hover changes that need a full repaint
+    bool _disposed;
+    readonly List<Node> _path = new();
+    readonly List<Node> _downPath = new();   // what was under the pointer at mouse-down: a click needs its node in both
+    int _downClicks;
+    Node _focused;     // gets keys and text first; default (or freed) when nothing has focus
+    Node _capture;     // a press began on it and is still held: it gets every pointer move
+
+    // Every interactive node the last repaint drew, in paint order (so outermost first), with its bounds
+    // clipped by its ancestors as drawn. Hit testing scans these rather than walking the tree: they are
+    // the nodes on screen, so a list of 10,000 rows costs only the rows in view, read in order.
+    Hitbox[] _hits = new Hitbox[64];
+    int _hitCount;
+
+    struct Hitbox
+    {
+        public Node Node;
+        public Bounds Bounds;        // logical px; in its layer's space when transformed
+        public Bounds Mask;          // logical px, in the window: what the clips around it left
+        public Matrix3x2 Inverse;    // when transformed: window device px to its layer's device px
+        public bool Transformed;
+    }
+
+    // Overlays met while painting, painted after the rest: node, parent origin, inherited text style, priority.
+    readonly List<(int Id, Point Origin, TextStyle Style, int Priority)> _deferred = new();
+    int _overlayNow;   // the overlay being painted now, which must not defer itself again
+    readonly Canvas _canvas = new();
+    List<Node> _hovered = new(), _hoveredSpare = new(), _paintHovered = new();
+    Point _mouse = new(-1, -1);
+    Point _hoverMouse = new(-1, -1);   // where hover was last worked out (by a repaint or a mouse move)
+
+    public TextSystem Text => _host.Text;
+    public FrameStats LastStats { get; private set; }
+    public Scene Scene => _scene;
+    public Node Root => _root;
+
+    /// <summary>The node with focus, or <c>default</c>.</summary>
+    public Node Focused => _focused.IsAlive ? _focused : default;
+
+    /// <summary>Whether the OS window is the active one (as last told by a <see cref="WindowFocusEvent"/>).</summary>
+    public bool IsWindowFocused { get; private set; } = true;
+
+    /// <summary>Where cut, copy and paste go: the host's clipboard if it has one, else one of the window's own.</summary>
+    public IClipboard Clipboard { get; set; }
+
+    /// <summary>
+    /// How long a text caret shows, then hides. It shows solid again after any key, click or edit. Zero
+    /// keeps it solid. A blink restyles one quad and the GPU receives just that quad.
+    /// </summary>
+    public TimeSpan CaretBlinkInterval { get; set; } = TimeSpan.FromMilliseconds(530);
+
+    bool NeedsLayout => !_store.Tree.IsLayoutValid(_root.Id);
+    bool NeedsRepaint => _repaint || (_store.Ui[_root.Id].Flags & UiFlags.PaintDirty) != 0;
+    /// <summary>Whether <see cref="Draw"/> has anything to do: something changed, the caret blinks, or something animates.</summary>
+    public bool IsDirty => Changed || Animator.Current.HasActive;
+
+    bool Changed => NeedsLayout || NeedsRepaint || _host.LogicalSize != _lastViewport || _host.ScaleFactor != _lastScale || _store.HasRestyles(_root.Id) || BlinkDue || BarsDue || AtlasStale || _store.StatesQueued;
+
+    // The atlas generation the kept scene's glyph and path sprites come from. Once the atlas is emptied (to
+    // make room, by this window or another sharing the text system), the scene must be painted again.
+    int _atlasGeneration = -1;
+    bool AtlasStale => _host.Text.AtlasGeneration != _atlasGeneration;
+
+    bool BlinkDue => _caretQuad >= 0 && CaretShows(_dispatcher.Now) != _caretShown;
+
+    /// <summary>Whether the caret is in a showing half of its blink at <paramref name="now"/>.</summary>
+    bool CaretShows(long now)
+    {
+        long period = BlinkTicks;
+        return period <= 0 || (now - _blinkFrom) / period % 2 == 0;
+    }
+
+    long BlinkTicks => (long)(CaretBlinkInterval.TotalSeconds * System.Diagnostics.Stopwatch.Frequency);
+
+    /// <summary>The caret shows solid from now: something just happened in the focused editor.</summary>
+    void ResetBlink() => _blinkFrom = _dispatcher.Now;
+
+    SignalWindow(IRenderHost host, Func<Node> app)
+    {
+        _blinkFrom = _dispatcher.Now;
+        _host = host;
+        _windowHost = host as IWindowHost;
+        _store = UiStore.Current;
+        // A window on the platform keeps the theme in step with the OS, from its first build on.
+        if (host is PlatformWindow) Themes.FollowSystem();
+        Node root = default;
+        _owner = Reactive.Root(owner =>
+        {
+            root = app();
+            return owner;
+        });
+        _store.Share(root);
+        _root = root;
+        _store.Tree.MarkDirty(root.Id);
+        _store.AddWindow(root.Id, this);
+        Clipboard = host as IClipboard ?? new LocalClipboard();
+        // A node that asked for focus while the tree was being built gets it now, if it is in this tree.
+        var pending = _store.PendingFocus;
+        if (pending.IsAlive && Contains(pending.Id))
+        {
+            _store.PendingFocus = default;
+            SetFocus(pending);
+        }
+        if (host is PlatformWindow { Accessibility: { } access }) AttachAccessibility(access);
+    }
+
+    bool Contains(int id)
+    {
+        var tree = _store.Tree;
+        int n = id;
+        for (int p = tree.Parent(n); p != 0; p = tree.Parent(p)) n = p;
+        return n == _root.Id;
+    }
+
+    /// <summary>Repaint the whole window on the next frame instead of restyling what changed.</summary>
+    public void InvalidatePaint() => _repaint = true;
+
+    /// <summary>Run the component function once and mount its tree.</summary>
+    public static SignalWindow Mount(IRenderHost host, Func<Node> app) => new(host, app);
+
+    /// <summary>
+    /// Bring the window up to date: run animations, lay out and paint or restyle what changed, and present. Returns
+    /// whether anything was drawn. A screen reader, if one is reading the window, hears of what changed.
+    /// </summary>
+    public bool Draw()
+    {
+        bool drew = DrawFrame();
+        if (_platformAccess != null && (drew || _accessDirty)) UpdatePlatformAccess();
+        return drew;
+    }
+
+    bool DrawFrame()
+    {
+        IdleTrim.Touch();
+        // Animations move first, in one batch, so this frame shows where they are now. While any still
+        // move, the host draws again next frame; then the window goes back to drawing only on change.
+        var animator = Animator.Current;
+        if (animator.HasActive)
+        {
+            animator.Tick(_dispatcher.Now);
+            if (animator.HasActive) _windowHost?.RequestFrame();
+        }
+        var vp = _host.LogicalSize;
+        // Nodes whose states or base style changed get their style now, so layout and paint see it.
+        if (_store.StatesQueued) _store.ResolveStates();
+        if (!Changed) return false;
+        var tree = _store.Tree;
+        _store.Text = _host.Text;
+        var stats = new FrameStats();
+        float scale = _host.ScaleFactor;
+        bool virtualLists = _store.VirtualLists.Count > 0;
+        if (virtualLists) UpdateVirtualLists(vp);
+        bool repaint = NeedsRepaint || NeedsLayout || vp != _lastViewport || scale != _lastScale || AtlasStale;
+        long t0 = Clock.Now, t1;
+        _store.BeginTextPass();
+        try
+        {
+            if (NeedsLayout || vp != _lastViewport)
+            {
+                if (vp != _lastViewport) tree.MarkDirty(_root.Id);
+                FlexLayout.Compute(tree, _root.Id, vp);
+                // Virtual lists learn their rows' real heights from layout; where those differ from what
+                // was assumed, the lists move their rows (and maybe make more) and are laid out again.
+                for (int pass = 0; virtualLists && pass < 3 && MeasureVirtualLists(); pass++)
+                {
+                    _store.BeginTextPass();
+                    UpdateVirtualLists(vp);
+                    FlexLayout.Compute(tree, _root.Id, vp);
+                }
+                _lastViewport = vp;
+            }
+            t1 = Clock.Now;
+            if (!repaint && _mouse != _hoverMouse)
+            {
+                // A repaint works hover out afresh from the pointer; a restyled frame must too (a click moves
+                // the pointer without a mouse move). Handlers don't fire for this, as they don't on repaint.
+                UpdateHover(fireHandlers: false);
+                if (_store.StatesQueued)
+                {
+                    // Hover restyled a node with state styles: one that moves things is laid out now.
+                    _store.ResolveStates();
+                    if (NeedsLayout) FlexLayout.Compute(tree, _root.Id, vp);
+                }
+                repaint = NeedsRepaint || NeedsLayout;
+            }
+            if (_scrollRequests.Count > 0 && ScrollRequested()) repaint = true;
+            if (_dndPreview.IsAlive && !tree.IsLayoutValid(_dndPreview.Id)) { LayoutPreview(vp); repaint = true; }
+            if (!repaint) repaint = !Restyle(scale);
+            if (!repaint) UpdateBars();
+            if (!repaint && _caretQuad >= 0)
+            {
+                bool show = CaretShows(_dispatcher.Now);
+                if (show != _caretShown)
+                {
+                    var q = _scene.Quad(_caretQuad);
+                    q.Background = show ? _caretColor : default;
+                    _scene.RestyleQuad(_caretQuad, q);
+                    _caretShown = show;
+                }
+            }
+            if (repaint)
+            {
+                _lastScale = scale;
+                for (int pass = 0; ; pass++)
+                {
+                    int generation = _host.Text.AtlasGeneration;
+                    Paint(vp, scale);
+                    if (_host.Text.AtlasGeneration == generation)
+                    {
+                        _atlasGeneration = generation;
+                        break;
+                    }
+                    // The atlas filled and was emptied while painting: sprites drawn before then are gone, so
+                    // paint again into the emptied atlas. A frame that cannot fit even then is too much for it.
+                    if (pass == 1) throw new InvalidOperationException("One frame's glyphs and paths do not fit in the atlas.");
+                }
+                (_hovered, _paintHovered) = (_paintHovered, _hovered);
+                _hoverMouse = _mouse;
+                SettleHover(scale);
+            }
+            _store.ClearRestyles(_root.Id);
+        }
+        finally { _store.EndTextPass(); }
+        long t2 = Clock.Now;
+        _repaint = false;
+        _store.Ui[_root.Id].Flags &= ~UiFlags.PaintDirty;
+        _host.Text.EndFrame();
+        AskForNextBlink();
+
+        stats.LayoutMs = Clock.Between(t0, t1);
+        stats.PaintMs = Clock.Between(t1, t2);
+        var gpu = _host.Present(_scene);
+        stats.GpuEncodeMs = gpu.EncodeMs;
+        stats.GpuWaitMs = gpu.GpuWaitMs;
+        stats.DrawCalls = gpu.DrawCalls;
+        stats.UploadedBytes = gpu.UploadedBytes;
+        stats.Quads = _scene.QuadCount;
+        stats.Sprites = _scene.SpriteCount;
+        stats.Shadows = _scene.ShadowCount;
+        LastStats = stats;
+        if (repaint) UpdateCursor();
+        // Text input follows focus; the first frame settles it for whatever had focus at mount.
+        if (!_textInputSynced) UpdateTextInput();
+        return true;
+    }
+
+    void Paint(Size vp, float scale)
+    {
+        _stamp = Interlocked.Increment(ref s_nextStamp);
+        _caretQuad = -1;
+        _scene.Begin(vp * scale);
+        _paintHovered.Clear();
+        _hitCount = 0;
+        _deferred.Clear();
+        BeginBars();
+        var window = new Bounds(0, 0, vp.Width * scale, vp.Height * scale);
+        PaintNode(_root.Id, Point.Zero, window, TextStyle.Default, scale);
+        PaintOverlays(window, scale);
+        PaintPreview(window, scale);
+        PaintInspector(window, scale);
+        EndBars();
+        _scene.Finish();
+    }
+
+    /// <summary>
+    /// Restyle queued boxes in last frame's scene. Returns false if one needs a repaint instead: it drew
+    /// no quad last frame and needs one now.
+    /// </summary>
+    bool Restyle(float scale)
+    {
+        var tree = _store.Tree;
+        foreach (var (n, root) in _store.Restyles)
+        {
+            if (root != _root.Id || !n.IsAlive) continue;
+            ref var ui = ref _store.Ui[n.Id];
+            // Not drawn by the last repaint (new, hidden, or outside the clip): the next repaint draws it as it is.
+            if (ui.PaintStamp != _stamp) continue;
+            if ((ui.Flags & UiFlags.Effects) != 0)
+            {
+                // A faded node drawn through its own layer: rewrite the layer's opacity. Without one, repaint.
+                ref var fx = ref _store.EffectsOf(n.Id);
+                if (fx.Layer > 0 && fx.LayerStamp == _stamp) _scene.SetLayerOpacity(fx.Layer, fx.Opacity);
+                else if (fx.Opacity != 1 || fx.KeepLayer) return false;
+            }
+            ref readonly var st = ref tree.StyleOf(n.Id);
+            var background = _store.BackgroundOf(in ui, in st);
+            bool hovered = (ui.Flags & UiFlags.Hovered) != 0;
+            if (ui.Quad >= 0)
+            {
+                var q = _scene.Quad(ui.Quad);
+                Painter.Fill(ref q, st, background, scale, hovered);
+                _scene.RestyleQuad(ui.Quad, q);
+            }
+            else if (ui.Quad == Painter.NoQuad && Painter.HasQuad(st, background, hovered)) return false;
+        }
+        return true;
+    }
+
+    void PaintNode(int id, Point parentOrigin, Bounds mask, TextStyle ts, float scale)
+    {
+        // Paint adds no nodes or styles, so references into the store stay valid for the whole walk.
+        var tree = _store.Tree;
+        ref readonly var st = ref tree.StyleOf(id);
+        if (st.Hidden) return;
+        ref readonly var box = ref tree.Box(id);
+        var at = new Point(parentOrigin.X + box.X, parentOrigin.Y + box.Y);
+        var b = new Bounds(at.X, at.Y, box.Width, box.Height);
+        // Opacity and a transform draw the node and what it holds through a layer of their own.
+        bool layer = false;
+        if ((_store.Ui[id].Flags & UiFlags.Effects) != 0)
+        {
+            ref var fx = ref _store.EffectsOf(id);
+            if (fx.Overlay && id != _overlayNow)
+            {
+                _deferred.Add((id, parentOrigin, ts, fx.OverlayPriority));
+                return;
+            }
+            if (fx.Opacity != 1 || fx.KeepLayer || fx.Transform.HasValue)
+            {
+                var m = fx.Transform is { } t ? t.ToDevice(b, scale) : Matrix3x2.Identity;
+                fx.Layer = _scene.PushLayer(m, fx.Opacity);
+                fx.LayerStamp = _stamp;
+                layer = true;
+            }
+        }
+        // Skip a subtree that cannot draw inside the clip. Its nodes keep an older stamp, so hit
+        // testing and restyling leave them alone until a repaint draws them.
+        if (_scene.ToWindow(tree.Ink![id].Offset(at).Scale(scale)).Intersects(mask)) PaintBox(id, in st, in box, b, mask, ts, scale);
+        if (layer) _scene.PopLayer();
+    }
+
+    void PaintBox(int id, in Style st, in LayoutBox box, Bounds b, Bounds mask, TextStyle ts, float scale)
+    {
+        var tree = _store.Tree;
+        ref var ui = ref _store.Ui[id];
+        ui.PaintStamp = _stamp;
+        // An interactive node leaves a hitbox, and hover follows it (like GPUI's hit test after prepaint).
+        bool hovered = false;
+        if (!_noHits && _store.IsInteractive(id, in st))
+        {
+            var hit = new Hitbox { Node = new Node(id, tree.Generation(id)), Mask = mask.Scale(1f / scale) };
+            if (_scene.IsTransformed)
+            {
+                Matrix3x2.Invert(_scene.LayerTransform, out hit.Inverse);
+                hit.Transformed = true;
+                hit.Bounds = b;
+            }
+            else hit.Bounds = b.Intersect(hit.Mask);
+            if (!hit.Bounds.IsEmpty && !hit.Mask.IsEmpty)
+            {
+                if (_hitCount == _hits.Length) Array.Resize(ref _hits, _hits.Length * 2);
+                _hits[_hitCount++] = hit;
+                hovered = Hit(hit, _mouse, scale);
+            }
+        }
+        if ((ui.Flags & UiFlags.StateStyled) != 0 && hovered != ((ui.Flags & UiFlags.Hovered) != 0))
+        {
+            // Content moved under a still pointer: the state style shows next frame.
+            _store.SetState(id, NodeStates.Hover, hovered);
+            _windowHost?.RequestFrame();
+        }
+        if (hovered)
+        {
+            ui.Flags |= UiFlags.Hovered;
+            _paintHovered.Add(new Node(id, tree.Generation(id)));
+        }
+        else ui.Flags &= ~UiFlags.Hovered;
+        // A box whose colour is bound or changes on hover keeps a quad even while transparent, so a
+        // change can be restyled in place instead of repainting.
+        bool own = (ui.Flags & UiFlags.OwnBackground) != 0;
+        var background = _store.BackgroundOf(in ui, in st);
+        ui.Quad = Painter.PaintBox(_scene, st, background, b, mask, scale, hovered,
+            reserve: own || st.HoverBackground.HasValue || (ui.Flags & UiFlags.StateStyled) != 0);
+        if ((ui.Flags & UiFlags.Text) != 0)
+        {
+            _store.PaintText(id, _host.Text, _scene, b.Origin, ts.Refine(st), mask, scale);
+            return;
+        }
+        if ((ui.Flags & UiFlags.Content) != 0)
+        {
+            PaintContent(id, in st, b, ts.Refine(st), mask, scale);
+            return;
+        }
+        int first = tree.FirstChild(id);
+        bool scroller = (ui.Flags & UiFlags.Scroll) != 0 && LayoutTree.IsScrollContainer(st);
+        if (first == 0 && !scroller) return;
+        var cts = ts.Refine(st);
+        var cmask = st.ClipsContent ? _scene.ToWindow(Painter.Inner(st, b).Scale(scale)).Intersect(mask) : mask;
+        // Rounded corners clip what the box holds exactly, as does any clip under a turned layer.
+        bool clip = st.ClipsContent && (!st.CornerRadii.IsZero || !_scene.IsAxisAligned);
+        if (clip) _scene.PushClip(Painter.Inner(st, b).Scale(scale), Painter.InnerRadii(st).Scale(scale));
+        var origin = b.Origin;
+        if ((ui.Flags & UiFlags.Editor) != 0) PaintField(id, in box, in st, (ui.Flags & UiFlags.Focused) != 0, origin, cmask, cts, scale);
+        else
+        {
+            if (scroller)
+            {
+                var content = tree.ContentSize(id);
+                ref var s = ref _store.ScrollRef(id);
+                s = new Point(
+                    Math.Clamp(s.X, 0, MathF.Max(0, content.Width - box.Width)),
+                    Math.Clamp(s.Y, 0, MathF.Max(0, content.Height - box.Height)));
+                origin -= s;
+            }
+            for (int c = first; c != 0; c = tree.NextSibling(c)) PaintNode(c, origin, cmask, cts, scale);
+            if (scroller) PaintBars(id, in st, b, cmask, scale);
+        }
+        if (clip) _scene.PopLayer();
+    }
+
+    /// <summary>An image, SVG drawing or canvas, in the box inside its padding and border.</summary>
+    void PaintContent(int id, in Style st, Bounds b, TextStyle ts, Bounds mask, float scale)
+    {
+        var c = _store.ContentOf(id)!;
+        var p = st.Padding;
+        var inner = Painter.Inner(st, b);
+        inner = new Bounds(inner.X + p.Left, inner.Y + p.Top, MathF.Max(0, inner.Width - p.Horizontal), MathF.Max(0, inner.Height - p.Vertical));
+        switch (c.Kind)
+        {
+            case ContentKind.Image when c.Image is { } image:
+            {
+                var dest = UiStore.Fit(inner, c.Natural, c.Fit);
+                // Rounded corners, or an image larger than its box, clip to the box.
+                bool clip = !st.CornerRadii.IsZero || !inner.Contains(dest);
+                if (clip) _scene.PushClip(inner.Scale(scale), Painter.InnerRadii(st).Scale(scale));
+                UiStore.PaintImage(_scene, _host.Text, image, dest.Scale(scale), mask, 1);
+                if (clip) _scene.PopLayer();
+                break;
+            }
+            case ContentKind.Svg when c.Svg is { } svg:
+                svg.Paint(_scene, _host.Text.Paths, UiStore.Fit(inner, c.Natural, c.Fit == ImageFit.Fill ? ImageFit.Contain : c.Fit), scale, ts.Color, mask);
+                break;
+            case ContentKind.Canvas when c.Draw is { } draw:
+            {
+                var canvas = _canvas;
+                canvas.Scene = _scene;
+                canvas.Text = _host.Text;
+                canvas.Origin = inner.Origin;
+                canvas.Scale = scale;
+                canvas.Mask = _scene.ToWindow(inner.Scale(scale)).Intersect(mask);
+                canvas.Size = inner.Size;
+                draw.Run(canvas);
+                break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Paint the overlays the walk put off, above everything, outside the clips, transforms and opacity around
+    /// them: by priority, then in the order met. One inside an overlay is met while painting that one, and follows.
+    /// </summary>
+    void PaintOverlays(Bounds window, float scale)
+    {
+        int done = 0;
+        while (done < _deferred.Count)
+        {
+            // Sort this wave by priority, keeping tree order among equals (insertion sort: a handful).
+            for (int i = done + 1; i < _deferred.Count; i++)
+            {
+                var item = _deferred[i];
+                int j = i - 1;
+                while (j >= done && _deferred[j].Priority > item.Priority) { _deferred[j + 1] = _deferred[j]; j--; }
+                _deferred[j + 1] = item;
+            }
+            int end = _deferred.Count;
+            for (; done < end; done++)
+            {
+                var (id, origin, ts, _) = _deferred[done];
+                ref readonly var box = ref _store.Tree.Box(id);
+                ref var fx = ref _store.EffectsOf(id);
+                if (fx.Snap)
+                {
+                    // Moved, not resized, to stay inside the window (the left and top edges win).
+                    var vp = _host.LogicalSize;
+                    float x = origin.X + box.X, y = origin.Y + box.Y;
+                    float dx = MathF.Max(-x, MathF.Min(0, vp.Width - (x + box.Width)));
+                    float dy = MathF.Max(-y, MathF.Min(0, vp.Height - (y + box.Height)));
+                    origin = new Point(origin.X + dx, origin.Y + dy);
+                }
+                _overlayNow = id;
+                PaintNode(id, origin, window, ts, scale);
+                _overlayNow = 0;
+            }
+        }
+        _deferred.Clear();
+    }
+
+    /// <summary>Whether <paramref name="p"/> (logical px) falls on the hitbox, through its layer's transform.</summary>
+    static bool Hit(in Hitbox h, Point p, float scale)
+    {
+        if (!h.Mask.Contains(p)) return false;
+        if (!h.Transformed) return h.Bounds.Contains(p);
+        var d = Vector2.Transform(new Vector2(p.X * scale, p.Y * scale), h.Inverse);
+        return h.Bounds.Contains(new Point(d.X / scale, d.Y / scale));
+    }
+
+    /// <summary>
+    /// Hover as painted came from each box alone; what is on top decides. A node painted hovered that is not on
+    /// the hit path (an overlay or a later sibling covers it) is unhovered, and its quad restyled.
+    /// </summary>
+    void SettleHover(float scale)
+    {
+        if (_hovered.Count == 0) return;
+        HitTest(_mouse, _path, scale);
+        for (int i = _hovered.Count - 1; i >= 0; i--)
+        {
+            var n = _hovered[i];
+            if (_path.Contains(n)) continue;
+            _hovered.RemoveAt(i);
+            if (!n.IsAlive) continue;
+            ref var ui = ref _store.Ui[n.Id];
+            ui.Flags &= ~UiFlags.Hovered;
+            if ((ui.Flags & UiFlags.StateStyled) != 0) { _store.SetState(n.Id, NodeStates.Hover, false); _windowHost?.RequestFrame(); }
+            if (ui.Quad < 0) continue;
+            ref readonly var st = ref _store.Tree.StyleOf(n.Id);
+            var q = _scene.Quad(ui.Quad);
+            Painter.Fill(ref q, st, _store.BackgroundOf(in ui, in st), scale, hovered: false);
+            _scene.RestyleQuad(ui.Quad, q);
+        }
+    }
+
+    /// <summary>
+    /// A drawn caret blinks: set a timer for when it next shows or hides, so a sleeping loop wakes then and
+    /// the frame after restyles it. One timer, moved only when the time changes.
+    /// </summary>
+    void AskForNextBlink()
+    {
+        long period = BlinkTicks;
+        if (_caretQuad < 0 || period <= 0)
+        {
+            _blinkTimer.Cancel();
+            return;
+        }
+        long now = _dispatcher.Now;
+        long next = _blinkFrom + ((now - _blinkFrom) / period + 1) * period;
+        if (next == _blinkAt && _blinkTimer.IsActive) return;
+        _blinkTimer.Cancel();
+        _blinkAt = next;
+        _blinkTimer = _dispatcher.Schedule(next, 0, s_wake);
+    }
+
+    /// <summary>
+    /// A text field or text area: its line drawn scrolled to keep the caret in view, over the selection and
+    /// under the input method's underline and the caret (each primitive draws above what it overlaps and was
+    /// inserted before it).
+    /// </summary>
+    void PaintField(int id, in LayoutBox box, in Style st, bool focused, Point origin, Bounds cmask, TextStyle cts, float scale)
+    {
+        var tree = _store.Tree;
+        ref var ed = ref _store.EditorRef(id);
+        int line = ed.Line;
+        var lineBox = tree.Box(line);
+        float caretWidth = 1f;
+        float visibleWidth = box.Width - lineBox.X - st.Padding.Right - st.BorderWidths.Right;
+        float visibleHeight = box.Height - lineBox.Y - st.Padding.Bottom - st.BorderWidths.Bottom;
+        var g = _store.LayoutEditor(id, visibleWidth, visibleHeight, caretWidth);
+        ed = ref _store.EditorRef(id);
+        var colors = ed.Colors;
+        bool selection = ed.HasSelection;
+        int lo = ed.SelectionStart, hi = ed.SelectionEnd;
+        int composeStart = ed.ComposeStart, composeEnd = ed.ComposeStart + ed.ComposeLength;
+        int markStart = composeStart + ed.ComposeMarkStart, markEnd = markStart + ed.ComposeMarkLength;
+        var text = new Point(origin.X + lineBox.X - g.ScrollX, origin.Y + lineBox.Y - g.ScrollY);
+        if (focused && selection) _store.PaintEditorRange(id, lo, hi, colors.Selection, text, _scene, cmask, scale);
+        for (int c = tree.FirstChild(id); c != 0; c = tree.NextSibling(c))
+            PaintNode(c, c == line ? new Point(origin.X - g.ScrollX, origin.Y - g.ScrollY) : origin, cmask, cts, scale);
+        if (composeStart >= 0)
+        {
+            _store.PaintEditorRange(id, composeStart, composeEnd, colors.Caret, text, _scene, cmask, scale, underline: 1);
+            if (markEnd > markStart) _store.PaintEditorRange(id, markStart, markEnd, colors.Caret, text, _scene, cmask, scale, underline: 2);
+        }
+        if (focused && IsWindowFocused && !selection)
+        {
+            bool show = CaretShows(_dispatcher.Now);
+            float cx = MathF.Round((text.X + g.CaretX) * scale);
+            _caretColor = colors.Caret;
+            _caretShown = show;
+            _caretQuad = _scene.InsertQuad(new QuadPrim
+            {
+                Bounds = new Bounds(cx, (text.Y + g.CaretY) * scale, MathF.Max(1, MathF.Round(caretWidth * scale)), g.LineHeight * scale),
+                ContentMask = cmask,
+                Background = show ? colors.Caret : default,
+            });
+        }
+        // The input method's candidate window goes under the caret's line.
+        if (focused && _textInputTarget == id && _windowHost != null)
+        {
+            var area = new Bounds(origin.X, text.Y + g.CaretY, box.Width, g.LineHeight);
+            float cursor = text.X + g.CaretX - origin.X;
+            if (area != _imeArea || cursor != _imeCursor)
+            {
+                _imeArea = area;
+                _imeCursor = cursor;
+                _windowHost.StartTextInput(area, cursor);
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- input
+
+    /// <summary>
+    /// All interactive nodes under the point, outermost first, where the last repaint drew them: the
+    /// hitboxes it left. Rows scrolled out of view, or drawn by an earlier repaint only, left none.
+    /// A node freed since is still listed; callers check each node as they reach it, since a handler
+    /// can free nodes further along the path.
+    /// </summary>
+    void HitTest(Point p, List<Node> path) => HitTest(p, path, _lastScale);
+
+    /// <summary>
+    /// The path is the topmost hitbox under the point (the last painted) and those of its ancestors under it: a
+    /// sibling or an overlay drawn over a node keeps the pointer from it.
+    /// </summary>
+    void HitTest(Point p, List<Node> path, float scale)
+    {
+        path.Clear();
+        var hits = _hits;
+        int top = -1;
+        for (int i = _hitCount - 1; i >= 0; i--)
+            if (Hit(hits[i], p, scale)) { top = i; break; }
+        if (top < 0) return;
+        var topNode = hits[top].Node;
+        bool alive = topNode.IsAlive;
+        var tree = _store.Tree;
+        for (int i = 0; i < top; i++)
+        {
+            if (!Hit(hits[i], p, scale)) continue;
+            var n = hits[i].Node;
+            if (!alive) { path.Add(n); continue; }
+            if (!n.IsAlive) continue;
+            for (int a = tree.Parent(topNode.Id); a != 0; a = tree.Parent(a))
+                if (a == n.Id) { path.Add(n); break; }
+        }
+        path.Add(topNode);
+    }
+
+    void UpdateHover(bool fireHandlers)
+    {
+        // Hover is recomputed against the bounds from the last paint. Handlers are outside code that
+        // may add or free nodes, so every step re-checks its node and never holds a store reference.
+        HitTest(_mouse, _path);
+        _hoverMouse = _mouse;
+        var tree = _store.Tree;
+        foreach (var n in _path)
+        {
+            if (!n.IsAlive) continue;
+            if ((_store.Ui[n.Id].Flags & UiFlags.Hovered) != 0) continue;
+            _store.Ui[n.Id].Flags |= UiFlags.Hovered;
+            _store.SetState(n.Id, NodeStates.Hover, true);
+            if (tree.StyleOf(n.Id).HoverBackground.HasValue) _store.InvalidateBox(n.Id);
+            if (fireHandlers && _store.HoverHandler(n.Id) is { } enter && !_store.IsDisabled(n.Id)) { _handlerNode = n; enter(true); }
+        }
+        foreach (var n in _hovered)
+        {
+            if (!n.IsAlive) continue;
+            // A path is a handful of nodes deep, so a linear search is the cheapest membership test.
+            if ((_store.Ui[n.Id].Flags & UiFlags.Hovered) == 0 || _path.Contains(n)) continue;
+            _store.Ui[n.Id].Flags &= ~UiFlags.Hovered;
+            _store.SetState(n.Id, NodeStates.Hover, false);
+            if (tree.StyleOf(n.Id).HoverBackground.HasValue) _store.InvalidateBox(n.Id);
+            if (fireHandlers && _store.HoverHandler(n.Id) is { } leave && !_store.IsDisabled(n.Id)) { _handlerNode = n; leave(false); }
+        }
+        (_hovered, _hoveredSpare) = (_hoveredSpare, _hovered);
+        _hovered.Clear();
+        _hovered.AddRange(_path);
+        UpdateCursor();
+    }
+
+    /// <summary>
+    /// The pointer's shape: from the node holding the pointer while a press is held (so dragging a selection
+    /// out of a field keeps the I-beam), else from the innermost node under it. The first node, going outward,
+    /// that sets a cursor or is a text field decides; with none, the arrow.
+    /// </summary>
+    void UpdateCursor()
+    {
+        if (_windowHost == null) return;
+        var cursor = _dndActive ? CursorStyle.Grabbing : CursorStyle.Auto;
+        if (_dndActive) { }
+        else if (_capture.IsAlive)
+        {
+            var tree = _store.Tree;
+            for (int id = _capture.Id; id != 0 && cursor == CursorStyle.Auto; id = id == _root.Id ? 0 : tree.Parent(id))
+                cursor = CursorOf(id);
+        }
+        else
+            for (int i = _hovered.Count - 1; i >= 0 && cursor == CursorStyle.Auto; i--)
+                if (_hovered[i].IsAlive) cursor = CursorOf(_hovered[i].Id);
+        if (cursor == CursorStyle.Auto) cursor = CursorStyle.Arrow;
+        if (cursor == _cursor) return;
+        _cursor = cursor;
+        _windowHost.SetCursor(cursor);
+    }
+
+    CursorStyle CursorOf(int id)
+    {
+        var c = _store.Tree.StyleOf(id).Cursor;
+        if (c != CursorStyle.Auto) return c;
+        return (_store.Ui[id].Flags & (UiFlags.Editor | UiFlags.Selectable)) != 0 ? CursorStyle.Text : CursorStyle.Auto;
+    }
+
+    /// <summary>
+    /// Text input (and an input method's composition window) is on only while what has focus takes text: a
+    /// field, or a node in the focus path with a text handler. Elsewhere keys arrive as keys alone, so an
+    /// input method doesn't open over shortcuts.
+    /// </summary>
+    void UpdateTextInput()
+    {
+        if (_windowHost == null) return;
+        // Before the first layout the target has no bounds to place the input method by: settle after the frame.
+        _textInputSynced = !NeedsLayout;
+        if (!_textInputSynced) return;
+        var tree = _store.Tree;
+        int target = 0;
+        var focused = Focused;
+        if (focused.IsAlive && (_store.Ui[focused.Id].Flags & UiFlags.Editor) != 0) target = focused.Id;
+        else
+            for (int id = focused.IsAlive ? focused.Id : _root.Id; id != 0; id = id == _root.Id ? 0 : tree.Parent(id))
+            {
+                ref var h = ref _store.InputOf(id);
+                if (!Unsafe.IsNullRef(ref h) && h.TextInput != null) { target = id; break; }
+            }
+        _textInputTarget = target;
+        if (target == 0)
+        {
+            _windowHost.StopTextInput();
+            return;
+        }
+        var at = _store.WindowOrigin(target);
+        var box = tree.Box(target);
+        _imeArea = new Bounds(at.X, at.Y, box.Width, box.Height);
+        _imeCursor = 0;
+        _windowHost.StartTextInput(_imeArea, 0);
+        // An editor's repaint then puts the area on the caret's line.
+        if ((_store.Ui[target].Flags & UiFlags.Editor) != 0) _repaint = true;
+    }
+
+    /// <summary>
+    /// Deliver input. Handlers run inside one reactive batch. Returns whether anything took the event:
+    /// a key or text handler that returned true, a field, Tab moving focus, or a pointer event over an
+    /// interactive node. An app can give keys nobody took to its own shortcuts.
+    /// </summary>
+    public bool Dispatch(InputEvent e)
+    {
+        using var _ = Reactive.BatchScope();
+        _handlerNode = default;
+        IdleTrim.Touch();
+        try { return DispatchEvent(e); }
+        catch (Exception error)
+        {
+            // A handler of a node inside an error boundary threw: the boundary shows its fallback.
+            var from = _handlerNode;
+            _handlerNode = default;
+            if (!_store.RouteHandlerError(from, error)) throw;
+            return true;
+        }
+    }
+
+    /// <summary>The node whose handler runs now, for routing its error to a boundary.</summary>
+    Node _handlerNode;
+
+    bool DispatchEvent(InputEvent e)
+    {
+        if ((_inspecting || InspectorShortcut != null) && InspectorEvent(e)) return true;
+        // InputEvent is a hand-written union: this switch calls its TryGetValue overloads and boxes nothing.
+        switch (e)
+        {
+            case MouseMoveEvent m: return OnMouseMove(m);
+            case MouseDownEvent d: return OnMouseDown(d);
+            case MouseUpEvent u: return OnMouseUp(u);
+            case ScrollWheelEvent s: return OnScroll(s);
+            case KeyDownEvent k: return OnKeyDown(k);
+            case KeyUpEvent k: return Bubble(k, static h => h.KeyUp);
+            case TextInputEvent t: return OnTextInput(t);
+            case CompositionEvent c: return OnComposition(c);
+            case PointerLeaveEvent: return OnPointerLeave();
+            case WindowFocusEvent f: return OnWindowFocus(f);
+            case FileDropEvent f: return OnFileDrop(f);
+            default: return false;
+        }
+    }
+
+    bool OnPointerLeave()
+    {
+        bool hovering = _hovered.Count > 0;
+        _mouse = new Point(-1, -1);
+        UpdateHover(fireHandlers: true);
+        return hovering;
+    }
+
+    bool OnWindowFocus(in WindowFocusEvent f)
+    {
+        IsWindowFocused = f.Focused;
+        // A caret shows only in the active window.
+        if (Focused.IsAlive && (_store.Ui[Focused.Id].Flags & UiFlags.Editor) != 0) { _repaint = true; ResetBlink(); }
+        // A press can't be held across a switch to another window: end any drag the release won't reach.
+        if (!f.Focused) { ClearPressed(); CancelDrag(); }
+        if (!f.Focused && _capture.IsAlive)
+        {
+            ReleaseTextDrag(_capture.Id);
+            _capture = default;
+            UpdateCursor();
+        }
+        return false;
+    }
+
+    bool OnMouseMove(in MouseMoveEvent m)
+    {
+        _mouse = m.Position;
+        if (BarMouseMove(m) || DndMouseMove(m) || DragMouseMove(m)) return true;
+        UpdateHover(fireHandlers: true);
+        if (_capture.IsAlive)
+        {
+            int id = _capture.Id;
+            var flags = _store.Ui[id].Flags;
+            if ((flags & UiFlags.Editor) != 0) { _store.EditorPointerMove(id, m.Position); ResetBlink(); }
+            else if ((flags & UiFlags.Selectable) != 0) _store.SelectablePointerMove(id, m.Position);
+            if (_capture.IsAlive && MouseMoveHandler(id) is { } captured && !_store.IsDisabled(id)) { _handlerNode = _capture; captured(m); }
+            return true;
+        }
+        for (int i = _path.Count - 1; i >= 0; i--)
+        {
+            var n = _path[i];
+            if (!n.IsAlive || MouseMoveHandler(n.Id) is not { } move || _store.IsDisabled(n.Id)) continue;
+            _handlerNode = n;
+            move(m);
+            return true;
+        }
+        return _path.Count > 0;
+    }
+
+    Action<MouseMoveEvent>? MouseMoveHandler(int id)
+    {
+        ref var h = ref _store.InputOf(id);
+        return Unsafe.IsNullRef(ref h) ? null : h.MouseMove;
+    }
+
+    bool OnMouseDown(in MouseDownEvent d)
+    {
+        _mouse = d.Position;
+        _keyboardFocus = false;
+        if (BarMouseDown(d)) return true;
+        HitTest(d.Position, _path);
+        _downPath.Clear();
+        _downPath.AddRange(_path);
+        _downClicks = d.ClickCount;
+        if (d.Button == MouseButton.Left)
+        {
+            // Focus goes to the innermost focusable node pressed, or nowhere.
+            Node focus = default;
+            for (int i = _path.Count - 1; i >= 0; i--)
+                if (_path[i].IsAlive && (_store.Ui[_path[i].Id].Flags & UiFlags.Focusable) != 0) { focus = _path[i]; break; }
+            SetFocus(focus);
+            // What was pressed is active until the button comes up.
+            ClearPressed();
+            foreach (var n in _path)
+                if (n.IsAlive && (_store.Ui[n.Id].Flags & UiFlags.StateStyled) != 0 && !_store.IsDisabled(n.Id))
+                {
+                    _store.SetState(n.Id, NodeStates.Active, true);
+                    _pressed.Add(n);
+                }
+            // The innermost field or pointer-move listener pressed captures the pointer until release.
+            _capture = default;
+            for (int i = _path.Count - 1; i >= 0; i--)
+            {
+                var n = _path[i];
+                if (!n.IsAlive || _store.IsDisabled(n.Id)) continue;
+                if ((_store.Ui[n.Id].Flags & UiFlags.Editor) != 0)
+                {
+                    _capture = n;
+                    _store.EditorPointerDown(n.Id, d.Position, d.ClickCount, extend: (d.Modifiers & Modifiers.Shift) != 0);
+                    ResetBlink();
+                    break;
+                }
+                if ((_store.Ui[n.Id].Flags & UiFlags.Selectable) != 0)
+                {
+                    _capture = n;
+                    _store.SelectablePointerDown(n.Id, d.Position, d.ClickCount, extend: (d.Modifiers & Modifiers.Shift) != 0);
+                    break;
+                }
+                if (MouseMoveHandler(n.Id) != null) { _capture = n; break; }
+            }
+        }
+        DragMouseDown(d);
+        DndMouseDown(d);
+        for (int i = _path.Count - 1; i >= 0; i--)
+        {
+            var n = _path[i];
+            if (n.IsAlive && _store.MouseDownHandler(n.Id) is { } down && !_store.IsDisabled(n.Id)) { _handlerNode = n; down(d); }
+        }
+        return _path.Count > 0;
+    }
+
+    bool OnMouseUp(in MouseUpEvent u)
+    {
+        _mouse = u.Position;
+        if (u.Button == MouseButton.Left) ClearPressed();
+        if (u.Button == MouseButton.Left && (BarMouseUp() || DndMouseUp(u) || DragMouseUp(u)))
+        {
+            _capture = default;
+            _downPath.Clear();
+            return true;
+        }
+        if (u.Button == MouseButton.Left)
+        {
+            if (_capture.IsAlive) ReleaseTextDrag(_capture.Id);
+            bool held = _capture.IsAlive;
+            _capture = default;
+            if (held) UpdateCursor();
+        }
+        HitTest(u.Position, _path);
+        for (int i = _path.Count - 1; i >= 0; i--)
+        {
+            var n = _path[i];
+            if (!n.IsAlive) continue;
+            var click = _store.Clicks[n.Id];
+            if (click != null && _downPath.Contains(n) && !_store.IsDisabled(n.Id))
+            {
+                _handlerNode = n;
+                click(new ClickEvent(u.Position, u.Button, u.Modifiers, _downClicks));
+                break;
+            }
+        }
+        return _path.Count > 0;
+    }
+
+    /// <summary>End a drag selecting text in a field or selectable text.</summary>
+    void ReleaseTextDrag(int id)
+    {
+        var flags = _store.Ui[id].Flags;
+        if ((flags & UiFlags.Editor) != 0) _store.EditorPointerUp(id);
+        else if ((flags & UiFlags.Selectable) != 0) _store.SelectablePointerUp(id);
+    }
+
+    bool OnKeyDown(in KeyDownEvent k)
+    {
+        if (!k.Key.IsModifier()) _keyboardFocus = true;
+        if (_dndActive && k.Key == Key.Escape)
+        {
+            CancelDrag();
+            return true;
+        }
+        var focused = Focused;
+        if (focused.IsAlive && (_store.Ui[focused.Id].Flags & UiFlags.Editor) != 0 && _store.EditorKeyDown(focused.Id, k, Clipboard))
+        {
+            ResetBlink();
+            return true;
+        }
+        if (focused.IsAlive && (_store.Ui[focused.Id].Flags & UiFlags.Selectable) != 0 && _store.SelectableKeyDown(focused.Id, k, Clipboard))
+            return true;
+        // Key bindings, then the nodes' own key handlers.
+        if (MatchBindings(k)) return true;
+        if (Bubble(k, static h => h.KeyDown)) return true;
+        if (k.Key == Key.Tab && (k.Modifiers & ~Modifiers.Shift) == 0)
+        {
+            MoveFocus(backward: (k.Modifiers & Modifiers.Shift) != 0);
+            return true;
+        }
+        return false;
+    }
+
+    bool OnTextInput(in TextInputEvent t)
+    {
+        var focused = Focused;
+        if (focused.IsAlive && (_store.Ui[focused.Id].Flags & UiFlags.Editor) != 0 && _store.EditorTextInput(focused.Id, t))
+        {
+            ResetBlink();
+            return true;
+        }
+        return Bubble(t, static h => h.TextInput);
+    }
+
+    /// <summary>The input method's text in progress goes to the focused editor, shown in place.</summary>
+    bool OnComposition(in CompositionEvent c)
+    {
+        var focused = Focused;
+        if (!focused.IsAlive || (_store.Ui[focused.Id].Flags & UiFlags.Editor) == 0) return false;
+        ResetBlink();
+        return _store.EditorComposition(focused.Id, c);
+    }
+
+    /// <summary>
+    /// Offer a keyboard event to the focused node, then each ancestor up to the root, until a handler
+    /// returns true. With nothing focused, only the root is asked. A handler may free nodes, so the next
+    /// one up is taken before it runs and checked after.
+    /// </summary>
+    bool Bubble<T>(T e, Func<InputHandlers, Func<T, bool>?> pick)
+    {
+        var tree = _store.Tree;
+        var n = Focused.IsAlive ? Focused : _root;
+        while (n.IsAlive)
+        {
+            int p = n.Id == _root.Id ? 0 : tree.Parent(n.Id);
+            var up = p != 0 ? new Node(p, tree.Generation(p)) : default;
+            ref var h = ref _store.InputOf(n.Id);
+            if (!Unsafe.IsNullRef(ref h) && pick(h) is { } handler && !_store.IsDisabled(n.Id))
+            {
+                _handlerNode = n;
+                if (handler(e)) return true;
+            }
+            n = up;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Move focus to <paramref name="n"/> (or nowhere, for <c>default</c>), telling both nodes. Focus shows as
+    /// visible when it came from the keyboard, or lands on a text field.
+    /// </summary>
+    internal void SetFocus(Node n)
+    {
+        if (!n.IsAlive || !Contains(n.Id) || _store.IsDisabled(n.Id)) n = default;
+        var old = Focused;
+        bool visible = n.IsAlive && (_keyboardFocus || (_store.Ui[n.Id].Flags & UiFlags.Editor) != 0);
+        if (n == old)
+        {
+            _focused = n;
+            if (n.IsAlive) _store.SetState(n.Id, NodeStates.FocusVisible, visible);
+            return;
+        }
+        _focused = n;
+        using (Reactive.BatchScope())
+        {
+            if (old.IsAlive) { FocusStates(old, on: false, visible: false); _store.FocusChanged(old.Id, focused: false); }
+            if (n.IsAlive && n == _focused) { FocusStates(n, on: true, visible); _store.FocusChanged(n.Id, focused: true); }
+        }
+        ResetBlink();
+        UpdateTextInput();
+        _accessDirty = true;
+    }
+
+    /// <summary>Take focus away from whatever has it.</summary>
+    public void ClearFocus() => SetFocus(default);
+
+    // Whether the last input was a key (focus moved by it shows a ring) or the pointer (it doesn't).
+    bool _keyboardFocus;
+    readonly List<Node> _pressed = new();
+
+    void FocusStates(Node n, bool on, bool visible)
+    {
+        _store.SetState(n.Id, NodeStates.Focus, on);
+        _store.SetState(n.Id, NodeStates.FocusVisible, on && visible);
+        var tree = _store.Tree;
+        for (int a = n.Id; a != 0; a = a == _root.Id ? 0 : tree.Parent(a)) _store.SetState(a, NodeStates.FocusWithin, on);
+    }
+
+    void ClearPressed()
+    {
+        foreach (var n in _pressed)
+            if (n.IsAlive) _store.SetState(n.Id, NodeStates.Active, false);
+        _pressed.Clear();
+    }
+
+    /// <summary>A node was disabled: focus, a held press and pointer capture inside it end.</summary>
+    internal void Disabled(int id)
+    {
+        bool Inside(Node n)
+        {
+            if (!n.IsAlive) return false;
+            for (int a = n.Id; a != 0; a = _store.Tree.Parent(a))
+                if (a == id) return true;
+            return false;
+        }
+        if (Inside(Focused)) ClearFocus();
+        if (Inside(_capture)) _capture = default;
+        for (int i = _pressed.Count - 1; i >= 0; i--)
+            if (Inside(_pressed[i]))
+            {
+                _store.SetState(_pressed[i].Id, NodeStates.Active, false);
+                _pressed.RemoveAt(i);
+            }
+    }
+
+    /// <summary>
+    /// Tab and Shift+Tab: the next or previous focusable node in tree order, skipping hidden subtrees,
+    /// wrapping at either end. Walks the whole tree, which a key press can afford.
+    /// </summary>
+    void MoveFocus(bool backward)
+    {
+        var tree = _store.Tree;
+        int current = Focused.IsAlive ? Focused.Id : 0;
+        int first = 0, last = 0, before = 0, after = 0;
+        bool seen = false;
+        int root = _root.Id;
+        for (int id = root; id != 0;)
+        {
+            // Hidden and disabled subtrees are skipped whole.
+            bool hidden = tree.StyleOf(id).Hidden || (_store.Ui[id].Flags & UiFlags.Disabled) != 0;
+            if (!hidden && (_store.Ui[id].Flags & UiFlags.Focusable) != 0)
+            {
+                if (first == 0) first = id;
+                last = id;
+                if (id == current) seen = true;
+                else if (!seen) before = id;
+                else if (after == 0) after = id;
+            }
+            int next = hidden ? 0 : tree.FirstChild(id);
+            if (next == 0)
+            {
+                int n = id;
+                while (n != root && tree.NextSibling(n) == 0) n = tree.Parent(n);
+                next = n == root ? 0 : tree.NextSibling(n);
+            }
+            id = next;
+        }
+        int target = !seen ? (backward ? last : first)
+            : backward ? (before != 0 ? before : last)
+            : (after != 0 ? after : first);
+        if (target != 0)
+        {
+            var node = new Node(target, tree.Generation(target));
+            SetFocus(node);
+            RequestScrollIntoView(node, ScrollAlign.Nearest, animate: false);
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _owner.Dispose();
+        _store.RemoveWindow(_root.Id);
+        _focused = _capture = default;
+        _blinkTimer.Cancel();
+        _barTimer.Cancel();
+        _motion.StopAll();
+        _store.ClearRestyles(_root.Id);
+        DetachAccessibility();
+        if (_root.IsAlive) _store.FreeSubtree(_root.Id);
+        IdleTrim.Touch();   // a closed window may leave the arrays mostly empty: trim once things go quiet
+    }
+}

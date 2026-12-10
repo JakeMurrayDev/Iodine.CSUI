@@ -1,0 +1,117 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+
+namespace Iodine.Typography;
+
+/// <summary>
+/// The parts of HarfBuzz the text engine calls: faces and fonts (with variations), shaping, glyph outlines
+/// (the draw API), colour glyph data (PNG strikes, COLR layers and palettes), names and metrics. Source-generated
+/// P/Invoke, so it works under Native AOT. Struct layouts follow hb-common.h, hb-buffer.h, hb-font.h and hb-ot-*.h.
+/// </summary>
+internal static unsafe partial class HB
+{
+    const string Lib = "libHarfBuzzSharp";
+
+    public const int DirectionLtr = 4, DirectionRtl = 5;
+    public const uint BufferFlagBot = 1, BufferFlagEot = 2;
+    public const int MemoryModeReadOnly = 1;
+
+    public static uint Tag(string s) => (uint)(s[0] << 24 | s[1] << 16 | s[2] << 8 | s[3]);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct GlyphInfo { public uint Codepoint, Mask, Cluster, Var1, Var2; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct GlyphPosition { public int XAdvance, YAdvance, XOffset, YOffset, Var; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Variation { public uint Tag; public float Value; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct FontExtents { public int Ascender, Descender, LineGap, R1, R2, R3, R4, R5, R6, R7, R8, R9; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct GlyphExtents { public int XBearing, YBearing, Width, Height; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct AxisInfo { public uint AxisIndex, Tag, NameId, Flags; public float Min, Default, Max; public uint Reserved; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct ColorLayer { public uint Glyph, ColorIndex; }
+
+    // ---- blobs, faces, fonts
+    [LibraryImport(Lib, EntryPoint = "hb_blob_create")] public static partial IntPtr BlobCreate(void* data, uint length, int mode, void* userData, IntPtr destroy);
+    [LibraryImport(Lib, EntryPoint = "hb_blob_create_from_file_or_fail")] public static partial IntPtr BlobCreateFromFileOrFail(byte* path);
+    [LibraryImport(Lib, EntryPoint = "hb_blob_destroy")] public static partial void BlobDestroy(IntPtr blob);
+    [LibraryImport(Lib, EntryPoint = "hb_blob_get_data")] public static partial byte* BlobGetData(IntPtr blob, out uint length);
+    [LibraryImport(Lib, EntryPoint = "hb_blob_get_length")] public static partial uint BlobGetLength(IntPtr blob);
+    [LibraryImport(Lib, EntryPoint = "hb_face_count")] public static partial uint FaceCount(IntPtr blob);
+    [LibraryImport(Lib, EntryPoint = "hb_face_create")] public static partial IntPtr FaceCreate(IntPtr blob, uint index);
+    [LibraryImport(Lib, EntryPoint = "hb_face_destroy")] public static partial void FaceDestroy(IntPtr face);
+    [LibraryImport(Lib, EntryPoint = "hb_face_get_upem")] public static partial uint FaceGetUpem(IntPtr face);
+    [LibraryImport(Lib, EntryPoint = "hb_face_get_glyph_count")] public static partial uint FaceGetGlyphCount(IntPtr face);
+    [LibraryImport(Lib, EntryPoint = "hb_font_create")] public static partial IntPtr FontCreate(IntPtr face);
+    [LibraryImport(Lib, EntryPoint = "hb_font_destroy")] public static partial void FontDestroy(IntPtr font);
+    [LibraryImport(Lib, EntryPoint = "hb_font_set_scale")] public static partial void FontSetScale(IntPtr font, int x, int y);
+    [LibraryImport(Lib, EntryPoint = "hb_font_set_ppem")] public static partial void FontSetPpem(IntPtr font, uint x, uint y);
+    [LibraryImport(Lib, EntryPoint = "hb_font_set_variations")] public static partial void FontSetVariations(IntPtr font, Variation* variations, uint count);
+    [LibraryImport(Lib, EntryPoint = "hb_font_get_nominal_glyph")] public static partial int FontGetNominalGlyph(IntPtr font, uint unicode, out uint glyph);
+    [LibraryImport(Lib, EntryPoint = "hb_font_get_h_extents")] public static partial int FontGetHExtents(IntPtr font, out FontExtents extents);
+    [LibraryImport(Lib, EntryPoint = "hb_font_get_glyph_extents")] public static partial int FontGetGlyphExtents(IntPtr font, uint glyph, out GlyphExtents extents);
+    [LibraryImport(Lib, EntryPoint = "hb_font_get_glyph_h_advance")] public static partial int FontGetGlyphHAdvance(IntPtr font, uint glyph);
+    [LibraryImport(Lib, EntryPoint = "hb_ot_var_get_axis_count")] public static partial uint OtVarGetAxisCount(IntPtr face);
+    [LibraryImport(Lib, EntryPoint = "hb_ot_var_get_axis_infos")] public static partial uint OtVarGetAxisInfos(IntPtr face, uint start, ref uint count, AxisInfo* axes);
+    [LibraryImport(Lib, EntryPoint = "hb_ot_name_get_utf16")] public static partial uint OtNameGetUtf16(IntPtr face, uint nameId, IntPtr language, ref uint size, char* text);
+
+    // ---- shaping
+    [LibraryImport(Lib, EntryPoint = "hb_buffer_create")] public static partial IntPtr BufferCreate();
+    [LibraryImport(Lib, EntryPoint = "hb_buffer_destroy")] public static partial void BufferDestroy(IntPtr buffer);
+    [LibraryImport(Lib, EntryPoint = "hb_buffer_clear_contents")] public static partial void BufferClearContents(IntPtr buffer);
+    [LibraryImport(Lib, EntryPoint = "hb_buffer_add_utf16")] public static partial void BufferAddUtf16(IntPtr buffer, char* text, int textLength, uint itemOffset, int itemLength);
+    [LibraryImport(Lib, EntryPoint = "hb_buffer_set_direction")] public static partial void BufferSetDirection(IntPtr buffer, int direction);
+    [LibraryImport(Lib, EntryPoint = "hb_buffer_set_script")] public static partial void BufferSetScript(IntPtr buffer, uint script);
+    [LibraryImport(Lib, EntryPoint = "hb_buffer_set_language")] public static partial void BufferSetLanguage(IntPtr buffer, IntPtr language);
+    [LibraryImport(Lib, EntryPoint = "hb_buffer_set_flags")] public static partial void BufferSetFlags(IntPtr buffer, uint flags);
+    [LibraryImport(Lib, EntryPoint = "hb_buffer_get_length")] public static partial uint BufferGetLength(IntPtr buffer);
+    [LibraryImport(Lib, EntryPoint = "hb_buffer_get_glyph_infos")] public static partial GlyphInfo* BufferGetGlyphInfos(IntPtr buffer, out uint length);
+    [LibraryImport(Lib, EntryPoint = "hb_buffer_get_glyph_positions")] public static partial GlyphPosition* BufferGetGlyphPositions(IntPtr buffer, out uint length);
+    [LibraryImport(Lib, EntryPoint = "hb_shape")] public static partial void Shape(IntPtr font, IntPtr buffer, void* features, uint featureCount);
+    [LibraryImport(Lib, EntryPoint = "hb_language_from_string")] public static partial IntPtr LanguageFromString(byte* str, int length);
+
+    // ---- outlines
+    [LibraryImport(Lib, EntryPoint = "hb_draw_funcs_create")] public static partial IntPtr DrawFuncsCreate();
+    [LibraryImport(Lib, EntryPoint = "hb_draw_funcs_set_move_to_func")] public static partial void DrawFuncsSetMoveTo(IntPtr funcs, delegate* unmanaged[Cdecl]<IntPtr, void*, void*, float, float, void*, void> f, void* userData, IntPtr destroy);
+    [LibraryImport(Lib, EntryPoint = "hb_draw_funcs_set_line_to_func")] public static partial void DrawFuncsSetLineTo(IntPtr funcs, delegate* unmanaged[Cdecl]<IntPtr, void*, void*, float, float, void*, void> f, void* userData, IntPtr destroy);
+    [LibraryImport(Lib, EntryPoint = "hb_draw_funcs_set_quadratic_to_func")] public static partial void DrawFuncsSetQuadraticTo(IntPtr funcs, delegate* unmanaged[Cdecl]<IntPtr, void*, void*, float, float, float, float, void*, void> f, void* userData, IntPtr destroy);
+    [LibraryImport(Lib, EntryPoint = "hb_draw_funcs_set_cubic_to_func")] public static partial void DrawFuncsSetCubicTo(IntPtr funcs, delegate* unmanaged[Cdecl]<IntPtr, void*, void*, float, float, float, float, float, float, void*, void> f, void* userData, IntPtr destroy);
+    [LibraryImport(Lib, EntryPoint = "hb_draw_funcs_set_close_path_func")] public static partial void DrawFuncsSetClosePath(IntPtr funcs, delegate* unmanaged[Cdecl]<IntPtr, void*, void*, void*, void> f, void* userData, IntPtr destroy);
+    [LibraryImport(Lib, EntryPoint = "hb_draw_funcs_make_immutable")] public static partial void DrawFuncsMakeImmutable(IntPtr funcs);
+    [LibraryImport(Lib, EntryPoint = "hb_font_draw_glyph")] public static partial void FontDrawGlyph(IntPtr font, uint glyph, IntPtr funcs, void* drawData);
+
+    // ---- colour glyphs
+    [LibraryImport(Lib, EntryPoint = "hb_ot_color_has_png")] public static partial int OtColorHasPng(IntPtr face);
+    [LibraryImport(Lib, EntryPoint = "hb_ot_color_glyph_reference_png")] public static partial IntPtr OtColorGlyphReferencePng(IntPtr font, uint glyph);
+    [LibraryImport(Lib, EntryPoint = "hb_ot_color_has_layers")] public static partial int OtColorHasLayers(IntPtr face);
+    [LibraryImport(Lib, EntryPoint = "hb_ot_color_glyph_get_layers")] public static partial uint OtColorGlyphGetLayers(IntPtr face, uint glyph, uint start, ref uint count, ColorLayer* layers);
+    [LibraryImport(Lib, EntryPoint = "hb_ot_color_palette_get_colors")] public static partial uint OtColorPaletteGetColors(IntPtr face, uint palette, uint start, ref uint count, uint* colors);
+    [LibraryImport(Lib, EntryPoint = "hb_ot_color_has_paint")] public static partial int OtColorHasPaint(IntPtr face);
+
+    /// <summary>The face's name with <paramref name="nameId"/> (6: PostScript name) in any language, or null.</summary>
+    public static string? Name(IntPtr face, uint nameId)
+    {
+        uint size = 0;
+        uint length = OtNameGetUtf16(face, nameId, IntPtr.Zero, ref size, null);
+        if (length == 0) return null;
+        var chars = new char[length + 1];
+        size = (uint)chars.Length;
+        fixed (char* p = chars) OtNameGetUtf16(face, nameId, IntPtr.Zero, ref size, p);
+        return new string(chars, 0, (int)size);
+    }
+
+    public static IntPtr Language(string tag)
+    {
+        Span<byte> bytes = stackalloc byte[tag.Length];
+        for (int i = 0; i < tag.Length; i++) bytes[i] = (byte)tag[i];
+        fixed (byte* p = bytes) return LanguageFromString(p, bytes.Length);
+    }
+}

@@ -1,0 +1,68 @@
+namespace Iodine.Signals;
+
+public static partial class UI
+{
+    /// <summary>
+    /// A single-line text field bound both ways to <paramref name="value"/>: typing sets the signal, and
+    /// setting the signal replaces the text. Each edit makes one string for the signal; use
+    /// <see cref="TextField(string, string?, Action{ReadOnlySpan{char}}?, TextFieldColors?)"/> to read the
+    /// characters in place instead.
+    /// <para>The field is a focusable box holding the line. It handles caret movement by grapheme, word
+    /// and line, selection by keyboard and pointer (double click selects a word, triple the line), cut,
+    /// copy, paste and select all, and undo and redo (a run of typing undoes as one step). An input method's
+    /// text in progress shows underlined in place. Keys it leaves alone (Enter, Escape, Tab) go on to the
+    /// box's own <c>OnKeyDown</c> and its ancestors'.</para>
+    /// </summary>
+    public static Node TextField(Signal<string> value, string? placeholder = null, TextFieldColors? colors = null)
+    {
+        var store = UiStore.Current;
+        var field = store.NewField(value.Peek(), placeholder, colors ?? TextFieldColors.Default);
+        store.BindField(field, value, null);
+        // Starting from the current value, the binding's first run finds it in place and changes nothing.
+        Reactive.Bind(field, value, static (n, s) => n.Text = s);
+        return field;
+    }
+
+    /// <summary>
+    /// A single-line text field starting with <paramref name="text"/>. <paramref name="changed"/> is told of
+    /// every edit with the field's characters in place, so typing makes no string; the span is valid only
+    /// during the call. Read the text later with <see cref="Node.Text"/>.
+    /// </summary>
+    public static Node TextField(string text = "", string? placeholder = null, Action<ReadOnlySpan<char>>? changed = null, TextFieldColors? colors = null)
+    {
+        var store = UiStore.Current;
+        var field = store.NewField(text, placeholder, colors ?? TextFieldColors.Default);
+        if (changed != null) store.BindField(field, null, changed);
+        return field;
+    }
+
+    /// <summary>
+    /// A multi-line text area bound both ways to <paramref name="value"/>. Its text wraps at the area's
+    /// width, and the area scrolls (with the wheel, and to keep the caret in view). <paramref name="rows"/>
+    /// sets its height in lines of the default text size; <c>.H(…)</c> overrides it.
+    /// <para>Besides what a <see cref="TextField(Signal{string}, string?, TextFieldColors?)"/> does, Enter
+    /// starts a new line, Up and Down move between visual lines keeping the caret's column, Home and End go
+    /// to the ends of the visual line (with the platform's primary modifier, of the text), Page Up and Page
+    /// Down move by the visible height, and a triple click selects a paragraph.</para>
+    /// </summary>
+    public static Node TextArea(Signal<string> value, string? placeholder = null, int rows = 4, TextFieldColors? colors = null)
+    {
+        var store = UiStore.Current;
+        var area = store.NewTextArea(value.Peek(), placeholder, colors ?? TextFieldColors.Default, rows);
+        store.BindField(area, value, null);
+        Reactive.Bind(area, value, static (n, s) => n.Text = s);
+        return area;
+    }
+
+    /// <summary>
+    /// A multi-line text area starting with <paramref name="text"/>. <paramref name="changed"/> is told of
+    /// every edit with the characters in place (the span is valid only during the call).
+    /// </summary>
+    public static Node TextArea(string text = "", string? placeholder = null, int rows = 4, Action<ReadOnlySpan<char>>? changed = null, TextFieldColors? colors = null)
+    {
+        var store = UiStore.Current;
+        var area = store.NewTextArea(text, placeholder, colors ?? TextFieldColors.Default, rows);
+        if (changed != null) store.BindField(area, null, changed);
+        return area;
+    }
+}

@@ -1,0 +1,289 @@
+using System.Runtime.ExceptionServices;
+using Iodine.Signals;
+using static Iodine.Signals.UI;
+
+namespace Iodine.Tests;
+
+/// <summary>Virtual lists: rows only for what shows, reused as the list scrolls, with measured heights.</summary>
+public class VirtualListTests
+{
+    static void Run(Action<Dispatcher> body)
+    {
+        ExceptionDispatchInfo? error = null;
+        var t = new Thread(() =>
+        {
+            try
+            {
+                var d = Dispatcher.Current;
+                d.UseManualTime();
+                body(d);
+            }
+            catch (Exception e) { error = ExceptionDispatchInfo.Capture(e); }
+        }, 16 << 20);
+        t.Start();
+        t.Join();
+        error?.Throw();
+    }
+
+    static WindowHostTests.RecordingHost NewHost() => new(TextSystem.CreateDefault());
+
+    static string[] Labels(int n) => Enumerable.Range(0, n).Select(i => $"Item {i}").ToArray();
+
+    sealed class Rows
+    {
+        public readonly List<(VirtualRow<string> Row, Node Node)> Made = new();
+
+        public Node Build(VirtualRow<string> row, float height = 20)
+        {
+            var node = Div().H(height).Child(Text(() => row.Item));
+            Made.Add((row, node));
+            return node;
+        }
+
+        /// <summary>The row showing item <paramref name="index"/>, if one does.</summary>
+        public Node Showing(int index)
+        {
+            foreach (var (row, node) in Made) if (row.IndexSignal.Peek() == index && InTree(node)) return node;
+            return default;
+        }
+    }
+
+    static bool InTree(Node n) => n.IsAlive && UiStore.Current.Tree.Parent(n.Id) != 0;
+
+    static string TextOf(Node row) => row.ChildNodes.First().Text;
+
+    static Size ContentOf(VirtualList<string> list) => UiStore.Current.Tree.ContentSize(list.Node.Id);
+
+    static VirtualList<string> Make(string[] items, Rows rows, float height = 20) =>
+        UI.VirtualList<string>(() => items, height, r => rows.Build(r, height)).W(400).H(400);
+
+    static void Scroll(SignalWindow w, float dy)
+    {
+        w.Dispatch(new ScrollWheelEvent(new Point(100, 100), new Point(0, -dy), Precise: true));
+        w.Draw();
+    }
+
+    [Fact]
+    public void A_long_list_makes_rows_only_for_its_view() => Run(_ =>
+    {
+        var items = Labels(100_000);
+        var rows = new Rows();
+        VirtualList<string> list = null!;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(
+            list = Make(items, rows)));
+        w.Draw();
+        // 400 px of 20 px rows: 20 in view plus the one cut at the bottom edge, and 4 more below.
+        Assert.Equal((0, 25), list.Rendered);
+        Assert.Equal(25, list.RowCount);
+        Assert.Equal(new Size(400, 2_000_000), ContentOf(list));
+        Assert.Equal("Item 0", TextOf(rows.Showing(0)));
+        Assert.True(UI.LiveCounts.Nodes < 200);
+    });
+
+    [Fact]
+    public void Scrolling_reuses_rows_and_keeps_those_still_in_view() => Run(_ =>
+    {
+        var items = Labels(100_000);
+        var rows = new Rows();
+        VirtualList<string> list = null!;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(list = Make(items, rows)));
+        w.Draw();
+        var keep = rows.Showing(10);
+
+        // Within the rows made, nothing changes but the offset.
+        Scroll(w, 60);
+        Assert.Equal((0, 25), list.Rendered);
+
+        // Past them, rows leaving the top come back at the bottom with other items.
+        Scroll(w, 100);   // 160 px: rows 8 to 28 show
+        Assert.Equal((4, 33), list.Rendered);
+        Assert.Equal(29, rows.Made.Count);   // four more made for the taller range; the rest reused
+        Assert.Equal(keep, rows.Showing(10));
+        Assert.Equal("Item 30", TextOf(rows.Showing(30)));
+
+        // A long way down: no new rows at all, and the one at the top of the view is where it should be.
+        Scroll(w, 1_000_000 - 160);
+        Assert.Equal(29, rows.Made.Count);
+        var top = rows.Showing(50_000);
+        Assert.Equal("Item 50000", TextOf(top));
+        Assert.Equal(list.Node.WindowPosition.Y, top.WindowPosition.Y, 3);
+    });
+
+    [Fact]
+    public void A_click_reaches_the_row_now_showing_the_item_under_it() => Run(_ =>
+    {
+        var items = Labels(1000);
+        int clicked = -1;
+        VirtualList<string> list = null!;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(
+            list = UI.VirtualList<string>(() => items, 20, r => Div().H(20).OnClick(_ => clicked = r.IndexSignal.Peek()).Child(Text(() => r.Item))).W(400).H(400)));
+        w.Draw();
+        Scroll(w, 2000);
+        var p = new Point(50, list.Node.WindowPosition.Y + 45);   // the third row in view
+        w.Dispatch(new MouseDownEvent(p, MouseButton.Left));
+        w.Dispatch(new MouseUpEvent(p, MouseButton.Left));
+        Assert.Equal(102, clicked);
+    });
+
+    [Fact]
+    public void Rows_taller_than_assumed_are_measured_and_the_view_stays_on_its_row() => Run(_ =>
+    {
+        var items = Labels(10_000);
+        var rows = new Rows();
+        VirtualList<string> list = null!;
+        // Assumed 20 px; every row is really 30.
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(
+            list = UI.VirtualList<string>(() => items, 20, r => rows.Build(r, 30)).W(400).H(400)));
+        w.Draw();
+        Assert.Equal(30, list.OffsetOf(1));                                      // measured
+        Assert.Equal(25 * 30 + (10_000 - 25) * 20, ContentOf(list).Height, 0);  // the 25 rows made are 30 px, the rest still assumed 20
+
+        // At 2,000 px the view starts 10 px into item 87 (750 px for the first 25, then 20 each). Its rows are
+        // made, and 83 to 86, above it, turn out 10 px taller: the view moves down 40 px to stay 10 px into 87.
+        Scroll(w, 2000);
+        var top = rows.Showing(87);
+        Assert.True(top.IsAlive);
+        Assert.Equal(list.Node.WindowPosition.Y - 10, top.WindowPosition.Y, 3);
+        Assert.Equal(list.OffsetOf(87) + 10, list.Node.ScrollOffset.Y, 3);
+        Assert.Equal(2040, list.Node.ScrollOffset.Y, 3);
+    });
+
+    [Fact]
+    public void Rows_of_mixed_heights_stack_without_gaps() => Run(_ =>
+    {
+        var items = Labels(500);
+        var heights = new Dictionary<Node, VirtualRow<string>>();
+        VirtualList<string> list = null!;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(
+            list = UI.VirtualList<string>(() => items, 24, r =>
+            {
+                var n = Div().Child(Text(() => r.Item));
+                Reactive.Bind(n, () => 20f + r.Index % 3 * 15, static (node, h) => node.StyleRef.Height = h);
+                heights[n] = r;
+                return n;
+            }).W(400).H(300)));
+        w.Draw();
+        for (int k = 0; k < 4; k++)
+        {
+            Scroll(w, 517);
+            // Each row in view sits where the heights before it put it.
+            foreach (var (node, row) in heights)
+            {
+                int i = row.IndexSignal.Peek();
+                if (!InTree(node) || i < 0) continue;
+                float expected = list.Node.WindowPosition.Y - list.Node.ScrollOffset.Y + list.OffsetOf(i);
+                Assert.Equal(expected, node.WindowPosition.Y, 2);
+                Assert.Equal(20f + i % 3 * 15, list.OffsetOf(i + 1) - list.OffsetOf(i), 2);
+            }
+        }
+    });
+
+    [Fact]
+    public void ScrollToIndex_shows_an_item_never_made() => Run(_ =>
+    {
+        var items = Labels(100_000);
+        var rows = new Rows();
+        VirtualList<string> list = null!;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(list = Make(items, rows)));
+        w.Draw();
+        list.ScrollToIndex(70_000, ScrollAlign.Start);
+        w.Draw();
+        Assert.Equal(list.Node.WindowPosition.Y, rows.Showing(70_000).WindowPosition.Y, 3);
+        list.ScrollToIndex(80_000, ScrollAlign.Center);
+        w.Draw();
+        var row = rows.Showing(80_000);
+        Assert.Equal(list.Node.WindowPosition.Y + 190, row.WindowPosition.Y, 3);
+        list.ScrollToIndex(80_005);   // nearest: already in view, so nothing moves
+        w.Draw();
+        Assert.Equal(list.Node.WindowPosition.Y + 190, rows.Showing(80_000).WindowPosition.Y, 3);
+    });
+
+    [Fact]
+    public void An_animated_scroll_to_an_index_glides_there() => Run(d =>
+    {
+        var items = Labels(1000);
+        var rows = new Rows();
+        VirtualList<string> list = null!;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(list = Make(items, rows)));
+        w.Draw();
+        list.ScrollToIndex(500, ScrollAlign.Start, animate: true);
+        w.Draw();
+        d.AdvanceTime(TimeSpan.FromMilliseconds(100));
+        w.Draw();
+        float mid = list.Node.ScrollOffset.Y;
+        Assert.InRange(mid, 1, 9999);
+        d.AdvanceTime(TimeSpan.FromSeconds(1));
+        w.Draw();
+        Assert.Equal(10_000, list.Node.ScrollOffset.Y, 3);
+        Assert.Equal("Item 500", TextOf(rows.Showing(500)));
+    });
+
+    [Fact]
+    public void A_shorter_list_drops_its_rows_and_brings_the_view_back() => Run(_ =>
+    {
+        var items = Signal<IReadOnlyList<string>>(Labels(1000));
+        var rows = new Rows();
+        VirtualList<string> list = null!;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(
+            list = UI.VirtualList(items, 20, r => rows.Build(r)).W(400).H(400)));
+        w.Draw();
+        Scroll(w, 5000);
+        items.Value = Labels(30);
+        w.Draw();
+        Assert.Equal(30, list.Count);
+        Assert.Equal(200, list.Node.ScrollOffset.Y, 3);   // the end of 600 px of rows in a 400 px view
+        Assert.Equal("Item 29", TextOf(rows.Showing(29)));
+        items.Value = [];
+        w.Draw();
+        Assert.Equal((0, 0), list.Rendered);
+        Assert.Equal(0, ContentOf(list).Height);
+    });
+
+    [Fact]
+    public void Items_replaced_in_place_update_the_rows_showing_them() => Run(_ =>
+    {
+        var items = Signal<IReadOnlyList<string>>(Labels(100));
+        var rows = new Rows();
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(
+            UI.VirtualList(items, 20, r => rows.Build(r)).W(400).H(400)));
+        w.Draw();
+        int made = rows.Made.Count;
+        var next = Labels(100);
+        next[3] = "Changed";
+        items.Value = next;
+        w.Draw();
+        Assert.Equal("Changed", TextOf(rows.Showing(3)));
+        Assert.Equal(made, rows.Made.Count);
+    });
+
+    [Fact]
+    public void A_row_is_built_with_its_item_already_set() => Run(_ =>
+    {
+        var items = Labels(100);
+        var seen = new List<string?>();
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(
+            UI.VirtualList<string>(() => items, 20, r =>
+            {
+                seen.Add(r.Item);   // bindings made here run at once and must not see an empty row
+                return Div().H(20).Child(Text(() => r.Item.ToUpperInvariant()));
+            }).W(400).H(400)));
+        w.Draw();
+        Assert.Equal(items.Take(seen.Count), seen);
+    });
+
+    [Fact]
+    public void Closing_the_window_frees_every_row_including_those_waiting_for_reuse() => Run(_ =>
+    {
+        var before = UI.LiveCounts;
+        var items = Signal<IReadOnlyList<string>>(Labels(1000));
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(
+            UI.VirtualList(items, 20, r => Div().H(20).Child(Text(() => r.Item))).W(400).H(400)));
+        w.Draw();
+        Scroll(w, 3000);
+        items.Value = Labels(3);   // most rows go spare
+        w.Draw();
+        w.Dispose();
+        Assert.Equal(before, UI.LiveCounts);
+        Assert.Empty(UiStore.Current.VirtualLists);
+    });
+}

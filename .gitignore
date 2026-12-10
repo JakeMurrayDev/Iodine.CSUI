@@ -1,0 +1,10 @@
+bin/
+obj/
+*.png
+!docs/*.png
+bench-results/*.tmp
+.DS_Store
+out/
+.idea/
+.vs/
+*.user

@@ -1,0 +1,251 @@
+using System.Numerics;
+using Iodine.Apps.Signals;
+using Iodine.Rendering;
+using Iodine.Signals;
+
+namespace Iodine.Bench;
+
+/// <summary>
+/// Drawing beyond boxes and text. Paths: rasterizing coverage against finding it cached. SVG: parsing.
+/// Images: placing one already in a page. Frames through a window (no GPU): a hundred cards fading in place
+/// against the same change painted from scratch, boxes turning, rounded clips, a scrollbar fading. With the
+/// GPU: a grid of images and of SVG icons, its draw calls and GPU time. Medians of many runs; allocation is
+/// managed bytes per operation. Also writes a render of the drawing gallery.
+/// </summary>
+static class DrawingBench
+{
+    const string Star = """<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg>""";
+
+    public static void Run(GpuContext gpu, TextSystem text, Options o)
+    {
+        Cpu.UseInteractiveQos();
+        var rows = new List<(string Name, double Us, long Bytes, string Note)>();
+        var d = Dispatcher.Current;
+        var red = Rgba.Hex(0xE5484D);
+        var blue = Rgba.Hex(0x4C8DFF);
+
+        // ---- paths and SVG
+        var svg = SvgDocument.Parse(Star);
+        var star = svg.Shapes[0].Path;
+        var scene = new Scene();
+        scene.Begin(new Size(2560, 1600));
+        int miss = 0;
+        var raster = Micro.Time(() =>
+        {
+            // A new size each time: nothing cached. (The atlas fills and empties as it goes, as it would.)
+            float k = 2 + (miss++ % 4000) * 0.0005f;
+            text.Paths.Paint(scene, star, Matrix3x2.CreateScale(k), red, Bounds.Infinite);
+            if (scene.SpriteCount >= 64) scene.Begin(new Size(2560, 1600));   // keep the order grid realistic: sprites on one spot all overlap
+        }, 4000, warmup: 100);
+        Add("rasterize a 48 px star path (cache miss)", raster);
+        var strokeMiss = 0;
+        var circle = new PathBuilder().AddCircle(12, 12, 9).ToPath();
+        var stroke = Micro.Time(() =>
+        {
+            float k = 2 + (strokeMiss++ % 4000) * 0.0005f;
+            text.Paths.Paint(scene, circle, Matrix3x2.CreateScale(k), red, Bounds.Infinite, stroke: new StrokeStyle(2, LineCap.Round, LineJoin.Round));
+            if (scene.SpriteCount >= 64) scene.Begin(new Size(2560, 1600));   // keep the order grid realistic: sprites on one spot all overlap
+        }, 4000, warmup: 100);
+        Add("stroke a 48 px circle, 4 px wide (cache miss)", stroke);
+        scene.Begin(new Size(2560, 1600));
+        var hit = Micro.Time(() =>
+        {
+            text.Paths.Paint(scene, star, Matrix3x2.CreateScale(2) * Matrix3x2.CreateTranslation(100, 100), red, Bounds.Infinite);
+            if (scene.SpriteCount >= 64) scene.Begin(new Size(2560, 1600));   // keep the order grid realistic: sprites on one spot all overlap
+        }, 200_000);
+        Add("draw a cached path (lookup and one sprite)", hit);
+        var rebuilt = Micro.Time(() =>
+        {
+            text.Paths.Paint(scene, VectorPath.Parse("M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"),
+                Matrix3x2.CreateScale(2), red, Bounds.Infinite);
+            if (scene.SpriteCount >= 64) scene.Begin(new Size(2560, 1600));   // keep the order grid realistic: sprites on one spot all overlap
+        }, 50_000);
+        Add("parse the same path again and draw it (equal by content: cached)", rebuilt, "the path is new each time");
+        Add("parse a one-path SVG icon", Micro.Time(() => SvgDocument.Parse(Star), 20_000));
+
+        // ---- images
+        var image = ImageData.FromRgba(64, 64, new byte[64 * 64 * 4], premultiplied: true);
+        text.Images.Place(image);
+        Add("place an image already in a page", Micro.Time(() => text.Images.Place(image), 500_000));
+        var png = File.ReadAllBytes(WritePng(Path.Combine(o.OutDir, "bench-256.png"), 256));
+        Add("decode a 256 px PNG", Micro.Time(() => ImageData.Decode(png), 400, warmup: 20));
+
+        // ---- frames through a window, CPU only
+        d.UseManualTime();
+        long frame = Dispatcher.Ticks(TimeSpan.FromSeconds(1 / 60.0));
+        var host = new Micro.CpuHost(text);
+        const int Cards = 100;
+        var opacity = new Signal<float>[Cards];
+        Node fadeRoot = default;
+        var fade = SignalWindow.Mount(host, () =>
+        {
+            fadeRoot = UI.Div().SizeFull().Flex().P(10).Gap(4);
+            for (int i = 0; i < Cards; i++)
+            {
+                var s = opacity[i] = new Signal<float>(1);
+                fadeRoot.Child(UI.Div().W(110).H(70).FlexCol().P(6).Gap(2).Bg(red).Rounded(8).Opacity(() => s.Value)
+                    .Child(UI.Div().H(12).Bg(blue).Rounded(3))
+                    .Child(UI.Text("Card title"))
+                    .Child(UI.Div().TextSm().Child(UI.Text("Two lines of detail"))));
+            }
+            return fadeRoot;
+        });
+        fade.Draw();
+        int step = 0;
+        Add($"frame: 1 of {Cards} cards fades (its layer rewritten)", Micro.Time(() =>
+        {
+            opacity[37].Value = 0.3f + (step++ % 7) * 0.1f;
+            fade.Draw();
+        }, 20_000));
+        Add($"frame: all {Cards} cards fade together", Micro.Time(() =>
+        {
+            float v = 0.3f + (step++ % 7) * 0.1f;
+            foreach (var s in opacity) s.Value = v;
+            fade.Draw();
+        }, 4000));
+        Add($"frame: the same window painted from scratch (a fade without layers)", Micro.Time(() =>
+        {
+            fadeRoot.InvalidatePaint();
+            fade.Draw();
+        }, 4000));
+        fade.Dispose();
+
+        var angle = new Signal<float>(0);
+        var spin = SignalWindow.Mount(host, () =>
+        {
+            var root = UI.Div().SizeFull().Flex().P(20).Gap(20);
+            for (int i = 0; i < 20; i++)
+                root.Child(UI.Div().W(60).H(60).Bg(blue).Rounded(8).Transform(() => Transform.Rotate(angle.Value))
+                    .Child(UI.Text("Turn")));
+            return root;
+        });
+        spin.Draw();
+        Add("frame: 20 boxes turn (a repaint: transforms change draw order)", Micro.Time(() =>
+        {
+            angle.Value += 3;
+            spin.Draw();
+        }, 4000));
+        spin.Dispose();
+
+        foreach (bool rounded in (ReadOnlySpan<bool>)[false, true])
+        {
+            Node root = default;
+            var clipped = SignalWindow.Mount(host, () =>
+            {
+                root = UI.Div().SizeFull().Flex().P(10).Gap(4);
+                for (int i = 0; i < Cards; i++)
+                {
+                    var card = UI.Div().W(48).H(48).OverflowHidden().Bg(red).Child(UI.Div().W(60).H(60).Bg(blue));
+                    if (rounded) card.Rounded(12);
+                    root.Child(card);
+                }
+                return root;
+            });
+            clipped.Draw();
+            Add($"frame: {Cards} clipping cards painted, {(rounded ? "rounded (a clip layer each)" : "square (a mask only)")}", Micro.Time(() =>
+            {
+                root.InvalidatePaint();
+                clipped.Draw();
+            }, 4000));
+            clipped.Dispose();
+        }
+
+        Node list = default;
+        var scroller = SignalWindow.Mount(host, () =>
+        {
+            list = UI.Div().W(400).H(600).OverflowYScroll();
+            for (int i = 0; i < 200; i++) list.Child(UI.Div().H(30).FlexNone().Bg(i % 2 == 0 ? red : blue).Child(UI.Text("row")));
+            return UI.Div().SizeFull().Child(list);
+        });
+        scroller.Draw();
+        scroller.Dispatch(new ScrollWheelEvent(new Point(100, 100), new Point(0, -30), Precise: true));
+        scroller.Draw();
+        Add("frame: a list scrolls 30 px (precise: a repaint)", Micro.Time(() =>
+        {
+            scroller.Dispatch(new ScrollWheelEvent(new Point(100, 100), new Point(0, step++ % 2 == 0 ? -30 : 30), Precise: true));
+            scroller.Draw();
+        }, 4000));
+        scroller.ScrollbarLinger = TimeSpan.Zero;
+        Add("frame: its scrollbar fades (a restyle)", Micro.Time(() =>
+        {
+            scroller.Dispatch(new ScrollWheelEvent(new Point(100, 100), new Point(0, step++ % 2 == 0 ? -30 : 30), Precise: true));
+            scroller.Draw();
+            for (int i = 0; i < 4; i++) { d.UseManualTime(d.Now + frame); scroller.Draw(); }
+        }, 2000), "per 1 repaint + 4 fade frames");
+        scroller.Dispose();
+        d.UseRealTime();
+
+        // ---- with the GPU: images and SVG icons
+        using (var gpuHost = new HeadlessHost(gpu, text, o.Viewport, o.Scale))
+        {
+            var avatars = new ImageData[10];
+            for (int i = 0; i < avatars.Length; i++) avatars[i] = Swatch(64, i);
+            var icon = SvgDocument.Parse(Star);
+            foreach (var what in (ReadOnlySpan<string>)["avatars", "icons"])
+            {
+                Node root = default;
+                var w = SignalWindow.Mount(gpuHost, () =>
+                {
+                    root = UI.Div().SizeFull().Flex().P(10).Gap(6);
+                    for (int i = 0; i < 100; i++)
+                        root.Child(what == "avatars"
+                            ? UI.Image(avatars[i % avatars.Length], ImageFit.Cover).W(40).H(40).RoundedFull()
+                            : UI.Svg(icon).W(24).H(24).TextColor(i % 2 == 0 ? red : blue));
+                    return root;
+                });
+                w.Draw();
+                var stats = w.LastStats;
+                var t = Micro.Time(() => { root.InvalidatePaint(); w.Draw(); }, 400, warmup: 40);
+                Add(what == "avatars" ? "GPU frame: 100 round avatars (10 images), repainted" : "GPU frame: 100 SVG icons, repainted", t,
+                    $"{w.LastStats.DrawCalls} draw calls, GPU {w.LastStats.GpuWaitMs:0.00} ms");
+                w.Dispose();
+            }
+
+            // The gallery, rendered for a look.
+            using var gallery = new SignalsGalleryApp(gpuHost);
+            gallery.Draw();
+            Directory.CreateDirectory(o.OutDir);
+            var shot = Path.Combine(o.OutDir, "gallery.png");
+            gpuHost.SavePng(shot);
+            Console.WriteLine($"Wrote {shot}");
+        }
+
+        var md = new System.Text.StringBuilder();
+        md.AppendLine($"Drawing · .NET {Environment.Version}");
+        md.AppendLine();
+        md.AppendLine("| operation | median µs | allocated per op | note |");
+        md.AppendLine("|---|---:|---:|---|");
+        foreach (var r in rows) md.AppendLine($"| {r.Name} | {r.Us:0.000} | {r.Bytes} B | {r.Note} |");
+        Console.WriteLine();
+        Console.Write(md);
+        Directory.CreateDirectory(o.OutDir);
+        File.WriteAllText(Path.Combine(o.OutDir, "drawing.md"), md.ToString());
+        Console.WriteLine($"Wrote {Path.Combine(o.OutDir, "drawing.md")}");
+
+        void Add(string name, (double Us, long Bytes) t, string note = "") => rows.Add((name, t.Us, t.Bytes, note));
+    }
+
+    static ImageData Swatch(int n, int seed)
+    {
+        var px = new byte[n * n * 4];
+        var c = Rgba.Hsl(seed / 10f, 0.6f, 0.5f);
+        for (int i = 0; i < px.Length; i += 4)
+        {
+            float f = (i / 4 % n) / (float)n;
+            px[i] = (byte)(c.R * 255 * (0.6f + 0.4f * f));
+            px[i + 1] = (byte)(c.G * 255);
+            px[i + 2] = (byte)(c.B * 255);
+            px[i + 3] = 255;
+        }
+        return ImageData.FromRgba(n, n, px, premultiplied: true);
+    }
+
+    static string WritePng(string path, int n)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var px = new byte[n * n * 4];
+        for (int i = 0; i < px.Length; i += 4) { px[i] = (byte)(i % 251); px[i + 1] = (byte)(i / 7 % 253); px[i + 2] = 90; px[i + 3] = 255; }
+        Png.Write(path, n, n, px);
+        return path;
+    }
+}

@@ -1,0 +1,321 @@
+namespace Iodine.Rendering;
+
+/// <summary>
+/// WGSL for the primitive pipelines. Ported in spirit from GPUI's Metal shaders:
+/// SDF rounded rectangles with per-side borders and gradient fills, Evan Wallace's analytic blurred
+/// rounded-rect shadows, monochrome glyph sprites sampled from an R8 coverage atlas, colour glyph
+/// sprites (emoji) from an RGBA atlas, and images from their pages. Each pipeline draws a 4-vertex strip
+/// per instance and fetches its primitive from a storage buffer by instance index; the primitive's layer
+/// (from another buffer) transforms it, fades it and clips it exactly.
+/// All colors are emitted premultiplied.
+/// </summary>
+static class Shaders
+{
+    public const string Source = """
+struct Globals { viewport: vec2<f32>, _pad: vec2<f32> };
+@group(0) @binding(0) var<uniform> globals: Globals;
+
+struct Quad { bounds: vec4<f32>, mask: vec4<f32>, bg: vec4<f32>, border_color: vec4<f32>, border: vec4<f32>, radii: vec4<f32>, layer: u32, gradient: u32, _p0: u32, _p1: u32 };
+struct Shadow { bounds: vec4<f32>, mask: vec4<f32>, radii: vec4<f32>, color: vec4<f32>, blur: f32, layer: u32, _p0: u32, _p1: u32 };
+struct Sprite { bounds: vec4<f32>, mask: vec4<f32>, color: vec4<f32>, uv_origin: u32, uv_size: u32, layer: u32, texture: u32 };
+struct Layer { m: vec4<f32>, t: vec2<f32>, opacity: f32, clip: u32 };
+struct Clip { bounds: vec4<f32>, radii: vec4<f32>, inv: vec4<f32>, inv_t: vec2<f32>, parent: u32, scale: f32 };
+struct Gradient { c0: vec4<f32>, c1: vec4<f32>, c2: vec4<f32>, c3: vec4<f32>, stops: vec4<f32>, geom: vec4<f32>, kind: u32, count: u32, _p0: u32, _p1: u32 };
+
+@group(0) @binding(1) var<storage, read> quads: array<Quad>;
+@group(0) @binding(2) var<storage, read> shadows: array<Shadow>;
+@group(0) @binding(3) var<storage, read> sprites: array<Sprite>;
+@group(0) @binding(4) var atlas_tex: texture_2d<f32>;
+@group(0) @binding(5) var atlas_sampler: sampler;
+@group(0) @binding(6) var<storage, read> color_sprites: array<Sprite>;
+@group(0) @binding(7) var color_atlas_tex: texture_2d<f32>;
+@group(0) @binding(8) var<storage, read> layers: array<Layer>;
+@group(0) @binding(9) var<storage, read> clips: array<Clip>;
+@group(0) @binding(10) var<storage, read> gradients: array<Gradient>;
+@group(0) @binding(11) var<storage, read> images: array<Sprite>;
+@group(1) @binding(0) var image_tex: texture_2d<f32>;
+
+fn unit_vertex(vid: u32) -> vec2<f32> {
+    return vec2<f32>(f32(vid & 1u), f32((vid >> 1u) & 1u));
+}
+
+fn to_clip(p: vec2<f32>) -> vec4<f32> {
+    let n = p / globals.viewport * vec2<f32>(2.0, -2.0) + vec2<f32>(-1.0, 1.0);
+    return vec4<f32>(n, 0.0, 1.0);
+}
+
+fn in_mask(p: vec2<f32>, m: vec4<f32>) -> f32 {
+    if (p.x < m.x || p.y < m.y || p.x >= m.x + m.z || p.y >= m.y + m.w) { return 0.0; }
+    return 1.0;
+}
+
+// A layer's transform, from its space to the window's.
+fn layer_point(l: Layer, p: vec2<f32>) -> vec2<f32> {
+    return vec2<f32>(p.x * l.m.x + p.y * l.m.z + l.t.x, p.x * l.m.y + p.y * l.m.w + l.t.y);
+}
+
+// Window px per layer unit, for antialiasing edges measured in the layer's space.
+fn layer_scale(l: Layer) -> f32 {
+    return max(sqrt(abs(l.m.x * l.m.w - l.m.y * l.m.z)), 1e-4);
+}
+
+// A transformed primitive's quad grows by a window pixel each side, so its antialiased edge is drawn.
+fn layer_pad(layer: u32, l: Layer) -> f32 {
+    return select(0.0, 1.0 / layer_scale(l), layer != 0u);
+}
+
+// radii = (top_left, top_right, bottom_right, bottom_left)
+fn pick_radius(rel: vec2<f32>, r: vec4<f32>) -> f32 {
+    if (rel.x < 0.0) {
+        if (rel.y < 0.0) { return r.x; }
+        return r.w;
+    }
+    if (rel.y < 0.0) { return r.y; }
+    return r.z;
+}
+
+fn rrect_sdf(p: vec2<f32>, half_size: vec2<f32>, r: f32) -> f32 {
+    let q = abs(p) - half_size + vec2<f32>(r, r);
+    return length(max(q, vec2<f32>(0.0, 0.0))) + min(max(q.x, q.y), 0.0) - r;
+}
+
+// How much of a window position the exact clips leave: each maps it back to its own space and keeps
+// what is inside its rounded rectangle, antialiased; then its parent does.
+fn clip_coverage(w: vec2<f32>, first: u32) -> f32 {
+    var a = 1.0;
+    var c = first;
+    for (var i = 0; i < 16; i = i + 1) {
+        if (c == 0u) { break; }
+        let k = clips[c];
+        let p = vec2<f32>(w.x * k.inv.x + w.y * k.inv.z + k.inv_t.x, w.x * k.inv.y + w.y * k.inv.w + k.inv_t.y);
+        let half_size = k.bounds.zw * 0.5;
+        let rel = p - (k.bounds.xy + half_size);
+        let r = min(pick_radius(rel, k.radii), min(half_size.x, half_size.y));
+        a = a * saturate(0.5 - rrect_sdf(rel, half_size, r) * k.scale);
+        c = k.parent;
+    }
+    return a;
+}
+
+// Everything a layer does to a fragment besides moving it: the content mask, the exact clips and the opacity.
+fn layer_alpha(l: Layer, w: vec2<f32>, mask: vec4<f32>) -> f32 {
+    return in_mask(w, mask) * clip_coverage(w, l.clip) * l.opacity;
+}
+
+fn premul(c: vec4<f32>) -> vec4<f32> { return vec4<f32>(c.rgb * c.a, c.a); }
+
+// A gradient's colour at p (in the quad's space), premultiplied, with a little noise against banding.
+fn gradient_color(g: Gradient, p: vec2<f32>, pixel: vec2<f32>) -> vec4<f32> {
+    var t: f32;
+    if (g.kind == 0u) {
+        let d = g.geom.zw - g.geom.xy;
+        t = dot(p - g.geom.xy, d) / max(dot(d, d), 1e-6);
+    } else {
+        t = length((p - g.geom.xy) / max(g.geom.zw, vec2<f32>(1e-6, 1e-6)));
+    }
+    var cs = array<vec4<f32>, 4>(premul(g.c0), premul(g.c1), premul(g.c2), premul(g.c3));
+    var ss = array<f32, 4>(g.stops.x, g.stops.y, g.stops.z, g.stops.w);
+    var c = cs[0];
+    for (var i = 1u; i < g.count; i = i + 1u) {
+        if (t > ss[i - 1u]) {
+            let span = max(ss[i] - ss[i - 1u], 1e-6);
+            c = mix(cs[i - 1u], cs[i], saturate((t - ss[i - 1u]) / span));
+        }
+    }
+    let noise = fract(52.9829189 * fract(dot(floor(pixel), vec2<f32>(0.06711056, 0.00583715)))) - 0.5;
+    return clamp(c + vec4<f32>(noise / 255.0, noise / 255.0, noise / 255.0, 0.0) * c.a, vec4<f32>(0.0), vec4<f32>(c.a, c.a, c.a, 1.0));
+}
+
+// ---------------------------------------------------------------- quads
+struct QuadOut {
+    @builtin(position) pos: vec4<f32>,
+    @location(0) @interpolate(flat) id: u32,
+    @location(1) p: vec2<f32>,
+    @location(2) w: vec2<f32>,
+};
+
+@vertex fn vs_quad(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> QuadOut {
+    let q = quads[iid];
+    let l = layers[q.layer];
+    let pad = layer_pad(q.layer, l);
+    let p = q.bounds.xy - vec2<f32>(pad, pad) + unit_vertex(vid) * (q.bounds.zw + vec2<f32>(2.0 * pad, 2.0 * pad));
+    let w = layer_point(l, p);
+    var o: QuadOut;
+    o.pos = to_clip(w);
+    o.id = iid;
+    o.p = p;
+    o.w = w;
+    return o;
+}
+
+@fragment fn fs_quad(i: QuadOut) -> @location(0) vec4<f32> {
+    let q = quads[i.id];
+    let l = layers[q.layer];
+    let s = layer_scale(l);
+    let half_size = q.bounds.zw * 0.5;
+    let center = q.bounds.xy + half_size;
+    let rel = i.p - center;
+    let r = min(pick_radius(rel, q.radii), min(half_size.x, half_size.y));
+    let outer_a = saturate(0.5 - rrect_sdf(rel, half_size, r) * s);
+    var color = premul(q.bg);
+    if (q.gradient != 0u) { color = gradient_color(gradients[q.gradient], i.p, i.pos.xy); }
+    let b = q.border; // top, right, bottom, left
+    if (b.x > 0.0 || b.y > 0.0 || b.z > 0.0 || b.w > 0.0) {
+        let inner_min = q.bounds.xy + vec2<f32>(b.w, b.x);
+        let inner_max = q.bounds.xy + q.bounds.zw - vec2<f32>(b.y, b.z);
+        let inner_half = max((inner_max - inner_min) * 0.5, vec2<f32>(0.0, 0.0));
+        let inner_center = (inner_min + inner_max) * 0.5;
+        let ir = max(0.0, r - max(max(b.x, b.y), max(b.z, b.w)));
+        let inner_a = saturate(0.5 - rrect_sdf(i.p - inner_center, inner_half, ir) * s);
+        color = mix(premul(q.border_color), color, inner_a);
+    }
+    return color * (outer_a * layer_alpha(l, i.w, q.mask));
+}
+
+// ---------------------------------------------------------------- shadows
+struct ShadowOut {
+    @builtin(position) pos: vec4<f32>,
+    @location(0) @interpolate(flat) id: u32,
+    @location(1) p: vec2<f32>,
+    @location(2) w: vec2<f32>,
+};
+
+@vertex fn vs_shadow(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> ShadowOut {
+    let s = shadows[iid];
+    let l = layers[s.layer];
+    let margin = 3.0 * s.blur;
+    let origin = s.bounds.xy - vec2<f32>(margin, margin);
+    let size = s.bounds.zw + vec2<f32>(2.0 * margin, 2.0 * margin);
+    let p = origin + unit_vertex(vid) * size;
+    let w = layer_point(l, p);
+    var o: ShadowOut;
+    o.pos = to_clip(w);
+    o.id = iid;
+    o.p = p;
+    o.w = w;
+    return o;
+}
+
+fn gaussian(x: f32, sigma: f32) -> f32 {
+    return exp(-(x * x) / (2.0 * sigma * sigma)) / (sqrt(2.0 * 3.14159265) * sigma);
+}
+
+fn erf2(v: vec2<f32>) -> vec2<f32> {
+    let s = sign(v);
+    let a = abs(v);
+    let r1 = 1.0 + (0.278393 + (0.230389 + (0.000972 + 0.078108 * a) * a) * a) * a;
+    let r2 = r1 * r1;
+    return s - s / (r2 * r2);
+}
+
+fn blur_along_x(x: f32, y: f32, sigma: f32, corner: f32, half_size: vec2<f32>) -> f32 {
+    let delta = min(half_size.y - corner - abs(y), 0.0);
+    let curved = half_size.x - corner + sqrt(max(0.0, corner * corner - delta * delta));
+    let integral = 0.5 + 0.5 * erf2((x + vec2<f32>(-curved, curved)) * (sqrt(0.5) / sigma));
+    return integral.y - integral.x;
+}
+
+@fragment fn fs_shadow(i: ShadowOut) -> @location(0) vec4<f32> {
+    let s = shadows[i.id];
+    let l = layers[s.layer];
+    let half_size = s.bounds.zw * 0.5;
+    let center = s.bounds.xy + half_size;
+    let pt = i.p - center;
+    let corner = min(pick_radius(pt, s.radii), min(half_size.x, half_size.y));
+    let sigma = max(s.blur * 0.5, 0.001);
+    let low = pt.y - half_size.y;
+    let high = pt.y + half_size.y;
+    let start = clamp(-3.0 * sigma, low, high);
+    let end = clamp(3.0 * sigma, low, high);
+    let step = (end - start) / 4.0;
+    var y = start + step * 0.5;
+    var alpha = 0.0;
+    for (var k = 0; k < 4; k = k + 1) {
+        alpha = alpha + blur_along_x(pt.x, pt.y - y, sigma, corner, half_size) * gaussian(y, sigma) * step;
+        y = y + step;
+    }
+    return premul(s.color) * (alpha * layer_alpha(l, i.w, s.mask));
+}
+
+// ---------------------------------------------------------------- sprites: glyphs, colour glyphs, images
+struct SpriteOut {
+    @builtin(position) pos: vec4<f32>,
+    @location(0) @interpolate(flat) id: u32,
+    @location(1) p: vec2<f32>,
+    @location(2) w: vec2<f32>,
+    @location(3) uv: vec2<f32>,
+};
+
+fn texels(packed: u32) -> vec2<f32> {
+    return vec2<f32>(f32(packed & 0xFFFFu), f32(packed >> 16u));
+}
+
+fn sprite_vertex(s: Sprite, vid: u32, iid: u32, dims: vec2<f32>) -> SpriteOut {
+    let l = layers[s.layer];
+    let pad = layer_pad(s.layer, l);
+    // The quad grows by the pad; texture coordinates grow with it, at the sprite's own texel rate.
+    let u = unit_vertex(vid);
+    let grow = vec2<f32>(pad, pad) / max(s.bounds.zw, vec2<f32>(1e-4, 1e-4));
+    let k = u * (1.0 + 2.0 * grow) - grow;
+    let p = s.bounds.xy + k * s.bounds.zw;
+    let w = layer_point(l, p);
+    var o: SpriteOut;
+    o.pos = to_clip(w);
+    o.id = iid;
+    o.p = p;
+    o.w = w;
+    o.uv = (texels(s.uv_origin) + k * texels(s.uv_size)) / dims;
+    return o;
+}
+
+// Glyph coverage is blended in gamma space (the target is not sRGB), which draws dark text on a light
+// ground at about its designed weight but light text on a dark ground thinner. Light text's coverage is
+// raised toward what blending in linear light would give against black (coverage^(1/gamma)), in
+// proportion to the text's luminance; dark text keeps its coverage.
+const TEXT_GAMMA: f32 = 1.6;
+
+fn text_coverage(coverage: f32, color: vec3<f32>) -> f32 {
+    let luminance = dot(color, vec3<f32>(0.2126, 0.7152, 0.0722));
+    return mix(coverage, pow(coverage, 1.0 / TEXT_GAMMA), luminance);
+}
+
+@vertex fn vs_sprite(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> SpriteOut {
+    return sprite_vertex(sprites[iid], vid, iid, vec2<f32>(textureDimensions(atlas_tex)));
+}
+
+@fragment fn fs_sprite(i: SpriteOut) -> @location(0) vec4<f32> {
+    let s = sprites[i.id];
+    let coverage = textureSampleLevel(atlas_tex, atlas_sampler, i.uv, 0.0).r;
+    let a = text_coverage(coverage, s.color.rgb);
+    return premul(s.color) * (a * layer_alpha(layers[s.layer], i.w, s.mask));
+}
+
+@vertex fn vs_color_sprite(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> SpriteOut {
+    return sprite_vertex(color_sprites[iid], vid, iid, vec2<f32>(textureDimensions(color_atlas_tex)));
+}
+
+@fragment fn fs_color_sprite(i: SpriteOut) -> @location(0) vec4<f32> {
+    let s = color_sprites[i.id];
+    let texel = textureSampleLevel(color_atlas_tex, atlas_sampler, i.uv, 0.0);   // premultiplied
+    return texel * (s.color.a * layer_alpha(layers[s.layer], i.w, s.mask));
+}
+
+@vertex fn vs_image(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> SpriteOut {
+    return sprite_vertex(images[iid], vid, iid, vec2<f32>(textureDimensions(image_tex)));
+}
+
+// An image samples inside its own texels only (half a texel in from their edge, so a neighbour in a shared
+// page never bleeds in), with mipmaps when drawn smaller; a turned image's edge is antialiased.
+@fragment fn fs_image(i: SpriteOut) -> @location(0) vec4<f32> {
+    let s = images[i.id];
+    let l = layers[s.layer];
+    let dims = vec2<f32>(textureDimensions(image_tex));
+    let lo = (texels(s.uv_origin) + vec2<f32>(0.5, 0.5)) / dims;
+    let hi = (texels(s.uv_origin) + texels(s.uv_size) - vec2<f32>(0.5, 0.5)) / dims;
+    let texel = textureSample(image_tex, atlas_sampler, clamp(i.uv, lo, hi));   // premultiplied
+    let half_size = s.bounds.zw * 0.5;
+    let edge = saturate(0.5 - rrect_sdf(i.p - (s.bounds.xy + half_size), half_size, 0.0) * layer_scale(l));
+    return texel * (s.color.a * edge * layer_alpha(l, i.w, s.mask));
+}
+""";
+}

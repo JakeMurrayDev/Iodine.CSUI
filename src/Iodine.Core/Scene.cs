@@ -1,0 +1,663 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+
+namespace Iodine;
+
+// Primitive layouts mirror the WGSL structs in Shaders.cs. All coordinates are device pixels: a primitive's
+// own (bounds, corners, a gradient's geometry) in the space of its layer, before the layer's transform; its
+// content mask in the window's, after it.
+
+[StructLayout(LayoutKind.Sequential)]
+public record struct QuadPrim
+{
+    public Bounds Bounds;
+    public Bounds ContentMask;
+    public Rgba Background;
+    public Rgba BorderColor;
+    public Edges BorderWidths;   // top, right, bottom, left
+    public Corners CornerRadii;  // tl, tr, br, bl
+    /// <summary>The layer it was inserted in (set by the scene): its transform, opacity and exact clip.</summary>
+    public uint Layer;
+    /// <summary>0 to fill with <see cref="Background"/>; otherwise the scene gradient that fills it.</summary>
+    public uint Gradient;
+    uint _pad0, _pad1;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public record struct ShadowPrim
+{
+    public Bounds Bounds;
+    public Bounds ContentMask;
+    public Corners CornerRadii;
+    public Rgba Color;
+    public float Blur;
+    /// <summary>The layer it was inserted in (set by the scene).</summary>
+    public uint Layer;
+    uint _pad0, _pad1;
+}
+
+/// <summary>
+/// A textured rectangle: a glyph (coverage tinted with <see cref="Color"/>), a colour glyph, or an image. Its
+/// texels are a rectangle of whole texels in its texture, packed two 16-bit numbers to a field.
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+public record struct SpritePrim
+{
+    public Bounds Bounds;
+    public Bounds ContentMask;
+    public Rgba Color;
+    /// <summary>The texel rectangle's left (low 16 bits) and top (high).</summary>
+    public uint UvOrigin;
+    /// <summary>The texel rectangle's width (low 16 bits) and height (high).</summary>
+    public uint UvSize;
+    /// <summary>The layer it was inserted in (set by the scene).</summary>
+    public uint Layer;
+    /// <summary>For an image: the image page it samples. Glyphs sample their atlas and leave it 0.</summary>
+    public uint Texture;
+
+    /// <summary>Sample texels [x, x + w) × [y, y + h).</summary>
+    public void SetUv(int x, int y, int w, int h)
+    {
+        UvOrigin = (uint)x | (uint)y << 16;
+        UvSize = (uint)w | (uint)h << 16;
+    }
+}
+
+/// <summary>
+/// What a run of primitives is drawn through: a 2D affine transform (device px to device px, as
+/// <see cref="Matrix3x2"/>: x′ = x·M11 + y·M21 + M31), an opacity that scales everything drawn, and the exact
+/// clip it is drawn inside (0 for none beyond the content mask). Layer 0 is the identity.
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+public record struct LayerPrim
+{
+    public float M11, M12, M21, M22, M31, M32;
+    public float Opacity;
+    public uint Clip;
+
+    public readonly Matrix3x2 Transform => new(M11, M12, M21, M22, M31, M32);
+}
+
+/// <summary>
+/// A rounded rectangle clip in the space of the layer it was made in. A fragment maps its window position back
+/// through <c>Inverse</c> and keeps what falls inside, antialiased, then does the same for the clip's parent:
+/// nested rounded or rotated clips are exact.
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+public record struct ClipPrim
+{
+    public Bounds Bounds;
+    public Corners Radii;
+    public float I11, I12, I21, I22, I31, I32;
+    /// <summary>The clip this one is inside, or 0.</summary>
+    public uint Parent;
+    /// <summary>Device px per clip-space unit, for the width of the antialiased edge.</summary>
+    public float Scale;
+}
+
+/// <summary>
+/// A gradient fill as the GPU reads it: up to four stops (colours straight, interpolated premultiplied), and
+/// its geometry in the quad's space: a linear gradient's start and end points, or a radial one's centre and radii.
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+public record struct GradientPrim
+{
+    public Rgba Color0, Color1, Color2, Color3;
+    public float Stop0, Stop1, Stop2, Stop3;
+    public float X0, Y0, X1, Y1;
+    /// <summary>0 for linear, 1 for radial.</summary>
+    public uint Kind;
+    public uint Count;
+    uint _pad0, _pad1;
+}
+
+/// <summary>Primitive kinds, in the order the batcher breaks ties at equal draw order.</summary>
+public enum PrimitiveKind : byte { Shadow = 0, Quad = 1, Sprite = 2, ColorSprite = 3, Image = 4 }
+
+public readonly record struct PrimitiveBatch(PrimitiveKind Kind, int Start, int Count);
+
+/// <summary>
+/// The output of a frame: flat arrays of GPU primitives. Ordering follows GPUI's approach: each
+/// primitive gets a draw order one higher than anything it overlaps (tracked here with a coarse
+/// grid instead of a BVH), then primitives are sorted by order and drawn in maximal batches of the
+/// same kind. Non-overlapping content (e.g. every row background) collapses into one draw call.
+/// Insertion order is kept in <see cref="_ops"/> so a later frame can replay a range (view caching).
+///
+/// A finished scene can also be kept and edited: <see cref="RestyleQuad"/> changes a quad's colours in
+/// place, without moving it, so draw orders and batches stay valid. The scene remembers which sorted
+/// range it touched, so a renderer that already holds this <see cref="Version"/> uploads only that range.
+/// <see cref="SetLayerOpacity"/> likewise fades a layer, and everything drawn in it, by rewriting the layer table.
+/// <para>Primitives are drawn through layers (<see cref="PushLayer"/>, <see cref="PushClip"/>): a transform, an
+/// opacity and an exact clip, kept once in a table rather than on every primitive. Each primitive records the
+/// layer current when it was inserted. Its draw order comes from its bounds in the window, after the transform.</para>
+/// </summary>
+public sealed class Scene
+{
+    static int s_nextId;
+
+    /// <summary>Identifies this scene; with <see cref="Version"/> (bumped by <see cref="Begin"/>), its contents.</summary>
+    public readonly int Id = Interlocked.Increment(ref s_nextId);
+    public int Version { get; private set; }
+
+    // Sorted quad range edited since the last upload (empty when Lo > Hi).
+    int _dirtyLo = int.MaxValue, _dirtyHi = -1;
+
+    PrimList<QuadPrim> _quads = new();
+    PrimList<ShadowPrim> _shadows = new();
+    PrimList<SpritePrim> _sprites = new();
+    PrimList<SpritePrim> _colorSprites = new();   // colour glyphs (emoji), sampled from the colour atlas
+    PrimList<SpritePrim> _images = new();         // images, each sampling its page
+    readonly List<(PrimitiveKind kind, int index)> _ops = new();
+
+    // Sorted output (filled by Finish).
+    public QuadPrim[] SortedQuads = new QuadPrim[256];
+    public ShadowPrim[] SortedShadows = new ShadowPrim[16];
+    public SpritePrim[] SortedSprites = new SpritePrim[1024];
+    public SpritePrim[] SortedColorSprites = new SpritePrim[16];
+    public SpritePrim[] SortedImages = new SpritePrim[16];
+    public readonly List<PrimitiveBatch> Batches = new();
+
+    // Layers: what the GPU reads, then what only the scene needs (parent, own opacity, the end of its subtree).
+    public LayerPrim[] Layers = new LayerPrim[16];
+    int[] _layerParent = new int[16];
+    float[] _layerOpacity = new float[16];
+    int[] _layerEnd = new int[16];
+    int _layerCount, _layer;
+    bool _transformed, _axisAligned = true, _layersEdited;
+    public ClipPrim[] Clips = new ClipPrim[16];
+    int _clipCount;
+    public GradientPrim[] Gradients = new GradientPrim[16];
+    int _gradientCount;
+
+    readonly OrderGrid _grid = new();
+
+    public int QuadCount => _quads.Count;
+    public int ShadowCount => _shadows.Count;
+    public int SpriteCount => _sprites.Count;
+    public int ColorSpriteCount => _colorSprites.Count;
+    public int ImageCount => _images.Count;
+    public int OpCount => _ops.Count;
+    /// <summary>Layers in the table, the identity at 0 included.</summary>
+    public int LayerCount => _layerCount;
+    /// <summary>Clips in the table, the empty one at 0 included.</summary>
+    public int ClipCount => _clipCount;
+    /// <summary>Gradients in the table, the unused one at 0 included.</summary>
+    public int GradientCount => _gradientCount;
+    public Size ViewportDevice { get; private set; }
+
+    public void Begin(Size viewportDevice)
+    {
+        Version++;
+        ClearEdits();
+        ViewportDevice = viewportDevice;
+        _quads.Clear(); _shadows.Clear(); _sprites.Clear(); _colorSprites.Clear(); _images.Clear(); _ops.Clear();
+        Batches.Clear();
+        _grid.Reset(viewportDevice);
+        Layers[0] = new LayerPrim { M11 = 1, M22 = 1, Opacity = 1 };
+        _layerParent[0] = 0;
+        _layerOpacity[0] = 1;
+        _layerCount = 1;
+        _layer = 0;
+        _transformed = false;
+        _axisAligned = true;
+        Clips[0] = default;
+        _clipCount = 1;
+        Gradients[0] = default;
+        _gradientCount = 1;
+    }
+
+    // ---------------------------------------------------------------- layers
+
+    /// <summary>The layer primitives inserted now are drawn through.</summary>
+    public int CurrentLayer => _layer;
+
+    /// <summary>Whether the current layer moves, scales or turns what is drawn in it.</summary>
+    public bool IsTransformed => _transformed;
+
+    /// <summary>Whether the current layer keeps rectangles axis-aligned (no rotation or skew), so a rectangular clip stays one.</summary>
+    public bool IsAxisAligned => _axisAligned;
+
+    /// <summary>The current layer's whole transform, from its space to the window's (device px).</summary>
+    public Matrix3x2 LayerTransform => Layers[_layer].Transform;
+
+    /// <summary>
+    /// Start a layer inside the current one: what is inserted until <see cref="PopLayer"/> is drawn through
+    /// <paramref name="transform"/> (from the new layer's space to the current one's) and at
+    /// <paramref name="opacity"/> times the current layer's. Returns the layer's index.
+    /// </summary>
+    public int PushLayer(in Matrix3x2 transform, float opacity)
+    {
+        ref readonly var parent = ref Layers[_layer];
+        var m = transform * parent.Transform;
+        return AddLayer(m, opacity, parent.Clip);
+    }
+
+    /// <summary>
+    /// Clip what is inserted until <see cref="PopLayer"/> to a rounded rectangle in the current layer's space,
+    /// inside whatever clips it already. The edge is antialiased, and exact under any transform. Returns the
+    /// index of the layer it starts.
+    /// </summary>
+    public int PushClip(in Bounds bounds, in Corners radii)
+    {
+        ref readonly var parent = ref Layers[_layer];
+        var m = parent.Transform;
+        Matrix3x2.Invert(m, out var inv);
+        if (_clipCount == Clips.Length) Array.Resize(ref Clips, _clipCount * 2);
+        int clip = _clipCount++;
+        Clips[clip] = new ClipPrim
+        {
+            Bounds = bounds,
+            Radii = radii,
+            I11 = inv.M11, I12 = inv.M12, I21 = inv.M21, I22 = inv.M22, I31 = inv.M31, I32 = inv.M32,
+            Parent = parent.Clip,
+            Scale = MathF.Sqrt(MathF.Abs(m.GetDeterminant())),
+        };
+        return AddLayer(m, 1, (uint)clip);
+    }
+
+    int AddLayer(in Matrix3x2 m, float opacity, uint clip)
+    {
+        if (_layerCount == Layers.Length)
+        {
+            int n = _layerCount * 2;
+            Array.Resize(ref Layers, n);
+            Array.Resize(ref _layerParent, n);
+            Array.Resize(ref _layerOpacity, n);
+            Array.Resize(ref _layerEnd, n);
+        }
+        int index = _layerCount++;
+        Layers[index] = new LayerPrim
+        {
+            M11 = m.M11, M12 = m.M12, M21 = m.M21, M22 = m.M22, M31 = m.M31, M32 = m.M32,
+            Opacity = opacity * Layers[_layer].Opacity,
+            Clip = clip,
+        };
+        _layerParent[index] = _layer;
+        _layerOpacity[index] = opacity;
+        _layerEnd[index] = int.MaxValue;
+        Enter(index);
+        return index;
+    }
+
+    /// <summary>End the current layer: what is inserted next goes back to the layer it was started in.</summary>
+    public void PopLayer()
+    {
+        if (_layer == 0) throw new InvalidOperationException("No layer to pop.");
+        _layerEnd[_layer] = _layerCount;
+        Enter(_layerParent[_layer]);
+    }
+
+    void Enter(int layer)
+    {
+        _layer = layer;
+        var m = Layers[layer].Transform;
+        _transformed = !m.IsIdentity;
+        _axisAligned = (m.M12 == 0 && m.M21 == 0) || (m.M11 == 0 && m.M22 == 0);
+    }
+
+    /// <summary>
+    /// Change a layer's own opacity in a finished scene, and so the opacity of the layers inside it: one table
+    /// write per layer, no primitive touched. A renderer that holds this version uploads the layer table again.
+    /// </summary>
+    public void SetLayerOpacity(int layer, float opacity)
+    {
+        if (layer <= 0 || layer >= _layerCount) throw new ArgumentOutOfRangeException(nameof(layer));
+        if (_layerOpacity[layer] == opacity) return;
+        _layerOpacity[layer] = opacity;
+        int end = Math.Min(_layerEnd[layer], _layerCount);
+        for (int i = layer; i < end; i++) Layers[i].Opacity = _layerOpacity[i] * Layers[_layerParent[i]].Opacity;
+        _layersEdited = true;
+    }
+
+    /// <summary>A layer's own opacity (before those it is inside).</summary>
+    public float LayerOpacity(int layer) => _layerOpacity[layer];
+
+    /// <summary>The window-space box around <paramref name="local"/>, a box in the current layer's space.</summary>
+    public Bounds ToWindow(in Bounds local) => _transformed ? Transform(local, Layers[_layer].Transform) : local;
+
+    /// <summary>The axis-aligned box around <paramref name="b"/> moved through <paramref name="m"/>.</summary>
+    public static Bounds Transform(in Bounds b, in Matrix3x2 m)
+    {
+        var p0 = Vector2.Transform(new Vector2(b.X, b.Y), m);
+        var p1 = Vector2.Transform(new Vector2(b.Right, b.Y), m);
+        var p2 = Vector2.Transform(new Vector2(b.X, b.Bottom), m);
+        var p3 = Vector2.Transform(new Vector2(b.Right, b.Bottom), m);
+        var min = Vector2.Min(Vector2.Min(p0, p1), Vector2.Min(p2, p3));
+        var max = Vector2.Max(Vector2.Max(p0, p1), Vector2.Max(p2, p3));
+        return new Bounds(min.X, min.Y, max.X - min.X, max.Y - min.Y);
+    }
+
+    /// <summary>Add a gradient for quads to fill with (see <see cref="QuadPrim.Gradient"/>). Returns its index.</summary>
+    public uint AddGradient(in GradientPrim g)
+    {
+        if (_gradientCount == Gradients.Length) Array.Resize(ref Gradients, _gradientCount * 2);
+        Gradients[_gradientCount] = g;
+        return (uint)_gradientCount++;
+    }
+
+    bool Visible(in Bounds b, in Bounds mask, out Bounds clipped)
+    {
+        clipped = (_transformed ? Transform(b, Layers[_layer].Transform) : b).Intersect(mask);
+        return !clipped.IsEmpty;
+    }
+
+    /// <summary>Add a quad. Returns its index for <see cref="RestyleQuad"/>, or -1 if it is clipped away.</summary>
+    public int InsertQuad(in QuadPrim q)
+    {
+        if (!Visible(q.Bounds, q.ContentMask, out var c)) return -1;
+        uint order = _grid.Insert(c);
+        int index = _quads.Count;
+        _ops.Add((PrimitiveKind.Quad, index));
+        _quads.Add(q, order);
+        _quads.Items[index].Layer = (uint)_layer;
+        return index;
+    }
+
+    /// <summary>The quad inserted at <paramref name="index"/> in this version.</summary>
+    public ref readonly QuadPrim Quad(int index) => ref _quads.Items[index];
+
+    /// <summary>
+    /// Change the paint of a finished scene's quad: colours, border widths, corner radii. Its bounds and
+    /// content mask must not change, since they decided its draw order and batch.
+    /// </summary>
+    public void RestyleQuad(int index, in QuadPrim q)
+    {
+        ref var item = ref _quads.Items[index];
+        if (q.Bounds != item.Bounds || q.ContentMask != item.ContentMask || q.Layer != item.Layer) ThrowMoved();
+        item = q;
+        int at = _quads.SortedIndex(index);
+        SortedQuads[at] = q;
+        if (at < _dirtyLo) _dirtyLo = at;
+        if (at > _dirtyHi) _dirtyHi = at;
+    }
+
+    static void ThrowMoved() => throw new InvalidOperationException("RestyleQuad cannot move a quad; repaint the scene instead.");
+
+    /// <summary>Whether the layer table changed since <see cref="ClearEdits"/> (a layer faded in place).</summary>
+    public bool LayersEdited => _layersEdited;
+
+    /// <summary>The sorted quads edited since <see cref="ClearEdits"/>, as [start, start + count).</summary>
+    public bool TryGetEditedQuads(out int start, out int count)
+    {
+        start = _dirtyLo;
+        count = _dirtyHi - _dirtyLo + 1;
+        return _dirtyHi >= _dirtyLo;
+    }
+
+    /// <summary>Called by a renderer once it has uploaded the edits.</summary>
+    public void ClearEdits() { _dirtyLo = int.MaxValue; _dirtyHi = -1; _layersEdited = false; }
+
+    public void InsertShadow(in ShadowPrim s)
+    {
+        var expanded = s.Bounds.Dilate(s.Blur * 3);
+        if (!Visible(expanded, s.ContentMask, out var c)) return;
+        uint order = _grid.Insert(c);
+        int index = _shadows.Count;
+        _ops.Add((PrimitiveKind.Shadow, index));
+        _shadows.Add(s, order);
+        _shadows.Items[index].Layer = (uint)_layer;
+    }
+
+    public void InsertSprite(in SpritePrim s) => Insert(_sprites, PrimitiveKind.Sprite, s);
+
+    /// <summary>
+    /// Add a run of glyph sprites drawn one after another, as a line's are. They take one draw order, worked out
+    /// once from what lies under all of them, where each alone would look under itself: each gets that order or a
+    /// later one, so what overlaps still draws in the order it was added, and a line costs one overlap search
+    /// instead of one a glyph.
+    /// </summary>
+    public void InsertSprites(ReadOnlySpan<SpritePrim> run)
+    {
+        Bounds all = default;
+        bool any = false;
+        for (int i = 0; i < run.Length; i++)
+        {
+            if (!Visible(run[i].Bounds, run[i].ContentMask, out var c)) continue;
+            all = any ? all.Union(c) : c;
+            any = true;
+        }
+        if (!any) return;
+        uint order = _grid.Insert(all);
+        for (int i = 0; i < run.Length; i++)
+        {
+            if (!Visible(run[i].Bounds, run[i].ContentMask, out _)) continue;
+            int index = _sprites.Count;
+            _ops.Add((PrimitiveKind.Sprite, index));
+            _sprites.Add(run[i], order);
+            _sprites.Items[index].Layer = (uint)_layer;
+        }
+    }
+
+    /// <summary>Add a colour glyph: its colour's alpha scales the glyph's own (premultiplied) colours.</summary>
+    public void InsertColorSprite(in SpritePrim s) => Insert(_colorSprites, PrimitiveKind.ColorSprite, s);
+
+    /// <summary>
+    /// Add an image: texels of image page <see cref="SpritePrim.Texture"/>, premultiplied, their alpha scaled
+    /// by the colour's. Its edges are antialiased when its layer turns it.
+    /// </summary>
+    public void InsertImage(in SpritePrim s) => Insert(_images, PrimitiveKind.Image, s);
+
+    void Insert(PrimList<SpritePrim> list, PrimitiveKind kind, in SpritePrim s)
+    {
+        if (!Visible(s.Bounds, s.ContentMask, out var c)) return;
+        uint order = _grid.Insert(c);
+        int index = list.Count;
+        _ops.Add((kind, index));
+        list.Add(s, order);
+        list.Items[index].Layer = (uint)_layer;
+    }
+
+    /// <summary>Re-insert primitives that <paramref name="previous"/> recorded in op range [start, end).</summary>
+    public void Replay(Scene previous, int start, int end)
+    {
+        for (int i = start; i < end; i++)
+        {
+            var (kind, idx) = previous._ops[i];
+            switch (kind)
+            {
+                case PrimitiveKind.Quad: InsertQuad(previous._quads.Items[idx]); break;
+                case PrimitiveKind.Shadow: InsertShadow(previous._shadows.Items[idx]); break;
+                case PrimitiveKind.ColorSprite: InsertColorSprite(previous._colorSprites.Items[idx]); break;
+                case PrimitiveKind.Image: InsertImage(previous._images.Items[idx]); break;
+                default: InsertSprite(previous._sprites.Items[idx]); break;
+            }
+        }
+    }
+
+    /// <summary>Sort primitives by order and compute draw batches.</summary>
+    public void Finish()
+    {
+        // A layer left open ends here, so a fade reaches everything inserted after it.
+        for (int i = _layer; i != 0; i = _layerParent[i]) _layerEnd[i] = _layerCount;
+        _quads.SortInto(ref SortedQuads);
+        _shadows.SortInto(ref SortedShadows);
+        _sprites.SortInto(ref SortedSprites);
+        _colorSprites.SortInto(ref SortedColorSprites);
+        _images.SortInto(ref SortedImages);
+
+        // Merge the sorted streams into maximal same-kind batches (GPUI's BatchIterator):
+        // a batch of kind K continues while (order, K) < (order, kind) of the best other stream.
+        const int Kinds = 5;
+        Span<int> pos = stackalloc int[Kinds];
+        Span<int> cnt = stackalloc int[Kinds];
+        cnt[0] = _shadows.Count; cnt[1] = _quads.Count; cnt[2] = _sprites.Count; cnt[3] = _colorSprites.Count; cnt[4] = _images.Count;
+        while (true)
+        {
+            ulong best = ulong.MaxValue, second = ulong.MaxValue;
+            int bestKind = -1;
+            for (int k = 0; k < Kinds; k++)
+            {
+                if (pos[k] >= cnt[k]) continue;
+                uint o = SortedOrdersOf(k)[pos[k]];
+                ulong key = ((ulong)o << 3) | (uint)k;
+                if (key < best) { second = best; best = key; bestKind = k; }
+                else if (key < second) second = key;
+            }
+            if (bestKind < 0) break;
+            int start = pos[bestKind];
+            var orders = SortedOrdersOf(bestKind);
+            int i = start + 1;
+            while (i < cnt[bestKind] && (((ulong)orders[i] << 3) | (uint)bestKind) < second) i++;
+            pos[bestKind] = i;
+            Batches.Add(new PrimitiveBatch((PrimitiveKind)bestKind, start, i - start));
+        }
+    }
+
+    uint[] SortedOrdersOf(int kind) => kind switch
+    {
+        0 => _shadows.SortedOrders,
+        1 => _quads.SortedOrders,
+        2 => _sprites.SortedOrders,
+        3 => _colorSprites.SortedOrders,
+        _ => _images.SortedOrders,
+    };
+
+    sealed class PrimList<T> where T : struct
+    {
+        public T[] Items = new T[256];
+        public uint[] Orders = new uint[256];
+        public uint[] SortedOrders = new uint[256];
+        int[] _counts = new int[256];
+        int[] _sortedIndex = new int[256];   // insertion index -> sorted index, unless _identity
+        bool _identity;
+        public int Count;
+
+        public void Clear() => Count = 0;
+
+        public int SortedIndex(int insertion) => _identity ? insertion : _sortedIndex[insertion];
+
+        static int Capacity(int n) => (int)BitOperations.RoundUpToPowerOf2((uint)n);
+
+        public void Add(in T item, uint order)
+        {
+            if (Count == Items.Length)
+            {
+                Array.Resize(ref Items, Count * 2);
+                Array.Resize(ref Orders, Count * 2);
+            }
+            Items[Count] = item;
+            Orders[Count] = order;
+            Count++;
+        }
+
+        /// <summary>
+        /// Stable sort by draw order. An order is 1 + the highest order of the primitives it overlaps
+        /// (see <see cref="OrderGrid"/>), so it never exceeds the scene's primitive count. That makes
+        /// this a counting sort: O(n + max order), no comparisons, and no allocation once its bucket
+        /// buffer has grown. (A comparison sort through <c>Array.Sort</c> also allocates on some
+        /// runtimes: on .NET 11 without dynamic code, as under Native AOT, it creates a comparison
+        /// delegate per call.)
+        /// </summary>
+        public void SortInto(ref T[] dest)
+        {
+            // Buffers grow to a power of two, so a frame with one primitive more than the last does not grow
+            // them again. The counting sort's scratch grows with the rest even when this frame is already in
+            // order, so a scene does its growing on its first frame, not on the first frame that needs a sort.
+            // An order never exceeds the primitive count, so Count + 2 buckets always suffice.
+            if (dest.Length < Count) dest = new T[Capacity(Count)];
+            if (SortedOrders.Length < Count) SortedOrders = new uint[Capacity(Count)];
+            if (_sortedIndex.Length < Count) _sortedIndex = new int[Capacity(Count)];
+            if (_counts.Length < Count + 2) _counts = new int[Capacity(Count + 2)];
+            // Fast path: already sorted (common when primitives are inserted in order).
+            bool sorted = true;
+            uint max = 0;
+            for (int i = 0; i < Count; i++)
+            {
+                uint o = Orders[i];
+                if (o > max) max = o;
+                if (i > 0 && o < Orders[i - 1]) sorted = false;
+            }
+            _identity = sorted;
+            if (sorted)
+            {
+                Array.Copy(Items, dest, Count);
+                Array.Copy(Orders, SortedOrders, Count);
+                return;
+            }
+            int buckets = (int)max + 2;
+            var counts = _counts;
+            Array.Clear(counts, 0, buckets);
+            for (int i = 0; i < Count; i++) counts[Orders[i] + 1]++;
+            for (int b = 1; b < buckets; b++) counts[b] += counts[b - 1];   // counts[o] = first slot for order o
+            for (int i = 0; i < Count; i++)
+            {
+                uint o = Orders[i];
+                int at = counts[o]++;
+                dest[at] = Items[i];
+                SortedOrders[at] = o;
+                _sortedIndex[i] = at;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Exact overlap tracker (stand-in for GPUI's BoundsTree): a uniform grid whose cells link to
+    /// the primitives touching them. A primitive's order is 1 + the max order of primitives that
+    /// truly intersect it; each cell also keeps its max order so most cells are skipped.
+    /// </summary>
+    sealed class OrderGrid
+    {
+        const float CellSize = 128f;
+        int[] _head = Array.Empty<int>();
+        uint[] _cellMax = Array.Empty<uint>();
+        int _cols, _rows;
+        Bounds[] _eb = new Bounds[1024];
+        uint[] _eo = new uint[1024];
+        int _ec;
+        int[] _linkEntry = new int[4096];
+        int[] _linkNext = new int[4096];
+        int _lc;
+
+        public void Reset(Size viewport)
+        {
+            _cols = Math.Max(1, (int)MathF.Ceiling(viewport.Width / CellSize));
+            _rows = Math.Max(1, (int)MathF.Ceiling(viewport.Height / CellSize));
+            int n = _cols * _rows;
+            if (_head.Length < n) { _head = new int[n]; _cellMax = new uint[n]; }
+            Array.Fill(_head, -1, 0, n);
+            Array.Clear(_cellMax, 0, n);
+            _ec = 0; _lc = 0;
+        }
+
+        public uint Insert(in Bounds b)
+        {
+            int c0 = Math.Clamp((int)(b.X / CellSize), 0, _cols - 1);
+            int c1 = Math.Clamp((int)((b.Right - 0.001f) / CellSize), 0, _cols - 1);
+            int r0 = Math.Clamp((int)(b.Y / CellSize), 0, _rows - 1);
+            int r1 = Math.Clamp((int)((b.Bottom - 0.001f) / CellSize), 0, _rows - 1);
+            uint max = 0;
+            for (int r = r0; r <= r1; r++)
+            {
+                for (int c = c0; c <= c1; c++)
+                {
+                    int cell = r * _cols + c;
+                    if (_cellMax[cell] <= max) continue;
+                    for (int l = _head[cell]; l >= 0; l = _linkNext[l])
+                    {
+                        int e = _linkEntry[l];
+                        if (_eo[e] <= max) continue;
+                        ref readonly var o = ref _eb[e];
+                        if (o.X < b.Right && b.X < o.Right && o.Y < b.Bottom && b.Y < o.Bottom) max = _eo[e];
+                    }
+                }
+            }
+            uint order = max + 1;
+            if (_ec == _eb.Length) { Array.Resize(ref _eb, _ec * 2); Array.Resize(ref _eo, _ec * 2); }
+            int entry = _ec++;
+            _eb[entry] = b; _eo[entry] = order;
+            for (int r = r0; r <= r1; r++)
+            {
+                for (int c = c0; c <= c1; c++)
+                {
+                    int cell = r * _cols + c;
+                    if (_lc == _linkEntry.Length) { Array.Resize(ref _linkEntry, _lc * 2); Array.Resize(ref _linkNext, _lc * 2); }
+                    _linkEntry[_lc] = entry;
+                    _linkNext[_lc] = _head[cell];
+                    _head[cell] = _lc++;
+                    if (order > _cellMax[cell]) _cellMax[cell] = order;
+                }
+            }
+            return order;
+        }
+    }
+}

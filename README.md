@@ -1,0 +1,1315 @@
+# Iodine.CSUI
+
+A GPU-rendered UI framework for .NET 10 and .NET 11, built on fine-grained signals (`Iodine.Signals`). Its goals are no garbage-collector pauses (interaction frames allocate nothing), Native AOT with no reflection, and immutable values throughout.
+
+It began as two prototypes sharing one WebGPU renderer, one flexbox layout engine, one text system and one styling API. The signals model was chosen and is now the framework. The GPUI port stays under `bench/`, frozen, as the baseline every benchmark and pixel check compares against. The two differ only in how a state change reaches the screen:
+
+| | **Iodine.Gpui** | **Iodine.Signals** |
+|---|---|---|
+| Model | GPUI's context model (Zed's Rust UI framework), ported | Fine-grained signals in the style of SolidJS |
+| Where state lives | Entities owned by `App`, changed through `entity.Update(cx, (state, cx) => …)` | `Signal<T>` cells, read inside tracking scopes |
+| What a change triggers | `cx.Notify()` marks the view and its ancestors dirty | Only the effects that read that signal re-run |
+| UI tree | Rebuilt by `Render()` on every frame where the view is dirty (immediate-mode elements) | Built once, then patched in place (retained nodes) |
+| How work is skipped | Opt-in: `view.Cached(...)` replays last frame's output when the view wasn't notified and didn't move | Built in: only bound properties are touched |
+
+Both draw through WebGPU via wgpu-native: Metal on macOS, and Vulkan/D3D12 elsewhere (untested). Driven through the same 13 interactions, all three variants (the two models plus GPUI with cached views) produce **pixel-identical frames**.
+
+![table](docs/table-signals.png)
+
+## Running
+
+```bash
+dotnet run -c Release --project samples/Iodine.Demo -- --model signals
+```
+
+```bash
+dotnet run -c Release --project samples/Iodine.Demo -- --model gpui --grid
+```
+
+In the demo, **M** cycles the model (gpui → gpui-cached → signals), **G** switches between the table and a 100×100 animated grid, **Space** pauses the grid, and **Esc** quits. The title bar shows smoothed CPU frame time, drawn fps, primitive counts and draw calls. Buttons, row selection, the remove (×) buttons, hover and scrolling all work.
+
+```bash
+dotnet run -c Release --project samples/Iodine.Demo -- --form
+```
+
+`--form` opens a small contact form built with the framework's text fields (signals only). The name field has focus from the start. **Tab** and **Shift+Tab** move between fields, **Enter** adds the contact, and **Esc** quits once no field wants it. The note field counts its characters as you type without making a string. The About box is a text area: it wraps, scrolls, and starts a new line on **Enter**.
+
+![form](docs/form-signals.png)
+
+```bash
+dotnet run -c Release --project samples/Iodine.Demo -- --gallery
+```
+
+`--gallery` shows the drawing features (signals only): gradient cards that fade and turn while hovered, SVG icons tinted by their text colour, images clipped round, a canvas chart, a menu drawn as an overlay above a clipped panel, and a list that scrolls by wheel, by its scrollbar, or by dragging and flinging.
+
+![gallery](docs/gallery-signals.png)
+
+```bash
+dotnet run -c Release --project samples/Iodine.Demo -- --layout
+```
+
+`--layout` shows the layout features (signals only): tags that wrap onto new lines and toggle when clicked, a grid of 16:9 cards with as many columns as fit (resize the window), a table grid whose label column is as wide as its widest label, and a virtual list of 20,000 messages whose rows differ in height, with buttons that jump to its top, middle and end.
+
+![layout](docs/layout-signals.png)
+
+```bash
+dotnet run -c Release --project samples/Iodine.Demo -- --services
+```
+
+`--access-check` opens the services page and reads it back through the OS's accessibility API, as a screen reader would, then presses buttons through it and checks the app saw the presses (macOS; see [the platform adapter](#tools-accessibility-testing-the-inspector-and-idle-memory)).
+
+`--services` shows the framework services (signals only): a board whose cards drag between columns, with a preview under the pointer and the column beneath lit up; colours from theme tokens that follow the OS, or the System, Light and Dark buttons; buttons styled by hover, press and keyboard focus; shortcuts from a keymap (**⌘N** adds a card, **⌘K** then **⌘T** switches the theme); a Clear done button disabled while Done is empty; and a panel inside an error boundary that can be broken and retried. **Esc** cancels a drag, and otherwise quits.
+
+![services](docs/services-signals.png)
+
+On every signals page and the signals table, **⌥⌘I** (Ctrl+Alt+I elsewhere) opens the [inspector](#tools-accessibility-testing-the-inspector-and-idle-memory); **Esc** closes it before it quits.
+
+The demo also publishes as a Native AOT executable (about 4 MB, plus `libSDL3`, `libwgpu_native`, `libHarfBuzzSharp` and `libaccesskit`). Iodine's own assemblies and the SDL bindings produce no trim or AOT warnings. The six remaining warnings come from Silk.NET's native-library path probing for WebGPU and are harmless when the libraries sit next to the executable.
+
+Three demo flags measure the event loop: `--exit-after N` sits idle and reports the CPU used from second 1 to second N; `--latency N` has another thread post a pointer move every 50 ms and reports the time to wake and to present; `--smoke N` drives every model through the real window, then the gallery, the layout page and the services page, and exits.
+
+```bash
+dotnet publish samples/Iodine.Demo -c Release -r osx-arm64 -p:PublishAot=true -o out/demo
+```
+
+```bash
+dotnet test tests/Iodine.Tests -c Release
+```
+
+```bash
+dotnet run -c Release --project bench/Iodine.Bench -- run
+```
+
+```bash
+dotnet run -c Release --project bench/Iodine.Bench -- verify
+```
+
+```bash
+dotnet run -c Release --project bench/Iodine.Bench -- screenshot --out docs
+```
+
+```bash
+dotnet run -c Release --project bench/Iodine.Bench -- text
+```
+
+```bash
+dotnet run -c Release --project bench/Iodine.Bench -- timing
+```
+
+```bash
+dotnet run -c Release --project bench/Iodine.Bench -- drawing
+```
+
+```bash
+dotnet run -c Release --project bench/Iodine.Bench -- layout
+```
+
+```bash
+dotnet run -c Release --project bench/Iodine.Bench -- services
+```
+
+```bash
+dotnet run -c Release --project bench/Iodine.Bench -- tools
+```
+
+- `run` executes the full benchmark and writes `bench-results/results.{md,json}`. It accepts `--iterations N --warmup N --filter text --models gpui,signals --out dir`.
+- `verify` drives every model through the same 13 interactions, including real clicks and hover routed through hit testing, then compares GPU readbacks pixel by pixel.
+- `screenshot` renders the table and grid for each model to PNG.
+- `text` times the text system on its own (shaping, wrapping, caret queries, paint) and editing through a window, and writes `bench-results/text.md`.
+- `timing` times timers, posted work and animation, and writes `bench-results/timing.md`.
+- `drawing` times paths, SVG, images, fades, transforms, clips and scrolling, writes `bench-results/drawing.md`, and renders the gallery to `bench-results/gallery.png`.
+- `layout` times wrapping, grids and virtual lists, writes `bench-results/layout.md`, and renders the layout page to `bench-results/layout.png`.
+- `services` times contexts, error boundaries, state styles, key bindings, a drag and a theme switch, writes `bench-results/services.md`, and renders the services page mid-drag in both themes to `bench-results/services-{light,dark}.png`.
+- `tools` times the accessibility tree and its diff, test steps, an idle trim and the inspector, writes `bench-results/tools.md`, and renders the inspector over the services page to `bench-results/inspector.png`.
+- `dotnet test` runs the reactive-core tests, the zero-allocation gate and the leak checks (see [Tests](#tests)).
+
+## Repository
+
+| Path | Contents |
+|---|---|
+| `src/Iodine.Core` | Geometry, `Style` with a fluent API, gradients and transforms, vector paths (`PathBuilder`, SVG path data, a stroker, the path cache), SVG documents, images (decoding and texture pages), the shared `StyleTable`, the `LayoutTree`, flexbox (with wrapping and aspect ratios) and grid layout, text (HarfBuzz shaping, fonts and fallback, Unicode 17 line breaking, graphemes and bidi, wrapping, a glyph rasterizer, mono and colour atlases, the `SlotArena`s and `TextBoundaries`), input events and the `InputEvent` union, the `Scene`, the WebGPU renderer and WGSL shaders, the headless host, the platform layer: SDL3 windows and the event loop (`Platform`, `PlatformWindow`), the AccessKit binding and each window's adapter (its native libraries in `native/accesskit`), and each UI thread's `Dispatcher` (timers, posted work, a synchronization context) with `Easing` curves |
+| `src/Iodine.Signals` | The framework: reactive core (signal, memo, effect, owner, batch, selector), retained `Node`s, the `TextBuilder`, `For`/`Show`, focus and keyboard routing, `TextField` and `TextArea` (undo, input methods, a blinking caret), timers, `Animated<T>` values, frame callbacks and `Resource<T>`, opacity, transforms and overlays, image, SVG and canvas nodes, scrollbars, eased and flung scrolling, `ScrollIntoView`, `VirtualList<T>`, contexts, error boundaries, state styles, actions and keymaps, drag and drop, theme tokens, the accessibility tree, idle trim, the inspector, and `SignalWindow` |
+| `src/Iodine.Testing` | `TestWindow`: drives a `SignalWindow` on a host with no GPU, finding nodes by role and name, with pointer, keyboard and accessibility input and manual time |
+| `src/Shared` | `UnionPolyfill.cs`: the union attribute and interface for .NET 10 builds |
+| `samples/Iodine.Apps` | The table app and colour grid for each model, the signals contact form, the drawing gallery, the layout page and the services page |
+| `samples/Iodine.Demo` | Interactive window |
+| `.github/workflows` | CI: build, tests and Native AOT on macOS, Linux and Windows |
+| `tests/Iodine.Tests` | Unicode conformance, typography, reactive-core, node store, text, retained-scene, trim, focus, text-field, drawing, layout, virtual-list, services, accessibility and testing-package tests, the zero-allocation gate, leak checks, and the boxing watchlist |
+| `bench/Iodine.Gpui` | Frozen: the GPUI port (`App`, `Entity<T>`, `Context<T>`, the `Window` frame pipeline, elements, view caching), kept as the benchmark baseline |
+| `bench/Iodine.Bench` | Benchmark, pixel verification and screenshots |
+
+## Shared foundation
+
+**Rendering** follows GPUI's design.
+
+- Painting produces a `Scene`: flat lists of primitives in device pixels. There are five kinds:
+  - quads: rounded rectangles with per-side borders, rendered as an SDF in the fragment shader, filled with a colour or a gradient
+  - shadows: blurred rounded rectangles using Evan Wallace's closed-form Gaussian approximation
+  - glyph sprites: coverage sampled from an R8 atlas and tinted with the text colour (rasterized paths draw this way too)
+  - colour glyph sprites (emoji): premultiplied colour sampled from an RGBA atlas
+  - images: premultiplied texels sampled, with mipmaps, from image pages
+- Three small tables sit beside the primitives: layers (a transform and an opacity), clips (rounded rectangles) and gradients. A primitive names its layer and, if a quad, its gradient. See [Drawing](#drawing-layers-clips-images-paths-and-scrolling).
+- Each primitive gets a draw order one higher than the highest-ordered earlier primitive it overlaps. A grid of 128 px cells replaces GPUI's bounds tree.
+- Primitives of each kind are sorted by draw order. The sorted lists are cut into the longest runs that don't interleave with another kind.
+- Each run is one instanced draw of a 4-vertex strip. The vertex shader reads its instance from a storage buffer.
+- The result: the 1,000-row table takes 2 draw calls, and the 10,000-cell grid takes 1.
+- A finished scene can be edited. `RestyleQuad` changes a quad's colours, borders and corners in place, both in the list and in the sorted copy the GPU reads, as long as its bounds and clip stay the same. The renderer then uploads only the edited range, if its buffers already hold that scene.
+
+**Text.** Shaped by HarfBuzz, with system font fallback, colour emoji, bidi and wrapping; [Text](#text-shaping-fonts-and-paragraphs) has the details. GPUI's views get shaped lines from a cache that evicts a line unused for a whole frame. Signals keeps characters, glyphs and line breaks in arenas, with no object per line (see [Prototype B](#prototype-b-signals)).
+
+**Layout.**
+- One flexbox implementation for both models: row/column, grow/shrink/basis, gap, padding, margin, border, align/justify, absolute positioning, and scrolling overflow.
+- Layout nodes are 92-byte records in one array inside a `LayoutTree`, addressed by integer id, with children as linked lists. The records hold no references, so a tree of any size is a handful of objects for the GC to look at. The extent of a scroll container's content, which only scroll containers need, is kept in a side table.
+- GPUI rebuilds its tree every frame and clears it in one step. Signals keeps one long-lived tree, frees subtrees as they leave, and reuses their slots, lowest first. That keeps live nodes packed at the front of the arrays and puts a new subtree in ascending order, so walks read memory mostly forwards.
+- Each node keeps Taffy-style caches, one for measure and one for full layout. Invalidation walks up to the root.
+- A tree can also keep each node's *ink*: everywhere its subtree can draw, which can reach outside its box. Signals uses it to skip subtrees that cannot be seen. GPUI's trees don't keep it.
+
+**Input.** Events are values: `MouseMoveEvent`, `KeyDownEvent`, `TextInputEvent` and the rest are `readonly record struct`s, and `InputEvent` is a union of them (see [Input events](#input-events-a-union-that-does-not-box)). A mouse move arrives every frame while the pointer moves, so delivering one must not allocate. Every event carries the modifier keys held; key repeat and double- and triple-click counts come from the OS, at the user's own settings ([Platform](#platform-windows-and-the-event-loop)).
+
+**Styling.** Both models use one fluent API with GPUI's method names, for example `Div().Flex().ItemsCenter().H(28).Px(16).BorderB(1).HoverBg(c)`.
+- A node's style lives in a shared `StyleTable` and the node holds its id.
+- Signals deduplicates styles when a node is attached, so every row of a table points at the same few entries.
+- A bound background (`.Bg(() => …)`) is per-node state, so it lives on the node and overrides the style's. Selecting a row or recolouring every cell of a grid therefore never touches the style table.
+- Any other change to a shared style gives that node its own copy first (copy-on-write). A copy changed through a setter such as `SetTextColor` rejoins the shared entry when it becomes identical again.
+- GPUI rebuilds its elements every frame, so each node gets a fresh private copy, as before.
+
+## Prototype A: GPUI's context model
+
+`App` owns the state of every entity. `Entity<T>` is a typed handle, not a reference.
+
+- **Reading and writing.** You read with `entity.Read(cx)` and write with `entity.Update(cx, (state, cx) => …)`.
+- **Leases.** For the duration of an update, the state is leased out of `App`. A nested update or read of the same entity throws. GPUI panics in the same case. This rule is what makes "`&mut T` plus a context" safe without a borrow checker.
+- **Notify, events and observers.** `cx.Notify()` means "my rendered output may have changed". `cx.Emit(e)` sends a typed event to subscribers. `cx.Observe(other, …)` runs when another entity notifies.
+  - All three are queued as effects and flushed when the outermost update returns.
+  - Notifications are deduplicated, so a burst of changes notifies each observer once.
+- **Views.** Views are entities that implement `IRender<T>`. `Render` returns a new element tree. A child view is embedded either inline with `entity.View()` or with caching through `entity.Cached(style)`.
+- **Frame pipeline.** Each frame runs four phases:
+  1. **Request layout:** build elements and layout nodes.
+  2. **Layout:** compute the flexbox.
+  3. **Prepaint:** compute bounds, hitboxes and scroll offsets.
+  4. **Paint:** emit primitives and register mouse listeners for this frame.
+- **Input.** Input is hit-tested against the hitboxes and listeners from the last frame.
+- **Listeners.** A listener that needs its view's state is wrapped with `cx.Listener(...)`, which leases the entity when the event fires.
+- **Dirty tracking.** `Notify` dirties the view and every view it was rendered inside. The window records the parent of each view.
+- **Caching.** `Cached(...)` is GPUI's `AnyView::cached`.
+  - The view becomes a fixed-size layout leaf for its parent and lays itself out as its own root.
+  - If the view wasn't notified and its cache key (bounds, content mask and text style, as in GPUI) is unchanged, the window replays last frame's hitboxes, listeners and scene primitives by index range instead of rendering.
+  - A fresh render inside a cached view forces its whole subtree to render fresh.
+
+```csharp
+public sealed class CounterView : IRender<CounterView>
+{
+    public int Count;
+    public Element Render(Window window, Context<CounterView> cx) =>
+        Div().Flex().ItemsCenter().Gap(10)
+            .Child($"Clicks: {Count}")
+            .Child(Button("+1", cx.Listener<ClickEvent>((self, _, _, c) => { self.Count++; c.Notify(); })));
+}
+```
+
+## Prototype B: signals
+
+- **`Signal<T>`** is a value cell. Reading `.Value` inside a computation subscribes that computation to it.
+- **`Memo<T>`** is a cached, lazily evaluated derived value.
+- **`Effect`** runs a side effect.
+- **Propagation** is push-pull with three colours.
+  - A write marks direct observers *dirty* and everything further downstream *check*.
+  - Effects then pull. A *check* node first brings its sources up to date and re-runs only if one of them actually changed.
+  - This is glitch-free: nothing sees a half-updated graph. It also stops at memos that recompute to the same value.
+- **Ownership.** Every computation belongs to whatever was running when it was created. Re-running or disposing an owner first disposes everything it created and runs its `OnCleanup`s.
+- **Batching.** `Batch`/`BatchScope` group writes so that effects run once at the end.
+- **`Selector<TKey>`** is Solid's `createSelector`. `IsSelected(id)` subscribes to a single key, so changing the selection re-runs 2 row effects instead of 1,000.
+- **`For(each, map)`** reconciles a keyed list:
+  - It skips the common prefix and suffix and matches the middle by key.
+  - It moves existing nodes instead of rebuilding them.
+  - It disposes the owner of each removed row.
+  - Its diff works in scratch buffers shared by every list of that item type on the thread, then copies the result into the list's own storage. A reorder or removal allocates nothing beyond the list the app hands it, even in a window that has never reordered before.
+- **`Show(when, then)`** renders content conditionally.
+
+**The graph is stored as data, not objects** (`Graph` in `Reactive.cs`):
+- `Memo<T>`, `Effect` and `Owner` are `readonly struct` handles (an index and a generation) into per-thread arrays. Disposing frees the slot and bumps its generation, so a stale handle is detected rather than silently pointing at whatever reused the slot.
+- Each dependency edge is a record in a `Link[]` array, on two intrusive doubly-linked lists: the subscriber's dependencies and the source's subscribers. Subscribing and unsubscribing are O(1).
+- While a computation runs, a cursor walks last run's dependency list (the scheme alien-signals uses). A read that matches the next link just advances the cursor, so a computation that reads the same things in the same order touches no allocator; links left after the cursor are dropped.
+- Memo values live in typed arrays, one per value type, so a `Memo<float>` never boxes.
+- Owner trees, cleanup lists and the effect queue are integer-linked too. Creating or disposing a computation allocates no object of its own, and the collector sees a few large arrays instead of thousands of small objects.
+- A graph record is 72 bytes. What few nodes have lives in side tables: cleanups, which only the owners of a `For` or `Show` register, and the apply function of a binding to an object (a list, a branch, a selector). A binding to a UI node keeps its apply function in the record's target field, which it does not otherwise use.
+- `Signal<T>` is the one exception: it stays a small GC object. Data-model signals, such as a row's label, outlive any UI scope, and a pure handle would leak unless something freed it. A signal joins the graph only while something observes it and leaves with its last observer.
+
+The UI function runs once and builds retained nodes. **The nodes are stored as data too** (`UiStore` in `Nodes.cs`):
+- `Node` is a `readonly struct` handle into the thread's node store, like `Effect`. A node's links, style id and layout results are a record in the shared `LayoutTree`. What only signals needs sits in arrays indexed by the same id: a 16-byte record (flags, the repaint that last drew the node, and its quad in that repaint's scene), and click handlers in their own array. Data few nodes have lives in side tables: bound backgrounds, scroll offsets, mouse-down and hover handlers, and the child plans of nodes that host `For` or `Show`.
+- No node keeps its bounds. A repaint leaves a hitbox, the node and its bounds clipped as drawn, for each interactive node it draws, and input is tested against those, as in GPUI. Rows scrolled out of view leave none, so a hit test reads only what is on screen. A click needs its node under the pointer at both press and release.
+- Creating a row allocates no node objects. The store fills 7 records, and the row's styles are the shared ones.
+- `For` frees a removed item's subtree, `Show` frees the branch it replaces, and disposing the window frees the rest. A handle to a freed node reports `IsAlive` as false and throws if used. A binding whose node has been freed stops applying.
+- The arrays belong to the thread. They grow by half when full and keep their size when a window closes, so the next window on the thread reuses them. `UI.TrimExcess()` gives back what lies above the highest live slot in each, all of it once the thread's windows are closed, and `UI.ReservedBytes` reports what the thread holds. [Per-row memory](#per-row-memory-smaller-records-less-headroom-explicit-trim) explains why closing a window does not trim.
+
+**Text is stored as data too** (`TextArena`, and the text part of `UiStore`):
+- A text node's characters, its shaped glyphs and, once it wraps, its lines sit in three large arrays (`SlotArena<char>`, `SlotArena<ShapedGlyph>`, `SlotArena<TextLine>`). There is no string and no shaped-line object per node.
+- Each node owns one run in each array it uses. Its capacity comes from size classes, two per power of two (4, 6, 8, 12, 16, 24 and so on), so no run is more than a third empty. Freed runs wait on a free list for their size. Text that changes length keeps its run, or trades it for a freed one of the new size; it moves only when it outgrows the run or shrinks to a quarter of it. The arrays grow by half, and once every run is freed the arena starts again from the front.
+- A glyph is 16 bytes: pen position, the character it came from, offsets in 1/64 px, glyph id, font slot and bidi level. A text that fits on one line keeps no line records. A text node's layout payload indexes a record with the three runs, and once shaped its font size, line height, ascent, width, widest line and the width it was wrapped at.
+- Setting text compares the new characters with the stored ones, and identical text changes nothing. Different text is copied in and marked unshaped. Layout shapes it once, straight into the arena, and paint reads the glyphs from there.
+- `Text(t => t.Append($"Clicks: {count.Value}"))` writes through a C# interpolated-string handler into a buffer on the store. Values format through `ISpanFormattable`, so numbers never become strings, and a change of count allocates nothing. `Text(row.Id)` formats a value straight into its node.
+- `node.Text` still reads and writes strings. Reading makes one, for tests and tools; `node.SetText(span)` writes from any span.
+
+A binding such as `.Bg(() => …)` or `Text(() => …)` is an effect that calls a setter on its node.
+- `Reactive.Bind(node, compute, static (node, value) => …)` keeps the node handle in the effect's own record, so a binding costs only the caller's `compute` lambda.
+- `Text(signal)`, `Bg(signal)` and `For(signal, map)` bind a signal directly, with no closure at all.
+
+A setter marks the window dirty in one of three ways:
+- *Layout dirty*, for text, size or visibility changes. Layout caches are invalidated from the node up to the root.
+- *Paint dirty*, for a text colour change.
+- *Restyle*, for a box's background or border colour, and for hover. The node is queued for its window.
+
+Each frame re-runs layout only when it is dirty. If layout or paint is dirty, the frame repaints: it walks the retained tree, skips subtrees that cannot reach the visible area, and builds a new scene. Otherwise it applies the restyle queue to last frame's scene in place. No tree is allocated per frame, and a window where nothing changed skips the frame.
+
+```csharp
+Node RowNode(Row r) =>
+    Div().Flex().ItemsCenter().H(28).Px(16).HoverBg(Theme.RowHover)
+        .Bg(() => _isSelected.IsSelected(r.Id) ? Theme.Selected : Rgba.Transparent)
+        .OnClick(_ => _selected.Value = r.Id)
+        .Child(Div().W(72).Child(Text(r.Id)))                // an int, formatted into the node
+        .Child(Div().Flex1().Child(Text(r.Label)));          // Signal<string>: bound directly
+
+Div().Flex1().FlexCol().OverflowYScroll().For(_rows, RowNode)
+```
+
+## Input events: a union that does not box
+
+C# 15 (.NET 11) adds unions. A `union Pet(Cat, Dog);` declaration lowers to a struct with one `object` field, so a struct case is boxed every time a union value is made: 24 bytes per event, measured. An event stream that must not allocate cannot use that form.
+
+The language also accepts a hand-written union, and `InputEvent` is one:
+- It is a struct marked `[Union]` that implements `IUnion`. It has a constructor per case and a `TryGetValue(out T)` per case.
+- The cases' fields share one flat layout (positions, key, button, modifiers, a click count or a code point, a kind byte, and one string for the two cases that carry text: an input method's composition and a dropped file's path), so an `InputEvent` is 40 bytes. The string is a reference, not a box: no case is boxed to store it.
+- The compiler's union patterns call `TryGetValue`. `switch (e) { case KeyDownEvent { Key: Key.Enter }: … }` matches without boxing and is checked for exhaustiveness like any union. `IUnion.Value` exists for the interface and does box; nothing in the framework calls it.
+- On .NET 11 it implements the runtime's own `IUnion`. On .NET 10, where the language feature works but the types are missing, `src/Shared/UnionPolyfill.cs` supplies internal copies, so both builds compile the same patterns.
+- It implements `IEquatable<InputEvent>`, so comparisons and collections never fall back to `object.Equals`.
+
+The cases are the pointer (move, down, up, wheel), keys (down, up), text (typed, and `CompositionEvent` while an input method composes), and the window (`PointerLeaveEvent`, `WindowFocusEvent`, `FileDropEvent`). `SignalWindow.Dispatch(InputEvent)` is one such switch over them. It returns whether anything took the event, so an app can give keys nobody took to its own shortcuts.
+
+## Keyboard, focus, text fields and text areas
+
+**Focus.** A window has at most one focused node.
+- `.Focusable()` makes a node a Tab stop that takes focus when pressed. Pressing focuses the innermost focusable node under the pointer; pressing anywhere else clears focus.
+- **Tab** and **Shift+Tab** walk focusable nodes in tree order, skip hidden subtrees and wrap at either end. They move focus only when no handler took the key.
+- `node.Focus()` focuses a node. Called while the tree is still being built, it takes effect when the window mounts.
+- `.OnFocus(focused => …)` hears gaining and losing it. A focused node that is removed simply stops being focused.
+
+**Key routing.** A key goes to the focused node's `.OnKeyDown` first, then to each ancestor's, until a handler returns true. With nothing focused, only the root is asked. Text typed (`.OnTextInput`) follows the same path. A text field handles its own keys before its handlers see them, and passes on the ones it does not use: **Enter**, **Escape**, **Tab** and unknown shortcuts. A text area keeps **Enter** for a new line.
+
+**Pointer capture.** A press on a text field, or on a node with `.OnMouseMove`, captures the pointer until release, so a drag keeps reaching it outside its bounds.
+
+**Text fields.** `TextField(signal, placeholder)` is a single-line field bound both ways to a `Signal<string>`. `TextField(text, placeholder, changed: span => …)` reports each edit as a span of the field's own characters, so typing makes no string.
+- The caret moves by grapheme cluster, so an accent and its letter, a surrogate pair or a joined emoji family is one step and one deletion (`TextBoundaries`, from the runtime's grapheme data).
+- Word moves and deletes: **⌥** on macOS, **Ctrl** elsewhere. Line moves: **⌘←/⌘→** on macOS, **Home/End** everywhere.
+- Selection by **Shift** with any move, by dragging, a double click (word) or a triple click (line). `node.Selection` reads it, `node.Select(anchor, caret)` sets it.
+- Cut, copy, paste and select all with **⌘** on macOS, **Ctrl** elsewhere, through the host's clipboard (or the window's own, `SignalWindow.Clipboard`). Pasted line breaks and tabs become spaces.
+- Undo with **⌘Z**, redo with **⌘⇧Z** (**Ctrl+Z**, **Ctrl+Shift+Z** and **Ctrl+Y** elsewhere).
+- The field is a focusable box holding a text node, so it is styled like any node: `TextField(name).W(280).Bg(…)`. Its colours come from `TextFieldColors`.
+- Its characters live in the text arena like any text node's. An edit composes the new line in the store's scratch buffer and copies it into the node's run. The caret and selection are drawn as two quads during the field's paint, under and over its glyphs. A line wider than the field scrolls to keep the caret in view.
+
+Typing, moving the caret and drag-selecting allocate nothing, enforced by the zero-allocation gate. A field bound to a `Signal<string>` makes one string per edit for its signal, by design.
+
+**Text areas.** `TextArea(signal, placeholder, rows)` and `TextArea(text, placeholder, rows, changed: span => …)` work like the fields but hold many lines. Text wraps at the area's width, and the area scrolls: with the wheel, and to keep the caret in view after a key or an edit. `rows` sets the height in lines, and `.H(…)` overrides it.
+- **Enter** starts a new line. Pasted line breaks of any kind become line feeds, and tabs stay.
+- **Up** and **Down** move by visual line and keep the caret's column across shorter lines. **Page Up** and **Page Down** move by the visible height.
+- **Home** and **End** go to the ends of the visual line, **⌘↑/⌘↓** (Ctrl+Home/End elsewhere) to the ends of the text. **⌥↑/⌥↓** move by paragraph.
+- **Caret affinity.** Where a line wraps, the end of one line and the start of the next are the same index. The caret remembers which one it is at, so **End** leaves it at the end of the line it was on and a click past a line's end puts it there.
+- A triple click selects a paragraph. Text that ends in a line break ends on an empty line, where the caret goes after it.
+
+**Undo.** Each field and area keeps its own history, made at its first edit.
+- **Grouping.** A run of typing is one step, as on macOS. Backspacing over what was just typed shrinks the step instead of starting another. Consecutive Backspaces join, and so do consecutive Deletes. Moving the caret, clicking, cut, paste and focus changes end a step.
+- **Undoing** puts back the text and the selection as they were before the step. Redo is lost at the next edit.
+- **Limits.** The newest 200 steps and 64K characters are kept, oldest dropped first. Steady typing allocates nothing.
+- Setting the text from outside (code or the bound signal) starts the history over.
+
+**Input methods.** While an input method composes (Japanese, Chinese, Korean, or an accent from a dead key), its text in progress shows in place of the selection, underlined thinly, with the part it is converting underlined thickly.
+- **Not text yet.** The text in progress is not the editor's text: `node.Text`, the bound signal and `changed` don't see it, and undo skips it. The keys are the input method's while it composes.
+- **Committing.** The result arrives as typed text, which replaces the text in progress and is one undo step. Losing focus while composing keeps what was composed. An empty composition cancels.
+- **Placement.** The input method's candidate window opens under the caret's line, at the caret, and follows it across lines.
+
+**The caret** blinks every 530 ms (`SignalWindow.CaretBlinkInterval`; zero keeps it solid), shows solid again after any key, click or edit, and shows only while the window is active.
+- **Blinking redraws one quad.** The caret is a quad in the kept scene, and a blink restyles it in place, so the GPU receives 96 bytes and nothing is walked or laid out.
+- **Waking.** The window sets one dispatcher timer for the next change, moved only when that time moves, so an idle window with a focused field wakes twice a second and otherwise sleeps.
+
+**Editing long text.** An edit reshapes only the paragraphs it touches and splices their glyphs in, shifting those after it. Then it breaks into lines again only from the hard break before them to the one after, and shifts the lines after that. A property test makes 3,000 random edits (two at a time on some steps) over mixed scripts, right-to-left text, emoji sequences, combining marks and every kind of line break. After each, it compares glyphs and lines with shaping and breaking the whole text afresh. `bench text` measures each operation through a window, frame included, in a 600 px area holding 200 paragraphs (98,599 characters, 1,235 lines):
+
+| operation | median µs | allocated |
+|---|---:|---:|
+| keystroke in the text area, frame included | 163 | 0 B |
+| &nbsp;&nbsp;shaping all of that text, for comparison | 1,631 | 0 B |
+| &nbsp;&nbsp;breaking all of it into lines, for comparison | 148 | 0 B |
+| caret up or down a line, frame included | 110 | 0 B |
+| undo or redo a typed character, frame included | 160 | 0 B |
+| an input method's text in progress changes, frame included | 159 | 0 B |
+| keystroke mid-way along a 525-character field, frame included | 10 | 0 B |
+
+Most of a keystroke is the frame's repaint of the visible lines, the same cost as a caret move. Before these changes an edit reshaped and re-broke everything, about 1.8 ms here.
+
+## Platform: windows and the event loop
+
+Windows, input, the clipboard and cursors come from SDL3, through ppy's SDL3-CS bindings. These are the raw C API: blittable pointers and structs, no marshalling stubs, so they compile under Native AOT without warnings. SDL3 replaced GLFW (through Silk.NET.Windowing and Silk.NET.Input). Rendering still uses Silk.NET's WebGPU bindings. From SDL the framework takes:
+- key events that carry their modifiers and the OS's own key repeat, and click counts from the system's double-click time and distance, so the window no longer emulates any of them;
+- typed text as UTF-8, decoded into whole code points (a typed 😀 is one `TextInputEvent`), and an input method's text in progress as `CompositionEvent`, its selection converted from code points to UTF-16 offsets;
+- system cursors, the clipboard, dropped files, window focus, the pointer leaving the window, scale changes when a window moves between displays, and light or dark mode (`Platform.Theme`, `Platform.ThemeChanged`);
+- the native handle for the WebGPU surface: a CAMetalLayer on macOS, the HWND on Windows, and the X11 window or Wayland surface on Linux.
+
+**The loop sleeps.** Silk.NET's loop polled for events and called the app on every pass; measured idle, it kept a whole core busy while drawing nothing. `Platform.Run()` waits in `SDL_WaitEventTimeout` until one of these arrives:
+- input from the OS;
+- an action posted from any thread (`Platform.Post`, or the thread's `Dispatcher`);
+- a timer falling due, or a wake asked for at a time (`Platform.WakeAt`, `Platform.WakeAfter`);
+- a frame asked for (`window.RequestFrame()`, for animation).
+
+It then delivers the input and raises `Frame` on each visible window, where the app draws if anything changed (`SignalWindow.Draw` returns at once when nothing did). A window that asked for a frame and presented one doesn't sleep at all: its present waits for the display (`Fifo`), which paces animation to the refresh rate. One that asked but drew nothing waits a refresh interval, so a stray request cannot spin the loop. Hidden, minimized and fully covered windows don't draw, because on macOS presenting to a covered window can block for up to a second. While the user drags a window's edge, macOS and Windows run a loop of their own; SDL sends a live-resize expose for each step, and an event watch draws it, so the content follows the edge.
+
+**Text input follows focus.** A signal window turns text input on only while what has focus takes text: a text field, or a node in the focus path with `.OnTextInput`. Elsewhere keys arrive as keys alone, so an input method doesn't open over shortcuts such as the demo's **M**. The input method's candidate window opens under the caret's line, at the caret.
+
+**Cursors.** `.Cursor(CursorStyle.Pointer)` sets the pointer's shape over a node and what it holds, unless something inside sets its own. Text fields show an I-beam. While a press is held, the node that took it keeps its cursor, so dragging a selection out of a field keeps the I-beam until release.
+
+**Window events.** The pointer leaving the window ends hover. A window that stops being the active one ends any drag in progress, since the release will go elsewhere. `SignalWindow.IsWindowFocused` reports which.
+
+Several windows can be open at once; they share one loop and one GPU device (the first window's). Each window keeps its own surface and renderer.
+
+Measured on an Apple M5 Pro with a 120 Hz display, with `--exit-after 6` and `--latency 10`:
+
+| | GLFW loop (Silk.NET) | SDL3 loop | SDL3 loop, Native AOT |
+|---|---|---|---|
+| CPU while idle (form or table, nothing changing) | 100.4% of a core | 0.0% (2 ms over 5 s) | 0.0% (2 ms over 5 s) |
+| Animated grid (10,000 cells, 1% recoloured per frame) | not measured | 120 fps, 12.5% of a core | 120 fps, 13.7% of a core |
+| Posted from another thread → loop awake | not measured | median 0.17 ms, p95 0.25 ms | median 0.15 ms, p95 0.23 ms |
+| Posted → frame presented (hover restyle, 1,000 rows) | not measured | median 0.52 ms, p95 0.74 ms | median 0.41 ms, p95 0.59 ms |
+
+The old loop was replaced before its animation and latency were measured. It used a whole core even idle, so its animation could cost no less. Rendering is unchanged: `verify` still finds identical frames across the models.
+
+## Time: timers, animation and async work
+
+**The dispatcher.** Each UI thread has a `Dispatcher` (`Dispatcher.Current`). It holds that thread's timers, the work other threads post to it, and the time animations read. The platform loop runs what is due on every pass and sleeps until the next timer, so a timer costs nothing until it fires.
+- **Timers.** `UI.After(delay, action)` and `UI.Every(period, action)` return a `TimerHandle`, and are cancelled when the owner they were made in is disposed: a component's timers end with it. A repeating timer keeps its phase. One that falls behind, through a long frame or a sleeping laptop, runs once and then on its next tick in step, not once for every tick it missed.
+- **Posting.** `dispatcher.Post(action)` and `InvokeAsync(fn)` are safe from any thread and wake the loop. Work posted, and timers made, while due work runs wait for the next pass, so a callback that schedules itself cannot keep the loop in one pass.
+- **Await.** The platform thread's `SynchronizationContext` is its dispatcher's, so code after an `await` in an event handler runs back on the UI thread.
+- **Batching.** A timer or a posted action that sets several signals runs their effects once, as an event handler does.
+- **Tests run on manual time.** `UseManualTime()` stops the clock and `AdvanceTime(span)` moves it on, running each timer at the time it falls due, so timer and animation tests run the same way every time.
+- **Bookkeeping.** Timers are records in reused slots, ordered by a heap. Cancelling one leaves its heap entry to be skipped. A timer cancelled and made again on every keystroke, as the caret's blink is, would pile entries up, so the heap is rebuilt from the live timers once stale entries pass 32 and outnumber them.
+
+**Animated values.** An `Animated<T>` is a value that moves to a new target over time instead of jumping. Reading `.Value` in a binding subscribes to it like a signal, so the binding follows each frame of the motion.
+- **Curves.** `AnimateTo(target, duration, easing)` moves along an `Easing` curve, which is a CSS `cubic-bezier`: `Linear`, `Ease`, `EaseIn`, `EaseOut`, `EaseInOut`, or your own, overshoot included.
+- **Springs.** `SpringTo(target, spring)` moves like a spring, with presets (`Default`, `Gentle`, `Wobbly`, `Stiff`) or your own stiffness, damping and mass. It integrates in steps of at most 1/240 s and moves at most 1/15 s after a stall, so it never leaps.
+- **Following a target.** `UI.Tween(() => …, duration)` and `UI.Spring(() => …)` make a value that follows a computation: when what the computation reads changes, the value moves to the new result. Make it once where the component is built, then read it in bindings: `var bg = Tween(() => hovered.Value ? hot : cold, 120 ms); … .Bg(() => bg.Value)`.
+- **Retargeting.** A new target mid-motion starts from where the value is. A curve starts over from there, and a spring keeps its speed.
+- **Types.** It animates `float`, `double`, `Point`, `Size`, `Bounds` and `Rgba`, as up to four floats, with no boxing. Colours move with premultiplied alpha, so a fade in from transparent stays the colour it fades to and does not pass through grey.
+- **Per-frame callbacks.** `UI.EveryFrame(dt => …)` runs at the start of every frame until disposed or until its owner is.
+
+**Frames.** A window moves every running animation at the start of `Draw`, in one batch, then draws if anything changed. While any still moves, it asks the host for another frame; once all stop, it goes back to drawing only on change, and the loop sleeps. A colour animation reaches the screen through the restyle path: each frame rewrites the quads whose colour moved, with nothing walked, laid out or sorted. The form demo's button eases to its hover colour this way.
+
+**Resources.** `UI.Resource(() => source, (source, ct) => fetchAsync(…))` loads data asynchronously as signals: `Value`, `Loading`, `Error` and `State` (`Unresolved`, `Pending`, `Ready`, `Refreshing`, `Errored`).
+- **Reloading.** It loads when made and again whenever the source changes. A `null` source waits.
+- **Overtaken loads.** A newer load cancels the one under way through its token, and a load that was overtaken never lands, even if it finishes.
+- **Threads.** The result is applied on the UI thread, whatever thread the task finished on.
+- **While reloading,** the last value stays. `Refetch()` loads again, and `Mutate(value)` sets the value by hand, for an optimistic update.
+- **Ownership.** Disposing the owner cancels it.
+
+**What it costs**, measured by `bench timing` on one thread after warm-up (Apple M5 Pro, .NET 10). Animation rows advance a 60 Hz frame of manual time per operation:
+
+| operation | median µs | allocated |
+|---|---:|---:|
+| schedule and cancel a timer | 0.011 | 0 B |
+| run 10,000 repeating timers, all due (per timer) | 0.030 | 0 B |
+| post from another thread and run here (per post, 10,000 at a time) | 0.007 | 0 B |
+| evaluate an easing curve (CSS ease) | 0.006 | 0 B |
+| tick 1,000 values moving along a curve (per value) | 0.010 | 0 B |
+| tick 1,000 springs (per value, a 60 Hz frame in 1/240 s steps) | 0.013 | 0 B |
+| frame: 100 row backgrounds moving (restyle, no layout) | 5.0 | 0 B |
+| frame: 100 row widths springing (layout and repaint) | 14.5 | 0 B |
+
+## Drawing: layers, clips, images, paths and scrolling
+
+**Layers.** Every primitive names a layer: an entry in a table the GPU reads, holding a 2D transform and an opacity, both already combined with the layers around it. Layer 0 is the window itself. A node with an opacity or a transform draws itself and everything it holds through a layer of its own:
+
+```csharp
+Div().Opacity(0.5f)                                  // fixed
+Div().Opacity(() => fade.Value)                      // bound: a change rewrites one table entry
+Div().Transform(Transform.Rotate(15).Then(Transform.Scale(1.1f)))   // about its centre unless .About(x, y)
+Div().Transform(() => Transform.Translate(drag.Value.X, 0))
+```
+
+- **Opacity fades in place.** Each primitive's alpha is multiplied by its layer's opacity in the shader, so a change rewrites one entry in the layer table (and those of the layers inside it) and uploads that table: nothing is walked, laid out, sorted or re-recorded, however much the node holds. A bound opacity keeps its layer even at 1, so the first change takes this path too.
+- **Transforms are visual only.** They change where a node is drawn and hit, not its layout. A change repaints the window, because moving things changes what overlaps and so the draw order. Text and paths keep the coverage rasterized at their size and are scaled by the GPU.
+
+**Clipping.** A box that clips (`OverflowHidden`, a scroll view) gives what it holds a rectangular content mask, as before. When it has rounded corners, or sits under a turned layer, it also pushes a clip: a rounded rectangle in its layer's space that every primitive inside is tested against in the fragment shader, through its chain of parent clips. The edge is antialiased and exact under any transform. An image whose corners are rounded (`.RoundedFull()` for an avatar) is clipped the same way.
+
+**Overlays.** `.Overlay(priority, snapToWindow)` draws a node after everything else in its window, outside its ancestors' clips, transforms and opacity, where layout put it (moved, never resized, to stay in the window if asked). Menus, popovers and tooltips are overlays. Higher priorities draw above lower ones, and equal ones keep tree order.
+
+**Hit testing follows what is on top.** The pointer goes to the topmost hitbox under it (the last one painted) and to those of its ancestors under it, so a sibling or an overlay drawn over a node keeps the pointer from it. Hitboxes under a transform hold its inverse and are tested in their layer's space. Hover is settled the same way after each repaint.
+
+**Gradients.** `.Bg(Gradient.Linear(135, a, b))` and `Gradient.Radial(center, stops)` take two to four stops. A gradient is a plain value of 48 bytes: its stops are held inline, so a style holds it as it holds a colour and styles with equal gradients are shared. Stop colours are kept at 8 bits a channel, as the screen shows them: a colour from `Rgba.Hex` comes back exactly, any other to the nearest 1/255. Stops blend in premultiplied alpha, so a stop fading to transparent keeps its hue, and the shader adds a little noise so slow gradients do not band.
+
+**Images.** `UI.Image(imageData)`, `UI.Image(path)` (read and decoded on the thread pool, shown when ready) or `UI.Image(() => current)`. An image's natural size (at `pixelScale` image pixels per logical pixel) sizes its box unless the style does, and narrowed it keeps its shape. `ImageFit` places it: `Contain`, `Cover`, `Fill`, `None`, `ScaleDown`.
+- **Decoding.** StbImageSharp (PNG, JPEG, BMP, GIF's first frame, TGA, PSD, HDR), premultiplied once. A side larger than 8,192 px is halved until it fits.
+- **Pages.** Images up to 256 px share 1,024 px pages, packed on shelves, so a hundred avatars from ten images draw in one call. Larger ones get a page each with a mipmap chain made on the CPU. An image is uploaded once, when first drawn.
+- **Eviction.** Pages hold up to `ImagePages.Budget` (256 MB). Past it, at the end of a frame, the images drawn longest ago are let go, never one drawn that frame.
+
+**Paths and SVG.** `VectorPath` is an immutable outline: lines, quadratic and cubic Béziers, and arcs (made into cubics). Build one with `PathBuilder` (with rectangles, rounded rectangles, ellipses and circles) or parse SVG path data. A path is drawn by rasterizing its coverage into the text system's atlas, the same rasterizer and atlas glyphs use, then drawing it as a tinted sprite.
+- **Caching.** Coverage is kept per path, transform (2×2 part and quarter-pixel offset), stroke and fill rule. Paths are equal by content, so a canvas that builds the same path on every paint finds it cached.
+- **Strokes** are turned into outlines first: a quad per segment, a wedge or disc per join (miter, round, bevel), a cap per open end (butt, round, square). All are wound the same way, so the non-zero rule unions them.
+- **Large paths** are cut into pieces of at most 256 px a side, each its own tile and sprite. Each piece is filled from the whole outline: a line crossing a piece's side is split where it crosses, so its slope inside stays true.
+- **A full atlas is emptied.** When a glyph or a path no longer fits, the atlas is emptied and its generation moves on. A window whose kept scene drew from an older generation repaints, and one that emptied it while painting paints again at once. Whatever is still on screen is rasterized again as it is drawn. A renderer clears its atlas texture and uploads from the first tile.
+- **SVG.** `SvgDocument.Parse(markup)` reads `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon` and `g`, with fills, strokes, opacities, fill rules, `transform` and `style` attributes, and `currentColor`. `UI.Svg(doc)` fits it in its box (`xMidYMid meet`), and `currentColor` is the node's text colour, so an icon follows `.TextColor(…)`. The XML reader is the framework's own small one: elements and attributes, with comments, CDATA, processing instructions and a DOCTYPE skipped, and no DTD read. The BCL's `XmlReader` would have added 3.6 MB to the AOT executable.
+- **Canvas.** `UI.Canvas(c => …)` draws paths, rectangles and images in its box whenever the window repaints. `UI.Canvas(() => data, (c, data) => …)` redraws when what it reads changes.
+
+**Scrolling.**
+- **Scrollbars.** Scroll views draw overlay thumbs inside their border. A thumb shows while the view scrolls, stays for `ScrollbarLinger` (900 ms), then fades over 250 ms. The fade restyles the thumb's quad in the kept scene, and one timer wakes the loop when it is due to start. Drag a thumb to scroll in proportion, or press the track to page. `Scrollbars` and `ScrollbarColor` on the window set them.
+- **Wheel and trackpad.** A trackpad sends pixel-precise deltas many times a gesture, with the system's momentum included, and they move the view at once. A mouse wheel's notches are not precise: the view eases through each over 120 ms, and notches that come quickly add to the target. `ScrollWheelEvent.Precise` says which a delta is.
+- **Drag and fling.** `.DragScroll()` lets a press and drag on a scroll view's content scroll it, as on a touch screen. Let go while moving (speed taken over the last 80 ms) and it coasts, its speed falling by e every 0.325 s, until slow or at an end. A press stops a coasting view; a drag is never a click.
+- **Into view.** `node.ScrollIntoView(ScrollAlign.Nearest | Start | Center | End, animate)` scrolls every scroll view around the node, after the next layout, so a node just added can be scrolled to. Tab does it for the node it focuses.
+
+**What it costs**, measured by `bench drawing` on one thread after warm-up (Apple M5 Pro, .NET 10). Frames run on a host with no GPU, except the last two:
+
+| operation | median µs | allocated |
+|---|---:|---:|
+| rasterize a 48 px star path (cache miss) | 3.0 | 3,693 B |
+| stroke a 48 px circle, 4 px wide (cache miss) | 22.1–28.2 | 3,891 B |
+| draw a cached path (lookup and one sprite) | 0.073–0.087 | 0 B |
+| parse the same path again and draw it (cached: equal by content) | 0.56 | 760 B |
+| parse a one-path SVG icon | 0.77 | 2,160 B |
+| place an image already in a page | 0.003 | 0 B |
+| decode a 256 px PNG | 1,422 | 1.08 MB |
+| frame: 1 of 100 cards fades (its layer rewritten) | 0.069 | 0 B |
+| frame: all 100 cards fade together | 4.1 | 0 B |
+| frame: the same window painted from scratch (a fade without layers) | 206 | 0 B |
+| frame: 20 boxes turn (a repaint) | 7.9 | 0 B |
+| frame: 100 clipping cards painted, square (a mask only) | 12.4–13.7 | 0 B |
+| frame: 100 clipping cards painted, rounded (a clip layer each) | 13.6–15.8 | 0 B |
+| frame: a list scrolls 30 px (precise: a repaint) | 5.6 | 0 B |
+| frames: one scroll, then 4 frames of its scrollbar fading (restyles) | 6.1 | 0 B |
+| GPU frame: 100 round avatars from 10 images, repainted | 1,770–2,154 (GPU 1.53 ms) | 0 B |
+| GPU frame: 100 SVG icons, repainted | 1,733–2,108 (GPU 1.53 ms) | 0 B |
+
+A fading card costs 0.07 µs a frame where repainting the window costs about 200 µs; a rounded clip costs about 10–20 ns a card more than a square one. The avatars and the icons each take one draw call. Their frame time is the GPU's (clearing and drawing 2,560 × 1,600 px, waited for), not the CPU's.
+
+## Layout: wrapping, grids, aspect ratios and virtual lists
+
+**Wrapping.** `.FlexWrap()` lets a flex container break its items onto several lines; `.FlexWrapReverse()` stacks the lines the other way.
+- **Breaking.** Items go on a line until the next would pass the container's inner size (its own if set, else the most it may be). Each line then grows and shrinks its own items, and aligns them with `JustifyContent`.
+- **Lines across.** A line is as tall as its tallest item. A single line fills the container. Several share whatever space is left by `AlignContent`: `Stretch` (the default, as in CSS), `Start`, `Center`, `End`, `SpaceBetween`, `SpaceAround`. `AlignItems` and `AlignSelf` then place items within their line.
+- **Gaps.** `.Gap(n)` sets both gaps. `.GapX(n)` is the gap between columns and `.GapY(n)` the gap between rows, so in a wrapping row `GapX` separates items and `GapY` separates lines.
+
+**Aspect ratio.** `.Aspect(w / h)`, `.AspectSquare()`, `.AspectVideo()` (16:9). The ratio is of the border box. When one side is known, from the style, a stretch or a grid cell, it gives the other. When neither is known, the box takes its content's width and its height follows. A flex item with a ratio may shrink below its content, so a row of square cards narrows rather than overflows.
+
+**Grids.** `.Grid()` with `.GridCols(…)` and `.GridRows(…)`, or the shorthands `.GridCols(3)` (three equal columns) and `.GridColsFill(160)` (as many columns at least 160 px wide as fit):
+
+```csharp
+Div().GridColsFill(200).Gap(12).Children(cards)                                    // cards reflow with the width
+Div().GridCols(GridTrack.Auto, GridTrack.Fr(), GridTrack.Px(80)).GapX(16)          // label, value, fixed column
+Div().GridCols(4).Children(Div().ColSpan(2).RowSpan(2), Div().ColStart(4), …)      // spans and fixed places
+```
+
+- **Tracks.** `Px`, `Percent`, `Fr`, `Auto`, and `MinMax(min, max)` of those. `Fr(n)` is `minmax(0, n fr)`, as Tailwind's `grid-cols-*` uses: columns stay equal however wide their content, which wraps or overflows instead. `MinMax(Auto, Fr())` is CSS's plain `1fr`, which content can widen.
+- **Sizing.** Auto tracks take what their items need: at least their narrowest (laid out with no room, so text wraps at every chance), at most their natural width. Items that span several tracks widen the auto tracks they cross. Fixed tracks grow towards their maximum while there is room, and fr tracks share what is left. When the grid's own size is unknown, an fr track takes its items' natural size per share. A list of tracks is stored once per process and the style holds a number naming it, so styles stay free of references and are still shared by content.
+- **Placement.** `ColStart`, `ColSpan`, `RowStart` and `RowSpan` fix an item's lines. The rest are placed in reading order into the first free cells that fit them (CSS's sparse `grid-auto-flow: row`), after the items whose row is fixed. Rows past those listed take `.AutoRows(track)` (auto by default).
+- **Alignment.** Items stretch to their cells unless `JustifyItems`/`JustifySelf` (across) or `AlignItems`/`AlignSelf` (down) say otherwise. `JustifyContent` places the columns in spare width, and `AlignContent` the rows in spare height, where `Stretch` grows auto rows to fill it.
+
+**Virtual lists.** `UI.VirtualList(items, rowHeight, row => …)` scrolls through any number of items and makes rows only for those in view, plus `overscan` (4) either side:
+
+```csharp
+UI.VirtualList<Message>(() => inbox.Value, 56, row =>
+    Div().Px(12).Py(8).Children(
+        Text(() => row.Item.From).SemiBold(),
+        Text(() => row.Item.Body)))
+  .Flex1()
+```
+
+- **Rows are reused.** A row leaving one end of the view is given the item coming in at the other: its `Index` and `Item` signals change, and the bindings that read them run. A scroll frame makes no nodes and allocates nothing. Rows are built with their item already set, so a binding never sees an empty row.
+- **Heights.** Every row is assumed `rowHeight` tall until it has been laid out; from then its own height is kept. Heights live in a Fenwick tree made only once a row measures differently from the estimate, so a list whose rows all match keeps none, and finding the row at an offset or the offset of a row is a logarithmic walk. Spacers above and below the rows keep the scroll range the list's full height.
+- **Anchoring.** When rows above the view turn out taller or shorter than assumed, the view moves by the difference, so the row at its top stays where it was. A window lays out again (up to three times a frame) until the rows in view have their heights.
+- **Jumping.** `list.ScrollToIndex(i, ScrollAlign.Start | Center | End | Nearest, animate)` scrolls to an item that may not exist yet, by its offset, gliding if asked. `OffsetOf(i)`, `Count` and `Rendered` report where things are.
+- **When rows change.** A new list of items rebinds the rows in view in place. A list of a different length forgets measured heights; the same length keeps them. A shorter list pulls the view back within range.
+- **Its view.** The list's own node is the scroll view: give it a height or let flex size it. Rows are made only once the view has a size, so the first frame makes just what fits. Its gap is not used; space rows with their own padding or margins.
+
+**What it costs**, measured by `bench layout` on one thread after warm-up (Apple M5 Pro, .NET 10). The first five lay out a bare layout tree whose leaves have fixed sizes; frames run through a window with real text on a host with no GPU, except the last:
+
+| operation | median µs | allocated | note |
+|---|---:|---:|---|
+| lay out a column of 1,000 rows of 5 (single-line flex) | 160 | 0 B | 6,001 nodes, for comparison |
+| lay out a wrapping row of 1,000 tags | 37 | 0 B | about 30 lines |
+| lay out a grid of 1,000 cards in 6 fr columns | 36 | 0 B | rows sized by content |
+| lay out a grid of 1,000 square cards, columns to fill | 44 | 0 B | 7 columns |
+| lay out a 250 × 4 table grid, 3 columns sized by content | 49 | 0 B | each cell measured narrowest and widest |
+| frame: 200 tags rewrap as their width changes | 82 | 0 B | layout and repaint |
+| frame: 120 cards regrid as their width changes | 29 | 0 B | 16:9 cards, columns to fill |
+| mount and draw a 100,000-row virtual list | 19 | 287 KB | 64 nodes |
+| mount and draw 10,000 rows made with `For` | 3,080–3,230 | 1.37 MB | 20,002 nodes; two runs |
+| frame: virtual list scrolls 7 px | 6.1 | 0 B | rows reused every 3 or 4 frames |
+| frame: virtual list of three row heights scrolls 7 px | 3.8 | 0 B | as above |
+| frame: virtual list jumps to an index (`ScrollToIndex`) | 39 | 0 B | every row rebound |
+| frame: 10,000 rows made with `For` scroll 7 px | 58 | 0 B | a repaint, no layout |
+| GPU frame: the layout page, its message list wheeled and jumping | 1,693–1,701 | 0 B | p95 3.5–3.6 ms; most of it the GPU's |
+
+A virtual list of 100,000 rows mounts about 150 times faster than 10,000 rows made with `For`, keeps 64 nodes instead of 20,002, and scrolls about nine times cheaper, because it lays out only the rows in view. Wrapping and grids allocate nothing: a container's item records come from a stack the layout tree keeps, and line and track records from the stack, or from a shared pool past 128.
+
+## Framework services: context, error boundaries, state styles, actions, drag and drop, themes
+
+**Context.** A `Context<T>` names a value that one part of the tree provides and anything built inside it can read, without passing it through every function in between:
+
+```csharp
+static readonly Context<Signal<User>> CurrentUser = new(Guest);
+
+UI.Provide(CurrentUser, signedIn, () => Shell())       // everything Shell builds can read signedIn
+Text(() => CurrentUser.Value.Value.Name)                // the nearest value provided above, or the default
+```
+
+- **How it is found.** Each owner points at the chain of values provided above where it was made, set once when it is created: a provider adds a link, and every other owner shares its parent's chain. A read walks up from the running code to the nearest owner, then along that chain. So the branches of `Show`, the rows of `For` and `VirtualList`, bindings and effects all see what was provided above where they were made, even when they run much later.
+- **Change.** The value itself is fixed for the subtree. Provide a signal, or a `Func<T>`, when it should change; bindings that read through it follow it.
+- **Cost.** A binding that reads a context provided ten owners up re-runs as fast as one that reads none: the walk is a few pointer hops.
+
+**Error boundaries.** `.ErrorBoundary(content, (error, retry) => fallback)` builds `content`, and shows the fallback in its place if anything in it throws:
+
+```csharp
+Div().ErrorBoundary(
+    () => Chart(data),
+    (error, retry) => Div().Children(Text(error.Message), Button("Retry", retry)))
+```
+
+- **What it catches.** An exception while the content is built; one from a binding or effect inside it when that runs later; and one from an event handler (click, key, action, drop) on a node inside it. An exception in a memo goes to whatever read it, so it is caught where it is used.
+- **Nothing leaks.** When the content fails part way through being built, everything it had made is freed: nodes, bindings and owners. The tests count them.
+- **Retrying.** `retry` builds the content again from scratch. An exception in the fallback itself goes to the next boundary out, so a broken fallback cannot loop.
+- **Without one.** An exception with no boundary above it comes out of `Dispatch` or `Draw`, as before.
+
+**State styles.** A node can change its style while it is hovered, pressed, focused, dragged over or disabled:
+
+```csharp
+Div().Bg(t => t.Surface).Border().Focusable()
+    .Hover(s => s.Bg(Themes.App.SurfaceRaised))
+    .Active(s => s.Bg(Themes.App.Border))
+    .FocusVisible(s => s.BorderColor(Themes.App.Focus))
+    .Disabled(() => done.Value.Count == 0, s => s.TextColor(Themes.App.TextMuted))
+```
+
+- **States.** `Hover`; `Active`, pressed with the left button until it is let go anywhere; `Focused`; `FocusVisible`, focused from the keyboard rather than by a click; `FocusWithin`, it or something inside it focused; `DragOver`, a drag it would take is over it; and `Disabled`. `.When(states, style)` styles a combination.
+- **Which wins.** When several states hold, their styles apply in a fixed order: Hover, FocusWithin, Focused, FocusVisible, Active, DragOver, Disabled. So a pressed button looks pressed while hovered, and a disabled one looks disabled whatever else holds. Styles for one state apply in the order written.
+- **Base and effective style.** What the node is given directly, by the fluent API or a binding, is its base. Before layout, the window works out the effective style of only those nodes whose state changed. A change to box colours alone restyles the quad in place. A text colour repaints. Anything else, such as padding, size or border width, lays out again.
+- **Disabled.** A disabled node and everything in it take no pointer, key, action or drop events, lose focus if they had it, and are skipped by Tab.
+- **When the functions run.** A style function runs each time its node's style is worked out. It is not a binding, so a signal it reads does not by itself restyle the node; bind the state instead (`Disabled(() => …)`). Theme tokens are the exception: a theme switch works out every state style again.
+
+**Actions and keymaps.** A shortcut names an action, and the nearest node on the path from the focused node to the root that handles that action carries it out:
+
+```csharp
+sealed record Save;
+sealed record GoToLine(int Line);
+
+window.Keymap = new Keymap()
+    .Bind("secondary-s", new Save())                         // ⌘S on macOS, Ctrl+S elsewhere
+    .Bind("ctrl-g", new GoToLine(1), context: "Editor")
+    .Bind("cmd-k cmd-s", new ShowShortcuts());               // a sequence of two keystrokes
+
+Div().KeyContext("Editor").OnAction<Save>(_ => document.Save())
+```
+
+- **Actions** are plain classes. A binding holds an instance, which can carry data, and handlers are found by its type.
+- **Keystrokes.** Modifiers are `cmd`, `ctrl`, `alt`, `shift`, and `secondary` (or `mod`) for the platform's main modifier. Keys are letters, digits, punctuation, `f1`–`f12` and named keys; `ctrl--` is Ctrl and minus. A keystroke prints in the platform's own style (⇧⌘P, Ctrl+Shift+P), and `keymap.BindingsFor<Save>()` lists an action's shortcuts for menus and tooltips.
+- **Contexts.** A binding with a context applies only while a node with that `KeyContext` is on the focus path. A binding for a deeper context beats one for a shallower context, or for none, and among equals the newest wins. If the winning binding's action has no handler on the path, the next binding for those keys is tried, so an Escape bound for a dialog falls through to the window's Escape when nothing in the dialog closes it.
+- **Sequences.** A keystroke that begins a longer binding waits for the next (`PendingKeystrokes` shows what is waiting). After a second (`SequenceTimeout`) the sequence lapses, and a key that breaks one is tried on its own.
+- **Order.** A focused text field or selectable text takes keys first, so typing never fires a one-letter binding. Then come bindings, then `OnKeyDown` handlers bubbling up, then Tab.
+- **From code.** `window.DispatchAction(new Save())` runs an action from a menu or a button by the same path, and `CanDispatch<Save>()` says whether anything would handle it now.
+
+**Drag and drop.**
+
+```csharp
+CardView(card).Draggable(() => card, c => Div().W(220).Bg(t => t.Accent).Child(Text(c.Title)))
+
+Column(n).OnDrop<Card>((card, at) => Move(card, n), accept: card => card.Column != n)
+         .DragOver(s => s.BorderColor(Themes.App.Accent))
+
+Div().OnDrop<DroppedFile>((file, at) => Import(file.Path))     // files dropped from the system
+```
+
+- **Starting.** A press on a draggable node that then moves 4 px picks up its payload. The press is then not a click, and not a drag-scroll of the list it began in.
+- **Targets.** While dragging, the drop target is the innermost node under the pointer that takes the payload's type and accepts it. It is in the `DragOver` state, and letting go drops there. Escape, or the window losing focus, cancels.
+- **The preview** is a node built for the drag, laid out at its own size and drawn under the pointer where it was grabbed, above everything, at 85 % opacity (`SignalWindow.DragPreviewOpacity`). It is never hit, and it is freed when the drag ends.
+- **Files** dropped from the system arrive as `DroppedFile`, through the same `OnDrop`.
+
+**Themes.** A `Theme` is a record of tokens named for what they are for: `Background`, `Surface`, `SurfaceRaised`, `Overlay`, `Text`, `TextMuted`, `TextOnAccent`, `Border`, `BorderStrong`, `Accent`, `AccentHover`, `AccentPressed`, `Focus`, `Selection`, `Danger`, `Warning`, `Success`, and three radii. `Theme.Light` and `Theme.Dark` are built in; derive others with `with`.
+
+```csharp
+Div().Bg(t => t.Surface).TextColor(t => t.Text).BorderColor(t => t.Border)
+
+Themes.Mode = ThemeMode.System;                              // follow the OS (the default), or Light or Dark
+Themes.DarkTheme = Theme.Dark with { Accent = Rgba.Hex(0x8E4EC6) };
+UI.ProvideTheme(() => Theme.Dark, () => Sidebar())           // a dark sidebar in a light app
+```
+
+- **Bindings.** `.Bg(t => …)`, `.TextColor(t => …)` and `.BorderColor(t => …)` are bindings: when the theme changes, they alone run again. `Themes.Current` reads the theme inside any other binding.
+- **Following the OS.** A window on the platform reads the OS's mode when it opens and listens for it to change. Headless hosts and tests set `Themes.System` themselves.
+- **One dependency.** The app's theme is a single memo of the mode, the OS's mode and the two themes, so each token binding depends on that one value. A switch under 1,000 rows went from 1.58 to 1.24 ms when bindings stopped depending on all four.
+
+**What it costs**, measured by `bench services` on one thread after warm-up (Apple M5 Pro, .NET 10). Frames run through a window with real text on a host with no GPU, except the last:
+
+| operation | median µs | allocated | note |
+|---|---:|---:|---|
+| re-run a binding that reads a context ten owners up | 0.020 | 0 B | the same reading none |
+| mount and close 100 error boundaries around a row each | 37 | 323 KB | 13 µs for the 100 rows alone |
+| a binding throws: show the fallback, then retry | 3.7 | 392 B | two frames and an exception |
+| frame: the pointer moves to the next of 40 buttons with a hover style | 0.15 | 0 B | two quads restyled, no repaint; 0.11 µs with `HoverBg` |
+| frame: as above, the hover style padding the button | 2.9 | 0 B | layout and repaint |
+| a key press matched against 101 bindings, handled 11 nodes up | 0.23 | 0 B | no frame |
+| frame: a card dragged with a preview over 30 drop targets | 2.1–2.4 | 0 B | a repaint: the preview moves |
+| frame: light ↔ dark under 1,000 rows binding a background token | 41 | 0 B | backgrounds restyle in place |
+| frame: as above, the rows also binding a text colour | 1,260 | 0 B | each text colour re-interns its style and repaints |
+| GPU frame: the services page, hovered, dragged and re-themed | 1,429–1,801 | 0 B | p95 1.9–4.7 ms; most of it the GPU's |
+
+An error boundary costs about 0.2 µs and 3 KB to mount: an owner, a segment and its bookkeeping. A theme switch costs what its bindings do, and text colours cost thirty times what backgrounds do because text colour is still part of the shared style (see [Limitations](#limitations)). Hover, actions, drags and theme switches are all in the zero-allocation gate.
+
+## Tools: accessibility, testing, the inspector and idle memory
+
+**Accessibility tree.** `window.Accessibility()` describes the window as a screen reader would see it: a tree of `AccessNode`s, each with a role, a name, a value, states, bounds and children. Most of it comes from what nodes already are, so an app writes little:
+
+- **Roles from node kinds.** A text field is a textbox, a text area a multi-line one, a text a label, a node with a click handler a button, a scroll container a scroll view. A focusable or labelled box is a group. Every other box is left out, and its children join its parent, so the dozens of layout boxes in a card collapse to the card's text.
+- **Names from content.** A button, link, heading, list item or tab with no label is named by the text inside it, with whitespace collapsed (`Div().OnClick(…).Child(Text("Save"))` is a button "Save"). These are leaves: their text is their name, not children of their own.
+- **What an app adds** is what nodes cannot say: `.Role(Role.List)`, `.Label("Close")` for an icon button, `.Heading(1)`, `.Checked(() => on)`, `.Expanded`, `.Selected`, `.Range(() => v, 0, 10)` for a slider, `.Description`, `.AccessValue`, and `.AccessibilityHidden()` for decoration. Each takes a function where the value changes; the tree reads it when it is built.
+- **States** come from the store where it knows them (focused, focusable, disabled from `.Disabled`, multi-line for a text area) and from the app for the rest (checked, expanded, selected).
+- **Actions.** `window.DoAccessAction(node, action, value)` does what an assistive tool asks. Click runs the click handler (or focuses the node), Focus focuses, ScrollIntoView scrolls, SetValue replaces a text field's text as one undo step, and `.OnAccessAction(AccessAction.Increment, …)` handles the rest. A disabled node refuses, and a handler that throws goes to its error boundary.
+- **Live regions.** A node marked `.Live()` (polite) or `.Live(LiveRegion.Assertive)` raises `window.Announced` with its new name when a later tree finds it changed. `tree.ChangedSince(previous)` lists the nodes whose role, name, value, states or bounds differ.
+- **Built on request.** Nothing is kept between requests: the tree is made from the store when asked and costs nothing otherwise. Each node of the store carries an `Access` flag only if the app said something about it, so an app that never asks pays one table it never fills.
+
+**The platform adapter.** On a window on screen, the tree reaches screen readers through [AccessKit](https://github.com/AccessKit/accesskit-c) (accesskit-c 0.24, MIT or Apache-2.0): VoiceOver through NSAccessibility on macOS, Narrator and NVDA through UI Automation on Windows, Orca through AT-SPI on Linux.
+
+- **Made with the window.** `PlatformWindow` makes the adapter before the window first shows, as Windows requires. A `SignalWindow` on it describes itself; anything else drawn there shows as an empty window with its title.
+- **Nothing until a screen reader asks.** No tree is built and nothing crosses to AccessKit while none is running. When one connects, the whole tree goes across once. After that, each drawn frame (and a focus move or an announcement that draws nothing) sends only the nodes whose role, name, value, states, bounds or children changed, and the focus. A node's AccessKit id is its handle, slot and generation, so a slot reused later is a new node to the screen reader.
+- **Coordinates** are logical px, with the window's scale as the root's transform: AccessKit works in physical pixels.
+- **Requests** (press, focus, set value, increment, expand, scroll into view) run `DoAccessAction` on the UI thread. They are posted, because AT-SPI calls from a thread of its own, and an adapter must not be updated from inside its own callback.
+- **Announcements.** `Announce` becomes a live label under the window, which is how AccessKit has the screen reader speak it.
+- **Checked from end to end on macOS.** `--access-check` opens the services page and reads it back through AppKit's accessibility API, in process, as VoiceOver would: buttons titled by their text, the three lists with their cards, static text and the heading. It then presses Light (or Dark) and Add a card through the same API, and sees the theme switch and three more elements appear. The Windows and Linux adapters are written but untried, and Linux's library isn't shipped yet (see [Limitations](#limitations)).
+
+```csharp
+var tree = window.Accessibility();
+tree.Get(Role.List, "To do").QueryAll(Role.ListItem)    // the cards of a column, by role and name
+tree.Focus?.Name                                         // what has focus, as a screen reader would read it
+Console.Write(tree.Dump());                              // one line per node: role "name" value states
+```
+
+**The testing package.** `Iodine.Testing` drives a real `SignalWindow` on a host with no GPU and no OS window. Real text is shaped and laid out; input goes through the same hit testing, focus and keymaps as in an app, and time is manual. Tests find nodes the way a user does, by role and name, so they keep passing when the layout changes:
+
+```csharp
+[Fact]
+public void A_card_dragged_by_role_lands_in_the_next_column() => TestWindow.Run(() =>
+{
+    using var w = new TestWindow(() => Board());
+    var card = w.Get(Role.List, "To do").QueryAll(Role.ListItem)[0];
+    w.Drag(card, w.Get(Role.List, "Doing"));
+    Assert.Equal(card.Name, w.Get(Role.List, "Doing").QueryAll(Role.ListItem)[^1].Name);
+    w.Key("secondary-n");                       // ⌘N on macOS, Ctrl+N elsewhere
+    w.Click(w.Get(Role.TextField)).Type("Write the README").Key("enter");
+    w.Advance(TimeSpan.FromMilliseconds(300));  // animations finish, timers fire, one frame per 1/60 s
+});
+```
+
+- **`TestWindow.Run`** runs the test on a fresh thread of its own, on manual time, so tests start from an empty store and run in parallel.
+- **Finding.** `Get` (exactly one, else an error listing what is there), `Query` (one or none), `QueryAll`, `GetByText`, scoped to any node with the same calls. A role and a name, exact or by substring.
+- **Input.** `Hover`, `Click` (with a button, modifiers and a count), `DoubleClick`, `Press`/`Release`, `Drag` in steps, `Wheel`, `DropFile`, `Key` with keystroke text as keymaps take it (`"secondary-k secondary-t"` is a sequence), `Type` (one text event per character), `Tab`. Each draws a frame afterwards, as the loop would.
+- **Targets** are accessible nodes, framework nodes or points.
+- **`Snapshot()`** prints the tree, for a test that pins a whole screen's structure. `Do(node, action)` performs an accessibility action and fails if nothing took it.
+- **`TestWindow.Attach`** mounts an app that builds its own `SignalWindow`, such as the sample pages.
+
+**The inspector.** **⌥⌘I** (Ctrl+Alt+I elsewhere) opens it in any `SignalWindow`; the shortcut is `window.InspectorShortcut`, and `null` turns it off. Point at anything, plain boxes and text included, to outline its margin, border, padding and content, with its kind and size above it. A side panel shows its path from the window, text, position and size, the style properties that differ from the defaults, its states (hovered, focused, disabled, the state styles in force, scroll offset) and what it handles (click, keys, drag, drop, actions, key context, role), with the last frame's times and counts. A click keeps the node; the arrow keys walk to its parent, first child and siblings; Enter or Esc stops picking. Once a node is kept, the app has its input back, and the panel follows the node's values live; ⌥⌘I picks again, and again closes.
+
+![inspector](docs/inspector-signals.png)
+
+It draws straight into the window's scene, after overlays and the drag preview, and makes no nodes: the app's tree, hit testing, accessibility tree and live counts are what they were. The same is true while it is closed: its only cost is one keystroke compare per event.
+
+**Idle trim.** [An explicit trim](#per-row-memory-smaller-records-less-headroom-explicit-trim) gives memory back when the app calls `UI.TrimExcess()`. A UI thread now also does it by itself once it has been quiet: no frames, no input and no windows opening or closing for `IdleTrim.Delay` (30 s by default).
+
+- **Only when it is worth it.** It trims if the thread holds at least `IdleTrim.MinBytes` (4 MB) and its arrays are mostly empty: more than twice the live nodes or graph records, plus a margin. A thread showing a large window it still uses holds what it needs, and is left alone.
+- **When it runs.** One timer, re-armed by activity rather than made anew: `Draw`, `Dispatch` and closing a window note the time, and the timer, when it fires, either sleeps again until the quiet period ends or trims. It trims after the dispatcher's batch has finished, never inside an effect or a build.
+- **Watching.** `IdleTrim.Count` and the `IdleTrim.Trimmed` event (bytes before and after) report it. `IdleTrim.Delay = Timeout.InfiniteTimeSpan` turns it off.
+
+**Continuous integration.** `.github/workflows/ci.yml` builds and tests on macOS, Linux and Windows, on .NET 10 and .NET 11, and publishes the demo with Native AOT on each, failing on any trim or AOT warning outside Silk.NET's. Each OS restores only its own HarfBuzz native library; `-p:IodineAllNatives=true` restores all three, as a build for other machines needs. GPU tests skip without an adapter, and Linux gets Mesa's software Vulkan so they run there. The accessibility adapter's tests skip on Linux, where its library isn't shipped yet. Pixel `verify` and the windowed smoke run need a real GPU and stay local steps. The workflow has not yet run: Linux and Windows have never built this code.
+
+**What it costs**, measured by `bench tools` on one thread after warm-up (Apple M5 Pro, .NET 10), on a host with no GPU:
+
+| operation | median µs | allocated | note |
+|---|---:|---:|---|
+| accessibility tree of the 1,000-row table | 157 | 915 KB | 1,012 accessible nodes of 7,030 |
+| which nodes changed after relabelling 100 rows | 9.1 | 2.2 KB | diff of two trees; 100 changed |
+| adapter: the whole table sent as a screen reader connects | 266 | 919 KB | 1,012 nodes built, described and pushed |
+| adapter: what changed sent, after a frame selecting a row | 151 | 919 KB | nothing a screen reader sees changed |
+| adapter: what changed sent, after a frame swapping two rows | 151 | 919 KB | 3 nodes pushed; the frame itself takes 105 µs |
+| accessibility tree of the services page | 2.6 | 22 KB | 42 accessible nodes of 61 |
+| test step: find a button by role and name, click it, draw | 3.8 | 23 KB | the find builds the tree |
+| test step: click a node already found, draw | 0.9 | 0 B |  |
+| idle trim, 30 s after closing a 10,000-row window | 3,500 | 0 B | once, cold; 27.5 MB held, 0.08 MB after |
+| frame: pointer moves over the table, inspector closed | 0.14 | 0 B | 1 px a frame: a restyle when it crosses into a row |
+| frame: pointer moves over the table, inspector picking | 83 | 3.8 KB | a repaint with the panel |
+
+- **The tree** costs about 0.16 µs and 0.9 KB per accessible node. It is objects, made for a reader that asks now and then (a test after a step, a screen reader after a frame), not for every frame of every app.
+- **With a screen reader running**, each drawn frame of the 1,000-row table costs 0.15 ms more. Nearly all of that is making the tree: the diff takes 9 µs, and sending the three nodes a swap changed costs no more than sending none. Without one, a frame costs what it did.
+- **Closing the inspector** puts frames back on the restyle path. While it picks, each move repaints the window and formats the panel's text, which a developer tool can afford.
+
+## Text: shaping, fonts and paragraphs
+
+**Styling.** Text styles inherit down the tree, and the nearest setting wins, including the text node's own:
+- `.TextSize(px)`, `.TextColor(c)`
+- `.FontMono()`, `.FontSerif()`, `.Font(FontFamily.Named("…"))`
+- `.Weight(w)`, `.Medium()`, `.SemiBold()`, `.Bold()`, `.Italic()`
+- `.Leading(1.5f)` (line height as a multiple of the size)
+- `.TextAlign(…)`, `.TextCenter()`, `.TextEnd()`
+- `.NoWrap()`, `.LineClamp(n)` (n lines, then "…"), `.Truncate()` (one line ending in "…")
+
+**Shaping.** HarfBuzz 15, called through `LibraryImport`; its calls are blittable, so Native AOT needs nothing generated at run time.
+- **Words.** Text is cut into words at line-break opportunities and wherever the font, script or direction changes. Each word is shaped once, at the font's design size, and cached by its characters, font, script and direction. A paragraph of known words costs a hash lookup and a copy per word.
+- **The cache lives in native memory.** It is a hash table of a few large blocks. Growing it frees the old blocks at once, so it leaves the GC nothing to collect and an interaction frame that meets a new number allocates nothing.
+- **Fonts are scaled per use.** San Francisco is variable: weights come from its `wght` axis, and optical size follows the font size (`opsz`, clamped to 17–96).
+
+**Fonts and fallback.**
+- **Families.** The system UI font, monospace and serif (SF, SF Mono and New York on macOS), or any installed family by name.
+- **Fallback.** A grapheme cluster the font cannot draw goes, whole, to the font the system picks for it (CoreText on macOS), so an emoji sequence or a base letter with its marks stays in one font. Windows and Linux try a fixed list of common fonts.
+- **Colour glyphs.** Emoji come from PNG bitmaps (Apple Color Emoji's `sbix`) or from coloured outline layers (COLR version 0). On macOS, CoreText draws any glyph neither covers, such as the composite family sequences. They are drawn from a second, RGBA atlas.
+
+**Unicode 17.**
+- **Conformance.** Line breaking (UAX #14), grapheme clusters (UAX #29) and bidi (UAX #9, through reordering) run from generated property tables. They pass every case in Unicode's own test files: 19,338 line-break cases, 766 grapheme cases and 91,707 bidi cases.
+- **Plain-text shortcut.** Text of only ASCII letters, digits, spaces and `. , : ;`, which is most interface text, breaks by a shortcut. A test checks it against the full rules on 200,000 random strings.
+- **Plain text in one pass.** In a font that has every printable ASCII character, such text also skips itemizing, the bidi check and the line breaker: one pass cuts its words by the shortcut's rule and looks each up in the word cache. A test checks the glyphs and paragraph it gives against the full path on 310 strings at two sizes.
+
+**Paragraphs.**
+- **Breaking.** Lines break at word boundaries, and spaces at a line's end hang past the edge. Hard breaks are kept, and `LineClamp` and `Truncate` cut to a line limit with an ellipsis.
+- **Long words.** A word longer than the line breaks between grapheme clusters. CSS would let it overflow instead.
+- **Overflow.** A line still too wide for its box starts at the box's start edge and overflows the end.
+- **Bidi.** Each line is reordered on its own: mixed Arabic, Hebrew and Latin read correctly, and carets and hit tests follow the visual order.
+- **Re-wrapping.** Narrowing a box towards its widest line keeps the lines it has, so dragging a window's edge re-breaks a paragraph only when a line's last word stops fitting.
+- **A trailing line break** ends the text on an empty line, as in native text views and editors, so text that ends in `\n` is a line taller than it was.
+- **Measuring.** A wrapped text is as wide as its widest line.
+
+**Rendering.**
+- **Rasterizing.** HarfBuzz walks each glyph's outline with the font's variations applied, and a rasterizer accumulates exact area coverage.
+- **Sub-pixel positions.** Each glyph is rasterized at 4 horizontal sub-pixel positions as it is first drawn, so glyphs sit where shaping put them, not on whole pixels.
+- **Gamma.** Coverage gets a gamma of 1.6 in proportion to the text colour's luminance. Light text on a dark background thickens, as it does on macOS, and dark text is left as it is.
+- **A line takes one draw order.** A line's glyphs go into the scene together, ordered once from what lies under the whole line, where each glyph used to look under itself. Glyphs of a line keep their order among themselves, and anything added later over the text still draws above it. A colour glyph, drawn from the other atlas, ends the run before it.
+- **Tile lookups.** The last tile found in each of 1,024 slots sits in front of the tile dictionary, so a glyph drawn again costs a hash and a compare.
+
+**Selectable text.**
+- **Selecting.** `.Selectable()` lets the user drag a selection across a text's lines. A double click selects a word and a triple click the paragraph.
+- **Keys.** ⌘C (Ctrl+C elsewhere) copies and ⌘A selects all.
+- **State.** The selection is read and set with `node.Selection` and `node.Select(anchor, caret)`, as for text fields, and clears when the node loses focus.
+
+**What it costs**, measured by `bench text` on one thread after warm-up (Apple M5 Pro, .NET 10). Medians, with the managed bytes each operation allocates:
+
+| operation | median µs | per unit | allocated |
+|---|---:|---:|---:|
+| shape 100-word paragraph, words cached | 2.44 | 0.021 µs/word | 0 B |
+| shape 100-word paragraph, every word new | 96.89 | 0.969 µs/word | 0 B |
+| shape "Clicks: N", N new each time | 0.06 |  | 0 B |
+| shape mixed-script line, words cached | 6.94–18.77 | 0.037–0.099 µs/char | 0 B |
+| wrap 100-word paragraph at 300 px (15 lines) | 1.04 | 0.009 µs/word | 0 B |
+| wrap at a new width each time (150–450 px) | 1.14 |  | 0 B |
+| caret x of an index on a line | 0.03 |  | 0 B |
+| hit test a point on a line | 0.04–0.06 |  | 0 B |
+| paint the paragraph wrapped at 300 px (641 glyphs, @2x) | 8.51 | 0.013 µs/glyph | 0 B |
+
+Under the JIT, shaping the mixed-script line now measures 7–19 µs from run to run, mostly 7–9, against about 7 before. Plain text no longer runs through itemizing and the line breaker, so those methods are compiled with a different profile by the time the mixed line is timed. Shaped alone, or with tiered compilation off, the line takes the same time as before, and Native AOT does not tier.
+
+The table benchmark's rows exercise the same paths. Creating 10,000 rows shapes 30,000 labels: layout, shaping included, takes 4.9 ms in signals and 4.8–5.2 ms in GPUI, which share the shaper. The two ranges in the table are two runs: those operations take tens of nanoseconds, and the median moves by a step of the timer.
+
+## Tests
+
+```bash
+dotnet test tests/Iodine.Tests -c Release
+```
+
+- **Zero-allocation gate.** Mounts the signals table (1,000 rows) and the 100×100 grid, warms up, then drives 240 frames of each interaction and fails if a single byte is allocated:
+  - The interactions: an idle frame, hover, click to select, select, scroll, changing the counter text, relabelling ten rows back and forth between short and long labels, re-wrapping a paragraph as its box changes width, drag-selecting selectable text, recolouring 1 cell, 1% of cells or every cell, and in a text field whose line scrolls, typing and erasing, word and character caret moves with selection, drag-selecting and a blinking caret. A hundred rows whose backgrounds tween and whose widths spring, a repeating timer that rewrites a counter text, and a frame callback that does. In a text area of several wrapped paragraphs: typing and erasing mid-paragraph, undo and redo, an input method composing then committing, line moves with and without selection, and wheel scrolling. And drawing: a hundred cards fading through their layers, twenty boxes turning, a list scrolled precisely while its scrollbar fades, one eased by wheel notches, one dragged and flung, a grid of round avatars, and a grid of SVG icons. And layout: a virtual list of 100,000 rows scrolled (with uniform and with mixed heights), a grid relaid out at a new width, and a wrapping row likewise. And services: the pointer sweeping forty buttons with hover and press styles, key bindings (one in a context and a two-key sequence) dispatching an action, a card dragged with a preview over drop targets that restyle, and the theme switching under a hundred token-bound rows.
+  - It runs twice, once on a CPU-only host and once rendering on the GPU.
+  - Warm-up lasts at least 120 frames and at least 400 ms. Restyle frames take microseconds, and 120 of them used to finish before tiered compilation had started counting calls (it waits for 100 ms without new tier-0 code). The later move to optimized code allocated about 4.6 KB once inside the measured frames. With tiering off, or that delay set to 0, the bytes did not appear; Native AOT has no JIT at all.
+  - The whole suite runs on .NET 10 and .NET 11, with dynamic code switched off as under Native AOT. That switch changes some BCL paths. On .NET 11 without dynamic code, `Array.Sort` allocates a comparison delegate on every call, 56 bytes per frame in the scene's draw-order sort. A JIT-mode test on .NET 10 cannot see that, but an AOT app would. The scene now uses a counting sort that never allocates. With `Array.Sort` put back, 9 tests fail on .NET 11.
+- **Budgets for structural changes.**
+  - Reordering a keyed list may allocate only the app's new list (about 8 KB for 1,000 rows); the diff itself allocates nothing.
+  - The same holds for a new window's first swap and first removal, which find the thread's diff buffers already grown.
+  - The reorder budget also asserts that more than zero bytes are seen, so the gate cannot pass because measurement is broken.
+- **Leak checks.** Graph records, UI nodes, styles and text runs are array slots the GC cannot reclaim, so the tests check the books balance:
+  - After create, select, update, swap, remove, append, replace and clear, the live counts of graph nodes, links, cleanups, UI nodes, styles, text runs and bound-background slots return to where they started.
+  - The same holds after disposing a window.
+  - Each row costs exactly 5 graph records (owner, 2 effects, selector key, label signal), 2 links, 7 UI nodes and 3 text runs, and adds no styles. It takes a bound-background slot only once its colour differs from its style's, that is, once it is selected.
+  - Selecting 100 rows one after another, or recolouring all 10,000 grid cells, adds no styles.
+- **Node store.** Covers style sharing, copy-on-write and rejoining, node-level backgrounds, freed handles and slot reuse, a binding that outlives its node, `Show` freeing the branch it replaces, and static children keeping their place around a `For` list.
+- **Retained scene.** After each of 13 table operations (create, select, hover, click, update, swap, scroll, remove, counter, clear and more) and after grid recolours, the kept scene is compared with a fresh repaint of the same state, primitive by primitive and batch by batch. Further tests check that:
+  - colour changes start no new scene, while text changes and scrolling do;
+  - a box that drew nothing repaints when it gains a colour;
+  - text and absolutely placed children that reach into view from a box outside it still draw;
+  - rows scrolled out of view are skipped, and a click never reaches a row through bounds left over from an earlier frame;
+  - a click needs its row under the pointer at press and at release, also when the list scrolls in between (the test fails if a click fires on release alone, or if a repaint keeps the previous one's hitboxes);
+  - a node that gains a click handler while on screen can be clicked (the test fails without the repaint that gives it a hitbox), and a row removed before the next frame cannot;
+  - two windows on one thread keep their restyles apart;
+  - a restyle frame uploads one quad's 96 bytes, and a repaint uploads the whole scene.
+- **Text.** The arena sizes runs in two classes per power of two, none more than a third empty, hands a freed run to the next text of its size, keeps runs in place as it grows and starts over once empty. A text node measures exactly as wide as a freshly shaped line through a series of changes, including kerning, a surrogate pair, empty text and runs reused at a smaller length (the test fails if a reused run keeps its old shaping). Formatted values land in the node as text. A builder text follows its signals, and a re-run that writes the same characters leaves layout clean (the test fails without the compare). Two builder texts written one inside the other both come out right, and so do two lists of one item type when one's map function reorders the other.
+- **Layout tree slots.** Freed slots are reused lowest first, an emptied tree starts again from slot 1 with old ids still stale, and the free map stays in step as the arrays grow.
+- **Trimming.** Each test runs on a thread of its own, so it starts from an empty store and graph.
+  - Closing a 10,000-row window keeps every array; `UI.TrimExcess()` then brings the thread back to no more than a fresh one holds, and a new window grows again from there.
+  - A trim leaves a live window working. A handle to a slot it gave back stays stale even after a later window makes that slot again, for UI nodes and for graph records (the tests fail without the generation floors in the layout tree and in the graph).
+  - A trim inside an effect is refused.
+  - **Idle trim.** A thread whose 10,000-row window closed trims once, after the quiet period and not before, to under a quarter of what it held; activity puts it off; a live window keeps working after it. It can be turned off, and a thread holding less than `MinBytes` is left alone.
+- **Reactive core.** Covers diamonds, memos that recompute to the same value, laziness, dynamic dependencies, ownership and cleanup, batching, the selector, stale handles after slot reuse, and a throwing effect.
+- **Input events.** Every case matches by pattern with its fields, only its own `TryGetValue` succeeds, composition text compares by value, matching and comparing 1,000 events allocates nothing, and the union contract is the runtime's on .NET 11 and the internal polyfill on .NET 10.
+- **Platform input.** SDL scancodes map to keys by position (the digit row and keypad run 1–9 then 0); either side of a modifier counts; typed UTF-8 decodes to whole characters, dropping control characters and malformed bytes; composition offsets convert from code points to UTF-16. None of these open a window.
+- **Window host.** With a host that records what it is asked: the cursor comes from the innermost node that sets one, a field shows an I-beam, and a held press keeps its cursor; text input is on only while a field or a text handler has focus, and a field focused before the first frame gets it once laid out; the pointer leaving ends hover; losing window focus ends a drag.
+- **Unicode conformance.** Every case in Unicode 17's `LineBreakTest.txt`, `GraphemeBreakTest.txt` and `BidiCharacterTest.txt`, kept gzipped in the repository, and the plain-text line-break shortcut against the full rules on 200,000 random strings.
+- **Typography.**
+  - **Shaping.** Kerning and cache hits; pen positions that never go backwards; plain text shaped in one pass giving the same glyphs and paragraph as the full path, on 310 strings at two sizes.
+  - **Styles.** Every optional text and box property reads back unset by default and exactly as set, including edge values (transparent, −0, NaN, zero lines, the largest count), and a style cleared again is the default to the byte and shares its entry; an inherited text style keeps what a style leaves unset; gradient stops made from hex colours come back exactly.
+  - **Draw order of a line.** A line's glyphs draw after the row under them and before a caret over them, and a glyph clipped away is dropped.
+  - **Fonts.** Fallback for a script the primary font lacks, and an emoji font for emoji; right-to-left levels.
+  - **Wrapping.** Lines that fit; hard breaks and line limits; a long word split between graphemes; carets and hit tests that agree, also right to left.
+  - **Text nodes.** Wrapping and height; `NoWrap` and `LineClamp`; inherited weight and size; colour emoji drawn as colour sprites; truncation.
+  - **Selectable text.** Drag, double click, copy and select all, and a drag across lines.
+- **Text boundaries.** Grapheme steps over combining marks, surrogate pairs and a joined emoji family; word starts and ends; what a double click selects.
+- **Focus.** Tab order through nested and hidden nodes, wrapping, Shift+Tab, and Tab with another modifier left alone; pressing to focus the innermost focusable node and pressing elsewhere to blur, with focus handlers told in order; keys bubbling until a handler takes them; focus requested before mount; a key handler that removes the focused node.
+- **Timing.** Each test runs on a thread of its own, on manual time.
+  - **Timers.** Timers run in order at their times; a cancelled one never runs; a late repeating timer runs once and keeps its phase; work made while running waits for the next pass; a timer may cancel itself; ten thousand cancel-and-remake cycles leave one timer; timers made in an owner end with it; a timer that sets two signals runs their effect once.
+  - **Threads.** A post from another thread wakes the loop and runs on the dispatcher's thread, as does `InvokeAsync`; scheduling from another thread is refused; an `await` resumes on the UI thread through the synchronization context.
+  - **Easing.** Curves match CSS (`ease` at half time is 0.802), rise monotonically, and an overshooting curve passes 1.
+  - **Animated values.** A curve retargeted mid-way starts from where it is and ends exactly on its target; colours fade through premultiplied alpha; a firm spring settles without overshooting, a wobbly one overshoots, and a retargeted spring keeps its speed.
+  - **Frames.** A tweened background restyles each frame with no repaint, asks for frames while it moves, then lets the window sleep; a frame callback runs every frame with the time between, and stops with its owner.
+  - **Resources.** Loading, following the source, keeping the last value while refreshing, dropping overtaken loads (with their token cancelled), errors, refetch, mutate, a null source, cancelling with the owner, and results that are ready at once.
+- **Text input.**
+  - **Undo.** A run of typing with corrections is one step; a caret move starts a new one and undo puts the caret back; undo reselects replaced text; runs of erasing join; cut and paste are steps of their own; setting the text from outside clears the history; the history keeps its newest steps, and one edit larger than the cap alone.
+  - **Input methods.** The text in progress shows in place but is not the text, the bound signal hears nothing, the input method's keys stay its own, and the result commits as one undo step; composing replaces the selection; an empty composition cancels; losing focus keeps it; it is drawn underlined.
+  - **Text areas.** Enter and wrapping; pasted line breaks normalized; Up and Down keeping their column across a short line; Home and End on a wrapped line, with the caret's affinity at the break; a click on the line under the pointer and a triple click on a paragraph; wheel scrolling, which typing undoes by scrolling back to the caret, and which passes on at the top; a trailing line break's empty line.
+  - **Caret.** It blinks by restyling one quad with no repaint, shows again after a key, stays solid at a zero interval, and is not drawn in an inactive window. The input method is told the caret's line and x, and a blinking caret asks the host to wake the loop.
+  - **Incremental reshaping.** 3,000 random edits compared with shaping and breaking the whole text afresh, glyph by glyph and line by line (see [Editing long text](#keyboard-focus-text-fields-and-text-areas)).
+- **Drawing.** Each CPU test runs on a thread of its own, on manual time.
+  - **Opacity and transforms.** A bound opacity fades by rewriting its layer with no repaint, and a repaint draws the same; a fixed opacity repaints once to add its layer. A scaled, moved or turned node is hit where it is drawn, not where layout put it.
+  - **What is on top.** A click goes to the topmost node and its ancestors, not to a node it covers, and so does hover.
+  - **Overlays.** An overlay draws last, unfaded and unclipped by its parent, and takes the press over the page beneath; one past the window's edge is moved inside.
+  - **Clips.** A rounded container pushes a clip with its corner radii, and its child draws through it.
+  - **Scrolling.** A scrollbar appears when its view scrolls, fades by restyling and lets the window sleep; dragging its thumb scrolls in proportion and pressing its track pages; wheel notches glide and add up; a drag-scroll view follows the pointer, coasts about as far as its speed predicts, is not clicked by a drag, and stops on a press; `ScrollIntoView` aligns nearest, start, centre and end, clamps, and animates; Tab scrolls what it focuses into view.
+  - **Images.** Natural size, pixel scale and narrowing keep the shape; a file loads off the thread and lays out when it arrives; `Cover` clips; pages let go of the images drawn longest ago when over budget, and place an image once however often it is drawn.
+  - **Paths and SVG.** Parsing, arcs, one rasterization per transform and equal paths sharing it; a large path cut into pieces that cover it exactly; coverage filled in pieces matching coverage filled whole (it fails without splitting lines at a piece's sides); a full atlas emptied, with every window drawn from it repainting. SVG shapes with their paint, `currentColor`, style attributes, transforms and entities, with comments, a DOCTYPE, CDATA, `defs` and namespace prefixes skipped.
+  - **Pixels, on the GPU.** Linear and radial gradients, a rounded clip cutting a corner, opacity over the background, a turned bar, an image's four texels stretched, a canvas filling and stroking, an SVG icon in its text colour, and an overlay outside its parent's clip.
+- **Layout.** Each on a bare layout tree with a fake text measurer.
+  - **Wrapping.** Items break onto lines at the container's width with both gaps; each line grows and justifies its own items; lines stretch to fill the container and stretch their items; every `AlignContent` value places the lines; `WrapReverse` stacks lines upwards; a column wraps at its height; wrapped text items shrink to fit a line before breaking it.
+  - **Aspect ratio.** A known width gives the height and a known height the width; a stretched item takes its other size from its ratio; a box with neither takes its content's width.
+  - **Grids.** Equal columns with gaps; stretched and centred items; px, auto and fr columns together; auto columns squeezed to their items' narrowest; spans and fixed places, with auto-placed items flowing round them; a spanning item widening the auto columns it crosses; auto-fill columns; a grid sized by its content; `JustifyContent` and `AlignContent` placing tracks; auto rows stretching; percent tracks and hidden items; a scroll view's content size from its grid.
+- **Virtual lists.** A list of 100,000 makes 25 rows; scrolling reuses rows and keeps those still in view; a click reaches the row under the pointer; rows taller than assumed keep the top row still; mixed heights stack; `ScrollToIndex` with each alignment, and gliding; a shorter list pulls the view back, and an empty one has no rows; new items rebind in place; rows are built with their item already set; closing the window frees every row, spare ones included.
+- **Services.** Each on a thread of its own.
+  - **Context.** The nearest provided value, and the default with none; a value reached from a `Show` branch, a `For` row and a binding that runs later.
+  - **Error boundaries.** A build that throws shows the fallback and frees everything it made; a binding that throws later, then retry; a click handler that throws; with no boundary the exception comes out; a fallback that throws goes to the boundary outside.
+  - **State styles.** Hover and press restyle and relayout; a hover restyle keeps its quad; a bound background is the base a hover style overrides; focus from the keyboard is visible and from a click is not, and `FocusWithin` holds for ancestors; a disabled node takes no events, loses focus and is skipped by Tab.
+  - **Actions.** A binding dispatches to the nearest handler on the focus path, a binding's context must be on the path, `DispatchAction` from code; a nearer context's binding with no handler lets the next binding try; a sequence waits for its second key and lapses after a second; keystrokes parse and print.
+  - **Drag and drop.** A drag starts only past the slop, marks the target that takes it as `DragOver` (not one whose filter refuses), drops its payload there and fires no click; Escape cancels and frees the preview; a system file drop reaches the node under it; closing the window frees everything.
+  - **Themes.** Tokens follow the OS mode and the chosen mode; a provided theme wins in its subtree; a hover style reading a token follows a switch; a new light theme rebinds at once.
+- **Accessibility and the testing package.** Each on a thread of its own, through `TestWindow`.
+  - **The platform adapter**, through AccessKit's own library with no OS in the loop: the whole tree on connecting (roles, names, actions, a checkbox's toggled state, a heading's level, a placeholder, and the window's scale as its transform); then only the node a keystroke changed, a toggled state turning off, and nothing at all for a focus move or an unchanged frame. Requests click, focus, set a value and increment; a stale node's id and a disabled button are refused, and a disabled node offers no actions. An announcement arrives as a live node under the window, polite or assertive. These skip where the library isn't shipped.
+  - **The tree.** Roles and names from node kinds, with plain boxes left out and their children kept; a heading, a placeholder, a button named by its text or its label, a checkbox; hidden decoration; the focused node.
+  - **Actions.** Click, focus and set a value as a screen reader asks, the value an undo step like any edit; a slider's increment through its handler; a disabled node refusing.
+  - **Live regions and diffs.** A live status announced when its text changes, and only the nodes that changed listed as changed.
+  - **Queries.** An error that lists what is there when nothing or more than one node matches; substring matches.
+  - **The services page** read as headed lists of cards and buttons; a card dragged by role into the next column; shortcuts, a theme switch, an error boundary broken and retried, and Tab, all driven as a user would.
+  - **Time.** `Advance` runs animations and timers frame by frame.
+  - **The inspector.** It picks plain boxes and text, walks the tree by arrow keys, takes the click that picks so the app never sees it, gives input back once a node is kept, and leaves the scene and the accessibility tree as they were once closed.
+- **Text fields.** Typing into a bound field and setting its signal; span reports from an unbound one; grapheme-wise caret moves and deletion; word and line keys with and without Shift; select all, copy, cut and paste through a clipboard; keys a field leaves to its handlers and ancestors; placing the caret, double and triple clicks, Shift-click and dragging past the field's edge; a long line scrolling with the caret; removing a focused field; and freeing every field's records with its window.
+- **Boxing watchlist.** Boxing a struct allocates, and the allocation gate sees only the paths it drives. This test reads the IL of every method in `Iodine.Core` and `Iodine.Signals` and lists each `box` instruction, leaving out those the JIT removes (a box followed by a null test, or by `isinst` and a null test or `unbox.any`). It fails if the list differs from `tests/Iodine.Tests/BoxingAllowlist.txt` in either direction: a new box must be removed or listed with the reason it is fine, and one that went away must be struck off. Today the list has three reasons: `IUnion.Value` (boxing is its contract), a box of a type constrained to `class` (a no-op: binding targets, and actions as they are stored and dispatched), and the non-generic enumerator of `Node.ChildNodes`, a helper for tools and tests.
+- **Equatable structs.** `EqualityComparer<T>.Default` on a struct without `IEquatable<T>` boxes both sides of every comparison, and every `Signal<T>` compares what it is set to. Every public struct in the framework must implement it; `Style`, `LayoutBox`, the scene primitives and the frame statistics became record structs to do so. The batch scope handle and the `TextBuilder` became `ref struct`s, which also stops them escaping the scope they belong to.
+
+## Benchmark
+
+**Workload.** The table from js-framework-benchmark: rows with an id and a random three-word label, select on click, and a remove button. Three further UI scenarios run on that table: a header counter, hover and scroll. Finally, a 100×100 grid of coloured cells.
+
+**Three implementations** of the same app:
+- **gpui**: idiomatic GPUI. One `TableView` entity holds the rows as plain data and renders them in a loop.
+- **gpui-cached**: each row is an entity embedded with `.Cached(...)`. Selecting or updating notifies only the affected rows. The counter is its own cached view.
+- **signals**.
+
+> **Rerun on a quiet machine at the end of phase 8, then fixed in two rounds.** The quiet rerun found the table benchmark 1.4–1.7× slower, for every model, than the run before the text system. An earlier version of this note blamed another process loading the machine. That was wrong: three quiet runs, one with a warm-up of 60 passes instead of 8, agreed within 5%. Measured since, the time had three causes:
+> - **Flex layout.** In an A/B run on a table tree and a grid tree, the phase-6 layout code (wrapping, aspect ratios, grids) took 1.3–1.7× as long as the code before it, for identical boxes. It read each item's style a second time to share out free space, and measured each line again to find its length. It also ran its line machinery for boxes with no children: every grid cell and many of a row's leaves. Now it keeps each item's grow and shrink factors with the item and totals a single line as it collects it. A childless box is laid out directly, and item records come from a stack the tree keeps instead of the shared pool. On the same trees it now takes 0.98–1.09× the old code's time.
+> - **Text measuring.** Each label passes through itemizing (a font and a script per character), a bidi check and a font lookup. Printable ASCII that the primary font covers now skips the first two after one scan, and the last font asked for is remembered. Together with the layout fix, signals' layout when creating 1,000 rows went from 0.80 to 0.56 ms; it was 0.39 ms before text.
+> - **`Style`'s size, in GPUI only.** GPUI copies a private style for every element every frame, and `Style` grew from 276 to 464 bytes in phases 5–7. An experiment that grew it by another 188 bytes slowed GPUI's table render by 0.07–0.09 ms and its grid render by 0.2 ms. That is all of GPUI's slower grid render and about half of its slower table render. Signals, which shares interned styles, didn't move. Moving the 100-byte gradient into an interned table, as grid tracks are, would win some of it back. But such a table never shrinks, and an animated gradient would add an entry every frame, so the gradient stays inline.
+>
+> After that fix the table benchmark took 1.1–1.4× the pre-text run's time, against 1.4–1.7× before. Three gaps were left: GPUI's render, the cost of text itself in layout, and painting glyphs, which grew from 8 to 16 bytes.
+>
+> **Then the gaps.** Several fixes were built for each gap and timed under the JIT and under Native AOT. The fix that allocated least was kept, then the fastest. All the kept ones allocate nothing a frame.
+> - **GPUI's render: a smaller `Style`, 464 bytes down to 372.**
+>   - *Kept: optional properties in their own bits.* Text colour, font size, hover background, shadow and the rest each take their own bits, with zero meaning unset, instead of a `Nullable<T>` whose flag and padding cost 40 bytes in all.
+>   - *Kept: gradient stops at 8 bits a channel.* A gradient fell from 100 to 48 bytes. A colour made with `Rgba.Hex` comes back exactly, any other to the nearest 1/255. Of the pages the benches draw, the only pixels that changed are on the layout page's gradient cards, whose colours come from `Rgba.Hsl`, and none by more than 1/255.
+>   - *Rejected: the gradient in an interned table, as grid tracks are.* It made `Style` 328 bytes, but a moving gradient allocated 612 bytes a frame, held 31 MB after 100,000 frames, and ran 6× slower.
+>   - *Rejected: every colour in a style at 8 bits.* Smaller still, but a style would hand back a different colour from the one set.
+>   - Building and copying 7,000 styles, as GPUI does for each table frame, went from 3.36 to 2.74 MB and from about 300 to 255 µs. GPUI's frames allocate up to 12% less, 7–11% for most.
+> - **Text in layout.**
+>   - *Kept: plain text in one pass.* ASCII letters, digits, spaces and `. , : ;` are shaped without itemizing, the bidi check or the line breaker. Every shaping row is 15–18% faster.
+>   - *Kept: a font known to cover ASCII.* One that has every printable ASCII character no longer has each character checked. A table label shapes about 8% faster again, 15% under AOT.
+>   - *Kept: inherited text styles skip styles that set no text property*, as most boxes' styles do, and are about 2× faster for them. A style that sets only a colour copies the parent's and changes it, the fastest of three ways tried under AOT.
+>   - *Rejected: a cheaper hash for the word cache.* It was no faster within noise, and it gives up the resistance to hash flooding of .NET's own string hash.
+>   - Shaping a table label went from 0.097 to 0.070 µs (0.128 to 0.087 µs under AOT), and the cached 100-word paragraph from 3.1 to 2.6 µs.
+> - **Painting glyphs.**
+>   - *Kept: a line's glyphs take one draw order.* A profile put 72% of glyph painting in the overlap search that orders each glyph. A line's glyphs now go into the scene together, ordered once from what lies under the whole line. Painting the 641-glyph paragraph went from 27.5 to 8.5 µs (40 to 15.8 µs under AOT).
+>   - *Kept: a cache of recent tiles.* 1,024 slots in front of the tile dictionary take off another 8–10%, and 25% under AOT.
+>   - *Rejected: an open-addressed tile table in place of the dictionary.* Once lines took one order it was no faster than the cache, and it is more code.
+>
+> The tables here are from a run after both rounds. Over six runs of this code, the median for most rows is 5–15% below the run before the gaps were closed, and 1.1–1.3× the pre-text run's time (1.19× in the middle). Two signals rows, counter +1 and scroll 2 rows, take either 0.07–0.09 or 0.12–0.16 ms from run to run with the same code. Back-to-back runs without the glyph changes show the same two levels, higher, at 0.10–0.12 and 0.15–0.19 ms. This table's run caught the higher level. Signals leads on every scenario it led before.
+
+**Method.**
+- **Setup.** Rendering is headless into an offscreen texture through the same renderer, at 1280×800 @2x on an Apple M5 Pro with Metal and .NET 10.
+- **One sample.** Setup is untimed: a fresh app, its starting state, and a first frame. The timed part applies one operation, draws a frame, and waits for the GPU to finish.
+- **Warm-up.** Every scenario × model runs 8 times before anything is timed. Without this, tiered JIT favours whichever model runs later, because shared code is already optimized by then. A warm-up of 60 gives medians within 5% of these.
+- **Timing.** 25 timed iterations follow, with models interleaved and the starting model rotated. The tables show medians.
+- **Thread priority.** The thread runs at user-interactive QoS.
+
+**CPU ms per operation** (update + render + layout + paint; lower is better; best in bold) and **managed bytes allocated** by the operation and its frame:
+
+| scenario | gpui | gpui-cached | signals | allocated (gpui / cached / signals) |
+|---|---:|---:|---:|---|
+| create 1,000 rows | 1.17 | 1.41 | **0.97** | 9.8 MB / 14.4 MB / 651 KB |
+| replace all 1,000 rows | **1.16** | 1.45 | 1.28 | 4.2 MB / 5.8 MB / 514 KB |
+| update every 10th row | 1.04 | 0.47 | **0.28** | 3.8 MB / 2.0 MB / 7 KB |
+| select row | 1.01 | 0.28 | **0.01** | 3.7 MB / 1.6 MB / 0 KB |
+| swap rows | 0.98 | 0.29 | **0.16** | 3.7 MB / 1.6 MB / 8 KB |
+| remove row | 1.00 | 1.28 | **0.10** | 3.7 MB / 4.9 MB / 8 KB |
+| create 10,000 rows | 12.93 | 16.52 | **9.21** | 118.2 MB / 135.4 MB / 5.1 MB |
+| append 1,000 rows to 1,000 | 2.08 | 1.67 | **1.04** | 14.1 MB / 8.7 MB / 585 KB |
+| clear 1,000 rows | **0.02** | 0.03 | 0.11 | 16 KB / 14 KB / 0 KB |
+| counter +1 (1,000 rows mounted) | 0.99 | 0.29 | **0.12** | 3.7 MB / 1.6 MB / 0 KB |
+| hover next row (1,000 rows) | 1.08 | 0.29 | **0.01** | 3.5 MB / 881 KB / 0 KB |
+| scroll 2 rows (1,000 rows) | 0.99 | 1.29 | **0.15** | 3.7 MB / 4.9 MB / 0 KB |
+| grid 100×100: recolor all cells | 1.78 | 1.78 | **0.49** | 11.9 MB / 12.1 MB / 0 KB |
+| grid 100×100: recolor 1% of cells | 1.64 | 1.26 | **0.05** | 11.9 MB / 10.1 MB / 7 KB |
+| grid 100×100: recolor 1 cell | 1.59 | 0.51 | **0.00** | 11.9 MB / 6.7 MB / 0 KB |
+
+Times are rounded to 0.01 ms: 0.01 is anything from 5 to 15 µs.
+
+**Managed memory a window keeps**: the bytes a full, compacting collection finds live with the table mounted, less those just before. Each window is built on a thread of its own, so the signals model's per-thread arrays are counted ([Retained memory, measured again](#retained-memory-measured-again) explains why that matters). The same reading is taken again after the window closes and, for signals, after `UI.TrimExcess()`:
+
+| retained managed heap | gpui | gpui-cached | signals |
+|---|---:|---:|---:|
+| 1,000 rows | 5.4 MB | 6.3 MB | 3.5 MB |
+| 1,000 rows, after closing | 0.1 MB | 0.0 MB | 2.8 MB |
+| 1,000 rows, after closing and `UI.TrimExcess` | — | — | 0.2 MB |
+| 10,000 rows | 58.7 MB | 53.5 MB | 32.1 MB |
+| 10,000 rows, after closing | 0.5 MB | 0.0 MB | 27.4 MB |
+| 10,000 rows, after closing and `UI.TrimExcess` | — | — | 1.2 MB |
+
+Shaped glyphs grew from 8 to 16 bytes, to hold a glyph's character, offsets, font and bidi level. That added about 4 MB to the signals table at 10,000 rows, and 3–4 MB to GPUI's shaped lines. In later runs GPUI's 10,000-row table kept another 9 MB, most of it from `Style`, of which GPUI keeps one per element: it grew from 276 to 464 bytes in phases 5–7. Back down to 372 bytes, it gives back 5.7–5.8 MB, which is 92 bytes for each of the table's 70,000 elements.
+
+GPUI's grid frames allocate about 12 MB partly because GPUI keeps two scenes and alternates between them. The timed frame is the first one drawn into its second scene, so it includes that scene's one-time growth. Scene buffers grow to a power of two (see [the scene section](#scene-from-repainting-to-restyling)), which adds about 0.7 MB for the 10,000-quad grid. Later frames allocate less.
+
+[`bench-results/results.md`](bench-results/results.md) has the full breakdown: update, render, layout and paint, GPU time, total, and CPU p90. The GPU column is not used for ranking. Every model submits the same frame, and the measured GPU time comes out at one of two levels per frame regardless of model: about 1.3–1.6 ms or 2.6–3.2 ms, varying from run to run. That split comes from the GPU's clock and power state, not from the models.
+
+**The other benchmarks** (`bench text`, `timing`, `drawing`, `layout`, `services` and `tools`, behind the tables in each section) time one operation at a time. Their warm-up runs at least a given number of calls and at least half a second. Until phase 8 it counted calls only, and a quick operation was timed before tiered compilation had optimized it: the runtime waits for 100 ms without new unoptimized code before it starts counting calls. Each section's table read 1.1–10× too slow, the cheapest frames worst: a theme switch under 1,000 rows measured 335 µs and takes 41. All of them were rerun with the fix, twice, and the two runs agree within a few percent. After the gaps were closed they were run twice again; where those two runs differ by more than 10%, a table shows both.
+
+## What the numbers say
+
+1. **Building UI costs about the same in time, not in garbage.** Creating 1,000 rows takes 0.97–1.41 ms in all three, 34–52% of it layout. Beyond layout, signals spends its time in *update*, constructing nodes and effects, while GPUI spends it in *render*. At 10,000 rows signals is 29–44% faster. It allocates 651 KB for 1,000 rows against 9.8–14.4 MB for GPUI.
+2. **For small changes, uncached GPUI pays for the whole view.** Selecting one row re-renders and re-lays-out the entire table: about 1.0 ms and 3.7 MB of garbage per frame at 1,000 rows. Signals does the same change in about 0.01 ms with zero allocation: two effects re-run, and two quads in last frame's scene change colour. Cached GPUI takes 0.28 ms. It still re-renders the parent table view, because `Notify` dirties ancestors, and so allocates 1.6 MB: the 1,000 lightweight cached-view wrappers.
+3. **GPUI's cache key includes position, and that is where caching breaks down.**
+   - Removing row 5, or scrolling by 2 rows, moves every row below. Each moved row misses the cache and re-renders, and gpui-cached ends up *slower* than uncached (1.28–1.29 vs 0.99–1.00 ms) because it also pays the cache bookkeeping.
+   - Real GPUI has the same key (bounds, content mask, text style). For long lists it uses `uniform_list`, which renders only the visible rows.
+   - Signals doesn't have this problem (0.10 and 0.15 ms). Position is an output of layout, not something anything subscribes to.
+4. **Signals repaints only when a frame's structure changes.**
+   - A change that only recolours boxes (a bound background, a border colour, hover) edits those quads in last frame's scene. Selecting a row, hovering, or recolouring one grid cell costs about 0.01 ms, and the GPU receives only the edited quads. Cached GPUI replays primitive ranges instead, which still costs 0.51 ms for one grid cell.
+   - Text changes, layout changes and scrolling still repaint. Those repaints now skip every subtree that cannot reach the visible area, so painting the 1,000-row table fell from about 0.17 to 0.06–0.08 ms when that landed.
+   - [Scene: from repainting to restyling](#scene-from-repainting-to-restyling) has the details.
+5. **The real cost of the per-frame tree is allocation.** Uncached GPUI allocates 3.7 MB per table frame and about 12 MB per grid frame.
+   - No GC ran during these single-frame measurements.
+   - At 120 fps, though, that is about 0.4–1.4 GB/s of gen-0 churn.
+   - Signals allocates nothing for changes that only restyle or repaint, nor for text changes: the counter's text is written straight into its node.
+6. **Signals keeps a little over half of GPUI's memory while a window is open, and more after it closes.** For 10,000 rows it keeps 32.1 MB, about 3.2 KB per row, against 54–59 MB for GPUI; for 1,000 rows 3.5 MB against 5.4–6.3 MB.
+   - Signals' rows allocate no objects, but every node is a set of fixed-size records: 132 bytes across the layout tree, the UI record, ink and click arrays, seven nodes a row. Each row also holds five 72-byte graph records, two links and three text runs.
+   - The arrays grow by half, so up to a third of each can be empty. The table's 70,000 nodes sit in 102,272 slots.
+   - GPUI uses the same 92-byte layout records, builds them every frame, and gives each node a private 372-byte style.
+   - GPUI's arrays belong to the window, so closing it gives them back. Signals' belong to the thread and stay for the next window: 27.4 MB after closing the 10,000-row table, 1.2 MB after `UI.TrimExcess()`. [Per-row memory](#per-row-memory-smaller-records-less-headroom-explicit-trim) has the details.
+   - Earlier versions of this README reported signals keeping a tenth of GPUI's memory. That measurement left out the per-thread arrays; [Retained memory, measured again](#retained-memory-measured-again) has the details.
+
+## Signals core: from objects to handles
+
+The signals graph started as one GC object per effect, memo and owner, each with its own growable arrays of sources and observers. It now lives in per-thread arrays: one record per graph node, one per dependency link, and typed value stores, all addressed by index-and-generation handles (see [Prototype B](#prototype-b-signals)). The app code and the machine are the same; each column is one full benchmark run. Paint and layout vary by about 15% between separate runs, so the table compares the update phase and allocation, which the graph controls.
+
+| signals | objects | handles | change |
+|---|---:|---:|---:|
+| create 1,000 rows: allocated | 5.8 MB | 5.0 MB | −14% |
+| create 1,000 rows: update phase | 0.44 ms | 0.39 ms | −12% |
+| replace all 1,000 rows: allocated | 5.6 MB | 4.8 MB | −14% |
+| replace all 1,000 rows: update phase | 0.65 ms | 0.51 ms | −21% |
+| create 10,000 rows: allocated | 55.8 MB | 47.9 MB | −14% |
+| create 10,000 rows: update phase | 4.29 ms | 3.97 ms | −8% |
+| append 1,000 rows: allocated | 5.7 MB | 4.9 MB | −14% |
+| clear 1,000 rows: update phase | 0.08 ms | 0.05 ms | −43% |
+| grid: recolor all cells, update phase | 0.49 ms | 0.31 ms | −37% |
+| update every 10th row: update phase | 0.02 ms | 0.03–0.04 ms | slower |
+| retained heap, 1,000 rows † | 11.6 MB | 10.1 MB | −12% |
+| retained heap, 10,000 rows † | 107.4 MB | 92.8 MB | −14% |
+| interaction frames (select, hover, scroll, recolor) | 0 B | 0 B | |
+
+† Not comparable: the "handles" figure leaves out the graph's own arrays, which belong to the thread and outlived the window being measured. [Retained memory, measured again](#retained-memory-measured-again) explains and corrects this.
+
+- **Teardown and propagation gained most.** Disposing a subtree walks arrays and free lists instead of an object graph. When an effect reads the same sources in the same order, re-tracking reuses its link records in place.
+- **Most of what creating rows still allocated was not the graph.** More than half of the 5.0 MB for 1,000 rows was the retained `Node` objects and their styles. Shrinking it meant changing the node representation, not the reactivity model; the [next section](#nodes-and-styles-from-objects-to-records) does that.
+- **Locality is the cost.** "Update every 10th row" re-runs 100 label effects scattered through the graph, right after a full frame has pushed the graph out of cache. An early version kept each node's references (its ops, function and target) in parallel arrays. That touched extra cache lines per effect and measured about 30% slower on a cold cache. Moving them into the node record recovered most of the loss. What remains is about 10–20 µs per 100 effects, and it does not show in total CPU time (0.27 ms before, 0.27–0.29 ms after).
+
+## Nodes and styles: from objects to records
+
+The previous section moved the reactive graph into arrays. This one does the same for what the graph drives:
+- UI nodes become records in the shared `LayoutTree`, plus per-node arrays in the signals store, addressed by `Node` handles.
+- Styles move into a `StyleTable` that rows share.
+
+GPUI uses the same layout tree, rebuilt each frame. Each column below is one full benchmark run on the same machine. The grid scenarios run last, and in the "records" run every model was 5–13% slower on them than in the "objects" run, GPUI included. So the grid rows also give two separate runs of just those scenarios. There is no such standalone run for the old version.
+
+| signals | objects | records | change |
+|---|---:|---:|---:|
+| create 1,000 rows: allocated | 5.0 MB | 1.0 MB | −80% |
+| replace all 1,000 rows: allocated | 4.8 MB | 0.9 MB | −81% |
+| create 10,000 rows: allocated | 47.9 MB | 8.0 MB | −83% |
+| create 10,000 rows: CPU | 9.25 ms | 8.17 ms | −12% |
+| retained heap, 1,000 rows † | 10.1 MB | 2.2 MB | −78% |
+| retained heap, 10,000 rows † | 92.8 MB | 13.5 MB | −85% |
+| hover / scroll: update phase | 0.06 / 0.05 ms | 0.03 / 0.02 ms | −50–60% |
+| clear 1,000 rows: update phase | 0.05 ms | 0.09 ms | slower |
+| grid paint, 1 cell or 1% | 0.50 ms | 0.60–0.64 ms (0.50–0.53 run alone) | ≈ to slower |
+| grid paint, all cells recoloured | 0.50 ms | 0.60 ms (0.57–0.59 run alone) | slower |
+| interaction frames (select, hover, scroll, recolor) | 0 B | 0 B | |
+
+| gpui (uncached / cached) | objects | records |
+|---|---:|---:|
+| retained heap, 10,000 rows | 106.8 / 109.9 MB | 77.0 / 62.2 MB |
+| create 10,000 rows: CPU | 13.29 / 12.53 ms | 10.95 / 12.63 ms |
+| create 10,000 rows: allocated | 68.8 / 88.6 MB | 102.0 / 117.7 MB |
+| one table frame: allocated | 3.3 / 1.4 MB | 3.3 / 1.4 MB |
+
+† Wrong, and the −78% and −85% with them: both signals columns leave out the per-thread arrays, and the "records" column, where all node data lives in them, leaves out most of what signals keeps. Measured with each window on its own thread, signals keeps about 20–30% less than GPUI, not a tenth (see [Retained memory, measured again](#retained-memory-measured-again)). The GPUI rows hold: its arrays belong to the window. They were read with `GC.GetTotalMemory`, which reports more than the live bytes.
+
+- **Creating UI now allocates mostly text.** Rows allocate no node objects, and every row points at the same styles. What is left of the 1.0 MB per 1,000 rows is shaped text lines and the app's own row data and closures.
+- **Freeing is now explicit, and it shows in `clear`.** Clearing 1,000 rows frees 7,000 node records and their style references, which takes about 0.04 ms more than before. Before, dropping the rows cost nothing up front, and the GC did the work later, outside the measured frame.
+- **Where slots go matters inside the benchmark.** The first version reused freed slots through a LIFO free list. After earlier scenarios had built and freed 70,000 nodes, a new grid's cells landed scattered across the arrays. Grid paint then measured 0.74–0.77 ms in the full run and about 0.6 ms run alone, against 0.50 before. Handing out the lowest free slot instead (a bitmap scan) brought it to 0.60–0.64 ms in the full run and 0.50–0.53 ms run alone. A standalone probe measured 0.49–0.50 ms with either allocator, even after flushing the caches between setup and the timed frame, so the exact mechanism is not pinned down. Lowest-first is the better default regardless: it keeps live nodes packed at the front of the arrays however much the UI has churned.
+- **Bound colours belong on the node, not in the style.** The first version changed a bound background through copy-on-write, so recolouring the grid gave all 10,000 cells their own style. The update phase went from 0.31 to 0.80 ms and paint slowed as well. A bound background is now per-node data that overrides the style's, and recolouring all cells is back to 0.32 ms. Paint for that scenario was still slightly slower (0.57–0.59 vs 0.50 ms), for a cause not isolated. Restyling, in the next section, has since taken that scenario's paint to 0.12 ms.
+- **GPUI keeps less, but allocates more when a window is first built.** Its layout nodes are no longer objects, so it retains 28–43% less (by the old measure). A fresh window grows its record and style arrays by doubling, and each of its nodes holds a private 276-byte style, so building the first frame allocates more. Later frames allocate what they did before.
+
+## Scene: from repainting to restyling
+
+Until this step, any change in a signals window rebuilt its whole scene, even a single colour change. A repaint visited all 7,000 nodes of the 1,000-row table, gave every primitive a draw order through the overlap grid, sorted, batched, and uploaded every buffer. That cost about 0.17 ms for the table and 0.6 ms for the 10,000-cell grid.
+
+A window now keeps last frame's scene and, each frame, does one of three things:
+- **Nothing**, when nothing changed.
+- **Restyle**, when only box colours changed: a bound background, a border colour, or hover. Each setter queues its node. The window refills the node's quad with the new colours and writes it back with `Scene.RestyleQuad`. A colour change moves nothing, so draw order, overlap and batches all stay valid. There is no tree walk, no ordering and no sort.
+- **Repaint**, for everything else: layout, text, scrolling, a resized window, or a box that now needs a quad it did not draw. This walks the tree as before, but skips any subtree that cannot draw inside the visible area.
+
+That needed five pieces:
+- **Reserved quads.** A box whose background is bound, or changes on hover, always gets a quad, even while transparent, so there is one to restyle. The renderer blends premultiplied colour, so a transparent quad changes no pixel. The table scene now holds 61 quads instead of 36, and still takes 2 draw calls.
+- **Ink.** Skipping a subtree needs to know where it can draw, and that is not its box. Text can be wider than its box, an absolutely placed child can sit outside its parent, and a shadow reaches past its box. Layout now records each node's ink:
+  - its own box and shadow;
+  - its children's ink, unless it clips them;
+  - for a text leaf, the whole line plus a font size of slack on every side.
+- **Paint stamps.** Every node a repaint draws carries that repaint's number. Hit testing and restyling ignore nodes without the current number: ones that were skipped, hidden or added since. A colour change to a node that was not drawn waits for the repaint that draws it.
+- **Partial upload.** A scene carries an id, and a version that each repaint increments. The renderer remembers which scene and version its GPU buffers hold. If they match, it uploads only the range of quads restyled since; otherwise it uploads everything. Recolouring one grid cell uploads 96 bytes instead of about 1 MB.
+- **Hover after a click.** A click can move the pointer, or move rows under it, without a mouse-move event. A restyle frame that finds the pointer somewhere new recomputes hover, as a repaint does.
+
+Before is the run from the previous section, after is this one:
+
+| signals | before | after |
+|---|---:|---:|
+| select row: CPU | 0.17 ms | 0.00 ms |
+| hover next row: CPU | 0.19 ms | 0.04 ms |
+| grid, recolour 1 cell: CPU | 0.65 ms | 0.00 ms |
+| grid, recolour 1%: CPU | 0.64 ms | 0.03 ms |
+| grid, recolour all: CPU (paint) | 0.92 ms (0.60) | 0.47 ms (0.12) |
+| counter, update every 10th, swap, remove, scroll: paint | 0.16–0.17 ms | 0.06–0.08 ms |
+| create 1,000 rows: layout / paint | 0.40 / 0.16 ms | 0.48 / 0.07 ms |
+| create 10,000 rows: layout / paint / CPU | 3.56 / 1.00 / 8.17 ms | 4.21 / 0.14 / 7.93 ms |
+| quads in the table scene | 36 | 61 |
+| interaction frames (select, hover, scroll, recolour) | 0 B | 0 B |
+
+- **Restyling costs what changed.** Recolouring every grid cell still re-runs 10,000 effects (0.35 ms) and restyles 10,000 quads (0.12 ms). Recolouring one cell costs neither.
+- **Ink costs layout time, and the same frame pays it back.**
+  - Recording ink adds 12–20% to laying out new rows (0.40 → 0.48 ms for 1,000, 3.56 → 4.21 ms for 10,000).
+  - Skipping subtrees saves more in paint (0.16 → 0.07 ms), so creating 1,000 rows costs the same 0.95 ms of CPU, and creating 10,000 gets faster.
+  - The first version kept ink inside each layout record. That added 16 bytes to every node, and building 10,000 rows in GPUI allocated 4 MB more. Ink now lives in its own array, which only a tree that asks for it creates.
+- **Sort buffers grow to powers of two.** A repaint with one more glyph than the last used to reallocate the scene's sort buffers, about 4 KB in a fresh window. They now grow to the next power of two. GPUI pays for that headroom once per scene (see the note under the benchmark tables).
+- **What still repaints.**
+  - A text colour change, because glyph sprites carry their colour and are not restyled in place.
+  - Any change to text, layout or scroll position.
+  - A box with a fixed transparent background whose border colour appears later: it repaints once, then restyles.
+- **The zero-allocation gate caught a measurement problem.** Restyle frames are fast enough that its warm-up ended before the JIT had finished optimizing. [Tests](#tests) has the details.
+
+## Text and lists: from objects to arenas
+
+After restyling, what signals still allocated came from text and lists:
+- Each text node held a string and a shaped-line object with two arrays. A changed label cost about 280 bytes beyond the app's new string, and building 1,000 rows made 3,000 of these objects.
+- A formatted text such as the counter made a new string on every change.
+- Each `For` list kept a second copy of its diff buffers, grown on its first reorder. A new window's first swap allocated 67 KB.
+
+Text now lives in a per-thread arena and is written by a builder, and lists share one set of diff buffers per thread ([Prototype B](#prototype-b-signals) describes both). Before is the step-4 run behind the scene section; after is the run behind the [benchmark tables](#benchmark).
+
+| signals | before | after | change |
+|---|---:|---:|---:|
+| update every 10th row: allocated | 33 KB | 7 KB | −80% |
+| swap rows: allocated | 67 KB | 8 KB | −88% |
+| remove row: allocated | 32 KB | 8 KB | −75% |
+| counter +1: allocated | 248 B | 0 B | |
+| create 1,000 rows: allocated | 1.0 MB | 651 KB | −36% |
+| replace all 1,000 rows: allocated | 919 KB | 514 KB | −44% |
+| create 10,000 rows: allocated | 8.0 MB | 5.1 MB | −36% |
+| append 1,000 rows: allocated | 915 KB | 585 KB | −36% |
+| create 1,000 rows: CPU | 0.95 ms | 0.83 ms | −13% |
+| replace all 1,000 rows: CPU | 1.19 ms | 1.01 ms | −15% |
+| create 10,000 rows: CPU (update / layout) | 7.93 ms (3.57 / 4.21) | 7.80 ms (3.71 / 3.91) | −2% |
+
+- **What these operations allocate now is the app's own.** Updating every 10th row makes 100 new label strings; a swap or removal makes the new `List<Row>` the app hands over. The diff and the text store add nothing. Changing the counter's text and relabelling rows back and forth between short and long labels are now in the zero-allocation gate.
+- **Layout got cheaper, the update phase a little dearer.** Shaping writes into the arena instead of allocating two arrays per line, so laying out new rows takes 7–25% less. Making a text node now copies its characters in, and creating 10,000 rows spends about 0.15 ms more in update. The total still went down.
+- **Signal-bound text starts with its value.** The first version created a signal-bound text empty, and its binding then replaced the empty run with a bigger one. Starting it with the signal's current value lets the binding's first run find the text in place, and saved about 0.1 ms of the 10,000-row creation.
+- **Most of the reorder bytes were the diff's own.** The old per-list buffers were sized once and kept, so a long-lived list paid only on its first reorder. The benchmark builds a fresh window for each sample, so every sample paid it. Sharing per thread means a window inherits buffers already grown.
+- **Runs trade space for stable offsets.** A run's capacity is a power of two, so a 17-character label takes 32 slots, and the arrays grow by doubling on top of that. For 10,000 rows the arena holds 524,288 slots, about twice the characters stored, at 10 bytes a slot (character, glyph id, x position): 5 MB.
+- **Breaking the code on purpose found a vacuous test and an untestable safeguard.** It showed that the first "identical text changes nothing" test set a signal to an equal value. The signal ignores such writes, so the text never re-ran and the test passed with the compare removed. It now changes an input in a way that leaves the text the same. Renting the shared diff buffers, rather than using them in place, guards against one diff starting inside another. Breaking that fails no test: the graph runs one effect at a time and queues writes made inside one, so no test can make two diffs overlap. It stays as a safeguard and is documented as one.
+
+## Retained memory, measured again
+
+Until this step, the benchmark measured a window's memory on the benchmark's own thread: the live heap with the window open, less the live heap after closing it. For GPUI that counts everything the window keeps, because its arrays belong to the window. For signals it did not. The graph, the node store and, now, the text arena belong to the thread. They keep their capacity after a window closes, so they were live in both readings and cancelled out. From the [signals core](#signals-core-from-objects-to-handles) step on, the signals figure counted only the objects around those arrays, and after [nodes became records](#nodes-and-styles-from-objects-to-records) that was little of the total.
+
+The benchmark now builds each window on a new thread and measures it against the live heap just before it was built. An identical window built first on another thread warms up the shared glyph atlas, so the atlas is not counted for either model. It also reads the live bytes (`GCMemoryInfo.PromotedBytes`) instead of `GC.GetTotalMemory`. After the same full collection, `GetTotalMemory` reported 1.99 MB for 10,000 small objects that a size count puts at 0.92 MB, and the live bytes 0.99 MB. A single 1 MB array read the same either way.
+
+| retained managed heap, same code | gpui | gpui-cached | signals |
+|---|---:|---:|---:|
+| 1,000 rows, before and after closing on one thread | 4.8 MB | 5.4 MB | 0.7 MB |
+| 1,000 rows, own thread | 4.9 MB | 5.5 MB | 3.8 MB |
+| 10,000 rows, before and after closing on one thread | 55.9 MB | 51.7 MB | 4.7 MB |
+| 10,000 rows, own thread | 57.1 MB | 52.4 MB | 42.2 MB |
+
+For 10,000 rows, the signals thread's arrays hold 36.8 MB:
+
+| array | slots × size | MB |
+|---|---:|---:|
+| layout records | 131,072 × 116 B | 14.5 |
+| UI records (hit bounds, bound background, scroll, flags, paint stamp, quad) | 131,072 × 56 B | 7.0 |
+| graph records | 65,536 × 88 B | 5.5 |
+| text arena (characters, glyph ids, x positions) | 524,288 × 10 B | 5.0 |
+| ink | 131,072 × 16 B | 2.0 |
+| click handlers | 131,072 × 8 B | 1.0 |
+| text runs | 32,768 × 32 B | 1.0 |
+| dependency links | 32,768 × 24 B | 0.75 |
+
+- **The arrays are half empty.** The table has about 70,000 nodes, and the node arrays grew to 131,072 slots.
+- **The arrays never shrink.** Closing the 10,000-row window leaves its capacity on the thread for the next window to reuse.
+- **What earlier steps claimed about memory was wrong.** Signals does not keep a tenth of GPUI's memory. The figures they rest on are marked where they appear. Allocation figures are unaffected: they count bytes allocated during an operation, wherever those bytes end up.
+
+The next section works on the first two, and on the size of the records themselves.
+
+## Per-row memory: smaller records, less headroom, explicit trim
+
+Of the 42.2 MB a 10,000-row table kept, 36.8 MB was the signals thread's arrays. Three things made them that large: records bigger than they needed to be, arrays up to half empty after doubling, and capacity that was never given back. Before is the run behind the previous section; after is the run behind the [benchmark tables](#benchmark).
+
+**Smaller records.** Each moved what few nodes need into a side table, or dropped what could be worked out instead:
+
+| record | before | after | what left it |
+|---|---:|---:|---|
+| layout (both models) | 116 B | 92 B | The extent of a scroll container's content, now in a side table kept only for scroll containers. Five booleans, now one flags byte. The layout cache's value: it is the box the same layout already wrote, so the cache keeps only its key. |
+| signals UI | 56 B | 16 B | Each node's bounds from the last paint (see hitboxes below). A bound background, now a slot in a table used only by nodes given a colour of their own. A scroll offset, now in a table of the containers that have scrolled. A hover generation, replaced by checking whether the node is among those under the pointer. |
+| graph | 88 B | 72 B | Cleanup lists and the apply function of a binding to an object, now in side tables (only `For`, `Show` and selectors have either). A binding to a UI node keeps its apply function in the target field it did not use. |
+| text run | 32 B | 24 B | The line's metrics, apart from its font size and width: the rest follow from the font size. |
+| text arena slot | 10 B | 8 B | Glyph ids are 16-bit, as TrueType's are. |
+
+**Hitboxes instead of stored bounds.** The UI record held every node's clipped bounds from the last paint, for hit testing. A repaint now leaves a hitbox, the node and its clipped bounds, for each interactive node it draws, in paint order, and input is tested against that list as in GPUI. A list leaves hitboxes only for the rows on screen, however long it is. The first version worked bounds out from layout while walking the tree. With warm caches it was faster than before, but in the benchmark, where GPUI's frames run in between and flush the caches, hover and scroll dispatch took four to seven times as long. That walk follows the scroll container's 1,000 sibling rows as a linked list. Entering each drawn row reads its children in order, which had kept the CPU's prefetcher ahead of the list. Skipping rows that missed the pointer left one cache line per row and a trip to memory per sibling. Hitboxes avoid the walk altogether:
+
+| signals | step 5 | tree walk | hitboxes |
+|---|---:|---:|---:|
+| mouse move dispatch, caches flushed first (probe) | 12.5 µs | 42 µs | 0.5 µs |
+| hover next row: update phase (benchmark) | 0.018 ms | 0.079 ms | 0.004 ms |
+| scroll 2 rows: update phase (benchmark) | 0.016 ms | 0.105 ms | 0.004 ms |
+| worst frame hovering a 10,000-row table (soak) | 2.45 ms | | 0.01 ms |
+
+**Less headroom.** Arrays grow by half instead of doubling, so a grown array is at most a third empty instead of half. A text run's capacity comes from two size classes per power of two (4, 6, 8, 12, 16, 24 and so on), so a 17-character label takes 24 slots instead of 32. Growing by half is not smaller at every size: the graph's 50,000 records fill 74,724 slots, where doubling had stopped at 65,536.
+
+**An explicit trim.** `UI.TrimExcess()` gives back everything above the highest live slot in each array, which is all of it after the last window on a thread closes. Live nodes and bindings keep their slots, so their handles stay valid. A handle to a slot given back stays stale: a slot made again starts above the highest generation any trimmed slot reached. `UI.ReservedBytes` reports what the thread holds.
+
+Closing a window does not trim. The arrays of any real window are on the large object heap: an array over 85,000 bytes goes there, and the layout records pass that at about 920 slots. Giving them back on close would mean allocating them there again when a similar window opens, and large-object allocations count toward gen-2 collections, the pauses this design is built to avoid. Keeping capacity is the better default for a UI thread that will show a similar window again; the app trims when it knows it will not.
+
+| retained managed heap | gpui | gpui-cached | signals |
+|---|---:|---:|---:|
+| 1,000 rows, before | 4.9 MB | 5.5 MB | 3.8 MB |
+| 1,000 rows, after | 4.8 MB | 5.4 MB | 2.8 MB |
+| 10,000 rows, before | 57.1 MB | 52.4 MB | 42.2 MB |
+| 10,000 rows, after | 51.6 MB | 46.9 MB | 27.5 MB |
+| 10,000 rows, after closing | 1.2 MB | 0.8 MB | 22.9 MB |
+| 10,000 rows, after closing and `UI.TrimExcess` | | | 0.8 MB |
+
+For 10,000 rows, the signals thread's arrays now hold 22.1 MB, against 36.8 MB:
+
+| array | slots × size | MB |
+|---|---:|---:|
+| layout records | 102,272 × 92 B | 9.0 |
+| graph records | 74,724 × 72 B | 5.1 |
+| text arena (characters, glyph ids, x positions) | 354,294 × 8 B | 2.7 |
+| UI records (flags, paint stamp, quad, background slot) | 102,272 × 16 B | 1.6 |
+| ink | 102,272 × 16 B | 1.6 |
+| click handlers | 102,272 × 8 B | 0.8 |
+| text runs | 33,211 × 24 B | 0.8 |
+| dependency links | 26,244 × 24 B | 0.6 |
+
+- **Signals keeps 26–35% less; GPUI 2–11% less.** GPUI's share comes from the smaller layout record alone. A signals row now costs about 2.8 KB, against 4.3 KB.
+- **The child count stayed.** Dropping it would have saved 4 more bytes a node. Layout then had to count a node's children by walking them before laying them out, a second pass over a 10,000-row list, and the first layout of 10,000 rows took 2–6% longer in both models. With the count kept, layout measures the same as before the step (3.94 against 3.91 ms in the benchmark).
+- **No other time moved.** Every signals scenario measures the same as before or faster, and allocation is unchanged in every scenario, interaction frames included at zero. The soak run saw no collection for signals.
+- **What is left after a trim is mostly the runtime's.** Of the 0.8 MB, 0.75 MB is the buffer `ArrayPool.Shared` lends layout for a list of 10,000 children (16,384 items of 48 bytes), which the pool keeps for the thread. With that buffer already in the pool before the window opens, a trim leaves 0.09 MB after either table: the arrays' minimum sizes. GPUI's layout rents the same buffer.
+- **A trim reaches down only to the highest live slot.** Layout slots are handed out lowest first, so live nodes stay packed at the front, but one long-lived node created after a large list keeps everything below it. Graph records are reused last-freed-first and scatter more.
+- **Breaking the code on purpose** checked the new tests. Removing the generation floor from the layout tree or from the graph lets a handle to a trimmed slot come back to life when the slot is made again, and a trim test fails. A click fired on release alone, a repaint that keeps the previous hitboxes, and a handler added on screen without a repaint each fail a test.
+
+## Trade-offs met while building them
+
+**GPUI context model**
+- ➕ Views are plain classes, and `Render` is ordinary code over plain fields. There are no subscriptions to get wrong: a view re-renders when it is notified.
+- ➕ Each frame's tree, hitboxes and listeners are fresh, so a whole class of stale-node bugs can't happen.
+- ➖ Performance depends on where you draw view boundaries and which entities you notify. Uncached is 3–4× the CPU for local changes. Making rows cheap meant turning each row into an entity and having `SelectId` notify exactly the old and new row.
+- ➖ The lease rule produced a real bug during verification. A row's click listener leased the row entity and then updated the table, which reads every row, so the update threw "entity is being updated". The fix was a listener that captures the row id instead of leasing the row, which is the same discipline GPUI code follows.
+- ➖ The per-frame allocation described in finding 5.
+
+**Signals**
+- ➕ Fast by default. No tuning was needed, and work is proportional to what changed.
+- ➕ Zero allocation for every interaction frame, enforced by tests on the CPU and the GPU path, on .NET 10 and .NET 11 without dynamic code.
+- ➖ Reactivity is implicit. `Text(_label.Value)` compiles and renders, but never updates; `Text(() => _label.Value)` and `Text(_label)` do. Every binding forces a choice between a value and a thunk. Overloads that take a `Signal<T>` make the common case hard to get wrong; an analyzer would cover the rest.
+- ➖ Graph records and UI nodes are slots, not objects, so the GC cannot reclaim one that is forgotten.
+  - An effect created outside any owner lives until it is disposed (Solid has the same rule).
+  - A node is freed with the subtree it belongs to. A node that is created but never attached stays until its thread's store goes away.
+  - The leak tests are what keep the books honest.
+- ➖ The per-thread arrays outlive the window. A thread that showed 10,000 rows keeps about 27 MB after the window closes, until the app calls `UI.TrimExcess()`, and deciding when is the app's job. Rows allocate no objects, but each one still costs about 3.1 KB of records.
+- ➖ Lifetimes come from the owner tree, and the ordering is subtle. Each `For` row needs its own detached owner, disposed when the row leaves. `For`/`Show` had to delay creating their effect until their segment was attached to its node.
+- ➖ "Why did this update?" is a question about the dependency graph, and stack traces don't answer it.
+- ➖ Frames come from two paths, a repaint and an in-place restyle, and they must agree. The tests compare every restyled scene with a fresh repaint, primitive by primitive.
+
+## Limitations
+
+This is a prototype.
+- **Text:**
+  - **Colour fonts.** COLR version 1 gradients are not drawn; on macOS CoreText draws those glyphs instead. Elsewhere they fall back to their outlines.
+  - **Fonts.** Font tracking tables (`trak`) are not applied.
+  - **Windows and Linux** font lookup and fallback are written but untried.
+  - **Wrapping.** A long word in right-to-left text overflows rather than splitting.
+  - **Line height** comes from the primary font, so a line of taller fallback glyphs is not made taller.
+  - **Selection.** A selection across a direction change highlights one span per line, from its leftmost to its rightmost edge.
+  - **Antialiasing.** No LCD sub-pixel antialiasing.
+  - **Changing styles.** Changing an ancestor's text style after a text is shaped does not reshape it.
+- **Text input:**
+  - **Rich text.** Plain text only: one style per field or area.
+  - **Input methods.** A real input method has not been tried by hand, only through composition events. The caret's affinity is not kept through the input method's own cursor moves.
+  - **Selection.** A selection across a direction change in a text area highlights one span per line, as in selectable text.
+  - **Caret moves** repaint the visible lines (about 110 µs at 30 lines) where moving the caret's quad would do.
+  - **Undo.** Undo is per editor, with no window-wide history and no undo of formatting.
+- **Focus:** there is no built-in focus ring: an app draws its own with `.FocusVisible(…)`, as the services page does.
+- **Services:**
+  - **State styles** set style properties only: not opacity or transforms, which are node effects. Their functions are not bindings (see above), and they read the app's theme, not one provided for their subtree.
+  - **Error boundaries** do not catch exceptions in timers, frame callbacks or `Resource` loaders, which have no node; those come out of the dispatcher as before.
+  - **Key contexts** are single names, with no expressions such as "Editor && !Vim". The keymap is one per window, set by the app; there is no loading from a file.
+  - **Drag and drop** works within one window. A drag from the system is seen only when it drops: there is no `DragOver` while a file is held over the window, and no dragging out to other apps.
+  - **Text colour tokens** cost about 1.2 µs per node on a theme switch against 0.04 µs for a background, because text colour lives in the shared style. Moving it to per-node data, as was done for backgrounds, would close the gap.
+- **Timing:**
+  - **Frame time.** Animations read the time `Draw` starts, not the display's predicted present time, so motion can show up to a frame of jitter when frames are uneven.
+  - **Style transitions.** No declarative transitions on style properties yet: a transition is an `Animated<T>` bound by hand.
+  - **Loading states.** No suspense-style boundary over resources; `Loading` is read by hand.
+  - **Easing.** Easing is cubic Bézier only, with no `steps()`.
+  - **Frame callbacks** are per thread, not per window: one keeps every window on that thread drawing.
+- **Drawing:**
+  - **Transforms** repaint the window on every change; only opacity has an in-place path.
+  - **Paths** are rasterized on the CPU into the shared atlas. One covering more than half the atlas (about 1,450 px square at 2048²) is not drawn, and a large path under a turn or scale can show faint seams between its pieces. A path whose size changes every frame rasterizes every frame and fills the atlas, which is then emptied.
+  - **SVG** is a subset: no gradients, patterns, `clipPath`, masks, markers, text, `use` or CSS selectors. A group's opacity multiplies each shape's alpha rather than compositing the group as one.
+  - **Images** are not colour managed, and animated GIFs show their first frame.
+  - **Scrollbars** under a transformed node draw but cannot be dragged.
+  - **Overlays** report their layout position from `WindowPosition`, not where snapping moved them.
+- **Layout:**
+  - **Grid** is a subset: no named lines or areas, no `dense` packing, no `grid-auto-columns` (columns past the list are auto), and no subgrid. Auto tracks share spare space equally rather than by how far each is from its limit, and `JustifyContent: Stretch` does not stretch auto columns.
+  - **Flex.** An item's automatic minimum is its content's narrowest size only in the simple cases; `min-content` of nested flex rows is approximated by laying them out with no room.
+  - **Virtual lists.** Rows are reused, so state a row keeps of its own (a text field's text, a hover) travels to the next item it shows: keep it in the items. Tab reaches only rows that exist. A list of a new length forgets measured heights. The list needs a bounded height, and its gap is ignored. Only vertical lists.
+- **Accessibility:**
+  - **Tried with AppKit, not with a voice.** The macOS adapter is checked through AppKit's accessibility API in process (`--access-check`), but VoiceOver itself hasn't been run against it by hand.
+  - **Windows and Linux.** The UI Automation and AT-SPI adapters are written but untried. Linux's `libaccesskit.so` isn't shipped: the release's is a 23.6 MB debug build that needs stripping on Linux first, and without it a window runs with no adapter.
+  - **Each frame rebuilds the tree** while a screen reader runs (0.15 ms per 1,000 accessible nodes), then sends only what changed. A value an accessibility function reads that changes without anything being drawn (a checked state whose box looks the same) is sent with the next frame that draws.
+  - **Text** is named per node, not exposed as text runs a screen reader can move a caret through character by character.
+- **Inspector:** read-only: it shows a node's style but cannot edit it, and it shows no reactive graph (which bindings a node has, what they read).
+- **Platform:** every window runs on one thread (on macOS, the main thread). Only macOS has run: the Windows (HWND) and Linux (X11, Wayland) surface paths are written but untried. A CI workflow builds and tests on all three, but has not yet run. Live resize, a real input method and trackpad scrolling haven't been tried by hand. Per SDL's source, trackpad deltas arrive at the scale GLFW used, so scrolling should feel unchanged. Keys are named by position (`Key.Z` is the key there on a US layout), as before, so shortcuts on other layouts follow position, not label.
+- **Memory:** the signals store's arrays shrink when the app calls `UI.TrimExcess()` or the thread has been idle for a while, and only down to the highest live slot. A small window still open after a large one closes can hold more than it needs: graph records and text runs are reused last-freed-first, so its records sit in high slots. In the idle-trim test, a small window kept 4.1 MB of a 27.5 MB thread.
+- **Testing:** benchmarked only on macOS/Metal. Unit tests cover the signals model; the GPUI model is checked end to end by `verify`.

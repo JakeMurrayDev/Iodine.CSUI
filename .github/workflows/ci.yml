@@ -1,0 +1,84 @@
+# Build and test on macOS, Linux and Windows, for .NET 10 and .NET 11.
+#
+# The CPU suite runs everywhere: layout, text, signals, the zero-allocation and boxing gates, accessibility and
+# the testing package. Tests that need a GPU skip themselves without an adapter; Linux gets Mesa's software
+# Vulkan (lavapipe) so they run there too. Pixel `verify` needs a real GPU and stays a local step.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+
+      - name: Fonts and software Vulkan (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-dejavu-core fonts-noto-core fonts-noto-color-emoji mesa-vulkan-drivers libvulkan1
+
+      - name: Restore
+        run: dotnet restore Iodine.CSUI.slnx
+
+      - name: Build
+        run: dotnet build Iodine.CSUI.slnx -c Release --no-restore
+
+      - name: Test (.NET 10)
+        run: dotnet test tests/Iodine.Tests -c Release --no-build -f net10.0 --logger "trx;LogFileName=net10.trx"
+
+      - name: Test (.NET 11)
+        run: dotnet test tests/Iodine.Tests -c Release --no-build -f net11.0 --logger "trx;LogFileName=net11.trx"
+
+      - name: Test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-${{ matrix.os }}
+          path: tests/Iodine.Tests/TestResults/*.trx
+          if-no-files-found: ignore
+
+  aot:
+    name: native AOT (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      # Only the Silk.NET bindings may warn (6 trim/AOT warnings in their generated code); anything else fails.
+      - name: Publish the demo
+        shell: bash
+        run: |
+          dotnet publish samples/Iodine.Demo -c Release -p:PublishAot=true -o out/aot 2>&1 | tee publish.log
+          test -f out/aot/Iodine.Demo || test -f out/aot/Iodine.Demo.exe
+          warnings=$(grep -E 'warning IL[0-9]+' publish.log | grep -v 'Silk.NET' | sort -u || true)
+          if [ -n "$warnings" ]; then echo "$warnings"; echo "AOT warnings outside Silk.NET"; exit 1; fi
+      # Running the binary (--smoke) needs a window and a GPU, which hosted runners lack: that stays local.

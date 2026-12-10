@@ -1,0 +1,46 @@
+using Iodine;
+using Iodine.Apps;
+using Iodine.Bench;
+using Iodine.Rendering;
+
+var cmd = args.Length > 0 ? args[0] : "run";
+var opts = Options.Parse(args.Skip(1).ToArray());
+Cpu.UseInteractiveQos();
+
+using var gpu = GpuContext.CreateHeadless();
+var text = TextSystem.CreateDefault();
+Console.WriteLine($"GPU: {gpu.AdapterName} ({gpu.Backend} via wgpu) · font {Path.GetFileName(text.PrimaryFontPath)} · .NET {Environment.Version}");
+
+switch (cmd)
+{
+    case "screenshot":
+        Screens.Capture(gpu, text, opts);
+        break;
+    case "verify":
+        return Verify.Run(gpu, text, opts) ? 0 : 1;
+    case "run":
+        Runner.Run(gpu, text, opts);
+        break;
+    case "text":
+        TextBench.Run(text, opts);
+        break;
+    case "timing":
+        TimingBench.Run(text, opts);
+        break;
+    case "drawing":
+        DrawingBench.Run(gpu, text, opts);
+        break;
+    case "layout":
+        LayoutBench.Run(gpu, text, opts);
+        break;
+    case "services":
+        ServicesBench.Run(gpu, text, opts);
+        break;
+    case "tools":
+        ToolsBench.Run(gpu, text, opts);
+        break;
+    default:
+        Console.WriteLine("usage: Iodine.Bench [run|verify|screenshot|text|timing|drawing|layout|services|tools] [--iterations N] [--warmup N] [--filter text] [--models gpui,gpui-cached,signals] [--out dir]");
+        return 2;
+}
+return 0;

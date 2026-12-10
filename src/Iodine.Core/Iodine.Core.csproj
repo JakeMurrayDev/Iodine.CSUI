@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Iodine</RootNamespace>
+    <!-- Built for .NET 10 and .NET 11: on .NET 11 the framework's unions implement the runtime's own
+         IUnion. (Directory.Build.props sets a single TargetFramework, which would otherwise win.) -->
+    <TargetFramework></TargetFramework>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Silk.NET.WebGPU" Version="2.23.0" />
+    <PackageReference Include="Silk.NET.WebGPU.Native.WGPU" Version="2.23.0" />
+    <PackageReference Include="Silk.NET.WebGPU.Extensions.WGPU" Version="2.23.0" />
+    <!-- Windows, input, the clipboard and cursors, through SDL3 (its raw C API: blittable, no marshalling). -->
+    <PackageReference Include="ppy.SDL3-CS" Version="2026.1002.1" />
+    <!-- Text shaping, glyph outlines (with font variations) and colour glyph data. Each OS restores only its
+         own native library (CI builds on all three); set IodineAllNatives=true to restore every one, as a
+         build for other machines needs. -->
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.macOS" Version="15.0.0.100" Condition="$([MSBuild]::IsOSPlatform('OSX')) or '$(IodineAllNatives)' == 'true'" />
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="15.0.0.100" Condition="$([MSBuild]::IsOSPlatform('Linux')) or '$(IodineAllNatives)' == 'true'" />
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.Win32" Version="15.0.0.100" Condition="$([MSBuild]::IsOSPlatform('Windows')) or '$(IodineAllNatives)' == 'true'" />
+    <!-- Decodes the PNG strikes of bitmap colour fonts (Apple Color Emoji, Noto Color Emoji). -->
+    <PackageReference Include="StbImageSharp" Version="2.30.16" />
+  </ItemGroup>
+  <!-- AccessKit's native library (see native/accesskit/README.md): the build machine's, or the publish target's,
+       next to the app. Packed for every platform it ships for. -->
+  <PropertyGroup>
+    <_AccessKitArch>$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant())</_AccessKitArch>
+    <_AccessKitRid Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</_AccessKitRid>
+    <_AccessKitRid Condition="'$(_AccessKitRid)' == '' and $([MSBuild]::IsOSPlatform('OSX'))">osx-$(_AccessKitArch)</_AccessKitRid>
+    <_AccessKitRid Condition="'$(_AccessKitRid)' == '' and $([MSBuild]::IsOSPlatform('Windows'))">win-$(_AccessKitArch)</_AccessKitRid>
+    <_AccessKitRid Condition="'$(_AccessKitRid)' == '' and $([MSBuild]::IsOSPlatform('Linux'))">linux-$(_AccessKitArch)</_AccessKitRid>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="native/accesskit/$(_AccessKitRid)/*" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" Pack="false" />
+    <None Include="native/accesskit/**/*" Exclude="native/accesskit/*" Pack="true" PackagePath="runtimes/%(RecursiveDir)native" Visible="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/UnionPolyfill.cs" Link="UnionPolyfill.cs" />
+    <InternalsVisibleTo Include="Iodine.Tests" />
+    <InternalsVisibleTo Include="Iodine.Signals" />
+    <InternalsVisibleTo Include="Iodine.Bench" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Iodine.Gpui</RootNamespace>
+    <!-- Frozen: the GPUI-style model is kept only as the benchmark's baseline. -->
+    <TargetFramework></TargetFramework>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Iodine.Core/Iodine.Core.csproj" />
+  </ItemGroup>
+</Project>

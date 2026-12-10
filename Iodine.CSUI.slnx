@@ -1,0 +1,18 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Iodine.Core/Iodine.Core.csproj" />
+    <Project Path="src/Iodine.Signals/Iodine.Signals.csproj" />
+    <Project Path="src/Iodine.Testing/Iodine.Testing.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/Iodine.Apps/Iodine.Apps.csproj" />
+    <Project Path="samples/Iodine.Demo/Iodine.Demo.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Iodine.Tests/Iodine.Tests.csproj" />
+  </Folder>
+  <Folder Name="/bench/">
+    <Project Path="bench/Iodine.Gpui/Iodine.Gpui.csproj" />
+    <Project Path="bench/Iodine.Bench/Iodine.Bench.csproj" />
+  </Folder>
+</Solution>
