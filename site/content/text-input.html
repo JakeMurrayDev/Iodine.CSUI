@@ -93,7 +93,7 @@
 
 <h2>Focus and keys</h2>
 
-<p>A window has at most one focused node. A field takes focus when pressed, and so does any node marked <code>Focusable()</code>. <kbd>Tab</kbd> and <kbd>Shift</kbd>+<kbd>Tab</kbd> move it through focusable nodes in tree order, skipping hidden and disabled ones and wrapping at either end, and scroll the one they reach into view. Pressing anywhere that is not focusable clears focus.</p>
+<p>A window has at most one focused node. A field takes focus when pressed, and so does any node with a click handler or marked <code>Focusable()</code>. <kbd>Tab</kbd> and <kbd>Shift</kbd>+<kbd>Tab</kbd> move it through focusable nodes in tree order, skipping hidden and disabled ones and wrapping at either end, and scroll the one they reach into view. Pressing anywhere that is not focusable clears focus.</p>
 
 <p>A key goes first to the focused node's <code>OnKeyDown</code>, then to each node around it in turn, until a handler returns <code>true</code>. A field handles its own editing keys first and passes on the rest: <kbd>Enter</kbd>, <kbd>Esc</kbd>, <kbd>Tab</kbd> and shortcuts it does not use.</p>
 
@@ -105,7 +105,7 @@
 
 <h3>Your own focusable nodes</h3>
 
-<p>Any box can take focus and keys. This checkbox works with the pointer, and with <kbd>Space</kbd> because it is focusable and has a click handler. It shows a focus style only when reached from the keyboard:</p>
+<p>Any box can take focus and keys. This checkbox works with the pointer, and with <kbd>Space</kbd>, because its click handler makes it focusable. It shows a focus style only when reached from the keyboard:</p>
 
 <snippet name="focusable"/>
 

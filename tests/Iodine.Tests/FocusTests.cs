@@ -116,6 +116,50 @@ public class FocusTests
     }
 
     [Fact]
+    public void A_click_handler_makes_a_button_Tab_reaches_unless_it_says_it_is_not_focusable()
+    {
+        Node save = default, open = default, backdrop = default, later = default;
+        var clicks = new List<string>();
+        var window = SignalWindow.Mount(Host, () => Div().FlexCol()
+            .Child(save = Div().W(80).H(20).OnClick(_ => clicks.Add("save")))
+            .Child(backdrop = Div().W(80).H(20).Focusable(false).OnClick(_ => clicks.Add("backdrop")))   // before
+            .Child(later = Div().W(80).H(20).OnClick(_ => clicks.Add("later")).Focusable(false))       // or after
+            .Child(open = Div().W(80).H(20).OnClick(_ => clicks.Add("open"))));
+        window.Draw();
+
+        // Tab reaches the buttons, in tree order, past the two that opted out; Enter and Space click them.
+        Press(window, Key.Tab);
+        Assert.Equal(save, window.Focused);
+        Press(window, Key.Enter);
+        Press(window, Key.Tab);
+        Assert.Equal(open, window.Focused);
+        Press(window, Key.Space);
+        window.Dispatch(new KeyUpEvent(Key.Space));
+        Press(window, Key.Tab);
+        Assert.Equal(save, window.Focused);                 // and round again
+        Assert.Equal(["save", "open"], clicks);
+
+        // The pointer still clicks the ones that opted out, and they take no focus; a button it clicks does.
+        Click(window, backdrop);
+        Assert.False(window.Focused.IsAlive);
+        Click(window, later);
+        Assert.False(window.Focused.IsAlive);
+        int version = window.Scene.Version;
+        Click(window, open);
+        Assert.Equal(open, window.Focused);
+        window.Draw();
+        Assert.Equal(version, window.Scene.Version);        // focus from the pointer shows no ring: nothing to paint
+        Assert.Equal(["save", "open", "backdrop", "later", "open"], clicks);
+
+        // Saying it is focusable again lets it back in.
+        backdrop.Focusable();
+        open.Focus();
+        Press(window, Key.Tab, Modifiers.Shift);            // past the one still out
+        Assert.Equal(backdrop, window.Focused);
+        window.Dispose();
+    }
+
+    [Fact]
     public void A_focused_node_with_a_click_handler_clicks_on_Enter_and_when_Space_is_let_go()
     {
         Node button = default, off = default, plain = default, field = default, row = default;

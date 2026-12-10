@@ -294,12 +294,27 @@ internal sealed partial class UiStore
         ref var ed = ref EditorRef(box);
         ed.History?.Close();
         ForgetTyping(ref ed);
+        bool bare = !extend && !ed.HasSelection && ed.ComposeStart < 0;   // no selection before or after: only the caret moves
         ed.Caret = to;
         if (!extend) ed.Anchor = to;
         ed.Upstream = upstream;
         ed.GoalX = goalX;
         ed.FollowCaret = true;
-        InvalidatePaint(box);
+        if (bare) CaretMoved(box);
+        else InvalidatePaint(box);
+    }
+
+    /// <summary>
+    /// An editor whose caret moved with nothing else to show: its window moves the caret's quad in place, or
+    /// repaints if it cannot (see <c>SignalWindow.MoveCaretInPlace</c>).
+    /// </summary>
+    internal Node MovedCaret;
+
+    void CaretMoved(int box)
+    {
+        // One is kept: another editor's move waiting still (in another window) falls back to a repaint.
+        if (MovedCaret.IsAlive && MovedCaret.Id != box) InvalidatePaint(MovedCaret.Id);
+        MovedCaret = NodeOf(box);
     }
 
     // ---------------------------------------------------------------- keys

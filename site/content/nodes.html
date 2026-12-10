@@ -54,7 +54,7 @@
 
 <p>The function runs once, where it is called. A component that needs state makes signals at its top, as <code>Counter</code> did on the <a href="getting-started.html">previous page</a>; they live as long as the nodes that use them.</p>
 
-<p>The button handles keys as well as clicks. <code>Focusable()</code> lets <kbd>Tab</kbd> reach a node, but a click handler hears only the pointer: a focused box is not pressed by <kbd>Enter</kbd> or <kbd>Space</kbd> unless it handles them, as this one does.</p>
+<p>The click handler makes the box a button for the keyboard too: <kbd>Tab</kbd> reaches it, and <kbd>Enter</kbd> and <kbd>Space</kbd> click it once it has focus. A surface only the pointer uses, such as the backdrop behind a dialog, says <code>Focusable(false)</code>.</p>
 
 <h2>State styles</h2>
 
@@ -92,4 +92,4 @@
 
 <snippet name="focus-ring"/>
 
-<p>An outline is a style of its own and works on any box. As in CSS, it takes no room in layout, draws over the node's children, and is clipped by the node's ancestors but not by the node itself. A ring's rectangle stays in the scene, clear, while it is not shown, so <kbd>Tab</kbd> rewrites two rectangles and paints nothing.</p>
+<p>An outline is a style of its own and works on any box. As in CSS, it takes no room in layout, draws over the node's children, and is clipped by the node's ancestors but not by the node itself. While a ring shows in a window, each ring's rectangle stays in the scene, clear when not shown, so <kbd>Tab</kbd> rewrites two rectangles and paints nothing. A window used with the pointer alone keeps none: the <kbd>Tab</kbd> that shows the first ring paints once to add them, and the click that hides the last paints once to take them away.</p>

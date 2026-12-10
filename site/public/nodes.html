@@ -149,9 +149,9 @@
 <p>There is no component class to inherit. A component is a function that returns a <code>Node</code>, and its parameters are whatever it needs: values for what is fixed, signals or functions for what changes.</p>
 
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">static</span> <span class="t">Node</span> <span class="f">Button</span>(<span class="k">string</span> label, <span class="t">Action</span> click) =&gt;
-    <span class="f">Div</span>().<span class="f">Px</span>(<span class="n">12</span>).<span class="f">Py</span>(<span class="n">6</span>).<span class="f">Rounded</span>(<span class="n">6</span>).<span class="f">Border</span>().<span class="f">Focusable</span>().<span class="f">Cursor</span>(<span class="t">CursorStyle</span>.<span class="m">Pointer</span>)
+    <span class="f">Div</span>().<span class="f">Px</span>(<span class="n">12</span>).<span class="f">Py</span>(<span class="n">6</span>).<span class="f">Rounded</span>(<span class="n">6</span>).<span class="f">Border</span>().<span class="f">Cursor</span>(<span class="t">CursorStyle</span>.<span class="m">Pointer</span>)
         .<span class="f">Bg</span>(t =&gt; t.<span class="m">Surface</span>).<span class="f">BorderColor</span>(t =&gt; t.<span class="m">Border</span>)
-        .<span class="f">OnClick</span>(_ =&gt; <span class="f">click</span>())   <span class="c">// focusable, so Enter and Space click it too</span>
+        .<span class="f">OnClick</span>(_ =&gt; <span class="f">click</span>())   <span class="c">// a button: Tab reaches it, Enter and Space click it</span>
         .<span class="f">Child</span>(<span class="f">Text</span>(label));
 
 <span class="k">static</span> <span class="t">Node</span> <span class="f">Toolbar</span>(<span class="t">Signal</span>&lt;<span class="k">int</span>&gt; zoom) =&gt;
@@ -162,7 +162,7 @@
 
 <p>The function runs once, where it is called. A component that needs state makes signals at its top, as <code>Counter</code> did on the <a href="getting-started.html">previous page</a>; they live as long as the nodes that use them.</p>
 
-<p>The button handles keys as well as clicks. <code>Focusable()</code> lets <kbd>Tab</kbd> reach a node, but a click handler hears only the pointer: a focused box is not pressed by <kbd>Enter</kbd> or <kbd>Space</kbd> unless it handles them, as this one does.</p>
+<p>The click handler makes the box a button for the keyboard too: <kbd>Tab</kbd> reaches it, and <kbd>Enter</kbd> and <kbd>Space</kbd> click it once it has focus. A surface only the pointer uses, such as the backdrop behind a dialog, says <code>Focusable(false)</code>.</p>
 
 <h2 id="state-styles">State styles<a class="anchor" href="#state-styles"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
@@ -212,7 +212,7 @@
     .<span class="f">FocusVisible</span>(s =&gt; s.<span class="f">Outline</span>(<span class="n">3</span>, <span class="n">1</span>, t =&gt; t.<span class="m">Accent</span>));   <span class="c">// its own ring</span>
 <span class="f">Div</span>().<span class="f">P</span>(<span class="n">8</span>).<span class="f">Outline</span>(<span class="n">1</span>, <span class="n">4</span>, <span class="t">Rgba</span>.<span class="f">Hex</span>(<span class="n">0x3D8BFD</span>));         <span class="c">// any box; takes no room</span></code></pre></div>
 
-<p>An outline is a style of its own and works on any box. As in CSS, it takes no room in layout, draws over the node's children, and is clipped by the node's ancestors but not by the node itself. A ring's rectangle stays in the scene, clear, while it is not shown, so <kbd>Tab</kbd> rewrites two rectangles and paints nothing.</p>
+<p>An outline is a style of its own and works on any box. As in CSS, it takes no room in layout, draws over the node's children, and is clipped by the node's ancestors but not by the node itself. While a ring shows in a window, each ring's rectangle stays in the scene, clear when not shown, so <kbd>Tab</kbd> rewrites two rectangles and paints nothing. A window used with the pointer alone keeps none: the <kbd>Tab</kbd> that shows the first ring paints once to add them, and the click that hides the last paints once to take them away.</p>
     </article>
     <nav class="pager" aria-label="Previous and next page">
       <a class="prev" href="signals.html" rel="prev"><span class="pager-label">Previous</span><span class="pager-title">Signals</span></a>

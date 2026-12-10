@@ -105,9 +105,9 @@ static class Elements
 
     #region component
     static Node Button(string label, Action click) =>
-        Div().Px(12).Py(6).Rounded(6).Border().Focusable().Cursor(CursorStyle.Pointer)
+        Div().Px(12).Py(6).Rounded(6).Border().Cursor(CursorStyle.Pointer)
             .Bg(t => t.Surface).BorderColor(t => t.Border)
-            .OnClick(_ => click())   // focusable, so Enter and Space click it too
+            .OnClick(_ => click())   // a button: Tab reaches it, Enter and Space click it
             .Child(Text(label));
 
     static Node Toolbar(Signal<int> zoom) =>

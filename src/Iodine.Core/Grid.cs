@@ -528,13 +528,12 @@ public static class GridLayout
                 bool fillY = (it.Subgrid & RowAxis) != 0 || it.AlignY == Align.Stretch && cs.Height.IsAuto && !(ratio && !float.IsNaN(kw));
                 float kh = fillY ? MathF.Max(0, aH - my) : float.NaN;
                 var (cw, ch) = LayoutItem(t, ref it, kw, kh, MathF.Max(0, aW - mx), MathF.Max(0, aH - my), true, colAxis, rowAxis, ax + it.MarginL, ay + it.MarginT);
-                ref var b = ref nodes[it.Node].Box;
-                b.Width = cw; b.Height = ch;
-                b.X = ax + it.MarginL + (fillX ? 0 : it.AlignX switch { Align.Center => (aW - mx - cw) / 2, Align.End => aW - mx - cw, _ => 0 });
-                b.Y = ay + it.MarginT + (fillY ? 0 : it.AlignY switch { Align.Center => (aH - my - ch) / 2, Align.End => aH - my - ch, _ => 0 });
-                if (gather) ink = ink.Union(inks![it.Node].Offset(new Point(b.X, b.Y)));
-                contentR = MathF.Max(contentR, b.X + cw + it.MarginR);
-                contentB = MathF.Max(contentB, b.Y + ch + it.MarginB);
+                float bx = ax + it.MarginL + (fillX ? 0 : it.AlignX switch { Align.Center => (aW - mx - cw) / 2, Align.End => aW - mx - cw, _ => 0 });
+                float by = ay + it.MarginT + (fillY ? 0 : it.AlignY switch { Align.Center => (aH - my - ch) / 2, Align.End => aH - my - ch, _ => 0 });
+                FlexLayout.Place(t, nodes, it.Node, bx, by, cw, ch);
+                if (gather) ink = ink.Union(inks![it.Node].Offset(new Point(bx, by)));
+                contentR = MathF.Max(contentR, bx + cw + it.MarginR);
+                contentB = MathF.Max(contentB, by + ch + it.MarginB);
             }
             if (real == 0) { contentR = pad.Left + bor.Left; contentB = pad.Top + bor.Top; }
             if (LayoutTree.IsScrollContainer(st))

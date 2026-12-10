@@ -433,8 +433,10 @@ public sealed partial class SignalWindow
     /// <summary>Counts changes to what apps said about nodes for assistive technology.</summary>
     public int AccessVersion => _store.AccessVersion;
 
+    /// <summary>Records of the kept tree whose positions were summed again after a move, all told. For tests.</summary>
+    internal int AccessPositionsSummed => _access?.PositionsSummed ?? 0;
+
     AccessRecords? _access;      // the tree as last brought up to date, once something asked for it
-    bool _accessMoved;           // a frame repainted since: layout or scrolling may have moved anything
 
     /// <summary>
     /// The accessibility tree as of the last frame, as objects for a tool or test to walk. The window keeps the tree
@@ -444,17 +446,21 @@ public sealed partial class SignalWindow
     public AccessTree Accessibility() => UpdateAccess(full: false).Snapshot();
 
     /// <summary>
-    /// Bring the kept tree up to date: where the store's change marks lead, and every position after a frame that
-    /// repainted. With nothing marked and nothing repainted it costs a flag test. <paramref name="full"/> walks
+    /// Bring the kept tree up to date where the layout tree's change and move marks lead. With nothing marked it costs
+    /// two flag tests. <paramref name="full"/> walks
     /// every node instead, as the first update does.
     /// </summary>
     internal AccessRecords UpdateAccess(bool full)
     {
-        var access = _access ??= new AccessRecords(_store, _root);
+        if (_access == null)
+        {
+            _store.Tree.TrackMoves();   // before the first walk, so every move after it is marked
+            _access = new AccessRecords(_store, _root);
+        }
+        var access = _access;
         if (full || access.Pass == 0) access.Update(Focused);
-        else if (_accessMoved || _store.Tree.HasChanges(_root.Id)) access.Refresh(Focused, _accessMoved);
+        else if (_store.Tree.HasChanges(_root.Id) || _store.Tree.HasMoves(_root.Id)) access.Refresh(Focused);
         else return access;
-        _accessMoved = false;
         if (access.Heard is { Count: > 0 } heard)
         {
             // Taken out first: a handler may ask for the tree again.
@@ -565,6 +571,9 @@ public sealed partial class SignalWindow
 /// </summary>
 internal sealed class AccessRecords(UiStore store, Node root)
 {
+    /// <summary>Records whose positions were summed again after a move, all told. For tests.</summary>
+    internal int PositionsSummed;
+
     internal struct Record
     {
         public Node Node;
@@ -634,6 +643,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
         Sweep();
         _full = false;
         Unmark(root.Id);
+        tree.ClearMoves(root.Id);
         Finish(focused);
     }
 
@@ -686,7 +696,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
     /// Look again where the store's change marks lead, and at every position if <paramref name="moved"/> (a frame
     /// repainted: layout or scrolling may have moved anything).
     /// </summary>
-    internal void Refresh(Node focused, bool moved)
+    internal void Refresh(Node focused)
     {
         var tree = store.Tree;
         Pass++;
@@ -698,12 +708,69 @@ internal sealed class AccessRecords(UiStore store, Node root)
         if (tree.HasChanges(root.Id)) Look(root.Id, all: false);
         for (int i = 0; i < _refill.Count; i++) Redo(_refill[i]);
         for (int i = 0; i < _regroup.Count; i++) Regroup(_regroup[i]);
-        if (moved)
+        if (tree.HasMoves(root.Id))
         {
             ref readonly var box = ref tree.Box(root.Id);
-            Move(RootRecord, box.X, box.Y);
+            if ((tree.Moves(root.Id) & (MoveMarks.Moved | MoveMarks.Scrolled)) != 0)
+            {
+                Move(RootRecord, box.X, box.Y);
+                tree.ClearMoves(root.Id);
+            }
+            else
+            {
+                tree.TakeMoves(root.Id);
+                FollowMoves(root.Id, box.X, box.Y);
+            }
         }
         Finish(focused);
+    }
+
+    /// <summary>
+    /// Follow the move marks down from <paramref name="id"/>, at (<paramref name="x"/>, <paramref name="y"/>) in the
+    /// window, taking them: a node that moved has the positions in it summed again; one not marked is skipped.
+    /// </summary>
+    void FollowMoves(int id, float x, float y)
+    {
+        var tree = store.Tree;
+        var shift = store.ScrollShift(id);
+        for (int c = tree.FirstChild(id); c != 0; c = tree.NextSibling(c))
+        {
+            var marks = tree.Moves(c);
+            if (marks == MoveMarks.None) continue;
+            ref readonly var b = ref tree.Box(c);
+            // Summed in the order Gather sums them, so a position kept and one walked afresh are the same floats.
+            float cx = x + b.X - shift.X, cy = y + b.Y - shift.Y;
+            if ((marks & (MoveMarks.Moved | MoveMarks.Scrolled)) != 0)
+            {
+                Moved(c, cx, cy);
+                tree.ClearMoves(c);
+            }
+            else
+            {
+                tree.TakeMoves(c);
+                FollowMoves(c, cx, cy);
+            }
+        }
+    }
+
+    /// <summary>Everything in <paramref name="id"/>, at (<paramref name="x"/>, <paramref name="y"/>), may have moved: bring its records' positions up to date.</summary>
+    void Moved(int id, float x, float y)
+    {
+        int rec = RecordIn(id);
+        if (rec >= 0)
+        {
+            Move(rec, x, y);
+            return;
+        }
+        // Not in the tree itself (a plain box): its children may be. Nothing in a hidden one is.
+        var tree = store.Tree;
+        if (tree.StyleOf(id).Hidden) return;
+        var shift = store.ScrollShift(id);
+        for (int c = tree.FirstChild(id); c != 0; c = tree.NextSibling(c))
+        {
+            ref readonly var b = ref tree.Box(c);
+            Moved(c, x + b.X - shift.X, y + b.Y - shift.Y);
+        }
     }
 
     /// <summary>Follow the change marks down from <paramref name="id"/>, queueing the records they touch.</summary>
@@ -808,6 +875,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
     /// <summary>Bring the record's and its descendants' positions up to date, the record at (<paramref name="x"/>, <paramref name="y"/>).</summary>
     void Move(int rec, float x, float y)
     {
+        PositionsSummed++;
         var tree = store.Tree;
         ref var r = ref Records[rec];
         int id = r.Node.Id;

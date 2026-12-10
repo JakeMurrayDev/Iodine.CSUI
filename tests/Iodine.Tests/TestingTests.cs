@@ -29,8 +29,8 @@ public class TestingTests
               heading "Sign up" level 1
               label "Your details"
               textbox value="" placeholder="Name" focusable
-              button "Create account"
-              button "Close"
+              button "Create account" focusable
+              button "Close" focusable
               checkbox "Remember me" focusable checked
 
             """.Replace("\r", ""), w.Snapshot());
@@ -164,6 +164,73 @@ public class TestingTests
     });
 
     [Fact]
+    public void The_kept_trees_positions_follow_what_layout_and_scrolling_moved_and_skip_the_rest() => TestWindow.Run(() =>
+    {
+        var top = UI.Signal(40f);
+        var wide = UI.Signal(300f);
+        var cols = UI.Signal(80f);
+        var rows = UI.Signal<IReadOnlyList<int>>([.. Enumerable.Range(0, 200)]);
+        Node scroller = default, header = default, left = default, holder = default, built = default;
+        var late = UI.Signal(false);
+        VirtualList<int> list = null!;
+        using var w = new TestWindow(() => Div().SizeFull().FlexCol().Gap(4).Children(
+            header = Div().W(100).OnClick(_ => { }).Child(Text("Header")),
+            Div().FlexRow().Gap(4).Children(
+                left = Div().W(60).H(20).OnClick(_ => { }).Child(Text("Left")),
+                Div().H(20).OnClick(_ => { }).Child(Text("Right"))),
+            holder = Div().Relative().H(60).Children(
+                Div().Absolute().Right(10).Top(10).W(40).H(20).OnClick(_ => { }).Child(Text("Corner"))),
+            Div().GridCols(GridTrack.Auto, GridTrack.Fr()).Gap(4).Children(
+                Div().H(20).OnClick(_ => { }).Child(Text("Cell A")),
+                Div().H(20).OnClick(_ => { }).Child(Text("Cell B"))),
+            scroller = Div().H(60).OverflowYScroll().FlexCol().Children(
+                Enumerable.Range(0, 6).Select(i => (Node)Div().H(30).OnClick(_ => { }).Child(Text($"Item {i}"))).ToArray()),
+            list = UI.VirtualList(rows, 20, r => Div().H(20).OnClick(_ => { }).Child(Text(() => $"Row {r.Item}"))).W(300).H(100),
+            Div().Show(() => late.Value, () =>
+            {
+                built = Div().H(40).W(200).OverflowYScroll().FlexCol().Children(
+                    Enumerable.Range(0, 4).Select(i => (Node)Div().H(30).OnClick(_ => { }).Child(Text($"Late {i}"))).ToArray());
+                built.ScrollOffset = new Point(0, 10);
+                return built;
+            })));
+        Reactive.Bind(header, () => top.Value, static (n, v) => n.StyleRef.Height = v);
+        Reactive.Bind(left, () => cols.Value, static (n, v) => n.StyleRef.Width = v);
+        Reactive.Bind(holder, () => wide.Value, static (n, v) => n.StyleRef.Width = v);
+        void Check(string what)
+        {
+            w.Draw();
+            var missed = w.Window.AccessMissed();
+            Assert.True(missed.Count == 0, $"after {what}, the kept tree missed: {string.Join("; ", missed.Take(5))}");
+        }
+        Check("mounting");
+        int Summed(Action change)
+        {
+            w.Window.Accessibility();
+            int before = w.Window.AccessPositionsSummed;
+            change();
+            w.Draw();
+            w.Window.Accessibility();
+            return w.Window.AccessPositionsSummed - before;
+        }
+        // A repaint that moves nothing sums no position; a box that grows moves what follows it, and only that.
+        Assert.Equal(0, Summed(w.Window.InvalidatePaint));
+        int all = Summed(() => top.Value = 60);
+        Check("the first box growing, moving everything after it");
+        Assert.True(Summed(() => cols.Value = 100) < all / 2);
+        Check("a box in a row growing, moving its sibling");
+        wide.Value = 200; Check("an absolute box's container narrowing");
+        cols.Value = 140; Check("a grid's auto column following a box that grew");
+        scroller.ScrollOffset = new Point(0, 50); Check("a scroll offset set");
+        w.Wheel(w.Get(Role.Button, "Item 3"), 30); Check("the wheel");
+        list.ScrollToIndex(150); Check("a virtual list scrolled far");
+        rows.Value = [.. Enumerable.Range(0, 20)]; Check("its items cut short, so its view comes back");
+        scroller.ScrollOffset = new Point(0, 500); Check("an offset past the end, held at the end by the next paint");
+        // A box scrolled while it was built, before it joined the window: what scrolls in it later is still found.
+        late.Value = true; Check("a scrolled box joining the window");
+        built.ScrollOffset = new Point(0, 40); Check("that box scrolled again");
+    });
+
+    [Fact]
     public void The_kept_tree_keeps_up_with_the_table_through_each_of_its_operations() => TestWindow.Run(() =>
     {
         SignalsTableApp table = null!;
@@ -221,7 +288,7 @@ public class TestingTests
               list "Fruit"
                 listitem "Apple"
                 listitem "Pear"
-                  button "Remove"
+                  button "Remove" focusable
               cell "42"
               heading "Totals" level 2
 
@@ -232,7 +299,7 @@ public class TestingTests
 
     [Fact]
     public void Run_hands_back_what_the_test_returns() =>
-        Assert.Equal("button \"Go\"", TestWindow.Run(() =>
+        Assert.Equal("button \"Go\" focusable", TestWindow.Run(() =>
         {
             using var w = new TestWindow(() => Div().SizeFull().Child(Div().W(40).H(20).OnClick(_ => { }).Child(Text("Go"))));
             return w.Get(Role.Button).ToString();
@@ -334,7 +401,7 @@ public class TestingTests
             Assert.Contains("transform: Affine([2.0, 0.0, 0.0, 2.0, 0.0, 0.0])", full);          // logical px to physical
             Assert.Contains("role: Heading, actions: [ScrollIntoView], label: \"Sign up\", level: 1", full);
             Assert.Contains("role: TextInput, actions: [Focus, ScrollIntoView, SetValue], value: \"\", placeholder: \"Name\"", full);
-            Assert.Contains("role: Button, actions: [Click, ScrollIntoView], label: \"Create\", bounds: Rect { x0: 10.0, y0: 72.0, x1: 90.0, y1: 102.0 }", full);
+            Assert.Contains("role: Button, actions: [Click, Focus, ScrollIntoView], label: \"Create\", bounds: Rect { x0: 10.0, y0: 72.0, x1: 90.0, y1: 102.0 }", full);
             Assert.Contains("label: \"Remember me\", toggled: True", full);
 
             Assert.Equal(0, Pushed(w.Window.AccessKitUpdate(full: false)));      // nothing changed: just the focus

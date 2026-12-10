@@ -90,7 +90,7 @@
     <span class="f">Text</span>(<span class="s">"Preferences"</span>).<span class="f">Heading</span>(<span class="n">1</span>),
     <span class="c">// An icon button needs a name: "×" is not one.</span>
     <span class="f">Div</span>().<span class="f">Size</span>(<span class="n">24</span>).<span class="f">OnClick</span>(_ =&gt; <span class="f">close</span>()).<span class="f">Label</span>(<span class="s">"Close"</span>).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"×"</span>)),
-    <span class="f">Div</span>().<span class="f">Focusable</span>().<span class="f">Role</span>(<span class="t">Role</span>.<span class="m">CheckBox</span>).<span class="f">Label</span>(<span class="s">"Remember me"</span>)
+    <span class="f">Div</span>().<span class="f">Role</span>(<span class="t">Role</span>.<span class="m">CheckBox</span>).<span class="f">Label</span>(<span class="s">"Remember me"</span>)
         .<span class="f">Checked</span>(() =&gt; remember.<span class="m">Value</span>)
         .<span class="f">OnClick</span>(_ =&gt; remember.<span class="m">Value</span> = !remember.<span class="f">Peek</span>()),
     <span class="f">Div</span>().<span class="f">W</span>(<span class="n">160</span>).<span class="f">H</span>(<span class="n">8</span>).<span class="f">Focusable</span>().<span class="f">Role</span>(<span class="t">Role</span>.<span class="m">Slider</span>).<span class="f">Label</span>(<span class="s">"Volume"</span>)

@@ -28,10 +28,14 @@ public sealed partial class SignalWindow : IDisposable
 
     readonly Dispatcher _dispatcher = Dispatcher.Current;   // this thread's clock and timers
 
-    // The focused editor's caret, if the last repaint drew one: a quad that blinking restyles in place.
+    // The focused editor's caret, if the last repaint drew one: a quad that blinking restyles in place, and that a
+    // caret move moves in place while nothing else changes (what it was painted from is kept to paint it again).
     int _caretQuad = -1;
     Rgba _caretColor;
     bool _caretShown;
+    Node _caretEditor;
+    Point _caretText;                    // where the editor's text started, scroll applied (logical px)
+    float _caretScrollX, _caretScrollY, _caretVisibleWidth, _caretVisibleHeight, _caretFieldX, _caretFieldWidth;
     long _blinkFrom;                     // the caret shows from here for an interval, hides for one, and so on
     long _blinkAt;                       // when the blink timer is set for
     TimerHandle _blinkTimer;             // wakes the loop when the caret next shows or hides
@@ -109,7 +113,9 @@ public sealed partial class SignalWindow : IDisposable
     /// <summary>Whether <see cref="Draw"/> has anything to do: something changed, the caret blinks, or something animates.</summary>
     public bool IsDirty => Changed || Animator.Current.HasActive;
 
-    bool Changed => NeedsLayout || NeedsRepaint || _host.LogicalSize != _lastViewport || _host.ScaleFactor != _lastScale || _store.HasRestyles(_root.Id) || BlinkDue || BarsDue || AtlasStale || _store.StatesQueued || _hoverStale || AnimationDue || _scrollRequests.Count > 0;
+    bool CaretMovedHere => _store.MovedCaret.IsAlive && Contains(_store.MovedCaret.Id);
+
+    bool Changed => CaretMovedHere || NeedsLayout || NeedsRepaint || _host.LogicalSize != _lastViewport || _host.ScaleFactor != _lastScale || _store.HasRestyles(_root.Id) || BlinkDue || BarsDue || AtlasStale || _store.StatesQueued || _hoverStale || AnimationDue || _scrollRequests.Count > 0;
 
     // The atlas generation the kept scene's glyph and path sprites come from. Once the atlas is emptied (to
     // make room, by this window or another sharing the text system), the scene must be painted again.
@@ -212,7 +218,7 @@ public sealed partial class SignalWindow : IDisposable
         float scale = _host.ScaleFactor;
         bool virtualLists = _store.VirtualLists.Count > 0;
         if (virtualLists) UpdateVirtualLists(vp);
-        bool repaint = NeedsRepaint || NeedsLayout || vp != _lastViewport || scale != _lastScale || AtlasStale;
+        bool repaint = NeedsRepaint || NeedsLayout || vp != _lastViewport || scale != _lastScale || AtlasStale || _ringsReserved != RingShowsHere();
         long t0 = Clock.Now, t1;
         _store.BeginTextPass();
         try
@@ -254,6 +260,12 @@ public sealed partial class SignalWindow : IDisposable
             if (_dndPreview.IsAlive && !tree.IsLayoutValid(_dndPreview.Id)) { LayoutPreview(vp); repaint = true; }
             if (!repaint) repaint = !Restyle(scale);
             if (!repaint) UpdateBars();
+            if (CaretMovedHere)
+            {
+                int moved = _store.MovedCaret.Id;
+                _store.MovedCaret = default;
+                if (!repaint && !MoveCaretInPlace(moved, scale)) repaint = true;
+            }
             if (!repaint && _caretQuad >= 0)
             {
                 bool show = CaretShows(_dispatcher.Now);
@@ -267,7 +279,6 @@ public sealed partial class SignalWindow : IDisposable
             }
             if (repaint)
             {
-                _accessMoved = true;   // layout or scrolling may have moved what a screen reader is told about
                 _lastScale = scale;
                 for (int pass = 0; ; pass++)
                 {
@@ -316,10 +327,21 @@ public sealed partial class SignalWindow : IDisposable
         return true;
     }
 
+    // Whether the last repaint drew every focus ring's quad, clear where none shows, so Tab can move a ring in
+    // place: while a ring shows in this window. The first ring to show, and the last to go, repaint.
+    bool _ringsReserved;
+
+    bool RingShowsHere()
+    {
+        foreach (var (id, _) in _store.RingsShown()) if (Contains(id)) return true;
+        return false;
+    }
+
     void Paint(Size vp, float scale)
     {
         _stamp = Interlocked.Increment(ref s_nextStamp);
         _caretQuad = -1;
+        _ringsReserved = RingShowsHere();
         _scene.Begin(vp * scale);
         _paintHovered.Clear();
         _hitCount = 0;
@@ -476,7 +498,7 @@ public sealed partial class SignalWindow : IDisposable
     {
         PaintBoxAndContent(id, in st, in box, b, mask, ts, scale);
         // Its outline or focus ring, over what it holds and outside its own clip.
-        if (UiStore.HasOutline(_store.Ui[id].Flags, in st)) PaintOutline(id, in st, b, mask, scale);
+        if (UiStore.DrawsOutline(_store.Ui[id].Flags, in st, _ringsReserved)) PaintOutline(id, in st, b, mask, scale);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -580,9 +602,14 @@ public sealed partial class SignalWindow : IDisposable
             {
                 var content = tree.ContentSize(id);
                 ref var s = ref _store.ScrollRef(id);
-                s = new Point(
+                var held = new Point(
                     Math.Clamp(s.X, 0, MathF.Max(0, content.Width - box.Width)),
                     Math.Clamp(s.Y, 0, MathF.Max(0, content.Height - box.Height)));
+                if (held != s)
+                {
+                    s = held;
+                    tree.MarkMoved(id, MoveMarks.Scrolled);
+                }
                 origin -= s;
             }
             for (int c = first; c != 0; c = tree.NextSibling(c)) PaintNode(c, origin, cmask, cts, scale);
@@ -814,28 +841,65 @@ public sealed partial class SignalWindow : IDisposable
         if (focused && IsWindowFocused && !selection)
         {
             bool show = CaretShows(_dispatcher.Now);
-            float cx = MathF.Round((text.X + g.CaretX) * scale);
             _caretColor = colors.Caret;
             _caretShown = show;
-            _caretQuad = _scene.InsertQuad(new QuadPrim
+            // Ordered over all of the field's inside, so a move within it can move the quad and keep its order.
+            var inside = Painter.Inner(st, new Bounds(origin.X, origin.Y, box.Width, box.Height)).Scale(scale);
+            _caretQuad = _scene.InsertMovableQuad(new QuadPrim
             {
-                Bounds = new Bounds(cx, (text.Y + g.CaretY) * scale, MathF.Max(1, MathF.Round(caretWidth * scale)), g.LineHeight * scale),
+                Bounds = CaretBounds(text, g, caretWidth, scale),
                 ContentMask = cmask,
                 Background = show ? colors.Caret : default,
-            });
-        }
-        // The input method's candidate window goes under the caret's line.
-        if (focused && _textInputTarget == id && _windowHost != null)
-        {
-            var area = new Bounds(origin.X, text.Y + g.CaretY, box.Width, g.LineHeight);
-            float cursor = text.X + g.CaretX - origin.X;
-            if (area != _imeArea || cursor != _imeCursor)
+            }, inside);
+            if (_caretQuad >= 0)
             {
-                _imeArea = area;
-                _imeCursor = cursor;
-                _windowHost.StartTextInput(area, cursor);
+                _caretEditor = _store.NodeOf(id);
+                _caretText = text;
+                (_caretScrollX, _caretScrollY) = (g.ScrollX, g.ScrollY);
+                (_caretVisibleWidth, _caretVisibleHeight) = (visibleWidth, visibleHeight);
+                (_caretFieldX, _caretFieldWidth) = (origin.X, box.Width);
             }
         }
+        if (focused) TellInputMethod(id, origin.X, box.Width, text, g);
+    }
+
+    static Bounds CaretBounds(Point text, in EditorGeometry g, float caretWidth, float scale) =>
+        new(MathF.Round((text.X + g.CaretX) * scale), (text.Y + g.CaretY) * scale, MathF.Max(1, MathF.Round(caretWidth * scale)), g.LineHeight * scale);
+
+    /// <summary>The input method's candidate window goes under the caret's line.</summary>
+    void TellInputMethod(int id, float fieldX, float fieldWidth, Point text, in EditorGeometry g)
+    {
+        if (_textInputTarget != id || _windowHost == null) return;
+        var area = new Bounds(fieldX, text.Y + g.CaretY, fieldWidth, g.LineHeight);
+        float cursor = text.X + g.CaretX - fieldX;
+        if (area != _imeArea || cursor != _imeCursor)
+        {
+            _imeArea = area;
+            _imeCursor = cursor;
+            _windowHost.StartTextInput(area, cursor);
+        }
+    }
+
+    /// <summary>
+    /// The caret of <paramref name="box"/> moved and nothing else changed: move its quad where a repaint would put
+    /// it. False if a repaint is needed instead: no caret was drawn for it, or the field must scroll to show it.
+    /// </summary>
+    bool MoveCaretInPlace(int box, float scale)
+    {
+        if (_caretQuad < 0 || _caretEditor.Id != box || !_caretEditor.IsAlive) return false;
+        ref var ed = ref _store.EditorRef(box);
+        if (ed.HasSelection || ed.ComposeStart >= 0) return false;
+        const float caretWidth = 1f;
+        var g = _store.LayoutEditor(box, _caretVisibleWidth, _caretVisibleHeight, caretWidth);
+        if (g.ScrollX != _caretScrollX || g.ScrollY != _caretScrollY) return false;
+        bool show = CaretShows(_dispatcher.Now);
+        var q = _scene.Quad(_caretQuad);
+        q.Bounds = CaretBounds(_caretText, g, caretWidth, scale);
+        q.Background = show ? _caretColor : default;
+        _scene.MoveQuad(_caretQuad, q);
+        _caretShown = show;
+        TellInputMethod(box, _caretFieldX, _caretFieldWidth, _caretText, g);
+        return true;
     }
 
     // ---------------------------------------------------------------- input

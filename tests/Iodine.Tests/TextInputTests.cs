@@ -374,6 +374,82 @@ public class TextInputTests
         finally { d.UseRealTime(); }
     }
 
+    static (QuadPrim[] Quads, SpritePrim[] Sprites, PrimitiveBatch[] Batches) Tables(Scene s) =>
+        (s.SortedQuads[..s.QuadCount], s.SortedSprites[..s.SpriteCount], [.. s.Batches]);
+
+    /// <summary>Press <paramref name="key"/>, draw, and check the caret moved in place to where a repaint puts it.</summary>
+    static void MovesInPlace(SignalWindow w, Key key, Modifiers m = Modifiers.None)
+    {
+        int version = w.Scene.Version;
+        var before = w.Scene.Quad(FindCaret(w.Scene)).Bounds;
+        Assert.True(Press(w, key, m));
+        w.Draw();
+        Assert.Equal(version, w.Scene.Version);                  // no repaint
+        var moved = Tables(w.Scene);
+        Assert.NotEqual(before, w.Scene.Quad(FindCaret(w.Scene)).Bounds);
+        w.InvalidatePaint();
+        w.Draw();
+        Assert.NotEqual(version, w.Scene.Version);
+        var painted = Tables(w.Scene);
+        Assert.Equal(painted.Quads, moved.Quads);
+        Assert.Equal(painted.Sprites, moved.Sprites);
+        Assert.Equal(painted.Batches, moved.Batches);
+    }
+
+    [Fact]
+    public void A_caret_move_moves_its_quad_in_place_where_a_repaint_would_draw_it()
+    {
+        var host = new WindowHostTests.RecordingHost(TextSystem.CreateDefault());
+        var w = Mount(host, () => TextArea("first line\nsecond line, which is longer\nthird", rows: 4).W(300), out var area);
+        area.Select(3, 3);
+        w.Draw();
+        float cursor = host.TextCursor;
+        MovesInPlace(w, Key.Right);
+        Assert.True(host.TextCursor > cursor);                     // the input method follows the caret
+        MovesInPlace(w, Key.Down);
+        MovesInPlace(w, Key.End);
+        MovesInPlace(w, Key.Up);
+        MovesInPlace(w, Key.Left, Modifiers.Alt);                  // a word back
+
+        // Selecting, and a move that ends a selection, repaint: the highlight changes.
+        int version = w.Scene.Version;
+        Press(w, Key.Right, Modifiers.Shift);
+        w.Draw();
+        Assert.NotEqual(version, w.Scene.Version);
+        version = w.Scene.Version;
+        Press(w, Key.Left);
+        w.Draw();
+        Assert.NotEqual(version, w.Scene.Version);
+        w.Dispose();
+    }
+
+    [Fact]
+    public void A_caret_move_that_scrolls_its_field_repaints()
+    {
+        var w = Mount(() => TextField(string.Concat(Enumerable.Repeat("a long line in a short field ", 6))).W(120), out var field);
+        field.Select(0, 0);
+        w.Draw();
+        MovesInPlace(w, Key.Right);
+        int version = w.Scene.Version;
+        Press(w, Key.End);                                         // far past the right edge: the line scrolls
+        w.Draw();
+        Assert.NotEqual(version, w.Scene.Version);
+        w.Dispose();
+    }
+
+    [Fact]
+    public void A_caret_moved_across_lines_of_different_heights_takes_each_lines_height()
+    {
+        var w = Mount(() => RichTextArea(rows: 6).W(300), out var area);
+        area.Formatting.SetText("Big\nsmall", [new FormatRun(0, 3, new TextFormat(Size: 30))]);
+        area.Select(9, 9);
+        w.Draw();
+        float small = w.Scene.Quad(FindCaret(w.Scene)).Bounds.Height;
+        MovesInPlace(w, Key.Up);
+        Assert.True(w.Scene.Quad(FindCaret(w.Scene)).Bounds.Height > small * 1.5f);
+        w.Dispose();
+    }
+
     [Fact]
     public void An_inactive_window_draws_no_caret()
     {

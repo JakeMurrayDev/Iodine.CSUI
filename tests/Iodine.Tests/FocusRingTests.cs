@@ -13,7 +13,7 @@ public class FocusRingTests
 
     static WindowHostTests.RecordingHost NewHost() => new(TextSystem.CreateDefault());
 
-    static bool Press(SignalWindow w, Key key) => w.Dispatch(new KeyDownEvent(key));
+    static bool Press(SignalWindow w, Key key, Modifiers m = Modifiers.None) => w.Dispatch(new KeyDownEvent(key, m));
 
     static void Click(SignalWindow w, Node n)
     {
@@ -43,15 +43,16 @@ public class FocusRingTests
             b = Div().W(100).H(30).Bg(White).Focusable(),
             Div().W(100).H(30).Bg(White)));               // not focusable: no ring
         w.Draw();
-        var rings = Outlines(w);
-        Assert.Equal(2, rings.Count);                     // drawn ready, clear
-        Assert.All(rings, q => Assert.True(q.BorderColor.IsTransparent));
+        Assert.Empty(Outlines(w));                        // no ring shows: none drawn, so the pointer's frames pay nothing
         int version = w.Scene.Version;
 
         Press(w, Key.Tab);
         w.Draw();
-        Assert.Equal(version, w.Scene.Version);          // restyled in place: nothing painted again
-        var ring = Outlines(w).Single(q => !q.BorderColor.IsTransparent);
+        Assert.NotEqual(version, w.Scene.Version);       // the first ring: one repaint, which draws every ring ready
+        var rings = Outlines(w);
+        Assert.Equal(2, rings.Count);
+        version = w.Scene.Version;
+        var ring = rings.Single(q => !q.BorderColor.IsTransparent);
         Assert.Equal(Themes.AppNow.Focus, ring.BorderColor);
         var box = a.WindowPosition;
         float grow = FocusRing.Offset + FocusRing.Width;
@@ -65,10 +66,21 @@ public class FocusRingTests
         Assert.Equal(0, ring.CornerRadii.TopLeft);       // square corners stay square
         Assert.Equal((b.WindowPosition.Y - grow) * 2, ring.Bounds.Y);
 
+        Assert.Equal(version, w.Scene.Version);          // the next Tab restyles two quads in place
+
         Click(w, a);                                      // the pointer: focus moves, the ring doesn't show
         w.Draw();
         Assert.True(a.IsFocused);
-        Assert.All(Outlines(w), q => Assert.True(q.BorderColor.IsTransparent));
+        Assert.NotEqual(version, w.Scene.Version);       // the last ring gone: one repaint drops them all
+        Assert.Empty(Outlines(w));
+        version = w.Scene.Version;
+        Click(w, b);                                      // the pointer moving focus costs nothing
+        w.Draw();
+        Assert.Equal(version, w.Scene.Version);
+        Press(w, Key.Tab);                                // a ring again: a repaint draws them
+        w.Draw();
+        Assert.True(a.IsFocused);
+        Assert.Equal(2, Outlines(w).Count);
     }
 
     [Fact]
@@ -81,8 +93,18 @@ public class FocusRingTests
             plain = Div().W(100).H(30).Focusable(),
             field = TextField("hi")));
         w.Draw();
-        Assert.Single(Outlines(w));                       // only the plain one's ring is held ready
-        Press(w, Key.Tab);                                // the opted-out one first: nothing shows
+        Assert.Empty(Outlines(w));                        // no ring shows, so none is held ready
+        Press(w, Key.Tab);                                // the opted-out one first: nothing shows, but focus is
+        w.Draw();                                         // visible, so the rings are held ready from now on
+        Assert.Single(Outlines(w));                       // only the plain one has a ring
+        Assert.All(Outlines(w), q => Assert.True(q.BorderColor.IsTransparent));
+        Press(w, Key.Tab);
+        Press(w, Key.Tab);                                // the plain one: its ring shows
+        w.Draw();
+        Assert.True(plain.IsFocused);
+        Assert.False(Outlines(w).Single().BorderColor.IsTransparent);
+        Press(w, Key.Tab, Modifiers.Shift);
+        Press(w, Key.Tab, Modifiers.Shift);              // back to the opted-out one: nothing shows
         w.Draw();
         Assert.All(Outlines(w), q => Assert.True(q.BorderColor.IsTransparent));
         Press(w, Key.Tab);                                // its own outline, not the ring

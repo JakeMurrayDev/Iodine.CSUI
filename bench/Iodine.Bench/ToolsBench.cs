@@ -44,6 +44,19 @@ static class ToolsBench
                 int s = 0;
                 Add("adapter: what changed sent, after a frame selecting a row", AfterFrame(() => { table.Select(s++ % 1000); table.Draw(); }, () => window.AccessKitWriteOnly(full: false), 400),
                     "nothing a screen reader sees changed");
+                // A frame that repaints and moves nothing: the kept tree has nothing to look at again.
+                Add("adapter: what changed sent, after a frame that repaints and moves nothing", AfterFrame(() => { window.InvalidatePaint(); table.Draw(); }, () => window.AccessKitWriteOnly(full: false), 400),
+                    "no position summed again");
+                // A count in the header changes: its text and what lies beside it move, and the rows do not.
+                Add("adapter: what changed sent, after a frame changing the header's count", AfterFrame(() => { table.IncrementCounter(); table.Draw(); }, () => window.AccessKitWriteOnly(full: false), 400),
+                    "the header's label and what follows it");
+                // Scrolling moves every row in view and out of it.
+                int wheel = 0;
+                Add("adapter: what changed sent, after a frame scrolling the rows", AfterFrame(() =>
+                {
+                    window.Dispatch(new ScrollWheelEvent(new Point(400, 400), new Point(0, wheel++ % 2 == 0 ? -40 : 40), Precise: true));
+                    table.Draw();
+                }, () => window.AccessKitWriteOnly(full: false), 400), "every row moved");
                 // Swapping two rows moves them, their contents and the list's child order: a change a screen reader sees,
                 // and one that can repeat without growing anything (relabelling appends to the labels each time).
                 table.SwapRows();

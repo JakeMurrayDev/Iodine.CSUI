@@ -56,6 +56,21 @@ public enum ChangeMarks : byte
 }
 
 /// <summary>
+/// Where a node's window position may have changed since a reader last took the marks (<see cref="LayoutTree.MarkMoved"/>).
+/// </summary>
+[Flags]
+public enum MoveMarks : byte
+{
+    None = 0,
+    /// <summary>Its box changed, or it joined a new parent: it and everything in it may be somewhere else.</summary>
+    Moved = 1,
+    /// <summary>Its scroll offset changed: everything in it is somewhere else, though it is not.</summary>
+    Scrolled = 2,
+    /// <summary>Something below the node has a mark.</summary>
+    Below = 4,
+}
+
+/// <summary>
 /// Layout nodes as records in one array, addressed by integer id (0 means none). Children are an
 /// intrusive linked list, a node's style is an id into the shared <see cref="StyleTable"/>, and the
 /// records hold no references, so a tree of any size is a handful of objects for the GC.
@@ -84,6 +99,7 @@ public sealed class LayoutTree
     {
         public int Gen;
         public RecordFlags Flags;
+        public MoveMarks Moves;         // in the padding after Flags: the record stays 88 bytes
         public int Parent, FirstChild, LastChild, NextSibling, ChildCount;
         public int Style;
         public int Payload;
@@ -378,6 +394,73 @@ public sealed class LayoutTree
     /// <summary>Whether the node or anything below it has a change mark.</summary>
     public bool HasChanges(int id) => (Nodes[id].Flags & RecordFlags.ChangedBelow) != 0;
 
+    /// <summary>
+    /// Leave a move mark on the node, and a <see cref="MoveMarks.Below"/> mark on every ancestor, for a reader
+    /// that keeps window positions made from the tree (a window's accessibility tree). Layout leaves
+    /// <see cref="MoveMarks.Moved"/> on every node whose box it changes; whatever changes a scroll offset leaves
+    /// <see cref="MoveMarks.Scrolled"/>. Marks stay until taken.
+    /// </summary>
+    public void MarkMoved(int id, MoveMarks how = MoveMarks.Moved)
+    {
+        if (!TracksMoves) return;
+        ref var m = ref Nodes[id].Moves;
+        if ((m & how) == how) return;   // marked so before: its ancestors have Below already
+        m |= how;
+        MarkBelow(Nodes[id].Parent);
+    }
+
+    /// <summary>
+    /// A node was linked under its parent (call after linking it). One that <paramref name="joined"/> a new parent is
+    /// somewhere new. Either way, marks it was given while unlinked (a scroll offset set while it was built) reached no
+    /// ancestor, so they are passed up from here.
+    /// </summary>
+    public void MarkLinked(int child, bool joined)
+    {
+        if (!TracksMoves) return;
+        ref var c = ref Nodes[child];
+        if (joined) c.Moves |= MoveMarks.Moved;
+        if (c.Moves != MoveMarks.None) MarkBelow(c.Parent);
+    }
+
+    void MarkBelow(int id)
+    {
+        for (int n = id; n != 0 && (Nodes[n].Moves & MoveMarks.Below) == 0; n = Nodes[n].Parent) Nodes[n].Moves |= MoveMarks.Below;
+    }
+
+    /// <summary>
+    /// Whether the tree keeps move marks: off until a reader of them asks (<see cref="TrackMoves"/>), so a tree nobody
+    /// reads positions from writes its boxes without comparing them, and links children and scrolls without marking.
+    /// </summary>
+    public bool TracksMoves { get; private set; }
+
+    /// <summary>Have layout leave move marks from now on. A reader asks before it first walks the tree, and walks it all then.</summary>
+    public void TrackMoves() => TracksMoves = true;
+
+    /// <summary>Whether the node or anything below it has a move mark.</summary>
+    public bool HasMoves(int id) => Nodes[id].Moves != MoveMarks.None;
+
+    /// <summary>The node's move marks, left in place.</summary>
+    public MoveMarks Moves(int id) => Nodes[id].Moves;
+
+    /// <summary>The node's move marks, cleared. A reader takes them top down, so it skips a subtree whose top has none.</summary>
+    public MoveMarks TakeMoves(int id)
+    {
+        ref var m = ref Nodes[id].Moves;
+        var marks = m;
+        m = MoveMarks.None;
+        return marks;
+    }
+
+    /// <summary>Clear the move marks of the node and of everything below it.</summary>
+    public void ClearMoves(int id)
+    {
+        var marks = Nodes[id].Moves;
+        Nodes[id].Moves = MoveMarks.None;
+        if ((marks & MoveMarks.Below) == 0) return;   // a view that only scrolled: nothing in it is marked
+        for (int c = Nodes[id].FirstChild; c != 0; c = Nodes[c].NextSibling)
+            if (Nodes[c].Moves != MoveMarks.None) ClearMoves(c);
+    }
+
     /// <summary>The node's change marks, cleared. A reader takes them top down, so it skips a subtree whose top has none.</summary>
     public ChangeMarks TakeChanges(int id)
     {
@@ -416,8 +499,34 @@ public static class FlexLayout
     public static void Compute(LayoutTree tree, int root, Size size)
     {
         var (w, h) = Layout(tree, root, size.Width, size.Height, size.Width, size.Height, perform: true);
-        ref var b = ref tree.Nodes[root].Box;
-        b.X = 0; b.Y = 0; b.Width = w; b.Height = h;
+        Place(tree, tree.Nodes, root, 0, 0, w, h);
+    }
+
+    /// <summary>Write a node's whole box, marking it moved if that changes it and the tree tracks moves.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Place(LayoutTree t, LayoutTree.Record[] nodes, int id, float x, float y, float w, float h)
+    {
+        ref var b = ref nodes[id].Box;
+        if (t.TracksMoves && (b.X != x || b.Y != y || b.Width != w || b.Height != h)) t.MarkMoved(id);
+        b.X = x; b.Y = y; b.Width = w; b.Height = h;
+    }
+
+    /// <summary>Write a node's size, marking it moved if that changes it and the tree tracks moves.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Resize(LayoutTree t, LayoutTree.Record[] nodes, int id, float w, float h)
+    {
+        ref var b = ref nodes[id].Box;
+        if (t.TracksMoves && (b.Width != w || b.Height != h)) t.MarkMoved(id);
+        b.Width = w; b.Height = h;
+    }
+
+    /// <summary>Write a node's position, marking it moved if that changes it and the tree tracks moves.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Move(LayoutTree t, LayoutTree.Record[] nodes, int id, float x, float y)
+    {
+        ref var b = ref nodes[id].Box;
+        if (t.TracksMoves && (b.X != x || b.Y != y)) t.MarkMoved(id);
+        b.X = x; b.Y = y;
     }
 
     /// <summary>
@@ -427,8 +536,7 @@ public static class FlexLayout
     public static Size ComputeContent(LayoutTree tree, int root, Size available)
     {
         var (w, h) = Layout(tree, root, float.NaN, float.NaN, available.Width, available.Height, perform: true);
-        ref var b = ref tree.Nodes[root].Box;
-        b.X = 0; b.Y = 0; b.Width = w; b.Height = h;
+        Place(tree, tree.Nodes, root, 0, 0, w, h);
         return new Size(w, h);
     }
 
@@ -701,7 +809,7 @@ public static class FlexLayout
                     bool final = perform && !it.DeferredStretch;
                     var (cw, ch) = Layout(t, c, row ? it.Main : it.KnownCross, row ? it.KnownCross : it.Main, cAvailW, cAvailH, final);
                     it.Cross = row ? ch : cw;
-                    if (final) { ref var cb = ref nodes[c].Box; cb.Width = cw; cb.Height = ch; }
+                    if (final) Resize(t, nodes, c, cw, ch);
                     maxCross = MathF.Max(maxCross, it.Cross + marginCross);
                 }
                 line.Cross = maxCross;
@@ -760,8 +868,7 @@ public static class FlexLayout
                     var c = it.Node;
                     float cross = MathF.Max(0, line.Cross - it.MarginCrossStart - it.MarginCrossEnd);
                     var (cw, ch) = Layout(t, c, row ? it.Main : cross, row ? cross : it.Main, row ? it.Main : cross, row ? cross : it.Main, true);
-                    ref var cb = ref nodes[c].Box;
-                    cb.Width = cw; cb.Height = ch;
+                    Resize(t, nodes, c, cw, ch);
                     it.Cross = row ? ch : cw;
                 }
             }
@@ -802,10 +909,9 @@ public static class FlexLayout
                         _ => 0,
                     };
                     float cpos = crossStart + line.Offset + it.MarginCrossStart + crossOff;
-                    ref var ib = ref nodes[it.Node].Box;
-                    if (row) { ib.X = pos; ib.Y = cpos; }
-                    else { ib.X = cpos; ib.Y = pos; }
-                    if (gather) ink = ink.Union(inks![it.Node].Offset(new Point(ib.X, ib.Y)));
+                    if (row) Move(t, nodes, it.Node, pos, cpos);
+                    else Move(t, nodes, it.Node, cpos, pos);
+                    if (gather) { ref readonly var ib = ref nodes[it.Node].Box; ink = ink.Union(inks![it.Node].Offset(new Point(ib.X, ib.Y))); }
                     pos += it.Main + it.MarginMainEnd;
                     contentMain = MathF.Max(contentMain, pos);
                     contentCross = MathF.Max(contentCross, cpos + it.Cross + it.MarginCrossEnd);
@@ -910,11 +1016,10 @@ public static class FlexLayout
             if (float.IsNaN(cw) && !float.IsNaN(ins.Left) && !float.IsNaN(ins.Right)) cw = MathF.Max(0, pbBoxW - ins.Left - ins.Right);
             if (float.IsNaN(ch) && !float.IsNaN(ins.Top) && !float.IsNaN(ins.Bottom)) ch = MathF.Max(0, pbBoxH - ins.Top - ins.Bottom);
             var (rw, rh) = Layout(t, c, cw, ch, pbBoxW, pbBoxH, true);
-            ref var cb = ref nodes[c].Box;
-            cb.Width = rw; cb.Height = rh;
-            cb.X = !float.IsNaN(ins.Left) ? bor.Left + ins.Left : !float.IsNaN(ins.Right) ? outW - bor.Right - ins.Right - rw : bor.Left + pad.Left;
-            cb.Y = !float.IsNaN(ins.Top) ? bor.Top + ins.Top : !float.IsNaN(ins.Bottom) ? outH - bor.Bottom - ins.Bottom - rh : bor.Top + pad.Top;
-            if (gather && t.Ink is { } inks) ink = ink.Union(inks[c].Offset(new Point(cb.X, cb.Y)));
+            float rx = !float.IsNaN(ins.Left) ? bor.Left + ins.Left : !float.IsNaN(ins.Right) ? outW - bor.Right - ins.Right - rw : bor.Left + pad.Left;
+            float ry = !float.IsNaN(ins.Top) ? bor.Top + ins.Top : !float.IsNaN(ins.Bottom) ? outH - bor.Bottom - ins.Bottom - rh : bor.Top + pad.Top;
+            Place(t, nodes, c, rx, ry, rw, rh);
+            if (gather && t.Ink is { } inks) ink = ink.Union(inks[c].Offset(new Point(rx, ry)));
         }
     }
 }

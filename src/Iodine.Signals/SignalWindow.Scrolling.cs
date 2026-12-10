@@ -314,6 +314,7 @@ public sealed partial class SignalWindow
         ref var cur = ref _store.ScrollRef(id);
         if (cur == s) return false;
         cur = s;
+        _store.Tree.MarkMoved(id, MoveMarks.Scrolled);
         _repaint = true;
         ShowBars(id);
         return true;

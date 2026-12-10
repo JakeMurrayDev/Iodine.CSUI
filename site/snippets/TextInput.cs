@@ -157,9 +157,9 @@ static class Keyboard
 
     #region focusable
     static Node Checkbox(string label, Signal<bool> on) =>
-        Div().Flex().ItemsCenter().Gap(8).Px(4).Rounded(6).Focusable().Cursor(CursorStyle.Pointer)
+        Div().Flex().ItemsCenter().Gap(8).Px(4).Rounded(6).Cursor(CursorStyle.Pointer)
             .FocusVisible(s => s.Bg(t => t.Selection))
-            .OnClick(_ => on.Value = !on.Peek())   // focused, Space and Enter click it too
+            .OnClick(_ => on.Value = !on.Peek())   // focusable by this: Space and Enter click it too
             .Child(Div().Size(16).Rounded(4).Border().BorderColor(t => t.BorderStrong)
                 .Bg(() => on.Value ? Themes.Current.Accent : Rgba.Transparent))
             .Child(Text(label));

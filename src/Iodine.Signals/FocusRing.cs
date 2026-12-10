@@ -5,8 +5,9 @@ namespace Iodine.Signals;
 /// from its border in its theme's <see cref="Theme.Focus"/> colour, while focus on it is visible (it came from
 /// the keyboard). Nothing to set up: a node opts out with <c>.FocusRing(false)</c>, and one with an outline of
 /// its own (<c>.FocusVisible(s => s.Outline(...))</c>, say) draws that instead. Text fields show focus through
-/// their border, so draw none. Its quad is drawn clear whenever the node is, so showing it restyles that quad
-/// in place: moving focus repaints nothing.
+/// their border, so draw none. While a ring shows in a window, every node in it that could show one draws its quad
+/// clear, so Tab moves the ring by restyling two quads in place. While none shows (the pointer is in use), none is
+/// drawn, so buttons cost a pointer user nothing: the first ring to show repaints once, and so does the last to go.
 /// </summary>
 public static class FocusRing
 {
@@ -22,9 +23,27 @@ internal sealed partial class UiStore
     readonly Dictionary<int, Memo<Theme>> _ringThemes = new();
     readonly List<(int Id, int Gen)> _ringsShown = new();
 
-    /// <summary>Whether a node draws an outline quad: one of its own, or a focus ring.</summary>
+    /// <summary>Whether a node has an outline: one of its own, or a focus ring.</summary>
     internal static bool HasOutline(UiFlags flags, in Style st) =>
         !st.Outline.IsNone || (flags & (UiFlags.Focusable | UiFlags.NoFocusRing | UiFlags.Editor)) == UiFlags.Focusable;
+
+    /// <summary>
+    /// Whether a repaint draws the node's outline quad: one of its own always; a focus ring's while some ring shows
+    /// in its window (<paramref name="rings"/>).
+    /// </summary>
+    internal static bool DrawsOutline(UiFlags flags, in Style st, bool rings) =>
+        !st.Outline.IsNone || rings && (flags & (UiFlags.Focusable | UiFlags.NoFocusRing | UiFlags.Editor)) == UiFlags.Focusable;
+
+    /// <summary>The nodes whose rings show, in every window of the store, with those that died or hid dropped.</summary>
+    internal List<(int Id, int Gen)> RingsShown()
+    {
+        for (int i = _ringsShown.Count - 1; i >= 0; i--)
+        {
+            var (id, gen) = _ringsShown[i];
+            if (!Tree.IsLive(id, gen) || (Ui[id].Flags & UiFlags.RingShown) == 0) _ringsShown.RemoveAt(i);
+        }
+        return _ringsShown;
+    }
 
     /// <summary>The outline a node draws now: its own, else its focus ring, clear while focus on it is not visible.</summary>
     internal Outline OutlineOf(int id, UiFlags flags, in Style st)

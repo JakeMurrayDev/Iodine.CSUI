@@ -375,7 +375,10 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList
     void ScrollAlong(UiStore store, float at)
     {
         ref var scroll = ref store.ScrollRef(_node.Id);
-        scroll = _horizontal ? new Point(at, scroll.Y) : new Point(scroll.X, at);
+        var to = _horizontal ? new Point(at, scroll.Y) : new Point(scroll.X, at);
+        if (to == scroll) return;
+        scroll = to;
+        store.Tree.MarkMoved(_node.Id, MoveMarks.Scrolled);
     }
 
     bool IVirtualList.Update()

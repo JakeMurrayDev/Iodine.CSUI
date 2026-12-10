@@ -61,9 +61,10 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     public IEnumerable<Node> ChildNodes => Store.ChildrenOf(this);
 
     /// <summary>
-    /// Called when the node is clicked: the primary button pressed and let go over it. While it has focus, Enter
-    /// clicks it too, and so does Space when let go, as with a native button: make it <see cref="Focusable"/> and
-    /// it needs no key handler of its own. Key handlers hear those keys first, so one can give Enter another meaning.
+    /// Called when the node is clicked: the primary button pressed and let go over it. The node is a button: it
+    /// becomes <see cref="Focusable"/>, a stop for Tab, and while it has focus Enter clicks it too, and so does
+    /// Space when let go, as with a native button. Key handlers hear those keys first, so one can give Enter another
+    /// meaning. A surface only the pointer should use (a backdrop that closes a popup) says <c>Focusable(false)</c>.
     /// </summary>
     public Node OnClick(Action<ClickEvent> handler) { Store.SetClick(this, handler); return this; }
     public Node OnMouseDown(Action<MouseDownEvent> handler) { Store.SetMouseDown(this, handler); return this; }
@@ -87,7 +88,10 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// <summary>Called with true when the node gains focus, false when it loses it.</summary>
     public Node OnFocus(Action<bool> handler) { Store.InputRef(this).Focus = handler; return this; }
 
-    /// <summary>Make the node take focus when clicked, and a stop for Tab and Shift+Tab, in tree order.</summary>
+    /// <summary>
+    /// Make the node take focus when clicked, and a stop for Tab and Shift+Tab, in tree order. A node with a click
+    /// handler is focusable already; false keeps it out of focus and Tab, whenever its handler comes.
+    /// </summary>
     public Node Focusable(bool focusable = true) { Store.SetFocusable(this, focusable); return this; }
 
     /// <summary>
@@ -162,7 +166,10 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
         {
             var store = Store;
             int id = store.Check(this);
-            store.ScrollRef(id) = value;
+            ref var s = ref store.ScrollRef(id);
+            if (s == value) return;
+            s = value;
+            store.Tree.MarkMoved(id, MoveMarks.Scrolled);
             store.InvalidatePaint(id);
         }
     }
@@ -224,6 +231,7 @@ internal enum UiFlags : uint
     Transitions = 1 << 24,  // moves style properties to new values over time: has an entry in the transition table
     RingShown = 1 << 25,    // focused from the keyboard (focus-visible): its focus ring shows
     NoFocusRing = 1 << 26,  // focusable, but draws no focus ring of its own
+    NotFocusable = 1 << 27, // said Focusable(false): a click handler does not make it focusable
     Handlers = Click | MouseDown | Hover | Input | Draggable | DropTarget,
 }
 
@@ -1416,7 +1424,8 @@ internal sealed partial class UiStore : ILeafMeasure
     {
         int id = Check(n);
         Clicks[id] = handler;
-        GainHandler(id, UiFlags.Click);
+        // A button takes focus, so the keyboard reaches it, unless the app said it should not.
+        GainHandler(id, (Ui[id].Flags & UiFlags.NotFocusable) != 0 ? UiFlags.Click : UiFlags.Click | UiFlags.Focusable);
         Tree.MarkChanged(id);   // a button now, to assistive technology
     }
 
@@ -1447,8 +1456,12 @@ internal sealed partial class UiStore : ILeafMeasure
     internal void SetFocusable(Node n, bool focusable)
     {
         int id = Check(n);
-        if (focusable) GainHandler(id, UiFlags.Focusable);
-        else Ui[id].Flags &= ~UiFlags.Focusable;
+        if (focusable)
+        {
+            Ui[id].Flags &= ~UiFlags.NotFocusable;
+            GainHandler(id, UiFlags.Focusable);
+        }
+        else Ui[id].Flags = Ui[id].Flags & ~UiFlags.Focusable | UiFlags.NotFocusable;
         Tree.MarkChanged(id);   // a group now, to assistive technology
     }
 
@@ -1516,6 +1529,7 @@ internal sealed partial class UiStore : ILeafMeasure
         Tree.ShareStyle(c);
         if ((Ui[p].Flags & UiFlags.Plan) != 0) _plans[p].Entries.Add((c, null));
         Tree.AppendChild(p, c);
+        Tree.MarkLinked(c, joined: true);
         Tree.MarkDirty(p);
     }
 
@@ -1542,6 +1556,11 @@ internal sealed partial class UiStore : ILeafMeasure
     /// <summary>Relink a node's children from its plan.</summary>
     internal void RebuildChildren(int parent)
     {
+        if (Tree.TracksMoves)
+        {
+            RebuildTracked(parent);
+            return;
+        }
         Tree.RemoveAllChildren(parent);
         foreach (var (single, segment) in _plans[parent].Entries)
         {
@@ -1554,6 +1573,31 @@ internal sealed partial class UiStore : ILeafMeasure
             for (int i = 0; i < nodes.Count; i++) Tree.AppendChild(parent, nodes[i].Id);
         }
         Tree.MarkDirty(parent);
+    }
+
+    /// <summary>As <see cref="RebuildChildren"/>, while something reads move marks: each child's marks are passed up, and one new to the parent is marked as joined.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    void RebuildTracked(int parent)
+    {
+        Tree.RemoveAllChildren(parent);
+        foreach (var (single, segment) in _plans[parent].Entries)
+        {
+            if (segment == null)
+            {
+                Link(parent, single);
+                continue;
+            }
+            var nodes = segment.Nodes;
+            for (int i = 0; i < nodes.Count; i++) Link(parent, nodes[i].Id);
+        }
+        Tree.MarkDirty(parent);
+
+        void Link(int parent, int child)
+        {
+            bool joined = Tree.Parent(child) != parent;   // a reorder keeps the parent it had
+            Tree.AppendChild(parent, child);
+            Tree.MarkLinked(child, joined);
+        }
     }
 }
 

@@ -26,7 +26,7 @@ static class Access
             Text("Preferences").Heading(1),
             // An icon button needs a name: "×" is not one.
             Div().Size(24).OnClick(_ => close()).Label("Close").Child(Text("×")),
-            Div().Focusable().Role(Role.CheckBox).Label("Remember me")
+            Div().Role(Role.CheckBox).Label("Remember me")
                 .Checked(() => remember.Value)
                 .OnClick(_ => remember.Value = !remember.Peek()),
             Div().W(160).H(8).Focusable().Role(Role.Slider).Label("Volume")

@@ -542,6 +542,38 @@ public sealed class Scene
         return index;
     }
 
+    /// <summary>
+    /// Insert a quad that may move later, anywhere inside <paramref name="area"/> (<see cref="MoveQuad"/>): a text
+    /// field's caret. It takes its draw order as if it covered all of the area, so it draws above whatever lies under
+    /// any part of it, and what is inserted after it over the area draws above it, wherever it moves. -1 if the quad
+    /// is out of view.
+    /// </summary>
+    public int InsertMovableQuad(in QuadPrim q, in Bounds area)
+    {
+        if (!Visible(q.Bounds, q.ContentMask, out _) || !Visible(area, q.ContentMask, out var c)) return -1;
+        uint order = _grid.Insert(c);
+        int index = _quads.Count;
+        _ops.Add((PrimitiveKind.Quad, index));
+        _quads.Add(q, order);
+        _quads.Items[index].Layer = (uint)_layer;
+        return index;
+    }
+
+    /// <summary>
+    /// Move a quad from <see cref="InsertMovableQuad"/> to new bounds inside the area it was inserted with, and
+    /// change its paint if asked. Its draw order and batch stay; its content mask and layer must not change.
+    /// </summary>
+    public void MoveQuad(int index, in QuadPrim q)
+    {
+        ref var item = ref _quads.Items[index];
+        if (q.ContentMask != item.ContentMask || q.Layer != item.Layer) ThrowMoved();
+        item = q;
+        int at = _quads.SortedIndex(index);
+        SortedQuads[at] = q;
+        if (at < _dirtyLo) _dirtyLo = at;
+        if (at > _dirtyHi) _dirtyHi = at;
+    }
+
     /// <summary>The quad inserted at <paramref name="index"/> in this version.</summary>
     public ref readonly QuadPrim Quad(int index) => ref _quads.Items[index];
 

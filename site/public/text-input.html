@@ -197,7 +197,7 @@ doc.<span class="m">Formatting</span>.<span class="f">SetText</span>(<span class
 
 <h2 id="focus-and-keys">Focus and keys<a class="anchor" href="#focus-and-keys"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
-<p>A window has at most one focused node. A field takes focus when pressed, and so does any node marked <code>Focusable()</code>. <kbd>Tab</kbd> and <kbd>Shift</kbd>+<kbd>Tab</kbd> move it through focusable nodes in tree order, skipping hidden and disabled ones and wrapping at either end, and scroll the one they reach into view. Pressing anywhere that is not focusable clears focus.</p>
+<p>A window has at most one focused node. A field takes focus when pressed, and so does any node with a click handler or marked <code>Focusable()</code>. <kbd>Tab</kbd> and <kbd>Shift</kbd>+<kbd>Tab</kbd> move it through focusable nodes in tree order, skipping hidden and disabled ones and wrapping at either end, and scroll the one they reach into view. Pressing anywhere that is not focusable clears focus.</p>
 
 <p>A key goes first to the focused node's <code>OnKeyDown</code>, then to each node around it in turn, until a handler returns <code>true</code>. A field handles its own editing keys first and passes on the rest: <kbd>Enter</kbd>, <kbd>Esc</kbd>, <kbd>Tab</kbd> and shortcuts it does not use.</p>
 
@@ -224,12 +224,12 @@ doc.<span class="m">Formatting</span>.<span class="f">SetText</span>(<span class
 
 <h3 id="your-own-focusable-nodes">Your own focusable nodes<a class="anchor" href="#your-own-focusable-nodes"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
 
-<p>Any box can take focus and keys. This checkbox works with the pointer, and with <kbd>Space</kbd> because it is focusable and has a click handler. It shows a focus style only when reached from the keyboard:</p>
+<p>Any box can take focus and keys. This checkbox works with the pointer, and with <kbd>Space</kbd>, because its click handler makes it focusable. It shows a focus style only when reached from the keyboard:</p>
 
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">static</span> <span class="t">Node</span> <span class="f">Checkbox</span>(<span class="k">string</span> label, <span class="t">Signal</span>&lt;<span class="k">bool</span>&gt; on) =&gt;
-    <span class="f">Div</span>().<span class="f">Flex</span>().<span class="f">ItemsCenter</span>().<span class="f">Gap</span>(<span class="n">8</span>).<span class="f">Px</span>(<span class="n">4</span>).<span class="f">Rounded</span>(<span class="n">6</span>).<span class="f">Focusable</span>().<span class="f">Cursor</span>(<span class="t">CursorStyle</span>.<span class="m">Pointer</span>)
+    <span class="f">Div</span>().<span class="f">Flex</span>().<span class="f">ItemsCenter</span>().<span class="f">Gap</span>(<span class="n">8</span>).<span class="f">Px</span>(<span class="n">4</span>).<span class="f">Rounded</span>(<span class="n">6</span>).<span class="f">Cursor</span>(<span class="t">CursorStyle</span>.<span class="m">Pointer</span>)
         .<span class="f">FocusVisible</span>(s =&gt; s.<span class="f">Bg</span>(t =&gt; t.<span class="m">Selection</span>))
-        .<span class="f">OnClick</span>(_ =&gt; on.<span class="m">Value</span> = !on.<span class="f">Peek</span>())   <span class="c">// focused, Space and Enter click it too</span>
+        .<span class="f">OnClick</span>(_ =&gt; on.<span class="m">Value</span> = !on.<span class="f">Peek</span>())   <span class="c">// focusable by this: Space and Enter click it too</span>
         .<span class="f">Child</span>(<span class="f">Div</span>().<span class="f">Size</span>(<span class="n">16</span>).<span class="f">Rounded</span>(<span class="n">4</span>).<span class="f">Border</span>().<span class="f">BorderColor</span>(t =&gt; t.<span class="m">BorderStrong</span>)
             .<span class="f">Bg</span>(() =&gt; on.<span class="m">Value</span> ? <span class="t">Themes</span>.<span class="m">Current</span>.<span class="m">Accent</span> : <span class="t">Rgba</span>.<span class="m">Transparent</span>))
         .<span class="f">Child</span>(<span class="f">Text</span>(label));</code></pre></div>
