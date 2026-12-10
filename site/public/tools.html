@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Iodine.CSUI: Accessibility, testing and tools</title>
-<meta name="description" content="The accessibility tree and screen readers, testing with Iodine.Testing, the inspector and memory.">
+<meta name="description" content="The accessibility tree and screen readers, testing with Iodine.CSUI.Testing, the inspector and memory.">
 <meta name="color-scheme" content="light dark">
 <script>
   (function () {
@@ -139,7 +139,7 @@ window.<span class="f">Announce</span>(<span class="s">"Saved"</span>);         
 
 <h2 id="testing">Testing<a class="anchor" href="#testing"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
-<p><code>Iodine.Testing</code> drives a real window on a host with no GPU and no operating-system window. Text is shaped and laid out for real, input goes through the same hit testing, focus and keymaps as in an app, and time stands still until the test moves it. Tests find nodes as a user does, by role and name, so they keep passing when the layout changes.</p>
+<p><code>Iodine.CSUI.Testing</code> drives a real window on a host with no GPU and no operating-system window. Text is shaped and laid out for real, input goes through the same hit testing, focus and keymaps as in an app, and time stands still until the test moves it. Tests find nodes as a user does, by role and name, so they keep passing when the layout changes.</p>
 
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">static</span> <span class="t">Node</span> <span class="f">Board</span>(<span class="t">Signal</span>&lt;<span class="t">IReadOnlyList</span>&lt;<span class="k">string</span>&gt;&gt; cards, <span class="t">Signal</span>&lt;<span class="k">string</span>&gt; draft) =&gt;
     <span class="f">Div</span>().<span class="f">SizeFull</span>().<span class="f">P</span>(<span class="n">16</span>).<span class="f">Gap</span>(<span class="n">8</span>).<span class="f">Children</span>(

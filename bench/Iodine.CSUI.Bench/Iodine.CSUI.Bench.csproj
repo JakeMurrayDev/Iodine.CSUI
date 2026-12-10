@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <Optimize>true</Optimize>
+    <TieredPGO>true</TieredPGO>
+    <ServerGarbageCollector>false</ServerGarbageCollector>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The test suite's colour font, written in code: colour glyph painting is timed with it. -->
+    <Compile Include="../../tests/Iodine.CSUI.Tests/TestColorFont.cs" Link="TestColorFont.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../samples/Iodine.CSUI.Apps/Iodine.CSUI.Apps.csproj" />
+    <ProjectReference Include="../../src/Iodine.CSUI.Testing/Iodine.CSUI.Testing.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,6 +1,5 @@
-using Iodine;
-using Iodine.Signals;
-using static Iodine.Signals.UI;
+using Iodine.CSUI;
+using static Iodine.CSUI.UI;
 
 namespace Docs.Layout;
 
@@ -141,7 +140,7 @@ static class Grids
     {
         #region grid-align
         Div().GridCols(3).PlaceItemsCenter();                 // each item centred in its cell
-        Div().GridCols(3).JustifyItems(Iodine.Align.Start);   // or across only; JustifySelf for one item
+        Div().GridCols(3).JustifyItems(Align.Start);   // or across only; JustifySelf for one item
         #endregion
         return Div();
     }

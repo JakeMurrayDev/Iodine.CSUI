@@ -56,7 +56,7 @@ jobs:
         if: runner.os == 'Linux'
         continue-on-error: true
         run: |
-          native=tests/Iodine.Tests/bin/Release/net10.0/runtimes/linux-x64/native
+          native=tests/Iodine.CSUI.Tests/bin/Release/net10.0/runtimes/linux-x64/native
           ls -la "$native"
           python3 -I -c "import ctypes, sys; ctypes.CDLL(sys.argv[1]); print('libwgpu_native.so loads')" "$native/libwgpu_native.so"
           vulkaninfo --summary 2>&1 | head -40
@@ -64,7 +64,7 @@ jobs:
       # Which adapter wgpu picks: a software one on hosted runners (WARP on Windows, lavapipe on Linux).
       - name: GPU adapter
         continue-on-error: true
-        run: dotnet bench/Iodine.Bench/bin/Release/net10.0/Iodine.Bench.dll gpu
+        run: dotnet bench/Iodine.CSUI.Bench/bin/Release/net10.0/Iodine.CSUI.Bench.dll gpu
 
       # The test executable runs directly, so a crash names the tests that were running: each test prints
       # STARTING and FINISHED, and the step after a failure lists those that never finished.
@@ -72,17 +72,17 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: bash
         run: |
-          mkdir -p tests/Iodine.Tests/TestResults
-          dotnet tests/Iodine.Tests/bin/Release/net10.0/Iodine.Tests.dll -reporter verbose -noAutoReporters -noColor -longRunning 60 \
-            -trx tests/Iodine.Tests/TestResults/net10.trx 2>&1 | tee test-net10.log
+          mkdir -p tests/Iodine.CSUI.Tests/TestResults
+          dotnet tests/Iodine.CSUI.Tests/bin/Release/net10.0/Iodine.CSUI.Tests.dll -reporter verbose -noAutoReporters -noColor -longRunning 60 \
+            -trx tests/Iodine.CSUI.Tests/TestResults/net10.trx 2>&1 | tee test-net10.log
 
       - name: Test (.NET 11)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: bash
         run: |
-          mkdir -p tests/Iodine.Tests/TestResults
-          dotnet tests/Iodine.Tests/bin/Release/net11.0/Iodine.Tests.dll -reporter verbose -noAutoReporters -noColor -longRunning 60 \
-            -trx tests/Iodine.Tests/TestResults/net11.trx 2>&1 | tee test-net11.log
+          mkdir -p tests/Iodine.CSUI.Tests/TestResults
+          dotnet tests/Iodine.CSUI.Tests/bin/Release/net11.0/Iodine.CSUI.Tests.dll -reporter verbose -noAutoReporters -noColor -longRunning 60 \
+            -trx tests/Iodine.CSUI.Tests/TestResults/net11.trx 2>&1 | tee test-net11.log
 
       - name: Tests that never finished
         if: failure()
@@ -102,7 +102,7 @@ jobs:
         with:
           name: test-results-${{ matrix.os }}
           path: |
-            tests/Iodine.Tests/TestResults/*.trx
+            tests/Iodine.CSUI.Tests/TestResults/*.trx
             test-net*.log
           if-no-files-found: ignore
 
@@ -123,8 +123,8 @@ jobs:
       - name: Publish the demo
         shell: bash
         run: |
-          dotnet publish samples/Iodine.Demo -c Release -p:PublishAot=true -o out/aot 2>&1 | tee publish.log
-          test -f out/aot/Iodine.Demo || test -f out/aot/Iodine.Demo.exe
+          dotnet publish samples/Iodine.CSUI.Demo -c Release -p:PublishAot=true -o out/aot 2>&1 | tee publish.log
+          test -f out/aot/Iodine.CSUI.Demo || test -f out/aot/Iodine.CSUI.Demo.exe
           warnings=$(grep -E 'warning IL[0-9]+' publish.log | tr -d '\r' | sed -E 's/ \[[^]]*\]$//' | sort -u || true)
           outside=$(printf '%s\n' "$warnings" | grep -v -e 'Silk\.NET\.Core\.Loader' -e 'Microsoft\.Extensions\.DependencyModel\.DependencyContext' | grep . || true)
           count=$(printf '%s\n' "$warnings" | grep -c . || true)

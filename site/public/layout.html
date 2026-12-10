@@ -173,7 +173,7 @@
 <p>Items stretch to fill their cells unless aligned:</p>
 
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="f">Div</span>().<span class="f">GridCols</span>(<span class="n">3</span>).<span class="f">PlaceItemsCenter</span>();                 <span class="c">// each item centred in its cell</span>
-<span class="f">Div</span>().<span class="f">GridCols</span>(<span class="n">3</span>).<span class="f">JustifyItems</span>(<span class="t">Iodine</span>.<span class="m">Align</span>.<span class="m">Start</span>);   <span class="c">// or across only; JustifySelf for one item</span></code></pre></div>
+<span class="f">Div</span>().<span class="f">GridCols</span>(<span class="n">3</span>).<span class="f">JustifyItems</span>(<span class="t">Align</span>.<span class="m">Start</span>);   <span class="c">// or across only; JustifySelf for one item</span></code></pre></div>
 
 <p>By default each item goes in the first cells that fit it after the item before, so a wide item that does not fit at the end of a row leaves a hole there. <code>GridDense()</code> places each item from the top instead, and later small items fill the holes:</p>
 

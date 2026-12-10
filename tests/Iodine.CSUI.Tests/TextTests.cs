@@ -1,0 +1,227 @@
+using Iodine.CSUI;
+using static Iodine.CSUI.UI;
+
+namespace Iodine.CSUI.Tests;
+
+/// <summary>Text kept in the store's arena, written by a <see cref="TextBuilder"/>, and the arena itself.</summary>
+public class TextTests
+{
+    static readonly CpuHost Host = new(TextSystem.CreateDefault());
+
+    [Fact]
+    public void Arena_sizes_runs_two_classes_per_power_of_two_from_four()
+    {
+        static int Cap(int length) => TextArena.CapacityOf(TextArena.ClassFor(length));
+        Assert.Equal(4, Cap(0));
+        Assert.Equal(4, Cap(4));
+        Assert.Equal(6, Cap(5));
+        Assert.Equal(6, Cap(6));
+        Assert.Equal(8, Cap(7));
+        Assert.Equal(12, Cap(9));
+        Assert.Equal(16, Cap(13));
+        Assert.Equal(768, Cap(700));
+        Assert.Equal(1024, Cap(1000));
+        // No run is more than a third empty (past the smallest class).
+        for (int n = 5; n <= 5000; n++) Assert.True(Cap(n) >= n && 3 * (Cap(n) - n) < Cap(n), $"length {n}: {Cap(n)}");
+    }
+
+    [Fact]
+    public void Arena_hands_a_freed_run_to_the_next_text_of_its_size()
+    {
+        var arena = new TextArena(64);
+        int a = arena.Alloc(6, out int ca);
+        int b = arena.Alloc(6, out _);
+        int big = arena.Alloc(20, out int cbig);
+        arena.Free(a, ca);
+        Assert.Equal(a, arena.Alloc(5, out _));    // same size class (6): the freed run comes back
+        arena.Free(big, cbig);
+        Assert.NotEqual(big, arena.Alloc(6, out _));   // another size class does not take it
+        Assert.Equal(big, arena.Alloc(17, out _));
+        Assert.Equal(4, arena.LiveRuns);
+        Assert.NotEqual(a, b);
+    }
+
+    [Fact]
+    public void Arena_keeps_runs_in_place_when_it_grows_and_starts_over_once_empty()
+    {
+        var arena = new TextArena(8);
+        int a = arena.Alloc(4, out int ca);
+        "abcd".CopyTo(arena.Chars.AsSpan(a));
+        var runs = Enumerable.Range(0, 50).Select(_ => (Offset: arena.Alloc(30, out int c), Class: c)).ToList();
+        Assert.True(arena.Capacity >= 4 + 50 * 32);
+        Assert.Equal("abcd", new string(arena.Chars, a, 4));
+
+        arena.Free(a, ca);
+        foreach (var r in runs) arena.Free(r.Offset, r.Class);
+        Assert.Equal(0, arena.LiveRuns);
+        Assert.Equal(0, arena.LiveSlots);
+        Assert.Equal(0, arena.Alloc(100, out _));   // nothing live: allocation starts at the front again
+    }
+
+    [Fact]
+    public void Text_nodes_measure_as_wide_as_a_freshly_shaped_line_through_every_change()
+    {
+        string[] texts = ["Hello", "Hello, world", "Hi", "", "a😀b", "AVAWAY kerned", "x", "a much longer line of text than any before it"];
+        var node = default(Node);
+        var window = SignalWindow.Mount(Host, () => Div().ItemsStart().Child(node = Text(texts[0])));   // not stretched
+        foreach (var s in texts)
+        {
+            node.Text = s;
+            window.Draw();
+            var expected = Host.Text.ShapeUncached(s, TextStyle.Default.FontSize);
+            Assert.Equal(s, node.Text);
+            Assert.Equal(expected.Width, node.Layout.Width, 3);   // an edit splices shifted glyphs in: equal to rounding
+            Assert.Equal(expected.LineHeight, node.Layout.Height);
+        }
+        window.Dispose();
+    }
+
+    [Fact]
+    public void Formatted_values_go_straight_into_the_node()
+    {
+        var window = SignalWindow.Mount(Host, () => Div().Children(Text(42), Text(1234.5, "N1"), Text(-7L), Text('x', null)));
+        Assert.Equal(["42", "1,234.5", "-7", "x"], window.Root.ChildNodes.Select(n => n.Text));
+        window.Dispose();
+    }
+
+    [Fact]
+    public void A_builder_text_follows_its_signals_and_an_identical_result_changes_nothing()
+    {
+        var count = Signal(9);
+        var unit = Signal("item");
+        int runs = 0;
+        Node node = default;
+        var window = SignalWindow.Mount(Host, () => Div().Child(node = Text(t =>
+        {
+            runs++;
+            t.Append($"{count.Value / 10} ten").Append(count.Value / 10 == 1 ? " " : "s ").Append(unit.Value);
+        })));
+        window.Draw();
+        Assert.Equal("0 tens item", node.Text);
+
+        count.Value = 15;
+        Assert.Equal("1 ten item", node.Text);
+        Assert.True(window.IsDirty);
+        window.Draw();
+
+        // A new input, the same characters: compared in place, so nothing to lay out again.
+        count.Value = 17;
+        Assert.Equal(3, runs);
+        Assert.False(window.IsDirty);
+
+        unit.Value = "row";
+        Assert.Equal("1 ten row", node.Text);
+        window.Dispose();
+    }
+
+    /// <summary>
+    /// Builder texts share the store's scratch buffer. When one's function writes a signal outside a
+    /// flush (as on mount), another builder text runs inside it and writes above it in the buffer.
+    /// </summary>
+    [Fact]
+    public void A_builder_text_written_while_another_is_being_written_keeps_both()
+    {
+        var count = Signal(3);
+        var echo = Signal(0);
+        Node inner = default, outer = default;
+        var window = SignalWindow.Mount(Host, () => Div().Children(
+            inner = Text(t => t.Append($"inner {echo.Value}")),
+            outer = Text(t =>
+            {
+                t.Append("before ");
+                echo.Value = count.Value * 2;   // runs the inner text now, or after this one in a flush
+                t.Append($"after {count.Value}");
+            })));
+        Assert.Equal("before after 3", outer.Text);
+        Assert.Equal("inner 6", inner.Text);
+        count.Value = 12;
+        Assert.Equal("before after 12", outer.Text);
+        Assert.Equal("inner 24", inner.Text);
+        window.Dispose();
+    }
+
+    [Fact]
+    public void Freed_text_returns_its_runs()
+    {
+        var before = LiveCounts;
+        var items = Signal<IReadOnlyList<int>>([.. Enumerable.Range(0, 100)]);
+        var window = SignalWindow.Mount(Host, () => Div().For(items, i => Div().Children(Text(i), Text(t => t.Append($"row {i} of {items.Value.Count}")))));
+        window.Draw();
+        Assert.Equal(200, LiveCounts.TextRuns - before.TextRuns);
+        items.Value = [.. Enumerable.Range(0, 100).Where(i => i % 3 != 0)];
+        Assert.Equal(2 * 66, LiveCounts.TextRuns - before.TextRuns);
+        window.Dispose();
+        Assert.Equal(before, LiveCounts);
+    }
+
+    /// <summary>
+    /// Keyed lists of one item type share a thread's diff scratch. Here a new row's map function reorders
+    /// a second list of the same type while the first list's diff holds the scratch: the graph queues
+    /// that second diff until the first ends, and both lists must come out right.
+    /// </summary>
+    [Fact]
+    public void A_list_diff_that_reorders_another_list_keeps_both_correct()
+    {
+        var outer = Signal<IReadOnlyList<int>>([1, 2, 3]);
+        var other = Signal<IReadOnlyList<int>>([10, 20, 30, 40]);
+        Node a = default, b = default;
+        var window = SignalWindow.Mount(Host, () => Div().Children(
+            a = Div().For(outer, i =>
+            {
+                if (i > 3) other.Value = [.. other.Peek().Reverse()];   // reorders the other list mid-diff
+                return Text(i);
+            }),
+            b = Div().For(other, i => Text(i))));
+        Assert.Equal("123", Texts(a));
+        Assert.Equal("10203040", Texts(b));
+
+        outer.Value = [3, 5, 1, 4, 2];   // middle diff: 5 and 4 are new, each reversing the other list
+        Assert.Equal("35142", Texts(a));
+        Assert.Equal("10203040", Texts(b));   // reversed twice
+        outer.Value = [9, 3, 1];
+        Assert.Equal("931", Texts(a));
+        Assert.Equal("40302010", Texts(b));
+        window.Dispose();
+
+        static string Texts(Node parent) => string.Concat(parent.ChildNodes.Select(c => c.Text));
+    }
+
+    /// <summary>
+    /// Text inherits size, family, weight and slant from its ancestors, so a change on any of them shapes and
+    /// measures the text below again: through a node's own style, a state style, or one set while it was detached.
+    /// </summary>
+    [Fact]
+    public void Text_shapes_and_measures_again_when_an_ancestor_changes_its_font() => Iodine.CSUI.Testing.TestWindow.Run(() =>
+    {
+        Node outer = default, inner = default, word = default, hovered = default, hoverWord = default;
+        // Nothing stretches, so each text is as wide as its glyphs.
+        using var w = new Iodine.CSUI.Testing.TestWindow(() => Div().SizeFull().FlexCol().ItemsStart().Children(
+            outer = Div().ItemsStart().TextSize(14).Child(inner = Div().ItemsStart().Child(word = Text("Hello there"))),
+            hovered = Div().W(300).H(40).ItemsStart().Hover(static s => s.Bold().TextSize(28)).Child(hoverWord = Text("Hover me"))));
+        float Width(Node n) { w.Draw(); return n.Layout.Width; }
+        float Height(Node n) { w.Draw(); return n.Layout.Height; }
+        // Size shows in the line box (the system face changes its optical size as it grows, so width need not double).
+
+        float small = Height(word), narrow = Width(word);
+        outer.TextSize(28);
+        Assert.Equal(2 * small, Height(word), 1f);
+        float regular = Width(word);
+        Assert.True(regular > 1.5f * narrow, "larger text is wider");
+
+        outer.Bold();
+        Assert.True(Width(word) > regular, "bold text is wider");
+
+        float plainWidth = Width(hoverWord), plainHeight = Height(hoverWord);
+        w.Hover(hovered);
+        Assert.True(Height(hoverWord) > 1.8f * plainHeight && Width(hoverWord) > 1.5f * plainWidth,
+            "a state style's size and weight reach the text");
+
+        // Restyled while detached, then attached again: the text below must not keep its old glyphs.
+        var tree = outer.Store.Tree;
+        tree.RemoveAllChildren(outer.Id);
+        inner.TextSize(10).Weight(FontWeight.Normal);
+        tree.AppendChild(outer.Id, inner.Id);
+        outer.InvalidateLayout();
+        Assert.True(Height(word) < small && Width(word) < narrow, "smaller, regular text after reattaching");
+    });
+}

@@ -1,8 +1,7 @@
-using Iodine;
-using Iodine.Signals;
-using Iodine.Testing;
+using Iodine.CSUI;
+using Iodine.CSUI.Testing;
 using Xunit;
-using static Iodine.Signals.UI;
+using static Iodine.CSUI.UI;
 
 namespace Docs.Tools;
 

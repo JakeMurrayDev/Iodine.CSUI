@@ -1,10 +1,10 @@
 # Iodine.CSUI
 
-A GPU-rendered UI framework for .NET 10 and .NET 11, built on fine-grained signals (`Iodine.Signals`). Its goals are no garbage-collector pauses (interaction frames allocate nothing), Native AOT with no reflection, and immutable values throughout.
+A GPU-rendered UI framework for .NET 10 and .NET 11, built on fine-grained signals (`Iodine.CSUI`). Its goals are no garbage-collector pauses (interaction frames allocate nothing), Native AOT with no reflection, and immutable values throughout.
 
 It began as two prototypes sharing one WebGPU renderer, one flexbox layout engine, one text system and one styling API. The signals model was chosen and is now the framework. The GPUI port stays under `bench/`, frozen, as the baseline every benchmark and pixel check compares against. The two differ only in how a state change reaches the screen:
 
-| | **Iodine.Gpui** | **Iodine.Signals** |
+| | **Iodine.CSUI.Gpui** | **Iodine.CSUI** |
 |---|---|---|
 | Model | GPUI's context model (Zed's Rust UI framework), ported | Fine-grained signals in the style of SolidJS |
 | Where state lives | Entities owned by `App`, changed through `entity.Update(cx, (state, cx) => …)` | `Signal<T>` cells, read inside tracking scopes |
@@ -19,17 +19,17 @@ Both draw through WebGPU via wgpu-native: Metal on macOS, and Vulkan/D3D12 elsew
 ## Running
 
 ```bash
-dotnet run -c Release --project samples/Iodine.Demo -- --model signals
+dotnet run -c Release --project samples/Iodine.CSUI.Demo -- --model signals
 ```
 
 ```bash
-dotnet run -c Release --project samples/Iodine.Demo -- --model gpui --grid
+dotnet run -c Release --project samples/Iodine.CSUI.Demo -- --model gpui --grid
 ```
 
 In the demo, **M** cycles the model (gpui → gpui-cached → signals), **G** switches between the table and a 100×100 animated grid, **Space** pauses the grid, and **Esc** quits. The title bar shows smoothed CPU frame time, drawn fps, primitive counts and draw calls. Buttons, row selection, the remove (×) buttons, hover and scrolling all work.
 
 ```bash
-dotnet run -c Release --project samples/Iodine.Demo -- --form
+dotnet run -c Release --project samples/Iodine.CSUI.Demo -- --form
 ```
 
 `--form` opens a small contact form built with the framework's text fields (signals only). The name field has focus from the start. **Tab** and **Shift+Tab** move between fields, **Enter** adds the contact, and **Esc** quits once no field wants it. The note field counts its characters as you type without making a string. The About box is a text area: it wraps, scrolls, and starts a new line on **Enter**.
@@ -37,7 +37,7 @@ dotnet run -c Release --project samples/Iodine.Demo -- --form
 ![form](docs/form-signals.png)
 
 ```bash
-dotnet run -c Release --project samples/Iodine.Demo -- --gallery
+dotnet run -c Release --project samples/Iodine.CSUI.Demo -- --gallery
 ```
 
 `--gallery` shows the drawing features (signals only): gradient cards that fade and turn while hovered, SVG icons tinted by their text colour, images clipped round, a canvas chart, a menu drawn as an overlay above a clipped panel, and a list that scrolls by wheel, by its scrollbar, or by dragging and flinging.
@@ -45,7 +45,7 @@ dotnet run -c Release --project samples/Iodine.Demo -- --gallery
 ![gallery](docs/gallery-signals.png)
 
 ```bash
-dotnet run -c Release --project samples/Iodine.Demo -- --layout
+dotnet run -c Release --project samples/Iodine.CSUI.Demo -- --layout
 ```
 
 `--layout` shows the layout features (signals only): tags that wrap onto new lines and toggle when clicked, a grid of 16:9 cards with as many columns as fit (resize the window), a table grid whose label column is as wide as its widest label, and a virtual list of 20,000 messages whose rows differ in height, with buttons that jump to its top, middle and end.
@@ -53,7 +53,7 @@ dotnet run -c Release --project samples/Iodine.Demo -- --layout
 ![layout](docs/layout-signals.png)
 
 ```bash
-dotnet run -c Release --project samples/Iodine.Demo -- --services
+dotnet run -c Release --project samples/Iodine.CSUI.Demo -- --services
 ```
 
 `--access-check` opens the services page and reads it back through the OS's accessibility API, as a screen reader would, then presses buttons through it and checks the app saw the presses (macOS; see [the platform adapter](#tools-accessibility-testing-the-inspector-and-idle-memory)).
@@ -62,58 +62,58 @@ dotnet run -c Release --project samples/Iodine.Demo -- --services
 
 ![services](docs/services-signals.png)
 
-On every signals page and the signals table, **⌥⌘I** (Ctrl+Alt+I elsewhere) opens [DevTools](#tools-accessibility-testing-the-inspector-and-idle-memory) in a window of its own and picks a node in the page; **Esc** stops picking before it quits. Run the demo with `IODINE_DEVTOOLS=1` to have the reactive graph keep where each signal was made and how often each computation runs from the start, not only from when DevTools opens. Run it with `dotnet watch run --project samples/Iodine.Demo -- --services` to have each saved edit rebuild the page in place ([hot reload](#tools-accessibility-testing-the-inspector-and-idle-memory)).
+On every signals page and the signals table, **⌥⌘I** (Ctrl+Alt+I elsewhere) opens [DevTools](#tools-accessibility-testing-the-inspector-and-idle-memory) in a window of its own and picks a node in the page; **Esc** stops picking before it quits. Run the demo with `IODINE_DEVTOOLS=1` to have the reactive graph keep where each signal was made and how often each computation runs from the start, not only from when DevTools opens. Run it with `dotnet watch run --project samples/Iodine.CSUI.Demo -- --services` to have each saved edit rebuild the page in place ([hot reload](#tools-accessibility-testing-the-inspector-and-idle-memory)).
 
-The demo also publishes as a Native AOT executable (about 4 MB, plus `libSDL3`, `libwgpu_native`, `libHarfBuzzSharp` and `libaccesskit`). On macOS the publish also makes `Iodine Demo.app`, which notifications need; `--notify-check`, run from inside it (`"out/demo/Iodine Demo.app/Contents/MacOS/Iodine.Demo" --notify-check`), shows, replaces and removes notifications. Iodine's own assemblies and the SDL bindings produce no trim or AOT warnings. The six remaining warnings come from Silk.NET's native-library path probing for WebGPU and are harmless when the libraries sit next to the executable.
+The demo also publishes as a Native AOT executable (about 4 MB, plus `libSDL3`, `libwgpu_native`, `libHarfBuzzSharp` and `libaccesskit`). On macOS the publish also makes `Iodine Demo.app`, which notifications need; `--notify-check`, run from inside it (`"out/demo/Iodine Demo.app/Contents/MacOS/Iodine.CSUI.Demo" --notify-check`), shows, replaces and removes notifications. Iodine's own assemblies and the SDL bindings produce no trim or AOT warnings. The six remaining warnings come from Silk.NET's native-library path probing for WebGPU and are harmless when the libraries sit next to the executable.
 
 Three demo flags measure the event loop: `--exit-after N` sits idle and reports the CPU used from second 1 to second N; `--latency N` has another thread post a pointer move every 50 ms and reports the time to wake and to present; `--smoke N` drives every model through the real window, then the gallery, the layout page and the services page, and exits.
 
 ```bash
-dotnet publish samples/Iodine.Demo -c Release -r osx-arm64 -p:PublishAot=true -o out/demo
+dotnet publish samples/Iodine.CSUI.Demo -c Release -r osx-arm64 -p:PublishAot=true -o out/demo
 ```
 
 ```bash
-dotnet test tests/Iodine.Tests -c Release
+dotnet test tests/Iodine.CSUI.Tests -c Release
 ```
 
 ```bash
-dotnet run -c Release --project bench/Iodine.Bench -- run
+dotnet run -c Release --project bench/Iodine.CSUI.Bench -- run
 ```
 
 ```bash
-dotnet run -c Release --project bench/Iodine.Bench -- verify
+dotnet run -c Release --project bench/Iodine.CSUI.Bench -- verify
 ```
 
 ```bash
-dotnet run -c Release --project bench/Iodine.Bench -- screenshot --out docs
+dotnet run -c Release --project bench/Iodine.CSUI.Bench -- screenshot --out docs
 ```
 
 ```bash
-dotnet run -c Release --project bench/Iodine.Bench -- text
+dotnet run -c Release --project bench/Iodine.CSUI.Bench -- text
 ```
 
 ```bash
-dotnet run -c Release --project bench/Iodine.Bench -- timing
+dotnet run -c Release --project bench/Iodine.CSUI.Bench -- timing
 ```
 
 ```bash
-dotnet run -c Release --project bench/Iodine.Bench -- drawing
+dotnet run -c Release --project bench/Iodine.CSUI.Bench -- drawing
 ```
 
 ```bash
-dotnet run -c Release --project bench/Iodine.Bench -- layout
+dotnet run -c Release --project bench/Iodine.CSUI.Bench -- layout
 ```
 
 ```bash
-dotnet run -c Release --project bench/Iodine.Bench -- services
+dotnet run -c Release --project bench/Iodine.CSUI.Bench -- services
 ```
 
 ```bash
-dotnet run -c Release --project bench/Iodine.Bench -- tools
+dotnet run -c Release --project bench/Iodine.CSUI.Bench -- tools
 ```
 
 ```bash
-dotnet run -c Release --project bench/Iodine.Bench -- shell
+dotnet run -c Release --project bench/Iodine.CSUI.Bench -- shell
 ```
 
 - `run` executes the full benchmark and writes `bench-results/results.{md,json}`. It accepts `--iterations N --warmup N --filter text --models gpui,signals --out dir`.
@@ -132,16 +132,22 @@ dotnet run -c Release --project bench/Iodine.Bench -- shell
 
 | Path | Contents |
 |---|---|
-| `src/Iodine.Core` | Geometry, `Style` with a fluent API, gradients and transforms, vector paths (`PathBuilder`, SVG path data, a stroker, the path cache), SVG documents, images (decoding and texture pages), the shared `StyleTable`, the `LayoutTree`, flexbox (with wrapping and aspect ratios) and grid layout (named lines and areas, dense packing, subgrids), text (HarfBuzz shaping, fonts and fallback, Unicode 17 line breaking, graphemes and bidi, wrapping, a glyph rasterizer with LCD sub-pixel coverage, a COLR version 1 painter, mono and colour atlases, the `SlotArena`s and `TextBoundaries`), input events and the `InputEvent` union, the `Scene`, the WebGPU renderer and WGSL shaders, the headless host, the platform layer: SDL3 windows and the event loop (`Platform`, `PlatformWindow`), the AccessKit binding and each window's adapter (its native libraries in `native/accesskit`), and each UI thread's `Dispatcher` (timers, posted work, a synchronization context) with `Easing` curves (cubic Bézier and steps) |
-| `src/Iodine.Signals` | The framework: reactive core (signal, memo, effect, owner, batch, selector), retained `Node`s, the `TextBuilder`, `For`/`Show`, focus and keyboard routing, `TextField`, `TextArea` and `RichTextArea` (undo, input methods, a blinking caret, character formats), timers, `Animated<T>` values, frame callbacks and `Resource<T>`, opacity, transforms and overlays, image, SVG and canvas nodes, scrollbars, eased and flung scrolling, `ScrollIntoView`, `VirtualList<T>` (either way, with `RowState` for values that follow items), contexts, error and loading boundaries, state styles, style transitions, focus rings, actions and keymaps, drag and drop, theme tokens, the accessibility tree, idle trim, the inspector, DevTools, hot reload, and `SignalWindow` |
-| `src/Iodine.Testing` | `TestWindow`: drives a `SignalWindow` on a host with no GPU, finding nodes by role and name, with pointer, keyboard and accessibility input and manual time |
+| `src/Iodine.CSUI.Core` | Geometry, `Style` with a fluent API, gradients and transforms, vector paths (`PathBuilder`, SVG path data, a stroker, the path cache), SVG documents, images (decoding and texture pages), the shared `StyleTable`, the `LayoutTree`, flexbox (with wrapping and aspect ratios) and grid layout (named lines and areas, dense packing, subgrids), text (HarfBuzz shaping, fonts and fallback, Unicode 17 line breaking, graphemes and bidi, wrapping, a glyph rasterizer with LCD sub-pixel coverage, a COLR version 1 painter, mono and colour atlases, the `SlotArena`s and `TextBoundaries`), input events and the `InputEvent` union, the `Scene`, the WebGPU renderer and WGSL shaders, the headless host, the platform layer: SDL3 windows and the event loop (`Platform`, `PlatformWindow`), the AccessKit binding and each window's adapter (its native libraries in `native/accesskit`), and each UI thread's `Dispatcher` (timers, posted work, a synchronization context) with `Easing` curves (cubic Bézier and steps) |
+| `src/Iodine.CSUI` | The framework: reactive core (signal, memo, effect, owner, batch, selector), retained `Node`s, the `TextBuilder`, `For`/`Show`, focus and keyboard routing, `TextField`, `TextArea` and `RichTextArea` (undo, input methods, a blinking caret, character formats), timers, `Animated<T>` values, frame callbacks and `Resource<T>`, opacity, transforms and overlays, image, SVG and canvas nodes, scrollbars, eased and flung scrolling, `ScrollIntoView`, `VirtualList<T>` (either way, with `RowState` for values that follow items), contexts, error and loading boundaries, state styles, style transitions, focus rings, actions and keymaps, drag and drop, theme tokens, the accessibility tree, idle trim, the inspector, DevTools, hot reload, and `SignalWindow` |
+| `src/Iodine.CSUI.Testing` | `TestWindow`: drives a `SignalWindow` on a host with no GPU, finding nodes by role and name, with pointer, keyboard and accessibility input and manual time |
 | `src/Shared` | `UnionPolyfill.cs`: the union attribute and interface for .NET 10 builds |
-| `samples/Iodine.Apps` | The table app and colour grid for each model, the signals contact form, the drawing gallery, the layout page and the services page |
-| `samples/Iodine.Demo` | Interactive window |
+| `samples/Iodine.CSUI.Apps` | The table app and colour grid for each model, the signals contact form, the drawing gallery, the layout page and the services page |
+| `samples/Iodine.CSUI.Demo` | Interactive window |
 | `.github/workflows` | CI: build, tests and Native AOT on macOS, Linux and Windows |
-| `tests/Iodine.Tests` | Unicode conformance, typography, reactive-core, node store, text, retained-scene, trim, focus, text-field, rich text, colour font, sub-pixel text, drawing, layout, virtual-list, services, accessibility and testing-package tests, the zero-allocation gate, leak checks, and the boxing watchlist |
-| `bench/Iodine.Gpui` | Frozen: the GPUI port (`App`, `Entity<T>`, `Context<T>`, the `Window` frame pipeline, elements, view caching), kept as the benchmark baseline |
-| `bench/Iodine.Bench` | Benchmark, pixel verification and screenshots |
+| `tests/Iodine.CSUI.Tests` | Unicode conformance, typography, reactive-core, node store, text, retained-scene, trim, focus, text-field, rich text, colour font, sub-pixel text, drawing, layout, virtual-list, services, accessibility and testing-package tests, the zero-allocation gate, leak checks, and the boxing watchlist |
+| `bench/Iodine.CSUI.Gpui` | Frozen: the GPUI port (`App`, `Entity<T>`, `Context<T>`, the `Window` frame pipeline, elements, view caching), kept as the benchmark baseline |
+| `bench/Iodine.CSUI.Bench` | Benchmark, pixel verification and screenshots |
+
+**Packages and namespaces.** An app references `Iodine.CSUI`, which brings `Iodine.CSUI.Core`, and writes `using Iodine.CSUI;` and `using static Iodine.CSUI.UI;`. Tests add `Iodine.CSUI.Testing`. The names follow the pattern of the other Iodine projects: this framework's own packages are `Iodine.CSUI.*`, and another Iodine product adapted to it is `Iodine.<Product>.CSUI`. The headless primitives will be `Iodine.Headless.CSUI`, beside `Iodine.Headless.Blazor`, and the validation adapter `Iodine.Validation.CSUI`.
+
+> **Decisions for the names**
+> - *Kept: one namespace, `Iodine.CSUI`, for the core and the framework.* No type names clash between the two assemblies, and an app needs one `using`.
+> - *Changed: nothing stays in the bare `Iodine` namespace.* C# looks in a namespace's parents before a file's `using`s, so types in `Iodine` would come before the imports of any code under `Iodine.*`, another Iodine project's included. The rename showed it within this repository: under `Iodine.CSUI`, the samples' constants class `Theme` lost to the framework's `Theme`, and GPUI's `Context<T>` to the framework's context type. The samples' class became `AppTheme`, and the GPUI sample imports GPUI inside its namespace, where imports come first.
 
 ## Shared foundation
 
@@ -223,7 +229,7 @@ public sealed class CounterView : IRender<CounterView>
   - This is glitch-free: nothing sees a half-updated graph. It also stops at memos that recompute to the same value.
 - **Ownership.** Every computation belongs to whatever was running when it was created. Re-running or disposing an owner first disposes everything it created and runs its `OnCleanup`s.
 - **Batching.** `Batch`/`BatchScope` group writes so that effects run once at the end.
-- **From `UI`.** What a component uses is on `UI` as well as `Reactive` (`Signal`, `Memo`, `Effect`, `Batch`, `BatchScope`, `Untrack`, `OnCleanup`, `Root`), so a file with `using static Iodine.Signals.UI` needs nothing else.
+- **From `UI`.** What a component uses is on `UI` as well as `Reactive` (`Signal`, `Memo`, `Effect`, `Batch`, `BatchScope`, `Untrack`, `OnCleanup`, `Root`), so a file with `using static Iodine.CSUI.UI` needs nothing else.
 - **`Selector<TKey>`** is Solid's `createSelector`. `IsSelected(id)` subscribes to a single key, so changing the selection re-runs 2 row effects instead of 1,000.
 - **`For(each, map)`** reconciles a keyed list:
   - It skips the common prefix and suffix and matches the middle by key.
@@ -978,7 +984,7 @@ tree.Focus?.Name                                         // what has focus, as a
 Console.Write(tree.Dump());                              // one line per node: role "name" value states
 ```
 
-**The testing package.** `Iodine.Testing` drives a real `SignalWindow` on a host with no GPU and no OS window. Real text is shaped and laid out; input goes through the same hit testing, focus and keymaps as in an app, and time is manual. Tests find nodes the way a user does, by role and name, so they keep passing when the layout changes:
+**The testing package.** `Iodine.CSUI.Testing` drives a real `SignalWindow` on a host with no GPU and no OS window. Real text is shaped and laid out; input goes through the same hit testing, focus and keymaps as in an app, and time is manual. Tests find nodes the way a user does, by role and name, so they keep passing when the layout changes:
 
 ```csharp
 [Fact]
@@ -1030,7 +1036,7 @@ var tools = window.OpenDevTools();   // or ⌥⌘I; OpenDevTools(host) for a hos
 tools.Select(row);                   // show a node; tools.Pick() picks one in the window
 ```
 
-**Hot reload.** With `dotnet watch` or an IDE applying edits to a running app, each signal window builds its tree again from its root function once new code is in. `Iodine.Signals` declares a `MetadataUpdateHandler`; the runtime calls it from whatever thread applied the edit, and it posts the rebuild to every UI thread's dispatcher, so each window rebuilds on its own thread at its next pass. The rebuild disposes what the root function made, as closing the window does (nodes, bindings, effects, timers and key bindings made inside it), frees the old tree, and runs the root function again. State the app keeps outside the root function, such as signals in its model, keeps its values; focus, hover, scroll offsets and what the root made start again. A screen reader is sent the whole new tree. Under Native AOT nothing is reloaded, and the handler is never called.
+**Hot reload.** With `dotnet watch` or an IDE applying edits to a running app, each signal window builds its tree again from its root function once new code is in. `Iodine.CSUI` declares a `MetadataUpdateHandler`; the runtime calls it from whatever thread applied the edit, and it posts the rebuild to every UI thread's dispatcher, so each window rebuilds on its own thread at its next pass. The rebuild disposes what the root function made, as closing the window does (nodes, bindings, effects, timers and key bindings made inside it), frees the old tree, and runs the root function again. State the app keeps outside the root function, such as signals in its model, keeps its values; focus, hover, scroll offsets and what the root made start again. A screen reader is sent the whole new tree. Under Native AOT nothing is reloaded, and the handler is never called.
 
 ```csharp
 var model = new BoardModel();                         // outside the root function: kept across edits
@@ -1187,7 +1193,7 @@ The table benchmark's rows exercise the same paths. Creating 10,000 rows shapes 
 ## Tests
 
 ```bash
-dotnet test tests/Iodine.Tests -c Release
+dotnet test tests/Iodine.CSUI.Tests -c Release
 ```
 
 - **Zero-allocation gate.** Mounts the signals table (1,000 rows) and the 100×100 grid, warms up, then drives 240 frames of each interaction and fails if a single byte is allocated:
@@ -1296,7 +1302,7 @@ dotnet test tests/Iodine.Tests -c Release
   - **DevTools**, driven as a person would, in a second test window: the tree following the app as it changes, rows opened and walked by arrow keys, a node picked in the app by click and by shortcut, and a row's hover outlining its node. Style edits typed, stepped with ↑ and Shift+↑ and written to the live node, a colour and CSS-style padding among them, a value that doesn't parse refused with a reason, Revert putting all back, and Copy as code giving the edited properties, or with none edited, every one not at its default. Values stepping and writing out as builder calls. The graph keeping sites and run counts only while recording and names always; a node's bindings found with what they read and who reads that; the graph view's boxes and paths for a text bound to a memo of a signal, a re-run flashing and going out; closing DevTools stopping the recording, and closing the app closing DevTools.
   - **Hot reload.** The assembly names its handler where the runtime looks for it; a rebuild runs the root function again on the window's thread, keeps the app's signals and frees the old tree to the node; key bindings made in a component go with it. Checked by hand too: under `dotnet watch`, an edit to the services page's root function ran in the open window.
 - **Text fields.** Typing into a bound field and setting its signal; span reports from an unbound one; grapheme-wise caret moves and deletion; word and line keys with and without Shift; select all, copy, cut and paste through a clipboard; keys a field leaves to its handlers and ancestors; placing the caret, double and triple clicks, Shift-click and dragging past the field's edge; a long line scrolling with the caret; removing a focused field; and freeing every field's records with its window.
-- **Boxing watchlist.** Boxing a struct allocates, and the allocation gate sees only the paths it drives. This test reads the IL of every method in `Iodine.Core` and `Iodine.Signals` and lists each `box` instruction, leaving out those the JIT removes (a box followed by a null test, or by `isinst` and a null test or `unbox.any`). It fails if the list differs from `tests/Iodine.Tests/BoxingAllowlist.txt` in either direction: a new box must be removed or listed with the reason it is fine, and one that went away must be struck off. Today the list has three reasons: `IUnion.Value` (boxing is its contract), a box of a type constrained to `class` (a no-op: binding targets, and actions as they are stored and dispatched), and the non-generic enumerator of `Node.ChildNodes`, a helper for tools and tests.
+- **Boxing watchlist.** Boxing a struct allocates, and the allocation gate sees only the paths it drives. This test reads the IL of every method in `Iodine.CSUI.Core` and `Iodine.CSUI` and lists each `box` instruction, leaving out those the JIT removes (a box followed by a null test, or by `isinst` and a null test or `unbox.any`). It fails if the list differs from `tests/Iodine.CSUI.Tests/BoxingAllowlist.txt` in either direction: a new box must be removed or listed with the reason it is fine, and one that went away must be struck off. Today the list has three reasons: `IUnion.Value` (boxing is its contract), a box of a type constrained to `class` (a no-op: binding targets, and actions as they are stored and dispatched), and the non-generic enumerator of `Node.ChildNodes`, a helper for tools and tests.
 - **Equatable structs.** `EqualityComparer<T>.Default` on a struct without `IEquatable<T>` boxes both sides of every comparison, and every `Signal<T>` compares what it is set to. Every public struct in the framework must implement it; `Style`, `LayoutBox`, the scene primitives and the frame statistics became record structs to do so. The batch scope handle and the `TextBuilder` became `ref struct`s, which also stops them escaping the scope they belong to.
 
 ## Benchmark

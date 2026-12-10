@@ -1,7 +1,6 @@
 #region usings
-using Iodine;
-using Iodine.Signals;
-using static Iodine.Signals.UI;
+using Iodine.CSUI;
+using static Iodine.CSUI.UI;
 #endregion
 
 namespace Docs.GettingStarted;

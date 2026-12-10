@@ -1,0 +1,31 @@
+# Every `box` instruction in Iodine.CSUI.Core and Iodine.CSUI, reviewed. BoxingTests reads the compiled
+# assemblies and fails on any box not listed here, and on any listed one that is gone.
+# A line is "Type::Method box BoxedType", optionally prefixed "net10.0:" or "net11.0:" when it applies on
+# one runtime only. Say after '#' why the box is acceptable.
+
+# IUnion.Value hands the case out as an object: boxing is its contract. Union patterns (`switch`, `is`)
+# call TryGetValue instead and never touch it.
+Iodine.CSUI.InputEvent::get_Value box Iodine.CSUI.CompositionEvent
+Iodine.CSUI.InputEvent::get_Value box Iodine.CSUI.FileDropEvent
+Iodine.CSUI.InputEvent::get_Value box Iodine.CSUI.PointerLeaveEvent
+Iodine.CSUI.InputEvent::get_Value box Iodine.CSUI.WindowFocusEvent
+Iodine.CSUI.InputEvent::get_Value box Iodine.CSUI.KeyDownEvent
+Iodine.CSUI.InputEvent::get_Value box Iodine.CSUI.KeyUpEvent
+Iodine.CSUI.InputEvent::get_Value box Iodine.CSUI.MouseDownEvent
+Iodine.CSUI.InputEvent::get_Value box Iodine.CSUI.MouseMoveEvent
+Iodine.CSUI.InputEvent::get_Value box Iodine.CSUI.MouseUpEvent
+Iodine.CSUI.InputEvent::get_Value box Iodine.CSUI.ScrollWheelEvent
+Iodine.CSUI.InputEvent::get_Value box Iodine.CSUI.TextInputEvent
+Iodine.CSUI.InputEvent::get_Value box Iodine.CSUI.TextDropEvent
+Iodine.CSUI.InputEvent::get_Value box Iodine.CSUI.DropHoverEvent
+
+# TTarget is constrained to `class`: boxing a reference is a no-op the JIT drops.
+Iodine.CSUI.Reactive::Bind box !!0
+# Actions are constrained to `class` too: Bind stores one, DispatchAction passes one on, and a menu item keeps
+# one, as object.
+Iodine.CSUI.Keymap::Bind box !!0
+Iodine.CSUI.SignalWindow::DispatchAction box !!0
+Iodine.CSUI.MenuItem::For box !!0
+
+# Node.ChildNodes is an iterator for tools and tests; only the non-generic IEnumerator.Current boxes.
+Iodine.CSUI.UiStore+<ChildrenOf>d__*::System.Collections.IEnumerator.get_Current box Iodine.CSUI.Node

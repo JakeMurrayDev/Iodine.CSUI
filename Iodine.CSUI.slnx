@@ -1,21 +1,21 @@
 <Solution>
   <Folder Name="/src/">
-    <Project Path="src/Iodine.Core/Iodine.Core.csproj" />
-    <Project Path="src/Iodine.Signals/Iodine.Signals.csproj" />
-    <Project Path="src/Iodine.Testing/Iodine.Testing.csproj" />
+    <Project Path="src/Iodine.CSUI.Core/Iodine.CSUI.Core.csproj" />
+    <Project Path="src/Iodine.CSUI/Iodine.CSUI.csproj" />
+    <Project Path="src/Iodine.CSUI.Testing/Iodine.CSUI.Testing.csproj" />
   </Folder>
   <Folder Name="/samples/">
-    <Project Path="samples/Iodine.Apps/Iodine.Apps.csproj" />
-    <Project Path="samples/Iodine.Demo/Iodine.Demo.csproj" />
+    <Project Path="samples/Iodine.CSUI.Apps/Iodine.CSUI.Apps.csproj" />
+    <Project Path="samples/Iodine.CSUI.Demo/Iodine.CSUI.Demo.csproj" />
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/Iodine.Tests/Iodine.Tests.csproj" />
+    <Project Path="tests/Iodine.CSUI.Tests/Iodine.CSUI.Tests.csproj" />
   </Folder>
   <Folder Name="/bench/">
-    <Project Path="bench/Iodine.Gpui/Iodine.Gpui.csproj" />
-    <Project Path="bench/Iodine.Bench/Iodine.Bench.csproj" />
+    <Project Path="bench/Iodine.CSUI.Gpui/Iodine.CSUI.Gpui.csproj" />
+    <Project Path="bench/Iodine.CSUI.Bench/Iodine.CSUI.Bench.csproj" />
   </Folder>
   <Folder Name="/site/">
-    <Project Path="site/snippets/Iodine.Site.Snippets.csproj" />
+    <Project Path="site/snippets/Iodine.CSUI.Site.Snippets.csproj" />
   </Folder>
 </Solution>

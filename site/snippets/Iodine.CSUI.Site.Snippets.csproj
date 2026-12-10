@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Every piece of C# the documentation site shows lives in this project, inside named #region blocks.
+       site/build.py extracts the regions; building this project proves the snippets still compile against
+       the framework. Directory.Build.props sets net10.0, Nullable, ImplicitUsings and LangVersion. -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Iodine.CSUI/Iodine.CSUI.csproj" />
+    <ProjectReference Include="../../src/Iodine.CSUI.Testing/Iodine.CSUI.Testing.csproj" />
+  </ItemGroup>
+</Project>

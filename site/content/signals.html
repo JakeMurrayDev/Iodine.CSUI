@@ -2,7 +2,7 @@
 
 <p class="lead">A signal is a cell that knows who read it. Every part of the screen that can change (a text, a colour, a list) is a function that read some signals. When one of those signals changes, the functions that read it run again, and nothing else does.</p>
 
-<p>There are three pieces. A <strong>signal</strong> holds a value. A <strong>memo</strong> works a value out from others and keeps it. An <strong>effect</strong> does something with values: prints them, or sets a property on a node. The factories live on <code>UI</code>, which apps usually import with <code>using static Iodine.Signals.UI;</code>, along with everything else on this page a component uses: <code>Batch</code>, <code>BatchScope</code>, <code>Untrack</code>, <code>OnCleanup</code> and <code>Root</code>. The same functions, and a few more for code that drives the graph itself, are on <code>Reactive</code>.</p>
+<p>There are three pieces. A <strong>signal</strong> holds a value. A <strong>memo</strong> works a value out from others and keeps it. An <strong>effect</strong> does something with values: prints them, or sets a property on a node. The factories live on <code>UI</code>, which apps usually import with <code>using static Iodine.CSUI.UI;</code>, along with everything else on this page a component uses: <code>Batch</code>, <code>BatchScope</code>, <code>Untrack</code>, <code>OnCleanup</code> and <code>Root</code>. The same functions, and a few more for code that drives the graph itself, are on <code>Reactive</code>.</p>
 
 <h2>Signals</h2>
 

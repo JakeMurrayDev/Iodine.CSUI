@@ -12,7 +12,7 @@
 
 <h2>A project</h2>
 
-<p>Make a console project next to the repository and reference <code>Iodine.Signals</code>. It brings <code>Iodine.Core</code>, which holds the platform layer, the renderer, layout and text.</p>
+<p>Make a console project next to the repository and reference <code>Iodine.CSUI</code>. It brings <code>Iodine.CSUI.Core</code>, which holds the platform layer, the renderer, layout and text.</p>
 
 <codeblock lang="xml" title="Counter.csproj">
 <Project Sdk="Microsoft.NET.Sdk">
@@ -24,7 +24,7 @@
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../Iodine.CSUI/src/Iodine.Signals/Iodine.Signals.csproj" />
+    <ProjectReference Include="../Iodine.CSUI/src/Iodine.CSUI/Iodine.CSUI.csproj" />
   </ItemGroup>
 </Project>
 </codeblock>
@@ -69,10 +69,10 @@
 
 <h2>The samples</h2>
 
-<p>The repository's demo opens the sample pages. Each is a short file in <code>samples/Iodine.Apps</code> worth reading next to these pages.</p>
+<p>The repository's demo opens the sample pages. Each is a short file in <code>samples/Iodine.CSUI.Apps</code> worth reading next to these pages.</p>
 
 <codeblock lang="shell">
-cd samples/Iodine.Demo
+cd samples/Iodine.CSUI.Demo
 dotnet run -c Release                   # the table of 1,000 rows
 dotnet run -c Release -- --form         # text fields and a text area
 dotnet run -c Release -- --gallery      # drawing

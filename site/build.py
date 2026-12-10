@@ -62,7 +62,7 @@ PAGES = [
     ("shell", "Menus, dialogs and the tray", "Interface",
      "Menu bars, file dialogs, the tray, notifications, and dragging files and text between apps."),
     ("tools", "Accessibility, testing and tools", "Shipping",
-     "The accessibility tree and screen readers, testing with Iodine.Testing, the inspector and memory."),
+     "The accessibility tree and screen readers, testing with Iodine.CSUI.Testing, the inspector and memory."),
     ("performance", "Performance", "Shipping",
      "How interaction frames stay free of allocation, and what the benchmark measures."),
 ]

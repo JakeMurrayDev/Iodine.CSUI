@@ -77,7 +77,7 @@
 
 <h2 id="a-project">A project<a class="anchor" href="#a-project"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
-<p>Make a console project next to the repository and reference <code>Iodine.Signals</code>. It brings <code>Iodine.Core</code>, which holds the platform layer, the renderer, layout and text.</p>
+<p>Make a console project next to the repository and reference <code>Iodine.CSUI</code>. It brings <code>Iodine.CSUI.Core</code>, which holds the platform layer, the renderer, layout and text.</p>
 
 <div class="code"><div class="code-head">Counter.csproj</div><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-xml">&lt;<span class="k">Project</span> <span class="m">Sdk</span>=<span class="s">"Microsoft.NET.Sdk"</span>&gt;
   &lt;<span class="k">PropertyGroup</span>&gt;
@@ -88,7 +88,7 @@
     &lt;<span class="k">LangVersion</span>&gt;latest&lt;/<span class="k">LangVersion</span>&gt;
   &lt;/<span class="k">PropertyGroup</span>&gt;
   &lt;<span class="k">ItemGroup</span>&gt;
-    &lt;<span class="k">ProjectReference</span> <span class="m">Include</span>=<span class="s">"../Iodine.CSUI/src/Iodine.Signals/Iodine.Signals.csproj"</span>/&gt;
+    &lt;<span class="k">ProjectReference</span> <span class="m">Include</span>=<span class="s">"../Iodine.CSUI/src/Iodine.CSUI/Iodine.CSUI.csproj"</span>/&gt;
   &lt;/<span class="k">ItemGroup</span>&gt;
 &lt;/<span class="k">Project</span>&gt;</code></pre></div>
 
@@ -98,9 +98,8 @@
 
 <p>This is the whole program.</p>
 
-<div class="code"><div class="code-head">Program.cs</div><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">using</span> Iodine;
-<span class="k">using</span> Iodine.Signals;
-<span class="k">using</span> <span class="k">static</span> Iodine.Signals.UI;
+<div class="code"><div class="code-head">Program.cs</div><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">using</span> Iodine.CSUI;
+<span class="k">using</span> <span class="k">static</span> Iodine.CSUI.UI;
 
 <span class="k">var</span> text = <span class="t">TextSystem</span>.<span class="f">CreateDefault</span>();
 <span class="k">using</span> <span class="k">var</span> window = <span class="k">new</span> <span class="t">PlatformWindow</span>(<span class="s">"Counter"</span>, <span class="n">480</span>, <span class="n">320</span>, text);
@@ -164,9 +163,9 @@ window.<span class="f">Run</span>();
 
 <h2 id="the-samples">The samples<a class="anchor" href="#the-samples"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
-<p>The repository's demo opens the sample pages. Each is a short file in <code>samples/Iodine.Apps</code> worth reading next to these pages.</p>
+<p>The repository's demo opens the sample pages. Each is a short file in <code>samples/Iodine.CSUI.Apps</code> worth reading next to these pages.</p>
 
-<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-shell"><span class="f">cd</span> samples/Iodine.Demo
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-shell"><span class="f">cd</span> samples/Iodine.CSUI.Demo
 <span class="f">dotnet</span> run <span class="m">-c</span> Release                   # the table of 1,000 rows
 <span class="f">dotnet</span> run <span class="m">-c</span> Release <span class="m">--</span> <span class="m">--form</span>         # text fields and a text area
 <span class="f">dotnet</span> run <span class="m">-c</span> Release <span class="m">--</span> <span class="m">--gallery</span>      # drawing

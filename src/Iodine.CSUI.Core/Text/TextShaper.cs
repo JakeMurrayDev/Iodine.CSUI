@@ -1,0 +1,695 @@
+using System.Runtime.InteropServices;
+
+namespace Iodine.CSUI.Typography;
+
+/// <summary>The font text asks for: a family, a weight and whether italic. The size is given separately.</summary>
+public readonly record struct TextFont(FontFamily Family, FontWeight Weight = FontWeight.Normal, bool Italic = false)
+{
+    public static TextFont Default => new(FontFamily.SystemUI);
+}
+
+/// <summary>
+/// Part of a paragraph shaped in one font and size: the characters from the previous run's end up to
+/// <paramref name="End"/> (the last run takes the rest).
+/// </summary>
+public readonly record struct FontRun(int End, TextFont Font, float Size);
+
+/// <summary>
+/// A glyph of a shaped paragraph. Glyphs come in words (runs between line-break opportunities, all of one
+/// font, script and bidi level), words in logical order, and each word's glyphs in visual order (so an RTL
+/// word's glyphs run right to left through the text). <see cref="X"/> is the pen position in the paragraph
+/// laid out on one line in logical order, which is what wrapping measures; painting rearranges words by line.
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+public record struct ShapedGlyph
+{
+    /// <summary>Pen position (logical px) from the paragraph's start, before the glyph's own offset.</summary>
+    public float X;
+    /// <summary>UTF-16 index of the first character of the glyph's cluster.</summary>
+    public int Cluster;
+    /// <summary>The glyph's offset from the pen, in 1/64 px (y down).</summary>
+    public short Dx, Dy;
+    public ushort Id;
+    /// <summary>The font slot (see <see cref="FontCollection"/>); <see cref="FontCollection.NoFont"/> draws nothing.</summary>
+    public byte Font;
+    /// <summary>Bits 0-6: the bidi level. Bit 7: the first glyph of a word.</summary>
+    public byte Bits;
+
+    public readonly int Level => Bits & 0x7F;
+    public readonly bool StartsWord => (Bits & 0x80) != 0;
+    public readonly bool IsRtl => (Bits & 1) != 0;
+}
+
+/// <summary>What shaping found out about a paragraph.</summary>
+public readonly record struct ShapedParagraph(float Width, byte PrimaryFont, byte BaseLevel, bool HasBidi, bool HasHardBreaks);
+
+/// <summary>
+/// Turns a paragraph into positioned glyphs: bidi levels (UAX #9), line-break opportunities (UAX #14),
+/// script runs, a font for each grapheme cluster (the requested one, the colour emoji font, or a system
+/// fallback), then HarfBuzz on each word. Words are cached by text, font, script and direction, so text
+/// that repeats words, or that changes a little (typing), reshapes only what is new. Belongs to one thread.
+/// </summary>
+public sealed unsafe class TextShaper : IDisposable
+{
+    readonly FontCollection _fonts;
+    readonly IntPtr _buffer = HB.BufferCreate();
+    readonly IntPtr _language;
+    readonly BidiResolver _bidi = new();
+    readonly WordCache _cache = new();
+
+    // Per UTF-16 unit of the paragraph being shaped.
+    byte[] _levels = new byte[256];
+    LineBreakKind[] _breaks = new LineBreakKind[256];
+    byte[] _fontOf = new byte[256];
+    byte[] _scriptOf = new byte[256];
+
+    /// <summary>The glyphs of the last <see cref="Shape"/>; <see cref="GlyphCount"/> of them are valid.</summary>
+    public ShapedGlyph[] Glyphs = new ShapedGlyph[256];
+    public int GlyphCount;
+
+    // The primary font of the last Shape: labels in a row usually share one, and finding it takes two lookups.
+    TextFont _lastFont;
+    float _lastSize = float.NaN;
+    FontFace? _lastFace;
+    byte _lastSlot;
+    static readonly byte s_latin = (byte)UnicodeData.Script(UnicodeData.Props('a'));
+
+    /// <summary>Off in tests, to check <see cref="ShapePlain"/> against the general path.</summary>
+    internal bool PlainPath = true;
+
+    public TextShaper(FontCollection fonts)
+    {
+        _fonts = fonts;
+        var culture = System.Globalization.CultureInfo.CurrentUICulture.Name;
+        _language = HB.Language(string.IsNullOrEmpty(culture) ? "en" : culture);
+    }
+
+    public FontCollection Fonts => _fonts;
+
+    /// <summary>Words held by the cache, and how often a word was found there.</summary>
+    public (int Words, long Hits, long Misses) CacheStats => (_cache.Count, _cache.Hits, _cache.Misses);
+
+    /// <summary>Shape <paramref name="text"/> at <paramref name="size"/> logical px into <see cref="Glyphs"/>.</summary>
+    public ShapedParagraph Shape(ReadOnlySpan<char> text, in TextFont font, float size, TextDirection direction = TextDirection.Auto)
+    {
+        int n = text.Length;
+        FontFace primaryFace;
+        byte primary;
+        if (_lastFace != null && font == _lastFont && size == _lastSize) { primaryFace = _lastFace; primary = _lastSlot; }
+        else
+        {
+            primaryFace = _fonts.FaceFor(font.Family, font.Weight, font.Italic);
+            primary = _fonts.SlotFor(primaryFace, (int)font.Weight, size);
+            (_lastFace, _lastFont, _lastSize, _lastSlot) = (primaryFace, font, size, primary);
+        }
+        GlyphCount = 0;
+        if (n == 0) return new ShapedParagraph(0, primary, direction == TextDirection.RightToLeft ? (byte)1 : (byte)0, false, false);
+        if (_levels.Length < n) GrowScratch(n);
+
+        // Most labels are printable ASCII in the primary font: that text needs no itemizing and no bidi.
+        bool ascii = PrintableAscii(text, primaryFace, out bool letters, out bool plain);
+        if (plain && PlainPath && direction != TextDirection.RightToLeft) return ShapePlain(text, primary, letters, size);
+
+        bool bidi = direction == TextDirection.RightToLeft || (!ascii && BidiResolver.NeedsResolving(text));
+        byte baseLevel = Levels(text, direction, bidi);
+
+        LineBreaker.Compute(text, _breaks);
+        bool hardBreaks;
+        if (ascii)
+        {
+            // What Itemize works out for such text, in one fill: every character in the primary font, and Latin
+            // throughout if there is a letter (the others are Common and join it), Common otherwise.
+            _fontOf.AsSpan(0, n).Fill(primary);
+            _scriptOf.AsSpan(0, n).Fill(letters ? s_latin : (byte)UnicodeData.CommonScript);
+            hardBreaks = false;
+        }
+        else hardBreaks = Itemize(text, primaryFace, primary, (int)font.Weight, size);
+
+        // Shape word by word. A word ends at a break opportunity or where the font, script or level changes.
+        float pen = 0;
+        int w = 0;
+        while (w < n)
+        {
+            byte slot = _fontOf[w], script = _scriptOf[w], level = _levels[w];
+            int end = w + 1;
+            while (end < n && _breaks[end] == LineBreakKind.None && _fontOf[end] == slot && _scriptOf[end] == script && _levels[end] == level) end++;
+            pen = AddWord(text, w, end, slot, script, level, size, pen);
+            w = end;
+        }
+        return new ShapedParagraph(pen, primary, baseLevel, bidi, hardBreaks);
+    }
+
+    /// <summary>
+    /// Shape <paramref name="text"/> in several fonts and sizes into <see cref="Glyphs"/>: <paramref name="runs"/>
+    /// cover it in order. Each run's words are shaped in its font and size, and a word that runs on past a run's
+    /// end is shaped in parts, without kerning or ligatures across the join. A line still breaks only where the
+    /// text allows it: the parts of a word stay one word, except right-to-left ones, which are drawn as words
+    /// of their own and so may break between them. The paragraph's primary font is the first run's.
+    /// </summary>
+    public ShapedParagraph Shape(ReadOnlySpan<char> text, ReadOnlySpan<FontRun> runs, TextDirection direction = TextDirection.Auto)
+    {
+        if (runs.IsEmpty) throw new ArgumentException("At least one run is needed.", nameof(runs));
+        if (runs.Length == 1) return Shape(text, runs[0].Font, runs[0].Size, direction);
+        int n = text.Length;
+        var head = runs[0].Font;
+        byte primary = _fonts.SlotFor(_fonts.FaceFor(head.Family, head.Weight, head.Italic), (int)head.Weight, runs[0].Size);
+        GlyphCount = 0;
+        if (n == 0) return new ShapedParagraph(0, primary, direction == TextDirection.RightToLeft ? (byte)1 : (byte)0, false, false);
+        if (_levels.Length < n) GrowScratch(n);
+        bool bidi = direction == TextDirection.RightToLeft || BidiResolver.NeedsResolving(text);
+        byte baseLevel = Levels(text, direction, bidi);
+        LineBreaker.Compute(text, _breaks);
+
+        var state = ItemizeState.Start;
+        for (int r = 0, start = 0; r < runs.Length && start < n; r++)
+        {
+            int end = r == runs.Length - 1 ? n : Math.Min(runs[r].End, n);
+            if (end <= start) continue;
+            var f = runs[r].Font;
+            var face = _fonts.FaceFor(f.Family, f.Weight, f.Italic);
+            Itemize(text, start, end, face, _fonts.SlotFor(face, (int)f.Weight, runs[r].Size), (int)f.Weight, runs[r].Size, ref state);
+            start = end;
+        }
+
+        float pen = 0;
+        int w = 0, run = 0, runStart = 0;
+        while (w < n)
+        {
+            while (run < runs.Length - 1 && runs[run].End <= w) runStart = runs[run++].End;
+            int runEnd = run == runs.Length - 1 ? n : runs[run].End;
+            byte slot = _fontOf[w], script = _scriptOf[w], level = _levels[w];
+            int end = w + 1;
+            while (end < runEnd && _breaks[end] == LineBreakKind.None && _fontOf[end] == slot && _scriptOf[end] == script && _levels[end] == level) end++;
+            // A word cut only by a run's start goes on: no break opportunity there.
+            bool joins = w == runStart && w > 0 && _breaks[w] == LineBreakKind.None && (level & 1) == 0 && _levels[w - 1] == level;
+            pen = AddWord(text, w, end, slot, script, level, runs[run].Size, pen, !joins);
+            w = end;
+        }
+        return new ShapedParagraph(pen, primary, baseLevel, bidi, state.HardBreaks);
+    }
+
+    /// <summary>
+    /// Bidi levels, paragraph by paragraph (a paragraph ends after a paragraph separator), when
+    /// <paramref name="resolve"/>; otherwise all left to right. Returns the first paragraph's level.
+    /// </summary>
+    byte Levels(ReadOnlySpan<char> text, TextDirection direction, bool resolve)
+    {
+        int n = text.Length;
+        if (!resolve)
+        {
+            _levels.AsSpan(0, n).Clear();
+            return 0;
+        }
+        byte baseLevel = 0;
+        int start = 0;
+        for (int i = 0; i < n; i++)
+        {
+            if (!IsParagraphSeparator(text[i]) || (text[i] == '\r' && i + 1 < n && text[i + 1] == '\n')) continue;
+            byte level = _bidi.Resolve(text[start..(i + 1)], direction, _levels.AsSpan(start));
+            if (start == 0) baseLevel = level;
+            start = i + 1;
+        }
+        if (start < n)
+        {
+            byte level = _bidi.Resolve(text[start..], direction, _levels.AsSpan(start));
+            if (start == 0) baseLevel = level;
+        }
+        return baseLevel;
+    }
+
+    void GrowScratch(int n)
+    {
+        int size = (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)n);
+        _levels = new byte[size];
+        _breaks = new LineBreakKind[size];
+        _fontOf = new byte[size];
+        _scriptOf = new byte[size];
+    }
+
+    /// <summary>Whether a paragraph ends after <paramref name="i"/>: a paragraph separator, but not a CR followed by LF.</summary>
+    public static bool EndsParagraph(ReadOnlySpan<char> text, int i) =>
+        IsParagraphSeparator(text[i]) && !(text[i] == '\r' && i + 1 < text.Length && text[i + 1] == '\n');
+
+    public static bool IsParagraphSeparator(char c) => c is '\n' or '\r' or '\u001C' or '\u001D' or '\u001E' or '\u0085' or '\u2029';
+    static bool IsControl(int cp) => cp < 0x20 || (cp >= 0x7F && cp < 0xA0) || cp is 0x2028 or 0x2029;
+
+    /// <summary>Default-ignorable code points: drawn as nothing, so a font need not have them.</summary>
+    static bool IsIgnorable(int cp) =>
+        cp is 0x200B or 0x200C or 0x200D or 0x2060 or 0xFEFF or 0x00AD
+        || (cp >= 0xFE00 && cp <= 0xFE0F) || (cp >= 0xE0000 && cp <= 0xE0FFF) || (cp >= 0x2061 && cp <= 0x2064);
+
+    /// <summary>
+    /// A font slot and a script for every grapheme cluster. Returns whether there is a hard line break.
+    /// Each paragraph starts afresh (its Common characters join its own first script, and the fallback font
+    /// last used is forgotten), so a paragraph shapes the same whatever comes before it, and an edit need
+    /// reshape only the paragraphs it touches.
+    /// </summary>
+    bool Itemize(ReadOnlySpan<char> text, FontFace primaryFace, byte primary, int weight, float size)
+    {
+        var state = ItemizeState.Start;
+        Itemize(text, 0, text.Length, primaryFace, primary, weight, size, ref state);
+        return state.HardBreaks;
+    }
+
+    /// <summary>Where itemizing has got to, carried from one font run to the next.</summary>
+    struct ItemizeState
+    {
+        public int LastScript;     // the script Common clusters join; -1 before the paragraph has one
+        public int Paragraph;      // where the current paragraph starts
+        public int PendingCommon;  // the paragraph's leading Common clusters end here, waiting for its first real script
+        public bool HardBreaks;
+
+        public static ItemizeState Start => new() { LastScript = -1 };
+    }
+
+    /// <summary>Characters [<paramref name="from"/>, <paramref name="to"/>) of the paragraph, in one font run.</summary>
+    void Itemize(ReadOnlySpan<char> text, int from, int to, FontFace primaryFace, byte primary, int weight, float size, ref ItemizeState st)
+    {
+        text = text[..to];   // so the loop's bound is the span's length, and its reads need no bounds checks
+        int n = text.Length;
+        bool hardBreaks = st.HardBreaks;
+        FontFace? fallback = null;
+        byte fallbackSlot = primary;
+        int lastScript = st.LastScript, paragraph = st.Paragraph, pendingCommon = st.PendingCommon;
+        for (int i = from; i < n;)
+        {
+            if (i > 0 && EndsParagraph(text, i - 1))
+            {
+                fallback = null;
+                fallbackSlot = primary;
+                lastScript = -1;
+                paragraph = pendingCommon = i;
+            }
+            char c = text[i];
+            int end, script;
+            byte slot;
+            if (c < 0x80 && (i + 1 == n || text[i + 1] < 0x300) && !IsControl(c))
+            {
+                // ASCII without combining marks: one-character clusters, Latin or Common.
+                end = i + 1;
+                script = (uint)((c | 0x20) - 'a') <= 'z' - 'a' ? s_latin : UnicodeData.CommonScript;
+                slot = primaryFace.Covers(c) ? primary : FontForCluster(text[i..end], c, primaryFace, primary, ref fallback, ref fallbackSlot, weight, size);
+            }
+            else
+            {
+                end = Graphemes.Next(text, i);
+                int cp = UnicodeData.CodePointAt(text, i, out _);
+                if (IsControl(cp))
+                {
+                    slot = FontCollection.NoFont;
+                    if (UnicodeData.LineBreak(UnicodeData.Props(cp)) is LineBreakClass.BK or LineBreakClass.CR or LineBreakClass.LF or LineBreakClass.NL)
+                        hardBreaks = true;
+                }
+                else slot = FontForCluster(text[i..end], cp, primaryFace, primary, ref fallback, ref fallbackSlot, weight, size);
+                script = ClusterScript(text[i..end]);
+            }
+
+            if (script == UnicodeData.CommonScript || script == UnicodeData.InheritedScript)
+            {
+                if (lastScript < 0) { pendingCommon = end; script = UnicodeData.CommonScript; }
+                else script = lastScript;
+            }
+            else
+            {
+                if (lastScript < 0 && pendingCommon > paragraph) _scriptOf.AsSpan(paragraph, pendingCommon - paragraph).Fill((byte)script);
+                lastScript = script;
+            }
+            if (end == i + 1)
+            {
+                // Most clusters are one character: Fill's call and checks cost more than the store.
+                _fontOf[i] = slot;
+                _scriptOf[i] = (byte)script;
+            }
+            else
+            {
+                _fontOf.AsSpan(i, end - i).Fill(slot);
+                _scriptOf.AsSpan(i, end - i).Fill((byte)script);
+            }
+            i = end;
+        }
+        (st.LastScript, st.Paragraph, st.PendingCommon, st.HardBreaks) = (lastScript, paragraph, pendingCommon, hardBreaks);
+    }
+
+    /// <summary>
+    /// Whether the text is printable ASCII (no controls, no line breaks) that <paramref name="face"/> has every
+    /// character of; and whether it is also "plain": letters, digits, spaces and <c>. , : ;</c> only.
+    /// </summary>
+    static bool PrintableAscii(ReadOnlySpan<char> text, FontFace face, out bool letters, out bool plain)
+    {
+        letters = false;
+        plain = true;
+        bool covered = face.CoversPrintableAscii;
+        foreach (char c in text)
+        {
+            if (c < 0x20 || c > 0x7E || (!covered && !face.Covers(c))) { plain = false; return false; }
+            bool letter = (uint)((c | 0x20) - 'a') <= 'z' - 'a';
+            letters |= letter;
+            plain &= letter || char.IsAsciiDigit(c) || c is ' ' or '.' or ',' or ':' or ';';
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Plain text (see <see cref="PrintableAscii"/>) in one pass: one font, one script, left to right, and words that
+    /// end where <see cref="LineBreaker"/>'s plain-text rule allows a break, so nothing per character is kept.
+    /// </summary>
+    ShapedParagraph ShapePlain(ReadOnlySpan<char> text, byte primary, bool letters, float size)
+    {
+        byte script = letters ? s_latin : (byte)UnicodeData.CommonScript;
+        float pen = 0;
+        int w = 0;
+        for (int i = 1; i < text.Length; i++)
+        {
+            if (text[i - 1] != ' ') continue;
+            char c = text[i];
+            if (c is not (' ' or '.' or ',' or ':' or ';') || (c != ' ' && i + 1 < text.Length && char.IsAsciiDigit(text[i + 1])))
+            {
+                pen = AddWord(text, w, i, primary, script, 0, size, pen);
+                w = i;
+            }
+        }
+        pen = AddWord(text, w, text.Length, primary, script, 0, size, pen);
+        return new ShapedParagraph(pen, primary, 0, false, false);
+    }
+
+    static int ClusterScript(ReadOnlySpan<char> cluster)
+    {
+        for (int i = 0; i < cluster.Length;)
+        {
+            int cp = UnicodeData.CodePointAt(cluster, i, out int len);
+            int s = UnicodeData.Script(UnicodeData.Props(cp));
+            if (s != UnicodeData.CommonScript && s != UnicodeData.InheritedScript) return s;
+            i += len;
+        }
+        return UnicodeData.CommonScript;
+    }
+
+    byte FontForCluster(ReadOnlySpan<char> cluster, int cp, FontFace primaryFace, byte primary,
+        ref FontFace? fallback, ref byte fallbackSlot, int weight, float size)
+    {
+        bool emoji = WantsEmoji(cluster, cp);
+        if (emoji && _fonts.Emoji is { } e && e.Covers(cp)) return _fonts.SlotFor(e, weight, size);
+        if (Covers(primaryFace, cluster)) return primary;
+        if (fallback != null && Covers(fallback, cluster)) return fallbackSlot;
+        var face = _fonts.Fallback(primaryFace, cluster, cp, emoji, weight);
+        if (face == null) return primary;   // nothing has it: the primary font's missing-glyph box
+        fallback = face;
+        fallbackSlot = _fonts.SlotFor(face, weight, size);
+        return fallbackSlot;
+    }
+
+    static bool Covers(FontFace face, ReadOnlySpan<char> cluster)
+    {
+        for (int i = 0; i < cluster.Length;)
+        {
+            int cp = UnicodeData.CodePointAt(cluster, i, out int len);
+            if (!IsIgnorable(cp) && !face.Covers(cp)) return false;
+            i += len;
+        }
+        return true;
+    }
+
+    /// <summary>Whether a cluster asks to be a colour emoji: VS16, or emoji presentation by default and no VS15.</summary>
+    static bool WantsEmoji(ReadOnlySpan<char> cluster, int cp)
+    {
+        bool text = false;
+        foreach (char c in cluster)
+        {
+            if (c == '️') return true;
+            if (c == '︎') text = true;
+        }
+        return !text && UnicodeData.IsEmojiPresentation(UnicodeData.Props(cp));
+    }
+
+    // ---------------------------------------------------------------- words
+
+    float AddWord(ReadOnlySpan<char> text, int start, int end, byte slot, byte script, byte level, float size, float pen, bool startsWord = true)
+    {
+        if (slot == FontCollection.NoFont) return AddControls(text, start, end, level, size, pen, startsWord);
+        var instance = _fonts.Slots[slot];
+        var word = text[start..end];
+        bool rtl = (level & 1) != 0;
+        int entry = _cache.Find(word, slot, script, rtl);
+        if (entry < 0) entry = ShapeWord(word, instance, slot, script, rtl);
+        float scale = instance.Scale(size);
+        var glyphs = _cache.GlyphsOf(entry);
+        if (GlyphCount + glyphs.Length > Glyphs.Length)
+            Array.Resize(ref Glyphs, (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)(GlyphCount + glyphs.Length)));
+        int units = 0;
+        byte bits = startsWord ? (byte)(level | 0x80) : level;
+        float offsetScale = scale * 64f;
+        for (int g = 0; g < glyphs.Length; g++)
+        {
+            ref readonly var cg = ref glyphs[g];
+            ref var o = ref Glyphs[GlyphCount++];
+            o.X = pen + units * scale;
+            o.Cluster = start + cg.Cluster;
+            o.Dx = cg.Dx == 0 ? (short)0 : ClampShort(cg.Dx * offsetScale);
+            o.Dy = cg.Dy == 0 ? (short)0 : ClampShort(-cg.Dy * offsetScale);
+            o.Id = cg.Id;
+            o.Font = slot;
+            o.Bits = bits;
+            bits = level;
+            units += cg.Advance;
+        }
+        return pen + units * scale;
+    }
+
+    static short ClampShort(float v) => (short)Math.Clamp(MathF.Round(v), short.MinValue, short.MaxValue);
+
+    /// <summary>Control characters draw nothing; a tab advances by four spaces.</summary>
+    float AddControls(ReadOnlySpan<char> text, int start, int end, byte level, float size, float pen, bool startsWord = true)
+    {
+        if (GlyphCount + (end - start) > Glyphs.Length)
+            Array.Resize(ref Glyphs, (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)(GlyphCount + end - start)));
+        byte bits = startsWord ? (byte)(level | 0x80) : level;
+        for (int i = start; i < end; i++)
+        {
+            ref var o = ref Glyphs[GlyphCount++];
+            o = default;
+            o.X = pen;
+            o.Cluster = i;
+            o.Font = FontCollection.NoFont;
+            o.Bits = bits;
+            bits = level;
+            if (text[i] == '\t') pen += size * 4 * 0.27f;
+        }
+        return pen;
+    }
+
+    int ShapeWord(ReadOnlySpan<char> word, FontInstance instance, byte slot, byte script, bool rtl)
+    {
+        HB.BufferClearContents(_buffer);
+        fixed (char* p = word) HB.BufferAddUtf16(_buffer, p, word.Length, 0, word.Length);
+        HB.BufferSetDirection(_buffer, rtl ? HB.DirectionRtl : HB.DirectionLtr);
+        HB.BufferSetScript(_buffer, UnicodeData.ScriptTag(script));
+        HB.BufferSetLanguage(_buffer, _language);
+        HB.Shape(instance.Font, _buffer, null, 0);
+        var infos = HB.BufferGetGlyphInfos(_buffer, out uint count);
+        var positions = HB.BufferGetGlyphPositions(_buffer, out _);
+        return _cache.Add(word, slot, script, rtl, new ReadOnlySpan<HB.GlyphInfo>(infos, (int)count), new ReadOnlySpan<HB.GlyphPosition>(positions, (int)count));
+    }
+
+    public void Dispose()
+    {
+        HB.BufferDestroy(_buffer);
+        _cache.Dispose();
+    }
+}
+
+/// <summary>
+/// Shaped words, found by their text, font slot, script and direction without allocating: an open hash
+/// table over flat arrays of characters and glyphs (in font units, so a word serves every size its font
+/// instance is drawn at). When it fills up, it empties and refills from what is shaped next.
+/// <para>The arrays are native memory. They hold no references, and text that keeps bringing new words
+/// (a counter, a clock) grows them now and then: growing native memory leaves no garbage for the GC.</para>
+/// </summary>
+internal sealed unsafe class WordCache : IDisposable
+{
+    public struct Glyph
+    {
+        public int Cluster;      // offset in the word (a word too long to cache can pass 65535)
+        public int Advance;      // font units
+        public short Dx, Dy;     // font units (y up)
+        public ushort Id;
+    }
+
+    struct Entry
+    {
+        public int Hash, Next;
+        public int CharStart, GlyphStart;
+        public ushort CharLength, GlyphCount;
+        public byte Slot, Script;
+        public bool Rtl;
+    }
+
+    const int MaxWordLength = 256;
+    const int MaxEntries = 1 << 15;
+    const int MaxChars = 1 << 19;
+    const int MaxGlyphs = 1 << 18;   // 16 bytes each: at most 4 MB
+
+    NativeArray<char> _chars = new(4096);
+    NativeArray<Glyph> _glyphs = new(4096);
+    NativeArray<Entry> _entries = new(256);
+    NativeArray<int> _buckets = new(512, clear: true);   // entry index + 1 (0: empty)
+    int _charTop, _glyphTop, _count;
+    public long Hits, Misses;
+
+    public int Count => _count;
+
+    /// <summary>Bytes of native memory the cache holds.</summary>
+    public long ReservedBytes => _chars.Bytes + _glyphs.Bytes + _entries.Bytes + _buckets.Bytes;
+
+    static int HashOf(ReadOnlySpan<char> word, byte slot, byte script, bool rtl) =>
+        string.GetHashCode(word) ^ (slot << 8 | script << 16 | (rtl ? 1 << 24 : 0)) * 16777619;
+
+    public int Find(ReadOnlySpan<char> word, byte slot, byte script, bool rtl)
+    {
+        if (word.Length > MaxWordLength) { Misses++; return -1; }
+        int hash = HashOf(word, slot, script, rtl);
+        var entries = _entries.Span;
+        var chars = _chars.Span;
+        for (int e = _buckets.Span[hash & (_buckets.Length - 1)] - 1; e >= 0; e = entries[e].Next - 1)
+        {
+            ref readonly var x = ref entries[e];
+            if (x.Hash == hash && x.Slot == slot && x.Script == script && x.Rtl == rtl
+                && word.SequenceEqual(chars.Slice(x.CharStart, x.CharLength)))
+            {
+                Hits++;
+                return e;
+            }
+        }
+        Misses++;
+        return -1;
+    }
+
+    public ReadOnlySpan<Glyph> GlyphsOf(int entry)
+    {
+        if (entry < 0) return _scratch.AsSpan(0, _scratchCount);
+        ref readonly var x = ref _entries.Span[entry];
+        return _glyphs.Span.Slice(x.GlyphStart, x.GlyphCount);
+    }
+
+    // A word too long to cache is shaped into here and used once.
+    Glyph[] _scratch = new Glyph[256];
+    int _scratchCount;
+
+    public int Add(ReadOnlySpan<char> word, byte slot, byte script, bool rtl, ReadOnlySpan<HB.GlyphInfo> infos, ReadOnlySpan<HB.GlyphPosition> positions)
+    {
+        int n = infos.Length;
+        Span<Glyph> dst;
+        bool cache = word.Length <= MaxWordLength && n <= ushort.MaxValue;
+        if (cache && (_count == MaxEntries || _charTop + word.Length > MaxChars || _glyphTop + n > MaxGlyphs)) Clear();
+        if (cache)
+        {
+            if (_charTop + word.Length > _chars.Length) _chars.Grow(Math.Max(_chars.Length * 2, _charTop + word.Length));
+            if (_glyphTop + n > _glyphs.Length) _glyphs.Grow(Math.Max(_glyphs.Length * 2, _glyphTop + n));
+            dst = _glyphs.Span.Slice(_glyphTop, n);
+        }
+        else
+        {
+            if (_scratch.Length < n) _scratch = new Glyph[(int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)n)];
+            dst = _scratch.AsSpan(0, n);
+            _scratchCount = n;
+        }
+        for (int i = 0; i < n; i++)
+        {
+            dst[i] = new Glyph
+            {
+                Id = (ushort)infos[i].Codepoint,
+                Cluster = (int)infos[i].Cluster,
+                Advance = positions[i].XAdvance,
+                Dx = (short)positions[i].XOffset,
+                Dy = (short)positions[i].YOffset,
+            };
+        }
+        if (!cache) return -1;
+
+        if (_count == _entries.Length) _entries.Grow(_count * 2);
+        if (_count * 2 > _buckets.Length) Rehash(_buckets.Length * 2);
+        int hash = HashOf(word, slot, script, rtl);
+        int e = _count++;
+        word.CopyTo(_chars.Span.Slice(_charTop));
+        ref int bucket = ref _buckets.Span[hash & (_buckets.Length - 1)];
+        _entries.Span[e] = new Entry
+        {
+            Hash = hash, Next = bucket, CharStart = _charTop, CharLength = (ushort)word.Length,
+            GlyphStart = _glyphTop, GlyphCount = (ushort)n, Slot = slot, Script = script, Rtl = rtl,
+        };
+        bucket = e + 1;
+        _charTop += word.Length;
+        _glyphTop += n;
+        return e;
+    }
+
+    void Rehash(int size)
+    {
+        _buckets.Grow(size);
+        var buckets = _buckets.Span;
+        buckets.Clear();
+        var entries = _entries.Span;
+        for (int e = 0; e < _count; e++)
+        {
+            ref var x = ref entries[e];
+            ref int bucket = ref buckets[x.Hash & (size - 1)];
+            x.Next = bucket;
+            bucket = e + 1;
+        }
+    }
+
+    public void Clear()
+    {
+        _count = 0;
+        _charTop = 0;
+        _glyphTop = 0;
+        _buckets.Span.Clear();
+    }
+
+    ~WordCache() => Free();
+
+    public void Dispose()
+    {
+        Free();
+        GC.SuppressFinalize(this);
+    }
+
+    void Free()
+    {
+        _chars.Free();
+        _glyphs.Free();
+        _entries.Free();
+        _buckets.Free();
+    }
+}
+
+/// <summary>An array of unmanaged values in native memory: grows in place where it can, and is freed by its owner.</summary>
+internal unsafe struct NativeArray<T> where T : unmanaged
+{
+    T* _items;
+    public int Length { get; private set; }
+
+    public NativeArray(int length, bool clear = false)
+    {
+        _items = (T*)(clear ? NativeMemory.AllocZeroed((nuint)length, (nuint)sizeof(T)) : NativeMemory.Alloc((nuint)length, (nuint)sizeof(T)));
+        Length = length;
+    }
+
+    public readonly Span<T> Span => new(_items, Length);
+    public readonly long Bytes => (long)Length * sizeof(T);
+
+    /// <summary>Make room for <paramref name="length"/> values, keeping those there (new ones are undefined).</summary>
+    public void Grow(int length)
+    {
+        if (length <= Length) return;
+        _items = (T*)NativeMemory.Realloc(_items, (nuint)length * (nuint)sizeof(T));
+        Length = length;
+    }
+
+    public void Free()
+    {
+        if (_items == null) return;
+        NativeMemory.Free(_items);
+        _items = null;
+        Length = 0;
+    }
+}
