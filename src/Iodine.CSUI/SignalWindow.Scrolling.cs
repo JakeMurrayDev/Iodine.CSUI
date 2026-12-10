@@ -60,7 +60,7 @@ public sealed partial class SignalWindow
     readonly (long T, Point P)[] _dragSamples = new (long, Point)[8];
     int _dragSampleCount;
 
-    readonly List<(Node Node, ScrollAlign Align, bool Animate)> _scrollRequests = new();
+    readonly List<(Node Node, ScrollAlign Align, bool Animate, bool ByUser)> _scrollRequests = new();
     ScrollMotion? _motionField;
     ScrollMotion _motion => _motionField ??= new ScrollMotion(this);
 
@@ -105,7 +105,7 @@ public sealed partial class SignalWindow
     /// <summary>Draw a scroll view's thumbs over its content, inside its border, as quads a fade restyles.</summary>
     void PaintBars(int id, in Style st, Bounds b, Bounds mask, float scale)
     {
-        if (!_scrollbars) return;
+        if (!_scrollbars || _store.HasOwnScrollbars(id)) return;
         var tree = _store.Tree;
         var content = tree.ContentSize(id);
         ref readonly var box = ref tree.Box(id);
@@ -212,6 +212,8 @@ public sealed partial class SignalWindow
     /// <summary>The view scrolled: show its bars for a while.</summary>
     void ShowBars(int id)
     {
+        // Bars that are never drawn would be made here and dropped by the next paint, on every scroll.
+        if (!_scrollbars || _store.HasOwnScrollbars(id)) return;
         if (!_bars.TryGetValue(id, out var bar)) bar = BarOf(id);
         bar.ActiveUntil = Now + Ticks(ScrollbarLinger.TotalSeconds);
     }
@@ -308,8 +310,11 @@ public sealed partial class SignalWindow
         return new Point(Math.Clamp(s.X, 0, MathF.Max(0, content.Width - box.Width)), Math.Clamp(s.Y, 0, MathF.Max(0, content.Height - box.Height)));
     }
 
-    /// <summary>Set a view's offset; returns whether it moved. Moving shows its bars and repaints.</summary>
-    internal bool SetScroll(int id, Point s)
+    /// <summary>
+    /// Set a view's offset; returns whether it moved. Moving shows its bars and repaints. <paramref name="byUser"/>: input
+    /// moved it (wheel, drag, keys, its bars, focus moving by key), not code; a <see cref="ScrollState"/> says so.
+    /// </summary>
+    internal bool SetScroll(int id, Point s, bool byUser = true)
     {
         ref var cur = ref _store.ScrollRef(id);
         if (cur == s) return false;
@@ -317,6 +322,7 @@ public sealed partial class SignalWindow
         _store.Tree.MarkMoved(id, MoveMarks.Scrolled);
         _repaint = true;
         ShowBars(id);
+        _store.ScrollMoved(id, byUser);
         return true;
     }
 
@@ -358,6 +364,57 @@ public sealed partial class SignalWindow
                 _motion.GlideTo(n, to, WheelGlideSeconds);
                 ShowBars(n.Id);
             }
+            return true;
+        }
+        return false;
+    }
+
+    // ---------------------------------------------------------------- keys
+
+    const float KeyLine = 40;
+
+    /// <summary>
+    /// A key no node took scrolls the innermost scroll view holding focus (the focused node, if it is one) that can move
+    /// that way, gliding as a wheel's notches do: the arrows by a line, Page Up and Page Down (and Space, Shift+Space
+    /// back) by most of the view, Home and End to either end.
+    /// </summary>
+    bool ScrollByKey(Node focused, in KeyDownEvent k)
+    {
+        if (!focused.IsAlive || k.Key is not (Key.Up or Key.Down or Key.Left or Key.Right or Key.PageUp or Key.PageDown
+            or Key.Space or Key.Home or Key.End)) return false;
+        // Keys in a text field are its own: Space types (as text input), and an arrow it passes on doesn't scroll.
+        if ((_store.Ui[focused.Id].Flags & UiFlags.Editor) != 0) return false;
+        var mods = k.Modifiers;
+        if (mods != Modifiers.None && !(k.Key == Key.Space && mods == Modifiers.Shift)) return false;
+        var tree = _store.Tree;
+        for (int id = focused.Id; id != 0; id = tree.Parent(id))
+        {
+            ref readonly var st = ref tree.StyleOf(id);
+            if (!LayoutTree.IsScrollContainer(st)) continue;
+            ref readonly var box = ref tree.Box(id);
+            var view = Painter.Inner(st, new Bounds(0, 0, box.Width, box.Height));
+            float page = MathF.Max(KeyLine, MathF.Max(view.Height, 0) * 0.875f);
+            var from = _motion.TargetOf(id) ?? _store.ScrollOf(id);
+            var range = Clamp(id, new Point(float.MaxValue, float.MaxValue));
+            Point to = k.Key switch
+            {
+                Key.Up => new(from.X, from.Y - KeyLine),
+                Key.Down => new(from.X, from.Y + KeyLine),
+                Key.Left => new(from.X - KeyLine, from.Y),
+                Key.Right => new(from.X + KeyLine, from.Y),
+                Key.PageUp => new(from.X, from.Y - page),
+                Key.PageDown => new(from.X, from.Y + page),
+                Key.Space => new(from.X, from.Y + (mods == Modifiers.Shift ? -page : page)),
+                Key.Home => st.OverflowY == Overflow.Scroll ? new(from.X, 0) : new(0, from.Y),
+                Key.End => st.OverflowY == Overflow.Scroll ? new(from.X, range.Y) : new(range.X, from.Y),
+                _ => from,
+            };
+            if (st.OverflowX != Overflow.Scroll) to = new Point(from.X, to.Y);
+            if (st.OverflowY != Overflow.Scroll) to = new Point(to.X, from.Y);
+            to = Clamp(id, to);
+            if (to == from) continue;   // at its end that way: a view around it may move
+            _motion.GlideTo(_store.NodeOf(id), to, WheelGlideSeconds);
+            ShowBars(id);
             return true;
         }
         return false;
@@ -468,8 +525,8 @@ public sealed partial class SignalWindow
                     : new Point(s.X, Along(r.Start + view.Y, r.Size, view.Y, view.Height, s.Y, r.Align)));
                 if (to != s)
                 {
-                    if (r.Animate) _motion.GlideTo(node, to, WheelGlideSeconds * 2.5);
-                    else { _motion.Stop(node.Id); SetScroll(node.Id, to); }
+                    if (r.Animate) _motion.GlideTo(node, to, WheelGlideSeconds * 2.5, byUser: false);
+                    else { _motion.Stop(node.Id); SetScroll(node.Id, to, byUser: false); }
                 }
             }
             list.Update();
@@ -489,9 +546,9 @@ public sealed partial class SignalWindow
         return again;
     }
 
-    internal void RequestScrollIntoView(Node n, ScrollAlign align, bool animate)
+    internal void RequestScrollIntoView(Node n, ScrollAlign align, bool animate, bool byUser = false)
     {
-        _scrollRequests.Add((n, align, animate));
+        _scrollRequests.Add((n, align, animate, byUser));
         _windowHost?.RequestFrame();   // worked out after layout; a repaint only if something scrolls
     }
 
@@ -500,7 +557,7 @@ public sealed partial class SignalWindow
     {
         bool moved = false;
         var tree = _store.Tree;
-        foreach (var (n, align, animate) in _scrollRequests)
+        foreach (var (n, align, animate, byUser) in _scrollRequests)
         {
             if (!n.IsAlive || !Contains(n.Id)) continue;
             ref readonly var nb = ref tree.Box(n.Id);
@@ -521,8 +578,8 @@ public sealed partial class SignalWindow
                 var node = _store.NodeOf(p);
                 if (to != s)
                 {
-                    if (animate) _motion.GlideTo(node, to, WheelGlideSeconds * 2.5);
-                    else { _motion.Stop(p); moved |= SetScroll(p, to); }
+                    if (animate) _motion.GlideTo(node, to, WheelGlideSeconds * 2.5, byUser);
+                    else { _motion.Stop(p); moved |= SetScroll(p, to, byUser); }
                 }
                 r = r.Offset(new Point(-to.X, -to.Y));
             }
@@ -553,7 +610,7 @@ public sealed partial class SignalWindow
         struct Item
         {
             public int Id, Gen;   // the view, in the window's store
-            public bool Fling;
+            public bool Fling, ByUser;
             public Point From, To, Velocity;
             public long Start, Duration, Last;
         }
@@ -567,18 +624,18 @@ public sealed partial class SignalWindow
             return null;
         }
 
-        public void GlideTo(Node n, Point to, double seconds)
+        public void GlideTo(Node n, Point to, double seconds, bool byUser = true)
         {
             Stop(n.Id);
             long now = window.Now;
-            _items.Add(new Item { Id = n.Id, Gen = n.Gen, From = window._store.ScrollOf(n.Id), To = to, Start = now, Duration = Ticks(seconds) });
+            _items.Add(new Item { Id = n.Id, Gen = n.Gen, From = window._store.ScrollOf(n.Id), To = to, Start = now, Duration = Ticks(seconds), ByUser = byUser });
             Run();
         }
 
         public void Fling(Node n, Point velocity)
         {
             Stop(n.Id);
-            _items.Add(new Item { Id = n.Id, Gen = n.Gen, Fling = true, Velocity = velocity, Last = window.Now });
+            _items.Add(new Item { Id = n.Id, Gen = n.Gen, Fling = true, ByUser = true, Velocity = velocity, Last = window.Now });
             Run();
         }
 
@@ -629,7 +686,7 @@ public sealed partial class SignalWindow
                     at = clamped;
                     _items[i] = it;
                 }
-                window.SetScroll(id, window.Clamp(id, at));
+                window.SetScroll(id, window.Clamp(id, at), it.ByUser);
                 if (done) _items.RemoveAt(i);
             }
             return _items.Count > 0;

@@ -309,6 +309,39 @@ static class Primitives_
         #endregion
     }
 
+    static void Verify(string code) { }
+
+    static Node UseOtp()
+    {
+        #region otp
+        var code = new OtpField(6)
+        {
+            OnComplete = (value, in details) => Verify(value),   // the last slot filled, or a code pasted
+        };
+        Node Slot() => code.Input(TextField().W(36).H(44).TextCenter().Rounded(6).Border(1)
+            .BorderColor(t => t.Border).When(NodeStates.Focused, s => s.BorderColor(t => t.Accent)));
+        return code.Root(Div().FlexRow().ItemsCenter().Gap(8).Children(
+            Slot(), Slot(), Slot(),
+            Separator.Root(Div().W(8).H(2).Bg(t => t.Border)),
+            Slot(), Slot(), Slot()));
+        #endregion
+    }
+
+    static Node UseScrollArea(Node[] rows)
+    {
+        #region scroll-area
+        var area = new ScrollArea();
+        return area.Root(Div().W(320).H(220).Children(
+            area.Viewport(Div().SizeFull().OverflowYScroll().Child(area.Content(Div().Children(rows)))),
+            Div().Absolute().Top(0).Left(0).Right(0).H(8).Bg(t => t.Border)       // a shade at the top
+                .Opacity(() => area.IsAwayFrom(ScrollEdge.YStart) ? 1 : 0),       // while rows go under it
+            area.Scrollbar(Div().Absolute().Top(0).Right(0).Bottom(0).W(10).P(2)
+                .Opacity(() => area.IsScrolling || area.IsHovering ? 1 : 0))      // shown while in use
+                .Child(area.Thumb(Div().W(6).Rounded(3).Bg(t => t.Border)
+                    .When(NodeStates.Dragging, s => s.Bg(t => t.Accent))))));
+        #endregion
+    }
+
     static void UseTypeahead(string[] fruit, Signal<int> highlighted)
     {
         #region typeahead

@@ -124,6 +124,12 @@
 
 <snippet name="scroll-into-view"/>
 
+<p>A key that no node takes scrolls the innermost scroll view around the focused node that can still move that way, gliding as a wheel notch does: the arrows by 40 pixels, <kbd>Page Up</kbd> and <kbd>Page Down</kbd> (and <kbd>Space</kbd>, <kbd>Shift</kbd>+<kbd>Space</kbd>) by most of the view, <kbd>Home</kbd> and <kbd>End</kbd> to the ends. A text field keeps its keys, and a key with a modifier is left to the app.</p>
+
+<p>A view's offset, its content's size and its own are a signal: a binding that reads <code>ScrollState()</code> runs again when the view scrolls, and after a layout that resizes it, before the frame is drawn. <code>ByUser</code> says whether input moved it or code did.</p>
+
+<snippet name="scroll-state"/>
+
 <p>Scrollbars are thumbs drawn over the content. They show while the view scrolls and fade afterwards; a thumb can be dragged, and a press on the track pages. The window sets how they look:</p>
 
 <snippet name="scrollbars"/>

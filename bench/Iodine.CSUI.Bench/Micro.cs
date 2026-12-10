@@ -20,6 +20,12 @@ static class Micro
     /// 30 calls and 100 ms without new unoptimized code, so a few dozen calls of a slow operation would be timed
     /// before it is. (A 1,000-node accessibility tree measured 467 µs with count-only warm-up, 169 µs warm.)
     /// </summary>
+    /// <summary>
+    /// The last <see cref="Time"/>'s bytes over all its timed calls, and how many calls: an allocation check needs the
+    /// total, since bytes per call round down (one 24 B array every 100 calls shows as 0 B per call).
+    /// </summary>
+    public static long LastTotalBytes, LastOps;
+
     public static (double Us, long Bytes) Time(Action op, int iterations, int warmup = 200)
     {
         WarmUp(op, warmup);
@@ -34,7 +40,10 @@ static class Micro
             for (int i = 0; i < perBatch; i++) op();
             samples[b] = Stopwatch.GetElapsedTime(t0).TotalMicroseconds / perBatch;
         }
-        long bytes = (GC.GetAllocatedBytesForCurrentThread() - a0) / (Batches * perBatch);
+        long total = GC.GetAllocatedBytesForCurrentThread() - a0;
+        LastTotalBytes = total;
+        LastOps = Batches * perBatch;
+        long bytes = total / (Batches * perBatch);
         Array.Sort(samples);
         return (samples[Batches / 2], bytes);
     }

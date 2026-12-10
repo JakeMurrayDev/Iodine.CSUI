@@ -128,6 +128,7 @@ public static class StyledExtensions
     public static T OverflowHidden<T>(this T e) where T : IStyled { e.StyleRef.OverflowX = Overflow.Hidden; e.StyleRef.OverflowY = Overflow.Hidden; return e; }
     public static T OverflowYScroll<T>(this T e) where T : IStyled { e.StyleRef.OverflowX = Overflow.Hidden; e.StyleRef.OverflowY = Overflow.Scroll; return e; }
     public static T OverflowXScroll<T>(this T e) where T : IStyled { e.StyleRef.OverflowX = Overflow.Scroll; e.StyleRef.OverflowY = Overflow.Hidden; return e; }
+    public static T OverflowScroll<T>(this T e) where T : IStyled { e.StyleRef.OverflowX = Overflow.Scroll; e.StyleRef.OverflowY = Overflow.Scroll; return e; }
     public static T Hidden<T>(this T e, bool hidden = true) where T : IStyled { e.StyleRef.Hidden = hidden; return e; }
 
     // ---------- paint ----------

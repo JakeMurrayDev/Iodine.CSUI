@@ -129,6 +129,32 @@ public class InputHooksTests
     });
 
     [Fact]
+    public void A_filter_that_keeps_the_selection_from_an_input_method_gets_its_result_as_one_edit() => TestWindow.Run(() =>
+    {
+        var seen = new List<(string Text, int Start, int End, string Insert, EditSource Source)>();
+        Node field = default;
+        using var w = new TestWindow(() => Div().SizeFull().Child(field = TextField("abc").W(200).H(24)
+            .FilterEdits((text, start, end, insert, source) =>
+            {
+                seen.Add((text.ToString(), start, end, insert.ToString(), source));
+                return source != EditSource.Composition || !insert.IsEmpty;   // keep the selection composing begins over
+            })));
+        w.Click(field);
+        field.Select(1, 2);
+        w.Window.Dispatch(new CompositionEvent("x", 1, 0));
+        Assert.Equal("abc", field.Text);   // the text in progress shows in place of the selection, but isn't text yet
+        w.Draw();
+        Assert.Equal("abc", w.Get(Role.TextField).Value);
+        w.Window.Dispatch(new CompositionEvent(""));
+        Assert.Equal("abc", field.Text);   // dropped: the selection is back
+        Assert.Equal((1, 2), (Math.Min(field.Selection.Anchor, field.Selection.Caret), Math.Max(field.Selection.Anchor, field.Selection.Caret)));
+        w.Window.Dispatch(new CompositionEvent("y", 1, 0));
+        w.Window.Dispatch(new TextInputEvent(new System.Text.Rune('Y')));
+        Assert.Equal("aYc", field.Text);
+        Assert.Equal(("abc", 1, 2, "Y", EditSource.Typing), seen[^1]);   // one edit: the selection replaced by the result
+    });
+
+    [Fact]
     public void Key_filters_add_up_and_a_key_passes_if_any_passes_it() => TestWindow.Run(() =>
     {
         var keys = new List<Key>();

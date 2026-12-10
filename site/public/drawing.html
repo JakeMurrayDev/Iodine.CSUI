@@ -287,6 +287,13 @@
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp">row.<span class="f">ScrollIntoView</span>();                                    <span class="c">// the least scroll that shows it</span>
 row.<span class="f">ScrollIntoView</span>(<span class="t">ScrollAlign</span>.<span class="m">Center</span>, animate: <span class="k">true</span>);   <span class="c">// centred, eased</span></code></pre></div>
 
+<p>A key that no node takes scrolls the innermost scroll view around the focused node that can still move that way, gliding as a wheel notch does: the arrows by 40 pixels, <kbd>Page Up</kbd> and <kbd>Page Down</kbd> (and <kbd>Space</kbd>, <kbd>Shift</kbd>+<kbd>Space</kbd>) by most of the view, <kbd>Home</kbd> and <kbd>End</kbd> to the ends. A text field keeps its keys, and a key with a modifier is left to the app.</p>
+
+<p>A view's offset, its content's size and its own are a signal: a binding that reads <code>ScrollState()</code> runs again when the view scrolls, and after a layout that resizes it, before the frame is drawn. <code>ByUser</code> says whether input moved it or code did.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp">shade.<span class="f">Opacity</span>(() =&gt; list.<span class="f">ScrollState</span>().<span class="m">Offset</span>.<span class="m">Y</span> &gt; <span class="n">0</span> ? <span class="n">1</span> : <span class="n">0</span>);   <span class="c">// rows have gone under the top</span>
+list.<span class="f">Scrollbars</span>(<span class="k">false</span>);                                          <span class="c">// it draws bars of its own</span></code></pre></div>
+
 <p>Scrollbars are thumbs drawn over the content. They show while the view scrolls and fade afterwards; a thumb can be dragged, and a press on the track pages. The window sets how they look:</p>
 
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp">window.<span class="m">Scrollbars</span> = <span class="k">true</span>;                                  <span class="c">// thumbs drawn over each scroll view</span>

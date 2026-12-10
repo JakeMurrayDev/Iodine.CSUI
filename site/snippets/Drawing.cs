@@ -228,6 +228,14 @@ static class Scrolling
         #endregion
     }
 
+    static void Watch(Node list, Node shade)
+    {
+        #region scroll-state
+        shade.Opacity(() => list.ScrollState().Offset.Y > 0 ? 1 : 0);   // rows have gone under the top
+        list.Scrollbars(false);                                          // it draws bars of its own
+        #endregion
+    }
+
     static void Bars(SignalWindow window)
     {
         #region scrollbars

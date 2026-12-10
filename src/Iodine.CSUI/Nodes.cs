@@ -290,7 +290,20 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
             s = value;
             store.Tree.MarkMoved(id, MoveMarks.Scrolled);
             store.InvalidatePaint(id);
+            store.ScrollMoved(id, byUser: false);
         }
+    }
+
+    /// <summary>
+    /// Whether the window draws its overlay scrollbars over this scroll view (it does by default). A view with
+    /// scrollbars of its own, such as a scroll area's, says false.
+    /// </summary>
+    public Node Scrollbars(bool shown)
+    {
+        var store = Store;
+        store.SetOwnScrollbars(store.Check(this), !shown);
+        store.InvalidatePaint(Id);
+        return this;
     }
 
     /// <summary>
@@ -733,6 +746,7 @@ internal sealed partial class UiStore : ILeafMeasure
             if ((f & UiFlags.OwnBackground) != 0) FreeBackground(ui.Background);
             if ((f & UiFlags.OwnTextColor) != 0) FreeBackground(ui.TextColor);
             if ((f & UiFlags.Scroll) != 0) _scroll.Remove(id);
+            ForgetOwnScrollbars(id);
             if ((f & (UiFlags.Effects | UiFlags.Content)) != 0) FreeDrawing(id, f);
             if ((f & (UiFlags.StateStyled | UiFlags.Disabled)) != 0) FreeStates(id, f);
             if ((f & UiFlags.Actions) != 0) FreeActions(id);
@@ -1018,7 +1032,7 @@ internal sealed partial class UiStore : ILeafMeasure
         var chars = Arena.Chars.AsSpan(run.Offset, run.Length);
         // An input method's text in progress shows in an editor but is not its text yet.
         if (id != node && EditorRef(node) is { Composing: true } ed)
-            return string.Concat(chars[..ed.ComposeStart], chars[(ed.ComposeStart + ed.ComposeLength)..]);
+            return string.Concat(chars[..ed.ComposeStart], ed.Held.AsSpan(0, ed.HeldLength), chars[(ed.ComposeStart + ed.ComposeLength)..]);
         return chars.ToString();
     }
 

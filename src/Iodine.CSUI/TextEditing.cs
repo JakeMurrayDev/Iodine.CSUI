@@ -43,6 +43,10 @@ internal struct EditorState
     public int ComposeStart;        // the input method's text in progress is [ComposeStart, +ComposeLength); -1 when none
     public int ComposeLength;
     public int ComposeMarkStart, ComposeMarkLength;   // the part of it the input method marks (the clause it converts)
+    // The selection a field's filter kept when composing began over it: taken out of the line while the text in progress
+    // shows in its place, and put back, selected, when the composition ends, so its result replaces it as one edit.
+    public char[]? Held;
+    public int HeldStart, HeldLength;
     public TextFieldColors Colors;
     public Signal<string>? Value;   // two-way binding: set on every edit (one string each)
     public Action<ReadOnlySpan<char>>? Changed;   // told of every edit, with the characters in place (no string)
@@ -232,6 +236,7 @@ internal sealed partial class UiStore
         ref var ed = ref EditorRef(box);
         if (LineChars(ed.Line).SequenceEqual(value) && !ed.Composing) return;
         ed.ComposeStart = -1;
+        ed.HeldLength = 0;
         ed.History?.Clear();
         SetTextOf(ed.Line, value);
         if (ed.Rich is { } rich)
@@ -276,11 +281,12 @@ internal sealed partial class UiStore
     }
 
     /// <summary>Replace [start, end) of the editor's text with <paramref name="insert"/>, recorded for undo, leaving the caret after it.</summary>
-    void Replace(int box, int start, int end, ReadOnlySpan<char> insert, EditKind kind, EditSource source, ReadOnlySpan<FormatSpan> spans = default)
+    /// <summary>Replace [start, end) with insert, unless the field's filter refuses it. True when the text changed.</summary>
+    bool Replace(int box, int start, int end, ReadOnlySpan<char> insert, EditKind kind, EditSource source, ReadOnlySpan<FormatSpan> spans = default)
     {
-        if (start == end && insert.IsEmpty) return;   // nothing to do: a paste of only control characters
+        if (start == end && insert.IsEmpty) return false;   // nothing to do: a paste of only control characters
         // The filter is outside code: it may change the editor table, so the editor is looked up after it.
-        if (EditorRef(box).Filter is { } filter && !filter(LineChars(EditorRef(box).Line), start, end, insert, source)) return;
+        if (EditorRef(box).Filter is { } filter && !filter(LineChars(EditorRef(box).Line), start, end, insert, source)) return false;
         ref var ed = ref EditorRef(box);
         var history = ed.History ??= new UndoHistory();
         var chars = LineChars(ed.Line);
@@ -298,6 +304,7 @@ internal sealed partial class UiStore
         SpliceLine(ed.Line, start, end, insert, spans);
         Placed(ref ed, start + insert.Length, start + insert.Length);
         Edited(box);
+        return true;
     }
 
     /// <summary>The caret and anchor moved somewhere new: forget the column kept for moving up and down, and show the caret.</summary>
@@ -600,23 +607,33 @@ internal sealed partial class UiStore
         if (!ed.Composing)
         {
             if (text.IsEmpty) return true;
-            // Composing replaces the selection, as typing would.
-            if (ed.HasSelection) Replace(box, ed.SelectionStart, ed.SelectionEnd, default, EditKind.Other, EditSource.Composition);
+            // Composing replaces the selection, as typing would. A filter that refuses keeps it: it is set aside while the
+            // text in progress shows in its place, and comes back selected for the result to replace, or if it is dropped.
+            if (ed.HasSelection)
+            {
+                int from = ed.SelectionStart, to = ed.SelectionEnd;
+                bool replaced = Replace(box, from, to, default, EditKind.Other, EditSource.Composition);
+                ed = ref EditorRef(box);
+                if (!replaced && ed.Rich is null && ed.SelectionStart == from && ed.SelectionEnd == to)
+                {
+                    int length = to - from;
+                    if (ed.Held is null || ed.Held.Length < length) ed.Held = new char[Math.Max(length, 8)];
+                    LineChars(ed.Line)[from..to].CopyTo(ed.Held);
+                    (ed.HeldStart, ed.HeldLength) = (from, length);
+                    SpliceLine(ed.Line, from, to, default);
+                    Placed(ref ed, from, from);
+                }
+            }
             ed = ref EditorRef(box);
             ed.History?.Close();
             ed.ComposeStart = ed.Caret;
             ed.ComposeLength = 0;
         }
         int start = ed.ComposeStart;
-        SpliceLine(ed.Line, start, start + ed.ComposeLength, text);
-        if (text.IsEmpty)
-        {
-            ed.ComposeStart = -1;
-            ed.ComposeLength = ed.ComposeMarkStart = ed.ComposeMarkLength = 0;
-            Placed(ref ed, start, start);
-        }
+        if (text.IsEmpty) EndComposition(box);
         else
         {
+            SpliceLine(ed.Line, start, start + ed.ComposeLength, text);
             ed.ComposeLength = text.Length;
             ed.ComposeMarkStart = Math.Clamp(c.SelectionStart, 0, text.Length);
             ed.ComposeMarkLength = Math.Clamp(c.SelectionLength, 0, text.Length - ed.ComposeMarkStart);
@@ -628,7 +645,10 @@ internal sealed partial class UiStore
         return true;
     }
 
-    /// <summary>Take away the text in progress, if any, leaving the caret where it began.</summary>
+    /// <summary>
+    /// Take away the text in progress, if any, leaving the caret where it began, or the selection it began over when a
+    /// filter kept that.
+    /// </summary>
     void EndComposition(int box)
     {
         ref var ed = ref EditorRef(box);
@@ -637,7 +657,15 @@ internal sealed partial class UiStore
         SpliceLine(ed.Line, start, start + ed.ComposeLength, default);
         ed.ComposeStart = -1;
         ed.ComposeLength = ed.ComposeMarkStart = ed.ComposeMarkLength = 0;
-        Placed(ref ed, start, start);
+        if (ed.HeldLength > 0)
+        {
+            int at = ed.HeldStart, length = ed.HeldLength;
+            ed.HeldLength = 0;
+            SpliceLine(ed.Line, at, at, ed.Held.AsSpan(0, length));
+            ed = ref EditorRef(box);
+            Placed(ref ed, at + length, at);
+        }
+        else Placed(ref ed, start, start);
     }
 
     /// <summary>Losing focus while composing keeps what was composed, as typed text.</summary>

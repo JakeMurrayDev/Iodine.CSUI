@@ -188,6 +188,29 @@
 
 <p><code>ScrubArea</code> moves the value a step for each pixel the pointer drags across it, once it has moved <code>pixelSensitivity</code> pixels (2 unless told), and holds <code>Dragging</code> while it does. <code>AllowWheelScrub</code> steps with the wheel while the field has focus; a trackpad steps once per 16 pixels.</p>
 
+<h2>One-time codes</h2>
+
+<p>An OTP field is a row of single-character slots that hold one code, each slot a text field, so an input method, the clipboard and a screen reader work in it as in any field.</p>
+
+<snippet name="otp"/>
+
+<ul>
+<li><b>Typing.</b> A character fills its slot and moves to the next; typed over the same character, it just moves on. A pasted code fills the slots from the one pasted into. <kbd>Backspace</kbd> empties the slot, or the one before an empty slot, and steps back; <kbd>Delete</kbd> empties the slot and stays; <kbd>Ctrl</kbd>+<kbd>Backspace</kbd> (<kbd>Cmd</kbd> on a Mac) clears the code.</li>
+<li><b>Moving.</b> The arrows move between slots, mirrored right to left; <kbd>Home</kbd> and <kbd>Up</kbd> go to the first, <kbd>End</kbd> and <kbd>Down</kbd> to the last filled one. The field is one <kbd>Tab</kbd> stop, entered at the first empty slot; a press on a slot past it lands there.</li>
+<li><b>What it takes.</b> Whitespace is dropped and <code>Validation</code> keeps digits (or letters, both, or anything); <code>Normalize</code> can rewrite what is kept, to capitals say, and <code>OnInvalid</code> hears what was refused. A slot holds a character, so an emoji fills one.</li>
+<li><b>Hearing it.</b> <code>OnChange</code> can cancel a change; <code>OnComplete</code> hears the code once the last slot fills, and on a paste that fills it. The root holds <code>Complete</code> and <code>Filled</code>, each slot <code>Filled</code>.</li>
+</ul>
+
+<h2>Scroll areas</h2>
+
+<p>A scroll area is a scroll view with scrollbars you style. Its viewport is an ordinary scroll view, so the wheel, a trackpad's momentum, the keys and scrolling into view work as anywhere; the window draws no bars of its own over it.</p>
+
+<snippet name="scroll-area"/>
+
+<p>A thumb is sized to how much of the content shows, at least 16 pixels, and moved by a translation. Dragging it scrolls in proportion; a press on the track jumps there and drags on; the wheel over a scrollbar scrolls its way. A scrollbar shows while its axis overflows (or always, with <code>keepMounted</code>), takes no focus, and is hidden from screen readers: the viewport is what scrolls, and it takes focus while its content overflows, so the keys reach it.</p>
+
+<p>The parts hold <code>Scrolling</code> while the user scrolls and half a second after, not when code scrolls; a scrollbar for its own axis. <code>IsHovering</code>, <code>HasOverflowX</code> and <code>HasOverflowY</code>, <code>Overflow</code> (the distance to each edge) and <code>IsAwayFrom(edge)</code> are signals, for bars that show on hover and shades that come in as content goes under an edge. A <code>Corner</code> part fills where two scrollbars meet.</p>
+
 <h2>Sliders</h2>
 
 <p>A slider picks a value, or several, along a track. Its parts are the root, a control that takes presses and drags, the track inside it, an indicator, and a thumb for each value.</p>

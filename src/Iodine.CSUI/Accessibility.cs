@@ -91,10 +91,13 @@ internal sealed partial class UiStore
         ref var ed = ref EditorRef(id);
         var chars = TextChars(ed.Line);
         if (!ed.Composing) return chars;
-        int n = chars.Length - ed.ComposeLength;
+        // The selection it began over, when a filter kept that, is still the field's text.
+        var held = ed.Held.AsSpan(0, ed.HeldLength);
+        int n = chars.Length - ed.ComposeLength + held.Length;
         if (scratch.Length < n) scratch = new char[System.Numerics.BitOperations.RoundUpToPowerOf2((uint)n)];
         chars[..ed.ComposeStart].CopyTo(scratch);
-        chars[(ed.ComposeStart + ed.ComposeLength)..].CopyTo(scratch.AsSpan(ed.ComposeStart));
+        held.CopyTo(scratch.AsSpan(ed.ComposeStart));
+        chars[(ed.ComposeStart + ed.ComposeLength)..].CopyTo(scratch.AsSpan(ed.ComposeStart + held.Length));
         return scratch.AsSpan(0, n);
     }
 

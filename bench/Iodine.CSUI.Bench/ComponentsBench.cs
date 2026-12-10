@@ -12,11 +12,23 @@ namespace Iodine.CSUI.Bench;
 /// </summary>
 static class ComponentsBench
 {
-    public static void Run(Options o)
+    /// <summary>
+    /// Runs the rows and writes the table. With <see cref="Options.AllocCheck"/> it also fails (false) when a row
+    /// allocated more than its budget over all its timed calls: 0 B for every row but those that allocate by design
+    /// (building nodes, a check-box group's new value array, typing's one string per edit), whose budget is the JIT
+    /// figure. Run under Native AOT, this is the check the JIT-only allocation tests can't make.
+    /// </summary>
+    public static bool Run(Options o)
     {
         Cpu.UseInteractiveQos();
         var rows = new List<(string Name, double Us, long Bytes, string Note)>();
-        void Add(string name, (double Us, long Bytes) t, string note = "") => rows.Add((name, t.Us, t.Bytes, note));
+        var over = new List<string>();
+        void Add(string name, (double Us, long Bytes) t, string note = "", long budget = 0)
+        {
+            rows.Add((name, t.Us, t.Bytes, note));
+            if (Micro.LastTotalBytes > budget * Micro.LastOps)
+                over.Add($"{name}: {Micro.LastTotalBytes} B over {Micro.LastOps} calls (budget {budget} B per call)");
+        }
 
         TestWindow.Run(() =>
         {
@@ -35,7 +47,7 @@ static class ComponentsBench
             // optimized code is ready, and half a second of warm-up left this row at six times its settled cost.
             WarmFor(rebuild, TimeSpan.FromSeconds(3));
             Add($"build and remove a group of {Count} toggles (two frames)", Micro.Time(rebuild, 200, warmup: 20),
-                "each toggle: a node, its handlers and a group item");
+                "each toggle: a node, its handlers and a group item", budget: 146_000);
             w.Tab();
             int i = 0;
             Add($"arrow key to the next of {Count} toggles", Micro.Time(() => w.Key(i++ % 2 == 0 ? Key.Right : Key.Left), 4000),
@@ -68,7 +80,7 @@ static class ComponentsBench
             Action rebuild = () => { shown.Value = false; w.Draw(); shown.Value = true; w.Draw(); };
             WarmFor(rebuild, TimeSpan.FromSeconds(1));
             Add($"build and remove a group of {Count} radios (two frames)", Micro.Time(rebuild, 200, warmup: 20),
-                "each radio: a node, its handlers, a group item and a selector key");
+                "each radio: a node, its handlers, a group item and a selector key", budget: 159_000);
             w.Tab();
             int i = 0;
             Action arrow = () => w.Key(i++ % 2 == 0 ? Key.Right : Key.Left);
@@ -81,7 +93,7 @@ static class ComponentsBench
             Add("Enter flips a switch", Micro.Time(() => w.Key(Key.Enter), 4000), "");
             w.Tab().Tab();
             Add($"Space checks one of {Count} grouped check boxes", Micro.Time(() => w.Key(Key.Space), 4000),
-                "a new value array; one box and the parent restyled");
+                "a new value array; one box and the parent restyled", budget: 28);
             w.Tab(backward: true);
             Add($"the parent box checks all {Count}, then none", Micro.Time(() => w.Key(Key.Space), 400),
                 "the value becomes AllValues or empty; every box restyled");
@@ -214,7 +226,7 @@ static class ComponentsBench
             Action type = () => { if (k++ % 2 == 0) w.Type("7"); else w.Key(Key.Backspace); };
             WarmFor(type, TimeSpan.FromSeconds(1));
             Add("a character typed into an input, or erased", Micro.Time(type, 4000),
-                "asked with the text it would leave (a string), the signal set with it, frame");
+                "asked with the text it would leave (a string), the signal set with it, frame", budget: 24);
         });
 
         TestWindow.Run(() =>
@@ -278,6 +290,59 @@ static class ComponentsBench
 
         TestWindow.Run(() =>
         {
+            var otp = new OtpField(6, "12345");
+            var slots = new Node[6];
+            using var w = new TestWindow(() =>
+            {
+                var root = otp.Root(Div().FlexRow().Gap(4));
+                for (int i = 0; i < slots.Length; i++) root.Child(slots[i] = otp.Input(TextField().W(30).H(30)));
+                return Div().SizeFull().Child(root);
+            });
+            w.Click(slots[5]);
+            int k = 0;
+            Action type = () => { if (k++ % 2 == 0) w.Type("6"); else w.Key(Key.Delete); };
+            WarmFor(type, TimeSpan.FromSeconds(1));
+            Add("a digit typed into an OTP slot, or deleted", Micro.Time(type, 4000),
+                "filtered, the code set (a string), the slot's text, focus kept, frame", budget: 40);
+            Action arrow = () => w.Key(k++ % 2 == 0 ? Key.Left : Key.Right);
+            WarmFor(arrow, TimeSpan.FromSeconds(1));
+            Add("arrow key to the next OTP slot", Micro.Time(arrow, 4000), "focus and the one Tab stop moved, the slot selected, frame");
+        });
+
+        TestWindow.Run(() =>
+        {
+            const int Rows = 200;
+            var area = new ScrollArea();
+            Node plain = default, view = default, thumb = default;
+            static Node[] Lines() => Enumerable.Range(0, Rows).Select(i => Div().H(20).FlexNone().Child(Text($"Row {i}"))).ToArray();
+            using var w = new TestWindow(() => Div().SizeFull().FlexRow().Children(
+                plain = Div().W(300).H(400).OverflowYScroll().Children(Lines()),
+                area.Root(Div().W(300).H(400).Children(
+                    view = area.Viewport(Div().SizeFull().OverflowYScroll().Child(area.Content(Div().Children(Lines())))),
+                    area.Scrollbar(Div().Absolute().Top(0).Right(0).Bottom(0).W(10).P(2)
+                        .When(NodeStates.Scrolling, s => s.Bg(Rgba.Hex(0xEEEEEE))))
+                        .Child(thumb = area.Thumb(Div().W(6).Bg(Rgba.Hex(0x999999))))))));
+            plain.ScrollOffset = view.ScrollOffset = new Point(0, 1000);
+            w.Draw();
+            int k = 0;
+            Action wheelPlain = () => w.Wheel(plain, k++ % 2 == 0 ? 20 : -20);
+            WarmFor(wheelPlain, TimeSpan.FromSeconds(1));
+            Add($"the wheel scrolls a view of {Rows} rows (the window's bars)", Micro.Time(wheelPlain, 4000), "offset set, bars shown, frame");
+            Action wheel = () => w.Wheel(view, k++ % 2 == 0 ? 20 : -20);
+            WarmFor(wheel, TimeSpan.FromSeconds(1));
+            Add($"the wheel scrolls a scroll area of {Rows} rows (its own bars)", Micro.Time(wheel, 4000),
+                "as above, and the state watched: thumb translated, Scrolling held, frame");
+            var moved = thumb.Store.EffectsRef(thumb.Id).Transform!.Value.Matrix.Translation;   // where the thumb is drawn
+            var at = thumb.WindowPosition + new Point(moved.X, moved.Y);
+            w.Press(new Point(at.X + 3, at.Y + 4));
+            Action drag = () => w.Hover(new Point(at.X + 3, at.Y + 4 + (k++ % 16) * 6));
+            WarmFor(drag, TimeSpan.FromSeconds(1));
+            Add("a scroll area's thumb dragged", Micro.Time(drag, 4000), "the view moved in proportion, thumb translated, frame");
+            w.Release();
+        });
+
+        TestWindow.Run(() =>
+        {
             var open = Signal(false);
             using var w = new TestWindow(() =>
             {
@@ -293,7 +358,7 @@ static class ComponentsBench
                 w.Advance(frame);
                 open.Value = false;
                 w.Advance(frame);
-            }, 200, warmup: 20), "12 frames of 1/60 s; the part built and removed");
+            }, 200, warmup: 20), "12 frames of 1/60 s; the part built and removed", budget: 960);
         });
 
         TestWindow.Run(() =>
@@ -322,5 +387,9 @@ static class ComponentsBench
         Directory.CreateDirectory(o.OutDir);
         File.WriteAllText(Path.Combine(o.OutDir, "components.md"), md.ToString());
         Console.WriteLine($"Wrote {Path.Combine(o.OutDir, "components.md")}");
+        if (!o.AllocCheck) return true;
+        foreach (var line in over) Console.WriteLine("ALLOCATED " + line);
+        Console.WriteLine(over.Count == 0 ? $"alloc check: {rows.Count} rows within budget" : $"alloc check: {over.Count} rows over budget");
+        return over.Count == 0;
     }
 }

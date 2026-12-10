@@ -399,6 +399,46 @@ tabs.<span class="f">Panel</span>(root, <span class="s">"activity"</span>, () =&
 
 <p><code>ScrubArea</code> moves the value a step for each pixel the pointer drags across it, once it has moved <code>pixelSensitivity</code> pixels (2 unless told), and holds <code>Dragging</code> while it does. <code>AllowWheelScrub</code> steps with the wheel while the field has focus; a trackpad steps once per 16 pixels.</p>
 
+<h2 id="one-time-codes">One-time codes<a class="anchor" href="#one-time-codes"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>An OTP field is a row of single-character slots that hold one code, each slot a text field, so an input method, the clipboard and a screen reader work in it as in any field.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> code = <span class="k">new</span> <span class="t">OtpField</span>(<span class="n">6</span>)
+{
+    <span class="m">OnComplete</span> = (value, <span class="k">in</span> details) =&gt; <span class="f">Verify</span>(value),   <span class="c">// the last slot filled, or a code pasted</span>
+};
+<span class="t">Node</span> <span class="f">Slot</span>() =&gt; code.<span class="f">Input</span>(<span class="f">TextField</span>().<span class="f">W</span>(<span class="n">36</span>).<span class="f">H</span>(<span class="n">44</span>).<span class="f">TextCenter</span>().<span class="f">Rounded</span>(<span class="n">6</span>).<span class="f">Border</span>(<span class="n">1</span>)
+    .<span class="f">BorderColor</span>(t =&gt; t.<span class="m">Border</span>).<span class="f">When</span>(<span class="t">NodeStates</span>.<span class="m">Focused</span>, s =&gt; s.<span class="f">BorderColor</span>(t =&gt; t.<span class="m">Accent</span>)));
+<span class="k">return</span> code.<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">FlexRow</span>().<span class="f">ItemsCenter</span>().<span class="f">Gap</span>(<span class="n">8</span>).<span class="f">Children</span>(
+    <span class="f">Slot</span>(), <span class="f">Slot</span>(), <span class="f">Slot</span>(),
+    <span class="t">Separator</span>.<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">8</span>).<span class="f">H</span>(<span class="n">2</span>).<span class="f">Bg</span>(t =&gt; t.<span class="m">Border</span>)),
+    <span class="f">Slot</span>(), <span class="f">Slot</span>(), <span class="f">Slot</span>()));</code></pre></div>
+
+<ul>
+<li><b>Typing.</b> A character fills its slot and moves to the next; typed over the same character, it just moves on. A pasted code fills the slots from the one pasted into. <kbd>Backspace</kbd> empties the slot, or the one before an empty slot, and steps back; <kbd>Delete</kbd> empties the slot and stays; <kbd>Ctrl</kbd>+<kbd>Backspace</kbd> (<kbd>Cmd</kbd> on a Mac) clears the code.</li>
+<li><b>Moving.</b> The arrows move between slots, mirrored right to left; <kbd>Home</kbd> and <kbd>Up</kbd> go to the first, <kbd>End</kbd> and <kbd>Down</kbd> to the last filled one. The field is one <kbd>Tab</kbd> stop, entered at the first empty slot; a press on a slot past it lands there.</li>
+<li><b>What it takes.</b> Whitespace is dropped and <code>Validation</code> keeps digits (or letters, both, or anything); <code>Normalize</code> can rewrite what is kept, to capitals say, and <code>OnInvalid</code> hears what was refused. A slot holds a character, so an emoji fills one.</li>
+<li><b>Hearing it.</b> <code>OnChange</code> can cancel a change; <code>OnComplete</code> hears the code once the last slot fills, and on a paste that fills it. The root holds <code>Complete</code> and <code>Filled</code>, each slot <code>Filled</code>.</li>
+</ul>
+
+<h2 id="scroll-areas">Scroll areas<a class="anchor" href="#scroll-areas"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>A scroll area is a scroll view with scrollbars you style. Its viewport is an ordinary scroll view, so the wheel, a trackpad's momentum, the keys and scrolling into view work as anywhere; the window draws no bars of its own over it.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> area = <span class="k">new</span> <span class="t">ScrollArea</span>();
+<span class="k">return</span> area.<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">320</span>).<span class="f">H</span>(<span class="n">220</span>).<span class="f">Children</span>(
+    area.<span class="f">Viewport</span>(<span class="f">Div</span>().<span class="f">SizeFull</span>().<span class="f">OverflowYScroll</span>().<span class="f">Child</span>(area.<span class="f">Content</span>(<span class="f">Div</span>().<span class="f">Children</span>(rows)))),
+    <span class="f">Div</span>().<span class="f">Absolute</span>().<span class="f">Top</span>(<span class="n">0</span>).<span class="f">Left</span>(<span class="n">0</span>).<span class="f">Right</span>(<span class="n">0</span>).<span class="f">H</span>(<span class="n">8</span>).<span class="f">Bg</span>(t =&gt; t.<span class="m">Border</span>)       <span class="c">// a shade at the top</span>
+        .<span class="f">Opacity</span>(() =&gt; area.<span class="f">IsAwayFrom</span>(<span class="t">ScrollEdge</span>.<span class="m">YStart</span>) ? <span class="n">1</span> : <span class="n">0</span>),       <span class="c">// while rows go under it</span>
+    area.<span class="f">Scrollbar</span>(<span class="f">Div</span>().<span class="f">Absolute</span>().<span class="f">Top</span>(<span class="n">0</span>).<span class="f">Right</span>(<span class="n">0</span>).<span class="f">Bottom</span>(<span class="n">0</span>).<span class="f">W</span>(<span class="n">10</span>).<span class="f">P</span>(<span class="n">2</span>)
+        .<span class="f">Opacity</span>(() =&gt; area.<span class="m">IsScrolling</span> || area.<span class="m">IsHovering</span> ? <span class="n">1</span> : <span class="n">0</span>))      <span class="c">// shown while in use</span>
+        .<span class="f">Child</span>(area.<span class="f">Thumb</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">6</span>).<span class="f">Rounded</span>(<span class="n">3</span>).<span class="f">Bg</span>(t =&gt; t.<span class="m">Border</span>)
+            .<span class="f">When</span>(<span class="t">NodeStates</span>.<span class="m">Dragging</span>, s =&gt; s.<span class="f">Bg</span>(t =&gt; t.<span class="m">Accent</span>))))));</code></pre></div>
+
+<p>A thumb is sized to how much of the content shows, at least 16 pixels, and moved by a translation. Dragging it scrolls in proportion; a press on the track jumps there and drags on; the wheel over a scrollbar scrolls its way. A scrollbar shows while its axis overflows (or always, with <code>keepMounted</code>), takes no focus, and is hidden from screen readers: the viewport is what scrolls, and it takes focus while its content overflows, so the keys reach it.</p>
+
+<p>The parts hold <code>Scrolling</code> while the user scrolls and half a second after, not when code scrolls; a scrollbar for its own axis. <code>IsHovering</code>, <code>HasOverflowX</code> and <code>HasOverflowY</code>, <code>Overflow</code> (the distance to each edge) and <code>IsAwayFrom(edge)</code> are signals, for bars that show on hover and shades that come in as content goes under an edge. A <code>Corner</code> part fills where two scrollbars meet.</p>
+
 <h2 id="sliders">Sliders<a class="anchor" href="#sliders"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
 <p>A slider picks a value, or several, along a track. Its parts are the root, a control that takes presses and drags, the track inside it, an indicator, and a thumb for each value.</p>
@@ -462,6 +502,8 @@ tabs.<span class="f">Panel</span>(root, <span class="s">"activity"</span>, () =&
       <li><a href="#toolbars">Toolbars</a></li>
       <li><a href="#text-input">Text input</a></li>
       <li><a href="#number-fields">Number fields</a></li>
+      <li><a href="#one-time-codes">One-time codes</a></li>
+      <li><a href="#scroll-areas">Scroll areas</a></li>
       <li><a href="#sliders">Sliders</a></li>
       </ul>
     </nav>

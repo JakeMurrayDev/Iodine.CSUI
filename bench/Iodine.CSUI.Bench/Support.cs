@@ -12,6 +12,8 @@ public sealed class Options
     public string OutDir = "bench-results";
     public Size Viewport = new(1280, 800);
     public float Scale = 2f;
+    /// <summary>The components bench fails when a row allocates over its budget.</summary>
+    public bool AllocCheck;
 
     public static Options Parse(string[] args)
     {
@@ -27,6 +29,7 @@ public sealed class Options
                 case "--models": o.Models = Next().Split(',').Select(Iodine.CSUI.Apps.Models.Parse).ToArray(); break;
                 case "--out": o.OutDir = Next(); break;
                 case "--scale": o.Scale = float.Parse(Next()); break;
+                case "--alloc-check": o.AllocCheck = true; break;
             }
         }
         return o;

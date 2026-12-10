@@ -1395,7 +1395,7 @@ public sealed partial class SignalWindow : IDisposable
             MoveFocus(backward: (k.Modifiers & Modifiers.Shift) != 0);
             return true;
         }
-        return false;
+        return ScrollByKey(focused, k);
     }
 
     bool OnKeyUp(in KeyUpEvent k)
@@ -1610,7 +1610,7 @@ public sealed partial class SignalWindow : IDisposable
         {
             var node = _store.NodeOf(target);
             SetFocus(node);
-            RequestScrollIntoView(node, ScrollAlign.Nearest, animate: false);
+            RequestScrollIntoView(node, ScrollAlign.Nearest, animate: false, byUser: true);
         }
     }
 

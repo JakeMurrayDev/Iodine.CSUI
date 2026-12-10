@@ -63,6 +63,8 @@ public enum NodeStates : uint
     Complete = 1 << 20,
     /// <summary>Being dragged: a slider's thumb, a number field's scrub area while it scrubs.</summary>
     Dragging = 1 << 21,
+    /// <summary>Its scroll view is moving because its user scrolled it, and for a moment after: a scroll area's parts, a scrollbar for its own axis.</summary>
+    Scrolling = 1 << 22,
 
     /// <summary>The node is disabled: it and what it holds take no pointer, key or focus events.</summary>
     Disabled = 1u << 31,
@@ -191,7 +193,7 @@ internal sealed partial class UiStore
     }
 
     /// <summary>The component states: what a control holds or shows, set by the control rather than the window.</summary>
-    internal const NodeStates ComponentStates = (NodeStates)0x003F_FFC0;
+    internal const NodeStates ComponentStates = (NodeStates)0x007F_FFC0;
 
     /// <summary>The component states an assistive technology reports, read from here into the accessibility tree.</summary>
     internal const NodeStates AccessibleStates = NodeStates.ReadOnly | NodeStates.Required | NodeStates.Invalid;
@@ -416,7 +418,7 @@ public static partial class NodeExtensions
     {
         if (states == NodeStates.None || (states & ~UiStore.ComponentStates) != 0)
             throw new ArgumentException(
-                $"Only component states ({NodeStates.Highlighted} to {NodeStates.Dragging}) can be set on a node; the window sets the others.",
+                $"Only component states ({NodeStates.Highlighted} to {NodeStates.Scrolling}) can be set on a node; the window sets the others.",
                 nameof(states));
     }
 

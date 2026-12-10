@@ -224,6 +224,11 @@
     <tr><td>A slider's thumb dragged</td><td class="num">1.9 µs</td><td class="num">2.3 µs</td><td class="num">0</td></tr>
     <tr><td>Arrow key steps a slider</td><td class="num">1.9 µs</td><td class="num">2.2 µs</td><td class="num">0</td></tr>
     <tr><td>A range slider's thumb dragged, pushing the other</td><td class="num">1.3 µs</td><td class="num">1.7 µs</td><td class="num">0</td></tr>
+    <tr><td>A digit typed into an OTP slot, or deleted</td><td class="num">2.5 µs</td><td class="num">3.0 µs</td><td class="num">36 B</td></tr>
+    <tr><td>Arrow key to the next OTP slot</td><td class="num">2.1 µs</td><td class="num">2.4 µs</td><td class="num">0</td></tr>
+    <tr><td>The wheel scrolls a view of 200 rows (the window's bars)</td><td class="num">11.6 µs</td><td class="num">14.2 µs</td><td class="num">0</td></tr>
+    <tr><td>The wheel scrolls a scroll area of 200 rows (its own bars)</td><td class="num">12 µs</td><td class="num">14.5 µs</td><td class="num">0</td></tr>
+    <tr><td>A scroll area's thumb dragged</td><td class="num">11.7 µs</td><td class="num">15 µs</td><td class="num">0</td></tr>
     <tr><td>A part opens, animates in, closes and animates out (12 frames)</td><td class="num">2.1 µs</td><td class="num">3.0 µs</td><td class="num">952 B</td></tr>
     <tr><td>Typeahead: a letter matched among 1,000 labels</td><td class="num">0.05 µs</td><td class="num">0.1 µs</td><td class="num">0</td></tr>
   </tbody>
@@ -233,6 +238,8 @@
 <p>A press restyles only the toggles whose pressed state changed: each reads its own value from the group through a <code>SetSelector</code> (see <a href="signals.html">Signals</a>), so the size of the group doesn't matter. An arrow key walks the group's items to find the next one that can take focus, so it grows with the group. A grouped check box's value is a new array on each change, as an immutable value is; a progress bar's text comes from a table written once per culture, so a bar that moves every frame allocates nothing. A sliding panel allocates nothing either; an accordion's frames are mostly laying out its column, whose items below the moving panels move each frame, and repainting the window. A tab indicator is moved by a transform in the frame the selection changes, and resized, when the tabs' widths differ, by a second layout of only itself and its parents.</p>
 
 <p>Typing into an <code>Input</code> makes one string per edit, the text its <code>OnChange</code> is asked with and its signal then holds; erasing to empty makes none. A number field reads and writes its text in place, so typing and stepping it allocate nothing, and a held stepper is one timer started again on each press. A slider's thumb moves by a transform, without layout; most of a drag frame is its indicator's width changing, which lays the window out. A range's values are one signal each, handed to <code>OnChange</code> as a span, so a drag allocates nothing.</p>
+
+<p>An OTP field makes one string per change, the code; its slots' text is written from it in place. A scroll area costs what scrolling any view costs, plus well under a microsecond for its thumb: the view's state reaches the thumb in the same frame, and the thumb moves by a translation, so scrolling lays nothing out and allocates nothing.</p>
 
 <p>The full tables, the method, the per-phase breakdowns and the history of each optimisation are in the repository's <a href="../../README.md">README</a>, under “Benchmark”, “What the numbers say” and the sections after them. They are measured on one machine, on macOS only.</p>
     </article>
