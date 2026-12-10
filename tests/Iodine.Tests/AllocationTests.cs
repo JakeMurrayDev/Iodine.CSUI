@@ -928,19 +928,19 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                     window.Draw();
                 }),
                 // Bold on a selected word and off again: a format step each, the paragraph reshaped.
-                "rich format" => i =>
+                "rich format" => FullHistory(i =>
                 {
                     area.Select(52, 62);
                     window.Dispatch(new KeyDownEvent(Key.B, ModifierKeys.Primary));
                     window.Draw();
-                },
+                }),
                 // A colour on the selection: painted again, not shaped.
-                "rich colour" => i =>
+                "rich colour" => FullHistory(i =>
                 {
                     area.Select(52, 62);
                     area.Formatting.SetColor(i % 2 == 0 ? red : blue);
                     window.Draw();
-                },
+                }),
                 _ => throw new ArgumentException(name),
             };
         }
@@ -1094,6 +1094,17 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     {
         form.Dispatch(new TextInputEvent(new System.Text.Rune('x')));
         form.Draw();
+        return frame;
+    }
+
+    /// <summary>
+    /// For a frame that adds an undo step each time: run it until the history holds as many steps as it keeps, as a
+    /// long session would, so the measurement starts there however few frames the warm-up runs on a slow machine.
+    /// Until then the history's arrays grow, by doubling, up to their caps.
+    /// </summary>
+    static Action<int> FullHistory(Action<int> frame)
+    {
+        for (int i = 0; i < Iodine.Signals.UndoHistory.MaxSteps + 2; i++) frame(i);
         return frame;
     }
 
