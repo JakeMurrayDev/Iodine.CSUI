@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{head_title}}</title>
+<meta name="description" content="{{description}}">
+<meta name="color-scheme" content="light dark">
+<script>
+  (function () {
+    var root = document.documentElement;
+    root.className = 'js';
+    try {
+      var theme = localStorage.getItem('iodine-docs-theme');
+      if (theme === 'light' || theme === 'dark') root.setAttribute('data-theme', theme);
+    } catch (e) {}
+  })();
+</script>
+<link rel="stylesheet" href="assets/site.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+</head>
+<body class="page-{{slug}}">
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar">
+  <a class="brand" href="index.html">
+    <span class="tile" aria-hidden="true"><span class="tile-z">53</span><span class="tile-sym">I</span></span>
+    <span class="brand-name">Iodine.CSUI</span>
+  </a>
+  <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
+  <div class="theme-switch" role="group" aria-label="Colour theme">
+    <button type="button" data-theme-choice="system" aria-pressed="true">System</button>
+    <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+    <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+  </div>
+</header>
+<div class="layout">
+  <nav class="sidebar" id="site-nav" aria-label="Documentation">
+{{nav}}
+  </nav>
+  <main id="main" tabindex="-1">
+    <article class="doc">
+{{content}}
+    </article>
+{{pager}}
+    <footer class="foot">
+      <p>Built by <code>site/build.py</code> from <code>site/content</code>. Every C# example on these pages is compiled from <code>site/snippets</code>, so it builds against the framework as it is.</p>
+    </footer>
+  </main>
+{{toc}}
+</div>
+<p class="visually-hidden" id="announce" aria-live="polite"></p>
+<script src="assets/site.js" defer></script>
+</body>
+</html>

@@ -147,6 +147,14 @@ public static class Reactive
     }
 
     /// <summary>Register cleanup on the current owner (runs before it re-runs or when disposed).</summary>
+    /// <summary>Register a cleanup that takes <paramref name="state"/>; with a static lambda it allocates nothing.</summary>
+    internal static void OnCleanup(object state, Action<object> fn)
+    {
+        var g = Graph.Current;
+        if (g.CurrentOwner == 0) throw new InvalidOperationException("OnCleanup must be called inside a root, memo or effect.");
+        g.AddCleanup(g.CurrentOwner, fn, state);
+    }
+
     public static void OnCleanup(Action fn)
     {
         var g = Graph.Current;
@@ -282,7 +290,11 @@ public readonly struct Memo<T> : IEquatable<Memo<T>>
 public sealed class Selector<TKey> : IKeyedSource where TKey : notnull
 {
     readonly Dictionary<TKey, int> _nodes = new();
-    readonly Dictionary<int, TKey> _keys = new();
+    // A key's graph node keeps the key's slot here (in its Slot), so releasing a node finds its key without a
+    // second dictionary. Freed slots chain through _freeSlots.
+    TKey[] _keys = [];
+    int[] _nextFree = [];
+    int _slots, _freeSlot = -1;
     static readonly EqualityComparer<TKey> Eq = EqualityComparer<TKey>.Default;
     TKey _current = default!;
     bool _has;
@@ -311,23 +323,40 @@ public sealed class Selector<TKey> : IKeyedSource where TKey : notnull
             {
                 node = g.CreateKeyedSource(this);
                 _nodes[key] = node;
-                _keys[node] = key;
+                int slot = _freeSlot;
+                if (slot >= 0) _freeSlot = _nextFree[slot];
+                else
+                {
+                    if (_slots == _keys.Length)
+                    {
+                        int n = Math.Max(16, _slots * 2);
+                        Array.Resize(ref _keys, n);
+                        Array.Resize(ref _nextFree, n);
+                    }
+                    slot = _slots++;
+                }
+                _keys[slot] = key;
+                g.Nodes[node].Slot = slot;
             }
             g.Track(node);
         }
         return _has && Eq.Equals(key, _current);
     }
 
-    void IKeyedSource.Release(int node)
+    void IKeyedSource.Release(int slot)
     {
-        if (_keys.Remove(node, out var key)) _nodes.Remove(key);
+        _nodes.Remove(_keys[slot]);
+        _keys[slot] = default!;   // drop a reference key
+        _nextFree[slot] = _freeSlot;
+        _freeSlot = slot;
     }
 }
 
 /// <summary>A source made of several graph records (one per key) that must forget a key when it is released.</summary>
 internal interface IKeyedSource
 {
-    void Release(int node);
+    /// <summary>Nothing observes the key any more. <paramref name="slot"/> is what its owner put in the node's Slot.</summary>
+    void Release(int slot);
 }
 
 // ==================================================================================================
@@ -553,7 +582,10 @@ internal sealed class Graph
     internal Link[] Links = new Link[1024];
     int _linkCount = 1, _freeLink;
 
-    Action?[] _cleanupFn = new Action?[64];
+    // A cleanup is an Action, or an Action<object> with its state, so framework code can register one
+    // without allocating a closure.
+    Delegate?[] _cleanupFn = new Delegate?[64];
+    object?[] _cleanupState = new object?[64];
     int[] _cleanupNext = new int[64];
     int _cleanupCount = 1, _freeCleanup;
 
@@ -816,7 +848,9 @@ internal sealed class Graph
 
     // ------------------------------------------------------------------------------ cleanups
 
-    internal void AddCleanup(int owner, Action fn)
+    internal void AddCleanup(int owner, Action fn) => AddCleanup(owner, fn, null);
+
+    internal void AddCleanup(int owner, Delegate fn, object? state)
     {
         int c;
         if (_freeCleanup != 0)
@@ -829,11 +863,13 @@ internal sealed class Graph
             if (_cleanupCount == _cleanupFn.Length)
             {
                 Array.Resize(ref _cleanupFn, _cleanupCount * 2);
+                Array.Resize(ref _cleanupState, _cleanupCount * 2);
                 Array.Resize(ref _cleanupNext, _cleanupCount * 2);
             }
             c = _cleanupCount++;
         }
         _cleanupFn[c] = fn;
+        _cleanupState[c] = state;
         ref var o = ref Nodes[owner];
         _cleanupNext[c] = (o.Side & SideTables.Cleanups) != 0 ? _cleanupHeads[owner] : 0;   // push front: run newest first
         _cleanupHeads[owner] = c;
@@ -923,7 +959,7 @@ internal sealed class Graph
         if (link.NextSub != 0) Links[link.NextSub].PrevSub = link.PrevSub; else Nodes[dep].SubsTail = link.PrevSub;
         if (Nodes[dep].SubsHead == 0 && Nodes[dep].Kind == NodeKind.Source)
         {
-            (Nodes[dep].Target as IKeyedSource)?.Release(dep);
+            (Nodes[dep].Target as IKeyedSource)?.Release(Nodes[dep].Slot);
             FreeNode(dep);
         }
     }
@@ -1114,12 +1150,15 @@ internal sealed class Graph
         while (c != 0)
         {
             var fn = _cleanupFn[c]!;
+            var state = _cleanupState[c];
             int next = _cleanupNext[c];
             _cleanupFn[c] = null;
+            _cleanupState[c] = null;
             _cleanupNext[c] = _freeCleanup;
             _freeCleanup = c;
             LiveCleanups--;
-            fn();
+            if (state is null) ((Action)fn)();
+            else ((Action<object>)fn)(state);
             c = next;
         }
     }

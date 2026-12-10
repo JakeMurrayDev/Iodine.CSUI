@@ -1,0 +1,135 @@
+<h1>Text and input</h1>
+
+<p class="lead">Text is shaped with HarfBuzz, wrapped by the Unicode line-breaking rules and drawn from a glyph atlas on the GPU. This page covers showing text, taking it in with fields and text areas, and everything else that arrives from the keyboard: focus, keys, shortcuts. Drag and drop is at the end.</p>
+
+<h2>Showing text</h2>
+
+<p><code>Text</code> has a form for each way text can change, from never to on every frame.</p>
+
+<snippet name="text-kinds"/>
+
+<ul>
+  <li>A string is set once.</li>
+  <li>A number, or any <code>ISpanFormattable</code> value, is formatted straight into the node's text storage, with an optional format string. No string is made.</li>
+  <li>A <code>Signal&lt;string&gt;</code> or a function returning a string is bound: the text follows it.</li>
+  <li>A function taking a <code>TextBuilder</code> writes the text in place. Interpolated strings passed to <code>Append</code> are formatted piece by piece into the node, so the number in “1,024 unread” changes without making a string. This is the form to use for text that changes often.</li>
+</ul>
+
+<p>Setting a text to the characters it already has changes nothing: no layout, no repaint.</p>
+
+<h3>Styling text</h3>
+
+<p>Text styles are inherited. Set them on a box and every text inside takes them, unless something nearer sets its own.</p>
+
+<snippet name="text-style"/>
+
+<p>The default is the system's interface font at 14 px, with a line height of 1.3. <code>FontMono()</code> and <code>FontSerif()</code> choose the system's monospace and serif faces (SF Mono and New York on macOS), and any installed family can be named:</p>
+
+<snippet name="font-named"/>
+
+<p>Characters the font cannot draw fall back to a font that can, so emoji and other scripts appear without setting anything. On macOS the system picks that font; on Windows and Linux a list of common fonts is tried. Right-to-left and mixed-direction text is reordered line by line, and line breaking, grapheme clusters and bidirectional order follow the Unicode rules.</p>
+
+<h3>Wrapping and truncating</h3>
+
+<p>Text wraps at the width of its box, between words, and a word longer than the line breaks between characters. Three methods limit it:</p>
+
+<snippet name="text-wrap"/>
+
+<h3>Selectable text</h3>
+
+<p>Text is not selectable unless asked. A selectable text can be dragged across, double-pressed for a word and triple-pressed for a paragraph, and copied.</p>
+
+<snippet name="selectable"/>
+
+<h2>Text fields</h2>
+
+<p><code>TextField</code> is one line; <code>TextArea</code> is many, wrapping at its width and scrolling. Both bind both ways to a <code>Signal&lt;string&gt;</code>: typing sets the signal, and setting the signal replaces the text.</p>
+
+<snippet name="field-bound"/>
+
+<p>A field is a focusable box holding a text, so it is sized and styled like any other node. It does what a native field does: moving and deleting by character and word, selecting with <kbd>Shift</kbd>, the pointer, a double or triple press, cut, copy and paste, undo and redo, and input methods for languages that compose characters. A text area adds line moves and <kbd>Enter</kbd> for a new line.</p>
+
+<h3>Without a string per keystroke</h3>
+
+<p>A bound field makes one string per edit, for its signal. When the app only needs to look at the text, the other form reports each edit as a span of the field's own characters:</p>
+
+<snippet name="field-changed"/>
+
+<p>Typing in it allocates nothing. Read <code>node.Text</code> when the whole string is finally needed, on submit for instance.</p>
+
+<h3>Colours</h3>
+
+<p>A field's background, borders, selection, caret and placeholder colours come from <code>TextFieldColors</code>, fixed when the field is made. The default is a dark palette that does not follow the theme. For a light interface, pass colours of your own:</p>
+
+<snippet name="field-colours"/>
+
+<h3>Selection</h3>
+
+<snippet name="field-selection"/>
+
+<h2>Focus and keys</h2>
+
+<p>A window has at most one focused node. A field takes focus when pressed, and so does any node marked <code>Focusable()</code>. <kbd>Tab</kbd> and <kbd>Shift</kbd>+<kbd>Tab</kbd> move it through focusable nodes in tree order, skipping hidden and disabled ones and wrapping at either end, and scroll the one they reach into view. Pressing anywhere that is not focusable clears focus.</p>
+
+<p>A key goes first to the focused node's <code>OnKeyDown</code>, then to each node around it in turn, until a handler returns <code>true</code>. A field handles its own editing keys first and passes on the rest: <kbd>Enter</kbd>, <kbd>Esc</kbd>, <kbd>Tab</kbd> and shortcuts it does not use.</p>
+
+<snippet name="focus"/>
+
+<p><code>Focus()</code> called while the tree is being built takes effect when the window mounts, so a form can open with its first field ready.</p>
+
+<h3>Your own focusable nodes</h3>
+
+<p>Any box can take focus and keys. This checkbox works with the pointer and with <kbd>Space</kbd>, and shows a focus style only when reached from the keyboard:</p>
+
+<snippet name="focusable"/>
+
+<p><code>OnFocus</code> is told when a node gains or loses focus:</p>
+
+<snippet name="on-focus"/>
+
+<p>Typed text arrives separately from keys, as whole characters. A node in the focus path with <code>OnTextInput</code> receives them; while nothing focused takes text, the window turns text input off, so an input method never opens over a shortcut.</p>
+
+<snippet name="text-input"/>
+
+<p>Keys are named by their position on a US layout. <code>Key.Z</code> is the key in that place, so shortcuts on other layouts follow position, not the letter printed on the key.</p>
+
+<h2>Actions and keymaps</h2>
+
+<p>A shortcut written as an <code>OnKeyDown</code> handler works only while focus is under that handler. Actions separate the two halves. An action is a plain record. A keymap says which keys dispatch which action; a node says how it handles that action. When a key is pressed, the action goes to the nearest handler on the path from the focused node to the root.</p>
+
+<snippet name="actions"/>
+<snippet name="keymap"/>
+<snippet name="on-action"/>
+
+<ul>
+  <li><strong>Keystrokes</strong> name modifiers <code>cmd</code>, <code>ctrl</code>, <code>alt</code> and <code>shift</code>, and <code>secondary</code> for the platform's main modifier: <kbd>⌘</kbd> on macOS, <kbd>Ctrl</kbd> elsewhere. Keys are letters, digits, punctuation, <code>f1</code> to <code>f12</code> and names such as <code>enter</code> and <code>escape</code>.</li>
+  <li><strong>Sequences</strong> are keystrokes separated by spaces. After the first, the keymap waits up to a second for the next.</li>
+  <li><strong>Contexts.</strong> A binding with a context applies only while focus is inside a node with that <code>KeyContext</code>. A binding for a context nearer the focus wins over one further out, which wins over one with no context. If the winning binding's action has no handler on the focus path, the next binding for those keys is tried.</li>
+  <li><strong>Order.</strong> A focused field takes its keys first, so typing never fires a one-letter binding. Then come bindings, then <code>OnKeyDown</code> handlers.</li>
+</ul>
+
+<p>A menu or a button can dispatch the same action, and show its shortcut:</p>
+
+<snippet name="dispatch"/>
+
+<p>The keymap is one per window, set by the app. Contexts are single names; there are no expressions combining them.</p>
+
+<h2>Drag and drop</h2>
+
+<p>A node made <code>Draggable</code> hands over a payload, any value, when pressed and moved 4 pixels. A node with <code>OnDrop</code> for that payload's type takes it when it is let go there. The payload is typed, so a column for cards ignores anything else dragged over it.</p>
+
+<snippet name="drag-model"/>
+<snippet name="drag"/>
+
+<ul>
+  <li>The preview, if given, is a node built for the drag and drawn under the pointer at 85% opacity, above everything. It is freed when the drag ends.</li>
+  <li>The drop target is the innermost node under the pointer that takes the payload's type and accepts it. It is in the <code>DragOver</code> state meanwhile, so it can light up.</li>
+  <li><kbd>Esc</kbd>, or the window losing focus, cancels the drag.</li>
+  <li>A press that starts a drag is not a click, and does not scroll the list it began in.</li>
+</ul>
+
+<p>Files dragged from the system arrive as <code>DroppedFile</code>, through the same <code>OnDrop</code>:</p>
+
+<snippet name="drop-files"/>
+
+<p>Dragging works within one window. A file held over the window is seen only when it is dropped (there is no <code>DragOver</code> for it), and nothing can be dragged out to other apps.</p>

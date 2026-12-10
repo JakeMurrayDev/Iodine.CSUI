@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Iodine.CSUI: Getting started</title>
+<meta name="description" content="Make a project, open a window and build a first counter with Iodine.CSUI.">
+<meta name="color-scheme" content="light dark">
+<script>
+  (function () {
+    var root = document.documentElement;
+    root.className = 'js';
+    try {
+      var theme = localStorage.getItem('iodine-docs-theme');
+      if (theme === 'light' || theme === 'dark') root.setAttribute('data-theme', theme);
+    } catch (e) {}
+  })();
+</script>
+<link rel="stylesheet" href="assets/site.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+</head>
+<body class="page-getting-started">
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar">
+  <a class="brand" href="index.html">
+    <span class="tile" aria-hidden="true"><span class="tile-z">53</span><span class="tile-sym">I</span></span>
+    <span class="brand-name">Iodine.CSUI</span>
+  </a>
+  <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
+  <div class="theme-switch" role="group" aria-label="Colour theme">
+    <button type="button" data-theme-choice="system" aria-pressed="true">System</button>
+    <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+    <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+  </div>
+</header>
+<div class="layout">
+  <nav class="sidebar" id="site-nav" aria-label="Documentation">
+    <p class="nav-group" id="nav-introduction">Introduction</p>
+    <ul aria-labelledby="nav-introduction">
+      <li><a href="index.html">Overview</a></li>
+      <li><a href="getting-started.html" aria-current="page">Getting started</a></li>
+    </ul>
+    <p class="nav-group" id="nav-core">Core</p>
+    <ul aria-labelledby="nav-core">
+      <li><a href="signals.html">Signals</a></li>
+      <li><a href="nodes.html">Nodes and styling</a></li>
+      <li><a href="layout.html">Layout</a></li>
+      <li><a href="lists.html">Lists and conditionals</a></li>
+    </ul>
+    <p class="nav-group" id="nav-interface">Interface</p>
+    <ul aria-labelledby="nav-interface">
+      <li><a href="text-input.html">Text and input</a></li>
+      <li><a href="drawing.html">Drawing</a></li>
+      <li><a href="animation.html">Time and animation</a></li>
+      <li><a href="services.html">Services</a></li>
+    </ul>
+    <p class="nav-group" id="nav-shipping">Shipping</p>
+    <ul aria-labelledby="nav-shipping">
+      <li><a href="tools.html">Accessibility, testing and tools</a></li>
+      <li><a href="performance.html">Performance</a></li>
+    </ul>
+  </nav>
+  <main id="main" tabindex="-1">
+    <article class="doc">
+<h1>Getting started</h1>
+
+<p class="lead">This page makes a project, opens a window and builds a counter: a line of text and a button that adds one to it. It is the shortest complete app, and every later page builds on what it shows.</p>
+
+<h2 id="what-you-need">What you need<a class="anchor" href="#what-you-need"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+<ul>
+  <li>The .NET 11 SDK. Apps target <code>net10.0</code> or <code>net11.0</code>; the newer compiler is needed for the event patterns below.</li>
+  <li>macOS. It is the only platform the framework has run on so far. The Windows and Linux paths are written but untried.</li>
+  <li>A copy of the Iodine.CSUI repository. There is no package yet, so an app references the framework's project.</li>
+</ul>
+<p>The native libraries (SDL3, wgpu-native, HarfBuzz and AccessKit) come with the framework's package references and project files. There is nothing else to install.</p>
+
+<h2 id="a-project">A project<a class="anchor" href="#a-project"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>Make a console project next to the repository and reference <code>Iodine.Signals</code>. It brings <code>Iodine.Core</code>, which holds the platform layer, the renderer, layout and text.</p>
+
+<div class="code"><div class="code-head">Counter.csproj</div><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-xml">&lt;<span class="k">Project</span> <span class="m">Sdk</span>=<span class="s">"Microsoft.NET.Sdk"</span>&gt;
+  &lt;<span class="k">PropertyGroup</span>&gt;
+    &lt;<span class="k">OutputType</span>&gt;Exe&lt;/<span class="k">OutputType</span>&gt;
+    &lt;<span class="k">TargetFramework</span>&gt;net10.0&lt;/<span class="k">TargetFramework</span>&gt;
+    &lt;<span class="k">Nullable</span>&gt;enable&lt;/<span class="k">Nullable</span>&gt;
+    &lt;<span class="k">ImplicitUsings</span>&gt;enable&lt;/<span class="k">ImplicitUsings</span>&gt;
+    &lt;<span class="k">LangVersion</span>&gt;latest&lt;/<span class="k">LangVersion</span>&gt;
+  &lt;/<span class="k">PropertyGroup</span>&gt;
+  &lt;<span class="k">ItemGroup</span>&gt;
+    &lt;<span class="k">ProjectReference</span> <span class="m">Include</span>=<span class="s">"../Iodine.CSUI/src/Iodine.Signals/Iodine.Signals.csproj"</span>/&gt;
+  &lt;/<span class="k">ItemGroup</span>&gt;
+&lt;/<span class="k">Project</span>&gt;</code></pre></div>
+
+<p><code>LangVersion</code> <code>latest</code> lets the compiler match input events with patterns, as the next section does. <code>PublishAot</code> can be added at any time: the framework uses no reflection and generates no code at run time.</p>
+
+<h2 id="a-window-and-a-counter">A window and a counter<a class="anchor" href="#a-window-and-a-counter"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>This is the whole program.</p>
+
+<div class="code"><div class="code-head">Program.cs</div><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">using</span> Iodine;
+<span class="k">using</span> Iodine.Signals;
+<span class="k">using</span> <span class="k">static</span> Iodine.Signals.UI;
+
+<span class="k">var</span> text = <span class="t">TextSystem</span>.<span class="f">CreateDefault</span>();
+<span class="k">using</span> <span class="k">var</span> window = <span class="k">new</span> <span class="t">PlatformWindow</span>(<span class="s">"Counter"</span>, <span class="n">480</span>, <span class="n">320</span>, text);
+<span class="k">using</span> <span class="k">var</span> ui = <span class="t">SignalWindow</span>.<span class="f">Mount</span>(window, <span class="t">Counter</span>);
+
+window.<span class="m">Input</span> += e =&gt;
+{
+    <span class="c">// Esc quits, unless something in the UI took it.</span>
+    <span class="k">if</span> (!ui.<span class="f">Dispatch</span>(e) &amp;&amp; e <span class="k">is</span> <span class="t">KeyDownEvent</span> { <span class="m">Key</span>: <span class="t">Key</span>.<span class="m">Escape</span> }) window.<span class="f">Close</span>();
+};
+window.<span class="m">Frame</span> += () =&gt; ui.<span class="f">Draw</span>();
+window.<span class="f">Run</span>();
+
+<span class="k">static</span> <span class="t">Node</span> <span class="f">Counter</span>()
+{
+    <span class="k">var</span> count = <span class="f">Signal</span>(<span class="n">0</span>);
+
+    <span class="k">return</span> <span class="f">Div</span>().<span class="f">SizeFull</span>().<span class="f">Flex</span>().<span class="f">ItemsCenter</span>().<span class="f">JustifyCenter</span>().<span class="f">Gap</span>(<span class="n">12</span>)
+        .<span class="f">Bg</span>(t =&gt; t.<span class="m">Background</span>).<span class="f">TextColor</span>(t =&gt; t.<span class="m">Text</span>).<span class="f">TextLg</span>()
+        .<span class="f">Child</span>(<span class="f">Text</span>(t =&gt; t.<span class="f">Append</span>(<span class="s">$"Clicked </span><span class="si">{</span>count.<span class="m">Value</span><span class="si">}</span><span class="s"> times"</span>)))
+        .<span class="f">Child</span>(<span class="f">Div</span>().<span class="f">Px</span>(<span class="n">14</span>).<span class="f">Py</span>(<span class="n">6</span>).<span class="f">Rounded</span>(<span class="n">6</span>).<span class="f">Cursor</span>(<span class="t">CursorStyle</span>.<span class="m">Pointer</span>)
+            .<span class="f">Bg</span>(t =&gt; t.<span class="m">Accent</span>).<span class="f">TextColor</span>(t =&gt; t.<span class="m">TextOnAccent</span>)
+            .<span class="f">Hover</span>(s =&gt; s.<span class="f">Bg</span>(<span class="t">Themes</span>.<span class="m">App</span>.<span class="m">AccentHover</span>))
+            .<span class="f">OnClick</span>(_ =&gt; count.<span class="m">Value</span>++)
+            .<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Add one"</span>)));
+}</code></pre></div>
+
+<p>Run it with <code>dotnet run -c Release</code>. The window shows “Clicked 0 times” and a button. Each click adds one, and only the text changes.</p>
+
+<h3 id="opening-the-window">Opening the window<a class="anchor" href="#opening-the-window"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+<ul>
+  <li><code>TextSystem.CreateDefault()</code> loads the system's fonts and the shaper. Every window on the thread can share it.</li>
+  <li><code>new PlatformWindow(…)</code> opens an operating-system window with a GPU surface.</li>
+  <li><code>SignalWindow.Mount(window, Counter)</code> calls <code>Counter</code> once and keeps the tree it returns. From here on, the window updates that tree in place.</li>
+  <li><code>window.Input</code> receives every input event. <code>ui.Dispatch(e)</code> routes it through hit testing, focus and key handling, and returns whether anything in the interface handled it. Here an <kbd>Esc</kbd> that nothing took closes the window.</li>
+  <li><code>window.Frame</code> is raised when the loop has a frame to draw. <code>ui.Draw()</code> lays out and paints only what changed, and returns at once when nothing did.</li>
+  <li><code>window.Run()</code> is the event loop. It sleeps until there is input, a timer falls due, work is posted from another thread or a frame is asked for. An idle window uses no CPU.</li>
+</ul>
+
+<p>The pattern <code>e is KeyDownEvent { Key: Key.Escape }</code> matches on <code>InputEvent</code>, a union of every event type that is a struct, so events are never boxed. Matching a union this way needs the C# 15 compiler. On an older one, ask for the case directly:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp">window.<span class="m">Input</span> += e =&gt;
+{
+    <span class="k">if</span> (!ui.<span class="f">Dispatch</span>(e) &amp;&amp; e.<span class="f">TryGetValue</span>(<span class="k">out</span> <span class="t">KeyDownEvent</span> key) &amp;&amp; key.<span class="m">Key</span> == <span class="t">Key</span>.<span class="m">Escape</span>)
+        window.<span class="f">Close</span>();
+};</code></pre></div>
+
+<h3 id="building-the-counter">Building the counter<a class="anchor" href="#building-the-counter"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+<ul>
+  <li><code>Signal(0)</code> makes a signal holding a number. <code>count.Value</code> reads it, and <code>count.Value++</code> reads and writes it.</li>
+  <li><code>Div()</code> makes a box. The calls after it style the box: <code>SizeFull()</code> fills the window, <code>Flex()</code> lays its children out in a row, <code>ItemsCenter()</code> and <code>JustifyCenter()</code> centre them, <code>Gap(12)</code> spaces them.</li>
+  <li><code>.Bg(t => t.Background)</code> takes a colour from the theme. When the system switches between light and dark, the colour follows.</li>
+  <li><code>Text(t => t.Append($"Clicked {count.Value} times"))</code> writes text through a builder. The function reads <code>count.Value</code>, so it runs again whenever the count changes, and writes the new characters straight into the text node without making a string.</li>
+  <li><code>.Hover(s => …)</code> restyles the button while the pointer is over it.</li>
+  <li><code>.OnClick(_ => count.Value++)</code> changes the signal. That is all a click does: the text that read the signal updates, and the next frame draws it.</li>
+</ul>
+
+<div class="note">
+  <p><code>Counter</code> runs once. It is not called again when the count changes, so a plain local variable in it would never update the screen. What changes is the signal, and what follows it are the functions that read it. The <a href="signals.html">next page</a> is about exactly this.</p>
+</div>
+
+<h2 id="the-samples">The samples<a class="anchor" href="#the-samples"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>The repository's demo opens the sample pages. Each is a short file in <code>samples/Iodine.Apps</code> worth reading next to these pages.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-shell"><span class="f">cd</span> samples/Iodine.Demo
+<span class="f">dotnet</span> run <span class="m">-c</span> Release                   # the table of 1,000 rows
+<span class="f">dotnet</span> run <span class="m">-c</span> Release <span class="m">--</span> <span class="m">--form</span>         # text fields and a text area
+<span class="f">dotnet</span> run <span class="m">-c</span> Release <span class="m">--</span> <span class="m">--gallery</span>      # drawing
+<span class="f">dotnet</span> run <span class="m">-c</span> Release <span class="m">--</span> <span class="m">--layout</span>       # wrapping, grids, a virtual list
+<span class="f">dotnet</span> run <span class="m">-c</span> Release <span class="m">--</span> <span class="m">--services</span>     # drag and drop, themes, shortcuts</code></pre></div>
+
+<p>In any of them, <kbd>⌥</kbd><kbd>⌘</kbd><kbd>I</kbd> opens the inspector (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>I</kbd> elsewhere), and <kbd>Esc</kbd> quits.</p>
+
+<h3 id="publishing">Publishing<a class="anchor" href="#publishing"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p>A Native AOT build makes one executable. The demo's is about 4 MB, with SDL3, wgpu-native, HarfBuzz and AccessKit as libraries beside it.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-shell"><span class="f">dotnet</span> publish <span class="m">-c</span> Release <span class="m">-r</span> osx-arm64 <span class="m">-p:PublishAot=true</span> <span class="m">-o</span> out</code></pre></div>
+    </article>
+    <nav class="pager" aria-label="Previous and next page">
+      <a class="prev" href="index.html" rel="prev"><span class="pager-label">Previous</span><span class="pager-title">Overview</span></a>
+      <a class="next" href="signals.html" rel="next"><span class="pager-label">Next</span><span class="pager-title">Signals</span></a>
+    </nav>
+    <footer class="foot">
+      <p>Built by <code>site/build.py</code> from <code>site/content</code>. Every C# example on these pages is compiled from <code>site/snippets</code>, so it builds against the framework as it is.</p>
+    </footer>
+  </main>
+  <aside class="toc">
+    <nav aria-labelledby="toc-title">
+      <p class="toc-title" id="toc-title">On this page</p>
+      <ul>
+      <li><a href="#what-you-need">What you need</a></li>
+      <li><a href="#a-project">A project</a></li>
+      <li><a href="#a-window-and-a-counter">A window and a counter</a></li>
+      <li class="sub"><a href="#opening-the-window">Opening the window</a></li>
+      <li class="sub"><a href="#building-the-counter">Building the counter</a></li>
+      <li><a href="#the-samples">The samples</a></li>
+      <li class="sub"><a href="#publishing">Publishing</a></li>
+      </ul>
+    </nav>
+  </aside>
+</div>
+<p class="visually-hidden" id="announce" aria-live="polite"></p>
+<script src="assets/site.js" defer></script>
+</body>
+</html>

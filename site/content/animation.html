@@ -1,0 +1,93 @@
+<h1>Time and animation</h1>
+
+<p class="lead">Each UI thread has a dispatcher: it holds the thread's timers, the work other threads post to it, and the clock animations read. The event loop sleeps until the next thing is due, so a timer costs nothing until it fires, and a window with nothing moving uses no CPU.</p>
+
+<h2>Timers</h2>
+
+<p><code>Every</code> runs an action at a fixed period, and <code>After</code> runs one once, after a delay. Both belong to the owner they are made in, like an effect: a component's timers end when the component's nodes are freed.</p>
+
+<snippet name="every"/>
+
+<p>A repeating timer keeps its phase. One that falls behind, through a long frame or a sleeping laptop, runs once and then on its next tick, not once for every tick it missed.</p>
+
+<p>Made inside an effect, a timer belongs to the effect, and the effect cancels it before running again. That makes a toast that hides itself three seconds after its latest message:</p>
+
+<snippet name="after"/>
+
+<p>Both return a <code>TimerHandle</code>, for cancelling by hand:</p>
+
+<snippet name="timer-handle"/>
+
+<p>A timer's action runs in a batch, like an input handler: an action that sets several signals updates the screen once.</p>
+
+<h2>Work from other threads</h2>
+
+<p>Signals and nodes belong to the UI thread. Work done elsewhere hands its result back through the dispatcher, which is safe to call from any thread and wakes the loop:</p>
+
+<snippet name="post"/>
+
+<p>An <code>await</code> in an event handler comes back to the UI thread by itself, because the UI thread's synchronization context is its dispatcher:</p>
+
+<snippet name="await"/>
+
+<h2>Animated values</h2>
+
+<p>An <code>Animated&lt;T&gt;</code> is a value that moves to a new target over time instead of jumping. Reading its <code>Value</code> in a binding subscribes like a signal, so the binding follows each frame of the motion. It animates <code>float</code>, <code>double</code>, <code>Point</code>, <code>Size</code>, <code>Bounds</code> and <code>Rgba</code>.</p>
+
+<snippet name="animated"/>
+
+<p>A new target mid-motion starts from where the value is: a curve starts over from there, and a spring keeps its speed. Colours move with premultiplied alpha, so a fade from transparent does not pass through grey.</p>
+
+<snippet name="animated-bind"/>
+
+<h3>Following a computation</h3>
+
+<p>Most animations follow some state: a colour that depends on hover, a width that depends on whether a panel is open. <code>Tween</code> and <code>Spring</code> make an animated value that follows a function. When what the function reads changes, the value moves to the new result.</p>
+
+<snippet name="tween"/>
+
+<snippet name="spring"/>
+
+<p>Make them once, where the component is built, and read them in bindings. What a frame of motion costs depends on what the binding sets. A background colour is rewritten in place in the GPU's scene, with nothing laid out or painted. A width lays the window out again and repaints it. Both allocate nothing.</p>
+
+<h3>Curves and springs</h3>
+
+<p>An <code>Easing</code> is a cubic Bézier curve, the same as CSS's <code>cubic-bezier</code>: <code>Linear</code>, <code>Ease</code>, <code>EaseIn</code>, <code>EaseOut</code> and <code>EaseInOut</code> are built in, and any other can be made, overshoot included.</p>
+
+<snippet name="easing"/>
+
+<p><code>SpringOptions</code> sets stiffness, damping and mass, with presets <code>Default</code>, <code>Gentle</code>, <code>Wobbly</code> and <code>Stiff</code>. A spring is stepped at most 1/240 s at a time and never leaps after a stall.</p>
+
+<h3>Frames</h3>
+
+<p>A window moves every running animation at the start of its frame, in one batch, then draws. While any still moves, it asks for another frame, paced to the display; once all have stopped, it draws only on change again.</p>
+
+<p>For motion that is not a value moving to a target, <code>EveryFrame</code> runs a function at the start of every frame with the time since the last, until its owner goes:</p>
+
+<snippet name="every-frame"/>
+
+<p>Frame callbacks are per thread, not per window: one keeps every window on its thread drawing.</p>
+
+<div class="note">
+  <p>There are no declarative transitions on style properties yet; an animated value bound by hand, as above, is how a property eases. Animations read the time a frame starts, not when it will reach the display, so uneven frames can show up to a frame of jitter.</p>
+</div>
+
+<h2>Resources</h2>
+
+<p>A resource loads data asynchronously and presents it as signals. It loads when made, and again whenever the source it reads changes.</p>
+
+<snippet name="resource-model"/>
+<snippet name="resource"/>
+
+<ul>
+  <li><strong>States.</strong> <code>Unresolved</code> while the source is null, <code>Pending</code> during the first load, <code>Ready</code>, <code>Refreshing</code> while a later load runs (the last value stays), and <code>Errored</code>. <code>Value</code>, <code>Loading</code> and <code>Error</code> are tracked too.</li>
+  <li><strong>Overtaken loads.</strong> A newer load cancels the one under way through its token, and a load that was overtaken never lands, even if it finishes.</li>
+  <li><strong>Threads.</strong> The loader may finish on any thread. The result is applied on the UI thread.</li>
+  <li><strong>Lifetime.</strong> Freeing the resource's owner cancels any load in progress.</li>
+</ul>
+
+<p><code>Refetch()</code> loads again with the same source. <code>Mutate</code> sets the value by hand, to show an edit before the server has confirmed it:</p>
+
+<snippet name="resource-mutate"/>
+
+<p>There is no boundary that waits for several resources at once; read <code>Loading</code> or <code>State</code> where it matters. An exception in a loader is not caught by an <a href="services.html#error-boundaries">error boundary</a>: it becomes the resource's <code>Error</code>.</p>

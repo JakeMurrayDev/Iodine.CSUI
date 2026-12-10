@@ -1,0 +1,54 @@
+#region usings
+using Iodine;
+using Iodine.Signals;
+using static Iodine.Signals.UI;
+#endregion
+
+namespace Docs.GettingStarted;
+
+static class Program
+{
+    public static void Start()
+    {
+        #region program
+        var text = TextSystem.CreateDefault();
+        using var window = new PlatformWindow("Counter", 480, 320, text);
+        using var ui = SignalWindow.Mount(window, Counter);
+
+        window.Input += e =>
+        {
+            // Esc quits, unless something in the UI took it.
+            if (!ui.Dispatch(e) && e is KeyDownEvent { Key: Key.Escape }) window.Close();
+        };
+        window.Frame += () => ui.Draw();
+        window.Run();
+        #endregion
+    }
+
+    static void OlderCompilers(PlatformWindow window, SignalWindow ui)
+    {
+        #region program-trygetvalue
+        window.Input += e =>
+        {
+            if (!ui.Dispatch(e) && e.TryGetValue(out KeyDownEvent key) && key.Key == Key.Escape)
+                window.Close();
+        };
+        #endregion
+    }
+
+    #region counter
+    static Node Counter()
+    {
+        var count = Signal(0);
+
+        return Div().SizeFull().Flex().ItemsCenter().JustifyCenter().Gap(12)
+            .Bg(t => t.Background).TextColor(t => t.Text).TextLg()
+            .Child(Text(t => t.Append($"Clicked {count.Value} times")))
+            .Child(Div().Px(14).Py(6).Rounded(6).Cursor(CursorStyle.Pointer)
+                .Bg(t => t.Accent).TextColor(t => t.TextOnAccent)
+                .Hover(s => s.Bg(Themes.App.AccentHover))
+                .OnClick(_ => count.Value++)
+                .Child(Text("Add one")));
+    }
+    #endregion
+}

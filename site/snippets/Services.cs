@@ -1,0 +1,137 @@
+using Iodine;
+using Iodine.Signals;
+using static Iodine.Signals.UI;
+
+namespace Docs.Services;
+
+#region context-model
+public sealed record User(string Name, bool IsAdmin);
+#endregion
+
+static class Contexts
+{
+    static Node Sidebar() => Div();
+
+    #region context
+    static readonly Context<Signal<User>> CurrentUser =
+        new(new Signal<User>(new User("Guest", false)));
+
+    static Node App(Signal<User> signedIn) =>
+        Provide(CurrentUser, signedIn, () =>          // everything built inside can read signedIn
+            Div().SizeFull().Flex().Children(Sidebar(), Header()));
+
+    static Node Header() =>
+        Div().Flex().Gap(8).Children(
+            Text(() => CurrentUser.Value.Value.Name),   // the nearest provided, or the default
+            Text("Admin").Hidden(() => !CurrentUser.Value.Value.IsAdmin));
+    #endregion
+
+    public static Node Use(Signal<User> u) => App(u);
+
+    #region context-func
+    static readonly Context<Func<float>> Density = new(() => 1f);
+
+    static Node Row(string label) =>
+        Div().Bind(() => Density.Value(), static (n, d) => n.StyleRef.Height = 28 * d)
+            .Child(Text(label));
+    #endregion
+
+    public static Node UseRow() => Row("x");
+
+    static void Checks()
+    {
+        #region context-provided
+        if (!CurrentUser.IsProvided) Console.WriteLine("no provider above: reading the default");
+        #endregion
+    }
+}
+
+static class Boundaries
+{
+    static Node Chart(IReadOnlyList<float> data) => Text(t => t.Append(data.Count));
+
+    static Node Button(string label, Action click) =>
+        Div().Px(12).Py(6).Rounded(6).Border().OnClick(_ => click()).Child(Text(label));
+
+    static Node Panel(IReadOnlyList<float> data)
+    {
+        #region error-boundary
+        return Div().ErrorBoundary(
+            () => Chart(data),
+            (error, retry) => Div().Gap(6).P(8).Rounded(6).Bg(t => t.Danger.WithAlpha(0.15f)).Children(
+                Text("The chart could not be drawn").SemiBold().TextColor(t => t.Danger),
+                Text(error.Message).TextXs(),
+                Button("Retry", retry)));
+        #endregion
+    }
+
+    static Node Later(Signal<bool> broken)
+    {
+        #region error-later
+        return Div().ErrorBoundary(
+            () => Text(() => broken.Value
+                ? throw new InvalidOperationException("The data went missing.")
+                : "Throughput: 42 a week"),
+            (error, retry) => Button("Retry", () => { broken.Value = false; retry(); }));
+        #endregion
+    }
+}
+
+static class Theming
+{
+    static Node Tokens()
+    {
+        #region tokens
+        return Div().P(16).Rounded(10).Border()
+            .Bg(t => t.Surface).BorderColor(t => t.Border).TextColor(t => t.Text)
+            .Child(Text("Muted note").TextColor(t => t.TextMuted));
+        #endregion
+    }
+
+    static void Modes()
+    {
+        #region modes
+        Themes.Mode = ThemeMode.System;     // follow the OS (the default)
+        Themes.Mode = ThemeMode.Dark;       // or choose
+        bool dark = Themes.IsDark;          // tracked: a binding that reads it follows a switch
+        #endregion
+        Console.WriteLine(dark);
+    }
+
+    static void Custom()
+    {
+        #region custom-theme
+        Themes.DarkTheme = Theme.Dark with
+        {
+            Accent = Rgba.Hex(0x8E4EC6),
+            AccentHover = Rgba.Hex(0x9D5BD2),
+        };
+        Themes.LightTheme = Theme.Light with { RadiusMd = 8 };
+        #endregion
+    }
+
+    static Node Sidebar() => Div().W(240).Bg(t => t.Surface);
+
+    static Node Provided()
+    {
+        #region provide-theme
+        return Div().SizeFull().Flex().Bg(t => t.Background).Children(
+            ProvideTheme(() => Theme.Dark, () => Sidebar()),     // a dark sidebar, whatever the app shows
+            Div().Flex1());
+        #endregion
+    }
+
+    static Node InBinding(Signal<bool> danger)
+    {
+        #region theme-current
+        return Div().Bg(() => danger.Value ? Themes.Current.Danger : Themes.Current.Surface);
+        #endregion
+    }
+
+    static Node StateStyle()
+    {
+        #region theme-state
+        return Div().Bg(t => t.Surface).Hover(s => s.Bg(Themes.App.SurfaceRaised));
+        #endregion
+    }
+}

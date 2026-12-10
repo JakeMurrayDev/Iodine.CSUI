@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Iodine.CSUI: Layout</title>
+<meta name="description" content="Flex rows and columns, wrapping, grids, aspect ratios, positioning and scrolling.">
+<meta name="color-scheme" content="light dark">
+<script>
+  (function () {
+    var root = document.documentElement;
+    root.className = 'js';
+    try {
+      var theme = localStorage.getItem('iodine-docs-theme');
+      if (theme === 'light' || theme === 'dark') root.setAttribute('data-theme', theme);
+    } catch (e) {}
+  })();
+</script>
+<link rel="stylesheet" href="assets/site.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+</head>
+<body class="page-layout">
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar">
+  <a class="brand" href="index.html">
+    <span class="tile" aria-hidden="true"><span class="tile-z">53</span><span class="tile-sym">I</span></span>
+    <span class="brand-name">Iodine.CSUI</span>
+  </a>
+  <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
+  <div class="theme-switch" role="group" aria-label="Colour theme">
+    <button type="button" data-theme-choice="system" aria-pressed="true">System</button>
+    <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+    <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+  </div>
+</header>
+<div class="layout">
+  <nav class="sidebar" id="site-nav" aria-label="Documentation">
+    <p class="nav-group" id="nav-introduction">Introduction</p>
+    <ul aria-labelledby="nav-introduction">
+      <li><a href="index.html">Overview</a></li>
+      <li><a href="getting-started.html">Getting started</a></li>
+    </ul>
+    <p class="nav-group" id="nav-core">Core</p>
+    <ul aria-labelledby="nav-core">
+      <li><a href="signals.html">Signals</a></li>
+      <li><a href="nodes.html">Nodes and styling</a></li>
+      <li><a href="layout.html" aria-current="page">Layout</a></li>
+      <li><a href="lists.html">Lists and conditionals</a></li>
+    </ul>
+    <p class="nav-group" id="nav-interface">Interface</p>
+    <ul aria-labelledby="nav-interface">
+      <li><a href="text-input.html">Text and input</a></li>
+      <li><a href="drawing.html">Drawing</a></li>
+      <li><a href="animation.html">Time and animation</a></li>
+      <li><a href="services.html">Services</a></li>
+    </ul>
+    <p class="nav-group" id="nav-shipping">Shipping</p>
+    <ul aria-labelledby="nav-shipping">
+      <li><a href="tools.html">Accessibility, testing and tools</a></li>
+      <li><a href="performance.html">Performance</a></li>
+    </ul>
+  </nav>
+  <main id="main" tabindex="-1">
+    <article class="doc">
+<h1>Layout</h1>
+
+<p class="lead">Every box lays out its children in one of two ways: as a flex line (a column or a row) or as a grid. The rules are the ones CSS uses, implemented by the framework itself, and the style methods are named after them.</p>
+
+<p>A box is a flex column unless told otherwise. Its children stack downwards and stretch to its width. Sizes are logical pixels, and a box with no size takes what its content needs.</p>
+
+<h2 id="rows-and-columns">Rows and columns<a class="anchor" href="#rows-and-columns"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">Div</span>().<span class="f">Flex</span>().<span class="f">ItemsCenter</span>().<span class="f">JustifyBetween</span>().<span class="f">H</span>(<span class="n">52</span>).<span class="f">Px</span>(<span class="n">16</span>).<span class="f">BorderB</span>().<span class="f">BorderColor</span>(<span class="t">Line</span>)
+    .<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Inbox"</span>).<span class="f">SemiBold</span>())
+    .<span class="f">Child</span>(<span class="f">Div</span>().<span class="f">Flex</span>().<span class="f">ItemsCenter</span>().<span class="f">Gap</span>(<span class="n">8</span>).<span class="f">Children</span>(
+        <span class="f">Text</span>(<span class="s">"12 unread"</span>).<span class="f">TextColor</span>(<span class="t">Muted</span>),
+        <span class="f">Div</span>().<span class="f">Size</span>(<span class="n">28</span>).<span class="f">RoundedFull</span>().<span class="f">Bg</span>(<span class="t">Accent</span>)));</code></pre></div>
+
+<p><code>Flex()</code> turns the box into a row. Two methods then place the children: <code>Items…</code> across the line (here, vertically centred) and <code>Justify…</code> along it (here, pushed to either end). The same names work on a column, where across and along swap.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="f">Div</span>().<span class="f">Flex</span>().<span class="f">ItemsCenter</span>();    <span class="c">// across: ItemsStart, ItemsCenter, ItemsEnd, ItemsStretch</span>
+<span class="f">Div</span>().<span class="f">Flex</span>().<span class="f">JustifyEnd</span>();     <span class="c">// along: JustifyStart, …Center, …End, …Between, …Around</span>
+<span class="f">Div</span>().<span class="f">SelfEnd</span>();               <span class="c">// one item, across: SelfStart, SelfCenter, SelfEnd, SelfStretch</span>
+<span class="f">Div</span>().<span class="f">Flex</span>().<span class="f">Gap</span>(<span class="n">8</span>);           <span class="c">// between items; GapX and GapY set one direction</span></code></pre></div>
+
+<h2 id="sharing-space">Sharing space<a class="anchor" href="#sharing-space"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>When a line has room to spare, its children grow by their grow factors, which start at 0. When it has too little, they shrink by their shrink factors, which start at 1. So by default children keep the size their content gives them, and give some of it back when space runs short.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="f">Div</span>().<span class="f">Flex1</span>();                <span class="c">// grow and shrink from a basis of 0: share the space equally</span>
+<span class="f">Div</span>().<span class="f">FlexGrow</span>(<span class="n">2</span>);            <span class="c">// take twice the share of a FlexGrow(1) sibling</span>
+<span class="f">Div</span>().<span class="f">FlexShrink</span>(<span class="n">0</span>);          <span class="c">// never shrink below its basis</span>
+<span class="f">Div</span>().<span class="f">FlexBasis</span>(<span class="n">200</span>);         <span class="c">// start from 200 px before growing or shrinking</span>
+<span class="f">Div</span>().<span class="f">FlexNone</span>();             <span class="c">// neither grow nor shrink</span></code></pre></div>
+
+<p>The usual application shell is a fixed sidebar and content that takes the rest:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">Div</span>().<span class="f">SizeFull</span>().<span class="f">Flex</span>()
+    .<span class="f">Child</span>(sidebar.<span class="f">W</span>(<span class="n">240</span>).<span class="f">FlexNone</span>())       <span class="c">// fixed: never grows or shrinks</span>
+    .<span class="f">Child</span>(content.<span class="f">Flex1</span>().<span class="f">MinW</span>(<span class="n">0</span>));       <span class="c">// takes the rest, and may shrink below its content</span></code></pre></div>
+
+<p>A flex child will not shrink below its content's natural size unless told it may. <code>MinW(0)</code> lets the content area narrow with the window, so a long line inside it wraps or clips instead of pushing the sidebar.</p>
+
+<h2 id="wrapping">Wrapping<a class="anchor" href="#wrapping"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p><code>FlexWrap()</code> lets a row break onto new lines when its children do not fit. Each line then grows, shrinks and aligns its own children. In a wrapping row, <code>GapX</code> spaces the items and <code>GapY</code> spaces the lines.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> row = <span class="f">Div</span>().<span class="f">Flex</span>().<span class="f">FlexWrap</span>().<span class="f">GapX</span>(<span class="n">6</span>).<span class="f">GapY</span>(<span class="n">8</span>);
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; tags.<span class="m">Length</span>; i++)
+{
+    <span class="k">int</span> bit = <span class="n">1</span> &lt;&lt; i;
+    row.<span class="f">Child</span>(<span class="f">Div</span>().<span class="f">Px</span>(<span class="n">10</span>).<span class="f">Py</span>(<span class="n">4</span>).<span class="f">Rounded</span>(<span class="n">12</span>).<span class="f">Border</span>().<span class="f">Cursor</span>(<span class="t">CursorStyle</span>.<span class="m">Pointer</span>)
+        .<span class="f">Bg</span>(() =&gt; (selected.<span class="m">Value</span> &amp; bit) != <span class="n">0</span> ? <span class="t">Accent</span> : <span class="t">Panel</span>)
+        .<span class="f">OnClick</span>(_ =&gt; selected.<span class="m">Value</span> ^= bit)
+        .<span class="f">Child</span>(<span class="f">Text</span>(tags[i])));
+}</code></pre></div>
+
+<p>A line is as tall as its tallest item. With several lines and spare height, <code>Content…</code> places the lines, as <code>Justify…</code> places items:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="f">Div</span>().<span class="f">Flex</span>().<span class="f">FlexWrap</span>().<span class="f">H</span>(<span class="n">300</span>).<span class="f">ContentStart</span>();    <span class="c">// lines packed at the top, not stretched</span>
+<span class="f">Div</span>().<span class="f">Flex</span>().<span class="f">FlexWrapReverse</span>();                    <span class="c">// new lines stack upwards</span></code></pre></div>
+
+<h2 id="grids">Grids<a class="anchor" href="#grids"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>A grid places children in columns and rows. The shorthand <code>GridCols(n)</code> makes <em>n</em> equal columns, and children fill them in reading order, starting new rows as needed.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">Div</span>().<span class="f">GridCols</span>(<span class="n">3</span>).<span class="f">Gap</span>(<span class="n">12</span>).<span class="f">Children</span>(items);    <span class="c">// three equal columns; rows as needed</span></code></pre></div>
+
+<p><code>GridColsFill(width)</code> fits as many equal columns as the box allows, each at least that wide, so a grid of cards reflows as the window changes size:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> grid = <span class="f">Div</span>().<span class="f">GridColsFill</span>(<span class="n">200</span>).<span class="f">Gap</span>(<span class="n">12</span>);    <span class="c">// as many columns at least 200 px wide as fit</span>
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; count; i++)
+{
+    <span class="k">float</span> hue = i * <span class="n">0.07f</span> % <span class="n">1</span>;
+    <span class="k">var</span> from = <span class="t">Rgba</span>.<span class="f">Hsl</span>(hue, <span class="n">0.55f</span>, <span class="n">0.45f</span>);
+    <span class="k">var</span> to = <span class="t">Rgba</span>.<span class="f">Hsl</span>((hue + <span class="n">0.12f</span>) % <span class="n">1</span>, <span class="n">0.6f</span>, <span class="n">0.3f</span>);
+    grid.<span class="f">Child</span>(<span class="f">Div</span>().<span class="f">Bg</span>(<span class="t">Panel</span>).<span class="f">Rounded</span>(<span class="n">10</span>).<span class="f">OverflowHidden</span>().<span class="f">Children</span>(
+        <span class="f">Div</span>().<span class="f">AspectVideo</span>().<span class="f">Bg</span>(<span class="t">Gradient</span>.<span class="f">Linear</span>(<span class="n">135</span>, from, to)),
+        <span class="f">Div</span>().<span class="f">P</span>(<span class="n">10</span>).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">$"Card </span><span class="si">{</span>i + <span class="n">1</span><span class="si">}</span><span class="s">"</span>).<span class="f">SemiBold</span>())));
+}</code></pre></div>
+
+<p>For anything else, list the columns as tracks. A label-and-value table wants a column as wide as its widest label and one that takes the rest:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> grid = <span class="f">Div</span>().<span class="f">GridCols</span>(<span class="t">GridTrack</span>.<span class="m">Auto</span>, <span class="t">GridTrack</span>.<span class="f">Fr</span>()).<span class="f">GapX</span>(<span class="n">16</span>).<span class="f">GapY</span>(<span class="n">4</span>);
+<span class="k">foreach</span> (<span class="k">var</span> (key, value) <span class="k">in</span> rows)
+    grid.<span class="f">Children</span>(<span class="f">Text</span>(key).<span class="f">TextColor</span>(<span class="t">Muted</span>), <span class="f">Text</span>(value));</code></pre></div>
+
+<p>The kinds of track:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="f">Div</span>().<span class="f">GridCols</span>(<span class="t">GridTrack</span>.<span class="f">Px</span>(<span class="n">80</span>), <span class="t">GridTrack</span>.<span class="f">Percent</span>(<span class="n">0.25f</span>), <span class="t">GridTrack</span>.<span class="f">Fr</span>(<span class="n">2</span>), <span class="t">GridTrack</span>.<span class="m">Auto</span>);
+<span class="c">// A share of the width, never under 120 px.</span>
+<span class="f">Div</span>().<span class="f">GridCols</span>(<span class="t">GridTrack</span>.<span class="f">MinMax</span>(<span class="t">GridTrack</span>.<span class="f">Px</span>(<span class="n">120</span>), <span class="t">GridTrack</span>.<span class="f">Fr</span>()));
+<span class="f">Div</span>().<span class="f">GridRows</span>(<span class="t">GridTrack</span>.<span class="f">Px</span>(<span class="n">48</span>), <span class="t">GridTrack</span>.<span class="f">Fr</span>()).<span class="f">AutoRows</span>(<span class="t">GridTrack</span>.<span class="f">Px</span>(<span class="n">32</span>));</code></pre></div>
+
+<ul>
+  <li><code>Px</code> is fixed, and <code>Percent</code> a fraction of the grid's width.</li>
+  <li><code>Auto</code> is as wide as its items need: no narrower than their narrowest, no wider than their natural width.</li>
+  <li><code>Fr(n)</code> takes <em>n</em> shares of what is left. Fr columns stay equal however wide their content; the content wraps or overflows. <code>MinMax(Auto, Fr())</code> is a share that content can widen.</li>
+  <li>Rows past those listed take the <code>AutoRows</code> size, or <code>Auto</code>.</li>
+</ul>
+
+<h3 id="placing-items">Placing items<a class="anchor" href="#placing-items"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p>An item can fix its column or row, and span several. The rest fill the first free cells that fit them, in reading order.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">Div</span>().<span class="f">GridCols</span>(<span class="n">4</span>).<span class="f">Gap</span>(<span class="n">8</span>).<span class="f">Children</span>(
+    <span class="f">Div</span>().<span class="f">ColSpan</span>(<span class="n">2</span>).<span class="f">RowSpan</span>(<span class="n">2</span>).<span class="f">Bg</span>(<span class="t">Panel</span>),   <span class="c">// a 2 × 2 tile, placed in the first free cells</span>
+    <span class="f">Div</span>().<span class="f">ColStart</span>(<span class="n">4</span>).<span class="f">Bg</span>(<span class="t">Panel</span>),             <span class="c">// always in the fourth column</span>
+    <span class="f">Div</span>().<span class="f">Bg</span>(<span class="t">Panel</span>),
+    <span class="f">Div</span>().<span class="f">Bg</span>(<span class="t">Panel</span>));</code></pre></div>
+
+<p>Items stretch to fill their cells unless aligned:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="f">Div</span>().<span class="f">GridCols</span>(<span class="n">3</span>).<span class="f">PlaceItemsCenter</span>();                 <span class="c">// each item centred in its cell</span>
+<span class="f">Div</span>().<span class="f">GridCols</span>(<span class="n">3</span>).<span class="f">JustifyItems</span>(<span class="t">Iodine</span>.<span class="m">Align</span>.<span class="m">Start</span>);   <span class="c">// or across only; JustifySelf for one item</span></code></pre></div>
+
+<p>The grid is a subset of CSS's. There are no named lines or areas, no dense packing, no automatic column size past the listed columns, and no subgrid.</p>
+
+<h2 id="aspect-ratio">Aspect ratio<a class="anchor" href="#aspect-ratio"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>A box with a ratio works out its missing side from the one it knows, whether that comes from its own size, from stretching or from a grid cell.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="f">Div</span>().<span class="f">W</span>(<span class="n">320</span>).<span class="f">AspectVideo</span>();        <span class="c">// 320 × 180</span>
+<span class="f">Div</span>().<span class="f">H</span>(<span class="n">64</span>).<span class="f">AspectSquare</span>();        <span class="c">// 64 × 64</span>
+<span class="f">Div</span>().<span class="f">WFull</span>().<span class="f">Aspect</span>(<span class="n">4f</span> / <span class="n">3f</span>);     <span class="c">// as wide as the parent, three quarters as tall</span></code></pre></div>
+
+<p>The grid of cards above uses <code>AspectVideo()</code> so each picture is 16:9 at whatever width its column has.</p>
+
+<h2 id="positioning">Positioning<a class="anchor" href="#positioning"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>An absolutely positioned box is taken out of its parent's flow and placed by its offsets from the nearest box marked <code>Relative()</code>. Offsets may be negative, and the child may draw outside its parent.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">Div</span>().<span class="f">Relative</span>().<span class="f">Size</span>(<span class="n">40</span>).<span class="f">RoundedFull</span>().<span class="f">Bg</span>(<span class="t">Panel</span>)
+    .<span class="f">Child</span>(<span class="f">Div</span>().<span class="f">Absolute</span>().<span class="f">Top</span>(-<span class="n">2</span>).<span class="f">Right</span>(-<span class="n">2</span>).<span class="f">Size</span>(<span class="n">12</span>).<span class="f">RoundedFull</span>().<span class="f">Bg</span>(<span class="t">Accent</span>));</code></pre></div>
+
+<p>For menus and popovers that must draw above everything and escape their parent's clipping, mark the box as an <a href="drawing.html#overlays">overlay</a>.</p>
+
+<h2 id="scrolling">Scrolling<a class="anchor" href="#scrolling"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>A box that scrolls needs a size smaller than its content: a fixed height, or a share of a flex line. Its content then moves inside it, by wheel, trackpad or scrollbar.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="c">// Scrolls down. OverflowXScroll() scrolls sideways.</span>
+<span class="k">return</span> <span class="f">Div</span>().<span class="f">H</span>(<span class="n">300</span>).<span class="f">OverflowYScroll</span>().<span class="f">Children</span>(rows);</code></pre></div>
+
+<p>Scroll views draw overlay scrollbars that fade after scrolling stops. A mouse wheel's notches ease; a trackpad's deltas move the view at once. Code can read or set the offset:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp">list.<span class="m">ScrollOffset</span> = <span class="k">new</span> <span class="t">Point</span>(<span class="n">0</span>, <span class="n">0</span>);                           <span class="c">// back to the top</span>
+<span class="t">Console</span>.<span class="f">WriteLine</span>(list.<span class="m">ScrollOffset</span>.<span class="m">Y</span>);                         <span class="c">// how far it is scrolled</span></code></pre></div>
+
+<p>The <a href="drawing.html#scroll-views">Drawing</a> page covers drag-to-scroll, scrolling a node into view and the scrollbars' settings. For long lists, a <a href="lists.html#virtual-lists">virtual list</a> lays out and draws only the rows in view.</p>
+    </article>
+    <nav class="pager" aria-label="Previous and next page">
+      <a class="prev" href="nodes.html" rel="prev"><span class="pager-label">Previous</span><span class="pager-title">Nodes and styling</span></a>
+      <a class="next" href="lists.html" rel="next"><span class="pager-label">Next</span><span class="pager-title">Lists and conditionals</span></a>
+    </nav>
+    <footer class="foot">
+      <p>Built by <code>site/build.py</code> from <code>site/content</code>. Every C# example on these pages is compiled from <code>site/snippets</code>, so it builds against the framework as it is.</p>
+    </footer>
+  </main>
+  <aside class="toc">
+    <nav aria-labelledby="toc-title">
+      <p class="toc-title" id="toc-title">On this page</p>
+      <ul>
+      <li><a href="#rows-and-columns">Rows and columns</a></li>
+      <li><a href="#sharing-space">Sharing space</a></li>
+      <li><a href="#wrapping">Wrapping</a></li>
+      <li><a href="#grids">Grids</a></li>
+      <li class="sub"><a href="#placing-items">Placing items</a></li>
+      <li><a href="#aspect-ratio">Aspect ratio</a></li>
+      <li><a href="#positioning">Positioning</a></li>
+      <li><a href="#scrolling">Scrolling</a></li>
+      </ul>
+    </nav>
+  </aside>
+</div>
+<p class="visually-hidden" id="announce" aria-live="polite"></p>
+<script src="assets/site.js" defer></script>
+</body>
+</html>

@@ -76,7 +76,20 @@ public sealed unsafe class TextSystem : IDisposable
     /// Put coverage in the atlas. When it is full, empty it (glyphs and paths alike: whatever is still drawn
     /// is rasterized again as it is drawn) and place the tile in the empty atlas.
     /// </summary>
-    internal AtlasTile AddMono(int left, int top, int w, int h, byte[] px)
+    /// <summary>
+    /// A buffer of <paramref name="bytes"/> zeros to rasterize a tile into before it is added (which copies it).
+    /// One per text system, so a new glyph or path piece allocates nothing.
+    /// </summary>
+    internal Span<byte> Scratch(int bytes)
+    {
+        if (_scratch.Length < bytes) _scratch = new byte[System.Numerics.BitOperations.RoundUpToPowerOf2((uint)Math.Max(bytes, 4096))];
+        var s = _scratch.AsSpan(0, bytes);
+        s.Clear();
+        return s;
+    }
+    byte[] _scratch = [];
+
+    internal AtlasTile AddMono(int left, int top, int w, int h, ReadOnlySpan<byte> px)
     {
         if (Atlas.TryAdd(left, top, w, h, px, out var tile)) return tile;
         ResetAtlas();
@@ -92,7 +105,7 @@ public sealed unsafe class TextSystem : IDisposable
         Paths.Clear();
     }
 
-    AtlasTile AddColor(int left, int top, int w, int h, byte[] px)
+    AtlasTile AddColor(int left, int top, int w, int h, ReadOnlySpan<byte> px)
     {
         if (ColorAtlas.TryAdd(left, top, w, h, px, out var tile)) return tile;
         ColorAtlas.Reset();
@@ -309,7 +322,7 @@ public sealed unsafe class TextSystem : IDisposable
             t = default;
         else
         {
-            var px = new byte[_raster.Width * _raster.Height];
+            var px = Scratch(_raster.Width * _raster.Height);
             _raster.Fill(px, _raster.Left, _raster.Top, _raster.Width, _raster.Height);
             t = AddMono(_raster.Left, _raster.Top, _raster.Width, _raster.Height, px);
         }
@@ -349,7 +362,7 @@ public sealed unsafe class TextSystem : IDisposable
             float left = ext.XBearing * s, top = -ext.YBearing * s;
             float w = ext.Width * s, h = -ext.Height * s;
             int tw = Math.Max(1, (int)MathF.Round(w)), th = Math.Max(1, (int)MathF.Round(h));
-            var px = new byte[tw * th * 4];
+            var px = Scratch(tw * th * 4);
             Resample(image.Data, image.Width, image.Height, px, tw, th);
             return AddColor((int)MathF.Round(left), (int)MathF.Round(top), tw, th, px);
         }
@@ -388,7 +401,7 @@ public sealed unsafe class TextSystem : IDisposable
         }
         if (left >= right || top >= bottom) return default;
         int w = right - left, h = bottom - top;
-        var px = new byte[w * h * 4];
+        var px = Scratch(w * h * 4);
         if (_coverage.Length < w * h) _coverage = new byte[w * h];
         foreach (var layer in layers)
         {
@@ -413,7 +426,7 @@ public sealed unsafe class TextSystem : IDisposable
     }
 
     /// <summary>Area-average resample of straight-alpha RGBA into premultiplied RGBA.</summary>
-    static void Resample(byte[] src, int sw, int sh, byte[] dst, int dw, int dh)
+    static void Resample(byte[] src, int sw, int sh, Span<byte> dst, int dw, int dh)
     {
         float fx = sw / (float)dw, fy = sh / (float)dh;
         for (int y = 0; y < dh; y++)
@@ -477,7 +490,11 @@ public sealed class GlyphAtlas
 {
     public int Size { get; }
     public int BytesPerPixel { get; }
-    readonly List<(int x, int y, int w, int h, byte[] pixels)> _rasterized = new();
+    // Every tile of this generation: where it sits, and where its pixels start in _pixels. The pixels of all
+    // tiles share one buffer, so adding a tile allocates nothing once the buffer has grown.
+    readonly List<(int x, int y, int w, int h, int offset)> _rasterized = new();
+    byte[] _pixels = [];
+    int _pixelCount;
     int _shelfX, _shelfY, _shelfH;
     const int Pad = 1;
 
@@ -498,12 +515,14 @@ public sealed class GlyphAtlas
     public int Generation { get; private set; }
 
     /// <summary>Place a rasterized glyph (<paramref name="w"/> by <paramref name="h"/>, its top-left at an offset from the pen).</summary>
-    public AtlasTile Add(int offsetX, int offsetY, int w, int h, byte[] pixels) =>
+    public AtlasTile Add(int offsetX, int offsetY, int w, int h, ReadOnlySpan<byte> pixels) =>
         TryAdd(offsetX, offsetY, w, h, pixels, out var tile) ? tile : throw new InvalidOperationException("Glyph atlas full");
 
     /// <summary>Place a tile if there is room; false when the atlas is full.</summary>
-    public bool TryAdd(int offsetX, int offsetY, int w, int h, byte[] pixels, out AtlasTile tile)
+    public bool TryAdd(int offsetX, int offsetY, int w, int h, ReadOnlySpan<byte> pixels, out AtlasTile tile)
     {
+        int bytes = w * h * BytesPerPixel;
+        if (pixels.Length != bytes) throw new ArgumentException($"A {w}x{h} tile takes {bytes} bytes, not {pixels.Length}.", nameof(pixels));
         tile = default;
         if (w + 2 * Pad > Size || h + 2 * Pad > Size) return false;
         int shelfX = _shelfX, shelfY = _shelfY, shelfH = _shelfH;
@@ -512,7 +531,11 @@ public sealed class GlyphAtlas
         _shelfX = shelfX + w + Pad;
         _shelfY = shelfY;
         _shelfH = Math.Max(shelfH, h);
-        _rasterized.Add((shelfX, shelfY, w, h, pixels));
+        if (_pixelCount + bytes > _pixels.Length)
+            Array.Resize(ref _pixels, (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)Math.Max(16 * 1024, _pixelCount + bytes)));
+        pixels.CopyTo(_pixels.AsSpan(_pixelCount));
+        _rasterized.Add((shelfX, shelfY, w, h, _pixelCount));
+        _pixelCount += bytes;
         tile = new AtlasTile(offsetX, offsetY, w, h, shelfX, shelfY);
         return true;
     }
@@ -521,6 +544,7 @@ public sealed class GlyphAtlas
     public void Reset()
     {
         _rasterized.Clear();
+        _pixelCount = 0;
         _shelfX = Pad;
         _shelfY = Pad;
         _shelfH = 0;
@@ -531,5 +555,13 @@ public sealed class GlyphAtlas
     /// Every tile rasterized in this generation, in order. Append-only within a generation, so several
     /// renderers (one per GPU target) can each upload from their own cursor.
     /// </summary>
-    public IReadOnlyList<(int x, int y, int w, int h, byte[] pixels)> Rasterized => _rasterized;
+    public int RasterizedCount => _rasterized.Count;
+
+    /// <summary>Where the <paramref name="index"/>th tile of this generation sits, and its pixels (valid until the next add or reset).</summary>
+    public (int X, int Y, int W, int H) RasterizedTile(int index, out ReadOnlySpan<byte> pixels)
+    {
+        var (x, y, w, h, offset) = _rasterized[index];
+        pixels = _pixels.AsSpan(offset, w * h * BytesPerPixel);
+        return (x, y, w, h);
+    }
 }

@@ -1,0 +1,104 @@
+<h1>Signals</h1>
+
+<p class="lead">A signal is a cell that knows who read it. Every part of the screen that can change (a text, a colour, a list) is a function that read some signals. When one of those signals changes, the functions that read it run again, and nothing else does.</p>
+
+<p>There are three pieces. A <strong>signal</strong> holds a value. A <strong>memo</strong> works a value out from others and keeps it. An <strong>effect</strong> does something with values: prints them, or sets a property on a node. The factories live on <code>UI</code>, which apps usually import with <code>using static Iodine.Signals.UI;</code>. The same functions, and a few more, are on <code>Reactive</code>.</p>
+
+<h2>Signals</h2>
+
+<snippet name="signal"/>
+
+<p><code>Value</code> reads and writes. Reading it while a memo or an effect runs subscribes that memo or effect to the signal. <code>Peek()</code> reads without subscribing anything. <code>Update</code> writes a value worked out from the current one.</p>
+
+<p>A write that is equal to what the signal holds is ignored: nothing downstream runs. Equality is the type's own, or a comparer given to the constructor.</p>
+
+<snippet name="signal-equal"/>
+
+<p>The framework works best when a signal holds a value that is replaced, not edited: a string, a record, a new list. When a signal holds an object that is changed in place, <code>Mutate</code> changes it and tells every reader, since equality cannot see the difference.</p>
+
+<snippet name="signal-mutate"/>
+
+<p>A <code>Signal&lt;T&gt;</code> is a small object that can live anywhere: in a view, or in the app's data model, as the label of a row does on the <a href="index.html">overview</a>. It joins the dependency graph while something reads it and leaves when the last reader goes, so a signal in a long-lived model costs nothing while no interface shows it.</p>
+
+<h2>Effects</h2>
+
+<p>An effect runs a function once, at once, and again whenever something it read changes.</p>
+
+<snippet name="effect"/>
+
+<p>The dependencies are whatever the last run read. An effect that reads different signals on different runs depends on different signals each time:</p>
+
+<snippet name="effect-dynamic"/>
+
+<h3>Bindings are effects</h3>
+
+<p>Most effects in an app are bindings, and the framework writes them for you. <code>Text(() => …)</code>, <code>.Bg(() => …)</code> and <code>.Hidden(() => …)</code> each make an effect that works out a value and sets it on one node. <code>Bind</code> does the same for any property:</p>
+
+<snippet name="bind"/>
+
+<p>The first function works the value out and is tracked. The second applies it and is not. The node travels with the binding, so the second function can be <code>static</code> and capture nothing.</p>
+
+<h2>A value, or a function</h2>
+
+<p>This is the rule that matters most. A binding needs a function (or a signal) so it can run again later. Given a plain value, it has nothing to run.</p>
+
+<snippet name="value-or-function"/>
+
+<div class="note caution">
+  <p><code>Text(label.Value)</code> compiles and draws “Draft”, and never changes. <code>label.Value</code> is read once, while the tree is built, and the text receives a string. To follow the signal, pass <code>() => label.Value</code> or the signal itself.</p>
+</div>
+
+<p>The same holds for every bound property: <code>.Bg(color)</code> sets a colour once, <code>.Bg(() => color)</code> follows it. Overloads that take a <code>Signal&lt;T&gt;</code> directly, such as <code>Text(label)</code> and <code>.Bg(accent)</code>, bind with no closure at all.</p>
+
+<h2>Memos</h2>
+
+<p>A memo works a value out from signals and keeps it. Anything that reads the memo depends on it, and through it on the signals it read.</p>
+
+<snippet name="memo"/>
+
+<p>A memo is lazy: it works its value out when first read, and again only when something it read has changed and someone reads it. When the new value equals the old one, the memo stops there, and nothing that depends on it runs.</p>
+
+<snippet name="memo-stops"/>
+
+<p>Use a memo for a value several bindings read, or one that is costly to work out. A cheap expression read in one place needs none; write it in the binding.</p>
+
+<h3>How a change spreads</h3>
+<p>A write marks the functions that read the signal as dirty, and everything further downstream as needing a check. Before a function runs again, it brings what it read up to date, and it runs only if one of those values really changed. So no function ever sees one input updated and another not yet, and a memo whose value did not change stops the change from going further.</p>
+
+<h2>Batching</h2>
+
+<p>Outside a batch, each write runs the effects it reaches straight away. A batch holds them until it ends, so an effect that reads two signals written together runs once, and sees both new values.</p>
+
+<snippet name="batch"/>
+
+<p>Input handlers, timers, posted work and actions already run in a batch. Code in an <code>OnClick</code> can write several signals and the screen updates once. <code>Batch</code> and <code>BatchScope</code> are for code that runs elsewhere, such as a test or the start of an app.</p>
+
+<h2>Owners and cleanup</h2>
+
+<p>Every effect, memo and binding belongs to an <em>owner</em>: whatever was running when it was made. A window's tree is built inside the window's owner. Each row of a list gets an owner of its own, and so does each branch of a <code>Show</code>. Disposing an owner disposes everything made inside it, and runs the functions registered with <code>OnCleanup</code>.</p>
+
+<snippet name="owner"/>
+
+<p><code>Reactive.Root</code> makes an owner that belongs to nothing, for code that manages its own lifetime. Most apps never call it: removing a row or closing a window frees what was made for it.</p>
+
+<p>An effect is itself an owner. Before it runs again, it disposes what it made on its last run. That makes it safe to start a timer or a subscription inside an effect:</p>
+
+<snippet name="owner-rerun"/>
+
+<div class="note">
+  <p>An effect made outside any owner, in static code for instance, lives until it is disposed. Graph records are slots in arrays, not objects, so the garbage collector cannot free one that is forgotten. <code>Reactive.OnCleanup</code> outside an owner throws, rather than registering something that would never run.</p>
+</div>
+
+<h2>Reading without subscribing</h2>
+
+<p>Sometimes a function needs a value but should not run again when it changes. <code>Peek()</code> reads one signal that way; <code>Reactive.Untrack</code> runs a whole function that way.</p>
+
+<snippet name="untrack"/>
+
+<p>Event handlers do not track at all: they are not effects. <code>Peek()</code> in a handler only says so plainly.</p>
+
+<h2>Selectors</h2>
+
+<p>When every row of a list asks “am I the selected one?”, a plain binding on the selection would make every row depend on it, and moving the selection would run them all. A <code>Selector</code> subscribes each row to its own key, so moving the selection runs two bindings, the old row's and the new one's, however long the list is.</p>
+
+<snippet name="selector"/>

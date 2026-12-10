@@ -23,23 +23,61 @@ public class NodeStoreTests
         Assert.Equal(101, LiveCounts.Nodes - before.Nodes);
         Assert.Equal(2, LiveCounts.Styles - before.Styles);   // the root's, and one shared by all 100 cells
 
-        cells[7].SetTextColor(Rgba.White);
+        var original = cells[8].Style.BorderColor;
+        cells[7].SetBorderColor(Rgba.White);
         Assert.Equal(3, LiveCounts.Styles - before.Styles);   // cell 7 now has its own copy
-        Assert.Equal(Rgba.White, cells[7].Style.TextColor);
-        Assert.Null(cells[8].Style.TextColor);
+        Assert.Equal(Rgba.White, cells[7].Style.BorderColor);
+        Assert.Equal(original, cells[8].Style.BorderColor);
 
-        cells[7].SetTextColor(Rgba.Black);
-        cells[7].StyleRef.TextColor = null;   // a fluent change: copy-on-write, but no automatic rejoin
+        cells[7].SetBorderColor(original);
+        Assert.Equal(2, LiveCounts.Styles - before.Styles);   // identical again: it rejoins the shared one
+
+        cells[7].StyleRef.BorderColor = Rgba.White;
+        cells[7].StyleRef.BorderColor = original;   // a fluent change: copy-on-write, but no automatic rejoin
         Assert.Equal(3, LiveCounts.Styles - before.Styles);
 
-        // A bound background is the node's own and never copies the style.
+        // A bound background or text colour is the node's own and never copies the style.
         cells[9].SetBackground(Rgba.White);
+        cells[9].SetTextColor(Rgba.White);
         Assert.Equal(3, LiveCounts.Styles - before.Styles);
         Assert.Equal(Rgba.White, cells[9].Background);
         Assert.Equal(Rgba.Black, cells[10].Background);
+        Assert.Null(cells[9].Style.TextColor);   // the shared style is untouched
 
         window.Dispose();
         Assert.Equal(before, LiveCounts);
+    }
+
+    [Fact]
+    public void A_text_colour_change_recolours_the_text_under_it_in_place()
+    {
+        Node bare = default, labelled = default;
+        var window = SignalWindow.Mount(Host, () => Div().FlexCol()
+            .Child(bare = Div().H(10).Child(Div().H(4)))
+            .Child(labelled = Div().H(20).Child(Div().TextColor(Rgba.Black).Child(Text("kept"))).Child(Text("follows"))));
+        window.Draw();
+        int version = window.Scene.Version;
+
+        bare.SetTextColor(Rgba.White);   // nothing under it draws with a text colour
+        Assert.False(window.Draw());
+        Assert.Equal(version, window.Scene.Version);
+
+        var red = Rgba.Hex(0xE5484D);
+        labelled.SetTextColor(red);
+        Assert.True(window.Draw());
+        Assert.Equal(version, window.Scene.Version);   // no repaint: the glyphs took the colour where they are
+        var colours = new HashSet<Rgba>();
+        for (int i = 0; i < window.Scene.SpriteCount; i++) colours.Add(window.Scene.SortedSprites[i].Color);
+        Assert.Equal([Rgba.Black, red], colours.OrderBy(c => c.R));   // "kept" sets its own colour; "follows" takes the new one
+
+        // A state style takes the set colour as its base, so a hover colour can win over it.
+        labelled.Hover(s => s.TextColor(Rgba.White));
+        labelled.SetTextColor(Rgba.Black);
+        window.Draw();
+        colours.Clear();
+        for (int i = 0; i < window.Scene.SpriteCount; i++) colours.Add(window.Scene.SortedSprites[i].Color);
+        Assert.Equal([Rgba.Black], colours);
+        window.Dispose();
     }
 
     [Fact]

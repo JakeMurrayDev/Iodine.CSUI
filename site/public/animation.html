@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Iodine.CSUI: Time and animation</title>
+<meta name="description" content="Timers, posting work to the UI thread, animated values, tweens, springs, frame callbacks and async resources.">
+<meta name="color-scheme" content="light dark">
+<script>
+  (function () {
+    var root = document.documentElement;
+    root.className = 'js';
+    try {
+      var theme = localStorage.getItem('iodine-docs-theme');
+      if (theme === 'light' || theme === 'dark') root.setAttribute('data-theme', theme);
+    } catch (e) {}
+  })();
+</script>
+<link rel="stylesheet" href="assets/site.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+</head>
+<body class="page-animation">
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar">
+  <a class="brand" href="index.html">
+    <span class="tile" aria-hidden="true"><span class="tile-z">53</span><span class="tile-sym">I</span></span>
+    <span class="brand-name">Iodine.CSUI</span>
+  </a>
+  <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
+  <div class="theme-switch" role="group" aria-label="Colour theme">
+    <button type="button" data-theme-choice="system" aria-pressed="true">System</button>
+    <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+    <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+  </div>
+</header>
+<div class="layout">
+  <nav class="sidebar" id="site-nav" aria-label="Documentation">
+    <p class="nav-group" id="nav-introduction">Introduction</p>
+    <ul aria-labelledby="nav-introduction">
+      <li><a href="index.html">Overview</a></li>
+      <li><a href="getting-started.html">Getting started</a></li>
+    </ul>
+    <p class="nav-group" id="nav-core">Core</p>
+    <ul aria-labelledby="nav-core">
+      <li><a href="signals.html">Signals</a></li>
+      <li><a href="nodes.html">Nodes and styling</a></li>
+      <li><a href="layout.html">Layout</a></li>
+      <li><a href="lists.html">Lists and conditionals</a></li>
+    </ul>
+    <p class="nav-group" id="nav-interface">Interface</p>
+    <ul aria-labelledby="nav-interface">
+      <li><a href="text-input.html">Text and input</a></li>
+      <li><a href="drawing.html">Drawing</a></li>
+      <li><a href="animation.html" aria-current="page">Time and animation</a></li>
+      <li><a href="services.html">Services</a></li>
+    </ul>
+    <p class="nav-group" id="nav-shipping">Shipping</p>
+    <ul aria-labelledby="nav-shipping">
+      <li><a href="tools.html">Accessibility, testing and tools</a></li>
+      <li><a href="performance.html">Performance</a></li>
+    </ul>
+  </nav>
+  <main id="main" tabindex="-1">
+    <article class="doc">
+<h1>Time and animation</h1>
+
+<p class="lead">Each UI thread has a dispatcher: it holds the thread's timers, the work other threads post to it, and the clock animations read. The event loop sleeps until the next thing is due, so a timer costs nothing until it fires, and a window with nothing moving uses no CPU.</p>
+
+<h2 id="timers">Timers<a class="anchor" href="#timers"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p><code>Every</code> runs an action at a fixed period, and <code>After</code> runs one once, after a delay. Both belong to the owner they are made in, like an effect: a component's timers end when the component's nodes are freed.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> now = <span class="f">Signal</span>(<span class="t">DateTime</span>.<span class="m">Now</span>);
+<span class="c">// Ends when this component's owner does.</span>
+<span class="f">Every</span>(<span class="t">TimeSpan</span>.<span class="f">FromSeconds</span>(<span class="n">1</span>), () =&gt; now.<span class="m">Value</span> = <span class="t">DateTime</span>.<span class="m">Now</span>);
+<span class="k">return</span> <span class="f">Text</span>(t =&gt; t.<span class="f">Append</span>(now.<span class="m">Value</span>, <span class="s">"HH:mm:ss"</span>));</code></pre></div>
+
+<p>A repeating timer keeps its phase. One that falls behind, through a long frame or a sleeping laptop, runs once and then on its next tick, not once for every tick it missed.</p>
+
+<p>Made inside an effect, a timer belongs to the effect, and the effect cancels it before running again. That makes a toast that hides itself three seconds after its latest message:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="f">Effect</span>(() =&gt;
+{
+    <span class="k">if</span> (message.<span class="m">Value</span> <span class="k">is</span> <span class="k">null</span>) <span class="k">return</span>;
+    <span class="c">// Owned by the effect: a newer message cancels this timer before starting its own.</span>
+    <span class="f">After</span>(<span class="t">TimeSpan</span>.<span class="f">FromSeconds</span>(<span class="n">3</span>), () =&gt; message.<span class="m">Value</span> = <span class="k">null</span>);
+});
+
+<span class="k">return</span> <span class="f">Div</span>().<span class="f">Px</span>(<span class="n">12</span>).<span class="f">Py</span>(<span class="n">8</span>).<span class="f">Rounded</span>(<span class="n">8</span>).<span class="f">Bg</span>(t =&gt; t.<span class="m">SurfaceRaised</span>)
+    .<span class="f">Hidden</span>(() =&gt; message.<span class="m">Value</span> <span class="k">is</span> <span class="k">null</span>)
+    .<span class="f">Child</span>(<span class="f">Text</span>(() =&gt; message.<span class="m">Value</span> ?? <span class="s">""</span>));</code></pre></div>
+
+<p>Both return a <code>TimerHandle</code>, for cancelling by hand:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="t">TimerHandle</span> autosave = <span class="f">Every</span>(<span class="t">TimeSpan</span>.<span class="f">FromSeconds</span>(<span class="n">30</span>), <span class="t">Save</span>);
+<span class="c">// …</span>
+<span class="k">if</span> (autosave.<span class="m">IsActive</span>) autosave.<span class="f">Cancel</span>();   <span class="c">// cancelling twice, or a stale copy, does nothing</span></code></pre></div>
+
+<p>A timer's action runs in a batch, like an input handler: an action that sets several signals updates the screen once.</p>
+
+<h2 id="work-from-other-threads">Work from other threads<a class="anchor" href="#work-from-other-threads"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>Signals and nodes belong to the UI thread. Work done elsewhere hands its result back through the dispatcher, which is safe to call from any thread and wakes the loop:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> ui = <span class="t">Dispatcher</span>.<span class="m">Current</span>;                     <span class="c">// read on the UI thread: its dispatcher</span>
+
+_ = <span class="t">Task</span>.<span class="f">Run</span>(() =&gt;
+{
+    <span class="k">string</span> result = <span class="f">Compute</span>();                   <span class="c">// on a thread-pool thread</span>
+    ui.<span class="f">Post</span>(() =&gt; status.<span class="m">Value</span> = result);        <span class="c">// runs on the UI thread, and wakes its loop</span>
+});</code></pre></div>
+
+<p>An <code>await</code> in an event handler comes back to the UI thread by itself, because the UI thread's synchronization context is its dispatcher:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">Text</span>(<span class="s">"Check status"</span>).<span class="f">OnClick</span>(<span class="k">async</span> _ =&gt;
+{
+    status.<span class="m">Value</span> = <span class="s">"Checking…"</span>;
+    <span class="k">string</span> page = <span class="k">await</span> http.<span class="f">GetStringAsync</span>(<span class="s">"https://example.com/status"</span>);
+    status.<span class="m">Value</span> = page.<span class="f">Trim</span>();                  <span class="c">// back on the UI thread after the await</span>
+});</code></pre></div>
+
+<h2 id="animated-values">Animated values<a class="anchor" href="#animated-values"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>An <code>Animated&lt;T&gt;</code> is a value that moves to a new target over time instead of jumping. Reading its <code>Value</code> in a binding subscribes like a signal, so the binding follows each frame of the motion. It animates <code>float</code>, <code>double</code>, <code>Point</code>, <code>Size</code>, <code>Bounds</code> and <code>Rgba</code>.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> x = <span class="f">Animated</span>(<span class="n">0f</span>);
+<span class="c">// Along a curve:</span>
+x.<span class="f">AnimateTo</span>(<span class="n">240</span>, <span class="t">TimeSpan</span>.<span class="f">FromMilliseconds</span>(<span class="n">300</span>), <span class="t">Easing</span>.<span class="m">EaseOut</span>);
+<span class="c">// Or as a spring, from wherever it is now:</span>
+x.<span class="f">SpringTo</span>(<span class="n">0</span>, <span class="t">SpringOptions</span>.<span class="m">Wobbly</span>);
+<span class="c">// Or jump there, stopping any motion:</span>
+x.<span class="f">Set</span>(<span class="n">120</span>);</code></pre></div>
+
+<p>A new target mid-motion starts from where the value is: a curve starts over from there, and a spring keeps its speed. Colours move with premultiplied alpha, so a fade from transparent does not pass through grey.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> x = <span class="f">Animated</span>(<span class="n">0f</span>);
+<span class="k">return</span> <span class="f">Div</span>().<span class="f">Size</span>(<span class="n">40</span>).<span class="f">RoundedFull</span>().<span class="f">Bg</span>(t =&gt; t.<span class="m">Accent</span>)
+    .<span class="f">Transform</span>(() =&gt; <span class="t">Transform</span>.<span class="f">Translate</span>(x.<span class="m">Value</span>, <span class="n">0</span>))         <span class="c">// follows every frame of the motion</span>
+    .<span class="f">OnClick</span>(_ =&gt; x.<span class="f">SpringTo</span>(x.<span class="m">Target</span> == <span class="n">0</span> ? <span class="n">200</span> : <span class="n">0</span>));</code></pre></div>
+
+<h3 id="following-a-computation">Following a computation<a class="anchor" href="#following-a-computation"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p>Most animations follow some state: a colour that depends on hover, a width that depends on whether a panel is open. <code>Tween</code> and <code>Spring</code> make an animated value that follows a function. When what the function reads changes, the value moves to the new result.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">static</span> <span class="t">Node</span> <span class="f">Button</span>(<span class="k">string</span> label, <span class="t">Action</span> click)
+{
+    <span class="k">var</span> hovered = <span class="f">Signal</span>(<span class="k">false</span>);
+    <span class="k">var</span> bg = <span class="f">Tween</span>(
+        () =&gt; hovered.<span class="m">Value</span> ? <span class="t">Rgba</span>.<span class="f">Hex</span>(<span class="n">0x363B47</span>) : <span class="t">Rgba</span>.<span class="f">Hex</span>(<span class="n">0x2A2E37</span>),
+        <span class="t">TimeSpan</span>.<span class="f">FromMilliseconds</span>(<span class="n">120</span>));
+
+    <span class="k">return</span> <span class="f">Div</span>().<span class="f">H</span>(<span class="n">30</span>).<span class="f">Px</span>(<span class="n">12</span>).<span class="f">Flex</span>().<span class="f">ItemsCenter</span>().<span class="f">Rounded</span>(<span class="n">6</span>)
+        .<span class="f">Bg</span>(() =&gt; bg.<span class="m">Value</span>)                     <span class="c">// each frame of the fade restyles one quad</span>
+        .<span class="f">OnHover</span>(h =&gt; hovered.<span class="m">Value</span> = h)
+        .<span class="f">OnClick</span>(_ =&gt; <span class="f">click</span>())
+        .<span class="f">Child</span>(<span class="f">Text</span>(label));
+}</code></pre></div>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> width = <span class="f">Spring</span>(() =&gt; open.<span class="m">Value</span> ? <span class="n">320f</span> : <span class="n">48f</span>, <span class="t">SpringOptions</span>.<span class="m">Stiff</span>);
+<span class="k">return</span> <span class="f">Div</span>().<span class="f">HFull</span>().<span class="f">OverflowHidden</span>().<span class="f">Bg</span>(t =&gt; t.<span class="m">Surface</span>)
+    .<span class="f">Bind</span>(() =&gt; width.<span class="m">Value</span>, <span class="k">static</span> (n, w) =&gt; n.<span class="m">StyleRef</span>.<span class="m">Width</span> = w);   <span class="c">// lays out again each frame</span></code></pre></div>
+
+<p>Make them once, where the component is built, and read them in bindings. What a frame of motion costs depends on what the binding sets. A background colour is rewritten in place in the GPU's scene, with nothing laid out or painted. A width lays the window out again and repaints it. Both allocate nothing.</p>
+
+<h3 id="curves-and-springs">Curves and springs<a class="anchor" href="#curves-and-springs"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p>An <code>Easing</code> is a cubic Bézier curve, the same as CSS's <code>cubic-bezier</code>: <code>Linear</code>, <code>Ease</code>, <code>EaseIn</code>, <code>EaseOut</code> and <code>EaseInOut</code> are built in, and any other can be made, overshoot included.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> overshoot = <span class="k">new</span> <span class="t">Easing</span>(<span class="n">0.34f</span>, <span class="n">1.56f</span>, <span class="n">0.64f</span>, <span class="n">1</span>);   <span class="c">// CSS cubic-bezier(0.34, 1.56, 0.64, 1)</span>
+<span class="k">var</span> scale = <span class="f">Animated</span>(<span class="n">1f</span>);
+scale.<span class="f">AnimateTo</span>(<span class="n">1.2f</span>, <span class="t">TimeSpan</span>.<span class="f">FromMilliseconds</span>(<span class="n">250</span>), overshoot);</code></pre></div>
+
+<p><code>SpringOptions</code> sets stiffness, damping and mass, with presets <code>Default</code>, <code>Gentle</code>, <code>Wobbly</code> and <code>Stiff</code>. A spring is stepped at most 1/240 s at a time and never leaps after a stall.</p>
+
+<h3 id="frames">Frames<a class="anchor" href="#frames"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p>A window moves every running animation at the start of its frame, in one batch, then draws. While any still moves, it asks for another frame, paced to the display; once all have stopped, it draws only on change again.</p>
+
+<p>For motion that is not a value moving to a target, <code>EveryFrame</code> runs a function at the start of every frame with the time since the last, until its owner goes:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> angle = <span class="f">Signal</span>(<span class="n">0f</span>);
+<span class="c">// Runs at the start of every frame, until its owner goes.</span>
+<span class="f">EveryFrame</span>(dt =&gt; angle.<span class="m">Value</span> = (angle.<span class="f">Peek</span>() + (<span class="k">float</span>)dt.<span class="m">TotalSeconds</span> * <span class="n">360</span>) % <span class="n">360</span>);
+<span class="k">return</span> <span class="f">Div</span>().<span class="f">Size</span>(<span class="n">24</span>).<span class="f">Border</span>(<span class="n">3</span>).<span class="f">RoundedFull</span>().<span class="f">BorderColor</span>(t =&gt; t.<span class="m">Accent</span>)
+    .<span class="f">Transform</span>(() =&gt; <span class="t">Transform</span>.<span class="f">Rotate</span>(angle.<span class="m">Value</span>));</code></pre></div>
+
+<p>Frame callbacks are per thread, not per window: one keeps every window on its thread drawing.</p>
+
+<div class="note">
+  <p>There are no declarative transitions on style properties yet; an animated value bound by hand, as above, is how a property eases. Animations read the time a frame starts, not when it will reach the display, so uneven frames can show up to a frame of jitter.</p>
+</div>
+
+<h2 id="resources">Resources<a class="anchor" href="#resources"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>A resource loads data asynchronously and presents it as signals. It loads when made, and again whenever the source it reads changes.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> <span class="t">User</span>(<span class="k">string</span> Id, <span class="k">string</span> Name);</code></pre></div>
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> user = <span class="f">Resource</span>(() =&gt; userId.<span class="m">Value</span>, (id, cancel) =&gt; <span class="f">LoadUser</span>(id, cancel));
+
+<span class="k">return</span> <span class="f">Div</span>().<span class="f">Gap</span>(<span class="n">4</span>).<span class="f">Children</span>(
+    <span class="f">Text</span>(() =&gt; user.<span class="m">State</span> <span class="k">switch</span>
+    {
+        <span class="t">ResourceState</span>.<span class="m">Unresolved</span> =&gt; <span class="s">"No one selected"</span>,
+        <span class="t">ResourceState</span>.<span class="m">Pending</span> =&gt; <span class="s">"Loading…"</span>,
+        <span class="t">ResourceState</span>.<span class="m">Errored</span> =&gt; <span class="s">"Could not load: "</span> + user.<span class="m">Error</span>!.<span class="m">Message</span>,
+        _ =&gt; user.<span class="m">Value</span>!.<span class="m">Name</span>,   <span class="c">// Ready, or Refreshing with the last value</span>
+    }),
+    <span class="f">Text</span>(<span class="s">"Reload"</span>).<span class="f">OnClick</span>(_ =&gt; user.<span class="f">Refetch</span>()));</code></pre></div>
+
+<ul>
+  <li><strong>States.</strong> <code>Unresolved</code> while the source is null, <code>Pending</code> during the first load, <code>Ready</code>, <code>Refreshing</code> while a later load runs (the last value stays), and <code>Errored</code>. <code>Value</code>, <code>Loading</code> and <code>Error</code> are tracked too.</li>
+  <li><strong>Overtaken loads.</strong> A newer load cancels the one under way through its token, and a load that was overtaken never lands, even if it finishes.</li>
+  <li><strong>Threads.</strong> The loader may finish on any thread. The result is applied on the UI thread.</li>
+  <li><strong>Lifetime.</strong> Freeing the resource's owner cancels any load in progress.</li>
+</ul>
+
+<p><code>Refetch()</code> loads again with the same source. <code>Mutate</code> sets the value by hand, to show an edit before the server has confirmed it:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp">user.<span class="f">Mutate</span>(user.<span class="m">Value</span>! <span class="k">with</span> { <span class="m">Name</span> = <span class="s">"Ada Lovelace"</span> });   <span class="c">// show it now; the next load replaces it</span></code></pre></div>
+
+<p>There is no boundary that waits for several resources at once; read <code>Loading</code> or <code>State</code> where it matters. An exception in a loader is not caught by an <a href="services.html#error-boundaries">error boundary</a>: it becomes the resource's <code>Error</code>.</p>
+    </article>
+    <nav class="pager" aria-label="Previous and next page">
+      <a class="prev" href="drawing.html" rel="prev"><span class="pager-label">Previous</span><span class="pager-title">Drawing</span></a>
+      <a class="next" href="services.html" rel="next"><span class="pager-label">Next</span><span class="pager-title">Services</span></a>
+    </nav>
+    <footer class="foot">
+      <p>Built by <code>site/build.py</code> from <code>site/content</code>. Every C# example on these pages is compiled from <code>site/snippets</code>, so it builds against the framework as it is.</p>
+    </footer>
+  </main>
+  <aside class="toc">
+    <nav aria-labelledby="toc-title">
+      <p class="toc-title" id="toc-title">On this page</p>
+      <ul>
+      <li><a href="#timers">Timers</a></li>
+      <li><a href="#work-from-other-threads">Work from other threads</a></li>
+      <li><a href="#animated-values">Animated values</a></li>
+      <li class="sub"><a href="#following-a-computation">Following a computation</a></li>
+      <li class="sub"><a href="#curves-and-springs">Curves and springs</a></li>
+      <li class="sub"><a href="#frames">Frames</a></li>
+      <li><a href="#resources">Resources</a></li>
+      </ul>
+    </nav>
+  </aside>
+</div>
+<p class="visually-hidden" id="announce" aria-live="polite"></p>
+<script src="assets/site.js" defer></script>
+</body>
+</html>

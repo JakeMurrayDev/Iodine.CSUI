@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Iodine.CSUI: Performance</title>
+<meta name="description" content="How interaction frames stay free of allocation, and what the benchmark measures.">
+<meta name="color-scheme" content="light dark">
+<script>
+  (function () {
+    var root = document.documentElement;
+    root.className = 'js';
+    try {
+      var theme = localStorage.getItem('iodine-docs-theme');
+      if (theme === 'light' || theme === 'dark') root.setAttribute('data-theme', theme);
+    } catch (e) {}
+  })();
+</script>
+<link rel="stylesheet" href="assets/site.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+</head>
+<body class="page-performance">
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar">
+  <a class="brand" href="index.html">
+    <span class="tile" aria-hidden="true"><span class="tile-z">53</span><span class="tile-sym">I</span></span>
+    <span class="brand-name">Iodine.CSUI</span>
+  </a>
+  <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
+  <div class="theme-switch" role="group" aria-label="Colour theme">
+    <button type="button" data-theme-choice="system" aria-pressed="true">System</button>
+    <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+    <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+  </div>
+</header>
+<div class="layout">
+  <nav class="sidebar" id="site-nav" aria-label="Documentation">
+    <p class="nav-group" id="nav-introduction">Introduction</p>
+    <ul aria-labelledby="nav-introduction">
+      <li><a href="index.html">Overview</a></li>
+      <li><a href="getting-started.html">Getting started</a></li>
+    </ul>
+    <p class="nav-group" id="nav-core">Core</p>
+    <ul aria-labelledby="nav-core">
+      <li><a href="signals.html">Signals</a></li>
+      <li><a href="nodes.html">Nodes and styling</a></li>
+      <li><a href="layout.html">Layout</a></li>
+      <li><a href="lists.html">Lists and conditionals</a></li>
+    </ul>
+    <p class="nav-group" id="nav-interface">Interface</p>
+    <ul aria-labelledby="nav-interface">
+      <li><a href="text-input.html">Text and input</a></li>
+      <li><a href="drawing.html">Drawing</a></li>
+      <li><a href="animation.html">Time and animation</a></li>
+      <li><a href="services.html">Services</a></li>
+    </ul>
+    <p class="nav-group" id="nav-shipping">Shipping</p>
+    <ul aria-labelledby="nav-shipping">
+      <li><a href="tools.html">Accessibility, testing and tools</a></li>
+      <li><a href="performance.html" aria-current="page">Performance</a></li>
+    </ul>
+  </nav>
+  <main id="main" tabindex="-1">
+    <article class="doc">
+<h1>Performance</h1>
+
+<p class="lead">Two things decide whether an interface feels smooth: how long a frame takes, and what it leaves behind for the garbage collector, whose pauses arrive later and at random. Iodine.CSUI keeps frames short by doing only the work a change requires, and leaves nothing behind for any frame of interaction: hovering, clicking, scrolling, typing, animating.</p>
+
+<h2 id="three-kinds-of-frame">Three kinds of frame<a class="anchor" href="#three-kinds-of-frame"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>A window keeps the scene it drew last: the list of rectangles, glyphs and images the GPU draws. Each frame, it does the least that brings the scene up to date.</p>
+
+<ul>
+  <li><strong>Nothing</strong>, when nothing changed. The window does not draw, and the event loop sleeps.</li>
+  <li><strong>Restyle</strong>, when only colours changed: a bound background, border or text colour, a hover style, a colour animation. Each changed rectangle is rewritten in place in the kept scene, and a text's glyphs take their new colour where they lie. Only what changed is uploaded: recolouring one cell of a grid sends 96 bytes to the GPU. Nothing is walked, laid out or sorted.</li>
+  <li><strong>Repaint</strong>, for everything else: text, scrolling, transforms, anything that moved. The window walks its tree and builds a new scene, skipping subtrees that cannot reach the visible area. If sizes or text changed, layout runs first. A change clears the cached layout from its node up to the root, and everything else keeps its cache.</li>
+</ul>
+
+<p>So the cost of a change follows from what it sets:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">Div</span>()
+    <span class="c">// Restyle: the box's rectangle is rewritten in place.</span>
+    .<span class="f">Bg</span>(() =&gt; selected.<span class="m">Value</span> ? <span class="t">Selected</span> : <span class="t">Rgba</span>.<span class="m">Transparent</span>)
+    <span class="c">// Restyle: the glyphs of the text inside take the new colour where they lie.</span>
+    .<span class="f">TextColor</span>(() =&gt; selected.<span class="m">Value</span> ? <span class="t">Rgba</span>.<span class="m">White</span> : <span class="t">Rgba</span>.<span class="f">Hex</span>(<span class="n">0xE6E6E6</span>))
+    <span class="c">// Layout, then repaint: a new height moves everything after it.</span>
+    .<span class="f">Bind</span>(() =&gt; density.<span class="m">Value</span>, <span class="k">static</span> (n, d) =&gt; n.<span class="m">StyleRef</span>.<span class="m">Height</span> = <span class="n">28</span> * d)
+    <span class="c">// Layout, then repaint: new characters are shaped and measured.</span>
+    .<span class="f">Child</span>(<span class="f">Text</span>(() =&gt; selected.<span class="m">Value</span> ? <span class="s">"Selected"</span> : <span class="s">"Not selected"</span>));</code></pre></div>
+
+<p>Selecting a row in a table of 1,000 is a restyle: two rectangles change colour, in about 0.01 ms. Changing a text repaints, about 0.1 ms for the same table. The choice is rarely worth designing around, but it explains the numbers below.</p>
+
+<h2 id="frames-that-allocate-nothing">Frames that allocate nothing<a class="anchor" href="#frames-that-allocate-nothing"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>A garbage collector pauses to reclaim objects nobody uses any more. A frame that creates no objects gives it nothing to reclaim. These are the pieces that make it so.</p>
+
+<h3 id="handles-into-arrays">Handles into arrays<a class="anchor" href="#handles-into-arrays"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+<p>A <code>Node</code>, a memo, an effect and an owner are structs: an index into arrays that belong to the thread, and a generation that catches handles to freed slots. A row of the benchmark's table is 5 graph records, 2 links, 7 nodes and 3 runs of text in those arrays, not a web of objects for the collector to trace. The links between signals and the functions that read them are records too, and a function that reads the same signals in the same order as last time reuses its links in place.</p>
+
+<h3 id="text-written-in-place">Text written in place<a class="anchor" href="#text-written-in-place"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+<p>A text node's characters, shaped glyphs and lines live in large shared arrays, not in strings. Numbers and builder text are formatted straight into them, and a text set to the characters it already holds changes nothing.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">Div</span>().<span class="f">Children</span>(
+    <span class="c">// An int, formatted into the node's own storage.</span>
+    <span class="f">Text</span>(id),
+    <span class="c">// Written in place: no string per change.</span>
+    <span class="f">Text</span>(t =&gt; t.<span class="f">Append</span>(<span class="s">$"</span><span class="si">{</span>rows.<span class="m">Value</span>.<span class="m">Count</span><span class="s">:N0</span><span class="si">}</span><span class="s"> rows"</span>)));</code></pre></div>
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="t">Span</span>&lt;<span class="k">char</span>&gt; buffer = <span class="k">stackalloc</span> <span class="k">char</span>[<span class="n">16</span>];
+<span class="k">if</span> (elapsed.<span class="f">TryFormat</span>(buffer, <span class="k">out</span> <span class="k">int</span> written, <span class="s">@"mm\:ss"</span>))
+    clock.<span class="f">SetText</span>(buffer[..written]);   <span class="c">// the same characters again change nothing</span></code></pre></div>
+
+<h3 id="bindings-without-captures">Bindings without captures<a class="anchor" href="#bindings-without-captures"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+<p>A binding keeps its node in its own record and passes it to the function that applies the value, so that function can be <code>static</code>. Bindings to a signal, such as <code>Text(label)</code>, need no closure at all.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="c">// The node travels in the binding's own record, so a static apply captures nothing:</span>
+<span class="c">// the binding costs one closure, the compute function's.</span>
+<span class="k">return</span> node.<span class="f">Bind</span>(() =&gt; density.<span class="m">Value</span>, <span class="k">static</span> (n, d) =&gt; n.<span class="m">StyleRef</span>.<span class="m">Height</span> = <span class="n">28</span> * d);</code></pre></div>
+
+<h3 id="batches">Batches<a class="anchor" href="#batches"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+<p>Effects run once per batch, not once per write. Handlers, timers and posted work are batched already; code that writes many signals elsewhere can batch them itself:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="c">// Every tenth label changes; effects run once, when the scope ends.</span>
+<span class="k">using</span> (<span class="t">Reactive</span>.<span class="f">BatchScope</span>())
+{
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; labels.<span class="m">Length</span>; i += <span class="n">10</span>)
+        labels[i].<span class="m">Value</span> += <span class="s">" !!!"</span>;
+}</code></pre></div>
+
+<h3 id="enforced-by-a-test">Enforced by a test<a class="anchor" href="#enforced-by-a-test"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+<p>The repository's tests mount the 1,000-row table and the 100 × 100 grid, warm up, then drive 240 frames of each interaction and fail if a single byte is allocated. The interactions cover hover, click, select, scroll, text changes, typing and caret moves in fields and text areas, input methods, timers, tweens, springs and frame callbacks, fades, turns, scrollbars, flung lists, virtual lists, grids, state styles, key bindings, drags and theme switches. They run on a CPU-only host and on the GPU, on .NET 10 and .NET 11, with dynamic code off as under Native AOT.</p>
+
+<h3 id="what-does-allocate">What does allocate<a class="anchor" href="#what-does-allocate"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+<ul>
+  <li><strong>Building.</strong> New rows allocate their closures and the app's own objects: about 680 KB for 1,000 rows.</li>
+  <li><strong>New lists.</strong> Giving a list signal a new list allocates that list. Working out the moves between old and new allocates nothing more.</li>
+  <li><strong>Strings the app asks for.</strong> A text field bound to a <code>Signal&lt;string&gt;</code> makes one string per edit, by design. The span form makes none.</li>
+</ul>
+
+<h2 id="the-benchmark">The benchmark<a class="anchor" href="#the-benchmark"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>The benchmark drives the same table and grid through three implementations: this framework, and a port of the GPUI model kept frozen in the repository as a baseline, with and without its cached views. In that model a changed view builds its tree again on every frame; here the tree is built once and bound.</p>
+
+<p>Each figure is the median CPU time of one operation and the frame that shows it (update, layout, paint), over 25 timed runs after 8 untimed ones, headless at 1280 × 800 at 2× on an Apple M5 Pro with Metal and .NET 10. The memory column is managed memory allocated by the operation and its frame.</p>
+
+<div class="table-wrap" tabindex="0" role="region" aria-label="Benchmark: time per operation">
+<table>
+  <thead>
+    <tr><th>Operation</th><th class="num">Signals</th><th class="num">Baseline</th><th class="num">Baseline, cached</th><th class="num">Allocated, signals</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Create 1,000 rows</td><td class="num">0.99 ms</td><td class="num">1.15 ms</td><td class="num">1.35 ms</td><td class="num">676 KB</td></tr>
+    <tr><td>Create 10,000 rows</td><td class="num">9.10 ms</td><td class="num">12.78 ms</td><td class="num">14.88 ms</td><td class="num">4.8 MB</td></tr>
+    <tr><td>Select a row</td><td class="num">0.01 ms</td><td class="num">0.95 ms</td><td class="num">0.28 ms</td><td class="num">0</td></tr>
+    <tr><td>Hover the next row</td><td class="num">0.01 ms</td><td class="num">1.03 ms</td><td class="num">0.27 ms</td><td class="num">0</td></tr>
+    <tr><td>Update every 10th row</td><td class="num">0.26 ms</td><td class="num">1.02 ms</td><td class="num">0.44 ms</td><td class="num">7 KB</td></tr>
+    <tr><td>Swap two rows</td><td class="num">0.15 ms</td><td class="num">0.97 ms</td><td class="num">0.28 ms</td><td class="num">8 KB</td></tr>
+    <tr><td>Remove a row</td><td class="num">0.09 ms</td><td class="num">0.87 ms</td><td class="num">1.04 ms</td><td class="num">8 KB</td></tr>
+    <tr><td>Scroll by two rows</td><td class="num">0.09 ms</td><td class="num">1.03 ms</td><td class="num">1.19 ms</td><td class="num">0</td></tr>
+    <tr><td>Counter +1, 1,000 rows mounted</td><td class="num">0.05 ms</td><td class="num">0.94 ms</td><td class="num">0.26 ms</td><td class="num">0</td></tr>
+    <tr><td>Replace all 1,000 rows</td><td class="num">1.23 ms</td><td class="num">1.14 ms</td><td class="num">1.35 ms</td><td class="num">451 KB</td></tr>
+    <tr><td>Clear 1,000 rows</td><td class="num">0.10 ms</td><td class="num">0.02 ms</td><td class="num">0.03 ms</td><td class="num">0</td></tr>
+    <tr><td>Grid: recolour every cell</td><td class="num">0.50 ms</td><td class="num">1.83 ms</td><td class="num">1.87 ms</td><td class="num">0</td></tr>
+    <tr><td>Grid: recolour 1% of cells</td><td class="num">0.06 ms</td><td class="num">1.83 ms</td><td class="num">1.39 ms</td><td class="num">7 KB</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>Times are rounded to 0.01 ms, so 0.01 is anything from 5 to 15 µs. The baseline allocates 3.8 MB on most table frames and about 12 MB on grid frames; at 120 frames a second, that would be between 0.5 and 1.4 GB of garbage a second.</p>
+
+<ul>
+  <li><strong>Building costs about the same time, not the same garbage.</strong> Much of the time is layout and text shaping, the same work in both. Here it allocates 651 KB for 1,000 rows, against 9.8 to 14.4 MB.</li>
+  <li><strong>Small changes cost what they touch.</strong> Selecting, hovering and recolouring are restyles: a few rectangles rewritten.</li>
+  <li><strong>Position is not a dependency.</strong> Removing a row or scrolling moves every row below, but nothing here depends on where a row is, so nothing re-runs; the frame repaints.</li>
+  <li><strong>Replacing all rows and clearing them</strong> are the two cases where the baseline is faster.</li>
+</ul>
+
+<h3 id="memory-kept">Memory kept<a class="anchor" href="#memory-kept"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p>With 10,000 rows mounted, the window keeps 32.1 MB of managed memory, against 54 to 59 MB for the baseline. The thread's arrays outlive the window: 27.4 MB after closing it, and 1.2 MB after <code>UI.TrimExcess()</code> or an idle trim (see <a href="tools.html#memory">Memory</a>).</p>
+
+<h3 id="the-event-loop">The event loop<a class="anchor" href="#the-event-loop"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<div class="table-wrap" tabindex="0" role="region" aria-label="The event loop">
+<table>
+  <thead><tr><th>Measure</th><th class="num">JIT</th><th class="num">Native AOT</th></tr></thead>
+  <tbody>
+    <tr><td>CPU while idle, a window showing a form or the table</td><td class="num">0.0%</td><td class="num">0.0%</td></tr>
+    <tr><td>Work posted from another thread, until the loop wakes (median)</td><td class="num">0.17 ms</td><td class="num">0.15 ms</td></tr>
+    <tr><td>Work posted, until its frame is presented (median, 1,000 rows)</td><td class="num">0.52 ms</td><td class="num">0.41 ms</td></tr>
+    <tr><td>Animated grid, 10,000 cells, 1% recoloured each frame</td><td class="num">120 fps, 12.5% of a core</td><td class="num">120 fps, 13.7% of a core</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>The full tables, the method, the per-phase breakdowns and the history of each optimisation are in the repository's <a href="../../README.md">README</a>, under “Benchmark”, “What the numbers say” and the sections after them. They are measured on one machine, on macOS only.</p>
+    </article>
+    <nav class="pager" aria-label="Previous and next page">
+      <a class="prev" href="tools.html" rel="prev"><span class="pager-label">Previous</span><span class="pager-title">Accessibility, testing and tools</span></a>
+    </nav>
+    <footer class="foot">
+      <p>Built by <code>site/build.py</code> from <code>site/content</code>. Every C# example on these pages is compiled from <code>site/snippets</code>, so it builds against the framework as it is.</p>
+    </footer>
+  </main>
+  <aside class="toc">
+    <nav aria-labelledby="toc-title">
+      <p class="toc-title" id="toc-title">On this page</p>
+      <ul>
+      <li><a href="#three-kinds-of-frame">Three kinds of frame</a></li>
+      <li><a href="#frames-that-allocate-nothing">Frames that allocate nothing</a></li>
+      <li class="sub"><a href="#handles-into-arrays">Handles into arrays</a></li>
+      <li class="sub"><a href="#text-written-in-place">Text written in place</a></li>
+      <li class="sub"><a href="#bindings-without-captures">Bindings without captures</a></li>
+      <li class="sub"><a href="#batches">Batches</a></li>
+      <li class="sub"><a href="#enforced-by-a-test">Enforced by a test</a></li>
+      <li class="sub"><a href="#what-does-allocate">What does allocate</a></li>
+      <li><a href="#the-benchmark">The benchmark</a></li>
+      <li class="sub"><a href="#memory-kept">Memory kept</a></li>
+      <li class="sub"><a href="#the-event-loop">The event loop</a></li>
+      </ul>
+    </nav>
+  </aside>
+</div>
+<p class="visually-hidden" id="announce" aria-live="polite"></p>
+<script src="assets/site.js" defer></script>
+</body>
+</html>

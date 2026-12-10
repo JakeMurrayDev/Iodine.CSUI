@@ -184,6 +184,7 @@ internal enum UiFlags : uint
     Draggable = 1 << 20,    // has an entry in the drag-source table
     DropTarget = 1 << 21,   // has an entry in the drop-target table
     Access = 1 << 22,       // the app said something about it for assistive technology: has an entry in the access table
+    OwnTextColor = 1 << 23, // a set text colour: a slot in the colour table, which wins over the style's
     Handlers = Click | MouseDown | Hover | Input | Draggable | DropTarget,
 }
 
@@ -209,6 +210,7 @@ internal struct UiRecord
     public int PaintStamp;        // the window paint that last drew this node (0: never)
     public int Quad;              // that paint's quad for the node's box: a scene index, Painter.NoQuad or Painter.ClippedQuad
     public int Background;        // with OwnBackground: slot in the background table, which wins over the style's
+    public int TextColor;         // with OwnTextColor: slot in the same table, which wins over the style's
     public UiFlags Flags;
 }
 
@@ -227,6 +229,7 @@ internal struct TextRun
     public int LineOffset;      // line slot, when the paragraph shows more than one line (or is cut short)
     public int LineCount;       // lines at the last wrap; 0 until wrapped
     public int MaxLines;        // from the style when shaped; 0 for no limit
+    public int SpriteFirst, SpriteCount;   // the glyph sprites the last paint put in its window's scene (insertion order)
     public float FontSize, LineHeight, Ascent;   // from the style and font when shaped (logical px)
     public float Width;         // the paragraph's advance on one line
     public float WrapWidth;     // the width the lines were broken for
@@ -442,6 +445,7 @@ internal sealed partial class UiStore : ILeafMeasure
     internal void TrimExcess()
     {
         Tree.TrimExcess();
+        DropAccessNames();
         if (Ui.Length > Tree.Capacity)
         {
             Array.Resize(ref Ui, Tree.Capacity);
@@ -513,6 +517,7 @@ internal sealed partial class UiStore : ILeafMeasure
             if ((f & UiFlags.Selectable) != 0) _selections.Remove(id);
             if ((f & UiFlags.Plan) != 0) _plans.Remove(id);
             if ((f & UiFlags.OwnBackground) != 0) FreeBackground(ui.Background);
+            if ((f & UiFlags.OwnTextColor) != 0) FreeBackground(ui.TextColor);
             if ((f & UiFlags.Scroll) != 0) _scroll.Remove(id);
             if ((f & (UiFlags.Effects | UiFlags.Content)) != 0) FreeDrawing(id, f);
             if ((f & (UiFlags.StateStyled | UiFlags.Disabled)) != 0) FreeStates(id, f);
@@ -597,15 +602,57 @@ internal sealed partial class UiStore : ILeafMeasure
         return ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(_scroll, id, out _);
     }
 
+    // A set text colour is kept beside the style, as a bound background is: a theme switch then touches
+    // neither the style table nor its sharing, and repaints only if something under the node draws with it.
     internal void SetTextColor(Node n, Rgba c)
     {
         int id = Check(n);
-        if ((Ui[id].Flags & UiFlags.StateStyled) != 0) { BaseStyle(id).TextColor = c; return; }
-        if (Tree.StyleOf(id).TextColor == c) return;
-        Tree.MutableStyle(id).TextColor = c;
-        Tree.ReshareStyle(id);
-        InvalidatePaint(id);
+        ref var ui = ref Ui[id];
+        if ((ui.Flags & UiFlags.StateStyled) != 0) { BaseStyle(id).TextColor = c; return; }
+        if ((ui.Flags & UiFlags.OwnTextColor) != 0)
+        {
+            if (_backgrounds[ui.TextColor] == c) return;
+        }
+        else
+        {
+            if (Tree.StyleOf(id).TextColor == c) return;
+            ui.TextColor = AllocBackground();
+            ui.Flags |= UiFlags.OwnTextColor;
+        }
+        _backgrounds[ui.TextColor] = c;
+        TextColorChanged(id);
     }
+
+    /// <summary>The text colour a node sets, if it sets one: its own (from <see cref="SetTextColor"/>), else its style's.</summary>
+    internal Rgba? TextColorOf(int id) =>
+        (Ui[id].Flags & UiFlags.OwnTextColor) != 0 ? _backgrounds[Ui[id].TextColor] : Tree.StyleOf(id).TextColor;
+
+    /// <summary>The text style a node passes on: <paramref name="refined"/> (the inherited one refined by its style), with its own text colour if it has one.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal TextStyle WithOwnColor(in UiRecord ui, TextStyle refined) =>
+        (ui.Flags & UiFlags.OwnTextColor) != 0 ? refined with { Color = _backgrounds[ui.TextColor] } : refined;
+
+    /// <summary>
+    /// <paramref name="id"/>'s text colour changed. Text that inherits it is queued to be recoloured in place; an
+    /// editor or content (an SVG may fill with the current colour) repaints. A subtree that sets its own colour is
+    /// skipped, and one that draws nothing with it costs nothing.
+    /// </summary>
+    void TextColorChanged(int id)
+    {
+        var stack = _walkStack;
+        stack.Add(id);
+        while (stack.Count > 0)
+        {
+            int x = stack[^1];
+            stack.RemoveAt(stack.Count - 1);
+            var f = Ui[x].Flags;
+            if (x != id && ((f & UiFlags.OwnTextColor) != 0 || Tree.StyleOf(x).TextColor.HasValue)) continue;
+            if ((f & (UiFlags.Content | UiFlags.Editor)) != 0) { stack.Clear(); InvalidatePaint(id); return; }
+            if ((f & UiFlags.Text) != 0) { InvalidateBox(x); continue; }
+            for (int c = Tree.FirstChild(x); c != 0; c = Tree.NextSibling(c)) stack.Add(c);
+        }
+    }
+    readonly List<int> _walkStack = new();
 
     internal void SetBorderColor(Node n, Rgba c)
     {
@@ -1053,7 +1100,31 @@ internal sealed partial class UiStore : ILeafMeasure
         if ((Ui[id].Flags & UiFlags.Selectable) != 0) PaintSelection(id, ref run, view, boxWidth, ts.Align, content, scene, mask, scale);
         var p = new ParagraphPaint(run.FontSize, run.LineHeight, run.Ascent, run.Width, run.BaseLevel, run.PrimaryFont,
             ts.Align, boxWidth, ts.Overflow == TextOverflow.Ellipsis, run.Truncated);
+        int first = scene.SpriteCount;
         text.PaintLines(scene, view.Text, view.Glyphs, view.Lines, p, content, ts.Color, mask, scale);
+        run.SpriteFirst = first;
+        run.SpriteCount = scene.SpriteCount - first;
+    }
+
+    /// <summary>
+    /// The colour a text node paints with: the nearest set text colour from it up (its own, else its style's),
+    /// as paint refines it down the tree.
+    /// </summary>
+    internal Rgba PaintedTextColor(int id)
+    {
+        for (int n = id; n != 0; n = Tree.Parent(n))
+        {
+            if ((Ui[n].Flags & UiFlags.OwnTextColor) != 0) return _backgrounds[Ui[n].TextColor];
+            if (Tree.StyleOf(n).TextColor is { } c) return c;
+        }
+        return TextStyle.Default.Color;
+    }
+
+    /// <summary>Recolour a text node's glyphs in the scene its window painted last. It paints all of them in one colour.</summary>
+    internal void RecolorText(int id, Scene scene)
+    {
+        ref var run = ref Runs[Tree.Payload(id)];
+        if (run.SpriteCount > 0) scene.RecolorSprites(run.SpriteFirst, run.SpriteCount, PaintedTextColor(id));
     }
 
     // ---------------------------------------------------------------- text builder
@@ -1397,13 +1468,13 @@ internal sealed class ForSegment<T> : Segment where T : notnull
     /// <summary>Start tracking once the segment is attached to its parent.</summary>
     public void Start(Func<IReadOnlyList<T>> each)
     {
-        Reactive.OnCleanup(DisposeAll);
+        Reactive.OnCleanup(this, static s => ((ForSegment<T>)s).DisposeAll());
         Reactive.Bind(this, each, static (seg, list) => seg.ReconcileUntracked(list));
     }
 
     public void Start(Signal<IReadOnlyList<T>> each)
     {
-        Reactive.OnCleanup(DisposeAll);
+        Reactive.OnCleanup(this, static s => ((ForSegment<T>)s).DisposeAll());
         Reactive.Bind(this, each, static (seg, list) => seg.ReconcileUntracked(list));
     }
 
@@ -1545,7 +1616,7 @@ internal sealed class ShowSegment : Segment
 
     public void Start(Func<bool> when)
     {
-        Reactive.OnCleanup(() => _branch.Dispose());
+        Reactive.OnCleanup(this, static s => ((ShowSegment)s)._branch.Dispose());
         Reactive.Bind(this, when, static (seg, cond) => seg.Switch(cond));
     }
 

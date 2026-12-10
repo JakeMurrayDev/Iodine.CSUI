@@ -1,0 +1,100 @@
+<h1>Layout</h1>
+
+<p class="lead">Every box lays out its children in one of two ways: as a flex line (a column or a row) or as a grid. The rules are the ones CSS uses, implemented by the framework itself, and the style methods are named after them.</p>
+
+<p>A box is a flex column unless told otherwise. Its children stack downwards and stretch to its width. Sizes are logical pixels, and a box with no size takes what its content needs.</p>
+
+<h2>Rows and columns</h2>
+
+<snippet name="flex-row"/>
+
+<p><code>Flex()</code> turns the box into a row. Two methods then place the children: <code>Items…</code> across the line (here, vertically centred) and <code>Justify…</code> along it (here, pushed to either end). The same names work on a column, where across and along swap.</p>
+
+<snippet name="align"/>
+
+<h2>Sharing space</h2>
+
+<p>When a line has room to spare, its children grow by their grow factors, which start at 0. When it has too little, they shrink by their shrink factors, which start at 1. So by default children keep the size their content gives them, and give some of it back when space runs short.</p>
+
+<snippet name="flex-grow"/>
+
+<p>The usual application shell is a fixed sidebar and content that takes the rest:</p>
+
+<snippet name="flex-shell"/>
+
+<p>A flex child will not shrink below its content's natural size unless told it may. <code>MinW(0)</code> lets the content area narrow with the window, so a long line inside it wraps or clips instead of pushing the sidebar.</p>
+
+<h2>Wrapping</h2>
+
+<p><code>FlexWrap()</code> lets a row break onto new lines when its children do not fit. Each line then grows, shrinks and aligns its own children. In a wrapping row, <code>GapX</code> spaces the items and <code>GapY</code> spaces the lines.</p>
+
+<snippet name="wrap"/>
+
+<p>A line is as tall as its tallest item. With several lines and spare height, <code>Content…</code> places the lines, as <code>Justify…</code> places items:</p>
+
+<snippet name="wrap-content"/>
+
+<h2>Grids</h2>
+
+<p>A grid places children in columns and rows. The shorthand <code>GridCols(n)</code> makes <em>n</em> equal columns, and children fill them in reading order, starting new rows as needed.</p>
+
+<snippet name="grid-cols"/>
+
+<p><code>GridColsFill(width)</code> fits as many equal columns as the box allows, each at least that wide, so a grid of cards reflows as the window changes size:</p>
+
+<snippet name="grid-fill"/>
+
+<p>For anything else, list the columns as tracks. A label-and-value table wants a column as wide as its widest label and one that takes the rest:</p>
+
+<snippet name="grid-tracks"/>
+
+<p>The kinds of track:</p>
+
+<snippet name="grid-track-kinds"/>
+
+<ul>
+  <li><code>Px</code> is fixed, and <code>Percent</code> a fraction of the grid's width.</li>
+  <li><code>Auto</code> is as wide as its items need: no narrower than their narrowest, no wider than their natural width.</li>
+  <li><code>Fr(n)</code> takes <em>n</em> shares of what is left. Fr columns stay equal however wide their content; the content wraps or overflows. <code>MinMax(Auto, Fr())</code> is a share that content can widen.</li>
+  <li>Rows past those listed take the <code>AutoRows</code> size, or <code>Auto</code>.</li>
+</ul>
+
+<h3>Placing items</h3>
+
+<p>An item can fix its column or row, and span several. The rest fill the first free cells that fit them, in reading order.</p>
+
+<snippet name="grid-place"/>
+
+<p>Items stretch to fill their cells unless aligned:</p>
+
+<snippet name="grid-align"/>
+
+<p>The grid is a subset of CSS's. There are no named lines or areas, no dense packing, no automatic column size past the listed columns, and no subgrid.</p>
+
+<h2>Aspect ratio</h2>
+
+<p>A box with a ratio works out its missing side from the one it knows, whether that comes from its own size, from stretching or from a grid cell.</p>
+
+<snippet name="aspect"/>
+
+<p>The grid of cards above uses <code>AspectVideo()</code> so each picture is 16:9 at whatever width its column has.</p>
+
+<h2>Positioning</h2>
+
+<p>An absolutely positioned box is taken out of its parent's flow and placed by its offsets from the nearest box marked <code>Relative()</code>. Offsets may be negative, and the child may draw outside its parent.</p>
+
+<snippet name="absolute"/>
+
+<p>For menus and popovers that must draw above everything and escape their parent's clipping, mark the box as an <a href="drawing.html#overlays">overlay</a>.</p>
+
+<h2>Scrolling</h2>
+
+<p>A box that scrolls needs a size smaller than its content: a fixed height, or a share of a flex line. Its content then moves inside it, by wheel, trackpad or scrollbar.</p>
+
+<snippet name="scroll"/>
+
+<p>Scroll views draw overlay scrollbars that fade after scrolling stops. A mouse wheel's notches ease; a trackpad's deltas move the view at once. Code can read or set the offset:</p>
+
+<snippet name="scroll-offset"/>
+
+<p>The <a href="drawing.html#scroll-views">Drawing</a> page covers drag-to-scroll, scrolling a node into view and the scrollbars' settings. For long lists, a <a href="lists.html#virtual-lists">virtual list</a> lays out and draws only the rows in view.</p>

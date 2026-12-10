@@ -249,7 +249,11 @@ public sealed partial class SignalWindow
 
             lines.Add(("Style", 2));
             int before = lines.Count;
-            foreach (var s in StyleLines(st)) lines.Add((s, 0));
+            // Bound colours live beside the style; show what the node paints with.
+            var shown = st;
+            shown.Background = _store.BackgroundOf(id);
+            if (_store.TextColorOf(id) is { } tc) shown.TextColor = tc;
+            foreach (var s in StyleLines(shown)) lines.Add((s, 0));
             if (lines.Count == before) lines.Add(("defaults", 1));
 
             lines.Add(("State", 2));

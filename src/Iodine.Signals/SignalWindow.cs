@@ -337,6 +337,7 @@ public sealed partial class SignalWindow : IDisposable
                 _scene.RestyleQuad(ui.Quad, q);
             }
             else if (ui.Quad == Painter.NoQuad && Painter.HasQuad(st, background, hovered)) return false;
+            if ((ui.Flags & UiFlags.Text) != 0) _store.RecolorText(n.Id, _scene);
         }
         return true;
     }
@@ -418,18 +419,18 @@ public sealed partial class SignalWindow : IDisposable
             reserve: own || st.HoverBackground.HasValue || (ui.Flags & UiFlags.StateStyled) != 0);
         if ((ui.Flags & UiFlags.Text) != 0)
         {
-            _store.PaintText(id, _host.Text, _scene, b.Origin, ts.Refine(st), mask, scale);
+            _store.PaintText(id, _host.Text, _scene, b.Origin, _store.WithOwnColor(in ui, ts.Refine(st)), mask, scale);
             return;
         }
         if ((ui.Flags & UiFlags.Content) != 0)
         {
-            PaintContent(id, in st, b, ts.Refine(st), mask, scale);
+            PaintContent(id, in st, b, _store.WithOwnColor(in ui, ts.Refine(st)), mask, scale);
             return;
         }
         int first = tree.FirstChild(id);
         bool scroller = (ui.Flags & UiFlags.Scroll) != 0 && LayoutTree.IsScrollContainer(st);
         if (first == 0 && !scroller) return;
-        var cts = ts.Refine(st);
+        var cts = _store.WithOwnColor(in ui, ts.Refine(st));
         var cmask = st.ClipsContent ? _scene.ToWindow(Painter.Inner(st, b).Scale(scale)).Intersect(mask) : mask;
         // Rounded corners clip what the box holds exactly, as does any clip under a turned layer.
         bool clip = st.ClipsContent && (!st.CornerRadii.IsZero || !_scene.IsAxisAligned);

@@ -411,7 +411,7 @@ public sealed class PathCache
             for (int x = 0; x < w && !emptied; x += Piece)
             {
                 int pw = Math.Min(Piece, w - x), ph = Math.Min(Piece, h - y);
-                var px = new byte[pw * ph];
+                var px = _text.Scratch(pw * ph);
                 r.Fill(px, left + x, top + y, pw, ph, rule == FillRule.EvenOdd);
                 if (IsEmpty(px)) continue;
                 var tile = _text.AddMono(left + x, top + y, pw, ph, px);
@@ -425,7 +425,7 @@ public sealed class PathCache
         }
     }
 
-    static bool IsEmpty(byte[] px) => !px.AsSpan().ContainsAnyExcept((byte)0);
+    static bool IsEmpty(ReadOnlySpan<byte> px) => !px.ContainsAnyExcept((byte)0);
 
     void Emit(VectorPath path, in Matrix3x2 m)
     {

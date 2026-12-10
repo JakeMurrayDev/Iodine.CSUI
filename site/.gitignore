@@ -1,0 +1,3 @@
+# The built site is kept in the repository, so keep its screenshots too
+# (the root .gitignore ignores *.png outside docs/).
+!public/assets/*.png

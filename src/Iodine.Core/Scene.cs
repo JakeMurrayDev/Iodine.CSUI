@@ -141,6 +141,7 @@ public sealed class Scene
 
     // Sorted quad range edited since the last upload (empty when Lo > Hi).
     int _dirtyLo = int.MaxValue, _dirtyHi = -1;
+    int _spriteDirtyLo = int.MaxValue, _spriteDirtyHi = -1;
 
     PrimList<QuadPrim> _quads = new();
     PrimList<ShadowPrim> _shadows = new();
@@ -150,11 +151,17 @@ public sealed class Scene
     readonly List<(PrimitiveKind kind, int index)> _ops = new();
 
     // Sorted output (filled by Finish).
-    public QuadPrim[] SortedQuads = new QuadPrim[256];
-    public ShadowPrim[] SortedShadows = new ShadowPrim[16];
-    public SpritePrim[] SortedSprites = new SpritePrim[1024];
-    public SpritePrim[] SortedColorSprites = new SpritePrim[16];
-    public SpritePrim[] SortedImages = new SpritePrim[16];
+    public QuadPrim[] SortedQuads = [];
+    public ShadowPrim[] SortedShadows = [];
+    public SpritePrim[] SortedSprites = [];
+    public SpritePrim[] SortedColorSprites = [];
+    public SpritePrim[] SortedImages = [];
+
+    /// <summary>
+    /// The size a primitive buffer takes when first used. Buffers start empty, so a kind a window never draws
+    /// costs nothing, and they double from here.
+    /// </summary>
+    internal const int FirstCapacity = 256;
     public readonly List<PrimitiveBatch> Batches = new();
 
     // Layers: what the GPU reads, then what only the scene needs (parent, own opacity, the end of its subtree).
@@ -373,6 +380,33 @@ public sealed class Scene
 
     static void ThrowMoved() => throw new InvalidOperationException("RestyleQuad cannot move a quad; repaint the scene instead.");
 
+    /// <summary>The colour of the monochrome sprite at <paramref name="index"/> (in insertion order).</summary>
+    public Rgba SpriteColor(int index) => _sprites.Items[index].Color;
+
+    /// <summary>
+    /// Give monochrome sprites [<paramref name="first"/>, <paramref name="first"/> + <paramref name="count"/>) (in insertion
+    /// order) a new colour in place: same tiles, same places, same draw order. For a text colour that changed.
+    /// </summary>
+    public void RecolorSprites(int first, int count, Rgba color)
+    {
+        for (int i = first; i < first + count; i++)
+        {
+            _sprites.Items[i].Color = color;
+            int at = _sprites.SortedIndex(i);
+            SortedSprites[at].Color = color;
+            if (at < _spriteDirtyLo) _spriteDirtyLo = at;
+            if (at > _spriteDirtyHi) _spriteDirtyHi = at;
+        }
+    }
+
+    /// <summary>The sorted monochrome sprites edited since <see cref="ClearEdits"/>, as [start, start + count).</summary>
+    public bool TryGetEditedSprites(out int start, out int count)
+    {
+        start = _spriteDirtyLo;
+        count = _spriteDirtyHi - _spriteDirtyLo + 1;
+        return _spriteDirtyHi >= _spriteDirtyLo;
+    }
+
     /// <summary>Whether the layer table changed since <see cref="ClearEdits"/> (a layer faded in place).</summary>
     public bool LayersEdited => _layersEdited;
 
@@ -385,7 +419,7 @@ public sealed class Scene
     }
 
     /// <summary>Called by a renderer once it has uploaded the edits.</summary>
-    public void ClearEdits() { _dirtyLo = int.MaxValue; _dirtyHi = -1; _layersEdited = false; }
+    public void ClearEdits() { _dirtyLo = int.MaxValue; _dirtyHi = -1; _spriteDirtyLo = int.MaxValue; _spriteDirtyHi = -1; _layersEdited = false; }
 
     public void InsertShadow(in ShadowPrim s)
     {
@@ -514,11 +548,11 @@ public sealed class Scene
 
     sealed class PrimList<T> where T : struct
     {
-        public T[] Items = new T[256];
-        public uint[] Orders = new uint[256];
-        public uint[] SortedOrders = new uint[256];
-        int[] _counts = new int[256];
-        int[] _sortedIndex = new int[256];   // insertion index -> sorted index, unless _identity
+        public T[] Items = [];
+        public uint[] Orders = [];
+        public uint[] SortedOrders = [];
+        int[] _counts = [];
+        int[] _sortedIndex = [];   // insertion index -> sorted index, unless _identity
         bool _identity;
         public int Count;
 
@@ -526,14 +560,15 @@ public sealed class Scene
 
         public int SortedIndex(int insertion) => _identity ? insertion : _sortedIndex[insertion];
 
-        static int Capacity(int n) => (int)BitOperations.RoundUpToPowerOf2((uint)n);
+        static int Capacity(int n) => (int)BitOperations.RoundUpToPowerOf2((uint)Math.Max(n, FirstCapacity));
 
         public void Add(in T item, uint order)
         {
             if (Count == Items.Length)
             {
-                Array.Resize(ref Items, Count * 2);
-                Array.Resize(ref Orders, Count * 2);
+                int n = Capacity(Count + 1);
+                Array.Resize(ref Items, n);
+                Array.Resize(ref Orders, n);
             }
             Items[Count] = item;
             Orders[Count] = order;
@@ -601,11 +636,11 @@ public sealed class Scene
         int[] _head = Array.Empty<int>();
         uint[] _cellMax = Array.Empty<uint>();
         int _cols, _rows;
-        Bounds[] _eb = new Bounds[1024];
-        uint[] _eo = new uint[1024];
+        Bounds[] _eb = [];
+        uint[] _eo = [];
         int _ec;
-        int[] _linkEntry = new int[4096];
-        int[] _linkNext = new int[4096];
+        int[] _linkEntry = [];
+        int[] _linkNext = [];
         int _lc;
 
         public void Reset(Size viewport)
@@ -642,7 +677,7 @@ public sealed class Scene
                 }
             }
             uint order = max + 1;
-            if (_ec == _eb.Length) { Array.Resize(ref _eb, _ec * 2); Array.Resize(ref _eo, _ec * 2); }
+            if (_ec == _eb.Length) { int n = Math.Max(FirstCapacity, _ec * 2); Array.Resize(ref _eb, n); Array.Resize(ref _eo, n); }
             int entry = _ec++;
             _eb[entry] = b; _eo[entry] = order;
             for (int r = r0; r <= r1; r++)
@@ -650,7 +685,7 @@ public sealed class Scene
                 for (int c = c0; c <= c1; c++)
                 {
                     int cell = r * _cols + c;
-                    if (_lc == _linkEntry.Length) { Array.Resize(ref _linkEntry, _lc * 2); Array.Resize(ref _linkNext, _lc * 2); }
+                    if (_lc == _linkEntry.Length) { int n = Math.Max(4 * FirstCapacity, _lc * 2); Array.Resize(ref _linkEntry, n); Array.Resize(ref _linkNext, n); }
                     _linkEntry[_lc] = entry;
                     _linkNext[_lc] = _head[cell];
                     _head[cell] = _lc++;

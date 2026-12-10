@@ -1,0 +1,119 @@
+<h1>Accessibility, testing and tools</h1>
+
+<p class="lead">The same description of a window serves a screen reader and a test. This page covers that accessibility tree, the testing package built on it, the inspector, and how a UI thread gives memory back.</p>
+
+<h2>The accessibility tree</h2>
+
+<p>A screen reader sees a window as a tree of accessible nodes, each with a role, a name, a value and states. Most of that tree comes from what the nodes already are, so an app writes little.</p>
+
+<snippet name="access-free"/>
+
+<ul>
+  <li><strong>Roles from kinds of node.</strong> A text field is a text box, a text area a multi-line one, a text a label, a box with a click handler a button, a scroll container a scroll view. A focusable or labelled box is a group.</li>
+  <li><strong>Plain boxes are left out</strong>, and their children join their parent, so the dozens of layout boxes in a card collapse to the card's text.</li>
+  <li><strong>Names from content.</strong> A button, link, checkbox, tab or heading with no label is named by the text inside it. A text is named by its text.</li>
+</ul>
+
+<h3>What an app adds</h3>
+
+<p>What nodes cannot say for themselves, the app says with a few methods. Each that describes something changing takes a function.</p>
+
+<snippet name="access-said"/>
+
+<ul>
+  <li><code>Role</code> and <code>Label</code> give a role and a name. An icon button needs a label: “×” is not a name.</li>
+  <li><code>Heading(level)</code>, <code>Checked</code>, <code>Expanded</code>, <code>Selected</code>, <code>Range</code>, <code>Description</code> and <code>AccessValue</code> describe the rest.</li>
+  <li><code>AccessibilityHidden()</code> leaves decoration out.</li>
+  <li><code>OnAccessAction</code> handles what an assistive tool asks of a node beyond a press or focus, such as stepping a slider.</li>
+</ul>
+
+<p>Lists and their items are given roles. A text given a role keeps its text as its name:</p>
+
+<snippet name="access-list"/>
+
+<p>A live region is read out when its text changes, politely (when the reader is idle) unless asked to interrupt:</p>
+
+<snippet name="access-live"/>
+
+<h3>Reading the tree</h3>
+
+<p>The tree is made on request, from the window's store, and costs nothing while nothing asks for it.</p>
+
+<snippet name="access-tree"/>
+
+<p><code>DoAccessAction</code> does what a screen reader asks: <code>Click</code> runs the click handler (or focuses the node), <code>Focus</code> focuses, <code>ScrollIntoView</code> scrolls, <code>SetValue</code> replaces a field's text as one undo step, and the rest go to <code>OnAccessAction</code> handlers. A disabled node refuses.</p>
+
+<h3>Screen readers</h3>
+
+<p>On a window on screen, the tree reaches screen readers through AccessKit: VoiceOver on macOS through its accessibility API, Narrator and NVDA through UI Automation on Windows, Orca through AT-SPI on Linux. Nothing is built or sent while no screen reader is running. When one connects, the whole tree is sent once; after that, each frame sends only the nodes that changed.</p>
+
+<div class="note caution">
+  <p>The macOS adapter has been checked through AppKit's accessibility API, in process, but not yet with VoiceOver speaking. The Windows and Linux adapters are written but untried, and Linux's AccessKit library is not shipped yet. Text is exposed per node, not as text a reader can move through character by character.</p>
+</div>
+
+<h2>Testing</h2>
+
+<p><code>Iodine.Testing</code> drives a real window on a host with no GPU and no operating-system window. Text is shaped and laid out for real, input goes through the same hit testing, focus and keymaps as in an app, and time stands still until the test moves it. Tests find nodes as a user does, by role and name, so they keep passing when the layout changes.</p>
+
+<snippet name="test"/>
+
+<ul>
+  <li><code>TestWindow.Run</code> runs the test on a fresh thread of its own, with a clock that moves only when told, so each test starts from an empty store and tests can run in parallel.</li>
+  <li><code>new TestWindow(…)</code> mounts the function's tree, as <code>SignalWindow.Mount</code> does.</li>
+  <li><code>Get</code> finds exactly one node by role and name, and fails with a list of what is there otherwise. <code>Query</code> finds one or none, <code>QueryAll</code> all of them, and <code>GetByText</code> finds by name alone.</li>
+</ul>
+
+<p>The examples use xUnit's <code>[Fact]</code> and <code>Assert</code>, as the repository's own tests do; the package depends on no test framework.</p>
+
+<h3>Input</h3>
+
+<p>Every input method draws a frame afterwards, as the event loop would, and returns the window so steps chain. Targets are accessible nodes, framework nodes or points.</p>
+
+<snippet name="test-input"/>
+
+<p>Key text is written as keymaps take it, so <code>"secondary-k secondary-t"</code> is a sequence, pressed with <kbd>⌘</kbd> on macOS and <kbd>Ctrl</kbd> elsewhere. <code>Type</code> sends one text event per character.</p>
+
+<h3>Time</h3>
+
+<snippet name="test-time"/>
+
+<p>Timers fire at the times they fall due, and animations step frame by frame, so a test of an animation runs the same way every time.</p>
+
+<h3>Snapshots</h3>
+
+<p><code>Snapshot()</code> prints the accessibility tree, one node a line, for a test that pins down the structure of a whole screen:</p>
+
+<snippet name="test-snapshot"/>
+
+<p>An app that builds its own <code>SignalWindow</code> can be attached instead:</p>
+
+<snippet name="test-attach"/>
+
+<h2>The inspector</h2>
+
+<p>Every <code>SignalWindow</code> has an inspector. <kbd>⌥</kbd><kbd>⌘</kbd><kbd>I</kbd> opens it (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>I</kbd> elsewhere). Point at anything, plain boxes and text included, to outline its margin, border, padding and content. A click keeps the node, and the arrow keys walk to its parent, its first child and its siblings. Once a node is kept, the app has its input back.</p>
+
+<figure>
+  <img src="assets/inspector-signals.png" width="1600" height="1000" loading="lazy" alt="The services page in light mode. One card's text is outlined and labelled with its size, and a dark side panel gives the node's path, text, position, size, style, state and the last frame's timings.">
+  <figcaption>The inspector over the services page, with a card's text picked.</figcaption>
+</figure>
+
+<p>The panel shows the node's path from the window, its text, position and size, the style properties that differ from the defaults, its states and the state styles in force, what it handles (clicks, keys, drags, drops, actions, its key context and role), and the last frame's times and counts. It follows the node's values live. The inspector draws straight into the window's scene and makes no nodes, so the app's tree, hit testing and accessibility tree are unchanged by it.</p>
+
+<snippet name="inspector"/>
+
+<p>The inspector is read-only: it cannot edit a style, and it does not show which bindings a node has or what they read.</p>
+
+<h2>Memory</h2>
+
+<p>Nodes, graph records and text live in arrays that belong to the UI thread. They grow as a window needs them and keep their size when the window closes, so the next window on the thread reuses them. A thread that showed 10,000 rows keeps about 28 MB after the window closes.</p>
+
+<p><code>UI.TrimExcess()</code> gives back what lies above the highest slot still in use, all of it once the thread's windows are closed:</p>
+
+<snippet name="trim"/>
+
+<p>A UI thread also trims by itself once it has been quiet, with no frames, no input and no windows opening or closing, for 30 seconds. It does so only when it holds at least 4 MB and its arrays are mostly empty, so a thread showing a large window it still uses is left alone.</p>
+
+<snippet name="idle-trim"/>
+
+<p>Arrays shrink only down to the highest slot in use. A small window still open after a large one closed can hold more than it needs.</p>

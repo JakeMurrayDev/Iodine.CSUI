@@ -89,7 +89,7 @@ public sealed class VirtualList<T> : IStyled, IVirtualList
         store.AddSegment(_node, _rows);
         store.AddChild(_node, _bottom);
         store.VirtualLists.Add(this);
-        Reactive.OnCleanup(Dispose);
+        Reactive.OnCleanup(this, static s => ((VirtualList<T>)s).Dispose());
     }
 
     internal static VirtualList<T> Create(Func<IReadOnlyList<T>> items, float rowHeight, int overscan, Func<VirtualRow<T>, Node> build)

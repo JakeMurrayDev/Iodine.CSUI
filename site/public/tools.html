@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Iodine.CSUI: Accessibility, testing and tools</title>
+<meta name="description" content="The accessibility tree and screen readers, testing with Iodine.Testing, the inspector and memory.">
+<meta name="color-scheme" content="light dark">
+<script>
+  (function () {
+    var root = document.documentElement;
+    root.className = 'js';
+    try {
+      var theme = localStorage.getItem('iodine-docs-theme');
+      if (theme === 'light' || theme === 'dark') root.setAttribute('data-theme', theme);
+    } catch (e) {}
+  })();
+</script>
+<link rel="stylesheet" href="assets/site.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+</head>
+<body class="page-tools">
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar">
+  <a class="brand" href="index.html">
+    <span class="tile" aria-hidden="true"><span class="tile-z">53</span><span class="tile-sym">I</span></span>
+    <span class="brand-name">Iodine.CSUI</span>
+  </a>
+  <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
+  <div class="theme-switch" role="group" aria-label="Colour theme">
+    <button type="button" data-theme-choice="system" aria-pressed="true">System</button>
+    <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+    <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+  </div>
+</header>
+<div class="layout">
+  <nav class="sidebar" id="site-nav" aria-label="Documentation">
+    <p class="nav-group" id="nav-introduction">Introduction</p>
+    <ul aria-labelledby="nav-introduction">
+      <li><a href="index.html">Overview</a></li>
+      <li><a href="getting-started.html">Getting started</a></li>
+    </ul>
+    <p class="nav-group" id="nav-core">Core</p>
+    <ul aria-labelledby="nav-core">
+      <li><a href="signals.html">Signals</a></li>
+      <li><a href="nodes.html">Nodes and styling</a></li>
+      <li><a href="layout.html">Layout</a></li>
+      <li><a href="lists.html">Lists and conditionals</a></li>
+    </ul>
+    <p class="nav-group" id="nav-interface">Interface</p>
+    <ul aria-labelledby="nav-interface">
+      <li><a href="text-input.html">Text and input</a></li>
+      <li><a href="drawing.html">Drawing</a></li>
+      <li><a href="animation.html">Time and animation</a></li>
+      <li><a href="services.html">Services</a></li>
+    </ul>
+    <p class="nav-group" id="nav-shipping">Shipping</p>
+    <ul aria-labelledby="nav-shipping">
+      <li><a href="tools.html" aria-current="page">Accessibility, testing and tools</a></li>
+      <li><a href="performance.html">Performance</a></li>
+    </ul>
+  </nav>
+  <main id="main" tabindex="-1">
+    <article class="doc">
+<h1>Accessibility, testing and tools</h1>
+
+<p class="lead">The same description of a window serves a screen reader and a test. This page covers that accessibility tree, the testing package built on it, the inspector, and how a UI thread gives memory back.</p>
+
+<h2 id="the-accessibility-tree">The accessibility tree<a class="anchor" href="#the-accessibility-tree"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>A screen reader sees a window as a tree of accessible nodes, each with a role, a name, a value and states. Most of that tree comes from what the nodes already are, so an app writes little.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">Div</span>().<span class="f">P</span>(<span class="n">10</span>).<span class="f">Gap</span>(<span class="n">6</span>).<span class="f">Children</span>(
+    <span class="f">Text</span>(<span class="s">"Sign up"</span>),                                         <span class="c">// a label</span>
+    <span class="f">TextField</span>(name, <span class="s">"Name"</span>).<span class="f">W</span>(<span class="n">200</span>),                          <span class="c">// a text box, its value the text</span>
+    <span class="f">Div</span>().<span class="f">OnClick</span>(_ =&gt; { }).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Create account"</span>)),   <span class="c">// a button named "Create account"</span>
+    <span class="f">Div</span>().<span class="f">Children</span>(<span class="f">Div</span>().<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Terms apply"</span>))));      <span class="c">// plain boxes left out: just the label</span></code></pre></div>
+
+<ul>
+  <li><strong>Roles from kinds of node.</strong> A text field is a text box, a text area a multi-line one, a text a label, a box with a click handler a button, a scroll container a scroll view. A focusable or labelled box is a group.</li>
+  <li><strong>Plain boxes are left out</strong>, and their children join their parent, so the dozens of layout boxes in a card collapse to the card's text.</li>
+  <li><strong>Names from content.</strong> A button, link, checkbox, tab or heading with no label is named by the text inside it. A text is named by its text.</li>
+</ul>
+
+<h3 id="what-an-app-adds">What an app adds<a class="anchor" href="#what-an-app-adds"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p>What nodes cannot say for themselves, the app says with a few methods. Each that describes something changing takes a function.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">Div</span>().<span class="f">Gap</span>(<span class="n">8</span>).<span class="f">Children</span>(
+    <span class="f">Text</span>(<span class="s">"Preferences"</span>).<span class="f">Heading</span>(<span class="n">1</span>),
+    <span class="c">// An icon button needs a name: "×" is not one.</span>
+    <span class="f">Div</span>().<span class="f">Size</span>(<span class="n">24</span>).<span class="f">OnClick</span>(_ =&gt; <span class="f">close</span>()).<span class="f">Label</span>(<span class="s">"Close"</span>).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"×"</span>)),
+    <span class="f">Div</span>().<span class="f">Focusable</span>().<span class="f">Role</span>(<span class="t">Role</span>.<span class="m">CheckBox</span>).<span class="f">Label</span>(<span class="s">"Remember me"</span>)
+        .<span class="f">Checked</span>(() =&gt; remember.<span class="m">Value</span>)
+        .<span class="f">OnClick</span>(_ =&gt; remember.<span class="m">Value</span> = !remember.<span class="f">Peek</span>()),
+    <span class="f">Div</span>().<span class="f">W</span>(<span class="n">160</span>).<span class="f">H</span>(<span class="n">8</span>).<span class="f">Focusable</span>().<span class="f">Role</span>(<span class="t">Role</span>.<span class="m">Slider</span>).<span class="f">Label</span>(<span class="s">"Volume"</span>)
+        .<span class="f">Range</span>(() =&gt; volume.<span class="m">Value</span>, <span class="n">0</span>, <span class="n">10</span>)
+        .<span class="f">OnAccessAction</span>(<span class="t">AccessAction</span>.<span class="m">Increment</span>, _ =&gt; volume.<span class="m">Value</span> = <span class="t">Math</span>.<span class="f">Min</span>(<span class="n">10</span>, volume.<span class="f">Peek</span>() + <span class="n">1</span>))
+        .<span class="f">OnAccessAction</span>(<span class="t">AccessAction</span>.<span class="m">Decrement</span>, _ =&gt; volume.<span class="m">Value</span> = <span class="t">Math</span>.<span class="f">Max</span>(<span class="n">0</span>, volume.<span class="f">Peek</span>() - <span class="n">1</span>)),
+    <span class="f">Div</span>().<span class="f">AccessibilityHidden</span>().<span class="f">Size</span>(<span class="n">8</span>).<span class="f">RoundedFull</span>().<span class="f">Bg</span>(t =&gt; t.<span class="m">Accent</span>));     <span class="c">// decoration</span></code></pre></div>
+
+<ul>
+  <li><code>Role</code> and <code>Label</code> give a role and a name. An icon button needs a label: “×” is not a name.</li>
+  <li><code>Heading(level)</code>, <code>Checked</code>, <code>Expanded</code>, <code>Selected</code>, <code>Range</code>, <code>Description</code> and <code>AccessValue</code> describe the rest.</li>
+  <li><code>AccessibilityHidden()</code> leaves decoration out.</li>
+  <li><code>OnAccessAction</code> handles what an assistive tool asks of a node beyond a press or focus, such as stepping a slider.</li>
+</ul>
+
+<p>Lists and their items are given roles. A text given a role keeps its text as its name:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">Div</span>().<span class="f">Role</span>(<span class="t">Role</span>.<span class="m">List</span>).<span class="f">Label</span>(<span class="s">"To do"</span>).<span class="f">For</span>(cards, title =&gt; <span class="f">Text</span>(title).<span class="f">Role</span>(<span class="t">Role</span>.<span class="m">ListItem</span>));</code></pre></div>
+
+<p>A live region is read out when its text changes, politely (when the reader is idle) unless asked to interrupt:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">Div</span>().<span class="f">Role</span>(<span class="t">Role</span>.<span class="m">Status</span>).<span class="f">Live</span>().<span class="f">Child</span>(<span class="f">Text</span>(status));   <span class="c">// read out when its text changes</span></code></pre></div>
+
+<h3 id="reading-the-tree">Reading the tree<a class="anchor" href="#reading-the-tree"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p>The tree is made on request, from the window's store, and costs nothing while nothing asks for it.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> tree = window.<span class="f">Accessibility</span>();                           <span class="c">// made now, from the store</span>
+<span class="k">var</span> cards = tree.<span class="f">Get</span>(<span class="t">Role</span>.<span class="m">List</span>, <span class="s">"To do"</span>).<span class="f">QueryAll</span>(<span class="t">Role</span>.<span class="m">ListItem</span>);
+<span class="t">Console</span>.<span class="f">WriteLine</span>(tree.<span class="m">Focus</span>?.<span class="m">Name</span>);   <span class="c">// what has focus, as a reader names it</span>
+<span class="t">Console</span>.<span class="f">Write</span>(tree.<span class="f">Dump</span>());            <span class="c">// one line a node: role "name" value states</span>
+
+window.<span class="f">DoAccessAction</span>(save, <span class="t">AccessAction</span>.<span class="m">Click</span>);   <span class="c">// what a screen reader's "press" does</span>
+window.<span class="f">Announce</span>(<span class="s">"Saved"</span>);                          <span class="c">// read out, politely</span></code></pre></div>
+
+<p><code>DoAccessAction</code> does what a screen reader asks: <code>Click</code> runs the click handler (or focuses the node), <code>Focus</code> focuses, <code>ScrollIntoView</code> scrolls, <code>SetValue</code> replaces a field's text as one undo step, and the rest go to <code>OnAccessAction</code> handlers. A disabled node refuses.</p>
+
+<h3 id="screen-readers">Screen readers<a class="anchor" href="#screen-readers"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p>On a window on screen, the tree reaches screen readers through AccessKit: VoiceOver on macOS through its accessibility API, Narrator and NVDA through UI Automation on Windows, Orca through AT-SPI on Linux. Nothing is built or sent while no screen reader is running. When one connects, the whole tree is sent once; after that, each frame sends only the nodes that changed.</p>
+
+<div class="note caution">
+  <p>The macOS adapter has been checked through AppKit's accessibility API, in process, but not yet with VoiceOver speaking. The Windows and Linux adapters are written but untried, and Linux's AccessKit library is not shipped yet. Text is exposed per node, not as text a reader can move through character by character.</p>
+</div>
+
+<h2 id="testing">Testing<a class="anchor" href="#testing"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p><code>Iodine.Testing</code> drives a real window on a host with no GPU and no operating-system window. Text is shaped and laid out for real, input goes through the same hit testing, focus and keymaps as in an app, and time stands still until the test moves it. Tests find nodes as a user does, by role and name, so they keep passing when the layout changes.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">static</span> <span class="t">Node</span> <span class="f">Board</span>(<span class="t">Signal</span>&lt;<span class="t">IReadOnlyList</span>&lt;<span class="k">string</span>&gt;&gt; cards, <span class="t">Signal</span>&lt;<span class="k">string</span>&gt; draft) =&gt;
+    <span class="f">Div</span>().<span class="f">SizeFull</span>().<span class="f">P</span>(<span class="n">16</span>).<span class="f">Gap</span>(<span class="n">8</span>).<span class="f">Children</span>(
+        <span class="f">Text</span>(<span class="s">"Board"</span>).<span class="f">Heading</span>(<span class="n">1</span>),
+        <span class="f">TextField</span>(draft, <span class="s">"New card"</span>).<span class="f">W</span>(<span class="n">240</span>).<span class="f">OnKeyDown</span>(key =&gt;
+        {
+            <span class="k">if</span> (key.<span class="m">Key</span> != <span class="t">Key</span>.<span class="m">Enter</span> || draft.<span class="f">Peek</span>().<span class="m">Length</span> == <span class="n">0</span>) <span class="k">return</span> <span class="k">false</span>;
+            cards.<span class="m">Value</span> = [.. cards.<span class="f">Peek</span>(), draft.<span class="f">Peek</span>()];
+            draft.<span class="m">Value</span> = <span class="s">""</span>;
+            <span class="k">return</span> <span class="k">true</span>;
+        }),
+        <span class="f">Div</span>().<span class="f">Role</span>(<span class="t">Role</span>.<span class="m">List</span>).<span class="f">Label</span>(<span class="s">"To do"</span>).<span class="f">For</span>(cards, title =&gt; <span class="f">Text</span>(title).<span class="f">Role</span>(<span class="t">Role</span>.<span class="m">ListItem</span>)));
+
+[<span class="t">Fact</span>]
+<span class="k">public</span> <span class="k">void</span> <span class="f">Enter_adds_the_draft_as_a_card</span>() =&gt; <span class="t">TestWindow</span>.<span class="f">Run</span>(() =&gt;
+{
+    <span class="k">var</span> cards = <span class="f">Signal</span>&lt;<span class="t">IReadOnlyList</span>&lt;<span class="k">string</span>&gt;&gt;([]);
+    <span class="k">var</span> draft = <span class="f">Signal</span>(<span class="s">""</span>);
+    <span class="k">using</span> <span class="k">var</span> w = <span class="k">new</span> <span class="t">TestWindow</span>(() =&gt; <span class="f">Board</span>(cards, draft));
+
+    w.<span class="f">Click</span>(w.<span class="f">Get</span>(<span class="t">Role</span>.<span class="m">TextField</span>)).<span class="f">Type</span>(<span class="s">"Write the README"</span>).<span class="f">Key</span>(<span class="s">"enter"</span>);
+
+    <span class="k">var</span> items = w.<span class="f">Get</span>(<span class="t">Role</span>.<span class="m">List</span>, <span class="s">"To do"</span>).<span class="f">QueryAll</span>(<span class="t">Role</span>.<span class="m">ListItem</span>);
+    <span class="t">Assert</span>.<span class="f">Equal</span>(<span class="s">"Write the README"</span>, items[<span class="n">0</span>].<span class="m">Name</span>);
+    <span class="t">Assert</span>.<span class="f">Equal</span>(<span class="s">""</span>, w.<span class="f">Get</span>(<span class="t">Role</span>.<span class="m">TextField</span>).<span class="m">Value</span>);
+});</code></pre></div>
+
+<ul>
+  <li><code>TestWindow.Run</code> runs the test on a fresh thread of its own, with a clock that moves only when told, so each test starts from an empty store and tests can run in parallel.</li>
+  <li><code>new TestWindow(…)</code> mounts the function's tree, as <code>SignalWindow.Mount</code> does.</li>
+  <li><code>Get</code> finds exactly one node by role and name, and fails with a list of what is there otherwise. <code>Query</code> finds one or none, <code>QueryAll</code> all of them, and <code>GetByText</code> finds by name alone.</li>
+</ul>
+
+<p>The examples use xUnit's <code>[Fact]</code> and <code>Assert</code>, as the repository's own tests do; the package depends on no test framework.</p>
+
+<h3 id="input">Input<a class="anchor" href="#input"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p>Every input method draws a frame afterwards, as the event loop would, and returns the window so steps chain. Targets are accessible nodes, framework nodes or points.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp">w.<span class="f">Hover</span>(w.<span class="f">Get</span>(<span class="t">Role</span>.<span class="m">Button</span>, <span class="s">"Save"</span>));
+w.<span class="f">Click</span>(w.<span class="f">GetByText</span>(<span class="s">"Save"</span>)).<span class="f">DoubleClick</span>(w.<span class="f">Get</span>(<span class="t">Role</span>.<span class="m">Label</span>, <span class="s">"Title"</span>));
+w.<span class="f">Drag</span>(w.<span class="f">Get</span>(<span class="t">Role</span>.<span class="m">ListItem</span>, <span class="s">"Card 1"</span>), w.<span class="f">Get</span>(<span class="t">Role</span>.<span class="m">List</span>, <span class="s">"Done"</span>));
+w.<span class="f">Wheel</span>(w.<span class="f">Get</span>(<span class="t">Role</span>.<span class="m">ScrollView</span>), <span class="n">120</span>);                 <span class="c">// a trackpad's precise delta</span>
+w.<span class="f">Key</span>(<span class="s">"secondary-k secondary-t"</span>).<span class="f">Tab</span>().<span class="f">Tab</span>(backward: <span class="k">true</span>);
+w.<span class="f">DropFile</span>(w.<span class="f">Get</span>(<span class="t">Role</span>.<span class="m">List</span>, <span class="s">"Done"</span>), <span class="s">"/tmp/notes.txt"</span>);
+w.<span class="f">Do</span>(w.<span class="f">Get</span>(<span class="t">Role</span>.<span class="m">Slider</span>, <span class="s">"Volume"</span>), <span class="t">AccessAction</span>.<span class="m">Increment</span>);</code></pre></div>
+
+<p>Key text is written as keymaps take it, so <code>"secondary-k secondary-t"</code> is a sequence, pressed with <kbd>⌘</kbd> on macOS and <kbd>Ctrl</kbd> elsewhere. <code>Type</code> sends one text event per character.</p>
+
+<h3 id="time">Time<a class="anchor" href="#time"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="c">// In frames of 1/60 s: due timers run, animations step, and each frame is drawn.</span>
+w.<span class="f">Advance</span>(<span class="t">TimeSpan</span>.<span class="f">FromMilliseconds</span>(<span class="n">300</span>));</code></pre></div>
+
+<p>Timers fire at the times they fall due, and animations step frame by frame, so a test of an animation runs the same way every time.</p>
+
+<h3 id="snapshots">Snapshots<a class="anchor" href="#snapshots"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p><code>Snapshot()</code> prints the accessibility tree, one node a line, for a test that pins down the structure of a whole screen:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp">[<span class="t">Fact</span>]
+<span class="k">public</span> <span class="k">void</span> <span class="f">The_board_reads_as_a_screen_reader_would</span>() =&gt; <span class="t">TestWindow</span>.<span class="f">Run</span>(() =&gt;
+{
+    <span class="k">var</span> cards = <span class="f">Signal</span>&lt;<span class="t">IReadOnlyList</span>&lt;<span class="k">string</span>&gt;&gt;([<span class="s">"Write the README"</span>]);
+    <span class="k">using</span> <span class="k">var</span> w = <span class="k">new</span> <span class="t">TestWindow</span>(() =&gt; <span class="f">Board</span>(cards, <span class="f">Signal</span>(<span class="s">""</span>)));
+    <span class="t">Assert</span>.<span class="f">Equal</span>(<span class="s">"""
+        window
+          heading "Board" level 1
+          textbox value="" placeholder="New card" focusable
+          list "To do"
+            listitem "Write the README"
+
+        """</span>, w.<span class="f">Snapshot</span>());
+});</code></pre></div>
+
+<p>An app that builds its own <code>SignalWindow</code> can be attached instead:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">using</span> <span class="k">var</span> w = <span class="t">TestWindow</span>.<span class="f">Attach</span>(host =&gt; <span class="k">new</span> <span class="t">MyApp</span>(host).<span class="m">Window</span>);</code></pre></div>
+
+<h2 id="the-inspector">The inspector<a class="anchor" href="#the-inspector"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>Every <code>SignalWindow</code> has an inspector. <kbd>⌥</kbd><kbd>⌘</kbd><kbd>I</kbd> opens it (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>I</kbd> elsewhere). Point at anything, plain boxes and text included, to outline its margin, border, padding and content. A click keeps the node, and the arrow keys walk to its parent, its first child and its siblings. Once a node is kept, the app has its input back.</p>
+
+<figure>
+  <img src="assets/inspector-signals.png" width="1600" height="1000" loading="lazy" alt="The services page in light mode. One card's text is outlined and labelled with its size, and a dark side panel gives the node's path, text, position, size, style, state and the last frame's timings.">
+  <figcaption>The inspector over the services page, with a card's text picked.</figcaption>
+</figure>
+
+<p>The panel shows the node's path from the window, its text, position and size, the style properties that differ from the defaults, its states and the state styles in force, what it handles (clicks, keys, drags, drops, actions, its key context and role), and the last frame's times and counts. It follows the node's values live. The inspector draws straight into the window's scene and makes no nodes, so the app's tree, hit testing and accessibility tree are unchanged by it.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp">window.<span class="m">InspectorShortcut</span> = <span class="t">Keystroke</span>.<span class="f">Parse</span>(<span class="s">"ctrl-shift-i"</span>);   <span class="c">// null turns the shortcut off</span>
+window.<span class="m">InspectorOpen</span> = <span class="k">true</span>;                                  <span class="c">// open it from code, picking</span>
+window.<span class="f">Inspect</span>(row);                                          <span class="c">// or open it on one node</span></code></pre></div>
+
+<p>The inspector is read-only: it cannot edit a style, and it does not show which bindings a node has or what they read.</p>
+
+<h2 id="memory">Memory<a class="anchor" href="#memory"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>Nodes, graph records and text live in arrays that belong to the UI thread. They grow as a window needs them and keep their size when the window closes, so the next window on the thread reuses them. A thread that showed 10,000 rows keeps about 28 MB after the window closes.</p>
+
+<p><code>UI.TrimExcess()</code> gives back what lies above the highest slot still in use, all of it once the thread's windows are closed:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="t">Console</span>.<span class="f">WriteLine</span>(<span class="s">$"</span><span class="si">{</span><span class="t">UI</span>.<span class="m">ReservedBytes</span> / <span class="n">1_000_000.0</span><span class="s">:0.0</span><span class="si">}</span><span class="s"> MB held by this thread"</span>);
+<span class="t">UI</span>.<span class="f">TrimExcess</span>();   <span class="c">// give back what lies above the highest live slot</span></code></pre></div>
+
+<p>A UI thread also trims by itself once it has been quiet, with no frames, no input and no windows opening or closing, for 30 seconds. It does so only when it holds at least 4 MB and its arrays are mostly empty, so a thread showing a large window it still uses is left alone.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="t">IdleTrim</span>.<span class="m">Delay</span> = <span class="t">TimeSpan</span>.<span class="f">FromMinutes</span>(<span class="n">2</span>);   <span class="c">// quiet this long before trimming (30 s unless set)</span>
+<span class="t">IdleTrim</span>.<span class="m">Trimmed</span> += (before, after) =&gt; <span class="t">Console</span>.<span class="f">WriteLine</span>(<span class="s">$"trimmed </span><span class="si">{</span>before<span class="si">}</span><span class="s"> → </span><span class="si">{</span>after<span class="si">}</span><span class="s"> bytes"</span>);
+<span class="c">// IdleTrim.Delay = Timeout.InfiniteTimeSpan turns it off</span></code></pre></div>
+
+<p>Arrays shrink only down to the highest slot in use. A small window still open after a large one closed can hold more than it needs.</p>
+    </article>
+    <nav class="pager" aria-label="Previous and next page">
+      <a class="prev" href="services.html" rel="prev"><span class="pager-label">Previous</span><span class="pager-title">Services</span></a>
+      <a class="next" href="performance.html" rel="next"><span class="pager-label">Next</span><span class="pager-title">Performance</span></a>
+    </nav>
+    <footer class="foot">
+      <p>Built by <code>site/build.py</code> from <code>site/content</code>. Every C# example on these pages is compiled from <code>site/snippets</code>, so it builds against the framework as it is.</p>
+    </footer>
+  </main>
+  <aside class="toc">
+    <nav aria-labelledby="toc-title">
+      <p class="toc-title" id="toc-title">On this page</p>
+      <ul>
+      <li><a href="#the-accessibility-tree">The accessibility tree</a></li>
+      <li class="sub"><a href="#what-an-app-adds">What an app adds</a></li>
+      <li class="sub"><a href="#reading-the-tree">Reading the tree</a></li>
+      <li class="sub"><a href="#screen-readers">Screen readers</a></li>
+      <li><a href="#testing">Testing</a></li>
+      <li class="sub"><a href="#input">Input</a></li>
+      <li class="sub"><a href="#time">Time</a></li>
+      <li class="sub"><a href="#snapshots">Snapshots</a></li>
+      <li><a href="#the-inspector">The inspector</a></li>
+      <li><a href="#memory">Memory</a></li>
+      </ul>
+    </nav>
+  </aside>
+</div>
+<p class="visually-hidden" id="announce" aria-live="polite"></p>
+<script src="assets/site.js" defer></script>
+</body>
+</html>

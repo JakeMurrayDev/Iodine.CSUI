@@ -64,6 +64,68 @@ internal sealed partial class UiStore
 {
     readonly Dictionary<int, AccessInfo> _access = new();
 
+    // Accessible names, kept per node so a tree made again (an adapter makes one each frame) reuses every name
+    // whose text did not change instead of making it again.
+    string?[] _accessNames = [];
+    int[] _accessNameGens = [];
+    char[] _nameScratch = new char[256], _collapseScratch = new char[256];
+
+    /// <summary>A text node's characters, without making a string.</summary>
+    internal ReadOnlySpan<char> TextChars(int id)
+    {
+        ref readonly var run = ref Runs[Tree.Payload(id)];
+        return Arena.Chars.AsSpan(run.Offset, run.Length);
+    }
+
+    /// <summary>Append to the name being gathered (<see cref="GatheredName"/>); returns its new length.</summary>
+    internal int GatherName(int length, ReadOnlySpan<char> part)
+    {
+        if (length + 1 + part.Length > _nameScratch.Length)
+            Array.Resize(ref _nameScratch, (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)(length + 1 + part.Length)));
+        _nameScratch[length++] = ' ';
+        part.CopyTo(_nameScratch.AsSpan(length));
+        return length + part.Length;
+    }
+
+    internal ReadOnlySpan<char> GatheredName(int length) => _nameScratch.AsSpan(0, length);
+
+    /// <summary>
+    /// <paramref name="raw"/> as an accessible name, its whitespace collapsed to single spaces and trimmed. If it is
+    /// the name node <paramref name="id"/> had last time, that same string, so an unchanged name costs nothing.
+    /// </summary>
+    internal string AccessName(int id, ReadOnlySpan<char> raw)
+    {
+        var text = raw.Trim();
+        if (text.IsEmpty) return "";
+        if (_collapseScratch.Length < text.Length)
+            _collapseScratch = new char[System.Numerics.BitOperations.RoundUpToPowerOf2((uint)text.Length)];
+        int n = 0;
+        bool space = false;
+        foreach (char c in text)
+        {
+            if (char.IsWhiteSpace(c)) { space = true; continue; }
+            if (space) _collapseScratch[n++] = ' ';
+            space = false;
+            _collapseScratch[n++] = c;
+        }
+        var name = _collapseScratch.AsSpan(0, n);
+        if (id >= _accessNames.Length)
+        {
+            int cap = Math.Max(Tree.Capacity, id + 1);
+            Array.Resize(ref _accessNames, cap);
+            Array.Resize(ref _accessNameGens, cap);
+        }
+        int gen = Tree.Generation(id);
+        if (_accessNameGens[id] == gen && _accessNames[id] is { } last && name.SequenceEqual(last)) return last;
+        var made = new string(name);
+        _accessNames[id] = made;
+        _accessNameGens[id] = gen;
+        return made;
+    }
+
+    /// <summary>Forget the kept names (idle trim): the next tree makes them again.</summary>
+    internal void DropAccessNames() { _accessNames = []; _accessNameGens = []; }
+
     /// <summary>Counts changes to what apps said about nodes, so an adapter knows the tree changed without a frame.</summary>
     internal int AccessVersion;
 
@@ -177,7 +239,7 @@ public static partial class NodeExtensions
 /// <summary>One node of an accessibility tree: a snapshot of what assistive technology is told about it.</summary>
 public sealed class AccessNode
 {
-    readonly List<AccessNode> _children = new();
+    List<AccessNode>? _children;   // made with the first child: most nodes are leaves
 
     internal AccessNode(Node node, Role role, AccessNode? parent)
     {
@@ -204,9 +266,9 @@ public sealed class AccessNode
     /// <summary>Where it is in the window, in logical px.</summary>
     public Bounds Bounds { get; internal set; }
     public AccessNode? Parent { get; }
-    public IReadOnlyList<AccessNode> Children => _children;
+    public IReadOnlyList<AccessNode> Children => (IReadOnlyList<AccessNode>?)_children ?? [];
 
-    internal void Add(AccessNode child) => _children.Add(child);
+    internal void Add(AccessNode child) => (_children ??= new()).Add(child);
 
     /// <summary>Nodes below this one with <paramref name="role"/>, and <paramref name="name"/> if given.</summary>
     public IReadOnlyList<AccessNode> QueryAll(Role role, string? name = null, bool exact = true) => AccessTree.Filter(Descendants(), role, name, exact);
@@ -220,6 +282,7 @@ public sealed class AccessNode
     /// <summary>Everything below it, depth first.</summary>
     public IEnumerable<AccessNode> Descendants()
     {
+        if (_children == null) yield break;
         foreach (var c in _children)
         {
             yield return c;
@@ -232,9 +295,9 @@ public sealed class AccessNode
     {
         if (Node != other.Node || Role != other.Role || Name != other.Name || Description != other.Description || Value != other.Value
             || Placeholder != other.Placeholder || States != other.States || Level != other.Level || Range != other.Range
-            || Live != other.Live || Bounds != other.Bounds || _children.Count != other._children.Count) return false;
-        for (int i = 0; i < _children.Count; i++)
-            if (_children[i].Node != other._children[i].Node) return false;
+            || Live != other.Live || Bounds != other.Bounds || Children.Count != other.Children.Count) return false;
+        for (int i = 0; i < Children.Count; i++)
+            if (Children[i].Node != other.Children[i].Node) return false;
         return true;
     }
 
@@ -293,8 +356,10 @@ public sealed class AccessTree
     readonly Dictionary<Node, AccessNode> _byNode = new();
     readonly List<AccessNode> _all = new();
 
-    internal AccessTree(AccessNode root, AccessNode? focus)
+    internal AccessTree(AccessNode root, AccessNode? focus, int capacity)
     {
+        _byNode.EnsureCapacity(capacity);
+        _all.EnsureCapacity(capacity);
         Root = root;
         Focus = focus;
         // Depth first, once: queries and diffs walk this list rather than nested iterators.
@@ -407,7 +472,7 @@ public sealed partial class SignalWindow
         CollectChildren(_root.Id, root);
         var focused = Focused;
         if (focused.IsAlive) focus = FindIn(root, focused);
-        var tree = new AccessTree(root, focus);
+        var tree = new AccessTree(root, focus, _lastAccess?.Count ?? 0);   // about as many as last time
         // Live regions: say what changed.
         if (_lastAccess != null && Announced != null)
             foreach (var n in tree.All)
@@ -477,7 +542,7 @@ public sealed partial class SignalWindow
             }
             if (name.Length == 0)
             {
-                if ((flags & UiFlags.Text) != 0) name = Collapse(store.GetText(node.Node));
+                if ((flags & UiFlags.Text) != 0) name = store.AccessName(id, store.TextChars(id));
                 else if (NamedByContent(node.Role)) name = TextWithin(id);
             }
             node.Name = name;
@@ -494,7 +559,7 @@ public sealed partial class SignalWindow
             var flags = store.Ui[id].Flags;
             if ((flags & UiFlags.Editor) != 0) return store.EditorRef(id).Multiline ? Signals.Role.TextArea : Signals.Role.TextField;
             if ((flags & UiFlags.Text) != 0)
-                return string.IsNullOrWhiteSpace(store.GetText(new Node(id, store.Tree.Generation(id)))) ? Signals.Role.Generic : Signals.Role.Label;
+                return store.TextChars(id).IsWhiteSpace() ? Signals.Role.Generic : Signals.Role.Label;
             if ((flags & UiFlags.Content) != 0) return info?.Label != null ? Signals.Role.Image : Signals.Role.Generic;
             if (store.Clicks[id] != null) return Signals.Role.Button;
             if ((flags & UiFlags.Scroll) != 0 && LayoutTree.IsScrollContainer(store.Tree.StyleOf(id))) return Signals.Role.ScrollView;
@@ -506,9 +571,9 @@ public sealed partial class SignalWindow
 
         string TextWithin(int id)
         {
-            var sb = new StringBuilder();
+            int length = 0;
             Gather(id);
-            return Collapse(sb.ToString());
+            return store.AccessName(id, store.GatheredName(length));
 
             void Gather(int n)
             {
@@ -516,8 +581,8 @@ public sealed partial class SignalWindow
                 {
                     if (store.Tree.StyleOf(c).Hidden || store.AccessOf(c) is { Hidden: true }) continue;
                     var f = store.Ui[c].Flags;
-                    if (store.AccessOf(c) is { Label: { } label }) sb.Append(' ').Append(label);
-                    else if ((f & UiFlags.Text) != 0) sb.Append(' ').Append(store.GetText(new Node(c, store.Tree.Generation(c))));
+                    if (store.AccessOf(c) is { Label: { } label }) length = store.GatherName(length, label);
+                    else if ((f & UiFlags.Text) != 0) length = store.GatherName(length, store.TextChars(c));
                     else if ((f & UiFlags.Editor) == 0) Gather(c);
                 }
             }

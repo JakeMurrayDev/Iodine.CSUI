@@ -66,7 +66,7 @@ internal sealed class BoundarySegment : Segment, IErrorSink
     readonly Func<Node> _content;
     readonly Func<Exception, Action, Node> _fallback;
     readonly Signal<int> _version = new(0);
-    readonly Action _reset;
+    Action? _reset;   // made when a fallback first needs it
     Owner _branch;
     Exception? _error, _pending;
     bool _building;
@@ -74,7 +74,6 @@ internal sealed class BoundarySegment : Segment, IErrorSink
     public BoundarySegment(Node parent, Func<Node> content, Func<Exception, Action, Node> fallback)
     {
         (_parent, _content, _fallback) = (parent.Id, content, fallback);
-        _reset = Reset;
     }
 
     /// <summary>The error being shown, if any.</summary>
@@ -87,7 +86,7 @@ internal sealed class BoundarySegment : Segment, IErrorSink
         var scope = g.CreateOwner(g.CurrentOwner, new ContextFrame(ContextFrame.ErrorKey, this));
         Reactive.RunWithOwner(scope, this, static seg =>
         {
-            Reactive.OnCleanup(seg.Close);
+            Reactive.OnCleanup(seg, static s => ((BoundarySegment)s).Close());
             Reactive.Bind(seg, seg._version, static (s, _) => s.Switch());
             return 0;
         });
@@ -136,7 +135,7 @@ internal sealed class BoundarySegment : Segment, IErrorSink
         {
             // Built under this boundary, which now declines errors: the fallback's go further out.
             _branch = Reactive.CreateOwner();
-            node = Reactive.RunWithOwner(_branch, this, static s => s._fallback(s._error!, s._reset));
+            node = Reactive.RunWithOwner(_branch, this, static s => s._fallback(s._error!, s._reset ??= s.Reset));
         }
         store.Share(node);
         Nodes.Add(node);

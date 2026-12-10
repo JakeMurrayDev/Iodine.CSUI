@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Iodine.CSUI: Services</title>
+<meta name="description" content="Context, error boundaries, and themes with light and dark mode.">
+<meta name="color-scheme" content="light dark">
+<script>
+  (function () {
+    var root = document.documentElement;
+    root.className = 'js';
+    try {
+      var theme = localStorage.getItem('iodine-docs-theme');
+      if (theme === 'light' || theme === 'dark') root.setAttribute('data-theme', theme);
+    } catch (e) {}
+  })();
+</script>
+<link rel="stylesheet" href="assets/site.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+</head>
+<body class="page-services">
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar">
+  <a class="brand" href="index.html">
+    <span class="tile" aria-hidden="true"><span class="tile-z">53</span><span class="tile-sym">I</span></span>
+    <span class="brand-name">Iodine.CSUI</span>
+  </a>
+  <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
+  <div class="theme-switch" role="group" aria-label="Colour theme">
+    <button type="button" data-theme-choice="system" aria-pressed="true">System</button>
+    <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+    <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+  </div>
+</header>
+<div class="layout">
+  <nav class="sidebar" id="site-nav" aria-label="Documentation">
+    <p class="nav-group" id="nav-introduction">Introduction</p>
+    <ul aria-labelledby="nav-introduction">
+      <li><a href="index.html">Overview</a></li>
+      <li><a href="getting-started.html">Getting started</a></li>
+    </ul>
+    <p class="nav-group" id="nav-core">Core</p>
+    <ul aria-labelledby="nav-core">
+      <li><a href="signals.html">Signals</a></li>
+      <li><a href="nodes.html">Nodes and styling</a></li>
+      <li><a href="layout.html">Layout</a></li>
+      <li><a href="lists.html">Lists and conditionals</a></li>
+    </ul>
+    <p class="nav-group" id="nav-interface">Interface</p>
+    <ul aria-labelledby="nav-interface">
+      <li><a href="text-input.html">Text and input</a></li>
+      <li><a href="drawing.html">Drawing</a></li>
+      <li><a href="animation.html">Time and animation</a></li>
+      <li><a href="services.html" aria-current="page">Services</a></li>
+    </ul>
+    <p class="nav-group" id="nav-shipping">Shipping</p>
+    <ul aria-labelledby="nav-shipping">
+      <li><a href="tools.html">Accessibility, testing and tools</a></li>
+      <li><a href="performance.html">Performance</a></li>
+    </ul>
+  </nav>
+  <main id="main" tabindex="-1">
+    <article class="doc">
+<h1>Services</h1>
+
+<p class="lead">Three things most apps need beyond nodes and signals: a way to hand a value down the tree without passing it through every function on the way, a way to contain a part of the interface that fails, and colours that follow light and dark mode.</p>
+
+<figure>
+  <img src="assets/services-signals.png" width="1600" height="1000" alt="A board with To do, Doing and Done columns of cards. A card is being dragged over the Doing column, which is outlined. A fourth panel shows an error boundary's fallback with a Retry button, and System, Light and Dark buttons sit at the top right.">
+  <figcaption>The services sample, <code>samples/Iodine.Apps/ServicesApp.cs</code>: drag and drop, theme tokens, state styles, shortcuts and an error boundary.</figcaption>
+</figure>
+
+<h2 id="context">Context<a class="anchor" href="#context"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>A <code>Context&lt;T&gt;</code> names a value that one part of the tree provides and anything built inside it can read. It has a default, for code with no provider above it.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> <span class="t">User</span>(<span class="k">string</span> Name, <span class="k">bool</span> IsAdmin);</code></pre></div>
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">static</span> <span class="k">readonly</span> <span class="t">Context</span>&lt;<span class="t">Signal</span>&lt;<span class="t">User</span>&gt;&gt; CurrentUser =
+    <span class="k">new</span>(<span class="k">new</span> <span class="t">Signal</span>&lt;<span class="t">User</span>&gt;(<span class="k">new</span> <span class="t">User</span>(<span class="s">"Guest"</span>, <span class="k">false</span>)));
+
+<span class="k">static</span> <span class="t">Node</span> <span class="f">App</span>(<span class="t">Signal</span>&lt;<span class="t">User</span>&gt; signedIn) =&gt;
+    <span class="f">Provide</span>(<span class="t">CurrentUser</span>, signedIn, () =&gt;          <span class="c">// everything built inside can read signedIn</span>
+        <span class="f">Div</span>().<span class="f">SizeFull</span>().<span class="f">Flex</span>().<span class="f">Children</span>(<span class="f">Sidebar</span>(), <span class="f">Header</span>()));
+
+<span class="k">static</span> <span class="t">Node</span> <span class="f">Header</span>() =&gt;
+    <span class="f">Div</span>().<span class="f">Flex</span>().<span class="f">Gap</span>(<span class="n">8</span>).<span class="f">Children</span>(
+        <span class="f">Text</span>(() =&gt; <span class="t">CurrentUser</span>.<span class="m">Value</span>.<span class="m">Value</span>.<span class="m">Name</span>),   <span class="c">// the nearest provided, or the default</span>
+        <span class="f">Text</span>(<span class="s">"Admin"</span>).<span class="f">Hidden</span>(() =&gt; !<span class="t">CurrentUser</span>.<span class="m">Value</span>.<span class="m">Value</span>.<span class="m">IsAdmin</span>));</code></pre></div>
+
+<p><code>Provide</code> builds its content with the context set. <code>Value</code> reads the nearest provided value above the running code, or the default. It works while building, and inside bindings and effects later, because each owner remembers what was provided above the place it was made. Rows of a list and branches of a <code>Show</code> see what was provided above them, even when they are built long after.</p>
+
+<p>The provided value is fixed for its part of the tree. To hand down something that changes, provide a signal, as above, or a function:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">static</span> <span class="k">readonly</span> <span class="t">Context</span>&lt;<span class="t">Func</span>&lt;<span class="k">float</span>&gt;&gt; Density = <span class="k">new</span>(() =&gt; <span class="n">1f</span>);
+
+<span class="k">static</span> <span class="t">Node</span> <span class="f">Row</span>(<span class="k">string</span> label) =&gt;
+    <span class="f">Div</span>().<span class="f">Bind</span>(() =&gt; <span class="t">Density</span>.<span class="f">Value</span>(), <span class="k">static</span> (n, d) =&gt; n.<span class="m">StyleRef</span>.<span class="m">Height</span> = <span class="n">28</span> * d)
+        .<span class="f">Child</span>(<span class="f">Text</span>(label));</code></pre></div>
+
+<div class="note caution">
+  <p>An event handler runs outside the tree, so a context read inside a click handler finds no provider and returns the default. Read the value while building and keep it in a local, then use the local in the handler.</p>
+</div>
+
+<p><code>IsProvided</code> says whether a provider is above the running code:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">if</span> (!<span class="t">CurrentUser</span>.<span class="m">IsProvided</span>) <span class="t">Console</span>.<span class="f">WriteLine</span>(<span class="s">"no provider above: reading the default"</span>);</code></pre></div>
+
+<p>Reading a context is a short walk up the owners, a few pointer hops: a binding that reads one provided ten levels up re-runs as fast as one that reads none.</p>
+
+<h2 id="error-boundaries">Error boundaries<a class="anchor" href="#error-boundaries"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>An error boundary builds its content and, if anything in it throws, shows a fallback in its place. The fallback receives the exception and an action that builds the content again.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">Div</span>().<span class="f">ErrorBoundary</span>(
+    () =&gt; <span class="f">Chart</span>(data),
+    (error, retry) =&gt; <span class="f">Div</span>().<span class="f">Gap</span>(<span class="n">6</span>).<span class="f">P</span>(<span class="n">8</span>).<span class="f">Rounded</span>(<span class="n">6</span>).<span class="f">Bg</span>(t =&gt; t.<span class="m">Danger</span>.<span class="f">WithAlpha</span>(<span class="n">0.15f</span>)).<span class="f">Children</span>(
+        <span class="f">Text</span>(<span class="s">"The chart could not be drawn"</span>).<span class="f">SemiBold</span>().<span class="f">TextColor</span>(t =&gt; t.<span class="m">Danger</span>),
+        <span class="f">Text</span>(error.<span class="m">Message</span>).<span class="f">TextXs</span>(),
+        <span class="f">Button</span>(<span class="s">"Retry"</span>, retry)));</code></pre></div>
+
+<p>A boundary catches an exception thrown while its content is built, from a binding or effect inside it when that runs later, and from an event handler (click, key, action, drop) on a node inside it. An exception in a memo goes to whatever read the memo, and is caught there.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">Div</span>().<span class="f">ErrorBoundary</span>(
+    () =&gt; <span class="f">Text</span>(() =&gt; broken.<span class="m">Value</span>
+        ? <span class="k">throw</span> <span class="k">new</span> <span class="t">InvalidOperationException</span>(<span class="s">"The data went missing."</span>)
+        : <span class="s">"Throughput: 42 a week"</span>),
+    (error, retry) =&gt; <span class="f">Button</span>(<span class="s">"Retry"</span>, () =&gt; { broken.<span class="m">Value</span> = <span class="k">false</span>; <span class="f">retry</span>(); }));</code></pre></div>
+
+<ul>
+  <li>When the content fails part-way through being built, everything it had made is freed: nodes, bindings, owners.</li>
+  <li><code>retry</code> builds the content from scratch. An exception in the fallback itself goes to the next boundary out, so a broken fallback cannot loop.</li>
+  <li>With no boundary above it, an exception comes out of <code>Dispatch</code> or <code>Draw</code>.</li>
+  <li>Timers, frame callbacks and resource loaders have no node, so no boundary catches what they throw. A timer's exception comes out of the dispatcher; a loader's becomes its resource's <code>Error</code>.</li>
+</ul>
+
+<h2 id="themes">Themes<a class="anchor" href="#themes"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>A <code>Theme</code> is a record of colours and radii named for what they are for, not what they look like, so one tree reads well in light and dark: <code>Background</code>, <code>Surface</code>, <code>SurfaceRaised</code>, <code>Overlay</code>, <code>Text</code>, <code>TextMuted</code>, <code>TextOnAccent</code>, <code>Border</code>, <code>BorderStrong</code>, <code>Accent</code> with its hover and pressed shades, <code>Focus</code>, <code>Selection</code>, <code>Danger</code>, <code>Warning</code>, <code>Success</code>, and <code>RadiusSm</code>, <code>RadiusMd</code> and <code>RadiusLg</code>.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">Div</span>().<span class="f">P</span>(<span class="n">16</span>).<span class="f">Rounded</span>(<span class="n">10</span>).<span class="f">Border</span>()
+    .<span class="f">Bg</span>(t =&gt; t.<span class="m">Surface</span>).<span class="f">BorderColor</span>(t =&gt; t.<span class="m">Border</span>).<span class="f">TextColor</span>(t =&gt; t.<span class="m">Text</span>)
+    .<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Muted note"</span>).<span class="f">TextColor</span>(t =&gt; t.<span class="m">TextMuted</span>));</code></pre></div>
+
+<p><code>.Bg(t => …)</code>, <code>.TextColor(t => …)</code> and <code>.BorderColor(t => …)</code> are bindings. When the theme changes, they run again, and nothing else does.</p>
+
+<h3 id="light-and-dark">Light and dark<a class="anchor" href="#light-and-dark"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p>By default the app follows the operating system: a window reads the system's mode when it opens and listens for changes. An app can choose instead.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="t">Themes</span>.<span class="m">Mode</span> = <span class="t">ThemeMode</span>.<span class="m">System</span>;     <span class="c">// follow the OS (the default)</span>
+<span class="t">Themes</span>.<span class="m">Mode</span> = <span class="t">ThemeMode</span>.<span class="m">Dark</span>;       <span class="c">// or choose</span>
+<span class="k">bool</span> dark = <span class="t">Themes</span>.<span class="m">IsDark</span>;          <span class="c">// tracked: a binding that reads it follows a switch</span></code></pre></div>
+
+<p><code>Theme.Light</code> and <code>Theme.Dark</code> are built in. An app's own themes are derived from them with <code>with</code>, changing only what differs:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="t">Themes</span>.<span class="m">DarkTheme</span> = <span class="t">Theme</span>.<span class="m">Dark</span> <span class="k">with</span>
+{
+    <span class="m">Accent</span> = <span class="t">Rgba</span>.<span class="f">Hex</span>(<span class="n">0x8E4EC6</span>),
+    <span class="m">AccentHover</span> = <span class="t">Rgba</span>.<span class="f">Hex</span>(<span class="n">0x9D5BD2</span>),
+};
+<span class="t">Themes</span>.<span class="m">LightTheme</span> = <span class="t">Theme</span>.<span class="m">Light</span> <span class="k">with</span> { <span class="m">RadiusMd</span> = <span class="n">8</span> };</code></pre></div>
+
+<h3 id="a-theme-for-part-of-the-tree">A theme for part of the tree<a class="anchor" href="#a-theme-for-part-of-the-tree"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p><code>ProvideTheme</code> gives a subtree a theme of its own. Its function is read in bindings, so it may follow signals.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">Div</span>().<span class="f">SizeFull</span>().<span class="f">Flex</span>().<span class="f">Bg</span>(t =&gt; t.<span class="m">Background</span>).<span class="f">Children</span>(
+    <span class="f">ProvideTheme</span>(() =&gt; <span class="t">Theme</span>.<span class="m">Dark</span>, () =&gt; <span class="f">Sidebar</span>()),     <span class="c">// a dark sidebar, whatever the app shows</span>
+    <span class="f">Div</span>().<span class="f">Flex1</span>());</code></pre></div>
+
+<p>Inside any other binding, <code>Themes.Current</code> reads the theme for that place in the tree, the provided one or the app's, and subscribes to it:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">Div</span>().<span class="f">Bg</span>(() =&gt; danger.<span class="m">Value</span> ? <span class="t">Themes</span>.<span class="m">Current</span>.<span class="m">Danger</span> : <span class="t">Themes</span>.<span class="m">Current</span>.<span class="m">Surface</span>);</code></pre></div>
+
+<p>State styles are the exception. Their functions are not bindings and run outside the tree, so they read <code>Themes.App</code>, the app's theme, and ignore a provided one. A theme switch works them out again.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">Div</span>().<span class="f">Bg</span>(t =&gt; t.<span class="m">Surface</span>).<span class="f">Hover</span>(s =&gt; s.<span class="f">Bg</span>(<span class="t">Themes</span>.<span class="m">App</span>.<span class="m">SurfaceRaised</span>));</code></pre></div>
+
+<p>A theme switch costs what its bindings do, and allocates nothing. Bound backgrounds, borders and text colours change in place, with nothing laid out: under 1,000 rows that bind a background token, a switch takes about 43 µs, and about 74 µs when they bind a text colour too.</p>
+    </article>
+    <nav class="pager" aria-label="Previous and next page">
+      <a class="prev" href="animation.html" rel="prev"><span class="pager-label">Previous</span><span class="pager-title">Time and animation</span></a>
+      <a class="next" href="tools.html" rel="next"><span class="pager-label">Next</span><span class="pager-title">Accessibility, testing and tools</span></a>
+    </nav>
+    <footer class="foot">
+      <p>Built by <code>site/build.py</code> from <code>site/content</code>. Every C# example on these pages is compiled from <code>site/snippets</code>, so it builds against the framework as it is.</p>
+    </footer>
+  </main>
+  <aside class="toc">
+    <nav aria-labelledby="toc-title">
+      <p class="toc-title" id="toc-title">On this page</p>
+      <ul>
+      <li><a href="#context">Context</a></li>
+      <li><a href="#error-boundaries">Error boundaries</a></li>
+      <li><a href="#themes">Themes</a></li>
+      <li class="sub"><a href="#light-and-dark">Light and dark</a></li>
+      <li class="sub"><a href="#a-theme-for-part-of-the-tree">A theme for part of the tree</a></li>
+      </ul>
+    </nav>
+  </aside>
+</div>
+<p class="visually-hidden" id="announce" aria-live="polite"></p>
+<script src="assets/site.js" defer></script>
+</body>
+</html>

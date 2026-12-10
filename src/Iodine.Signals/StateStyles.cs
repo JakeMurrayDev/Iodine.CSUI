@@ -87,6 +87,12 @@ internal sealed partial class UiStore
             FreeBackground(ui.Background);
             ui.Flags &= ~UiFlags.OwnBackground;
         }
+        if ((ui.Flags & UiFlags.OwnTextColor) != 0)
+        {
+            ss.Base.TextColor = _backgrounds[ui.TextColor];
+            FreeBackground(ui.TextColor);
+            ui.Flags &= ~UiFlags.OwnTextColor;
+        }
         if ((ui.Flags & UiFlags.Hovered) != 0) ss.On |= NodeStates.Hover;
         if ((ui.Flags & UiFlags.Focused) != 0) ss.On |= NodeStates.Focus;
         _states[id] = ss;

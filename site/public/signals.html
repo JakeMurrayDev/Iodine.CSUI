@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Iodine.CSUI: Signals</title>
+<meta name="description" content="Signals, memos and effects: how Iodine.CSUI knows what to update, and nothing else.">
+<meta name="color-scheme" content="light dark">
+<script>
+  (function () {
+    var root = document.documentElement;
+    root.className = 'js';
+    try {
+      var theme = localStorage.getItem('iodine-docs-theme');
+      if (theme === 'light' || theme === 'dark') root.setAttribute('data-theme', theme);
+    } catch (e) {}
+  })();
+</script>
+<link rel="stylesheet" href="assets/site.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+</head>
+<body class="page-signals">
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar">
+  <a class="brand" href="index.html">
+    <span class="tile" aria-hidden="true"><span class="tile-z">53</span><span class="tile-sym">I</span></span>
+    <span class="brand-name">Iodine.CSUI</span>
+  </a>
+  <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
+  <div class="theme-switch" role="group" aria-label="Colour theme">
+    <button type="button" data-theme-choice="system" aria-pressed="true">System</button>
+    <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+    <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+  </div>
+</header>
+<div class="layout">
+  <nav class="sidebar" id="site-nav" aria-label="Documentation">
+    <p class="nav-group" id="nav-introduction">Introduction</p>
+    <ul aria-labelledby="nav-introduction">
+      <li><a href="index.html">Overview</a></li>
+      <li><a href="getting-started.html">Getting started</a></li>
+    </ul>
+    <p class="nav-group" id="nav-core">Core</p>
+    <ul aria-labelledby="nav-core">
+      <li><a href="signals.html" aria-current="page">Signals</a></li>
+      <li><a href="nodes.html">Nodes and styling</a></li>
+      <li><a href="layout.html">Layout</a></li>
+      <li><a href="lists.html">Lists and conditionals</a></li>
+    </ul>
+    <p class="nav-group" id="nav-interface">Interface</p>
+    <ul aria-labelledby="nav-interface">
+      <li><a href="text-input.html">Text and input</a></li>
+      <li><a href="drawing.html">Drawing</a></li>
+      <li><a href="animation.html">Time and animation</a></li>
+      <li><a href="services.html">Services</a></li>
+    </ul>
+    <p class="nav-group" id="nav-shipping">Shipping</p>
+    <ul aria-labelledby="nav-shipping">
+      <li><a href="tools.html">Accessibility, testing and tools</a></li>
+      <li><a href="performance.html">Performance</a></li>
+    </ul>
+  </nav>
+  <main id="main" tabindex="-1">
+    <article class="doc">
+<h1>Signals</h1>
+
+<p class="lead">A signal is a cell that knows who read it. Every part of the screen that can change (a text, a colour, a list) is a function that read some signals. When one of those signals changes, the functions that read it run again, and nothing else does.</p>
+
+<p>There are three pieces. A <strong>signal</strong> holds a value. A <strong>memo</strong> works a value out from others and keeps it. An <strong>effect</strong> does something with values: prints them, or sets a property on a node. The factories live on <code>UI</code>, which apps usually import with <code>using static Iodine.Signals.UI;</code>. The same functions, and a few more, are on <code>Reactive</code>.</p>
+
+<h2 id="signals">Signals<a class="anchor" href="#signals"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> count = <span class="f">Signal</span>(<span class="n">0</span>);
+
+count.<span class="m">Value</span> = <span class="n">1</span>;              <span class="c">// a write</span>
+count.<span class="m">Value</span>++;                <span class="c">// a read, then a write</span>
+count.<span class="f">Update</span>(n =&gt; n * <span class="n">2</span>);     <span class="c">// a write worked out from the value before</span>
+<span class="k">int</span> now = count.<span class="f">Peek</span>();       <span class="c">// a read that subscribes nothing</span></code></pre></div>
+
+<p><code>Value</code> reads and writes. Reading it while a memo or an effect runs subscribes that memo or effect to the signal. <code>Peek()</code> reads without subscribing anything. <code>Update</code> writes a value worked out from the current one.</p>
+
+<p>A write that is equal to what the signal holds is ignored: nothing downstream runs. Equality is the type's own, or a comparer given to the constructor.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> name = <span class="f">Signal</span>(<span class="s">"Ada"</span>);
+name.<span class="m">Value</span> = <span class="s">"Ada"</span>;            <span class="c">// equal to what it holds: nothing runs</span>
+
+<span class="k">var</span> tags = <span class="k">new</span> <span class="t">Signal</span>&lt;<span class="k">string</span>&gt;(<span class="s">"a"</span>, <span class="t">StringComparer</span>.<span class="m">OrdinalIgnoreCase</span>);
+tags.<span class="m">Value</span> = <span class="s">"A"</span>;              <span class="c">// equal by its comparer: nothing runs</span></code></pre></div>
+
+<p>The framework works best when a signal holds a value that is replaced, not edited: a string, a record, a new list. When a signal holds an object that is changed in place, <code>Mutate</code> changes it and tells every reader, since equality cannot see the difference.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> log = <span class="f">Signal</span>(<span class="k">new</span> <span class="t">List</span>&lt;<span class="k">string</span>&gt;());
+log.<span class="f">Mutate</span>(lines =&gt; lines.<span class="f">Add</span>(<span class="s">"started"</span>));   <span class="c">// changed in place: readers run, always</span></code></pre></div>
+
+<p>A <code>Signal&lt;T&gt;</code> is a small object that can live anywhere: in a view, or in the app's data model, as the label of a row does on the <a href="index.html">overview</a>. It joins the dependency graph while something reads it and leaves when the last reader goes, so a signal in a long-lived model costs nothing while no interface shows it.</p>
+
+<h2 id="effects">Effects<a class="anchor" href="#effects"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>An effect runs a function once, at once, and again whenever something it read changes.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> count = <span class="f">Signal</span>(<span class="n">0</span>);
+<span class="c">// Runs at once, printing "count is 0", then again after each change.</span>
+<span class="k">var</span> effect = <span class="f">Effect</span>(() =&gt; <span class="t">Console</span>.<span class="f">WriteLine</span>(<span class="s">$"count is </span><span class="si">{</span>count.<span class="m">Value</span><span class="si">}</span><span class="s">"</span>));
+
+count.<span class="m">Value</span> = <span class="n">1</span>;      <span class="c">// prints "count is 1"</span>
+effect.<span class="f">Dispose</span>();
+count.<span class="m">Value</span> = <span class="n">2</span>;      <span class="c">// prints nothing</span></code></pre></div>
+
+<p>The dependencies are whatever the last run read. An effect that reads different signals on different runs depends on different signals each time:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> showEmail = <span class="f">Signal</span>(<span class="k">false</span>);
+<span class="k">var</span> name = <span class="f">Signal</span>(<span class="s">"Ada"</span>);
+<span class="k">var</span> email = <span class="f">Signal</span>(<span class="s">"ada@example.com"</span>);
+
+<span class="f">Effect</span>(() =&gt; <span class="t">Console</span>.<span class="f">WriteLine</span>(showEmail.<span class="m">Value</span> ? email.<span class="m">Value</span> : name.<span class="m">Value</span>));
+<span class="c">// While showEmail is false, the effect depends on showEmail and name only:</span>
+<span class="c">// a change to email does not run it.</span></code></pre></div>
+
+<h3 id="bindings-are-effects">Bindings are effects<a class="anchor" href="#bindings-are-effects"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p>Most effects in an app are bindings, and the framework writes them for you. <code>Text(() => …)</code>, <code>.Bg(() => …)</code> and <code>.Hidden(() => …)</code> each make an effect that works out a value and sets it on one node. <code>Bind</code> does the same for any property:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">Div</span>().<span class="f">Border</span>()
+    .<span class="f">Bind</span>(() =&gt; on.<span class="m">Value</span>,
+          <span class="k">static</span> (node, value) =&gt; node.<span class="m">StyleRef</span>.<span class="m">BorderWidths</span> = <span class="t">Edges</span>.<span class="f">All</span>(value ? <span class="n">2</span> : <span class="n">1</span>));</code></pre></div>
+
+<p>The first function works the value out and is tracked. The second applies it and is not. The node travels with the binding, so the second function can be <code>static</code> and capture nothing.</p>
+
+<h2 id="a-value-or-a-function">A value, or a function<a class="anchor" href="#a-value-or-a-function"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>This is the rule that matters most. A binding needs a function (or a signal) so it can run again later. Given a plain value, it has nothing to run.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> label = <span class="f">Signal</span>(<span class="s">"Draft"</span>);
+
+<span class="k">return</span> <span class="f">Div</span>().<span class="f">Children</span>(
+    <span class="f">Text</span>(label.<span class="m">Value</span>),          <span class="c">// reads "Draft" once, now: never changes</span>
+    <span class="f">Text</span>(() =&gt; label.<span class="m">Value</span>),    <span class="c">// a function: runs again when label changes</span>
+    <span class="f">Text</span>(label));               <span class="c">// the signal itself: bound with no closure</span></code></pre></div>
+
+<div class="note caution">
+  <p><code>Text(label.Value)</code> compiles and draws “Draft”, and never changes. <code>label.Value</code> is read once, while the tree is built, and the text receives a string. To follow the signal, pass <code>() => label.Value</code> or the signal itself.</p>
+</div>
+
+<p>The same holds for every bound property: <code>.Bg(color)</code> sets a colour once, <code>.Bg(() => color)</code> follows it. Overloads that take a <code>Signal&lt;T&gt;</code> directly, such as <code>Text(label)</code> and <code>.Bg(accent)</code>, bind with no closure at all.</p>
+
+<h2 id="memos">Memos<a class="anchor" href="#memos"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>A memo works a value out from signals and keeps it. Anything that reads the memo depends on it, and through it on the signals it read.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> first = <span class="f">Signal</span>(<span class="s">"Ada"</span>);
+<span class="k">var</span> last = <span class="f">Signal</span>(<span class="s">"Lovelace"</span>);
+<span class="k">var</span> full = <span class="f">Memo</span>(() =&gt; <span class="s">$"</span><span class="si">{</span>first.<span class="m">Value</span><span class="si">}</span><span class="s"> </span><span class="si">{</span>last.<span class="m">Value</span><span class="si">}</span><span class="s">"</span>);
+
+<span class="f">Text</span>(() =&gt; full.<span class="m">Value</span>);       <span class="c">// runs again when either name changes</span></code></pre></div>
+
+<p>A memo is lazy: it works its value out when first read, and again only when something it read has changed and someone reads it. When the new value equals the old one, the memo stops there, and nothing that depends on it runs.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> count = <span class="f">Signal</span>(<span class="n">1</span>);
+<span class="k">var</span> isEven = <span class="f">Memo</span>(() =&gt; count.<span class="m">Value</span> % <span class="n">2</span> == <span class="n">0</span>);
+
+<span class="f">Effect</span>(() =&gt; <span class="t">Console</span>.<span class="f">WriteLine</span>(isEven.<span class="m">Value</span> ? <span class="s">"even"</span> : <span class="s">"odd"</span>));
+
+count.<span class="m">Value</span> = <span class="n">3</span>;    <span class="c">// isEven works itself out again: still false, so the effect does not run</span>
+count.<span class="m">Value</span> = <span class="n">4</span>;    <span class="c">// now true: the effect runs</span></code></pre></div>
+
+<p>Use a memo for a value several bindings read, or one that is costly to work out. A cheap expression read in one place needs none; write it in the binding.</p>
+
+<h3 id="how-a-change-spreads">How a change spreads<a class="anchor" href="#how-a-change-spreads"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+<p>A write marks the functions that read the signal as dirty, and everything further downstream as needing a check. Before a function runs again, it brings what it read up to date, and it runs only if one of those values really changed. So no function ever sees one input updated and another not yet, and a memo whose value did not change stops the change from going further.</p>
+
+<h2 id="batching">Batching<a class="anchor" href="#batching"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>Outside a batch, each write runs the effects it reaches straight away. A batch holds them until it ends, so an effect that reads two signals written together runs once, and sees both new values.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="t">Reactive</span>.<span class="f">Batch</span>(() =&gt;
+{
+    first.<span class="m">Value</span> = <span class="s">"Grace"</span>;
+    last.<span class="m">Value</span> = <span class="s">"Hopper"</span>;
+});   <span class="c">// the effect that reads both runs once, here</span>
+
+<span class="k">using</span> (<span class="t">Reactive</span>.<span class="f">BatchScope</span>())   <span class="c">// the same, without a closure</span>
+{
+    first.<span class="m">Value</span> = <span class="s">"Ada"</span>;
+    last.<span class="m">Value</span> = <span class="s">"Lovelace"</span>;
+}</code></pre></div>
+
+<p>Input handlers, timers, posted work and actions already run in a batch. Code in an <code>OnClick</code> can write several signals and the screen updates once. <code>Batch</code> and <code>BatchScope</code> are for code that runs elsewhere, such as a test or the start of an app.</p>
+
+<h2 id="owners-and-cleanup">Owners and cleanup<a class="anchor" href="#owners-and-cleanup"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>Every effect, memo and binding belongs to an <em>owner</em>: whatever was running when it was made. A window's tree is built inside the window's owner. Each row of a list gets an owner of its own, and so does each branch of a <code>Show</code>. Disposing an owner disposes everything made inside it, and runs the functions registered with <code>OnCleanup</code>.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="t">Owner</span> owner = <span class="t">Reactive</span>.<span class="f">Root</span>(root =&gt;
+{
+    <span class="f">Effect</span>(() =&gt; <span class="t">Console</span>.<span class="f">WriteLine</span>(count.<span class="m">Value</span>));
+    <span class="t">Reactive</span>.<span class="f">OnCleanup</span>(() =&gt; <span class="t">Console</span>.<span class="f">WriteLine</span>(<span class="s">"cleaned up"</span>));
+    <span class="k">return</span> root;
+});
+
+owner.<span class="f">Dispose</span>();   <span class="c">// disposes the effect and prints "cleaned up"</span></code></pre></div>
+
+<p><code>Reactive.Root</code> makes an owner that belongs to nothing, for code that manages its own lifetime. Most apps never call it: removing a row or closing a window frees what was made for it.</p>
+
+<p>An effect is itself an owner. Before it runs again, it disposes what it made on its last run. That makes it safe to start a timer or a subscription inside an effect:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> selectedId = <span class="f">Signal</span>(<span class="n">1</span>);
+
+<span class="f">Effect</span>(() =&gt;
+{
+    <span class="k">int</span> id = selectedId.<span class="m">Value</span>;
+    <span class="c">// Made inside the effect, so owned by it: when selectedId changes, this timer</span>
+    <span class="c">// is cancelled before the effect runs again and makes a new one.</span>
+    <span class="t">UI</span>.<span class="f">Every</span>(<span class="t">TimeSpan</span>.<span class="f">FromSeconds</span>(<span class="n">5</span>), () =&gt; <span class="f">Refresh</span>(id));
+});</code></pre></div>
+
+<div class="note">
+  <p>An effect made outside any owner, in static code for instance, lives until it is disposed. Graph records are slots in arrays, not objects, so the garbage collector cannot free one that is forgotten. <code>Reactive.OnCleanup</code> outside an owner throws, rather than registering something that would never run.</p>
+</div>
+
+<h2 id="reading-without-subscribing">Reading without subscribing<a class="anchor" href="#reading-without-subscribing"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>Sometimes a function needs a value but should not run again when it changes. <code>Peek()</code> reads one signal that way; <code>Reactive.Untrack</code> runs a whole function that way.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="f">Effect</span>(() =&gt;
+{
+    <span class="k">string</span> q = query.<span class="m">Value</span>;                              <span class="c">// a dependency</span>
+    <span class="k">int</span> size = <span class="t">Reactive</span>.<span class="f">Untrack</span>(() =&gt; pageSize.<span class="m">Value</span>);   <span class="c">// read, but not a dependency</span>
+    <span class="t">Console</span>.<span class="f">WriteLine</span>(<span class="s">$"search </span><span class="si">{</span>q<span class="si">}</span><span class="s">, </span><span class="si">{</span>size<span class="si">}</span><span class="s"> a page"</span>);
+});</code></pre></div>
+
+<p>Event handlers do not track at all: they are not effects. <code>Peek()</code> in a handler only says so plainly.</p>
+
+<h2 id="selectors">Selectors<a class="anchor" href="#selectors"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>When every row of a list asks “am I the selected one?”, a plain binding on the selection would make every row depend on it, and moving the selection would run them all. A <code>Selector</code> subscribes each row to its own key, so moving the selection runs two bindings, the old row's and the new one's, however long the list is.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">static</span> <span class="t">Node</span> <span class="f">List</span>(<span class="t">IReadOnlyList</span>&lt;<span class="k">int</span>&gt; ids)
+{
+    <span class="k">var</span> selected = <span class="f">Signal</span>(-<span class="n">1</span>);
+    <span class="k">var</span> isSelected = <span class="k">new</span> <span class="t">Selector</span>&lt;<span class="k">int</span>&gt;(selected);
+
+    <span class="k">var</span> list = <span class="f">Div</span>();
+    <span class="k">foreach</span> (<span class="k">int</span> id <span class="k">in</span> ids)
+        list.<span class="f">Child</span>(<span class="f">Div</span>().<span class="f">H</span>(<span class="n">28</span>)
+            .<span class="f">Bg</span>(() =&gt; isSelected.<span class="f">IsSelected</span>(id) ? <span class="t">SelectedBg</span> : <span class="t">Rgba</span>.<span class="m">Transparent</span>)
+            .<span class="f">OnClick</span>(_ =&gt; selected.<span class="m">Value</span> = id)
+            .<span class="f">Child</span>(<span class="f">Text</span>(id)));
+    <span class="k">return</span> list;
+}</code></pre></div>
+    </article>
+    <nav class="pager" aria-label="Previous and next page">
+      <a class="prev" href="getting-started.html" rel="prev"><span class="pager-label">Previous</span><span class="pager-title">Getting started</span></a>
+      <a class="next" href="nodes.html" rel="next"><span class="pager-label">Next</span><span class="pager-title">Nodes and styling</span></a>
+    </nav>
+    <footer class="foot">
+      <p>Built by <code>site/build.py</code> from <code>site/content</code>. Every C# example on these pages is compiled from <code>site/snippets</code>, so it builds against the framework as it is.</p>
+    </footer>
+  </main>
+  <aside class="toc">
+    <nav aria-labelledby="toc-title">
+      <p class="toc-title" id="toc-title">On this page</p>
+      <ul>
+      <li><a href="#signals">Signals</a></li>
+      <li><a href="#effects">Effects</a></li>
+      <li class="sub"><a href="#bindings-are-effects">Bindings are effects</a></li>
+      <li><a href="#a-value-or-a-function">A value, or a function</a></li>
+      <li><a href="#memos">Memos</a></li>
+      <li class="sub"><a href="#how-a-change-spreads">How a change spreads</a></li>
+      <li><a href="#batching">Batching</a></li>
+      <li><a href="#owners-and-cleanup">Owners and cleanup</a></li>
+      <li><a href="#reading-without-subscribing">Reading without subscribing</a></li>
+      <li><a href="#selectors">Selectors</a></li>
+      </ul>
+    </nav>
+  </aside>
+</div>
+<p class="visually-hidden" id="announce" aria-live="polite"></p>
+<script src="assets/site.js" defer></script>
+</body>
+</html>

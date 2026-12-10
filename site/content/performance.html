@@ -1,0 +1,110 @@
+<h1>Performance</h1>
+
+<p class="lead">Two things decide whether an interface feels smooth: how long a frame takes, and what it leaves behind for the garbage collector, whose pauses arrive later and at random. Iodine.CSUI keeps frames short by doing only the work a change requires, and leaves nothing behind for any frame of interaction: hovering, clicking, scrolling, typing, animating.</p>
+
+<h2>Three kinds of frame</h2>
+
+<p>A window keeps the scene it drew last: the list of rectangles, glyphs and images the GPU draws. Each frame, it does the least that brings the scene up to date.</p>
+
+<ul>
+  <li><strong>Nothing</strong>, when nothing changed. The window does not draw, and the event loop sleeps.</li>
+  <li><strong>Restyle</strong>, when only colours changed: a bound background, border or text colour, a hover style, a colour animation. Each changed rectangle is rewritten in place in the kept scene, and a text's glyphs take their new colour where they lie. Only what changed is uploaded: recolouring one cell of a grid sends 96 bytes to the GPU. Nothing is walked, laid out or sorted.</li>
+  <li><strong>Repaint</strong>, for everything else: text, scrolling, transforms, anything that moved. The window walks its tree and builds a new scene, skipping subtrees that cannot reach the visible area. If sizes or text changed, layout runs first. A change clears the cached layout from its node up to the root, and everything else keeps its cache.</li>
+</ul>
+
+<p>So the cost of a change follows from what it sets:</p>
+
+<snippet name="three-paths"/>
+
+<p>Selecting a row in a table of 1,000 is a restyle: two rectangles change colour, in about 0.01 ms. Changing a text repaints, about 0.1 ms for the same table. The choice is rarely worth designing around, but it explains the numbers below.</p>
+
+<h2>Frames that allocate nothing</h2>
+
+<p>A garbage collector pauses to reclaim objects nobody uses any more. A frame that creates no objects gives it nothing to reclaim. These are the pieces that make it so.</p>
+
+<h3>Handles into arrays</h3>
+<p>A <code>Node</code>, a memo, an effect and an owner are structs: an index into arrays that belong to the thread, and a generation that catches handles to freed slots. A row of the benchmark's table is 5 graph records, 2 links, 7 nodes and 3 runs of text in those arrays, not a web of objects for the collector to trace. The links between signals and the functions that read them are records too, and a function that reads the same signals in the same order as last time reuses its links in place.</p>
+
+<h3>Text written in place</h3>
+<p>A text node's characters, shaped glyphs and lines live in large shared arrays, not in strings. Numbers and builder text are formatted straight into them, and a text set to the characters it already holds changes nothing.</p>
+
+<snippet name="no-strings"/>
+<snippet name="set-text"/>
+
+<h3>Bindings without captures</h3>
+<p>A binding keeps its node in its own record and passes it to the function that applies the value, so that function can be <code>static</code>. Bindings to a signal, such as <code>Text(label)</code>, need no closure at all.</p>
+
+<snippet name="static-apply"/>
+
+<h3>Batches</h3>
+<p>Effects run once per batch, not once per write. Handlers, timers and posted work are batched already; code that writes many signals elsewhere can batch them itself:</p>
+
+<snippet name="bulk"/>
+
+<h3>Enforced by a test</h3>
+<p>The repository's tests mount the 1,000-row table and the 100 × 100 grid, warm up, then drive 240 frames of each interaction and fail if a single byte is allocated. The interactions cover hover, click, select, scroll, text changes, typing and caret moves in fields and text areas, input methods, timers, tweens, springs and frame callbacks, fades, turns, scrollbars, flung lists, virtual lists, grids, state styles, key bindings, drags and theme switches. They run on a CPU-only host and on the GPU, on .NET 10 and .NET 11, with dynamic code off as under Native AOT.</p>
+
+<h3>What does allocate</h3>
+<ul>
+  <li><strong>Building.</strong> New rows allocate their closures and the app's own objects: about 680 KB for 1,000 rows.</li>
+  <li><strong>New lists.</strong> Giving a list signal a new list allocates that list. Working out the moves between old and new allocates nothing more.</li>
+  <li><strong>Strings the app asks for.</strong> A text field bound to a <code>Signal&lt;string&gt;</code> makes one string per edit, by design. The span form makes none.</li>
+</ul>
+
+<h2>The benchmark</h2>
+
+<p>The benchmark drives the same table and grid through three implementations: this framework, and a port of the GPUI model kept frozen in the repository as a baseline, with and without its cached views. In that model a changed view builds its tree again on every frame; here the tree is built once and bound.</p>
+
+<p>Each figure is the median CPU time of one operation and the frame that shows it (update, layout, paint), over 25 timed runs after 8 untimed ones, headless at 1280 × 800 at 2× on an Apple M5 Pro with Metal and .NET 10. The memory column is managed memory allocated by the operation and its frame.</p>
+
+<div class="table-wrap" tabindex="0" role="region" aria-label="Benchmark: time per operation">
+<table>
+  <thead>
+    <tr><th>Operation</th><th class="num">Signals</th><th class="num">Baseline</th><th class="num">Baseline, cached</th><th class="num">Allocated, signals</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Create 1,000 rows</td><td class="num">0.99 ms</td><td class="num">1.15 ms</td><td class="num">1.35 ms</td><td class="num">676 KB</td></tr>
+    <tr><td>Create 10,000 rows</td><td class="num">9.10 ms</td><td class="num">12.78 ms</td><td class="num">14.88 ms</td><td class="num">4.8 MB</td></tr>
+    <tr><td>Select a row</td><td class="num">0.01 ms</td><td class="num">0.95 ms</td><td class="num">0.28 ms</td><td class="num">0</td></tr>
+    <tr><td>Hover the next row</td><td class="num">0.01 ms</td><td class="num">1.03 ms</td><td class="num">0.27 ms</td><td class="num">0</td></tr>
+    <tr><td>Update every 10th row</td><td class="num">0.26 ms</td><td class="num">1.02 ms</td><td class="num">0.44 ms</td><td class="num">7 KB</td></tr>
+    <tr><td>Swap two rows</td><td class="num">0.15 ms</td><td class="num">0.97 ms</td><td class="num">0.28 ms</td><td class="num">8 KB</td></tr>
+    <tr><td>Remove a row</td><td class="num">0.09 ms</td><td class="num">0.87 ms</td><td class="num">1.04 ms</td><td class="num">8 KB</td></tr>
+    <tr><td>Scroll by two rows</td><td class="num">0.09 ms</td><td class="num">1.03 ms</td><td class="num">1.19 ms</td><td class="num">0</td></tr>
+    <tr><td>Counter +1, 1,000 rows mounted</td><td class="num">0.05 ms</td><td class="num">0.94 ms</td><td class="num">0.26 ms</td><td class="num">0</td></tr>
+    <tr><td>Replace all 1,000 rows</td><td class="num">1.23 ms</td><td class="num">1.14 ms</td><td class="num">1.35 ms</td><td class="num">451 KB</td></tr>
+    <tr><td>Clear 1,000 rows</td><td class="num">0.10 ms</td><td class="num">0.02 ms</td><td class="num">0.03 ms</td><td class="num">0</td></tr>
+    <tr><td>Grid: recolour every cell</td><td class="num">0.50 ms</td><td class="num">1.83 ms</td><td class="num">1.87 ms</td><td class="num">0</td></tr>
+    <tr><td>Grid: recolour 1% of cells</td><td class="num">0.06 ms</td><td class="num">1.83 ms</td><td class="num">1.39 ms</td><td class="num">7 KB</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>Times are rounded to 0.01 ms, so 0.01 is anything from 5 to 15 µs. The baseline allocates 3.8 MB on most table frames and about 12 MB on grid frames; at 120 frames a second, that would be between 0.5 and 1.4 GB of garbage a second.</p>
+
+<ul>
+  <li><strong>Building costs about the same time, not the same garbage.</strong> Much of the time is layout and text shaping, the same work in both. Here it allocates 651 KB for 1,000 rows, against 9.8 to 14.4 MB.</li>
+  <li><strong>Small changes cost what they touch.</strong> Selecting, hovering and recolouring are restyles: a few rectangles rewritten.</li>
+  <li><strong>Position is not a dependency.</strong> Removing a row or scrolling moves every row below, but nothing here depends on where a row is, so nothing re-runs; the frame repaints.</li>
+  <li><strong>Replacing all rows and clearing them</strong> are the two cases where the baseline is faster.</li>
+</ul>
+
+<h3>Memory kept</h3>
+
+<p>With 10,000 rows mounted, the window keeps 32.1 MB of managed memory, against 54 to 59 MB for the baseline. The thread's arrays outlive the window: 27.4 MB after closing it, and 1.2 MB after <code>UI.TrimExcess()</code> or an idle trim (see <a href="tools.html#memory">Memory</a>).</p>
+
+<h3>The event loop</h3>
+
+<div class="table-wrap" tabindex="0" role="region" aria-label="The event loop">
+<table>
+  <thead><tr><th>Measure</th><th class="num">JIT</th><th class="num">Native AOT</th></tr></thead>
+  <tbody>
+    <tr><td>CPU while idle, a window showing a form or the table</td><td class="num">0.0%</td><td class="num">0.0%</td></tr>
+    <tr><td>Work posted from another thread, until the loop wakes (median)</td><td class="num">0.17 ms</td><td class="num">0.15 ms</td></tr>
+    <tr><td>Work posted, until its frame is presented (median, 1,000 rows)</td><td class="num">0.52 ms</td><td class="num">0.41 ms</td></tr>
+    <tr><td>Animated grid, 10,000 cells, 1% recoloured each frame</td><td class="num">120 fps, 12.5% of a core</td><td class="num">120 fps, 13.7% of a core</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>The full tables, the method, the per-phase breakdowns and the history of each optimisation are in the repository's <a href="../../README.md">README</a>, under “Benchmark”, “What the numbers say” and the sections after them. They are measured on one machine, on macOS only.</p>

@@ -351,10 +351,9 @@ public sealed unsafe class SceneRenderer : IDisposable
             var wholeSize = new Extent3D((uint)atlas.Size, (uint)atlas.Size, 1);
             fixed (byte* p = zeros) _api.QueueWriteTexture(_gpu.Queue, &whole, p, (nuint)zeros.Length, &wholeLayout, &wholeSize);
         }
-        var tiles = atlas.Rasterized;
-        for (; uploaded < tiles.Count; uploaded++)
+        for (int count = atlas.RasterizedCount; uploaded < count; uploaded++)
         {
-            var (x, y, w, h, px) = tiles[uploaded];
+            var (x, y, w, h) = atlas.RasterizedTile(uploaded, out var px);
             var dst = new ImageCopyTexture { Texture = texture, Origin = new Origin3D((uint)x, (uint)y, 0), Aspect = TextureAspect.All };
             var layout = new TextureDataLayout { BytesPerRow = (uint)(w * atlas.BytesPerPixel), RowsPerImage = (uint)h };
             var size = new Extent3D((uint)w, (uint)h, 1);
@@ -407,6 +406,12 @@ public sealed unsafe class SceneRenderer : IDisposable
                 fixed (QuadPrim* p = scene.SortedQuads)
                     _api.QueueWriteBuffer(_gpu.Queue, _quads.Buffer, (ulong)(start * sizeof(QuadPrim)), p + start, (nuint)(count * sizeof(QuadPrim)));
                 stats.UploadedBytes = (long)count * sizeof(QuadPrim);
+            }
+            if (scene.TryGetEditedSprites(out int sStart, out int sCount))
+            {
+                fixed (SpritePrim* p = scene.SortedSprites)
+                    _api.QueueWriteBuffer(_gpu.Queue, _sprites.Buffer, (ulong)(sStart * sizeof(SpritePrim)), p + sStart, (nuint)(sCount * sizeof(SpritePrim)));
+                stats.UploadedBytes += (long)sCount * sizeof(SpritePrim);
             }
             if (scene.LayersEdited)
             {

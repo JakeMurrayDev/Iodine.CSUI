@@ -181,7 +181,7 @@ static class ServicesBench
         }
 
         // ---- themes
-        foreach (bool withText in (ReadOnlySpan<bool>)[false, true])
+        foreach (var (withText, labelled) in (ReadOnlySpan<(bool, bool)>)[(false, false), (true, false), (true, true)])
         {
             var window = SignalWindow.Mount(host, () =>
             {
@@ -190,17 +190,19 @@ static class ServicesBench
                 {
                     var row = Div().H(1).Bg(t => t.Surface);
                     if (withText) row.TextColor(t => t.Text);
+                    if (labelled) row.H(16).Child(Text("Row"));
                     root.Child(row);
                 }
                 return root;
             });
             window.Draw();
-            Add(withText ? "frame: light ↔ dark under 1,000 rows that bind a background and a text colour"
-                         : "frame: light ↔ dark under 1,000 rows that bind a background token", Micro.Time(() =>
+            Add(labelled ? "frame: as above, each row holding a label"
+                : withText ? "frame: light ↔ dark under 1,000 rows that bind a background and a text colour"
+                : "frame: light ↔ dark under 1,000 rows that bind a background token", Micro.Time(() =>
             {
                 Themes.Mode = Themes.Mode == ThemeMode.Dark ? ThemeMode.Light : ThemeMode.Dark;
                 window.Draw();
-            }, 400, warmup: 20), withText ? "2,001 bindings; a text colour re-interns the style and repaints" : "1,001 bindings; backgrounds restyle in place");
+            }, 400, warmup: 20), labelled ? "the labels on screen take the colour in place" : withText ? "2,001 bindings; nothing under the rows draws text, so no repaint" : "1,001 bindings; backgrounds restyle in place");
             window.Dispose();
             Themes.Mode = ThemeMode.System;
         }

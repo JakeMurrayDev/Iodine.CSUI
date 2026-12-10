@@ -1,0 +1,187 @@
+using Iodine;
+using Iodine.Signals;
+using static Iodine.Signals.UI;
+
+namespace Docs.Layout;
+
+static class Flex
+{
+    static readonly Rgba Panel = Rgba.Hex(0x1F2228), Line = Rgba.Hex(0x2C3038), Muted = Rgba.Hex(0x8B93A1), Accent = Rgba.Hex(0x4C8DFF);
+
+    static Node Header()
+    {
+        #region flex-row
+        return Div().Flex().ItemsCenter().JustifyBetween().H(52).Px(16).BorderB().BorderColor(Line)
+            .Child(Text("Inbox").SemiBold())
+            .Child(Div().Flex().ItemsCenter().Gap(8).Children(
+                Text("12 unread").TextColor(Muted),
+                Div().Size(28).RoundedFull().Bg(Accent)));
+        #endregion
+    }
+
+    static Node Shell(Node sidebar, Node content)
+    {
+        #region flex-shell
+        return Div().SizeFull().Flex()
+            .Child(sidebar.W(240).FlexNone())       // fixed: never grows or shrinks
+            .Child(content.Flex1().MinW(0));       // takes the rest, and may shrink below its content
+        #endregion
+    }
+
+    static Node Grow()
+    {
+        #region flex-grow
+        Div().Flex1();                // grow and shrink from a basis of 0: share the space equally
+        Div().FlexGrow(2);            // take twice the share of a FlexGrow(1) sibling
+        Div().FlexShrink(0);          // never shrink below its basis
+        Div().FlexBasis(200);         // start from 200 px before growing or shrinking
+        Div().FlexNone();             // neither grow nor shrink
+        #endregion
+        return Div();
+    }
+
+    static Node Align()
+    {
+        #region align
+        Div().Flex().ItemsCenter();    // across: ItemsStart, ItemsCenter, ItemsEnd, ItemsStretch
+        Div().Flex().JustifyEnd();     // along: JustifyStart, …Center, …End, …Between, …Around
+        Div().SelfEnd();               // one item, across: SelfStart, SelfCenter, SelfEnd, SelfStretch
+        Div().Flex().Gap(8);           // between items; GapX and GapY set one direction
+        #endregion
+        return Div();
+    }
+
+    static Node Tags(string[] tags, Signal<int> selected)
+    {
+        #region wrap
+        var row = Div().Flex().FlexWrap().GapX(6).GapY(8);
+        for (int i = 0; i < tags.Length; i++)
+        {
+            int bit = 1 << i;
+            row.Child(Div().Px(10).Py(4).Rounded(12).Border().Cursor(CursorStyle.Pointer)
+                .Bg(() => (selected.Value & bit) != 0 ? Accent : Panel)
+                .OnClick(_ => selected.Value ^= bit)
+                .Child(Text(tags[i])));
+        }
+        #endregion
+        return row;
+    }
+
+    static Node Lines()
+    {
+        #region wrap-content
+        Div().Flex().FlexWrap().H(300).ContentStart();    // lines packed at the top, not stretched
+        Div().Flex().FlexWrapReverse();                    // new lines stack upwards
+        #endregion
+        return Div();
+    }
+}
+
+static class Grids
+{
+    static readonly Rgba Panel = Rgba.Hex(0x1F2228), Line = Rgba.Hex(0x2C3038), Muted = Rgba.Hex(0x8B93A1);
+
+    static Node Equal(Node[] items)
+    {
+        #region grid-cols
+        return Div().GridCols(3).Gap(12).Children(items);    // three equal columns; rows as needed
+        #endregion
+    }
+
+    static Node Cards(int count)
+    {
+        #region grid-fill
+        var grid = Div().GridColsFill(200).Gap(12);    // as many columns at least 200 px wide as fit
+        for (int i = 0; i < count; i++)
+        {
+            float hue = i * 0.07f % 1;
+            var from = Rgba.Hsl(hue, 0.55f, 0.45f);
+            var to = Rgba.Hsl((hue + 0.12f) % 1, 0.6f, 0.3f);
+            grid.Child(Div().Bg(Panel).Rounded(10).OverflowHidden().Children(
+                Div().AspectVideo().Bg(Gradient.Linear(135, from, to)),
+                Div().P(10).Child(Text($"Card {i + 1}").SemiBold())));
+        }
+        #endregion
+        return grid;
+    }
+
+    static Node Specs((string Key, string Value)[] rows)
+    {
+        #region grid-tracks
+        var grid = Div().GridCols(GridTrack.Auto, GridTrack.Fr()).GapX(16).GapY(4);
+        foreach (var (key, value) in rows)
+            grid.Children(Text(key).TextColor(Muted), Text(value));
+        #endregion
+        return grid;
+    }
+
+    static Node Tracks()
+    {
+        #region grid-track-kinds
+        Div().GridCols(GridTrack.Px(80), GridTrack.Percent(0.25f), GridTrack.Fr(2), GridTrack.Auto);
+        // A share of the width, never under 120 px.
+        Div().GridCols(GridTrack.MinMax(GridTrack.Px(120), GridTrack.Fr()));
+        Div().GridRows(GridTrack.Px(48), GridTrack.Fr()).AutoRows(GridTrack.Px(32));
+        #endregion
+        return Div();
+    }
+
+    static Node Placement()
+    {
+        #region grid-place
+        return Div().GridCols(4).Gap(8).Children(
+            Div().ColSpan(2).RowSpan(2).Bg(Panel),   // a 2 × 2 tile, placed in the first free cells
+            Div().ColStart(4).Bg(Panel),             // always in the fourth column
+            Div().Bg(Panel),
+            Div().Bg(Panel));
+        #endregion
+    }
+
+    static Node Center()
+    {
+        #region grid-align
+        Div().GridCols(3).PlaceItemsCenter();                 // each item centred in its cell
+        Div().GridCols(3).JustifyItems(Iodine.Align.Start);   // or across only; JustifySelf for one item
+        #endregion
+        return Div();
+    }
+}
+
+static class Boxes
+{
+    static readonly Rgba Panel = Rgba.Hex(0x1F2228), Accent = Rgba.Hex(0x4C8DFF);
+
+    static Node Ratios()
+    {
+        #region aspect
+        Div().W(320).AspectVideo();        // 320 × 180
+        Div().H(64).AspectSquare();        // 64 × 64
+        Div().WFull().Aspect(4f / 3f);     // as wide as the parent, three quarters as tall
+        #endregion
+        return Div();
+    }
+
+    static Node Badge()
+    {
+        #region absolute
+        return Div().Relative().Size(40).RoundedFull().Bg(Panel)
+            .Child(Div().Absolute().Top(-2).Right(-2).Size(12).RoundedFull().Bg(Accent));
+        #endregion
+    }
+
+    static Node Scroller(Node[] rows)
+    {
+        #region scroll
+        // Scrolls down. OverflowXScroll() scrolls sideways.
+        return Div().H(300).OverflowYScroll().Children(rows);
+        #endregion
+    }
+
+    static void ScrollBy(Node list)
+    {
+        #region scroll-offset
+        list.ScrollOffset = new Point(0, 0);                           // back to the top
+        Console.WriteLine(list.ScrollOffset.Y);                         // how far it is scrolled
+        #endregion
+    }
+}

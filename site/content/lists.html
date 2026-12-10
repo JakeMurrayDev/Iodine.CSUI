@@ -1,0 +1,90 @@
+<h1>Lists and conditionals</h1>
+
+<p class="lead">A tree built once still has to grow and shrink: rows come and go, panels open and close. Three tools do it. <code>For</code> keeps one row per item of a list, <code>Show</code> swaps content on a condition, and <code>VirtualList</code> shows any number of items by making rows only for those in view.</p>
+
+<h2>Keyed lists with For</h2>
+
+<p>Give <code>For</code> a list and a function that builds the row for one item. Here each item is an object with signals for the parts that change:</p>
+
+<snippet name="todo-model"/>
+<snippet name="for"/>
+
+<p>The row function runs once per item, when the item first appears. After that, the list and its rows change separately.</p>
+
+<ul>
+  <li>When the <em>list</em> changes, <code>For</code> compares the new list with the old one, item by item. Rows of items that stayed are kept and moved into place; rows of new items are built; rows of items that left are freed, with everything made for them.</li>
+  <li>When an <em>item</em> changes through its own signals, only the bindings that read those signals run. The list is not looked at.</li>
+</ul>
+
+<snippet name="for-edits"/>
+
+<p>A list signal is given a new list each time. <code>For</code> sees the change because the list is a different value; it then works out the smallest set of moves from the old list to the new one, skipping the unchanged items at either end. Reordering or removing rows allocates nothing beyond the new list itself.</p>
+
+<h3>What counts as the same item</h3>
+
+<p>Items are matched by equality. A class matches by reference, so a <code>Todo</code> keeps its row for as long as the same object is in the list. A record matches by value:</p>
+
+<snippet name="for-records"/>
+
+<p>That suits values that never change while shown. Replacing a record with a changed copy makes a different item, so its row is freed and a new one built:</p>
+
+<snippet name="for-record-replace"/>
+
+<p>For rows that change often, keep the changing parts in signals inside the item, as <code>Todo</code> does, and the row stays put. Equal items may appear more than once.</p>
+
+<h3>A list worked out from others</h3>
+
+<p><code>For</code> also takes a function. It runs again when a signal it read changes, and its result is compared like any new list:</p>
+
+<snippet name="for-func"/>
+
+<p>The function reads each item's <code>Done</code>, so checking off an item filters the list again.</p>
+
+<h3>Next to other children</h3>
+
+<p><code>For</code> adds its rows where it is called in the chain. Children added before and after it keep their places around the rows, however the list changes.</p>
+
+<snippet name="for-siblings"/>
+
+<h2>Conditional content with Show</h2>
+
+<p><code>Show</code> builds content while a condition holds, and frees it when it stops. An optional third function builds what shows otherwise.</p>
+
+<snippet name="show"/>
+
+<p>Each branch is built when it is shown and freed when it is hidden, with every node and binding made inside it. Like <code>For</code>, <code>Show</code> keeps its place among the node's other children.</p>
+
+<h3>Show or Hidden</h3>
+
+<p>A bound <code>Hidden</code> keeps the nodes and only stops laying them out and drawing them:</p>
+
+<snippet name="hidden"/>
+
+<p>Use <code>Hidden</code> for content that toggles often or holds state worth keeping, such as a text field's text. Use <code>Show</code> for content that is costly to keep, or that should start fresh each time it appears.</p>
+
+<h2>Virtual lists</h2>
+
+<p>A list built with <code>For</code> keeps a row for every item: ten thousand items make ten thousand rows. A virtual list makes rows only for the items in view, plus a few either side, and reuses them as the view scrolls. The benchmark mounts a hundred thousand items in about 19 µs, with 64 nodes.</p>
+
+<snippet name="virtual-model"/>
+<snippet name="virtual"/>
+
+<p>The row function receives a <code>VirtualRow&lt;T&gt;</code>, not an item. Its <code>Item</code> and <code>Index</code> are tracked: when the row scrolls out at one end and is given the item coming in at the other, the bindings that read them run, and nothing is built. So read <code>row.Item</code> inside bindings, as above, never once while building.</p>
+
+<p>The number is an estimate of a row's height. Each row is laid out at its real height once it has been shown, and the list keeps the scroll position steady as estimates are corrected, so rows may differ in height.</p>
+
+<h3>Placing and moving the list</h3>
+
+<snippet name="virtual-use"/>
+
+<p>The list is its own scroll view. It needs a bounded height: a fixed one, or a share of a flex line as here. <code>ScrollToIndex</code> scrolls to an item whether or not it has a row yet, eased if asked.</p>
+
+<snippet name="virtual-report"/>
+
+<p>A virtual list also takes a function returning the items:</p>
+
+<snippet name="virtual-func"/>
+
+<div class="note caution">
+  <p>Rows are reused, so whatever a row keeps of its own travels to the next item it shows: the text typed into a field in a row, for instance. Keep such state in the items. A virtual list scrolls vertically only, ignores <code>Gap</code> (space rows with their own padding), and <kbd>Tab</kbd> reaches only rows that exist.</p>
+</div>

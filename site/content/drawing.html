@@ -1,0 +1,102 @@
+<h1>Drawing</h1>
+
+<p class="lead">Boxes draw colours, borders, rounded corners and shadows. Beyond those: gradients, images, SVG, vector paths and a canvas to draw them on; opacity and transforms for whole subtrees; clipping, overlays and scroll views.</p>
+
+<figure>
+  <img src="assets/gallery-signals.png" width="1600" height="1000" alt="The gallery page: three gradient cards; star and bell icons from SVG in four colours; one image clipped to a circle, one to rounded corners and one square; a line chart drawn on a canvas; a Notifications button that opens an overlay menu; and a scrolling list of items with round images.">
+  <figcaption>The gallery sample, <code>samples/Iodine.Apps/GalleryApp.cs</code>, shows most of this page at work. Its cards fade and turn when hovered.</figcaption>
+</figure>
+
+<h2>Gradients</h2>
+
+<p>A gradient fills a background where a colour would. It takes two to four colours, spread evenly, or stops placed by hand.</p>
+
+<snippet name="gradients"/>
+
+<p>A linear gradient's angle is in degrees, measured as CSS measures it. Stops blend with premultiplied alpha, so a stop fading to transparent keeps its hue instead of passing through grey.</p>
+
+<h2>Images</h2>
+
+<snippet name="images"/>
+
+<ul>
+  <li><code>Image(path)</code> reads and decodes the file on the thread pool. The box is empty, at the size its style gives it, until the image arrives.</li>
+  <li><code>Image(imageData)</code> draws an image already decoded. <code>Image(() => …)</code> follows a computation, and shows nothing while it returns null.</li>
+  <li>Without a size in its style, an image's box takes the image's natural size. <code>ImageFit</code> places it in a box of another shape: <code>Contain</code> (whole, letterboxed), <code>Cover</code> (filled, cropped), <code>Fill</code> (stretched), <code>None</code> and <code>ScaleDown</code>.</li>
+  <li>Rounded corners clip the image, so <code>RoundedFull()</code> makes a round avatar.</li>
+</ul>
+
+<snippet name="image-data"/>
+
+<p>Images decode once, are uploaded to the GPU when first drawn, and small ones share texture pages, so a hundred avatars from ten images draw in one call. An image made for high-density displays says so:</p>
+
+<snippet name="pixel-scale"/>
+
+<p>Images are not colour managed, and an animated GIF shows its first frame.</p>
+
+<h2>SVG</h2>
+
+<p>An SVG document is parsed once and drawn at any size. <code>currentColor</code> in it is the node's text colour, so one icon serves every colour.</p>
+
+<snippet name="svg"/>
+
+<p>The SVG reader handles paths, basic shapes and groups, with fills, strokes, opacity, fill rules, transforms and <code>style</code> attributes. It does not handle gradients, patterns, clip paths, masks, markers, text, <code>use</code> or CSS selectors.</p>
+
+<h2>Paths and canvases</h2>
+
+<p>A <code>VectorPath</code> is an outline: lines, curves and arcs. Build one with <code>PathBuilder</code>, which also adds rectangles, rounded rectangles, ellipses and circles, or parse SVG path data.</p>
+
+<snippet name="paths"/>
+
+<p>A canvas is a box whose content a function draws: paths filled or stroked, rectangles and images, in the box's own coordinates.</p>
+
+<snippet name="canvas"/>
+
+<p>The plain canvas draws whenever the window repaints, from whatever its function reads then. When the data changes, call <code>InvalidatePaint()</code> on it. The other form binds a value, and draws again when the value changes:</p>
+
+<snippet name="canvas-bound"/>
+
+<p>Paths are rasterized once and kept, keyed by their content, so a canvas that builds the same path on every paint draws it from the cache.</p>
+
+<h2>Opacity and transforms</h2>
+
+<p>Opacity and transforms apply to a node and everything inside it, as one.</p>
+
+<snippet name="opacity"/>
+<snippet name="transforms"/>
+
+<p>A transform changes where a node is drawn and where it is hit, not its layout: the space it takes stays where it was. It turns about the node's centre unless <code>About</code> says otherwise, in fractions of the box.</p>
+
+<p>Both can be bound. A card that brightens and turns over when hovered:</p>
+
+<snippet name="fade-turn"/>
+
+<p>The two cost differently. A bound opacity draws its node through a layer of its own, so a change rewrites one entry in the GPU's layer table: nothing is walked or painted again, however much the node holds. A transform change repaints the window, because moving things can change what overlaps what.</p>
+
+<h2>Clipping</h2>
+
+<p><code>OverflowHidden()</code> clips what a box holds to the box. With rounded corners, the clip is rounded too, and exact under any transform.</p>
+
+<snippet name="clip"/>
+
+<h2>Overlays</h2>
+
+<p>A menu, a popover or a tooltip has to draw above everything, and outside the boxes that clip it. <code>Overlay()</code> does that: the node is laid out where it is in the tree, then drawn after everything else in the window, outside its ancestors' clips, transforms and opacity.</p>
+
+<snippet name="overlay"/>
+
+<p>Overlays with a higher priority draw above those with a lower one, and equal ones keep tree order. Unless <code>snapToWindow</code> is false, an overlay is moved, never resized, to stay inside the window. It is hit first, and a press on it is handled by the nodes around it in the tree, not by whatever is drawn beneath it.</p>
+
+<h2>Scroll views</h2>
+
+<p>A box with <code>OverflowYScroll()</code> or <code>OverflowXScroll()</code> scrolls, as the <a href="layout.html#scrolling">Layout</a> page shows. A few more things can be asked of it. With <code>DragScroll()</code>, a press and drag on its content scrolls it, as on a touch screen, and it coasts when let go:</p>
+
+<snippet name="drag-scroll"/>
+
+<p>Any node can scroll every scroll view around it so that it shows. It happens after the next layout, so a node just added can be scrolled to at once.</p>
+
+<snippet name="scroll-into-view"/>
+
+<p>Scrollbars are thumbs drawn over the content. They show while the view scrolls and fade afterwards; a thumb can be dragged, and a press on the track pages. The window sets how they look:</p>
+
+<snippet name="scrollbars"/>

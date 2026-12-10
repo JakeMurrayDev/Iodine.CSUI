@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Iodine.CSUI: Lists and conditionals</title>
+<meta name="description" content="Keyed lists with For, conditional content with Show, and virtual lists for any number of rows.">
+<meta name="color-scheme" content="light dark">
+<script>
+  (function () {
+    var root = document.documentElement;
+    root.className = 'js';
+    try {
+      var theme = localStorage.getItem('iodine-docs-theme');
+      if (theme === 'light' || theme === 'dark') root.setAttribute('data-theme', theme);
+    } catch (e) {}
+  })();
+</script>
+<link rel="stylesheet" href="assets/site.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+</head>
+<body class="page-lists">
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar">
+  <a class="brand" href="index.html">
+    <span class="tile" aria-hidden="true"><span class="tile-z">53</span><span class="tile-sym">I</span></span>
+    <span class="brand-name">Iodine.CSUI</span>
+  </a>
+  <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
+  <div class="theme-switch" role="group" aria-label="Colour theme">
+    <button type="button" data-theme-choice="system" aria-pressed="true">System</button>
+    <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+    <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+  </div>
+</header>
+<div class="layout">
+  <nav class="sidebar" id="site-nav" aria-label="Documentation">
+    <p class="nav-group" id="nav-introduction">Introduction</p>
+    <ul aria-labelledby="nav-introduction">
+      <li><a href="index.html">Overview</a></li>
+      <li><a href="getting-started.html">Getting started</a></li>
+    </ul>
+    <p class="nav-group" id="nav-core">Core</p>
+    <ul aria-labelledby="nav-core">
+      <li><a href="signals.html">Signals</a></li>
+      <li><a href="nodes.html">Nodes and styling</a></li>
+      <li><a href="layout.html">Layout</a></li>
+      <li><a href="lists.html" aria-current="page">Lists and conditionals</a></li>
+    </ul>
+    <p class="nav-group" id="nav-interface">Interface</p>
+    <ul aria-labelledby="nav-interface">
+      <li><a href="text-input.html">Text and input</a></li>
+      <li><a href="drawing.html">Drawing</a></li>
+      <li><a href="animation.html">Time and animation</a></li>
+      <li><a href="services.html">Services</a></li>
+    </ul>
+    <p class="nav-group" id="nav-shipping">Shipping</p>
+    <ul aria-labelledby="nav-shipping">
+      <li><a href="tools.html">Accessibility, testing and tools</a></li>
+      <li><a href="performance.html">Performance</a></li>
+    </ul>
+  </nav>
+  <main id="main" tabindex="-1">
+    <article class="doc">
+<h1>Lists and conditionals</h1>
+
+<p class="lead">A tree built once still has to grow and shrink: rows come and go, panels open and close. Three tools do it. <code>For</code> keeps one row per item of a list, <code>Show</code> swaps content on a condition, and <code>VirtualList</code> shows any number of items by making rows only for those in view.</p>
+
+<h2 id="keyed-lists-with-for">Keyed lists with For<a class="anchor" href="#keyed-lists-with-for"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>Give <code>For</code> a list and a function that builds the row for one item. Here each item is an object with signals for the parts that change:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> <span class="t">Todo</span>(<span class="k">int</span> id, <span class="k">string</span> title)
+{
+    <span class="k">public</span> <span class="k">int</span> Id { <span class="k">get</span>; } = id;
+    <span class="k">public</span> <span class="t">Signal</span>&lt;<span class="k">string</span>&gt; Title { <span class="k">get</span>; } = <span class="k">new</span>(title);
+    <span class="k">public</span> <span class="t">Signal</span>&lt;<span class="k">bool</span>&gt; Done { <span class="k">get</span>; } = <span class="k">new</span>(<span class="k">false</span>);
+}</code></pre></div>
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">static</span> <span class="t">Node</span> <span class="f">TodoList</span>(<span class="t">Signal</span>&lt;<span class="t">IReadOnlyList</span>&lt;<span class="t">Todo</span>&gt;&gt; todos) =&gt;
+    <span class="f">Div</span>().<span class="f">Gap</span>(<span class="n">4</span>).<span class="f">For</span>(todos, todo =&gt;
+        <span class="f">Div</span>().<span class="f">Flex</span>().<span class="f">ItemsCenter</span>().<span class="f">Gap</span>(<span class="n">8</span>).<span class="f">H</span>(<span class="n">32</span>).<span class="f">Px</span>(<span class="n">8</span>).<span class="f">BorderB</span>().<span class="f">BorderColor</span>(<span class="t">Line</span>)
+            .<span class="f">OnClick</span>(_ =&gt; todo.<span class="m">Done</span>.<span class="m">Value</span> = !todo.<span class="m">Done</span>.<span class="f">Peek</span>())
+            .<span class="f">Child</span>(<span class="f">Text</span>(() =&gt; todo.<span class="m">Done</span>.<span class="m">Value</span> ? <span class="s">"✓"</span> : <span class="s">"○"</span>))
+            .<span class="f">Child</span>(<span class="f">Text</span>(todo.<span class="m">Title</span>)));</code></pre></div>
+
+<p>The row function runs once per item, when the item first appears. After that, the list and its rows change separately.</p>
+
+<ul>
+  <li>When the <em>list</em> changes, <code>For</code> compares the new list with the old one, item by item. Rows of items that stayed are kept and moved into place; rows of new items are built; rows of items that left are freed, with everything made for them.</li>
+  <li>When an <em>item</em> changes through its own signals, only the bindings that read those signals run. The list is not looked at.</li>
+</ul>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="c">// Add: a new list with one more item. Existing rows stay as they are.</span>
+todos.<span class="m">Value</span> = [.. todos.<span class="f">Peek</span>(), <span class="k">new</span> <span class="t">Todo</span>(s_next++, <span class="s">"Write the docs"</span>)];
+
+<span class="c">// Remove: a new list without it. Its row and everything the row made are freed.</span>
+todos.<span class="m">Value</span> = todos.<span class="f">Peek</span>().<span class="f">Where</span>(t =&gt; t != gone).<span class="f">ToArray</span>();
+
+<span class="c">// Reorder: the rows move; none is rebuilt.</span>
+todos.<span class="m">Value</span> = todos.<span class="f">Peek</span>().<span class="f">OrderBy</span>(t =&gt; t.<span class="m">Title</span>.<span class="f">Peek</span>()).<span class="f">ToArray</span>();
+
+<span class="c">// Change one: write its own signal. The list does not run at all.</span>
+todos.<span class="f">Peek</span>()[<span class="n">0</span>].<span class="m">Title</span>.<span class="m">Value</span> = <span class="s">"Write better docs"</span>;</code></pre></div>
+
+<p>A list signal is given a new list each time. <code>For</code> sees the change because the list is a different value; it then works out the smallest set of moves from the old list to the new one, skipping the unchanged items at either end. Reordering or removing rows allocates nothing beyond the new list itself.</p>
+
+<h3 id="what-counts-as-the-same-item">What counts as the same item<a class="anchor" href="#what-counts-as-the-same-item"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p>Items are matched by equality. A class matches by reference, so a <code>Todo</code> keeps its row for as long as the same object is in the list. A record matches by value:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">sealed</span> <span class="k">record</span> <span class="t">Contact</span>(<span class="k">int</span> Id, <span class="k">string</span> Name, <span class="k">string</span> Email);
+
+<span class="k">static</span> <span class="t">Node</span> <span class="f">Contacts</span>(<span class="t">Signal</span>&lt;<span class="t">IReadOnlyList</span>&lt;<span class="t">Contact</span>&gt;&gt; contacts) =&gt;
+    <span class="f">Div</span>().<span class="f">For</span>(contacts, c =&gt;
+        <span class="f">Div</span>().<span class="f">Flex</span>().<span class="f">Gap</span>(<span class="n">12</span>).<span class="f">H</span>(<span class="n">28</span>)
+            .<span class="f">Child</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">220</span>).<span class="f">Child</span>(<span class="f">Text</span>(c.<span class="m">Name</span>)))
+            .<span class="f">Child</span>(<span class="f">Text</span>(c.<span class="m">Email</span>).<span class="f">TextColor</span>(<span class="t">Muted</span>)));</code></pre></div>
+
+<p>That suits values that never change while shown. Replacing a record with a changed copy makes a different item, so its row is freed and a new one built:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> list = contacts.<span class="f">Peek</span>().<span class="f">ToArray</span>();
+list[<span class="n">0</span>] = list[<span class="n">0</span>] <span class="k">with</span> { <span class="m">Email</span> = <span class="s">"ada@new.example"</span> };   <span class="c">// a different value, so a different key:</span>
+contacts.<span class="m">Value</span> = list;                                   <span class="c">// its row is freed and built again</span></code></pre></div>
+
+<p>For rows that change often, keep the changing parts in signals inside the item, as <code>Todo</code> does, and the row stays put. Equal items may appear more than once.</p>
+
+<h3 id="a-list-worked-out-from-others">A list worked out from others<a class="anchor" href="#a-list-worked-out-from-others"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p><code>For</code> also takes a function. It runs again when a signal it read changes, and its result is compared like any new list:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">Div</span>().<span class="f">For</span>(
+    () =&gt; hideDone.<span class="m">Value</span> ? todos.<span class="m">Value</span>.<span class="f">Where</span>(t =&gt; !t.<span class="m">Done</span>.<span class="m">Value</span>).<span class="f">ToArray</span>() : todos.<span class="m">Value</span>,
+    todo =&gt; <span class="f">Text</span>(todo.<span class="m">Title</span>));</code></pre></div>
+
+<p>The function reads each item's <code>Done</code>, so checking off an item filters the list again.</p>
+
+<h3 id="next-to-other-children">Next to other children<a class="anchor" href="#next-to-other-children"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p><code>For</code> adds its rows where it is called in the chain. Children added before and after it keep their places around the rows, however the list changes.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">Div</span>().<span class="f">Gap</span>(<span class="n">4</span>)
+    .<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"To do"</span>).<span class="f">SemiBold</span>())
+    .<span class="f">For</span>(todos, todo =&gt; <span class="f">Text</span>(todo.<span class="m">Title</span>))
+    <span class="c">// Added after the list: stays after its rows.</span>
+    .<span class="f">Child</span>(<span class="f">Text</span>(t =&gt; t.<span class="f">Append</span>(<span class="s">$"</span><span class="si">{</span>todos.<span class="m">Value</span>.<span class="m">Count</span><span class="si">}</span><span class="s"> items"</span>)).<span class="f">TextColor</span>(<span class="t">Muted</span>));</code></pre></div>
+
+<h2 id="conditional-content-with-show">Conditional content with Show<a class="anchor" href="#conditional-content-with-show"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p><code>Show</code> builds content while a condition holds, and frees it when it stops. An optional third function builds what shows otherwise.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">Div</span>().<span class="f">Gap</span>(<span class="n">8</span>)
+    .<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Advanced"</span>).<span class="f">OnClick</span>(_ =&gt; expanded.<span class="m">Value</span> = !expanded.<span class="f">Peek</span>()))
+    .<span class="f">Show</span>(() =&gt; expanded.<span class="m">Value</span>,
+        () =&gt; <span class="f">Div</span>().<span class="f">Gap</span>(<span class="n">4</span>).<span class="f">Children</span>(<span class="f">Text</span>(<span class="s">"Retries"</span>), <span class="f">Text</span>(<span class="s">"Timeout"</span>)))
+    .<span class="f">Show</span>(() =&gt; error.<span class="m">Value</span> <span class="k">is</span> <span class="k">not</span> <span class="k">null</span>,
+        () =&gt; <span class="f">Text</span>(() =&gt; error.<span class="m">Value</span> ?? <span class="s">""</span>).<span class="f">TextColor</span>(<span class="t">Rgba</span>.<span class="f">Hex</span>(<span class="n">0xE5484D</span>)),
+        () =&gt; <span class="f">Text</span>(<span class="s">"No errors"</span>).<span class="f">TextColor</span>(<span class="t">Muted</span>));</code></pre></div>
+
+<p>Each branch is built when it is shown and freed when it is hidden, with every node and binding made inside it. Like <code>For</code>, <code>Show</code> keeps its place among the node's other children.</p>
+
+<h3 id="show-or-hidden">Show or Hidden<a class="anchor" href="#show-or-hidden"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p>A bound <code>Hidden</code> keeps the nodes and only stops laying them out and drawing them:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">Div</span>().<span class="f">Hidden</span>(() =&gt; !expanded.<span class="m">Value</span>).<span class="f">Children</span>(<span class="f">Text</span>(<span class="s">"Retries"</span>), <span class="f">Text</span>(<span class="s">"Timeout"</span>));</code></pre></div>
+
+<p>Use <code>Hidden</code> for content that toggles often or holds state worth keeping, such as a text field's text. Use <code>Show</code> for content that is costly to keep, or that should start fresh each time it appears.</p>
+
+<h2 id="virtual-lists">Virtual lists<a class="anchor" href="#virtual-lists"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>A list built with <code>For</code> keeps a row for every item: ten thousand items make ten thousand rows. A virtual list makes rows only for the items in view, plus a few either side, and reuses them as the view scrolls. The benchmark mounts a hundred thousand items in about 19 µs, with 64 nodes.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> <span class="t">Message</span>(<span class="k">string</span> From, <span class="k">string</span> Body);</code></pre></div>
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">static</span> <span class="t">VirtualList</span>&lt;<span class="t">Message</span>&gt; <span class="f">Inbox</span>(<span class="t">Signal</span>&lt;<span class="t">IReadOnlyList</span>&lt;<span class="t">Message</span>&gt;&gt; inbox) =&gt;
+    <span class="f">VirtualList</span>(inbox, <span class="n">56</span>, row =&gt;
+        <span class="f">Div</span>().<span class="f">Px</span>(<span class="n">12</span>).<span class="f">Py</span>(<span class="n">8</span>).<span class="f">Gap</span>(<span class="n">2</span>).<span class="f">BorderB</span>().<span class="f">BorderColor</span>(<span class="t">Line</span>).<span class="f">Children</span>(
+            <span class="f">Text</span>(() =&gt; row.<span class="m">Item</span>.<span class="m">From</span>).<span class="f">SemiBold</span>(),
+            <span class="f">Text</span>(() =&gt; row.<span class="m">Item</span>.<span class="m">Body</span>).<span class="f">TextColor</span>(<span class="t">Muted</span>)));</code></pre></div>
+
+<p>The row function receives a <code>VirtualRow&lt;T&gt;</code>, not an item. Its <code>Item</code> and <code>Index</code> are tracked: when the row scrolls out at one end and is given the item coming in at the other, the bindings that read them run, and nothing is built. So read <code>row.Item</code> inside bindings, as above, never once while building.</p>
+
+<p>The number is an estimate of a row's height. Each row is laid out at its real height once it has been shown, and the list keeps the scroll position steady as estimates are corrected, so rows may differ in height.</p>
+
+<h3 id="placing-and-moving-the-list">Placing and moving the list<a class="anchor" href="#placing-and-moving-the-list"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> list = <span class="f">Inbox</span>(inbox);
+<span class="k">return</span> <span class="f">Div</span>().<span class="f">SizeFull</span>().<span class="f">Children</span>(
+    <span class="f">Div</span>().<span class="f">Flex</span>().<span class="f">Gap</span>(<span class="n">8</span>).<span class="f">P</span>(<span class="n">8</span>).<span class="f">Children</span>(
+        <span class="f">Text</span>(<span class="s">"Top"</span>).<span class="f">OnClick</span>(_ =&gt; list.<span class="f">ScrollToIndex</span>(<span class="n">0</span>, <span class="t">ScrollAlign</span>.<span class="m">Start</span>, animate: <span class="k">true</span>)),
+        <span class="f">Text</span>(<span class="s">"End"</span>).<span class="f">OnClick</span>(_ =&gt; list.<span class="f">ScrollToIndex</span>(list.<span class="m">Count</span> - <span class="n">1</span>, <span class="t">ScrollAlign</span>.<span class="m">End</span>))),
+    list.<span class="f">Flex1</span>());                  <span class="c">// the list is its own scroll view: give it a height</span></code></pre></div>
+
+<p>The list is its own scroll view. It needs a bounded height: a fixed one, or a share of a flex line as here. <code>ScrollToIndex</code> scrolls to an item whether or not it has a row yet, eased if asked.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> (first, end) = list.<span class="m">Rendered</span>;            <span class="c">// the items that have rows now</span>
+<span class="k">float</span> top = list.<span class="f">OffsetOf</span>(<span class="n">500</span>);              <span class="c">// where item 500 starts in the content</span>
+<span class="t">Console</span>.<span class="f">WriteLine</span>(<span class="s">$"</span><span class="si">{</span>list.<span class="m">Count</span><span class="si">}</span><span class="s"> items, rows for </span><span class="si">{</span>first<span class="si">}</span><span class="s">–</span><span class="si">{</span>end<span class="si">}</span><span class="s">, item 500 at </span><span class="si">{</span>top<span class="si">}</span><span class="s"> px"</span>);</code></pre></div>
+
+<p>A virtual list also takes a function returning the items:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">VirtualList</span>&lt;<span class="k">string</span>&gt;(() =&gt; lines, <span class="n">24</span>, row =&gt;
+    <span class="f">Div</span>().<span class="f">Flex</span>().<span class="f">Gap</span>(<span class="n">12</span>).<span class="f">Children</span>(
+        <span class="f">Text</span>(t =&gt; t.<span class="f">Append</span>(row.<span class="m">Index</span> + <span class="n">1</span>)).<span class="f">TextColor</span>(<span class="t">Muted</span>).<span class="f">W</span>(<span class="n">48</span>),   <span class="c">// the row's index, tracked</span>
+        <span class="f">Text</span>(() =&gt; row.<span class="m">Item</span>)));</code></pre></div>
+
+<div class="note caution">
+  <p>Rows are reused, so whatever a row keeps of its own travels to the next item it shows: the text typed into a field in a row, for instance. Keep such state in the items. A virtual list scrolls vertically only, ignores <code>Gap</code> (space rows with their own padding), and <kbd>Tab</kbd> reaches only rows that exist.</p>
+</div>
+    </article>
+    <nav class="pager" aria-label="Previous and next page">
+      <a class="prev" href="layout.html" rel="prev"><span class="pager-label">Previous</span><span class="pager-title">Layout</span></a>
+      <a class="next" href="text-input.html" rel="next"><span class="pager-label">Next</span><span class="pager-title">Text and input</span></a>
+    </nav>
+    <footer class="foot">
+      <p>Built by <code>site/build.py</code> from <code>site/content</code>. Every C# example on these pages is compiled from <code>site/snippets</code>, so it builds against the framework as it is.</p>
+    </footer>
+  </main>
+  <aside class="toc">
+    <nav aria-labelledby="toc-title">
+      <p class="toc-title" id="toc-title">On this page</p>
+      <ul>
+      <li><a href="#keyed-lists-with-for">Keyed lists with For</a></li>
+      <li class="sub"><a href="#what-counts-as-the-same-item">What counts as the same item</a></li>
+      <li class="sub"><a href="#a-list-worked-out-from-others">A list worked out from others</a></li>
+      <li class="sub"><a href="#next-to-other-children">Next to other children</a></li>
+      <li><a href="#conditional-content-with-show">Conditional content with Show</a></li>
+      <li class="sub"><a href="#show-or-hidden">Show or Hidden</a></li>
+      <li><a href="#virtual-lists">Virtual lists</a></li>
+      <li class="sub"><a href="#placing-and-moving-the-list">Placing and moving the list</a></li>
+      </ul>
+    </nav>
+  </aside>
+</div>
+<p class="visually-hidden" id="announce" aria-live="polite"></p>
+<script src="assets/site.js" defer></script>
+</body>
+</html>

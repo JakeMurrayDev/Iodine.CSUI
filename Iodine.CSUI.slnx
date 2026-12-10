@@ -15,4 +15,7 @@
     <Project Path="bench/Iodine.Gpui/Iodine.Gpui.csproj" />
     <Project Path="bench/Iodine.Bench/Iodine.Bench.csproj" />
   </Folder>
+  <Folder Name="/site/">
+    <Project Path="site/snippets/Iodine.Site.Snippets.csproj" />
+  </Folder>
 </Solution>

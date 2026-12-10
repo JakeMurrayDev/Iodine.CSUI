@@ -1,0 +1,87 @@
+<h1>Nodes and styling</h1>
+
+<p class="lead">An interface is a tree of nodes. There are two kinds you make by hand: boxes, from <code>Div()</code>, and texts, from <code>Text(…)</code>. Everything else, from text fields to images to lists, is built from them or behaves like them. Each node carries its own style, set by chained calls.</p>
+
+<h2>A tree of nodes</h2>
+
+<snippet name="tree"/>
+
+<p><code>Child</code> adds one node, and <code>Children</code> adds several. Each call returns the node it was called on, so a tree reads from the outside in. A <code>Node</code> is a small struct, a handle into the window's store, so passing nodes around costs nothing.</p>
+
+<p>A box with no direction set is a column: its children stack downwards, each as wide as the box. <code>Flex()</code> makes it a row.</p>
+
+<snippet name="column-default"/>
+
+<h2>Style, one call at a time</h2>
+
+<p>Every style property has a method, named for what it does, and the methods chain. The node's style is a value that the window stores once and shares between every node that ends up with the same one.</p>
+
+<snippet name="fluent"/>
+
+<h3>Size</h3>
+<p>Lengths are logical pixels: on a display with twice the pixel density, <code>W(240)</code> covers 480 device pixels. A plain number converts to a pixel length, and <code>Length.Percent</code> takes a fraction of the parent.</p>
+<snippet name="sizes"/>
+
+<h3>Space</h3>
+<p>Padding is space inside the border, and margin is space outside it. Between children, prefer <code>Gap</code> on the parent to margins on each child.</p>
+<snippet name="spacing"/>
+
+<h3>Paint</h3>
+<snippet name="paint"/>
+<p>Text style (size, weight, colour, font) is set the same way and inherited by the texts inside; the <a href="text-input.html">Text and input</a> page covers it. Layout (flex, grid, positioning, scrolling) has <a href="layout.html">its own page</a>.</p>
+
+<h2>Bound properties</h2>
+
+<p>The style methods above set a value once. The properties that commonly change also take a function or a signal, which binds them: the node follows the value from then on.</p>
+
+<snippet name="bound-forms"/>
+
+<p>A bound colour is cheap to change. A background or border colour is rewritten in place in the GPU's copy of the scene, with nothing laid out or painted again. A text colour is applied the same way: the glyphs already drawn take the new colour where they lie (text in a field, and SVG drawn in the text colour, repaint instead). Anything that changes size or visibility lays out again. For other properties, <code>Bind</code> sets the style directly, as the <a href="signals.html#bindings-are-effects">Signals</a> page shows.</p>
+
+<h2>Events</h2>
+
+<p>Handlers are set the same way. A click needs the press and the release on the same node; <code>OnMouseDown</code> hears the press alone.</p>
+
+<snippet name="events"/>
+
+<p>Handlers run in a batch, so a handler that writes several signals updates the screen once. Keyboard events, focus and text input are on the <a href="text-input.html#focus-and-keys">Text and input</a> page.</p>
+
+<h2>Components are functions</h2>
+
+<p>There is no component class to inherit. A component is a function that returns a <code>Node</code>, and its parameters are whatever it needs: values for what is fixed, signals or functions for what changes.</p>
+
+<snippet name="component"/>
+
+<p>The function runs once, where it is called. A component that needs state makes signals at its top, as <code>Counter</code> did on the <a href="getting-started.html">previous page</a>; they live as long as the nodes that use them.</p>
+
+<p>The button handles keys as well as clicks. <code>Focusable()</code> lets <kbd>Tab</kbd> reach a node, but a click handler hears only the pointer: a focused box is not pressed by <kbd>Enter</kbd> or <kbd>Space</kbd> unless it handles them, as this one does.</p>
+
+<h2>State styles</h2>
+
+<p>A node can change its style while it is hovered, pressed, focused, dragged over or disabled. The simplest case has a method of its own:</p>
+
+<snippet name="hover-bg"/>
+
+<p>For anything more, each state takes a function that styles the node while the state lasts, with the same fluent methods. Here the button from above gets a style for each state:</p>
+
+<snippet name="state-styles"/>
+
+<ul>
+  <li><code>Hover</code> holds while the pointer is over the node and nothing drawn above it.</li>
+  <li><code>Active</code> holds while the node is pressed, until the button is let go anywhere.</li>
+  <li><code>Focused</code> holds while the node has focus; <code>FocusVisible</code> only when the focus came from the keyboard (or the node is a text field), which is where a focus ring belongs.</li>
+  <li><code>FocusWithin</code> holds while the node or anything inside it has focus.</li>
+  <li><code>DragOver</code> holds while something the node would accept is dragged over it.</li>
+  <li><code>Disabled</code> takes a condition. A disabled node and everything in it take no pointer, key or drop events, lose focus, and are skipped by <kbd>Tab</kbd>.</li>
+</ul>
+
+<p>When several states hold, their styles apply in that order, so a pressed button looks pressed while hovered, and a disabled one looks disabled whatever else holds. A state's style wins over the node's own style, bound values included, until the state ends. <code>When</code> styles a combination:</p>
+
+<snippet name="when"/>
+<snippet name="focus-within"/>
+
+<div class="note caution">
+  <p>A state's style function is not a binding. It runs when the node's style is worked out, so a signal it reads does not restyle the node by itself; bind the condition instead, as <code>Disabled(() => …)</code> does. Theme tokens are the exception: a theme switch works every state style out again. Read them through <code>Themes.App</code>, as above.</p>
+</div>
+
+<p>A state style that changes only box colours restyles in place, like a bound background. One that changes padding, size or border width lays the window out again. State styles set style properties only, not opacity or transforms. There is no built-in focus ring: draw one with <code>FocusVisible</code>.</p>

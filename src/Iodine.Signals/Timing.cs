@@ -457,7 +457,7 @@ public static partial class UI
 
     static void Stopped<T>(Animated<T> a) where T : struct
     {
-        if (Graph.Current.CurrentOwner != 0) Reactive.OnCleanup(a.Stop);
+        if (Graph.Current.CurrentOwner != 0) Reactive.OnCleanup(a, static s => ((Animated<T>)s).Stop());
     }
 
     /// <summary>
@@ -468,7 +468,7 @@ public static partial class UI
     public static FrameCallback EveryFrame(Action<TimeSpan> callback)
     {
         var f = new FrameCallback(callback);
-        if (Graph.Current.CurrentOwner != 0) Reactive.OnCleanup(f.Dispose);
+        if (Graph.Current.CurrentOwner != 0) Reactive.OnCleanup(f, static s => ((FrameCallback)s).Dispose());
         return f;
     }
 
@@ -485,7 +485,7 @@ public static partial class UI
             var s = source();
             Reactive.Untrack(() => r.Load(s is null ? null : ct => fetch(s, ct)));
         });
-        if (Graph.Current.CurrentOwner != 0) Reactive.OnCleanup(r.Dispose);
+        if (Graph.Current.CurrentOwner != 0) Reactive.OnCleanup(r, static s => ((Resource<T>)s).Dispose());
         return r;
     }
 
@@ -494,7 +494,7 @@ public static partial class UI
     {
         var r = new Resource<T>(initial);
         r.Load(fetch);
-        if (Graph.Current.CurrentOwner != 0) Reactive.OnCleanup(r.Dispose);
+        if (Graph.Current.CurrentOwner != 0) Reactive.OnCleanup(r, static s => ((Resource<T>)s).Dispose());
         return r;
     }
 }
