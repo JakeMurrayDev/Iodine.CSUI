@@ -1320,7 +1320,7 @@ This is a prototype.
   - **Undo.** Undo is per editor, with no window-wide history and no undo of formatting.
 - **Focus:** there is no built-in focus ring: an app draws its own with `.FocusVisible(…)`, as the services page does.
 - **Services:**
-  - **State styles** set style properties only: not opacity or transforms, which are node effects. Their functions are not bindings (see above), and they read the app's theme, not one provided for their subtree.
+  - **State styles** set style properties only: not opacity or transforms, which are node effects. Their functions are not bindings (see above): a signal one reads does not restyle the node, though a theme switch, the app's or a provided one, works them out again.
   - **Error boundaries** do not catch exceptions in timers, frame callbacks or `Resource` loaders, which have no node; those come out of the dispatcher as before.
   - **Key contexts** are single names, with no expressions such as "Editor && !Vim". The keymap is one per window, set by the app; there is no loading from a file.
   - **Drag and drop** works within one window. A drag from the system is seen only when it drops: there is no `DragOver` while a file is held over the window, and no dragging out to other apps.
