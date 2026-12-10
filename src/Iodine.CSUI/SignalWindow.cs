@@ -61,6 +61,10 @@ public sealed partial class SignalWindow : IDisposable
     readonly List<(int Id, int Gen)> _path = new();
     readonly List<(int Id, int Gen)> _downPath = new();   // what was under the pointer at mouse-down: a click needs its node in both
     int _downClicks;
+    // The button of a press whose release hasn't been heard yet, or none. Not a MouseButton?: the runtime places a
+    // struct field on an eight-byte boundary, and every window was eight bytes larger.
+    MouseButton _downButton = NoButton;
+    const MouseButton NoButton = (MouseButton)byte.MaxValue;
     Node _focused;     // gets keys and text first; default (or freed) when nothing has focus
     Node _capture;     // a press began on it and is still held: it gets every pointer move
 
@@ -1240,16 +1244,21 @@ public sealed partial class SignalWindow : IDisposable
         _downPath.Clear();
         _downPath.AddRange(_path);
         _downClicks = d.ClickCount;
+        _downButton = d.Button;
         if (d.Button == MouseButton.Left)
         {
-            // Focus goes to the innermost focusable node pressed, or nowhere.
+            // Focus goes to the innermost focusable node pressed, or nowhere, unless a node that keeps focus comes first.
             Node focus = default;
+            bool keep = false;
             for (int i = _path.Count - 1; i >= 0; i--)
             {
                 var n = At(_path, i);
-                if (n.IsAlive && (_store.Ui[n.Id].Flags & UiFlags.Focusable) != 0) { focus = n; break; }
+                if (!n.IsAlive) continue;
+                var flags = _store.Ui[n.Id].Flags;
+                if ((flags & UiFlags.Focusable) != 0) { focus = n; break; }
+                if ((flags & UiFlags.KeepsFocus) != 0) { keep = true; break; }
             }
-            SetFocus(focus);
+            if (!keep) SetFocus(focus);
             // What was pressed is active until the button comes up.
             ClearPressed();
             foreach (var (id, gen) in _path)
@@ -1293,6 +1302,11 @@ public sealed partial class SignalWindow : IDisposable
     bool OnMouseUp(in MouseUpEvent u)
     {
         _mouse = u.Position;
+        if (u.Button == _downButton)
+        {
+            _downButton = NoButton;
+            Released(u);
+        }
         if (u.Button == MouseButton.Left) ClearPressed();
         if (u.Button == MouseButton.Left && (BarMouseUp() || DndMouseUp(u) || DragMouseUp(u)))
         {
@@ -1321,6 +1335,19 @@ public sealed partial class SignalWindow : IDisposable
             }
         }
         return _path.Count > 0;
+    }
+
+    /// <summary>
+    /// The button that pressed comes up: the nodes the press went through hear it, innermost first, wherever the
+    /// pointer is now. One disabled since still hears it, so a drag it began can end.
+    /// </summary>
+    void Released(in MouseUpEvent u)
+    {
+        for (int i = _downPath.Count - 1; i >= 0; i--)
+        {
+            var n = At(_downPath, i);
+            if (n.IsAlive && _store.MouseUpHandler(n.Id) is { } up) { _handlerNode = n; up(u); }
+        }
     }
 
     /// <summary>End a drag selecting text in a field or selectable text.</summary>

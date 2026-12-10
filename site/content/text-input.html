@@ -61,6 +61,14 @@
 
 <p>Typing in it allocates nothing. Read <code>node.Text</code> when the whole string is finally needed, on submit for instance.</p>
 
+<h3>Asking before an edit</h3>
+
+<p><code>field.FilterEdits(…)</code> is asked before each edit is made, with the field's text, the range the edit replaces, what it would insert and where it came from (<code>EditSource</code>: typing, erasing, cut, paste, an input method's composition, assistive technology, undo or redo). Returning false refuses it: nothing changes, and a refused undo stays undoable. Filters add up, and each must accept. <code>field.OnTextChange(…)</code> is told the text after each edit, as a span, as the <code>changed</code> argument is.</p>
+
+<snippet name="field-filter"/>
+
+<p>The number field and <code>Input</code> of <a href="components.html">the headless primitives</a> are built on these: a change their <code>OnChange</code> cancels is an edit refused.</p>
+
 <h3>Colours</h3>
 
 <p>A field's background, borders, selection, caret and placeholder colours come from its theme, through <code>TextFieldColors.FromTheme</code>: a raised surface, a strong border, the focus colour when focused. They follow the theme when it changes, a theme provided to the field's part of the tree included. A background or border the app sets on the field stays when the theme changes. To fix the colours instead, pass a <code>TextFieldColors</code>:</p>

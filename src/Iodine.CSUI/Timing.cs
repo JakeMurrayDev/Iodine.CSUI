@@ -488,6 +488,18 @@ public static partial class UI
         return timer.Handle;
     }
 
+    /// <summary>
+    /// A timer to start, stop and start again as often as needed, as a press-and-hold repeat is: made once, it allocates
+    /// nothing per start. <paramref name="tick"/> runs as if inside the owner it was made in, and the timer stops for good
+    /// when that owner is disposed.
+    /// </summary>
+    public static Ticker Ticker(Action tick)
+    {
+        var ticker = new Ticker(Graph.Current.CurrentOwnerHandle, tick);
+        if (ticker.Owner.Id != 0) Reactive.OnCleanup(ticker, static t => ((Ticker)t).Dispose());
+        return ticker;
+    }
+
     /// <summary>A timer made inside an owner: it runs as if inside it, and goes when it does.</summary>
     sealed class OwnedTimer(Owner owner, Action action)
     {
@@ -589,5 +601,55 @@ public static partial class UI
         r.Load(fetch);
         if (Graph.Current.CurrentOwner != 0) Reactive.OnCleanup(r, static s => ((Resource<T>)s).Dispose());
         return r;
+    }
+}
+
+/// <summary>
+/// A timer started and stopped as often as needed, without allocating; made by <see cref="UI.Ticker"/>. It runs its tick
+/// once after a delay, and then, if given a period, every period until stopped.
+/// </summary>
+public sealed class Ticker
+{
+    readonly Action _tick, _run;
+    readonly Dispatcher _dispatcher = Dispatcher.Current;
+    internal readonly Owner Owner;
+    TimerHandle _handle;
+    bool _disposed;
+
+    internal Ticker(Owner owner, Action tick)
+    {
+        Owner = owner;
+        _tick = tick;
+        _run = Run;
+    }
+
+    /// <summary>Whether it is waiting to tick.</summary>
+    public bool IsRunning => _handle.IsActive;
+
+    /// <summary>
+    /// Start it over: tick after <paramref name="delay"/>, then every <paramref name="period"/> if that is above zero.
+    /// One already waiting is stopped first. A ticker whose owner is gone stays stopped.
+    /// </summary>
+    public void Start(TimeSpan delay, TimeSpan period = default)
+    {
+        _handle.Cancel();
+        if (_disposed) return;
+        long ticks = period > TimeSpan.Zero ? Math.Max(1, Dispatcher.Ticks(period)) : 0;
+        _handle = _dispatcher.Schedule(_dispatcher.Now + Math.Max(0, Dispatcher.Ticks(delay)), ticks, _run);
+    }
+
+    /// <summary>Stop it; <see cref="Start"/> starts it again.</summary>
+    public void Stop() => _handle.Cancel();
+
+    internal void Dispose()
+    {
+        _disposed = true;
+        _handle.Cancel();
+    }
+
+    void Run()
+    {
+        if (Owner.Id == 0) _tick();
+        else Graph.Current.RunAs(Owner, static a => a(), _tick);
     }
 }

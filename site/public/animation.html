@@ -98,6 +98,8 @@
 <span class="c">// …</span>
 <span class="k">if</span> (autosave.<span class="m">IsActive</span>) autosave.<span class="f">Cancel</span>();   <span class="c">// cancelling twice, or a stale copy, does nothing</span></code></pre></div>
 
+<p>A timer started and stopped over and over, as a held button's repeat is, is a <code>Ticker</code>: made once with <code>UI.Ticker(action)</code>, then <code>Start(delay, period)</code> and <code>Stop()</code> as often as needed. Starting it again moves its next tick, and allocates nothing. It belongs to its owner as the others do.</p>
+
 <p>A timer's action runs in a batch, like an input handler: an action that sets several signals updates the screen once.</p>
 
 <h2 id="work-from-other-threads">Work from other threads<a class="anchor" href="#work-from-other-threads"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>

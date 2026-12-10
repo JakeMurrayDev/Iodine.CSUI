@@ -232,6 +232,83 @@ static class Primitives_
         #endregion
     }
 
+    static Node UseInput(Signal<string> name)
+    {
+        #region input
+        var input = new Input(name)                    // typing sets name; setting name rewrites the field
+        {
+            OnChange = (text, ref details) =>
+            {
+                if (text.Length > 40) details.Cancel();    // refused: the edit never happens
+            },
+        };
+        return input.Root(TextField().W(200).Label("Name"));
+        #endregion
+    }
+
+    static Node UseNumberField(Signal<double?> quantity)
+    {
+        #region number-field
+        var qty = new NumberField(quantity)
+        {
+            Min = 1,
+            Max = 99,
+            OnCommit = (value, in details) => Save(),   // left, stepped, or a hold let go
+        };
+        return qty.Root(Div().FlexRow().Children(
+            qty.Decrement(Div().W(24).Child(Text("−"))),     // held, it repeats
+            qty.Input(TextField().W(48).Label("Quantity")),
+            qty.Increment(Div().W(24).Child(Text("+")))));
+        #endregion
+    }
+
+    static Node UsePrice()
+    {
+        #region number-format
+        var price = new NumberField(1250)
+        {
+            Format = new NumberFormat { Style = NumberStyle.Currency, Currency = "€" },
+            Step = 50,
+            AllowWheelScrub = true,
+        };
+        return price.Root(Div().FlexRow().Gap(8).Children(
+            price.ScrubArea(Div().Child(Text("Price"))),     // drag across the label to step
+            price.Input(TextField().W(100))));
+        #endregion
+    }
+
+    static Node UseSlider(Rgba accent)
+    {
+        #region slider
+        var volume = new Slider(40) { Step = 5 };
+        return volume.Root(Div().W(200).Child(
+            volume.Control(Div().H(20).Child(                 // presses and drags land here
+                volume.Track(Div().H(4).Bg(t => t.Border).Children(
+                    volume.Indicator(Div().H(4).Bg(accent)),
+                    volume.Thumb(Div().Top(-6).W(16).H(16).Rounded(8).Bg(accent).Label("Volume")
+                        .When(NodeStates.Dragging, s => s.Bg(t => t.Accent)))))))));
+        #endregion
+    }
+
+    static Node UseRange(Rgba accent)
+    {
+        #region range
+        var price = new Slider(20, 80)
+        {
+            MinStepsBetweenValues = 5,
+            Collision = ThumbCollision.Push,               // or Swap, or None
+            OnCommit = (values, in details) => Save(),     // values: a ReadOnlySpan<double>
+        };
+        Node Thumb(string label) =>
+            price.Thumb(Div().Top(-6).W(16).H(16).Rounded(8).Bg(accent).Label(label));
+        return price.Root(Div().W(200).Child(
+            price.Control(Div().H(20).Child(
+                price.Track(Div().H(4).Bg(t => t.Border).Children(
+                    price.Indicator(Div().H(4).Bg(accent)),           // between the thumbs
+                    Thumb("Minimum price"), Thumb("Maximum price")))))));
+        #endregion
+    }
+
     static void UseTypeahead(string[] fruit, Signal<int> highlighted)
     {
         #region typeahead

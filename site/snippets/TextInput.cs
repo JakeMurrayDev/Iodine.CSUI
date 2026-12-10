@@ -85,6 +85,19 @@ static class Fields
         #endregion
     }
 
+    static Node Filtered(Signal<string> code)
+    {
+        #region field-filter
+        return TextField(code).W(120)
+            .FilterEdits((text, start, end, insert, source) =>
+                insert.IndexOfAnyExcept("0123456789abcdefABCDEF") < 0   // hex digits only
+                && text.Length - (end - start) + insert.Length <= 6)    // at most six
+            .OnTextChange(chars => { if (chars.Length == 6) Submit(); });
+        #endregion
+    }
+
+    static void Submit() { }
+
     static Node Colours(Signal<string> query)
     {
         #region field-colours

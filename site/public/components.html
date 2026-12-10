@@ -346,6 +346,90 @@ tabs.<span class="f">Panel</span>(root, <span class="s">"activity"</span>, () =&
     bar.<span class="f">Input</span>(<span class="f">TextField</span>(zoom).<span class="f">W</span>(<span class="n">60</span>).<span class="f">Label</span>(<span class="s">"Zoom"</span>))));      <span class="c">// arrows leave it at either end</span></code></pre></div>
 
 <p>A toggle group given the toolbar joins it: its toggles become toolbar controls in the same sequence, and a disabled toggle is passed over. A text field keeps the arrow keys for its caret until the caret is at the end the key points past, with nothing selected, or the field is empty; then the key moves on through the toolbar. Arriving selects all its text, so the first arrow ends the selection. A field does this through <code>field.PassKeys(…)</code>, which any text field can use to leave keys to the nodes around it.</p>
+
+<h2 id="text-input">Text input<a class="anchor" href="#text-input"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p><code>Input</code> makes a text field's text a signal: typing sets it, and setting it rewrites the field. Give it your signal, or read <code>Value</code>.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> input = <span class="k">new</span> <span class="t">Input</span>(name)                    <span class="c">// typing sets name; setting name rewrites the field</span>
+{
+    <span class="m">OnChange</span> = (text, <span class="k">ref</span> details) =&gt;
+    {
+        <span class="k">if</span> (text.<span class="m">Length</span> &gt; <span class="n">40</span>) details.<span class="f">Cancel</span>();    <span class="c">// refused: the edit never happens</span>
+    },
+};
+<span class="k">return</span> input.<span class="f">Root</span>(<span class="f">TextField</span>().<span class="f">W</span>(<span class="n">200</span>).<span class="f">Label</span>(<span class="s">"Name"</span>));</code></pre></div>
+
+<p><code>OnChange</code> is asked before each edit is made, with the text the edit would leave and why: <code>InputChange</code>, <code>InputPaste</code>, or <code>InputClear</code> when it would leave nothing. A cancel refuses the edit, so the field never shows text its value doesn't hold, and undo has nothing to take back. Assistive technology's edits are asked too, with no pointer kind.</p>
+
+<h2 id="number-fields">Number fields<a class="anchor" href="#number-fields"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>A number field is a text field for a <code>double?</code>, null while it is empty, with buttons that step it, the arrow keys, an optional wheel, and an area that steps it as the pointer drags across.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> qty = <span class="k">new</span> <span class="t">NumberField</span>(quantity)
+{
+    <span class="m">Min</span> = <span class="n">1</span>,
+    <span class="m">Max</span> = <span class="n">99</span>,
+    <span class="m">OnCommit</span> = (value, <span class="k">in</span> details) =&gt; <span class="f">Save</span>(),   <span class="c">// left, stepped, or a hold let go</span>
+};
+<span class="k">return</span> qty.<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">FlexRow</span>().<span class="f">Children</span>(
+    qty.<span class="f">Decrement</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">24</span>).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"−"</span>))),     <span class="c">// held, it repeats</span>
+    qty.<span class="f">Input</span>(<span class="f">TextField</span>().<span class="f">W</span>(<span class="n">48</span>).<span class="f">Label</span>(<span class="s">"Quantity"</span>)),
+    qty.<span class="f">Increment</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">24</span>).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"+"</span>)))));</code></pre></div>
+
+<ul>
+<li><b>Typing.</b> The field takes only what could be part of a number in its format: digits of any script, the decimal and group separators, one sign, the percent or currency symbol. A paste that doesn't read as a number is refused. While the field has focus the text stays as typed, so "1." isn't turned into "1", and the value follows it whenever it reads as a number. Leaving the field rounds it (if the format does), clamps it to the range and writes it in the format.</li>
+<li><b>Keys.</b> <kbd>Up</kbd> and <kbd>Down</kbd> step by <code>Step</code>; with <kbd>Shift</kbd> by <code>LargeStep</code>, with <kbd>Alt</kbd> by <code>SmallStep</code>. <kbd>Home</kbd> and <kbd>End</kbd> go to <code>Min</code> and <code>Max</code> when they are set.</li>
+<li><b>Buttons.</b> <code>Increment</code> and <code>Decrement</code> step once on a click. Held, they step at once, again after 400 ms, then every 60 ms until let go, pausing while the pointer is off the button; a touch waits 50 ms before its first step. They don't take focus: the caret stays in the field, at the end. Each is disabled at its end of the range.</li>
+<li><b>Snapping.</b> With <code>SnapOnStep</code> a step lands on a multiple of the step counted from <code>Min</code>: from 2.5, up goes to 3 and down to 2.</li>
+<li><b>Commits.</b> <code>OnChange</code> hears every change, typing included; <code>OnCommit</code> hears the value an interaction settled on: when the field is left, after a key's or a click's step, and when a hold or a scrub is let go.</li>
+</ul>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> price = <span class="k">new</span> <span class="t">NumberField</span>(<span class="n">1250</span>)
+{
+    <span class="m">Format</span> = <span class="k">new</span> <span class="t">NumberFormat</span> { <span class="m">Style</span> = <span class="t">NumberStyle</span>.<span class="m">Currency</span>, <span class="m">Currency</span> = <span class="s">"€"</span> },
+    <span class="m">Step</span> = <span class="n">50</span>,
+    <span class="m">AllowWheelScrub</span> = <span class="k">true</span>,
+};
+<span class="k">return</span> price.<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">FlexRow</span>().<span class="f">Gap</span>(<span class="n">8</span>).<span class="f">Children</span>(
+    price.<span class="f">ScrubArea</span>(<span class="f">Div</span>().<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Price"</span>))),     <span class="c">// drag across the label to step</span>
+    price.<span class="f">Input</span>(<span class="f">TextField</span>().<span class="f">W</span>(<span class="n">100</span>))));</code></pre></div>
+
+<p><code>NumberFormat</code> writes decimals, percentages (the value 0.25 reads "25%") and currency in a culture, with fraction digits and grouping; it formats into a span, so a step allocates nothing. Its parser reads digits of any script, full-width and Arabic separators, and a sign at either end. Where cultures can't be looked up, as in an app built with invariant globalization, <code>Symbols</code> takes a <code>NumberFormatInfo</code> the app fills in.</p>
+
+<p><code>ScrubArea</code> moves the value a step for each pixel the pointer drags across it, once it has moved <code>pixelSensitivity</code> pixels (2 unless told), and holds <code>Dragging</code> while it does. <code>AllowWheelScrub</code> steps with the wheel while the field has focus; a trackpad steps once per 16 pixels.</p>
+
+<h2 id="sliders">Sliders<a class="anchor" href="#sliders"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>A slider picks a value, or several, along a track. Its parts are the root, a control that takes presses and drags, the track inside it, an indicator, and a thumb for each value.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> volume = <span class="k">new</span> <span class="t">Slider</span>(<span class="n">40</span>) { <span class="m">Step</span> = <span class="n">5</span> };
+<span class="k">return</span> volume.<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">200</span>).<span class="f">Child</span>(
+    volume.<span class="f">Control</span>(<span class="f">Div</span>().<span class="f">H</span>(<span class="n">20</span>).<span class="f">Child</span>(                 <span class="c">// presses and drags land here</span>
+        volume.<span class="f">Track</span>(<span class="f">Div</span>().<span class="f">H</span>(<span class="n">4</span>).<span class="f">Bg</span>(t =&gt; t.<span class="m">Border</span>).<span class="f">Children</span>(
+            volume.<span class="f">Indicator</span>(<span class="f">Div</span>().<span class="f">H</span>(<span class="n">4</span>).<span class="f">Bg</span>(accent)),
+            volume.<span class="f">Thumb</span>(<span class="f">Div</span>().<span class="f">Top</span>(-<span class="n">6</span>).<span class="f">W</span>(<span class="n">16</span>).<span class="f">H</span>(<span class="n">16</span>).<span class="f">Rounded</span>(<span class="n">8</span>).<span class="f">Bg</span>(accent).<span class="f">Label</span>(<span class="s">"Volume"</span>)
+                .<span class="f">When</span>(<span class="t">NodeStates</span>.<span class="m">Dragging</span>, s =&gt; s.<span class="f">Bg</span>(t =&gt; t.<span class="m">Accent</span>)))))))));</code></pre></div>
+
+<p>Pressing the track moves the nearest thumb to the press and drags it; pressing a thumb drags it from where it was taken, so it doesn't jump. <kbd>Left</kbd>/<kbd>Down</kbd> and <kbd>Right</kbd>/<kbd>Up</kbd> step by <code>Step</code>, with <kbd>Shift</kbd> or <kbd>Page Up</kbd> and <kbd>Page Down</kbd> by <code>LargeStep</code>; <kbd>Home</kbd> and <kbd>End</kbd> go to the ends. A right-to-left layout mirrors a horizontal slider, and a vertical one (<code>Orientation</code>) runs bottom to top. Each thumb is a <kbd>Tab</kbd> stop and a slider to a screen reader, with its value and range; while one is dragged the parts hold <code>Dragging</code>.</p>
+
+<p>The thumbs and the indicator are placed absolutely in the track, along its axis; the other axis is yours. A thumb is moved by a translation, which needs no layout, centred on its value or, with <code>ThumbAlignment.Edge</code>, kept inside the track. <code>ValueText()</code> makes a text of the values in the slider's <code>Format</code>.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> price = <span class="k">new</span> <span class="t">Slider</span>(<span class="n">20</span>, <span class="n">80</span>)
+{
+    <span class="m">MinStepsBetweenValues</span> = <span class="n">5</span>,
+    <span class="m">Collision</span> = <span class="t">ThumbCollision</span>.<span class="m">Push</span>,               <span class="c">// or Swap, or None</span>
+    <span class="m">OnCommit</span> = (values, <span class="k">in</span> details) =&gt; <span class="f">Save</span>(),     <span class="c">// values: a ReadOnlySpan&lt;double&gt;</span>
+};
+<span class="t">Node</span> <span class="f">Thumb</span>(<span class="k">string</span> label) =&gt;
+    price.<span class="f">Thumb</span>(<span class="f">Div</span>().<span class="f">Top</span>(-<span class="n">6</span>).<span class="f">W</span>(<span class="n">16</span>).<span class="f">H</span>(<span class="n">16</span>).<span class="f">Rounded</span>(<span class="n">8</span>).<span class="f">Bg</span>(accent).<span class="f">Label</span>(label));
+<span class="k">return</span> price.<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">200</span>).<span class="f">Child</span>(
+    price.<span class="f">Control</span>(<span class="f">Div</span>().<span class="f">H</span>(<span class="n">20</span>).<span class="f">Child</span>(
+        price.<span class="f">Track</span>(<span class="f">Div</span>().<span class="f">H</span>(<span class="n">4</span>).<span class="f">Bg</span>(t =&gt; t.<span class="m">Border</span>).<span class="f">Children</span>(
+            price.<span class="f">Indicator</span>(<span class="f">Div</span>().<span class="f">H</span>(<span class="n">4</span>).<span class="f">Bg</span>(accent)),           <span class="c">// between the thumbs</span>
+            <span class="f">Thumb</span>(<span class="s">"Minimum price"</span>), <span class="f">Thumb</span>(<span class="s">"Maximum price"</span>)))))));</code></pre></div>
+
+<p>Several values make a range: one thumb each, in order, each value its own signal. <code>OnChange</code> and <code>OnCommit</code> get the values as a <code>ReadOnlySpan&lt;double&gt;</code>, so a drag allocates nothing. The values stay <code>MinStepsBetweenValues</code> steps apart. A thumb dragged into another pushes it along (<code>Push</code>), passes it and takes over its value (<code>Swap</code>, focus following), or stops at it (<code>None</code>); with the keys a thumb stops at its neighbours.</p>
     </article>
     <nav class="pager" aria-label="Previous and next page">
       <a class="prev" href="services.html" rel="prev"><span class="pager-label">Previous</span><span class="pager-title">Services</span></a>
@@ -376,6 +460,9 @@ tabs.<span class="f">Panel</span>(root, <span class="s">"activity"</span>, () =&
       <li><a href="#accordions">Accordions</a></li>
       <li><a href="#tabs">Tabs</a></li>
       <li><a href="#toolbars">Toolbars</a></li>
+      <li><a href="#text-input">Text input</a></li>
+      <li><a href="#number-fields">Number fields</a></li>
+      <li><a href="#sliders">Sliders</a></li>
       </ul>
     </nav>
   </aside>

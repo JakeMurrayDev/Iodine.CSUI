@@ -206,6 +206,78 @@ static class ComponentsBench
 
         TestWindow.Run(() =>
         {
+            var input = new Input("") { OnChange = (text, ref details) => { if (text.Length > 1000) details.Cancel(); } };
+            Node field = default;
+            using var w = new TestWindow(() => Div().SizeFull().Child(field = input.Root(TextField().W(200).H(24))));
+            w.Click(field);
+            int k = 0;
+            Action type = () => { if (k++ % 2 == 0) w.Type("7"); else w.Key(Key.Backspace); };
+            WarmFor(type, TimeSpan.FromSeconds(1));
+            Add("a character typed into an input, or erased", Micro.Time(type, 4000),
+                "asked with the text it would leave (a string), the signal set with it, frame");
+        });
+
+        TestWindow.Run(() =>
+        {
+            var number = new NumberField(50.0) { Min = 0, Max = 1e9 };
+            Node input = default, up = default;
+            using var w = new TestWindow(() => Div().SizeFull().Child(number.Root(Div().FlexRow().Gap(4).Children(
+                number.Decrement(Div().W(24).H(24)),
+                input = number.Input(TextField().W(120).H(24)),
+                up = number.Increment(Div().W(24).H(24))))));
+            w.Click(input);
+            int k = 0;
+            Action arrow = () => w.Key(k++ % 2 == 0 ? Key.Up : Key.Down);
+            WarmFor(arrow, TimeSpan.FromSeconds(1));
+            Add("arrow key steps a number field", Micro.Time(arrow, 4000), "asked, set, formatted into the field in place, committed, frame");
+            Action type = () => { if (k++ % 2 == 0) w.Type("7"); else w.Key(Key.Backspace); };
+            WarmFor(type, TimeSpan.FromSeconds(1));
+            Add("a digit typed into a number field, or erased", Micro.Time(type, 4000), "edit filtered, the text read as a number, set, frame");
+            w.Press(up);
+            w.Advance(TimeSpan.FromMilliseconds(420));
+            Action repeat = () => w.Advance(TimeSpan.FromMilliseconds(60));
+            WarmFor(repeat, TimeSpan.FromSeconds(1));
+            Add("a held stepper repeats (60 ms)", Micro.Time(repeat, 2000), "one step and the frames of 60 ms: 4 at 1/60 s");
+            w.Release();
+        });
+
+        TestWindow.Run(() =>
+        {
+            var one = new Slider(50);
+            var range = new Slider(20, 40);
+            Node control = default, rangeControl = default, thumb = default;
+            Node Track(Slider s, out Node made, params Node[] thumbs)
+            {
+                Node c = default;
+                var root = s.Root(Div().P(10).Child(c = s.Control(Div().W(200).H(20).Child(
+                    s.Track(Div().W(200).H(20).Children([s.Indicator(Div().H(4)), .. thumbs]))))));
+                made = c;
+                return root;
+            }
+            using var w = new TestWindow(() => Div().SizeFull().FlexCol().Children(
+                Track(one, out control, thumb = one.Thumb(Div().W(20).H(20))),
+                Track(range, out rangeControl, range.Thumb(Div().W(20).H(20)), range.Thumb(Div().W(20).H(20)))));
+            var at = control.WindowPosition;
+            w.Press(new Point(at.X + 100, at.Y + 10));
+            int k = 0;
+            Action drag = () => w.Hover(new Point(at.X + 20 + (k++ % 16) * 10, at.Y + 10));
+            WarmFor(drag, TimeSpan.FromSeconds(1));
+            Add("a slider's thumb dragged", Micro.Time(drag, 4000), "asked, set, thumb translated, indicator resized (a layout), frame");
+            w.Release();
+            thumb.Focus();
+            Action key = () => w.Key(k++ % 2 == 0 ? Key.Right : Key.Left);
+            WarmFor(key, TimeSpan.FromSeconds(1));
+            Add("arrow key steps a slider", Micro.Time(key, 4000), "");
+            var from = rangeControl.WindowPosition;
+            w.Press(new Point(from.X + 40, from.Y + 10));
+            Action push = () => w.Hover(new Point(from.X + 40 + (k++ % 16) * 8, from.Y + 10));
+            WarmFor(push, TimeSpan.FromSeconds(1));
+            Add("a range slider's thumb dragged, pushing the other", Micro.Time(push, 4000), "two values set in one batch");
+            w.Release();
+        });
+
+        TestWindow.Run(() =>
+        {
             var open = Signal(false);
             using var w = new TestWindow(() =>
             {

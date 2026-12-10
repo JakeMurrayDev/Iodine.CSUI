@@ -88,13 +88,17 @@ public enum ChangeReason : byte
 /// </summary>
 public struct ChangeDetails : IEquatable<ChangeDetails>
 {
-    public ChangeDetails(ChangeReason reason, PointerKind? pointer = null, Modifiers modifiers = Modifiers.None, Node trigger = default)
+    public ChangeDetails(ChangeReason reason, PointerKind? pointer = null, Modifiers modifiers = Modifiers.None, Node trigger = default,
+        int direction = 0)
     {
         Reason = reason;
         Pointer = pointer;
         Modifiers = modifiers;
         Trigger = trigger;
+        _direction = (sbyte)Math.Sign(direction);
     }
+
+    readonly sbyte _direction;
 
     /// <summary>Details for a change a click caused: its pointer (or the keyboard) and modifier keys.</summary>
     public static ChangeDetails From(in ClickEvent click, ChangeReason reason = ChangeReason.None, Node trigger = default) =>
@@ -116,6 +120,12 @@ public struct ChangeDetails : IEquatable<ChangeDetails>
     /// <summary>The part that started it, such as the trigger of a popup that opened; <c>default</c> when none.</summary>
     public readonly Node Trigger { get; }
 
+    /// <summary>
+    /// For a change by a step (an arrow key, a stepper button, the wheel, a scrub): 1 for up, -1 for down. 0 for any other
+    /// change, a value typed or set to an end.
+    /// </summary>
+    public readonly int Direction => _direction;
+
     /// <summary>Whether a handler refused the change.</summary>
     public bool IsCanceled { readonly get; private set; }
 
@@ -132,10 +142,10 @@ public struct ChangeDetails : IEquatable<ChangeDetails>
     public void AllowPropagation() => IsPropagationAllowed = true;
 
     public readonly bool Equals(ChangeDetails o) =>
-        Reason == o.Reason && Pointer == o.Pointer && Modifiers == o.Modifiers && Trigger == o.Trigger
+        Reason == o.Reason && Pointer == o.Pointer && Modifiers == o.Modifiers && Trigger == o.Trigger && _direction == o._direction
         && IsCanceled == o.IsCanceled && IsPropagationAllowed == o.IsPropagationAllowed;
     public override readonly bool Equals(object? obj) => obj is ChangeDetails o && Equals(o);
-    public override readonly int GetHashCode() => HashCode.Combine(Reason, Pointer, Modifiers, Trigger, IsCanceled, IsPropagationAllowed);
+    public override readonly int GetHashCode() => HashCode.Combine(Reason, Pointer, Modifiers, Trigger, _direction, IsCanceled, IsPropagationAllowed);
     public static bool operator ==(ChangeDetails a, ChangeDetails b) => a.Equals(b);
     public static bool operator !=(ChangeDetails a, ChangeDetails b) => !a.Equals(b);
 }
@@ -144,4 +154,10 @@ public struct ChangeDetails : IEquatable<ChangeDetails>
 /// Told of a change a primitive is about to make, before it makes it: <paramref name="value"/> is the value it would
 /// take. Call <see cref="ChangeDetails.Cancel"/> on <paramref name="details"/> to refuse it.
 /// </summary>
-public delegate void ChangeHandler<T>(T value, ref ChangeDetails details);
+public delegate void ChangeHandler<T>(T value, ref ChangeDetails details) where T : allows ref struct;
+
+/// <summary>
+/// Told of a value a primitive settled on, once an interaction ends (a drag released, a field left, a key's step taken):
+/// the moment to save or send it, where <see cref="ChangeHandler{T}"/> hears every value on the way. It cannot be refused.
+/// </summary>
+public delegate void CommitHandler<T>(T value, in ChangeDetails details) where T : allows ref struct;

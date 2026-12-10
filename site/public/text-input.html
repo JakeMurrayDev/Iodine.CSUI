@@ -148,6 +148,18 @@
 
 <p>Typing in it allocates nothing. Read <code>node.Text</code> when the whole string is finally needed, on submit for instance.</p>
 
+<h3 id="asking-before-an-edit">Asking before an edit<a class="anchor" href="#asking-before-an-edit"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p><code>field.FilterEdits(…)</code> is asked before each edit is made, with the field's text, the range the edit replaces, what it would insert and where it came from (<code>EditSource</code>: typing, erasing, cut, paste, an input method's composition, assistive technology, undo or redo). Returning false refuses it: nothing changes, and a refused undo stays undoable. Filters add up, and each must accept. <code>field.OnTextChange(…)</code> is told the text after each edit, as a span, as the <code>changed</code> argument is.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">TextField</span>(code).<span class="f">W</span>(<span class="n">120</span>)
+    .<span class="f">FilterEdits</span>((text, start, end, insert, source) =&gt;
+        insert.<span class="f">IndexOfAnyExcept</span>(<span class="s">"0123456789abcdefABCDEF"</span>) &lt; <span class="n">0</span>   <span class="c">// hex digits only</span>
+        &amp;&amp; text.<span class="m">Length</span> - (end - start) + insert.<span class="m">Length</span> &lt;= <span class="n">6</span>)    <span class="c">// at most six</span>
+    .<span class="f">OnTextChange</span>(chars =&gt; { <span class="k">if</span> (chars.<span class="m">Length</span> == <span class="n">6</span>) <span class="f">Submit</span>(); });</code></pre></div>
+
+<p>The number field and <code>Input</code> of <a href="components.html">the headless primitives</a> are built on these: a change their <code>OnChange</code> cancels is an edit refused.</p>
+
 <h3 id="colours">Colours<a class="anchor" href="#colours"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
 
 <p>A field's background, borders, selection, caret and placeholder colours come from its theme, through <code>TextFieldColors.FromTheme</code>: a raised surface, a strong border, the focus colour when focused. They follow the theme when it changes, a theme provided to the field's part of the tree included. A background or border the app sets on the field stays when the theme changes. To fix the colours instead, pass a <code>TextFieldColors</code>:</p>
@@ -378,6 +390,7 @@ doc.<span class="m">Formatting</span>.<span class="f">SetText</span>(<span class
       <li class="sub"><a href="#selectable-text">Selectable text</a></li>
       <li><a href="#text-fields">Text fields</a></li>
       <li class="sub"><a href="#without-a-string-per-keystroke">Without a string per keystroke</a></li>
+      <li class="sub"><a href="#asking-before-an-edit">Asking before an edit</a></li>
       <li class="sub"><a href="#colours">Colours</a></li>
       <li class="sub"><a href="#selection">Selection</a></li>
       <li class="sub"><a href="#rich-text">Rich text</a></li>

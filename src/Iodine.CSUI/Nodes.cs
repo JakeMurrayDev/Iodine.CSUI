@@ -89,6 +89,20 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     public Node OnHover(Action<bool> handler) { Store.SetHover(this, handler); return this; }
 
     /// <summary>
+    /// Called when the button that pressed the node, or a node inside it, comes up, wherever the pointer is then:
+    /// the end of a press or a drag that began here (see <see cref="OnMouseMove"/>). Pressed nodes hear it
+    /// innermost first, before any click. Handlers add up, the last added running first.
+    /// </summary>
+    public Node OnMouseUp(Action<MouseUpEvent> handler) { Store.SetMouseUp(this, handler); return this; }
+
+    /// <summary>
+    /// Called for the wheel or trackpad over the node, innermost first and before the node scrolls (if it is a scroll
+    /// view). Return true to take it; false lets it go on to the node's own scrolling and the nodes around it. Handlers
+    /// add up: the one added last hears it first, and returning true stops the others.
+    /// </summary>
+    public Node OnWheel(Func<ScrollWheelEvent, bool> handler) { Store.SetWheel(this, handler); return this; }
+
+    /// <summary>
     /// Called when the pointer moves over the node, and wherever it moves while a press that began on the
     /// node is held (the node captures the pointer until the button is released). Handlers add up, the last
     /// added running first.
@@ -133,7 +147,7 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
         return this;
     }
 
-    static Func<T, bool> Before<T>(Func<T, bool> later, Func<T, bool>? earlier) =>
+    internal static Func<T, bool> Before<T>(Func<T, bool> later, Func<T, bool>? earlier) =>
         earlier is null ? later : e => later(e) || earlier(e);
 
     /// <summary>
@@ -141,6 +155,17 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// handler is focusable already; false keeps it out of focus and Tab, whenever its handler comes.
     /// </summary>
     public Node Focusable(bool focusable = true) { Store.SetFocusable(this, focusable); return this; }
+
+    /// <summary>
+    /// Have a press on the node, or on a node inside it that cannot take focus, leave focus where it is, instead of
+    /// moving it to nothing: a number field's stepper buttons keep the caret in their field.
+    /// </summary>
+    public Node KeepsFocus(bool keeps = true)
+    {
+        if (keeps) Store.GainFlag(this, UiFlags.KeepsFocus);   // a press must find it: it is hit tested from now on
+        else Store.SetFlag(this, UiFlags.KeepsFocus, false);
+        return this;
+    }
 
     /// <summary>
     /// Whether Tab and Shift+Tab stop at the node (they do at every focusable node unless told otherwise). An item of
@@ -329,6 +354,7 @@ internal enum UiFlags : uint
     NotTabStop = 1 << 28,   // focusable, but Tab passes it by (an item of a group the arrow keys move through)
     FocusableDisabled = 1 << 29, // keeps focus and its Tab stop while disabled, taking no clicks or keys
     NoEnterActivation = 1 << 30, // Space clicks it, Enter does not (a check box, a radio button)
+    KeepsFocus = 1u << 31,  // pressing it leaves focus where it is (a number field's stepper buttons)
     Handlers = Click | MouseDown | Hover | Input | Draggable | DropTarget,
 }
 
@@ -471,6 +497,9 @@ internal sealed partial class UiStore : ILeafMeasure
     char[] _scratch = new char[256];
     int _scratchLength;
     readonly Dictionary<int, Action<MouseDownEvent>> _mouseDown = new();
+    // Few nodes listen for the release or the wheel: tables made with the first, kept under the Input flag.
+    Dictionary<int, Action<MouseUpEvent>>? _mouseUp;
+    Dictionary<int, Func<ScrollWheelEvent, bool>>? _wheel;
     readonly Dictionary<int, Action<bool>> _hover = new();
     readonly Dictionary<int, InputHandlers> _input = new();
     readonly Dictionary<int, ChildPlan> _plans = new();
@@ -692,7 +721,12 @@ internal sealed partial class UiStore : ILeafMeasure
             if ((f & UiFlags.Click) != 0) Clicks[id] = null;
             if ((f & UiFlags.MouseDown) != 0) _mouseDown.Remove(id);
             if ((f & UiFlags.Hover) != 0) _hover.Remove(id);
-            if ((f & UiFlags.Input) != 0) _input.Remove(id);
+            if ((f & UiFlags.Input) != 0)
+            {
+                _input.Remove(id);
+                _mouseUp?.Remove(id);
+                _wheel?.Remove(id);
+            }
             if ((f & UiFlags.Editor) != 0) _editors.Remove(id);
             if ((f & UiFlags.Selectable) != 0) _selections.Remove(id);
             if ((f & UiFlags.Plan) != 0) _plans.Remove(id);
@@ -1540,6 +1574,28 @@ internal sealed partial class UiStore : ILeafMeasure
         GainHandler(id, UiFlags.MouseDown);
     }
 
+    internal void SetMouseUp(Node n, Action<MouseUpEvent> handler)
+    {
+        int id = Check(n);
+        var table = _mouseUp ??= new();
+        table[id] = table.TryGetValue(id, out var earlier) ? handler + earlier : handler;
+        GainHandler(id, UiFlags.Input);
+    }
+
+    internal Action<MouseUpEvent>? MouseUpHandler(int id) =>
+        _mouseUp is { Count: > 0 } table && (Ui[id].Flags & UiFlags.Input) != 0 && table.TryGetValue(id, out var h) ? h : null;
+
+    internal void SetWheel(Node n, Func<ScrollWheelEvent, bool> handler)
+    {
+        int id = Check(n);
+        var table = _wheel ??= new();
+        table[id] = table.TryGetValue(id, out var earlier) ? Node.Before(handler, earlier) : handler;
+        GainHandler(id, UiFlags.Input);
+    }
+
+    internal Func<ScrollWheelEvent, bool>? WheelHandler(int id) =>
+        _wheel is { Count: > 0 } table && (Ui[id].Flags & UiFlags.Input) != 0 && table.TryGetValue(id, out var h) ? h : null;
+
     internal void SetHover(Node n, Action<bool> handler)
     {
         int id = Check(n);
@@ -1556,6 +1612,8 @@ internal sealed partial class UiStore : ILeafMeasure
 
     internal ref InputHandlers InputOf(int id) =>
         ref (Ui[id].Flags & UiFlags.Input) != 0 ? ref CollectionsMarshal.GetValueRefOrNullRef(_input, id) : ref Unsafe.NullRef<InputHandlers>();
+
+    internal void GainFlag(Node n, UiFlags flag) => GainHandler(Check(n), flag);
 
     internal void SetFlag(Node n, UiFlags flag, bool on)
     {
@@ -1644,7 +1702,7 @@ internal sealed partial class UiStore : ILeafMeasure
         (Ui[id].Flags & UiFlags.Hover) != 0 ? _hover[id] : null;
 
     internal bool IsInteractive(int id, in Style st) =>
-        (Ui[id].Flags & (UiFlags.Handlers | UiFlags.Focusable)) != 0
+        (Ui[id].Flags & (UiFlags.Handlers | UiFlags.Focusable | UiFlags.KeepsFocus)) != 0
         || ((Ui[id].Flags & UiFlags.Effects) != 0 && _effects[id].DragScroll)
         || (Ui[id].Flags & UiFlags.StateStyled) != 0
         || st.HoverBackground.HasValue || st.OverflowY == Overflow.Scroll || st.OverflowX == Overflow.Scroll

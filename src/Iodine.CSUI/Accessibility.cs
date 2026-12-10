@@ -157,7 +157,7 @@ internal sealed partial class UiStore
     internal void ReplaceAll(int box, ReadOnlySpan<char> text)
     {
         ref var ed = ref EditorRef(box);
-        Replace(box, 0, LineChars(ed.Line).Length, text, EditKind.Other);
+        Replace(box, 0, LineChars(ed.Line).Length, text, EditKind.Other, EditSource.Assistive);
     }
 }
 

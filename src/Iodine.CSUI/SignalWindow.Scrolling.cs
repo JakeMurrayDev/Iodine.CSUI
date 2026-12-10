@@ -332,6 +332,12 @@ public sealed partial class SignalWindow
         {
             var n = At(_path, i);
             if (!n.IsAlive) continue;
+            if (_store.WheelHandler(n.Id) is { } wheel && !_store.IsDisabled(n.Id))
+            {
+                _handlerNode = n;
+                if (wheel(e)) return true;
+                if (!n.IsAlive) continue;
+            }
             // A text area scrolls its own lines; at either end the wheel goes on to what holds it.
             if ((_store.Ui[n.Id].Flags & UiFlags.Editor) != 0 && _store.EditorScroll(n.Id, e.Delta)) return true;
             ref readonly var st = ref _store.Tree.StyleOf(n.Id);

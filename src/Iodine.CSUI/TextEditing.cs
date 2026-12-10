@@ -37,6 +37,7 @@ internal struct EditorState
     public bool Multiline;          // a text area
     public bool PassesUpDown;       // a one-line field that leaves Up and Down (unmodified) to its key handlers: a stepper
     public FieldKeyFilter? Passes;  // keys it leaves to its key handlers and the nodes around it, asked first (PassKeys)
+    public FieldEditFilter? Filter; // asked before each edit, which it can refuse (FilterEdits)
     public bool Upstream;           // at a soft line break, the caret shows at the end of the line above
     public bool FollowCaret;        // the next paint scrolls a text area to the caret
     public int ComposeStart;        // the input method's text in progress is [ComposeStart, +ComposeLength); -1 when none
@@ -59,6 +60,35 @@ internal struct EditorState
 /// (<paramref name="anchor"/> to <paramref name="caret"/>, UTF-16 offsets) and its text's <paramref name="length"/>.
 /// </summary>
 public delegate bool FieldKeyFilter(in KeyDownEvent key, int anchor, int caret, int length);
+
+/// <summary>Where an edit to a text field came from.</summary>
+public enum EditSource : byte
+{
+    /// <summary>Text typed at the caret (or over the selection), an input method's result included, and Enter in a text area.</summary>
+    Typing,
+    /// <summary>Backspace or Delete, of characters, words or lines, or of the selection.</summary>
+    Erasing,
+    /// <summary>The selection cut to the clipboard.</summary>
+    Cut,
+    /// <summary>Text pasted from the clipboard.</summary>
+    Paste,
+    /// <summary>An input method's text: the selection it replaces as it begins, or its text kept when focus leaves.</summary>
+    Composition,
+    /// <summary>Assistive technology setting the field's value.</summary>
+    Assistive,
+    /// <summary>Undo taking an edit back.</summary>
+    Undo,
+    /// <summary>Redo making an undone edit again.</summary>
+    Redo,
+}
+
+/// <summary>
+/// Whether a text field takes an edit: characters [<paramref name="start"/>, <paramref name="end"/>) of its
+/// <paramref name="text"/> replaced by <paramref name="insert"/>, from <paramref name="source"/>. Return false to
+/// refuse it: the text, the caret and the selection stay as they are, and the field's listeners hear nothing. The
+/// spans are valid only during the call.
+/// </summary>
+public delegate bool FieldEditFilter(ReadOnlySpan<char> text, int start, int end, ReadOnlySpan<char> insert, EditSource source);
 
 /// <summary>Where an editor's caret is, in its line node's coordinates, and how far the line is scrolled.</summary>
 internal readonly record struct EditorGeometry(float CaretX, float CaretY, float LineHeight, float ScrollX, float ScrollY);
@@ -246,8 +276,11 @@ internal sealed partial class UiStore
     }
 
     /// <summary>Replace [start, end) of the editor's text with <paramref name="insert"/>, recorded for undo, leaving the caret after it.</summary>
-    void Replace(int box, int start, int end, ReadOnlySpan<char> insert, EditKind kind, ReadOnlySpan<FormatSpan> spans = default)
+    void Replace(int box, int start, int end, ReadOnlySpan<char> insert, EditKind kind, EditSource source, ReadOnlySpan<FormatSpan> spans = default)
     {
+        if (start == end && insert.IsEmpty) return;   // nothing to do: a paste of only control characters
+        // The filter is outside code: it may change the editor table, so the editor is looked up after it.
+        if (EditorRef(box).Filter is { } filter && !filter(LineChars(EditorRef(box).Line), start, end, insert, source)) return;
         ref var ed = ref EditorRef(box);
         var history = ed.History ??= new UndoHistory();
         var chars = LineChars(ed.Line);
@@ -388,22 +421,22 @@ internal sealed partial class UiStore
                 MoveCaret(box, text.Length, shift);
                 return true;
             case Key.Enter when multi && !m.Has(ModifierKeys.Primary):
-                Replace(box, lo, hi, "\n", EditKind.Typing);
+                Replace(box, lo, hi, "\n", EditKind.Typing, EditSource.Typing);
                 return true;
             case Key.Backspace:
-                if (lo != hi) Replace(box, lo, hi, default, EditKind.Other);
+                if (lo != hi) Replace(box, lo, hi, default, EditKind.Other, EditSource.Erasing);
                 else if (caret > 0)
                     Replace(box,
                         m.Has(ModifierKeys.Line) ? (multi ? VisualLineOf(box, caret, ed.Upstream).TextStart is var s && s < caret ? s : ParagraphStart(text, caret - 1) : 0)
                         : m.Has(ModifierKeys.Word) ? TextBoundaries.PreviousWordStart(text, caret)
-                        : TextBoundaries.PreviousGrapheme(text, caret), caret, default, EditKind.Backspace);
+                        : TextBoundaries.PreviousGrapheme(text, caret), caret, default, EditKind.Backspace, EditSource.Erasing);
                 return true;
             case Key.Delete:
-                if (lo != hi) Replace(box, lo, hi, default, EditKind.Other);
+                if (lo != hi) Replace(box, lo, hi, default, EditKind.Other, EditSource.Erasing);
                 else if (caret < text.Length)
                     Replace(box, caret,
                         m.Has(ModifierKeys.Word) ? TextBoundaries.NextWordEnd(text, caret)
-                        : TextBoundaries.NextGrapheme(text, caret), default, EditKind.Delete);
+                        : TextBoundaries.NextGrapheme(text, caret), default, EditKind.Delete, EditSource.Erasing);
                 return true;
         }
         if (!m.Has(ModifierKeys.Primary)) return false;
@@ -431,11 +464,11 @@ internal sealed partial class UiStore
                 if (lo != hi)
                 {
                     Copy(box, lo, hi, clipboard);
-                    Replace(box, lo, hi, default, EditKind.Other);
+                    Replace(box, lo, hi, default, EditKind.Other, EditSource.Cut);
                 }
                 return true;
             case Key.V:
-                if (clipboard.GetText() is { Length: > 0 } pasted) Insert(box, pasted, EditKind.Other, PastedFormats(box, pasted));
+                if (clipboard.GetText() is { Length: > 0 } pasted) Insert(box, pasted, EditKind.Other, EditSource.Paste, PastedFormats(box, pasted));
                 return true;
             case Key.B when ed.Rich != null:
                 ToggleFormat(box, FormatFlags.Bold);
@@ -460,7 +493,7 @@ internal sealed partial class UiStore
     /// Type text over the selection. A field is one line: line breaks and tabs become spaces. A text area
     /// keeps tabs and makes every line break a line feed. Other control characters are dropped.
     /// </summary>
-    internal void Insert(int box, ReadOnlySpan<char> s, EditKind kind = EditKind.Typing, ReadOnlySpan<FormatSpan> spans = default)
+    internal void Insert(int box, ReadOnlySpan<char> s, EditKind kind = EditKind.Typing, EditSource source = EditSource.Typing, ReadOnlySpan<FormatSpan> spans = default)
     {
         bool multi = EditorRef(box).Multiline;
         int at = _scratchLength;
@@ -481,7 +514,7 @@ internal sealed partial class UiStore
         {
             ref var ed = ref EditorRef(box);
             // Formats fit the text only if nothing was taken out of it.
-            Replace(box, ed.SelectionStart, ed.SelectionEnd, _scratch.AsSpan(at, n), kind, n == s.Length ? spans : default);
+            Replace(box, ed.SelectionStart, ed.SelectionEnd, _scratch.AsSpan(at, n), kind, source, n == s.Length ? spans : default);
         }
         finally { _scratchLength = at; }
     }
@@ -517,6 +550,14 @@ internal sealed partial class UiStore
         var removed = _scratch.AsSpan(at, e.Removed);
         history.CopyRemoved(e, removed);
         _scratchLength += e.Removed;
+        if (ed.Filter is { } filter && !filter(LineChars(ed.Line), e.Start, e.Start + e.Inserted, removed, EditSource.Undo))
+        {
+            _scratchLength = at;
+            ed = ref EditorRef(box);   // the filter is outside code
+            ed.History?.Redo();        // refused: the step stays to undo
+            return;
+        }
+        ed = ref EditorRef(box);
         try { SpliceLine(ed.Line, e.Start, e.Start + e.Inserted, removed, rich != null ? rich.Before.AsSpan(0, spans) : default); }
         finally { _scratchLength = at; }
         int length = Runs[Tree.Payload(ed.Line)].Length;
@@ -534,6 +575,12 @@ internal sealed partial class UiStore
             Reformat(box, e, history.InsertedSpansOf(e));
             return;
         }
+        if (ed.Filter is { } filter && !filter(LineChars(ed.Line), e.Start, e.Start + e.Removed, history.InsertedOf(e), EditSource.Redo))
+        {
+            history.Undo();   // refused: the step stays to redo
+            return;
+        }
+        ed = ref EditorRef(box);   // the filter is outside code
         SpliceLine(ed.Line, e.Start, e.Start + e.Removed, history.InsertedOf(e), history.InsertedSpansOf(e));
         Placed(ref ed, e.Start + e.Inserted, e.Start + e.Inserted);
         Edited(box);
@@ -554,7 +601,7 @@ internal sealed partial class UiStore
         {
             if (text.IsEmpty) return true;
             // Composing replaces the selection, as typing would.
-            if (ed.HasSelection) Replace(box, ed.SelectionStart, ed.SelectionEnd, default, EditKind.Other);
+            if (ed.HasSelection) Replace(box, ed.SelectionStart, ed.SelectionEnd, default, EditKind.Other, EditSource.Composition);
             ed = ref EditorRef(box);
             ed.History?.Close();
             ed.ComposeStart = ed.Caret;
@@ -606,7 +653,7 @@ internal sealed partial class UiStore
         try
         {
             EndComposition(box);
-            Insert(box, _scratch.AsSpan(at, length), EditKind.Other);
+            Insert(box, _scratch.AsSpan(at, length), EditKind.Other, EditSource.Composition);
         }
         finally { _scratchLength = at; }
     }

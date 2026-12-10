@@ -5,14 +5,52 @@ public static partial class UI
     /// <summary>
     /// Have a text field leave the keys <paramref name="passes"/> picks to its key handlers and the nodes around it,
     /// instead of editing with them. It is asked before the field acts, with the field's selection and length: a
-    /// toolbar takes the arrow that would go past the end of its field's text, and the field the rest.
+    /// toolbar takes the arrow that would go past the end of its field's text, and the field the rest. Filters add up: a
+    /// key passes if any of them passes it.
     /// </summary>
     public static Node PassKeys(this Node field, FieldKeyFilter passes)
     {
         var store = field.Store;
         int id = store.Check(field);
         if ((store.Ui[id].Flags & UiFlags.Editor) == 0) throw new ArgumentException("Only a text field or text area passes keys.", nameof(field));
-        store.EditorRef(id).Passes = passes;
+        ref var ed = ref store.EditorRef(id);
+        ed.Passes = ed.Passes is { } earlier
+            ? (in KeyDownEvent key, int anchor, int caret, int length) => passes(key, anchor, caret, length) || earlier(key, anchor, caret, length)
+            : passes;
+        return field;
+    }
+
+    /// <summary>
+    /// Ask <paramref name="accepts"/> before each edit to a text field or text area, typed, erased, cut, pasted, from
+    /// an input method or from assistive technology, and refuse those it returns false for: the text, caret and
+    /// selection stay, and the field's listeners hear nothing. A number field refuses letters this way; a field that
+    /// takes over an edit (a one-time-code slot spreading a paste over the slots) refuses it and makes its own change.
+    /// Filters add up: the one added last is asked first, and every one must accept.
+    /// </summary>
+    public static Node FilterEdits(this Node field, FieldEditFilter accepts)
+    {
+        var store = field.Store;
+        int id = store.Check(field);
+        if ((store.Ui[id].Flags & UiFlags.Editor) == 0) throw new ArgumentException("Only a text field or text area filters edits.", nameof(field));
+        ref var ed = ref store.EditorRef(id);
+        ed.Filter = ed.Filter is { } earlier
+            ? (text, start, end, insert, source) => accepts(text, start, end, insert, source) && earlier(text, start, end, insert, source)
+            : accepts;
+        return field;
+    }
+
+    /// <summary>
+    /// Call <paramref name="changed"/> after each edit to a text field or text area that its user makes (typing,
+    /// erasing, cut, paste, an input method, undo, assistive technology), with the field's characters in place: no
+    /// string is made. The span is valid only during the call. Text set from code is not reported. Handlers add up.
+    /// </summary>
+    public static Node OnTextChange(this Node field, Action<ReadOnlySpan<char>> changed)
+    {
+        var store = field.Store;
+        int id = store.Check(field);
+        if ((store.Ui[id].Flags & UiFlags.Editor) == 0) throw new ArgumentException("Only a text field or text area changes its text.", nameof(field));
+        ref var ed = ref store.EditorRef(id);
+        ed.Changed = ed.Changed is { } earlier ? earlier + changed : changed;
         return field;
     }
 
