@@ -79,7 +79,7 @@
 <ul>
   <li><strong>Roles from kinds of node.</strong> A text field is a text box, a text area a multi-line one, a text a label, a box with a click handler a button, a scroll container a scroll view. A focusable or labelled box is a group.</li>
   <li><strong>Plain boxes are left out</strong>, and their children join their parent, so the dozens of layout boxes in a card collapse to the card's text.</li>
-  <li><strong>Names from content.</strong> A button, link, checkbox, tab or heading with no label is named by the text inside it. A text is named by its text.</li>
+  <li><strong>Names from content.</strong> A button, link, checkbox, tab, heading, list item, cell or tooltip with no label is named by the text inside it, and a text by its text. That text is the node's name and never a node of its own, labelled or not, so a list item labelled with its title and showing the same title reads once. A button and the other controls take everything inside them into their name. A list item, cell or heading keeps as children what has a role of its own, such as a button in a row. What names itself (a button, a link, a field, an image) stays out of its name, while text inside a plain group still counts.</li>
 </ul>
 
 <h3 id="what-an-app-adds">What an app adds<a class="anchor" href="#what-an-app-adds"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
@@ -118,7 +118,7 @@
 
 <p>The tree is made on request, from the window's store, and costs nothing while nothing asks for it.</p>
 
-<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> tree = window.<span class="f">Accessibility</span>();                           <span class="c">// made now, from the store</span>
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> tree = window.<span class="f">Accessibility</span>();     <span class="c">// objects made now, from the tree it keeps</span>
 <span class="k">var</span> cards = tree.<span class="f">Get</span>(<span class="t">Role</span>.<span class="m">List</span>, <span class="s">"To do"</span>).<span class="f">QueryAll</span>(<span class="t">Role</span>.<span class="m">ListItem</span>);
 <span class="t">Console</span>.<span class="f">WriteLine</span>(tree.<span class="m">Focus</span>?.<span class="m">Name</span>);   <span class="c">// what has focus, as a reader names it</span>
 <span class="t">Console</span>.<span class="f">Write</span>(tree.<span class="f">Dump</span>());            <span class="c">// one line a node: role "name" value states</span>
@@ -167,7 +167,7 @@ window.<span class="f">Announce</span>(<span class="s">"Saved"</span>);         
 });</code></pre></div>
 
 <ul>
-  <li><code>TestWindow.Run</code> runs the test on a fresh thread of its own, with a clock that moves only when told, so each test starts from an empty store and tests can run in parallel.</li>
+  <li><code>TestWindow.Run</code> runs the test on a fresh thread of its own, with a clock that moves only when told, so each test starts from an empty store and tests can run in parallel. Given a function, it returns what the test returns. Return plain values: nodes and signals belong to the test's thread.</li>
   <li><code>new TestWindow(…)</code> mounts the function's tree, as <code>SignalWindow.Mount</code> does.</li>
   <li><code>Get</code> finds exactly one node by role and name, and fails with a list of what is there otherwise. <code>Query</code> finds one or none, <code>QueryAll</code> all of them, and <code>GetByText</code> finds by name alone.</li>
 </ul>

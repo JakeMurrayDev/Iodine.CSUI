@@ -135,7 +135,10 @@ public static partial class NodeExtensions
         return node;
     }
 
-    /// <summary>The node's name, read by a screen reader. Buttons, links, tabs and headings are otherwise named by their text.</summary>
+    /// <summary>
+    /// The node's name, read by a screen reader. Buttons, links, tabs, headings, list items and cells are otherwise
+    /// named by their text; a label replaces that name, and their text still shows as no node of its own.
+    /// </summary>
     public static Node Label(this Node node, string label)
     {
         node.Store.AccessRef(node).Label = label;
@@ -489,10 +492,14 @@ public sealed partial class SignalWindow
         or Signals.Role.Tab or Signals.Role.MenuItem or Signals.Role.Image or Signals.Role.ProgressBar or Signals.Role.Slider
         or Signals.Role.Separator or Signals.Role.TextField or Signals.Role.TextArea or Signals.Role.Label or Signals.Role.Link;
 
-    /// <summary>Roles named by the text inside them when the app gave no label.</summary>
+    /// <summary>
+    /// Roles named by the text inside them when the app gave no label. Their plain text is their name, so it is
+    /// never a node of its own: a leaf takes all its text, and the others (a list item, a cell, a heading, a tooltip)
+    /// keep as children what has a role of its own, such as a button or a field.
+    /// </summary>
     internal static bool NamedByContent(Role role) => role is Signals.Role.Button or Signals.Role.Link or Signals.Role.CheckBox or Signals.Role.Switch
         or Signals.Role.RadioButton or Signals.Role.Tab or Signals.Role.MenuItem or Signals.Role.Heading or Signals.Role.Cell
-        or Signals.Role.ColumnHeader or Signals.Role.Tooltip;
+        or Signals.Role.ColumnHeader or Signals.Role.Tooltip or Signals.Role.ListItem;
 
     /// <summary>
     /// Do what an assistive technology (or a test) asks of <paramref name="node"/>: click it, focus it, scroll it
@@ -517,11 +524,9 @@ public sealed partial class SignalWindow
             switch (action)
             {
                 case AccessAction.Click:
-                    if (_store.Clicks[id] is { } click)
+                    if (_store.Clicks[id] != null)
                     {
-                        var at = node.WindowPosition;
-                        ref readonly var box = ref _store.Tree.Box(id);
-                        click(new ClickEvent(new Point(at.X + box.Width / 2, at.Y + box.Height / 2), MouseButton.Left));
+                        Press(node);
                         return true;
                     }
                     if ((flags & UiFlags.Focusable) != 0)
@@ -759,12 +764,12 @@ internal sealed class AccessRecords(UiStore store, Node root)
         else
         {
             if (store.Tree.StyleOf(id).Hidden || info is { Hidden: true }) return;
-            role = info is { Role: not Role.Unknown } ? info.Role : Derive(id, info);
+            role = RoleOf(id, info);
             if (role == Role.Generic) return;
         }
-        bool leaf = SignalWindow.Leaf(r.Role);
+        bool leaf = SignalWindow.Leaf(r.Role), named = SignalWindow.NamedByContent(r.Role);
         Fill(rec, id, role, info, new Point(r.Bounds.X, r.Bounds.Y));
-        if (SignalWindow.Leaf(role) != leaf) Queue(_regroup, ref Records[rec].Regroup, rec);
+        if (SignalWindow.Leaf(role) != leaf || SignalWindow.NamedByContent(role) != named) Queue(_regroup, ref Records[rec].Regroup, rec);
     }
 
     /// <summary>Gather a queued record's children again: new ones are built, ones that left are freed.</summary>
@@ -875,6 +880,8 @@ internal sealed class AccessRecords(UiStore store, Node root)
     {
         var tree = store.Tree;
         var shift = store.ScrollShift(id);
+        // Inside a node named by its content (a list item, a cell), plain text is already its name, so no node of its own.
+        bool textIsName = SignalWindow.NamedByContent(Records[rec].Role);
         for (int c = tree.FirstChild(id); c != 0; c = tree.NextSibling(c))
         {
             if (tree.StyleOf(c).Hidden) continue;
@@ -882,12 +889,13 @@ internal sealed class AccessRecords(UiStore store, Node root)
             if (info is { Hidden: true }) continue;
             ref readonly var box = ref tree.Box(c);
             var origin = new Point(at.X + box.X - shift.X, at.Y + box.Y - shift.Y);
-            var role = info is { Role: not Role.Unknown } ? info.Role : Derive(c, info);
+            var role = RoleOf(c, info);
             if (role == Role.Generic)
             {
                 Gather(rec, c, origin, fill);
                 continue;
             }
+            if (textIsName && IsPlainText(c, role, info)) continue;
             var node = store.NodeOf(c);
             int kid = Take(node, rec);
             if (fill || Records[kid].Seen == Pass) Fill(kid, c, role, info, origin);
@@ -1010,7 +1018,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
         if (name.Length == 0)
         {
             if ((flags & UiFlags.Text) != 0) name = Name(r.Name, store.TextChars(id));
-            else if (SignalWindow.NamedByContent(role)) name = Name(r.Name, TextWithin(id));
+            else if (SignalWindow.NamedByContent(role)) name = Name(r.Name, TextWithin(id, everything: SignalWindow.Leaf(role)));
         }
         ref readonly var box = ref store.Tree.Box(id);
         var bounds = new Bounds(at.X, at.Y, box.Width, box.Height);
@@ -1038,6 +1046,12 @@ internal sealed class AccessRecords(UiStore store, Node root)
         }
     }
 
+    Role RoleOf(int id, AccessInfo? info) => info is { Role: not Role.Unknown } ? info.Role : Derive(id, info);
+
+    // Text that is only text: a label, not a heading or a live region the app made of it.
+    bool IsPlainText(int id, Role role, AccessInfo? info) =>
+        role == Role.Label && (store.Ui[id].Flags & UiFlags.Text) != 0 && info is null or { Live: LiveRegion.Off };
+
     Role Derive(int id, AccessInfo? info)
     {
         var flags = store.Ui[id].Flags;
@@ -1052,8 +1066,13 @@ internal sealed class AccessRecords(UiStore store, Node root)
         return Role.Generic;
     }
 
-    /// <summary>The text of everything inside a node, labels standing for what they label, in one buffer.</summary>
-    ReadOnlySpan<char> TextWithin(int id)
+    /// <summary>
+    /// The text inside a node, labels standing for what they label, in one buffer. A leaf's name is all of it
+    /// (<paramref name="everything"/>). A list item's, a cell's or a heading's leaves out what names itself, such as
+    /// a button, a link, a field or an image, which a reader hears as a node of its own; it reads through plain
+    /// boxes and groups, so a heading whose text sits in a focusable group is still named by it.
+    /// </summary>
+    ReadOnlySpan<char> TextWithin(int id, bool everything)
     {
         int length = 0;
         Gather(id);
@@ -1068,6 +1087,12 @@ internal sealed class AccessRecords(UiStore store, Node root)
                 var info = store.AccessOf(c);
                 if (info is { Hidden: true }) continue;
                 var f = store.Ui[c].Flags;
+                if (!everything)
+                {
+                    var role = RoleOf(c, info);
+                    if (role == Role.Generic) { Gather(c); continue; }
+                    if (SignalWindow.NamedByContent(role) || SignalWindow.Leaf(role) && !IsPlainText(c, role, info)) continue;
+                }
                 if (info is { Label: { } label }) Append(label);
                 else if ((f & UiFlags.Text) != 0) Append(store.TextChars(c));
                 else if ((f & UiFlags.Editor) == 0) Gather(c);

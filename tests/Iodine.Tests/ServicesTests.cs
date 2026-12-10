@@ -238,7 +238,7 @@ public class ServicesTests
         w.Dispatch(new KeyDownEvent(Key.Tab));
         w.Draw();
         Assert.True(a.IsFocused);
-        Assert.Equal(NodeStates.Focus | NodeStates.FocusVisible | NodeStates.FocusWithin, a.States());
+        Assert.Equal(NodeStates.Focused | NodeStates.FocusVisible | NodeStates.FocusWithin, a.States());
         Assert.Equal(Red, a.Style.BorderColor);
         Assert.Equal(Green, group.Style.BorderColor);
         Click(w, Inside(b));
@@ -448,6 +448,92 @@ public class ServicesTests
         Themes.LightTheme = Theme.Light with { Background = Red };
         Assert.Equal(Red, page.Background);
         Themes.LightTheme = Theme.Light;
+        Themes.Mode = ThemeMode.System;
+    });
+
+    [Fact]
+    public void A_state_style_reads_the_theme_provided_to_its_node_and_follows_it() => Run(_ =>
+    {
+        Themes.Mode = ThemeMode.Light;
+        var dark = UI.Signal(true);
+        Node inside = default, current = default, outside = default;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().FlexCol().Children(
+            ProvideTheme(() => dark.Value ? Theme.Dark : Theme.Light, () => Div().FlexCol().Children(
+                inside = Div().W(100).H(40).Hover(s => s.Bg(t => t.AccentHover).BorderColor(t => t.Focus)),
+                current = Div().W(100).H(40).Hover(s => s.TextColor(Themes.Current.Danger)))),
+            outside = Div().W(100).H(40).Hover(s => s.Bg(t => t.AccentHover))));
+        void HoverOver(Node n) { w.Dispatch(new MouseMoveEvent(Inside(n))); w.Draw(); }
+        w.Draw();
+        HoverOver(inside);
+        Assert.Equal(Theme.Dark.AccentHover, inside.Style.Background);
+        Assert.Equal(Theme.Dark.Focus, inside.Style.BorderColor);
+        HoverOver(current);
+        Assert.Equal(Theme.Dark.Danger, current.Style.TextColor);   // Themes.Current in a state style is the node's theme
+        HoverOver(outside);
+        Assert.Equal(Theme.Light.AccentHover, outside.Style.Background);
+        HoverOver(inside);
+        dark.Value = false;
+        w.Draw();
+        Assert.Equal(Theme.Light.AccentHover, inside.Style.Background);   // restyled while it stays hovered
+        Themes.Mode = ThemeMode.System;
+    });
+
+    [Fact]
+    public void A_text_field_takes_its_colours_from_its_theme_and_keeps_colours_the_app_gives_it() => Run(_ =>
+    {
+        Themes.Mode = ThemeMode.Light;
+        var dark = UI.Signal(false);
+        Node app = default, provided = default, given = default, ownBg = default;
+        var colours = new TextFieldColors(Background: Red, Border: Green, FocusBorder: Blue, Selection: Grey, Caret: Red, Placeholder: Grey);
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().FlexCol().Children(
+            app = TextField("a").W(100),
+            ProvideTheme(() => dark.Value ? Theme.Dark : Theme.Light, () => provided = TextField("b").W(100)),
+            given = TextField("c", colors: colours).W(100),
+            ownBg = TextField("d").W(100).Bg(Green)));
+        w.Draw();
+        Assert.Equal(Theme.Light.SurfaceRaised, app.Background);
+        Assert.Equal(Theme.Light.BorderStrong, app.Style.BorderColor);
+        Assert.Equal(Theme.Light.SurfaceRaised, provided.Background);
+        Assert.Equal(Red, given.Background);
+        Themes.Mode = ThemeMode.Dark;
+        w.Draw();
+        Assert.Equal(Theme.Dark.SurfaceRaised, app.Background);
+        Assert.Equal(Theme.Dark.BorderStrong, app.Style.BorderColor);
+        Assert.Equal(Theme.Light.SurfaceRaised, provided.Background);   // its own theme is still light
+        Assert.Equal(Red, given.Background);
+        Assert.Equal(Green, given.Style.BorderColor);
+        Assert.Equal(Green, ownBg.Background);                          // set by the app, so it stays
+        Assert.Equal(Theme.Dark.BorderStrong, ownBg.Style.BorderColor);
+        dark.Value = true;
+        w.Draw();
+        Assert.Equal(Theme.Dark.SurfaceRaised, provided.Background);
+        app.Focus();
+        w.Draw();
+        Assert.Equal(Theme.Dark.Focus, app.Style.BorderColor);
+        Themes.Mode = ThemeMode.Light;
+        w.Draw();
+        Assert.Equal(Theme.Light.Focus, app.Style.BorderColor);
+        Assert.Equal(Theme.Light.SurfaceRaised, app.Background);
+        Themes.Mode = ThemeMode.System;
+    });
+
+    [Fact]
+    public void Theme_and_function_bindings_work_on_any_styled_node() => Run(_ =>
+    {
+        Themes.Mode = ThemeMode.Light;
+        var hide = UI.Signal(false);
+        VirtualList<int> list = null!;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(
+            list = VirtualList(() => (IReadOnlyList<int>)[1, 2, 3], 20, r => Text(() => $"{r.Item}"))
+                .W(100).H(100).Bg(t => t.Surface).BorderColor(t => t.Border).Hidden(() => hide.Value)));
+        w.Draw();
+        Assert.Equal(Theme.Light.Surface, list.Node.Background);
+        Assert.Equal(Theme.Light.Border, list.Node.Style.BorderColor);
+        Themes.Mode = ThemeMode.Dark;
+        hide.Value = true;
+        w.Draw();
+        Assert.Equal(Theme.Dark.Surface, list.Node.Background);
+        Assert.True(list.Node.Style.Hidden);
         Themes.Mode = ThemeMode.System;
     });
 }

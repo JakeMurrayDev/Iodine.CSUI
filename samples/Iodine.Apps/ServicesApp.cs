@@ -82,31 +82,30 @@ public sealed class SignalsServicesApp : ISignalsPage
     static Node Button(string label, Action click) =>
         Div().Px(12).Py(6).Rounded(6).Border().Focusable().Cursor(CursorStyle.Pointer)
             .Bg(t => t.Surface).BorderColor(t => t.Border)
-            .Hover(s => s.Bg(Themes.App.SurfaceRaised).BorderColor(Themes.App.BorderStrong))
-            .Active(s => s.Bg(Themes.App.Border))
-            .FocusVisible(s => s.BorderColor(Themes.App.Focus))
-            .OnClick(_ => click())
-            .OnKeyDown(k => { if (k.Key is Key.Enter or Key.Space) { click(); return true; } return false; })
+            .Hover(s => s.Bg(t => t.SurfaceRaised).BorderColor(t => t.BorderStrong))
+            .Active(s => s.Bg(t => t.Border))
+            .FocusVisible(s => s.BorderColor(t => t.Focus))
+            .OnClick(_ => click())   // focusable, so Enter and Space click it too
             .Child(Text(label));
 
     Node ColumnView(int c) =>
         _columnNodes[c] = Div().Flex1().MinW(0).Gap(8).P(10).Rounded(10).Border()
             .Bg(t => t.Surface).BorderColor(t => t.Border)
             .OnDrop<Card>((card, _) => Move(card, c))
-            .DragOver(s => s.BorderColor(Themes.App.Accent).Bg(Themes.App.SurfaceRaised))
+            .DragOver(s => s.BorderColor(t => t.Accent).Bg(t => t.SurfaceRaised))
             .Children(
                 Div().Flex().ItemsCenter().Children(
                     Text(_names[c]).SemiBold().Flex1(),
                     Text(t => t.Append(_columns[c].Value.Count)).TextColor(tk => tk.TextMuted)),
                 Div().Flex1().MinH(0).Gap(6).OverflowYScroll().Role(Role.List).Label(_names[c]).For(_columns[c], CardView),
                 c == 2 ? (_clearDone = Button("Clear done", () => _columns[2].Value = Array.Empty<Card>())
-                    .Disabled(() => _columns[2].Value.Count == 0, s => s.Cursor(CursorStyle.Arrow).TextColor(Themes.App.TextMuted).BorderColor(Themes.App.Border)))
+                    .Disabled(() => _columns[2].Value.Count == 0, s => s.Cursor(CursorStyle.Arrow).TextColor(t => t.TextMuted).BorderColor(t => t.Border)))
                        : Button("Add a card", () => Add(c)));
 
     static Node CardView(Card card) =>
         Div().Px(10).Py(8).Rounded(8).Border().Cursor(CursorStyle.Grab).Role(Role.ListItem).Label(card.Title)
             .Bg(t => t.SurfaceRaised).BorderColor(t => t.Border)
-            .Hover(s => s.BorderColor(Themes.App.BorderStrong))
+            .Hover(s => s.BorderColor(t => t.BorderStrong))
             .Draggable(() => card, c => Div().W(220).Px(10).Py(8).Rounded(8).Bg(t => t.Accent).TextColor(t => t.TextOnAccent).Child(Text(c.Title)))
             .Children(
                 Text("#" + card.Id).TextXs().TextColor(t => t.TextMuted),

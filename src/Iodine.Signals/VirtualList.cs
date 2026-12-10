@@ -43,7 +43,7 @@ internal interface IVirtualList
 /// <para>The list's own node is the scroll view: size it with its style (<c>.H(…)</c>, <c>.FlexGrow()</c>).
 /// Its gap is not used; space rows with their own padding or margins.</para>
 /// </summary>
-public sealed class VirtualList<T> : IStyled, IVirtualList
+public sealed class VirtualList<T> : IStyledNode, IVirtualList
 {
     sealed class Slot
     {

@@ -114,7 +114,7 @@ public readonly record struct Keystroke(Key Key, Modifiers Modifiers = Modifiers
     };
 }
 
-/// <summary>A key binding: keystrokes (one, or a sequence such as <c>cmd-k cmd-s</c>) that dispatch an action in a key context.</summary>
+/// <summary>A key binding: keystrokes (one, or a sequence such as <c>secondary-k secondary-s</c>) that dispatch an action in a key context.</summary>
 public sealed class KeyBinding
 {
     internal readonly Keystroke[] Keys;
@@ -186,7 +186,7 @@ public sealed class Keymap
     internal List<KeyBinding> List => _bindings;
 
     /// <summary>
-    /// Bind <paramref name="keys"/> (keystrokes separated by spaces: <c>"secondary-s"</c>, <c>"cmd-k cmd-s"</c>) to
+    /// Bind <paramref name="keys"/> (keystrokes separated by spaces: <c>"secondary-s"</c>, <c>"secondary-k secondary-s"</c>) to
     /// <paramref name="action"/>, in nodes with key context <paramref name="context"/> and what they hold, or everywhere.
     /// </summary>
     public Keymap Bind<T>(string keys, T action, string? context = null) where T : class

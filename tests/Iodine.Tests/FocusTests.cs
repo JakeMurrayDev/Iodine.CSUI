@@ -116,6 +116,75 @@ public class FocusTests
     }
 
     [Fact]
+    public void A_focused_node_with_a_click_handler_clicks_on_Enter_and_when_Space_is_let_go()
+    {
+        Node button = default, off = default, plain = default, field = default, row = default;
+        var clicks = new List<string>();
+        var keys = new List<Key>();
+        var disabled = Signal(false);
+        var window = SignalWindow.Mount(Host, () => Div().FlexCol()
+            .OnKeyDown(k => { keys.Add(k.Key); return false; })
+            .Child(button = Div().W(80).H(20).Focusable().OnClick(c => clicks.Add($"button {c.Button}")).Active(s => s.P(2)))
+            .Child(off = Div().W(80).H(20).Focusable().OnClick(_ => clicks.Add("off")).Disabled(() => disabled.Value))
+            .Child(plain = Div().W(80).H(20).Focusable())
+            .Child(row = Div().W(80).H(20).Focusable().OnClick(_ => clicks.Add("row selected"))
+                .OnKeyDown(k => { if (k.Key != Key.Enter) return false; clicks.Add("row opened"); return true; }))
+            .Child(field = TextField("x").OnClick(_ => clicks.Add("field"))));
+        window.Draw();
+        button.Focus();
+
+        // Handlers hear the key first; nothing took it, so the focused node is clicked.
+        Assert.True(Press(window, Key.Enter));
+        Assert.Equal(["button Left"], clicks);
+        Assert.Equal([Key.Enter], keys);
+        Assert.True(window.Dispatch(new KeyDownEvent(Key.Enter, IsRepeat: true)));   // a held key clicks once
+        Assert.Single(clicks);
+
+        // Space shows the press while it is held and clicks when it comes up.
+        Assert.True(Press(window, Key.Space));
+        Assert.Single(clicks);
+        Assert.Equal(NodeStates.Active, button.States() & NodeStates.Active);
+        Assert.True(window.Dispatch(new KeyDownEvent(Key.Space, IsRepeat: true)));
+        Assert.True(window.Dispatch(new KeyUpEvent(Key.Space)));
+        Assert.Equal(2, clicks.Count);
+        Assert.Equal(NodeStates.None, button.States() & NodeStates.Active);
+
+        // Focus moving while Space is held cancels the press.
+        Press(window, Key.Space);
+        plain.Focus();
+        Assert.Equal(NodeStates.None, button.States() & NodeStates.Active);
+        window.Dispatch(new KeyUpEvent(Key.Space));
+        Assert.Equal(2, clicks.Count);
+
+        // So does the node being disabled.
+        off.Focus();
+        Press(window, Key.Space);
+        disabled.Value = true;
+        window.Dispatch(new KeyUpEvent(Key.Space));
+        Assert.Equal(2, clicks.Count);
+        Assert.False(window.Focused.IsAlive);
+
+        // A node's own handler can give Enter another meaning; Space still clicks it.
+        row.Focus();
+        Assert.True(Press(window, Key.Enter));
+        Press(window, Key.Space);
+        window.Dispatch(new KeyUpEvent(Key.Space));
+        Assert.Equal(["button Left", "button Left", "row opened", "row selected"], clicks);
+
+        // Not taken: with a modifier, with no click handler, and in a text field, which leaves Enter to its handlers.
+        clicks.Clear();
+        button.Focus();
+        Assert.False(Press(window, Key.Enter, Modifiers.Control));
+        plain.Focus();
+        Assert.False(Press(window, Key.Enter));
+        Assert.False(Press(window, Key.Space));
+        field.Focus();
+        Assert.False(Press(window, Key.Enter));
+        Assert.Empty(clicks);
+        window.Dispose();
+    }
+
+    [Fact]
     public void A_handler_may_remove_the_focused_node()
     {
         var items = Signal<IReadOnlyList<int>>([1, 2]);

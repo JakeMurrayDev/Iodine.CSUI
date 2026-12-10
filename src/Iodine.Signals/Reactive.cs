@@ -57,7 +57,10 @@ public static class Reactive
     internal static Effect BindText(Node target, Action<TextBuilder> write) =>
         target.Store.Graph.CreateEffect(NodeTextOps.Instance, write, null, null, target.Id, target.Gen);
 
-    /// <summary>Create an ownership root that is not tracked by any computation.</summary>
+    /// <summary>
+    /// Run <paramref name="fn"/> under a new owner that belongs to nothing, untracked: what it makes lives until
+    /// the owner it is given is disposed.
+    /// </summary>
     public static T Root<T>(Func<Owner, T> fn)
     {
         var g = Graph.Current;
@@ -89,6 +92,7 @@ public static class Reactive
         finally { g.Listener = pl; }
     }
 
+    /// <summary>Run <paramref name="fn"/> without subscribing to what it reads.</summary>
     public static void Untrack(Action fn)
     {
         var g = Graph.Current;
@@ -131,7 +135,6 @@ public static class Reactive
         }
     }
 
-    /// <summary>Register cleanup on the current owner (runs before it re-runs or when disposed).</summary>
     /// <summary>Register a cleanup that takes <paramref name="state"/>; with a static lambda it allocates nothing.</summary>
     internal static void OnCleanup(object state, Action<object> fn)
     {
@@ -140,6 +143,10 @@ public static class Reactive
         g.AddCleanup(g.CurrentOwner, fn, state);
     }
 
+    /// <summary>
+    /// Run <paramref name="fn"/> when the current owner goes: before its computation runs again, or when it is
+    /// disposed (a row removed, a branch switched, a window closed). Outside any owner it throws.
+    /// </summary>
     public static void OnCleanup(Action fn)
     {
         var g = Graph.Current;

@@ -107,13 +107,13 @@ static class Basics
         Effect(() => Console.WriteLine($"{first.Value} {last.Value}"));
 
         #region batch
-        Reactive.Batch(() =>
+        Batch(() =>
         {
             first.Value = "Grace";
             last.Value = "Hopper";
         });   // the effect that reads both runs once, here
 
-        using (Reactive.BatchScope())   // the same, without a closure
+        using (BatchScope())   // the same, without a closure
         {
             first.Value = "Ada";
             last.Value = "Lovelace";
@@ -125,10 +125,10 @@ static class Basics
     {
         var count = Signal(0);
         #region owner
-        Owner owner = Reactive.Root(root =>
+        Owner owner = Root(root =>
         {
             Effect(() => Console.WriteLine(count.Value));
-            Reactive.OnCleanup(() => Console.WriteLine("cleaned up"));
+            OnCleanup(() => Console.WriteLine("cleaned up"));
             return root;
         });
 
@@ -166,7 +166,7 @@ static class Basics
         {
             string q = query.Value;                  // a dependency
             int size = pageSize.Peek();              // one signal read, not a dependency
-            string order = Reactive.Untrack(Order);  // a whole function: neither of its reads is one
+            string order = Untrack(Order);           // a whole function: neither of its reads is one
             Console.WriteLine($"search {q}, {size} a page, sorted by {order}");
         });
         #endregion

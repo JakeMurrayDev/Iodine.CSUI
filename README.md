@@ -121,7 +121,7 @@ dotnet run -c Release --project bench/Iodine.Bench -- tools
 - `layout` times wrapping, grids and virtual lists, writes `bench-results/layout.md`, and renders the layout page to `bench-results/layout.png`.
 - `services` times contexts, error boundaries, state styles, key bindings, a drag and a theme switch, writes `bench-results/services.md`, and renders the services page mid-drag in both themes to `bench-results/services-{light,dark}.png`.
 - `tools` times the accessibility tree and its diff, test steps, an idle trim and the inspector, writes `bench-results/tools.md`, and renders the inspector over the services page to `bench-results/inspector.png`.
-- `dotnet test` runs the reactive-core tests, the zero-allocation gate and the leak checks (see [Tests](#tests)).
+- `dotnet test -c Release` runs the reactive-core tests, the zero-allocation gate and the leak checks (see [Tests](#tests)). The gate needs Release: a Debug build turns off the JIT optimizations it measures, and steady frames that change text then allocate.
 
 ## Repository
 
@@ -218,6 +218,7 @@ public sealed class CounterView : IRender<CounterView>
   - This is glitch-free: nothing sees a half-updated graph. It also stops at memos that recompute to the same value.
 - **Ownership.** Every computation belongs to whatever was running when it was created. Re-running or disposing an owner first disposes everything it created and runs its `OnCleanup`s.
 - **Batching.** `Batch`/`BatchScope` group writes so that effects run once at the end.
+- **From `UI`.** What a component uses is on `UI` as well as `Reactive` (`Signal`, `Memo`, `Effect`, `Batch`, `BatchScope`, `Untrack`, `OnCleanup`, `Root`), so a file with `using static Iodine.Signals.UI` needs nothing else.
 - **`Selector<TKey>`** is Solid's `createSelector`. `IsSelected(id)` subscribes to a single key, so changing the selection re-runs 2 row effects instead of 1,000.
 - **`For(each, map)`** reconciles a keyed list:
   - It skips the common prefix and suffix and matches the middle by key.
@@ -253,6 +254,7 @@ The UI function runs once and builds retained nodes. **The nodes are stored as d
 A binding such as `.Bg(() => …)` or `Text(() => …)` is an effect that calls a setter on its node.
 - `Reactive.Bind(node, compute, static (node, value) => …)` keeps the node handle in the effect's own record, so a binding costs only the caller's `compute` lambda.
 - `Text(signal)`, `Bg(signal)` and `For(signal, map)` bind a signal directly, with no closure at all.
+- **A value styles, a function binds.** A style method given a value sets the style once: `.Bg(red)`, `.Hidden(true)`. Its twin given a function or a signal binds it: `.Bg(() => …)`, `.Hidden(() => …)`, `.Bg(t => t.Surface)` for a theme token. The twins work on any styled node, a `VirtualList` included (`IStyledNode`).
 
 A setter marks the window dirty in one of three ways:
 - *Layout dirty*, for text, size or visibility changes. Layout caches are invalidated from the node up to the root.
@@ -295,6 +297,8 @@ The cases are the pointer (move, down, up, wheel), keys (down, up), text (typed,
 
 **Key routing.** A key goes to the focused node's `.OnKeyDown` first, then to each ancestor's, until a handler returns true. With nothing focused, only the root is asked. Text typed (`.OnTextInput`) follows the same path. A text field handles its own keys before its handlers see them, and passes on the ones it does not use: **Enter**, **Escape**, **Tab** and unknown shortcuts. A text area keeps **Enter** for a new line.
 
+**Activation.** A focused node with a click handler is clicked by **Enter** and **Space** that no binding or key handler took, as a native button is: Enter clicks it, and Space clicks it when let go, in its `Active` style while held. A held key clicks once. Focus moving away, or the node being disabled, while Space is down cancels the click. Like Tab, this is the window's default for a key nobody wanted, so a node's own `.OnKeyDown` can give Enter another meaning (a row that selects on click and opens on Enter). Neither key clicks with a modifier, in a text field, or on a disabled node. A button needs only `.Focusable().OnClick(…)`.
+
 **Pointer capture.** A press on a text field, or on a node with `.OnMouseMove`, captures the pointer until release, so a drag keeps reaching it outside its bounds.
 
 **Text fields.** `TextField(signal, placeholder)` is a single-line field bound both ways to a `Signal<string>`. `TextField(text, placeholder, changed: span => …)` reports each edit as a span of the field's own characters, so typing makes no string.
@@ -303,7 +307,7 @@ The cases are the pointer (move, down, up, wheel), keys (down, up), text (typed,
 - Selection by **Shift** with any move, by dragging, a double click (word) or a triple click (line). `node.Selection` reads it, `node.Select(anchor, caret)` sets it.
 - Cut, copy, paste and select all with **⌘** on macOS, **Ctrl** elsewhere, through the host's clipboard (or the window's own, `SignalWindow.Clipboard`). Pasted line breaks and tabs become spaces.
 - Undo with **⌘Z**, redo with **⌘⇧Z** (**Ctrl+Z**, **Ctrl+Shift+Z** and **Ctrl+Y** elsewhere).
-- The field is a focusable box holding a text node, so it is styled like any node: `TextField(name).W(280).Bg(…)`. Its colours come from `TextFieldColors`.
+- The field is a focusable box holding a text node, so it is styled like any node: `TextField(name).W(280).Bg(…)`. Its colours come from its theme (`TextFieldColors.FromTheme`) and follow it when the theme changes, a theme provided to its subtree included; a background or border the app sets on the field stays. Pass `colors:` to fix them instead.
 - Its characters live in the text arena like any text node's. An edit composes the new line in the store's scratch buffer and copies it into the node's run. The caret and selection are drawn as two quads during the field's paint, under and over its glyphs. A line wider than the field scrolls to keep the caret in view.
 
 Typing, moving the caret and drag-selecting allocate nothing, enforced by the zero-allocation gate. A field bound to a `Signal<string>` makes one string per edit for its signal, by design.
@@ -576,17 +580,17 @@ Div().ErrorBoundary(
 
 ```csharp
 Div().Bg(t => t.Surface).Border().Focusable()
-    .Hover(s => s.Bg(Themes.App.SurfaceRaised))
-    .Active(s => s.Bg(Themes.App.Border))
-    .FocusVisible(s => s.BorderColor(Themes.App.Focus))
-    .Disabled(() => done.Value.Count == 0, s => s.TextColor(Themes.App.TextMuted))
+    .Hover(s => s.Bg(t => t.SurfaceRaised))
+    .Active(s => s.Bg(t => t.Border))
+    .FocusVisible(s => s.BorderColor(t => t.Focus))
+    .Disabled(() => done.Value.Count == 0, s => s.TextColor(t => t.TextMuted))
 ```
 
-- **States.** `Hover`; `Active`, pressed with the left button until it is let go anywhere; `Focused`; `FocusVisible`, focused from the keyboard rather than by a click; `FocusWithin`, it or something inside it focused; `DragOver`, a drag it would take is over it; and `Disabled`. `.When(states, style)` styles a combination.
+- **States.** `Hover`; `Active`, pressed with the left button until it is let go anywhere, or with Space while focused; `Focused`; `FocusVisible`, focused from the keyboard rather than by a click; `FocusWithin`, it or something inside it focused; `DragOver`, a drag it would take is over it; and `Disabled`. `.When(states, style)` styles a combination.
 - **Which wins.** When several states hold, their styles apply in a fixed order: Hover, FocusWithin, Focused, FocusVisible, Active, DragOver, Disabled. So a pressed button looks pressed while hovered, and a disabled one looks disabled whatever else holds. Styles for one state apply in the order written.
 - **Base and effective style.** What the node is given directly, by the fluent API or a binding, is its base. Before layout, the window works out the effective style of only those nodes whose state changed. A change to box colours alone restyles the quad in place. A state's text colour repaints. Anything else, such as padding, size or border width, lays out again.
 - **Disabled.** A disabled node and everything in it take no pointer, key, action or drop events, lose focus if they had it, and are skipped by Tab.
-- **When the functions run.** A style function runs each time its node's style is worked out. It is not a binding, so a signal it reads does not by itself restyle the node; bind the state instead (`Disabled(() => …)`). Theme tokens are the exception: a theme switch works out every state style again.
+- **When the functions run.** A style function runs each time its node's style is worked out. It is not a binding, so a signal it reads does not by itself restyle the node; bind the state instead (`Disabled(() => …)`). Theme tokens are the exception. `s.Bg(t => …)`, `s.TextColor(t => …)` and `s.BorderColor(t => …)` read the node's own theme, the one provided to its subtree or else the app's, as does `Themes.Current` inside a style function. A switch of the app's theme, or of a provided one, works out every state style again.
 
 **Actions and keymaps.** A shortcut names an action, and the nearest node on the path from the focused node to the root that handles that action carries it out:
 
@@ -597,7 +601,7 @@ sealed record GoToLine(int Line);
 window.Keymap = new Keymap()
     .Bind("secondary-s", new Save())                         // ⌘S on macOS, Ctrl+S elsewhere
     .Bind("ctrl-g", new GoToLine(1), context: "Editor")
-    .Bind("cmd-k cmd-s", new ShowShortcuts());               // a sequence of two keystrokes
+    .Bind("secondary-k secondary-s", new ShowShortcuts());   // a sequence of two keystrokes
 
 Div().KeyContext("Editor").OnAction<Save>(_ => document.Save())
 ```
@@ -606,7 +610,7 @@ Div().KeyContext("Editor").OnAction<Save>(_ => document.Save())
 - **Keystrokes.** Modifiers are `cmd`, `ctrl`, `alt`, `shift`, and `secondary` (or `mod`) for the platform's main modifier. Keys are letters, digits, punctuation, `f1`–`f12` and named keys; `ctrl--` is Ctrl and minus. A keystroke prints in the platform's own style (⇧⌘P, Ctrl+Shift+P), and `keymap.BindingsFor<Save>()` lists an action's shortcuts for menus and tooltips.
 - **Contexts.** A binding with a context applies only while a node with that `KeyContext` is on the focus path. A binding for a deeper context beats one for a shallower context, or for none, and among equals the newest wins. If the winning binding's action has no handler on the path, the next binding for those keys is tried, so an Escape bound for a dialog falls through to the window's Escape when nothing in the dialog closes it.
 - **Sequences.** A keystroke that begins a longer binding waits for the next (`PendingKeystrokes` shows what is waiting). After a second (`SequenceTimeout`) the sequence lapses, and a key that breaks one is tried on its own.
-- **Order.** A focused text field or selectable text takes keys first, so typing never fires a one-letter binding. Then come bindings, then `OnKeyDown` handlers bubbling up, then Tab.
+- **Order.** A focused text field or selectable text takes keys first, so typing never fires a one-letter binding. Then come bindings, then `OnKeyDown` handlers bubbling up, then the window's defaults: Enter and Space click a focused node with a click handler, and Tab moves focus.
 - **From code.** `window.DispatchAction(new Save())` runs an action from a menu or a button by the same path, and `CanDispatch<Save>()` says whether anything would handle it now.
 
 **Drag and drop.**
@@ -615,7 +619,7 @@ Div().KeyContext("Editor").OnAction<Save>(_ => document.Save())
 CardView(card).Draggable(() => card, c => Div().W(220).Bg(t => t.Accent).Child(Text(c.Title)))
 
 Column(n).OnDrop<Card>((card, at) => Move(card, n), accept: card => card.Column != n)
-         .DragOver(s => s.BorderColor(Themes.App.Accent))
+         .DragOver(s => s.BorderColor(t => t.Accent))
 
 Div().OnDrop<DroppedFile>((file, at) => Import(file.Path))     // files dropped from the system
 ```
@@ -635,7 +639,8 @@ Themes.DarkTheme = Theme.Dark with { Accent = Rgba.Hex(0x8E4EC6) };
 UI.ProvideTheme(() => Theme.Dark, () => Sidebar())           // a dark sidebar in a light app
 ```
 
-- **Bindings.** `.Bg(t => …)`, `.TextColor(t => …)` and `.BorderColor(t => …)` are bindings: when the theme changes, they alone run again. `Themes.Current` reads the theme inside any other binding.
+- **Bindings.** `.Bg(t => …)`, `.TextColor(t => …)` and `.BorderColor(t => …)` are bindings, on any styled node: when the theme changes, they alone run again. `Themes.Current` reads the theme inside any other binding.
+- **Provided themes.** Inside `ProvideTheme`, token bindings, state styles and text fields read the provided theme, and follow it when the function given returns another (`ProvideTheme(() => dark.Value ? Theme.Dark : Theme.Light, …)`). `Themes.App` is always the app's theme, wherever it is read.
 - **Following the OS.** A window on the platform reads the OS's mode when it opens and listens for it to change. Headless hosts and tests set `Themes.System` themselves.
 - **One dependency.** The app's theme is a single memo of the mode, the OS's mode and the two themes, so each token binding depends on that one value. A switch under 1,000 rows went from 1.58 to 1.24 ms when bindings stopped depending on all four.
 
@@ -662,7 +667,7 @@ An error boundary costs about 0.2 µs and 0.3 KB to mount: an owner, a segment a
 **Accessibility tree.** `window.Accessibility()` describes the window as a screen reader would see it: a tree of `AccessNode`s, each with a role, a name, a value, states, bounds and children. Most of it comes from what nodes already are, so an app writes little:
 
 - **Roles from node kinds.** A text field is a textbox, a text area a multi-line one, a text a label, a node with a click handler a button, a scroll container a scroll view. A focusable or labelled box is a group. Every other box is left out, and its children join its parent, so the dozens of layout boxes in a card collapse to the card's text.
-- **Names from content.** A button, link, heading, list item or tab with no label is named by the text inside it, with whitespace collapsed (`Div().OnClick(…).Child(Text("Save"))` is a button "Save"). These are leaves: their text is their name, not children of their own.
+- **Names from content.** A button, link, tab, checkbox, menu item, heading, list item, cell, column header or tooltip with no label is named by the text inside it, with whitespace collapsed (`Div().OnClick(…).Child(Text("Save"))` is a button "Save"). Their plain text is their name and never a node of its own, labelled or not, so `Div().Role(Role.ListItem).Label(title).Child(Text(title))` reads once. A button and the other controls are leaves: everything in them is part of them. A list item, cell, heading or tooltip keeps as children what has a role of its own, such as a button in a list row. What names itself (a button, a link, a field, an image) stays out of its name, while text inside a plain group still counts.
 - **What an app adds** is what nodes cannot say: `.Role(Role.List)`, `.Label("Close")` for an icon button, `.Heading(1)`, `.Checked(() => on)`, `.Expanded`, `.Selected`, `.Range(() => v, 0, 10)` for a slider, `.Description`, `.AccessValue`, and `.AccessibilityHidden()` for decoration. Each takes a function where the value changes, bound like any other value, so a change marks the node for the tree.
 - **States** come from the store where it knows them (focused, focusable, disabled from `.Disabled`, multi-line for a text area) and from the app for the rest (checked, expanded, selected).
 - **Actions.** `window.DoAccessAction(node, action, value)` does what an assistive tool asks. Click runs the click handler (or focuses the node), Focus focuses, ScrollIntoView scrolls, SetValue replaces a text field's text as one undo step, and `.OnAccessAction(AccessAction.Increment, …)` handles the rest. A disabled node refuses, and a handler that throws goes to its error boundary.
@@ -676,7 +681,7 @@ An error boundary costs about 0.2 µs and 0.3 KB to mount: an owner, a segment a
 - **Coordinates** are logical px, with the window's scale as the root's transform: AccessKit works in physical pixels.
 - **Requests** (press, focus, set value, increment, expand, scroll into view) run `DoAccessAction` on the UI thread. They are posted, because AT-SPI calls from a thread of its own, and an adapter must not be updated from inside its own callback.
 - **Announcements.** `Announce` becomes a live label under the window, which is how AccessKit has the screen reader speak it.
-- **Checked from end to end on macOS.** `--access-check` opens the services page and reads it back through AppKit's accessibility API, in process, as VoiceOver would: buttons titled by their text, the three lists with their cards, static text and the heading. It then presses Light (or Dark) and Add a card through the same API, and sees the theme switch and three more elements appear. The Windows and Linux adapters are written but untried, and Linux's library isn't shipped yet (see [Limitations](#limitations)).
+- **Checked from end to end on macOS.** `--access-check` opens the services page and reads it back through AppKit's accessibility API, in process, as VoiceOver would: buttons titled by their text, the three lists with their cards, static text and the heading. It then presses Light (or Dark) and Add a card through the same API, and sees the theme switch and the new card appear (one element: a card is named by its title, with no text nodes of its own). The Windows and Linux adapters are written but untried, and Linux's library isn't shipped yet (see [Limitations](#limitations)).
 
 ```csharp
 var tree = window.Accessibility();
@@ -701,7 +706,7 @@ public void A_card_dragged_by_role_lands_in_the_next_column() => TestWindow.Run(
 });
 ```
 
-- **`TestWindow.Run`** runs the test on a fresh thread of its own, on manual time, so tests start from an empty store and run in parallel.
+- **`TestWindow.Run`** runs the test on a fresh thread of its own, on manual time, so tests start from an empty store and run in parallel. Given a function, it returns what the test returns: plain values, since nodes and signals belong to the test's thread.
 - **Finding.** `Get` (exactly one, else an error listing what is there), `Query` (one or none), `QueryAll`, `GetByText`, scoped to any node with the same calls. A role and a name, exact or by substring.
 - **Input.** `Hover`, `Click` (with a button, modifiers and a count), `DoubleClick`, `Press`/`Release`, `Drag` in steps, `Wheel`, `DropFile`, `Key` with keystroke text as keymaps take it (`"secondary-k secondary-t"` is a sequence), `Type` (one text event per character), `Tab`. Each draws a frame afterwards, as the loop would.
 - **Targets** are accessible nodes, framework nodes or points.
@@ -813,7 +818,7 @@ dotnet test tests/Iodine.Tests -c Release
 ```
 
 - **Zero-allocation gate.** Mounts the signals table (1,000 rows) and the 100×100 grid, warms up, then drives 240 frames of each interaction and fails if a single byte is allocated:
-  - The interactions: an idle frame, hover, click to select, select, scroll, changing the counter text, relabelling ten rows back and forth between short and long labels, re-wrapping a paragraph as its box changes width, drag-selecting selectable text, recolouring 1 cell, 1% of cells or every cell, and in a text field whose line scrolls, typing and erasing, word and character caret moves with selection, drag-selecting and a blinking caret. A hundred rows whose backgrounds tween and whose widths spring, a repeating timer that rewrites a counter text, and a frame callback that does. In a text area of several wrapped paragraphs: typing and erasing mid-paragraph, undo and redo, an input method composing then committing, line moves with and without selection, and wheel scrolling. And drawing: a hundred cards fading through their layers, twenty boxes turning, a list scrolled precisely while its scrollbar fades, one eased by wheel notches, one dragged and flung, a grid of round avatars, and a grid of SVG icons. And layout: a virtual list of 100,000 rows scrolled (with uniform and with mixed heights), a grid relaid out at a new width, and a wrapping row likewise. And services: the pointer sweeping forty buttons with hover and press styles, key bindings (one in a context and a two-key sequence) dispatching an action, a card dragged with a preview over drop targets that restyle, and the theme switching under a hundred token-bound rows.
+  - The interactions: an idle frame, hover, click to select, select, scroll, changing the counter text, relabelling ten rows back and forth between short and long labels, re-wrapping a paragraph as its box changes width, drag-selecting selectable text, recolouring 1 cell, 1% of cells or every cell, and in a text field whose line scrolls, typing and erasing, word and character caret moves with selection, drag-selecting and a blinking caret. A hundred rows whose backgrounds tween and whose widths spring, a repeating timer that rewrites a counter text, and a frame callback that does. In a text area of several wrapped paragraphs: typing and erasing mid-paragraph, undo and redo, an input method composing then committing, line moves with and without selection, and wheel scrolling. And drawing: a hundred cards fading through their layers, twenty boxes turning, a list scrolled precisely while its scrollbar fades, one eased by wheel notches, one dragged and flung, a grid of round avatars, and a grid of SVG icons. And layout: a virtual list of 100,000 rows scrolled (with uniform and with mixed heights), a grid relaid out at a new width, and a wrapping row likewise. And services: the pointer sweeping forty buttons with hover and press styles, key bindings (one in a context and a two-key sequence) dispatching an action, a card dragged with a preview over drop targets that restyle, the theme switching under a hundred token-bound rows, a focused button clicked by Enter and pressed and released by Space, and a provided theme switching under rows with a hovered state style reading it, a text field and a virtual list.
   - It runs twice, once on a CPU-only host and once rendering on the GPU.
   - With a screen reader reading the 1,000-row table, bringing the kept tree up to date (and the adapter's write, where AccessKit's library is shipped) after a frame that selects a row, hovers, scrolls or swaps two rows. Only the update is measured, on the CPU-only host.
   - Warm-up lasts at least 120 frames and at least 400 ms. Restyle frames take microseconds, and 120 of them used to finish before tiered compilation had started counting calls (it waits for 100 ms without new tier-0 code). The later move to optimized code allocated about 4.6 KB once inside the measured frames. With tiering off, or that delay set to 0, the bytes did not appear; Native AOT has no JIT at all.
@@ -858,7 +863,7 @@ dotnet test tests/Iodine.Tests -c Release
   - **Text nodes.** Wrapping and height; `NoWrap` and `LineClamp`; inherited weight and size; colour emoji drawn as colour sprites; truncation.
   - **Selectable text.** Drag, double click, copy and select all, and a drag across lines.
 - **Text boundaries.** Grapheme steps over combining marks, surrogate pairs and a joined emoji family; word starts and ends; what a double click selects.
-- **Focus.** Tab order through nested and hidden nodes, wrapping, Shift+Tab, and Tab with another modifier left alone; pressing to focus the innermost focusable node and pressing elsewhere to blur, with focus handlers told in order; keys bubbling until a handler takes them; focus requested before mount; a key handler that removes the focused node.
+- **Focus.** Tab order through nested and hidden nodes, wrapping, Shift+Tab, and Tab with another modifier left alone; pressing to focus the innermost focusable node and pressing elsewhere to blur, with focus handlers told in order; keys bubbling until a handler takes them; focus requested before mount; a key handler that removes the focused node; Enter clicking a focused node once the handlers pass, and Space clicking it when let go, pressed while held, once however long held, cancelled by focus moving or the node being disabled; a node's own handler giving Enter another meaning; no click with a modifier, with no click handler or in a text field.
 - **Timing.** Each test runs on a thread of its own, on manual time.
   - **Timers.** Timers run in order at their times; a cancelled one never runs; a late repeating timer runs once and keeps its phase; work made while running waits for the next pass; a timer may cancel itself; ten thousand cancel-and-remake cycles leave one timer; timers made in an owner end with it; a timer that sets two signals runs their effect once.
   - **Threads.** A post from another thread wakes the loop and runs on the dispatcher's thread, as does `InvokeAsync`; scheduling from another thread is refused; an `await` resumes on the UI thread through the synchronization context.
@@ -892,10 +897,10 @@ dotnet test tests/Iodine.Tests -c Release
   - **State styles.** Hover and press restyle and relayout; a hover restyle keeps its quad; a bound background is the base a hover style overrides; focus from the keyboard is visible and from a click is not, and `FocusWithin` holds for ancestors; a disabled node takes no events, loses focus and is skipped by Tab.
   - **Actions.** A binding dispatches to the nearest handler on the focus path, a binding's context must be on the path, `DispatchAction` from code; a nearer context's binding with no handler lets the next binding try; a sequence waits for its second key and lapses after a second; keystrokes parse and print.
   - **Drag and drop.** A drag starts only past the slop, marks the target that takes it as `DragOver` (not one whose filter refuses), drops its payload there and fires no click; Escape cancels and frees the preview; a system file drop reaches the node under it; closing the window frees everything.
-  - **Themes.** Tokens follow the OS mode and the chosen mode; a provided theme wins in its subtree; a hover style reading a token follows a switch; a new light theme rebinds at once.
+  - **Themes.** Tokens follow the OS mode and the chosen mode; a provided theme wins in its subtree; a hover style reading a token follows a switch; a new light theme rebinds at once; a state style reads the theme provided to its node, `Themes.Current` included, and follows it while hovered; a text field takes its colours from the app's or a provided theme and follows them, its focus border too, keeping colours it was given and a background the app set; token, colour and hidden bindings on a `VirtualList`.
 - **Accessibility and the testing package.** Each on a thread of its own, through `TestWindow`.
   - **The platform adapter**, through AccessKit's own library with no OS in the loop: the whole tree on connecting (roles, names, actions, a checkbox's toggled state, a heading's level, a placeholder, and the window's scale as its transform); then only the node a keystroke changed, a toggled state turning off, and nothing at all for a focus move or an unchanged frame. Requests click, focus, set a value and increment; a stale node's id and a disabled button are refused, and a disabled node offers no actions. An announcement arrives as a live node under the window, polite or assertive. These skip where the library isn't shipped.
-  - **The tree.** Roles and names from node kinds, with plain boxes left out and their children kept; a heading, a placeholder, a button named by its text or its label, a checkbox; hidden decoration; the focused node.
+  - **The tree.** Roles and names from node kinds, with plain boxes left out and their children kept; a heading, a placeholder, a button named by its text or its label, a checkbox; hidden decoration; the focused node; a labelled list item whose text is not repeated, one keeping its button as a child, a cell and a heading named by their text; `Run` returning a value.
   - **Actions.** Click, focus and set a value as a screen reader asks, the value an undo step like any edit; a slider's increment through its handler; a disabled node refusing.
   - **Live regions and diffs.** A live status announced when its text changes, and only the nodes that changed listed as changed.
   - **The kept tree.** After each kind of change, the tree brought up to date matches one made by walking every node, with the same nodes, the same records and the same last change: text, a name going blank and coming back, a bound label, `Show` and hidden toggles, disabling a box with a button inside, a checked state, a list reordered, shortened and grown, wheel scrolling, typing and an input method's composition, Tab, and a click handler, label, role, hidden flag or description added after mount. The same holds through each of the table's operations.

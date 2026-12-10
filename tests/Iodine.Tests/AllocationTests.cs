@@ -34,6 +34,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         "draw fade", "draw spin", "draw scrollbars", "draw glide", "draw fling", "draw images", "draw svg",
         "layout virtual", "layout virtual heights", "layout grid", "layout wrap",
         "services hover styles", "services actions", "services drag", "services theme",
+        "services activate", "services provided theme",
     ];
 
     [Theory, MemberData(nameof(SteadyFrames))]
@@ -220,6 +221,70 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 {
                     if (i % 3 == 0) window.Dispatch(new KeyDownEvent(Key.K, ModifierKeys.Primary));
                     window.Dispatch(new KeyDownEvent(Key.Down));
+                    window.Draw();
+                };
+            }
+            case "services activate":
+            {
+                // A focused button pressed from the keyboard: Enter clicks it, Space presses it and clicks on release.
+                int clicks = 0;
+                Node button = default;
+                var window = SignalWindow.Mount(host, () => U().SizeFull().P(8).Child(
+                    button = U().W(100).H(30).Focusable().Bg(Rgba.Hex(0x333333)).Active(static s => s.Bg(Rgba.Hex(0x2752C4)))
+                        .OnClick(_ => clicks++).Child(Iodine.Signals.UI.Text("Save"))));
+                app = window;
+                window.Draw();
+                button.Focus();
+                window.Dispatch(new KeyDownEvent(Key.Enter));
+                window.Dispatch(new KeyDownEvent(Key.Space));
+                window.Dispatch(new KeyUpEvent(Key.Space));
+                Assert.Equal(2, clicks);
+                return i =>
+                {
+                    switch (i % 4)
+                    {
+                        case 0: window.Dispatch(new KeyDownEvent(Key.Enter)); break;
+                        case 1: window.Dispatch(new KeyDownEvent(Key.Space)); break;
+                        case 2: window.Dispatch(new KeyDownEvent(Key.Space, IsRepeat: true)); break;
+                        default: window.Dispatch(new KeyUpEvent(Key.Space)); break;
+                    }
+                    window.Draw();
+                };
+            }
+            case "services provided theme":
+            {
+                // A provided theme that follows a signal, over rows that bind tokens, a hovered row whose state style
+                // reads the node's theme, a text field following it, and a virtual list binding a token.
+                var dark = new Signal<bool>(false);
+                IReadOnlyList<int> items = [1, 2, 3, 4, 5, 6, 7, 8];
+                Node first = default;
+                var window = SignalWindow.Mount(host, () => U().SizeFull().Bg(static t => t.Background).P(8).Child(
+                    Iodine.Signals.UI.ProvideTheme(() => dark.Value ? Iodine.Signals.Theme.Dark : Iodine.Signals.Theme.Light, () =>
+                    {
+                        var panel = U().FlexCol().Gap(2).Bg(static t => t.Surface);
+                        for (int r = 0; r < 50; r++)
+                        {
+                            var row = U().H(6).Bg(static t => t.Surface)
+                                .Hover(static s => s.Bg(static t => t.SurfaceRaised).BorderColor(static t => t.Focus));
+                            if (r == 0) first = row;
+                            panel.Child(row);
+                        }
+                        panel.Child(Iodine.Signals.UI.TextField("search").W(200));
+                        panel.Child(Iodine.Signals.UI.VirtualList(() => items, 10, static _ => Iodine.Signals.UI.Div().H(10))
+                            .H(40).Bg(static t => t.SurfaceRaised));
+                        return panel;
+                    })));
+                app = window;
+                window.Draw();
+                window.Dispatch(new MouseMoveEvent(new Point(first.WindowPosition.X + 2, first.WindowPosition.Y + 2)));
+                window.Draw();
+                Assert.Equal(Iodine.Signals.Theme.Light.SurfaceRaised, first.Style.Background);
+                dark.Value = true;
+                window.Draw();
+                Assert.Equal(Iodine.Signals.Theme.Dark.SurfaceRaised, first.Style.Background);
+                return i =>
+                {
+                    if (i % 4 == 0) dark.Value = !dark.Peek();
                     window.Draw();
                 };
             }

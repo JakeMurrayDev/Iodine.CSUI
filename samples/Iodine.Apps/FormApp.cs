@@ -58,6 +58,12 @@ public sealed class SignalsFormApp : IDisposable
 
     static Node Label(string text) => Div().W(64).TextColor(Theme.Muted).Child(Text(text));
 
+    // The form is drawn in this app's own dark palette, not the system's theme, so its fields are given colours
+    // to match rather than following the theme.
+    static readonly TextFieldColors Fields = new(
+        Background: Rgba.Hex(0x1C1C22), Border: Rgba.Hex(0x3A3A46), FocusBorder: Theme.Accent,
+        Selection: Rgba.Hex(0x2D4F80), Caret: Theme.Text, Placeholder: Rgba.Hex(0x7A7A88));
+
     // Its background eases to the hover colour and back rather than switching: each frame of that restyles
     // one quad in place.
     static Node Button(string label, Action onClick)
@@ -72,11 +78,11 @@ public sealed class SignalsFormApp : IDisposable
 
     Node App()
     {
-        _nameField = TextField(_name, "Ada Lovelace").W(280).OnKeyDown(AddOnEnter);
-        _emailField = TextField(_email, "ada@example.com").W(280).OnKeyDown(AddOnEnter);
+        _nameField = TextField(_name, "Ada Lovelace", Fields).W(280).OnKeyDown(AddOnEnter);
+        _emailField = TextField(_email, "ada@example.com", Fields).W(280).OnKeyDown(AddOnEnter);
         // Read in place: the length comes straight from the field's characters, so typing here makes no string.
-        _noteField = TextField(placeholder: "A note, counted as you type", changed: s => _noteLength.Value = s.Length).W(420);
-        _bioField = TextArea(placeholder: "About them, on as many lines as you like", rows: 4, changed: s => _bioLength.Value = s.Length).W(420);
+        _noteField = TextField(placeholder: "A note, counted as you type", changed: s => _noteLength.Value = s.Length, colors: Fields).W(420);
+        _bioField = TextArea(placeholder: "About them, on as many lines as you like", rows: 4, changed: s => _bioLength.Value = s.Length, colors: Fields).W(420);
         _nameField.Focus();
 
         return Div().SizeFull().FlexCol().Gap(14).P(24).Bg(Theme.Background).TextColor(Theme.Text)

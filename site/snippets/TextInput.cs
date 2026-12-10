@@ -86,14 +86,9 @@ static class Fields
     static Node Colours(Signal<string> query)
     {
         #region field-colours
-        var light = new TextFieldColors(
-            Background: Rgba.Hex(0xFFFFFF),
-            Border: Rgba.Hex(0xCDD1D6),
-            FocusBorder: Rgba.Hex(0x3B6FF5),
-            Selection: Rgba.Hex(0x3B6FF5, 0.22f),
-            Caret: Rgba.Hex(0x1A1C20),
-            Placeholder: Rgba.Hex(0x646B76));
-        return TextField(query, "Search", light).W(240).TextColor(Rgba.Hex(0x1A1C20));
+        // Light whatever the theme, with a focus border of its own.
+        var light = TextFieldColors.FromTheme(Theme.Light) with { FocusBorder = Rgba.Hex(0x3B6FF5) };
+        return TextField(query, "Search", light).W(240).TextColor(Theme.Light.Text);
         #endregion
     }
 
@@ -133,14 +128,8 @@ static class Keyboard
     #region focusable
     static Node Checkbox(string label, Signal<bool> on) =>
         Div().Flex().ItemsCenter().Gap(8).Px(4).Rounded(6).Focusable().Cursor(CursorStyle.Pointer)
-            .FocusVisible(s => s.Bg(Themes.App.Selection))
-            .OnClick(_ => on.Value = !on.Peek())
-            .OnKeyDown(k =>
-            {
-                if (k.Key != Key.Space) return false;
-                on.Value = !on.Peek();
-                return true;
-            })
+            .FocusVisible(s => s.Bg(t => t.Selection))
+            .OnClick(_ => on.Value = !on.Peek())   // focused, Space and Enter click it too
             .Child(Div().Size(16).Rounded(4).Border().BorderColor(t => t.BorderStrong)
                 .Bg(() => on.Value ? Themes.Current.Accent : Rgba.Transparent))
             .Child(Text(label));
@@ -228,7 +217,7 @@ static class DragAndDrop
 
         var column = Div().Flex1().Gap(8).P(10).Border()
             .OnDrop<Card>((dropped, at) => Move(dropped, n), accept: dropped => dropped.Column != n)
-            .DragOver(s => s.BorderColor(Themes.App.Accent));
+            .DragOver(s => s.BorderColor(t => t.Accent));
         #endregion
         return Div().Children(cardView, column);
     }

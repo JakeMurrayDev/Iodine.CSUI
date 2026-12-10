@@ -59,21 +59,29 @@ public sealed class TestWindow : IDisposable
     static readonly Lazy<TextSystem> SharedText = new(TextSystem.CreateDefault);
 
     /// <summary>Run <paramref name="test"/> on a thread of its own, with a fresh store and graph and manual time; its exception is rethrown here.</summary>
-    public static void Run(Action test)
+    public static void Run(Action test) => Run(() => { test(); return 0; });
+
+    /// <summary>
+    /// As <see cref="Run(Action)"/>, returning what <paramref name="test"/> returns: <c>var tree = TestWindow.Run(() => new TestWindow(App).Snapshot());</c>.
+    /// Nodes and windows belong to the test's thread, which has ended: return plain values.
+    /// </summary>
+    public static T Run<T>(Func<T> test)
     {
         ExceptionDispatchInfo? error = null;
+        T result = default!;
         var thread = new Thread(() =>
         {
             try
             {
                 Dispatcher.Current.UseManualTime();
-                test();
+                result = test();
             }
             catch (Exception e) { error = ExceptionDispatchInfo.Capture(e); }
         }, 16 << 20);
         thread.Start();
         thread.Join();
         error?.Throw();
+        return result;
     }
 
     Point _pointer = new(-1, -1);
@@ -225,7 +233,7 @@ public sealed class TestWindow : IDisposable
 
     /// <summary>
     /// Press keys by name, as in a keymap: <c>"enter"</c>, <c>"shift-tab"</c>, <c>"secondary-s"</c> (⌘ on macOS, Ctrl
-    /// elsewhere), or a sequence <c>"cmd-k cmd-s"</c>.
+    /// elsewhere), or a sequence <c>"secondary-k secondary-s"</c>.
     /// </summary>
     public TestWindow Key(string keys)
     {

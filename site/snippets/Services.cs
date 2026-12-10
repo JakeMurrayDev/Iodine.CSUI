@@ -131,7 +131,7 @@ static class Theming
     static Node StateStyle()
     {
         #region theme-state
-        return Div().Bg(t => t.Surface).Hover(s => s.Bg(Themes.App.SurfaceRaised));
+        return Div().Bg(t => t.Surface).Hover(s => s.Bg(t => t.SurfaceRaised));
         #endregion
     }
 }

@@ -12,11 +12,13 @@ public static partial class UI
     /// copy, paste and select all, and undo and redo (a run of typing undoes as one step). An input method's
     /// text in progress shows underlined in place. Keys it leaves alone (Enter, Escape, Tab) go on to the
     /// box's own <c>OnKeyDown</c> and its ancestors'.</para>
+    /// <para>Its colours come from the theme where it is built (<see cref="TextFieldColors.FromTheme"/>) and follow
+    /// it, a provided one included. Pass <paramref name="colors"/> to fix them instead.</para>
     /// </summary>
     public static Node TextField(Signal<string> value, string? placeholder = null, TextFieldColors? colors = null)
     {
         var store = UiStore.Current;
-        var field = store.NewField(value.Peek(), placeholder, colors ?? TextFieldColors.Default);
+        var field = store.NewField(value.Peek(), placeholder, colors);
         store.BindField(field, value, null);
         // Starting from the current value, the binding's first run finds it in place and changes nothing.
         Reactive.Bind(field, value, static (n, s) => n.Text = s);
@@ -31,7 +33,7 @@ public static partial class UI
     public static Node TextField(string text = "", string? placeholder = null, Action<ReadOnlySpan<char>>? changed = null, TextFieldColors? colors = null)
     {
         var store = UiStore.Current;
-        var field = store.NewField(text, placeholder, colors ?? TextFieldColors.Default);
+        var field = store.NewField(text, placeholder, colors);
         if (changed != null) store.BindField(field, null, changed);
         return field;
     }
@@ -48,7 +50,7 @@ public static partial class UI
     public static Node TextArea(Signal<string> value, string? placeholder = null, int rows = 4, TextFieldColors? colors = null)
     {
         var store = UiStore.Current;
-        var area = store.NewTextArea(value.Peek(), placeholder, colors ?? TextFieldColors.Default, rows);
+        var area = store.NewTextArea(value.Peek(), placeholder, colors, rows);
         store.BindField(area, value, null);
         Reactive.Bind(area, value, static (n, s) => n.Text = s);
         return area;
@@ -61,7 +63,7 @@ public static partial class UI
     public static Node TextArea(string text = "", string? placeholder = null, int rows = 4, Action<ReadOnlySpan<char>>? changed = null, TextFieldColors? colors = null)
     {
         var store = UiStore.Current;
-        var area = store.NewTextArea(text, placeholder, colors ?? TextFieldColors.Default, rows);
+        var area = store.NewTextArea(text, placeholder, colors, rows);
         if (changed != null) store.BindField(area, null, changed);
         return area;
     }
