@@ -43,10 +43,11 @@ public class WindowHostTests
     {
         var host = new RecordingHost(Text);
         var dropped = new List<string>();
+        var file = Path.Combine(Path.GetTempPath(), "a.png");   // a full path on every OS
         Node photo = default, note = default, target = default, plain = default;
         var window = SignalWindow.Mount(host, () => Div().SizeFull().FlexCol().Gap(10).Children(
             photo = Div().W(100).H(40).Active(s => s.Bg(Rgba.Hex(0x808080)))
-                .Draggable(() => new Photo("/tmp/a.png"), p => Div().W(80).H(30))
+                .Draggable(() => new Photo(file), p => Div().W(80).H(30))
                 .DragOut((Photo p) => DragData.Files(p.Path)),
             note = Div().W(100).H(40).Draggable(() => new Photo("")).DragOut((Photo p) => p.Path.Length > 0 ? DragData.Files(p.Path) : null),
             plain = Div().W(100).H(40).Draggable(() => new Photo("/tmp/b.png")),
@@ -62,7 +63,7 @@ public class WindowHostTests
         Assert.True(photo.States().HasFlag(NodeStates.Active));
         // Out of the window: the OS takes it, carrying the file; the app's drag, preview and press end.
         window.Dispatch(new MouseMoveEvent(new Point(-5, 300)));
-        Assert.Equal(["/tmp/a.png"], host.SystemDrags.Single().FilePaths!);
+        Assert.Equal([file], host.SystemDrags.Single().FilePaths!);
         Assert.False(window.IsDragging);
         Assert.Equal(mounted, UI.LiveCounts.Nodes);
         Assert.False(photo.States().HasFlag(NodeStates.Active));
@@ -94,7 +95,7 @@ public class WindowHostTests
         Assert.Equal(3, host.SystemDrags.Count);
         Assert.True(window.IsDragging);
         window.Dispatch(new MouseUpEvent(Inside(target, 20, 20), MouseButton.Left));
-        Assert.Equal(["", "/tmp/a.png"], dropped);
+        Assert.Equal(["", file], dropped);
 
         Assert.Throws<InvalidOperationException>(() => Div().DragOut((Photo p) => null));
         Assert.Throws<ArgumentException>(() => DragData.Files("relative.png"));
