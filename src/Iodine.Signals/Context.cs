@@ -62,6 +62,7 @@ internal interface IErrorSink
 /// </summary>
 internal sealed class BoundarySegment : Segment, IErrorSink
 {
+    readonly UiStore _store;
     readonly int _parent;
     readonly Func<Node> _content;
     readonly Func<Exception, Action, Node> _fallback;
@@ -73,7 +74,7 @@ internal sealed class BoundarySegment : Segment, IErrorSink
 
     public BoundarySegment(Node parent, Func<Node> content, Func<Exception, Action, Node> fallback)
     {
-        (_parent, _content, _fallback) = (parent.Id, content, fallback);
+        (_store, _parent, _content, _fallback) = (parent.Store, parent.Id, content, fallback);
     }
 
     /// <summary>The error being shown, if any.</summary>
@@ -95,16 +96,16 @@ internal sealed class BoundarySegment : Segment, IErrorSink
     void Close()
     {
         _branch.Dispose();
-        if (Nodes.Count > 0) UiStore.Current.Boundaries.Remove(Nodes[0].Id);
+        if (Nodes.Count > 0) _store.Boundaries.Remove(Nodes[0].Id);
     }
 
     void Switch()
     {
-        var store = UiStore.Current;
+        var store = _store;
         _branch.Dispose();
-        Node old = Nodes.Count > 0 ? Nodes[0] : default;
+        var old = Nodes.Count > 0 ? Nodes[0] : default;
         Nodes.Clear();
-        if (old.IsAlive) store.Boundaries.Remove(old.Id);
+        if (store.Tree.IsLive(old.Id, old.Gen)) store.Boundaries.Remove(old.Id);
         Node node = default;
         if (_error == null)
         {
@@ -124,7 +125,7 @@ internal sealed class BoundarySegment : Segment, IErrorSink
                 // Half-built content: let its owner go, and free the nodes it made that nothing holds.
                 _branch.Dispose();
                 foreach (var made in log)
-                    if (made.IsAlive && store.Tree.Parent(made.Id) == 0) store.FreeSubtree(made.Id);
+                    if (store.Tree.IsLive(made.Id, made.Gen) && store.Tree.Parent(made.Id) == 0) store.FreeSubtree(made.Id);
                 _error = _pending;
                 _pending = null;
                 node = default;
@@ -138,10 +139,10 @@ internal sealed class BoundarySegment : Segment, IErrorSink
             node = Reactive.RunWithOwner(_branch, this, static s => s._fallback(s._error!, s._reset ??= s.Reset));
         }
         store.Share(node);
-        Nodes.Add(node);
+        Nodes.Add((node.Id, node.Gen));
         if (_error == null) store.Boundaries[node.Id] = this;
         store.RebuildChildren(_parent);
-        if (old.IsAlive) store.FreeSubtree(old.Id);
+        if (store.Tree.IsLive(old.Id, old.Gen)) store.FreeSubtree(old.Id);
     }
 
     public bool Report(Exception error)
@@ -195,7 +196,7 @@ public static partial class NodeExtensions
     public static Node ErrorBoundary(this Node node, Func<Node> content, Func<Exception, Action, Node> fallback)
     {
         var seg = new BoundarySegment(node, content, fallback);
-        UiStore.Current.AddSegment(node, seg);
+        node.Store.AddSegment(node, seg);
         seg.Start();
         return node;
     }

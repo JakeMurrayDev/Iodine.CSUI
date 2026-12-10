@@ -153,7 +153,7 @@ internal sealed partial class UiStore
         Placed(ref ed, value.Length, value.Length);
         var signal = ed.Value;
         int placeholder = ed.Placeholder;
-        if (placeholder != 0) SetHidden(new Node(placeholder, Tree.Generation(placeholder)), !value.IsEmpty);
+        if (placeholder != 0) SetHidden(NodeOf(placeholder), !value.IsEmpty);
         InvalidatePaint(box);
         if (signal != null && !signal.Peek().AsSpan().SequenceEqual(value)) signal.Set(value.ToString());
     }
@@ -202,7 +202,7 @@ internal sealed partial class UiStore
         var changed = ed.Changed;
         int line = ed.Line, placeholder = ed.Placeholder, lineGen = Tree.Generation(line);
         int length = Runs[Tree.Payload(line)].Length;
-        if (placeholder != 0) SetHidden(new Node(placeholder, Tree.Generation(placeholder)), length > 0);
+        if (placeholder != 0) SetHidden(NodeOf(placeholder), length > 0);
         InvalidatePaint(box);
         // Listeners are outside code: they may add editors (moving the table under any ref) or free this one.
         changed?.Invoke(LineChars(line));
@@ -450,7 +450,7 @@ internal sealed partial class UiStore
             int caret = start + ed.ComposeMarkStart;
             Placed(ref ed, caret, caret);
         }
-        if (ed.Placeholder != 0) SetHidden(new Node(ed.Placeholder, Tree.Generation(ed.Placeholder)), Runs[Tree.Payload(ed.Line)].Length > 0);
+        if (ed.Placeholder != 0) SetHidden(NodeOf(ed.Placeholder), Runs[Tree.Payload(ed.Line)].Length > 0);
         InvalidatePaint(box);
         return true;
     }
@@ -530,7 +530,7 @@ internal sealed partial class UiStore
             ed.History?.Close();
             ed.FollowCaret = true;
             var border = focused ? ed.Colors.FocusBorder : ed.Colors.Border;
-            SetBorderColor(new Node(id, Tree.Generation(id)), border);
+            SetBorderColor(NodeOf(id), border);
             InvalidatePaint(id);   // caret and selection show only while focused
         }
         if ((ui.Flags & UiFlags.Selectable) != 0) SelectableFocusChanged(id, focused);

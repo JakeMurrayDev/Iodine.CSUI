@@ -122,7 +122,7 @@ public sealed class VirtualList<T> : IStyled, IVirtualList
     public void ScrollToIndex(int index, ScrollAlign align = ScrollAlign.Nearest, bool animate = false)
     {
         _request = (index, align, animate);
-        UiStore.Current.InvalidatePaint(_node.Id);
+        _node.Store.InvalidatePaint(_node.Id);
     }
 
     /// <summary>Where item <paramref name="index"/> starts, from the top of the list's content.</summary>
@@ -143,7 +143,7 @@ public sealed class VirtualList<T> : IStyled, IVirtualList
                 if (i < _count) _active[k].Row.ItemSignal.Set(items[i]);
             }
         }
-        if (_node.IsAlive) UiStore.Current.Tree.MarkDirty(_node.Id);
+        if (_node.IsAlive) _node.Store.Tree.MarkDirty(_node.Id);
     }
 
     // ---------------------------------------------------------------- heights
@@ -202,7 +202,7 @@ public sealed class VirtualList<T> : IStyled, IVirtualList
 
     float Viewport()
     {
-        var tree = UiStore.Current.Tree;
+        var tree = _node.Store.Tree;
         ref readonly var st = ref tree.StyleOf(_node.Id);
         return tree.Box(_node.Id).Height - st.Padding.Vertical - st.BorderWidths.Vertical;
     }
@@ -210,7 +210,7 @@ public sealed class VirtualList<T> : IStyled, IVirtualList
     bool IVirtualList.Update()
     {
         if (!_node.IsAlive) return false;
-        var store = UiStore.Current;
+        var store = _node.Store;
         // Until layout gives the view a height, make nothing: Measure asks for another pass once it has one.
         float view = Viewport();
         if (view <= 0) return false;
@@ -233,7 +233,7 @@ public sealed class VirtualList<T> : IStyled, IVirtualList
     /// <summary>Give rows to items [first, last): rows already showing one of them keep it, the rest are reused or made.</summary>
     void Assign(int first, int last)
     {
-        var store = UiStore.Current;
+        var store = _node.Store;
         int oldFirst = _first, oldEnd = _first + _active.Count;
         for (int k = 0; k < _active.Count; k++)
         {
@@ -262,7 +262,7 @@ public sealed class VirtualList<T> : IStyled, IVirtualList
         _next.Clear();
         _first = first;
         _rows.Nodes.Clear();
-        for (int k = 0; k < _active.Count; k++) _rows.Nodes.Add(_active[k].Node);
+        for (int k = 0; k < _active.Count; k++) _rows.Nodes.Add((_active[k].Node.Id, _active[k].Node.Gen));
         store.RebuildChildren(_node.Id);
         Spacers();
     }
@@ -275,7 +275,7 @@ public sealed class VirtualList<T> : IStyled, IVirtualList
         slot.Row.ItemSignal.Set(_items[i]);
         slot.Owner = Reactive.CreateOwner();
         slot.Node = Reactive.RunWithOwner(slot.Owner, (this, slot), static s => s.Item1._build(s.Item2.Row));
-        var store = UiStore.Current;
+        var store = _node.Store;
         store.Share(slot.Node);
         store.MutableStyle(slot.Node).FlexShrink = 0;
         return slot;
@@ -284,7 +284,7 @@ public sealed class VirtualList<T> : IStyled, IVirtualList
     /// <summary>Size the space above and below the rows to the items they stand for.</summary>
     void Spacers()
     {
-        var store = UiStore.Current;
+        var store = _node.Store;
         float above = (float)Offset(_first);
         float below = (float)(Offset(_count) - Offset(_first + _active.Count));
         ref var top = ref store.MutableStyle(_top);
@@ -298,7 +298,7 @@ public sealed class VirtualList<T> : IStyled, IVirtualList
         if (!_node.IsAlive) return false;
         if (_stale) return Viewport() > 0;
         if (_active.Count == 0) return false;
-        var store = UiStore.Current;
+        var store = _node.Store;
         var tree = store.Tree;
         float y = store.ScrollOf(_node.Id).Y;
         // The item at the top of the view, and how far into it the view starts, stay put.
@@ -336,7 +336,7 @@ public sealed class VirtualList<T> : IStyled, IVirtualList
 
     public void Dispose()
     {
-        var store = UiStore.Current;
+        var store = _node.Store;
         store.VirtualLists.Remove(this);
         foreach (var s in _active) s.Owner.Dispose();
         // Rows waiting for reuse are in no tree, so nothing else frees them.

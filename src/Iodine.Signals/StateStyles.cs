@@ -59,7 +59,7 @@ internal sealed class StateStyles
 internal sealed partial class UiStore
 {
     readonly Dictionary<int, StateStyles> _states = new();
-    readonly List<Node> _stateQueue = new();
+    readonly List<(int Id, int Gen)> _stateQueue = new();
     readonly StyleScope _scope = new();
     int _disabled;   // nodes disabled now: while none are, events skip looking for one
 
@@ -112,7 +112,7 @@ internal sealed partial class UiStore
     {
         if (ss.Queued) return;
         ss.Queued = true;
-        _stateQueue.Add(new Node(id, Tree.Generation(id)));
+        _stateQueue.Add((id, Tree.Generation(id)));
     }
 
     /// <summary>Turn states on or off for a node. Only state-styled and disabled nodes keep states.</summary>
@@ -159,11 +159,11 @@ internal sealed partial class UiStore
     {
         for (int i = 0; i < _stateQueue.Count; i++)
         {
-            var n = _stateQueue[i];
-            if (!n.IsAlive || (Ui[n.Id].Flags & UiFlags.StateStyled) == 0) continue;
-            var ss = _states[n.Id];
+            var (id, gen) = _stateQueue[i];
+            if (!Tree.IsLive(id, gen) || (Ui[id].Flags & UiFlags.StateStyled) == 0) continue;
+            var ss = _states[id];
             ss.Queued = false;
-            Resolve(n.Id, ss);
+            Resolve(id, ss);
         }
         _stateQueue.Clear();
     }
@@ -223,7 +223,7 @@ public static partial class NodeExtensions
     /// </summary>
     public static Node When(this Node node, NodeStates states, Action<StyleScope> style)
     {
-        UiStore.Current.AddVariant(node, states, style);
+        node.Store.AddVariant(node, states, style);
         return node;
     }
 
@@ -252,21 +252,21 @@ public static partial class NodeExtensions
     public static Node Disabled(this Node node, Func<bool> disabled, Action<StyleScope>? style = null)
     {
         if (style != null) node.When(NodeStates.Disabled, style);
-        return node.Bind(disabled, static (n, d) => UiStore.Current.SetDisabled(n, d));
+        return node.Bind(disabled, static (n, d) => n.Store.SetDisabled(n, d));
     }
 
     /// <summary>Disable the node (see <see cref="Disabled(Node, Func{bool}, Action{StyleScope}?)"/>).</summary>
     public static Node Disabled(this Node node, bool disabled = true, Action<StyleScope>? style = null)
     {
         if (style != null) node.When(NodeStates.Disabled, style);
-        UiStore.Current.SetDisabled(node, disabled);
+        node.Store.SetDisabled(node, disabled);
         return node;
     }
 
     /// <summary>The node's states now, for nodes with state styles or a disabled state.</summary>
     public static NodeStates States(this Node node)
     {
-        var store = UiStore.Current;
+        var store = node.Store;
         int id = store.Check(node);
         var s = store.StatesNow(id);
         if ((store.Ui[id].Flags & UiFlags.Disabled) != 0) s |= NodeStates.Disabled;

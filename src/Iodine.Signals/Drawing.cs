@@ -293,7 +293,7 @@ public static class NodeDrawing
     /// <summary>Draw the node and what it holds at <paramref name="opacity"/> (0 to 1), as one: each primitive fades by it.</summary>
     public static Node Opacity(this Node n, float opacity)
     {
-        UiStore.Current.SetOpacity(n, opacity, bound: false);
+        n.Store.SetOpacity(n, opacity, bound: false);
         return n;
     }
 
@@ -303,7 +303,7 @@ public static class NodeDrawing
     /// </summary>
     public static Node Opacity(this Node n, Func<float> opacity)
     {
-        Reactive.Bind(n, opacity, static (node, v) => UiStore.Current.SetOpacity(node, v, bound: true));
+        Reactive.Bind(n, opacity, static (node, v) => node.Store.SetOpacity(node, v, bound: true));
         return n;
     }
 
@@ -314,14 +314,14 @@ public static class NodeDrawing
     /// </summary>
     public static Node Transform(this Node n, Transform transform)
     {
-        UiStore.Current.SetTransform(n, transform);
+        n.Store.SetTransform(n, transform);
         return n;
     }
 
     /// <summary>A transform bound to a computation. A change repaints the window (draw order may change with it).</summary>
     public static Node Transform(this Node n, Func<Transform> transform)
     {
-        Reactive.Bind(n, transform, static (node, v) => UiStore.Current.SetTransform(node, v));
+        Reactive.Bind(n, transform, static (node, v) => node.Store.SetTransform(node, v));
         return n;
     }
 
@@ -334,7 +334,7 @@ public static class NodeDrawing
     /// </summary>
     public static Node Overlay(this Node n, int priority = 0, bool snapToWindow = true)
     {
-        UiStore.Current.SetOverlay(n, true, priority, snapToWindow);
+        n.Store.SetOverlay(n, true, priority, snapToWindow);
         return n;
     }
 
@@ -344,14 +344,14 @@ public static class NodeDrawing
     /// </summary>
     public static Node DragScroll(this Node n, bool on = true)
     {
-        UiStore.Current.SetDragScroll(n, on);
+        n.Store.SetDragScroll(n, on);
         return n;
     }
 
     /// <summary>How the image fills its box (<see cref="ImageFit.Contain"/> unless set).</summary>
     public static Node Fit(this Node n, ImageFit fit)
     {
-        var store = UiStore.Current;
+        var store = n.Store;
         var c = store.ContentOf(store.Check(n)) ?? throw new InvalidOperationException("Only image and SVG nodes have a fit.");
         if (c.Fit != fit)
         {
@@ -385,7 +385,7 @@ public static partial class UI
     public static Node Image(Func<ImageData?> image, ImageFit fit = ImageFit.Contain, float pixelScale = 1)
     {
         var n = UiStore.Current.NewContent(new NodeContent { Kind = ContentKind.Image, Fit = fit, PixelScale = pixelScale });
-        Reactive.Bind(n, image, static (node, v) => UiStore.Current.SetImage(node, v));
+        Reactive.Bind(n, image, static (node, v) => node.Store.SetImage(node, v));
         return n;
     }
 

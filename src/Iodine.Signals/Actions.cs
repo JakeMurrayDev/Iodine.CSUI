@@ -250,7 +250,7 @@ public static partial class NodeExtensions
     /// <summary>Name the node's key context: bindings for that context apply while focus is in the node.</summary>
     public static Node KeyContext(this Node node, string context)
     {
-        UiStore.Current.ActionsRef(node).Context = KeyContexts.Id(context);
+        node.Store.ActionsRef(node).Context = KeyContexts.Id(context);
         return node;
     }
 
@@ -260,7 +260,7 @@ public static partial class NodeExtensions
     /// </summary>
     public static Node OnAction<T>(this Node node, Action<T> handler) where T : class
     {
-        UiStore.Current.ActionsRef(node).Handlers.Add((TypeKey<T>.Id, o => handler((T)o)));
+        node.Store.ActionsRef(node).Handlers.Add((TypeKey<T>.Id, o => handler((T)o)));
         return node;
     }
 }
@@ -319,7 +319,7 @@ public sealed partial class SignalWindow
             if (_store.ActionsOf(id) is not { } actions || actions.Handlers.Count == 0 || _store.IsDisabled(id)) continue;
             if (actions.Find(type) is { } invoke)
             {
-                node = new Node(id, tree.Generation(id));
+                node = _store.NodeOf(id);
                 return invoke;
             }
         }

@@ -65,7 +65,7 @@ public static partial class NodeExtensions
     /// </summary>
     public static Node Draggable<T>(this Node node, Func<T> payload, Func<T, Node>? preview = null) where T : class
     {
-        UiStore.Current.SetDragSource(node, new DragSource(TypeKey<T>.Id, payload, preview == null ? null : o => preview((T)o)));
+        node.Store.SetDragSource(node, new DragSource(TypeKey<T>.Id, payload, preview == null ? null : o => preview((T)o)));
         return node;
     }
 
@@ -77,7 +77,7 @@ public static partial class NodeExtensions
     /// </summary>
     public static Node OnDrop<T>(this Node node, Action<T, Point> drop, Func<T, bool>? accept = null) where T : class
     {
-        UiStore.Current.DropTargetRef(node).Handlers.Add((TypeKey<T>.Id, accept == null ? null : o => accept((T)o), (o, p) => drop((T)o, p)));
+        node.Store.DropTargetRef(node).Handlers.Add((TypeKey<T>.Id, accept == null ? null : o => accept((T)o), (o, p) => drop((T)o, p)));
         return node;
     }
 }
@@ -110,7 +110,7 @@ public sealed partial class SignalWindow
         if (d.Button != MouseButton.Left) return false;
         for (int i = _path.Count - 1; i >= 0; i--)
         {
-            var n = _path[i];
+            var n = At(_path, i);
             if (!n.IsAlive || (_store.Ui[n.Id].Flags & UiFlags.Draggable) == 0 || _store.IsDisabled(n.Id)) continue;
             _dndSource = n;
             _dndStart = d.Position;
@@ -161,7 +161,7 @@ public sealed partial class SignalWindow
         HitTest(f.Position, _path);
         for (int i = _path.Count - 1; i >= 0; i--)
         {
-            var n = _path[i];
+            var n = At(_path, i);
             if (!n.IsAlive || _store.IsDisabled(n.Id) || _store.DropTargetOf(n.Id)?.Find(TypeKey<DroppedFile>.Id, file) is not { } drop) continue;
             _handlerNode = n;
             drop(file, f.Position);
@@ -217,7 +217,7 @@ public sealed partial class SignalWindow
         HitTest(p, _path);
         for (int i = _path.Count - 1; i >= 0; i--)
         {
-            var n = _path[i];
+            var n = At(_path, i);
             if (n.IsAlive && !_store.IsDisabled(n.Id) && _store.DropTargetOf(n.Id)?.Find(_dndType, _dndPayload!) != null) return n;
         }
         return default;
