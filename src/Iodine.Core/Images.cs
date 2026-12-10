@@ -3,9 +3,9 @@ using StbImageSharp;
 namespace Iodine;
 
 /// <summary>
-/// A decoded image: premultiplied RGBA, eight bits a channel, rows top to bottom. Immutable, so it can be
-/// decoded on any thread and drawn by any window. PNG, JPEG, GIF (first frame), BMP, TGA, PSD and HDR decode
-/// through stb_image.
+/// A decoded image: premultiplied sRGB RGBA, eight bits a channel, rows top to bottom. Immutable, so it can be
+/// decoded on any thread and drawn by any window. PNG, JPEG, GIF, BMP, TGA, PSD and HDR decode through
+/// stb_image, colour profiles are honoured, and an animated GIF keeps its frames (see <see cref="Decode"/>).
 /// </summary>
 public sealed class ImageData
 {
@@ -28,9 +28,20 @@ public sealed class ImageData
     /// <summary>Its size in pixels.</summary>
     public Size Size => new(Width, Height);
 
-    /// <summary>Decode an encoded image (PNG, JPEG, …).</summary>
+    /// <summary>
+    /// Its frames, if it is animated (a GIF of more than one image): this image is the first. Null for a still
+    /// image. Set once, as it is decoded.
+    /// </summary>
+    public ImageAnimation? Animation { get; internal set; }
+
+    /// <summary>
+    /// Decode an encoded image (PNG, JPEG, …). Pixels in another colour space than sRGB (a PNG's or JPEG's ICC
+    /// profile of the matrix/TRC kind, or a PNG's gamma and primaries) are converted to sRGB. An animated GIF's
+    /// frames are all decoded, each composed as it shows, into <see cref="Animation"/>.
+    /// </summary>
     public static ImageData Decode(ReadOnlySpan<byte> encoded)
     {
+        if (ImageAnimation.DecodeGif(encoded) is { } animated) return animated;
         ImageResult r;
         unsafe
         {
@@ -38,6 +49,7 @@ public sealed class ImageData
             using (var stream = new UnmanagedMemoryStream(p, encoded.Length))
                 r = ImageResult.FromStream(stream, ColorComponents.RedGreenBlueAlpha);
         }
+        ColorProfile.Of(encoded)?.ToSrgb(r.Data.AsSpan(0, r.Width * r.Height * 4));
         return FromRgba(r.Width, r.Height, r.Data, premultiplied: false);
     }
 
@@ -131,6 +143,10 @@ public readonly record struct ImageSlot(int Page, int X, int Y, int Width, int H
 /// <para>Placed images stay until the pages hold more than <see cref="Budget"/> bytes. Then, at the end of a
 /// frame, the images not drawn longest are let go: a large one's page at once, a shared page once nothing on it
 /// is left. One drawn again is placed again.</para>
+/// <para>An animated image gets a page of its own, and plays as windows call <see cref="Animate"/>. If its
+/// frames together take at most <see cref="ResidentAnimationBytes"/>, they are all uploaded once, one texture
+/// layer each, and a new frame is only a different layer drawn; a larger one keeps one frame on the GPU and
+/// uploads the next as it comes.</para>
 /// </summary>
 public sealed class ImagePages
 {
@@ -140,6 +156,15 @@ public sealed class ImagePages
     /// <summary>Bytes the pages may hold before images not drawn lately are let go (mipmaps included).</summary>
     public long Budget { get; set; } = 256L << 20;
 
+    /// <summary>
+    /// The most bytes an animated image's frames may take together to be kept on the GPU, all of them; a larger
+    /// one, or one of more than <see cref="MaxLayers"/> frames, uploads each frame as it shows.
+    /// </summary>
+    public long ResidentAnimationBytes { get; set; } = 32L << 20;
+
+    /// <summary>The most layers a page's texture has: WebGPU's least limit on texture array layers.</summary>
+    public const int MaxLayers = 256;
+
     /// <summary>One GPU texture's worth of images.</summary>
     public sealed class Page
     {
@@ -148,13 +173,21 @@ public sealed class ImagePages
         public int Height { get; init; }
         /// <summary>Mip levels the page's texture has (1 for a shared page).</summary>
         public int Levels { get; init; }
+        /// <summary>Layers the page's texture has: an animated image's frames, when all are kept; else 1.</summary>
+        public int Layers { get; init; } = 1;
+        /// <summary>The layer to draw: the frame an animated image shows now, when all its frames are kept.</summary>
+        public int Layer { get; internal set; }
         /// <summary>Bumped when the page is emptied for reuse: a renderer starts its uploads over.</summary>
         public int Generation { get; internal set; }
-        /// <summary>Texels to upload, in order: level, rectangle, and premultiplied RGBA rows.</summary>
-        public List<(int Level, int X, int Y, int W, int H, byte[] Pixels)> Uploads { get; } = new();
+        /// <summary>Texels to upload, in order: level, layer, rectangle, and premultiplied RGBA rows.</summary>
+        public List<(int Level, int Layer, int X, int Y, int W, int H, byte[] Pixels)> Uploads { get; } = new();
         internal bool _shelves;
         internal int ShelfX, ShelfY, ShelfH, Live;
         internal long Bytes;
+        internal ImageData? Animated;   // the animated image the page holds
+        internal long Start;            // when it started playing (Dispatcher ticks)
+        internal bool Started;
+        internal int Frame;
     }
 
     sealed class Entry
@@ -182,6 +215,8 @@ public sealed class ImagePages
     /// <summary>Bytes held by all pages.</summary>
     public long Bytes => _bytes;
     public int ImageCount => _placed.Count;
+    /// <summary>Animated images placed: while there are none, windows need not look for any to play.</summary>
+    public int AnimationCount { get; private set; }
 
     /// <summary>Where <paramref name="image"/> is, placing it first if it is not yet; marks it drawn this frame.</summary>
     public ImageSlot Place(ImageData image)
@@ -191,7 +226,8 @@ public sealed class ImagePages
             e.LastFrame = _frame;
             return e.Slot;
         }
-        var slot = image.Width <= SmallSide && image.Height <= SmallSide ? PlaceSmall(image) : PlaceLarge(image);
+        var slot = image.Animation is not null ? PlaceAnimated(image)
+            : image.Width <= SmallSide && image.Height <= SmallSide ? PlaceSmall(image) : PlaceLarge(image);
         _placed[image] = new Entry { Slot = slot, LastFrame = _frame };
         return slot;
     }
@@ -219,7 +255,7 @@ public sealed class ImagePages
 
     ImageSlot Put(Page page, ImageData image, int x, int y)
     {
-        page.Uploads.Add((0, x, y, image.Width, image.Height, image._pixels));
+        page.Uploads.Add((0, 0, x, y, image.Width, image.Height, image._pixels));
         page.Live++;
         return new ImageSlot(page.Id, x, y, image.Width, image.Height);
     }
@@ -229,24 +265,75 @@ public sealed class ImagePages
         int w = image.Width, h = image.Height;
         int levels = 1 + (int)MathF.Floor(MathF.Log2(Math.Max(w, h)));
         var page = AddPage(w, h, levels, shelves: false);
-        page.Uploads.Add((0, 0, 0, w, h, image._pixels));
+        page.Uploads.Add((0, 0, 0, 0, w, h, image._pixels));
         byte[] src = image._pixels;
         for (int level = 1; level < levels; level++)
         {
             int lw = Math.Max(1, w >> 1), lh = Math.Max(1, h >> 1);
             var dst = new byte[lw * lh * 4];
             ImageData.Downsample(src, w, h, dst, lw, lh);
-            page.Uploads.Add((level, 0, 0, lw, lh, dst));
+            page.Uploads.Add((level, 0, 0, 0, lw, lh, dst));
             (src, w, h) = (dst, lw, lh);
         }
         page.Live = 1;
         return new ImageSlot(page.Id, 0, 0, image.Width, image.Height);
     }
 
-    Page AddPage(int w, int h, int levels, bool shelves)
+    /// <summary>
+    /// An animated image's page, no mipmaps (frames are mostly drawn at their size): every frame a layer of it
+    /// if they fit <see cref="ResidentAnimationBytes"/>, else one, re-uploaded with each frame.
+    /// </summary>
+    ImageSlot PlaceAnimated(ImageData image)
     {
-        long bytes = (long)w * h * 4 * (levels > 1 ? 4 : 3) / 3;
-        var p = new Page { Id = _nextPage++, Width = w, Height = h, Levels = levels, _shelves = shelves, ShelfX = Pad, ShelfY = Pad, Bytes = bytes };
+        var a = image.Animation!;
+        int w = image.Width, h = image.Height;
+        bool resident = a.FrameCount <= MaxLayers && (long)w * h * 4 * a.FrameCount <= ResidentAnimationBytes;
+        var page = AddPage(w, h, 1, shelves: false, layers: resident ? a.FrameCount : 1);
+        page.Animated = image;
+        if (resident)
+            for (int i = 0; i < a.FrameCount; i++) page.Uploads.Add((0, i, 0, 0, w, h, a.Frame(i)._pixels));
+        else page.Uploads.Add((0, 0, 0, 0, w, h, image._pixels));
+        page.Live = 1;
+        AnimationCount++;
+        return new ImageSlot(page.Id, 0, 0, w, h);
+    }
+
+    /// <summary>Whether page <paramref name="pageId"/> holds an animated image.</summary>
+    public bool IsAnimated(int pageId) => _pages.TryGetValue(pageId, out var p) && p.Animated is not null;
+
+    /// <summary>
+    /// Show the frame an animated image's page is on at <paramref name="now"/> (<see cref="Dispatcher.Now"/>
+    /// ticks), its clock starting the first time it is asked. Returns when its next frame is due, or
+    /// <see cref="long.MaxValue"/> if never (it has played out, or the page holds no animated image). The image
+    /// counts as drawn this frame.
+    /// </summary>
+    public long Animate(int pageId, long now)
+    {
+        if (!_pages.TryGetValue(pageId, out var page) || page.Animated is not { } image) return long.MaxValue;
+        var a = image.Animation!;
+        if (!page.Started) { page.Start = now; page.Started = true; }
+        long f = System.Diagnostics.Stopwatch.Frequency;
+        int frame = a.FrameAt((now - page.Start) * 1000 / f, out long nextMs);
+        if (frame != page.Frame)
+        {
+            page.Frame = frame;
+            if (page.Layers > 1) page.Layer = frame;
+            else
+            {
+                // One layer: the new frame replaces the old, uploaded afresh by every renderer.
+                page.Uploads.Clear();
+                page.Uploads.Add((0, 0, 0, 0, image.Width, image.Height, a.Frame(frame)._pixels));
+                page.Generation++;
+            }
+        }
+        if (_placed.TryGetValue(image, out var e)) e.LastFrame = _frame;
+        return nextMs == long.MaxValue ? long.MaxValue : page.Start + (nextMs * f + 999) / 1000;
+    }
+
+    Page AddPage(int w, int h, int levels, bool shelves, int layers = 1)
+    {
+        long bytes = (long)w * h * 4 * layers * (levels > 1 ? 4 : 3) / 3;
+        var p = new Page { Id = _nextPage++, Width = w, Height = h, Levels = levels, Layers = layers, _shelves = shelves, ShelfX = Pad, ShelfY = Pad, Bytes = bytes };
         _pages.Add(p.Id, p);
         _list.Add(p);
         _bytes += bytes;
@@ -274,6 +361,7 @@ public sealed class ImagePages
             page.Generation++;
             return;
         }
+        if (page.Animated is not null) AnimationCount--;
         _pages.Remove(pageId);
         _list.Remove(page);
         _bytes -= page.Bytes;

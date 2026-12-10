@@ -269,6 +269,9 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
     string _preedit = "";
 
     public GpuContext Gpu { get; }
+
+    /// <summary>Whether the system is told the window's pixels are sRGB, and converts them for the display (macOS); null where every window's are taken as sRGB.</summary>
+    public bool? ColorMatched => OperatingSystem.IsMacOS() ? DisplayColor.IsSrgb(SDL_Metal_GetLayer(_metalView)) : null;
     /// <summary>The window's AccessKit adapter: null where its native library isn't shipped.</summary>
     internal WindowAccessibility? Accessibility { get; private set; }
     /// <summary>Whether a screen reader or other assistive technology is reading the window.</summary>
@@ -357,10 +360,12 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
         if (OperatingSystem.IsMacOS())
         {
             _metalView = SDL_Metal_CreateView(_window);
+            var layer = SDL_Metal_GetLayer(_metalView);
+            DisplayColor.TagSrgb(layer);
             var metal = new SurfaceDescriptorFromMetalLayer
             {
                 Chain = new ChainedStruct { SType = SType.SurfaceDescriptorFromMetalLayer },
-                Layer = (void*)SDL_Metal_GetLayer(_metalView),
+                Layer = (void*)layer,
             };
             var desc = new SurfaceDescriptor { NextInChain = &metal.Chain };
             surface = api.InstanceCreateSurface(Gpu.Instance, &desc);

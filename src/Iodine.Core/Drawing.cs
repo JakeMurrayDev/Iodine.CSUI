@@ -90,14 +90,20 @@ public readonly struct Gradient : IEquatable<Gradient>
         return into[..colors.Length];
     }
 
-    /// <summary>What the GPU reads to fill <paramref name="box"/> (device px).</summary>
-    public GradientPrim ToPrim(in Bounds box)
+    /// <summary>Add what the GPU reads to fill <paramref name="box"/> (device px) to <paramref name="scene"/>; returns its index.</summary>
+    public uint AddTo(Scene scene, in Bounds box)
     {
-        var g = new GradientPrim { Kind = (uint)Kind, Count = (uint)Count };
-        g.Color0 = Unpack(_c0); g.Stop0 = _p0;
-        g.Color1 = Unpack(_c1); g.Stop1 = _p1;
-        g.Color2 = Unpack(_c2); g.Stop2 = _p2;
-        g.Color3 = Unpack(_c3); g.Stop3 = _p3;
+        uint index = scene.AddGradient(ToPrim(box), Count, out var stops);
+        stops[0] = new GradientStop(Unpack(_c0), _p0);
+        stops[1] = new GradientStop(Unpack(_c1), _p1);
+        if (Count > 2) stops[2] = new GradientStop(Unpack(_c2), _p2);
+        if (Count > 3) stops[3] = new GradientStop(Unpack(_c3), _p3);
+        return index;
+    }
+
+    GradientPrim ToPrim(in Bounds box)
+    {
+        var g = new GradientPrim { Kind = Kind == GradientKind.Linear ? GradientPrim.Linear : GradientPrim.Ellipse, I11 = 1, I22 = 1 };
         if (Kind == GradientKind.Linear)
         {
             // As CSS: the gradient line passes through the centre, long enough that its ends' perpendiculars

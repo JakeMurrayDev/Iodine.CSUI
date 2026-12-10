@@ -36,6 +36,12 @@ public sealed partial class SignalWindow : IDisposable
     long _blinkAt;                       // when the blink timer is set for
     TimerHandle _blinkTimer;             // wakes the loop when the caret next shows or hides
     static readonly Action s_wake = static () => { };
+
+    // Animated images the last repaint drew (their pages), and when the next of their frames is due. One culled
+    // away, or in a window not drawing, is not in the scene: it does not play, and costs nothing.
+    readonly List<int> _animated = new();
+    long _animationDue = long.MaxValue, _animationAt;
+    TimerHandle _animationTimer;         // wakes the loop for the next frame, set for _animationAt
     readonly UiStore _store;
     readonly Owner _owner;
     readonly Node _root;
@@ -103,7 +109,7 @@ public sealed partial class SignalWindow : IDisposable
     /// <summary>Whether <see cref="Draw"/> has anything to do: something changed, the caret blinks, or something animates.</summary>
     public bool IsDirty => Changed || Animator.Current.HasActive;
 
-    bool Changed => NeedsLayout || NeedsRepaint || _host.LogicalSize != _lastViewport || _host.ScaleFactor != _lastScale || _store.HasRestyles(_root.Id) || BlinkDue || BarsDue || AtlasStale || _store.StatesQueued || _hoverStale;
+    bool Changed => NeedsLayout || NeedsRepaint || _host.LogicalSize != _lastViewport || _host.ScaleFactor != _lastScale || _store.HasRestyles(_root.Id) || BlinkDue || BarsDue || AtlasStale || _store.StatesQueued || _hoverStale || AnimationDue;
 
     // The atlas generation the kept scene's glyph and path sprites come from. Once the atlas is emptied (to
     // make room, by this window or another sharing the text system), the scene must be painted again.
@@ -111,6 +117,8 @@ public sealed partial class SignalWindow : IDisposable
     bool AtlasStale => _host.Text.AtlasGeneration != _atlasGeneration;
 
     bool BlinkDue => _caretQuad >= 0 && CaretShows(_dispatcher.Now) != _caretShown;
+
+    bool AnimationDue => _animationDue != long.MaxValue && _dispatcher.Now >= _animationDue;
 
     /// <summary>Whether the caret is in a showing half of its blink at <paramref name="now"/>.</summary>
     bool CaretShows(long now)
@@ -273,7 +281,9 @@ public sealed partial class SignalWindow : IDisposable
                 _hoverMouse = _mouse;
                 _hoverStale = false;
                 SettleHover(scale);
+                FindAnimations();
             }
+            if (_animated.Count > 0 && (repaint || AnimationDue)) Animate();
             _store.ClearRestyles(_root.Id);
         }
         finally { _store.EndTextPass(); }
@@ -282,6 +292,7 @@ public sealed partial class SignalWindow : IDisposable
         _store.Ui[_root.Id].Flags &= ~UiFlags.PaintDirty;
         _host.Text.EndFrame();
         AskForNextBlink();
+        AskForNextAnimationFrame();
 
         stats.LayoutMs = Clock.Between(t0, t1);
         stats.PaintMs = Clock.Between(t1, t2);
@@ -689,6 +700,39 @@ public sealed partial class SignalWindow : IDisposable
     /// A drawn caret blinks: set a timer for when it next shows or hides, so a sleeping loop wakes then and
     /// the frame after restyles it. One timer, moved only when the time changes.
     /// </summary>
+    /// <summary>The animated images' pages among the images the scene draws (none to look for, most of the time).</summary>
+    void FindAnimations()
+    {
+        _animated.Clear();
+        var pages = _host.Text.Images;
+        if (pages.AnimationCount == 0) return;
+        var images = _scene.SortedImages;
+        for (int i = 0; i < _scene.ImageCount; i++)
+        {
+            int page = (int)images[i].Texture;
+            if (pages.IsAnimated(page) && !_animated.Contains(page)) _animated.Add(page);
+        }
+    }
+
+    /// <summary>Move each animated image drawn to its frame for now: a layer chosen or a frame uploaded, nothing repainted.</summary>
+    void Animate()
+    {
+        long now = _dispatcher.Now, due = long.MaxValue;
+        var pages = _host.Text.Images;
+        foreach (int page in _animated) due = Math.Min(due, pages.Animate(page, now));
+        _animationDue = due;
+    }
+
+    void AskForNextAnimationFrame()
+    {
+        if (_animated.Count == 0) _animationDue = long.MaxValue;
+        if (_animationDue == long.MaxValue) { _animationTimer.Cancel(); return; }
+        if (_animationDue == _animationAt && _animationTimer.IsActive) return;
+        _animationTimer.Cancel();
+        _animationAt = _animationDue;
+        _animationTimer = _dispatcher.Schedule(_animationDue, 0, s_wake);
+    }
+
     void AskForNextBlink()
     {
         long period = BlinkTicks;
@@ -1354,6 +1398,7 @@ public sealed partial class SignalWindow : IDisposable
         _store.RemoveWindow(_root.Id);
         _focused = _capture = default;
         _blinkTimer.Cancel();
+        _animationTimer.Cancel();
         _barTimer.Cancel();
         _motion.StopAll();
         _store.ClearRestyles(_root.Id);

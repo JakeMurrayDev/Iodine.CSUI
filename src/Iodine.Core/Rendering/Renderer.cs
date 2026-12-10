@@ -125,7 +125,9 @@ public sealed unsafe class SceneRenderer : IDisposable
     readonly TextureView* _atlasView, _colorAtlasView;
     readonly Sampler* _sampler;
     readonly WgpuBuffer* _globals;
-    GrowBuffer _quads, _shadows, _sprites, _colorSprites, _imageSprites, _layers, _clips, _gradients;
+    // Glyph and path sprites, colour sprites and images share one buffer, in that order: WebGPU promises only
+    // 8 storage buffers to a shader stage, and they are one struct.
+    GrowBuffer _quads, _shadows, _sprites, _layers, _clips, _gradients, _stops;
     BindGroup* _bindGroup;
 
     // Image pages this renderer has a texture for, and an empty one bound when no image is drawn.
@@ -135,6 +137,12 @@ public sealed unsafe class SceneRenderer : IDisposable
         public TextureView* View;
         public BindGroup* BindGroup;
         public int Generation, Uploaded;
+        // A texture of several layers (an animated image's frames): a view and bind group for each, drawn as
+        // the page's current layer says.
+        public ImagePages.Page? Source;
+        public nint[]? LayerViews, LayerGroups;
+
+        public BindGroup* Group => LayerGroups is { } g ? (BindGroup*)g[Source!.Layer] : BindGroup;
     }
     readonly Dictionary<int, PageTexture> _pages = new();
     readonly List<int> _gone = new();
@@ -162,10 +170,11 @@ public sealed unsafe class SceneRenderer : IDisposable
         var module = _api.DeviceCreateShaderModule(device, &smd);
         Marshal.FreeHGlobal(code);
 
-        // Bind group layout: globals, 3 storage buffers, atlas texture, sampler, colour sprites, colour atlas,
-        // then the layer, clip, gradient and image tables. Group 1 is the image page an image batch samples.
+        // Bind group layout: globals, quads, shadows, sprites (every kind, in one buffer), atlas texture, sampler,
+        // gradient stops, colour atlas, then the layer, clip and gradient tables. Group 1 is the image page an
+        // image batch samples.
         var vf = ShaderStage.Vertex | ShaderStage.Fragment;
-        var entries = stackalloc BindGroupLayoutEntry[12];
+        var entries = stackalloc BindGroupLayoutEntry[11];
         entries[0] = new BindGroupLayoutEntry { Binding = 0, Visibility = vf, Buffer = new BufferBindingLayout { Type = BufferBindingType.Uniform } };
         for (uint i = 1; i <= 3; i++)
             entries[i] = new BindGroupLayoutEntry { Binding = i, Visibility = vf, Buffer = new BufferBindingLayout { Type = BufferBindingType.ReadOnlyStorage } };
@@ -174,9 +183,9 @@ public sealed unsafe class SceneRenderer : IDisposable
         entries[6] = new BindGroupLayoutEntry { Binding = 6, Visibility = vf, Buffer = new BufferBindingLayout { Type = BufferBindingType.ReadOnlyStorage } };
         entries[7] = new BindGroupLayoutEntry { Binding = 7, Visibility = vf, Texture = new TextureBindingLayout { SampleType = TextureSampleType.Float, ViewDimension = TextureViewDimension.Dimension2D } };
         entries[4].Visibility = vf;   // vertex shaders read atlas sizes
-        for (uint i = 8; i <= 11; i++)
+        for (uint i = 8; i <= 10; i++)
             entries[i] = new BindGroupLayoutEntry { Binding = i, Visibility = vf, Buffer = new BufferBindingLayout { Type = BufferBindingType.ReadOnlyStorage } };
-        var bgld = new BindGroupLayoutDescriptor { EntryCount = 12, Entries = entries };
+        var bgld = new BindGroupLayoutDescriptor { EntryCount = 11, Entries = entries };
         _bgl = _api.DeviceCreateBindGroupLayout(device, &bgld);
         var imageEntry = new BindGroupLayoutEntry { Binding = 0, Visibility = vf, Texture = new TextureBindingLayout { SampleType = TextureSampleType.Float, ViewDimension = TextureViewDimension.Dimension2D } };
         var ibgld = new BindGroupLayoutDescriptor { EntryCount = 1, Entries = &imageEntry };
@@ -220,47 +229,87 @@ public sealed unsafe class SceneRenderer : IDisposable
         _quads = new GrowBuffer(_api, device, 1024 * (ulong)sizeof(QuadPrim));
         _shadows = new GrowBuffer(_api, device, 64 * (ulong)sizeof(ShadowPrim));
         _sprites = new GrowBuffer(_api, device, 8192 * (ulong)sizeof(SpritePrim));
-        _colorSprites = new GrowBuffer(_api, device, 64 * (ulong)sizeof(SpritePrim));
-        _imageSprites = new GrowBuffer(_api, device, 64 * (ulong)sizeof(SpritePrim));
         _layers = new GrowBuffer(_api, device, 64 * (ulong)sizeof(LayerPrim));
         _clips = new GrowBuffer(_api, device, 16 * (ulong)sizeof(ClipPrim));
         _gradients = new GrowBuffer(_api, device, 16 * (ulong)sizeof(GradientPrim));
+        _stops = new GrowBuffer(_api, device, 64 * (ulong)sizeof(GradientStop));
         RebuildBindGroup();
-        _noImage = CreatePageTexture(1, 1, 1);
+        _noImage = CreatePageTexture(1, 1, 1, 1);
         var clear = stackalloc byte[4];
         WriteTexels(_noImage.Texture, 0, 0, 0, 1, 1, clear, 4);
     }
 
-    PageTexture CreatePageTexture(int w, int h, int levels)
+    PageTexture CreatePageTexture(int w, int h, int levels, int layers)
     {
         var td = new TextureDescriptor
         {
             Usage = TextureUsage.TextureBinding | TextureUsage.CopyDst,
             Dimension = TextureDimension.Dimension2D,
-            Size = new Extent3D((uint)w, (uint)h, 1),
+            Size = new Extent3D((uint)w, (uint)h, (uint)layers),
             Format = TextureFormat.Rgba8Unorm,
             MipLevelCount = (uint)levels,
             SampleCount = 1,
         };
         var t = new PageTexture { Texture = _api.DeviceCreateTexture(_gpu.Device, &td) };
-        t.View = _api.TextureCreateView(t.Texture, null);
-        var e = new BindGroupEntry { Binding = 0, TextureView = t.View };
-        var d = new BindGroupDescriptor { Layout = _imageBgl, EntryCount = 1, Entries = &e };
-        t.BindGroup = _api.DeviceCreateBindGroup(_gpu.Device, &d);
+        if (layers == 1)
+        {
+            t.View = _api.TextureCreateView(t.Texture, null);
+            t.BindGroup = ImageGroup(t.View);
+            return t;
+        }
+        // Each layer viewed as a texture of its own, so the image shader is the same for every page.
+        t.LayerViews = new nint[layers];
+        t.LayerGroups = new nint[layers];
+        for (int i = 0; i < layers; i++)
+        {
+            var vd = new TextureViewDescriptor
+            {
+                Format = TextureFormat.Rgba8Unorm,
+                Dimension = TextureViewDimension.Dimension2D,
+                BaseMipLevel = 0,
+                MipLevelCount = (uint)levels,
+                BaseArrayLayer = (uint)i,
+                ArrayLayerCount = 1,
+                Aspect = TextureAspect.All,
+            };
+            var view = _api.TextureCreateView(t.Texture, &vd);
+            t.LayerViews[i] = (nint)view;
+            t.LayerGroups[i] = (nint)ImageGroup(view);
+        }
+        t.View = (TextureView*)t.LayerViews[0];
+        t.BindGroup = (BindGroup*)t.LayerGroups[0];
         return t;
+    }
+
+    BindGroup* ImageGroup(TextureView* view)
+    {
+        var e = new BindGroupEntry { Binding = 0, TextureView = view };
+        var d = new BindGroupDescriptor { Layout = _imageBgl, EntryCount = 1, Entries = &e };
+        return _api.DeviceCreateBindGroup(_gpu.Device, &d);
     }
 
     void ReleasePageTexture(PageTexture t)
     {
-        _api.BindGroupRelease(t.BindGroup);
-        _api.TextureViewRelease(t.View);
+        if (t.LayerGroups is { } groups)
+        {
+            for (int i = 0; i < groups.Length; i++)
+            {
+                _api.BindGroupRelease((BindGroup*)groups[i]);
+                _api.TextureViewRelease((TextureView*)t.LayerViews![i]);
+            }
+        }
+        else
+        {
+            _api.BindGroupRelease(t.BindGroup);
+            _api.TextureViewRelease(t.View);
+        }
         _api.TextureDestroy(t.Texture);
         _api.TextureRelease(t.Texture);
     }
 
-    void WriteTexels(Texture* texture, int level, int x, int y, int w, int h, byte* px, int length)
+    void WriteTexels(Texture* texture, int level, int x, int y, int w, int h, byte* px, int length, int layer = 0)
     {
-        var dst = new ImageCopyTexture { Texture = texture, MipLevel = (uint)level, Origin = new Origin3D((uint)x, (uint)y, 0), Aspect = TextureAspect.All };
+        var dst = new ImageCopyTexture { Texture = texture, MipLevel = (uint)level, Origin = new Origin3D((uint)x, (uint)y, (uint)layer), Aspect = TextureAspect.All };
         var layout = new TextureDataLayout { BytesPerRow = (uint)(w * 4), RowsPerImage = (uint)h };
         var size = new Extent3D((uint)w, (uint)h, 1);
         _api.QueueWriteTexture(_gpu.Queue, &dst, px, (nuint)length, &layout, &size);
@@ -286,16 +335,17 @@ public sealed unsafe class SceneRenderer : IDisposable
             int id = page.Id;
             if (!_pages.TryGetValue(id, out var t))
             {
-                t = CreatePageTexture(page.Width, page.Height, page.Levels);
+                t = CreatePageTexture(page.Width, page.Height, page.Levels, page.Layers);
                 t.Generation = page.Generation;
+                t.Source = page;
                 _pages.Add(id, t);
             }
             if (t.Generation != page.Generation) { t.Generation = page.Generation; t.Uploaded = 0; }
             var uploads = page.Uploads;
             for (; t.Uploaded < uploads.Count; t.Uploaded++)
             {
-                var (level, x, y, w, h, px) = uploads[t.Uploaded];
-                fixed (byte* p = px) WriteTexels(t.Texture, level, x, y, w, h, p, w * h * 4);
+                var (level, layer, x, y, w, h, px) = uploads[t.Uploaded];
+                fixed (byte* p = px) WriteTexels(t.Texture, level, x, y, w, h, p, w * h * 4, layer);
             }
         }
     }
@@ -328,20 +378,19 @@ public sealed unsafe class SceneRenderer : IDisposable
     void RebuildBindGroup()
     {
         if (_bindGroup != null) _api.BindGroupRelease(_bindGroup);
-        var e = stackalloc BindGroupEntry[12];
+        var e = stackalloc BindGroupEntry[11];
         e[0] = new BindGroupEntry { Binding = 0, Buffer = _globals, Size = 16 };
         e[1] = new BindGroupEntry { Binding = 1, Buffer = _quads.Buffer, Size = _quads.Size };
         e[2] = new BindGroupEntry { Binding = 2, Buffer = _shadows.Buffer, Size = _shadows.Size };
         e[3] = new BindGroupEntry { Binding = 3, Buffer = _sprites.Buffer, Size = _sprites.Size };
         e[4] = new BindGroupEntry { Binding = 4, TextureView = _atlasView };
         e[5] = new BindGroupEntry { Binding = 5, Sampler = _sampler };
-        e[6] = new BindGroupEntry { Binding = 6, Buffer = _colorSprites.Buffer, Size = _colorSprites.Size };
+        e[6] = new BindGroupEntry { Binding = 6, Buffer = _stops.Buffer, Size = _stops.Size };
         e[7] = new BindGroupEntry { Binding = 7, TextureView = _colorAtlasView };
         e[8] = new BindGroupEntry { Binding = 8, Buffer = _layers.Buffer, Size = _layers.Size };
         e[9] = new BindGroupEntry { Binding = 9, Buffer = _clips.Buffer, Size = _clips.Size };
         e[10] = new BindGroupEntry { Binding = 10, Buffer = _gradients.Buffer, Size = _gradients.Size };
-        e[11] = new BindGroupEntry { Binding = 11, Buffer = _imageSprites.Buffer, Size = _imageSprites.Size };
-        var d = new BindGroupDescriptor { Layout = _bgl, EntryCount = 12, Entries = e };
+        var d = new BindGroupDescriptor { Layout = _bgl, EntryCount = 11, Entries = e };
         _bindGroup = _api.DeviceCreateBindGroup(_gpu.Device, &d);
     }
 
@@ -391,12 +440,11 @@ public sealed unsafe class SceneRenderer : IDisposable
 
         bool grew = _quads.Ensure((ulong)(scene.QuadCount * sizeof(QuadPrim)))
                   | _shadows.Ensure((ulong)(scene.ShadowCount * sizeof(ShadowPrim)))
-                  | _sprites.Ensure((ulong)(scene.SpriteCount * sizeof(SpritePrim)))
-                  | _colorSprites.Ensure((ulong)(scene.ColorSpriteCount * sizeof(SpritePrim)))
-                  | _imageSprites.Ensure((ulong)(scene.ImageCount * sizeof(SpritePrim)))
+                  | _sprites.Ensure((ulong)((scene.SpriteCount + scene.ColorSpriteCount + scene.ImageCount) * sizeof(SpritePrim)))
                   | _layers.Ensure((ulong)(scene.LayerCount * sizeof(LayerPrim)))
                   | _clips.Ensure((ulong)(scene.ClipCount * sizeof(ClipPrim)))
-                  | _gradients.Ensure((ulong)(scene.GradientCount * sizeof(GradientPrim)));
+                  | _gradients.Ensure((ulong)(scene.GradientCount * sizeof(GradientPrim)))
+                  | _stops.Ensure((ulong)(scene.GradientStopCount * sizeof(GradientStop)));
         if (grew) RebuildBindGroup();
 
         var vp = scene.ViewportDevice;
@@ -407,17 +455,18 @@ public sealed unsafe class SceneRenderer : IDisposable
             if (scene.QuadCount > 0) fixed (QuadPrim* p = scene.SortedQuads) _api.QueueWriteBuffer(_gpu.Queue, _quads.Buffer, 0, p, (nuint)(scene.QuadCount * sizeof(QuadPrim)));
             if (scene.ShadowCount > 0) fixed (ShadowPrim* p = scene.SortedShadows) _api.QueueWriteBuffer(_gpu.Queue, _shadows.Buffer, 0, p, (nuint)(scene.ShadowCount * sizeof(ShadowPrim)));
             if (scene.SpriteCount > 0) fixed (SpritePrim* p = scene.SortedSprites) _api.QueueWriteBuffer(_gpu.Queue, _sprites.Buffer, 0, p, (nuint)(scene.SpriteCount * sizeof(SpritePrim)));
-            if (scene.ColorSpriteCount > 0) fixed (SpritePrim* p = scene.SortedColorSprites) _api.QueueWriteBuffer(_gpu.Queue, _colorSprites.Buffer, 0, p, (nuint)(scene.ColorSpriteCount * sizeof(SpritePrim)));
-            if (scene.ImageCount > 0) fixed (SpritePrim* p = scene.SortedImages) _api.QueueWriteBuffer(_gpu.Queue, _imageSprites.Buffer, 0, p, (nuint)(scene.ImageCount * sizeof(SpritePrim)));
+            if (scene.ColorSpriteCount > 0) fixed (SpritePrim* p = scene.SortedColorSprites) _api.QueueWriteBuffer(_gpu.Queue, _sprites.Buffer, (ulong)(scene.SpriteCount * sizeof(SpritePrim)), p, (nuint)(scene.ColorSpriteCount * sizeof(SpritePrim)));
+            if (scene.ImageCount > 0) fixed (SpritePrim* p = scene.SortedImages) _api.QueueWriteBuffer(_gpu.Queue, _sprites.Buffer, (ulong)((scene.SpriteCount + scene.ColorSpriteCount) * sizeof(SpritePrim)), p, (nuint)(scene.ImageCount * sizeof(SpritePrim)));
             fixed (LayerPrim* p = scene.Layers) _api.QueueWriteBuffer(_gpu.Queue, _layers.Buffer, 0, p, (nuint)(scene.LayerCount * sizeof(LayerPrim)));
             fixed (ClipPrim* p = scene.Clips) _api.QueueWriteBuffer(_gpu.Queue, _clips.Buffer, 0, p, (nuint)(scene.ClipCount * sizeof(ClipPrim)));
             fixed (GradientPrim* p = scene.Gradients) _api.QueueWriteBuffer(_gpu.Queue, _gradients.Buffer, 0, p, (nuint)(scene.GradientCount * sizeof(GradientPrim)));
+            if (scene.GradientStopCount > 0) fixed (GradientStop* p = scene.GradientStops) _api.QueueWriteBuffer(_gpu.Queue, _stops.Buffer, 0, p, (nuint)(scene.GradientStopCount * sizeof(GradientStop)));
             _heldScene = scene.Id;
             _heldVersion = scene.Version;
             stats.UploadedBytes = (long)scene.QuadCount * sizeof(QuadPrim) + (long)scene.ShadowCount * sizeof(ShadowPrim)
                 + (long)(scene.SpriteCount + scene.ColorSpriteCount + scene.ImageCount) * sizeof(SpritePrim)
                 + (long)scene.LayerCount * sizeof(LayerPrim) + (long)scene.ClipCount * sizeof(ClipPrim)
-                + (long)scene.GradientCount * sizeof(GradientPrim);
+                + (long)scene.GradientCount * sizeof(GradientPrim) + (long)scene.GradientStopCount * sizeof(GradientStop);
         }
         else
         {
@@ -455,7 +504,9 @@ public sealed unsafe class SceneRenderer : IDisposable
         _api.RenderPassEncoderSetBindGroup(pass, 1, _noImage.BindGroup, 0, null);
         PrimitiveKind? current = null;
         var images = scene.SortedImages;
-        int boundPage = -1;
+        BindGroup* boundGroup = null;
+        // Where each kind starts in the shared sprite buffer.
+        uint colorBase = (uint)scene.SpriteCount, imageBase = (uint)(scene.SpriteCount + scene.ColorSpriteCount);
         foreach (var b in scene.Batches)
         {
             if (b.Kind != current)
@@ -472,7 +523,8 @@ public sealed unsafe class SceneRenderer : IDisposable
             }
             if (b.Kind != PrimitiveKind.Image)
             {
-                _api.RenderPassEncoderDraw(pass, 4, (uint)b.Count, 0, (uint)b.Start);
+                uint first = b.Kind switch { PrimitiveKind.ColorSprite => colorBase, _ => 0 } + (uint)b.Start;
+                _api.RenderPassEncoderDraw(pass, 4, (uint)b.Count, 0, first);
                 stats.DrawCalls++;
                 continue;
             }
@@ -484,12 +536,13 @@ public sealed unsafe class SceneRenderer : IDisposable
                 int j = i + 1;
                 while (j < end && images[j].Texture == page) j++;
                 if (!_pages.TryGetValue(page, out var t)) { i = j; continue; }
-                if (page != boundPage)
+                var group = t.Group;
+                if (group != boundGroup)
                 {
-                    _api.RenderPassEncoderSetBindGroup(pass, 1, t.BindGroup, 0, null);
-                    boundPage = page;
+                    _api.RenderPassEncoderSetBindGroup(pass, 1, group, 0, null);
+                    boundGroup = group;
                 }
-                _api.RenderPassEncoderDraw(pass, 4, (uint)(j - i), 0, (uint)i);
+                _api.RenderPassEncoderDraw(pass, 4, (uint)(j - i), 0, imageBase + (uint)i);
                 stats.DrawCalls++;
                 i = j;
             }
@@ -513,8 +566,8 @@ public sealed unsafe class SceneRenderer : IDisposable
     public void Dispose()
     {
         if (_bindGroup != null) _api.BindGroupRelease(_bindGroup);
-        _quads.Dispose(); _shadows.Dispose(); _sprites.Dispose(); _colorSprites.Dispose(); _imageSprites.Dispose();
-        _layers.Dispose(); _clips.Dispose(); _gradients.Dispose();
+        _quads.Dispose(); _shadows.Dispose(); _sprites.Dispose();
+        _layers.Dispose(); _clips.Dispose(); _gradients.Dispose(); _stops.Dispose();
         foreach (var t in _pages.Values) ReleasePageTexture(t);
         _pages.Clear();
         ReleasePageTexture(_noImage);

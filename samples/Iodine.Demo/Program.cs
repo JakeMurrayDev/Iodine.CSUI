@@ -58,6 +58,7 @@ for (int i = 0; i < args.Length; i++)
 
 var text = TextSystem.CreateDefault();
 using var window = new PlatformWindow("Iodine", 1280, 800, text);
+var colorMatched = window.ColorMatched;   // asked while the window is open
 
 ITableApp? table = null;
 IGridApp? grid = null;
@@ -329,7 +330,8 @@ void StartLatency()
 
 window.Run();
 foreach (var line in smokeLog) Console.WriteLine(line);
-Console.WriteLine($"GPU: {window.Gpu.AdapterName} ({window.Gpu.Backend} via wgpu), presented to a window surface");
+Console.WriteLine($"GPU: {window.Gpu.AdapterName} ({window.Gpu.Backend} via wgpu), presented to a window surface"
+    + (colorMatched is { } matched ? matched ? ", tagged sRGB" : ", NOT tagged sRGB" : ""));
 
 /// <summary>Exponentially smoothed frame stats for the title bar.</summary>
 sealed class RollingStats

@@ -43,6 +43,75 @@ public sealed class VectorPath : IEquatable<VectorPath>
 
     public bool IsEmpty => Verbs.Length == 0;
 
+    /// <summary>
+    /// The box around the outline itself, in its own units: the end points and how far each curve reaches
+    /// between them, not its control points. SVG's bounding box, which <c>objectBoundingBox</c> units are of.
+    /// </summary>
+    public Bounds GeometryBounds()
+    {
+        if (Points.Length == 0) return Bounds.Empty;
+        var min = new Vector2(float.MaxValue);
+        var max = new Vector2(float.MinValue);
+        void Add(Vector2 v) { min = Vector2.Min(min, v); max = Vector2.Max(max, v); }
+        Vector2 P(int i) => new(Points[i], Points[i + 1]);
+        var last = Vector2.Zero;
+        int p = 0;
+        Span<float> roots = stackalloc float[2];
+        foreach (var verb in Verbs)
+        {
+            switch (verb)
+            {
+                case PathVerb.Move:
+                case PathVerb.Line:
+                    last = P(p); Add(last); p += 2; break;
+                case PathVerb.Quad:
+                {
+                    Vector2 c = P(p), e = P(p + 2);
+                    Add(e);
+                    // Where B'(t) = 0 on each axis: t = (p0 - c) / (p0 - 2c + e).
+                    for (int axis = 0; axis < 2; axis++)
+                    {
+                        float a0 = last[axis], a1 = c[axis], a2 = e[axis], den = a0 - 2 * a1 + a2;
+                        if (den == 0) continue;
+                        float t = (a0 - a1) / den;
+                        if (t > 0 && t < 1) Add(Vector2.Lerp(Vector2.Lerp(last, c, t), Vector2.Lerp(c, e, t), t));
+                    }
+                    last = e; p += 4; break;
+                }
+                case PathVerb.Cubic:
+                {
+                    Vector2 c1 = P(p), c2 = P(p + 2), e = P(p + 4);
+                    Add(e);
+                    // B'(t)/3 = a t² + b t + c on each axis.
+                    for (int axis = 0; axis < 2; axis++)
+                    {
+                        float p0 = last[axis], p1 = c1[axis], p2 = c2[axis], p3 = e[axis];
+                        float a = -p0 + 3 * p1 - 3 * p2 + p3, b = 2 * (p0 - 2 * p1 + p2), cc = p1 - p0;
+                        int n = 0;
+                        if (MathF.Abs(a) < 1e-12f) { if (b != 0) roots[n++] = -cc / b; }
+                        else
+                        {
+                            float disc = b * b - 4 * a * cc;
+                            if (disc >= 0)
+                            {
+                                float sq = MathF.Sqrt(disc);
+                                roots[n++] = (-b + sq) / (2 * a);
+                                roots[n++] = (-b - sq) / (2 * a);
+                            }
+                        }
+                        for (int k = 0; k < n; k++)
+                        {
+                            float t = roots[k], u = 1 - t;
+                            if (t > 0 && t < 1) Add(u * u * u * last + 3 * u * u * t * c1 + 3 * u * t * t * c2 + t * t * t * e);
+                        }
+                    }
+                    last = e; p += 6; break;
+                }
+            }
+        }
+        return new Bounds(min.X, min.Y, max.X - min.X, max.Y - min.Y);
+    }
+
     /// <summary>Parse SVG path data (the <c>d</c> attribute): M, L, H, V, C, S, Q, T, A and Z, absolute and relative.</summary>
     public static VectorPath Parse(string data)
     {
@@ -331,14 +400,21 @@ public sealed class PathCache
     readonly TextSystem _text;
     readonly Dictionary<Key, (int Start, int Count)> _entries = new();
     readonly List<AtlasTile> _pieces = new();
-    readonly GlyphRasterizer _raster = new();
+    GlyphRasterizer _raster = new();                     // what Emit and Stroke draw into: the shape's, or for a while _clipRaster
+    readonly GlyphRasterizer _clipRaster = new();        // an SVG clip's or mask's outlines
+    byte[] _union = [], _one = [];                       // a clip's coverage, and one outline's
+    float[] _maskLum = [];                               // a mask's luminance times alpha, a float a pixel
+    readonly float[] _maskLut = new float[512];          // a mask gradient's luminance times alpha, and alpha, at 256 positions
     readonly List<Vector2> _poly = new();
     readonly List<(int Start, int Count, bool Closed)> _subpaths = new();
     readonly List<Vector2> _flat = new();
 
-    readonly record struct Key(VectorPath Path, float M11, float M12, float M21, float M22, int Fx, int Fy, StrokeStyle Stroke, FillRule Rule);
+    readonly record struct Key(VectorPath Path, float M11, float M12, float M21, float M22, int Fx, int Fy, StrokeStyle Stroke, FillRule Rule, SvgClip? Clip, Rgba Current);
 
     internal PathCache(TextSystem text) => _text = text;
+
+    /// <summary>The text system it belongs to (whose fonts SVG text is shaped with).</summary>
+    internal TextSystem Text => _text;
 
     /// <summary>How many (path, transform, paint) entries are cached.</summary>
     public int TileCount => _entries.Count;
@@ -353,20 +429,27 @@ public sealed class PathCache
     /// <summary>
     /// Draw <paramref name="path"/>, moved to device px through <paramref name="toDevice"/>: filled by
     /// <paramref name="rule"/>, or stroked when <paramref name="stroke"/> has a width (in the path's units).
+    /// With a <paramref name="gradient"/> (from <see cref="Scene.AddGradient(in GradientPrim, ReadOnlySpan{GradientStop})"/>,
+    /// mapping device px to its space), the path is painted with it, and <paramref name="color"/>'s alpha is its opacity.
+    /// An SVG <paramref name="clip"/> (in the path's units) clips and masks its coverage, with <paramref name="current"/>
+    /// as <c>currentColor</c> in what a mask draws.
     /// </summary>
-    public void Paint(Scene scene, VectorPath path, in Matrix3x2 toDevice, Rgba color, in Bounds mask, FillRule rule = FillRule.NonZero, StrokeStyle stroke = default)
+    public void Paint(Scene scene, VectorPath path, in Matrix3x2 toDevice, Rgba color, in Bounds mask, FillRule rule = FillRule.NonZero,
+        StrokeStyle stroke = default, uint gradient = 0, SvgClip? clip = null, Rgba current = default)
     {
         if (path.IsEmpty || color.IsTransparent) return;
         float tx = toDevice.M31, ty = toDevice.M32;
         float ix = MathF.Floor(tx), iy = MathF.Floor(ty);
         int fx = (int)((tx - ix) * Variants), fy = (int)((ty - iy) * Variants);
-        var key = new Key(path, toDevice.M11, toDevice.M12, toDevice.M21, toDevice.M22, fx, fy, stroke, rule);
+        // A mask drawn in currentColor gives coverage that differs with it; otherwise one entry serves every colour.
+        if (clip is not { UsesCurrentColor: true }) current = default;
+        var key = new Key(path, toDevice.M11, toDevice.M12, toDevice.M21, toDevice.M22, fx, fy, stroke, rule, clip, current);
         if (!_entries.TryGetValue(key, out var entry))
         {
             var m = toDevice;
             m.M31 = fx / (float)Variants;
             m.M32 = fy / (float)Variants;
-            entry = Rasterize(path, m, rule, stroke);
+            entry = Rasterize(path, m, rule, stroke, clip, current);
             _entries.Add(key, entry);
         }
         for (int i = entry.Start; i < entry.Start + entry.Count; i++)
@@ -381,12 +464,13 @@ public sealed class PathCache
                 Color = color,
                 UvOrigin = tile.UvOrigin,
                 UvSize = tile.UvSize,
+                Texture = SpritePrim.PathCoverage | gradient,
             });
         }
     }
 
     /// <summary>Rasterize into one or more atlas pieces; returns where they sit in <see cref="_pieces"/>.</summary>
-    (int Start, int Count) Rasterize(VectorPath path, in Matrix3x2 m, FillRule rule, StrokeStyle stroke)
+    (int Start, int Count) Rasterize(VectorPath path, in Matrix3x2 m, FillRule rule, StrokeStyle stroke, SvgClip? clip, Rgba current)
     {
         var r = _raster;
         r.BeginPath();
@@ -413,6 +497,7 @@ public sealed class PathCache
                 int pw = Math.Min(Piece, w - x), ph = Math.Min(Piece, h - y);
                 var px = _text.Scratch(pw * ph);
                 r.Fill(px, left + x, top + y, pw, ph, rule == FillRule.EvenOdd);
+                if (clip is not null && !IsEmpty(px)) ApplyClip(clip, m, px, left + x, top + y, pw, ph, current);
                 if (IsEmpty(px)) continue;
                 var tile = _text.AddMono(left + x, top + y, pw, ph, px);
                 // The atlas was emptied to make room, taking this path's earlier pieces with it: start over.
@@ -426,6 +511,166 @@ public sealed class PathCache
     }
 
     static bool IsEmpty(ReadOnlySpan<byte> px) => !px.ContainsAnyExcept((byte)0);
+
+    // ---------------------------------------------------------------- SVG clips and masks
+
+    /// <summary>
+    /// Multiply coverage <paramref name="px"/>, the window at (<paramref name="left"/>, <paramref name="top"/>) in device
+    /// px, by each clip path's (the union of its outlines) and each mask's (the luminance of what it draws, inside its region).
+    /// </summary>
+    void ApplyClip(SvgClip clip, in Matrix3x2 m, Span<byte> px, int left, int top, int w, int h, Rgba current)
+    {
+        int n = w * h;
+        if (_union.Length < n) { _union = new byte[n]; _one = new byte[n]; }
+        var union = _union.AsSpan(0, n);
+        var one = _one.AsSpan(0, n);
+        foreach (var outlines in clip.Clips)
+        {
+            // A clip path of no outline hides everything; of one, its coverage; of more, their union.
+            if (outlines.Length == 0) { px.Clear(); return; }
+            Span<byte> cover = one;
+            if (outlines.Length == 1) Cover(outlines[0].Path, m, outlines[0].Rule, default, one, left, top, w, h);
+            else
+            {
+                union.Clear();
+                foreach (var s in outlines)
+                {
+                    if (!Cover(s.Path, m, s.Rule, default, one, left, top, w, h)) continue;
+                    for (int i = 0; i < n; i++) union[i] = (byte)(union[i] + one[i] - (union[i] * one[i] + 127) / 255);
+                }
+                cover = union;
+            }
+            for (int i = 0; i < n; i++) px[i] = (byte)((px[i] * cover[i] + 127) / 255);
+        }
+        foreach (var (region, content) in clip.Masks)
+        {
+            // Source-over is linear in each premultiplied channel, and luminance is a sum of them: what the mask's
+            // shapes draw, one over the next, needs only its luminance times alpha kept, one float a pixel.
+            if (_maskLum.Length < n) _maskLum = new float[n];
+            var lum = _maskLum.AsSpan(0, n);
+            lum.Clear();
+            foreach (var s in content)
+            {
+                if (s.Fill is { } f) MaskOver(lum, s, f, default, m, left, top, w, h, current);
+                if (s.Stroke is { } k) MaskOver(lum, s, k, s.StrokeStyle, m, left, top, w, h, current);
+            }
+            if (!Cover(region, m, FillRule.NonZero, default, one, left, top, w, h)) { px.Clear(); return; }
+            for (int i = 0; i < n; i++) px[i] = (byte)(px[i] * Math.Clamp(lum[i], 0, 1) * one[i] * (1 / 255f) + 0.5f);
+        }
+    }
+
+    static float Luminance(Rgba c) => 0.2125f * c.R + 0.7154f * c.G + 0.0721f * c.B;
+
+    /// <summary>Draw one of a mask's shapes over what it holds so far: its coverage times its colour's or gradient's luminance and alpha.</summary>
+    void MaskOver(Span<float> lum, SvgShape s, in SvgPaint paint, StrokeStyle stroke, in Matrix3x2 m, int left, int top, int w, int h, Rgba current)
+    {
+        int n = w * h;
+        var one = _one.AsSpan(0, n);
+        if (!Cover(s.Path, m, s.Rule, stroke, one, left, top, w, h)) return;
+        if (paint.Gradient is not { } g)
+        {
+            var c = paint.Resolve(current);
+            float a = c.A * (1 / 255f), l = Luminance(c) * a;
+            if (a <= 0) return;
+            for (int i = 0; i < n; i++) lum[i] = l * one[i] + lum[i] * (1 - a * one[i]);
+            return;
+        }
+        if (!Matrix3x2.Invert(paint.Space * m, out var inverse)) return;
+        // Its luminance times alpha, and alpha, premultiplied (so they interpolate as the GPU's colours do), in a
+        // table of 256 positions: within half a step of 8-bit coverage.
+        var lut = _maskLut;
+        float opacity = paint.Color.A;
+        int count = g.StopCount;
+        for (int e = 0; e < 256; e++)
+        {
+            float t = e / 255f;
+            var c0 = g.StopColor(0, current);
+            float a = c0.A * opacity, l = Luminance(c0) * a;
+            for (int j = 1; j < count && t > g.StopOffset(j - 1); j++)
+            {
+                float o0 = g.StopOffset(j - 1), o1 = g.StopOffset(j);
+                float u = Math.Clamp((t - o0) / MathF.Max(o1 - o0, 1e-6f), 0, 1);
+                Rgba p0 = g.StopColor(j - 1, current), p1 = g.StopColor(j, current);
+                float a0 = p0.A * opacity, a1 = p1.A * opacity;
+                a = a0 + (a1 - a0) * u;
+                l = Luminance(p0) * a0 + (Luminance(p1) * a1 - Luminance(p0) * a0) * u;
+            }
+            lut[e * 2] = l;
+            lut[e * 2 + 1] = a;
+        }
+        // A linear gradient's position steps by a constant along a row and down a column.
+        bool linear = g.IsLinear;
+        var origin = Vector2.Transform(new Vector2(left + 0.5f, top + 0.5f), inverse);
+        float t0 = linear ? g.Along(origin) : 0;
+        float tx = linear ? g.Along(origin + new Vector2(inverse.M11, inverse.M12)) - t0 : 0;
+        float ty = linear ? g.Along(origin + new Vector2(inverse.M21, inverse.M22)) - t0 : 0;
+        for (int y = 0, i = 0; y < h; y++)
+        {
+            float row = t0 + ty * y;
+            for (int x = 0; x < w; x++, i++)
+            {
+                if (one[i] == 0) continue;
+                float t = linear ? row + tx * x : g.Along(Vector2.Transform(new Vector2(left + x + 0.5f, top + y + 0.5f), inverse));
+                int e = (int)(g.Spreads(t) * 255 + 0.5f) * 2;
+                float k = one[i] * (1 / 255f);
+                lum[i] = lut[e] * k + lum[i] * (1 - lut[e + 1] * k);
+            }
+        }
+    }
+
+    /// <summary>The coverage of an outline (filled, or stroked when <paramref name="stroke"/> has a width) in a window of device px.</summary>
+    bool Cover(VectorPath path, in Matrix3x2 m, FillRule rule, StrokeStyle stroke, Span<byte> into, int left, int top, int w, int h)
+    {
+        // A rectangle around the whole window (a mask's region, mostly) covers all of it: nothing to rasterize.
+        if (stroke.Width <= 0 && CoversWindow(path, m, left, top, w, h)) { into.Fill(255); return true; }
+        var shape = _raster;
+        _raster = _clipRaster;
+        try
+        {
+            _raster.BeginPath();
+            if (stroke.Width > 0)
+            {
+                Flatten(path, m);
+                Stroke(stroke with { Width = stroke.Width * MathF.Sqrt(MathF.Abs(m.GetDeterminant())) });
+                rule = FillRule.NonZero;
+            }
+            else Emit(path, m);
+            if (!_raster.Finish()) { into.Clear(); return false; }
+            _raster.Fill(into, left, top, w, h, rule == FillRule.EvenOdd);
+            return true;
+        }
+        finally { _raster = shape; }
+    }
+
+    /// <summary>Whether <paramref name="path"/> is one rectangle, upright on the device, holding the whole window.</summary>
+    static bool CoversWindow(VectorPath path, in Matrix3x2 m, int left, int top, int w, int h)
+    {
+        var verbs = path.Verbs;
+        if (verbs.Length is < 4 or > 6 || verbs[0] != PathVerb.Move || m.M12 != 0 || m.M21 != 0) return false;
+        Span<Vector2> p = stackalloc Vector2[5];
+        int count = 0;
+        for (int v = 0; v < verbs.Length; v++)
+        {
+            if (verbs[v] is PathVerb.Move or PathVerb.Line)
+            {
+                if (count == 5 || (v > 0 && verbs[v] == PathVerb.Move)) return false;
+                p[count] = At(path.Points, count * 2, m);
+                count++;
+            }
+            else if (verbs[v] != PathVerb.Close || v != verbs.Length - 1) return false;
+        }
+        if (count == 5 && p[4] == p[0]) count = 4;
+        if (count != 4) return false;
+        for (int i = 0; i < 4; i++)
+        {
+            var a = p[i];
+            var b = p[(i + 1) % 4];
+            if ((a.X == b.X) == (a.Y == b.Y)) return false;   // each side upright or level, never a point or a slant
+        }
+        float minX = MathF.Min(MathF.Min(p[0].X, p[1].X), MathF.Min(p[2].X, p[3].X)), maxX = MathF.Max(MathF.Max(p[0].X, p[1].X), MathF.Max(p[2].X, p[3].X));
+        float minY = MathF.Min(MathF.Min(p[0].Y, p[1].Y), MathF.Min(p[2].Y, p[3].Y)), maxY = MathF.Max(MathF.Max(p[0].Y, p[1].Y), MathF.Max(p[2].Y, p[3].Y));
+        return minX <= left && minY <= top && maxX >= left + w && maxY >= top + h;
+    }
 
     void Emit(VectorPath path, in Matrix3x2 m)
     {

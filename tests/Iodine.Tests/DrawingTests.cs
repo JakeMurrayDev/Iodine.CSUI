@@ -682,6 +682,328 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         Assert.Throws<FormatException>(() => SvgDocument.Parse("<svg viewBox=0 0 1 1></svg>"));
     }
 
+    [Fact]
+    public void Svg_gradients_are_found_wherever_defined_and_take_what_their_templates_give()
+    {
+        var svg = SvgDocument.Parse("""
+            <svg viewBox="0 0 200 100" xmlns:xlink="http://www.w3.org/1999/xlink">
+              <rect x="10" y="20" width="100" height="50" fill="url(#late)"/>
+              <rect width="10" height="10" fill="url(#missing) #00ff00"/>
+              <rect width="10" height="10" fill="url(#missing)" stroke="url('#late')" stroke-width="2"/>
+              <defs>
+                <linearGradient id="base" x1="0" y1="0" x2="0" y2="1" spreadMethod="reflect">
+                  <stop offset="20%" stop-color="red"/>
+                  <stop offset="0.1" style="stop-color: blue; stop-opacity: 0.5"/>
+                  <stop offset="1" stop-color="currentColor"/>
+                </linearGradient>
+                <linearGradient id="late" href="#base" x2="1" y2="0"/>
+                <radialGradient id="r" gradientUnits="userSpaceOnUse" cx="50%" cy="50" r="10" fx="130" xlink:href="#base"/>
+                <linearGradient id="one"><stop offset="0.5" stop-color="#0000ff"/></linearGradient>
+                <rect width="5" height="5"/>
+              </defs>
+              <circle cx="100" cy="50" r="10" fill="url(#r)" fill-opacity="0.5" transform="translate(5 0)"/>
+              <rect width="10" height="10" fill="url(#one)"/>
+            </svg>
+            """);
+        Assert.Equal(5, svg.Shapes.Count);   // the rect inside defs is not drawn
+
+        var late = svg.Shapes[0].Fill!.Value;
+        var g = late.Gradient!;
+        Assert.Equal(GradientKind.Linear, g.Kind);
+        Assert.Equal((0f, 0f, 1f, 0f), (g.X1, g.Y1, g.X2, g.Y2));   // its own end, its template's start
+        Assert.Equal(GradientSpread.Reflect, g.Spread);
+        Assert.True(g.BoundingBoxUnits);
+        Assert.Equal(new SvgStop(0.2f, new SvgPaint(Red)), g.Stops[0]);
+        Assert.Equal(new SvgStop(0.2f, new SvgPaint(new Rgba(0, 0, 1, 0.5f))), g.Stops[1]);   // moved up to the stop before
+        Assert.Equal(new SvgStop(1, new SvgPaint(White, Current: true)), g.Stops[2]);
+        // Fractions of the rect's box.
+        Assert.Equal(new Vector2(10, 20), Vector2.Transform(Vector2.Zero, late.Space));
+        Assert.Equal(new Vector2(110, 70), Vector2.Transform(Vector2.One, late.Space));
+
+        Assert.Equal(new SvgPaint(Green), svg.Shapes[1].Fill);   // no such gradient: the fallback
+        Assert.Null(svg.Shapes[2].Fill);                          // nor a fallback: nothing
+        Assert.Same(g, svg.Shapes[2].Stroke!.Value.Gradient);
+
+        var radial = svg.Shapes[3].Fill!.Value;
+        var r = radial.Gradient!;
+        Assert.Equal(GradientKind.Radial, r.Kind);
+        Assert.False(r.BoundingBoxUnits);
+        Assert.Equal((100f, 50f, 10f), (r.Cx, r.Cy, r.R));       // 50% of the viewport's width
+        Assert.Equal(109.99f, r.Fx, 3);                           // a focus outside moved onto the edge's inside
+        Assert.Equal(50f, r.Fy);
+        Assert.Equal(GradientSpread.Reflect, r.Spread);           // the template's, through xlink:href
+        Assert.Equal(0.5f, radial.Color.A);
+        Assert.Equal(new Vector2(105, 50), Vector2.Transform(new Vector2(100, 50), radial.Space));
+
+        Assert.Equal(new SvgPaint(new Rgba(0, 0, 1, 1)), svg.Shapes[4].Fill);   // one stop paints its colour
+    }
+
+    [Fact]
+    public void Svg_gradients_draw_the_colours_their_geometry_puts_at_each_pixel()
+    {
+        string[] docs =
+        [
+            // Along a turned line, mirrored past its ends.
+            """
+            <svg viewBox="0 0 200 200"><rect width="200" height="200" fill="url(#g)"/>
+            <linearGradient id="g" x1="0.35" x2="0.6" gradientTransform="rotate(30 0.5 0.5)" spreadMethod="reflect">
+              <stop offset="0" stop-color="#ff0000"/><stop offset="0.5" stop-color="#00ff00"/><stop offset="1" stop-color="#0000ff"/>
+            </linearGradient></svg>
+            """,
+            // From a focus off the centre, repeating.
+            """
+            <svg viewBox="0 0 200 200"><rect width="200" height="200" fill="url(#g)"/>
+            <radialGradient id="g" gradientUnits="userSpaceOnUse" cx="100" cy="100" r="45" fx="80" fy="90" spreadMethod="repeat">
+              <stop offset="0" stop-color="#ffff00"/><stop offset="1" stop-color="#0000ff"/>
+            </radialGradient></svg>
+            """,
+            // A circle in fractions of a wide box: an ellipse.
+            """
+            <svg viewBox="0 0 200 200"><rect y="50" width="200" height="100" fill="url(#g)"/>
+            <radialGradient id="g"><stop offset="0.2" stop-color="#ffffff"/><stop offset="0.9" stop-color="#ff00ff"/></radialGradient></svg>
+            """,
+        ];
+        foreach (var markup in docs)
+        {
+            var svg = SvgDocument.Parse(markup);
+            var f = Render(() => Div().SizeFull().Child(Svg(svg).W(200).H(200)));
+            var shape = svg.Shapes[0];
+            var box = shape.Path.Bounds;
+            for (int y = 4; y < 200; y += 13)
+            for (int x = 4; x < 200; x += 13)
+            {
+                if (!box.Dilate(-2).Contains(new Point(x, y))) continue;
+                Near(f[x, y], Expected(shape.Fill!.Value, x + 0.5f, y + 0.5f), 4);
+            }
+        }
+    }
+
+    [Fact]
+    public void Svg_clips_and_masks_are_found_wherever_defined_in_the_space_of_what_they_clip()
+    {
+        var svg = SvgDocument.Parse("""
+            <svg viewBox="0 0 100 100">
+              <rect x="10" y="20" width="40" height="20" clip-path="url(#box)"/>
+              <g clip-path="url(#user)" mask="url(#m)" transform="translate(5 0)">
+                <rect width="10" height="10"/>
+                <circle cx="50" cy="50" r="5" clip-path="url(#missing)"/>
+              </g>
+              <rect width="10" height="10" mask="url(#box)"/>
+              <defs>
+                <clipPath id="box" clipPathUnits="objectBoundingBox"><rect x="0.5" width="0.5" height="1"/></clipPath>
+                <clipPath id="user" clip-rule="evenodd"><circle cx="20" cy="20" r="10" clip-path="url(#box)"/><rect width="1" height="1"/></clipPath>
+                <mask id="m"><rect width="100" height="100" fill="white"/></mask>
+              </defs>
+            </svg>
+            """);
+        Assert.Equal(4, svg.Shapes.Count);   // what clip paths and masks hold is not drawn
+
+        var own = svg.Shapes[0].Clip!;
+        Assert.Equal((1, 0), (own.ClipPathCount, own.MaskCount));
+        Assert.Equal(new Bounds(30, 20, 20, 20), own.Clips[0][0].Path.Bounds);   // the right half of the rect's box
+
+        var group = svg.Shapes[1].Clip!;
+        Assert.Equal((1, 1), (group.ClipPathCount, group.MaskCount));
+        Assert.Equal(2, group.Clips[0].Length);
+        Close(new Bounds(15, 10, 20, 20), group.Clips[0][0].Path.Bounds);   // moved with the group
+        Assert.Equal(FillRule.EvenOdd, group.Clips[0][0].Rule);                     // filled by clip-rule
+        Close(new Bounds(5, 0, 100, 100), group.Masks[0].Content[0].Path.Bounds);
+        // The mask's region: -10% to 120% of the group's box (around its shapes: 0,0 to 55,55 in its space).
+        Close(new Bounds(5 - 5.5f, -5.5f, 66, 66), group.Masks[0].Region.Bounds);
+        var circle = svg.Shapes[2].Clip!;   // its own clip refers to nothing: only the group's
+        Assert.Equal((1, 1), (circle.ClipPathCount, circle.MaskCount));
+        Close(group.Clips[0][0].Path.Bounds, circle.Clips[0][0].Path.Bounds);
+        Assert.Null(svg.Shapes[3].Clip);                                    // a mask that is a clip path is ignored
+    }
+
+    [Fact]
+    public void Svg_text_is_laid_out_in_its_fonts_into_outlines()
+    {
+        var svg = SvgDocument.Parse("""
+            <svg viewBox="0 0 400 200" font-family="NoSuchFont, sans-serif">
+              <text x="10" y="50" font-size="40">
+                Hello   <tspan fill="#f00" font-weight="bold">big</tspan>
+                world
+              </text>
+              <text x="200" y="120" font-size="2.5em" text-anchor="middle">Mid<title>not drawn</title></text>
+              <text x="390" y="180" text-anchor="end" font-size="20">End</text>
+              <text x="5" y="190" xml:space="preserve" font-size="20">a  b</text>
+              <text x="5" y="190" font-size="20">a b</text>
+              <defs><text>hidden</text></defs>
+              <text/>
+            </svg>
+            """);
+        Assert.True(svg.HasText);
+        Assert.Equal(7, svg.Shapes.Count);                       // three runs, then one shape a text
+        Assert.All(svg.Shapes, s => Assert.True(s.Path.IsEmpty));  // not laid out yet
+
+        using var text = new TextSystem(atlasSize: 256);
+        svg.LayOutText(text);
+        var s = svg.Shapes;
+        Assert.All(s, x => Assert.False(x.Path.IsEmpty));
+        // "Hello ", "big" (bold, red), " world": one line from x = 10, each run after the one before.
+        Assert.Equal(Rgba.Black, s[0].Fill!.Value.Color);
+        Assert.Equal(new Rgba(1, 0, 0, 1), s[1].Fill!.Value.Color);
+        Assert.InRange(s[0].Path.Bounds.X, 10, 14);
+        Assert.True(s[1].Path.Bounds.X > s[0].Path.Bounds.Right);
+        Assert.True(s[2].Path.Bounds.X > s[1].Path.Bounds.Right);
+        Assert.InRange(s[0].Path.Bounds.Bottom, 49, 51);         // sits on the baseline ("Hello" has no descender)
+        Assert.InRange(s[0].Path.Bounds.Height, 26, 31);          // cap height at 40
+        // 2.5em of 16: 40 units, centred on 200.
+        var mid = s[3].Path.Bounds;
+        Assert.InRange(mid.X + mid.Width / 2, 197, 203);
+        Assert.InRange(mid.Height, 26, 31);
+        Assert.InRange(s[4].Path.Bounds.Right, 387, 390);         // ends at 390
+        // Spaces kept, or collapsed.
+        Assert.True(s[5].Path.Bounds.Width > s[6].Path.Bounds.Width + 3);
+    }
+
+    [Fact]
+    public void Svg_text_draws_where_it_is_laid_out_and_takes_gradients_and_clips()
+    {
+        static SvgDocument Doc(string body) => SvgDocument.Parse($"""<svg viewBox="0 0 200 200">{body}</svg>""");
+        (int, int, int, int) red = (255, 0, 0, 255);
+
+        var doc = Doc("""<text x="100" y="170" font-family="sans-serif" font-size="160" text-anchor="middle" fill="#ff0000">I</text>""");
+        var f = Render(() => Div().SizeFull().Child(Svg(doc).W(200).H(200)));
+        var ink = doc.Shapes[0].Path.Bounds;
+        int cx = (int)(ink.X + ink.Width / 2), cy = (int)(ink.Y + ink.Height / 2);
+        Assert.InRange(cx, 97, 103);
+        Near(f[cx, cy], red);
+        Near(f[cx, (int)ink.Y - 3], Clear);
+        Near(f[(int)ink.X - 3, cy], Clear);
+
+        // Clipped to its top half, in fractions of its box (from ascent to descent: the "I" fills most of it).
+        doc = Doc("""
+            <clipPath id="c" clipPathUnits="objectBoundingBox"><rect width="1" height="0.5"/></clipPath>
+            <text x="100" y="170" font-family="sans-serif" font-size="160" text-anchor="middle" fill="#ff0000" clip-path="url(#c)">I</text>
+            """);
+        f = Render(() => Div().SizeFull().Child(Svg(doc).W(200).H(200)));
+        ink = doc.Shapes[0].Path.Bounds;
+        cx = (int)(ink.X + ink.Width / 2);
+        Near(f[cx, (int)ink.Y + 4], red);
+        Near(f[cx, (int)ink.Bottom - 4], Clear);
+
+        // A gradient from top to bottom of the text's box: red at its top, blue at its bottom.
+        doc = Doc("""
+            <linearGradient id="g" x2="0" y2="1"><stop offset="0" stop-color="#f00"/><stop offset="1" stop-color="#00f"/></linearGradient>
+            <text x="100" y="170" font-family="sans-serif" font-size="160" text-anchor="middle" fill="url(#g)">I</text>
+            """);
+        f = Render(() => Div().SizeFull().Child(Svg(doc).W(200).H(200)));
+        ink = doc.Shapes[0].Path.Bounds;
+        cx = (int)(ink.X + ink.Width / 2);
+        var top = f[cx, (int)ink.Y + 2];
+        var bottom = f[cx, (int)ink.Bottom - 2];
+        Assert.True(top.Item1 > top.Item3 + 60, $"top {top}");
+        Assert.True(bottom.Item3 > bottom.Item1 + 60, $"bottom {bottom}");
+    }
+
+    static void Close(Bounds expected, Bounds actual)
+    {
+        Assert.True(MathF.Abs(expected.X - actual.X) < 1e-3f && MathF.Abs(expected.Y - actual.Y) < 1e-3f
+            && MathF.Abs(expected.Width - actual.Width) < 1e-3f && MathF.Abs(expected.Height - actual.Height) < 1e-3f, $"expected {expected}, got {actual}");
+    }
+
+    [Fact]
+    public void Svg_clips_and_masks_cut_and_fade_what_they_hold()
+    {
+        static SvgDocument Doc(string body) => SvgDocument.Parse($"""<svg viewBox="0 0 200 200">{body}</svg>""");
+        (int, int, int, int) red = (255, 0, 0, 255);
+
+        // A circle in user units.
+        var f = Render(() => Div().SizeFull().Child(Svg(Doc("""
+            <clipPath id="c"><circle cx="100" cy="100" r="50"/></clipPath>
+            <rect width="200" height="200" fill="#ff0000" clip-path="url(#c)"/>
+            """)).W(200).H(200)));
+        Near(f[100, 100], red);
+        Near(f[100, 55], red);
+        Near(f[100, 45], Clear);
+        Near(f[20, 20], Clear);
+
+        // In fractions of the box, and a ring by clip-rule.
+        f = Render(() => Div().SizeFull().Child(Svg(Doc("""
+            <clipPath id="c" clipPathUnits="objectBoundingBox" clip-rule="evenodd">
+              <path d="M0.5 0 A0.5 0.5 0 1 1 0.5 1 A0.5 0.5 0 1 1 0.5 0 Z M0.5 0.25 A0.25 0.25 0 1 1 0.5 0.75 A0.25 0.25 0 1 1 0.5 0.25 Z"/>
+            </clipPath>
+            <rect x="50" y="50" width="100" height="100" fill="#ff0000" clip-path="url(#c)"/>
+            """)).W(200).H(200)));
+        Near(f[100, 100], Clear);   // the hole
+        Near(f[100, 62], red);      // the ring
+        Near(f[100, 45], Clear);    // outside
+
+        // A group's clip cuts each shape in it.
+        f = Render(() => Div().SizeFull().Child(Svg(Doc("""
+            <clipPath id="c"><rect width="100" height="200"/></clipPath>
+            <g clip-path="url(#c)"><rect width="200" height="90" fill="#ff0000"/><rect y="110" width="200" height="90" fill="#00ff00"/></g>
+            """)).W(200).H(200)));
+        Near(f[50, 50], red);
+        Near(f[150, 50], Clear);
+        Near(f[50, 150], (0, 255, 0, 255));
+        Near(f[150, 150], Clear);
+
+        // A mask fading from white to black: luminance is how much shows.
+        f = Render(() => Div().SizeFull().Child(Svg(Doc("""
+            <linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" x2="200"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>
+            <mask id="m"><rect width="200" height="200" fill="url(#g)"/></mask>
+            <rect width="200" height="200" fill="#ff0000" mask="url(#m)"/>
+            """)).W(200).H(200)));
+        foreach (int x in (ReadOnlySpan<int>)[3, 50, 100, 150, 196])
+        {
+            float lum = 1 - (x + 0.5f) / 200;
+            var (cr, cg, cb, _) = Clear;
+            Near(f[x, 100], ((int)MathF.Round(cr + (255 - cr) * lum), (int)MathF.Round(cg * (1 - lum)), (int)MathF.Round(cb * (1 - lum)), 255), 4);
+        }
+    }
+
+    /// <summary>
+    /// What an opaque gradient puts at a point (the viewBox drawn at 1 px a unit), worked out another way than the
+    /// shader does: a radial gradient's place along it is found by bisection, not the quadratic's root.
+    /// </summary>
+    static (int, int, int, int) Expected(SvgPaint paint, float x, float y)
+    {
+        var g = paint.Gradient!;
+        Matrix3x2.Invert(paint.Space, out var inverse);
+        var q = Vector2.Transform(new Vector2(x, y), inverse);
+        float t;
+        if (g.Kind == GradientKind.Linear)
+        {
+            var d = new Vector2(g.X2 - g.X1, g.Y2 - g.Y1);
+            t = Vector2.Dot(q - new Vector2(g.X1, g.Y1), d) / d.LengthSquared();
+        }
+        else
+        {
+            // The circle at t has its centre f + t (c - f) and radius fr + t (r - fr); q is on just one with t >= 0.
+            var focus = new Vector2(g.Fx, g.Fy);
+            var centre = new Vector2(g.Cx, g.Cy);
+            float Outside(float s) => Vector2.Distance(q, focus + s * (centre - focus)) - (g.Fr + s * (g.R - g.Fr));
+            float lo = 0, hi = 100;
+            for (int i = 0; i < 60; i++) { float mid = (lo + hi) / 2; if (Outside(mid) > 0) lo = mid; else hi = mid; }
+            t = lo;
+        }
+        t = g.Spread switch
+        {
+            GradientSpread.Repeat => t - MathF.Floor(t),
+            GradientSpread.Reflect => (t - 2 * MathF.Floor(t / 2)) is var u && u > 1 ? 2 - u : t - 2 * MathF.Floor(t / 2),
+            _ => Math.Clamp(t, 0, 1),
+        };
+        var stops = g.Stops;
+        var c = stops[0].Color.Color;
+        if (t >= stops[^1].Offset) c = stops[^1].Color.Color;
+        else
+            for (int i = 1; i < stops.Count; i++)
+                if (t < stops[i].Offset)
+                {
+                    if (t > stops[i - 1].Offset)
+                    {
+                        float k = (t - stops[i - 1].Offset) / (stops[i].Offset - stops[i - 1].Offset);
+                        Rgba a = stops[i - 1].Color.Color, b = stops[i].Color.Color;
+                        c = new Rgba(a.R + (b.R - a.R) * k, a.G + (b.G - a.G) * k, a.B + (b.B - a.B) * k, 1);
+                    }
+                    break;
+                }
+        return ((int)MathF.Round(c.R * 255), (int)MathF.Round(c.G * 255), (int)MathF.Round(c.B * 255), 255);
+    }
+
     // ---------------------------------------------------------------- pixels
 
     sealed class Frame(byte[] rgba, int width)

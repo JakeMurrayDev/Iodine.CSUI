@@ -32,6 +32,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         "text rewrap", "text select",
         "animate colors", "animate widths", "timer text", "frame callback",
         "draw fade", "draw spin", "draw scrollbars", "draw glide", "draw fling", "draw images", "draw svg",
+        "draw gif kept", "draw gif streamed",
         "layout virtual", "layout virtual heights", "layout grid", "layout wrap",
         "services hover styles", "services actions", "services drag", "services theme",
         "services activate", "services provided theme",
@@ -341,6 +342,15 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         }
     }
 
+    sealed class Timed(SignalWindow window, Dispatcher dispatcher) : IDisposable
+    {
+        public void Dispose()
+        {
+            window.Dispose();
+            dispatcher.UseRealTime();
+        }
+    }
+
     sealed class Restore(SignalWindow window) : IDisposable
     {
         public void Dispose()
@@ -534,6 +544,35 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                     },
                 };
             }
+            case "draw gif kept":
+            case "draw gif streamed":
+            {
+                // Twenty GIFs playing (time moves 40 ms a frame, so most frames show some of them a new frame):
+                // a layer chosen or a frame uploaded, the scene presented again without a repaint.
+                if (name == "draw gif streamed") host.Text.Images.ResidentAnimationBytes = 0;
+                var gifs = new ImageData[4];
+                for (int g = 0; g < gifs.Length; g++)
+                    gifs[g] = ImageData.Decode(AnimatedImageTests.Gif(32, 32, 0, Enumerable.Range(0, 6)
+                        .Select(f => new AnimatedImageTests.GifFrame(0, 0, 32, 32, Enumerable.Repeat((byte)((f + g) % 4), 32 * 32).ToArray(), 3 + g)).ToArray()));
+                var d = Dispatcher.Current;
+                d.UseManualTime(System.Diagnostics.Stopwatch.GetTimestamp());
+                var window = SignalWindow.Mount(host, () =>
+                {
+                    var root = Iodine.Signals.UI.Div().SizeFull().Flex().FlexWrap().P(10).Gap(6);
+                    for (int i = 0; i < 20; i++) root.Child(Iodine.Signals.UI.Image(gifs[i % gifs.Length]).W(64).H(64));
+                    return root;
+                });
+                app = new Timed(window, d);
+                window.Draw();
+                int version = window.Scene.Version;
+                long step = System.Diagnostics.Stopwatch.Frequency / 25;
+                return i =>
+                {
+                    d.UseManualTime(d.Now + step);
+                    if (window.IsDirty) window.Draw();
+                    if (window.Scene.Version != version) throw new InvalidOperationException("A GIF's frame repainted the window.");
+                };
+            }
             case "draw images":
             {
                 var images = new ImageData[10];
@@ -561,7 +600,10 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             {
                 var svg = SvgDocument.Parse("""
                     <svg viewBox="0 0 24 24"><path d="M12 2 L22 12 L12 22 L2 12 Z" fill="currentColor"/>
-                    <circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+                    <circle cx="12" cy="12" r="4" fill="none" stroke="url(#g)" stroke-width="2"/>
+                    <text x="12" y="23" font-size="5" text-anchor="middle" fill="currentColor" clip-path="url(#c)">Hi</text>
+                    <defs><radialGradient id="g" fx="0.3"><stop offset="0" stop-color="currentColor"/><stop offset="1" stop-color="#fff"/></radialGradient>
+                    <clipPath id="c"><rect width="24" height="21.5"/></clipPath></defs></svg>
                     """);
                 Node root = default;
                 var window = SignalWindow.Mount(host, () =>
@@ -572,7 +614,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 });
                 app = window;
                 window.Draw();
-                Assert.Equal(200, window.Scene.SpriteCount);
+                Assert.Equal(300, window.Scene.SpriteCount);   // the diamond, the ring and the text in each
                 return i => { root.InvalidatePaint(); window.Draw(); };
             }
         }

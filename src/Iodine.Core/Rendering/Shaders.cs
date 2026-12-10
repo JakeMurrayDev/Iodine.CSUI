@@ -20,19 +20,20 @@ struct Shadow { bounds: vec4<f32>, mask: vec4<f32>, radii: vec4<f32>, color: vec
 struct Sprite { bounds: vec4<f32>, mask: vec4<f32>, color: vec4<f32>, uv_origin: u32, uv_size: u32, layer: u32, texture: u32 };
 struct Layer { m: vec4<f32>, t: vec2<f32>, opacity: f32, clip: u32 };
 struct Clip { bounds: vec4<f32>, radii: vec4<f32>, inv: vec4<f32>, inv_t: vec2<f32>, parent: u32, scale: f32 };
-struct Gradient { c0: vec4<f32>, c1: vec4<f32>, c2: vec4<f32>, c3: vec4<f32>, stops: vec4<f32>, geom: vec4<f32>, kind: u32, count: u32, _p0: u32, _p1: u32 };
+struct Gradient { geom: vec4<f32>, focal: vec3<f32>, spread: u32, inv: vec4<f32>, inv_t: vec2<f32>, kind: u32, first: u32, count: u32, _p0: u32, _p1: u32, _p2: u32 };
+struct Stop { color: vec4<f32>, offset: f32, _p0: u32, _p1: u32, _p2: u32 };
 
 @group(0) @binding(1) var<storage, read> quads: array<Quad>;
 @group(0) @binding(2) var<storage, read> shadows: array<Shadow>;
 @group(0) @binding(3) var<storage, read> sprites: array<Sprite>;
 @group(0) @binding(4) var atlas_tex: texture_2d<f32>;
 @group(0) @binding(5) var atlas_sampler: sampler;
-@group(0) @binding(6) var<storage, read> color_sprites: array<Sprite>;
+@group(0) @binding(6) var<storage, read> stops: array<Stop>;
 @group(0) @binding(7) var color_atlas_tex: texture_2d<f32>;
 @group(0) @binding(8) var<storage, read> layers: array<Layer>;
 @group(0) @binding(9) var<storage, read> clips: array<Clip>;
 @group(0) @binding(10) var<storage, read> gradients: array<Gradient>;
-@group(0) @binding(11) var<storage, read> images: array<Sprite>;
+
 @group(1) @binding(0) var image_tex: texture_2d<f32>;
 
 fn unit_vertex(vid: u32) -> vec2<f32> {
@@ -104,22 +105,46 @@ fn layer_alpha(l: Layer, w: vec2<f32>, mask: vec4<f32>) -> f32 {
 
 fn premul(c: vec4<f32>) -> vec4<f32> { return vec4<f32>(c.rgb * c.a, c.a); }
 
-// A gradient's colour at p (in the quad's space), premultiplied, with a little noise against banding.
-fn gradient_color(g: Gradient, p: vec2<f32>, pixel: vec2<f32>) -> vec4<f32> {
-    var t: f32;
+// Where along a gradient q (in its own space) lies: 0 at its start, 1 at its end.
+fn gradient_t(g: Gradient, q: vec2<f32>) -> f32 {
     if (g.kind == 0u) {
         let d = g.geom.zw - g.geom.xy;
-        t = dot(p - g.geom.xy, d) / max(dot(d, d), 1e-6);
-    } else {
-        t = length((p - g.geom.xy) / max(g.geom.zw, vec2<f32>(1e-6, 1e-6)));
+        return dot(q - g.geom.xy, d) / max(dot(d, d), 1e-12);
     }
-    var cs = array<vec4<f32>, 4>(premul(g.c0), premul(g.c1), premul(g.c2), premul(g.c3));
-    var ss = array<f32, 4>(g.stops.x, g.stops.y, g.stops.z, g.stops.w);
-    var c = cs[0];
+    if (g.kind == 1u) {
+        return length((q - g.geom.xy) / max(g.geom.zw, vec2<f32>(1e-6, 1e-6)));
+    }
+    // Between two circles: the focal circle (f, fr) at 0 and the end circle (c, r) at 1. q lies on the circle
+    // at t, centred f + t (c - f) with radius fr + t (r - fr): the root of a quadratic in t. The focal circle
+    // lies inside the end one (set so when the gradient is made), so a < 0 and the root wanted is the larger.
+    let cd = g.geom.xy - g.focal.xy;
+    let pd = q - g.focal.xy;
+    let dr = g.geom.z - g.focal.z;
+    let a = dot(cd, cd) - dr * dr;
+    let b = dot(pd, cd) + g.focal.z * dr;
+    let c = dot(pd, pd) - g.focal.z * g.focal.z;
+    if (abs(a) < 1e-6) { return c / max(2.0 * b, 1e-6); }
+    return (b - sqrt(max(b * b - a * c, 0.0))) / a;
+}
+
+// Past its ends a gradient holds its end colours (pad), starts again (repeat), or runs back (reflect).
+fn gradient_spread(t: f32, spread: u32) -> f32 {
+    if (spread == 1u) { return 1.0 - abs(fract(t * 0.5) * 2.0 - 1.0); }
+    if (spread == 2u) { return fract(t); }
+    return saturate(t);
+}
+
+// A gradient's colour at p (in the space of the primitive it fills), premultiplied, with a little noise
+// against banding.
+fn gradient_color(g: Gradient, p: vec2<f32>, pixel: vec2<f32>) -> vec4<f32> {
+    let q = vec2<f32>(p.x * g.inv.x + p.y * g.inv.z + g.inv_t.x, p.x * g.inv.y + p.y * g.inv.w + g.inv_t.y);
+    let t = gradient_spread(gradient_t(g, q), g.spread);
+    var c = premul(stops[g.first].color);
     for (var i = 1u; i < g.count; i = i + 1u) {
-        if (t > ss[i - 1u]) {
-            let span = max(ss[i] - ss[i - 1u], 1e-6);
-            c = mix(cs[i - 1u], cs[i], saturate((t - ss[i - 1u]) / span));
+        let s0 = stops[g.first + i - 1u];
+        if (t > s0.offset) {
+            let s1 = stops[g.first + i];
+            c = mix(premul(s0.color), premul(s1.color), saturate((t - s0.offset) / max(s1.offset - s0.offset, 1e-6)));
         }
     }
     let noise = fract(52.9829189 * fract(dot(floor(pixel), vec2<f32>(0.06711056, 0.00583715)))) - 0.5;
@@ -286,28 +311,36 @@ fn text_coverage(coverage: f32, color: vec3<f32>) -> f32 {
 @fragment fn fs_sprite(i: SpriteOut) -> @location(0) vec4<f32> {
     let s = sprites[i.id];
     let coverage = textureSampleLevel(atlas_tex, atlas_sampler, i.uv, 0.0).r;
+    if (s.texture != 0u) {
+        // A path's coverage, taken as it is (a mask or clip can leave any amount): times its colour, or the
+        // colour of the gradient it is filled with there at its opacity.
+        let g = s.texture & 0x7FFFFFFFu;
+        var c = premul(s.color);
+        if (g != 0u) { c = gradient_color(gradients[g], i.p, i.pos.xy) * s.color.a; }
+        return c * (coverage * layer_alpha(layers[s.layer], i.w, s.mask));
+    }
     let a = text_coverage(coverage, s.color.rgb);
     return premul(s.color) * (a * layer_alpha(layers[s.layer], i.w, s.mask));
 }
 
 @vertex fn vs_color_sprite(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> SpriteOut {
-    return sprite_vertex(color_sprites[iid], vid, iid, vec2<f32>(textureDimensions(color_atlas_tex)));
+    return sprite_vertex(sprites[iid], vid, iid, vec2<f32>(textureDimensions(color_atlas_tex)));
 }
 
 @fragment fn fs_color_sprite(i: SpriteOut) -> @location(0) vec4<f32> {
-    let s = color_sprites[i.id];
+    let s = sprites[i.id];
     let texel = textureSampleLevel(color_atlas_tex, atlas_sampler, i.uv, 0.0);   // premultiplied
     return texel * (s.color.a * layer_alpha(layers[s.layer], i.w, s.mask));
 }
 
 @vertex fn vs_image(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> SpriteOut {
-    return sprite_vertex(images[iid], vid, iid, vec2<f32>(textureDimensions(image_tex)));
+    return sprite_vertex(sprites[iid], vid, iid, vec2<f32>(textureDimensions(image_tex)));
 }
 
 // An image samples inside its own texels only (half a texel in from their edge, so a neighbour in a shared
 // page never bleeds in), with mipmaps when drawn smaller; a turned image's edge is antialiased.
 @fragment fn fs_image(i: SpriteOut) -> @location(0) vec4<f32> {
-    let s = images[i.id];
+    let s = sprites[i.id];
     let l = layers[s.layer];
     let dims = vec2<f32>(textureDimensions(image_tex));
     let lo = (texels(s.uv_origin) + vec2<f32>(0.5, 0.5)) / dims;

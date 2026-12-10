@@ -117,7 +117,26 @@
 
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">Image</span>(logo, pixelScale: <span class="n">2</span>);    <span class="c">// made for 2× displays: a 256 px image takes 128 logical px</span></code></pre></div>
 
-<p>Images are not colour managed, and an animated GIF shows its first frame.</p>
+<h3 id="colour">Colour<a class="anchor" href="#colour"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p>Everything is drawn in sRGB. An image in another colour space, such as a photo from a phone in Display P3 or one saved in Adobe RGB, is converted to sRGB as it is decoded, so it shows the colours it was made with rather than washed-out or oversaturated ones.</p>
+<ul>
+  <li>A PNG says its colour space with an ICC profile, an <code>sRGB</code> chunk, or a gamma and primaries. A JPEG says it with an ICC profile.</li>
+  <li>Profiles of the matrix-and-curve kind are applied. That is nearly all of those in use: Display P3, Adobe RGB, ProPhoto, grey, and most cameras'.</li>
+  <li>A profile built from lookup tables is not read, and its pixels are taken as sRGB.</li>
+  <li>Colours outside sRGB are clipped to it.</li>
+</ul>
+<p>On macOS the window tells the system its pixels are sRGB, so they are shown correctly on a wide-gamut display.</p>
+
+<h3 id="animated-gifs">Animated GIFs<a class="anchor" href="#animated-gifs"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p>An animated GIF plays wherever an image is drawn. <code>Image(path)</code> or <code>Image(imageData)</code> needs nothing more. The decoded image is the GIF's first frame, and <code>imageData.Animation</code> holds the rest: frames, their delays, and how many times it plays.</p>
+<ul>
+  <li>A new frame does not repaint the window. A timer wakes it when the frame is due, and it shows the scene it already has with the new frame in it.</li>
+  <li>A GIF scrolled out of view, or in a window not drawing, is not played, and costs nothing. Its clock keeps time, so it comes back where it would be.</li>
+  <li>Frames that fit in 32 MB together stay on the GPU, so a new frame costs almost nothing. A larger GIF keeps one frame there and uploads the next as it comes. <code>ImagePages.ResidentAnimationBytes</code> sets the limit.</li>
+  <li>All of a GIF's frames are decoded when it loads, so a long, large one takes memory for each. Animated PNG and WebP are not read.</li>
+</ul>
 
 <h2 id="svg">SVG<a class="anchor" href="#svg"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
@@ -136,7 +155,13 @@
         <span class="f">Svg</span>(<span class="t">Bell</span>).<span class="f">Size</span>(<span class="n">20</span>).<span class="f">TextColor</span>(<span class="t">Rgba</span>.<span class="f">Hex</span>(<span class="n">0xECEDEF</span>)),    <span class="c">// currentColor is the text colour</span>
         <span class="f">Svg</span>(<span class="t">Bell</span>).<span class="f">Size</span>(<span class="n">32</span>).<span class="f">TextColor</span>(t =&gt; t.<span class="m">Danger</span>));</code></pre></div>
 
-<p>The SVG reader handles paths, basic shapes and groups, with fills, strokes, opacity, fill rules, transforms and <code>style</code> attributes. It does not handle gradients, patterns, clip paths, masks, markers, text, <code>use</code> or CSS selectors.</p>
+<p>The SVG reader handles paths, basic shapes, groups and text, with fills, strokes, opacity, fill rules, transforms and <code>style</code> attributes.</p>
+<ul>
+  <li><strong>Gradients.</strong> Linear and radial gradients fill and stroke, defined anywhere in the document, with their units, transforms, spread methods, focal points and <code>href</code> templates. The GPU works out the colour at each pixel, so a shape's coverage is shared by every colour and gradient it is drawn with.</li>
+  <li><strong>Clips and masks.</strong> <code>clip-path</code> and luminance <code>mask</code> on shapes and groups. They are multiplied into a shape's coverage when it is first drawn, so once cached a clipped or masked shape costs what any shape does.</li>
+  <li><strong>Text.</strong> <code>text</code> and <code>tspan</code> with positions, font family, size, weight and style, and <code>text-anchor</code>. A document shapes its text with the window's fonts the first time it is drawn, and the glyph outlines then take transforms, gradients, clips and masks like any shape.</li>
+</ul>
+<p>It does not handle patterns, markers, images, <code>use</code>, <code>textPath</code>, filters or CSS selectors. A group's opacity, clip or mask applies to each shape in it rather than to the group as one picture, which differs only where its shapes overlap.</p>
 
 <h2 id="paths-and-canvases">Paths and canvases<a class="anchor" href="#paths-and-canvases"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
@@ -280,6 +305,8 @@ window.<span class="m">ScrollbarColor</span> = <span class="t">Rgba</span>.<span
       <ul>
       <li><a href="#gradients">Gradients</a></li>
       <li><a href="#images">Images</a></li>
+      <li class="sub"><a href="#colour">Colour</a></li>
+      <li class="sub"><a href="#animated-gifs">Animated GIFs</a></li>
       <li><a href="#svg">SVG</a></li>
       <li><a href="#paths-and-canvases">Paths and canvases</a></li>
       <li><a href="#opacity-and-transforms">Opacity and transforms</a></li>

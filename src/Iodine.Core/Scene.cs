@@ -53,8 +53,15 @@ public record struct SpritePrim
     public uint UvSize;
     /// <summary>The layer it was inserted in (set by the scene).</summary>
     public uint Layer;
-    /// <summary>For an image: the image page it samples. Glyphs sample their atlas and leave it 0.</summary>
+    /// <summary>
+    /// For an image: the image page it samples. For a path's coverage: <see cref="PathCoverage"/>, with the gradient
+    /// it is filled with in the low bits (an index from <see cref="Scene.AddGradient(in GradientPrim, ReadOnlySpan{GradientStop})"/>,
+    /// its colour's alpha the opacity) or 0 for its colour. Glyphs leave it 0: only they get text's coverage treatment.
+    /// </summary>
     public uint Texture;
+
+    /// <summary>Marks a sprite as a path's coverage (see <see cref="Texture"/>).</summary>
+    public const uint PathCoverage = 0x8000_0000;
 
     /// <summary>Sample texels [x, x + w) × [y, y + h).</summary>
     public void SetUv(int x, int y, int w, int h)
@@ -96,20 +103,45 @@ public record struct ClipPrim
     public float Scale;
 }
 
+/// <summary>How a gradient goes on past its ends: its end colours held, or the gradient again, mirrored or not.</summary>
+public enum GradientSpread : byte { Pad, Reflect, Repeat }
+
 /// <summary>
-/// A gradient fill as the GPU reads it: up to four stops (colours straight, interpolated premultiplied), and
-/// its geometry in the quad's space: a linear gradient's start and end points, or a radial one's centre and radii.
+/// A gradient fill as the GPU reads it. Its geometry is in the gradient's own space, which
+/// <see cref="I11"/>…<see cref="I32"/> map to from the space of the primitive it fills (a quad's, or a path
+/// sprite's: device px in its layer). Its stops sit in the scene's stop table (colours straight, interpolated
+/// premultiplied); <see cref="Scene.AddGradient(in GradientPrim, ReadOnlySpan{GradientStop})"/> sets where.
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
 public record struct GradientPrim
 {
-    public Rgba Color0, Color1, Color2, Color3;
-    public float Stop0, Stop1, Stop2, Stop3;
+    /// <summary>Linear: the start (X0, Y0) and end (X1, Y1). Ellipse: the centre and the radii. Two circles: the end circle's centre and radius (X1).</summary>
     public float X0, Y0, X1, Y1;
-    /// <summary>0 for linear, 1 for radial.</summary>
+    /// <summary>Two circles: the focal circle's centre and radius, where the gradient starts.</summary>
+    public float Fx, Fy, Fr;
+    public uint Spread;
+    /// <summary>From the primitive's space to the gradient's (identity for a quad, whose geometry is set in its own space).</summary>
+    public float I11, I12, I21, I22, I31, I32;
+    /// <summary>0 linear, 1 an ellipse out from a centre, 2 between two circles (SVG's radial gradient).</summary>
     public uint Kind;
-    public uint Count;
-    uint _pad0, _pad1;
+    public uint FirstStop;
+    public uint StopCount;
+    uint _pad0, _pad1, _pad2;
+
+    public const uint Linear = 0, Ellipse = 1, TwoCircles = 2;
+
+    /// <summary>Set the map from the primitive's space to the gradient's.</summary>
+    public void SetInverse(in Matrix3x2 m)
+    {
+        I11 = m.M11; I12 = m.M12; I21 = m.M21; I22 = m.M22; I31 = m.M31; I32 = m.M32;
+    }
+}
+
+/// <summary>A colour along a gradient as the GPU reads it, at <see cref="Offset"/> from 0 to 1.</summary>
+[StructLayout(LayoutKind.Sequential)]
+public record struct GradientStop(Rgba Color, float Offset)
+{
+    uint _pad0, _pad1, _pad2;
 }
 
 /// <summary>Primitive kinds, in the order the batcher breaks ties at equal draw order.</summary>
@@ -181,6 +213,8 @@ public sealed class Scene
     int _clipCount;
     public GradientPrim[] Gradients = new GradientPrim[16];
     int _gradientCount;
+    public GradientStop[] GradientStops = new GradientStop[64];
+    int _stopCount;
 
     readonly OrderGrid _grid = new();
 
@@ -196,6 +230,8 @@ public sealed class Scene
     public int ClipCount => _clipCount;
     /// <summary>Gradients in the table, the unused one at 0 included.</summary>
     public int GradientCount => _gradientCount;
+    /// <summary>Stops in the gradients' stop table.</summary>
+    public int GradientStopCount => _stopCount;
     public Size ViewportDevice { get; private set; }
 
     public void Begin(Size viewportDevice)
@@ -220,6 +256,7 @@ public sealed class Scene
         _clipCount = 1;
         Gradients[0] = default;
         _gradientCount = 1;
+        _stopCount = 0;
     }
 
     // ---------------------------------------------------------------- layers
@@ -449,11 +486,28 @@ public sealed class Scene
         return new Bounds(min.X, min.Y, max.X - min.X, max.Y - min.Y);
     }
 
-    /// <summary>Add a gradient for quads to fill with (see <see cref="QuadPrim.Gradient"/>). Returns its index.</summary>
-    public uint AddGradient(in GradientPrim g)
+    /// <summary>
+    /// Add a gradient for a quad (<see cref="QuadPrim.Gradient"/>) or a path sprite (<see cref="SpritePrim.Texture"/>)
+    /// to fill with, through <paramref name="stops"/>. Returns its index.
+    /// </summary>
+    public uint AddGradient(in GradientPrim g, ReadOnlySpan<GradientStop> stops)
+    {
+        uint index = AddGradient(g, stops.Length, out var into);
+        stops.CopyTo(into);
+        return index;
+    }
+
+    /// <summary>Add a gradient whose <paramref name="count"/> stops the caller writes into <paramref name="stops"/>.</summary>
+    public uint AddGradient(in GradientPrim g, int count, out Span<GradientStop> stops)
     {
         if (_gradientCount == Gradients.Length) Array.Resize(ref Gradients, _gradientCount * 2);
-        Gradients[_gradientCount] = g;
+        if (_stopCount + count > GradientStops.Length) Array.Resize(ref GradientStops, Math.Max(GradientStops.Length * 2, _stopCount + count));
+        ref var slot = ref Gradients[_gradientCount];
+        slot = g;
+        slot.FirstStop = (uint)_stopCount;
+        slot.StopCount = (uint)count;
+        stops = GradientStops.AsSpan(_stopCount, count);
+        _stopCount += count;
         return (uint)_gradientCount++;
     }
 

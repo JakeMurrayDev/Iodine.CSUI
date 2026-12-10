@@ -34,7 +34,7 @@ public static class Painter
         if (!reserve && !HasQuad(s, background, hovered)) return NoQuad;
         var q = new QuadPrim { Bounds = db, ContentMask = maskDevice };
         Fill(ref q, s, background, scale, hovered);
-        if (!s.BackgroundGradient.IsNone && !(hovered && s.HoverBackground.HasValue)) q.Gradient = scene.AddGradient(s.BackgroundGradient.ToPrim(db));
+        if (!s.BackgroundGradient.IsNone && !(hovered && s.HoverBackground.HasValue)) q.Gradient = s.BackgroundGradient.AddTo(scene, db);
         int index = scene.InsertQuad(q);
         return index < 0 ? ClippedQuad : index;
     }
