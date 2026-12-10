@@ -3,9 +3,19 @@ using System.Runtime.CompilerServices;
 
 namespace Iodine.CSUI;
 
-/// <summary>States a node can be in, each of which can restyle it (see <see cref="NodeExtensions.When"/>).</summary>
+/// <summary>
+/// States a node can be in, each of which can restyle it (see <see cref="NodeExtensions.When"/>). The window sets the
+/// interaction states (<see cref="Hover"/> to <see cref="DragOver"/>) as the pointer, keys and focus move, and
+/// <see cref="NodeExtensions.Disabled(Node, bool, Action{StyleScope}?)"/> sets <see cref="Disabled"/>. The component
+/// states, from <see cref="Highlighted"/> to <see cref="Invalid"/>, say what a control holds or shows; a component
+/// sets them with <see cref="NodeExtensions.State(Node, NodeStates, Func{bool})"/>, or through the accessibility
+/// setters that mean the same (<c>Checked</c>, <c>Expanded</c>, <c>Selected</c>).
+/// <para>Variants apply in the order of these values, so a later state's style wins where two set the same
+/// property: a component state over an interaction state, a transition's starting or ending style over the state it
+/// moves from, and disabled over everything.</para>
+/// </summary>
 [Flags]
-public enum NodeStates : byte
+public enum NodeStates : uint
 {
     None = 0,
     /// <summary>The pointer is over the node, and nothing drawn above it.</summary>
@@ -20,8 +30,38 @@ public enum NodeStates : byte
     Active = 16,
     /// <summary>Something that can be dropped on the node is dragged over it.</summary>
     DragOver = 32,
+
+    /// <summary>The item a list, menu or group is on, from the arrow keys or the pointer, whether or not it has focus.</summary>
+    Highlighted = 1 << 6,
+    /// <summary>What the node opens is open (a trigger), or the node itself is open (a popup, a panel, a disclosure).</summary>
+    Open = 1 << 7,
+    /// <summary>Switched on: a check box, switch, radio button, toggle or checkable menu item.</summary>
+    Checked = 1 << 8,
+    /// <summary>Neither on nor off: a check box standing for a group that is partly checked, or a progress bar with no value.</summary>
+    Indeterminate = 1 << 9,
+    /// <summary>The chosen one in its list or group: a tab, an option, a toggle group's pressed item.</summary>
+    Selected = 1 << 10,
+    /// <summary>Just mounted or opened: for one frame, so a style transition can move from what this sets.</summary>
+    Starting = 1 << 11,
+    /// <summary>Closing: until the node's transitions end and it leaves the tree, so a transition can move to what this sets.</summary>
+    Ending = 1 << 12,
+    /// <summary>Its value can be read and focused but not changed.</summary>
+    ReadOnly = 1 << 13,
+    /// <summary>A value must be given before its form is sent.</summary>
+    Required = 1 << 14,
+    /// <summary>Its value is not empty.</summary>
+    Filled = 1 << 15,
+    /// <summary>Its value was changed since it was shown.</summary>
+    Dirty = 1 << 16,
+    /// <summary>It had focus and lost it.</summary>
+    Touched = 1 << 17,
+    /// <summary>Its value was checked and passed.</summary>
+    Valid = 1 << 18,
+    /// <summary>Its value was checked and failed.</summary>
+    Invalid = 1 << 19,
+
     /// <summary>The node is disabled: it and what it holds take no pointer, key or focus events.</summary>
-    Disabled = 64,
+    Disabled = 1u << 31,
 }
 
 /// <summary>
@@ -144,6 +184,32 @@ internal sealed partial class UiStore
         if (next == ss.On) return;
         ss.On = next;
         QueueState(id, ss);
+    }
+
+    /// <summary>The component states: what a control holds or shows, set by the control rather than the window.</summary>
+    internal const NodeStates ComponentStates = (NodeStates)0x000F_FFC0;
+
+    /// <summary>The component states an assistive technology reports, read from here into the accessibility tree.</summary>
+    internal const NodeStates AccessibleStates = NodeStates.ReadOnly | NodeStates.Required | NodeStates.Invalid;
+
+    /// <summary>
+    /// Set the component states in <paramref name="mask"/> to those of <paramref name="on"/>. The node keeps its
+    /// states from now on, so a variant added later sees them.
+    /// </summary>
+    internal void SetComponentStates(Node n, NodeStates mask, NodeStates on)
+    {
+        int id = Check(n);
+        var ss = StatesOf(id);
+        var next = ss.On & ~mask | on & mask;
+        if (next == ss.On) return;
+        bool accessible = ((next ^ ss.On) & AccessibleStates) != 0;
+        ss.On = next;
+        QueueState(id, ss);
+        if (accessible)
+        {
+            AccessVersion++;
+            Tree.MarkChanged(id, ChangeMarks.States);
+        }
     }
 
     internal NodeStates StatesNow(int id) =>
@@ -309,6 +375,34 @@ public static partial class NodeExtensions
         if (style != null) node.When(NodeStates.Disabled, style);
         node.Store.SetDisabled(node, disabled);
         return node;
+    }
+
+    /// <summary>
+    /// Turn component states on or off: <c>.State(NodeStates.Open, true)</c>. A control sets these for what it holds
+    /// (checked, selected, open, invalid…) so its styles can follow with <see cref="When"/>; ReadOnly, Required and
+    /// Invalid are also reported to assistive technology. The interaction states and Disabled belong to the window and
+    /// <see cref="Disabled(Node, bool, Action{StyleScope}?)"/>, and are refused here.
+    /// </summary>
+    public static Node State(this Node node, NodeStates states, bool on = true)
+    {
+        CheckComponent(states);
+        node.Store.SetComponentStates(node, states, on ? states : NodeStates.None);
+        return node;
+    }
+
+    /// <summary>Component states that follow signals: on while <paramref name="on"/> returns true.</summary>
+    public static Node State(this Node node, NodeStates states, Func<bool> on)
+    {
+        CheckComponent(states);
+        return node.Bind(on, (n, v) => n.Store.SetComponentStates(n, states, v ? states : NodeStates.None));
+    }
+
+    static void CheckComponent(NodeStates states)
+    {
+        if (states == NodeStates.None || (states & ~UiStore.ComponentStates) != 0)
+            throw new ArgumentException(
+                $"Only component states ({NodeStates.Highlighted} to {NodeStates.Invalid}) can be set on a node; the window sets the others.",
+                nameof(states));
     }
 
     /// <summary>The node's states now, for nodes with state styles or a disabled state.</summary>

@@ -9,5 +9,6 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Iodine.CSUI/Iodine.CSUI.csproj" />
     <ProjectReference Include="../../src/Iodine.CSUI.Testing/Iodine.CSUI.Testing.csproj" />
+    <ProjectReference Include="../../src/Iodine.Headless.CSUI/Iodine.Headless.CSUI.csproj" />
   </ItemGroup>
 </Project>

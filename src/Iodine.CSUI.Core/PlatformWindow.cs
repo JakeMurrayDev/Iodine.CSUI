@@ -590,14 +590,15 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
                 Raise(Composition(e->edit.text, e->edit.start, e->edit.length));
                 break;
             case SDL_EventType.SDL_EVENT_MOUSE_MOTION:
-                Raise(new MouseMoveEvent(ToLogical(e->motion.x, e->motion.y), SdlInput.Mods(SDL_GetModState())));
+                Raise(new MouseMoveEvent(ToLogical(e->motion.x, e->motion.y), SdlInput.Mods(SDL_GetModState()), SdlInput.Pointer(e->motion.which)));
                 break;
             case SDL_EventType.SDL_EVENT_MOUSE_BUTTON_DOWN:
                 // SDL counts double and triple clicks with the system's own interval and distance.
-                Raise(new MouseDownEvent(ToLogical(e->button.x, e->button.y), SdlInput.Button(e->button.button), SdlInput.Mods(SDL_GetModState()), Math.Max(1, (int)e->button.clicks)));
+                // A finger or pen arrives as a mouse SDL makes from it, marked by its mouse id.
+                Raise(new MouseDownEvent(ToLogical(e->button.x, e->button.y), SdlInput.Button(e->button.button), SdlInput.Mods(SDL_GetModState()), Math.Max(1, (int)e->button.clicks), SdlInput.Pointer(e->button.which)));
                 break;
             case SDL_EventType.SDL_EVENT_MOUSE_BUTTON_UP:
-                Raise(new MouseUpEvent(ToLogical(e->button.x, e->button.y), SdlInput.Button(e->button.button), SdlInput.Mods(SDL_GetModState())));
+                Raise(new MouseUpEvent(ToLogical(e->button.x, e->button.y), SdlInput.Button(e->button.button), SdlInput.Mods(SDL_GetModState()), SdlInput.Pointer(e->button.which)));
                 break;
             case SDL_EventType.SDL_EVENT_MOUSE_WHEEL:
                 // SDL's x is positive scrolling right; Delta is the way content moves, as with the y axis. Both
@@ -879,6 +880,10 @@ internal static class SdlInput
     }
 
     // SDL's button numbers: 1 left, 2 middle, 3 right.
+    /// <summary>What a mouse event came from: SDL makes mouse events from touches and pens, with these ids.</summary>
+    public static PointerKind Pointer(SDL_MouseID which) =>
+        which == SDL_TOUCH_MOUSEID ? PointerKind.Touch : which == SDL_PEN_MOUSEID ? PointerKind.Pen : PointerKind.Mouse;
+
     public static MouseButton Button(byte b) => b switch
     {
         2 => MouseButton.Middle,

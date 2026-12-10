@@ -283,6 +283,20 @@ public sealed class FrameCallback : IAnimation, IDisposable
         return !_disposed;
     }
 
+    /// <summary>Whether it runs each frame: made running, until paused or disposed.</summary>
+    public bool IsRunning => _slot >= 0;
+
+    /// <summary>Stop calling it until <see cref="Resume"/>, keeping it for later: pausing and resuming allocate nothing.</summary>
+    public void Pause() => Animator.Current.Stop(this);
+
+    /// <summary>Call it again from the next frame; the time it is given counts from now.</summary>
+    public void Resume()
+    {
+        if (_disposed || _slot >= 0) return;
+        _last = Dispatcher.Current.Now;
+        Animator.Current.Start(this);
+    }
+
     public void Dispose()
     {
         _disposed = true;
@@ -530,6 +544,13 @@ public static partial class UI
     /// time, since it was made), until disposed or the owner it was made in is. While it runs, windows draw
     /// every frame.
     /// </summary>
+    /// <summary>
+    /// How many frames this thread's windows have drawn. Something set now is first seen in the frame drawn next: a
+    /// change that must be seen for a frame before it is undone (a style a transition moves from) notes this count,
+    /// and undoes it at a frame when the count has moved on.
+    /// </summary>
+    public static long FramesDrawn => SignalWindow.FramesDrawn;
+
     public static FrameCallback EveryFrame(Action<TimeSpan> callback)
     {
         var f = new FrameCallback(callback);

@@ -59,6 +59,8 @@ PAGES = [
      "Timers, posting work to the UI thread, animated values, tweens, springs, frame callbacks and async resources."),
     ("services", "Services", "Interface",
      "Context, error boundaries, and themes with light and dark mode."),
+    ("components", "Headless primitives", "Interface",
+     "Controls with behaviour and no look: toggles, groups the arrow keys move through, buttons, enter and exit states, typeahead."),
     ("shell", "Menus, dialogs and the tray", "Interface",
      "Menu bars, file dialogs, the tray, notifications, and dragging files and text between apps."),
     ("tools", "Accessibility, testing and tools", "Shipping",

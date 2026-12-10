@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 
 namespace Iodine.CSUI;
@@ -125,6 +126,25 @@ public static class Reactive
         g.Listener = 0;
         try { fn(state); }
         finally { g.Listener = pl; }
+    }
+
+    /// <summary>
+    /// <c>using (Reactive.UntrackScope()) { ... }</c>: as <see cref="Untrack(Action)"/> without a closure. Reads inside
+    /// subscribe to nothing until the scope ends.
+    /// </summary>
+    public static UntrackHandle UntrackScope()
+    {
+        var g = Graph.Current;
+        var handle = new UntrackHandle(g.Listener);
+        g.Listener = 0;
+        return handle;
+    }
+
+    public readonly ref struct UntrackHandle : IDisposable
+    {
+        readonly int _listener;
+        internal UntrackHandle(int listener) => _listener = listener;
+        public void Dispose() => Graph.Current.Listener = _listener;
     }
 
     /// <summary>Group writes; effects run once when the outermost batch ends.</summary>
@@ -327,12 +347,7 @@ public readonly struct Memo<T> : IEquatable<Memo<T>>
 /// </summary>
 public sealed class Selector<TKey> : IKeyedSource where TKey : notnull
 {
-    readonly Dictionary<TKey, int> _nodes = new();
-    // A key's graph node keeps the key's slot here (in its Slot), so releasing a node finds its key without a
-    // second dictionary. Freed slots chain through _freeSlots.
-    TKey[] _keys = [];
-    int[] _nextFree = [];
-    int _slots, _freeSlot = -1;
+    readonly KeyedNodes<TKey> _keys = new();
     static readonly EqualityComparer<TKey> Eq = EqualityComparer<TKey>.Default;
     TKey _current = default!;
     bool _has;
@@ -347,41 +362,103 @@ public sealed class Selector<TKey> : IKeyedSource where TKey : notnull
         bool hadPrev = _has;
         _current = v;
         _has = true;
-        var g = Graph.Current;
-        if (hadPrev && _nodes.TryGetValue(prev, out var a)) g.MarkSubscribers(a, State.Dirty);
-        if (_nodes.TryGetValue(v, out var b)) g.MarkSubscribers(b, State.Dirty);
+        if (hadPrev) _keys.Mark(prev);
+        _keys.Mark(v);
     }
 
     public bool IsSelected(TKey key)
     {
-        var g = Graph.Current;
-        if (g.Listener != 0)
-        {
-            if (!_nodes.TryGetValue(key, out var node))
-            {
-                node = g.CreateKeyedSource(this);
-                _nodes[key] = node;
-                int slot = _freeSlot;
-                if (slot >= 0) _freeSlot = _nextFree[slot];
-                else
-                {
-                    if (_slots == _keys.Length)
-                    {
-                        int n = Math.Max(16, _slots * 2);
-                        Array.Resize(ref _keys, n);
-                        Array.Resize(ref _nextFree, n);
-                    }
-                    slot = _slots++;
-                }
-                _keys[slot] = key;
-                g.Nodes[node].Slot = slot;
-            }
-            g.Track(node);
-        }
+        _keys.Track(this, key);
         return _has && Eq.Equals(key, _current);
     }
 
-    void IKeyedSource.Release(int slot)
+    void IKeyedSource.Release(int slot) => _keys.Release(slot);
+}
+
+/// <summary>
+/// As <see cref="Selector{TKey}"/>, for a set of keys: <c>Contains(key)</c> subscribes to one key, so a change to
+/// the set re-runs only the computations for keys that came into it or left it. For a toggle group, whose pressed
+/// values are a set, pressing one restyles the toggles that changed, not every toggle.
+/// </summary>
+public sealed class SetSelector<TKey> : IKeyedSource where TKey : notnull
+{
+    readonly KeyedNodes<TKey> _keys = new();
+    static readonly EqualityComparer<TKey> Eq = EqualityComparer<TKey>.Default;
+    ImmutableArray<TKey> _current = ImmutableArray<TKey>.Empty;
+
+    public SetSelector(Func<ImmutableArray<TKey>> source) => Reactive.Bind(this, source, static (s, v) => s.Select(v));
+    public SetSelector(Signal<ImmutableArray<TKey>> source) => Reactive.Bind(this, source, static (s, v) => s.Select(v));
+
+    void Select(ImmutableArray<TKey> next)
+    {
+        if (next.IsDefault) next = ImmutableArray<TKey>.Empty;
+        var prev = _current;
+        _current = next;
+        foreach (var key in prev) if (!Holds(next, key)) _keys.Mark(key);
+        foreach (var key in next) if (!Holds(prev, key)) _keys.Mark(key);
+    }
+
+    /// <summary>Whether the set holds <paramref name="key"/>; read as a signal of that key alone.</summary>
+    public bool Contains(TKey key)
+    {
+        _keys.Track(this, key);
+        return Holds(_current, key);
+    }
+
+    static bool Holds(ImmutableArray<TKey> set, TKey key)
+    {
+        foreach (var k in set) if (Eq.Equals(k, key)) return true;
+        return false;
+    }
+
+    void IKeyedSource.Release(int slot) => _keys.Release(slot);
+}
+
+/// <summary>
+/// The graph records of a keyed source, one per observed key. A key's graph node keeps the key's slot here (in its
+/// Slot), so releasing a node finds its key without a second dictionary. Freed slots chain through a free list.
+/// </summary>
+internal sealed class KeyedNodes<TKey> where TKey : notnull
+{
+    readonly Dictionary<TKey, int> _nodes = new();
+    TKey[] _keys = [];
+    int[] _nextFree = [];
+    int _slots, _freeSlot = -1;
+
+    /// <summary>Subscribe the running computation to <paramref name="key"/>, if one is running.</summary>
+    public void Track(IKeyedSource owner, TKey key)
+    {
+        var g = Graph.Current;
+        if (g.Listener == 0) return;
+        if (!_nodes.TryGetValue(key, out var node))
+        {
+            node = g.CreateKeyedSource(owner);
+            _nodes[key] = node;
+            int slot = _freeSlot;
+            if (slot >= 0) _freeSlot = _nextFree[slot];
+            else
+            {
+                if (_slots == _keys.Length)
+                {
+                    int n = Math.Max(16, _slots * 2);
+                    Array.Resize(ref _keys, n);
+                    Array.Resize(ref _nextFree, n);
+                }
+                slot = _slots++;
+            }
+            _keys[slot] = key;
+            g.Nodes[node].Slot = slot;
+        }
+        g.Track(node);
+    }
+
+    /// <summary>Re-run what reads <paramref name="key"/>.</summary>
+    public void Mark(TKey key)
+    {
+        if (_nodes.TryGetValue(key, out var node)) Graph.Current.MarkSubscribers(node, State.Dirty);
+    }
+
+    public void Release(int slot)
     {
         _nodes.Remove(_keys[slot]);
         _keys[slot] = default!;   // drop a reference key

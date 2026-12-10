@@ -18,7 +18,7 @@ namespace Iodine.CSUI.Tests;
 /// </summary>
 public partial class BoxingTests
 {
-    static readonly Assembly[] Framework = [typeof(InputEvent).Assembly, typeof(UI).Assembly];
+    static readonly Assembly[] Framework = [typeof(InputEvent).Assembly, typeof(UI).Assembly, typeof(Iodine.Headless.CSUI.Composite).Assembly];
 
     static string AllowlistPath([CallerFilePath] string here = "") => Path.Combine(Path.GetDirectoryName(here)!, "BoxingAllowlist.txt");
 

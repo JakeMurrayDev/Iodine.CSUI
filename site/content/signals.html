@@ -102,3 +102,7 @@
 <p>When every row of a list asks “am I the selected one?”, a plain binding on the selection would make every row depend on it, and moving the selection would run them all. A <code>Selector</code> subscribes each row to its own key, so moving the selection runs two bindings, the old row's and the new one's, however long the list is.</p>
 
 <snippet name="selector"/>
+
+<p>For a selection of several keys, such as the checked rows of a list, <code>SetSelector</code> does the same over an <code>ImmutableArray</code> of keys: <code>Contains(key)</code> subscribes to one key, and a new set runs the bindings of the keys that came or went.</p>
+
+<snippet name="set-selector"/>

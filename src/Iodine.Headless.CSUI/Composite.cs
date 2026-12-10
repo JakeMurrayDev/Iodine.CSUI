@@ -1,0 +1,198 @@
+using Iodine.CSUI;
+using static Iodine.CSUI.UI;
+
+namespace Iodine.Headless.CSUI;
+
+/// <summary>
+/// A group the arrow keys move focus through, which Tab sees as one stop: a toolbar, a tab list, a radio group, a
+/// toggle group. Make one where the group is built, give its root node to <see cref="Root"/> and each item's node to
+/// <see cref="Item"/>. Items can sit anywhere inside the root, and come and go.
+/// <para>One item is the Tab stop: the one focused last, and before any is, the item marked active (the selected tab),
+/// else the first that isn't disabled. The arrow keys of the group's <see cref="Orientation"/> move focus to the next
+/// or previous item that can take focus, in tree order, passing over disabled and hidden ones, and wrap at the ends
+/// unless <see cref="Loop"/> is off. Home and End go to the first and last when <see cref="HomeAndEnd"/> is on. In a
+/// right-to-left layout (<see cref="Primitives.Direction"/>) Left and Right swap. A key held with Shift, Control, Alt or
+/// the platform key, or one the group can't act on (an arrow of the other axis, or past an end without wrapping), goes
+/// on to the nodes around the group.</para>
+/// </summary>
+public sealed class Composite
+{
+    sealed class Entry(Node node, Func<bool>? disabled, bool focusableWhenDisabled, Func<bool>? active)
+    {
+        public readonly Node Node = node;
+        public readonly Func<bool>? Disabled = disabled;
+        public readonly bool FocusableWhenDisabled = focusableWhenDisabled;
+        public readonly Func<bool>? Active = active;
+    }
+
+    readonly List<Entry> _items = new();
+    readonly Dictionary<Node, Entry> _entries = new();
+    readonly List<Node> _order = new();   // the items in tree order, gathered for a key press
+    readonly Signal<Node> _focused = Signal<Node>(default);   // the item focused last
+    readonly Signal<int> _version = Signal(0);                // items came or went
+    Node _root, _stop;
+    int _marked;   // items that can be marked active
+
+    /// <summary>Make a group. Build it where its items are built, so it reads the <see cref="Primitives.Direction"/> there.</summary>
+    public Composite()
+    {
+        _direction = Primitives.Direction.Value;
+        Effect(PlaceTabStop);
+    }
+
+    // Read at each key press. Families that hold a composite set these from their own options.
+    internal Orientation? _orientation;
+    internal bool _loop = true, _homeAndEnd;
+    internal TextDirection _direction;
+
+    /// <summary>The axis whose arrow keys move through the group: horizontal (Left and Right), vertical (Up and Down), or null for both (the default).</summary>
+    public Orientation? Orientation { get => _orientation; init => _orientation = value; }
+
+    /// <summary>Whether moving past the last item goes to the first, and before the first to the last. On by default.</summary>
+    public bool Loop { get => _loop; init => _loop = value; }
+
+    /// <summary>Whether Home and End go to the first and last item. Off by default.</summary>
+    public bool HomeAndEnd { get => _homeAndEnd; init => _homeAndEnd = value; }
+
+    /// <summary>Which way the layout reads; Left and Right swap when right to left. Read from <see cref="Primitives.Direction"/> where the group is made.</summary>
+    public TextDirection Direction { get => _direction; init => _direction = value; }
+
+    /// <summary>The item that is the group's Tab stop now; <c>default</c> while it has none.</summary>
+    public Node TabStop => _stop;
+
+    /// <summary>Called with the item the arrow keys moved focus to, before it takes focus.</summary>
+    public Action<Node>? Moved { get; init; }
+
+    /// <summary>Make <paramref name="node"/> the group's root: arrow keys pressed in it move through its items.</summary>
+    public Node Root(Node node)
+    {
+        _root = node;
+        node.OnKeyDown(OnKey);
+        return node;
+    }
+
+    /// <summary>
+    /// Make <paramref name="node"/> an item of the group. It takes focus with the arrow keys and is the Tab stop when it
+    /// was focused last. <paramref name="disabled"/> passes it over (and it isn't the Tab stop) unless
+    /// <paramref name="focusableWhenDisabled"/>; <paramref name="active"/> marks the item that is the Tab stop before
+    /// any is focused, such as the selected tab or the checked radio button. The node itself should be focusable (a
+    /// click handler makes it so) and disabled the same way, for the window.
+    /// </summary>
+    public Node Item(Node node, Func<bool>? disabled = null, bool focusableWhenDisabled = false, Func<bool>? active = null)
+    {
+        var entry = new Entry(node, disabled, focusableWhenDisabled, active);
+        _items.Add(entry);
+        _entries[node] = entry;
+        if (active is not null) _marked++;
+        node.TabStop(false);
+        node.OnFocus(focused => { if (focused) _focused.Value = node; });
+        OnCleanup(() =>
+        {
+            _items.Remove(entry);
+            _entries.Remove(node);
+            if (active is not null) _marked--;
+            if (_stop == node) _stop = default;
+            _version.Set(_version.Peek() + 1);
+        });
+        _version.Set(_version.Peek() + 1);
+        return node;
+    }
+
+    /// <summary>Move the Tab stop to <paramref name="item"/>, as if it was focused last, without focusing it.</summary>
+    public void MakeTabStop(Node item) => _focused.Value = item;
+
+    bool Reachable(Entry e) => e.Node.IsAlive && (e.FocusableWhenDisabled || e.Disabled is not { } d || !d());
+
+    // One item is a Tab stop, the rest aren't: the item focused last while it can be reached, else the one marked
+    // active, else the first that can be reached, else the first. Runs again as items come and go, focus moves
+    // between them or one is disabled, reading those signals. Only the old and new stop are written, and the scan
+    // ends at the first item that can be reached unless some item can be marked active, so building a group item by
+    // item stays cheap. "First" is the first made, which is the first in the tree unless a Show or For inserted an
+    // item before the others later: finding it in the tree here would walk the group each time an item is made.
+    void PlaceTabStop()
+    {
+        _ = _version.Value;
+        var focused = _focused.Value;
+        Node stop = default, first = default, any = default;
+        if (focused.IsAlive && _entries.TryGetValue(focused, out var f) && Reachable(f)) stop = focused;
+        else
+        {
+            foreach (var e in _items)
+            {
+                if (!e.Node.IsAlive) continue;
+                if (!any.IsAlive) any = e.Node;
+                if (!Reachable(e)) continue;
+                if (e.Active is { } active && active()) { stop = e.Node; break; }
+                if (!first.IsAlive)
+                {
+                    first = e.Node;
+                    if (_marked == 0) break;
+                }
+            }
+            if (!stop.IsAlive) stop = first.IsAlive ? first : any;
+        }
+        if (stop == _stop) return;
+        if (_stop.IsAlive) _stop.TabStop(false);
+        _stop = stop;
+        if (stop.IsAlive) stop.TabStop(true);
+    }
+
+    bool OnKey(KeyDownEvent k)
+    {
+        if (k.Modifiers != Modifiers.None || !_root.IsAlive) return false;
+        bool home = k.Key == Key.Home, end = k.Key == Key.End;
+        if ((home || end) && !HomeAndEnd) return false;
+        bool rtl = Direction == TextDirection.RightToLeft;
+        var hForward = rtl ? Key.Left : Key.Right;
+        var hBackward = rtl ? Key.Right : Key.Left;
+        bool forward = (Orientation != Iodine.CSUI.Orientation.Vertical && k.Key == hForward)
+            || (Orientation != Iodine.CSUI.Orientation.Horizontal && k.Key == Key.Down);
+        bool backward = (Orientation != Iodine.CSUI.Orientation.Vertical && k.Key == hBackward)
+            || (Orientation != Iodine.CSUI.Orientation.Horizontal && k.Key == Key.Up);
+        if (!forward && !backward && !home && !end) return false;
+
+        Gather();
+        int count = _order.Count;
+        var from = _focused.Peek().IsAlive ? _focused.Peek() : _stop;
+        int current = _order.IndexOf(from);
+        int min = Step(-1, 1), max = Step(count, -1);
+        if (min >= count) return false;   // nothing can take focus
+        int next = home ? min
+            : end ? max
+            : forward ? (current >= max ? (Loop ? min : current) : Step(current, 1))
+            : current <= min ? (Loop ? max : current) : Step(current, -1);
+        if (next == current || next < 0 || next >= count) return false;
+        var target = _order[next];
+        Moved?.Invoke(target);
+        _focused.Value = target;
+        target.Focus();
+        target.ScrollIntoView();
+        return true;
+    }
+
+    // The next index from `from` in direction `by` whose item can take focus; past an end when none does.
+    int Step(int from, int by)
+    {
+        int i = from + by;
+        while (i >= 0 && i < _order.Count && !_order[i].CanFocus) i += by;
+        return i;
+    }
+
+    // The group's items in tree order, passing over hidden subtrees. A key press walks the root's subtree.
+    void Gather()
+    {
+        _order.Clear();
+        var root = _root;
+        var n = root.FirstChild;
+        while (n.IsAlive)
+        {
+            bool hidden = n.Style.Hidden;
+            if (!hidden && _entries.ContainsKey(n)) _order.Add(n);
+            var down = hidden ? default : n.FirstChild;
+            if (down.IsAlive) { n = down; continue; }
+            while (n.IsAlive && n != root && !n.NextSibling.IsAlive) n = n.Parent;
+            if (!n.IsAlive || n == root) break;
+            n = n.NextSibling;
+        }
+    }
+}

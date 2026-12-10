@@ -56,12 +56,22 @@ public static class KeyExtensions
     public static bool IsModifier(this Key k) => k is >= Key.ShiftLeft and <= Key.SuperRight;
 }
 
+/// <summary>
+/// What moved or pressed: a mouse (or trackpad), a finger, or a pen. A click also says <see cref="Keyboard"/> when a
+/// key (Enter or Space) or an assistive technology pressed a control and no pointer was involved. Controls use it to
+/// behave for touch: a finger has no hover, covers what it presses, and should not bring up a menu on its first touch.
+/// </summary>
+public enum PointerKind : byte { Mouse, Touch, Pen, Keyboard }
+
 // Input events are values, not objects: a mouse move arrives every frame while the pointer moves,
 // so delivering one must not allocate.
-public readonly record struct MouseMoveEvent(Point Position, Modifiers Modifiers = Modifiers.None);
+/// <param name="Pointer">What moved: the mouse, or a finger or pen the platform reports as a pointer.</param>
+public readonly record struct MouseMoveEvent(Point Position, Modifiers Modifiers = Modifiers.None, PointerKind Pointer = PointerKind.Mouse);
 /// <param name="ClickCount">1 for a single press, 2 for the second press of a double click, and so on.</param>
-public readonly record struct MouseDownEvent(Point Position, MouseButton Button, Modifiers Modifiers = Modifiers.None, int ClickCount = 1);
-public readonly record struct MouseUpEvent(Point Position, MouseButton Button, Modifiers Modifiers = Modifiers.None);
+/// <param name="Pointer">What pressed: the mouse, a finger or a pen.</param>
+public readonly record struct MouseDownEvent(Point Position, MouseButton Button, Modifiers Modifiers = Modifiers.None, int ClickCount = 1, PointerKind Pointer = PointerKind.Mouse);
+/// <param name="Pointer">What let go: the mouse, a finger or a pen.</param>
+public readonly record struct MouseUpEvent(Point Position, MouseButton Button, Modifiers Modifiers = Modifiers.None, PointerKind Pointer = PointerKind.Mouse);
 /// <summary>
 /// The wheel or trackpad scrolled: <paramref name="Delta"/> is how far content moves (logical px).
 /// <paramref name="Precise"/> marks pixel-precise deltas from a trackpad, which arrive many to a gesture with
@@ -94,8 +104,12 @@ public readonly record struct TextDropEvent(Point Position, string Text);
 /// <paramref name="Ended"/>, it left the window or was dropped. The OS says what it is only as it is dropped.
 /// </summary>
 public readonly record struct DropHoverEvent(Point Position, bool Ended = false);
-/// <summary>A press and release of a button over the same node.</summary>
-public readonly record struct ClickEvent(Point Position, MouseButton Button, Modifiers Modifiers = Modifiers.None, int ClickCount = 1);
+/// <summary>
+/// A press and release of a button over the same node. <paramref name="Pointer"/> says what pressed it:
+/// <see cref="PointerKind.Keyboard"/> for Enter or Space on a focused control, or an assistive technology's press,
+/// which come with the control's centre as the position and a click count of 1.
+/// </summary>
+public readonly record struct ClickEvent(Point Position, MouseButton Button, Modifiers Modifiers = Modifiers.None, int ClickCount = 1, PointerKind Pointer = PointerKind.Mouse);
 
 public enum InputKind : byte { None, MouseMove, MouseDown, MouseUp, ScrollWheel, KeyDown, KeyUp, TextInput, Composition, PointerLeave, WindowFocus, FileDrop, TextDrop, DropHover }
 
@@ -128,15 +142,16 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
     readonly MouseButton _button;
     readonly Modifiers _modifiers;
     readonly bool _repeat;
+    readonly PointerKind _pointer;  // MouseMove, MouseDown, MouseUp (fits the padding: still 40 bytes)
 
-    InputEvent(InputKind kind, Point position, Modifiers modifiers, Point delta = default, MouseButton button = default, Key key = default, int value = 0, bool repeat = false, string? text = null)
+    InputEvent(InputKind kind, Point position, Modifiers modifiers, Point delta = default, MouseButton button = default, Key key = default, int value = 0, bool repeat = false, string? text = null, PointerKind pointer = default)
     {
-        _kind = kind; _position = position; _modifiers = modifiers; _delta = delta; _button = button; _key = key; _value = value; _repeat = repeat; _text = text;
+        _kind = kind; _position = position; _modifiers = modifiers; _delta = delta; _button = button; _key = key; _value = value; _repeat = repeat; _text = text; _pointer = pointer;
     }
 
-    public InputEvent(MouseMoveEvent e) : this(InputKind.MouseMove, e.Position, e.Modifiers) { }
-    public InputEvent(MouseDownEvent e) : this(InputKind.MouseDown, e.Position, e.Modifiers, button: e.Button, value: e.ClickCount) { }
-    public InputEvent(MouseUpEvent e) : this(InputKind.MouseUp, e.Position, e.Modifiers, button: e.Button) { }
+    public InputEvent(MouseMoveEvent e) : this(InputKind.MouseMove, e.Position, e.Modifiers, pointer: e.Pointer) { }
+    public InputEvent(MouseDownEvent e) : this(InputKind.MouseDown, e.Position, e.Modifiers, button: e.Button, value: e.ClickCount, pointer: e.Pointer) { }
+    public InputEvent(MouseUpEvent e) : this(InputKind.MouseUp, e.Position, e.Modifiers, button: e.Button, pointer: e.Pointer) { }
     public InputEvent(ScrollWheelEvent e) : this(InputKind.ScrollWheel, e.Position, e.Modifiers, delta: e.Delta, repeat: e.Precise) { }
     public InputEvent(KeyDownEvent e) : this(InputKind.KeyDown, default, e.Modifiers, key: e.Key, repeat: e.IsRepeat) { }
     public InputEvent(KeyUpEvent e) : this(InputKind.KeyUp, default, e.Modifiers, key: e.Key) { }
@@ -170,10 +185,12 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
     public bool IsPointer => _kind is InputKind.MouseMove or InputKind.MouseDown or InputKind.MouseUp or InputKind.ScrollWheel;
     /// <summary>Pointer position (logical px); zero for keyboard and window events.</summary>
     public Point Position => _position;
+    /// <summary>What moved or pressed, for mouse moves, presses and releases; <see cref="PointerKind.Mouse"/> otherwise.</summary>
+    public PointerKind Pointer => _pointer;
 
-    public bool TryGetValue(out MouseMoveEvent e) { e = new(_position, _modifiers); return _kind == InputKind.MouseMove; }
-    public bool TryGetValue(out MouseDownEvent e) { e = new(_position, _button, _modifiers, _value); return _kind == InputKind.MouseDown; }
-    public bool TryGetValue(out MouseUpEvent e) { e = new(_position, _button, _modifiers); return _kind == InputKind.MouseUp; }
+    public bool TryGetValue(out MouseMoveEvent e) { e = new(_position, _modifiers, _pointer); return _kind == InputKind.MouseMove; }
+    public bool TryGetValue(out MouseDownEvent e) { e = new(_position, _button, _modifiers, _value, _pointer); return _kind == InputKind.MouseDown; }
+    public bool TryGetValue(out MouseUpEvent e) { e = new(_position, _button, _modifiers, _pointer); return _kind == InputKind.MouseUp; }
     public bool TryGetValue(out ScrollWheelEvent e) { e = new(_position, _delta, _modifiers, _repeat); return _kind == InputKind.ScrollWheel; }
     public bool TryGetValue(out KeyDownEvent e) { e = new(_key, _modifiers, _repeat); return _kind == InputKind.KeyDown; }
     public bool TryGetValue(out KeyUpEvent e) { e = new(_key, _modifiers); return _kind == InputKind.KeyUp; }
@@ -230,9 +247,10 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
 
     public bool Equals(InputEvent o) =>
         _kind == o._kind && _position == o._position && _delta == o._delta && _value == o._value
-        && _key == o._key && _button == o._button && _modifiers == o._modifiers && _repeat == o._repeat && string.Equals(_text, o._text);
+        && _key == o._key && _button == o._button && _modifiers == o._modifiers && _repeat == o._repeat && _pointer == o._pointer
+        && string.Equals(_text, o._text);
     public override bool Equals(object? obj) => obj is InputEvent o && Equals(o);
-    public override int GetHashCode() => HashCode.Combine(HashCode.Combine(_kind, _position, _delta, _value, _key, _button, _modifiers, _repeat), _text);
+    public override int GetHashCode() => HashCode.Combine(HashCode.Combine(_kind, _position, _delta, _value, _key, _button, _modifiers, _repeat), _pointer, _text);
     public static bool operator ==(InputEvent a, InputEvent b) => a.Equals(b);
     public static bool operator !=(InputEvent a, InputEvent b) => !a.Equals(b);
     public override string ToString() => Value?.ToString() ?? "(no event)";

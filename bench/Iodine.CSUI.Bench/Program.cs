@@ -43,8 +43,11 @@ switch (cmd)
     case "tools":
         ToolsBench.Run(gpu, text, opts);
         break;
+    case "components":
+        ComponentsBench.Run(opts);
+        break;
     default:
-        Console.WriteLine("usage: Iodine.CSUI.Bench [run|verify|screenshot|text|timing|drawing|layout|services|tools|shell] [--iterations N] [--warmup N] [--filter text] [--models gpui,gpui-cached,signals] [--out dir]");
+        Console.WriteLine("usage: Iodine.CSUI.Bench [run|verify|screenshot|text|timing|drawing|layout|services|tools|components|shell] [--iterations N] [--warmup N] [--filter text] [--models gpui,gpui-cached,signals] [--out dir]");
         return 2;
 }
 return 0;

@@ -24,6 +24,7 @@
   <ItemGroup>
     <ProjectReference Include="../../samples/Iodine.CSUI.Apps/Iodine.CSUI.Apps.csproj" />
     <ProjectReference Include="../../src/Iodine.CSUI.Testing/Iodine.CSUI.Testing.csproj" />
+    <ProjectReference Include="../../src/Iodine.Headless.CSUI/Iodine.Headless.CSUI.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- Unicode conformance data (Unicode 17), gzipped. -->

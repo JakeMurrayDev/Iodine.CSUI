@@ -113,6 +113,10 @@ dotnet run -c Release --project bench/Iodine.CSUI.Bench -- tools
 ```
 
 ```bash
+dotnet run -c Release --project bench/Iodine.CSUI.Bench -- components
+```
+
+```bash
 dotnet run -c Release --project bench/Iodine.CSUI.Bench -- shell
 ```
 
@@ -126,6 +130,7 @@ dotnet run -c Release --project bench/Iodine.CSUI.Bench -- shell
 - `services` times contexts, error and loading boundaries, state styles, transitions, Tab with focus rings, key bindings, a drag and a theme switch, writes `bench-results/services.md`, and renders the services page mid-drag in both themes to `bench-results/services-{light,dark}.png`.
 - `shell` opens a real window and checks the native shell through the OS: the menu bar as AppKit holds it, items chosen by AppKit's own calls and by a ⌘N posted as the OS would, save and open sheets, a tray's entries clicked through SDL and following signals, and what a drag out of the app hands AppKit. It runs before the bench's headless GPU starts.
 - `tools` times the accessibility tree and its diff, test steps, an idle trim, the inspector and DevTools, writes `bench-results/tools.md`, and renders the inspector over the services page to `bench-results/inspector.png` and DevTools on it to `bench-results/devtools.png` and `devtools-graph.png`.
+- `components` times the headless primitives (building a toggle group, the arrow keys, presses, a part opening and closing, typeahead), each with the frame it causes, and writes `bench-results/components.md`.
 - `dotnet test -c Release` runs the reactive-core tests, the zero-allocation gate and the leak checks (see [Tests](#tests)). The gate needs Release: a Debug build turns off the JIT optimizations it measures, and steady frames that change text then allocate.
 
 ## Repository
@@ -135,15 +140,16 @@ dotnet run -c Release --project bench/Iodine.CSUI.Bench -- shell
 | `src/Iodine.CSUI.Core` | Geometry, `Style` with a fluent API, gradients and transforms, vector paths (`PathBuilder`, SVG path data, a stroker, the path cache), SVG documents, images (decoding and texture pages), the shared `StyleTable`, the `LayoutTree`, flexbox (with wrapping and aspect ratios) and grid layout (named lines and areas, dense packing, subgrids), text (HarfBuzz shaping, fonts and fallback, Unicode 17 line breaking, graphemes and bidi, wrapping, a glyph rasterizer with LCD sub-pixel coverage, a COLR version 1 painter, mono and colour atlases, the `SlotArena`s and `TextBoundaries`), input events and the `InputEvent` union, the `Scene`, the WebGPU renderer and WGSL shaders, the headless host, the platform layer: SDL3 windows and the event loop (`Platform`, `PlatformWindow`), the AccessKit binding and each window's adapter (its native libraries in `native/accesskit`), and each UI thread's `Dispatcher` (timers, posted work, a synchronization context) with `Easing` curves (cubic Bézier and steps) |
 | `src/Iodine.CSUI` | The framework: reactive core (signal, memo, effect, owner, batch, selector), retained `Node`s, the `TextBuilder`, `For`/`Show`, focus and keyboard routing, `TextField`, `TextArea` and `RichTextArea` (undo, input methods, a blinking caret, character formats), timers, `Animated<T>` values, frame callbacks and `Resource<T>`, opacity, transforms and overlays, image, SVG and canvas nodes, scrollbars, eased and flung scrolling, `ScrollIntoView`, `VirtualList<T>` (either way, with `RowState` for values that follow items), contexts, error and loading boundaries, state styles, style transitions, focus rings, actions and keymaps, drag and drop, theme tokens, the accessibility tree, idle trim, the inspector, DevTools, hot reload, and `SignalWindow` |
 | `src/Iodine.CSUI.Testing` | `TestWindow`: drives a `SignalWindow` on a host with no GPU, finding nodes by role and name, with pointer, keyboard and accessibility input and manual time |
+| `src/Iodine.Headless.CSUI` | Headless primitives, a port of Base UI's behaviour: change details and reasons, the composite group (one Tab stop, arrow keys), the button behaviour, `Presence` (enter and exit states), typeahead, and the first families: `Button`, `Toggle`, `ToggleGroup<T>` |
 | `src/Shared` | `UnionPolyfill.cs`: the union attribute and interface for .NET 10 builds |
 | `samples/Iodine.CSUI.Apps` | The table app and colour grid for each model, the signals contact form, the drawing gallery, the layout page and the services page |
 | `samples/Iodine.CSUI.Demo` | Interactive window |
 | `.github/workflows` | CI: build, tests and Native AOT on macOS, Linux and Windows |
-| `tests/Iodine.CSUI.Tests` | Unicode conformance, typography, reactive-core, node store, text, retained-scene, trim, focus, text-field, rich text, colour font, sub-pixel text, drawing, layout, virtual-list, services, accessibility and testing-package tests, the zero-allocation gate, leak checks, and the boxing watchlist |
+| `tests/Iodine.CSUI.Tests` | Unicode conformance, typography, reactive-core, node store, text, retained-scene, trim, focus, text-field, rich text, colour font, sub-pixel text, drawing, layout, virtual-list, services, accessibility, testing-package and headless-primitive tests, the zero-allocation gate, leak checks, and the boxing watchlist |
 | `bench/Iodine.CSUI.Gpui` | Frozen: the GPUI port (`App`, `Entity<T>`, `Context<T>`, the `Window` frame pipeline, elements, view caching), kept as the benchmark baseline |
 | `bench/Iodine.CSUI.Bench` | Benchmark, pixel verification and screenshots |
 
-**Packages and namespaces.** An app references `Iodine.CSUI`, which brings `Iodine.CSUI.Core`, and writes `using Iodine.CSUI;` and `using static Iodine.CSUI.UI;`. Tests add `Iodine.CSUI.Testing`. The names follow the pattern of the other Iodine projects: this framework's own packages are `Iodine.CSUI.*`, and another Iodine product adapted to it is `Iodine.<Product>.CSUI`. The headless primitives will be `Iodine.Headless.CSUI`, beside `Iodine.Headless.Blazor`, and the validation adapter `Iodine.Validation.CSUI`.
+**Packages and namespaces.** An app references `Iodine.CSUI`, which brings `Iodine.CSUI.Core`, and writes `using Iodine.CSUI;` and `using static Iodine.CSUI.UI;`. Tests add `Iodine.CSUI.Testing`. The names follow the pattern of the other Iodine projects: this framework's own packages are `Iodine.CSUI.*`, and another Iodine product adapted to it is `Iodine.<Product>.CSUI`. The headless primitives are `Iodine.Headless.CSUI` ([Headless primitives](#headless-primitives-iodineheadlesscsui)), beside `Iodine.Headless.Blazor`; the validation adapter will be `Iodine.Validation.CSUI`.
 
 > **Decisions for the names**
 > - *Kept: one namespace, `Iodine.CSUI`, for the core and the framework.* No type names clash between the two assemblies, and an app needs one `using`.
@@ -230,7 +236,7 @@ public sealed class CounterView : IRender<CounterView>
 - **Ownership.** Every computation belongs to whatever was running when it was created. Re-running or disposing an owner first disposes everything it created and runs its `OnCleanup`s.
 - **Batching.** `Batch`/`BatchScope` group writes so that effects run once at the end.
 - **From `UI`.** What a component uses is on `UI` as well as `Reactive` (`Signal`, `Memo`, `Effect`, `Batch`, `BatchScope`, `Untrack`, `OnCleanup`, `Root`), so a file with `using static Iodine.CSUI.UI` needs nothing else.
-- **`Selector<TKey>`** is Solid's `createSelector`. `IsSelected(id)` subscribes to a single key, so changing the selection re-runs 2 row effects instead of 1,000.
+- **`Selector<TKey>`** is Solid's `createSelector`. `IsSelected(id)` subscribes to a single key, so changing the selection re-runs 2 row effects instead of 1,000. **`SetSelector<TKey>`** does the same for a set of keys (an `ImmutableArray<TKey>`): `Contains(id)` subscribes to one key, and a new set re-runs the effects of the keys that came or went.
 - **`For(each, map)`** reconciles a keyed list:
   - It skips the common prefix and suffix and matches the middle by key.
   - It moves existing nodes instead of rebuilding them.
@@ -803,7 +809,8 @@ Div().Bg(t => t.Surface).Border().Focusable()
 ```
 
 - **States.** `Hover`; `Active`, pressed with the left button until it is let go anywhere, or with Space while focused; `Focused`; `FocusVisible`, focused from the keyboard rather than by a click; `FocusWithin`, it or something inside it focused; `DragOver`, a drag it would take is over it; and `Disabled`. `.When(states, style)` styles a combination.
-- **Which wins.** When several states hold, their styles apply in a fixed order: Hover, FocusWithin, Focused, FocusVisible, Active, DragOver, Disabled. So a pressed button looks pressed while hovered, and a disabled one looks disabled whatever else holds. Styles for one state apply in the order written.
+- **Component states.** What a control holds or shows: `Highlighted`, `Open`, `Checked`, `Indeterminate`, `Selected`, `Starting` and `Ending` (a transition's first frame and its exit), `ReadOnly`, `Required`, `Filled`, `Dirty`, `Touched`, `Valid` and `Invalid`. A control sets them with `.State(NodeStates.Open, () => open.Value)`, or through the accessibility setters that mean the same: `.Checked(…)` sets `Checked` or `Indeterminate`, `.Expanded(…)` sets `Open`, `.Selected(…)` sets `Selected`. `ReadOnly`, `Required` and `Invalid` also reach assistive technology. `node.States` reads what holds now.
+- **Which wins.** When several states hold, their styles apply in a fixed order: Hover, FocusWithin, Focused, FocusVisible, Active, DragOver, then the component states in the order above, then Disabled. So a pressed button looks pressed while hovered, a checked one looks checked while pressed, a closing popup takes its exit style whatever else holds, and a disabled control looks disabled. Styles for one state apply in the order written.
 - **Base and effective style.** What the node is given directly, by the fluent API or a binding, is its base. Before layout, the window works out the effective style of only those nodes whose state changed. A change to box colours alone restyles the quad in place. A state's text colour repaints. Anything else, such as padding, size or border width, lays out again.
 - **Disabled.** A disabled node and everything in it take no pointer, key, action or drop events, lose focus if they had it, and are skipped by Tab.
 - **When the functions run.** A style function runs each time its node's style is worked out. It is not a binding, so a signal it reads does not by itself restyle the node; bind the state instead (`Disabled(() => …)`). Theme tokens are the exception. `s.Bg(t => …)`, `s.TextColor(t => …)` and `s.BorderColor(t => …)` read the node's own theme, the one provided to its subtree or else the app's, as does `Themes.Current` inside a style function. A switch of the app's theme, or of a provided one, works out every state style again.
@@ -1109,6 +1116,70 @@ The first run built everything on all three. macOS passed. On Linux, Chinese tex
 > - *Kept: DevTools catches up with the app at most every 100 ms.* It reads the whole tree again when it does (about 80 µs for 1,000 open rows), so following an animation at 60 frames a second would cost the app's frame time for a view a person reads.
 > - *Kept: hot reload rebuilds each window from its root function.* The runtime has replaced the methods; running the root function again is the one way every edited builder runs. State outside it is kept because the app holds it. Updating only the nodes an edit touched would need to know which builder made each node, which the framework doesn't record.
 > - *Fixed while building it: rows a virtual list gives other items during a frame got their state styles a frame late.* The window resolved state styles before the lists made their rows, so a row whose bound colour changed with its item, and which had a hover style, showed its old colour for a frame and, with no other change, until the next event. The window now resolves again after the lists update, and a test scrolls a row with both into view and checks its colour after one draw.
+
+## Headless primitives: `Iodine.Headless.CSUI`
+
+Controls with behaviour and no look: keyboard, focus, pointer and assistive-technology behaviour, and the states a style reads, with no colour, size or shape of their own. A skin (Mac, Fluent, Adwaita; later) or the app styles them. The behaviour is a port of [Base UI](https://base-ui.com) v1.9.0's (MIT; its notice is in `THIRD-PARTY-NOTICES.md`), taken from the requirement documents of the sister project Iodine.Headless.Blazor; what only a browser needs (element substitution, render modes, server rendering) is left out. The library uses only the framework's public API: where it needed more, the framework gained it (below), so an app or another library can build controls the same way.
+
+```csharp
+enum Align { Left, Center, Right }
+
+var align = new ToggleGroup<Align>(Align.Left)
+{
+    OnChange = (value, ref details) => { if (value.IsEmpty) details.Cancel(); },   // keep one pressed
+};
+Node Item(Align value, string label) => align.Toggle(value).Root(
+    Div().P(6).Rounded(4).Label(label).Child(Text(label[..1]))
+        .When(NodeStates.Checked, s => s.Bg(t => t.Accent).TextColor(t => t.TextOnAccent)));
+
+align.Root(Div().FlexRow().Gap(2).Children(
+    Item(Align.Left, "Left"), Item(Align.Center, "Center"), Item(Align.Right, "Right")));
+```
+
+- **Parts.** A family is a class: make one where it is built, set its options, and hand each part its node (`Root`, and later `Trigger`, `Panel`, `Thumb`…). The node is yours: style it, label it, add handlers. Options that change are `Func<bool>`, read as signals: `Disabled = () => saving.Value`.
+- **Values.** A control's value lives in a signal: give it yours (`new Toggle(isBold)`), or it makes its own (`new Toggle()`, read through `Pressed`). Either way a change asks `OnChange(value, ref details)` first and is refused by `details.Cancel()`. `ChangeDetails` is a struct passed by reference, so asking allocates nothing; it says what caused the change (`ChangeReason`, 36 reasons from `TriggerPress` to `EscapeKey`), with what (`PointerKind`: mouse, touch, pen or keyboard), with which modifiers, and from which part. A grouped toggle asks its own handler, then the group's, with the same details; a cancel in the first means the second isn't asked.
+- **Composite groups.** `Composite` makes a toolbar, tab list, radio group or toggle group one Tab stop: the item focused last, or the item marked active (the selected tab), or the first that isn't disabled. The arrow keys of its orientation move focus through the items in tree order, passing over disabled and hidden ones, and wrap unless told not to; Home and End go to the ends where the family turns them on. In a right-to-left layout, provided with `Primitives.Direction`, Left and Right swap. A key held with a modifier, or one the group can't act on (an arrow of the other axis, past the end without wrapping), goes on to the nodes around it, so a group never swallows keys it doesn't use.
+- **Buttons.** The framework's button already presses on Enter key down and Space key up, as a native button does. The primitives add `FocusableWhenDisabled`, which keeps a button that is busy for a moment in the Tab order with focus, but takes no press; and, inside a composite group, Space presses on key down and its key up does nothing, as native toolbar buttons do.
+- **Enter and exit.** `Presence` keeps a part that opens and closes in the tree while it animates out. Opening mounts it with `NodeStates.Starting` for one drawn frame, so its style transitions run from the starting values; closing gives it `Ending` and unmounts it once its transitions have finished (a frame later if it has none). Reopening as it animates out keeps the same node and turns the animation back; a part open when made doesn't animate in. Durations are the styles': `Presence` only counts frames and asks `node.IsTransitioning()`.
+- **Typeahead.** `Typeahead` jumps to the next item whose label starts with what was typed within 750 ms (menus use 500), case ignored, from after the current item. Typing one letter again cycles through the items that start with it, unless a label starts with a doubled letter. A space continues a prefix but doesn't start one, so a list keeps Space for selecting.
+- **First families.** `Button`, `Toggle` and `ToggleGroup<T>`. A toggle reads to assistive technology as a button that is pressed or not, and its node holds `Checked` while pressed. A toggle group's value is an `ImmutableArray<T>` of the pressed values; one value at a time unless `Multiple`.
+
+**What the framework gained.** Component states (above, under state styles); `.TabStop(false)` for a focusable node that Tab passes over (a composite item that isn't the stop) and `.FocusableWhenDisabled()`; `node.Click()`, pressing a node as a key does; `node.States`, `node.IsDisabled`, `node.CanFocus` and `node.Parent`, `FirstChild`, `NextSibling` for walking the tree; `node.IsTransitioning()`; `UI.FramesDrawn`; `FrameCallback.Pause()` and `Resume()`; `PointerKind` on pointer and click events (SDL's touch and pen ids, `Keyboard` for a key press); `UI.UntrackScope()`; `SetSelector<TKey>`; and handlers that add up. A second `OnClick`, `OnKeyDown`, `OnFocus` or other handler on a node used to replace the first. Now both run, the last added first, and a key handler that returns true stops the earlier ones. So a primitive keeps its behaviour when the app adds a handler of its own, and the app's comes first, as it can take a key the primitive would use.
+
+> **Decisions for the primitives**
+> - *Chosen: a class per family whose methods take your nodes, over functions that return built parts.* The parts of a family share state (a group's value, its Tab stop), and a class holds it with no lookup. Taking the node keeps all of the framework's styling and layout API on it, with nothing to forward. Options are `init` properties of type `Func<bool>`: a struct option type that took a value or a function was tried, and C# can't turn a lambda into one (CS1660).
+> - *Chosen: one value model, a signal plus `OnChange` that can cancel.* Base UI has controlled and uncontrolled modes, fixed at the first render, with rules for crossing between them. Here a signal does both jobs: yours if you want to read or set it elsewhere, the control's own if not; refusing a change is a cancel.
+> - *Chosen: handlers add up, last added first.* Replacing meant a primitive's own handler and an app's couldn't both be on one node. Delegates combined at build time cost nothing per event that wasn't already paid: the same one call when there is one handler.
+> - *Changed: no closures on the press path.* The allocation tests found 128 bytes per toggle press when the whole suite ran, and none when the test ran alone: the press read its state through `UI.Untrack(() => …)`, two delegates per press. Alone, .NET 10's escape analysis kept them on the stack once the method was optimized. Under load the optimized code came later than the warm-up. `UI.UntrackScope()`, a `using` scope like `BatchScope()`, reads untracked with no delegate, so pressing allocates nothing however the code is compiled.
+> - *Changed: a toggle reads its own key, through a `SetSelector`.* Each toggle first read the group's whole value, so a press re-ran the pressed bindings of all 100 toggles of the benchmark's group to restyle two: 3.0 µs a press, against 0.23 µs for a toggle on its own. The framework's `Selector` notifies only the old and new key but holds one key, and a toggle group's value is a set; `SetSelector` does the same for a set, as a public framework type, since the primitives use only the public API. A press now takes 0.28–0.30 µs (JIT; 0.35–0.37 AOT). Building the group costs 46 → 48–50 µs for 100 toggles, a graph record per toggle, with the same allocation. Moving `Selector`'s per-key records into a helper both share left it as it was: 62–67 ns to move the selection among 1,000 keys, against 63–64.
+> - *Chosen: a one-value group's value is each toggle's own one-value array, made with the toggle.* Pressing a toggle in a one-value group then allocates nothing; with `Multiple`, each change makes a new array, as a value that never changes in place must.
+> - *Changed: `NodeStates` from a byte to a uint.* Seven of its eight bits were used (six interaction states and Disabled), and the component states need fourteen more. Other options were a second state set per node, or a byte of component states beside it. The wider field keeps one test for "does any variant match" and one ranking (the highest bit set) for which style wins. The states live in the side record of a node that has state styles, not in every node's record.
+
+**What it costs**, measured by `bench components` on one thread after warm-up (Apple M5 Pro, .NET 10; JIT / Native AOT, two runs each), on the test host, which lays out and builds the scene but draws no pixels. Every row includes the frame it causes.
+
+| operation | JIT µs | AOT µs | allocated per op (JIT / AOT) |
+|---|---:|---:|---:|
+| build and remove a group of 100 toggles (two frames) | 48–51 | 65 | 145,912 / 134,704 B |
+| arrow key to the next of 100 toggles | 1.19–1.22 | 1.88 | 0 B |
+| Enter presses a grouped toggle | 0.28–0.30 | 0.36–0.37 | 0 B |
+| Space presses a grouped toggle (on key down) | 0.28–0.30 | 0.35 | 0 B |
+| Space presses a toggle on its own (on key up) | 0.23 | 0.30 | 0 B |
+| a part opens, animates in, closes and animates out (12 frames) | 2.11–2.13 | 2.81–2.87 | 952 / 872 B |
+| typeahead: a letter matched in 1,000 labels (no frame) | 0.050 | 0.090–0.091 | 0 B |
+
+- **Presses and arrow keys** allocate nothing, as the allocation tests check. An arrow key walks the group's subtree to find the next item that can take focus, so it grows with the group: 1.2 µs for 100.
+- **Opening and closing** allocates what building and removing the part allocates; `Presence` itself allocates nothing per change.
+- **The first row needs a longer warm-up.** It first measured 327–366 µs under JIT, six times AOT's 63. With dynamic PGO off it took 57, and after three seconds of warm-up 46: under PGO a method passes through an instrumented stage before its optimized code is ready, and the first row of a process ran in that stage through half a second of warm-up. The bench now warms that row for three seconds. The other benchmarks' first rows may be affected the same way.
+
+**Against the commit before** (the rename), `bench run`, `services` and the AOT run show the same allocation in every row. Timings overlap in every row, CPU ms per operation:
+
+| | JIT, five runs a side | Native AOT, four runs a side |
+|---|---|---|
+| create 1,000 rows | 1.02–1.99 (median 1.26) against 1.03–1.98 (1.06) | 1.10–1.27 against 1.15–1.26 |
+| replace all 1,000 rows | 1.35–1.68 (1.41) against 1.17–1.52 (1.37) | 1.34–1.52 against 1.35–1.50 |
+| append 1,000 rows to 1,000 | 1.02–1.16 (1.04) against 1.02–1.14 (1.06) | 1.14–1.32 against 1.21–1.26 |
+
+"create 1,000 rows" is the first scenario `run` measures, and both sides switch between two speeds there: its update phase took 0.49–0.55 ms in eight runs and 0.71–0.73 in two of the new side's, and one run a side spent 1.4 ms in layout. That is the tiering stage the components bench's first row showed; the other rows are steady. The services page's GPU frame varied 1.8–3.3 ms on the base alone. These runs predate `SetSelector`; moving `Selector` onto the helper it shares was measured on its own, above.
 
 ## Text: shaping, fonts and paragraphs
 
@@ -1416,7 +1487,7 @@ GPUI's grid frames allocate about 12 MB partly because GPUI keeps two scenes and
 
 [`bench-results/results.md`](bench-results/results.md) has the full breakdown: update, render, layout and paint, GPU time, total, and CPU p90. The GPU column is not used for ranking. Every model submits the same frame, and the measured GPU time comes out at one of two levels per frame regardless of model: about 1.3–1.6 ms or 2.6–3.2 ms, varying from run to run. That split comes from the GPU's clock and power state, not from the models.
 
-**The other benchmarks** (`bench text`, `timing`, `drawing`, `layout`, `services` and `tools`, behind the tables in each section) time one operation at a time. Their warm-up runs at least a given number of calls and at least half a second. Until phase 8 it counted calls only, and a quick operation was timed before tiered compilation had optimized it: the runtime waits for 100 ms without new unoptimized code before it starts counting calls. Each section's table read 1.1–10× too slow, the cheapest frames worst: a theme switch under 1,000 rows measured 335 µs and takes 41. All of them were rerun with the fix, twice, and the two runs agree within a few percent. After the gaps were closed they were run twice again; where those two runs differ by more than 10%, a table shows both.
+**The other benchmarks** (`bench text`, `timing`, `drawing`, `layout`, `services`, `tools` and `components`, behind the tables in each section) time one operation at a time. Their warm-up runs at least a given number of calls and at least half a second. Until phase 8 it counted calls only, and a quick operation was timed before tiered compilation had optimized it: the runtime waits for 100 ms without new unoptimized code before it starts counting calls. Each section's table read 1.1–10× too slow, the cheapest frames worst: a theme switch under 1,000 rows measured 335 µs and takes 41. All of them were rerun with the fix, twice, and the two runs agree within a few percent. After the gaps were closed they were run twice again; where those two runs differ by more than 10%, a table shows both.
 
 ## What the numbers say
 

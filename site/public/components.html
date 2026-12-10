@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Iodine.CSUI: Headless primitives</title>
+<meta name="description" content="Controls with behaviour and no look: toggles, groups the arrow keys move through, buttons, enter and exit states, typeahead.">
+<meta name="color-scheme" content="light dark">
+<script>
+  (function () {
+    var root = document.documentElement;
+    root.className = 'js';
+    try {
+      var theme = localStorage.getItem('iodine-docs-theme');
+      if (theme === 'light' || theme === 'dark') root.setAttribute('data-theme', theme);
+    } catch (e) {}
+  })();
+</script>
+<link rel="stylesheet" href="assets/site.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+</head>
+<body class="page-components">
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar">
+  <a class="brand" href="index.html">
+    <span class="tile" aria-hidden="true"><span class="tile-z">53</span><span class="tile-sym">I</span></span>
+    <span class="brand-name">Iodine.CSUI</span>
+  </a>
+  <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
+  <div class="theme-switch" role="group" aria-label="Colour theme">
+    <button type="button" data-theme-choice="system" aria-pressed="true">System</button>
+    <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+    <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+  </div>
+</header>
+<div class="layout">
+  <nav class="sidebar" id="site-nav" aria-label="Documentation">
+    <p class="nav-group" id="nav-introduction">Introduction</p>
+    <ul aria-labelledby="nav-introduction">
+      <li><a href="index.html">Overview</a></li>
+      <li><a href="getting-started.html">Getting started</a></li>
+    </ul>
+    <p class="nav-group" id="nav-core">Core</p>
+    <ul aria-labelledby="nav-core">
+      <li><a href="signals.html">Signals</a></li>
+      <li><a href="nodes.html">Nodes and styling</a></li>
+      <li><a href="layout.html">Layout</a></li>
+      <li><a href="lists.html">Lists and conditionals</a></li>
+    </ul>
+    <p class="nav-group" id="nav-interface">Interface</p>
+    <ul aria-labelledby="nav-interface">
+      <li><a href="text-input.html">Text and input</a></li>
+      <li><a href="drawing.html">Drawing</a></li>
+      <li><a href="animation.html">Time and animation</a></li>
+      <li><a href="services.html">Services</a></li>
+      <li><a href="components.html" aria-current="page">Headless primitives</a></li>
+      <li><a href="shell.html">Menus, dialogs and the tray</a></li>
+    </ul>
+    <p class="nav-group" id="nav-shipping">Shipping</p>
+    <ul aria-labelledby="nav-shipping">
+      <li><a href="tools.html">Accessibility, testing and tools</a></li>
+      <li><a href="performance.html">Performance</a></li>
+    </ul>
+  </nav>
+  <main id="main" tabindex="-1">
+    <article class="doc">
+<h1>Headless primitives</h1>
+
+<p class="lead"><code>Iodine.Headless.CSUI</code> holds controls with behaviour and no look: what the keyboard, focus, pointer and assistive technology do, and the states a style reads. You give each part its node and style it as you like. The behaviour is a port of Base UI's.</p>
+
+<p>Reference it beside the framework, and add <code>using Iodine.Headless.CSUI;</code>:</p>
+
+<div class="code"><div class="code-head">Counter.csproj</div><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-xml">&lt;<span class="k">ProjectReference</span> <span class="m">Include</span>=<span class="s">"../Iodine.CSUI/src/Iodine.Headless.CSUI/Iodine.Headless.CSUI.csproj"</span>/&gt;</code></pre></div>
+
+<h2 id="parts-and-values">Parts and values<a class="anchor" href="#parts-and-values"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>A control is a class. Make one where you build it, set its options, and hand its parts their nodes. The node stays yours: style it, label it, add handlers. Here is a toggle, a button that is pressed or not, styled while pressed through its <code>Checked</code> state:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> bold = <span class="k">new</span> <span class="t">Toggle</span>();
+<span class="k">var</span> button = bold.<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">P</span>(<span class="n">6</span>).<span class="f">Rounded</span>(<span class="n">4</span>).<span class="f">Label</span>(<span class="s">"Bold"</span>).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"B"</span>))
+    .<span class="f">When</span>(<span class="t">NodeStates</span>.<span class="m">Checked</span>, s =&gt; s.<span class="f">Bg</span>(t =&gt; t.<span class="m">Accent</span>).<span class="f">TextColor</span>(t =&gt; t.<span class="m">TextOnAccent</span>)));
+<span class="c">// bold.Pressed reads as a signal: Text(() =&gt; bold.Pressed ? "Bold on" : "Bold off")</span></code></pre></div>
+
+<p>Its value lives in a signal. Give it yours when other code reads or sets the value; otherwise it makes its own, which <code>Pressed</code> reads. Options that change, such as <code>Disabled</code>, are functions read as signals:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> isBold = <span class="f">Signal</span>(<span class="k">false</span>);                         <span class="c">// yours: read and set it anywhere</span>
+<span class="k">var</span> bold = <span class="k">new</span> <span class="t">Toggle</span>(isBold)
+{
+    <span class="m">Disabled</span> = () =&gt; !editing.<span class="m">Value</span>,
+    <span class="m">OnChange</span> = (pressed, <span class="k">ref</span> details) =&gt;
+    {
+        <span class="k">if</span> (pressed &amp;&amp; details.<span class="m">Pointer</span> == <span class="t">PointerKind</span>.<span class="m">Touch</span>) <span class="f">Haptics</span>();
+    },
+};</code></pre></div>
+
+<h2 id="change-details">Change details<a class="anchor" href="#change-details"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>Before a control changes its value it calls <code>OnChange</code> with the value it would take and a <code>ChangeDetails</code>, passed by reference. <code>Cancel()</code> refuses the change. The details say what caused it (<code>Reason</code>), what pressed or moved (<code>Pointer</code>: mouse, touch, pen or keyboard, or null when code did), the modifier keys held, and the part that started it (<code>Trigger</code>). They are a struct, so asking allocates nothing.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="t">ChangeHandler</span>&lt;<span class="k">bool</span>&gt; onOpenChange = (open, <span class="k">ref</span> details) =&gt;
+{
+    <span class="c">// Only Escape or Close shut it.</span>
+    <span class="k">if</span> (!open &amp;&amp; details.<span class="m">Reason</span> == <span class="t">ChangeReason</span>.<span class="m">OutsidePress</span>) details.<span class="f">Cancel</span>();
+};</code></pre></div>
+
+<p>A control in a group asks its own handler first, then the group's, with the same details. When the first cancels, the group's isn't asked.</p>
+
+<h2 id="groups-and-the-arrow-keys">Groups and the arrow keys<a class="anchor" href="#groups-and-the-arrow-keys"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>A toggle group shares one value among its toggles: the values of the pressed ones, one at a time unless <code>Multiple</code> is set. The group is one stop for <kbd>Tab</kbd>. The arrow keys move between its toggles, <kbd>Home</kbd> and <kbd>End</kbd> go to the first and last, and <kbd>Space</kbd> and <kbd>Enter</kbd> press.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">enum</span> <span class="t">Align</span> { <span class="t">Left</span>, <span class="t">Center</span>, <span class="t">Right</span> }
+
+<span class="k">static</span> <span class="t">Node</span> <span class="f">AlignButtons</span>()
+{
+    <span class="k">var</span> align = <span class="k">new</span> <span class="t">ToggleGroup</span>&lt;<span class="t">Align</span>&gt;(<span class="t">Align</span>.<span class="m">Left</span>)
+    {
+        <span class="c">// Keep one pressed.</span>
+        <span class="m">OnChange</span> = (value, <span class="k">ref</span> details) =&gt; { <span class="k">if</span> (value.<span class="m">IsEmpty</span>) details.<span class="f">Cancel</span>(); },
+    };
+    <span class="t">Node</span> <span class="f">Item</span>(<span class="t">Align</span> value, <span class="k">string</span> label) =&gt; align.<span class="f">Toggle</span>(value).<span class="f">Root</span>(
+        <span class="f">Div</span>().<span class="f">P</span>(<span class="n">6</span>).<span class="f">Rounded</span>(<span class="n">4</span>).<span class="f">Label</span>(label).<span class="f">Child</span>(<span class="f">Text</span>(label[..<span class="n">1</span>]))
+            .<span class="f">When</span>(<span class="t">NodeStates</span>.<span class="m">Checked</span>, s =&gt; s.<span class="f">Bg</span>(t =&gt; t.<span class="m">Accent</span>).<span class="f">TextColor</span>(t =&gt; t.<span class="m">TextOnAccent</span>)));
+
+    <span class="k">return</span> align.<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">FlexRow</span>().<span class="f">Gap</span>(<span class="n">2</span>).<span class="f">Children</span>(
+        <span class="f">Item</span>(<span class="t">Align</span>.<span class="m">Left</span>, <span class="s">"Left"</span>), <span class="f">Item</span>(<span class="t">Align</span>.<span class="m">Center</span>, <span class="s">"Center"</span>), <span class="f">Item</span>(<span class="t">Align</span>.<span class="m">Right</span>, <span class="s">"Right"</span>)));
+}</code></pre></div>
+
+<p>The arrow-key behaviour on its own is <code>Composite</code>, for toolbars and any other group of focusable items:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> group = <span class="k">new</span> <span class="t">Composite</span> { <span class="m">Orientation</span> = <span class="t">Orientation</span>.<span class="m">Horizontal</span>, <span class="m">HomeAndEnd</span> = <span class="k">true</span> };
+<span class="k">return</span> group.<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">FlexRow</span>().<span class="f">Gap</span>(<span class="n">4</span>).<span class="f">Role</span>(<span class="t">Role</span>.<span class="m">Toolbar</span>).<span class="f">Children</span>(
+    tools.<span class="f">Select</span>(name =&gt; group.<span class="f">Item</span>(
+        <span class="f">Div</span>().<span class="f">P</span>(<span class="n">6</span>).<span class="f">Label</span>(name).<span class="f">Child</span>(<span class="f">Text</span>(name)).<span class="f">OnClick</span>(_ =&gt; { }))).<span class="f">ToArray</span>()));</code></pre></div>
+
+<ul>
+  <li>The <kbd>Tab</kbd> stop is the item focused last; before any is, the item marked active (a selected tab), else the first that isn't disabled.</li>
+  <li>The arrow keys of the group's orientation move focus in tree order, passing over disabled and hidden items, and wrap at the ends unless <code>Loop</code> is off.</li>
+  <li>A key held with a modifier, or one the group can't act on (an arrow of the other axis, or past the end without wrapping), goes on to the nodes around the group.</li>
+</ul>
+
+<p>In a right-to-left layout <kbd>Left</kbd> moves forward. Provide the direction around that part of the tree:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="f">Provide</span>(<span class="t">Primitives</span>.<span class="m">Direction</span>, <span class="t">TextDirection</span>.<span class="m">RightToLeft</span>, editor)</code></pre></div>
+
+<h2 id="buttons">Buttons<a class="anchor" href="#buttons"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>A node with a click handler is already a button: <kbd>Enter</kbd> presses it when the key goes down, <kbd>Space</kbd> when it comes up, and a disabled one takes no press. <code>Button</code> adds <code>FocusableWhenDisabled</code>, which keeps a button that is busy for a moment in the <kbd>Tab</kbd> order with focus, so focus doesn't jump away while it saves:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">new</span> <span class="t">Button</span> { <span class="m">Disabled</span> = () =&gt; saving.<span class="m">Value</span>, <span class="m">FocusableWhenDisabled</span> = <span class="k">true</span> }
+    .<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">P</span>(<span class="n">8</span>).<span class="f">Rounded</span>(<span class="n">6</span>).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Save"</span>)).<span class="f">OnClick</span>(_ =&gt; <span class="f">Save</span>())
+        .<span class="f">Disabled</span>(() =&gt; saving.<span class="m">Value</span>, s =&gt; s.<span class="f">TextColor</span>(t =&gt; t.<span class="m">TextMuted</span>)))</code></pre></div>
+
+<p>Inside a group the arrow keys move through, <kbd>Space</kbd> presses on key down and its key up does nothing, as native toolbar buttons do.</p>
+
+<h2 id="opening-and-closing">Opening and closing<a class="anchor" href="#opening-and-closing"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p><code>Presence</code> keeps a part that opens and closes in the tree while it animates out. Build the part while <code>Mounted</code> is true and hand its node to <code>Part</code>. Opening gives it the <code>Starting</code> state for its first drawn frame; closing gives it <code>Ending</code> until its <a href="animation.html#transitions">transitions</a> finish, then unmounts it.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> presence = <span class="k">new</span> <span class="t">Presence</span>(() =&gt; open.<span class="m">Value</span>);
+<span class="k">return</span> <span class="f">Div</span>().<span class="f">Show</span>(() =&gt; presence.<span class="m">Mounted</span>, () =&gt; presence.<span class="f">Part</span>(
+    <span class="f">Div</span>().<span class="f">P</span>(<span class="n">12</span>).<span class="f">Rounded</span>(<span class="n">8</span>).<span class="f">Bg</span>(t =&gt; t.<span class="m">SurfaceRaised</span>).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Saved"</span>))
+        .<span class="f">When</span>(<span class="t">NodeStates</span>.<span class="m">Starting</span>, s =&gt; s.<span class="f">Opacity</span>(<span class="n">0</span>))
+        .<span class="f">When</span>(<span class="t">NodeStates</span>.<span class="m">Ending</span>, s =&gt; s.<span class="f">Opacity</span>(<span class="n">0</span>))
+        .<span class="f">Transition</span>(<span class="t">StyleProps</span>.<span class="m">Opacity</span>, <span class="n">150</span>)));</code></pre></div>
+
+<p>Reopening while it animates out keeps the same node and turns the animation back. A part that is open when it is made shows open, with no enter animation, unless <code>AnimateInitialOpen</code> is set. <code>Completed</code> is called once each open or close has finished animating.</p>
+
+<h2 id="typeahead">Typeahead<a class="anchor" href="#typeahead"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p><code>Typeahead</code> jumps to the next item whose label starts with what was typed, as native lists and menus do. Letters typed within 750 ms of each other build the prefix (case is ignored), and typing one letter again cycles through the items that start with it. Feed it a list's keys and text:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> typeahead = <span class="k">new</span> <span class="t">Typeahead</span>(() =&gt; fruit.<span class="m">Length</span>, i =&gt; fruit[i])
+{
+    <span class="m">Current</span> = () =&gt; highlighted.<span class="f">Peek</span>(),
+    <span class="m">Matched</span> = i =&gt; highlighted.<span class="m">Value</span> = i,
+};
+<span class="k">var</span> list = <span class="f">Div</span>().<span class="f">Focusable</span>()
+    .<span class="f">OnKeyDown</span>(k =&gt; typeahead.<span class="f">Key</span>(k))                <span class="c">// Space while typing continues the prefix</span>
+    .<span class="f">OnTextInput</span>(t =&gt; typeahead.<span class="f">Text</span>(t))
+    .<span class="f">OnFocus</span>(focused =&gt; { <span class="k">if</span> (!focused) typeahead.<span class="f">Clear</span>(); });</code></pre></div>
+
+<p>A space continues a prefix but doesn't start one, so the list can still select with <kbd>Space</kbd>.</p>
+    </article>
+    <nav class="pager" aria-label="Previous and next page">
+      <a class="prev" href="services.html" rel="prev"><span class="pager-label">Previous</span><span class="pager-title">Services</span></a>
+      <a class="next" href="shell.html" rel="next"><span class="pager-label">Next</span><span class="pager-title">Menus, dialogs and the tray</span></a>
+    </nav>
+    <footer class="foot">
+      <p>Built by <code>site/build.py</code> from <code>site/content</code>. Every C# example on these pages is compiled from <code>site/snippets</code>, so it builds against the framework as it is.</p>
+    </footer>
+  </main>
+  <aside class="toc">
+    <nav aria-labelledby="toc-title">
+      <p class="toc-title" id="toc-title">On this page</p>
+      <ul>
+      <li><a href="#parts-and-values">Parts and values</a></li>
+      <li><a href="#change-details">Change details</a></li>
+      <li><a href="#groups-and-the-arrow-keys">Groups and the arrow keys</a></li>
+      <li><a href="#buttons">Buttons</a></li>
+      <li><a href="#opening-and-closing">Opening and closing</a></li>
+      <li><a href="#typeahead">Typeahead</a></li>
+      </ul>
+    </nav>
+  </aside>
+</div>
+<p class="visually-hidden" id="announce" aria-live="polite"></p>
+<script src="assets/site.js" defer></script>
+</body>
+</html>

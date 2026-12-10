@@ -165,17 +165,40 @@ public static partial class NodeExtensions
         return node;
     }
 
-    /// <summary>Checked, unchecked, or mixed (null); for check boxes, switches, radio buttons and checkable menu items.</summary>
+    /// <summary>
+    /// Checked, unchecked, or mixed (null); for check boxes, switches, radio buttons, toggles and checkable menu items.
+    /// The node's <see cref="NodeStates.Checked"/> and <see cref="NodeStates.Indeterminate"/> states follow, for its styles.
+    /// </summary>
     public static Node Checked(this Node node, Func<bool?> isChecked) =>
-        node.Bind(isChecked, static (n, v) => n.Store.AccessRef(n).Checked = (sbyte)(v == null ? 2 : v.Value ? 1 : 0));
+        node.Bind(isChecked, static (n, v) =>
+        {
+            var store = n.Store;
+            store.AccessRef(n).Checked = (sbyte)(v == null ? 2 : v.Value ? 1 : 0);
+            store.SetComponentStates(n, NodeStates.Checked | NodeStates.Indeterminate,
+                v == null ? NodeStates.Indeterminate : v.Value ? NodeStates.Checked : NodeStates.None);
+        });
 
-    /// <summary>Whether what the node opens (a menu, a tree branch, a disclosure) is open.</summary>
+    /// <summary>
+    /// Whether what the node opens (a menu, a tree branch, a disclosure) is open. The node's
+    /// <see cref="NodeStates.Open"/> state follows, for its styles.
+    /// </summary>
     public static Node Expanded(this Node node, Func<bool> isExpanded) =>
-        node.Bind(isExpanded, static (n, v) => n.Store.AccessRef(n).Expanded = (sbyte)(v ? 1 : 0));
+        node.Bind(isExpanded, static (n, v) =>
+        {
+            n.Store.AccessRef(n).Expanded = (sbyte)(v ? 1 : 0);
+            n.Store.SetComponentStates(n, NodeStates.Open, v ? NodeStates.Open : NodeStates.None);
+        });
 
-    /// <summary>Whether the node is selected in its list, table or tab list.</summary>
+    /// <summary>
+    /// Whether the node is selected in its list, table, tab list or group. The node's
+    /// <see cref="NodeStates.Selected"/> state follows, for its styles.
+    /// </summary>
     public static Node Selected(this Node node, Func<bool> isSelected) =>
-        node.Bind(isSelected, static (n, v) => n.Store.AccessRef(n).Selected = (sbyte)(v ? 1 : 0));
+        node.Bind(isSelected, static (n, v) =>
+        {
+            n.Store.AccessRef(n).Selected = (sbyte)(v ? 1 : 0);
+            n.Store.SetComponentStates(n, NodeStates.Selected, v ? NodeStates.Selected : NodeStates.None);
+        });
 
     /// <summary>A value in a range, for sliders and progress bars.</summary>
     public static Node Range(this Node node, Func<double> value, double min, double max) =>
@@ -1057,6 +1080,13 @@ internal sealed class AccessRecords(UiStore store, Node root)
         if ((flags & UiFlags.Focusable) != 0) states |= AccessStates.Focusable;
         if ((flags & UiFlags.Focused) != 0) states |= AccessStates.Focused;
         if (store.IsDisabled(id)) states |= AccessStates.Disabled;
+        var held = store.StatesNow(id) & UiStore.AccessibleStates;
+        if (held != 0)
+        {
+            if ((held & NodeStates.ReadOnly) != 0) states |= AccessStates.ReadOnly;
+            if ((held & NodeStates.Required) != 0) states |= AccessStates.Required;
+            if ((held & NodeStates.Invalid) != 0) states |= AccessStates.Invalid;
+        }
         ref var r = ref Records[rec];
         if (_full) r.Seen = Pass;
         string? value = null, placeholder = null, description = null;

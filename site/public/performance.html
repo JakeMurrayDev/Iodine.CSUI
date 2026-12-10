@@ -53,6 +53,7 @@
       <li><a href="drawing.html">Drawing</a></li>
       <li><a href="animation.html">Time and animation</a></li>
       <li><a href="services.html">Services</a></li>
+      <li><a href="components.html">Headless primitives</a></li>
       <li><a href="shell.html">Menus, dialogs and the tray</a></li>
     </ul>
     <p class="nav-group" id="nav-shipping">Shipping</p>
@@ -193,6 +194,26 @@
 </table>
 </div>
 
+<h3 id="headless-primitives">Headless primitives<a class="anchor" href="#headless-primitives"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p>From <code>bench components</code>, on the test host, which lays out and builds the scene but draws no pixels. Each figure includes the frame the operation causes.</p>
+
+<div class="table-wrap" tabindex="0" role="region" aria-label="Headless primitives: time per operation">
+<table>
+  <thead><tr><th>Operation</th><th class="num">JIT</th><th class="num">Native AOT</th><th class="num">Allocated</th></tr></thead>
+  <tbody>
+    <tr><td>Build and remove a group of 100 toggles</td><td class="num">48 µs</td><td class="num">65 µs</td><td class="num">146 KB</td></tr>
+    <tr><td>Arrow key to the next of 100 toggles</td><td class="num">1.2 µs</td><td class="num">1.9 µs</td><td class="num">0</td></tr>
+    <tr><td>Press a toggle in a group (Enter or Space)</td><td class="num">0.3 µs</td><td class="num">0.36 µs</td><td class="num">0</td></tr>
+    <tr><td>Press a toggle on its own</td><td class="num">0.23 µs</td><td class="num">0.30 µs</td><td class="num">0</td></tr>
+    <tr><td>A part opens, animates in, closes and animates out (12 frames)</td><td class="num">2.1 µs</td><td class="num">2.8 µs</td><td class="num">952 B</td></tr>
+    <tr><td>Typeahead: a letter matched among 1,000 labels</td><td class="num">0.05 µs</td><td class="num">0.09 µs</td><td class="num">0</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>A press restyles only the toggles whose pressed state changed: each reads its own value from the group through a <code>SetSelector</code> (see <a href="signals.html">Signals</a>), so the size of the group doesn't matter. An arrow key walks the group's items to find the next one that can take focus, so it grows with the group.</p>
+
 <p>The full tables, the method, the per-phase breakdowns and the history of each optimisation are in the repository's <a href="../../README.md">README</a>, under “Benchmark”, “What the numbers say” and the sections after them. They are measured on one machine, on macOS only.</p>
     </article>
     <nav class="pager" aria-label="Previous and next page">
@@ -217,6 +238,7 @@
       <li><a href="#the-benchmark">The benchmark</a></li>
       <li class="sub"><a href="#memory-kept">Memory kept</a></li>
       <li class="sub"><a href="#the-event-loop">The event loop</a></li>
+      <li class="sub"><a href="#headless-primitives">Headless primitives</a></li>
       </ul>
     </nav>
   </aside>

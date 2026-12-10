@@ -53,6 +53,7 @@
       <li><a href="drawing.html">Drawing</a></li>
       <li><a href="animation.html">Time and animation</a></li>
       <li><a href="services.html">Services</a></li>
+      <li><a href="components.html">Headless primitives</a></li>
       <li><a href="shell.html">Menus, dialogs and the tray</a></li>
     </ul>
     <p class="nav-group" id="nav-shipping">Shipping</p>
@@ -249,6 +250,22 @@ owner.<span class="f">Dispose</span>();   <span class="c">// disposes the effect
             .<span class="f">Bg</span>(() =&gt; isSelected.<span class="f">IsSelected</span>(id) ? <span class="t">SelectedBg</span> : <span class="t">Rgba</span>.<span class="m">Transparent</span>)
             .<span class="f">OnClick</span>(_ =&gt; selected.<span class="m">Value</span> = id)
             .<span class="f">Child</span>(<span class="f">Text</span>(id)));
+    <span class="k">return</span> list;
+}</code></pre></div>
+
+<p>For a selection of several keys, such as the checked rows of a list, <code>SetSelector</code> does the same over an <code>ImmutableArray</code> of keys: <code>Contains(key)</code> subscribes to one key, and a new set runs the bindings of the keys that came or went.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">static</span> <span class="t">Node</span> <span class="f">Checklist</span>(<span class="t">IReadOnlyList</span>&lt;<span class="k">int</span>&gt; ids)
+{
+    <span class="k">var</span> checkedIds = <span class="f">Signal</span>(<span class="t">System</span>.<span class="m">Collections</span>.<span class="m">Immutable</span>.<span class="m">ImmutableArray</span>&lt;<span class="k">int</span>&gt;.<span class="m">Empty</span>);
+    <span class="k">var</span> isChecked = <span class="k">new</span> <span class="t">SetSelector</span>&lt;<span class="k">int</span>&gt;(checkedIds);
+    <span class="k">var</span> list = <span class="f">Div</span>();
+    <span class="k">foreach</span> (<span class="k">int</span> id <span class="k">in</span> ids)
+        list.<span class="f">Child</span>(<span class="f">Div</span>().<span class="f">H</span>(<span class="n">28</span>)
+            .<span class="f">Bg</span>(() =&gt; isChecked.<span class="f">Contains</span>(id) ? <span class="t">SelectedBg</span> : <span class="t">Rgba</span>.<span class="m">Transparent</span>)
+            .<span class="f">OnClick</span>(_ =&gt; checkedIds.<span class="m">Value</span> = isChecked.<span class="f">Contains</span>(id)
+                ? checkedIds.<span class="m">Value</span>.<span class="f">Remove</span>(id)
+                : checkedIds.<span class="m">Value</span>.<span class="f">Add</span>(id)));
     <span class="k">return</span> list;
 }</code></pre></div>
     </article>

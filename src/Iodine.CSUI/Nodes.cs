@@ -60,39 +60,102 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// <summary>The node's current children, in order. Allocates an iterator: for tools and tests, not frames.</summary>
     public IEnumerable<Node> ChildNodes => Store.ChildrenOf(this);
 
+    /// <summary>The node holding this one, or <c>default</c> (not alive) for a root or a node not yet added.</summary>
+    public Node Parent => Link(Store.Tree.Parent(Store.Check(this)));
+
+    /// <summary>The node's first child, or <c>default</c> if it has none. With <see cref="NextSibling"/>, walks the tree without allocating.</summary>
+    public Node FirstChild => Link(Store.Tree.FirstChild(Store.Check(this)));
+
+    /// <summary>The next child of this node's parent, or <c>default</c> after the last.</summary>
+    public Node NextSibling => Link(Store.Tree.NextSibling(Store.Check(this)));
+
+    Node Link(int id) => id == 0 ? default : _store!.NodeOf(id);
+
+    // Handlers add up: one added to a node that has one already runs first, and a key handler that returns true stops
+    // the ones added before it. So a control built from parts keeps its own behaviour when the app adds a handler of
+    // its own, and the app's runs first and can take a key the control would otherwise handle.
+
     /// <summary>
     /// Called when the node is clicked: the primary button pressed and let go over it. The node is a button: it
     /// becomes <see cref="Focusable"/>, a stop for Tab, and while it has focus Enter clicks it too, and so does
     /// Space when let go, as with a native button. Key handlers hear those keys first, so one can give Enter another
     /// meaning. A surface only the pointer should use (a backdrop that closes a popup) says <c>Focusable(false)</c>.
+    /// A node can have several click handlers: the one added last runs first.
     /// </summary>
     public Node OnClick(Action<ClickEvent> handler) { Store.SetClick(this, handler); return this; }
+    /// <summary>Called when a mouse button, finger or pen presses the node. Handlers add up, the last added running first.</summary>
     public Node OnMouseDown(Action<MouseDownEvent> handler) { Store.SetMouseDown(this, handler); return this; }
+    /// <summary>Called with true when the pointer comes over the node, false when it leaves. Handlers add up, the last added running first.</summary>
     public Node OnHover(Action<bool> handler) { Store.SetHover(this, handler); return this; }
 
     /// <summary>
     /// Called when the pointer moves over the node, and wherever it moves while a press that began on the
-    /// node is held (the node captures the pointer until the button is released).
+    /// node is held (the node captures the pointer until the button is released). Handlers add up, the last
+    /// added running first.
     /// </summary>
-    public Node OnMouseMove(Action<MouseMoveEvent> handler) { Store.InputRef(this).MouseMove = handler; return this; }
+    public Node OnMouseMove(Action<MouseMoveEvent> handler)
+    {
+        ref var h = ref Store.InputRef(this);
+        h.MouseMove = h.MouseMove is { } earlier ? handler + earlier : handler;
+        return this;
+    }
 
     /// <summary>
     /// Called for a key pressed while this node or one inside it has focus, innermost first. Return true
     /// when handled, to stop it going further up. Keys no node handles fall to the window: Tab moves focus.
+    /// A node can have several: the one added last hears the key first, and returning true stops the others.
     /// </summary>
-    public Node OnKeyDown(Func<KeyDownEvent, bool> handler) { Store.InputRef(this).KeyDown = handler; return this; }
+    public Node OnKeyDown(Func<KeyDownEvent, bool> handler)
+    {
+        ref var h = ref Store.InputRef(this);
+        h.KeyDown = Before(handler, h.KeyDown);
+        return this;
+    }
     /// <summary>As <see cref="OnKeyDown"/>, for a key released.</summary>
-    public Node OnKeyUp(Func<KeyUpEvent, bool> handler) { Store.InputRef(this).KeyUp = handler; return this; }
+    public Node OnKeyUp(Func<KeyUpEvent, bool> handler)
+    {
+        ref var h = ref Store.InputRef(this);
+        h.KeyUp = Before(handler, h.KeyUp);
+        return this;
+    }
     /// <summary>As <see cref="OnKeyDown"/>, for text typed: what the keys produced, after layout and dead keys.</summary>
-    public Node OnTextInput(Func<TextInputEvent, bool> handler) { Store.InputRef(this).TextInput = handler; return this; }
-    /// <summary>Called with true when the node gains focus, false when it loses it.</summary>
-    public Node OnFocus(Action<bool> handler) { Store.InputRef(this).Focus = handler; return this; }
+    public Node OnTextInput(Func<TextInputEvent, bool> handler)
+    {
+        ref var h = ref Store.InputRef(this);
+        h.TextInput = Before(handler, h.TextInput);
+        return this;
+    }
+    /// <summary>Called with true when the node gains focus, false when it loses it. Handlers add up, the last added running first.</summary>
+    public Node OnFocus(Action<bool> handler)
+    {
+        ref var h = ref Store.InputRef(this);
+        h.Focus = h.Focus is { } earlier ? handler + earlier : handler;
+        return this;
+    }
+
+    static Func<T, bool> Before<T>(Func<T, bool> later, Func<T, bool>? earlier) =>
+        earlier is null ? later : e => later(e) || earlier(e);
 
     /// <summary>
     /// Make the node take focus when clicked, and a stop for Tab and Shift+Tab, in tree order. A node with a click
     /// handler is focusable already; false keeps it out of focus and Tab, whenever its handler comes.
     /// </summary>
     public Node Focusable(bool focusable = true) { Store.SetFocusable(this, focusable); return this; }
+
+    /// <summary>
+    /// Whether Tab and Shift+Tab stop at the node (they do at every focusable node unless told otherwise). An item of
+    /// a group that moves focus with the arrow keys says false for all but the group's current item, so Tab enters the
+    /// group at that item and leaves from it. The node can still take focus by press, by key or from <see cref="Focus"/>.
+    /// </summary>
+    public Node TabStop(bool stop = true) { Store.SetFlag(this, UiFlags.NotTabStop, !stop); return this; }
+
+    /// <summary>
+    /// Keep the node focusable while it is disabled: it stays a Tab stop and can take focus, and keeps focus when it
+    /// becomes disabled, but takes no clicks, presses or keys, which go on to its ancestors (so the arrow keys still move
+    /// through a group past a disabled item). For controls a person should still find, such as a disabled tab or toolbar
+    /// button, or one that disables itself while it works.
+    /// </summary>
+    public Node FocusableWhenDisabled(bool focusable = true) { Store.SetFlag(this, UiFlags.FocusableDisabled, focusable); return this; }
 
     /// <summary>
     /// Let the reader select this text node's text: drag to select, double-press for a word, triple-press for a
@@ -102,7 +165,25 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
 
     /// <summary>Give the node focus in its window. Before the node is in a window, it takes focus when it is mounted.</summary>
     public void Focus() => Store.RequestFocus(this);
+
+    /// <summary>
+    /// Click the node as a key press does: its click handlers run with the primary button at its centre and
+    /// <see cref="PointerKind.Keyboard"/>. Nothing happens when it has no click handler or is disabled.
+    /// </summary>
+    public void Click() => Store.Click(this);
     public bool IsFocused => (Store.Ui[Store.Check(this)].Flags & UiFlags.Focused) != 0;
+
+    /// <summary>The states the node is in now (hovered, focused, checked, open…), as its styles see them.</summary>
+    public NodeStates States => Store.StatesNow(Store.Check(this));
+
+    /// <summary>Whether the node, or a node holding it, is disabled.</summary>
+    public bool IsDisabled => Store.IsDisabled(Store.Check(this));
+
+    /// <summary>
+    /// Whether the node could take focus now: it is focusable, neither it nor a node holding it is hidden, and it is not
+    /// disabled (or is focusable when disabled). A group moving focus with the arrow keys passes over the others.
+    /// </summary>
+    public bool CanFocus => Store.CanFocus(Store.Check(this));
 
     /// <summary>
     /// A text field's or selectable text's selection, as UTF-16 offsets into its text: <c>Anchor</c> where it
@@ -232,6 +313,8 @@ internal enum UiFlags : uint
     RingShown = 1 << 25,    // focused from the keyboard (focus-visible): its focus ring shows
     NoFocusRing = 1 << 26,  // focusable, but draws no focus ring of its own
     NotFocusable = 1 << 27, // said Focusable(false): a click handler does not make it focusable
+    NotTabStop = 1 << 28,   // focusable, but Tab passes it by (an item of a group the arrow keys move through)
+    FocusableDisabled = 1 << 29, // keeps focus and its Tab stop while disabled, taking no clicks or keys
     Handlers = Click | MouseDown | Hover | Input | Draggable | DropTarget,
 }
 
@@ -1430,7 +1513,7 @@ internal sealed partial class UiStore : ILeafMeasure
     internal void SetClick(Node n, Action<ClickEvent> handler)
     {
         int id = Check(n);
-        Clicks[id] = handler;
+        Clicks[id] = Clicks[id] is { } earlier ? handler + earlier : handler;
         // A button takes focus, so the keyboard reaches it, unless the app said it should not.
         GainHandler(id, (Ui[id].Flags & UiFlags.NotFocusable) != 0 ? UiFlags.Click : UiFlags.Click | UiFlags.Focusable);
         Tree.MarkChanged(id);   // a button now, to assistive technology
@@ -1439,14 +1522,14 @@ internal sealed partial class UiStore : ILeafMeasure
     internal void SetMouseDown(Node n, Action<MouseDownEvent> handler)
     {
         int id = Check(n);
-        _mouseDown[id] = handler;
+        _mouseDown[id] = (Ui[id].Flags & UiFlags.MouseDown) != 0 && _mouseDown[id] is { } earlier ? handler + earlier : handler;
         GainHandler(id, UiFlags.MouseDown);
     }
 
     internal void SetHover(Node n, Action<bool> handler)
     {
         int id = Check(n);
-        _hover[id] = handler;
+        _hover[id] = (Ui[id].Flags & UiFlags.Hover) != 0 && _hover[id] is { } earlier ? handler + earlier : handler;
         GainHandler(id, UiFlags.Hover);
     }
 
@@ -1459,6 +1542,24 @@ internal sealed partial class UiStore : ILeafMeasure
 
     internal ref InputHandlers InputOf(int id) =>
         ref (Ui[id].Flags & UiFlags.Input) != 0 ? ref CollectionsMarshal.GetValueRefOrNullRef(_input, id) : ref Unsafe.NullRef<InputHandlers>();
+
+    internal void SetFlag(Node n, UiFlags flag, bool on)
+    {
+        int id = Check(n);
+        if (on) Ui[id].Flags |= flag;
+        else Ui[id].Flags &= ~flag;
+    }
+
+    internal bool CanFocus(int id)
+    {
+        if ((Ui[id].Flags & UiFlags.Focusable) == 0 || !CanHoldFocus(id)) return false;
+        for (int a = id; a != 0; a = Tree.Parent(a))
+            if (Tree.StyleOf(a).Hidden) return false;
+        return true;
+    }
+
+    /// <summary>Whether a node may hold focus now: not disabled, or disabled but focusable when disabled.</summary>
+    internal bool CanHoldFocus(int id) => !IsDisabled(id) || (Ui[id].Flags & UiFlags.FocusableDisabled) != 0;
 
     internal void SetFocusable(Node n, bool focusable)
     {
@@ -1476,6 +1577,14 @@ internal sealed partial class UiStore : ILeafMeasure
     {
         int id = Check(n);
         if (_windows.TryGetValue(RootOf(id), out var window)) window.RequestScrollIntoView(n, align, animate);
+    }
+
+    internal void Click(Node n)
+    {
+        int id = Check(n);
+        if (Clicks[id] is null || IsDisabled(id)) return;
+        if (_windows.TryGetValue(RootOf(id), out var window)) window.Press(n);
+        else Clicks[id]!(new ClickEvent(default, MouseButton.Left, Pointer: PointerKind.Keyboard));
     }
 
     internal void RequestFocus(Node n)
@@ -1924,6 +2033,8 @@ public static partial class UI
     public static void Batch(Action fn) => Reactive.Batch(fn);
     /// <inheritdoc cref="Reactive.BatchScope"/>
     public static Reactive.BatchHandle BatchScope() => Reactive.BatchScope();
+    /// <inheritdoc cref="Reactive.UntrackScope"/>
+    public static Reactive.UntrackHandle UntrackScope() => Reactive.UntrackScope();
     /// <inheritdoc cref="Reactive.Untrack{T}(Func{T})"/>
     public static T Untrack<T>(Func<T> fn) => Reactive.Untrack(fn);
     /// <inheritdoc cref="Reactive.Untrack(Action)"/>

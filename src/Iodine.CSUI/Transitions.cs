@@ -115,6 +115,10 @@ internal sealed partial class UiStore
 
     internal int TransitionsRunning => _transitioning.Count;
 
+    /// <summary>Whether a transition on the node moves now, or has a write waiting to start at the next frame.</summary>
+    internal bool IsTransitioning(int id) =>
+        (Ui[id].Flags & UiFlags.Transitions) != 0 && _transitions[id] is { } t && (t.Active >= 0 || t.Queued);
+
     /// <summary>Move <paramref name="props"/> to new values over <paramref name="duration"/> (after <paramref name="delay"/>).</summary>
     internal void AddTransition(Node n, StyleProps props, TimeSpan duration, Easing easing, TimeSpan delay)
     {
@@ -546,6 +550,12 @@ internal sealed partial class UiStore
 
 public static partial class NodeExtensions
 {
+    /// <summary>
+    /// Whether one of the node's style transitions is moving now, or was given a new value that starts it moving at
+    /// the next frame. A closing part waits for this to go false before it leaves the tree, so its ending style is seen.
+    /// </summary>
+    public static bool IsTransitioning(this Node node) => node.Store.IsTransitioning(node.Store.Check(node));
+
     /// <summary>
     /// Move <paramref name="props"/> to each new value over <paramref name="duration"/>, by <paramref name="easing"/>
     /// (<see cref="Easing.Ease"/> unless given), after <paramref name="delay"/>, instead of jumping. A new value from

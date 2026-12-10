@@ -245,9 +245,13 @@ public sealed partial class SignalWindow : IDisposable
     /// Bring the window up to date: run animations, lay out and paint or restyle what changed, and present. Returns
     /// whether anything was drawn. A screen reader, if one is reading the window, hears of what changed.
     /// </summary>
+    [ThreadStatic] static long t_framesDrawn;
+    internal static long FramesDrawn => t_framesDrawn;
+
     public bool Draw()
     {
         bool drew = DrawFrame();
+        if (drew) t_framesDrawn++;
         if (_platformAccess != null && (drew || _accessDirty)) UpdatePlatformAccess();
         if (drew && _devtools != null) _devtools.TargetDrew();
         return drew;
@@ -1302,7 +1306,7 @@ public sealed partial class SignalWindow : IDisposable
             if (click != null && _downPath.Contains((n.Id, n.Gen)) && !_store.IsDisabled(n.Id))
             {
                 _handlerNode = n;
-                click(new ClickEvent(u.Position, u.Button, u.Modifiers, _downClicks));
+                click(new ClickEvent(u.Position, u.Button, u.Modifiers, _downClicks, u.Pointer));
                 break;
             }
         }
@@ -1326,6 +1330,8 @@ public sealed partial class SignalWindow : IDisposable
             return true;
         }
         var focused = Focused;
+        // A disabled node that keeps focus (FocusableWhenDisabled) takes no keys: they go on to its ancestors.
+        if (focused.IsAlive && _store.IsDisabled(focused.Id)) focused = default;
         if (focused.IsAlive && (_store.Ui[focused.Id].Flags & UiFlags.Editor) != 0 && _store.EditorKeyDown(focused.Id, k, Clipboard))
         {
             ResetBlink();
@@ -1378,7 +1384,7 @@ public sealed partial class SignalWindow : IDisposable
         var at = node.WindowPosition;
         ref readonly var box = ref _store.Tree.Box(node.Id);
         _handlerNode = node;
-        click(new ClickEvent(new Point(at.X + box.Width / 2, at.Y + box.Height / 2), MouseButton.Left));
+        click(new ClickEvent(new Point(at.X + box.Width / 2, at.Y + box.Height / 2), MouseButton.Left, Pointer: PointerKind.Keyboard));
     }
 
     // The node Space went down on: pressed (its Active styles on) until Space comes up, focus moves or it is disabled.
@@ -1404,7 +1410,7 @@ public sealed partial class SignalWindow : IDisposable
     bool OnTextInput(in TextInputEvent t)
     {
         var focused = Focused;
-        if (focused.IsAlive && (_store.Ui[focused.Id].Flags & UiFlags.Editor) != 0 && _store.EditorTextInput(focused.Id, t))
+        if (focused.IsAlive && (_store.Ui[focused.Id].Flags & UiFlags.Editor) != 0 && !_store.IsDisabled(focused.Id) && _store.EditorTextInput(focused.Id, t))
         {
             ResetBlink();
             return true;
@@ -1416,7 +1422,7 @@ public sealed partial class SignalWindow : IDisposable
     bool OnComposition(in CompositionEvent c)
     {
         var focused = Focused;
-        if (!focused.IsAlive || (_store.Ui[focused.Id].Flags & UiFlags.Editor) == 0) return false;
+        if (!focused.IsAlive || (_store.Ui[focused.Id].Flags & UiFlags.Editor) == 0 || _store.IsDisabled(focused.Id)) return false;
         ResetBlink();
         return _store.EditorComposition(focused.Id, c);
     }
@@ -1451,7 +1457,7 @@ public sealed partial class SignalWindow : IDisposable
     /// </summary>
     internal void SetFocus(Node n)
     {
-        if (!n.IsAlive || !Contains(n.Id) || _store.IsDisabled(n.Id)) n = default;
+        if (!n.IsAlive || !Contains(n.Id) || !_store.CanHoldFocus(n.Id)) n = default;
         var old = Focused;
         bool visible = n.IsAlive && (_keyboardFocus || (_store.Ui[n.Id].Flags & UiFlags.Editor) != 0);
         if (n == old)
@@ -1511,7 +1517,7 @@ public sealed partial class SignalWindow : IDisposable
                 if (a == id) return true;
             return false;
         }
-        if (Inside(Focused)) ClearFocus();
+        if (Inside(Focused) && !_store.CanHoldFocus(Focused.Id)) ClearFocus();
         if (Inside(_spaceHeld)) ReleaseSpace();
         if (Inside(_capture)) _capture = default;
         for (int i = _pressed.Count - 1; i >= 0; i--)
@@ -1535,17 +1541,21 @@ public sealed partial class SignalWindow : IDisposable
         int root = _root.Id;
         for (int id = root; id != 0;)
         {
-            // Hidden and disabled subtrees are skipped whole.
-            bool hidden = tree.StyleOf(id).Hidden || (_store.Ui[id].Flags & UiFlags.Disabled) != 0;
-            if (!hidden && (_store.Ui[id].Flags & UiFlags.Focusable) != 0)
+            // Hidden and disabled subtrees are skipped whole; a node focusable when disabled stays a stop itself.
+            var flags = _store.Ui[id].Flags;
+            bool hidden = tree.StyleOf(id).Hidden;
+            bool disabled = (flags & UiFlags.Disabled) != 0;
+            bool stop = (flags & (UiFlags.Focusable | UiFlags.NotTabStop)) == UiFlags.Focusable
+                && (!disabled || (flags & UiFlags.FocusableDisabled) != 0);
+            if (!hidden && id == current) seen = true;   // where Tab moves from, a stop or not
+            else if (!hidden && stop)
             {
                 if (first == 0) first = id;
                 last = id;
-                if (id == current) seen = true;
-                else if (!seen) before = id;
+                if (!seen) before = id;
                 else if (after == 0) after = id;
             }
-            int next = hidden ? 0 : tree.FirstChild(id);
+            int next = hidden || disabled ? 0 : tree.FirstChild(id);
             if (next == 0)
             {
                 int n = id;

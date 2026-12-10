@@ -176,6 +176,36 @@ public class ReactiveTests
     }
 
     [Fact]
+    public void Set_selector_reruns_only_the_keys_that_came_or_went()
+    {
+        Root(owner =>
+        {
+            var pressed = Signal(System.Collections.Immutable.ImmutableArray.Create(3, 5));
+            var sel = new SetSelector<int>(pressed);
+            var runs = new int[100];
+            var held = new bool[100];
+            for (int i = 0; i < 100; i++)
+            {
+                int k = i;
+                Effect(() => { held[k] = sel.Contains(k); runs[k]++; });
+            }
+            Assert.True(held[3] && held[5] && !held[7]);
+            Array.Clear(runs);
+            pressed.Value = System.Collections.Immutable.ImmutableArray.Create(5, 7);   // 3 leaves, 7 comes, 5 stays
+            Assert.Equal(2, runs.Sum());
+            Assert.Equal(1, runs[3]);
+            Assert.Equal(1, runs[7]);
+            Assert.True(!held[3] && held[5] && held[7]);
+            Array.Clear(runs);
+            pressed.Value = System.Collections.Immutable.ImmutableArray<int>.Empty;
+            Assert.Equal(2, runs.Sum());
+            Assert.False(held[5] || held[7]);
+            owner.Dispose();
+            return 0;
+        });
+    }
+
+    [Fact]
     public void Disposed_handles_are_detected_after_their_slot_is_reused()
     {
         Root(owner =>

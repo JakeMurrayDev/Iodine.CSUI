@@ -53,6 +53,7 @@
       <li><a href="drawing.html">Drawing</a></li>
       <li><a href="animation.html">Time and animation</a></li>
       <li><a href="services.html">Services</a></li>
+      <li><a href="components.html">Headless primitives</a></li>
       <li><a href="shell.html">Menus, dialogs and the tray</a></li>
     </ul>
     <p class="nav-group" id="nav-shipping">Shipping</p>
@@ -188,6 +189,12 @@
   <li><code>DragOver</code> holds while something the node would accept is dragged over it.</li>
   <li><code>Disabled</code> takes a condition. A disabled node and everything in it take no pointer, key or drop events, lose focus, and are skipped by <kbd>Tab</kbd>.</li>
 </ul>
+
+<p>Controls add states of their own, for what they hold or show: <code>Highlighted</code>, <code>Open</code>, <code>Checked</code>, <code>Indeterminate</code>, <code>Selected</code>, <code>Starting</code> and <code>Ending</code> (a part's first frame and its exit), <code>ReadOnly</code>, <code>Required</code>, <code>Filled</code>, <code>Dirty</code>, <code>Touched</code>, <code>Valid</code> and <code>Invalid</code>. A control sets them with <code>State</code>, or with the accessibility setters that mean the same: <code>Checked(…)</code>, <code>Expanded(…)</code> and <code>Selected(…)</code>. The <a href="components.html">headless primitives</a> set them for you. They come after the interaction states above and before <code>Disabled</code>.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="f">Div</span>().<span class="f">P</span>(<span class="n">8</span>).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Details"</span>)).<span class="f">OnClick</span>(_ =&gt; open.<span class="m">Value</span> = !open.<span class="m">Value</span>)
+    .<span class="f">Expanded</span>(() =&gt; open.<span class="m">Value</span>)            <span class="c">// Open while open, for styles and screen readers</span>
+    .<span class="f">When</span>(<span class="t">NodeStates</span>.<span class="m">Open</span>, s =&gt; s.<span class="f">Bg</span>(t =&gt; t.<span class="m">SurfaceRaised</span>))</code></pre></div>
 
 <p>When several states hold, their styles apply in that order, so a pressed button looks pressed while hovered, and a disabled one looks disabled whatever else holds. A state's style wins over the node's own style, bound values included, until the state ends. <code>When</code> styles a combination:</p>
 

@@ -129,6 +129,14 @@ static class Elements
 
     public static Node UseStyled() => StyledButton("Save", () => { }, () => false);
 
+    static Node Disclosure(Signal<bool> open) =>
+        #region component-state
+        Div().P(8).Child(Text("Details")).OnClick(_ => open.Value = !open.Value)
+            .Expanded(() => open.Value)            // Open while open, for styles and screen readers
+            .When(NodeStates.Open, s => s.Bg(t => t.SurfaceRaised))
+        #endregion
+        ;
+
     static Node Rings()
     {
         #region focus-ring

@@ -173,6 +173,22 @@ static class Basics
 
     static readonly Rgba SelectedBg = Rgba.Hex(0x23395C);
 
+    #region set-selector
+    static Node Checklist(IReadOnlyList<int> ids)
+    {
+        var checkedIds = Signal(System.Collections.Immutable.ImmutableArray<int>.Empty);
+        var isChecked = new SetSelector<int>(checkedIds);
+        var list = Div();
+        foreach (int id in ids)
+            list.Child(Div().H(28)
+                .Bg(() => isChecked.Contains(id) ? SelectedBg : Rgba.Transparent)
+                .OnClick(_ => checkedIds.Value = isChecked.Contains(id)
+                    ? checkedIds.Value.Remove(id)
+                    : checkedIds.Value.Add(id)));
+        return list;
+    }
+    #endregion
+
     #region selector
     static Node List(IReadOnlyList<int> ids)
     {
