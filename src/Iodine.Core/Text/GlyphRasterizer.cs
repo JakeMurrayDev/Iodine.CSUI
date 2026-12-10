@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -22,8 +23,7 @@ internal sealed unsafe class GlyphRasterizer
     float[] _lines = new float[1024];   // x0, y0, x1, y1 per line, in px (y down)
     int _lineFloats;
     float[] _acc = new float[1024];
-    float _scale, _dx, _dy;             // font units to px: x * scale + dx, y * ySign * scale + dy
-    float _ySign = -1;                  // font units run up; paths' px run down
+    Matrix3x2 _m;                       // outline units to px (y down): (x, y) * m
     float _x, _y, _startX, _startY;     // pen and subpath start, px
     bool _open;                         // a subpath has started and not been closed
     float _minX, _minY, _maxX, _maxY;
@@ -35,13 +35,14 @@ internal sealed unsafe class GlyphRasterizer
     /// Collect a glyph's outline at <paramref name="scale"/> px per font unit, its origin moved right by
     /// <paramref name="shiftX"/> px (a subpixel position). Returns false for an empty glyph (a space).
     /// </summary>
-    public bool Collect(IntPtr font, uint glyph, float scale, float shiftX)
+    public bool Collect(IntPtr font, uint glyph, float scale, float shiftX) =>
+        Collect(font, glyph, new Matrix3x2(scale, 0, 0, -scale, shiftX, 0));   // font units run up; px run down
+
+    /// <summary>Collect a glyph's outline mapped to px by <paramref name="toPx"/>: any affine map, a turn or a skew included.</summary>
+    public bool Collect(IntPtr font, uint glyph, Matrix3x2 toPx)
     {
         _lineFloats = 0;
-        _scale = scale;
-        _dx = shiftX;
-        _dy = 0;
-        _ySign = -1;
+        _m = toPx;
         _minX = _minY = float.MaxValue;
         _maxX = _maxY = float.MinValue;
         t_current = this;
@@ -75,9 +76,7 @@ internal sealed unsafe class GlyphRasterizer
     public void BeginPath()
     {
         _lineFloats = 0;
-        _scale = 1;
-        _dx = _dy = 0;
-        _ySign = 1;
+        _m = Matrix3x2.Identity;
         _minX = _minY = float.MaxValue;
         _maxX = _maxY = float.MinValue;
         _open = false;
@@ -209,17 +208,23 @@ internal sealed unsafe class GlyphRasterizer
 
     // ---------------------------------------------------------------- outline callbacks
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    float Px(float x, float y) => x * _m.M11 + y * _m.M21 + _m.M31;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    float Py(float x, float y) => x * _m.M12 + y * _m.M22 + _m.M32;
+
     void MoveTo(float x, float y)
     {
         ClosePath();
-        _x = _startX = x * _scale + _dx;
-        _y = _startY = _ySign * y * _scale + _dy;
+        _x = _startX = Px(x, y);
+        _y = _startY = Py(x, y);
         _open = true;
     }
 
     void LineTo(float x, float y)
     {
-        float px = x * _scale + _dx, py = _ySign * y * _scale + _dy;
+        float px = Px(x, y), py = Py(x, y);
         AddSegment(_x, _y, px, py);
         _x = px;
         _y = py;
@@ -228,8 +233,8 @@ internal sealed unsafe class GlyphRasterizer
     void QuadTo(float cx, float cy, float x, float y)
     {
         float x0 = _x, y0 = _y;
-        float x1 = cx * _scale + _dx, y1 = _ySign * cy * _scale + _dy;
-        float x2 = x * _scale + _dx, y2 = _ySign * y * _scale + _dy;
+        float x1 = Px(cx, cy), y1 = Py(cx, cy);
+        float x2 = Px(x, y), y2 = Py(x, y);
         float ddx = x0 - 2 * x1 + x2, ddy = y0 - 2 * y1 + y2;
         float dd = MathF.Sqrt(ddx * ddx + ddy * ddy);
         int n = Math.Clamp((int)MathF.Ceiling(MathF.Sqrt(dd / (4 * Tolerance))), 1, 64);
@@ -250,9 +255,9 @@ internal sealed unsafe class GlyphRasterizer
     void CubicTo(float c1x, float c1y, float c2x, float c2y, float x, float y)
     {
         float x0 = _x, y0 = _y;
-        float x1 = c1x * _scale + _dx, y1 = _ySign * c1y * _scale + _dy;
-        float x2 = c2x * _scale + _dx, y2 = _ySign * c2y * _scale + _dy;
-        float x3 = x * _scale + _dx, y3 = _ySign * y * _scale + _dy;
+        float x1 = Px(c1x, c1y), y1 = Py(c1x, c1y);
+        float x2 = Px(c2x, c2y), y2 = Py(c2x, c2y);
+        float x3 = Px(x, y), y3 = Py(x, y);
         float ax = x0 - 2 * x1 + x2, ay = y0 - 2 * y1 + y2;
         float bx = x1 - 2 * x2 + x3, by = y1 - 2 * y2 + y3;
         float dd = MathF.Sqrt(MathF.Max(ax * ax + ay * ay, bx * bx + by * by));

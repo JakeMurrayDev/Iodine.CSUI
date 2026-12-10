@@ -57,6 +57,13 @@ internal static unsafe partial class HB
     [LibraryImport(Lib, EntryPoint = "hb_font_set_variations")] public static partial void FontSetVariations(IntPtr font, Variation* variations, uint count);
     [LibraryImport(Lib, EntryPoint = "hb_font_get_nominal_glyph")] public static partial int FontGetNominalGlyph(IntPtr font, uint unicode, out uint glyph);
     [LibraryImport(Lib, EntryPoint = "hb_font_get_h_extents")] public static partial int FontGetHExtents(IntPtr font, out FontExtents extents);
+    /// <summary>A line metric in font units (y up), from the font's tables or HarfBuzz's estimate when it has none.</summary>
+    [LibraryImport(Lib, EntryPoint = "hb_ot_metrics_get_position_with_fallback")] public static partial void OtMetricsGetPositionWithFallback(IntPtr font, uint tag, out int position);
+    public const uint MetricsUnderlineOffset = 0x756E646F;   // 'undo'
+    public const uint MetricsUnderlineSize = 0x756E6473;     // 'unds'
+    public const uint MetricsStrikeoutOffset = 0x7374726F;   // 'stro'
+    public const uint MetricsStrikeoutSize = 0x73747273;     // 'strs'
+
     [LibraryImport(Lib, EntryPoint = "hb_font_get_glyph_extents")] public static partial int FontGetGlyphExtents(IntPtr font, uint glyph, out GlyphExtents extents);
     [LibraryImport(Lib, EntryPoint = "hb_font_get_glyph_h_advance")] public static partial int FontGetGlyphHAdvance(IntPtr font, uint glyph);
     [LibraryImport(Lib, EntryPoint = "hb_ot_var_get_axis_count")] public static partial uint OtVarGetAxisCount(IntPtr face);
@@ -95,6 +102,45 @@ internal static unsafe partial class HB
     [LibraryImport(Lib, EntryPoint = "hb_ot_color_glyph_get_layers")] public static partial uint OtColorGlyphGetLayers(IntPtr face, uint glyph, uint start, ref uint count, ColorLayer* layers);
     [LibraryImport(Lib, EntryPoint = "hb_ot_color_palette_get_colors")] public static partial uint OtColorPaletteGetColors(IntPtr face, uint palette, uint start, ref uint count, uint* colors);
     [LibraryImport(Lib, EntryPoint = "hb_ot_color_has_paint")] public static partial int OtColorHasPaint(IntPtr face);
+    [LibraryImport(Lib, EntryPoint = "hb_ot_color_glyph_has_paint")] public static partial int OtColorGlyphHasPaint(IntPtr face, uint glyph);
+    [LibraryImport(Lib, EntryPoint = "hb_style_get_value")] public static partial float StyleGetValue(IntPtr font, uint styleTag);
+
+    // ---- COLRv1 paint (hb-paint.h): HarfBuzz walks a glyph's paint graph and calls these in order.
+    /// <summary>hb_color_stop_t.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct ColorStop { public float Offset; public int IsForeground; public uint Color; }
+
+    public const int ExtendPad = 0, ExtendRepeat = 1, ExtendReflect = 2;
+
+    [LibraryImport(Lib, EntryPoint = "hb_paint_funcs_create")] public static partial IntPtr PaintFuncsCreate();
+    [LibraryImport(Lib, EntryPoint = "hb_paint_funcs_make_immutable")] public static partial void PaintFuncsMakeImmutable(IntPtr funcs);
+    [LibraryImport(Lib, EntryPoint = "hb_paint_funcs_set_push_transform_func")]
+    public static partial void PaintFuncsSetPushTransform(IntPtr funcs, delegate* unmanaged[Cdecl]<IntPtr, void*, float, float, float, float, float, float, void*, void> f, void* userData, IntPtr destroy);
+    [LibraryImport(Lib, EntryPoint = "hb_paint_funcs_set_pop_transform_func")]
+    public static partial void PaintFuncsSetPopTransform(IntPtr funcs, delegate* unmanaged[Cdecl]<IntPtr, void*, void*, void> f, void* userData, IntPtr destroy);
+    [LibraryImport(Lib, EntryPoint = "hb_paint_funcs_set_push_clip_glyph_func")]
+    public static partial void PaintFuncsSetPushClipGlyph(IntPtr funcs, delegate* unmanaged[Cdecl]<IntPtr, void*, uint, IntPtr, void*, void> f, void* userData, IntPtr destroy);
+    [LibraryImport(Lib, EntryPoint = "hb_paint_funcs_set_push_clip_rectangle_func")]
+    public static partial void PaintFuncsSetPushClipRectangle(IntPtr funcs, delegate* unmanaged[Cdecl]<IntPtr, void*, float, float, float, float, void*, void> f, void* userData, IntPtr destroy);
+    [LibraryImport(Lib, EntryPoint = "hb_paint_funcs_set_pop_clip_func")]
+    public static partial void PaintFuncsSetPopClip(IntPtr funcs, delegate* unmanaged[Cdecl]<IntPtr, void*, void*, void> f, void* userData, IntPtr destroy);
+    [LibraryImport(Lib, EntryPoint = "hb_paint_funcs_set_color_func")]
+    public static partial void PaintFuncsSetColor(IntPtr funcs, delegate* unmanaged[Cdecl]<IntPtr, void*, int, uint, void*, void> f, void* userData, IntPtr destroy);
+    [LibraryImport(Lib, EntryPoint = "hb_paint_funcs_set_linear_gradient_func")]
+    public static partial void PaintFuncsSetLinearGradient(IntPtr funcs, delegate* unmanaged[Cdecl]<IntPtr, void*, IntPtr, float, float, float, float, float, float, void*, void> f, void* userData, IntPtr destroy);
+    [LibraryImport(Lib, EntryPoint = "hb_paint_funcs_set_radial_gradient_func")]
+    public static partial void PaintFuncsSetRadialGradient(IntPtr funcs, delegate* unmanaged[Cdecl]<IntPtr, void*, IntPtr, float, float, float, float, float, float, void*, void> f, void* userData, IntPtr destroy);
+    [LibraryImport(Lib, EntryPoint = "hb_paint_funcs_set_sweep_gradient_func")]
+    public static partial void PaintFuncsSetSweepGradient(IntPtr funcs, delegate* unmanaged[Cdecl]<IntPtr, void*, IntPtr, float, float, float, float, void*, void> f, void* userData, IntPtr destroy);
+    [LibraryImport(Lib, EntryPoint = "hb_paint_funcs_set_push_group_func")]
+    public static partial void PaintFuncsSetPushGroup(IntPtr funcs, delegate* unmanaged[Cdecl]<IntPtr, void*, void*, void> f, void* userData, IntPtr destroy);
+    [LibraryImport(Lib, EntryPoint = "hb_paint_funcs_set_pop_group_func")]
+    public static partial void PaintFuncsSetPopGroup(IntPtr funcs, delegate* unmanaged[Cdecl]<IntPtr, void*, int, void*, void> f, void* userData, IntPtr destroy);
+    [LibraryImport(Lib, EntryPoint = "hb_font_paint_glyph")]
+    public static partial void FontPaintGlyph(IntPtr font, uint glyph, IntPtr funcs, void* paintData, uint paletteIndex, uint foreground);
+    [LibraryImport(Lib, EntryPoint = "hb_color_line_get_color_stops")]
+    public static partial uint ColorLineGetColorStops(IntPtr colorLine, uint start, ref uint count, ColorStop* stops);
+    [LibraryImport(Lib, EntryPoint = "hb_color_line_get_extend")] public static partial int ColorLineGetExtend(IntPtr colorLine);
 
     /// <summary>The face's name with <paramref name="nameId"/> (6: PostScript name) in any language, or null.</summary>
     public static string? Name(IntPtr face, uint nameId)

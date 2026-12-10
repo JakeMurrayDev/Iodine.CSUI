@@ -120,6 +120,10 @@ public sealed unsafe class SceneRenderer : IDisposable
     readonly GlyphAtlas _atlas, _colorAtlas;
     readonly ImagePages _images;
     readonly RenderPipeline* _quadPipe, _shadowPipe, _spritePipe, _colorSpritePipe, _imagePipe;
+    // Subpixel text: the glyph pipeline once for each colour channel, each writing only that channel (null
+    // without a subpixel atlas).
+    readonly RenderPipeline* _spriteRed, _spriteGreen, _spriteBlue;
+    readonly bool _subpixel;
     readonly BindGroupLayout* _bgl, _imageBgl;
     readonly Texture* _atlasTex, _colorAtlasTex;
     readonly TextureView* _atlasView, _colorAtlasView;
@@ -164,7 +168,9 @@ public sealed unsafe class SceneRenderer : IDisposable
         var device = gpu.Device;
 
         // Shader module
-        var code = Marshal.StringToHGlobalAnsi(Shaders.Source);
+        _subpixel = atlas.BytesPerPixel == 4;
+        var source = _subpixel ? Shaders.Source.Replace("const SUBPIXEL_ATLAS: bool = false;", "const SUBPIXEL_ATLAS: bool = true;") : Shaders.Source;
+        var code = Marshal.StringToHGlobalAnsi(source);
         var wgsl = new ShaderModuleWGSLDescriptor { Chain = new ChainedStruct { SType = SType.ShaderModuleWgslDescriptor }, Code = (byte*)code };
         var smd = new ShaderModuleDescriptor { NextInChain = (ChainedStruct*)&wgsl };
         var module = _api.DeviceCreateShaderModule(device, &smd);
@@ -199,6 +205,12 @@ public sealed unsafe class SceneRenderer : IDisposable
         _spritePipe = CreatePipeline(device, module, layout, "vs_sprite", "fs_sprite");
         _colorSpritePipe = CreatePipeline(device, module, layout, "vs_color_sprite", "fs_color_sprite");
         _imagePipe = CreatePipeline(device, module, layout, "vs_image", "fs_image");
+        if (_subpixel)
+        {
+            _spriteRed = CreatePipeline(device, module, layout, "vs_sprite", "fs_sprite_r", ColorWriteMask.Red);
+            _spriteGreen = CreatePipeline(device, module, layout, "vs_sprite", "fs_sprite_g", ColorWriteMask.Green);
+            _spriteBlue = CreatePipeline(device, module, layout, "vs_sprite", "fs_sprite_b", ColorWriteMask.Blue | ColorWriteMask.Alpha);
+        }
 
         // Atlas
         var td = new TextureDescriptor
@@ -206,7 +218,7 @@ public sealed unsafe class SceneRenderer : IDisposable
             Usage = TextureUsage.TextureBinding | TextureUsage.CopyDst,
             Dimension = TextureDimension.Dimension2D,
             Size = new Extent3D((uint)atlas.Size, (uint)atlas.Size, 1),
-            Format = TextureFormat.R8Unorm,
+            Format = _subpixel ? TextureFormat.Rgba8Unorm : TextureFormat.R8Unorm,
             MipLevelCount = 1,
             SampleCount = 1,
         };
@@ -350,7 +362,7 @@ public sealed unsafe class SceneRenderer : IDisposable
         }
     }
 
-    RenderPipeline* CreatePipeline(Device* device, ShaderModule* module, PipelineLayout* layout, string vs, string fs)
+    RenderPipeline* CreatePipeline(Device* device, ShaderModule* module, PipelineLayout* layout, string vs, string fs, ColorWriteMask writes = ColorWriteMask.All)
     {
         var vsName = Marshal.StringToHGlobalAnsi(vs);
         var fsName = Marshal.StringToHGlobalAnsi(fs);
@@ -359,7 +371,7 @@ public sealed unsafe class SceneRenderer : IDisposable
             Color = new BlendComponent { SrcFactor = BlendFactor.One, DstFactor = BlendFactor.OneMinusSrcAlpha, Operation = BlendOperation.Add },
             Alpha = new BlendComponent { SrcFactor = BlendFactor.One, DstFactor = BlendFactor.OneMinusSrcAlpha, Operation = BlendOperation.Add },
         };
-        var target = new ColorTargetState { Format = Format, Blend = &blend, WriteMask = ColorWriteMask.All };
+        var target = new ColorTargetState { Format = Format, Blend = &blend, WriteMask = writes };
         var frag = new FragmentState { Module = module, EntryPoint = (byte*)fsName, TargetCount = 1, Targets = &target };
         var desc = new RenderPipelineDescriptor
         {
@@ -507,8 +519,22 @@ public sealed unsafe class SceneRenderer : IDisposable
         BindGroup* boundGroup = null;
         // Where each kind starts in the shared sprite buffer.
         uint colorBase = (uint)scene.SpriteCount, imageBase = (uint)(scene.SpriteCount + scene.ColorSpriteCount);
+        // Subpixel text needs an opaque target: a transparent one's single alpha cannot hold three coverages.
+        bool subpixel = _subpixel && ClearColor.A >= 1;
         foreach (var b in scene.Batches)
         {
+            if (subpixel && b.Kind == PrimitiveKind.Sprite)
+            {
+                _api.RenderPassEncoderSetPipeline(pass, _spriteRed);
+                _api.RenderPassEncoderDraw(pass, 4, (uint)b.Count, 0, (uint)b.Start);
+                _api.RenderPassEncoderSetPipeline(pass, _spriteGreen);
+                _api.RenderPassEncoderDraw(pass, 4, (uint)b.Count, 0, (uint)b.Start);
+                _api.RenderPassEncoderSetPipeline(pass, _spriteBlue);
+                _api.RenderPassEncoderDraw(pass, 4, (uint)b.Count, 0, (uint)b.Start);
+                stats.DrawCalls += 3;
+                current = null;
+                continue;
+            }
             if (b.Kind != current)
             {
                 _api.RenderPassEncoderSetPipeline(pass, b.Kind switch
@@ -583,6 +609,12 @@ public sealed unsafe class SceneRenderer : IDisposable
         _api.RenderPipelineRelease(_spritePipe);
         _api.RenderPipelineRelease(_colorSpritePipe);
         _api.RenderPipelineRelease(_imagePipe);
+        if (_subpixel)
+        {
+            _api.RenderPipelineRelease(_spriteRed);
+            _api.RenderPipelineRelease(_spriteGreen);
+            _api.RenderPipelineRelease(_spriteBlue);
+        }
     }
 
     struct GrowBuffer : IDisposable

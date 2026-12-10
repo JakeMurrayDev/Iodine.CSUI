@@ -182,7 +182,7 @@ internal sealed partial class UiStore
             float left = MathF.Min(x0, x1), right = MathF.Max(x0, x1);
             if (right <= left) continue;
             float x = content.X + TextLayout.AlignOffset(line, boxWidth, align, run.BaseLevel) + left;
-            float top = content.Y + i * run.LineHeight, height = run.LineHeight;
+            float top = content.Y + view.LineTop(i, run.LineHeight), height = view.LineHeightOf(i, run.LineHeight);
             if (underline > 0) { top += height - underline - 1; height = underline; }
             scene.InsertQuad(new QuadPrim
             {

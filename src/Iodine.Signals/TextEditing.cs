@@ -44,6 +44,7 @@ internal struct EditorState
     public Signal<string>? Value;   // two-way binding: set on every edit (one string each)
     public Action<ReadOnlySpan<char>>? Changed;   // told of every edit, with the characters in place (no string)
     public UndoHistory? History;    // made at the first edit
+    public RichText? Rich;          // a rich text area's formats; null for plain text
 
     public readonly int SelectionStart => Math.Min(Caret, Anchor);
     public readonly int SelectionEnd => Math.Max(Caret, Anchor);
@@ -195,6 +196,11 @@ internal sealed partial class UiStore
         ed.ComposeStart = -1;
         ed.History?.Clear();
         SetTextOf(ed.Line, value);
+        if (ed.Rich is { } rich)
+        {
+            rich.Reset(value.Length);
+            NoteFormats(ed.Line, 0, value.Length, reshape: true);
+        }
         Placed(ref ed, value.Length, value.Length);
         var signal = ed.Value;
         int placeholder = ed.Placeholder;
@@ -203,10 +209,16 @@ internal sealed partial class UiStore
         if (signal != null && !signal.Peek().AsSpan().SequenceEqual(value)) signal.Set(value.ToString());
     }
 
-    /// <summary>Replace [start, end) of the line's characters with <paramref name="insert"/>, and nothing else: no caret, history or listeners.</summary>
-    void SpliceLine(int line, int start, int end, ReadOnlySpan<char> insert)
+    /// <summary>
+    /// Replace [start, end) of the line's characters with <paramref name="insert"/>, and nothing else: no caret,
+    /// history or listeners. In rich text the new characters take the formats of <paramref name="spans"/>, or
+    /// with none, the format typing there takes.
+    /// </summary>
+    void SpliceLine(int line, int start, int end, ReadOnlySpan<char> insert, ReadOnlySpan<FormatSpan> spans = default)
     {
         var chars = LineChars(line);
+        var rich = RichOfLine(line);
+        var typed = rich != null && spans.IsEmpty ? new FormatSpan(insert.Length, rich.InsertFormat(chars, start, end)) : default;
         int length = start + insert.Length + (chars.Length - end);
         int at = _scratchLength;
         ScratchReserve(length);
@@ -217,21 +229,40 @@ internal sealed partial class UiStore
         _scratchLength += length;
         try { SetTextOf(line, composed); }
         finally { _scratchLength = at; }
+        if (rich != null)
+        {
+            rich.Replace(start, end, spans.IsEmpty ? new ReadOnlySpan<FormatSpan>(in typed) : spans);
+            // The same characters in new formats leave the text as it was: shaping must still hear of them.
+            NoteFormats(line, start, start + insert.Length, reshape: true);
+        }
     }
 
     /// <summary>Replace [start, end) of the editor's text with <paramref name="insert"/>, recorded for undo, leaving the caret after it.</summary>
-    void Replace(int box, int start, int end, ReadOnlySpan<char> insert, EditKind kind)
+    void Replace(int box, int start, int end, ReadOnlySpan<char> insert, EditKind kind, ReadOnlySpan<FormatSpan> spans = default)
     {
         ref var ed = ref EditorRef(box);
-        (ed.History ??= new UndoHistory()).Record(start, LineChars(ed.Line)[start..end], insert, ed.Caret, ed.Anchor, kind);
-        SpliceLine(ed.Line, start, end, insert);
+        var history = ed.History ??= new UndoHistory();
+        var chars = LineChars(ed.Line);
+        if (ed.Rich is not { } rich) history.Record(start, chars[start..end], insert, ed.Caret, ed.Anchor, kind);
+        else
+        {
+            int before = rich.Spans(start, end, ref rich.Before);
+            if (spans.IsEmpty && !insert.IsEmpty)
+            {
+                rich.After[0] = new FormatSpan(insert.Length, rich.InsertFormat(chars, start, end));
+                spans = rich.After.AsSpan(0, 1);
+            }
+            history.Record(start, chars[start..end], insert, ed.Caret, ed.Anchor, kind, rich.Before.AsSpan(0, before), spans);
+        }
+        SpliceLine(ed.Line, start, end, insert, spans);
         Placed(ref ed, start + insert.Length, start + insert.Length);
         Edited(box);
     }
 
     /// <summary>The caret and anchor moved somewhere new: forget the column kept for moving up and down, and show the caret.</summary>
-    static void Placed(ref EditorState ed, int caret, int anchor, bool upstream = false)
+    void Placed(ref EditorState ed, int caret, int anchor, bool upstream = false)
     {
+        ForgetTyping(ref ed);
         ed.Caret = caret;
         ed.Anchor = anchor;
         ed.Upstream = upstream;
@@ -262,6 +293,7 @@ internal sealed partial class UiStore
     {
         ref var ed = ref EditorRef(box);
         ed.History?.Close();
+        ForgetTyping(ref ed);
         ed.Caret = to;
         if (!extend) ed.Anchor = to;
         ed.Upstream = upstream;
@@ -360,6 +392,7 @@ internal sealed partial class UiStore
                 return true;
             case Key.A:
                 ed.History?.Close();
+                ForgetTyping(ref ed);
                 ed.Anchor = 0;
                 ed.Caret = text.Length;
                 ed.Upstream = false;
@@ -367,17 +400,26 @@ internal sealed partial class UiStore
                 InvalidatePaint(box);
                 return true;
             case Key.C:
-                if (lo != hi) clipboard.SetText(text[lo..hi].ToString());
+                if (lo != hi) Copy(box, lo, hi, clipboard);
                 return true;
             case Key.X:
                 if (lo != hi)
                 {
-                    clipboard.SetText(text[lo..hi].ToString());
+                    Copy(box, lo, hi, clipboard);
                     Replace(box, lo, hi, default, EditKind.Other);
                 }
                 return true;
             case Key.V:
-                if (clipboard.GetText() is { Length: > 0 } pasted) Insert(box, pasted, EditKind.Other);
+                if (clipboard.GetText() is { Length: > 0 } pasted) Insert(box, pasted, EditKind.Other, PastedFormats(box, pasted));
+                return true;
+            case Key.B when ed.Rich != null:
+                ToggleFormat(box, FormatFlags.Bold);
+                return true;
+            case Key.I when ed.Rich != null:
+                ToggleFormat(box, FormatFlags.Italic);
+                return true;
+            case Key.U when ed.Rich != null:
+                ToggleFormat(box, FormatFlags.Underline);
                 return true;
             case Key.Z:
                 if (shift) Redo(box); else Undo(box);
@@ -393,7 +435,7 @@ internal sealed partial class UiStore
     /// Type text over the selection. A field is one line: line breaks and tabs become spaces. A text area
     /// keeps tabs and makes every line break a line feed. Other control characters are dropped.
     /// </summary>
-    internal void Insert(int box, ReadOnlySpan<char> s, EditKind kind = EditKind.Typing)
+    internal void Insert(int box, ReadOnlySpan<char> s, EditKind kind = EditKind.Typing, ReadOnlySpan<FormatSpan> spans = default)
     {
         bool multi = EditorRef(box).Multiline;
         int at = _scratchLength;
@@ -413,7 +455,8 @@ internal sealed partial class UiStore
         try
         {
             ref var ed = ref EditorRef(box);
-            Replace(box, ed.SelectionStart, ed.SelectionEnd, _scratch.AsSpan(at, n), kind);
+            // Formats fit the text only if nothing was taken out of it.
+            Replace(box, ed.SelectionStart, ed.SelectionEnd, _scratch.AsSpan(at, n), kind, n == s.Length ? spans : default);
         }
         finally { _scratchLength = at; }
     }
@@ -436,12 +479,20 @@ internal sealed partial class UiStore
         ref var ed = ref EditorRef(box);
         if (ed.History is not { CanUndo: true } history) return;
         var e = history.Undo();
+        if (e.FormatOnly)
+        {
+            int count = history.CopyRemovedSpans(e, ref ed.Rich!.Before);
+            Reformat(box, e, ed.Rich.Before.AsSpan(0, count));
+            return;
+        }
+        var rich = ed.Rich;
+        int spans = rich != null ? history.CopyRemovedSpans(e, ref rich.Before) : 0;
         int at = _scratchLength;
         ScratchReserve(e.Removed);
         var removed = _scratch.AsSpan(at, e.Removed);
         history.CopyRemoved(e, removed);
         _scratchLength += e.Removed;
-        try { SpliceLine(ed.Line, e.Start, e.Start + e.Inserted, removed); }
+        try { SpliceLine(ed.Line, e.Start, e.Start + e.Inserted, removed, rich != null ? rich.Before.AsSpan(0, spans) : default); }
         finally { _scratchLength = at; }
         int length = Runs[Tree.Payload(ed.Line)].Length;
         Placed(ref ed, Math.Min(e.CaretBefore, length), Math.Min(e.AnchorBefore, length));
@@ -453,7 +504,12 @@ internal sealed partial class UiStore
         ref var ed = ref EditorRef(box);
         if (ed.History is not { CanRedo: true } history) return;
         var e = history.Redo();
-        SpliceLine(ed.Line, e.Start, e.Start + e.Removed, history.InsertedOf(e));
+        if (e.FormatOnly)
+        {
+            Reformat(box, e, history.InsertedSpansOf(e));
+            return;
+        }
+        SpliceLine(ed.Line, e.Start, e.Start + e.Removed, history.InsertedOf(e), history.InsertedSpansOf(e));
         Placed(ref ed, e.Start + e.Inserted, e.Start + e.Inserted);
         Edited(box);
     }
@@ -589,7 +645,8 @@ internal sealed partial class UiStore
         ref var ed = ref EditorRef(box);
         if (!ed.Multiline) return false;
         ref var run = ref EditorRun(ed.Line);
-        float content = Math.Max(1, run.LineCount) * run.LineHeight;
+        TextLine single = default;
+        float content = Paragraph(ref run, ref single).Height(run.LineHeight);
         float max = MathF.Max(0, content - VisibleHeight(box));
         float y = Math.Clamp(ed.ScrollY - delta.Y, 0, max);
         if (y == ed.ScrollY) return false;
@@ -706,8 +763,7 @@ internal sealed partial class UiStore
         ref var run = ref EditorRun(lineNode);
         TextLine single = default;
         var view = Paragraph(ref run, ref single);
-        int i = run.LineHeight > 0 ? Math.Clamp((int)MathF.Floor(y / run.LineHeight), 0, view.Lines.Length - 1) : 0;
-        if (!ed.Multiline) i = 0;
+        int i = ed.Multiline ? view.LineAt(y, run.LineHeight) : 0;
         var line = view.Lines[i];
         float local = x - (ed.Multiline ? TextLayout.AlignOffset(line, run.WrapWidth, TextAlign.Start, run.BaseLevel) : 0);
         int index = TextLayout.HitTest(view.Text, view.Glyphs, run.Width, line, run.BaseLevel, local);
@@ -728,10 +784,10 @@ internal sealed partial class UiStore
         var view = Paragraph(ref run, ref single);
         int li = CaretLine(view.Lines, ed.Caret, ed.Upstream);
         var line = view.Lines[li];
-        float lineHeight = run.LineHeight;
+        float lineHeight = view.LineHeightOf(li, run.LineHeight);
         float caretX = (ed.Multiline ? TextLayout.AlignOffset(line, run.WrapWidth, TextAlign.Start, run.BaseLevel) : 0)
             + TextLayout.CaretX(view.Text, view.Glyphs, run.Width, line, run.BaseLevel, ed.Caret);
-        float caretY = li * lineHeight;
+        float caretY = view.LineTop(li, run.LineHeight);
         if (ed.Multiline)
         {
             float scroll = ed.ScrollY;
@@ -740,7 +796,7 @@ internal sealed partial class UiStore
                 if (caretY + lineHeight - scroll > visibleHeight) scroll = caretY + lineHeight - visibleHeight;
                 if (caretY - scroll < 0) scroll = caretY;
             }
-            ed.ScrollY = Math.Clamp(scroll, 0, MathF.Max(0, view.Lines.Length * lineHeight - visibleHeight));
+            ed.ScrollY = Math.Clamp(scroll, 0, MathF.Max(0, view.Height(run.LineHeight) - visibleHeight));
             ed.ScrollX = 0;
         }
         else

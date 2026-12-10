@@ -29,9 +29,10 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         "grid recolor 1 cell", "grid recolor 1%", "grid recolor all",
         "field type", "field caret", "field drag", "field blink",
         "area type", "area undo", "area compose", "area lines", "area scroll",
+        "rich type", "rich undo", "rich format", "rich colour",
         "text rewrap", "text select",
         "animate colors", "animate widths", "timer text", "frame callback",
-        "draw fade", "draw spin", "draw scrollbars", "draw glide", "draw fling", "draw images", "draw svg",
+        "draw fade", "draw spin", "draw scrollbars", "draw glide", "draw fling", "draw images", "draw svg", "draw colour glyphs", "draw subpixel text",
         "draw gif kept", "draw gif streamed",
         "layout virtual", "layout virtual heights", "layout virtual sideways", "layout grid", "layout grid areas", "layout wrap",
         "services hover styles", "services actions", "services drag", "services theme",
@@ -40,13 +41,17 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
 
     [Theory, MemberData(nameof(SteadyFrames))]
     public void Steady_frames_allocate_nothing_cpu(string scenario) =>
-        AssertZero(scenario, new CpuHost(TextSystem.CreateDefault()));
+        AssertZero(scenario, new CpuHost(TextFor(scenario)));
+
+    /// <summary>The text system a scenario draws with: subpixel text for the one about it, else the platform's.</summary>
+    static TextSystem TextFor(string scenario) =>
+        scenario.Contains("subpixel") ? new TextSystem(subpixel: SubpixelOrder.Rgb) : TextSystem.CreateDefault();
 
     [Theory, MemberData(nameof(SteadyFrames))]
     public void Steady_frames_allocate_nothing_gpu(string scenario)
     {
         if (gpu.Gpu == null) Assert.Skip($"No GPU adapter: {gpu.Error}");
-        using var host = new HeadlessHost(gpu.Gpu, TextSystem.CreateDefault(), new Size(1280, 800), 2f);
+        using var host = new HeadlessHost(gpu.Gpu, TextFor(scenario), new Size(1280, 800), 2f);
         AssertZero(scenario, host);
     }
 
@@ -557,6 +562,37 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         var blue = Rgba.Hex(0x4C8DFF);
         switch (name)
         {
+            case "draw subpixel text":
+            {
+                // Subpixel text (three coverages a texel, three passes on the GPU) repainted as its colour alternates,
+                // and turned a little each frame by a live transform (grey there).
+                var colour = new Signal<Rgba>(new Rgba(0, 0, 0, 1));
+                var turn = new Signal<Transform>(Transform.Identity);
+                var window = SignalWindow.Mount(host, () => Iodine.Signals.UI.Div().SizeFull().Bg(Rgba.White).Children(
+                    Iodine.Signals.UI.Text("Subpixel text, drawn per colour channel: 0123456789").TextSize(13).TextColor(() => colour.Value),
+                    Iodine.Signals.UI.Div().W(300).Transform(() => turn.Value).Child(Iodine.Signals.UI.Text("Turned text, in grey").TextSize(13))));
+                app = window;
+                window.Draw();
+                return i =>
+                {
+                    colour.Value = (i & 1) == 0 ? new Rgba(0.1f, 0.1f, 0.1f, 1) : new Rgba(0, 0, 0, 1);
+                    turn.Value = Transform.Rotate(i % 8);
+                    window.Draw();
+                };
+            }
+            case "draw colour glyphs":
+            {
+                // COLRv1 and COLRv0 glyphs (gradients, composites, glyphs in the text colour) whose text colour
+                // alternates between two colours and two alphas: each frame repaints from cached tiles.
+                var family = host.Text.Fonts.AddFile(TestColorFont.Path, "Iodine Test Color");
+                Rgba[] colours = [new Rgba(0, 0, 0, 1), new Rgba(1, 1, 1, 0.5f), new Rgba(1, 1, 1, 1), new Rgba(0, 0, 0, 0.5f)];
+                var colour = new Signal<Rgba>(colours[0]);
+                var window = SignalWindow.Mount(host, () => Iodine.Signals.UI.Div().SizeFull().Child(
+                    Iodine.Signals.UI.Text("ABCDEFGHIJ ABCDEFGHIJ").Font(family).TextSize(32).TextColor(() => colour.Value)));
+                app = window;
+                window.Draw();
+                return i => { colour.Value = colours[i & 3]; window.Draw(); };
+            }
             case "draw fade":
             {
                 var opacity = new Animated<float>[100];
@@ -850,6 +886,65 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             };
         }
 
+        if (name.StartsWith("rich"))
+        {
+            // A rich text area: paragraphs with bold, italic, a heading size and a colour, the caret mid-paragraph.
+            const string doc = "Notes on the engine\nThe Analytical Engine weaves algebraic patterns just as the Jacquard loom weaves flowers and leaves.\n"
+                + "It might act upon other things besides number, were objects found whose mutual relations could be expressed.\n"
+                + "مرحبا 你好 😀 and a tail of words long enough to wrap onto several lines in a narrow area.";
+            Node area = default;
+            var window = SignalWindow.Mount(host, () => Iodine.Signals.UI.Div().SizeFull().P(20)
+                .Child(area = Iodine.Signals.UI.RichTextArea(doc, rows: 12).W(360)));
+            app = window;
+            area.Focus();
+            area.Formatting.SetText(doc, [
+                new FormatRun(0, 19, new TextFormat(FormatFlags.Bold, 24)),
+                new FormatRun(24, 10, new TextFormat(FormatFlags.Italic)),
+                new FormatRun(40, 8, new TextFormat(FormatFlags.Underline, Color: new Rgba(0.8f, 0.1f, 0.1f, 1))),
+                new FormatRun(130, 30, new TextFormat(Size: 18)),
+            ]);
+            window.Draw();
+            area.Select(52, 62);
+            area.Formatting.Toggle(FormatFlags.Bold);
+            Assert.True(area.Formatting.At(55).Has(FormatFlags.Bold));   // the commands reach the text, so a zero below means something
+            area.Formatting.Toggle(FormatFlags.Bold);
+            Assert.False(area.Formatting.At(55).Has(FormatFlags.Bold));
+            Assert.Equal(24, area.Formatting.At(3).Size);
+            area.Select(60, 60);
+            window.Draw();
+            var red = new Rgba(0.9f, 0.1f, 0.1f, 1);
+            var blue = new Rgba(0.1f, 0.1f, 0.9f, 1);
+            return name switch
+            {
+                // A character typed then erased mid-paragraph: its formats spliced, one paragraph reshaped.
+                "rich type" => i =>
+                {
+                    window.Dispatch(i % 2 == 0 ? new TextInputEvent(new System.Text.Rune('x')) : new KeyDownEvent(Key.Backspace));
+                    window.Draw();
+                },
+                "rich undo" => RichPrime(window, i =>
+                {
+                    window.Dispatch(new KeyDownEvent(Key.Z, i % 2 == 0 ? ModifierKeys.Primary : ModifierKeys.Primary | Modifiers.Shift));
+                    window.Draw();
+                }),
+                // Bold on a selected word and off again: a format step each, the paragraph reshaped.
+                "rich format" => i =>
+                {
+                    area.Select(52, 62);
+                    window.Dispatch(new KeyDownEvent(Key.B, ModifierKeys.Primary));
+                    window.Draw();
+                },
+                // A colour on the selection: painted again, not shaped.
+                "rich colour" => i =>
+                {
+                    area.Select(52, 62);
+                    area.Formatting.SetColor(i % 2 == 0 ? red : blue);
+                    window.Draw();
+                },
+                _ => throw new ArgumentException(name),
+            };
+        }
+
         if (name.StartsWith("text"))
         {
             const string paragraph = "Wrapped text keeps its glyphs, and breaking it into lines again for a new width "
@@ -999,6 +1094,13 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     {
         form.Dispatch(new TextInputEvent(new System.Text.Rune('x')));
         form.Draw();
+        return frame;
+    }
+
+    static Action<int> RichPrime(SignalWindow window, Action<int> frame)
+    {
+        window.Dispatch(new TextInputEvent(new System.Text.Rune('x')));
+        window.Draw();
         return frame;
     }
 

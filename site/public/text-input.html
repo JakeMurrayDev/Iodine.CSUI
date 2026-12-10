@@ -104,6 +104,10 @@
 
 <p>Characters the font cannot draw fall back to a font that can, so emoji and other scripts appear without setting anything. On macOS the system picks that font; on Windows and Linux a list of common fonts is tried. Right-to-left and mixed-direction text is reordered line by line, and line breaking, grapheme clusters and bidirectional order follow the Unicode rules.</p>
 
+<p>Colour fonts draw in colour on every platform: bitmap emoji, layered (COLR version 0) glyphs, and COLR version 1 glyphs with their gradients, clips and blend modes. Parts a colour glyph paints in the text colour follow the text's colour.</p>
+
+<p>On Windows with ClearType on, text is drawn with LCD sub-pixel antialiasing, in the stripe order the system reports. macOS draws greyscale text, as the system does, and Linux does too unless <code>IODINE_SUBPIXEL</code> is <code>rgb</code> or <code>bgr</code>. Text that is turned or skewed, or over a translucent window, is always greyscale.</p>
+
 <h3 id="wrapping-and-truncating">Wrapping and truncating<a class="anchor" href="#wrapping-and-truncating"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
 
 <p>Text wraps at the width of its box, between words, and a word longer than the line breaks between characters. Three methods limit it:</p>
@@ -155,6 +159,41 @@
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp">field.<span class="f">Select</span>(<span class="n">0</span>, field.<span class="m">Text</span>.<span class="m">Length</span>);        <span class="c">// select everything</span>
 <span class="k">var</span> (anchor, caret) = field.<span class="m">Selection</span>;     <span class="c">// UTF-16 offsets; equal when nothing is selected</span>
 <span class="t">Console</span>.<span class="f">WriteLine</span>(<span class="s">$"</span><span class="si">{</span>anchor<span class="si">}</span><span class="s">..</span><span class="si">{</span>caret<span class="si">}</span><span class="s">"</span>);</code></pre></div>
+
+<h3 id="rich-text">Rich text<a class="anchor" href="#rich-text"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p><code>RichTextArea</code> is a text area whose text carries formats: bold, italic, underline, strikethrough, a colour, a size and a font family, on any stretch of it. <code>node.Formatting</code> sets them. A command acts on the selection; with nothing selected, it sets the format of what is typed next. <kbd>⌘B</kbd>, <kbd>⌘I</kbd> and <kbd>⌘U</kbd> (<kbd>Ctrl</kbd> elsewhere) toggle bold, italic and underline.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> doc = <span class="f">RichTextArea</span>(rows: <span class="n">12</span>).<span class="f">W</span>(<span class="n">520</span>);
+doc.<span class="m">Formatting</span>.<span class="f">SetText</span>(<span class="s">"Notes\nPlain, then bold."</span>, [
+    <span class="k">new</span> <span class="t">FormatRun</span>(<span class="n">0</span>, <span class="n">5</span>, <span class="k">new</span> <span class="t">TextFormat</span>(<span class="t">FormatFlags</span>.<span class="m">Bold</span>, Size: <span class="n">24</span>)),
+    <span class="k">new</span> <span class="t">FormatRun</span>(<span class="n">18</span>, <span class="n">4</span>, <span class="k">new</span> <span class="t">TextFormat</span>(<span class="t">FormatFlags</span>.<span class="m">Bold</span>))]);
+
+<span class="c">// A press on the toolbar takes focus from the area, which keeps its selection:</span>
+<span class="c">// format it, then give focus back.</span>
+<span class="t">Node</span> <span class="f">Command</span>(<span class="k">string</span> label, <span class="t">Action</span>&lt;<span class="t">TextFormatting</span>&gt; apply) =&gt;
+    <span class="f">Button</span>(label, () =&gt; { <span class="f">apply</span>(doc.<span class="m">Formatting</span>); doc.<span class="f">Focus</span>(); });
+
+<span class="k">var</span> toolbar = <span class="f">Div</span>().<span class="f">Flex</span>().<span class="f">Gap</span>(<span class="n">6</span>).<span class="f">Children</span>(
+    <span class="f">Command</span>(<span class="s">"B"</span>, f =&gt; f.<span class="f">Toggle</span>(<span class="t">FormatFlags</span>.<span class="m">Bold</span>)),          <span class="c">// the selection, or what is typed next</span>
+    <span class="f">Command</span>(<span class="s">"I"</span>, f =&gt; f.<span class="f">Toggle</span>(<span class="t">FormatFlags</span>.<span class="m">Italic</span>)),
+    <span class="f">Command</span>(<span class="s">"Red"</span>, f =&gt; f.<span class="f">SetColor</span>(<span class="t">Rgba</span>.<span class="f">Hex</span>(<span class="n">0xC0392B</span>))),
+    <span class="f">Command</span>(<span class="s">"Plain"</span>, f =&gt; f.<span class="f">Clear</span>()));</code></pre></div>
+
+<ul>
+  <li><strong>Formats are differences.</strong> A <code>TextFormat</code> holds only what a stretch changes from the area's text style. Text with none follows the area's style and theme, as plain text does.</li>
+  <li><strong>Typing</strong> takes the format of the character before the caret, or at the start of a paragraph of its first character. Typing over a selection takes the format of its first character.</li>
+  <li><strong>Undo</strong> covers formats: a command is one step, and undoing a deletion puts its formats back too.</li>
+  <li><strong>Copy and paste</strong> keep formats within the app. Text from other apps comes in plain.</li>
+  <li><strong>Lines</strong> are as tall as the largest text on them needs, and the caret, clicks and selections follow each line's height.</li>
+</ul>
+
+<p><code>Formatting.Runs</code> lists the stretches whose format differs from the area's own, to save the document, and <code>Formatting.SetText</code> loads text with its runs:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">foreach</span> (<span class="k">var</span> run <span class="k">in</span> doc.<span class="m">Formatting</span>.<span class="m">Runs</span>)      <span class="c">// stretches whose format differs from the area's own</span>
+    <span class="f">save</span>(run.<span class="m">Start</span>, run.<span class="m">Length</span>, run.<span class="m">Format</span>);</code></pre></div>
+
+<p>Typing in a rich text area allocates nothing, as in a plain one. The formats are two arrays beside the characters, and a change of font or size reshapes only the paragraphs it touches; a colour or a line only repaints.</p>
 
 <h2 id="focus-and-keys">Focus and keys<a class="anchor" href="#focus-and-keys"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
@@ -336,6 +375,7 @@
       <li class="sub"><a href="#without-a-string-per-keystroke">Without a string per keystroke</a></li>
       <li class="sub"><a href="#colours">Colours</a></li>
       <li class="sub"><a href="#selection">Selection</a></li>
+      <li class="sub"><a href="#rich-text">Rich text</a></li>
       <li><a href="#focus-and-keys">Focus and keys</a></li>
       <li class="sub"><a href="#your-own-focusable-nodes">Your own focusable nodes</a></li>
       <li><a href="#actions-and-keymaps">Actions and keymaps</a></li>

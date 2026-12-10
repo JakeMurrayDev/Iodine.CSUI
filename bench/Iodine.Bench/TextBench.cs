@@ -83,6 +83,32 @@ static class TextBench
         Paint();
         Add($"paint the paragraph wrapped at 300 px ({glyphs.Length} glyphs, @2x)", Micro.Time(Paint, 2000), glyphs.Length, "µs/glyph");
 
+        // A colour glyph seen for the first time: its COLRv1 paint graph painted on the CPU into a 32 px tile, over
+        // the test font's ten (fills, gradients, a composite, a transform, a clip). Then an outline glyph of the
+        // interface font, rasterized to coverage, for comparison.
+        var colr = text.Fonts.AddFile(Iodine.Tests.TestColorFont.Path, "Iodine Test Color");
+        var colrFont = text.Fonts.Slots[text.Fonts.Resolve(colr, FontWeight.Normal, false, 32)];
+        var colrGlyphs = new uint[10];
+        int colrCount = 0;
+        foreach (char ch in "ABCDEFGIJ")
+            if (Typography.HB.FontGetNominalGlyph(colrFont.Font, ch, out uint g) != 0) colrGlyphs[colrCount++] = g;
+        var raster = new GlyphRasterizer();
+        var painter = new ColorPainter(raster);
+        var tile = new byte[64 * 64 * 4];
+        next = 0;
+        Add($"paint a COLRv1 glyph at 32 px, first sight ({colrCount} kinds)", Micro.Time(() =>
+        {
+            painter.Paint(colrFont, colrGlyphs[next++ % colrCount], 32, 0xFF000000, out _, out _, out int w, out int h, out _);
+            painter.CopyTo(tile.AsSpan(0, w * h * 4));
+        }, 5000), 0, "");
+        var ui = text.Fonts.Slots[text.Fonts.Resolve(FontFamily.SystemUI, FontWeight.Normal, false, 32)];
+        Typography.HB.FontGetNominalGlyph(ui.Font, 'g', out uint outline);
+        Add("  for comparison: rasterize an outline glyph at 32 px", Micro.Time(() =>
+        {
+            raster.Collect(ui.Font, outline, ui.Scale(32), 0);
+            raster.Fill(tile, raster.Left, raster.Top, raster.Width, raster.Height);
+        }, 5000), 0, "");
+
         // Editing: a keystroke in a long text area reshapes only its paragraph, then lays out and paints the frame.
         var host = new Micro.CpuHost(text);
         var doc = string.Join("\n", Enumerable.Range(0, 200).Select(i => Lorem[(i * 37 % 300)..]));
@@ -130,6 +156,63 @@ static class TextBench
         Add("an input method's text in progress changes, frame included", Micro.Time(Compose, 2000), 0, "");
         window.Dispatch(new CompositionEvent(""));
         window.Dispose();
+
+        // Rich text: the same document, its paragraphs opening in bold, every fifth one with a run at a larger
+        // size, and an italic and a coloured stretch in each.
+        var runs = new List<FormatRun>();
+        for (int i = 0, para = 0; i < doc.Length; para++)
+        {
+            int end = doc.IndexOf('\n', i);
+            if (end < 0) end = doc.Length;
+            int len = end - i;
+            runs.Add(new FormatRun(i, Math.Min(6, len), new TextFormat(FormatFlags.Bold, para % 5 == 0 ? 20 : 0)));
+            if (len > 40) runs.Add(new FormatRun(i + 12, 10, new TextFormat(FormatFlags.Italic)));
+            if (len > 60) runs.Add(new FormatRun(i + 30, 12, new TextFormat(Color: new Rgba(0.8f, 0.1f, 0.1f, 1))));
+            i = end + 1;
+        }
+        Node rich = default;
+        var richWindow = SignalWindow.Mount(host, () => Iodine.Signals.UI.Div().SizeFull().P(20)
+            .Child(rich = Iodine.Signals.UI.RichTextArea(rows: 30).W(600)));
+        rich.Focus();
+        rich.Formatting.SetText(doc, runs.ToArray());
+        richWindow.Draw();
+        int runCount = 0;
+        foreach (var _ in rich.Formatting.Runs) runCount++;
+        for (int k = 0; k < 400; k++) richWindow.Dispatch(new KeyDownEvent(Key.Up));   // into the middle
+        richWindow.Draw();
+        void RichKeystroke()
+        {
+            richWindow.Dispatch((toggle++ & 1) == 0 ? new TextInputEvent(new System.Text.Rune('x')) : new KeyDownEvent(Key.Backspace));
+            richWindow.Draw();
+        }
+        Add($"keystroke in the same text area with formats ({runCount:N0} runs), frame included", Micro.Time(RichKeystroke, 2000), 0, "");
+        var (caret, _) = rich.Selection;
+        void RichBold()
+        {
+            rich.Select(caret - 8, caret);
+            richWindow.Dispatch(new KeyDownEvent(Key.B, ModifierKeys.Primary));
+            richWindow.Draw();
+        }
+        Add("bold on a selected word, then off, frame included", Micro.Time(RichBold, 2000), 0, "");
+        void RichColour()
+        {
+            rich.Select(caret - 8, caret);
+            rich.Formatting.SetColor((toggle++ & 1) == 0 ? new Rgba(0.1f, 0.5f, 0.1f, 1) : null);
+            richWindow.Draw();
+        }
+        Add("a colour on a selected word, then none, frame included", Micro.Time(RichColour, 2000), 0, "");
+        var fontRuns = new FontRun[runs.Count * 2 + 1];
+        int fr = 0, at = 0;
+        foreach (var r in runs)
+        {
+            if (r.Start > at) fontRuns[fr++] = new FontRun(r.Start, font, 14);
+            var weight = r.Format.Has(FormatFlags.Bold) ? FontWeight.Bold : FontWeight.Normal;
+            fontRuns[fr++] = new FontRun(r.Start + r.Length, font with { Weight = weight, Italic = r.Format.Has(FormatFlags.Italic) }, r.Format.Size > 0 ? r.Format.Size : 14);
+            at = r.Start + r.Length;
+        }
+        fontRuns[fr++] = new FontRun(doc.Length, font, 14);
+        Add($"  for comparison: shaping all of it in its {fr:N0} font runs", Micro.Time(() => shaper.Shape(doc, fontRuns.AsSpan(0, fr)), 200, warmup: 5), 0, "");
+        richWindow.Dispose();
 
         Node field = default;
         var longLine = string.Concat(Enumerable.Repeat("a single long line in a text field ", 15));

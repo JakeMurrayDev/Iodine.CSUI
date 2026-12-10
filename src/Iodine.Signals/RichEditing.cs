@@ -1,0 +1,195 @@
+using Iodine.Typography;
+using System.Runtime.CompilerServices;
+
+namespace Iodine.Signals;
+
+/// <summary>
+/// Rich text areas: a text area whose line keeps formats (<see cref="RichText"/>) beside its characters.
+/// Editing goes through the plain editor's code; the places that change characters carry formats along, and
+/// shaping, wrapping and painting read them through the line's <see cref="TextRun.Rich"/>.
+/// </summary>
+internal sealed partial class UiStore
+{
+    RichText?[] _richTexts = new RichText?[4];
+
+    // What a rich text area last copied: the text, and its formats as values (another area numbers formats its own way).
+    string? _copiedText;
+    FormatRun[] _copiedRuns = [];
+    int _copiedRunCount;
+
+    internal Node NewRichTextArea(ReadOnlySpan<char> text, string? placeholder, TextFieldColors? colors, int rows)
+    {
+        var area = NewTextArea(text, placeholder, colors, rows);
+        ref var ed = ref EditorRef(area.Id);
+        var rich = new RichText(text.Length);
+        ed.Rich = rich;
+        int slot = Array.IndexOf(_richTexts, null);
+        if (slot < 0)
+        {
+            slot = _richTexts.Length;
+            Array.Resize(ref _richTexts, slot * 2);
+        }
+        _richTexts[slot] = rich;
+        ref var run = ref Runs[Tree.Payload(ed.Line)];
+        run.Rich = slot + 1;
+        run.GlyphCount = -1;   // shape it as rich text
+        return area;
+    }
+
+    RichText? RichOfLine(int line)
+    {
+        int r = Runs[Tree.Payload(line)].Rich;
+        return r != 0 ? _richTexts[r - 1] : null;
+    }
+
+    ref EditorState RichEditor(Node editor, out RichText rich)
+    {
+        ref var ed = ref EditorRef(Check(editor));
+        if (Unsafe.IsNullRef(ref ed) || ed.Rich == null) throw new InvalidOperationException("Not a rich text area.");
+        rich = ed.Rich;
+        return ref ed;
+    }
+
+    internal RichText RichOf(Node editor)
+    {
+        RichEditor(editor, out var rich);
+        return rich;
+    }
+
+    /// <summary>The caret moved: a format chosen for typing at the old place is dropped.</summary>
+    void ForgetTyping(ref EditorState ed)
+    {
+        if (ed.Rich is not { Typing: >= 0 } rich) return;
+        rich.Typing = -1;
+        rich.BoxesStale = true;
+        Tree.MarkDirty(ed.Line);   // an empty line was as tall as that format
+    }
+
+    /// <summary>
+    /// Formats of [start, end) changed. A change that shapes differently (font, weight, slant, size) reshapes
+    /// the paragraphs it touches and lays out again; colours and lines over the text only repaint.
+    /// </summary>
+    void NoteFormats(int line, int start, int end, bool reshape)
+    {
+        ref var run = ref Runs[Tree.Payload(line)];
+        if (run.Rich != 0) _richTexts[run.Rich - 1]!.BoxesStale = true;
+        if (!reshape) return;
+        if (run.GlyphCount >= 0) NoteEdit(ref run, start, end, end);
+        Tree.MarkDirty(line);
+    }
+
+    /// <summary>Undo or redo a step that changed only formats: put <paramref name="spans"/> back, and select what it changed.</summary>
+    void Reformat(int box, in TextEdit e, ReadOnlySpan<FormatSpan> spans)
+    {
+        ref var ed = ref EditorRef(box);
+        ed.Rich!.Replace(e.Start, e.Start + e.Removed, spans);
+        NoteFormats(ed.Line, e.Start, e.Start + e.Removed, reshape: true);
+        Placed(ref ed, e.CaretBefore, e.AnchorBefore);
+        InvalidatePaint(box);
+    }
+
+    /// <summary>Copy [lo, hi) of an editor's text; from a rich text area, remember its formats for a paste.</summary>
+    void Copy(int box, int lo, int hi, IClipboard clipboard)
+    {
+        ref var ed = ref EditorRef(box);
+        string copied = LineChars(ed.Line)[lo..hi].ToString();
+        clipboard.SetText(copied);
+        if (ed.Rich is not { } rich) return;
+        int n = rich.Spans(lo, hi, ref rich.Before);
+        if (_copiedRuns.Length < n) _copiedRuns = new FormatRun[Math.Max(n, _copiedRuns.Length * 2)];
+        for (int i = 0, at = 0; i < n; i++)
+        {
+            var s = rich.Before[i];
+            _copiedRuns[i] = new FormatRun(at, s.Length, rich.FormatOf(s.Format));
+            at += s.Length;
+        }
+        _copiedRunCount = n;
+        _copiedText = copied;
+    }
+
+    /// <summary>Formats for pasting <paramref name="pasted"/> into a rich text area: those it was copied with, if a rich text area here copied it.</summary>
+    ReadOnlySpan<FormatSpan> PastedFormats(int box, string pasted)
+    {
+        if (EditorRef(box).Rich is not { } rich || _copiedText == null || !pasted.AsSpan().SequenceEqual(_copiedText)) return default;
+        if (rich.After.Length < _copiedRunCount) rich.After = new FormatSpan[_copiedRunCount];
+        for (int i = 0; i < _copiedRunCount; i++)
+            rich.After[i] = new FormatSpan(_copiedRuns[i].Length, rich.Number(_copiedRuns[i].Format));
+        return rich.After.AsSpan(0, _copiedRunCount);
+    }
+
+    void ToggleFormat(int box, FormatFlags flags)
+    {
+        var editor = NodeOf(box);
+        ApplyFormat(editor, SelectionHasFormat(editor, flags) ? new FormatChange(Clear: flags) : new FormatChange(Set: flags));
+    }
+
+    /// <summary>
+    /// Change the formats of the selection, as one undo step; with nothing selected, change the format the
+    /// next typed text takes.
+    /// </summary>
+    internal void ApplyFormat(Node editor, in FormatChange change)
+    {
+        int box = Check(editor);
+        ref var ed = ref RichEditor(editor, out var rich);
+        if (ed.Composing)
+        {
+            CommitComposition(box);
+            ed = ref EditorRef(box);
+        }
+        int lo = ed.SelectionStart, hi = ed.SelectionEnd;
+        if (lo == hi)
+        {
+            rich.Typing = rich.Number(change.Apply(rich.FormatOf(rich.InsertFormat(LineChars(ed.Line), lo, lo))));
+            NoteFormats(ed.Line, lo, lo, change.Reshapes);   // an empty line takes its height
+            InvalidatePaint(box);
+            return;
+        }
+        var (before, after) = rich.Apply(lo, hi, change);
+        if (before == 0) return;
+        ed.History ??= new UndoHistory();
+        ed.History.RecordFormat(lo, hi - lo, rich.Before.AsSpan(0, before), rich.After.AsSpan(0, after), ed.Caret, ed.Anchor);
+        NoteFormats(ed.Line, lo, hi, change.Reshapes);
+        InvalidatePaint(box);
+    }
+
+    internal bool SelectionHasFormat(Node editor, FormatFlags flags)
+    {
+        ref var ed = ref RichEditor(editor, out var rich);
+        int lo = ed.SelectionStart, hi = ed.SelectionEnd;
+        if (lo == hi) return rich.FormatOf(rich.InsertFormat(LineChars(ed.Line), lo, lo)).Has(flags);
+        for (int k = rich.RunAt(lo); k < rich.Count && rich.Starts[k] < hi; k++)
+            if (!rich.FormatOf(rich.Formats[k]).Has(flags)) return false;
+        return true;
+    }
+
+    internal TextFormat FormatAt(Node editor, int index)
+    {
+        RichEditor(editor, out var rich);
+        return rich.FormatOf(rich.FormatAt(Math.Clamp(index, 0, Math.Max(0, rich.Length - 1))));
+    }
+
+    internal TextFormat TypingFormat(Node editor)
+    {
+        ref var ed = ref RichEditor(editor, out var rich);
+        return rich.FormatOf(rich.InsertFormat(LineChars(ed.Line), ed.SelectionStart, ed.SelectionEnd));
+    }
+
+    internal void SetRichText(Node editor, ReadOnlySpan<char> text, ReadOnlySpan<FormatRun> runs)
+    {
+        int box = Check(editor);
+        RichEditor(editor, out var rich);
+        SetFieldText(box, text);
+        ref var ed = ref EditorRef(box);
+        ed.History?.Clear();
+        rich.Reset(text.Length);
+        foreach (var r in runs)
+        {
+            int start = Math.Clamp(r.Start, 0, text.Length), end = Math.Clamp(r.Start + r.Length, start, text.Length);
+            if (end == start) continue;
+            var span = new FormatSpan(end - start, rich.Number(r.Format));
+            rich.Replace(start, end, new ReadOnlySpan<FormatSpan>(in span));
+        }
+        NoteFormats(ed.Line, 0, text.Length, reshape: true);
+        InvalidatePaint(box);
+    }
+}

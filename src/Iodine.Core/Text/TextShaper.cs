@@ -9,6 +9,12 @@ public readonly record struct TextFont(FontFamily Family, FontWeight Weight = Fo
 }
 
 /// <summary>
+/// Part of a paragraph shaped in one font and size: the characters from the previous run's end up to
+/// <paramref name="End"/> (the last run takes the rest).
+/// </summary>
+public readonly record struct FontRun(int End, TextFont Font, float Size);
+
+/// <summary>
 /// A glyph of a shaped paragraph. Glyphs come in words (runs between line-break opportunities, all of one
 /// font, script and bidi level), words in logical order, and each word's glyphs in visual order (so an RTL
 /// word's glyphs run right to left through the text). <see cref="X"/> is the pen position in the paragraph
@@ -104,26 +110,8 @@ public sealed unsafe class TextShaper : IDisposable
         bool ascii = PrintableAscii(text, primaryFace, out bool letters, out bool plain);
         if (plain && PlainPath && direction != TextDirection.RightToLeft) return ShapePlain(text, primary, letters, size);
 
-        // Bidi levels, paragraph by paragraph (a paragraph ends after a paragraph separator).
-        byte baseLevel = 0;
         bool bidi = direction == TextDirection.RightToLeft || (!ascii && BidiResolver.NeedsResolving(text));
-        if (bidi)
-        {
-            int start = 0;
-            for (int i = 0; i < n; i++)
-            {
-                if (!IsParagraphSeparator(text[i]) || (text[i] == '\r' && i + 1 < n && text[i + 1] == '\n')) continue;
-                byte level = _bidi.Resolve(text[start..(i + 1)], direction, _levels.AsSpan(start));
-                if (start == 0) baseLevel = level;
-                start = i + 1;
-            }
-            if (start < n)
-            {
-                byte level = _bidi.Resolve(text[start..], direction, _levels.AsSpan(start));
-                if (start == 0) baseLevel = level;
-            }
-        }
-        else _levels.AsSpan(0, n).Clear();
+        byte baseLevel = Levels(text, direction, bidi);
 
         LineBreaker.Compute(text, _breaks);
         bool hardBreaks;
@@ -149,6 +137,84 @@ public sealed unsafe class TextShaper : IDisposable
             w = end;
         }
         return new ShapedParagraph(pen, primary, baseLevel, bidi, hardBreaks);
+    }
+
+    /// <summary>
+    /// Shape <paramref name="text"/> in several fonts and sizes into <see cref="Glyphs"/>: <paramref name="runs"/>
+    /// cover it in order. Each run's words are shaped in its font and size, and a word that runs on past a run's
+    /// end is shaped in parts, without kerning or ligatures across the join. A line still breaks only where the
+    /// text allows it: the parts of a word stay one word, except right-to-left ones, which are drawn as words
+    /// of their own and so may break between them. The paragraph's primary font is the first run's.
+    /// </summary>
+    public ShapedParagraph Shape(ReadOnlySpan<char> text, ReadOnlySpan<FontRun> runs, TextDirection direction = TextDirection.Auto)
+    {
+        if (runs.IsEmpty) throw new ArgumentException("At least one run is needed.", nameof(runs));
+        if (runs.Length == 1) return Shape(text, runs[0].Font, runs[0].Size, direction);
+        int n = text.Length;
+        var head = runs[0].Font;
+        byte primary = _fonts.SlotFor(_fonts.FaceFor(head.Family, head.Weight, head.Italic), (int)head.Weight, runs[0].Size);
+        GlyphCount = 0;
+        if (n == 0) return new ShapedParagraph(0, primary, direction == TextDirection.RightToLeft ? (byte)1 : (byte)0, false, false);
+        if (_levels.Length < n) GrowScratch(n);
+        bool bidi = direction == TextDirection.RightToLeft || BidiResolver.NeedsResolving(text);
+        byte baseLevel = Levels(text, direction, bidi);
+        LineBreaker.Compute(text, _breaks);
+
+        var state = ItemizeState.Start;
+        for (int r = 0, start = 0; r < runs.Length && start < n; r++)
+        {
+            int end = r == runs.Length - 1 ? n : Math.Min(runs[r].End, n);
+            if (end <= start) continue;
+            var f = runs[r].Font;
+            var face = _fonts.FaceFor(f.Family, f.Weight, f.Italic);
+            Itemize(text, start, end, face, _fonts.SlotFor(face, (int)f.Weight, runs[r].Size), (int)f.Weight, runs[r].Size, ref state);
+            start = end;
+        }
+
+        float pen = 0;
+        int w = 0, run = 0, runStart = 0;
+        while (w < n)
+        {
+            while (run < runs.Length - 1 && runs[run].End <= w) runStart = runs[run++].End;
+            int runEnd = run == runs.Length - 1 ? n : runs[run].End;
+            byte slot = _fontOf[w], script = _scriptOf[w], level = _levels[w];
+            int end = w + 1;
+            while (end < runEnd && _breaks[end] == LineBreakKind.None && _fontOf[end] == slot && _scriptOf[end] == script && _levels[end] == level) end++;
+            // A word cut only by a run's start goes on: no break opportunity there.
+            bool joins = w == runStart && w > 0 && _breaks[w] == LineBreakKind.None && (level & 1) == 0 && _levels[w - 1] == level;
+            pen = AddWord(text, w, end, slot, script, level, runs[run].Size, pen, !joins);
+            w = end;
+        }
+        return new ShapedParagraph(pen, primary, baseLevel, bidi, state.HardBreaks);
+    }
+
+    /// <summary>
+    /// Bidi levels, paragraph by paragraph (a paragraph ends after a paragraph separator), when
+    /// <paramref name="resolve"/>; otherwise all left to right. Returns the first paragraph's level.
+    /// </summary>
+    byte Levels(ReadOnlySpan<char> text, TextDirection direction, bool resolve)
+    {
+        int n = text.Length;
+        if (!resolve)
+        {
+            _levels.AsSpan(0, n).Clear();
+            return 0;
+        }
+        byte baseLevel = 0;
+        int start = 0;
+        for (int i = 0; i < n; i++)
+        {
+            if (!IsParagraphSeparator(text[i]) || (text[i] == '\r' && i + 1 < n && text[i + 1] == '\n')) continue;
+            byte level = _bidi.Resolve(text[start..(i + 1)], direction, _levels.AsSpan(start));
+            if (start == 0) baseLevel = level;
+            start = i + 1;
+        }
+        if (start < n)
+        {
+            byte level = _bidi.Resolve(text[start..], direction, _levels.AsSpan(start));
+            if (start == 0) baseLevel = level;
+        }
+        return baseLevel;
     }
 
     void GrowScratch(int n)
@@ -180,14 +246,32 @@ public sealed unsafe class TextShaper : IDisposable
     /// </summary>
     bool Itemize(ReadOnlySpan<char> text, FontFace primaryFace, byte primary, int weight, float size)
     {
+        var state = ItemizeState.Start;
+        Itemize(text, 0, text.Length, primaryFace, primary, weight, size, ref state);
+        return state.HardBreaks;
+    }
+
+    /// <summary>Where itemizing has got to, carried from one font run to the next.</summary>
+    struct ItemizeState
+    {
+        public int LastScript;     // the script Common clusters join; -1 before the paragraph has one
+        public int Paragraph;      // where the current paragraph starts
+        public int PendingCommon;  // the paragraph's leading Common clusters end here, waiting for its first real script
+        public bool HardBreaks;
+
+        public static ItemizeState Start => new() { LastScript = -1 };
+    }
+
+    /// <summary>Characters [<paramref name="from"/>, <paramref name="to"/>) of the paragraph, in one font run.</summary>
+    void Itemize(ReadOnlySpan<char> text, int from, int to, FontFace primaryFace, byte primary, int weight, float size, ref ItemizeState st)
+    {
+        text = text[..to];   // so the loop's bound is the span's length, and its reads need no bounds checks
         int n = text.Length;
-        bool hardBreaks = false;
+        bool hardBreaks = st.HardBreaks;
         FontFace? fallback = null;
         byte fallbackSlot = primary;
-        int lastScript = -1;    // the script Common clusters join
-        int paragraph = 0;      // where the current paragraph starts
-        int pendingCommon = 0;  // the paragraph's leading Common clusters end here, waiting for its first real script
-        for (int i = 0; i < n;)
+        int lastScript = st.LastScript, paragraph = st.Paragraph, pendingCommon = st.PendingCommon;
+        for (int i = from; i < n;)
         {
             if (i > 0 && EndsParagraph(text, i - 1))
             {
@@ -203,7 +287,7 @@ public sealed unsafe class TextShaper : IDisposable
             {
                 // ASCII without combining marks: one-character clusters, Latin or Common.
                 end = i + 1;
-                script = (uint)((c | 0x20) - 'a') <= 'z' - 'a' ? UnicodeData.Script(UnicodeData.Props(c)) : UnicodeData.CommonScript;
+                script = (uint)((c | 0x20) - 'a') <= 'z' - 'a' ? s_latin : UnicodeData.CommonScript;
                 slot = primaryFace.Covers(c) ? primary : FontForCluster(text[i..end], c, primaryFace, primary, ref fallback, ref fallbackSlot, weight, size);
             }
             else
@@ -230,11 +314,20 @@ public sealed unsafe class TextShaper : IDisposable
                 if (lastScript < 0 && pendingCommon > paragraph) _scriptOf.AsSpan(paragraph, pendingCommon - paragraph).Fill((byte)script);
                 lastScript = script;
             }
-            _fontOf.AsSpan(i, end - i).Fill(slot);
-            _scriptOf.AsSpan(i, end - i).Fill((byte)script);
+            if (end == i + 1)
+            {
+                // Most clusters are one character: Fill's call and checks cost more than the store.
+                _fontOf[i] = slot;
+                _scriptOf[i] = (byte)script;
+            }
+            else
+            {
+                _fontOf.AsSpan(i, end - i).Fill(slot);
+                _scriptOf.AsSpan(i, end - i).Fill((byte)script);
+            }
             i = end;
         }
-        return hardBreaks;
+        (st.LastScript, st.Paragraph, st.PendingCommon, st.HardBreaks) = (lastScript, paragraph, pendingCommon, hardBreaks);
     }
 
     /// <summary>
@@ -330,9 +423,9 @@ public sealed unsafe class TextShaper : IDisposable
 
     // ---------------------------------------------------------------- words
 
-    float AddWord(ReadOnlySpan<char> text, int start, int end, byte slot, byte script, byte level, float size, float pen)
+    float AddWord(ReadOnlySpan<char> text, int start, int end, byte slot, byte script, byte level, float size, float pen, bool startsWord = true)
     {
-        if (slot == FontCollection.NoFont) return AddControls(text, start, end, level, size, pen);
+        if (slot == FontCollection.NoFont) return AddControls(text, start, end, level, size, pen, startsWord);
         var instance = _fonts.Slots[slot];
         var word = text[start..end];
         bool rtl = (level & 1) != 0;
@@ -343,7 +436,7 @@ public sealed unsafe class TextShaper : IDisposable
         if (GlyphCount + glyphs.Length > Glyphs.Length)
             Array.Resize(ref Glyphs, (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)(GlyphCount + glyphs.Length)));
         int units = 0;
-        byte bits = (byte)(level | 0x80);
+        byte bits = startsWord ? (byte)(level | 0x80) : level;
         float offsetScale = scale * 64f;
         for (int g = 0; g < glyphs.Length; g++)
         {
@@ -365,11 +458,11 @@ public sealed unsafe class TextShaper : IDisposable
     static short ClampShort(float v) => (short)Math.Clamp(MathF.Round(v), short.MinValue, short.MaxValue);
 
     /// <summary>Control characters draw nothing; a tab advances by four spaces.</summary>
-    float AddControls(ReadOnlySpan<char> text, int start, int end, byte level, float size, float pen)
+    float AddControls(ReadOnlySpan<char> text, int start, int end, byte level, float size, float pen, bool startsWord = true)
     {
         if (GlyphCount + (end - start) > Glyphs.Length)
             Array.Resize(ref Glyphs, (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)(GlyphCount + end - start)));
-        byte bits = (byte)(level | 0x80);
+        byte bits = startsWord ? (byte)(level | 0x80) : level;
         for (int i = start; i < end; i++)
         {
             ref var o = ref Glyphs[GlyphCount++];

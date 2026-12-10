@@ -127,14 +127,14 @@ dotnet run -c Release --project bench/Iodine.Bench -- tools
 
 | Path | Contents |
 |---|---|
-| `src/Iodine.Core` | Geometry, `Style` with a fluent API, gradients and transforms, vector paths (`PathBuilder`, SVG path data, a stroker, the path cache), SVG documents, images (decoding and texture pages), the shared `StyleTable`, the `LayoutTree`, flexbox (with wrapping and aspect ratios) and grid layout (named lines and areas, dense packing, subgrids), text (HarfBuzz shaping, fonts and fallback, Unicode 17 line breaking, graphemes and bidi, wrapping, a glyph rasterizer, mono and colour atlases, the `SlotArena`s and `TextBoundaries`), input events and the `InputEvent` union, the `Scene`, the WebGPU renderer and WGSL shaders, the headless host, the platform layer: SDL3 windows and the event loop (`Platform`, `PlatformWindow`), the AccessKit binding and each window's adapter (its native libraries in `native/accesskit`), and each UI thread's `Dispatcher` (timers, posted work, a synchronization context) with `Easing` curves (cubic Bézier and steps) |
-| `src/Iodine.Signals` | The framework: reactive core (signal, memo, effect, owner, batch, selector), retained `Node`s, the `TextBuilder`, `For`/`Show`, focus and keyboard routing, `TextField` and `TextArea` (undo, input methods, a blinking caret), timers, `Animated<T>` values, frame callbacks and `Resource<T>`, opacity, transforms and overlays, image, SVG and canvas nodes, scrollbars, eased and flung scrolling, `ScrollIntoView`, `VirtualList<T>` (either way, with `RowState` for values that follow items), contexts, error and loading boundaries, state styles, style transitions, focus rings, actions and keymaps, drag and drop, theme tokens, the accessibility tree, idle trim, the inspector, and `SignalWindow` |
+| `src/Iodine.Core` | Geometry, `Style` with a fluent API, gradients and transforms, vector paths (`PathBuilder`, SVG path data, a stroker, the path cache), SVG documents, images (decoding and texture pages), the shared `StyleTable`, the `LayoutTree`, flexbox (with wrapping and aspect ratios) and grid layout (named lines and areas, dense packing, subgrids), text (HarfBuzz shaping, fonts and fallback, Unicode 17 line breaking, graphemes and bidi, wrapping, a glyph rasterizer with LCD sub-pixel coverage, a COLR version 1 painter, mono and colour atlases, the `SlotArena`s and `TextBoundaries`), input events and the `InputEvent` union, the `Scene`, the WebGPU renderer and WGSL shaders, the headless host, the platform layer: SDL3 windows and the event loop (`Platform`, `PlatformWindow`), the AccessKit binding and each window's adapter (its native libraries in `native/accesskit`), and each UI thread's `Dispatcher` (timers, posted work, a synchronization context) with `Easing` curves (cubic Bézier and steps) |
+| `src/Iodine.Signals` | The framework: reactive core (signal, memo, effect, owner, batch, selector), retained `Node`s, the `TextBuilder`, `For`/`Show`, focus and keyboard routing, `TextField`, `TextArea` and `RichTextArea` (undo, input methods, a blinking caret, character formats), timers, `Animated<T>` values, frame callbacks and `Resource<T>`, opacity, transforms and overlays, image, SVG and canvas nodes, scrollbars, eased and flung scrolling, `ScrollIntoView`, `VirtualList<T>` (either way, with `RowState` for values that follow items), contexts, error and loading boundaries, state styles, style transitions, focus rings, actions and keymaps, drag and drop, theme tokens, the accessibility tree, idle trim, the inspector, and `SignalWindow` |
 | `src/Iodine.Testing` | `TestWindow`: drives a `SignalWindow` on a host with no GPU, finding nodes by role and name, with pointer, keyboard and accessibility input and manual time |
 | `src/Shared` | `UnionPolyfill.cs`: the union attribute and interface for .NET 10 builds |
 | `samples/Iodine.Apps` | The table app and colour grid for each model, the signals contact form, the drawing gallery, the layout page and the services page |
 | `samples/Iodine.Demo` | Interactive window |
 | `.github/workflows` | CI: build, tests and Native AOT on macOS, Linux and Windows |
-| `tests/Iodine.Tests` | Unicode conformance, typography, reactive-core, node store, text, retained-scene, trim, focus, text-field, drawing, layout, virtual-list, services, accessibility and testing-package tests, the zero-allocation gate, leak checks, and the boxing watchlist |
+| `tests/Iodine.Tests` | Unicode conformance, typography, reactive-core, node store, text, retained-scene, trim, focus, text-field, rich text, colour font, sub-pixel text, drawing, layout, virtual-list, services, accessibility and testing-package tests, the zero-allocation gate, leak checks, and the boxing watchlist |
 | `bench/Iodine.Gpui` | Frozen: the GPUI port (`App`, `Entity<T>`, `Context<T>`, the `Window` frame pipeline, elements, view caching), kept as the benchmark baseline |
 | `bench/Iodine.Bench` | Benchmark, pixel verification and screenshots |
 
@@ -336,17 +336,46 @@ Typing, moving the caret and drag-selecting allocate nothing, enforced by the ze
 
 **Editing long text.** An edit reshapes only the paragraphs it touches and splices their glyphs in, shifting those after it. Then it breaks into lines again only from the hard break before them to the one after, and shifts the lines after that. A property test makes 3,000 random edits (two at a time on some steps) over mixed scripts, right-to-left text, emoji sequences, combining marks and every kind of line break. After each, it compares glyphs and lines with shaping and breaking the whole text afresh. `bench text` measures each operation through a window, frame included, in a 600 px area holding 200 paragraphs (98,599 characters, 1,235 lines):
 
-| operation | median µs | allocated |
-|---|---:|---:|
-| keystroke in the text area, frame included | 163 | 0 B |
-| &nbsp;&nbsp;shaping all of that text, for comparison | 1,631 | 0 B |
-| &nbsp;&nbsp;breaking all of it into lines, for comparison | 148 | 0 B |
-| caret up or down a line, frame included | 110 | 0 B |
-| undo or redo a typed character, frame included | 160 | 0 B |
-| an input method's text in progress changes, frame included | 159 | 0 B |
-| keystroke mid-way along a 525-character field, frame included | 10 | 0 B |
+| operation | JIT µs | AOT µs | allocated |
+|---|---:|---:|---:|
+| keystroke in the text area, frame included | 97 | 119 | 0 B |
+| &nbsp;&nbsp;shaping all of that text, for comparison | 1,449 | 2,063 | 0 B |
+| &nbsp;&nbsp;breaking all of it into lines, for comparison | 142 | 211 | 0 B |
+| caret up or down a line, frame included | 46 | 67 | 0 B |
+| undo or redo a typed character, frame included | 97 | 119 | 0 B |
+| an input method's text in progress changes, frame included | 96 | 117 | 0 B |
+| keystroke mid-way along a 525-character field, frame included | 9.0 | 11.4 | 0 B |
 
-Most of a keystroke is the frame's repaint of the visible lines, the same cost as a caret move. Before these changes an edit reshaped and re-broke everything, about 1.8 ms here.
+About half of a keystroke is the frame's repaint of the visible lines, which is all a caret move costs. Before these changes an edit reshaped and re-broke everything, about 1.8 ms here.
+
+**Timing under Native AOT.** An AOT executable's timings can move by a third or more with where its code and stack happen to land, which shifts with the program's size and even with the size of the environment it starts in. One build timed a caret move here at 101 µs with one environment and 67 µs with two others, with no code reading the difference. So the AOT columns in these tables are medians of runs started with three environment sizes, and two AOT builds are compared at a dozen or more sizes, pair by pair.
+
+**Rich text areas.** `RichTextArea(text, placeholder, rows, changed)` is a text area whose text carries formats: bold, italic, underline, strikethrough, a colour, a size and a font family, on any stretch of it.
+```csharp
+var doc = RichTextArea(rows: 12);
+doc.Formatting.SetText("Notes\nPlain, then bold.", [new FormatRun(0, 5, new TextFormat(FormatFlags.Bold, Size: 24))]);
+doc.Formatting.Toggle(FormatFlags.Italic);     // the selection, or what is typed next at the caret
+doc.Formatting.SetColor(Rgba.Hex(0xC0392B));   // null puts back the area's own colour
+foreach (var run in doc.Formatting.Runs) Save(run.Start, run.Length, run.Format);
+```
+- **Formats are differences.** A `TextFormat` holds only what a stretch changes from the area's text style: flags, and a size, colour and family that are unset by default. Text with none follows the area's style and theme as plain text does.
+- **Typing** takes the format of the character before the caret; at the start of a paragraph, of the paragraph's first. A command with nothing selected sets the format of what is typed next, until the caret moves. Typing over a selection takes its first character's format.
+- **Commands.** `Toggle`, `Set`, `SetSize`, `SetColor`, `SetFamily` and `Clear` act on the selection; **Primary+B**, **I** and **U** toggle bold, italic and underline. `Has(flags)` says whether all of the selection has them, for a toolbar's state. Pressing a toolbar button takes focus from the area, but the area keeps its selection, so the button applies its command and calls `Focus()` on the area to give focus back.
+- **Undo.** A command is one step. An edit's step keeps the formats of what it removed, so undoing a deletion puts the text back as it was.
+- **Copy and paste** within the app keep formats. Text from other apps comes in plain, in the format typing would take.
+- **Lines** are as tall as their largest text needs above and below the baseline, and the caret, clicks, selections and scrolling follow each line's own height. A word whose format changes partway is shaped in parts in each part's font, but a line still breaks only where the text allows.
+- **Storage.** The formats are two arrays beside the characters: where each run starts, and its format's number in a table the area keeps. An edit rewrites a few numbers and makes no objects. Shaping goes run by run, and an edit or a command that changes the font or size reshapes only the paragraphs it touches, as in a plain area; one that changes only colours or lines repaints.
+
+`bench text` measures the same 200 paragraphs with each opening in bold, every fifth at a larger size, and an italic and a coloured stretch in most (1,200 runs):
+
+| operation | JIT µs | AOT µs | allocated |
+|---|---:|---:|---:|
+| keystroke in the plain text area, frame included, for comparison | 97 | 119 | 0 B |
+| keystroke in the same text with formats, frame included | 114 | 138 | 0 B |
+| bold on a selected word, then off, frame included | 90 | 114 | 0 B |
+| a colour on a selected word, then none, frame included | 70 | 93 | 0 B |
+| &nbsp;&nbsp;shaping all of the formatted text in its runs, for comparison | 1,480 | 2,122 | 0 B |
+
 
 ## Platform: windows and the event loop
 
@@ -948,7 +977,9 @@ A change to a box's size, line height, family, weight, italics, wrapping or line
 **Fonts and fallback.**
 - **Families.** The system UI font, monospace and serif (SF, SF Mono and New York on macOS), or any installed family by name.
 - **Fallback.** A grapheme cluster the font cannot draw goes, whole, to the font the system picks for it (CoreText on macOS), so an emoji sequence or a base letter with its marks stays in one font. Windows and Linux try a fixed list of common fonts.
-- **Colour glyphs.** Emoji come from PNG bitmaps (Apple Color Emoji's `sbix`) or from coloured outline layers (COLR version 0). On macOS, CoreText draws any glyph neither covers, such as the composite family sequences. They are drawn from a second, RGBA atlas.
+- **Colour glyphs.** Emoji and other colour glyphs come, in this order, from PNG bitmaps (Apple Color Emoji's `sbix`), from COLR version 1 paint graphs, from COLR version 0 layers, then on macOS from CoreText (the composite family sequences, for one), and last from the plain outline. They are drawn from a second, RGBA atlas.
+- **COLR version 1** is painted on the CPU, on every platform, by HarfBuzz's paint callbacks: solid fills, linear, radial and sweep gradients with their pad, repeat and reflect modes, transforms, clips by glyph outline and by box, and groups composited in all of the format's blend modes. Layers are kept as premultiplied floats until the tile is written. It matches Chrome's drawing of the same test font within one or two levels per channel. A glyph is painted once per size and colour, then drawn from the atlas like any other.
+- **Glyphs in the text colour.** A colour glyph can paint parts of itself in the text colour (palette entry 0xFFFF): an outlined emoji, or a layer of a colour icon font. Those parts take the text's own colour, where they used to be black. Such a glyph gets a tile for each opaque text colour it is drawn in; the colour's alpha is applied when it is drawn, so fading text makes no new tiles. Text holding such glyphs repaints on a colour change instead of being recoloured in place.
 
 **Unicode 17.**
 - **Conformance.** Line breaking (UAX #14), grapheme clusters (UAX #29) and bidi (UAX #9, through reordering) run from generated property tables. They pass every case in Unicode's own test files: 19,338 line-break cases, 766 grapheme cases and 91,707 bidi cases.
@@ -970,6 +1001,7 @@ A change to a box's size, line height, family, weight, italics, wrapping or line
 - **Gamma.** Coverage gets a gamma of 1.6 in proportion to the text colour's luminance. Light text on a dark background thickens, as it does on macOS, and dark text is left as it is.
 - **A line takes one draw order.** A line's glyphs go into the scene together, ordered once from what lies under the whole line, where each glyph used to look under itself. Glyphs of a line keep their order among themselves, and anything added later over the text still draws above it. A colour glyph, drawn from the other atlas, ends the run before it.
 - **Tile lookups.** The last tile found in each of 1,024 slots sits in front of the tile dictionary, so a glyph drawn again costs a hash and a compare.
+- **LCD sub-pixel antialiasing.** Where the system smooths text for an LCD's stripes, glyphs are rasterized at three times their width and filtered (FreeType's five-tap filter), giving each of a pixel's red, green and blue stripes its own coverage. That follows Windows' ClearType setting and its stripe order. macOS has drawn greyscale text since 10.14, and Linux has no one setting to read, so both stay grey; `IODINE_SUBPIXEL=rgb`, `bgr` or `none` overrides the choice anywhere, and `new TextSystem(subpixel: …)` sets it in code. Text under a turn or a skew, and text over a window that clears to a translucent colour, falls back to grey, since the stripes no longer line up or have nothing to blend against.
 
 **Selectable text.**
 - **Selecting.** `.Selectable()` lets the user drag a selection across a text's lines. A double click selects a word and a triple click the paragraph.
@@ -989,10 +1021,21 @@ A change to a box's size, line height, family, weight, italics, wrapping or line
 | caret x of an index on a line | 0.03 |  | 0 B |
 | hit test a point on a line | 0.05–0.06 |  | 0 B |
 | paint the paragraph wrapped at 300 px (641 glyphs, @2x) | 8.64 | 0.013 µs/glyph | 0 B |
+| paint a COLR version 1 glyph at 32 px, first sight (9 kinds in turn) | 6.5–7.7 | | 0 B |
+| &nbsp;&nbsp;rasterize an outline glyph at 32 px, for comparison | 1.7–1.8 | | 0 B |
 
 Under the JIT, shaping the mixed-script line now measures 7–19 µs from run to run, mostly 7–9, against about 7 before. Plain text no longer runs through itemizing and the line breaker, so those methods are compiled with a different profile by the time the mixed line is timed. Shaped alone, or with tiered compilation off, the line takes the same time as before, and Native AOT does not tier.
 
 The table benchmark's rows exercise the same paths. Creating 10,000 rows shapes 30,000 labels: layout, shaping included, takes 4.9 ms in signals and 4.8–5.2 ms in GPUI, which share the shaper. The two ranges in the table are two runs: those operations take tens of nanoseconds, and the median moves by a step of the timer.
+
+> **Decisions for colour fonts, LCD text and rich text (phase 5e)**
+> - *Kept: COLR version 1 painted on the CPU into the colour atlas.* A glyph is painted once per size and colour, as a PNG emoji is decoded once, so the GPU path stays one sprite per glyph. Painting one of the test font's glyphs at 32 px takes 6.5–7.7 µs (7.2 under Native AOT), against 1.7–1.8 (1.9) to rasterize an outline glyph, and nothing is allocated. Painting on the GPU would have meant a gradient and clip pipeline for text alone, for a cost met once per glyph.
+> - *Kept: a glyph that paints in the text colour has a tile per opaque text colour.* Keying by the colour with its alpha would make a tile for every step of a fade; the alpha is applied when the sprite is drawn instead.
+> - *Kept: three passes for LCD text, each writing one colour channel.* The usual way blends each channel with its own coverage in one pass, through dual-source blending, but the wgpu-native that Silk.NET 2.23 ships has no such feature to request: it ignores the request, and its shader compiler rejects the second output. Two passes (alpha, then colour) were rejected: where glyphs overlap, as joined scripts' do, the second pass brightens what the first already covered. Each pass is a plain blend, and batching is unchanged, so a page of 3,349 glyphs draws in 4 calls instead of 2 and its frame costs the same within noise (2,035 against 2,010 µs, GPU 1.55 against 1.54 ms; under AOT 2,149 against 2,139).
+> - *Kept: LCD text only where the system asks for it.* macOS has drawn greyscale text since 10.14, so it stays grey there. Windows follows ClearType's setting and stripe order. Linux has no single setting to read, so it is grey unless `IODINE_SUBPIXEL` says otherwise.
+> - *Kept: rich text as runs beside the characters, not spans of objects.* An edit shifts the run starts after it and merges runs that meet in one format; nothing is made per edit. A keystroke in 1,200 runs costs 17 µs more than in plain text under the JIT, and 19 µs more under AOT.
+> - *Kept: a run boundary inside a word is no break opportunity.* The shaper starts a new word where a run starts, so a bold letter mid-word first opened a break there. The second part now joins the first, except in right-to-left text, where parts are reordered as words and must stay separate.
+> - *Changed after measuring: itemizing stores a one-character cluster directly.* Itemizing works out each character's font and script. Shaping by runs made it work on a range of the text, and an A/B against phase 5d found plain shaping of the editor's 98,599 characters about 10% slower under the JIT: itemizing alone went from 449 to 609 µs. The range had cost the JIT its proof that reads stay inside the text, and every character also went through two `Span.Fill` calls to store one byte each. Now the range is a slice of the text, a one-character cluster is stored directly, and an ASCII letter takes the Latin script without a table lookup. Itemizing takes 257 µs, and shaping the text 1,420–1,449 µs against 5d's 1,610–1,640 under the JIT, and 2,063–2,078 against 2,319 under AOT. A keystroke in the area and in the field, and a caret move, are within about 1% of 5d's, measured across 8 memory layouts under the JIT and 12 under AOT.
 
 ## Tests
 
@@ -1001,7 +1044,7 @@ dotnet test tests/Iodine.Tests -c Release
 ```
 
 - **Zero-allocation gate.** Mounts the signals table (1,000 rows) and the 100×100 grid, warms up, then drives 240 frames of each interaction and fails if a single byte is allocated:
-  - The interactions: an idle frame, hover, click to select, select, scroll, changing the counter text, relabelling ten rows back and forth between short and long labels, re-wrapping a paragraph as its box changes width, drag-selecting selectable text, recolouring 1 cell, 1% of cells or every cell, and in a text field whose line scrolls, typing and erasing, word and character caret moves with selection, drag-selecting and a blinking caret. A hundred rows whose backgrounds tween and whose widths spring, a repeating timer that rewrites a counter text, and a frame callback that does. In a text area of several wrapped paragraphs: typing and erasing mid-paragraph, undo and redo, an input method composing then committing, line moves with and without selection, and wheel scrolling. And drawing: a hundred cards fading through their layers, twenty boxes turning, a list scrolled precisely while its scrollbar fades, one eased by wheel notches, one dragged and flung, a grid of round avatars, a grid of SVG icons (a gradient stroke and clipped text in each), and twenty GIFs playing, their frames kept as layers or each uploaded. And layout: a virtual list of 100,000 rows scrolled (with uniform and with mixed heights), a horizontal list of cards keeping a value per item scrolled both ways, a grid relaid out at a new width, a page of named areas holding subgrid rows and densely packed subgrid cards likewise, and a wrapping row likewise. And services: the pointer sweeping forty buttons with hover and press styles, key bindings (one in a context, a two-key sequence, and one whose context expression reads a bound value that changes) dispatching an action, a card dragged with a preview over drop targets that restyle, the theme switching under a hundred token-bound rows, a focused button clicked by Enter and pressed and released by Space, and a provided theme switching under rows with a hovered state style reading it, a text field and a virtual list, forty buttons whose hover and press colours transition, and Tab walking forty buttons with their focus rings.
+  - The interactions: an idle frame, hover, click to select, select, scroll, changing the counter text, relabelling ten rows back and forth between short and long labels, re-wrapping a paragraph as its box changes width, drag-selecting selectable text, recolouring 1 cell, 1% of cells or every cell, and in a text field whose line scrolls, typing and erasing, word and character caret moves with selection, drag-selecting and a blinking caret. A hundred rows whose backgrounds tween and whose widths spring, a repeating timer that rewrites a counter text, and a frame callback that does. In a text area of several wrapped paragraphs: typing and erasing mid-paragraph, undo and redo, an input method composing then committing, line moves with and without selection, and wheel scrolling. In a rich text area of formatted paragraphs: typing and erasing, undo and redo, bold toggled on a selected word, and a colour set and taken off. And drawing: a hundred cards fading through their layers, twenty boxes turning, a list scrolled precisely while its scrollbar fades, one eased by wheel notches, one dragged and flung, a grid of round avatars, a grid of SVG icons (a gradient stroke and clipped text in each), colour font glyphs repainted in alternating text colours and alphas, LCD sub-pixel text recoloured beside a line turning by a live transform, and twenty GIFs playing, their frames kept as layers or each uploaded. And layout: a virtual list of 100,000 rows scrolled (with uniform and with mixed heights), a horizontal list of cards keeping a value per item scrolled both ways, a grid relaid out at a new width, a page of named areas holding subgrid rows and densely packed subgrid cards likewise, and a wrapping row likewise. And services: the pointer sweeping forty buttons with hover and press styles, key bindings (one in a context, a two-key sequence, and one whose context expression reads a bound value that changes) dispatching an action, a card dragged with a preview over drop targets that restyle, the theme switching under a hundred token-bound rows, a focused button clicked by Enter and pressed and released by Space, and a provided theme switching under rows with a hovered state style reading it, a text field and a virtual list, forty buttons whose hover and press colours transition, and Tab walking forty buttons with their focus rings.
   - It runs twice, once on a CPU-only host and once rendering on the GPU.
   - With a screen reader reading the 1,000-row table, bringing the kept tree up to date (and the adapter's write, where AccessKit's library is shipped) after a frame that selects a row, hovers, scrolls or swaps two rows. Only the update is measured, on the CPU-only host.
   - Warm-up lasts at least 120 frames and at least 400 ms. Restyle frames take microseconds, and 120 of them used to finish before tiered compilation had started counting calls (it waits for 100 ms without new tier-0 code). The later move to optimized code allocated about 4.6 KB once inside the measured frames. With tiering off, or that delay set to 0, the bytes did not appear; Native AOT has no JIT at all.
@@ -1044,6 +1087,8 @@ dotnet test tests/Iodine.Tests -c Release
   - **Fonts.** Fallback for a script the primary font lacks, and an emoji font for emoji; right-to-left levels.
   - **Wrapping.** Lines that fit; hard breaks and line limits; a long word split between graphemes; carets and hit tests that agree, also right to left.
   - **Text nodes.** Wrapping and height; `NoWrap` and `LineClamp`; inherited weight and size; colour emoji drawn as colour sprites; truncation.
+  - **Colour fonts.** On a font the tests write byte by byte, with COLR version 1 and 0 glyphs over a palette, each painted into a tile and checked pixel by pixel: a solid fill covering its glyph and nothing else; linear gradients from start to end, padded or repeated past them; radial gradients from the inner circle to the outer; sweep gradients turning counter-clockwise from the x axis; layers in order with the text colour filling its entries; composites by their formulas (and only those modes); transforms and clip boxes. A glyph in the text colour gets a tile per colour but not per alpha.
+  - **LCD sub-pixel text.** The setting read from `IODINE_SUBPIXEL`; tiles holding three coverages that keep a stroke's weight; BGR order swapping red and blue; text drawn per channel, and turned text in grey; everything but text drawing the same as with greyscale text.
   - **Selectable text.** Drag, double click, copy and select all, and a drag across lines.
 - **Text boundaries.** Grapheme steps over combining marks, surrogate pairs and a joined emoji family; word starts and ends; what a double click selects.
 - **Focus.** Tab order through nested and hidden nodes, wrapping, Shift+Tab, and Tab with another modifier left alone; pressing to focus the innermost focusable node and pressing elsewhere to blur, with focus handlers told in order; keys bubbling until a handler takes them; focus requested before mount; a key handler that removes the focused node; Enter clicking a focused node once the handlers pass, and Space clicking it when let go, pressed while held, once however long held, cancelled by focus moving or the node being disabled; a node's own handler giving Enter another meaning; no click with a modifier, with no click handler or in a text field.
@@ -1059,6 +1104,7 @@ dotnet test tests/Iodine.Tests -c Release
   - **Input methods.** The text in progress shows in place but is not the text, the bound signal hears nothing, the input method's keys stay its own, and the result commits as one undo step; composing replaces the selection; an empty composition cancels; losing focus keeps it; it is drawn underlined.
   - **Text areas.** Enter and wrapping; pasted line breaks normalized; Up and Down keeping their column across a short line; Home and End on a wrapped line, with the caret's affinity at the break; a click on the line under the pointer and a triple click on a paragraph; wheel scrolling, which typing undoes by scrolling back to the caret, and which passes on at the top; a trailing line break's empty line.
   - **Caret.** It blinks by restyling one quad with no repaint, shows again after a key, stays solid at a zero interval, and is not drawn in an inactive window. The input method is told the caret's line and x, and a blinking caret asks the host to wake the loop.
+  - **Rich text.** Commands on the selection and on what is typed next, typed text taking the format before it, and a toolbar button formatting the selection and giving focus back; undo bringing formats back with deleted text and stepping through format changes; copy and paste keeping formats within the app, and text from elsewhere coming in plain; setting text with runs; each run shaped in its own font and size, and shaping in one run matching shaping in one font; no line break where a format changes inside a word; lines as tall as their largest text, with the caret, clicks and an empty last line following; runs painted in their own colours with lines under and through them.
   - **Incremental reshaping.** 3,000 random edits compared with shaping and breaking the whole text afresh, glyph by glyph and line by line (see [Editing long text](#keyboard-focus-text-fields-and-text-areas)).
 - **Drawing.** Each CPU test runs on a thread of its own, on manual time.
   - **Opacity and transforms.** A bound opacity fades by rewriting its layer with no repaint, and a repaint draws the same; a fixed opacity repaints once to add its layer. A scaled, moved or turned node is hit where it is drawn, not where layout put it.
@@ -1493,19 +1539,20 @@ For 10,000 rows, the signals thread's arrays now hold 22.1 MB, against 36.8 MB:
 
 This is a prototype.
 - **Text:**
-  - **Colour fonts.** COLR version 1 gradients are not drawn; on macOS CoreText draws those glyphs instead. Elsewhere they fall back to their outlines.
+  - **Colour fonts.** COLR version 1 clips are coverage masks multiplied together, so where two clip edges fall on the same pixel the edge comes out lighter than exact: on the test font at 37 px, one pixel per edge by up to 28 levels of 255. (Chrome is lighter still there.) Painted glyphs larger than 2,048 px are cut to that size.
+  - **Font files.** Fonts come from the system: there is no public way yet to add a font file by path. The tests add one through an internal call.
   - **Fonts.** Font tracking tables (`trak`) are not applied.
   - **Windows and Linux** font lookup and fallback are written but untried.
   - **Wrapping.** A long word in right-to-left text overflows rather than splitting.
   - **Line height** comes from the primary font, so a line of taller fallback glyphs is not made taller.
   - **Selection.** A selection across a direction change highlights one span per line, from its leftmost to its rightmost edge.
-  - **Antialiasing.** No LCD sub-pixel antialiasing.
+  - **LCD antialiasing** takes three draws where one would do with dual-source blending, which the bundled wgpu lacks. It is off on Linux unless `IODINE_SUBPIXEL` turns it on, and it has been checked on Windows only through its tests, not by eye yet.
 - **Text input:**
-  - **Rich text.** Plain text only: one style per field or area.
+  - **Rich text** has character formats only: no paragraph formats (alignment, lists, indents), links or images. Copy and paste with other apps is plain text. A format change inside a right-to-left word allows a line break there. `RichTextArea` takes no bound signal: read formats from `Formatting.Runs`. Page Up and Page Down move by rows of the area's own text size, whatever sizes the lines hold.
   - **Input methods.** A real input method has not been tried by hand, only through composition events. The caret's affinity is not kept through the input method's own cursor moves.
   - **Selection.** A selection across a direction change in a text area highlights one span per line, as in selectable text.
   - **Caret moves** repaint the visible lines (about 110 µs at 30 lines) where moving the caret's quad would do.
-  - **Undo.** Undo is per editor, with no window-wide history and no undo of formatting.
+  - **Undo.** Undo is per editor, with no window-wide history.
 - **Services:**
   - **State styles** set style properties only: not opacity or transforms, which are node effects. Their functions are not bindings (see above): a signal one reads does not restyle the node, though a theme switch, the app's or a provided one, works them out again.
   - **Keymaps** are one per window, set by the app. A keymap file can only name actions registered in code.

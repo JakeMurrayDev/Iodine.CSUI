@@ -63,6 +63,9 @@ static class Fields
 {
     static readonly Rgba Muted = Rgba.Hex(0x8B93A1);
 
+    static Node Button(string label, Action click) =>
+        Div().Px(10).Py(4).Rounded(6).Border().OnClick(_ => click()).Child(Text(label));
+
     static Node Bound(Signal<string> name, Signal<string> about)
     {
         #region field-bound
@@ -90,6 +93,33 @@ static class Fields
         var light = TextFieldColors.FromTheme(Theme.Light) with { FocusBorder = Rgba.Hex(0x3B6FF5) };
         return TextField(query, "Search", light).W(240).TextColor(Theme.Light.Text);
         #endregion
+    }
+
+    static Node Rich(Action<int, int, TextFormat> save)
+    {
+        #region rich-text
+        var doc = RichTextArea(rows: 12).W(520);
+        doc.Formatting.SetText("Notes\nPlain, then bold.", [
+            new FormatRun(0, 5, new TextFormat(FormatFlags.Bold, Size: 24)),
+            new FormatRun(18, 4, new TextFormat(FormatFlags.Bold))]);
+
+        // A press on the toolbar takes focus from the area, which keeps its selection:
+        // format it, then give focus back.
+        Node Command(string label, Action<TextFormatting> apply) =>
+            Button(label, () => { apply(doc.Formatting); doc.Focus(); });
+
+        var toolbar = Div().Flex().Gap(6).Children(
+            Command("B", f => f.Toggle(FormatFlags.Bold)),          // the selection, or what is typed next
+            Command("I", f => f.Toggle(FormatFlags.Italic)),
+            Command("Red", f => f.SetColor(Rgba.Hex(0xC0392B))),
+            Command("Plain", f => f.Clear()));
+        #endregion
+
+        #region rich-text-save
+        foreach (var run in doc.Formatting.Runs)      // stretches whose format differs from the area's own
+            save(run.Start, run.Length, run.Format);
+        #endregion
+        return Div().Gap(8).Children(toolbar, doc);
     }
 
     static void Selection(Node field)

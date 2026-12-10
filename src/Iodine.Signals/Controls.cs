@@ -67,4 +67,22 @@ public static partial class UI
         if (changed != null) store.BindField(area, null, changed);
         return area;
     }
+
+    /// <summary>
+    /// A text area whose text carries formats: bold, italic, underline, strikethrough, a colour, a size and a
+    /// font family, on any stretch of it. Typed text takes the format of the text before the caret; its
+    /// <see cref="Node.Formatting"/> commands change the selection's (Primary+B, I and U toggle bold, italic
+    /// and underline), and undo steps back through them with the typing. Lines are as tall as their largest
+    /// text needs. <paramref name="changed"/> is told of every edit to the characters, in place; read the
+    /// formats from <see cref="TextFormatting.Runs"/>, and set text with formats with
+    /// <see cref="TextFormatting.SetText"/>. Copying and pasting within the app keep formats; text from
+    /// elsewhere comes in plain, in the format typing would take.
+    /// </summary>
+    public static Node RichTextArea(string text = "", string? placeholder = null, int rows = 6, Action<ReadOnlySpan<char>>? changed = null, TextFieldColors? colors = null)
+    {
+        var store = UiStore.Current;
+        var area = store.NewRichTextArea(text, placeholder, colors, rows);
+        if (changed != null) store.BindField(area, null, changed);
+        return area;
+    }
 }

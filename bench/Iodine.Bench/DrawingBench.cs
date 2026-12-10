@@ -357,6 +357,27 @@ static class DrawingBench
                 }
             }
 
+            // A page of small text at 1x, repainted: grey antialiasing (one pass) against subpixel (three passes,
+            // one a colour channel). Each has its own text system, since the atlas differs.
+            foreach (var order in (ReadOnlySpan<SubpixelOrder>)[SubpixelOrder.None, SubpixelOrder.Rgb])
+            {
+                var pageText = new TextSystem(subpixel: order);
+                using var pageHost = new HeadlessHost(gpu, pageText, new Size(1280, 800), 1f);
+                Node root = default;
+                var w = SignalWindow.Mount(pageHost, () =>
+                {
+                    root = UI.Div().SizeFull().Bg(Rgba.White).P(12).Gap(2).TextColor(Rgba.Black).TextSize(13);
+                    for (int i = 0; i < 44; i++)
+                        root.Child(UI.Text($"{i:00} The quick brown fox jumps over the lazy dog, and the dog sleeps on through it all; 0123456789 {i}"));
+                    return root;
+                });
+                w.Draw();
+                var t = Micro.Time(() => { root.InvalidatePaint(); w.Draw(); }, 400, warmup: 40);
+                Add($"GPU frame: a page of 13 px text at 1x, repainted, {(order == SubpixelOrder.None ? "grey" : "subpixel (3 passes)")}", t,
+                    $"{w.LastStats.Sprites} glyphs, {w.LastStats.DrawCalls} draw calls, GPU {w.LastStats.GpuWaitMs:0.00} ms");
+                w.Dispose();
+            }
+
             // The gallery, rendered for a look.
             using var gallery = new SignalsGalleryApp(gpuHost);
             gallery.Draw();

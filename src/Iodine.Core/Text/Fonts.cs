@@ -183,12 +183,29 @@ public sealed class FontCollection : IDisposable
     {
         var key = (family.Id, (int)weight, italic);
         if (_families.TryGetValue(key, out var face)) return face;
+        if (_files.TryGetValue(family.Id, out face)) return _families[key] = face;
         var found = _system.Find(family.Name, (int)weight, italic);
         face = found is { } f ? OpenFace(f.Path, f.Index, f.PostScriptName) : null;
         if (face == null && family.Id != 0) face = FaceFor(FontFamily.SystemUI, weight, italic);
         face ??= OpenFace(SystemFonts.LastResort, 0, null) ?? throw new FileNotFoundException("No usable system font found.");
         _families[key] = face;
         return face;
+    }
+
+    readonly Dictionary<int, FontFace> _files = new();
+
+    /// <summary>
+    /// Make the font in the file at <paramref name="path"/> the family <paramref name="name"/>, for every weight and
+    /// style: what the system's font manager has under that name is no longer used. Internal for now (tests use it).
+    /// </summary>
+    internal FontFamily AddFile(string path, string name)
+    {
+        var face = OpenFace(path, 0, null) ?? throw new FileNotFoundException("Not a font file.", path);
+        var family = FontFamily.Named(name);
+        _files[family.Id] = face;
+        foreach (var key in _families.Keys.ToArray())
+            if (key.Family == family.Id) _families.Remove(key);
+        return family;
     }
 
     internal byte SlotFor(FontFace face, int weight, float size)

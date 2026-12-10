@@ -379,7 +379,7 @@ public sealed partial class SignalWindow : IDisposable
                 }
                 else if (ui.Outline == 0 && !o.Color.IsTransparent) return false;   // none drawn: repaint to draw it
             }
-            if ((ui.Flags & UiFlags.Text) != 0) _store.RecolorText(id, _scene);
+            if ((ui.Flags & UiFlags.Text) != 0 && !_store.RecolorText(id, _scene)) return false;
         }
         return true;
     }

@@ -308,9 +308,35 @@ fn text_coverage(coverage: f32, color: vec3<f32>) -> f32 {
     return sprite_vertex(sprites[iid], vid, iid, vec2<f32>(textureDimensions(atlas_tex)));
 }
 
+// A coverage atlas texel as one coverage. The atlas is R8, or RGBA with a subpixel coverage in each colour
+// channel (grey in all three for paths), when SUBPIXEL_ATLAS below is true.
+const SUBPIXEL_ATLAS: bool = false;
+
+fn flat_coverage(t: vec4<f32>) -> f32 {
+    if (SUBPIXEL_ATLAS) { return (t.r + t.g + t.b) / 3.0; }
+    return t.r;
+}
+
 @fragment fn fs_sprite(i: SpriteOut) -> @location(0) vec4<f32> {
+    return sprite_fragment(i, flat_coverage(textureSampleLevel(atlas_tex, atlas_sampler, i.uv, 0.0)));
+}
+
+// Subpixel text is drawn in three passes, each writing one colour channel of the target and blending it by that
+// channel's coverage, so each subpixel gets its own antialiasing (paths, grey in all three, come out as in one
+// pass). A turned or skewed glyph's subpixels no longer line up with the display's, so it is drawn in grey.
+fn subpixel_coverage(i: SpriteOut) -> vec3<f32> {
+    let t = textureSampleLevel(atlas_tex, atlas_sampler, i.uv, 0.0);
+    let m = layers[sprites[i.id].layer].m;
+    if (abs(m.y) > 1e-4 || abs(m.z) > 1e-4) { return vec3<f32>(flat_coverage(t)); }
+    return t.rgb;
+}
+
+@fragment fn fs_sprite_r(i: SpriteOut) -> @location(0) vec4<f32> { return sprite_fragment(i, subpixel_coverage(i).r); }
+@fragment fn fs_sprite_g(i: SpriteOut) -> @location(0) vec4<f32> { return sprite_fragment(i, subpixel_coverage(i).g); }
+@fragment fn fs_sprite_b(i: SpriteOut) -> @location(0) vec4<f32> { return sprite_fragment(i, subpixel_coverage(i).b); }
+
+fn sprite_fragment(i: SpriteOut, coverage: f32) -> vec4<f32> {
     let s = sprites[i.id];
-    let coverage = textureSampleLevel(atlas_tex, atlas_sampler, i.uv, 0.0).r;
     if (s.texture != 0u) {
         // A path's coverage, taken as it is (a mask or clip can leave any amount): times its colour, or the
         // colour of the gradient it is filled with there at its opacity.

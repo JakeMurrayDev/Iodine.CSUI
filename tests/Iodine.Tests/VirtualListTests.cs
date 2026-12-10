@@ -350,7 +350,7 @@ public class VirtualListTests
             Assert.Equal(x, n.WindowPosition.X, 3);
             x += 40 + (row.IndexSignal.Peek() % 3) * 20;
         }
-        Assert.Equal(list.OffsetOf(3), 180, 3);
+        Assert.Equal(180, list.OffsetOf(3), 3);
     });
 
     // ---------------------------------------------------------------- state that follows items

@@ -29,6 +29,10 @@
 
 <p>Characters the font cannot draw fall back to a font that can, so emoji and other scripts appear without setting anything. On macOS the system picks that font; on Windows and Linux a list of common fonts is tried. Right-to-left and mixed-direction text is reordered line by line, and line breaking, grapheme clusters and bidirectional order follow the Unicode rules.</p>
 
+<p>Colour fonts draw in colour on every platform: bitmap emoji, layered (COLR version 0) glyphs, and COLR version 1 glyphs with their gradients, clips and blend modes. Parts a colour glyph paints in the text colour follow the text's colour.</p>
+
+<p>On Windows with ClearType on, text is drawn with LCD sub-pixel antialiasing, in the stripe order the system reports. macOS draws greyscale text, as the system does, and Linux does too unless <code>IODINE_SUBPIXEL</code> is <code>rgb</code> or <code>bgr</code>. Text that is turned or skewed, or over a translucent window, is always greyscale.</p>
+
 <h3>Wrapping and truncating</h3>
 
 <p>Text wraps at the width of its box, between words, and a word longer than the line breaks between characters. Three methods limit it:</p>
@@ -66,6 +70,26 @@
 <h3>Selection</h3>
 
 <snippet name="field-selection"/>
+
+<h3>Rich text</h3>
+
+<p><code>RichTextArea</code> is a text area whose text carries formats: bold, italic, underline, strikethrough, a colour, a size and a font family, on any stretch of it. <code>node.Formatting</code> sets them. A command acts on the selection; with nothing selected, it sets the format of what is typed next. <kbd>⌘B</kbd>, <kbd>⌘I</kbd> and <kbd>⌘U</kbd> (<kbd>Ctrl</kbd> elsewhere) toggle bold, italic and underline.</p>
+
+<snippet name="rich-text"/>
+
+<ul>
+  <li><strong>Formats are differences.</strong> A <code>TextFormat</code> holds only what a stretch changes from the area's text style. Text with none follows the area's style and theme, as plain text does.</li>
+  <li><strong>Typing</strong> takes the format of the character before the caret, or at the start of a paragraph of its first character. Typing over a selection takes the format of its first character.</li>
+  <li><strong>Undo</strong> covers formats: a command is one step, and undoing a deletion puts its formats back too.</li>
+  <li><strong>Copy and paste</strong> keep formats within the app. Text from other apps comes in plain.</li>
+  <li><strong>Lines</strong> are as tall as the largest text on them needs, and the caret, clicks and selections follow each line's height.</li>
+</ul>
+
+<p><code>Formatting.Runs</code> lists the stretches whose format differs from the area's own, to save the document, and <code>Formatting.SetText</code> loads text with its runs:</p>
+
+<snippet name="rich-text-save"/>
+
+<p>Typing in a rich text area allocates nothing, as in a plain one. The formats are two arrays beside the characters, and a change of font or size reshapes only the paragraphs it touches; a colour or a line only repaints.</p>
 
 <h2>Focus and keys</h2>
 
