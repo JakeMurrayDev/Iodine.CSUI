@@ -420,8 +420,8 @@ The old loop was replaced before its animation and latency were measured. It use
 | evaluate an easing curve (CSS ease) | 0.006 | 0 B |
 | tick 1,000 values moving along a curve (per value) | 0.010 | 0 B |
 | tick 1,000 springs (per value, a 60 Hz frame in 1/240 s steps) | 0.013 | 0 B |
-| frame: 100 row backgrounds moving (restyle, no layout) | 4.9 | 0 B |
-| frame: 100 row widths springing (layout and repaint) | 14.2 | 0 B |
+| frame: 100 row backgrounds moving (restyle, no layout) | 4.7 | 0 B |
+| frame: 100 row widths springing (layout and repaint) | 14.5 | 0 B |
 
 ## Drawing: layers, clips, images, paths and scrolling
 
@@ -468,23 +468,23 @@ Div().Transform(() => Transform.Translate(drag.Value.X, 0))
 
 | operation | median µs | allocated |
 |---|---:|---:|
-| rasterize a 48 px star path (cache miss) | 3.0 | 0 B |
-| stroke a 48 px circle, 4 px wide (cache miss) | 23.2–23.6 | 0 B |
-| draw a cached path (lookup and one sprite) | 0.072–0.075 | 0 B |
+| rasterize a 48 px star path (cache miss) | 2.9 | 0 B |
+| stroke a 48 px circle, 4 px wide (cache miss) | 21.7–21.9 | 0 B |
+| draw a cached path (lookup and one sprite) | 0.072–0.073 | 0 B |
 | parse the same path again and draw it (cached: equal by content) | 0.56 | 760 B |
 | parse a one-path SVG icon | 0.75 | 2,160 B |
 | place an image already in a page | 0.003 | 0 B |
-| decode a 256 px PNG | 1,402 | 1.08 MB |
-| frame: 1 of 100 cards fades (its layer rewritten) | 0.074 | 0 B |
-| frame: all 100 cards fade together | 4.2 | 0 B |
-| frame: the same window painted from scratch (a fade without layers) | 208 | 0 B |
+| decode a 256 px PNG | 1,452 | 1.08 MB |
+| frame: 1 of 100 cards fades (its layer rewritten) | 0.066 | 0 B |
+| frame: all 100 cards fade together | 4.0 | 0 B |
+| frame: the same window painted from scratch (a fade without layers) | 210 | 0 B |
 | frame: 20 boxes turn (a repaint) | 7.9 | 0 B |
-| frame: 100 clipping cards painted, square (a mask only) | 13.0–13.4 | 0 B |
-| frame: 100 clipping cards painted, rounded (a clip layer each) | 14.6–15.0 | 0 B |
-| frame: a list scrolls 30 px (precise: a repaint) | 5.7 | 0 B |
+| frame: 100 clipping cards painted, square (a mask only) | 12.8–13.4 | 0 B |
+| frame: 100 clipping cards painted, rounded (a clip layer each) | 15.0–15.2 | 0 B |
+| frame: a list scrolls 30 px (precise: a repaint) | 5.8 | 0 B |
 | frames: one scroll, then 4 frames of its scrollbar fading (restyles) | 6.1 | 0 B |
 | GPU frame: 100 round avatars from 10 images, repainted | 1,770–2,154 (GPU 1.53 ms) | 0 B |
-| GPU frame: 100 SVG icons, repainted | 1,809–2,229 (GPU 1.29–1.33 ms) | 0 B |
+| GPU frame: 100 SVG icons, repainted | 1,692–1,715 (GPU 1.53 ms) | 0 B |
 
 A fading card costs 0.07 µs a frame where repainting the window costs about 200 µs; a rounded clip costs about 10–20 ns a card more than a square one. The avatars and the icons each take one draw call. Their frame time is the GPU's (clearing and drawing 2,560 × 1,600 px, waited for), not the CPU's.
 
@@ -532,19 +532,19 @@ UI.VirtualList<Message>(() => inbox.Value, 56, row =>
 | operation | median µs | allocated | note |
 |---|---:|---:|---|
 | lay out a column of 1,000 rows of 5 (single-line flex) | 160 | 0 B | 6,001 nodes, for comparison |
-| lay out a wrapping row of 1,000 tags | 37 | 0 B | about 30 lines |
-| lay out a grid of 1,000 cards in 6 fr columns | 36 | 0 B | rows sized by content |
-| lay out a grid of 1,000 square cards, columns to fill | 44 | 0 B | 7 columns |
-| lay out a 250 × 4 table grid, 3 columns sized by content | 49 | 0 B | each cell measured narrowest and widest |
-| frame: 200 tags rewrap as their width changes | 85 | 0 B | layout and repaint |
+| lay out a wrapping row of 1,000 tags | 38 | 0 B | about 30 lines |
+| lay out a grid of 1,000 cards in 6 fr columns | 35 | 0 B | rows sized by content |
+| lay out a grid of 1,000 square cards, columns to fill | 45 | 0 B | 7 columns |
+| lay out a 250 × 4 table grid, 3 columns sized by content | 49–64 | 0 B | each cell measured narrowest and widest |
+| frame: 200 tags rewrap as their width changes | 84 | 0 B | layout and repaint |
 | frame: 120 cards regrid as their width changes | 30 | 0 B | 16:9 cards, columns to fill |
-| mount and draw a 100,000-row virtual list | 16 | 78 KB | 64 nodes |
+| mount and draw a 100,000-row virtual list | 15 | 79 KB | 64 nodes |
 | mount and draw 10,000 rows made with `For` | 3,080–3,230 | 1.37 MB | 20,002 nodes; two runs |
-| frame: virtual list scrolls 7 px | 5.8 | 0 B | rows reused every 3 or 4 frames |
-| frame: virtual list of three row heights scrolls 7 px | 4.1 | 0 B | as above |
+| frame: virtual list scrolls 7 px | 5.9 | 0 B | rows reused every 3 or 4 frames |
+| frame: virtual list of three row heights scrolls 7 px | 4.2 | 0 B | as above |
 | frame: virtual list jumps to an index (`ScrollToIndex`) | 39 | 0 B | every row rebound |
 | frame: 10,000 rows made with `For` scroll 7 px | 58 | 0 B | a repaint, no layout |
-| GPU frame: the layout page, its message list wheeled and jumping | 1,400–1,422 | 0 B | p95 3.5–3.6 ms; most of it the GPU's |
+| GPU frame: the layout page, its message list wheeled and jumping | 1,669–1,679 | 0 B | p95 3.5–3.6 ms; most of it the GPU's, which reads about 1,400 or 1,690 µs from one run to the next |
 
 A virtual list of 100,000 rows mounts about 150 times faster than 10,000 rows made with `For`, keeps 64 nodes instead of 20,002, and scrolls about nine times cheaper, because it lays out only the rows in view. Wrapping and grids allocate nothing: a container's item records come from a stack the layout tree keeps, and line and track records from the stack, or from a shared pool past 128.
 
@@ -649,16 +649,16 @@ UI.ProvideTheme(() => Theme.Dark, () => Sidebar())           // a dark sidebar i
 | operation | median µs | allocated | note |
 |---|---:|---:|---|
 | re-run a binding that reads a context ten owners up | 0.020 | 0 B | the same reading none |
-| mount and close 100 error boundaries around a row each | 27–28 | 40 KB | 6 µs for the 100 rows alone |
-| a binding throws: show the fallback, then retry | 3.7 | 392 B | two frames and an exception |
-| frame: the pointer moves to the next of 40 buttons with a hover style | 0.16 | 0 B | two quads restyled, no repaint; 0.11 µs with `HoverBg` |
-| frame: as above, the hover style padding the button | 2.9 | 0 B | layout and repaint |
+| mount and close 100 error boundaries around a row each | 26–27 | 41 KB | 6 µs for the 100 rows alone |
+| a binding throws: show the fallback, then retry | 3.5–3.6 | 392 B | two frames and an exception |
+| frame: the pointer moves to the next of 40 buttons with a hover style | 0.15–0.16 | 0 B | two quads restyled, no repaint; 0.11 µs with `HoverBg` |
+| frame: as above, the hover style padding the button | 2.3–2.4 | 0 B | layout and repaint |
 | a key press matched against 101 bindings, handled 11 nodes up | 0.23 | 0 B | no frame |
-| frame: a card dragged with a preview over 30 drop targets | 2.5–2.6 | 0 B | a repaint: the preview moves |
-| frame: light ↔ dark under 1,000 rows binding a background token | 42–44 | 0 B | backgrounds restyle in place |
-| frame: as above, the rows also binding a text colour | 72–76 | 0 B | nothing under the rows draws text, so nothing repaints |
-| frame: as above, each row also holding a label | 91–96 | 0 B | the labels on screen take the new colour in place |
-| GPU frame: the services page, hovered, dragged and re-themed | 1,482–2,650 | 0 B | p95 1.9–4.7 ms; most of it the GPU's |
+| frame: a card dragged with a preview over 30 drop targets | 2.3–2.5 | 0 B | a repaint: the preview moves |
+| frame: light ↔ dark under 1,000 rows binding a background token | 40–41 | 0 B | backgrounds restyle in place |
+| frame: as above, the rows also binding a text colour | 68–69 | 0 B | nothing under the rows draws text, so nothing repaints |
+| frame: as above, each row also holding a label | 87–88 | 0 B | the labels on screen take the new colour in place |
+| GPU frame: the services page, hovered, dragged and re-themed | 1,762–1,870 | 0 B | p95 1.9–4.7 ms; most of it the GPU's |
 
 An error boundary costs about 0.2 µs and 0.3 KB to mount: an owner, a segment and its bookkeeping. A theme switch costs what its bindings do. A bound text colour is kept beside the style, as a bound background is, so it never copies a style: rows that draw no text under it don't repaint, and text under it takes the new colour where it lies in the scene. That puts text colours at about twice what backgrounds alone cost. Hover, actions, drags and theme switches are all in the zero-allocation gate.
 
@@ -731,20 +731,20 @@ It draws straight into the window's scene, after overlays and the drag preview, 
 
 | operation | median µs | allocated | note |
 |---|---:|---:|---|
-| accessibility tree of the 1,000-row table | 26 | 193 KB | 1,012 accessible nodes of 7,030, as objects made from the kept records |
+| accessibility tree of the 1,000-row table | 27 | 210 KB | 1,012 accessible nodes of 7,030, as objects made from the kept records |
 | which nodes changed after relabelling 100 rows | 9.7 | 2.2 KB | diff of two trees; 100 changed |
-| adapter: the whole table sent as a screen reader connects | 182 | 0 B | every node walked, and 1,012 described and pushed |
+| adapter: the whole table sent as a screen reader connects | 174 | 0 B | every node walked, and 1,012 described and pushed |
 | adapter: what changed sent, after a frame selecting a row | 0 | 0 B | nothing a screen reader sees changed |
-| adapter: what changed sent, after a frame swapping two rows | 29 | 0 B | 3 nodes pushed; the frame itself takes 83 µs |
-| accessibility tree of the services page | 1.1 | 8.6 KB | 42 accessible nodes of 61 |
-| test step: find a button by role and name, click it, draw | 2.0 | 8.8 KB | the find makes the tree's objects |
+| adapter: what changed sent, after a frame swapping two rows | 30 | 0 B | 3 nodes pushed; the frame itself takes 83 µs |
+| accessibility tree of the services page | 0.7 | 6.3 KB | 28 accessible nodes of 61 |
+| test step: find a button by role and name, click it, draw | 1.6 | 6.5 KB | the find makes the tree's objects |
 | test step: click a node already found, draw | 0.9 | 0 B |  |
-| idle trim, 30 s after closing a 10,000-row window | 3,546 | 0 B | once, cold; 27.5 MB held, 0.08 MB after |
-| frame: pointer moves over the table, inspector closed | 0.14 | 0 B | 1 px a frame: a restyle when it crosses into a row |
-| frame: pointer moves over the table, inspector picking | 86 | 3.8 KB | a repaint with the panel |
+| idle trim, 30 s after closing a 10,000-row window | 3,583 | 0 B | once, cold; 28.2 MB held, 0.08 MB after |
+| frame: pointer moves over the table, inspector closed | 0.17 | 0 B | 1 px a frame: a restyle when it crosses into a row |
+| frame: pointer moves over the table, inspector picking | 87 | 3.8 KB | a repaint with the panel |
 
-- **The tree a window keeps** is records, not objects. `Accessibility()` turns them into `AccessNode`s for a reader that asks now and then, such as a test after a step: about 0.03 µs and 0.19 KB per accessible node. The strings are the records' own, made when a name's text changes, so asking twice makes no new ones.
-- **With a screen reader running**, a frame of the 1,000-row table that selects a row costs nothing more, since it changes nothing accessible. One that swaps two rows costs 29 µs more and allocates nothing: the list's 1,000 children are gathered again (about 10 µs), positions are summed again because the frame repainted (about 5 µs), and three nodes are described and pushed. Without one, a frame costs what it did.
+- **The tree a window keeps** is records, not objects. `Accessibility()` turns them into `AccessNode`s for a reader that asks now and then, such as a test after a step: about 0.03 µs and 0.21 KB per accessible node. The strings are the records' own, made when a name's text changes, so asking twice makes no new ones.
+- **With a screen reader running**, a frame of the 1,000-row table that selects a row costs nothing more, since it changes nothing accessible. One that swaps two rows costs about 30 µs more and allocates nothing: the list's 1,000 children are gathered again (about 10 µs), positions are summed again because the frame repainted (about 5 µs), and three nodes are described and pushed. Without one, a frame costs what it did.
 - **Closing the inspector** puts frames back on the restyle path. While it picks, each move repaints the window and formats the panel's text, which a developer tool can afford.
 
 ## Text: shaping, fonts and paragraphs
@@ -797,15 +797,15 @@ It draws straight into the window's scene, after overlays and the drag preview, 
 
 | operation | median µs | per unit | allocated |
 |---|---:|---:|---:|
-| shape 100-word paragraph, words cached | 2.58 | 0.022 µs/word | 0 B |
-| shape 100-word paragraph, every word new | 98.75 | 0.987 µs/word | 0 B |
+| shape 100-word paragraph, words cached | 2.53 | 0.021 µs/word | 0 B |
+| shape 100-word paragraph, every word new | 98.48 | 0.985 µs/word | 0 B |
 | shape "Clicks: N", N new each time | 0.06 |  | 0 B |
-| shape mixed-script line, words cached | 7.17–9.19 | 0.037 µs/char | 0 B |
-| wrap 100-word paragraph at 300 px (15 lines) | 1.05 | 0.009 µs/word | 0 B |
-| wrap at a new width each time (150–450 px) | 1.20 |  | 0 B |
+| shape mixed-script line, words cached | 6.98–23.12 | 0.036 µs/char | 0 B |
+| wrap 100-word paragraph at 300 px (15 lines) | 1.02 | 0.009 µs/word | 0 B |
+| wrap at a new width each time (150–450 px) | 1.17 |  | 0 B |
 | caret x of an index on a line | 0.03 |  | 0 B |
-| hit test a point on a line | 0.03–0.05 |  | 0 B |
-| paint the paragraph wrapped at 300 px (641 glyphs, @2x) | 8.60 | 0.013 µs/glyph | 0 B |
+| hit test a point on a line | 0.05–0.06 |  | 0 B |
+| paint the paragraph wrapped at 300 px (641 glyphs, @2x) | 8.64 | 0.013 µs/glyph | 0 B |
 
 Under the JIT, shaping the mixed-script line now measures 7–19 µs from run to run, mostly 7–9, against about 7 before. Plain text no longer runs through itemizing and the line breaker, so those methods are compiled with a different profile by the time the mixed line is timed. Shaped alone, or with tiered compilation off, the line takes the same time as before, and Native AOT does not tier.
 
@@ -975,7 +975,7 @@ dotnet test tests/Iodine.Tests -c Release
 >   - *Rejected: passing the store along builder and binding paths only, the handle unchanged.* About a third of the gain: style setters, most of the lookups, go through the handle.
 > - **Looked at, left: clearing 1,000 rows.** Its 0.1 ms is spread over freeing 8,000 nodes and 1,000 owners, with no part standing out.
 >
-> The tables here are from a run after all three rounds and the handle change. That run met a busier machine: every model read 5–14% slower than the run before it, GPUI too, whose code did not change (10,000 rows 12.78 → 14.16 ms). The commit before the handle change, run interleaved with it twice, read the same as it. After the first two rounds, the median for most rows was 5–15% below the run before the gaps were closed, and 1.1–1.3× the pre-text run's time (1.19× in the middle). The core round moved the table rows by up to 6% for signals (replace all 1,000 rows 1.28 → 1.23 ms, append 1.04 → 0.99 ms), within what two runs of the same code differ by for most rows. Its gains are in the section tables. Creating 1,000 rows now allocates 676 KB in its timed frame against 651 KB before: the scene's buffers grow in that frame instead of being made at full size when the window mounts, untimed. Over the window's life that is 183 KB less, mount included. Two signals rows, counter +1 and scroll 2 rows, take either 0.05–0.09 or 0.12–0.16 ms from run to run with the same code; this table's run caught the lower level for both, and the other run of the same code the higher for scrolling (0.17 ms). Signals leads on every scenario it led before. Replacing all 1,000 rows is a tie: GPUI was ahead in three of the day's four runs (1.10–1.29 ms against signals' 1.19–1.29), and this one puts signals ahead by 0.02 ms.
+> The tables here are from the first of two runs after all three rounds and the three changes that followed them: the handle carrying its store, the accessibility tree kept between frames, and the API fixes. The table rows read as they did before those merges (signals creates 1,000 rows in 0.99 ms and replaces them in 1.21 ms, both runs then and the first run now). The second run read 2–8% higher for both models, signals' replace highest at 1.31 ms. The handle change's gain is mostly under Native AOT, 7–11% of the update phase. Under JIT, which these tables use, it is 2–3% of the update phase, under 1% of the frame. After the first two rounds, the median for most rows was 5–15% below the run before the gaps were closed, and 1.1–1.3× the pre-text run's time (1.19× in the middle). The core round moved the table rows by up to 6% for signals (replace all 1,000 rows 1.28 → 1.23 ms, append 1.04 → 0.99 ms), within what two runs of the same code differ by for most rows. Its gains are in the section tables. Creating 1,000 rows now allocates 676 KB in its timed frame against 651 KB before: the scene's buffers grow in that frame instead of being made at full size when the window mounts, untimed. Over the window's life that is 183 KB less, mount included. Two signals rows, counter +1 and scroll 2 rows, take either 0.05–0.10 or 0.12–0.17 ms from run to run with the same code; this run caught the lower level for both. Signals leads on every scenario it led before. GPUI leads replacing all 1,000 rows (1.14 against 1.21 ms here), as it has in most runs, and clearing them.
 
 **Method.**
 - **Setup.** Rendering is headless into an offscreen texture through the same renderer, at 1280×800 @2x on an Apple M5 Pro with Metal and .NET 10.
@@ -988,21 +988,21 @@ dotnet test tests/Iodine.Tests -c Release
 
 | scenario | gpui | gpui-cached | signals | allocated (gpui / cached / signals) |
 |---|---:|---:|---:|---|
-| create 1,000 rows | 1.23 | 1.55 | **1.01** | 9.9 MB / 14.6 MB / 676 KB |
-| replace all 1,000 rows | 1.29 | 1.52 | **1.27** | 4.3 MB / 5.9 MB / 451 KB |
-| update every 10th row | 1.15 | 0.51 | **0.33** | 3.8 MB / 2.1 MB / 7 KB |
-| select row | 0.95 | 0.29 | **0.01** | 3.8 MB / 1.7 MB / 0 KB |
-| swap rows | 1.02 | 0.29 | **0.16** | 3.8 MB / 1.7 MB / 8 KB |
-| remove row | 1.04 | 1.35 | **0.13** | 3.8 MB / 5.0 MB / 8 KB |
-| create 10,000 rows | 14.16 | 16.96 | **9.52** | 118.4 MB / 135.6 MB / 4.8 MB |
-| append 1,000 rows to 1,000 | 2.22 | 1.78 | **1.12** | 14.2 MB / 8.8 MB / 522 KB |
-| clear 1,000 rows | **0.03** | 0.04 | 0.12 | 16 KB / 14 KB / 0 KB |
-| counter +1 (1,000 rows mounted) | 0.86 | 0.25 | **0.07** | 3.8 MB / 1.7 MB / 0 KB |
-| hover next row (1,000 rows) | 1.03 | 0.28 | **0.01** | 3.5 MB / 891 KB / 0 KB |
-| scroll 2 rows (1,000 rows) | 0.96 | 1.29 | **0.08** | 3.8 MB / 5.0 MB / 0 KB |
-| grid 100×100: recolor all cells | 1.79 | 1.85 | **0.46** | 12.1 MB / 12.2 MB / 0 KB |
-| grid 100×100: recolor 1% of cells | 1.72 | 1.30 | **0.06** | 12.0 MB / 10.2 MB / 7 KB |
-| grid 100×100: recolor 1 cell | 1.68 | 0.57 | **0.01** | 12.0 MB / 6.9 MB / 0 KB |
+| create 1,000 rows | 1.16 | 1.40 | **0.99** | 9.9 MB / 14.6 MB / 676 KB |
+| replace all 1,000 rows | **1.14** | 1.31 | 1.21 | 4.3 MB / 5.9 MB / 451 KB |
+| update every 10th row | 1.03 | 0.50 | **0.31** | 3.8 MB / 2.1 MB / 7 KB |
+| select row | 0.97 | 0.30 | **0.01** | 3.8 MB / 1.7 MB / 0 KB |
+| swap rows | 0.97 | 0.29 | **0.16** | 3.8 MB / 1.7 MB / 8 KB |
+| remove row | 0.87 | 1.07 | **0.11** | 3.8 MB / 5.0 MB / 8 KB |
+| create 10,000 rows | 12.70 | 15.35 | **9.24** | 118.4 MB / 135.6 MB / 4.8 MB |
+| append 1,000 rows to 1,000 | 2.10 | 1.54 | **1.05** | 14.2 MB / 8.8 MB / 522 KB |
+| clear 1,000 rows | **0.03** | **0.03** | 0.11 | 16 KB / 14 KB / 0 KB |
+| counter +1 (1,000 rows mounted) | 0.98 | 0.29 | **0.06** | 3.8 MB / 1.7 MB / 0 KB |
+| hover next row (1,000 rows) | 1.08 | 0.31 | **0.01** | 3.5 MB / 891 KB / 0 KB |
+| scroll 2 rows (1,000 rows) | 1.00 | 1.20 | **0.10** | 3.8 MB / 5.0 MB / 0 KB |
+| grid 100×100: recolor all cells | 1.73 | 1.78 | **0.48** | 12.1 MB / 12.2 MB / 0 KB |
+| grid 100×100: recolor 1% of cells | 1.73 | 1.33 | **0.05** | 12.0 MB / 10.2 MB / 7 KB |
+| grid 100×100: recolor 1 cell | 1.70 | 0.56 | **0.00** | 12.0 MB / 6.9 MB / 0 KB |
 
 Times are rounded to 0.01 ms: 0.01 is anything from 5 to 15 µs.
 
@@ -1027,14 +1027,14 @@ GPUI's grid frames allocate about 12 MB partly because GPUI keeps two scenes and
 
 ## What the numbers say
 
-1. **Building UI costs about the same in time, not in garbage.** Creating 1,000 rows takes 1.01–1.55 ms in all three, 30–52% of it layout. Beyond layout, signals spends its time in *update*, constructing nodes and effects, while GPUI spends it in *render*. At 10,000 rows signals is 33–44% faster. It allocates 676 KB for 1,000 rows against 9.9–14.6 MB for GPUI.
-2. **For small changes, uncached GPUI pays for the whole view.** Selecting one row re-renders and re-lays-out the entire table: about 1.0 ms and 3.8 MB of garbage per frame at 1,000 rows. Signals does the same change in about 0.01 ms with zero allocation: two effects re-run, and two quads in last frame's scene change colour. Cached GPUI takes 0.29 ms. It still re-renders the parent table view, because `Notify` dirties ancestors, and so allocates 1.7 MB: the 1,000 lightweight cached-view wrappers.
+1. **Building UI costs about the same in time, not in garbage.** Creating 1,000 rows takes 0.99–1.40 ms in all three, 29–52% of it layout. Beyond layout, signals spends its time in *update*, constructing nodes and effects, while GPUI spends it in *render*. At 10,000 rows signals is 27–40% faster. It allocates 676 KB for 1,000 rows against 9.9–14.6 MB for GPUI.
+2. **For small changes, uncached GPUI pays for the whole view.** Selecting one row re-renders and re-lays-out the entire table: about 1.0 ms and 3.8 MB of garbage per frame at 1,000 rows. Signals does the same change in about 0.01 ms with zero allocation: two effects re-run, and two quads in last frame's scene change colour. Cached GPUI takes 0.30 ms. It still re-renders the parent table view, because `Notify` dirties ancestors, and so allocates 1.7 MB: the 1,000 lightweight cached-view wrappers.
 3. **GPUI's cache key includes position, and that is where caching breaks down.**
-   - Removing row 5, or scrolling by 2 rows, moves every row below. Each moved row misses the cache and re-renders, and gpui-cached ends up *slower* than uncached (1.29–1.35 vs 0.96–1.04 ms) because it also pays the cache bookkeeping.
+   - Removing row 5, or scrolling by 2 rows, moves every row below. Each moved row misses the cache and re-renders, and gpui-cached ends up *slower* than uncached (1.07–1.20 vs 0.87–1.00 ms) because it also pays the cache bookkeeping.
    - Real GPUI has the same key (bounds, content mask, text style). For long lists it uses `uniform_list`, which renders only the visible rows.
-   - Signals doesn't have this problem (0.13 ms to remove a row, 0.08 ms to scroll, 0.17 ms in some runs). Position is an output of layout, not something anything subscribes to.
+   - Signals doesn't have this problem (0.11 ms to remove a row, 0.08–0.10 ms to scroll, 0.15–0.17 ms in some runs). Position is an output of layout, not something anything subscribes to.
 4. **Signals repaints only when a frame's structure changes.**
-   - A change that only recolours (a bound background, a border colour, hover, a text colour) edits those quads or glyphs in last frame's scene. Selecting a row, hovering, or recolouring one grid cell costs about 0.01 ms, and the GPU receives only the edited quads. Cached GPUI replays primitive ranges instead, which still costs 0.57 ms for one grid cell.
+   - A change that only recolours (a bound background, a border colour, hover, a text colour) edits those quads or glyphs in last frame's scene. Selecting a row, hovering, or recolouring one grid cell costs about 0.01 ms, and the GPU receives only the edited quads. Cached GPUI replays primitive ranges instead, which still costs 0.56 ms for one grid cell.
    - Text changes, layout changes and scrolling still repaint. Those repaints now skip every subtree that cannot reach the visible area, so painting the 1,000-row table fell from about 0.17 to 0.06–0.08 ms when that landed.
    - [Scene: from repainting to restyling](#scene-from-repainting-to-restyling) has the details.
 5. **The real cost of the per-frame tree is allocation.** Uncached GPUI allocates 3.8 MB per table frame and about 12 MB per grid frame.

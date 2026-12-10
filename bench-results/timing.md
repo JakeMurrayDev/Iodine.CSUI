@@ -8,5 +8,5 @@ Timing · .NET 10.0.9
 | evaluate an easing curve (CSS ease) | 0.006 | 0 B |
 | tick 1,000 values moving along a curve (per value) | 0.010 | 0 B |
 | tick 1,000 springs (per value, a 60 Hz frame in 1/240 s steps) | 0.013 | 0 B |
-| frame: 100 row backgrounds moving (restyle, no layout) | 4.914 | 0 B |
-| frame: 100 row widths springing (layout and repaint) | 14.232 | 0 B |
+| frame: 100 row backgrounds moving (restyle, no layout) | 4.684 | 0 B |
+| frame: 100 row widths springing (layout and repaint) | 14.455 | 0 B |
