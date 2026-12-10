@@ -157,12 +157,17 @@ static class Basics
     {
         var query = Signal("");
         var pageSize = Signal(20);
+        var sort = Signal("title");
+        var newestFirst = Signal(false);
         #region untrack
+        string Order() => newestFirst.Value ? $"{sort.Value}, newest first" : sort.Value;
+
         Effect(() =>
         {
-            string q = query.Value;                              // a dependency
-            int size = Reactive.Untrack(() => pageSize.Value);   // read, but not a dependency
-            Console.WriteLine($"search {q}, {size} a page");
+            string q = query.Value;                  // a dependency
+            int size = pageSize.Peek();              // one signal read, not a dependency
+            string order = Reactive.Untrack(Order);  // a whole function: neither of its reads is one
+            Console.WriteLine($"search {q}, {size} a page, sorted by {order}");
         });
         #endregion
     }

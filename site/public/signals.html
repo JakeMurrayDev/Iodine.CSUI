@@ -221,11 +221,14 @@ owner.<span class="f">Dispose</span>();   <span class="c">// disposes the effect
 
 <p>Sometimes a function needs a value but should not run again when it changes. <code>Peek()</code> reads one signal that way; <code>Reactive.Untrack</code> runs a whole function that way.</p>
 
-<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="f">Effect</span>(() =&gt;
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">string</span> <span class="f">Order</span>() =&gt; newestFirst.<span class="m">Value</span> ? <span class="s">$"</span><span class="si">{</span>sort.<span class="m">Value</span><span class="si">}</span><span class="s">, newest first"</span> : sort.<span class="m">Value</span>;
+
+<span class="f">Effect</span>(() =&gt;
 {
-    <span class="k">string</span> q = query.<span class="m">Value</span>;                              <span class="c">// a dependency</span>
-    <span class="k">int</span> size = <span class="t">Reactive</span>.<span class="f">Untrack</span>(() =&gt; pageSize.<span class="m">Value</span>);   <span class="c">// read, but not a dependency</span>
-    <span class="t">Console</span>.<span class="f">WriteLine</span>(<span class="s">$"search </span><span class="si">{</span>q<span class="si">}</span><span class="s">, </span><span class="si">{</span>size<span class="si">}</span><span class="s"> a page"</span>);
+    <span class="k">string</span> q = query.<span class="m">Value</span>;                  <span class="c">// a dependency</span>
+    <span class="k">int</span> size = pageSize.<span class="f">Peek</span>();              <span class="c">// one signal read, not a dependency</span>
+    <span class="k">string</span> order = <span class="t">Reactive</span>.<span class="f">Untrack</span>(<span class="t">Order</span>);  <span class="c">// a whole function: neither of its reads is one</span>
+    <span class="t">Console</span>.<span class="f">WriteLine</span>(<span class="s">$"search </span><span class="si">{</span>q<span class="si">}</span><span class="s">, </span><span class="si">{</span>size<span class="si">}</span><span class="s"> a page, sorted by </span><span class="si">{</span>order<span class="si">}</span><span class="s">"</span>);
 });</code></pre></div>
 
 <p>Event handlers do not track at all: they are not effects. <code>Peek()</code> in a handler only says so plainly.</p>
