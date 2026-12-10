@@ -33,7 +33,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         "animate colors", "animate widths", "timer text", "frame callback",
         "draw fade", "draw spin", "draw scrollbars", "draw glide", "draw fling", "draw images", "draw svg",
         "draw gif kept", "draw gif streamed",
-        "layout virtual", "layout virtual heights", "layout grid", "layout wrap",
+        "layout virtual", "layout virtual heights", "layout virtual sideways", "layout grid", "layout grid areas", "layout wrap",
         "services hover styles", "services actions", "services drag", "services theme",
         "services activate", "services provided theme", "services transitions", "services focus ring",
     ];
@@ -440,6 +440,35 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                     window.Draw();
                 };
             }
+            case "layout virtual sideways":
+            {
+                // A horizontal list whose items keep a per-item value (every fifth open, wider) as items are
+                // reused, scrolled far enough to reuse every item and meet every width, then back and forth.
+                var labels = new string[100_000];
+                for (int i = 0; i < labels.Length; i++) labels[i] = "Card " + i;
+                var open = Iodine.Signals.UI.RowState(false, (string s) => s);
+                for (int i = 0; i < 400; i += 5) open[labels[i]] = true;
+                Iodine.Signals.VirtualList<string> list = null!;
+                var window = SignalWindow.Mount(host, () => Iodine.Signals.UI.Div().SizeFull().Child(
+                    list = Iodine.Signals.UI.VirtualList<string>(() => labels, 80, r =>
+                    {
+                        var wide = open.For(r);
+                        var card = Iodine.Signals.UI.Div().W(80).P(8).Child(Iodine.Signals.UI.Text(() => r.Item));
+                        Reactive.Bind(card, () => wide.Value, static (n, v) => n.StyleRef.Width = v ? 160 : 80);
+                        return card;
+                    }, orientation: Orientation.Horizontal).W(600).H(100)));
+                app = window;
+                window.Draw();
+                var at = new Point(300, 50);
+                for (int k = 0; k < 120; k++) { window.Dispatch(new ScrollWheelEvent(at, new Point(-60, 0), Precise: true)); window.Draw(); }
+                for (int k = 0; k < 120; k++) { window.Dispatch(new ScrollWheelEvent(at, new Point(60, 0), Precise: true)); window.Draw(); }
+                Assert.True(list.Rendered.First == 0);
+                return i =>
+                {
+                    window.Dispatch(new ScrollWheelEvent(at, new Point(i % 240 < 120 ? -60 : 60, 0), Precise: true));
+                    window.Draw();
+                };
+            }
             case "layout grid":
             {
                 var width = Iodine.Signals.UI.Animated(600f);
@@ -450,6 +479,39 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                     for (int i = 0; i < 60; i++)
                         grid.Child(Iodine.Signals.UI.Div().AspectSquare().Bg(blue).Rounded(6).Child(Iodine.Signals.UI.Text("Card")));
                     return Iodine.Signals.UI.Div().SizeFull().ItemsStart().Child(grid);
+                });
+                app = window;
+                window.Draw();
+                width.AnimateTo(1000, TimeSpan.FromSeconds(10));
+                window.Draw();
+                Thread.Sleep(2);
+                window.Draw();
+                return i =>
+                {
+                    if (i % 30 == 0) width.AnimateTo(i % 60 == 0 ? 1000 : 400, TimeSpan.FromMilliseconds(40));
+                    window.Draw();
+                };
+            }
+            case "layout grid areas":
+            {
+                // A page of named areas whose main area holds cards sharing their rows with it (subgrids),
+                // and a list of label and value rows sharing its columns, relaid out at a new width.
+                var width = Iodine.Signals.UI.Animated(600f);
+                var window = SignalWindow.Mount(host, () =>
+                {
+                    var page = Iodine.Signals.UI.Div().GridAreas("head head", "side main").GridCols(GridTracks.Named("side-line", 160, "main-line", GridTrack.Fr(1))).Gap(8);
+                    Reactive.Bind(page, () => width.Value, static (n, w) => n.StyleRef.Width = w);
+                    page.Child(Iodine.Signals.UI.Div().GridArea("head").Child(Iodine.Signals.UI.Text("Title")));
+                    var side = Iodine.Signals.UI.Div().GridArea("side").GridCols(GridTrack.Auto, GridTrack.Fr(1)).Gap(4);
+                    for (int i = 0; i < 8; i++)
+                        side.Child(Iodine.Signals.UI.Div().GridCols(GridTracks.Subgrid).ColSpan(2).Children(Iodine.Signals.UI.Text(i % 2 == 0 ? "Label" : "A longer label"), Iodine.Signals.UI.Text("Value")));
+                    var main = Iodine.Signals.UI.Div().GridArea("main").GridColsFill(140).Gap(8).GridDense();
+                    for (int i = 0; i < 12; i++)
+                        main.Child(Iodine.Signals.UI.Div().GridRows(GridTracks.Subgrid).RowSpan(2).ColSpan(i % 5 == 0 ? 2 : 1).P(6).Bg(blue).Children(
+                            Iodine.Signals.UI.Text(i % 3 == 0 ? "A card with a longer title" : "Card"), Iodine.Signals.UI.Text("Its body")));
+                    page.Child(side);
+                    page.Child(main);
+                    return Iodine.Signals.UI.Div().SizeFull().ItemsStart().Child(page);
                 });
                 app = window;
                 window.Draw();

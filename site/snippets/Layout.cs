@@ -79,7 +79,7 @@ static class Flex
 
 static class Grids
 {
-    static readonly Rgba Panel = Rgba.Hex(0x1F2228), Line = Rgba.Hex(0x2C3038), Muted = Rgba.Hex(0x8B93A1);
+    static readonly Rgba Panel = Rgba.Hex(0x1F2228), Line = Rgba.Hex(0x2C3038), Muted = Rgba.Hex(0x8B93A1), Accent = Rgba.Hex(0x4C8DFF);
 
     static Node Equal(Node[] items)
     {
@@ -144,6 +144,80 @@ static class Grids
         Div().GridCols(3).JustifyItems(Iodine.Align.Start);   // or across only; JustifySelf for one item
         #endregion
         return Div();
+    }
+
+    static Node Shell(Node nav, Node page)
+    {
+        #region grid-areas
+        return Div().SizeFull()
+            .GridAreas(
+                "head head",
+                "side main",
+                "side foot")
+            .GridCols(220, GridTrack.Fr())
+            .GridRows(52, GridTrack.Fr(), 40)
+            .Children(
+                Div().GridArea("head").BorderB().BorderColor(Line).Child(Text("Inbox").SemiBold()),
+                nav.GridArea("side"),
+                page.GridArea("main"),
+                Div().GridArea("foot").Child(Text("Synced just now").TextColor(Muted)));
+        #endregion
+    }
+
+    static Node Article(Node title, Node body, Node figure)
+    {
+        #region grid-lines
+        // Full-width rows bleed to the edges; everything else keeps to the content column.
+        var margin = GridTrack.Fr();
+        var content = GridTrack.MinMax(GridTrack.Auto, GridTrack.Px(640));
+        return Div().GridCols(GridTracks.Named(
+                "full-start", margin, "content-start", content, "content-end", margin, "full-end"))
+            .Children(
+                title.GridColumn("content"),            // content-start to content-end
+                figure.GridColumn("full"),
+                body.GridColumn("content-start", "content-end"));
+        #endregion
+    }
+
+    static Node Gallery(Node[] photos)
+    {
+        #region grid-dense
+        var grid = Div().GridCols(4).AutoRows(120).Gap(8).GridDense();
+        for (int i = 0; i < photos.Length; i++)
+            grid.Child(photos[i].ColSpan(i % 5 == 0 ? 2 : 1));   // small fill the holes wide leave
+        #endregion
+        return grid;
+    }
+
+    static Node Form(Node name, Node email, Node notes)
+    {
+        #region grid-subgrid
+        // Each row is a grid of its own (it can be styled, hovered, clicked), and its two cells still
+        // line up with every other row's: the label column is as wide as the widest label in any row.
+        static Node Row(string label, Node field) =>
+            Div().GridCols(GridTracks.Subgrid).ColSpan(2).Py(6).BorderB().BorderColor(Line)
+                .Children(Text(label).TextColor(Muted), field);
+
+        return Div().GridCols(GridTrack.Auto, GridTrack.Fr()).GapX(16).Children(
+            Row("Name", name),
+            Row("Email address", email),
+            Row("Notes", notes));
+        #endregion
+    }
+
+    static Node Cards((string Title, string Body)[] cards)
+    {
+        #region grid-subgrid-rows
+        // Cards share the grid's rows: every title, body and footer in a row of cards lines up, whatever
+        // their text, and each card's padding still pushes its parts in.
+        var grid = Div().GridColsFill(200).Gap(12);
+        foreach (var (title, body) in cards)
+            grid.Child(Div().GridRows(GridTracks.Subgrid).RowSpan(3).P(12).Bg(Panel).Rounded(10).Children(
+                Text(title).SemiBold(),
+                Text(body).TextColor(Muted),
+                Text("Read more").TextColor(Accent)));
+        #endregion
+        return grid;
     }
 }
 

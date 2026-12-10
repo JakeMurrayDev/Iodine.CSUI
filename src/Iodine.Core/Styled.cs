@@ -68,10 +68,20 @@ public static class StyledExtensions
     public static T AutoRows<T>(this T e, GridTrack size) where T : IStyled { e.StyleRef.AutoRows = size; return e; }
     /// <summary>Start in column line <paramref name="line"/> (1-based).</summary>
     public static T ColStart<T>(this T e, int line) where T : IStyled { e.StyleRef.GridColumn = new((short)line, e.StyleRef.GridColumn.Span); return e; }
-    public static T ColSpan<T>(this T e, int span) where T : IStyled { e.StyleRef.GridColumn = new(e.StyleRef.GridColumn.Start, (short)span); return e; }
+    public static T ColSpan<T>(this T e, int span) where T : IStyled { e.StyleRef.GridColumn = e.StyleRef.GridColumn with { Span = (short)span }; return e; }
     /// <summary>Start in row line <paramref name="line"/> (1-based).</summary>
     public static T RowStart<T>(this T e, int line) where T : IStyled { e.StyleRef.GridRow = new((short)line, e.StyleRef.GridRow.Span); return e; }
-    public static T RowSpan<T>(this T e, int span) where T : IStyled { e.StyleRef.GridRow = new(e.StyleRef.GridRow.Start, (short)span); return e; }
+    public static T RowSpan<T>(this T e, int span) where T : IStyled { e.StyleRef.GridRow = e.StyleRef.GridRow with { Span = (short)span }; return e; }
+    /// <summary>Span the columns from the line named <paramref name="start"/> to the one named <paramref name="end"/> (or its span on): <c>.GridColumn("content-start", "content-end")</c>, or <c>.GridColumn("content")</c> for both.</summary>
+    public static T GridColumn<T>(this T e, string start, string? end = null) where T : IStyled { e.StyleRef.GridColumn = GridPlacement.Lines(start, end ?? (start.EndsWith("-start", StringComparison.Ordinal) ? null : start), e.StyleRef.GridColumn.Span); return e; }
+    /// <summary>Span the rows from the line named <paramref name="start"/> to the one named <paramref name="end"/> (or its span on).</summary>
+    public static T GridRow<T>(this T e, string start, string? end = null) where T : IStyled { e.StyleRef.GridRow = GridPlacement.Lines(start, end ?? (start.EndsWith("-start", StringComparison.Ordinal) ? null : start), e.StyleRef.GridRow.Span); return e; }
+    /// <summary>Go in the grid area named <paramref name="name"/> (<see cref="GridAreas"/>).</summary>
+    public static T GridArea<T>(this T e, string name) where T : IStyled { e.StyleRef.GridColumn = GridPlacement.Area(name); e.StyleRef.GridRow = GridPlacement.Area(name); return e; }
+    /// <summary>Make this a grid with named areas drawn as rows of cells: <c>.GridAreas("head head", "side main")</c>.</summary>
+    public static T GridAreas<T>(this T e, params ReadOnlySpan<string> rows) where T : IStyled { e.StyleRef.Display = Display.Grid; e.StyleRef.Areas = Iodine.GridAreas.Of(rows); return e; }
+    /// <summary>Place items that do not say where they go in the first cells that fit, from the top, filling holes (CSS's <c>dense</c>).</summary>
+    public static T GridDense<T>(this T e, bool dense = true) where T : IStyled { e.StyleRef.AutoFlow = dense ? GridAutoFlow.RowDense : GridAutoFlow.Row; return e; }
     /// <summary>Where grid items sit across their cells (stretched by default).</summary>
     public static T JustifyItems<T>(this T e, Align align) where T : IStyled { e.StyleRef.JustifyItems = align; return e; }
     public static T JustifySelf<T>(this T e, Align align) where T : IStyled { e.StyleRef.JustifySelf = align; return e; }

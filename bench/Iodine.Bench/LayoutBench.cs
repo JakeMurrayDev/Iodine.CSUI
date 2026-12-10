@@ -81,6 +81,46 @@ static class LayoutBench
                 Columns = GridTracks.Of(GridTrack.Auto, GridTrack.Fr(), GridTrack.Auto, GridTrack.Auto),
             }, 1000, i => Node(new Style(), words: 1 + (i * 7) % 5));
             Add("lay out a 250 × 4 table grid, 3 columns sized by content", Full(autoGrid, 1200, 800), "each cell measured narrowest and widest");
+
+            // A label and value table: cells straight in the grid, against each row a subgrid of its two cells.
+            int flatTable = Tree(new Style { Display = Display.Grid, ColumnGap = 12, RowGap = 4, Columns = GridTracks.Of(GridTrack.Auto, GridTrack.Fr()) }, 1000,
+                i => Node(new Style(), words: 1 + (i * 7) % 4));
+            Add("lay out a 500 × 2 label and value grid, cells in the grid", Full(flatTable, 1200, 800), "the label column sized by content");
+            int subTable = Tree(new Style { Display = Display.Grid, ColumnGap = 12, RowGap = 4, Columns = GridTracks.Of(GridTrack.Auto, GridTrack.Fr()) }, 500, i =>
+            {
+                int row = Node(new Style { Display = Display.Grid, Columns = GridTracks.Subgrid, GridColumn = new(0, 2) });
+                t.AppendChild(row, Node(new Style(), words: 1 + (i * 14) % 4));
+                t.AppendChild(row, Node(new Style(), words: 1 + (i * 14 + 7) % 4));
+                return row;
+            });
+            Add("lay out the same, each row a subgrid of its two cells", Full(subTable, 1200, 800), "rows line up with the grid's columns");
+            int nestTable = Tree(new Style { Display = Display.Grid, ColumnGap = 12, RowGap = 4, Columns = GridTracks.Of(GridTrack.Fr()) }, 500, i =>
+            {
+                int row = Node(new Style { Display = Display.Grid, ColumnGap = 12, Columns = GridTracks.Of(GridTrack.Auto, GridTrack.Fr()) });
+                t.AppendChild(row, Node(new Style(), words: 1 + (i * 14) % 4));
+                t.AppendChild(row, Node(new Style(), words: 1 + (i * 14 + 7) % 4));
+                return row;
+            });
+            Add("lay out the same, each row a grid of its own two columns", Full(nestTable, 1200, 800), "rows do not line up");
+
+            // Cards of mixed spans, placed in order and packed densely.
+            GridPlacement Spans(int i) => new(0, (short)(i % 7 == 0 ? 3 : i % 3 == 0 ? 2 : 1));
+            int sparse = Tree(new Style { Display = Display.Grid, Columns = GridTracks.Repeat(6, GridTrack.Fr()), RowGap = 8, ColumnGap = 8 }, 1000,
+                i => Node(new Style { GridColumn = Spans(i), Height = 40 }));
+            Add("lay out 1,000 cards of mixed spans in 6 columns, in order", Full(sparse, 1200, 800), "holes left where a wide card does not fit");
+            int dense = Tree(new Style { Display = Display.Grid, Columns = GridTracks.Repeat(6, GridTrack.Fr()), AutoFlow = GridAutoFlow.RowDense, RowGap = 8, ColumnGap = 8 }, 1000,
+                i => Node(new Style { GridColumn = Spans(i), Height = 40 }));
+            Add("lay out the same, packed densely", Full(dense, 1200, 800), "each card searches from the top");
+
+            // Items placed by named lines against the same by number.
+            var named = GridTracks.Named("a", GridTrack.Fr(), "b", GridTrack.Fr(), "c", GridTrack.Fr(), "d", GridTrack.Fr(), "e");
+            string[] lines = ["a", "b", "c", "d", "e"];
+            int byName = Tree(new Style { Display = Display.Grid, Columns = named, ColumnGap = 8 }, 1000,
+                i => Node(new Style { GridColumn = GridPlacement.Lines(lines[i % 4], lines[i % 4 + 1]), Height = 20 }));
+            Add("lay out 1,000 items in 4 columns, placed by named lines", Full(byName, 1200, 800), "names found per item");
+            int byNumber = Tree(new Style { Display = Display.Grid, Columns = GridTracks.Repeat(4, GridTrack.Fr()), ColumnGap = 8 }, 1000,
+                i => Node(new Style { GridColumn = new((short)(i % 4 + 1), 1), Height = 20 }));
+            Add("lay out the same, placed by number", Full(byNumber, 1200, 800), "");
         }
 
         // ---- frames through a window (text, no GPU)
@@ -177,6 +217,42 @@ static class LayoutBench
                     window.Draw();
                 }, 2000), "every row rebound");
             }
+            window.Dispose();
+        }
+        {
+            // Rows keeping a value per item (every tenth item open), saved and loaded as rows are reused.
+            var open = UI.RowState(false, (string s) => s);
+            for (int i = 0; i < labels.Length; i += 10) open[labels[i]] = true;
+            var window = SignalWindow.Mount(host, () => UI.Div().SizeFull().Child(
+                UI.VirtualList<string>(() => labels, 24, r =>
+                {
+                    var row = Row(() => r.Item);
+                    var on = open.For(r);
+                    Reactive.Bind(row, () => on.Value, static (n, v) => n.StyleRef.Background = v ? Rgba.Hex(0xE8F0FF) : default);
+                    return row;
+                }).W(400).H(600)));
+            window.Draw();
+            var at = new Point(100, 300);
+            int k = 0;
+            Add("frame: the same, each row keeping a value per item (RowState)", Micro.Time(() =>
+            {
+                window.Dispatch(new ScrollWheelEvent(at, new Point(0, k++ % 2000 < 1000 ? -7 : 7), Precise: true));
+                window.Draw();
+            }, 4000, warmup: 400), "saved and loaded as rows are reused");
+            window.Dispose();
+        }
+        {
+            var window = SignalWindow.Mount(host, () => UI.Div().SizeFull().Child(
+                UI.VirtualList<string>(() => labels, 80, r => UI.Div().W(80).Px(8).Flex().ItemsCenter().Child(UI.Text(() => r.Item)),
+                    orientation: Orientation.Horizontal).W(600).H(100)));
+            window.Draw();
+            var at = new Point(300, 50);
+            int k = 0;
+            Add("frame: horizontal virtual list scrolls 7 px", Micro.Time(() =>
+            {
+                window.Dispatch(new ScrollWheelEvent(at, new Point(k++ % 2000 < 1000 ? -7 : 7, 0), Precise: true));
+                window.Draw();
+            }, 4000, warmup: 400), "items 80 px wide, reused every 11 or 12 frames");
             window.Dispose();
         }
         {

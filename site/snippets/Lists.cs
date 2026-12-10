@@ -146,6 +146,42 @@ static class Virtual
         #endregion
     }
 
+    static VirtualList<string> Strip(string[] photos)
+    {
+        #region virtual-horizontal
+        return VirtualList<string>(() => photos, 160, row =>
+            Div().W(160).P(4).Child(Text(() => row.Item)),
+            orientation: Orientation.Horizontal).H(120);   // scrolls sideways; give it a width
+        #endregion
+    }
+
+    #region virtual-row-state-model
+    public sealed record Mail(int Id, string From, string Subject, string Body);
+    #endregion
+
+    static VirtualList<Mail> Threads(Signal<IReadOnlyList<Mail>> mails)
+    {
+        #region virtual-row-state
+        var expanded = RowState(false, (Mail m) => m.Id);   // one value per mail, kept by its id
+        return VirtualList(mails, 48, row =>
+        {
+            var open = expanded.For(row);                    // the value for whichever mail the row shows
+            var body = Text(() => row.Item.Body).TextColor(Muted).Hidden(() => !open.Value);
+            return Div().Px(12).Py(8).BorderB().BorderColor(Line)
+                .OnClick(_ => open.Value = !open.Value)
+                .Children(Text(() => row.Item.Subject).SemiBold(), body);
+        });
+        #endregion
+    }
+
+    static void Collapse(RowState<Mail, int, bool> expanded, Mail first)
+    {
+        #region virtual-row-state-use
+        expanded[first] = true;   // open one, whether a row shows it or not
+        expanded.Clear();         // close them all
+        #endregion
+    }
+
     static VirtualList<string> FromFunction(string[] lines)
     {
         #region virtual-func

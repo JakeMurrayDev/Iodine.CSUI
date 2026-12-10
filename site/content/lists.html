@@ -85,6 +85,23 @@
 
 <snippet name="virtual-func"/>
 
+<h3>Sideways</h3>
+
+<p>With <code>Orientation.Horizontal</code> the list runs left to right and scrolls sideways, for a strip of photos or a timeline. The number is then an estimate of each item's width, and everything else works the same way along x.</p>
+
+<snippet name="virtual-horizontal"/>
+
+<h3>State that follows items</h3>
+
+<p>Rows are reused, so a signal a row makes for itself stays with the row, not with the item: open one message, scroll on, and another message would show open in that row. A value that belongs to the item goes in a <code>RowState</code>, keyed by something that identifies the item:</p>
+
+<snippet name="virtual-row-state-model"/>
+<snippet name="virtual-row-state"/>
+
+<p>When a row stops showing an item, its value is saved under the item's key, and the next item's value is loaded, so the signal the row holds always belongs to the item it shows. A new list of items moves the values with their keys, so sorting or filtering keeps them. Only values other than the initial one are stored, and the state outlives the list. It can also be read and written for any item:</p>
+
+<snippet name="virtual-row-state-use"/>
+
 <div class="note caution">
-  <p>Rows are reused, so whatever a row keeps of its own travels to the next item it shows: the text typed into a field in a row, for instance. Keep such state in the items. A virtual list scrolls vertically only, ignores <code>Gap</code> (space rows with their own padding), and <kbd>Tab</kbd> reaches only rows that exist.</p>
+  <p>Whatever a row keeps of its own, such as the text typed into a field in it or its hover, travels to the next item it shows: keep such state in the items or a <code>RowState</code>. A virtual list ignores <code>Gap</code> (space rows with their own padding), and <kbd>Tab</kbd> reaches only rows that exist.</p>
 </div>

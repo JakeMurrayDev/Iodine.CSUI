@@ -92,8 +92,12 @@ public record struct Style
     public GridTracks Columns, Rows;
     /// <summary>The size of rows a grid adds beyond its <see cref="Rows"/> (auto by default).</summary>
     public GridTrack AutoRows;
-    /// <summary>Where a grid item goes: its first column and row line (1-based, 0 to place it automatically) and how many it spans.</summary>
+    /// <summary>Where a grid item goes: its first column and row line (1-based, 0 to place it automatically) and how many it spans, or the lines it spans by name.</summary>
     public GridPlacement GridColumn, GridRow;
+    /// <summary>A grid's named areas (CSS's <c>grid-template-areas</c>); none by default.</summary>
+    public GridAreas Areas;
+    /// <summary>How a grid places items that do not say where they go.</summary>
+    public GridAutoFlow AutoFlow;
 
     // ---- paint ----
     public Rgba Background;

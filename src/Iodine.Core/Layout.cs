@@ -113,6 +113,17 @@ public sealed class LayoutTree
     internal FlexLayout.Item[] FlexItems = new FlexLayout.Item[64];
     internal int FlexItemTop;
 
+    // The tracks each grid hands the subgrid it is laying out, innermost last; reused, so nested grids allocate nothing.
+    internal GridLayout.SubgridFrame[] SubgridFrames = [];
+    internal int SubgridDepth;
+    // Grids' scratch: items and tracks as stacks (a grid inside a grid takes more on top), and the cells
+    // placement marks taken, which one placement uses at a time.
+    internal GridLayout.Item[] GridItems = [];
+    internal GridLayout.Track[] GridTrackStack = [];
+    internal int GridItemTop, GridTrackTop;
+    internal bool[] GridCells = [];
+    internal int[] GridFit = [];
+
     /// <summary>
     /// Ink, indexed by node id: everywhere a subtree can draw, relative to its node's border box. That is
     /// its own box and shadow, the ink of children it does not clip, and for a leaf what its measurer's

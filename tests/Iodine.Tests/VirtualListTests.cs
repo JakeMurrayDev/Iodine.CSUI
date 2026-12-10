@@ -286,4 +286,147 @@ public class VirtualListTests
         Assert.Equal(before, UI.LiveCounts);
         Assert.Empty(UiStore.Current.VirtualLists);
     });
+
+    // ---------------------------------------------------------------- sideways
+
+    static void ScrollSideways(SignalWindow w, float dx)
+    {
+        w.Dispatch(new ScrollWheelEvent(new Point(100, 30), new Point(-dx, 0), Precise: true));   // inside the 60 px list
+        w.Draw();
+    }
+
+    [Fact]
+    public void A_horizontal_list_makes_items_for_its_width_and_reuses_them_sideways() => Run(_ =>
+    {
+        var items = Labels(10_000);
+        var made = new List<(VirtualRow<string> Row, Node Node)>();
+        VirtualList<string> list = null!;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(
+            list = UI.VirtualList<string>(() => items, 50, r =>
+            {
+                var n = Div().W(50).Child(Text(() => r.Item));
+                made.Add((r, n));
+                return n;
+            }, orientation: Orientation.Horizontal).W(400).H(60)));
+        w.Draw();
+        Assert.Equal(Orientation.Horizontal, list.Orientation);
+        // 400 px of 50 px items: 8 in view, the one cut at the right edge, and 4 more.
+        Assert.Equal((0, 13), list.Rendered);
+        Assert.Equal(new Size(500_000, 60), ContentOf(list));
+        Node Showing(int i) => made.First(m => m.Row.IndexSignal.Peek() == i && InTree(m.Node)).Node;
+        Assert.Equal(list.Node.WindowPosition.X + 100, Showing(2).WindowPosition.X, 3);
+        Assert.Equal(60, UiStore.Current.Tree.Box(Showing(2).Id).Height);   // stretched across
+
+        ScrollSideways(w, 250_000);
+        Assert.Equal(17, made.Count);   // 9 in view and 4 either side: rows reused, 4 more made
+        Assert.Equal(list.Node.WindowPosition.X, Showing(5000).WindowPosition.X, 3);
+        Assert.Equal("Item 5000", TextOf(Showing(5000)));
+
+        list.ScrollToIndex(20, ScrollAlign.Start);
+        w.Draw();
+        Assert.Equal(1000, UiStore.Current.ScrollOf(list.Node.Id).X, 3);
+        Assert.Equal(0, UiStore.Current.ScrollOf(list.Node.Id).Y);
+    });
+
+    [Fact]
+    public void A_horizontal_list_measures_its_items_widths() => Run(_ =>
+    {
+        var items = Labels(200);
+        VirtualList<string> list = null!;
+        var nodes = new Dictionary<VirtualRow<string>, Node>();
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(
+            list = UI.VirtualList<string>(() => items, 50, r =>
+            {
+                var n = Div().H(30);
+                Reactive.Bind(n, () => r.Index, static (n, i) => n.StyleRef.Width = 40 + (i % 3) * 20);
+                nodes[r] = n;
+                return n;
+            }, orientation: Orientation.Horizontal).W(400).H(60)));
+        w.Draw();
+        // Widths 40, 60, 80, 40, ... laid side by side with no gaps.
+        float x = list.Node.WindowPosition.X;
+        foreach (var (row, n) in nodes.OrderBy(p => p.Key.IndexSignal.Peek()).Where(p => InTree(p.Value)).Take(6))
+        {
+            Assert.Equal(x, n.WindowPosition.X, 3);
+            x += 40 + (row.IndexSignal.Peek() % 3) * 20;
+        }
+        Assert.Equal(list.OffsetOf(3), 180, 3);
+    });
+
+    // ---------------------------------------------------------------- state that follows items
+
+    [Fact]
+    public void Row_state_follows_its_item_as_rows_are_reused() => Run(_ =>
+    {
+        var items = Signal<IReadOnlyList<string>>(Labels(1000));
+        var open = RowState(false, (string s) => s);
+        var rows = new List<(VirtualRow<string> Row, Signal<bool> Open, Node Node)>();
+        VirtualList<string> list = null!;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(
+            list = UI.VirtualList(items, 20, r =>
+            {
+                var state = open.For(r);
+                var n = Div().H(20).Child(Text(() => r.Item));
+                Reactive.Bind(n, () => state.Value, static (n, v) => n.StyleRef.Height = v ? 40 : 20);
+                rows.Add((r, state, n));
+                return n;
+            }).W(400).H(400)));
+        w.Draw();
+        Signal<bool> StateOf(int i) => rows.First(x => x.Row.IndexSignal.Peek() == i && InTree(x.Node)).Open;
+        IEnumerable<bool> InView() => rows.Where(x => InTree(x.Node)).Select(x => x.Open.Peek());
+        StateOf(3).Value = true;
+        w.Draw();
+        Assert.Equal(40, UiStore.Current.Tree.Box(rows.First(x => x.Row.IndexSignal.Peek() == 3).Node.Id).Height);
+
+        // Far away, every row shows another item, closed; item 3's value is kept.
+        Scroll(w, 10_000);
+        Assert.All(InView(), Assert.False);
+        Assert.True(open["Item 3"]);
+        var visible = rows.First(x => InTree(x.Node));
+        string visibleItem = visible.Row.ItemSignal.Peek();
+        open[visibleItem] = true;   // shown now: its row's signal changes
+        Assert.True(visible.Open.Peek());
+        open["Item 9"] = true;      // not shown: kept for when it is
+
+        // Back at the top, item 3 is open again, whichever row shows it, and so is item 9.
+        list.ScrollToIndex(0, ScrollAlign.Start);
+        w.Draw();
+        Assert.True(StateOf(3).Peek());
+        Assert.True(StateOf(9).Peek());
+        Assert.False(StateOf(4).Peek());
+        Assert.True(open[visibleItem]);
+
+        // Items moved: the state goes with the item, not the place.
+        var reordered = Labels(1000).ToList();
+        reordered.RemoveAt(0);
+        items.Value = reordered;
+        w.Draw();
+        Assert.True(StateOf(2).Peek());   // "Item 3" is at index 2 now
+        Assert.False(StateOf(3).Peek());
+        Assert.True(StateOf(8).Peek());
+
+        open.Clear();
+        Assert.All(InView(), Assert.False);
+        Assert.False(open[visibleItem]);
+    });
+
+    [Fact]
+    public void Row_state_outlives_its_list() => Run(_ =>
+    {
+        var items = Labels(100);
+        var count = RowState(0, (string s) => s);
+        Signal<int> second = null!;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(
+            UI.VirtualList<string>(() => items, 20, r =>
+            {
+                var s = count.For(r);
+                if (r.IndexSignal.Peek() == 1) second = s;
+                return Div().H(20);
+            }).W(400).H(400)));
+        w.Draw();
+        second.Value = 5;
+        w.Dispose();
+        Assert.Equal(5, count["Item 1"]);   // saved as the row was freed
+        Assert.Equal(0, count["Item 2"]);
+    });
 }

@@ -69,7 +69,35 @@
 
 <snippet name="grid-align"/>
 
-<p>The grid is a subset of CSS's. There are no named lines or areas, no dense packing, no automatic column size past the listed columns, and no subgrid.</p>
+<p>By default each item goes in the first cells that fit it after the item before, so a wide item that does not fit at the end of a row leaves a hole there. <code>GridDense()</code> places each item from the top instead, and later small items fill the holes:</p>
+
+<snippet name="grid-dense"/>
+
+<h3>Named areas and lines</h3>
+
+<p>A page's layout reads best drawn out. <code>GridAreas</code> takes rows of cells, each word naming the area its cell belongs to; an item goes in one with <code>GridArea</code>. A <code>.</code> leaves a cell empty. Each area must be a rectangle and each row the same length, or the call throws. The areas also make the grid at least as many columns and rows as they draw.</p>
+
+<snippet name="grid-areas"/>
+
+<p>Lines between tracks can carry names too. <code>GridTracks.Named</code> takes tracks with strings between them, and an item spans from one named line to another with <code>GridColumn</code> or <code>GridRow</code>. A name <code>x</code> stands for the lines <code>x-start</code> and <code>x-end</code>, which is also how an area's edges are named:</p>
+
+<snippet name="grid-lines"/>
+
+<p>Names are turned into numbers once, when the style is set, so laying out compares numbers, not strings. A name the grid has no line for leaves that end to automatic placement.</p>
+
+<h3>Subgrids</h3>
+
+<p>A grid item that is a grid itself can take its columns or rows from its parent with <code>GridTracks.Subgrid</code>. Its items then sit in the parent's tracks, and size them as the parent's own items do. Rows of a form can be grids of their own and still share one label column, as wide as the widest label in any row:</p>
+
+<snippet name="grid-subgrid"/>
+
+<p>Each axis is shared or not on its own. Cards that share the grid's rows line up their titles, bodies and footers across a row of cards, while their columns stay their own. The card's margin, border and padding push in the parts at its edges:</p>
+
+<snippet name="grid-subgrid-rows"/>
+
+<p>Subgrids nest, and use their parent's gaps.</p>
+
+<p>The grid is a subset of CSS's. There is no automatic column size past the listed columns, no column-by-column flow, and no negative line numbers or <code>span name</code>. A subgrid does not see its parent's line names.</p>
 
 <h2>Aspect ratio</h2>
 

@@ -174,7 +174,72 @@
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="f">Div</span>().<span class="f">GridCols</span>(<span class="n">3</span>).<span class="f">PlaceItemsCenter</span>();                 <span class="c">// each item centred in its cell</span>
 <span class="f">Div</span>().<span class="f">GridCols</span>(<span class="n">3</span>).<span class="f">JustifyItems</span>(<span class="t">Iodine</span>.<span class="m">Align</span>.<span class="m">Start</span>);   <span class="c">// or across only; JustifySelf for one item</span></code></pre></div>
 
-<p>The grid is a subset of CSS's. There are no named lines or areas, no dense packing, no automatic column size past the listed columns, and no subgrid.</p>
+<p>By default each item goes in the first cells that fit it after the item before, so a wide item that does not fit at the end of a row leaves a hole there. <code>GridDense()</code> places each item from the top instead, and later small items fill the holes:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> grid = <span class="f">Div</span>().<span class="f">GridCols</span>(<span class="n">4</span>).<span class="f">AutoRows</span>(<span class="n">120</span>).<span class="f">Gap</span>(<span class="n">8</span>).<span class="f">GridDense</span>();
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; photos.<span class="m">Length</span>; i++)
+    grid.<span class="f">Child</span>(photos[i].<span class="f">ColSpan</span>(i % <span class="n">5</span> == <span class="n">0</span> ? <span class="n">2</span> : <span class="n">1</span>));   <span class="c">// small fill the holes wide leave</span></code></pre></div>
+
+<h3 id="named-areas-and-lines">Named areas and lines<a class="anchor" href="#named-areas-and-lines"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p>A page's layout reads best drawn out. <code>GridAreas</code> takes rows of cells, each word naming the area its cell belongs to; an item goes in one with <code>GridArea</code>. A <code>.</code> leaves a cell empty. Each area must be a rectangle and each row the same length, or the call throws. The areas also make the grid at least as many columns and rows as they draw.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">Div</span>().<span class="f">SizeFull</span>()
+    .<span class="f">GridAreas</span>(
+        <span class="s">"head head"</span>,
+        <span class="s">"side main"</span>,
+        <span class="s">"side foot"</span>)
+    .<span class="f">GridCols</span>(<span class="n">220</span>, <span class="t">GridTrack</span>.<span class="f">Fr</span>())
+    .<span class="f">GridRows</span>(<span class="n">52</span>, <span class="t">GridTrack</span>.<span class="f">Fr</span>(), <span class="n">40</span>)
+    .<span class="f">Children</span>(
+        <span class="f">Div</span>().<span class="f">GridArea</span>(<span class="s">"head"</span>).<span class="f">BorderB</span>().<span class="f">BorderColor</span>(<span class="t">Line</span>).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Inbox"</span>).<span class="f">SemiBold</span>()),
+        nav.<span class="f">GridArea</span>(<span class="s">"side"</span>),
+        page.<span class="f">GridArea</span>(<span class="s">"main"</span>),
+        <span class="f">Div</span>().<span class="f">GridArea</span>(<span class="s">"foot"</span>).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Synced just now"</span>).<span class="f">TextColor</span>(<span class="t">Muted</span>)));</code></pre></div>
+
+<p>Lines between tracks can carry names too. <code>GridTracks.Named</code> takes tracks with strings between them, and an item spans from one named line to another with <code>GridColumn</code> or <code>GridRow</code>. A name <code>x</code> stands for the lines <code>x-start</code> and <code>x-end</code>, which is also how an area's edges are named:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="c">// Full-width rows bleed to the edges; everything else keeps to the content column.</span>
+<span class="k">var</span> margin = <span class="t">GridTrack</span>.<span class="f">Fr</span>();
+<span class="k">var</span> content = <span class="t">GridTrack</span>.<span class="f">MinMax</span>(<span class="t">GridTrack</span>.<span class="m">Auto</span>, <span class="t">GridTrack</span>.<span class="f">Px</span>(<span class="n">640</span>));
+<span class="k">return</span> <span class="f">Div</span>().<span class="f">GridCols</span>(<span class="t">GridTracks</span>.<span class="f">Named</span>(
+        <span class="s">"full-start"</span>, margin, <span class="s">"content-start"</span>, content, <span class="s">"content-end"</span>, margin, <span class="s">"full-end"</span>))
+    .<span class="f">Children</span>(
+        title.<span class="f">GridColumn</span>(<span class="s">"content"</span>),            <span class="c">// content-start to content-end</span>
+        figure.<span class="f">GridColumn</span>(<span class="s">"full"</span>),
+        body.<span class="f">GridColumn</span>(<span class="s">"content-start"</span>, <span class="s">"content-end"</span>));</code></pre></div>
+
+<p>Names are turned into numbers once, when the style is set, so laying out compares numbers, not strings. A name the grid has no line for leaves that end to automatic placement.</p>
+
+<h3 id="subgrids">Subgrids<a class="anchor" href="#subgrids"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p>A grid item that is a grid itself can take its columns or rows from its parent with <code>GridTracks.Subgrid</code>. Its items then sit in the parent's tracks, and size them as the parent's own items do. Rows of a form can be grids of their own and still share one label column, as wide as the widest label in any row:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="c">// Each row is a grid of its own (it can be styled, hovered, clicked), and its two cells still</span>
+<span class="c">// line up with every other row's: the label column is as wide as the widest label in any row.</span>
+<span class="k">static</span> <span class="t">Node</span> <span class="f">Row</span>(<span class="k">string</span> label, <span class="t">Node</span> field) =&gt;
+    <span class="f">Div</span>().<span class="f">GridCols</span>(<span class="t">GridTracks</span>.<span class="m">Subgrid</span>).<span class="f">ColSpan</span>(<span class="n">2</span>).<span class="f">Py</span>(<span class="n">6</span>).<span class="f">BorderB</span>().<span class="f">BorderColor</span>(<span class="t">Line</span>)
+        .<span class="f">Children</span>(<span class="f">Text</span>(label).<span class="f">TextColor</span>(<span class="t">Muted</span>), field);
+
+<span class="k">return</span> <span class="f">Div</span>().<span class="f">GridCols</span>(<span class="t">GridTrack</span>.<span class="m">Auto</span>, <span class="t">GridTrack</span>.<span class="f">Fr</span>()).<span class="f">GapX</span>(<span class="n">16</span>).<span class="f">Children</span>(
+    <span class="f">Row</span>(<span class="s">"Name"</span>, name),
+    <span class="f">Row</span>(<span class="s">"Email address"</span>, email),
+    <span class="f">Row</span>(<span class="s">"Notes"</span>, notes));</code></pre></div>
+
+<p>Each axis is shared or not on its own. Cards that share the grid's rows line up their titles, bodies and footers across a row of cards, while their columns stay their own. The card's margin, border and padding push in the parts at its edges:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="c">// Cards share the grid's rows: every title, body and footer in a row of cards lines up, whatever</span>
+<span class="c">// their text, and each card's padding still pushes its parts in.</span>
+<span class="k">var</span> grid = <span class="f">Div</span>().<span class="f">GridColsFill</span>(<span class="n">200</span>).<span class="f">Gap</span>(<span class="n">12</span>);
+<span class="k">foreach</span> (<span class="k">var</span> (title, body) <span class="k">in</span> cards)
+    grid.<span class="f">Child</span>(<span class="f">Div</span>().<span class="f">GridRows</span>(<span class="t">GridTracks</span>.<span class="m">Subgrid</span>).<span class="f">RowSpan</span>(<span class="n">3</span>).<span class="f">P</span>(<span class="n">12</span>).<span class="f">Bg</span>(<span class="t">Panel</span>).<span class="f">Rounded</span>(<span class="n">10</span>).<span class="f">Children</span>(
+        <span class="f">Text</span>(title).<span class="f">SemiBold</span>(),
+        <span class="f">Text</span>(body).<span class="f">TextColor</span>(<span class="t">Muted</span>),
+        <span class="f">Text</span>(<span class="s">"Read more"</span>).<span class="f">TextColor</span>(<span class="t">Accent</span>)));</code></pre></div>
+
+<p>Subgrids nest, and use their parent's gaps.</p>
+
+<p>The grid is a subset of CSS's. There is no automatic column size past the listed columns, no column-by-column flow, and no negative line numbers or <code>span name</code>. A subgrid does not see its parent's line names.</p>
 
 <h2 id="aspect-ratio">Aspect ratio<a class="anchor" href="#aspect-ratio"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
@@ -226,6 +291,8 @@
       <li><a href="#wrapping">Wrapping</a></li>
       <li><a href="#grids">Grids</a></li>
       <li class="sub"><a href="#placing-items">Placing items</a></li>
+      <li class="sub"><a href="#named-areas-and-lines">Named areas and lines</a></li>
+      <li class="sub"><a href="#subgrids">Subgrids</a></li>
       <li><a href="#aspect-ratio">Aspect ratio</a></li>
       <li><a href="#positioning">Positioning</a></li>
       <li><a href="#scrolling">Scrolling</a></li>

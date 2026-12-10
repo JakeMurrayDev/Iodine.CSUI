@@ -321,6 +321,176 @@ public class LayoutTests
         Assert.Equal(new Bounds(0, 0, 200, 50), At(grid));
     }
 
+    // ---------------------------------------------------------------- grid: names, dense, subgrid
+
+    [Fact]
+    public void Items_span_named_lines()
+    {
+        var content = Box(new Style { GridColumn = GridPlacement.Area("content") });             // content-start to content-end
+        var full = Box(new Style { GridColumn = GridPlacement.Lines("full-start", "full-end") });
+        var fromLine = Box(new Style { GridColumn = GridPlacement.Lines("content-end") });       // a track on from the line
+        var unknown = Box(new Style { GridColumn = GridPlacement.Lines("nowhere") });            // no such line: placed automatically
+        int grid = Box(Grid(GridTracks.Named("full-start", 20, "content-start", GridTrack.Fr(1), "content-end", 20, "full-end"))
+            with { AutoRows = GridTrack.Px(10) }, content, full, fromLine, unknown);
+        Layout(Box(new Style(), grid), 200, 400);
+        Assert.Equal(new Bounds(20, 0, 160, 10), At(content));
+        Assert.Equal(new Bounds(0, 10, 200, 10), At(full));
+        Assert.Equal(new Bounds(180, 20, 20, 10), At(fromLine));
+        Assert.Equal(new Bounds(0, 30, 20, 10), At(unknown));
+        Assert.Equal(GridTracks.Named("a", 20, "b c", 30), GridTracks.Named("a", 20, "b", "c", 30));   // one line, two names
+    }
+
+    [Fact]
+    public void Items_go_in_named_areas_which_make_the_grid()
+    {
+        static Style In(string area, float height = float.NaN) =>
+            new() { Height = float.IsNaN(height) ? Length.Auto : height, GridColumn = GridPlacement.Area(area), GridRow = GridPlacement.Area(area) };
+        var main = Box(In("main", 30));
+        var head = Box(In("head", 10));
+        var side = Box(In("side"));
+        var foot = Box(In("foot", 10));
+        var byLines = Box(new Style { GridColumn = GridPlacement.Lines("main-start", "main-end"), GridRow = GridPlacement.Lines("foot") });
+        int grid = Box(new Style { Display = Display.Grid, Columns = GridTracks.Of(60, GridTrack.Fr(1)), Areas = GridAreas.Of("head head", "side main", "foot foot") },
+            main, head, side, foot, byLines);
+        Layout(Box(new Style(), grid), 300, 400);
+        Assert.Equal(new Bounds(0, 0, 300, 10), At(head));
+        Assert.Equal(new Bounds(0, 10, 60, 30), At(side));
+        Assert.Equal(new Bounds(60, 10, 240, 30), At(main));
+        Assert.Equal(new Bounds(0, 40, 300, 10), At(foot));
+        Assert.Equal(new Bounds(60, 40, 240, 10), At(byLines));   // an area's edges are named lines too
+    }
+
+    [Fact]
+    public void Areas_are_rectangles_in_rows_of_one_length_and_names_are_words()
+    {
+        Assert.Contains("rectangle", Assert.Throws<ArgumentException>(() => GridAreas.Of("a a", "a b")).Message);
+        Assert.Contains("same number", Assert.Throws<ArgumentException>(() => GridAreas.Of("a a", "b")).Message);
+        Assert.Throws<ArgumentException>(() => GridPlacement.Lines("two words"));
+        Assert.Equal(GridAreas.Of("a b", ". b"), GridAreas.Of("a  b", "...  b"));
+        Assert.Equal(3, GridAreas.Of("a b c", "a . c").Columns);
+    }
+
+    [Fact]
+    public void Dense_placement_fills_the_holes_sparse_placement_leaves()
+    {
+        int[] Cells(bool dense, out int grid)
+        {
+            var cells = new[] { 2, 2, 1 }.Select(span => Box(new Style { Height = 10, GridColumn = new(0, (short)span) })).ToArray();
+            grid = Box(Grid(GridTracks.Repeat(3, GridTrack.Px(50))) with { AutoFlow = dense ? GridAutoFlow.RowDense : GridAutoFlow.Row }, cells);
+            return cells;
+        }
+        var sparse = Cells(dense: false, out int a);
+        var dense = Cells(dense: true, out int b);
+        Layout(Box(new Style { AlignItems = Align.Start }, a, b), 400, 400);
+        Assert.Equal(new Bounds(0, 10, 100, 10), At(sparse[1]));   // no room beside the first: the next row
+        Assert.Equal(new Bounds(100, 10, 50, 10), At(sparse[2]));  // after the one before it
+        Assert.Equal(new Bounds(100, 0, 50, 10), At(dense[2]));    // the hole beside the first
+    }
+
+    [Fact]
+    public void Dense_placement_matches_a_search_from_the_top_for_every_card()
+    {
+        // The layout starts each search where the last one of that width ended; a plain search from the top
+        // for every card must find the same cells.
+        var random = new Random(7);
+        for (int round = 0; round < 20; round++)
+        {
+            const int cols = 5;
+            var spec = Enumerable.Range(0, 40).Select(_ => (
+                Col: random.Next(8) == 0 ? random.Next(cols - 1) : -1,
+                ColSpan: 1 + random.Next(3),
+                RowSpan: random.Next(4) == 0 ? 2 : 1)).Select(c => c with { ColSpan = Math.Min(c.ColSpan, cols - Math.Max(0, c.Col)) }).ToArray();
+            var cards = spec.Select(c => Box(new Style { GridColumn = new((short)(c.Col + 1), (short)c.ColSpan), GridRow = new(0, (short)c.RowSpan) })).ToArray();
+            int grid = Box(Grid(GridTracks.Repeat(cols, GridTrack.Px(10))) with { AutoRows = GridTrack.Px(10), AutoFlow = GridAutoFlow.RowDense }, cards);
+            Layout(Box(new Style { AlignItems = Align.Start }, grid), 400, 4000);
+
+            var taken = new HashSet<(int, int)>();
+            bool Free(int r, int c, int rs, int cs)
+            {
+                if (c + cs > cols) return false;
+                for (int y = r; y < r + rs; y++)
+                    for (int x = c; x < c + cs; x++)
+                        if (taken.Contains((y, x))) return false;
+                return true;
+            }
+            for (int i = 0; i < spec.Length; i++)
+            {
+                var (col, cs, rs) = spec[i];
+                int row = 0, at = Math.Max(col, 0);
+                while (true)
+                {
+                    if (col >= 0) { if (Free(row, col, rs, cs)) break; row++; continue; }
+                    if (Free(row, at, rs, cs)) break;
+                    if (++at + cs > cols) { at = 0; row++; }
+                }
+                for (int y = row; y < row + rs; y++)
+                    for (int x = at; x < at + cs; x++) taken.Add((y, x));
+                Assert.Equal(new Bounds(at * 10, row * 10, cs * 10, rs * 10), At(cards[i]));
+            }
+        }
+    }
+
+    static Style SubgridRow() => new() { Display = Display.Grid, Columns = GridTracks.Subgrid, GridColumn = new(0, 2) };
+
+    [Fact]
+    public void A_subgrid_lines_its_items_up_with_its_parents_columns_and_sizes_them()
+    {
+        // Rows of a label and a value, each row a subgrid across both columns: the labels' column is as wide as
+        // the widest label in any row, and the parent's gap applies.
+        var shortLabel = Text(1);
+        var shortValue = Box(new Style { Height = 10 });
+        var longLabel = Text(3);
+        var longValue = Box(new Style { Height = 10 });
+        int a = Box(SubgridRow(), shortLabel, shortValue);
+        int b = Box(SubgridRow(), longLabel, longValue);
+        int grid = Box(Grid(GridTracks.Of(GridTrack.Auto, GridTrack.Fr(1)), gap: 10), a, b);
+        Layout(Box(new Style(), grid), 300, 400);
+        Assert.Equal(new Bounds(0, 0, 300, 10), At(a));
+        Assert.Equal(new Bounds(0, 0, 100, 10), At(shortLabel));
+        Assert.Equal(new Bounds(110, 0, 190, 10), At(shortValue));
+        Assert.Equal(new Bounds(110, 0, 190, 10), At(longValue));
+        Assert.Equal(new Bounds(0, 20, 300, 10), At(b));
+    }
+
+    [Fact]
+    public void Subgrids_nest()
+    {
+        var label = Text(5);   // 170 px
+        var value = Box(new Style { Height = 10 });
+        int inner = Box(SubgridRow(), label, value);
+        int outer = Box(SubgridRow(), inner);
+        var below = Box(new Style { Height = 5 });
+        int grid = Box(Grid(GridTracks.Of(GridTrack.Auto, GridTrack.Fr(1))), outer, below);
+        Layout(Box(new Style(), grid), 400, 400);
+        Assert.Equal(170, At(below).Width, 3);   // the first column fits a label two subgrids down
+        Assert.Equal(new Bounds(170, 0, 230, 10), At(value));
+    }
+
+    [Fact]
+    public void Cards_that_share_their_rows_line_their_parts_up_and_their_padding_pushes_them_in()
+    {
+        // Two cards, each a title, a body and a footer in three rows shared with the grid, padded by 5: the
+        // bodies start together, below the taller title.
+        static Style Card() => new() { Display = Display.Grid, Rows = GridTracks.Subgrid, GridRow = new(0, 3), Padding = Edges.All(5) };
+        var title1 = Text(1);
+        var body1 = Text(4);
+        var foot1 = Box(new Style { Height = 10 });
+        var title2 = Text(6);
+        var body2 = Text(1);
+        var foot2 = Box(new Style { Height = 10 });
+        int c1 = Box(Card(), title1, body1, foot1);
+        int c2 = Box(Card(), title2, body2, foot2);
+        int grid = Box(Grid(GridTracks.Repeat(2, GridTrack.Px(80))), c1, c2);
+        Layout(Box(new Style { AlignItems = Align.Start }, grid), 400, 400);
+        // 70 px inside the padding: 2 words a line. Rows: the 30 px title and its 5 px of padding, 20, then 10 and 5.
+        Assert.Equal(new Bounds(0, 0, 80, 70), At(c1));
+        Assert.Equal(new Bounds(80, 0, 80, 70), At(c2));
+        Assert.Equal(new Bounds(5, 5, 70, 30), At(title2));
+        Assert.Equal(new Bounds(5, 35, 70, 20), At(body1));
+        Assert.Equal(new Bounds(5, 35, 70, 20), At(body2));
+        Assert.Equal(new Bounds(5, 55, 70, 10), At(foot1));
+    }
+
     sealed class BoundsComparer : IEqualityComparer<Bounds>
     {
         public bool Equals(Bounds a, Bounds b) =>

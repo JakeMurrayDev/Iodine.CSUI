@@ -456,7 +456,9 @@ public sealed partial class SignalWindow
                 ref readonly var box = ref tree.Box(node.Id);
                 var view = Painter.Inner(st, new Bounds(0, 0, box.Width, box.Height));
                 var s = _motion.TargetOf(node.Id) ?? _store.ScrollOf(node.Id);
-                var to = Clamp(node.Id, new Point(s.X, Along(r.Start + view.Y, r.Size, view.Y, view.Height, s.Y, r.Align)));
+                var to = Clamp(node.Id, list.Horizontal
+                    ? new Point(Along(r.Start + view.X, r.Size, view.X, view.Width, s.X, r.Align), s.Y)
+                    : new Point(s.X, Along(r.Start + view.Y, r.Size, view.Y, view.Height, s.Y, r.Align)));
                 if (to != s)
                 {
                     if (r.Animate) _motion.GlideTo(node, to, WheelGlideSeconds * 2.5);

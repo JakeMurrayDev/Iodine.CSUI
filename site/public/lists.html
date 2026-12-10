@@ -203,8 +203,36 @@ contacts.<span class="m">Value</span> = list;                                   
         <span class="f">Text</span>(t =&gt; t.<span class="f">Append</span>(row.<span class="m">Index</span> + <span class="n">1</span>)).<span class="f">TextColor</span>(<span class="t">Muted</span>).<span class="f">W</span>(<span class="n">48</span>),   <span class="c">// the row's index, tracked</span>
         <span class="f">Text</span>(() =&gt; row.<span class="m">Item</span>)));</code></pre></div>
 
+<h3 id="sideways">Sideways<a class="anchor" href="#sideways"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p>With <code>Orientation.Horizontal</code> the list runs left to right and scrolls sideways, for a strip of photos or a timeline. The number is then an estimate of each item's width, and everything else works the same way along x.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">VirtualList</span>&lt;<span class="k">string</span>&gt;(() =&gt; photos, <span class="n">160</span>, row =&gt;
+    <span class="f">Div</span>().<span class="f">W</span>(<span class="n">160</span>).<span class="f">P</span>(<span class="n">4</span>).<span class="f">Child</span>(<span class="f">Text</span>(() =&gt; row.<span class="m">Item</span>)),
+    orientation: <span class="t">Orientation</span>.<span class="m">Horizontal</span>).<span class="f">H</span>(<span class="n">120</span>);   <span class="c">// scrolls sideways; give it a width</span></code></pre></div>
+
+<h3 id="state-that-follows-items">State that follows items<a class="anchor" href="#state-that-follows-items"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p>Rows are reused, so a signal a row makes for itself stays with the row, not with the item: open one message, scroll on, and another message would show open in that row. A value that belongs to the item goes in a <code>RowState</code>, keyed by something that identifies the item:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> <span class="t">Mail</span>(<span class="k">int</span> Id, <span class="k">string</span> From, <span class="k">string</span> Subject, <span class="k">string</span> Body);</code></pre></div>
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> expanded = <span class="f">RowState</span>(<span class="k">false</span>, (<span class="t">Mail</span> m) =&gt; m.<span class="m">Id</span>);   <span class="c">// one value per mail, kept by its id</span>
+<span class="k">return</span> <span class="f">VirtualList</span>(mails, <span class="n">48</span>, row =&gt;
+{
+    <span class="k">var</span> open = expanded.<span class="f">For</span>(row);                    <span class="c">// the value for whichever mail the row shows</span>
+    <span class="k">var</span> body = <span class="f">Text</span>(() =&gt; row.<span class="m">Item</span>.<span class="m">Body</span>).<span class="f">TextColor</span>(<span class="t">Muted</span>).<span class="f">Hidden</span>(() =&gt; !open.<span class="m">Value</span>);
+    <span class="k">return</span> <span class="f">Div</span>().<span class="f">Px</span>(<span class="n">12</span>).<span class="f">Py</span>(<span class="n">8</span>).<span class="f">BorderB</span>().<span class="f">BorderColor</span>(<span class="t">Line</span>)
+        .<span class="f">OnClick</span>(_ =&gt; open.<span class="m">Value</span> = !open.<span class="m">Value</span>)
+        .<span class="f">Children</span>(<span class="f">Text</span>(() =&gt; row.<span class="m">Item</span>.<span class="m">Subject</span>).<span class="f">SemiBold</span>(), body);
+});</code></pre></div>
+
+<p>When a row stops showing an item, its value is saved under the item's key, and the next item's value is loaded, so the signal the row holds always belongs to the item it shows. A new list of items moves the values with their keys, so sorting or filtering keeps them. Only values other than the initial one are stored, and the state outlives the list. It can also be read and written for any item:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp">expanded[first] = <span class="k">true</span>;   <span class="c">// open one, whether a row shows it or not</span>
+expanded.<span class="f">Clear</span>();         <span class="c">// close them all</span></code></pre></div>
+
 <div class="note caution">
-  <p>Rows are reused, so whatever a row keeps of its own travels to the next item it shows: the text typed into a field in a row, for instance. Keep such state in the items. A virtual list scrolls vertically only, ignores <code>Gap</code> (space rows with their own padding), and <kbd>Tab</kbd> reaches only rows that exist.</p>
+  <p>Whatever a row keeps of its own, such as the text typed into a field in it or its hover, travels to the next item it shows: keep such state in the items or a <code>RowState</code>. A virtual list ignores <code>Gap</code> (space rows with their own padding), and <kbd>Tab</kbd> reaches only rows that exist.</p>
 </div>
     </article>
     <nav class="pager" aria-label="Previous and next page">
@@ -227,6 +255,8 @@ contacts.<span class="m">Value</span> = list;                                   
       <li class="sub"><a href="#show-or-hidden">Show or Hidden</a></li>
       <li><a href="#virtual-lists">Virtual lists</a></li>
       <li class="sub"><a href="#placing-and-moving-the-list">Placing and moving the list</a></li>
+      <li class="sub"><a href="#sideways">Sideways</a></li>
+      <li class="sub"><a href="#state-that-follows-items">State that follows items</a></li>
       </ul>
     </nav>
   </aside>
