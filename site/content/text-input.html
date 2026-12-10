@@ -59,7 +59,7 @@
 
 <h3>Colours</h3>
 
-<p>A field's background, borders, selection, caret and placeholder colours come from <code>TextFieldColors</code>, fixed when the field is made. The default is a dark palette that does not follow the theme. For a light interface, pass colours of your own:</p>
+<p>A field's background, borders, selection, caret and placeholder colours come from its theme, through <code>TextFieldColors.FromTheme</code>: a raised surface, a strong border, the focus colour when focused. They follow the theme when it changes, a theme provided to the field's part of the tree included. A background or border the app sets on the field stays when the theme changes. To fix the colours instead, pass a <code>TextFieldColors</code>:</p>
 
 <snippet name="field-colours"/>
 
@@ -73,13 +73,15 @@
 
 <p>A key goes first to the focused node's <code>OnKeyDown</code>, then to each node around it in turn, until a handler returns <code>true</code>. A field handles its own editing keys first and passes on the rest: <kbd>Enter</kbd>, <kbd>Esc</kbd>, <kbd>Tab</kbd> and shortcuts it does not use.</p>
 
+<p>A key no handler takes gets the window's default. <kbd>Tab</kbd> moves focus. <kbd>Enter</kbd> and <kbd>Space</kbd> click a focused node that has a click handler, as they press a native button: <kbd>Enter</kbd> clicks at once, and <kbd>Space</kbd> shows the node pressed while held and clicks when let go. Neither clicks with a modifier, in a field, or on a disabled node. Because handlers come first, a node can give <kbd>Enter</kbd> a meaning of its own.</p>
+
 <snippet name="focus"/>
 
 <p><code>Focus()</code> called while the tree is being built takes effect when the window mounts, so a form can open with its first field ready.</p>
 
 <h3>Your own focusable nodes</h3>
 
-<p>Any box can take focus and keys. This checkbox works with the pointer and with <kbd>Space</kbd>, and shows a focus style only when reached from the keyboard:</p>
+<p>Any box can take focus and keys. This checkbox works with the pointer, and with <kbd>Space</kbd> because it is focusable and has a click handler. It shows a focus style only when reached from the keyboard:</p>
 
 <snippet name="focusable"/>
 
@@ -105,7 +107,7 @@
   <li><strong>Keystrokes</strong> name modifiers <code>cmd</code>, <code>ctrl</code>, <code>alt</code> and <code>shift</code>, and <code>secondary</code> for the platform's main modifier: <kbd>⌘</kbd> on macOS, <kbd>Ctrl</kbd> elsewhere. Keys are letters, digits, punctuation, <code>f1</code> to <code>f12</code> and names such as <code>enter</code> and <code>escape</code>.</li>
   <li><strong>Sequences</strong> are keystrokes separated by spaces. After the first, the keymap waits up to a second for the next.</li>
   <li><strong>Contexts.</strong> A binding with a context applies only while focus is inside a node with that <code>KeyContext</code>. A binding for a context nearer the focus wins over one further out, which wins over one with no context. If the winning binding's action has no handler on the focus path, the next binding for those keys is tried.</li>
-  <li><strong>Order.</strong> A focused field takes its keys first, so typing never fires a one-letter binding. Then come bindings, then <code>OnKeyDown</code> handlers.</li>
+  <li><strong>Order.</strong> A focused field takes its keys first, so typing never fires a one-letter binding. Then come bindings, then <code>OnKeyDown</code> handlers, then the window's defaults: <kbd>Enter</kbd> and <kbd>Space</kbd> on a clickable node, and <kbd>Tab</kbd>.</li>
 </ul>
 
 <p>A menu or a button can dispatch the same action, and show its shortcut:</p>

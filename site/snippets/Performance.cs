@@ -56,7 +56,7 @@ static class Frames
     {
         #region bulk
         // Every tenth label changes; effects run once, when the scope ends.
-        using (Reactive.BatchScope())
+        using (BatchScope())
         {
             for (int i = 0; i < labels.Length; i += 10)
                 labels[i].Value += " !!!";

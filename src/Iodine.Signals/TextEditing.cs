@@ -4,12 +4,19 @@ using System.Runtime.InteropServices;
 
 namespace Iodine.Signals;
 
-/// <summary>Colours of a text field or text area.</summary>
+/// <summary>
+/// Colours of a text field or text area. A field made without them takes <see cref="FromTheme"/> of the theme
+/// where it is built, and follows it; one given them keeps them.
+/// </summary>
 public readonly record struct TextFieldColors(Rgba Background, Rgba Border, Rgba FocusBorder, Rgba Selection, Rgba Caret, Rgba Placeholder)
 {
-    public static readonly TextFieldColors Default = new(
-        Background: Rgba.Hex(0x1C1C22), Border: Rgba.Hex(0x3A3A46), FocusBorder: Rgba.Hex(0x4C8DFF),
-        Selection: Rgba.Hex(0x2D4F80), Caret: Rgba.Hex(0xE6E6E6), Placeholder: Rgba.Hex(0x7A7A88));
+    /// <summary>
+    /// A field's colours in <paramref name="theme"/>: a raised surface with a strong border, the focus colour when
+    /// focused, the theme's selection, a caret in the text colour and a muted placeholder.
+    /// </summary>
+    public static TextFieldColors FromTheme(Theme theme) => new(
+        Background: theme.SurfaceRaised, Border: theme.BorderStrong, FocusBorder: theme.Focus,
+        Selection: theme.Selection, Caret: theme.Text, Placeholder: theme.TextMuted);
 }
 
 /// <summary>
@@ -53,8 +60,9 @@ internal sealed partial class UiStore
 
     internal ref EditorState EditorRef(int id) => ref CollectionsMarshal.GetValueRefOrNullRef(_editors, id);
 
-    internal Node NewField(ReadOnlySpan<char> text, string? placeholder, in TextFieldColors colors)
+    internal Node NewField(ReadOnlySpan<char> text, string? placeholder, TextFieldColors? given)
     {
+        var colors = given ?? ThemeFieldColors();
         var line = NewText(text).FlexNone().NoWrap();   // keeps its full width: the field clips and scrolls it
         var box = NewNode()
             .FlexRow().ItemsCenter().W(240).Px(8).Py(6)
@@ -67,11 +75,12 @@ internal sealed partial class UiStore
             AddChild(box, p);
             ph = p.Id;
         }
-        return Editor(box, line, ph, text.Length, colors, multiline: false);
+        return Editor(box, line, ph, text.Length, colors, multiline: false, followTheme: given == null);
     }
 
-    internal Node NewTextArea(ReadOnlySpan<char> text, string? placeholder, in TextFieldColors colors, int rows)
+    internal Node NewTextArea(ReadOnlySpan<char> text, string? placeholder, TextFieldColors? given, int rows)
     {
+        var colors = given ?? ThemeFieldColors();
         // The column stretches the line across the area, where it wraps; FlexNone keeps all its lines'
         // height, and the area clips and scrolls them.
         var line = NewText(text).FlexNone();
@@ -87,10 +96,12 @@ internal sealed partial class UiStore
             AddChild(box, p);
             ph = p.Id;
         }
-        return Editor(box, line, ph, text.Length, colors, multiline: true);
+        return Editor(box, line, ph, text.Length, colors, multiline: true, followTheme: given == null);
     }
 
-    Node Editor(Node box, Node line, int placeholder, int caret, in TextFieldColors colors, bool multiline)
+    static TextFieldColors ThemeFieldColors() => TextFieldColors.FromTheme(Reactive.Untrack(static () => Themes.Current));
+
+    Node Editor(Node box, Node line, int placeholder, int caret, in TextFieldColors colors, bool multiline, bool followTheme)
     {
         GainHandler(box.Id, UiFlags.Focusable);
         Ui[box.Id].Flags |= UiFlags.Editor;
@@ -99,7 +110,41 @@ internal sealed partial class UiStore
             Line = line.Id, Placeholder = placeholder, Caret = caret, Anchor = caret, Colors = colors,
             Multiline = multiline, GoalX = float.NaN, ComposeStart = -1, FollowCaret = true,
         });
+        // A binding, so a provided theme reaches it as it reaches .Bg(t => …). Its first run finds the colours in place.
+        if (followTheme) Reactive.Bind(box, static () => Themes.Current, static (n, theme) => UiStore.Current.RethemeField(n.Id, theme));
         return box;
+    }
+
+    /// <summary>
+    /// The theme of a field that follows it changed. Every colour the field set itself takes the new theme's; a
+    /// background or border the app set on the field stays.
+    /// </summary>
+    internal void RethemeField(int box, Theme theme)
+    {
+        ref var ed = ref EditorRef(box);
+        var was = ed.Colors;
+        var next = TextFieldColors.FromTheme(theme);
+        if (was == next) return;
+        ed.Colors = next;
+        bool focused = (Ui[box].Flags & UiFlags.Focused) != 0;
+        int placeholder = ed.Placeholder;
+        var flags = Ui[box].Flags;
+        if ((flags & UiFlags.StateStyled) != 0)
+        {
+            ref var b = ref BaseStyle(box);
+            if (b.Background == was.Background) b.Background = next.Background;
+        }
+        else if ((flags & UiFlags.OwnBackground) == 0 && Tree.StyleOf(box).Background == was.Background)
+        {
+            Tree.MutableStyle(box).Background = next.Background;
+            Tree.ReshareStyle(box);
+            InvalidateBox(box);
+        }
+        var node = new Node(box, Tree.Generation(box));
+        var border = (Ui[box].Flags & UiFlags.StateStyled) != 0 ? _states[box].Base.BorderColor : Tree.StyleOf(box).BorderColor;
+        if (border == (focused ? was.FocusBorder : was.Border)) SetBorderColor(node, focused ? next.FocusBorder : next.Border);
+        if (placeholder != 0) SetTextColor(new Node(placeholder, Tree.Generation(placeholder)), next.Placeholder);
+        InvalidatePaint(box);   // the selection and the caret
     }
 
     internal void BindField(Node box, Signal<string>? value, Action<ReadOnlySpan<char>>? changed)

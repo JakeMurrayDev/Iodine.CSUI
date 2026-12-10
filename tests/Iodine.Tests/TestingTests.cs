@@ -106,6 +106,40 @@ public class TestingTests
         Assert.Equal(2, w.QueryAll(Role.Button, "add", exact: false).Count);
     });
 
+    [Fact]
+    public void A_node_named_by_its_content_does_not_repeat_its_text_and_keeps_children_with_roles_of_their_own() => TestWindow.Run(() =>
+    {
+        int removed = 0;
+        using var w = new TestWindow(() => Div().SizeFull().Gap(6).Children(
+            Div().Role(Role.List).Label("Fruit").Children(
+                Div().Role(Role.ListItem).Label("Apple").Child(Text("Apple")),
+                Div().Role(Role.ListItem).Children(
+                    Div().Child(Text("Pear")),
+                    Div().W(60).H(20).OnClick(_ => removed++).Child(Text("Remove")))),
+            Div().Role(Role.Cell).Child(Div().Child(Text("42"))),
+            Div().Heading(2).Child(Text("Totals"))));
+        Assert.Equal("""
+            window
+              list "Fruit"
+                listitem "Apple"
+                listitem "Pear"
+                  button "Remove"
+              cell "42"
+              heading "Totals" level 2
+
+            """.Replace("\r", ""), w.Snapshot());
+        w.Click(w.Get(Role.ListItem, "Pear").Get(Role.Button, "Remove"));
+        Assert.Equal(1, removed);
+    });
+
+    [Fact]
+    public void Run_hands_back_what_the_test_returns() =>
+        Assert.Equal("button \"Go\"", TestWindow.Run(() =>
+        {
+            using var w = new TestWindow(() => Div().SizeFull().Child(Div().W(40).H(20).OnClick(_ => { }).Child(Text("Go"))));
+            return w.Get(Role.Button).ToString();
+        }));
+
     // ---------------------------------------------------------------- the testing package on the services page
 
     [Fact]

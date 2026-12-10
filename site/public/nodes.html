@@ -120,7 +120,7 @@
 
 <h2 id="bound-properties">Bound properties<a class="anchor" href="#bound-properties"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
-<p>The style methods above set a value once. The properties that commonly change also take a function or a signal, which binds them: the node follows the value from then on.</p>
+<p>The style methods above set a value once. The properties that commonly change also take a function or a signal, which binds them: the node follows the value from then on. That is the rule throughout: <code>.Hidden(true)</code> hides the node now, and <code>.Hidden(() => …)</code> keeps it hidden while the function says so. The binding forms work on any styled node, a <code>VirtualList</code> included.</p>
 
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> on = <span class="f">Signal</span>(<span class="k">false</span>);
 
@@ -151,13 +151,7 @@
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">static</span> <span class="t">Node</span> <span class="f">Button</span>(<span class="k">string</span> label, <span class="t">Action</span> click) =&gt;
     <span class="f">Div</span>().<span class="f">Px</span>(<span class="n">12</span>).<span class="f">Py</span>(<span class="n">6</span>).<span class="f">Rounded</span>(<span class="n">6</span>).<span class="f">Border</span>().<span class="f">Focusable</span>().<span class="f">Cursor</span>(<span class="t">CursorStyle</span>.<span class="m">Pointer</span>)
         .<span class="f">Bg</span>(t =&gt; t.<span class="m">Surface</span>).<span class="f">BorderColor</span>(t =&gt; t.<span class="m">Border</span>)
-        .<span class="f">OnClick</span>(_ =&gt; <span class="f">click</span>())
-        .<span class="f">OnKeyDown</span>(key =&gt;
-        {
-            <span class="k">if</span> (key.<span class="m">Key</span> <span class="k">is</span> <span class="k">not</span> (<span class="t">Key</span>.<span class="m">Enter</span> <span class="k">or</span> <span class="t">Key</span>.<span class="m">Space</span>)) <span class="k">return</span> <span class="k">false</span>;
-            <span class="f">click</span>();
-            <span class="k">return</span> <span class="k">true</span>;
-        })
+        .<span class="f">OnClick</span>(_ =&gt; <span class="f">click</span>())   <span class="c">// focusable, so Enter and Space click it too</span>
         .<span class="f">Child</span>(<span class="f">Text</span>(label));
 
 <span class="k">static</span> <span class="t">Node</span> <span class="f">Toolbar</span>(<span class="t">Signal</span>&lt;<span class="k">int</span>&gt; zoom) =&gt;
@@ -180,14 +174,14 @@
 
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">static</span> <span class="t">Node</span> <span class="f">StyledButton</span>(<span class="k">string</span> label, <span class="t">Action</span> click, <span class="t">Func</span>&lt;<span class="k">bool</span>&gt; disabled) =&gt;
     <span class="f">Button</span>(label, click)
-        .<span class="f">Hover</span>(s =&gt; s.<span class="f">Bg</span>(<span class="t">Themes</span>.<span class="m">App</span>.<span class="m">SurfaceRaised</span>).<span class="f">BorderColor</span>(<span class="t">Themes</span>.<span class="m">App</span>.<span class="m">BorderStrong</span>))
-        .<span class="f">Active</span>(s =&gt; s.<span class="f">Bg</span>(<span class="t">Themes</span>.<span class="m">App</span>.<span class="m">Border</span>))
-        .<span class="f">FocusVisible</span>(s =&gt; s.<span class="f">BorderColor</span>(<span class="t">Themes</span>.<span class="m">App</span>.<span class="m">Focus</span>))
-        .<span class="f">Disabled</span>(disabled, s =&gt; s.<span class="f">TextColor</span>(<span class="t">Themes</span>.<span class="m">App</span>.<span class="m">TextMuted</span>).<span class="f">Cursor</span>(<span class="t">CursorStyle</span>.<span class="m">Arrow</span>));</code></pre></div>
+        .<span class="f">Hover</span>(s =&gt; s.<span class="f">Bg</span>(t =&gt; t.<span class="m">SurfaceRaised</span>).<span class="f">BorderColor</span>(t =&gt; t.<span class="m">BorderStrong</span>))
+        .<span class="f">Active</span>(s =&gt; s.<span class="f">Bg</span>(t =&gt; t.<span class="m">Border</span>))
+        .<span class="f">FocusVisible</span>(s =&gt; s.<span class="f">BorderColor</span>(t =&gt; t.<span class="m">Focus</span>))
+        .<span class="f">Disabled</span>(disabled, s =&gt; s.<span class="f">TextColor</span>(t =&gt; t.<span class="m">TextMuted</span>).<span class="f">Cursor</span>(<span class="t">CursorStyle</span>.<span class="m">Arrow</span>));</code></pre></div>
 
 <ul>
   <li><code>Hover</code> holds while the pointer is over the node and nothing drawn above it.</li>
-  <li><code>Active</code> holds while the node is pressed, until the button is let go anywhere.</li>
+  <li><code>Active</code> holds while the node is pressed, until the button is let go anywhere, and while <kbd>Space</kbd> is held on it with focus.</li>
   <li><code>Focused</code> holds while the node has focus; <code>FocusVisible</code> only when the focus came from the keyboard (or the node is a text field), which is where a focus ring belongs.</li>
   <li><code>FocusWithin</code> holds while the node or anything inside it has focus.</li>
   <li><code>DragOver</code> holds while something the node would accept is dragged over it.</li>
@@ -197,13 +191,13 @@
 <p>When several states hold, their styles apply in that order, so a pressed button looks pressed while hovered, and a disabled one looks disabled whatever else holds. A state's style wins over the node's own style, bound values included, until the state ends. <code>When</code> styles a combination:</p>
 
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">Div</span>().<span class="f">Px</span>(<span class="n">12</span>).<span class="f">Py</span>(<span class="n">6</span>).<span class="f">Focusable</span>()
-    .<span class="f">When</span>(<span class="t">NodeStates</span>.<span class="m">Hover</span> | <span class="t">NodeStates</span>.<span class="m">Focus</span>, s =&gt; s.<span class="f">Bg</span>(<span class="t">Themes</span>.<span class="m">App</span>.<span class="m">Selection</span>));</code></pre></div>
+    .<span class="f">When</span>(<span class="t">NodeStates</span>.<span class="m">Hover</span> | <span class="t">NodeStates</span>.<span class="m">Focused</span>, s =&gt; s.<span class="f">Bg</span>(t =&gt; t.<span class="m">Selection</span>));</code></pre></div>
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">Div</span>().<span class="f">P</span>(<span class="n">8</span>).<span class="f">Border</span>().<span class="f">Rounded</span>(<span class="n">8</span>)
-    .<span class="f">FocusWithin</span>(s =&gt; s.<span class="f">BorderColor</span>(<span class="t">Themes</span>.<span class="m">App</span>.<span class="m">Focus</span>))
+    .<span class="f">FocusWithin</span>(s =&gt; s.<span class="f">BorderColor</span>(t =&gt; t.<span class="m">Focus</span>))
     .<span class="f">Child</span>(<span class="f">TextField</span>(<span class="f">Signal</span>(<span class="s">""</span>), <span class="s">"Search"</span>));</code></pre></div>
 
 <div class="note caution">
-  <p>A state's style function is not a binding. It runs when the node's style is worked out, so a signal it reads does not restyle the node by itself; bind the condition instead, as <code>Disabled(() => …)</code> does. Theme tokens are the exception: a theme switch works every state style out again. Read them through <code>Themes.App</code>, as above.</p>
+  <p>A state's style function is not a binding. It runs when the node's style is worked out, so a signal it reads does not restyle the node by itself; bind the condition instead, as <code>Disabled(() => …)</code> does. Theme tokens are the exception: a theme switch works every state style out again. Read them through the scope, as above: <code>s.Bg(t => t.Border)</code> takes the node's own theme, a provided one included.</p>
 </div>
 
 <p>A state style that changes only box colours restyles in place, like a bound background. One that changes padding, size or border width lays the window out again. State styles set style properties only, not opacity or transforms. There is no built-in focus ring: draw one with <code>FocusVisible</code>.</p>

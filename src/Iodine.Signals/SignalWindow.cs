@@ -814,7 +814,7 @@ public sealed partial class SignalWindow : IDisposable
             case MouseUpEvent u: return OnMouseUp(u);
             case ScrollWheelEvent s: return OnScroll(s);
             case KeyDownEvent k: return OnKeyDown(k);
-            case KeyUpEvent k: return Bubble(k, static h => h.KeyUp);
+            case KeyUpEvent k: return OnKeyUp(k);
             case TextInputEvent t: return OnTextInput(t);
             case CompositionEvent c: return OnComposition(c);
             case PointerLeaveEvent: return OnPointerLeave();
@@ -838,7 +838,7 @@ public sealed partial class SignalWindow : IDisposable
         // A caret shows only in the active window.
         if (Focused.IsAlive && (_store.Ui[Focused.Id].Flags & UiFlags.Editor) != 0) { _repaint = true; ResetBlink(); }
         // A press can't be held across a switch to another window: end any drag the release won't reach.
-        if (!f.Focused) { ClearPressed(); CancelDrag(); }
+        if (!f.Focused) { ClearPressed(); _spaceHeld = default; CancelDrag(); }
         if (!f.Focused && _capture.IsAlive)
         {
             ReleaseTextDrag(_capture.Id);
@@ -995,12 +995,69 @@ public sealed partial class SignalWindow : IDisposable
         // Key bindings, then the nodes' own key handlers.
         if (MatchBindings(k)) return true;
         if (Bubble(k, static h => h.KeyDown)) return true;
+        // What no handler took, the window's defaults get, as Tab does. A focused node with a click handler takes
+        // Enter and Space, as a native button does: Enter clicks it, Space clicks it when let go, and a held key
+        // clicks once. Its own key handler comes first, so a node can give Enter another meaning.
+        focused = Focused;   // a handler may have moved focus
+        if (focused.IsAlive && TakesActivation(focused.Id, k.Key, k.Modifiers))
+        {
+            if (k.IsRepeat) return true;
+            if (k.Key == Key.Enter) Press(focused);
+            else HoldSpace(focused);
+            return true;
+        }
         if (k.Key == Key.Tab && (k.Modifiers & ~Modifiers.Shift) == 0)
         {
             MoveFocus(backward: (k.Modifiers & Modifiers.Shift) != 0);
             return true;
         }
         return false;
+    }
+
+    bool OnKeyUp(in KeyUpEvent k)
+    {
+        if (k.Key == Key.Space && _spaceHeld != default)
+        {
+            var n = _spaceHeld;
+            ReleaseSpace();
+            if (n.IsAlive && n == Focused && TakesActivation(n.Id, Key.Space, Modifiers.None)) Press(n);
+            return true;
+        }
+        return Bubble(k, static h => h.KeyUp);
+    }
+
+    bool TakesActivation(int id, Key key, Modifiers modifiers) =>
+        key is Key.Enter or Key.Space && modifiers == Modifiers.None
+        && (_store.Ui[id].Flags & UiFlags.Editor) == 0 && _store.Clicks[id] != null && !_store.IsDisabled(id);
+
+    /// <summary>Click <paramref name="node"/> at its centre with the primary button, as a key or an assistive technology presses it.</summary>
+    internal void Press(Node node)
+    {
+        if (_store.Clicks[node.Id] is not { } click) return;
+        var at = node.WindowPosition;
+        ref readonly var box = ref _store.Tree.Box(node.Id);
+        _handlerNode = node;
+        click(new ClickEvent(new Point(at.X + box.Width / 2, at.Y + box.Height / 2), MouseButton.Left));
+    }
+
+    // The node Space went down on: pressed (its Active styles on) until Space comes up, focus moves or it is disabled.
+    Node _spaceHeld;
+
+    void HoldSpace(Node n)
+    {
+        ReleaseSpace();
+        _spaceHeld = n;
+        if ((_store.Ui[n.Id].Flags & UiFlags.StateStyled) == 0) return;
+        _store.SetState(n.Id, NodeStates.Active, true);
+        _pressed.Add(n);
+    }
+
+    void ReleaseSpace()
+    {
+        var n = _spaceHeld;
+        _spaceHeld = default;
+        if (!_pressed.Remove(n) || !n.IsAlive) return;
+        _store.SetState(n.Id, NodeStates.Active, false);
     }
 
     bool OnTextInput(in TextInputEvent t)
@@ -1063,6 +1120,7 @@ public sealed partial class SignalWindow : IDisposable
             return;
         }
         _focused = n;
+        if (_spaceHeld != default) ReleaseSpace();   // Space held on a node it leaves presses nothing
         using (Reactive.BatchScope())
         {
             if (old.IsAlive) { FocusStates(old, on: false, visible: false); _store.FocusChanged(old.Id, focused: false); }
@@ -1082,7 +1140,7 @@ public sealed partial class SignalWindow : IDisposable
 
     void FocusStates(Node n, bool on, bool visible)
     {
-        _store.SetState(n.Id, NodeStates.Focus, on);
+        _store.SetState(n.Id, NodeStates.Focused, on);
         _store.SetState(n.Id, NodeStates.FocusVisible, on && visible);
         var tree = _store.Tree;
         for (int a = n.Id; a != 0; a = a == _root.Id ? 0 : tree.Parent(a)) _store.SetState(a, NodeStates.FocusWithin, on);
@@ -1106,6 +1164,7 @@ public sealed partial class SignalWindow : IDisposable
             return false;
         }
         if (Inside(Focused)) ClearFocus();
+        if (Inside(_spaceHeld)) ReleaseSpace();
         if (Inside(_capture)) _capture = default;
         for (int i = _pressed.Count - 1; i >= 0; i--)
             if (Inside(_pressed[i]))

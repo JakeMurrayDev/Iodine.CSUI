@@ -13,11 +13,13 @@ namespace Iodine.Signals;
 /// <para>A node is freed when <c>For</c> or <c>Show</c> drops it, or when its window is disposed.
 /// A handle to a freed node reports <see cref="IsAlive"/> as false, and using it throws.</para>
 /// </summary>
-public readonly struct Node : IStyled, IEquatable<Node>
+public readonly struct Node : IStyledNode, IEquatable<Node>
 {
     internal readonly int Id, Gen;
 
     internal Node(int id, int gen) { Id = id; Gen = gen; }
+
+    Node IStyledNode.Node => this;
 
     public bool IsAlive => UiStore.Current.Tree.IsLive(Id, Gen);
 
@@ -43,6 +45,11 @@ public readonly struct Node : IStyled, IEquatable<Node>
     /// <summary>The node's current children, in order. Allocates an iterator: for tools and tests, not frames.</summary>
     public IEnumerable<Node> ChildNodes => UiStore.Current.ChildrenOf(this);
 
+    /// <summary>
+    /// Called when the node is clicked: the primary button pressed and let go over it. While it has focus, Enter
+    /// clicks it too, and so does Space when let go, as with a native button: make it <see cref="Focusable"/> and
+    /// it needs no key handler of its own. Key handlers hear those keys first, so one can give Enter another meaning.
+    /// </summary>
     public Node OnClick(Action<ClickEvent> handler) { UiStore.Current.SetClick(this, handler); return this; }
     public Node OnMouseDown(Action<MouseDownEvent> handler) { UiStore.Current.SetMouseDown(this, handler); return this; }
     public Node OnHover(Action<bool> handler) { UiStore.Current.SetHover(this, handler); return this; }
@@ -155,6 +162,17 @@ public readonly struct Node : IStyled, IEquatable<Node>
     public override int GetHashCode() => HashCode.Combine(Id, Gen);
     public static bool operator ==(Node a, Node b) => a.Equals(b);
     public static bool operator !=(Node a, Node b) => !a.Equals(b);
+}
+
+/// <summary>
+/// Something styled that is one node in the tree: a <see cref="Signals.Node"/>, or a control built on one, such as a
+/// <see cref="VirtualList{T}"/>. A style method that takes a value sets the style once; its twin that takes a function
+/// or a signal binds it, and works on any of these: <c>.Bg(Rgba.Red)</c>, <c>.Bg(() => …)</c>, <c>.Bg(t => t.Surface)</c>.
+/// </summary>
+public interface IStyledNode : IStyled
+{
+    /// <summary>The node in the tree that bindings write to.</summary>
+    Node Node { get; }
 }
 
 [Flags]
@@ -1679,9 +1697,22 @@ public static partial class UI
         return node;
     }
 
-    public static Signal<T> Signal<T>(T initial) => new(initial);
-    public static Memo<T> Memo<T>(Func<T> fn) => Reactive.Memo(fn);
+    // What components use from Reactive, for `using static Iodine.Signals.UI`. Reactive has the rest.
+    public static Signal<T> Signal<T>(T initial, IEqualityComparer<T>? eq = null) => new(initial, eq);
+    public static Memo<T> Memo<T>(Func<T> fn, IEqualityComparer<T>? eq = null) => Reactive.Memo(fn, eq);
     public static Effect Effect(Action fn) => Reactive.Effect(fn);
+    /// <inheritdoc cref="Reactive.Batch"/>
+    public static void Batch(Action fn) => Reactive.Batch(fn);
+    /// <inheritdoc cref="Reactive.BatchScope"/>
+    public static Reactive.BatchHandle BatchScope() => Reactive.BatchScope();
+    /// <inheritdoc cref="Reactive.Untrack{T}(Func{T})"/>
+    public static T Untrack<T>(Func<T> fn) => Reactive.Untrack(fn);
+    /// <inheritdoc cref="Reactive.Untrack(Action)"/>
+    public static void Untrack(Action fn) => Reactive.Untrack(fn);
+    /// <inheritdoc cref="Reactive.OnCleanup(Action)"/>
+    public static void OnCleanup(Action fn) => Reactive.OnCleanup(fn);
+    /// <inheritdoc cref="Reactive.Root{T}(Func{Owner, T})"/>
+    public static T Root<T>(Func<Owner, T> fn) => Reactive.Root(fn);
 
     /// <summary>
     /// Give back the memory this thread keeps for UI it no longer has: node, text and binding records
@@ -1733,12 +1764,46 @@ public static partial class NodeExtensions
         return node;
     }
 
-    public static Node Bg(this Node node, Func<Rgba> color) => node.Bind(color, static (n, c) => n.SetBackground(c));
-    public static Node Bg(this Node node, Signal<Rgba> color) => node.Bind(color, static (n, c) => n.SetBackground(c));
-    public static Node TextColor(this Node node, Func<Rgba> color) => node.Bind(color, static (n, c) => n.SetTextColor(c));
-    public static Node BorderColor(this Node node, Func<Rgba> color) => node.Bind(color, static (n, c) => n.SetBorderColor(c));
-    public static Node Hidden(this Node node, Func<bool> hidden) => node.Bind(hidden, static (n, h) => n.SetHidden(h));
-    public static Node Hidden(this Node node, Signal<bool> hidden) => node.Bind(hidden, static (n, h) => n.SetHidden(h));
+    // The binding twins of the style methods that take a value (see IStyledNode): a value sets the style once,
+    // a function or a signal binds it. A bound colour lives on the node, so changing it never copies a shared style.
+
+    /// <summary>A background bound to <paramref name="color"/>: <c>.Bg(() => selected.Value ? accent : surface)</c>.</summary>
+    public static T Bg<T>(this T node, Func<Rgba> color) where T : IStyledNode
+    {
+        node.Node.Bind(color, static (n, c) => n.SetBackground(c));
+        return node;
+    }
+
+    public static T Bg<T>(this T node, Signal<Rgba> color) where T : IStyledNode
+    {
+        node.Node.Bind(color, static (n, c) => n.SetBackground(c));
+        return node;
+    }
+
+    public static T TextColor<T>(this T node, Func<Rgba> color) where T : IStyledNode
+    {
+        node.Node.Bind(color, static (n, c) => n.SetTextColor(c));
+        return node;
+    }
+
+    public static T BorderColor<T>(this T node, Func<Rgba> color) where T : IStyledNode
+    {
+        node.Node.Bind(color, static (n, c) => n.SetBorderColor(c));
+        return node;
+    }
+
+    /// <summary>Hidden while <paramref name="hidden"/> is true: no space, no paint, no events, and out of the accessibility tree.</summary>
+    public static T Hidden<T>(this T node, Func<bool> hidden) where T : IStyledNode
+    {
+        node.Node.Bind(hidden, static (n, h) => n.SetHidden(h));
+        return node;
+    }
+
+    public static T Hidden<T>(this T node, Signal<bool> hidden) where T : IStyledNode
+    {
+        node.Node.Bind(hidden, static (n, h) => n.SetHidden(h));
+        return node;
+    }
 
     /// <summary>Keyed list: one child per item, created once per item and moved/disposed as the list changes.</summary>
     public static Node For<T>(this Node node, Func<IReadOnlyList<T>> each, Func<T, Node> map) where T : notnull

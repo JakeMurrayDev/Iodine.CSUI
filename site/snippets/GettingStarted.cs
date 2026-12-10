@@ -46,7 +46,7 @@ static class Program
             .Child(Text(t => t.Append($"Clicked {count.Value} times")))
             .Child(Div().Px(14).Py(6).Rounded(6).Cursor(CursorStyle.Pointer)
                 .Bg(t => t.Accent).TextColor(t => t.TextOnAccent)
-                .Hover(s => s.Bg(Themes.App.AccentHover))
+                .Hover(s => s.Bg(t => t.AccentHover))
                 .OnClick(_ => count.Value++)
                 .Child(Text("Add one")));
     }

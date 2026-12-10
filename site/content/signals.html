@@ -2,7 +2,7 @@
 
 <p class="lead">A signal is a cell that knows who read it. Every part of the screen that can change (a text, a colour, a list) is a function that read some signals. When one of those signals changes, the functions that read it run again, and nothing else does.</p>
 
-<p>There are three pieces. A <strong>signal</strong> holds a value. A <strong>memo</strong> works a value out from others and keeps it. An <strong>effect</strong> does something with values: prints them, or sets a property on a node. The factories live on <code>UI</code>, which apps usually import with <code>using static Iodine.Signals.UI;</code>. The same functions, and a few more, are on <code>Reactive</code>.</p>
+<p>There are three pieces. A <strong>signal</strong> holds a value. A <strong>memo</strong> works a value out from others and keeps it. An <strong>effect</strong> does something with values: prints them, or sets a property on a node. The factories live on <code>UI</code>, which apps usually import with <code>using static Iodine.Signals.UI;</code>, along with everything else on this page a component uses: <code>Batch</code>, <code>BatchScope</code>, <code>Untrack</code>, <code>OnCleanup</code> and <code>Root</code>. The same functions, and a few more for code that drives the graph itself, are on <code>Reactive</code>.</p>
 
 <h2>Signals</h2>
 
@@ -79,19 +79,19 @@
 
 <snippet name="owner"/>
 
-<p><code>Reactive.Root</code> makes an owner that belongs to nothing, for code that manages its own lifetime. Most apps never call it: removing a row or closing a window frees what was made for it.</p>
+<p><code>Root</code> makes an owner that belongs to nothing, for code that manages its own lifetime. Most apps never call it: removing a row or closing a window frees what was made for it.</p>
 
 <p>An effect is itself an owner. Before it runs again, it disposes what it made on its last run. That makes it safe to start a timer or a subscription inside an effect:</p>
 
 <snippet name="owner-rerun"/>
 
 <div class="note">
-  <p>An effect made outside any owner, in static code for instance, lives until it is disposed. Graph records are slots in arrays, not objects, so the garbage collector cannot free one that is forgotten. <code>Reactive.OnCleanup</code> outside an owner throws, rather than registering something that would never run.</p>
+  <p>An effect made outside any owner, in static code for instance, lives until it is disposed. Graph records are slots in arrays, not objects, so the garbage collector cannot free one that is forgotten. <code>OnCleanup</code> outside an owner throws, rather than registering something that would never run.</p>
 </div>
 
 <h2>Reading without subscribing</h2>
 
-<p>Sometimes a function needs a value but should not run again when it changes. <code>Peek()</code> reads one signal that way; <code>Reactive.Untrack</code> runs a whole function that way.</p>
+<p>Sometimes a function needs a value but should not run again when it changes. <code>Peek()</code> reads one signal that way; <code>Untrack</code> runs a whole function that way.</p>
 
 <snippet name="untrack"/>
 

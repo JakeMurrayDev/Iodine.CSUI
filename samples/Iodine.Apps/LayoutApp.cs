@@ -109,8 +109,7 @@ public sealed class SignalsLayoutApp : ISignalsPage
 
     static Node Specs()
     {
-        var grid = Div().Grid().GapX(16).GapY(4).P(10).Bg(Panel).Rounded(8);
-        grid.StyleRef.Columns = GridTracks.Of(GridTrack.Auto, GridTrack.Fr(), GridTrack.Auto, GridTrack.Fr());
+        var grid = Div().GridCols(GridTrack.Auto, GridTrack.Fr(), GridTrack.Auto, GridTrack.Fr()).GapX(16).GapY(4).P(10).Bg(Panel).Rounded(8);
         (string, string)[] rows = [("Layout", "flex with wrap, grid"), ("Tracks", "px, %, fr, auto, min-max"), ("Lists", "virtual, measured heights"), ("Ratio", "aspect-ratio boxes")];
         foreach (var (k, v) in rows) grid.Children(Text(k).TextColor(Muted), Text(v));
         return grid;

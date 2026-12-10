@@ -13,10 +13,10 @@ public enum NodeStates : byte
     /// <summary>The node or something inside it has focus.</summary>
     FocusWithin = 2,
     /// <summary>The node has focus.</summary>
-    Focus = 4,
+    Focused = 4,
     /// <summary>The node has focus from the keyboard (or is a text field): where a focus ring belongs.</summary>
     FocusVisible = 8,
-    /// <summary>The node is pressed: the primary button went down on it and is still held.</summary>
+    /// <summary>The node is pressed: the primary button went down on it and is still held, or Space while it has focus.</summary>
     Active = 16,
     /// <summary>Something that can be dropped on the node is dragged over it.</summary>
     DragOver = 32,
@@ -31,7 +31,23 @@ public enum NodeStates : byte
 public sealed class StyleScope : IStyled
 {
     internal Style Value;
+    Memo<Theme>? _provided;
+    Theme? _theme;
+
     public ref Style StyleRef => ref Value;
+
+    /// <summary>
+    /// The theme of the node being styled: the one provided above where it was built, else the app's. Reading
+    /// <see cref="Themes.Current"/> in a state style gives the same.
+    /// </summary>
+    public Theme Theme => _theme ??= _provided is { } m && !m.IsDisposed ? m.Peek() : Themes.AppNow;
+
+    internal void Begin(in Style style, Memo<Theme>? provided)
+    {
+        Value = style;
+        _provided = provided;
+        _theme = null;   // looked up when a variant asks
+    }
 }
 
 /// <summary>
@@ -44,6 +60,8 @@ internal sealed class StateStyles
     public Style Base;
     public NodeStates On;
     public bool Queued;
+    /// <summary>The theme provided where the node was built, or null for the app's.</summary>
+    public Memo<Theme>? Theme;
     public readonly List<(NodeStates When, Action<StyleScope> Apply)> Variants = new(2);
 
     public void Add(NodeStates when, Action<StyleScope> apply)
@@ -79,7 +97,7 @@ internal sealed partial class UiStore
     {
         ref var ui = ref Ui[id];
         if ((ui.Flags & UiFlags.StateStyled) != 0) return _states[id];
-        var ss = new StateStyles { Base = Tree.StyleOf(id) };
+        var ss = new StateStyles { Base = Tree.StyleOf(id), Theme = Themes.Provided.Value };
         // A bound background becomes part of the base, so a variant's background can win over it.
         if ((ui.Flags & UiFlags.OwnBackground) != 0)
         {
@@ -94,7 +112,7 @@ internal sealed partial class UiStore
             ui.Flags &= ~UiFlags.OwnTextColor;
         }
         if ((ui.Flags & UiFlags.Hovered) != 0) ss.On |= NodeStates.Hover;
-        if ((ui.Flags & UiFlags.Focused) != 0) ss.On |= NodeStates.Focus;
+        if ((ui.Flags & UiFlags.Focused) != 0) ss.On |= NodeStates.Focused;
         _states[id] = ss;
         ui.Flags |= UiFlags.StateStyled;
         return ss;
@@ -157,21 +175,28 @@ internal sealed partial class UiStore
     /// <summary>Work out the style of every node whose states or base changed, before layout.</summary>
     internal void ResolveStates()
     {
-        for (int i = 0; i < _stateQueue.Count; i++)
+        if (_stateQueue.Count == 0) return;
+        // A variant reading Themes.Current gets its node's theme, as one reading the scope's does.
+        Themes.Styling = _scope;
+        try
         {
-            var n = _stateQueue[i];
-            if (!n.IsAlive || (Ui[n.Id].Flags & UiFlags.StateStyled) == 0) continue;
-            var ss = _states[n.Id];
-            ss.Queued = false;
-            Resolve(n.Id, ss);
+            for (int i = 0; i < _stateQueue.Count; i++)
+            {
+                var n = _stateQueue[i];
+                if (!n.IsAlive || (Ui[n.Id].Flags & UiFlags.StateStyled) == 0) continue;
+                var ss = _states[n.Id];
+                ss.Queued = false;
+                Resolve(n.Id, ss);
+            }
         }
+        finally { Themes.Styling = null; }
         _stateQueue.Clear();
     }
 
     void Resolve(int id, StateStyles ss)
     {
         var scope = _scope;
-        scope.Value = ss.Base;
+        scope.Begin(ss.Base, ss.Theme);
         foreach (var (when, apply) in ss.Variants)
             if ((ss.On & when) == when) apply(scope);
         ref readonly var current = ref Tree.StyleOf(id);
@@ -217,7 +242,7 @@ internal sealed partial class UiStore
 public static partial class NodeExtensions
 {
     /// <summary>
-    /// Restyle the node while all of <paramref name="states"/> are on: <c>.When(NodeStates.Hover | NodeStates.Focus, s => s.Bg(c))</c>.
+    /// Restyle the node while all of <paramref name="states"/> are on: <c>.When(NodeStates.Hover | NodeStates.Focused, s => s.Bg(c))</c>.
     /// What <paramref name="style"/> sets wins over the node's own style, bound values included, until a state goes off.
     /// Variants apply in the order of <see cref="NodeStates"/>, so a pressed style wins over a hovered one.
     /// </summary>
@@ -234,7 +259,7 @@ public static partial class NodeExtensions
     public static Node Active(this Node node, Action<StyleScope> style) => node.When(NodeStates.Active, style);
 
     /// <summary>Restyle while the node has focus.</summary>
-    public static Node Focused(this Node node, Action<StyleScope> style) => node.When(NodeStates.Focus, style);
+    public static Node Focused(this Node node, Action<StyleScope> style) => node.When(NodeStates.Focused, style);
 
     /// <summary>Restyle while the node has focus from the keyboard: a focus ring that a click does not show.</summary>
     public static Node FocusVisible(this Node node, Action<StyleScope> style) => node.When(NodeStates.FocusVisible, style);

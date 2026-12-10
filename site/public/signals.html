@@ -66,7 +66,7 @@
 
 <p class="lead">A signal is a cell that knows who read it. Every part of the screen that can change (a text, a colour, a list) is a function that read some signals. When one of those signals changes, the functions that read it run again, and nothing else does.</p>
 
-<p>There are three pieces. A <strong>signal</strong> holds a value. A <strong>memo</strong> works a value out from others and keeps it. An <strong>effect</strong> does something with values: prints them, or sets a property on a node. The factories live on <code>UI</code>, which apps usually import with <code>using static Iodine.Signals.UI;</code>. The same functions, and a few more, are on <code>Reactive</code>.</p>
+<p>There are three pieces. A <strong>signal</strong> holds a value. A <strong>memo</strong> works a value out from others and keeps it. An <strong>effect</strong> does something with values: prints them, or sets a property on a node. The factories live on <code>UI</code>, which apps usually import with <code>using static Iodine.Signals.UI;</code>, along with everything else on this page a component uses: <code>Batch</code>, <code>BatchScope</code>, <code>Untrack</code>, <code>OnCleanup</code> and <code>Root</code>. The same functions, and a few more for code that drives the graph itself, are on <code>Reactive</code>.</p>
 
 <h2 id="signals">Signals<a class="anchor" href="#signals"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
@@ -172,13 +172,13 @@ count.<span class="m">Value</span> = <span class="n">4</span>;    <span class="c
 
 <p>Outside a batch, each write runs the effects it reaches straight away. A batch holds them until it ends, so an effect that reads two signals written together runs once, and sees both new values.</p>
 
-<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="t">Reactive</span>.<span class="f">Batch</span>(() =&gt;
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="f">Batch</span>(() =&gt;
 {
     first.<span class="m">Value</span> = <span class="s">"Grace"</span>;
     last.<span class="m">Value</span> = <span class="s">"Hopper"</span>;
 });   <span class="c">// the effect that reads both runs once, here</span>
 
-<span class="k">using</span> (<span class="t">Reactive</span>.<span class="f">BatchScope</span>())   <span class="c">// the same, without a closure</span>
+<span class="k">using</span> (<span class="f">BatchScope</span>())   <span class="c">// the same, without a closure</span>
 {
     first.<span class="m">Value</span> = <span class="s">"Ada"</span>;
     last.<span class="m">Value</span> = <span class="s">"Lovelace"</span>;
@@ -190,16 +190,16 @@ count.<span class="m">Value</span> = <span class="n">4</span>;    <span class="c
 
 <p>Every effect, memo and binding belongs to an <em>owner</em>: whatever was running when it was made. A window's tree is built inside the window's owner. Each row of a list gets an owner of its own, and so does each branch of a <code>Show</code>. Disposing an owner disposes everything made inside it, and runs the functions registered with <code>OnCleanup</code>.</p>
 
-<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="t">Owner</span> owner = <span class="t">Reactive</span>.<span class="f">Root</span>(root =&gt;
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="t">Owner</span> owner = <span class="f">Root</span>(root =&gt;
 {
     <span class="f">Effect</span>(() =&gt; <span class="t">Console</span>.<span class="f">WriteLine</span>(count.<span class="m">Value</span>));
-    <span class="t">Reactive</span>.<span class="f">OnCleanup</span>(() =&gt; <span class="t">Console</span>.<span class="f">WriteLine</span>(<span class="s">"cleaned up"</span>));
+    <span class="f">OnCleanup</span>(() =&gt; <span class="t">Console</span>.<span class="f">WriteLine</span>(<span class="s">"cleaned up"</span>));
     <span class="k">return</span> root;
 });
 
 owner.<span class="f">Dispose</span>();   <span class="c">// disposes the effect and prints "cleaned up"</span></code></pre></div>
 
-<p><code>Reactive.Root</code> makes an owner that belongs to nothing, for code that manages its own lifetime. Most apps never call it: removing a row or closing a window frees what was made for it.</p>
+<p><code>Root</code> makes an owner that belongs to nothing, for code that manages its own lifetime. Most apps never call it: removing a row or closing a window frees what was made for it.</p>
 
 <p>An effect is itself an owner. Before it runs again, it disposes what it made on its last run. That makes it safe to start a timer or a subscription inside an effect:</p>
 
@@ -214,17 +214,17 @@ owner.<span class="f">Dispose</span>();   <span class="c">// disposes the effect
 });</code></pre></div>
 
 <div class="note">
-  <p>An effect made outside any owner, in static code for instance, lives until it is disposed. Graph records are slots in arrays, not objects, so the garbage collector cannot free one that is forgotten. <code>Reactive.OnCleanup</code> outside an owner throws, rather than registering something that would never run.</p>
+  <p>An effect made outside any owner, in static code for instance, lives until it is disposed. Graph records are slots in arrays, not objects, so the garbage collector cannot free one that is forgotten. <code>OnCleanup</code> outside an owner throws, rather than registering something that would never run.</p>
 </div>
 
 <h2 id="reading-without-subscribing">Reading without subscribing<a class="anchor" href="#reading-without-subscribing"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
-<p>Sometimes a function needs a value but should not run again when it changes. <code>Peek()</code> reads one signal that way; <code>Reactive.Untrack</code> runs a whole function that way.</p>
+<p>Sometimes a function needs a value but should not run again when it changes. <code>Peek()</code> reads one signal that way; <code>Untrack</code> runs a whole function that way.</p>
 
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="f">Effect</span>(() =&gt;
 {
     <span class="k">string</span> q = query.<span class="m">Value</span>;                              <span class="c">// a dependency</span>
-    <span class="k">int</span> size = <span class="t">Reactive</span>.<span class="f">Untrack</span>(() =&gt; pageSize.<span class="m">Value</span>);   <span class="c">// read, but not a dependency</span>
+    <span class="k">int</span> size = <span class="f">Untrack</span>(() =&gt; pageSize.<span class="m">Value</span>);            <span class="c">// read, but not a dependency</span>
     <span class="t">Console</span>.<span class="f">WriteLine</span>(<span class="s">$"search </span><span class="si">{</span>q<span class="si">}</span><span class="s">, </span><span class="si">{</span>size<span class="si">}</span><span class="s"> a page"</span>);
 });</code></pre></div>
 

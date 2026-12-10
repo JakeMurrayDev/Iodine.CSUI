@@ -107,13 +107,7 @@ static class Elements
     static Node Button(string label, Action click) =>
         Div().Px(12).Py(6).Rounded(6).Border().Focusable().Cursor(CursorStyle.Pointer)
             .Bg(t => t.Surface).BorderColor(t => t.Border)
-            .OnClick(_ => click())
-            .OnKeyDown(key =>
-            {
-                if (key.Key is not (Key.Enter or Key.Space)) return false;
-                click();
-                return true;
-            })
+            .OnClick(_ => click())   // focusable, so Enter and Space click it too
             .Child(Text(label));
 
     static Node Toolbar(Signal<int> zoom) =>
@@ -128,10 +122,10 @@ static class Elements
     #region state-styles
     static Node StyledButton(string label, Action click, Func<bool> disabled) =>
         Button(label, click)
-            .Hover(s => s.Bg(Themes.App.SurfaceRaised).BorderColor(Themes.App.BorderStrong))
-            .Active(s => s.Bg(Themes.App.Border))
-            .FocusVisible(s => s.BorderColor(Themes.App.Focus))
-            .Disabled(disabled, s => s.TextColor(Themes.App.TextMuted).Cursor(CursorStyle.Arrow));
+            .Hover(s => s.Bg(t => t.SurfaceRaised).BorderColor(t => t.BorderStrong))
+            .Active(s => s.Bg(t => t.Border))
+            .FocusVisible(s => s.BorderColor(t => t.Focus))
+            .Disabled(disabled, s => s.TextColor(t => t.TextMuted).Cursor(CursorStyle.Arrow));
     #endregion
 
     public static Node UseStyled() => StyledButton("Save", () => { }, () => false);
@@ -153,7 +147,7 @@ static class States
     {
         #region when
         return Div().Px(12).Py(6).Focusable()
-            .When(NodeStates.Hover | NodeStates.Focus, s => s.Bg(Themes.App.Selection));
+            .When(NodeStates.Hover | NodeStates.Focused, s => s.Bg(t => t.Selection));
         #endregion
     }
 
@@ -161,7 +155,7 @@ static class States
     {
         #region focus-within
         return Div().P(8).Border().Rounded(8)
-            .FocusWithin(s => s.BorderColor(Themes.App.Focus))
+            .FocusWithin(s => s.BorderColor(t => t.Focus))
             .Child(TextField(Signal(""), "Search"));
         #endregion
     }

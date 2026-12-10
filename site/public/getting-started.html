@@ -122,7 +122,7 @@ window.<span class="f">Run</span>();
         .<span class="f">Child</span>(<span class="f">Text</span>(t =&gt; t.<span class="f">Append</span>(<span class="s">$"Clicked </span><span class="si">{</span>count.<span class="m">Value</span><span class="si">}</span><span class="s"> times"</span>)))
         .<span class="f">Child</span>(<span class="f">Div</span>().<span class="f">Px</span>(<span class="n">14</span>).<span class="f">Py</span>(<span class="n">6</span>).<span class="f">Rounded</span>(<span class="n">6</span>).<span class="f">Cursor</span>(<span class="t">CursorStyle</span>.<span class="m">Pointer</span>)
             .<span class="f">Bg</span>(t =&gt; t.<span class="m">Accent</span>).<span class="f">TextColor</span>(t =&gt; t.<span class="m">TextOnAccent</span>)
-            .<span class="f">Hover</span>(s =&gt; s.<span class="f">Bg</span>(<span class="t">Themes</span>.<span class="m">App</span>.<span class="m">AccentHover</span>))
+            .<span class="f">Hover</span>(s =&gt; s.<span class="f">Bg</span>(t =&gt; t.<span class="m">AccentHover</span>))
             .<span class="f">OnClick</span>(_ =&gt; count.<span class="m">Value</span>++)
             .<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Add one"</span>)));
 }</code></pre></div>

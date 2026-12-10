@@ -7,7 +7,8 @@ public enum ThemeMode : byte { System, Light, Dark }
 /// Design tokens: the colours and radii an app's UI is built from, named for what they are for rather than what
 /// they look like, so one tree reads well in light and dark. <see cref="Light"/> and <see cref="Dark"/> are the
 /// built-in pair; derive others with <c>with</c>: <c>Theme.Dark with { Accent = Rgba.Hex(0x8E4EC6) }</c>.
-/// Bind to them with <c>.Bg(t => t.Surface)</c>, or read <see cref="Themes.Current"/> inside a binding.
+/// Bind to them with <c>.Bg(t => t.Surface)</c>, in a state style too (<c>.Hover(s => s.Bg(t => t.SurfaceRaised))</c>),
+/// or read <see cref="Themes.Current"/> inside a binding.
 /// </summary>
 public sealed record Theme
 {
@@ -85,6 +86,8 @@ public static class Themes
         public readonly Signal<Theme> Light = new(Theme.Light);
         public readonly Signal<Theme> Dark = new(Theme.Dark);
         public bool Following;
+        /// <summary>While state styles are worked out: the scope they write to, which knows its node's theme.</summary>
+        public StyleScope? Styling;
         Memo<Theme>? _app;
 
         bool Dark_ => Mode.Value == ThemeMode.Dark || (Mode.Value == ThemeMode.System && System.Value == SystemTheme.Dark);
@@ -134,10 +137,31 @@ public static class Themes
     /// <summary>The app's theme now (tracked), ignoring any provided for part of the tree.</summary>
     public static Theme App => S.App.Value;
 
-    /// <summary>The theme for the running code (tracked): one provided above it, else <see cref="App"/>.</summary>
-    public static Theme Current => Provided.Value is { } provided ? provided() : App;
+    /// <summary>The app's theme now, without subscribing.</summary>
+    internal static Theme AppNow => S.App.Peek();
 
-    internal static readonly Context<Func<Theme>?> Provided = new(null);
+    /// <summary>
+    /// The theme for the running code (tracked): one provided above it, else <see cref="App"/>. Inside a state
+    /// style, the theme of the node being styled.
+    /// </summary>
+    public static Theme Current
+    {
+        get
+        {
+            var s = S;
+            if (s.Styling is { } scope) return scope.Theme;
+            return Provided.Value is { } provided ? provided.Value : s.App.Value;
+        }
+    }
+
+    /// <summary>The theme provided for the code running now, as one memo per provider; null for the app's.</summary>
+    internal static readonly Context<Memo<Theme>?> Provided = new(null);
+
+    internal static StyleScope? Styling
+    {
+        get => S.Styling;
+        set => S.Styling = value;
+    }
 
     /// <summary>
     /// Keep <see cref="System"/> in step with the OS: read it now, and again whenever the OS switches. A window on
@@ -160,22 +184,69 @@ public static partial class UI
 {
     /// <summary>
     /// Build <paramref name="content"/> with its own theme: <c>ProvideTheme(() => Theme.Dark, () => Sidebar())</c>
-    /// gives a dark sidebar in a light app. <paramref name="theme"/> is read in bindings, so it may follow signals.
+    /// gives a dark sidebar in a light app. Bindings, state styles and text fields inside follow it.
+    /// <paramref name="theme"/> may follow signals: when what it gives changes, they follow that too.
     /// </summary>
-    public static Node ProvideTheme(Func<Theme> theme, Func<Node> content) => Provide(Themes.Provided, theme, content);
+    public static Node ProvideTheme(Func<Theme> theme, Func<Node> content)
+    {
+        // One memo for the subtree: a binding inside depends on it alone, not on whatever theme() reads.
+        var provided = Reactive.Memo<Theme>(theme, ReferenceEqualityComparer.Instance);
+        // State styles are not bindings: when the theme changes, work them out again, as an app theme switch does.
+        bool first = true;
+        Reactive.Effect(() =>
+        {
+            _ = provided.Value;
+            if (first) first = false;
+            else UiStore.Current.RequeueStates();
+        });
+        return Provide(Themes.Provided, (Memo<Theme>?)provided, content);
+    }
 }
 
 public static partial class NodeExtensions
 {
     /// <summary>A background from the theme: <c>.Bg(t => t.Surface)</c>, rebound when the theme changes.</summary>
-    public static Node Bg(this Node node, Func<Theme, Rgba> token) =>
-        node.Bind(() => token(Themes.Current), static (n, c) => n.SetBackground(c));
+    public static T Bg<T>(this T node, Func<Theme, Rgba> token) where T : IStyledNode
+    {
+        node.Node.Bind(() => token(Themes.Current), static (n, c) => n.SetBackground(c));
+        return node;
+    }
 
     /// <summary>A text colour from the theme: <c>.TextColor(t => t.TextMuted)</c>.</summary>
-    public static Node TextColor(this Node node, Func<Theme, Rgba> token) =>
-        node.Bind(() => token(Themes.Current), static (n, c) => n.SetTextColor(c));
+    public static T TextColor<T>(this T node, Func<Theme, Rgba> token) where T : IStyledNode
+    {
+        node.Node.Bind(() => token(Themes.Current), static (n, c) => n.SetTextColor(c));
+        return node;
+    }
 
     /// <summary>A border colour from the theme: <c>.BorderColor(t => t.Border)</c>.</summary>
-    public static Node BorderColor(this Node node, Func<Theme, Rgba> token) =>
-        node.Bind(() => token(Themes.Current), static (n, c) => n.SetBorderColor(c));
+    public static T BorderColor<T>(this T node, Func<Theme, Rgba> token) where T : IStyledNode
+    {
+        node.Node.Bind(() => token(Themes.Current), static (n, c) => n.SetBorderColor(c));
+        return node;
+    }
+
+    /// <summary>
+    /// In a state style, a background from the theme of the node being styled: <c>.Hover(s => s.Bg(t => t.SurfaceRaised))</c>.
+    /// A theme switch, the app's or a provided one, works it out again.
+    /// </summary>
+    public static StyleScope Bg(this StyleScope scope, Func<Theme, Rgba> token)
+    {
+        scope.Value.Background = token(scope.Theme);
+        return scope;
+    }
+
+    /// <summary>In a state style, a text colour from the node's theme: <c>.Disabled(off, s => s.TextColor(t => t.TextMuted))</c>.</summary>
+    public static StyleScope TextColor(this StyleScope scope, Func<Theme, Rgba> token)
+    {
+        scope.Value.TextColor = token(scope.Theme);
+        return scope;
+    }
+
+    /// <summary>In a state style, a border colour from the node's theme: <c>.FocusVisible(s => s.BorderColor(t => t.Focus))</c>.</summary>
+    public static StyleScope BorderColor(this StyleScope scope, Func<Theme, Rgba> token)
+    {
+        scope.Value.BorderColor = token(scope.Theme);
+        return scope;
+    }
 }

@@ -163,7 +163,10 @@ public static partial class NodeExtensions
         return node;
     }
 
-    /// <summary>The node's name, read by a screen reader. Buttons, links, tabs and headings are otherwise named by their text.</summary>
+    /// <summary>
+    /// The node's name, read by a screen reader. Buttons, links, tabs, headings, list items and cells are otherwise
+    /// named by their text; a label replaces that name, and their text still shows as no node of its own.
+    /// </summary>
     public static Node Label(this Node node, string label)
     {
         UiStore.Current.AccessRef(node).Label = label;
@@ -489,27 +492,36 @@ public sealed partial class SignalWindow
             return null;
         }
 
-        void CollectChildren(int id, AccessNode into)
+        // textIsName: the nodes are inside one named by its content (a list item, a cell), whose name their plain
+        // text already is, so that text is not a node of its own.
+        void CollectChildren(int id, AccessNode into, bool textIsName = false)
         {
-            for (int c = store.Tree.FirstChild(id); c != 0; c = store.Tree.NextSibling(c)) Visit(c, into);
+            for (int c = store.Tree.FirstChild(id); c != 0; c = store.Tree.NextSibling(c)) Visit(c, into, textIsName);
         }
 
-        void Visit(int id, AccessNode into)
+        void Visit(int id, AccessNode into, bool textIsName)
         {
             if (store.Tree.StyleOf(id).Hidden) return;
             var info = store.AccessOf(id);
             if (info is { Hidden: true }) return;
-            var role = info?.Role is { } r and not Signals.Role.Unknown ? r : Derive(id, info);
+            var role = RoleOf(id, info);
             if (role == Signals.Role.Generic)
             {
-                CollectChildren(id, into);
+                CollectChildren(id, into, textIsName);
                 return;
             }
+            if (textIsName && IsPlainText(id, role, info)) return;
             var node = new AccessNode(new Node(id, store.Tree.Generation(id)), role, into);
             Fill(node, id);
             into.Add(node);
-            if (!Leaf(role)) CollectChildren(id, node);
+            if (!Leaf(role)) CollectChildren(id, node, NamedByContent(role));
         }
+
+        Role RoleOf(int id, AccessInfo? info) => info?.Role is { } r and not Signals.Role.Unknown ? r : Derive(id, info);
+
+        // Text that is only text: a label, not a heading or a live region the app made of it.
+        bool IsPlainText(int id, Role role, AccessInfo? info) =>
+            role == Signals.Role.Label && (store.Ui[id].Flags & UiFlags.Text) != 0 && info is null or { Live: LiveRegion.Off };
 
         void Fill(AccessNode node, int id)
         {
@@ -543,7 +555,7 @@ public sealed partial class SignalWindow
             if (name.Length == 0)
             {
                 if ((flags & UiFlags.Text) != 0) name = store.AccessName(id, store.TextChars(id));
-                else if (NamedByContent(node.Role)) name = TextWithin(id);
+                else if (NamedByContent(node.Role)) name = TextWithin(id, everything: Leaf(node.Role));
             }
             node.Name = name;
             node.Value = value;
@@ -569,7 +581,9 @@ public sealed partial class SignalWindow
             return Signals.Role.Generic;
         }
 
-        string TextWithin(int id)
+        // A leaf's name is all the text in it. A list item's or a cell's is its plain text, and what plain boxes in
+        // it hold: a button or a field inside it is a node of its own, named by its own content.
+        string TextWithin(int id, bool everything)
         {
             int length = 0;
             Gather(id);
@@ -579,9 +593,16 @@ public sealed partial class SignalWindow
             {
                 for (int c = store.Tree.FirstChild(n); c != 0; c = store.Tree.NextSibling(c))
                 {
-                    if (store.Tree.StyleOf(c).Hidden || store.AccessOf(c) is { Hidden: true }) continue;
+                    var info = store.AccessOf(c);
+                    if (store.Tree.StyleOf(c).Hidden || info is { Hidden: true }) continue;
                     var f = store.Ui[c].Flags;
-                    if (store.AccessOf(c) is { Label: { } label }) length = store.GatherName(length, label);
+                    if (!everything)
+                    {
+                        var role = RoleOf(c, info);
+                        if (role == Signals.Role.Generic) { Gather(c); continue; }
+                        if (!IsPlainText(c, role, info)) continue;
+                    }
+                    if (info is { Label: { } label }) length = store.GatherName(length, label);
                     else if ((f & UiFlags.Text) != 0) length = store.GatherName(length, store.TextChars(c));
                     else if ((f & UiFlags.Editor) == 0) Gather(c);
                 }
@@ -596,10 +617,14 @@ public sealed partial class SignalWindow
         or Signals.Role.Tab or Signals.Role.MenuItem or Signals.Role.Image or Signals.Role.ProgressBar or Signals.Role.Slider
         or Signals.Role.Separator or Signals.Role.TextField or Signals.Role.TextArea or Signals.Role.Label or Signals.Role.Link;
 
-    /// <summary>Roles named by the text inside them when the app gave no label.</summary>
+    /// <summary>
+    /// Roles named by the text inside them when the app gave no label. Their plain text is their name, so it is
+    /// never a node of its own: a leaf takes all its text, and the others (a list item, a cell, a heading, a tooltip)
+    /// keep as children what has a role of its own, such as a button or a field.
+    /// </summary>
     static bool NamedByContent(Role role) => role is Signals.Role.Button or Signals.Role.Link or Signals.Role.CheckBox or Signals.Role.Switch
         or Signals.Role.RadioButton or Signals.Role.Tab or Signals.Role.MenuItem or Signals.Role.Heading or Signals.Role.Cell
-        or Signals.Role.ColumnHeader or Signals.Role.Tooltip;
+        or Signals.Role.ColumnHeader or Signals.Role.Tooltip or Signals.Role.ListItem;
 
     static string Collapse(string text)
     {
@@ -638,11 +663,9 @@ public sealed partial class SignalWindow
             switch (action)
             {
                 case AccessAction.Click:
-                    if (_store.Clicks[id] is { } click)
+                    if (_store.Clicks[id] != null)
                     {
-                        var at = node.WindowPosition;
-                        ref readonly var box = ref _store.Tree.Box(id);
-                        click(new ClickEvent(new Point(at.X + box.Width / 2, at.Y + box.Height / 2), MouseButton.Left));
+                        Press(node);
                         return true;
                     }
                     if ((flags & UiFlags.Focusable) != 0)

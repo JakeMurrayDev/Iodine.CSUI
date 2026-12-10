@@ -32,7 +32,7 @@
 
 <h2>Bound properties</h2>
 
-<p>The style methods above set a value once. The properties that commonly change also take a function or a signal, which binds them: the node follows the value from then on.</p>
+<p>The style methods above set a value once. The properties that commonly change also take a function or a signal, which binds them: the node follows the value from then on. That is the rule throughout: <code>.Hidden(true)</code> hides the node now, and <code>.Hidden(() => …)</code> keeps it hidden while the function says so. The binding forms work on any styled node, a <code>VirtualList</code> included.</p>
 
 <snippet name="bound-forms"/>
 
@@ -68,7 +68,7 @@
 
 <ul>
   <li><code>Hover</code> holds while the pointer is over the node and nothing drawn above it.</li>
-  <li><code>Active</code> holds while the node is pressed, until the button is let go anywhere.</li>
+  <li><code>Active</code> holds while the node is pressed, until the button is let go anywhere, and while <kbd>Space</kbd> is held on it with focus.</li>
   <li><code>Focused</code> holds while the node has focus; <code>FocusVisible</code> only when the focus came from the keyboard (or the node is a text field), which is where a focus ring belongs.</li>
   <li><code>FocusWithin</code> holds while the node or anything inside it has focus.</li>
   <li><code>DragOver</code> holds while something the node would accept is dragged over it.</li>
@@ -81,7 +81,7 @@
 <snippet name="focus-within"/>
 
 <div class="note caution">
-  <p>A state's style function is not a binding. It runs when the node's style is worked out, so a signal it reads does not restyle the node by itself; bind the condition instead, as <code>Disabled(() => …)</code> does. Theme tokens are the exception: a theme switch works every state style out again. Read them through <code>Themes.App</code>, as above.</p>
+  <p>A state's style function is not a binding. It runs when the node's style is worked out, so a signal it reads does not restyle the node by itself; bind the condition instead, as <code>Disabled(() => …)</code> does. Theme tokens are the exception: a theme switch works every state style out again. Read them through the scope, as above: <code>s.Bg(t => t.Border)</code> takes the node's own theme, a provided one included.</p>
 </div>
 
 <p>A state style that changes only box colours restyles in place, like a bound background. One that changes padding, size or border width lays the window out again. State styles set style properties only, not opacity or transforms. There is no built-in focus ring: draw one with <code>FocusVisible</code>.</p>

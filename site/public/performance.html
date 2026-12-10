@@ -120,7 +120,7 @@
 <p>Effects run once per batch, not once per write. Handlers, timers and posted work are batched already; code that writes many signals elsewhere can batch them itself:</p>
 
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="c">// Every tenth label changes; effects run once, when the scope ends.</span>
-<span class="k">using</span> (<span class="t">Reactive</span>.<span class="f">BatchScope</span>())
+<span class="k">using</span> (<span class="f">BatchScope</span>())
 {
     <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; labels.<span class="m">Length</span>; i += <span class="n">10</span>)
         labels[i].<span class="m">Value</span> += <span class="s">" !!!"</span>;

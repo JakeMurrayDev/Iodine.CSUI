@@ -67,7 +67,7 @@
 
 <h3>A theme for part of the tree</h3>
 
-<p><code>ProvideTheme</code> gives a subtree a theme of its own. Its function is read in bindings, so it may follow signals.</p>
+<p><code>ProvideTheme</code> gives a subtree a theme of its own. Token bindings, state styles and text fields inside it use that theme. Its function may read signals: when it returns another theme, everything inside follows.</p>
 
 <snippet name="provide-theme"/>
 
@@ -75,7 +75,7 @@
 
 <snippet name="theme-current"/>
 
-<p>State styles are the exception. Their functions are not bindings and run outside the tree, so they read <code>Themes.App</code>, the app's theme, and ignore a provided one. A theme switch works them out again.</p>
+<p>A state style takes tokens the same way, through its scope. <code>s.Bg(t => …)</code> reads the theme of the node being styled: the one provided above it, else the app's. <code>Themes.Current</code> inside a state style gives the same theme. State styles are not bindings, so a switch of the app's theme or a provided one works them all out again. <code>Themes.App</code> always reads the app's theme, wherever it is read.</p>
 
 <snippet name="theme-state"/>
 
