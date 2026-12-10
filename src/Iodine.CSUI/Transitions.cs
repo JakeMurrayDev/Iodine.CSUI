@@ -61,6 +61,7 @@ internal sealed class NodeTransitions
     public PropState[] States = [];
     public StyleProps Written;   // written since the last look: a write equal to what shows counts
     public bool Known;        // targets seen once: changes from now on move
+    public long KnownAt;      // frames drawn when they were seen: a frame drawn since shows the node
     public bool Queued;       // waiting to have its writes looked at
     public int Active = -1;   // its place in the running list, or -1
     public int Gen;
@@ -222,7 +223,9 @@ internal sealed partial class UiStore
             t.Queued = false;
             var props = t.Known ? t.Written : t.Mask;
             t.Written = 0;
-            bool painted = Ui[id].PaintStamp != 0;
+            // On screen: painted, or laid out in a frame drawn since its targets were first seen. A box with
+            // nothing to paint (a panel at height 0 that is about to open) counts; a hidden one doesn't.
+            bool painted = Ui[id].PaintStamp != 0 || (t.Known && t.KnownAt < SignalWindow.FramesDrawn && !Tree.StyleOf(id).Hidden);
             for (uint bits = (uint)props; bits != 0; bits &= bits - 1)
             {
                 var prop = (StyleProps)(bits & (uint)-(int)bits);
@@ -265,6 +268,7 @@ internal sealed partial class UiStore
                 }
                 started = true;
             }
+            if (!t.Known) t.KnownAt = SignalWindow.FramesDrawn;
             t.Known = true;
         }
         _transitionQueue.Clear();

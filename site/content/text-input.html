@@ -95,9 +95,9 @@
 
 <p>A window has at most one focused node. A field takes focus when pressed, and so does any node with a click handler or marked <code>Focusable()</code>. <kbd>Tab</kbd> and <kbd>Shift</kbd>+<kbd>Tab</kbd> move it through focusable nodes in tree order, skipping hidden and disabled ones and wrapping at either end, and scroll the one they reach into view. Pressing anywhere that is not focusable clears focus.</p>
 
-<p>A key goes first to the focused node's <code>OnKeyDown</code>, then to each node around it in turn, until a handler returns <code>true</code>. A field handles its own editing keys first and passes on the rest: <kbd>Enter</kbd>, <kbd>Esc</kbd>, <kbd>Tab</kbd> and shortcuts it does not use.</p>
+<p>A key goes first to the focused node's <code>OnKeyDown</code>, then to each node around it in turn, until a handler returns <code>true</code>. A field handles its own editing keys first and passes on the rest: <kbd>Enter</kbd>, <kbd>Esc</kbd>, <kbd>Tab</kbd> and shortcuts it does not use. <code>field.PassKeys((in KeyDownEvent k, int anchor, int caret, int length) => …)</code> passes on more: it is asked before the field acts, with its selection and length, and the keys it picks go to the handlers around the field. A toolbar takes the arrow that points past the end of its field's text this way.</p>
 
-<p>A key no handler takes gets the window's default. <kbd>Tab</kbd> moves focus. <kbd>Enter</kbd> and <kbd>Space</kbd> click a focused node that has a click handler, as they press a native button: <kbd>Enter</kbd> clicks at once, and <kbd>Space</kbd> shows the node pressed while held and clicks when let go. Neither clicks with a modifier, in a field, or on a disabled node. Because handlers come first, a node can give <kbd>Enter</kbd> a meaning of its own.</p>
+<p>A key no handler takes gets the window's default. <kbd>Tab</kbd> moves focus. <kbd>Enter</kbd> and <kbd>Space</kbd> click a focused node that has a click handler, as they press a native button: <kbd>Enter</kbd> clicks at once, and <kbd>Space</kbd> shows the node pressed while held and clicks when let go. Neither clicks with a modifier, in a field, or on a disabled node, and <kbd>Space</kbd> doesn't follow a node with the link role, as it doesn't a native link. Because handlers come first, a node can give <kbd>Enter</kbd> a meaning of its own.</p>
 
 <snippet name="focus"/>
 

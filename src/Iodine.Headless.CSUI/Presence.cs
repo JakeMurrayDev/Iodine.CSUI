@@ -134,27 +134,27 @@ public sealed class Presence
 
     void Arm()
     {
-        _armedAt = FramesDrawn;
+        _armedAt = FramesRun;
         if (!_frame.IsRunning) _frame.Resume();
     }
 
-    // Once a frame has been drawn since the change: take off Starting (or apply a deferred Ending), then wait for the
-    // node's transitions, checking a frame later so the ones the change started have begun.
+    // Once a frame has run since the change, which drew it if it showed: take off Starting (or apply a deferred
+    // Ending), then wait for the node's transitions, checking a frame later so the ones the change started have begun.
     void Tick()
     {
-        if (FramesDrawn <= _armedAt) return;
+        if (FramesRun <= _armedAt) return;
         if (_clearing)
         {
             _clearing = false;
             _status.Set(IdleState ? TransitionStatus.Idle : TransitionStatus.None);
-            _armedAt = FramesDrawn;
+            _armedAt = FramesRun;
             return;
         }
         if (_ending)
         {
             _ending = false;
             _status.Set(TransitionStatus.Ending);
-            _armedAt = FramesDrawn;
+            _armedAt = FramesRun;
             return;
         }
         if (_node.IsAlive && _node.IsTransitioning()) return;

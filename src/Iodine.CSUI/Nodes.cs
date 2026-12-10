@@ -241,6 +241,13 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// <summary>Last frame's layout result, relative to the parent.</summary>
     public LayoutBox Layout => Store.Tree.Box(Store.Check(this));
 
+    /// <summary>
+    /// How far the node's in-flow content reached at the last layout, from its border box's corner, padding included:
+    /// what a scroll container scrolls over, or what a node whose style has <see cref="Style.MeasureContent"/> holds. Any other node
+    /// gives its own size.
+    /// </summary>
+    public Size ContentSize => Store.Tree.ContentSize(Store.Check(this));
+
     /// <summary>How far a scroll container's content is scrolled (clamped to the content at the next paint).</summary>
     public Point ScrollOffset
     {

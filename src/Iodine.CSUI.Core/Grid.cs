@@ -536,7 +536,7 @@ public static class GridLayout
                 contentB = MathF.Max(contentB, by + ch + it.MarginB);
             }
             if (real == 0) { contentR = pad.Left + bor.Left; contentB = pad.Top + bor.Top; }
-            if (LayoutTree.IsScrollContainer(st))
+            if (LayoutTree.KeepsContent(st))
                 t.SetContentSize(id, new Size(contentR + pad.Right + bor.Right, contentB + pad.Bottom + bor.Bottom));
 
             FlexLayout.PlaceAbsolute(t, id, st, outW, outH, gather, ref ink);

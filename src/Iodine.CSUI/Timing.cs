@@ -540,17 +540,24 @@ public static partial class UI
     }
 
     /// <summary>
-    /// Run <paramref name="callback"/> at the start of every frame, with the time since the last (the first
-    /// time, since it was made), until disposed or the owner it was made in is. While it runs, windows draw
-    /// every frame.
-    /// </summary>
-    /// <summary>
     /// How many frames this thread's windows have drawn. Something set now is first seen in the frame drawn next: a
     /// change that must be seen for a frame before it is undone (a style a transition moves from) notes this count,
     /// and undoes it at a frame when the count has moved on.
     /// </summary>
     public static long FramesDrawn => SignalWindow.FramesDrawn;
 
+    /// <summary>
+    /// How many frames this thread's windows have run, whether they drew or had nothing new to draw. Something set now
+    /// has been shown, or changed nothing on screen, once this count has moved on: what waits on a change being seen
+    /// waits on this, so a change that shows nothing doesn't wait for ever.
+    /// </summary>
+    public static long FramesRun => SignalWindow.FramesRun;
+
+    /// <summary>
+    /// Run <paramref name="callback"/> at the start of every frame, with the time since the last (the first
+    /// time, since it was made), until disposed or the owner it was made in is. While it runs, windows draw
+    /// every frame.
+    /// </summary>
     public static FrameCallback EveryFrame(Action<TimeSpan> callback)
     {
         var f = new FrameCallback(callback);

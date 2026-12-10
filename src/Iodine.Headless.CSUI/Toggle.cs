@@ -94,6 +94,7 @@ public sealed class ToggleGroup<T> : IToggleOwner where T : notnull
     readonly Dictionary<Toggle, (T Value, ImmutableArray<T> Alone)> _toggles = new(ReferenceEqualityComparer.Instance);
     readonly Composite _composite;
     readonly SetSelector<T> _pressed;
+    readonly Toolbar? _toolbar;
 
     /// <summary>A group that keeps its own value, starting with <paramref name="pressed"/> pressed.</summary>
     public ToggleGroup(params ReadOnlySpan<T> pressed) : this(Signal(ImmutableArray.Create(pressed))) { }
@@ -118,20 +119,34 @@ public sealed class ToggleGroup<T> : IToggleOwner where T : notnull
     /// <summary>Whether the whole group is disabled. Read as a signal.</summary>
     public Func<bool>? Disabled { get; init; }
 
+    /// <summary>
+    /// The toolbar the group sits in, if any: its toggles become the toolbar's controls, moved through with the
+    /// toolbar's arrow keys as one Tab stop with the rest, and disabled with it. A disabled toggle is passed over.
+    /// </summary>
+    public Toolbar? Toolbar
+    {
+        get => _toolbar;
+        init
+        {
+            _toolbar = value;
+            if (value is not null) _composite = value.Composite;
+        }
+    }
+
     /// <summary>The axis whose arrow keys move through the toggles. Horizontal by default.</summary>
-    public Orientation Orientation { get => _composite._orientation!.Value; init => _composite._orientation = value; }
+    public Orientation Orientation { get => _composite._orientation!.Value; init { if (_toolbar is null) _composite._orientation = value; } }
 
     /// <summary>Whether moving past the last toggle goes to the first, and back. On by default.</summary>
-    public bool Loop { get => _composite._loop; init => _composite._loop = value; }
+    public bool Loop { get => _composite._loop; init { if (_toolbar is null) _composite._loop = value; } }
 
     /// <summary>Which way the layout reads; read from <see cref="Primitives.Direction"/> where the group is made.</summary>
-    public TextDirection Direction { get => _composite._direction; init => _composite._direction = value; }
+    public TextDirection Direction { get => _composite._direction; init { if (_toolbar is null) _composite._direction = value; } }
 
     /// <summary>Asked before the value changes, with the value it would take, after the pressed toggle's own handler. Cancel to keep it.</summary>
     public ChangeHandler<ImmutableArray<T>>? OnChange { get; init; }
 
     /// <summary>Make <paramref name="node"/> the group's root, holding its toggles.</summary>
-    public Node Root(Node node) => _composite.Root(node.Role(Role.Group));
+    public Node Root(Node node) => _toolbar is null ? _composite.Root(node.Role(Role.Group)) : node.Role(Role.Group);
 
     /// <summary>A toggle of the group, pressed while the group's value holds <paramref name="value"/>.</summary>
     public Toggle Toggle(T value, Func<bool>? disabled = null, ChangeHandler<bool>? onChange = null)
@@ -143,7 +158,7 @@ public sealed class ToggleGroup<T> : IToggleOwner where T : notnull
 
     bool IToggleOwner.IsPressed(Toggle toggle) => _pressed.Contains(_toggles[toggle].Value);
 
-    bool IToggleOwner.IsDisabled() => Disabled is { } d && d();
+    bool IToggleOwner.IsDisabled() => (Disabled is { } d && d()) || (_toolbar is { } t && t.IsDisabled());
 
     void IToggleOwner.Register(Toggle toggle, Node node, Func<bool>? disabled)
     {

@@ -121,3 +121,41 @@
 <snippet name="avatar"/>
 
 <p><code>Status</code> says where the image is: idle, loading, loaded or failed. The image enters with <code>Starting</code> and leaves with <code>Ending</code>, so it can fade.</p>
+
+<h2>Collapsibles</h2>
+
+<p>A collapsible is a panel under a trigger: advanced options, details under a heading. Pressing the trigger opens and closes it; it takes <kbd>Enter</kbd> on key down and <kbd>Space</kbd> on key up, and a screen reader hears it expanded or collapsed. Its parts hold <code>Open</code> while it is open.</p>
+
+<snippet name="collapsible"/>
+
+<p>A panel has no height to slide to while it is as high as its content, so the collapsible measures it. Its first frame lays the content out under the <code>Starting</code> styles; the collapsible then holds the panel's height at what the content measured, and the transition runs from 0. Closing holds the height it has and the <code>Ending</code> styles take it to 0. Once it has moved, the height is auto again and follows the content. The panel's content keeps its layout while the panel is shorter, clipped rather than squeezed: <code>node.MeasureContent()</code>, which the panel gets, lays it out as a scroll container's is. A panel given a height of its own moves between it and 0 by itself. <code>PanelSize</code> reads the held size, for other animations.</p>
+
+<p>The panel is built when it opens and removed once it has closed; <code>keepMounted</code> builds it once and hides it while closed.</p>
+
+<h2>Accordions</h2>
+
+<p>An accordion is headed panels that open and close: one at a time, or several with <code>Multiple</code>. Its value is the open items' values, in the order they opened. Each item is a collapsible; its header is a heading (level 3 unless told), its trigger a button, and its panel a region named by the trigger.</p>
+
+<snippet name="accordion"/>
+
+<p>Opening another item slides the open one shut as the new one slides open. Each trigger is its own <kbd>Tab</kbd> stop; the arrow keys do nothing here, as screen reader users expect of an accordion. A press asks the item's <code>onOpenChange</code>, then the accordion's <code>OnChange</code>, with the same details: a cancel in either keeps the value. Opening one at a time allocates nothing, since each item's one-value array is made once.</p>
+
+<p><code>Disabled</code>, on the accordion or an item, disables the triggers only: the window's disabled state would stop the panels' content too. Read <code>item.Disabled</code> to style the rest.</p>
+
+<h2>Tabs</h2>
+
+<p>Tabs are a list of tabs, one selected, and a panel for each that shows while its tab is selected. The list is one stop for <kbd>Tab</kbd>; the arrow keys of its orientation move between tabs, Home and End go to the ends, and moving selects nothing: <kbd>Enter</kbd>, <kbd>Space</kbd> or a click selects. With <code>ActivateOnFocus</code> a tab is selected as it takes focus. The open panel is the next stop.</p>
+
+<snippet name="tabs"/>
+
+<p>The indicator sits at the list's start and is moved over the selected tab by a translation, and sized to it along the list's axis. It reads the tab's laid-out box through <code>node.BoundsIn(list)</code>, a signal written after each layout that moves the tab; the window lays out again in the same frame for what that changes, so the indicator is never a frame behind. A transition on <code>Transform</code> and <code>Width</code> slides it, the first without layout. <code>SelectedTabBounds</code> gives the box for anything else, and <code>ActivationDirection</code> which way the selection moved.</p>
+
+<p>A disabled tab still takes focus and the arrow keys pass through it, but it is never selected. A tab list made with no value selects its first enabled tab, and selects again when its selected tab is disabled or taken away, telling <code>OnChange</code> afterwards with the reason <code>Initial</code>, <code>Disabled</code> or <code>Missing</code>. It does this at the start of the next frame, once every tab has been made. A value given at a disabled tab stays selected.</p>
+
+<h2>Toolbars</h2>
+
+<p>A toolbar is a row of controls that <kbd>Tab</kbd> sees as one stop. Its arrow keys move between them; the other axis's arrows, and Home and End, are left to the controls, so a select can open on <kbd>Down</kbd>. Buttons click on <kbd>Enter</kbd> and on <kbd>Space</kbd> key down. A disabled button stays reachable, unless told otherwise, so it can be found and explained; a group disables its buttons together; a link follows on <kbd>Enter</kbd> only, as a native link does, and is never disabled.</p>
+
+<snippet name="toolbar"/>
+
+<p>A toggle group given the toolbar joins it: its toggles become toolbar controls in the same sequence, and a disabled toggle is passed over. A text field keeps the arrow keys for its caret until the caret is at the end the key points past, with nothing selected, or the field is empty; then the key moves on through the toolbar. Arriving selects all its text, so the first arrow ends the selection. A field does this through <code>field.PassKeys(…)</code>, which any text field can use to leave keys to the nodes around it.</p>

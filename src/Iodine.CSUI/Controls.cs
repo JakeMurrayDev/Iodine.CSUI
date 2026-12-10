@@ -3,6 +3,20 @@ namespace Iodine.CSUI;
 public static partial class UI
 {
     /// <summary>
+    /// Have a text field leave the keys <paramref name="passes"/> picks to its key handlers and the nodes around it,
+    /// instead of editing with them. It is asked before the field acts, with the field's selection and length: a
+    /// toolbar takes the arrow that would go past the end of its field's text, and the field the rest.
+    /// </summary>
+    public static Node PassKeys(this Node field, FieldKeyFilter passes)
+    {
+        var store = field.Store;
+        int id = store.Check(field);
+        if ((store.Ui[id].Flags & UiFlags.Editor) == 0) throw new ArgumentException("Only a text field or text area passes keys.", nameof(field));
+        store.EditorRef(id).Passes = passes;
+        return field;
+    }
+
+    /// <summary>
     /// A single-line text field bound both ways to <paramref name="value"/>: typing sets the signal, and
     /// setting the signal replaces the text. Each edit makes one string for the signal; use
     /// <see cref="TextField(string, string?, Action{ReadOnlySpan{char}}?, TextFieldColors?)"/> to read the

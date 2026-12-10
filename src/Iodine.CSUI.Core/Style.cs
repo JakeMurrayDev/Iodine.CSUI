@@ -8,6 +8,7 @@ public enum FlexDirection : byte { Column, Row }
 public enum Align : byte { Stretch, Start, Center, End }
 public enum Justify : byte { Start, Center, End, SpaceBetween, SpaceAround }
 public enum Position : byte { Relative, Absolute }
+// Scroll must stay the only value with bit 2 set: layout tests scroll containers as ((X | Y) & 2) != 0.
 public enum Overflow : byte { Visible, Hidden, Scroll }
 /// <summary>How a box lays out its children: in flex lines, or in the cells of a grid.</summary>
 public enum Display : byte { Flex, Grid }
@@ -77,6 +78,13 @@ public record struct Style
     public Align JustifyItems;
     public Align? JustifySelf { readonly get => Opt.Get<Align>(_justifySelf); set => _justifySelf = Opt.Set(value); }
     public Overflow OverflowX, OverflowY;
+    /// <summary>
+    /// Lay the content out as a scroll container's is along the main axis, at the size it asks for and never shrunk
+    /// to fit (it overflows: clip it with <see cref="Overflow.Hidden"/>), and keep its extent for
+    /// <see cref="LayoutTree.ContentSize"/>. A panel that slides open from 0 is this: its content keeps its layout as
+    /// it moves, and gives the height it opens to.
+    /// </summary>
+    public bool MeasureContent;
     public Length Width, Height, MinWidth, MinHeight, MaxWidth, MaxHeight, FlexBasis;
     /// <summary>Width over height of the border box, used to work out one size from the other; 0 for none.</summary>
     public float AspectRatio;

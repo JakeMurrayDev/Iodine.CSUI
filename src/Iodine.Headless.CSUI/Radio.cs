@@ -87,19 +87,9 @@ interface IRadioOwner
 /// </summary>
 public sealed class RadioGroup<T> : IRadioOwner
 {
-    // A value the selector can hold, null included, compared as T compares. Written out, not a record struct: a
-    // record's generated ToString boxes the value.
-    readonly struct Pick(T value) : IEquatable<Pick>
-    {
-        readonly T _value = value;
-        public bool Equals(Pick other) => EqualityComparer<T>.Default.Equals(_value, other._value);
-        public override bool Equals(object? obj) => obj is Pick other && Equals(other);
-        public override int GetHashCode() => _value is null ? 0 : EqualityComparer<T>.Default.GetHashCode(_value);
-    }
-
     readonly Dictionary<Radio, T> _radios = new(ReferenceEqualityComparer.Instance);
     readonly Dictionary<Node, Radio> _nodes = new();
-    readonly Selector<Pick> _chosen;
+    readonly Selector<ValueKey<T>> _chosen;
     readonly Composite _composite;
 
     /// <summary>A group that keeps its own value, starting at <paramref name="value"/>.</summary>
@@ -110,7 +100,7 @@ public sealed class RadioGroup<T> : IRadioOwner
     {
         Value = value;
         // Each radio reads whether its own value is chosen, so a change re-runs the two radios that changed.
-        _chosen = new Selector<Pick>(() => new Pick(Value.Value));
+        _chosen = new Selector<ValueKey<T>>(() => new ValueKey<T>(Value.Value));
         _composite = new Composite { AllowedModifiers = Modifiers.Shift, Moved = OnMoved };
     }
 
@@ -153,7 +143,7 @@ public sealed class RadioGroup<T> : IRadioOwner
         return radio;
     }
 
-    bool IRadioOwner.IsChecked(Radio radio) => _chosen.IsSelected(new Pick(_radios[radio]));
+    bool IRadioOwner.IsChecked(Radio radio) => _chosen.IsSelected(new ValueKey<T>(_radios[radio]));
 
     bool IRadioOwner.IsDisabled() => Disabled is { } d && d();
 

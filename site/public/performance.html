@@ -212,13 +212,18 @@
     <tr><td>Check one of 100 grouped check boxes</td><td class="num">0.34 µs</td><td class="num">0.44 µs</td><td class="num">28 B</td></tr>
     <tr><td>The parent box checks all 100, then none</td><td class="num">10 µs</td><td class="num">12 µs</td><td class="num">0</td></tr>
     <tr><td>A progress bar and a meter move</td><td class="num">1.7 µs</td><td class="num">2.1 µs</td><td class="num">0</td></tr>
+    <tr><td>A collapsible slides open and shut (18 frames)</td><td class="num">16 µs</td><td class="num">20 µs</td><td class="num">0</td></tr>
+    <tr><td>An accordion of 20 opens another item (9 frames)</td><td class="num">107 µs</td><td class="num">120 µs</td><td class="num">0</td></tr>
+    <tr><td>Arrow key to the next of 20 tabs</td><td class="num">0.52 µs</td><td class="num">0.72 µs</td><td class="num">0</td></tr>
+    <tr><td>Select the next of 20 tabs (two frames; the indicator follows)</td><td class="num">5 µs</td><td class="num">6.1 µs</td><td class="num">0</td></tr>
+    <tr><td>Arrow key to the next of 20 toolbar buttons</td><td class="num">0.42 µs</td><td class="num">0.59 µs</td><td class="num">0</td></tr>
     <tr><td>A part opens, animates in, closes and animates out (12 frames)</td><td class="num">2.1 µs</td><td class="num">3.0 µs</td><td class="num">952 B</td></tr>
     <tr><td>Typeahead: a letter matched among 1,000 labels</td><td class="num">0.05 µs</td><td class="num">0.1 µs</td><td class="num">0</td></tr>
   </tbody>
 </table>
 </div>
 
-<p>A press restyles only the toggles whose pressed state changed: each reads its own value from the group through a <code>SetSelector</code> (see <a href="signals.html">Signals</a>), so the size of the group doesn't matter. An arrow key walks the group's items to find the next one that can take focus, so it grows with the group. A grouped check box's value is a new array on each change, as an immutable value is; a progress bar's text comes from a table written once per culture, so a bar that moves every frame allocates nothing.</p>
+<p>A press restyles only the toggles whose pressed state changed: each reads its own value from the group through a <code>SetSelector</code> (see <a href="signals.html">Signals</a>), so the size of the group doesn't matter. An arrow key walks the group's items to find the next one that can take focus, so it grows with the group. A grouped check box's value is a new array on each change, as an immutable value is; a progress bar's text comes from a table written once per culture, so a bar that moves every frame allocates nothing. A sliding panel allocates nothing either; an accordion's frames are mostly laying out its column, whose items below the moving panels move each frame, and repainting the window. A tab indicator is moved by a transform in the frame the selection changes, and resized, when the tabs' widths differ, by a second layout of only itself and its parents.</p>
 
 <p>The full tables, the method, the per-phase breakdowns and the history of each optimisation are in the repository's <a href="../../README.md">README</a>, under “Benchmark”, “What the numbers say” and the sections after them. They are measured on one machine, on macOS only.</p>
     </article>

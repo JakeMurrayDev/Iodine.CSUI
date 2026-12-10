@@ -101,6 +101,109 @@ static class ComponentsBench
             Add("a progress bar and a meter move", Micro.Time(move, 4000), "two widths, two ranges, two texts from a table, frame");
         });
 
+        // Each family in a window of its own: a frame that lays out repaints the whole window, and a slide's frames
+        // would otherwise measure its neighbours (see the progress bar's row).
+        const int Count = 20;
+        static Node Slides(Node panel) => panel.OverflowHidden().Children(Div().H(24), Div().H(24), Div().H(24))
+            .When(NodeStates.Starting, s => s.H(0)).When(NodeStates.Ending, s => s.H(0))
+            .Transition(StyleProps.Height, 100, Easing.Linear);
+        var slide = TimeSpan.FromMilliseconds(150);
+
+        TestWindow.Run(() =>
+        {
+            var details = new Collapsible();
+            using var w = new TestWindow(() => Div().SizeFull().Child(
+                details.Root(Div().W(300).Children(details.Trigger(Div().H(24).Label("Details")),
+                    details.Panel(Div(), () => Slides(Div()), keepMounted: true)))));
+            Action toggle = () => { details.Toggle(); w.Advance(slide); details.Toggle(); w.Advance(slide); };
+            WarmFor(toggle, TimeSpan.FromSeconds(1));
+            Add("a collapsible slides open, then shut (kept panel)", Micro.Time(toggle, 200, warmup: 20),
+                "measured, held, 18 frames of 1/60 s, auto again");
+        });
+
+        TestWindow.Run(() =>
+        {
+            var faq = new Accordion<int>(0) { KeepMounted = true };
+            using var w = new TestWindow(() =>
+            {
+                var sections = faq.Root(Div().W(300));
+                for (int i = 0; i < Count; i++)
+                {
+                    var item = faq.Item(i);
+                    sections.Child(item.Root(Div().Children(
+                        item.Header(Div().Child(item.Trigger(Div().H(24).Label($"Item {i}")))),
+                        item.Panel(Div(), () => Slides(Div())))));
+                }
+                return Div().SizeFull().Child(sections);
+            });
+            System.Collections.Immutable.ImmutableArray<int> one = [1], zero = [0];
+            Action swap = () => { faq.Value.Value = faq.Value.Peek()[0] == 0 ? one : zero; w.Advance(slide); };
+            WarmFor(swap, TimeSpan.FromSeconds(1));
+            Add($"an accordion of {Count} opens another item", Micro.Time(swap, 200, warmup: 20),
+                "one panel slides shut as one slides open; 9 frames");
+        });
+
+        TestWindow.Run(() =>
+        {
+            var tabs = new Tabs<int>(0);
+            using var w = new TestWindow(() =>
+            {
+                var list = tabs.List(Div().FlexRow());
+                for (int i = 0; i < Count; i++) list.Child(tabs.Tab(Div().W(40).H(24).Label($"Tab {i}"), i));
+                list.Child(tabs.Indicator(Div().Bottom(0).H(2).Bg(Rgba.Hex(0x3366FF))));
+                var panels = tabs.Root(Div().Child(list));
+                for (int i = 0; i < Count; i++) tabs.Panel(panels, i, () => Div().H(40).Bg(Rgba.Hex(0xEEEEEE)), keepMounted: true);
+                return Div().SizeFull().Child(panels);
+            });
+            w.Click(w.Get(Role.Tab, "Tab 0"));
+            int k = 0;
+            Action arrow = () => w.Key(k++ % 2 == 0 ? Key.Right : Key.Left);
+            WarmFor(arrow, TimeSpan.FromSeconds(1));
+            Add($"arrow key to the next of {Count} tabs", Micro.Time(arrow, 4000), "Tab stop and focus moved, frame; nothing selected");
+            Action select = () => w.Key(k++ % 2 == 0 ? Key.Right : Key.Left).Key(Key.Enter);
+            WarmFor(select, TimeSpan.FromSeconds(1));
+            Add($"arrow and Enter select the next of {Count} tabs", Micro.Time(select, 4000),
+                "two frames; two tabs restyled, panels swapped, indicator moved in the frame");
+        });
+
+        TestWindow.Run(() =>
+        {
+            // Tabs of three widths: the indicator is resized as well as moved, which lays the window out a second time
+            // in the frame (its width read from the tab's box, then laid out).
+            var tabs = new Tabs<int>(0);
+            using var w = new TestWindow(() =>
+            {
+                var list = tabs.List(Div().FlexRow());
+                for (int i = 0; i < Count; i++) list.Child(tabs.Tab(Div().W(30 + 10 * (i % 3)).H(24).Label($"Tab {i}"), i));
+                list.Child(tabs.Indicator(Div().Bottom(0).H(2).Bg(Rgba.Hex(0x3366FF))));
+                var panels = tabs.Root(Div().Child(list));
+                for (int i = 0; i < Count; i++) tabs.Panel(panels, i, () => Div().H(40).Bg(Rgba.Hex(0xEEEEEE)), keepMounted: true);
+                return Div().SizeFull().Child(panels);
+            });
+            w.Click(w.Get(Role.Tab, "Tab 0"));
+            int k = 0;
+            Action select = () => w.Key(k++ % 2 == 0 ? Key.Right : Key.Left).Key(Key.Enter);
+            WarmFor(select, TimeSpan.FromSeconds(1));
+            Add($"the same, {Count} tabs of three widths", Micro.Time(select, 4000),
+                "the indicator resized too: a second layout pass in the frame");
+        });
+
+        TestWindow.Run(() =>
+        {
+            var bar = new Toolbar();
+            using var w = new TestWindow(() =>
+            {
+                var tools = bar.Root(Div().FlexRow());
+                for (int i = 0; i < Count; i++) tools.Child(bar.Button(Div().W(24).H(24).Label($"Tool {i}").OnClick(_ => { })));
+                return Div().SizeFull().Child(tools);
+            });
+            w.Click(w.Get(Role.Button, "Tool 0"));
+            int k = 0;
+            Action arrow = () => w.Key(k++ % 2 == 0 ? Key.Right : Key.Left);
+            WarmFor(arrow, TimeSpan.FromSeconds(1));
+            Add($"arrow key to the next of {Count} toolbar buttons", Micro.Time(arrow, 4000), "Tab stop and focus moved, frame");
+        });
+
         TestWindow.Run(() =>
         {
             var open = Signal(false);

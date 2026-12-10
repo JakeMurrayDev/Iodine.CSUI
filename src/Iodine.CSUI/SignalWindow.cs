@@ -245,13 +245,15 @@ public sealed partial class SignalWindow : IDisposable
     /// Bring the window up to date: run animations, lay out and paint or restyle what changed, and present. Returns
     /// whether anything was drawn. A screen reader, if one is reading the window, hears of what changed.
     /// </summary>
-    [ThreadStatic] static long t_framesDrawn;
+    [ThreadStatic] static long t_framesDrawn, t_framesRun;
     internal static long FramesDrawn => t_framesDrawn;
+    internal static long FramesRun => t_framesRun;
 
     public bool Draw()
     {
         bool drew = DrawFrame();
         if (drew) t_framesDrawn++;
+        t_framesRun++;
         if (_platformAccess != null && (drew || _accessDirty)) UpdatePlatformAccess();
         if (drew && _devtools != null) _devtools.TargetDrew();
         return drew;
@@ -310,6 +312,14 @@ public sealed partial class SignalWindow : IDisposable
                     _store.BeginTextPass();
                     UpdateVirtualLists(vp);
                     ResolveQueued();
+                    FlexLayout.Compute(tree, _root.Id, vp);
+                }
+                // Bindings that read laid-out boxes (BoundsIn) run now, and what they change is laid out in this
+                // frame: a tab indicator never shows a frame behind its tab.
+                for (int pass = 0; _store.HasLayoutWatches && pass < 3 && _store.UpdateLayoutWatches(); pass++)
+                {
+                    ResolveQueued();
+                    if (!NeedsLayout) break;
                     FlexLayout.Compute(tree, _root.Id, vp);
                 }
                 _lastViewport = vp;
@@ -1376,7 +1386,8 @@ public sealed partial class SignalWindow : IDisposable
     bool TakesActivation(int id, Key key, Modifiers modifiers) =>
         key is Key.Enter or Key.Space && modifiers == Modifiers.None
         && (_store.Ui[id].Flags & (key == Key.Enter ? UiFlags.Editor | UiFlags.NoEnterActivation : UiFlags.Editor)) == 0
-        && _store.Clicks[id] != null && !_store.IsDisabled(id);
+        && _store.Clicks[id] != null && !_store.IsDisabled(id)
+        && (key == Key.Enter || _store.AccessOf(id)?.Role != Role.Link);   // a link follows on Enter, as a native one does
 
     /// <summary>Click <paramref name="node"/> at its centre with the primary button, as a key or an assistive technology presses it.</summary>
     internal void Press(Node node)

@@ -110,7 +110,7 @@ public sealed class LayoutTree
 
     internal Record[] Nodes = new Record[256];
 
-    // In-flow content extent of scroll containers, the only nodes anything asks it of.
+    // In-flow content extent of scroll containers, and of the nodes that measure their content (MeasureContent).
     readonly Dictionary<int, Size> _content = new();
     int _top = 1, _live;
 
@@ -197,7 +197,7 @@ public sealed class LayoutTree
     public void Free(int id)
     {
         ref var n = ref Nodes[id];
-        if (_content.Count != 0 && IsScrollContainer(Styles.Get(n.Style))) _content.Remove(id);
+        if (_content.Count != 0 && KeepsContent(Styles.Get(n.Style))) _content.Remove(id);
         Styles.Release(n.Style);
         int gen = n.Gen + 1;
         n = default;
@@ -362,12 +362,17 @@ public sealed class LayoutTree
 
     /// <summary>
     /// Extent of a node's in-flow content, relative to its border box, for scroll clamping. Kept only
-    /// for scroll containers; any other node reports its own size.
+    /// for scroll containers and nodes whose style has <see cref="Style.MeasureContent"/>; any other node reports its own size.
     /// </summary>
     public Size ContentSize(int id) =>
         _content.TryGetValue(id, out var s) ? s : new Size(Nodes[id].Box.Width, Nodes[id].Box.Height);
 
     internal void SetContentSize(int id, Size size) => _content[id] = size;
+
+    /// <summary>Whether layout keeps the node's content extent: a scroll container, or a node that measures its content.</summary>
+    // One test for both, as layout asks it of every container: Overflow.Scroll is the only value with bit 2, and a
+    // measured node adds that bit.
+    internal static bool KeepsContent(in Style st) => (((int)st.OverflowX | (int)st.OverflowY | (st.MeasureContent ? 2 : 0)) & 2) != 0;
 
     public static bool IsScrollContainer(in Style st) => st.OverflowX == Overflow.Scroll || st.OverflowY == Overflow.Scroll;
 
@@ -679,7 +684,8 @@ public static class FlexLayout
         // Available space for children (inner), scroll axes are unbounded.
         float availInnerW = !float.IsNaN(innerW) ? innerW : aw - pbW;
         float availInnerH = !float.IsNaN(innerH) ? innerH : ah - pbH;
-        bool scrollMain = row ? st.OverflowX == Overflow.Scroll : st.OverflowY == Overflow.Scroll;
+        // Items along a scroll axis aren't shrunk to fit; nor are a measured node's (MeasureContent).
+        bool scrollMain = (((int)(row ? st.OverflowX : st.OverflowY) | (st.MeasureContent ? 2 : 0)) & 2) != 0;
         if (st.OverflowX == Overflow.Scroll) availInnerW = float.PositiveInfinity;
         if (st.OverflowY == Overflow.Scroll) availInnerH = float.PositiveInfinity;
 
@@ -921,7 +927,7 @@ public static class FlexLayout
 
             float endMain = row ? pad.Right + bor.Right : pad.Bottom + bor.Bottom;
             float endCross = row ? pad.Bottom + bor.Bottom : pad.Right + bor.Right;
-            if (LayoutTree.IsScrollContainer(st))
+            if (LayoutTree.KeepsContent(st))
                 t.SetContentSize(id, row
                     ? new Size(contentMain + endMain, contentCross + endCross)
                     : new Size(contentCross + endCross, contentMain + endMain));
@@ -953,7 +959,7 @@ public static class FlexLayout
         float outW = float.IsNaN(w) ? (row ? innerMain : innerCross) + pbW : w;
         float outH = float.IsNaN(h) ? (row ? innerCross : innerMain) + pbH : h;
         if (!perform) return (outW, outH);
-        if (LayoutTree.IsScrollContainer(st))
+        if (LayoutTree.KeepsContent(st))
         {
             float endMain = row ? pad.Right + bor.Right : pad.Bottom + bor.Bottom;
             float endCross = row ? pad.Bottom + bor.Bottom : pad.Right + bor.Right;

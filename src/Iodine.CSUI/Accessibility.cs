@@ -1187,6 +1187,8 @@ internal sealed class AccessRecords(UiStore store, Node root)
                 // A label's text wins over a name the node gives itself, as aria-labelledby does over aria-label.
                 int by = label.Id;
                 var named = Name(r.Name, (store.Ui[by].Flags & UiFlags.Text) != 0 ? store.TextChars(by) : TextWithin(by, everything: true));
+                // A label with no text names by its own name: a trigger with only a label names its panel by it.
+                if (named.Length == 0 && store.AccessOf(by)?.Label is { Length: > 0 } own) named = own;
                 if (named.Length > 0) name = named;
             }
             if (info.Orientation >= 0) states |= info.Orientation == 0 ? AccessStates.Horizontal : AccessStates.Vertical;

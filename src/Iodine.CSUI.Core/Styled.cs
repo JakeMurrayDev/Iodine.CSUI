@@ -123,6 +123,8 @@ public static class StyledExtensions
     public static T Left<T>(this T e, float v) where T : IStyled { e.StyleRef.Inset.Left = v; return e; }
     public static T Right<T>(this T e, float v) where T : IStyled { e.StyleRef.Inset.Right = v; return e; }
     public static T Bottom<T>(this T e, float v) where T : IStyled { e.StyleRef.Inset.Bottom = v; return e; }
+    /// <summary>Lay the content out unshrunk, as a scroll container's is, and keep its extent: see <see cref="Style.MeasureContent"/>.</summary>
+    public static T MeasureContent<T>(this T e) where T : IStyled { e.StyleRef.MeasureContent = true; return e; }
     public static T OverflowHidden<T>(this T e) where T : IStyled { e.StyleRef.OverflowX = Overflow.Hidden; e.StyleRef.OverflowY = Overflow.Hidden; return e; }
     public static T OverflowYScroll<T>(this T e) where T : IStyled { e.StyleRef.OverflowX = Overflow.Hidden; e.StyleRef.OverflowY = Overflow.Scroll; return e; }
     public static T OverflowXScroll<T>(this T e) where T : IStyled { e.StyleRef.OverflowX = Overflow.Scroll; e.StyleRef.OverflowY = Overflow.Hidden; return e; }

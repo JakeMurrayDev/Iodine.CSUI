@@ -36,6 +36,7 @@ internal struct EditorState
     public bool Dragging;           // a press that began in the editor is held: moving extends the selection
     public bool Multiline;          // a text area
     public bool PassesUpDown;       // a one-line field that leaves Up and Down (unmodified) to its key handlers: a stepper
+    public FieldKeyFilter? Passes;  // keys it leaves to its key handlers and the nodes around it, asked first (PassKeys)
     public bool Upstream;           // at a soft line break, the caret shows at the end of the line above
     public bool FollowCaret;        // the next paint scrolls a text area to the caret
     public int ComposeStart;        // the input method's text in progress is [ComposeStart, +ComposeLength); -1 when none
@@ -52,6 +53,12 @@ internal struct EditorState
     public readonly bool HasSelection => Caret != Anchor;
     public readonly bool Composing => ComposeStart >= 0;
 }
+
+/// <summary>
+/// Whether a text field leaves <paramref name="key"/> to its key handlers and the nodes around it, given its selection
+/// (<paramref name="anchor"/> to <paramref name="caret"/>, UTF-16 offsets) and its text's <paramref name="length"/>.
+/// </summary>
+public delegate bool FieldKeyFilter(in KeyDownEvent key, int anchor, int caret, int length);
 
 /// <summary>Where an editor's caret is, in its line node's coordinates, and how far the line is scrolled.</summary>
 internal readonly record struct EditorGeometry(float CaretX, float CaretY, float LineHeight, float ScrollX, float ScrollY);
@@ -327,6 +334,7 @@ internal sealed partial class UiStore
         // While an input method composes, the keys are its own: they edit what it composes.
         if (ed.Composing) return true;
         var text = LineChars(ed.Line);
+        if (ed.Passes is { } passes && passes(k, ed.Anchor, ed.Caret, text.Length)) return false;
         var m = k.Modifiers;
         bool shift = (m & Modifiers.Shift) != 0, multi = ed.Multiline;
         if (ed.PassesUpDown && k.Key is Key.Up or Key.Down && (m & ~(Modifiers.Shift | Modifiers.Alt)) == 0) return false;

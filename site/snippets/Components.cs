@@ -164,6 +164,74 @@ static class Primitives_
         #endregion
     }
 
+    static Node UseCollapsible()
+    {
+        #region collapsible
+        var details = new Collapsible();
+        return details.Root(Div().Gap(4).Children(
+            details.Trigger(Div().FlexRow().Gap(6).Children(Text("Advanced"), Text("▸"))
+                .When(NodeStates.Open, s => s.Bg(t => t.Border))),
+            details.Panel(Div(), () => Div().OverflowHidden().Gap(4).Children(
+                    Text("Proxy"), Text("Cache size"), Text("Logging"))
+                .When(NodeStates.Starting, s => s.H(0))     // slides from 0…
+                .When(NodeStates.Ending, s => s.H(0))       // …and back to it
+                .Transition(StyleProps.Height, 200))));
+        #endregion
+    }
+
+    static Node UseAccordion()
+    {
+        #region accordion
+        var faq = new Accordion<string>("shipping");
+        Node Section(string value, string question, string answer)
+        {
+            var item = faq.Item(value);
+            return item.Root(Div().Children(
+                item.Header(Div().Child(item.Trigger(Div().P(8).Child(Text(question))))),
+                item.Panel(Div(), () => Div().OverflowHidden().P(8).Child(Text(answer))
+                    .When(NodeStates.Starting, s => s.H(0)).When(NodeStates.Ending, s => s.H(0))
+                    .Transition(StyleProps.Height, 200))));
+        }
+        return faq.Root(Div().Children(
+            Section("shipping", "When will it ship?", "Within two days."),
+            Section("returns", "Can I return it?", "Within 30 days.")));
+        // faq.Value.Value is ["shipping"]; opening "returns" closes it
+        #endregion
+    }
+
+    static Node UseTabs(Rgba accent)
+    {
+        #region tabs
+        var tabs = new Tabs<string>("overview");
+        Node Tab(string value, string label) => tabs.Tab(Div().P(8).Child(Text(label))
+            .When(NodeStates.Selected, s => s.TextColor(accent)), value);
+        var root = tabs.Root(Div().Children(
+            tabs.List(Div().FlexRow().Children(
+                Tab("overview", "Overview"),
+                Tab("activity", "Activity"),
+                tabs.Indicator(Div().Bottom(0).H(2).Bg(accent)       // under the selected tab
+                    .Transition(StyleProps.Transform | StyleProps.Width, 150))))));
+        tabs.Panel(root, "overview", () => Text("Totals for the month"));
+        tabs.Panel(root, "activity", () => Text("Recent changes"));
+        return root;
+        #endregion
+    }
+
+    static Node UseToolbar(Signal<string> zoom)
+    {
+        #region toolbar
+        var bar = new Toolbar();
+        var format = new ToggleGroup<string> { Toolbar = bar, Multiple = true };  // its toggles join
+        return bar.Root(Div().FlexRow().Gap(4).Children(
+            format.Root(Div().FlexRow().Children(
+                format.Toggle("bold").Root(Div().P(6).Label("Bold").Child(Text("B"))),
+                format.Toggle("italic").Root(Div().P(6).Label("Italic").Child(Text("I"))))),
+            bar.Separator(Div().W(1).Bg(t => t.Border)),
+            bar.Button(Div().P(6).Child(Text("Share")).OnClick(_ => Save())),
+            bar.Input(TextField(zoom).W(60).Label("Zoom"))));      // arrows leave it at either end
+        #endregion
+    }
+
     static void UseTypeahead(string[] fruit, Signal<int> highlighted)
     {
         #region typeahead
