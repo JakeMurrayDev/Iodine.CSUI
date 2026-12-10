@@ -22,7 +22,7 @@ public sealed class SignalsServicesApp : ISignalsPage
     readonly SignalWindow _window;
     readonly Signal<IReadOnlyList<Card>>[] _columns = new Signal<IReadOnlyList<Card>>[3];
     readonly string[] _names = ["To do", "Doing", "Done"];
-    readonly Signal<bool> _broken = new(false);
+    readonly Signal<bool> _broken = new Signal<bool>(false).Named("chart broken");
     int _next;
     Node _clearDone;
     readonly Node[] _columnNodes = new Node[3];

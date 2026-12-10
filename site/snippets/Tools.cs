@@ -165,6 +165,51 @@ static class Inspector
     }
 }
 
+static class DevToolsDocs
+{
+    static IReadOnlyList<string> Search(string query) => [query];
+
+    static void Names(SignalWindow window, Node row, Signal<string> status)
+    {
+        #region devtools
+        var query = Signal("").Named("query");
+        var results = Memo(() => Search(query.Value)).Named("results");
+        Effect(() => status.Value = $"{results.Value.Count} found").Named("status line");
+
+        var tools = window.OpenDevTools();   // or ⌥⌘I; OpenDevTools(host) for a host of your own
+        tools.Select(row);                   // show a node; tools.Pick() picks one in the window
+        #endregion
+    }
+
+    [Fact]
+    public static void Test() => TestWindow.Run(() =>
+    {
+        #region devtools-test
+        Node card = default;
+        using var app = new TestWindow(() => Div().Child(card = Div().W(120).H(40)));
+        using var dev = TestWindow.Attach(host => app.Window.OpenDevTools(host).Window);
+        app.Window.DevTools!.Select(card);
+        dev.Click(dev.Get(Role.TextField, "width")).Key("secondary-a").Type("200").Key("enter");
+        dev.Click(dev.Get(Role.Button, "Copy as code"));   // dev.Host.ClipboardText is ".W(200)\n"
+        #endregion
+    });
+}
+
+static class HotReloadDocs
+{
+    sealed class BoardModel { public readonly Signal<int> Cards = Signal(0); }
+    static Node Board(BoardModel model) => Text(() => $"{model.Cards.Value} cards");
+
+    static void Mount(IRenderHost host)
+    {
+        #region hot-reload
+        var model = new BoardModel();                           // outside the root function: kept
+        var window = SignalWindow.Mount(host, () => Board(model));   // the root function: run again
+        #endregion
+        window.Dispose();
+    }
+}
+
 static class Memory
 {
     static void Trim()

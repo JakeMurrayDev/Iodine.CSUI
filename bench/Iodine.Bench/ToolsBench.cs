@@ -116,6 +116,76 @@ static class ToolsBench
             table.Dispose();
         });
 
+        // ---- DevTools
+        Isolated(() =>
+        {
+            // Recording alone: 1,000 effects reading one signal, run again by each write, with DevTools closed and open.
+            var src = Reactive.Signal(0);
+            long sink = 0;
+            var owner = Reactive.Root(o =>
+            {
+                for (int i = 0; i < 1000; i++) Reactive.Effect(() => sink += src.Value);
+                return o;
+            });
+            var closedRuns = Micro.Time(() => src.Value++, 2000, warmup: 100);
+            Add("1,000 effects run again, DevTools closed", closedRuns, "nothing recorded");
+
+            var table = new SignalsTableApp(host);
+            table.Create(1_000);
+            table.Draw();
+            var window = table.Window;
+            // Every 10th row's label flips between two texts, so each frame shapes the same text.
+            var labels = new (Signal<string> Label, string A, string B)[100];
+            for (int k = 0; k < labels.Length; k++)
+            {
+                var l = table.LabelAt(k * 10);
+                labels[k] = (l, l.Peek(), l.Peek() + " !!!");
+            }
+            bool flip = false;
+            void Relabel()
+            {
+                flip = !flip;
+                using (Reactive.BatchScope())
+                    foreach (var (l, a, b) in labels) l.Value = flip ? b : a;
+                table.Draw();
+            }
+            var closed = Micro.Time(Relabel, 400, warmup: 20);
+            Add("frame relabelling 100 rows, DevTools closed", closed, "nothing recorded");
+
+            var dev = window.OpenDevTools(new Micro.CpuHost(text));
+            dev.RefreshInterval = TimeSpan.FromHours(1);   // it doesn't catch up: the cost of recording alone
+            dev.Window.Draw();
+            var openRuns = Micro.Time(() => src.Value++, 2000, warmup: 100);
+            Add("1,000 effects run again, DevTools open (recording)", openRuns, "each run counted");
+            var recording = Micro.Time(Relabel, 400, warmup: 20);
+            Add("frame relabelling 100 rows, DevTools open (recording)", recording, "each run counted");
+
+            // Row 500's label, deep in the table: selecting it opens the rows above it, the table's 1,000 among them.
+            var store = UiStore.Current;
+            var wanted = table.LabelAt(500).Peek();
+            int label = 0;
+            Find(window.Root.Id);
+            dev.Select(store.NodeOf(label));
+            dev.Refresh();
+            dev.Window.Draw();
+            Add("DevTools catching up with the table (Elements)", Micro.Time(() => { dev.Refresh(); dev.Window.Draw(); }, 400, warmup: 20),
+                "the tree flattened again, rows and style fields read again");
+            dev.ShowTab(1);
+            dev.Refresh();
+            dev.Window.Draw();
+            Add("DevTools catching up with the table (Graph of a row's label)", Micro.Time(() => { dev.Refresh(); dev.Window.Draw(); }, 400, warmup: 20),
+                $"{dev.Model.Boxes.Length} boxes; the graph scanned for the label's bindings");
+            dev.Dispose();
+            table.Dispose();
+            owner.Dispose();
+
+            void Find(int id)
+            {
+                if ((store.Ui[id].Flags & UiFlags.Text) != 0 && store.GetText(store.NodeOf(id)) == wanted) label = id;
+                for (int c = store.Tree.FirstChild(id); c != 0 && label == 0; c = store.Tree.NextSibling(c)) Find(c);
+            }
+        });
+
         // ---- idle trim
         {
             long fresh = 0, open = 0, kept = 0, after = 0;
@@ -161,6 +231,38 @@ static class ToolsBench
             var shot = Path.Combine(o.OutDir, "inspector.png");
             gpuHost.SavePng(shot);
             Console.WriteLine($"Wrote {shot}");
+        }
+
+        // DevTools on the services page, rendered for a look: a card picked, then the throughput text's graph.
+        using (var appHost = new HeadlessHost(gpu, text, new Size(1280, 800), 2f))
+        using (var page = new SignalsServicesApp(appHost))
+        using (var devHost = new HeadlessHost(gpu, text, new Size(1080, 720), 2f))
+        {
+            page.Draw();
+            var w = page.Window;
+            var dev = w.OpenDevTools(devHost);
+            dev.RefreshInterval = TimeSpan.Zero;
+            dev.Pick();
+            var at = page.ColumnNode(1).WindowPosition;
+            var p = new Point(at.X + 40, at.Y + 60);
+            w.Dispatch(new MouseMoveEvent(p));
+            w.Dispatch(new MouseDownEvent(p, MouseButton.Left));
+            w.Dispatch(new MouseUpEvent(p, MouseButton.Left));
+            page.Draw();
+            dev.Window.Draw();
+            Directory.CreateDirectory(o.OutDir);
+            var shot = Path.Combine(o.OutDir, "devtools.png");
+            devHost.SavePng(shot);
+            Console.WriteLine($"Wrote {shot}");
+
+            dev.Select(w.Accessibility().GetByText("Throughput: 42 cards a week").Node);
+            dev.ShowTab(1);
+            dev.Refresh();
+            dev.Window.Draw();
+            shot = Path.Combine(o.OutDir, "devtools-graph.png");
+            devHost.SavePng(shot);
+            Console.WriteLine($"Wrote {shot}");
+            dev.Dispose();
         }
 
         var md = new System.Text.StringBuilder();

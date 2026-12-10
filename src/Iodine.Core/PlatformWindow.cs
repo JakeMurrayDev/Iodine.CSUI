@@ -314,6 +314,8 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
     public event Action? Frame;
     /// <summary>The user asked to close the window. Without a handler it closes; with one, the handler decides.</summary>
     public event Action? CloseRequested;
+    /// <summary>The window has closed and is gone: raised once, as its native window is destroyed.</summary>
+    public event Action? Closed;
 
     public PlatformWindow(string title, int width, int height, TextSystem text, GpuContext? gpu = null)
     {
@@ -692,6 +694,11 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
     {
         _closing = true;
         Platform.Remove(this);
+        if (_window != null && Closed is { } closed)
+        {
+            Closed = null;
+            closed();
+        }
         Accessibility?.Dispose();
         Accessibility = null;
         if (_surface != null)

@@ -84,6 +84,9 @@ public sealed partial class SignalWindow
         bool _announcementChanged;
         ulong[] _ids = new ulong[16];
 
+        /// <summary>Send the whole tree with the next update: the window's tree was made again.</summary>
+        public void SendAll() => _sent = -1;
+
         public void Announce(string message, LiveRegion priority)
         {
             // A live node of its own under the window: AccessKit announces a live node's text when it changes.

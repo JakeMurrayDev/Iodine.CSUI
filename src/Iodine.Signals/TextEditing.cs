@@ -35,6 +35,7 @@ internal struct EditorState
     public float GoalX;             // the x kept while moving up and down through lines; NaN when none
     public bool Dragging;           // a press that began in the editor is held: moving extends the selection
     public bool Multiline;          // a text area
+    public bool PassesUpDown;       // a one-line field that leaves Up and Down (unmodified) to its key handlers: a stepper
     public bool Upstream;           // at a soft line break, the caret shows at the end of the line above
     public bool FollowCaret;        // the next paint scrolls a text area to the caret
     public int ComposeStart;        // the input method's text in progress is [ComposeStart, +ComposeLength); -1 when none
@@ -328,6 +329,7 @@ internal sealed partial class UiStore
         var text = LineChars(ed.Line);
         var m = k.Modifiers;
         bool shift = (m & Modifiers.Shift) != 0, multi = ed.Multiline;
+        if (ed.PassesUpDown && k.Key is Key.Up or Key.Down && (m & ~(Modifiers.Shift | Modifiers.Alt)) == 0) return false;
         int caret = ed.Caret, lo = ed.SelectionStart, hi = ed.SelectionEnd;
         switch (k.Key)
         {

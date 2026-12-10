@@ -125,6 +125,9 @@ public sealed class KeyBinding
     internal readonly int ActionType;
     internal readonly int Order;
     internal readonly int Source;               // 0: bound in code; else the keymap file load it came from
+    internal Keymap? Map;                       // the keymap of a binding a component made, which unbinds it when it goes
+
+    internal void Unbound() => Map?.List.Remove(this);
 
     internal KeyBinding(Keystroke[] keys, object? action, int actionType, KeyContextExpr? context, int order, int source = 0)
     {
@@ -193,9 +196,19 @@ public sealed partial class Keymap
     /// Bind <paramref name="keys"/> (keystrokes separated by spaces: <c>"secondary-s"</c>, <c>"secondary-k secondary-s"</c>) to
     /// <paramref name="action"/>, in nodes with key context <paramref name="context"/> and what they hold, or everywhere.
     /// </summary>
+    /// <remarks>
+    /// A binding made inside a component (a root function, a <c>Show</c> branch, a list row) belongs to it, as
+    /// everything made there does, and goes with it. One made outside lasts until unbound.
+    /// </remarks>
     public Keymap Bind<T>(string keys, T action, string? context = null) where T : class
     {
-        _bindings.Add(new KeyBinding(ParseKeys(keys), action, TypeKey<T>.Id, ParseContext(context), _order++));
+        var binding = new KeyBinding(ParseKeys(keys), action, TypeKey<T>.Id, ParseContext(context), _order++);
+        _bindings.Add(binding);
+        if (Graph.Current.CurrentOwner != 0)
+        {
+            binding.Map = this;
+            Reactive.OnCleanup(binding, static b => ((KeyBinding)b).Unbound());
+        }
         return this;
     }
 

@@ -394,6 +394,7 @@ internal sealed partial class UiStore : ILeafMeasure
     {
         Graph = Graph.Current;
         Graph.Ui = this;
+        HotReload.Register(this);
         Tree.Measurer = this;
         Tree.TrackInk = true;   // the window skips subtrees outside the clip
         int n = Tree.Capacity;
@@ -840,6 +841,12 @@ internal sealed partial class UiStore : ILeafMeasure
     }
 
     internal void AddWindow(int root, SignalWindow window) => _windows.Add(root, window);
+
+    /// <summary>Build every window of this store again from its root function (hot reload).</summary>
+    internal void RebuildWindows()
+    {
+        foreach (var window in _windows.Values.ToArray()) window.Rebuild();
+    }
     internal void RemoveWindow(int root) => _windows.Remove(root);
 
     int RootOf(int id)
@@ -1907,9 +1914,12 @@ public static partial class UI
     }
 
     // What components use from Reactive, for `using static Iodine.Signals.UI`. Reactive has the rest.
-    public static Signal<T> Signal<T>(T initial, IEqualityComparer<T>? eq = null) => new(initial, eq);
-    public static Memo<T> Memo<T>(Func<T> fn, IEqualityComparer<T>? eq = null) => Reactive.Memo(fn, eq);
-    public static Effect Effect(Action fn) => Reactive.Effect(fn);
+    public static Signal<T> Signal<T>(T initial, IEqualityComparer<T>? eq = null,
+        [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) => new(initial, eq, file, line);
+    public static Memo<T> Memo<T>(Func<T> fn, IEqualityComparer<T>? eq = null,
+        [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) => Reactive.Memo(fn, eq, file, line);
+    public static Effect Effect(Action fn, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) =>
+        Reactive.Effect(fn, file, line);
     /// <inheritdoc cref="Reactive.Batch"/>
     public static void Batch(Action fn) => Reactive.Batch(fn);
     /// <inheritdoc cref="Reactive.BatchScope"/>

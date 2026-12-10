@@ -47,8 +47,9 @@ public sealed partial class SignalWindow : IDisposable
     long _animationDue = long.MaxValue, _animationAt;
     TimerHandle _animationTimer;         // wakes the loop for the next frame, set for _animationAt
     readonly UiStore _store;
-    readonly Owner _owner;
-    readonly Node _root;
+    readonly Func<Node> _app;
+    Owner _owner;          // a rebuild (hot reload) replaces both
+    Node _root;
     Scene _scene = new();
     Size _lastViewport;
     float _lastScale;
@@ -144,19 +145,27 @@ public sealed partial class SignalWindow : IDisposable
         _host = host;
         _windowHost = host as IWindowHost;
         _store = UiStore.Current;
+        _app = app;
         // A window on the platform keeps the theme in step with the OS, from its first build on.
         if (host is PlatformWindow) Themes.FollowSystem();
+        Clipboard = host as IClipboard ?? new LocalClipboard();
+        Build();
+        if (host is PlatformWindow { Accessibility: { } access }) AttachAccessibility(access);
+    }
+
+    /// <summary>Run the root function under a new owner and make what it returns this window's tree.</summary>
+    void Build()
+    {
         Node root = default;
         _owner = Reactive.Root(owner =>
         {
-            root = app();
+            root = _app();
             return owner;
         });
         _store.Share(root);
         _root = root;
         _store.Tree.MarkDirty(root.Id);
         _store.AddWindow(root.Id, this);
-        Clipboard = host as IClipboard ?? new LocalClipboard();
         // A node that asked for focus while the tree was being built gets it now, if it is in this tree.
         var pending = _store.PendingFocus;
         if (pending.IsAlive && Contains(pending.Id))
@@ -164,7 +173,40 @@ public sealed partial class SignalWindow : IDisposable
             _store.PendingFocus = default;
             SetFocus(pending);
         }
-        if (host is PlatformWindow { Accessibility: { } access }) AttachAccessibility(access);
+    }
+
+    /// <summary>
+    /// Build the tree again from the root function, as hot reload does once new code is in: everything the old tree
+    /// made is disposed, as on closing, and the new tree is laid out and painted afresh. State the app keeps outside
+    /// the root function (signals in its model, the window's keymap) carries over; focus, hover, scroll offsets and
+    /// anything made inside start again. A screen reader is sent the whole new tree.
+    /// </summary>
+    internal void Rebuild()
+    {
+        if (_disposed) return;
+        _owner.Dispose();
+        _store.RemoveWindow(_root.Id);
+        _focused = _capture = default;
+        _motion.StopAll();
+        _store.ClearRestyles(_root.Id);
+        if (_root.IsAlive) _store.FreeSubtree(_root.Id);
+        _path.Clear();
+        _downPath.Clear();
+        _hovered.Clear();
+        _scrollRequests.Clear();
+        _inspected = default;
+        _picking = _inspecting;
+        Build();
+        _hoverStale = true;
+        _repaint = true;
+        _lastViewport = default;   // lays the new tree out
+        if (_access != null) _access = null;   // made again for the new tree on the next request
+        if (_accessBridge != null)
+        {
+            _accessBridge.SendAll();
+            _accessDirty = true;
+        }
+        _windowHost?.RequestFrame();
     }
 
     bool Contains(int id)
@@ -189,7 +231,18 @@ public sealed partial class SignalWindow : IDisposable
     {
         bool drew = DrawFrame();
         if (_platformAccess != null && (drew || _accessDirty)) UpdatePlatformAccess();
+        if (drew && _devtools != null) _devtools.TargetDrew();
         return drew;
+    }
+
+    /// <summary>Nodes whose states or base style changed get their style, so layout and paint see it.</summary>
+    void ResolveQueued()
+    {
+        if (_store.StatesQueued) _store.ResolveStates();
+        _store.FlushTextWrites();
+        // A transitioned property given a new value shows where it was, and starts moving from there; then all
+        // that run move to now (after, so a move never writes over a value just given).
+        if (_store.TransitionsQueued && _store.StartTransitions(_dispatcher.Now)) _windowHost?.RequestFrame();
     }
 
     bool DrawFrame()
@@ -204,12 +257,7 @@ public sealed partial class SignalWindow : IDisposable
             if (animator.HasActive) _windowHost?.RequestFrame();
         }
         var vp = _host.LogicalSize;
-        // Nodes whose states or base style changed get their style now, so layout and paint see it.
-        if (_store.StatesQueued) _store.ResolveStates();
-        _store.FlushTextWrites();
-        // A transitioned property given a new value shows where it was, and starts moving from there; then all
-        // that run move to now (after, so a move never writes over a value just given).
-        if (_store.TransitionsQueued && _store.StartTransitions(_dispatcher.Now)) _windowHost?.RequestFrame();
+        ResolveQueued();
         if (_store.TransitionsRunning > 0) _store.TickTransitions(_dispatcher.Now);
         if (!Changed) return false;
         var tree = _store.Tree;
@@ -217,7 +265,12 @@ public sealed partial class SignalWindow : IDisposable
         var stats = new FrameStats();
         float scale = _host.ScaleFactor;
         bool virtualLists = _store.VirtualLists.Count > 0;
-        if (virtualLists) UpdateVirtualLists(vp);
+        if (virtualLists)
+        {
+            UpdateVirtualLists(vp);
+            // A row given another item has run its bindings: one with state styles is resolved now, not a frame late.
+            if (_store.StatesQueued) ResolveQueued();
+        }
         bool repaint = NeedsRepaint || NeedsLayout || vp != _lastViewport || scale != _lastScale || AtlasStale || _ringsReserved != RingShowsHere();
         long t0 = Clock.Now, t1;
         _store.BeginTextPass();
@@ -234,7 +287,7 @@ public sealed partial class SignalWindow : IDisposable
                 {
                     _store.BeginTextPass();
                     UpdateVirtualLists(vp);
-                    _store.FlushTextWrites();
+                    ResolveQueued();
                     FlexLayout.Compute(tree, _root.Id, vp);
                 }
                 _lastViewport = vp;
@@ -1495,6 +1548,7 @@ public sealed partial class SignalWindow : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        _devtools?.Dispose();
         _owner.Dispose();
         _store.RemoveWindow(_root.Id);
         _focused = _capture = default;

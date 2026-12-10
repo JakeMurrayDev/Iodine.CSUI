@@ -64,7 +64,7 @@
     <article class="doc">
 <h1>Accessibility, testing and tools</h1>
 
-<p class="lead">The same description of a window serves a screen reader and a test. This page covers that accessibility tree, the testing package built on it, the inspector, and how a UI thread gives memory back.</p>
+<p class="lead">The same description of a window serves a screen reader and a test. This page covers that accessibility tree, the testing package built on it, the inspector and DevTools, hot reload, and how a UI thread gives memory back.</p>
 
 <h2 id="the-accessibility-tree">The accessibility tree<a class="anchor" href="#the-accessibility-tree"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
@@ -233,7 +233,60 @@ w.<span class="f">Advance</span>(<span class="t">TimeSpan</span>.<span class="f"
 window.<span class="m">InspectorOpen</span> = <span class="k">true</span>;                                  <span class="c">// open it from code, picking</span>
 window.<span class="f">Inspect</span>(row);                                          <span class="c">// or open it on one node</span></code></pre></div>
 
-<p>The inspector is read-only: it cannot edit a style, and it does not show which bindings a node has or what they read.</p>
+<h2 id="devtools">DevTools<a class="anchor" href="#devtools"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>On a window on screen, the inspector's shortcut opens DevTools instead: a second window built from the framework's own nodes, <code>VirtualList</code> and text fields, on the same thread and in the same store as the window it looks at. It picks in that window as the inspector does; a click shows the node in DevTools and leaves the app its input. Hovering a row in DevTools outlines its node in the window.</p>
+
+<p>On the left is the window's tree, one row per node, with a text node's text or how a box lays out and what it answers to. Rows open with a click on the triangle or a double click, and the arrow keys walk them. The tree catches up with the window within <code>RefreshInterval</code> (100 ms) of the window drawing, so it follows an animation without slowing it.</p>
+
+<h3 id="elements">Elements<a class="anchor" href="#elements"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p>The selected node's path, position and size, states and handlers, and its style: 29 properties, each a text field showing what the node draws with now. Type a value and press Enter, or step it with <kbd>↑</kbd> and <kbd>↓</kbd> (<kbd>Shift</kbd> for 10, <kbd>Alt</kbd> for 0.1), or drag the property's name sideways; the window lays out and paints again with it. Lengths take <code>auto</code>, <code>120</code> or <code>50%</code>, edges one to four numbers as in CSS, colours <code>#rrggbb</code> or <code>#rrggbbaa</code>, and choices their name. Edited properties are marked, and Revert puts them back. <strong>Copy as code</strong> puts the builder calls that make the edits on the clipboard, one per line:</p>
+
+<pre><code class="language-csharp">.W(200)
+.Px(8).Py(4)
+.Bg(Rgba.Hex(0xFF0000))</code></pre>
+
+<figure>
+  <img src="assets/devtools-signals.png" width="1350" height="900" loading="lazy" alt="DevTools in dark grey. On the left, the services page's tree with a card's text row highlighted; on the right, the text's path, position and size, and its style as a column of text fields from width to background.">
+  <figcaption>DevTools on the services page, a card's text picked.</figcaption>
+</figure>
+
+<h3 id="graph">Graph<a class="anchor" href="#graph"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p>What writes to the selected node, from right to left: the node, the bindings that write to it, what they read, and on back to the signals at the start. Each box gives what it is, its name or where it was made, its value (with its type, for a signal), how many times it has run, and how many other computations read it. One that runs again flashes.</p>
+
+<p>Names come from <code>.Named</code>, kept always. Where each signal, memo and effect was made comes from the caller's file and line, and run counts from the graph's update loop; both are kept only while a graph records: while DevTools is open on its thread, or from the start with <code>IODINE_DEVTOOLS=1</code>. Otherwise they cost a test of a field per run, and the table benchmark measures the same with them as without.</p>
+
+<figure>
+  <img src="assets/devtools-graph-signals.png" width="1350" height="900" loading="lazy" alt="The graph tab: three boxes joined by lines. A signal named chart broken holding false, a binding made before recording, and the text node it writes, Throughput: 42 cards a week.">
+  <figcaption>The graph of the throughput text: a named signal, the binding that reads it, and the text it writes.</figcaption>
+</figure>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> query = <span class="f">Signal</span>(<span class="s">""</span>).<span class="f">Named</span>(<span class="s">"query"</span>);
+<span class="k">var</span> results = <span class="f">Memo</span>(() =&gt; <span class="f">Search</span>(query.<span class="m">Value</span>)).<span class="f">Named</span>(<span class="s">"results"</span>);
+<span class="f">Effect</span>(() =&gt; status.<span class="m">Value</span> = <span class="s">$"</span><span class="si">{</span>results.<span class="m">Value</span>.<span class="m">Count</span><span class="si">}</span><span class="s"> found"</span>).<span class="f">Named</span>(<span class="s">"status line"</span>);
+
+<span class="k">var</span> tools = window.<span class="f">OpenDevTools</span>();   <span class="c">// or ⌥⌘I; OpenDevTools(host) for a host of your own</span>
+tools.<span class="f">Select</span>(row);                   <span class="c">// show a node; tools.Pick() picks one in the window</span></code></pre></div>
+
+<p>Tests open DevTools on a test host and drive it like any window:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="t">Node</span> card = <span class="k">default</span>;
+<span class="k">using</span> <span class="k">var</span> app = <span class="k">new</span> <span class="t">TestWindow</span>(() =&gt; <span class="f">Div</span>().<span class="f">Child</span>(card = <span class="f">Div</span>().<span class="f">W</span>(<span class="n">120</span>).<span class="f">H</span>(<span class="n">40</span>)));
+<span class="k">using</span> <span class="k">var</span> dev = <span class="t">TestWindow</span>.<span class="f">Attach</span>(host =&gt; app.<span class="m">Window</span>.<span class="f">OpenDevTools</span>(host).<span class="m">Window</span>);
+app.<span class="m">Window</span>.<span class="m">DevTools</span>!.<span class="f">Select</span>(card);
+dev.<span class="f">Click</span>(dev.<span class="f">Get</span>(<span class="t">Role</span>.<span class="m">TextField</span>, <span class="s">"width"</span>)).<span class="f">Key</span>(<span class="s">"secondary-a"</span>).<span class="f">Type</span>(<span class="s">"200"</span>).<span class="f">Key</span>(<span class="s">"enter"</span>);
+dev.<span class="f">Click</span>(dev.<span class="f">Get</span>(<span class="t">Role</span>.<span class="m">Button</span>, <span class="s">"Copy as code"</span>));   <span class="c">// dev.Host.ClipboardText is ".W(200)\n"</span></code></pre></div>
+
+<h2 id="hot-reload">Hot reload<a class="anchor" href="#hot-reload"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>With <code>dotnet watch</code> or an IDE applying edits to a running app, each window builds its tree again from its root function once the new code is in. The rebuild runs on each window's own thread: what the root function made (nodes, bindings, effects, timers, key bindings) is disposed as on closing, and the root function runs again. State the app keeps outside the root function keeps its values; focus, hover and scroll start again. Under Native AOT nothing is reloaded.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> model = <span class="k">new</span> <span class="t">BoardModel</span>();                           <span class="c">// outside the root function: kept</span>
+<span class="k">var</span> window = <span class="t">SignalWindow</span>.<span class="f">Mount</span>(host, () =&gt; <span class="f">Board</span>(model));   <span class="c">// the root function: run again</span></code></pre></div>
+
+<p>Key bindings made while a component is built belong to it, and go when it does, so a rebuild doesn't bind them twice.</p>
 
 <h2 id="memory">Memory<a class="anchor" href="#memory"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
@@ -273,6 +326,10 @@ window.<span class="f">Inspect</span>(row);                                     
       <li class="sub"><a href="#time">Time</a></li>
       <li class="sub"><a href="#snapshots">Snapshots</a></li>
       <li><a href="#the-inspector">The inspector</a></li>
+      <li><a href="#devtools">DevTools</a></li>
+      <li class="sub"><a href="#elements">Elements</a></li>
+      <li class="sub"><a href="#graph">Graph</a></li>
+      <li><a href="#hot-reload">Hot reload</a></li>
       <li><a href="#memory">Memory</a></li>
       </ul>
     </nav>

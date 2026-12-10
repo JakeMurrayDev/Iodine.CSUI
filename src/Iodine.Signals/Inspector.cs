@@ -55,6 +55,14 @@ public sealed partial class SignalWindow
     {
         if (e.TryGetValue(out KeyDownEvent k) && InspectorShortcut is { } key && key == new Keystroke(k.Key, k.Modifiers))
         {
+            // With DevTools open, or able to open in a window of its own: pick for it, or stop picking.
+            if (_devtools != null || (_host is PlatformWindow && !_inspecting))
+            {
+                var dev = _devtools ?? OpenDevTools();
+                if (_picking) StopPicking();
+                else dev.Pick();
+                return true;
+            }
             // Closed: open and pick. Picking: close. Showing a picked node: pick again.
             if (!_inspecting) InspectorOpen = true;
             else if (_picking) InspectorOpen = false;
@@ -85,6 +93,7 @@ public sealed partial class SignalWindow
             _inspected = NodeAt(d.Position);
             _picking = false;
             _swallowUp = true;
+            Picked();
             InspectorChanged();
             return true;
         }
@@ -108,6 +117,8 @@ public sealed partial class SignalWindow
                     break;
                 case Key.Enter or Key.Escape:
                     _picking = false;
+                    if (k.Key == Key.Enter) Picked();
+                    else if (_devtools != null) StopPicking();
                     InspectorChanged();
                     return true;
                 default: return false;
@@ -156,7 +167,8 @@ public sealed partial class SignalWindow
         _noHits = true;
         _scene.PushLayer(System.Numerics.Matrix3x2.Identity, 1);
         if (_inspected.IsAlive) PaintBoxModel(_inspected.Id, window, scale);
-        PaintPanel(window, scale);
+        // With DevTools open, what the panel would say is in its window.
+        if (_devtools == null) PaintPanel(window, scale);
         _scene.PopLayer();
         _noHits = false;
     }
@@ -181,7 +193,7 @@ public sealed partial class SignalWindow
         string tag = $"{KindOf(id)}  {Num(b.Width)} × {Num(b.Height)}";
         var line = _host.Text.Shape(tag, FontSize);
         float w = line.Width + 12, h = LineHeight + 4;
-        float x = Math.Clamp(border.X, 0, Math.Max(0, window.Width / scale - PanelWidth - w));
+        float x = Math.Clamp(border.X, 0, Math.Max(0, window.Width / scale - (_devtools == null ? PanelWidth : 0) - w));
         float y = border.Y - h - 4 >= 0 ? border.Y - h - 4 : border.Y + border.Height + 4;
         Fill(new Bounds(x, y, w, h), PanelBack, 4);
         _host.Text.Paint(_scene, line, new Point(x + 6, y + 3), Heading, window, scale);
@@ -257,41 +269,142 @@ public sealed partial class SignalWindow
             if (lines.Count == before) lines.Add(("defaults", 1));
 
             lines.Add(("State", 2));
-            var states = new List<string>();
-            if ((flags & UiFlags.Hovered) != 0) states.Add("hovered");
-            if ((flags & UiFlags.Focused) != 0) states.Add("focused");
-            if (_store.IsDisabled(id)) states.Add("disabled");
-            var on = _store.StatesNow(id);
-            if (on != NodeStates.None) states.Add("styled as " + on.ToString().ToLowerInvariant().Replace(",", " +"));
-            if ((flags & UiFlags.Scroll) != 0 && LayoutTree.IsScrollContainer(st)) { var s = _store.ScrollOf(id); states.Add($"scrolled {Num(s.X)}, {Num(s.Y)}"); }
-            lines.Add((states.Count > 0 ? string.Join(", ", states) : "none", states.Count > 0 ? 0 : 1));
+            string states = StatesText(id);
+            lines.Add((states.Length > 0 ? states : "none", states.Length > 0 ? 0 : 1));
 
-            var handlers = new List<string>();
-            if (_store.Clicks[id] != null) handlers.Add("click");
-            if ((flags & UiFlags.MouseDown) != 0) handlers.Add("mouse down");
-            if ((flags & UiFlags.Hover) != 0) handlers.Add("hover");
-            if ((flags & UiFlags.Input) != 0) handlers.Add("keys/focus");
-            if ((flags & UiFlags.Focusable) != 0) handlers.Add("focusable");
-            if ((flags & UiFlags.Draggable) != 0) handlers.Add("draggable");
-            if ((flags & UiFlags.DropTarget) != 0) handlers.Add("drop target");
-            if (_store.ActionsOf(id) is { } actions)
-            {
-                if (actions.HasContext) handlers.Add($"key context {actions.Describe()}");
-                if (actions.Handlers.Count > 0) handlers.Add($"{actions.Handlers.Count} action{(actions.Handlers.Count == 1 ? "" : "s")}");
-            }
-            if ((flags & UiFlags.StateStyled) != 0) handlers.Add("state styles");
-            if (_store.AccessOf(id) is { Role: not Role.Unknown } info) handlers.Add($"role {info.Role}");
-            if (handlers.Count > 0)
+            string handlers = HandlersText(id);
+            if (handlers.Length > 0)
             {
                 lines.Add(("Handles", 2));
-                lines.Add((string.Join(", ", handlers), 0));
+                lines.Add((handlers, 0));
             }
         }
         var f = LastStats;
         lines.Add(("Last frame", 2));
         lines.Add(($"{Num(f.CpuMs, 2)} ms  (layout {Num(f.LayoutMs, 2)}, paint {Num(f.PaintMs, 2)})", 0));
-        lines.Add(($"{UI.LiveCounts.Nodes:N0} nodes, {f.Quads:N0} quads, {f.Sprites:N0} glyphs", 0));
+        lines.Add(($"{NodeCount():N0} nodes, {f.Quads:N0} quads, {f.Sprites:N0} glyphs", 0));
         return lines;
+    }
+
+    /// <summary>What node <paramref name="id"/> is in now: hovered, focused, its styled states, its scroll.</summary>
+    internal string StatesText(int id)
+    {
+        var flags = _store.Ui[id].Flags;
+        var states = new List<string>();
+        if ((flags & UiFlags.Hovered) != 0) states.Add("hovered");
+        if ((flags & UiFlags.Focused) != 0) states.Add("focused");
+        if (_store.IsDisabled(id)) states.Add("disabled");
+        var on = _store.StatesNow(id);
+        if (on != NodeStates.None) states.Add("styled as " + on.ToString().ToLowerInvariant().Replace(",", " +"));
+        if ((flags & UiFlags.Scroll) != 0 && LayoutTree.IsScrollContainer(_store.Tree.StyleOf(id))) { var s = _store.ScrollOf(id); states.Add($"scrolled {Num(s.X)}, {Num(s.Y)}"); }
+        return string.Join(", ", states);
+    }
+
+    /// <summary>What node <paramref name="id"/> answers to: its handlers, key context and actions, role.</summary>
+    internal string HandlersText(int id)
+    {
+        var flags = _store.Ui[id].Flags;
+        var handlers = new List<string>();
+        if (_store.Clicks[id] != null) handlers.Add("click");
+        if ((flags & UiFlags.MouseDown) != 0) handlers.Add("mouse down");
+        if ((flags & UiFlags.Hover) != 0) handlers.Add("hover");
+        if ((flags & UiFlags.Input) != 0) handlers.Add("keys/focus");
+        if ((flags & UiFlags.Focusable) != 0) handlers.Add("focusable");
+        if ((flags & UiFlags.Draggable) != 0) handlers.Add("draggable");
+        if ((flags & UiFlags.DropTarget) != 0) handlers.Add("drop target");
+        if (_store.ActionsOf(id) is { } actions)
+        {
+            if (actions.HasContext) handlers.Add($"key context {actions.Describe()}");
+            if (actions.Handlers.Count > 0) handlers.Add($"{actions.Handlers.Count} action{(actions.Handlers.Count == 1 ? "" : "s")}");
+        }
+        if ((flags & UiFlags.StateStyled) != 0) handlers.Add("state styles");
+        if (_store.AccessOf(id) is { Role: not Role.Unknown } info) handlers.Add($"role {info.Role}");
+        return string.Join(", ", handlers);
+    }
+
+    /// <summary>How many nodes this window's tree holds (not other windows', DevTools' among them).</summary>
+    internal int NodeCount()
+    {
+        if (!_root.IsAlive) return 0;
+        var tree = _store.Tree;
+        return Count(_root.Id);
+
+        int Count(int id)
+        {
+            int n = 1;
+            for (int c = tree.FirstChild(id); c != 0; c = tree.NextSibling(c)) n += Count(c);
+            return n;
+        }
+    }
+
+    // ---------------------------------------------------------------- DevTools
+
+    internal DevTools? _devtools;
+
+    /// <summary>The DevTools window open on this window, or null.</summary>
+    public DevTools? DevTools => _devtools;
+
+    /// <summary>
+    /// Open DevTools on this window in a platform window of its own, or give the one already open. The inspector's
+    /// shortcut does this for a window on the platform. Throws for a window whose host is not a
+    /// <see cref="PlatformWindow"/>: give such a window a host with <see cref="OpenDevTools(IRenderHost)"/>.
+    /// </summary>
+    public DevTools OpenDevTools()
+    {
+        if (_devtools != null) return _devtools;
+        if (_host is not PlatformWindow platform)
+            throw new InvalidOperationException("This window is not on the platform: open DevTools with a host of its own, OpenDevTools(host).");
+        return Signals.DevTools.InPlatformWindow(this, platform);
+    }
+
+    /// <summary>Open DevTools on this window, drawn by <paramref name="host"/> (a test host, or a window the app made), or give the one already open.</summary>
+    public DevTools OpenDevTools(IRenderHost host) => _devtools ?? new Signals.DevTools(this, host, null);
+
+    internal IRenderHost Host => _host;
+
+    internal Node Captured => _capture.IsAlive ? _capture : default;
+    internal UiStore Store => _store;
+    internal bool Picking => _picking;
+    internal void RequestFrame() => _windowHost?.RequestFrame();
+
+    /// <summary>Pick for DevTools: the node under the pointer is outlined, and a click hands it over.</summary>
+    internal void StartPicking()
+    {
+        _inspecting = _picking = true;
+        _inspected = default;
+        _devtools?.PickingChanged(true);
+        InspectorChanged();
+    }
+
+    internal void StopPicking()
+    {
+        _picking = false;
+        _inspecting = false;
+        _inspected = default;
+        _devtools?.PickingChanged(false);
+        InspectorChanged();
+    }
+
+    /// <summary>A node picked while DevTools is open goes to it, and the outline goes until DevTools asks for one.</summary>
+    void Picked()
+    {
+        if (_devtools is not { } dev) return;
+        var node = _inspected;
+        _inspecting = false;
+        _inspected = default;
+        dev.PickingChanged(false);
+        if (node.IsAlive) dev.Select(node);
+    }
+
+    /// <summary>Outline <paramref name="node"/> for DevTools (a row hovered in its tree), or nothing for none.</summary>
+    internal void Highlight(Node node)
+    {
+        if (_picking) return;
+        bool show = node.IsAlive;
+        if (!show && !_inspecting) return;
+        _inspecting = show;
+        _inspected = node;
+        InspectorChanged();
     }
 
     static IEnumerable<string> StyleLines(Style st)
@@ -324,7 +437,7 @@ public sealed partial class SignalWindow
         if (st.Cursor != d.Cursor) yield return $"cursor {st.Cursor.ToString().ToLowerInvariant()}";
     }
 
-    string KindOf(int id)
+    internal string KindOf(int id)
     {
         var flags = _store.Ui[id].Flags;
         if ((flags & UiFlags.Editor) != 0) return _store.EditorRef(id).Multiline ? "textarea" : "textfield";
@@ -335,12 +448,12 @@ public sealed partial class SignalWindow
 
     static Bounds Grow(Bounds r, Edges e) => new(r.X - e.Left, r.Y - e.Top, r.Width + e.Horizontal, r.Height + e.Vertical);
     static Bounds Shrink(Bounds r, Edges e) => new(r.X + e.Left, r.Y + e.Top, Math.Max(0, r.Width - e.Horizontal), Math.Max(0, r.Height - e.Vertical));
-    static string Num(float v, int digits = 1) => Math.Round(v, digits).ToString(CultureInfo.InvariantCulture);
-    static string Num(double v, int digits) => Math.Round(v, digits).ToString(CultureInfo.InvariantCulture);
-    static string Len(Length l) => l.Kind switch { LengthKind.Px => Num(l.Value) + " px", LengthKind.Percent => Num(l.Value) + "%", _ => "auto" };
-    static string EdgesText(Edges e) => e.Top == e.Right && e.Right == e.Bottom && e.Bottom == e.Left ? Num(e.Top)
+    internal static string Num(float v, int digits = 1) => Math.Round(v, digits).ToString(CultureInfo.InvariantCulture);
+    internal static string Num(double v, int digits) => Math.Round(v, digits).ToString(CultureInfo.InvariantCulture);
+    internal static string Len(Length l) => l.Kind switch { LengthKind.Px => Num(l.Value) + " px", LengthKind.Percent => Num(l.Value * 100) + "%", _ => "auto" };
+    internal static string EdgesText(Edges e) => e.Top == e.Right && e.Right == e.Bottom && e.Bottom == e.Left ? Num(e.Top)
         : $"{Num(e.Top)} {Num(e.Right)} {Num(e.Bottom)} {Num(e.Left)}";
-    static string Hex(Rgba c)
+    internal static string Hex(Rgba c)
     {
         var sb = new StringBuilder("#");
         foreach (var v in (ReadOnlySpan<float>)[c.R, c.G, c.B]) sb.Append(((int)MathF.Round(Math.Clamp(v, 0, 1) * 255)).ToString("X2", CultureInfo.InvariantCulture));

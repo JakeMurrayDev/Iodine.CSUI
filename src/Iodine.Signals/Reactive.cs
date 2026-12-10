@@ -20,13 +20,28 @@ namespace Iodine.Signals;
 /// </summary>
 public static class Reactive
 {
-    public static Signal<T> Signal<T>(T initial, IEqualityComparer<T>? eq = null) => new(initial, eq);
+    /// <remarks>The caller's file and line are only kept while DevTools records (see <see cref="DevTools"/>).</remarks>
+    public static Signal<T> Signal<T>(T initial, IEqualityComparer<T>? eq = null,
+        [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) => new(initial, eq, file, line);
 
     /// <summary>A cached derived value, computed lazily on first read and owned by the current owner.</summary>
-    public static Memo<T> Memo<T>(Func<T> fn, IEqualityComparer<T>? eq = null) => Graph.Current.CreateMemo(fn, eq);
+    public static Memo<T> Memo<T>(Func<T> fn, IEqualityComparer<T>? eq = null,
+        [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
+    {
+        var g = Graph.Current;
+        var memo = g.CreateMemo(fn, eq);
+        if (g.Records) g.NotesNow.Made(memo.Id, memo.Gen, file, line);
+        return memo;
+    }
 
     /// <summary>Run <paramref name="fn"/> now and again whenever anything it read changes.</summary>
-    public static Effect Effect(Action fn) => Graph.Current.CreateEffect(EffectOps.Instance, fn, null, null);
+    public static Effect Effect(Action fn, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
+    {
+        var g = Graph.Current;
+        var effect = g.CreateEffect(EffectOps.Instance, fn, null, null);
+        if (g.Records && g.IsLive(effect.Id, effect.Gen)) g.NotesNow.Made(effect.Id, effect.Gen, file, line);
+        return effect;
+    }
 
     /// <summary>
     /// <c>apply(target, compute())</c> now and whenever <paramref name="compute"/>'s inputs change.
@@ -178,17 +193,29 @@ public enum State : byte { Clean = 0, Check = 1, Dirty = 2 }
 /// A signal is ordinary data (a small object the GC owns, safe to keep in any model); it joins the
 /// dependency graph only while something observes it, and leaves when its last observer goes.
 /// </summary>
-public sealed class Signal<T>
+public sealed class Signal<T> : IDescribedSource
 {
     T _value;
     readonly IEqualityComparer<T>? _eq;
     internal int Node, NodeGen;   // graph presence while observed
 
-    public Signal(T initial, IEqualityComparer<T>? eq = null)
+    /// <remarks>The caller's file and line are only kept while DevTools records (see <see cref="DevTools"/>).</remarks>
+    public Signal(T initial, IEqualityComparer<T>? eq = null, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
     {
         _value = initial;
         _eq = eq;
+        if (GraphNotes.Recording && Graph.RecordsHere) GraphNotes.SignalMade(this, file, line);
     }
+
+    /// <summary>Give the signal a name for DevTools' graph view. Returns the signal.</summary>
+    public Signal<T> Named(string name)
+    {
+        GraphNotes.SignalNamed(this, name);
+        return this;
+    }
+
+    string IDescribedSource.Describe() => GraphNotes.Format(_value);
+    string IDescribedSource.TypeName => GraphNotes.TypeName<T>();
 
     public T Value
     {
@@ -200,7 +227,7 @@ public sealed class Signal<T>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal T Read(Graph g)
     {
-        if (g.Listener != 0) g.TrackSource(ref Node, ref NodeGen);
+        if (g.Listener != 0) g.TrackSource(this, ref Node, ref NodeGen);
         return _value;
     }
 
@@ -254,6 +281,14 @@ public readonly struct Effect : IEquatable<Effect>
     public bool IsDisposed => !Graph.Current.IsLive(Id, Gen);
     public void Dispose() => Graph.Current.Dispose(Id, Gen);
 
+    /// <summary>Give the effect a name for DevTools' graph view. Returns the effect.</summary>
+    public Effect Named(string name)
+    {
+        var g = Graph.Current;
+        if (g.IsLive(Id, Gen)) g.NotesNow.Name(Id, Gen, name);
+        return this;
+    }
+
     public bool Equals(Effect o) => Id == o.Id && Gen == o.Gen;
     public override bool Equals(object? obj) => obj is Effect o && Equals(o);
     public override int GetHashCode() => HashCode.Combine(Id, Gen);
@@ -271,6 +306,14 @@ public readonly struct Memo<T> : IEquatable<Memo<T>>
 
     public bool IsDisposed => !Graph.Current.IsLive(Id, Gen);
     public void Dispose() => Graph.Current.Dispose(Id, Gen);
+
+    /// <summary>Give the memo a name for DevTools' graph view. Returns the memo.</summary>
+    public Memo<T> Named(string name)
+    {
+        var g = Graph.Current;
+        if (g.IsLive(Id, Gen)) g.NotesNow.Name(Id, Gen, name);
+        return this;
+    }
 
     public bool Equals(Memo<T> o) => Id == o.Id && Gen == o.Gen;
     public override bool Equals(object? obj) => obj is Memo<T> o && Equals(o);
@@ -367,6 +410,12 @@ internal abstract class ComputeOps
     public abstract bool Execute(Graph g, int node);
     /// <summary>Release typed storage when the node is disposed.</summary>
     public virtual void Release(Graph g, int node) { }
+    /// <summary>For tools: what the computation is ("effect", "binding", "text", "memo").</summary>
+    public virtual string Kind => "effect";
+    /// <summary>For tools: whether the computation writes to the UI node in its record's Slot and Aux.</summary>
+    public virtual bool BindsNode => false;
+    /// <summary>For tools: the computation's value, if it keeps one.</summary>
+    public virtual string? Describe(Graph g, int node) => null;
 }
 
 internal sealed class EffectOps : ComputeOps
@@ -383,6 +432,7 @@ internal sealed class EffectOps : ComputeOps
 internal sealed class BindOps<TTarget, T> : ComputeOps where TTarget : class
 {
     public static readonly BindOps<TTarget, T> Instance = new();
+    public override string Kind => "binding";
     public override bool Execute(Graph g, int node)
     {
         g.EffectRuns++;
@@ -398,6 +448,7 @@ internal sealed class BindOps<TTarget, T> : ComputeOps where TTarget : class
 internal sealed class BindSignalOps<TTarget, T> : ComputeOps where TTarget : class
 {
     public static readonly BindSignalOps<TTarget, T> Instance = new();
+    public override string Kind => "binding";
     public override bool Execute(Graph g, int node)
     {
         g.EffectRuns++;
@@ -414,6 +465,8 @@ internal sealed class BindSignalOps<TTarget, T> : ComputeOps where TTarget : cla
 internal sealed class NodeBindOps<T> : ComputeOps
 {
     public static readonly NodeBindOps<T> Instance = new();
+    public override string Kind => "binding";
+    public override bool BindsNode => true;
     public override bool Execute(Graph g, int node)
     {
         g.EffectRuns++;
@@ -430,6 +483,8 @@ internal sealed class NodeBindOps<T> : ComputeOps
 internal sealed class NodeTextOps : ComputeOps
 {
     public static readonly NodeTextOps Instance = new();
+    public override string Kind => "text";
+    public override bool BindsNode => true;
     public override bool Execute(Graph g, int node)
     {
         g.EffectRuns++;
@@ -444,6 +499,8 @@ internal sealed class NodeTextOps : ComputeOps
 internal sealed class NodeBindSignalOps<T> : ComputeOps
 {
     public static readonly NodeBindSignalOps<T> Instance = new();
+    public override string Kind => "binding";
+    public override bool BindsNode => true;
     public override bool Execute(Graph g, int node)
     {
         g.EffectRuns++;
@@ -460,6 +517,10 @@ internal sealed class NodeBindSignalOps<T> : ComputeOps
 internal sealed class MemoOps<T> : ComputeOps
 {
     public static readonly MemoOps<T> Instance = new();
+    public override string Kind => "memo";
+
+    public override string? Describe(Graph g, int node) =>
+        g.Nodes[node].HasValue ? GraphNotes.Format(g.Store<T>().Values[g.Nodes[node].Slot]) : "not read yet";
 
     public override bool Execute(Graph g, int node)
     {
@@ -603,7 +664,25 @@ internal sealed class Graph
     internal int LiveNodes, LiveLinks, LiveCleanups;
 
     // Timers and posted work that run on this thread batch the updates they make, as event handlers do.
-    Graph() => Dispatcher.Current.Scope ??= BatchingScope.Instance;
+    Graph()
+    {
+        Dispatcher.Current.Scope ??= BatchingScope.Instance;
+        Records = GraphNotes.RecordingFromStart();
+    }
+
+    /// <summary>Whether this graph keeps creation sites and run counts for tools: while DevTools is open on its thread.</summary>
+    internal bool Records;
+    internal int DevToolsOpen;
+
+    /// <summary>Whether this thread has a graph, and it records. Makes no graph.</summary>
+    internal static bool RecordsHere => t_current is { Records: true };
+
+    /// <summary>What tools are told about this thread's graph: names always, sites and run counts while recording.</summary>
+    internal GraphNotes? Notes;
+    internal GraphNotes NotesNow => Notes ??= new GraphNotes();
+
+    /// <summary>One past the highest node slot ever used: tools scan below it.</summary>
+    internal int NodeLimit => _nodeCount;
 
     sealed class BatchingScope : IDispatchScope
     {
@@ -926,12 +1005,13 @@ internal sealed class Graph
     // ------------------------------------------------------------------------------ tracking
 
     /// <summary>Subscribe the running computation to a signal, giving the signal a graph record if it has none.</summary>
-    internal void TrackSource(ref int node, ref int gen)
+    internal void TrackSource(object signal, ref int node, ref int gen)
     {
         if (!IsLive(node, gen))
         {
             node = AllocNode(NodeKind.Source, parent: 0);
             gen = Nodes[node].Gen;
+            Nodes[node].Fn = signal;   // for tools: the source's value and name
         }
         Track(node);
     }
@@ -1122,6 +1202,7 @@ internal sealed class Graph
     void Update(int c)
     {
         int gen = Nodes[c].Gen;
+        if (Records) NotesNow.Ran(c, gen);
         CleanupOwned(c);
         int pl = Listener, po = CurrentOwner;
         Listener = c;

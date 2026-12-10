@@ -429,4 +429,27 @@ public class VirtualListTests
         Assert.Equal(5, count["Item 1"]);   // saved as the row was freed
         Assert.Equal(0, count["Item 2"]);
     });
+    [Fact]
+    public void A_row_given_another_item_paints_with_its_state_styles_in_the_same_frame() => Run(_ =>
+    {
+        // A row with a hover style keeps its bound colour in its base style, resolved once per frame. Rows are
+        // given their items during the frame, so the window resolves again after: no frame shows the old colour.
+        var items = Labels(1000);
+        var red = Rgba.Hex(0xFF0000);
+        var rows = new List<(VirtualRow<string> Row, Node Node)>();
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(
+            UI.VirtualList<string>(() => items, 20, r =>
+            {
+                var n = Div().H(20).Bg(() => r.Item == "Item 50" ? red : Rgba.Transparent).Hover(s => s.Bg(Rgba.White)).Child(Text(() => r.Item));
+                rows.Add((r, n));
+                return n;
+            }).W(400).H(400)));
+        w.Draw();
+        Scroll(w, 900);   // one draw: Item 50 is now in view, on a row that showed another item
+        var (_, node) = rows.Single(x => x.Row.ItemSignal.Peek() == "Item 50");
+        var ui = UiStore.Current.Ui[node.Id];
+        Assert.True(ui.Quad >= 0);
+        Assert.Equal(red, w.Scene.Quad(ui.Quad).Background);
+        w.Dispose();
+    });
 }
