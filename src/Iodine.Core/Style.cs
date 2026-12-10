@@ -120,6 +120,12 @@ public record struct Style
     internal readonly bool SetsText =>
         _textColor.HasValue || (_fontSize | _lineHeight | _family | _maxLines | _weight | _italic | _textAlign | _textWrap | _textOverflow) != 0;
 
+    /// <summary>
+    /// The text properties shaping and line breaking read: all but colour, alignment and overflow, which paint applies.
+    /// Text below a node whose key changes must be shaped and measured again.
+    /// </summary>
+    internal readonly TextShapeKey ShapeKey => new(_fontSize, _lineHeight, _family, _maxLines, _weight, _italic, _textWrap);
+
     /// <summary><paramref name="inherited"/> with what this style sets in its place (see <see cref="TextStyle.Refine"/>).</summary>
     internal readonly TextStyle RefineText(in TextStyle inherited) =>
         (_fontSize | _lineHeight | _family | _maxLines | _weight | _italic | _textAlign | _textWrap | _textOverflow) == 0
@@ -230,3 +236,6 @@ public readonly record struct TextStyle(
     /// <summary>The line box's height in logical px, rounded to whole px.</summary>
     public float LineBoxHeight => MathF.Round(FontSize * LineHeight);
 }
+
+/// <summary>A style's own settings for what shaping and line breaking read, as stored (see <see cref="Style.ShapeKey"/>).</summary>
+internal readonly record struct TextShapeKey(int Size, int LineHeight, int Family, int MaxLines, ushort Weight, byte Italic, byte Wrap);

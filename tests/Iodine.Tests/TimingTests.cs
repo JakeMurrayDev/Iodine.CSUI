@@ -390,7 +390,8 @@ public class TimingTests
         d.RunDue();
         Assert.Equal(ResourceState.Errored, r.State);
         Assert.Equal("nope", r.Error!.Message);
-        Assert.Equal("three", r.Value);
+        Assert.Equal("three", r.Latest);   // kept, but Value throws the error for a boundary to show
+        Assert.Equal("nope", Assert.Throws<InvalidOperationException>(() => r.Value).Message);
 
         r.Refetch();
         Assert.True(r.Loading);

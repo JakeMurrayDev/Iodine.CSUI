@@ -39,26 +39,63 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends fonts-dejavu-core fonts-noto-core fonts-noto-color-emoji mesa-vulkan-drivers libvulkan1
+          sudo apt-get install -y --no-install-recommends fonts-dejavu-core fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji mesa-vulkan-drivers libvulkan1 vulkan-tools
 
       - name: Restore
         run: dotnet restore Iodine.CSUI.slnx
 
       - name: Build
+        id: build
         run: dotnet build Iodine.CSUI.slnx -c Release --no-restore
 
+      # Says why the GPU tests skip, if they do: the loader's own error rather than "could not load".
+      - name: GPU library check (Linux)
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        run: |
+          native=tests/Iodine.Tests/bin/Release/net10.0/runtimes/linux-x64/native
+          ls -la "$native"
+          python3 -I -c "import ctypes, sys; ctypes.CDLL(sys.argv[1]); print('libwgpu_native.so loads')" "$native/libwgpu_native.so"
+          vulkaninfo --summary 2>&1 | head -40
+
+      # The test executable runs directly, so a crash names the tests that were running: each test prints
+      # STARTING and FINISHED, and the step after a failure lists those that never finished.
       - name: Test (.NET 10)
-        run: dotnet test tests/Iodine.Tests -c Release --no-build -f net10.0 --logger "trx;LogFileName=net10.trx"
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: |
+          mkdir -p tests/Iodine.Tests/TestResults
+          dotnet tests/Iodine.Tests/bin/Release/net10.0/Iodine.Tests.dll -reporter verbose -noAutoReporters -noColor -longRunning 60 \
+            -trx tests/Iodine.Tests/TestResults/net10.trx 2>&1 | tee test-net10.log
 
       - name: Test (.NET 11)
-        run: dotnet test tests/Iodine.Tests -c Release --no-build -f net11.0 --logger "trx;LogFileName=net11.trx"
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: |
+          mkdir -p tests/Iodine.Tests/TestResults
+          dotnet tests/Iodine.Tests/bin/Release/net11.0/Iodine.Tests.dll -reporter verbose -noAutoReporters -noColor -longRunning 60 \
+            -trx tests/Iodine.Tests/TestResults/net11.trx 2>&1 | tee test-net11.log
+
+      - name: Tests that never finished
+        if: failure()
+        shell: bash
+        run: |
+          for f in test-net*.log; do
+            [ -f "$f" ] || continue
+            sed -nE 's/^ *(.*) \[STARTING\].*/\1/p' "$f" | sort > started.txt
+            sed -nE 's/^ *(.*) \[FINISHED\].*/\1/p' "$f" | sort > finished.txt
+            echo "== $f: started $(wc -l < started.txt), finished $(wc -l < finished.txt)"
+            comm -23 started.txt finished.txt
+          done
 
       - name: Test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: test-results-${{ matrix.os }}
-          path: tests/Iodine.Tests/TestResults/*.trx
+          path: |
+            tests/Iodine.Tests/TestResults/*.trx
+            test-net*.log
           if-no-files-found: ignore
 
   aot:
@@ -73,12 +110,16 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      # Only the Silk.NET bindings may warn (6 trim/AOT warnings in their generated code); anything else fails.
+      # Only Silk.NET's native library loader may warn: six trim/AOT warnings, one of them in the
+      # DependencyModel package it calls. The same count is the local gate; anything else fails.
       - name: Publish the demo
         shell: bash
         run: |
           dotnet publish samples/Iodine.Demo -c Release -p:PublishAot=true -o out/aot 2>&1 | tee publish.log
           test -f out/aot/Iodine.Demo || test -f out/aot/Iodine.Demo.exe
-          warnings=$(grep -E 'warning IL[0-9]+' publish.log | grep -v 'Silk.NET' | sort -u || true)
-          if [ -n "$warnings" ]; then echo "$warnings"; echo "AOT warnings outside Silk.NET"; exit 1; fi
+          warnings=$(grep -E 'warning IL[0-9]+' publish.log | tr -d '\r' | sed -E 's/ \[[^]]*\]$//' | sort -u || true)
+          outside=$(printf '%s\n' "$warnings" | grep -v -e 'Silk\.NET\.Core\.Loader' -e 'Microsoft\.Extensions\.DependencyModel\.DependencyContext' | grep . || true)
+          count=$(printf '%s\n' "$warnings" | grep -c . || true)
+          printf '%s\n' "$warnings"
+          if [ -n "$outside" ] || [ "$count" -ne 6 ]; then echo "expected the 6 Silk.NET loader warnings, got $count"; exit 1; fi
       # Running the binary (--smoke) needs a window and a GPU, which hosted runners lack: that stays local.

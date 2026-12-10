@@ -154,6 +154,28 @@ static class ServicesBench
                 "no frame");
             window.Dispose();
         }
+        {
+            // The same, with context expressions: names, values and what holds what, five contexts on the path.
+            var keymap = new Keymap();
+            for (int i = 0; i < 100; i++)
+                keymap.Bind($"ctrl-shift-{(char)('a' + i % 26)}", new Unused(), i % 2 == 0 ? "Other && mode == insert" : "Workspace > Pane");
+            keymap.Bind("down", new Next(), "Workspace > List && (mode == normal || mode == visual) && !Editor");
+            int count = 0;
+            Node field = default;
+            var window = SignalWindow.Mount(host, () =>
+            {
+                Node inner = field = Div().W(100).H(40).Focusable();
+                for (int i = 0; i < 10; i++) inner = i % 3 == 0 ? Div().KeyContext("Pane").Child(inner) : Div().Child(inner);
+                return Div().SizeFull().KeyContext("Workspace").Child(
+                    Div().KeyContext("List").KeyContext("mode", "normal").OnAction<Next>(_ => count++).Child(inner));
+            });
+            window.Keymap = keymap;
+            window.Draw();
+            field.Focus();
+            Add("the same with context expressions, five contexts on the path", Micro.Time(() => window.Dispatch(new KeyDownEvent(Key.Down)), 200_000),
+                "no frame");
+            window.Dispose();
+        }
 
         // ---- drag and drop
         {

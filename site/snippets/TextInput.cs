@@ -161,6 +161,8 @@ sealed record Save;
 sealed record GoToLine(int Line);
 sealed record ShowShortcuts;
 #endregion
+sealed record StartInsert;
+sealed record StopInsert;
 
 static class Actions
 {
@@ -185,6 +187,38 @@ static class Actions
             .Child(editor.KeyContext("Editor")
                 .OnAction<GoToLine>(go => ShowLine(editor, go.Line)));
         #endregion
+    }
+
+    static Node Modes(Signal<string> mode, Node field)
+    {
+        #region key-context-values
+        return Div().KeyContext("Workspace").Child(
+            Div().KeyContext("Editor").KeyContext("mode", () => mode.Value).Child(field));
+        #endregion
+    }
+
+    static void Expressions(SignalWindow window)
+    {
+        #region key-context-expressions
+        window.Keymap = new Keymap()
+            .Bind("i", new StartInsert(), "Editor && mode == normal")
+            .Bind("escape", new StopInsert(), "Editor && mode != normal")
+            .Bind("ctrl-g", new GoToLine(1), "Workspace > Editor && !ReadOnly");
+        #endregion
+    }
+
+    static void FromFile(SignalWindow window)
+    {
+        #region keymap-file
+        Keymap.Register("file::Save", () => new Save());
+        Keymap.Register("editor::GoToLine", (double line) => new GoToLine((int)line));
+
+        var watch = window.Keymap.Watch("keymap.json", errors =>
+        {
+            foreach (var e in errors) Console.WriteLine(e);   // "4:21: unknown action \"file::Sav\" …"
+        });
+        #endregion
+        watch.Dispose();
     }
 
     static void FromCode(SignalWindow window)

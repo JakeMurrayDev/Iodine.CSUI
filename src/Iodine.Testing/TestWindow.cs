@@ -56,7 +56,10 @@ public readonly record struct Target(Point Point)
 /// </summary>
 public sealed class TestWindow : IDisposable
 {
-    static readonly Lazy<TextSystem> SharedText = new(TextSystem.CreateDefault);
+    // A text system shapes on one thread at a time, and tests run on many: each window borrows one that no other
+    // window holds, and gives it back when disposed, so fonts load once per thread that needs them, not per test.
+    static readonly System.Collections.Concurrent.ConcurrentBag<TextSystem> SpareText = new();
+    TextSystem? _borrowed;
 
     /// <summary>Run <paramref name="test"/> on a thread of its own, with a fresh store and graph and manual time; its exception is rethrown here.</summary>
     public static void Run(Action test) => Run(() => { test(); return 0; });
@@ -92,7 +95,8 @@ public sealed class TestWindow : IDisposable
 
     TestWindow(Func<TestHost, SignalWindow> mount, Size? size, float scale, TextSystem? text)
     {
-        Host = new TestHost(text ?? SharedText.Value, size ?? new Size(1280, 800), scale);
+        if (text is null) text = _borrowed = SpareText.TryTake(out var spare) ? spare : TextSystem.CreateDefault();
+        Host = new TestHost(text, size ?? new Size(1280, 800), scale);
         Window = mount(Host);
         Draw();
     }
@@ -275,5 +279,9 @@ public sealed class TestWindow : IDisposable
         return Draw();
     }
 
-    public void Dispose() => Window.Dispose();
+    public void Dispose()
+    {
+        Window.Dispose();
+        if (_borrowed is { } text) { _borrowed = null; SpareText.Add(text); }
+    }
 }

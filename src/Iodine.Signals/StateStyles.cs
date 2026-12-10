@@ -203,11 +203,13 @@ internal sealed partial class UiStore
         ref readonly var current = ref Tree.StyleOf(id);
         int change = Change(in current, in scope.Value);
         if (change == 0) return;
+        bool reshape = change == 3 && current.ShapeKey != scope.Value.ShapeKey;
         Tree.MutableStyle(id) = scope.Value;
         Tree.ShareStyle(id);
         if (change == 1) InvalidateBox(id);
         else if (change == 2) InvalidatePaint(id);
         else Tree.MarkDirty(id);
+        if (reshape) ReshapeBelow(id);
     }
 
     /// <summary>0: the same; 1: only the box's colours (restyled in place); 2: only what paint reads; 3: layout too.</summary>

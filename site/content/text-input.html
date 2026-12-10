@@ -19,7 +19,7 @@
 
 <h3>Styling text</h3>
 
-<p>Text styles are inherited. Set them on a box and every text inside takes them, unless something nearer sets its own.</p>
+<p>Text styles are inherited. Set them on a box and every text inside takes them, unless something nearer sets its own. Changing a box's size, line height, font, weight, italics, wrapping or line clamp later, directly, through a binding or from a state style, shapes and measures the texts inside again; colour and alignment are applied when painting and reshape nothing.</p>
 
 <snippet name="text-style"/>
 
@@ -106,7 +106,7 @@
 <ul>
   <li><strong>Keystrokes</strong> name modifiers <code>cmd</code>, <code>ctrl</code>, <code>alt</code> and <code>shift</code>, and <code>secondary</code> for the platform's main modifier: <kbd>⌘</kbd> on macOS, <kbd>Ctrl</kbd> elsewhere. Keys are letters, digits, punctuation, <code>f1</code> to <code>f12</code> and names such as <code>enter</code> and <code>escape</code>.</li>
   <li><strong>Sequences</strong> are keystrokes separated by spaces. After the first, the keymap waits up to a second for the next.</li>
-  <li><strong>Contexts.</strong> A binding with a context applies only while focus is inside a node with that <code>KeyContext</code>. A binding for a context nearer the focus wins over one further out, which wins over one with no context. If the winning binding's action has no handler on the focus path, the next binding for those keys is tried.</li>
+  <li><strong>Contexts.</strong> A binding with a context applies only while its context holds on the path from the focused node to the root (below). A binding whose context holds nearer the focus wins over one that holds further out, which wins over one with no context; among equals, the newest wins. If the winning binding's action has no handler on the focus path, the next binding for those keys is tried.</li>
   <li><strong>Order.</strong> A focused field takes its keys first, so typing never fires a one-letter binding. Then come bindings, then <code>OnKeyDown</code> handlers, then the window's defaults: <kbd>Enter</kbd> and <kbd>Space</kbd> on a clickable node, and <kbd>Tab</kbd>.</li>
 </ul>
 
@@ -114,7 +114,45 @@
 
 <snippet name="dispatch"/>
 
-<p>The keymap is one per window, set by the app. Contexts are single names; there are no expressions combining them.</p>
+<h3>Context expressions</h3>
+
+<p>A node can carry several context names, and values: a fixed one, or one that follows a signal.</p>
+
+<snippet name="key-context-values"/>
+
+<p>A binding's context is an expression over those:</p>
+
+<snippet name="key-context-expressions"/>
+
+<ul>
+  <li><code>Editor</code> holds where a node on the path has that name; <code>mode == normal</code> and <code>mode != normal</code> where one has that value, or has none.</li>
+  <li><code>!</code>, <code>&amp;&amp;</code>, <code>||</code> and parentheses combine them on one node.</li>
+  <li><code>Workspace &gt; Editor</code> holds where an <code>Editor</code> is inside a <code>Workspace</code>, at any depth. It binds looser than <code>&amp;&amp;</code>: <code>Workspace &gt; Editor &amp;&amp; !ReadOnly</code> is a writable editor inside a workspace.</li>
+  <li>Expressions are parsed once, when bound, so a key press tests a short list of interned names against the path, with nothing allocated. A malformed one throws from <code>Bind</code>, saying where.</li>
+</ul>
+
+<h3>Keymap files</h3>
+
+<p>Users can rebind keys in a JSON file that layers over the app's bindings. The app names the actions a file may use, and watches the file:</p>
+
+<snippet name="keymap-file"/>
+
+<pre><code class="language-jsonc">[
+  { "bindings": { "secondary-s": "file::Save" } },
+  {
+    "context": "Editor &amp;&amp; mode == normal",
+    "bindings": { "ctrl-g": ["editor::GoToLine", 1], "secondary-s": null },   // null: no binding here
+  }
+]</code></pre>
+
+<ul>
+  <li><strong>Actions</strong> take nothing, a string, a number, or true or false; the file gives the argument as <code>["name", argument]</code>.</li>
+  <li><strong>Layering.</strong> A file's bindings count as newer than those made before it loads, so they win among equals. <code>null</code> takes the keys away where its section applies, so they go on to <code>OnKeyDown</code>. Loading again replaces what the last load bound and leaves the app's own bindings alone.</li>
+  <li><strong>Mistakes.</strong> Each problem comes back as a <code>KeymapError</code> with its line and column, and only the binding or section at fault is left out. A file that is not JSON at all changes nothing, so a half-saved edit keeps the keys working.</li>
+  <li><strong>Watching.</strong> <code>Watch</code> loads now and again when the file changes, on the UI thread, once for each burst of writes an editor makes when saving. <code>Load(json)</code> does one load by hand.</li>
+</ul>
+
+<p>The keymap is one per window, set by the app. A file can only name actions registered in code.</p>
 
 <h2>Drag and drop</h2>
 

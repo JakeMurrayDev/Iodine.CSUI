@@ -165,6 +165,65 @@ public class ServicesTests
         w2.Dispose();
     });
 
+    [Fact]
+    public void A_timer_or_frame_callback_that_throws_inside_a_boundary_shows_its_fallback() => Run(d =>
+    {
+        Node root = default;
+        int ticks = 0;
+        var w = SignalWindow.Mount(NewHost(), () => root = Div().SizeFull().Children(
+            Div().ErrorBoundary(() =>
+            {
+                UI.After(TimeSpan.FromMilliseconds(10), () => throw new InvalidOperationException("timer"));
+                return Div().Child(Text("waiting"));
+            }, Fallback),
+            Div().ErrorBoundary(() =>
+            {
+                UI.EveryFrame(_ => { if (++ticks == 2) throw new InvalidOperationException("frame"); });
+                return Div().Child(Text("ticking"));
+            }, Fallback)));
+        w.Draw();
+        Assert.Equal("waiting|ticking", TextIn(root));
+        d.AdvanceTime(TimeSpan.FromMilliseconds(20));
+        d.RunDue();
+        Assert.Equal("failed: timer|ticking", TextIn(root));
+        w.Draw();
+        Assert.Equal("failed: timer|failed: frame", TextIn(root));
+        w.Draw();
+        Assert.Equal(2, ticks);   // the content went, and its frame callback with it
+        w.Dispose();
+    });
+
+    [Fact]
+    public void A_failed_load_read_through_Value_shows_the_boundary_and_one_read_through_State_stays_where_it_is() => Run(d =>
+    {
+        var later = new TaskCompletionSource<string>();
+        Resource<string> local = null!;
+        Node root = default;
+        var w = SignalWindow.Mount(NewHost(), () => root = Div().Children(
+            Div().ErrorBoundary(() =>
+            {
+                var r = UI.Resource(() => "now", (_, _) => Task.FromException<string>(new IOException("offline")));
+                return Div().Child(Text(() => r.Value ?? "loading"));
+            }, Fallback),
+            Div().ErrorBoundary(() =>
+            {
+                var r = UI.Resource(() => "later", (_, _) => later.Task);
+                return Div().Child(Text(() => r.Value ?? "loading"));
+            }, Fallback),
+            Div().Child(Text(() =>
+            {
+                local ??= UI.Resource(() => "here", (_, _) => later.Task);
+                return local.State == ResourceState.Errored ? "could not load: " + local.Error!.Message : local.Value ?? "loading";
+            }))));
+        Assert.Equal("failed: offline|loading|loading", TextIn(root));
+        later.SetException(new IOException("timed out"));
+        // Each failure comes back through the dispatcher, posted from whichever thread the task completes on.
+        for (int i = 0; i < 200 && !TextIn(root).EndsWith("timed out"); i++) { d.RunDue(); Thread.Sleep(5); }
+        Assert.Equal("failed: offline|failed: timed out|could not load: timed out", TextIn(root));
+        Assert.Null(local.Latest);   // Latest never throws
+        w.Dispose();
+    });
+
     // ---------------------------------------------------------------- state styles
 
     [Fact]
@@ -357,6 +416,131 @@ public class ServicesTests
         var keymap = Keys();
         Assert.Equal("cmd-k cmd-s".Split(' ').Select(Keystroke.Parse), keymap.BindingsFor<GoTo>().First().Keystrokes);
     }
+
+    sealed record Insert;
+    sealed record Pick(string Pane);
+
+    [Fact]
+    public void Context_expressions_test_names_values_and_what_holds_what_and_the_deepest_match_wins() => Run(_ =>
+    {
+        var log = new List<string>();
+        var mode = UI.Signal("normal");
+        Node field = default, plain = default;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().KeyContext("Workspace")
+            .OnAction<Insert>(_ => log.Add("insert")).OnAction<Close>(_ => log.Add("close")).OnAction<GoTo>(g => log.Add("goto " + g.Line))
+            .Children(
+                Div().KeyContext("Pane").Child(
+                    Div().KeyContext("Editor").KeyContext("mode", () => mode.Value).KeyContext("lang", "cs")
+                        .Child(field = Div().W(100).H(40).Focusable())),
+                plain = Div().W(100).H(40).Focusable()));
+        w.Keymap = new Keymap()
+            .Bind("i", new Insert(), "Editor && mode == normal")
+            .Bind("escape", new Close(), "Editor && mode != normal")
+            .Bind("ctrl-g", new GoTo(1), "Workspace > Editor")
+            .Bind("ctrl-g", new GoTo(2), "Workspace")                       // shallower: loses to the one above in the editor
+            .Bind("ctrl-h", new GoTo(3), "(Pane || Sidebar) > !Pane && lang == cs")
+            .Bind("ctrl-j", new GoTo(4), "Editor > Workspace");             // the wrong way round: never
+        w.Draw();
+        field.Focus();
+        Assert.True(w.Dispatch(new KeyDownEvent(Key.I)));
+        Assert.False(w.Dispatch(new KeyDownEvent(Key.Escape)));
+        mode.Value = "insert";
+        Assert.False(w.Dispatch(new KeyDownEvent(Key.I)));
+        Assert.True(w.Dispatch(new KeyDownEvent(Key.Escape)));
+        Assert.True(w.Dispatch(new KeyDownEvent(Key.G, Modifiers.Control)));
+        Assert.True(w.Dispatch(new KeyDownEvent(Key.H, Modifiers.Control)));
+        Assert.False(w.Dispatch(new KeyDownEvent(Key.J, Modifiers.Control)));
+        plain.Focus();
+        Assert.True(w.Dispatch(new KeyDownEvent(Key.G, Modifiers.Control)));
+        Assert.Equal(["insert", "close", "goto 1", "goto 3", "goto 2"], log);
+
+        Assert.Equal("expected ')'", Message(() => new Keymap().Bind("a", new Insert(), "(Editor && mode == x")));
+        Assert.Equal("expected a name, found '&'", Message(() => new Keymap().Bind("a", new Insert(), "Editor && && x")));
+        Assert.Equal("unexpected ')'", Message(() => new Keymap().Bind("a", new Insert(), "Editor)")));
+
+        static string Message(Action bind)
+        {
+            var e = Assert.Throws<FormatException>(bind);
+            return e.Message[(e.Message.IndexOf(": ", StringComparison.Ordinal) + 2)..e.Message.LastIndexOf(" at ", StringComparison.Ordinal)];
+        }
+    });
+
+    [Fact]
+    public void A_keymap_file_layers_over_code_says_where_it_is_wrong_and_a_broken_one_changes_nothing() => Run(_ =>
+    {
+        Keymap.Register("test::Save", () => new Save());
+        Keymap.Register("test::GoTo", (double line) => new GoTo((int)line));
+        Keymap.Register("test::Pick", (string pane) => new Pick(pane));
+        var log = new List<string>();
+        Node field = default;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull()
+            .OnAction<Save>(_ => log.Add("save")).OnAction<GoTo>(g => log.Add("goto " + g.Line)).OnAction<Pick>(p => log.Add("pick " + p.Pane))
+            .OnKeyDown(k => { log.Add("key " + k.Key); return true; })
+            .Child(Div().KeyContext("Editor").Child(field = Div().W(100).H(40).Focusable())));
+        var keymap = w.Keymap = new Keymap().Bind("secondary-s", new Save()).Bind("ctrl-g", new GoTo(1));
+        w.Draw();
+        field.Focus();
+
+        var errors = keymap.Load("""
+            // the user's keys
+            [
+              { "bindings": { "ctrl-g": ["test::GoTo", 42], "ctrl-p": ["test::Pick", "left"], } },
+              { "context": "Editor", "bindings": { "secondary-s": null } },
+              { "context": "Editor &&", "bindings": { "ctrl-x": "test::Save" } },
+              { "bindings": { "ctrl-y": "test::Nope", "hyper-q": "test::Save", "ctrl-z": ["test::GoTo", "ten"] }, "colour": 1 }
+            ]
+            """);
+        Assert.Equal([   // as strings sort: 6:103 before 6:29
+            "5:16: Key context 'Editor &&': expected a name at 10.",
+            "6:103: unknown property \"colour\" (a section has \"context\" and \"bindings\")",
+            "6:29: unknown action \"test::Nope\" (register it with Keymap.Register)",
+            "6:43: Unknown modifier 'hyper' in 'hyper-q'.",
+            "6:78: \"test::GoTo\" takes a number",
+        ], errors.Select(e => e.ToString()).Order());
+
+        w.Dispatch(new KeyDownEvent(Key.G, Modifiers.Control));             // the file's binding is newer than the code's
+        w.Dispatch(new KeyDownEvent(Key.P, Modifiers.Control));
+        w.Dispatch(new KeyDownEvent(Key.S, ModifierKeys.Primary));          // taken away in the editor: on to the handler
+        Assert.Equal(["goto 42", "pick left", "key S"], log);
+
+        Assert.Single(keymap.Load("[ { \"bindings\": { \"ctrl-g\": "));   // half written: what it bound stays
+        log.Clear();
+        w.Dispatch(new KeyDownEvent(Key.G, Modifiers.Control));
+        Assert.Equal(["goto 42"], log);
+
+        Assert.Empty(keymap.Load("[]"));                                       // emptied: the code's bindings are back
+        log.Clear();
+        w.Dispatch(new KeyDownEvent(Key.G, Modifiers.Control));
+        w.Dispatch(new KeyDownEvent(Key.S, ModifierKeys.Primary));
+        Assert.Equal(["goto 1", "save"], log);
+    });
+
+    [Fact]
+    public void A_watched_keymap_file_loads_again_when_it_changes() => Run(d =>
+    {
+        Keymap.Register("test::GoTo", (double line) => new GoTo((int)line));
+        var dir = Directory.CreateTempSubdirectory("iodine-keymap-");
+        var path = Path.Combine(dir.FullName, "keymap.json");
+        File.WriteAllText(path, """[ { "bindings": { "ctrl-g": ["test::GoTo", 1] } } ]""");
+        var log = new List<string>();
+        var heard = new List<int>();
+        Node field = default;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().OnAction<GoTo>(g => log.Add("goto " + g.Line))
+            .Child(field = Div().W(100).H(40).Focusable()));
+        var keymap = w.Keymap = new Keymap();
+        using (keymap.Watch(path, e => heard.Add(e.Count)))
+        {
+            w.Draw();
+            field.Focus();
+            w.Dispatch(new KeyDownEvent(Key.G, Modifiers.Control));
+            File.WriteAllText(path, """[ { "bindings": { "ctrl-g": ["test::GoTo", 2] } } ]""");
+            for (int i = 0; i < 400 && heard.Count < 2; i++) { d.RunDue(); Thread.Sleep(10); }
+            w.Dispatch(new KeyDownEvent(Key.G, Modifiers.Control));
+        }
+        dir.Delete(recursive: true);
+        Assert.Equal(["goto 1", "goto 2"], log);
+        Assert.All(heard, n => Assert.Equal(0, n));
+    });
 
     // ---------------------------------------------------------------- drag and drop
 

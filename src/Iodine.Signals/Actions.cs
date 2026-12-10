@@ -114,25 +114,29 @@ public readonly record struct Keystroke(Key Key, Modifiers Modifiers = Modifiers
     };
 }
 
-/// <summary>A key binding: keystrokes (one, or a sequence such as <c>secondary-k secondary-s</c>) that dispatch an action in a key context.</summary>
+/// <summary>
+/// A key binding: keystrokes (one, or a sequence such as <c>secondary-k secondary-s</c>) that dispatch an action
+/// where a key context expression holds (see <see cref="Keymap"/>), or everywhere.
+/// </summary>
 public sealed class KeyBinding
 {
     internal readonly Keystroke[] Keys;
-    internal readonly int Context;      // 0: everywhere
+    internal readonly KeyContextExpr? Context;   // null: everywhere
     internal readonly int ActionType;
     internal readonly int Order;
+    internal readonly int Source;               // 0: bound in code; else the keymap file load it came from
 
-    internal KeyBinding(Keystroke[] keys, object action, int actionType, int context, int order)
+    internal KeyBinding(Keystroke[] keys, object? action, int actionType, KeyContextExpr? context, int order, int source = 0)
     {
-        (Keys, Action, ActionType, Context, Order) = (keys, action, actionType, context, order);
+        (Keys, Action, ActionType, Context, Order, Source) = (keys, action, actionType, context, order, source);
     }
 
-    /// <summary>The action the binding dispatches.</summary>
-    public object Action { get; }
+    /// <summary>The action the binding dispatches; null for a binding that takes the keys away (<c>null</c> in a keymap file).</summary>
+    public object? Action { get; }
     /// <summary>The keystrokes, in order.</summary>
     public IReadOnlyList<Keystroke> Keystrokes => Keys;
-    /// <summary>The key context it applies in, or null for everywhere.</summary>
-    public string? ContextName => Context == 0 ? null : KeyContexts.Name(Context);
+    /// <summary>The key context expression it applies in, as written, or null for everywhere.</summary>
+    public string? ContextName => Context?.Source;
 
     /// <summary>The keystrokes as the platform's menus show them, separated by spaces.</summary>
     public override string ToString() => string.Join(" ", Keys);
@@ -170,7 +174,7 @@ internal static class KeyContexts
 /// The action then goes to the nearest handler for its type on the focus path. A binding whose action nobody
 /// handles there lets the next one try, and with none the key goes on to the nodes' key handlers.</para>
 /// </summary>
-public sealed class Keymap
+public sealed partial class Keymap
 {
     [ThreadStatic] static Keymap? t_default;
 
@@ -191,18 +195,29 @@ public sealed class Keymap
     /// </summary>
     public Keymap Bind<T>(string keys, T action, string? context = null) where T : class
     {
-        var strokes = keys.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(Keystroke.Parse).ToArray();
-        if (strokes.Length == 0) throw new ArgumentException("A binding needs at least one keystroke.", nameof(keys));
-        _bindings.Add(new KeyBinding(strokes, action, TypeKey<T>.Id, context == null ? 0 : KeyContexts.Id(context), _order++));
+        _bindings.Add(new KeyBinding(ParseKeys(keys), action, TypeKey<T>.Id, ParseContext(context), _order++));
         return this;
     }
 
-    /// <summary>Remove every binding of <paramref name="keys"/> in <paramref name="context"/>.</summary>
-    public Keymap Unbind(string keys, string? context = null)
+    internal static Keystroke[] ParseKeys(string keys)
     {
         var strokes = keys.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(Keystroke.Parse).ToArray();
-        int ctx = context == null ? 0 : KeyContexts.Id(context);
-        _bindings.RemoveAll(b => b.Context == ctx && b.Keys.AsSpan().SequenceEqual(strokes));
+        if (strokes.Length == 0) throw new ArgumentException("A binding needs at least one keystroke.", nameof(keys));
+        return strokes;
+    }
+
+    internal static KeyContextExpr? ParseContext(string? context) =>
+        string.IsNullOrWhiteSpace(context) ? null : KeyContextExpr.Parse(context);
+
+    internal void Add(KeyBinding binding) => _bindings.Add(binding);
+    internal int NextOrder() => _order++;
+
+    /// <summary>Remove every binding of <paramref name="keys"/> in <paramref name="context"/> (an expression, as written).</summary>
+    public Keymap Unbind(string keys, string? context = null)
+    {
+        var strokes = ParseKeys(keys);
+        string? ctx = string.IsNullOrWhiteSpace(context) ? null : context;
+        _bindings.RemoveAll(b => b.Context?.Source == ctx && b.Keys.AsSpan().SequenceEqual(strokes));
         return this;
     }
 
@@ -214,11 +229,58 @@ public sealed class Keymap
     }
 }
 
-/// <summary>A node's key context and action handlers.</summary>
+/// <summary>A node's key context (names, and key=value pairs) and action handlers.</summary>
 internal sealed class NodeActions
 {
-    public int Context;
+    // Context entries, interned: a name has Value 0; a pair has its key and value.
+    (int Key, int Value)[] _context = [];
+    int _contextCount;
     public readonly List<(int Type, Action<object> Invoke)> Handlers = new(1);
+
+    public bool HasContext => _contextCount > 0;
+
+    public bool HasName(int name)
+    {
+        for (int i = 0; i < _contextCount; i++)
+            if (_context[i].Key == name && _context[i].Value == 0) return true;
+        return false;
+    }
+
+    /// <summary>The value set for <paramref name="key"/>, or 0 when none is.</summary>
+    public int ValueOf(int key)
+    {
+        for (int i = 0; i < _contextCount; i++)
+            if (_context[i].Key == key && _context[i].Value != 0) return _context[i].Value;
+        return 0;
+    }
+
+    public void AddName(int name)
+    {
+        if (!HasName(name)) Append(name, 0);
+    }
+
+    public void SetValue(int key, int value)
+    {
+        for (int i = 0; i < _contextCount; i++)
+            if (_context[i].Key == key && _context[i].Value != 0) { _context[i].Value = value; return; }
+        Append(key, value);
+    }
+
+    /// <summary>The context as an expression would test it: <c>Editor mode=insert</c>; empty when none.</summary>
+    public string Describe()
+    {
+        var parts = new string[_contextCount];
+        for (int i = 0; i < _contextCount; i++)
+            parts[i] = _context[i].Value == 0 ? KeyContexts.Name(_context[i].Key)
+                : KeyContexts.Name(_context[i].Key) + "=" + KeyContexts.Name(_context[i].Value);
+        return string.Join(" ", parts);
+    }
+
+    void Append(int key, int value)
+    {
+        if (_contextCount == _context.Length) Array.Resize(ref _context, Math.Max(2, _contextCount * 2));
+        _context[_contextCount++] = (key, value);
+    }
 
     public Action<object>? Find(int type)
     {
@@ -247,11 +309,29 @@ internal sealed partial class UiStore
 
 public static partial class NodeExtensions
 {
-    /// <summary>Name the node's key context: bindings for that context apply while focus is in the node.</summary>
-    public static Node KeyContext(this Node node, string context)
+    /// <summary>
+    /// Give the node a key context name: bindings whose context expression names it apply while focus is in the
+    /// node. A node may have several names, and values (<see cref="KeyContext(Node, string, string)"/>).
+    /// </summary>
+    public static Node KeyContext(this Node node, string name)
     {
-        node.Store.ActionsRef(node).Context = KeyContexts.Id(context);
+        node.Store.ActionsRef(node).AddName(KeyContexts.Id(name));
         return node;
+    }
+
+    /// <summary>Set a key context value on the node, for expressions such as <c>mode == insert</c>.</summary>
+    public static Node KeyContext(this Node node, string key, string value)
+    {
+        node.Store.ActionsRef(node).SetValue(KeyContexts.Id(key), KeyContexts.Id(value));
+        return node;
+    }
+
+    /// <summary>Bind a key context value: it follows <paramref name="value"/>, so <c>mode == insert</c> holds while it reads <c>insert</c>.</summary>
+    public static Node KeyContext(this Node node, string key, Func<string> value)
+    {
+        int k = KeyContexts.Id(key);
+        var actions = node.Store.ActionsRef(node);
+        return node.Bind(value, (_, v) => actions.SetValue(k, KeyContexts.Id(v)));
     }
 
     /// <summary>
@@ -273,8 +353,8 @@ public sealed partial class SignalWindow
     /// <summary>How long a key sequence waits for its next keystroke.</summary>
     public static TimeSpan SequenceTimeout { get; set; } = TimeSpan.FromSeconds(1);
 
-    readonly List<(int Context, int Depth)> _contextPath = new();
-    readonly List<KeyBinding> _candidates = new();
+    readonly List<(NodeActions Actions, int Depth)> _contextPath = new();
+    readonly List<(KeyBinding Binding, int Depth)> _candidates = new();
     readonly List<Keystroke> _pending = new();
     long _pendingAt;
 
@@ -345,7 +425,7 @@ public sealed partial class SignalWindow
         for (int id = start.Id; id != 0; id = id == _root.Id ? 0 : tree.Parent(id))
         {
             depth--;
-            if (_store.ActionsOf(id) is { Context: > 0 } a) _contextPath.Add((a.Context, depth));
+            if (_store.ActionsOf(id) is { HasContext: true } a) _contextPath.Add((a, depth));
         }
 
         var stroke = new Keystroke(k.Key, k.Modifiers);
@@ -354,11 +434,13 @@ public sealed partial class SignalWindow
         _candidates.Clear();
         foreach (var b in bindings)
         {
-            if (b.Keys.Length < typed || ContextDepth(b.Context) < -1) continue;
+            if (b.Keys.Length < typed) continue;
             bool match = b.Keys[typed - 1] == stroke;
             for (int i = 0; match && i < _pending.Count; i++) match = b.Keys[i] == _pending[i];
             if (!match) continue;
-            if (b.Keys.Length == typed) _candidates.Add(b);
+            int at = ContextDepth(b.Context);   // only for bindings whose keys match: the expression is the costly part
+            if (at < -1) continue;
+            if (b.Keys.Length == typed) _candidates.Add((b, at));
             else prefix = true;
         }
         if (_candidates.Count > 0)
@@ -367,12 +449,16 @@ public sealed partial class SignalWindow
             for (int i = 1; i < _candidates.Count; i++)
                 for (int j = i; j > 0 && ByPriority(_candidates[j - 1], _candidates[j]) > 0; j--)
                     (_candidates[j - 1], _candidates[j]) = (_candidates[j], _candidates[j - 1]);
-            foreach (var b in _candidates)
+            foreach (var (b, _) in _candidates)
+            {
+                // A binding that takes the keys away stops the search: the key goes on to the nodes' handlers.
+                if (b.Action is null) break;
                 if (Deliver(b.ActionType, b.Action, start))
                 {
                     _pending.Clear();
                     return true;
                 }
+            }
         }
         if (prefix)
         {
@@ -387,18 +473,21 @@ public sealed partial class SignalWindow
         return wasPending && MatchBindings(k);
     }
 
-    int ByPriority(KeyBinding a, KeyBinding b)
+    static int ByPriority((KeyBinding Binding, int Depth) a, (KeyBinding Binding, int Depth) b)
     {
-        int c = ContextDepth(b.Context).CompareTo(ContextDepth(a.Context));
-        return c != 0 ? c : b.Order.CompareTo(a.Order);
+        int c = b.Depth.CompareTo(a.Depth);
+        return c != 0 ? c : b.Binding.Order.CompareTo(a.Binding.Order);
     }
 
-    /// <summary>How deep the binding's context sits on the focus path: -1 for no context, below that if absent.</summary>
-    int ContextDepth(int context)
+    /// <summary>
+    /// How deep the innermost level where the binding's context holds sits on the focus path: -1 for a binding
+    /// with no context, below that when it holds nowhere.
+    /// </summary>
+    int ContextDepth(KeyContextExpr? context)
     {
-        if (context == 0) return -1;
-        foreach (var (c, d) in _contextPath)
-            if (c == context) return d;
+        if (context is null) return -1;
+        for (int level = 0; level < _contextPath.Count; level++)
+            if (context.MatchesAt(_contextPath, level)) return _contextPath[level].Depth;
         return -2;
     }
 }

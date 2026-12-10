@@ -386,7 +386,7 @@ The old loop was replaced before its animation and latency were measured. It use
 ## Time: timers, animation and async work
 
 **The dispatcher.** Each UI thread has a `Dispatcher` (`Dispatcher.Current`). It holds that thread's timers, the work other threads post to it, and the time animations read. The platform loop runs what is due on every pass and sleeps until the next timer, so a timer costs nothing until it fires.
-- **Timers.** `UI.After(delay, action)` and `UI.Every(period, action)` return a `TimerHandle`, and are cancelled when the owner they were made in is disposed: a component's timers end with it. A repeating timer keeps its phase. One that falls behind, through a long frame or a sleeping laptop, runs once and then on its next tick in step, not once for every tick it missed.
+- **Timers.** `UI.After(delay, action)` and `UI.Every(period, action)` return a `TimerHandle`, and are cancelled when the owner they were made in is disposed: a component's timers end with it. An exception in one goes to the error boundary around where it was made. A repeating timer keeps its phase. One that falls behind, through a long frame or a sleeping laptop, runs once and then on its next tick in step, not once for every tick it missed.
 - **Posting.** `dispatcher.Post(action)` and `InvokeAsync(fn)` are safe from any thread and wake the loop. Work posted, and timers made, while due work runs wait for the next pass, so a callback that schedules itself cannot keep the loop in one pass.
 - **Await.** The platform thread's `SynchronizationContext` is its dispatcher's, so code after an `await` in an event handler runs back on the UI thread.
 - **Batching.** A timer or a posted action that sets several signals runs their effects once, as an event handler does.
@@ -399,16 +399,17 @@ The old loop was replaced before its animation and latency were measured. It use
 - **Following a target.** `UI.Tween(() => …, duration)` and `UI.Spring(() => …)` make a value that follows a computation: when what the computation reads changes, the value moves to the new result. Make it once where the component is built, then read it in bindings: `var bg = Tween(() => hovered.Value ? hot : cold, 120 ms); … .Bg(() => bg.Value)`.
 - **Retargeting.** A new target mid-motion starts from where the value is. A curve starts over from there, and a spring keeps its speed.
 - **Types.** It animates `float`, `double`, `Point`, `Size`, `Bounds` and `Rgba`, as up to four floats, with no boxing. Colours move with premultiplied alpha, so a fade in from transparent stays the colour it fades to and does not pass through grey.
-- **Per-frame callbacks.** `UI.EveryFrame(dt => …)` runs at the start of every frame until disposed or until its owner is.
+- **Per-frame callbacks.** `UI.EveryFrame(dt => …)` runs at the start of every frame until disposed or until its owner is. An exception in one goes to the error boundary around where it was made.
 
 **Frames.** A window moves every running animation at the start of `Draw`, in one batch, then draws if anything changed. While any still moves, it asks the host for another frame; once all stop, it goes back to drawing only on change, and the loop sleeps. A colour animation reaches the screen through the restyle path: each frame rewrites the quads whose colour moved, with nothing walked, laid out or sorted. The form demo's button eases to its hover colour this way.
 
-**Resources.** `UI.Resource(() => source, (source, ct) => fetchAsync(…))` loads data asynchronously as signals: `Value`, `Loading`, `Error` and `State` (`Unresolved`, `Pending`, `Ready`, `Refreshing`, `Errored`).
+**Resources.** `UI.Resource(() => source, (source, ct) => fetchAsync(…))` loads data asynchronously as signals: `Value`, `Latest`, `Loading`, `Error` and `State` (`Unresolved`, `Pending`, `Ready`, `Refreshing`, `Errored`).
 - **Reloading.** It loads when made and again whenever the source changes. A `null` source waits.
 - **Overtaken loads.** A newer load cancels the one under way through its token, and a load that was overtaken never lands, even if it finishes.
 - **Threads.** The result is applied on the UI thread, whatever thread the task finished on.
 - **While reloading,** the last value stays. `Refetch()` loads again, and `Mutate(value)` sets the value by hand, for an optimistic update.
 - **Ownership.** Disposing the owner cancels it.
+- **Errors.** `Value` read after a load has failed throws that load's exception, so a binding that shows the value goes to the nearest error boundary, as if it had thrown itself. `Error` and `State` never throw, for code that handles the failure where it is, and `Latest` is the last value loaded, whatever the state.
 
 **What it costs**, measured by `bench timing` on one thread after warm-up (Apple M5 Pro, .NET 10). Animation rows advance a 60 Hz frame of manual time per operation:
 
@@ -571,10 +572,10 @@ Div().ErrorBoundary(
     (error, retry) => Div().Children(Text(error.Message), Button("Retry", retry)))
 ```
 
-- **What it catches.** An exception while the content is built; one from a binding or effect inside it when that runs later; and one from an event handler (click, key, action, drop) on a node inside it. An exception in a memo goes to whatever read it, so it is caught where it is used.
+- **What it catches.** An exception while the content is built; one from a binding or effect inside it when that runs later; one from an event handler (click, key, action, drop) on a node inside it; and one from a timer or frame callback made inside it, which runs later with no node of its own. A failed `Resource` load is caught where its `Value` is read. An exception in a memo goes to whatever read it, so it is caught where it is used.
 - **Nothing leaks.** When the content fails part way through being built, everything it had made is freed: nodes, bindings and owners. The tests count them.
 - **Retrying.** `retry` builds the content again from scratch. An exception in the fallback itself goes to the next boundary out, so a broken fallback cannot loop.
-- **Without one.** An exception with no boundary above it comes out of `Dispatch` or `Draw`, as before.
+- **Without one.** An exception with no boundary above it comes out of `Dispatch` or `Draw`, or out of the dispatcher for a timer, as before.
 
 **State styles.** A node can change its style while it is hovered, pressed, focused, dragged over or disabled:
 
@@ -608,10 +609,40 @@ Div().KeyContext("Editor").OnAction<Save>(_ => document.Save())
 
 - **Actions** are plain classes. A binding holds an instance, which can carry data, and handlers are found by its type.
 - **Keystrokes.** Modifiers are `cmd`, `ctrl`, `alt`, `shift`, and `secondary` (or `mod`) for the platform's main modifier. Keys are letters, digits, punctuation, `f1`–`f12` and named keys; `ctrl--` is Ctrl and minus. A keystroke prints in the platform's own style (⇧⌘P, Ctrl+Shift+P), and `keymap.BindingsFor<Save>()` lists an action's shortcuts for menus and tooltips.
-- **Contexts.** A binding with a context applies only while a node with that `KeyContext` is on the focus path. A binding for a deeper context beats one for a shallower context, or for none, and among equals the newest wins. If the winning binding's action has no handler on the path, the next binding for those keys is tried, so an Escape bound for a dialog falls through to the window's Escape when nothing in the dialog closes it.
+- **Contexts.** `.KeyContext("Editor")` gives a node a name; a node can have several, and values too: `.KeyContext("mode", "insert")`, or `.KeyContext("mode", () => mode.Value)` to follow a signal. A binding's context is an expression over the focus path, and the binding applies only while it holds:
+  - `Editor` holds where a node on the path has that name, and `mode == insert` or `mode != insert` where one has that value;
+  - `!`, `&&`, `||` and parentheses combine them on one node;
+  - `Workspace > Editor` holds where an `Editor` is inside a `Workspace`. It binds looser than `&&`, so `Pane > Editor && mode == insert` is an editor in insert mode inside a pane.
+
+  A binding whose context holds deeper on the path, nearer the focused node, beats one that holds further out or has none, and among equals the newest wins. If the winning binding's action has no handler on the path, the next binding for those keys is tried, so an Escape bound for a dialog falls through to the window's Escape when nothing in the dialog closes it. A malformed expression throws from `Bind`, saying where.
+- **Speed.** Expressions are parsed once, when bound, into a flat list of terms over interned names. A key press checks only the bindings for that key against the path, with nothing allocated: 0.28 µs against 101 bindings with expressions, 0.23 µs with plain names. Matching the keys before the contexts also took the plain case under Native AOT from 0.38 to 0.28 µs.
 - **Sequences.** A keystroke that begins a longer binding waits for the next (`PendingKeystrokes` shows what is waiting). After a second (`SequenceTimeout`) the sequence lapses, and a key that breaks one is tried on its own.
 - **Order.** A focused text field or selectable text takes keys first, so typing never fires a one-letter binding. Then come bindings, then `OnKeyDown` handlers bubbling up, then the window's defaults: Enter and Space click a focused node with a click handler, and Tab moves focus.
 - **From code.** `window.DispatchAction(new Save())` runs an action from a menu or a button by the same path, and `CanDispatch<Save>()` says whether anything would handle it now.
+
+**Keymap files.** Users can rebind keys in a JSON file, which layers over the bindings made in code:
+
+```csharp
+Keymap.Register("file::Save", () => new Save());                                   // names a file may use
+Keymap.Register("editor::GoToLine", (double line) => new GoToLine((int)line));
+using var watch = window.Keymap.Watch("keymap.json", errors => ShowProblems(errors));
+```
+
+```jsonc
+[
+  { "bindings": { "secondary-s": "file::Save" } },
+  {
+    "context": "Editor && mode == normal",
+    "bindings": { "ctrl-g": ["editor::GoToLine", 1], "secondary-s": null },   // null: no binding here
+  }
+]
+```
+
+- **Actions** are named app-wide with `Keymap.Register`, taking nothing, a string, a number, or true or false; the file gives the argument as `["name", argument]`.
+- **Layering.** A file's bindings count as newer than those made before it loads, so they win among equals. `null` takes the keys away where its section applies, so they go on to `OnKeyDown`. Loading again replaces what the last load bound and leaves the code's bindings alone.
+- **Mistakes.** `Load(json)` returns each problem as a `KeymapError` with its line and column: an unknown action, a wrong argument, a bad keystroke or context. Only the binding or section at fault is left out. A file that is not JSON at all changes nothing, so a half-saved edit keeps the keys working.
+- **Watching.** `Watch(path)` loads now and again when the file changes, on the UI thread, once for each burst of writes an editor makes when saving.
+- **No reflection.** The file is read with `Utf8JsonReader`, with comments and trailing commas allowed, so it works under Native AOT.
 
 **Drag and drop.**
 
@@ -653,7 +684,8 @@ UI.ProvideTheme(() => Theme.Dark, () => Sidebar())           // a dark sidebar i
 | a binding throws: show the fallback, then retry | 3.5–3.6 | 392 B | two frames and an exception |
 | frame: the pointer moves to the next of 40 buttons with a hover style | 0.15–0.16 | 0 B | two quads restyled, no repaint; 0.11 µs with `HoverBg` |
 | frame: as above, the hover style padding the button | 2.3–2.4 | 0 B | layout and repaint |
-| a key press matched against 101 bindings, handled 11 nodes up | 0.23 | 0 B | no frame |
+| a key press matched against 101 bindings, handled 11 nodes up | 0.22–0.24 | 0 B | no frame |
+| the same with context expressions, five contexts on the path | 0.28–0.29 | 0 B | no frame |
 | frame: a card dragged with a preview over 30 drop targets | 2.3–2.5 | 0 B | a repaint: the preview moves |
 | frame: light ↔ dark under 1,000 rows binding a background token | 40–41 | 0 B | backgrounds restyle in place |
 | frame: as above, the rows also binding a text colour | 68–69 | 0 B | nothing under the rows draws text, so nothing repaints |
@@ -706,7 +738,7 @@ public void A_card_dragged_by_role_lands_in_the_next_column() => TestWindow.Run(
 });
 ```
 
-- **`TestWindow.Run`** runs the test on a fresh thread of its own, on manual time, so tests start from an empty store and run in parallel. Given a function, it returns what the test returns: plain values, since nodes and signals belong to the test's thread.
+- **`TestWindow.Run`** runs the test on a fresh thread of its own, on manual time, so tests start from an empty store and run in parallel. A text system serves one thread at a time, so each window borrows one from a pool and gives it back when it closes. Given a function, it returns what the test returns: plain values, since nodes and signals belong to the test's thread.
 - **Finding.** `Get` (exactly one, else an error listing what is there), `Query` (one or none), `QueryAll`, `GetByText`, scoped to any node with the same calls. A role and a name, exact or by substring.
 - **Input.** `Hover`, `Click` (with a button, modifiers and a count), `DoubleClick`, `Press`/`Release`, `Drag` in steps, `Wheel`, `DropFile`, `Key` with keystroke text as keymaps take it (`"secondary-k secondary-t"` is a sequence), `Type` (one text event per character), `Tab`. Each draws a frame afterwards, as the loop would.
 - **Targets** are accessible nodes, framework nodes or points.
@@ -725,7 +757,9 @@ It draws straight into the window's scene, after overlays and the drag preview, 
 - **When it runs.** One timer, re-armed by activity rather than made anew: `Draw`, `Dispatch` and closing a window note the time, and the timer, when it fires, either sleeps again until the quiet period ends or trims. It trims after the dispatcher's batch has finished, never inside an effect or a build.
 - **Watching.** `IdleTrim.Count` and the `IdleTrim.Trimmed` event (bytes before and after) report it. `IdleTrim.Delay = Timeout.InfiniteTimeSpan` turns it off.
 
-**Continuous integration.** `.github/workflows/ci.yml` builds and tests on macOS, Linux and Windows, on .NET 10 and .NET 11, and publishes the demo with Native AOT on each, failing on any trim or AOT warning outside Silk.NET's. Each OS restores only its own HarfBuzz native library; `-p:IodineAllNatives=true` restores all three, as a build for other machines needs. GPU tests skip without an adapter, and Linux gets Mesa's software Vulkan so they run there. The accessibility adapter's tests skip on Linux, where its library isn't shipped yet. Pixel `verify` and the windowed smoke run need a real GPU and stay local steps. The workflow has not yet run: Linux and Windows have never built this code.
+**Continuous integration.** `.github/workflows/ci.yml` builds and tests on macOS, Linux and Windows, on .NET 10 and .NET 11, and publishes the demo with Native AOT on each, failing unless the warnings are exactly the six from Silk.NET's native library loader. Each OS restores only its own HarfBuzz native library; `-p:IodineAllNatives=true` restores all three, as a build for other machines needs. GPU tests skip without an adapter, and Linux gets Mesa's software Vulkan so they run there. The accessibility adapter's tests skip on Linux, where its library isn't shipped yet. Pixel `verify` and the windowed smoke run need a real GPU and stay local steps. Tests run through the xunit executable, which prints each test's start and finish, so a crashed test process names the tests that never finished.
+
+The first run built everything on all three. macOS passed. On Linux, Chinese text found no fallback font (the runner had none installed), one width differed from a fresh shaping by rounding, and wgpu's library did not load, so the GPU tests skipped. On Windows the test process crashed partway through. The workflow now installs a CJK font and prints the library loader's own error.
 
 **What it costs**, measured by `bench tools` on one thread after warm-up (Apple M5 Pro, .NET 10), on a host with no GPU:
 
@@ -756,6 +790,8 @@ It draws straight into the window's scene, after overlays and the drag preview, 
 - `.Leading(1.5f)` (line height as a multiple of the size)
 - `.TextAlign(…)`, `.TextCenter()`, `.TextEnd()`
 - `.NoWrap()`, `.LineClamp(n)` (n lines, then "…"), `.Truncate()` (one line ending in "…")
+
+A change to a box's size, line height, family, weight, italics, wrapping or line clamp, set directly, bound or from a state style, shapes and measures the texts under it again. Colour and alignment are applied when painting, so changing them reshapes nothing.
 
 **Shaping.** HarfBuzz 15, called through `LibraryImport`; its calls are blittable, so Native AOT needs nothing generated at run time.
 - **Words.** Text is cut into words at line-break opportunities and wherever the font, script or direction changes. Each word is shaped once, at the font's design size, and cached by its characters, font, script and direction. A paragraph of known words costs a hash lookup and a copy per word.
@@ -818,7 +854,7 @@ dotnet test tests/Iodine.Tests -c Release
 ```
 
 - **Zero-allocation gate.** Mounts the signals table (1,000 rows) and the 100×100 grid, warms up, then drives 240 frames of each interaction and fails if a single byte is allocated:
-  - The interactions: an idle frame, hover, click to select, select, scroll, changing the counter text, relabelling ten rows back and forth between short and long labels, re-wrapping a paragraph as its box changes width, drag-selecting selectable text, recolouring 1 cell, 1% of cells or every cell, and in a text field whose line scrolls, typing and erasing, word and character caret moves with selection, drag-selecting and a blinking caret. A hundred rows whose backgrounds tween and whose widths spring, a repeating timer that rewrites a counter text, and a frame callback that does. In a text area of several wrapped paragraphs: typing and erasing mid-paragraph, undo and redo, an input method composing then committing, line moves with and without selection, and wheel scrolling. And drawing: a hundred cards fading through their layers, twenty boxes turning, a list scrolled precisely while its scrollbar fades, one eased by wheel notches, one dragged and flung, a grid of round avatars, and a grid of SVG icons. And layout: a virtual list of 100,000 rows scrolled (with uniform and with mixed heights), a grid relaid out at a new width, and a wrapping row likewise. And services: the pointer sweeping forty buttons with hover and press styles, key bindings (one in a context and a two-key sequence) dispatching an action, a card dragged with a preview over drop targets that restyle, the theme switching under a hundred token-bound rows, a focused button clicked by Enter and pressed and released by Space, and a provided theme switching under rows with a hovered state style reading it, a text field and a virtual list.
+  - The interactions: an idle frame, hover, click to select, select, scroll, changing the counter text, relabelling ten rows back and forth between short and long labels, re-wrapping a paragraph as its box changes width, drag-selecting selectable text, recolouring 1 cell, 1% of cells or every cell, and in a text field whose line scrolls, typing and erasing, word and character caret moves with selection, drag-selecting and a blinking caret. A hundred rows whose backgrounds tween and whose widths spring, a repeating timer that rewrites a counter text, and a frame callback that does. In a text area of several wrapped paragraphs: typing and erasing mid-paragraph, undo and redo, an input method composing then committing, line moves with and without selection, and wheel scrolling. And drawing: a hundred cards fading through their layers, twenty boxes turning, a list scrolled precisely while its scrollbar fades, one eased by wheel notches, one dragged and flung, a grid of round avatars, and a grid of SVG icons. And layout: a virtual list of 100,000 rows scrolled (with uniform and with mixed heights), a grid relaid out at a new width, and a wrapping row likewise. And services: the pointer sweeping forty buttons with hover and press styles, key bindings (one in a context, a two-key sequence, and one whose context expression reads a bound value that changes) dispatching an action, a card dragged with a preview over drop targets that restyle, the theme switching under a hundred token-bound rows, a focused button clicked by Enter and pressed and released by Space, and a provided theme switching under rows with a hovered state style reading it, a text field and a virtual list.
   - It runs twice, once on a CPU-only host and once rendering on the GPU.
   - With a screen reader reading the 1,000-row table, bringing the kept tree up to date (and the adapter's write, where AccessKit's library is shipped) after a frame that selects a row, hovers, scrolls or swaps two rows. Only the update is measured, on the CPU-only host.
   - Warm-up lasts at least 120 frames and at least 400 ms. Restyle frames take microseconds, and 120 of them used to finish before tiered compilation had started counting calls (it waits for 100 ms without new tier-0 code). The later move to optimized code allocated about 4.6 KB once inside the measured frames. With tiering off, or that delay set to 0, the bytes did not appear; Native AOT has no JIT at all.
@@ -842,7 +878,7 @@ dotnet test tests/Iodine.Tests -c Release
   - a node that gains a click handler while on screen can be clicked (the test fails without the repaint that gives it a hitbox), and a row removed before the next frame cannot;
   - two windows on one thread keep their restyles apart;
   - a restyle frame uploads one quad's 96 bytes, and a repaint uploads the whole scene.
-- **Text.** The arena sizes runs in two classes per power of two, none more than a third empty, hands a freed run to the next text of its size, keeps runs in place as it grows and starts over once empty. A text node measures exactly as wide as a freshly shaped line through a series of changes, including kerning, a surrogate pair, empty text and runs reused at a smaller length (the test fails if a reused run keeps its old shaping). Formatted values land in the node as text. A builder text follows its signals, and a re-run that writes the same characters leaves layout clean (the test fails without the compare). Two builder texts written one inside the other both come out right, and so do two lists of one item type when one's map function reorders the other.
+- **Text.** The arena sizes runs in two classes per power of two, none more than a third empty, hands a freed run to the next text of its size, keeps runs in place as it grows and starts over once empty. A text node measures as wide as a freshly shaped line, to rounding, through a series of changes, including kerning, a surrogate pair, empty text and runs reused at a smaller length (the test fails if a reused run keeps its old shaping). A text shapes and measures again when a box above it changes its font, by a hover style or directly, and when it was moved under another box while detached (the test fails without the fix). Formatted values land in the node as text. A builder text follows its signals, and a re-run that writes the same characters leaves layout clean (the test fails without the compare). Two builder texts written one inside the other both come out right, and so do two lists of one item type when one's map function reorders the other.
 - **Layout tree slots.** Freed slots are reused lowest first, an emptied tree starts again from slot 1 with old ids still stale, and the free map stays in step as the arrays grow.
 - **Trimming.** Each test runs on a thread of its own, so it starts from an empty store and graph.
   - Closing a 10,000-row window keeps every array; `UI.TrimExcess()` then brings the thread back to no more than a fresh one holds, and a new window grows again from there.
@@ -870,7 +906,7 @@ dotnet test tests/Iodine.Tests -c Release
   - **Easing.** Curves match CSS (`ease` at half time is 0.802), rise monotonically, and an overshooting curve passes 1.
   - **Animated values.** A curve retargeted mid-way starts from where it is and ends exactly on its target; colours fade through premultiplied alpha; a firm spring settles without overshooting, a wobbly one overshoots, and a retargeted spring keeps its speed.
   - **Frames.** A tweened background restyles each frame with no repaint, asks for frames while it moves, then lets the window sleep; a frame callback runs every frame with the time between, and stops with its owner.
-  - **Resources.** Loading, following the source, keeping the last value while refreshing, dropping overtaken loads (with their token cancelled), errors, refetch, mutate, a null source, cancelling with the owner, and results that are ready at once.
+  - **Resources.** Loading, following the source, keeping the last value while refreshing, dropping overtaken loads (with their token cancelled), errors (`Value` throws, `Latest` keeps the last value), refetch, mutate, a null source, cancelling with the owner, and results that are ready at once.
 - **Text input.**
   - **Undo.** A run of typing with corrections is one step; a caret move starts a new one and undo puts the caret back; undo reselects replaced text; runs of erasing join; cut and paste are steps of their own; setting the text from outside clears the history; the history keeps its newest steps, and one edit larger than the cap alone.
   - **Input methods.** The text in progress shows in place but is not the text, the bound signal hears nothing, the input method's keys stay its own, and the result commits as one undo step; composing replaces the selection; an empty composition cancels; losing focus keeps it; it is drawn underlined.
@@ -893,9 +929,9 @@ dotnet test tests/Iodine.Tests -c Release
 - **Virtual lists.** A list of 100,000 makes 25 rows; scrolling reuses rows and keeps those still in view; a click reaches the row under the pointer; rows taller than assumed keep the top row still; mixed heights stack; `ScrollToIndex` with each alignment, and gliding; a shorter list pulls the view back, and an empty one has no rows; new items rebind in place; rows are built with their item already set; closing the window frees every row, spare ones included.
 - **Services.** Each on a thread of its own.
   - **Context.** The nearest provided value, and the default with none; a value reached from a `Show` branch, a `For` row and a binding that runs later.
-  - **Error boundaries.** A build that throws shows the fallback and frees everything it made; a binding that throws later, then retry; a click handler that throws; with no boundary the exception comes out; a fallback that throws goes to the boundary outside.
+  - **Error boundaries.** A build that throws shows the fallback and frees everything it made; a binding that throws later, then retry; a click handler that throws; a timer and a frame callback that throw; a failed load read through `Value`, while one read through `State` stays where it is; with no boundary the exception comes out; a fallback that throws goes to the boundary outside.
   - **State styles.** Hover and press restyle and relayout; a hover restyle keeps its quad; a bound background is the base a hover style overrides; focus from the keyboard is visible and from a click is not, and `FocusWithin` holds for ancestors; a disabled node takes no events, loses focus and is skipped by Tab.
-  - **Actions.** A binding dispatches to the nearest handler on the focus path, a binding's context must be on the path, `DispatchAction` from code; a nearer context's binding with no handler lets the next binding try; a sequence waits for its second key and lapses after a second; keystrokes parse and print.
+  - **Actions.** A binding dispatches to the nearest handler on the focus path, a binding's context must be on the path, `DispatchAction` from code; a nearer context's binding with no handler lets the next binding try; a sequence waits for its second key and lapses after a second; keystrokes parse and print. Context expressions with names, bound values, `!`, `&&`, `||` and `>`, the deepest match winning, one written the wrong way round never matching, and parse errors. A keymap file binding actions with arguments, taking keys away, reporting each mistake with its line and column, keeping what it bound when the next load is not JSON, and giving the code's bindings back when emptied; a watched file loading again when it changes.
   - **Drag and drop.** A drag starts only past the slop, marks the target that takes it as `DragOver` (not one whose filter refuses), drops its payload there and fires no click; Escape cancels and frees the preview; a system file drop reaches the node under it; closing the window frees everything.
   - **Themes.** Tokens follow the OS mode and the chosen mode; a provided theme wins in its subtree; a hover style reading a token follows a switch; a new light theme rebinds at once; a state style reads the theme provided to its node, `Themes.Current` included, and follows it while hovered; a text field takes its colours from the app's or a provided theme and follows them, its focus border too, keeping colours it was given and a background the app set; token, colour and hidden bindings on a `VirtualList`.
 - **Accessibility and the testing package.** Each on a thread of its own, through `TestWindow`.
@@ -1311,7 +1347,6 @@ This is a prototype.
   - **Line height** comes from the primary font, so a line of taller fallback glyphs is not made taller.
   - **Selection.** A selection across a direction change highlights one span per line, from its leftmost to its rightmost edge.
   - **Antialiasing.** No LCD sub-pixel antialiasing.
-  - **Changing styles.** Changing an ancestor's text style after a text is shaped does not reshape it.
 - **Text input:**
   - **Rich text.** Plain text only: one style per field or area.
   - **Input methods.** A real input method has not been tried by hand, only through composition events. The caret's affinity is not kept through the input method's own cursor moves.
@@ -1321,8 +1356,7 @@ This is a prototype.
 - **Focus:** there is no built-in focus ring: an app draws its own with `.FocusVisible(…)`, as the services page does.
 - **Services:**
   - **State styles** set style properties only: not opacity or transforms, which are node effects. Their functions are not bindings (see above): a signal one reads does not restyle the node, though a theme switch, the app's or a provided one, works them out again.
-  - **Error boundaries** do not catch exceptions in timers, frame callbacks or `Resource` loaders, which have no node; those come out of the dispatcher as before.
-  - **Key contexts** are single names, with no expressions such as "Editor && !Vim". The keymap is one per window, set by the app; there is no loading from a file.
+  - **Keymaps** are one per window, set by the app. A keymap file can only name actions registered in code.
   - **Drag and drop** works within one window. A drag from the system is seen only when it drops: there is no `DragOver` while a file is held over the window, and no dragging out to other apps.
 - **Timing:**
   - **Frame time.** Animations read the time `Draw` starts, not the display's predicted present time, so motion can show up to a frame of jitter when frames are uneven.
@@ -1348,6 +1382,6 @@ This is a prototype.
   - **A scroll container reads as a plain group** until it is first scrolled: the store marks a node as one only when it keeps a scroll offset for it.
   - **Text** is named per node, not exposed as text runs a screen reader can move a caret through character by character.
 - **Inspector:** read-only: it shows a node's style but cannot edit it, and it shows no reactive graph (which bindings a node has, what they read).
-- **Platform:** every window runs on one thread (on macOS, the main thread). Only macOS has run: the Windows (HWND) and Linux (X11, Wayland) surface paths are written but untried. A CI workflow builds and tests on all three, but has not yet run. Live resize, a real input method and trackpad scrolling haven't been tried by hand. Per SDL's source, trackpad deltas arrive at the scale GLFW used, so scrolling should feel unchanged. Keys are named by position (`Key.Z` is the key there on a US layout), as before, so shortcuts on other layouts follow position, not label.
+- **Platform:** every window runs on one thread (on macOS, the main thread). Only macOS has run: the Windows (HWND) and Linux (X11, Wayland) surface paths are written but untried. A CI workflow builds and tests on all three: tests pass on macOS, and on Linux and Windows are being fixed (see [Continuous integration](#tools-accessibility-testing-the-inspector-and-idle-memory)). Live resize, a real input method and trackpad scrolling haven't been tried by hand. Per SDL's source, trackpad deltas arrive at the scale GLFW used, so scrolling should feel unchanged. Keys are named by position (`Key.Z` is the key there on a US layout), as before, so shortcuts on other layouts follow position, not label.
 - **Memory:** the signals store's arrays shrink when the app calls `UI.TrimExcess()` or the thread has been idle for a while, and only down to the highest live slot. A small window still open after a large one closes can hold more than it needs: graph records and text runs are reused last-freed-first, so its records sit in high slots. In the idle-trim test, a small window kept 4.1 MB of a 27.5 MB thread.
 - **Testing:** benchmarked only on macOS/Metal. Unit tests cover the signals model; the GPUI model is checked end to end by `verify`.

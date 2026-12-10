@@ -276,7 +276,7 @@ public sealed partial class SignalWindow
             if ((flags & UiFlags.DropTarget) != 0) handlers.Add("drop target");
             if (_store.ActionsOf(id) is { } actions)
             {
-                if (actions.Context != 0) handlers.Add($"key context {KeyContexts.Name(actions.Context)}");
+                if (actions.HasContext) handlers.Add($"key context {actions.Describe()}");
                 if (actions.Handlers.Count > 0) handlers.Add($"{actions.Handlers.Count} action{(actions.Handlers.Count == 1 ? "" : "s")}");
             }
             if ((flags & UiFlags.StateStyled) != 0) handlers.Add("state styles");

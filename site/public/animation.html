@@ -68,7 +68,7 @@
 
 <h2 id="timers">Timers<a class="anchor" href="#timers"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
-<p><code>Every</code> runs an action at a fixed period, and <code>After</code> runs one once, after a delay. Both belong to the owner they are made in, like an effect: a component's timers end when the component's nodes are freed.</p>
+<p><code>Every</code> runs an action at a fixed period, and <code>After</code> runs one once, after a delay. Both belong to the owner they are made in, like an effect: a component's timers end when the component's nodes are freed. An exception in a timer goes to the <a href="services.html#error-boundaries">error boundary</a> around where it was made.</p>
 
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> now = <span class="f">Signal</span>(<span class="t">DateTime</span>.<span class="m">Now</span>);
 <span class="c">// Ends when this component's owner does.</span>
@@ -176,7 +176,7 @@ scale.<span class="f">AnimateTo</span>(<span class="n">1.2f</span>, <span class=
 
 <p>A window moves every running animation at the start of its frame, in one batch, then draws. While any still moves, it asks for another frame, paced to the display; once all have stopped, it draws only on change again.</p>
 
-<p>For motion that is not a value moving to a target, <code>EveryFrame</code> runs a function at the start of every frame with the time since the last, until its owner goes:</p>
+<p>For motion that is not a value moving to a target, <code>EveryFrame</code> runs a function at the start of every frame with the time since the last, until its owner goes. An exception in it goes to the error boundary around where it was made:</p>
 
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> angle = <span class="f">Signal</span>(<span class="n">0f</span>);
 <span class="c">// Runs at the start of every frame, until its owner goes.</span>
@@ -208,7 +208,8 @@ scale.<span class="f">AnimateTo</span>(<span class="n">1.2f</span>, <span class=
     <span class="f">Text</span>(<span class="s">"Reload"</span>).<span class="f">OnClick</span>(_ =&gt; user.<span class="f">Refetch</span>()));</code></pre></div>
 
 <ul>
-  <li><strong>States.</strong> <code>Unresolved</code> while the source is null, <code>Pending</code> during the first load, <code>Ready</code>, <code>Refreshing</code> while a later load runs (the last value stays), and <code>Errored</code>. <code>Value</code>, <code>Loading</code> and <code>Error</code> are tracked too.</li>
+  <li><strong>States.</strong> <code>Unresolved</code> while the source is null, <code>Pending</code> during the first load, <code>Ready</code>, <code>Refreshing</code> while a later load runs (the last value stays), and <code>Errored</code>. <code>Value</code>, <code>Latest</code>, <code>Loading</code> and <code>Error</code> are tracked too.</li>
+  <li><strong>Errors.</strong> <code>Value</code> read after a load has failed throws that load's exception, so a binding that shows the value goes to the nearest <a href="services.html#error-boundaries">error boundary</a>. <code>State</code> and <code>Error</code> never throw, for code that handles the failure where it is, and <code>Latest</code> is the last value loaded, whatever the state.</li>
   <li><strong>Overtaken loads.</strong> A newer load cancels the one under way through its token, and a load that was overtaken never lands, even if it finishes.</li>
   <li><strong>Threads.</strong> The loader may finish on any thread. The result is applied on the UI thread.</li>
   <li><strong>Lifetime.</strong> Freeing the resource's owner cancels any load in progress.</li>
@@ -218,7 +219,7 @@ scale.<span class="f">AnimateTo</span>(<span class="n">1.2f</span>, <span class=
 
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp">user.<span class="f">Mutate</span>(user.<span class="m">Value</span>! <span class="k">with</span> { <span class="m">Name</span> = <span class="s">"Ada Lovelace"</span> });   <span class="c">// show it now; the next load replaces it</span></code></pre></div>
 
-<p>There is no boundary that waits for several resources at once; read <code>Loading</code> or <code>State</code> where it matters. An exception in a loader is not caught by an <a href="services.html#error-boundaries">error boundary</a>: it becomes the resource's <code>Error</code>.</p>
+<p>There is no boundary that waits for several resources at once; read <code>Loading</code> or <code>State</code> where it matters. An exception in a loader becomes the resource's <code>Error</code>, and reaches a boundary only through <code>Value</code>.</p>
     </article>
     <nav class="pager" aria-label="Previous and next page">
       <a class="prev" href="drawing.html" rel="prev"><span class="pager-label">Previous</span><span class="pager-title">Drawing</span></a>

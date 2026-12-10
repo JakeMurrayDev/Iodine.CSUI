@@ -58,7 +58,7 @@
 <snippet name="test"/>
 
 <ul>
-  <li><code>TestWindow.Run</code> runs the test on a fresh thread of its own, with a clock that moves only when told, so each test starts from an empty store and tests can run in parallel. Given a function, it returns what the test returns. Return plain values: nodes and signals belong to the test's thread.</li>
+  <li><code>TestWindow.Run</code> runs the test on a fresh thread of its own, with a clock that moves only when told, so each test starts from an empty store and tests can run in parallel. Given a function, it returns what the test returns. Return plain values: nodes and signals belong to the test's thread. A text system serves one thread at a time, so each window borrows one from a pool and gives it back when it closes.</li>
   <li><code>new TestWindow(…)</code> mounts the function's tree, as <code>SignalWindow.Mount</code> does.</li>
   <li><code>Get</code> finds exactly one node by role and name, and fails with a list of what is there otherwise. <code>Query</code> finds one or none, <code>QueryAll</code> all of them, and <code>GetByText</code> finds by name alone.</li>
 </ul>

@@ -190,6 +190,7 @@ public sealed partial class SignalWindow : IDisposable
         var vp = _host.LogicalSize;
         // Nodes whose states or base style changed get their style now, so layout and paint see it.
         if (_store.StatesQueued) _store.ResolveStates();
+        _store.FlushTextWrites();
         if (!Changed) return false;
         var tree = _store.Tree;
         _store.Text = _host.Text;
@@ -205,6 +206,7 @@ public sealed partial class SignalWindow : IDisposable
             if (NeedsLayout || vp != _lastViewport)
             {
                 if (vp != _lastViewport) tree.MarkDirty(_root.Id);
+                _store.FlushTextWrites();
                 FlexLayout.Compute(tree, _root.Id, vp);
                 // Virtual lists learn their rows' real heights from layout; where those differ from what
                 // was assumed, the lists move their rows (and maybe make more) and are laid out again.
@@ -212,6 +214,7 @@ public sealed partial class SignalWindow : IDisposable
                 {
                     _store.BeginTextPass();
                     UpdateVirtualLists(vp);
+                    _store.FlushTextWrites();
                     FlexLayout.Compute(tree, _root.Id, vp);
                 }
                 _lastViewport = vp;
@@ -226,6 +229,7 @@ public sealed partial class SignalWindow : IDisposable
                 {
                     // Hover restyled a node with state styles: one that moves things is laid out now.
                     _store.ResolveStates();
+                    _store.FlushTextWrites();
                     if (NeedsLayout) FlexLayout.Compute(tree, _root.Id, vp);
                 }
                 repaint = NeedsRepaint || NeedsLayout;

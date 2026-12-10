@@ -590,8 +590,51 @@ internal sealed partial class UiStore : ILeafMeasure
         int id = Check(n);
         if ((Ui[id].Flags & UiFlags.StateStyled) != 0) return ref BaseStyle(id);
         ref var style = ref Tree.MutableStyle(id);
+        // The write comes after this returns, so remember what shaping read before it and compare before layout.
+        // A node being built (no parent, no children, not text) has nothing shaped below it yet.
+        if (Tree.Parent(id) != 0 || Tree.FirstChild(id) != 0 || (Ui[id].Flags & UiFlags.Text) != 0)
+            _textWrites.Add((id, Tree.Generation(id), style.ShapeKey));
         Tree.MarkDirty(id);
         return ref style;
+    }
+
+    // Style writes that may have changed what text below them is shaped with: node, generation, and its key before.
+    readonly List<(int Id, int Gen, TextShapeKey Was)> _textWrites = new(16);
+
+    /// <summary>Shape and measure again the text below every node whose write changed what shaping reads (before layout).</summary>
+    internal void FlushTextWrites()
+    {
+        if (_textWrites.Count == 0) return;
+        for (int i = 0; i < _textWrites.Count; i++)
+        {
+            var (id, gen, was) = _textWrites[i];
+            if (Tree.IsLive(id, gen) && Tree.StyleOf(id).ShapeKey != was) ReshapeBelow(id);
+        }
+        _textWrites.Clear();
+    }
+
+    /// <summary>Drop the glyphs and lines of every shaped text node in <paramref name="top"/>'s subtree, and mark it for layout.</summary>
+    internal void ReshapeBelow(int top)
+    {
+        for (int n = top; ;)
+        {
+            if ((Ui[n].Flags & UiFlags.Text) != 0)
+            {
+                ref var run = ref Runs[Tree.Payload(n)];
+                if (run.GlyphCount >= 0)
+                {
+                    run.GlyphCount = -1;   // shape afresh, in the glyph slot it holds if the glyphs still fit
+                    run.Edited = false;
+                    run.LineCount = 0;
+                    Tree.MarkDirty(n);
+                }
+            }
+            int c = Tree.FirstChild(n);
+            if (c != 0) { n = c; continue; }
+            while (n != top && Tree.NextSibling(n) == 0) n = Tree.Parent(n);
+            if (n == top) return;
+            n = Tree.NextSibling(n);
+        }
     }
 
     /// <summary>Deduplicate a finished node's style (called when it is attached).</summary>

@@ -207,20 +207,25 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             {
                 int count = 0;
                 Node field = default;
-                var window = SignalWindow.Mount(host, () => U().SizeFull().OnAction<Next>(_ => count++).Child(
-                    U().KeyContext("List").Child(field = U().W(100).H(40).Focusable())));
-                window.Keymap = new Keymap().Bind("down", new Next(), "List").Bind("secondary-k down", new Next());
+                var mode = Iodine.Signals.UI.Signal("normal");
+                var window = SignalWindow.Mount(host, () => U().SizeFull().KeyContext("Workspace").OnAction<Next>(_ => count++).Child(
+                    U().KeyContext("List").KeyContext("mode", () => mode.Value).Child(field = U().W(100).H(40).Focusable())));
+                window.Keymap = new Keymap().Bind("down", new Next(), "List").Bind("secondary-k down", new Next())
+                    .Bind("up", new Next(), "Workspace > List && (mode == normal || mode == visual) && !Editor");
                 app = window;
                 window.Draw();
                 field.Focus();
                 window.Dispatch(new KeyDownEvent(Key.Down));
                 window.Dispatch(new KeyDownEvent(Key.K, ModifierKeys.Primary));
                 window.Dispatch(new KeyDownEvent(Key.Down));
-                Assert.Equal(2, count);   // the binding in the List context, then the sequence
+                window.Dispatch(new KeyDownEvent(Key.Up));
+                Assert.Equal(3, count);   // the binding in the List context, the sequence, then the expression
                 return i =>
                 {
                     if (i % 3 == 0) window.Dispatch(new KeyDownEvent(Key.K, ModifierKeys.Primary));
+                    if (i % 4 == 0) mode.Value = i % 8 == 0 ? "visual" : "normal";   // a bound context value
                     window.Dispatch(new KeyDownEvent(Key.Down));
+                    window.Dispatch(new KeyDownEvent(Key.Up));
                     window.Draw();
                 };
             }

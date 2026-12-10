@@ -89,7 +89,7 @@
 
 <h3 id="styling-text">Styling text<a class="anchor" href="#styling-text"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
 
-<p>Text styles are inherited. Set them on a box and every text inside takes them, unless something nearer sets its own.</p>
+<p>Text styles are inherited. Set them on a box and every text inside takes them, unless something nearer sets its own. Changing a box's size, line height, font, weight, italics, wrapping or line clamp later, directly, through a binding or from a state style, shapes and measures the texts inside again; colour and alignment are applied when painting and reshape nothing.</p>
 
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">Div</span>().<span class="f">TextSm</span>().<span class="f">TextColor</span>(<span class="t">Muted</span>).<span class="f">Children</span>(            <span class="c">// set here, inherited below</span>
     <span class="f">Text</span>(<span class="s">"Release notes"</span>).<span class="f">TextXl</span>().<span class="f">Bold</span>(),                  <span class="c">// its own size and weight win</span>
@@ -228,7 +228,7 @@
 <ul>
   <li><strong>Keystrokes</strong> name modifiers <code>cmd</code>, <code>ctrl</code>, <code>alt</code> and <code>shift</code>, and <code>secondary</code> for the platform's main modifier: <kbd>⌘</kbd> on macOS, <kbd>Ctrl</kbd> elsewhere. Keys are letters, digits, punctuation, <code>f1</code> to <code>f12</code> and names such as <code>enter</code> and <code>escape</code>.</li>
   <li><strong>Sequences</strong> are keystrokes separated by spaces. After the first, the keymap waits up to a second for the next.</li>
-  <li><strong>Contexts.</strong> A binding with a context applies only while focus is inside a node with that <code>KeyContext</code>. A binding for a context nearer the focus wins over one further out, which wins over one with no context. If the winning binding's action has no handler on the focus path, the next binding for those keys is tried.</li>
+  <li><strong>Contexts.</strong> A binding with a context applies only while its context holds on the path from the focused node to the root (below). A binding whose context holds nearer the focus wins over one that holds further out, which wins over one with no context; among equals, the newest wins. If the winning binding's action has no handler on the focus path, the next binding for those keys is tried.</li>
   <li><strong>Order.</strong> A focused field takes its keys first, so typing never fires a one-letter binding. Then come bindings, then <code>OnKeyDown</code> handlers, then the window's defaults: <kbd>Enter</kbd> and <kbd>Space</kbd> on a clickable node, and <kbd>Tab</kbd>.</li>
 </ul>
 
@@ -239,7 +239,55 @@
 <span class="k">foreach</span> (<span class="k">var</span> binding <span class="k">in</span> window.<span class="m">Keymap</span>.<span class="f">BindingsFor</span>&lt;<span class="t">Save</span>&gt;())
     <span class="t">Console</span>.<span class="f">WriteLine</span>(binding);   <span class="c">// "⌘S", or "Ctrl+S" elsewhere</span></code></pre></div>
 
-<p>The keymap is one per window, set by the app. Contexts are single names; there are no expressions combining them.</p>
+<h3 id="context-expressions">Context expressions<a class="anchor" href="#context-expressions"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p>A node can carry several context names, and values: a fixed one, or one that follows a signal.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">Div</span>().<span class="f">KeyContext</span>(<span class="s">"Workspace"</span>).<span class="f">Child</span>(
+    <span class="f">Div</span>().<span class="f">KeyContext</span>(<span class="s">"Editor"</span>).<span class="f">KeyContext</span>(<span class="s">"mode"</span>, () =&gt; mode.<span class="m">Value</span>).<span class="f">Child</span>(field));</code></pre></div>
+
+<p>A binding's context is an expression over those:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp">window.<span class="m">Keymap</span> = <span class="k">new</span> <span class="t">Keymap</span>()
+    .<span class="f">Bind</span>(<span class="s">"i"</span>, <span class="k">new</span> <span class="t">StartInsert</span>(), <span class="s">"Editor &amp;&amp; mode == normal"</span>)
+    .<span class="f">Bind</span>(<span class="s">"escape"</span>, <span class="k">new</span> <span class="t">StopInsert</span>(), <span class="s">"Editor &amp;&amp; mode != normal"</span>)
+    .<span class="f">Bind</span>(<span class="s">"ctrl-g"</span>, <span class="k">new</span> <span class="t">GoToLine</span>(<span class="n">1</span>), <span class="s">"Workspace &gt; Editor &amp;&amp; !ReadOnly"</span>);</code></pre></div>
+
+<ul>
+  <li><code>Editor</code> holds where a node on the path has that name; <code>mode == normal</code> and <code>mode != normal</code> where one has that value, or has none.</li>
+  <li><code>!</code>, <code>&amp;&amp;</code>, <code>||</code> and parentheses combine them on one node.</li>
+  <li><code>Workspace &gt; Editor</code> holds where an <code>Editor</code> is inside a <code>Workspace</code>, at any depth. It binds looser than <code>&amp;&amp;</code>: <code>Workspace &gt; Editor &amp;&amp; !ReadOnly</code> is a writable editor inside a workspace.</li>
+  <li>Expressions are parsed once, when bound, so a key press tests a short list of interned names against the path, with nothing allocated. A malformed one throws from <code>Bind</code>, saying where.</li>
+</ul>
+
+<h3 id="keymap-files">Keymap files<a class="anchor" href="#keymap-files"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p>Users can rebind keys in a JSON file that layers over the app's bindings. The app names the actions a file may use, and watches the file:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="t">Keymap</span>.<span class="f">Register</span>(<span class="s">"file::Save"</span>, () =&gt; <span class="k">new</span> <span class="t">Save</span>());
+<span class="t">Keymap</span>.<span class="f">Register</span>(<span class="s">"editor::GoToLine"</span>, (<span class="k">double</span> line) =&gt; <span class="k">new</span> <span class="t">GoToLine</span>((<span class="k">int</span>)line));
+
+<span class="k">var</span> watch = window.<span class="m">Keymap</span>.<span class="f">Watch</span>(<span class="s">"keymap.json"</span>, errors =&gt;
+{
+    <span class="k">foreach</span> (<span class="k">var</span> e <span class="k">in</span> errors) <span class="t">Console</span>.<span class="f">WriteLine</span>(e);   <span class="c">// "4:21: unknown action \"file::Sav\" …"</span>
+});</code></pre></div>
+
+<pre><code class="language-jsonc">[
+  { "bindings": { "secondary-s": "file::Save" } },
+  {
+    "context": "Editor &amp;&amp; mode == normal",
+    "bindings": { "ctrl-g": ["editor::GoToLine", 1], "secondary-s": null },   // null: no binding here
+  }
+]</code></pre>
+
+<ul>
+  <li><strong>Actions</strong> take nothing, a string, a number, or true or false; the file gives the argument as <code>["name", argument]</code>.</li>
+  <li><strong>Layering.</strong> A file's bindings count as newer than those made before it loads, so they win among equals. <code>null</code> takes the keys away where its section applies, so they go on to <code>OnKeyDown</code>. Loading again replaces what the last load bound and leaves the app's own bindings alone.</li>
+  <li><strong>Mistakes.</strong> Each problem comes back as a <code>KeymapError</code> with its line and column, and only the binding or section at fault is left out. A file that is not JSON at all changes nothing, so a half-saved edit keeps the keys working.</li>
+  <li><strong>Watching.</strong> <code>Watch</code> loads now and again when the file changes, on the UI thread, once for each burst of writes an editor makes when saving. <code>Load(json)</code> does one load by hand.</li>
+</ul>
+
+<p>The keymap is one per window, set by the app. A file can only name actions registered in code.</p>
 
 <h2 id="drag-and-drop">Drag and drop<a class="anchor" href="#drag-and-drop"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
@@ -291,6 +339,8 @@
       <li><a href="#focus-and-keys">Focus and keys</a></li>
       <li class="sub"><a href="#your-own-focusable-nodes">Your own focusable nodes</a></li>
       <li><a href="#actions-and-keymaps">Actions and keymaps</a></li>
+      <li class="sub"><a href="#context-expressions">Context expressions</a></li>
+      <li class="sub"><a href="#keymap-files">Keymap files</a></li>
       <li><a href="#drag-and-drop">Drag and drop</a></li>
       </ul>
     </nav>

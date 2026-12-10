@@ -258,6 +258,7 @@ public sealed class Animated<T> : IAnimation where T : struct
 public sealed class FrameCallback : IAnimation, IDisposable
 {
     readonly Action<TimeSpan> _callback;
+    readonly Owner _owner;   // where it was made: its errors go to the boundary above; default when made outside any
     long _last;
     int _slot = -1;
     bool _disposed;
@@ -265,6 +266,7 @@ public sealed class FrameCallback : IAnimation, IDisposable
     internal FrameCallback(Action<TimeSpan> callback)
     {
         _callback = callback;
+        _owner = Graph.Current.CurrentOwnerHandle;
         _last = Dispatcher.Current.Now;
         Animator.Current.Start(this);
     }
@@ -276,7 +278,8 @@ public sealed class FrameCallback : IAnimation, IDisposable
         if (_disposed) return false;
         var elapsed = TimeSpan.FromSeconds((now - _last) / (double)Stopwatch.Frequency);
         _last = now;
-        _callback(elapsed);
+        if (_owner.Id == 0) _callback(elapsed);
+        else Graph.Current.RunAs(_owner, _callback, elapsed);
         return !_disposed;
     }
 
@@ -321,8 +324,22 @@ public sealed class Resource<T>
 
     internal Resource(T? initial) => _value = new Signal<T?>(initial);
 
-    /// <summary>The last value loaded (or the initial one), kept while loading again.</summary>
-    public T? Value => _value.Value;
+    /// <summary>
+    /// The last value loaded (or the initial one), kept while loading again. After a failed load, reading it throws
+    /// the load's error, so the nearest error boundary shows it. To handle the failure here instead, read
+    /// <see cref="State"/> or <see cref="Error"/> first; <see cref="Latest"/> gives the value whatever the state.
+    /// </summary>
+    public T? Value
+    {
+        get
+        {
+            if (_state.Value == ResourceState.Errored) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(_error.Peek()!);
+            return _value.Value;
+        }
+    }
+
+    /// <summary>The last value loaded (or the initial one), whatever the state: it never throws.</summary>
+    public T? Latest => _value.Value;
 
     /// <summary>Whether a load is under way.</summary>
     public bool Loading => _state.Value is ResourceState.Pending or ResourceState.Refreshing;
@@ -404,16 +421,34 @@ public sealed class Resource<T>
 
 public static partial class UI
 {
-    /// <summary>Run <paramref name="action"/> once after <paramref name="delay"/>, unless the owner it was made in is disposed first.</summary>
-    public static TimerHandle After(TimeSpan delay, Action action) => Owned(Dispatcher.Current.After(delay, action));
+    /// <summary>
+    /// Run <paramref name="action"/> once after <paramref name="delay"/>, unless the owner it was made in is
+    /// disposed first. It runs as if inside that owner: an error goes to the nearest error boundary above it.
+    /// </summary>
+    public static TimerHandle After(TimeSpan delay, Action action) => Owned(delay, action, repeat: false);
 
-    /// <summary>Run <paramref name="action"/> every <paramref name="period"/> until cancelled or the owner it was made in is disposed.</summary>
-    public static TimerHandle Every(TimeSpan period, Action action) => Owned(Dispatcher.Current.Every(period, action));
+    /// <summary>
+    /// Run <paramref name="action"/> every <paramref name="period"/> until cancelled or the owner it was made in
+    /// is disposed. It runs as if inside that owner: an error goes to the nearest error boundary above it.
+    /// </summary>
+    public static TimerHandle Every(TimeSpan period, Action action) => Owned(period, action, repeat: true);
 
-    static TimerHandle Owned(TimerHandle timer)
+    static TimerHandle Owned(TimeSpan time, Action action, bool repeat)
     {
-        if (Graph.Current.CurrentOwner != 0) Reactive.OnCleanup(() => timer.Cancel());
-        return timer;
+        var owner = Graph.Current.CurrentOwnerHandle;
+        var dispatcher = Dispatcher.Current;
+        if (owner.Id == 0) return repeat ? dispatcher.Every(time, action) : dispatcher.After(time, action);
+        var timer = new OwnedTimer(owner, action);
+        timer.Handle = repeat ? dispatcher.Every(time, timer.Run) : dispatcher.After(time, timer.Run);
+        Reactive.OnCleanup(timer, static t => ((OwnedTimer)t).Handle.Cancel());
+        return timer.Handle;
+    }
+
+    /// <summary>A timer made inside an owner: it runs as if inside it, and goes when it does.</summary>
+    sealed class OwnedTimer(Owner owner, Action action)
+    {
+        public TimerHandle Handle;
+        public void Run() => Graph.Current.RunAs(owner, static a => a(), action);
     }
 
     /// <summary>A value that animates when told to; see <see cref="Animated{T}"/>.</summary>

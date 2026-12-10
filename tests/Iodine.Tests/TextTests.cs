@@ -70,7 +70,7 @@ public class TextTests
             window.Draw();
             var expected = Host.Text.ShapeUncached(s, TextStyle.Default.FontSize);
             Assert.Equal(s, node.Text);
-            Assert.Equal(expected.Width, node.Layout.Width);
+            Assert.Equal(expected.Width, node.Layout.Width, 3);   // an edit splices shifted glyphs in: equal to rounding
             Assert.Equal(expected.LineHeight, node.Layout.Height);
         }
         window.Dispose();
@@ -185,4 +185,43 @@ public class TextTests
 
         static string Texts(Node parent) => string.Concat(parent.ChildNodes.Select(c => c.Text));
     }
+
+    /// <summary>
+    /// Text inherits size, family, weight and slant from its ancestors, so a change on any of them shapes and
+    /// measures the text below again: through a node's own style, a state style, or one set while it was detached.
+    /// </summary>
+    [Fact]
+    public void Text_shapes_and_measures_again_when_an_ancestor_changes_its_font() => Iodine.Testing.TestWindow.Run(() =>
+    {
+        Node outer = default, inner = default, word = default, hovered = default, hoverWord = default;
+        // Nothing stretches, so each text is as wide as its glyphs.
+        using var w = new Iodine.Testing.TestWindow(() => Div().SizeFull().FlexCol().ItemsStart().Children(
+            outer = Div().ItemsStart().TextSize(14).Child(inner = Div().ItemsStart().Child(word = Text("Hello there"))),
+            hovered = Div().W(300).H(40).ItemsStart().Hover(static s => s.Bold().TextSize(28)).Child(hoverWord = Text("Hover me"))));
+        float Width(Node n) { w.Draw(); return n.Layout.Width; }
+        float Height(Node n) { w.Draw(); return n.Layout.Height; }
+        // Size shows in the line box (the system face changes its optical size as it grows, so width need not double).
+
+        float small = Height(word), narrow = Width(word);
+        outer.TextSize(28);
+        Assert.Equal(2 * small, Height(word), 1f);
+        float regular = Width(word);
+        Assert.True(regular > 1.5f * narrow, "larger text is wider");
+
+        outer.Bold();
+        Assert.True(Width(word) > regular, "bold text is wider");
+
+        float plainWidth = Width(hoverWord), plainHeight = Height(hoverWord);
+        w.Hover(hovered);
+        Assert.True(Height(hoverWord) > 1.8f * plainHeight && Width(hoverWord) > 1.5f * plainWidth,
+            "a state style's size and weight reach the text");
+
+        // Restyled while detached, then attached again: the text below must not keep its old glyphs.
+        var tree = outer.Store.Tree;
+        tree.RemoveAllChildren(outer.Id);
+        inner.TextSize(10).Weight(FontWeight.Normal);
+        tree.AppendChild(outer.Id, inner.Id);
+        outer.InvalidateLayout();
+        Assert.True(Height(word) < small && Width(word) < narrow, "smaller, regular text after reattaching");
+    });
 }

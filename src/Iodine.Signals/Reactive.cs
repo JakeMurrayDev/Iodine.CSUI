@@ -790,6 +790,38 @@ internal sealed class Graph
         return false;
     }
 
+    /// <summary>The owner new nodes would belong to now, as a handle that knows when it is gone; default when none.</summary>
+    internal Owner CurrentOwnerHandle => CurrentOwner == 0 ? default : new Owner(CurrentOwner, Nodes[CurrentOwner].Gen);
+
+    /// <summary>
+    /// Run code that <paramref name="owner"/> made but the frame loop calls (a timer, a frame callback) as if
+    /// inside it: what it makes belongs to the owner, context reads see the owner's, nothing is tracked, and an
+    /// error goes to the nearest error boundary above the owner, or on up as before when there is none.
+    /// </summary>
+    internal void RunAs<TArg>(Owner owner, Action<TArg> action, TArg arg)
+    {
+        var (pl, po) = (Listener, CurrentOwner);
+        Listener = 0;
+        CurrentOwner = owner.Id;
+        try { action(arg); }
+        catch (Exception error)
+        {
+            Listener = pl; CurrentOwner = po;
+            if (IsLive(owner.Id, owner.Gen) && RouteErrorFrom(owner.Id, error)) return;
+            throw;
+        }
+        Listener = pl;
+        CurrentOwner = po;
+    }
+
+    /// <summary>As <see cref="RouteError"/>, for code run under <paramref name="node"/>: the nearest boundary at or above it.</summary>
+    bool RouteErrorFrom(int node, Exception error)
+    {
+        for (var f = FrameAt(node); f != null; f = f.Next)
+            if (f.Key == ContextFrame.ErrorKey && Unsafe.As<IErrorSink>(f.Value).Report(error)) return true;
+        return false;
+    }
+
     /// <param name="apply">Only for a binding to an object (<paramref name="target"/>); it goes in the side table.</param>
     internal Effect CreateEffect(ComputeOps ops, object fn, object? target, object? apply, int slot = 0, int aux = 0)
     {
