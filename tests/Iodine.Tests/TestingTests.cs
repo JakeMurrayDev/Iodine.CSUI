@@ -91,6 +91,104 @@ public class TestingTests
         Assert.Equal(after.Count, after.ChangedSince(null).Count);
     });
 
+    /// <summary>
+    /// The window keeps its tree between requests and looks again only where the store's change marks lead (and at
+    /// positions after a repaint). After each kind of change, walking every node afresh must find nothing it missed.
+    /// </summary>
+    [Fact]
+    public void The_kept_tree_finds_what_a_walk_of_every_node_finds_after_each_kind_of_change() => TestWindow.Run(() =>
+    {
+        var text = UI.Signal("Hello");
+        var name = UI.Signal("Name");
+        var items = UI.Signal<IReadOnlyList<string>>(["one", "two", "three", "four"]);
+        var show = UI.Signal(true);
+        var hide = UI.Signal(false);
+        var off = UI.Signal(false);
+        var on = UI.Signal(false);
+        var field = UI.Signal("");
+        Node plain = default, cell = default;
+        var heard = new List<string>();
+        using var w = new TestWindow(() => Div().SizeFull().FlexCol().Gap(4).Children(
+            Text(() => text.Value),
+            Div().W(120).H(24).OnClick(_ => { }).Child(Div().Child(Text(() => text.Value))),
+            Div().Role(Role.Status).Live().Child(Text(() => text.Value)),
+            Div().Label(() => name.Value).Focusable().W(100).H(20),
+            Div().Show(() => show.Value, () => Div().W(60).H(20).OnClick(_ => { }).Child(Text("Shown"))),
+            Div().Hidden(hide).Child(Text("Hideable")),
+            Div().Disabled(() => off.Value).Child(Div().W(60).H(20).OnClick(_ => { }).Child(Text("Inside"))),
+            Div().W(20).H(20).Role(Role.CheckBox).Label("Remember").Checked(() => on.Value),
+            cell = Div().Role(Role.Cell).Child(Div().Child(Text(() => text.Value)).Child(Text("!"))),
+            Div().Heading(2).Child(Div().Focusable().Child(Div().Child(Text(() => text.Value)))),   // a group between
+            TextField(field, placeholder: "Name").W(200),
+            Div().H(70).OverflowYScroll().FlexCol().For(items, s => Div().H(30).OnClick(_ => { }).Child(Text(s))),
+            plain = Div().W(80).H(20).Child(Text("Plain"))));
+        w.Window.Announced += (m, _) => heard.Add(m);
+
+        void Check(string what)
+        {
+            w.Draw();
+            var missed = w.Window.AccessMissed();
+            Assert.True(missed.Count == 0, $"after {what}, the kept tree missed: {string.Join("; ", missed)}");
+        }
+        Check("mounting");
+        text.Value = "Goodbye"; Check("text in a label, a button, a live status and a cell");
+        Assert.Equal(["Goodbye"], heard);
+        text.Value = "   "; Check("text becoming blank");
+        text.Value = "Back"; Check("text coming back");
+        name.Value = "Other"; Check("a bound label");
+        show.Value = false; Check("a Show hiding its node");
+        show.Value = true; Check("a Show making a new one");
+        hide.Value = true; Check("a hidden binding");
+        hide.Value = false; Check("unhiding");
+        off.Value = true; Check("disabling a box");
+        Assert.True(w.Get(Role.Button, "Inside").Has(AccessStates.Disabled));
+        off.Value = false; Check("enabling it");
+        on.Value = true; Check("a checked state");
+        items.Value = ["four", "two", "three", "one"]; Check("a list reordered");
+        items.Value = ["four", "two", "one"]; Check("a row removed");
+        items.Value = ["four", "two", "one", "five", "six"]; Check("rows added, maybe in freed slots");
+        w.Wheel(w.Get(Role.Button, "two"), 40); Check("scrolling, which makes the list a scroll view");
+        w.Click(w.Get(Role.TextField)).Type("Ada"); Check("focus and typing");
+        w.Window.Dispatch(new CompositionEvent("かな", 0, 2)); Check("an input method's text in progress");
+        w.Window.Dispatch(new CompositionEvent("")); Check("the composition cancelled");
+        w.Tab(); Check("focus moving");
+        plain.OnClick(_ => { }); Check("a click handler added: a button now");
+        plain.Label("Labelled"); Check("a label set");
+        plain.Role(Role.Heading); Check("a role set");
+        plain.AccessibilityHidden(); Check("hidden from assistive technology");
+        cell.Description("A cell"); Check("a description");
+        Assert.Equal("Back !", w.Get(Role.Cell).Name);
+        Assert.Equal("Back", w.Get(Role.Heading).Name);
+        Assert.Equal("Other", w.Get(Role.Group, "Other").Name);
+        Assert.Equal(["four", "two", "one", "five", "six"], w.Get(Role.ScrollView).QueryAll(Role.Button).Select(b => b.Name));
+    });
+
+    [Fact]
+    public void The_kept_tree_keeps_up_with_the_table_through_each_of_its_operations() => TestWindow.Run(() =>
+    {
+        SignalsTableApp table = null!;
+        using var w = TestWindow.Attach(h => (table = new SignalsTableApp(h)).Window);
+        void Check(string what)
+        {
+            w.Draw();
+            var missed = w.Window.AccessMissed();
+            Assert.True(missed.Count == 0, $"after {what}, the kept tree missed: {string.Join("; ", missed.Take(5))}");
+        }
+        Check("mounting");
+        table.Create(1000); Check("creating 1,000 rows");
+        table.Select(3); Check("selecting a row");
+        table.SwapRows(); Check("swapping two rows");
+        table.UpdateEvery10th(); Check("relabelling every 10th row");
+        table.Remove(2); Check("removing a row");
+        table.Append(50); Check("appending 50");
+        w.Click(w.Get(Role.Button, "+1")); Check("clicking +1");
+        w.Wheel(w.QueryAll(Role.Button).First(b => b.Name.StartsWith($"{table.RowIdAt(4)} ")), 300); Check("scrolling the rows");
+        table.Create(500); Check("replacing every row");
+        table.Clear(); Check("clearing");
+        table.Create(20); Check("creating again, in freed slots");
+        Assert.Equal(20 + 13, w.Tree.Count);   // the rows, the window, its labels and buttons, and the list, a scroll view since it scrolled
+    });
+
     [Fact]
     public void A_query_that_matches_nothing_or_too_much_says_so_and_shows_the_tree() => TestWindow.Run(() =>
     {

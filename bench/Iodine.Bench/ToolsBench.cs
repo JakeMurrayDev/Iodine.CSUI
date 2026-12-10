@@ -28,7 +28,7 @@ static class ToolsBench
             var window = table.Window;
             var tree = window.Accessibility();
             Add("accessibility tree of the 1,000-row table", Micro.Time(() => window.Accessibility(), 200, warmup: 20),
-                $"{tree.Count:N0} accessible nodes of {UI.LiveCounts.Nodes:N0}");
+                $"{tree.Count:N0} accessible nodes of {UI.LiveCounts.Nodes:N0}, made from the kept tree");
             var before = window.Accessibility();
             table.UpdateEvery10th();
             table.Draw();
@@ -39,7 +39,7 @@ static class ToolsBench
             {
                 // With a screen reader connected: the whole tree when it connects, then what changed after each frame.
                 Add("adapter: the whole table sent as a screen reader connects", Micro.Time(() => window.AccessKitWriteOnly(full: true), 200, warmup: 20),
-                    "build, describe and push 1,012 nodes");
+                    $"walk every node, describe and push all {tree.Count:N0}");
                 window.AccessKitWriteOnly(full: true);
                 int s = 0;
                 Add("adapter: what changed sent, after a frame selecting a row", AfterFrame(() => { table.Select(s++ % 1000); table.Draw(); }, () => window.AccessKitWriteOnly(full: false), 400),

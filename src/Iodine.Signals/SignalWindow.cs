@@ -247,6 +247,7 @@ public sealed partial class SignalWindow : IDisposable
             }
             if (repaint)
             {
+                _accessMoved = true;   // layout or scrolling may have moved what a screen reader is told about
                 _lastScale = scale;
                 for (int pass = 0; ; pass++)
                 {
@@ -1079,6 +1080,8 @@ public sealed partial class SignalWindow : IDisposable
         }
         ResetBlink();
         UpdateTextInput();
+        if (old.IsAlive) _store.Tree.MarkChanged(old.Id, ChangeMarks.States);   // its focused state, for the accessibility tree
+        if (n.IsAlive) _store.Tree.MarkChanged(n.Id, ChangeMarks.States);
         _accessDirty = true;
     }
 

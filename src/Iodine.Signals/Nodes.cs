@@ -468,7 +468,7 @@ internal sealed partial class UiStore : ILeafMeasure
     internal void TrimExcess()
     {
         Tree.TrimExcess();
-        DropAccessNames();
+        TrimAccess();
         if (Ui.Length > Tree.Capacity)
         {
             Array.Resize(ref Ui, Tree.Capacity);
@@ -625,7 +625,12 @@ internal sealed partial class UiStore : ILeafMeasure
     /// <summary>A node's scroll offset, made if it has none. Valid until the scroll table next changes size.</summary>
     internal ref Point ScrollRef(int id)
     {
-        Ui[id].Flags |= UiFlags.Scroll;
+        ref var ui = ref Ui[id];
+        if ((ui.Flags & UiFlags.Scroll) == 0)
+        {
+            ui.Flags |= UiFlags.Scroll;
+            Tree.MarkChanged(id);   // a scroll view now, to assistive technology
+        }
         return ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(_scroll, id, out _);
     }
 
@@ -1272,6 +1277,7 @@ internal sealed partial class UiStore : ILeafMeasure
         int id = Check(n);
         Clicks[id] = handler;
         GainHandler(id, UiFlags.Click);
+        Tree.MarkChanged(id);   // a button now, to assistive technology
     }
 
     internal void SetMouseDown(Node n, Action<MouseDownEvent> handler)
@@ -1303,6 +1309,7 @@ internal sealed partial class UiStore : ILeafMeasure
         int id = Check(n);
         if (focusable) GainHandler(id, UiFlags.Focusable);
         else Ui[id].Flags &= ~UiFlags.Focusable;
+        Tree.MarkChanged(id);   // a group now, to assistive technology
     }
 
     internal void RequestScrollIntoView(Node n, ScrollAlign align, bool animate)

@@ -76,7 +76,7 @@ public sealed partial class SignalWindow
     {
         const ulong AnnouncementId = 2;
 
-        AccessTree? _sent;           // what the adapter has
+        int _sent = -1;              // the kept tree's update the adapter has; -1 before the whole tree went
         float _sentScale;
         Size _sentSize;
         string? _announcement;
@@ -96,17 +96,14 @@ public sealed partial class SignalWindow
 
         void IAccessSource.Write(AccessKitUpdate update, bool full)
         {
-            var tree = window.Accessibility();
+            // The kept tree, brought up to date if a frame or a setter may have changed it; every record it changed
+            // since the adapter's copy is stamped later than that copy.
+            var tree = window.UpdateAccess(full);
             float scale = window._host.ScaleFactor;
             var size = window._host.LogicalSize;
-            if (full) _sent = null;
-            bool rootChanged = _sent == null || scale != _sentScale || size != _sentSize || _announcementChanged;
-            foreach (var n in tree.All)
-            {
-                var was = _sent?.Find(n.Node);
-                if (was != null && Same(was, n) && !(n == tree.Root && rootChanged)) continue;
-                update.Push(Id(n), Describe(update, n, tree, scale, size));
-            }
+            if (full) _sent = -1;
+            bool rootChanged = _sent < 0 || scale != _sentScale || size != _sentSize || _announcementChanged;
+            if (tree.LastChange > _sent || rootChanged) Push(update, tree, tree.RootRecord, scale, size, rootChanged);
             if (_announcement != null && (full || _announcementChanged))
             {
                 var a = update.Node(AccessKit.RoleLabel);
@@ -114,11 +111,20 @@ public sealed partial class SignalWindow
                 a.Live((byte)_announcementPriority);
                 update.Push(AnnouncementId, a);
             }
-            update.Focus(tree.Focus is { } f ? Id(f) : WindowAccessibility.RootId);
-            _sent = tree;
+            update.Focus(tree.FocusRecord >= 0 ? Id(tree.Records[tree.FocusRecord].Node) : WindowAccessibility.RootId);
+            _sent = tree.Pass;
             _sentScale = scale;
             _sentSize = size;
             _announcementChanged = false;
+        }
+
+        /// <summary>Push the records below and at <paramref name="rec"/> that changed since the adapter's copy.</summary>
+        void Push(AccessKitUpdate update, AccessRecords tree, int rec, float scale, Size size, bool rootChanged)
+        {
+            ref readonly var r = ref tree.Records[rec];
+            bool root = rec == tree.RootRecord;
+            if (r.Changed > _sent || (root && rootChanged)) update.Push(Id(r.Node), Describe(update, tree, rec, root, scale, size));
+            for (int k = r.Kids, end = r.Kids + r.KidCount; k < end; k++) Push(update, tree, tree.KidRecord(k), scale, size, rootChanged);
         }
 
         void IAccessSource.Perform(byte action, ulong target, string? text, double? number)
@@ -147,22 +153,11 @@ public sealed partial class SignalWindow
             window._windowHost?.RequestFrame();
         }
 
-        ulong Id(AccessNode n) => AccessKitId(n.Node, window._root);
+        ulong Id(Node n) => AccessKitId(n, window._root);
 
-        /// <summary>Whether the adapter's copy of a node is still right. Focus isn't a node property for AccessKit.</summary>
-        static bool Same(AccessNode a, AccessNode b)
+        AccessKitNode Describe(AccessKitUpdate update, AccessRecords tree, int rec, bool root, float scale, Size size)
         {
-            if (a.Role != b.Role || a.Name != b.Name || a.Value != b.Value || a.Description != b.Description || a.Placeholder != b.Placeholder
-                || ((a.States ^ b.States) & ~AccessStates.Focused) != 0 || a.Level != b.Level || a.Range != b.Range || a.Live != b.Live || a.Bounds != b.Bounds
-                || a.Children.Count != b.Children.Count) return false;
-            for (int i = 0; i < a.Children.Count; i++)
-                if (a.Children[i].Node != b.Children[i].Node) return false;
-            return true;
-        }
-
-        AccessKitNode Describe(AccessKitUpdate update, AccessNode n, AccessTree tree, float scale, Size size)
-        {
-            bool root = n == tree.Root;
+            ref readonly var n = ref tree.Records[rec];
             var node = update.Node(RoleOf(n.Role));
             // AccessKit reads a label node's text from its value, and every other node's name from its label.
             if (n.Role == Role.Label) { if (n.Name.Length > 0) node.Value(n.Name); }
@@ -179,10 +174,10 @@ public sealed partial class SignalWindow
             }
             else node.Bounds(n.Bounds);
 
-            int count = n.Children.Count + (root && _announcement != null ? 1 : 0);
+            int count = n.KidCount + (root && _announcement != null ? 1 : 0);
             if (_ids.Length < count) _ids = new ulong[Math.Max(count, _ids.Length * 2)];
-            for (int i = 0; i < n.Children.Count; i++) _ids[i] = Id(n.Children[i]);
-            if (count > n.Children.Count) _ids[count - 1] = AnnouncementId;
+            for (int i = 0; i < n.KidCount; i++) _ids[i] = Id(tree.Kids[n.Kids + i]);
+            if (count > n.KidCount) _ids[count - 1] = AnnouncementId;
             if (count > 0) node.Children(_ids.AsSpan(0, count));
 
             var s = n.States;
@@ -201,26 +196,25 @@ public sealed partial class SignalWindow
             if (n.Range is { } r) node.Range(r.Value, r.Min, r.Max);
             if (n.Live != LiveRegion.Off) node.Live((byte)n.Live);
 
-            if (!root && (s & AccessStates.Disabled) == 0) Actions(node, n);
+            if (!root && (s & AccessStates.Disabled) == 0) Actions(node, n.Node.Id, n.Role, s);
             return node;
         }
 
         /// <summary>What a screen reader may ask of the node: what <see cref="DoAccessAction"/> would do something for.</summary>
-        void Actions(AccessKitNode node, AccessNode n)
+        void Actions(AccessKitNode node, int id, Role role, AccessStates states)
         {
             var store = window._store;
-            int id = n.Node.Id;
             var handlers = store.AccessOf(id)?.Handlers;
             bool Has(AccessAction a)
             {
                 if (handlers != null) foreach (var (action, _) in handlers) if (action == a) return true;
                 return false;
             }
-            if ((n.States & AccessStates.Focusable) != 0) node.Action(AccessKit.ActionFocus);
+            if ((states & AccessStates.Focusable) != 0) node.Action(AccessKit.ActionFocus);
             if (store.Clicks[id] != null || Has(AccessAction.Click)
-                || n.Role is Role.Button or Role.Link or Role.CheckBox or Role.Switch or Role.RadioButton or Role.MenuItem or Role.Tab)
+                || role is Role.Button or Role.Link or Role.CheckBox or Role.Switch or Role.RadioButton or Role.MenuItem or Role.Tab)
                 node.Action(AccessKit.ActionClick);
-            if (((n.Role is Role.TextField or Role.TextArea) && (n.States & AccessStates.ReadOnly) == 0) || Has(AccessAction.SetValue))
+            if (((role is Role.TextField or Role.TextArea) && (states & AccessStates.ReadOnly) == 0) || Has(AccessAction.SetValue))
                 node.Action(AccessKit.ActionSetValue);
             if (Has(AccessAction.Increment)) node.Action(AccessKit.ActionIncrement);
             if (Has(AccessAction.Decrement)) node.Action(AccessKit.ActionDecrement);

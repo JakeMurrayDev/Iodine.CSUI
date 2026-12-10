@@ -54,7 +54,7 @@ static class Access
     static void Tree(SignalWindow window, Node save)
     {
         #region access-tree
-        var tree = window.Accessibility();                           // made now, from the store
+        var tree = window.Accessibility();                           // objects made now, from the tree it keeps
         var cards = tree.Get(Role.List, "To do").QueryAll(Role.ListItem);
         Console.WriteLine(tree.Focus?.Name);   // what has focus, as a reader names it
         Console.Write(tree.Dump());            // one line a node: role "name" value states
