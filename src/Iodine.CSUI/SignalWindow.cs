@@ -1375,7 +1375,8 @@ public sealed partial class SignalWindow : IDisposable
 
     bool TakesActivation(int id, Key key, Modifiers modifiers) =>
         key is Key.Enter or Key.Space && modifiers == Modifiers.None
-        && (_store.Ui[id].Flags & UiFlags.Editor) == 0 && _store.Clicks[id] != null && !_store.IsDisabled(id);
+        && (_store.Ui[id].Flags & (key == Key.Enter ? UiFlags.Editor | UiFlags.NoEnterActivation : UiFlags.Editor)) == 0
+        && _store.Clicks[id] != null && !_store.IsDisabled(id);
 
     /// <summary>Click <paramref name="node"/> at its centre with the primary button, as a key or an assistive technology presses it.</summary>
     internal void Press(Node node)

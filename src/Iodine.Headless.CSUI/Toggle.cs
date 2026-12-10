@@ -10,7 +10,7 @@ namespace Iodine.Headless.CSUI;
 /// state while pressed, for its styles, and an assistive technology reads it as a toggle button that is pressed or not.
 /// <code>
 /// var bold = new Toggle();
-/// bold.Root(Box().Child(Icon(Icons.Bold)).Label("Bold"));
+/// bold.Root(Div().P(6).Label("Bold").Child(Text("B")));
 /// </code>
 /// In a <see cref="ToggleGroup{T}"/> a toggle is made by the group (<see cref="ToggleGroup{T}.Toggle"/>), and is
 /// pressed while the group's value holds its value.
@@ -84,9 +84,9 @@ interface IToggleOwner
 /// through its toggles, Home and End go to the first and last, Space and Enter press.
 /// <code>
 /// var align = new ToggleGroup&lt;TextAlign&gt;(TextAlign.Left);
-/// align.Root(Row(
-///     align.Toggle(TextAlign.Left).Root(Box().Child(Icon(Icons.AlignLeft)).Label("Left")),
-///     align.Toggle(TextAlign.Center).Root(Box().Child(Icon(Icons.AlignCenter)).Label("Center"))));
+/// align.Root(Div().FlexRow().Children(
+///     align.Toggle(TextAlign.Left).Root(Div().P(6).Label("Left").Child(Text("L"))),
+///     align.Toggle(TextAlign.Center).Root(Div().P(6).Label("Center").Child(Text("C")))));
 /// </code>
 /// </summary>
 public sealed class ToggleGroup<T> : IToggleOwner where T : notnull

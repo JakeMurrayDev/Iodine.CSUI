@@ -419,6 +419,40 @@ public class TestingTests
     }
 
     [Fact]
+    public void Labels_name_what_they_label_and_meters_radio_groups_spin_buttons_and_orientation_reach_the_platform()
+    {
+        if (!AccessKit.Available) Assert.Skip("AccessKit's native library isn't shipped for this platform yet");
+        TestWindow.Run(() =>
+        {
+            var words = UI.Signal("Accept the terms");
+            var label = Text(() => words.Value);
+            using var w = new TestWindow(() => Div().SizeFull().P(10).Gap(6).Children(
+                Div().FlexRow().Gap(4).Children(
+                    Div().W(20).H(20).Focusable().Role(Role.CheckBox).Label("ignored").LabelledBy(label).Checked(() => false),
+                    label),
+                Div().W(80).H(8).Role(Role.Meter).Label("Battery").Range(() => 0.4, 0, 1),
+                Div().FlexRow().Role(Role.RadioGroup).Label("Size").Child(Div().W(20).H(20).Focusable().Role(Role.RadioButton).Label("Small")),
+                Div().W(60).H(20).Focusable().Role(Role.SpinButton).Label("Quantity"),
+                Div().W(1).H(20).Role(Role.Separator).AccessOrientation(Iodine.CSUI.Orientation.Vertical)));
+            Assert.Equal("Accept the terms", w.Get(Role.CheckBox).Name);
+            Assert.True(w.Get(Role.Separator).Has(AccessStates.Vertical));
+            var full = w.Window.AccessKitUpdate(full: true);
+            Assert.Contains("role: CheckBox", full);
+            Assert.Contains("label: \"Accept the terms\", toggled: False", full);
+            Assert.Contains("role: Meter", full);
+            Assert.Contains("role: RadioGroup", full);
+            Assert.Contains("role: SpinButton", full);
+            Assert.Contains("orientation: Vertical", full);
+
+            words.Value = "Accept every term";
+            w.Draw();
+            var renamed = w.Window.AccessKitUpdate(full: false);
+            Assert.Contains("label: \"Accept every term\", toggled: False", renamed);
+            Assert.Equal("Accept every term", w.Get(Role.CheckBox).Name);
+        });
+    }
+
+    [Fact]
     public void A_screen_readers_requests_click_focus_and_set_values_and_stale_or_disabled_targets_are_refused()
     {
         if (!AccessKit.Available) Assert.Skip("AccessKit's native library isn't shipped for this platform yet");

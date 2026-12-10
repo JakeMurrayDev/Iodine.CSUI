@@ -8,7 +8,7 @@ namespace Iodine.Headless.CSUI;
 /// while disabled, so focus doesn't jump away from a button that is busy for a moment.
 /// <code>
 /// new Button { Disabled = () => saving.Value, FocusableWhenDisabled = true }
-///     .Root(Box().Child(Text("Save")).OnClick(_ => Save()));
+///     .Root(Div().P(8).Child(Text("Save")).OnClick(_ => Save()));
 /// </code>
 /// </summary>
 public sealed class Button

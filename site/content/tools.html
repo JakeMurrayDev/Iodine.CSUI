@@ -22,7 +22,8 @@
 
 <ul>
   <li><code>Role</code> and <code>Label</code> give a role and a name. An icon button needs a label: “×” is not a name.</li>
-  <li><code>Heading(level)</code>, <code>Checked</code>, <code>Expanded</code>, <code>Selected</code>, <code>Range</code>, <code>Description</code> and <code>AccessValue</code> describe the rest.</li>
+  <li><code>LabelledBy(label)</code> names a node by another node's text, the words beside a check box, and follows that text as it changes. It wins over <code>Label</code>.</li>
+  <li><code>Heading(level)</code>, <code>Checked</code>, <code>Expanded</code>, <code>Selected</code>, <code>Range</code>, <code>AccessOrientation</code>, <code>Description</code> and <code>AccessValue</code> describe the rest. A <code>Range</code> value of NaN says there is none now, as an indeterminate progress bar has none.</li>
   <li><code>AccessibilityHidden()</code> leaves decoration out.</li>
   <li><code>OnAccessAction</code> handles what an assistive tool asks of a node beyond a press or focus, such as stepping a slider.</li>
 </ul>

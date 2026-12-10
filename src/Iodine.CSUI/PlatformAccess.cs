@@ -198,6 +198,8 @@ public sealed partial class SignalWindow
             if (n.Level > 0) node.Level(n.Level);
             if (n.Range is { } r) node.Range(r.Value, r.Min, r.Max);
             if (n.Live != LiveRegion.Off) node.Live((byte)n.Live);
+            if ((s & AccessStates.Horizontal) != 0) node.Orientation(AccessKit.OrientationHorizontal);
+            else if ((s & AccessStates.Vertical) != 0) node.Orientation(AccessKit.OrientationVertical);
 
             if (!root && (s & AccessStates.Disabled) == 0) Actions(node, n.Node.Id, n.Role, s);
             return node;
@@ -262,6 +264,9 @@ public sealed partial class SignalWindow
             Role.Row => AccessKit.RoleRow,
             Role.Cell => AccessKit.RoleCell,
             Role.ColumnHeader => AccessKit.RoleColumnHeader,
+            Role.Meter => AccessKit.RoleMeter,
+            Role.RadioGroup => AccessKit.RoleRadioGroup,
+            Role.SpinButton => AccessKit.RoleSpinButton,
             _ => AccessKit.RoleUnknown,
         };
     }

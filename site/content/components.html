@@ -39,7 +39,7 @@
 <ul>
   <li>The <kbd>Tab</kbd> stop is the item focused last; before any is, the item marked active (a selected tab), else the first that isn't disabled.</li>
   <li>The arrow keys of the group's orientation move focus in tree order, passing over disabled and hidden items, and wrap at the ends unless <code>Loop</code> is off.</li>
-  <li>A key held with a modifier, or one the group can't act on (an arrow of the other axis, or past the end without wrapping), goes on to the nodes around the group.</li>
+  <li>A key held with a modifier the group doesn't allow (<code>AllowedModifiers</code>; a radio group allows <kbd>Shift</kbd>), or one the group can't act on (an arrow of the other axis, or past the end without wrapping), goes on to the nodes around the group.</li>
 </ul>
 
 <p>In a right-to-left layout <kbd>Left</kbd> moves forward. Provide the direction around that part of the tree:</p>
@@ -60,6 +60,8 @@
 
 <snippet name="presence"/>
 
+<p>Opacity is drawn rather than laid out, so a state style can't set it. The fade binds it to <code>Status</code> instead, and the transition runs all the same; <code>Presence</code> waits for it before unmounting.</p>
+
 <p>Reopening while it animates out keeps the same node and turns the animation back. A part that is open when it is made shows open, with no enter animation, unless <code>AnimateInitialOpen</code> is set. <code>Completed</code> is called once each open or close has finished animating.</p>
 
 <h2>Typeahead</h2>
@@ -69,3 +71,53 @@
 <snippet name="typeahead"/>
 
 <p>A space continues a prefix but doesn't start one, so the list can still select with <kbd>Space</kbd>.</p>
+
+<h2>Switches and check boxes</h2>
+
+<p>A switch is on or off. <kbd>Space</kbd> and <kbd>Enter</kbd> flip it, as a click does. Its <code>Thumb</code> part gets the switch's states, so it can slide when <code>Checked</code>:</p>
+
+<snippet name="switch"/>
+
+<p>A check box takes <kbd>Space</kbd>, on key up, and not <kbd>Enter</kbd>, which belongs to the form around it. <code>Indeterminate</code> shows it mixed: a screen reader hears "mixed" and its node holds <code>NodeStates.Indeterminate</code> until a press decides. Both have <code>ReadOnly</code> (focus but no change) and <code>Required</code>, said to assistive technology and held as states for styles.</p>
+
+<h2>Labels</h2>
+
+<p>Every control here has a <code>Label</code> part. Pressing the label focuses the control and presses it. The label's text is the control's accessible name, and follows the text when it changes. A label is not a stop for <kbd>Tab</kbd>; the control is.</p>
+
+<h2>Check box groups</h2>
+
+<p>Check boxes can share one value: an <code>ImmutableArray</code> of the checked boxes' values, in the order they were checked. Each box is a stop for <kbd>Tab</kbd> of its own. With <code>AllValues</code> set, a <code>Parent</code> box stands for all of them: checked when all are, mixed when some are.</p>
+
+<snippet name="checkbox-group"/>
+
+<p>Pressing the parent checks all, then none, then goes back to the boxes checked by hand, if some were. A disabled box keeps its state throughout. The indicator is mounted while the box is checked or mixed, with <code>Starting</code> and <code>Ending</code> states for an animation, as <a href="#opening-and-closing">Presence</a> gives them; <code>keepMounted</code> keeps it for styles that show and hide it.</p>
+
+<h2>Radio groups</h2>
+
+<p>A radio group chooses one value. It is one stop for <kbd>Tab</kbd>, on the chosen radio. The arrow keys of either axis move to the next radio that isn't disabled, wrap at the ends, and choose it as they move, with <kbd>Shift</kbd> held too. <kbd>Space</kbd> chooses the focused radio; <kbd>Enter</kbd> doesn't.</p>
+
+<snippet name="radio-group"/>
+
+<p>A value no radio has chooses none, and then the first radio is the <kbd>Tab</kbd> stop. <code>Orientation</code> limits the arrows to one axis, and <code>ReadOnly</code> lets focus move through the group without choosing.</p>
+
+<h2>Progress and meters</h2>
+
+<p>A progress bar shows how far a task has gone. Its value is yours, read as a signal; null means it can't say, and it is indeterminate. Its parts hold <code>Indeterminate</code> or <code>Complete</code> (at its maximum) for styles. The indicator's width is the share done; while indeterminate it has none of its own, so its styles size it.</p>
+
+<snippet name="progress"/>
+
+<p>The text is the value's place in the range as a whole percentage: 30 between 20 and 40 reads "50%". <code>Format</code> writes your own, and <code>ValueText</code> what a screen reader says. The text node is hidden from screen readers, which hear the bar's value. Each culture's 101 percentages are written once, so a bar that moves every frame allocates nothing.</p>
+
+<p>A <code>Meter</code> is a measurement in a known range: battery charge, disk use. It has the same parts, always a value, and a screen reader hears a meter.</p>
+
+<h2>Separators</h2>
+
+<p><code>Separator.Root(node, orientation)</code> makes a node a separator: not focusable, and a screen reader hears its orientation, horizontal included.</p>
+
+<h2>Avatars</h2>
+
+<p>An avatar shows a picture once it has loaded, and its fallback (initials, an icon) until then, or if it fails. The image is read and decoded off the UI thread; a new path loads anew, and a load overtaken by another is dropped. The fallback can wait, so a quick load shows no flash of it.</p>
+
+<snippet name="avatar"/>
+
+<p><code>Status</code> says where the image is: idle, loading, loaded or failed. The image enters with <code>Starting</code> and leaves with <code>Ending</code>, so it can fade.</p>

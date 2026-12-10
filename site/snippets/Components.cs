@@ -88,9 +88,79 @@ static class Primitives_
         var presence = new Presence(() => open.Value);
         return Div().Show(() => presence.Mounted, () => presence.Part(
             Div().P(12).Rounded(8).Bg(t => t.SurfaceRaised).Child(Text("Saved"))
-                .When(NodeStates.Starting, s => s.Opacity(0))
-                .When(NodeStates.Ending, s => s.Opacity(0))
+                .Opacity(() => presence.Status is TransitionStatus.None ? 1 : 0)
                 .Transition(StyleProps.Opacity, 150)));
+        #endregion
+    }
+
+    static Node UseSwitch()
+    {
+        #region switch
+        var wifi = new Switch(true) { OnChange = (on, ref details) => Save() };
+        return Div().FlexRow().Gap(8).ItemsCenter().Children(
+            wifi.Root(Div().W(36).H(20).P(2).Rounded(10).Bg(t => t.Border)
+                .When(NodeStates.Checked, s => s.Bg(t => t.Accent).JustifyEnd())
+                .Child(wifi.Thumb(Div().W(16).H(16).Rounded(8).Bg(Rgba.White)))),
+            wifi.Label(Text("Wi-Fi")));                      // pressing the label flips it
+        #endregion
+    }
+
+    static Node UseCheckboxGroup()
+    {
+        #region checkbox-group
+        var apples = new CheckboxGroup<string>("gala") { AllValues = ["fuji", "gala", "honeycrisp"] };
+        Node Box(Checkbox box, string label) => Div().FlexRow().Gap(6).Children(
+            box.Indicator(box.Root(Div().W(16).H(16).Rounded(3).Border(1).BorderColor(t => t.Border)),
+                () => Div().SizeFull().Rounded(3).Bg(t => t.Accent)
+                    .When(NodeStates.Indeterminate, s => s.H(2))),  // a dash while mixed
+            box.Label(Text(label)));
+
+        return apples.Root(Div().Gap(4).Children(
+            Box(apples.Parent(), "All apples"),
+            Box(apples.Checkbox("fuji"), "Fuji"),
+            Box(apples.Checkbox("gala"), "Gala"),
+            Box(apples.Checkbox("honeycrisp"), "Honeycrisp")));
+        // apples.Value.Value is ["gala"], then the values in the order they were checked
+        #endregion
+    }
+
+    static Node UseRadioGroup()
+    {
+        #region radio-group
+        var plan = new RadioGroup<string>("monthly");
+        Node Choice(string value, string label)
+        {
+            var radio = plan.Radio(value);
+            return Div().FlexRow().Gap(6).Children(
+                radio.Indicator(radio.Root(Div().W(16).H(16).Rounded(8).Border(1).ItemsCenter()
+                    .JustifyCenter().BorderColor(t => t.Border)),
+                    () => Div().W(8).H(8).Rounded(4).Bg(t => t.Accent)),
+                radio.Label(Text(label)));
+        }
+        return plan.Root(Div().Gap(4).Children(
+            Choice("monthly", "Monthly"), Choice("yearly", "Yearly")));
+        #endregion
+    }
+
+    static Node UseProgress(Signal<double?> sent)
+    {
+        #region progress
+        var upload = new Progress(() => sent.Value);         // null: it can't say how far
+        return upload.Root(Div().W(240).Gap(4).Children(
+            Div().FlexRow().JustifyBetween().Children(upload.Label(Text("Uploading")), upload.Value()),
+            upload.Track(Div().H(4).Rounded(2).Bg(t => t.Border).Child(
+                upload.Indicator(Div().HFull().Rounded(2).Bg(t => t.Accent)
+                    .When(NodeStates.Indeterminate, s => s.W(60)))))));
+        #endregion
+    }
+
+    static Node UseAvatar(Signal<string?> photo)
+    {
+        #region avatar
+        var avatar = new Avatar();
+        return avatar.Root(Div().W(32).H(32).Rounded(16).Bg(t => t.Border).ItemsCenter().JustifyCenter()
+            .Child(avatar.Image(Div().SizeFull(), () => photo.Value, alt: "Ada Lovelace"))
+            .Child(avatar.Fallback(Div(), () => Text("AL"), delay: TimeSpan.FromMilliseconds(600))));
         #endregion
     }
 

@@ -21,8 +21,8 @@ public enum TransitionStatus : byte
 /// its styles animate with. Build the part while <see cref="Mounted"/> is true and hand its node to <see cref="Part"/>:
 /// <code>
 /// var presence = new Presence(() => open.Value);
-/// box.Show(() => presence.Mounted, () => presence.Part(Box().Transition(StyleProps.Opacity, 150)
-///     .When(NodeStates.Starting | NodeStates.Ending, s => s.Opacity(0))));
+/// box.Show(() => presence.Mounted, () => presence.Part(Div().Transition(StyleProps.Opacity, 150)
+///     .Opacity(() => presence.Status is TransitionStatus.None ? 1 : 0)));
 /// </code>
 /// <para>Opening mounts the part with <see cref="NodeStates.Starting"/> for one drawn frame, then takes it off, so its
 /// style transitions run from the starting values. Closing gives it <see cref="NodeStates.Ending"/> at once and

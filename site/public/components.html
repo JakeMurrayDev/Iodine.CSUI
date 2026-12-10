@@ -136,7 +136,7 @@
 <ul>
   <li>The <kbd>Tab</kbd> stop is the item focused last; before any is, the item marked active (a selected tab), else the first that isn't disabled.</li>
   <li>The arrow keys of the group's orientation move focus in tree order, passing over disabled and hidden items, and wrap at the ends unless <code>Loop</code> is off.</li>
-  <li>A key held with a modifier, or one the group can't act on (an arrow of the other axis, or past the end without wrapping), goes on to the nodes around the group.</li>
+  <li>A key held with a modifier the group doesn't allow (<code>AllowedModifiers</code>; a radio group allows <kbd>Shift</kbd>), or one the group can't act on (an arrow of the other axis, or past the end without wrapping), goes on to the nodes around the group.</li>
 </ul>
 
 <p>In a right-to-left layout <kbd>Left</kbd> moves forward. Provide the direction around that part of the tree:</p>
@@ -160,9 +160,10 @@
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> presence = <span class="k">new</span> <span class="t">Presence</span>(() =&gt; open.<span class="m">Value</span>);
 <span class="k">return</span> <span class="f">Div</span>().<span class="f">Show</span>(() =&gt; presence.<span class="m">Mounted</span>, () =&gt; presence.<span class="f">Part</span>(
     <span class="f">Div</span>().<span class="f">P</span>(<span class="n">12</span>).<span class="f">Rounded</span>(<span class="n">8</span>).<span class="f">Bg</span>(t =&gt; t.<span class="m">SurfaceRaised</span>).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Saved"</span>))
-        .<span class="f">When</span>(<span class="t">NodeStates</span>.<span class="m">Starting</span>, s =&gt; s.<span class="f">Opacity</span>(<span class="n">0</span>))
-        .<span class="f">When</span>(<span class="t">NodeStates</span>.<span class="m">Ending</span>, s =&gt; s.<span class="f">Opacity</span>(<span class="n">0</span>))
+        .<span class="f">Opacity</span>(() =&gt; presence.<span class="m">Status</span> <span class="k">is</span> <span class="t">TransitionStatus</span>.<span class="m">None</span> ? <span class="n">1</span> : <span class="n">0</span>)
         .<span class="f">Transition</span>(<span class="t">StyleProps</span>.<span class="m">Opacity</span>, <span class="n">150</span>)));</code></pre></div>
+
+<p>Opacity is drawn rather than laid out, so a state style can't set it. The fade binds it to <code>Status</code> instead, and the transition runs all the same; <code>Presence</code> waits for it before unmounting.</p>
 
 <p>Reopening while it animates out keeps the same node and turns the animation back. A part that is open when it is made shows open, with no enter animation, unless <code>AnimateInitialOpen</code> is set. <code>Completed</code> is called once each open or close has finished animating.</p>
 
@@ -181,6 +182,92 @@
     .<span class="f">OnFocus</span>(focused =&gt; { <span class="k">if</span> (!focused) typeahead.<span class="f">Clear</span>(); });</code></pre></div>
 
 <p>A space continues a prefix but doesn't start one, so the list can still select with <kbd>Space</kbd>.</p>
+
+<h2 id="switches-and-check-boxes">Switches and check boxes<a class="anchor" href="#switches-and-check-boxes"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>A switch is on or off. <kbd>Space</kbd> and <kbd>Enter</kbd> flip it, as a click does. Its <code>Thumb</code> part gets the switch's states, so it can slide when <code>Checked</code>:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> wifi = <span class="k">new</span> <span class="t">Switch</span>(<span class="k">true</span>) { <span class="m">OnChange</span> = (on, <span class="k">ref</span> details) =&gt; <span class="f">Save</span>() };
+<span class="k">return</span> <span class="f">Div</span>().<span class="f">FlexRow</span>().<span class="f">Gap</span>(<span class="n">8</span>).<span class="f">ItemsCenter</span>().<span class="f">Children</span>(
+    wifi.<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">36</span>).<span class="f">H</span>(<span class="n">20</span>).<span class="f">P</span>(<span class="n">2</span>).<span class="f">Rounded</span>(<span class="n">10</span>).<span class="f">Bg</span>(t =&gt; t.<span class="m">Border</span>)
+        .<span class="f">When</span>(<span class="t">NodeStates</span>.<span class="m">Checked</span>, s =&gt; s.<span class="f">Bg</span>(t =&gt; t.<span class="m">Accent</span>).<span class="f">JustifyEnd</span>())
+        .<span class="f">Child</span>(wifi.<span class="f">Thumb</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">16</span>).<span class="f">H</span>(<span class="n">16</span>).<span class="f">Rounded</span>(<span class="n">8</span>).<span class="f">Bg</span>(<span class="t">Rgba</span>.<span class="m">White</span>)))),
+    wifi.<span class="f">Label</span>(<span class="f">Text</span>(<span class="s">"Wi-Fi"</span>)));                      <span class="c">// pressing the label flips it</span></code></pre></div>
+
+<p>A check box takes <kbd>Space</kbd>, on key up, and not <kbd>Enter</kbd>, which belongs to the form around it. <code>Indeterminate</code> shows it mixed: a screen reader hears "mixed" and its node holds <code>NodeStates.Indeterminate</code> until a press decides. Both have <code>ReadOnly</code> (focus but no change) and <code>Required</code>, said to assistive technology and held as states for styles.</p>
+
+<h2 id="labels">Labels<a class="anchor" href="#labels"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>Every control here has a <code>Label</code> part. Pressing the label focuses the control and presses it. The label's text is the control's accessible name, and follows the text when it changes. A label is not a stop for <kbd>Tab</kbd>; the control is.</p>
+
+<h2 id="check-box-groups">Check box groups<a class="anchor" href="#check-box-groups"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>Check boxes can share one value: an <code>ImmutableArray</code> of the checked boxes' values, in the order they were checked. Each box is a stop for <kbd>Tab</kbd> of its own. With <code>AllValues</code> set, a <code>Parent</code> box stands for all of them: checked when all are, mixed when some are.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> apples = <span class="k">new</span> <span class="t">CheckboxGroup</span>&lt;<span class="k">string</span>&gt;(<span class="s">"gala"</span>) { <span class="m">AllValues</span> = [<span class="s">"fuji"</span>, <span class="s">"gala"</span>, <span class="s">"honeycrisp"</span>] };
+<span class="t">Node</span> <span class="f">Box</span>(<span class="t">Checkbox</span> box, <span class="k">string</span> label) =&gt; <span class="f">Div</span>().<span class="f">FlexRow</span>().<span class="f">Gap</span>(<span class="n">6</span>).<span class="f">Children</span>(
+    box.<span class="f">Indicator</span>(box.<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">16</span>).<span class="f">H</span>(<span class="n">16</span>).<span class="f">Rounded</span>(<span class="n">3</span>).<span class="f">Border</span>(<span class="n">1</span>).<span class="f">BorderColor</span>(t =&gt; t.<span class="m">Border</span>)),
+        () =&gt; <span class="f">Div</span>().<span class="f">SizeFull</span>().<span class="f">Rounded</span>(<span class="n">3</span>).<span class="f">Bg</span>(t =&gt; t.<span class="m">Accent</span>)
+            .<span class="f">When</span>(<span class="t">NodeStates</span>.<span class="m">Indeterminate</span>, s =&gt; s.<span class="f">H</span>(<span class="n">2</span>))),  <span class="c">// a dash while mixed</span>
+    box.<span class="f">Label</span>(<span class="f">Text</span>(label)));
+
+<span class="k">return</span> apples.<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">Gap</span>(<span class="n">4</span>).<span class="f">Children</span>(
+    <span class="f">Box</span>(apples.<span class="f">Parent</span>(), <span class="s">"All apples"</span>),
+    <span class="f">Box</span>(apples.<span class="f">Checkbox</span>(<span class="s">"fuji"</span>), <span class="s">"Fuji"</span>),
+    <span class="f">Box</span>(apples.<span class="f">Checkbox</span>(<span class="s">"gala"</span>), <span class="s">"Gala"</span>),
+    <span class="f">Box</span>(apples.<span class="f">Checkbox</span>(<span class="s">"honeycrisp"</span>), <span class="s">"Honeycrisp"</span>)));
+<span class="c">// apples.Value.Value is ["gala"], then the values in the order they were checked</span></code></pre></div>
+
+<p>Pressing the parent checks all, then none, then goes back to the boxes checked by hand, if some were. A disabled box keeps its state throughout. The indicator is mounted while the box is checked or mixed, with <code>Starting</code> and <code>Ending</code> states for an animation, as <a href="#opening-and-closing">Presence</a> gives them; <code>keepMounted</code> keeps it for styles that show and hide it.</p>
+
+<h2 id="radio-groups">Radio groups<a class="anchor" href="#radio-groups"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>A radio group chooses one value. It is one stop for <kbd>Tab</kbd>, on the chosen radio. The arrow keys of either axis move to the next radio that isn't disabled, wrap at the ends, and choose it as they move, with <kbd>Shift</kbd> held too. <kbd>Space</kbd> chooses the focused radio; <kbd>Enter</kbd> doesn't.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> plan = <span class="k">new</span> <span class="t">RadioGroup</span>&lt;<span class="k">string</span>&gt;(<span class="s">"monthly"</span>);
+<span class="t">Node</span> <span class="f">Choice</span>(<span class="k">string</span> value, <span class="k">string</span> label)
+{
+    <span class="k">var</span> radio = plan.<span class="f">Radio</span>(value);
+    <span class="k">return</span> <span class="f">Div</span>().<span class="f">FlexRow</span>().<span class="f">Gap</span>(<span class="n">6</span>).<span class="f">Children</span>(
+        radio.<span class="f">Indicator</span>(radio.<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">16</span>).<span class="f">H</span>(<span class="n">16</span>).<span class="f">Rounded</span>(<span class="n">8</span>).<span class="f">Border</span>(<span class="n">1</span>).<span class="f">ItemsCenter</span>()
+            .<span class="f">JustifyCenter</span>().<span class="f">BorderColor</span>(t =&gt; t.<span class="m">Border</span>)),
+            () =&gt; <span class="f">Div</span>().<span class="f">W</span>(<span class="n">8</span>).<span class="f">H</span>(<span class="n">8</span>).<span class="f">Rounded</span>(<span class="n">4</span>).<span class="f">Bg</span>(t =&gt; t.<span class="m">Accent</span>)),
+        radio.<span class="f">Label</span>(<span class="f">Text</span>(label)));
+}
+<span class="k">return</span> plan.<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">Gap</span>(<span class="n">4</span>).<span class="f">Children</span>(
+    <span class="f">Choice</span>(<span class="s">"monthly"</span>, <span class="s">"Monthly"</span>), <span class="f">Choice</span>(<span class="s">"yearly"</span>, <span class="s">"Yearly"</span>)));</code></pre></div>
+
+<p>A value no radio has chooses none, and then the first radio is the <kbd>Tab</kbd> stop. <code>Orientation</code> limits the arrows to one axis, and <code>ReadOnly</code> lets focus move through the group without choosing.</p>
+
+<h2 id="progress-and-meters">Progress and meters<a class="anchor" href="#progress-and-meters"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>A progress bar shows how far a task has gone. Its value is yours, read as a signal; null means it can't say, and it is indeterminate. Its parts hold <code>Indeterminate</code> or <code>Complete</code> (at its maximum) for styles. The indicator's width is the share done; while indeterminate it has none of its own, so its styles size it.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> upload = <span class="k">new</span> <span class="t">Progress</span>(() =&gt; sent.<span class="m">Value</span>);         <span class="c">// null: it can't say how far</span>
+<span class="k">return</span> upload.<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">240</span>).<span class="f">Gap</span>(<span class="n">4</span>).<span class="f">Children</span>(
+    <span class="f">Div</span>().<span class="f">FlexRow</span>().<span class="f">JustifyBetween</span>().<span class="f">Children</span>(upload.<span class="f">Label</span>(<span class="f">Text</span>(<span class="s">"Uploading"</span>)), upload.<span class="f">Value</span>()),
+    upload.<span class="f">Track</span>(<span class="f">Div</span>().<span class="f">H</span>(<span class="n">4</span>).<span class="f">Rounded</span>(<span class="n">2</span>).<span class="f">Bg</span>(t =&gt; t.<span class="m">Border</span>).<span class="f">Child</span>(
+        upload.<span class="f">Indicator</span>(<span class="f">Div</span>().<span class="f">HFull</span>().<span class="f">Rounded</span>(<span class="n">2</span>).<span class="f">Bg</span>(t =&gt; t.<span class="m">Accent</span>)
+            .<span class="f">When</span>(<span class="t">NodeStates</span>.<span class="m">Indeterminate</span>, s =&gt; s.<span class="f">W</span>(<span class="n">60</span>)))))));</code></pre></div>
+
+<p>The text is the value's place in the range as a whole percentage: 30 between 20 and 40 reads "50%". <code>Format</code> writes your own, and <code>ValueText</code> what a screen reader says. The text node is hidden from screen readers, which hear the bar's value. Each culture's 101 percentages are written once, so a bar that moves every frame allocates nothing.</p>
+
+<p>A <code>Meter</code> is a measurement in a known range: battery charge, disk use. It has the same parts, always a value, and a screen reader hears a meter.</p>
+
+<h2 id="separators">Separators<a class="anchor" href="#separators"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p><code>Separator.Root(node, orientation)</code> makes a node a separator: not focusable, and a screen reader hears its orientation, horizontal included.</p>
+
+<h2 id="avatars">Avatars<a class="anchor" href="#avatars"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>An avatar shows a picture once it has loaded, and its fallback (initials, an icon) until then, or if it fails. The image is read and decoded off the UI thread; a new path loads anew, and a load overtaken by another is dropped. The fallback can wait, so a quick load shows no flash of it.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> avatar = <span class="k">new</span> <span class="t">Avatar</span>();
+<span class="k">return</span> avatar.<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">32</span>).<span class="f">H</span>(<span class="n">32</span>).<span class="f">Rounded</span>(<span class="n">16</span>).<span class="f">Bg</span>(t =&gt; t.<span class="m">Border</span>).<span class="f">ItemsCenter</span>().<span class="f">JustifyCenter</span>()
+    .<span class="f">Child</span>(avatar.<span class="f">Image</span>(<span class="f">Div</span>().<span class="f">SizeFull</span>(), () =&gt; photo.<span class="m">Value</span>, alt: <span class="s">"Ada Lovelace"</span>))
+    .<span class="f">Child</span>(avatar.<span class="f">Fallback</span>(<span class="f">Div</span>(), () =&gt; <span class="f">Text</span>(<span class="s">"AL"</span>), delay: <span class="t">TimeSpan</span>.<span class="f">FromMilliseconds</span>(<span class="n">600</span>))));</code></pre></div>
+
+<p><code>Status</code> says where the image is: idle, loading, loaded or failed. The image enters with <code>Starting</code> and leaves with <code>Ending</code>, so it can fade.</p>
     </article>
     <nav class="pager" aria-label="Previous and next page">
       <a class="prev" href="services.html" rel="prev"><span class="pager-label">Previous</span><span class="pager-title">Services</span></a>
@@ -200,6 +287,13 @@
       <li><a href="#buttons">Buttons</a></li>
       <li><a href="#opening-and-closing">Opening and closing</a></li>
       <li><a href="#typeahead">Typeahead</a></li>
+      <li><a href="#switches-and-check-boxes">Switches and check boxes</a></li>
+      <li><a href="#labels">Labels</a></li>
+      <li><a href="#check-box-groups">Check box groups</a></li>
+      <li><a href="#radio-groups">Radio groups</a></li>
+      <li><a href="#progress-and-meters">Progress and meters</a></li>
+      <li><a href="#separators">Separators</a></li>
+      <li><a href="#avatars">Avatars</a></li>
       </ul>
     </nav>
   </aside>

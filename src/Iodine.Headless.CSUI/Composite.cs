@@ -12,7 +12,7 @@ namespace Iodine.Headless.CSUI;
 /// or previous item that can take focus, in tree order, passing over disabled and hidden ones, and wrap at the ends
 /// unless <see cref="Loop"/> is off. Home and End go to the first and last when <see cref="HomeAndEnd"/> is on. In a
 /// right-to-left layout (<see cref="Primitives.Direction"/>) Left and Right swap. A key held with Shift, Control, Alt or
-/// the platform key, or one the group can't act on (an arrow of the other axis, or past an end without wrapping), goes
+/// the platform key (unless <see cref="AllowedModifiers"/> lets it), or one the group can't act on (an arrow of the other axis, or past an end without wrapping), goes
 /// on to the nodes around the group.</para>
 /// </summary>
 public sealed class Composite
@@ -44,6 +44,7 @@ public sealed class Composite
     internal Orientation? _orientation;
     internal bool _loop = true, _homeAndEnd;
     internal TextDirection _direction;
+    internal Modifiers _allowedModifiers;
 
     /// <summary>The axis whose arrow keys move through the group: horizontal (Left and Right), vertical (Up and Down), or null for both (the default).</summary>
     public Orientation? Orientation { get => _orientation; init => _orientation = value; }
@@ -56,6 +57,9 @@ public sealed class Composite
 
     /// <summary>Which way the layout reads; Left and Right swap when right to left. Read from <see cref="Primitives.Direction"/> where the group is made.</summary>
     public TextDirection Direction { get => _direction; init => _direction = value; }
+
+    /// <summary>Modifier keys that may be held while the arrow keys still move (a radio group allows Shift). None by default.</summary>
+    public Modifiers AllowedModifiers { get => _allowedModifiers; init => _allowedModifiers = value; }
 
     /// <summary>The item that is the group's Tab stop now; <c>default</c> while it has none.</summary>
     public Node TabStop => _stop;
@@ -139,7 +143,7 @@ public sealed class Composite
 
     bool OnKey(KeyDownEvent k)
     {
-        if (k.Modifiers != Modifiers.None || !_root.IsAlive) return false;
+        if ((k.Modifiers & ~_allowedModifiers) != 0 || !_root.IsAlive) return false;
         bool home = k.Key == Key.Home, end = k.Key == Key.End;
         if ((home || end) && !HomeAndEnd) return false;
         bool rtl = Direction == TextDirection.RightToLeft;

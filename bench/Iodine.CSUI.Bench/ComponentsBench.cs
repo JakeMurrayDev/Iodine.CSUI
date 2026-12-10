@@ -48,6 +48,61 @@ static class ComponentsBench
 
         TestWindow.Run(() =>
         {
+            const int Count = 100;
+            var shown = Signal(true);
+            var sizes = new RadioGroup<int>(0);
+            var apples = new CheckboxGroup<int> { AllValues = [.. Enumerable.Range(0, Count)] };
+            var all = apples.Parent();
+            var terms = new Checkbox();
+            var wifi = new Switch();
+            static Node Cell(string label) => Div().W(30).H(24).Label(label).Bg(Rgba.Hex(0xEEEEEE))
+                .When(NodeStates.Checked, s => s.Bg(Rgba.Hex(0x3366FF)));
+            using var w = new TestWindow(() => Div().SizeFull().Children(
+                Div().Show(() => shown.Value, () => sizes.Root(Div().FlexRow().FlexWrap().Children(
+                    Enumerable.Range(0, Count).Select(i => sizes.Radio(i).Root(Cell($"R{i}"))).ToArray()))),
+                terms.Root(Cell("Terms")),
+                wifi.Root(Cell("Wi-Fi")),
+                apples.Root(Div().FlexRow().FlexWrap().Children([all.Root(Cell("All")),
+                    .. Enumerable.Range(0, Count).Select(i => apples.Checkbox(i).Root(Cell($"C{i}")))]))));
+
+            Action rebuild = () => { shown.Value = false; w.Draw(); shown.Value = true; w.Draw(); };
+            WarmFor(rebuild, TimeSpan.FromSeconds(1));
+            Add($"build and remove a group of {Count} radios (two frames)", Micro.Time(rebuild, 200, warmup: 20),
+                "each radio: a node, its handlers, a group item and a selector key");
+            w.Tab();
+            int i = 0;
+            Action arrow = () => w.Key(i++ % 2 == 0 ? Key.Right : Key.Left);
+            WarmFor(arrow, TimeSpan.FromSeconds(1));
+            Add($"arrow key to the next of {Count} radios, choosing it", Micro.Time(arrow, 4000),
+                "value set, two radios restyled, Tab stop and focus moved, frame");
+            w.Tab();
+            Add("Space checks a check box (on key up)", Micro.Time(() => w.Key(Key.Space), 4000), "");
+            w.Tab();
+            Add("Enter flips a switch", Micro.Time(() => w.Key(Key.Enter), 4000), "");
+            w.Tab().Tab();
+            Add($"Space checks one of {Count} grouped check boxes", Micro.Time(() => w.Key(Key.Space), 4000),
+                "a new value array; one box and the parent restyled");
+            w.Tab(backward: true);
+            Add($"the parent box checks all {Count}, then none", Micro.Time(() => w.Key(Key.Space), 400),
+                "the value becomes AllValues or empty; every box restyled");
+        });
+
+        TestWindow.Run(() =>
+        {
+            var sent = Signal(0.0);
+            var upload = new Progress(() => sent.Value);
+            var level = new Meter(() => sent.Value);
+            using var w = new TestWindow(() => Div().SizeFull().Children(
+                upload.Root(Div().W(200).Children(upload.Track(Div().W(200).H(4).Child(upload.Indicator(Div().H(4)))), upload.Value())),
+                level.Root(Div().W(200).Children(level.Indicator(Div().H(4)), level.Value()))));
+            int v = 0;
+            Action move = () => { sent.Value = v++ % 101; w.Draw(); };
+            WarmFor(move, TimeSpan.FromSeconds(1));
+            Add("a progress bar and a meter move", Micro.Time(move, 4000), "two widths, two ranges, two texts from a table, frame");
+        });
+
+        TestWindow.Run(() =>
+        {
             var open = Signal(false);
             using var w = new TestWindow(() =>
             {

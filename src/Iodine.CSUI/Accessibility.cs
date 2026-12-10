@@ -14,6 +14,12 @@ public enum Role : byte
     Label, Heading, Image,
     TextField, TextArea, Slider, ProgressBar,
     List, ListItem, Menu, TabList, TabPanel, ScrollView, Table, Row, Cell, ColumnHeader,
+    /// <summary>A value within a known range that is a measurement, not progress: a battery, a disk, a score.</summary>
+    Meter,
+    /// <summary>Radio buttons of which one is chosen.</summary>
+    RadioGroup,
+    /// <summary>A number typed or stepped up and down.</summary>
+    SpinButton,
 }
 
 /// <summary>States an assistive technology reports with a node.</summary>
@@ -34,6 +40,10 @@ public enum AccessStates : ushort
     Required = 1024,
     Invalid = 2048,
     Busy = 4096,
+    /// <summary>Laid out across: a separator, slider, tab list or toolbar that says so.</summary>
+    Horizontal = 8192,
+    /// <summary>Laid out down: a separator, slider, tab list or toolbar that says so.</summary>
+    Vertical = 16384,
 }
 
 /// <summary>What an assistive technology (or a test) can ask a node to do.</summary>
@@ -57,6 +67,7 @@ internal sealed class AccessInfo
     public AccessRange? Range;
     public LiveRegion Live;
     public bool Hidden;
+    public sbyte Orientation = -1;  // -1 not said, 0 horizontal, 1 vertical
     public List<(AccessAction Action, Action<string?> Run)>? Handlers;
 }
 
@@ -106,7 +117,35 @@ internal sealed partial class UiStore
 
     internal AccessInfo? AccessOf(int id) => (Ui[id].Flags & UiFlags.Access) != 0 ? _access[id] : null;
 
-    void FreeAccess(int id) => _access.Remove(id);
+    /// <summary>Whether any node has been named by another's text: changes in a label then rename what it labels.</summary>
+    internal bool AnyLabels;
+
+    // Which node's text names which, both ways. Few nodes have labels, so the links are kept here rather than in
+    // every node's access record; the tables are made with the first label.
+    Dictionary<int, Node>? _labelledBy, _labelFor;
+
+    /// <summary>The node whose text names <paramref name="id"/>, or default.</summary>
+    internal Node LabelledByOf(int id) => _labelledBy is { } d && d.TryGetValue(id, out var by) ? by : default;
+
+    /// <summary>The node <paramref name="id"/> is the label of, or default.</summary>
+    internal Node LabelForOf(int id) => _labelFor is { } d && d.TryGetValue(id, out var of) ? of : default;
+
+    internal void Link(Node node, Node label)
+    {
+        AccessRef(node);    // both have access records, so freeing either drops its link
+        AccessRef(label);
+        (_labelledBy ??= new())[node.Id] = label;
+        (_labelFor ??= new())[label.Id] = node;
+        AnyLabels = true;
+    }
+
+    void FreeAccess(int id)
+    {
+        _access.Remove(id);
+        if (!AnyLabels) return;
+        _labelledBy!.Remove(id);
+        _labelFor!.Remove(id);
+    }
 
     /// <summary>Let windows drop the accessibility trees they keep, where nothing is reading them (idle trim).</summary>
     void TrimAccess()
@@ -166,6 +205,28 @@ public static partial class NodeExtensions
     }
 
     /// <summary>
+    /// Name the node by the text in <paramref name="label"/>, as a screen reader should hear it: a check box by the
+    /// words beside it, a field by its caption. The name follows the label's text as it changes, and wins over
+    /// <see cref="Label(Node, string)"/>. Pressing the label is the control's business (the headless check box, radio
+    /// button and switch make their labels press them).
+    /// </summary>
+    public static Node LabelledBy(this Node node, Node label)
+    {
+        node.Store.Link(node, label);
+        return node;
+    }
+
+    /// <summary>
+    /// Tell assistive technology which way the node is laid out: a separator, a slider, a tab list, a toolbar. Its
+    /// arrow keys follow it.
+    /// </summary>
+    public static Node AccessOrientation(this Node node, Orientation orientation)
+    {
+        node.Store.AccessRef(node).Orientation = (sbyte)(orientation == Orientation.Horizontal ? 0 : 1);
+        return node;
+    }
+
+    /// <summary>
     /// Checked, unchecked, or mixed (null); for check boxes, switches, radio buttons, toggles and checkable menu items.
     /// The node's <see cref="NodeStates.Checked"/> and <see cref="NodeStates.Indeterminate"/> states follow, for its styles.
     /// </summary>
@@ -201,6 +262,7 @@ public static partial class NodeExtensions
         });
 
     /// <summary>A value in a range, for sliders and progress bars.</summary>
+    /// <remarks>A value of <see cref="double.NaN"/> says there is none now, as an indeterminate progress bar has none.</remarks>
     public static Node Range(this Node node, Func<double> value, double min, double max) =>
         node.Bind(value, (n, v) => n.Store.AccessRef(n).Range = new AccessRange(v, min, max));
 
@@ -518,8 +580,8 @@ public sealed partial class SignalWindow
 
     /// <summary>Roles whose children are part of them, not nodes of their own (a button's label, a field's text).</summary>
     internal static bool Leaf(Role role) => role is CSUI.Role.Button or CSUI.Role.CheckBox or CSUI.Role.Switch or CSUI.Role.RadioButton
-        or CSUI.Role.Tab or CSUI.Role.MenuItem or CSUI.Role.Image or CSUI.Role.ProgressBar or CSUI.Role.Slider
-        or CSUI.Role.Separator or CSUI.Role.TextField or CSUI.Role.TextArea or CSUI.Role.Label or CSUI.Role.Link;
+        or CSUI.Role.Tab or CSUI.Role.MenuItem or CSUI.Role.Image or CSUI.Role.ProgressBar or CSUI.Role.Meter or CSUI.Role.Slider
+        or CSUI.Role.SpinButton or CSUI.Role.Separator or CSUI.Role.TextField or CSUI.Role.TextArea or CSUI.Role.Label or CSUI.Role.Link;
 
     /// <summary>
     /// Roles named by the text inside them when the app gave no label. Their plain text is their name, so it is
@@ -817,6 +879,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
                 for (int i = 0; i < _depth - 1; i++)
                     if (SignalWindow.NamedByContent(Records[_path[i]].Role)) Queue(_refill, ref Records[_path[i]].Refill, _path[i]);
             }
+            if (store.AnyLabels) QueueLabelled(id);
         }
         else if (rec >= 0 && (all || (marks & ChangeMarks.States) != 0)) Queue(_refill, ref Records[rec].Refill, rec);
         if (rec >= 0)
@@ -826,6 +889,18 @@ internal sealed class AccessRecords(UiStore store, Node root)
         }
         for (int c = tree.FirstChild(id); c != 0; c = tree.NextSibling(c)) Look(c, all);
         if (rec >= 0) _depth--;
+    }
+
+    // A change in a label, or in what it holds, renames the node it labels.
+    void QueueLabelled(int id)
+    {
+        var tree = store.Tree;
+        for (int a = id; a != 0; a = tree.Parent(a))
+            if (store.LabelForOf(a) is { IsAlive: true } labelled)
+            {
+                int rec = RecordIn(labelled.Id);
+                if (rec >= 0) Queue(_refill, ref Records[rec].Refill, rec);
+            }
     }
 
     void Queue(List<int> list, ref int stamp, int rec)
@@ -1107,6 +1182,14 @@ internal sealed class AccessRecords(UiStore store, Node root)
             if (info.Expanded >= 0) states |= info.Expanded == 1 ? AccessStates.Expanded : AccessStates.Collapsed;
             if (info.Selected == 1) states |= AccessStates.Selected;
             name = info.Label ?? "";
+            if (store.AnyLabels && store.LabelledByOf(id) is { IsAlive: true } label)
+            {
+                // A label's text wins over a name the node gives itself, as aria-labelledby does over aria-label.
+                int by = label.Id;
+                var named = Name(r.Name, (store.Ui[by].Flags & UiFlags.Text) != 0 ? store.TextChars(by) : TextWithin(by, everything: true));
+                if (named.Length > 0) name = named;
+            }
+            if (info.Orientation >= 0) states |= info.Orientation == 0 ? AccessStates.Horizontal : AccessStates.Vertical;
             description = info.Description;
             level = info.Level;
             range = info.Range;

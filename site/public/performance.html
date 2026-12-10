@@ -202,17 +202,23 @@
 <table>
   <thead><tr><th>Operation</th><th class="num">JIT</th><th class="num">Native AOT</th><th class="num">Allocated</th></tr></thead>
   <tbody>
-    <tr><td>Build and remove a group of 100 toggles</td><td class="num">48 µs</td><td class="num">65 µs</td><td class="num">146 KB</td></tr>
+    <tr><td>Build and remove a group of 100 toggles</td><td class="num">51 µs</td><td class="num">68 µs</td><td class="num">146 KB</td></tr>
     <tr><td>Arrow key to the next of 100 toggles</td><td class="num">1.2 µs</td><td class="num">1.9 µs</td><td class="num">0</td></tr>
-    <tr><td>Press a toggle in a group (Enter or Space)</td><td class="num">0.3 µs</td><td class="num">0.36 µs</td><td class="num">0</td></tr>
-    <tr><td>Press a toggle on its own</td><td class="num">0.23 µs</td><td class="num">0.30 µs</td><td class="num">0</td></tr>
-    <tr><td>A part opens, animates in, closes and animates out (12 frames)</td><td class="num">2.1 µs</td><td class="num">2.8 µs</td><td class="num">952 B</td></tr>
-    <tr><td>Typeahead: a letter matched among 1,000 labels</td><td class="num">0.05 µs</td><td class="num">0.09 µs</td><td class="num">0</td></tr>
+    <tr><td>Press a toggle in a group (Enter or Space)</td><td class="num">0.3 µs</td><td class="num">0.38 µs</td><td class="num">0</td></tr>
+    <tr><td>Press a toggle on its own</td><td class="num">0.24 µs</td><td class="num">0.31 µs</td><td class="num">0</td></tr>
+    <tr><td>Build and remove a group of 100 radios</td><td class="num">68 µs</td><td class="num">89 µs</td><td class="num">159 KB</td></tr>
+    <tr><td>Arrow key to the next of 100 radios, choosing it</td><td class="num">1.6 µs</td><td class="num">2.3 µs</td><td class="num">0</td></tr>
+    <tr><td>Check a check box or flip a switch</td><td class="num">0.24 µs</td><td class="num">0.31 µs</td><td class="num">0</td></tr>
+    <tr><td>Check one of 100 grouped check boxes</td><td class="num">0.34 µs</td><td class="num">0.44 µs</td><td class="num">28 B</td></tr>
+    <tr><td>The parent box checks all 100, then none</td><td class="num">10 µs</td><td class="num">12 µs</td><td class="num">0</td></tr>
+    <tr><td>A progress bar and a meter move</td><td class="num">1.7 µs</td><td class="num">2.1 µs</td><td class="num">0</td></tr>
+    <tr><td>A part opens, animates in, closes and animates out (12 frames)</td><td class="num">2.1 µs</td><td class="num">3.0 µs</td><td class="num">952 B</td></tr>
+    <tr><td>Typeahead: a letter matched among 1,000 labels</td><td class="num">0.05 µs</td><td class="num">0.1 µs</td><td class="num">0</td></tr>
   </tbody>
 </table>
 </div>
 
-<p>A press restyles only the toggles whose pressed state changed: each reads its own value from the group through a <code>SetSelector</code> (see <a href="signals.html">Signals</a>), so the size of the group doesn't matter. An arrow key walks the group's items to find the next one that can take focus, so it grows with the group.</p>
+<p>A press restyles only the toggles whose pressed state changed: each reads its own value from the group through a <code>SetSelector</code> (see <a href="signals.html">Signals</a>), so the size of the group doesn't matter. An arrow key walks the group's items to find the next one that can take focus, so it grows with the group. A grouped check box's value is a new array on each change, as an immutable value is; a progress bar's text comes from a table written once per culture, so a bar that moves every frame allocates nothing.</p>
 
 <p>The full tables, the method, the per-phase breakdowns and the history of each optimisation are in the repository's <a href="../../README.md">README</a>, under “Benchmark”, “What the numbers say” and the sections after them. They are measured on one machine, on macOS only.</p>
     </article>

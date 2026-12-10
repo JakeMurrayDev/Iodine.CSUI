@@ -59,6 +59,8 @@ public enum NodeStates : uint
     Valid = 1 << 18,
     /// <summary>Its value was checked and failed.</summary>
     Invalid = 1 << 19,
+    /// <summary>What it tracks has finished: a progress bar at its maximum.</summary>
+    Complete = 1 << 20,
 
     /// <summary>The node is disabled: it and what it holds take no pointer, key or focus events.</summary>
     Disabled = 1u << 31,
@@ -187,7 +189,7 @@ internal sealed partial class UiStore
     }
 
     /// <summary>The component states: what a control holds or shows, set by the control rather than the window.</summary>
-    internal const NodeStates ComponentStates = (NodeStates)0x000F_FFC0;
+    internal const NodeStates ComponentStates = (NodeStates)0x001F_FFC0;
 
     /// <summary>The component states an assistive technology reports, read from here into the accessibility tree.</summary>
     internal const NodeStates AccessibleStates = NodeStates.ReadOnly | NodeStates.Required | NodeStates.Invalid;
@@ -397,11 +399,22 @@ public static partial class NodeExtensions
         return node.Bind(on, (n, v) => n.Store.SetComponentStates(n, states, v ? states : NodeStates.None));
     }
 
+    /// <summary>
+    /// Several component states from one binding: those of <paramref name="mask"/> that <paramref name="states"/>
+    /// returns are on, the rest of <paramref name="mask"/> off. A part that mirrors its control's states (an
+    /// indicator, a thumb) binds them all at once.
+    /// </summary>
+    public static Node State(this Node node, NodeStates mask, Func<NodeStates> states)
+    {
+        CheckComponent(mask);
+        return node.Bind(states, (n, v) => n.Store.SetComponentStates(n, mask, v & mask));
+    }
+
     static void CheckComponent(NodeStates states)
     {
         if (states == NodeStates.None || (states & ~UiStore.ComponentStates) != 0)
             throw new ArgumentException(
-                $"Only component states ({NodeStates.Highlighted} to {NodeStates.Invalid}) can be set on a node; the window sets the others.",
+                $"Only component states ({NodeStates.Highlighted} to {NodeStates.Complete}) can be set on a node; the window sets the others.",
                 nameof(states));
     }
 

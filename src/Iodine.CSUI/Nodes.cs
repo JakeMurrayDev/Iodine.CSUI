@@ -158,6 +158,12 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     public Node FocusableWhenDisabled(bool focusable = true) { Store.SetFlag(this, UiFlags.FocusableDisabled, focusable); return this; }
 
     /// <summary>
+    /// Whether Enter clicks the node while it has focus, as it does a button (Space still does). A check box or a
+    /// radio button says false: Enter is left to the nodes around it, so a form or a dialog can take it.
+    /// </summary>
+    public Node ActivateOnEnter(bool on = true) { Store.SetFlag(this, UiFlags.NoEnterActivation, !on); return this; }
+
+    /// <summary>
     /// Let the reader select this text node's text: drag to select, double-press for a word, triple-press for a
     /// paragraph, and copy with ⌘C (Ctrl+C elsewhere). The node takes focus when pressed.
     /// </summary>
@@ -315,6 +321,7 @@ internal enum UiFlags : uint
     NotFocusable = 1 << 27, // said Focusable(false): a click handler does not make it focusable
     NotTabStop = 1 << 28,   // focusable, but Tab passes it by (an item of a group the arrow keys move through)
     FocusableDisabled = 1 << 29, // keeps focus and its Tab stop while disabled, taking no clicks or keys
+    NoEnterActivation = 1 << 30, // Space clicks it, Enter does not (a check box, a radio button)
     Handlers = Click | MouseDown | Hover | Input | Draggable | DropTarget,
 }
 
