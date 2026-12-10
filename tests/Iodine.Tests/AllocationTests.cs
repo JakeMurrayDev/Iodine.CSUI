@@ -90,6 +90,54 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         Assert.InRange(remove, appListCopy, appListCopy + 128);
     }
 
+    /// <summary>
+    /// With a screen reader reading the 1,000-row table, the window keeps its accessibility tree and brings it up to
+    /// date after each frame, and (where AccessKit's library is shipped) writes the adapter's update. After a frame
+    /// that selects a row, hovers, scrolls or swaps two rows, that allocates nothing: no name changed, so no string
+    /// is made, and the tree is records, not objects. Only the update is measured; the frames are the gate above.
+    /// </summary>
+    [Theory]
+    [InlineData("select"), InlineData("hover"), InlineData("scroll"), InlineData("swap")]
+    public void A_screen_readers_update_after_a_frame_allocates_nothing(string scenario)
+    {
+        var table = new Iodine.Apps.Signals.SignalsTableApp(new CpuHost(TextSystem.CreateDefault()));
+        try
+        {
+            table.Create(1000);
+            table.Draw();
+            var window = table.Window;
+            Action update = AccessKit.Available ? () => window.AccessKitWriteOnly(full: false) : () => window.UpdateAccess(full: false);
+            if (AccessKit.Available) window.AccessKitWriteOnly(full: true);
+            else window.UpdateAccess(full: true);
+            Action<int> frame = scenario switch
+            {
+                "select" => i => { table.Select(i % 20); table.Draw(); },
+                "hover" => i => { table.Dispatch(new MouseMoveEvent(new Point(500, Theme.RowCenterY(3 + i % 10)))); table.Draw(); },
+                "scroll" => i => { table.Dispatch(new ScrollWheelEvent(new Point(500, 400), new Point(0, i % 2 == 0 ? -56 : 56), Precise: true)); table.Draw(); },
+                _ => _ => { table.SwapRows(); table.Draw(); },
+            };
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
+            int n = 0;
+            while (n < Warmup || System.Diagnostics.Stopwatch.GetElapsedTime(start) < WarmupTime) { frame(n++); update(); }
+            long bytes = 0;
+            for (int i = n; i < n + Frames; i++)
+            {
+                frame(i);
+                long a0 = GC.GetAllocatedBytesForCurrentThread();
+                update();
+                bytes += GC.GetAllocatedBytesForCurrentThread() - a0;
+            }
+            Assert.True(bytes == 0, $"{scenario}: {bytes} bytes over {Frames} updates ({bytes / (double)Frames:0.#} B/update)");
+            if (scenario is "scroll" or "swap")
+            {
+                // The updates found something to send each time, so the zero is not for want of looking.
+                var kept = window.UpdateAccess(full: false);
+                Assert.Equal(kept.Pass, kept.LastChange);
+            }
+        }
+        finally { table.Dispose(); }
+    }
+
     static void AssertZero(string scenario, IRenderHost host)
     {
         var frame = Scenario(scenario, host, out var dispose);

@@ -40,6 +40,21 @@ public record struct LayoutBox
     public readonly Bounds Local => new(X, Y, Width, Height);
 }
 
+/// <summary>What a change mark on a <see cref="LayoutTree"/> node says (<see cref="LayoutTree.MarkChanged"/>).</summary>
+[Flags]
+public enum ChangeMarks : byte
+{
+    None = 0,
+    /// <summary>The node changed, perhaps in how it sits among its parent's children: its kind, its children, whether it shows.</summary>
+    Changed = 1,
+    /// <summary>The node, or something below it, has a mark.</summary>
+    Below = 2,
+    /// <summary>Only what the node says of itself changed, such as a state.</summary>
+    States = 4,
+    /// <summary>As <see cref="States"/>, for every node in it.</summary>
+    StatesWithin = 8,
+}
+
 /// <summary>
 /// Layout nodes as records in one array, addressed by integer id (0 means none). Children are an
 /// intrusive linked list, a node's style is an id into the shared <see cref="StyleTable"/>, and the
@@ -55,7 +70,11 @@ public record struct LayoutBox
 public sealed class LayoutTree
 {
     [Flags]
-    internal enum RecordFlags : byte { Live = 1, Leaf = 2, SizeValid = 4, LayoutValid = 8 }
+    internal enum RecordFlags : byte
+    {
+        Live = 1, Leaf = 2, SizeValid = 4, LayoutValid = 8,
+        Changed = 16, ChangedBelow = 32, States = 64, StatesWithin = 128,   // change marks, as ChangeMarks shifted 4
+    }
 
     /// <summary>
     /// One node: 88 bytes. Every layout result is written to the node's <see cref="Box"/> as soon as it is
@@ -325,11 +344,36 @@ public sealed class LayoutTree
 
     public static bool IsScrollContainer(in Style st) => st.OverflowX == Overflow.Scroll || st.OverflowY == Overflow.Scroll;
 
-    /// <summary>Invalidate cached layout for this node and every ancestor.</summary>
+    /// <summary>Invalidate cached layout for this node and every ancestor, and leave it a <see cref="ChangeMarks.Changed"/> mark.</summary>
     public void MarkDirty(int id)
     {
+        Nodes[id].Flags |= RecordFlags.Changed;
         for (int n = id; n != 0; n = Nodes[n].Parent)
-            Nodes[n].Flags &= ~(RecordFlags.SizeValid | RecordFlags.LayoutValid);
+            Nodes[n].Flags = Nodes[n].Flags & ~(RecordFlags.SizeValid | RecordFlags.LayoutValid) | RecordFlags.ChangedBelow;
+    }
+
+    /// <summary>
+    /// Leave a change mark on the node, and a <see cref="ChangeMarks.Below"/> mark on it and every ancestor, for a
+    /// reader that keeps something made from the tree and looks again only where it changed (a window's
+    /// accessibility tree). <see cref="MarkDirty"/> leaves <see cref="ChangeMarks.Changed"/>; this is for changes
+    /// layout does not see. Marks stay until taken.
+    /// </summary>
+    public void MarkChanged(int id, ChangeMarks how = ChangeMarks.Changed)
+    {
+        Nodes[id].Flags |= (RecordFlags)((int)(how & ~ChangeMarks.Below) << 4);
+        for (int n = id; n != 0; n = Nodes[n].Parent) Nodes[n].Flags |= RecordFlags.ChangedBelow;
+    }
+
+    /// <summary>Whether the node or anything below it has a change mark.</summary>
+    public bool HasChanges(int id) => (Nodes[id].Flags & RecordFlags.ChangedBelow) != 0;
+
+    /// <summary>The node's change marks, cleared. A reader takes them top down, so it skips a subtree whose top has none.</summary>
+    public ChangeMarks TakeChanges(int id)
+    {
+        ref var f = ref Nodes[id].Flags;
+        var marks = (ChangeMarks)((int)f >> 4);
+        f &= RecordFlags.Live | RecordFlags.Leaf | RecordFlags.SizeValid | RecordFlags.LayoutValid;
+        return marks;
     }
 
     public bool IsLayoutValid(int id) => (Nodes[id].Flags & RecordFlags.LayoutValid) != 0;

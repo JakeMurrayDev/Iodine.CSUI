@@ -64,12 +64,6 @@ internal sealed partial class UiStore
 {
     readonly Dictionary<int, AccessInfo> _access = new();
 
-    // Accessible names, kept per node so a tree made again (an adapter makes one each frame) reuses every name
-    // whose text did not change instead of making it again.
-    string?[] _accessNames = [];
-    int[] _accessNameGens = [];
-    char[] _nameScratch = new char[256], _collapseScratch = new char[256];
-
     /// <summary>A text node's characters, without making a string.</summary>
     internal ReadOnlySpan<char> TextChars(int id)
     {
@@ -77,62 +71,34 @@ internal sealed partial class UiStore
         return Arena.Chars.AsSpan(run.Offset, run.Length);
     }
 
-    /// <summary>Append to the name being gathered (<see cref="GatheredName"/>); returns its new length.</summary>
-    internal int GatherName(int length, ReadOnlySpan<char> part)
-    {
-        if (length + 1 + part.Length > _nameScratch.Length)
-            Array.Resize(ref _nameScratch, (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)(length + 1 + part.Length)));
-        _nameScratch[length++] = ' ';
-        part.CopyTo(_nameScratch.AsSpan(length));
-        return length + part.Length;
-    }
-
-    internal ReadOnlySpan<char> GatheredName(int length) => _nameScratch.AsSpan(0, length);
-
     /// <summary>
-    /// <paramref name="raw"/> as an accessible name, its whitespace collapsed to single spaces and trimmed. If it is
-    /// the name node <paramref name="id"/> had last time, that same string, so an unchanged name costs nothing.
+    /// A text field's text, as <see cref="GetText"/> gives it, without making a string: an input method's text in
+    /// progress is left out, copied around through <paramref name="scratch"/>.
     /// </summary>
-    internal string AccessName(int id, ReadOnlySpan<char> raw)
+    internal ReadOnlySpan<char> FieldChars(int id, ref char[] scratch)
     {
-        var text = raw.Trim();
-        if (text.IsEmpty) return "";
-        if (_collapseScratch.Length < text.Length)
-            _collapseScratch = new char[System.Numerics.BitOperations.RoundUpToPowerOf2((uint)text.Length)];
-        int n = 0;
-        bool space = false;
-        foreach (char c in text)
-        {
-            if (char.IsWhiteSpace(c)) { space = true; continue; }
-            if (space) _collapseScratch[n++] = ' ';
-            space = false;
-            _collapseScratch[n++] = c;
-        }
-        var name = _collapseScratch.AsSpan(0, n);
-        if (id >= _accessNames.Length)
-        {
-            int cap = Math.Max(Tree.Capacity, id + 1);
-            Array.Resize(ref _accessNames, cap);
-            Array.Resize(ref _accessNameGens, cap);
-        }
-        int gen = Tree.Generation(id);
-        if (_accessNameGens[id] == gen && _accessNames[id] is { } last && name.SequenceEqual(last)) return last;
-        var made = new string(name);
-        _accessNames[id] = made;
-        _accessNameGens[id] = gen;
-        return made;
+        ref var ed = ref EditorRef(id);
+        var chars = TextChars(ed.Line);
+        if (!ed.Composing) return chars;
+        int n = chars.Length - ed.ComposeLength;
+        if (scratch.Length < n) scratch = new char[System.Numerics.BitOperations.RoundUpToPowerOf2((uint)n)];
+        chars[..ed.ComposeStart].CopyTo(scratch);
+        chars[(ed.ComposeStart + ed.ComposeLength)..].CopyTo(scratch.AsSpan(ed.ComposeStart));
+        return scratch.AsSpan(0, n);
     }
 
-    /// <summary>Forget the kept names (idle trim): the next tree makes them again.</summary>
-    internal void DropAccessNames() { _accessNames = []; _accessNameGens = []; }
+    /// <summary>How far a node's children are scrolled, if it is a scroll container: what <see cref="WindowOrigin"/> takes off below it.</summary>
+    internal Point ScrollShift(int id) =>
+        (Ui[id].Flags & UiFlags.Scroll) != 0 && LayoutTree.IsScrollContainer(Tree.StyleOf(id)) ? _scroll[id] : default;
 
-    /// <summary>Counts changes to what apps said about nodes, so an adapter knows the tree changed without a frame.</summary>
+    /// <summary>Counts changes to what apps said about nodes.</summary>
     internal int AccessVersion;
 
     internal AccessInfo AccessRef(Node n)
     {
         int id = Check(n);
         AccessVersion++;
+        Tree.MarkChanged(id);   // its role, name or states, for the accessibility trees windows keep
         if ((Ui[id].Flags & UiFlags.Access) != 0) return _access[id];
         Ui[id].Flags |= UiFlags.Access;
         return _access[id] = new AccessInfo();
@@ -141,6 +107,12 @@ internal sealed partial class UiStore
     internal AccessInfo? AccessOf(int id) => (Ui[id].Flags & UiFlags.Access) != 0 ? _access[id] : null;
 
     void FreeAccess(int id) => _access.Remove(id);
+
+    /// <summary>Let windows drop the accessibility trees they keep, where nothing is reading them (idle trim).</summary>
+    void TrimAccess()
+    {
+        foreach (var window in _windows.Values) window.TrimAccess();
+    }
 
     /// <summary>Replace all of an editor's text, as one undo step that its bindings hear of.</summary>
     internal void ReplaceAll(int box, ReadOnlySpan<char> text)
@@ -241,11 +213,12 @@ public sealed class AccessNode
 {
     List<AccessNode>? _children;   // made with the first child: most nodes are leaves
 
-    internal AccessNode(Node node, Role role, AccessNode? parent)
+    internal AccessNode(Node node, Role role, AccessNode? parent, int children = 0)
     {
         Node = node;
         Role = role;
         Parent = parent;
+        if (children > 0) _children = new(children);
     }
 
     /// <summary>The node it describes.</summary>
@@ -454,166 +427,72 @@ public sealed partial class SignalWindow
         Announced?.Invoke(message, priority);
     }
 
-    /// <summary>Changes since the last <see cref="Accessibility"/>, to what apps said about nodes.</summary>
+    /// <summary>Counts changes to what apps said about nodes for assistive technology.</summary>
     public int AccessVersion => _store.AccessVersion;
 
-    AccessTree? _lastAccess;
+    AccessRecords? _access;      // the tree as last brought up to date, once something asked for it
+    bool _accessMoved;           // a frame repainted since: layout or scrolling may have moved anything
 
     /// <summary>
-    /// The accessibility tree as of the last frame. It is made now, walking every node: tools, tests and a platform
-    /// adapter ask for it, frames never do. A live node whose name changed since the last tree is announced.
+    /// The accessibility tree as of the last frame, as objects for a tool or test to walk. The window keeps the tree
+    /// between requests as plain records, brought up to date now where anything changed, and makes these objects
+    /// from them. A live node whose name changed since the tree was last brought up to date is announced.
     /// </summary>
-    public AccessTree Accessibility()
+    public AccessTree Accessibility() => UpdateAccess(full: false).Snapshot();
+
+    /// <summary>
+    /// Bring the kept tree up to date: where the store's change marks lead, and every position after a frame that
+    /// repainted. With nothing marked and nothing repainted it costs a flag test. <paramref name="full"/> walks
+    /// every node instead, as the first update does.
+    /// </summary>
+    internal AccessRecords UpdateAccess(bool full)
     {
-        var store = _store;
-        var root = new AccessNode(_root, Signals.Role.Window, null);
-        Fill(root, _root.Id);
-        AccessNode? focus = null;
-        CollectChildren(_root.Id, root);
-        var focused = Focused;
-        if (focused.IsAlive) focus = FindIn(root, focused);
-        var tree = new AccessTree(root, focus, _lastAccess?.Count ?? 0);   // about as many as last time
-        // Live regions: say what changed.
-        if (_lastAccess != null && Announced != null)
-            foreach (var n in tree.All)
-                if (n.Live != LiveRegion.Off && _lastAccess.Find(n.Node) is { } was && LiveText(was) != LiveText(n))
-                    Announced(LiveText(n), n.Live);
-        _lastAccess = tree;
-        return tree;
-
-        static AccessNode? FindIn(AccessNode n, Node target)
+        var access = _access ??= new AccessRecords(_store, _root);
+        if (full || access.Pass == 0) access.Update(Focused);
+        else if (_accessMoved || _store.Tree.HasChanges(_root.Id)) access.Refresh(Focused, _accessMoved);
+        else return access;
+        _accessMoved = false;
+        if (access.Heard is { Count: > 0 } heard)
         {
-            if (n.Node == target) return n;
-            foreach (var c in n.Children)
-                if (FindIn(c, target) is { } f) return f;
-            return null;
+            // Taken out first: a handler may ask for the tree again.
+            access.Heard = null;
+            foreach (var (text, live) in heard) Announced?.Invoke(text, live);
+            heard.Clear();
+            access.Heard ??= heard;
         }
+        return access;
+    }
 
-        void CollectChildren(int id, AccessNode into)
-        {
-            for (int c = store.Tree.FirstChild(id); c != 0; c = store.Tree.NextSibling(c)) Visit(c, into);
-        }
+    /// <summary>
+    /// What walking every node now finds that the kept tree, brought up to date where marked, missed: none if the
+    /// change marks led everywhere they should. For tests.
+    /// </summary>
+    internal IReadOnlyList<AccessNode> AccessMissed()
+    {
+        var kept = UpdateAccess(full: false).Snapshot();
+        int last = _access!.LastChange, records = _access.Count;
+        var walked = UpdateAccess(full: true).Snapshot();
+        var missed = walked.ChangedSince(kept);
+        // A node too many, a record kept for a node that left, or a record redone: the root stands for them.
+        if (missed.Count == 0 && (kept.Count != walked.Count || records != kept.Count || _access.LastChange != last)) return new[] { walked.Root };
+        return missed;
+    }
 
-        void Visit(int id, AccessNode into)
-        {
-            if (store.Tree.StyleOf(id).Hidden) return;
-            var info = store.AccessOf(id);
-            if (info is { Hidden: true }) return;
-            var role = info?.Role is { } r and not Signals.Role.Unknown ? r : Derive(id, info);
-            if (role == Signals.Role.Generic)
-            {
-                CollectChildren(id, into);
-                return;
-            }
-            var node = new AccessNode(new Node(id, store.Tree.Generation(id)), role, into);
-            Fill(node, id);
-            into.Add(node);
-            if (!Leaf(role)) CollectChildren(id, node);
-        }
-
-        void Fill(AccessNode node, int id)
-        {
-            var info = store.AccessOf(id);
-            var flags = store.Ui[id].Flags;
-            var states = AccessStates.None;
-            if ((flags & UiFlags.Focusable) != 0) states |= AccessStates.Focusable;
-            if ((flags & UiFlags.Focused) != 0) states |= AccessStates.Focused;
-            if (store.IsDisabled(id)) states |= AccessStates.Disabled;
-            string? value = null, placeholder = null;
-            if ((flags & UiFlags.Editor) != 0)
-            {
-                ref var ed = ref store.EditorRef(id);
-                if (ed.Multiline) states |= AccessStates.Multiline;
-                value = store.GetText(node.Node);
-                if (ed.Placeholder != 0) placeholder = store.GetText(new Node(ed.Placeholder, store.Tree.Generation(ed.Placeholder)));
-            }
-            string name = "";
-            if (info != null)
-            {
-                if (info.Checked >= 0) states |= info.Checked == 1 ? AccessStates.Checked : info.Checked == 2 ? AccessStates.Mixed : 0;
-                if (info.Expanded >= 0) states |= info.Expanded == 1 ? AccessStates.Expanded : AccessStates.Collapsed;
-                if (info.Selected == 1) states |= AccessStates.Selected;
-                name = info.Label ?? "";
-                node.Description = info.Description;
-                node.Level = info.Level;
-                node.Range = info.Range;
-                node.Live = info.Live;
-                if (info.Value != null) value = info.Value;
-            }
-            if (name.Length == 0)
-            {
-                if ((flags & UiFlags.Text) != 0) name = store.AccessName(id, store.TextChars(id));
-                else if (NamedByContent(node.Role)) name = TextWithin(id);
-            }
-            node.Name = name;
-            node.Value = value;
-            node.Placeholder = placeholder;
-            node.States = states;
-            var at = store.WindowOrigin(id);
-            ref readonly var box = ref store.Tree.Box(id);
-            node.Bounds = new Bounds(at.X, at.Y, box.Width, box.Height);
-        }
-
-        Role Derive(int id, AccessInfo? info)
-        {
-            var flags = store.Ui[id].Flags;
-            if ((flags & UiFlags.Editor) != 0) return store.EditorRef(id).Multiline ? Signals.Role.TextArea : Signals.Role.TextField;
-            if ((flags & UiFlags.Text) != 0)
-                return store.TextChars(id).IsWhiteSpace() ? Signals.Role.Generic : Signals.Role.Label;
-            if ((flags & UiFlags.Content) != 0) return info?.Label != null ? Signals.Role.Image : Signals.Role.Generic;
-            if (store.Clicks[id] != null) return Signals.Role.Button;
-            if ((flags & UiFlags.Scroll) != 0 && LayoutTree.IsScrollContainer(store.Tree.StyleOf(id))) return Signals.Role.ScrollView;
-            if ((flags & UiFlags.Focusable) != 0 || info is { Label: not null } or { Description: not null } or { Checked: >= 0 }
-                or { Expanded: >= 0 } or { Selected: >= 0 } or { Live: not LiveRegion.Off })
-                return Signals.Role.Group;
-            return Signals.Role.Generic;
-        }
-
-        string TextWithin(int id)
-        {
-            int length = 0;
-            Gather(id);
-            return store.AccessName(id, store.GatheredName(length));
-
-            void Gather(int n)
-            {
-                for (int c = store.Tree.FirstChild(n); c != 0; c = store.Tree.NextSibling(c))
-                {
-                    if (store.Tree.StyleOf(c).Hidden || store.AccessOf(c) is { Hidden: true }) continue;
-                    var f = store.Ui[c].Flags;
-                    if (store.AccessOf(c) is { Label: { } label }) length = store.GatherName(length, label);
-                    else if ((f & UiFlags.Text) != 0) length = store.GatherName(length, store.TextChars(c));
-                    else if ((f & UiFlags.Editor) == 0) Gather(c);
-                }
-            }
-        }
-
-        string LiveText(AccessNode n) => n.Name.Length > 0 ? n.Name : string.Join(' ', n.Descendants().Select(d => d.Name).Where(s => s.Length > 0));
+    /// <summary>Drop the kept tree if nothing is reading it (idle trim); the next request makes it again.</summary>
+    internal void TrimAccess()
+    {
+        if (_accessBridge == null) _access = null;
     }
 
     /// <summary>Roles whose children are part of them, not nodes of their own (a button's label, a field's text).</summary>
-    static bool Leaf(Role role) => role is Signals.Role.Button or Signals.Role.CheckBox or Signals.Role.Switch or Signals.Role.RadioButton
+    internal static bool Leaf(Role role) => role is Signals.Role.Button or Signals.Role.CheckBox or Signals.Role.Switch or Signals.Role.RadioButton
         or Signals.Role.Tab or Signals.Role.MenuItem or Signals.Role.Image or Signals.Role.ProgressBar or Signals.Role.Slider
         or Signals.Role.Separator or Signals.Role.TextField or Signals.Role.TextArea or Signals.Role.Label or Signals.Role.Link;
 
     /// <summary>Roles named by the text inside them when the app gave no label.</summary>
-    static bool NamedByContent(Role role) => role is Signals.Role.Button or Signals.Role.Link or Signals.Role.CheckBox or Signals.Role.Switch
+    internal static bool NamedByContent(Role role) => role is Signals.Role.Button or Signals.Role.Link or Signals.Role.CheckBox or Signals.Role.Switch
         or Signals.Role.RadioButton or Signals.Role.Tab or Signals.Role.MenuItem or Signals.Role.Heading or Signals.Role.Cell
         or Signals.Role.ColumnHeader or Signals.Role.Tooltip;
-
-    static string Collapse(string text)
-    {
-        var sb = new StringBuilder(text.Length);
-        bool space = false;
-        foreach (char c in text.AsSpan().Trim())
-        {
-            if (char.IsWhiteSpace(c)) { space = true; continue; }
-            if (space && sb.Length > 0) sb.Append(' ');
-            space = false;
-            sb.Append(c);
-        }
-        return sb.ToString();
-    }
 
     /// <summary>
     /// Do what an assistive technology (or a test) asks of <paramref name="node"/>: click it, focus it, scroll it
@@ -668,5 +547,640 @@ public sealed partial class SignalWindow
         }
         catch (Exception error) when (_store.RouteHandlerError(node, error)) { return true; }
         finally { _handlerNode = default; }
+    }
+}
+
+/// <summary>
+/// A window's accessibility tree, kept between frames as one record per accessible node in plain arrays, and brought
+/// up to date in place. The first update walks the store as a fresh tree would. After that, an update looks only
+/// where the store's change marks lead (text, children, styles, what apps said, disabling, focus), redoes those
+/// nodes and the children lists around them, and checks positions only after a frame that repainted. Each record
+/// is stamped with the update that last changed it, so an adapter sends just the records stamped since it last
+/// sent. A string is made only for text that changed: an update that finds nothing new allocates nothing.
+/// </summary>
+internal sealed class AccessRecords(UiStore store, Node root)
+{
+    internal struct Record
+    {
+        public Node Node;
+        public int Seen;            // the last full update that found it; 0 for a free record
+        public int Changed;         // the update that last changed what it says (focus aside) or its children
+        public int Parent;          // the record whose children it is in
+        public int Kept;            // the update that last gathered it into a children list
+        public int Refill, Regroup; // the update that queued it to be worked out again, or its children
+        public Role Role;
+        public LiveRegion Live;
+        public bool Listening;      // in the list of live nodes
+        public int HeardAt;         // the update that last read its live text
+        public AccessStates States;
+        public int Level;
+        public int Kids, KidCount;  // its children, a span of Kids; a free record's Kids is the next free one
+        public string Name;
+        public string? Value, Placeholder, Description;
+        public string? LiveText;    // what a live node said at the last update
+        public AccessRange? Range;
+        public Bounds Bounds;
+    }
+
+    internal Record[] Records = [];
+    /// <summary>Children lists, one span per record. An update that regathers a list writes it anew at the end.</summary>
+    internal Node[] Kids = [];
+    Node[] _oldKids = [];        // a full update's previous lists, to compare with
+    bool _full;                  // in a full update: old lists are in _oldKids, not Kids
+    int _kidCount, _count, _free = -1;
+    int[] _of = [];              // by node slot: its record + 1, or 0
+    int[] _live = [];            // records of live nodes
+    int _liveCount;
+    int[] _path = new int[32];   // records above the node being looked at
+    int[] _chain = new int[16];  // plain boxes between a record and a child, for Move
+    int _depth;
+    List<int> _refill = new(), _regroup = new();
+    char[] _name = new char[256], _collapsed = new char[256], _field = new char[64];
+
+    /// <summary>How many updates there have been; a record's stamps are these.</summary>
+    internal int Pass;
+    /// <summary>The last update that changed any record.</summary>
+    internal int LastChange;
+    /// <summary>Records in the tree.</summary>
+    internal int Count;
+    internal int RootRecord, FocusRecord = -1;
+    /// <summary>Live nodes whose text changed in the last update: what to announce.</summary>
+    internal List<(string Text, LiveRegion Live)>? Heard;
+
+    /// <summary>The record of the child at <paramref name="k"/> in <see cref="Kids"/>.</summary>
+    internal int KidRecord(int k) => _of[Kids[k].Id] - 1;
+
+    // ---------------------------------------------------------------- a full update
+
+    /// <summary>Walk every node, as a fresh tree would, comparing each with its record.</summary>
+    internal void Update(Node focused)
+    {
+        var tree = store.Tree;
+        Pass++;
+        _full = true;
+        (Kids, _oldKids) = (_oldKids, Kids);
+        _kidCount = 0;
+        if (_of.Length < tree.Capacity) Array.Resize(ref _of, tree.Capacity);
+        int r = Take(root, -1);
+        RootRecord = r;
+        ref readonly var box = ref tree.Box(root.Id);
+        Fill(r, root.Id, Role.Window, store.AccessOf(root.Id), new Point(box.X, box.Y));
+        Build(r);
+        Sweep();
+        _full = false;
+        Unmark(root.Id);
+        Finish(focused);
+    }
+
+    /// <summary>The children of a record new to the tree (or in a full update, any): gathered, compared with last time, then each built.</summary>
+    void Build(int rec)
+    {
+        int start = _kidCount;
+        if (!SignalWindow.Leaf(Records[rec].Role))
+        {
+            ref readonly var at = ref Records[rec].Bounds;
+            Gather(rec, Records[rec].Node.Id, new Point(at.X, at.Y), fill: true);
+        }
+        Relist(rec, start);
+        ref readonly var r = ref Records[rec];
+        for (int k = r.Kids, end = r.Kids + r.KidCount; k < end; k++) Build(KidRecord(k));
+    }
+
+    /// <summary>Make the span from <paramref name="start"/> the record's children, stamping it if they differ from its last.</summary>
+    void Relist(int rec, int start)
+    {
+        int count = _kidCount - start;
+        ref var r = ref Records[rec];
+        if (r.Changed != Pass && !(_full ? _oldKids : Kids).AsSpan(r.Kids, r.KidCount).SequenceEqual(Kids.AsSpan(start, count))) Change(ref r);
+        r.Kids = start;
+        r.KidCount = count;
+    }
+
+    /// <summary>Clear the change marks a full update has made moot.</summary>
+    void Unmark(int id)
+    {
+        var tree = store.Tree;
+        if ((tree.TakeChanges(id) & ChangeMarks.Below) == 0) return;
+        for (int c = tree.FirstChild(id); c != 0; c = tree.NextSibling(c)) Unmark(c);
+    }
+
+    /// <summary>Free the records of nodes a full update did not find: they left the tree, or were freed.</summary>
+    void Sweep()
+    {
+        for (int i = 0; i < _count; i++)
+        {
+            ref var r = ref Records[i];
+            if (r.Seen == Pass || r.Seen == 0) continue;
+            Release(i);
+        }
+    }
+
+    // ---------------------------------------------------------------- an update where things changed
+
+    /// <summary>
+    /// Look again where the store's change marks lead, and at every position if <paramref name="moved"/> (a frame
+    /// repainted: layout or scrolling may have moved anything).
+    /// </summary>
+    internal void Refresh(Node focused, bool moved)
+    {
+        var tree = store.Tree;
+        Pass++;
+        if (_of.Length < tree.Capacity) Array.Resize(ref _of, tree.Capacity);
+        if (_kidCount > 2 * Count + 256) Compact();
+        _refill.Clear();
+        _regroup.Clear();
+        _depth = 0;
+        if (tree.HasChanges(root.Id)) Look(root.Id, all: false);
+        for (int i = 0; i < _refill.Count; i++) Redo(_refill[i]);
+        for (int i = 0; i < _regroup.Count; i++) Regroup(_regroup[i]);
+        if (moved)
+        {
+            ref readonly var box = ref tree.Box(root.Id);
+            Move(RootRecord, box.X, box.Y);
+        }
+        Finish(focused);
+    }
+
+    /// <summary>Follow the change marks down from <paramref name="id"/>, queueing the records they touch.</summary>
+    void Look(int id, bool all)
+    {
+        var tree = store.Tree;
+        var marks = tree.TakeChanges(id);
+        if ((marks & ChangeMarks.Below) == 0 && !all) return;
+        all |= (marks & ChangeMarks.StatesWithin) != 0;
+        int rec = RecordIn(id);
+        if ((marks & ChangeMarks.Changed) != 0)
+        {
+            // Its own record (role, name, states, children), its parent's children (it may have joined, left or
+            // become a plain box), and the names of nodes named by the text in them.
+            if (rec >= 0) { Queue(_refill, ref Records[rec].Refill, rec); Queue(_regroup, ref Records[rec].Regroup, rec); }
+            if (_depth > 0)
+            {
+                int above = _path[_depth - 1];
+                Queue(_refill, ref Records[above].Refill, above);
+                Queue(_regroup, ref Records[above].Regroup, above);
+                for (int i = 0; i < _depth - 1; i++)
+                    if (SignalWindow.NamedByContent(Records[_path[i]].Role)) Queue(_refill, ref Records[_path[i]].Refill, _path[i]);
+            }
+        }
+        else if (rec >= 0 && (all || (marks & ChangeMarks.States) != 0)) Queue(_refill, ref Records[rec].Refill, rec);
+        if (rec >= 0)
+        {
+            if (_depth == _path.Length) Array.Resize(ref _path, _depth * 2);
+            _path[_depth++] = rec;
+        }
+        for (int c = tree.FirstChild(id); c != 0; c = tree.NextSibling(c)) Look(c, all);
+        if (rec >= 0) _depth--;
+    }
+
+    void Queue(List<int> list, ref int stamp, int rec)
+    {
+        if (stamp == Pass) return;
+        stamp = Pass;
+        list.Add(rec);
+    }
+
+    /// <summary>The record of a node in the tree, or -1.</summary>
+    int RecordIn(int id)
+    {
+        int i = _of[id] - 1;
+        return i >= 0 && Records[i].Node.Gen == store.Tree.Generation(id) ? i : -1;
+    }
+
+    /// <summary>Work a queued record out again. One that is now a plain box, or hidden, its parent's regroup drops.</summary>
+    void Redo(int rec)
+    {
+        ref readonly var r = ref Records[rec];
+        if (r.Seen == 0 || !r.Node.IsAlive) return;
+        int id = r.Node.Id;
+        var info = store.AccessOf(id);
+        Role role;
+        if (rec == RootRecord) role = Role.Window;
+        else
+        {
+            if (store.Tree.StyleOf(id).Hidden || info is { Hidden: true }) return;
+            role = info is { Role: not Role.Unknown } ? info.Role : Derive(id, info);
+            if (role == Role.Generic) return;
+        }
+        bool leaf = SignalWindow.Leaf(r.Role);
+        Fill(rec, id, role, info, new Point(r.Bounds.X, r.Bounds.Y));
+        if (SignalWindow.Leaf(role) != leaf) Queue(_regroup, ref Records[rec].Regroup, rec);
+    }
+
+    /// <summary>Gather a queued record's children again: new ones are built, ones that left are freed.</summary>
+    void Regroup(int rec)
+    {
+        if (Records[rec].Seen == 0) return;
+        int start = _kidCount;
+        if (!SignalWindow.Leaf(Records[rec].Role))
+        {
+            ref readonly var at = ref Records[rec].Bounds;
+            Gather(rec, Records[rec].Node.Id, new Point(at.X, at.Y), fill: false);
+        }
+        // Children it had that no list took this update have left the tree.
+        int wasAt = Records[rec].Kids, wasCount = Records[rec].KidCount;
+        for (int k = wasAt, end = wasAt + wasCount; k < end; k++)
+        {
+            int kid = _of[Kids[k].Id] - 1;
+            if (kid >= 0 && Records[kid].Node == Kids[k] && Records[kid].Parent == rec && Records[kid].Kept != Pass) Release(kid);
+        }
+        Relist(rec, start);
+        ref var r = ref Records[rec];
+        if (r.KidCount <= wasCount)
+        {
+            // The list fits where the old one was: write it there, and leave nothing behind for Compact.
+            Kids.AsSpan(start, r.KidCount).CopyTo(Kids.AsSpan(wasAt));
+            _kidCount = start;
+            r.Kids = wasAt;
+        }
+        for (int k = r.Kids, end = r.Kids + r.KidCount; k < end; k++)
+        {
+            int kid = KidRecord(k);
+            if (Records[kid].Seen == Pass) Build(kid);   // new to the tree
+        }
+    }
+
+    /// <summary>Bring the record's and its descendants' positions up to date, the record at (<paramref name="x"/>, <paramref name="y"/>).</summary>
+    void Move(int rec, float x, float y)
+    {
+        var tree = store.Tree;
+        ref var r = ref Records[rec];
+        int id = r.Node.Id;
+        ref readonly var box = ref tree.Box(id);
+        var bounds = new Bounds(x, y, box.Width, box.Height);
+        if (r.Bounds != bounds)
+        {
+            r.Bounds = bounds;
+            Change(ref r);
+        }
+        if (r.KidCount == 0) return;
+        var shift = store.ScrollShift(id);
+        for (int k = r.Kids, end = r.Kids + r.KidCount; k < end; k++)
+        {
+            // The plain boxes between this node and the child, then their offsets added from the top down: the
+            // sums Gather makes, in its order, so a position kept and one walked afresh are the same floats.
+            int c = Kids[k].Id, depth = 0;
+            float cx = x, cy = y;
+            for (int n = c; n != id; n = tree.Parent(n))
+            {
+                if (n == 0)
+                {
+                    // Not below it after all: a change mark was missed. Place it where paint would.
+                    var o = store.WindowOrigin(c);
+                    (cx, cy, depth) = (o.X, o.Y, 0);
+                    break;
+                }
+                if (depth == _chain.Length) Array.Resize(ref _chain, depth * 2);
+                _chain[depth++] = n;
+            }
+            for (int i = depth - 1; i >= 0; i--)
+            {
+                int n = _chain[i], p = tree.Parent(n);
+                var s = p == id ? shift : store.ScrollShift(p);
+                ref readonly var b = ref tree.Box(n);
+                cx = cx + b.X - s.X;
+                cy = cy + b.Y - s.Y;
+            }
+            Move(KidRecord(k), cx, cy);
+        }
+    }
+
+    /// <summary>Write the children lists out again without the space regrouped lists left behind.</summary>
+    void Compact()
+    {
+        (Kids, _oldKids) = (_oldKids, Kids);
+        if (Kids.Length < _oldKids.Length) Kids = new Node[_oldKids.Length];
+        _kidCount = 0;
+        Copy(RootRecord);
+
+        void Copy(int rec)
+        {
+            ref var r = ref Records[rec];
+            int start = _kidCount;
+            _oldKids.AsSpan(r.Kids, r.KidCount).CopyTo(Kids.AsSpan(start));
+            _kidCount += r.KidCount;
+            r.Kids = start;
+            for (int k = start, end = start + r.KidCount; k < end; k++) Copy(KidRecord(k));
+        }
+    }
+
+    // ---------------------------------------------------------------- both
+
+    /// <summary>
+    /// The accessible nodes below <paramref name="id"/>, plain boxes passed through, at <paramref name="at"/> in the
+    /// window, added to the children being listed for <paramref name="rec"/>. With <paramref name="fill"/> each is
+    /// worked out; else only those new to the tree, or whose role changed.
+    /// </summary>
+    void Gather(int rec, int id, Point at, bool fill)
+    {
+        var tree = store.Tree;
+        var shift = store.ScrollShift(id);
+        for (int c = tree.FirstChild(id); c != 0; c = tree.NextSibling(c))
+        {
+            if (tree.StyleOf(c).Hidden) continue;
+            var info = store.AccessOf(c);
+            if (info is { Hidden: true }) continue;
+            ref readonly var box = ref tree.Box(c);
+            var origin = new Point(at.X + box.X - shift.X, at.Y + box.Y - shift.Y);
+            var role = info is { Role: not Role.Unknown } ? info.Role : Derive(c, info);
+            if (role == Role.Generic)
+            {
+                Gather(rec, c, origin, fill);
+                continue;
+            }
+            var node = new Node(c, tree.Generation(c));
+            int kid = Take(node, rec);
+            if (fill || Records[kid].Seen == Pass) Fill(kid, c, role, info, origin);
+            else if (Records[kid].Role != role)
+            {
+                Fill(kid, c, role, info, origin);
+                Queue(_regroup, ref Records[kid].Regroup, kid);
+            }
+            if (_kidCount == Kids.Length) Array.Resize(ref Kids, Math.Max(64, Kids.Length * 2));
+            Kids[_kidCount++] = node;
+        }
+    }
+
+    /// <summary>The node's record, gathered into <paramref name="parent"/>'s children: the one it had, or a new one, stamped as changed.</summary>
+    int Take(Node node, int parent)
+    {
+        int i = _of[node.Id] - 1;
+        if (i >= 0 && Records[i].Node == node)
+        {
+            Records[i].Parent = parent;
+            Records[i].Kept = Pass;
+            return i;
+        }
+        if (i >= 0)
+        {
+            // The slot's last node is gone. Outside a full update (whose sweep finds them) its record's children go with it.
+            if (!_full) Release(i);
+            else Reset(i);
+        }
+        if (i < 0 || !_full)
+        {
+            if (_free >= 0)
+            {
+                i = _free;
+                _free = Records[i].Kids;
+            }
+            else
+            {
+                if (_count == Records.Length) Array.Resize(ref Records, Math.Max(64, Records.Length * 2));
+                i = _count++;
+            }
+            _of[node.Id] = i + 1;
+            Count++;
+        }
+        ref var r = ref Records[i];
+        r = default;
+        r.Node = node;
+        r.Name = "";
+        r.Parent = parent;
+        r.Kept = Pass;
+        r.Seen = Pass;
+        Change(ref r);
+        return i;
+    }
+
+    void Reset(int i)
+    {
+        ref var r = ref Records[i];
+        r = default;
+    }
+
+    /// <summary>Free a record, and (outside a full update) the records of its children still listed under it.</summary>
+    void Release(int rec)
+    {
+        ref var r = ref Records[rec];
+        if (r.Seen == 0) return;
+        if (!_full)
+            for (int k = r.Kids, end = r.Kids + r.KidCount; k < end; k++)
+            {
+                int kid = _of[Kids[k].Id] - 1;
+                if (kid >= 0 && Records[kid].Node == Kids[k] && Records[kid].Parent == rec) Release(kid);
+            }
+        if (_of[r.Node.Id] == rec + 1) _of[r.Node.Id] = 0;
+        r = default;
+        r.Kids = _free;
+        _free = rec;
+        Count--;
+    }
+
+    void Change(ref Record r)
+    {
+        r.Changed = Pass;
+        LastChange = Pass;
+    }
+
+    /// <summary>Work out what the node says now, and stamp its record if that differs from what it said.</summary>
+    void Fill(int rec, int id, Role role, AccessInfo? info, Point at)
+    {
+        var flags = store.Ui[id].Flags;
+        var states = AccessStates.None;
+        if ((flags & UiFlags.Focusable) != 0) states |= AccessStates.Focusable;
+        if ((flags & UiFlags.Focused) != 0) states |= AccessStates.Focused;
+        if (store.IsDisabled(id)) states |= AccessStates.Disabled;
+        ref var r = ref Records[rec];
+        if (_full) r.Seen = Pass;
+        string? value = null, placeholder = null, description = null;
+        if ((flags & UiFlags.Editor) != 0)
+        {
+            ref var ed = ref store.EditorRef(id);
+            if (ed.Multiline) states |= AccessStates.Multiline;
+            if (info?.Value == null) value = Keep(r.Value, store.FieldChars(id, ref _field));
+            if (ed.Placeholder != 0) placeholder = Keep(r.Placeholder, store.TextChars(ed.Placeholder));
+        }
+        string name = "";
+        int level = 0;
+        AccessRange? range = null;
+        var live = LiveRegion.Off;
+        if (info != null)
+        {
+            if (info.Checked >= 0) states |= info.Checked == 1 ? AccessStates.Checked : info.Checked == 2 ? AccessStates.Mixed : 0;
+            if (info.Expanded >= 0) states |= info.Expanded == 1 ? AccessStates.Expanded : AccessStates.Collapsed;
+            if (info.Selected == 1) states |= AccessStates.Selected;
+            name = info.Label ?? "";
+            description = info.Description;
+            level = info.Level;
+            range = info.Range;
+            live = info.Live;
+            if (info.Value != null) value = info.Value;
+        }
+        if (name.Length == 0)
+        {
+            if ((flags & UiFlags.Text) != 0) name = Name(r.Name, store.TextChars(id));
+            else if (SignalWindow.NamedByContent(role)) name = Name(r.Name, TextWithin(id));
+        }
+        ref readonly var box = ref store.Tree.Box(id);
+        var bounds = new Bounds(at.X, at.Y, box.Width, box.Height);
+        if (r.Changed != Pass && (r.Role != role || !string.Equals(r.Name, name) || !string.Equals(r.Value, value)
+            || !string.Equals(r.Placeholder, placeholder) || !string.Equals(r.Description, description)
+            || ((r.States ^ states) & ~AccessStates.Focused) != 0 || r.Level != level || r.Range != range || r.Live != live
+            || r.Bounds != bounds))
+            Change(ref r);
+        r.Role = role;
+        r.Name = name;
+        r.Value = value;
+        r.Placeholder = placeholder;
+        r.Description = description;
+        r.States = states;
+        r.Level = level;
+        r.Range = range;
+        r.Live = live;
+        r.Bounds = bounds;
+        if (live == LiveRegion.Off) r.LiveText = null;
+        else if (!r.Listening)
+        {
+            r.Listening = true;
+            if (_liveCount == _live.Length) Array.Resize(ref _live, Math.Max(4, _live.Length * 2));
+            _live[_liveCount++] = rec;
+        }
+    }
+
+    Role Derive(int id, AccessInfo? info)
+    {
+        var flags = store.Ui[id].Flags;
+        if ((flags & UiFlags.Editor) != 0) return store.EditorRef(id).Multiline ? Role.TextArea : Role.TextField;
+        if ((flags & UiFlags.Text) != 0) return store.TextChars(id).IsWhiteSpace() ? Role.Generic : Role.Label;
+        if ((flags & UiFlags.Content) != 0) return info?.Label != null ? Role.Image : Role.Generic;
+        if (store.Clicks[id] != null) return Role.Button;
+        if ((flags & UiFlags.Scroll) != 0 && LayoutTree.IsScrollContainer(store.Tree.StyleOf(id))) return Role.ScrollView;
+        if ((flags & UiFlags.Focusable) != 0 || info is { Label: not null } or { Description: not null } or { Checked: >= 0 }
+            or { Expanded: >= 0 } or { Selected: >= 0 } or { Live: not LiveRegion.Off })
+            return Role.Group;
+        return Role.Generic;
+    }
+
+    /// <summary>The text of everything inside a node, labels standing for what they label, in one buffer.</summary>
+    ReadOnlySpan<char> TextWithin(int id)
+    {
+        int length = 0;
+        Gather(id);
+        return _name.AsSpan(0, length);
+
+        void Gather(int n)
+        {
+            var tree = store.Tree;
+            for (int c = tree.FirstChild(n); c != 0; c = tree.NextSibling(c))
+            {
+                if (tree.StyleOf(c).Hidden) continue;
+                var info = store.AccessOf(c);
+                if (info is { Hidden: true }) continue;
+                var f = store.Ui[c].Flags;
+                if (info is { Label: { } label }) Append(label);
+                else if ((f & UiFlags.Text) != 0) Append(store.TextChars(c));
+                else if ((f & UiFlags.Editor) == 0) Gather(c);
+            }
+        }
+
+        void Append(ReadOnlySpan<char> part)
+        {
+            if (length + 1 + part.Length > _name.Length)
+                Array.Resize(ref _name, (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)(length + 1 + part.Length)));
+            _name[length++] = ' ';
+            part.CopyTo(_name.AsSpan(length));
+            length += part.Length;
+        }
+    }
+
+    /// <summary><paramref name="raw"/> as a name, whitespace collapsed and trimmed: <paramref name="was"/> if it is the same.</summary>
+    string Name(string was, ReadOnlySpan<char> raw)
+    {
+        var text = raw.Trim();
+        if (text.IsEmpty) return "";
+        if (_collapsed.Length < text.Length) _collapsed = new char[System.Numerics.BitOperations.RoundUpToPowerOf2((uint)text.Length)];
+        int n = 0;
+        bool space = false;
+        foreach (char c in text)
+        {
+            if (char.IsWhiteSpace(c)) { space = true; continue; }
+            if (space) _collapsed[n++] = ' ';
+            space = false;
+            _collapsed[n++] = c;
+        }
+        return Keep(was, _collapsed.AsSpan(0, n));
+    }
+
+    static string Keep(string? was, ReadOnlySpan<char> now) => was != null && now.SequenceEqual(was) ? was : new string(now);
+
+    /// <summary>The focus, and what live nodes say now.</summary>
+    void Finish(Node focused)
+    {
+        FocusRecord = -1;
+        if (focused.IsAlive && focused.Id < _of.Length && _of[focused.Id] - 1 is var f and >= 0 && Records[f].Node == focused) FocusRecord = f;
+        int kept = 0;
+        for (int i = 0; i < _liveCount; i++)
+        {
+            int rec = _live[i];
+            ref var r = ref Records[rec];
+            if (r.Seen == 0 || !r.Listening || r.HeardAt == Pass) continue;   // freed (a record reused adds itself again), or listed twice
+            if (r.Live == LiveRegion.Off)
+            {
+                r.Listening = false;
+                continue;
+            }
+            r.HeardAt = Pass;
+            _live[kept++] = rec;
+            Hear(rec);
+        }
+        _liveCount = kept;
+    }
+
+    /// <summary>A live node's text: its name, or the names inside it. A change since the last update is to be announced.</summary>
+    void Hear(int rec)
+    {
+        int length = 0;
+        ref var r = ref Records[rec];
+        ReadOnlySpan<char> text = r.Name;
+        if (text.IsEmpty)
+        {
+            Within(rec);
+            text = _name.AsSpan(0, length);
+        }
+        if (r.LiveText != null && text.SequenceEqual(r.LiveText)) return;
+        bool said = r.LiveText != null;
+        r.LiveText = text.ToString();
+        if (said) (Heard ??= new()).Add((r.LiveText, r.Live));
+
+        void Within(int at)
+        {
+            ref readonly var p = ref Records[at];
+            for (int k = p.Kids; k < p.Kids + p.KidCount; k++)
+            {
+                int kid = KidRecord(k);
+                var name = Records[kid].Name;
+                if (name.Length > 0)
+                {
+                    if (length + 1 + name.Length > _name.Length)
+                        Array.Resize(ref _name, (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)(length + 1 + name.Length)));
+                    if (length > 0) _name[length++] = ' ';
+                    name.CopyTo(_name.AsSpan(length));
+                    length += name.Length;
+                }
+                Within(kid);
+            }
+        }
+    }
+
+    /// <summary>The tree as objects, for tools and tests: made now, from the records.</summary>
+    internal AccessTree Snapshot()
+    {
+        AccessNode? focus = null;
+        var top = Make(RootRecord, null);
+        return new AccessTree(top, focus, Count);
+
+        AccessNode Make(int rec, AccessNode? parent)
+        {
+            ref readonly var r = ref Records[rec];
+            var n = new AccessNode(r.Node, r.Role, parent, r.KidCount)
+            {
+                Name = r.Name, Description = r.Description, Value = r.Value, Placeholder = r.Placeholder, States = r.States,
+                Level = r.Level, Range = r.Range, Live = r.Live, Bounds = r.Bounds,
+            };
+            if (rec == FocusRecord) focus = n;
+            for (int k = r.Kids, end = r.Kids + r.KidCount; k < end; k++) n.Add(Make(KidRecord(k), n));
+            return n;
+        }
     }
 }

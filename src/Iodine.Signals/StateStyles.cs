@@ -137,6 +137,7 @@ internal sealed partial class UiStore
         if (((ui.Flags & UiFlags.Disabled) != 0) == disabled) return;
         if (disabled) { ui.Flags |= UiFlags.Disabled; _disabled++; }
         else { ui.Flags &= ~UiFlags.Disabled; _disabled--; }
+        Tree.MarkChanged(id, ChangeMarks.StatesWithin);   // it and what it holds read as disabled, which may not look any different
         SetState(id, NodeStates.Disabled, disabled);
         if (disabled && FindWindow(id) is { } window) window.Disabled(id);
     }
