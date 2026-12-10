@@ -236,7 +236,7 @@ public sealed class CounterView : IRender<CounterView>
 - `Signal<T>` is the one exception: it stays a small GC object. Data-model signals, such as a row's label, outlive any UI scope, and a pure handle would leak unless something freed it. A signal joins the graph only while something observes it and leaves with its last observer.
 
 The UI function runs once and builds retained nodes. **The nodes are stored as data too** (`UiStore` in `Nodes.cs`):
-- `Node` is a `readonly struct` handle into the thread's node store, like `Effect`. A node's links, style id and layout results are a record in the shared `LayoutTree`. What only signals needs sits in arrays indexed by the same id: a 16-byte record (flags, the repaint that last drew the node, and its quad in that repaint's scene), and click handlers in their own array. Data few nodes have lives in side tables: bound backgrounds, scroll offsets, mouse-down and hover handlers, and the child plans of nodes that host `For` or `Show`.
+- `Node` is a `readonly struct` handle into the thread's node store, like `Effect`, and it carries the store, so its methods reach it without a thread-static lookup. The framework's own lists of nodes (the restyle queue, list items, the window's pointer paths) keep only the index and generation. A node's links, style id and layout results are a record in the shared `LayoutTree`. What only signals needs sits in arrays indexed by the same id: a 16-byte record (flags, the repaint that last drew the node, and its quad in that repaint's scene), and click handlers in their own array. Data few nodes have lives in side tables: bound backgrounds, scroll offsets, mouse-down and hover handlers, and the child plans of nodes that host `For` or `Show`.
 - No node keeps its bounds. A repaint leaves a hitbox, the node and its bounds clipped as drawn, for each interactive node it draws, and input is tested against those, as in GPUI. Rows scrolled out of view leave none, so a hit test reads only what is on screen. A click needs its node under the pointer at both press and release.
 - Creating a row allocates no node objects. The store fills 7 records, and the row's styles are the shared ones.
 - `For` frees a removed item's subtree, `Show` frees the branch it replaces, and disposing the window frees the rest. A handle to a freed node reports `IsAlive` as false and throws if used. A binding whose node has been freed stops applying.
@@ -957,10 +957,15 @@ dotnet test tests/Iodine.Tests -c Release
 > - **The accessibility tree.** It is made every frame while a screen reader runs, and allocated 915 KB for the 1,000-row table, most of it in names.
 >   - *Kept: names read from the text where it lies, gathered in one buffer and kept per node.* A name whose text has not changed is the same string as last time.
 >   - *Kept: the node map sized from the last tree, and child lists made with the first child.* A frame's tree now allocates 202 KB. Allocating nothing would take a tree kept up to date between frames.
-> - **Measured, not changed: thread statics under AOT.** The store and the reactive graph are per thread, and Native AOT on macOS reaches a thread static through a call. A build that made them plain statics, which isn't safe to ship, ran create, replace and create 10,000 7–9% faster under AOT. Giving each `Node` handle its store would win most of that, but it changes every handle.
+> - **Thread statics under AOT.** The store and the reactive graph are per thread, and Native AOT on macOS reaches a thread static through a call. Every `Node` method found its store that way, and every style setter is one, so building a table row made 50–60 of these calls.
+>   - *Kept: each handle carries its store, and each store its graph.* Handles, bindings, lists and boundaries read the store from a field. A row now makes under 10 lookups: the `UI.Div()` and `UI.Text()` factories, which have no handle to take the store from, and signal reads, which have to find the computation running on this thread. Timed apart from layout and paint, under AOT, building 1,000 rows, replacing them, appending 1,000 and building 10,000 take 7–11% less time, and recolouring the 10,000-cell grid 10% less. With layout and paint, the frame takes 3–4% less for building 1,000 or 10,000 rows and for replacing them, and 10% less for the grid. The JIT reads a thread static inline, so it gains less: 2–3% for the table rows, 6–9% for the grid.
+>   - *Kept: lists of nodes keep an index and a generation, not handles.* A handle grew from 8 to 16 bytes. The store's lists (restyles, list items, creation logs) and the window's (pointer paths, scroll bars, scroll motion) know their store, so they keep 8 bytes a node, and every scenario allocates byte for byte what it did before.
+>   - *Rejected: the store in the handle, with lists of handles left as they were.* As fast, but creating 1,000 rows allocated 8 KB more (80 KB at 10,000), appending 1,000 rows 16 KB more, and a window's first hover and first scroll 32 and 72 bytes more.
+>   - *Rejected: an 8-byte handle holding a store number, an index into a process-wide table of stores.* As fast, and it allocates as little. But a byte for the number caps a process at 255 stores, one per UI thread, and each test runs on a thread of its own. The 24 bits left for the node cap a store at 16.7 million nodes. The table also keeps every finished thread's store alive, 28 MB after a 10,000-row window. Reusing numbers to free them would let a stale handle from a finished thread name a live node in another store.
+>   - *Rejected: passing the store along builder and binding paths only, the handle unchanged.* About a third of the gain: style setters, most of the lookups, go through the handle.
 > - **Looked at, left: clearing 1,000 rows.** Its 0.1 ms is spread over freeing 8,000 nodes and 1,000 owners, with no part standing out.
 >
-> The tables here are from a run after all three rounds. After the first two, the median for most rows was 5–15% below the run before the gaps were closed, and 1.1–1.3× the pre-text run's time (1.19× in the middle). The core round moved the table rows by up to 6% for signals (replace all 1,000 rows 1.28 → 1.23 ms, append 1.04 → 0.99 ms), within what two runs of the same code differ by for most rows. Its gains are in the section tables. Creating 1,000 rows now allocates 676 KB in its timed frame against 651 KB before: the scene's buffers grow in that frame instead of being made at full size when the window mounts, untimed. Over the window's life that is 183 KB less, mount included. Two signals rows, counter +1 and scroll 2 rows, take either 0.05–0.09 or 0.12–0.16 ms from run to run with the same code; this table's run caught the lower level, and the other run of the same code the higher (0.07 and 0.15 ms). Signals leads on every scenario it led before.
+> The tables here are from a run after all three rounds and the handle change. That run met a busier machine: every model read 5–14% slower than the run before it, GPUI too, whose code did not change (10,000 rows 12.78 → 14.16 ms). The commit before the handle change, run interleaved with it twice, read the same as it. After the first two rounds, the median for most rows was 5–15% below the run before the gaps were closed, and 1.1–1.3× the pre-text run's time (1.19× in the middle). The core round moved the table rows by up to 6% for signals (replace all 1,000 rows 1.28 → 1.23 ms, append 1.04 → 0.99 ms), within what two runs of the same code differ by for most rows. Its gains are in the section tables. Creating 1,000 rows now allocates 676 KB in its timed frame against 651 KB before: the scene's buffers grow in that frame instead of being made at full size when the window mounts, untimed. Over the window's life that is 183 KB less, mount included. Two signals rows, counter +1 and scroll 2 rows, take either 0.05–0.09 or 0.12–0.16 ms from run to run with the same code; this table's run caught the lower level for both, and the other run of the same code the higher for scrolling (0.17 ms). Signals leads on every scenario it led before. Replacing all 1,000 rows is a tie: GPUI was ahead in three of the day's four runs (1.10–1.29 ms against signals' 1.19–1.29), and this one puts signals ahead by 0.02 ms.
 
 **Method.**
 - **Setup.** Rendering is headless into an offscreen texture through the same renderer, at 1280×800 @2x on an Apple M5 Pro with Metal and .NET 10.
@@ -973,21 +978,21 @@ dotnet test tests/Iodine.Tests -c Release
 
 | scenario | gpui | gpui-cached | signals | allocated (gpui / cached / signals) |
 |---|---:|---:|---:|---|
-| create 1,000 rows | 1.15 | 1.35 | **0.99** | 9.9 MB / 14.6 MB / 676 KB |
-| replace all 1,000 rows | **1.14** | 1.35 | 1.23 | 4.3 MB / 5.9 MB / 451 KB |
-| update every 10th row | 1.02 | 0.44 | **0.26** | 3.8 MB / 2.1 MB / 7 KB |
-| select row | 0.95 | 0.28 | **0.01** | 3.8 MB / 1.7 MB / 0 KB |
-| swap rows | 0.97 | 0.28 | **0.15** | 3.8 MB / 1.7 MB / 8 KB |
-| remove row | 0.87 | 1.04 | **0.09** | 3.8 MB / 5.0 MB / 8 KB |
-| create 10,000 rows | 12.78 | 14.88 | **9.10** | 118.4 MB / 135.6 MB / 4.8 MB |
-| append 1,000 rows to 1,000 | 2.00 | 1.48 | **0.99** | 14.2 MB / 8.8 MB / 522 KB |
-| clear 1,000 rows | **0.02** | 0.03 | 0.10 | 16 KB / 14 KB / 0 KB |
-| counter +1 (1,000 rows mounted) | 0.94 | 0.26 | **0.05** | 3.8 MB / 1.7 MB / 0 KB |
-| hover next row (1,000 rows) | 1.03 | 0.27 | **0.01** | 3.5 MB / 891 KB / 0 KB |
-| scroll 2 rows (1,000 rows) | 1.03 | 1.19 | **0.09** | 3.8 MB / 5.0 MB / 0 KB |
-| grid 100×100: recolor all cells | 1.83 | 1.87 | **0.50** | 12.1 MB / 12.2 MB / 0 KB |
-| grid 100×100: recolor 1% of cells | 1.83 | 1.39 | **0.06** | 12.0 MB / 10.2 MB / 7 KB |
-| grid 100×100: recolor 1 cell | 1.82 | 0.58 | **0.01** | 12.0 MB / 6.9 MB / 0 KB |
+| create 1,000 rows | 1.23 | 1.55 | **1.01** | 9.9 MB / 14.6 MB / 676 KB |
+| replace all 1,000 rows | 1.29 | 1.52 | **1.27** | 4.3 MB / 5.9 MB / 451 KB |
+| update every 10th row | 1.15 | 0.51 | **0.33** | 3.8 MB / 2.1 MB / 7 KB |
+| select row | 0.95 | 0.29 | **0.01** | 3.8 MB / 1.7 MB / 0 KB |
+| swap rows | 1.02 | 0.29 | **0.16** | 3.8 MB / 1.7 MB / 8 KB |
+| remove row | 1.04 | 1.35 | **0.13** | 3.8 MB / 5.0 MB / 8 KB |
+| create 10,000 rows | 14.16 | 16.96 | **9.52** | 118.4 MB / 135.6 MB / 4.8 MB |
+| append 1,000 rows to 1,000 | 2.22 | 1.78 | **1.12** | 14.2 MB / 8.8 MB / 522 KB |
+| clear 1,000 rows | **0.03** | 0.04 | 0.12 | 16 KB / 14 KB / 0 KB |
+| counter +1 (1,000 rows mounted) | 0.86 | 0.25 | **0.07** | 3.8 MB / 1.7 MB / 0 KB |
+| hover next row (1,000 rows) | 1.03 | 0.28 | **0.01** | 3.5 MB / 891 KB / 0 KB |
+| scroll 2 rows (1,000 rows) | 0.96 | 1.29 | **0.08** | 3.8 MB / 5.0 MB / 0 KB |
+| grid 100×100: recolor all cells | 1.79 | 1.85 | **0.46** | 12.1 MB / 12.2 MB / 0 KB |
+| grid 100×100: recolor 1% of cells | 1.72 | 1.30 | **0.06** | 12.0 MB / 10.2 MB / 7 KB |
+| grid 100×100: recolor 1 cell | 1.68 | 0.57 | **0.01** | 12.0 MB / 6.9 MB / 0 KB |
 
 Times are rounded to 0.01 ms: 0.01 is anything from 5 to 15 µs.
 
@@ -1012,14 +1017,14 @@ GPUI's grid frames allocate about 12 MB partly because GPUI keeps two scenes and
 
 ## What the numbers say
 
-1. **Building UI costs about the same in time, not in garbage.** Creating 1,000 rows takes 0.99–1.35 ms in all three, 29–53% of it layout. Beyond layout, signals spends its time in *update*, constructing nodes and effects, while GPUI spends it in *render*. At 10,000 rows signals is 29–39% faster. It allocates 676 KB for 1,000 rows against 9.9–14.6 MB for GPUI.
-2. **For small changes, uncached GPUI pays for the whole view.** Selecting one row re-renders and re-lays-out the entire table: about 1.0 ms and 3.8 MB of garbage per frame at 1,000 rows. Signals does the same change in about 0.01 ms with zero allocation: two effects re-run, and two quads in last frame's scene change colour. Cached GPUI takes 0.28 ms. It still re-renders the parent table view, because `Notify` dirties ancestors, and so allocates 1.7 MB: the 1,000 lightweight cached-view wrappers.
+1. **Building UI costs about the same in time, not in garbage.** Creating 1,000 rows takes 1.01–1.55 ms in all three, 30–52% of it layout. Beyond layout, signals spends its time in *update*, constructing nodes and effects, while GPUI spends it in *render*. At 10,000 rows signals is 33–44% faster. It allocates 676 KB for 1,000 rows against 9.9–14.6 MB for GPUI.
+2. **For small changes, uncached GPUI pays for the whole view.** Selecting one row re-renders and re-lays-out the entire table: about 1.0 ms and 3.8 MB of garbage per frame at 1,000 rows. Signals does the same change in about 0.01 ms with zero allocation: two effects re-run, and two quads in last frame's scene change colour. Cached GPUI takes 0.29 ms. It still re-renders the parent table view, because `Notify` dirties ancestors, and so allocates 1.7 MB: the 1,000 lightweight cached-view wrappers.
 3. **GPUI's cache key includes position, and that is where caching breaks down.**
-   - Removing row 5, or scrolling by 2 rows, moves every row below. Each moved row misses the cache and re-renders, and gpui-cached ends up *slower* than uncached (1.04–1.19 vs 0.87–1.03 ms) because it also pays the cache bookkeeping.
+   - Removing row 5, or scrolling by 2 rows, moves every row below. Each moved row misses the cache and re-renders, and gpui-cached ends up *slower* than uncached (1.29–1.35 vs 0.96–1.04 ms) because it also pays the cache bookkeeping.
    - Real GPUI has the same key (bounds, content mask, text style). For long lists it uses `uniform_list`, which renders only the visible rows.
-   - Signals doesn't have this problem (0.09 ms for each, 0.15 ms for scrolling in some runs). Position is an output of layout, not something anything subscribes to.
+   - Signals doesn't have this problem (0.13 ms to remove a row, 0.08 ms to scroll, 0.17 ms in some runs). Position is an output of layout, not something anything subscribes to.
 4. **Signals repaints only when a frame's structure changes.**
-   - A change that only recolours (a bound background, a border colour, hover, a text colour) edits those quads or glyphs in last frame's scene. Selecting a row, hovering, or recolouring one grid cell costs about 0.01 ms, and the GPU receives only the edited quads. Cached GPUI replays primitive ranges instead, which still costs 0.58 ms for one grid cell.
+   - A change that only recolours (a bound background, a border colour, hover, a text colour) edits those quads or glyphs in last frame's scene. Selecting a row, hovering, or recolouring one grid cell costs about 0.01 ms, and the GPU receives only the edited quads. Cached GPUI replays primitive ranges instead, which still costs 0.57 ms for one grid cell.
    - Text changes, layout changes and scrolling still repaint. Those repaints now skip every subtree that cannot reach the visible area, so painting the 1,000-row table fell from about 0.17 to 0.06–0.08 ms when that landed.
    - [Scene: from repainting to restyling](#scene-from-repainting-to-restyling) has the details.
 5. **The real cost of the per-frame tree is allocation.** Uncached GPUI allocates 3.8 MB per table frame and about 12 MB per grid frame.

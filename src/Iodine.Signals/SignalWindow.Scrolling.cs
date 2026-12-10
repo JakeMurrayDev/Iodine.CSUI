@@ -35,7 +35,7 @@ public sealed partial class SignalWindow
 
     sealed class Bar
     {
-        public Node Node;
+        public int Id, Gen;               // its view, in the window's store
         public long ActiveUntil;          // shown fully until then, then fading
         public int Stamp;                 // the repaint that drew it
         public int QuadY = -1, QuadX = -1;
@@ -86,10 +86,10 @@ public sealed partial class SignalWindow
     {
         if (!_bars.TryGetValue(id, out var bar))
         {
-            bar = new Bar { Node = new Node(id, _store.Tree.Generation(id)) };
+            bar = new Bar { Id = id, Gen = _store.Tree.Generation(id) };
             _bars.Add(id, bar);
         }
-        else if (!bar.Node.IsAlive || bar.Node.Id != id) bar.Node = new Node(id, _store.Tree.Generation(id));
+        else if (!_store.Tree.IsLive(bar.Id, bar.Gen)) bar.Gen = _store.Tree.Generation(id);
         return bar;
     }
 
@@ -221,7 +221,7 @@ public sealed partial class SignalWindow
         vertical = false;
         foreach (var bar in _bars.Values)
         {
-            if (bar.Stamp != _stamp || !bar.Interactive || !bar.Node.IsAlive) continue;
+            if (bar.Stamp != _stamp || !bar.Interactive || !_store.Tree.IsLive(bar.Id, bar.Gen)) continue;
             if (bar.QuadY >= 0 && bar.TrackY.Dilate(2).Contains(p)) { vertical = true; return bar; }
             if (bar.QuadX >= 0 && bar.TrackX.Dilate(2).Contains(p)) return bar;
         }
@@ -240,16 +240,16 @@ public sealed partial class SignalWindow
             _barDrag = bar;
             _barDragVertical = vertical;
             _barGrab = vertical ? d.Position.Y - thumb.Y : d.Position.X - thumb.X;
-            ShowBars(bar.Node.Id);
+            ShowBars(bar.Id);
             return true;
         }
-        int id = bar.Node.Id;
+        int id = bar.Id;
         ref readonly var box = ref _store.Tree.Box(id);
         var s = _motion.TargetOf(id) ?? _store.ScrollOf(id);
         float page = (vertical ? box.Height : box.Width) * 0.9f;
         bool forward = vertical ? d.Position.Y > thumb.Y : d.Position.X > thumb.X;
         var to = vertical ? new Point(s.X, s.Y + (forward ? page : -page)) : new Point(s.X + (forward ? page : -page), s.Y);
-        _motion.GlideTo(bar.Node, Clamp(id, to), WheelGlideSeconds * 2);
+        _motion.GlideTo(new Node(_store, bar.Id, bar.Gen), Clamp(id, to), WheelGlideSeconds * 2);
         ShowBars(id);
         return true;
     }
@@ -262,12 +262,12 @@ public sealed partial class SignalWindow
             bool h = bar == hover;
             if (h == bar.Hover) continue;
             bar.Hover = h;
-            if (!h) ShowBars(bar.Node.Id);   // fade from now, not from when it last scrolled
+            if (!h) ShowBars(bar.Id);   // fade from now, not from when it last scrolled
         }
         var drag = _barDrag;
         if (drag is null) return false;
-        if (!drag.Node.IsAlive) { _barDrag = null; return false; }
-        int id = drag.Node.Id;
+        if (!_store.Tree.IsLive(drag.Id, drag.Gen)) { _barDrag = null; return false; }
+        int id = drag.Id;
         var tree = _store.Tree;
         ref readonly var box = ref tree.Box(id);
         var content = tree.ContentSize(id);
@@ -293,7 +293,7 @@ public sealed partial class SignalWindow
     {
         if (_barDrag is not { } drag) return false;
         _barDrag = null;
-        if (drag.Node.IsAlive) ShowBars(drag.Node.Id);
+        if (_store.Tree.IsLive(drag.Id, drag.Gen)) ShowBars(drag.Id);
         ArmBarTimer();
         return true;
     }
@@ -329,7 +329,7 @@ public sealed partial class SignalWindow
         HitTest(e.Position, _path);
         for (int i = _path.Count - 1; i >= 0; i--)
         {
-            var n = _path[i];
+            var n = At(_path, i);
             if (!n.IsAlive) continue;
             // A text area scrolls its own lines; at either end the wheel goes on to what holds it.
             if ((_store.Ui[n.Id].Flags & UiFlags.Editor) != 0 && _store.EditorScroll(n.Id, e.Delta)) return true;
@@ -366,7 +366,7 @@ public sealed partial class SignalWindow
         if (d.Button != MouseButton.Left) return;
         for (int i = _path.Count - 1; i >= 0; i--)
         {
-            var n = _path[i];
+            var n = At(_path, i);
             if (!n.IsAlive) continue;
             var flags = _store.Ui[n.Id].Flags;
             if ((flags & (UiFlags.Editor | UiFlags.Selectable)) != 0) return;
@@ -509,7 +509,7 @@ public sealed partial class SignalWindow
                 float x = st.OverflowX == Overflow.Scroll ? Along(r.X, r.Width, view.X, view.Width, s.X, align) : s.X;
                 float y = st.OverflowY == Overflow.Scroll ? Along(r.Y, r.Height, view.Y, view.Height, s.Y, align) : s.Y;
                 var to = Clamp(p, new Point(x, y));
-                var node = new Node(p, tree.Generation(p));
+                var node = _store.NodeOf(p);
                 if (to != s)
                 {
                     if (animate) _motion.GlideTo(node, to, WheelGlideSeconds * 2.5);
@@ -543,7 +543,7 @@ public sealed partial class SignalWindow
     {
         struct Item
         {
-            public Node Node;
+            public int Id, Gen;   // the view, in the window's store
             public bool Fling;
             public Point From, To, Velocity;
             public long Start, Duration, Last;
@@ -554,7 +554,7 @@ public sealed partial class SignalWindow
 
         public Point? TargetOf(int id)
         {
-            foreach (var it in _items) if (it.Node.Id == id && !it.Fling) return it.To;
+            foreach (var it in _items) if (it.Id == id && !it.Fling) return it.To;
             return null;
         }
 
@@ -562,14 +562,14 @@ public sealed partial class SignalWindow
         {
             Stop(n.Id);
             long now = window.Now;
-            _items.Add(new Item { Node = n, From = window._store.ScrollOf(n.Id), To = to, Start = now, Duration = Ticks(seconds) });
+            _items.Add(new Item { Id = n.Id, Gen = n.Gen, From = window._store.ScrollOf(n.Id), To = to, Start = now, Duration = Ticks(seconds) });
             Run();
         }
 
         public void Fling(Node n, Point velocity)
         {
             Stop(n.Id);
-            _items.Add(new Item { Node = n, Fling = true, Velocity = velocity, Last = window.Now });
+            _items.Add(new Item { Id = n.Id, Gen = n.Gen, Fling = true, Velocity = velocity, Last = window.Now });
             Run();
         }
 
@@ -581,7 +581,7 @@ public sealed partial class SignalWindow
 
         public void Stop(int id)
         {
-            for (int i = _items.Count - 1; i >= 0; i--) if (_items[i].Node.Id == id) _items.RemoveAt(i);
+            for (int i = _items.Count - 1; i >= 0; i--) if (_items[i].Id == id) _items.RemoveAt(i);
         }
 
         public void StopAll()
@@ -595,8 +595,8 @@ public sealed partial class SignalWindow
             for (int i = _items.Count - 1; i >= 0; i--)
             {
                 var it = _items[i];
-                if (!it.Node.IsAlive) { _items.RemoveAt(i); continue; }
-                int id = it.Node.Id;
+                if (!window._store.Tree.IsLive(it.Id, it.Gen)) { _items.RemoveAt(i); continue; }
+                int id = it.Id;
                 bool done;
                 Point at;
                 if (!it.Fling)

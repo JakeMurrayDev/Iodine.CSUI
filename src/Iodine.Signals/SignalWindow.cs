@@ -45,8 +45,10 @@ public sealed partial class SignalWindow : IDisposable
     int _stamp;               // this window's last repaint; nodes it drew carry it in UiRecord.PaintStamp
     bool _repaint = true;     // scroll or hover changes that need a full repaint
     bool _disposed;
-    readonly List<Node> _path = new();
-    readonly List<Node> _downPath = new();   // what was under the pointer at mouse-down: a click needs its node in both
+    // The window's node lists hold a node's index and generation, not a Node: the window knows its store, so
+    // half the bytes do. At() makes the handle.
+    readonly List<(int Id, int Gen)> _path = new();
+    readonly List<(int Id, int Gen)> _downPath = new();   // what was under the pointer at mouse-down: a click needs its node in both
     int _downClicks;
     Node _focused;     // gets keys and text first; default (or freed) when nothing has focus
     Node _capture;     // a press began on it and is still held: it gets every pointer move
@@ -59,7 +61,7 @@ public sealed partial class SignalWindow : IDisposable
 
     struct Hitbox
     {
-        public Node Node;
+        public int Id, Gen;          // the node, in this window's store
         public Bounds Bounds;        // logical px; in its layer's space when transformed
         public Bounds Mask;          // logical px, in the window: what the clips around it left
         public Matrix3x2 Inverse;    // when transformed: window device px to its layer's device px
@@ -70,7 +72,7 @@ public sealed partial class SignalWindow : IDisposable
     readonly List<(int Id, Point Origin, TextStyle Style, int Priority)> _deferred = new();
     int _overlayNow;   // the overlay being painted now, which must not defer itself again
     readonly Canvas _canvas = new();
-    List<Node> _hovered = new(), _hoveredSpare = new(), _paintHovered = new();
+    List<(int Id, int Gen)> _hovered = new(), _hoveredSpare = new(), _paintHovered = new();
     Point _mouse = new(-1, -1);
     Point _hoverMouse = new(-1, -1);   // where hover was last worked out (by a repaint or a mouse move)
 
@@ -314,20 +316,20 @@ public sealed partial class SignalWindow : IDisposable
     bool Restyle(float scale)
     {
         var tree = _store.Tree;
-        foreach (var (n, root) in _store.Restyles)
+        foreach (var (id, gen, root) in _store.Restyles)
         {
-            if (root != _root.Id || !n.IsAlive) continue;
-            ref var ui = ref _store.Ui[n.Id];
+            if (root != _root.Id || !tree.IsLive(id, gen)) continue;
+            ref var ui = ref _store.Ui[id];
             // Not drawn by the last repaint (new, hidden, or outside the clip): the next repaint draws it as it is.
             if (ui.PaintStamp != _stamp) continue;
             if ((ui.Flags & UiFlags.Effects) != 0)
             {
                 // A faded node drawn through its own layer: rewrite the layer's opacity. Without one, repaint.
-                ref var fx = ref _store.EffectsOf(n.Id);
+                ref var fx = ref _store.EffectsOf(id);
                 if (fx.Layer > 0 && fx.LayerStamp == _stamp) _scene.SetLayerOpacity(fx.Layer, fx.Opacity);
                 else if (fx.Opacity != 1 || fx.KeepLayer) return false;
             }
-            ref readonly var st = ref tree.StyleOf(n.Id);
+            ref readonly var st = ref tree.StyleOf(id);
             var background = _store.BackgroundOf(in ui, in st);
             bool hovered = (ui.Flags & UiFlags.Hovered) != 0;
             if (ui.Quad >= 0)
@@ -337,7 +339,7 @@ public sealed partial class SignalWindow : IDisposable
                 _scene.RestyleQuad(ui.Quad, q);
             }
             else if (ui.Quad == Painter.NoQuad && Painter.HasQuad(st, background, hovered)) return false;
-            if ((ui.Flags & UiFlags.Text) != 0) _store.RecolorText(n.Id, _scene);
+            if ((ui.Flags & UiFlags.Text) != 0) _store.RecolorText(id, _scene);
         }
         return true;
     }
@@ -384,7 +386,7 @@ public sealed partial class SignalWindow : IDisposable
         bool hovered = false;
         if (!_noHits && _store.IsInteractive(id, in st))
         {
-            var hit = new Hitbox { Node = new Node(id, tree.Generation(id)), Mask = mask.Scale(1f / scale) };
+            var hit = new Hitbox { Id = id, Gen = tree.Generation(id), Mask = mask.Scale(1f / scale) };
             if (_scene.IsTransformed)
             {
                 Matrix3x2.Invert(_scene.LayerTransform, out hit.Inverse);
@@ -408,7 +410,7 @@ public sealed partial class SignalWindow : IDisposable
         if (hovered)
         {
             ui.Flags |= UiFlags.Hovered;
-            _paintHovered.Add(new Node(id, tree.Generation(id)));
+            _paintHovered.Add((id, _store.Tree.Generation(id)));
         }
         else ui.Flags &= ~UiFlags.Hovered;
         // A box whose colour is bound or changes on hover keeps a quad even while transparent, so a
@@ -550,8 +552,8 @@ public sealed partial class SignalWindow : IDisposable
         HitTest(_mouse, _path, scale);
         for (int i = _hovered.Count - 1; i >= 0; i--)
         {
-            var n = _hovered[i];
-            if (_path.Contains(n)) continue;
+            var n = At(_hovered, i);
+            if (_path.Contains((n.Id, n.Gen))) continue;
             _hovered.RemoveAt(i);
             if (!n.IsAlive) continue;
             ref var ui = ref _store.Ui[n.Id];
@@ -650,13 +652,15 @@ public sealed partial class SignalWindow : IDisposable
     /// A node freed since is still listed; callers check each node as they reach it, since a handler
     /// can free nodes further along the path.
     /// </summary>
-    void HitTest(Point p, List<Node> path) => HitTest(p, path, _lastScale);
+    void HitTest(Point p, List<(int Id, int Gen)> path) => HitTest(p, path, _lastScale);
+
+    Node At(List<(int Id, int Gen)> list, int i) { var (id, gen) = list[i]; return new Node(_store, id, gen); }
 
     /// <summary>
     /// The path is the topmost hitbox under the point (the last painted) and those of its ancestors under it: a
     /// sibling or an overlay drawn over a node keeps the pointer from it.
     /// </summary>
-    void HitTest(Point p, List<Node> path, float scale)
+    void HitTest(Point p, List<(int Id, int Gen)> path, float scale)
     {
         path.Clear();
         var hits = _hits;
@@ -664,19 +668,19 @@ public sealed partial class SignalWindow : IDisposable
         for (int i = _hitCount - 1; i >= 0; i--)
             if (Hit(hits[i], p, scale)) { top = i; break; }
         if (top < 0) return;
-        var topNode = hits[top].Node;
-        bool alive = topNode.IsAlive;
         var tree = _store.Tree;
+        int topId = hits[top].Id;
+        bool alive = tree.IsLive(topId, hits[top].Gen);
         for (int i = 0; i < top; i++)
         {
             if (!Hit(hits[i], p, scale)) continue;
-            var n = hits[i].Node;
-            if (!alive) { path.Add(n); continue; }
-            if (!n.IsAlive) continue;
-            for (int a = tree.Parent(topNode.Id); a != 0; a = tree.Parent(a))
-                if (a == n.Id) { path.Add(n); break; }
+            var (id, gen) = (hits[i].Id, hits[i].Gen);
+            if (!alive) { path.Add((id, gen)); continue; }
+            if (!tree.IsLive(id, gen)) continue;
+            for (int a = tree.Parent(topId); a != 0; a = tree.Parent(a))
+                if (a == id) { path.Add((id, gen)); break; }
         }
-        path.Add(topNode);
+        path.Add((topId, hits[top].Gen));
     }
 
     void UpdateHover(bool fireHandlers)
@@ -686,8 +690,9 @@ public sealed partial class SignalWindow : IDisposable
         HitTest(_mouse, _path);
         _hoverMouse = _mouse;
         var tree = _store.Tree;
-        foreach (var n in _path)
+        for (int i = 0; i < _path.Count; i++)
         {
+            var n = At(_path, i);
             if (!n.IsAlive) continue;
             if ((_store.Ui[n.Id].Flags & UiFlags.Hovered) != 0) continue;
             _store.Ui[n.Id].Flags |= UiFlags.Hovered;
@@ -695,11 +700,12 @@ public sealed partial class SignalWindow : IDisposable
             if (tree.StyleOf(n.Id).HoverBackground.HasValue) _store.InvalidateBox(n.Id);
             if (fireHandlers && _store.HoverHandler(n.Id) is { } enter && !_store.IsDisabled(n.Id)) { _handlerNode = n; enter(true); }
         }
-        foreach (var n in _hovered)
+        for (int i = 0; i < _hovered.Count; i++)
         {
+            var n = At(_hovered, i);
             if (!n.IsAlive) continue;
             // A path is a handful of nodes deep, so a linear search is the cheapest membership test.
-            if ((_store.Ui[n.Id].Flags & UiFlags.Hovered) == 0 || _path.Contains(n)) continue;
+            if ((_store.Ui[n.Id].Flags & UiFlags.Hovered) == 0 || _path.Contains((n.Id, n.Gen))) continue;
             _store.Ui[n.Id].Flags &= ~UiFlags.Hovered;
             _store.SetState(n.Id, NodeStates.Hover, false);
             if (tree.StyleOf(n.Id).HoverBackground.HasValue) _store.InvalidateBox(n.Id);
@@ -729,7 +735,7 @@ public sealed partial class SignalWindow : IDisposable
         }
         else
             for (int i = _hovered.Count - 1; i >= 0 && cursor == CursorStyle.Auto; i--)
-                if (_hovered[i].IsAlive) cursor = CursorOf(_hovered[i].Id);
+                if (_store.Tree.IsLive(_hovered[i].Id, _hovered[i].Gen)) cursor = CursorOf(_hovered[i].Id);
         if (cursor == CursorStyle.Auto) cursor = CursorStyle.Arrow;
         if (cursor == _cursor) return;
         _cursor = cursor;
@@ -864,7 +870,7 @@ public sealed partial class SignalWindow : IDisposable
         }
         for (int i = _path.Count - 1; i >= 0; i--)
         {
-            var n = _path[i];
+            var n = At(_path, i);
             if (!n.IsAlive || MouseMoveHandler(n.Id) is not { } move || _store.IsDisabled(n.Id)) continue;
             _handlerNode = n;
             move(m);
@@ -893,21 +899,24 @@ public sealed partial class SignalWindow : IDisposable
             // Focus goes to the innermost focusable node pressed, or nowhere.
             Node focus = default;
             for (int i = _path.Count - 1; i >= 0; i--)
-                if (_path[i].IsAlive && (_store.Ui[_path[i].Id].Flags & UiFlags.Focusable) != 0) { focus = _path[i]; break; }
+            {
+                var n = At(_path, i);
+                if (n.IsAlive && (_store.Ui[n.Id].Flags & UiFlags.Focusable) != 0) { focus = n; break; }
+            }
             SetFocus(focus);
             // What was pressed is active until the button comes up.
             ClearPressed();
-            foreach (var n in _path)
-                if (n.IsAlive && (_store.Ui[n.Id].Flags & UiFlags.StateStyled) != 0 && !_store.IsDisabled(n.Id))
+            foreach (var (id, gen) in _path)
+                if (_store.Tree.IsLive(id, gen) && (_store.Ui[id].Flags & UiFlags.StateStyled) != 0 && !_store.IsDisabled(id))
                 {
-                    _store.SetState(n.Id, NodeStates.Active, true);
-                    _pressed.Add(n);
+                    _store.SetState(id, NodeStates.Active, true);
+                    _pressed.Add((id, gen));
                 }
             // The innermost field or pointer-move listener pressed captures the pointer until release.
             _capture = default;
             for (int i = _path.Count - 1; i >= 0; i--)
             {
-                var n = _path[i];
+                var n = At(_path, i);
                 if (!n.IsAlive || _store.IsDisabled(n.Id)) continue;
                 if ((_store.Ui[n.Id].Flags & UiFlags.Editor) != 0)
                 {
@@ -929,7 +938,7 @@ public sealed partial class SignalWindow : IDisposable
         DndMouseDown(d);
         for (int i = _path.Count - 1; i >= 0; i--)
         {
-            var n = _path[i];
+            var n = At(_path, i);
             if (n.IsAlive && _store.MouseDownHandler(n.Id) is { } down && !_store.IsDisabled(n.Id)) { _handlerNode = n; down(d); }
         }
         return _path.Count > 0;
@@ -955,10 +964,10 @@ public sealed partial class SignalWindow : IDisposable
         HitTest(u.Position, _path);
         for (int i = _path.Count - 1; i >= 0; i--)
         {
-            var n = _path[i];
+            var n = At(_path, i);
             if (!n.IsAlive) continue;
             var click = _store.Clicks[n.Id];
-            if (click != null && _downPath.Contains(n) && !_store.IsDisabled(n.Id))
+            if (click != null && _downPath.Contains((n.Id, n.Gen)) && !_store.IsDisabled(n.Id))
             {
                 _handlerNode = n;
                 click(new ClickEvent(u.Position, u.Button, u.Modifiers, _downClicks));
@@ -1035,7 +1044,7 @@ public sealed partial class SignalWindow : IDisposable
         while (n.IsAlive)
         {
             int p = n.Id == _root.Id ? 0 : tree.Parent(n.Id);
-            var up = p != 0 ? new Node(p, tree.Generation(p)) : default;
+            var up = p != 0 ? _store.NodeOf(p) : default;
             ref var h = ref _store.InputOf(n.Id);
             if (!Unsafe.IsNullRef(ref h) && pick(h) is { } handler && !_store.IsDisabled(n.Id))
             {
@@ -1078,7 +1087,7 @@ public sealed partial class SignalWindow : IDisposable
 
     // Whether the last input was a key (focus moved by it shows a ring) or the pointer (it doesn't).
     bool _keyboardFocus;
-    readonly List<Node> _pressed = new();
+    readonly List<(int Id, int Gen)> _pressed = new();
 
     void FocusStates(Node n, bool on, bool visible)
     {
@@ -1090,8 +1099,8 @@ public sealed partial class SignalWindow : IDisposable
 
     void ClearPressed()
     {
-        foreach (var n in _pressed)
-            if (n.IsAlive) _store.SetState(n.Id, NodeStates.Active, false);
+        foreach (var (id, gen) in _pressed)
+            if (_store.Tree.IsLive(id, gen)) _store.SetState(id, NodeStates.Active, false);
         _pressed.Clear();
     }
 
@@ -1108,7 +1117,7 @@ public sealed partial class SignalWindow : IDisposable
         if (Inside(Focused)) ClearFocus();
         if (Inside(_capture)) _capture = default;
         for (int i = _pressed.Count - 1; i >= 0; i--)
-            if (Inside(_pressed[i]))
+            if (Inside(At(_pressed, i)))
             {
                 _store.SetState(_pressed[i].Id, NodeStates.Active, false);
                 _pressed.RemoveAt(i);
@@ -1152,7 +1161,7 @@ public sealed partial class SignalWindow : IDisposable
             : (after != 0 ? after : first);
         if (target != 0)
         {
-            var node = new Node(target, tree.Generation(target));
+            var node = _store.NodeOf(target);
             SetFocus(node);
             RequestScrollIntoView(node, ScrollAlign.Nearest, animate: false);
         }

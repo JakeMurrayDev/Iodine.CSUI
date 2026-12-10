@@ -15,83 +15,98 @@ namespace Iodine.Signals;
 /// </summary>
 public readonly struct Node : IStyled, IEquatable<Node>
 {
+    // The store the node lives in, so the handle's methods reach it with a field load instead of the
+    // thread-static UiStore.Current (a call under Native AOT). Null in a default handle.
+    readonly UiStore? _store;
     internal readonly int Id, Gen;
 
-    internal Node(int id, int gen) { Id = id; Gen = gen; }
+    internal Node(UiStore store, int id, int gen) { _store = store; Id = id; Gen = gen; }
 
-    public bool IsAlive => UiStore.Current.Tree.IsLive(Id, Gen);
+    /// <summary>The store the node lives in. A default handle has none, and using it throws as a freed one does.</summary>
+    internal UiStore Store
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get
+        {
+            var s = _store;
+            if (s is null) UiStore.ThrowFreed();
+            return s;
+        }
+    }
+
+    public bool IsAlive => _store is { } s && s.Tree.IsLive(Id, Gen);
 
     /// <summary>Fluent style access. A shared style is copied for this node first, and its layout is invalidated.</summary>
-    public ref Style StyleRef => ref UiStore.Current.MutableStyle(this);
+    public ref Style StyleRef => ref Store.MutableStyle(this);
 
     /// <summary>The node's current style (shared with identical nodes; read-only).</summary>
-    public ref readonly Style Style => ref UiStore.Current.Tree.StyleOf(UiStore.Current.Check(this));
+    public ref readonly Style Style => ref Store.Tree.StyleOf(Store.Check(this));
 
     public Node Child(Node child)
     {
-        UiStore.Current.AddChild(this, child);
+        Store.AddChild(this, child);
         return this;
     }
 
     public Node Children(params ReadOnlySpan<Node> children)
     {
-        var store = UiStore.Current;
+        var store = Store;
         foreach (var c in children) store.AddChild(this, c);
         return this;
     }
 
     /// <summary>The node's current children, in order. Allocates an iterator: for tools and tests, not frames.</summary>
-    public IEnumerable<Node> ChildNodes => UiStore.Current.ChildrenOf(this);
+    public IEnumerable<Node> ChildNodes => Store.ChildrenOf(this);
 
-    public Node OnClick(Action<ClickEvent> handler) { UiStore.Current.SetClick(this, handler); return this; }
-    public Node OnMouseDown(Action<MouseDownEvent> handler) { UiStore.Current.SetMouseDown(this, handler); return this; }
-    public Node OnHover(Action<bool> handler) { UiStore.Current.SetHover(this, handler); return this; }
+    public Node OnClick(Action<ClickEvent> handler) { Store.SetClick(this, handler); return this; }
+    public Node OnMouseDown(Action<MouseDownEvent> handler) { Store.SetMouseDown(this, handler); return this; }
+    public Node OnHover(Action<bool> handler) { Store.SetHover(this, handler); return this; }
 
     /// <summary>
     /// Called when the pointer moves over the node, and wherever it moves while a press that began on the
     /// node is held (the node captures the pointer until the button is released).
     /// </summary>
-    public Node OnMouseMove(Action<MouseMoveEvent> handler) { UiStore.Current.InputRef(this).MouseMove = handler; return this; }
+    public Node OnMouseMove(Action<MouseMoveEvent> handler) { Store.InputRef(this).MouseMove = handler; return this; }
 
     /// <summary>
     /// Called for a key pressed while this node or one inside it has focus, innermost first. Return true
     /// when handled, to stop it going further up. Keys no node handles fall to the window: Tab moves focus.
     /// </summary>
-    public Node OnKeyDown(Func<KeyDownEvent, bool> handler) { UiStore.Current.InputRef(this).KeyDown = handler; return this; }
+    public Node OnKeyDown(Func<KeyDownEvent, bool> handler) { Store.InputRef(this).KeyDown = handler; return this; }
     /// <summary>As <see cref="OnKeyDown"/>, for a key released.</summary>
-    public Node OnKeyUp(Func<KeyUpEvent, bool> handler) { UiStore.Current.InputRef(this).KeyUp = handler; return this; }
+    public Node OnKeyUp(Func<KeyUpEvent, bool> handler) { Store.InputRef(this).KeyUp = handler; return this; }
     /// <summary>As <see cref="OnKeyDown"/>, for text typed: what the keys produced, after layout and dead keys.</summary>
-    public Node OnTextInput(Func<TextInputEvent, bool> handler) { UiStore.Current.InputRef(this).TextInput = handler; return this; }
+    public Node OnTextInput(Func<TextInputEvent, bool> handler) { Store.InputRef(this).TextInput = handler; return this; }
     /// <summary>Called with true when the node gains focus, false when it loses it.</summary>
-    public Node OnFocus(Action<bool> handler) { UiStore.Current.InputRef(this).Focus = handler; return this; }
+    public Node OnFocus(Action<bool> handler) { Store.InputRef(this).Focus = handler; return this; }
 
     /// <summary>Make the node take focus when clicked, and a stop for Tab and Shift+Tab, in tree order.</summary>
-    public Node Focusable(bool focusable = true) { UiStore.Current.SetFocusable(this, focusable); return this; }
+    public Node Focusable(bool focusable = true) { Store.SetFocusable(this, focusable); return this; }
 
     /// <summary>
     /// Let the reader select this text node's text: drag to select, double-press for a word, triple-press for a
     /// paragraph, and copy with ⌘C (Ctrl+C elsewhere). The node takes focus when pressed.
     /// </summary>
-    public Node Selectable(Rgba? highlight = null) { UiStore.Current.MakeSelectable(this, highlight ?? UiStore.DefaultSelectionColor); return this; }
+    public Node Selectable(Rgba? highlight = null) { Store.MakeSelectable(this, highlight ?? UiStore.DefaultSelectionColor); return this; }
 
     /// <summary>Give the node focus in its window. Before the node is in a window, it takes focus when it is mounted.</summary>
-    public void Focus() => UiStore.Current.RequestFocus(this);
-    public bool IsFocused => (UiStore.Current.Ui[UiStore.Current.Check(this)].Flags & UiFlags.Focused) != 0;
+    public void Focus() => Store.RequestFocus(this);
+    public bool IsFocused => (Store.Ui[Store.Check(this)].Flags & UiFlags.Focused) != 0;
 
     /// <summary>
     /// A text field's or selectable text's selection, as UTF-16 offsets into its text: <c>Anchor</c> where it
     /// began, <c>Caret</c> where it ends (and a field's caret blinks). Equal when nothing is selected.
     /// </summary>
-    public (int Anchor, int Caret) Selection => UiStore.Current.SelectionOf(this);
+    public (int Anchor, int Caret) Selection => Store.SelectionOf(this);
 
     /// <summary>
     /// Select from <paramref name="anchor"/> to <paramref name="caret"/> in a text field or selectable text
     /// (clamped, and moved off the middle of a character). Selectable text shows it while it has focus.
     /// </summary>
-    public void Select(int anchor, int caret) => UiStore.Current.SetSelection(this, anchor, caret);
+    public void Select(int anchor, int caret) => Store.SetSelection(this, anchor, caret);
 
     /// <summary>The node's border-box origin in its window (logical px), from the last layout and the current scroll offsets.</summary>
-    public Point WindowPosition => UiStore.Current.WindowOrigin(UiStore.Current.Check(this));
+    public Point WindowPosition => Store.WindowOrigin(Store.Check(this));
 
     /// <summary>
     /// The text of a text node or a text field. Setting it copies the characters into the node's own
@@ -100,42 +115,42 @@ public readonly struct Node : IStyled, IEquatable<Node>
     /// </summary>
     public string Text
     {
-        get => UiStore.Current.GetText(this);
-        set => UiStore.Current.SetText(this, value);
+        get => Store.GetText(this);
+        set => Store.SetText(this, value);
     }
 
     /// <summary>Set a text node's characters from any span, such as a stack buffer: no string needed.</summary>
-    public void SetText(ReadOnlySpan<char> text) => UiStore.Current.SetText(this, text);
+    public void SetText(ReadOnlySpan<char> text) => Store.SetText(this, text);
 
     // ---------------------------------------------------------------- paint-only setters
 
     /// <summary>The background this node paints: its own, if it has one, otherwise its style's.</summary>
-    public Rgba Background => UiStore.Current.BackgroundOf(UiStore.Current.Check(this));
+    public Rgba Background => Store.BackgroundOf(Store.Check(this));
 
     /// <summary>Give this node its own background. Bindings such as <c>.Bg(() => …)</c> use this: a bound
     /// background lives on the node, so changing it never copies a shared style.</summary>
-    public void SetBackground(Rgba c) => UiStore.Current.SetBackground(this, c);
-    public void SetTextColor(Rgba c) => UiStore.Current.SetTextColor(this, c);
-    public void SetBorderColor(Rgba c) => UiStore.Current.SetBorderColor(this, c);
-    public void SetHidden(bool hidden) => UiStore.Current.SetHidden(this, hidden);
+    public void SetBackground(Rgba c) => Store.SetBackground(this, c);
+    public void SetTextColor(Rgba c) => Store.SetTextColor(this, c);
+    public void SetBorderColor(Rgba c) => Store.SetBorderColor(this, c);
+    public void SetHidden(bool hidden) => Store.SetHidden(this, hidden);
 
-    public void InvalidateLayout() => UiStore.Current.Tree.MarkDirty(UiStore.Current.Check(this));
-    public void InvalidatePaint() => UiStore.Current.InvalidatePaint(UiStore.Current.Check(this));
+    public void InvalidateLayout() => Store.Tree.MarkDirty(Store.Check(this));
+    public void InvalidatePaint() => Store.InvalidatePaint(Store.Check(this));
 
     /// <summary>Last frame's layout result, relative to the parent.</summary>
-    public LayoutBox Layout => UiStore.Current.Tree.Box(UiStore.Current.Check(this));
+    public LayoutBox Layout => Store.Tree.Box(Store.Check(this));
 
     /// <summary>How far a scroll container's content is scrolled (clamped to the content at the next paint).</summary>
     public Point ScrollOffset
     {
         get
         {
-            var store = UiStore.Current;
+            var store = Store;
             return store.ScrollOf(store.Check(this));
         }
         set
         {
-            var store = UiStore.Current;
+            var store = Store;
             int id = store.Check(this);
             store.ScrollRef(id) = value;
             store.InvalidatePaint(id);
@@ -148,9 +163,9 @@ public readonly struct Node : IStyled, IEquatable<Node>
     /// be scrolled to at once. Moving focus with Tab does this for the node it reaches.
     /// </summary>
     public void ScrollIntoView(ScrollAlign align = ScrollAlign.Nearest, bool animate = false) =>
-        UiStore.Current.RequestScrollIntoView(this, align, animate);
+        Store.RequestScrollIntoView(this, align, animate);
 
-    public bool Equals(Node o) => Id == o.Id && Gen == o.Gen;
+    public bool Equals(Node o) => Id == o.Id && Gen == o.Gen && ReferenceEquals(_store, o._store);
     public override bool Equals(object? obj) => obj is Node o && Equals(o);
     public override int GetHashCode() => HashCode.Combine(Id, Gen);
     public static bool operator ==(Node a, Node b) => a.Equals(b);
@@ -253,7 +268,11 @@ internal readonly ref struct ParagraphView(ReadOnlySpan<char> text, ReadOnlySpan
 /// <summary>A run of children that is rebuilt as a unit (a For list or a Show branch).</summary>
 internal abstract class Segment
 {
-    public List<Node> Nodes = new();
+    /// <summary>
+    /// The segment's nodes, as slot and generation. They live in the parent's store, so the list keeps no
+    /// store reference per row: half the bytes of a list of handles.
+    /// </summary>
+    public List<(int Id, int Gen)> Nodes = new();
 }
 
 /// <summary>The order of a node's children when some of them come from segments.</summary>
@@ -274,6 +293,8 @@ internal sealed partial class UiStore : ILeafMeasure
     public static UiStore Current => t_current ??= new UiStore();
 
     public readonly LayoutTree Tree = new();
+    /// <summary>The reactive graph of the store's thread, so code holding a node reaches it without a thread-static read.</summary>
+    internal readonly Graph Graph;
     internal UiRecord[] Ui;
 
     // Bound backgrounds, for the nodes that have one: a slot each, reused through a free list.
@@ -302,7 +323,7 @@ internal sealed partial class UiStore : ILeafMeasure
     readonly List<int> _freeStack = new();
     // Boxes whose colours changed, with the root of the window that will restyle them. One queue per
     // thread rather than per window, so it grows once, not again for every window that is opened.
-    internal readonly List<(Node Node, int Root)> Restyles = new();
+    internal readonly List<(int Id, int Gen, int Root)> Restyles = new();
     /// <summary>Virtual lists on this thread; each window updates those in its tree every frame.</summary>
     internal readonly List<IVirtualList> VirtualLists = new();
     readonly Dictionary<int, SignalWindow> _windows = new();   // by root id
@@ -314,6 +335,8 @@ internal sealed partial class UiStore : ILeafMeasure
 
     UiStore()
     {
+        Graph = Graph.Current;
+        Graph.Ui = this;
         Tree.Measurer = this;
         Tree.TrackInk = true;   // the window skips subtrees outside the clip
         int n = Tree.Capacity;
@@ -330,8 +353,8 @@ internal sealed partial class UiStore : ILeafMeasure
     {
         int id = Tree.Alloc();
         if (id >= Ui.Length) Grow();
-        var node = new Node(id, Tree.Generation(id));
-        _creationLog?.Add(node);
+        var node = new Node(this, id, Tree.Generation(id));
+        _creationLog?.Add((id, node.Gen));
         return node;
     }
 
@@ -340,25 +363,25 @@ internal sealed partial class UiStore : ILeafMeasure
     /// <summary>Error boundaries by the root node of the content they show, for errors from event handlers.</summary>
     internal readonly Dictionary<int, BoundarySegment> Boundaries = new();
 
-    List<Node>? _creationLog;
-    readonly Stack<List<Node>> _spareLogs = new();
+    List<(int Id, int Gen)>? _creationLog;
+    readonly Stack<List<(int Id, int Gen)>> _spareLogs = new();
 
     /// <summary>Record every node made from now until <see cref="EndCreationLog"/>, so a failed build can free them.</summary>
-    internal List<Node> BeginCreationLog(out List<Node>? outer)
+    internal List<(int Id, int Gen)> BeginCreationLog(out List<(int Id, int Gen)>? outer)
     {
         outer = _creationLog;
-        var log = _spareLogs.Count > 0 ? _spareLogs.Pop() : new List<Node>();
+        var log = _spareLogs.Count > 0 ? _spareLogs.Pop() : new List<(int Id, int Gen)>();
         _creationLog = log;
         return log;
     }
 
-    internal void EndCreationLog(List<Node>? outer)
+    internal void EndCreationLog(List<(int Id, int Gen)>? outer)
     {
         // A failed inner build's nodes are freed by it; a successful one's hang under nodes the outer log has.
         _creationLog = outer;
     }
 
-    internal void ReturnCreationLog(List<Node> log)
+    internal void ReturnCreationLog(List<(int Id, int Gen)> log)
     {
         log.Clear();
         _spareLogs.Push(log);
@@ -529,6 +552,9 @@ internal sealed partial class UiStore : ILeafMeasure
         }
     }
 
+    /// <summary>A handle to the live node <paramref name="id"/>.</summary>
+    internal Node NodeOf(int id) => new(this, id, Tree.Generation(id));
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal int Check(Node n)
     {
@@ -536,7 +562,8 @@ internal sealed partial class UiStore : ILeafMeasure
         return n.Id;
     }
 
-    static void ThrowFreed() => throw new ObjectDisposedException(nameof(Node), "This node has been freed.");
+    [System.Diagnostics.CodeAnalysis.DoesNotReturn]
+    internal static void ThrowFreed() => throw new ObjectDisposedException(nameof(Node), "This node has been freed.");
 
     // ---------------------------------------------------------------- style
 
@@ -694,7 +721,7 @@ internal sealed partial class UiStore : ILeafMeasure
         if (_windows.ContainsKey(root))
         {
             Ui[id].Flags |= UiFlags.BoxQueued;
-            Restyles.Add((new Node(id, Tree.Generation(id)), root));
+            Restyles.Add((id, Tree.Generation(id), root));
         }
         else Ui[root].Flags |= UiFlags.PaintDirty;
     }
@@ -712,7 +739,7 @@ internal sealed partial class UiStore : ILeafMeasure
     /// <summary>Whether a box under <paramref name="root"/> is waiting to be restyled.</summary>
     internal bool HasRestyles(int root)
     {
-        foreach (var (_, r) in Restyles) if (r == root) return true;
+        foreach (var (_, _, r) in Restyles) if (r == root) return true;
         return false;
     }
 
@@ -724,7 +751,7 @@ internal sealed partial class UiStore : ILeafMeasure
         {
             var entry = Restyles[i];
             if (entry.Root != root) { Restyles[kept++] = entry; continue; }
-            if (Tree.IsLive(entry.Node.Id, entry.Node.Gen)) Ui[entry.Node.Id].Flags &= ~UiFlags.BoxQueued;
+            if (Tree.IsLive(entry.Id, entry.Gen)) Ui[entry.Id].Flags &= ~UiFlags.BoxQueued;
         }
         Restyles.RemoveRange(kept, Restyles.Count - kept);
     }
@@ -1360,7 +1387,7 @@ internal sealed partial class UiStore : ILeafMeasure
     internal IEnumerable<Node> ChildrenOf(Node parent)
     {
         for (int c = Tree.FirstChild(Check(parent)); c != 0; c = Tree.NextSibling(c))
-            yield return new Node(c, Tree.Generation(c));
+            yield return new Node(this, c, Tree.Generation(c));
     }
 
     /// <summary>Relink a node's children from its plan.</summary>
@@ -1418,8 +1445,8 @@ internal sealed class ForScratch<T> : ForScratch.IDroppable where T : notnull
 
     public readonly List<T> Items = new();
     public readonly List<Owner> Owners = new();
-    public readonly List<Node> Nodes = new();
-    public readonly List<Node> Dropped = new();
+    public readonly List<(int Id, int Gen)> Nodes = new();
+    public readonly List<(int Id, int Gen)> Dropped = new();
     public readonly Dictionary<T, int> Head = new(EqualityComparer<T>.Default);
     public int[] Chain = [];
     public bool[] Used = [];
@@ -1452,6 +1479,7 @@ internal sealed class ForScratch<T> : ForScratch.IDroppable where T : notnull
 /// </summary>
 internal sealed class ForSegment<T> : Segment where T : notnull
 {
+    readonly UiStore _store;
     readonly int _parent;
     readonly Func<T, Node> _map;
     static readonly EqualityComparer<T> Eq = EqualityComparer<T>.Default;
@@ -1461,6 +1489,7 @@ internal sealed class ForSegment<T> : Segment where T : notnull
 
     public ForSegment(Node parent, Func<T, Node> map)
     {
+        _store = parent.Store;
         _parent = parent.Id;
         _map = map;
     }
@@ -1484,7 +1513,8 @@ internal sealed class ForSegment<T> : Segment where T : notnull
     /// <summary>Teardown: the parent is going away and frees its subtree, rows included.</summary>
     void DisposeAll()
     {
-        foreach (var o in _owners) o.Dispose();
+        var g = _store.Graph;
+        foreach (var o in _owners) g.Dispose(o.Id, o.Gen);
         _owners.Clear();
         _items.Clear();
         Nodes.Clear();
@@ -1492,20 +1522,22 @@ internal sealed class ForSegment<T> : Segment where T : notnull
 
     (Node, Owner) Create(T item)
     {
-        var owner = Reactive.CreateOwner();
-        var node = Reactive.RunWithOwner(owner, (this, item), static s => s.Item1._map(s.Item2));
-        UiStore.Current.Share(node);
+        var g = _store.Graph;
+        var owner = g.CreateOwner(parent: 0);
+        var node = g.RunWithOwner(owner, (this, item), static s => s.Item1._map(s.Item2));
+        _store.Share(node);
         return (node, owner);
     }
 
     void Reconcile(IReadOnlyList<T> next)
     {
-        var store = UiStore.Current;
+        var store = _store;
         int newLen = next.Count, oldLen = _items.Count;
         if (newLen == 0)
         {
             if (oldLen == 0) return;
-            foreach (var o in _owners) o.Dispose();
+            var g = store.Graph;
+            foreach (var o in _owners) g.Dispose(o.Id, o.Gen);
             _owners.Clear(); _items.Clear();
             // Unlink the old nodes before freeing them, keeping the list of them in scratch meanwhile.
             var s = ForScratch<T>.Rent();
@@ -1525,7 +1557,7 @@ internal sealed class ForSegment<T> : Segment where T : notnull
             for (int i = 0; i < newLen; i++)
             {
                 var (n, o) = Create(next[i]);
-                _items.Add(next[i]); Nodes.Add(n); _owners.Add(o);
+                _items.Add(next[i]); Nodes.Add((n.Id, n.Gen)); _owners.Add(o);
             }
             store.RebuildChildren(_parent);
             return;
@@ -1577,13 +1609,13 @@ internal sealed class ForSegment<T> : Segment where T : notnull
             else
             {
                 var (n, o) = Create(item);
-                items.Add(item); nodes.Add(n); owners.Add(o);
+                items.Add(item); nodes.Add((n.Id, n.Gen)); owners.Add(o);
             }
         }
         for (int i = 0; i < midOld; i++)
         {
             if (s.Used[i]) continue;
-            _owners[start + i].Dispose();
+            store.Graph.Dispose(_owners[start + i].Id, _owners[start + i].Gen);
             s.Dropped.Add(Nodes[start + i]);
         }
         for (int i = endOld + 1; i < oldLen; i++)
@@ -1604,6 +1636,7 @@ internal sealed class ForSegment<T> : Segment where T : notnull
 internal sealed class ShowSegment : Segment
 {
     Owner _branch;
+    readonly UiStore _store;
     readonly int _parent;
     readonly Func<Node> _then;
     readonly Func<Node>? _otherwise;
@@ -1611,12 +1644,12 @@ internal sealed class ShowSegment : Segment
 
     public ShowSegment(Node parent, Func<Node> then, Func<Node>? otherwise)
     {
-        (_parent, _then, _otherwise) = (parent.Id, then, otherwise);
+        (_store, _parent, _then, _otherwise) = (parent.Store, parent.Id, then, otherwise);
     }
 
     public void Start(Func<bool> when)
     {
-        Reactive.OnCleanup(this, static s => ((ShowSegment)s)._branch.Dispose());
+        Reactive.OnCleanup(this, static s => { var seg = (ShowSegment)s; seg._store.Graph.Dispose(seg._branch.Id, seg._branch.Gen); });
         Reactive.Bind(this, when, static (seg, cond) => seg.Switch(cond));
     }
 
@@ -1624,20 +1657,21 @@ internal sealed class ShowSegment : Segment
     {
         if (cond == _last) return;
         _last = cond;
-        var store = UiStore.Current;
-        _branch.Dispose();
-        Node old = Nodes.Count > 0 ? Nodes[0] : default;
+        var store = _store;
+        store.Graph.Dispose(_branch.Id, _branch.Gen);
+        var old = Nodes.Count > 0 ? Nodes[0] : default;
         Nodes.Clear();
         var build = cond ? _then : _otherwise;
         if (build != null)
         {
-            _branch = Reactive.CreateOwner();
-            var node = Reactive.RunWithOwner(_branch, build);   // untracked: RunWithOwner clears the listener
+            var g = store.Graph;
+            _branch = g.CreateOwner(parent: 0);
+            var node = g.RunWithOwner(_branch, build);   // untracked: RunWithOwner clears the listener
             store.Share(node);
-            Nodes.Add(node);
+            Nodes.Add((node.Id, node.Gen));
         }
         store.RebuildChildren(_parent);
-        if (old.IsAlive) store.FreeSubtree(old.Id);
+        if (store.Tree.IsLive(old.Id, old.Gen)) store.FreeSubtree(old.Id);
     }
 }
 
@@ -1744,7 +1778,7 @@ public static partial class NodeExtensions
     public static Node For<T>(this Node node, Func<IReadOnlyList<T>> each, Func<T, Node> map) where T : notnull
     {
         var seg = new ForSegment<T>(node, map);
-        UiStore.Current.AddSegment(node, seg);
+        node.Store.AddSegment(node, seg);
         seg.Start(each);
         return node;
     }
@@ -1753,7 +1787,7 @@ public static partial class NodeExtensions
     public static Node For<T>(this Node node, Signal<IReadOnlyList<T>> each, Func<T, Node> map) where T : notnull
     {
         var seg = new ForSegment<T>(node, map);
-        UiStore.Current.AddSegment(node, seg);
+        node.Store.AddSegment(node, seg);
         seg.Start(each);
         return node;
     }
@@ -1761,7 +1795,7 @@ public static partial class NodeExtensions
     public static Node Show(this Node node, Func<bool> when, Func<Node> then, Func<Node>? otherwise = null)
     {
         var seg = new ShowSegment(node, then, otherwise);
-        UiStore.Current.AddSegment(node, seg);
+        node.Store.AddSegment(node, seg);
         seg.Start(when);
         return node;
     }

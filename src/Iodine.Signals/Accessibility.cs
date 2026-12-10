@@ -159,32 +159,32 @@ public static partial class NodeExtensions
     /// </summary>
     public static Node Role(this Node node, Role role)
     {
-        UiStore.Current.AccessRef(node).Role = role;
+        node.Store.AccessRef(node).Role = role;
         return node;
     }
 
     /// <summary>The node's name, read by a screen reader. Buttons, links, tabs and headings are otherwise named by their text.</summary>
     public static Node Label(this Node node, string label)
     {
-        UiStore.Current.AccessRef(node).Label = label;
+        node.Store.AccessRef(node).Label = label;
         return node;
     }
 
     /// <summary>A name that follows signals.</summary>
     public static Node Label(this Node node, Func<string> label) =>
-        node.Bind(label, static (n, v) => UiStore.Current.AccessRef(n).Label = v);
+        node.Bind(label, static (n, v) => n.Store.AccessRef(n).Label = v);
 
     /// <summary>More about the node, read after its name.</summary>
     public static Node Description(this Node node, string description)
     {
-        UiStore.Current.AccessRef(node).Description = description;
+        node.Store.AccessRef(node).Description = description;
         return node;
     }
 
     /// <summary>A heading at <paramref name="level"/> (1 the highest).</summary>
     public static Node Heading(this Node node, int level = 1)
     {
-        var info = UiStore.Current.AccessRef(node);
+        var info = node.Store.AccessRef(node);
         info.Role = Signals.Role.Heading;
         info.Level = level;
         return node;
@@ -192,35 +192,35 @@ public static partial class NodeExtensions
 
     /// <summary>Checked, unchecked, or mixed (null); for check boxes, switches, radio buttons and checkable menu items.</summary>
     public static Node Checked(this Node node, Func<bool?> isChecked) =>
-        node.Bind(isChecked, static (n, v) => UiStore.Current.AccessRef(n).Checked = (sbyte)(v == null ? 2 : v.Value ? 1 : 0));
+        node.Bind(isChecked, static (n, v) => n.Store.AccessRef(n).Checked = (sbyte)(v == null ? 2 : v.Value ? 1 : 0));
 
     /// <summary>Whether what the node opens (a menu, a tree branch, a disclosure) is open.</summary>
     public static Node Expanded(this Node node, Func<bool> isExpanded) =>
-        node.Bind(isExpanded, static (n, v) => UiStore.Current.AccessRef(n).Expanded = (sbyte)(v ? 1 : 0));
+        node.Bind(isExpanded, static (n, v) => n.Store.AccessRef(n).Expanded = (sbyte)(v ? 1 : 0));
 
     /// <summary>Whether the node is selected in its list, table or tab list.</summary>
     public static Node Selected(this Node node, Func<bool> isSelected) =>
-        node.Bind(isSelected, static (n, v) => UiStore.Current.AccessRef(n).Selected = (sbyte)(v ? 1 : 0));
+        node.Bind(isSelected, static (n, v) => n.Store.AccessRef(n).Selected = (sbyte)(v ? 1 : 0));
 
     /// <summary>A value in a range, for sliders and progress bars.</summary>
     public static Node Range(this Node node, Func<double> value, double min, double max) =>
-        node.Bind(value, (n, v) => UiStore.Current.AccessRef(n).Range = new AccessRange(v, min, max));
+        node.Bind(value, (n, v) => n.Store.AccessRef(n).Range = new AccessRange(v, min, max));
 
     /// <summary>The value a screen reader reads, when it is not the node's text (a text field's value is its text).</summary>
     public static Node AccessValue(this Node node, Func<string> value) =>
-        node.Bind(value, static (n, v) => UiStore.Current.AccessRef(n).Value = v);
+        node.Bind(value, static (n, v) => n.Store.AccessRef(n).Value = v);
 
     /// <summary>Announce changes to the node's text as they happen: when the reader is idle, or at once.</summary>
     public static Node Live(this Node node, LiveRegion live = LiveRegion.Polite)
     {
-        UiStore.Current.AccessRef(node).Live = live;
+        node.Store.AccessRef(node).Live = live;
         return node;
     }
 
     /// <summary>Leave the node and everything in it out of the accessibility tree (decoration, a duplicate).</summary>
     public static Node AccessibilityHidden(this Node node, bool hidden = true)
     {
-        UiStore.Current.AccessRef(node).Hidden = hidden;
+        node.Store.AccessRef(node).Hidden = hidden;
         return node;
     }
 
@@ -231,7 +231,7 @@ public static partial class NodeExtensions
     /// </summary>
     public static Node OnAccessAction(this Node node, AccessAction action, Action<string?> handler)
     {
-        (UiStore.Current.AccessRef(node).Handlers ??= new(1)).Add((action, handler));
+        (node.Store.AccessRef(node).Handlers ??= new(1)).Add((action, handler));
         return node;
     }
 }
@@ -505,7 +505,7 @@ public sealed partial class SignalWindow
                 CollectChildren(id, into);
                 return;
             }
-            var node = new AccessNode(new Node(id, store.Tree.Generation(id)), role, into);
+            var node = new AccessNode(store.NodeOf(id), role, into);
             Fill(node, id);
             into.Add(node);
             if (!Leaf(role)) CollectChildren(id, node);
@@ -525,7 +525,7 @@ public sealed partial class SignalWindow
                 ref var ed = ref store.EditorRef(id);
                 if (ed.Multiline) states |= AccessStates.Multiline;
                 value = store.GetText(node.Node);
-                if (ed.Placeholder != 0) placeholder = store.GetText(new Node(ed.Placeholder, store.Tree.Generation(ed.Placeholder)));
+                if (ed.Placeholder != 0) placeholder = store.GetText(store.NodeOf(ed.Placeholder));
             }
             string name = "";
             if (info != null)

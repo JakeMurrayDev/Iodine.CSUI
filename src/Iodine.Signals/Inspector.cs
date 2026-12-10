@@ -112,7 +112,7 @@ public sealed partial class SignalWindow
                     return true;
                 default: return false;
             }
-            if (next != 0) _inspected = new Node(next, tree.Generation(next));
+            if (next != 0) _inspected = _store.NodeOf(next);
             InspectorChanged();
             return true;
         }
@@ -123,7 +123,7 @@ public sealed partial class SignalWindow
     Node NodeAt(Point p)
     {
         int id = Find(_root.Id);
-        return id == 0 ? default : new Node(id, _store.Tree.Generation(id));
+        return id == 0 ? default : _store.NodeOf(id);
 
         int Find(int id)
         {

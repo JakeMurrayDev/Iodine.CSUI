@@ -44,18 +44,18 @@ public static class Reactive
     /// The node handle is stored in the effect's record, so this allocates nothing beyond <paramref name="compute"/>.
     /// Once the node is freed, the binding stops applying.</summary>
     public static Effect Bind<T>(Node target, Func<T> compute, Action<Node, T> apply) =>
-        Graph.Current.CreateEffect(NodeBindOps<T>.Instance, compute, apply, null, target.Id, target.Gen);
+        target.Store.Graph.CreateEffect(NodeBindOps<T>.Instance, compute, apply, null, target.Id, target.Gen);
 
     /// <summary><c>apply(node, signal.Value)</c> now and whenever the signal changes. No closure at all.</summary>
     public static Effect Bind<T>(Node target, Signal<T> source, Action<Node, T> apply) =>
-        Graph.Current.CreateEffect(NodeBindSignalOps<T>.Instance, source, apply, null, target.Id, target.Gen);
+        target.Store.Graph.CreateEffect(NodeBindSignalOps<T>.Instance, source, apply, null, target.Id, target.Gen);
 
     /// <summary>
     /// Run <paramref name="write"/> into <paramref name="target"/>'s text now and whenever what it reads
     /// changes. The node handle is kept in the effect's record, as for <see cref="Bind{T}(Node, Func{T}, Action{Node, T})"/>.
     /// </summary>
     internal static Effect BindText(Node target, Action<TextBuilder> write) =>
-        Graph.Current.CreateEffect(NodeTextOps.Instance, write, null, null, target.Id, target.Gen);
+        target.Store.Graph.CreateEffect(NodeTextOps.Instance, write, null, null, target.Id, target.Gen);
 
     /// <summary>Create an ownership root that is not tracked by any computation.</summary>
     public static T Root<T>(Func<Owner, T> fn)
@@ -73,26 +73,11 @@ public static class Reactive
     public static Owner CreateOwner() => Graph.Current.CreateOwner(parent: 0);
 
     /// <summary>Run with a specific owner and no tracking (used by list mapping to own each row).</summary>
-    public static T RunWithOwner<T>(Owner owner, Func<T> fn)
-    {
-        var g = Graph.Current;
-        var (pl, po) = (g.Listener, g.CurrentOwner);
-        g.Listener = 0;
-        g.CurrentOwner = owner.Id;
-        try { return fn(); }
-        finally { g.Listener = pl; g.CurrentOwner = po; }
-    }
+    public static T RunWithOwner<T>(Owner owner, Func<T> fn) => Graph.Current.RunWithOwner(owner, fn);
 
     /// <summary>As <see cref="RunWithOwner{T}(Owner, Func{T})"/>, passing state so a <c>static</c> lambda needs no closure.</summary>
-    public static TResult RunWithOwner<TState, TResult>(Owner owner, TState state, Func<TState, TResult> fn)
-    {
-        var g = Graph.Current;
-        var (pl, po) = (g.Listener, g.CurrentOwner);
-        g.Listener = 0;
-        g.CurrentOwner = owner.Id;
-        try { return fn(state); }
-        finally { g.Listener = pl; g.CurrentOwner = po; }
-    }
+    public static TResult RunWithOwner<TState, TResult>(Owner owner, TState state, Func<TState, TResult> fn) =>
+        Graph.Current.RunWithOwner(owner, state, fn);
 
     /// <summary>Read signals without subscribing to them.</summary>
     public static T Untrack<T>(Func<T> fn)
@@ -200,13 +185,16 @@ public sealed class Signal<T>
 
     public T Value
     {
-        get
-        {
-            var g = Graph.Current;
-            if (g.Listener != 0) g.TrackSource(ref Node, ref NodeGen);
-            return _value;
-        }
+        get => Read(Graph.Current);
         set => Set(value);
+    }
+
+    /// <summary>The value, subscribing <paramref name="g"/>'s running computation (for callers that hold the graph).</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal T Read(Graph g)
+    {
+        if (g.Listener != 0) g.TrackSource(ref Node, ref NodeGen);
+        return _value;
     }
 
     public T Peek() => _value;
@@ -423,11 +411,11 @@ internal sealed class NodeBindOps<T> : ComputeOps
     {
         g.EffectRuns++;
         ref var n = ref g.Nodes[node];
-        var target = new Node(n.Slot, n.Aux);
+        var ui = g.Ui!;
+        if (!ui.Tree.IsLive(n.Slot, n.Aux)) return false;   // the node was freed before its binding: nothing left to update
         var compute = Unsafe.As<Func<T>>(n.Fn)!;
         var apply = Unsafe.As<Action<Node, T>>(n.Target)!;
-        if (!target.IsAlive) return false;   // the node was freed before its binding: nothing left to update
-        apply(target, compute());
+        apply(new Node(ui, n.Slot, n.Aux), compute());
         return false;
     }
 }
@@ -439,10 +427,9 @@ internal sealed class NodeTextOps : ComputeOps
     {
         g.EffectRuns++;
         ref var n = ref g.Nodes[node];
-        var target = new Node(n.Slot, n.Aux);
-        var write = Unsafe.As<Action<TextBuilder>>(n.Fn)!;
-        if (!target.IsAlive) return false;
-        UiStore.Current.WriteText(target, write);
+        var ui = g.Ui!;
+        if (!ui.Tree.IsLive(n.Slot, n.Aux)) return false;
+        ui.WriteText(new Node(ui, n.Slot, n.Aux), Unsafe.As<Action<TextBuilder>>(n.Fn)!);
         return false;
     }
 }
@@ -454,11 +441,11 @@ internal sealed class NodeBindSignalOps<T> : ComputeOps
     {
         g.EffectRuns++;
         ref var n = ref g.Nodes[node];
-        var target = new Node(n.Slot, n.Aux);
+        var ui = g.Ui!;
+        if (!ui.Tree.IsLive(n.Slot, n.Aux)) return false;
         var source = Unsafe.As<Signal<T>>(n.Fn)!;
         var apply = Unsafe.As<Action<Node, T>>(n.Target)!;
-        if (!target.IsAlive) return false;
-        apply(target, source.Value);
+        apply(new Node(ui, n.Slot, n.Aux), source.Read(g));
         return false;
     }
 }
@@ -591,6 +578,8 @@ internal sealed class Graph
 
     object?[] _stores = new object?[16];
 
+    /// <summary>The thread's UI store, once it has one: node bindings rebuild their node handles with it.</summary>
+    internal UiStore? Ui;
     internal int Listener;          // computation tracking reads
     internal int CurrentOwner;      // owner of new nodes
     internal int BatchDepth;
@@ -827,6 +816,24 @@ internal sealed class Graph
         int id = AllocNode(NodeKind.Source, parent: 0);
         Nodes[id].Target = owner;
         return id;
+    }
+
+    internal T RunWithOwner<T>(Owner owner, Func<T> fn)
+    {
+        var (pl, po) = (Listener, CurrentOwner);
+        Listener = 0;
+        CurrentOwner = owner.Id;
+        try { return fn(); }
+        finally { Listener = pl; CurrentOwner = po; }
+    }
+
+    internal TResult RunWithOwner<TState, TResult>(Owner owner, TState state, Func<TState, TResult> fn)
+    {
+        var (pl, po) = (Listener, CurrentOwner);
+        Listener = 0;
+        CurrentOwner = owner.Id;
+        try { return fn(state); }
+        finally { Listener = pl; CurrentOwner = po; }
     }
 
     internal ValueStore<T> Store<T>()

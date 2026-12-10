@@ -125,7 +125,7 @@ public sealed partial class SignalWindow
         {
             Node node;
             if (target == WindowAccessibility.RootId) node = window._root;
-            else if (target >> 63 == 1) node = new Node((int)(uint)target, (int)(uint)(target >> 32) & int.MaxValue);
+            else if (target >> 63 == 1) node = new Node(window._store, (int)(uint)target, (int)(uint)(target >> 32) & int.MaxValue);
             else return;
             if (!node.IsAlive) return;
             AccessAction? a = action switch
