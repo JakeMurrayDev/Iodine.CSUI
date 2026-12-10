@@ -6,6 +6,7 @@ using Iodine.Rendering;
 var cmd = args.Length > 0 ? args[0] : "run";
 var opts = Options.Parse(args.Skip(1).ToArray());
 Cpu.UseInteractiveQos();
+if (cmd == "shell") return ShellCheck.Run(TextSystem.CreateDefault()) ? 0 : 1;   // a real window: before any headless GPU
 
 using var gpu = GpuContext.CreateHeadless();
 var text = TextSystem.CreateDefault();
@@ -43,7 +44,7 @@ switch (cmd)
         ToolsBench.Run(gpu, text, opts);
         break;
     default:
-        Console.WriteLine("usage: Iodine.Bench [run|verify|screenshot|text|timing|drawing|layout|services|tools] [--iterations N] [--warmup N] [--filter text] [--models gpui,gpui-cached,signals] [--out dir]");
+        Console.WriteLine("usage: Iodine.Bench [run|verify|screenshot|text|timing|drawing|layout|services|tools|shell] [--iterations N] [--warmup N] [--filter text] [--models gpui,gpui-cached,signals] [--out dir]");
         return 2;
 }
 return 0;

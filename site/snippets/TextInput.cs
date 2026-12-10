@@ -289,7 +289,10 @@ static class DragAndDrop
     static Node Files()
     {
         #region drop-files
-        return Div().SizeFull().OnDrop<DroppedFile>((file, at) => Import(file.Path));
+        return Div().SizeFull()
+            .OnDrop<DroppedFile>((file, at) => Import(file.Path))
+            .OnDrop<DroppedText>((text, at) => Import(text.Text))
+            .DragOver(s => s.Bg(t => t.SurfaceRaised));
         #endregion
     }
 }

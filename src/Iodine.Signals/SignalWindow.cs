@@ -97,6 +97,24 @@ public sealed partial class SignalWindow : IDisposable
     /// <summary>The node with focus, or <c>default</c>.</summary>
     public Node Focused => _focused.IsAlive ? _focused : default;
 
+    MenuBar? _menuBar;
+
+    /// <summary>
+    /// The menus of this window: across the top of the screen on macOS while the window is active (or until another
+    /// window with menus is), at the top of the window on Windows. Items act on this window. Null for none; on Linux,
+    /// and on hosts that are not an OS window, the bar is kept but not shown.
+    /// </summary>
+    public MenuBar? MenuBar
+    {
+        get => _menuBar;
+        set
+        {
+            if (ReferenceEquals(value, _menuBar)) return;
+            _menuBar = value;
+            NativeMenus.Set(this, value);
+        }
+    }
+
     /// <summary>Whether the OS window is the active one (as last told by a <see cref="WindowFocusEvent"/>).</summary>
     public bool IsWindowFocused { get; private set; } = true;
 
@@ -1137,6 +1155,8 @@ public sealed partial class SignalWindow : IDisposable
             case PointerLeaveEvent: return OnPointerLeave();
             case WindowFocusEvent f: return OnWindowFocus(f);
             case FileDropEvent f: return OnFileDrop(f);
+            case TextDropEvent t: return OnTextDrop(t);
+            case DropHoverEvent h: return OnDropHover(h);
             default: return false;
         }
     }
@@ -1151,6 +1171,7 @@ public sealed partial class SignalWindow : IDisposable
 
     bool OnWindowFocus(in WindowFocusEvent f)
     {
+        if (f.Focused && _menuBar != null) NativeMenus.Activated(this);
         IsWindowFocused = f.Focused;
         // A caret shows only in the active window.
         if (Focused.IsAlive && (_store.Ui[Focused.Id].Flags & UiFlags.Editor) != 0) { _repaint = true; ResetBlink(); }
@@ -1548,6 +1569,7 @@ public sealed partial class SignalWindow : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        if (_menuBar != null) NativeMenus.Closed(this);
         _devtools?.Dispose();
         _owner.Dispose();
         _store.RemoveWindow(_root.Id);

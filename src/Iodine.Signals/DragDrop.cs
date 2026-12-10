@@ -5,18 +5,34 @@ namespace Iodine.Signals;
 /// <summary>A file dropped on a window from the system: delivered to <see cref="NodeExtensions.OnDrop{T}"/> handlers for this type.</summary>
 public sealed record DroppedFile(string Path);
 
+/// <summary>Text dropped on a window from another app: delivered to <see cref="NodeExtensions.OnDrop{T}"/> handlers for this type.</summary>
+public sealed record DroppedText(string Text);
+
 /// <summary>What a draggable node hands over, and how it shows while dragged.</summary>
 internal sealed class DragSource(int type, Func<object> payload, Func<object, Node>? preview)
 {
     public readonly int Type = type;
     public readonly Func<object> Payload = payload;
     public readonly Func<object, Node>? Preview = preview;
+    /// <summary>What it carries to another app, once the pointer leaves the window (<see cref="NodeExtensions.DragOut{T}"/>).</summary>
+    public Func<object, DragData?>? Out;
 }
 
 /// <summary>What a node takes when something is dropped on it, by the payload's type.</summary>
 internal sealed class DropTarget
 {
     public readonly List<(int Type, Func<object, bool>? Accept, Action<object, Point> Drop)> Handlers = new(1);
+
+    /// <summary>Whether it takes files or text from the system: what a drag from another app may hold.</summary>
+    public bool TakesSystemDrops
+    {
+        get
+        {
+            foreach (var (t, _, _) in Handlers)
+                if (t == TypeKey<DroppedFile>.Id || t == TypeKey<DroppedText>.Id) return true;
+            return false;
+        }
+    }
 
     public Action<object, Point>? Find(int type, object payload)
     {
@@ -70,10 +86,30 @@ public static partial class NodeExtensions
     }
 
     /// <summary>
+    /// Let a drag from this <see cref="Draggable{T}"/> node leave the app: when the pointer, still held, leaves the
+    /// window, the drag passes to the OS carrying what <paramref name="data"/> gives for the payload (files or text),
+    /// and any app that takes it can be dropped on, the Finder or Explorer included. Inside the window it is the
+    /// app's own drag as before. Where the OS can't take it over (Linux, for now), or <paramref name="data"/> gives
+    /// null, it stays the app's own.
+    /// </summary>
+    public static Node DragOut<T>(this Node node, Func<T, DragData?> data) where T : class
+    {
+        var store = node.Store;
+        var source = store.DragSourceOf(store.Check(node))
+            ?? throw new InvalidOperationException("DragOut gives a draggable node somewhere to go outside the app: make the node Draggable first.");
+        if (source.Type != TypeKey<T>.Id) throw new InvalidOperationException($"The node drags {typeof(T).Name}s only if Draggable was given that type.");
+        source.Out = o => data((T)o);
+        return node;
+    }
+
+    /// <summary>
     /// Take drops of <typeparamref name="T"/>: dragged from a <see cref="Draggable{T}"/> node, or, for
-    /// <see cref="DroppedFile"/>, files dropped from the system. <paramref name="drop"/> gets the payload and where it
-    /// was let go (in window coordinates). With <paramref name="accept"/>, only payloads it accepts. While a payload it
-    /// takes is over it, the node is in <see cref="NodeStates.DragOver"/>.
+    /// <see cref="DroppedFile"/> and <see cref="DroppedText"/>, files and text dragged from other apps.
+    /// <paramref name="drop"/> gets the payload and where it was let go (in window coordinates). With
+    /// <paramref name="accept"/>, only payloads it accepts. While a payload it takes is over it, the node is in
+    /// <see cref="NodeStates.DragOver"/>. A drag from another app says what it holds only as it is dropped, so while
+    /// it is held over the window the innermost node that takes files or text is in DragOver, whatever
+    /// <paramref name="accept"/> would say.
     /// </summary>
     public static Node OnDrop<T>(this Node node, Action<T, Point> drop, Func<T, bool>? accept = null) where T : class
     {
@@ -89,7 +125,7 @@ public sealed partial class SignalWindow
 
     Node _dndSource, _dndTarget, _dndPreview;
     Point _dndStart, _dndGrab;
-    bool _dndActive, _noHits;
+    bool _dndActive, _noHits, _dndOutTried;
     object? _dndPayload;
     int _dndType;
     Owner _dndOwner;
@@ -129,8 +165,27 @@ public sealed partial class SignalWindow
             if (MathF.Abs(m.Position.X - _dndStart.X) + MathF.Abs(m.Position.Y - _dndStart.Y) < DragSlop) return false;
             StartDnd();
         }
+        if (LeavingApp(m.Position)) return true;
         SetDropTarget(DropTargetAt(m.Position));
         if (_dndPreview.IsAlive) _repaint = true;   // the preview follows the pointer
+        return true;
+    }
+
+    /// <summary>
+    /// The pointer left the window with a drag that can leave the app: hand it to the OS, ending the app's own drag
+    /// and the press it began with. Tried once each time the pointer leaves.
+    /// </summary>
+    bool LeavingApp(Point p)
+    {
+        var vp = _host.LogicalSize;
+        bool outside = p.X < 0 || p.Y < 0 || p.X >= vp.Width || p.Y >= vp.Height;
+        if (!outside) { _dndOutTried = false; return false; }
+        if (_dndOutTried || _windowHost == null || _store.DragSourceOf(_dndSource.Id)?.Out is not { } carry) return false;
+        _dndOutTried = true;
+        if (carry(_dndPayload!) is not { } data || !_windowHost.StartSystemDrag(data)) return false;
+        EndDnd();
+        ClearPressed();
+        _downPath.Clear();
         return true;
     }
 
@@ -154,20 +209,48 @@ public sealed partial class SignalWindow
     }
 
     /// <summary>Drop a file from the system on the innermost node under it that takes files.</summary>
-    bool OnFileDrop(in FileDropEvent f)
+    bool OnFileDrop(in FileDropEvent f) => SystemDrop(f.Position, TypeKey<DroppedFile>.Id, new DroppedFile(f.Path));
+
+    /// <summary>Drop text from another app on the innermost node under it that takes text.</summary>
+    bool OnTextDrop(in TextDropEvent t) => SystemDrop(t.Position, TypeKey<DroppedText>.Id, new DroppedText(t.Text));
+
+    bool SystemDrop(Point at, int type, object payload)
     {
-        _mouse = f.Position;
-        var file = new DroppedFile(f.Path);
-        HitTest(f.Position, _path);
+        _mouse = at;
+        HitTest(at, _path);
         for (int i = _path.Count - 1; i >= 0; i--)
         {
             var n = At(_path, i);
-            if (!n.IsAlive || _store.IsDisabled(n.Id) || _store.DropTargetOf(n.Id)?.Find(TypeKey<DroppedFile>.Id, file) is not { } drop) continue;
+            if (!n.IsAlive || _store.IsDisabled(n.Id) || _store.DropTargetOf(n.Id)?.Find(type, payload) is not { } drop) continue;
             _handlerNode = n;
-            drop(file, f.Position);
+            drop(payload, at);
             return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// Something from another app is held over the window, or has gone: the innermost node that takes files or text
+    /// is in DragOver while it is over it.
+    /// </summary>
+    bool OnDropHover(in DropHoverEvent h)
+    {
+        if (_dndActive) return false;   // our own drag has the pointer
+        if (h.Ended)
+        {
+            SetDropTarget(default);
+            return false;
+        }
+        _mouse = h.Position;
+        HitTest(h.Position, _path);
+        Node target = default;
+        for (int i = _path.Count - 1; i >= 0 && !target.IsAlive; i--)
+        {
+            var n = At(_path, i);
+            if (n.IsAlive && !_store.IsDisabled(n.Id) && _store.DropTargetOf(n.Id) is { TakesSystemDrops: true }) target = n;
+        }
+        SetDropTarget(target);
+        return target.IsAlive;
     }
 
     /// <summary>End a drag without dropping (Escape, or the window losing focus).</summary>
@@ -181,6 +264,7 @@ public sealed partial class SignalWindow
     {
         var source = _store.DragSourceOf(_dndSource.Id)!;
         _dndActive = true;
+        _dndOutTried = false;
         _downPath.Clear();      // a drag is not a click on what it began over
         _capture = default;
         _dragNode = default;    // nor a drag-scroll of the list it began in

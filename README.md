@@ -58,13 +58,13 @@ dotnet run -c Release --project samples/Iodine.Demo -- --services
 
 `--access-check` opens the services page and reads it back through the OS's accessibility API, as a screen reader would, then presses buttons through it and checks the app saw the presses (macOS; see [the platform adapter](#tools-accessibility-testing-the-inspector-and-idle-memory)).
 
-`--services` shows the framework services (signals only): a board whose cards drag between columns, with a preview under the pointer and the column beneath lit up; colours from theme tokens that follow the OS, or the System, Light and Dark buttons; buttons styled by hover, press and keyboard focus; shortcuts from a keymap (**⌘N** adds a card, **⌘K** then **⌘T** switches the theme); a Clear done button disabled while Done is empty; and a panel inside an error boundary that can be broken and retried. **Esc** cancels a drag, and otherwise quits.
+`--services` shows the framework services (signals only): a board whose cards drag between columns, with a preview under the pointer and the column beneath lit up; colours from theme tokens that follow the OS, or the System, Light and Dark buttons; buttons styled by hover, press and keyboard focus; shortcuts from a keymap (**⌘N** adds a card, **⌘K** then **⌘T** switches the theme); a Clear done button disabled while Done is empty; and a panel inside an error boundary that can be broken and retried. **Esc** cancels a drag, and otherwise quits. Its [menus](#native-app-shell-menus-dialogs-the-tray-notifications-and-drags-between-apps) dispatch the same actions, with File > Export Board… saving the board through the OS's save dialog. Text or files dragged in from other apps become cards, and a card dragged out of the window carries its title to any app that takes text.
 
 ![services](docs/services-signals.png)
 
 On every signals page and the signals table, **⌥⌘I** (Ctrl+Alt+I elsewhere) opens [DevTools](#tools-accessibility-testing-the-inspector-and-idle-memory) in a window of its own and picks a node in the page; **Esc** stops picking before it quits. Run the demo with `IODINE_DEVTOOLS=1` to have the reactive graph keep where each signal was made and how often each computation runs from the start, not only from when DevTools opens. Run it with `dotnet watch run --project samples/Iodine.Demo -- --services` to have each saved edit rebuild the page in place ([hot reload](#tools-accessibility-testing-the-inspector-and-idle-memory)).
 
-The demo also publishes as a Native AOT executable (about 4 MB, plus `libSDL3`, `libwgpu_native`, `libHarfBuzzSharp` and `libaccesskit`). Iodine's own assemblies and the SDL bindings produce no trim or AOT warnings. The six remaining warnings come from Silk.NET's native-library path probing for WebGPU and are harmless when the libraries sit next to the executable.
+The demo also publishes as a Native AOT executable (about 4 MB, plus `libSDL3`, `libwgpu_native`, `libHarfBuzzSharp` and `libaccesskit`). On macOS the publish also makes `Iodine Demo.app`, which notifications need; `--notify-check`, run from inside it (`"out/demo/Iodine Demo.app/Contents/MacOS/Iodine.Demo" --notify-check`), shows, replaces and removes notifications. Iodine's own assemblies and the SDL bindings produce no trim or AOT warnings. The six remaining warnings come from Silk.NET's native-library path probing for WebGPU and are harmless when the libraries sit next to the executable.
 
 Three demo flags measure the event loop: `--exit-after N` sits idle and reports the CPU used from second 1 to second N; `--latency N` has another thread post a pointer move every 50 ms and reports the time to wake and to present; `--smoke N` drives every model through the real window, then the gallery, the layout page and the services page, and exits.
 
@@ -112,6 +112,10 @@ dotnet run -c Release --project bench/Iodine.Bench -- services
 dotnet run -c Release --project bench/Iodine.Bench -- tools
 ```
 
+```bash
+dotnet run -c Release --project bench/Iodine.Bench -- shell
+```
+
 - `run` executes the full benchmark and writes `bench-results/results.{md,json}`. It accepts `--iterations N --warmup N --filter text --models gpui,signals --out dir`.
 - `verify` drives every model through the same 13 interactions, including real clicks and hover routed through hit testing, then compares GPU readbacks pixel by pixel.
 - `screenshot` renders the table and grid for each model to PNG.
@@ -120,6 +124,7 @@ dotnet run -c Release --project bench/Iodine.Bench -- tools
 - `drawing` times paths, SVG, images, fades, transforms, clips and scrolling, writes `bench-results/drawing.md`, and renders the gallery to `bench-results/gallery.png`.
 - `layout` times wrapping, grids and virtual lists, writes `bench-results/layout.md`, and renders the layout page to `bench-results/layout.png`.
 - `services` times contexts, error and loading boundaries, state styles, transitions, Tab with focus rings, key bindings, a drag and a theme switch, writes `bench-results/services.md`, and renders the services page mid-drag in both themes to `bench-results/services-{light,dark}.png`.
+- `shell` opens a real window and checks the native shell through the OS: the menu bar as AppKit holds it, items chosen by AppKit's own calls and by a ⌘N posted as the OS would, save and open sheets, a tray's entries clicked through SDL and following signals, and what a drag out of the app hands AppKit. It runs before the bench's headless GPU starts.
 - `tools` times the accessibility tree and its diff, test steps, an idle trim, the inspector and DevTools, writes `bench-results/tools.md`, and renders the inspector over the services page to `bench-results/inspector.png` and DevTools on it to `bench-results/devtools.png` and `devtools-graph.png`.
 - `dotnet test -c Release` runs the reactive-core tests, the zero-allocation gate and the leak checks (see [Tests](#tests)). The gate needs Release: a Debug build turns off the JIT optimizations it measures, and steady frames that change text then allocate.
 
@@ -383,7 +388,7 @@ foreach (var run in doc.Formatting.Runs) Save(run.Start, run.Length, run.Format)
 Windows, input, the clipboard and cursors come from SDL3, through ppy's SDL3-CS bindings. These are the raw C API: blittable pointers and structs, no marshalling stubs, so they compile under Native AOT without warnings. SDL3 replaced GLFW (through Silk.NET.Windowing and Silk.NET.Input). Rendering still uses Silk.NET's WebGPU bindings. From SDL the framework takes:
 - key events that carry their modifiers and the OS's own key repeat, and click counts from the system's double-click time and distance, so the window no longer emulates any of them;
 - typed text as UTF-8, decoded into whole code points (a typed 😀 is one `TextInputEvent`), and an input method's text in progress as `CompositionEvent`, its selection converted from code points to UTF-16 offsets;
-- system cursors, the clipboard, dropped files, window focus, the pointer leaving the window, scale changes when a window moves between displays, and light or dark mode (`Platform.Theme`, `Platform.ThemeChanged`);
+- system cursors, the clipboard, files and text dragged in from other apps, window focus, the pointer leaving the window, scale changes when a window moves between displays, and light or dark mode (`Platform.Theme`, `Platform.ThemeChanged`);
 - the native handle for the WebGPU surface: a CAMetalLayer on macOS, the HWND on Windows, and the X11 window or Wayland surface on Linux.
 
 **The loop sleeps.** Silk.NET's loop polled for events and called the app on every pass; measured idle, it kept a whole core busy while drawing nothing. `Platform.Run()` waits in `SDL_WaitEventTimeout` until one of these arrives:
@@ -412,6 +417,79 @@ Measured on an Apple M5 Pro with a 120 Hz display, with `--exit-after 6` and `--
 | Posted → frame presented (hover restyle, 1,000 rows) | not measured | median 0.52 ms, p95 0.74 ms | median 0.41 ms, p95 0.59 ms |
 
 The old loop was replaced before its animation and latency were measured. It used a whole core even idle, so its animation could cost no less. Rendering is unchanged: `verify` still finds identical frames across the models.
+
+## Native app shell: menus, dialogs, the tray, notifications and drags between apps
+
+What an app does with the OS around its windows. Menus, dialogs, the tray and notifications go through the OS's own controls, so they look and behave as the platform's do. On macOS all of it is checked in a real window by `bench shell` and the demo's `--notify-check`; on Windows and Linux it is written but untried (see [Limitations](#limitations)).
+
+**Menus.** A `Menu` is a title and a list of `MenuItem`s, and a window's `MenuBar` is a list of menus:
+
+```csharp
+window.MenuBar = new MenuBar(
+    MenuBar.App("Board"),                                         // About, Services, Hide, Quit…
+    new Menu("File", MenuItem.For("New Card", new NewCard()), MenuItem.Separator(), MenuItem.For("Export…", new Export())),
+    MenuBar.Edit(),                                               // Undo, Redo, Cut, Copy, Paste, Select All
+    new Menu("View", MenuItem.For("Dark", new UseTheme(ThemeMode.Dark)).Checked(() => Themes.Mode == ThemeMode.Dark)),
+    MenuBar.Window());                                            // Minimize, Zoom, Full Screen
+```
+
+- `MenuItem.For(label, action)` dispatches a typed [action](#framework-services-context-error-and-loading-boundaries-state-styles-transitions-focus-rings-actions-drag-and-drop-themes) from the focused node, as its key binding would. It shows the keymap's binding for an equal action, so the menu always says what the keys do, and it is enabled while the action would find a handler.
+- `MenuItem.Press(label, "secondary-c")` presses keys in the window: the Edit menu works this way, so Copy does whatever ⌘C does where focus is.
+- `MenuItem.Run(label, () => …)` runs a function, for what belongs to no window.
+- `.Enabled(…)`, `.Checked(…)` and `.Label(…)` are read as the menu opens. `MenuItem.Standard(role)` is an item the OS provides, left out where it has none.
+- **macOS** builds an `NSMenu`, whose items call one target object of a class of our own (`objc_allocateClassPair`, with `[UnmanagedCallersOnly]` methods). The bar shown is the active window's; the Window menu lists the app's windows, and Services is filled by the system. A key equivalent that fires reaches the window as the key press it is, so the keymap acts on it once. If SDL already queued the same press, the menu stands aside.
+- **Windows** gives each window an `HMENU`, its window procedure wrapped so that `WM_INITMENUPOPUP` (the menu opening) and `WM_COMMAND` (an item chosen) reach the model. Shortcuts show after a tab; the keys themselves still go through SDL to the keymap, with no accelerator table.
+- **Linux** keeps the bar but shows none: an in-window menu bar is a component, for the components phase.
+
+**File dialogs.** `Dialogs.OpenFile`, `SaveFile` and `OpenFolder` show the OS's dialogs and return a task: the paths chosen, or null if cancelled.
+
+```csharp
+var documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+var path = await Dialogs.SaveFile([new FileFilter("Text", "txt")], Path.Combine(documents, "Board.txt"), owner: platformWindow);
+if (path != null) await File.WriteAllLinesAsync(path, lines);
+```
+
+With an owner, the dialog belongs to the window (a sheet on macOS). The task completes on the UI thread, so code after `await` can touch the UI. Where the OS calls back on a thread of its own (Windows), the paths are copied there and sent over with `Platform.Post`. A filter lists extensions without dots (`"png;jpg"`), or `"*"`. A location is a full path: a folder to start in, or for Save a file whose folder opens with its name offered.
+
+**Tray.** `Tray.Create(icon, tooltip, menu, target)` puts an icon in the menu bar's status area or the taskbar's notification area, with a menu of the same items. A tray's menu opens without telling the app, so its items' `.Enabled`, `.Checked` and `.Label` functions run in effects that update each entry when a signal they read changes. `Tooltip` and `SetIcon` change it, and disposing it takes it away.
+
+**Notifications.**
+
+```csharp
+uint id = Notifications.Show("Export finished", "Board.txt is in Documents", [new("open", "Open")], image: icon);
+Notifications.Responded += r => { if (r.Notification == id && r.Action == "open") Open(path); };
+```
+
+They go to Notification Center on macOS, toasts on Windows 10 and later, and the freedesktop service on Linux. `replaces` updates one in place, `Remove` takes it away, and `RequestPermission` asks the person on macOS. Pressing an action, or the notification itself (`"default"`), arrives as `Responded` on the UI thread. macOS shows notifications only from an app bundle, so a macOS publish of the demo also makes `Iodine Demo.app`: the executable and its libraries under `Contents/MacOS`, an `Info.plist`, signed ad hoc. These functions are newer than the rest of SDL's API used here, and the C# bindings lack them, so they are imported directly and `Notifications.Supported` checks the library has them.
+
+**Drags from other apps.** A file or text held over the window puts the innermost node that takes `DroppedFile` or `DroppedText` in `DragOver`. A drop delivers it there as `OnDrop<DroppedFile>` or `OnDrop<DroppedText>`. The OS says what a drag holds only as it drops, so while it hovers, a node taking either kind lights up, whatever its `accept` function would say. The demo's board columns take both, as new cards.
+
+**Drags to other apps.** `DragOut` lets an in-app drag leave the app:
+
+```csharp
+Div().Draggable(() => card, preview).DragOut((Card c) => DragData.Text(c.Title))
+```
+
+Inside the window it is the app's own drag, with its preview and typed drops. When the pointer leaves the window with the button held, it passes to the OS carrying the files (`DragData.Files(paths)`) or text, and any app that takes them can be dropped on. On macOS it is a dragging session with a source class of our own, shown as the system's icon for the file or for text. On Windows it is OLE's `DoDragDrop` with a data object (`CF_HDROP`, `CF_UNICODETEXT`) and a drop source, COM objects made by source-generated `ComWrappers`, which needs no reflection. Linux has no drag out yet. Drag a card from the demo's board into TextEdit to see its title arrive.
+
+**Every window on the UI thread.** AppKit, and SDL's windows and event pump, work on one thread, and on macOS it must be the main thread. Opening a window anywhere else now fails with an error that says so. Work that would hold the UI goes to another thread, and its result comes back with `Platform.Post`, or with `await`, whose continuation the loop's synchronization context runs on the UI thread:
+
+```csharp
+var rows = await Task.Run(() => LoadRows(path));   // read on the thread pool
+table.Rows.Value = rows;                           // back on the UI thread
+```
+
+> **Decisions for the native app shell (phase 3)**
+> - *Kept: one menu model for the bar and the tray, with items that carry the framework's actions.* A menu item and a key binding for the same action dispatch the same way, from focus, so the menu's shortcut text comes from the keymap and its enabled state from whether a handler would take the action.
+> - *Kept: a key equivalent is delivered as a key press.* On macOS the same ⌘N reaches both SDL and the menu. Choosing a side once (the keymap, with its contexts and sequences) keeps one behaviour for one press. The menu stands aside when SDL has the press queued, and sends it to the window itself when SDL won't see it. A shortcut set on an item by hand is the menu's own, so the menu runs that item. `bench shell` posts ⌘N as the OS does and counts one card added.
+>   - *Rejected: Windows accelerator tables.* They would act on keys SDL also delivers, which is the double firing this avoids.
+> - *Kept: menu state read as the menu opens* (`validateMenuItem:` on macOS, `WM_INITMENUPOPUP` on Windows), so nothing runs while menus are closed. A tray menu opens without telling the app, so its state follows signals through effects instead.
+> - *Kept: SDL's dialogs, tray and notifications, imported where the bindings stop.* The calls take function pointers and plain handles, so they need no delegates and work under Native AOT.
+> - *Worked around: SDL's macOS tray changes enabled only on checkbox entries* (`SDL_SetTrayEntryEnabled` returns early otherwise). An entry whose enabled state changes is made again in its place, through SDL's own remove and insert. Other platforms use the setter.
+> - *Changed after checking: a Save location that is a folder gets a trailing separator.* SDL reads a location without one as a file to offer: the check's first Save offered the folder's own name, with `.txt` added.
+> - *Kept: the OS's own icon as a dragged item's image.* It is what Finder and Explorer show, and rendering the in-app preview to an image would need a GPU readback for each drag.
+>   - *Not checked automatically: a real drag session.* It follows the real pointer and drops wherever that is, maybe into another app. `bench shell` checks what AppKit is given (the items, their URL or string, the icons, the source's methods) and stops there.
+> - *Kept: dialog paths copied on the OS's thread and posted.* The list is SDL's only until the callback returns, and posting brings the result to the UI thread on every platform.
 
 ## Time: timers, animation and async work
 
@@ -1147,7 +1225,8 @@ dotnet test tests/Iodine.Tests -c Release
 - **Reactive core.** Covers diamonds, memos that recompute to the same value, laziness, dynamic dependencies, ownership and cleanup, batching, the selector, stale handles after slot reuse, and a throwing effect.
 - **Input events.** Every case matches by pattern with its fields, only its own `TryGetValue` succeeds, composition text compares by value, matching and comparing 1,000 events allocates nothing, and the union contract is the runtime's on .NET 11 and the internal polyfill on .NET 10.
 - **Platform input.** SDL scancodes map to keys by position (the digit row and keypad run 1–9 then 0); either side of a modifier counts; typed UTF-8 decodes to whole characters, dropping control characters and malformed bytes; composition offsets convert from code points to UTF-16. None of these open a window.
-- **Window host.** With a host that records what it is asked: the cursor comes from the innermost node that sets one, a field shows an I-beam, and a held press keeps its cursor; text input is on only while a field or a text handler has focus, and a field focused before the first frame gets it once laid out; the pointer leaving ends hover; losing window focus ends a drag.
+- **Native shell.** The SDL library shipped has the notification, tray and dialog functions; a notification's response is read from SDL's event layout, with "default" for the notification itself; a filter with dots and the reserved action id are refused as the call is made.
+- **Window host.** With a host that records what it is asked: a drag that leaves the window passes to the host with what `DragOut` gives, ending the app's drag, its preview and its press, and stays the app's own when `DragOut` gives null, when there is none, or when the host can't take it (asked once each time it leaves); the cursor comes from the innermost node that sets one, a field shows an I-beam, and a held press keeps its cursor; text input is on only while a field or a text handler has focus, and a field focused before the first frame gets it once laid out; the pointer leaving ends hover; losing window focus ends a drag.
 - **Unicode conformance.** Every case in Unicode 17's `LineBreakTest.txt`, `GraphemeBreakTest.txt` and `BidiCharacterTest.txt`, kept gzipped in the repository, and the plain-text line-break shortcut against the full rules on 200,000 random strings.
 - **Typography.**
   - **Shaping.** Kerning and cache hits; pen positions that never go backwards; plain text shaped in one pass giving the same glyphs and paragraph as the full path, on 310 strings at two sizes.
@@ -1200,7 +1279,8 @@ dotnet test tests/Iodine.Tests -c Release
   - **Focus rings.** A window draws no ring quads until Tab shows a ring; that Tab repaints, later ones restyle in place, a click repaints to drop them all, and a click that moves focus while none show stays in place; a Tab to a node that opts out shows no ring but holds the others' clear ring quads ready; `.FocusRing(false)`, a node's own focus-visible outline and a text field draw no default ring; the ring draws over the children, clipped by the parent and not by its own box; a shown ring takes a new theme, and a provided theme's colour; an outline on any box takes no room and restyles in place on hover.
   - **State styles.** Hover and press restyle and relayout; a hover restyle keeps its quad; a bound background is the base a hover style overrides; focus from the keyboard is visible and from a click is not, and `FocusWithin` holds for ancestors; a disabled node takes no events, loses focus and is skipped by Tab.
   - **Actions.** A binding dispatches to the nearest handler on the focus path, a binding's context must be on the path, `DispatchAction` from code; a nearer context's binding with no handler lets the next binding try; a sequence waits for its second key and lapses after a second; keystrokes parse and print. Context expressions with names, bound values, `!`, `&&`, `||` and `>`, the deepest match winning, one written the wrong way round never matching, and parse errors. A keymap file binding actions with arguments, taking keys away, reporting each mistake with its line and column, keeping what it bound when the next load is not JSON, and giving the code's bindings back when emptied; a watched file loading again when it changes.
-  - **Drag and drop.** A drag starts only past the slop, marks the target that takes it as `DragOver` (not one whose filter refuses), drops its payload there and fires no click; Escape cancels and frees the preview; a system file drop reaches the node under it; closing the window frees everything.
+  - **Drag and drop.** A drag starts only past the slop, marks the target that takes it as `DragOver` (not one whose filter refuses), drops its payload there and fires no click; Escape cancels and frees the preview; a system file drop reaches the node under it; closing the window frees everything. Something held over the window from another app lights the innermost node taking files or text, and an ancestor where nothing below takes it, never a disabled one, until it leaves; dropped, a file goes to the node whose filter accepts it and text to a text taker.
+  - **Menus.** An item shows the keymap's binding for an equal action, one valid everywhere first, else the newest; a hand-set shortcut wins, and Windows shows it after a tab. An item is enabled while its action finds a handler from focus, and reads its enabled, checked and label functions as the menu opens; choosing one dispatches from focus, presses its keys, or runs its function. A bar lists submenus' items and leaves out what the platform lacks; keystrokes become AppKit key equivalents.
   - **Themes.** Tokens follow the OS mode and the chosen mode; a provided theme wins in its subtree; a hover style reading a token follows a switch; a new light theme rebinds at once; a state style reads the theme provided to its node, `Themes.Current` included, and follows it while hovered; a text field takes its colours from the app's or a provided theme and follows them, its focus border too, keeping colours it was given and a background the app set; token, colour and hidden bindings on a `VirtualList`.
 - **Accessibility and the testing package.** Each on a thread of its own, through `TestWindow`.
   - **The platform adapter**, through AccessKit's own library with no OS in the loop: the whole tree on connecting (roles, names, actions, a checkbox's toggled state, a heading's level, a placeholder, and the window's scale as its transform); then only the node a keystroke changed, a toggled state turning off, and nothing at all for a focus move or an unchanged frame. Requests click, focus, set a value and increment; a stale node's id and a disabled button are refused, and a disabled node offers no actions. An announcement arrives as a live node under the window, polite or assertive. These skip where the library isn't shipped.
@@ -1628,7 +1708,7 @@ This is a prototype.
 - **Services:**
   - **State styles** set style properties only: not opacity or transforms, which are node effects. Their functions are not bindings (see above): a signal one reads does not restyle the node, though a theme switch, the app's or a provided one, works them out again.
   - **Keymaps** are one per window, set by the app. A keymap file can only name actions registered in code.
-  - **Drag and drop** works within one window. A drag from the system is seen only when it drops: there is no `DragOver` while a file is held over the window, and no dragging out to other apps.
+  - **Drag and drop.** A drag held over the window from another app lights a node that takes files or text whatever its filter says, since the OS says what it holds only as it drops. Dragging out works on macOS and Windows, not on Linux, and has been tried on macOS only by its parts (see the decisions above); the dragged image is the system's icon, not the app's preview.
 - **Timing:**
   - **Frame time.** Animations read the time `Draw` starts, not the display's predicted present time, so motion can show up to a frame of jitter when frames are uneven.
   - **Transitions** move between matrices, so a full turn is the same as none: spin with an `Animated<float>` or a frame callback. Sizes move only between two lengths of one kind. State styles cannot set opacity or transforms, so those move only when a binding or setter changes them.
@@ -1657,7 +1737,12 @@ This is a prototype.
   - **The graph view** goes back at most six columns and shows at most 60 boxes; a computation reading something already shown points back to it. A selector key shows as one, with no value. Sites and run counts start when recording starts, so a signal made before shows only its name, if it has one.
   - **One thread.** DevTools looks at a window on its own thread. Run counts are per thread's graph.
   - **The tree** is read again in full on each catch-up, which is fine for thousands of rows open but not for a hundred thousand.
+- **Native shell:**
+  - **Windows and Linux are untried.** The Windows menu bar, dialogs, tray, notifications and drag out are written but haven't run; nor has anything on Linux, where tray icons need a StatusNotifier host and dialogs a portal or zenity.
+  - **Linux has no menu bar,** which waits for an in-window one among the components.
+  - **Notifications on macOS** need an app bundle, so they don't show under `dotnet run`. Pressing a notification's action has been checked through SDL's event layout, not yet by hand.
+  - **Menus** are per window and built whole when set: a changed list of items means setting the bar again. Only a single keystroke can be a macOS key equivalent; a sequence shows no shortcut there.
 - **Hot reload:** a rebuild starts the root function's own state again, so what an app wants kept goes outside it. An edit to code that ran only before the window was built (the app's startup, a model's constructor) takes effect at the next start, not at the rebuild. Edits the runtime can't apply in place (a new field on an existing class, a changed signature) need a restart, as for any .NET app.
-- **Platform:** every window runs on one thread (on macOS, the main thread). Only macOS has run: the Windows (HWND) and Linux (X11, Wayland) surface paths are written but untried. A CI workflow builds and tests on all three, with GPU tests off on Windows runners (see [Continuous integration](#tools-accessibility-testing-the-inspector-and-idle-memory)). Live resize, a real input method and trackpad scrolling haven't been tried by hand. Per SDL's source, trackpad deltas arrive at the scale GLFW used, so scrolling should feel unchanged. Keys are named by position (`Key.Z` is the key there on a US layout), as before, so shortcuts on other layouts follow position, not label.
+- **Platform:** every window runs on one thread (on macOS, the main thread, which opening a window elsewhere now says). Only macOS has run: the Windows (HWND) and Linux (X11, Wayland) surface paths are written but untried. A CI workflow builds and tests on all three, with GPU tests off on Windows runners (see [Continuous integration](#tools-accessibility-testing-the-inspector-and-idle-memory)). Live resize, a real input method and trackpad scrolling haven't been tried by hand. Per SDL's source, trackpad deltas arrive at the scale GLFW used, so scrolling should feel unchanged. Keys are named by position (`Key.Z` is the key there on a US layout), as before, so shortcuts on other layouts follow position, not label.
 - **Memory:** the signals store's arrays shrink when the app calls `UI.TrimExcess()` or the thread has been idle for a while, and only down to the highest live slot. A small window still open after a large one closes can hold more than it needs: graph records and text runs are reused last-freed-first, so its records sit in high slots. In the idle-trim test, a small window kept 4.1 MB of a 27.5 MB thread.
 - **Testing:** benchmarked only on macOS/Metal. Unit tests cover the signals model; the GPUI model is checked end to end by `verify`.

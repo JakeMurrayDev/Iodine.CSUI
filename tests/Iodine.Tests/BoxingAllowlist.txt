@@ -16,12 +16,16 @@ Iodine.InputEvent::get_Value box Iodine.MouseMoveEvent
 Iodine.InputEvent::get_Value box Iodine.MouseUpEvent
 Iodine.InputEvent::get_Value box Iodine.ScrollWheelEvent
 Iodine.InputEvent::get_Value box Iodine.TextInputEvent
+Iodine.InputEvent::get_Value box Iodine.TextDropEvent
+Iodine.InputEvent::get_Value box Iodine.DropHoverEvent
 
 # TTarget is constrained to `class`: boxing a reference is a no-op the JIT drops.
 Iodine.Signals.Reactive::Bind box !!0
-# Actions are constrained to `class` too: Bind stores one, and DispatchAction passes one on, as object.
+# Actions are constrained to `class` too: Bind stores one, DispatchAction passes one on, and a menu item keeps
+# one, as object.
 Iodine.Signals.Keymap::Bind box !!0
 Iodine.Signals.SignalWindow::DispatchAction box !!0
+Iodine.Signals.MenuItem::For box !!0
 
 # Node.ChildNodes is an iterator for tools and tests; only the non-generic IEnumerator.Current boxes.
 Iodine.Signals.UiStore+<ChildrenOf>d__*::System.Collections.IEnumerator.get_Current box Iodine.Signals.Node

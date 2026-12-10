@@ -7,19 +7,23 @@ namespace Iodine.Apps.Signals;
 /// The framework services in one window: a board whose cards drag between columns, colours from theme tokens
 /// that follow the OS or a chosen mode, buttons styled by hover, press and keyboard focus, shortcuts from a
 /// keymap (⌘N adds a card, ⌘K then ⌘T switches the theme, Escape cancels a drag), a button disabled while it has
-/// nothing to do, and a panel inside an error boundary that can be broken and retried.
+/// nothing to do, and a panel inside an error boundary that can be broken and retried. Its menus (<see cref="Menus"/>)
+/// dispatch the same actions; text or files dragged in from other apps become cards in the column they are dropped on.
 /// </summary>
 public sealed class SignalsServicesApp : ISignalsPage
 {
     public sealed record Card(int Id, string Title);
     sealed record NewCard;
     sealed record ToggleTheme;
+    sealed record UseTheme(ThemeMode Mode);
+    sealed record ExportBoard;
 
     static readonly string[] Titles =
         ["Sketch the settings page", "Write release notes", "Profile the startup path", "Review the grid PR", "Fix the focus ring",
          "Plan the accessibility pass", "Measure idle memory", "Try a real input method", "Update the gallery", "Port the inspector"];
 
     readonly SignalWindow _window;
+    readonly IRenderHost _host;
     readonly Signal<IReadOnlyList<Card>>[] _columns = new Signal<IReadOnlyList<Card>>[3];
     readonly string[] _names = ["To do", "Doing", "Done"];
     readonly Signal<bool> _broken = new Signal<bool>(false).Named("chart broken");
@@ -29,6 +33,7 @@ public sealed class SignalsServicesApp : ISignalsPage
 
     public SignalsServicesApp(IRenderHost host)
     {
+        _host = host;
         for (int c = 0; c < 3; c++) _columns[c] = new Signal<IReadOnlyList<Card>>(Array.Empty<Card>());
         for (int i = 0; i < 7; i++) Add(i < 4 ? 0 : i < 6 ? 1 : 2);
         _window = SignalWindow.Mount(host, App);
@@ -44,11 +49,35 @@ public sealed class SignalsServicesApp : ISignalsPage
     public bool Draw() => _window.Draw();
     public void Dispose() => _window.Dispose();
     public IReadOnlyList<Card> Cards(int c) => _columns[c].Peek();
+    public int CardCount => _columns.Sum(c => c.Peek().Count);
+
+    /// <summary>The page's menus: its actions, with the shortcuts its keymap binds, and the platform's standard menus.</summary>
+    public MenuBar Menus(string appName) => new(
+        MenuBar.App(appName),
+        new Menu("File",
+            MenuItem.For("New Card", new NewCard()),
+            MenuItem.Separator(),
+            MenuItem.For("Export Board…", new ExportBoard())),
+        MenuBar.Edit(),
+        new Menu("View",
+            MenuItem.For("Switch Theme", new ToggleTheme()),
+            MenuItem.Separator(),
+            ThemeItem("System Theme", ThemeMode.System),
+            ThemeItem("Light Theme", ThemeMode.Light),
+            ThemeItem("Dark Theme", ThemeMode.Dark)),
+        MenuBar.Window());
+
+    static MenuItem ThemeItem(string label, ThemeMode mode) => MenuItem.For(label, new UseTheme(mode)).Checked(() => Themes.Mode == mode);
     public Node ColumnNode(int c) => _columnNodes[c];
 
-    void Add(int column)
+    void Add(int column, string? title = null)
     {
-        var card = new Card(_next, Titles[_next % Titles.Length]);
+        if (title != null)
+        {
+            title = title.Trim().Split('\n')[0];
+            if (title.Length > 60) title = title[..60] + "…";
+        }
+        var card = new Card(_next, string.IsNullOrEmpty(title) ? Titles[_next % Titles.Length] : title);
         _next++;
         _columns[column].Value = [.. _columns[column].Peek(), card];
     }
@@ -60,11 +89,27 @@ public sealed class SignalsServicesApp : ISignalsPage
         _columns[to].Value = [.. _columns[to].Peek(), card];
     }
 
+    /// <summary>Save the board as text where the person chooses: the OS's save dialog, awaited on the UI thread.</summary>
+    async Task Export()
+    {
+        var start = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Board.txt");
+        var path = await Dialogs.SaveFile([new FileFilter("Text", "txt")], start, _host as PlatformWindow);
+        if (path == null) return;
+        var lines = new List<string>();
+        for (int c = 0; c < 3; c++)
+        {
+            lines.Add(_names[c]);
+            foreach (var card in _columns[c].Peek()) lines.Add("  " + card.Title);
+        }
+        await File.WriteAllLinesAsync(path, lines);
+    }
+
     static void CycleTheme() => Themes.Mode = Themes.IsDark ? ThemeMode.Light : ThemeMode.Dark;
 
     Node App() =>
         Div().SizeFull().Bg(t => t.Background).TextColor(t => t.Text).TextSm().P(16).Gap(14)
-            .OnAction<NewCard>(_ => Add(0)).OnAction<ToggleTheme>(_ => CycleTheme())
+            .OnAction<NewCard>(_ => Add(0)).OnAction<ToggleTheme>(_ => CycleTheme()).OnAction<UseTheme>(a => Themes.Mode = a.Mode)
+            .OnAction<ExportBoard>(e => { _ = Export(); })
             .Children(
                 Div().Flex().ItemsCenter().Gap(8).Children(
                     Div().Flex1().Gap(2).Children(
@@ -92,6 +137,8 @@ public sealed class SignalsServicesApp : ISignalsPage
         _columnNodes[c] = Div().Flex1().MinW(0).Gap(8).P(10).Rounded(10).Border()
             .Bg(t => t.Surface).BorderColor(t => t.Border)
             .OnDrop<Card>((card, _) => Move(card, c))
+            .OnDrop<DroppedText>((t, _) => Add(c, t.Text))                          // text from another app
+            .OnDrop<DroppedFile>((f, _) => Add(c, Path.GetFileName(f.Path)))       // a file from Finder or Explorer
             .DragOver(s => s.BorderColor(t => t.Accent).Bg(t => t.SurfaceRaised))
             .Children(
                 Div().Flex().ItemsCenter().Children(
@@ -107,6 +154,7 @@ public sealed class SignalsServicesApp : ISignalsPage
             .Bg(t => t.SurfaceRaised).BorderColor(t => t.Border)
             .Hover(s => s.BorderColor(t => t.BorderStrong))
             .Draggable(() => card, c => Div().W(220).Px(10).Py(8).Rounded(8).Bg(t => t.Accent).TextColor(t => t.TextOnAccent).Child(Text(c.Title)))
+            .DragOut((Card c) => DragData.Text(c.Title))   // out of the window, it is the card's title for any app
             .Children(
                 Text("#" + card.Id).TextXs().TextColor(t => t.TextMuted),
                 Text(card.Title));

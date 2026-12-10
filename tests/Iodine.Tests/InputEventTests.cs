@@ -87,6 +87,16 @@ public class InputEventTests
         Assert.True(drop.TryGetValue(out FileDropEvent fd));
         Assert.Equal("/x", fd.Path);
         Assert.False(drop.TryGetValue(out CompositionEvent _));
+
+        InputEvent text = new TextDropEvent(new Point(3, 4), "hello");
+        Assert.True(text.TryGetValue(out TextDropEvent td) && td == new TextDropEvent(new Point(3, 4), "hello"));
+        Assert.False(text.TryGetValue(out FileDropEvent _));
+        Assert.True(text != (InputEvent)new FileDropEvent(new Point(3, 4), "hello"));
+        InputEvent over = new DropHoverEvent(new Point(5, 6)), gone = new DropHoverEvent(default, Ended: true);
+        Assert.True(over.TryGetValue(out DropHoverEvent h) && !h.Ended && h.Position == new Point(5, 6));
+        Assert.True(gone.TryGetValue(out DropHoverEvent g) && g.Ended);
+        Assert.Equal(InputKind.DropHover, gone.Kind);
+        Assert.False(over.IsPointer);
     }
 
     [Fact]

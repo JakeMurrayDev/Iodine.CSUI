@@ -192,8 +192,8 @@
   <li>A press that starts a drag is not a click, and does not scroll the list it began in.</li>
 </ul>
 
-<p>Files dragged from the system arrive as <code>DroppedFile</code>, through the same <code>OnDrop</code>:</p>
+<p>Files and text dragged from other apps arrive as <code>DroppedFile</code> and <code>DroppedText</code>, through the same <code>OnDrop</code>:</p>
 
 <snippet name="drop-files"/>
 
-<p>Dragging works within one window. A file held over the window is seen only when it is dropped (there is no <code>DragOver</code> for it), and nothing can be dragged out to other apps.</p>
+<p>While something from another app is held over the window, the innermost node that takes files or text is in <code>DragOver</code>. The OS says which it is only as it drops, so the node lights up whatever its <code>accept</code> function would say. Dragging out of the app to others is on <a href="shell.html#drags-between-apps">Menus, dialogs and the tray</a>.</p>

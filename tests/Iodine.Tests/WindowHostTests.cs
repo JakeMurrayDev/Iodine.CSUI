@@ -27,11 +27,79 @@ public class WindowHostTests
         public void StartTextInput(Bounds area, float cursor) { TextInput = true; TextArea = area; TextCursor = cursor; }
         public void StopTextInput() => TextInput = false;
         public void RequestFrame() => FramesRequested++;
+        public readonly List<DragData> SystemDrags = new();
+        public bool TakesSystemDrags = true;
+        public bool StartSystemDrag(DragData data) { SystemDrags.Add(data); return TakesSystemDrags; }
     }
 
     static readonly TextSystem Text = TextSystem.CreateDefault();
 
     static Point Inside(Node n, float dx = 4, float dy = 4) => new(n.WindowPosition.X + dx, n.WindowPosition.Y + dy);
+
+    sealed record Photo(string Path);
+
+    [Fact]
+    public void A_drag_that_leaves_the_window_passes_to_the_OS_with_what_DragOut_gives_and_ends_in_the_app()
+    {
+        var host = new RecordingHost(Text);
+        var dropped = new List<string>();
+        Node photo = default, note = default, target = default, plain = default;
+        var window = SignalWindow.Mount(host, () => Div().SizeFull().FlexCol().Gap(10).Children(
+            photo = Div().W(100).H(40).Active(s => s.Bg(Rgba.Hex(0x808080)))
+                .Draggable(() => new Photo("/tmp/a.png"), p => Div().W(80).H(30))
+                .DragOut((Photo p) => DragData.Files(p.Path)),
+            note = Div().W(100).H(40).Draggable(() => new Photo("")).DragOut((Photo p) => p.Path.Length > 0 ? DragData.Files(p.Path) : null),
+            plain = Div().W(100).H(40).Draggable(() => new Photo("/tmp/b.png")),
+            target = Div().W(200).H(100).OnDrop<Photo>((p, _) => dropped.Add(p.Path))));
+        window.Draw();
+        int mounted = UI.LiveCounts.Nodes;
+
+        // Inside the window it is the app's own drag, with its preview and typed drop.
+        window.Dispatch(new MouseDownEvent(Inside(photo), MouseButton.Left));
+        window.Dispatch(new MouseMoveEvent(Inside(target, 20, 20)));
+        Assert.True(window.IsDragging);
+        Assert.Equal(mounted + 1, UI.LiveCounts.Nodes);
+        Assert.True(photo.States().HasFlag(NodeStates.Active));
+        // Out of the window: the OS takes it, carrying the file; the app's drag, preview and press end.
+        window.Dispatch(new MouseMoveEvent(new Point(-5, 300)));
+        Assert.Equal(["/tmp/a.png"], host.SystemDrags.Single().FilePaths!);
+        Assert.False(window.IsDragging);
+        Assert.Equal(mounted, UI.LiveCounts.Nodes);
+        Assert.False(photo.States().HasFlag(NodeStates.Active));
+        window.Dispatch(new MouseUpEvent(new Point(-5, 300), MouseButton.Left));   // the press's end, posted after the OS's drag
+        Assert.Empty(dropped);
+
+        // DragOut gives null: it stays the app's own drag, and drops in the app.
+        window.Dispatch(new MouseDownEvent(Inside(note), MouseButton.Left));
+        window.Dispatch(new MouseMoveEvent(new Point(1400, 300)));
+        Assert.True(window.IsDragging);
+        Assert.Single(host.SystemDrags);
+        window.Dispatch(new MouseMoveEvent(Inside(target, 20, 20)));
+        window.Dispatch(new MouseUpEvent(Inside(target, 20, 20), MouseButton.Left));
+        Assert.Equal([""], dropped);
+
+        // Without DragOut, or with a host that can't, the drag stays in the app; the host is asked once per leaving.
+        window.Dispatch(new MouseDownEvent(Inside(plain), MouseButton.Left));
+        window.Dispatch(new MouseMoveEvent(new Point(-5, 300)));
+        Assert.True(window.IsDragging);
+        window.CancelDrag();
+        window.Dispatch(new MouseUpEvent(new Point(-5, 300), MouseButton.Left));
+        host.TakesSystemDrags = false;
+        window.Dispatch(new MouseDownEvent(Inside(photo), MouseButton.Left));
+        window.Dispatch(new MouseMoveEvent(new Point(-5, 300)));
+        window.Dispatch(new MouseMoveEvent(new Point(-9, 300)));
+        Assert.Equal(2, host.SystemDrags.Count);
+        window.Dispatch(new MouseMoveEvent(Inside(target, 20, 20)));
+        window.Dispatch(new MouseMoveEvent(new Point(-5, 300)));
+        Assert.Equal(3, host.SystemDrags.Count);
+        Assert.True(window.IsDragging);
+        window.Dispatch(new MouseUpEvent(Inside(target, 20, 20), MouseButton.Left));
+        Assert.Equal(["", "/tmp/a.png"], dropped);
+
+        Assert.Throws<InvalidOperationException>(() => Div().DragOut((Photo p) => null));
+        Assert.Throws<ArgumentException>(() => DragData.Files("relative.png"));
+        window.Dispose();
+    }
 
     [Fact]
     public void The_cursor_comes_from_the_innermost_node_that_sets_one_and_a_field_shows_an_I_beam()

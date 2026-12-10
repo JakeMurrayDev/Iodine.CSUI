@@ -59,6 +59,8 @@ PAGES = [
      "Timers, posting work to the UI thread, animated values, tweens, springs, frame callbacks and async resources."),
     ("services", "Services", "Interface",
      "Context, error boundaries, and themes with light and dark mode."),
+    ("shell", "Menus, dialogs and the tray", "Interface",
+     "Menu bars, file dialogs, the tray, notifications, and dragging files and text between apps."),
     ("tools", "Accessibility, testing and tools", "Shipping",
      "The accessibility tree and screen readers, testing with Iodine.Testing, the inspector and memory."),
     ("performance", "Performance", "Shipping",

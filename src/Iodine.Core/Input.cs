@@ -87,10 +87,17 @@ public readonly record struct PointerLeaveEvent;
 public readonly record struct WindowFocusEvent(bool Focused);
 /// <summary>A file dragged in from outside the app and dropped on the window, one event per file.</summary>
 public readonly record struct FileDropEvent(Point Position, string Path);
+/// <summary>Text dragged in from outside the app (a selection in another app) and dropped on the window.</summary>
+public readonly record struct TextDropEvent(Point Position, string Text);
+/// <summary>
+/// Something dragged from outside the app is held over the window at <paramref name="Position"/>; or, with
+/// <paramref name="Ended"/>, it left the window or was dropped. The OS says what it is only as it is dropped.
+/// </summary>
+public readonly record struct DropHoverEvent(Point Position, bool Ended = false);
 /// <summary>A press and release of a button over the same node.</summary>
 public readonly record struct ClickEvent(Point Position, MouseButton Button, Modifiers Modifiers = Modifiers.None, int ClickCount = 1);
 
-public enum InputKind : byte { None, MouseMove, MouseDown, MouseUp, ScrollWheel, KeyDown, KeyUp, TextInput, Composition, PointerLeave, WindowFocus, FileDrop }
+public enum InputKind : byte { None, MouseMove, MouseDown, MouseUp, ScrollWheel, KeyDown, KeyUp, TextInput, Composition, PointerLeave, WindowFocus, FileDrop, TextDrop, DropHover }
 
 /// <summary>
 /// Any platform input event: a C# 15 union of the event types above, written out by hand.
@@ -112,10 +119,10 @@ public enum InputKind : byte { None, MouseMove, MouseDown, MouseUp, ScrollWheel,
 [Union]
 public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
 {
-    readonly string? _text;       // Composition: the preedit. FileDrop: the path.
+    readonly string? _text;       // Composition: the preedit. FileDrop: the path. TextDrop: the text.
     readonly Point _position;
     readonly Point _delta;        // Composition: X holds the selection length (exact as a float far past any real length).
-    readonly int _value;          // MouseDown: click count. TextInput: the scalar. Composition: selection start. WindowFocus: 1 when focused.
+    readonly int _value;          // MouseDown: click count. TextInput: the scalar. Composition: selection start. WindowFocus: 1 when focused. DropHover: 1 when ended.
     readonly Key _key;
     readonly InputKind _kind;
     readonly MouseButton _button;
@@ -138,6 +145,8 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
     public InputEvent(PointerLeaveEvent e) : this(InputKind.PointerLeave, default, Modifiers.None) { }
     public InputEvent(WindowFocusEvent e) : this(InputKind.WindowFocus, default, Modifiers.None, value: e.Focused ? 1 : 0) { }
     public InputEvent(FileDropEvent e) : this(InputKind.FileDrop, e.Position, Modifiers.None, text: e.Path ?? "") { }
+    public InputEvent(TextDropEvent e) : this(InputKind.TextDrop, e.Position, Modifiers.None, text: e.Text ?? "") { }
+    public InputEvent(DropHoverEvent e) : this(InputKind.DropHover, e.Position, Modifiers.None, value: e.Ended ? 1 : 0) { }
 
     // C# 15 converts each case to the union by its constructor. These say the same for older compilers.
     public static implicit operator InputEvent(MouseMoveEvent e) => new(e);
@@ -151,6 +160,8 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
     public static implicit operator InputEvent(PointerLeaveEvent e) => new(e);
     public static implicit operator InputEvent(WindowFocusEvent e) => new(e);
     public static implicit operator InputEvent(FileDropEvent e) => new(e);
+    public static implicit operator InputEvent(TextDropEvent e) => new(e);
+    public static implicit operator InputEvent(DropHoverEvent e) => new(e);
 
     /// <summary>Which case this is; <see cref="InputKind.None"/> for <c>default</c>.</summary>
     public InputKind Kind => _kind;
@@ -186,6 +197,13 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
         e = ok ? new(_position, _text!) : default;
         return ok;
     }
+    public bool TryGetValue(out TextDropEvent e)
+    {
+        bool ok = _kind == InputKind.TextDrop;
+        e = ok ? new(_position, _text!) : default;
+        return ok;
+    }
+    public bool TryGetValue(out DropHoverEvent e) { e = new(_position, _value != 0); return _kind == InputKind.DropHover; }
 
     /// <summary>
     /// The case as an object, for code that only knows <c>IUnion</c>. It boxes: <c>switch</c>, <c>is</c> and
@@ -205,6 +223,8 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
         InputKind.PointerLeave => TryGetValue(out PointerLeaveEvent l) ? l : null,
         InputKind.WindowFocus => TryGetValue(out WindowFocusEvent f) ? f : null,
         InputKind.FileDrop => TryGetValue(out FileDropEvent fd) ? fd : null,
+        InputKind.TextDrop => TryGetValue(out TextDropEvent td) ? td : null,
+        InputKind.DropHover => TryGetValue(out DropHoverEvent dh) ? dh : null,
         _ => null,
     };
 
@@ -246,6 +266,11 @@ public interface IWindowHost
     void StopTextInput();
     /// <summary>Run another frame soon even if no input arrives, for animation.</summary>
     void RequestFrame();
+    /// <summary>
+    /// Hand the drag under way (its button still held) to the OS, carrying <paramref name="data"/> to whatever app
+    /// it is dropped on. Returns whether the OS took it; a host that can't says no, and the drag stays in the app.
+    /// </summary>
+    bool StartSystemDrag(DragData data) => false;
 }
 
 /// <summary>The system clipboard as text. A host that has one implements this.</summary>

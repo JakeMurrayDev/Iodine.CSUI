@@ -225,11 +225,38 @@ public sealed class TestWindow : IDisposable
         return Draw();
     }
 
-    /// <summary>Drop a file from the system on <paramref name="target"/>.</summary>
+    /// <summary>Drop a file from the system on <paramref name="target"/>, held over it first as the OS does.</summary>
     public TestWindow DropFile(Target target, string path)
     {
         _pointer = target.Point;
+        Window.Dispatch(new DropHoverEvent(_pointer));
         Window.Dispatch(new FileDropEvent(_pointer, path));
+        Window.Dispatch(new DropHoverEvent(default, Ended: true));
+        return Draw();
+    }
+
+    /// <summary>Drop text from another app on <paramref name="target"/>, held over it first as the OS does.</summary>
+    public TestWindow DropText(Target target, string text)
+    {
+        _pointer = target.Point;
+        Window.Dispatch(new DropHoverEvent(_pointer));
+        Window.Dispatch(new TextDropEvent(_pointer, text));
+        Window.Dispatch(new DropHoverEvent(default, Ended: true));
+        return Draw();
+    }
+
+    /// <summary>Hold something from another app over <paramref name="target"/> without dropping it.</summary>
+    public TestWindow HoldDrop(Target target)
+    {
+        _pointer = target.Point;
+        Window.Dispatch(new DropHoverEvent(_pointer));
+        return Draw();
+    }
+
+    /// <summary>Take what <see cref="HoldDrop"/> held away from the window.</summary>
+    public TestWindow LeaveDrop()
+    {
+        Window.Dispatch(new DropHoverEvent(default, Ended: true));
         return Draw();
     }
 

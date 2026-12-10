@@ -387,6 +387,16 @@ public sealed partial class SignalWindow
     /// <summary>Whether an action of type <typeparamref name="T"/> would find a handler from the focused node now.</summary>
     public bool CanDispatch<T>() where T : class => FindHandler(TypeKey<T>.Id, Focused.IsAlive ? Focused : _root, out _) != null;
 
+    /// <summary>Whether an action of the type with key <paramref name="type"/> would find a handler from the focused node now.</summary>
+    internal bool CanDispatch(int type) => FindHandler(type, Focused.IsAlive ? Focused : _root, out _) != null;
+
+    /// <summary>Dispatch an action whose type is known only by its key (a menu item's) from the focused node.</summary>
+    internal bool DispatchAction(int type, object action)
+    {
+        using var _ = Reactive.BatchScope();
+        return Deliver(type, action, Focused.IsAlive ? Focused : _root);
+    }
+
     /// <summary>Dispatch from <paramref name="from"/> up to the root (it need not have focus).</summary>
     public bool DispatchAction<T>(Node from, T action) where T : class
     {

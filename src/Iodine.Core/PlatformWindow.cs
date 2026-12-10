@@ -63,9 +63,15 @@ public static unsafe class Platform
         if (s_started)
         {
             if (Environment.CurrentManagedThreadId != s_thread)
-                throw new InvalidOperationException("The platform runs on one thread: the one that opened the first window.");
+                throw new InvalidOperationException("The platform runs on one thread: the one that opened the first window. "
+                    + "Do work on other threads and send its results to the UI with Platform.Post.");
             return;
         }
+        // AppKit makes windows, menus and events on the main thread only; elsewhere it fails deep inside the OS, if
+        // it fails at all. Windows and Linux take the first thread to open a window as the UI thread.
+        if (OperatingSystem.IsMacOS() && !SDL_IsMainThread())
+            throw new InvalidOperationException("On macOS, windows open on the main thread only: the thread that runs Main. "
+                + "Open them there, do other work on other threads, and send its results to the UI with Platform.Post.");
         // Trackpad flicks keep scrolling after the fingers lift, as in every other macOS app.
         SetHint(SDL_HINT_MAC_SCROLL_MOMENTUM, "1"u8);
         // A click that activates a window also counts as a click in it.
@@ -96,6 +102,9 @@ public static unsafe class Platform
         s_quit = false;
         while (!s_quit && s_windows.Count > 0) RunOnce();
     }
+
+    /// <summary>Whether the loop was asked to end (by <see cref="Quit"/> or the OS), for checks that pump it themselves.</summary>
+    internal static bool QuitRequested => s_quit;
 
     /// <summary>Make <see cref="Run"/> return after the current pass.</summary>
     public static void Quit()
@@ -179,6 +188,7 @@ public static unsafe class Platform
     static void Handle(SDL_Event* e)
     {
         if (e->type == s_wakeEvent) return;
+        if (Notifications.Handle(e)) return;
         switch ((SDL_EventType)e->type)
         {
             case SDL_EventType.SDL_EVENT_QUIT:
@@ -223,6 +233,26 @@ public static unsafe class Platform
         }
         return true;
     }
+
+    /// <summary>
+    /// Whether SDL holds a press of <paramref name="key"/> not yet handed to a window: on macOS a menu's key
+    /// equivalent may fire while the same press waits in the queue, which then reaches the window as well.
+    /// </summary>
+    internal static bool KeyDownQueued(Key key)
+    {
+        const int Max = 16;
+        SDL_Event* events = stackalloc SDL_Event[Max];
+        int n = SDL_PeepEvents(events, Max, SDL_EventAction.SDL_PEEKEVENT, (uint)SDL_EventType.SDL_EVENT_KEY_DOWN, (uint)SDL_EventType.SDL_EVENT_KEY_DOWN);
+        for (int i = 0; i < n; i++)
+            if (SdlInput.MapScancode(events[i].key.scancode) == key) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Keep an exception thrown in a callback the OS made (a menu, a tray entry, a dialog), which must not unwind into
+    /// native code: the loop throws it when the OS returns.
+    /// </summary>
+    internal static void Fail(Exception ex) => s_watchError ??= ExceptionDispatchInfo.Capture(ex);
 
     static void Rethrow()
     {
@@ -276,7 +306,45 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
     internal WindowAccessibility? Accessibility { get; private set; }
     /// <summary>Whether a screen reader or other assistive technology is reading the window.</summary>
     public bool AccessibilityActive => Accessibility?.Active ?? false;
-    IntPtr _nsWindow;
+    IntPtr _nsWindow, _hwnd;
+
+    /// <summary>The SDL window, or null once destroyed.</summary>
+    internal SDL_Window* SdlWindow => _window;
+    /// <summary>The window's NSWindow (macOS), or 0.</summary>
+    internal IntPtr NativeWindow => _nsWindow;
+    /// <summary>The window's HWND (Windows), or 0.</summary>
+    internal IntPtr Hwnd => _hwnd;
+    /// <summary>Whether the window has the keyboard: it is the active window.</summary>
+    internal bool HasKeyboardFocus => _window != null && SDL_GetKeyboardFocus() == _window;
+
+    /// <summary>
+    /// Hand the drag under way to the OS (macOS, Windows): see <see cref="IWindowHost.StartSystemDrag"/>. On macOS the
+    /// session runs on in AppKit's loop; on Windows this returns once it has dropped or been cancelled.
+    /// </summary>
+    public bool StartSystemDrag(DragData data)
+    {
+        if (OperatingSystem.IsMacOS() && _nsWindow != 0) return MacDrag.Begin(_nsWindow, data);
+        if (OperatingSystem.IsWindows() && _hwnd != 0) return WinDrag.Run(data, out _);
+        return false;
+    }
+
+    /// <summary>Minimize the window to the dock or taskbar.</summary>
+    public void Minimize() { if (_window != null) SDL_MinimizeWindow(_window); }
+
+    /// <summary>Maximize the window, or restore it if it is maximized.</summary>
+    public void ToggleMaximized()
+    {
+        if (_window == null) return;
+        if ((SDL_GetWindowFlags(_window) & SDL_WindowFlags.SDL_WINDOW_MAXIMIZED) != 0) SDL_RestoreWindow(_window);
+        else SDL_MaximizeWindow(_window);
+    }
+
+    /// <summary>Enter full screen, or leave it.</summary>
+    public void ToggleFullScreen()
+    {
+        if (_window == null) return;
+        SDL_SetWindowFullscreen(_window, (SDL_GetWindowFlags(_window) & SDL_WindowFlags.SDL_WINDOW_FULLSCREEN) == 0);
+    }
 
     /// <summary>
     /// What the OS's accessibility API gives a screen reader for this window, one element a line, indented by depth.
@@ -347,7 +415,8 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
         {
             var props = SDL_GetWindowProperties(_window);
             _nsWindow = Pointer(props, SDL_PROP_WINDOW_COCOA_WINDOW_POINTER);
-            Accessibility = WindowAccessibility.TryCreate(_nsWindow, Pointer(props, SDL_PROP_WINDOW_WIN32_HWND_POINTER), () => _title, () => _scale);
+            _hwnd = Pointer(props, SDL_PROP_WINDOW_WIN32_HWND_POINTER);
+            Accessibility = WindowAccessibility.TryCreate(_nsWindow, _hwnd, () => _title, () => _scale);
         }
         catch (Exception e) { Console.Error.WriteLine("No accessibility adapter: " + e.Message); }
         SDL_ShowWindow(_window);
@@ -541,6 +610,18 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
             case SDL_EventType.SDL_EVENT_DROP_FILE:
                 Raise(new FileDropEvent(ToLogical(e->drop.x, e->drop.y),
                     Marshal.PtrToStringUTF8((IntPtr)e->drop.data) ?? ""));
+                break;
+            case SDL_EventType.SDL_EVENT_DROP_TEXT:
+                Raise(new TextDropEvent(ToLogical(e->drop.x, e->drop.y),
+                    Marshal.PtrToStringUTF8((IntPtr)e->drop.data) ?? ""));
+                break;
+            case SDL_EventType.SDL_EVENT_DROP_POSITION:
+                // Sent as something from another app moves over the window (DROP_BEGIN, before it, has no position).
+                Raise(new DropHoverEvent(ToLogical(e->drop.x, e->drop.y)));
+                break;
+            case SDL_EventType.SDL_EVENT_DROP_COMPLETE:
+                // After the drop's files or text, or when it left the window without dropping.
+                Raise(new DropHoverEvent(default, Ended: true));
                 break;
             case SDL_EventType.SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
             case SDL_EventType.SDL_EVENT_WINDOW_RESIZED:

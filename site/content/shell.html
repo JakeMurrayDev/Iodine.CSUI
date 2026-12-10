@@ -1,0 +1,77 @@
+<h1>Menus, dialogs and the tray</h1>
+
+<p class="lead">What an app does with the OS around its windows: a menu bar, file dialogs, an icon in the tray, notifications, and files and text dragged between apps. Each goes through the OS's own controls, so it looks and behaves like the platform's. All of it runs on the UI thread, the one the windows run on.</p>
+
+<h2>Menus</h2>
+
+<p>A <code>Menu</code> is a title and a list of items, and a window's <code>MenuBar</code> is a list of menus. On macOS the active window's bar is the one across the top of the screen; on Windows each window shows its own.</p>
+
+<snippet name="menu-bar"/>
+
+<ul>
+  <li><strong>Items carry actions.</strong> <code>MenuItem.For(label, action)</code> dispatches a typed <a href="text-input.html">action</a> from the focused node, exactly as a key binding for it would. It shows that binding, so the menu always says what the keys do, and it is enabled while some node on the focus path handles the action.</li>
+  <li><strong>The standard menus.</strong> <code>MenuBar.App</code> has About, Services, Hide and Quit on macOS (Exit elsewhere). <code>MenuBar.Edit</code> presses the keys text fields take, so Copy does whatever ⌘C does where focus is. <code>MenuBar.Window</code> has Minimize, Zoom and Full Screen, and on macOS lists the app's windows.</li>
+  <li><strong>One press, one action.</strong> On macOS a shortcut reaches both the menu and the window. The keymap decides, once: the menu stands aside when the window has the key press already.</li>
+</ul>
+
+<p>Other kinds of item, and state read as the menu opens:</p>
+
+<snippet name="menu-items"/>
+
+<p>On Windows the shortcut is shown after the label and the keys still go through the keymap, so a shortcut set by hand with <code>.Shortcut(…)</code> should be bound there too. Linux shows no menu bar yet: an in-window one is among the components to come.</p>
+
+<h2>File dialogs</h2>
+
+<p><code>Dialogs.OpenFile</code>, <code>SaveFile</code> and <code>OpenFolder</code> show the OS's own dialogs and return a task: the paths chosen, or null if the person cancelled.</p>
+
+<snippet name="dialogs"/>
+
+<ul>
+  <li>With an <code>owner</code>, the dialog belongs to that window: a sheet on macOS.</li>
+  <li>The task completes on the UI thread, so the code after <code>await</code> can touch signals and nodes.</li>
+  <li>A filter lists extensions without dots, separated by semicolons, or is <code>"*"</code>.</li>
+  <li>A location is a full path: a folder to start in, or for a save, a file whose folder opens with its name offered.</li>
+</ul>
+
+<h2>The tray</h2>
+
+<p><code>Tray.Create</code> puts an icon in the menu bar's status area (macOS) or the taskbar's notification area, with a menu of the same items as a menu bar. Action items act on the <code>target</code> window.</p>
+
+<snippet name="tray"/>
+
+<p>A tray's menu opens without telling the app, so its items' <code>Enabled</code>, <code>Checked</code> and <code>Label</code> functions run as effects, updating the entry whenever a signal they read changes. <code>Tooltip</code> and <code>SetIcon</code> change the icon; disposing the tray takes it away.</p>
+
+<h2>Notifications</h2>
+
+<p><code>Notifications.Show</code> posts a notification, with buttons and an image, and returns its id. What the person presses arrives through <code>Responded</code>, on the UI thread: an action's id, or <code>"default"</code> for the notification itself.</p>
+
+<snippet name="notify"/>
+
+<ul>
+  <li><code>replaces</code> updates a notification in place; <code>Remove</code> takes one away; <code>priority</code> and <code>transient</code> say how it interrupts and whether it stays in the list.</li>
+  <li><code>RequestPermission</code> asks the person on macOS. The OS keeps the answer.</li>
+  <li>macOS shows notifications only from an app bundle (a <code>.app</code>). A macOS publish of the demo makes one: <code>Iodine Demo.app</code>.</li>
+</ul>
+
+<h2 id="drags-between-apps">Drags between apps</h2>
+
+<p>Files and text dragged in from other apps arrive through <code>OnDrop&lt;DroppedFile&gt;</code> and <code>OnDrop&lt;DroppedText&gt;</code>, lighting up <code>DragOver</code> while they are held over a node that takes them (see <a href="text-input.html">Text and input</a>).</p>
+
+<p>Going the other way, <code>DragOut</code> lets an in-app drag leave the app. Inside the window it is the app's own drag, with its preview and typed drops. When the pointer leaves the window with the button held, the OS takes over, carrying what <code>DragOut</code> gives for the payload:</p>
+
+<snippet name="drag-out"/>
+<snippet name="drag-out-file"/>
+
+<ul>
+  <li>Any app that takes text or files can be dropped on: a text editor, the Finder or Explorer, a mail message.</li>
+  <li>The dragged image is the system's icon for the file, or for text.</li>
+  <li>When <code>DragOut</code> gives null, or on Linux, the drag stays the app's own.</li>
+</ul>
+
+<h2>The UI thread</h2>
+
+<p>AppKit, and SDL's windows and event loop, work on one thread, and on macOS it must be the main thread: the one that runs <code>Main</code>. Opening a window anywhere else fails with an error that says so. Work that would hold the UI runs on another thread and hands its result back:</p>
+
+<snippet name="ui-thread"/>
+
+<p>An <code>await</code> comes back to the UI thread by itself, because the UI thread's synchronization context is its dispatcher. <code>Platform.Post</code> is safe to call from any thread, and wakes the loop.</p>

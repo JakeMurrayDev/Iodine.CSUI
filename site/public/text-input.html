@@ -53,6 +53,7 @@
       <li><a href="drawing.html">Drawing</a></li>
       <li><a href="animation.html">Time and animation</a></li>
       <li><a href="services.html">Services</a></li>
+      <li><a href="shell.html">Menus, dialogs and the tray</a></li>
     </ul>
     <p class="nav-group" id="nav-shipping">Shipping</p>
     <ul aria-labelledby="nav-shipping">
@@ -349,11 +350,14 @@ doc.<span class="m">Formatting</span>.<span class="f">SetText</span>(<span class
   <li>A press that starts a drag is not a click, and does not scroll the list it began in.</li>
 </ul>
 
-<p>Files dragged from the system arrive as <code>DroppedFile</code>, through the same <code>OnDrop</code>:</p>
+<p>Files and text dragged from other apps arrive as <code>DroppedFile</code> and <code>DroppedText</code>, through the same <code>OnDrop</code>:</p>
 
-<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">Div</span>().<span class="f">SizeFull</span>().<span class="f">OnDrop</span>&lt;<span class="t">DroppedFile</span>&gt;((file, at) =&gt; <span class="f">Import</span>(file.<span class="m">Path</span>));</code></pre></div>
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">Div</span>().<span class="f">SizeFull</span>()
+    .<span class="f">OnDrop</span>&lt;<span class="t">DroppedFile</span>&gt;((file, at) =&gt; <span class="f">Import</span>(file.<span class="m">Path</span>))
+    .<span class="f">OnDrop</span>&lt;<span class="t">DroppedText</span>&gt;((text, at) =&gt; <span class="f">Import</span>(text.<span class="m">Text</span>))
+    .<span class="f">DragOver</span>(s =&gt; s.<span class="f">Bg</span>(t =&gt; t.<span class="m">SurfaceRaised</span>));</code></pre></div>
 
-<p>Dragging works within one window. A file held over the window is seen only when it is dropped (there is no <code>DragOver</code> for it), and nothing can be dragged out to other apps.</p>
+<p>While something from another app is held over the window, the innermost node that takes files or text is in <code>DragOver</code>. The OS says which it is only as it drops, so the node lights up whatever its <code>accept</code> function would say. Dragging out of the app to others is on <a href="shell.html#drags-between-apps">Menus, dialogs and the tray</a>.</p>
     </article>
     <nav class="pager" aria-label="Previous and next page">
       <a class="prev" href="lists.html" rel="prev"><span class="pager-label">Previous</span><span class="pager-title">Lists and conditionals</span></a>

@@ -38,6 +38,8 @@ bool accessCheck = false;
 int accessStep = 0, accessLines = 0;
 long accessAt = 0;
 bool wantDark = false;
+bool notifyCheck = false;
+double notifyWait = 0;
 for (int i = 0; i < args.Length; i++)
 {
     switch (args[i])
@@ -49,6 +51,8 @@ for (int i = 0; i < args.Length; i++)
         case "--layout": pageName = "layout"; break;
         case "--services": pageName = "services"; break;
         case "--access-check": pageName = "services"; accessCheck = true; break;
+        case "--notify-check": notifyCheck = true; break;
+        case "--notify-wait": notifyCheck = true; notifyWait = double.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture); break;
         case "--rows": initialRows = int.Parse(args[++i]); break;
         case "--smoke": smokeSeconds = double.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture); break;
         case "--exit-after": exitAfter = double.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture); break;
@@ -59,6 +63,11 @@ for (int i = 0; i < args.Length; i++)
 var text = TextSystem.CreateDefault();
 using var window = new PlatformWindow("Iodine", 1280, 800, text);
 var colorMatched = window.ColorMatched;   // asked while the window is open
+if (notifyCheck)
+{
+    Environment.ExitCode = NotifyCheck() ? 0 : 1;
+    return;
+}
 
 ITableApp? table = null;
 IGridApp? grid = null;
@@ -91,7 +100,12 @@ void Build()
     page = null;
     if (pageName == "gallery") page = new SignalsGalleryApp(window);
     else if (pageName == "layout") page = new SignalsLayoutApp(window);
-    else if (pageName == "services") page = new SignalsServicesApp(window);
+    else if (pageName == "services")
+    {
+        var services = new SignalsServicesApp(window);
+        services.Window.MenuBar = services.Menus("Iodine Demo");   // the macOS menu bar, or the window's on Windows
+        page = services;
+    }
     else if (formMode) form = new SignalsFormApp(window);
     else if (gridMode) grid = Models.CreateGrid(model, window, 100, 100);
     else
@@ -228,6 +242,40 @@ void Poke()
 
 // --access-check: read the services page through the OS's accessibility API, as a screen reader would, press a
 // theme button through it, check the app saw the press and the OS sees the result, and exit (macOS).
+// --notify-check: show notifications through the OS (from the app bundle on macOS: "out/demo/Iodine Demo.app/
+// Contents/MacOS/Iodine.Demo --notify-check"), replace one in place and take them away. --notify-wait N keeps the
+// first up for N seconds and prints what is pressed on it.
+bool NotifyCheck()
+{
+    if (!Notifications.Supported) { Console.WriteLine("notify-check: the SDL library shipped has no notification functions"); return false; }
+    Console.WriteLine($"permission requested: {Notifications.RequestPermission()}");
+    var responses = new List<NotificationResponse>();
+    Notifications.Responded += responses.Add;
+    var pixels = new byte[64 * 64 * 4];
+    for (int y = 0; y < 64; y++)
+        for (int x = 0; x < 64; x++)
+            if ((x - 31.5f) * (x - 31.5f) + (y - 31.5f) * (y - 31.5f) < 900) { int i = (y * 64 + x) * 4; pixels[i] = 40; pixels[i + 1] = 120; pixels[i + 2] = 220; pixels[i + 3] = 255; }
+    var image = ImageData.FromRgba(64, 64, pixels, premultiplied: true);
+
+    uint id = Notifications.Show("Iodine", "A notification from the demo's check", [new("open", "Open"), new("later", "Later")], image);
+    if (id == 0) { Console.WriteLine("notify-check FAILED: not shown: " + Notifications.LastError); return false; }
+    Console.WriteLine($"shown with two actions and an image: id {id}");
+    uint second = Notifications.Show("Iodine", "This one is replaced in place", transient: true, priority: NotificationPriority.Low);
+    uint replaced = Notifications.Show("Iodine", "Replaced", replaces: second);
+    Console.WriteLine($"shown {second}, replaced by {replaced}");
+    for (long until = Clock.Now + (long)(notifyWait * System.Diagnostics.Stopwatch.Frequency); Clock.Now < until && responses.Count == 0;)
+    {
+        Platform.RunOnce(wait: false);
+        Thread.Sleep(20);
+    }
+    foreach (var r in responses) Console.WriteLine($"response: notification {r.Notification}, action \"{r.Action}\"");
+    bool removed = Notifications.Remove(id) & Notifications.Remove(replaced);
+    Console.WriteLine($"removed: {removed}");
+    bool ok = replaced != 0 && removed && responses.TrueForAll(r => r.Notification == id);
+    Console.WriteLine(ok ? "notify-check passed" : "notify-check FAILED");
+    return ok;
+}
+
 void AccessCheck()
 {
     window.RequestFrame();

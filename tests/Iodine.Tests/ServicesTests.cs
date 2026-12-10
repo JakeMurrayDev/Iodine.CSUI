@@ -604,6 +604,45 @@ public class ServicesTests
         Assert.Equal(before, UI.LiveCounts.Nodes);
     });
 
+    [Fact]
+    public void Something_held_over_the_window_from_another_app_marks_the_innermost_node_that_takes_files_or_text() => Run(_ =>
+    {
+        var dropped = new List<string>();
+        Node outer = default, files = default, text = default, plain = default, disabled = default;
+        var w = SignalWindow.Mount(NewHost(), () => outer = Div().SizeFull().DragOver(s => s.Bg(Grey)).OnDrop<DroppedFile>((f, _) => dropped.Add("outer " + f.Path)).Children(
+            files = Div().W(200).H(80).DragOver(s => s.Bg(Blue)).OnDrop<DroppedFile>((f, _) => dropped.Add("files " + f.Path), accept: f => f.Path.EndsWith(".png")),
+            text = Div().W(200).H(80).DragOver(s => s.Bg(Green)).OnDrop<DroppedText>((t, _) => dropped.Add("text " + t.Text)),
+            plain = Div().W(200).H(80),
+            disabled = Div().W(200).H(80).Disabled(() => true).OnDrop<DroppedText>((t, _) => dropped.Add("disabled"))));
+        w.Draw();
+
+        Assert.True(w.Dispatch(new DropHoverEvent(Inside(files))));
+        Assert.True(files.States().HasFlag(NodeStates.DragOver));
+        Assert.Equal(files, w.DropTarget);
+        Assert.True(w.Dispatch(new DropHoverEvent(Inside(text))));   // what it holds is unknown yet: text takers count too
+        Assert.False(files.States().HasFlag(NodeStates.DragOver));
+        Assert.True(text.States().HasFlag(NodeStates.DragOver));
+        w.Dispatch(new DropHoverEvent(Inside(plain)));               // nothing there takes it: the ancestor that does
+        Assert.True(outer.States().HasFlag(NodeStates.DragOver));
+        w.Dispatch(new DropHoverEvent(Inside(disabled)));
+        Assert.Equal(outer, w.DropTarget);
+        w.Dispatch(new DropHoverEvent(default, Ended: true));        // it left
+        Assert.False(outer.States().HasFlag(NodeStates.DragOver));
+        Assert.False(w.DropTarget.IsAlive);
+
+        // Dropped: files to file takers (accept decides now), text to text takers.
+        w.Dispatch(new DropHoverEvent(Inside(files)));
+        Assert.True(w.Dispatch(new FileDropEvent(Inside(files), "/tmp/a.png")));
+        Assert.True(w.Dispatch(new FileDropEvent(Inside(files), "/tmp/b.txt")));    // not accepted: the outer node takes it
+        w.Dispatch(new DropHoverEvent(default, Ended: true));
+        Assert.True(w.Dispatch(new TextDropEvent(Inside(text), "hello")));
+        Assert.False(w.Dispatch(new TextDropEvent(Inside(plain), "nobody")));
+        Assert.False(w.Dispatch(new TextDropEvent(Inside(disabled), "nobody")));
+        Assert.Equal(["files /tmp/a.png", "outer /tmp/b.txt", "text hello"], dropped);
+        Assert.Equal(NodeStates.None, files.States() & NodeStates.DragOver);
+        w.Dispose();
+    });
+
     // ---------------------------------------------------------------- themes
 
     [Fact]
