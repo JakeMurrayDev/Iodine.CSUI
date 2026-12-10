@@ -37,6 +37,8 @@ internal sealed class ContextFrame(int key, object value)
 {
     /// <summary>The key error boundaries provide themselves under.</summary>
     public const int ErrorKey = -1;
+    /// <summary>The key loading (suspense) boundaries provide themselves under.</summary>
+    public const int SuspenseKey = -2;
 
     public readonly int Key = key;
     public readonly object Value = value;

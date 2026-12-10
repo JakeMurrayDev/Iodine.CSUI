@@ -164,9 +164,16 @@ internal sealed partial class UiStore
     internal void SetOpacity(Node n, float opacity, bool bound)
     {
         int id = Check(n);
+        ShowOpacity(id, opacity, bound);
+        TransitionWritten(id, StyleProps.Opacity);
+    }
+
+    /// <summary>Draw the node at <paramref name="opacity"/>: its layer rewritten if it has one, else a repaint gives it one.</summary>
+    internal void ShowOpacity(int id, float opacity, bool keepLayer)
+    {
         opacity = Math.Clamp(opacity, 0, 1);
         ref var e = ref EffectsRef(id);
-        bool keep = e.KeepLayer || bound;
+        bool keep = e.KeepLayer || keepLayer;
         if (e.Opacity == opacity && e.KeepLayer == keep) return;
         bool hadLayer = e.Opacity != 1 || e.KeepLayer;
         e.Opacity = opacity;
@@ -179,6 +186,13 @@ internal sealed partial class UiStore
     internal void SetTransform(Node n, Transform? t)
     {
         int id = Check(n);
+        ShowTransform(id, t);
+        TransitionWritten(id, StyleProps.Transform);
+    }
+
+    /// <summary>Draw the node through <paramref name="t"/>: its live layer moved, or a repaint makes it live.</summary>
+    internal void ShowTransform(int id, Transform? t)
+    {
         ref var e = ref EffectsRef(id);
         if (t is { IsIdentity: true }) t = null;
         if (e.Transform == t) return;

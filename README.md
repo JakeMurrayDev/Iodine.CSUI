@@ -119,7 +119,7 @@ dotnet run -c Release --project bench/Iodine.Bench -- tools
 - `timing` times timers, posted work and animation, and writes `bench-results/timing.md`.
 - `drawing` times paths, SVG, images, fades, transforms, clips and scrolling, writes `bench-results/drawing.md`, and renders the gallery to `bench-results/gallery.png`.
 - `layout` times wrapping, grids and virtual lists, writes `bench-results/layout.md`, and renders the layout page to `bench-results/layout.png`.
-- `services` times contexts, error boundaries, state styles, key bindings, a drag and a theme switch, writes `bench-results/services.md`, and renders the services page mid-drag in both themes to `bench-results/services-{light,dark}.png`.
+- `services` times contexts, error and loading boundaries, state styles, transitions, Tab with focus rings, key bindings, a drag and a theme switch, writes `bench-results/services.md`, and renders the services page mid-drag in both themes to `bench-results/services-{light,dark}.png`.
 - `tools` times the accessibility tree and its diff, test steps, an idle trim and the inspector, writes `bench-results/tools.md`, and renders the inspector over the services page to `bench-results/inspector.png`.
 - `dotnet test -c Release` runs the reactive-core tests, the zero-allocation gate and the leak checks (see [Tests](#tests)). The gate needs Release: a Debug build turns off the JIT optimizations it measures, and steady frames that change text then allocate.
 
@@ -127,8 +127,8 @@ dotnet run -c Release --project bench/Iodine.Bench -- tools
 
 | Path | Contents |
 |---|---|
-| `src/Iodine.Core` | Geometry, `Style` with a fluent API, gradients and transforms, vector paths (`PathBuilder`, SVG path data, a stroker, the path cache), SVG documents, images (decoding and texture pages), the shared `StyleTable`, the `LayoutTree`, flexbox (with wrapping and aspect ratios) and grid layout, text (HarfBuzz shaping, fonts and fallback, Unicode 17 line breaking, graphemes and bidi, wrapping, a glyph rasterizer, mono and colour atlases, the `SlotArena`s and `TextBoundaries`), input events and the `InputEvent` union, the `Scene`, the WebGPU renderer and WGSL shaders, the headless host, the platform layer: SDL3 windows and the event loop (`Platform`, `PlatformWindow`), the AccessKit binding and each window's adapter (its native libraries in `native/accesskit`), and each UI thread's `Dispatcher` (timers, posted work, a synchronization context) with `Easing` curves |
-| `src/Iodine.Signals` | The framework: reactive core (signal, memo, effect, owner, batch, selector), retained `Node`s, the `TextBuilder`, `For`/`Show`, focus and keyboard routing, `TextField` and `TextArea` (undo, input methods, a blinking caret), timers, `Animated<T>` values, frame callbacks and `Resource<T>`, opacity, transforms and overlays, image, SVG and canvas nodes, scrollbars, eased and flung scrolling, `ScrollIntoView`, `VirtualList<T>`, contexts, error boundaries, state styles, actions and keymaps, drag and drop, theme tokens, the accessibility tree, idle trim, the inspector, and `SignalWindow` |
+| `src/Iodine.Core` | Geometry, `Style` with a fluent API, gradients and transforms, vector paths (`PathBuilder`, SVG path data, a stroker, the path cache), SVG documents, images (decoding and texture pages), the shared `StyleTable`, the `LayoutTree`, flexbox (with wrapping and aspect ratios) and grid layout, text (HarfBuzz shaping, fonts and fallback, Unicode 17 line breaking, graphemes and bidi, wrapping, a glyph rasterizer, mono and colour atlases, the `SlotArena`s and `TextBoundaries`), input events and the `InputEvent` union, the `Scene`, the WebGPU renderer and WGSL shaders, the headless host, the platform layer: SDL3 windows and the event loop (`Platform`, `PlatformWindow`), the AccessKit binding and each window's adapter (its native libraries in `native/accesskit`), and each UI thread's `Dispatcher` (timers, posted work, a synchronization context) with `Easing` curves (cubic Bézier and steps) |
+| `src/Iodine.Signals` | The framework: reactive core (signal, memo, effect, owner, batch, selector), retained `Node`s, the `TextBuilder`, `For`/`Show`, focus and keyboard routing, `TextField` and `TextArea` (undo, input methods, a blinking caret), timers, `Animated<T>` values, frame callbacks and `Resource<T>`, opacity, transforms and overlays, image, SVG and canvas nodes, scrollbars, eased and flung scrolling, `ScrollIntoView`, `VirtualList<T>`, contexts, error and loading boundaries, state styles, style transitions, focus rings, actions and keymaps, drag and drop, theme tokens, the accessibility tree, idle trim, the inspector, and `SignalWindow` |
 | `src/Iodine.Testing` | `TestWindow`: drives a `SignalWindow` on a host with no GPU, finding nodes by role and name, with pointer, keyboard and accessibility input and manual time |
 | `src/Shared` | `UnionPolyfill.cs`: the union attribute and interface for .NET 10 builds |
 | `samples/Iodine.Apps` | The table app and colour grid for each model, the signals contact form, the drawing gallery, the layout page and the services page |
@@ -394,7 +394,7 @@ The old loop was replaced before its animation and latency were measured. It use
 - **Bookkeeping.** Timers are records in reused slots, ordered by a heap. Cancelling one leaves its heap entry to be skipped. A timer cancelled and made again on every keystroke, as the caret's blink is, would pile entries up, so the heap is rebuilt from the live timers once stale entries pass 32 and outnumber them.
 
 **Animated values.** An `Animated<T>` is a value that moves to a new target over time instead of jumping. Reading `.Value` in a binding subscribes to it like a signal, so the binding follows each frame of the motion.
-- **Curves.** `AnimateTo(target, duration, easing)` moves along an `Easing` curve, which is a CSS `cubic-bezier`: `Linear`, `Ease`, `EaseIn`, `EaseOut`, `EaseInOut`, or your own, overshoot included.
+- **Curves.** `AnimateTo(target, duration, easing)` moves along an `Easing` curve. Most are a CSS `cubic-bezier`: `Linear`, `Ease`, `EaseIn`, `EaseOut`, `EaseInOut`, or your own, overshoot included. `Easing.Steps(count, position)` is CSS's `steps()`: the value holds for equal shares of the time and jumps between them, at the end of each share (`JumpEnd`, the default), at the start, at both or at neither, with `StepStart` and `StepEnd` for one step. It is a field of the same record struct, not a second type, so an easing still compares and stores without boxing.
 - **Springs.** `SpringTo(target, spring)` moves like a spring, with presets (`Default`, `Gentle`, `Wobbly`, `Stiff`) or your own stiffness, damping and mass. It integrates in steps of at most 1/240 s and moves at most 1/15 s after a stall, so it never leaps.
 - **Following a target.** `UI.Tween(() => …, duration)` and `UI.Spring(() => …)` make a value that follows a computation: when what the computation reads changes, the value moves to the new result. Make it once where the component is built, then read it in bindings: `var bg = Tween(() => hovered.Value ? hot : cold, 120 ms); … .Bg(() => bg.Value)`.
 - **Retargeting.** A new target mid-motion starts from where the value is. A curve starts over from there, and a spring keeps its speed.
@@ -410,6 +410,7 @@ The old loop was replaced before its animation and latency were measured. It use
 - **While reloading,** the last value stays. `Refetch()` loads again, and `Mutate(value)` sets the value by hand, for an optimistic update.
 - **Ownership.** Disposing the owner cancels it.
 - **Errors.** `Value` read after a load has failed throws that load's exception, so a binding that shows the value goes to the nearest error boundary, as if it had thrown itself. `Error` and `State` never throw, for code that handles the failure where it is, and `Latest` is the last value loaded, whatever the state.
+- **Loading boundaries.** `Value` read while `Pending` holds up the nearest `.Suspense(…)` boundary, which shows its fallback until the load is over (see [Loading boundaries](#framework-services-context-error-and-loading-boundaries-state-styles-transitions-focus-rings-actions-drag-and-drop-themes)).
 
 **What it costs**, measured by `bench timing` on one thread after warm-up (Apple M5 Pro, .NET 10). Animation rows advance a 60 Hz frame of manual time per operation:
 
@@ -598,7 +599,7 @@ UI.VirtualList<Message>(() => inbox.Value, 56, row =>
 
 A virtual list of 100,000 rows mounts about 150 times faster than 10,000 rows made with `For`, keeps 64 nodes instead of 20,002, and scrolls about nine times cheaper, because it lays out only the rows in view. Wrapping and grids allocate nothing: a container's item records come from a stack the layout tree keeps, and line and track records from the stack, or from a shared pool past 128.
 
-## Framework services: context, error boundaries, state styles, actions, drag and drop, themes
+## Framework services: context, error and loading boundaries, state styles, transitions, focus rings, actions, drag and drop, themes
 
 **Context.** A `Context<T>` names a value that one part of the tree provides and anything built inside it can read, without passing it through every function in between:
 
@@ -626,6 +627,21 @@ Div().ErrorBoundary(
 - **Retrying.** `retry` builds the content again from scratch. An exception in the fallback itself goes to the next boundary out, so a broken fallback cannot loop.
 - **Without one.** An exception with no boundary above it comes out of `Dispatch` or `Draw`, or out of the dispatcher for a timer, as before.
 
+**Loading boundaries.** `.Suspense(content, fallback)` shows the fallback until every resource the content reads has loaded for the first time:
+
+```csharp
+var user = UI.Resource(() => userId.Value, (id, ct) => LoadUser(id, ct));
+Div().ErrorBoundary(
+    () => Div().Suspense(() => Profile(user), () => Spinner()),   // Profile reads user.Value
+    (error, retry) => Text("Could not load: " + error.Message))
+```
+
+- **What holds it up.** Reading a resource's `Value` while it is `Pending` (loading, with nothing loaded yet) holds up the nearest boundary above where it is read, once per resource, until that load ends: it lands, fails, is replaced by `Mutate`, or the resource goes. The boundary provides itself as a context value, so the read finds it the way a binding finds a provided value. Reads in the fallback hold up the next boundary out, not their own.
+- **The content keeps running.** It is built at once and kept while it waits, out of the tree: its bindings run and its loads go on, so it shows the moment the last one lands, with nothing left to build. Detached rather than hidden in place, it takes no layout, paint, hit test, Tab stop or accessibility node, and none of those paths needs a check to skip it.
+- **What does not.** Loading again with a value in hand (`Refreshing`) keeps the content, so a list being refreshed does not flash a spinner; read `Loading` to show that. A resource with no source yet (`Unresolved`) holds nothing up: nothing is loading, and a detail pane with nothing selected would otherwise show its spinner for ever. A failed load lets the content show, and its `Value` throws to the nearest error boundary, so an `ErrorBoundary` around the `Suspense` puts the error where the spinner was.
+- **Later reads.** Something built inside later, a `Show` branch or a list row, that reads a resource still on its first load brings the fallback back until it lands.
+- **Cost.** A boundary costs about 0.19 µs to mount and close, close to an error boundary's 0.2 µs; landing one load under 100 boundaries, each swapping its fallback for its row, is part of the 101 µs row below.
+
 **State styles.** A node can change its style while it is hovered, pressed, focused, dragged over or disabled:
 
 ```csharp
@@ -641,6 +657,46 @@ Div().Bg(t => t.Surface).Border().Focusable()
 - **Base and effective style.** What the node is given directly, by the fluent API or a binding, is its base. Before layout, the window works out the effective style of only those nodes whose state changed. A change to box colours alone restyles the quad in place. A state's text colour repaints. Anything else, such as padding, size or border width, lays out again.
 - **Disabled.** A disabled node and everything in it take no pointer, key, action or drop events, lose focus if they had it, and are skipped by Tab.
 - **When the functions run.** A style function runs each time its node's style is worked out. It is not a binding, so a signal it reads does not by itself restyle the node; bind the state instead (`Disabled(() => …)`). Theme tokens are the exception. `s.Bg(t => …)`, `s.TextColor(t => …)` and `s.BorderColor(t => …)` read the node's own theme, the one provided to its subtree or else the app's, as does `Themes.Current` inside a style function. A switch of the app's theme, or of a provided one, works out every state style again.
+
+**Transitions.** `.Transition(props, duration, easing, delay)` makes the listed style properties move to a new value instead of jumping, whatever gives the value: a state style, a binding, a theme switch or a setter:
+
+```csharp
+Div().Bg(t => t.Surface).P(8)
+    .Hover(s => s.Bg(t => t.SurfaceRaised).P(10))
+    .Transition(StyleProps.Colors, 120)                                         // ms, on CSS's ease
+    .Transition(StyleProps.Padding, TimeSpan.FromMilliseconds(200), Easing.EaseOut, delay: TimeSpan.FromMilliseconds(50))
+```
+
+- **Properties.** Colours (`Background`, `BorderColor`, `TextColor`; `Colors` for the three), `Opacity`, `Transform`, `CornerRadii`, `Shadow` and `BorderWidths` move without layout: colours, opacity and transforms by the in-place paths (a quad restyled, a layer's opacity or matrix rewritten), corners by a restyle too unless the node clips or holds text, and shadows by a repaint. `Width`, `Height`, `Padding`, `Margin` and `Gap` lay out again each frame. Calls add up, and a property given two timings takes the last.
+- **As in CSS.** A move starts from what shows, so a new value mid-way turns from where the property is. Going back to where it came from before it arrives takes as long as it has come (CSS's reversing shortening), so a pointer that only crosses a button gets a quick fade back. Nothing moves before the node is first drawn, and a value that goes back during the delay never starts moving.
+- **How things move.** Colours move premultiplied, as animated values do. A transform moves taken apart into translation, scale, turn and skew, so a turning card keeps its size half way, where moving the matrix would shrink it, and a turn goes the short way round. A size moves between two lengths of one kind, pixels or percent; auto, or a change of kind, jumps, as do auto margins and a text colour inherited at either end.
+- **What the app reads.** The style holds where a property is going, not where it is: `node.Style.Background` mid-way reads the target, and a write sets a new one.
+- **The frame.** Setters mark a transitioned property as written before their own "unchanged" check, since a value equal to what a moving property shows is still a new target. After state styles are worked out and before layout, the window takes up new targets, then moves everything running, so a move never writes over a value just given. A value given on the frame a transition ends starts the next one (the test fails if the two steps swap).
+
+> **Decision: one table per thread over a tween per property.** Each transitioned node has an entry in its store's table, from a pool: per property where it started, where it is going and where it is now (eight floats each), and its timing. One driver keeps frames coming while any run. The other candidate gave each property an `Animated` value bound to the style, as an app writes by hand today. Measured by `bench services` (Apple M5 Pro, .NET 10; JIT / Native AOT):
+>
+> | | transition table | a tween per button |
+> |---|---:|---:|
+> | frame: 40 hover colours moving together | 1.41–1.47 / 1.83 µs | 1.74 / 2.20–2.33 µs |
+> | frame: the pointer on each button for 4 frames | 0.28 / 0.33 µs | 0.24 / 0.31 µs |
+> | mount and close 40 buttons | 22.2–22.3 / 26.7–27.5 µs | 23.8–24.0 / 28.6–28.9 µs |
+> | allocated by that mount (JIT) | 160,472 B | 164,632 B |
+>
+> The table takes about a fifth less time with every button moving, allocates nothing per frame either way, and its mount allocates what 40 buttons whose hover colour jumps do, for 1.8 µs more. The tween wins the dwell row, which mostly times a hover handler against a state style. Only the table follows state styles, themes and layout properties without the app's help, and only it can shorten a reversal, since it keeps where each move began.
+
+**Focus rings.** Every focusable node draws a ring while focus on it is visible, that is, from the keyboard and not a click: 2 px wide (`FocusRing.Width`), 2 px outside its box (`FocusRing.Offset`), its corners following the box's, in the theme's `Focus` colour, the theme provided to its subtree or else the app's.
+
+```csharp
+Div().Rounded(6).Focusable()                                        // the default ring
+Div().Rounded(6).Focusable().FocusRing(false)                       // none: it shows focus some other way
+Div().Rounded(6).Focusable().FocusVisible(s => s.Outline(3, 1, t => t.Accent))   // its own
+Div().Outline(1, 4, Rgba.Hex(0x3D8BFD))                             // an outline on any box
+```
+
+- **Outline** is a style of its own on any box, as in CSS: it takes no room in layout, draws over the node's children, and is clipped by the node's ancestors but not by its own clip. A colour change restyles it in place; a new width or offset repaints.
+- **A node's own ring.** A node whose focus styles set an outline draws that instead of the default; this is found once, the first time its states are worked out. Text fields and areas draw none: their border shows focus.
+- **Tab restyles.** Each focusable node keeps its ring's quad in the scene, clear until shown, so Tab rewrites two quads with no repaint: 0.45 µs (JIT) / 0.50 µs (AOT) among 40 buttons. A theme switch recolours the rings showing.
+- **A fix on the way.** Tab used to repaint the whole window, ring or not, because scrolling the focused node into view asked for a repaint even when it was in view: the same row read 9.3 / 11.7 µs at the last commit. A scroll request now just asks for a frame.
 
 **Actions and keymaps.** A shortcut names an action, and the nearest node on the path from the focused node to the root that handles that action carries it out:
 
@@ -731,8 +787,12 @@ UI.ProvideTheme(() => Theme.Dark, () => Sidebar())           // a dark sidebar i
 | re-run a binding that reads a context ten owners up | 0.020 | 0 B | the same reading none |
 | mount and close 100 error boundaries around a row each | 26–27 | 41 KB | 6 µs for the 100 rows alone |
 | a binding throws: show the fallback, then retry | 3.5–3.6 | 392 B | two frames and an exception |
-| frame: the pointer moves to the next of 40 buttons with a hover style | 0.15–0.16 | 0 B | two quads restyled, no repaint; 0.11 µs with `HoverBg` |
-| frame: as above, the hover style padding the button | 2.3–2.4 | 0 B | layout and repaint |
+| mount and close 100 loading boundaries around a row each, its data loaded | 29–30 | 43 KB | 11 µs for the 100 rows alone |
+| mount 100 loading boundaries waiting on one load, land it, draw, close | 101 | 163 KB | each boundary swaps its fallback for its row |
+| frame: the pointer moves to the next of 40 buttons with a hover style | 0.31 | 0 B | two quads restyled, no repaint; 0.17 µs with `HoverBg` |
+| frame: as above, the hover style padding the button | 10.0–10.3 | 0 B | layout and repaint |
+| frame: 40 hover colours moving together (transitions) | 1.41–1.47 | 0 B | restyled in place |
+| frame: Tab moves focus to the next of 40 buttons | 0.45 | 0 B | two focus rings restyled, no repaint |
 | a key press matched against 101 bindings, handled 11 nodes up | 0.22–0.24 | 0 B | no frame |
 | the same with context expressions, five contexts on the path | 0.28–0.29 | 0 B | no frame |
 | frame: a card dragged with a preview over 30 drop targets | 2.3–2.5 | 0 B | a repaint: the preview moves |
@@ -741,7 +801,9 @@ UI.ProvideTheme(() => Theme.Dark, () => Sidebar())           // a dark sidebar i
 | frame: as above, each row also holding a label | 87–88 | 0 B | the labels on screen take the new colour in place |
 | GPU frame: the services page, hovered, dragged and re-themed | 1,762–1,870 | 0 B | p95 1.9–4.7 ms; most of it the GPU's |
 
-An error boundary costs about 0.2 µs and 0.3 KB to mount: an owner, a segment and its bookkeeping. A theme switch costs what its bindings do. A bound text colour is kept beside the style, as a bound background is, so it never copies a style: rows that draw no text under it don't repaint, and text under it takes the new colour where it lies in the scene. That puts text colours at about twice what backgrounds alone cost. Hover, actions, drags and theme switches are all in the zero-allocation gate.
+An error boundary costs about 0.2 µs and 0.3 KB to mount: an owner, a segment and its bookkeeping. A theme switch costs what its bindings do. A bound text colour is kept beside the style, as a bound background is, so it never copies a style: rows that draw no text under it don't repaint, and text under it takes the new colour where it lies in the scene. That puts text colours at about twice what backgrounds alone cost. Hover, actions, drags and theme switches are all in the zero-allocation gate, and so are transitions and Tab with focus rings.
+
+The hover rows were wrong until now. They pointed at fixed spots, but the buttons' wrapped lines stretch to fill the window, so 32 of every 40 frames hovered nothing. They now point at each button where it lies, and read 0.31 and 10 µs where they read 0.15 and 2.4. Outlines made `Style` 24 bytes larger, and a hovered button's restyle, which compares up to three styles field by field to tell how much changed, went from 0.35–0.36 to 0.38–0.41 µs. It now compares their bytes, as the style table does, and reads 0.31 µs (AOT: 0.46 at the last commit, 0.38–0.40 now).
 
 ## Tools: accessibility, testing, the inspector and idle memory
 
@@ -903,7 +965,7 @@ dotnet test tests/Iodine.Tests -c Release
 ```
 
 - **Zero-allocation gate.** Mounts the signals table (1,000 rows) and the 100×100 grid, warms up, then drives 240 frames of each interaction and fails if a single byte is allocated:
-  - The interactions: an idle frame, hover, click to select, select, scroll, changing the counter text, relabelling ten rows back and forth between short and long labels, re-wrapping a paragraph as its box changes width, drag-selecting selectable text, recolouring 1 cell, 1% of cells or every cell, and in a text field whose line scrolls, typing and erasing, word and character caret moves with selection, drag-selecting and a blinking caret. A hundred rows whose backgrounds tween and whose widths spring, a repeating timer that rewrites a counter text, and a frame callback that does. In a text area of several wrapped paragraphs: typing and erasing mid-paragraph, undo and redo, an input method composing then committing, line moves with and without selection, and wheel scrolling. And drawing: a hundred cards fading through their layers, twenty boxes turning, a list scrolled precisely while its scrollbar fades, one eased by wheel notches, one dragged and flung, a grid of round avatars, a grid of SVG icons (a gradient stroke and clipped text in each), and twenty GIFs playing, their frames kept as layers or each uploaded. And layout: a virtual list of 100,000 rows scrolled (with uniform and with mixed heights), a grid relaid out at a new width, and a wrapping row likewise. And services: the pointer sweeping forty buttons with hover and press styles, key bindings (one in a context, a two-key sequence, and one whose context expression reads a bound value that changes) dispatching an action, a card dragged with a preview over drop targets that restyle, the theme switching under a hundred token-bound rows, a focused button clicked by Enter and pressed and released by Space, and a provided theme switching under rows with a hovered state style reading it, a text field and a virtual list.
+  - The interactions: an idle frame, hover, click to select, select, scroll, changing the counter text, relabelling ten rows back and forth between short and long labels, re-wrapping a paragraph as its box changes width, drag-selecting selectable text, recolouring 1 cell, 1% of cells or every cell, and in a text field whose line scrolls, typing and erasing, word and character caret moves with selection, drag-selecting and a blinking caret. A hundred rows whose backgrounds tween and whose widths spring, a repeating timer that rewrites a counter text, and a frame callback that does. In a text area of several wrapped paragraphs: typing and erasing mid-paragraph, undo and redo, an input method composing then committing, line moves with and without selection, and wheel scrolling. And drawing: a hundred cards fading through their layers, twenty boxes turning, a list scrolled precisely while its scrollbar fades, one eased by wheel notches, one dragged and flung, a grid of round avatars, a grid of SVG icons (a gradient stroke and clipped text in each), and twenty GIFs playing, their frames kept as layers or each uploaded. And layout: a virtual list of 100,000 rows scrolled (with uniform and with mixed heights), a grid relaid out at a new width, and a wrapping row likewise. And services: the pointer sweeping forty buttons with hover and press styles, key bindings (one in a context, a two-key sequence, and one whose context expression reads a bound value that changes) dispatching an action, a card dragged with a preview over drop targets that restyle, the theme switching under a hundred token-bound rows, a focused button clicked by Enter and pressed and released by Space, and a provided theme switching under rows with a hovered state style reading it, a text field and a virtual list, forty buttons whose hover and press colours transition, and Tab walking forty buttons with their focus rings.
   - It runs twice, once on a CPU-only host and once rendering on the GPU.
   - With a screen reader reading the 1,000-row table, bringing the kept tree up to date (and the adapter's write, where AccessKit's library is shipped) after a frame that selects a row, hovers, scrolls or swaps two rows. Only the update is measured, on the CPU-only host.
   - Warm-up lasts at least 120 frames and at least 400 ms. Restyle frames take microseconds, and 120 of them used to finish before tiered compilation had started counting calls (it waits for 100 ms without new tier-0 code). The later move to optimized code allocated about 4.6 KB once inside the measured frames. With tiering off, or that delay set to 0, the bytes did not appear; Native AOT has no JIT at all.
@@ -952,7 +1014,7 @@ dotnet test tests/Iodine.Tests -c Release
 - **Timing.** Each test runs on a thread of its own, on manual time.
   - **Timers.** Timers run in order at their times; a cancelled one never runs; a late repeating timer runs once and keeps its phase; work made while running waits for the next pass; a timer may cancel itself; ten thousand cancel-and-remake cycles leave one timer; timers made in an owner end with it; a timer that sets two signals runs their effect once.
   - **Threads.** A post from another thread wakes the loop and runs on the dispatcher's thread, as does `InvokeAsync`; scheduling from another thread is refused; an `await` resumes on the UI thread through the synchronization context.
-  - **Easing.** Curves match CSS (`ease` at half time is 0.802), rise monotonically, and an overshooting curve passes 1.
+  - **Easing.** Curves match CSS (`ease` at half time is 0.802), rise monotonically, and an overshooting curve passes 1. `steps()` jumps where CSS's does at each position, and refuses a count it cannot take.
   - **Animated values.** A curve retargeted mid-way starts from where it is and ends exactly on its target; colours fade through premultiplied alpha; a firm spring settles without overshooting, a wobbly one overshoots, and a retargeted spring keeps its speed.
   - **Frames.** A tweened background restyles each frame with no repaint, asks for frames while it moves, then lets the window sleep; a frame callback runs every frame with the time between, and stops with its owner.
   - **Resources.** Loading, following the source, keeping the last value while refreshing, dropping overtaken loads (with their token cancelled), errors (`Value` throws, `Latest` keeps the last value), refetch, mutate, a null source, cancelling with the owner, and results that are ready at once.
@@ -982,6 +1044,9 @@ dotnet test tests/Iodine.Tests -c Release
 - **Services.** Each on a thread of its own.
   - **Context.** The nearest provided value, and the default with none; a value reached from a `Show` branch, a `For` row and a binding that runs later.
   - **Error boundaries.** A build that throws shows the fallback and frees everything it made; a binding that throws later, then retry; a click handler that throws; a timer and a frame callback that throw; a failed load read through `Value`, while one read through `State` stays where it is; with no boundary the exception comes out; a fallback that throws goes to the boundary outside.
+  - **Loading boundaries.** The fallback shows until every first load lands, the content built at once and its bindings running while it waits; refreshing keeps the content, and a resource with no source holds nothing up; a failed load lets the content show and throws to the error boundary around it; the nearest boundary waits, and a read in a fallback holds up the next one out; closing a waiting boundary frees its content.
+  - **Transitions.** A hover colour moves in place and settles; leaving half way turns back in half the time; a binding moves, and a value given before the first draw does not; a value given on the frame one ends starts the next; leaving during the delay never moves; a style write equal to what shows is a new target while the others keep going; an unlisted property jumps and a listed one moves after its delay; opacity and a turn move their layers in place, the turn keeping its size and going the short way round; size, padding and gaps lay out each frame; a theme switch moves token colours; a node freed while moving stops.
+  - **Focus rings.** Tab shows the ring in place, with no new scene, and a click does not; `.FocusRing(false)`, a node's own focus-visible outline and a text field draw no default ring; the ring draws over the children, clipped by the parent and not by its own box; a shown ring takes a new theme, and a provided theme's colour; an outline on any box takes no room and restyles in place on hover.
   - **State styles.** Hover and press restyle and relayout; a hover restyle keeps its quad; a bound background is the base a hover style overrides; focus from the keyboard is visible and from a click is not, and `FocusWithin` holds for ancestors; a disabled node takes no events, loses focus and is skipped by Tab.
   - **Actions.** A binding dispatches to the nearest handler on the focus path, a binding's context must be on the path, `DispatchAction` from code; a nearer context's binding with no handler lets the next binding try; a sequence waits for its second key and lapses after a second; keystrokes parse and print. Context expressions with names, bound values, `!`, `&&`, `||` and `>`, the deepest match winning, one written the wrong way round never matching, and parse errors. A keymap file binding actions with arguments, taking keys away, reporting each mistake with its line and column, keeping what it bound when the next load is not JSON, and giving the code's bindings back when emptied; a watched file loading again when it changes.
   - **Drag and drop.** A drag starts only past the slop, marks the target that takes it as `DragOver` (not one whose filter refuses), drops its payload there and fires no click; Escape cancels and frees the preview; a system file drop reaches the node under it; closing the window frees everything.
@@ -1405,16 +1470,14 @@ This is a prototype.
   - **Selection.** A selection across a direction change in a text area highlights one span per line, as in selectable text.
   - **Caret moves** repaint the visible lines (about 110 µs at 30 lines) where moving the caret's quad would do.
   - **Undo.** Undo is per editor, with no window-wide history and no undo of formatting.
-- **Focus:** there is no built-in focus ring: an app draws its own with `.FocusVisible(…)`, as the services page does.
 - **Services:**
   - **State styles** set style properties only: not opacity or transforms, which are node effects. Their functions are not bindings (see above): a signal one reads does not restyle the node, though a theme switch, the app's or a provided one, works them out again.
   - **Keymaps** are one per window, set by the app. A keymap file can only name actions registered in code.
   - **Drag and drop** works within one window. A drag from the system is seen only when it drops: there is no `DragOver` while a file is held over the window, and no dragging out to other apps.
 - **Timing:**
   - **Frame time.** Animations read the time `Draw` starts, not the display's predicted present time, so motion can show up to a frame of jitter when frames are uneven.
-  - **Style transitions.** No declarative transitions on style properties yet: a transition is an `Animated<T>` bound by hand.
-  - **Loading states.** No suspense-style boundary over resources; `Loading` is read by hand.
-  - **Easing.** Easing is cubic Bézier only, with no `steps()`.
+  - **Transitions** move between matrices, so a full turn is the same as none: spin with an `Animated<float>` or a frame callback. Sizes move only between two lengths of one kind. State styles cannot set opacity or transforms, so those move only when a binding or setter changes them.
+  - **Loading boundaries** wait only for `Resource`s: a task awaited in a handler holds none up.
   - **Frame callbacks** are per thread, not per window: one keeps every window on that thread drawing.
 - **Drawing:**
   - **Transforms.** The first change after a node is drawn repaints once, to give it a live layer. Nothing inside a live layer is culled, so a large subtree that turns draws all of it every frame, in view or not.

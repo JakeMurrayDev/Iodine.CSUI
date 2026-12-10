@@ -39,6 +39,31 @@ public static class Painter
         return index < 0 ? ClippedQuad : index;
     }
 
+    /// <summary>
+    /// An outline around the box at <paramref name="logical"/>, as a quad drawing only its border; returns its index
+    /// as <see cref="PaintBox"/> does. Drawn even when clear, so it can be shown later by <see cref="FillOutline"/>.
+    /// </summary>
+    public static int PaintOutline(Scene scene, in Outline o, Corners radii, in Bounds logical, in Bounds maskDevice, float scale)
+    {
+        float grow = o.Offset + o.Width;
+        var q = new QuadPrim { Bounds = logical.Dilate(grow).Scale(scale), ContentMask = maskDevice };
+        FillOutline(ref q, o, radii, scale);
+        int index = scene.InsertQuad(q);
+        return index < 0 ? ClippedQuad : index;
+    }
+
+    /// <summary>Recompute an outline quad's colour, width and corners, keeping its bounds (so not its width or offset).</summary>
+    public static void FillOutline(ref QuadPrim q, in Outline o, Corners radii, float scale)
+    {
+        // Its corners follow the box's, grown by how far out it reaches; square ones stay square.
+        float grow = o.Offset + o.Width;
+        static float Round(float r, float grow) => r > 0 ? MathF.Max(0, r + grow) : 0;
+        q.Background = default;
+        q.BorderColor = o.Color;
+        q.BorderWidths = Edges.All(o.Width * scale);
+        q.CornerRadii = new Corners(Round(radii.TopLeft, grow), Round(radii.TopRight, grow), Round(radii.BottomRight, grow), Round(radii.BottomLeft, grow)).Scale(scale);
+    }
+
     /// <summary>Whether a box with this style and background draws a quad at all.</summary>
     public static bool HasQuad(in Style s, Rgba background, bool hovered)
     {

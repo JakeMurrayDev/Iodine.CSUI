@@ -218,6 +218,9 @@ internal enum UiFlags : uint
     DropTarget = 1 << 21,   // has an entry in the drop-target table
     Access = 1 << 22,       // the app said something about it for assistive technology: has an entry in the access table
     OwnTextColor = 1 << 23, // a set text colour: a slot in the colour table, which wins over the style's
+    Transitions = 1 << 24,  // moves style properties to new values over time: has an entry in the transition table
+    RingShown = 1 << 25,    // focused from the keyboard (focus-visible): its focus ring shows
+    NoFocusRing = 1 << 26,  // focusable, but draws no focus ring of its own
     Handlers = Click | MouseDown | Hover | Input | Draggable | DropTarget,
 }
 
@@ -245,6 +248,7 @@ internal struct UiRecord
     public int Background;        // with OwnBackground: slot in the background table, which wins over the style's
     public int TextColor;         // with OwnTextColor: slot in the same table, which wins over the style's
     public UiFlags Flags;
+    public int Outline;           // that paint's outline or focus ring quad: scene index + 1, 0 for none, -1 if clipped away
 }
 
 
@@ -487,6 +491,7 @@ internal sealed partial class UiStore : ILeafMeasure
     {
         Tree.TrimExcess();
         TrimAccess();
+        TrimTransitions();
         if (Ui.Length > Tree.Capacity)
         {
             Array.Resize(ref Ui, Tree.Capacity);
@@ -565,6 +570,8 @@ internal sealed partial class UiStore : ILeafMeasure
             if ((f & UiFlags.Actions) != 0) FreeActions(id);
             if ((f & (UiFlags.Draggable | UiFlags.DropTarget)) != 0) FreeDragDrop(id, f);
             if ((f & UiFlags.Access) != 0) FreeAccess(id);
+            if ((f & UiFlags.Transitions) != 0) FreeTransitions(id);
+            if ((f & UiFlags.Focusable) != 0 && _ringThemes.Count > 0) _ringThemes.Remove(id);
             ui = default;
             Tree.Free(id);
         }
@@ -589,6 +596,7 @@ internal sealed partial class UiStore : ILeafMeasure
     {
         int id = Check(n);
         if ((Ui[id].Flags & UiFlags.StateStyled) != 0) return ref BaseStyle(id);
+        if ((Ui[id].Flags & UiFlags.Transitions) != 0) BeforeStyleWrite(id);
         ref var style = ref Tree.MutableStyle(id);
         // The write comes after this returns, so remember what shaping read before it and compare before layout.
         // A node being built (no parent, no children, not text) has nothing shaped below it yet.
@@ -646,6 +654,7 @@ internal sealed partial class UiStore : ILeafMeasure
     {
         int id = Check(n);
         if ((Ui[id].Flags & UiFlags.StateStyled) != 0) { BaseStyle(id).Background = c; return; }
+        TransitionWritten(id, StyleProps.Background);   // before the check: equal to what a moving one shows is still a new target
         if (BackgroundOf(id) == c) return;
         ref var ui = ref Ui[id];
         if ((ui.Flags & UiFlags.OwnBackground) == 0)
@@ -702,6 +711,7 @@ internal sealed partial class UiStore : ILeafMeasure
         int id = Check(n);
         ref var ui = ref Ui[id];
         if ((ui.Flags & UiFlags.StateStyled) != 0) { BaseStyle(id).TextColor = c; return; }
+        TransitionWritten(id, StyleProps.TextColor);
         if ((ui.Flags & UiFlags.OwnTextColor) != 0)
         {
             if (_backgrounds[ui.TextColor] == c) return;
@@ -751,6 +761,7 @@ internal sealed partial class UiStore : ILeafMeasure
     {
         int id = Check(n);
         if ((Ui[id].Flags & UiFlags.StateStyled) != 0) { BaseStyle(id).BorderColor = c; return; }
+        TransitionWritten(id, StyleProps.BorderColor);
         if (Tree.StyleOf(id).BorderColor == c) return;
         Tree.MutableStyle(id).BorderColor = c;
         Tree.ReshareStyle(id);
@@ -1410,6 +1421,8 @@ internal sealed partial class UiStore : ILeafMeasure
     {
         ref var ui = ref Ui[id];
         if (ui.PaintStamp != 0 && !IsInteractive(id, Tree.StyleOf(id))) InvalidatePaint(id);
+        else if ((handler & ~ui.Flags & UiFlags.Focusable) != 0 && ui.PaintStamp != 0) InvalidatePaint(id);   // its ring is drawn ready
+        if ((handler & UiFlags.Focusable) != 0 && Themes.Provided.Value is { } theme) _ringThemes[id] = theme;
         ui.Flags |= handler;
     }
 

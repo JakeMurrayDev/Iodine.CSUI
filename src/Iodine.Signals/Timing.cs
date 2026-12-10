@@ -319,23 +319,46 @@ public sealed class Resource<T>
     readonly Dispatcher _dispatcher = Dispatcher.Current;
     Func<CancellationToken, Task<T>>? _load;   // the load for the current source, or null while there is none
     CancellationTokenSource? _cancel;
+    List<SuspenseSegment>? _holding;   // loading boundaries held up by a read during the first load
     int _version;
     bool _disposed;
 
     internal Resource(T? initial) => _value = new Signal<T?>(initial);
 
     /// <summary>
-    /// The last value loaded (or the initial one), kept while loading again. After a failed load, reading it throws
-    /// the load's error, so the nearest error boundary shows it. To handle the failure here instead, read
-    /// <see cref="State"/> or <see cref="Error"/> first; <see cref="Latest"/> gives the value whatever the state.
+    /// The last value loaded (or the initial one), kept while loading again. Read during the first load, it holds
+    /// up the nearest loading boundary (<see cref="NodeExtensions.Suspense"/>) until the load is over. After a
+    /// failed load, reading it throws the load's error, so the nearest error boundary shows it. To handle the
+    /// failure here instead, read <see cref="State"/> or <see cref="Error"/> first; <see cref="Latest"/> gives the
+    /// value whatever the state, and holds nothing up.
     /// </summary>
     public T? Value
     {
         get
         {
-            if (_state.Value == ResourceState.Errored) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(_error.Peek()!);
+            var state = _state.Value;
+            if (state == ResourceState.Errored) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(_error.Peek()!);
+            if (state == ResourceState.Pending) HoldUp();
             return _value.Value;
         }
+    }
+
+    /// <summary>Hold up the loading boundary nearest the code reading the value, once, until the first load is over.</summary>
+    void HoldUp()
+    {
+        if (Graph.Current.FindContext(ContextFrame.SuspenseKey) is not SuspenseSegment boundary) return;
+        var holding = _holding ??= new List<SuspenseSegment>(1);
+        if (holding.Contains(boundary)) return;
+        holding.Add(boundary);
+        boundary.Wait();
+    }
+
+    /// <summary>The first load is over (landed, failed, cancelled or dropped): let the boundaries it held up go.</summary>
+    void LetGo()
+    {
+        if (_holding is not { Count: > 0 } holding) return;
+        for (int i = 0; i < holding.Count; i++) holding[i].Done();
+        holding.Clear();
     }
 
     /// <summary>The last value loaded (or the initial one), whatever the state: it never throws.</summary>
@@ -362,6 +385,7 @@ public sealed class Resource<T>
             _value.Set(value);
             _error.Set(null);
             _state.Set(ResourceState.Ready);
+            LetGo();
         }
     }
 
@@ -375,7 +399,11 @@ public sealed class Resource<T>
         _cancel = null;
         if (load is null)
         {
-            _state.Set(ResourceState.Unresolved);
+            using (Reactive.BatchScope())
+            {
+                _state.Set(ResourceState.Unresolved);
+                LetGo();
+            }
             return;
         }
         var cancel = _cancel = new CancellationTokenSource();
@@ -407,12 +435,14 @@ public sealed class Resource<T>
                 _error.Set(task.Exception!.InnerExceptions.Count == 1 ? task.Exception.InnerException : task.Exception);
                 _state.Set(ResourceState.Errored);
             }
+            LetGo();
         }
     }
 
     internal void Dispose()
     {
         _disposed = true;
+        LetGo();
         _cancel?.Cancel();
         _cancel?.Dispose();
         _cancel = null;

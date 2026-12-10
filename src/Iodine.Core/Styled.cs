@@ -134,6 +134,8 @@ public static class StyledExtensions
     public static T Rounded<T>(this T e, float r) where T : IStyled { e.StyleRef.CornerRadii = Corners.All(r); return e; }
     public static T RoundedFull<T>(this T e) where T : IStyled { e.StyleRef.CornerRadii = Corners.All(9999); return e; }
     public static T Shadow<T>(this T e, BoxShadow s) where T : IStyled { e.StyleRef.Shadow = s; return e; }
+    /// <summary>A line <paramref name="width"/> wide around the outside of the box, <paramref name="offset"/> away from its border.</summary>
+    public static T Outline<T>(this T e, float width, float offset, Rgba color) where T : IStyled { e.StyleRef.Outline = new(width, offset, color); return e; }
     public static T ShadowSm<T>(this T e) where T : IStyled { e.StyleRef.Shadow = new BoxShadow(Rgba.Black.WithAlpha(0.25f), new Point(0, 1), 3, 0); return e; }
     public static T ShadowMd<T>(this T e) where T : IStyled { e.StyleRef.Shadow = new BoxShadow(Rgba.Black.WithAlpha(0.35f), new Point(0, 4), 12, 0); return e; }
     public static T ShadowLg<T>(this T e) where T : IStyled { e.StyleRef.Shadow = new BoxShadow(Rgba.Black.WithAlpha(0.45f), new Point(0, 10), 30, 0); return e; }

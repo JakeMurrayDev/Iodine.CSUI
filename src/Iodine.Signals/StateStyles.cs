@@ -60,6 +60,7 @@ internal sealed class StateStyles
     public Style Base;
     public NodeStates On;
     public bool Queued;
+    public bool Probed;   // its focus variants looked at for an outline of its own (see Resolve)
     /// <summary>The theme provided where the node was built, or null for the app's.</summary>
     public Memo<Theme>? Theme;
     public readonly List<(NodeStates When, Action<StyleScope> Apply)> Variants = new(2);
@@ -69,6 +70,7 @@ internal sealed class StateStyles
         int at = Variants.Count;
         while (at > 0 && Rank(Variants[at - 1].When) > Rank(when)) at--;
         Variants.Insert(at, (when, apply));
+        Probed = false;
     }
 
     static int Rank(NodeStates s) => s == 0 ? 0 : 32 - BitOperations.LeadingZeroCount((uint)s);
@@ -197,10 +199,24 @@ internal sealed partial class UiStore
     void Resolve(int id, StateStyles ss)
     {
         var scope = _scope;
+        if (!ss.Probed)
+        {
+            // A focus style that draws an outline is the node's own focus ring: it holds no default one ready.
+            ss.Probed = true;
+            foreach (var (when, apply) in ss.Variants)
+            {
+                if ((when & (NodeStates.Focused | NodeStates.FocusVisible | NodeStates.FocusWithin)) == 0) continue;
+                scope.Begin(ss.Base, ss.Theme);
+                apply(scope);
+                if (scope.Value.Outline != ss.Base.Outline) { Ui[id].Flags |= UiFlags.NoFocusRing; break; }
+            }
+        }
         scope.Begin(ss.Base, ss.Theme);
         foreach (var (when, apply) in ss.Variants)
             if ((ss.On & when) == when) apply(scope);
         ref readonly var current = ref Tree.StyleOf(id);
+        // A transitioned property may have a new target, even one equal to what it shows now: it moves there.
+        TransitionStyleWritten(id);
         int change = Change(in current, in scope.Value);
         if (change == 0) return;
         bool reshape = change == 3 && current.ShapeKey != scope.Value.ShapeKey;
@@ -215,24 +231,28 @@ internal sealed partial class UiStore
     /// <summary>0: the same; 1: only the box's colours (restyled in place); 2: only what paint reads; 3: layout too.</summary>
     static int Change(in Style a, in Style b)
     {
-        if (a == b) return 0;
+        // Compared by their bytes, as the style table does: field by field, three comparisons cost more than the restyle.
+        if (Style.SameBytes(in a, in b)) return 0;
         var t = a;
         t.Background = b.Background;
         t.BackgroundGradient = b.BackgroundGradient;
         t.HoverBackground = b.HoverBackground;
         t.BorderColor = b.BorderColor;
-        if (t == b) return 1;
+        t.Outline = t.Outline with { Color = b.Outline.Color };
+        if (Style.SameBytes(in t, in b)) return 1;
+        t.Outline = b.Outline;
         t.CornerRadii = b.CornerRadii;
         t.Shadow = b.Shadow;
         t.Cursor = b.Cursor;
         t.TextColor = b.TextColor;
-        return t == b ? 2 : 3;
+        return Style.SameBytes(in t, in b) ? 2 : 3;
     }
 
     /// <summary>Work out every state-styled node again (its variants may read the theme, which changed).</summary>
     internal void RequeueStates()
     {
         foreach (var (id, ss) in _states) QueueState(id, ss);
+        RestyleRings();   // a ring that shows takes the new theme's focus colour
     }
 
     void FreeStates(int id, UiFlags f)

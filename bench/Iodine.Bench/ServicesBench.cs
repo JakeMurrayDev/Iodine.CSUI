@@ -89,6 +89,48 @@ static class ServicesBench
             window.Dispose();
         }
 
+        // ---- loading boundaries
+        {
+            var ready = Reactive.Root(_ => Resource(static _ => Task.FromResult("ok")));
+            var boundaries = Micro.Time(() =>
+            {
+                var w = SignalWindow.Mount(host, () =>
+                {
+                    var root = Div().SizeFull();
+                    for (int i = 0; i < 100; i++) root.Suspense(() => Div().H(4).Child(Text(() => ready.Value!)), static () => Text("loading"));
+                    return root;
+                });
+                w.Dispose();
+            }, 400, warmup: 20);
+            var plain = Micro.Time(() =>
+            {
+                var w = SignalWindow.Mount(host, () =>
+                {
+                    var root = Div().SizeFull();
+                    for (int i = 0; i < 100; i++) root.Child(Div().H(4).Child(Text(() => ready.Value!)));
+                    return root;
+                });
+                w.Dispose();
+            }, 400, warmup: 20);
+            Add("mount and close 100 loading boundaries around a row each, its data loaded", boundaries, $"{plain.Us:0} µs for the 100 rows alone");
+            Add("mount 100 loading boundaries waiting on one load, land it, draw, close", Micro.Time(() =>
+            {
+                var load = new TaskCompletionSource<string>();
+                var w = SignalWindow.Mount(host, () =>
+                {
+                    var r = Resource(_ => load.Task);
+                    var root = Div().SizeFull();
+                    for (int i = 0; i < 100; i++) root.Suspense(() => Div().H(4).Child(Text(() => r.Value ?? "")), static () => Text("loading"));
+                    return root;
+                });
+                w.Draw();
+                load.SetResult("ok");
+                d.RunDue();
+                w.Draw();
+                w.Dispose();
+            }, 400, warmup: 20), "each boundary swaps its fallback for its row");
+        }
+
         // ---- state styles
         foreach (bool layout in (ReadOnlySpan<bool>)[false, true])
         {
@@ -105,13 +147,13 @@ static class ServicesBench
                 return root;
             });
             window.Draw();
+            var spots = Spots(window);
             int k = 0;
             Add(layout ? "frame: the pointer moves to the next of 40 buttons, whose hover style pads it"
                        : "frame: the pointer moves to the next of 40 buttons with a hover style",
                 Micro.Time(() =>
                 {
-                    int b = k++ % 40;
-                    window.Dispatch(new MouseMoveEvent(new Point(12 + b % 8 * 84, 12 + b / 8 * 34)));
+                    window.Dispatch(new MouseMoveEvent(spots[k++ % 40]));
                     window.Draw();
                 }, 4000), layout ? "layout and repaint" : "two quads restyled, no repaint");
             window.Dispose();
@@ -124,13 +166,105 @@ static class ServicesBench
                 return root;
             });
             window.Draw();
+            var spots = Spots(window);
             int k = 0;
             Add("frame: the same, with HoverBg (decided at paint)", Micro.Time(() =>
             {
-                int b = k++ % 40;
-                window.Dispatch(new MouseMoveEvent(new Point(12 + b % 8 * 84, 12 + b / 8 * 34)));
+                window.Dispatch(new MouseMoveEvent(spots[k++ % 40]));
                 window.Draw();
             }, 4000), "for comparison");
+            window.Dispose();
+        }
+
+        // ---- transitions: colours that move over 120 ms, 16 ms a frame. Each design two ways: the built-in
+        // transition table, and a tween per button bound to its background (what an app would write by hand).
+        {
+            long frame = System.Diagnostics.Stopwatch.Frequency / 1000 * 16;
+            var length = TimeSpan.FromMilliseconds(120);
+            var on = UI.Signal(false);
+            Node Buttons(bool table, bool hover)
+            {
+                var root = Div().SizeFull().Flex().FlexWrap().Gap(4).P(8);
+                for (int i = 0; i < 40; i++)
+                {
+                    var b = Div().W(80).H(30).Child(Text("Button"));
+                    if (table)
+                    {
+                        if (hover) b.Bg(grey).Hover(s => s.Bg(blue));
+                        else b.Bg(() => on.Value ? blue : grey);
+                        b.Transition(StyleProps.Background, length);
+                    }
+                    else
+                    {
+                        var hovered = UI.Signal(false);
+                        var bg = hover ? UI.Tween(() => hovered.Value ? blue : grey, length) : UI.Tween(() => on.Value ? blue : grey, length);
+                        b.Bg(() => bg.Value);
+                        if (hover) b.OnHover(h => hovered.Value = h);
+                    }
+                    root.Child(b);
+                }
+                return root;
+            }
+            Add("mount and close 40 buttons with a hover colour that jumps", Micro.Time(() =>
+            {
+                var w = SignalWindow.Mount(host, () =>
+                {
+                    var root = Div().SizeFull().Flex().FlexWrap().Gap(4).P(8);
+                    for (int i = 0; i < 40; i++) root.Child(Div().W(80).H(30).Bg(grey).Hover(s => s.Bg(blue)).Child(Text("Button")));
+                    return root;
+                });
+                w.Draw();
+                w.Dispose();
+            }, 400, warmup: 20), "for comparison");
+            foreach (bool table in (ReadOnlySpan<bool>)[true, false])
+            {
+                string name = table ? "transition table" : "a tween per button";
+                Add($"mount and close 40 buttons whose hover colour moves: {name}", Micro.Time(() =>
+                {
+                    var w = SignalWindow.Mount(host, () => Buttons(table, hover: true));
+                    w.Draw();
+                    w.Dispose();
+                }, 400, warmup: 20), table ? "one table entry per button" : "a signal, a tween, an effect and a binding per button");
+
+                var window = SignalWindow.Mount(host, () => Buttons(table, hover: false));
+                window.Draw();
+                int k = 0;
+                Add($"frame: 40 colours moving together: {name}", Micro.Time(() =>
+                {
+                    d.UseManualTime(d.Now + frame);
+                    if (k++ % 8 == 0) on.Value = !on.Value;   // a new target every 128 ms: moving 7 frames of 8
+                    window.Draw();
+                }, 4000), table ? "restyled in place" : "40 bindings re-run, restyled in place");
+                window.Dispose();
+
+                window = SignalWindow.Mount(host, () => Buttons(table, hover: true));
+                window.Draw();
+                var spots = Spots(window);
+                k = 0;
+                Add($"frame: the pointer on each button for 4 frames: {name}", Micro.Time(() =>
+                {
+                    d.UseManualTime(d.Now + frame);
+                    if (k++ % 4 == 0) window.Dispatch(new MouseMoveEvent(spots[k / 4 % 40]));
+                    window.Draw();
+                }, 4000), table ? "the one left turns back as quickly as it came" : "the one left turns back over the whole time");
+                window.Dispose();
+            }
+        }
+
+        // ---- focus: Tab walks 40 focusable buttons, each showing a focus ring while focused from the keyboard
+        {
+            var window = SignalWindow.Mount(host, () =>
+            {
+                var root = Div().SizeFull().Flex().FlexWrap().Gap(4).P(8);
+                for (int i = 0; i < 40; i++) root.Child(Div().W(80).H(30).Bg(grey).Rounded(6).Focusable().Child(Text("Button")));
+                return root;
+            });
+            window.Draw();
+            Add("frame: Tab moves focus to the next of 40 buttons", Micro.Time(() =>
+            {
+                window.Dispatch(new KeyDownEvent(Key.Tab));
+                window.Draw();
+            }, 4000), "the rings restyled in place");
             window.Dispose();
         }
 
@@ -281,5 +415,13 @@ static class ServicesBench
         Console.WriteLine($"Wrote {Path.Combine(o.OutDir, "services.md")}");
 
         void Add(string name, (double Us, long Bytes) t, string note = "") => rows.Add((name, t.Us, t.Bytes, note));
+
+        // A point inside each of the root's children, wherever layout put them (wrapped lines stretch to the height).
+        static Point[] Spots(SignalWindow w)
+        {
+            var spots = new List<Point>();
+            foreach (var c in w.Root.ChildNodes) spots.Add(c.WindowPosition + new Point(10, 10));
+            return [.. spots];
+        }
     }
 }

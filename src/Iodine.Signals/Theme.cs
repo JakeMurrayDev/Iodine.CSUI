@@ -249,4 +249,14 @@ public static partial class NodeExtensions
         scope.Value.BorderColor = token(scope.Theme);
         return scope;
     }
+
+    /// <summary>
+    /// In a state style, an outline in a colour from the node's theme: <c>.FocusVisible(s => s.Outline(3, 1, t => t.Focus))</c>
+    /// draws a focus ring of the node's own in place of the default one.
+    /// </summary>
+    public static StyleScope Outline(this StyleScope scope, float width, float offset, Func<Theme, Rgba> token)
+    {
+        scope.Value.Outline = new Outline(width, offset, token(scope.Theme));
+        return scope;
+    }
 }

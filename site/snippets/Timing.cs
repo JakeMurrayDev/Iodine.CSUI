@@ -132,6 +132,27 @@ static class Animation
         #endregion
     }
 
+    static void Steps()
+    {
+        #region steps
+        var frame = Animated(0f);
+        frame.AnimateTo(8, TimeSpan.FromMilliseconds(800), Easing.Steps(8));   // 8 frames, 100 ms each
+        var tick = Easing.Steps(4, StepPosition.JumpStart);                     // steps(4, jump-start)
+        #endregion
+    }
+
+    static Node TransitionButton(string label)
+    {
+        #region transition
+        return Div().P(8).Rounded(6).Bg(t => t.Surface).Child(Text(label))
+            .Hover(s => s.Bg(t => t.SurfaceRaised).P(10))
+            .Active(s => s.Bg(t => t.Border))
+            .Transition(StyleProps.Colors, 120)                                   // ms, on CSS's ease
+            .Transition(StyleProps.Padding, TimeSpan.FromMilliseconds(200), Easing.EaseOut,
+                delay: TimeSpan.FromMilliseconds(50));                            // grows after a pause
+        #endregion
+    }
+
     static Node Spinner()
     {
         #region every-frame
@@ -172,6 +193,23 @@ static class Resources
             Text("Reload").OnClick(_ => user.Refetch()));
         #endregion
     }
+
+    static Node ProfilePane(Signal<string?> userId)
+    {
+        #region suspense
+        var user = Resource(() => userId.Value, (id, cancel) => LoadUser(id, cancel));
+
+        return Div().ErrorBoundary(
+            () => Div().Suspense(
+                () => Div().Gap(4).Children(
+                    Text(() => user.Value?.Name ?? "No one selected"),   // holds up the boundary
+                    Text(() => user.State == ResourceState.Refreshing ? "Updating…" : "")),
+                () => Spinner()),
+            (error, retry) => Text("Could not load: " + error.Message).OnClick(_ => retry()));
+        #endregion
+    }
+
+    static Node Spinner() => Text("Loading…");
 
     static void Optimistic(Resource<User> user)
     {

@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Iodine.Typography;
 
 namespace Iodine;
@@ -41,6 +43,17 @@ public readonly record struct Length(LengthKind Kind, float Value)
 public enum LengthKind : byte { Auto, Px, Percent }
 
 public readonly record struct BoxShadow(Rgba Color, Point Offset, float Blur, float Spread);
+
+/// <summary>
+/// A line drawn around the outside of a box, <paramref name="Offset"/> away from its border (inside it, if
+/// negative), following its rounded corners. It takes no room in layout and is drawn over what the box holds,
+/// clipped only by what clips the box. A focus ring is one.
+/// </summary>
+public readonly record struct Outline(float Width, float Offset, Rgba Color)
+{
+    /// <summary>Whether there is no outline: a width of 0 or less.</summary>
+    public bool IsNone => Width <= 0;
+}
 
 /// <summary>
 /// Everything an element can say about how it is laid out and painted. One flat struct shared
@@ -91,6 +104,8 @@ public record struct Style
     public Edges BorderWidths;
     public Corners CornerRadii;
     public BoxShadow? Shadow { readonly get => _shadow.Value; set => _shadow.Value = value; }
+    /// <summary>A line around the outside of the box (none by default); on a focusable node, it replaces the focus ring.</summary>
+    public Outline Outline;
     /// <summary>The pointer's shape over the box and what it holds, unless something inside sets its own (or is a text field).</summary>
     public CursorStyle Cursor;
 
@@ -149,6 +164,14 @@ public record struct Style
     }
 
     public static Style Default => new();
+
+    /// <summary>
+    /// Whether two styles hold the same bytes: how the style table tells styles apart, and much quicker than
+    /// comparing field by field. (Equal values in other bytes, 0 and -0 say, count as different.)
+    /// </summary>
+    internal static bool SameBytes(in Style a, in Style b) =>
+        MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.AsRef(in a), 1))
+            .SequenceEqual(MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.AsRef(in b), 1)));
 
     public readonly bool ClipsContent => OverflowX != Overflow.Visible || OverflowY != Overflow.Visible;
     public readonly bool HasPaint => !Background.IsTransparent || !BackgroundGradient.IsNone || HoverBackground.HasValue || (!BorderWidths.IsZero && !BorderColor.IsTransparent) || Shadow.HasValue;

@@ -109,7 +109,7 @@ public sealed partial class SignalWindow : IDisposable
     /// <summary>Whether <see cref="Draw"/> has anything to do: something changed, the caret blinks, or something animates.</summary>
     public bool IsDirty => Changed || Animator.Current.HasActive;
 
-    bool Changed => NeedsLayout || NeedsRepaint || _host.LogicalSize != _lastViewport || _host.ScaleFactor != _lastScale || _store.HasRestyles(_root.Id) || BlinkDue || BarsDue || AtlasStale || _store.StatesQueued || _hoverStale || AnimationDue;
+    bool Changed => NeedsLayout || NeedsRepaint || _host.LogicalSize != _lastViewport || _host.ScaleFactor != _lastScale || _store.HasRestyles(_root.Id) || BlinkDue || BarsDue || AtlasStale || _store.StatesQueued || _hoverStale || AnimationDue || _scrollRequests.Count > 0;
 
     // The atlas generation the kept scene's glyph and path sprites come from. Once the atlas is emptied (to
     // make room, by this window or another sharing the text system), the scene must be painted again.
@@ -201,6 +201,10 @@ public sealed partial class SignalWindow : IDisposable
         // Nodes whose states or base style changed get their style now, so layout and paint see it.
         if (_store.StatesQueued) _store.ResolveStates();
         _store.FlushTextWrites();
+        // A transitioned property given a new value shows where it was, and starts moving from there; then all
+        // that run move to now (after, so a move never writes over a value just given).
+        if (_store.TransitionsQueued && _store.StartTransitions(_dispatcher.Now)) _windowHost?.RequestFrame();
+        if (_store.TransitionsRunning > 0) _store.TickTransitions(_dispatcher.Now);
         if (!Changed) return false;
         var tree = _store.Tree;
         _store.Text = _host.Text;
@@ -241,6 +245,7 @@ public sealed partial class SignalWindow : IDisposable
                     // Hover restyled a node with state styles: one that moves things is laid out now.
                     _store.ResolveStates();
                     _store.FlushTextWrites();
+                    if (_store.TransitionsQueued && _store.StartTransitions(_dispatcher.Now)) _windowHost?.RequestFrame();
                     if (NeedsLayout) FlexLayout.Compute(tree, _root.Id, vp);
                 }
                 repaint = NeedsRepaint || NeedsLayout;
@@ -363,6 +368,17 @@ public sealed partial class SignalWindow : IDisposable
                 _scene.RestyleQuad(ui.Quad, q);
             }
             else if (ui.Quad == Painter.NoQuad && Painter.HasQuad(st, background, hovered)) return false;
+            if (UiStore.HasOutline(ui.Flags, in st))
+            {
+                var o = _store.OutlineOf(id, ui.Flags, in st);
+                if (ui.Outline > 0)
+                {
+                    var q = _scene.Quad(ui.Outline - 1);
+                    Painter.FillOutline(ref q, o, st.CornerRadii, scale);
+                    _scene.RestyleQuad(ui.Outline - 1, q);
+                }
+                else if (ui.Outline == 0 && !o.Color.IsTransparent) return false;   // none drawn: repaint to draw it
+            }
             if ((ui.Flags & UiFlags.Text) != 0) _store.RecolorText(id, _scene);
         }
         return true;
@@ -458,9 +474,25 @@ public sealed partial class SignalWindow : IDisposable
 
     void PaintBox(int id, in Style st, in LayoutBox box, Bounds b, Bounds mask, TextStyle ts, float scale)
     {
+        PaintBoxAndContent(id, in st, in box, b, mask, ts, scale);
+        // Its outline or focus ring, over what it holds and outside its own clip.
+        if (UiStore.HasOutline(_store.Ui[id].Flags, in st)) PaintOutline(id, in st, b, mask, scale);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    void PaintOutline(int id, in Style st, Bounds b, Bounds mask, float scale)
+    {
+        ref var ui = ref _store.Ui[id];
+        int q = Painter.PaintOutline(_scene, _store.OutlineOf(id, ui.Flags, in st), st.CornerRadii, b, mask, scale);
+        ui.Outline = q >= 0 ? q + 1 : -1;
+    }
+
+    void PaintBoxAndContent(int id, in Style st, in LayoutBox box, Bounds b, Bounds mask, TextStyle ts, float scale)
+    {
         var tree = _store.Tree;
         ref var ui = ref _store.Ui[id];
         ui.PaintStamp = _stamp;
+        ui.Outline = 0;
         // An interactive node leaves a hitbox, and hover follows it (like GPUI's hit test after prepaint).
         bool hovered = false;
         if (!_noHits && _store.IsInteractive(id, in st))
@@ -1287,7 +1319,11 @@ public sealed partial class SignalWindow : IDisposable
         if (n == old)
         {
             _focused = n;
-            if (n.IsAlive) _store.SetState(n.Id, NodeStates.FocusVisible, visible);
+            if (n.IsAlive)
+            {
+                _store.SetState(n.Id, NodeStates.FocusVisible, visible);
+                _store.ShowRing(n.Id, visible);
+            }
             return;
         }
         _focused = n;
@@ -1315,6 +1351,7 @@ public sealed partial class SignalWindow : IDisposable
     {
         _store.SetState(n.Id, NodeStates.Focused, on);
         _store.SetState(n.Id, NodeStates.FocusVisible, on && visible);
+        _store.ShowRing(n.Id, on && visible);
         var tree = _store.Tree;
         for (int a = n.Id; a != 0; a = a == _root.Id ? 0 : tree.Parent(a)) _store.SetState(a, NodeStates.FocusWithin, on);
     }

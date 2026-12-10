@@ -56,6 +56,10 @@
 
 <snippet name="easing"/>
 
+<p><code>Easing.Steps</code> is CSS's <code>steps()</code>: the value holds still for equal shares of the time and jumps between them, at the end of each share by default, or at the start, both or neither as <code>StepPosition</code> says. <code>StepStart</code> and <code>StepEnd</code> are the one-step cases.</p>
+
+<snippet name="steps"/>
+
 <p><code>SpringOptions</code> sets stiffness, damping and mass, with presets <code>Default</code>, <code>Gentle</code>, <code>Wobbly</code> and <code>Stiff</code>. A spring is stepped at most 1/240 s at a time and never leaps after a stall.</p>
 
 <h3>Frames</h3>
@@ -69,7 +73,26 @@
 <p>Frame callbacks are per thread, not per window: one keeps every window on its thread drawing.</p>
 
 <div class="note">
-  <p>There are no declarative transitions on style properties yet; an animated value bound by hand, as above, is how a property eases. Animations read the time a frame starts, not when it will reach the display, so uneven frames can show up to a frame of jitter.</p>
+  <p>Animations read the time a frame starts, not when it will reach the display, so uneven frames can show up to a frame of jitter.</p>
+</div>
+
+<h2 id="transitions">Transitions</h2>
+
+<p>A transition makes a node's style properties move to a new value instead of jumping, whatever gives the value: a state style, a binding, a theme switch or a setter. List the properties and a duration, and optionally an easing (CSS's <code>ease</code> otherwise) and a delay:</p>
+
+<snippet name="transition"/>
+
+<ul>
+  <li><strong>Properties.</strong> Colours (<code>Background</code>, <code>BorderColor</code> and <code>TextColor</code>, or <code>Colors</code> for the three), <code>Opacity</code>, <code>Transform</code>, <code>CornerRadii</code>, <code>Shadow</code> and <code>BorderWidths</code> move without laying anything out. <code>Width</code>, <code>Height</code>, <code>Padding</code>, <code>Margin</code> and <code>Gap</code> lay the window out each frame. A property given two timings takes the last.</li>
+  <li><strong>From what shows.</strong> A new value mid-way starts from where the property is. Going back before it arrives takes as long as it has come, as in CSS, so a pointer that only crosses a button gets a quick fade back. Nothing moves before the node is first drawn.</li>
+  <li><strong>How things move.</strong> Colours move with premultiplied alpha. A transform moves taken apart into translation, scale, turn and skew, so a card turning keeps its size half way, and a turn goes the short way round. A size moves between two lengths of one kind, pixels or percent; auto, or a change of kind, jumps, as do auto margins and a text colour inherited at either end.</li>
+  <li><strong>What the app reads.</strong> A node's style holds where a property is going, not where it is: reading the background mid-way gives the target.</li>
+</ul>
+
+<p>Colours, opacity and turns reach the screen the way a colour animation does: rectangles and layers rewritten in place, with nothing painted again. The transitions of every node on a thread are kept in one table and moved once a frame, after state styles are worked out, so forty buttons fading together cost 1.4 µs a frame and allocate nothing.</p>
+
+<div class="note">
+  <p>A transition moves between matrices, so a full turn is the same as none: spin with an animated value or <code>EveryFrame</code>, as above.</p>
 </div>
 
 <h2>Resources</h2>
@@ -91,4 +114,19 @@
 
 <snippet name="resource-mutate"/>
 
-<p>There is no boundary that waits for several resources at once; read <code>Loading</code> or <code>State</code> where it matters. An exception in a loader becomes the resource's <code>Error</code>, and reaches a boundary only through <code>Value</code>.</p>
+<p>An exception in a loader becomes the resource's <code>Error</code>, and reaches a boundary only through <code>Value</code>.</p>
+
+<h3 id="loading-boundaries">Loading boundaries</h3>
+
+<p><code>Suspense</code> shows a fallback until every resource its content reads has loaded for the first time:</p>
+
+<snippet name="suspense"/>
+
+<ul>
+  <li><strong>What holds it up.</strong> Reading a resource's <code>Value</code> while it is <code>Pending</code> holds up the nearest boundary above, until that load lands, fails or is replaced by <code>Mutate</code>. Reads in the fallback hold up the next boundary out, not their own.</li>
+  <li><strong>The content keeps running.</strong> It is built at once and kept, out of the tree, while it waits: its bindings run and its loads go on, so it shows the moment the last one lands. Out of the tree it takes no layout, paint, clicks or <kbd>Tab</kbd> stops.</li>
+  <li><strong>Refreshing</strong> keeps the content: a later load with a value in hand brings no spinner back. Read <code>Loading</code> or <code>State</code> to show it some other way.</li>
+  <li><strong>No source yet</strong> (<code>Unresolved</code>) holds nothing up, since nothing is loading: a pane with nothing selected shows its content, not a spinner for ever.</li>
+  <li><strong>A failed load</strong> lets the content show, and its <code>Value</code> throws, so an error boundary around the loading boundary shows the error in place of the spinner.</li>
+  <li><strong>Later reads.</strong> Something built inside later, a <code>Show</code> branch or a list row, that reads a resource still on its first load brings the fallback back until it lands.</li>
+</ul>

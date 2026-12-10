@@ -35,7 +35,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         "draw gif kept", "draw gif streamed",
         "layout virtual", "layout virtual heights", "layout grid", "layout wrap",
         "services hover styles", "services actions", "services drag", "services theme",
-        "services activate", "services provided theme",
+        "services activate", "services provided theme", "services transitions", "services focus ring",
     ];
 
     [Theory, MemberData(nameof(SteadyFrames))]
@@ -198,6 +198,55 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 return i =>
                 {
                     var p = new Point(12 + i * 13 % 700, 12 + i / 50 % 3 * 34);
+                    window.Dispatch(new MouseMoveEvent(p));
+                    if (i % 20 == 0) window.Dispatch(new MouseDownEvent(p, MouseButton.Left));
+                    if (i % 20 == 5) window.Dispatch(new MouseUpEvent(p, MouseButton.Left));
+                    window.Draw();
+                };
+            }
+            case "services focus ring":
+            {
+                // Tab walks forty focusable buttons, each showing its focus ring (restyled in place), every frame.
+                var window = SignalWindow.Mount(host, () =>
+                {
+                    var root = U().SizeFull().Flex().FlexWrap().Gap(4).P(8);
+                    for (int i = 0; i < 40; i++) root.Child(U().W(80).H(30).Bg(Rgba.Hex(0x333333)).Rounded(6).Focusable().Child(Iodine.Signals.UI.Text("Button")));
+                    return root;
+                });
+                app = window;
+                window.Draw();
+                return i =>
+                {
+                    window.Dispatch(new KeyDownEvent(Key.Tab, i % 7 == 6 ? Modifiers.Shift : Modifiers.None));   // now and then back a step
+                    window.Draw();
+                };
+            }
+            case "services transitions":
+            {
+                // The pointer sweeping forty buttons whose background, border and text colours move on hover and
+                // press (time moves 16 ms a frame): transitions start, turn back half way and settle, every frame.
+                var d = Dispatcher.Current;
+                d.UseManualTime(System.Diagnostics.Stopwatch.GetTimestamp());
+                var window = SignalWindow.Mount(host, () =>
+                {
+                    var root = U().SizeFull().Flex().FlexWrap().Gap(4).P(8);
+                    for (int i = 0; i < 40; i++)
+                        root.Child(U().W(80).H(30).Bg(Rgba.Hex(0x333333)).Border(1).BorderColor(Rgba.Hex(0x444444))
+                            .Hover(static s => s.Bg(Rgba.Hex(0x4C8DFF)).BorderColor(Rgba.Hex(0x7AA7FF)))
+                            .Active(static s => s.Bg(Rgba.Hex(0x2752C4)))
+                            .Transition(StyleProps.Colors, 120)
+                            .Child(Iodine.Signals.UI.Text("Button")));
+                    return root;
+                });
+                app = new Timed(window, d);
+                window.Draw();
+                var spots = new List<Point>();
+                foreach (var c in window.Root.ChildNodes) spots.Add(c.WindowPosition + new Point(10, 10));
+                long step = System.Diagnostics.Stopwatch.Frequency / 1000 * 16;
+                return i =>
+                {
+                    d.UseManualTime(d.Now + step);
+                    var p = spots[i * 7 % spots.Count];   // on a button every frame, a different one each time
                     window.Dispatch(new MouseMoveEvent(p));
                     if (i % 20 == 0) window.Dispatch(new MouseDownEvent(p, MouseButton.Left));
                     if (i % 20 == 5) window.Dispatch(new MouseUpEvent(p, MouseButton.Left));

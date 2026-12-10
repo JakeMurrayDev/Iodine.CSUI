@@ -182,7 +182,7 @@
 <ul>
   <li><code>Hover</code> holds while the pointer is over the node and nothing drawn above it.</li>
   <li><code>Active</code> holds while the node is pressed, until the button is let go anywhere, and while <kbd>Space</kbd> is held on it with focus.</li>
-  <li><code>Focused</code> holds while the node has focus; <code>FocusVisible</code> only when the focus came from the keyboard (or the node is a text field), which is where a focus ring belongs.</li>
+  <li><code>Focused</code> holds while the node has focus; <code>FocusVisible</code> only when the focus came from the keyboard (or the node is a text field), which is when a <a href="#focus-rings">focus ring</a> shows.</li>
   <li><code>FocusWithin</code> holds while the node or anything inside it has focus.</li>
   <li><code>DragOver</code> holds while something the node would accept is dragged over it.</li>
   <li><code>Disabled</code> takes a condition. A disabled node and everything in it take no pointer, key or drop events, lose focus, and are skipped by <kbd>Tab</kbd>.</li>
@@ -200,7 +200,19 @@
   <p>A state's style function is not a binding. It runs when the node's style is worked out, so a signal it reads does not restyle the node by itself; bind the condition instead, as <code>Disabled(() => …)</code> does. Theme tokens are the exception: a theme switch works every state style out again. Read them through the scope, as above: <code>s.Bg(t => t.Border)</code> takes the node's own theme, a provided one included.</p>
 </div>
 
-<p>A state style that changes only box colours restyles in place, like a bound background. One that changes padding, size or border width lays the window out again. State styles set style properties only, not opacity or transforms. There is no built-in focus ring: draw one with <code>FocusVisible</code>.</p>
+<p>A state style that changes only box colours restyles in place, like a bound background. One that changes padding, size or border width lays the window out again. State styles set style properties only, not opacity or transforms. To ease between a state's style and the node's own, give the node a <a href="animation.html#transitions">transition</a>.</p>
+
+<h2 id="focus-rings">Focus rings<a class="anchor" href="#focus-rings"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>A focusable node draws a ring while focus on it is visible: 2 px wide, 2 px outside its box, its corners following the box's, in the theme's <code>Focus</code> colour (the theme provided to its part of the tree, or the app's). Focus from a click shows none, and text fields show focus with their border instead.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="f">Div</span>().<span class="f">P</span>(<span class="n">8</span>).<span class="f">Rounded</span>(<span class="n">6</span>).<span class="f">Focusable</span>();                    <span class="c">// a ring when focused by keyboard</span>
+<span class="f">Div</span>().<span class="f">P</span>(<span class="n">8</span>).<span class="f">Rounded</span>(<span class="n">6</span>).<span class="f">Focusable</span>().<span class="f">FocusRing</span>(<span class="k">false</span>);   <span class="c">// none: focus shows otherwise</span>
+<span class="f">Div</span>().<span class="f">P</span>(<span class="n">8</span>).<span class="f">Rounded</span>(<span class="n">6</span>).<span class="f">Focusable</span>()
+    .<span class="f">FocusVisible</span>(s =&gt; s.<span class="f">Outline</span>(<span class="n">3</span>, <span class="n">1</span>, t =&gt; t.<span class="m">Accent</span>));   <span class="c">// its own ring</span>
+<span class="f">Div</span>().<span class="f">P</span>(<span class="n">8</span>).<span class="f">Outline</span>(<span class="n">1</span>, <span class="n">4</span>, <span class="t">Rgba</span>.<span class="f">Hex</span>(<span class="n">0x3D8BFD</span>));         <span class="c">// any box; takes no room</span></code></pre></div>
+
+<p>An outline is a style of its own and works on any box. As in CSS, it takes no room in layout, draws over the node's children, and is clipped by the node's ancestors but not by the node itself. A ring's rectangle stays in the scene, clear, while it is not shown, so <kbd>Tab</kbd> rewrites two rectangles and paints nothing.</p>
     </article>
     <nav class="pager" aria-label="Previous and next page">
       <a class="prev" href="signals.html" rel="prev"><span class="pager-label">Previous</span><span class="pager-title">Signals</span></a>
@@ -223,6 +235,7 @@
       <li><a href="#events">Events</a></li>
       <li><a href="#components-are-functions">Components are functions</a></li>
       <li><a href="#state-styles">State styles</a></li>
+      <li><a href="#focus-rings">Focus rings</a></li>
       </ul>
     </nav>
   </aside>

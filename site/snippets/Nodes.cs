@@ -129,6 +129,18 @@ static class Elements
     #endregion
 
     public static Node UseStyled() => StyledButton("Save", () => { }, () => false);
+
+    static Node Rings()
+    {
+        #region focus-ring
+        Div().P(8).Rounded(6).Focusable();                    // a ring when focused by keyboard
+        Div().P(8).Rounded(6).Focusable().FocusRing(false);   // none: focus shows otherwise
+        Div().P(8).Rounded(6).Focusable()
+            .FocusVisible(s => s.Outline(3, 1, t => t.Accent));   // its own ring
+        Div().P(8).Outline(1, 4, Rgba.Hex(0x3D8BFD));         // any box; takes no room
+        #endregion
+        return Div();
+    }
 }
 
 static class States

@@ -483,7 +483,7 @@ public sealed partial class SignalWindow
     internal void RequestScrollIntoView(Node n, ScrollAlign align, bool animate)
     {
         _scrollRequests.Add((n, align, animate));
-        _store.InvalidatePaint(_root.Id);
+        _windowHost?.RequestFrame();   // worked out after layout; a repaint only if something scrolls
     }
 
     /// <summary>Scroll each view around each requested node so the node shows. Runs after layout. Returns whether anything moved.</summary>

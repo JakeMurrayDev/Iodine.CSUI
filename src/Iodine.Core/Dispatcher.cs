@@ -321,12 +321,46 @@ public readonly struct TimerHandle : IEquatable<TimerHandle>
     public static bool operator !=(TimerHandle a, TimerHandle b) => !a.Equals(b);
 }
 
+/// <summary>Where a <see cref="Easing.Steps"/> easing jumps: CSS's <c>jump-end</c>, <c>jump-start</c>, <c>jump-none</c> and <c>jump-both</c>.</summary>
+public enum StepPosition : byte
+{
+    /// <summary>Holds each step for its whole interval, jumping at its end: the last step is reached only at the end.</summary>
+    JumpEnd,
+    /// <summary>Jumps at the start of each interval: the first step shows at once.</summary>
+    JumpStart,
+    /// <summary>Starts at 0 and ends at 1, with no jump at either end (needs two steps or more).</summary>
+    JumpNone,
+    /// <summary>Jumps at both ends, so neither 0 nor 1 is held except at the very start and end.</summary>
+    JumpBoth,
+}
+
 /// <summary>
-/// A timing curve: CSS's <c>cubic-bezier(x1, y1, x2, y2)</c>, from (0, 0) to (1, 1). The x control points
-/// stay within 0–1; y may go outside it to overshoot.
+/// A timing curve: CSS's <c>cubic-bezier(x1, y1, x2, y2)</c>, from (0, 0) to (1, 1), or its <c>steps(n, position)</c>
+/// (<see cref="Steps"/>). The x control points stay within 0–1; y may go outside it to overshoot.
 /// </summary>
 public readonly record struct Easing(float X1, float Y1, float X2, float Y2)
 {
+    /// <summary>The steps it jumps in, for a <see cref="Steps"/> easing; 0 for a curve.</summary>
+    public int StepCount { get; private init; }
+    /// <summary>Where a <see cref="Steps"/> easing jumps.</summary>
+    public StepPosition StepPosition { get; private init; }
+
+    /// <summary>
+    /// Jump between <paramref name="count"/> + 1 levels (fewer or more as <paramref name="position"/> says)
+    /// instead of moving smoothly: CSS's <c>steps(count, position)</c>.
+    /// </summary>
+    public static Easing Steps(int count, StepPosition position = StepPosition.JumpEnd)
+    {
+        if (count < (position == StepPosition.JumpNone ? 2 : 1))
+            throw new ArgumentOutOfRangeException(nameof(count), "steps() needs at least one step, and two with JumpNone.");
+        return new Easing(0, 0, 1, 1) { StepCount = count, StepPosition = position };
+    }
+
+    /// <summary>CSS's <c>step-start</c>: the end value at once.</summary>
+    public static readonly Easing StepStart = Steps(1, StepPosition.JumpStart);
+    /// <summary>CSS's <c>step-end</c>: the start value until the end.</summary>
+    public static readonly Easing StepEnd = Steps(1, StepPosition.JumpEnd);
+
     public static readonly Easing Linear = new(0, 0, 1, 1);
     /// <summary>CSS's default: a quick start that settles gently.</summary>
     public static readonly Easing Ease = new(0.25f, 0.1f, 0.25f, 1);
@@ -337,6 +371,7 @@ public readonly record struct Easing(float X1, float Y1, float X2, float Y2)
     /// <summary>The curve's progress at time <paramref name="t"/> (0–1).</summary>
     public float Evaluate(float t)
     {
+        if (StepCount > 0) return Step(Math.Clamp(t, 0, 1));
         if (t <= 0) return 0;
         if (t >= 1) return 1;
         if (X1 == Y1 && X2 == Y2) return t;   // a straight line
@@ -360,6 +395,22 @@ public readonly record struct Easing(float X1, float Y1, float X2, float Y2)
             s = (lo + hi) / 2;
         }
         return Bezier(s, Y1, Y2);
+    }
+
+    /// <summary>CSS's step easing function, for input progress 0–1.</summary>
+    float Step(float t)
+    {
+        int n = StepCount;
+        int step = (int)MathF.Floor(t * n);
+        if (StepPosition is StepPosition.JumpStart or StepPosition.JumpBoth) step++;
+        int jumps = StepPosition switch
+        {
+            StepPosition.JumpNone => n - 1,
+            StepPosition.JumpBoth => n + 1,
+            _ => n,
+        };
+        if (step > jumps) step = jumps;   // t = 1 lands on the last level, whatever the position
+        return step / (float)jumps;
     }
 
     // One coordinate of the curve with end points 0 and 1: 3(1-s)²s·p1 + 3(1-s)s²·p2 + s³.
