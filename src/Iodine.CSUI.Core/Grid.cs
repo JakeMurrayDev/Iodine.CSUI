@@ -578,7 +578,7 @@ public static class GridLayout
         for (int c = nodes[id].FirstChild; c != 0; c = nodes[c].NextSibling)
         {
             ref readonly var cs = ref t.StyleOf(c);
-            if (cs.Hidden || cs.Position == Position.Absolute) continue;
+            if (cs.Hidden || cs.Position != Position.Relative) continue;
             n++;
             if (IsSubgrid(t, c, cs) != 0) n += CountItems(t, c);
         }
@@ -603,7 +603,7 @@ public static class GridLayout
         for (int c = nodes[container].FirstChild; c != 0; c = nodes[c].NextSibling)
         {
             ref readonly var cs = ref t.StyleOf(c);
-            if (cs.Hidden || cs.Position == Position.Absolute) continue;
+            if (cs.Hidden || cs.Position != Position.Relative) continue;
             ref var it = ref items[ni++];
             it.Node = c;
             Resolve(cs.GridColumn, colNames, areas.ColumnLines, out it.Col, out it.ColSpan);

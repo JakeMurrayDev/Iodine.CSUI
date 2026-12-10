@@ -363,6 +363,76 @@ static class ComponentsBench
 
         TestWindow.Run(() =>
         {
+            var frame = TimeSpan.FromSeconds(1.0 / 60);
+            var tip = new Tooltip();
+            var built = new Tooltip();
+            var pop = new Popover();
+            var fresh = new Popover();
+            Node trigger = default, other = default, button = default, freshButton = default, view = default;
+            using var w = new TestWindow(() => Div().SizeFull().P(200).FlexRow().Gap(40).ItemsStart().Children(
+                trigger = tip.Trigger(Div().W(80).H(30).Label("Save")),
+                tip.Portal(() => tip.Positioner(Div(), new() { SideOffset = 4 }).Child(tip.Popup(Div().W(120).H(40)
+                    .Child(Text("Save the file")))), keepMounted: true),
+                other = built.Trigger(Div().W(80).H(30).Label("Open")),
+                built.Portal(() => built.Positioner(Div()).Child(built.Popup(Div().W(120).H(40).Child(Text("Open a file"))))),
+                view = Div().W(200).H(300).OverflowYScroll().Child(Div().H(1000).Pt(100).Children(
+                    button = pop.Trigger(Div().W(80).H(30).Label("Share")),
+                    pop.Portal(() => pop.Positioner(Div()).Child(pop.Popup(Div().W(150).H(60).Children(
+                        pop.Title(Text("Share")), Div().W(40).H(20).Label("Copy").OnClick(_ => { })))), keepMounted: true))),
+                freshButton = fresh.Trigger(Div().W(80).H(30).Label("More")),
+                fresh.Portal(() => fresh.Positioner(Div()).Child(fresh.Popup(Div().W(150).H(60).Children(
+                    fresh.Title(Text("More")), Div().W(40).H(20).Label("Copy").OnClick(_ => { })))))));
+            var c = ((Target)trigger).Point;
+            float top = trigger.WindowPosition.Y;
+            int k = 0;
+
+            Action rest = () => w.Hover(new Point(c.X + (k++ % 2) * 4, c.Y));
+            WarmFor(rest, TimeSpan.FromSeconds(1));
+            Add("the pointer moves on a tooltip's trigger", Micro.Time(rest, 4000),
+                "the window pointer handler, the rest timer started again, frame");
+            w.Hover(new Point(5, 5));
+
+            Action show = () => { tip.Show(trigger); w.Advance(frame); tip.Hide(); w.Advance(frame); };
+            WarmFor(show, TimeSpan.FromSeconds(1));
+            Add("a tooltip shown and hidden (kept mounted)", Micro.Time(show, 1000),
+                "placed beside its trigger, states, frames; two frames");
+            Action build = () => { built.Show(other); w.Advance(frame); built.Hide(); w.Advance(frame); w.Advance(frame); };
+            WarmFor(build, TimeSpan.FromSeconds(2));
+            Add("a tooltip built on show, removed once hidden", Micro.Time(build, 400, warmup: 20),
+                "its positioner, popup and text built, placed, removed; three frames", budget: 2_500);
+
+            w.Hover(c).Advance(TimeSpan.FromMilliseconds(650));
+            w.Hover(new Point(c.X, top - 2));
+            Action corridor = () =>
+            {
+                w.Hover(new Point(c.X + (k++ % 2) * 6, top - 2 - (k % 3) * 4));
+                if (!tip.Open) throw new InvalidOperationException("the tooltip closed in its corridor");
+            };
+            WarmFor(corridor, TimeSpan.FromSeconds(1));
+            Add("the pointer crosses the corridor to an open tooltip", Micro.Time(corridor, 4000),
+                "the safe polygon tested, the intent timer started again, frame");
+            w.Hover(new Point(5, 5)).Advance(TimeSpan.FromMilliseconds(100));
+
+            Action press = () => { w.Click(button); w.Key(Key.Escape); };
+            WarmFor(press, TimeSpan.FromSeconds(1));
+            Add("a popover pressed open, then closed with Escape (kept mounted)", Micro.Time(press, 2000),
+                "placed, focus moved in and back, Instant on close, frames; two frames");
+
+            w.Click(button);
+            Action wheel = () => w.Wheel(view, k++ % 2 == 0 ? 30 : -30);
+            WarmFor(wheel, TimeSpan.FromSeconds(1));
+            Add("a view scrolls under the open popover it holds", Micro.Time(wheel, 4000),
+                "the trigger's window bounds watched: placed again before paint, frame");
+            w.Key(Key.Escape).Advance(TimeSpan.FromMilliseconds(100));
+
+            Action freshPress = () => { w.Click(freshButton); w.Key(Key.Escape); w.Advance(frame); w.Advance(frame); };
+            WarmFor(freshPress, TimeSpan.FromSeconds(2));
+            Add("a popover built on open, removed once closed", Micro.Time(freshPress, 400, warmup: 20),
+                "its positioner, popup, title and button built, focus in and back; four frames", budget: 3_000);
+        });
+
+        TestWindow.Run(() =>
+        {
             var labels = Enumerable.Range(0, 1000).Select(i => ((char)('a' + i % 26)).ToString() + "item " + i).ToArray();
             int current = 0;
             var t = new Typeahead(() => labels.Length, k => labels[k]) { Current = () => current, Matched = k => current = k };

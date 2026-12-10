@@ -139,8 +139,30 @@ internal sealed partial class UiStore
         AccessRef(label);
         (_labelledBy ??= new())[node.Id] = label;
         (_labelFor ??= new())[label.Id] = node;
+        _describedBy ??= new();
+        _describedFor ??= new();
         AnyLabels = true;
     }
+
+    internal void LinkDescription(Node node, Node description)
+    {
+        AccessRef(node);
+        AccessRef(description);
+        (_describedBy ??= new())[node.Id] = description;
+        (_describedFor ??= new())[description.Id] = node;
+        _labelledBy ??= new();
+        _labelFor ??= new();
+        AnyLabels = true;
+    }
+
+    // Which node's text describes which, both ways, as for labels (made with the first label or description).
+    Dictionary<int, Node>? _describedBy, _describedFor;
+
+    /// <summary>The node whose text describes <paramref name="id"/>, or default.</summary>
+    internal Node DescribedByOf(int id) => _describedBy is { } d && d.TryGetValue(id, out var by) ? by : default;
+
+    /// <summary>The node <paramref name="id"/> describes, or default.</summary>
+    internal Node DescriptionForOf(int id) => _describedFor is { } d && d.TryGetValue(id, out var of) ? of : default;
 
     void FreeAccess(int id)
     {
@@ -148,6 +170,8 @@ internal sealed partial class UiStore
         if (!AnyLabels) return;
         _labelledBy!.Remove(id);
         _labelFor!.Remove(id);
+        _describedBy!.Remove(id);
+        _describedFor!.Remove(id);
     }
 
     /// <summary>Let windows drop the accessibility trees they keep, where nothing is reading them (idle trim).</summary>
@@ -216,6 +240,17 @@ public static partial class NodeExtensions
     public static Node LabelledBy(this Node node, Node label)
     {
         node.Store.Link(node, label);
+        return node;
+    }
+
+    /// <summary>
+    /// Describe the node by the text in <paramref name="description"/>, read after its name: a dialog by its explanatory
+    /// paragraph, a field by its hint. The description follows that text as it changes, and wins over
+    /// <see cref="Description(Node, string)"/>.
+    /// </summary>
+    public static Node DescribedBy(this Node node, Node description)
+    {
+        node.Store.LinkDescription(node, description);
         return node;
     }
 
@@ -827,7 +862,9 @@ internal sealed class AccessRecords(UiStore store, Node root)
             if (marks == MoveMarks.None) continue;
             ref readonly var b = ref tree.Box(c);
             // Summed in the order Gather sums them, so a position kept and one walked afresh are the same floats.
-            float cx = x + b.X - shift.X, cy = y + b.Y - shift.Y;
+            // A fixed box is placed in the window, whatever holds it.
+            bool fixd = tree.StyleOf(c).Position == Position.Fixed;
+            float cx = fixd ? b.X : x + b.X - shift.X, cy = fixd ? b.Y : y + b.Y - shift.Y;
             if ((marks & (MoveMarks.Moved | MoveMarks.Scrolled)) != 0)
             {
                 Moved(c, cx, cy);
@@ -857,7 +894,8 @@ internal sealed class AccessRecords(UiStore store, Node root)
         for (int c = tree.FirstChild(id); c != 0; c = tree.NextSibling(c))
         {
             ref readonly var b = ref tree.Box(c);
-            Moved(c, x + b.X - shift.X, y + b.Y - shift.Y);
+            if (tree.StyleOf(c).Position == Position.Fixed) Moved(c, b.X, b.Y);
+            else Moved(c, x + b.X - shift.X, y + b.Y - shift.Y);
         }
     }
 
@@ -894,16 +932,23 @@ internal sealed class AccessRecords(UiStore store, Node root)
         if (rec >= 0) _depth--;
     }
 
-    // A change in a label, or in what it holds, renames the node it labels.
+    // A change in a label or description, or in what it holds, renames or redescribes the node it is for.
     void QueueLabelled(int id)
     {
         var tree = store.Tree;
         for (int a = id; a != 0; a = tree.Parent(a))
+        {
             if (store.LabelForOf(a) is { IsAlive: true } labelled)
             {
                 int rec = RecordIn(labelled.Id);
                 if (rec >= 0) Queue(_refill, ref Records[rec].Refill, rec);
             }
+            if (store.DescriptionForOf(a) is { IsAlive: true } described)
+            {
+                int rec = RecordIn(described.Id);
+                if (rec >= 0) Queue(_refill, ref Records[rec].Refill, rec);
+            }
+        }
     }
 
     void Queue(List<int> list, ref int stamp, int rec)
@@ -1012,6 +1057,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
                 int n = _chain[i], p = tree.Parent(n);
                 var s = p == id ? shift : store.ScrollShift(p);
                 ref readonly var b = ref tree.Box(n);
+                if (tree.StyleOf(n).Position == Position.Fixed) { cx = b.X; cy = b.Y; continue; }
                 cx = cx + b.X - s.X;
                 cy = cy + b.Y - s.Y;
             }
@@ -1057,7 +1103,9 @@ internal sealed class AccessRecords(UiStore store, Node root)
             var info = store.AccessOf(c);
             if (info is { Hidden: true }) continue;
             ref readonly var box = ref tree.Box(c);
-            var origin = new Point(at.X + box.X - shift.X, at.Y + box.Y - shift.Y);
+            // A fixed box is placed in the window, whatever holds it.
+            var origin = tree.StyleOf(c).Position == Position.Fixed ? new Point(box.X, box.Y)
+                : new Point(at.X + box.X - shift.X, at.Y + box.Y - shift.Y);
             var role = RoleOf(c, info);
             if (role == Role.Generic)
             {
@@ -1196,6 +1244,13 @@ internal sealed class AccessRecords(UiStore store, Node root)
             }
             if (info.Orientation >= 0) states |= info.Orientation == 0 ? AccessStates.Horizontal : AccessStates.Vertical;
             description = info.Description;
+            if (store.AnyLabels && store.DescribedByOf(id) is { IsAlive: true } describer)
+            {
+                // A description's text wins over one the node gives itself, as aria-describedby does over aria-description.
+                int by = describer.Id;
+                var text = Name(r.Description, (store.Ui[by].Flags & UiFlags.Text) != 0 ? store.TextChars(by) : TextWithin(by, everything: true));
+                if (text.Length > 0) description = text;
+            }
             level = info.Level;
             range = info.Range;
             live = info.Live;
@@ -1296,7 +1351,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
     }
 
     /// <summary><paramref name="raw"/> as a name, whitespace collapsed and trimmed: <paramref name="was"/> if it is the same.</summary>
-    string Name(string was, ReadOnlySpan<char> raw)
+    string Name(string? was, ReadOnlySpan<char> raw)
     {
         var text = raw.Trim();
         if (text.IsEmpty) return "";

@@ -470,6 +470,75 @@ tabs.<span class="f">Panel</span>(root, <span class="s">"activity"</span>, () =&
             <span class="f">Thumb</span>(<span class="s">"Minimum price"</span>), <span class="f">Thumb</span>(<span class="s">"Maximum price"</span>)))))));</code></pre></div>
 
 <p>Several values make a range: one thumb each, in order, each value its own signal. <code>OnChange</code> and <code>OnCommit</code> get the values as a <code>ReadOnlySpan&lt;double&gt;</code>, so a drag allocates nothing. The values stay <code>MinStepsBetweenValues</code> steps apart. A thumb dragged into another pushes it along (<code>Push</code>), passes it and takes over its value (<code>Swap</code>, focus following), or stops at it (<code>None</code>); with the keys a thumb stops at its neighbours.</p>
+
+<h2 id="popups-beside-a-trigger">Popups beside a trigger<a class="anchor" href="#popups-beside-a-trigger"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>Tooltips, popovers and preview cards share their parts. The <b>trigger</b> is the node that opens it. The <b>portal</b> is a node that takes no space, placed just after the trigger, holding what it builds while the popup is open or closing (or always, with <code>keepMounted</code>). The <b>positioner</b> is the box placed beside the trigger. The <b>popup</b> is the surface, which holds <code>Starting</code> and <code>Ending</code> as it opens and closes and leaves the tree once its transitions end. An optional <b>arrow</b> points at the trigger.</p>
+
+<p>The portal sits after the trigger in the tree, so <kbd>Tab</kbd> goes from the trigger into a popover and on out of it, and a screen reader reads it there. The positioner is a fixed box (<code>.Fixed()</code>): placed in the window, not moved by the boxes or scroll views around it, and drawn above everything. It follows its trigger as views scroll, in the same frame, before paint.</p>
+
+<h2 id="tooltips">Tooltips<a class="anchor" href="#tooltips"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> tip = <span class="k">new</span> <span class="t">Tooltip</span> { <span class="m">Group</span> = toolbarTips };     <span class="c">// after one shows, the next opens at once</span>
+<span class="k">return</span> <span class="f">Div</span>().<span class="f">Children</span>(
+    tip.<span class="f">Trigger</span>(<span class="f">Div</span>().<span class="f">P</span>(<span class="n">6</span>).<span class="f">Rounded</span>(<span class="n">4</span>).<span class="f">Label</span>(<span class="s">"Save"</span>).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"S"</span>))),
+    tip.<span class="f">Portal</span>(() =&gt; tip.<span class="f">Positioner</span>(<span class="f">Div</span>(), <span class="k">new</span>() { <span class="m">Side</span> = <span class="t">Side</span>.<span class="m">Top</span>, <span class="m">SideOffset</span> = <span class="n">6</span> }).<span class="f">Child</span>(
+        tip.<span class="f">Popup</span>(<span class="f">Div</span>().<span class="f">Px</span>(<span class="n">8</span>).<span class="f">Py</span>(<span class="n">4</span>).<span class="f">Rounded</span>(<span class="n">4</span>).<span class="f">Bg</span>(t =&gt; t.<span class="m">Text</span>).<span class="f">TextColor</span>(t =&gt; t.<span class="m">Background</span>)
+            .<span class="f">Transition</span>(<span class="t">StyleProps</span>.<span class="m">Opacity</span>, <span class="n">120</span>)
+            .<span class="f">Opacity</span>(() =&gt; tip.<span class="m">Status</span> <span class="k">is</span> <span class="t">TransitionStatus</span>.<span class="m">None</span> ? <span class="n">1</span> : <span class="n">0</span>)   <span class="c">// fades in and out</span>
+            .<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Save (Cmd+S)"</span>))))));</code></pre></div>
+
+<ul>
+<li><b>Opening.</b> The pointer resting on the trigger for 600 ms opens it; moving restarts the wait, and a jitter under 2 pixels doesn't. Focus from the keyboard opens it at once; a press doesn't, and a press stops it opening until the pointer leaves. Touch never opens it.</li>
+<li><b>Closing.</b> The pointer leaving closes it, unless it is crossing to the popup: a corridor from where it left toward the popup keeps it open while the pointer keeps moving, and a pause on the way closes it. <code>HoverablePopup = false</code> closes it on leave. <kbd>Escape</kbd>, a press outside or on the trigger, and focus leaving close it too.</li>
+<li><b>Groups.</b> Tooltips sharing a <code>TooltipGroup</code> show one at a time: once one has shown, the next opens with no wait, until 400 ms after the last one closed. The group's <code>Delay</code> and <code>CloseDelay</code> apply to all of its triggers.</li>
+<li><b>Screen readers.</b> A tooltip adds nothing and never takes focus. Name the trigger with what the tooltip says, and use a popover for anything to act on.</li>
+</ul>
+
+<h2 id="popovers">Popovers<a class="anchor" href="#popovers"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> share = <span class="k">new</span> <span class="t">Popover</span>();
+<span class="k">return</span> <span class="f">Div</span>().<span class="f">Children</span>(
+    share.<span class="f">Trigger</span>(<span class="f">Div</span>().<span class="f">P</span>(<span class="n">6</span>).<span class="f">Rounded</span>(<span class="n">4</span>).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Share"</span>))),
+    share.<span class="f">Portal</span>(() =&gt; share.<span class="f">Positioner</span>(<span class="f">Div</span>(), <span class="k">new</span>() { <span class="m">SideOffset</span> = <span class="n">8</span> }).<span class="f">Child</span>(
+        share.<span class="f">Popup</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">260</span>).<span class="f">P</span>(<span class="n">12</span>).<span class="f">FlexCol</span>().<span class="f">Gap</span>(<span class="n">8</span>).<span class="f">Rounded</span>(<span class="n">8</span>).<span class="f">Border</span>(<span class="n">1</span>)
+            .<span class="f">BorderColor</span>(t =&gt; t.<span class="m">Border</span>).<span class="f">Bg</span>(t =&gt; t.<span class="m">Surface</span>).<span class="f">Children</span>(
+                share.<span class="f">Title</span>(<span class="f">Text</span>(<span class="s">"Share this page"</span>)),
+                share.<span class="f">Description</span>(<span class="f">Text</span>(<span class="s">"Anyone with the link can view it."</span>)),
+                <span class="f">Div</span>().<span class="f">P</span>(<span class="n">6</span>).<span class="f">Rounded</span>(<span class="n">4</span>).<span class="f">Label</span>(<span class="s">"Copy link"</span>).<span class="f">OnClick</span>(_ =&gt; <span class="f">Save</span>()),
+                share.<span class="f">Close</span>(<span class="f">Div</span>().<span class="f">P</span>(<span class="n">6</span>).<span class="f">Rounded</span>(<span class="n">4</span>).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Done"</span>))))))));</code></pre></div>
+
+<p>A popover is a dialog beside the button that opens it. Pressing the trigger opens it and pressing again closes it; a press on another trigger of the same popover moves it there. Opened by a press, it takes focus (its first <kbd>Tab</kbd> stop, else the popup itself) and gives it back to the trigger as it closes. It closes on <kbd>Escape</kbd>, a click outside (a press that began inside and ends outside doesn’t count), focus moving out of it, or a <code>Close</code> part. Its <code>Title</code> names it and its <code>Description</code> describes it to assistive technology; its trigger is a button, expanded while the popover is open on it.</p>
+
+<p>With <code>openOnHover</code> a trigger opens it after the pointer rests for 300 ms. A press within half a second of a hover opening keeps it open, as pressed, rather than closing it. A <code>Backdrop</code> covers the window beneath it; while hover opened it, the backdrop lets the pointer through. Popovers nest: <kbd>Escape</kbd> closes the innermost, and a press inside the inner one is inside the outer.</p>
+
+<h2 id="preview-cards">Preview cards<a class="anchor" href="#preview-cards"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> card = <span class="k">new</span> <span class="t">PreviewCard</span>();
+<span class="k">return</span> <span class="f">Div</span>().<span class="f">Children</span>(
+    card.<span class="f">Trigger</span>(<span class="f">Div</span>().<span class="f">Role</span>(<span class="t">Role</span>.<span class="m">Link</span>).<span class="f">Label</span>(<span class="s">"@ada"</span>).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"@ada"</span>))
+        .<span class="f">OnClick</span>(_ =&gt; <span class="f">OpenProfile</span>())),
+    card.<span class="f">Portal</span>(() =&gt; card.<span class="f">Positioner</span>(<span class="f">Div</span>(), <span class="k">new</span>() { <span class="m">SideOffset</span> = <span class="n">8</span> }).<span class="f">Child</span>(
+        card.<span class="f">Popup</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">280</span>).<span class="f">P</span>(<span class="n">12</span>).<span class="f">Rounded</span>(<span class="n">8</span>).<span class="f">Border</span>(<span class="n">1</span>)
+            .<span class="f">BorderColor</span>(t =&gt; t.<span class="m">Border</span>).<span class="f">Bg</span>(t =&gt; t.<span class="m">Surface</span>)
+            .<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Ada Lovelace · wrote the first program"</span>))))));</code></pre></div>
+
+<p>A preview card shows what a link leads to, after the pointer rests on the link for 600 ms or the link takes focus from the keyboard. It closes 300 ms after the pointer leaves the link and the card, on <kbd>Escape</kbd>, or on a press outside. Presses on the link are the link's own. It never takes focus, so anything in it must also be reachable where the link goes.</p>
+
+<h2 id="placing-a-popup">Placing a popup<a class="anchor" href="#placing-a-popup"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="k">new</span> <span class="t">PositionerOptions</span>
+{
+    <span class="m">Side</span> = <span class="t">Side</span>.<span class="m">InlineEnd</span>,                     <span class="c">// right, or left in a right-to-left layout</span>
+    <span class="m">Align</span> = <span class="t">Alignment</span>.<span class="m">Start</span>,
+    <span class="m">SideOffset</span> = <span class="n">8</span>,
+    <span class="m">CollisionPadding</span> = <span class="t">Edges</span>.<span class="f">All</span>(<span class="n">12</span>),          <span class="c">// kept this far inside the window</span>
+    <span class="m">CollisionAvoidance</span> = <span class="k">new</span>(Align: <span class="t">AlignCollision</span>.<span class="m">Shift</span>),   <span class="c">// flip sides; slide along</span>
+};</code></pre></div>
+
+<p>The positioner places the popup against a side of the trigger, aligned to its start, centre or end, then keeps it in the window. Collision avoidance flips it to the other side when it doesn't fit, and flips or shifts it along the side. <code>InlineStart</code>, <code>InlineEnd</code>, <code>Start</code> and <code>End</code> follow the layout direction. <code>SideOffsetBy</code> and <code>AlignOffsetBy</code> compute the offsets from the side and sizes, and <code>Sticky</code> keeps it in the window while its trigger scrolls out.</p>
+
+<p>The family reads as signals where it was placed: <code>Placement</code> (the side and alignment it landed on, the space available there, the arrow's offset, the transform origin, and whether the trigger is scrolled out of sight) and <code>AnchorBounds</code>. The positioner and popup hold <code>Open</code>, and <code>Instant</code> when it opens or closes without its transition (<kbd>Escape</kbd>, keyboard focus, the next tooltip of a group): a transition set on a node holding <code>Instant</code> jumps. The placing is <code>Anchoring.Place</code>, a function of the trigger's box, the popup's size and the window, which other popups can call.</p>
     </article>
     <nav class="pager" aria-label="Previous and next page">
       <a class="prev" href="services.html" rel="prev"><span class="pager-label">Previous</span><span class="pager-title">Services</span></a>
@@ -505,6 +574,11 @@ tabs.<span class="f">Panel</span>(root, <span class="s">"activity"</span>, () =&
       <li><a href="#one-time-codes">One-time codes</a></li>
       <li><a href="#scroll-areas">Scroll areas</a></li>
       <li><a href="#sliders">Sliders</a></li>
+      <li><a href="#popups-beside-a-trigger">Popups beside a trigger</a></li>
+      <li><a href="#tooltips">Tooltips</a></li>
+      <li><a href="#popovers">Popovers</a></li>
+      <li><a href="#preview-cards">Preview cards</a></li>
+      <li><a href="#placing-a-popup">Placing a popup</a></li>
       </ul>
     </nav>
   </aside>

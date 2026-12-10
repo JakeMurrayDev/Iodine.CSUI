@@ -274,6 +274,8 @@
 
 <p>Overlays with a higher priority draw above those with a lower one, and equal ones keep tree order. Unless <code>snapToWindow</code> is false, an overlay is moved, never resized, to stay inside the window. It is hit first, and a press on it is handled by the nodes around it in the tree, not by whatever is drawn beneath it.</p>
 
+<p><code>PointerPassThrough()</code> lets the pointer through a node and everything it holds, overlays included, to whatever is drawn beneath: they are not hovered, pressed or scrolled. It also takes a <code>Func&lt;bool&gt;</code>, read as a signal. A popup that is closing passes the pointer through, so a press during its exit reaches what is under it.</p>
+
 <h2 id="scroll-views">Scroll views<a class="anchor" href="#scroll-views"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
 <p>A box with <code>OverflowYScroll()</code> or <code>OverflowXScroll()</code> scrolls, as the <a href="layout.html#scrolling">Layout</a> page shows. A few more things can be asked of it. With <code>DragScroll()</code>, a press and drag on its content scrolls it, as on a touch screen, and it coasts when let go:</p>

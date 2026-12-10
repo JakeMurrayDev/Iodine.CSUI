@@ -1688,6 +1688,7 @@ internal sealed partial class UiStore : ILeafMeasure
         {
             ref readonly var box = ref Tree.Box(n);
             x += box.X; y += box.Y;
+            if (Tree.StyleOf(n).Position == Position.Fixed) break;   // placed in the window, whatever holds it
             int p = Tree.Parent(n);
             if (p != 0 && (Ui[p].Flags & UiFlags.Scroll) != 0 && LayoutTree.IsScrollContainer(Tree.StyleOf(p)))
             {

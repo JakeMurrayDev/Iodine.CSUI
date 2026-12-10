@@ -119,6 +119,13 @@ public static class StyledExtensions
     // ---------- position / overflow ----------
     public static T Absolute<T>(this T e) where T : IStyled { e.StyleRef.Position = Position.Absolute; return e; }
     public static T Relative<T>(this T e) where T : IStyled { e.StyleRef.Position = Position.Relative; return e; }
+    /// <summary>
+    /// Place the box at its insets from the window's edges (<see cref="Top{T}"/>, <see cref="Left{T}"/>…), laid out against
+    /// the window: neither the boxes around it nor the views scrolling it move it, and it takes no room among its siblings.
+    /// Where it is in the tree still decides the Tab order, what assistive technology reads it after and which handlers a
+    /// press on it reaches. With <c>Overlay</c> it also draws above everything, outside the clips around it.
+    /// </summary>
+    public static T Fixed<T>(this T e) where T : IStyled { e.StyleRef.Position = Position.Fixed; return e; }
     public static T Top<T>(this T e, float v) where T : IStyled { e.StyleRef.Inset.Top = v; return e; }
     public static T Left<T>(this T e, float v) where T : IStyled { e.StyleRef.Inset.Left = v; return e; }
     public static T Right<T>(this T e, float v) where T : IStyled { e.StyleRef.Inset.Right = v; return e; }

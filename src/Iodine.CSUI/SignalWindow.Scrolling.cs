@@ -387,7 +387,8 @@ public sealed partial class SignalWindow
         var mods = k.Modifiers;
         if (mods != Modifiers.None && !(k.Key == Key.Space && mods == Modifiers.Shift)) return false;
         var tree = _store.Tree;
-        for (int id = focused.Id; id != 0; id = tree.Parent(id))
+        // Up to a fixed box (a popup): the views behind it don't scroll for keys in it.
+        for (int id = focused.Id; id != 0; id = tree.StyleOf(id).Position == Position.Fixed ? 0 : tree.Parent(id))
         {
             ref readonly var st = ref tree.StyleOf(id);
             if (!LayoutTree.IsScrollContainer(st)) continue;
@@ -565,6 +566,8 @@ public sealed partial class SignalWindow
             var r = new Bounds(0, 0, nb.Width, nb.Height);
             for (int c = n.Id, p = tree.Parent(c); p != 0; c = p, p = tree.Parent(p))
             {
+                // The views around a fixed box don't move it, so they don't scroll for what is in it.
+                if (tree.StyleOf(c).Position == Position.Fixed) break;
                 ref readonly var cb = ref tree.Box(c);
                 r = r.Offset(new Point(cb.X, cb.Y));
                 ref readonly var st = ref tree.StyleOf(p);

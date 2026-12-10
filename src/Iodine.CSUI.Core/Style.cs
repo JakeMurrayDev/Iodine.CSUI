@@ -7,7 +7,12 @@ namespace Iodine.CSUI;
 public enum FlexDirection : byte { Column, Row }
 public enum Align : byte { Stretch, Start, Center, End }
 public enum Justify : byte { Start, Center, End, SpaceBetween, SpaceAround }
-public enum Position : byte { Relative, Absolute }
+/// <summary>
+/// Where a box is placed: by its container's layout (<see cref="Relative"/>), at its insets from its container's padding
+/// box (<see cref="Absolute"/>), or at its insets from the window's edges, laid out against the window and not moved by
+/// the boxes or scroll views around it (<see cref="Fixed"/>), as a popup placed beside its trigger is.
+/// </summary>
+public enum Position : byte { Relative, Absolute, Fixed }
 // Scroll must stay the only value with bit 2 set: layout tests scroll containers as ((X | Y) & 2) != 0.
 public enum Overflow : byte { Visible, Hidden, Scroll }
 /// <summary>How a box lays out its children: in flex lines, or in the cells of a grid.</summary>

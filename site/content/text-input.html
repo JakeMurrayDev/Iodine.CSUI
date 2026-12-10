@@ -121,6 +121,12 @@
 
 <snippet name="on-focus"/>
 
+<h3>Input from anywhere in the window</h3>
+
+<p>A popup has to hear presses outside itself, and <kbd>Esc</kbd> wherever focus is. <code>OnWindowPointer</code> hears every press, move and release in the window, and the pointer leaving it, after the nodes under the pointer have had them, with the innermost node hit as <code>Target</code>. <code>OnWindowKeyDown</code> hears the keys nothing on the way up from focus took, until one of these handlers returns <code>true</code>. <code>OnWindowFocus</code> hears each move of focus. Each runs while its node is alive, the newest first, so the innermost of nested popups hears <kbd>Esc</kbd> first.</p>
+
+<p><code>outer.Contains(node)</code> says whether a node is inside another in the tree, which is how a press is told to be inside or out. <code>FocusFirst()</code> focuses the first <kbd>Tab</kbd> stop inside a node, <code>IsFocusVisible()</code> says whether its focus came from the keyboard, and <code>FocusedInWindow()</code> and <code>IsInWindow()</code> ask about its window.</p>
+
 <p>Typed text arrives separately from keys, as whole characters. A node in the focus path with <code>OnTextInput</code> receives them; while nothing focused takes text, the window turns text input off, so an input method never opens over a shortcut.</p>
 
 <snippet name="text-input"/>

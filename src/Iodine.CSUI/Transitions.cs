@@ -226,6 +226,8 @@ internal sealed partial class UiStore
             // On screen: painted, or laid out in a frame drawn since its targets were first seen. A box with
             // nothing to paint (a panel at height 0 that is about to open) counts; a hidden one doesn't.
             bool painted = Ui[id].PaintStamp != 0 || (t.Known && t.KnownAt < SignalWindow.FramesDrawn && !Tree.StyleOf(id).Hidden);
+            // A node told to change without its transition (a popup closed with Escape) jumps.
+            bool instant = (StatesNow(id) & NodeStates.Instant) != 0;
             for (uint bits = (uint)props; bits != 0; bits &= bits - 1)
             {
                 var prop = (StyleProps)(bits & (uint)-(int)bits);
@@ -239,9 +241,9 @@ internal sealed partial class UiStore
                 }
                 if (Same(prop, v, absent, s.Now, s.NowAbsent)) { Settle(ref s, v, absent); continue; }   // asked to be where it is
                 var (duration, delay, easing) = t.SpecFor(prop);
-                if (!painted || duration <= 0 || !Movable(prop, s.Now, s.NowAbsent, v, absent))
+                if (!painted || instant || duration <= 0 || !Movable(prop, s.Now, s.NowAbsent, v, absent))
                 {
-                    Settle(ref s, v, absent);   // not on screen yet, or nothing to move through: it jumps
+                    Settle(ref s, v, absent);   // not on screen yet, told to, or nothing to move through: it jumps
                     continue;
                 }
                 // Back towards where a running one came from: it takes as long as it has run (CSS's reversing shortening).

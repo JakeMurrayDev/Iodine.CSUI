@@ -121,6 +121,7 @@ internal struct NodeEffects
     public bool Overlay, Snap;
     public int OverlayPriority;
     public bool DragScroll;
+    public bool PassThrough;     // the pointer passes through it and what it holds: painting leaves them no hitboxes
     public int Layer;            // the layer the window's last repaint drew it through, or 0
     public int LayerStamp;       // that repaint's stamp
     public bool Live;            // its transform changed after it was drawn: drawn through a live layer, moved in place
@@ -214,6 +215,16 @@ internal sealed partial class UiStore
         e.Overlay = overlay;
         e.OverlayPriority = priority;
         e.Snap = snap;
+        InvalidatePaint(id);
+    }
+
+    internal void SetPassThrough(Node n, bool on)
+    {
+        int id = Check(n);
+        if (!on && !_effects.ContainsKey(id)) return;
+        ref var e = ref EffectsRef(id);
+        if (e.PassThrough == on) return;
+        e.PassThrough = on;
         InvalidatePaint(id);
     }
 
@@ -346,6 +357,23 @@ public static class NodeDrawing
     public static Node Transform(this Node n, Func<Transform> transform)
     {
         Reactive.Bind(n, transform, static (node, v) => node.Store.SetTransform(node, v));
+        return n;
+    }
+
+    /// <summary>
+    /// Let the pointer pass through the node and what it holds, to whatever is drawn under them: they are not hovered,
+    /// pressed or scrolled, as CSS's <c>pointer-events: none</c>. A popup closing, or one only to be read, says so.
+    /// </summary>
+    public static Node PointerPassThrough(this Node n, bool on = true)
+    {
+        n.Store.SetPassThrough(n, on);
+        return n;
+    }
+
+    /// <summary>Pass the pointer through while <paramref name="on"/> says so.</summary>
+    public static Node PointerPassThrough(this Node n, Func<bool> on)
+    {
+        Reactive.Bind(n, on, static (node, v) => node.Store.SetPassThrough(node, v));
         return n;
     }
 

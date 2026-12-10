@@ -65,6 +65,12 @@ public enum NodeStates : uint
     Dragging = 1 << 21,
     /// <summary>Its scroll view is moving because its user scrolled it, and for a moment after: a scroll area's parts, a scrollbar for its own axis.</summary>
     Scrolling = 1 << 22,
+    /// <summary>
+    /// It opens, closes or changes without its transition, as the app or its user would expect it to (a tooltip opening
+    /// at once beside one just shown, a popup dismissed with Escape): a transition set on a node that holds this jumps to
+    /// its end instead of moving there.
+    /// </summary>
+    Instant = 1 << 23,
 
     /// <summary>The node is disabled: it and what it holds take no pointer, key or focus events.</summary>
     Disabled = 1u << 31,
@@ -193,7 +199,7 @@ internal sealed partial class UiStore
     }
 
     /// <summary>The component states: what a control holds or shows, set by the control rather than the window.</summary>
-    internal const NodeStates ComponentStates = (NodeStates)0x007F_FFC0;
+    internal const NodeStates ComponentStates = (NodeStates)0x00FF_FFC0;
 
     /// <summary>The component states an assistive technology reports, read from here into the accessibility tree.</summary>
     internal const NodeStates AccessibleStates = NodeStates.ReadOnly | NodeStates.Required | NodeStates.Invalid;

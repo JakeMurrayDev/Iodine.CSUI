@@ -224,3 +224,42 @@
 <snippet name="range"/>
 
 <p>Several values make a range: one thumb each, in order, each value its own signal. <code>OnChange</code> and <code>OnCommit</code> get the values as a <code>ReadOnlySpan&lt;double&gt;</code>, so a drag allocates nothing. The values stay <code>MinStepsBetweenValues</code> steps apart. A thumb dragged into another pushes it along (<code>Push</code>), passes it and takes over its value (<code>Swap</code>, focus following), or stops at it (<code>None</code>); with the keys a thumb stops at its neighbours.</p>
+
+<h2>Popups beside a trigger</h2>
+
+<p>Tooltips, popovers and preview cards share their parts. The <b>trigger</b> is the node that opens it. The <b>portal</b> is a node that takes no space, placed just after the trigger, holding what it builds while the popup is open or closing (or always, with <code>keepMounted</code>). The <b>positioner</b> is the box placed beside the trigger. The <b>popup</b> is the surface, which holds <code>Starting</code> and <code>Ending</code> as it opens and closes and leaves the tree once its transitions end. An optional <b>arrow</b> points at the trigger.</p>
+
+<p>The portal sits after the trigger in the tree, so <kbd>Tab</kbd> goes from the trigger into a popover and on out of it, and a screen reader reads it there. The positioner is a fixed box (<code>.Fixed()</code>): placed in the window, not moved by the boxes or scroll views around it, and drawn above everything. It follows its trigger as views scroll, in the same frame, before paint.</p>
+
+<h2>Tooltips</h2>
+
+<snippet name="tooltip"/>
+
+<ul>
+<li><b>Opening.</b> The pointer resting on the trigger for 600 ms opens it; moving restarts the wait, and a jitter under 2 pixels doesn't. Focus from the keyboard opens it at once; a press doesn't, and a press stops it opening until the pointer leaves. Touch never opens it.</li>
+<li><b>Closing.</b> The pointer leaving closes it, unless it is crossing to the popup: a corridor from where it left toward the popup keeps it open while the pointer keeps moving, and a pause on the way closes it. <code>HoverablePopup = false</code> closes it on leave. <kbd>Escape</kbd>, a press outside or on the trigger, and focus leaving close it too.</li>
+<li><b>Groups.</b> Tooltips sharing a <code>TooltipGroup</code> show one at a time: once one has shown, the next opens with no wait, until 400 ms after the last one closed. The group's <code>Delay</code> and <code>CloseDelay</code> apply to all of its triggers.</li>
+<li><b>Screen readers.</b> A tooltip adds nothing and never takes focus. Name the trigger with what the tooltip says, and use a popover for anything to act on.</li>
+</ul>
+
+<h2>Popovers</h2>
+
+<snippet name="popover"/>
+
+<p>A popover is a dialog beside the button that opens it. Pressing the trigger opens it and pressing again closes it; a press on another trigger of the same popover moves it there. Opened by a press, it takes focus (its first <kbd>Tab</kbd> stop, else the popup itself) and gives it back to the trigger as it closes. It closes on <kbd>Escape</kbd>, a click outside (a press that began inside and ends outside doesn’t count), focus moving out of it, or a <code>Close</code> part. Its <code>Title</code> names it and its <code>Description</code> describes it to assistive technology; its trigger is a button, expanded while the popover is open on it.</p>
+
+<p>With <code>openOnHover</code> a trigger opens it after the pointer rests for 300 ms. A press within half a second of a hover opening keeps it open, as pressed, rather than closing it. A <code>Backdrop</code> covers the window beneath it; while hover opened it, the backdrop lets the pointer through. Popovers nest: <kbd>Escape</kbd> closes the innermost, and a press inside the inner one is inside the outer.</p>
+
+<h2>Preview cards</h2>
+
+<snippet name="preview-card"/>
+
+<p>A preview card shows what a link leads to, after the pointer rests on the link for 600 ms or the link takes focus from the keyboard. It closes 300 ms after the pointer leaves the link and the card, on <kbd>Escape</kbd>, or on a press outside. Presses on the link are the link's own. It never takes focus, so anything in it must also be reachable where the link goes.</p>
+
+<h2>Placing a popup</h2>
+
+<snippet name="placement"/>
+
+<p>The positioner places the popup against a side of the trigger, aligned to its start, centre or end, then keeps it in the window. Collision avoidance flips it to the other side when it doesn't fit, and flips or shifts it along the side. <code>InlineStart</code>, <code>InlineEnd</code>, <code>Start</code> and <code>End</code> follow the layout direction. <code>SideOffsetBy</code> and <code>AlignOffsetBy</code> compute the offsets from the side and sizes, and <code>Sticky</code> keeps it in the window while its trigger scrolls out.</p>
+
+<p>The family reads as signals where it was placed: <code>Placement</code> (the side and alignment it landed on, the space available there, the arrow's offset, the transform origin, and whether the trigger is scrolled out of sight) and <code>AnchorBounds</code>. The positioner and popup hold <code>Open</code>, and <code>Instant</code> when it opens or closes without its transition (<kbd>Escape</kbd>, keyboard focus, the next tooltip of a group): a transition set on a node holding <code>Instant</code> jumps. The placing is <code>Anchoring.Place</code>, a function of the trigger's box, the popup's size and the window, which other popups can call.</p>

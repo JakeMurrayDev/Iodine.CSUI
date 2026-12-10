@@ -86,7 +86,7 @@ public sealed partial class SignalWindow : IDisposable
     }
 
     // Overlays met while painting, painted after the rest: node, parent origin, inherited text style, priority.
-    readonly List<(int Id, Point Origin, TextStyle Style, int Priority)> _deferred = new();
+    readonly List<(int Id, Point Origin, TextStyle Style, int Priority, bool NoHits)> _deferred = new();
     int _overlayNow;   // the overlay being painted now, which must not defer itself again
     readonly Canvas _canvas = new();
     List<(int Id, int Gen)> _hovered = new(), _hoveredSpare = new(), _paintHovered = new();
@@ -437,6 +437,13 @@ public sealed partial class SignalWindow : IDisposable
         _deferred.Clear();
         BeginBars();
         var window = new Bounds(0, 0, vp.Width * scale, vp.Height * scale);
+        if (_store.Tree.FixedPlaced is { Count: > 0 } placed)
+        {
+            // Fixed boxes new to layout get effects, which is what sends a node down the paint path that places them.
+            foreach (var (id, gen) in placed)
+                if (_store.Tree.IsLive(id, gen)) _store.EffectsRef(id);
+            placed.Clear();
+        }
         PaintNode(_root.Id, Point.Zero, window, TextStyle.Default, scale);
         PaintOverlays(window, scale);
         PaintPreview(window, scale);
@@ -527,19 +534,49 @@ public sealed partial class SignalWindow : IDisposable
         if (st.Hidden) return;
         ref readonly var box = ref tree.Box(id);
         var at = new Point(parentOrigin.X + box.X, parentOrigin.Y + box.Y);
-        var b = new Bounds(at.X, at.Y, box.Width, box.Height);
-        bool layer = false;
+        // A node with effects, and a fixed box (which layout gives effects), take the longer way: the way every other
+        // node takes, thousands a frame in a long list, tests nothing more than it did before either existed.
         if ((_store.Ui[id].Flags & UiFlags.Effects) != 0)
         {
-            var e = PaintEffects(id, parentOrigin, in st, in box, b, mask, ts, scale);
-            if (e == EffectsDone) return;
-            layer = e == EffectsLayer;
+            PaintWithEffects(id, parentOrigin, in st, in box, at, mask, ts, scale);
+            return;
         }
         // Skip a subtree that cannot draw inside the clip. Its nodes keep an older stamp, so hit
         // testing and restyling leave them alone until a repaint draws them.
-        var ink = tree.Ink![id].Offset(at).Scale(scale);
-        if (_scene.InLiveLayer ? InLiveView(ink) : _scene.ToWindow(ink).Intersects(mask)) PaintBox(id, in st, in box, b, mask, ts, scale);
-        if (layer) _scene.PopLayer();
+        ref readonly var ink = ref tree.Ink![id];
+        if (_scene.IsTransformed || _scene.InLiveLayer)
+        {
+            if (!InView(ink.Offset(at).Scale(scale), mask)) return;
+        }
+        else
+        {
+            // Untransformed, as nearly every node is: the ink in device px tested against the mask in registers
+            // (Offset, Scale and Intersects in full, without the struct copies that send them through the stack).
+            float x = (ink.X + at.X) * scale, y = (ink.Y + at.Y) * scale, w = ink.Width * scale, h = ink.Height * scale;
+            if (!(x < mask.X + mask.Width && mask.X < x + w && y < mask.Y + mask.Height && mask.Y < y + h
+                && w > 0 && h > 0 && mask.Width > 0 && mask.Height > 0)) return;
+        }
+        PaintBox(id, in st, in box, new Bounds(at.X, at.Y, box.Width, box.Height), mask, ts, scale);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    bool InView(in Bounds ink, Bounds mask) => _scene.InLiveLayer ? InLiveView(ink) : _scene.ToWindow(ink).Intersects(mask);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    void PaintWithEffects(int id, Point parentOrigin, in Style st, in LayoutBox box, Point at, Bounds mask, TextStyle ts, float scale)
+    {
+        // A fixed box is placed in the window, whatever holds it (as an overlay painted now its origin is the window's).
+        if (st.Position == Position.Fixed && id != _overlayNow) at = new Point(box.X, box.Y);
+        var b = new Bounds(at.X, at.Y, box.Width, box.Height);
+        bool noHits = _noHits;   // a pass-through node sets it for its subtree; put back after
+        var e = PaintEffects(id, parentOrigin, in st, in box, b, mask, ts, scale);
+        if (e != EffectsDone)
+        {
+            var ink = _store.Tree.Ink![id].Offset(at).Scale(scale);
+            if (_scene.InLiveLayer ? InLiveView(ink) : _scene.ToWindow(ink).Intersects(mask)) PaintBox(id, in st, in box, b, mask, ts, scale);
+            if (e == EffectsLayer) _scene.PopLayer();
+        }
+        _noHits = noHits;
     }
 
     const int EffectsNone = 0, EffectsLayer = 1, EffectsDone = 2;
@@ -555,9 +592,10 @@ public sealed partial class SignalWindow : IDisposable
         ref var fx = ref _store.EffectsOf(id);
         if (fx.Overlay && id != _overlayNow)
         {
-            _deferred.Add((id, parentOrigin, ts, fx.OverlayPriority));
+            _deferred.Add((id, parentOrigin, ts, fx.OverlayPriority, _noHits));   // inside a pass-through node, it passes the pointer too
             return EffectsDone;
         }
+        if (fx.PassThrough) _noHits = true;   // PaintNode puts it back once the subtree is drawn
         if (!(fx.Opacity != 1 || fx.KeepLayer || fx.Transform.HasValue || fx.Live)) return EffectsNone;
         var m = fx.Transform is { } t ? t.ToDevice(b, scale) : Matrix3x2.Identity;
         fx.Layer = _scene.PushLayer(m, fx.Opacity, fx.Live);
@@ -786,9 +824,11 @@ public sealed partial class SignalWindow : IDisposable
             int end = _deferred.Count;
             for (; done < end; done++)
             {
-                var (id, origin, ts, _) = _deferred[done];
+                var (id, origin, ts, _, noHits) = _deferred[done];
                 ref readonly var box = ref _store.Tree.Box(id);
                 ref var fx = ref _store.EffectsOf(id);
+                // A fixed box's own box is in the window: what holds it adds nothing.
+                if (_store.Tree.StyleOf(id).Position == Position.Fixed) origin = default;
                 if (fx.Snap)
                 {
                     // Moved, not resized, to stay inside the window (the left and top edges win).
@@ -799,7 +839,10 @@ public sealed partial class SignalWindow : IDisposable
                     origin = new Point(origin.X + dx, origin.Y + dy);
                 }
                 _overlayNow = id;
+                bool hits = _noHits;
+                _noHits |= noHits;
                 PaintNode(id, origin, window, ts, scale);
+                _noHits = hits;
                 _overlayNow = 0;
             }
         }
@@ -1162,21 +1205,74 @@ public sealed partial class SignalWindow : IDisposable
         // InputEvent is a hand-written union: this switch calls its TryGetValue overloads and boxes nothing.
         switch (e)
         {
-            case MouseMoveEvent m: return OnMouseMove(m);
-            case MouseDownEvent d: return OnMouseDown(d);
-            case MouseUpEvent u: return OnMouseUp(u);
+            case MouseMoveEvent m:
+            {
+                bool took = OnMouseMove(m);
+                if (_store.HasWindowPointers) WindowPointer(new WindowPointerEvent(PointerPhase.Move, m.Position, PathTarget(), default, m.Modifiers, m.Pointer));
+                return took;
+            }
+            case MouseDownEvent d:
+            {
+                bool bar = false;
+                bool took = OnMouseDown(d, ref bar);
+                if (!bar && _store.HasWindowPointers) WindowPointer(new WindowPointerEvent(PointerPhase.Down, d.Position, PathTarget(), d.Button, d.Modifiers, d.Pointer));
+                return took;
+            }
+            case MouseUpEvent u:
+            {
+                bool took = OnMouseUp(u);
+                if (_store.HasWindowPointers) WindowPointer(new WindowPointerEvent(PointerPhase.Up, u.Position, PathTarget(), u.Button, u.Modifiers, u.Pointer));
+                return took;
+            }
             case ScrollWheelEvent s: return OnScroll(s);
             case KeyDownEvent k: return OnKeyDown(k);
             case KeyUpEvent k: return OnKeyUp(k);
             case TextInputEvent t: return OnTextInput(t);
             case CompositionEvent c: return OnComposition(c);
-            case PointerLeaveEvent: return OnPointerLeave();
+            case PointerLeaveEvent:
+            {
+                bool took = OnPointerLeave();
+                if (_store.HasWindowPointers) WindowPointer(new WindowPointerEvent(PointerPhase.Leave, new Point(-1, -1), default));
+                return took;
+            }
             case WindowFocusEvent f: return OnWindowFocus(f);
             case FileDropEvent f: return OnFileDrop(f);
             case TextDropEvent t: return OnTextDrop(t);
             case DropHoverEvent h: return OnDropHover(h);
             default: return false;
         }
+    }
+
+    // The innermost node the last hit test found under the pointer.
+    Node PathTarget()
+    {
+        for (int i = _path.Count - 1; i >= 0; i--)
+            if (At(_path, i) is { IsAlive: true } n) return n;
+        return default;
+    }
+
+    void WindowPointer(in WindowPointerEvent e) => _store.WindowPointer(this, e);
+
+    internal bool Holds(int id) => Contains(id);
+
+    internal void RunWindowHandler(Node node, Action<WindowPointerEvent> handler, in WindowPointerEvent e)
+    {
+        _handlerNode = node;
+        handler(e);
+    }
+
+    internal void RunWindowFocus(Node node, Action<Node> handler, Node now)
+    {
+        var was = _handlerNode;
+        _handlerNode = node;
+        handler(now);
+        _handlerNode = was;
+    }
+
+    internal bool RunWindowKey(Node node, Func<KeyDownEvent, bool> handler, in KeyDownEvent k)
+    {
+        _handlerNode = node;
+        return handler(k);
     }
 
     bool OnPointerLeave()
@@ -1235,11 +1331,11 @@ public sealed partial class SignalWindow : IDisposable
         return Unsafe.IsNullRef(ref h) ? null : h.MouseMove;
     }
 
-    bool OnMouseDown(in MouseDownEvent d)
+    bool OnMouseDown(in MouseDownEvent d, ref bool bar)
     {
         _mouse = d.Position;
         _keyboardFocus = false;
-        if (BarMouseDown(d)) return true;
+        if (BarMouseDown(d)) { bar = true; return true; }
         HitTest(d.Position, _path);
         _downPath.Clear();
         _downPath.AddRange(_path);
@@ -1379,6 +1475,8 @@ public sealed partial class SignalWindow : IDisposable
         // Key bindings, then the nodes' own key handlers.
         if (MatchBindings(k)) return true;
         if (Bubble(k, static h => h.KeyDown)) return true;
+        // Then the nodes hearing keys from anywhere in the window (a popup's Escape).
+        if (_store.WindowKey(this, k)) return true;
         // What no handler took, the window's defaults get, as Tab does. A focused node with a click handler takes
         // Enter and Space, as a native button does: Enter clicks it, Space clicks it when let go, and a held key
         // clicks once. Its own key handler comes first, so a node can give Enter another meaning.
@@ -1502,6 +1600,7 @@ public sealed partial class SignalWindow : IDisposable
         if (n == old)
         {
             _focused = n;
+            _focusVisible = visible;
             if (n.IsAlive)
             {
                 _store.SetState(n.Id, NodeStates.FocusVisible, visible);
@@ -1510,11 +1609,13 @@ public sealed partial class SignalWindow : IDisposable
             return;
         }
         _focused = n;
+        _focusVisible = visible;
         if (_spaceHeld != default) ReleaseSpace();   // Space held on a node it leaves presses nothing
         using (Reactive.BatchScope())
         {
             if (old.IsAlive) { FocusStates(old, on: false, visible: false); _store.FocusChanged(old.Id, focused: false); }
             if (n.IsAlive && n == _focused) { FocusStates(n, on: true, visible); _store.FocusChanged(n.Id, focused: true); }
+            if (n == _focused) _store.WindowFocus(this, n);
         }
         ResetBlink();
         UpdateTextInput();
@@ -1525,6 +1626,11 @@ public sealed partial class SignalWindow : IDisposable
 
     /// <summary>Take focus away from whatever has it.</summary>
     public void ClearFocus() => SetFocus(default);
+
+    // Whether the focused node's focus came from a key (or it is a text field), as its FocusVisible state says.
+    bool _focusVisible;
+
+    internal bool FocusVisible => _focusVisible && _focused.IsAlive;
 
     // Whether the last input was a key (focus moved by it shows a ring) or the pointer (it doesn't).
     bool _keyboardFocus;

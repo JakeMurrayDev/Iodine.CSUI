@@ -202,35 +202,42 @@
 <table>
   <thead><tr><th>Operation</th><th class="num">JIT</th><th class="num">Native AOT</th><th class="num">Allocated</th></tr></thead>
   <tbody>
-    <tr><td>Build and remove a group of 100 toggles</td><td class="num">51 µs</td><td class="num">68 µs</td><td class="num">146 KB</td></tr>
+    <tr><td>Build and remove a group of 100 toggles</td><td class="num">47 µs</td><td class="num">63 µs</td><td class="num">146 KB</td></tr>
     <tr><td>Arrow key to the next of 100 toggles</td><td class="num">1.2 µs</td><td class="num">1.9 µs</td><td class="num">0</td></tr>
-    <tr><td>Press a toggle in a group (Enter or Space)</td><td class="num">0.3 µs</td><td class="num">0.38 µs</td><td class="num">0</td></tr>
-    <tr><td>Press a toggle on its own</td><td class="num">0.24 µs</td><td class="num">0.31 µs</td><td class="num">0</td></tr>
-    <tr><td>Build and remove a group of 100 radios</td><td class="num">68 µs</td><td class="num">89 µs</td><td class="num">159 KB</td></tr>
-    <tr><td>Arrow key to the next of 100 radios, choosing it</td><td class="num">1.6 µs</td><td class="num">2.3 µs</td><td class="num">0</td></tr>
-    <tr><td>Check a check box or flip a switch</td><td class="num">0.24 µs</td><td class="num">0.31 µs</td><td class="num">0</td></tr>
-    <tr><td>Check one of 100 grouped check boxes</td><td class="num">0.34 µs</td><td class="num">0.44 µs</td><td class="num">28 B</td></tr>
-    <tr><td>The parent box checks all 100, then none</td><td class="num">10 µs</td><td class="num">12 µs</td><td class="num">0</td></tr>
-    <tr><td>A progress bar and a meter move</td><td class="num">1.7 µs</td><td class="num">2.1 µs</td><td class="num">0</td></tr>
-    <tr><td>A collapsible slides open and shut (18 frames)</td><td class="num">16 µs</td><td class="num">20 µs</td><td class="num">0</td></tr>
-    <tr><td>An accordion of 20 opens another item (9 frames)</td><td class="num">107 µs</td><td class="num">120 µs</td><td class="num">0</td></tr>
-    <tr><td>Arrow key to the next of 20 tabs</td><td class="num">0.52 µs</td><td class="num">0.72 µs</td><td class="num">0</td></tr>
-    <tr><td>Select the next of 20 tabs (two frames; the indicator follows)</td><td class="num">5 µs</td><td class="num">6.1 µs</td><td class="num">0</td></tr>
-    <tr><td>Arrow key to the next of 20 toolbar buttons</td><td class="num">0.42 µs</td><td class="num">0.59 µs</td><td class="num">0</td></tr>
-    <tr><td>A character typed into an input, or erased</td><td class="num">0.56 µs</td><td class="num">0.69 µs</td><td class="num">12 B</td></tr>
-    <tr><td>Arrow key steps a number field</td><td class="num">0.96 µs</td><td class="num">1.2 µs</td><td class="num">0</td></tr>
+    <tr><td>Press a toggle in a group (Enter or Space)</td><td class="num">0.29 µs</td><td class="num">0.36 µs</td><td class="num">0</td></tr>
+    <tr><td>Press a toggle on its own</td><td class="num">0.23 µs</td><td class="num">0.31 µs</td><td class="num">0</td></tr>
+    <tr><td>Build and remove a group of 100 radios</td><td class="num">63 µs</td><td class="num">80 µs</td><td class="num">159 KB</td></tr>
+    <tr><td>Arrow key to the next of 100 radios, choosing it</td><td class="num">1.4 µs</td><td class="num">2.1 µs</td><td class="num">0</td></tr>
+    <tr><td>Check a check box or flip a switch</td><td class="num">0.23 µs</td><td class="num">0.30 µs</td><td class="num">0</td></tr>
+    <tr><td>Check one of 100 grouped check boxes</td><td class="num">0.33 µs</td><td class="num">0.43 µs</td><td class="num">28 B</td></tr>
+    <tr><td>The parent box checks all 100, then none</td><td class="num">10–14 µs</td><td class="num">12–17 µs</td><td class="num">0</td></tr>
+    <tr><td>A progress bar and a meter move</td><td class="num">1.6 µs</td><td class="num">1.9 µs</td><td class="num">0</td></tr>
+    <tr><td>A collapsible slides open and shut (18 frames)</td><td class="num">16 µs</td><td class="num">18 µs</td><td class="num">0</td></tr>
+    <tr><td>An accordion of 20 opens another item (9 frames)</td><td class="num">105 µs</td><td class="num">113 µs</td><td class="num">0</td></tr>
+    <tr><td>Arrow key to the next of 20 tabs</td><td class="num">0.50 µs</td><td class="num">0.73 µs</td><td class="num">0</td></tr>
+    <tr><td>Select the next of 20 tabs (two frames; the indicator follows)</td><td class="num">4.7 µs</td><td class="num">6.0 µs</td><td class="num">0</td></tr>
+    <tr><td>Arrow key to the next of 20 toolbar buttons</td><td class="num">0.41 µs</td><td class="num">0.60 µs</td><td class="num">0</td></tr>
+    <tr><td>A character typed into an input, or erased</td><td class="num">0.56 µs</td><td class="num">0.66 µs</td><td class="num">12 B</td></tr>
+    <tr><td>Arrow key steps a number field</td><td class="num">0.93 µs</td><td class="num">1.2 µs</td><td class="num">0</td></tr>
     <tr><td>A digit typed into a number field, or erased</td><td class="num">1.0 µs</td><td class="num">1.2 µs</td><td class="num">0</td></tr>
     <tr><td>A held stepper repeats (one step and 4 frames)</td><td class="num">2.1 µs</td><td class="num">2.5 µs</td><td class="num">0</td></tr>
-    <tr><td>A slider's thumb dragged</td><td class="num">1.9 µs</td><td class="num">2.3 µs</td><td class="num">0</td></tr>
+    <tr><td>A slider's thumb dragged</td><td class="num">1.9 µs</td><td class="num">2.1 µs</td><td class="num">0</td></tr>
     <tr><td>Arrow key steps a slider</td><td class="num">1.9 µs</td><td class="num">2.2 µs</td><td class="num">0</td></tr>
-    <tr><td>A range slider's thumb dragged, pushing the other</td><td class="num">1.3 µs</td><td class="num">1.7 µs</td><td class="num">0</td></tr>
-    <tr><td>A digit typed into an OTP slot, or deleted</td><td class="num">2.5 µs</td><td class="num">3.0 µs</td><td class="num">36 B</td></tr>
-    <tr><td>Arrow key to the next OTP slot</td><td class="num">2.1 µs</td><td class="num">2.4 µs</td><td class="num">0</td></tr>
-    <tr><td>The wheel scrolls a view of 200 rows (the window's bars)</td><td class="num">11.6 µs</td><td class="num">14.2 µs</td><td class="num">0</td></tr>
-    <tr><td>The wheel scrolls a scroll area of 200 rows (its own bars)</td><td class="num">12 µs</td><td class="num">14.5 µs</td><td class="num">0</td></tr>
-    <tr><td>A scroll area's thumb dragged</td><td class="num">11.7 µs</td><td class="num">15 µs</td><td class="num">0</td></tr>
-    <tr><td>A part opens, animates in, closes and animates out (12 frames)</td><td class="num">2.1 µs</td><td class="num">3.0 µs</td><td class="num">952 B</td></tr>
-    <tr><td>Typeahead: a letter matched among 1,000 labels</td><td class="num">0.05 µs</td><td class="num">0.1 µs</td><td class="num">0</td></tr>
+    <tr><td>A range slider's thumb dragged, pushing the other</td><td class="num">1.4 µs</td><td class="num">1.6 µs</td><td class="num">0</td></tr>
+    <tr><td>A digit typed into an OTP slot, or deleted</td><td class="num">2.4 µs</td><td class="num">2.8 µs</td><td class="num">36 B</td></tr>
+    <tr><td>Arrow key to the next OTP slot</td><td class="num">2.1 µs</td><td class="num">2.2 µs</td><td class="num">0</td></tr>
+    <tr><td>The wheel scrolls a view of 200 rows (the window's bars)</td><td class="num">10.4 µs</td><td class="num">12 µs</td><td class="num">0</td></tr>
+    <tr><td>The wheel scrolls a scroll area of 200 rows (its own bars)</td><td class="num">11.1 µs</td><td class="num">12.5 µs</td><td class="num">0</td></tr>
+    <tr><td>A scroll area's thumb dragged</td><td class="num">11.4 µs</td><td class="num">12.7 µs</td><td class="num">0</td></tr>
+    <tr><td>A part opens, animates in, closes and animates out (12 frames)</td><td class="num">2.1 µs</td><td class="num">2.8 µs</td><td class="num">952 B</td></tr>
+    <tr><td>The pointer moves on a tooltip's trigger</td><td class="num">0.09 µs</td><td class="num">0.12 µs</td><td class="num">0</td></tr>
+    <tr><td>A kept tooltip shown and hidden (two frames)</td><td class="num">2.2 µs</td><td class="num">2.6 µs</td><td class="num">0</td></tr>
+    <tr><td>A tooltip built on show, removed once hidden (three frames)</td><td class="num">4.5 µs</td><td class="num">5.3 µs</td><td class="num">2.4 KB</td></tr>
+    <tr><td>The pointer crosses the corridor to an open tooltip</td><td class="num">0.13 µs</td><td class="num">0.17 µs</td><td class="num">0</td></tr>
+    <tr><td>A kept popover pressed open, closed with Escape (two frames)</td><td class="num">2.9 µs</td><td class="num">3.5 µs</td><td class="num">0</td></tr>
+    <tr><td>A view scrolls under the open popover it holds</td><td class="num">1.6 µs</td><td class="num">1.9 µs</td><td class="num">0</td></tr>
+    <tr><td>A popover built on open, removed once closed (four frames)</td><td class="num">6.0 µs</td><td class="num">7.5 µs</td><td class="num">3.0 KB</td></tr>
+    <tr><td>Typeahead: a letter matched among 1,000 labels</td><td class="num">0.05 µs</td><td class="num">0.09 µs</td><td class="num">0</td></tr>
   </tbody>
 </table>
 </div>
@@ -240,6 +247,8 @@
 <p>Typing into an <code>Input</code> makes one string per edit, the text its <code>OnChange</code> is asked with and its signal then holds; erasing to empty makes none. A number field reads and writes its text in place, so typing and stepping it allocate nothing, and a held stepper is one timer started again on each press. A slider's thumb moves by a transform, without layout; most of a drag frame is its indicator's width changing, which lays the window out. A range's values are one signal each, handed to <code>OnChange</code> as a span, so a drag allocates nothing.</p>
 
 <p>An OTP field makes one string per change, the code; its slots' text is written from it in place. A scroll area costs what scrolling any view costs, plus well under a microsecond for its thumb: the view's state reaches the thumb in the same frame, and the thumb moves by a translation, so scrolling lays nothing out and allocates nothing.</p>
+
+<p>Popups allocate nothing once built. A pointer resting on a tooltip's trigger costs under a tenth of a microsecond a move, the timer restarted in place; crossing the corridor to an open tooltip tests a rectangle and a quad. Showing a popup places it in a binding that reads where its trigger is drawn, and the window lays it out again in the same frame, so it never trails its trigger, even while the view holding the trigger scrolls. A popup kept mounted costs its nodes while closed; one built on each open costs about 2–3 KB for its parts, and nothing while closed.</p>
 
 <p>The full tables, the method, the per-phase breakdowns and the history of each optimisation are in the repository's <a href="../../README.md">README</a>, under “Benchmark”, “What the numbers say” and the sections after them. They are measured on one machine, on macOS only.</p>
     </article>

@@ -342,6 +342,66 @@ static class Primitives_
         #endregion
     }
 
+    static void OpenProfile() { }
+
+    static Node UseTooltip(TooltipGroup toolbarTips)
+    {
+        #region tooltip
+        var tip = new Tooltip { Group = toolbarTips };     // after one shows, the next opens at once
+        return Div().Children(
+            tip.Trigger(Div().P(6).Rounded(4).Label("Save").Child(Text("S"))),
+            tip.Portal(() => tip.Positioner(Div(), new() { Side = Side.Top, SideOffset = 6 }).Child(
+                tip.Popup(Div().Px(8).Py(4).Rounded(4).Bg(t => t.Text).TextColor(t => t.Background)
+                    .Transition(StyleProps.Opacity, 120)
+                    .Opacity(() => tip.Status is TransitionStatus.None ? 1 : 0)   // fades in and out
+                    .Child(Text("Save (Cmd+S)"))))));
+        #endregion
+    }
+
+    static Node UsePopover()
+    {
+        #region popover
+        var share = new Popover();
+        return Div().Children(
+            share.Trigger(Div().P(6).Rounded(4).Child(Text("Share"))),
+            share.Portal(() => share.Positioner(Div(), new() { SideOffset = 8 }).Child(
+                share.Popup(Div().W(260).P(12).FlexCol().Gap(8).Rounded(8).Border(1)
+                    .BorderColor(t => t.Border).Bg(t => t.Surface).Children(
+                        share.Title(Text("Share this page")),
+                        share.Description(Text("Anyone with the link can view it.")),
+                        Div().P(6).Rounded(4).Label("Copy link").OnClick(_ => Save()),
+                        share.Close(Div().P(6).Rounded(4).Child(Text("Done"))))))));
+        #endregion
+    }
+
+    static Node UsePreviewCard()
+    {
+        #region preview-card
+        var card = new PreviewCard();
+        return Div().Children(
+            card.Trigger(Div().Role(Role.Link).Label("@ada").Child(Text("@ada"))
+                .OnClick(_ => OpenProfile())),
+            card.Portal(() => card.Positioner(Div(), new() { SideOffset = 8 }).Child(
+                card.Popup(Div().W(280).P(12).Rounded(8).Border(1)
+                    .BorderColor(t => t.Border).Bg(t => t.Surface)
+                    .Child(Text("Ada Lovelace · wrote the first program"))))));
+        #endregion
+    }
+
+    static PositionerOptions Placing()
+    {
+        #region placement
+        return new PositionerOptions
+        {
+            Side = Side.InlineEnd,                     // right, or left in a right-to-left layout
+            Align = Alignment.Start,
+            SideOffset = 8,
+            CollisionPadding = Edges.All(12),          // kept this far inside the window
+            CollisionAvoidance = new(Align: AlignCollision.Shift),   // flip sides; slide along
+        };
+        #endregion
+    }
+
     static void UseTypeahead(string[] fruit, Signal<int> highlighted)
     {
         #region typeahead

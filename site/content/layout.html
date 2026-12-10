@@ -113,6 +113,8 @@
 
 <snippet name="absolute"/>
 
+<p>A fixed box (<code>Fixed()</code>) is placed by its offsets from the window's edges and laid out against the window: neither the boxes around it nor the views scrolling it move it, and it takes no room among its siblings. Where it sits in the tree still decides the <kbd>Tab</kbd> order, where a screen reader reads it and which handlers a press on it reaches. A popup's positioner is one, placed beside its trigger.</p>
+
 <p>For menus and popovers that must draw above everything and escape their parent's clipping, mark the box as an <a href="drawing.html#overlays">overlay</a>.</p>
 
 <h2>Scrolling</h2>
@@ -132,5 +134,7 @@
 <p><code>node.Layout</code> is where the last layout put a node, relative to its parent, and <code>node.WindowPosition</code> where that is in the window. Neither is a signal: read them in a handler, not a binding.</p>
 
 <p><code>node.BoundsIn(ancestor)</code> is the node's box relative to an ancestor, read as a signal. A binding that reads it runs again when a layout moves or resizes the node within the ancestor, and the window lays out again in the same frame for what the binding changed, so what follows the node is never a frame behind. A tab list's indicator follows its selected tab this way. Scrolling doesn't move the box: it is where the node sits in the ancestor's content.</p>
+
+<p><code>node.WindowBounds()</code> is where the node is drawn in its window, after the views around it have scrolled, with the part of the window the boxes around it let it show in and the window's size, read as a signal. A binding that reads it runs again when a layout or a scroll moves the node, in the same frame, before paint: a popup follows its trigger this way, and <code>IsHidden</code> says the trigger has scrolled out of sight.</p>
 
 <p><code>node.ContentSize</code> is how far a scroll container's content reaches, which it scrolls over. <code>node.MeasureContent()</code> gives any node one: its content is laid out as a scroll container's is, at the size it asks for along the main axis, never shrunk to fit, and its extent is kept after each layout. A panel that slides open from 0 uses it: its content keeps its layout while the panel is shorter, clipped by <code>OverflowHidden()</code>, and gives the height the panel opens to.</p>

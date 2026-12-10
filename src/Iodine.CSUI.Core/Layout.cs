@@ -438,6 +438,65 @@ public sealed class LayoutTree
     /// </summary>
     public bool TracksMoves { get; private set; }
 
+    /// <summary>The size of the window being laid out now: what fixed boxes are laid out against and placed in.</summary>
+    public Size Viewport { get; private set; }
+
+    // The fixed boxes laid out so far, by slot and generation, and the size each root was last laid out at. Made with
+    // the first fixed box: a tree with none keeps neither. Freed boxes are dropped once they outnumber the live ones
+    // (and whenever a window's size changes), so a popup built on every open keeps the set as small as the popups open.
+    HashSet<(int Id, int Gen)>? _fixed;
+    List<(int Root, Size Size)>? _viewports;
+    Predicate<(int Id, int Gen)>? _isFreed;
+    int _fixedKept;   // how many the set held after its last pruning
+
+    /// <summary>
+    /// Fixed boxes laid out for the first time since the owner last emptied this: a window gives them the paint path
+    /// that places a box in the window, so the path every other node takes tests nothing for them.
+    /// </summary>
+    internal List<(int Id, int Gen)>? FixedPlaced;
+
+    internal void NoteFixed(int id)
+    {
+        var key = (id, Nodes[id].Gen);
+        var all = _fixed ??= new();
+        if (!all.Add(key)) return;
+        (FixedPlaced ??= new()).Add(key);
+        if (all.Count > 2 * _fixedKept + 16) PruneFixed();
+    }
+
+    /// <summary>How many fixed boxes the tree keeps track of, freed ones not yet dropped included.</summary>
+    internal int FixedTracked => _fixed?.Count ?? 0;
+
+    void PruneFixed()
+    {
+        _fixed!.RemoveWhere(_isFreed ??= f => (Nodes[f.Id].Flags & RecordFlags.Live) == 0 || Nodes[f.Id].Gen != f.Gen);
+        _fixedKept = _fixed.Count;
+    }
+
+    /// <summary>
+    /// Lay out <paramref name="root"/> at <paramref name="size"/>: when that root's size changed, the fixed boxes in it
+    /// are laid out again, as the cached layout of the boxes around one would keep its old size (a box whose own size
+    /// and space are unchanged is not laid out again). Each window of a store keeps its own size.
+    /// </summary>
+    internal void SetViewport(int root, Size size)
+    {
+        Viewport = size;
+        if (_fixed is null) return;
+        var sizes = _viewports ??= new();
+        int i = 0;
+        while (i < sizes.Count && sizes[i].Root != root) i++;
+        if (i < sizes.Count && sizes[i].Size == size) return;
+        if (i < sizes.Count) sizes[i] = (root, size);
+        else sizes.Add((root, size));
+        PruneFixed();
+        foreach (var (id, _) in _fixed)
+        {
+            int top = id;
+            while (Nodes[top].Parent != 0) top = Nodes[top].Parent;
+            if (top == root) MarkDirty(id);
+        }
+    }
+
     /// <summary>Have layout leave move marks from now on. A reader asks before it first walks the tree, and walks it all then.</summary>
     public void TrackMoves() => TracksMoves = true;
 
@@ -503,6 +562,7 @@ public static class FlexLayout
     /// <summary>Lay out <paramref name="root"/> to exactly fill <paramref name="size"/>.</summary>
     public static void Compute(LayoutTree tree, int root, Size size)
     {
+        tree.SetViewport(root, size);
         var (w, h) = Layout(tree, root, size.Width, size.Height, size.Width, size.Height, perform: true);
         Place(tree, tree.Nodes, root, 0, 0, w, h);
     }
@@ -540,6 +600,7 @@ public static class FlexLayout
     /// </summary>
     public static Size ComputeContent(LayoutTree tree, int root, Size available)
     {
+        tree.SetViewport(root, available);
         var (w, h) = Layout(tree, root, float.NaN, float.NaN, available.Width, available.Height, perform: true);
         Place(tree, tree.Nodes, root, 0, 0, w, h);
         return new Size(w, h);
@@ -711,7 +772,7 @@ public static class FlexLayout
             for (int c = nodes[id].FirstChild; c != 0; c = nodes[c].NextSibling)
             {
                 ref readonly var cs = ref t.StyleOf(c);
-                if (cs.Hidden || cs.Position == Position.Absolute) continue;
+                if (cs.Hidden || cs.Position != Position.Relative) continue;
                 ref var it = ref items[ni++];
                 it.Node = c;
                 var m = cs.Margin;
@@ -1006,7 +1067,10 @@ public static class FlexLayout
         }
     }
 
-    /// <summary>Lay out and place a container's absolutely positioned children, relative to its padding box.</summary>
+    /// <summary>
+    /// Lay out and place a container's absolutely positioned children, relative to its padding box, and its fixed ones,
+    /// relative to the window (their boxes are in window coordinates).
+    /// </summary>
     internal static void PlaceAbsolute(LayoutTree t, int id, in Style st, float outW, float outH, bool gather, ref Bounds ink)
     {
         var nodes = t.Nodes;
@@ -1015,7 +1079,14 @@ public static class FlexLayout
         for (int c = nodes[id].FirstChild; c != 0; c = nodes[c].NextSibling)
         {
             ref readonly var cs = ref t.StyleOf(c);
-            if (cs.Hidden || cs.Position != Position.Absolute) continue;
+            if (cs.Hidden || cs.Position == Position.Relative) continue;
+            if (cs.Position == Position.Fixed)
+            {
+                PlaceFixed(t, c, in cs);
+                // It draws wherever the window places it, so what holds it is never skipped as out of sight.
+                if (gather) ink = Bounds.Infinite;
+                continue;
+            }
             float pbBoxW = outW - bor.Horizontal, pbBoxH = outH - bor.Vertical;
             var ins = cs.Inset;
             float cw = cs.Width.Resolve(pbBoxW), ch = cs.Height.Resolve(pbBoxH);
@@ -1027,5 +1098,21 @@ public static class FlexLayout
             Place(t, nodes, c, rx, ry, rw, rh);
             if (gather && t.Ink is { } inks) ink = ink.Union(inks[c].Offset(new Point(rx, ry)));
         }
+    }
+
+    /// <summary>A fixed box: laid out against the window and placed at its insets from the window's edges.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void PlaceFixed(LayoutTree t, int c, in Style cs)
+    {
+        t.NoteFixed(c);
+        float vw = t.Viewport.Width, vh = t.Viewport.Height;
+        var ins = cs.Inset;
+        float cw = cs.Width.Resolve(vw), ch = cs.Height.Resolve(vh);
+        if (float.IsNaN(cw) && !float.IsNaN(ins.Left) && !float.IsNaN(ins.Right)) cw = MathF.Max(0, vw - ins.Left - ins.Right);
+        if (float.IsNaN(ch) && !float.IsNaN(ins.Top) && !float.IsNaN(ins.Bottom)) ch = MathF.Max(0, vh - ins.Top - ins.Bottom);
+        var (rw, rh) = Layout(t, c, cw, ch, vw, vh, true);
+        float rx = !float.IsNaN(ins.Left) ? ins.Left : !float.IsNaN(ins.Right) ? vw - ins.Right - rw : 0;
+        float ry = !float.IsNaN(ins.Top) ? ins.Top : !float.IsNaN(ins.Bottom) ? vh - ins.Bottom - rh : 0;
+        Place(t, t.Nodes, c, rx, ry, rw, rh);
     }
 }

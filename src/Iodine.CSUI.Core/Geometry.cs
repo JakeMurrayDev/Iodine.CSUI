@@ -58,11 +58,14 @@ public readonly record struct Bounds(float X, float Y, float Width, float Height
         return new Bounds(x0, y0, MathF.Max(Right, o.Right) - x0, MathF.Max(Bottom, o.Bottom) - y0);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool Intersects(in Bounds o) => X < o.Right && o.X < Right && Y < o.Bottom && o.Y < Bottom && !IsEmpty && !o.IsEmpty;
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Bounds Offset(Point d) => new(X + d.X, Y + d.Y, Width, Height);
     public Bounds Inset(float d) => new(X + d, Y + d, Width - 2 * d, Height - 2 * d);
     public Bounds Dilate(float d) => new(X - d, Y - d, Width + 2 * d, Height + 2 * d);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Bounds Scale(float s) => new(X * s, Y * s, Width * s, Height * s);
     public override string ToString() => $"[{X:0.#},{Y:0.#} {Width:0.#}x{Height:0.#}]";
 }
