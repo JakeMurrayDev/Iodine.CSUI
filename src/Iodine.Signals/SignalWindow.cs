@@ -66,6 +66,8 @@ public sealed partial class SignalWindow : IDisposable
         public Bounds Mask;          // logical px, in the window: what the clips around it left
         public Matrix3x2 Inverse;    // when transformed: window device px to its layer's device px
         public bool Transformed;
+        public int Layer;            // when in a live layer: the scene layer it was drawn in, to follow it when it moves
+        public uint Clip;            // when in a live layer: the exact clip it was drawn inside, or 0
     }
 
     // Overlays met while painting, painted after the rest: node, parent origin, inherited text style, priority.
@@ -101,7 +103,7 @@ public sealed partial class SignalWindow : IDisposable
     /// <summary>Whether <see cref="Draw"/> has anything to do: something changed, the caret blinks, or something animates.</summary>
     public bool IsDirty => Changed || Animator.Current.HasActive;
 
-    bool Changed => NeedsLayout || NeedsRepaint || _host.LogicalSize != _lastViewport || _host.ScaleFactor != _lastScale || _store.HasRestyles(_root.Id) || BlinkDue || BarsDue || AtlasStale || _store.StatesQueued;
+    bool Changed => NeedsLayout || NeedsRepaint || _host.LogicalSize != _lastViewport || _host.ScaleFactor != _lastScale || _store.HasRestyles(_root.Id) || BlinkDue || BarsDue || AtlasStale || _store.StatesQueued || _hoverStale;
 
     // The atlas generation the kept scene's glyph and path sprites come from. Once the atlas is emptied (to
     // make room, by this window or another sharing the text system), the scene must be painted again.
@@ -220,8 +222,9 @@ public sealed partial class SignalWindow : IDisposable
                 _lastViewport = vp;
             }
             t1 = Clock.Now;
-            if (!repaint && _mouse != _hoverMouse)
+            if (!repaint && (_mouse != _hoverMouse || _hoverStale))
             {
+                _hoverStale = false;
                 // A repaint works hover out afresh from the pointer; a restyled frame must too (a click moves
                 // the pointer without a mouse move). Handlers don't fire for this, as they don't on repaint.
                 UpdateHover(fireHandlers: false);
@@ -268,6 +271,7 @@ public sealed partial class SignalWindow : IDisposable
                 }
                 (_hovered, _paintHovered) = (_paintHovered, _hovered);
                 _hoverMouse = _mouse;
+                _hoverStale = false;
                 SettleHover(scale);
             }
             _store.ClearRestyles(_root.Id);
@@ -329,10 +333,14 @@ public sealed partial class SignalWindow : IDisposable
             if (ui.PaintStamp != _stamp) continue;
             if ((ui.Flags & UiFlags.Effects) != 0)
             {
-                // A faded node drawn through its own layer: rewrite the layer's opacity. Without one, repaint.
+                // A faded or moved node drawn through its own layer: rewrite the layer. Without one, repaint.
                 ref var fx = ref _store.EffectsOf(id);
-                if (fx.Layer > 0 && fx.LayerStamp == _stamp) _scene.SetLayerOpacity(fx.Layer, fx.Opacity);
-                else if (fx.Opacity != 1 || fx.KeepLayer) return false;
+                if (fx.Layer > 0 && fx.LayerStamp == _stamp)
+                {
+                    _scene.SetLayerOpacity(fx.Layer, fx.Opacity);
+                    if (fx.Live) MoveLayer(fx.Layer, fx.Transform is { } t ? t.ToDevice(fx.PaintBox, scale) : Matrix3x2.Identity);
+                }
+                else if (fx.Opacity != 1 || fx.KeepLayer || fx.Live) return false;
             }
             ref readonly var st = ref tree.StyleOf(id);
             var background = _store.BackgroundOf(in ui, in st);
@@ -349,6 +357,30 @@ public sealed partial class SignalWindow : IDisposable
         return true;
     }
 
+    /// <summary>
+    /// Move a live layer in the kept scene, and the hitboxes drawn in it. Hover is worked out again next frame,
+    /// as it is when content moves under a still pointer on a repaint.
+    /// </summary>
+    void MoveLayer(int layer, in Matrix3x2 transform)
+    {
+        if (_scene.LayerLocalTransform(layer) == transform) return;   // only its opacity changed
+        _scene.SetLayerTransform(layer, transform);
+        int end = _scene.LayerEnd(layer);
+        for (int i = 0; i < _hitCount; i++)
+        {
+            ref var h = ref _hits[i];
+            if (h.Layer >= layer && h.Layer < end) Matrix3x2.Invert(_scene.Layers[h.Layer].Transform, out h.Inverse);
+        }
+        _hoverStale = true;
+        _windowHost?.RequestFrame();
+    }
+
+    bool _hoverStale;   // a live layer moved: what is under the pointer is worked out again next frame
+
+    // Inside a live layer, what may be skipped as out of sight, in the live layer's own space: only clips inside
+    // the layer, which move with it.
+    Bounds _cull = Bounds.Infinite;
+
     void PaintNode(int id, Point parentOrigin, Bounds mask, TextStyle ts, float scale)
     {
         // Paint adds no nodes or styles, so references into the store stay valid for the whole walk.
@@ -358,28 +390,59 @@ public sealed partial class SignalWindow : IDisposable
         ref readonly var box = ref tree.Box(id);
         var at = new Point(parentOrigin.X + box.X, parentOrigin.Y + box.Y);
         var b = new Bounds(at.X, at.Y, box.Width, box.Height);
-        // Opacity and a transform draw the node and what it holds through a layer of their own.
         bool layer = false;
         if ((_store.Ui[id].Flags & UiFlags.Effects) != 0)
         {
-            ref var fx = ref _store.EffectsOf(id);
-            if (fx.Overlay && id != _overlayNow)
-            {
-                _deferred.Add((id, parentOrigin, ts, fx.OverlayPriority));
-                return;
-            }
-            if (fx.Opacity != 1 || fx.KeepLayer || fx.Transform.HasValue)
-            {
-                var m = fx.Transform is { } t ? t.ToDevice(b, scale) : Matrix3x2.Identity;
-                fx.Layer = _scene.PushLayer(m, fx.Opacity);
-                fx.LayerStamp = _stamp;
-                layer = true;
-            }
+            var e = PaintEffects(id, parentOrigin, in st, in box, b, mask, ts, scale);
+            if (e == EffectsDone) return;
+            layer = e == EffectsLayer;
         }
         // Skip a subtree that cannot draw inside the clip. Its nodes keep an older stamp, so hit
         // testing and restyling leave them alone until a repaint draws them.
-        if (_scene.ToWindow(tree.Ink![id].Offset(at).Scale(scale)).Intersects(mask)) PaintBox(id, in st, in box, b, mask, ts, scale);
+        var ink = tree.Ink![id].Offset(at).Scale(scale);
+        if (_scene.InLiveLayer ? InLiveView(ink) : _scene.ToWindow(ink).Intersects(mask)) PaintBox(id, in st, in box, b, mask, ts, scale);
         if (layer) _scene.PopLayer();
+    }
+
+    const int EffectsNone = 0, EffectsLayer = 1, EffectsDone = 2;
+
+    /// <summary>
+    /// A node with effects: an overlay is put off until the rest is painted, and opacity and a transform draw the
+    /// node and what it holds through a layer of their own, which a live node paints here. Says whether the node
+    /// is done, has a layer pushed, or neither.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    int PaintEffects(int id, Point parentOrigin, in Style st, in LayoutBox box, Bounds b, Bounds mask, TextStyle ts, float scale)
+    {
+        ref var fx = ref _store.EffectsOf(id);
+        if (fx.Overlay && id != _overlayNow)
+        {
+            _deferred.Add((id, parentOrigin, ts, fx.OverlayPriority));
+            return EffectsDone;
+        }
+        if (!(fx.Opacity != 1 || fx.KeepLayer || fx.Transform.HasValue || fx.Live)) return EffectsNone;
+        var m = fx.Transform is { } t ? t.ToDevice(b, scale) : Matrix3x2.Identity;
+        fx.Layer = _scene.PushLayer(m, fx.Opacity, fx.Live);
+        fx.LayerStamp = _stamp;
+        fx.PaintBox = b;
+        if (!fx.Live) return EffectsLayer;
+        PaintLive(id, in st, in box, b, mask, ts, scale);
+        return EffectsDone;
+    }
+
+    // Out of line, as are PaintEffects and PaintLive: inlined into PaintNode, the walk every repaint makes, they slow it down.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    bool InLiveView(in Bounds ink) => _scene.ToLiveSpace(ink).Intersects(_cull);
+
+    /// <summary>A live node, its layer pushed: nothing in it is skipped for lying outside the window now, since it may move into view.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    void PaintLive(int id, in Style st, in LayoutBox box, Bounds b, Bounds mask, TextStyle ts, float scale)
+    {
+        var cull = _cull;
+        _cull = Bounds.Infinite;
+        PaintBox(id, in st, in box, b, mask, ts, scale);
+        _cull = cull;
+        _scene.PopLayer();
     }
 
     void PaintBox(int id, in Style st, in LayoutBox box, Bounds b, Bounds mask, TextStyle ts, float scale)
@@ -392,7 +455,16 @@ public sealed partial class SignalWindow : IDisposable
         if (!_noHits && _store.IsInteractive(id, in st))
         {
             var hit = new Hitbox { Id = id, Gen = tree.Generation(id), Mask = mask.Scale(1f / scale) };
-            if (_scene.IsTransformed)
+            if (_scene.InLiveLayer)
+            {
+                // Kept in its layer's space with its exact clips, so it follows the layer when that moves.
+                Matrix3x2.Invert(_scene.LayerTransform, out hit.Inverse);
+                hit.Transformed = true;
+                hit.Bounds = b;
+                hit.Layer = _scene.CurrentLayer;
+                hit.Clip = _scene.CurrentClip;
+            }
+            else if (_scene.IsTransformed)
             {
                 Matrix3x2.Invert(_scene.LayerTransform, out hit.Inverse);
                 hit.Transformed = true;
@@ -438,9 +510,24 @@ public sealed partial class SignalWindow : IDisposable
         bool scroller = (ui.Flags & UiFlags.Scroll) != 0 && LayoutTree.IsScrollContainer(st);
         if (first == 0 && !scroller) return;
         var cts = _store.WithOwnColor(in ui, ts.Refine(st));
-        var cmask = st.ClipsContent ? _scene.ToWindow(Painter.Inner(st, b).Scale(scale)).Intersect(mask) : mask;
-        // Rounded corners clip what the box holds exactly, as does any clip under a turned layer.
-        bool clip = st.ClipsContent && (!st.CornerRadii.IsZero || !_scene.IsAxisAligned);
+        // Inside a live layer, the window's mask stays as it came from outside, since the layer moves under it:
+        // the box clips exactly, in the layer's space, and culls by where it is drawn now, which moves with it.
+        var cmask = mask;
+        bool clip = false, liveClip = false;
+        if (st.ClipsContent)
+        {
+            if (_scene.InLiveLayer)
+            {
+                LiveClip(Painter.Inner(st, b).Scale(scale));
+                clip = liveClip = true;
+            }
+            else
+            {
+                cmask = _scene.ToWindow(Painter.Inner(st, b).Scale(scale)).Intersect(mask);
+                // Rounded corners clip what the box holds exactly, as does any clip under a turned layer.
+                clip = !st.CornerRadii.IsZero || !_scene.IsAxisAligned;
+            }
+        }
         if (clip) _scene.PushClip(Painter.Inner(st, b).Scale(scale), Painter.InnerRadii(st).Scale(scale));
         var origin = b.Origin;
         if ((ui.Flags & UiFlags.Editor) != 0) PaintField(id, in box, in st, (ui.Flags & UiFlags.Focused) != 0, origin, cmask, cts, scale);
@@ -459,6 +546,17 @@ public sealed partial class SignalWindow : IDisposable
             if (scroller) PaintBars(id, in st, b, cmask, scale);
         }
         if (clip) _scene.PopLayer();
+        if (liveClip) _cull = _cullStack.Pop();
+    }
+
+    // Inside a live layer, a box that clips culls what it holds to its inside, kept until it is done.
+    readonly Stack<Bounds> _cullStack = new();
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    void LiveClip(in Bounds inner)
+    {
+        _cullStack.Push(_cull);
+        _cull = _scene.ToLiveSpace(inner).Intersect(_cull);
     }
 
     /// <summary>An image, SVG drawing or canvas, in the box inside its padding and border.</summary>
@@ -490,9 +588,20 @@ public sealed partial class SignalWindow : IDisposable
                 canvas.Text = _host.Text;
                 canvas.Origin = inner.Origin;
                 canvas.Scale = scale;
-                canvas.Mask = _scene.ToWindow(inner.Scale(scale)).Intersect(mask);
                 canvas.Size = inner.Size;
-                draw.Run(canvas);
+                if (_scene.InLiveLayer)
+                {
+                    // Clipped to its box exactly, in the layer's space, since the window's mask does not move with it.
+                    canvas.Mask = mask;
+                    _scene.PushClip(inner.Scale(scale), default);
+                    draw.Run(canvas);
+                    _scene.PopLayer();
+                }
+                else
+                {
+                    canvas.Mask = _scene.ToWindow(inner.Scale(scale)).Intersect(mask);
+                    draw.Run(canvas);
+                }
                 break;
             }
         }
@@ -539,13 +648,17 @@ public sealed partial class SignalWindow : IDisposable
     }
 
     /// <summary>Whether <paramref name="p"/> (logical px) falls on the hitbox, through its layer's transform.</summary>
-    static bool Hit(in Hitbox h, Point p, float scale)
+    bool Hit(in Hitbox h, Point p, float scale)
     {
         if (!h.Mask.Contains(p)) return false;
         if (!h.Transformed) return h.Bounds.Contains(p);
-        var d = Vector2.Transform(new Vector2(p.X * scale, p.Y * scale), h.Inverse);
-        return h.Bounds.Contains(new Point(d.X / scale, d.Y / scale));
+        var device = new Vector2(p.X * scale, p.Y * scale);
+        var d = Vector2.Transform(device, h.Inverse);
+        return h.Bounds.Contains(new Point(d.X / scale, d.Y / scale)) && (h.Clip == 0 || InsideClips(h.Clip, device));
     }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    bool InsideClips(uint clip, Vector2 device) => _scene.InsideClips(clip, device);
 
     /// <summary>
     /// Hover as painted came from each box alone; what is on top decides. A node painted hovered that is not on

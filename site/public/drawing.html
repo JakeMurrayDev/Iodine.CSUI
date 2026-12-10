@@ -209,7 +209,9 @@
         .<span class="f">Child</span>(<span class="f">Text</span>(label).<span class="f">Bold</span>());
 }</code></pre></div>
 
-<p>The two cost differently. A bound opacity draws its node through a layer of its own, so a change rewrites one entry in the GPU's layer table: nothing is walked or painted again, however much the node holds. A transform change repaints the window, because moving things can change what overlaps what.</p>
+<p>Neither repaints the window for long. A bound opacity draws its node through a layer of its own, so a change rewrites one entry in the GPU's layer table: nothing is walked or painted again, however much the node holds. A transform's first change repaints once, to give the node a <em>live</em> layer. After that a change rewrites that layer and those inside it: a card of 100 nodes turns in 0.15 µs a frame, where painting it afresh takes about 13.</p>
+
+<p>A live layer is drawn as a block. Everything in it draws above what came before it and below what comes after, wherever it moves, and what it holds is laid out in its own space, so moving it in place draws exactly what a repaint would. Nothing in it is skipped for lying outside the window, since it may move into view: keep what turns or slides small.</p>
 
 <h2 id="clipping">Clipping<a class="anchor" href="#clipping"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Silk.NET.Core.Loader;
 using Silk.NET.WebGPU;
 using Silk.NET.WebGPU.Extensions.WGPU;
 using WgpuBuffer = Silk.NET.WebGPU.Buffer;
@@ -19,6 +20,24 @@ public sealed unsafe class GpuContext : IDisposable
     public Queue* Queue { get; private set; }
     public string AdapterName { get; private set; } = "";
     public string Backend { get; private set; } = "";
+    /// <summary>What the adapter is: a discrete or integrated GPU, or a CPU (a software rasterizer such as WARP or lavapipe).</summary>
+    public string AdapterType { get; private set; } = "";
+
+    static GpuContext()
+    {
+        // A build that isn't published keeps each platform's native library under runtimes/<rid>/native. Silk.NET
+        // finds it there through the dependency context, which fails on some systems (Linux runners among them):
+        // look there directly too. A published app has the library beside it, which Silk.NET looks at first.
+        if (PathResolver.Default is DefaultPathResolver d)
+            d.Resolvers.Add(static name => RuntimesFolder(name));
+    }
+
+    static IEnumerable<string> RuntimesFolder(string name)
+    {
+        string os = OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsMacOS() ? "osx" : "linux";
+        string arch = RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();
+        yield return Path.Combine(AppContext.BaseDirectory, "runtimes", $"{os}-{arch}", "native", Path.GetFileName(name));
+    }
 
     public GpuContext()
     {
@@ -51,6 +70,7 @@ public sealed unsafe class GpuContext : IDisposable
         Api.AdapterGetProperties(adapter, &props);
         AdapterName = Marshal.PtrToStringAnsi((nint)props.Name) ?? "?";
         Backend = props.BackendType.ToString();
+        AdapterType = props.AdapterType.ToString();
 
         Device* device = null;
         var dd = new DeviceDescriptor();
@@ -417,6 +437,11 @@ public sealed unsafe class SceneRenderer : IDisposable
             {
                 fixed (LayerPrim* p = scene.Layers) _api.QueueWriteBuffer(_gpu.Queue, _layers.Buffer, 0, p, (nuint)(scene.LayerCount * sizeof(LayerPrim)));
                 stats.UploadedBytes += (long)scene.LayerCount * sizeof(LayerPrim);
+            }
+            if (scene.ClipsEdited)
+            {
+                fixed (ClipPrim* p = scene.Clips) _api.QueueWriteBuffer(_gpu.Queue, _clips.Buffer, 0, p, (nuint)(scene.ClipCount * sizeof(ClipPrim)));
+                stats.UploadedBytes += (long)scene.ClipCount * sizeof(ClipPrim);
             }
         }
         scene.ClearEdits();

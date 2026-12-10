@@ -9,10 +9,13 @@ Cpu.UseInteractiveQos();
 
 using var gpu = GpuContext.CreateHeadless();
 var text = TextSystem.CreateDefault();
-Console.WriteLine($"GPU: {gpu.AdapterName} ({gpu.Backend} via wgpu) · font {Path.GetFileName(text.PrimaryFontPath)} · .NET {Environment.Version}");
+Console.WriteLine($"GPU: {gpu.AdapterName} ({gpu.Backend} via wgpu, {gpu.AdapterType}) · font {Path.GetFileName(text.PrimaryFontPath)} · .NET {Environment.Version}");
 
 switch (cmd)
 {
+    case "gpu":
+        return 0;   // the line above says which adapter wgpu chose
+
     case "screenshot":
         Screens.Capture(gpu, text, opts);
         break;

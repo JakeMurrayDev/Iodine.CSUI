@@ -436,7 +436,8 @@ Div().Transform(() => Transform.Translate(drag.Value.X, 0))
 ```
 
 - **Opacity fades in place.** Each primitive's alpha is multiplied by its layer's opacity in the shader, so a change rewrites one entry in the layer table (and those of the layers inside it) and uploads that table: nothing is walked, laid out, sorted or re-recorded, however much the node holds. A bound opacity keeps its layer even at 1, so the first change takes this path too.
-- **Transforms are visual only.** They change where a node is drawn and hit, not its layout. A change repaints the window, because moving things changes what overlaps and so the draw order. Text and paths keep the coverage rasterized at their size and are scaled by the GPU.
+- **Transforms are visual only.** They change where a node is drawn and hit, not its layout. Text and paths keep the coverage rasterized at their size and are scaled by the GPU.
+- **Transforms move in place.** The first change after a node is drawn repaints once and gives the node a *live* layer. From then on a change rewrites that layer and the layers and clips inside it, in the tables the GPU reads, and the hitboxes drawn in it: nothing is walked, laid out, sorted or re-recorded. Moving things changes what overlaps, which decides draw order, so a live layer is ordered as a block: everything in it draws above what came before it, and everything after draws above it, wherever it moves. Inside, it is ordered and culled in its own space, so moving it in place draws the same pixels a repaint where it now lies would (the tests compare both, on the GPU too). Its content is not culled by the window, since it may move into view, and boxes in it that clip do so exactly, through clips in its space. Hover is worked out again on the next frame, as when content moves under a still pointer.
 
 **Clipping.** A box that clips (`OverflowHidden`, a scroll view) gives what it holds a rectangular content mask, as before. When it has rounded corners, or sits under a turned layer, it also pushes a clip: a rounded rectangle in its layer's space that every primitive inside is tested against in the fragment shader, through its chain of parent clips. The edge is antialiased and exact under any transform. An image whose corners are rounded (`.RoundedFull()` for an avatar) is clipped the same way.
 
@@ -479,15 +480,17 @@ Div().Transform(() => Transform.Translate(drag.Value.X, 0))
 | frame: 1 of 100 cards fades (its layer rewritten) | 0.066 | 0 B |
 | frame: all 100 cards fade together | 4.0 | 0 B |
 | frame: the same window painted from scratch (a fade without layers) | 210 | 0 B |
-| frame: 20 boxes turn (a repaint) | 7.9 | 0 B |
-| frame: 100 clipping cards painted, square (a mask only) | 12.8–13.4 | 0 B |
-| frame: 100 clipping cards painted, rounded (a clip layer each) | 15.0–15.2 | 0 B |
-| frame: a list scrolls 30 px (precise: a repaint) | 5.8 | 0 B |
+| frame: 20 boxes turn (their layers moved in place) | 1.3–1.4 | 0 B |
+| frame: a card of 100 nodes turns (its layer moved in place) | 0.15–0.16 | 0 B |
+| frame: the same card painted afresh each turn | 12.4–13.8 | 0 B |
+| frame: 100 clipping cards painted, square (a mask only) | 13.3–14.0 | 0 B |
+| frame: 100 clipping cards painted, rounded (a clip layer each) | 14.7–14.9 | 0 B |
+| frame: a list scrolls 30 px (precise: a repaint) | 5.3–5.7 | 0 B |
 | frames: one scroll, then 4 frames of its scrollbar fading (restyles) | 6.1 | 0 B |
 | GPU frame: 100 round avatars from 10 images, repainted | 1,770–2,154 (GPU 1.53 ms) | 0 B |
 | GPU frame: 100 SVG icons, repainted | 1,692–1,715 (GPU 1.53 ms) | 0 B |
 
-A fading card costs 0.07 µs a frame where repainting the window costs about 200 µs; a rounded clip costs about 10–20 ns a card more than a square one. The avatars and the icons each take one draw call. Their frame time is the GPU's (clearing and drawing 2,560 × 1,600 px, waited for), not the CPU's.
+A fading card costs 0.07 µs a frame where repainting the window costs about 200 µs; a turning card of 100 nodes costs 0.15 µs where painting it afresh costs about 13 µs, and 20 turning boxes went from 7.2 µs (a repaint each frame) to 1.3. Under Native AOT the turns take 1.8 and 0.18 µs. A rounded clip costs about 10–20 ns a card more than a square one. The avatars and the icons each take one draw call. Their frame time is the GPU's (clearing and drawing 2,560 × 1,600 px, waited for), not the CPU's.
 
 ## Layout: wrapping, grids, aspect ratios and virtual lists
 
@@ -757,7 +760,7 @@ It draws straight into the window's scene, after overlays and the drag preview, 
 - **When it runs.** One timer, re-armed by activity rather than made anew: `Draw`, `Dispatch` and closing a window note the time, and the timer, when it fires, either sleeps again until the quiet period ends or trims. It trims after the dispatcher's batch has finished, never inside an effect or a build.
 - **Watching.** `IdleTrim.Count` and the `IdleTrim.Trimmed` event (bytes before and after) report it. `IdleTrim.Delay = Timeout.InfiniteTimeSpan` turns it off.
 
-**Continuous integration.** `.github/workflows/ci.yml` builds and tests on macOS, Linux and Windows, on .NET 10 and .NET 11, and publishes the demo with Native AOT on each, failing unless the warnings are exactly the six from Silk.NET's native library loader. Each OS restores only its own HarfBuzz native library; `-p:IodineAllNatives=true` restores all three, as a build for other machines needs. GPU tests skip without an adapter, and Linux gets Mesa's software Vulkan so they run there. The accessibility adapter's tests skip on Linux, where its library isn't shipped yet. Pixel `verify` and the windowed smoke run need a real GPU and stay local steps. Tests run through the xunit executable, which prints each test's start and finish, so a crashed test process names the tests that never finished.
+**Continuous integration.** `.github/workflows/ci.yml` builds and tests on macOS, Linux and Windows, on .NET 10 and .NET 11, and publishes the demo with Native AOT on each, failing unless the warnings are exactly the six from Silk.NET's native library loader. Each OS restores only its own HarfBuzz native library; `-p:IodineAllNatives=true` restores all three, as a build for other machines needs. GPU tests skip without an adapter, and Linux gets Mesa's software Vulkan so they run there. A build that isn't published keeps wgpu's native library under `runtimes/<rid>/native`, which Silk.NET looks for through the dependency context; that failed on the Linux runner, so the GPU context also looks there directly. Windows runners have only WARP, Direct3D 12's software adapter, on which wgpu crashes creating a render pipeline, so CI turns the GPU tests off there (`IODINE_GPU_TESTS=off`). `bench gpu` prints the adapter wgpu chose. The accessibility adapter's tests skip on Linux, where its library isn't shipped yet. Pixel `verify` and the windowed smoke run need a real GPU and stay local steps. Tests run through the xunit executable, which prints each test's start and finish, so a crashed test process names the tests that never finished.
 
 The first run built everything on all three. macOS passed. On Linux, Chinese text found no fallback font (the runner had none installed), one width differed from a fresh shaping by rounding, and wgpu's library did not load, so the GPU tests skipped. On Windows the test process crashed partway through. The workflow now installs a CJK font and prints the library loader's own error.
 
@@ -915,6 +918,7 @@ dotnet test tests/Iodine.Tests -c Release
   - **Incremental reshaping.** 3,000 random edits compared with shaping and breaking the whole text afresh, glyph by glyph and line by line (see [Editing long text](#keyboard-focus-text-fields-and-text-areas)).
 - **Drawing.** Each CPU test runs on a thread of its own, on manual time.
   - **Opacity and transforms.** A bound opacity fades by rewriting its layer with no repaint, and a repaint draws the same; a fixed opacity repaints once to add its layer. A scaled, moved or turned node is hit where it is drawn, not where layout put it.
+  - **Live layers.** A transform changed after drawing moves its layer in place, and the layer, clip, quad and sprite tables and the batches come out equal, entry by entry, to those of a repaint where it now lies, through a turn, a move off screen and back, and a scale; on the GPU the pixels are identical. Hits follow the moved layer, and a row scrolled out of its clipping box inside it is not hit. Hover follows a layer moved under a still pointer, and what is drawn after a live layer stays above it when it moves over.
   - **What is on top.** A click goes to the topmost node and its ancestors, not to a node it covers, and so does hover.
   - **Overlays.** An overlay draws last, unfaded and unclipped by its parent, and takes the press over the page beneath; one past the window's edge is moved inside.
   - **Clips.** A rounded container pushes a clip with its corner radii, and its child draws through it.
@@ -1365,7 +1369,7 @@ This is a prototype.
   - **Easing.** Easing is cubic Bézier only, with no `steps()`.
   - **Frame callbacks** are per thread, not per window: one keeps every window on that thread drawing.
 - **Drawing:**
-  - **Transforms** repaint the window on every change; only opacity has an in-place path.
+  - **Transforms.** The first change after a node is drawn repaints once, to give it a live layer. Nothing inside a live layer is culled, so a large subtree that turns draws all of it every frame, in view or not.
   - **Paths** are rasterized on the CPU into the shared atlas. One covering more than half the atlas (about 1,450 px square at 2048²) is not drawn, and a large path under a turn or scale can show faint seams between its pieces. A path whose size changes every frame rasterizes every frame and fills the atlas, which is then emptied.
   - **SVG** is a subset: no gradients, patterns, `clipPath`, masks, markers, text, `use` or CSS selectors. A group's opacity multiplies each shape's alpha rather than compositing the group as one.
   - **Images** are not colour managed, and animated GIFs show their first frame.
@@ -1382,6 +1386,6 @@ This is a prototype.
   - **A scroll container reads as a plain group** until it is first scrolled: the store marks a node as one only when it keeps a scroll offset for it.
   - **Text** is named per node, not exposed as text runs a screen reader can move a caret through character by character.
 - **Inspector:** read-only: it shows a node's style but cannot edit it, and it shows no reactive graph (which bindings a node has, what they read).
-- **Platform:** every window runs on one thread (on macOS, the main thread). Only macOS has run: the Windows (HWND) and Linux (X11, Wayland) surface paths are written but untried. A CI workflow builds and tests on all three: tests pass on macOS, and on Linux and Windows are being fixed (see [Continuous integration](#tools-accessibility-testing-the-inspector-and-idle-memory)). Live resize, a real input method and trackpad scrolling haven't been tried by hand. Per SDL's source, trackpad deltas arrive at the scale GLFW used, so scrolling should feel unchanged. Keys are named by position (`Key.Z` is the key there on a US layout), as before, so shortcuts on other layouts follow position, not label.
+- **Platform:** every window runs on one thread (on macOS, the main thread). Only macOS has run: the Windows (HWND) and Linux (X11, Wayland) surface paths are written but untried. A CI workflow builds and tests on all three, with GPU tests off on Windows runners (see [Continuous integration](#tools-accessibility-testing-the-inspector-and-idle-memory)). Live resize, a real input method and trackpad scrolling haven't been tried by hand. Per SDL's source, trackpad deltas arrive at the scale GLFW used, so scrolling should feel unchanged. Keys are named by position (`Key.Z` is the key there on a US layout), as before, so shortcuts on other layouts follow position, not label.
 - **Memory:** the signals store's arrays shrink when the app calls `UI.TrimExcess()` or the thread has been idle for a while, and only down to the highest live slot. A small window still open after a large one closes can hold more than it needs: graph records and text runs are reused last-freed-first, so its records sit in high slots. In the idle-trim test, a small window kept 4.1 MB of a 27.5 MB thread.
 - **Testing:** benchmarked only on macOS/Metal. Unit tests cover the signals model; the GPUI model is checked end to end by `verify`.

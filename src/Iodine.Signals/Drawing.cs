@@ -123,6 +123,8 @@ internal struct NodeEffects
     public bool DragScroll;
     public int Layer;            // the layer the window's last repaint drew it through, or 0
     public int LayerStamp;       // that repaint's stamp
+    public bool Live;            // its transform changed after it was drawn: drawn through a live layer, moved in place
+    public Bounds PaintBox;      // where that repaint drew it, in its parent layer's space (logical px)
 
     public static NodeEffects New => new() { Opacity = 1 };
 }
@@ -178,9 +180,17 @@ internal sealed partial class UiStore
     {
         int id = Check(n);
         ref var e = ref EffectsRef(id);
+        if (t is { IsIdentity: true }) t = null;
         if (e.Transform == t) return;
-        e.Transform = t is { IsIdentity: true } ? null : t;
-        InvalidatePaint(id);
+        e.Transform = t;
+        // The first change after the node was drawn makes it live: one repaint draws it through a live layer,
+        // and from then on a change only moves that layer. A transform set before it is ever drawn costs nothing.
+        if (e.Live && e.Layer > 0) InvalidateBox(id);
+        else
+        {
+            if (Ui[id].PaintStamp != 0) e.Live = true;
+            InvalidatePaint(id);
+        }
     }
 
     internal void SetOverlay(Node n, bool overlay, int priority, bool snap)

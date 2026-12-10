@@ -84,6 +84,97 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         Assert.Equal(0.5f, w.Scene.LayerOpacity(1));
     });
 
+    static (LayerPrim[] Layers, ClipPrim[] Clips, QuadPrim[] Quads, SpritePrim[] Sprites, PrimitiveBatch[] Batches) Tables(Scene s) =>
+        (s.Layers[..s.LayerCount], s.Clips[..s.ClipCount], s.SortedQuads[..s.QuadCount], s.SortedSprites[..s.SpriteCount], [.. s.Batches]);
+
+    [Fact]
+    public void A_transform_that_changes_after_drawing_moves_its_live_layer_in_place_drawing_what_a_repaint_would() => Run(d =>
+    {
+        var t = Signal(Transform.Identity);
+        int clicks = 0, hidden = 0;
+        Node card = default;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(
+            card = Div().Absolute().Left(100).Top(100).W(200).H(120).Bg(White).Rounded(12).Transform(() => t.Value).Children(
+                Div().W(80).H(30).Bg(Red).OnClick(_ => clicks++).Child(Text("Go")),
+                Div().W(180).H(40).OverflowYScroll().Rounded(8).Bg(Blue).Children(
+                    Div().W(180).H(40).Bg(Green),
+                    Div().W(180).H(40).Bg(Red).OnClick(_ => hidden++)))));   // scrolled out of the clip
+        w.Draw();
+
+        t.Value = Transform.Translate(10, 0);                // the first change: one repaint makes it live
+        int version = w.Scene.Version;
+        w.Draw();
+        Assert.NotEqual(version, w.Scene.Version);
+
+        foreach (var next in new[] { Transform.Rotate(30), Transform.Translate(-400, 0), Transform.Translate(300, 40).Then(Transform.Scale(1.5f)) })
+        {
+            t.Value = next;
+            version = w.Scene.Version;
+            w.Draw();
+            Assert.Equal(version, w.Scene.Version);          // moved in place: nothing walked, laid out or sorted
+            var moved = Tables(w.Scene);
+            w.InvalidatePaint();
+            w.Draw();
+            var painted = Tables(w.Scene);
+            Assert.Equal(painted.Layers, moved.Layers);
+            Assert.Equal(painted.Clips, moved.Clips);
+            Assert.Equal(painted.Quads, moved.Quads);        // the half moved off the window is kept, not culled
+            Assert.Equal(painted.Sprites, moved.Sprites);
+            Assert.Equal(painted.Batches, moved.Batches);
+        }
+
+        // Hits follow the moved layer, through its exact clips.
+        t.Value = Transform.Translate(300, 0);
+        w.Draw();
+        Click(w, new Point(140, 115));                       // where the button was
+        Assert.Equal(0, clicks);
+        Click(w, new Point(440, 115));                       // where it is now
+        Assert.Equal(1, clicks);
+        Click(w, new Point(490, 175));                       // inside the card, where the scrolled-out row would be
+        Assert.Equal(0, hidden);
+    });
+
+    [Fact]
+    public void Hover_follows_a_live_layer_moved_under_a_still_pointer() => Run(d =>
+    {
+        var t = Signal(Transform.Identity);
+        Node box = default;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(
+            box = Div().Absolute().Left(0).Top(0).W(100).H(100).Bg(Red).Hover(s => s.Bg(Blue)).Transform(() => t.Value)));
+        w.Draw();
+        t.Value = Transform.Translate(1, 0);
+        w.Draw();                                            // live now
+        w.Dispatch(new MouseMoveEvent(new Point(250, 50)));
+        w.Draw();
+        Assert.Equal(NodeStates.None, box.States());
+        int version = w.Scene.Version;
+        t.Value = Transform.Translate(200, 0);               // moved under the pointer
+        w.Draw();
+        Assert.Equal(version, w.Scene.Version);
+        Assert.True(w.IsDirty);                              // hover is worked out on the next frame
+        w.Draw();
+        Assert.Equal(NodeStates.Hover, box.States());
+    });
+
+    [Fact]
+    public void What_is_drawn_after_a_live_layer_stays_above_it_when_it_moves_over() => Run(d =>
+    {
+        var t = Signal(Transform.Identity);
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Children(
+            Div().Absolute().Left(0).Top(0).W(100).H(40).Bg(White).Transform(() => t.Value).Child(Text("under")),
+            Div().Absolute().Left(300).Top(0).W(100).H(40).Bg(Blue)));
+        w.Draw();
+        t.Value = Transform.Translate(1, 0);
+        w.Draw();
+        t.Value = Transform.Translate(300, 0);               // the card, and its text, now lie under the blue box
+        w.Draw();
+        var s = w.Scene;
+        int blue = Array.FindIndex(s.SortedQuads, 0, s.QuadCount, q => q.Background == Blue);
+        int Batch(PrimitiveKind kind, int at) => s.Batches.FindIndex(b => b.Kind == kind && at >= b.Start && at < b.Start + b.Count);
+        Assert.True(s.SpriteCount > 0);
+        Assert.True(Batch(PrimitiveKind.Quad, blue) > Batch(PrimitiveKind.Sprite, s.SpriteCount - 1));   // the text draws first
+    });
+
     [Fact]
     public void A_transformed_node_is_hit_where_it_is_drawn_not_where_layout_put_it() => Run(d =>
     {
@@ -625,6 +716,33 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     {
         Assert.True(Math.Abs(actual.R - expected.R) <= tolerance && Math.Abs(actual.G - expected.G) <= tolerance
             && Math.Abs(actual.B - expected.B) <= tolerance, $"expected {expected}, got {actual}");
+    }
+
+    [Fact]
+    public void A_live_layer_moved_in_place_shows_the_pixels_a_repaint_would()
+    {
+        if (gpu.Gpu == null) Assert.Skip($"No GPU adapter: {gpu.Error}");
+        Run(_ =>
+        {
+            var t = Signal(Transform.Identity);
+            using var host = new HeadlessHost(gpu.Gpu, TextSystem.CreateDefault(), new Size(200, 200), 2f);
+            using var w = SignalWindow.Mount(host, () => Div().SizeFull().Child(
+                Div().Absolute().Left(50).Top(50).W(100).H(100).Bg(White).Rounded(16).OverflowHidden().Transform(() => t.Value).Children(
+                    Div().W(120).H(40).Bg(Red),                    // wider than the card: its clip cuts it
+                    Div().W(60).H(60).Bg(Blue).Rounded(30))));
+            w.Draw();
+            t.Value = Transform.Rotate(5);
+            w.Draw();                                               // live from here
+            t.Value = Transform.Rotate(30).Then(Transform.Translate(20, -10));
+            int version = w.Scene.Version;
+            w.Draw();
+            Assert.Equal(version, w.Scene.Version);
+            var moved = host.ReadPixels();
+            w.InvalidatePaint();
+            w.Draw();
+            Assert.NotEqual(version, w.Scene.Version);
+            Assert.Equal(host.ReadPixels(), moved);
+        });
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Numerics;
 using System.Runtime.InteropServices;
 
@@ -164,14 +165,19 @@ public sealed class Scene
     internal const int FirstCapacity = 256;
     public readonly List<PrimitiveBatch> Batches = new();
 
-    // Layers: what the GPU reads, then what only the scene needs (parent, own opacity, the end of its subtree).
+    // Layers: what the GPU reads, then what only the scene needs (parent, own opacity, own transform, the end
+    // of its subtree, whether it is live).
     public LayerPrim[] Layers = new LayerPrim[16];
     int[] _layerParent = new int[16];
     float[] _layerOpacity = new float[16];
+    Matrix3x2[] _layerLocal = new Matrix3x2[16];
+    Matrix3x2[] _layerToLive = new Matrix3x2[16];   // inside a live layer: from this layer's space to the live layer's
     int[] _layerEnd = new int[16];
-    int _layerCount, _layer;
-    bool _transformed, _axisAligned = true, _layersEdited;
+    bool[] _layerLive = new bool[16];
+    int _layerCount, _layer, _liveDepth;
+    bool _transformed, _axisAligned = true, _layersEdited, _clipsEdited;
     public ClipPrim[] Clips = new ClipPrim[16];
+    int[] _clipLayer = new int[16];   // the layer a clip starts, whose transform it inverts
     int _clipCount;
     public GradientPrim[] Gradients = new GradientPrim[16];
     int _gradientCount;
@@ -203,8 +209,11 @@ public sealed class Scene
         Layers[0] = new LayerPrim { M11 = 1, M22 = 1, Opacity = 1 };
         _layerParent[0] = 0;
         _layerOpacity[0] = 1;
+        _layerLocal[0] = Matrix3x2.Identity;
+        _layerLive[0] = false;
         _layerCount = 1;
         _layer = 0;
+        _liveDepth = 0;
         _transformed = false;
         _axisAligned = true;
         Clips[0] = default;
@@ -227,16 +236,43 @@ public sealed class Scene
     /// <summary>The current layer's whole transform, from its space to the window's (device px).</summary>
     public Matrix3x2 LayerTransform => Layers[_layer].Transform;
 
+    /// <summary>Whether primitives inserted now are inside a live layer (see <see cref="PushLayer"/>).</summary>
+    public bool InLiveLayer => _liveDepth > 0;
+
+    /// <summary>
+    /// Inside a live layer, the box around <paramref name="local"/> (in the current layer's space) in the innermost
+    /// live layer's own space. That does not change when the live layer moves, so what is culled or ordered by it
+    /// is the same whether the layer was moved in place or drawn afresh where it is.
+    /// </summary>
+    public Bounds ToLiveSpace(in Bounds local)
+    {
+        ref readonly var m = ref _layerToLive[_layer];
+        return m.IsIdentity ? local : Transform(local, m);
+    }
+
+    /// <summary>The exact clip primitives inserted now are drawn inside, or 0.</summary>
+    public uint CurrentClip => Layers[_layer].Clip;
+
     /// <summary>
     /// Start a layer inside the current one: what is inserted until <see cref="PopLayer"/> is drawn through
     /// <paramref name="transform"/> (from the new layer's space to the current one's) and at
     /// <paramref name="opacity"/> times the current layer's. Returns the layer's index.
+    /// <para>A <paramref name="live"/> layer's transform can change in the finished scene
+    /// (<see cref="SetLayerTransform"/>). So nothing in it is culled by where it lies now, everything inserted
+    /// in it draws above everything inserted before it, and everything inserted after draws above it: moved
+    /// anywhere, it still draws in the order it was painted. Inside it, primitives are ordered by their overlaps
+    /// as usual, since moving them all together cannot make two that miss each other meet.</para>
     /// </summary>
-    public int PushLayer(in Matrix3x2 transform, float opacity)
+    public int PushLayer(in Matrix3x2 transform, float opacity, bool live = false)
     {
         ref readonly var parent = ref Layers[_layer];
         var m = transform * parent.Transform;
-        return AddLayer(m, opacity, parent.Clip);
+        if (live)
+        {
+            _grid.RaiseFloor();
+            _liveDepth++;
+        }
+        return AddLayer(m, opacity, parent.Clip, transform, live);
     }
 
     /// <summary>
@@ -249,8 +285,13 @@ public sealed class Scene
         ref readonly var parent = ref Layers[_layer];
         var m = parent.Transform;
         Matrix3x2.Invert(m, out var inv);
-        if (_clipCount == Clips.Length) Array.Resize(ref Clips, _clipCount * 2);
+        if (_clipCount == Clips.Length)
+        {
+            Array.Resize(ref Clips, _clipCount * 2);
+            Array.Resize(ref _clipLayer, _clipCount * 2);
+        }
         int clip = _clipCount++;
+        _clipLayer[clip] = _liveDepth > 0 ? _layerCount : 0;   // inside a live layer: the layer AddLayer makes next
         Clips[clip] = new ClipPrim
         {
             Bounds = bounds,
@@ -259,10 +300,10 @@ public sealed class Scene
             Parent = parent.Clip,
             Scale = MathF.Sqrt(MathF.Abs(m.GetDeterminant())),
         };
-        return AddLayer(m, 1, (uint)clip);
+        return AddLayer(m, 1, (uint)clip, Matrix3x2.Identity, false);
     }
 
-    int AddLayer(in Matrix3x2 m, float opacity, uint clip)
+    int AddLayer(in Matrix3x2 m, float opacity, uint clip, in Matrix3x2 local, bool live)
     {
         if (_layerCount == Layers.Length)
         {
@@ -270,7 +311,10 @@ public sealed class Scene
             Array.Resize(ref Layers, n);
             Array.Resize(ref _layerParent, n);
             Array.Resize(ref _layerOpacity, n);
+            Array.Resize(ref _layerLocal, n);
+            Array.Resize(ref _layerToLive, n);
             Array.Resize(ref _layerEnd, n);
+            Array.Resize(ref _layerLive, n);
         }
         int index = _layerCount++;
         Layers[index] = new LayerPrim
@@ -281,6 +325,13 @@ public sealed class Scene
         };
         _layerParent[index] = _layer;
         _layerOpacity[index] = opacity;
+        _layerLive[index] = live;
+        if (_liveDepth > 0)
+        {
+            // Only a live layer and the layers inside it are moved again or culled in its space.
+            _layerLocal[index] = local;
+            _layerToLive[index] = live ? Matrix3x2.Identity : local * _layerToLive[_layer];
+        }
         _layerEnd[index] = int.MaxValue;
         Enter(index);
         return index;
@@ -291,6 +342,11 @@ public sealed class Scene
     {
         if (_layer == 0) throw new InvalidOperationException("No layer to pop.");
         _layerEnd[_layer] = _layerCount;
+        if (_layerLive[_layer])
+        {
+            _liveDepth--;
+            _grid.RaiseFloor();
+        }
         Enter(_layerParent[_layer]);
     }
 
@@ -319,6 +375,65 @@ public sealed class Scene
     /// <summary>A layer's own opacity (before those it is inside).</summary>
     public float LayerOpacity(int layer) => _layerOpacity[layer];
 
+    /// <summary>A layer's own transform, from its space to its parent layer's.</summary>
+    public Matrix3x2 LayerLocalTransform(int layer) => _layerLocal[layer];
+
+    /// <summary>The layers inside <paramref name="layer"/>, itself included, are [layer, LayerEnd(layer)).</summary>
+    public int LayerEnd(int layer) => Math.Min(_layerEnd[layer], _layerCount);
+
+    /// <summary>
+    /// Change a live layer's own transform in a finished scene (from its space to its parent layer's, as
+    /// <see cref="PushLayer"/> took it). The layers and exact clips inside it follow; no primitive is touched,
+    /// and draw order stays valid. A renderer that holds this version uploads the layer and clip tables again.
+    /// </summary>
+    public void SetLayerTransform(int layer, in Matrix3x2 transform)
+    {
+        if (layer <= 0 || layer >= _layerCount || !_layerLive[layer]) throw new ArgumentOutOfRangeException(nameof(layer), "Only a live layer's transform can change in place.");
+        if (_layerLocal[layer] == transform) return;
+        _layerLocal[layer] = transform;
+        int end = LayerEnd(layer);
+        for (int i = layer; i < end; i++)
+        {
+            var m = _layerLocal[i] * Layers[_layerParent[i]].Transform;
+            ref var l = ref Layers[i];
+            l.M11 = m.M11; l.M12 = m.M12; l.M21 = m.M21; l.M22 = m.M22; l.M31 = m.M31; l.M32 = m.M32;
+        }
+        for (int c = 1; c < _clipCount; c++)
+        {
+            int at = _clipLayer[c];
+            if (at < layer || at >= end) continue;
+            var m = Layers[at].Transform;
+            Matrix3x2.Invert(m, out var inv);
+            ref var clip = ref Clips[c];
+            clip.I11 = inv.M11; clip.I12 = inv.M12; clip.I21 = inv.M21; clip.I22 = inv.M22; clip.I31 = inv.M31; clip.I32 = inv.M32;
+            clip.Scale = MathF.Sqrt(MathF.Abs(m.GetDeterminant()));
+            _clipsEdited = true;
+        }
+        _layersEdited = true;
+    }
+
+    /// <summary>Whether a window point (device px) falls inside exact clip <paramref name="clip"/> and every clip it is in.</summary>
+    public bool InsideClips(uint clip, Vector2 point)
+    {
+        for (uint c = clip; c != 0; c = Clips[c].Parent)
+        {
+            ref readonly var k = ref Clips[c];
+            var p = new Vector2(point.X * k.I11 + point.Y * k.I21 + k.I31, point.X * k.I12 + point.Y * k.I22 + k.I32);
+            var b = k.Bounds;
+            if (p.X < b.X || p.Y < b.Y || p.X >= b.Right || p.Y >= b.Bottom) return false;
+            // In a corner's square, outside its quarter circle.
+            float r = p.X < b.X + b.Width / 2
+                ? (p.Y < b.Y + b.Height / 2 ? k.Radii.TopLeft : k.Radii.BottomLeft)
+                : (p.Y < b.Y + b.Height / 2 ? k.Radii.TopRight : k.Radii.BottomRight);
+            if (r <= 0) continue;
+            float cx = p.X < b.X + r ? b.X + r : p.X > b.Right - r ? b.Right - r : p.X;
+            float cy = p.Y < b.Y + r ? b.Y + r : p.Y > b.Bottom - r ? b.Bottom - r : p.Y;
+            float dx = p.X - cx, dy = p.Y - cy;
+            if (dx * dx + dy * dy > r * r) return false;
+        }
+        return true;
+    }
+
     /// <summary>The window-space box around <paramref name="local"/>, a box in the current layer's space.</summary>
     public Bounds ToWindow(in Bounds local) => _transformed ? Transform(local, Layers[_layer].Transform) : local;
 
@@ -342,10 +457,23 @@ public sealed class Scene
         return (uint)_gradientCount++;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     bool Visible(in Bounds b, in Bounds mask, out Bounds clipped)
     {
+        if (_liveDepth > 0) return VisibleLive(b, out clipped);
         clipped = (_transformed ? Transform(b, Layers[_layer].Transform) : b).Intersect(mask);
         return !clipped.IsEmpty;
+    }
+
+    /// <summary>
+    /// In a live layer a primitive may move into view: keep it, ordered by where it lies in the layer. Everything in
+    /// the layer orders above the floor raised when it began, so its own space need not match the window's.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    bool VisibleLive(in Bounds b, out Bounds clipped)
+    {
+        clipped = ToLiveSpace(b);
+        return true;
     }
 
     /// <summary>Add a quad. Returns its index for <see cref="RestyleQuad"/>, or -1 if it is clipped away.</summary>
@@ -407,8 +535,11 @@ public sealed class Scene
         return _spriteDirtyHi >= _spriteDirtyLo;
     }
 
-    /// <summary>Whether the layer table changed since <see cref="ClearEdits"/> (a layer faded in place).</summary>
+    /// <summary>Whether the layer table changed since <see cref="ClearEdits"/> (a layer faded or moved in place).</summary>
     public bool LayersEdited => _layersEdited;
+
+    /// <summary>Whether the clip table changed since <see cref="ClearEdits"/> (a live layer holding clips moved).</summary>
+    public bool ClipsEdited => _clipsEdited;
 
     /// <summary>The sorted quads edited since <see cref="ClearEdits"/>, as [start, start + count).</summary>
     public bool TryGetEditedQuads(out int start, out int count)
@@ -419,7 +550,7 @@ public sealed class Scene
     }
 
     /// <summary>Called by a renderer once it has uploaded the edits.</summary>
-    public void ClearEdits() { _dirtyLo = int.MaxValue; _dirtyHi = -1; _spriteDirtyLo = int.MaxValue; _spriteDirtyHi = -1; _layersEdited = false; }
+    public void ClearEdits() { _dirtyLo = int.MaxValue; _dirtyHi = -1; _spriteDirtyLo = int.MaxValue; _spriteDirtyHi = -1; _layersEdited = false; _clipsEdited = false; }
 
     public void InsertShadow(in ShadowPrim s)
     {
@@ -642,6 +773,10 @@ public sealed class Scene
         int[] _linkEntry = [];
         int[] _linkNext = [];
         int _lc;
+        uint _floor, _max;   // every order from here on is at least _floor; the highest order given
+
+        /// <summary>What is inserted from now on draws above everything inserted so far.</summary>
+        public void RaiseFloor() => _floor = _max + 1;
 
         public void Reset(Size viewport)
         {
@@ -652,6 +787,7 @@ public sealed class Scene
             Array.Fill(_head, -1, 0, n);
             Array.Clear(_cellMax, 0, n);
             _ec = 0; _lc = 0;
+            _floor = 0; _max = 0;
         }
 
         public uint Insert(in Bounds b)
@@ -676,7 +812,8 @@ public sealed class Scene
                     }
                 }
             }
-            uint order = max + 1;
+            uint order = Math.Max(max + 1, _floor);
+            if (order > _max) _max = order;
             if (_ec == _eb.Length) { int n = Math.Max(FirstCapacity, _ec * 2); Array.Resize(ref _eb, n); Array.Resize(ref _eo, n); }
             int entry = _ec++;
             _eb[entry] = b; _eo[entry] = order;

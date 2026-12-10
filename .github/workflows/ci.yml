@@ -26,6 +26,9 @@ jobs:
     env:
       DOTNET_NOLOGO: true
       DOTNET_CLI_TELEMETRY_OPTOUT: true
+      # Windows runners have only WARP, Direct3D 12's software adapter, and wgpu crashes creating render
+      # pipelines on it (an access violation in wgpuDeviceCreateRenderPipeline): the GPU tests skip there.
+      IODINE_GPU_TESTS: ${{ matrix.os == 'windows-latest' && 'off' || 'on' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -57,6 +60,11 @@ jobs:
           ls -la "$native"
           python3 -I -c "import ctypes, sys; ctypes.CDLL(sys.argv[1]); print('libwgpu_native.so loads')" "$native/libwgpu_native.so"
           vulkaninfo --summary 2>&1 | head -40
+
+      # Which adapter wgpu picks: a software one on hosted runners (WARP on Windows, lavapipe on Linux).
+      - name: GPU adapter
+        continue-on-error: true
+        run: dotnet bench/Iodine.Bench/bin/Release/net10.0/Iodine.Bench.dll gpu
 
       # The test executable runs directly, so a crash names the tests that were running: each test prints
       # STARTING and FINISHED, and the step after a failure lists those that never finished.

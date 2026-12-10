@@ -120,12 +120,40 @@ static class DrawingBench
             return root;
         });
         spin.Draw();
-        Add("frame: 20 boxes turn (a repaint: transforms change draw order)", Micro.Time(() =>
+        Add("frame: 20 boxes turn (their layers moved in place)", Micro.Time(() =>
         {
             angle.Value += 3;
             spin.Draw();
         }, 4000));
         spin.Dispose();
+
+        // One card of about 100 nodes turning: moved in place, against the same card painted afresh each frame.
+        var cardAngle = new Signal<float>(0);
+        Node cardRoot = default;
+        var turning = SignalWindow.Mount(host, () =>
+        {
+            var card = UI.Div().W(320).P(12).Gap(4).Bg(blue).Rounded(12).OverflowHidden()
+                .Transform(() => Transform.Rotate(cardAngle.Value));
+            for (int i = 0; i < 24; i++)
+                card.Child(UI.Div().Flex().Gap(6).Children(
+                    UI.Div().W(16).H(16).Rounded(8).Bg(red), UI.Text("Row " + i), UI.Div().FlexGrow(), UI.Text("12:0" + i % 10)));
+            return cardRoot = UI.Div().SizeFull().P(40).Child(card);
+        });
+        turning.Draw();
+        cardAngle.Value = 1;
+        turning.Draw();
+        Add("frame: a card of 100 nodes turns (its layer moved in place)", Micro.Time(() =>
+        {
+            cardAngle.Value += 3;
+            turning.Draw();
+        }, 4000));
+        Add("frame: the same card painted afresh each turn", Micro.Time(() =>
+        {
+            cardAngle.Value += 3;
+            cardRoot.InvalidatePaint();
+            turning.Draw();
+        }, 4000));
+        turning.Dispose();
 
         foreach (bool rounded in (ReadOnlySpan<bool>)[false, true])
         {

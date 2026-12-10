@@ -72,8 +72,8 @@
 
 <ul>
   <li><strong>Nothing</strong>, when nothing changed. The window does not draw, and the event loop sleeps.</li>
-  <li><strong>Restyle</strong>, when only colours changed: a bound background, border or text colour, a hover style, a colour animation. Each changed rectangle is rewritten in place in the kept scene, and a text's glyphs take their new colour where they lie. Only what changed is uploaded: recolouring one cell of a grid sends 96 bytes to the GPU. Nothing is walked, laid out or sorted.</li>
-  <li><strong>Repaint</strong>, for everything else: text, scrolling, transforms, anything that moved. The window walks its tree and builds a new scene, skipping subtrees that cannot reach the visible area. If sizes or text changed, layout runs first. A change clears the cached layout from its node up to the root, and everything else keeps its cache.</li>
+  <li><strong>Restyle</strong>, when only colours, opacity or a transform changed: a bound background, border or text colour, a hover style, a colour animation, a fade, a turn. Each changed rectangle is rewritten in place in the kept scene, and a text's glyphs take their new colour where they lie. A fade or a turn rewrites its node's layer, an entry in a small table the GPU reads. Only what changed is uploaded: recolouring one cell of a grid sends 96 bytes to the GPU. Nothing is walked, laid out or sorted.</li>
+  <li><strong>Repaint</strong>, for everything else: text, scrolling, anything that moved through layout, and a transform's first change. The window walks its tree and builds a new scene, skipping subtrees that cannot reach the visible area. If sizes or text changed, layout runs first. A change clears the cached layout from its node up to the root, and everything else keeps its cache.</li>
 </ul>
 
 <p>So the cost of a change follows from what it sets:</p>
