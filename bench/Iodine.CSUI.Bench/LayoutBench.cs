@@ -63,6 +63,21 @@ static class LayoutBench
             });
             Add("lay out a column of 1,000 rows of 5 (single-line flex)", Full(column, 1200, 800), "6,001 nodes");
 
+            // Boxes nested in each other, rows and columns in turn, each sized by what it holds: a box asks the one it
+            // holds for its size under a few constraints a pass, each again under those it is asked under itself.
+            int nested = Node(new Style { AlignItems = Align.Start });
+            {
+                int inner = Node(new Style(), words: 6);
+                for (int i = 0; i < 16; i++)
+                {
+                    int box = Node(new Style { Direction = i % 2 == 0 ? FlexDirection.Row : FlexDirection.Column, Padding = Edges.All(2) });
+                    t.AppendChild(box, inner);
+                    inner = box;
+                }
+                t.AppendChild(nested, inner);
+            }
+            Add("lay out 16 boxes nested in each other, each sized by what it holds", Full(nested, 1200, 800), "18 nodes");
+
             int wrap = Tree(new Style { Direction = FlexDirection.Row, Wrap = FlexWrap.Wrap, RowGap = 6, ColumnGap = 6 }, 1000,
                 i => Node(new Style { Padding = new Edges(8, 4, 8, 4) }, words: 1 + i % 3));
             Add("lay out a wrapping row of 1,000 tags", Full(wrap, 1200, 800), "about 30 lines");

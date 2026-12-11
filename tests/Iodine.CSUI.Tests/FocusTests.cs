@@ -69,7 +69,8 @@ public class FocusTests
         var window = SignalWindow.Mount(Host, () => Div().Child(group = Styled(Div()).Child(
             fork = Styled(Div()).Children(
                 Chain(70, deep = Styled(Div().H(20).Focusable()), ref high),
-                Chain(70, other = Styled(Div().H(20).Focusable()), ref unused)))));   // not drawn: laying out 70 levels is slow
+                Chain(70, other = Styled(Div().H(20).Focusable()), ref unused)))));
+        window.Draw();
         bool Within(Node n) => (n.States() & NodeStates.FocusWithin) != 0;
         deep.Focus();
         Assert.True(Within(group) && Within(fork) && Within(high) && Within(deep));

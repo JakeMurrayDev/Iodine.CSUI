@@ -122,11 +122,15 @@ public class TimingTests
         for (int i = 0; i < 4; i++) Frame();
         int ran = 0;
         d.After(300 * Ms, () => ran++);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 40; i++) Frame();
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        // The heap's own size, not the thread's allocations: the runtime may allocate on a thread for itself.
+        int most = 0;
+        for (int i = 0; i < 40; i++)
+        {
+            Frame();
+            most = Math.Max(most, d.HeapCapacity);
+        }
         Assert.Equal(1, ran);
-        Assert.Equal(0, bytes);
+        Assert.Equal(4, most);   // two live timers and two cancelled entries at most: rebuilt when full, never grown
         Assert.Equal(1, d.TimerCount);
     });
 

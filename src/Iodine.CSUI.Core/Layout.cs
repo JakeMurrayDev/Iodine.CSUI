@@ -92,23 +92,100 @@ public sealed class LayoutTree
     }
 
     /// <summary>
-    /// One node: 88 bytes. Every layout result is written to the node's <see cref="Box"/> as soon as it is
+    /// One node: 92 bytes. Every layout result is written to the node's <see cref="Box"/> as soon as it is
     /// computed, so the layout cache keeps only its key and reads its value from the box.
     /// </summary>
     internal struct Record
     {
         public int Gen;
         public RecordFlags Flags;
-        public MoveMarks Moves;         // in the padding after Flags: the record stays 88 bytes
+        public MoveMarks Moves;         // in the padding after Flags: the record stays 92 bytes
+        public byte Earlier;            // how many of a container's earlier size results are valid (in the padding too)
         public int Parent, FirstChild, LastChild, NextSibling, ChildCount;
         public int Style;
-        public int Payload;
+        public int Payload;             // a leaf's, for its measurer; a container's first earlier size entry + 1, or 0
         public LayoutBox Box;
         public CacheKey SizeKey, LayoutKey;
         public float SizeW, SizeH;      // the size cache's value
     }
 
     internal Record[] Nodes = new Record[256];
+
+    /// <summary>A size result and the constraints it was worked out for.</summary>
+    internal struct SizeEntry
+    {
+        public CacheKey Key;
+        public float W, H;
+        public int Next;   // the container's next entry, or the next free one; -1 at the end
+    }
+
+    // The size results a container had before its latest one, a chain of entries its Payload starts and its Earlier
+    // counts. A box asks a child sized by its content for its size under a few constraints a pass: its basis, its
+    // cross size at that basis, each again under the few constraints the box itself is asked under. With one entry
+    // each answer would put out the others, and a child that holds others would work them all out again for each,
+    // doubling the work at every level of nesting. The constraints a container meets are few (up to eight in chains
+    // that turn between rows and columns), so it keeps up to MaxEarlier more, and the work grows with the number of
+    // boxes. A leaf works out only itself again, so it keeps one. A container's chain grows the first time it is
+    // asked for more and is kept until it is freed: the entries are as many as its constraints, not the tree's nodes.
+    internal const int MaxEarlier = 7;
+    internal SizeEntry[] EarlierSizes = [];
+    int _earlierTop, _earlierFree = -1, _earlierLive;
+
+    internal int EarlierEntry()
+    {
+        int e = _earlierFree;
+        if (e >= 0) _earlierFree = EarlierSizes[e].Next;
+        else
+        {
+            if (_earlierTop == EarlierSizes.Length) Array.Resize(ref EarlierSizes, Math.Max(64, EarlierSizes.Length * 2));
+            e = _earlierTop++;
+        }
+        EarlierSizes[e].Next = -1;
+        _earlierLive++;
+        return e;
+    }
+
+    void FreeEarlier(int first)
+    {
+        int last = first;
+        _earlierLive--;
+        while (EarlierSizes[last].Next >= 0) { last = EarlierSizes[last].Next; _earlierLive--; }
+        EarlierSizes[last].Next = _earlierFree;
+        _earlierFree = first;
+    }
+
+    /// <summary>Move the containers' earlier size entries to the front of a pool just big enough for them.</summary>
+    void CompactEarlier()
+    {
+        if (_earlierLive == 0)
+        {
+            EarlierSizes = [];
+            _earlierTop = 0;
+            _earlierFree = -1;
+            return;
+        }
+        if (_earlierTop == _earlierLive && EarlierSizes.Length <= Math.Max(64, _earlierLive * 2)) return;
+        var to = new SizeEntry[Math.Max(64, _earlierLive)];
+        int top = 0;
+        for (int id = 1; id < _top; id++)
+        {
+            ref var n = ref Nodes[id];
+            if ((n.Flags & (RecordFlags.Live | RecordFlags.Leaf)) != RecordFlags.Live || n.Payload == 0) continue;
+            int from = n.Payload - 1;
+            n.Payload = top + 1;
+            while (true)
+            {
+                to[top] = EarlierSizes[from];
+                from = to[top].Next;
+                to[top].Next = from >= 0 ? top + 1 : -1;
+                top++;
+                if (from < 0) break;
+            }
+        }
+        EarlierSizes = to;
+        _earlierTop = top;
+        _earlierFree = -1;
+    }
 
     // In-flow content extent of scroll containers, and of the nodes that measure their content (MeasureContent).
     readonly Dictionary<int, Size> _content = new();
@@ -160,7 +237,8 @@ public sealed class LayoutTree
 
     /// <summary>Bytes in the tree's per-node arrays, used or not.</summary>
     public long ReservedBytes =>
-        (long)Nodes.Length * Unsafe.SizeOf<Record>() + _freeBits.Length * 8L + (Ink?.Length ?? 0) * (long)Unsafe.SizeOf<Bounds>();
+        (long)Nodes.Length * Unsafe.SizeOf<Record>() + _freeBits.Length * 8L + (Ink?.Length ?? 0) * (long)Unsafe.SizeOf<Bounds>()
+        + EarlierSizes.Length * (long)Unsafe.SizeOf<SizeEntry>();
 
     // ------------------------------------------------------------------ lifetime
 
@@ -199,6 +277,7 @@ public sealed class LayoutTree
         ref var n = ref Nodes[id];
         if (_content.Count != 0 && KeepsContent(Styles.Get(n.Style))) _content.Remove(id);
         Styles.Release(n.Style);
+        if ((n.Flags & RecordFlags.Leaf) == 0 && n.Payload != 0) FreeEarlier(n.Payload - 1);
         int gen = n.Gen + 1;
         n = default;
         n.Gen = gen;
@@ -209,6 +288,9 @@ public sealed class LayoutTree
             _freeCount = 0;
             _freeHint = 0;
             _top = 1;
+            _earlierTop = 0;
+            _earlierFree = -1;
+            _earlierLive = 0;
             return;
         }
         _freeBits[id >> 6] |= 1UL << id;
@@ -224,6 +306,9 @@ public sealed class LayoutTree
         _freeHint = 0;
         _top = 1;
         _live = 0;
+        _earlierTop = 0;
+        _earlierFree = -1;
+        _earlierLive = 0;
         _content.Clear();
         Styles.Clear();
     }
@@ -265,6 +350,7 @@ public sealed class LayoutTree
         _top = top;
         if (_freeCount == 0) _freeHint = 0;
         _content.TrimExcess();
+        CompactEarlier();
 
         int n = Math.Max(256, (top + headroom + 63) & ~63);
         if (n >= Nodes.Length) return;
@@ -309,6 +395,8 @@ public sealed class LayoutTree
     public void SetLeaf(int id, int payload)
     {
         ref var n = ref Nodes[id];
+        if ((n.Flags & RecordFlags.Leaf) == 0 && n.Payload != 0) FreeEarlier(n.Payload - 1);
+        n.Earlier = 0;
         n.Flags |= RecordFlags.Leaf;
         n.Payload = payload;
     }
@@ -638,19 +726,46 @@ public static class FlexLayout
         return float.IsNaN(r) ? fallback : r;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static (float, float) Layout(LayoutTree t, int id, float kw, float kh, float aw, float ah, bool perform)
     {
+        // The latest answer for the mode asked, here; all else in Work, so what most queries never need doesn't
+        // weigh on the one call every query makes. A perform-layout result is in the box: every caller writes it
+        // there as soon as it gets it.
         ref var n = ref t.Nodes[id];
-        // A perform-layout result is in the box: every caller writes it there as soon as it gets it.
-        bool layoutHit = (n.Flags & LayoutTree.RecordFlags.LayoutValid) != 0 && n.LayoutKey.Matches(kw, kh, aw, ah);
         if (perform)
         {
-            if (layoutHit) return (n.Box.Width, n.Box.Height);
+            if ((n.Flags & LayoutTree.RecordFlags.LayoutValid) != 0 && n.LayoutKey.Matches(kw, kh, aw, ah)) return (n.Box.Width, n.Box.Height);
         }
-        else
+        else if ((n.Flags & LayoutTree.RecordFlags.SizeValid) != 0 && n.SizeKey.Matches(kw, kh, aw, ah)) return (n.SizeW, n.SizeH);
+        return Work(t, id, kw, kh, aw, ah, perform);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static (float, float) Work(LayoutTree t, int id, float kw, float kh, float aw, float ah, bool perform)
+    {
+        ref var n = ref t.Nodes[id];
+        if (!perform)
         {
-            if ((n.Flags & LayoutTree.RecordFlags.SizeValid) != 0 && n.SizeKey.Matches(kw, kh, aw, ah)) return (n.SizeW, n.SizeH);
-            if (layoutHit) return (n.Box.Width, n.Box.Height);
+            // Asked for its size with both sizes known, any box answers them, held to its own limits: nothing to
+            // work out and nothing to keep, so the entries stay for the constraints that cost something.
+            if (!float.IsNaN(kw) && !float.IsNaN(kh))
+            {
+                ref readonly var st = ref t.StyleOf(id);
+                return (Clamp(kw, ResolveOr(st.MinWidth, aw, 0), ResolveOr(st.MaxWidth, aw, float.PositiveInfinity)),
+                    Clamp(kh, ResolveOr(st.MinHeight, ah, 0), ResolveOr(st.MaxHeight, ah, float.PositiveInfinity)));
+            }
+            if (n.Earlier != 0 && (n.Flags & LayoutTree.RecordFlags.SizeValid) != 0)
+            {
+                var pool = t.EarlierSizes;
+                for (int i = n.Earlier, e = n.Payload - 1; i > 0; i--)
+                {
+                    ref var x = ref pool[e];
+                    if (x.Key.Matches(kw, kh, aw, ah)) return (x.W, x.H);
+                    e = x.Next;
+                }
+            }
+            if ((n.Flags & LayoutTree.RecordFlags.LayoutValid) != 0 && n.LayoutKey.Matches(kw, kh, aw, ah)) return (n.Box.Width, n.Box.Height);
         }
 
         var result = (n.Flags & LayoutTree.RecordFlags.Leaf) != 0 ? LayoutLeaf(t, id, kw, kh, aw, ah, perform)
@@ -665,11 +780,40 @@ public static class FlexLayout
         }
         else
         {
+            // A container keeps the result it replaces among its earlier ones; with the cache cleared since, it has none.
+            // (A leaf keeps none: it works out only itself again.)
+            if ((n.Flags & LayoutTree.RecordFlags.Leaf) == 0)
+            {
+                if ((n.Flags & LayoutTree.RecordFlags.SizeValid) != 0) KeepEarlier(t, ref n);
+                else n.Earlier = 0;
+            }
             n.SizeKey = new LayoutTree.CacheKey(kw, kh, aw, ah);
             n.SizeW = result.Item1; n.SizeH = result.Item2;
             n.Flags |= LayoutTree.RecordFlags.SizeValid;
         }
         return result;
+    }
+
+    /// <summary>Keep a container's size result, about to be replaced, among its earlier ones: after those it has, or over the last when it has all it keeps.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void KeepEarlier(LayoutTree t, ref LayoutTree.Record n)
+    {
+        int at = Math.Min((int)n.Earlier, LayoutTree.MaxEarlier - 1);
+        if (n.Payload == 0) n.Payload = t.EarlierEntry() + 1;
+        int e = n.Payload - 1;
+        for (int i = 0; i < at; i++)
+        {
+            int next = t.EarlierSizes[e].Next;
+            if (next < 0)
+            {
+                next = t.EarlierEntry();   // may move the pool: link it after, in the one it is in
+                t.EarlierSizes[e].Next = next;
+            }
+            e = next;
+        }
+        ref var x = ref t.EarlierSizes[e];
+        x.Key = n.SizeKey; x.W = n.SizeW; x.H = n.SizeH;
+        n.Earlier = (byte)(at + 1);
     }
 
     /// <summary>A node's own box and shadow, relative to its border box.</summary>
@@ -735,6 +879,7 @@ public static class FlexLayout
         float minH = ResolveOr(st.MinHeight, ah, 0), maxH = ResolveOr(st.MaxHeight, ah, float.PositiveInfinity);
         if (!float.IsNaN(w)) w = Clamp(w, minW, maxW);
         if (!float.IsNaN(h)) h = Clamp(h, minH, maxH);
+        if (!perform && !float.IsNaN(w) && !float.IsNaN(h)) return (w, h);   // its style or ratio gives both
 
         var pad = st.Padding;
         var bor = st.BorderWidths;

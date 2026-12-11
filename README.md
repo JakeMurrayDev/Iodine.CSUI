@@ -178,7 +178,7 @@ dotnet run -c Release --project bench/Iodine.CSUI.Bench -- shell
 - One flexbox implementation for both models: row/column, grow/shrink/basis, gap, padding, margin, border, align/justify, absolute positioning, and scrolling overflow.
 - Layout nodes are 92-byte records in one array inside a `LayoutTree`, addressed by integer id, with children as linked lists. The records hold no references, so a tree of any size is a handful of objects for the GC to look at. The extent of a scroll container's content, which only scroll containers need, is kept in a side table.
 - GPUI rebuilds its tree every frame and clears it in one step. Signals keeps one long-lived tree, frees subtrees as they leave, and reuses their slots, lowest first. That keeps live nodes packed at the front of the arrays and puts a new subtree in ascending order, so walks read memory mostly forwards.
-- Each node keeps Taffy-style caches, one for measure and one for full layout. Invalidation walks up to the root.
+- Each node keeps its latest size answer and its latest full layout, and a box holding others up to seven earlier size answers, taken from a pool as it is asked under more constraints. A box asked its size with both sizes given answers at once. Boxes sized by what they hold, nested to any depth, lay out in time that grows with their number ([Layout](#layout-wrapping-grids-aspect-ratios-and-virtual-lists)). Invalidation walks up to the root.
 - A tree can also keep each node's *ink*: everywhere its subtree can draw, which can reach outside its box. Signals uses it to skip subtrees that cannot be seen. GPUI's trees don't keep it.
 
 **Input.** Events are values: `MouseMoveEvent`, `KeyDownEvent`, `TextInputEvent` and the rest are `readonly record struct`s, and `InputEvent` is a union of them (see [Input events](#input-events-a-union-that-does-not-box)). A mouse move arrives every frame while the pointer moves, so delivering one must not allocate. Every event carries the modifier keys held; key repeat and double- and triple-click counts come from the OS, at the user's own settings ([Platform](#platform-windows-and-the-event-loop)).
@@ -722,33 +722,34 @@ UI.VirtualList<Message>(() => inbox.Value, 56, row =>
   ```
   When a row stops showing an item, its value is saved under the item's key, and the value for the next item it shows is loaded. A new list of items moves the values with their keys, so a reordered or filtered list keeps them. Only values other than the initial one are kept. `expanded[item]` reads or writes any item's value, shown or not; `Clear()` resets them all. The state outlives the list, and one state can serve several lists of the same items.
 
-**What it costs**, measured by `bench layout` on one thread after warm-up (Apple M5 Pro, .NET 10, two runs each). The first twelve lay out a bare layout tree whose leaves have fixed sizes; frames run through a window with real text on a host with no GPU, except the last:
+**What it costs**, measured by `bench layout` on one thread after warm-up (Apple M5 Pro, .NET 10, two runs each). The first thirteen lay out a bare layout tree whose leaves have fixed sizes; frames run through a window with real text on a host with no GPU, except the last:
 
 | operation | JIT µs | AOT µs | allocated | note |
 |---|---:|---:|---:|---|
-| lay out a column of 1,000 rows of 5 (single-line flex) | 160–161 | 197–206 | 0 B | 6,001 nodes, for comparison |
-| lay out a wrapping row of 1,000 tags | 37 | 44 | 0 B | about 30 lines |
-| lay out a grid of 1,000 cards in 6 fr columns | 38–39 | 41–42 | 0 B | rows sized by content |
-| lay out a grid of 1,000 square cards, columns to fill | 47 | 51–52 | 0 B | 7 columns |
-| lay out a 250 × 4 table grid, 3 columns sized by content | 51 | 64–65 | 0 B | each cell measured narrowest and widest |
-| lay out a 500 × 2 label and value grid, cells in the grid | 48–49 | 60–62 | 0 B | the label column sized by content |
-| lay out the same, each row a subgrid of its two cells | 156 | 178–179 | 0 B | rows line up with the grid's columns |
-| lay out the same, each row a grid of its own two columns | 153 | 181–183 | 0 B | rows do not line up |
-| lay out 1,000 cards of mixed spans in 6 columns, in order | 47–48 | 54–55 | 0 B | holes left where a wide card does not fit |
-| lay out the same, packed densely (`GridDense`) | 55–56 | 65–66 | 0 B | holes filled |
-| lay out 1,000 items in 4 columns, placed by named lines | 57 | 65 | 0 B | names found per item |
-| lay out the same, placed by number | 49 | 52–53 | 0 B | |
-| frame: 200 tags rewrap as their width changes | 83–84 | 97–98 | 0 B | layout and repaint |
-| frame: 120 cards regrid as their width changes | 30 | 34–35 | 0 B | 16:9 cards, columns to fill |
-| mount and draw a 100,000-row virtual list | 16 | 18–19 | 80 KB | 64 nodes |
-| mount and draw 10,000 rows made with `For` | 2,780 | 3,090 | 1.14 MB | 20,002 nodes |
-| frame: virtual list scrolls 7 px | 5.6–5.8 | 6.8–7.0 | 0 B | rows reused every 3 or 4 frames |
-| frame: virtual list of three row heights scrolls 7 px | 3.6–3.7 | 4.6 | 0 B | as above |
-| frame: the same as the first, each row keeping a value per item (`RowState`) | 6.3 | 7.6 | 0 B | saved and loaded as rows are reused |
-| frame: horizontal virtual list scrolls 7 px | 1.8–1.9 | 2.2 | 0 B | items 80 px wide, reused every 11 or 12 frames |
-| frame: virtual list jumps to an index (`ScrollToIndex`) | 33–35 | 36 | 0 B | every row rebound |
-| frame: 10,000 rows made with `For` scroll 7 px | 34 | 38 | 0 B | a repaint, no layout |
-| GPU frame: the layout page, its message list wheeled and jumping | 1,677 | | 0 B | most of it the GPU's, which varies from run to run (3,139 in the other run) |
+| lay out a column of 1,000 rows of 5 (single-line flex) | 165–168 | 218 | 0 B | 6,001 nodes, for comparison |
+| lay out 16 boxes nested in each other, each sized by what it holds | 4.6–5.0 | 4.9–5.4 | 0 B | 18 nodes, rows and columns in turn |
+| lay out a wrapping row of 1,000 tags | 39 | 47 | 0 B | about 30 lines |
+| lay out a grid of 1,000 cards in 6 fr columns | 41–42 | 44–45 | 0 B | rows sized by content |
+| lay out a grid of 1,000 square cards, columns to fill | 47–48 | 51–52 | 0 B | 7 columns |
+| lay out a 250 × 4 table grid, 3 columns sized by content | 55 | 68 | 0 B | each cell measured narrowest and widest |
+| lay out a 500 × 2 label and value grid, cells in the grid | 52–53 | 63–64 | 0 B | the label column sized by content |
+| lay out the same, each row a subgrid of its two cells | 165 | 185–188 | 0 B | rows line up with the grid's columns |
+| lay out the same, each row a grid of its own two columns | 162–164 | 193–196 | 0 B | rows do not line up |
+| lay out 1,000 cards of mixed spans in 6 columns, in order | 50 | 53–54 | 0 B | holes left where a wide card does not fit |
+| lay out the same, packed densely (`GridDense`) | 58 | 64–65 | 0 B | holes filled |
+| lay out 1,000 items in 4 columns, placed by named lines | 58–59 | 65–66 | 0 B | names found per item |
+| lay out the same, placed by number | 50–51 | 51–52 | 0 B |  |
+| frame: 200 tags rewrap as their width changes | 81–84 | 96–97 | 0 B | layout and repaint |
+| frame: 120 cards regrid as their width changes | 28 | 32 | 0 B | 16:9 cards, columns to fill |
+| mount and draw a 100,000-row virtual list | 16 | 19–20 | 80 KB | 64 nodes |
+| mount and draw 10,000 rows made with `For` | 2,880–2,889 | 3,184–3,218 | 1.14 MB | 20,002 nodes |
+| frame: virtual list scrolls 7 px | 5.7–6.0 | 7.2–7.3 | 0 B | rows reused every 3 or 4 frames |
+| frame: virtual list of three row heights scrolls 7 px | 3.7–4.0 | 4.7 | 0 B | as above |
+| frame: the same as the first, each row keeping a value per item (`RowState`) | 6.3–6.6 | 7.6–7.8 | 0 B | saved and loaded as rows are reused |
+| frame: horizontal virtual list scrolls 7 px | 1.8–1.9 | 2.2–2.3 | 0 B | items 80 px wide, reused every 11 or 12 frames |
+| frame: virtual list jumps to an index (`ScrollToIndex`) | 35 | 38 | 0 B | every row rebound |
+| frame: 10,000 rows made with `For` scroll 7 px | 34–35 | 38–39 | 0 B | a repaint, no layout |
+| GPU frame: the layout page, its message list wheeled and jumping | 1,666 |  | 0 B | most of it the GPU's, which varies from run to run (1,676 in the other run) |
 
 A virtual list of 100,000 rows mounts about 170 times faster than 10,000 rows made with `For`, keeps 64 nodes instead of 20,002, and scrolls five to six times cheaper under JIT and AOT, because it lays out only the rows in view. (Under AOT the ratio was ten until C3a made culling the rows out of view cheaper: see its decisions.) Wrapping and grids allocate nothing: a container's item records come from a stack the layout tree keeps, as do a grid's tracks, and line records from the stack, or from a shared pool past 128.
 
@@ -758,6 +759,15 @@ A virtual list of 100,000 rows mounts about 170 times faster than 10,000 rows ma
 > - *Kept: the item count from the node's child count, and every subgrid pass skipped when there is no subgrid.* The first version counted items by walking the children and reading each style before anything else, and ran four passes for subgrids whatever the grid held. Grids that used none of the new features took 20% longer than before; now they take 4–8% longer (2–4 µs per 1,000 items). The rest is spread over a larger item record and the checks each pass makes. Inlining name lookups and the track filter changed nothing measurable, and neither did the shared pool in place of the stacks. Flex rows and window frames are unchanged.
 > - *Kept: a subgrid gets its parent's tracks through a frame the parent pushes before laying it out.* The frame holds the sizes, positions and gap of the tracks it spans, and how far its edges push in. Its layout cache is dropped first, because its layout depends on those tracks and the cache keys only its own constraints.
 > - *Changed from the plan: `UI.RowState(initial, key)` is made apart from the list, not as `list.RowState(initial)`.* The row function is given when the list is made, so a state made from the list could only be named inside it through a variable declared ahead. Made apart, it takes the key itself, needs nothing of the list, outlives it, and can serve several lists. Each row costs 16 bytes more for its slots, which is the 480 bytes more the 100,000-row list mounts with.
+
+> **Decisions for the layout cache (L1)**
+> - *Found: nested boxes sized by what they hold doubled their layout time with each level.* A test drawing 80 levels didn't finish; 16 took 25 ms and 18 took 94. A box asks the box it holds for its size under a few constraints a pass: its basis with its main size unknown, its cross size once that is known, and each again under every constraint it is asked under itself. Each node kept one size answer, so each answer put out the one before, and the box held worked out everything it holds again for each.
+> - *Kept: a size asked with both sizes given is answered at once and not kept.* A box asked that way answers them, held to its minimum and maximum: the flex, grid and leaf paths all came to that, after laying out their content. A box whose style or aspect ratio gives both sizes answers the same way. Not keeping it leaves the entry for a constraint that cost something.
+> - *Kept: a box holding others keeps up to seven earlier size answers, in a chain from a pool the tree shares; a leaf keeps none.* Logging every query on chains that turn between rows and columns found at most eight constraints per box: each axis known, unknown with the room the window gives, or unknown with the room its content takes. Counting the work on chains of 4, 8 and 16 boxes in one direction, turning every level and turning every third: with one or two earlier answers, chains in one direction were linear but those that turn still doubled every two levels; with three or four, the work grew as a power of the depth; with six or eight, it grew with the boxes in every shape. Seven and the latest cover the eight. A leaf works out only itself again, one measure, so it keeps none. A box's chain grows only when it is asked under a new constraint and is kept from pass to pass, so a steady layout allocates nothing. A freed box gives its entries back, `TrimExcess` packs the pool, and frees it when no box holds any. A list whose rows are asked their size once holds none: `run`'s retained heap is unchanged at 10,000 rows.
+> - *Rejected: one earlier answer for every node, in an array as long as the tree's.* It made chains in one direction linear and cost 2 MB more retained heap at 10,000 rows (34.8–35.3 MB open against 32.5–33.0, 30.9 closed against 28.6), for rows asked once.
+> - *Rejected: one earlier answer per box holding others, in a pooled slot.* Chains in one direction were linear, but 16 boxes turning between rows and columns still took 4.3 ms under JIT.
+> - *Rejected: Taffy's looser matching.* Taffy takes a cached answer when a known size equals the answer's, and ignores the available space on an axis whose size is known. That isn't exact here for percent sizes, which resolve as auto when the size is unknown, for stretched children with an aspect ratio, and for custom measurers.
+> - *Kept: the layout call checks only the latest answer for the mode asked, inlined into its callers, and hands every miss to one method.* With the known-size answer, the earlier lookup and the keep in the layout call itself, flat layouts that never reach them, such as a wrapping row of 1,000 leaf tags, were 5–12% slower under AOT. Bisected over AOT builds with a harness of three trees: moving the three into methods of their own changed nothing, and removing any one of them changed little, but a build with none of them matched the base. The calls written into the function every query goes through cost on every query, even on branches not taken. With the miss path in a method of its own, each miss made one call more and the column of rows was 7% slower; with the hit check inlined into its callers, the column matched the base. What is left is about 1 ns a leaf's cache miss: under AOT the wrapping row took 47 µs against 44, and under JIT the grids 2–4% longer (fr columns 41–42 against 39). Several grids and frames are 3–8% faster, as fewer queries reach work: under AOT, cards regridding as their width changes took 32 µs against 35–36.
 
 ## Framework services: context, error and loading boundaries, state styles, transitions, focus rings, actions, drag and drop, themes
 
@@ -1298,70 +1308,70 @@ align.Root(Div().FlexRow().Gap(2).Children(
 
 | operation | JIT µs | AOT µs | allocated per op (JIT / AOT) |
 |---|---:|---:|---:|
-| build and remove a group of 100 toggles (two frames) | 49.2 | 64.7–65.1 | 141,048 / 129,856 B |
-| arrow key to the next of 100 toggles | 1.22–1.28 | 1.97–1.99 | 0 B |
-| Enter presses a grouped toggle | 0.29–0.31 | 0.36–0.38 | 0 B |
-| Space presses a grouped toggle (on key down) | 0.28–0.29 | 0.38–0.39 | 0 B |
-| Space presses a toggle on its own (on key up) | 0.24–0.25 | 0.30–0.31 | 0 B |
-| build and remove a group of 100 radios (two frames) | 64.8–64.9 | 81.4–83.1 | 153,848 / 145,856 B |
-| arrow key to the next of 100 radios, choosing it | 1.47–1.51 | 2.22–2.36 | 0 B |
-| Space checks a check box (on key up) | 0.25 | 0.32 | 0 B |
-| Enter flips a switch | 0.23–0.24 | 0.29–0.30 | 0 B |
-| Space checks one of 100 grouped check boxes | 0.34 | 0.45–0.46 | 28 B |
-| the parent box checks all 100, then none | 15.2–15.3 | 12.0–12.5 | 0 B |
-| a progress bar and a meter move | 1.68–1.69 | 1.97–1.98 | 0 B |
-| a part opens, animates in, closes and animates out (12 frames) | 2.11–2.22 | 2.79–2.83 | 952 / 872 B |
-| a collapsible slides open, then shut (kept panel; 18 frames) | 16.2–17.8 | 19.2–19.6 | 0 B |
-| an accordion of 20 opens another item (9 frames) | 109.5–109.8 | 116.6–117.9 | 0 B |
-| arrow key to the next of 20 tabs | 0.51–0.53 | 0.77–0.80 | 0 B |
-| arrow and Enter select the next of 20 tabs (two frames) | 4.98–5.03 | 5.96–6.02 | 0 B |
-| the same, 20 tabs of three widths (the indicator resized) | 5.09–5.13 | 6.03–6.04 | 0 B |
-| arrow key to the next of 20 toolbar buttons | 0.43–0.44 | 0.65–0.66 | 0 B |
-| a character typed into an input, or erased | 0.58–0.59 | 0.70–0.72 | 12 B |
-| arrow key steps a number field | 0.97–0.99 | 1.21–1.24 | 0 B |
-| a digit typed into a number field, or erased | 1.02–1.04 | 1.21–1.32 | 0 B |
-| a held stepper repeats (one step and 4 frames, 60 ms) | 2.22–2.26 | 2.54 | 0 B |
-| a slider's thumb dragged | 1.97–2.06 | 2.31–2.34 | 0 B |
-| arrow key steps a slider | 1.99–2.04 | 2.25–2.31 | 0 B |
-| a range slider's thumb dragged, pushing the other | 1.40–1.45 | 1.74–1.76 | 0 B |
-| a digit typed into an OTP slot, or deleted | 2.53–2.55 | 2.97–2.98 | 36 B |
-| arrow key to the next OTP slot | 2.10–2.14 | 2.39–2.43 | 0 B |
-| the wheel scrolls a view of 200 rows (the window's bars) | 10.7–11.1 | 12.4 | 0 B |
-| the wheel scrolls a scroll area of 200 rows (its own bars) | 11.1–11.5 | 12.9–13.0 | 0 B |
-| a scroll area's thumb dragged | 11.6–11.8 | 13.3–13.4 | 0 B |
-| the pointer moves on a tooltip's trigger | 0.098–0.103 | 0.12–0.13 | 0 B |
-| a tooltip shown and hidden (kept mounted; two frames) | 2.23–2.33 | 2.66–2.80 | 0 B |
-| a tooltip built on show, removed once hidden (three frames) | 4.59–4.68 | 5.55–5.61 | 2,440 / 2,200 B |
-| the pointer crosses the corridor to an open tooltip | 0.14 | 0.17–0.18 | 0 B |
-| a popover pressed open, then closed with Escape (kept mounted; two frames) | 3.08–3.12 | 3.81–3.96 | 0 B |
-| a view scrolls under the open popover it holds | 1.69–1.73 | 1.99–2.00 | 0 B |
-| a popover built on open, removed once closed (four frames) | 6.30–6.42 | 7.54–7.82 | 2,960 / 2,688 B |
-| a modal dialog pressed open, then closed with Escape (kept mounted; two frames) | 7.28–7.29 | 8.73–9.48 | 0 B |
-| Tab inside a modal dialog | 0.28–0.29 | 0.39–0.40 | 0 B |
-| the pointer moves behind a modal dialog | 0.082–0.088 | 0.11–0.12 | 0 B |
-| a modal dialog built on open, removed once closed (three frames) | 8.71–9.01 | 10.9–11.1 | 3,816 / 3,528 B |
-| a drawer swiped 80 px and let spring back (35 frames) | 7.47–7.60 | 9.90–10.12 | 0 B |
-| a drawer swiped between two snap points (45 frames) | 6.78–7.13 | 9.16–9.93 | 0 B |
-| a menu pressed open, then closed with Escape (kept mounted; two frames) | 7.74 | 9.33–9.51 | 0 B |
-| the arrow keys move a menu's highlight | 0.64–0.66 | 0.96–0.98 | 0 B |
-| the pointer moves between a menu's items | 0.61 | 0.92–0.93 | 0 B |
-| a submenu opened with Right, closed with Left (kept mounted; four frames) | 10.7 | 12.1–12.3 | 0 B |
-| a letter typed in an open menu | 1.30–1.33 | 2.21–2.23 | 0 B |
-| the pointer moves along a menubar, switching its menus | 4.32–4.33 | 5.12–5.13 | 0 B |
-| a context menu opened by a right press, closed with Escape (kept mounted; two frames) | 8.24–8.26 | 9.57–9.60 | 0 B |
-| a menu built on open, removed once closed (three frames) | 11.9–12.2 | 14.6–14.7 | 5,616 / 5,072 B |
-| a navigation menu moved to another trigger's panel by a click (kept panels; three frames) | 16.1–16.2 | 18.6–18.8 | 0 B |
-| Tab into and through an open navigation menu's panel | 0.47–0.55 | 0.75–0.77 | 0 B |
-| a navigation menu built on open, removed once closed (three frames) | 15.9–16.4 | 19.2–19.3 | 7,576 / 6,856 B |
-| an in-place nested navigation menu moved by the pointer to its other trigger (kept panels) | 14.9–15.1 | 16.9–17.5 | 0 B |
-| a nested navigation menu's own popup moved the same way (kept panels) | 14.0–14.2 | 15.7–16.0 | 0 B |
-| typeahead: a letter matched in 1,000 labels (no frame) | 0.053–0.056 | 0.095–0.096 | 0 B |
+| build and remove a group of 100 toggles (two frames) | 46.8–47.1 | 61.9–66.3 | 141,048 / 129,856 B |
+| arrow key to the next of 100 toggles | 1.25–1.28 | 1.95–1.99 | 0 B |
+| Enter presses a grouped toggle | 0.28 | 0.38–0.39 | 0 B |
+| Space presses a grouped toggle (on key down) | 0.28–0.29 | 0.37 | 0 B |
+| Space presses a toggle on its own (on key up) | 0.23–0.24 | 0.31 | 0 B |
+| build and remove a group of 100 radios (two frames) | 62.8–63.6 | 78.3–79.5 | 153,848 / 145,856 B |
+| arrow key to the next of 100 radios, choosing it | 1.46 | 2.24–2.28 | 0 B |
+| Space checks a check box (on key up) | 0.24–0.27 | 0.31–0.32 | 0 B |
+| Enter flips a switch | 0.22–0.24 | 0.29–0.31 | 0 B |
+| Space checks one of 100 grouped check boxes | 0.34–0.36 | 0.43–0.44 | 28 B |
+| the parent box checks all 100, then none | 14.5–17.0 | 11.7–18.0 | 0 B |
+| a progress bar and a meter move | 1.61–1.66 | 1.89–1.94 | 0 B |
+| a part opens, animates in, closes and animates out (12 frames) | 2.08–2.10 | 2.81–2.82 | 952 / 872 B |
+| a collapsible slides open, then shut (kept panel; 18 frames) | 14.7–15.6 | 16.9–17.4 | 0 B |
+| an accordion of 20 opens another item (9 frames) | 76.6–79.1 | 79.3–82.0 | 0 B |
+| arrow key to the next of 20 tabs | 0.51–0.54 | 0.77–0.78 | 0 B |
+| arrow and Enter select the next of 20 tabs (two frames) | 4.52 | 5.23–5.36 | 0 B |
+| the same, 20 tabs of three widths (the indicator resized) | 4.35–4.48 | 5.32–5.35 | 0 B |
+| arrow key to the next of 20 toolbar buttons | 0.42–0.43 | 0.63 | 0 B |
+| a character typed into an input, or erased | 0.56–0.58 | 0.66–0.70 | 12 B |
+| arrow key steps a number field | 0.91–0.94 | 1.11–1.16 | 0 B |
+| a digit typed into a number field, or erased | 0.96–0.98 | 1.13–1.21 | 0 B |
+| a held stepper repeats (one step and 4 frames, 60 ms) | 2.14–2.15 | 2.49–2.54 | 0 B |
+| a slider's thumb dragged | 1.97–2.00 | 2.22–2.26 | 0 B |
+| arrow key steps a slider | 1.92–1.96 | 2.22–2.23 | 0 B |
+| a range slider's thumb dragged, pushing the other | 1.34–1.38 | 1.71–1.72 | 0 B |
+| a digit typed into an OTP slot, or deleted | 2.41–2.49 | 2.85–2.93 | 36 B |
+| arrow key to the next OTP slot | 2.08–2.10 | 2.24–2.45 | 0 B |
+| the wheel scrolls a view of 200 rows (the window's bars) | 10.6–10.9 | 12.2–12.5 | 0 B |
+| the wheel scrolls a scroll area of 200 rows (its own bars) | 11.1–11.3 | 12.6–12.9 | 0 B |
+| a scroll area's thumb dragged | 11.5–11.6 | 13.3 | 0 B |
+| the pointer moves on a tooltip's trigger | 0.096–0.098 | 0.12–0.13 | 0 B |
+| a tooltip shown and hidden (kept mounted; two frames) | 2.21–2.27 | 2.62–2.71 | 0 B |
+| a tooltip built on show, removed once hidden (three frames) | 4.44–4.49 | 5.17–5.23 | 2,440 / 2,200 B |
+| the pointer crosses the corridor to an open tooltip | 0.13–0.14 | 0.17–0.18 | 0 B |
+| a popover pressed open, then closed with Escape (kept mounted; two frames) | 3.05–3.16 | 3.61–3.69 | 0 B |
+| a view scrolls under the open popover it holds | 1.65–1.73 | 1.88–1.98 | 0 B |
+| a popover built on open, removed once closed (four frames) | 5.91–6.33 | 7.11–7.28 | 2,960 / 2,688 B |
+| a modal dialog pressed open, then closed with Escape (kept mounted; two frames) | 7.05–7.28 | 8.35–8.59 | 0 B |
+| Tab inside a modal dialog | 0.28 | 0.39–0.40 | 0 B |
+| the pointer moves behind a modal dialog | 0.083 | 0.11 | 0 B |
+| a modal dialog built on open, removed once closed (three frames) | 8.58–9.07 | 10.2–10.5 | 3,816 / 3,528 B |
+| a drawer swiped 80 px and let spring back (35 frames) | 7.40–7.44 | 9.56–10.00 | 0 B |
+| a drawer swiped between two snap points (45 frames) | 6.79–6.98 | 9.10–9.64 | 0 B |
+| a menu pressed open, then closed with Escape (kept mounted; two frames) | 7.43–7.62 | 9.01–9.14 | 0 B |
+| the arrow keys move a menu's highlight | 0.65–0.67 | 0.91–0.93 | 0 B |
+| the pointer moves between a menu's items | 0.59–0.60 | 0.92–0.95 | 0 B |
+| a submenu opened with Right, closed with Left (kept mounted; four frames) | 10.6–10.7 | 11.7–12.1 | 0 B |
+| a letter typed in an open menu | 1.31 | 2.19–2.26 | 0 B |
+| the pointer moves along a menubar, switching its menus | 4.20–4.27 | 5.00–5.04 | 0 B |
+| a context menu opened by a right press, closed with Escape (kept mounted; two frames) | 8.23–8.34 | 9.45–9.49 | 0 B |
+| a menu built on open, removed once closed (three frames) | 11.8–11.9 | 13.7–14.4 | 5,616 / 5,072 B |
+| a navigation menu moved to another trigger's panel by a click (kept panels; three frames) | 12.7–12.9 | 14.8–15.0 | 0 B |
+| Tab into and through an open navigation menu's panel | 0.47–0.51 | 0.71–0.72 | 0 B |
+| a navigation menu built on open, removed once closed (three frames) | 13.9–14.0 | 16.1–16.4 | 7,576 / 6,856 B |
+| an in-place nested navigation menu moved by the pointer to its other trigger (kept panels) | 9.57–9.96 | 10.7–11.1 | 0 B |
+| a nested navigation menu's own popup moved the same way (kept panels) | 9.15–9.58 | 10.6–10.8 | 0 B |
+| typeahead: a letter matched in 1,000 labels (no frame) | 0.053–0.057 | 0.090–0.092 | 0 B |
 
 - **Presses and arrow keys** allocate nothing, as the allocation tests check. An arrow key walks the group's subtree to find the next item that can take focus, so it grows with the group: 1.2 µs for 100, and 1.5 for radios, which also set the value and restyle the two that changed.
 - **A grouped check box** makes a new value array on each change, as a value that never changes in place must: 28 B on average, adding or removing one of a few values. The parent box's "all" is `AllValues` itself and its "none" is empty, so it allocates nothing; its time is restyling 100 boxes, and it moves between about 10 and 17 µs from run to run under both runtimes.
 - **A moving progress bar** writes its text from a table of the culture's 101 percentages, so a value that changes every frame allocates nothing. The row is measured in a window of its own: next to two rows of 100 untouched boxes the same change cost 27 µs. That is paint, not layout. A change of size lays out in 0.13 µs there, as the clean rows hit their layout cache, but any frame that lays out repaints the whole window (see [Prototype B: signals](#prototype-b-signals)), about 56 ns per quad drawn: 11.4 µs for the 200 boxes. A bar's indicator could instead be resized in place, as the caret is moved, if the scene could tell that a grown quad changes no draw order. That is a change to how frames repaint, for a later phase. (The commit that added this row first gave layout's one-entry cache as the cause; a split of the frame by phase showed otherwise.)
 - **Opening and closing** allocates what building and removing the part allocates; `Presence` itself allocates nothing per change.
-- **Sliding panels** allocate nothing: the held size is a signal of a struct, the panel's height a bound style write, and each accordion item's one-value array is made once. Each family has a window of its own in the benchmark, as a frame that lays out repaints the whole window. A slide is a frame every 1/60 s: under 1 µs a frame for the collapsible. The accordion's frames are mostly layout and paint. Its column is laid out again each frame, as the items below the moving panels move, which costs about 160 ns an item: flex layout places a column's children again when one changes size. Split by phase (JIT), a change cost 28, 79 and 177 µs with 5, 20 and 80 items: layout 13, 30 and 104; paint 14, 47 and 72, growing with the quads on screen up to the window's height; the rest, the accordion's own work included, 1.3–1.6.
+- **Sliding panels** allocate nothing: the held size is a signal of a struct, the panel's height a bound style write, and each accordion item's one-value array is made once. Each family has a window of its own in the benchmark, as a frame that lays out repaints the whole window. A slide is a frame every 1/60 s: under 1 µs a frame for the collapsible. The accordion's frames are mostly layout and paint. Its column is laid out again each frame, as the items below the moving panels move, which costs about 160 ns an item: flex layout places a column's children again when one changes size. Split by phase (JIT), a change cost 28, 79 and 177 µs with 5, 20 and 80 items: layout 13, 30 and 104; paint 14, 47 and 72, growing with the quads on screen up to the window's height; the rest, the accordion's own work included, 1.3–1.6. Since the layout cache keeps a box's earlier answers (L1), the 20-item row takes 77–79 µs under JIT against 108, as an item's header and panel, boxes holding boxes, are no longer worked out again for each constraint the column asks them under.
 - **Selecting a tab** is two frames, the arrow and then Enter. The kept panels swap by hiding, which lays out, and the indicator's box is read after layout and moved by a transform. With tabs of different widths the indicator is resized too, and the window lays out a second time in the frame: no more than 0.2 µs, as only the indicator and its parents are laid out again.
 - **Typing into an input** makes one string per edit: the text the edit would leave, which `OnChange` is asked with and the signal then holds. Here every other step erases back to empty, which is the shared empty string, so a keystroke averages 12 B. A field that needs no string uses `OnTextChange` instead, and typing allocates nothing.
 - **A number field** reads typed text as a number from the field's own characters and writes its value back into them through a span, so neither typing nor stepping makes a string. A held stepper is one `Ticker`, started again on each press.
@@ -1379,18 +1389,20 @@ align.Root(Div().FlexRow().Gap(2).Children(
 - **Tab inside a modal dialog** costs 0.28–0.29 µs: the next stop is looked for from the layer's root rather than the window's, and the dialog and what holds it, which hold the old focus and the new, keep `FocusWithin` untouched.
 - **The pointer moving behind a modal dialog** costs 0.08 µs a move and allocates nothing: the hit test passes over what is outside the layer, finds nothing, and nothing is hovered or drawn.
 - **A modal dialog built on each open** allocates 3.5–3.8 KB, its backdrop, viewport, popup, title and three buttons built and removed, with focus in and back (three frames).
-- **Swiping a drawer** allocates nothing. Each move writes the popup's transform, edited in place on its live layer, and the backdrop's opacity follows `Progress`; letting go starts the transform's transition back. The row is ten moves and the frames between them, then the transition: 35 frames in 7.7–7.8 µs. Swiping between snap points also finds the nearest point (over offsets on the stack) and moves the snap point's signal, in 6.7 µs over 45 frames.
-- **A kept menu pressed open and closed with Escape** is two frames, 7.7 µs, and allocates nothing. It costs more than a popover (3.1 µs) because it holds the window while open: its modal layer goes on the window's stack and comes off again, as a modal dialog's does, and focus moves to the popup and back to the trigger. A context menu opened by a right press is the same work, placed against a point: 8.2–8.3 µs.
-- **Moving the highlight** costs 0.64–0.66 µs an arrow key and 0.61 µs a pointer move onto another item, and allocates nothing: focus moves to the item, and the old and new items are restyled, through `Highlighted` written on the two nodes rather than a binding per item.
+- **Swiping a drawer** allocates nothing. Each move writes the popup's transform, edited in place on its live layer, and the backdrop's opacity follows `Progress`; letting go starts the transform's transition back. The row is ten moves and the frames between them, then the transition: 35 frames in 7.4 µs. Swiping between snap points also finds the nearest point (over offsets on the stack) and moves the snap point's signal, in 6.8–7.0 µs over 45 frames.
+- **A kept menu pressed open and closed with Escape** is two frames, 7.4–7.6 µs, and allocates nothing. It costs more than a popover (3.1 µs) because it holds the window while open: its modal layer goes on the window's stack and comes off again, as a modal dialog's does, and focus moves to the popup and back to the trigger. A context menu opened by a right press is the same work, placed against a point: 8.2–8.3 µs.
+- **Moving the highlight** costs 0.65–0.67 µs an arrow key and 0.59–0.60 µs a pointer move onto another item, and allocates nothing: focus moves to the item, and the old and new items are restyled, through `Highlighted` written on the two nodes rather than a binding per item.
 - **A submenu opened with Right and closed with Left** is four frames, 11 µs: the submenu is placed beside its item, focus moves into it and back, and the parent's item keeps its highlight throughout.
 - **A letter typed in an open menu** costs 1.4 µs under JIT: the menu's labels are read from the items' text once per open, so after the first letter a search is the prefix match and the move.
 - **Switching a menubar's menus** by moving the pointer onto the next trigger costs 4.2 µs: one menu closes and the next opens in the same frame, both without transitions (`Group`), and the bar's Tab stop moves with focus.
 - **A menu built on each open** allocates 5.6 KB under JIT (5.1 KB under AOT): the positioner and popup, five items with their entries, clicks and composite entries, the modal layer, and their removal. Each item costs about 510 B.
-- **Moving a navigation menu to another panel** by a click is three frames, 16.1–16.2 µs, and allocates nothing: which way the new trigger lies, the kept panels swapped by hiding, the popup measured at the new panel's size and held at the old one, laid out again before paint, with the positioner placed for the new size; then the new size given, and both back to auto. Most of it is layout: the popup and its positioner are laid out twice in the first frame and again in each of the others.
+- **Moving a navigation menu to another panel** by a click is three frames, 12.7–12.9 µs, and allocates nothing: which way the new trigger lies, the kept panels swapped by hiding, the popup measured at the new panel's size and held at the old one, laid out again before paint, with the positioner placed for the new size; then the new size given, and both back to auto. Most of it is layout: the popup and its positioner are laid out twice in the first frame and again in each of the others.
 - **Tab through an open navigation menu** costs 0.47–0.55 µs a key and allocates nothing: with the popup moved after its trigger, the window walks its tree recursively, taking the popup in after the trigger, rather than in its loop. Tab inside a modal dialog, which moves nothing, still walks in the loop.
 - **A navigation menu built on each open** allocates 7,576 B under JIT (6,856 B under AOT): the positioner, popup and viewport, a panel of four links with its own arrow-key group, and their removal, over three frames. A link that doesn't close the menu takes the app's click handler as it is: wrapping it in one that closes the menu cost 288 B more for the four. A leaving panel's position and inertness are one binding: two cost 64 B more under JIT, 48 B under AOT.
-- **Moving a nested navigation menu to its other trigger** with the pointer, from a link in its open panel, is two pointer moves and a frame and allocates nothing: 14.9–15.1 µs in place, 14.0–14.2 µs in its own popup. In place costs more because its viewport is in the parent's panel, so hiding one panel and showing the other lays out the parent's popup again; its own popup is laid out alone.
+- **Moving a nested navigation menu to its other trigger** with the pointer, from a link in its open panel, is two pointer moves and a frame and allocates nothing: 9.6–10.0 µs in place, 9.2–9.6 µs in its own popup. In place costs more because its viewport is in the parent's panel, so hiding one panel and showing the other lays out the parent's popup again; its own popup is laid out alone.
 - **The first row needs a longer warm-up.** It first measured 327–366 µs under JIT, six times AOT's 63. With dynamic PGO off it took 57, and after three seconds of warm-up 46: under PGO a method passes through an instrumented stage before its optimized code is ready, and the first row of a process ran in that stage through half a second of warm-up. The bench now warms that row for three seconds. The other benchmarks' first rows may be affected the same way.
+
+**Against nested navigation menus** (the layout cache keeping earlier answers, L1, against nested navigation menus' commit): `bench run`, `bench layout` and `bench components` show the same allocation in every row both commits have, in two runs a side under JIT and under AOT, and `run` the same retained heap. The new layout row, 16 boxes nested in each other, rows and columns in turn, each sized by what it holds, took 4.6–5.0 µs under JIT against 4,972–5,040, and 4.9–5.4 under AOT against 6,020–6,091. Components whose boxes hold boxes are faster: an accordion of 20 opening another item 76.6–79.1 µs against 107.5–107.9 under JIT (79.3–82.0 against 116.2–117.2 under AOT), a navigation menu moved by a click 12.7–12.9 against 15.6–16.0 (14.8–15.0 against 18.4–18.7), one built on open 13.9–14.0 against 16.0–16.2, the nested navigation menu moved in place 9.6–10.0 against 14.7 and in its own popup 9.2–9.6 against 13.9 (10.7–11.1 against 16.5–16.6 and 10.6–10.8 against 15.2–15.7), and selecting a tab 4.52 against 5.17–5.20 (5.23–5.36 against 5.88–6.00). Flat layouts that ask each leaf once or twice pay about 1 ns a leaf's cache miss (see the layout decisions): under JIT the grid of fr columns took 40.5–41.6 µs against 38.7–38.9, the table grid 54.7–55.0 against 52.4–52.5, the label and value grid 52.3–52.9 against 50.0, its rows as grids of their own 162–164 against 157–158; under AOT the wrapping row 46.7–46.8 against 44.3–44.5 and the rows as grids 193–196 against 187–188. Under AOT five other grids and frames are 2–8% faster, the cards regridding 31.6–32.0 against 34.8–35.6. `run`'s "create 1,000 rows" under JIT, the first row it measures, took 2.2–2.8 ms in three runs against 1.0–1.2, all of it in the update phase. With dynamic PGO off, the two took 1.16 and 1.26 ms, and under AOT they overlap (1.19–1.29 against 1.13–1.27): it is the instrumented stage the first row of a process can run in (see the components' first row), which the change to the layout calls moved. Enter on a grouped toggle under AOT took 0.380–0.389 µs against 0.359–0.371, a row that has moved by as much before. "Clear 1,000 rows" under AOT took 0.14–0.15 ms against 0.12–0.13 in the first two runs, and 0.14 on both sides in two more.
 
 **Against the Navigation Menu** (nested navigation menus, the focus walk and the timer heap against the Navigation Menu's commit): `bench run`, `bench layout` and `bench components` show the same allocation in every row both commits have, in two runs a side under JIT and under AOT, and `run` the same retained heap, except one row 64 B lighter under JIT and 48 B under AOT: a navigation menu built on each open (7,576 against 7,640 B, 6,856 against 6,904), whose leaving panel's position and inertness are now one binding. The two new rows allocate nothing. Focus moves are faster where the old walk switched `FocusWithin` off and on again on the nodes holding both ends: Tab inside a modal dialog took 0.28–0.29 µs against 0.34 under JIT and 0.39–0.40 against 0.44–0.48 under AOT, and a menu's highlight 0.64–0.66 against 0.72–0.73 an arrow key and 0.61 against 0.68–0.70 a pointer move under JIT (0.96–0.98 against 1.01–1.04 and 0.92–0.93 against 0.99–1.00 under AOT). Tab through an open navigation menu, whose root now holds `Open` as well as the panel, overlaps under JIT (0.47–0.55 against 0.51–0.52) and is 1% slower under AOT (0.75–0.77 against 0.72–0.74); before the walk changed it was 9% slower under AOT. A pointer move on a tooltip's trigger, which makes its rest timer again, took 0.098–0.103 µs against 0.093–0.095 under JIT, the 5 ns perhaps the heap's new check on a timer made; under AOT it overlaps. Other timings overlap or differ by 2% or less either way, more of them faster than slower, except Space on a grouped toggle under AOT (0.38–0.39 against 0.36 µs), a path this commit doesn't touch, and its neighbours overlap. The parent check box over 100 children runs in two modes on both commits, 10–12 µs and 15–18 µs, so its runs don't compare.
 

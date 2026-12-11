@@ -43,6 +43,143 @@ public class LayoutTests
 
     void Layout(int root, float w, float h) => FlexLayout.Compute(_t, root, new Size(w, h));
 
+    // ---------------------------------------------------------------- nesting
+
+    /// <summary>Counts its measures, and refuses past a limit, so a layout doing far too much fails rather than runs on.</summary>
+    sealed class Counting(ILeafMeasure inner, int limit) : ILeafMeasure
+    {
+        public int Calls;
+        public Size Measure(LayoutTree tree, int node, int payload, float availableWidth)
+        {
+            if (++Calls > limit) throw new InvalidOperationException($"more than {limit} measures");
+            return inner.Measure(tree, node, payload, availableWidth);
+        }
+    }
+
+    [Theory]
+    [InlineData("row")]
+    [InlineData("column")]
+    [InlineData("row column")]
+    [InlineData("row column column")]
+    public void Boxes_sized_by_what_they_hold_lay_out_in_one_pass_however_deeply_nested(string turns)
+    {
+        // A box asks the one it holds for its size under a few constraints a pass (its basis, its cross size at that
+        // basis), each again under the few it is asked under itself. Answered from one cache entry, each answer put
+        // out the others, so the box held worked its subtree out again for each: the work doubled at every level.
+        var directions = turns.Split(' ').Select(d => d == "row" ? FlexDirection.Row : FlexDirection.Column).ToArray();
+        Bounds Leaf(int depth, out int measures)
+        {
+            var counting = new Counting(new Words(), limit: 200);
+            var t = new LayoutTree { Measurer = counting };
+            int leaf = t.Alloc();
+            t.SetStyle(leaf, new Style());
+            t.SetLeaf(leaf, 7);
+            int node = leaf;
+            for (int i = 0; i < depth; i++)
+            {
+                int box = t.Alloc();
+                t.SetStyle(box, new Style { Direction = directions[i % directions.Length], Padding = Edges.All(1) });
+                t.AppendChild(box, node);
+                node = box;
+            }
+            int root = t.Alloc();
+            t.SetStyle(root, new Style { AlignItems = Align.Start });
+            t.AppendChild(root, node);
+            FlexLayout.Compute(t, root, new Size(400, 400));
+            measures = t.Box(leaf).Local.Width > 0 ? counting.Calls : -1;
+            // Laid out again from scratch after a change at the bottom: no answer kept from before it.
+            t.SetLeaf(leaf, 3);
+            t.MarkDirty(leaf);
+            FlexLayout.Compute(t, root, new Size(400, 400));
+            return t.Box(leaf).Local;
+        }
+        var one = Leaf(1, out int shallow);
+        var ten = Leaf(10, out int some);
+        var deep = Leaf(100, out int measures);
+        Assert.Equal(one.Size, deep.Size);             // the same box at any depth, inside its boxes' padding
+        Assert.Equal(ten.Size, deep.Size);
+        Assert.Equal(new Size(3 * 35 - 5, 10), deep.Size);   // the three words now, on one line
+        // The leaf measured a few times however deep, not once per path to it: the boxes keep the few answers they
+        // are asked for, so each is worked out a few times a pass; the leaf keeps one, so it is measured for each.
+        Assert.Equal(some, measures);
+        Assert.InRange(measures, shallow, 20);
+        // The count of earlier results is in the record's padding: the record every walk reads stays 92 bytes.
+        Assert.Equal(92, System.Runtime.CompilerServices.Unsafe.SizeOf<LayoutTree.Record>());
+    }
+
+    [Fact]
+    public void Earlier_size_results_go_back_with_their_boxes_and_trimming_gives_back_the_rest()
+    {
+        var t = new LayoutTree { Measurer = new Words() };
+        int root = t.Alloc();
+        t.SetStyle(root, new Style { AlignItems = Align.Start });
+        int Chain(int words)
+        {
+            int leaf = t.Alloc();
+            t.SetStyle(leaf, new Style());
+            t.SetLeaf(leaf, words);
+            int node = leaf;
+            for (int i = 0; i < 30; i++)
+            {
+                int box = t.Alloc();
+                t.SetStyle(box, new Style { Direction = i % 2 == 0 ? FlexDirection.Row : FlexDirection.Column });
+                t.AppendChild(box, node);
+                node = box;
+            }
+            t.AppendChild(root, node);
+            return leaf;
+        }
+        void Free(int top)
+        {
+            for (int n = top; n != 0;)
+            {
+                int next = t.FirstChild(n);
+                t.Free(n);
+                n = next;
+            }
+        }
+        // What each box of a chain keeps besides its latest answer, from its top down.
+        List<(LayoutTree.CacheKey, float, float)> Kept(int top)
+        {
+            var kept = new List<(LayoutTree.CacheKey, float, float)>();
+            for (int n = top; t.FirstChild(n) != 0; n = t.FirstChild(n))
+            {
+                ref readonly var r = ref t.Nodes[n];
+                for (int i = r.Earlier, e = r.Payload - 1; i > 0; i--, e = t.EarlierSizes[e].Next)
+                    kept.Add((t.EarlierSizes[e].Key, t.EarlierSizes[e].W, t.EarlierSizes[e].H));
+            }
+            return kept;
+        }
+        Chain(5);
+        int second = Chain(2);
+        FlexLayout.Compute(t, root, new Size(400, 400));
+        int firstTop = t.FirstChild(root), secondTop = t.NextSibling(firstTop);
+        var kept = Kept(secondTop);
+        Assert.NotEmpty(kept);
+        int pool = t.EarlierSizes.Length;
+
+        // The first chain freed: its entries go back to the pool, and trimming moves the second's to the front of
+        // a smaller one, each box's still its own.
+        t.RemoveAllChildren(root);
+        t.AppendChild(root, secondTop);
+        Free(firstTop);
+        t.TrimExcess();
+        Assert.True(t.EarlierSizes.Length < pool);
+        Assert.Equal(kept, Kept(secondTop));
+
+        // Changed at the bottom, the chain is worked out again and lands where a fresh tree puts it.
+        t.SetLeaf(second, 5);
+        t.MarkDirty(second);
+        FlexLayout.Compute(t, root, new Size(400, 400));
+        Assert.Equal(new Size(5 * 35 - 5, 10), t.Box(second).Local.Size);
+
+        // Every box but the root freed: trimming leaves no pool at all.
+        t.RemoveAllChildren(root);
+        Free(secondTop);
+        t.TrimExcess();
+        Assert.Empty(t.EarlierSizes);
+    }
+
     // ---------------------------------------------------------------- flex wrap
 
     [Fact]

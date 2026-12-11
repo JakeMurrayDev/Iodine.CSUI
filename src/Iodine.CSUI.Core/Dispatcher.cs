@@ -91,6 +91,9 @@ public sealed class Dispatcher
     /// <summary>Live timers (for leak checks).</summary>
     public int TimerCount => _liveTimers;
 
+    /// <summary>The timer heap's capacity, cancelled entries included (for tests).</summary>
+    internal int HeapCapacity => _due.EnsureCapacity(0);
+
     // ---------------------------------------------------------------- posting
 
     /// <summary>Run <paramref name="action"/> on this dispatcher's thread at its next pass. Safe from any thread.</summary>
