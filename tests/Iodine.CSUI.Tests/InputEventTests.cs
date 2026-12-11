@@ -147,9 +147,7 @@ public class InputEventTests
             return sum;
         }
         for (int i = 0; i < 50; i++) Run();
-        long a0 = GC.GetAllocatedBytesForCurrentThread();
-        Run();
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - a0);
+        Assert.Equal(0, Allocation.Measure(_ => Run(), 50, 1));
     }
 
     [Fact]

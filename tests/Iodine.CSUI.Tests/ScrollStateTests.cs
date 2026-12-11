@@ -124,9 +124,7 @@ public class ScrollStateTests
             w.Draw();
         };
         for (int i = 0; i < 20; i++) step(i);
-        long a0 = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 20; i < 40; i++) step(i);
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - a0;
+        long bytes = Allocation.Measure(step, 20, 20);
         Assert.True(bytes == 0, $"{bytes} bytes over 20 scrolls");
     });
 }

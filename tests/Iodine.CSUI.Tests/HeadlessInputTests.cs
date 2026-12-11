@@ -556,18 +556,14 @@ public class HeadlessInputTests
                 step = i => w.Hover(new Point(rangeAt.X + 40 + (i % 16) * 8, rangeAt.Y + 10));
                 break;
         }
-        long start = System.Diagnostics.Stopwatch.GetTimestamp();
-        int n = 0;
-        while (n < 60 || System.Diagnostics.Stopwatch.GetElapsedTime(start) < TimeSpan.FromMilliseconds(400)) step(n++);
+        int n = Allocation.WarmUp(step, 60);
         // The test's own record of changes grows with every step; a fast machine warms up for long enough that the
         // list doubles inside the measured steps. Room for them now, so only the field's own allocations count.
         f.Changes.Clear();
         f.Commits.Clear();
         f.Changes.EnsureCapacity(4096);
         f.Commits.EnsureCapacity(4096);
-        long a0 = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = n; i < n + 60; i++) step(i);
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - a0;
+        long bytes = Allocation.Measure(step, n, 60);
         Assert.True(bytes == 0, $"{scenario}: {bytes} bytes over 60 steps");
     });
 }

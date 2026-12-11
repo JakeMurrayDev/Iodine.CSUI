@@ -13,15 +13,6 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
 {
     const int Warmup = 120, Frames = 240;
 
-    /// <summary>
-    /// Warm-up also lasts at least this long. Tiered compilation starts counting calls only after 100 ms
-    /// without new tier-0 code, and the move to optimized code then allocated about 4.6 KB once on the
-    /// thread running the frames. Restyle frames take microseconds, so 120 of them finished before that
-    /// and the gate counted it. With tiering off, or that delay set to 0, the bytes did not appear.
-    /// Native AOT has no JIT, so an AOT app never sees them.
-    /// </summary>
-    static readonly TimeSpan WarmupTime = TimeSpan.FromMilliseconds(400);
-
     public static TheoryData<string> SteadyFrames =>
     [
         "idle", "hover", "click select", "select", "scroll", "counter", "relabel",
@@ -65,8 +56,8 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         using var app = Models.CreateTable(Model.Signals, new CpuHost(TextSystem.CreateDefault()));
         app.Create(1000);
         app.Draw();
-        long bytes = Measure(_ => { app.SwapRows(); app.Draw(); });
         long appListCopy = 32 + 24 + 1000 * IntPtr.Size;   // List object + backing array
+        long bytes = Measure(_ => { app.SwapRows(); app.Draw(); }, (appListCopy + 128) * Frames);
         Assert.InRange(bytes / Frames, appListCopy, appListCopy + 128);
     }
 
@@ -81,17 +72,23 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         long appListCopy = 32 + 24 + 1000 * IntPtr.Size;
         using (var first = Models.CreateTable(Model.Signals, host)) { first.Create(1000); first.Draw(); first.SwapRows(); first.Remove(5); first.Draw(); }
 
-        using var app = Models.CreateTable(Model.Signals, host);
-        app.Create(1000);
-        app.Draw();
-        long a0 = GC.GetAllocatedBytesForCurrentThread();
-        app.SwapRows();
-        app.Draw();
-        long swap = GC.GetAllocatedBytesForCurrentThread() - a0;
-        a0 = GC.GetAllocatedBytesForCurrentThread();
-        app.Remove(5);
-        app.Draw();
-        long remove = GC.GetAllocatedBytesForCurrentThread() - a0;
+        // A first reorder happens once a window: one over its budget is measured again in another new window, up to
+        // twice, for the reason Allocation gives.
+        long swap = long.MaxValue, remove = long.MaxValue;
+        for (int window = 0; window < 3 && (swap > appListCopy + 128 || remove > appListCopy + 128); window++)
+        {
+            using var app = Models.CreateTable(Model.Signals, host);
+            app.Create(1000);
+            app.Draw();
+            long a0 = GC.GetAllocatedBytesForCurrentThread();
+            app.SwapRows();
+            app.Draw();
+            swap = Math.Min(swap, GC.GetAllocatedBytesForCurrentThread() - a0);
+            a0 = GC.GetAllocatedBytesForCurrentThread();
+            app.Remove(5);
+            app.Draw();
+            remove = Math.Min(remove, GC.GetAllocatedBytesForCurrentThread() - a0);
+        }
         Assert.InRange(swap, appListCopy, appListCopy + 128);
         Assert.InRange(remove, appListCopy, appListCopy + 128);
     }
@@ -122,16 +119,20 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 "scroll" => i => { table.Dispatch(new ScrollWheelEvent(new Point(500, 400), new Point(0, i % 2 == 0 ? -56 : 56), Precise: true)); table.Draw(); },
                 _ => _ => { table.SwapRows(); table.Draw(); },
             };
-            long start = System.Diagnostics.Stopwatch.GetTimestamp();
-            int n = 0;
-            while (n < Warmup || System.Diagnostics.Stopwatch.GetElapsedTime(start) < WarmupTime) { frame(n++); update(); }
-            long bytes = 0;
-            for (int i = n; i < n + Frames; i++)
+            int n = Allocation.WarmUp(i => { frame(i); update(); }, Warmup);
+            // Only the updates count, not the frames between them; over budget, measured again as Allocation does.
+            long bytes = long.MaxValue;
+            for (int pass = 0; pass < 3 && bytes > 0; pass++, n += Frames)
             {
-                frame(i);
-                long a0 = GC.GetAllocatedBytesForCurrentThread();
-                update();
-                bytes += GC.GetAllocatedBytesForCurrentThread() - a0;
+                long sum = 0;
+                for (int i = n; i < n + Frames; i++)
+                {
+                    frame(i);
+                    long a0 = GC.GetAllocatedBytesForCurrentThread();
+                    update();
+                    sum += GC.GetAllocatedBytesForCurrentThread() - a0;
+                }
+                bytes = Math.Min(bytes, sum);
             }
             Assert.True(bytes == 0, $"{scenario}: {bytes} bytes over {Frames} updates ({bytes / (double)Frames:0.#} B/update)");
             if (scenario is "scroll" or "swap")
@@ -155,15 +156,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         finally { dispose.Dispose(); }
     }
 
-    static long Measure(Action<int> frame)
-    {
-        long start = System.Diagnostics.Stopwatch.GetTimestamp();
-        int n = 0;
-        while (n < Warmup || System.Diagnostics.Stopwatch.GetElapsedTime(start) < WarmupTime) frame(n++);
-        long a0 = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = n; i < n + Frames; i++) frame(i);
-        return GC.GetAllocatedBytesForCurrentThread() - a0;
-    }
+    static long Measure(Action<int> frame, long budget = 0) => Allocation.Steady(frame, Warmup, Frames, budget);
 
     /// <summary>
     /// Drawing beyond boxes: a hundred cards fading through their layers; twenty boxes turning (a repaint each

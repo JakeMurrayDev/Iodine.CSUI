@@ -582,12 +582,7 @@ public class HeadlessNavigationMenuTests
                 step = i => { w.Click(a.Products).Advance(Ms(17)); w.Key(Key.Escape).Advance(Ms(17)); };
                 break;
         }
-        long start = System.Diagnostics.Stopwatch.GetTimestamp();
-        int n = 0;
-        while (n < 40 || System.Diagnostics.Stopwatch.GetElapsedTime(start) < TimeSpan.FromMilliseconds(400)) step(n++);
-        long a0 = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = n; i < n + 40; i++) step(i);
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - a0;
+        long bytes = Allocation.Steady(step, 40, 40);
         Assert.True(bytes == 0, $"{scenario}: {bytes} bytes over 40 steps");
     });
 }

@@ -630,9 +630,7 @@ public class HeadlessComboboxTests
             string expected = char.IsAsciiLetterOrDigit(ch) ? char.ToLowerInvariant(ch).ToString() : "$+<=>^`|~".Contains(ch) ? ch.ToString() : "";
             Assert.Equal(expected, into[..f.Fold(ch.ToString(), into)].ToString());
         }
-        long a0 = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 1000; i++) f.Contains("Café au lait", (i & 1) == 0 ? "cafe" : "LAIT");
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - a0);
+        Assert.Equal(0, Allocation.Measure(i => f.Contains("Café au lait", (i & 1) == 0 ? "cafe" : "LAIT"), 0, 1000));
     }
 
     // ---------------------------------------------------------------- allocation
@@ -657,14 +655,9 @@ public class HeadlessComboboxTests
             "hover" => i => w.Hover((i & 1) == 0 ? a.Options["Apple"] : a.Options["Cherry"]),
             _ => i => { w.Key(Key.Down).Advance(Ms(17)); w.Key(Key.Enter).Advance(Ms(300)); },
         };
-        long start = System.Diagnostics.Stopwatch.GetTimestamp();
-        int n = 0;
-        while (n < 40 || System.Diagnostics.Stopwatch.GetElapsedTime(start) < TimeSpan.FromMilliseconds(400)) step(n++);
-        long a0 = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = n; i < n + 40; i++) step(i);
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - a0;
         // Typing makes the text's one string per edit, as an input does: "a" each time, the shared empty one after.
         long budget = scenario == "type" ? 20 * 24 : 0;
+        long bytes = Allocation.Steady(step, 40, 40, budget);
         Assert.True(bytes <= budget, $"{scenario}: {bytes} bytes over 40 steps");
     });
 }

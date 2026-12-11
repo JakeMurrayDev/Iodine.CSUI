@@ -348,12 +348,7 @@ public class HeadlessNestedNavigationMenuTests
             step(1);
             Assert.Same(a.PhonesItem, sub.Value);
         }
-        long start = System.Diagnostics.Stopwatch.GetTimestamp();
-        int n = 0;
-        while (n < 40 || System.Diagnostics.Stopwatch.GetElapsedTime(start) < TimeSpan.FromMilliseconds(400)) step(n++);
-        long a0 = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = n; i < n + 40; i++) step(i);
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - a0;
+        long bytes = Allocation.Steady(step, 40, 40);
         Assert.True(bytes == 0, $"{(inline ? "inline" : "portaled")} {scenario}: {bytes} bytes over 40 steps");
     });
 }

@@ -510,12 +510,7 @@ public class HeadlessSelectTests
             "type" => i => w.Type((i & 1) == 0 ? "b" : "d").Advance(Ms(800)),
             _ => i => w.Wheel(a.List, (i & 2) == 0 ? 30 : -30),
         };
-        long start = System.Diagnostics.Stopwatch.GetTimestamp();
-        int n = 0;
-        while (n < 40 || System.Diagnostics.Stopwatch.GetElapsedTime(start) < TimeSpan.FromMilliseconds(400)) step(n++);
-        long a0 = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = n; i < n + 40; i++) step(i);
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - a0;
+        long bytes = Allocation.Steady(step, 40, 40);
         Assert.True(bytes == 0, $"{scenario}: {bytes} bytes over 40 steps");
     });
 }

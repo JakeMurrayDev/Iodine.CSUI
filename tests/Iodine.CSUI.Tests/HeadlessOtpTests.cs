@@ -283,20 +283,9 @@ public class HeadlessOtpTests
         Action<int> step = scenario == "arrows"
             ? i => w.Key(i % 2 == 0 ? Key.Right : Key.Left)
             : i => w.Type(i % 2 == 0 ? "7" : "3").Key(Key.Left);
-        long start = System.Diagnostics.Stopwatch.GetTimestamp();
-        int n = 0;
-        while (n < 60 || System.Diagnostics.Stopwatch.GetElapsedTime(start) < TimeSpan.FromMilliseconds(400)) step(n++);
-        // Each typed character makes the code's string (6 characters: 40 B); nothing else. Under a loaded run the
-        // runtime can still move a method to optimized code inside a window, allocating once: a steady cost shows in
-        // every window, so the least of three is measured.
-        long budget = scenario == "arrows" ? 0 : 60 * 40, bytes = long.MaxValue;
-        for (int window = 0; window < 3 && bytes > budget; window++)
-        {
-            long a0 = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = n; i < n + 60; i++) step(i);
-            n += 60;
-            bytes = Math.Min(bytes, GC.GetAllocatedBytesForCurrentThread() - a0);
-        }
+        // Each typed character makes the code's string (6 characters: 40 B); nothing else.
+        long budget = scenario == "arrows" ? 0 : 60 * 40;
+        long bytes = Allocation.Steady(step, 60, 60, budget);
         Assert.True(bytes <= budget, $"{scenario}: {bytes} bytes over 60 steps");
     });
 }

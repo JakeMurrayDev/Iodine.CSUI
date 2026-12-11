@@ -307,13 +307,8 @@ public class HeadlessMenuFilterTests
             "arrows" => i => w.Key((i & 8) == 0 ? Key.Down : Key.Up),
             _ => i => w.Hover((i & 1) == 0 ? a.Items["Paste"] : a.Items["Select all"]),
         };
-        long start = System.Diagnostics.Stopwatch.GetTimestamp();
-        int n = 0;
-        while (n < 40 || System.Diagnostics.Stopwatch.GetElapsedTime(start) < TimeSpan.FromMilliseconds(400)) step(n++);
-        long a0 = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = n; i < n + 40; i++) step(i);
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - a0;
         long budget = scenario == "type" ? 20 * 24 : 0;            // the query's one string per edit
+        long bytes = Allocation.Steady(step, 40, 40, budget);
         Assert.True(bytes <= budget, $"{scenario}: {bytes} bytes over 40 steps");
     });
 }
