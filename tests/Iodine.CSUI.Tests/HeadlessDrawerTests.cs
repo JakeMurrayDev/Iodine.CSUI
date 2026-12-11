@@ -400,14 +400,10 @@ public class HeadlessDrawerTests
         Action<int> step = snap
             ? i => Swipe(w, (i & 1) == 0 ? new Point(640, 620) : new Point(640, 420), (i & 1) == 0 ? new Point(640, 420) : new Point(640, 620), 10, 50)
             : _ => Swipe(w, Handle, new Point(640, 620), 10, 50);
-        long start = System.Diagnostics.Stopwatch.GetTimestamp();
-        int n = 0;
-        while (n < 20 || System.Diagnostics.Stopwatch.GetElapsedTime(start) < TimeSpan.FromMilliseconds(400)) step(n++);
+        int n = Allocation.WarmUp(step, 20);
         if ((n & 1) != 0) step(n++);
         Assert.True(d.Open);
-        long a0 = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = n; i < n + 20; i++) step(i);
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - a0;
+        long bytes = Allocation.Measure(step, n, 20);
         Assert.True(bytes == 0, $"{scenario}: {bytes} bytes over 20 swipes");
     });
 }

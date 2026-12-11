@@ -494,12 +494,7 @@ public class HeadlessControlsTests
             "radios" => i => w.Key(i % 7 < 4 ? Key.Right : Key.Left),
             _ => i => { value.Value = i % 101; w.Draw(); },
         };
-        long start = System.Diagnostics.Stopwatch.GetTimestamp();
-        int n = 0;
-        while (n < 200 || System.Diagnostics.Stopwatch.GetElapsedTime(start) < TimeSpan.FromMilliseconds(400)) step(n++);
-        long a0 = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = n; i < n + 300; i++) step(i);
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - a0;
+        long bytes = Allocation.Steady(step, 200, 300);
         Assert.True(bytes == 0, $"{scenario}: {bytes} bytes over 300 steps");
     });
 }

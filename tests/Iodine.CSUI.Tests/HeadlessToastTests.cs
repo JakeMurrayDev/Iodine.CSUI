@@ -510,12 +510,7 @@ public class HeadlessToastTests
             w.Window.Draw();
             w.Advance(Ms(17));
         }
-        // Warmed by time as well as count, so tiered compilation has optimized the paths before they are measured.
-        long start = System.Diagnostics.Stopwatch.GetTimestamp();
-        for (int n = 0; n < 40 || System.Diagnostics.Stopwatch.GetElapsedTime(start) < Ms(400); n++) Round();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 100; i++) Round();
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, Allocation.Steady(_ => Round(), 40, 100));
         Assert.Equal(2, toasts.List.Count);
     });
 }
