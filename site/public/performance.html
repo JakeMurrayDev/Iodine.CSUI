@@ -241,7 +241,13 @@
     <tr><td>A select of 20 options pressed open over its trigger, closed with Escape (two frames)</td><td class="num">21 µs</td><td class="num">26 µs</td><td class="num">0</td></tr>
     <tr><td>A select pressed open and an option clicked (two frames)</td><td class="num">23 µs</td><td class="num">28 µs</td><td class="num">0</td></tr>
     <tr><td>The wheel over a select's list over its trigger (60 options)</td><td class="num">14.5 µs</td><td class="num">17.4 µs</td><td class="num">0</td></tr>
+    <tr><td>A digit typed into a combo box of 60 options, or erased</td><td class="num">15.8 µs</td><td class="num">18.7 µs</td><td class="num">12 B</td></tr>
+    <tr><td>The arrow keys move a combo box's highlight</td><td class="num">1.7 µs</td><td class="num">3.1 µs</td><td class="num">0</td></tr>
+    <tr><td>A combo box opened by Down, an option chosen with Enter (three frames)</td><td class="num">22 µs</td><td class="num">29 µs</td><td class="num">0</td></tr>
+    <tr><td>The arrow keys complete an autocomplete's text</td><td class="num">8.9 µs</td><td class="num">11.8 µs</td><td class="num">0</td></tr>
+    <tr><td>A letter typed into a menu's filter field (20 items), or erased</td><td class="num">8.1 µs</td><td class="num">9.3 µs</td><td class="num">12 B</td></tr>
     <tr><td>Typeahead: a letter matched among 1,000 labels</td><td class="num">0.05 µs</td><td class="num">0.09 µs</td><td class="num">0</td></tr>
+    <tr><td>The text filter: a query matched in 1,000 labels</td><td class="num">49 µs</td><td class="num">64 µs</td><td class="num">0</td></tr>
   </tbody>
 </table>
 </div>
@@ -253,6 +259,8 @@
 <p>An OTP field makes one string per change, the code; its slots' text is written from it in place. A scroll area costs what scrolling any view costs, plus well under a microsecond for its thumb: the view's state reaches the thumb in the same frame, and the thumb moves by a translation, so scrolling lays nothing out and allocates nothing.</p>
 
 <p>Popups allocate nothing once built. A pointer resting on a tooltip's trigger costs under a tenth of a microsecond a move, the timer restarted in place; crossing the corridor to an open tooltip tests a rectangle and a quad. Showing a popup places it in a binding that reads where its trigger is drawn, and the window lays it out again in the same frame, so it never trails its trigger, even while the view holding the trigger scrolls. A popup kept mounted costs its nodes while closed; one built on each open costs about 2–3 KB for its parts, and nothing while closed. A select's list lies over its trigger, placed by where its chosen option's text was laid out, so its opening frame lays out and paints twice; choosing an option allocates nothing, the option's text kept from before and checked without making a string.</p>
+
+<p>A combo box's highlight moves while focus stays in its field, so a keystroke and an arrow key are each one frame. Typing makes one string, the text; each option's text, kept from before, is matched against the query, which is folded once, and most of the keystroke is the list laid out again as options hide and show. Matching ignores case, accents, width, spaces and punctuation with a table generated from Unicode, under 50 ns a 30-character label and nothing allocated. Measured against the platform's collation on the same labels, the table took 30–230 ns a label and the collation 470–650, where the collation is present at all: under invariant globalization it isn't. An autocomplete completing writes the option's text into its field without making one.</p>
 
 <p>The full tables, the method, the per-phase breakdowns and the history of each optimisation are in the repository's <a href="../../README.md">README</a>, under “Benchmark”, “What the numbers say” and the sections after them. They are measured on one machine, on macOS only.</p>
     </article>

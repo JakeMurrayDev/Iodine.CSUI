@@ -26,7 +26,7 @@ namespace Iodine.Headless.CSUI;
 ///             menu.CheckboxItem(Div().Child(Text("Word wrap")), wrap))))));
 /// </code>
 /// </summary>
-public class Menu
+public partial class Menu
 {
     static readonly TimeSpan ArmAfter = TimeSpan.FromMilliseconds(200), LongPress = TimeSpan.FromMilliseconds(500),
         ReleaseWindow = TimeSpan.FromMilliseconds(500);
@@ -40,6 +40,8 @@ public class Menu
         public Func<bool>? Disabled;
         public bool CloseOnClick;
         public string? Label, Text;
+        public bool Stale, Shown = true;   // Stale: its text is checked again next read; Shown: it matched the filter
+        public int At = -1;                // the filter query it was last matched against
         public Action<ClickEvent>? OnClick;
         public Action<ChangeDetails>? Choose;   // a checkbox or radio item: its value changes
         public Menu? Opens;
@@ -54,6 +56,9 @@ public class Menu
                 using (UntrackScope()) return Disabled is { } d && d();
             }
         }
+
+        // Hidden while the filter's query doesn't match it.
+        public bool Hide() => !Menu.Shows(this);
     }
 
     readonly Popup _store;
@@ -274,7 +279,7 @@ public class Menu
         node.OnMouseDown(d => TriggerDown(t, in d));
         node.OnClick(e => TriggerClick(t, in e));
         node.OnKeyDown(k => TriggerKey(t, k));
-        node.OnTextInput(text => _store.OpenOnNow(t) && _typeahead.Text(in text));
+        node.OnTextInput(text => _nav is null && _store.OpenOnNow(t) && _typeahead.Text(in text));
         _bar?.Add(this, node, off);
         return Parts.Button(node, off, focusableWhenDisabled: false, inGroup: _bar is not null);
     }
@@ -328,8 +333,16 @@ public class Menu
         // Key handlers run newest first: the menu's own keys, then the arrows its items move by, then an arrow pressed on
         // something in the menu that isn't an item, which enters the list at its first item (or its last, going back).
         // Made once for the menu, not at each open.
-        node.OnKeyDown(_arrowIn ??= ArrowIn);
-        _list.Root(node);
+        if (_nav is { } nav)
+        {
+            nav.Root(node);
+            nav.Loop = _list.Loop;
+        }
+        else
+        {
+            node.OnKeyDown(_arrowIn ??= ArrowIn);
+            _list.Root(node);
+        }
         node.OnKeyDown(_popupKey ??= PopupKey);
         node.OnKeyUp(_spaceUp ??= SpaceUp);
         node.OnTextInput(_typed ??= Typed);
@@ -409,7 +422,7 @@ public class Menu
     /// <summary>Make <paramref name="node"/> a group of items, named by <paramref name="label"/> when given.</summary>
     public Node Group(Node node, Node label = default)
     {
-        node.Role(Role.Group);
+        HidesWhenEmpty(node.Role(Role.Group));
         if (label.IsAlive) node.LabelledBy(label);
         return node;
     }
@@ -437,6 +450,15 @@ public class Menu
         var e = new Entry(this, node) { Disabled = link ? null : Off(disabled), CloseOnClick = closeOnClick, Label = label };
         _items[node] = e;
         Root._tree![node] = e;
+        if (_nav is { } nav)
+        {
+            // Filterable: focus stays in the field, and the item shows while it matches.
+            nav.Item(node);
+            node.Role(role).OnClick(e.Clicked).Focusable(false).KeepsFocus().Hidden(e.Hide);
+            if (e.Disabled is not null) node.Disabled(e.Disabled);
+            _itemsVersion!.Set(_itemsVersion.Peek() + 1);
+            return e;
+        }
         _list.Item(node, e.Disabled, focusableWhenDisabled: true);
         node.Role(role).OnClick(e.Clicked);
         Parts.Button(node, e.Disabled, focusableWhenDisabled: true, inGroup: false);
@@ -482,8 +504,13 @@ public class Menu
     }
 
     // The highlight moves: its signal, and the Highlighted state of the item it leaves and the one it comes to.
-    void Highlight(Node to)
+    void Highlight(Node to, PointerKind? by = null, bool reveal = false)
     {
+        if (_nav is { } nav)
+        {
+            nav.Highlight(to, by, reveal);
+            return;
+        }
         var from = _highlight.Peek();
         if (from == to) return;
         if (from.IsAlive) from.State(NodeStates.Highlighted, false);
@@ -502,7 +529,7 @@ public class Menu
     string? LabelAt(int i)
     {
         if (_order is not { } o || i >= o.Count || !_items.TryGetValue(o[i], out var e)) return null;
-        return e.Label ?? (e.Text ??= e.Node.TextContent());
+        return TextNow(e);
     }
 
     void Match(int i)
@@ -519,7 +546,13 @@ public class Menu
     void Changing(bool open, ref ChangeDetails d)
     {
         OnChange?.Invoke(open, ref d);
-        if (d.IsCanceled || !open || _parent is not { } parent) return;
+        if (d.IsCanceled) return;
+        if (_nav is not null)
+        {
+            if (open) _frozenQuery!.Value = null;
+            else QueryClosing();
+        }
+        if (!open || _parent is not { } parent) return;
         // One submenu of a menu is open at a time.
         foreach (var sibling in parent._submenus)
             if (sibling != this && sibling.IsOpenNow)
@@ -536,9 +569,10 @@ public class Menu
         // Typing reads the labels afresh next time, and the items removed since the last close go (a dictionary may
         // lose entries as it is walked). A menu built on open removes its items after this: they go at the next close.
         var tree = Root._tree!;
+        if (_nav is not null) _frozenQuery!.Value = null;
         foreach (var (node, e) in _items)
         {
-            e.Text = null;
+            e.Stale = true;
             if (node.IsAlive) continue;
             _items.Remove(node);
             tree.Remove(node);
@@ -551,6 +585,17 @@ public class Menu
     {
         // A menubar's menu opened as focus moved along the bar leaves focus there, on its trigger.
         if (_store.ReasonNow == ChangeReason.TriggerFocus) return default;
+        if (_nav is { } nav)
+        {
+            // Filterable: the field, highlighting the first item (the last, for Up) from the keyboard if the menu
+            // highlights as the user types. A touch leaves focus on the trigger, keeping the keyboard down.
+            bool last = _openLast;
+            _openLast = false;
+            if (method is PointerKind.Touch or PointerKind.Pen) return default;
+            if (method == PointerKind.Keyboard && (_filter!.AutoHighlight || _filter.AlwaysHighlight))
+                Highlight(nav.Edge(last), PointerKind.Keyboard, reveal: true);
+            return _input.IsAlive ? _input : _popup;
+        }
         if (method == PointerKind.Keyboard)
         {
             var item = _list.Edge(_openLast);
@@ -643,7 +688,13 @@ public class Menu
             _store.Request(true, new ChangeDetails(ChangeReason.ListNavigation, PointerKind.Keyboard, k.Modifiers, t.Node));
             return true;
         }
-        // Open, with focus still on the trigger (opened by hover): the arrows go into the list.
+        // Open, with focus still on the trigger (opened by hover): the arrows go into the list (a filterable menu's field).
+        if (_nav is { } nav && _bar is null && (k.Key == Key.Down || k.Key == Key.Up))
+        {
+            if (_input.IsAlive && _input.CanFocus) _input.Focus();
+            nav.Move(k.Key == Key.Down);
+            return true;
+        }
         if (k.Key == first && _bar is not null) return _list.Move(default, forward: true);
         if (_bar is null && (_list.IsForward(k.Key) || _list.IsBackward(k.Key)))
         {
@@ -676,6 +727,8 @@ public class Menu
         _trigger = node;
         var e = parent.AddItem(node, Role.MenuItem, off, closeOnClick: false, label: null);
         e.Opens = this;
+        // Its item takes no focus in a filterable menu: closing gives focus back to the menu's field.
+        if (parent._nav is not null && _store.FinalFocusTo is null) _store.FinalFocusTo = _ => parent._input;
         node.HasPopup(AccessPopup.Menu).Expanded(() => _store.OpenOn(t));
         if (!openOnHover)
             node.OnMouseDown(d =>
@@ -748,7 +801,7 @@ public class Menu
     // Space chose the item as it went down: its coming up is taken too, so the window doesn't click it again.
     bool SpaceUp(KeyUpEvent k) => k.Key == Key.Space && k.Modifiers == Modifiers.None && _items.ContainsKey(_popup.FocusedInWindow());
 
-    bool Typed(TextInputEvent text) => _typeahead.Text(in text);
+    bool Typed(TextInputEvent text) => _nav is null && _typeahead.Text(in text);
 
     bool PopupKey(KeyDownEvent k)
     {
@@ -838,7 +891,8 @@ public class Menu
             if (_highlight.Peek() != item.Node)
             {
                 Moving(item.Node);
-                item.Node.Focus();
+                if (_nav is not null) Highlight(item.Node, e.Pointer);
+                else item.Node.Focus();
             }
             return;
         }
@@ -846,7 +900,9 @@ public class Menu
         _pointerItem = default;
         foreach (var sub in _submenus)
             if (sub.IsOpenNow) return;
-        if (_highlight.Peek().IsAlive) _popup.Focus();
+        if (!_highlight.Peek().IsAlive) return;
+        if (_nav is null) _popup.Focus();
+        else if (!_filter!.AlwaysHighlight) Highlight(default, e.Pointer);
     }
 
     Entry? ItemAround(Node target)
@@ -1060,8 +1116,8 @@ public sealed class MenuRadioGroup<T>
     /// <summary>The chosen item's value.</summary>
     public Signal<T> Value { get; }
 
-    /// <summary>Make <paramref name="node"/> the group holding the items.</summary>
-    public Node Root(Node node) => node.Role(Role.Group);
+    /// <summary>Make <paramref name="node"/> the group holding the items. In a filterable menu it hides while none of them match.</summary>
+    public Node Root(Node node) => _menu.HidesWhenEmpty(node.Role(Role.Group));
 
     /// <summary>Whether the item for <paramref name="value"/> is the chosen one. Read as a signal.</summary>
     public bool IsChosen(T value) => _chosen.IsSelected(new ValueKey<T>(value));

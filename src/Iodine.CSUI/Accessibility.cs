@@ -36,6 +36,8 @@ public enum Role : byte
     ListBox,
     /// <summary>An option of a list box: chosen or not (<see cref="NodeExtensions.Selected"/>).</summary>
     Option,
+    /// <summary>A text field for a search, such as a menu's filter field.</summary>
+    SearchBox,
 }
 
 /// <summary>What a node opens, for assistive technology to say so before it is pressed.</summary>
@@ -205,9 +207,27 @@ internal sealed partial class UiStore
     /// <summary>The node <paramref name="id"/> describes, or default.</summary>
     internal Node DescriptionForOf(int id) => _describedFor is { } d && d.TryGetValue(id, out var of) ? of : default;
 
+    // Which option each combo box or list has highlighted while focus stays on it: few nodes do, and it changes with
+    // every arrow key, so it is kept here, made with the first.
+    Dictionary<int, Node>? _activeDescendant;
+
+    /// <summary>The descendant <paramref name="id"/> has highlighted while it keeps focus, or default.</summary>
+    internal Node ActiveDescendantOf(int id) =>
+        _activeDescendant is { } d && d.TryGetValue(id, out var to) && to.IsAlive ? to : default;
+
+    internal void SetActiveDescendant(Node node, Node descendant)
+    {
+        var was = ActiveDescendantOf(node.Id);
+        if (was == descendant) return;
+        AccessRef(node);    // marks it changed for the trees windows keep; freeing it drops the entry
+        if (descendant.IsAlive) (_activeDescendant ??= new())[node.Id] = descendant;
+        else _activeDescendant?.Remove(node.Id);
+    }
+
     void FreeAccess(int id)
     {
         _access.Remove(id);
+        _activeDescendant?.Remove(id);
         if (!AnyLabels) return;
         _labelledBy!.Remove(id);
         _labelFor!.Remove(id);
@@ -294,6 +314,15 @@ public static partial class NodeExtensions
         node.Store.LinkDescription(node, description);
         return node;
     }
+
+    /// <summary>
+    /// Tell assistive technology which of the options <paramref name="node"/> controls is highlighted while focus stays
+    /// on it: a combo box's text field keeps focus while the arrow keys move through its list, and a screen reader reads
+    /// the option <paramref name="highlighted"/> gives as if it had focus. Default for none. Bound: it follows as the
+    /// highlight moves. <see cref="VirtualFocus"/> sets it on the node it is given.
+    /// </summary>
+    public static Node ActiveDescendant(this Node node, Func<Node> highlighted) =>
+        node.Bind(highlighted, static (n, to) => n.Store.SetActiveDescendant(n, to));
 
     /// <summary>
     /// Tell assistive technology which way the node is laid out: a separator, a slider, a tab list, a toolbar. Its
@@ -461,6 +490,39 @@ public static partial class NodeExtensions
 public sealed class AccessNode
 {
     List<AccessNode>? _children;   // made with the first child: most nodes are leaves
+    More? _more;                   // what few nodes have, made with the first of it
+
+    sealed class More
+    {
+        public string? Description, Placeholder;
+        public int Level;
+        public bool Current, Multiselectable;
+        public AccessRange? Range;
+        public AccessNode? ActiveDescendant;
+
+        /// <summary>Whether two nodes' rarer fields say the same; nodes with none of them have none, and agree.</summary>
+        public static bool Same(More? a, More? b)
+        {
+            if (a == b) return true;
+            a ??= Empty;
+            b ??= Empty;
+            return a.Description == b.Description && a.Placeholder == b.Placeholder && a.Level == b.Level && a.Current == b.Current
+                && a.Multiselectable == b.Multiselectable && a.Range == b.Range && a.ActiveDescendant?.Node == b.ActiveDescendant?.Node;
+        }
+
+        static readonly More Empty = new();
+    }
+
+    /// <summary>The rarer fields at once, as a record gives them: the side object is made only if one of them is set.</summary>
+    internal void SetRare(string? description, string? placeholder, int level, bool current, bool multiselectable, AccessRange? range)
+    {
+        if (description is null && placeholder is null && level == 0 && !current && !multiselectable && range is null) return;
+        _more = new More
+        {
+            Description = description, Placeholder = placeholder, Level = level, Current = current,
+            Multiselectable = multiselectable, Range = range,
+        };
+    }
 
     internal AccessNode(Node node, Role role, AccessNode? parent, int children = 0)
     {
@@ -475,21 +537,23 @@ public sealed class AccessNode
     public Role Role { get; }
     /// <summary>What a screen reader calls it; empty when it has no name.</summary>
     public string Name { get; internal set; } = "";
-    public string? Description { get; internal set; }
+    public string? Description { get => _more?.Description; internal set { if (value is not null || _more is not null) (_more ??= new()).Description = value; } }
     /// <summary>A text field's text, or a value the app set.</summary>
     public string? Value { get; internal set; }
     /// <summary>A text field's placeholder.</summary>
-    public string? Placeholder { get; internal set; }
+    public string? Placeholder { get => _more?.Placeholder; internal set { if (value is not null || _more is not null) (_more ??= new()).Placeholder = value; } }
     public AccessStates States { get; internal set; }
     /// <summary>A heading's level, else 0.</summary>
-    public int Level { get; internal set; }
+    public int Level { get => _more?.Level ?? 0; internal set { if (value != 0 || _more is not null) (_more ??= new()).Level = value; } }
     /// <summary>What pressing it opens, if it says.</summary>
     public AccessPopup Popup { get; internal set; }
     /// <summary>Whether it is the current one of its set (the link to the page shown).</summary>
-    public bool Current { get; internal set; }
+    public bool Current { get => _more?.Current ?? false; internal set { if (value || _more is not null) (_more ??= new()).Current = value; } }
     /// <summary>Whether several of a list box's options can be chosen at once.</summary>
-    public bool Multiselectable { get; internal set; }
-    public AccessRange? Range { get; internal set; }
+    public bool Multiselectable { get => _more?.Multiselectable ?? false; internal set { if (value || _more is not null) (_more ??= new()).Multiselectable = value; } }
+    /// <summary>The option it has highlighted while it keeps focus (a combo box's), if it says and that option is in the tree.</summary>
+    public AccessNode? ActiveDescendant { get => _more?.ActiveDescendant; internal set { if (value is not null || _more is not null) (_more ??= new()).ActiveDescendant = value; } }
+    public AccessRange? Range { get => _more?.Range; internal set { if (value is not null || _more is not null) (_more ??= new()).Range = value; } }
     public LiveRegion Live { get; internal set; }
     /// <summary>Where it is in the window, in logical px.</summary>
     public Bounds Bounds { get; internal set; }
@@ -521,9 +585,9 @@ public sealed class AccessNode
     /// <summary>Whether this and <paramref name="other"/> say the same about the same node, children by id included.</summary>
     internal bool Same(AccessNode other)
     {
-        if (Node != other.Node || Role != other.Role || Name != other.Name || Description != other.Description || Value != other.Value
-            || Placeholder != other.Placeholder || States != other.States || Level != other.Level || Range != other.Range
-            || Popup != other.Popup || Current != other.Current || Multiselectable != other.Multiselectable || Live != other.Live || Bounds != other.Bounds || Children.Count != other.Children.Count) return false;
+        if (Node != other.Node || Role != other.Role || Name != other.Name || Value != other.Value || States != other.States
+            || Popup != other.Popup || Live != other.Live || Bounds != other.Bounds || Children.Count != other.Children.Count
+            || !More.Same(_more, other._more)) return false;
         for (int i = 0; i < Children.Count; i++)
             if (Children[i].Node != other.Children[i].Node) return false;
         return true;
@@ -545,6 +609,7 @@ public sealed class AccessNode
         if (Popup != AccessPopup.None) sb.Append(" haspopup=").Append(Popup.ToString().ToLowerInvariant());
         if (Current) sb.Append(" current");
         if (Multiselectable) sb.Append(" multiselectable");
+        if (ActiveDescendant is { } active) sb.Append(" activedescendant=\"").Append(active.Name).Append('"');
         if (Value != null) sb.Append(" value=\"").Append(Value).Append('"');
         if (Placeholder != null) sb.Append(" placeholder=\"").Append(Placeholder).Append('"');
         if (Range is { } r) sb.Append(" range=").Append(r.Value).Append(" (").Append(r.Min).Append("..").Append(r.Max).Append(')');
@@ -759,7 +824,7 @@ public sealed partial class SignalWindow
         or CSUI.Role.Tab or CSUI.Role.MenuItem or CSUI.Role.MenuItemCheckBox or CSUI.Role.MenuItemRadio or CSUI.Role.Image
         or CSUI.Role.ProgressBar or CSUI.Role.Meter or CSUI.Role.Slider
         or CSUI.Role.SpinButton or CSUI.Role.Separator or CSUI.Role.TextField or CSUI.Role.TextArea or CSUI.Role.Label or CSUI.Role.Link
-        or CSUI.Role.ComboBox or CSUI.Role.Option;
+        or CSUI.Role.ComboBox or CSUI.Role.Option or CSUI.Role.SearchBox;
 
     /// <summary>
     /// Roles named by the text inside them when the app gave no label. Their plain text is their name, so it is
@@ -889,6 +954,16 @@ internal sealed class AccessRecords(UiStore store, Node root)
 
     /// <summary>The record of the child at <paramref name="k"/> in <see cref="Kids"/>.</summary>
     internal int KidRecord(int k) => _of[Kids[k].Id] - 1;
+
+    // The option each record's node has highlighted while it keeps focus, by record: few have one, so a table made
+    // with the first keeps every record the size it was.
+    Dictionary<int, Node>? _actives;
+
+    /// <summary>The option record <paramref name="rec"/>'s node has highlighted while it keeps focus, or default.</summary>
+    internal Node ActiveOf(int rec) => _actives is { } a && a.TryGetValue(rec, out var n) ? n : default;
+
+    /// <summary>Whether <paramref name="n"/> is in the tree now, as the node it is (not a later one in its slot).</summary>
+    internal bool Holds(Node n) => n.IsAlive && n.Id < _of.Length && _of[n.Id] > 0 && Records[_of[n.Id] - 1].Node == n;
 
     // ---------------------------------------------------------------- a full update
 
@@ -1329,6 +1404,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
         }
         ref var r = ref Records[i];
         r = default;
+        _actives?.Remove(i);
         r.Node = node;
         r.Name = "";
         r.Parent = parent;
@@ -1342,6 +1418,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
     {
         ref var r = ref Records[i];
         r = default;
+        _actives?.Remove(i);
     }
 
     /// <summary>Free a record, and (outside a full update) the records of its children still listed under it.</summary>
@@ -1357,6 +1434,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
             }
         if (_of[r.Node.Id] == rec + 1) _of[r.Node.Id] = 0;
         r = default;
+        _actives?.Remove(rec);
         r.Kids = _free;
         _free = rec;
         Count--;
@@ -1397,6 +1475,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
         int level = 0;
         var popup = AccessPopup.None;
         bool current = false, multi = false;
+        var active = store.ActiveDescendantOf(id);
         AccessRange? range = null;
         var live = LiveRegion.Off;
         if (info != null)
@@ -1442,7 +1521,8 @@ internal sealed class AccessRecords(UiStore store, Node root)
         if (r.Changed != Pass && (r.Role != role || !string.Equals(r.Name, name) || !string.Equals(r.Value, value)
             || !string.Equals(r.Placeholder, placeholder) || !string.Equals(r.Description, description)
             || ((r.States ^ states) & ~AccessStates.Focused) != 0 || r.Level != level || r.Range != range || r.Live != live
-            || r.Popup != popup || r.Current != current || r.Multiselectable != multi || r.Bounds != bounds))
+            || r.Popup != popup || r.Current != current || r.Multiselectable != multi || r.Bounds != bounds
+            || (_actives != null || active.IsAlive) && ActiveOf(rec) != active))
             Change(ref r);
         r.Role = role;
         r.Name = name;
@@ -1454,6 +1534,8 @@ internal sealed class AccessRecords(UiStore store, Node root)
         r.Popup = popup;
         r.Current = current;
         r.Multiselectable = multi;
+        if (active.IsAlive) (_actives ??= new())[rec] = active;
+        else _actives?.Remove(rec);
         r.Range = range;
         r.Live = live;
         r.Bounds = bounds;
@@ -1612,18 +1694,34 @@ internal sealed class AccessRecords(UiStore store, Node root)
     internal AccessTree Snapshot()
     {
         AccessNode? focus = null;
+        List<(AccessNode From, Node To)>? actives = null;
+        Dictionary<Node, AccessNode>? made = null;
         var top = Make(RootRecord, null);
+        if (actives != null)
+        {
+            // Only a tree with an active descendant maps nodes to what was made of them, after making them all.
+            made = new();
+            Index(top);
+            foreach (var (from, to) in actives) if (made.TryGetValue(to, out var a)) from.ActiveDescendant = a;
+        }
         return new AccessTree(top, focus, Count);
+
+        void Index(AccessNode n)
+        {
+            made![n.Node] = n;
+            foreach (var c in n.Children) Index(c);
+        }
 
         AccessNode Make(int rec, AccessNode? parent)
         {
             ref readonly var r = ref Records[rec];
             var n = new AccessNode(r.Node, r.Role, parent, r.KidCount)
             {
-                Name = r.Name, Description = r.Description, Value = r.Value, Placeholder = r.Placeholder, States = r.States,
-                Level = r.Level, Popup = r.Popup, Current = r.Current, Multiselectable = r.Multiselectable, Range = r.Range, Live = r.Live, Bounds = r.Bounds,
+                Name = r.Name, Value = r.Value, States = r.States, Popup = r.Popup, Live = r.Live, Bounds = r.Bounds,
             };
+            n.SetRare(r.Description, r.Placeholder, r.Level, r.Current, r.Multiselectable, r.Range);
             if (rec == FocusRecord) focus = n;
+            if (_actives != null && ActiveOf(rec) is { IsAlive: true } to) (actives ??= new()).Add((n, to));
             for (int k = r.Kids, end = r.Kids + r.KidCount; k < end; k++) n.Add(Make(KidRecord(k), n));
             return n;
         }

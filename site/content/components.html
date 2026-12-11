@@ -340,3 +340,40 @@
 <snippet name="select-multiple"/>
 
 <p>Given a signal of an <code>ImmutableArray</code>, a select chooses several values, in the order they were chosen. Choosing an option turns it on or off and the list stays open; the value text joins the options' text with commas, and the list box says it is multiselectable. <code>ItemLabel</code> gives a value's text where the options' text isn't the one to show, or before they are built: they are built as the trigger first takes focus.</p>
+
+<h2>Combo boxes</h2>
+
+<snippet name="combobox"/>
+
+<p>A combo box is a text field with a list of options it narrows as the user types, remembering the option chosen. Its parts are the <code>Input</code> (a text field made with <code>TextField()</code>, a combo box to assistive technology that can be typed in), an optional <code>InputGroup</code> holding it and its buttons, a <code>Trigger</code>, a <code>Clear</code> button, an <code>Icon</code>, a <code>Label</code>, a popup's <code>Portal</code>, <code>Positioner</code> and <code>Popup</code>, an optional <code>List</code> (the list box, the part that scrolls), the options made by <code>Item(value)</code> with their <code>Indicator</code>, <code>Group</code> with a <code>GroupLabel</code>, <code>Separator</code>, an <code>Empty</code> part shown while nothing matches, and a <code>Status</code> part. Its value is a signal, yours or its own; <code>OnChange</code> is asked before an option chosen becomes it, and <code>OnInputChange</code> before the text changes.</p>
+
+<ul>
+<li><b>Focus stays in the field.</b> The arrows move a highlight through the options that match, which the field names as its active descendant, so a screen reader reads each option as the highlight reaches it while the caret stays where it was. Past either end the highlight goes back to the field, then round (<code>Loop</code>).</li>
+<li><b>Typing.</b> Typing opens the list and narrows it to the options whose text contains what was typed, with case, accents, spaces and punctuation ignored (<a href="behaviour.html#matching-typed-text"><code>TextFilter</code></a>). <code>Filter</code> gives a rule of your own; <code>Filters = false</code> leaves the narrowing to you, for a list built from a search. With <code>AutoHighlight</code> the first match is highlighted, so <kbd>Enter</kbd> chooses it.</li>
+<li><b>Choosing.</b> <kbd>Enter</kbd> or a press chooses the highlighted option: the value is set, the option's text written into the field, and the list closes, still showing the options it showed. <kbd>Enter</kbd> with nothing highlighted closes the list and goes on, to a form say. Emptying the field chooses nothing.</li>
+<li><b>Opening and closing.</b> Pressing the field opens the list (<code>OpenOnInputClick</code>), the trigger toggles it, and a press on the group's padding focuses the field. <kbd>Down</kbd> and <kbd>Up</kbd> open it on the chosen option, else the first or the last. <kbd>Escape</kbd>, a press outside, <kbd>Tab</kbd> and focus leaving close it, and the field shows the chosen option's text again; reopened with nothing typed, the list shows every option. <kbd>Escape</kbd> on the closed field clears text and choice.</li>
+<li><b>The trigger and the clear button</b> are no Tab stops, and a press on them leaves focus in the field.</li>
+</ul>
+
+<snippet name="combobox-chips"/>
+
+<p>Given a signal of an <code>ImmutableArray</code>, a combo box chooses several values, in the order chosen: choosing an option turns it on or off and the list stays open, and the field clears as the list closes. <code>Chips</code> holds a <code>Chip</code> for each value, which <kbd>Tab</kbd> doesn't stop at: <kbd>Left</kbd> at the start of the field moves to the last chip, the arrows move between them, and <kbd>Backspace</kbd> or <kbd>Delete</kbd> takes a chip's value off, as <kbd>Backspace</kbd> in the empty field takes off the last. <code>ChipRemove</code> makes a chip's button.</p>
+
+<p>Built inside the popup, under a <code>Trigger</code>, the field takes focus as the list opens and gives it back as it closes; the trigger is then the combo box, its value what is chosen, which <code>ValueText</code> shows.</p>
+
+<h2>Autocompletes</h2>
+
+<snippet name="autocomplete"/>
+
+<p>An autocomplete is the same field with suggestions: its value is the text, whatever was typed, and nothing is remembered as chosen. <kbd>Enter</kbd> or a press on a suggestion writes its text into the field and closes the list; closing never changes the text, and <kbd>Escape</kbd> on the closed field clears it. Typing and the arrows open the list, pressing the field doesn't (<code>OpenOnInputClick</code>), and emptying the field closes it.</p>
+
+<p><code>Mode</code> says what the list does: <code>List</code> narrows it; <code>Both</code> narrows it and has the field show the text of the suggestion the keyboard highlights, completing what was typed, while the value stays what was typed until the user types on or chooses; <code>Inline</code> completes without narrowing; <code>None</code> does neither. The pointer highlights without completing. <code>AlwaysHighlight</code> keeps the first match highlighted whenever none is, and <code>KeepHighlight</code> keeps the highlight as the pointer leaves the list.</p>
+
+<h2>Filtering a menu</h2>
+
+<snippet name="menu-filter"/>
+
+<p>A menu made with a <code>MenuFilter</code> has a search box, its <code>Input</code> part, which takes focus as the menu opens; a touch leaves focus on the trigger, so the keyboard doesn't come up. Typing narrows the items to those whose text matches, and a group hides while none of its items match. Focus stays in the field: the arrows move a highlight the field names as its active descendant, <kbd>Enter</kbd> chooses the highlighted item, and the arrow toward a highlighted submenu's side opens it. Typing no longer jumps to an item, as the field takes it. A <code>Clear</code> part shown while there is a query empties it, and an <code>Empty</code> part shows while nothing matches.</p>
+
+<p>The query is a signal. <code>OnChange</code> is asked before it changes, with why; closing the menu empties it (<code>PopupClose</code>), while the closing menu keeps showing it. <code>AutoHighlight</code> highlights the first match as the user types and <code>AlwaysHighlight</code> whenever none is; <code>Match</code> replaces the matching rule, and <code>Filters = false</code> leaves the narrowing to you.</p>
+

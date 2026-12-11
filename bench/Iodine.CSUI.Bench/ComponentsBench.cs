@@ -702,6 +702,116 @@ static class ComponentsBench
         TestWindow.Run(() =>
         {
             var frame = TimeSpan.FromSeconds(1.0 / 60);
+            var names = Enumerable.Range(1, 60).Select(i => $"Option {i}").ToArray();
+            var combo = new Combobox<string?>();
+            var ac = new Autocomplete<string> { Mode = AutocompleteMode.Both };
+            var options = new Node[60];
+            Node input = default, acInput = default;
+            using var w = new TestWindow(() => Div().SizeFull().P(20).FlexRow().Gap(260).ItemsStart().Children(
+                combo.InputGroup(Div().W(220).H(30).FlexRow().Child(input = combo.Input(TextField()).Flex1().H(24))),
+                combo.Portal(() => combo.Positioner(Div()).Child(combo.Popup(Div().W(220).P(4).Child(combo.List(
+                    Div().MaxH(400).FlexCol().Children(names.Select((n, i) => options[i] = combo.Item(n).Root(Div().H(24).Child(Text(n))))
+                        .ToArray()))))), keepMounted: true),
+                acInput = ac.Input(TextField()).W(220).H(24),
+                ac.Portal(() => ac.Positioner(Div()).Child(ac.Popup(Div().W(220).P(4).Child(ac.List(
+                    Div().MaxH(400).FlexCol().Children(names.Select(n => ac.Item(n).Root(Div().H(24).Child(Text(n)))).ToArray()))))),
+                    keepMounted: true)));
+            int k = 0;
+
+            input.Focus();
+            w.Draw();
+            Action type = () => { if (k++ % 2 == 0) w.Type("1"); else w.Key(Key.Backspace); };
+            WarmFor(type, TimeSpan.FromSeconds(1));
+            Add("a digit typed into a combo box of 60 options, or erased", Micro.Time(type, 4000),
+                "the text (a string), each option matched and hidden or shown, frame", budget: 24);
+
+            // The warm-up is timed, so it can end with the digit typed: the rows after it start from an empty field, all 60 shown.
+            while (combo.InputValue.Length > 0) w.Key(Key.Backspace);
+            if (!combo.Open) throw new InvalidOperationException("the combo box's list closed");
+            // From no highlight and the count at 0, the keys go round the first five options, the list at its top: begun
+            // with Up, they would wrap to the last option and scroll there.
+            k = 0;
+            Action arrow = () => w.Key(k++ % 8 < 4 ? Key.Down : Key.Up);
+            WarmFor(arrow, TimeSpan.FromSeconds(1));
+            Add("the arrow keys move a combo box's highlight", Micro.Time(arrow, 4000),
+                "the old and new option restyled, the field's active descendant, focus kept, frame");
+
+            Action hover = () => w.Hover(k++ % 2 == 0 ? options[0] : options[2]);
+            WarmFor(hover, TimeSpan.FromSeconds(1));
+            Add("the pointer moves between a combo box's options", Micro.Time(hover, 4000),
+                "the old and new option restyled, frame");
+            w.Key(Key.Escape).Advance(frame).Advance(frame);
+
+            k = 0;
+            Action choose = () =>
+            {
+                w.Key(Key.Down);
+                w.Advance(frame);
+                w.Key(k++ % 2 == 0 ? Key.Down : Key.Up).Key(Key.Enter);
+                w.Advance(frame);
+                w.Advance(frame);
+            };
+            WarmFor(choose, TimeSpan.FromSeconds(1));
+            Add("a combo box opened by Down, an option chosen with Enter", Micro.Time(choose, 2000),
+                "opened on the chosen option, the value and the text set, closed; three frames");
+
+            acInput.Focus();
+            w.Draw();
+            w.Type("o").Key(Key.Down);
+            k = 0;
+            Action complete = () => w.Key(k++ % 8 < 4 ? Key.Down : Key.Up);
+            WarmFor(complete, TimeSpan.FromSeconds(1));
+            Add("the arrow keys complete an autocomplete's text with the highlighted option", Micro.Time(complete, 4000),
+                "the highlight moved, the field's text the option's (kept from before), frame");
+        });
+
+        TestWindow.Run(() =>
+        {
+            var filter = new MenuFilter();
+            var menu = new Menu { Filter = filter };
+            Node trigger = default;
+            string[] names = ["Copy", "Cut", "Paste", "Paste and match style", "Select all", "Delete", "Find", "Find next",
+                "Find previous", "Replace", "Spelling", "Check spelling", "Uppercase", "Lowercase", "Capitalise", "Bold",
+                "Italic", "Underline", "Strikethrough", "Clear formatting"];
+            using var w = new TestWindow(() => Div().SizeFull().P(20).FlexCol().ItemsStart().Children(
+                trigger = menu.Trigger(Div().W(80).H(30).Label("Commands")),
+                menu.Portal(() => menu.Positioner(Div()).Child(menu.Popup(Div().W(220).P(4).FlexCol().Children(
+                    [menu.Input(TextField()).H(24), .. names.Select(n => menu.Item(Div().H(24).Child(Text(n))))]))),
+                    keepMounted: true)));
+            int k = 0;
+            w.Click(trigger).Advance(TimeSpan.FromMilliseconds(300));
+            Action type = () => { if (k++ % 2 == 0) w.Type("s"); else w.Key(Key.Backspace); };
+            WarmFor(type, TimeSpan.FromSeconds(1));
+            Add("a letter typed into a menu's filter field (20 items), or erased", Micro.Time(type, 4000),
+                "the query (a string), each item matched and hidden or shown, frame", budget: 24);
+
+            while (filter.Value.Length > 0) w.Key(Key.Backspace);   // the timed warm-up may end with the letter typed
+            w.Type("e");
+            k = 0;
+            Action arrow = () => w.Key(k++ % 8 < 4 ? Key.Down : Key.Up);
+            WarmFor(arrow, TimeSpan.FromSeconds(1));
+            Add("the arrow keys move a filtered menu's highlight", Micro.Time(arrow, 4000),
+                "the old and new item restyled, the field's active descendant, focus kept, frame");
+        });
+
+        {
+            var f = TextFilter.Invariant;
+            var labels = Enumerable.Range(0, 1000).Select(i => $"Café au lait n° {i}, déjà vu").ToArray();
+            int k = 0;
+            Action match = () =>
+            {
+                var q = k++ % 2 == 0 ? "cafe" : "DEJA VU";
+                int n = 0;
+                foreach (var label in labels) if (f.Contains(label, q)) n++;
+                if (n != 1000) throw new InvalidOperationException("the filter missed");
+            };
+            Add("the text filter: a query matched in 1,000 options' text (no frame)", Micro.Time(match, 2000),
+                "case, accents, spaces and punctuation folded away");
+        }
+
+        TestWindow.Run(() =>
+        {
+            var frame = TimeSpan.FromSeconds(1.0 / 60);
             var kept = new NavigationMenu();
             var fresh = new NavigationMenu();
             Node products = default, docs = default, freshTrigger = default;

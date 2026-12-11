@@ -1,6 +1,6 @@
 <h1>Behaviour</h1>
 
-<p class="lead">The framework holds the behaviour controls are made of, beside text fields and scroll views: popups that open beside a trigger or over the window, groups the arrow keys move through, parts that animate in and out, typeahead, and placing one box against another. Use them to make controls of your own; the <a href="components.html">headless primitives</a> are made of them, and need nothing more.</p>
+<p class="lead">The framework holds the behaviour controls are made of, beside text fields and scroll views: popups that open beside a trigger or over the window, groups the arrow keys move through, a highlight moved through a list while focus stays in a field, parts that animate in and out, typeahead, matching typed text, and placing one box against another. Use them to make controls of your own; the <a href="components.html">headless primitives</a> are made of them, and need nothing more.</p>
 
 <h2>Popups</h2>
 
@@ -82,6 +82,24 @@
 <snippet name="typeahead"/>
 
 <p>A space continues a prefix but doesn't start one, so the list can still select with <kbd>Space</kbd>.</p>
+
+<h2>A highlight without focus</h2>
+
+<p><code>VirtualFocus</code> moves a highlight through a list's items while focus stays elsewhere, in a field that filters them say, so typing still goes to the field. The field names the highlighted item as its active descendant, and a screen reader reads the item as if focus were on it. The item holds <code>Highlighted</code> and scrolls into view.</p>
+
+<snippet name="virtual-focus"/>
+
+<p><code>Move</code> goes to the next or previous item in tree order, passing over hidden ones and those <code>Shows</code> turns down, and comes round past the ends, through no highlight between them unless <code>StopsBetweenEnds</code> is off. The pointer highlights the item it is over and lets go as it leaves the list, unless <code>KeepOnPointerLeave</code>. <code>Moved</code> hears each move and what made it. A list that hides what doesn't match a query should say in <code>Shows</code> what matches: that holds at once, where hidden states follow once the change that hides them has run its bindings.</p>
+
+<p><code>node.ActiveDescendant(() =&gt; item)</code> is the relation on its own, for any node that keeps focus while another is the one being worked on.</p>
+
+<h2>Matching typed text</h2>
+
+<p><code>TextFilter</code> matches text as a search box should: <code>Contains</code>, <code>StartsWith</code> and <code>EndsWith</code> ignore case, accents, width, spaces and punctuation, while digits and symbols count. Letters lower case by the culture's rules, so in Turkish "i" finds "İzmir" and not "Isparta".</p>
+
+<snippet name="text-filter"/>
+
+<p>It reads katakana as hiragana, a ligature or numeral as its letters, and "ß" as "ss", "æ" as "ae" and "ł" as "l", as a collator does at base strength. The folding is the framework's own, a table generated from Unicode 17, so it reads the same under invariant globalization, where the platform's collation isn't there; it is also faster than that collation, about twice as fast on Greek and twenty times on ASCII (see <a href="performance.html">Performance</a>). Matching allocates nothing: the query is folded once while the same query is asked about, the text into a buffer on the stack.</p>
 
 <h2>Placing</h2>
 

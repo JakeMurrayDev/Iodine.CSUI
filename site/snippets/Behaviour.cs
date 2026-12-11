@@ -47,6 +47,36 @@ static class Behaviour_
         #endregion
     }
 
+    static Node Results(Signal<string> query, string[] names)
+    {
+        #region virtual-focus
+        var nav = new VirtualFocus();                  // the highlight; focus stays in the field
+        Node Item(string name) => nav.Item(Div().Px(8).Py(4).Child(Text(name))
+            .When(NodeStates.Highlighted, s => s.Bg(t => t.Selection)));
+        var list = nav.Root(Div().FlexCol().Children(names.Select(Item).ToArray()));
+        var field = nav.Control(TextField(query))      // names the highlighted item to assistive technology
+            .PassKeys((in KeyDownEvent k, int a, int c, int n) => k.Key is Key.Up or Key.Down)
+            .OnKeyDown(k =>
+            {
+                if (k.Key is Key.Up or Key.Down) return nav.Move(forward: k.Key == Key.Down);
+                if (k.Key != Key.Enter || !nav.Highlighted.IsAlive) return false;
+                nav.Highlighted.Click();                 // the item's own click handler
+                return true;
+            });
+        #endregion
+        return Div().Children(field, list);
+    }
+
+    static bool Matches(string label, string query)
+    {
+        #region text-filter
+        var filter = new TextFilter();                 // lower cases by the current culture's rules
+        bool found = filter.Contains("Café au lait", "CAFE AU");             // true
+        found = filter.Contains("Straße", "strasse") && filter.Contains("ﬁle", "file");   // true
+        #endregion
+        return found && filter.Contains(label, query);
+    }
+
     static Node Early(Action bold) =>
         #region press-on-key-down
         Div().P(6).Label("Bold").Child(Text("B")).OnClick(_ => bold()).PressOnKeyDown()

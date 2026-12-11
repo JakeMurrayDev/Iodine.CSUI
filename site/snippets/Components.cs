@@ -667,6 +667,76 @@ static class Primitives_
         #endregion
     }
 
+    static Node UseCombobox()
+    {
+        #region combobox
+        var fruit = new Combobox<string?>();                              // nothing chosen yet
+        Node Option(string value) => fruit.Item(value).Root(Div().Px(8).Py(4).Child(Text(value))
+            .When(NodeStates.Highlighted, s => s.Bg(t => t.Selection)));
+        return Div().FlexCol().Gap(4).Children(
+            fruit.Label(Div().Child(Text("Fruit"))),
+            fruit.InputGroup(Div().W(220).FlexRow().Border(1).BorderColor(t => t.Border).Children(
+                fruit.Input(TextField(placeholder: "Pick or type")).Flex1(),
+                fruit.Clear(Div().Px(6).Child(Text("×"))),                // shown while there is text
+                fruit.Trigger(Div().Px(6).Child(Text("▾"))))),
+            fruit.Portal(() => fruit.Positioner(Div(), new() { SideOffset = 4 }).Child(
+                fruit.Popup(Div().W(220).P(4).Rounded(6).Bg(t => t.Surface).FlexCol().Children(
+                    fruit.Empty(Div().P(8).Child(Text("No fruit found"))),
+                    fruit.List(Div().MaxH(320).FlexCol().Children(
+                        Option("Apple"), Option("Banana"), Option("Cherry"))))))));
+        #endregion
+    }
+
+    static Node UseComboboxChips()
+    {
+        #region combobox-chips
+        var people = Signal(ImmutableArray<string>.Empty);
+        var assign = new Combobox<string>(people);
+        Node Remove(string name) =>
+            assign.ChipRemove(Div().Px(4).Label("Remove " + name).Child(Text("×")), name);
+        Node Chip(string name) => assign.Chip(Div().Px(6).Rounded(4).Bg(t => t.SurfaceRaised).FlexRow()
+            .Children(Text(name), Remove(name)), name);
+        return Div().Children(
+            assign.InputGroup(Div().W(320).FlexRow().FlexWrap().Gap(4).Children(
+                assign.Chips(Div().FlexRow().Gap(4).For<string>(() => people.Value, Chip)),
+                assign.Input(TextField(placeholder: "Assign")).Flex1())),
+            assign.Portal(() => assign.Positioner(Div()).Child(assign.Popup(Div().W(320).P(4).Child(
+                assign.List(Div().FlexCol().Children(
+                    assign.Item("Ada").Root(Div().Px(8).Py(4).Child(Text("Ada"))),
+                    assign.Item("Grace").Root(Div().Px(8).Py(4).Child(Text("Grace"))))))))));
+        #endregion
+    }
+
+    static Node UseAutocomplete()
+    {
+        #region autocomplete
+        // Both: narrows the list, and the field completes with the option the keys highlight
+        var search = new Autocomplete<string> { Mode = AutocompleteMode.Both };
+        Node Suggestion(string text) => search.Item(text).Root(Div().Px(8).Py(4).Child(Text(text)));
+        return Div().Children(
+            search.Input(TextField(placeholder: "Search")).W(240),
+            search.Portal(() => search.Positioner(Div()).Child(search.Popup(Div().W(240).P(4).Child(
+                search.List(Div().FlexCol().Children(
+                    Suggestion("Apples"), Suggestion("Apricots"), Suggestion("Avocados"))))))));
+        // search.Value is the text, whatever was typed or filled in
+        #endregion
+    }
+
+    static Node UseMenuFilter()
+    {
+        #region menu-filter
+        var commands = new Menu { Filter = new MenuFilter { AutoHighlight = true } };
+        return Div().Children(
+            commands.Trigger(Div().Px(10).Py(6).Child(Text("Commands"))),
+            commands.Portal(() => commands.Positioner(Div()).Child(
+                commands.Popup(Div().W(240).P(4).FlexCol().Children(
+                    commands.Input(TextField(placeholder: "Search commands")),   // has focus as it opens
+                    commands.Empty(Div().P(8).Child(Text("No commands"))),
+                    commands.Item(Div().Px(8).Py(4).Child(Text("Copy")), _ => Save()),
+                    commands.Item(Div().Px(8).Py(4).Child(Text("Paste and match style")), _ => Save()))))));
+        #endregion
+    }
+
     static void UseTypeahead(string[] fruit, Signal<int> highlighted)
     {
         #region typeahead

@@ -161,7 +161,9 @@ public sealed partial class SignalWindow
         AccessKitNode Describe(AccessKitUpdate update, AccessRecords tree, int rec, bool root, float scale, Size size)
         {
             ref readonly var n = ref tree.Records[rec];
-            var node = update.Node(RoleOf(n.Role));
+            // A combo box the user types into is an editable one: a screen reader reads its text as it would a field's.
+            var node = update.Node(n.Role == Role.ComboBox && (window._store.Ui[n.Node.Id].Flags & UiFlags.Editor) != 0
+                ? AccessKit.RoleEditableComboBox : RoleOf(n.Role));
             // AccessKit reads a label node's text from its value, and every other node's name from its label.
             if (n.Role == Role.Label) { if (n.Name.Length > 0) node.Value(n.Name); }
             else if (n.Name.Length > 0) node.Label(n.Name);
@@ -200,6 +202,7 @@ public sealed partial class SignalWindow
             if (n.Popup != AccessPopup.None) node.HasPopup((byte)(n.Popup - 1));
             if (n.Current) node.AriaCurrent(AccessKit.AriaCurrentPage);
             if (n.Multiselectable) node.Multiselectable();
+            if (tree.ActiveOf(rec) is { IsAlive: true } active && tree.Holds(active)) node.ActiveDescendant(Id(active));
             if (n.Range is { } r) node.Range(r.Value, r.Min, r.Max);
             if (n.Live != LiveRegion.Off) node.Live((byte)n.Live);
             if ((s & AccessStates.Horizontal) != 0) node.Orientation(AccessKit.OrientationHorizontal);
@@ -225,7 +228,7 @@ public sealed partial class SignalWindow
                 || role is Role.Button or Role.Link or Role.CheckBox or Role.Switch or Role.RadioButton or Role.MenuItem or Role.Tab
                     or Role.MenuItemCheckBox or Role.MenuItemRadio or Role.ComboBox or Role.Option)
                 node.Action(AccessKit.ActionClick);
-            if (((role is Role.TextField or Role.TextArea) && (states & AccessStates.ReadOnly) == 0) || Has(AccessAction.SetValue))
+            if (((role is Role.TextField or Role.TextArea or Role.SearchBox) && (states & AccessStates.ReadOnly) == 0) || Has(AccessAction.SetValue))
                 node.Action(AccessKit.ActionSetValue);
             if (Has(AccessAction.Increment)) node.Action(AccessKit.ActionIncrement);
             if (Has(AccessAction.Decrement)) node.Action(AccessKit.ActionDecrement);
@@ -258,6 +261,7 @@ public sealed partial class SignalWindow
             Role.Heading => AccessKit.RoleHeading,
             Role.Image => AccessKit.RoleImage,
             Role.TextField => AccessKit.RoleTextInput,
+            Role.SearchBox => AccessKit.RoleSearchInput,
             Role.TextArea => AccessKit.RoleMultilineTextInput,
             Role.Slider => AccessKit.RoleSlider,
             Role.ProgressBar => AccessKit.RoleProgressIndicator,

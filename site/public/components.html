@@ -736,6 +736,84 @@ tabs.<span class="f">Panel</span>(root, <span class="s">"activity"</span>, () =&
             <span class="f">Option</span>(<span class="s">"Cheese"</span>), <span class="f">Option</span>(<span class="s">"Olives"</span>), <span class="f">Option</span>(<span class="s">"Peppers"</span>))))));</code></pre></div>
 
 <p>Given a signal of an <code>ImmutableArray</code>, a select chooses several values, in the order they were chosen. Choosing an option turns it on or off and the list stays open; the value text joins the options' text with commas, and the list box says it is multiselectable. <code>ItemLabel</code> gives a value's text where the options' text isn't the one to show, or before they are built: they are built as the trigger first takes focus.</p>
+
+<h2 id="combo-boxes">Combo boxes<a class="anchor" href="#combo-boxes"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> fruit = <span class="k">new</span> <span class="t">Combobox</span>&lt;<span class="k">string</span>?&gt;();                              <span class="c">// nothing chosen yet</span>
+<span class="t">Node</span> <span class="f">Option</span>(<span class="k">string</span> value) =&gt; fruit.<span class="f">Item</span>(value).<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">Px</span>(<span class="n">8</span>).<span class="f">Py</span>(<span class="n">4</span>).<span class="f">Child</span>(<span class="f">Text</span>(value))
+    .<span class="f">When</span>(<span class="t">NodeStates</span>.<span class="m">Highlighted</span>, s =&gt; s.<span class="f">Bg</span>(t =&gt; t.<span class="m">Selection</span>)));
+<span class="k">return</span> <span class="f">Div</span>().<span class="f">FlexCol</span>().<span class="f">Gap</span>(<span class="n">4</span>).<span class="f">Children</span>(
+    fruit.<span class="f">Label</span>(<span class="f">Div</span>().<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Fruit"</span>))),
+    fruit.<span class="f">InputGroup</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">220</span>).<span class="f">FlexRow</span>().<span class="f">Border</span>(<span class="n">1</span>).<span class="f">BorderColor</span>(t =&gt; t.<span class="m">Border</span>).<span class="f">Children</span>(
+        fruit.<span class="f">Input</span>(<span class="f">TextField</span>(placeholder: <span class="s">"Pick or type"</span>)).<span class="f">Flex1</span>(),
+        fruit.<span class="f">Clear</span>(<span class="f">Div</span>().<span class="f">Px</span>(<span class="n">6</span>).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"×"</span>))),                <span class="c">// shown while there is text</span>
+        fruit.<span class="f">Trigger</span>(<span class="f">Div</span>().<span class="f">Px</span>(<span class="n">6</span>).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"▾"</span>))))),
+    fruit.<span class="f">Portal</span>(() =&gt; fruit.<span class="f">Positioner</span>(<span class="f">Div</span>(), <span class="k">new</span>() { <span class="m">SideOffset</span> = <span class="n">4</span> }).<span class="f">Child</span>(
+        fruit.<span class="f">Popup</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">220</span>).<span class="f">P</span>(<span class="n">4</span>).<span class="f">Rounded</span>(<span class="n">6</span>).<span class="f">Bg</span>(t =&gt; t.<span class="m">Surface</span>).<span class="f">FlexCol</span>().<span class="f">Children</span>(
+            fruit.<span class="f">Empty</span>(<span class="f">Div</span>().<span class="f">P</span>(<span class="n">8</span>).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"No fruit found"</span>))),
+            fruit.<span class="f">List</span>(<span class="f">Div</span>().<span class="f">MaxH</span>(<span class="n">320</span>).<span class="f">FlexCol</span>().<span class="f">Children</span>(
+                <span class="f">Option</span>(<span class="s">"Apple"</span>), <span class="f">Option</span>(<span class="s">"Banana"</span>), <span class="f">Option</span>(<span class="s">"Cherry"</span>))))))));</code></pre></div>
+
+<p>A combo box is a text field with a list of options it narrows as the user types, remembering the option chosen. Its parts are the <code>Input</code> (a text field made with <code>TextField()</code>, a combo box to assistive technology that can be typed in), an optional <code>InputGroup</code> holding it and its buttons, a <code>Trigger</code>, a <code>Clear</code> button, an <code>Icon</code>, a <code>Label</code>, a popup's <code>Portal</code>, <code>Positioner</code> and <code>Popup</code>, an optional <code>List</code> (the list box, the part that scrolls), the options made by <code>Item(value)</code> with their <code>Indicator</code>, <code>Group</code> with a <code>GroupLabel</code>, <code>Separator</code>, an <code>Empty</code> part shown while nothing matches, and a <code>Status</code> part. Its value is a signal, yours or its own; <code>OnChange</code> is asked before an option chosen becomes it, and <code>OnInputChange</code> before the text changes.</p>
+
+<ul>
+<li><b>Focus stays in the field.</b> The arrows move a highlight through the options that match, which the field names as its active descendant, so a screen reader reads each option as the highlight reaches it while the caret stays where it was. Past either end the highlight goes back to the field, then round (<code>Loop</code>).</li>
+<li><b>Typing.</b> Typing opens the list and narrows it to the options whose text contains what was typed, with case, accents, spaces and punctuation ignored (<a href="behaviour.html#matching-typed-text"><code>TextFilter</code></a>). <code>Filter</code> gives a rule of your own; <code>Filters = false</code> leaves the narrowing to you, for a list built from a search. With <code>AutoHighlight</code> the first match is highlighted, so <kbd>Enter</kbd> chooses it.</li>
+<li><b>Choosing.</b> <kbd>Enter</kbd> or a press chooses the highlighted option: the value is set, the option's text written into the field, and the list closes, still showing the options it showed. <kbd>Enter</kbd> with nothing highlighted closes the list and goes on, to a form say. Emptying the field chooses nothing.</li>
+<li><b>Opening and closing.</b> Pressing the field opens the list (<code>OpenOnInputClick</code>), the trigger toggles it, and a press on the group's padding focuses the field. <kbd>Down</kbd> and <kbd>Up</kbd> open it on the chosen option, else the first or the last. <kbd>Escape</kbd>, a press outside, <kbd>Tab</kbd> and focus leaving close it, and the field shows the chosen option's text again; reopened with nothing typed, the list shows every option. <kbd>Escape</kbd> on the closed field clears text and choice.</li>
+<li><b>The trigger and the clear button</b> are no Tab stops, and a press on them leaves focus in the field.</li>
+</ul>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> people = <span class="f">Signal</span>(<span class="t">ImmutableArray</span>&lt;<span class="k">string</span>&gt;.<span class="m">Empty</span>);
+<span class="k">var</span> assign = <span class="k">new</span> <span class="t">Combobox</span>&lt;<span class="k">string</span>&gt;(people);
+<span class="t">Node</span> <span class="f">Remove</span>(<span class="k">string</span> name) =&gt;
+    assign.<span class="f">ChipRemove</span>(<span class="f">Div</span>().<span class="f">Px</span>(<span class="n">4</span>).<span class="f">Label</span>(<span class="s">"Remove "</span> + name).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"×"</span>)), name);
+<span class="t">Node</span> <span class="f">Chip</span>(<span class="k">string</span> name) =&gt; assign.<span class="f">Chip</span>(<span class="f">Div</span>().<span class="f">Px</span>(<span class="n">6</span>).<span class="f">Rounded</span>(<span class="n">4</span>).<span class="f">Bg</span>(t =&gt; t.<span class="m">SurfaceRaised</span>).<span class="f">FlexRow</span>()
+    .<span class="f">Children</span>(<span class="f">Text</span>(name), <span class="f">Remove</span>(name)), name);
+<span class="k">return</span> <span class="f">Div</span>().<span class="f">Children</span>(
+    assign.<span class="f">InputGroup</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">320</span>).<span class="f">FlexRow</span>().<span class="f">FlexWrap</span>().<span class="f">Gap</span>(<span class="n">4</span>).<span class="f">Children</span>(
+        assign.<span class="f">Chips</span>(<span class="f">Div</span>().<span class="f">FlexRow</span>().<span class="f">Gap</span>(<span class="n">4</span>).<span class="f">For</span>&lt;<span class="k">string</span>&gt;(() =&gt; people.<span class="m">Value</span>, <span class="t">Chip</span>)),
+        assign.<span class="f">Input</span>(<span class="f">TextField</span>(placeholder: <span class="s">"Assign"</span>)).<span class="f">Flex1</span>())),
+    assign.<span class="f">Portal</span>(() =&gt; assign.<span class="f">Positioner</span>(<span class="f">Div</span>()).<span class="f">Child</span>(assign.<span class="f">Popup</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">320</span>).<span class="f">P</span>(<span class="n">4</span>).<span class="f">Child</span>(
+        assign.<span class="f">List</span>(<span class="f">Div</span>().<span class="f">FlexCol</span>().<span class="f">Children</span>(
+            assign.<span class="f">Item</span>(<span class="s">"Ada"</span>).<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">Px</span>(<span class="n">8</span>).<span class="f">Py</span>(<span class="n">4</span>).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Ada"</span>))),
+            assign.<span class="f">Item</span>(<span class="s">"Grace"</span>).<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">Px</span>(<span class="n">8</span>).<span class="f">Py</span>(<span class="n">4</span>).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Grace"</span>))))))))));</code></pre></div>
+
+<p>Given a signal of an <code>ImmutableArray</code>, a combo box chooses several values, in the order chosen: choosing an option turns it on or off and the list stays open, and the field clears as the list closes. <code>Chips</code> holds a <code>Chip</code> for each value, which <kbd>Tab</kbd> doesn't stop at: <kbd>Left</kbd> at the start of the field moves to the last chip, the arrows move between them, and <kbd>Backspace</kbd> or <kbd>Delete</kbd> takes a chip's value off, as <kbd>Backspace</kbd> in the empty field takes off the last. <code>ChipRemove</code> makes a chip's button.</p>
+
+<p>Built inside the popup, under a <code>Trigger</code>, the field takes focus as the list opens and gives it back as it closes; the trigger is then the combo box, its value what is chosen, which <code>ValueText</code> shows.</p>
+
+<h2 id="autocompletes">Autocompletes<a class="anchor" href="#autocompletes"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="c">// Both: narrows the list, and the field completes with the option the keys highlight</span>
+<span class="k">var</span> search = <span class="k">new</span> <span class="t">Autocomplete</span>&lt;<span class="k">string</span>&gt; { <span class="m">Mode</span> = <span class="t">AutocompleteMode</span>.<span class="m">Both</span> };
+<span class="t">Node</span> <span class="f">Suggestion</span>(<span class="k">string</span> text) =&gt; search.<span class="f">Item</span>(text).<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">Px</span>(<span class="n">8</span>).<span class="f">Py</span>(<span class="n">4</span>).<span class="f">Child</span>(<span class="f">Text</span>(text)));
+<span class="k">return</span> <span class="f">Div</span>().<span class="f">Children</span>(
+    search.<span class="f">Input</span>(<span class="f">TextField</span>(placeholder: <span class="s">"Search"</span>)).<span class="f">W</span>(<span class="n">240</span>),
+    search.<span class="f">Portal</span>(() =&gt; search.<span class="f">Positioner</span>(<span class="f">Div</span>()).<span class="f">Child</span>(search.<span class="f">Popup</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">240</span>).<span class="f">P</span>(<span class="n">4</span>).<span class="f">Child</span>(
+        search.<span class="f">List</span>(<span class="f">Div</span>().<span class="f">FlexCol</span>().<span class="f">Children</span>(
+            <span class="f">Suggestion</span>(<span class="s">"Apples"</span>), <span class="f">Suggestion</span>(<span class="s">"Apricots"</span>), <span class="f">Suggestion</span>(<span class="s">"Avocados"</span>))))))));
+<span class="c">// search.Value is the text, whatever was typed or filled in</span></code></pre></div>
+
+<p>An autocomplete is the same field with suggestions: its value is the text, whatever was typed, and nothing is remembered as chosen. <kbd>Enter</kbd> or a press on a suggestion writes its text into the field and closes the list; closing never changes the text, and <kbd>Escape</kbd> on the closed field clears it. Typing and the arrows open the list, pressing the field doesn't (<code>OpenOnInputClick</code>), and emptying the field closes it.</p>
+
+<p><code>Mode</code> says what the list does: <code>List</code> narrows it; <code>Both</code> narrows it and has the field show the text of the suggestion the keyboard highlights, completing what was typed, while the value stays what was typed until the user types on or chooses; <code>Inline</code> completes without narrowing; <code>None</code> does neither. The pointer highlights without completing. <code>AlwaysHighlight</code> keeps the first match highlighted whenever none is, and <code>KeepHighlight</code> keeps the highlight as the pointer leaves the list.</p>
+
+<h2 id="filtering-a-menu">Filtering a menu<a class="anchor" href="#filtering-a-menu"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> commands = <span class="k">new</span> <span class="t">Menu</span> { <span class="m">Filter</span> = <span class="k">new</span> <span class="t">MenuFilter</span> { <span class="m">AutoHighlight</span> = <span class="k">true</span> } };
+<span class="k">return</span> <span class="f">Div</span>().<span class="f">Children</span>(
+    commands.<span class="f">Trigger</span>(<span class="f">Div</span>().<span class="f">Px</span>(<span class="n">10</span>).<span class="f">Py</span>(<span class="n">6</span>).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Commands"</span>))),
+    commands.<span class="f">Portal</span>(() =&gt; commands.<span class="f">Positioner</span>(<span class="f">Div</span>()).<span class="f">Child</span>(
+        commands.<span class="f">Popup</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">240</span>).<span class="f">P</span>(<span class="n">4</span>).<span class="f">FlexCol</span>().<span class="f">Children</span>(
+            commands.<span class="f">Input</span>(<span class="f">TextField</span>(placeholder: <span class="s">"Search commands"</span>)),   <span class="c">// has focus as it opens</span>
+            commands.<span class="f">Empty</span>(<span class="f">Div</span>().<span class="f">P</span>(<span class="n">8</span>).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"No commands"</span>))),
+            commands.<span class="f">Item</span>(<span class="f">Div</span>().<span class="f">Px</span>(<span class="n">8</span>).<span class="f">Py</span>(<span class="n">4</span>).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Copy"</span>)), _ =&gt; <span class="f">Save</span>()),
+            commands.<span class="f">Item</span>(<span class="f">Div</span>().<span class="f">Px</span>(<span class="n">8</span>).<span class="f">Py</span>(<span class="n">4</span>).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Paste and match style"</span>)), _ =&gt; <span class="f">Save</span>()))))));</code></pre></div>
+
+<p>A menu made with a <code>MenuFilter</code> has a search box, its <code>Input</code> part, which takes focus as the menu opens; a touch leaves focus on the trigger, so the keyboard doesn't come up. Typing narrows the items to those whose text matches, and a group hides while none of its items match. Focus stays in the field: the arrows move a highlight the field names as its active descendant, <kbd>Enter</kbd> chooses the highlighted item, and the arrow toward a highlighted submenu's side opens it. Typing no longer jumps to an item, as the field takes it. A <code>Clear</code> part shown while there is a query empties it, and an <code>Empty</code> part shows while nothing matches.</p>
+
+<p>The query is a signal. <code>OnChange</code> is asked before it changes, with why; closing the menu empties it (<code>PopupClose</code>), while the closing menu keeps showing it. <code>AutoHighlight</code> highlights the first match as the user types and <code>AlwaysHighlight</code> whenever none is; <code>Match</code> replaces the matching rule, and <code>Filters = false</code> leaves the narrowing to you.</p>
     </article>
     <nav class="pager" aria-label="Previous and next page">
       <a class="prev" href="behaviour.html" rel="prev"><span class="pager-label">Previous</span><span class="pager-title">Behaviour</span></a>
@@ -784,6 +862,9 @@ tabs.<span class="f">Panel</span>(root, <span class="s">"activity"</span>, () =&
       <li><a href="#menubars">Menubars</a></li>
       <li><a href="#navigation-menus">Navigation menus</a></li>
       <li><a href="#selects">Selects</a></li>
+      <li><a href="#combo-boxes">Combo boxes</a></li>
+      <li><a href="#autocompletes">Autocompletes</a></li>
+      <li><a href="#filtering-a-menu">Filtering a menu</a></li>
       </ul>
     </nav>
   </aside>

@@ -22,13 +22,13 @@ internal static unsafe partial class AccessKit
     // ---- roles, actions and the other enums (uint8 in C), numbered as the header declares them
     public const byte RoleUnknown = 0, RoleCell = 2, RoleLabel = 3, RoleImage = 4, RoleLink = 5, RoleRow = 6, RoleListItem = 7,
         RoleMenuItem = 11, RoleGenericContainer = 14, RoleCheckBox = 15, RoleRadioButton = 16, RoleTextInput = 17, RoleButton = 18,
-        RoleColumnHeader = 22, RoleList = 24, RoleTable = 25, RoleSwitch = 29, RoleMenu = 30, RoleMultilineTextInput = 31,
+        RoleColumnHeader = 22, RoleList = 24, RoleTable = 25, RoleSwitch = 29, RoleMenu = 30, RoleMultilineTextInput = 31, RoleSearchInput = 32,
         RoleAlert = 44, RoleAlertDialog = 45, RoleDialog = 66, RoleGroup = 78, RoleHeading = 80, RoleProgressIndicator = 101, RoleRegion = 103,
         RoleScrollView = 108, RoleSlider = 113, RoleSplitter = 115, RoleStatus = 116, RoleTab = 120, RoleTabList = 121,
         RoleTabPanel = 122, RoleToolbar = 127, RoleTooltip = 128, RoleWindow = 133,
         RoleMeter = 97, RoleRadioGroup = 102, RoleSpinButton = 114,
         RoleMenuBar = 93, RoleMenuItemCheckBox = 94, RoleMenuItemRadio = 95, RoleNavigation = 98,
-        RoleListBoxOption = 10, RoleComboBox = 56, RoleListBox = 87;
+        RoleListBoxOption = 10, RoleComboBox = 56, RoleEditableComboBox = 57, RoleListBox = 87;
     public const byte AriaCurrentPage = 2;
     public const byte OrientationHorizontal = 0, OrientationVertical = 1;
 
@@ -53,6 +53,7 @@ internal static unsafe partial class AccessKit
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_read_only")] public static partial void NodeSetReadOnly(IntPtr node);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_modal")] public static partial void NodeSetModal(IntPtr node);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_multiselectable")] public static partial void NodeSetMultiselectable(IntPtr node);
+    [LibraryImport(Lib, EntryPoint = "accesskit_node_set_active_descendant")] public static partial void NodeSetActiveDescendant(IntPtr node, ulong id);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_required")] public static partial void NodeSetRequired(IntPtr node);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_busy")] public static partial void NodeSetBusy(IntPtr node);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_invalid")] public static partial void NodeSetInvalid(IntPtr node, byte value);
@@ -238,6 +239,7 @@ internal readonly unsafe struct AccessKitNode
     public void HasPopup(byte kind) => AccessKit.NodeSetHasPopup(Handle, kind);
     public void AriaCurrent(byte current) => AccessKit.NodeSetAriaCurrent(Handle, current);
     public void Multiselectable() => AccessKit.NodeSetMultiselectable(Handle);
+    public void ActiveDescendant(ulong id) => AccessKit.NodeSetActiveDescendant(Handle, id);
     public void Orientation(byte orientation) => AccessKit.NodeSetOrientation(Handle, orientation);
 }
 
