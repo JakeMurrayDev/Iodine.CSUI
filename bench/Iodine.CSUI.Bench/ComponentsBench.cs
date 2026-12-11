@@ -433,6 +433,104 @@ static class ComponentsBench
 
         TestWindow.Run(() =>
         {
+            var frame = TimeSpan.FromSeconds(1.0 / 60);
+            var dlg = new Dialog();
+            var fresh = new Dialog();
+            Node trigger = default, behind = default, freshTrigger = default;
+            Node Body(Dialog d, string title) => d.Viewport(Div().ItemsCenter().JustifyCenter().Child(d.Popup(Div().W(300).P(10)
+                .FlexCol().Gap(4).Children(
+                    d.Title(Text(title)),
+                    Div().W(60).H(20).Label("Name").OnClick(_ => { }),
+                    Div().W(60).H(20).Label("Email").OnClick(_ => { }),
+                    d.Close(Div().W(60).H(20).Label("Save"))))));
+            using var w = new TestWindow(() => Div().SizeFull().P(20).FlexCol().Gap(10).ItemsStart().Children(
+                trigger = dlg.Trigger(Div().W(80).H(30).Label("Edit")),
+                behind = Div().W(80).H(30).Label("Behind").OnClick(_ => { }),
+                freshTrigger = fresh.Trigger(Div().W(80).H(30).Label("New")),
+                dlg.Portal(() => Div().Children(dlg.Backdrop(Div().Bg(Rgba.Hex(0x000000)).Opacity(0.4f)), Body(dlg, "Edit profile")),
+                    keepMounted: true),
+                fresh.Portal(() => Div().Children(fresh.Backdrop(Div().Bg(Rgba.Hex(0x000000)).Opacity(0.4f)), Body(fresh, "New profile")))));
+            var c = ((Target)behind).Point;
+            int k = 0;
+
+            Action open = () => { w.Click(trigger); w.Advance(frame); w.Key(Key.Escape); w.Advance(frame); };
+            WarmFor(open, TimeSpan.FromSeconds(1));
+            Add("a modal dialog pressed open, then closed with Escape (kept mounted)", Micro.Time(open, 2000),
+                "its modal layer set and cleared, focus in and back; two frames");
+
+            w.Click(trigger).Advance(frame);
+            Action tab = () => w.Tab(k++ % 3 == 0);
+            WarmFor(tab, TimeSpan.FromSeconds(1));
+            Add("Tab inside a modal dialog", Micro.Time(tab, 4000), "the next stop found from the layer's root, frame");
+
+            Action blocked = () => w.Hover(new Point(c.X + (k++ % 2) * 4, c.Y));
+            WarmFor(blocked, TimeSpan.FromSeconds(1));
+            Add("the pointer moves behind a modal dialog", Micro.Time(blocked, 4000),
+                "hit test kept to the layer: nothing behind hovered, frame");
+            w.Key(Key.Escape).Advance(TimeSpan.FromMilliseconds(100));
+
+            Action build = () => { w.Click(freshTrigger); w.Advance(frame); w.Key(Key.Escape); w.Advance(frame); w.Advance(frame); };
+            WarmFor(build, TimeSpan.FromSeconds(2));
+            Add("a modal dialog built on open, removed once closed", Micro.Time(build, 400, warmup: 20),
+                "backdrop, viewport, popup, title and buttons built, focus in and back; three frames", budget: 4_000);
+        });
+
+        TestWindow.Run(() =>
+        {
+            var sheet = new Drawer();
+            var snaps = new Drawer { SnapPoints = [0.25f, 0.5f] };
+            Node sheetTrigger = default, snapTrigger = default;
+            using var w = new TestWindow(() => Div().SizeFull().P(20).FlexRow().Gap(10).ItemsStart().Children(
+                sheetTrigger = sheet.Trigger(Div().W(80).H(30).Label("Filters")),
+                sheet.Portal(() => Div().Children(
+                    sheet.Backdrop(Div().Bg(Rgba.Hex(0x000000)).Opacity(() => 0.4f * sheet.Progress)),
+                    sheet.Popup(Div().Fixed().Left(0).Top(500).W(1280).H(300).Bg(Rgba.Hex(0xFFFFFF)).P(16).FlexCol().Gap(8)
+                        .Transition(StyleProps.Transform, 200, Easing.EaseOut).Children(
+                            sheet.Title(Text("Filters")),
+                            sheet.Close(Div().W(60).H(20).Label("Done"))))), keepMounted: true),
+                snapTrigger = snaps.Trigger(Div().W(80).H(30).Label("Details")),
+                snaps.Portal(() => snaps.Popup(Div().Fixed().Left(0).Top(200).W(1280).H(600).Bg(Rgba.Hex(0xFFFFFF)).P(16)
+                    .Transition(StyleProps.Transform, 200, Easing.EaseOut).Child(snaps.Title(Text("Details")))), keepMounted: true)));
+
+            // A press, ten moves `ms` apart (slower than a flick) with their frames, the release, and 250 ms for the
+            // transition after it.
+            void Swipe(Drawer d, Point from, Point to, int ms)
+            {
+                w.Window.Dispatch(new MouseDownEvent(from, MouseButton.Left));
+                for (int i = 1; i <= 10; i++)
+                {
+                    w.Advance(TimeSpan.FromMilliseconds(ms));
+                    w.Window.Dispatch(new MouseMoveEvent(new Point(from.X, from.Y + (to.Y - from.Y) * i / 10f)));
+                }
+                if (!d.Swiping) throw new InvalidOperationException("the drawer didn't follow the pointer");
+                w.Window.Dispatch(new MouseUpEvent(to, MouseButton.Left));
+                w.Advance(TimeSpan.FromMilliseconds(250));
+            }
+
+            w.Click(sheetTrigger).Advance(TimeSpan.FromMilliseconds(250));
+            Action swipe = () => Swipe(sheet, new Point(640, 520), new Point(640, 600), 30);
+            WarmFor(swipe, TimeSpan.FromSeconds(2));
+            Add("a drawer swiped 80 px and let spring back", Micro.Time(swipe, 200, warmup: 10),
+                "the popup moved with the pointer (Dragging, Instant), the backdrop faded with it, the transition back; 35 frames");
+            w.Key(Key.Escape).Advance(TimeSpan.FromMilliseconds(250));
+
+            w.Click(snapTrigger).Advance(TimeSpan.FromMilliseconds(250));
+            int k = 0;
+            Action snap = () =>
+            {
+                bool up = k++ % 2 == 0;
+                if (up) Swipe(snaps, new Point(640, 620), new Point(640, 420), 50);
+                else Swipe(snaps, new Point(640, 420), new Point(640, 620), 50);
+                if (snaps.SnapPoint != (up ? 0.5f : 0.25f)) throw new InvalidOperationException("the drawer didn't snap");
+            };
+            WarmFor(snap, TimeSpan.FromSeconds(2));
+            if (k % 2 != 0) snap();
+            Add("a drawer swiped between two snap points", Micro.Time(snap, 200, warmup: 10),
+                "the nearest point found, the snap change, the transition there; 45 frames");
+        });
+
+        TestWindow.Run(() =>
+        {
             var labels = Enumerable.Range(0, 1000).Select(i => ((char)('a' + i % 26)).ToString() + "item " + i).ToArray();
             int current = 0;
             var t = new Typeahead(() => labels.Length, k => labels[k]) { Current = () => current, Matched = k => current = k };

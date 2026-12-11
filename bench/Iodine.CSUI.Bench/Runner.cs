@@ -126,20 +126,69 @@ static class Runner
             o.Warmup,
             date = DateTime.UtcNow.ToString("u"),
         };
-        File.WriteAllText(Path.Combine(o.OutDir, "results.json"), JsonSerializer.Serialize(new
+        // Written field by field: JsonSerializer reaches anonymous types through reflection, which Native AOT doesn't
+        // keep, and the AOT run stopped here before writing results.md.
+        using (var stream = File.Create(Path.Combine(o.OutDir, "results.json")))
+        using (var json = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))
         {
-            meta,
-            results = results.Select(r => new
+            json.WriteStartObject();
+            json.WriteStartObject("meta");
+            json.WriteString("gpu", meta.gpu);
+            json.WriteString("backend", meta.backend);
+            json.WriteString("dotnet", meta.dotnet);
+            json.WriteString("os", meta.os);
+            json.WriteString("viewport", meta.viewport);
+            json.WriteNumber("Iterations", meta.Iterations);
+            json.WriteNumber("Warmup", meta.Warmup);
+            json.WriteString("date", meta.date);
+            json.WriteEndObject();
+            json.WriteStartArray("results");
+            foreach (var r in results)
             {
-                r.Scenario, r.Group, r.Model, r.Iterations, r.GcTotal, r.AllocMedian, r.TotalP90, r.TotalMin, r.CpuMedian, r.CpuP90,
-                median = new { r.Median.Total, r.Median.Cpu, r.Median.Update, r.Median.Render, r.Median.Layout, r.Median.Paint, r.Median.Gpu, r.Median.GpuEncode, r.Median.GpuWait, r.Median.Quads, r.Median.Sprites, r.Median.Draws },
-            }),
-            memory = memory.Select(x => new
+                json.WriteStartObject();
+                json.WriteString("Scenario", r.Scenario);
+                json.WriteString("Group", r.Group);
+                json.WriteString("Model", r.Model);
+                json.WriteNumber("Iterations", r.Iterations);
+                json.WriteNumber("GcTotal", r.GcTotal);
+                json.WriteNumber("AllocMedian", r.AllocMedian);
+                json.WriteNumber("TotalP90", r.TotalP90);
+                json.WriteNumber("TotalMin", r.TotalMin);
+                json.WriteNumber("CpuMedian", r.CpuMedian);
+                json.WriteNumber("CpuP90", r.CpuP90);
+                var m = r.Median;
+                json.WriteStartObject("median");
+                json.WriteNumber("Total", m.Total);
+                json.WriteNumber("Cpu", m.Cpu);
+                json.WriteNumber("Update", m.Update);
+                json.WriteNumber("Render", m.Render);
+                json.WriteNumber("Layout", m.Layout);
+                json.WriteNumber("Paint", m.Paint);
+                json.WriteNumber("Gpu", m.Gpu);
+                json.WriteNumber("GpuEncode", m.GpuEncode);
+                json.WriteNumber("GpuWait", m.GpuWait);
+                json.WriteNumber("Quads", m.Quads);
+                json.WriteNumber("Sprites", m.Sprites);
+                json.WriteNumber("Draws", m.Draws);
+                json.WriteEndObject();
+                json.WriteEndObject();
+            }
+            json.WriteEndArray();
+            json.WriteStartArray("memory");
+            foreach (var x in memory)
             {
-                model = Models.Label(x.Model), rows = x.Rows, mb = x.Open, closedMb = x.Closed,
-                trimmedMb = double.IsNaN(x.Trimmed) ? (double?)null : x.Trimmed,
-            }),
-        }, new JsonSerializerOptions { WriteIndented = true }));
+                json.WriteStartObject();
+                json.WriteString("model", Models.Label(x.Model));
+                json.WriteNumber("rows", x.Rows);
+                json.WriteNumber("mb", x.Open);
+                json.WriteNumber("closedMb", x.Closed);
+                if (double.IsNaN(x.Trimmed)) json.WriteNull("trimmedMb");
+                else json.WriteNumber("trimmedMb", x.Trimmed);
+                json.WriteEndObject();
+            }
+            json.WriteEndArray();
+            json.WriteEndObject();
+        }
         File.WriteAllText(Path.Combine(o.OutDir, "results.md"), Markdown(results, memory, meta.gpu, meta.viewport, o));
         Console.WriteLine($"\nWrote {Path.Combine(o.OutDir, "results.json")} and results.md");
     }

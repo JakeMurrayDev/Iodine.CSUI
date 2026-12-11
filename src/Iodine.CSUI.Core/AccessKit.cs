@@ -23,7 +23,7 @@ internal static unsafe partial class AccessKit
     public const byte RoleUnknown = 0, RoleCell = 2, RoleLabel = 3, RoleImage = 4, RoleLink = 5, RoleRow = 6, RoleListItem = 7,
         RoleMenuItem = 11, RoleGenericContainer = 14, RoleCheckBox = 15, RoleRadioButton = 16, RoleTextInput = 17, RoleButton = 18,
         RoleColumnHeader = 22, RoleList = 24, RoleTable = 25, RoleSwitch = 29, RoleMenu = 30, RoleMultilineTextInput = 31,
-        RoleAlert = 44, RoleDialog = 66, RoleGroup = 78, RoleHeading = 80, RoleProgressIndicator = 101, RoleRegion = 103,
+        RoleAlert = 44, RoleAlertDialog = 45, RoleDialog = 66, RoleGroup = 78, RoleHeading = 80, RoleProgressIndicator = 101, RoleRegion = 103,
         RoleScrollView = 108, RoleSlider = 113, RoleSplitter = 115, RoleStatus = 116, RoleTab = 120, RoleTabList = 121,
         RoleTabPanel = 122, RoleToolbar = 127, RoleTooltip = 128, RoleWindow = 133,
         RoleMeter = 97, RoleRadioGroup = 102, RoleSpinButton = 114;
@@ -48,6 +48,7 @@ internal static unsafe partial class AccessKit
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_toggled")] public static partial void NodeSetToggled(IntPtr node, byte value);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_disabled")] public static partial void NodeSetDisabled(IntPtr node);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_read_only")] public static partial void NodeSetReadOnly(IntPtr node);
+    [LibraryImport(Lib, EntryPoint = "accesskit_node_set_modal")] public static partial void NodeSetModal(IntPtr node);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_required")] public static partial void NodeSetRequired(IntPtr node);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_busy")] public static partial void NodeSetBusy(IntPtr node);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_invalid")] public static partial void NodeSetInvalid(IntPtr node, byte value);
@@ -213,6 +214,7 @@ internal readonly unsafe struct AccessKitNode
     public void Toggled(byte value) => AccessKit.NodeSetToggled(Handle, value);
     public void Disabled() => AccessKit.NodeSetDisabled(Handle);
     public void ReadOnly() => AccessKit.NodeSetReadOnly(Handle);
+    public void Modal() => AccessKit.NodeSetModal(Handle);
     public void Required() => AccessKit.NodeSetRequired(Handle);
     public void Busy() => AccessKit.NodeSetBusy(Handle);
     public void Invalid() => AccessKit.NodeSetInvalid(Handle, AccessKit.InvalidTrue);

@@ -18,7 +18,15 @@ public enum PointerPhase : byte
 /// with which button, and the innermost node under it (<c>default</c> over nothing, and for <see cref="PointerPhase.Leave"/>).
 /// </summary>
 public readonly record struct WindowPointerEvent(PointerPhase Phase, Point Position, Node Target, MouseButton Button = MouseButton.Left,
-    Modifiers Modifiers = Modifiers.None, PointerKind Pointer = PointerKind.Mouse);
+    Modifiers Modifiers = Modifiers.None, PointerKind Pointer = PointerKind.Mouse)
+{
+    /// <summary>
+    /// The modal layer that kept the pointer from what is under it (<see cref="ModalMode.BlockPointer"/>), when one did:
+    /// <see cref="Target"/> is then <c>default</c>. A modal dialog closes on a press its own layer blocked, not on one
+    /// a menu opened inside it blocked.
+    /// </summary>
+    public Node BlockedBy { get; init; }
+}
 
 /// <summary>
 /// Input a node hears from anywhere in its window, not only from what is under the pointer or holds focus: for a popup,
@@ -94,6 +102,24 @@ public static class WindowInput
 
     /// <summary>The node that holds focus in <paramref name="node"/>'s window, <c>default</c> when none does or the node is in no window.</summary>
     public static Node FocusedInWindow(this Node node) => node.Store.FocusedIn(node.Store.Check(node));
+
+    /// <summary>
+    /// Whether a press on the node does something of its own: it takes clicks or presses, holds text to edit or select,
+    /// or takes focus. A drawer doesn't start a mouse swipe on one.
+    /// </summary>
+    public static bool IsInteractive(this Node node)
+    {
+        var store = node.Store;
+        int id = store.Check(node);
+        return (store.Ui[id].Flags & (UiFlags.Focusable | UiFlags.Editor | UiFlags.Selectable)) != 0
+            || store.Clicks[id] != null || store.MouseDownHandler(id) != null;
+    }
+
+    /// <summary>
+    /// Let the press going on in the node's window click nothing when it is let go: it became something else, such as a
+    /// drawer swiped by it. The nodes it went through still hear the button come up.
+    /// </summary>
+    public static void CancelClick(this Node node) => node.Store.CancelClick(node.Store.Check(node));
 }
 
 internal sealed partial class UiStore
@@ -190,4 +216,9 @@ internal sealed partial class UiStore
     internal bool InWindow(int id) => _windows.ContainsKey(RootOf(id));
 
     internal Node FocusedIn(int id) => _windows.TryGetValue(RootOf(id), out var window) ? window.Focused : default;
+
+    internal void CancelClick(int id)
+    {
+        if (_windows.TryGetValue(RootOf(id), out var window)) window.CancelClick();
+    }
 }

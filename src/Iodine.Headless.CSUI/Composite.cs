@@ -154,6 +154,11 @@ public sealed class Composite
         bool backward = (Orientation != Iodine.CSUI.Orientation.Vertical && k.Key == hBackward)
             || (Orientation != Iodine.CSUI.Orientation.Horizontal && k.Key == Key.Up);
         if (!forward && !backward && !home && !end) return false;
+        // An arrow pressed in something the group holds that isn't one of its items (a field, a dialog opened from an
+        // item) isn't for the group: it goes on out, and the window may scroll with it. Tested once the key is one the
+        // group moves by, so the keys it never uses (Enter, Space, letters) pay nothing for it.
+        var focused = _root.FocusedInWindow();
+        if (focused != _root && !_entries.ContainsKey(focused)) return false;
 
         Gather();
         int count = _order.Count;

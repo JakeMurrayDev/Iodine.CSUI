@@ -388,6 +388,97 @@ static class Primitives_
         #endregion
     }
 
+    static void DeleteFile() { }
+
+    static Node UseDialog(Signal<string> name)
+    {
+        #region dialog
+        var edit = new Dialog();
+        return Div().Children(
+            edit.Trigger(Div().P(6).Rounded(4).Child(Text("Edit profile"))),
+            edit.Portal(() => Div().Children(
+                edit.Backdrop(Div().Bg(t => t.Overlay)),
+                edit.Viewport(Div().ItemsCenter().JustifyCenter().Child(
+                    edit.Popup(Div().W(360).P(16).FlexCol().Gap(8).Rounded(8).Bg(t => t.Surface)
+                        .Children(
+                            edit.Title(Text("Edit profile")),
+                            edit.Description(Text("Changes are saved when you press Save.")),
+                            TextField(name).Label("Name"),
+                            edit.Close(Div().P(6).Rounded(4).Child(Text("Save"))))))))));
+        #endregion
+    }
+
+    static Node UseAlertDialog()
+    {
+        #region alert-dialog
+        var confirm = new AlertDialog();
+        return Div().Children(
+            confirm.Trigger(Div().P(6).Rounded(4).Child(Text("Delete"))),
+            confirm.Portal(() => Div().Children(
+                confirm.Backdrop(Div().Bg(t => t.Overlay)),
+                confirm.Viewport(Div().ItemsCenter().JustifyCenter().Child(
+                    confirm.Popup(Div().W(320).P(16).FlexCol().Gap(8).Rounded(8).Bg(t => t.Surface)
+                        .Children(
+                            confirm.Title(Text("Delete this file?")),
+                            confirm.Description(Text("You can't undo this.")),
+                            confirm.Close(Div().P(6).Child(Text("Cancel"))),
+                            confirm.Close(Div().P(6).OnClick(_ => DeleteFile())
+                                .Child(Text("Delete"))))))))));
+        #endregion
+    }
+
+    static Node UseDrawer()
+    {
+        #region drawer
+        var filters = new Drawer();                    // swiped down to close
+        return Div().Children(
+            filters.Trigger(Div().P(6).Rounded(4).Child(Text("Filters"))),
+            filters.Portal(() => Div().Children(
+                filters.Backdrop(Div().Bg(t => t.Overlay).Opacity(() => filters.Progress)),
+                filters.Popup(Div().Fixed().Left(0).Right(0).Bottom(0).P(16).Bg(t => t.Surface)
+                    .Transition(StyleProps.Transform, 300, Easing.EaseOut)
+                    .Children(
+                        filters.Title(Text("Filters")),
+                        filters.Content(Div().FlexCol().Gap(8).Child(Text("Size, colour, price"))),
+                        filters.Close(Div().P(6).Rounded(4).Child(Text("Done"))))))));
+        #endregion
+    }
+
+    static Drawer SnapDrawer()
+    {
+        #region drawer-snap
+        var details = new Drawer
+        {
+            SnapPoints = [0.4f, 1f],                   // 40% of the window's height, then all of it
+            OnSnapPointChange = (point, ref change) => Log($"now at {point}"),
+        };
+        #endregion
+        return details;
+    }
+
+    static void Log(string text) { }
+
+    static Node UseDrawerProvider(Func<Node> app)
+    {
+        #region drawer-provider
+        var drawers = new DrawerProvider();
+        return drawers.Root(() => Div().SizeFull().Children(
+            drawers.IndentBackground(Div().Fixed().Left(0).Top(0).Right(0).Bottom(0)
+                .Bg(Rgba.Hex(0x000000))),
+            drawers.Indent(Div().SizeFull().Bg(t => t.Background)
+                .Transform(() => Transform.Scale(1 - 0.05f * drawers.Progress))
+                .Child(app()))));
+        #endregion
+    }
+
+    static Popover ModalPopover()
+    {
+        #region modal-popover
+        var menu = new Popover { Modal = PopupModal.Modal };   // the rest of the window can't be pressed
+        #endregion
+        return menu;
+    }
+
     static PositionerOptions Placing()
     {
         #region placement

@@ -1054,23 +1054,62 @@ public sealed partial class SignalWindow : IDisposable
     {
         path.Clear();
         var hits = _hits;
+        // A modal layer that blocks the pointer: only it, and the node it lets the pointer reach, are hit.
+        int layer = 0;
+        Node reach = default;
+        if (_store.HasModals) layer = _store.ModalLayer(_root.Id, ModalMode.BlockPointer, out reach);
         int top = -1;
         for (int i = _hitCount - 1; i >= 0; i--)
-            if (Hit(hits[i], p, scale)) { top = i; break; }
+            if (Hit(hits[i], p, scale) && (layer == 0 || Reaches(in hits[i], layer, reach) != 0)) { top = i; break; }
         if (top < 0) return;
         var tree = _store.Tree;
         int topId = hits[top].Id;
         bool alive = tree.IsLive(topId, hits[top].Gen);
+        // The path ends at the layer (or reached node) the top hit is in: nothing above it hears the pointer.
+        int stop = layer == 0 ? 0 : Reaches(in hits[top], layer, reach);
         for (int i = 0; i < top; i++)
         {
             if (!Hit(hits[i], p, scale)) continue;
             var (id, gen) = (hits[i].Id, hits[i].Gen);
-            if (!alive) { path.Add((id, gen)); continue; }
+            if (!alive) { if (layer == 0 || Reaches(in hits[i], layer, reach) != 0) path.Add((id, gen)); continue; }
             if (!tree.IsLive(id, gen)) continue;
-            for (int a = tree.Parent(topId); a != 0; a = tree.Parent(a))
+            for (int a = topId == stop ? 0 : tree.Parent(topId); a != 0; a = a == stop ? 0 : tree.Parent(a))
                 if (a == id) { path.Add((id, gen)); break; }
         }
         path.Add((topId, hits[top].Gen));
+    }
+
+    /// <summary>
+    /// The modal layer that kept the last hit test from what is under the pointer, if one did: the test hit nothing
+    /// (a window is covered by its root, so only a layer leaves it empty) and a layer holds the pointer. Worked out
+    /// when asked rather than kept, so the window stays the size it was.
+    /// </summary>
+    Node Blocked() => _path.Count == 0 && _store.HasModals
+        && _store.ModalLayer(_root.Id, ModalMode.BlockPointer, out _) is var layer and not 0 ? _store.NodeOf(layer) : default;
+
+    /// <summary>
+    /// The press going on became something else (a swipe): letting go clicks nothing. Its click count goes to 0, which
+    /// no real press has, rather than a flag of its own, so the window stays the size it was.
+    /// </summary>
+    internal void CancelClick()
+    {
+        _downClicks = 0;
+        ClearPressed();
+    }
+
+    // The root a hit is under, of the modal layer and the node outside it the pointer reaches: that one's id, or 0.
+    int Reaches(in Hitbox h, int layer, Node reach)
+    {
+        if (!_store.Tree.IsLive(h.Id, h.Gen)) return 0;
+        if (_store.Within(h.Id, layer)) return layer;
+        return reach.IsAlive && _store.Within(h.Id, reach.Id) ? reach.Id : 0;
+    }
+
+    /// <summary>A modal layer came on or went off: what the pointer is over is worked out again.</summary>
+    internal void ModalChanged()
+    {
+        _hoverStale = true;
+        _windowHost?.RequestFrame();
     }
 
     void UpdateHover(bool fireHandlers)
@@ -1208,20 +1247,20 @@ public sealed partial class SignalWindow : IDisposable
             case MouseMoveEvent m:
             {
                 bool took = OnMouseMove(m);
-                if (_store.HasWindowPointers) WindowPointer(new WindowPointerEvent(PointerPhase.Move, m.Position, PathTarget(), default, m.Modifiers, m.Pointer));
+                if (_store.HasWindowPointers) WindowPointer(new WindowPointerEvent(PointerPhase.Move, m.Position, PathTarget(), default, m.Modifiers, m.Pointer) { BlockedBy = Blocked() });
                 return took;
             }
             case MouseDownEvent d:
             {
                 bool bar = false;
                 bool took = OnMouseDown(d, ref bar);
-                if (!bar && _store.HasWindowPointers) WindowPointer(new WindowPointerEvent(PointerPhase.Down, d.Position, PathTarget(), d.Button, d.Modifiers, d.Pointer));
+                if (!bar && _store.HasWindowPointers) WindowPointer(new WindowPointerEvent(PointerPhase.Down, d.Position, PathTarget(), d.Button, d.Modifiers, d.Pointer) { BlockedBy = Blocked() });
                 return took;
             }
             case MouseUpEvent u:
             {
                 bool took = OnMouseUp(u);
-                if (_store.HasWindowPointers) WindowPointer(new WindowPointerEvent(PointerPhase.Up, u.Position, PathTarget(), u.Button, u.Modifiers, u.Pointer));
+                if (_store.HasWindowPointers) WindowPointer(new WindowPointerEvent(PointerPhase.Up, u.Position, PathTarget(), u.Button, u.Modifiers, u.Pointer) { BlockedBy = Blocked() });
                 return took;
             }
             case ScrollWheelEvent s: return OnScroll(s);
@@ -1339,7 +1378,7 @@ public sealed partial class SignalWindow : IDisposable
         HitTest(d.Position, _path);
         _downPath.Clear();
         _downPath.AddRange(_path);
-        _downClicks = d.ClickCount;
+        _downClicks = Math.Max(1, d.ClickCount);
         _downButton = d.Button;
         if (d.Button == MouseButton.Left)
         {
@@ -1423,7 +1462,7 @@ public sealed partial class SignalWindow : IDisposable
             var n = At(_path, i);
             if (!n.IsAlive) continue;
             var click = _store.Clicks[n.Id];
-            if (click != null && _downPath.Contains((n.Id, n.Gen)) && !_store.IsDisabled(n.Id))
+            if (click != null && _downClicks > 0 && _downPath.Contains((n.Id, n.Gen)) && !_store.IsDisabled(n.Id))
             {
                 _handlerNode = n;
                 click(new ClickEvent(u.Position, u.Button, u.Modifiers, _downClicks, u.Pointer));
@@ -1683,7 +1722,8 @@ public sealed partial class SignalWindow : IDisposable
         int current = Focused.IsAlive ? Focused.Id : 0;
         int first = 0, last = 0, before = 0, after = 0;
         bool seen = false;
-        int root = _root.Id;
+        // A modal layer that traps focus: Tab goes round its stops only.
+        int root = _store.HasModals && _store.ModalLayer(_root.Id, ModalMode.TrapFocus, out _) is var layer and not 0 ? layer : _root.Id;
         for (int id = root; id != 0;)
         {
             // Hidden and disabled subtrees are skipped whole; a node focusable when disabled stays a stop itself.

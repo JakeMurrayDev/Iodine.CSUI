@@ -60,6 +60,23 @@ public class ServicesTests
         w.Dispose();
     });
 
+    static readonly Context<int> Depth = new(-1);
+    static readonly Context<double> Scale = new(-1);
+
+    [Fact]
+    public void Contexts_of_different_types_do_not_hide_one_another() => Run(_ =>
+    {
+        // The first context made of each type once shared a key, so the nearer one hid the other.
+        (int, double, string) seen = default;
+        var w = SignalWindow.Mount(NewHost(), () => Provide(Depth, 3, () => Provide(Scale, 2.5, () => Provide(Name, "n", () =>
+        {
+            seen = (Depth.Value, Scale.Value, Name.Value);
+            return Div();
+        }))));
+        Assert.Equal((3, 2.5, "n"), seen);
+        w.Dispose();
+    });
+
     [Fact]
     public void A_context_reaches_branches_list_rows_and_bindings_made_later() => Run(_ =>
     {

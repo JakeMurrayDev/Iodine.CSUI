@@ -200,6 +200,7 @@ public sealed partial class SignalWindow
             if (n.Live != LiveRegion.Off) node.Live((byte)n.Live);
             if ((s & AccessStates.Horizontal) != 0) node.Orientation(AccessKit.OrientationHorizontal);
             else if ((s & AccessStates.Vertical) != 0) node.Orientation(AccessKit.OrientationVertical);
+            if ((s & AccessStates.Modal) != 0) node.Modal();
 
             if (!root && (s & AccessStates.Disabled) == 0) Actions(node, n.Node.Id, n.Role, s);
             return node;
@@ -235,6 +236,7 @@ public sealed partial class SignalWindow
             Role.Group => AccessKit.RoleGroup,
             Role.Region => AccessKit.RoleRegion,
             Role.Dialog => AccessKit.RoleDialog,
+            Role.AlertDialog => AccessKit.RoleAlertDialog,
             Role.Alert => AccessKit.RoleAlert,
             Role.Status => AccessKit.RoleStatus,
             Role.Toolbar => AccessKit.RoleToolbar,

@@ -14,9 +14,9 @@ namespace Iodine.CSUI;
 /// </summary>
 public sealed class Context<T>(T defaultValue = default!)
 {
-    static int s_next;
-
-    internal readonly int Id = Interlocked.Increment(ref s_next);
+    // One count for every context, whatever its type: a static field of Context<T> would be one per T, and contexts of
+    // two types would share keys.
+    internal readonly int Id = ContextIds.Next();
 
     /// <summary>What <see cref="Value"/> gives where no provider is above.</summary>
     public T Default { get; } = defaultValue;
@@ -30,6 +30,14 @@ public sealed class Context<T>(T defaultValue = default!)
 
     /// <summary>Whether a provider above the running code gives this context a value.</summary>
     public bool IsProvided => Graph.Current.FindContext(Id) is Provided<T>;
+}
+
+/// <summary>The keys contexts provide their values under, one per context.</summary>
+internal static class ContextIds
+{
+    static int s_next;
+
+    public static int Next() => Interlocked.Increment(ref s_next);
 }
 
 /// <summary>One provided value in an owner's chain of them, nearest first.</summary>

@@ -250,6 +250,10 @@
 
 <p>With <code>openOnHover</code> a trigger opens it after the pointer rests for 300 ms. A press within half a second of a hover opening keeps it open, as pressed, rather than closing it. A <code>Backdrop</code> covers the window beneath it; while hover opened it, the backdrop lets the pointer through. Popovers nest: <kbd>Escape</kbd> closes the innermost, and a press inside the inner one is inside the outer.</p>
 
+<snippet name="modal-popover"/>
+
+<p>A modal popover keeps the pointer from the rest of the window while it is open; its trigger stays in reach, to close it again. With a <code>Close</code> part in it, it also keeps <kbd>Tab</kbd> inside and hides the rest of the window from assistive technology, as a keyboard user then has a way out. A popover opened by hover is never modal.</p>
+
 <h2>Preview cards</h2>
 
 <snippet name="preview-card"/>
@@ -263,3 +267,43 @@
 <p>The positioner places the popup against a side of the trigger, aligned to its start, centre or end, then keeps it in the window. Collision avoidance flips it to the other side when it doesn't fit, and flips or shifts it along the side. <code>InlineStart</code>, <code>InlineEnd</code>, <code>Start</code> and <code>End</code> follow the layout direction. <code>SideOffsetBy</code> and <code>AlignOffsetBy</code> compute the offsets from the side and sizes, and <code>Sticky</code> keeps it in the window while its trigger scrolls out.</p>
 
 <p>The family reads as signals where it was placed: <code>Placement</code> (the side and alignment it landed on, the space available there, the arrow's offset, the transform origin, and whether the trigger is scrolled out of sight) and <code>AnchorBounds</code>. The positioner and popup hold <code>Open</code>, and <code>Instant</code> when it opens or closes without its transition (<kbd>Escape</kbd>, keyboard focus, the next tooltip of a group): a transition set on a node holding <code>Instant</code> jumps. The placing is <code>Anchoring.Place</code>, a function of the trigger's box, the popup's size and the window, which other popups can call.</p>
+
+<h2>Modal layers</h2>
+
+<p>A modal popup holds the window in up to three ways while it is open, and the framework does each: <code>TrapFocus</code> keeps <kbd>Tab</kbd> and <kbd>Shift</kbd>+<kbd>Tab</kbd> going round its stops; <code>HideOthers</code> shows assistive technology the popup and nothing else of the window; <code>BlockPointer</code> lets the pointer hover, press and scroll nothing outside it, and a wheel or trackpad scroll that reaches the end of a view inside it goes no further, so the page behind doesn't scroll. <code>node.Modal(() =&gt; mode)</code> makes any node such a layer. Layers stack, and each of the three belongs to the newest layer that asks for it: a menu opened from a dialog holds the pointer while the dialog keeps focus. A press the layer kept from what is under it still reaches the window's pointer handlers, its <code>BlockedBy</code> saying which layer stopped it, so a dialog knows a press landed on its own layer.</p>
+
+<h2>Dialogs</h2>
+
+<snippet name="dialog"/>
+
+<p>A dialog is a window over the window. Its parts are a <code>Trigger</code>; a <code>Portal</code>; a <code>Backdrop</code> and a <code>Viewport</code>, each over the whole window, the viewport there to centre or scroll the popup; the <code>Popup</code>; its <code>Title</code> and <code>Description</code>; and <code>Close</code> buttons. It is modal by default. Opening moves focus to its first <kbd>Tab</kbd> stop (<code>InitialFocus</code> chooses another) and keeps it there; the rest of the window is hidden from assistive technology and takes no pointer input. Closing gives focus back to the trigger, or to whatever held focus if code opened it (<code>FinalFocus</code> chooses another). It closes on <kbd>Escape</kbd>, a click on its backdrop or viewport, its trigger, or a <code>Close</code> part; <code>DisablePointerDismissal</code> keeps it open through clicks outside.</p>
+
+<p><code>Modal = PopupModal.TrapFocus</code> keeps focus in it and leaves the pointer free, closing it when the pointer is pressed outside; <code>PopupModal.None</code> makes a plain window, which also closes when focus leaves it. A dialog opened from inside another's popup is nested: it is drawn above that one, <kbd>Escape</kbd> and a press outside close only the one on top, and the one under it counts how many are open above it (<code>NestedOpen</code>, also held as the <code>Nested</code> and <code>NestedOpen</code> states). A nested dialog's backdrop isn't drawn unless <code>forceRender</code> says so, as one shade over the window is enough.</p>
+
+<h2>Alert dialogs</h2>
+
+<snippet name="alert-dialog"/>
+
+<p>An alert dialog asks for an answer before anything else: assistive technology announces it as an alert dialog, it is always modal, and only its buttons, <kbd>Escape</kbd> or code close it, never a press outside.</p>
+
+<h2>Drawers</h2>
+
+<snippet name="drawer"/>
+
+<p>A drawer is a dialog that slides in from an edge of the window and is swiped back out. <code>SwipeDirection</code> says which edge: down, for a sheet at the bottom, by default. The drawer moves its popup along its axis itself, as a transform: off its edge while it opens and closes, and under the pointer while it is swiped. A transition on <code>Transform</code> animates the slide. While it is swiped, its parts hold <code>Dragging</code> and <code>Instant</code>, so the popup follows the pointer at once.</p>
+
+<ul>
+<li><b>Swiping.</b> Let go, it closes if it was flicked toward its edge (0.5 px/ms or faster, unless the swipe turned back by 10 px) or moved past half its size; otherwise it springs back. Pulled the other way it resists, moving by the square root of the distance. <code>SwipeStrength</code> says how hard a closing flick was, from 0.1 to 1, to shorten the closing transition.</li>
+<li><b>Mouse and finger.</b> A mouse or pen swipes it from what takes no presses of its own: not a button, a field or text that selects, nor its <code>Content</code> part, where a drag selects text. A finger swipes from anywhere once it has moved 6 px mostly along the axis, and the press then clicks nothing.</li>
+<li><b>Signals.</b> <code>Progress</code> (0 off its edge to 1 open, for a backdrop that fades as it is swiped), <code>SwipeMovement</code>, <code>SnapOffset</code>, <code>Height</code> and <code>Swiping</code>.</li>
+<li><b>Pulling it open.</b> A <code>SwipeArea</code> part, a strip you place at the edge, opens the drawer under the pointer as it is dragged away from the edge, and keeps it open if let go past half the drawer's size or flicked.</li>
+<li><b>Nesting.</b> A drawer opened from a drawer tells it its height (<code>FrontmostHeight</code>) and when it is being swiped (<code>NestedSwiping</code>), so the one behind can step back. Only the drawer on top swipes.</li>
+</ul>
+
+<snippet name="drawer-snap"/>
+
+<p>Snap points let a drawer swiped up or down rest part open: each is a fraction of the window's height (1 or less) or pixels. It opens at the first, or at <code>DefaultSnapPoint</code>. A swipe ends at the nearest point to where it was let go, carried on by a flick, or closes it when closed is nearer; <code>SnapToSequentialPoints</code> moves it one point at a time however hard the flick. <code>OnSnapPointChange</code> is asked first and can refuse; <code>SnapTo</code> moves it from code.</p>
+
+<snippet name="drawer-provider"/>
+
+<p>A <code>DrawerProvider</code> above the app hears from the drawers built under it: whether one is open, how far (<code>Progress</code>), and whether it is being swiped. Its <code>Indent</code> part, the app, and <code>IndentBackground</code>, what shows round it, hold <code>Open</code>, and <code>Dragging</code> and <code>Instant</code> while a drawer is swiped, for the app to step back as the drawer opens.</p>

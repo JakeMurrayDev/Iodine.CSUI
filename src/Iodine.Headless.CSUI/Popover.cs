@@ -35,6 +35,14 @@ public sealed class Popover
     /// <summary>Called once it has finished opening or closing, its transitions done, with whether it opened.</summary>
     public Action<bool>? OnChangeComplete { get => _store.Completed; init => _store.Completed = value; }
 
+    /// <summary>
+    /// How it holds the window while pressed open: not at all (the default); <see cref="PopupModal.TrapFocus"/>, Tab
+    /// keeping to it and assistive technology finding only it; or <see cref="PopupModal.Modal"/>, the pointer reaching
+    /// nothing but it and its trigger (the views behind don't scroll, and a press elsewhere closes it), Tab keeping to
+    /// it too once it has a <see cref="Close"/> part to leave by. Opened by hover it is never modal.
+    /// </summary>
+    public PopupModal Modal { get => _store.Modality; init => _store.Modality = value; }
+
     /// <summary>Whether it is open. Read as a signal.</summary>
     public bool Open => _store.Open;
 
@@ -117,7 +125,7 @@ public sealed class Popover
     /// <summary>Make <paramref name="node"/> a button that closes the popover.</summary>
     public Node Close(Node node, Func<bool>? disabled = null)
     {
-        node.OnClick(e => _store.ClosePress(in e));
+        _store.Close(node);
         return ButtonBehavior.Apply(node, disabled, focusableWhenDisabled: false, inComposite: false);
     }
 

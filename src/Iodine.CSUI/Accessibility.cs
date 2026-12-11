@@ -10,6 +10,8 @@ public enum Role : byte
     /// <summary>A box with nothing to say: left out, its children taken into its parent.</summary>
     Generic,
     Window, Group, Region, Dialog, Alert, Status, Toolbar, Separator, Tooltip,
+    /// <summary>A dialog that asks the user to confirm or answer something before going on: delete, discard, sign out.</summary>
+    AlertDialog,
     Button, Link, CheckBox, Switch, RadioButton, MenuItem, Tab,
     Label, Heading, Image,
     TextField, TextArea, Slider, ProgressBar,
@@ -44,6 +46,8 @@ public enum AccessStates : ushort
     Horizontal = 8192,
     /// <summary>Laid out down: a separator, slider, tab list or toolbar that says so.</summary>
     Vertical = 16384,
+    /// <summary>A dialog that holds its window: nothing outside it can be reached while it shows.</summary>
+    Modal = 32768,
 }
 
 /// <summary>What an assistive technology (or a test) can ask a node to do.</summary>
@@ -67,6 +71,7 @@ internal sealed class AccessInfo
     public AccessRange? Range;
     public LiveRegion Live;
     public bool Hidden;
+    public bool Modal;
     public sbyte Orientation = -1;  // -1 not said, 0 horizontal, 1 vertical
     public List<(AccessAction Action, Action<string?> Run)>? Handlers;
 }
@@ -315,6 +320,14 @@ public static partial class NodeExtensions
         return node;
     }
 
+    /// <summary>
+    /// Whether the node, a dialog, holds its window while <paramref name="isModal"/> says so (a signal read): assistive
+    /// technology tells its user that nothing outside it can be reached. What the window does about it is the
+    /// dialog's <see cref="ModalLayers.Modal"/> layer.
+    /// </summary>
+    public static Node AccessibilityModal(this Node node, Func<bool> isModal) =>
+        node.Bind(isModal, static (n, v) => n.Store.AccessRef(n).Modal = v);
+
     /// <summary>Leave the node and everything in it out of the accessibility tree (decoration, a duplicate).</summary>
     public static Node AccessibilityHidden(this Node node, bool hidden = true)
     {
@@ -419,6 +432,7 @@ public sealed class AccessNode
         if (Description != null) sb.Append(" description=\"").Append(Description).Append('"');
         for (var s = AccessStates.Focusable; s <= AccessStates.Busy; s = (AccessStates)((int)s << 1))
             if ((States & s) != 0) sb.Append(' ').Append(StateName(s));
+        if ((States & AccessStates.Modal) != 0) sb.Append(" modal");
         if (Live != LiveRegion.Off) sb.Append(" live=").Append(Live == LiveRegion.Polite ? "polite" : "assertive");
     }
 
@@ -581,7 +595,10 @@ public sealed partial class SignalWindow
             _access = new AccessRecords(_store, _root);
         }
         var access = _access;
-        if (full || access.Pass == 0) access.Update(Focused);
+        // A modal layer that hides the rest came on or went off: the tree is walked afresh, as only it shows now.
+        int hide = _store.HasModals ? _store.ModalLayer(_root.Id, ModalMode.HideOthers, out _) : 0;
+        int hideGen = hide == 0 ? 0 : _store.Tree.Generation(hide);
+        if (full || access.Pass == 0 || hide != access.Hide || hideGen != access.HideGen) access.Update(Focused, hide, hideGen);
         else if (_store.Tree.HasChanges(_root.Id) || _store.Tree.HasMoves(_root.Id)) access.Refresh(Focused);
         else return access;
         if (access.Heard is { Count: > 0 } heard)
@@ -749,10 +766,26 @@ internal sealed class AccessRecords(UiStore store, Node root)
 
     // ---------------------------------------------------------------- a full update
 
-    /// <summary>Walk every node, as a fresh tree would, comparing each with its record.</summary>
-    internal void Update(Node focused)
+    /// <summary>The modal layer that hides the rest of the window (its id and generation), or 0: the tree shows only it.</summary>
+    internal int Hide, HideGen;
+    int[] _hidePath = new int[16];   // the layer and the nodes that hold it, up to the window's root
+    int _hideDepth;
+
+    /// <summary>
+    /// Walk every node, as a fresh tree would, comparing each with its record. With <paramref name="hide"/> a modal
+    /// layer, a node that holds it shows only the child on the way to it.
+    /// </summary>
+    internal void Update(Node focused, int hide = 0, int hideGen = 0)
     {
         var tree = store.Tree;
+        Hide = hide;
+        HideGen = hideGen;
+        _hideDepth = 0;
+        for (int n = hide; n != 0; n = tree.Parent(n))
+        {
+            if (_hideDepth == _hidePath.Length) Array.Resize(ref _hidePath, _hideDepth * 2);
+            _hidePath[_hideDepth++] = n;
+        }
         Pass++;
         _full = true;
         (Kids, _oldKids) = (_oldKids, Kids);
@@ -1097,8 +1130,11 @@ internal sealed class AccessRecords(UiStore store, Node root)
         var shift = store.ScrollShift(id);
         // Inside a node named by its content (a list item, a cell), plain text is already its name, so no node of its own.
         bool textIsName = SignalWindow.NamedByContent(Records[rec].Role);
+        // Above a modal layer that hides the rest, only the way down to it is kept.
+        bool narrow = Hide != 0 && id != Hide && OnHidePath(id);
         for (int c = tree.FirstChild(id); c != 0; c = tree.NextSibling(c))
         {
+            if (narrow && !OnHidePath(c)) continue;
             if (tree.StyleOf(c).Hidden) continue;
             var info = store.AccessOf(c);
             if (info is { Hidden: true }) continue;
@@ -1124,6 +1160,14 @@ internal sealed class AccessRecords(UiStore store, Node root)
             if (_kidCount == Kids.Length) Array.Resize(ref Kids, Math.Max(64, Kids.Length * 2));
             Kids[_kidCount++] = node;
         }
+    }
+
+    // Whether the node is the hiding layer or holds it: a few nodes, so a scan.
+    bool OnHidePath(int id)
+    {
+        for (int i = 0; i < _hideDepth; i++)
+            if (_hidePath[i] == id) return true;
+        return false;
     }
 
     /// <summary>The node's record, gathered into <paramref name="parent"/>'s children: the one it had, or a new one, stamped as changed.</summary>
@@ -1243,6 +1287,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
                 if (named.Length > 0) name = named;
             }
             if (info.Orientation >= 0) states |= info.Orientation == 0 ? AccessStates.Horizontal : AccessStates.Vertical;
+            if (info.Modal) states |= AccessStates.Modal;
             description = info.Description;
             if (store.AnyLabels && store.DescribedByOf(id) is { IsAlive: true } describer)
             {

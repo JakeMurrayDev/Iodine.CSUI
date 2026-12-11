@@ -1,0 +1,116 @@
+namespace Iodine.CSUI;
+
+/// <summary>
+/// What a modal layer (<see cref="ModalLayers.Modal"/>) holds of its window while it is on. Each part is held by the
+/// newest layer to come on with it: a dialog opened from a dialog holds what it asks for, and its parent the rest.
+/// </summary>
+[Flags]
+public enum ModalMode : byte
+{
+    /// <summary>Not modal: the window works as it would without the layer.</summary>
+    None = 0,
+    /// <summary>Tab and Shift+Tab move among the layer's Tab stops only, wrapping at either end; with none, they do nothing.</summary>
+    TrapFocus = 1,
+    /// <summary>Assistive technology finds nothing in the window but the layer and the boxes that hold it.</summary>
+    HideOthers = 2,
+    /// <summary>
+    /// The pointer reaches nothing outside the layer, as if a sheet lay over the rest of the window: a press, hover or
+    /// the wheel there finds no node (window pointer handlers still hear a press, with no target), and the wheel in the
+    /// layer moves nothing outside it.
+    /// </summary>
+    BlockPointer = 4,
+    /// <summary>All three: a modal dialog.</summary>
+    Modal = TrapFocus | HideOthers | BlockPointer,
+}
+
+/// <summary>Layers that hold their window while they show: dialogs, sheets, modal menus.</summary>
+public static class ModalLayers
+{
+    /// <summary>
+    /// Make <paramref name="node"/> and what it holds a modal layer while <paramref name="mode"/> says so (a signal
+    /// read): focus kept in it, the rest of the window hidden from assistive technology, the pointer kept from the rest,
+    /// or any of these. <paramref name="reachable"/> names a node outside it that the pointer still reaches, such as
+    /// the button that opened a modal menu, pressed again to close it. A layer coming on is newer than any on already;
+    /// one that is freed is off.
+    /// </summary>
+    public static Node Modal(this Node node, Func<ModalMode> mode, Func<Node>? reachable = null)
+    {
+        node.Store.Check(node);
+        if (reachable is null) node.Bind(mode, static (n, m) => n.Store.SetModal(n, m, default));
+        else node.Bind(() => (mode(), reachable()), static (n, v) => n.Store.SetModal(n, v.Item1, v.Item2));
+        return node;
+    }
+}
+
+internal sealed partial class UiStore
+{
+    struct ModalEntry
+    {
+        public int Id, Gen;
+        public ModalMode Mode;
+        public Node Reach;
+    }
+
+    // The layers on, oldest first. A handful at most, so a list scanned from the end is the cheapest stack.
+    ModalEntry[] _modals = [];
+    int _modalCount;
+
+    internal bool HasModals => _modalCount != 0;
+
+    /// <summary>Put a layer on (newest, or as it was if it is on already with another mode), or take it off.</summary>
+    internal void SetModal(Node node, ModalMode mode, Node reach)
+    {
+        int at = -1, kept = 0;
+        for (int i = 0; i < _modalCount; i++)
+        {
+            var e = _modals[i];
+            if (!Tree.IsLive(e.Id, e.Gen)) continue;   // freed: off
+            if (e.Id == node.Id && e.Gen == node.Gen) at = kept;
+            _modals[kept++] = e;
+        }
+        Array.Clear(_modals, kept, _modalCount - kept);
+        _modalCount = kept;
+        if (at >= 0 && mode == ModalMode.None)
+        {
+            Array.Copy(_modals, at + 1, _modals, at, _modalCount - at - 1);
+            _modals[--_modalCount] = default;
+        }
+        else if (at >= 0)
+        {
+            _modals[at].Mode = mode;
+            _modals[at].Reach = reach;
+        }
+        else if (mode != ModalMode.None)
+        {
+            if (_modalCount == _modals.Length) Array.Resize(ref _modals, Math.Max(4, _modalCount * 2));
+            _modals[_modalCount++] = new ModalEntry { Id = node.Id, Gen = node.Gen, Mode = mode, Reach = reach };
+        }
+        else return;
+        foreach (var window in _windows.Values) window.ModalChanged();
+    }
+
+    /// <summary>
+    /// The newest layer on in the window rooted at <paramref name="root"/> that holds <paramref name="part"/>: its
+    /// node's id, or 0 for none, and the node outside it the pointer still reaches.
+    /// </summary>
+    internal int ModalLayer(int root, ModalMode part, out Node reach)
+    {
+        for (int i = _modalCount - 1; i >= 0; i--)
+        {
+            ref readonly var e = ref _modals[i];
+            if ((e.Mode & part) == 0 || !Tree.IsLive(e.Id, e.Gen) || Tree.StyleOf(e.Id).Hidden || RootOf(e.Id) != root) continue;
+            reach = e.Reach;
+            return e.Id;
+        }
+        reach = default;
+        return 0;
+    }
+
+    /// <summary>Whether <paramref name="id"/> is <paramref name="layer"/> or inside it.</summary>
+    internal bool Within(int id, int layer)
+    {
+        for (int n = id; n != 0; n = Tree.Parent(n))
+            if (n == layer) return true;
+        return false;
+    }
+}

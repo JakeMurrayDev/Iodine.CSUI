@@ -58,8 +58,25 @@ public record struct PositionerOptions()
     public int Layer { get; init; } = 1000;
 }
 
+/// <summary>How a dialog or popover holds its window while it is open.</summary>
+public enum PopupModal : byte
+{
+    /// <summary>Not at all: the rest of the window works as usual, and focus moving out of a dialog closes it.</summary>
+    None,
+    /// <summary>
+    /// Tab keeps to it and assistive technology finds only it, but the pointer still reaches the rest of the window: a
+    /// press there closes it.
+    /// </summary>
+    TrapFocus,
+    /// <summary>
+    /// Tab keeps to it, assistive technology finds only it, and the pointer reaches nothing else: the views behind
+    /// don't scroll, and a press outside it lands on its backdrop.
+    /// </summary>
+    Modal,
+}
+
 // Which family a popup store serves: what opens it, what closes it and what it does with focus differ.
-internal enum PopupKind : byte { Tooltip, Popover, PreviewCard }
+internal enum PopupKind : byte { Tooltip, Popover, PreviewCard, Dialog }
 
 // One trigger of a popup: its node and what it was given.
 internal sealed class PopupTrigger(Node node)
@@ -102,7 +119,16 @@ internal sealed class PopupStore
     readonly List<PopupTrigger> _triggers = new();
     readonly Ticker _openTimer, _closeTimer, _intentTimer, _stickTimer;
     bool _focusWanted;   // a press opened it: focus moves in once the popup is laid out
-    Node _positioner, _arrow, _title, _description;
+    Node _positioner, _arrow, _title, _description, _host, _backdrop, _viewport;
+    Node _focusBefore;   // what held focus as it opened: a dialog opened from code gives focus back to it
+
+    // Dialogs opened from dialogs: the one this was built inside, and how deep the open ones under this one go.
+    static readonly Context<PopupStore?> ParentDialog = new(null);
+    PopupStore? _parent, _nestedFrom;
+    readonly Signal<int> _nested = Signal(0);
+    readonly Signal<int> _closeParts = Signal(0);   // close parts in the popup: a modal popover traps focus with one
+    readonly Signal<bool> _swiping = Signal(false); // a drawer being swiped: its parts follow the pointer, transitions off
+    bool _childDown;     // a dialog under this one heard the press first: it is that one's
 
     // Input as last heard: what the pointer is over, where it was, and what is pending.
     PopupTrigger? _hovered, _seen, _pending, _focused, _focusBlock;
@@ -136,11 +162,23 @@ internal sealed class PopupStore
     public TooltipGroup? Group;
     /// <summary>The pointer may cross from trigger to popup and stay on it (tooltip: unless told not to).</summary>
     public bool Hoverable = true;
+    /// <summary>How it holds the window while open (dialog, popover).</summary>
+    public PopupModal Modality;
+    /// <summary>A press outside closes it (dialog).</summary>
+    public bool PointerDismissal = true;
+    /// <summary>An alert dialog: only Escape, a close part, its trigger or code close it.</summary>
+    public bool Alert;
+    /// <summary>Where focus goes as it opens, given how it was opened (null: from code); default leaves focus where it is.</summary>
+    public Func<PointerKind?, Node>? InitialFocusTo;
+    /// <summary>Where focus goes as it closes, given how it was closed (null: from code); default leaves focus where it is.</summary>
+    public Func<PointerKind?, Node>? FinalFocusTo;
+    /// <summary>Draw order among overlays (dialog).</summary>
+    public int Layer = 1000;
 
     Side DefaultSide => _kind == PopupKind.Tooltip ? Side.Top : Side.Bottom;
     bool RestDelay => _kind != PopupKind.PreviewCard;                  // the hover delay is a rest time
-    bool FocusOpens => _kind != PopupKind.Popover;                     // keyboard focus on a trigger opens it
-    bool ManagesFocus => _kind == PopupKind.Popover;                   // focus moves in, back, and leaving closes
+    bool FocusOpens => _kind is PopupKind.Tooltip or PopupKind.PreviewCard;   // keyboard focus on a trigger opens it
+    bool ManagesFocus => _kind is PopupKind.Popover or PopupKind.Dialog;      // focus moves in, back, and leaving closes
     bool Intentional => _kind == PopupKind.Popover;                    // a mouse closes it by clicking outside, not pressing
 
     // ------------------------------------------------------------------ state
@@ -161,6 +199,22 @@ internal sealed class PopupStore
     {
         get { using (UntrackScope()) return Open; }
     }
+
+    /// <summary>Whether it is open, read without subscribing.</summary>
+    public bool IsOpenNow => OpenNow;
+
+    /// <summary>A drawer is being swiped: its parts hold Dragging and Instant. Read as a signal.</summary>
+    public bool Swiping
+    {
+        get => _swiping.Value;
+        set => _swiping.Value = value;
+    }
+
+    /// <summary>The popup part, while it is built.</summary>
+    public Node PopupNode => _popupNode.Peek();
+
+    /// <summary>Called once it has finished opening or closing, before <see cref="Completed"/>: for the family's own state.</summary>
+    public Action<bool>? Settled;
 
     public TransitionStatus Status => _presence.Status;
     public bool Mounted => _presence.Mounted;
@@ -188,7 +242,7 @@ internal sealed class PopupStore
     /// <summary>Whether it is open on <paramref name="t"/>. Read as a signal.</summary>
     public bool OpenOn(PopupTrigger t) => Open && ActiveEntry() == t;
 
-    NodeStates PartStates() => (Open ? NodeStates.Open : 0) | (_instant.Value != PopupInstant.None ? NodeStates.Instant : 0);
+    NodeStates PartStates() => (Open ? NodeStates.Open : 0) | (_instant.Value != PopupInstant.None || _swiping.Value ? NodeStates.Instant : 0);
 
     // ------------------------------------------------------------------ changes
 
@@ -230,7 +284,11 @@ internal sealed class PopupStore
             if (open)
             {
                 _active.Value = to;
-                if (!was) _openMethod = d.Pointer;
+                if (!was)
+                {
+                    _openMethod = d.Pointer;
+                    _focusBefore = _host.IsAlive ? _host.FocusedInWindow() : default;
+                }
             }
             _instant.Value = fromGroup ? PopupInstant.Delay : NextInstant(open, in d);
             _reason.Value = d.Reason;
@@ -250,7 +308,7 @@ internal sealed class PopupStore
         }
         else if (was)
         {
-            ReturnFocus(openedBy, d.Reason);
+            ReturnFocus(openedBy, in d);
             Group?.Closed(this);
         }
     }
@@ -259,6 +317,7 @@ internal sealed class PopupStore
     {
         PopupInstant now;
         using (UntrackScope()) now = _instant.Value;
+        if (_kind == PopupKind.Dialog) return PopupInstant.None;   // a dialog's transitions always play
         if (_kind == PopupKind.Popover)
             return d.Reason switch
             {
@@ -314,6 +373,7 @@ internal sealed class PopupStore
             _active.Value = null;
             _anchor.Value = default;
         }
+        Settled?.Invoke(opened);
         Completed?.Invoke(opened);
     }
 
@@ -528,6 +588,11 @@ internal sealed class PopupStore
             TriggerPress(t);
             return;   // a press on a trigger is never outside
         }
+        if (_kind == PopupKind.Dialog)
+        {
+            DialogDown(in e);
+            return;
+        }
         if (!OpenNow) return;
         if (_positioner.IsAlive && _positioner.Contains(e.Target)) return;
         if (Intentional && e.Pointer != PointerKind.Touch)
@@ -543,8 +608,35 @@ internal sealed class PopupStore
         if (!_outsideDown) return;
         _outsideDown = false;
         if (!OpenNow || e.Button != MouseButton.Left || TriggerAround(e.Target) is not null) return;
-        if (_positioner.IsAlive && _positioner.Contains(e.Target)) return;
+        if (_kind == PopupKind.Dialog ? !DismissedBy(in e) : _positioner.IsAlive && _positioner.Contains(e.Target)) return;
         Request(false, new ChangeDetails(ChangeReason.OutsidePress, e.Pointer, e.Modifiers));
+    }
+
+    // A dialog hears a press after the dialogs opened from it (their handlers are newer): while one is open, the press is
+    // that one's, and only the dialog on top closes. A trap-focus dialog, and any on touch, closes as the press goes down;
+    // the others on the click, so a press that began while it was closed (the one that opened it) never closes it.
+    void DialogDown(in WindowPointerEvent e)
+    {
+        bool under = _childDown;
+        _childDown = false;
+        if (!OpenNow) return;
+        if (_parent is { } parent) parent._childDown = true;
+        if (under || e.Button != MouseButton.Left || !DismissedBy(in e)) return;
+        if (Modality == PopupModal.TrapFocus || e.Pointer == PointerKind.Touch)
+            Request(false, new ChangeDetails(ChangeReason.OutsidePress, e.Pointer, e.Modifiers));
+        else _outsideDown = true;
+    }
+
+    // Whether a press closes the dialog: one outside its popup, or for a modal dialog one on its own backdrop only: the
+    // sheet its layer lays over the window, its backdrop part, or a box that holds the popup (its viewport).
+    bool DismissedBy(in WindowPointerEvent e)
+    {
+        if (!PointerDismissal || Alert) return false;
+        var popup = _popupNode.Peek();
+        if (popup.IsAlive && popup.Contains(e.Target)) return false;
+        if (Modality != PopupModal.Modal) return true;
+        if (!e.Target.IsAlive) return e.BlockedBy == _host;
+        return _backdrop.IsAlive && _backdrop.Contains(e.Target) || _host.Contains(e.Target) && popup.IsAlive && e.Target.Contains(popup);
     }
 
     // A tooltip closes when its trigger is pressed, and a press before it opens cancels the open.
@@ -619,33 +711,51 @@ internal sealed class PopupStore
     void FocusOut(Node to)
     {
         if (!to.IsAlive || !OpenNow || HoverOpened) return;
-        if (_positioner.IsAlive && _positioner.Contains(to)) return;
+        if (_kind == PopupKind.Dialog && (Modality != PopupModal.None || Alert)) return;   // focus can't leave, or may
+        if (Surface.IsAlive && Surface.Contains(to)) return;
         if (TriggerAround(to) is { } t && (t == ActiveNow || !to.IsFocusVisible())) return;
         Request(false, new ChangeDetails(ChangeReason.FocusOut));
     }
+
+    // What holds the popup and its parts: the positioner, or a dialog's portal.
+    Node Surface => _kind == PopupKind.Dialog ? _host : _positioner;
 
     // Returns false when the popup isn't in a window and showing yet, to try again once it has been laid out.
     bool InitialFocus()
     {
         var popup = _popupNode.Peek();
         if (!OpenNow) return true;
-        if (!popup.IsInWindow() || _positioner.IsAlive && _positioner.Style.Hidden) return false;
+        if (!popup.IsInWindow() || Surface.IsAlive && Surface.Style.Hidden) return false;
         var focused = popup.FocusedInWindow();
         if (focused.IsAlive && popup.Contains(focused)) return true;
+        if (InitialFocusTo is { } pick)
+        {
+            var to = pick(_openMethod);
+            if (to.IsAlive) to.Focus();
+            return true;
+        }
         if (_openMethod == PointerKind.Touch || !popup.FocusFirst()) popup.Focus();
         return true;
     }
 
-    // Closing a popover that took focus gives it back to its trigger, unless focus has gone somewhere else already.
-    void ReturnFocus(ChangeReason openedBy, ChangeReason closedBy)
+    // Closing a popup that took focus gives it back: to its trigger, or (a dialog opened from code) to what held it before,
+    // unless focus has gone somewhere else already.
+    void ReturnFocus(ChangeReason openedBy, in ChangeDetails closed)
     {
         _focusWanted = false;
-        if (!ManagesFocus || openedBy == ChangeReason.TriggerHover || closedBy is ChangeReason.FocusOut or ChangeReason.TriggerHover) return;
-        var trigger = ActiveNow?.Node ?? default;
-        if (!trigger.IsAlive) return;
-        var focused = trigger.FocusedInWindow();
-        if (focused.IsAlive && focused != trigger && !(_positioner.IsAlive && _positioner.Contains(focused))) return;
-        trigger.Focus();
+        if (!ManagesFocus || openedBy == ChangeReason.TriggerHover || closed.Reason is ChangeReason.FocusOut or ChangeReason.TriggerHover) return;
+        Node to;
+        if (FinalFocusTo is { } pick) to = pick(closed.Pointer);
+        else
+        {
+            to = ActiveNow?.Node ?? default;
+            if (!to.IsAlive && _kind == PopupKind.Dialog) to = _focusBefore;
+        }
+        _focusBefore = default;
+        if (!to.IsAlive) return;
+        var focused = to.FocusedInWindow();
+        if (focused.IsAlive && focused != to && !(Surface.IsAlive && Surface.Contains(focused))) return;
+        to.Focus();
     }
 
     // ------------------------------------------------------------------ the safe polygon (floating-ui's safePolygon)
@@ -811,12 +921,66 @@ internal sealed class PopupStore
     public Node Portal(Func<Node> build, bool keepMounted)
     {
         var host = Div().Fixed();
+        _host = host;
         host.OnWindowPointer(Pointer).OnWindowKeyDown(Key).OnWindowFocus(Focus);
         if (Disabled is not null) Effect(FollowDisabled);   // made here, once the init properties are set
+        if (_kind == PopupKind.Dialog)
+        {
+            // Built inside another dialog's popup: that one is its parent, and counts it while it is open.
+            _parent = ParentDialog.Value;
+            if (_parent is { } parent) Effect(() => parent.NestedOpened(this, Open ? 1 + _nested.Value : 0));
+            // One overlay holds backdrop, viewport and popup, drawn in that order above the window; the pointer passes
+            // through all of it as it closes.
+            host.Overlay(Layer, snapToWindow: false);
+            host.Hidden(() => !_presence.Mounted);
+            host.PointerPassThrough(() => !Open);
+            var content = build;
+            build = () => Provide(ParentDialog, this, content);
+        }
+        if (Modality != PopupModal.None) host.Modal(LayerMode, _kind == PopupKind.Popover ? () => ActiveTrigger : null);
         if (keepMounted) host.Child(build());
         else host.Show(() => _presence.Mounted, build);
         return host;
     }
+
+    // What its modal layer holds now: nothing while closed. A modal popover holds focus only with a close part to leave
+    // by, and nothing while opened by hover; its trigger stays in the pointer's reach, to be pressed again.
+    ModalMode LayerMode()
+    {
+        if (!Open) return ModalMode.None;
+        if (_kind == PopupKind.Popover && _reason.Value == ChangeReason.TriggerHover) return ModalMode.None;
+        return Modality switch
+        {
+            PopupModal.Modal when _kind == PopupKind.Popover =>
+                ModalMode.BlockPointer | (_closeParts.Value > 0 ? ModalMode.TrapFocus | ModalMode.HideOthers : ModalMode.None),
+            PopupModal.Modal => ModalMode.Modal,
+            PopupModal.TrapFocus => ModalMode.TrapFocus | ModalMode.HideOthers,
+            _ => ModalMode.None,
+        };
+    }
+
+    // A dialog opened from this one opened (to depth, counting those open under it) or closed (0).
+    void NestedOpened(PopupStore child, int depth)
+    {
+        if (depth > 0)
+        {
+            _nestedFrom = child;
+            _nested.Value = depth;
+        }
+        else if (_nestedFrom == child)
+        {
+            _nestedFrom = null;
+            _nested.Value = 0;
+        }
+    }
+
+    /// <summary>Whether it was built inside another dialog's popup.</summary>
+    public bool Nested => _parent is not null;
+
+    /// <summary>How many dialogs are open under it, one opened from the next. Read as a signal.</summary>
+    public int NestedOpen => _nested.Value;
+
+    NodeStates NestStates() => (_parent is not null ? NodeStates.Nested : 0) | (_nested.Value > 0 ? NodeStates.NestedOpen : 0);
 
     public Node Positioner(Node node, PositionerOptions? options)
     {
@@ -878,6 +1042,13 @@ internal sealed class PopupStore
         node.State(NodeStates.Open | NodeStates.Instant, PartStates);
         if (_title.IsAlive) node.LabelledBy(_title);
         if (_description.IsAlive) node.DescribedBy(_description);
+        if (_kind == PopupKind.Dialog)
+        {
+            node.State(NodeStates.Nested | NodeStates.NestedOpen | NodeStates.Dragging,
+                () => NestStates() | (_swiping.Value ? NodeStates.Dragging : 0));
+            node.AccessibilityModal(() => Modality != PopupModal.None && Open);
+            using (UntrackScope()) if (Open) _focusWanted = true;   // built open: focus moves in once it is laid out
+        }
         if (ManagesFocus)
             node.Bind(() => node.BoundsIn(node), (_, _) =>
             {
@@ -902,19 +1073,47 @@ internal sealed class PopupStore
         return node;
     }
 
-    /// <summary>A surface under the popup (shown while it is), the pointer passing through it when <paramref name="passThrough"/> says so.</summary>
-    public Node Backdrop(Node node, Func<bool> passThrough)
+    /// <summary>
+    /// A surface under the popup (shown while it is), the pointer passing through it when <paramref name="passThrough"/>
+    /// says so. A nested dialog's is left out unless <paramref name="always"/>: the one under it already covers the window.
+    /// </summary>
+    public Node Backdrop(Node node, Func<bool>? passThrough, bool always = false)
     {
-        node.Fixed().Left(0).Top(0).Right(0).Bottom(0).Overlay(999);
-        node.Hidden(() => !_presence.Mounted);
-        node.PointerPassThrough(passThrough);
-        node.State(NodeStates.Open | NodeStates.Starting | NodeStates.Ending, () =>
-            (Open ? NodeStates.Open : 0) | _presence.Status switch
-            {
-                TransitionStatus.Starting => NodeStates.Starting,
-                TransitionStatus.Ending => NodeStates.Ending,
-                _ => NodeStates.None,
-            });
+        _backdrop = node;
+        node.Fixed().Left(0).Top(0).Right(0).Bottom(0);
+        if (_kind == PopupKind.Dialog) node.Hidden(() => !_presence.Mounted || _parent is not null && !always);
+        else node.Overlay(999).Hidden(() => !_presence.Mounted);
+        if (passThrough is not null) node.PointerPassThrough(passThrough);
+        node.State(CoverMask, CoverStates);
+        return node;
+    }
+
+    /// <summary>A box over the whole window that holds a dialog's popup: to place it, and to scroll it when it is taller than the window.</summary>
+    public Node Viewport(Node node)
+    {
+        _viewport = node;
+        node.Fixed().Left(0).Top(0).Right(0).Bottom(0);
+        node.State(CoverMask, CoverStates);
+        return node;
+    }
+
+    const NodeStates CoverMask = NodeStates.Open | NodeStates.Starting | NodeStates.Ending | NodeStates.Nested
+        | NodeStates.NestedOpen | NodeStates.Dragging | NodeStates.Instant;
+
+    NodeStates CoverStates() => (Open ? NodeStates.Open : 0) | NestStates()
+        | (_swiping.Value ? NodeStates.Dragging | NodeStates.Instant : 0) | _presence.Status switch
+    {
+        TransitionStatus.Starting => NodeStates.Starting,
+        TransitionStatus.Ending => NodeStates.Ending,
+        _ => NodeStates.None,
+    };
+
+    /// <summary>A close part: counted while it is in the popup (a modal popover traps focus only with one).</summary>
+    public Node Close(Node node)
+    {
+        node.OnClick(e => ClosePress(in e));
+        using (UntrackScope()) _closeParts.Value++;
+        OnCleanup(() => _closeParts.Value--);
         return node;
     }
 

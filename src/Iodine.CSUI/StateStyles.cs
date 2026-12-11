@@ -71,6 +71,10 @@ public enum NodeStates : uint
     /// its end instead of moving there.
     /// </summary>
     Instant = 1 << 23,
+    /// <summary>It is inside another of its kind: a dialog opened from a dialog, a drawer from a drawer.</summary>
+    Nested = 1 << 24,
+    /// <summary>Another of its kind opened from it is open: a dialog under a dialog opened from it.</summary>
+    NestedOpen = 1 << 25,
 
     /// <summary>The node is disabled: it and what it holds take no pointer, key or focus events.</summary>
     Disabled = 1u << 31,
@@ -199,7 +203,7 @@ internal sealed partial class UiStore
     }
 
     /// <summary>The component states: what a control holds or shows, set by the control rather than the window.</summary>
-    internal const NodeStates ComponentStates = (NodeStates)0x00FF_FFC0;
+    internal const NodeStates ComponentStates = (NodeStates)0x03FF_FFC0;
 
     /// <summary>The component states an assistive technology reports, read from here into the accessibility tree.</summary>
     internal const NodeStates AccessibleStates = NodeStates.ReadOnly | NodeStates.Required | NodeStates.Invalid;
@@ -424,7 +428,7 @@ public static partial class NodeExtensions
     {
         if (states == NodeStates.None || (states & ~UiStore.ComponentStates) != 0)
             throw new ArgumentException(
-                $"Only component states ({NodeStates.Highlighted} to {NodeStates.Scrolling}) can be set on a node; the window sets the others.",
+                $"Only component states ({NodeStates.Highlighted} to {NodeStates.NestedOpen}) can be set on a node; the window sets the others.",
                 nameof(states));
     }
 
