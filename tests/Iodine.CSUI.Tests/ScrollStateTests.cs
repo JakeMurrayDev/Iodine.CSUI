@@ -104,4 +104,29 @@ public class ScrollStateTests
         w.Wheel(list, 20);
         Assert.True(w.Window.Scene.QuadCount > quads);
     });
+
+    [Fact]
+    public void A_view_scrolled_now_and_then_allocates_nothing_for_its_bars_once_warm() => TestWindow.Run(() =>
+    {
+        Node list = default;
+        var shown = Signal(true);
+        using var w = new TestWindow(() => Div().SizeFull().Child(list = List(out _).Hidden(() => !shown.Value)));
+        w.Draw();
+        // Each time it shows it is scrolled, as a list that opens on its chosen row is, and its bars show; hidden,
+        // its bars are dropped. Their record is reused.
+        Action<int> step = i =>
+        {
+            shown.Value = true;
+            w.Draw();
+            list.ScrollOffset = new Point(0, (i & 1) == 0 ? 40 : 0);
+            w.Advance(TimeSpan.FromMilliseconds(100));
+            shown.Value = false;
+            w.Draw();
+        };
+        for (int i = 0; i < 20; i++) step(i);
+        long a0 = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 20; i < 40; i++) step(i);
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - a0;
+        Assert.True(bytes == 0, $"{bytes} bytes over 20 scrolls");
+    });
 }

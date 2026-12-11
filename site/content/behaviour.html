@@ -31,10 +31,11 @@
     <tr><td><code>OpensOnFocus</code>, <code>FocusOpenWaits</code>, <code>TakesFocus</code>, <code>InitialFocusTo</code>, <code>FinalFocusTo</code>, <code>FocusReturn</code>, <code>FocusBackToPrevious</code>, <code>FocusOutAlwaysCloses</code></td><td>Whether keyboard focus on a trigger opens it; whether it moves focus in, where, which closings give it back and to what.</td></tr>
     <tr><td><code>ClosesOnClickOutside</code>, <code>PointerDismissal</code>, <code>Alert</code>, <code>Instants</code></td><td>A press outside or a click; whether the pointer can close it at all; which openings and closings skip their transition.</td></tr>
     <tr><td><code>Modality</code>, <code>ModalLayer</code>, <code>Reach</code></td><td>How it holds the window while open, and what stays in the pointer's reach.</td></tr>
+    <tr><td><code>Placing</code></td><td>A function that places the positioner itself when it gives a placement, as a select's list is laid over its trigger; null leaves it to the options above.</td></tr>
   </tbody>
 </table>
 
-<p>With <code>Anchored</code> off it opens over the whole window, as a dialog does. Its portal is an overlay holding its <code>Backdrop</code>, a <code>Viewport</code> and the surface, in that order. One built inside another's surface is nested in it. With <code>Modality</code> it keeps focus in it, hides the rest of the window from assistive technology and keeps the pointer off the rest (see <a href="components.html#modal-layers">modal layers</a>). <code>PopupGroup</code> shows the popups given it one after another without waiting, as tooltips do.</p>
+<p>With <code>Anchored</code> off it opens over the whole window, as a dialog does. Its portal is an overlay holding its <code>Backdrop</code>, a <code>Viewport</code> and the surface, in that order. One built inside another's surface is nested in it. With <code>Modality</code> it keeps focus in it, hides the rest of the window from assistive technology and keeps the pointer off the rest (see <a href="components.html#modal-layers">modal layers</a>). <code>KeepMounted()</code> builds the portal's content before it first opens and keeps it, hidden while closed, and <code>OpenMethod</code> says what opened it: the mouse, a touch or the keyboard. <code>PopupGroup</code> shows the popups given it one after another without waiting, as tooltips do.</p>
 
 <h2>Change details</h2>
 

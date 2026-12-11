@@ -688,6 +688,54 @@ tabs.<span class="f">Panel</span>(root, <span class="s">"activity"</span>, () =&
     sub.<span class="f">Viewport</span>(<span class="f">Div</span>()))));                                       <span class="c">// no portal: the panels show here</span></code></pre></div>
 
 <p>A navigation menu made with <code>Parent</code> is nested in a panel of another. Its root is a plain container rather than a landmark, its triggers open on the pointer, a click, <kbd>Enter</kbd> or <kbd>Space</kbd> (no arrow), and the arrows along its list go on past its ends. Without a portal of its own, as above, its panels show in its viewport, in place in the parent's panel: <kbd>Tab</kbd> reaches the open one right after its trigger, the pointer may cross the other triggers on its way there, and the menu has no closing of its own, keeping its value while the parent closes. With a portal, it opens a popup beside its trigger that closes as the top menu's does, and closes as its parent closes or moves. A link that closes the menu closes every menu it is nested in.</p>
+
+<h2 id="selects">Selects<a class="anchor" href="#selects"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> fruit = <span class="k">new</span> <span class="t">Select</span>&lt;<span class="k">string</span>?&gt;();                                <span class="c">// nothing chosen yet</span>
+<span class="t">Node</span> <span class="f">Option</span>(<span class="k">string</span> value)
+{
+    <span class="k">var</span> item = fruit.<span class="f">Item</span>(value);
+    <span class="k">return</span> item.<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">Px</span>(<span class="n">8</span>).<span class="f">Py</span>(<span class="n">4</span>).<span class="f">Child</span>(item.<span class="f">Text</span>(<span class="f">Text</span>(value))));
+}
+<span class="k">return</span> <span class="f">Div</span>().<span class="f">FlexCol</span>().<span class="f">Gap</span>(<span class="n">4</span>).<span class="f">Children</span>(
+    fruit.<span class="f">Label</span>(<span class="f">Div</span>().<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Fruit"</span>))),
+    fruit.<span class="f">Trigger</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">180</span>).<span class="f">Px</span>(<span class="n">10</span>).<span class="f">Py</span>(<span class="n">6</span>).<span class="f">Border</span>(<span class="n">1</span>).<span class="f">BorderColor</span>(t =&gt; t.<span class="m">Border</span>).<span class="f">FlexRow</span>()
+        .<span class="f">Children</span>(fruit.<span class="f">ValueText</span>(<span class="f">Div</span>().<span class="f">Flex1</span>(), placeholder: <span class="s">"Pick a fruit"</span>),
+            fruit.<span class="f">Icon</span>(<span class="f">Div</span>().<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"▾"</span>))))),
+    fruit.<span class="f">Portal</span>(() =&gt; fruit.<span class="f">Positioner</span>(<span class="f">Div</span>()).<span class="f">Child</span>(
+        fruit.<span class="f">Popup</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">200</span>).<span class="f">P</span>(<span class="n">4</span>).<span class="f">Rounded</span>(<span class="n">6</span>).<span class="f">Bg</span>(t =&gt; t.<span class="m">Surface</span>).<span class="f">Child</span>(
+            fruit.<span class="f">List</span>(<span class="f">Div</span>().<span class="f">MaxH</span>(<span class="n">320</span>).<span class="f">FlexCol</span>().<span class="f">Children</span>(
+                <span class="f">Option</span>(<span class="s">"Apple"</span>), <span class="f">Option</span>(<span class="s">"Banana"</span>), <span class="f">Option</span>(<span class="s">"Cherry"</span>))))))));</code></pre></div>
+
+<p>A select is a button showing a value chosen from a list it opens. Its parts are a <code>Label</code>, the <code>Trigger</code> (a combo box to assistive technology, its value the chosen option's text), <code>ValueText</code> (that text, or a placeholder), an <code>Icon</code>, a popup's <code>Portal</code>, <code>Positioner</code> and <code>Popup</code>, an optional <code>List</code> (the list box, the part that scrolls), the options made by <code>Item(value)</code> with their <code>Text</code> and <code>Indicator</code>, <code>Group</code> with a <code>GroupLabel</code>, <code>Separator</code>, and <code>ScrollUpArrow</code> and <code>ScrollDownArrow</code>. Its value is a signal, yours or its own; <code>OnChange</code> is asked before an option chosen becomes it, and can refuse.</p>
+
+<ul>
+<li><b>The pointer.</b> The list opens as the button goes down on the trigger, and a second press closes it. Held down, the pointer can go on to an option and choose it by letting go there, once the press has lasted 400 ms or moved 8 px, so the release of a quick click chooses nothing; let go outside the trigger and the list, it closes. The option under the pointer is highlighted (<code>HighlightOnHover</code>).</li>
+<li><b>The keyboard.</b> <kbd>Down</kbd>, <kbd>Up</kbd>, <kbd>Enter</kbd> and <kbd>Space</kbd> on the trigger open the list on the chosen option, or else on the first (<kbd>Up</kbd>: the last). The arrows move the highlight and stop at the ends; <kbd>Home</kbd> and <kbd>End</kbd> go there. Typing jumps to an option by its text, within 750 ms of the last letter; typed on the closed trigger, it chooses that option without opening the list. <kbd>Enter</kbd> or <kbd>Space</kbd> chooses. The highlighted option holds focus, so a screen reader reads it as it moves.</li>
+<li><b>Choosing.</b> Choosing sets the value and closes the list, focus back on the trigger; refused, the list still closes. A disabled option can be highlighted and chooses nothing. A <code>ReadOnly</code> select opens and can be browsed, and chooses nothing.</li>
+<li><b>Closing.</b> <kbd>Escape</kbd>, a press outside, <kbd>Tab</kbd> and focus leaving close it; <kbd>Shift</kbd>+<kbd>Tab</kbd> closes it back on the trigger. While open it keeps the pointer from the rest of the window (<code>Modal</code>), not focus.</li>
+<li><b>States.</b> The trigger and the value hold <code>Filled</code> while a value is chosen, the trigger <code>Open</code>; an option holds <code>Selected</code> while chosen and <code>Highlighted</code>, its indicator <code>Checked</code>. <code>Value</code>, <code>Open</code>, <code>Highlighted</code> and <code>Aligned</code> read as signals.</li>
+</ul>
+
+<p>The list opens over the trigger, as a native select's does: placed so the chosen option's text lies on the value text, and with nothing chosen, the first option's, highlighted. It keeps 10 px from the window's top and bottom, scrolled by what is cut above, and scrolling it moves its options, the list growing to follow them toward the window's edges before it scrolls. Where the trigger is near the window's top or bottom, where little of the list would show, or for a touch, it opens below the trigger instead, as a popover does. <code>AlignItemWithTrigger = false</code> always opens it below. The scroll arrows show while the list can scroll their way, and the pointer resting on one scrolls it an option at a time.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> toppings = <span class="f">Signal</span>(<span class="t">ImmutableArray</span>&lt;<span class="k">string</span>&gt;.<span class="m">Empty</span>);
+<span class="k">var</span> select = <span class="k">new</span> <span class="t">Select</span>&lt;<span class="k">string</span>&gt;(toppings) { <span class="m">AlignItemWithTrigger</span> = <span class="k">false</span> };
+<span class="t">Node</span> <span class="f">Option</span>(<span class="k">string</span> value)
+{
+    <span class="k">var</span> item = select.<span class="f">Item</span>(value);
+    <span class="k">return</span> item.<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">Px</span>(<span class="n">8</span>).<span class="f">Py</span>(<span class="n">4</span>).<span class="f">FlexRow</span>().<span class="f">Gap</span>(<span class="n">6</span>).<span class="f">Children</span>(
+        item.<span class="f">Indicator</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">12</span>), () =&gt; <span class="f">Text</span>(<span class="s">"✓"</span>)),                <span class="c">// shown while chosen</span>
+        item.<span class="f">Text</span>(<span class="f">Text</span>(value))));
+}
+<span class="k">return</span> <span class="f">Div</span>().<span class="f">Children</span>(
+    select.<span class="f">Trigger</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">220</span>).<span class="f">Px</span>(<span class="n">10</span>).<span class="f">Py</span>(<span class="n">6</span>).<span class="f">Label</span>(<span class="s">"Toppings"</span>)
+        .<span class="f">Child</span>(select.<span class="f">ValueText</span>(<span class="f">Div</span>(), placeholder: <span class="s">"None"</span>))),     <span class="c">// "Cheese, Olives"</span>
+    select.<span class="f">Portal</span>(() =&gt; select.<span class="f">Positioner</span>(<span class="f">Div</span>(), <span class="k">new</span>() { <span class="m">SideOffset</span> = <span class="n">4</span> }).<span class="f">Child</span>(
+        select.<span class="f">Popup</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">220</span>).<span class="f">P</span>(<span class="n">4</span>).<span class="f">FlexCol</span>().<span class="f">Children</span>(
+            <span class="f">Option</span>(<span class="s">"Cheese"</span>), <span class="f">Option</span>(<span class="s">"Olives"</span>), <span class="f">Option</span>(<span class="s">"Peppers"</span>))))));</code></pre></div>
+
+<p>Given a signal of an <code>ImmutableArray</code>, a select chooses several values, in the order they were chosen. Choosing an option turns it on or off and the list stays open; the value text joins the options' text with commas, and the list box says it is multiselectable. <code>ItemLabel</code> gives a value's text where the options' text isn't the one to show, or before they are built: they are built as the trigger first takes focus.</p>
     </article>
     <nav class="pager" aria-label="Previous and next page">
       <a class="prev" href="behaviour.html" rel="prev"><span class="pager-label">Previous</span><span class="pager-title">Behaviour</span></a>
@@ -735,6 +783,7 @@ tabs.<span class="f">Panel</span>(root, <span class="s">"activity"</span>, () =&
       <li><a href="#context-menus">Context menus</a></li>
       <li><a href="#menubars">Menubars</a></li>
       <li><a href="#navigation-menus">Navigation menus</a></li>
+      <li><a href="#selects">Selects</a></li>
       </ul>
     </nav>
   </aside>

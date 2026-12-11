@@ -625,6 +625,48 @@ static class Primitives_
         return products.Root(Div());
     }
 
+    static Node UseSelect()
+    {
+        #region select
+        var fruit = new Select<string?>();                                // nothing chosen yet
+        Node Option(string value)
+        {
+            var item = fruit.Item(value);
+            return item.Root(Div().Px(8).Py(4).Child(item.Text(Text(value))));
+        }
+        return Div().FlexCol().Gap(4).Children(
+            fruit.Label(Div().Child(Text("Fruit"))),
+            fruit.Trigger(Div().W(180).Px(10).Py(6).Border(1).BorderColor(t => t.Border).FlexRow()
+                .Children(fruit.ValueText(Div().Flex1(), placeholder: "Pick a fruit"),
+                    fruit.Icon(Div().Child(Text("▾"))))),
+            fruit.Portal(() => fruit.Positioner(Div()).Child(
+                fruit.Popup(Div().W(200).P(4).Rounded(6).Bg(t => t.Surface).Child(
+                    fruit.List(Div().MaxH(320).FlexCol().Children(
+                        Option("Apple"), Option("Banana"), Option("Cherry"))))))));
+        #endregion
+    }
+
+    static Node UseSelectMultiple()
+    {
+        #region select-multiple
+        var toppings = Signal(ImmutableArray<string>.Empty);
+        var select = new Select<string>(toppings) { AlignItemWithTrigger = false };
+        Node Option(string value)
+        {
+            var item = select.Item(value);
+            return item.Root(Div().Px(8).Py(4).FlexRow().Gap(6).Children(
+                item.Indicator(Div().W(12), () => Text("✓")),                // shown while chosen
+                item.Text(Text(value))));
+        }
+        return Div().Children(
+            select.Trigger(Div().W(220).Px(10).Py(6).Label("Toppings")
+                .Child(select.ValueText(Div(), placeholder: "None"))),     // "Cheese, Olives"
+            select.Portal(() => select.Positioner(Div(), new() { SideOffset = 4 }).Child(
+                select.Popup(Div().W(220).P(4).FlexCol().Children(
+                    Option("Cheese"), Option("Olives"), Option("Peppers"))))));
+        #endregion
+    }
+
     static void UseTypeahead(string[] fruit, Signal<int> highlighted)
     {
         #region typeahead

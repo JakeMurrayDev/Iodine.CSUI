@@ -150,6 +150,9 @@
     <tr><td>A kept popover pressed open, closed with Escape (two frames)</td><td class="num">3.0 µs</td><td class="num">3.6 µs</td><td class="num">0</td></tr>
     <tr><td>A view scrolls under the open popover it holds</td><td class="num">1.6 µs</td><td class="num">1.9 µs</td><td class="num">0</td></tr>
     <tr><td>A popover built on open, removed once closed (four frames)</td><td class="num">6.1 µs</td><td class="num">7.0 µs</td><td class="num">3.0 KB</td></tr>
+    <tr><td>A select of 20 options pressed open over its trigger, closed with Escape (two frames)</td><td class="num">21 µs</td><td class="num">26 µs</td><td class="num">0</td></tr>
+    <tr><td>A select pressed open and an option clicked (two frames)</td><td class="num">23 µs</td><td class="num">28 µs</td><td class="num">0</td></tr>
+    <tr><td>The wheel over a select's list over its trigger (60 options)</td><td class="num">14.5 µs</td><td class="num">17.4 µs</td><td class="num">0</td></tr>
     <tr><td>Typeahead: a letter matched among 1,000 labels</td><td class="num">0.05 µs</td><td class="num">0.09 µs</td><td class="num">0</td></tr>
   </tbody>
 </table>
@@ -161,6 +164,6 @@
 
 <p>An OTP field makes one string per change, the code; its slots' text is written from it in place. A scroll area costs what scrolling any view costs, plus well under a microsecond for its thumb: the view's state reaches the thumb in the same frame, and the thumb moves by a translation, so scrolling lays nothing out and allocates nothing.</p>
 
-<p>Popups allocate nothing once built. A pointer resting on a tooltip's trigger costs under a tenth of a microsecond a move, the timer restarted in place; crossing the corridor to an open tooltip tests a rectangle and a quad. Showing a popup places it in a binding that reads where its trigger is drawn, and the window lays it out again in the same frame, so it never trails its trigger, even while the view holding the trigger scrolls. A popup kept mounted costs its nodes while closed; one built on each open costs about 2–3 KB for its parts, and nothing while closed.</p>
+<p>Popups allocate nothing once built. A pointer resting on a tooltip's trigger costs under a tenth of a microsecond a move, the timer restarted in place; crossing the corridor to an open tooltip tests a rectangle and a quad. Showing a popup places it in a binding that reads where its trigger is drawn, and the window lays it out again in the same frame, so it never trails its trigger, even while the view holding the trigger scrolls. A popup kept mounted costs its nodes while closed; one built on each open costs about 2–3 KB for its parts, and nothing while closed. A select's list lies over its trigger, placed by where its chosen option's text was laid out, so its opening frame lays out and paints twice; choosing an option allocates nothing, the option's text kept from before and checked without making a string.</p>
 
 <p>The full tables, the method, the per-phase breakdowns and the history of each optimisation are in the repository's <a href="../../README.md">README</a>, under “Benchmark”, “What the numbers say” and the sections after them. They are measured on one machine, on macOS only.</p>

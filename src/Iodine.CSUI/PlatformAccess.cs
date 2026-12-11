@@ -199,6 +199,7 @@ public sealed partial class SignalWindow
             if (n.Level > 0) node.Level(n.Level);
             if (n.Popup != AccessPopup.None) node.HasPopup((byte)(n.Popup - 1));
             if (n.Current) node.AriaCurrent(AccessKit.AriaCurrentPage);
+            if (n.Multiselectable) node.Multiselectable();
             if (n.Range is { } r) node.Range(r.Value, r.Min, r.Max);
             if (n.Live != LiveRegion.Off) node.Live((byte)n.Live);
             if ((s & AccessStates.Horizontal) != 0) node.Orientation(AccessKit.OrientationHorizontal);
@@ -222,7 +223,7 @@ public sealed partial class SignalWindow
             if ((states & AccessStates.Focusable) != 0) node.Action(AccessKit.ActionFocus);
             if (store.Clicks[id] != null || Has(AccessAction.Click)
                 || role is Role.Button or Role.Link or Role.CheckBox or Role.Switch or Role.RadioButton or Role.MenuItem or Role.Tab
-                    or Role.MenuItemCheckBox or Role.MenuItemRadio)
+                    or Role.MenuItemCheckBox or Role.MenuItemRadio or Role.ComboBox or Role.Option)
                 node.Action(AccessKit.ActionClick);
             if (((role is Role.TextField or Role.TextArea) && (states & AccessStates.ReadOnly) == 0) || Has(AccessAction.SetValue))
                 node.Action(AccessKit.ActionSetValue);
@@ -277,6 +278,9 @@ public sealed partial class SignalWindow
             Role.MenuItemCheckBox => AccessKit.RoleMenuItemCheckBox,
             Role.MenuItemRadio => AccessKit.RoleMenuItemRadio,
             Role.Navigation => AccessKit.RoleNavigation,
+            Role.ComboBox => AccessKit.RoleComboBox,
+            Role.ListBox => AccessKit.RoleListBox,
+            Role.Option => AccessKit.RoleListBoxOption,
             _ => AccessKit.RoleUnknown,
         };
     }

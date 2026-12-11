@@ -280,6 +280,13 @@ public sealed class Popup
     /// <summary>Placed against a point (<see cref="AnchorAt"/>, a context menu's) rather than its trigger.</summary>
     public bool AnchorsToPoint { get; set; }
 
+    /// <summary>
+    /// Places the positioner itself, in place of anchoring it beside the trigger: return where its corner goes in the
+    /// window, or null to anchor it as usual. It runs in the positioner's placing binding, so what it reads places it
+    /// again in the same frame when it changes. A select lays its list over its trigger this way.
+    /// </summary>
+    public Func<Node, AnchorPlacement?>? Placing { get; set; }
+
     /// <summary>The side of the trigger it goes on where the positioner's options don't say. Below by default.</summary>
     public Side DefaultSide { get; set; } = Side.Bottom;
 
@@ -417,6 +424,9 @@ public sealed class Popup
 
     /// <summary>Whether it is open, read without subscribing.</summary>
     public bool IsOpenNow => OpenNow;
+
+    /// <summary>What opened it last: the kind of pointer, or the keyboard, of the request that opened it.</summary>
+    public PointerKind? OpenMethod => _openMethod;
 
     /// <summary>
     /// Whether its surface is being dragged (a drawer swiped): its parts hold <see cref="NodeStates.Dragging"/> and
@@ -1232,9 +1242,18 @@ public sealed class Popup
         if (Modality != PopupModal.None || ModalLayer is not null)
             host.Modal(LayerMode, Reach);
         if (keepMounted) host.Child(build());
-        else host.Show(() => _presence.Mounted, build);
+        else host.Show(() => _presence.Mounted || _kept.Value, build);
         return host;
     }
+
+    readonly Signal<bool> _kept = Signal(false);
+
+    /// <summary>
+    /// Build the popup's content now, if it isn't built, and keep it from then on, hidden while closed, as
+    /// <c>keepMounted</c> does: a select does this as its trigger takes focus, so typing on the closed trigger finds the
+    /// options' labels.
+    /// </summary>
+    public void KeepMounted() => _kept.Value = true;
 
     // What its modal layer holds now: nothing while closed.
     ModalMode LayerMode()
@@ -1303,6 +1322,7 @@ public sealed class Popup
 
     (AnchorPlacement At, Bounds Anchor) Place(Node positioner, in PositionerOptions o, bool rtl)
     {
+        if (Placing?.Invoke(positioner) is { } placed) return (placed, ActiveEntry()?.Node is { IsAlive: true } t ? t.WindowBounds().Box : _anchor.Peek());
         var size = positioner.BoundsIn(positioner);
         WindowBounds anchor;
         if (AnchorsToPoint)

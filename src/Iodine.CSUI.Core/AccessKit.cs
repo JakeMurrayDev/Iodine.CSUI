@@ -27,7 +27,8 @@ internal static unsafe partial class AccessKit
         RoleScrollView = 108, RoleSlider = 113, RoleSplitter = 115, RoleStatus = 116, RoleTab = 120, RoleTabList = 121,
         RoleTabPanel = 122, RoleToolbar = 127, RoleTooltip = 128, RoleWindow = 133,
         RoleMeter = 97, RoleRadioGroup = 102, RoleSpinButton = 114,
-        RoleMenuBar = 93, RoleMenuItemCheckBox = 94, RoleMenuItemRadio = 95, RoleNavigation = 98;
+        RoleMenuBar = 93, RoleMenuItemCheckBox = 94, RoleMenuItemRadio = 95, RoleNavigation = 98,
+        RoleListBoxOption = 10, RoleComboBox = 56, RoleListBox = 87;
     public const byte AriaCurrentPage = 2;
     public const byte OrientationHorizontal = 0, OrientationVertical = 1;
 
@@ -51,6 +52,7 @@ internal static unsafe partial class AccessKit
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_disabled")] public static partial void NodeSetDisabled(IntPtr node);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_read_only")] public static partial void NodeSetReadOnly(IntPtr node);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_modal")] public static partial void NodeSetModal(IntPtr node);
+    [LibraryImport(Lib, EntryPoint = "accesskit_node_set_multiselectable")] public static partial void NodeSetMultiselectable(IntPtr node);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_required")] public static partial void NodeSetRequired(IntPtr node);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_busy")] public static partial void NodeSetBusy(IntPtr node);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_invalid")] public static partial void NodeSetInvalid(IntPtr node, byte value);
@@ -235,6 +237,7 @@ internal readonly unsafe struct AccessKitNode
     /// <summary>The kind of popup it opens, numbered as AccessKit's has_popup (menu 0, listbox 1, tree 2, grid 3, dialog 4).</summary>
     public void HasPopup(byte kind) => AccessKit.NodeSetHasPopup(Handle, kind);
     public void AriaCurrent(byte current) => AccessKit.NodeSetAriaCurrent(Handle, current);
+    public void Multiselectable() => AccessKit.NodeSetMultiselectable(Handle);
     public void Orientation(byte orientation) => AccessKit.NodeSetOrientation(Handle, orientation);
 }
 

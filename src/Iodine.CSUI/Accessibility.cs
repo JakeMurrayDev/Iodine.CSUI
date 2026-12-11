@@ -30,6 +30,12 @@ public enum Role : byte
     MenuItemRadio,
     /// <summary>Links that move around the app or site: a landmark a screen reader can jump to.</summary>
     Navigation,
+    /// <summary>A control showing a value chosen from a list it opens: a select's trigger.</summary>
+    ComboBox,
+    /// <summary>A list of options to choose from, one or several.</summary>
+    ListBox,
+    /// <summary>An option of a list box: chosen or not (<see cref="NodeExtensions.Selected"/>).</summary>
+    Option,
 }
 
 /// <summary>What a node opens, for assistive technology to say so before it is pressed.</summary>
@@ -102,6 +108,7 @@ internal sealed class AccessInfo
     public sbyte Orientation = -1;  // -1 not said, 0 horizontal, 1 vertical
     public AccessPopup Popup;
     public bool Current;            // the page or item now shown, of those a navigation links to
+    public bool Multiselectable;    // a list box several of whose options can be chosen
     public List<(AccessAction Action, Action<string?> Run)>? Handlers;
 }
 
@@ -302,12 +309,34 @@ public static partial class NodeExtensions
     /// The text inside the node, as a screen reader would name a button by it: its text, and the label of anything
     /// labelled in place of text, joined by spaces, hidden parts left out. Makes a string each time it is asked.
     /// </summary>
-    public static string TextContent(this Node node)
+    public static string TextContent(this Node node) => GatherText(node).ToString().Trim();
+
+    /// <summary>
+    /// Whether <see cref="TextContent"/> would be <paramref name="text"/>, worked out without making a string: for a
+    /// label kept from before, to tell whether it is still the node's.
+    /// </summary>
+    public static bool TextContentEquals(this Node node, ReadOnlySpan<char> text)
+    {
+        var sb = GatherText(node);
+        int start = 0, end = sb.Length;
+        while (start < end && char.IsWhiteSpace(sb[start])) start++;
+        while (end > start && char.IsWhiteSpace(sb[end - 1])) end--;
+        if (end - start != text.Length) return false;
+        for (int i = 0; i < text.Length; i++)
+            if (sb[start + i] != text[i]) return false;
+        return true;
+    }
+
+    [ThreadStatic] static StringBuilder? _gathered;
+
+    // The node's text gathered into the thread's builder, kept for the next call.
+    static StringBuilder GatherText(Node node)
     {
         var store = node.Store;
-        var sb = new StringBuilder();
+        var sb = _gathered ??= new StringBuilder();
+        sb.Clear();
         Gather(store, store.Check(node), sb);
-        return sb.ToString().Trim();
+        return sb;
 
         static void Gather(UiStore store, int n, StringBuilder sb)
         {
@@ -342,6 +371,13 @@ public static partial class NodeExtensions
     /// </summary>
     public static Node Current(this Node node, Func<bool> isCurrent) =>
         node.Bind(isCurrent, static (n, v) => n.Store.AccessRef(n).Current = v);
+
+    /// <summary>Say that several of a list box's options can be chosen at once, not one.</summary>
+    public static Node Multiselectable(this Node node, bool on = true)
+    {
+        if (on || node.Store.AccessOf(node.Id) != null) node.Store.AccessRef(node).Multiselectable = on;
+        return node;
+    }
 
     /// <summary>
     /// Checked, unchecked, or mixed (null); for check boxes, switches, radio buttons, toggles and checkable menu items.
@@ -451,6 +487,8 @@ public sealed class AccessNode
     public AccessPopup Popup { get; internal set; }
     /// <summary>Whether it is the current one of its set (the link to the page shown).</summary>
     public bool Current { get; internal set; }
+    /// <summary>Whether several of a list box's options can be chosen at once.</summary>
+    public bool Multiselectable { get; internal set; }
     public AccessRange? Range { get; internal set; }
     public LiveRegion Live { get; internal set; }
     /// <summary>Where it is in the window, in logical px.</summary>
@@ -485,7 +523,7 @@ public sealed class AccessNode
     {
         if (Node != other.Node || Role != other.Role || Name != other.Name || Description != other.Description || Value != other.Value
             || Placeholder != other.Placeholder || States != other.States || Level != other.Level || Range != other.Range
-            || Popup != other.Popup || Current != other.Current || Live != other.Live || Bounds != other.Bounds || Children.Count != other.Children.Count) return false;
+            || Popup != other.Popup || Current != other.Current || Multiselectable != other.Multiselectable || Live != other.Live || Bounds != other.Bounds || Children.Count != other.Children.Count) return false;
         for (int i = 0; i < Children.Count; i++)
             if (Children[i].Node != other.Children[i].Node) return false;
         return true;
@@ -506,6 +544,7 @@ public sealed class AccessNode
         if (Level > 0) sb.Append(" level ").Append(Level);
         if (Popup != AccessPopup.None) sb.Append(" haspopup=").Append(Popup.ToString().ToLowerInvariant());
         if (Current) sb.Append(" current");
+        if (Multiselectable) sb.Append(" multiselectable");
         if (Value != null) sb.Append(" value=\"").Append(Value).Append('"');
         if (Placeholder != null) sb.Append(" placeholder=\"").Append(Placeholder).Append('"');
         if (Range is { } r) sb.Append(" range=").Append(r.Value).Append(" (").Append(r.Min).Append("..").Append(r.Max).Append(')');
@@ -719,7 +758,8 @@ public sealed partial class SignalWindow
     internal static bool Leaf(Role role) => role is CSUI.Role.Button or CSUI.Role.CheckBox or CSUI.Role.Switch or CSUI.Role.RadioButton
         or CSUI.Role.Tab or CSUI.Role.MenuItem or CSUI.Role.MenuItemCheckBox or CSUI.Role.MenuItemRadio or CSUI.Role.Image
         or CSUI.Role.ProgressBar or CSUI.Role.Meter or CSUI.Role.Slider
-        or CSUI.Role.SpinButton or CSUI.Role.Separator or CSUI.Role.TextField or CSUI.Role.TextArea or CSUI.Role.Label or CSUI.Role.Link;
+        or CSUI.Role.SpinButton or CSUI.Role.Separator or CSUI.Role.TextField or CSUI.Role.TextArea or CSUI.Role.Label or CSUI.Role.Link
+        or CSUI.Role.ComboBox or CSUI.Role.Option;
 
     /// <summary>
     /// Roles named by the text inside them when the app gave no label. Their plain text is their name, so it is
@@ -729,7 +769,7 @@ public sealed partial class SignalWindow
     internal static bool NamedByContent(Role role) => role is CSUI.Role.Button or CSUI.Role.Link or CSUI.Role.CheckBox or CSUI.Role.Switch
         or CSUI.Role.RadioButton or CSUI.Role.Tab or CSUI.Role.MenuItem or CSUI.Role.MenuItemCheckBox or CSUI.Role.MenuItemRadio
         or CSUI.Role.Heading or CSUI.Role.Cell
-        or CSUI.Role.ColumnHeader or CSUI.Role.Tooltip or CSUI.Role.ListItem;
+        or CSUI.Role.ColumnHeader or CSUI.Role.Tooltip or CSUI.Role.ListItem or CSUI.Role.Option;
 
     /// <summary>
     /// Do what an assistive technology (or a test) asks of <paramref name="node"/>: click it, focus it, scroll it
@@ -813,7 +853,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
         public AccessStates States;
         public int Level;
         public AccessPopup Popup;
-        public bool Current;
+        public bool Current, Multiselectable;
         public int Kids, KidCount;  // its children, a span of Kids; a free record's Kids is the next free one
         public string Name;
         public string? Value, Placeholder, Description;
@@ -1356,7 +1396,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
         string name = "";
         int level = 0;
         var popup = AccessPopup.None;
-        bool current = false;
+        bool current = false, multi = false;
         AccessRange? range = null;
         var live = LiveRegion.Off;
         if (info != null)
@@ -1387,6 +1427,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
             level = info.Level;
             popup = info.Popup;
             current = info.Current;
+            multi = info.Multiselectable;
             range = info.Range;
             live = info.Live;
             if (info.Value != null) value = info.Value;
@@ -1401,7 +1442,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
         if (r.Changed != Pass && (r.Role != role || !string.Equals(r.Name, name) || !string.Equals(r.Value, value)
             || !string.Equals(r.Placeholder, placeholder) || !string.Equals(r.Description, description)
             || ((r.States ^ states) & ~AccessStates.Focused) != 0 || r.Level != level || r.Range != range || r.Live != live
-            || r.Popup != popup || r.Current != current || r.Bounds != bounds))
+            || r.Popup != popup || r.Current != current || r.Multiselectable != multi || r.Bounds != bounds))
             Change(ref r);
         r.Role = role;
         r.Name = name;
@@ -1412,6 +1453,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
         r.Level = level;
         r.Popup = popup;
         r.Current = current;
+        r.Multiselectable = multi;
         r.Range = range;
         r.Live = live;
         r.Bounds = bounds;
@@ -1579,7 +1621,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
             var n = new AccessNode(r.Node, r.Role, parent, r.KidCount)
             {
                 Name = r.Name, Description = r.Description, Value = r.Value, Placeholder = r.Placeholder, States = r.States,
-                Level = r.Level, Popup = r.Popup, Current = r.Current, Range = r.Range, Live = r.Live, Bounds = r.Bounds,
+                Level = r.Level, Popup = r.Popup, Current = r.Current, Multiselectable = r.Multiselectable, Range = r.Range, Live = r.Live, Bounds = r.Bounds,
             };
             if (rec == FocusRecord) focus = n;
             for (int k = r.Kids, end = r.Kids + r.KidCount; k < end; k++) n.Add(Make(KidRecord(k), n));

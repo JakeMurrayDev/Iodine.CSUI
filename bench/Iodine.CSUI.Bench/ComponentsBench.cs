@@ -638,6 +638,70 @@ static class ComponentsBench
         TestWindow.Run(() =>
         {
             var frame = TimeSpan.FromSeconds(1.0 / 60);
+            var select = new Select<string?>("Option 10");
+            var tall = new Select<string?>("Option 30");
+            Node trigger = default, tallTrigger = default, tallList = default, first = default, third = default;
+            var options = new Node[20];
+            Node Option(Select<string?> s, string v) => s.Item(v).Root(Div().W(140).H(24).Child(Text(v)));
+            using var w = new TestWindow(() => Div().SizeFull().P(20).Pt(360).FlexRow().Gap(200).ItemsStart().Children(
+                trigger = select.Trigger(Div().W(160).H(30).Label("Size").Child(select.ValueText(Div()))),
+                select.Portal(() => select.Positioner(Div()).Child(select.Popup(Div().W(180).P(4).Child(select.List(
+                    Div().FlexCol().Children(Enumerable.Range(1, 20).Select(i => options[i - 1] = Option(select, $"Option {i}"))
+                        .ToArray())))))),
+                tallTrigger = tall.Trigger(Div().W(160).H(30).Label("Long").Child(tall.ValueText(Div()))),
+                tall.Portal(() => tall.Positioner(Div()).Child(tall.Popup(Div().W(180).P(4).Child(tallList = tall.List(
+                    Div().FlexCol().Children(Enumerable.Range(1, 60).Select(i => Option(tall, $"Option {i}")).ToArray()))))))));
+            int k = 0;
+
+            Action open = () => { w.Click(trigger); w.Advance(frame); w.Key(Key.Escape); w.Advance(frame); };
+            WarmFor(open, TimeSpan.FromSeconds(1));
+            Add("a select pressed open over its trigger, then closed with Escape (kept mounted)", Micro.Time(open, 2000),
+                "placed with the chosen option on the value, its pointer layer set and cleared, focus in and back; two frames");
+
+            w.Click(trigger).Advance(frame);
+            first = options[0];   // built as the trigger first took focus
+            third = options[2];
+            Action arrow = () => w.Key(k++ % 8 < 4 ? Key.Down : Key.Up);
+            WarmFor(arrow, TimeSpan.FromSeconds(1));
+            Add("the arrow keys move a select's highlight", Micro.Time(arrow, 4000),
+                "focus moved, the old and new option restyled, frame");
+
+            Action hover = () => w.Hover(k++ % 2 == 0 ? first : third);
+            WarmFor(hover, TimeSpan.FromSeconds(1));
+            Add("the pointer moves between a select's options", Micro.Time(hover, 4000),
+                "the option under it found, focus and highlight moved, frame");
+            w.Key(Key.Escape).Advance(frame);
+
+            Action choose = () =>
+            {
+                w.Click(trigger);
+                w.Advance(frame);
+                w.Click(k++ % 2 == 0 ? first : third);
+                w.Advance(frame);
+            };
+            WarmFor(choose, TimeSpan.FromSeconds(1));
+            Add("a select pressed open and an option clicked", Micro.Time(choose, 2000),
+                "opened and placed, the value set and shown, closed, focus back; two frames");
+
+            trigger.Focus();
+            w.Draw();
+            var letters = new[] { new TextInputEvent(new System.Text.Rune('o')), new TextInputEvent(new System.Text.Rune('p')) };
+            Action type = () => { w.Window.Dispatch(letters[k++ % 2]); w.Advance(TimeSpan.FromMilliseconds(800)); };
+            WarmFor(type, TimeSpan.FromSeconds(1));
+            Add("a letter typed on a closed select's trigger, choosing", Micro.Time(type, 2000),
+                "matched against the options' text, the value set and shown; frames");
+
+            w.Click(tallTrigger).Advance(TimeSpan.FromMilliseconds(500));
+            if (!tall.Aligned) throw new InvalidOperationException("the long select isn't over its trigger");
+            Action wheel = () => w.Wheel(tallList, k++ % 4 < 2 ? 30 : -30);
+            WarmFor(wheel, TimeSpan.FromSeconds(1));
+            Add("the wheel over a select's list over its trigger (60 options)", Micro.Time(wheel, 4000),
+                "the list grown or scrolled, placed and laid out again, frame");
+        });
+
+        TestWindow.Run(() =>
+        {
+            var frame = TimeSpan.FromSeconds(1.0 / 60);
             var kept = new NavigationMenu();
             var fresh = new NavigationMenu();
             Node products = default, docs = default, freshTrigger = default;

@@ -43,10 +43,15 @@ public sealed partial class SignalWindow
         public float Alpha;               // as drawn
         public bool Hover;
         public bool Interactive;          // drawn in window space (not under a transform), so it can be hit
+        public Bar? NextSpare;            // the next record kept for reuse
     }
 
     readonly Dictionary<int, Bar> _bars = new();
     readonly List<int> _barScratch = new();
+    // Records of bars dropped, for the next view to show its bars: kept by the thread, linked through the records, so
+    // a window holds nothing more for them.
+    [ThreadStatic] static Bar? t_spareBars;
+    [ThreadStatic] static int t_spareBarCount;
     TimerHandle _barTimer;
     long _barTimerAt;
     Bar? _barDrag;
@@ -78,7 +83,13 @@ public sealed partial class SignalWindow
         _barScratch.Clear();
         foreach (var (id, bar) in _bars)
             if (bar.Stamp != _stamp && bar != _barDrag) _barScratch.Add(id);
-        foreach (var id in _barScratch) _bars.Remove(id);
+        foreach (var id in _barScratch)
+            if (_bars.Remove(id, out var bar) && t_spareBarCount < 8)
+            {
+                bar.NextSpare = t_spareBars;
+                t_spareBars = bar;
+                t_spareBarCount++;
+            }
         ArmBarTimer();
     }
 
@@ -86,7 +97,23 @@ public sealed partial class SignalWindow
     {
         if (!_bars.TryGetValue(id, out var bar))
         {
-            bar = new Bar { Id = id, Gen = _store.Tree.Generation(id) };
+            // A view scrolled now and then shows its bars, which fade and are dropped: the next takes a spare record.
+            if (t_spareBars is { } spare)
+            {
+                t_spareBars = spare.NextSpare;
+                t_spareBarCount--;
+                spare.NextSpare = null;
+                bar = spare;
+                bar.ActiveUntil = 0;
+                bar.Stamp = 0;
+                bar.QuadY = bar.QuadX = -1;
+                bar.TrackY = bar.TrackX = bar.ThumbY = bar.ThumbX = default;
+                bar.Alpha = 0;
+                bar.Hover = bar.Interactive = false;
+            }
+            else bar = new Bar();
+            bar.Id = id;
+            bar.Gen = _store.Tree.Generation(id);
             _bars.Add(id, bar);
         }
         else if (!_store.Tree.IsLive(bar.Id, bar.Gen)) bar.Gen = _store.Tree.Generation(id);
