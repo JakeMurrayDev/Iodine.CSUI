@@ -391,11 +391,25 @@ public sealed unsafe class TextShaper : IDisposable
         if (emoji && _fonts.Emoji is { } e && e.Covers(cp)) return _fonts.SlotFor(e, weight, size);
         if (Covers(primaryFace, cluster)) return primary;
         if (fallback != null && Covers(fallback, cluster)) return fallbackSlot;
-        var face = _fonts.Fallback(primaryFace, cluster, cp, emoji, weight);
-        if (face == null) return primary;   // nothing has it: the primary font's missing-glyph box
+        // Ask for the first code point the primary lacks: a letter it has with marks it hasn't asks about a mark.
+        var face = _fonts.Fallback(primaryFace, cluster, FirstMissing(primaryFace, cluster, cp), emoji, weight);
+        // Nothing has it: the primary font's missing-glyph box. A face with the mark but not the letter it sits on
+        // would draw the letter as that box, so the primary draws the letter and leaves the mark out.
+        if (face == null || face != _fonts.Emoji && !face.Covers(cp) && primaryFace.Covers(cp)) return primary;
         fallback = face;
         fallbackSlot = _fonts.SlotFor(face, weight, size);
         return fallbackSlot;
+    }
+
+    static int FirstMissing(FontFace face, ReadOnlySpan<char> cluster, int first)
+    {
+        for (int i = 0; i < cluster.Length;)
+        {
+            int cp = UnicodeData.CodePointAt(cluster, i, out int len);
+            if (!IsIgnorable(cp) && !face.Covers(cp)) return cp;
+            i += len;
+        }
+        return first;
     }
 
     static bool Covers(FontFace face, ReadOnlySpan<char> cluster)
@@ -596,7 +610,9 @@ internal sealed unsafe class WordCache : IDisposable
         {
             dst[i] = new Glyph
             {
-                Id = (ushort)infos[i].Codepoint,
+                // A missing glyph with no advance is a mark no font had: drawn as nothing rather than a box over
+                // its letter. 0xFFFF is no glyph (maxp counts at most 65,535, numbered from 0), so it draws nothing.
+                Id = infos[i].Codepoint == 0 && positions[i].XAdvance == 0 ? ushort.MaxValue : (ushort)infos[i].Codepoint,
                 Cluster = (int)infos[i].Cluster,
                 Advance = positions[i].XAdvance,
                 Dx = (short)positions[i].XOffset,

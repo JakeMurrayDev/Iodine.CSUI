@@ -303,6 +303,28 @@ public class ServicesTests
     });
 
     [Fact]
+    public void A_colour_bound_before_a_component_state_that_is_off_still_draws() => Run(_ =>
+    {
+        // A slider marks its track with Dragging, off until a drag, after the app has given the track its colour.
+        // The first state moved the bound background into the node's base style and left the node unresolved,
+        // so the track drew with no background until a state changed.
+        var dragging = UI.Signal(false);
+        Node token = default, bound = default, text = default;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Children(
+            token = Div().W(100).H(10).Bg(static t => t.BorderStrong).State(NodeStates.Dragging, () => dragging.Value),
+            bound = Div().W(100).H(10).Bg(() => Grey).State(NodeStates.Dragging, () => dragging.Value),
+            text = Div().W(100).H(10).TextColor(() => Green).State(NodeStates.Checked, false)));
+        w.Draw();
+        Assert.Equal(Themes.Current.BorderStrong, token.Style.Background);
+        Assert.Equal(Grey, bound.Style.Background);
+        Assert.Equal(Green, text.Style.TextColor);
+        dragging.Value = true;
+        w.Draw();
+        Assert.Equal(Themes.Current.BorderStrong, token.Style.Background);
+        Assert.Equal(Grey, bound.Style.Background);
+    });
+
+    [Fact]
     public void Focus_from_the_keyboard_is_visible_and_focus_from_a_click_is_not() => Run(_ =>
     {
         Node a = default, b = default, group = default;

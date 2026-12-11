@@ -1,0 +1,433 @@
+using Iodine.CSUI;
+using Iodine.Headless.CSUI;
+using static Iodine.CSUI.UI;
+
+namespace Iodine.CSUI.Playground;
+
+/// <summary>One page of the playground: where it sits in the sidebar, and how it is built.</summary>
+sealed record PageInfo(string Group, string Title, string Hint, Func<PlaygroundApp, Node> Build);
+
+// The window's actions: bound to keys in the keymap and named in the menus.
+sealed record GoToPage(int Index);
+sealed record NextPage;
+sealed record PreviousPage;
+sealed record OpenPalette;
+sealed record OpenDevTools;
+sealed record UseTheme(ThemeMode Mode);
+sealed record CycleTheme;
+
+/// <summary>
+/// The playground's window: a sidebar of pages, a header with the theme and the tools, the page shown, and a status
+/// bar of live frame figures. Its state lives here, outside the root function, so a hot reload keeps the page shown.
+/// </summary>
+public sealed class PlaygroundApp : IDisposable
+{
+    internal static readonly PageInfo[] Pages =
+    [
+        new("Start", "Welcome", "What this is, and how to drive it", Playground.Welcome.Build),
+        new("Framework", "Signals", "Signals, memos, effects, lists, resources", Playground.SignalsPage.Build),
+        new("Framework", "Text", "Fonts, wrapping, scripts, emoji, selection", Playground.TextPage.Build),
+        new("Framework", "Editing", "Fields, text areas, rich text, input filters", Playground.EditingPage.Build),
+        new("Framework", "Drawing", "Gradients, transforms, clips, SVG, canvas", Playground.DrawingPage.Build),
+        new("Framework", "Layout", "Flex, wrapping, grids, aspect ratios", Playground.LayoutPage.Build),
+        new("Framework", "Lists", "Virtual lists of any length, row state", Playground.ListsPage.Build),
+        new("Framework", "Motion", "Curves, springs, transitions, timers", Playground.MotionPage.Build),
+        new("Framework", "Services", "Themes, state styles, keymaps, drag and drop", Playground.ServicesPage.Build),
+        new("Framework", "Native shell", "Menus, dialogs, notifications, tray", Playground.ShellPage.Build),
+        new("Framework", "Accessibility", "The tree a screen reader reads", Playground.AccessibilityPage.Build),
+        new("Framework", "Tools", "DevTools, the inspector, frames, memory", Playground.ToolsPage.Build),
+        new("Components", "Buttons", "Button, Toggle, Toggle Group, Toolbar", Playground.ButtonsPage.Build),
+        new("Components", "Choices", "Switch, Checkbox, Checkbox Group, Radio Group", Playground.ChoicesPage.Build),
+        new("Components", "Displays", "Progress, Meter, Separator, Avatar", Playground.DisplaysPage.Build),
+        new("Components", "Disclosure", "Collapsible, Accordion, Tabs", Playground.DisclosurePage.Build),
+        new("Components", "Inputs", "Input, Number Field, Slider, OTP Field, Scroll Area", Playground.InputsPage.Build),
+        new("Components", "Popups", "Tooltip, Popover, Preview Card, Dialog, Drawer", Playground.PopupsPage.Build),
+        new("Components", "Menus", "Menu, Context Menu, Menubar, Navigation Menu", Playground.MenusPage.Build),
+        new("Components", "Pickers", "Select, Combobox, Autocomplete, filtered menus", Playground.PickersPage.Build),
+        new("Components", "Toasts", "Toasts: timing, stacking, swiping, promises", Playground.ToastsPage.Build),
+    ];
+
+    readonly PlatformWindow? _platform;
+    readonly IRenderHost _host;
+    readonly Signal<int> _page = new Signal<int>(0).Named("page");
+    readonly Signal<ThemeMode> _mode = new(Themes.Mode);
+    readonly Signal<bool> _palette = new(false);
+
+    /// <summary>The accent colour every page draws with; the Services page changes it.</summary>
+    public readonly Signal<Rgba> Accent = new(Theme.Light.Accent);
+
+    /// <summary>The toasts the whole window shows: any page can add one.</summary>
+    public readonly Toasts Toasts = new() { Limit = 3 };
+
+    // Frame figures, kept in plain fields as frames are drawn and copied into signals twice a second, so that
+    // showing them never draws a frame of its own while the window is idle.
+    public const int HistoryLength = 180;
+    public readonly float[] History = new float[HistoryLength];
+    public int HistoryCount;
+    int _historyNext, _framesSince, _framesTotal;
+    double _cpuSince;
+    long _since = Clock.Now;
+    bool _selfFrame;
+    public readonly Signal<FrameStats> LastFrame = new(default);
+    public readonly Signal<double> CpuMs = new(0), Fps = new(0);
+    public readonly Signal<long> Reserved = new(0);
+    public readonly Signal<int> FramesDrawn = new(0), StatsVersion = new(0);
+
+    public SignalWindow Window { get; }
+    /// <summary>The OS window, or null when the app is drawn off-screen (<c>--shots</c>).</summary>
+    public PlatformWindow? Platform => _platform;
+
+    public PlaygroundApp(IRenderHost host)
+    {
+        _host = host;
+        _platform = host as PlatformWindow;
+        Window = SignalWindow.Mount(host, Root);
+        Window.Keymap = new Keymap()
+            .Bind("secondary-k", new OpenPalette())
+            .Bind("secondary-]", new NextPage())
+            .Bind("secondary-[", new PreviousPage())
+            .Bind("secondary-shift-l", new CycleTheme())
+            .Bind("secondary-alt-d", new OpenDevTools());
+        for (int i = 0; i < 9; i++) Window.Keymap.Bind("alt-" + (i + 1), new GoToPage(i + 1));
+        Window.MenuBar = Menus();
+    }
+
+    public int PageIndex => _page.Peek();
+    public void Go(int index) => _page.Value = (index % Pages.Length + Pages.Length) % Pages.Length;
+
+    /// <summary>What went wrong while <see cref="Check"/> ran: errors caught by a page's boundary or thrown from a frame.</summary>
+    internal static readonly List<string> Errors = [];
+    bool _checking;
+
+    /// <summary>
+    /// Visits every page, moves the pointer across it and presses Tab, then prints what went wrong and closes the
+    /// window: <c>--check</c>. Nothing is clicked, so no OS dialog opens.
+    /// </summary>
+    public void Check()
+    {
+        _checking = true;
+        int page = 0, step = 0;
+        var size = _host.LogicalSize;
+        TimerHandle timer = default;
+        timer = Every(TimeSpan.FromMilliseconds(40), () =>
+        {
+            try
+            {
+                if (step == 0)
+                {
+                    if (page == Pages.Length)
+                    {
+                        timer.Cancel();
+                        Console.WriteLine(Errors.Count == 0 ? $"check: {Pages.Length} pages, no errors" : $"check: {Errors.Count} errors");
+                        foreach (var e in Errors) Console.WriteLine(e);
+                        Environment.ExitCode = Errors.Count == 0 ? 0 : 1;
+                        _platform?.Close();
+                        return;
+                    }
+                    Go(page);
+                }
+                else if (step <= 12)
+                {
+                    // Sweep the pointer over the page in rows, as a person moving across it would.
+                    for (int i = 0; i < 12; i++)
+                        Window.Dispatch(new MouseMoveEvent(new Point(240 + (size.Width - 260) * i / 11f, 60 + (size.Height - 100) * (step - 1) / 11f)));
+                }
+                else if (step <= 24) Window.Dispatch(new KeyDownEvent(Key.Tab));
+                else if (step == 25) Window.Dispatch(new MouseMoveEvent(new Point(100, 100)));
+                if (++step > 30) { step = 0; page++; }
+            }
+            catch (Exception e) { Errors.Add($"{Pages[Math.Min(page, Pages.Length - 1)].Title}: {e}"); step = 0; page++; }
+        });
+    }
+
+    /// <summary>
+    /// Draws every page into <paramref name="host"/>, off-screen, and saves each as a PNG in <paramref name="dir"/>:
+    /// <c>--shots dir</c>. Each page gets a few frames, with posted work and due timers run between them, so
+    /// what it loads off the UI thread and its first transitions have landed.
+    /// </summary>
+    public int Shots(HeadlessHost host, string dir)
+    {
+        Directory.CreateDirectory(dir);
+        var dispatcher = Dispatcher.Current;
+        for (int i = 0; i < Pages.Length; i++)
+        {
+            Go(i);
+            for (int f = 0; f < 30; f++)
+            {
+                dispatcher.RunDue();
+                Window.Draw();
+                if (f == 10) Thread.Sleep(150);   // images load on the thread pool
+            }
+            var name = $"{i + 1:00}-{Pages[i].Title.ToLowerInvariant().Replace(' ', '-')}.png";
+            host.SavePng(Path.Combine(dir, name));
+            Console.WriteLine(name);
+        }
+        foreach (var e in Errors) Console.WriteLine(e);
+        return Errors.Count == 0 ? 0 : 1;
+    }
+
+    /// <summary>Draws a frame if anything changed, and notes its figures.</summary>
+    public void Frame()
+    {
+        bool drew;
+        try { drew = Window.Draw(); }
+        catch (Exception e) when (_checking)
+        {
+            Errors.Add($"{Pages[_page.Peek()].Title} (frame): {e}");
+            return;
+        }
+        if (!drew) return;
+        if (_selfFrame) { _selfFrame = false; return; }
+        var s = Window.LastStats;
+        _framesSince++;
+        _framesTotal++;
+        _cpuSince += s.CpuMs;
+        History[_historyNext] = (float)s.CpuMs;
+        _historyNext = (_historyNext + 1) % HistoryLength;
+        if (HistoryCount < HistoryLength) HistoryCount++;
+        _last = s;
+    }
+
+    FrameStats _last;
+
+    /// <summary>The figure <paramref name="ago"/> frames back, 0 the latest.</summary>
+    public float HistoryAt(int ago) => History[((_historyNext - 1 - ago) % HistoryLength + HistoryLength) % HistoryLength];
+
+    void Publish()
+    {
+        long now = Clock.Now;
+        double seconds = Clock.Between(_since, now) / 1000;
+        if (_framesSince > 0)
+        {
+            using var _ = BatchScope();
+            CpuMs.Value = _cpuSince / _framesSince;
+            Fps.Value = _framesSince / Math.Max(seconds, 0.001);
+            LastFrame.Value = _last;
+            FramesDrawn.Value = _framesTotal;
+            Reserved.Value = UI.ReservedBytes;
+            StatsVersion.Value++;
+            _selfFrame = true;
+            if (_platform != null) _platform.Title = $"Iodine Playground — {Pages[_page.Peek()].Title} · {CpuMs.Peek():0.00} ms CPU · {Fps.Peek():0} fps";
+        }
+        else if (Fps.Peek() != 0) { Fps.Value = 0; _selfFrame = true; }
+        _framesSince = 0;
+        _cpuSince = 0;
+        _since = now;
+    }
+
+    // ---- the window ----
+
+    Node Root()
+    {
+        Every(TimeSpan.FromMilliseconds(500), Publish);
+        Effect(() => Themes.Mode = _mode.Value);
+        Effect(() =>
+        {
+            var accent = Accent.Value;
+            var light = Theme.Light.Accent == accent ? Theme.Light : Tint(Theme.Light, accent, dark: false);
+            var dark = Theme.Dark.Accent == accent ? Theme.Dark : Tint(Theme.Dark, accent, dark: true);
+            Themes.LightTheme = light;
+            Themes.DarkTheme = dark;
+        });
+
+        return Div().SizeFull().FlexCol().Bg(static t => t.Background).TextColor(static t => t.Text)
+            .OnAction<GoToPage>(a => Go(a.Index - 1))
+            .OnAction<NextPage>(_ => Go(_page.Peek() + 1))
+            .OnAction<PreviousPage>(_ => Go(_page.Peek() - 1))
+            .OnAction<OpenPalette>(_ => _palette.Value = true)
+            .OnAction<OpenDevTools>(_ => Window.OpenDevTools())
+            .OnAction<ShowToast>(a => Toasts.Add(new ToastOptions { Title = a.Title, Description = "From a key binding." }))
+            .OnAction<UseTheme>(a => _mode.Value = a.Mode)
+            .OnAction<CycleTheme>(_ => _mode.Value = _mode.Peek() switch
+            {
+                ThemeMode.System => ThemeMode.Light, ThemeMode.Light => ThemeMode.Dark, _ => ThemeMode.System,
+            })
+            .Children(
+                Div().Flex().Flex1().MinH(0).Children(Sidebar(), Main()),
+                StatusBar(),
+                Toaster());
+    }
+
+    static Theme Tint(Theme theme, Rgba accent, bool dark) => theme with
+    {
+        Accent = accent,
+        AccentHover = Mix(accent, dark ? Rgba.White : Rgba.Black, 0.12f),
+        AccentPressed = Mix(accent, dark ? Rgba.White : Rgba.Black, 0.24f),
+        Focus = accent,
+        Selection = accent.WithAlpha(dark ? 0.35f : 0.25f),
+    };
+
+    static Rgba Mix(Rgba a, Rgba b, float t) => new(a.R + (b.R - a.R) * t, a.G + (b.G - a.G) * t, a.B + (b.B - a.B) * t, a.A);
+
+    Node Sidebar()
+    {
+        var nav = new Composite { Orientation = Orientation.Vertical, HomeAndEnd = true };
+        var list = Div().FlexCol().Gap(1).Role(Role.List).Label("Pages");
+        string? group = null;
+        for (int i = 0; i < Pages.Length; i++)
+        {
+            var page = Pages[i];
+            if (page.Group != group)
+            {
+                group = page.Group;
+                list.Child(Text(group.ToUpperInvariant()).TextXs().SemiBold().TextColor(static t => t.TextMuted)
+                    .Px(10).Pt(i == 0 ? 4 : 16).Pb(4));
+            }
+            int index = i;
+            list.Child(nav.Item(Div().Px(10).H(30).Flex().ItemsCenter().Rounded(6).TextSm().Cursor(CursorStyle.Pointer)
+                    .Role(Role.ListItem).Label(page.Title).Description(page.Hint)
+                    .Selected(() => _page.Value == index)
+                    .Hover(static s => s.Bg(static t => t.SurfaceRaised))
+                    .When(NodeStates.Selected, static s => s.Bg(static t => t.Selection).SemiBold())
+                    .OnClick(_ => Go(index))
+                    .Child(Text(page.Title)),
+                active: () => _page.Value == index));
+        }
+
+        return Div().W(232).FlexNone().FlexCol().BorderR(1).BorderColor(static t => t.Border).Bg(static t => t.Surface).Children(
+            Div().Px(16).Pt(18).Pb(12).FlexCol().Gap(2).Children(
+                Text("Iodine Playground").TextLg().Bold(),
+                Text("Iodine.CSUI · signals · WebGPU").TextXs().TextColor(static t => t.TextMuted)),
+            Div().Px(10).Pb(8).Child(Palette()),
+            Div().Flex1().MinH(0).OverflowYScroll().Px(6).Pb(12).Child(nav.Root(list)));
+    }
+
+    /// <summary>⌘K: a menu whose field filters the pages, made with the headless Menu and its filter.</summary>
+    Node Palette()
+    {
+        var menu = new Menu(_palette) { Filter = new MenuFilter { AutoHighlight = true } };
+        var popup = Kit.Surface(Div()).W(300).MaxH(420).Gap(2).Children(
+            menu.Input(Kit.Field(TextField(placeholder: "Go to a page…"))),
+            menu.Empty(Div().P(10).Child(Kit.Note("No page matches"))));
+        for (int i = 0; i < Pages.Length; i++)
+        {
+            int index = i;
+            popup.Child(menu.Item(Kit.Item(Div()).FlexCol().Gap(1).Children(
+                Text(Pages[i].Title).Medium(),
+                Text(Pages[i].Hint).TextXs().Opacity(0.7f)), _ => Go(index), label: Pages[i].Title + " " + Pages[i].Hint));
+        }
+        return Div().Children(
+            menu.Trigger(Kit.ButtonBox(Div()).WFull().JustifyBetween().Children(
+                Text("Go to…").TextColor(static t => t.TextMuted), Kit.Kbd("⌘K"))),
+            menu.Portal(() => menu.Positioner(Div(), new() { Side = Side.Bottom, Align = Alignment.Start, SideOffset = 6 })
+                .Child(menu.Popup(popup))));
+    }
+
+    Node Main() =>
+        Div().Flex1().MinW(0).FlexCol().Children(Header(), Div().Flex1().MinH(0).For<PageInfo>(
+            () => [Pages[_page.Value]], page => Div().SizeFull().ErrorBoundary(
+                () => page.Build(this),
+                (error, retry) => Fallback(page, error, retry))));
+
+    static Node Fallback(PageInfo page, Exception error, Action retry)
+    {
+        Errors.Add($"{page.Title}: {error}");
+        return Div().P(32).FlexCol().Gap(10).Children(
+                    Text("This page threw while it was built").TextLg().SemiBold().TextColor(static t => t.Danger),
+                    Kit.Code(error.ToString()),
+                    Kit.Row(Kit.Button("Try again", retry)));
+    }
+
+    Node Header() =>
+        Div().H(52).FlexNone().Flex().ItemsCenter().Gap(12).Px(20).BorderB(1).BorderColor(static t => t.Border).Children(
+            Text(() => Pages[_page.Value].Group).TextSm().TextColor(static t => t.TextMuted),
+            Text("/").TextSm().TextColor(static t => t.TextMuted),
+            Text(() => Pages[_page.Value].Title).TextSm().SemiBold(),
+            Div().Flex1(),
+            Kit.Button("‹", () => Go(_page.Peek() - 1)).Label("Previous page").W(32).Px(0),
+            Kit.Button("›", () => Go(_page.Peek() + 1)).Label("Next page").W(32).Px(0),
+            Kit.Segmented(_mode, (ThemeMode.System, "System"), (ThemeMode.Light, "Light"), (ThemeMode.Dark, "Dark")),
+            Kit.Button("Inspector", () => Window.InspectorOpen = !Window.InspectorOpen),
+            Kit.Primary("DevTools", () => Window.OpenDevTools()));
+
+    Node StatusBar()
+    {
+        static Node Item(Action<TextBuilder> text) => Text(text).TextXs().FontMono().TextColor(static t => t.TextMuted);
+        return Div().H(26).FlexNone().Flex().ItemsCenter().Gap(18).Px(14).BorderT(1).BorderColor(static t => t.Border)
+            .Bg(static t => t.Surface).Children(
+                Item(t => t.Append($"{CpuMs.Value:0.000} ms CPU a frame")),
+                Item(t => t.Append($"{Fps.Value:0} frames/s")),
+                Item(t => t.Append($"layout {LastFrame.Value.LayoutMs:0.000} · paint {LastFrame.Value.PaintMs:0.000} ms")),
+                Item(t => t.Append($"{LastFrame.Value.Quads} quads · {LastFrame.Value.Sprites} sprites · {LastFrame.Value.DrawCalls} draws")),
+                Item(t => t.Append($"{LastFrame.Value.UploadedBytes:N0} B uploaded")),
+                Div().Flex1(),
+                Item(t => t.Append($"{FramesDrawn.Value:N0} frames · {Reserved.Value / 1048576.0:0.0} MB reserved")),
+                Item(static t => t.Append("⌘K pages · ⌥⌘I DevTools · F6 toasts")));
+    }
+
+    Node Toaster()
+    {
+        var toasts = Toasts;
+        Node Shown(Toast t) => toasts.Root(t, Div().W(340).P(14).FlexCol().Gap(6).Rounded(10).Border(1)
+                .Bg(static th => th.SurfaceRaised).BorderColor(static th => th.Border).ShadowLg()
+                .Transform(() => Transform.Translate(t.SwipeMovement.X, t.SwipeMovement.Y))
+                .Opacity(() => t.Status is TransitionStatus.None ? 1 : 0)
+                .Hidden(() => t.Limited)   // past the limit: waits, out of sight, until there is room
+                .Transition(StyleProps.Opacity | StyleProps.Transform, 200, Easing.EaseOut)
+                .When(NodeStates.Dragging, static s => s.BorderColor(static th => th.Accent))
+                .Children(
+                    Div().Flex().ItemsCenter().Gap(8).Children(
+                        Div().Size(8).Rounded(4).Bg(() => TypeColor(t.Type)),
+                        toasts.Title(t).SemiBold().TextSm().Flex1(),
+                        toasts.Close(t, Div().Size(22).Rounded(4).Flex().ItemsCenter().JustifyCenter().Label("Close")
+                            .Hover(static s => s.Bg(static th => th.Border)).Child(Text("×")))),
+                    toasts.Description(t).TextSm().TextColor(static th => th.TextMuted),
+                    toasts.Action(t).SelfStart().Px(10).H(26).Flex().ItemsCenter().Rounded(5).TextSm().Medium()
+                        .Bg(static th => th.Accent).TextColor(static th => th.TextOnAccent)));
+        return toasts.Viewport(Div().Fixed().Right(16).Bottom(40).FlexCol().Gap(8), Shown);
+    }
+
+    static Rgba TypeColor(string? type) => type switch
+    {
+        "success" => Themes.Current.Success,
+        "error" => Themes.Current.Danger,
+        "warning" => Themes.Current.Warning,
+        "loading" => Themes.Current.TextMuted,
+        _ => Themes.Current.Accent,
+    };
+
+    NativeMenu? _extraMenu;
+
+    /// <summary>Puts a menu of the page's own between View and Go, or takes it away.</summary>
+    public void SetExtraMenu(NativeMenu? menu)
+    {
+        _extraMenu = menu;
+        Window.MenuBar = Menus();
+    }
+
+    NativeMenuBar Menus()
+    {
+        var go = new List<NativeMenuItem>();
+        string? group = null;
+        for (int i = 0; i < Pages.Length; i++)
+        {
+            if (group != null && Pages[i].Group != group) go.Add(NativeMenuItem.Separator());
+            group = Pages[i].Group;
+            go.Add(NativeMenuItem.For(Pages[i].Title, new GoToPage(i + 1)));
+        }
+        var menus = new List<NativeMenu>();
+        menus.Add(NativeMenuBar.App("Iodine Playground"));
+        menus.Add(NativeMenuBar.Edit());
+        menus.Add(new NativeMenu("View",
+                NativeMenuItem.For("Go to a Page…", new OpenPalette()),
+                NativeMenuItem.For("Next Page", new NextPage()),
+                NativeMenuItem.For("Previous Page", new PreviousPage()),
+                NativeMenuItem.Separator(),
+                ThemeItem("System Theme", ThemeMode.System),
+                ThemeItem("Light Theme", ThemeMode.Light),
+                ThemeItem("Dark Theme", ThemeMode.Dark),
+                NativeMenuItem.Separator(),
+                NativeMenuItem.For("DevTools", new OpenDevTools()),
+                NativeMenuItem.Run("Inspector", () => Window.InspectorOpen = !Window.InspectorOpen)
+                    .Checked(() => Window.InspectorOpen)));
+        if (_extraMenu != null) menus.Add(_extraMenu);
+        menus.Add(new NativeMenu("Go", [.. go]));
+        menus.Add(NativeMenuBar.Window());
+        return new NativeMenuBar([.. menus]);
+    }
+
+    static NativeMenuItem ThemeItem(string label, ThemeMode mode) =>
+        NativeMenuItem.For(label, new UseTheme(mode)).Checked(() => Themes.Mode == mode);
+
+    public void Dispose() => Window.Dispose();
+}

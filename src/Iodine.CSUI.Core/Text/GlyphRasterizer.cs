@@ -165,13 +165,15 @@ internal sealed unsafe class GlyphRasterizer
         }
         float dxdy = (x1 - x0) / (y1 - y0);
         float x = x0;
-        if (y0 < 0) { x -= y0 * dxdy; y0 = 0; }
+        // Stepping row by row rounds: a line ending on the window's side can come out a hair past it, which would
+        // floor to the pixel before the first column (before the buffer, on the first row). Keep x inside.
+        if (y0 < 0) { x = MathF.Min(MathF.Max(x - y0 * dxdy, 0), w); y0 = 0; }
         int yEnd = Math.Min(h, (int)MathF.Ceiling(y1));
         for (int y = (int)y0; y < yEnd; y++)
         {
             int row = y * w;
             float dy = MathF.Min(y + 1, y1) - MathF.Max(y, y0);
-            float xnext = x + dxdy * dy;
+            float xnext = MathF.Min(MathF.Max(x + dxdy * dy, 0), w);
             float d = dy * dir;
             float xa = x < xnext ? x : xnext, xb = x < xnext ? xnext : x;
             float xaFloor = MathF.Floor(xa);

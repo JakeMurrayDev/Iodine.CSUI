@@ -41,6 +41,9 @@ public sealed class ScrollArea
 
     readonly Signal<bool> _scrollingX = Signal(false), _scrollingY = Signal(false), _hovering = Signal(false);
     readonly Signal<byte> _dragging = Signal((byte)0);   // 0, or the axis a thumb drag moves: 1 across, 2 down
+    // Moved as the view or a scrollbar is named: parts made before them (a scrollbar ahead of the view, a corner
+    // ahead of the scrollbars) read it while they find nothing, and run again then.
+    readonly Signal<int> _parts = Signal(0);
     Ticker? _lingerX, _lingerY;
     Node _root, _viewport, _scrollbarX, _scrollbarY, _thumbX, _thumbY;
     ScrollState _last;
@@ -57,7 +60,15 @@ public sealed class ScrollArea
     public ScrollEdges EdgeThreshold { get; init; }
 
     /// <summary>The view's offset, content and size; default until <see cref="Viewport"/>. Read as a signal.</summary>
-    public ScrollState View => _viewport.IsAlive ? _viewport.ScrollState() : default;
+    public ScrollState View
+    {
+        get
+        {
+            if (_viewport.IsAlive) return _viewport.ScrollState();
+            _ = _parts.Value;
+            return default;
+        }
+    }
 
     /// <summary>Whether its user is scrolling it, either way, or did in the last half second. Read as a signal.</summary>
     public bool IsScrolling => _scrollingX.Value || _scrollingY.Value;
@@ -116,6 +127,7 @@ public sealed class ScrollArea
         get
         {
             if (!HasOverflowX || !HasOverflowY) return default;
+            if (!_scrollbarX.IsAlive || !_scrollbarY.IsAlive) _ = _parts.Value;
             float w = _scrollbarY.IsAlive ? _scrollbarY.BoundsIn().Width : 0;
             float h = _scrollbarX.IsAlive ? _scrollbarX.BoundsIn().Height : 0;
             return new Size(w, h);
@@ -141,6 +153,7 @@ public sealed class ScrollArea
     public Node Viewport(Node node)
     {
         _viewport = node;
+        _parts.Set(_parts.Peek() + 1);
         if (!LayoutTree.IsScrollContainer(node.Style)) node.OverflowYScroll();
         node.Scrollbars(false);
         _lingerX = Ticker(() => _scrollingX.Set(false));
@@ -165,6 +178,7 @@ public sealed class ScrollArea
         bool down = orientation == Orientation.Vertical;
         if (down) _scrollbarY = node;
         else _scrollbarX = node;
+        _parts.Set(_parts.Peek() + 1);
         node.AccessibilityHidden().KeepsFocus();
         if (!keepMounted) node.Hidden(() => down ? !HasOverflowY : !HasOverflowX);
         node.State(NodeStates.Scrolling, () => down ? IsScrollingY : IsScrollingX);
@@ -338,12 +352,17 @@ public sealed class ScrollArea
     }
 
     // Read as signals: the view's state and the track's laid-out box.
-    float ThumbLength(bool down) => _viewport.IsAlive ? Length(_viewport.ScrollState(), Track(down, track: true), down) : MinThumb;
+    // Both read the view through View, so a thumb made before the view runs again once it is named.
+    float ThumbLength(bool down)
+    {
+        var v = View;
+        return _viewport.IsAlive ? Length(v, Track(down, track: true), down) : MinThumb;
+    }
 
     float ThumbOffset(bool down)
     {
+        var v = View;
         if (!_viewport.IsAlive) return 0;
-        var v = _viewport.ScrollState();
         float track = Track(down, track: true);
         float range = down ? v.Range.Height : v.Range.Width;
         float room = track - Length(v, track, down);

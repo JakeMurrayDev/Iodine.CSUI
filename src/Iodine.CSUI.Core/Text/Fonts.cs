@@ -19,6 +19,11 @@ internal sealed unsafe class FontFace : IDisposable
     /// <summary>The face's PostScript name (name ID 6), or "" if it has none.</summary>
     public readonly string PostScriptName;
     public readonly bool HasPng, HasLayers, HasPaint;
+    /// <summary>
+    /// Whether its glyphs have outlines HarfBuzz draws (glyf, CFF or CFF2). Some of Apple's system faces keep theirs
+    /// only in hvgl, which it doesn't: PingFang UI, CoreText's first choice for Chinese on macOS 26.
+    /// </summary>
+    public readonly bool HasOutlines;
     public readonly HB.AxisInfo? Weight, OpticalSize;
     // Code point coverage for the BMP, two bits each: 0 unknown, 1 missing, 2 present.
     readonly byte[] _coverage = new byte[0x10000 / 4];
@@ -36,6 +41,7 @@ internal sealed unsafe class FontFace : IDisposable
         HasPng = HB.OtColorHasPng(face) != 0;
         HasLayers = HB.OtColorHasLayers(face) != 0;
         HasPaint = HB.OtColorHasPaint(face) != 0;
+        HasOutlines = HasTable(face, "glyf") || HasTable(face, "CFF ") || HasTable(face, "CFF2");
         uint count = HB.OtVarGetAxisCount(face);
         if (count > 0)
         {
@@ -50,6 +56,17 @@ internal sealed unsafe class FontFace : IDisposable
     }
 
     public bool IsColor => HasPng || HasLayers || HasPaint;
+
+    /// <summary>Whether its glyphs can be drawn: by outline or from colour data.</summary>
+    public bool Drawable => HasOutlines || IsColor;
+
+    static bool HasTable(IntPtr face, string tag)
+    {
+        var blob = HB.FaceReferenceTable(face, HB.Tag(tag));
+        bool has = HB.BlobGetLength(blob) > 0;
+        HB.BlobDestroy(blob);
+        return has;
+    }
 
     /// <summary>Open face <paramref name="index"/> of a font file, or the face whose PostScript name is <paramref name="postScriptName"/>.</summary>
     public static FontFace? Open(string path, int index = 0, string? postScriptName = null)
@@ -252,10 +269,25 @@ public sealed class FontCollection : IDisposable
         face = null;
         if (emoji && Emoji is { } e && e.Covers(cp)) face = e;
         else if (_system.Fallback(primary, cluster, weight) is { } f) face = OpenFace(f.Path, f.Index, f.PostScriptName);
-        if (face != null && !face.Covers(cp)) face = null;
+        if (face != null && (!face.Covers(cp) || !(face.Drawable || _system.CanDraw(face)))) face = null;
+        if (face == null && !emoji)
+        {
+            // The system's pick lacks the code point, or nothing here can draw it: take the first face in the
+            // system's cascade that can. Once per code point, as the answer is kept.
+            _cascade.Clear();
+            _system.Cascade(primary, _cascade);
+            foreach (var c in _cascade)
+                if (OpenFace(c.Path, c.Index, c.PostScriptName) is { } next && next.Drawable && next.Covers(cp))
+                {
+                    face = next;
+                    break;
+                }
+        }
         _fallbacks[key] = face;
         return face;
     }
+
+    readonly List<SystemFontRef> _cascade = new();
 
     public void Dispose()
     {
@@ -282,12 +314,30 @@ internal abstract class SystemFonts : IDisposable
     public abstract SystemFontRef? EmojiFont();
     public abstract SystemFontRef? Fallback(FontFace primary, ReadOnlySpan<char> text, int weight);
 
+    /// <summary>Whether <see cref="RasterizeGlyph"/> can draw <paramref name="face"/>, whose outlines HarfBuzz can't read.</summary>
+    public virtual bool CanDraw(FontFace face) => false;
+
+    /// <summary>The faces the platform would try after <paramref name="primary"/>, in order, added to <paramref name="into"/>.</summary>
+    public virtual void Cascade(FontFace primary, List<SystemFontRef> into) { }
+
     /// <summary>
     /// Draw a colour glyph the way the platform does, for colour data HarfBuzz cannot hand over as an image
     /// (mirrored or composite bitmap glyphs). Premultiplied RGBA, rows top down; <paramref name="left"/> and
     /// <paramref name="top"/> place the image's top-left relative to the pen on the baseline (y down).
     /// </summary>
     public virtual byte[]? RasterizeColorGlyph(FontFace face, ushort glyph, float sizePx, out int left, out int top, out int width, out int height)
+    {
+        left = top = width = height = 0;
+        return null;
+    }
+
+    /// <summary>
+    /// A glyph's coverage drawn the way the platform does, for a face whose outlines HarfBuzz cannot read: a byte a
+    /// pixel, rows top down, placed as <see cref="RasterizeColorGlyph"/> places its image, moved right by
+    /// <paramref name="shiftX"/> px. Null where the platform can't either.
+    /// </summary>
+    public virtual byte[]? RasterizeGlyph(FontFace face, ushort glyph, float sizePx, float weight, float shiftX,
+        out int left, out int top, out int width, out int height)
     {
         left = top = width = height = 0;
         return null;
@@ -319,6 +369,12 @@ internal sealed unsafe partial class CoreTextFonts : SystemFonts
     [LibraryImport(CT)] private static partial IntPtr CTFontCopyAttribute(IntPtr font, IntPtr attribute);
     [LibraryImport(CT)] private static partial IntPtr CTFontCopyPostScriptName(IntPtr font);
     [LibraryImport(CT)] private static partial IntPtr CTFontCopyFamilyName(IntPtr font);
+    [LibraryImport(CT)] private static partial IntPtr CTFontCopyDefaultCascadeListForLanguages(IntPtr font, IntPtr languages);
+    [LibraryImport(CT)] private static partial IntPtr CTFontCreateWithFontDescriptor(IntPtr descriptor, double size, IntPtr matrix);
+    [LibraryImport(CF)] private static partial nint CFArrayGetCount(IntPtr array);
+    [LibraryImport(CF)] private static partial IntPtr CFArrayGetValueAtIndex(IntPtr array, nint index);
+    [LibraryImport(CF)] private static partial IntPtr CFRetain(IntPtr obj);
+    [LibraryImport(CT)] private static partial IntPtr CTFontCreateCopyWithAttributes(IntPtr font, double size, IntPtr matrix, IntPtr attributes);
 
     const uint UIFontSystem = 2, UIFontUserFixedPitch = 1;
     const uint ItalicTrait = 1, BoldTrait = 2;
@@ -330,6 +386,7 @@ internal sealed unsafe partial class CoreTextFonts : SystemFonts
     [LibraryImport(CG)] private static partial void CGColorSpaceRelease(IntPtr space);
     [LibraryImport(CG)] private static partial IntPtr CGBitmapContextCreate(void* data, nuint width, nuint height, nuint bitsPerComponent, nuint bytesPerRow, IntPtr space, uint bitmapInfo);
     [LibraryImport(CG)] private static partial void CGContextRelease(IntPtr context);
+    [LibraryImport(CG)] private static partial void CGContextSetShouldSmoothFonts(IntPtr context, byte value);
     [LibraryImport(CT)] private static partial CGRect CTFontGetBoundingRectsForGlyphs(IntPtr font, uint orientation, ushort* glyphs, CGRect* rects, nint count);
     [LibraryImport(CT)] private static partial void CTFontDrawGlyphs(IntPtr font, ushort* glyphs, CGPoint* positions, nuint count, IntPtr context);
     const uint PremultipliedLast = 1, ByteOrder32Big = 4 << 12;   // RGBA bytes in memory order
@@ -371,6 +428,61 @@ internal sealed unsafe partial class CoreTextFonts : SystemFonts
 
     readonly IntPtr _urlAttribute;
     readonly Dictionary<FontFace, IntPtr> _ctFonts = new();
+    // By file and face: CoreText names a variable face by its instance (".PingFangUITextSC-Regular"), the file by its default ("-Default").
+    readonly Dictionary<(string Path, int Index), IntPtr> _picked = new();
+
+    public override bool CanDraw(FontFace face) =>
+        _picked.ContainsKey((face.Path, face.Index)) || face.PostScriptName.Length > 0 && face.PostScriptName[0] != '.';
+
+    public override byte[]? RasterizeGlyph(FontFace face, ushort glyph, float sizePx, float weight, float shiftX,
+        out int left, out int top, out int width, out int height)
+    {
+        left = top = width = height = 0;
+        IntPtr font;
+        if (_picked.TryGetValue((face.Path, face.Index), out var picked)) font = CTFontCreateCopyWithAttributes(picked, sizePx, IntPtr.Zero, IntPtr.Zero);
+        else if (face.PostScriptName.Length > 0 && face.PostScriptName[0] != '.')
+        {
+            var name = CFString(face.PostScriptName);
+            font = CTFontCreateWithName(name, sizePx, IntPtr.Zero);
+            CFRelease(name);
+        }
+        else return null;
+        if (font == IntPtr.Zero) return null;
+        if (weight >= 600 && CTFontCreateCopyWithSymbolicTraits(font, sizePx, IntPtr.Zero, BoldTrait, BoldTrait) is var bold && bold != IntPtr.Zero)
+        {
+            CFRelease(font);
+            font = bold;
+        }
+        try
+        {
+            CGRect r;
+            CTFontGetBoundingRectsForGlyphs(font, 0, &glyph, &r, 1);
+            if (r.Width <= 0 || r.Height <= 0) return null;
+            int x0 = (int)Math.Floor(r.X + shiftX) - 1, y0 = (int)Math.Floor(r.Y) - 1;
+            int x1 = (int)Math.Ceiling(r.X + r.Width + shiftX) + 1, y1 = (int)Math.Ceiling(r.Y + r.Height) + 1;
+            width = x1 - x0;
+            height = y1 - y0;
+            var coverage = new byte[width * height];
+            fixed (byte* p = coverage)
+            {
+                // Alpha only: the glyph's coverage, a byte a pixel, rows top down.
+                var context = CGBitmapContextCreate(p, (nuint)width, (nuint)height, 8, (nuint)width, IntPtr.Zero, AlphaOnly);
+                if (context == IntPtr.Zero) return null;
+                // Plain coverage, as the rasterizer gives other faces: smoothing thickens strokes, and the gamma the
+                // text is drawn with is applied later, as for every glyph.
+                CGContextSetShouldSmoothFonts(context, 0);
+                var at = new CGPoint { X = shiftX - x0, Y = -y0 };   // the context's origin is its bottom-left
+                CTFontDrawGlyphs(font, &glyph, &at, 1, context);
+                CGContextRelease(context);
+            }
+            left = x0;
+            top = -y1;
+            return coverage;
+        }
+        finally { CFRelease(font); }
+    }
+
+    const uint AlphaOnly = 7;
 
     public CoreTextFonts()
     {
@@ -430,27 +542,57 @@ internal sealed unsafe partial class CoreTextFonts : SystemFonts
         finally { CFRelease(font); }
     }
 
+    /// <summary>The CoreText font fallback starts from for <paramref name="primary"/>, made once.</summary>
+    IntPtr BaseFont(FontFace primary)
+    {
+        if (_ctFonts.TryGetValue(primary, out var base_)) return base_;
+        // Names starting with a dot are the system's own faces (San Francisco and its kin), which CoreText
+        // will not open by name; it substitutes Times, and fallback would then follow Times' cascade.
+        var name = primary.PostScriptName;
+        base_ = name.Length > 0 && name[0] != '.' ? CreateByPostScriptName(name) : IntPtr.Zero;
+        if (base_ == IntPtr.Zero) base_ = CTFontCreateUIFontForLanguage(UIFontSystem, 12, IntPtr.Zero);
+        _ctFonts[primary] = base_;
+        return base_;
+    }
+
     public override SystemFontRef? Fallback(FontFace primary, ReadOnlySpan<char> text, int weight)
     {
-        if (!_ctFonts.TryGetValue(primary, out var base_))
-        {
-            // Names starting with a dot are the system's own faces (San Francisco and its kin), which CoreText
-            // will not open by name; it substitutes Times, and fallback would then follow Times' cascade.
-            var name = primary.PostScriptName;
-            base_ = name.Length > 0 && name[0] != '.' ? CreateByPostScriptName(name) : IntPtr.Zero;
-            if (base_ == IntPtr.Zero) base_ = CTFontCreateUIFontForLanguage(UIFontSystem, 12, IntPtr.Zero);
-            _ctFonts[primary] = base_;
-        }
+        var base_ = BaseFont(primary);
         IntPtr str;
         fixed (char* p = text) str = CFStringCreateWithCharacters(IntPtr.Zero, p, text.Length);
         try
         {
             var font = CTFontCreateForString(base_, str, new CFRange { Location = 0, Length = text.Length });
             if (font == IntPtr.Zero) return null;
-            try { return RefOf(font); }
+            try
+            {
+                var found = RefOf(font);
+                // Kept: a face whose outlines HarfBuzz can't read is drawn by CoreText, from the font it picked.
+                if (found is { } f && !_picked.ContainsKey((f.Path, f.Index))) _picked[(f.Path, f.Index)] = CFRetain(font);
+                return found;
+            }
             finally { CFRelease(font); }
         }
         finally { CFRelease(str); }
+    }
+
+    public override void Cascade(FontFace primary, List<SystemFontRef> into)
+    {
+        var base_ = BaseFont(primary);
+        var list = CTFontCopyDefaultCascadeListForLanguages(base_, IntPtr.Zero);
+        if (list == IntPtr.Zero) return;
+        try
+        {
+            nint n = CFArrayGetCount(list);
+            for (nint i = 0; i < n; i++)
+            {
+                var font = CTFontCreateWithFontDescriptor(CFArrayGetValueAtIndex(list, i), 12, IntPtr.Zero);
+                if (font == IntPtr.Zero) continue;
+                try { if (RefOf(font) is { } r) into.Add(r); }
+                finally { CFRelease(font); }
+            }
+        }
+        finally { CFRelease(list); }
     }
 
     IntPtr CreateByPostScriptName(string name)
@@ -495,6 +637,8 @@ internal sealed unsafe partial class CoreTextFonts : SystemFonts
     {
         foreach (var f in _ctFonts.Values) if (f != IntPtr.Zero) CFRelease(f);
         _ctFonts.Clear();
+        foreach (var f in _picked.Values) CFRelease(f);
+        _picked.Clear();
     }
 }
 

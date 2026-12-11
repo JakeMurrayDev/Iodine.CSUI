@@ -8,6 +8,7 @@
   <Folder Name="/samples/">
     <Project Path="samples/Iodine.CSUI.Apps/Iodine.CSUI.Apps.csproj" />
     <Project Path="samples/Iodine.CSUI.Demo/Iodine.CSUI.Demo.csproj" />
+    <Project Path="samples/Iodine.CSUI.Playground/Iodine.CSUI.Playground.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Iodine.CSUI.Tests/Iodine.CSUI.Tests.csproj" />
