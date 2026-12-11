@@ -737,6 +737,41 @@ static class Primitives_
         #endregion
     }
 
+    static void Restore() { }
+    static Task<string> ExportAsync() => Task.FromResult("Board.txt");
+
+    static Node UseToasts()
+    {
+        #region toast
+        var toasts = new Toasts();                         // make one; give it to whatever shows toasts
+        Node Shown(Toast t) => toasts.Root(t, Div().W(320).P(12).Rounded(8).Bg(th => th.SurfaceRaised)
+            .Transform(() => Transform.Translate(t.SwipeMovement.X, t.SwipeMovement.Y))   // follows a swipe
+            .Children(
+                toasts.Title(t).SemiBold(),
+                toasts.Description(t),
+                toasts.Action(t),                          // shown while it has one
+                toasts.Close(t, Div().Label("Close").Child(Text("×")))));
+        var page = Div().SizeFull().Child(
+            toasts.Viewport(Div().Fixed().Right(16).Bottom(16).FlexCol().Gap(8), Shown));
+
+        toasts.Add(new ToastOptions { Title = "Card deleted", Action = new ToastAction("Undo", Restore) });
+        #endregion
+        return page;
+    }
+
+    static async Task UsePromise(Toasts toasts)
+    {
+        #region toast-promise
+        // Loading while the export runs, then its result or its error; gives back the task's result
+        string file = await toasts.Promise(ExportAsync(), new ToastPromiseOptions<string>
+        {
+            Loading = "Exporting the board…",
+            Success = path => new ToastOptions { Title = "Exported", Description = path },
+            Error = e => new ToastOptions { Title = "Export failed", Description = e.Message },
+        });
+        #endregion
+    }
+
     static void UseTypeahead(string[] fruit, Signal<int> highlighted)
     {
         #region typeahead

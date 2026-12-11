@@ -255,4 +255,58 @@ public class WindowHooksTests
         w.Draw();
         Assert.Equal(200, box.Layout.Height);                            // there at once
     });
+
+    // ---------------------------------------------------------------- what toasts build on
+
+    [Fact]
+    public void Next_tab_stop_says_where_Tab_would_go_round_the_ends_and_inside_a_modal_layer() => TestWindow.Run(() =>
+    {
+        Node a = default, b = default, c = default, skipped = default, loose = default;
+        using var w = new TestWindow(() => Div().SizeFull().Children(
+            a = Div().W(20).H(20).Focusable(),
+            skipped = Div().W(20).H(20).Focusable().TabStop(false),
+            b = Div().W(20).H(20).Focusable(),
+            Div().Hidden(true).Child(Div().W(20).H(20).Focusable()),
+            c = Div().W(20).H(20).Focusable()), Window);
+        Assert.Equal(b, a.NextTabStop());
+        Assert.Equal(a, c.NextTabStop());                                // round past the end
+        Assert.Equal(c, a.NextTabStop(backward: true));
+        Assert.Equal(b, skipped.NextTabStop());                          // from a node Tab passes over
+        Assert.Equal(c, b.NextTabStop());                                // over the hidden one
+        loose = Div().Focusable();
+        Assert.False(loose.NextTabStop().IsAlive);                       // in no window
+    });
+
+    [Fact]
+    public void Window_active_handlers_hear_the_window_come_and_go_once_each_way() => TestWindow.Run(() =>
+    {
+        var heard = new List<bool>();
+        Node box = default;
+        using var w = new TestWindow(() => box = Div().SizeFull().OnWindowActive(heard.Add), Window);
+        Assert.True(box.IsWindowActive());
+        w.Window.Dispatch(new WindowFocusEvent(false));
+        w.Window.Dispatch(new WindowFocusEvent(false));
+        Assert.False(box.IsWindowActive());
+        w.Window.Dispatch(new WindowFocusEvent(true));
+        Assert.Equal([false, true], heard);
+    });
+
+    [Fact]
+    public void A_bound_hidden_takes_a_node_out_of_the_accessibility_tree_and_back_and_announce_reaches_its_window() => TestWindow.Run(() =>
+    {
+        var hidden = Signal(true);
+        var said = new List<(string, LiveRegion)>();
+        Node button = default;
+        using var w = new TestWindow(() => Div().SizeFull().Child(button = Div().W(40).H(20).Label("Close").OnClick(_ => { })
+            .AccessibilityHidden(() => hidden.Value)), Window);
+        w.Window.Announced += (m, p) => said.Add((m, p));
+        Assert.Null(w.Query(Role.Button, "Close"));
+        hidden.Value = false;
+        Assert.NotNull(w.Query(Role.Button, "Close"));
+        hidden.Value = true;
+        Assert.Null(w.Query(Role.Button, "Close"));
+        button.Announce("Saved");
+        button.Announce("Lost", LiveRegion.Assertive);
+        Assert.Equal([("Saved", LiveRegion.Polite), ("Lost", LiveRegion.Assertive)], said);
+    });
 }

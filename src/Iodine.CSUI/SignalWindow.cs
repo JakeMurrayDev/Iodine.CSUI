@@ -1308,6 +1308,14 @@ public sealed partial class SignalWindow : IDisposable
         _handlerNode = was;
     }
 
+    internal void RunWindowActive(Node node, Action<bool> handler, bool active)
+    {
+        var was = _handlerNode;
+        _handlerNode = node;
+        handler(active);
+        _handlerNode = was;
+    }
+
     internal bool RunWindowKey(Node node, Func<KeyDownEvent, bool> handler, in KeyDownEvent k)
     {
         _handlerNode = node;
@@ -1325,7 +1333,9 @@ public sealed partial class SignalWindow : IDisposable
     bool OnWindowFocus(in WindowFocusEvent f)
     {
         if (f.Focused && _menuBar != null) NativeMenus.Activated(this);
+        bool changed = IsWindowFocused != f.Focused;
         IsWindowFocused = f.Focused;
+        if (changed && _store.HasWindowActive) _store.WindowActive(this, f.Focused);
         // A caret shows only in the active window.
         if (Focused.IsAlive && (_store.Ui[Focused.Id].Flags & UiFlags.Editor) != 0) { _repaint = true; ResetBlink(); }
         // A press can't be held across a switch to another window: end any drag the release won't reach.
@@ -1754,10 +1764,15 @@ public sealed partial class SignalWindow : IDisposable
     /// Tab and Shift+Tab: the next or previous focusable node in tree order, skipping hidden subtrees,
     /// wrapping at either end. Walks the whole tree, which a key press can afford.
     /// </summary>
-    void MoveFocus(bool backward)
+    void MoveFocus(bool backward) => FocusTabStop(TabTarget(Focused.IsAlive ? Focused.Id : 0, backward));
+
+    /// <summary>
+    /// The stop Tab (or Shift+Tab) goes to from <paramref name="current"/> (0 for none): the next or previous in Tab
+    /// order, round past either end, within the modal layer that keeps Tab to itself; 0 when there is none.
+    /// </summary>
+    internal int TabTarget(int current, bool backward)
     {
         var tree = _store.Tree;
-        int current = Focused.IsAlive ? Focused.Id : 0;
         int first = 0, last = 0, before = 0, after = 0;
         bool seen = false;
         // A modal layer that traps focus: Tab goes round its stops only.
@@ -1793,10 +1808,9 @@ public sealed partial class SignalWindow : IDisposable
             }
             id = next;
         }
-        int target = !seen ? (backward ? last : first)
+        return !seen ? (backward ? last : first)
             : backward ? (before != 0 ? before : last)
             : (after != 0 ? after : first);
-        FocusTabStop(target);
     }
 
     // Where Tab is going from, and the stops around it, as the walk finds them.

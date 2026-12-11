@@ -377,3 +377,17 @@
 
 <p>The query is a signal. <code>OnChange</code> is asked before it changes, with why; closing the menu empties it (<code>PopupClose</code>), while the closing menu keeps showing it. <code>AutoHighlight</code> highlights the first match as the user types and <code>AlwaysHighlight</code> whenever none is; <code>Match</code> replaces the matching rule, and <code>Filters = false</code> leaves the narrowing to you.</p>
 
+<h2>Toasts</h2>
+
+<snippet name="toast"/>
+
+<p>A <code>Toasts</code> manager holds short messages that show in a stack and close by themselves. Code on the UI thread adds one with <code>Add</code>, which returns its id, changes it with <code>Update</code>, and closes it with <code>Close</code>, or closes them all. An update changes only what it sets and leaves a closing toast alone; adding with the id of a toast shown updates that one. The <code>Viewport</code> builds a node for each toast, newest first, as a landmark named "Notifications". Each <code>Root</code> is a dialog named by its title and described by its description, with <code>Title</code>, <code>Description</code>, <code>Action</code> (which doesn't close it) and <code>Close</code> parts.</p>
+
+<p>A toast closes after <code>Timeout</code>, five seconds by default, unless it is loading or its own timeout is zero. The time waits while the pointer is over the stack, while focus from the keyboard is in it, and while the window isn't the active one, then goes on with what was left. The stack is <code>Expanded</code> while the pointer or focus is on it, and its parts hold <code>Open</code>. Each toast's <code>Index</code>, <code>OffsetY</code> and <code>Height</code> are signals, for styles that fan the stack out or fold it. Past <code>Limit</code>, three by default, older toasts stay but are inert.</p>
+
+<p><kbd>F6</kbd> takes focus to the stack from anywhere in the window. <kbd>Tab</kbd> then walks the toasts, and <kbd>Tab</kbd> out of the stack gives focus back to where it was. <kbd>Escape</kbd> closes the focused toast, and focus moves to the next. A drag of 40 px down or right closes a toast; a shorter one, or one that turns back, springs back. <code>SwipeMovement</code> is the drag, for the transform. Each toast is read out as it shows; a high-priority one interrupts.</p>
+
+<snippet name="toast-promise"/>
+
+<p><code>Promise</code> shows a loading toast while a task runs, then updates it from the result or the error, and gives back what the task gave. A toast given an <code>Anchor</code> is placed beside that node by its <code>Positioner</code>, as a popup is, and isn't swiped.</p>
+

@@ -814,6 +814,37 @@ tabs.<span class="f">Panel</span>(root, <span class="s">"activity"</span>, () =&
 <p>A menu made with a <code>MenuFilter</code> has a search box, its <code>Input</code> part, which takes focus as the menu opens; a touch leaves focus on the trigger, so the keyboard doesn't come up. Typing narrows the items to those whose text matches, and a group hides while none of its items match. Focus stays in the field: the arrows move a highlight the field names as its active descendant, <kbd>Enter</kbd> chooses the highlighted item, and the arrow toward a highlighted submenu's side opens it. Typing no longer jumps to an item, as the field takes it. A <code>Clear</code> part shown while there is a query empties it, and an <code>Empty</code> part shows while nothing matches.</p>
 
 <p>The query is a signal. <code>OnChange</code> is asked before it changes, with why; closing the menu empties it (<code>PopupClose</code>), while the closing menu keeps showing it. <code>AutoHighlight</code> highlights the first match as the user types and <code>AlwaysHighlight</code> whenever none is; <code>Match</code> replaces the matching rule, and <code>Filters = false</code> leaves the narrowing to you.</p>
+
+<h2 id="toasts">Toasts<a class="anchor" href="#toasts"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> toasts = <span class="k">new</span> <span class="t">Toasts</span>();                         <span class="c">// make one; give it to whatever shows toasts</span>
+<span class="t">Node</span> <span class="f">Shown</span>(<span class="t">Toast</span> t) =&gt; toasts.<span class="f">Root</span>(t, <span class="f">Div</span>().<span class="f">W</span>(<span class="n">320</span>).<span class="f">P</span>(<span class="n">12</span>).<span class="f">Rounded</span>(<span class="n">8</span>).<span class="f">Bg</span>(th =&gt; th.<span class="m">SurfaceRaised</span>)
+    .<span class="f">Transform</span>(() =&gt; <span class="t">Transform</span>.<span class="f">Translate</span>(t.<span class="m">SwipeMovement</span>.<span class="m">X</span>, t.<span class="m">SwipeMovement</span>.<span class="m">Y</span>))   <span class="c">// follows a swipe</span>
+    .<span class="f">Children</span>(
+        toasts.<span class="f">Title</span>(t).<span class="f">SemiBold</span>(),
+        toasts.<span class="f">Description</span>(t),
+        toasts.<span class="f">Action</span>(t),                          <span class="c">// shown while it has one</span>
+        toasts.<span class="f">Close</span>(t, <span class="f">Div</span>().<span class="f">Label</span>(<span class="s">"Close"</span>).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"×"</span>)))));
+<span class="k">var</span> page = <span class="f">Div</span>().<span class="f">SizeFull</span>().<span class="f">Child</span>(
+    toasts.<span class="f">Viewport</span>(<span class="f">Div</span>().<span class="f">Fixed</span>().<span class="f">Right</span>(<span class="n">16</span>).<span class="f">Bottom</span>(<span class="n">16</span>).<span class="f">FlexCol</span>().<span class="f">Gap</span>(<span class="n">8</span>), <span class="t">Shown</span>));
+
+toasts.<span class="f">Add</span>(<span class="k">new</span> <span class="t">ToastOptions</span> { <span class="m">Title</span> = <span class="s">"Card deleted"</span>, <span class="m">Action</span> = <span class="k">new</span> <span class="t">ToastAction</span>(<span class="s">"Undo"</span>, <span class="t">Restore</span>) });</code></pre></div>
+
+<p>A <code>Toasts</code> manager holds short messages that show in a stack and close by themselves. Code on the UI thread adds one with <code>Add</code>, which returns its id, changes it with <code>Update</code>, and closes it with <code>Close</code>, or closes them all. An update changes only what it sets and leaves a closing toast alone; adding with the id of a toast shown updates that one. The <code>Viewport</code> builds a node for each toast, newest first, as a landmark named "Notifications". Each <code>Root</code> is a dialog named by its title and described by its description, with <code>Title</code>, <code>Description</code>, <code>Action</code> (which doesn't close it) and <code>Close</code> parts.</p>
+
+<p>A toast closes after <code>Timeout</code>, five seconds by default, unless it is loading or its own timeout is zero. The time waits while the pointer is over the stack, while focus from the keyboard is in it, and while the window isn't the active one, then goes on with what was left. The stack is <code>Expanded</code> while the pointer or focus is on it, and its parts hold <code>Open</code>. Each toast's <code>Index</code>, <code>OffsetY</code> and <code>Height</code> are signals, for styles that fan the stack out or fold it. Past <code>Limit</code>, three by default, older toasts stay but are inert.</p>
+
+<p><kbd>F6</kbd> takes focus to the stack from anywhere in the window. <kbd>Tab</kbd> then walks the toasts, and <kbd>Tab</kbd> out of the stack gives focus back to where it was. <kbd>Escape</kbd> closes the focused toast, and focus moves to the next. A drag of 40 px down or right closes a toast; a shorter one, or one that turns back, springs back. <code>SwipeMovement</code> is the drag, for the transform. Each toast is read out as it shows; a high-priority one interrupts.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="c">// Loading while the export runs, then its result or its error; gives back the task's result</span>
+<span class="k">string</span> file = <span class="k">await</span> toasts.<span class="f">Promise</span>(<span class="f">ExportAsync</span>(), <span class="k">new</span> <span class="t">ToastPromiseOptions</span>&lt;<span class="k">string</span>&gt;
+{
+    <span class="m">Loading</span> = <span class="s">"Exporting the board…"</span>,
+    <span class="m">Success</span> = path =&gt; <span class="k">new</span> <span class="t">ToastOptions</span> { <span class="m">Title</span> = <span class="s">"Exported"</span>, <span class="m">Description</span> = path },
+    <span class="m">Error</span> = e =&gt; <span class="k">new</span> <span class="t">ToastOptions</span> { <span class="m">Title</span> = <span class="s">"Export failed"</span>, <span class="m">Description</span> = e.<span class="m">Message</span> },
+});</code></pre></div>
+
+<p><code>Promise</code> shows a loading toast while a task runs, then updates it from the result or the error, and gives back what the task gave. A toast given an <code>Anchor</code> is placed beside that node by its <code>Positioner</code>, as a popup is, and isn't swiped.</p>
     </article>
     <nav class="pager" aria-label="Previous and next page">
       <a class="prev" href="behaviour.html" rel="prev"><span class="pager-label">Previous</span><span class="pager-title">Behaviour</span></a>
@@ -865,6 +896,7 @@ tabs.<span class="f">Panel</span>(root, <span class="s">"activity"</span>, () =&
       <li><a href="#combo-boxes">Combo boxes</a></li>
       <li><a href="#autocompletes">Autocompletes</a></li>
       <li><a href="#filtering-a-menu">Filtering a menu</a></li>
+      <li><a href="#toasts">Toasts</a></li>
       </ul>
     </nav>
   </aside>

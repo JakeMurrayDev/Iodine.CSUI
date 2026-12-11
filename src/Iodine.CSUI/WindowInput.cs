@@ -69,6 +69,27 @@ public static class WindowInput
     }
 
     /// <summary>
+    /// Hear the node's window become the active one, the one the keyboard goes to (true), or stop being it (false), for
+    /// as long as the node is alive, the newest of these handlers first. Toasts wait while the app is in the background.
+    /// </summary>
+    public static Node OnWindowActive(this Node node, Action<bool> handler)
+    {
+        node.Store.AddWindowActive(node, handler);
+        return node;
+    }
+
+    /// <summary>Whether the node's window is the active one, the one the keyboard goes to; false for a node in no window.</summary>
+    public static bool IsWindowActive(this Node node) => node.Store.WindowIsActive(node.Store.Check(node));
+
+    /// <summary>
+    /// Where Tab (or Shift+Tab, <paramref name="backward"/>) would put focus from <paramref name="node"/>: the next stop
+    /// in Tab order, round past either end, within the modal layer that keeps Tab to itself, as the window walks it;
+    /// <c>default</c> when there is none or the node is in no window. A part that sends Tab somewhere else at its edges
+    /// asks this first.
+    /// </summary>
+    public static Node NextTabStop(this Node node, bool backward = false) => node.Store.NextTabStop(node.Store.Check(node), backward);
+
+    /// <summary>
     /// Whether the node holds focus that came from the keyboard (Tab, an arrow key, an assistive technology), not from a
     /// press: what its <see cref="NodeStates.FocusVisible"/> state says, for nodes with no state styles too. A tooltip opens
     /// on such focus only.
@@ -190,6 +211,33 @@ internal sealed partial class UiStore
             if (window.Holds(node.Id)) window.RunWindowFocus(node, handler, now);
         }
     }
+
+    readonly List<(Node Node, Action<bool> Handler)> _windowActive = new();
+
+    internal bool HasWindowActive => _windowActive.Count != 0;
+
+    internal void AddWindowActive(Node node, Action<bool> handler)
+    {
+        Check(node);
+        _windowActive.Add((node, handler));
+    }
+
+    /// <summary><paramref name="window"/> became the active window, or stopped being it: tell its handlers, newest first.</summary>
+    internal void WindowActive(SignalWindow window, bool active)
+    {
+        for (int i = _windowActive.Count - 1; i >= 0; i--)
+        {
+            if (i >= _windowActive.Count) continue;
+            var (node, handler) = _windowActive[i];
+            if (!node.IsAlive) { _windowActive.RemoveAt(i); continue; }
+            if (window.Holds(node.Id)) window.RunWindowActive(node, handler, active);
+        }
+    }
+
+    internal bool WindowIsActive(int id) => _windows.TryGetValue(RootOf(id), out var window) && window.IsWindowFocused;
+
+    internal Node NextTabStop(int id, bool backward) =>
+        _windows.TryGetValue(RootOf(id), out var window) && window.TabTarget(id, backward) is var to and not 0 ? NodeOf(to) : default;
 
     internal bool IsFocusVisible(int id) =>
         _windows.TryGetValue(RootOf(id), out var window) && window.Focused.IsAlive && window.Focused.Id == id && window.FocusVisible;

@@ -211,6 +211,11 @@ internal sealed partial class UiStore
     // every arrow key, so it is kept here, made with the first.
     Dictionary<int, Node>? _activeDescendant;
 
+    internal void Announce(int id, string message, LiveRegion priority)
+    {
+        if (_windows.TryGetValue(RootOf(id), out var window)) window.Announce(message, priority);
+    }
+
     /// <summary>The descendant <paramref name="id"/> has highlighted while it keeps focus, or default.</summary>
     internal Node ActiveDescendantOf(int id) =>
         _activeDescendant is { } d && d.TryGetValue(id, out var to) && to.IsAlive ? to : default;
@@ -473,6 +478,20 @@ public static partial class NodeExtensions
         node.Store.AccessRef(node).Hidden = hidden;
         return node;
     }
+
+    /// <summary>
+    /// Leave the node and everything in it out of the accessibility tree while <paramref name="hidden"/> says so, read as
+    /// a signal: a toast's close button while the stack is folded, said again once the stack opens or it takes focus.
+    /// </summary>
+    public static Node AccessibilityHidden(this Node node, Func<bool> hidden) =>
+        node.Bind(hidden, static (n, v) => { if ((n.Store.AccessOf(n.Id)?.Hidden ?? false) != v) n.Store.AccessRef(n).Hidden = v; });
+
+    /// <summary>
+    /// Have a screen reader read <paramref name="message"/> through the node's window, as <see cref="SignalWindow.Announce"/>
+    /// does: for a part that has no window at hand, a toast as it shows. Nothing happens for a node in no window.
+    /// </summary>
+    public static void Announce(this Node node, string message, LiveRegion priority = LiveRegion.Polite) =>
+        node.Store.Announce(node.Store.Check(node), message, priority);
 
     /// <summary>
     /// Carry out <paramref name="action"/> when an assistive technology asks: <see cref="AccessAction.Increment"/>

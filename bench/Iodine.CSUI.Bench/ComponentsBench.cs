@@ -925,6 +925,78 @@ static class ComponentsBench
         });
 
 
+        TestWindow.Run(() =>
+        {
+            var frame = TimeSpan.FromSeconds(1.0 / 60);
+            var toasts = new Toasts { Timeout = TimeSpan.FromDays(365) };   // the rows run hours of frames
+            Node before = default;
+            // A stack in the corner, each toast moved by its swipe and fanned out by the heights in front of it while
+            // the stack is open.
+            using var w = new TestWindow(() => Div().SizeFull().P(20).Children(
+                before = Div().W(80).H(30).Label("Before").OnClick(_ => { }),
+                toasts.Viewport(Div().Fixed().Left(900).Top(400).W(340).FlexCol().Gap(8), t =>
+                    toasts.Root(t, Div().W(340).H(64).P(10).Rounded(8).Bg(th => th.SurfaceRaised).FlexRow()
+                        .Transform(() => Transform.Translate(t.SwipeMovement.X, t.SwipeMovement.Y))
+                        .Children(
+                            Div().Flex1().FlexCol().Children(toasts.Title(t), toasts.Description(t)),
+                            toasts.Close(t, Div().W(20).H(20).Label("Close")))))));
+            for (int i = 0; i < 3; i++) toasts.Add(new ToastOptions { Title = "Saved", Description = "Board " + i });
+            w.Advance(frame);
+            var inside = new Point(960, 430);
+            var outside = new Point(400, 200);
+            int k = 0;
+
+            Action hover = () => { w.Hover(k++ % 2 == 0 ? inside : outside); w.Advance(frame); };
+            WarmFor(hover, TimeSpan.FromSeconds(1));
+            Add("the pointer moves onto a stack of three toasts and off", Micro.Time(hover, 4000),
+                "the stack opened and its timers paused, or closed and started again; frame");
+
+            Action swipe = () =>
+            {
+                w.Window.Dispatch(new MouseMoveEvent(inside));
+                w.Window.Dispatch(new MouseDownEvent(inside, MouseButton.Left));
+                w.Window.Dispatch(new MouseMoveEvent(inside));
+                for (int i = 1; i <= 10; i++)
+                {
+                    w.Window.Dispatch(new MouseMoveEvent(new Point(inside.X, inside.Y + 3 * i)));
+                    w.Advance(frame);
+                }
+                w.Window.Dispatch(new MouseUpEvent(new Point(inside.X, inside.Y + 30), MouseButton.Left));
+                w.Advance(frame);
+            };
+            WarmFor(swipe, TimeSpan.FromSeconds(1));
+            Add("a toast swiped 30 px and let spring back (11 frames)", Micro.Time(swipe, 1000),
+                "the drag measured, the toast moved by its transform, then back; no layout");
+            w.Hover(outside).Advance(frame);
+
+            Action keys = () => { w.Key(Key.F6); w.Tab(); w.Tab(); w.Tab(); w.Tab(); };
+            w.Click(before);
+            WarmFor(keys, TimeSpan.FromSeconds(1));
+            Add("F6 to a stack of three toasts, Tab to the first, through it and out", Micro.Time(keys, 2000),
+                "focus to the stack, which opens and waits, then through the toast and back to where it was; five frames");
+
+            string id = toasts.List[0].Id;
+            var changes = new[] { new ToastOptions { Description = "Board.txt is in Documents" }, new ToastOptions { Description = "Board.md is in Documents" } };
+            Action update = () => { toasts.Update(id, changes[k++ & 1]); w.Draw(); };
+            WarmFor(update, TimeSpan.FromSeconds(1));
+            Add("a toast's description changed", Micro.Time(update, 4000),
+                "the text written in place and read out (a string, as a screen reader takes one); frame", budget: 160);
+
+            toasts.Close();
+            w.Advance(frame).Advance(frame);
+            var added = new ToastOptions { Title = "Saved", Description = "Board.txt is in Documents", Timeout = TimeSpan.FromSeconds(1) };
+            Action add = () =>
+            {
+                toasts.Add(added);
+                w.Advance(frame);
+                w.Advance(TimeSpan.FromSeconds(1));
+                w.Advance(frame);
+            };
+            WarmFor(add, TimeSpan.FromSeconds(2));
+            Add("a toast added, read out, timing out after a second and leaving", Micro.Time(add, 200, warmup: 10),
+                "its root, title, description and close built and removed; 62 frames", budget: 12_000);
+        });
+
         static void WarmFor(Action op, TimeSpan time)
         {
             long start = System.Diagnostics.Stopwatch.GetTimestamp();
