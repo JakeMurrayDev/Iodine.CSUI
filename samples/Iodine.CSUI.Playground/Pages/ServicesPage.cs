@@ -7,7 +7,6 @@ sealed record ShowToast(string Title);
 
 static class ServicesPage
 {
-    public sealed record Card(int Id, string Title);
     enum Provided { App, Opposite, Light, Dark }
 
     static readonly Context<Func<float>> Density = new(static () => 1f);
@@ -15,8 +14,8 @@ static class ServicesPage
 
     public static Node Build(PlaygroundApp app) => Kit.Page("Services",
         "What apps lean on: theme tokens, styles that follow state, context passed down the tree, key bindings from " +
-        "code or a file, drag and drop within the app and from other apps, and error boundaries.",
-        Themes_(app), States(), Contexts(), Keymaps(app), Board(), Boundaries());
+        "code or a file, and error boundaries. Drag and drop has a page of its own.",
+        Themes_(app), States(), Contexts(), Keymaps(app), Boundaries());
 
     static Node Themes_(PlaygroundApp app)
     {
@@ -167,56 +166,6 @@ static class ServicesPage
                         Text(errors).TextXs().FontMono().TextColor(static t => t.TextMuted),
                         Kit.Heading("BOUND NOW"),
                         Text(bindings).TextXs().FontMono().Selectable())));
-    }
-
-    static Node Board()
-    {
-        string[] names = ["To do", "Doing", "Done"];
-        var columns = new Signal<IReadOnlyList<Card>>[3];
-        int next = 0;
-        string[] starts = ["Sketch the settings page", "Write release notes", "Profile startup", "Review the grid PR", "Fix the focus ring"];
-        for (int c = 0; c < 3; c++) columns[c] = Signal<IReadOnlyList<Card>>([]);
-        foreach (var (title, i) in starts.Select((t, i) => (t, i))) columns[i % 3].Value = [.. columns[i % 3].Peek(), new Card(next++, title)];
-
-        void Move(Card card, int to)
-        {
-            using var _ = BatchScope();
-            for (int c = 0; c < 3; c++) columns[c].Value = columns[c].Peek().Where(x => x.Id != card.Id).ToArray();
-            columns[to].Value = [.. columns[to].Peek(), card];
-        }
-
-        void Add(int to, string title)
-        {
-            title = title.Trim().Split('\n')[0];
-            if (title.Length > 60) title = title[..60] + "…";
-            if (title.Length > 0) columns[to].Value = [.. columns[to].Peek(), new Card(next++, title)];
-        }
-
-        Node CardView(Card card) =>
-            Div().Px(10).Py(8).Rounded(8).Border(1).Cursor(CursorStyle.Grab).TextSm()
-                .Bg(static t => t.SurfaceRaised).BorderColor(static t => t.Border)
-                .Hover(static s => s.BorderColor(static t => t.BorderStrong))
-                .Draggable(() => card, c => Div().W(220).Px(10).Py(8).Rounded(8).ShadowLg()
-                    .Bg(static t => t.Accent).TextColor(static t => t.TextOnAccent).Child(Text(c.Title).TextSm()))
-                .DragOut((Card c) => DragData.Text(c.Title))
-                .Role(Role.ListItem)
-                .Child(Text(card.Title));
-
-        Node Column(int n) =>
-            Div().Flex1().FlexCol().Gap(8).P(10).MinH(220).Rounded(10).Border(2).Role(Role.List).Label(names[n])
-                .Bg(static t => t.Background).BorderColor(static t => t.Border)
-                .OnDrop<Card>((card, at) => Move(card, n), accept: card => !columns[n].Peek().Contains(card))
-                .OnDrop<DroppedText>((text, at) => Add(n, text.Text))
-                .OnDrop<DroppedFile>((file, at) => Add(n, Path.GetFileName(file.Path)))
-                .DragOver(static s => s.BorderColor(static t => t.Accent).Bg(static t => t.Selection))
-                .Child(Text(t => t.Append($"{names[n]} · {columns[n].Value.Count}")).TextXs().SemiBold().TextColor(static t => t.TextMuted))
-                .For(columns[n], CardView);
-
-        return Kit.Section("Drag and drop",
-            "Drag cards between columns; the column a card would land in lights up, and Esc cancels. Drag text or " +
-            "files from another app onto a column to make cards; drag a card out of the window to drop its title into " +
-            "any app that takes text, such as TextEdit.",
-            Div().Flex().Gap(12).Children(Column(0), Column(1), Column(2)));
     }
 
     static Node Boundaries()
