@@ -1,7 +1,6 @@
 using System.Runtime.CompilerServices;
-using Iodine.CSUI;
 
-namespace Iodine.Headless.CSUI;
+namespace Iodine.CSUI;
 
 /// <summary>
 /// The side of its anchor a popup sits on. <see cref="InlineStart"/> and <see cref="InlineEnd"/> follow the reading

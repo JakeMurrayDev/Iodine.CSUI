@@ -18,13 +18,20 @@ namespace Iodine.Headless.CSUI;
 /// </summary>
 public sealed class PreviewCard
 {
-    readonly PopupStore _store;
+    readonly Popup _store;
 
     /// <summary>A preview card that keeps its own state, starting open or not.</summary>
     public PreviewCard(bool open = false) : this(Signal(open)) { }
 
     /// <summary>A preview card whose state is <paramref name="open"/>: it reads and sets that signal.</summary>
-    public PreviewCard(Signal<bool> open) => _store = new PopupStore(PopupKind.PreviewCard, open);
+    public PreviewCard(Signal<bool> open) => _store = new Popup(open)
+    {
+        HoverRest = false,                                // the delay runs from when the pointer arrives
+        HoverCloseDelay = TimeSpan.FromMilliseconds(300),
+        OpensOnFocus = true,
+        FocusOpenWaits = true,
+        Instants = PopupInstants.Hint,
+    };
 
     /// <summary>Asked before it opens or closes, with why. Cancel to keep it as it is.</summary>
     public ChangeHandler<bool>? OnChange { get => _store.OnChange; init => _store.OnChange = value; }
@@ -60,7 +67,8 @@ public sealed class PreviewCard
     /// </summary>
     public Node Trigger(Node node, TimeSpan? delay = null, TimeSpan? closeDelay = null)
     {
-        var t = _store.Register(node);
+        var t = _store.AddTrigger(node);
+        t.OpensOnHover = true;
         t.Delay = delay;
         t.CloseDelay = closeDelay;
         return node;
@@ -76,7 +84,7 @@ public sealed class PreviewCard
     public Node Positioner(Node node, PositionerOptions? options = null) => _store.Positioner(node, options);
 
     /// <summary>Make <paramref name="node"/> the card's surface: Open, Instant, Starting and Ending; focusable but not a Tab stop.</summary>
-    public Node Popup(Node node) => _store.Popup(node, Role.Unknown);
+    public Node Popup(Node node) => _store.Surface(node, Role.Unknown);
 
     /// <summary>Make <paramref name="node"/> an arrow pointing at the trigger (see <see cref="Tooltip.Arrow"/>).</summary>
     public Node Arrow(Node node) => _store.Arrow(node);

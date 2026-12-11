@@ -60,7 +60,7 @@ public sealed class Collapsible
     {
         var off = disabled ?? Disabled;
         node.Role(Role.Button).Expanded(() => Open).OnClick(e => Press(ChangeDetails.From(e, ChangeReason.TriggerPress, node), off));
-        return ButtonBehavior.Apply(node, off, focusableWhenDisabled: false, inComposite: false);
+        return Parts.Button(node, off, focusableWhenDisabled: false, inGroup: false);
     }
 
     /// <summary>

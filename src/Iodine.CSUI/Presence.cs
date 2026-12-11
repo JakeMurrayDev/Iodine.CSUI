@@ -1,7 +1,6 @@
-using Iodine.CSUI;
 using static Iodine.CSUI.UI;
 
-namespace Iodine.Headless.CSUI;
+namespace Iodine.CSUI;
 
 /// <summary>Where a part that opens and closes is in its enter or exit.</summary>
 public enum TransitionStatus : byte

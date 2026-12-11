@@ -78,7 +78,7 @@ static class Primitives_
 
     static Node UseDirection(Func<Node> editor) =>
         #region direction
-        Provide(Primitives.Direction, TextDirection.RightToLeft, editor)
+        Provide(ReadingDirection, TextDirection.RightToLeft, editor)
         #endregion
         ;
 

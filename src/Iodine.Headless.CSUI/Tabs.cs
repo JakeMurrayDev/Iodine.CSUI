@@ -75,7 +75,7 @@ public sealed class Tabs<T>
         _previous = value.Peek();
         _selected = new Selector<ValueKey<T>>(() => new ValueKey<T>(Value.Value));
         _composite = new Composite { HomeAndEnd = true };
-        _composite._orientation = Iodine.CSUI.Orientation.Horizontal;
+        _composite.Orientation = Iodine.CSUI.Orientation.Horizontal;
         _check = EveryFrame(_ => { _check!.Pause(); Choose(); });
         Effect(Watch);
         Effect(Follow);
@@ -85,13 +85,13 @@ public sealed class Tabs<T>
     public Signal<T> Value { get; }
 
     /// <summary>The axis the tabs are laid out on, whose arrow keys move between them. Horizontal by default.</summary>
-    public Orientation Orientation { get => _composite._orientation!.Value; init => _composite._orientation = value; }
+    public Orientation Orientation { get => _composite.Orientation!.Value; init => _composite.Orientation = value; }
 
     /// <summary>Whether moving past the last tab goes to the first, and back. On by default.</summary>
-    public bool Loop { get => _composite._loop; init => _composite._loop = value; }
+    public bool Loop { get => _composite.Loop; init => _composite.Loop = value; }
 
-    /// <summary>Which way the layout reads; Left and Right swap when right to left. Read from <see cref="Primitives.Direction"/> where the tabs are made.</summary>
-    public TextDirection Direction { get => _composite._direction; init => _composite._direction = value; }
+    /// <summary>Which way the layout reads; Left and Right swap when right to left. Read from <see cref="UI.ReadingDirection"/> where the tabs are made.</summary>
+    public TextDirection Direction { get => _composite.Direction; init => _composite.Direction = value; }
 
     /// <summary>Whether a tab is selected as it takes focus, by the arrow keys or otherwise. Off by default.</summary>
     public bool ActivateOnFocus { get; init; }
@@ -147,7 +147,7 @@ public sealed class Tabs<T>
         node.Role(Role.Tab).Selected(selected).State(NodeStates.Selected, selected)
             .OnClick(e => Activate(entry, ChangeDetails.From(e)));
         if (ActivateOnFocus) node.OnFocus(focused => { if (focused) Activate(entry, new ChangeDetails(ChangeReason.None, PointerKind.Keyboard)); });
-        ButtonBehavior.Apply(node, disabled, focusableWhenDisabled: true, inComposite: true);
+        Parts.Button(node, disabled, focusableWhenDisabled: true, inGroup: true);
         _composite.Item(node, disabled, focusableWhenDisabled: true, active: selected);
         if (_panels.TryGetValue(new ValueKey<T>(value), out var panel) && panel.IsAlive) panel.LabelledBy(node);
         OnCleanup(() =>

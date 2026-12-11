@@ -47,8 +47,8 @@ public sealed class ScrollArea
     // A thumb drag: where the pointer went down, and the view's offset then.
     Point _dragFrom, _dragScroll;
 
-    /// <summary>A scroll area. Make it where its parts are built, so it reads the <see cref="Primitives.Direction"/> there.</summary>
-    public ScrollArea() => Direction = Primitives.Direction.Value;
+    /// <summary>A scroll area. Make it where its parts are built, so it reads the <see cref="UI.ReadingDirection"/> there.</summary>
+    public ScrollArea() => Direction = ReadingDirection.Value;
 
     /// <summary>Which way the layout reads: right to left, the start of a line is its right edge.</summary>
     public TextDirection Direction { get; init; }

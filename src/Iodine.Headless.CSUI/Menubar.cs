@@ -25,8 +25,8 @@ public sealed class Menubar
     Orientation _orientation = Iodine.CSUI.Orientation.Horizontal;
     Node _root;
 
-    /// <summary>Make a bar. Build it where its triggers are built, so it reads the <see cref="Primitives.Direction"/> there.</summary>
-    public Menubar() => _list._orientation = Iodine.CSUI.Orientation.Horizontal;
+    /// <summary>Make a bar. Build it where its triggers are built, so it reads the <see cref="UI.ReadingDirection"/> there.</summary>
+    public Menubar() => _list.Orientation = Iodine.CSUI.Orientation.Horizontal;
 
     /// <summary>Which way the bar runs: horizontal (the default; its menus open below) or vertical (they open beside it).</summary>
     public Orientation Orientation
@@ -35,15 +35,15 @@ public sealed class Menubar
         init
         {
             _orientation = value;
-            _list._orientation = value;
+            _list.Orientation = value;
         }
     }
 
     /// <summary>Whether the arrow keys go from the last trigger to the first and back. On by default.</summary>
-    public bool Loop { get => _list._loop; init => _list._loop = value; }
+    public bool Loop { get => _list.Loop; init => _list.Loop = value; }
 
-    /// <summary>Which way the layout reads; read from <see cref="Primitives.Direction"/> where the bar is made.</summary>
-    public TextDirection Direction { get => _list._direction; init => _list._direction = value; }
+    /// <summary>Which way the layout reads; read from <see cref="UI.ReadingDirection"/> where the bar is made.</summary>
+    public TextDirection Direction { get => _list.Direction; init => _list.Direction = value; }
 
     /// <summary>
     /// Whether its open menu holds the window, however it was opened: the pointer reaches nothing but the menu and the

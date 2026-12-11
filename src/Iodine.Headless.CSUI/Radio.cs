@@ -34,7 +34,7 @@ public sealed class Radio
         _root = node;
         node.Role(Role.RadioButton).Checked(() => Checked).ActivateOnEnter(false).OnClick(e => Press(ChangeDetails.From(e)));
         node.State(NodeStates.ReadOnly | NodeStates.Required, () => Parts.Flags(IsReadOnly, _group.Required));
-        ButtonBehavior.Apply(node, IsDisabled, focusableWhenDisabled: false, inComposite: false);
+        Parts.Button(node, IsDisabled, focusableWhenDisabled: false, inGroup: false);
         _group.Register(this, node, IsDisabled);
         if (_label.IsAlive) node.LabelledBy(_label);
         return node;
@@ -117,10 +117,10 @@ public sealed class RadioGroup<T> : IRadioOwner
     public Func<bool>? Required { get; init; }
 
     /// <summary>The axis whose arrow keys move through the radios, or null for both (the default).</summary>
-    public Orientation? Orientation { get => _composite._orientation; init => _composite._orientation = value; }
+    public Orientation? Orientation { get => _composite.Orientation; init => _composite.Orientation = value; }
 
-    /// <summary>Which way the layout reads; read from <see cref="Primitives.Direction"/> where the group is made.</summary>
-    public TextDirection Direction { get => _composite._direction; init => _composite._direction = value; }
+    /// <summary>Which way the layout reads; read from <see cref="UI.ReadingDirection"/> where the group is made.</summary>
+    public TextDirection Direction { get => _composite.Direction; init => _composite.Direction = value; }
 
     /// <summary>Asked before the value changes, with the value it would take. Cancel to keep it.</summary>
     public ChangeHandler<T>? OnChange { get; init; }

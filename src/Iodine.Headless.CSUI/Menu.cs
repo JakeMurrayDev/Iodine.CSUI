@@ -56,7 +56,7 @@ public class Menu
         }
     }
 
-    readonly PopupStore _store;
+    readonly Popup _store;
     readonly Composite _list;
     readonly Typeahead _typeahead;
     readonly Signal<Node> _highlight = Signal<Node>(default);
@@ -90,24 +90,30 @@ public class Menu
     private protected Menu(Signal<bool> open, bool context)
     {
         _context = context;
-        _store = new PopupStore(PopupKind.Menu, open)
+        _store = new Popup(open)
         {
+            HoverDelay = TimeSpan.FromMilliseconds(100),
+            TakesFocus = true,
+            PatientClick = true,
+            FocusReturn = PopupFocusReturn.UnlessClosedByPointer,
+            FocusBackToPrevious = true,
+            Instants = PopupInstants.Menu,
             InitialFocusTo = InitialFocus,
             ModalLayer = Layer,
             Reach = Reach,
             Settled = Settled,
             OnChange = Changing,
-            CollisionDefault = new CollisionAvoidance(SideCollision.Flip, AlignCollision.Shift, FallbackAxisSide.None),
+            DefaultCollisionAvoidance = new CollisionAvoidance(SideCollision.Flip, AlignCollision.Shift, FallbackAxisSide.None),
         };
         if (context)
         {
             _store.AnchorsToPoint = true;
-            _store.AlignDefault = Alignment.Start;
-            _store.CollisionDefault = new CollisionAvoidance(SideCollision.Shift, AlignCollision.Shift, FallbackAxisSide.None);
+            _store.DefaultAlign = Alignment.Start;
+            _store.DefaultCollisionAvoidance = new CollisionAvoidance(SideCollision.Shift, AlignCollision.Shift, FallbackAxisSide.None);
         }
         _tree = new Dictionary<Node, Entry>();
         _list = new Composite { HomeAndEnd = true, Moved = Moving };
-        _list._orientation = Iodine.CSUI.Orientation.Vertical;
+        _list.Orientation = Iodine.CSUI.Orientation.Vertical;
         _typeahead = new Typeahead(Count, LabelAt)
         {
             ResetAfter = TimeSpan.FromMilliseconds(500),
@@ -130,7 +136,7 @@ public class Menu
     public Action<bool>? OnChangeComplete { get => _store.Completed; init => _store.Completed = value; }
 
     /// <summary>Whether the arrow keys go from the last item to the first and back. On by default.</summary>
-    public bool Loop { get => _list._loop; init => _list._loop = value; }
+    public bool Loop { get => _list.Loop; init => _list.Loop = value; }
 
     /// <summary>Whether the pointer moving over an item highlights it. On by default.</summary>
     public bool HighlightOnHover { get; init; } = true;
@@ -149,12 +155,12 @@ public class Menu
         init
         {
             _orientation = value;
-            _list._orientation = value;
+            _list.Orientation = value;
         }
     }
 
-    /// <summary>Which way the layout reads; read from <see cref="Primitives.Direction"/> where the menu is made.</summary>
-    public TextDirection Direction { get => _list._direction; init => _list._direction = value; }
+    /// <summary>Which way the layout reads; read from <see cref="UI.ReadingDirection"/> where the menu is made.</summary>
+    public TextDirection Direction { get => _list.Direction; init => _list.Direction = value; }
 
     /// <summary>Whether the whole menu is disabled: its trigger and items take no presses. Read as a signal.</summary>
     public Func<bool>? Disabled { get; init; }
@@ -179,9 +185,9 @@ public class Menu
             _parent = value;
             value._submenus.Add(this);
             _store.HoverRest = false;
-            _store.SideDefault = Side.InlineEnd;
-            _store.AlignDefault = Alignment.Start;
-            _store.CollisionDefault = new CollisionAvoidance(SideCollision.Flip, AlignCollision.Shift, FallbackAxisSide.End);
+            _store.DefaultSide = Side.InlineEnd;
+            _store.DefaultAlign = Alignment.Start;
+            _store.DefaultCollisionAvoidance = new CollisionAvoidance(SideCollision.Flip, AlignCollision.Shift, FallbackAxisSide.End);
             _store.ModalLayer = null;
         }
     }
@@ -196,10 +202,11 @@ public class Menu
         {
             if (value is null) return;
             _bar = value;
-            _store.Grouped = true;
+            _store.PatientClick = false;   // a press on the bar's trigger toggles it, however it opened
+            _store.Instants = PopupInstants.MenuInBar;
             _store.HoverCloses = false;
-            _store.AlignDefault = Alignment.Start;
-            _store.SideDefault = value.Orientation == Iodine.CSUI.Orientation.Vertical ? Side.InlineEnd : Side.Bottom;
+            _store.DefaultAlign = Alignment.Start;
+            _store.DefaultSide = value.Orientation == Iodine.CSUI.Orientation.Vertical ? Side.InlineEnd : Side.Bottom;
         }
     }
 
@@ -256,7 +263,7 @@ public class Menu
     {
         if (_context) return Area(node, disabled);
         if (_parent is not null) return SubmenuTrigger(node, openOnHover ?? true, delay, closeDelay, disabled);
-        var t = _store.Register(node);
+        var t = _store.AddTrigger(node);
         t.OpensOnHover = _bar is null && (openOnHover ?? false);
         t.Delay = delay;
         t.CloseDelay = closeDelay;
@@ -269,7 +276,7 @@ public class Menu
         node.OnKeyDown(k => TriggerKey(t, k));
         node.OnTextInput(text => _store.OpenOnNow(t) && _typeahead.Text(in text));
         _bar?.Add(this, node, off);
-        return ButtonBehavior.Apply(node, off, focusableWhenDisabled: false, inComposite: _bar is not null);
+        return Parts.Button(node, off, focusableWhenDisabled: false, inGroup: _bar is not null);
     }
 
     /// <summary>
@@ -280,7 +287,7 @@ public class Menu
     /// </summary>
     public Node Portal(Func<Node> build, bool keepMounted = false)
     {
-        // Disabled while open, by its own option, its parent's or its bar's, it closes (the store follows it from here).
+        // Disabled while open, by its own option, its parent's or its bar's, it closes (the popup follows it from here).
         _store.Disabled = Off(null);
         var host = _store.Portal(build, keepMounted);
         host.OnWindowPointer(Pointer).OnWindowFocus(FocusMoved);
@@ -328,7 +335,7 @@ public class Menu
         node.OnTextInput(_typed ??= Typed);
         if (_orientation == Iodine.CSUI.Orientation.Horizontal) node.AccessOrientation(Iodine.CSUI.Orientation.Horizontal);
         if (_trigger.IsAlive) node.LabelledBy(_trigger);
-        return _store.Popup(node, Role.Menu);
+        return _store.Surface(node, Role.Menu);
     }
 
     /// <summary>Make <paramref name="node"/> an arrow pointing at the trigger (see <see cref="Tooltip.Arrow"/>).</summary>
@@ -432,7 +439,7 @@ public class Menu
         Root._tree![node] = e;
         _list.Item(node, e.Disabled, focusableWhenDisabled: true);
         node.Role(role).OnClick(e.Clicked);
-        ButtonBehavior.Apply(node, e.Disabled, focusableWhenDisabled: true, inComposite: false);
+        Parts.Button(node, e.Disabled, focusableWhenDisabled: true, inGroup: false);
         return e;
     }
 
@@ -651,7 +658,7 @@ public class Menu
     (Key First, Key Last) OpenKeys()
     {
         if (_bar is { Orientation: Iodine.CSUI.Orientation.Vertical })
-            return (_list._direction == TextDirection.RightToLeft ? Key.Left : Key.Right, Key.Unknown);
+            return (_list.Direction == TextDirection.RightToLeft ? Key.Left : Key.Right, Key.Unknown);
         return (Key.Down, Key.Up);
     }
 
@@ -660,7 +667,7 @@ public class Menu
     Node SubmenuTrigger(Node node, bool openOnHover, TimeSpan? delay, TimeSpan? closeDelay, Func<bool>? disabled)
     {
         var parent = _parent!;
-        var t = _store.Register(node);
+        var t = _store.AddTrigger(node);
         t.OpensOnHover = openOnHover;
         t.Delay = delay;
         t.CloseDelay = closeDelay;
@@ -717,11 +724,11 @@ public class Menu
 
     // The key that opens a submenu from its item: the arrow toward the side it opens on.
     Key SubmenuOpenKey() => _orientation == Iodine.CSUI.Orientation.Horizontal ? Key.Down
-        : _list._direction == TextDirection.RightToLeft ? Key.Left : Key.Right;
+        : _list.Direction == TextDirection.RightToLeft ? Key.Left : Key.Right;
 
     // The key that closes a submenu of this menu, back to its item.
     Key SubmenuCloseKey() => _orientation == Iodine.CSUI.Orientation.Horizontal ? Key.Up
-        : _list._direction == TextDirection.RightToLeft ? Key.Right : Key.Left;
+        : _list.Direction == TextDirection.RightToLeft ? Key.Right : Key.Left;
 
     // ------------------------------------------------------------------ keys in the popup
 

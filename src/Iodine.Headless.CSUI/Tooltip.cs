@@ -21,16 +21,21 @@ namespace Iodine.Headless.CSUI;
 /// </summary>
 public sealed class Tooltip
 {
-    readonly PopupStore _store;
+    readonly Popup _store;
 
     /// <summary>A tooltip that keeps its own state, starting open or not.</summary>
     public Tooltip(bool open = false) : this(Signal(open)) { }
 
     /// <summary>A tooltip whose state is <paramref name="open"/>: it reads and sets that signal.</summary>
-    public Tooltip(Signal<bool> open) => _store = new PopupStore(PopupKind.Tooltip, open);
+    public Tooltip(Signal<bool> open) => _store = new Popup(open)
+    {
+        DefaultSide = Side.Top,
+        OpensOnFocus = true,
+        Instants = PopupInstants.Hint,
+    };
 
     /// <summary>The group it shows at once with: see <see cref="TooltipGroup"/>.</summary>
-    public TooltipGroup? Group { get => _store.Group; init => _store.Group = value; }
+    public TooltipGroup? Group { get => (TooltipGroup?)_store.Group; init => _store.Group = value; }
 
     /// <summary>Whether it is off: it reads as closed, closes if open, and its triggers don't open it. Read as a signal.</summary>
     public Func<bool>? Disabled { get => _store.Disabled; init => _store.Disabled = value; }
@@ -78,10 +83,11 @@ public sealed class Tooltip
     public Node Trigger(Node node, TimeSpan? delay = null, TimeSpan? closeDelay = null, bool closeOnClick = true,
         Func<bool>? disabled = null)
     {
-        var t = _store.Register(node);
+        var t = _store.AddTrigger(node);
         t.Delay = delay;
         t.CloseDelay = closeDelay;
-        t.CloseOnClick = closeOnClick;
+        t.OpensOnHover = true;
+        t.ClosesOnPress = closeOnClick;
         t.Disabled = disabled ?? Disabled;
         return node;
     }
@@ -104,7 +110,7 @@ public sealed class Tooltip
     /// Make <paramref name="node"/> the tooltip's surface: it holds Open, Instant, and Starting and Ending as it opens and
     /// closes, and it leaves the tree once its transitions end.
     /// </summary>
-    public Node Popup(Node node) => _store.Popup(node, Role.Unknown);
+    public Node Popup(Node node) => _store.Surface(node, Role.Unknown);
 
     /// <summary>
     /// Make <paramref name="node"/> an arrow pointing at the trigger: placed along the popup's edge facing it (set how far
@@ -118,3 +124,10 @@ public sealed class Tooltip
     /// <summary>Close it from code.</summary>
     public void Hide() => _store.Hide();
 }
+
+/// <summary>
+/// Tooltips that show one after another without waiting: once one of the group has shown, moving to another's trigger
+/// shows it at once, without its transition, while one is open and for <see cref="PopupGroup.Timeout"/> after the last
+/// closes. Give the same group to the tooltips of a toolbar: <c>new Tooltip { Group = toolbarTips }</c>.
+/// </summary>
+public sealed class TooltipGroup : PopupGroup;

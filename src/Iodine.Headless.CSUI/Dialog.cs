@@ -24,13 +24,23 @@ namespace Iodine.Headless.CSUI;
 /// </summary>
 public sealed class Dialog
 {
-    readonly PopupStore _store;
+    readonly Popup _store;
 
     /// <summary>A dialog that keeps its own state, starting open or not.</summary>
     public Dialog(bool open = false) : this(Signal(open)) { }
 
     /// <summary>A dialog whose state is <paramref name="open"/>: it reads and sets that signal.</summary>
-    public Dialog(Signal<bool> open) => _store = new PopupStore(PopupKind.Dialog, open) { Modality = PopupModal.Modal };
+    public Dialog(Signal<bool> open) => _store = OverWindow(open);
+
+    // What a dialog is made of: a popup over the whole window, taking focus, whose transitions always play.
+    internal static Popup OverWindow(Signal<bool> open) => new(open)
+    {
+        Anchored = false,
+        TakesFocus = true,
+        FocusBackToPrevious = true,
+        Instants = PopupInstants.Never,
+        Modality = PopupModal.Modal,
+    };
 
     /// <summary>Asked before it opens or closes, with why. Cancel to keep it as it is.</summary>
     public ChangeHandler<bool>? OnChange { get => _store.OnChange; init => _store.OnChange = value; }
@@ -113,7 +123,7 @@ public sealed class Dialog
     /// window, named by its <see cref="Title"/> and described by its <see cref="Description"/>, focusable but not a Tab
     /// stop. It holds Open, Starting, Ending, Nested and NestedOpen, and leaves the tree once its transitions end.
     /// </summary>
-    public Node Popup(Node node) => _store.Popup(node, Role.Dialog);
+    public Node Popup(Node node) => _store.Surface(node, Role.Dialog);
 
     /// <summary>Make <paramref name="node"/> the dialog's heading: it names the popup to assistive technology.</summary>
     public Node Title(Node node) => _store.Title(node.Heading(2));
@@ -151,14 +161,18 @@ public sealed class Dialog
 /// </summary>
 public sealed class AlertDialog
 {
-    readonly PopupStore _store;
+    readonly Popup _store;
 
     /// <summary>An alert dialog that keeps its own state, starting open or not.</summary>
     public AlertDialog(bool open = false) : this(Signal(open)) { }
 
     /// <summary>An alert dialog whose state is <paramref name="open"/>: it reads and sets that signal.</summary>
-    public AlertDialog(Signal<bool> open) =>
-        _store = new PopupStore(PopupKind.Dialog, open) { Modality = PopupModal.Modal, Alert = true, PointerDismissal = false };
+    public AlertDialog(Signal<bool> open)
+    {
+        _store = Dialog.OverWindow(open);
+        _store.Alert = true;
+        _store.PointerDismissal = false;
+    }
 
     /// <summary>Asked before it opens or closes, with why. Cancel to keep it as it is.</summary>
     public ChangeHandler<bool>? OnChange { get => _store.OnChange; init => _store.OnChange = value; }
@@ -209,7 +223,7 @@ public sealed class AlertDialog
     /// Make <paramref name="node"/> the alert dialog's surface: an alert dialog to assistive technology, modal, named by
     /// its <see cref="Title"/> and described by its <see cref="Description"/>, focusable but not a Tab stop.
     /// </summary>
-    public Node Popup(Node node) => _store.Popup(node, Role.AlertDialog);
+    public Node Popup(Node node) => _store.Surface(node, Role.AlertDialog);
 
     /// <summary>Make <paramref name="node"/> the alert dialog's heading: it names the popup to assistive technology.</summary>
     public Node Title(Node node) => _store.Title(node.Heading(2));
@@ -227,21 +241,21 @@ public sealed class AlertDialog
     public void Hide() => _store.Hide();
 }
 
-// The parts dialogs share beyond the store.
+// The parts dialogs share beyond the popup.
 static class DialogParts
 {
-    public static Node Trigger(PopupStore store, Node node, Func<bool>? disabled)
+    public static Node Trigger(Popup store, Node node, Func<bool>? disabled)
     {
-        var t = store.Register(node);
+        var t = store.AddTrigger(node);
         t.OpensOnHover = false;
         t.Disabled = disabled;
         node.Role(Role.Button).Expanded(() => store.OpenOn(t)).OnClick(e => store.Press(t, in e));
-        return ButtonBehavior.Apply(node, disabled, focusableWhenDisabled: false, inComposite: false);
+        return Parts.Button(node, disabled, focusableWhenDisabled: false, inGroup: false);
     }
 
-    public static Node Close(PopupStore store, Node node, Func<bool>? disabled)
+    public static Node Close(Popup store, Node node, Func<bool>? disabled)
     {
         store.Close(node);
-        return ButtonBehavior.Apply(node, disabled, focusableWhenDisabled: false, inComposite: false);
+        return Parts.Button(node, disabled, focusableWhenDisabled: false, inGroup: false);
     }
 }

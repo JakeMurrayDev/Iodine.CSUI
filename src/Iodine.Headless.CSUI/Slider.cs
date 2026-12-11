@@ -76,7 +76,7 @@ public sealed class Slider
         _baseline = new double[values.Length];
         _thumbs = new Node[values.Length];
         _thumbDisabled = new Func<bool>?[values.Length];
-        _direction = Primitives.Direction.Value;
+        _direction = ReadingDirection.Value;
     }
 
     /// <summary>

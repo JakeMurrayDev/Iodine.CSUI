@@ -21,13 +21,19 @@ namespace Iodine.Headless.CSUI;
 /// </summary>
 public sealed class Popover
 {
-    readonly PopupStore _store;
+    readonly Popup _store;
 
     /// <summary>A popover that keeps its own state, starting open or not.</summary>
     public Popover(bool open = false) : this(Signal(open)) { }
 
     /// <summary>A popover whose state is <paramref name="open"/>: it reads and sets that signal.</summary>
-    public Popover(Signal<bool> open) => _store = new PopupStore(PopupKind.Popover, open);
+    public Popover(Signal<bool> open) => _store = new Popup(open)
+    {
+        HoverDelay = TimeSpan.FromMilliseconds(300),
+        TakesFocus = true,
+        ClosesOnClickOutside = true,
+        PatientClick = true,
+    };
 
     /// <summary>Asked before it opens or closes, with why. Cancel to keep it as it is.</summary>
     public ChangeHandler<bool>? OnChange { get => _store.OnChange; init => _store.OnChange = value; }
@@ -41,7 +47,26 @@ public sealed class Popover
     /// nothing but it and its trigger (the views behind don't scroll, and a press elsewhere closes it), Tab keeping to
     /// it too once it has a <see cref="Close"/> part to leave by. Opened by hover it is never modal.
     /// </summary>
-    public PopupModal Modal { get => _store.Modality; init => _store.Modality = value; }
+    public PopupModal Modal
+    {
+        get => _store.Modality;
+        init
+        {
+            _store.Modality = value;
+            if (value == PopupModal.None) return;
+            _store.ModalLayer = Layer;
+            _store.Reach = () => _store.ActiveTrigger;   // its trigger stays in the pointer's reach, to be pressed again
+        }
+    }
+
+    // What its layer holds: nothing while opened by hover. Modal, it holds the pointer, and focus and assistive
+    // technology only with a close part to leave by.
+    ModalMode Layer() => _store.Reason == ChangeReason.TriggerHover ? ModalMode.None : _store.Modality switch
+    {
+        PopupModal.Modal => ModalMode.BlockPointer | (_store.CloseParts > 0 ? ModalMode.TrapFocus | ModalMode.HideOthers : ModalMode.None),
+        PopupModal.TrapFocus => ModalMode.TrapFocus | ModalMode.HideOthers,
+        _ => ModalMode.None,
+    };
 
     /// <summary>Whether it is open. Read as a signal.</summary>
     public bool Open => _store.Open;
@@ -77,13 +102,13 @@ public sealed class Popover
     public Node Trigger(Node node, bool openOnHover = false, TimeSpan? delay = null, TimeSpan? closeDelay = null,
         Func<bool>? disabled = null)
     {
-        var t = _store.Register(node);
+        var t = _store.AddTrigger(node);
         t.OpensOnHover = openOnHover;
         t.Delay = delay;
         t.CloseDelay = closeDelay;
         t.Disabled = disabled;
         node.Role(Role.Button).Expanded(() => _store.OpenOn(t)).OnClick(e => _store.Press(t, in e));
-        return ButtonBehavior.Apply(node, disabled, focusableWhenDisabled: false, inComposite: false);
+        return Parts.Button(node, disabled, focusableWhenDisabled: false, inGroup: false);
     }
 
     /// <summary>
@@ -105,7 +130,7 @@ public sealed class Popover
     /// <see cref="Title"/> and described by its <see cref="Description"/>, focusable but not a Tab stop, holding Open,
     /// Instant, Starting and Ending; it leaves the tree once its transitions end.
     /// </summary>
-    public Node Popup(Node node) => _store.Popup(node, Role.Dialog);
+    public Node Popup(Node node) => _store.Surface(node, Role.Dialog);
 
     /// <summary>Make <paramref name="node"/> an arrow pointing at the trigger (see <see cref="Tooltip.Arrow"/>).</summary>
     public Node Arrow(Node node) => _store.Arrow(node);
@@ -126,7 +151,7 @@ public sealed class Popover
     public Node Close(Node node, Func<bool>? disabled = null)
     {
         _store.Close(node);
-        return ButtonBehavior.Apply(node, disabled, focusableWhenDisabled: false, inComposite: false);
+        return Parts.Button(node, disabled, focusableWhenDisabled: false, inGroup: false);
     }
 
     /// <summary>Open it from code, on <paramref name="trigger"/> (one of its triggers): it takes focus as when pressed.</summary>

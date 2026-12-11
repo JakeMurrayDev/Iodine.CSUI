@@ -46,7 +46,7 @@ public sealed class Toggle
             .Checked(() => Pressed)
             .OnClick(e => Press(ChangeDetails.From(e)));
         Func<bool>? disabled = Disabled is null && _group is null ? null : IsDisabled;
-        ButtonBehavior.Apply(node, disabled, focusableWhenDisabled: false, inComposite: _group is not null);
+        Parts.Button(node, disabled, focusableWhenDisabled: false, inGroup: _group is not null);
         _group?.Register(this, node, disabled);
         return node;
     }
@@ -107,7 +107,7 @@ public sealed class ToggleGroup<T> : IToggleOwner where T : notnull
         _pressed = new SetSelector<T>(value);
         // Made with the group, so its work belongs to where the group was made, not to the first toggle built.
         _composite = new Composite { HomeAndEnd = true };
-        _composite._orientation = Iodine.CSUI.Orientation.Horizontal;
+        _composite.Orientation = Iodine.CSUI.Orientation.Horizontal;
     }
 
     /// <summary>The values of the pressed toggles, in the order they were pressed.</summary>
@@ -134,13 +134,13 @@ public sealed class ToggleGroup<T> : IToggleOwner where T : notnull
     }
 
     /// <summary>The axis whose arrow keys move through the toggles. Horizontal by default.</summary>
-    public Orientation Orientation { get => _composite._orientation!.Value; init { if (_toolbar is null) _composite._orientation = value; } }
+    public Orientation Orientation { get => _composite.Orientation!.Value; init { if (_toolbar is null) _composite.Orientation = value; } }
 
     /// <summary>Whether moving past the last toggle goes to the first, and back. On by default.</summary>
-    public bool Loop { get => _composite._loop; init { if (_toolbar is null) _composite._loop = value; } }
+    public bool Loop { get => _composite.Loop; init { if (_toolbar is null) _composite.Loop = value; } }
 
-    /// <summary>Which way the layout reads; read from <see cref="Primitives.Direction"/> where the group is made.</summary>
-    public TextDirection Direction { get => _composite._direction; init { if (_toolbar is null) _composite._direction = value; } }
+    /// <summary>Which way the layout reads; read from <see cref="UI.ReadingDirection"/> where the group is made.</summary>
+    public TextDirection Direction { get => _composite.Direction; init { if (_toolbar is null) _composite.Direction = value; } }
 
     /// <summary>Asked before the value changes, with the value it would take, after the pressed toggle's own handler. Cancel to keep it.</summary>
     public ChangeHandler<ImmutableArray<T>>? OnChange { get; init; }

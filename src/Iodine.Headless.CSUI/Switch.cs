@@ -47,7 +47,7 @@ public sealed class Switch
         node.Role(Role.Switch).Checked(() => Checked).OnClick(e => Press(ChangeDetails.From(e)));
         if (ReadOnly is not null || Required is not null)
             node.State(NodeStates.ReadOnly | NodeStates.Required, () => Parts.Flags(ReadOnly, Required));
-        ButtonBehavior.Apply(node, Disabled, focusableWhenDisabled: false, inComposite: false);
+        Parts.Button(node, Disabled, focusableWhenDisabled: false, inGroup: false);
         if (_label.IsAlive) node.LabelledBy(_label);
         return node;
     }

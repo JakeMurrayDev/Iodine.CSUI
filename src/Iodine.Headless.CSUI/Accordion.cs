@@ -147,7 +147,7 @@ public sealed class AccordionItem<T> where T : notnull
             .State(NodeStates.Open, IsOpen)
             .OnClick(e => Press(ChangeDetails.From(e, ChangeReason.TriggerPress, node), off));
         if (_panel.IsAlive) _panel.LabelledBy(node);
-        return ButtonBehavior.Apply(node, off, focusableWhenDisabled: false, inComposite: false);
+        return Parts.Button(node, off, focusableWhenDisabled: false, inGroup: false);
     }
 
     /// <summary>

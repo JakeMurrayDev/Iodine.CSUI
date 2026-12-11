@@ -1,6 +1,5 @@
-using Iodine.CSUI;
 
-namespace Iodine.Headless.CSUI;
+namespace Iodine.CSUI;
 
 /// <summary>What caused a change a primitive asks to make.</summary>
 public enum ChangeReason : byte

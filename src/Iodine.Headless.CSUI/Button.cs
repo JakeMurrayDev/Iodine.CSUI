@@ -23,6 +23,6 @@ public sealed class Button
     public Node Root(Node node)
     {
         node.Role(Role.Button).Focusable();
-        return ButtonBehavior.Apply(node, Disabled, FocusableWhenDisabled, inComposite: false);
+        return Parts.Button(node, Disabled, FocusableWhenDisabled, inGroup: false);
     }
 }

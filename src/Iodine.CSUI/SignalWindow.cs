@@ -1517,13 +1517,14 @@ public sealed partial class SignalWindow : IDisposable
         // Then the nodes hearing keys from anywhere in the window (a popup's Escape).
         if (_store.WindowKey(this, k)) return true;
         // What no handler took, the window's defaults get, as Tab does. A focused node with a click handler takes
-        // Enter and Space, as a native button does: Enter clicks it, Space clicks it when let go, and a held key
-        // clicks once. Its own key handler comes first, so a node can give Enter another meaning.
+        // Enter and Space, as a native button does: Enter clicks it, Space clicks it when let go (as it goes down, for
+        // one that says PressOnKeyDown), and a held key clicks once. Its own key handler comes first, so a node can
+        // give Enter another meaning.
         focused = Focused;   // a handler may have moved focus
         if (focused.IsAlive && TakesActivation(focused.Id, k.Key, k.Modifiers))
         {
             if (k.IsRepeat) return true;
-            if (k.Key == Key.Enter) Press(focused);
+            if (k.Key == Key.Enter || PressesOnKeyDown(focused.Id)) Press(focused);
             else HoldSpace(focused);
             return true;
         }
@@ -1545,6 +1546,12 @@ public sealed partial class SignalWindow : IDisposable
             return true;
         }
         return Bubble(k, static h => h.KeyUp);
+    }
+
+    bool PressesOnKeyDown(int id)
+    {
+        ref var input = ref _store.InputOf(id);
+        return !Unsafe.IsNullRef(ref input) && input.PressOnKeyDown;
     }
 
     bool TakesActivation(int id, Key key, Modifiers modifiers) =>

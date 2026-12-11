@@ -180,6 +180,14 @@ internal sealed class BoundarySegment : Segment, IErrorSink
 public static partial class UI
 {
     /// <summary>
+    /// Which way the layout reads, for keys that move along it: in a right-to-left layout Left moves forward through a
+    /// horizontal group, a slider and a row of slots, and Right back, and popups placed at the inline start or end take
+    /// the other side. Up, Down, Home and End don't change. Provide it around the part of the tree it applies to:
+    /// <c>Provide(ReadingDirection, TextDirection.RightToLeft, () => content)</c>. What reads it reads it where it is made.
+    /// </summary>
+    public static readonly Context<TextDirection> ReadingDirection = new(TextDirection.LeftToRight);
+
+    /// <summary>
     /// Build <paramref name="content"/> with <paramref name="context"/> giving <paramref name="value"/> to
     /// everything inside it, until a provider further in gives another.
     /// </summary>

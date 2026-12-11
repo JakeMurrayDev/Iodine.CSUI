@@ -415,7 +415,7 @@ public class HeadlessInputTests
 
         Slider rtl = null!;
         Node rtlThumb = default;
-        using var w2 = new TestWindow(() => Provide(Primitives.Direction, TextDirection.RightToLeft, () =>
+        using var w2 = new TestWindow(() => Provide(ReadingDirection, TextDirection.RightToLeft, () =>
         {
             rtl = new Slider(50);
             return Track(rtl, out _, rtlThumb = rtl.Thumb(Div().W(20).H(20)));

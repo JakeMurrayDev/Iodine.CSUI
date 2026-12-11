@@ -189,6 +189,17 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     public Node ActivateOnEnter(bool on = true) { Store.SetFlag(this, UiFlags.NoEnterActivation, !on); return this; }
 
     /// <summary>
+    /// Whether Space clicks the node as it goes down rather than as it comes up, its release then doing nothing, as a
+    /// native toolbar's buttons do. For the buttons of a group the arrow keys move through: a toolbar, a toggle group,
+    /// a tab list, a menubar.
+    /// </summary>
+    public Node PressOnKeyDown(bool on = true)
+    {
+        if (on || (Store.Ui[Store.Check(this)].Flags & UiFlags.Input) != 0) Store.InputRef(this).PressOnKeyDown = on;
+        return this;
+    }
+
+    /// <summary>
     /// Let the reader select this text node's text: drag to select, double-press for a word, triple-press for a
     /// paragraph, and copy with ⌘C (Ctrl+C elsewhere). The node takes focus when pressed.
     /// </summary>
@@ -379,6 +390,7 @@ internal struct InputHandlers
     public Func<TextInputEvent, bool>? TextInput;
     public Action<bool>? Focus;
     public Action<MouseMoveEvent>? MouseMove;
+    public bool PressOnKeyDown;   // Space clicks it as it goes down, and its release does nothing
 }
 
 /// <summary>Per-node data the signals model needs beyond layout, indexed by node id.</summary>

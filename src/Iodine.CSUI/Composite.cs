@@ -1,7 +1,6 @@
-using Iodine.CSUI;
 using static Iodine.CSUI.UI;
 
-namespace Iodine.Headless.CSUI;
+namespace Iodine.CSUI;
 
 /// <summary>
 /// A group the arrow keys move focus through, which Tab sees as one stop: a toolbar, a tab list, a radio group, a
@@ -11,7 +10,7 @@ namespace Iodine.Headless.CSUI;
 /// else the first that isn't disabled. The arrow keys of the group's <see cref="Orientation"/> move focus to the next
 /// or previous item that can take focus, in tree order, passing over disabled and hidden ones, and wrap at the ends
 /// unless <see cref="Loop"/> is off. Home and End go to the first and last when <see cref="HomeAndEnd"/> is on. In a
-/// right-to-left layout (<see cref="Primitives.Direction"/>) Left and Right swap. A key held with Shift, Control, Alt or
+/// right-to-left layout (<see cref="UI.ReadingDirection"/>) Left and Right swap. A key held with Shift, Control, Alt or
 /// the platform key (unless <see cref="AllowedModifiers"/> lets it), or one the group can't act on (an arrow of the other axis, or past an end without wrapping), goes
 /// on to the nodes around the group.</para>
 /// </summary>
@@ -51,40 +50,40 @@ public sealed class Composite
     Func<KeyDownEvent, bool>? _onKey;
     int _marked;   // items that can be marked active
 
-    /// <summary>Make a group. Build it where its items are built, so it reads the <see cref="Primitives.Direction"/> there.</summary>
+    /// <summary>Make a group. Build it where its items are built, so it reads the <see cref="UI.ReadingDirection"/> there.</summary>
     public Composite()
     {
-        _direction = Primitives.Direction.Value;
+        _direction = ReadingDirection.Value;
         Effect(PlaceTabStop);
     }
 
-    // Read at each key press. Families that hold a composite set these from their own options.
-    internal Orientation? _orientation;
-    internal bool _loop = true, _homeAndEnd, _oneTabStop = true;
-    internal TextDirection _direction;
-    internal Modifiers _allowedModifiers;
+    // Read at each key press; a control that holds a group may set them from its own options.
+    Orientation? _orientation;
+    bool _loop = true, _homeAndEnd, _oneTabStop = true;
+    TextDirection _direction;
+    Modifiers _allowedModifiers;
 
     /// <summary>The axis whose arrow keys move through the group: horizontal (Left and Right), vertical (Up and Down), or null for both (the default).</summary>
-    public Orientation? Orientation { get => _orientation; init => _orientation = value; }
+    public Orientation? Orientation { get => _orientation; set => _orientation = value; }
 
     /// <summary>Whether moving past the last item goes to the first, and before the first to the last. On by default.</summary>
-    public bool Loop { get => _loop; init => _loop = value; }
+    public bool Loop { get => _loop; set => _loop = value; }
 
     /// <summary>Whether Home and End go to the first and last item. Off by default.</summary>
-    public bool HomeAndEnd { get => _homeAndEnd; init => _homeAndEnd = value; }
+    public bool HomeAndEnd { get => _homeAndEnd; set => _homeAndEnd = value; }
 
-    /// <summary>Which way the layout reads; Left and Right swap when right to left. Read from <see cref="Primitives.Direction"/> where the group is made.</summary>
-    public TextDirection Direction { get => _direction; init => _direction = value; }
+    /// <summary>Which way the layout reads; Left and Right swap when right to left. Read from <see cref="UI.ReadingDirection"/> where the group is made.</summary>
+    public TextDirection Direction { get => _direction; set => _direction = value; }
 
     /// <summary>Modifier keys that may be held while the arrow keys still move (a radio group allows Shift). None by default.</summary>
-    public Modifiers AllowedModifiers { get => _allowedModifiers; init => _allowedModifiers = value; }
+    public Modifiers AllowedModifiers { get => _allowedModifiers; set => _allowedModifiers = value; }
 
     /// <summary>The item that is the group's Tab stop now; <c>default</c> while it has none.</summary>
     public Node TabStop => _stop;
 
     /// <summary>
     /// Whether the group is one Tab stop. On by default; off, each item stays a Tab stop of its own and the arrow keys
-    /// still move between them, as a navigation menu's triggers do.
+    /// still move between them, as a navigation menu's triggers do. Set it before the items are made.
     /// </summary>
     public bool OneTabStop { get => _oneTabStop; init => _oneTabStop = value; }
 
@@ -176,13 +175,16 @@ public sealed class Composite
         return Move(from, forward, home, end);
     }
 
-    internal bool Has(Node node) => node.IsAlive && _entries.ContainsKey(node);
+    /// <summary>Whether <paramref name="node"/> is one of the group's items.</summary>
+    public bool Has(Node node) => node.IsAlive && _entries.ContainsKey(node);
 
-    internal bool IsForward(Key key) =>
+    /// <summary>Whether <paramref name="key"/> is one of the arrows that move forward through the group, in its orientation and direction.</summary>
+    public bool IsForward(Key key) =>
         (Orientation != Iodine.CSUI.Orientation.Vertical && key == (Direction == TextDirection.RightToLeft ? Key.Left : Key.Right))
         || (Orientation != Iodine.CSUI.Orientation.Horizontal && key == Key.Down);
 
-    internal bool IsBackward(Key key) =>
+    /// <summary>Whether <paramref name="key"/> is one of the arrows that move back through the group, in its orientation and direction.</summary>
+    public bool IsBackward(Key key) =>
         (Orientation != Iodine.CSUI.Orientation.Vertical && key == (Direction == TextDirection.RightToLeft ? Key.Right : Key.Left))
         || (Orientation != Iodine.CSUI.Orientation.Horizontal && key == Key.Up);
 
@@ -190,7 +192,7 @@ public sealed class Composite
     /// Move focus from <paramref name="from"/> (default for none: entering at an end) one item on, or back, or to the
     /// first (<paramref name="home"/>) or last (<paramref name="end"/>). Returns whether focus moved.
     /// </summary>
-    internal bool Move(Node from, bool forward, bool home = false, bool end = false)
+    public bool Move(Node from, bool forward, bool home = false, bool end = false)
     {
         Gather();
         int count = _order.Count;
@@ -212,7 +214,7 @@ public sealed class Composite
     }
 
     /// <summary>The first item, or the last, that can take focus and isn't disabled; default for none.</summary>
-    internal Node Edge(bool last)
+    public Node Edge(bool last)
     {
         Gather();
         for (int k = 0; k < _order.Count; k++)
@@ -223,8 +225,11 @@ public sealed class Composite
         return default;
     }
 
-    /// <summary>The items in tree order, hidden ones left out, gathered now.</summary>
-    internal List<Node> Ordered()
+    /// <summary>
+    /// The items in tree order, hidden ones left out, gathered now: the group's own list, gathered again at the next call
+    /// or key press, so read it straight away and don't change it.
+    /// </summary>
+    public List<Node> Ordered()
     {
         Gather();
         return _order;

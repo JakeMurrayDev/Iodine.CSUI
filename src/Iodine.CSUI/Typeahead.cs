@@ -1,6 +1,5 @@
-using Iodine.CSUI;
 
-namespace Iodine.Headless.CSUI;
+namespace Iodine.CSUI;
 
 /// <summary>
 /// Typing to jump to an item, as in a native list or menu: the letters typed within <see cref="ResetAfter"/> of each

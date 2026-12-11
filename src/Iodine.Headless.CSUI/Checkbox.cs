@@ -67,7 +67,7 @@ public sealed class Checkbox
         node.Role(Role.CheckBox).Checked(Shown).ActivateOnEnter(false).OnClick(e => Press(ChangeDetails.From(e)));
         if (ReadOnly is not null || Required is not null)
             node.State(NodeStates.ReadOnly | NodeStates.Required, () => Parts.Flags(ReadOnly, Required));
-        ButtonBehavior.Apply(node, Disabled is null && _group is null ? null : IsDisabled, focusableWhenDisabled: false, inComposite: false);
+        Parts.Button(node, Disabled is null && _group is null ? null : IsDisabled, focusableWhenDisabled: false, inGroup: false);
         if (_label.IsAlive) node.LabelledBy(_label);
         _group?.Register(this, Disabled);
         return node;

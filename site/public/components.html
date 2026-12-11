@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Iodine.CSUI: Headless primitives</title>
-<meta name="description" content="Controls with behaviour and no look: toggles, groups the arrow keys move through, buttons, enter and exit states, typeahead.">
+<meta name="description" content="Controls with behaviour and no look, a port of Base UI: toggles, check boxes, tabs, sliders, popovers, dialogs and menus.">
 <meta name="color-scheme" content="light dark">
 <script>
   (function () {
@@ -53,6 +53,7 @@
       <li><a href="drawing.html">Drawing</a></li>
       <li><a href="animation.html">Time and animation</a></li>
       <li><a href="services.html">Services</a></li>
+      <li><a href="behaviour.html">Behaviour</a></li>
       <li><a href="components.html" aria-current="page">Headless primitives</a></li>
       <li><a href="shell.html">Menus, dialogs and the tray</a></li>
     </ul>
@@ -93,21 +94,13 @@
     },
 };</code></pre></div>
 
-<h2 id="change-details">Change details<a class="anchor" href="#change-details"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+<h2 id="made-of-the-framework-s-behaviour">Made of the framework's behaviour<a class="anchor" href="#made-of-the-framework-s-behaviour"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
-<p>Before a control changes its value it calls <code>OnChange</code> with the value it would take and a <code>ChangeDetails</code>, passed by reference. <code>Cancel()</code> refuses the change. The details say what caused it (<code>Reason</code>), what pressed or moved (<code>Pointer</code>: mouse, touch, pen or keyboard, or null when code did), the modifier keys held, and the part that started it (<code>Trigger</code>). They are a struct, so asking allocates nothing.</p>
+<p>The families are made of the framework's <a href="behaviour.html">behaviour</a>, which an app can use on its own: popups, groups the arrow keys move through, parts that animate in and out, typeahead and placing. Before a control changes its value it asks <code>OnChange</code> with a <a href="behaviour.html#change-details"><code>ChangeDetails</code></a>, passed by reference, that says why and can cancel. A control in a group asks its own handler first, then the group's, with the same details; when the first cancels, the group's isn't asked.</p>
 
-<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="t">ChangeHandler</span>&lt;<span class="k">bool</span>&gt; onOpenChange = (open, <span class="k">ref</span> details) =&gt;
-{
-    <span class="c">// Only Escape or Close shut it.</span>
-    <span class="k">if</span> (!open &amp;&amp; details.<span class="m">Reason</span> == <span class="t">ChangeReason</span>.<span class="m">OutsidePress</span>) details.<span class="f">Cancel</span>();
-};</code></pre></div>
+<h2 id="groups">Groups<a class="anchor" href="#groups"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
-<p>A control in a group asks its own handler first, then the group's, with the same details. When the first cancels, the group's isn't asked.</p>
-
-<h2 id="groups-and-the-arrow-keys">Groups and the arrow keys<a class="anchor" href="#groups-and-the-arrow-keys"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
-
-<p>A toggle group shares one value among its toggles: the values of the pressed ones, one at a time unless <code>Multiple</code> is set. The group is one stop for <kbd>Tab</kbd>. The arrow keys move between its toggles, <kbd>Home</kbd> and <kbd>End</kbd> go to the first and last, and <kbd>Space</kbd> and <kbd>Enter</kbd> press.</p>
+<p>A toggle group shares one value among its toggles: the values of the pressed ones, one at a time unless <code>Multiple</code> is set. The group is one stop for <kbd>Tab</kbd>. The arrow keys move between its toggles, <kbd>Home</kbd> and <kbd>End</kbd> go to the first and last, and <kbd>Space</kbd> and <kbd>Enter</kbd> press. In a right-to-left layout (<a href="behaviour.html#groups-and-the-arrow-keys"><code>ReadingDirection</code></a>) <kbd>Left</kbd> moves forward.</p>
 
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">enum</span> <span class="t">Align</span> { <span class="t">Left</span>, <span class="t">Center</span>, <span class="t">Right</span> }
 
@@ -126,23 +119,6 @@
         <span class="f">Item</span>(<span class="t">Align</span>.<span class="m">Left</span>, <span class="s">"Left"</span>), <span class="f">Item</span>(<span class="t">Align</span>.<span class="m">Center</span>, <span class="s">"Center"</span>), <span class="f">Item</span>(<span class="t">Align</span>.<span class="m">Right</span>, <span class="s">"Right"</span>)));
 }</code></pre></div>
 
-<p>The arrow-key behaviour on its own is <code>Composite</code>, for toolbars and any other group of focusable items:</p>
-
-<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> group = <span class="k">new</span> <span class="t">Composite</span> { <span class="m">Orientation</span> = <span class="t">Orientation</span>.<span class="m">Horizontal</span>, <span class="m">HomeAndEnd</span> = <span class="k">true</span> };
-<span class="k">return</span> group.<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">FlexRow</span>().<span class="f">Gap</span>(<span class="n">4</span>).<span class="f">Role</span>(<span class="t">Role</span>.<span class="m">Toolbar</span>).<span class="f">Children</span>(
-    tools.<span class="f">Select</span>(name =&gt; group.<span class="f">Item</span>(
-        <span class="f">Div</span>().<span class="f">P</span>(<span class="n">6</span>).<span class="f">Label</span>(name).<span class="f">Child</span>(<span class="f">Text</span>(name)).<span class="f">OnClick</span>(_ =&gt; { }))).<span class="f">ToArray</span>()));</code></pre></div>
-
-<ul>
-  <li>The <kbd>Tab</kbd> stop is the item focused last; before any is, the item marked active (a selected tab), else the first that isn't disabled.</li>
-  <li>The arrow keys of the group's orientation move focus in tree order, passing over disabled and hidden items, and wrap at the ends unless <code>Loop</code> is off.</li>
-  <li>A key held with a modifier the group doesn't allow (<code>AllowedModifiers</code>; a radio group allows <kbd>Shift</kbd>), or one the group can't act on (an arrow of the other axis, or past the end without wrapping), goes on to the nodes around the group.</li>
-</ul>
-
-<p>In a right-to-left layout <kbd>Left</kbd> moves forward. Provide the direction around that part of the tree:</p>
-
-<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="f">Provide</span>(<span class="t">Primitives</span>.<span class="m">Direction</span>, <span class="t">TextDirection</span>.<span class="m">RightToLeft</span>, editor)</code></pre></div>
-
 <h2 id="buttons">Buttons<a class="anchor" href="#buttons"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
 <p>A node with a click handler is already a button: <kbd>Enter</kbd> presses it when the key goes down, <kbd>Space</kbd> when it comes up, and a disabled one takes no press. <code>Button</code> adds <code>FocusableWhenDisabled</code>, which keeps a button that is busy for a moment in the <kbd>Tab</kbd> order with focus, so focus doesn't jump away while it saves:</p>
@@ -152,36 +128,6 @@
         .<span class="f">Disabled</span>(() =&gt; saving.<span class="m">Value</span>, s =&gt; s.<span class="f">TextColor</span>(t =&gt; t.<span class="m">TextMuted</span>)))</code></pre></div>
 
 <p>Inside a group the arrow keys move through, <kbd>Space</kbd> presses on key down and its key up does nothing, as native toolbar buttons do.</p>
-
-<h2 id="opening-and-closing">Opening and closing<a class="anchor" href="#opening-and-closing"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
-
-<p><code>Presence</code> keeps a part that opens and closes in the tree while it animates out. Build the part while <code>Mounted</code> is true and hand its node to <code>Part</code>. Opening gives it the <code>Starting</code> state for its first drawn frame; closing gives it <code>Ending</code> until its <a href="animation.html#transitions">transitions</a> finish, then unmounts it.</p>
-
-<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> presence = <span class="k">new</span> <span class="t">Presence</span>(() =&gt; open.<span class="m">Value</span>);
-<span class="k">return</span> <span class="f">Div</span>().<span class="f">Show</span>(() =&gt; presence.<span class="m">Mounted</span>, () =&gt; presence.<span class="f">Part</span>(
-    <span class="f">Div</span>().<span class="f">P</span>(<span class="n">12</span>).<span class="f">Rounded</span>(<span class="n">8</span>).<span class="f">Bg</span>(t =&gt; t.<span class="m">SurfaceRaised</span>).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Saved"</span>))
-        .<span class="f">Opacity</span>(() =&gt; presence.<span class="m">Status</span> <span class="k">is</span> <span class="t">TransitionStatus</span>.<span class="m">None</span> ? <span class="n">1</span> : <span class="n">0</span>)
-        .<span class="f">Transition</span>(<span class="t">StyleProps</span>.<span class="m">Opacity</span>, <span class="n">150</span>)));</code></pre></div>
-
-<p>Opacity is drawn rather than laid out, so a state style can't set it. The fade binds it to <code>Status</code> instead, and the transition runs all the same; <code>Presence</code> waits for it before unmounting.</p>
-
-<p>Reopening while it animates out keeps the same node and turns the animation back. A part that is open when it is made shows open, with no enter animation, unless <code>AnimateInitialOpen</code> is set. <code>Completed</code> is called once each open or close has finished animating.</p>
-
-<h2 id="typeahead">Typeahead<a class="anchor" href="#typeahead"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
-
-<p><code>Typeahead</code> jumps to the next item whose label starts with what was typed, as native lists and menus do. Letters typed within 750 ms of each other build the prefix (case is ignored), and typing one letter again cycles through the items that start with it. Feed it a list's keys and text:</p>
-
-<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> typeahead = <span class="k">new</span> <span class="t">Typeahead</span>(() =&gt; fruit.<span class="m">Length</span>, i =&gt; fruit[i])
-{
-    <span class="m">Current</span> = () =&gt; highlighted.<span class="f">Peek</span>(),
-    <span class="m">Matched</span> = i =&gt; highlighted.<span class="m">Value</span> = i,
-};
-<span class="k">var</span> list = <span class="f">Div</span>().<span class="f">Focusable</span>()
-    .<span class="f">OnKeyDown</span>(k =&gt; typeahead.<span class="f">Key</span>(k))                <span class="c">// Space while typing continues the prefix</span>
-    .<span class="f">OnTextInput</span>(t =&gt; typeahead.<span class="f">Text</span>(t))
-    .<span class="f">OnFocus</span>(focused =&gt; { <span class="k">if</span> (!focused) typeahead.<span class="f">Clear</span>(); });</code></pre></div>
-
-<p>A space continues a prefix but doesn't start one, so the list can still select with <kbd>Space</kbd>.</p>
 
 <h2 id="switches-and-check-boxes">Switches and check boxes<a class="anchor" href="#switches-and-check-boxes"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
@@ -218,7 +164,7 @@
     <span class="f">Box</span>(apples.<span class="f">Checkbox</span>(<span class="s">"honeycrisp"</span>), <span class="s">"Honeycrisp"</span>)));
 <span class="c">// apples.Value.Value is ["gala"], then the values in the order they were checked</span></code></pre></div>
 
-<p>Pressing the parent checks all, then none, then goes back to the boxes checked by hand, if some were. A disabled box keeps its state throughout. The indicator is mounted while the box is checked or mixed, with <code>Starting</code> and <code>Ending</code> states for an animation, as <a href="#opening-and-closing">Presence</a> gives them; <code>keepMounted</code> keeps it for styles that show and hide it.</p>
+<p>Pressing the parent checks all, then none, then goes back to the boxes checked by hand, if some were. A disabled box keeps its state throughout. The indicator is mounted while the box is checked or mixed, with <code>Starting</code> and <code>Ending</code> states for an animation, as <a href="behaviour.html#opening-and-closing">Presence</a> gives them; <code>keepMounted</code> keeps it for styles that show and hide it.</p>
 
 <h2 id="radio-groups">Radio groups<a class="anchor" href="#radio-groups"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
@@ -473,7 +419,7 @@ tabs.<span class="f">Panel</span>(root, <span class="s">"activity"</span>, () =&
 
 <h2 id="popups-beside-a-trigger">Popups beside a trigger<a class="anchor" href="#popups-beside-a-trigger"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
-<p>Tooltips, popovers and preview cards share their parts. The <b>trigger</b> is the node that opens it. The <b>portal</b> is a node that takes no space, placed just after the trigger, holding what it builds while the popup is open or closing (or always, with <code>keepMounted</code>). The <b>positioner</b> is the box placed beside the trigger. The <b>popup</b> is the surface, which holds <code>Starting</code> and <code>Ending</code> as it opens and closes and leaves the tree once its transitions end. An optional <b>arrow</b> points at the trigger.</p>
+<p>Tooltips, popovers and preview cards are the framework's <a href="behaviour.html#popups"><code>Popup</code></a> with their own options, and share its parts. The <b>trigger</b> is the node that opens it. The <b>portal</b> is a node that takes no space, placed just after the trigger, holding what it builds while the popup is open or closing (or always, with <code>keepMounted</code>). The <b>positioner</b> is the box placed beside the trigger. The <b>popup</b> is the surface, which holds <code>Starting</code> and <code>Ending</code> as it opens and closes and leaves the tree once its transitions end. An optional <b>arrow</b> points at the trigger.</p>
 
 <p>The portal sits after the trigger in the tree, so <kbd>Tab</kbd> goes from the trigger into a popover and on out of it, and a screen reader reads it there. The positioner is a fixed box (<code>.Fixed()</code>): placed in the window, not moved by the boxes or scroll views around it, and drawn above everything. It follows its trigger as views scroll, in the same frame, before paint.</p>
 
@@ -744,7 +690,7 @@ tabs.<span class="f">Panel</span>(root, <span class="s">"activity"</span>, () =&
 <p>A navigation menu made with <code>Parent</code> is nested in a panel of another. Its root is a plain container rather than a landmark, its triggers open on the pointer, a click, <kbd>Enter</kbd> or <kbd>Space</kbd> (no arrow), and the arrows along its list go on past its ends. Without a portal of its own, as above, its panels show in its viewport, in place in the parent's panel: <kbd>Tab</kbd> reaches the open one right after its trigger, the pointer may cross the other triggers on its way there, and the menu has no closing of its own, keeping its value while the parent closes. With a portal, it opens a popup beside its trigger that closes as the top menu's does, and closes as its parent closes or moves. A link that closes the menu closes every menu it is nested in.</p>
     </article>
     <nav class="pager" aria-label="Previous and next page">
-      <a class="prev" href="services.html" rel="prev"><span class="pager-label">Previous</span><span class="pager-title">Services</span></a>
+      <a class="prev" href="behaviour.html" rel="prev"><span class="pager-label">Previous</span><span class="pager-title">Behaviour</span></a>
       <a class="next" href="shell.html" rel="next"><span class="pager-label">Next</span><span class="pager-title">Menus, dialogs and the tray</span></a>
     </nav>
     <footer class="foot">
@@ -756,11 +702,9 @@ tabs.<span class="f">Panel</span>(root, <span class="s">"activity"</span>, () =&
       <p class="toc-title" id="toc-title">On this page</p>
       <ul>
       <li><a href="#parts-and-values">Parts and values</a></li>
-      <li><a href="#change-details">Change details</a></li>
-      <li><a href="#groups-and-the-arrow-keys">Groups and the arrow keys</a></li>
+      <li><a href="#made-of-the-framework-s-behaviour">Made of the framework's behaviour</a></li>
+      <li><a href="#groups">Groups</a></li>
       <li><a href="#buttons">Buttons</a></li>
-      <li><a href="#opening-and-closing">Opening and closing</a></li>
-      <li><a href="#typeahead">Typeahead</a></li>
       <li><a href="#switches-and-check-boxes">Switches and check boxes</a></li>
       <li><a href="#labels">Labels</a></li>
       <li><a href="#check-box-groups">Check box groups</a></li>

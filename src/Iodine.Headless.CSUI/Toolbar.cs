@@ -24,21 +24,21 @@ public sealed class Toolbar
 {
     internal readonly Composite Composite;
 
-    /// <summary>Make a toolbar. Make it where its controls are made, so it reads the <see cref="Primitives.Direction"/> there.</summary>
+    /// <summary>Make a toolbar. Make it where its controls are made, so it reads the <see cref="UI.ReadingDirection"/> there.</summary>
     public Toolbar()
     {
         Composite = new Composite();
-        Composite._orientation = Iodine.CSUI.Orientation.Horizontal;
+        Composite.Orientation = Iodine.CSUI.Orientation.Horizontal;
     }
 
     /// <summary>The axis its controls are laid out on, whose arrow keys move between them. Horizontal by default.</summary>
-    public Orientation Orientation { get => Composite._orientation!.Value; init => Composite._orientation = value; }
+    public Orientation Orientation { get => Composite.Orientation!.Value; init => Composite.Orientation = value; }
 
     /// <summary>Whether moving past the last control goes to the first, and back. On by default.</summary>
-    public bool Loop { get => Composite._loop; init => Composite._loop = value; }
+    public bool Loop { get => Composite.Loop; init => Composite.Loop = value; }
 
-    /// <summary>Which way the layout reads; Left and Right swap when right to left. Read from <see cref="Primitives.Direction"/> where it is made.</summary>
-    public TextDirection Direction { get => Composite._direction; init => Composite._direction = value; }
+    /// <summary>Which way the layout reads; Left and Right swap when right to left. Read from <see cref="UI.ReadingDirection"/> where it is made.</summary>
+    public TextDirection Direction { get => Composite.Direction; init => Composite.Direction = value; }
 
     /// <summary>Whether every button, field and toggle in it is disabled (links are not). Read as a signal.</summary>
     public Func<bool>? Disabled { get; init; }
@@ -60,7 +60,7 @@ public sealed class Toolbar
     internal Node AddButton(Node node, Func<bool>? off, bool focusableWhenDisabled)
     {
         node.Focusable();
-        ButtonBehavior.Apply(node, off, focusableWhenDisabled, inComposite: true);
+        Parts.Button(node, off, focusableWhenDisabled, inGroup: true);
         Composite.Item(node, off, focusableWhenDisabled);
         return node;
     }

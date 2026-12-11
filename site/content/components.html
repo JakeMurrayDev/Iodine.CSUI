@@ -18,33 +18,15 @@
 
 <snippet name="toggle-signal"/>
 
-<h2>Change details</h2>
+<h2>Made of the framework's behaviour</h2>
 
-<p>Before a control changes its value it calls <code>OnChange</code> with the value it would take and a <code>ChangeDetails</code>, passed by reference. <code>Cancel()</code> refuses the change. The details say what caused it (<code>Reason</code>), what pressed or moved (<code>Pointer</code>: mouse, touch, pen or keyboard, or null when code did), the modifier keys held, and the part that started it (<code>Trigger</code>). They are a struct, so asking allocates nothing.</p>
+<p>The families are made of the framework's <a href="behaviour.html">behaviour</a>, which an app can use on its own: popups, groups the arrow keys move through, parts that animate in and out, typeahead and placing. Before a control changes its value it asks <code>OnChange</code> with a <a href="behaviour.html#change-details"><code>ChangeDetails</code></a>, passed by reference, that says why and can cancel. A control in a group asks its own handler first, then the group's, with the same details; when the first cancels, the group's isn't asked.</p>
 
-<snippet name="details"/>
+<h2>Groups</h2>
 
-<p>A control in a group asks its own handler first, then the group's, with the same details. When the first cancels, the group's isn't asked.</p>
-
-<h2>Groups and the arrow keys</h2>
-
-<p>A toggle group shares one value among its toggles: the values of the pressed ones, one at a time unless <code>Multiple</code> is set. The group is one stop for <kbd>Tab</kbd>. The arrow keys move between its toggles, <kbd>Home</kbd> and <kbd>End</kbd> go to the first and last, and <kbd>Space</kbd> and <kbd>Enter</kbd> press.</p>
+<p>A toggle group shares one value among its toggles: the values of the pressed ones, one at a time unless <code>Multiple</code> is set. The group is one stop for <kbd>Tab</kbd>. The arrow keys move between its toggles, <kbd>Home</kbd> and <kbd>End</kbd> go to the first and last, and <kbd>Space</kbd> and <kbd>Enter</kbd> press. In a right-to-left layout (<a href="behaviour.html#groups-and-the-arrow-keys"><code>ReadingDirection</code></a>) <kbd>Left</kbd> moves forward.</p>
 
 <snippet name="toggle-group"/>
-
-<p>The arrow-key behaviour on its own is <code>Composite</code>, for toolbars and any other group of focusable items:</p>
-
-<snippet name="composite"/>
-
-<ul>
-  <li>The <kbd>Tab</kbd> stop is the item focused last; before any is, the item marked active (a selected tab), else the first that isn't disabled.</li>
-  <li>The arrow keys of the group's orientation move focus in tree order, passing over disabled and hidden items, and wrap at the ends unless <code>Loop</code> is off.</li>
-  <li>A key held with a modifier the group doesn't allow (<code>AllowedModifiers</code>; a radio group allows <kbd>Shift</kbd>), or one the group can't act on (an arrow of the other axis, or past the end without wrapping), goes on to the nodes around the group.</li>
-</ul>
-
-<p>In a right-to-left layout <kbd>Left</kbd> moves forward. Provide the direction around that part of the tree:</p>
-
-<snippet name="direction"/>
 
 <h2>Buttons</h2>
 
@@ -53,24 +35,6 @@
 <snippet name="button"/>
 
 <p>Inside a group the arrow keys move through, <kbd>Space</kbd> presses on key down and its key up does nothing, as native toolbar buttons do.</p>
-
-<h2>Opening and closing</h2>
-
-<p><code>Presence</code> keeps a part that opens and closes in the tree while it animates out. Build the part while <code>Mounted</code> is true and hand its node to <code>Part</code>. Opening gives it the <code>Starting</code> state for its first drawn frame; closing gives it <code>Ending</code> until its <a href="animation.html#transitions">transitions</a> finish, then unmounts it.</p>
-
-<snippet name="presence"/>
-
-<p>Opacity is drawn rather than laid out, so a state style can't set it. The fade binds it to <code>Status</code> instead, and the transition runs all the same; <code>Presence</code> waits for it before unmounting.</p>
-
-<p>Reopening while it animates out keeps the same node and turns the animation back. A part that is open when it is made shows open, with no enter animation, unless <code>AnimateInitialOpen</code> is set. <code>Completed</code> is called once each open or close has finished animating.</p>
-
-<h2>Typeahead</h2>
-
-<p><code>Typeahead</code> jumps to the next item whose label starts with what was typed, as native lists and menus do. Letters typed within 750 ms of each other build the prefix (case is ignored), and typing one letter again cycles through the items that start with it. Feed it a list's keys and text:</p>
-
-<snippet name="typeahead"/>
-
-<p>A space continues a prefix but doesn't start one, so the list can still select with <kbd>Space</kbd>.</p>
 
 <h2>Switches and check boxes</h2>
 
@@ -90,7 +54,7 @@
 
 <snippet name="checkbox-group"/>
 
-<p>Pressing the parent checks all, then none, then goes back to the boxes checked by hand, if some were. A disabled box keeps its state throughout. The indicator is mounted while the box is checked or mixed, with <code>Starting</code> and <code>Ending</code> states for an animation, as <a href="#opening-and-closing">Presence</a> gives them; <code>keepMounted</code> keeps it for styles that show and hide it.</p>
+<p>Pressing the parent checks all, then none, then goes back to the boxes checked by hand, if some were. A disabled box keeps its state throughout. The indicator is mounted while the box is checked or mixed, with <code>Starting</code> and <code>Ending</code> states for an animation, as <a href="behaviour.html#opening-and-closing">Presence</a> gives them; <code>keepMounted</code> keeps it for styles that show and hide it.</p>
 
 <h2>Radio groups</h2>
 
@@ -227,7 +191,7 @@
 
 <h2>Popups beside a trigger</h2>
 
-<p>Tooltips, popovers and preview cards share their parts. The <b>trigger</b> is the node that opens it. The <b>portal</b> is a node that takes no space, placed just after the trigger, holding what it builds while the popup is open or closing (or always, with <code>keepMounted</code>). The <b>positioner</b> is the box placed beside the trigger. The <b>popup</b> is the surface, which holds <code>Starting</code> and <code>Ending</code> as it opens and closes and leaves the tree once its transitions end. An optional <b>arrow</b> points at the trigger.</p>
+<p>Tooltips, popovers and preview cards are the framework's <a href="behaviour.html#popups"><code>Popup</code></a> with their own options, and share its parts. The <b>trigger</b> is the node that opens it. The <b>portal</b> is a node that takes no space, placed just after the trigger, holding what it builds while the popup is open or closing (or always, with <code>keepMounted</code>). The <b>positioner</b> is the box placed beside the trigger. The <b>popup</b> is the surface, which holds <code>Starting</code> and <code>Ending</code> as it opens and closes and leaves the tree once its transitions end. An optional <b>arrow</b> points at the trigger.</p>
 
 <p>The portal sits after the trigger in the tree, so <kbd>Tab</kbd> goes from the trigger into a popover and on out of it, and a screen reader reads it there. The positioner is a fixed box (<code>.Fixed()</code>): placed in the window, not moved by the boxes or scroll views around it, and drawn above everything. It follows its trigger as views scroll, in the same frame, before paint.</p>
 

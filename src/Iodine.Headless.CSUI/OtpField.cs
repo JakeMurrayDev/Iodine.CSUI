@@ -61,7 +61,7 @@ public sealed class OtpField
         ArgumentOutOfRangeException.ThrowIfLessThan(length, 1);
         Length = length;
         _value = value;
-        Direction = Primitives.Direction.Value;
+        Direction = ReadingDirection.Value;
     }
 
     /// <summary>How many characters a code has: the number of slots.</summary>
@@ -92,7 +92,7 @@ public sealed class OtpField
     /// <summary>Whether a code must be entered: the Required state, for styles. Read as a signal.</summary>
     public Func<bool>? Required { get; init; }
 
-    /// <summary>Which way the layout reads; Left and Right swap when right to left. Read from <see cref="Primitives.Direction"/> where the field is made.</summary>
+    /// <summary>Which way the layout reads; Left and Right swap when right to left. Read from <see cref="UI.ReadingDirection"/> where the field is made.</summary>
     public TextDirection Direction { get; init; }
 
     /// <summary>

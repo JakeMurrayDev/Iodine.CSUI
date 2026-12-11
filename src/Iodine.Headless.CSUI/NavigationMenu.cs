@@ -29,7 +29,7 @@ namespace Iodine.Headless.CSUI;
 /// </summary>
 public sealed class NavigationMenu
 {
-    readonly PopupStore _store;
+    readonly Popup _store;
     readonly Signal<bool> _open = Signal(false);
     readonly Signal<NavigationMenuItem?> _value;
     readonly Signal<ActivationDirection> _direction = Signal(ActivationDirection.None);
@@ -49,16 +49,25 @@ public sealed class NavigationMenu
     public NavigationMenu(Signal<NavigationMenuItem?> value)
     {
         _value = value;
-        _store = new PopupStore(PopupKind.Navigation, _open)
+        _store = new Popup(_open)
         {
+            HoverDelay = TimeSpan.FromMilliseconds(50),
+            HoverCloseDelay = TimeSpan.FromMilliseconds(50),
+            OpensAtOnceWhileShown = true,
+            CrossedTriggersWait = true,
+            TakesFocus = true,
+            FocusOutAlwaysCloses = true,
+            FocusReturn = PopupFocusReturn.UnlessClosedByPointer,
+            ClosesOnClickOutside = true,
+            PatientClick = true,
             OnChange = Changing,
             InitialFocusTo = static _ => default,   // opening never moves focus
             Inside = IsInside,
             Settled = Settled,
-            CollisionDefault = new CollisionAvoidance(FallbackAxisSide: FallbackAxisSide.None),
+            DefaultCollisionAvoidance = new CollisionAvoidance(FallbackAxisSide: FallbackAxisSide.None),
         };
         _list = new Composite { OneTabStop = false, Loop = false };
-        _list._orientation = Iodine.CSUI.Orientation.Horizontal;
+        _list.Orientation = Iodine.CSUI.Orientation.Horizontal;
         _sizeFrame = EveryFrame(_ => SizeTick());
         _sizeFrame.Pause();
         Effect(FollowValue);
@@ -85,10 +94,10 @@ public sealed class NavigationMenu
     /// Which way the triggers run: across (the default), the arrow keys along it moving between them and Down opening a
     /// trigger's panel; or down, Down moving and Right (Left right to left) opening.
     /// </summary>
-    public Orientation Orientation { get => _list._orientation!.Value; init => _list._orientation = value; }
+    public Orientation Orientation { get => _list.Orientation!.Value; init => _list.Orientation = value; }
 
-    /// <summary>The reading direction, for the arrow keys; by default <see cref="Primitives.Direction"/> where the menu is made.</summary>
-    public TextDirection Direction { get => _list._direction; init => _list._direction = value; }
+    /// <summary>The reading direction, for the arrow keys; by default <see cref="UI.ReadingDirection"/> where the menu is made.</summary>
+    public TextDirection Direction { get => _list.Direction; init => _list.Direction = value; }
 
     /// <summary>
     /// Make it a menu nested in a panel of <paramref name="value"/>: its root is a plain container rather than a landmark,
@@ -103,7 +112,7 @@ public sealed class NavigationMenu
         {
             if (value is null) return;
             _parent = value;
-            _store.CollisionDefault = new CollisionAvoidance(FallbackAxisSide: FallbackAxisSide.End);
+            _store.DefaultCollisionAvoidance = new CollisionAvoidance(FallbackAxisSide: FallbackAxisSide.End);
             Effect(ParentMoved);
         }
     }
@@ -219,7 +228,7 @@ public sealed class NavigationMenu
     /// </summary>
     public Node Portal(Func<Node> build, bool keepMounted = false)
     {
-        _portaled = true;   // before the store builds it: a viewport made now is the popup's
+        _portaled = true;   // before the popup builds it: a viewport made now is the popup's
         var host = _store.Portal(build, keepMounted);
         _host = host;
         host.Bind(() => _store.ActiveTrigger, static (h, t) => h.TabOrderAfter(t));
@@ -257,7 +266,7 @@ public sealed class NavigationMenu
     {
         _popup = node;
         bool width = node.Style.Width.Kind == LengthKind.Auto, height = node.Style.Height.Kind == LengthKind.Auto;
-        _store.Popup(node, Role.Navigation);
+        _store.Surface(node, Role.Navigation);
         node.StyleRef.FlexShrink = 0;   // held bigger than its positioner, it overflows it rather than shrinking
         node.Bind(() => _popupSize.Value, (n, size) => Size(n, size, width, height));
         node.Bind(() => node.BoundsIn(node), (_, box) => Laid(box));
@@ -316,7 +325,8 @@ public sealed class NavigationMenu
 
     internal Node Trigger(NavigationMenuItem item, Node node, Func<bool>? disabled)
     {
-        var t = _store.Register(node);
+        var t = _store.AddTrigger(node);
+        t.OpensOnHover = true;
         t.Disabled = disabled;
         t.Delay = Delay;
         t.CloseDelay = CloseDelay;
@@ -326,7 +336,7 @@ public sealed class NavigationMenu
         node.OnClick(e => _store.Press(t, in e));
         node.OnKeyDown(k => TriggerKey(t, k));
         (_building?.Group ?? _list).Item(node, disabled, focusableWhenDisabled: true);
-        ButtonBehavior.Apply(node, disabled, focusableWhenDisabled: true, inComposite: true);
+        Parts.Button(node, disabled, focusableWhenDisabled: true, inGroup: true);
         // Opened from code on this item before its trigger was made, or kept open on it while a parent's panel was away
         // and built again: it opens, or stays open, on this one.
         using (UntrackScope())
@@ -393,7 +403,7 @@ public sealed class NavigationMenu
 
     bool IsInside(Node to) => _root.IsAlive && _root.Contains(to) || _host.IsAlive && _host.Contains(to);
 
-    // Asked by the store before it opens, moves or closes: the app's handler (unless nothing would change, or the app is
+    // Asked by the popup before it opens, moves or closes: the app's handler (unless nothing would change, or the app is
     // the one changing it), then the value, the direction and the size follow.
     void Changing(bool open, ref ChangeDetails d)
     {

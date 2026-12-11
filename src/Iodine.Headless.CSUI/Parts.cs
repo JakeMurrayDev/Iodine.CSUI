@@ -7,6 +7,19 @@ namespace Iodine.Headless.CSUI;
 // indicator that comes and goes with them, and a label that presses the control.
 static class Parts
 {
+    /// <summary>
+    /// What every pressable part does beyond the framework's button (Enter clicks on key down, Space on key up, a
+    /// disabled part takes no clicks or keys): staying focusable while disabled, and in a group the arrow keys move
+    /// through, Space clicking as it goes down, as a native toolbar button does.
+    /// </summary>
+    internal static Node Button(Node node, Func<bool>? disabled, bool focusableWhenDisabled, bool inGroup)
+    {
+        if (disabled is not null) node.Disabled(disabled);
+        if (focusableWhenDisabled) node.FocusableWhenDisabled();
+        if (inGroup) node.PressOnKeyDown();
+        return node;
+    }
+
     /// <summary>The control's states a part shows too, for its styles.</summary>
     internal const NodeStates Mirrored = NodeStates.Checked | NodeStates.Indeterminate | NodeStates.ReadOnly | NodeStates.Required;
 

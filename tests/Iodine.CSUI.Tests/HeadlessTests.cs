@@ -121,7 +121,7 @@ public class HeadlessTests
         ToggleGroup<Align>? rtl = null;
         using var w = new TestWindow(() => Div().SizeFull().Children(
             AlignBar(g, () => off.Value),
-            Provide(Primitives.Direction, TextDirection.RightToLeft, () => AlignBar(rtl = new ToggleGroup<Align>()))));
+            Provide(ReadingDirection, TextDirection.RightToLeft, () => AlignBar(rtl = new ToggleGroup<Align>()))));
         w.Tab();
         Assert.Equal("Left", FocusedLabel(w));
         w.Key(Key.Right);

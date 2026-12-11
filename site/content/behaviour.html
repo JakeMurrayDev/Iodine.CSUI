@@ -1,0 +1,87 @@
+<h1>Behaviour</h1>
+
+<p class="lead">The framework holds the behaviour controls are made of, beside text fields and scroll views: popups that open beside a trigger or over the window, groups the arrow keys move through, parts that animate in and out, typeahead, and placing one box against another. Use them to make controls of your own; the <a href="components.html">headless primitives</a> are made of them, and need nothing more.</p>
+
+<h2>Popups</h2>
+
+<p>A <code>Popup</code> keeps whether something is open and on which trigger, asking <code>OnChange</code> first, and does what opening and closing take: waiting for the pointer to rest, keeping open while it crosses to the popup, closing on <kbd>Escape</kbd>, a press outside and focus leaving, moving focus in and giving it back, placing its box beside the trigger, and holding the window while modal. There is no kind to choose. Its options say what it does, and a tooltip, a menu and a dialog are popups with different options. Here is a hint that shows above its trigger once the pointer rests on it:</p>
+
+<snippet name="popup-hint"/>
+
+<p>Give it its parts' nodes:</p>
+
+<ul>
+  <li><code>AddTrigger</code> makes a trigger. The node holds <code>Open</code> while the popup is open on it. The returned <code>PopupTrigger</code> says whether hover opens the popup, after what delay, and whether a press on it closes the popup.</li>
+  <li><code>Portal</code> holds the parts while they show, or always with <code>keepMounted</code>. It takes no space where it is: put it just after the trigger, so <kbd>Tab</kbd> goes from the trigger into the popup and a screen reader reads it there.</li>
+  <li><code>Positioner</code> places a box beside the trigger, drawn above everything. It follows the trigger as views scroll, in the same frame.</li>
+  <li><code>Surface</code> is the popup's own box. It holds <code>Starting</code> and <code>Ending</code> as it opens and closes, and leaves the tree once its transitions have run.</li>
+  <li><code>Arrow</code>, <code>Backdrop</code>, <code>Title</code>, <code>Description</code> and <code>Close</code> are the rest.</li>
+</ul>
+
+<p>A panel pressed open takes focus and gives it back:</p>
+
+<snippet name="popup-panel"/>
+
+<table>
+  <thead><tr><th>Options</th><th>What they set</th></tr></thead>
+  <tbody>
+    <tr><td><code>Anchored</code>, <code>AnchorsToPoint</code>, <code>DefaultSide</code>, <code>DefaultAlign</code>, <code>DefaultCollisionAvoidance</code></td><td>Beside its trigger, or against a point (a context menu's), or over the whole window; where it goes when the positioner's options don't say.</td></tr>
+    <tr><td><code>HoverDelay</code>, <code>HoverCloseDelay</code>, <code>HoverRest</code>, <code>Hoverable</code>, <code>HoverCloses</code></td><td>How long the pointer rests before it opens and after it leaves before it closes; whether moving starts the rest again; whether the pointer may cross to the popup and stay on it.</td></tr>
+    <tr><td><code>PatientClick</code>, <code>CrossedTriggersWait</code>, <code>OpensAtOnceWhileShown</code></td><td>A press soon after a hover opening keeps it open; triggers crossed on the way to the popup wait for the corridor; once it shows, other triggers move it at once.</td></tr>
+    <tr><td><code>OpensOnFocus</code>, <code>FocusOpenWaits</code>, <code>TakesFocus</code>, <code>InitialFocusTo</code>, <code>FinalFocusTo</code>, <code>FocusReturn</code>, <code>FocusBackToPrevious</code>, <code>FocusOutAlwaysCloses</code></td><td>Whether keyboard focus on a trigger opens it; whether it moves focus in, where, which closings give it back and to what.</td></tr>
+    <tr><td><code>ClosesOnClickOutside</code>, <code>PointerDismissal</code>, <code>Alert</code>, <code>Instants</code></td><td>A press outside or a click; whether the pointer can close it at all; which openings and closings skip their transition.</td></tr>
+    <tr><td><code>Modality</code>, <code>ModalLayer</code>, <code>Reach</code></td><td>How it holds the window while open, and what stays in the pointer's reach.</td></tr>
+  </tbody>
+</table>
+
+<p>With <code>Anchored</code> off it opens over the whole window, as a dialog does. Its portal is an overlay holding its <code>Backdrop</code>, a <code>Viewport</code> and the surface, in that order. One built inside another's surface is nested in it. With <code>Modality</code> it keeps focus in it, hides the rest of the window from assistive technology and keeps the pointer off the rest (see <a href="components.html#modal-layers">modal layers</a>). <code>PopupGroup</code> shows the popups given it one after another without waiting, as tooltips do.</p>
+
+<h2>Change details</h2>
+
+<p>Before a control changes its value it calls <code>OnChange</code> with the value it would take and a <code>ChangeDetails</code>, passed by reference. <code>Cancel()</code> refuses the change. The details say what caused it (<code>Reason</code>), what pressed or moved (<code>Pointer</code>: mouse, touch, pen or keyboard, or null when code did), the modifier keys held, and the part that started it (<code>Trigger</code>). They are a struct, so asking allocates nothing.</p>
+
+<snippet name="details"/>
+
+<h2>Groups and the arrow keys</h2>
+
+<p><code>Composite</code> makes a group of focusable items one stop for <kbd>Tab</kbd>, and the arrow keys move between them: a toolbar, a tab list, a radio group.</p>
+
+<snippet name="composite"/>
+
+<ul>
+  <li>The <kbd>Tab</kbd> stop is the item focused last; before any is, the item marked active (a selected tab), else the first that isn't disabled.</li>
+  <li>The arrow keys of the group's orientation move focus in tree order, passing over disabled and hidden items, and wrap at the ends unless <code>Loop</code> is off.</li>
+  <li>A key held with a modifier the group doesn't allow (<code>AllowedModifiers</code>; a radio group allows <kbd>Shift</kbd>), or one the group can't act on (an arrow of the other axis, or past the end without wrapping), goes on to the nodes around the group.</li>
+</ul>
+
+<p>In a right-to-left layout <kbd>Left</kbd> moves forward. Provide <code>ReadingDirection</code> around that part of the tree; a group, a slider or a popup reads it where it is made:</p>
+
+<snippet name="direction"/>
+
+<h2>Buttons in a group</h2>
+
+<p>A node with a click handler is a button: <kbd>Enter</kbd> presses it as the key goes down, <kbd>Space</kbd> as it comes up. In a group the arrow keys move through, a native toolbar's buttons press as <kbd>Space</kbd> goes down, and its release does nothing. <code>PressOnKeyDown</code> says so:</p>
+
+<snippet name="press-on-key-down"/>
+
+<h2>Opening and closing</h2>
+
+<p><code>Presence</code> keeps a part that opens and closes in the tree while it animates out. Build the part while <code>Mounted</code> is true and hand its node to <code>Part</code>. Opening gives it the <code>Starting</code> state for its first drawn frame; closing gives it <code>Ending</code> until its <a href="animation.html#transitions">transitions</a> finish, then unmounts it.</p>
+
+<snippet name="presence"/>
+
+<p>Opacity is drawn rather than laid out, so a state style can't set it. The fade binds it to <code>Status</code> instead, and the transition runs all the same; <code>Presence</code> waits for it before unmounting.</p>
+
+<p>Reopening while it animates out keeps the same node and turns the animation back. A part that is open when it is made shows open, with no enter animation, unless <code>AnimateInitialOpen</code> is set. <code>Completed</code> is called once each open or close has finished animating.</p>
+
+<h2>Typeahead</h2>
+
+<p><code>Typeahead</code> jumps to the next item whose label starts with what was typed, as native lists and menus do. Letters typed within 750 ms of each other build the prefix (case is ignored), and typing one letter again cycles through the items that start with it. Feed it a list's keys and text:</p>
+
+<snippet name="typeahead"/>
+
+<p>A space continues a prefix but doesn't start one, so the list can still select with <kbd>Space</kbd>.</p>
+
+<h2>Placing</h2>
+
+<p><code>Anchoring.Place</code> puts a box of a given size against a side of another, aligned to its start, centre or end, then keeps it in the window: it flips to the other side when it doesn't fit, and flips or slides along the side. It is a function of the boxes and the window, a port of floating-ui's, and the positioner calls it whenever the trigger moves; the <a href="components.html#placing-a-popup">headless popups</a> show its options.</p>

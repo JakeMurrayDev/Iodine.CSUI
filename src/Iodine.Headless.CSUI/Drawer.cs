@@ -46,7 +46,7 @@ public sealed class Drawer
 
     static readonly Context<Drawer?> ParentDrawer = new(null);
 
-    readonly PopupStore _store;
+    readonly Popup _store;
     readonly Signal<float?> _snap = Signal<float?>(null);
     readonly Signal<float> _move = Signal(0f), _strength = Signal(1f), _front = Signal(0f), _pulled = Signal(-1f);
     readonly Signal<bool> _nestedSwiping = Signal(false);
@@ -69,7 +69,7 @@ public sealed class Drawer
     /// <summary>A drawer whose state is <paramref name="open"/>: it reads and sets that signal.</summary>
     public Drawer(Signal<bool> open)
     {
-        _store = new PopupStore(PopupKind.Dialog, open) { Modality = PopupModal.Modal };
+        _store = Dialog.OverWindow(open);
         _store.Settled = Settled;
     }
 
@@ -146,7 +146,7 @@ public sealed class Drawer
     public int NestedOpen => _store.NestedOpen;
 
     /// <summary>Whether the pointer is swiping it now. Read as a signal.</summary>
-    public bool Swiping => _store.Swiping;
+    public bool Swiping => _store.Dragging;
 
     /// <summary>How far the pointer has moved it from where it rests, in pixels, along its axis. Read as a signal.</summary>
     public Point SwipeMovement
@@ -203,7 +203,7 @@ public sealed class Drawer
         _parent = ParentDrawer.Value;
         _provider = DrawerProvider.Current.Value;
         var host = _store.Portal(() => Provide(ParentDrawer, this, build), keepMounted);
-        // Newer than the store's own handler: the swipe hears the pointer first.
+        // Newer than the popup's own handler: the swipe hears the pointer first.
         host.OnWindowPointer(Pointer);
         if (_provider is { } provider)
         {
@@ -229,7 +229,7 @@ public sealed class Drawer
     {
         _popup = node;
         _store.InitialFocusTo ??= _ => _popup;
-        var part = _store.Popup(node, Role.Dialog);
+        var part = _store.Surface(node, Role.Dialog);
         node.Bind(Offset, (n, offset) =>
         {
             float d = offset * Sign;
@@ -417,7 +417,7 @@ public sealed class Drawer
         _velocity = (along - _lastAlong) / (float)Math.Max(Ms(now - _lastAt), MinSampleMs);
         _lastAlong = along;
         _lastAt = now;
-        if (!_store.Swiping && !StartSwipe(in e, along)) return;
+        if (!_store.Dragging && !StartSwipe(in e, along)) return;
         if (_fromArea)
         {
             _pulled.Value = MathF.Max(0, -along);
@@ -464,13 +464,13 @@ public sealed class Drawer
             _swipeArea.CancelClick();
         }
         else _popup.CancelClick();
-        _store.Swiping = true;
+        _store.Dragging = true;
         return true;
     }
 
     void Up(in WindowPointerEvent e)
     {
-        bool swiping = _store.Swiping;
+        bool swiping = _store.Dragging;
         _tracking = false;
         if (!swiping) return;
         float along = Along(e.Position);
@@ -481,7 +481,7 @@ public sealed class Drawer
         float size = SizeNow();
         using (BatchScope())
         {
-            _store.Swiping = false;
+            _store.Dragging = false;
             if (_parent is { } parent) parent._nestedSwiping.Value = false;
             if (_fromArea) Pulled(-along, MathF.Max(-speed, -overall), size, in e);
             else if (Snaps) Snap(along, speed, size, in e);
@@ -575,10 +575,10 @@ public sealed class Drawer
     void Cancel()
     {
         _tracking = false;
-        if (!_store.Swiping) return;
+        if (!_store.Dragging) return;
         using (BatchScope())
         {
-            _store.Swiping = false;
+            _store.Dragging = false;
             if (_parent is { } parent) parent._nestedSwiping.Value = false;
             _move.Value = 0;
             if (_fromArea)
