@@ -580,6 +580,32 @@ static class Primitives_
         #endregion
     }
 
+    static void Go(string path) { }
+
+    static Node UseNavigationMenu()
+    {
+        #region navigation-menu
+        var nav = new NavigationMenu();
+        Node Link(string text, string path, bool close = true) =>
+            nav.Link(Div().Px(8).Py(4).Child(Text(text)), _ => Go(path), closeOnClick: close);
+        var products = nav.Item(() => Div().P(8).FlexCol().Children(
+            Link("Phones", "/phones"), Link("Laptops", "/laptops")));
+        var docs = nav.Item(() => Div().P(8).W(320).FlexCol().Children(
+            Link("Guides", "/guides"), Link("API", "/api"), Link("Changelog", "/changelog")));
+        Node Trigger(NavigationMenuItem item, string text) =>
+            item.Root(Div().Child(item.Trigger(Div().Px(8).Py(4).Child(Text(text)))));
+        return nav.Root(Div().Children(
+            nav.List(Div().FlexRow().Gap(2).Children(
+                Trigger(products, "Products"),
+                Trigger(docs, "Docs"),
+                nav.Item().Root(Div().Child(Link("Blog", "/blog", close: false))))),
+            nav.Portal(() => nav.Positioner(Div(), new() { SideOffset = 6 }).Child(
+                nav.Popup(Div().Rounded(8).Border(1).BorderColor(t => t.Border).Bg(t => t.Surface)
+                    .Transition(StyleProps.Width | StyleProps.Height, 200)   // between panels
+                    .Child(nav.Viewport(Div())))))));
+        #endregion
+    }
+
     static void UseTypeahead(string[] fruit, Signal<int> highlighted)
     {
         #region typeahead

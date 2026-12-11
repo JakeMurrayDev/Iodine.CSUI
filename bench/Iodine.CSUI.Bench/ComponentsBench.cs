@@ -635,6 +635,61 @@ static class ComponentsBench
             ContextMenu.OpensOnRelease = wasRelease;
         });
 
+        TestWindow.Run(() =>
+        {
+            var frame = TimeSpan.FromSeconds(1.0 / 60);
+            var kept = new NavigationMenu();
+            var fresh = new NavigationMenu();
+            Node products = default, docs = default, freshTrigger = default;
+            Node Link(NavigationMenu nav, string text) => nav.Link(Div().W(120).H(24).Child(Text(text)), _ => { });
+            Node Panel(NavigationMenu nav, float w, float h, int links)
+            {
+                var panel = Div().W(w).H(h).P(8).FlexCol();
+                for (int i = 0; i < links; i++) panel.Child(Link(nav, "Link " + i));
+                return panel;
+            }
+            Node Nav(NavigationMenu nav, bool keep, params (NavigationMenuItem Item, string Name, Action<Node> Made)[] items)
+            {
+                var list = nav.List(Div().FlexRow());
+                foreach (var (item, name, made) in items)
+                {
+                    var trigger = item.Trigger(Div().W(100).H(30).Label(name));
+                    made(trigger);
+                    list.Child(item.Root(Div().Child(trigger)));
+                }
+                list.Child(nav.Item().Root(Div().Child(Link(nav, "Blog"))));
+                return nav.Root(Div().FlexCol().Children(list,
+                    nav.Portal(() => nav.Positioner(Div(), new() { SideOffset = 8 }).Child(nav.Popup(Div().Child(nav.Viewport(Div())))),
+                        keepMounted: keep)));
+            }
+            var productsItem = kept.Item(() => Panel(kept, 320, 140, 4), keepMounted: true);
+            var docsItem = kept.Item(() => Panel(kept, 220, 100, 3), keepMounted: true);
+            var freshItem = fresh.Item(() => Panel(fresh, 320, 140, 4));
+            using var w = new TestWindow(() => Div().SizeFull().P(20).FlexCol().Gap(200).ItemsStart().Children(
+                Nav(kept, true, (productsItem, "Products", n => products = n), (docsItem, "Docs", n => docs = n)),
+                Nav(fresh, false, (freshItem, "More", n => freshTrigger = n))));
+            int k = 0;
+
+            w.Click(products);
+            Action move = () => { w.Click(k++ % 2 == 0 ? docs : products); w.Advance(frame); w.Advance(frame); };
+            WarmFor(move, TimeSpan.FromSeconds(1));
+            Add("a navigation menu moved to another trigger's panel by a click (kept panels)", Micro.Time(move, 2000),
+                "which way it moved, the popup measured, held, given the new size and freed; three frames");
+
+            products.Focus();
+            w.Draw().Key(Key.Enter);
+            Action tab = () => w.Tab(backward: k++ % 4 >= 2);
+            WarmFor(tab, TimeSpan.FromSeconds(1));
+            Add("Tab into and through an open navigation menu's panel", Micro.Time(tab, 4000),
+                "the walk taking the popup right after its trigger, focus moved; frame");
+            w.Key(Key.Escape).Advance(TimeSpan.FromMilliseconds(100));
+
+            Action build = () => { w.Click(freshTrigger); w.Advance(frame); w.Key(Key.Escape); w.Advance(frame); w.Advance(frame); };
+            WarmFor(build, TimeSpan.FromSeconds(2));
+            Add("a navigation menu built on open, removed once closed", Micro.Time(build, 400, warmup: 20),
+                "its positioner, popup and a panel of four links built; three frames", budget: 8_000);
+        });
+
 
         static void WarmFor(Action op, TimeSpan time)
         {

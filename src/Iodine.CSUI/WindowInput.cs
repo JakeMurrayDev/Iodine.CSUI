@@ -97,6 +97,37 @@ public static class WindowInput
         return true;
     }
 
+    /// <summary>
+    /// Let Tab and Shift+Tab reach the stops inside the node right after <paramref name="anchor"/> and what it holds,
+    /// rather than where the node sits in the tree: a popup several triggers share, built in one place, comes next after
+    /// the trigger it is open on. <c>default</c> puts it back where it sits. Only the Tab order changes; the tree, layout
+    /// and the order assistive technology reads in stay as they are. An anchor that Tab doesn't walk through (inside a
+    /// hidden box, or outside a modal layer that keeps Tab to itself) leaves the node where it sits.
+    /// </summary>
+    public static Node TabOrderAfter(this Node node, Node anchor)
+    {
+        node.Store.SetTabAfter(node.Store.Check(node), anchor);
+        return node;
+    }
+
+    /// <summary>
+    /// Make the node and what it holds inert: still drawn and laid out, but the pointer passes through them, Tab passes
+    /// them by, and assistive technology doesn't hear them, as HTML's <c>inert</c>. For something on its way out that
+    /// lies over what is coming in, such as a panel fading as the next one shows.
+    /// </summary>
+    public static Node Inert(this Node node, bool on = true)
+    {
+        node.Store.SetInert(node, on);
+        return node;
+    }
+
+    /// <summary>Make the node inert while <paramref name="on"/> says so (see <see cref="Inert(Node, bool)"/>).</summary>
+    public static Node Inert(this Node node, Func<bool> on)
+    {
+        Reactive.Bind(node, on, static (n, v) => n.Store.SetInert(n, v));
+        return node;
+    }
+
     /// <summary>Whether the node is in a window's tree now: built and attached, so it can take focus and be laid out.</summary>
     public static bool IsInWindow(this Node node) => node.IsAlive && node.Store.InWindow(node.Id);
 
@@ -190,6 +221,59 @@ internal sealed partial class UiStore
         return false;
     }
 
+    // Subtrees Tab reaches after another node rather than where they sit (TabOrderAfter), with that node. Few, usually none.
+    List<(int Id, Node Node, Node Anchor)>? _tabAfter;
+
+    internal bool HasTabMoves => _tabAfter is { Count: > 0 };
+
+    internal void SetTabAfter(int id, Node anchor)
+    {
+        if (_tabAfter is null && !anchor.IsAlive) return;
+        _tabAfter ??= new();
+        for (int i = _tabAfter.Count - 1; i >= 0; i--)
+            if (_tabAfter[i].Id == id || !_tabAfter[i].Node.IsAlive || !_tabAfter[i].Anchor.IsAlive) _tabAfter.RemoveAt(i);
+        if (anchor.IsAlive) _tabAfter.Add((id, NodeOf(id), anchor));
+    }
+
+    // Whether Tab walking from root reaches id's subtree after another node, not where it sits: it was moved, and it and
+    // its anchor are alive and inside root, the anchor not inside the subtree itself nor in a box Tab passes over.
+    internal bool TabMoved(int id, int root)
+    {
+        foreach (var (moved, node, anchor) in _tabAfter!)
+            if (moved == id && node.IsAlive && anchor.IsAlive && Inside(anchor.Id, root) && Inside(id, root)
+                && !Inside(anchor.Id, id) && TabOpenAbove(anchor.Id, root))
+                return true;
+        return false;
+    }
+
+    // Whether what holds id, up to root, lets Tab in: nothing hidden or disabled on the way. A moved subtree is walked
+    // after its anchor only if Tab could have walked it where it sits.
+    internal bool TabOpenAbove(int id, int root)
+    {
+        for (int n = Tree.Parent(id); n != 0 && n != root; n = Tree.Parent(n))
+            if (Tree.StyleOf(n).Hidden || (Ui[n].Flags & UiFlags.Disabled) != 0 || IsInert(n, Ui[n].Flags)) return false;
+        return true;
+    }
+
+    // The subtree moved after anchor, the i-th found from `from` on (see TabMoved), or 0.
+    internal int TabMovedAfter(int anchor, ref int from)
+    {
+        var moves = _tabAfter!;
+        while (from < moves.Count)
+        {
+            var (id, node, at) = moves[from++];
+            if (at.IsAlive && at.Id == anchor && node.IsAlive) return id;
+        }
+        return 0;
+    }
+
+    bool Inside(int id, int top)
+    {
+        for (int n = id; n != 0; n = Tree.Parent(n))
+            if (n == top) return true;
+        return false;
+    }
+
     /// <summary>The first Tab stop in <paramref name="top"/>'s subtree, in tree order, skipping hidden and disabled subtrees; 0 when none.</summary>
     internal int FirstTabStop(int top)
     {
@@ -197,7 +281,7 @@ internal sealed partial class UiStore
         for (int id = top; id != 0;)
         {
             var flags = Ui[id].Flags;
-            bool hidden = tree.StyleOf(id).Hidden;
+            bool hidden = tree.StyleOf(id).Hidden || IsInert(id, flags);
             bool disabled = (flags & UiFlags.Disabled) != 0;
             if (!hidden && (flags & (UiFlags.Focusable | UiFlags.NotTabStop)) == UiFlags.Focusable
                 && (!disabled || (flags & UiFlags.FocusableDisabled) != 0)) return id;

@@ -84,7 +84,7 @@ public enum PopupModal : byte
 }
 
 // Which family a popup store serves: what opens it, what closes it and what it does with focus differ.
-internal enum PopupKind : byte { Tooltip, Popover, PreviewCard, Dialog, Menu }
+internal enum PopupKind : byte { Tooltip, Popover, PreviewCard, Dialog, Menu, Navigation }
 
 // One trigger of a popup: its node and what it was given.
 internal sealed class PopupTrigger(Node node)
@@ -200,12 +200,15 @@ internal sealed class PopupStore
     public bool HoverCloses = true;
     /// <summary>A press outside doesn't close it, for now (a context menu just opened by a long press).</summary>
     public bool IgnoreOutsidePress;
+    /// <summary>Focus moving to a node this says yes to isn't leaving (a navigation menu's whole root).</summary>
+    public Func<Node, bool>? Inside;
 
     Side DefaultSide => SideDefault ?? (_kind == PopupKind.Tooltip ? Side.Top : Side.Bottom);
     bool RestDelay => _kind != PopupKind.PreviewCard && (_kind != PopupKind.Menu || HoverRest);   // the hover delay is a rest time
     bool FocusOpens => _kind is PopupKind.Tooltip or PopupKind.PreviewCard;   // keyboard focus on a trigger opens it
-    bool ManagesFocus => _kind is PopupKind.Popover or PopupKind.Dialog or PopupKind.Menu;   // focus moves in, back, and leaving closes
-    bool Intentional => _kind == PopupKind.Popover;                    // a mouse closes it by clicking outside, not pressing
+    bool ManagesFocus => _kind is PopupKind.Popover or PopupKind.Dialog or PopupKind.Menu or PopupKind.Navigation;   // focus moves in, back, and leaving closes
+    bool Intentional => _kind is PopupKind.Popover or PopupKind.Navigation;   // a mouse closes it by clicking outside, not pressing
+    bool Patient => _kind is PopupKind.Popover or PopupKind.Navigation || _kind == PopupKind.Menu && !Grouped;   // a press soon after a hover opening keeps it
 
     // ------------------------------------------------------------------ state
 
@@ -365,7 +368,7 @@ internal sealed class PopupStore
         }
         if (open)
         {
-            if (d.Reason == ChangeReason.TriggerHover && (_kind == PopupKind.Popover || _kind == PopupKind.Menu && !Grouped))
+            if (d.Reason == ChangeReason.TriggerHover && Patient)
             {
                 _stick = true;
                 _stickTimer.Start(PatientClick);
@@ -400,7 +403,7 @@ internal sealed class PopupStore
                 _ => PopupInstant.None,
             };
         }
-        if (_kind == PopupKind.Popover)
+        if (_kind is PopupKind.Popover or PopupKind.Navigation)
             return d.Reason switch
             {
                 ChangeReason.TriggerPress when d.Pointer == PointerKind.Keyboard => PopupInstant.Click,
@@ -508,6 +511,8 @@ internal sealed class PopupStore
             : t.Delay ?? Group?.Delay ?? TimeSpan.FromMilliseconds(600),
         PopupKind.Popover => t.Delay ?? TimeSpan.FromMilliseconds(300),
         PopupKind.Menu => t.Delay ?? TimeSpan.FromMilliseconds(100),
+        // Once its popup is built, a navigation menu opens and moves at once: the rest is for the first opening.
+        PopupKind.Navigation => _presence.Mounted ? TimeSpan.Zero : t.Delay ?? TimeSpan.FromMilliseconds(50),
         _ => t.Delay ?? TimeSpan.FromMilliseconds(600),
     };
 
@@ -515,12 +520,18 @@ internal sealed class PopupStore
     {
         PopupKind.Tooltip => t.CloseDelay ?? Group?.CloseDelay ?? TimeSpan.Zero,
         PopupKind.Popover or PopupKind.Menu => t.CloseDelay ?? TimeSpan.Zero,
+        PopupKind.Navigation => t.CloseDelay ?? TimeSpan.FromMilliseconds(50),
         _ => t.CloseDelay ?? TimeSpan.FromMilliseconds(300),
     };
 
     // The delay leaving the popup closes after: the active trigger's own, without a group's.
     TimeSpan PopupCloseDelay() => _pointer == PointerKind.Touch ? TimeSpan.Zero
-        : ActiveNow?.CloseDelay ?? (_kind == PopupKind.PreviewCard ? TimeSpan.FromMilliseconds(300) : TimeSpan.Zero);
+        : ActiveNow?.CloseDelay ?? _kind switch
+        {
+            PopupKind.PreviewCard => TimeSpan.FromMilliseconds(300),
+            PopupKind.Navigation => TimeSpan.FromMilliseconds(50),
+            _ => TimeSpan.Zero,
+        };
 
     static bool MouseLike(PointerKind k) => k is PointerKind.Mouse or PointerKind.Pen;
 
@@ -597,6 +608,9 @@ internal sealed class PopupStore
     {
         _moveBlocked = false;
         if (!t.OpensOnHover || t.IsDisabled || !MouseLike(e.Pointer)) return;
+        // On its way to a navigation menu's popup the pointer may cross the other triggers: they wait for the corridor
+        // to decide (where Base UI stops the pointer reaching them at all).
+        if (_kind == PopupKind.Navigation && _polygon && OpenNow && ActiveNow != t) return;
         _polygon = false;
         _intentTimer.Stop();
         _closeTimer.Stop();
@@ -641,7 +655,8 @@ internal sealed class PopupStore
         if (_focusBlock == t) _focusBlock = null;
         // Only a popup the pointer opened closes as it leaves; a closed one only drops what was pending.
         if (!OpenNow || ActiveNow != t || !HoverOpened || !HoverCloses) return false;
-        if (_hovered is { } next && next != t && next.OpensOnHover && !next.IsDisabled) return false;   // handed to another trigger
+        // Handed to another trigger; a navigation menu's corridor decides first, as the pointer may be crossing it on the way.
+        if (_kind != PopupKind.Navigation && _hovered is { } next && next != t && next.OpensOnHover && !next.IsDisabled) return false;
         if (Hoverable && _positioner.IsAlive && e.Phase == PointerPhase.Move)
         {
             _polygon = true;
@@ -793,7 +808,9 @@ internal sealed class PopupStore
     // moves it on to another of its triggers (Tab out of the popup). A press on another trigger moves it there instead.
     void FocusOut(Node to)
     {
-        if (!to.IsAlive || !OpenNow || HoverOpened) return;
+        // A navigation menu closes as focus leaves, however it opened; the others opened by hover never took focus.
+        if (!to.IsAlive || !OpenNow || HoverOpened && _kind != PopupKind.Navigation) return;
+        if (Inside is { } inside && inside(to)) return;
         if (_kind == PopupKind.Dialog && (Modality != PopupModal.None || Alert)) return;   // focus can't leave, or may
         if (Surface.IsAlive && Surface.Contains(to)) return;
         if (TriggerAround(to) is { } t && (t == ActiveNow || !to.IsFocusVisible())) return;
@@ -827,7 +844,7 @@ internal sealed class PopupStore
     {
         _focusWanted = false;
         if (!ManagesFocus || closed.Reason is ChangeReason.FocusOut or ChangeReason.TriggerHover) return;
-        if (_kind == PopupKind.Menu)
+        if (_kind is PopupKind.Menu or PopupKind.Navigation)
         {
             // A press elsewhere, or a drag let go outside, leaves focus where the pointer put it; a submenu giving way
             // to its sibling leaves it on the sibling. A menu the pointer opened gives focus back only if it took it.
@@ -963,6 +980,13 @@ internal sealed class PopupStore
         _intentTimer.Stop();
         if (!_polygon) return;
         _polygon = false;
+        // A navigation menu's pointer that stopped on another trigger on the way: it moves there, as if just entered.
+        if (_kind == PopupKind.Navigation && OpenNow && _hovered is { } next && next != ActiveNow && next.OpensOnHover
+            && !next.IsDisabled && next.Node.IsAlive)
+        {
+            Request(true, new ChangeDetails(ChangeReason.TriggerHover, _pointer, trigger: next.Node));
+            return;
+        }
         if (OpenNow && HoverOpened && ActiveNow is { } t) ScheduleClose(CloseDelay(t));
     }
 

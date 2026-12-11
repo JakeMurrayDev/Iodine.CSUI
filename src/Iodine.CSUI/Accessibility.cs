@@ -96,6 +96,8 @@ internal sealed class AccessInfo
     public AccessRange? Range;
     public LiveRegion Live;
     public bool Hidden;
+    public bool Inert;              // made inert: unheard while it is, whatever Hidden says
+    public bool Unheard => Hidden || Inert;
     public bool Modal;
     public sbyte Orientation = -1;  // -1 not said, 0 horizontal, 1 vertical
     public AccessPopup Popup;
@@ -314,7 +316,7 @@ public static partial class NodeExtensions
             {
                 if (tree.StyleOf(c).Hidden) continue;
                 var info = store.AccessOf(c);
-                if (info is { Hidden: true }) continue;
+                if (info is { Unheard: true }) continue;
                 if (info is { Label: { } label }) { Space(sb); sb.Append(label); }
                 else if ((store.Ui[c].Flags & UiFlags.Text) != 0) { Space(sb); sb.Append(store.TextChars(c)); }
                 else if ((store.Ui[c].Flags & UiFlags.Editor) == 0) Gather(store, c, sb);
@@ -1093,7 +1095,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
         if (rec == RootRecord) role = Role.Window;
         else
         {
-            if (store.Tree.StyleOf(id).Hidden || info is { Hidden: true }) return;
+            if (store.Tree.StyleOf(id).Hidden || info is { Unheard: true }) return;
             role = RoleOf(id, info);
             if (role == Role.Generic) return;
         }
@@ -1221,7 +1223,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
             if (narrow && !OnHidePath(c)) continue;
             if (tree.StyleOf(c).Hidden) continue;
             var info = store.AccessOf(c);
-            if (info is { Hidden: true }) continue;
+            if (info is { Unheard: true }) continue;
             ref readonly var box = ref tree.Box(c);
             // A fixed box is placed in the window, whatever holds it.
             var origin = tree.StyleOf(c).Position == Position.Fixed ? new Point(box.X, box.Y)
@@ -1461,7 +1463,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
             {
                 if (tree.StyleOf(c).Hidden) continue;
                 var info = store.AccessOf(c);
-                if (info is { Hidden: true }) continue;
+                if (info is { Unheard: true }) continue;
                 var f = store.Ui[c].Flags;
                 if (!everything)
                 {

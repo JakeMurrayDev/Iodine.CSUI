@@ -595,7 +595,7 @@ public sealed partial class SignalWindow : IDisposable
             _deferred.Add((id, parentOrigin, ts, fx.OverlayPriority, _noHits));   // inside a pass-through node, it passes the pointer too
             return EffectsDone;
         }
-        if (fx.PassThrough) _noHits = true;   // PaintNode puts it back once the subtree is drawn
+        if (fx.PassThrough || fx.Inert) _noHits = true;   // PaintNode puts it back once the subtree is drawn
         if (!(fx.Opacity != 1 || fx.KeepLayer || fx.Transform.HasValue || fx.Live)) return EffectsNone;
         var m = fx.Transform is { } t ? t.ToDevice(b, scale) : Matrix3x2.Identity;
         fx.Layer = _scene.PushLayer(m, fx.Opacity, fx.Live);
@@ -1724,11 +1724,17 @@ public sealed partial class SignalWindow : IDisposable
         bool seen = false;
         // A modal layer that traps focus: Tab goes round its stops only.
         int root = _store.HasModals && _store.ModalLayer(_root.Id, ModalMode.TrapFocus, out _) is var layer and not 0 ? layer : _root.Id;
-        for (int id = root; id != 0;)
+        if (_store.HasTabMoves)
+        {
+            var scan = new TabScan { Current = current };
+            ScanTabOrder(root, root, ref scan);
+            (first, last, before, after, seen) = (scan.First, scan.Last, scan.Before, scan.After, scan.Seen);
+        }
+        else for (int id = root; id != 0;)
         {
             // Hidden and disabled subtrees are skipped whole; a node focusable when disabled stays a stop itself.
             var flags = _store.Ui[id].Flags;
-            bool hidden = tree.StyleOf(id).Hidden;
+            bool hidden = tree.StyleOf(id).Hidden || _store.IsInert(id, flags);
             bool disabled = (flags & UiFlags.Disabled) != 0;
             bool stop = (flags & (UiFlags.Focusable | UiFlags.NotTabStop)) == UiFlags.Focusable
                 && (!disabled || (flags & UiFlags.FocusableDisabled) != 0);
@@ -1752,6 +1758,44 @@ public sealed partial class SignalWindow : IDisposable
         int target = !seen ? (backward ? last : first)
             : backward ? (before != 0 ? before : last)
             : (after != 0 ? after : first);
+        FocusTabStop(target);
+    }
+
+    // Where Tab is going from, and the stops around it, as the walk finds them.
+    struct TabScan
+    {
+        public int Current, First, Last, Before, After;
+        public bool Seen;
+    }
+
+    // Tab order with subtrees moved after other nodes (TabOrderAfter): tree order, except that a moved subtree is passed
+    // over where it sits and walked right after its anchor and what the anchor holds. Recursive, as a key press affords;
+    // the loop above is the same walk when nothing is moved.
+    void ScanTabOrder(int id, int root, ref TabScan s)
+    {
+        var tree = _store.Tree;
+        var flags = _store.Ui[id].Flags;
+        bool hidden = tree.StyleOf(id).Hidden || _store.IsInert(id, flags);
+        bool disabled = (flags & UiFlags.Disabled) != 0;
+        bool stop = (flags & (UiFlags.Focusable | UiFlags.NotTabStop)) == UiFlags.Focusable
+            && (!disabled || (flags & UiFlags.FocusableDisabled) != 0);
+        if (!hidden && id == s.Current) s.Seen = true;
+        else if (!hidden && stop)
+        {
+            if (s.First == 0) s.First = id;
+            s.Last = id;
+            if (!s.Seen) s.Before = id;
+            else if (s.After == 0) s.After = id;
+        }
+        if (!hidden && !disabled)
+            for (int c = tree.FirstChild(id); c != 0; c = tree.NextSibling(c))
+                if (!_store.TabMoved(c, root)) ScanTabOrder(c, root, ref s);
+        for (int from = 0, moved; (moved = _store.TabMovedAfter(id, ref from)) != 0;)
+            if (_store.TabMoved(moved, root) && _store.TabOpenAbove(moved, root)) ScanTabOrder(moved, root, ref s);
+    }
+
+    void FocusTabStop(int target)
+    {
         if (target != 0)
         {
             var node = _store.NodeOf(target);

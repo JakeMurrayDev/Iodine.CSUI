@@ -122,6 +122,7 @@ internal struct NodeEffects
     public int OverlayPriority;
     public bool DragScroll;
     public bool PassThrough;     // the pointer passes through it and what it holds: painting leaves them no hitboxes
+    public bool Inert;           // drawn, but the pointer, Tab and assistive technology pass it and what it holds by
     public int Layer;            // the layer the window's last repaint drew it through, or 0
     public int LayerStamp;       // that repaint's stamp
     public bool Live;            // its transform changed after it was drawn: drawn through a live layer, moved in place
@@ -227,6 +228,20 @@ internal sealed partial class UiStore
         e.PassThrough = on;
         InvalidatePaint(id);
     }
+
+    internal void SetInert(Node n, bool on)
+    {
+        int id = Check(n);
+        if (!on && !_effects.ContainsKey(id)) return;
+        ref var e = ref EffectsRef(id);
+        if (e.Inert == on) return;
+        e.Inert = on;
+        InvalidatePaint(id);
+        AccessRef(n).Inert = on;
+    }
+
+    // Whether the node is inert: drawn, and passed by. Read where Tab looks for stops.
+    internal bool IsInert(int id, UiFlags flags) => (flags & UiFlags.Effects) != 0 && EffectsOf(id).Inert;
 
     internal void SetDragScroll(Node n, bool on)
     {

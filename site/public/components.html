@@ -702,6 +702,31 @@ tabs.<span class="f">Panel</span>(root, <span class="s">"activity"</span>, () =&
     edit.<span class="f">Portal</span>(() =&gt; edit.<span class="f">Positioner</span>(<span class="f">Div</span>()).<span class="f">Child</span>(<span class="f">Entries</span>(edit, <span class="s">"Undo"</span>, <span class="s">"Redo"</span>)))));</code></pre></div>
 
 <p>A menubar is one <kbd>Tab</kbd> stop holding the triggers of its menus, each made with <code>Bar</code> set to it. The arrows along the bar move between the triggers, and <kbd>Down</kbd> opens a menu on its first item (<kbd>Up</kbd> on its last). While one menu is open, the pointer moving onto another trigger opens that menu at once, and so do the arrows: the ones along the bar that a menu's items don't use go on to the next menu, wrapping round. A click on the open menu's trigger closes it. The bar's open menu keeps the pointer from the rest of the window, the bar still in reach (<code>Modal</code>).</p>
+
+<h2 id="navigation-menus">Navigation menus<a class="anchor" href="#navigation-menus"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> nav = <span class="k">new</span> <span class="t">NavigationMenu</span>();
+<span class="t">Node</span> <span class="f">Link</span>(<span class="k">string</span> text, <span class="k">string</span> path, <span class="k">bool</span> close = <span class="k">true</span>) =&gt;
+    nav.<span class="f">Link</span>(<span class="f">Div</span>().<span class="f">Px</span>(<span class="n">8</span>).<span class="f">Py</span>(<span class="n">4</span>).<span class="f">Child</span>(<span class="f">Text</span>(text)), _ =&gt; <span class="f">Go</span>(path), closeOnClick: close);
+<span class="k">var</span> products = nav.<span class="f">Item</span>(() =&gt; <span class="f">Div</span>().<span class="f">P</span>(<span class="n">8</span>).<span class="f">FlexCol</span>().<span class="f">Children</span>(
+    <span class="f">Link</span>(<span class="s">"Phones"</span>, <span class="s">"/phones"</span>), <span class="f">Link</span>(<span class="s">"Laptops"</span>, <span class="s">"/laptops"</span>)));
+<span class="k">var</span> docs = nav.<span class="f">Item</span>(() =&gt; <span class="f">Div</span>().<span class="f">P</span>(<span class="n">8</span>).<span class="f">W</span>(<span class="n">320</span>).<span class="f">FlexCol</span>().<span class="f">Children</span>(
+    <span class="f">Link</span>(<span class="s">"Guides"</span>, <span class="s">"/guides"</span>), <span class="f">Link</span>(<span class="s">"API"</span>, <span class="s">"/api"</span>), <span class="f">Link</span>(<span class="s">"Changelog"</span>, <span class="s">"/changelog"</span>)));
+<span class="t">Node</span> <span class="f">Trigger</span>(<span class="t">NavigationMenuItem</span> item, <span class="k">string</span> text) =&gt;
+    item.<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">Child</span>(item.<span class="f">Trigger</span>(<span class="f">Div</span>().<span class="f">Px</span>(<span class="n">8</span>).<span class="f">Py</span>(<span class="n">4</span>).<span class="f">Child</span>(<span class="f">Text</span>(text)))));
+<span class="k">return</span> nav.<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">Children</span>(
+    nav.<span class="f">List</span>(<span class="f">Div</span>().<span class="f">FlexRow</span>().<span class="f">Gap</span>(<span class="n">2</span>).<span class="f">Children</span>(
+        <span class="f">Trigger</span>(products, <span class="s">"Products"</span>),
+        <span class="f">Trigger</span>(docs, <span class="s">"Docs"</span>),
+        nav.<span class="f">Item</span>().<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">Child</span>(<span class="f">Link</span>(<span class="s">"Blog"</span>, <span class="s">"/blog"</span>, close: <span class="k">false</span>))))),
+    nav.<span class="f">Portal</span>(() =&gt; nav.<span class="f">Positioner</span>(<span class="f">Div</span>(), <span class="k">new</span>() { <span class="m">SideOffset</span> = <span class="n">6</span> }).<span class="f">Child</span>(
+        nav.<span class="f">Popup</span>(<span class="f">Div</span>().<span class="f">Rounded</span>(<span class="n">8</span>).<span class="f">Border</span>(<span class="n">1</span>).<span class="f">BorderColor</span>(t =&gt; t.<span class="m">Border</span>).<span class="f">Bg</span>(t =&gt; t.<span class="m">Surface</span>)
+            .<span class="f">Transition</span>(<span class="t">StyleProps</span>.<span class="m">Width</span> | <span class="t">StyleProps</span>.<span class="m">Height</span>, <span class="n">200</span>)   <span class="c">// between panels</span>
+            .<span class="f">Child</span>(nav.<span class="f">Viewport</span>(<span class="f">Div</span>())))))));</code></pre></div>
+
+<p>A navigation menu is a site's or an app's main navigation: a list of triggers and links, each trigger opening a panel of links in one popup the triggers share. Resting the pointer on a trigger for 50 ms, a click, <kbd>Enter</kbd>, <kbd>Space</kbd> or <kbd>Down</kbd> open its panel, and focus stays where it is. Once the popup shows, the pointer moving onto another trigger moves it there at once (crossing one on the way to the popup doesn't), and <code>ActivationDirection</code> says which way the new trigger lies, for a panel that slides in from that side. The panel leaving lies over the one coming in, inert, until its transitions end. Moving between panels, the popup is held at the size it had for a frame and then given the new panel's, so a transition on its width and height moves it from one to the other; it goes back to its content's size once that has run.</p>
+
+<p>Each trigger and link is a <kbd>Tab</kbd> stop, and the arrows along the list move between them, stopping at the ends; a panel's links move with every arrow, round from the last. <kbd>Tab</kbd> goes from the open trigger into its panel, and from the panel's end on to what follows the trigger. The menu closes as focus leaves it, on <kbd>Escape</kbd>, on a click outside, when the pointer leaves a menu it opened, and on a link made with <code>closeOnClick</code>. Its value is the open item, in a signal the app can set as well; <code>OnChange</code> hears each change the user makes and can refuse it. A link given <code>active</code> is the current page to assistive technology.</p>
     </article>
     <nav class="pager" aria-label="Previous and next page">
       <a class="prev" href="services.html" rel="prev"><span class="pager-label">Previous</span><span class="pager-title">Services</span></a>
@@ -750,6 +775,7 @@ tabs.<span class="f">Panel</span>(root, <span class="s">"activity"</span>, () =&
       <li><a href="#submenus">Submenus</a></li>
       <li><a href="#context-menus">Context menus</a></li>
       <li><a href="#menubars">Menubars</a></li>
+      <li><a href="#navigation-menus">Navigation menus</a></li>
       </ul>
     </nav>
   </aside>

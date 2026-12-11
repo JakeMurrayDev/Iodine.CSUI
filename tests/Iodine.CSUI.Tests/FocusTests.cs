@@ -249,4 +249,49 @@ public class FocusTests
         Assert.Equal(made[2], window.Focused);
         window.Dispose();
     }
+
+    [Fact]
+    public void A_subtree_put_after_another_node_in_Tab_order_is_walked_there_both_ways()
+    {
+        Node a = default, b = default, c = default, p1 = default, p2 = default, popup = default;
+        var hideB = Signal(false);
+        var window = SignalWindow.Mount(Host, () => Div().FlexCol()
+            .Child(a = Div().H(20).Focusable())
+            .Child(Div().Hidden(() => hideB.Value).Child(b = Div().H(20).Focusable()))
+            .Child(c = Div().H(20).Focusable())
+            .Child(popup = Div().Child(p1 = Div().H(20).Focusable()).Child(p2 = Div().H(20).Focusable())));
+        window.Draw();
+        var order = new List<Node>();
+        void Walk(Modifiers m)
+        {
+            order.Clear();
+            for (int i = 0; i < 5; i++)
+            {
+                Press(window, Key.Tab, m);
+                order.Add(window.Focused);
+            }
+        }
+
+        popup.TabOrderAfter(a);
+        a.Focus();
+        window.Draw();
+        Walk(Modifiers.None);
+        Assert.Equal([p1, p2, b, c, a], order);
+        Walk(Modifiers.Shift);
+        Assert.Equal([c, b, p2, p1, a], order);
+
+        popup.TabOrderAfter(b);
+        hideB.Value = true;                    // its anchor is in a hidden box: the popup is walked where it sits
+        window.Draw();
+        Walk(Modifiers.None);
+        Assert.Equal([c, p1, p2, a, c], order);
+
+        hideB.Value = false;
+        popup.TabOrderAfter(default);          // back in place
+        a.Focus();
+        window.Draw();
+        Walk(Modifiers.None);
+        Assert.Equal([b, c, p1, p2, a], order);
+        window.Dispose();
+    }
 }

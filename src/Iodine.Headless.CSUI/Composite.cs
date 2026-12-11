@@ -60,7 +60,7 @@ public sealed class Composite
 
     // Read at each key press. Families that hold a composite set these from their own options.
     internal Orientation? _orientation;
-    internal bool _loop = true, _homeAndEnd;
+    internal bool _loop = true, _homeAndEnd, _oneTabStop = true;
     internal TextDirection _direction;
     internal Modifiers _allowedModifiers;
 
@@ -81,6 +81,12 @@ public sealed class Composite
 
     /// <summary>The item that is the group's Tab stop now; <c>default</c> while it has none.</summary>
     public Node TabStop => _stop;
+
+    /// <summary>
+    /// Whether the group is one Tab stop. On by default; off, each item stays a Tab stop of its own and the arrow keys
+    /// still move between them, as a navigation menu's triggers do.
+    /// </summary>
+    public bool OneTabStop { get => _oneTabStop; init => _oneTabStop = value; }
 
     /// <summary>Called with the item the arrow keys moved focus to, before it takes focus.</summary>
     public Action<Node>? Moved { get; init; }
@@ -106,7 +112,7 @@ public sealed class Composite
         _items.Add(entry);
         _entries[node] = entry;
         if (active is not null) _marked++;
-        node.TabStop(false);
+        if (_oneTabStop) node.TabStop(false);
         node.OnFocus(entry.Focused);
         OnCleanup(entry.Removed);
         _version.Set(_version.Peek() + 1);
@@ -126,6 +132,7 @@ public sealed class Composite
     // item before the others later: finding it in the tree here would walk the group each time an item is made.
     void PlaceTabStop()
     {
+        if (!_oneTabStop) return;
         _ = _version.Value;
         var focused = _focused.Value;
         Node stop = default, first = default, any = default;
@@ -168,6 +175,8 @@ public sealed class Composite
         var from = focused == _root ? default : _focused.Peek().IsAlive ? _focused.Peek() : _stop;
         return Move(from, forward, home, end);
     }
+
+    internal bool Has(Node node) => node.IsAlive && _entries.ContainsKey(node);
 
     internal bool IsForward(Key key) =>
         (Orientation != Iodine.CSUI.Orientation.Vertical && key == (Direction == TextDirection.RightToLeft ? Key.Left : Key.Right))
