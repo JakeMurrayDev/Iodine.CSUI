@@ -19,6 +19,71 @@ public class FocusTests
     }
 
     [Fact]
+    public void FocusWithin_follows_focus_and_the_nodes_holding_both_keep_it()
+    {
+        Node outer = default, left = default, right = default, a = default, b = default, c = default, x = default;
+        static Node Group(Node n) => n.FocusWithin(s => s.Border(1));   // styled by it, so it holds the state
+        var window = SignalWindow.Mount(Host, () => Div().FlexCol().Children(
+            outer = Group(Div()).Children(
+                left = Group(Div().Focusable()).Children(a = Group(Div().H(20).Focusable()), b = Group(Div().H(20).Focusable())),
+                right = Group(Div()).Child(c = Group(Div().H(20).Focusable()))),
+            x = Group(Div().H(20).Focusable())));
+        window.Draw();
+        bool Within(Node n) => (n.States() & NodeStates.FocusWithin) != 0;
+        void Expect(params Node[] within)
+        {
+            foreach (var n in new[] { outer, left, right, a, b, c, x })
+                Assert.Equal(within.Contains(n), Within(n));
+        }
+        a.Focus();
+        Expect(outer, left, a);
+        b.Focus();                                   // a sibling: the group and what holds it keep it
+        Expect(outer, left, b);
+        c.Focus();                                   // across: one side loses it, the other gains it
+        Expect(outer, right, c);
+        left.Focus();                                // onto the other side's group itself
+        Expect(outer, left);
+        a.Focus();                                   // down into what it holds
+        Expect(outer, left, a);
+        left.Focus();                                // back up to what holds it
+        Expect(outer, left);
+        x.Focus();                                   // out of all of them
+        Expect(x);
+        window.ClearFocus();
+        Expect();
+    }
+
+    [Fact]
+    public void FocusWithin_stays_on_the_nodes_holding_both_however_deep_focus_moves()
+    {
+        // Two focusable nodes in branches 70 levels deep that part under one node, so the node holding both lies past
+        // the 64 the window notes on the new focus's path and is found by walking up instead.
+        Node group = default, fork = default, deep = default, other = default, high = default;
+        static Node Styled(Node n) => n.FocusWithin(s => s.Border(1));
+        static Node Chain(int levels, Node leaf, ref Node top)
+        {
+            for (int i = 0; i < levels; i++) leaf = Styled(Div()).Child(leaf);
+            return top = leaf;
+        }
+        Node unused = default;
+        var window = SignalWindow.Mount(Host, () => Div().Child(group = Styled(Div()).Child(
+            fork = Styled(Div()).Children(
+                Chain(70, deep = Styled(Div().H(20).Focusable()), ref high),
+                Chain(70, other = Styled(Div().H(20).Focusable()), ref unused)))));   // not drawn: laying out 70 levels is slow
+        bool Within(Node n) => (n.States() & NodeStates.FocusWithin) != 0;
+        deep.Focus();
+        Assert.True(Within(group) && Within(fork) && Within(high) && Within(deep));
+        other.Focus();
+        Assert.True(Within(group) && Within(fork) && Within(unused) && Within(other));
+        Assert.False(Within(deep) || Within(deep.Parent) || Within(high));
+        deep.Focus();
+        Assert.True(Within(group) && Within(fork) && Within(high) && Within(deep));
+        Assert.False(Within(other) || Within(unused));
+        window.ClearFocus();
+        Assert.False(Within(group) || Within(fork) || Within(high) || Within(deep));
+    }
+
+    [Fact]
     public void Tab_walks_focusable_nodes_in_tree_order_skipping_hidden_ones_and_wraps()
     {
         Node a = default, b = default, c = default, d = default;

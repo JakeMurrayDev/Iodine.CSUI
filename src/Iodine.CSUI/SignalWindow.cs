@@ -1652,8 +1652,15 @@ public sealed partial class SignalWindow : IDisposable
         if (_spaceHeld != default) ReleaseSpace();   // Space held on a node it leaves presses nothing
         using (Reactive.BatchScope())
         {
-            if (old.IsAlive) { FocusStates(old, on: false, visible: false); _store.FocusChanged(old.Id, focused: false); }
-            if (n.IsAlive && n == _focused) { FocusStates(n, on: true, visible); _store.FocusChanged(n.Id, focused: true); }
+            // The states first, all of them, so a handler that moves focus on starts from states that match. FocusWithin goes
+            // on up the new focus's path, where the nodes holding both already have it, then off up the old one's as far as
+            // the first node holding the new: switched off and on, each of those with states would be resolved again.
+            Span<int> path = stackalloc int[WithinPath];
+            int count = 0;
+            if (n.IsAlive) count = FocusStatesOn(n, visible, path);
+            if (old.IsAlive) FocusStatesOff(old, path[..count], count == WithinPath ? n.Id : 0);
+            if (old.IsAlive) _store.FocusChanged(old.Id, focused: false);
+            if (n.IsAlive && n == _focused) _store.FocusChanged(n.Id, focused: true);
             if (n == _focused) _store.WindowFocus(this, n);
         }
         ResetBlink();
@@ -1675,13 +1682,37 @@ public sealed partial class SignalWindow : IDisposable
     bool _keyboardFocus;
     readonly List<(int Id, int Gen)> _pressed = new();
 
-    void FocusStates(Node n, bool on, bool visible)
+    const int WithinPath = 64;   // the nodes of the new focus's path kept to stop the old one's at; deeper is checked by walking
+
+    // Focus on the node: Focused, FocusVisible, and FocusWithin on it and the nodes holding it, noted in path (as many as fit).
+    int FocusStatesOn(Node n, bool visible, Span<int> path)
     {
-        _store.SetState(n.Id, NodeStates.Focused, on);
-        _store.SetState(n.Id, NodeStates.FocusVisible, on && visible);
-        _store.ShowRing(n.Id, on && visible);
+        _store.SetState(n.Id, NodeStates.Focused, true);
+        _store.SetState(n.Id, NodeStates.FocusVisible, visible);
+        _store.ShowRing(n.Id, visible);
         var tree = _store.Tree;
-        for (int a = n.Id; a != 0; a = a == _root.Id ? 0 : tree.Parent(a)) _store.SetState(a, NodeStates.FocusWithin, on);
+        int count = 0;
+        for (int a = n.Id; a != 0; a = a == _root.Id ? 0 : tree.Parent(a))
+        {
+            _store.SetState(a, NodeStates.FocusWithin, true);
+            if (count < path.Length) path[count++] = a;
+        }
+        return count;
+    }
+
+    // Focus off the node, and FocusWithin off it and the nodes holding it, up to the first that holds the new focus too:
+    // one in path, or, past a full path, one found holding deep by walking up from it.
+    void FocusStatesOff(Node n, ReadOnlySpan<int> path, int deep)
+    {
+        _store.SetState(n.Id, NodeStates.Focused, false);
+        _store.SetState(n.Id, NodeStates.FocusVisible, false);
+        _store.ShowRing(n.Id, false);
+        var tree = _store.Tree;
+        for (int a = n.Id; a != 0; a = a == _root.Id ? 0 : tree.Parent(a))
+        {
+            if (path.Contains(a) || deep != 0 && _store.Within(deep, a)) return;
+            _store.SetState(a, NodeStates.FocusWithin, false);
+        }
     }
 
     void ClearPressed()

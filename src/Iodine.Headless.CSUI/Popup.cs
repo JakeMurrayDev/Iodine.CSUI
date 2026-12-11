@@ -202,6 +202,14 @@ internal sealed class PopupStore
     public bool IgnoreOutsidePress;
     /// <summary>Focus moving to a node this says yes to isn't leaving (a navigation menu's whole root).</summary>
     public Func<Node, bool>? Inside;
+    /// <summary>
+    /// Where the pointer heads from a hover-opened trigger when there is no positioner (a navigation menu's viewport in
+    /// place): the corridor runs to it, on the side it mostly lies, and keeps the triggers crossed on the way from taking over.
+    /// </summary>
+    public Node CorridorTarget;
+
+    // What the corridor runs to: the positioner, or the target standing in for it.
+    Node CorridorTo => _positioner.IsAlive ? _positioner : CorridorTarget;
 
     Side DefaultSide => SideDefault ?? (_kind == PopupKind.Tooltip ? Side.Top : Side.Bottom);
     bool RestDelay => _kind != PopupKind.PreviewCard && (_kind != PopupKind.Menu || HoverRest);   // the hover delay is a rest time
@@ -653,11 +661,12 @@ internal sealed class PopupStore
         }
         _moveBlocked = false;
         if (_focusBlock == t) _focusBlock = null;
-        // Only a popup the pointer opened closes as it leaves; a closed one only drops what was pending.
-        if (!OpenNow || ActiveNow != t || !HoverOpened || !HoverCloses) return false;
+        // Only a popup the pointer opened closes as it leaves; a closed one only drops what was pending. One that doesn't
+        // close that way still has its corridor, where it runs to a target in place.
+        if (!OpenNow || ActiveNow != t || !HoverOpened || !HoverCloses && !CorridorTarget.IsAlive) return false;
         // Handed to another trigger; a navigation menu's corridor decides first, as the pointer may be crossing it on the way.
         if (_kind != PopupKind.Navigation && _hovered is { } next && next != t && next.OpensOnHover && !next.IsDisabled) return false;
-        if (Hoverable && _positioner.IsAlive && e.Phase == PointerPhase.Move)
+        if (Hoverable && CorridorTo.IsAlive && e.Phase == PointerPhase.Move)
         {
             _polygon = true;
             _landed = false;
@@ -871,13 +880,14 @@ internal sealed class PopupStore
     {
         _intentTimer.Stop();
         var trigger = ActiveNow?.Node ?? default;
-        if (!_positioner.IsAlive || !trigger.IsAlive)
+        var to = CorridorTo;
+        if (!to.IsAlive || !trigger.IsAlive)
         {
             _polygon = false;
             return;
         }
         var c = e.Position;
-        if (_positioner.Contains(e.Target))
+        if (to.Contains(e.Target))
         {
             _landed = true;
             return;   // on the popup (or went straight there from the trigger)
@@ -888,8 +898,8 @@ internal sealed class PopupStore
             return;
         }
         var refRect = trigger.WindowBounds().Box;
-        var rect = _positioner.WindowBounds().Box;
-        var side = _placement.Peek().PhysicalSide;
+        var rect = to.WindowBounds().Box;
+        var side = _positioner.IsAlive ? _placement.Peek().PhysicalSide : SideToward(refRect, rect);
         float x = _leave.X, y = _leave.Y;
         bool fromRight = x > rect.Right - rect.Width / 2, fromBottom = y > rect.Bottom - rect.Height / 2;
         bool wider = rect.Width > refRect.Width, taller = rect.Height > refRect.Height;
@@ -987,7 +997,15 @@ internal sealed class PopupStore
             Request(true, new ChangeDetails(ChangeReason.TriggerHover, _pointer, trigger: next.Node));
             return;
         }
-        if (OpenNow && HoverOpened && ActiveNow is { } t) ScheduleClose(CloseDelay(t));
+        if (OpenNow && HoverOpened && HoverCloses && ActiveNow is { } t) ScheduleClose(CloseDelay(t));
+    }
+
+    // The side a target in place lies on from the trigger: the larger of the distances between their centres.
+    static Side SideToward(Bounds from, Bounds to)
+    {
+        float dx = to.X + to.Width / 2 - (from.X + from.Width / 2), dy = to.Y + to.Height / 2 - (from.Y + from.Height / 2);
+        if (MathF.Abs(dx) >= MathF.Abs(dy)) return dx >= 0 ? Side.Right : Side.Left;
+        return dy >= 0 ? Side.Bottom : Side.Top;
     }
 
     readonly record struct Quad(Point A, Point B, Point C, Point D)

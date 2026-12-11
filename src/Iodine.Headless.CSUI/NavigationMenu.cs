@@ -10,6 +10,10 @@ namespace Iodine.Headless.CSUI;
 /// Opening never moves focus: Tab goes from the trigger it is open on into the panel, and from the panel's end on to what
 /// follows that trigger. It closes on Escape, a click outside, focus leaving the menu, the pointer leaving a menu it
 /// opened, or a link that says so.
+/// <para>A menu made with <see cref="Parent"/> is nested in a panel of that one. With a <see cref="Portal"/> of its own
+/// it opens its popup beside its trigger, closing on its own as the top menu does and with its parent; without one, its
+/// <see cref="Viewport"/> sits in the parent's panel and shows its panels there, opened by the pointer or a click and
+/// kept while the parent closes, the parent closing for it.</para>
 /// <code>
 /// var nav = new NavigationMenu();
 /// var products = nav.Item(() => Div().P(12).Children(
@@ -34,6 +38,9 @@ public sealed class NavigationMenu
     Node _root, _host, _positioner, _popup, _viewport;
     NavigationMenuItem? _building;   // whose panel is being built: links made now join its arrow-key group
     bool _syncing;                   // the value is being written from here, or the app's write is being carried out
+    NavigationMenu? _parent;
+    ChangeReason _changing;          // why the value is changing, for a nested popup that closes with it
+    bool _portaled;                  // it has a portal of its own; without, its panels show in a viewport in place
 
     /// <summary>A menu that keeps its own value: closed until a trigger opens it.</summary>
     public NavigationMenu() : this(Signal<NavigationMenuItem?>(null)) { }
@@ -83,6 +90,27 @@ public sealed class NavigationMenu
     /// <summary>The reading direction, for the arrow keys; by default <see cref="Primitives.Direction"/> where the menu is made.</summary>
     public TextDirection Direction { get => _list._direction; init => _list._direction = value; }
 
+    /// <summary>
+    /// Make it a menu nested in a panel of <paramref name="value"/>: its root is a plain container rather than a landmark,
+    /// its triggers open on the pointer, a click, Enter or Space (no arrow key), and the arrows along its list go on past
+    /// its ends. Its popup, if it has a portal, is placed with the room to flip to the other end, and closes as the parent
+    /// closes or moves; a link that closes it closes the parent too.
+    /// </summary>
+    public NavigationMenu? Parent
+    {
+        get => _parent;
+        init
+        {
+            if (value is null) return;
+            _parent = value;
+            _store.CollisionDefault = new CollisionAvoidance(FallbackAxisSide: FallbackAxisSide.End);
+            Effect(ParentMoved);
+        }
+    }
+
+    /// <summary>Whether it is nested in another menu's panel.</summary>
+    public bool Nested => _parent is not null;
+
     // ------------------------------------------------------------------ state
 
     /// <summary>The open item, or null while closed. Read as a signal.</summary>
@@ -117,21 +145,26 @@ public sealed class NavigationMenu
 
     // ------------------------------------------------------------------ parts
 
-    /// <summary>Make <paramref name="node"/> the menu's root: a navigation landmark to assistive technology, holding everything else.</summary>
+    /// <summary>
+    /// Make <paramref name="node"/> the menu's root, holding everything else and Open while it is open: a navigation
+    /// landmark to assistive technology, or, nested, a plain container holding Nested.
+    /// </summary>
     public Node Root(Node node)
     {
         _root = node;
-        return node.Role(Role.Navigation);
+        node.State(NodeStates.Open, () => _store.Open);
+        return _parent is null ? node.Role(Role.Navigation) : node.State(NodeStates.Nested);
     }
 
     /// <summary>
     /// Make <paramref name="node"/> the list of items: a list to assistive technology. The arrow keys along it move
-    /// between its triggers and links, disabled ones included, stopping at the ends; each is a Tab stop of its own.
+    /// between its triggers and links, disabled ones included, stopping at the ends (going on, nested); each is a Tab
+    /// stop of its own.
     /// </summary>
     public Node List(Node node)
     {
         node.Role(Role.List);
-        node.OnKeyDown(StopAtEnds);   // added before the group's handler, so it runs after it
+        if (_parent is null) node.OnKeyDown(StopAtEnds);   // added before the group's handler, so it runs after it
         return _list.Root(node);
     }
 
@@ -158,7 +191,8 @@ public sealed class NavigationMenu
     /// <summary>
     /// Make <paramref name="node"/> a link: a link to assistive technology that Enter follows, with
     /// <paramref name="onClick"/> to go there. <paramref name="active"/> marks the page the app is on (the current page,
-    /// to assistive technology). <paramref name="closeOnClick"/> closes the menu as it is followed. In a panel, the arrow
+    /// to assistive technology). <paramref name="closeOnClick"/> closes the menu as it is followed, and every menu it is
+    /// nested in. In a panel, the arrow
     /// keys move between its links, every way, round from the last to the first.
     /// </summary>
     public Node Link(Node node, Action<ClickEvent>? onClick = null, Func<bool>? active = null, bool closeOnClick = false)
@@ -169,7 +203,8 @@ public sealed class NavigationMenu
             node.OnClick(e =>
             {
                 onClick?.Invoke(e);
-                Close(ChangeDetails.From(e, ChangeReason.LinkPress));
+                for (var m = this; m is not null; m = m._parent)   // this menu, then each it is nested in
+                    m.Close(ChangeDetails.From(e, ChangeReason.LinkPress));
             });
         else if (onClick is not null) node.OnClick(onClick);   // the app's own handler, nothing wrapped round it
         else node.Focusable();
@@ -184,6 +219,7 @@ public sealed class NavigationMenu
     /// </summary>
     public Node Portal(Func<Node> build, bool keepMounted = false)
     {
+        _portaled = true;   // before the store builds it: a viewport made now is the popup's
         var host = _store.Portal(build, keepMounted);
         _host = host;
         host.Bind(() => _store.ActiveTrigger, static (h, t) => h.TabOrderAfter(t));
@@ -229,10 +265,22 @@ public sealed class NavigationMenu
         return node;
     }
 
-    /// <summary>Make <paramref name="node"/> the box the panels show in, inside the popup.</summary>
+    /// <summary>
+    /// Make <paramref name="node"/> the box the panels show in: inside the popup, or, for a menu without a portal, in
+    /// place. In place it hears the pointer for the menu, and Tab reaches it right after the trigger it is open on; the
+    /// menu then has no closing of its own on Escape, a click outside, focus leaving or the pointer leaving.
+    /// </summary>
     public Node Viewport(Node node)
     {
         _viewport = node;
+        if (!_portaled)
+        {
+            _store.HoverCloses = false;
+            _store.IgnoreOutsidePress = true;
+            _store.CorridorTarget = node;   // the pointer crossing other triggers on its way here doesn't move it
+            node.OnWindowPointer(_store.Pointer);
+            node.Bind(() => _store.ActiveTrigger, static (v, t) => v.TabOrderAfter(t));
+        }
         foreach (var item in _items)
             if (item.Build is not null) AddPanel(node, item);
         OnCleanup(() => { if (_viewport == node) _viewport = default; });
@@ -279,16 +327,17 @@ public sealed class NavigationMenu
         node.OnKeyDown(k => TriggerKey(t, k));
         (_building?.Group ?? _list).Item(node, disabled, focusableWhenDisabled: true);
         ButtonBehavior.Apply(node, disabled, focusableWhenDisabled: true, inComposite: true);
-        // Opened from code on this item before its trigger was made: it opens now.
+        // Opened from code on this item before its trigger was made, or kept open on it while a parent's panel was away
+        // and built again: it opens, or stays open, on this one.
         using (UntrackScope())
-            if (_value.Peek() == item && !_store.IsOpenNow) FollowValue();
+            if (_value.Peek() == item && !_store.OpenOnNow(t)) FollowValue();
         return node;
     }
 
     // Down (across) or the arrow toward the reading direction's end (down) opens the trigger's panel; focus stays.
     bool TriggerKey(PopupTrigger t, KeyDownEvent k)
     {
-        if (k.Modifiers != 0) return false;
+        if (k.Modifiers != 0 || _parent is not null) return false;   // a nested trigger has no arrow to open it
         bool across = Orientation != Iodine.CSUI.Orientation.Vertical;
         bool open = across ? k.Key == Key.Down : k.Key == (Direction == TextDirection.RightToLeft ? Key.Left : Key.Right);
         if (!open) return false;
@@ -325,14 +374,15 @@ public sealed class NavigationMenu
             finally { _building = was; }
             item.Group.Root(node);
             node.State(NodeStates.Open, () => IsOpenOn(item));
-            node.Bind(() => presence.Status == TransitionStatus.Ending, static (n, leaving) =>
+            // Leaving: ending and no longer the one shown (one shown again keeps Ending a frame, and is not leaving).
+            node.Bind(() => presence.Status == TransitionStatus.Ending && !IsOpenOn(item), static (n, leaving) =>
             {
                 ref var s = ref n.StyleRef;
                 s.Position = leaving ? Position.Absolute : Position.Relative;
                 s.Inset.Left = leaving ? 0 : float.NaN;
                 s.Inset.Top = leaving ? 0 : float.NaN;
+                n.Inert(leaving);
             });
-            node.Inert(() => presence.Status == TransitionStatus.Ending);
             return presence.Part(node);
         }
         if (item.KeepMounted) viewport.Child(Make().Hidden(() => !presence.Mounted));
@@ -354,7 +404,7 @@ public sealed class NavigationMenu
             if (item == _value.Peek() && open == _store.IsOpenNow) return;   // a press keeping it open: nothing to tell
             OnChange?.Invoke(item, ref d);
             if (d.IsCanceled) return;
-            Prepare(item);
+            Prepare(item, d.Reason);
             _syncing = true;
             try { _value.Value = item; }
             finally { _syncing = false; }
@@ -371,7 +421,7 @@ public sealed class NavigationMenu
             bool open = _store.IsOpenNow;
             if (open ? item == ItemOf(_store.ActiveTriggerNow) : item is null) return;
             if (item is not null && !item.TriggerNode.IsAlive) return;   // its trigger isn't made yet: it opens then
-            Prepare(item);
+            Prepare(item, ChangeReason.None);
             _syncing = true;
             try
             {
@@ -382,9 +432,18 @@ public sealed class NavigationMenu
         }
     }
 
-    // Before the change: which way the new trigger lies, and the popup's size, from what shows now.
-    void Prepare(NavigationMenuItem? to)
+    // A nested popup closes as the menu it is nested in closes or moves, for the same reason; one in place keeps its value.
+    void ParentMoved()
     {
+        _ = _parent!._value.Value;
+        using (UntrackScope())
+            if (_portaled && _store.IsOpenNow) Close(new ChangeDetails(_parent._changing));
+    }
+
+    // Before the change: which way the new trigger lies, and the popup's size, from what shows now.
+    void Prepare(NavigationMenuItem? to, ChangeReason reason)
+    {
+        _changing = reason;
         var from = _store.IsOpenNow ? ItemOf(_store.ActiveTriggerNow) : null;
         if (to is null)
         {
@@ -554,7 +613,7 @@ public sealed class NavigationMenuItem
 
     /// <summary>
     /// Make <paramref name="node"/> the item's trigger: a button, expanded while its panel shows, holding Open then. Resting
-    /// the pointer on it (50 ms; at once while the popup shows), a click, Enter, Space or Down open its panel; a click on
+    /// the pointer on it (50 ms; at once while the popup shows), a click, Enter, Space or Down (not nested) open its panel; a click on
     /// it while its panel shows closes it, unless the pointer opened it less than 500 ms before. A disabled trigger keeps
     /// focus and opens nothing.
     /// </summary>

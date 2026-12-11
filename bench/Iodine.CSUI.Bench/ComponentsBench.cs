@@ -690,6 +690,66 @@ static class ComponentsBench
                 "its positioner, popup and a panel of four links built; three frames", budget: 8_000);
         });
 
+        TestWindow.Run(() =>
+        {
+            var frame = TimeSpan.FromSeconds(1.0 / 60);
+            // A menu whose one kept panel holds a nested menu of two triggers down the side, each with a kept panel of
+            // three links: in place, beside them, or in a popup of its own.
+            (TestWindow W, Node[] Triggers, Node[] Firsts) Nested(bool inline)
+            {
+                var nav = new NavigationMenu();
+                var sub = new NavigationMenu { Parent = nav, Orientation = Orientation.Vertical };
+                var triggers = new Node[2];
+                var firsts = new Node[2];
+                var items = new NavigationMenuItem[2];
+                for (int i = 0; i < 2; i++)
+                {
+                    int at = i;
+                    items[i] = sub.Item(() =>
+                    {
+                        var panel = Div().W(200).H(100).P(8).FlexCol();
+                        for (int l = 0; l < 3; l++)
+                        {
+                            var link = sub.Link(Div().W(120).H(24).Child(Text("Link " + l)), _ => { });
+                            if (l == 0) firsts[at] = link;
+                            panel.Child(link);
+                        }
+                        return panel;
+                    }, keepMounted: true);
+                }
+                Node top = default;
+                var products = nav.Item(() => sub.Root(Div().FlexRow().Children(
+                    sub.List(Div().FlexCol().Children(
+                        items[0].Root(Div().Child(triggers[0] = items[0].Trigger(Div().W(100).H(30).Label("Phones")))),
+                        items[1].Root(Div().Child(triggers[1] = items[1].Trigger(Div().W(100).H(30).Label("Laptops")))))),
+                    inline ? sub.Viewport(Div())
+                        : sub.Portal(() => sub.Positioner(Div(), new() { Side = Side.InlineEnd }).Child(
+                            sub.Popup(Div().Child(sub.Viewport(Div()))))))), keepMounted: true);
+                var w = new TestWindow(() => Div().SizeFull().P(20).Child(nav.Root(Div().FlexCol().Children(
+                    nav.List(Div().FlexRow().Child(products.Root(Div().Child(top = products.Trigger(Div().W(100).H(30).Label("Products")))))),
+                    nav.Portal(() => nav.Positioner(Div(), new() { SideOffset = 8 }).Child(nav.Popup(Div().Child(nav.Viewport(Div())))),
+                        keepMounted: true)))));
+                w.Click(top).Click(triggers[0]);
+                return (w, triggers, firsts);
+            }
+            foreach (var inline in new[] { true, false })
+            {
+                var (w, triggers, firsts) = Nested(inline);
+                using (w)
+                {
+                    int k = 0;
+                    // From the open panel's first link to the other trigger, then a frame.
+                    Action move = () => { int i = k++ & 1; w.Hover(firsts[i]).Hover(triggers[1 - i]); w.Advance(frame); };
+                    WarmFor(move, TimeSpan.FromSeconds(1));
+                    Add(inline ? "an in-place nested navigation menu moved by the pointer to its other trigger (kept panels)"
+                            : "a nested navigation menu's own popup moved the same way (kept panels)",
+                        Micro.Time(move, 2000),
+                        inline ? "the pointer from a panel's link onto the other trigger, the panels swapped; frame"
+                            : "as in place, the nested popup placed against the new trigger; frame");
+                }
+            }
+        });
+
 
         static void WarmFor(Action op, TimeSpan time)
         {

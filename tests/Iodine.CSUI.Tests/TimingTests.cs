@@ -107,6 +107,30 @@ public class TimingTests
     });
 
     [Fact]
+    public void Cancelled_timers_waiting_behind_a_live_one_do_not_grow_the_heap() => Run(d =>
+    {
+        // A hover's close timer, made again every frame with a 500 ms delay: a cancelled one's entry is dropped once
+        // it comes to the top of the heap, but behind a live timer due sooner (an idle check, due in 300 ms) the
+        // entries wait until that one runs. Over the 18 frames before it does, they must not grow the heap.
+        var timer = default(TimerHandle);
+        void Frame()
+        {
+            timer.Cancel();
+            timer = d.After(500 * Ms, static () => { });
+            d.AdvanceTime(17 * Ms);
+        }
+        for (int i = 0; i < 4; i++) Frame();
+        int ran = 0;
+        d.After(300 * Ms, () => ran++);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 40; i++) Frame();
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(1, ran);
+        Assert.Equal(0, bytes);
+        Assert.Equal(1, d.TimerCount);
+    });
+
+    [Fact]
     public void Posting_from_another_thread_wakes_the_loop_and_runs_on_the_dispatchers_thread() => Run(d =>
     {
         int woke = 0, ranOn = 0;

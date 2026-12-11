@@ -606,6 +606,25 @@ static class Primitives_
         #endregion
     }
 
+    static Node UseNestedNavigationMenu(NavigationMenu nav)
+    {
+        #region nested-navigation-menu
+        var sub = new NavigationMenu { Parent = nav, Orientation = Orientation.Vertical };
+        Node Link(string text, string path) => sub.Link(Div().Px(8).Py(4).Child(Text(text)), _ => Go(path),
+            closeOnClick: true);                                          // closes both menus
+        var phones = sub.Item(() => Div().W(240).FlexCol().Children(
+            Link("iPhone", "/iphone"), Link("Pixel", "/pixel")));
+        var laptops = sub.Item(() => Div().W(240).FlexCol().Children(
+            Link("MacBook", "/macbook"), Link("ThinkPad", "/thinkpad")));
+        Node Trigger(NavigationMenuItem item, string text) =>
+            item.Root(Div().Child(item.Trigger(Div().Px(8).Py(4).Child(Text(text)))));
+        var products = nav.Item(() => sub.Root(Div().FlexRow().Gap(8).Children(
+            sub.List(Div().FlexCol().Children(Trigger(phones, "Phones"), Trigger(laptops, "Laptops"))),
+            sub.Viewport(Div()))));                                       // no portal: the panels show here
+        #endregion
+        return products.Root(Div());
+    }
+
     static void UseTypeahead(string[] fruit, Signal<int> highlighted)
     {
         #region typeahead

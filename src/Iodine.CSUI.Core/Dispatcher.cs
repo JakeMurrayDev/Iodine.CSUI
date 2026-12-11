@@ -141,6 +141,10 @@ public sealed class Dispatcher
             if (_timerHigh == _timers.Length) Array.Resize(ref _timers, _timers.Length * 2);
             slot = _timerHigh++;
         }
+        // Cancelled timers' entries wait in the heap until they come to its top, which a live timer due sooner holds
+        // off: one made again every frame behind it would grow the heap. A full heap at least half of it cancelled
+        // entries is rebuilt from the live timers instead (this one isn't live yet), so only live timers grow it.
+        if (_stale > 0 && _due.Count == _due.EnsureCapacity(0) && _stale * 2 >= _due.Count) Rebuild();
         ref var t = ref _timers[slot];
         t.Callback = callback;
         t.Due = due;
@@ -174,13 +178,16 @@ public sealed class Dispatcher
         Free(slot);
         // Its heap entry stays until it surfaces. A timer cancelled and made again every frame (a caret's
         // blink while typing) would pile them up, so rebuild the heap from the live timers now and then.
-        if (++_stale > 32 && _stale > _liveTimers)
-        {
-            _due.Clear();
-            for (int i = 0; i < _timerHigh; i++)
-                if (_timers[i].Live) _due.Enqueue((i, _timers[i].Gen), _timers[i].Due);
-            _stale = 0;
-        }
+        if (++_stale > 32 && _stale > _liveTimers) Rebuild();
+    }
+
+    // The heap again from the live timers alone, its cancelled entries dropped. Keeps its capacity.
+    void Rebuild()
+    {
+        _due.Clear();
+        for (int i = 0; i < _timerHigh; i++)
+            if (_timers[i].Live) _due.Enqueue((i, _timers[i].Gen), _timers[i].Due);
+        _stale = 0;
     }
 
     void Free(int slot)
