@@ -8,12 +8,12 @@ namespace Iodine.CSUI;
 
 /// <summary>
 /// An icon in the menu bar's status area (macOS) or the taskbar's notification area (Windows, Linux), with a menu.
-/// The menu is a <see cref="Menu"/> like a window's: action items dispatch to <c>target</c>'s focused node, press
-/// items press keys there, <see cref="MenuItem.Run"/> items run their function, and a Quit item ends the loop.
+/// The menu is a <see cref="NativeMenu"/> like a window's: action items dispatch to <c>target</c>'s focused node, press
+/// items press keys there, <see cref="NativeMenuItem.Run"/> items run their function, and a Quit item ends the loop.
 /// </summary>
 /// <remarks>
 /// A tray's menu opens without telling the app, so it can't read item state as it opens, as the menu bar does.
-/// Instead each item's <see cref="MenuItem.Enabled"/>, <see cref="MenuItem.Checked"/> and <see cref="MenuItem.Label"/>
+/// Instead each item's <see cref="NativeMenuItem.Enabled"/>, <see cref="NativeMenuItem.Checked"/> and <see cref="NativeMenuItem.Label"/>
 /// functions run in an effect that updates the entry whenever a signal they read changes. An action item with no
 /// enabled function is enabled while there is a target. On Linux the tray needs a desktop with a StatusNotifier
 /// host; where there is none, <see cref="Create"/> throws.
@@ -50,10 +50,10 @@ public sealed unsafe partial class Tray : IDisposable
     readonly List<Entry> _entries = new();
 
     /// <summary>A native entry and its item. The native entry changes if it has to be made again.</summary>
-    sealed class Entry(IntPtr native, MenuItem item, uint flags)
+    sealed class Entry(IntPtr native, NativeMenuItem item, uint flags)
     {
         public IntPtr Native = native;
-        public readonly MenuItem Item = item;
+        public readonly NativeMenuItem Item = item;
         public uint Flags = flags;
     }
 
@@ -67,7 +67,7 @@ public sealed unsafe partial class Tray : IDisposable
     /// Put <paramref name="icon"/> in the tray with <paramref name="tooltip"/> and <paramref name="menu"/>. Action and
     /// press items act on <paramref name="target"/>. Dispose the tray to take it away.
     /// </summary>
-    public static Tray Create(ImageData icon, string tooltip, Menu menu, SignalWindow? target = null)
+    public static Tray Create(ImageData icon, string tooltip, NativeMenu menu, SignalWindow? target = null)
     {
         Platform.Start();
         if (!SDL_IsMainThread()) throw new InvalidOperationException("Create a tray on the UI thread: the one the windows run on.");
@@ -123,17 +123,17 @@ public sealed unsafe partial class Tray : IDisposable
         _entries.Clear();
     }
 
-    void Fill(IntPtr menu, Menu model)
+    void Fill(IntPtr menu, NativeMenu model)
     {
         foreach (var item in model.Items)
         {
-            if (item.Kind == MenuItem.ItemKind.Role && item.Role != MenuRole.Quit) continue;   // a tray has no window to act on
-            if (item.Kind == MenuItem.ItemKind.Separator)
+            if (item.Kind == NativeMenuItem.ItemKind.Role && item.Role != MenuRole.Quit) continue;  // a tray has no window to act on
+            if (item.Kind == NativeMenuItem.ItemKind.Separator)
             {
                 InsertTrayEntryAt(menu, -1, null, Button);
                 continue;
             }
-            uint flags = item.Kind == MenuItem.ItemKind.Submenu ? SubmenuFlag : item.CheckedWhen != null ? Checkbox : Button;
+            uint flags = item.Kind == NativeMenuItem.ItemKind.Submenu ? SubmenuFlag : item.CheckedWhen != null ? Checkbox : Button;
             var (enabled, on, label) = State(item);
             if (!enabled) flags |= Disabled;
             if (on) flags |= Checked;
@@ -144,7 +144,7 @@ public sealed unsafe partial class Tray : IDisposable
             if (entry == 0) throw new InvalidOperationException("SDL_InsertTrayEntryAt failed: " + SDL_GetError());
             var e = new Entry(entry, item, flags);
             _entries.Add(e);
-            if (item.Kind == MenuItem.ItemKind.Submenu)
+            if (item.Kind == NativeMenuItem.ItemKind.Submenu)
             {
                 Fill(CreateTraySubmenu(entry), item.Submenu!);
                 continue;
@@ -154,8 +154,8 @@ public sealed unsafe partial class Tray : IDisposable
         }
     }
 
-    (bool Enabled, bool Checked, string Label) State(MenuItem item) => (
-        item.EnabledWhen?.Invoke() ?? (item.Kind is not (MenuItem.ItemKind.Action or MenuItem.ItemKind.Press) || _target != null),
+    (bool Enabled, bool Checked, string Label) State(NativeMenuItem item) => (
+        item.EnabledWhen?.Invoke() ?? (item.Kind is not (NativeMenuItem.ItemKind.Action or NativeMenuItem.ItemKind.Press) || _target != null),
         item.CheckedWhen?.Invoke() ?? false,
         item.LabelOf?.Invoke() ?? item.Text);
 
@@ -224,7 +224,7 @@ public sealed unsafe partial class Tray : IDisposable
         {
             if (e.Native != entry) continue;
             var item = e.Item;
-            if (item.Kind == MenuItem.ItemKind.Role) Platform.Quit();
+            if (item.Kind == NativeMenuItem.ItemKind.Role) Platform.Quit();
             else item.Invoke(_target);
             return;
         }

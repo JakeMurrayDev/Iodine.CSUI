@@ -13,33 +13,33 @@ static class Shell
     static void Bar(SignalWindow window)
     {
         #region menu-bar
-        window.MenuBar = new MenuBar(
-            MenuBar.App("Board"),                       // About, Services, Hide, Quit…
-            new Menu("File",
-                MenuItem.For("New Card", new NewCard()),  // shows the keymap's ⌘N
-                MenuItem.Separator(),
-                MenuItem.For("Export…", new Export())),
-            MenuBar.Edit(),                             // Undo … Select All, as keys
-            new Menu("View",
+        window.MenuBar = new NativeMenuBar(
+            NativeMenuBar.App("Board"),                 // About, Services, Hide, Quit…
+            new NativeMenu("File",
+                NativeMenuItem.For("New Card", new NewCard()),  // shows the keymap's ⌘N
+                NativeMenuItem.Separator(),
+                NativeMenuItem.For("Export…", new Export())),
+            NativeMenuBar.Edit(),                       // Undo … Select All, as keys
+            new NativeMenu("View",
                 ThemeItem("Light", ThemeMode.Light),
                 ThemeItem("Dark", ThemeMode.Dark)),
-            MenuBar.Window());                          // Minimize, Zoom, Full Screen
+            NativeMenuBar.Window());                    // Minimize, Zoom, Full Screen
 
-        static MenuItem ThemeItem(string label, ThemeMode mode) =>
-            MenuItem.For(label, new UseTheme(mode)).Checked(() => Themes.Mode == mode);
+        static NativeMenuItem ThemeItem(string label, ThemeMode mode) =>
+            NativeMenuItem.For(label, new UseTheme(mode)).Checked(() => Themes.Mode == mode);
         #endregion
     }
 
-    static Menu Items(Signal<int> unread, Action showWindow)
+    static NativeMenu Items(Signal<int> unread, Action showWindow)
     {
         #region menu-items
-        return new Menu("More",
-            MenuItem.Press("Copy", "secondary-c"),                    // presses ⌘C where focus is
-            MenuItem.Run("Show Window", showWindow),                  // runs a function
-            MenuItem.Run("Mark All Read", () => unread.Value = 0)
+        return new NativeMenu("More",
+            NativeMenuItem.Press("Copy", "secondary-c"),              // presses ⌘C where focus is
+            NativeMenuItem.Run("Show Window", showWindow),            // runs a function
+            NativeMenuItem.Run("Mark All Read", () => unread.Value = 0)
                 .Enabled(() => unread.Value > 0)                      // read as the menu opens
                 .Label(() => $"Mark {unread.Value} Read"),
-            MenuItem.Standard(MenuRole.Quit));                        // the OS's own
+            NativeMenuItem.Standard(MenuRole.Quit));                  // the OS's own
         #endregion
     }
 
@@ -62,13 +62,13 @@ static class Shell
     static Tray TrayIcon(ImageData icon, SignalWindow window, Signal<bool> paused, Action show)
     {
         #region tray
-        return Tray.Create(icon, "Board", new Menu("Board",
-            MenuItem.Run("Show Board", show),
-            MenuItem.For("New Card", new NewCard()),                  // dispatched in the target window
-            MenuItem.Run("Pause Sync", () => paused.Value = !paused.Peek())
+        return Tray.Create(icon, "Board", new NativeMenu("Board",
+            NativeMenuItem.Run("Show Board", show),
+            NativeMenuItem.For("New Card", new NewCard()),            // dispatched in the target window
+            NativeMenuItem.Run("Pause Sync", () => paused.Value = !paused.Peek())
                 .Checked(() => paused.Value),                         // follows the signal
-            MenuItem.Separator(),
-            MenuItem.Standard(MenuRole.Quit)), target: window);
+            NativeMenuItem.Separator(),
+            NativeMenuItem.Standard(MenuRole.Quit)), target: window);
         #endregion
     }
 

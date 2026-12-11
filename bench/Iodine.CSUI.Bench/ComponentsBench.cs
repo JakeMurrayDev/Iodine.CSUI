@@ -538,6 +538,104 @@ static class ComponentsBench
             Add("typeahead: a letter matched in 1,000 labels", Micro.Time(() => { t.Text(letter); t.Clear(); }, 20_000), "the prefix search, no frame");
         });
 
+        TestWindow.Run(() =>
+        {
+            var frame = TimeSpan.FromSeconds(1.0 / 60);
+            var menu = new Menu();
+            var share = new Menu { Parent = menu };
+            var fresh = new Menu();
+            var context = new ContextMenu();
+            var bar = new Menubar();
+            Menu file = new() { Bar = bar }, edit = new() { Bar = bar };
+            Node trigger = default, freshTrigger = default, area = default, cut = default, paste = default, fileTrigger = default,
+                editTrigger = default, shareItem = default;
+            Node Item(Menu m, string text) => m.Item(Div().W(140).H(24).Child(Text(text)), _ => { });
+            Node Items(Menu m) => m.Popup(Div().W(160).P(8).FlexCol().Children(
+                Item(m, "Cut"), Item(m, "Copy"), Item(m, "Paste"), Item(m, "Delete"), Item(m, "Select all")));
+            bool wasRelease = ContextMenu.OpensOnRelease;
+            ContextMenu.OpensOnRelease = false;
+            using var w = new TestWindow(() => Div().SizeFull().P(20).FlexCol().Gap(10).ItemsStart().Children(
+                bar.Root(Div().FlexRow().Gap(4).Children(
+                    fileTrigger = file.Trigger(Div().W(60).H(24).Label("File")),
+                    file.Portal(() => file.Positioner(Div()).Child(Items(file)), keepMounted: true),
+                    editTrigger = edit.Trigger(Div().W(60).H(24).Label("Edit")),
+                    edit.Portal(() => edit.Positioner(Div()).Child(Items(edit)), keepMounted: true))),
+                Div().FlexRow().Gap(40).Children(
+                    trigger = menu.Trigger(Div().W(80).H(30).Label("Edit")),
+                    menu.Portal(() => menu.Positioner(Div()).Child(menu.Popup(Div().W(160).P(8).FlexCol().Children(
+                        cut = Item(menu, "Cut"), Item(menu, "Copy"), paste = Item(menu, "Paste"), Item(menu, "Delete"),
+                        shareItem = share.Trigger(Div().W(140).H(24).Child(Text("Share"))),
+                        share.Portal(() => share.Positioner(Div()).Child(Items(share)), keepMounted: true)))),
+                        keepMounted: true),
+                    freshTrigger = fresh.Trigger(Div().W(80).H(30).Label("More")),
+                    fresh.Portal(() => fresh.Positioner(Div()).Child(Items(fresh)))),
+                context.Trigger(area = Div().W(400).H(200).Label("Canvas")),
+                context.Portal(() => context.Positioner(Div()).Child(Items(context)), keepMounted: true)));
+            int k = 0;
+
+            Action open = () => { w.Click(trigger); w.Advance(frame); w.Key(Key.Escape); w.Advance(frame); };
+            WarmFor(open, TimeSpan.FromSeconds(1));
+            Add("a menu pressed open, then closed with Escape (kept mounted)", Micro.Time(open, 2000),
+                "its pointer layer set and cleared, focus in and back; two frames");
+
+            trigger.Focus();
+            w.Draw().Key(Key.Down);
+            Action arrow = () => w.Key(k++ % 8 < 4 ? Key.Down : Key.Up);
+            WarmFor(arrow, TimeSpan.FromSeconds(1));
+            Add("the arrow keys move a menu's highlight", Micro.Time(arrow, 4000),
+                "focus moved, the old and new item restyled, frame");
+
+            Action hover = () => w.Hover(k++ % 2 == 0 ? cut : paste);
+            WarmFor(hover, TimeSpan.FromSeconds(1));
+            Add("the pointer moves between a menu's items", Micro.Time(hover, 4000),
+                "the item under it found, focus and highlight moved, frame");
+
+            shareItem.Focus();
+            w.Draw();
+            Action sub = () =>
+            {
+                w.Key(Key.Right);
+                if (!share.Open) throw new InvalidOperationException("the submenu didn't open");
+                w.Key(Key.Left);
+            };
+            WarmFor(sub, TimeSpan.FromSeconds(1));
+            Add("a submenu opened with Right, closed with Left (kept mounted)", Micro.Time(sub, 2000),
+                "placed beside its item, focus in and back; two frames");
+
+            var letters = new[] { new TextInputEvent(new System.Text.Rune('c')), new TextInputEvent(new System.Text.Rune('p')) };
+            Action type = () => { w.Window.Dispatch(letters[k++ % 2]); w.Advance(TimeSpan.FromMilliseconds(600)); };
+            WarmFor(type, TimeSpan.FromSeconds(1));
+            Add("a letter typed in an open menu", Micro.Time(type, 2000),
+                "matched against the items' text (read once an open), focus moved; frames");
+            w.Key(Key.Escape).Advance(TimeSpan.FromMilliseconds(100));
+
+            w.Click(fileTrigger);
+            Action switching = () => w.Hover(k++ % 2 == 0 ? editTrigger : fileTrigger);
+            WarmFor(switching, TimeSpan.FromSeconds(1));
+            Add("the pointer moves along a menubar, switching its menus", Micro.Time(switching, 2000),
+                "one menu closed, the next opened and placed at once, frame");
+            w.Key(Key.Escape).Advance(TimeSpan.FromMilliseconds(100));
+
+            var at = ((Target)area).Point;
+            Action right = () =>
+            {
+                w.Click(new Point(at.X + k++ % 4, at.Y), MouseButton.Right);
+                w.Advance(frame);
+                w.Key(Key.Escape);
+                w.Advance(frame);
+            };
+            WarmFor(right, TimeSpan.FromSeconds(1));
+            Add("a context menu opened by a right press, closed with Escape (kept mounted)", Micro.Time(right, 2000),
+                "placed at the pointer, the window held and let go, focus in and back; two frames");
+
+            Action build = () => { w.Click(freshTrigger); w.Advance(frame); w.Key(Key.Escape); w.Advance(frame); w.Advance(frame); };
+            WarmFor(build, TimeSpan.FromSeconds(2));
+            Add("a menu built on open, removed once closed", Micro.Time(build, 400, warmup: 20),
+                "its positioner, popup and five items built, focus in and back; three frames", budget: 6_000);
+            ContextMenu.OpensOnRelease = wasRelease;
+        });
+
+
         static void WarmFor(Action op, TimeSpan time)
         {
             long start = System.Diagnostics.Stopwatch.GetTimestamp();

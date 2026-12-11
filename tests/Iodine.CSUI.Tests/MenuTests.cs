@@ -42,19 +42,19 @@ public class MenuTests
             .Bind("escape", new Close(), context: "Dialog")
             .Bind("secondary-k secondary-w", new Close());
 
-        Assert.Equal(Shown(Keymap.ParseKeys("secondary-shift-s")), Shown(MenuItem.For("Save", new Save()).ShortcutIn(keymap)));
-        Assert.Equal(Shown(Keymap.ParseKeys("secondary-k secondary-w")), Shown(MenuItem.For("Close", new Close()).ShortcutIn(keymap)));
+        Assert.Equal(Shown(Keymap.ParseKeys("secondary-shift-s")), Shown(NativeMenuItem.For("Save", new Save()).ShortcutIn(keymap)));
+        Assert.Equal(Shown(Keymap.ParseKeys("secondary-k secondary-w")), Shown(NativeMenuItem.For("Close", new Close()).ShortcutIn(keymap)));
         // Only a binding for an equal action counts; with only contextual ones, the newest of those.
-        Assert.Equal(Shown(Keymap.ParseKeys("ctrl-g")), Shown(MenuItem.For("Go to 10", new GoTo(10)).ShortcutIn(keymap)));
-        Assert.Null(MenuItem.For("Go to 3", new GoTo(3)).ShortcutIn(keymap));
+        Assert.Equal(Shown(Keymap.ParseKeys("ctrl-g")), Shown(NativeMenuItem.For("Go to 10", new GoTo(10)).ShortcutIn(keymap)));
+        Assert.Null(NativeMenuItem.For("Go to 3", new GoTo(3)).ShortcutIn(keymap));
         // Set by hand, it wins; a press item shows its own keys.
-        Assert.Equal(Shown(Keymap.ParseKeys("f5")), Shown(MenuItem.For("Save", new Save()).Shortcut("f5").ShortcutIn(keymap)));
-        Assert.Equal(Shown(Keymap.ParseKeys("secondary-c")), Shown(MenuItem.Press("Copy", "secondary-c").ShortcutIn(keymap)));
+        Assert.Equal(Shown(Keymap.ParseKeys("f5")), Shown(NativeMenuItem.For("Save", new Save()).Shortcut("f5").ShortcutIn(keymap)));
+        Assert.Equal(Shown(Keymap.ParseKeys("secondary-c")), Shown(NativeMenuItem.Press("Copy", "secondary-c").ShortcutIn(keymap)));
 
         // Windows shows it after a tab.
-        var save = MenuItem.For("Save", new Save());
+        var save = NativeMenuItem.For("Save", new Save());
         Assert.Equal("Save\t" + Shown(Keymap.ParseKeys("secondary-shift-s")), save.LabelWithShortcut("Save", keymap));
-        Assert.Equal("Go to 3", MenuItem.For("Go to 3", new GoTo(3)).LabelWithShortcut("Go to 3", keymap));
+        Assert.Equal("Go to 3", NativeMenuItem.For("Go to 3", new GoTo(3)).LabelWithShortcut("Go to 3", keymap));
     });
 
     [Fact]
@@ -65,8 +65,8 @@ public class MenuTests
             Div().OnAction<GoTo>(_ => { }).Child(editor = Div().W(100).H(40).Focusable()),
             outside = Div().W(100).H(40).Focusable()));
         w.Draw();
-        var goTo = MenuItem.For("Go to", new GoTo(1));
-        var save = MenuItem.For("Save", new Save());
+        var goTo = NativeMenuItem.For("Go to", new GoTo(1));
+        var save = NativeMenuItem.For("Save", new Save());
 
         outside.Focus();
         Assert.False(goTo.StateIn(w).Enabled);
@@ -77,12 +77,12 @@ public class MenuTests
 
         var on = new Signal<bool>(false);
         var count = new Signal<int>(2);
-        var item = MenuItem.For("Save", new Save()).Enabled(() => count.Value > 3).Checked(() => on.Value).Label(() => $"Save {count.Value}");
+        var item = NativeMenuItem.For("Save", new Save()).Enabled(() => count.Value > 3).Checked(() => on.Value).Label(() => $"Save {count.Value}");
         Assert.Equal((false, false, "Save 2"), item.StateIn(w));
         on.Value = true;
         count.Value = 4;
         Assert.Equal((true, true, "Save 4"), item.StateIn(w));
-        Assert.Equal((true, false, ""), MenuItem.Separator().StateIn(w));
+        Assert.Equal((true, false, ""), NativeMenuItem.Separator().StateIn(w));
         w.Dispose();
     });
 
@@ -96,7 +96,7 @@ public class MenuTests
             outside = Div().W(100).H(40).Focusable()));
         w.Keymap = new Keymap().Bind("ctrl-g", new GoTo(7));
         w.Draw();
-        var save = MenuItem.For("Save", new Save());
+        var save = NativeMenuItem.For("Save", new Save());
 
         editor.Focus();
         Assert.True(save.Invoke(w));
@@ -105,16 +105,16 @@ public class MenuTests
         Assert.Equal(["editor save", "app save"], log);
 
         // Disabled by hand: choosing it (as a key equivalent might) does nothing.
-        Assert.False(MenuItem.For("Save", new Save()).Enabled(() => false).Invoke(w));
+        Assert.False(NativeMenuItem.For("Save", new Save()).Enabled(() => false).Invoke(w));
         // No handler for its action: not taken.
-        Assert.False(MenuItem.For("Go", new GoTo(1)).Invoke(w));
+        Assert.False(NativeMenuItem.For("Go", new GoTo(1)).Invoke(w));
 
         // A press item types its keys: the keymap decides what they do.
         var goToLog = new List<int>();
         var w2 = SignalWindow.Mount(NewHost(), () => Div().SizeFull().OnAction<GoTo>(g => goToLog.Add(g.Line)));
         w2.Keymap = new Keymap().Bind("ctrl-g", new GoTo(7));
         w2.Draw();
-        Assert.True(MenuItem.Press("Go", "ctrl-g").Invoke(w2));
+        Assert.True(NativeMenuItem.Press("Go", "ctrl-g").Invoke(w2));
         Assert.Equal([7], goToLog);
         w.Dispose();
         w2.Dispose();
@@ -123,12 +123,12 @@ public class MenuTests
     [Fact]
     public void A_bar_lists_every_item_and_leaves_out_what_the_platform_lacks()
     {
-        var sub = new Menu("Recent", MenuItem.For("a.txt", new GoTo(1)), MenuItem.For("b.txt", new GoTo(2)));
-        var bar = new MenuBar(
-            MenuBar.App("Demo", MenuItem.For("Settings", new Save())),
-            new Menu("File", MenuItem.For("Save", new Save()), MenuItem.Of(sub), MenuItem.Separator(), MenuItem.For("Close", new Close())),
-            MenuBar.Edit(),
-            MenuBar.Window());
+        var sub = new NativeMenu("Recent", NativeMenuItem.For("a.txt", new GoTo(1)), NativeMenuItem.For("b.txt", new GoTo(2)));
+        var bar = new NativeMenuBar(
+            NativeMenuBar.App("Demo", NativeMenuItem.For("Settings", new Save())),
+            new NativeMenu("File", NativeMenuItem.For("Save", new Save()), NativeMenuItem.Of(sub), NativeMenuItem.Separator(), NativeMenuItem.For("Close", new Close())),
+            NativeMenuBar.Edit(),
+            NativeMenuBar.Window());
         var all = bar.Flatten();
         Assert.Equal(["a.txt", "b.txt"], all.SkipWhile(i => i.Text != "Recent").Skip(1).Take(2).Select(i => i.Text));
         Assert.Contains(all, i => i.Text == "Select All");

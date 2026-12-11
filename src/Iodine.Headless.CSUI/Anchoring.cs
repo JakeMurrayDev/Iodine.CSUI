@@ -458,7 +458,9 @@ public static class Anchoring
             mainCoord = crossY ? Clamp(mainCoord + o.Left, mainCoord, mainCoord - o.Right) : Clamp(mainCoord + o.Top, mainCoord, mainCoord - o.Bottom);
         if (crossShift)
             crossCoord = crossY ? Clamp(crossCoord + o.Top, crossCoord, crossCoord - o.Bottom) : Clamp(crossCoord + o.Left, crossCoord, crossCoord - o.Right);
-        if (!q.Sticky) LimitShift(ref mainCoord, ref crossCoord, ref s, in q, crossY);
+        // Kept against its anchor, unless it shifts across too (sticky, or a side that shifts rather than flips: a
+        // context menu, whose anchor is a point).
+        if (!crossShift) LimitShift(ref mainCoord, ref crossCoord, ref s, in q, crossY);
         float nx = crossY ? mainCoord : crossCoord;
         float ny = crossY ? crossCoord : mainCoord;
         s.ShiftHas = true;

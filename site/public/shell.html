@@ -70,38 +70,38 @@
 
 <h2 id="menus">Menus<a class="anchor" href="#menus"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
-<p>A <code>Menu</code> is a title and a list of items, and a window's <code>MenuBar</code> is a list of menus. On macOS the active window's bar is the one across the top of the screen; on Windows each window shows its own.</p>
+<p>A <code>NativeMenu</code> is a title and a list of items, and a window's <code>NativeMenuBar</code> is a list of menus. On macOS the active window's bar is the one across the top of the screen; on Windows each window shows its own. These are the system's menus; menus drawn in the window are the headless <code>Menu</code>, <code>ContextMenu</code> and <code>Menubar</code> (<a href="components.html">Components</a>).</p>
 
-<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp">window.<span class="m">MenuBar</span> = <span class="k">new</span> <span class="t">MenuBar</span>(
-    <span class="t">MenuBar</span>.<span class="f">App</span>(<span class="s">"Board"</span>),                       <span class="c">// About, Services, Hide, Quit…</span>
-    <span class="k">new</span> <span class="t">Menu</span>(<span class="s">"File"</span>,
-        <span class="t">MenuItem</span>.<span class="f">For</span>(<span class="s">"New Card"</span>, <span class="k">new</span> <span class="t">NewCard</span>()),  <span class="c">// shows the keymap's ⌘N</span>
-        <span class="t">MenuItem</span>.<span class="f">Separator</span>(),
-        <span class="t">MenuItem</span>.<span class="f">For</span>(<span class="s">"Export…"</span>, <span class="k">new</span> <span class="t">Export</span>())),
-    <span class="t">MenuBar</span>.<span class="f">Edit</span>(),                             <span class="c">// Undo … Select All, as keys</span>
-    <span class="k">new</span> <span class="t">Menu</span>(<span class="s">"View"</span>,
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp">window.<span class="m">MenuBar</span> = <span class="k">new</span> <span class="t">NativeMenuBar</span>(
+    <span class="t">NativeMenuBar</span>.<span class="f">App</span>(<span class="s">"Board"</span>),                 <span class="c">// About, Services, Hide, Quit…</span>
+    <span class="k">new</span> <span class="t">NativeMenu</span>(<span class="s">"File"</span>,
+        <span class="t">NativeMenuItem</span>.<span class="f">For</span>(<span class="s">"New Card"</span>, <span class="k">new</span> <span class="t">NewCard</span>()),  <span class="c">// shows the keymap's ⌘N</span>
+        <span class="t">NativeMenuItem</span>.<span class="f">Separator</span>(),
+        <span class="t">NativeMenuItem</span>.<span class="f">For</span>(<span class="s">"Export…"</span>, <span class="k">new</span> <span class="t">Export</span>())),
+    <span class="t">NativeMenuBar</span>.<span class="f">Edit</span>(),                       <span class="c">// Undo … Select All, as keys</span>
+    <span class="k">new</span> <span class="t">NativeMenu</span>(<span class="s">"View"</span>,
         <span class="f">ThemeItem</span>(<span class="s">"Light"</span>, <span class="t">ThemeMode</span>.<span class="m">Light</span>),
         <span class="f">ThemeItem</span>(<span class="s">"Dark"</span>, <span class="t">ThemeMode</span>.<span class="m">Dark</span>)),
-    <span class="t">MenuBar</span>.<span class="f">Window</span>());                          <span class="c">// Minimize, Zoom, Full Screen</span>
+    <span class="t">NativeMenuBar</span>.<span class="f">Window</span>());                    <span class="c">// Minimize, Zoom, Full Screen</span>
 
-<span class="k">static</span> <span class="t">MenuItem</span> <span class="f">ThemeItem</span>(<span class="k">string</span> label, <span class="t">ThemeMode</span> mode) =&gt;
-    <span class="t">MenuItem</span>.<span class="f">For</span>(label, <span class="k">new</span> <span class="t">UseTheme</span>(mode)).<span class="f">Checked</span>(() =&gt; <span class="t">Themes</span>.<span class="m">Mode</span> == mode);</code></pre></div>
+<span class="k">static</span> <span class="t">NativeMenuItem</span> <span class="f">ThemeItem</span>(<span class="k">string</span> label, <span class="t">ThemeMode</span> mode) =&gt;
+    <span class="t">NativeMenuItem</span>.<span class="f">For</span>(label, <span class="k">new</span> <span class="t">UseTheme</span>(mode)).<span class="f">Checked</span>(() =&gt; <span class="t">Themes</span>.<span class="m">Mode</span> == mode);</code></pre></div>
 
 <ul>
-  <li><strong>Items carry actions.</strong> <code>MenuItem.For(label, action)</code> dispatches a typed <a href="text-input.html">action</a> from the focused node, exactly as a key binding for it would. It shows that binding, so the menu always says what the keys do, and it is enabled while some node on the focus path handles the action.</li>
-  <li><strong>The standard menus.</strong> <code>MenuBar.App</code> has About, Services, Hide and Quit on macOS (Exit elsewhere). <code>MenuBar.Edit</code> presses the keys text fields take, so Copy does whatever ⌘C does where focus is. <code>MenuBar.Window</code> has Minimize, Zoom and Full Screen, and on macOS lists the app's windows.</li>
+  <li><strong>Items carry actions.</strong> <code>NativeMenuItem.For(label, action)</code> dispatches a typed <a href="text-input.html">action</a> from the focused node, exactly as a key binding for it would. It shows that binding, so the menu always says what the keys do, and it is enabled while some node on the focus path handles the action.</li>
+  <li><strong>The standard menus.</strong> <code>NativeMenuBar.App</code> has About, Services, Hide and Quit on macOS (Exit elsewhere). <code>NativeMenuBar.Edit</code> presses the keys text fields take, so Copy does whatever ⌘C does where focus is. <code>NativeMenuBar.Window</code> has Minimize, Zoom and Full Screen, and on macOS lists the app's windows.</li>
   <li><strong>One press, one action.</strong> On macOS a shortcut reaches both the menu and the window. The keymap decides, once: the menu stands aside when the window has the key press already.</li>
 </ul>
 
 <p>Other kinds of item, and state read as the menu opens:</p>
 
-<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="k">new</span> <span class="t">Menu</span>(<span class="s">"More"</span>,
-    <span class="t">MenuItem</span>.<span class="f">Press</span>(<span class="s">"Copy"</span>, <span class="s">"secondary-c"</span>),                    <span class="c">// presses ⌘C where focus is</span>
-    <span class="t">MenuItem</span>.<span class="f">Run</span>(<span class="s">"Show Window"</span>, showWindow),                  <span class="c">// runs a function</span>
-    <span class="t">MenuItem</span>.<span class="f">Run</span>(<span class="s">"Mark All Read"</span>, () =&gt; unread.<span class="m">Value</span> = <span class="n">0</span>)
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="k">new</span> <span class="t">NativeMenu</span>(<span class="s">"More"</span>,
+    <span class="t">NativeMenuItem</span>.<span class="f">Press</span>(<span class="s">"Copy"</span>, <span class="s">"secondary-c"</span>),              <span class="c">// presses ⌘C where focus is</span>
+    <span class="t">NativeMenuItem</span>.<span class="f">Run</span>(<span class="s">"Show Window"</span>, showWindow),            <span class="c">// runs a function</span>
+    <span class="t">NativeMenuItem</span>.<span class="f">Run</span>(<span class="s">"Mark All Read"</span>, () =&gt; unread.<span class="m">Value</span> = <span class="n">0</span>)
         .<span class="f">Enabled</span>(() =&gt; unread.<span class="m">Value</span> &gt; <span class="n">0</span>)                      <span class="c">// read as the menu opens</span>
         .<span class="f">Label</span>(() =&gt; <span class="s">$"Mark </span><span class="si">{</span>unread.<span class="m">Value</span><span class="si">}</span><span class="s"> Read"</span>),
-    <span class="t">MenuItem</span>.<span class="f">Standard</span>(<span class="t">MenuRole</span>.<span class="m">Quit</span>));                        <span class="c">// the OS's own</span></code></pre></div>
+    <span class="t">NativeMenuItem</span>.<span class="f">Standard</span>(<span class="t">MenuRole</span>.<span class="m">Quit</span>));                  <span class="c">// the OS's own</span></code></pre></div>
 
 <p>On Windows the shortcut is shown after the label and the keys still go through the keymap, so a shortcut set by hand with <code>.Shortcut(…)</code> should be bound there too. Linux shows no menu bar yet: an in-window one is among the components to come.</p>
 
@@ -130,13 +130,13 @@
 
 <p><code>Tray.Create</code> puts an icon in the menu bar's status area (macOS) or the taskbar's notification area, with a menu of the same items as a menu bar. Action items act on the <code>target</code> window.</p>
 
-<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="t">Tray</span>.<span class="f">Create</span>(icon, <span class="s">"Board"</span>, <span class="k">new</span> <span class="t">Menu</span>(<span class="s">"Board"</span>,
-    <span class="t">MenuItem</span>.<span class="f">Run</span>(<span class="s">"Show Board"</span>, show),
-    <span class="t">MenuItem</span>.<span class="f">For</span>(<span class="s">"New Card"</span>, <span class="k">new</span> <span class="t">NewCard</span>()),                  <span class="c">// dispatched in the target window</span>
-    <span class="t">MenuItem</span>.<span class="f">Run</span>(<span class="s">"Pause Sync"</span>, () =&gt; paused.<span class="m">Value</span> = !paused.<span class="f">Peek</span>())
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="t">Tray</span>.<span class="f">Create</span>(icon, <span class="s">"Board"</span>, <span class="k">new</span> <span class="t">NativeMenu</span>(<span class="s">"Board"</span>,
+    <span class="t">NativeMenuItem</span>.<span class="f">Run</span>(<span class="s">"Show Board"</span>, show),
+    <span class="t">NativeMenuItem</span>.<span class="f">For</span>(<span class="s">"New Card"</span>, <span class="k">new</span> <span class="t">NewCard</span>()),            <span class="c">// dispatched in the target window</span>
+    <span class="t">NativeMenuItem</span>.<span class="f">Run</span>(<span class="s">"Pause Sync"</span>, () =&gt; paused.<span class="m">Value</span> = !paused.<span class="f">Peek</span>())
         .<span class="f">Checked</span>(() =&gt; paused.<span class="m">Value</span>),                         <span class="c">// follows the signal</span>
-    <span class="t">MenuItem</span>.<span class="f">Separator</span>(),
-    <span class="t">MenuItem</span>.<span class="f">Standard</span>(<span class="t">MenuRole</span>.<span class="m">Quit</span>)), target: window);</code></pre></div>
+    <span class="t">NativeMenuItem</span>.<span class="f">Separator</span>(),
+    <span class="t">NativeMenuItem</span>.<span class="f">Standard</span>(<span class="t">MenuRole</span>.<span class="m">Quit</span>)), target: window);</code></pre></div>
 
 <p>A tray's menu opens without telling the app, so its items' <code>Enabled</code>, <code>Checked</code> and <code>Label</code> functions run as effects, updating the entry whenever a signal they read changes. <code>Tooltip</code> and <code>SetIcon</code> change the icon; disposing the tray takes it away.</p>
 

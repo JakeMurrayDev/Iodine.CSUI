@@ -17,12 +17,29 @@ namespace Iodine.Headless.CSUI;
 /// </summary>
 public sealed class Composite
 {
-    sealed class Entry(Node node, Func<bool>? disabled, bool focusableWhenDisabled, Func<bool>? active)
+    sealed class Entry(Composite group, Node node, Func<bool>? disabled, bool focusableWhenDisabled, Func<bool>? active)
     {
+        public readonly Composite Group = group;
         public readonly Node Node = node;
         public readonly Func<bool>? Disabled = disabled;
         public readonly bool FocusableWhenDisabled = focusableWhenDisabled;
         public readonly Func<bool>? Active = active;
+
+        // Its focus and its removal: methods, so an item costs these two delegates and no closures.
+        public void Focused(bool focused)
+        {
+            if (focused) Group._focused.Value = Node;
+        }
+
+        public void Removed()
+        {
+            var g = Group;
+            g._items.Remove(this);
+            g._entries.Remove(Node);
+            if (Active is not null) g._marked--;
+            if (g._stop == Node) g._stop = default;
+            g._version.Set(g._version.Peek() + 1);
+        }
     }
 
     readonly List<Entry> _items = new();
@@ -31,6 +48,7 @@ public sealed class Composite
     readonly Signal<Node> _focused = Signal<Node>(default);   // the item focused last
     readonly Signal<int> _version = Signal(0);                // items came or went
     Node _root, _stop;
+    Func<KeyDownEvent, bool>? _onKey;
     int _marked;   // items that can be marked active
 
     /// <summary>Make a group. Build it where its items are built, so it reads the <see cref="Primitives.Direction"/> there.</summary>
@@ -71,7 +89,7 @@ public sealed class Composite
     public Node Root(Node node)
     {
         _root = node;
-        node.OnKeyDown(OnKey);
+        node.OnKeyDown(_onKey ??= OnKey);
         return node;
     }
 
@@ -84,20 +102,13 @@ public sealed class Composite
     /// </summary>
     public Node Item(Node node, Func<bool>? disabled = null, bool focusableWhenDisabled = false, Func<bool>? active = null)
     {
-        var entry = new Entry(node, disabled, focusableWhenDisabled, active);
+        var entry = new Entry(this, node, disabled, focusableWhenDisabled, active);
         _items.Add(entry);
         _entries[node] = entry;
         if (active is not null) _marked++;
         node.TabStop(false);
-        node.OnFocus(focused => { if (focused) _focused.Value = node; });
-        OnCleanup(() =>
-        {
-            _items.Remove(entry);
-            _entries.Remove(node);
-            if (active is not null) _marked--;
-            if (_stop == node) _stop = default;
-            _version.Set(_version.Peek() + 1);
-        });
+        node.OnFocus(entry.Focused);
+        OnCleanup(entry.Removed);
         _version.Set(_version.Peek() + 1);
         return node;
     }
@@ -141,33 +152,45 @@ public sealed class Composite
         if (stop.IsAlive) stop.TabStop(true);
     }
 
-    bool OnKey(KeyDownEvent k)
+    internal bool OnKey(KeyDownEvent k)
     {
         if ((k.Modifiers & ~_allowedModifiers) != 0 || !_root.IsAlive) return false;
         bool home = k.Key == Key.Home, end = k.Key == Key.End;
         if ((home || end) && !HomeAndEnd) return false;
-        bool rtl = Direction == TextDirection.RightToLeft;
-        var hForward = rtl ? Key.Left : Key.Right;
-        var hBackward = rtl ? Key.Right : Key.Left;
-        bool forward = (Orientation != Iodine.CSUI.Orientation.Vertical && k.Key == hForward)
-            || (Orientation != Iodine.CSUI.Orientation.Horizontal && k.Key == Key.Down);
-        bool backward = (Orientation != Iodine.CSUI.Orientation.Vertical && k.Key == hBackward)
-            || (Orientation != Iodine.CSUI.Orientation.Horizontal && k.Key == Key.Up);
+        bool forward = IsForward(k.Key), backward = IsBackward(k.Key);
         if (!forward && !backward && !home && !end) return false;
         // An arrow pressed in something the group holds that isn't one of its items (a field, a dialog opened from an
         // item) isn't for the group: it goes on out, and the window may scroll with it. Tested once the key is one the
-        // group moves by, so the keys it never uses (Enter, Space, letters) pay nothing for it.
+        // group moves by, so the keys it never uses (Enter, Space, letters) pay nothing for it. One pressed on the root
+        // itself (a menu holding focus with nothing highlighted) enters at the first item, or the last going back.
         var focused = _root.FocusedInWindow();
         if (focused != _root && !_entries.ContainsKey(focused)) return false;
+        var from = focused == _root ? default : _focused.Peek().IsAlive ? _focused.Peek() : _stop;
+        return Move(from, forward, home, end);
+    }
 
+    internal bool IsForward(Key key) =>
+        (Orientation != Iodine.CSUI.Orientation.Vertical && key == (Direction == TextDirection.RightToLeft ? Key.Left : Key.Right))
+        || (Orientation != Iodine.CSUI.Orientation.Horizontal && key == Key.Down);
+
+    internal bool IsBackward(Key key) =>
+        (Orientation != Iodine.CSUI.Orientation.Vertical && key == (Direction == TextDirection.RightToLeft ? Key.Right : Key.Left))
+        || (Orientation != Iodine.CSUI.Orientation.Horizontal && key == Key.Up);
+
+    /// <summary>
+    /// Move focus from <paramref name="from"/> (default for none: entering at an end) one item on, or back, or to the
+    /// first (<paramref name="home"/>) or last (<paramref name="end"/>). Returns whether focus moved.
+    /// </summary>
+    internal bool Move(Node from, bool forward, bool home = false, bool end = false)
+    {
         Gather();
         int count = _order.Count;
-        var from = _focused.Peek().IsAlive ? _focused.Peek() : _stop;
-        int current = _order.IndexOf(from);
+        int current = from.IsAlive ? _order.IndexOf(from) : -1;
         int min = Step(-1, 1), max = Step(count, -1);
         if (min >= count) return false;   // nothing can take focus
         int next = home ? min
             : end ? max
+            : current < 0 ? (forward ? min : max)
             : forward ? (current >= max ? (Loop ? min : current) : Step(current, 1))
             : current <= min ? (Loop ? max : current) : Step(current, -1);
         if (next == current || next < 0 || next >= count) return false;
@@ -177,6 +200,25 @@ public sealed class Composite
         target.Focus();
         target.ScrollIntoView();
         return true;
+    }
+
+    /// <summary>The first item, or the last, that can take focus and isn't disabled; default for none.</summary>
+    internal Node Edge(bool last)
+    {
+        Gather();
+        for (int k = 0; k < _order.Count; k++)
+        {
+            var n = _order[last ? _order.Count - 1 - k : k];
+            if (n.CanFocus && _entries.TryGetValue(n, out var e) && (e.Disabled is not { } d || !d())) return n;
+        }
+        return default;
+    }
+
+    /// <summary>The items in tree order, hidden ones left out, gathered now.</summary>
+    internal List<Node> Ordered()
+    {
+        Gather();
+        return _order;
     }
 
     // The next index from `from` in direction `by` whose item can take focus; past an end when none does.

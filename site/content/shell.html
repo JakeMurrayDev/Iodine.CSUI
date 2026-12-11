@@ -4,13 +4,13 @@
 
 <h2>Menus</h2>
 
-<p>A <code>Menu</code> is a title and a list of items, and a window's <code>MenuBar</code> is a list of menus. On macOS the active window's bar is the one across the top of the screen; on Windows each window shows its own.</p>
+<p>A <code>NativeMenu</code> is a title and a list of items, and a window's <code>NativeMenuBar</code> is a list of menus. On macOS the active window's bar is the one across the top of the screen; on Windows each window shows its own. These are the system's menus; menus drawn in the window are the headless <code>Menu</code>, <code>ContextMenu</code> and <code>Menubar</code> (<a href="components.html">Components</a>).</p>
 
 <snippet name="menu-bar"/>
 
 <ul>
-  <li><strong>Items carry actions.</strong> <code>MenuItem.For(label, action)</code> dispatches a typed <a href="text-input.html">action</a> from the focused node, exactly as a key binding for it would. It shows that binding, so the menu always says what the keys do, and it is enabled while some node on the focus path handles the action.</li>
-  <li><strong>The standard menus.</strong> <code>MenuBar.App</code> has About, Services, Hide and Quit on macOS (Exit elsewhere). <code>MenuBar.Edit</code> presses the keys text fields take, so Copy does whatever ⌘C does where focus is. <code>MenuBar.Window</code> has Minimize, Zoom and Full Screen, and on macOS lists the app's windows.</li>
+  <li><strong>Items carry actions.</strong> <code>NativeMenuItem.For(label, action)</code> dispatches a typed <a href="text-input.html">action</a> from the focused node, exactly as a key binding for it would. It shows that binding, so the menu always says what the keys do, and it is enabled while some node on the focus path handles the action.</li>
+  <li><strong>The standard menus.</strong> <code>NativeMenuBar.App</code> has About, Services, Hide and Quit on macOS (Exit elsewhere). <code>NativeMenuBar.Edit</code> presses the keys text fields take, so Copy does whatever ⌘C does where focus is. <code>NativeMenuBar.Window</code> has Minimize, Zoom and Full Screen, and on macOS lists the app's windows.</li>
   <li><strong>One press, one action.</strong> On macOS a shortcut reaches both the menu and the window. The keymap decides, once: the menu stands aside when the window has the key press already.</li>
 </ul>
 

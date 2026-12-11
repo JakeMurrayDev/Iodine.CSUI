@@ -26,7 +26,9 @@ internal static unsafe partial class AccessKit
         RoleAlert = 44, RoleAlertDialog = 45, RoleDialog = 66, RoleGroup = 78, RoleHeading = 80, RoleProgressIndicator = 101, RoleRegion = 103,
         RoleScrollView = 108, RoleSlider = 113, RoleSplitter = 115, RoleStatus = 116, RoleTab = 120, RoleTabList = 121,
         RoleTabPanel = 122, RoleToolbar = 127, RoleTooltip = 128, RoleWindow = 133,
-        RoleMeter = 97, RoleRadioGroup = 102, RoleSpinButton = 114;
+        RoleMeter = 97, RoleRadioGroup = 102, RoleSpinButton = 114,
+        RoleMenuBar = 93, RoleMenuItemCheckBox = 94, RoleMenuItemRadio = 95, RoleNavigation = 98;
+    public const byte AriaCurrentPage = 2;
     public const byte OrientationHorizontal = 0, OrientationVertical = 1;
 
     public const byte ActionClick = 0, ActionFocus = 1, ActionCollapse = 3, ActionExpand = 4, ActionDecrement = 6,
@@ -59,6 +61,8 @@ internal static unsafe partial class AccessKit
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_max_numeric_value")] public static partial void NodeSetMaxNumericValue(IntPtr node, double value);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_level")] public static partial void NodeSetLevel(IntPtr node, nuint value);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_live")] public static partial void NodeSetLive(IntPtr node, byte value);
+    [LibraryImport(Lib, EntryPoint = "accesskit_node_set_has_popup")] public static partial void NodeSetHasPopup(IntPtr node, byte value);
+    [LibraryImport(Lib, EntryPoint = "accesskit_node_set_aria_current")] public static partial void NodeSetAriaCurrent(IntPtr node, byte value);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_orientation")] public static partial void NodeSetOrientation(IntPtr node, byte value);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_free")] public static partial void NodeFree(IntPtr node);
 
@@ -228,6 +232,9 @@ internal readonly unsafe struct AccessKitNode
     }
     public void Level(int level) => AccessKit.NodeSetLevel(Handle, (nuint)level);
     public void Live(byte live) => AccessKit.NodeSetLive(Handle, live);
+    /// <summary>The kind of popup it opens, numbered as AccessKit's has_popup (menu 0, listbox 1, tree 2, grid 3, dialog 4).</summary>
+    public void HasPopup(byte kind) => AccessKit.NodeSetHasPopup(Handle, kind);
+    public void AriaCurrent(byte current) => AccessKit.NodeSetAriaCurrent(Handle, current);
     public void Orientation(byte orientation) => AccessKit.NodeSetOrientation(Handle, orientation);
 }
 

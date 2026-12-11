@@ -22,6 +22,31 @@ public enum Role : byte
     RadioGroup,
     /// <summary>A number typed or stepped up and down.</summary>
     SpinButton,
+    /// <summary>A bar of menus, each opened from its own item: an app's File, Edit and View.</summary>
+    MenuBar,
+    /// <summary>A menu item that is checked or not.</summary>
+    MenuItemCheckBox,
+    /// <summary>A menu item that is one of several of which one is chosen.</summary>
+    MenuItemRadio,
+    /// <summary>Links that move around the app or site: a landmark a screen reader can jump to.</summary>
+    Navigation,
+}
+
+/// <summary>What a node opens, for assistive technology to say so before it is pressed.</summary>
+public enum AccessPopup : byte
+{
+    /// <summary>Nothing.</summary>
+    None,
+    /// <summary>A menu.</summary>
+    Menu,
+    /// <summary>A list to choose from.</summary>
+    ListBox,
+    /// <summary>A tree.</summary>
+    Tree,
+    /// <summary>A grid.</summary>
+    Grid,
+    /// <summary>A dialog.</summary>
+    Dialog,
 }
 
 /// <summary>States an assistive technology reports with a node.</summary>
@@ -73,6 +98,8 @@ internal sealed class AccessInfo
     public bool Hidden;
     public bool Modal;
     public sbyte Orientation = -1;  // -1 not said, 0 horizontal, 1 vertical
+    public AccessPopup Popup;
+    public bool Current;            // the page or item now shown, of those a navigation links to
     public List<(AccessAction Action, Action<string?> Run)>? Handlers;
 }
 
@@ -270,6 +297,51 @@ public static partial class NodeExtensions
     }
 
     /// <summary>
+    /// The text inside the node, as a screen reader would name a button by it: its text, and the label of anything
+    /// labelled in place of text, joined by spaces, hidden parts left out. Makes a string each time it is asked.
+    /// </summary>
+    public static string TextContent(this Node node)
+    {
+        var store = node.Store;
+        var sb = new StringBuilder();
+        Gather(store, store.Check(node), sb);
+        return sb.ToString().Trim();
+
+        static void Gather(UiStore store, int n, StringBuilder sb)
+        {
+            var tree = store.Tree;
+            for (int c = tree.FirstChild(n); c != 0; c = tree.NextSibling(c))
+            {
+                if (tree.StyleOf(c).Hidden) continue;
+                var info = store.AccessOf(c);
+                if (info is { Hidden: true }) continue;
+                if (info is { Label: { } label }) { Space(sb); sb.Append(label); }
+                else if ((store.Ui[c].Flags & UiFlags.Text) != 0) { Space(sb); sb.Append(store.TextChars(c)); }
+                else if ((store.Ui[c].Flags & UiFlags.Editor) == 0) Gather(store, c, sb);
+            }
+        }
+
+        static void Space(StringBuilder sb)
+        {
+            if (sb.Length > 0 && sb[^1] != ' ') sb.Append(' ');
+        }
+    }
+
+    /// <summary>Tell assistive technology what pressing the node opens: a menu, a list, a dialog.</summary>
+    public static Node HasPopup(this Node node, AccessPopup popup)
+    {
+        node.Store.AccessRef(node).Popup = popup;
+        return node;
+    }
+
+    /// <summary>
+    /// Whether the node is the current one of its set: the link to the page shown now, in a navigation. Assistive
+    /// technology says so as it reads the link.
+    /// </summary>
+    public static Node Current(this Node node, Func<bool> isCurrent) =>
+        node.Bind(isCurrent, static (n, v) => n.Store.AccessRef(n).Current = v);
+
+    /// <summary>
     /// Checked, unchecked, or mixed (null); for check boxes, switches, radio buttons, toggles and checkable menu items.
     /// The node's <see cref="NodeStates.Checked"/> and <see cref="NodeStates.Indeterminate"/> states follow, for its styles.
     /// </summary>
@@ -373,6 +445,10 @@ public sealed class AccessNode
     public AccessStates States { get; internal set; }
     /// <summary>A heading's level, else 0.</summary>
     public int Level { get; internal set; }
+    /// <summary>What pressing it opens, if it says.</summary>
+    public AccessPopup Popup { get; internal set; }
+    /// <summary>Whether it is the current one of its set (the link to the page shown).</summary>
+    public bool Current { get; internal set; }
     public AccessRange? Range { get; internal set; }
     public LiveRegion Live { get; internal set; }
     /// <summary>Where it is in the window, in logical px.</summary>
@@ -407,7 +483,7 @@ public sealed class AccessNode
     {
         if (Node != other.Node || Role != other.Role || Name != other.Name || Description != other.Description || Value != other.Value
             || Placeholder != other.Placeholder || States != other.States || Level != other.Level || Range != other.Range
-            || Live != other.Live || Bounds != other.Bounds || Children.Count != other.Children.Count) return false;
+            || Popup != other.Popup || Current != other.Current || Live != other.Live || Bounds != other.Bounds || Children.Count != other.Children.Count) return false;
         for (int i = 0; i < Children.Count; i++)
             if (Children[i].Node != other.Children[i].Node) return false;
         return true;
@@ -426,6 +502,8 @@ public sealed class AccessNode
         sb.Append(RoleName(Role));
         if (Name.Length > 0) sb.Append(" \"").Append(Name).Append('"');
         if (Level > 0) sb.Append(" level ").Append(Level);
+        if (Popup != AccessPopup.None) sb.Append(" haspopup=").Append(Popup.ToString().ToLowerInvariant());
+        if (Current) sb.Append(" current");
         if (Value != null) sb.Append(" value=\"").Append(Value).Append('"');
         if (Placeholder != null) sb.Append(" placeholder=\"").Append(Placeholder).Append('"');
         if (Range is { } r) sb.Append(" range=").Append(r.Value).Append(" (").Append(r.Min).Append("..").Append(r.Max).Append(')');
@@ -441,6 +519,8 @@ public sealed class AccessNode
         Role.CheckBox => "checkbox",
         Role.RadioButton => "radio",
         Role.MenuItem => "menuitem",
+        Role.MenuItemCheckBox => "menuitemcheckbox",
+        Role.MenuItemRadio => "menuitemradio",
         Role.TextField => "textbox",
         Role.TextArea => "textbox multiline",
         Role.ListItem => "listitem",
@@ -635,7 +715,8 @@ public sealed partial class SignalWindow
 
     /// <summary>Roles whose children are part of them, not nodes of their own (a button's label, a field's text).</summary>
     internal static bool Leaf(Role role) => role is CSUI.Role.Button or CSUI.Role.CheckBox or CSUI.Role.Switch or CSUI.Role.RadioButton
-        or CSUI.Role.Tab or CSUI.Role.MenuItem or CSUI.Role.Image or CSUI.Role.ProgressBar or CSUI.Role.Meter or CSUI.Role.Slider
+        or CSUI.Role.Tab or CSUI.Role.MenuItem or CSUI.Role.MenuItemCheckBox or CSUI.Role.MenuItemRadio or CSUI.Role.Image
+        or CSUI.Role.ProgressBar or CSUI.Role.Meter or CSUI.Role.Slider
         or CSUI.Role.SpinButton or CSUI.Role.Separator or CSUI.Role.TextField or CSUI.Role.TextArea or CSUI.Role.Label or CSUI.Role.Link;
 
     /// <summary>
@@ -644,7 +725,8 @@ public sealed partial class SignalWindow
     /// keep as children what has a role of its own, such as a button or a field.
     /// </summary>
     internal static bool NamedByContent(Role role) => role is CSUI.Role.Button or CSUI.Role.Link or CSUI.Role.CheckBox or CSUI.Role.Switch
-        or CSUI.Role.RadioButton or CSUI.Role.Tab or CSUI.Role.MenuItem or CSUI.Role.Heading or CSUI.Role.Cell
+        or CSUI.Role.RadioButton or CSUI.Role.Tab or CSUI.Role.MenuItem or CSUI.Role.MenuItemCheckBox or CSUI.Role.MenuItemRadio
+        or CSUI.Role.Heading or CSUI.Role.Cell
         or CSUI.Role.ColumnHeader or CSUI.Role.Tooltip or CSUI.Role.ListItem;
 
     /// <summary>
@@ -728,6 +810,8 @@ internal sealed class AccessRecords(UiStore store, Node root)
         public int HeardAt;         // the update that last read its live text
         public AccessStates States;
         public int Level;
+        public AccessPopup Popup;
+        public bool Current;
         public int Kids, KidCount;  // its children, a span of Kids; a free record's Kids is the next free one
         public string Name;
         public string? Value, Placeholder, Description;
@@ -1269,6 +1353,8 @@ internal sealed class AccessRecords(UiStore store, Node root)
         }
         string name = "";
         int level = 0;
+        var popup = AccessPopup.None;
+        bool current = false;
         AccessRange? range = null;
         var live = LiveRegion.Off;
         if (info != null)
@@ -1297,6 +1383,8 @@ internal sealed class AccessRecords(UiStore store, Node root)
                 if (text.Length > 0) description = text;
             }
             level = info.Level;
+            popup = info.Popup;
+            current = info.Current;
             range = info.Range;
             live = info.Live;
             if (info.Value != null) value = info.Value;
@@ -1311,7 +1399,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
         if (r.Changed != Pass && (r.Role != role || !string.Equals(r.Name, name) || !string.Equals(r.Value, value)
             || !string.Equals(r.Placeholder, placeholder) || !string.Equals(r.Description, description)
             || ((r.States ^ states) & ~AccessStates.Focused) != 0 || r.Level != level || r.Range != range || r.Live != live
-            || r.Bounds != bounds))
+            || r.Popup != popup || r.Current != current || r.Bounds != bounds))
             Change(ref r);
         r.Role = role;
         r.Name = name;
@@ -1320,6 +1408,8 @@ internal sealed class AccessRecords(UiStore store, Node root)
         r.Description = description;
         r.States = states;
         r.Level = level;
+        r.Popup = popup;
+        r.Current = current;
         r.Range = range;
         r.Live = live;
         r.Bounds = bounds;
@@ -1487,7 +1577,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
             var n = new AccessNode(r.Node, r.Role, parent, r.KidCount)
             {
                 Name = r.Name, Description = r.Description, Value = r.Value, Placeholder = r.Placeholder, States = r.States,
-                Level = r.Level, Range = r.Range, Live = r.Live, Bounds = r.Bounds,
+                Level = r.Level, Popup = r.Popup, Current = r.Current, Range = r.Range, Live = r.Live, Bounds = r.Bounds,
             };
             if (rec == FocusRecord) focus = n;
             for (int k = r.Kids, end = r.Kids + r.KidCount; k < end; k++) n.Add(Make(KidRecord(k), n));

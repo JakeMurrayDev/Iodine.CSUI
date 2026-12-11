@@ -3,11 +3,11 @@ using System.Runtime.InteropServices;
 
 namespace Iodine.CSUI;
 
-/// <summary>Puts a window's <see cref="MenuBar"/> in the OS's menus: AppKit's on macOS, Win32's on Windows.</summary>
+/// <summary>Puts a window's <see cref="NativeMenuBar"/> in the OS's menus: AppKit's on macOS, Win32's on Windows.</summary>
 internal static class NativeMenus
 {
     /// <summary>The window's bar changed (or was set to null).</summary>
-    public static void Set(SignalWindow window, MenuBar? bar)
+    public static void Set(SignalWindow window, NativeMenuBar? bar)
     {
         if (window.Host is not PlatformWindow platform) return;
         if (OperatingSystem.IsMacOS()) MacMenus.Set(window, platform, bar);
@@ -39,7 +39,7 @@ internal static unsafe class MacMenus
     static IntPtr s_target;
     static IntPtr s_main;
     static SignalWindow? s_window;
-    static readonly List<MenuItem> s_items = new();          // tag - 1 → item
+    static readonly List<NativeMenuItem> s_items = new();    // tag - 1 → item
     static readonly List<Keystroke?> s_equivalents = new();  // tag - 1 → the key equivalent it was given
 
     const nint ShiftMask = 1 << 17, ControlMask = 1 << 18, OptionMask = 1 << 19, CommandMask = 1 << 20;
@@ -53,7 +53,7 @@ internal static unsafe class MacMenus
     /// <summary>The NSMenu shown, for the shell's checks.</summary>
     internal static IntPtr MainMenu => s_main;
 
-    public static void Set(SignalWindow window, PlatformWindow platform, MenuBar? bar)
+    public static void Set(SignalWindow window, PlatformWindow platform, NativeMenuBar? bar)
     {
         if (bar == null)
         {
@@ -69,7 +69,7 @@ internal static unsafe class MacMenus
         if (s_window == window) s_window = null;
     }
 
-    public static void Show(SignalWindow window, PlatformWindow platform, MenuBar bar)
+    public static void Show(SignalWindow window, PlatformWindow platform, NativeMenuBar bar)
     {
         EnsureTarget();
         var pool = ObjC.PoolPush();
@@ -96,14 +96,14 @@ internal static unsafe class MacMenus
     }
 
     /// <summary>An NSMenu for <paramref name="menu"/> (owned by the caller), or 0 if nothing in it is for this platform.</summary>
-    static IntPtr Build(Menu menu, Keymap keymap, ref IntPtr windowsMenu, ref IntPtr servicesMenu)
+    static IntPtr Build(NativeMenu menu, Keymap keymap, ref IntPtr windowsMenu, ref IntPtr servicesMenu)
     {
         var ns = NewMenu(menu.Title);
         bool any = false, lastSeparator = true;
         foreach (var item in menu.Items)
         {
             if (!item.OnThisPlatform) continue;
-            if (item.Kind == MenuItem.ItemKind.Separator)
+            if (item.Kind == NativeMenuItem.ItemKind.Separator)
             {
                 if (lastSeparator) continue;   // none first, none twice
                 ObjC.Send(ns, Sel("addItem:"), ObjC.Send(ObjC.Class("NSMenuItem"), Sel("separatorItem")));
@@ -112,13 +112,13 @@ internal static unsafe class MacMenus
             }
             any = true;
             lastSeparator = false;
-            if (item.Kind == MenuItem.ItemKind.Submenu)
+            if (item.Kind == NativeMenuItem.ItemKind.Submenu)
             {
                 var sub = Build(item.Submenu!, keymap, ref windowsMenu, ref servicesMenu);
                 if (sub != 0) AddSubmenuItem(ns, item.Text, sub);
                 continue;
             }
-            if (item.Kind == MenuItem.ItemKind.Role)
+            if (item.Kind == NativeMenuItem.ItemKind.Role)
             {
                 if (item.Role == MenuRole.Services)
                 {
@@ -158,7 +158,7 @@ internal static unsafe class MacMenus
         ObjC.Release(empty);
     }
 
-    static void AddItem(IntPtr menu, MenuItem item, IntPtr action, Keymap keymap, IntPtr target, int tag)
+    static void AddItem(IntPtr menu, NativeMenuItem item, IntPtr action, Keymap keymap, IntPtr target, int tag)
     {
         Keystroke? equivalent = item.ShortcutIn(keymap) is [var only] ? only : null;   // a sequence can't be one
         var (key, mask) = equivalent is { } k && Equivalent(k) is { } e ? e : ("", 0);
@@ -308,7 +308,7 @@ internal static unsafe partial class WinMenus
         public readonly PlatformWindow Platform = platform;
         public IntPtr Menu = hmenu;
         public IntPtr PreviousProc;
-        public readonly List<MenuItem> Items = new();                       // id - FirstId → item
+        public readonly List<NativeMenuItem> Items = new();                 // id - FirstId → item
         public readonly Dictionary<IntPtr, List<int>> Popups = new();       // each popup's item ids
     }
 
@@ -317,7 +317,7 @@ internal static unsafe partial class WinMenus
     /// <summary>The window's menu bar handle, for the shell's checks.</summary>
     internal static IntPtr MenuOf(PlatformWindow platform) => s_bars.TryGetValue(platform.Hwnd, out var b) ? b.Menu : 0;
 
-    public static void Set(SignalWindow window, PlatformWindow platform, MenuBar? model)
+    public static void Set(SignalWindow window, PlatformWindow platform, NativeMenuBar? model)
     {
         var hwnd = platform.Hwnd;
         if (hwnd == 0) return;
@@ -351,7 +351,7 @@ internal static unsafe partial class WinMenus
         DrawMenuBar(hwnd);
     }
 
-    static IntPtr Build(Bar bar, Menu menu, Keymap keymap)
+    static IntPtr Build(Bar bar, NativeMenu menu, Keymap keymap)
     {
         var popup = CreatePopupMenu();
         var ids = new List<int>();
@@ -359,7 +359,7 @@ internal static unsafe partial class WinMenus
         foreach (var item in menu.Items)
         {
             if (!item.OnThisPlatform) continue;
-            if (item.Kind == MenuItem.ItemKind.Separator)
+            if (item.Kind == NativeMenuItem.ItemKind.Separator)
             {
                 if (!lastSeparator) AppendMenuW(popup, MF_SEPARATOR, 0, null);
                 lastSeparator = true;
@@ -367,7 +367,7 @@ internal static unsafe partial class WinMenus
             }
             any = true;
             lastSeparator = false;
-            if (item.Kind == MenuItem.ItemKind.Submenu)
+            if (item.Kind == NativeMenuItem.ItemKind.Submenu)
             {
                 var sub = Build(bar, item.Submenu!, keymap);
                 if (sub != 0) AppendMenuW(popup, MF_POPUP | MF_STRING, (nuint)sub, item.Text);
@@ -408,7 +408,7 @@ internal static unsafe partial class WinMenus
                     int index = (int)(wParam & 0xFFFF) - FirstId;
                     if (index < 0 || index >= bar.Items.Count) break;
                     var chosen = bar.Items[index];
-                    if (chosen.Kind == MenuItem.ItemKind.Role) DoRole(bar, chosen.Role);
+                    if (chosen.Kind == NativeMenuItem.ItemKind.Role) DoRole(bar, chosen.Role);
                     else chosen.Invoke(bar.Window);
                     return 0;
                 case WM_NCDESTROY:

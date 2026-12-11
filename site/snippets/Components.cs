@@ -493,6 +493,93 @@ static class Primitives_
         #endregion
     }
 
+    static void Cut() { }
+    static void Copy() { }
+    static void Paste() { }
+    static void NewCard() { }
+    static void OpenFile(string name) { }
+
+    // A menu's item: highlighted under the pointer or the arrow keys.
+    static Node Row(string text) => Div().Px(8).Py(4).Rounded(4).Child(Text(text))
+        .When(NodeStates.Highlighted, s => s.Bg(t => t.Accent).TextColor(t => t.TextOnAccent));
+
+    static Node Surface(Node popup) => popup.W(200).P(4).FlexCol().Rounded(8).Border(1)
+        .BorderColor(t => t.Border).Bg(t => t.Surface);
+
+    static Node UseMenu(Signal<bool> clipboardEmpty)
+    {
+        #region menu
+        var menu = new Menu();
+        var wrap = Signal(false);
+        return Div().Children(
+            menu.Trigger(Div().P(6).Rounded(4).Child(Text("Edit"))),
+            menu.Portal(() => menu.Positioner(Div(), new() { SideOffset = 4 }).Child(
+                menu.Popup(Surface(Div()).Children(
+                    menu.Item(Row("Cut"), _ => Cut()),
+                    menu.Item(Row("Copy"), _ => Copy()),
+                    menu.Item(Row("Paste"), _ => Paste(), disabled: () => clipboardEmpty.Value),
+                    menu.Separator(Div().H(1).Bg(t => t.Border)),
+                    menu.CheckboxItem(Row("Word wrap"), wrap))))));    // stays open as it turns over
+        #endregion
+    }
+
+    static Node UseSubmenu()
+    {
+        #region submenu
+        var file = new Menu();
+        var recent = new Menu { Parent = file };       // its trigger is an item of File
+        return Div().Children(
+            file.Trigger(Div().P(6).Rounded(4).Child(Text("File"))),
+            file.Portal(() => file.Positioner(Div()).Child(file.Popup(Surface(Div()).Children(
+                file.Item(Row("New"), _ => NewCard()),
+                recent.Trigger(Row("Open Recent")),     // hover, Right, Enter or Space opens it
+                recent.Portal(() => recent.Positioner(Div()).Child(
+                    recent.Popup(Surface(Div()).Children(
+                        recent.Item(Row("Notes.txt"), _ => OpenFile("Notes.txt")),
+                        recent.Item(Row("Plan.md"), _ => OpenFile("Plan.md")))))))))));
+        #endregion
+    }
+
+    static Node UseRadioItems(Menu menu, Signal<int> zoom)
+    {
+        #region radio-items
+        var sizes = menu.RadioGroup(zoom);                          // one chosen, as zoom says
+        Node Size(int percent) => sizes.Item(Div().FlexRow().Gap(6).Children(
+            menu.Indicator(Div().W(12), () => sizes.IsChosen(percent), () => Text("•")),
+            Text($"{percent}%")), percent);
+        return menu.Group(sizes.Root(Div().FlexCol().Children(Size(100), Size(150), Size(200))));
+        #endregion
+    }
+
+    static Node UseContextMenu()
+    {
+        #region context-menu
+        var actions = new ContextMenu();
+        return Div().Children(
+            actions.Trigger(Div().W(400).H(300).Label("Board")),   // right-click, long press, Shift+F10
+            actions.Portal(() => actions.Positioner(Div()).Child(
+                actions.Popup(Surface(Div()).Children(
+                    actions.Item(Row("New card"), _ => NewCard()),
+                    actions.Item(Row("Paste"), _ => Paste()))))));
+        #endregion
+    }
+
+    static Node UseMenubar()
+    {
+        #region menubar
+        var bar = new Menubar();
+        var file = new Menu { Bar = bar };
+        var edit = new Menu { Bar = bar };
+        Node Entries(Menu m, params string[] names) =>
+            m.Popup(Surface(Div()).Children([.. names.Select(n => m.Item(Row(n)))]));
+        return bar.Root(Div().FlexRow().Gap(2).Children(
+            file.Trigger(Div().Px(8).Py(4).Child(Text("File"))),
+            file.Portal(() => file.Positioner(Div()).Child(Entries(file, "New", "Open…"))),
+            edit.Trigger(Div().Px(8).Py(4).Child(Text("Edit"))),
+            edit.Portal(() => edit.Positioner(Div()).Child(Entries(edit, "Undo", "Redo")))));
+        #endregion
+    }
+
     static void UseTypeahead(string[] fruit, Signal<int> highlighted)
     {
         #region typeahead

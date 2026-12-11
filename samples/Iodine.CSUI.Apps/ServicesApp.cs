@@ -52,22 +52,22 @@ public sealed class SignalsServicesApp : ISignalsPage
     public int CardCount => _columns.Sum(c => c.Peek().Count);
 
     /// <summary>The page's menus: its actions, with the shortcuts its keymap binds, and the platform's standard menus.</summary>
-    public MenuBar Menus(string appName) => new(
-        MenuBar.App(appName),
-        new Menu("File",
-            MenuItem.For("New Card", new NewCard()),
-            MenuItem.Separator(),
-            MenuItem.For("Export Board…", new ExportBoard())),
-        MenuBar.Edit(),
-        new Menu("View",
-            MenuItem.For("Switch Theme", new ToggleTheme()),
-            MenuItem.Separator(),
+    public NativeMenuBar Menus(string appName) => new(
+        NativeMenuBar.App(appName),
+        new NativeMenu("File",
+            NativeMenuItem.For("New Card", new NewCard()),
+            NativeMenuItem.Separator(),
+            NativeMenuItem.For("Export Board…", new ExportBoard())),
+        NativeMenuBar.Edit(),
+        new NativeMenu("View",
+            NativeMenuItem.For("Switch Theme", new ToggleTheme()),
+            NativeMenuItem.Separator(),
             ThemeItem("System Theme", ThemeMode.System),
             ThemeItem("Light Theme", ThemeMode.Light),
             ThemeItem("Dark Theme", ThemeMode.Dark)),
-        MenuBar.Window());
+        NativeMenuBar.Window());
 
-    static MenuItem ThemeItem(string label, ThemeMode mode) => MenuItem.For(label, new UseTheme(mode)).Checked(() => Themes.Mode == mode);
+    static NativeMenuItem ThemeItem(string label, ThemeMode mode) => NativeMenuItem.For(label, new UseTheme(mode)).Checked(() => Themes.Mode == mode);
     public Node ColumnNode(int c) => _columnNodes[c];
 
     void Add(int column, string? title = null)

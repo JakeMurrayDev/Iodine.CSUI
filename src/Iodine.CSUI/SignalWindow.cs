@@ -101,14 +101,14 @@ public sealed partial class SignalWindow : IDisposable
     /// <summary>The node with focus, or <c>default</c>.</summary>
     public Node Focused => _focused.IsAlive ? _focused : default;
 
-    MenuBar? _menuBar;
+    NativeMenuBar? _menuBar;
 
     /// <summary>
     /// The menus of this window: across the top of the screen on macOS while the window is active (or until another
     /// window with menus is), at the top of the window on Windows. Items act on this window. Null for none; on Linux,
     /// and on hosts that are not an OS window, the bar is kept but not shown.
     /// </summary>
-    public MenuBar? MenuBar
+    public NativeMenuBar? MenuBar
     {
         get => _menuBar;
         set

@@ -191,11 +191,14 @@ public sealed partial class SignalWindow
             if ((s & AccessStates.Invalid) != 0) node.Invalid();
             if ((s & AccessStates.Mixed) != 0) node.Toggled(AccessKit.ToggledMixed);
             else if ((s & AccessStates.Checked) != 0) node.Toggled(AccessKit.ToggledTrue);
-            else if (n.Role is Role.CheckBox or Role.Switch or Role.RadioButton) node.Toggled(AccessKit.ToggledFalse);
+            else if (n.Role is Role.CheckBox or Role.Switch or Role.RadioButton or Role.MenuItemCheckBox or Role.MenuItemRadio)
+                node.Toggled(AccessKit.ToggledFalse);
             if ((s & AccessStates.Expanded) != 0) node.Expanded(true);
             else if ((s & AccessStates.Collapsed) != 0) node.Expanded(false);
             if ((s & AccessStates.Selected) != 0) node.Selected(true);
             if (n.Level > 0) node.Level(n.Level);
+            if (n.Popup != AccessPopup.None) node.HasPopup((byte)(n.Popup - 1));
+            if (n.Current) node.AriaCurrent(AccessKit.AriaCurrentPage);
             if (n.Range is { } r) node.Range(r.Value, r.Min, r.Max);
             if (n.Live != LiveRegion.Off) node.Live((byte)n.Live);
             if ((s & AccessStates.Horizontal) != 0) node.Orientation(AccessKit.OrientationHorizontal);
@@ -218,7 +221,8 @@ public sealed partial class SignalWindow
             }
             if ((states & AccessStates.Focusable) != 0) node.Action(AccessKit.ActionFocus);
             if (store.Clicks[id] != null || Has(AccessAction.Click)
-                || role is Role.Button or Role.Link or Role.CheckBox or Role.Switch or Role.RadioButton or Role.MenuItem or Role.Tab)
+                || role is Role.Button or Role.Link or Role.CheckBox or Role.Switch or Role.RadioButton or Role.MenuItem or Role.Tab
+                    or Role.MenuItemCheckBox or Role.MenuItemRadio)
                 node.Action(AccessKit.ActionClick);
             if (((role is Role.TextField or Role.TextArea) && (states & AccessStates.ReadOnly) == 0) || Has(AccessAction.SetValue))
                 node.Action(AccessKit.ActionSetValue);
@@ -269,6 +273,10 @@ public sealed partial class SignalWindow
             Role.Meter => AccessKit.RoleMeter,
             Role.RadioGroup => AccessKit.RoleRadioGroup,
             Role.SpinButton => AccessKit.RoleSpinButton,
+            Role.MenuBar => AccessKit.RoleMenuBar,
+            Role.MenuItemCheckBox => AccessKit.RoleMenuItemCheckBox,
+            Role.MenuItemRadio => AccessKit.RoleMenuItemRadio,
+            Role.Navigation => AccessKit.RoleNavigation,
             _ => AccessKit.RoleUnknown,
         };
     }

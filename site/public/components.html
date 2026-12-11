@@ -626,6 +626,82 @@ tabs.<span class="f">Panel</span>(root, <span class="s">"activity"</span>, () =&
         .<span class="f">Child</span>(<span class="f">app</span>()))));</code></pre></div>
 
 <p>A <code>DrawerProvider</code> above the app hears from the drawers built under it: whether one is open, how far (<code>Progress</code>), and whether it is being swiped. Its <code>Indent</code> part, the app, and <code>IndentBackground</code>, what shows round it, hold <code>Open</code>, and <code>Dragging</code> and <code>Instant</code> while a drawer is swiped, for the app to step back as the drawer opens.</p>
+
+<h2 id="menus">Menus<a class="anchor" href="#menus"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> menu = <span class="k">new</span> <span class="t">Menu</span>();
+<span class="k">var</span> wrap = <span class="f">Signal</span>(<span class="k">false</span>);
+<span class="k">return</span> <span class="f">Div</span>().<span class="f">Children</span>(
+    menu.<span class="f">Trigger</span>(<span class="f">Div</span>().<span class="f">P</span>(<span class="n">6</span>).<span class="f">Rounded</span>(<span class="n">4</span>).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Edit"</span>))),
+    menu.<span class="f">Portal</span>(() =&gt; menu.<span class="f">Positioner</span>(<span class="f">Div</span>(), <span class="k">new</span>() { <span class="m">SideOffset</span> = <span class="n">4</span> }).<span class="f">Child</span>(
+        menu.<span class="f">Popup</span>(<span class="f">Surface</span>(<span class="f">Div</span>()).<span class="f">Children</span>(
+            menu.<span class="f">Item</span>(<span class="f">Row</span>(<span class="s">"Cut"</span>), _ =&gt; <span class="f">Cut</span>()),
+            menu.<span class="f">Item</span>(<span class="f">Row</span>(<span class="s">"Copy"</span>), _ =&gt; <span class="f">Copy</span>()),
+            menu.<span class="f">Item</span>(<span class="f">Row</span>(<span class="s">"Paste"</span>), _ =&gt; <span class="f">Paste</span>(), disabled: () =&gt; clipboardEmpty.<span class="m">Value</span>),
+            menu.<span class="f">Separator</span>(<span class="f">Div</span>().<span class="f">H</span>(<span class="n">1</span>).<span class="f">Bg</span>(t =&gt; t.<span class="m">Border</span>)),
+            menu.<span class="f">CheckboxItem</span>(<span class="f">Row</span>(<span class="s">"Word wrap"</span>), wrap))))));    <span class="c">// stays open as it turns over</span></code></pre></div>
+
+<p>A menu is a list of actions opened from a button. Its parts are a popup's (<code>Trigger</code>, <code>Portal</code>, <code>Positioner</code>, <code>Popup</code>, <code>Arrow</code>, <code>Backdrop</code>) and its items: <code>Item</code>, <code>LinkItem</code>, <code>CheckboxItem</code>, radio items, <code>Group</code> with a <code>GroupLabel</code>, and <code>Separator</code>. The trigger is a button that says it opens a menu, expanded while the menu is open.</p>
+
+<ul>
+<li><b>The pointer.</b> The menu opens as the button goes down on the trigger. Held down, the pointer can go on to an item and choose it by letting go there, once it has been held for 200 ms (so a quick click leaves the menu open); let go outside the menu and its trigger, it closes. The item under the pointer is highlighted, and moving off the items lets the highlight go. A second press on the trigger closes it.</li>
+<li><b>The keyboard.</b> <kbd>Down</kbd> on the trigger opens it on its first item and <kbd>Up</kbd> on its last; <kbd>Enter</kbd> and <kbd>Space</kbd> on its first. The arrows move the highlight, reaching disabled items too, and wrap unless <code>Loop</code> is off; <kbd>Home</kbd> and <kbd>End</kbd> go to the ends. Typing jumps to the next item starting with what was typed within half a second; a space continues a word. <kbd>Enter</kbd> or <kbd>Space</kbd> chooses. The highlighted item holds focus, so a screen reader reads it as it moves.</li>
+<li><b>Choosing.</b> Choosing an item calls its handler and closes the menu and every menu it was opened from, focus going back to the trigger, unless the item is made with <code>closeOnClick: false</code>. A disabled item can be highlighted and does nothing. A <code>LinkItem</code> stays open by default, as the app moves on.</li>
+<li><b>Closing.</b> <kbd>Escape</kbd> closes it, and a press outside, with focus left where the press put it. <kbd>Tab</kbd> leaves it and closes it; <kbd>Shift</kbd>+<kbd>Tab</kbd> closes it and goes back to the trigger.</li>
+<li><b>Holding the window.</b> Opened by a press, a menu keeps the pointer from the rest of the window (<code>Modal</code>, on by default), so the views behind don't scroll and a press elsewhere only closes it; its trigger stays in reach. With <code>openOnHover</code> on its trigger it opens after the pointer rests there for 100 ms, holds nothing and leaves focus on the trigger, whose arrow keys then reach into it; a press within half a second keeps it open as pressed.</li>
+<li><b>States.</b> The highlighted item holds <code>Highlighted</code>, a checked item <code>Checked</code>, and the parts <code>Open</code>, <code>Starting</code>, <code>Ending</code> and <code>Instant</code> as a popup's do. <code>Highlighted</code>, <code>Open</code>, <code>Reason</code> and <code>Placement</code> read as signals.</li>
+</ul>
+
+<h2 id="submenus">Submenus<a class="anchor" href="#submenus"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> file = <span class="k">new</span> <span class="t">Menu</span>();
+<span class="k">var</span> recent = <span class="k">new</span> <span class="t">Menu</span> { <span class="m">Parent</span> = file };       <span class="c">// its trigger is an item of File</span>
+<span class="k">return</span> <span class="f">Div</span>().<span class="f">Children</span>(
+    file.<span class="f">Trigger</span>(<span class="f">Div</span>().<span class="f">P</span>(<span class="n">6</span>).<span class="f">Rounded</span>(<span class="n">4</span>).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"File"</span>))),
+    file.<span class="f">Portal</span>(() =&gt; file.<span class="f">Positioner</span>(<span class="f">Div</span>()).<span class="f">Child</span>(file.<span class="f">Popup</span>(<span class="f">Surface</span>(<span class="f">Div</span>()).<span class="f">Children</span>(
+        file.<span class="f">Item</span>(<span class="f">Row</span>(<span class="s">"New"</span>), _ =&gt; <span class="f">NewCard</span>()),
+        recent.<span class="f">Trigger</span>(<span class="f">Row</span>(<span class="s">"Open Recent"</span>)),     <span class="c">// hover, Right, Enter or Space opens it</span>
+        recent.<span class="f">Portal</span>(() =&gt; recent.<span class="f">Positioner</span>(<span class="f">Div</span>()).<span class="f">Child</span>(
+            recent.<span class="f">Popup</span>(<span class="f">Surface</span>(<span class="f">Div</span>()).<span class="f">Children</span>(
+                recent.<span class="f">Item</span>(<span class="f">Row</span>(<span class="s">"Notes.txt"</span>), _ =&gt; <span class="f">OpenFile</span>(<span class="s">"Notes.txt"</span>)),
+                recent.<span class="f">Item</span>(<span class="f">Row</span>(<span class="s">"Plan.md"</span>), _ =&gt; <span class="f">OpenFile</span>(<span class="s">"Plan.md"</span>)))))))))));</code></pre></div>
+
+<p>A menu made with <code>Parent</code> is a submenu: its trigger is an item of the parent menu, and it opens beside that item, at its start, flipping to the other side when there is no room. Resting on the item for 100 ms opens it without moving focus, and the pointer can cross the corner of the parent toward it without closing it. <kbd>Right</kbd> (<kbd>Left</kbd> in a right-to-left layout), <kbd>Enter</kbd> or <kbd>Space</kbd> open it on its first item; <kbd>Left</kbd> closes it and goes back to its item, which stays highlighted while it is open. <kbd>Escape</kbd> closes one level, or the parent too with <code>CloseParentOnEscape</code>. Moving onto another item of the parent closes it, and choosing an item in it closes them all.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> sizes = menu.<span class="f">RadioGroup</span>(zoom);                          <span class="c">// one chosen, as zoom says</span>
+<span class="t">Node</span> <span class="f">Size</span>(<span class="k">int</span> percent) =&gt; sizes.<span class="f">Item</span>(<span class="f">Div</span>().<span class="f">FlexRow</span>().<span class="f">Gap</span>(<span class="n">6</span>).<span class="f">Children</span>(
+    menu.<span class="f">Indicator</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">12</span>), () =&gt; sizes.<span class="f">IsChosen</span>(percent), () =&gt; <span class="f">Text</span>(<span class="s">"•"</span>)),
+    <span class="f">Text</span>(<span class="s">$"</span><span class="si">{</span>percent<span class="si">}</span><span class="s">%"</span>)), percent);
+<span class="k">return</span> menu.<span class="f">Group</span>(sizes.<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">FlexCol</span>().<span class="f">Children</span>(<span class="f">Size</span>(<span class="n">100</span>), <span class="f">Size</span>(<span class="n">150</span>), <span class="f">Size</span>(<span class="n">200</span>))));</code></pre></div>
+
+<p>A checkbox item turns its signal over and a radio item makes its value the group's; both stay open by default and ask their change handler first, which can refuse. A radio item asks even when it is chosen already. They read to assistive technology as checkable menu items. <code>Indicator</code> holds the check mark while it shows, with <code>Starting</code> and <code>Ending</code> for an animation.</p>
+
+<h2 id="context-menus">Context menus<a class="anchor" href="#context-menus"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> actions = <span class="k">new</span> <span class="t">ContextMenu</span>();
+<span class="k">return</span> <span class="f">Div</span>().<span class="f">Children</span>(
+    actions.<span class="f">Trigger</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">400</span>).<span class="f">H</span>(<span class="n">300</span>).<span class="f">Label</span>(<span class="s">"Board"</span>)),   <span class="c">// right-click, long press, Shift+F10</span>
+    actions.<span class="f">Portal</span>(() =&gt; actions.<span class="f">Positioner</span>(<span class="f">Div</span>()).<span class="f">Child</span>(
+        actions.<span class="f">Popup</span>(<span class="f">Surface</span>(<span class="f">Div</span>()).<span class="f">Children</span>(
+            actions.<span class="f">Item</span>(<span class="f">Row</span>(<span class="s">"New card"</span>), _ =&gt; <span class="f">NewCard</span>()),
+            actions.<span class="f">Item</span>(<span class="f">Row</span>(<span class="s">"Paste"</span>), _ =&gt; <span class="f">Paste</span>()))))));</code></pre></div>
+
+<p>A context menu opens where the secondary button is pressed over its area: as the button goes down on macOS and Linux, and as it comes up on Windows, as each system's own menus do (<code>ContextMenu.OpensOnRelease</code>). Opened as it goes down, the button held and let go over an item chooses it; held half a second or more and let go outside, it closes. A finger held still for half a second opens it too, and <kbd>Shift</kbd>+<kbd>F10</kbd> or the keyboard's menu key opens it under what holds focus, on its first item. It holds the window while open: <kbd>Tab</kbd> keeps to it, assistive technology finds only it, and the pointer reaches nothing else. Closing gives focus back to what held it. The area has no role of its own, so give its actions a visible control too.</p>
+
+<h2 id="menubars">Menubars<a class="anchor" href="#menubars"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> bar = <span class="k">new</span> <span class="t">Menubar</span>();
+<span class="k">var</span> file = <span class="k">new</span> <span class="t">Menu</span> { <span class="m">Bar</span> = bar };
+<span class="k">var</span> edit = <span class="k">new</span> <span class="t">Menu</span> { <span class="m">Bar</span> = bar };
+<span class="t">Node</span> <span class="f">Entries</span>(<span class="t">Menu</span> m, <span class="k">params</span> <span class="k">string</span>[] names) =&gt;
+    m.<span class="f">Popup</span>(<span class="f">Surface</span>(<span class="f">Div</span>()).<span class="f">Children</span>([.. names.<span class="f">Select</span>(n =&gt; m.<span class="f">Item</span>(<span class="f">Row</span>(n)))]));
+<span class="k">return</span> bar.<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">FlexRow</span>().<span class="f">Gap</span>(<span class="n">2</span>).<span class="f">Children</span>(
+    file.<span class="f">Trigger</span>(<span class="f">Div</span>().<span class="f">Px</span>(<span class="n">8</span>).<span class="f">Py</span>(<span class="n">4</span>).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"File"</span>))),
+    file.<span class="f">Portal</span>(() =&gt; file.<span class="f">Positioner</span>(<span class="f">Div</span>()).<span class="f">Child</span>(<span class="f">Entries</span>(file, <span class="s">"New"</span>, <span class="s">"Open…"</span>))),
+    edit.<span class="f">Trigger</span>(<span class="f">Div</span>().<span class="f">Px</span>(<span class="n">8</span>).<span class="f">Py</span>(<span class="n">4</span>).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Edit"</span>))),
+    edit.<span class="f">Portal</span>(() =&gt; edit.<span class="f">Positioner</span>(<span class="f">Div</span>()).<span class="f">Child</span>(<span class="f">Entries</span>(edit, <span class="s">"Undo"</span>, <span class="s">"Redo"</span>)))));</code></pre></div>
+
+<p>A menubar is one <kbd>Tab</kbd> stop holding the triggers of its menus, each made with <code>Bar</code> set to it. The arrows along the bar move between the triggers, and <kbd>Down</kbd> opens a menu on its first item (<kbd>Up</kbd> on its last). While one menu is open, the pointer moving onto another trigger opens that menu at once, and so do the arrows: the ones along the bar that a menu's items don't use go on to the next menu, wrapping round. A click on the open menu's trigger closes it. The bar's open menu keeps the pointer from the rest of the window, the bar still in reach (<code>Modal</code>).</p>
     </article>
     <nav class="pager" aria-label="Previous and next page">
       <a class="prev" href="services.html" rel="prev"><span class="pager-label">Previous</span><span class="pager-title">Services</span></a>
@@ -670,6 +746,10 @@ tabs.<span class="f">Panel</span>(root, <span class="s">"activity"</span>, () =&
       <li><a href="#dialogs">Dialogs</a></li>
       <li><a href="#alert-dialogs">Alert dialogs</a></li>
       <li><a href="#drawers">Drawers</a></li>
+      <li><a href="#menus">Menus</a></li>
+      <li><a href="#submenus">Submenus</a></li>
+      <li><a href="#context-menus">Context menus</a></li>
+      <li><a href="#menubars">Menubars</a></li>
       </ul>
     </nav>
   </aside>

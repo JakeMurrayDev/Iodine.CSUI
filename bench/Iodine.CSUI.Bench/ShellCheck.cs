@@ -119,16 +119,16 @@ static unsafe class ShellCheck
         int shown = 0;
         var paused = new Signal<bool>(false);
         var clicks = new Signal<int>(0);
-        var menu = new Menu("Tray",
-            MenuItem.Run("Show Board", () => shown++),
-            MenuItem.Press("New Card", "secondary-n"),
-            MenuItem.Separator(),
-            MenuItem.Run("Pause", () => paused.Value = !paused.Value).Checked(() => paused.Value),
-            MenuItem.Run("Resume", () => paused.Value = false).Enabled(() => paused.Value),
-            MenuItem.Run("Count", () => clicks.Value++).Label(() => $"Clicked {clicks.Value}×"),
-            MenuItem.Of(new Menu("More", MenuItem.Run("Inside", () => shown += 10))),
-            MenuItem.Separator(),
-            MenuItem.Standard(MenuRole.Quit, "Quit"));
+        var menu = new NativeMenu("Tray",
+            NativeMenuItem.Run("Show Board", () => shown++),
+            NativeMenuItem.Press("New Card", "secondary-n"),
+            NativeMenuItem.Separator(),
+            NativeMenuItem.Run("Pause", () => paused.Value = !paused.Value).Checked(() => paused.Value),
+            NativeMenuItem.Run("Resume", () => paused.Value = false).Enabled(() => paused.Value),
+            NativeMenuItem.Run("Count", () => clicks.Value++).Label(() => $"Clicked {clicks.Value}×"),
+            NativeMenuItem.Of(new NativeMenu("More", NativeMenuItem.Run("Inside", () => shown += 10))),
+            NativeMenuItem.Separator(),
+            NativeMenuItem.Standard(MenuRole.Quit, "Quit"));
         Tray tray;
         try { tray = Tray.Create(icon, "Iodine shell check", menu, page.Window); }
         catch (InvalidOperationException e)
