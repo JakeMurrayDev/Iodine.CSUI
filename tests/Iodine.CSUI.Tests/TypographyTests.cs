@@ -178,6 +178,50 @@ public class TypographyTests
     }
 
     [Fact]
+    public void Chinese_text_draws_each_character_from_a_face_that_can_draw_it()
+    {
+        // macOS 26 picks PingFang UI for Chinese, whose outlines HarfBuzz can't read: it drew nothing, then, asked
+        // for another face, the primary's missing-glyph box four times over. Four characters are four tiles.
+        var w = SignalWindow.Mount(Host, () => Div().SizeFull().Child(UI.Text("你好世界").TextSize(18)));
+        w.Draw();
+        Assert.Equal(4, w.Scene.SpriteCount);
+        var tiles = new HashSet<uint>();
+        for (int i = 0; i < 4; i++)
+        {
+            var s = w.Scene.SortedSprites[i];
+            Assert.InRange(s.Bounds.Height, 16, 50);   // device px at 2x: a character, not a hairline
+            tiles.Add(s.UvOrigin);
+        }
+        Assert.Equal(4, tiles.Count);
+        w.Dispose();
+    }
+
+    [Fact]
+    public void Marks_the_primary_font_lacks_come_from_a_face_that_has_them_or_draw_nothing()
+    {
+        // The fallback was asked about the cluster's first code point, the letter, which the primary has: the marks
+        // came back as the primary's missing-glyph boxes over it.
+        var glyphs = Shape("Z\u0324\u0354\u0367\u0311\u0313a", out _);
+        Assert.Equal(7, glyphs.Length);
+        Assert.All(glyphs, g => Assert.NotEqual(0, g.Id));
+        if (OperatingSystem.IsMacOS()) Assert.All(glyphs, g => Assert.NotEqual(ushort.MaxValue, g.Id));   // all drawn
+    }
+
+    [Fact]
+    public void A_missing_glyph_with_no_advance_is_kept_as_no_glyph()
+    {
+        // A mark no font has comes back from HarfBuzz as glyph 0 with no advance: no box is drawn over its letter.
+        using var cache = new WordCache();
+        Span<HB.GlyphInfo> infos = [new() { Codepoint = 36, Cluster = 0 }, new() { Codepoint = 0, Cluster = 1 }, new() { Codepoint = 0, Cluster = 2 }];
+        Span<HB.GlyphPosition> positions = [new() { XAdvance = 600 }, new() { XAdvance = 0 }, new() { XAdvance = 500 }];
+        int entry = cache.Add("a\u0300\u4E00", 0, 0, false, infos, positions);
+        var glyphs = cache.GlyphsOf(entry);
+        Assert.Equal(36, glyphs[0].Id);
+        Assert.Equal(ushort.MaxValue, glyphs[1].Id);   // a mark: nothing
+        Assert.Equal(0, glyphs[2].Id);                 // a letter with an advance: its box, so the gap shows why
+    }
+
+    [Fact]
     public void Right_to_left_paragraphs_have_an_odd_base_level_and_words_in_visual_order()
     {
         var glyphs = Shape("שלום עולם", out var p);

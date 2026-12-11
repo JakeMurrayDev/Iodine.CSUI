@@ -604,6 +604,39 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     }
 
     [Fact]
+    public void Lines_ending_on_a_pieces_side_stay_inside_it()
+    {
+        // Lines that run down to a piece's side, as a wave's do where a large path is cut into pieces, used to
+        // step a hair past it through rounding: the pixel left of the first column, before the buffer on the
+        // first row. Thousands of waves at fractional phases, filled in pieces of 256 px and of odd sizes.
+        var r = new Iodine.CSUI.Typography.GlyphRasterizer();
+        var rng = new Random(11);
+        var piece = new byte[256 * 256];
+        for (int n = 0; n < 3000; n++)
+        {
+            float phase = (float)rng.NextDouble() * 20, w = 300 + (float)rng.NextDouble() * 500, h = 60 + (float)rng.NextDouble() * 200;
+            int steps = 40 + rng.Next(160);
+            r.BeginPath();
+            r.PathMoveTo(0, h);
+            for (int i = 0; i <= steps; i++)
+            {
+                float t = i / (float)steps;
+                r.PathLineTo(t * w, h * (0.5f - 0.35f * MathF.Sin(t * 12 + phase) * MathF.Cos(t * 3 - phase * 0.5f)));
+            }
+            r.PathLineTo(w, h);
+            r.PathClose();
+            Assert.True(r.Finish());
+            int size = n % 3 == 0 ? 256 : 17 + rng.Next(200);
+            for (int py = 0; py < r.Height; py += size)
+            for (int px = 0; px < r.Width; px += size)
+            {
+                int pw = Math.Min(size, r.Width - px), ph = Math.Min(size, r.Height - py);
+                r.Fill(piece.AsSpan(0, pw * ph), r.Left + px, r.Top + py, pw, ph, evenOdd: false);
+            }
+        }
+    }
+
+    [Fact]
     public void A_full_atlas_is_emptied_and_windows_drawn_from_it_repaint() => Run(d =>
     {
         // A small atlas and a canvas whose path changes every frame: it fills, empties, fills again.

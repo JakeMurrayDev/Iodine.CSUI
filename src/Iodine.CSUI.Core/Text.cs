@@ -463,7 +463,8 @@ public sealed unsafe class TextSystem : IDisposable
         int slot = (int)(((ulong)font | (ulong)glyph << 8 | (ulong)(byte)variant << 24 | (ulong)(uint)key.SizeQ << 32) * 0x9E3779B97F4A7C15 >> 54);
         if (_recentKeys[slot] == key && _recentSet[slot]) return _recentTiles[slot];
         if (_tiles.TryGetValue(key, out var t)) { (_recentKeys[slot], _recentTiles[slot], _recentSet[slot]) = (key, t, true); return t; }
-        if (Subpixel != SubpixelOrder.None) t = LcdTile(inst, glyph, sizePx, variant);
+        if (!inst.Face.HasOutlines) t = SystemTile(inst, glyph, sizePx, variant);
+        else if (Subpixel != SubpixelOrder.None) t = LcdTile(inst, glyph, sizePx, variant);
         else if (!_raster.Collect(inst.Font, glyph, inst.Scale(sizePx), variant / (float)SubpixelVariants))
             t = default;
         else
@@ -474,6 +475,17 @@ public sealed unsafe class TextSystem : IDisposable
         }
         _tiles[key] = t;
         return t;
+    }
+
+    /// <summary>
+    /// A glyph of a face whose outlines HarfBuzz can't read (Apple's hvgl, as PingFang UI keeps its own), drawn by
+    /// the platform: grey coverage, in a sub-pixel atlas too.
+    /// </summary>
+    AtlasTile SystemTile(FontInstance inst, ushort glyph, float sizePx, int variant)
+    {
+        var px = Fonts.System.RasterizeGlyph(inst.Face, glyph, sizePx, inst.Weight, variant / (float)SubpixelVariants,
+            out int left, out int top, out int w, out int h);
+        return px == null ? default : AddMono(left, top, w, h, px);
     }
 
     // FreeType's default LCD filter: each subpixel's coverage spread over its neighbours, two each way, so a

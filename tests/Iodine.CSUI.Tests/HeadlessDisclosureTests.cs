@@ -311,6 +311,24 @@ public class HeadlessDisclosureTests
     }
 
     [Fact]
+    public void An_indicator_made_before_its_list_and_tabs_still_finds_the_selected_tab() => TestWindow.Run(() =>
+    {
+        // Nested as it reads, the indicator is made first: its arguments are built before the list is named, and here
+        // before the tabs. It found no list, read nothing that changes when one is named, and stayed hidden.
+        var tabs = new Tabs<string>("b");
+        Node ind = default;
+        using var w = new TestWindow(() => tabs.Root(Div().SizeFull().Child(
+            tabs.List(Div().FlexRow().Children(
+                ind = tabs.Indicator(Div().Bottom(0).H(2)),
+                tabs.Tab(Box(40).Label("A"), "a"),
+                tabs.Tab(Box(60).Label("B"), "b"))))));
+        Assert.Equal(new Bounds(40, 0, 60, 20), tabs.SelectedTabBounds);
+        Assert.Equal(60, ind.Layout.Width);
+        w.Click(w.Get(Role.Tab, "A"));
+        Assert.Equal(40, ind.Layout.Width);
+    });
+
+    [Fact]
     public void A_tab_list_is_one_Tab_stop_whose_arrows_move_focus_and_whose_Enter_Space_and_clicks_select() => TestWindow.Run(() =>
     {
         var tabs = new Tabs<string?>("a");

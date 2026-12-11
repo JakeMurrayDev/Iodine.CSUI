@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Iodine.CSUI.Playground</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Iodine.CSUI/Iodine.CSUI.csproj" />
+    <ProjectReference Include="../../src/Iodine.Headless.CSUI/Iodine.Headless.CSUI.csproj" />
+  </ItemGroup>
+
+  <!--
+    A macOS publish also makes "Iodine Playground.app" in the publish folder: the executable and its native libraries
+    under Contents/MacOS, with Info.plist, signed ad hoc. macOS shows notifications only from an app bundle.
+  -->
+  <Target Name="IodinePlaygroundBundle" AfterTargets="Publish" Condition="$(RuntimeIdentifier.StartsWith('osx'))">
+    <PropertyGroup>
+      <IodineBundle>$(PublishDir)Iodine Playground.app/</IodineBundle>
+    </PropertyGroup>
+    <ItemGroup>
+      <IodineBundleFiles Include="$(PublishDir)*" Exclude="$(PublishDir)*.pdb;$(PublishDir)*.dbg;$(PublishDir)*.dwarf" />
+    </ItemGroup>
+    <RemoveDir Directories="$(IodineBundle)" />
+    <Copy SourceFiles="@(IodineBundleFiles)" DestinationFolder="$(IodineBundle)Contents/MacOS" />
+    <Copy SourceFiles="Info.plist" DestinationFolder="$(IodineBundle)Contents" />
+    <Exec Command="codesign --force --deep --sign - &quot;$(IodineBundle)&quot;" Condition="$([MSBuild]::IsOSPlatform('OSX'))" />
+    <Message Importance="high" Text="App bundle: $(IodineBundle)" />
+  </Target>
+</Project>

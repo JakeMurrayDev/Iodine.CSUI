@@ -157,6 +157,7 @@ internal sealed partial class UiStore
         if ((ui.Flags & UiFlags.StateStyled) != 0) return _states[id];
         var ss = new StateStyles { Base = Tree.StyleOf(id), Theme = Themes.Provided.Value };
         // A bound background becomes part of the base, so a variant's background can win over it.
+        bool moved = (ui.Flags & (UiFlags.OwnBackground | UiFlags.OwnTextColor)) != 0;
         if ((ui.Flags & UiFlags.OwnBackground) != 0)
         {
             ss.Base.Background = _backgrounds[ui.Background];
@@ -173,6 +174,9 @@ internal sealed partial class UiStore
         if ((ui.Flags & UiFlags.Focused) != 0) ss.On |= NodeStates.Focused;
         _states[id] = ss;
         ui.Flags |= UiFlags.StateStyled;
+        // The node no longer holds those colours itself: work its style out again, or it draws without them until
+        // a state changes (a component state set to what it already is, as a slider's track starts, changes none).
+        if (moved) QueueState(id, ss);
         return ss;
     }
 

@@ -117,7 +117,11 @@ public sealed class Tabs<T>
         get
         {
             var tab = TabFor(Value.Value);
-            return tab.IsAlive && _list.IsAlive ? tab.BoundsIn(_list) : null;
+            if (tab.IsAlive && _list.IsAlive) return tab.BoundsIn(_list);
+            // Not made yet: an indicator nested in the list is made before the list is named, and maybe before its
+            // tabs. Naming the list or making a tab moves the version, so a binding reading this runs again then.
+            _ = _version.Value;
+            return null;
         }
     }
 
@@ -128,6 +132,7 @@ public sealed class Tabs<T>
     public Node List(Node node)
     {
         _list = node;
+        _version.Set(_version.Peek() + 1);
         node.Role(Role.TabList);
         if (Orientation == Iodine.CSUI.Orientation.Vertical) node.AccessOrientation(Iodine.CSUI.Orientation.Vertical);
         return _composite.Root(node);

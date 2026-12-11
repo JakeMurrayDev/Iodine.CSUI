@@ -49,6 +49,7 @@ internal static unsafe partial class HB
     [LibraryImport(Lib, EntryPoint = "hb_face_create")] public static partial IntPtr FaceCreate(IntPtr blob, uint index);
     [LibraryImport(Lib, EntryPoint = "hb_face_destroy")] public static partial void FaceDestroy(IntPtr face);
     [LibraryImport(Lib, EntryPoint = "hb_face_get_upem")] public static partial uint FaceGetUpem(IntPtr face);
+    [LibraryImport(Lib, EntryPoint = "hb_face_reference_table")] public static partial IntPtr FaceReferenceTable(IntPtr face, uint tag);
     [LibraryImport(Lib, EntryPoint = "hb_face_get_glyph_count")] public static partial uint FaceGetGlyphCount(IntPtr face);
     [LibraryImport(Lib, EntryPoint = "hb_font_create")] public static partial IntPtr FontCreate(IntPtr face);
     [LibraryImport(Lib, EntryPoint = "hb_font_destroy")] public static partial void FontDestroy(IntPtr font);

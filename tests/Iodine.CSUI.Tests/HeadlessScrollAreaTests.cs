@@ -41,6 +41,28 @@ public class HeadlessScrollAreaTests
     }
 
     [Fact]
+    public void Scrollbars_and_a_corner_made_before_the_view_still_follow_it() => TestWindow.Run(() =>
+    {
+        // Parts found each other through plain fields: a scrollbar made before the view read no view, and nothing it
+        // read changed when the view was named, so it never showed.
+        var area = new ScrollArea();
+        Node bar = default, thumb = default, corner = default;
+        using var w = new TestWindow(() => Div().SizeFull().Child(area.Root(Div().W(200).H(100).Children(
+            corner = area.Corner(Div().Absolute().Right(0).Bottom(0)),
+            bar = area.Scrollbar(Div().Absolute().Top(0).Right(0).Bottom(0).W(10).P(2)).Child(thumb = area.Thumb(Div().W(6))),
+            area.Scrollbar(Div().Absolute().Left(0).Right(0).Bottom(0).H(10).P(2), Orientation.Horizontal)
+                .Child(area.Thumb(Div().H(6), Orientation.Horizontal)),
+            area.Viewport(Div().SizeFull().OverflowScroll().Child(area.Content(Div().W(300).Children(
+                Enumerable.Range(0, 20).Select(i => Div().H(20).Child(Text($"Row {i}"))).ToArray()))))))));
+        w.Draw();
+        Assert.True(area.HasOverflowY);
+        Assert.False(bar.Style.Hidden);
+        Assert.Equal(24, thumb.Layout.Height, 2);
+        Assert.False(corner.Style.Hidden);
+        Assert.Equal(new Size(10, 10), area.CornerSize);
+    });
+
+    [Fact]
     public void The_thumb_is_sized_to_what_shows_and_follows_the_view() => TestWindow.Run(() =>
     {
         var (w, a) = Make(new ScrollArea());
