@@ -96,7 +96,7 @@
 
 <h2 id="collections-and-selection">Collections and selection<a class="anchor" href="#collections-and-selection"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
-<p>A collection keys your items: <code>ListCollection&lt;T, TKey&gt;</code> over a list, read as a signal, with each item's text (for typing to jump, and for its accessible name) and whether it is disabled. <code>TreeCollection&lt;T, TKey&gt;</code> flattens a tree by the keys expanded. A <code>SelectionModel&lt;TKey&gt;</code> holds the keys chosen. Keys rather than positions survive sorting, filtering and a virtual list's reuse of its rows.</p>
+<p>A collection keys your items: <code>ListCollection&lt;T, TKey&gt;</code> over a list, read as a signal, with each item's text (for typing to jump, and for its accessible name) and whether it is disabled. <code>TreeCollection&lt;T, TKey&gt;</code> flattens a tree by the keys expanded. <code>FilteredCollection&lt;TKey&gt;</code> narrows one to the items whose text matches a query, in order, its keys ready for a virtual list; <code>Matches(key)</code> says whether one item shows, for a row that hides when it doesn't. A <code>SelectionModel&lt;TKey&gt;</code> holds the keys chosen. Keys rather than positions survive sorting, filtering and a virtual list's reuse of its rows.</p>
 
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> chosen = <span class="k">new</span> <span class="t">SelectionModel</span>&lt;<span class="k">int</span>&gt;(<span class="t">SelectionMode</span>.<span class="m">Multiple</span>)
 {
@@ -139,11 +139,12 @@ chosen.<span class="f">Toggle</span>(<span class="n">4</span>, <span class="k">r
   <li><kbd>Space</kbd> and <kbd>Enter</kbd> choose; <kbd>Shift</kbd> extends; the platform's modifier adds; it and <kbd>A</kbd> selects all; <kbd>Escape</kbd> clears.</li>
   <li>With <code>OnAction</code>, <kbd>Enter</kbd> acts on the item, as does a double click where the platform does.</li>
   <li><code>UsesVirtualFocus</code> leaves focus in a field and moves a highlight, which the field names to assistive technology as its active descendant.</li>
+  <li>For a picker's options or a menu's items, <code>OnChoose</code> hears an item chosen (a press as the pointer comes up, <kbd>Enter</kbd>, <kbd>Space</kbd>, or assistive technology's press) in place of selecting it; a trigger that keeps focus passes its typing in with <code>HandleText</code>.</li>
 </ul>
 
 <h2 id="list-boxes-trees-and-tables">List boxes, trees and tables<a class="anchor" href="#list-boxes-trees-and-tables"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
-<p>The <a href="components.html">headless primitives</a> make the three common lists from the parts above.</p>
+<p>The <a href="components.html">headless primitives</a> make the three common lists from the parts above, and their selects, combo boxes, autocompletes and menus take their options the same way.</p>
 
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> fruit = <span class="k">new</span> <span class="t">ListCollection</span>&lt;<span class="t">Fruit</span>, <span class="k">int</span>&gt;(() =&gt; items, f =&gt; f.<span class="m">Id</span>, f =&gt; f.<span class="m">Name</span>, f =&gt; f.<span class="m">OutOfStock</span>);
 <span class="k">var</span> box = <span class="k">new</span> <span class="t">ListBox</span>&lt;<span class="k">int</span>&gt;(fruit);
@@ -170,7 +171,7 @@ box.<span class="m">Layout</span> = view;                                       
         tree.<span class="f">Toggle</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">14</span>).<span class="f">Child</span>(<span class="f">Text</span>(() =&gt; folders.<span class="f">IsExpanded</span>(f.<span class="m">Path</span>) ? <span class="s">"▾"</span> : <span class="s">"▸"</span>)), f.<span class="m">Path</span>),
         <span class="f">Text</span>(f.<span class="m">Name</span>)), f.<span class="m">Path</span>));</code></pre></div>
 
-<p>A table selects rows as a list does. A sortable column cycles ascending and descending as it is pressed, and the table holds the descriptor; your data is sorted by your code, so it works on any data:</p>
+<p>A table selects rows as a list does. A sortable column cycles ascending and descending as it is pressed, and the table holds the descriptor; your data is sorted by your code, so it works on any data. <kbd>→</kbd> (<kbd>←</kbd> right to left) moves from a row into its cells and along them, back to the row past either end; in a cell, <kbd>↑</kbd> and <kbd>↓</kbd> keep the column and <kbd>Home</kbd> and <kbd>End</kbd> go to the row's first and last cell:</p>
 
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> sort = <span class="f">Signal</span>&lt;<span class="t">SortDescriptor</span>?&gt;(<span class="k">null</span>);
 <span class="k">var</span> sorted = <span class="f">Memo</span>&lt;<span class="t">IReadOnlyList</span>&lt;<span class="t">Person</span>&gt;&gt;(() =&gt; sort.<span class="m">Value</span> <span class="k">switch</span>

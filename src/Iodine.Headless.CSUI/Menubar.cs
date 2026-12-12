@@ -8,11 +8,11 @@ namespace Iodine.Headless.CSUI;
 /// A bar of menus, as at the top of an app's window: File, Edit, View.
 /// <code>
 /// var bar = new Menubar();
-/// var file = new Menu { Bar = bar };
-/// var edit = new Menu { Bar = bar };
+/// var file = new Menu&lt;string&gt;(fileItems) { Bar = bar };
+/// var edit = new Menu&lt;string&gt;(editItems) { Bar = bar };
 /// bar.Root(Div().FlexRow().Children(
-///     file.Trigger(Div().Child(Text("File"))), file.Portal(() => FileMenu(file)),
-///     edit.Trigger(Div().Child(Text("Edit"))), edit.Portal(() => EditMenu(edit))));
+///     file.Trigger(Div().Child(Text("File"))), file.Popover(() =&gt; FileMenu(file)),
+///     edit.Trigger(Div().Child(Text("Edit"))), edit.Popover(() =&gt; EditMenu(edit))));
 /// </code>
 /// </summary>
 /// <remarks>

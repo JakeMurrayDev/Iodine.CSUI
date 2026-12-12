@@ -1,5 +1,3 @@
-using System.Collections.Immutable;
-
 using Iodine.CSUI;
 using Iodine.CSUI.Testing;
 using Iodine.Headless.CSUI;
@@ -10,7 +8,7 @@ namespace Iodine.CSUI.Tests;
 
 /// <summary>
 /// Selects driven as a person would: pressing and dragging, the arrow keys and typing, the list lying over its trigger
-/// and growing as it scrolls, several values, and what assistive technology hears.
+/// and growing as it scrolls, several values, options in a virtual list, and what assistive technology hears.
 /// </summary>
 public class HeadlessSelectTests
 {
@@ -22,32 +20,53 @@ public class HeadlessSelectTests
 
     sealed class App
     {
-        public Node Label, Trigger, Value, Positioner, Popup, List, Up, Down, After;
+        public Node Label, Trigger, Value, Popup, List, Up, Down, After;
         public readonly Dictionary<string, Node> Options = new(), Texts = new();
     }
 
-    static TestWindow Window<T>(Select<T> select, out App app, IEnumerable<string>? names = null, float top = 200,
-        Func<string, T>? value = null, Func<string, Func<bool>?>? disabled = null, float rowHeight = 24)
+    static ListCollection<string, string> Options(IEnumerable<string>? names = null, Func<string, bool>? disabled = null)
+    {
+        var list = (names ?? Fruits).ToArray();
+        return new ListCollection<string, string>(() => list, static s => s, static s => s, disabled);
+    }
+
+    static SelectionModel<string> Chosen(params string[] keys) => Model(SelectionMode.Single, keys);
+
+    static SelectionModel<string> Model(SelectionMode mode, string[] keys, ChangeHandler<ReadOnlySpan<string>>? onChange = null)
+    {
+        var model = new SelectionModel<string>(mode) { OnChange = onChange };
+        var d = new ChangeDetails(ChangeReason.None);
+        model.Set(keys, ref d);
+        return model;
+    }
+
+    static Select<string> Make(string? chosen = null, IEnumerable<string>? names = null, Func<string, bool>? disabled = null) =>
+        new(Options(names, disabled), chosen is null ? null : Chosen(chosen));
+
+    static string? Value<TKey>(Select<TKey> select)
+        where TKey : notnull => select.Selection.TryGetFirst(out var key) ? key.ToString() : null;
+
+    static TestWindow Window<TKey>(Select<TKey> select, out App app, IEnumerable<string>? names = null, float top = 200,
+        Func<string, TKey>? key = null, float rowHeight = 24)
+        where TKey : notnull
     {
         var a = app = new App();
-        value ??= s => (T)(object)s;
+        key ??= s => (TKey)(object)s;
         var list = (names ?? Fruits).ToArray();
         Node Option(string name)
         {
-            var item = select.Item(value(name), disabled?.Invoke(name));
-            var text = item.Text(Div().Child(Text(name)));
+            var text = select.ItemText(Div().Child(Text(name)));
             a.Texts[name] = text;
-            return a.Options[name] = item.Root(Div().W(140).H(rowHeight).Px(8).FlexRow().ItemsCenter().Child(text));
+            return a.Options[name] = select.Item(Div().W(140).H(rowHeight).Px(8).FlexRow().ItemsCenter().Child(text), key(name));
         }
         return new TestWindow(() => Div().SizeFull().Pt(top).Pl(100).FlexCol().Gap(20).ItemsStart().Children(
             a.Label = select.Label(Div().Child(Text("Fruit"))),
             select.Trigger(a.Trigger = Div().W(160).H(30).Px(10).FlexRow().ItemsCenter().Children(
                 a.Value = select.ValueText(Div(), placeholder: "Pick a fruit"))),
-            select.Portal(() => a.Positioner = select.Positioner(Div()).Child(
-                a.Popup = select.Popup(Div().W(180).P(4).FlexCol().Children(
-                    a.Up = select.ScrollUpArrow(Div().H(12)),
-                    a.List = select.List(Div().MaxH(600).FlexCol().Children(list.Select(Option).ToArray())),
-                    a.Down = select.ScrollDownArrow(Div().H(12)))))),
+            select.Popover(() => a.Popup = Div().W(180).P(4).FlexCol().Children(
+                a.Up = select.ScrollUpArrow(Div().H(12)),
+                a.List = select.List(Div().MaxH(600).FlexCol().Children(list.Select(Option).ToArray())),
+                a.Down = select.ScrollDownArrow(Div().H(12)))),
             a.After = Div().W(60).H(30).Focusable().Label("After")));
     }
 
@@ -56,7 +75,7 @@ public class HeadlessSelectTests
     [Fact]
     public void The_closed_trigger_is_a_combo_box_named_by_its_label_showing_the_placeholder() => TestWindow.Run(() =>
     {
-        var select = new Select<string?>();
+        var select = Make();
         using var w = Window(select, out var a);
         var box = w.Get(Role.ComboBox, "Fruit");
         box.Popup.Should().Be(AccessPopup.ListBox);
@@ -71,7 +90,7 @@ public class HeadlessSelectTests
     [Fact]
     public void Pressing_the_trigger_lays_the_list_over_it_the_chosen_option_on_the_value_text() => TestWindow.Run(() =>
     {
-        var select = new Select<string?>("Cherry");
+        var select = Make("Cherry");
         using var w = Window(select, out var a);
         w.Get(Role.ComboBox, "Fruit").Value.Should().Be("Cherry");
         a.Trigger.States.HasFlag(NodeStates.Filled).Should().BeTrue();
@@ -93,12 +112,13 @@ public class HeadlessSelectTests
     public void Choosing_an_option_sets_the_value_closes_the_list_and_gives_focus_back() => TestWindow.Run(() =>
     {
         var heard = new List<(string? Value, ChangeReason Reason)>();
-        var select = new Select<string?>() { OnChange = (string? v, ref ChangeDetails d) => heard.Add((v, d.Reason)) };
+        var select = new Select<string>(Options(), Model(SelectionMode.Single, [],
+            (ReadOnlySpan<string> keys, ref ChangeDetails d) => heard.Add((keys.Length > 0 ? keys[0] : null, d.Reason))));
         using var w = Window(select, out var a);
         w.Click(a.Trigger);
         FocusedName(w).Should().Be("Apple");
         w.Click(a.Options["Banana"]);
-        select.Value.Should().Be("Banana");
+        Value(select).Should().Be("Banana");
         heard.Single().Should().Be(("Banana", ChangeReason.ItemPress));
         select.Open.Should().BeFalse();
         w.Window.Focused.Should().Be(a.Trigger);
@@ -108,35 +128,44 @@ public class HeadlessSelectTests
     [Fact]
     public void A_change_refused_leaves_the_value_and_still_closes_the_list() => TestWindow.Run(() =>
     {
-        var select = new Select<string?>("Apple") { OnChange = (string? _, ref ChangeDetails d) => d.Cancel() };
+        bool refuse = false;
+        var select = new Select<string>(Options(), Model(SelectionMode.Single, ["Apple"],
+            (ReadOnlySpan<string> _, ref ChangeDetails d) =>
+            {
+                if (refuse)
+                {
+                    d.Cancel();
+                }
+            }));
+        refuse = true;
         using var w = Window(select, out var a);
         w.Click(a.Trigger).Advance(Ms(500)).Click(a.Options["Date"]);
-        select.Value.Should().Be("Apple");
+        Value(select).Should().Be("Apple");
         select.Open.Should().BeFalse();
     });
 
     [Fact]
     public void Letting_go_of_the_opening_press_over_an_option_chooses_it_only_after_a_moment_or_a_drag() => TestWindow.Run(() =>
     {
-        var select = new Select<string?>("Apple");
+        var select = Make("Apple");
         using var w = Window(select, out var a);
         w.Press(a.Trigger);
         select.Open.Should().BeTrue();
         w.Hover(a.Options["Apple"]).Release();
         select.Open.Should().BeTrue();
-        select.Value.Should().Be("Apple");
+        Value(select).Should().Be("Apple");
         w.Key(Key.Escape);
         w.Press(a.Trigger).Advance(Ms(450)).Hover(a.Options["Cherry"]).Release();
-        select.Value.Should().Be("Cherry");
+        Value(select).Should().Be("Cherry");
         select.Open.Should().BeFalse();
         w.Press(a.Trigger).Hover(a.Options["Elderberry"]).Release();
-        select.Value.Should().Be("Elderberry");
+        Value(select).Should().Be("Elderberry");
     });
 
     [Fact]
     public void Letting_go_of_the_opening_press_outside_closes_the_list_and_on_the_trigger_keeps_it() => TestWindow.Run(() =>
     {
-        var select = new Select<string?>() { AlignItemWithTrigger = false };
+        var select = new Select<string>(Options()) { AlignItemWithTrigger = false };
         using var w = Window(select, out var a);
         w.Press(a.Trigger).Release();
         select.Open.Should().BeTrue();
@@ -149,7 +178,7 @@ public class HeadlessSelectTests
     [Fact]
     public void The_arrows_open_the_list_on_the_chosen_option_and_move_through_it_without_wrapping() => TestWindow.Run(() =>
     {
-        var select = new Select<string?>();
+        var select = Make();
         using var w = Window(select, out var a);
         a.Trigger.Focus();
         w.Key(Key.Down);
@@ -163,15 +192,15 @@ public class HeadlessSelectTests
         w.Key(Key.Down);
         FocusedName(w).Should().Be("Elderberry");
         w.Key(Key.Up).Key(Key.Enter);
-        select.Value.Should().Be("Date");
+        Value(select).Should().Be("Date");
         select.Open.Should().BeFalse();
         w.Window.Focused.Should().Be(a.Trigger);
         w.Key(Key.Up);
         FocusedName(w).Should().Be("Date");
         w.Key(Key.Escape);
         select.Open.Should().BeFalse();
-        select.Value.Should().Be("Date");
-        var fresh = new Select<string?>();
+        Value(select).Should().Be("Date");
+        var fresh = Make();
         using var w2 = Window(fresh, out var b);
         b.Trigger.Focus();
         w2.Key(Key.Up);
@@ -181,14 +210,14 @@ public class HeadlessSelectTests
     [Fact]
     public void Enter_and_Space_on_the_trigger_open_it_and_Space_on_an_option_chooses_it() => TestWindow.Run(() =>
     {
-        var select = new Select<string?>("Banana");
+        var select = Make("Banana");
         using var w = Window(select, out var a);
         a.Trigger.Focus();
         w.Key(Key.Enter);
         select.Open.Should().BeTrue();
         FocusedName(w).Should().Be("Banana");
         w.Key(Key.Down).Key(Key.Space);
-        select.Value.Should().Be("Cherry");
+        Value(select).Should().Be("Cherry");
         select.Open.Should().BeFalse();
         w.Key(Key.Space);
         select.Open.Should().BeTrue();
@@ -198,36 +227,37 @@ public class HeadlessSelectTests
     [Fact]
     public void Typing_on_the_closed_trigger_chooses_the_option_it_matches_without_opening() => TestWindow.Run(() =>
     {
-        var select = new Select<string?>();
+        var select = Make();
         using var w = Window(select, out var a);
         w.Tab();
         w.Window.Focused.Should().Be(a.Trigger);
         w.Type("c");
-        select.Value.Should().Be("Cherry");
+        Value(select).Should().Be("Cherry");
         select.Open.Should().BeFalse();
-        w.Advance(Ms(800)).Type("b");
-        select.Value.Should().Be("Banana");
+        w.Advance(Ms(1100)).Type("b");
+        Value(select).Should().Be("Banana");
         w.Get(Role.ComboBox, "Fruit").Value.Should().Be("Banana");
     });
 
     [Fact]
     public void Typing_in_the_open_list_moves_the_highlight_and_Space_goes_on_the_word() => TestWindow.Run(() =>
     {
-        var select = new Select<string?>();
-        using var w = Window(select, out var a, ["Apple", "Black berry", "Blueberry", "Cherry"]);
+        string[] names = ["Apple", "Black berry", "Blueberry", "Cherry"];
+        var select = Make(names: names);
+        using var w = Window(select, out var a, names);
         a.Trigger.Focus();
         w.Key(Key.Down).Type("bl");
         FocusedName(w).Should().Be("Black berry");
         w.Type("u");
         FocusedName(w).Should().Be("Blueberry");
         select.Open.Should().BeTrue();
-        select.Value.Should().BeNull();
+        Value(select).Should().BeNull();
     });
 
     [Fact]
     public void Shift_Tab_closes_the_list_back_on_the_trigger_and_Tab_closes_it_going_on() => TestWindow.Run(() =>
     {
-        var select = new Select<string?>("Apple");
+        var select = Make("Apple");
         using var w = Window(select, out var a);
         w.Click(a.Trigger);
         w.Key(Key.Tab, Modifiers.Shift);
@@ -235,23 +265,22 @@ public class HeadlessSelectTests
         w.Window.Focused.Should().Be(a.Trigger);
         w.Click(a.Trigger).Key(Key.Tab);
         select.Open.Should().BeFalse();
-        select.Value.Should().Be("Apple");
+        Value(select).Should().Be("Apple");
     });
 
     [Fact]
     public void A_select_of_several_values_turns_options_on_and_off_and_stays_open() => TestWindow.Run(() =>
     {
-        var values = Signal(ImmutableArray<string>.Empty);
-        var select = new Select<string>(values);
+        var select = new Select<string>(Options(), new SelectionModel<string>(SelectionMode.Multiple));
         using var w = Window(select, out var a);
         w.Click(a.Trigger).Advance(Ms(500));
         w.Get(Role.ListBox, "Fruit").Multiselectable.Should().BeTrue();
         w.Click(a.Options["Cherry"]).Click(a.Options["Apple"]);
-        values.Value.Should().Equal(["Cherry", "Apple"]);
+        select.Selection.ToImmutableArray().Should().Equal(["Cherry", "Apple"]);
         select.Open.Should().BeTrue();
         w.Get(Role.ComboBox, "Fruit").Value.Should().Be("Cherry, Apple");
         w.Click(a.Options["Cherry"]);
-        values.Value.Should().Equal(["Apple"]);
+        select.Selection.ToImmutableArray().Should().Equal(["Apple"]);
         w.Key(Key.Escape).Key(Key.Down);
         FocusedName(w).Should().Be("Apple");
     });
@@ -259,23 +288,23 @@ public class HeadlessSelectTests
     [Fact]
     public void A_read_only_select_opens_and_browses_but_chooses_nothing() => TestWindow.Run(() =>
     {
-        var select = new Select<string?>("Apple") { ReadOnly = () => true };
+        var select = new Select<string>(Options(), Chosen("Apple")) { ReadOnly = () => true };
         using var w = Window(select, out var a);
         w.Get(Role.ComboBox, "Fruit").Has(AccessStates.ReadOnly).Should().BeTrue();
         a.Trigger.Focus();
         w.Type("c");
-        select.Value.Should().Be("Apple");
+        Value(select).Should().Be("Apple");
         w.Key(Key.Down).Key(Key.Down).Key(Key.Enter);
-        select.Value.Should().Be("Apple");
+        Value(select).Should().Be("Apple");
         select.Open.Should().BeFalse();
     });
 
     [Fact]
-    public void A_disabled_select_opens_by_nothing_and_a_disabled_option_is_passed_by_typing_and_chooses_nothing() => TestWindow.Run(() =>
+    public void A_disabled_select_opens_by_nothing_and_a_disabled_option_is_passed_by_the_keys_and_chooses_nothing() => TestWindow.Run(() =>
     {
         var off = Signal(true);
-        var select = new Select<string?>() { Disabled = () => off.Value };
-        using var w = Window(select, out var a, disabled: n => n == "Banana" ? () => true : null);
+        var select = new Select<string>(Options(disabled: n => n == "Banana")) { Disabled = () => off.Value };
+        using var w = Window(select, out var a);
         w.Get(Role.ComboBox, "Fruit").Has(AccessStates.Disabled).Should().BeTrue();
         w.Click(a.Trigger);
         select.Open.Should().BeFalse();
@@ -283,31 +312,31 @@ public class HeadlessSelectTests
         w.Click(a.Trigger).Advance(Ms(500));
         w.Get(Role.Option, "Banana").Has(AccessStates.Disabled).Should().BeTrue();
         w.Click(a.Options["Banana"]);
-        select.Value.Should().BeNull();
+        Value(select).Should().BeNull();
         select.Open.Should().BeTrue();
         w.Key(Key.Home).Type("b");
         FocusedName(w).Should().Be("Apple");
         w.Key(Key.Home).Key(Key.Down);
-        FocusedName(w).Should().Be("Banana");
+        FocusedName(w).Should().Be("Cherry");
     });
 
     [Fact]
     public void Without_room_over_the_trigger_or_asked_not_to_the_list_opens_below_it() => TestWindow.Run(() =>
     {
-        var low = new Select<string?>("Cherry");
+        var low = Make("Cherry");
         using (var w = Window(low, out var a, top: 715))
         {
             w.Click(a.Trigger);
             low.Open.Should().BeTrue();
             low.Aligned.Should().BeFalse();
-            (a.Positioner.WindowPosition.Y + a.Positioner.BoundsIn().Height <= a.Trigger.WindowPosition.Y + 0.5f).Should().BeTrue();
+            (a.Popup.WindowPosition.Y + a.Popup.BoundsIn().Height <= a.Trigger.WindowPosition.Y + 0.5f).Should().BeTrue();
         }
-        var below = new Select<string?>("Cherry") { AlignItemWithTrigger = false };
+        var below = new Select<string>(Options(), Chosen("Cherry")) { AlignItemWithTrigger = false };
         using (var w = Window(below, out var a))
         {
             w.Click(a.Trigger);
             below.Aligned.Should().BeFalse();
-            a.Positioner.WindowPosition.Y.Should().Be(a.Trigger.WindowPosition.Y + 30);
+            a.Popup.WindowPosition.Y.Should().Be(a.Trigger.WindowPosition.Y + 30);
         }
     });
 
@@ -315,34 +344,34 @@ public class HeadlessSelectTests
     public void The_list_over_the_trigger_grows_as_it_scrolls_before_it_scrolls() => TestWindow.Run(() =>
     {
         var names = Enumerable.Range(1, 60).Select(i => $"Option {i}").ToArray();
-        var select = new Select<string?>("Option 1");
+        var select = Make("Option 1", names);
         using var w = Window(select, out var a, names, top: 300);
         w.Click(a.Trigger);
         select.Aligned.Should().BeTrue();
-        float top0 = a.Positioner.WindowPosition.Y;
+        float top0 = a.Popup.WindowPosition.Y;
         a.List.ScrollOffset.Y.Should().Be(0);
         (CenterY(a.Texts["Option 1"]) - CenterY(a.Value)).Should().BeInRange(-0.5f, 0.5f);
-        float bottom = a.Positioner.WindowPosition.Y + a.Positioner.BoundsIn().Height;
+        float bottom = a.Popup.WindowPosition.Y + a.Popup.BoundsIn().Height;
         bottom.Should().BeInRange(800 - 10 - 0.5f, 800 - 10 + 0.5f);
         w.Wheel(a.List, 50);
-        a.Positioner.WindowPosition.Y.Should().BeApproximately(top0 - 50, 0.5f);
+        a.Popup.WindowPosition.Y.Should().BeApproximately(top0 - 50, 0.5f);
         a.List.ScrollOffset.Y.Should().Be(0);
         w.Wheel(a.List, 1000);
-        a.Positioner.WindowPosition.Y.Should().BeApproximately(10, 0.5f);
+        a.Popup.WindowPosition.Y.Should().BeApproximately(10, 0.5f);
         (a.List.ScrollOffset.Y > 0).Should().BeTrue();
         w.Wheel(a.List, 100);
-        a.Positioner.WindowPosition.Y.Should().BeApproximately(10, 0.5f);
+        a.Popup.WindowPosition.Y.Should().BeApproximately(10, 0.5f);
     });
 
     [Fact]
     public void The_keys_reaching_an_option_out_of_view_grow_the_list_to_show_it() => TestWindow.Run(() =>
     {
         var names = Enumerable.Range(1, 60).Select(i => $"Option {i}").ToArray();
-        var select = new Select<string?>("Option 30");
+        var select = Make("Option 30", names);
         using var w = Window(select, out var a, names, top: 380);
         w.Click(a.Trigger);
         select.Aligned.Should().BeTrue();
-        a.Positioner.WindowPosition.Y.Should().BeApproximately(10, 0.5f);
+        a.Popup.WindowPosition.Y.Should().BeApproximately(10, 0.5f);
         w.Key(Key.End);
         FocusedName(w).Should().Be("Option 60");
         var last = a.Options["Option 60"];
@@ -353,7 +382,7 @@ public class HeadlessSelectTests
     public void A_scroll_arrow_shows_while_the_list_can_scroll_and_resting_on_it_scrolls() => TestWindow.Run(() =>
     {
         var names = Enumerable.Range(1, 60).Select(i => $"Option {i}").ToArray();
-        var select = new Select<string?>() { AlignItemWithTrigger = false };
+        var select = new Select<string>(Options(names)) { AlignItemWithTrigger = false };
         using var w = Window(select, out var a, names, top: 100);
         w.Click(a.Trigger);
         a.Up.Style.Hidden.Should().BeTrue();
@@ -361,35 +390,42 @@ public class HeadlessSelectTests
         w.Hover(a.Down).Advance(Ms(200));
         (a.List.ScrollOffset.Y >= 24 * 4).Should().BeTrue();
         a.Up.Style.Hidden.Should().BeFalse();
-        select.Highlighted.IsAlive.Should().BeFalse();
+        select.TryGetHighlighted(out _).Should().BeFalse();
     });
 
     [Fact]
     public void The_pointer_highlights_the_option_it_is_over_unless_told_not_to() => TestWindow.Run(() =>
     {
-        var select = new Select<string?>() { AlignItemWithTrigger = false };
+        var select = new Select<string>(Options()) { AlignItemWithTrigger = false };
         using var w = Window(select, out var a);
         w.Click(a.Trigger);
         FocusedName(w).Should().Be("Fruit");
         w.Hover(a.Options["Date"]);
-        select.Highlighted.Should().Be(a.Options["Date"]);
+        select.TryGetHighlighted(out var key).Should().BeTrue();
+        key.Should().Be("Date");
+        select.IsHighlighted("Date").Should().BeTrue();
         FocusedName(w).Should().Be("Date");
         w.Hover(a.Popup.WindowPosition + new Point(2, 2));
-        select.Highlighted.IsAlive.Should().BeFalse();
-        var still = new Select<string?>() { AlignItemWithTrigger = false, HighlightOnHover = false };
+        select.TryGetHighlighted(out _).Should().BeFalse();
+        var still = new Select<string>(Options()) { AlignItemWithTrigger = false, HighlightOnHover = false };
         using var w2 = Window(still, out var b);
         w2.Click(b.Trigger).Hover(b.Options["Date"]);
-        still.Highlighted.IsAlive.Should().BeFalse();
+        still.TryGetHighlighted(out _).Should().BeFalse();
     });
 
     [Fact]
-    public void Values_of_any_type_show_by_the_text_given_for_them() => TestWindow.Run(() =>
+    public void Keys_of_any_type_show_by_the_text_the_collection_gives_them() => TestWindow.Run(() =>
     {
-        var size = new Select<int>(12) { ItemLabel = v => $"{v} pt" };
-        using var w = Window(size, out var a, ["10", "12", "14"], value: int.Parse);
+        int[] sizes = [10, 12, 14];
+        var model = new SelectionModel<int>();
+        var d = new ChangeDetails(ChangeReason.None);
+        model.Replace(12, ref d);
+        var size = new Select<int>(new ListCollection<int, int>(() => sizes, static v => v, static v => $"{v} pt"), model);
+        using var w = Window(size, out var a, ["10", "12", "14"], key: int.Parse);
         w.Get(Role.ComboBox, "Fruit").Value.Should().Be("12 pt");
         w.Click(a.Trigger).Click(a.Options["14"]);
-        size.Value.Should().Be(14);
+        size.Selection.TryGetFirst(out var chosen).Should().BeTrue();
+        chosen.Should().Be(14);
         w.Get(Role.ComboBox, "Fruit").Value.Should().Be("14 pt");
     });
 
@@ -397,7 +433,7 @@ public class HeadlessSelectTests
     public void A_touch_opens_the_list_below_the_trigger_with_no_scroll_arrows() => TestWindow.Run(() =>
     {
         var names = Enumerable.Range(1, 60).Select(i => $"Option {i}").ToArray();
-        var select = new Select<string?>("Option 30");
+        var select = Make("Option 30", names);
         using var w = Window(select, out var a, names, top: 100);
         var p = new Point(a.Trigger.WindowPosition.X + 20, a.Trigger.WindowPosition.Y + 10);
         w.Window.Dispatch(new MouseDownEvent(p, MouseButton.Left, Pointer: PointerKind.Touch));
@@ -405,7 +441,7 @@ public class HeadlessSelectTests
         w.Draw();
         select.Open.Should().BeTrue();
         select.Aligned.Should().BeFalse();
-        a.Positioner.WindowPosition.Y.Should().Be(a.Trigger.WindowPosition.Y + 30);
+        a.Popup.WindowPosition.Y.Should().Be(a.Trigger.WindowPosition.Y + 30);
         a.Up.Style.Hidden.Should().BeTrue();
         a.Down.Style.Hidden.Should().BeTrue();
         FocusedName(w).Should().Be("Option 30");
@@ -414,23 +450,22 @@ public class HeadlessSelectTests
     [Fact]
     public void Choosing_several_values_leaves_the_list_where_it_opened() => TestWindow.Run(() =>
     {
-        var values = Signal(ImmutableArray.Create("Cherry"));
-        var select = new Select<string>(values);
+        var select = new Select<string>(Options(), Model(SelectionMode.Multiple, ["Cherry"]));
         using var w = Window(select, out var a);
         w.Click(a.Trigger).Advance(Ms(500));
         select.Aligned.Should().BeTrue();
-        var at = a.Positioner.WindowPosition;
+        var at = a.Popup.WindowPosition;
         (CenterY(a.Texts["Cherry"]) - CenterY(a.Value)).Should().BeInRange(-0.5f, 0.5f);
         w.Click(a.Options["Apple"]);
-        a.Positioner.WindowPosition.Should().Be(at);
+        a.Popup.WindowPosition.Should().Be(at);
     });
 
     [Fact]
     public void Groups_are_named_by_their_labels_which_are_not_read_again() => TestWindow.Run(() =>
     {
-        var select = new Select<string?>("Kale");
+        var select = new Select<string>(Options(["Apple", "Pear", "Kale", "Leek"]), Chosen("Kale"));
         Node trigger = default;
-        Node Option(string v) => select.Item(v).Root(Div().H(24).Child(Text(v)));
+        Node Option(string v) => select.Item(Div().H(24).Child(Text(v)), v);
         Node Group(string name, params string[] values)
         {
             var label = select.GroupLabel(Div().Child(Text(name)));
@@ -439,8 +474,8 @@ public class HeadlessSelectTests
         using var w = new TestWindow(() => Div().SizeFull().P(200).Children(
             select.Label(Div().Child(Text("Produce"))),
             select.Trigger(trigger = Div().W(160).H(30).Child(select.ValueText(Div()))),
-            select.Portal(() => select.Positioner(Div()).Child(select.Popup(Div().W(180).FlexCol().Children(
-                Group("Fruit", "Apple", "Pear"), select.Separator(Div().H(1)), Group("Vegetables", "Kale", "Leek")))))));
+            select.Popover(() => Div().W(180).FlexCol().Children(
+                Group("Fruit", "Apple", "Pear"), select.Separator(Div().H(1)), Group("Vegetables", "Kale", "Leek")))));
         w.Click(trigger);
         var list = w.Get(Role.ListBox, "Produce");
         var groups = list.QueryAll(Role.Group);
@@ -453,23 +488,69 @@ public class HeadlessSelectTests
     });
 
     [Fact]
-    public void An_options_text_changed_while_closed_is_what_typing_matches_next() => TestWindow.Run(() =>
+    public void Typing_matches_the_collections_text_as_it_is_now() => TestWindow.Run(() =>
     {
         var name = Signal("Banana");
-        var select = new Select<string?>();
+        string[] keys = ["a", "b", "c"];
+        var items = new ListCollection<string, string>(() => keys, static k => k, k => k switch
+        {
+            "a" => "Apple",
+            "b" => name.Value,
+            _ => "Cherry",
+        });
+        var select = new Select<string>(items);
         Node trigger = default;
-        Node Option(string v, Node text) => select.Item(v).Root(Div().H(24).Child(text));
         using var w = new TestWindow(() => Div().SizeFull().P(200).Children(
             select.Trigger(trigger = Div().W(160).H(30).Label("Fruit").Child(select.ValueText(Div()))),
-            select.Portal(() => select.Positioner(Div()).Child(select.Popup(Div().W(180).FlexCol().Children(
-                Option("a", Text("Apple")), Option("b", Text(name)), Option("c", Text("Cherry"))))))));
+            select.Popover(() => Div().W(180).FlexCol().Children(
+                keys.Select(k => select.Item(Div().H(24).Label(k).Child(Text(() => items.TextAt(items.IndexOf(k)) ?? "")), k)).ToArray()))));
         trigger.Focus();
         w.Key(Key.Down).Type("b");
-        FocusedName(w).Should().Be("Banana");
+        select.TryGetHighlighted(out var key).Should().BeTrue();
+        key.Should().Be("b");
         w.Key(Key.Escape);
         name.Value = "Lime";
         w.Advance(Ms(800)).Key(Key.Down).Type("l");
-        FocusedName(w).Should().Be("Lime");
+        select.TryGetHighlighted(out key).Should().BeTrue();
+        key.Should().Be("b");
+        w.Key(Key.Escape).Advance(Ms(800)).Type("c");
+        Value(select).Should().Be("c");
+        w.Get(Role.ComboBox, "Fruit").Value.Should().Be("Cherry");
+    });
+
+    [Fact]
+    public void Options_in_a_virtual_list_are_reached_by_the_keys_and_by_typing_before_their_rows_are_made() => TestWindow.Run(() =>
+    {
+        var names = Enumerable.Range(1, 2_000).Select(i => $"Row{i:D4}").ToArray();
+        var select = new Select<string>(Options(names)) { AlignItemWithTrigger = false };
+        Node trigger = default;
+        VirtualList<string> view = null!;
+        using var w = new TestWindow(() => Div().SizeFull().P(100).Children(
+            select.Label(Div().Child(Text("Row"))),
+            select.Trigger(trigger = Div().W(160).H(30).Child(select.ValueText(Div()))),
+            select.Popover(() =>
+            {
+                view = VirtualList<string>(() => names, 24, row => select.Item(Div().H(24).Child(Text(() => row.Item)), row, static s => s));
+                select.Layout = view;
+                return Div().W(180).FlexCol().Child(select.List(view.Node.H(240)));
+            })));
+        trigger.Focus();
+        w.Key(Key.Down).Draw();
+        FocusedName(w).Should().Be("Row0001");
+        w.Key(Key.End).Draw();
+        FocusedName(w).Should().Be("Row2000");
+        select.IsHighlighted("Row2000").Should().BeTrue();
+        w.Key(Key.Home).Draw().Type("row15").Draw();
+        FocusedName(w).Should().Be("Row1500");
+        w.Key(Key.Enter).Draw();
+        Value(select).Should().Be("Row1500");
+        select.Open.Should().BeFalse();
+        w.Get(Role.ComboBox, "Row").Value.Should().Be("Row1500");
+        w.Key(Key.Down).Draw();
+        FocusedName(w).Should().Be("Row1500");
+        w.Key(Key.Escape).Advance(Ms(1100)).Type("row0007").Draw();
+        Value(select).Should().Be("Row0007");
+        select.Open.Should().BeFalse();
     });
 
     [Collection(AllocationBudgets.Name)]
@@ -485,8 +566,9 @@ public class HeadlessSelectTests
         public void Opening_moving_choosing_and_scrolling_allocate_nothing_once_warm(string scenario) => TestWindow.Run(() =>
         {
             var names = Enumerable.Range(1, 60).Select(i => $"Option {i}").ToArray();
-            var select = new Select<string?>("Option 30");
-            using var w = Window(select, out var a, scenario == "wheel" ? names : Fruits.Concat(names.Take(10)), top: 380);
+            var shown = (scenario == "wheel" ? names : Fruits.Concat(names.Take(10))).ToArray();
+            var select = Make("Option 30", shown);
+            using var w = Window(select, out var a, shown, top: 380);
             a.Trigger.Focus();
             w.Draw();
             if (scenario is "arrows" or "hover" or "wheel")
@@ -507,7 +589,7 @@ public class HeadlessSelectTests
                 "hover" => i => w.Hover((i & 1) == 0 ? a.Options["Apple"] : a.Options["Cherry"]),
                 "choose" => i => { w.Click(a.Trigger).Advance(Ms(500)); w.Click(a.Options[(i & 1) == 0 ? "Banana" : "Date"]).Advance(Ms(17)); }
                 ,
-                "type" => i => w.Type((i & 1) == 0 ? "b" : "d").Advance(Ms(800)),
+                "type" => i => w.Type((i & 1) == 0 ? "b" : "d").Advance(Ms(1100)),
                 _ => i => w.Wheel(a.List, (i & 2) == 0 ? 30 : -30),
             };
             long bytes = Allocation.Steady(step, 40, 40);

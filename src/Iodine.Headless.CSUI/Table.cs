@@ -22,14 +22,20 @@ public readonly record struct SortDescriptor(string Column, SortDirection Direct
 /// <see cref="SelectableList{TKey}"/> as a grid of rows, a header row of column headers, and cells.
 /// </summary>
 /// <remarks>
-/// Pressing a sortable column's header sorts by it, ascending, then descending; the app sorts its data by
-/// <see cref="Sort"/>. Rows can be made with <c>For</c> or by a <see cref="VirtualList{T}"/>.
+/// <para>Pressing a sortable column's header sorts by it, ascending, then descending; the app sorts its data by
+/// <see cref="Sort"/>. Rows can be made with <c>For</c> or by a <see cref="VirtualList{T}"/>.</para>
+/// <para>The keys move between rows as a list's do, and into a row's cells: on a row, Right goes to its first cell and
+/// Left to its last; on a cell, Left and Right go to the cell beside it, and past either end back to the row; Home and
+/// End go to the row's first cell and last; Up, Down, Page Up and Page Down go to the same column of another row. Right
+/// to left, Left and Right trade places. A press focuses the row, not the cell.</para>
 /// </remarks>
 /// <typeparam name="TKey">The type of the rows' keys.</typeparam>
 public sealed class Table<TKey>
     where TKey : notnull
 {
+    readonly HashSet<Node> _cells = new();
     SelectableList<TKey>? _list;
+    Node _root;
 
     /// <summary>Initializes a new instance of the <see cref="Table{TKey}"/> class.</summary>
     /// <param name="rows">The rows.</param>
@@ -83,7 +89,12 @@ public sealed class Table<TKey>
     /// <summary>Makes a node the table: its role, keys and focus. Its header and rows go inside it.</summary>
     /// <param name="node">The node.</param>
     /// <returns>The node.</returns>
-    public Node Root(Node node) => List.Root(node);
+    public Node Root(Node node)
+    {
+        _root = node;
+        List.Root(node);
+        return node.OnKeyDown(CellKey);
+    }
 
     /// <summary>Makes a node the header row, holding the column headers.</summary>
     /// <param name="node">The row.</param>
@@ -133,15 +144,186 @@ public sealed class Table<TKey>
     /// <returns>The node.</returns>
     public Node Row<T>(Node node, VirtualRow<T> row, Func<T, TKey> key) => List.Row(node, row, key);
 
-    /// <summary>Makes a node a cell.</summary>
-    /// <param name="node">The cell.</param>
+    /// <summary>Makes a node a cell, which the keys move to within its row.</summary>
+    /// <param name="node">The cell, inside its row.</param>
     /// <returns>The node.</returns>
-    public Node Cell(Node node) => node.Role(Role.Cell);
+    /// <remarks>It takes focus from the keys alone; a press on it focuses its row.</remarks>
+    public Node Cell(Node node) => AddCell(node.Role(Role.Cell));
 
     /// <summary>Makes a node the cell that heads its row.</summary>
-    /// <param name="node">The cell.</param>
+    /// <param name="node">The cell, inside its row.</param>
     /// <returns>The node.</returns>
-    public Node RowHeader(Node node) => node.Role(Role.RowHeader);
+    /// <remarks>The keys move to it as to any other cell.</remarks>
+    public Node RowHeader(Node node) => AddCell(node.Role(Role.RowHeader));
+
+    Node AddCell(Node node)
+    {
+        _cells.Add(node);
+        node.OnFocus(f =>
+        {
+            if (!f && node.IsAlive)
+            {
+                node.Focusable(false);
+            }
+        });
+        UI.OnCleanup(() => _cells.Remove(node));
+        return node;
+    }
+
+    bool CellKey(KeyDownEvent k)
+    {
+        if (!_root.IsAlive || _list is not { } list)
+        {
+            return false;
+        }
+
+        var focused = _root.FocusedInWindow();
+        if (!focused.IsAlive || !list.TryGetKey(focused, out var key))
+        {
+            return false;
+        }
+
+        var row = list.RowOf(key);
+        if (!row.IsAlive)
+        {
+            return false;
+        }
+
+        bool rtl = list.Direction == TextDirection.RightToLeft;
+        Key forward = rtl ? Key.Left : Key.Right, back = rtl ? Key.Right : Key.Left;
+        var mods = k.Modifiers;
+        if (focused.Equals(row))
+        {
+            if (mods != Modifiers.None || (k.Key != forward && k.Key != back))
+            {
+                return false;
+            }
+
+            FocusCell(CellAt(row, k.Key == forward ? 0 : -1));
+            return true;
+        }
+
+        int column = ColumnOf(row, focused);
+        if (column < 0)
+        {
+            return false;
+        }
+
+        if (mods == Modifiers.None && (k.Key == forward || k.Key == back))
+        {
+            int to = column + (k.Key == forward ? 1 : -1);
+            var next = to >= 0 ? CellAt(row, to) : default;
+            if (next.IsAlive)
+            {
+                FocusCell(next);
+            }
+            else
+            {
+                row.Focus();
+            }
+
+            return true;
+        }
+
+        if (mods == Modifiers.None && k.Key is Key.Home or Key.End)
+        {
+            FocusCell(CellAt(row, k.Key == Key.Home ? 0 : -1));
+            return true;
+        }
+
+        if (k.Key is not (Key.Up or Key.Down or Key.PageUp or Key.PageDown) || !list.HandleKey(k))
+        {
+            return false;
+        }
+
+        if (list.TryGetFocused(out var now) && list.RowOf(now) is { IsAlive: true } moved && !moved.Equals(row))
+        {
+            var cell = CellAt(moved, column);
+            FocusCell(cell.IsAlive ? cell : CellAt(moved, -1));
+        }
+
+        return true;
+    }
+
+    static void FocusCell(Node cell)
+    {
+        if (!cell.IsAlive)
+        {
+            return;
+        }
+
+        cell.Focusable().TabStop(false);
+        cell.Focus();
+        cell.ScrollIntoView();
+    }
+
+    Node CellAt(Node row, int column)
+    {
+        Node last = default;
+        int i = 0;
+        for (var n = NextCell(row, row); n.IsAlive; n = NextCell(row, n))
+        {
+            if (i++ == column)
+            {
+                return n;
+            }
+
+            last = n;
+        }
+
+        return column < 0 ? last : default;
+    }
+
+    int ColumnOf(Node row, Node node)
+    {
+        int i = 0;
+        for (var n = NextCell(row, row); n.IsAlive; n = NextCell(row, n))
+        {
+            if (n.Equals(node) || n.Contains(node))
+            {
+                return i;
+            }
+
+            i++;
+        }
+
+        return -1;
+    }
+
+    Node NextCell(Node row, Node from)
+    {
+        var n = from;
+        bool descend = !_cells.Contains(from) || from.Equals(row);
+        while (true)
+        {
+            var child = descend ? n.FirstChild : default;
+            if (child.IsAlive)
+            {
+                n = child;
+            }
+            else
+            {
+                while (!n.Equals(row) && !n.NextSibling.IsAlive)
+                {
+                    n = n.Parent;
+                }
+
+                if (n.Equals(row))
+                {
+                    return default;
+                }
+
+                n = n.NextSibling;
+            }
+
+            if (_cells.Contains(n))
+            {
+                return n;
+            }
+
+            descend = true;
+        }
+    }
 
     void SortBy(string id, PointerKind pointer)
     {

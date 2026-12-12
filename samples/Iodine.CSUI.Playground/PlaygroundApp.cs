@@ -336,22 +336,19 @@ public sealed class PlaygroundApp : IDisposable
     /// <summary>⌘K: a menu whose field filters the pages, made with the headless Menu and its filter.</summary>
     Node Palette()
     {
-        var menu = new Menu(_palette) { Filter = new MenuFilter { AutoHighlight = true } };
-        var popup = Kit.Surface(Div()).W(300).MaxH(420).Gap(2).Children(
-            menu.Input(Kit.Field(TextField(placeholder: "Go to a page…"))),
-            menu.Empty(Div().P(10).Child(Kit.Note("No page matches"))));
-        for (int i = 0; i < Pages.Length; i++)
-        {
-            int index = i;
-            popup.Child(menu.Item(Kit.Item(Div()).FlexCol().Gap(1).Children(
-                Text(Pages[i].Title).Medium(),
-                Text(Pages[i].Hint).TextXs().Opacity(0.7f)), _ => Go(index), label: Pages[i].Title + " " + Pages[i].Hint));
-        }
+        int[] indices = [.. Enumerable.Range(0, Pages.Length)];
+        var pages = new ListCollection<int, int>(() => indices, static i => i, static i => Pages[i].Title + " " + Pages[i].Hint);
+        var menu = new Menu<int>(pages, _palette) { Filter = new MenuFilter { AutoHighlight = true }, OnAction = (i, _) => Go(i) };
         return Div().Children(
             menu.Trigger(Kit.ButtonBox(Div()).WFull().JustifyBetween().Children(
                 Text("Go to…").TextColor(static t => t.TextMuted), Kit.Kbd("⌘K"))),
-            menu.Portal(() => menu.Positioner(Div(), new() { Side = Side.Bottom, Align = Alignment.Start, SideOffset = 6 })
-                .Child(menu.Popup(popup))));
+            menu.Popover(() => Kit.Surface(Div()).W(300).MaxH(420).Gap(2).Children(
+                menu.Input(Kit.Field(TextField(placeholder: "Go to a page…"))),
+                menu.Empty(Div().P(10).Child(Kit.Note("No page matches"))),
+                menu.List(Div().FlexCol().Gap(2).Flex1().MinH(0).OverflowYScroll().Children(indices.Select(i => menu.Item(
+                    Kit.Item(Div()).FlexCol().Gap(1).Children(Text(Pages[i].Title).Medium(), Text(Pages[i].Hint).TextXs().Opacity(0.7f)),
+                    i)).ToArray()))),
+                new() { Side = Side.Bottom, Align = Alignment.Start, SideOffset = 6 }));
     }
 
     Node Main() =>

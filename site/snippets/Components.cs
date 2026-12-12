@@ -506,6 +506,7 @@ static class Primitives_
     static void Paste() { }
     static void NewCard() { }
     static void OpenFile(string name) { }
+    static void Edit(string action) { }
 
     // A menu's item: highlighted under the pointer or the arrow keys.
     static Node Row(string text) => Div().Px(8).Py(4).Rounded(4).Child(Text(text))
@@ -514,47 +515,59 @@ static class Primitives_
     static Node Surface(Node popup) => popup.W(200).P(4).FlexCol().Rounded(8).Border(1)
         .BorderColor(t => t.Border).Bg(t => t.Surface);
 
+    // Items from data: keys, the text typing matches, which are disabled.
+    static ListCollection<string, string> Names(params string[] names) => new(() => names, n => n, n => n);
+
     static Node UseMenu(Signal<bool> clipboardEmpty)
     {
         #region menu
-        var menu = new Menu();
+        string[] names = ["Cut", "Copy", "Paste", "Word wrap"];
+        var actions = new ListCollection<string, string>(() => names, a => a, a => a,
+            disabled: a => a == "Paste" && clipboardEmpty.Value);   // the collection says what's disabled
         var wrap = Signal(false);
+        var menu = new Menu<string>(actions)
+        {
+            OnAction = (key, _) => Edit(key),                     // the key chosen
+        };
         return Div().Children(
             menu.Trigger(Div().P(6).Rounded(4).Child(Text("Edit"))),
-            menu.Portal(() => menu.Positioner(Div(), new() { SideOffset = 4 }).Child(
-                menu.Popup(Surface(Div()).Children(
-                    menu.Item(Row("Cut"), _ => Cut()),
-                    menu.Item(Row("Copy"), _ => Copy()),
-                    menu.Item(Row("Paste"), _ => Paste(), disabled: () => clipboardEmpty.Value),
-                    menu.Separator(Div().H(1).Bg(t => t.Border)),
-                    menu.CheckboxItem(Row("Word wrap"), wrap))))));    // stays open as it turns over
+            menu.Popover(() => Surface(Div()).Children(               // one positioned surface
+                menu.Item(Row("Cut"), "Cut"),
+                menu.Item(Row("Copy"), "Copy"),
+                menu.Item(Row("Paste"), "Paste"),
+                menu.Separator(Div().H(1).Bg(t => t.Border)),
+                menu.CheckboxItem(Row("Word wrap"), "Word wrap", wrap)),   // stays open as it turns over
+                new() { SideOffset = 4 }));
         #endregion
     }
 
     static Node UseSubmenu()
     {
         #region submenu
-        var file = new Menu();
-        var recent = new Menu { Parent = file };       // its trigger is an item of File
+        var file = new Menu<string>(Names("New", "Open Recent")) { OnAction = (_, _) => NewCard() };
+        var recent = new Menu<string>(Names("Notes.txt", "Plan.md"))
+        {
+            Parent = file,                                      // its trigger is an item of File
+            OnAction = (name, _) => OpenFile(name),
+        };
         return Div().Children(
             file.Trigger(Div().P(6).Rounded(4).Child(Text("File"))),
-            file.Portal(() => file.Positioner(Div()).Child(file.Popup(Surface(Div()).Children(
-                file.Item(Row("New"), _ => NewCard()),
-                recent.Trigger(Row("Open Recent")),     // hover, Right, Enter or Space opens it
-                recent.Portal(() => recent.Positioner(Div()).Child(
-                    recent.Popup(Surface(Div()).Children(
-                        recent.Item(Row("Notes.txt"), _ => OpenFile("Notes.txt")),
-                        recent.Item(Row("Plan.md"), _ => OpenFile("Plan.md")))))))))));
+            file.Popover(() => Surface(Div()).Children(
+                file.Item(Row("New"), "New"),
+                recent.Trigger(file.Item(Row("Open Recent"), "Open Recent")),   // hover, Right, Enter
+                recent.Popover(() => Surface(Div()).Children(
+                    recent.Item(Row("Notes.txt"), "Notes.txt"),
+                    recent.Item(Row("Plan.md"), "Plan.md"))))));
         #endregion
     }
 
-    static Node UseRadioItems(Menu menu, Signal<int> zoom)
+    static Node UseRadioItems(MenuBase<string> menu, Signal<int> zoom)
     {
         #region radio-items
         var sizes = menu.RadioGroup(zoom);                          // one chosen, as zoom says
         Node Size(int percent) => sizes.Item(Div().FlexRow().Gap(6).Children(
             menu.Indicator(Div().W(12), () => sizes.IsChosen(percent), () => Text("•")),
-            Text($"{percent}%")), percent);
+            Text($"{percent}%")), $"{percent}%", percent);          // the item's key, and its value
         return menu.Group(sizes.Root(Div().FlexCol().Children(Size(100), Size(150), Size(200))));
         #endregion
     }
@@ -562,13 +575,15 @@ static class Primitives_
     static Node UseContextMenu()
     {
         #region context-menu
-        var actions = new ContextMenu();
+        var actions = new ContextMenu<string>(Names("New card", "Paste"))
+        {
+            OnAction = (key, _) => Edit(key),
+        };
         return Div().Children(
             actions.Trigger(Div().W(400).H(300).Label("Board")),   // right-click, long press, Shift+F10
-            actions.Portal(() => actions.Positioner(Div()).Child(
-                actions.Popup(Surface(Div()).Children(
-                    actions.Item(Row("New card"), _ => NewCard()),
-                    actions.Item(Row("Paste"), _ => Paste()))))));
+            actions.Popover(() => Surface(Div()).Children(
+                actions.Item(Row("New card"), "New card"),
+                actions.Item(Row("Paste"), "Paste"))));
         #endregion
     }
 
@@ -576,15 +591,15 @@ static class Primitives_
     {
         #region menubar
         var bar = new Menubar();
-        var file = new Menu { Bar = bar };
-        var edit = new Menu { Bar = bar };
-        Node Entries(Menu m, params string[] names) =>
-            m.Popup(Surface(Div()).Children([.. names.Select(n => m.Item(Row(n)))]));
+        var file = new Menu<string>(Names("New", "Open…")) { Bar = bar };
+        var edit = new Menu<string>(Names("Undo", "Redo")) { Bar = bar };
+        Node Entries(Menu<string> m, params string[] names) =>
+            Surface(Div()).Children([.. names.Select(n => m.Item(Row(n), n))]);
         return bar.Root(Div().FlexRow().Gap(2).Children(
             file.Trigger(Div().Px(8).Py(4).Child(Text("File"))),
-            file.Portal(() => file.Positioner(Div()).Child(Entries(file, "New", "Open…"))),
+            file.Popover(() => Entries(file, "New", "Open…")),
             edit.Trigger(Div().Px(8).Py(4).Child(Text("Edit"))),
-            edit.Portal(() => edit.Positioner(Div()).Child(Entries(edit, "Undo", "Redo")))));
+            edit.Popover(() => Entries(edit, "Undo", "Redo"))));
         #endregion
     }
 
@@ -636,82 +651,94 @@ static class Primitives_
     static Node UseSelect()
     {
         #region select
-        var fruit = new Select<string?>();                                // nothing chosen yet
-        Node Option(string value)
-        {
-            var item = fruit.Item(value);
-            return item.Root(Div().Px(8).Py(4).Child(item.Text(Text(value))));
-        }
+        string[] names = ["Apple", "Banana", "Cherry"];
+        var fruits = new ListCollection<string, string>(() => names, f => f, f => f);
+        var fruit = new Select<string>(fruits);                  // one key at most, nothing chosen yet
+        Node Option(string key) => fruit.Item(Div().Px(8).Py(4).Child(fruit.ItemText(Text(key))), key);
         return Div().FlexCol().Gap(4).Children(
             fruit.Label(Div().Child(Text("Fruit"))),
             fruit.Trigger(Div().W(180).Px(10).Py(6).Border(1).BorderColor(t => t.Border).FlexRow()
                 .Children(fruit.ValueText(Div().Flex1(), placeholder: "Pick a fruit"),
                     fruit.Icon(Div().Child(Text("▾"))))),
-            fruit.Portal(() => fruit.Positioner(Div()).Child(
-                fruit.Popup(Div().W(200).P(4).Rounded(6).Bg(t => t.Surface).Child(
-                    fruit.List(Div().MaxH(320).FlexCol().Children(
-                        Option("Apple"), Option("Banana"), Option("Cherry"))))))));
+            fruit.Popover(() => Div().W(200).P(4).Rounded(6).Bg(t => t.Surface).Child(
+                fruit.List(Div().MaxH(320).FlexCol().Children(
+                    Option("Apple"), Option("Banana"), Option("Cherry"))))));
+        // fruit.Selection holds the chosen key
         #endregion
     }
 
     static Node UseSelectMultiple()
     {
         #region select-multiple
-        var toppings = Signal(ImmutableArray<string>.Empty);
-        var select = new Select<string>(toppings) { AlignItemWithTrigger = false };
-        Node Option(string value)
+        var toppings = new SelectionModel<string>(SelectionMode.Multiple);
+        var select = new Select<string>(Names("Cheese", "Olives", "Peppers"), toppings)
         {
-            var item = select.Item(value);
-            return item.Root(Div().Px(8).Py(4).FlexRow().Gap(6).Children(
-                item.Indicator(Div().W(12), () => Text("✓")),                // shown while chosen
-                item.Text(Text(value))));
-        }
+            AlignItemWithTrigger = false,
+        };
+        Node Option(string key) => select.Item(Div().Px(8).Py(4).FlexRow().Gap(6).Children(
+            select.ItemIndicator(Div().W(12), key, () => Text("✓")),          // shown while chosen
+            select.ItemText(Text(key))), key);
         return Div().Children(
             select.Trigger(Div().W(220).Px(10).Py(6).Label("Toppings")
                 .Child(select.ValueText(Div(), placeholder: "None"))),     // "Cheese, Olives"
-            select.Portal(() => select.Positioner(Div(), new() { SideOffset = 4 }).Child(
-                select.Popup(Div().W(220).P(4).FlexCol().Children(
-                    Option("Cheese"), Option("Olives"), Option("Peppers"))))));
+            select.Popover(() => Div().W(220).P(4).FlexCol().Children(
+                Option("Cheese"), Option("Olives"), Option("Peppers")), new() { SideOffset = 4 }));
+        #endregion
+    }
+
+    static Node UseSelectVirtual()
+    {
+        #region select-virtual
+        var numbers = Enumerable.Range(1, 10_000).Select(i => $"Option {i}").ToArray();
+        var select = new Select<string>(new ListCollection<string, string>(() => numbers, n => n, n => n));
+        return Div().Children(
+            select.Trigger(Div().W(200).Px(10).Py(6)
+                .Child(select.ValueText(Div(), placeholder: "Pick one"))),
+            select.Popover(() =>
+            {
+                var view = VirtualList<string>(() => numbers, 28,     // rows only for what shows
+                    row => select.Item(Div().Px(8).Child(Text(() => row.Item)), row, n => n));
+                select.Layout = view;                                   // End and typing reach any key
+                return select.List(view.Node).W(200).H(300);
+            }));
         #endregion
     }
 
     static Node UseCombobox()
     {
         #region combobox
-        var fruit = new Combobox<string?>();                              // nothing chosen yet
-        Node Option(string value) => fruit.Item(value).Root(Div().Px(8).Py(4).Child(Text(value))
-            .When(NodeStates.Highlighted, s => s.Bg(t => t.Selection)));
+        var fruit = new Combobox<string>(Names("Apple", "Banana", "Cherry"));   // nothing chosen yet
+        Node Option(string key) => fruit.Item(Div().Px(8).Py(4).Child(Text(key))
+            .When(NodeStates.Highlighted, s => s.Bg(t => t.Selection)), key);
         return Div().FlexCol().Gap(4).Children(
             fruit.Label(Div().Child(Text("Fruit"))),
             fruit.InputGroup(Div().W(220).FlexRow().Border(1).BorderColor(t => t.Border).Children(
                 fruit.Input(TextField(placeholder: "Pick or type")).Flex1(),
                 fruit.Clear(Div().Px(6).Child(Text("×"))),                // shown while there is text
                 fruit.Trigger(Div().Px(6).Child(Text("▾"))))),
-            fruit.Portal(() => fruit.Positioner(Div(), new() { SideOffset = 4 }).Child(
-                fruit.Popup(Div().W(220).P(4).Rounded(6).Bg(t => t.Surface).FlexCol().Children(
-                    fruit.Empty(Div().P(8).Child(Text("No fruit found"))),
-                    fruit.List(Div().MaxH(320).FlexCol().Children(
-                        Option("Apple"), Option("Banana"), Option("Cherry"))))))));
+            fruit.Popover(() => Div().W(220).P(4).Rounded(6).Bg(t => t.Surface).FlexCol().Children(
+                fruit.Empty(Div().P(8).Child(Text("No fruit found"))),
+                fruit.List(Div().MaxH(320).FlexCol().Children(
+                    Option("Apple"), Option("Banana"), Option("Cherry")))), new() { SideOffset = 4 }));
         #endregion
     }
 
     static Node UseComboboxChips()
     {
         #region combobox-chips
-        var people = Signal(ImmutableArray<string>.Empty);
-        var assign = new Combobox<string>(people);
+        var people = new SelectionModel<string>(SelectionMode.Multiple);
+        var assign = new Combobox<string>(Names("Ada", "Grace"), people);
         Node Remove(string name) =>
             assign.ChipRemove(Div().Px(4).Label("Remove " + name).Child(Text("×")), name);
         Node Chip(string name) => assign.Chip(Div().Px(6).Rounded(4).Bg(t => t.SurfaceRaised).FlexRow()
             .Children(Text(name), Remove(name)), name);
         return Div().Children(
             assign.InputGroup(Div().W(320).FlexRow().FlexWrap().Gap(4).Children(
-                assign.Chips(Div().FlexRow().Gap(4).For<string>(() => people.Value, Chip)),
+                assign.Chips(Div().FlexRow().Gap(4).For<string>(() => people.ToImmutableArray(), Chip)),
                 assign.Input(TextField(placeholder: "Assign")).Flex1())),
-            assign.Portal(() => assign.Positioner(Div()).Child(assign.Popup(Div().W(320).P(4).Child(
-                assign.List(Div().FlexCol().Children(
-                    assign.Item("Ada").Root(Div().Px(8).Py(4).Child(Text("Ada"))),
-                    assign.Item("Grace").Root(Div().Px(8).Py(4).Child(Text("Grace"))))))))));
+            assign.Popover(() => Div().W(320).P(4).Child(assign.List(Div().FlexCol().Children(
+                assign.Item(Div().Px(8).Py(4).Child(Text("Ada")), "Ada"),
+                assign.Item(Div().Px(8).Py(4).Child(Text("Grace")), "Grace"))))));
         #endregion
     }
 
@@ -719,13 +746,15 @@ static class Primitives_
     {
         #region autocomplete
         // Both: narrows the list, and the field completes with the option the keys highlight
-        var search = new Autocomplete<string> { Mode = AutocompleteMode.Both };
-        Node Suggestion(string text) => search.Item(text).Root(Div().Px(8).Py(4).Child(Text(text)));
+        var search = new Autocomplete<string>(Names("Apples", "Apricots", "Avocados"))
+        {
+            Mode = AutocompleteMode.Both,
+        };
+        Node Suggestion(string key) => search.Item(Div().Px(8).Py(4).Child(Text(key)), key);
         return Div().Children(
             search.Input(TextField(placeholder: "Search")).W(240),
-            search.Portal(() => search.Positioner(Div()).Child(search.Popup(Div().W(240).P(4).Child(
-                search.List(Div().FlexCol().Children(
-                    Suggestion("Apples"), Suggestion("Apricots"), Suggestion("Avocados"))))))));
+            search.Popover(() => Div().W(240).P(4).Child(search.List(Div().FlexCol().Children(
+                Suggestion("Apples"), Suggestion("Apricots"), Suggestion("Avocados"))))));
         // search.Value is the text, whatever was typed or filled in
         #endregion
     }
@@ -733,15 +762,19 @@ static class Primitives_
     static Node UseMenuFilter()
     {
         #region menu-filter
-        var commands = new Menu { Filter = new MenuFilter { AutoHighlight = true } };
+        var commands = new Menu<string>(Names("Copy", "Paste and match style"))
+        {
+            Filter = new MenuFilter { AutoHighlight = true },        // matches the collection's text
+            OnAction = (_, _) => Save(),
+        };
+        Node Command(string key) => commands.Item(Div().Px(8).Py(4).Child(Text(key)), key);
         return Div().Children(
             commands.Trigger(Div().Px(10).Py(6).Child(Text("Commands"))),
-            commands.Portal(() => commands.Positioner(Div()).Child(
-                commands.Popup(Div().W(240).P(4).FlexCol().Children(
-                    commands.Input(TextField(placeholder: "Search commands")),   // has focus as it opens
-                    commands.Empty(Div().P(8).Child(Text("No commands"))),
-                    commands.Item(Div().Px(8).Py(4).Child(Text("Copy")), _ => Save()),
-                    commands.Item(Div().Px(8).Py(4).Child(Text("Paste and match style")), _ => Save()))))));
+            commands.Popover(() => Div().W(240).P(4).FlexCol().Children(
+                commands.Input(TextField(placeholder: "Search commands")),   // has focus as it opens
+                commands.Empty(Div().P(8).Child(Text("No commands"))),
+                commands.List(Div().FlexCol().Children(
+                    Command("Copy"), Command("Paste and match style"))))));
         #endregion
     }
 
