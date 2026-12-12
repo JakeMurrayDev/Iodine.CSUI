@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Iodine.CSUI: The Mac skin</title>
+<meta name="description" content="The headless controls drawn as AppKit draws its own, in light and dark: buttons, fields, lists, tables and popups.">
+<meta name="color-scheme" content="light dark">
+<script>
+  (function () {
+    var root = document.documentElement;
+    root.className = 'js';
+    try {
+      var theme = localStorage.getItem('iodine-docs-theme');
+      if (theme === 'light' || theme === 'dark') root.setAttribute('data-theme', theme);
+    } catch (e) {}
+  })();
+</script>
+<link rel="stylesheet" href="assets/site.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+</head>
+<body class="page-skins">
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar">
+  <a class="brand" href="index.html">
+    <span class="tile" aria-hidden="true"><span class="tile-z">53</span><span class="tile-sym">I</span></span>
+    <span class="brand-name">Iodine.CSUI</span>
+  </a>
+  <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
+  <div class="theme-switch" role="group" aria-label="Colour theme">
+    <button type="button" data-theme-choice="system" aria-pressed="true">System</button>
+    <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+    <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+  </div>
+</header>
+<div class="layout">
+  <nav class="sidebar" id="site-nav" aria-label="Documentation">
+    <p class="nav-group" id="nav-introduction">Introduction</p>
+    <ul aria-labelledby="nav-introduction">
+      <li><a href="index.html">Overview</a></li>
+      <li><a href="getting-started.html">Getting started</a></li>
+    </ul>
+    <p class="nav-group" id="nav-core">Core</p>
+    <ul aria-labelledby="nav-core">
+      <li><a href="signals.html">Signals</a></li>
+      <li><a href="nodes.html">Nodes and styling</a></li>
+      <li><a href="layout.html">Layout</a></li>
+      <li><a href="lists.html">Lists and conditionals</a></li>
+    </ul>
+    <p class="nav-group" id="nav-interface">Interface</p>
+    <ul aria-labelledby="nav-interface">
+      <li><a href="text-input.html">Text and input</a></li>
+      <li><a href="drawing.html">Drawing</a></li>
+      <li><a href="animation.html">Time and animation</a></li>
+      <li><a href="services.html">Services</a></li>
+      <li><a href="behaviour.html">Behaviour</a></li>
+      <li><a href="building-blocks.html">Building blocks</a></li>
+      <li><a href="components.html">Headless primitives</a></li>
+      <li><a href="skins.html" aria-current="page">The Mac skin</a></li>
+      <li><a href="shell.html">Menus, dialogs and the tray</a></li>
+    </ul>
+    <p class="nav-group" id="nav-shipping">Shipping</p>
+    <ul aria-labelledby="nav-shipping">
+      <li><a href="tools.html">Accessibility, testing and tools</a></li>
+      <li><a href="performance.html">Performance</a></li>
+    </ul>
+  </nav>
+  <main id="main" tabindex="-1">
+    <article class="doc">
+<h1>The Mac skin</h1>
+
+<p class="lead"><code>Iodine.CSUI.Skins.Mac</code> draws the <a href="components.html">headless primitives</a> as AppKit draws its own controls, in light and dark. Each platform's look is a library of its own: a Mac push button and a Windows one differ in more than colour, in their sizes, the keys that press them and where a dialog puts its default button, so each skin takes its own platform's options and no others.</p>
+
+<img src="assets/mac-skin.png" width="1600" height="417" alt="Two panels of Mac controls, light and dark: Cancel, OK, Small, Large, Mini and Disabled push buttons; Delete and Borderless buttons; check boxes checked, off, mixed and disabled; a radio group with Medium chosen; Wi-Fi and Bluetooth switches on and off; and small and mini check boxes and radio buttons.">
+
+<p>Reference it beside the framework, and add <code>using Iodine.CSUI.Skins.Mac;</code>:</p>
+
+<div class="code"><div class="code-head">Notes.csproj</div><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-xml">&lt;<span class="k">ProjectReference</span> <span class="m">Include</span>=<span class="s">"../Iodine.CSUI/src/Iodine.CSUI.Skins.Mac/Iodine.CSUI.Skins.Mac.csproj"</span>/&gt;</code></pre></div>
+
+<h2 id="controls">Controls<a class="anchor" href="#controls"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>Each method of <code>Mac</code> takes what your app holds (a signal, a title, a collection), makes the headless control, styles its parts and returns its node. The node is yours as any other is: chain a handler on it, size it, label it. <code>Mac.UseThemes()</code> makes <code>Mac.Light</code> and <code>Mac.Dark</code>, AppKit's system colours, the app's themes, and <code>Mac.Root</code> gives a node the window's background, text colour and 13-point text.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="t">Mac</span>.<span class="f">UseThemes</span>();                                       <span class="c">// AppKit's light and dark, following the OS</span>
+<span class="t">SignalWindow</span>.<span class="f">Mount</span>(host, () =&gt; <span class="t">Mac</span>.<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">FlexCol</span>().<span class="f">Gap</span>(<span class="n">12</span>).<span class="f">P</span>(<span class="n">20</span>).<span class="f">Children</span>(
+    <span class="t">Mac</span>.<span class="f">TextField</span>(name, <span class="s">"Name"</span>),
+    <span class="t">Mac</span>.<span class="f">Checkbox</span>(<span class="s">"Remember me"</span>, remember),
+    <span class="t">Mac</span>.<span class="f">Segmented</span>(span, [(<span class="t">Span</span>.<span class="m">Day</span>, <span class="s">"Day"</span>), (<span class="t">Span</span>.<span class="m">Week</span>, <span class="s">"Week"</span>), (<span class="t">Span</span>.<span class="m">Month</span>, <span class="s">"Month"</span>)]),
+    <span class="f">Div</span>().<span class="f">FlexRow</span>().<span class="f">Gap</span>(<span class="n">8</span>).<span class="f">Children</span>(
+        <span class="t">Mac</span>.<span class="f">Button</span>(<span class="s">"Cancel"</span>, <span class="t">MacButtonRole</span>.<span class="m">Cancel</span>).<span class="f">OnClick</span>(_ =&gt; <span class="f">Close</span>()),   <span class="c">// Escape</span>
+        <span class="t">Mac</span>.<span class="f">Button</span>(<span class="s">"Save"</span>, <span class="t">MacButtonRole</span>.<span class="m">Default</span>).<span class="f">OnClick</span>(_ =&gt; <span class="f">Save</span>())))));  <span class="c">// Return</span></code></pre></div>
+
+<table>
+  <thead><tr><th>Kind</th><th>Methods</th></tr></thead>
+  <tbody>
+    <tr><td>Buttons and choices</td><td><code>Button</code> (default, cancel, destructive and borderless, at AppKit's mini, small, regular and large sizes), <code>Checkbox</code>, <code>RadioGroup</code>, <code>Switch</code></td></tr>
+    <tr><td>Fields and values</td><td><code>TextField</code>, <code>TextArea</code>, <code>SearchField</code>, <code>NumberField</code>, <code>Slider</code>, <code>ProgressBar</code>, <code>Spinner</code></td></tr>
+    <tr><td>Groups and lists</td><td><code>Segmented</code>, <code>TabView</code>, <code>Disclosure</code>, <code>List</code>, <code>Table</code></td></tr>
+    <tr><td>Popups</td><td><code>Tooltip</code>, <code>Popover</code>, <code>Alert</code></td></tr>
+  </tbody>
+</table>
+
+<h2 id="as-appkit-behaves">As AppKit behaves<a class="anchor" href="#as-appkit-behaves"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>The behaviour is the headless family's, with what AppKit does differently:</p>
+
+<ul>
+  <li><kbd>Space</kbd> presses the focused button and <kbd>Return</kbd> never does, so <kbd>Return</kbd> always reaches the default button, and <kbd>Escape</kbd> the cancel one.</li>
+  <li>An alert's <kbd>Escape</kbd> is its cancel button; an alert without one stays open.</li>
+  <li>A list's selected rows are blue while the list has focus and grey once it hasn't, and its rows draw no focus ring.</li>
+  <li>The focus ring is AppKit's, 3 points against the control's edge. It comes from the theme (<code>FocusRingWidth</code> and <code>FocusRingOffset</code>), so every control, and every headless part you style yourself, draws it.</li>
+</ul>
+
+<h2 id="lists-and-tables">Lists and tables<a class="anchor" href="#lists-and-tables"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>Lists and tables take a <a href="building-blocks.html#collections-and-selection">collection</a> and, if you want to read or set it, a selection. A table's columns are <code>MacColumn</code>s: a title, a cell for each row, a width, and the sort id of a column its header sorts by. The table holds the sort descriptor; your rows read it and come back sorted.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> rows = <span class="k">new</span> <span class="t">ListCollection</span>&lt;<span class="t">Song</span>, <span class="k">int</span>&gt;(() =&gt; songs.<span class="m">Value</span>, s =&gt; s.<span class="m">Id</span>, s =&gt; s.<span class="m">Title</span>);
+<span class="k">var</span> sort = <span class="f">Signal</span>&lt;<span class="t">SortDescriptor</span>?&gt;(<span class="k">null</span>);              <span class="c">// the app sorts its rows by it</span>
+<span class="k">return</span> <span class="t">Mac</span>.<span class="f">Table</span>(rows, [
+    <span class="k">new</span> <span class="t">MacColumn</span>&lt;<span class="t">Song</span>&gt;(<span class="s">"Title"</span>, s =&gt; <span class="f">Text</span>(s.<span class="m">Title</span>), <span class="n">180</span>, SortId: <span class="s">"title"</span>),
+    <span class="k">new</span> <span class="t">MacColumn</span>&lt;<span class="t">Song</span>&gt;(<span class="s">"Artist"</span>, s =&gt; <span class="f">Text</span>(s.<span class="m">Artist</span>), <span class="n">140</span>, SortId: <span class="s">"artist"</span>),
+    <span class="k">new</span> <span class="t">MacColumn</span>&lt;<span class="t">Song</span>&gt;(<span class="s">"Time"</span>, s =&gt; <span class="f">Text</span>(s.<span class="m">Seconds</span>), <span class="n">60</span>),
+], sort: sort, label: <span class="s">"Songs"</span>, onAction: <span class="t">Play</span>);</code></pre></div>
+
+<h2 id="tooltips-popovers-and-alerts">Tooltips, popovers and alerts<a class="anchor" href="#tooltips-popovers-and-alerts"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>A tooltip and a popover wrap their trigger; an alert opens while its signal holds. Pressing any of an alert's buttons runs what it does and closes the alert. Two buttons sit side by side, the default one on the right; more stack, as AppKit lays them out.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">Div</span>().<span class="f">FlexRow</span>().<span class="f">Gap</span>(<span class="n">8</span>).<span class="f">Children</span>(
+    <span class="t">Mac</span>.<span class="f">Tooltip</span>(<span class="t">Mac</span>.<span class="f">Button</span>(<span class="s">"Info"</span>), <span class="s">"Shows the file's details"</span>),
+    <span class="t">Mac</span>.<span class="f">Popover</span>(<span class="t">Mac</span>.<span class="f">Button</span>(<span class="s">"Rename…"</span>), () =&gt; <span class="t">Mac</span>.<span class="f">TextField</span>(<span class="f">Signal</span>(<span class="s">"Untitled"</span>))),
+    <span class="t">Mac</span>.<span class="f">Alert</span>(replacing, <span class="s">"Replace “Notes.txt”?"</span>, <span class="s">"A file with that name already exists."</span>, [
+        <span class="k">new</span> <span class="t">MacAlertButton</span>(<span class="s">"Replace"</span>, <span class="t">MacButtonRole</span>.<span class="m">Default</span>, () =&gt; <span class="f">Save</span>()),
+        <span class="k">new</span> <span class="t">MacAlertButton</span>(<span class="s">"Cancel"</span>, <span class="t">MacButtonRole</span>.<span class="m">Cancel</span>),
+    ]));</code></pre></div>
+
+<h2 id="sizes-and-colours">Sizes and colours<a class="anchor" href="#sizes-and-colours"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>Sizes, radii, paddings and colours were measured from AppKit's own controls, drawn off screen at twice their size on macOS 27 and read pixel by pixel. A regular push button is 24 points high with corners of 6; a check box is 16 points; a switch is 54 by 24 with a 32 by 20 knob. Fills are black, or white in dark mode, at 10, 8, 5 and 3 per cent.</p>
+
+<p>The pop-up and pull-down buttons, menus, context menus and combo boxes are still to come, as are the accent colour chosen in System Settings, which the themes don't read yet: they use AppKit's blue.</p>
+    </article>
+    <nav class="pager" aria-label="Previous and next page">
+      <a class="prev" href="components.html" rel="prev"><span class="pager-label">Previous</span><span class="pager-title">Headless primitives</span></a>
+      <a class="next" href="shell.html" rel="next"><span class="pager-label">Next</span><span class="pager-title">Menus, dialogs and the tray</span></a>
+    </nav>
+    <footer class="foot">
+      <p>Built by <code>site/build.py</code> from <code>site/content</code>. Every C# example on these pages is compiled from <code>site/snippets</code>, so it builds against the framework as it is.</p>
+    </footer>
+  </main>
+  <aside class="toc">
+    <nav aria-labelledby="toc-title">
+      <p class="toc-title" id="toc-title">On this page</p>
+      <ul>
+      <li><a href="#controls">Controls</a></li>
+      <li><a href="#as-appkit-behaves">As AppKit behaves</a></li>
+      <li><a href="#lists-and-tables">Lists and tables</a></li>
+      <li><a href="#tooltips-popovers-and-alerts">Tooltips, popovers and alerts</a></li>
+      <li><a href="#sizes-and-colours">Sizes and colours</a></li>
+      </ul>
+    </nav>
+  </aside>
+</div>
+<p class="visually-hidden" id="announce" aria-live="polite"></p>
+<script src="assets/site.js" defer></script>
+</body>
+</html>

@@ -122,6 +122,14 @@ public sealed record Theme
     /// <value>The radius, in logical pixels; 10 by default.</value>
     public float RadiusLg { get; init; } = 10;
 
+    /// <summary>Gets or initializes how wide a focus ring is drawn, in points.</summary>
+    /// <value><see cref="FocusRing.Width"/> unless the theme says otherwise.</value>
+    public float FocusRingWidth { get; init; } = FocusRing.Width;
+
+    /// <summary>Gets or initializes how far outside a node's box its focus ring is drawn, in points.</summary>
+    /// <value><see cref="FocusRing.Offset"/> unless the theme says otherwise; 0 draws the ring against the box.</value>
+    public float FocusRingOffset { get; init; } = FocusRing.Offset;
+
     /// <summary>Gets the built-in light theme.</summary>
     /// <value>The light theme.</value>
     public static Theme Light { get; } = new()

@@ -68,7 +68,7 @@ On every signals page and the signals table, **⌥⌘I** (Ctrl+Alt+I elsewhere) 
 dotnet run -c Release --project samples/Iodine.CSUI.Playground
 ```
 
-The playground is a window of its own for trying everything by hand: each feature of the framework, and every headless family, on 24 pages with controls that change what they show (signals, text, editing, drawing, layout, lists, drag and drop, collections, forms, motion, services, the native shell, accessibility and tools; then buttons, choices, displays, disclosure, inputs, popups, menus, pickers and toasts). **⌥1** to **⌥9** jump between pages, **F6** takes focus to the toasts, and **⌥⌘I** opens DevTools on whatever is showing. `--check` visits every page with the pointer and Tab, prints anything that threw and quits; `--shots DIR` draws every page off screen, whole, into PNGs (`--light` for the light theme). A macOS publish (`dotnet publish samples/Iodine.CSUI.Playground -c Release -r osx-arm64 -p:PublishAot=true -o out/playground`) also makes `Iodine Playground.app`, from which notifications show.
+The playground is a window of its own for trying everything by hand: each feature of the framework, and every headless family, on 25 pages with controls that change what they show (signals, text, editing, drawing, layout, lists, drag and drop, collections, forms, motion, services, the native shell, accessibility and tools; then buttons, choices, displays, disclosure, inputs, popups, menus, pickers and toasts; then the [Mac skin](#skins-iodinecsuiskinsmac), every control in light and dark side by side). **⌥1** to **⌥9** jump between pages, **F6** takes focus to the toasts, and **⌥⌘I** opens DevTools on whatever is showing. `--check` visits every page with the pointer and Tab, prints anything that threw and quits; `--shots DIR` draws every page off screen, whole, into PNGs (`--light` for the light theme). A macOS publish (`dotnet publish samples/Iodine.CSUI.Playground -c Release -r osx-arm64 -p:PublishAot=true -o out/playground`) also makes `Iodine Playground.app`, from which notifications show.
 
 The demo also publishes as a Native AOT executable (about 4 MB, plus `libSDL3`, `libwgpu_native`, `libHarfBuzzSharp` and `libaccesskit`). On macOS the publish also makes `Iodine Demo.app`, which notifications need; `--notify-check`, run from inside it (`"out/demo/Iodine Demo.app/Contents/MacOS/Iodine.CSUI.Demo" --notify-check`), shows, replaces and removes notifications. Iodine's own assemblies and the SDL bindings produce no trim or AOT warnings. The six remaining warnings come from Silk.NET's native-library path probing for WebGPU and are harmless when the libraries sit next to the executable.
 
@@ -123,6 +123,10 @@ dotnet run -c Release --project bench/Iodine.CSUI.Bench -- components
 ```
 
 ```bash
+dotnet run -c Release --project bench/Iodine.CSUI.Bench -- skins
+```
+
+```bash
 dotnet run -c Release --project bench/Iodine.CSUI.Bench -- shell
 ```
 
@@ -137,6 +141,7 @@ dotnet run -c Release --project bench/Iodine.CSUI.Bench -- shell
 - `shell` opens a real window and checks the native shell through the OS: the menu bar as AppKit holds it, items chosen by AppKit's own calls and by a ⌘N posted as the OS would, save and open sheets, a tray's entries clicked through SDL and following signals, and what a drag out of the app hands AppKit. It runs before the bench's headless GPU starts.
 - `tools` times the accessibility tree and its diff, test steps, an idle trim, the inspector and DevTools, writes `bench-results/tools.md`, and renders the inspector over the services page to `bench-results/inspector.png` and DevTools on it to `bench-results/devtools.png` and `devtools-graph.png`.
 - `components` times the headless primitives (building toggle and radio groups, the arrow keys, presses of toggles, switches and check boxes, a parent check box, a moving progress bar and meter, a part opening and closing, typeahead), each with the frame it causes, and writes `bench-results/components.md`.
+- `skins` times the Mac skin's controls, each beside the same interaction on the bare headless control under it, so the difference is what the look costs, and writes `bench-results/skins.md`. Like `components`, it takes `--alloc-check`.
 - `dotnet test -c Release` runs the reactive-core tests, the zero-allocation gate and the leak checks (see [Tests](#tests)). The gate needs Release: a Debug build turns off the JIT optimizations it measures, and steady frames that change text then allocate.
 
 ## Repository
@@ -148,6 +153,7 @@ dotnet run -c Release --project bench/Iodine.CSUI.Bench -- shell
 | `src/Iodine.CSUI.Testing` | `TestWindow`: drives a `SignalWindow` on a host with no GPU, finding nodes by role and name, with pointer, keyboard and accessibility input and manual time |
 | `src/Iodine.Headless.CSUI` | Headless primitives, a port of Base UI's behaviour, made of the framework's: the families so far, from `Button`, `Toggle` and `Checkbox` to `Tabs`, `Slider`, `Dialog`, `Menu`, `NavigationMenu`, `Select`, `Combobox`, `Autocomplete`, `Toast`, and on the building blocks `ListBox`, `Tree` and `Table` |
 | `src/Iodine.Validation.CSUI` | The validation adapter: a model's `Iodine.Validation` validator as a form's |
+| `src/Iodine.CSUI.Skins.Mac` | The Mac skin: the headless controls drawn as AppKit draws its own, in light and dark |
 | `src/Shared` | `UnionPolyfill.cs`: the union attribute and interface for .NET 10 builds |
 | `samples/Iodine.CSUI.Apps` | The table app and colour grid for each model, the signals contact form, the drawing gallery, the layout page and the services page |
 | `samples/Iodine.CSUI.Demo` | Interactive window |
@@ -160,7 +166,7 @@ dotnet run -c Release --project bench/Iodine.CSUI.Bench -- shell
 | `bench/Iodine.CSUI.Gpui` | Frozen: the GPUI port (`App`, `Entity<T>`, `Context<T>`, the `Window` frame pipeline, elements, view caching), kept as the benchmark baseline |
 | `bench/Iodine.CSUI.Bench` | Benchmark, pixel verification and screenshots |
 
-**Packages and namespaces.** An app references `Iodine.CSUI`, which brings `Iodine.CSUI.Core`, and writes `using Iodine.CSUI;` and `using static Iodine.CSUI.UI;`. Tests add `Iodine.CSUI.Testing`. The names follow the pattern of the other Iodine projects: this framework's own packages are `Iodine.CSUI.*`, and another Iodine product adapted to it is `Iodine.<Product>.CSUI`. The headless primitives are `Iodine.Headless.CSUI` ([Headless primitives](#headless-primitives-iodineheadlesscsui)), beside `Iodine.Headless.Blazor`; and the validation adapter is `Iodine.Validation.CSUI`.
+**Packages and namespaces.** An app references `Iodine.CSUI`, which brings `Iodine.CSUI.Core`, and writes `using Iodine.CSUI;` and `using static Iodine.CSUI.UI;`. Tests add `Iodine.CSUI.Testing`. The names follow the pattern of the other Iodine projects: this framework's own packages are `Iodine.CSUI.*`, and another Iodine product adapted to it is `Iodine.<Product>.CSUI`. The headless primitives are `Iodine.Headless.CSUI` ([Headless primitives](#headless-primitives-iodineheadlesscsui)), beside `Iodine.Headless.Blazor`; the validation adapter is `Iodine.Validation.CSUI`; and each platform's look is a library of its own, `Iodine.CSUI.Skins.Mac` first ([Skins](#skins-iodinecsuiskinsmac)).
 
 > **Decisions for the names**
 > - *Kept: one namespace, `Iodine.CSUI`, for the core and the framework.* No type names clash between the two assemblies, and an app needs one `using`.
@@ -837,7 +843,7 @@ Div().Bg(t => t.Surface).Border().Focusable()
 - **States.** `Hover`; `Active`, pressed with the left button until it is let go anywhere, or with Space while focused; `Focused`; `FocusVisible`, focused from the keyboard rather than by a click; `FocusWithin`, it or something inside it focused; `DragOver`, a drag it would take is over it; and `Disabled`. `.When(states, style)` styles a combination.
 - **Component states.** What a control holds or shows: `Highlighted`, `Open`, `Checked`, `Indeterminate`, `Selected`, `Starting` and `Ending` (a transition's first frame and its exit), `ReadOnly`, `Required`, `Filled`, `Dirty`, `Touched`, `Valid`, `Invalid` and `Complete` (a progress bar at its maximum). A control sets them with `.State(NodeStates.Open, () => open.Value)`, several at once with `.State(mask, () => states)`, or through the accessibility setters that mean the same: `.Checked(…)` sets `Checked` or `Indeterminate`, `.Expanded(…)` sets `Open`, `.Selected(…)` sets `Selected`. `ReadOnly`, `Required` and `Invalid` also reach assistive technology. `node.States` reads what holds now.
 - **Which wins.** When several states hold, their styles apply in a fixed order: Hover, FocusWithin, Focused, FocusVisible, Active, DragOver, then the component states in the order above, then Disabled. So a pressed button looks pressed while hovered, a checked one looks checked while pressed, a closing popup takes its exit style whatever else holds, and a disabled control looks disabled. Styles for one state apply in the order written.
-- **Base and effective style.** What the node is given directly, by the fluent API or a binding, is its base. Before layout, the window works out the effective style of only those nodes whose state changed. A change to box colours alone restyles the quad in place. A state's text colour repaints. Anything else, such as padding, size or border width, lays out again.
+- **Base and effective style.** What the node is given directly, by the fluent API or a binding, is its base. Before layout, the window works out the effective style of only those nodes whose state changed. A change to box colours alone restyles the quad in place, and one that also changes the text colour restyles the quad and recolours the text under the node where it lies, as a bound text colour does. Anything else, such as padding, size or border width, lays out again.
 - **Disabled.** A disabled node and everything in it take no pointer, key, action or drop events, lose focus if they had it, and are skipped by Tab.
 - **When the functions run.** A style function runs each time its node's style is worked out. It is not a binding, so a signal it reads does not by itself restyle the node; bind the state instead (`Disabled(() => …)`). Theme tokens are the exception. `s.Bg(t => …)`, `s.TextColor(t => …)` and `s.BorderColor(t => …)` read the node's own theme, the one provided to its subtree or else the app's, as does `Themes.Current` inside a style function. A switch of the app's theme, or of a provided one, works out every state style again.
 
@@ -867,7 +873,7 @@ Div().Bg(t => t.Surface).P(8)
 >
 > The table takes about a fifth less time with every button moving, allocates nothing per frame either way, and its mount allocates what 40 buttons whose hover colour jumps do, for 1.8 µs more. The tween wins the dwell row, which mostly times a hover handler against a state style. Only the table follows state styles, themes and layout properties without the app's help, and only it can shorten a reversal, since it keeps where each move began.
 
-**Focus rings.** Every focusable node draws a ring while focus on it is visible, that is, from the keyboard and not a click: 2 px wide (`FocusRing.Width`), 2 px outside its box (`FocusRing.Offset`), its corners following the box's, in the theme's `Focus` colour, the theme provided to its subtree or else the app's.
+**Focus rings.** Every focusable node draws a ring while focus on it is visible, that is, from the keyboard and not a click: as wide, and as far outside its box, as its theme says (`FocusRingWidth` and `FocusRingOffset`, 2 px and 2 px unless changed: `FocusRing.Width` and `FocusRing.Offset`), its corners following the box's, in the theme's `Focus` colour, the theme provided to its subtree or else the app's.
 
 ```csharp
 Div().Rounded(6).Focusable()                                        // the default ring
@@ -878,7 +884,7 @@ Div().Outline(1, 4, Rgba.Hex(0x3D8BFD))                             // an outlin
 
 - **Outline** is a style of its own on any box, as in CSS: it takes no room in layout, draws over the node's children, and is clipped by the node's ancestors but not by its own clip. A colour change restyles it in place; a new width or offset repaints.
 - **A node's own ring.** A node whose focus styles set an outline draws that instead of the default; this is found once, the first time its states are worked out. Text fields and areas draw none: their border shows focus.
-- **Tab restyles.** While a ring shows in a window, each focusable node there keeps its ring's quad in the scene, clear until shown, so Tab rewrites two quads with no repaint: 0.48 µs (JIT) / 0.51 µs (AOT) among 40 buttons. A theme switch recolours the rings showing.
+- **Tab restyles.** While a ring shows in a window, each focusable node there keeps its ring's quad in the scene, clear until shown, so Tab rewrites two quads with no repaint: 0.48 µs (JIT) / 0.51 µs (AOT) among 40 buttons. A theme switch recolours the rings showing; one to a theme whose ring is another size repaints them.
 - **No ring quads until one shows.** A window used with the pointer alone draws none, so clickable rows, buttons all, cost no more than plain boxes. The Tab that shows the first ring repaints to add them, and the click that hides the last one repaints to drop them.
 - **A fix on the way.** Tab used to repaint the whole window, ring or not, because scrolling the focused node into view asked for a repaint even when it was in view: the same row read 9.3 / 11.7 µs before phase 5c. A scroll request now just asks for a frame.
 
@@ -949,7 +955,7 @@ Div().OnDrop<DroppedFile>((file, at) => Import(file.Path))     // files dropped 
 - **The preview** is a node built for the drag, laid out at its own size and drawn under the pointer where it was grabbed, above everything, at 85 % opacity (`SignalWindow.DragPreviewOpacity`). It is never hit, and it is freed when the drag ends.
 - **Files** dropped from the system arrive as `DroppedFile`, through the same `OnDrop`.
 
-**Themes.** A `Theme` is a record of tokens named for what they are for: `Background`, `Surface`, `SurfaceRaised`, `Overlay`, `Text`, `TextMuted`, `TextOnAccent`, `Border`, `BorderStrong`, `Accent`, `AccentHover`, `AccentPressed`, `Focus`, `Selection`, `Danger`, `Warning`, `Success`, and three radii. `Theme.Light` and `Theme.Dark` are built in; derive others with `with`.
+**Themes.** A `Theme` is a record of tokens named for what they are for: `Background`, `Surface`, `SurfaceRaised`, `Overlay`, `Text`, `TextMuted`, `TextOnAccent`, `Border`, `BorderStrong`, `Accent`, `AccentHover`, `AccentPressed`, `Focus`, `Selection`, `Danger`, `Warning`, `Success`, three radii, and the focus ring's width and offset. `Theme.Light` and `Theme.Dark` are built in; derive others with `with`.
 
 ```csharp
 Div().Bg(t => t.Surface).TextColor(t => t.Text).BorderColor(t => t.Border)
@@ -1660,6 +1666,64 @@ The first two runs put several rows apart that later runs didn't. Under JIT a se
 
 "create 1,000 rows" is the first scenario `run` measures, and both sides switch between two speeds there: its update phase took 0.49–0.55 ms in eight runs and 0.71–0.73 in two of the new side's, and one run a side spent 1.4 ms in layout. That is the tiering stage the components bench's first row showed; the other rows are steady. The services page's GPU frame varied 1.8–3.3 ms on the base alone. These runs predate `SetSelector`; moving `Selector` onto the helper it shares was measured on its own, above.
 
+## Skins: `Iodine.CSUI.Skins.Mac`
+
+A skin draws the headless controls as one platform draws its own. Each platform's skin is a library of its own, with no skin API shared between them: a Mac push button and a Windows one differ in more than colour (sizes, which keys press them, where a dialog puts its default button), and a shared API would have to be the least they have in common. The Mac skin is the first.
+
+```csharp
+using Iodine.CSUI.Skins.Mac;
+
+Mac.UseThemes();                                                   // the app's light and dark themes are AppKit's
+SignalWindow.Mount(host, () => Mac.Root(Div().FlexCol().Gap(12).P(20).Children(
+    Mac.TextField(name, "Name"),
+    Mac.Checkbox("Remember me", remember),
+    Mac.Segmented(span, [(Span.Day, "Day"), (Span.Week, "Week"), (Span.Month, "Month")]),
+    Div().FlexRow().Gap(8).Children(
+        Mac.Button("Cancel", MacButtonRole.Cancel).OnClick(_ => Close()),
+        Mac.Button("Save", MacButtonRole.Default).OnClick(_ => Save())))));
+```
+
+![The Mac skin's push buttons, check boxes, radio buttons and switches, in light and dark](docs/mac-skin.png)
+
+- **What it is made of.** Each method takes what the app holds (a signal, a title, a collection), makes the headless control, styles its parts, and returns the node, which the app styles further or chains handlers on as on any node. Behaviour, keys, roles and states are the headless family's; the skin adds only the look and what AppKit does differently.
+- **The controls.** Push buttons (default, cancel, destructive, borderless, at AppKit's four sizes), check boxes, radio groups, switches, text fields and areas, search fields, number fields with a stepper, sliders with tick marks, progress bars and spinners, segmented controls, tab views, disclosures, lists and tables on the [building blocks](#building-blocks-platform-conventions-collections-selection-and-forms), tooltips, popovers and alerts.
+- **Measured from AppKit.** Sizes, corner radii, paddings and colours come from AppKit's own controls, drawn off screen at 2× on macOS 27 and read pixel by pixel: a regular push button is 24 points high with a radius of 6, a check box 16, a switch 54 × 24 with a 32 × 20 knob; fills are black (white in dark mode) at 10, 8, 5 and 3 per cent. `Mac.Light` and `Mac.Dark` are themes of AppKit's system colours, and `Mac.UseThemes()` makes them the app's, so they follow the OS's mode like any theme.
+- **As AppKit behaves.** Space presses a focused button and Return never does, so Return always reaches the default button; Escape in an alert is its cancel button, and an alert without one stays open. A list's selected rows are blue while the list has focus and grey once it hasn't. The focus ring is AppKit's, 3 points against the control's edge, through the theme's ring size, so every control and every headless part gets it without a style of its own.
+
+> **Decisions for the Mac skin**
+> - *Chosen: a library per platform, a static class of methods.* `Mac.Button(…)` returns the headless button's node, styled. A shared skin interface would make every control take the options of every platform; methods named for AppKit's controls take AppKit's options and no others.
+> - *Chosen: AppKit's look measured, not remembered.* A small Swift program drew each control in light and dark off screen, and the skin was compared with it by eye at the same scale, light and dark, until they matched.
+> - *Changed, in the framework: the focus ring's size is the theme's.* The skin first gave each control a focus-visible style with an outline of its own. A node with an outline of its own repaints when it gains it, where the default ring is restyled in place, so each arrow key in a segmented control repainted the window: 3.07 µs against 0.56 for the bare radio group. With the size in the theme the skin draws the default ring: 0.69 µs. A theme switch to a ring of another size repaints the rings showing.
+> - *Changed, in the framework: a state style that changes the text colour as well as box colours restyles in place.* It repainted, so each arrow key in a Mac list of 1,000 rows, whose selected row turns blue with white text, repainted the list: 17.2 µs against 0.56 for the bare list box. The window now restyles the row's quad and recolours the text under it where it lies, as it does for a bound text colour: 0.72 µs. A test checks the scene against a repaint.
+> - *Deferred:* the pop-up and pull-down buttons, menus, context menus and combo boxes, drawn on the keyed `Select`, `Combobox` and `Menu`; and the accent colour the user picked, read from the OS.
+
+**What it costs**, measured by `bench skins` on one thread after warm-up (Apple M5 Pro, .NET 10; JIT / Native AOT), on the test host, which lays out and builds the scene but draws no pixels. Every row includes the frame it causes, and each Mac row follows the same interaction on the bare headless control:
+
+| operation | JIT µs | AOT µs | allocated per op (JIT / AOT) |
+|---|---:|---:|---:|
+| build and remove 20 headless buttons, plainly styled (two frames) | 5.29–6.07 | 7.31–7.38 | 1,273 B |
+| build and remove 20 Mac push buttons (two frames) | 8.11–8.17 | 9.63–9.74 | 7,241 / 7,400 B |
+| Space flips a headless check box | 0.13 | 0.17–0.20 | 0 B |
+| Space flips a headless switch | 0.16 | 0.21–0.22 | 0 B |
+| Space flips a Mac check box | 0.33 | 0.45–0.54 | 0 B |
+| Space flips a Mac switch | 0.33 | 0.45–0.47 | 0 B |
+| a Mac switch flipped and its knob moved (11 frames) | 2.64–2.65 | 3.38–3.69 | 0 B |
+| arrow key through a headless radio group of 3 | 0.56–0.57 | 0.69 | 0 B |
+| arrow key through a Mac segmented control of 3 | 0.68–0.69 | 0.91–0.92 | 0 B |
+| arrow key steps a headless slider | 2.50–2.63 | 2.75–2.91 | 0 B |
+| arrow key steps a Mac slider | 2.69–2.70 | 2.91–2.97 | 0 B |
+| a frame of a sweeping Mac progress bar, with a spinner turning | 0.17 | 0.21–0.23 | 0 B |
+| arrow key moves a headless list box of 1,000, plainly styled | 0.55–0.56 | 0.76–0.80 | 0 B |
+| arrow key moves a Mac list of 1,000 | 0.70–0.72 | 0.94–0.95 | 0 B |
+| a Mac popover built on open, closed with Escape and removed (four frames) | 9.47–9.69 | 10.8–11.2 | 4,152 / 3,752 B |
+| a Mac alert built on show, answered with Return and removed (four frames) | 16.9–17.1 | 18.7–19.3 | 5,856 / 5,424 B |
+
+- **The look costs little per interaction.** A Mac control's key press costs 0.1–0.2 µs more than the bare control's under JIT, and 0.15–0.35 under AOT: its state styles worked out, its quads restyled in place, and for a check box its mark's layer faded in or out. A slider steps within 0.2 µs of the bare one, as its indicator lays out either way.
+- **Building costs what styling costs.** A Mac push button allocates about 300 B more than a plainly styled headless one: three theme bindings and its state styles. A popover and an alert, built on each open, allocate what their headless parts do and the Mac buttons in them.
+- **Animation stays off the main path.** The switch's knob and the progress bar's sweep move their layers in place, and the spinner turns on a timer every 125 ms rather than every frame.
+
+**Against main** (the skin and its two framework changes, against the building blocks' merge): `bench services` and `bench components` allocate the same in every row, in two runs a side under JIT, and `services` in two runs a side under AOT. Under JIT one services row lay apart in the first two runs, mounting and closing 40 buttons whose hover colour jumps (23.6–23.7 µs against 22.2–22.7); in two more, this branch run first, it took 21.7–22.0 against 21.5–21.9. A theme switch under 1,000 rows binding a background token was faster (45.5–46.1 against 48.3–50.0), and so were five component rows by 5–8%, in code this branch didn't change. Under AOT a key press matched against 101 bindings took 0.276–0.278 µs against 0.289–0.292. Every other row overlaps or differs by under 3%.
+
 ## Text: shaping, fonts and paragraphs
 
 **Styling.** Text styles inherit down the tree, and the nearest setting wins, including the text node's own:
@@ -1862,6 +1926,7 @@ dotnet test tests/Iodine.CSUI.Policy.Tests -c Release
   - **A virtual list's rows** given other items during a frame paint with their state styles in that frame.
   - **DevTools**, driven as a person would, in a second test window: the tree following the app as it changes, rows opened and walked by arrow keys, a node picked in the app by click and by shortcut, and a row's hover outlining its node. Style edits typed, stepped with ↑ and Shift+↑ and written to the live node, a colour and CSS-style padding among them, a value that doesn't parse refused with a reason, Revert putting all back, and Copy as code giving the edited properties, or with none edited, every one not at its default. Values stepping and writing out as builder calls. The graph keeping sites and run counts only while recording and names always; a node's bindings found with what they read and who reads that; the graph view's boxes and paths for a text bound to a memo of a signal, a re-run flashing and going out; closing DevTools stopping the recording, and closing the app closing DevTools.
   - **Hot reload.** The assembly names its handler where the runtime looks for it; a rebuild runs the root function again on the window's thread, keeps the app's signals and frees the old tree to the node; key bindings made in a component go with it. Checked by hand too: under `dotnet watch`, an edit to the services page's root function ran in the open window.
+- **The Mac skin.** Each control found by its role and name and driven as a person would: push buttons at their four heights, Return pressing the default one wherever focus is and Space the focused one, Escape the cancel one, a disabled one refusing; check boxes by their box, their title and Space, mixed and disabled; radio groups and segmented controls by click and the arrows; switches; text, search and number fields, the search field emptied by Escape and its clear button, the number field kept in its range; sliders by the arrows, their knob inside the track; a progress bar's value and its sweep while it has none; tab views, disclosures, lists whose selected row is blue only while focused, and tables sorted by their headers and rows named by their first cell; a popover opened by its trigger and by its signal; an alert answered by Return and Escape, staying open on Escape when it has no cancel button. Pressing, stepping, moving through a list and the frames of a sweep and a spinner allocate nothing.
 - **Text fields.** Typing into a bound field and setting its signal; span reports from an unbound one; grapheme-wise caret moves and deletion; word and line keys with and without Shift; select all, copy, cut and paste through a clipboard; keys a field leaves to its handlers and ancestors; placing the caret, double and triple clicks, Shift-click and dragging past the field's edge; a long line scrolling with the caret; removing a focused field; and freeing every field's records with its window.
 - **Boxing watchlist.** Boxing a struct allocates, and the allocation gate sees only the paths it drives. This test reads the IL of every method in `Iodine.CSUI.Core` and `Iodine.CSUI` and lists each `box` instruction, leaving out those the JIT removes (a box followed by a null test, or by `isinst` and a null test or `unbox.any`). It fails if the list differs from `tests/Iodine.CSUI.Tests/BoxingAllowlist.txt` in either direction: a new box must be removed or listed with the reason it is fine, and one that went away must be struck off. Today the list has three reasons: `IUnion.Value` (boxing is its contract), a box of a type constrained to `class` (a no-op: binding targets, and actions as they are stored and dispatched), and the non-generic enumerator of `Node.ChildNodes`, a helper for tools and tests.
 - **Equatable structs.** `EqualityComparer<T>.Default` on a struct without `IEquatable<T>` boxes both sides of every comparison, and every `Signal<T>` compares what it is set to. Every public struct in the framework must implement it; `Style`, `LayoutBox`, the scene primitives and the frame statistics became record structs to do so. The batch scope handle and the `TextBuilder` became `ref struct`s, which also stops them escaping the scope they belong to.
@@ -2314,6 +2379,11 @@ This is a prototype.
 - **Building blocks:**
   - **Conventions.** The Windows and Linux presets are written from those platforms' guidelines and untried there. iOS and Android are presets for touch, for later. macOS's Keyboard Navigation setting is read once, at start.
   - **Forms** have no fieldset or form-wide error summary part yet, and a field joins the form it is built in, so a field moved to another form keeps the first.
+- **The Mac skin:**
+  - **Not every control yet.** Pop-up and pull-down buttons, menus, context menus and combo boxes are still to come, on the keyed `Select`, `Combobox` and `Menu`. There is no secure text field, as the framework has none.
+  - **The accent is AppKit's blue,** not the colour chosen in System Settings, and the sidebar's translucent materials aren't drawn.
+  - **Several selected rows.** While a list has focus, AppKit draws every selected row blue; here only the focused one is, and the others grey.
+  - **Compared by eye.** The skin was matched against AppKit's renders side by side, at the same scale, in both modes; no test compares their pixels.
 - **Native shell:**
   - **Windows and Linux are untried.** The Windows menu bar, dialogs, tray, notifications and drag out are written but haven't run; nor has anything on Linux, where tray icons need a StatusNotifier host and dialogs a portal or zenity.
   - **Linux has no menu bar,** which waits for an in-window one among the components.

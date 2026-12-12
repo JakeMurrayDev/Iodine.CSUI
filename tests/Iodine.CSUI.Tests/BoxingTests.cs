@@ -4,7 +4,6 @@ using System.Reflection.Emit;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
-using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 
 using Iodine.CSUI;
@@ -19,9 +18,20 @@ namespace Iodine.CSUI.Tests;
 /// </summary>
 public partial class BoxingTests
 {
-    static readonly Assembly[] Framework = [typeof(InputEvent).Assembly, typeof(UI).Assembly, typeof(Iodine.Headless.CSUI.Toggle).Assembly];
+    static readonly Assembly[] Framework = [typeof(InputEvent).Assembly, typeof(UI).Assembly, typeof(Iodine.Headless.CSUI.Toggle).Assembly, typeof(Iodine.CSUI.Skins.Mac.Mac).Assembly];
 
-    static string AllowlistPath([CallerFilePath] string here = "") => Path.Combine(Path.GetDirectoryName(here)!, "BoxingAllowlist.txt");
+    static string AllowlistPath()
+    {
+        for (DirectoryInfo? dir = new(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "Iodine.CSUI.slnx")))
+            {
+                return Path.Combine(dir.FullName, "tests", "Iodine.CSUI.Tests", "BoxingAllowlist.txt");
+            }
+        }
+
+        throw new InvalidOperationException("Iodine: no `Iodine.CSUI.slnx` above " + AppContext.BaseDirectory);
+    }
 
     [Fact]
     public void Every_box_instruction_in_the_framework_is_on_the_reviewed_list()

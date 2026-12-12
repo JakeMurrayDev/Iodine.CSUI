@@ -55,8 +55,10 @@ switch (cmd)
         break;
     case "components":
         return ComponentsBench.Run(opts) ? 0 : 1;
+    case "skins":
+        return SkinsBench.Run(opts) ? 0 : 1;
     default:
-        Console.WriteLine("usage: Iodine.CSUI.Bench [run|verify|screenshot|text|timing|drawing|layout|services|tools|components|shell] [--iterations N] [--warmup N] [--filter text] [--models gpui,gpui-cached,signals] [--out dir] [--alloc-check]");
+        Console.WriteLine("usage: Iodine.CSUI.Bench [run|verify|screenshot|text|timing|drawing|layout|services|tools|components|skins|shell] [--iterations N] [--warmup N] [--filter text] [--models gpui,gpui-cached,signals] [--out dir] [--alloc-check]");
         return 2;
 }
 return 0;

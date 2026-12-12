@@ -186,6 +186,48 @@ public class FocusRingTests
     }
 
     [Fact]
+    public void A_theme_sizes_the_ring_and_a_switch_to_another_size_repaints_it()
+    {
+        Node a = default;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().P(20).FlexCol().Gap(10).Children(
+            a = Div().W(100).H(30).Focusable(),
+            Div().W(100).H(30).Focusable()));
+        Themes.Mode = ThemeMode.Light;
+        Themes.LightTheme = Theme.Light with { FocusRingWidth = 3, FocusRingOffset = 0 };
+        try
+        {
+            w.Draw();
+            Press(w, Key.Tab);
+            w.Draw();
+            Outlines(w, 6).Count.Should().Be(2);
+            var box = a.WindowPosition;
+            Outlines(w, 6).Single(q => !q.BorderColor.IsTransparent).Bounds
+                .Should().Be(new Bounds((box.X - 3) * 2, (box.Y - 3) * 2, 106 * 2, 36 * 2));
+            int version = w.Scene.Version;
+            Press(w, Key.Tab);
+            w.Draw();
+            w.Scene.Version.Should().Be(version);
+
+            Themes.LightTheme = Theme.Light;
+            w.Draw();
+            w.Scene.Version.Should().NotBe(version);
+            Outlines(w, 6).Should().BeEmpty();
+            Outlines(w).Count.Should().Be(2);
+            float grow = FocusRing.Offset + FocusRing.Width;
+            Outlines(w).Single(q => !q.BorderColor.IsTransparent).Bounds.Size.Width.Should().Be((100 + 2 * grow) * 2);
+            version = w.Scene.Version;
+            Press(w, Key.Tab);
+            w.Draw();
+            w.Scene.Version.Should().Be(version);
+        }
+        finally
+        {
+            Themes.LightTheme = Theme.Light;
+            Themes.Mode = ThemeMode.System;
+        }
+    }
+
+    [Fact]
     public void An_outline_on_any_box_takes_no_room_and_its_colour_restyles_in_place()
     {
         var hot = Signal(false);

@@ -5,6 +5,7 @@
     <Project Path="src/Iodine.CSUI.Testing/Iodine.CSUI.Testing.csproj" />
     <Project Path="src/Iodine.Headless.CSUI/Iodine.Headless.CSUI.csproj" />
     <Project Path="src/Iodine.Validation.CSUI/Iodine.Validation.CSUI.csproj" />
+    <Project Path="src/Iodine.CSUI.Skins.Mac/Iodine.CSUI.Skins.Mac.csproj" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/Iodine.CSUI.Apps/Iodine.CSUI.Apps.csproj" />

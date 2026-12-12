@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Iodine.CSUI.Skins.Mac</RootNamespace>
+    <IsPackable>true</IsPackable>
+    <PackageId>Iodine.CSUI.Skins.Mac</PackageId>
+    <Description>macOS's look for Iodine.CSUI: the headless controls drawn as AppKit draws its own, in light and dark.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Iodine.Headless.CSUI\Iodine.Headless.CSUI.csproj" />
+  </ItemGroup>
+
+</Project>
