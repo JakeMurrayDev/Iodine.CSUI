@@ -588,12 +588,7 @@ tabs.<span class="f">Panel</span>(root, <span class="s">"activity"</span>, () =&
 <span class="k">var</span> wrap = <span class="f">Signal</span>(<span class="k">false</span>);
 <span class="k">var</span> menu = <span class="k">new</span> <span class="t">Menu</span>&lt;<span class="k">string</span>&gt;(actions)
 {
-    <span class="m">OnAction</span> = (key, _) =&gt;
-    {
-        <span class="k">if</span> (key == <span class="s">"Cut"</span>) <span class="f">Cut</span>();
-        <span class="k">else</span> <span class="k">if</span> (key == <span class="s">"Copy"</span>) <span class="f">Copy</span>();
-        <span class="k">else</span> <span class="f">Paste</span>();
-    },
+    <span class="m">OnAction</span> = (key, _) =&gt; <span class="f">Edit</span>(key),                     <span class="c">// the key chosen</span>
 };
 <span class="k">return</span> <span class="f">Div</span>().<span class="f">Children</span>(
     menu.<span class="f">Trigger</span>(<span class="f">Div</span>().<span class="f">P</span>(<span class="n">6</span>).<span class="f">Rounded</span>(<span class="n">4</span>).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Edit"</span>))),
@@ -647,7 +642,7 @@ tabs.<span class="f">Panel</span>(root, <span class="s">"activity"</span>, () =&
 
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> actions = <span class="k">new</span> <span class="t">ContextMenu</span>&lt;<span class="k">string</span>&gt;(<span class="f">Names</span>(<span class="s">"New card"</span>, <span class="s">"Paste"</span>))
 {
-    <span class="m">OnAction</span> = (key, _) =&gt; { <span class="k">if</span> (key == <span class="s">"Paste"</span>) <span class="f">Paste</span>(); <span class="k">else</span> <span class="f">NewCard</span>(); },
+    <span class="m">OnAction</span> = (key, _) =&gt; <span class="f">Edit</span>(key),
 };
 <span class="k">return</span> <span class="f">Div</span>().<span class="f">Children</span>(
     actions.<span class="f">Trigger</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">400</span>).<span class="f">H</span>(<span class="n">300</span>).<span class="f">Label</span>(<span class="s">"Board"</span>)),   <span class="c">// right-click, long press, Shift+F10</span>

@@ -506,6 +506,7 @@ static class Primitives_
     static void Paste() { }
     static void NewCard() { }
     static void OpenFile(string name) { }
+    static void Edit(string action) { }
 
     // A menu's item: highlighted under the pointer or the arrow keys.
     static Node Row(string text) => Div().Px(8).Py(4).Rounded(4).Child(Text(text))
@@ -526,12 +527,7 @@ static class Primitives_
         var wrap = Signal(false);
         var menu = new Menu<string>(actions)
         {
-            OnAction = (key, _) =>
-            {
-                if (key == "Cut") Cut();
-                else if (key == "Copy") Copy();
-                else Paste();
-            },
+            OnAction = (key, _) => Edit(key),                     // the key chosen
         };
         return Div().Children(
             menu.Trigger(Div().P(6).Rounded(4).Child(Text("Edit"))),
@@ -581,7 +577,7 @@ static class Primitives_
         #region context-menu
         var actions = new ContextMenu<string>(Names("New card", "Paste"))
         {
-            OnAction = (key, _) => { if (key == "Paste") Paste(); else NewCard(); },
+            OnAction = (key, _) => Edit(key),
         };
         return Div().Children(
             actions.Trigger(Div().W(400).H(300).Label("Board")),   // right-click, long press, Shift+F10
