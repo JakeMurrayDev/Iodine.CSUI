@@ -44,6 +44,11 @@ public sealed class ToastOptions
     object? _data;
     Action? _onClose, _onRemove;
 
+    /// <summary>Initializes a new instance of the <see cref="ToastOptions"/> class.</summary>
+    public ToastOptions()
+    {
+    }
+
     /// <summary>Gets or initializes the toast's id.</summary>
     /// <value>The id, or <see langword="null"/> for one made up.</value>
     /// <remarks>Adding with the id of a toast still shown updates that toast.</remarks>
@@ -112,6 +117,11 @@ public sealed class ToastOptions
 /// <remarks>Each is a <see cref="ToastOptions"/>, so a string gives the toast's description.</remarks>
 public sealed class ToastPromiseOptions<T>
 {
+    /// <summary>Initializes a new instance of the <see cref="ToastPromiseOptions{T}"/> class.</summary>
+    public ToastPromiseOptions()
+    {
+    }
+
     /// <summary>Gets or initializes what the toast shows while the task runs.</summary>
     /// <value>The options for the toast while it loads.</value>
     public required ToastOptions Loading { get; init; }
