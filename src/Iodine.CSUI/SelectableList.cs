@@ -30,6 +30,7 @@ public sealed class SelectableList<TKey> : IKeyedSource
     Effect _followTab;
     Node _root;
     Node _control;
+    Node _lit;
 
     /// <summary>Initializes a new instance of the <see cref="SelectableList{TKey}"/> class.</summary>
     /// <param name="collection">The items.</param>
@@ -87,8 +88,22 @@ public sealed class SelectableList<TKey> : IKeyedSource
     /// </summary>
     /// <value><see langword="true"/> for virtual focus; otherwise, <see langword="false"/>, the default, for focus on
     /// the rows.</value>
-    /// <remarks>A list filtered by a field keeps focus in the field this way.</remarks>
+    /// <remarks>
+    /// A list filtered by a field keeps focus in the field this way. The row of the highlighted item holds
+    /// <see cref="NodeStates.Highlighted"/>.
+    /// </remarks>
     public bool UsesVirtualFocus { get; init; }
+
+    /// <summary>
+    /// Gets or initializes a value indicating whether, under real focus, the row of the item that has focus holds
+    /// <see cref="NodeStates.Highlighted"/>, and keeps it while focus is elsewhere until the list's focus moves or is let
+    /// go: a menu's item keeps its highlight while the submenu it opened has focus.
+    /// </summary>
+    /// <value><see langword="true"/> to highlight the focused item's row under real focus; otherwise,
+    /// <see langword="false"/>, the default, and the row says it has focus with <see cref="NodeStates.Focused"/>
+    /// alone.</value>
+    /// <remarks>Under virtual focus the highlighted item's row always holds it.</remarks>
+    public bool HighlightFocused { get; init; }
 
     /// <summary>
     /// Gets or initializes a value indicating whether moving focus with the keys selects, as in a native list.
@@ -245,6 +260,8 @@ public sealed class SelectableList<TKey> : IKeyedSource
             _focused = default!;
             _focusVersion.Value++;
         }
+
+        Light();
     }
 
     /// <summary>Makes a node the list's container: its role, its keys and typing, and its focus.</summary>
@@ -471,8 +488,6 @@ public sealed class SelectableList<TKey> : IKeyedSource
         if (UsesVirtualFocus)
         {
             node.Focusable(false).KeepsFocus();
-            Reactive.Bind(node, entry, static (n, e) =>
-                n.Store.SetComponentStates(n, NodeStates.Highlighted, e.List.IsFocused(e.Key) ? NodeStates.Highlighted : NodeStates.None));
             if (HighlightOnHover)
             {
                 node.OnHover(_hovered ??= HoveredRow);
@@ -787,6 +802,8 @@ public sealed class SelectableList<TKey> : IKeyedSource
                 _focusKeys.Mark(key);
                 _focusVersion.Value++;
             }
+
+            Light();
         }
 
         var row = RowOf(key);
@@ -857,6 +874,11 @@ public sealed class SelectableList<TKey> : IKeyedSource
     {
         if (had && _rows.TryGetValue(old, out var at) && at.Equals(node))
         {
+            if (Eq.Equals(old, key))
+            {
+                return;
+            }
+
             _rows.Remove(old);
             RowsChanged(old);
         }
@@ -884,11 +906,42 @@ public sealed class SelectableList<TKey> : IKeyedSource
         if (_hasFocused && Eq.Equals(_focused, key))
         {
             _rowsVersion.Value++;
+            Light();
         }
 
         if (_hasTab && Eq.Equals(_tab, key))
         {
             UpdateRootStop();
+        }
+    }
+
+    /// <summary>
+    /// Moves <see cref="NodeStates.Highlighted"/> to the row of the focused key, from the row that held it: called where
+    /// the focused key or its row changes, so the highlight follows at once and only two rows are touched.
+    /// </summary>
+    void Light()
+    {
+        if (!UsesVirtualFocus && !HighlightFocused)
+        {
+            return;
+        }
+
+        var row = _hasFocused ? RowOf(_focused) : default;
+        var was = _lit;
+        if (row == was)
+        {
+            return;
+        }
+
+        _lit = row;
+        if (was.IsAlive)
+        {
+            was.Store.SetComponentStates(was, NodeStates.Highlighted, NodeStates.None);
+        }
+
+        if (row.IsAlive)
+        {
+            row.Store.SetComponentStates(row, NodeStates.Highlighted, NodeStates.Highlighted);
         }
     }
 

@@ -42,7 +42,6 @@ public sealed class Select<TKey>
 
     readonly Popup _store;
     readonly SelectableList<TKey> _list;
-    readonly FocusHighlight<TKey> _highlight;
     readonly Typeahead _typeahead;
     readonly Memo<Overlap> _aligned;
     readonly Memo<float> _content;
@@ -93,9 +92,9 @@ public sealed class Select<TKey>
             SelectOnFocus = false,
             EscapeClears = false,
             RootHoldsFocus = true,
+            HighlightFocused = true,
             OnChoose = Choose,
         };
-        _highlight = new FocusHighlight<TKey>(_list);
         _typeahead = new Typeahead(() => Items.Count, i => Items.TextAt(i))
         {
             Available = i => !Items.IsDisabled(i),
@@ -331,8 +330,6 @@ public sealed class Select<TKey>
             ListBox(node);
         }
 
-        _highlight.Follow();
-
         return _store.Popover(node, own ? Role.ListBox : Role.Unknown, options);
     }
 
@@ -381,12 +378,7 @@ public sealed class Select<TKey>
     /// <returns>The node.</returns>
     /// <remarks>It holds <see cref="NodeStates.Selected"/> while chosen, <see cref="NodeStates.Highlighted"/> while
     /// highlighted and <see cref="NodeStates.Disabled"/> while the collection says it is disabled.</remarks>
-    public Node Item(Node node, TKey key)
-    {
-        _list.Row(node, key);
-        _highlight.Made(node, key);
-        return node;
-    }
+    public Node Item(Node node, TKey key) => _list.Row(node, key);
 
     /// <summary>Makes a node the option a virtual list's row shows, one item and then another.</summary>
     /// <typeparam name="T">The type of the virtual list's items.</typeparam>
@@ -394,11 +386,7 @@ public sealed class Select<TKey>
     /// <param name="row">The virtual list's row.</param>
     /// <param name="key">The key of an item.</param>
     /// <returns>The node.</returns>
-    public Node Item<T>(Node node, VirtualRow<T> row, Func<T, TKey> key)
-    {
-        _list.Row(node, row, key);
-        return node.State(NodeStates.Highlighted, () => _list.IsFocused(key(row.Item)));
-    }
+    public Node Item<T>(Node node, VirtualRow<T> row, Func<T, TKey> key) => _list.Row(node, row, key);
 
     /// <summary>Makes a node an option's text, which the value text lines up with when the list opens over the trigger.</summary>
     /// <param name="node">The node holding the text.</param>

@@ -534,13 +534,19 @@ public class HeadlessSelectTests
                 select.Layout = view;
                 return Div().W(180).FlexCol().Child(select.List(view.Node.H(240)));
             })));
+        IEnumerable<string> Lit() => w.Get(Role.ListBox, "Row").QueryAll(Role.Option)
+            .Where(static o => o.Node.States.HasFlag(NodeStates.Highlighted)).Select(static o => o.Name!);
         trigger.Focus();
         w.Key(Key.Down).Draw();
         FocusedName(w).Should().Be("Row0001");
+        Lit().Should().Equal("Row0001");
         w.Key(Key.End).Draw();
         FocusedName(w).Should().Be("Row2000");
         select.IsHighlighted("Row2000").Should().BeTrue();
-        w.Key(Key.Home).Draw().Type("row15").Draw();
+        Lit().Should().Equal("Row2000");
+        w.Key(Key.Home).Draw();
+        Lit().Should().Equal("Row0001");
+        w.Type("row15").Draw();
         FocusedName(w).Should().Be("Row1500");
         w.Key(Key.Enter).Draw();
         Value(select).Should().Be("Row1500");

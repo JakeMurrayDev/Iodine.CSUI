@@ -315,6 +315,62 @@ public sealed class BuildingBlocksTests
     });
 
     [Fact]
+    public void A_list_told_to_highlight_its_focused_row_moves_the_highlight_with_its_focus_at_once_and_keeps_it_while_focus_is_elsewhere() => TestWindow.Run(() =>
+    {
+        var items = Items(Fruits);
+        var plain = new SelectableList<int>(Collection(items));
+        var list = new SelectableList<int>(Collection(items)) { HighlightFocused = true };
+        using var w = new TestWindow(() => Div().FlexRow().Children(ListApp(plain, items), ListApp(list, items)));
+        static bool Lit(SelectableList<int> l, int key) => l.RowOf(key).States.HasFlag(NodeStates.Highlighted);
+        w.Click(plain.RowOf(2)).Key(Key.Down);
+        items.Where(f => Lit(plain, f.Id)).Should().BeEmpty();
+        using (Reactive.BatchScope())
+        {
+            list.FocusKey(2);
+            Lit(list, 2).Should().BeTrue();
+        }
+
+        list.FocusKey(4);
+        Lit(list, 2).Should().BeFalse();
+        Lit(list, 4).Should().BeTrue();
+        w.Click(list.RowOf(5));
+        Lit(list, 4).Should().BeFalse();
+        Lit(list, 5).Should().BeTrue();
+        w.Click(plain.RowOf(1));
+        Lit(list, 5).Should().BeTrue();
+        list.ClearFocus();
+        items.Where(f => Lit(list, f.Id)).Should().BeEmpty();
+    });
+
+    [Fact]
+    public void A_virtual_lists_highlight_stays_with_its_key_as_rows_are_reused() => TestWindow.Run(() =>
+    {
+        var items = Enumerable.Range(1, 1_000).Select(i => new Fruit(i, $"Item {i}")).ToList();
+        var list = new SelectableList<int>(Collection(items)) { UsesVirtualFocus = true };
+        VirtualList<Fruit> view = null!;
+        using var w = new TestWindow(() =>
+        {
+            view = VirtualList<Fruit>(() => items, 20, row => list.Row(Div().H(20).Child(Text(() => row.Item.Name)), row, static f => f.Id));
+            list.Layout = view;
+            return Div().FlexCol().Children(list.Root(view.Node).H(200).Label("Items"));
+        });
+        IEnumerable<string> Lit() => w.Get(Role.ListBox, "Items").QueryAll(Role.Option)
+            .Where(static o => o.Node.States.HasFlag(NodeStates.Highlighted)).Select(static o => o.Name!);
+        list.FocusKey(3);
+        w.Draw();
+        var row = list.RowOf(3);
+        Lit().Should().Equal("Item 3");
+        view.ScrollToIndex(500);
+        w.Draw();
+        list.RowOf(3).IsAlive.Should().BeFalse();
+        row.States.HasFlag(NodeStates.Highlighted).Should().BeFalse();
+        Lit().Should().BeEmpty();
+        view.ScrollToIndex(0);
+        w.Draw();
+        Lit().Should().Equal("Item 3");
+    });
+
+    [Fact]
     public void Choosing_comes_as_the_press_lets_go_and_on_Enter_Space_and_an_assistive_click_but_never_for_a_disabled_row() => TestWindow.Run(() =>
     {
         var items = Items(Fruits);
