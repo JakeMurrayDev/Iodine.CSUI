@@ -34,8 +34,6 @@ internal static unsafe partial class ObjC
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] public static partial byte GetBool(IntPtr receiver, IntPtr selector);
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] public static partial nint SendIntInt(IntPtr receiver, IntPtr selector, nint a, nint b);
 
-    // [NSEvent keyEventWithType:location:modifierFlags:timestamp:windowNumber:context:characters:
-    //  charactersIgnoringModifiers:isARepeat:keyCode:], for the shell's checks to post a key press as the OS would.
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")]
     public static partial IntPtr KeyEvent(IntPtr cls, IntPtr selector, nuint type, CGPoint location, nuint flags, double timestamp,
         nint windowNumber, IntPtr context, IntPtr characters, IntPtr charactersIgnoringModifiers, byte isARepeat, ushort keyCode);

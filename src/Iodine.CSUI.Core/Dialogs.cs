@@ -8,17 +8,20 @@ using static SDL.SDL3;
 
 namespace Iodine.CSUI;
 
-/// <summary>
-/// A kind of file a dialog offers: <paramref name="Name"/> as shown (<c>"Images"</c>) and the extensions it takes,
-/// separated by semicolons and without dots (<c>"png;jpg;jpeg"</c>), or <c>"*"</c> for any file.
-/// </summary>
+/// <summary>Represents a kind of file a dialog offers.</summary>
+/// <param name="Name">The name the dialog shows, such as <c>"Images"</c>.</param>
+/// <param name="Pattern">
+/// The extensions it takes, separated by semicolons and without dots, such as <c>"png;jpg;jpeg"</c>, or <c>"*"</c> for
+/// any file.
+/// </param>
 public readonly record struct FileFilter(string Name, string Pattern);
 
-/// <summary>
-/// The OS's own file dialogs. Each returns at once and completes its task when the person chooses: with the paths
-/// chosen, or null if they cancelled. With an <c>owner</c> the dialog belongs to that window (a sheet on macOS).
-/// </summary>
+/// <summary>Provides the OS's own file dialogs.</summary>
 /// <remarks>
+/// <para>
+/// Each returns at once, and completes its task when the person chooses: with the paths chosen, or with
+/// <see langword="null"/> if they cancelled. With an <c>owner</c>, the dialog belongs to that window, as a sheet on macOS.
+/// </para>
 /// Open a dialog from the UI thread. The task completes on the UI thread, so code after <c>await</c> can touch the
 /// UI. Where the OS runs the dialog on a thread of its own (Windows), the paths are copied there and handed over
 /// with <see cref="Platform.Post"/>. An OS that has no dialog to show (a Linux desktop without a portal or zenity)
@@ -26,27 +29,42 @@ public readonly record struct FileFilter(string Name, string Pattern);
 /// </remarks>
 public static partial class Dialogs
 {
-    /// <summary>Choose a file to open, or several with <paramref name="many"/>.</summary>
+    /// <summary>Shows the dialog that chooses a file to open, or several.</summary>
+    /// <param name="filters">The kinds of file to offer, or <see langword="null"/> for any file.</param>
+    /// <param name="location">The full path of a folder to start in, or <see langword="null"/> for the OS's choice.</param>
+    /// <param name="many"><see langword="true"/> to let the person choose several files; otherwise, <see langword="false"/>.</param>
+    /// <param name="owner">The window the dialog belongs to, or <see langword="null"/> for none.</param>
+    /// <param name="title">The dialog's title, or <see langword="null"/> for the OS's.</param>
+    /// <returns>A task that completes with the paths chosen, or with <see langword="null"/> if the person cancelled.</returns>
     public static Task<string[]?> OpenFile(IReadOnlyList<FileFilter>? filters = null, string? location = null, bool many = false,
         PlatformWindow? owner = null, string? title = null) =>
         Show(Kind.OpenFile, filters, location, many, owner, title);
 
-    /// <summary>
-    /// Choose where to save a file. <paramref name="location"/> is a folder to start in, or a file path whose name is
-    /// offered.
-    /// </summary>
+    /// <summary>Shows the dialog that chooses where to save a file.</summary>
+    /// <param name="filters">The kinds of file to offer, or <see langword="null"/> for any file.</param>
+    /// <param name="location">
+    /// The full path of a folder to start in, or of a file whose folder opens with its name offered, or
+    /// <see langword="null"/> for the OS's choice.
+    /// </param>
+    /// <param name="owner">The window the dialog belongs to, or <see langword="null"/> for none.</param>
+    /// <param name="title">The dialog's title, or <see langword="null"/> for the OS's.</param>
+    /// <returns>A task that completes with the path chosen, or with <see langword="null"/> if the person cancelled.</returns>
     public static async Task<string?> SaveFile(IReadOnlyList<FileFilter>? filters = null, string? location = null,
         PlatformWindow? owner = null, string? title = null) =>
         await Show(Kind.SaveFile, filters, location, false, owner, title) is [var path, ..] ? path : null;
 
-    /// <summary>Choose a folder, or several with <paramref name="many"/>.</summary>
+    /// <summary>Shows the dialog that chooses a folder, or several.</summary>
+    /// <param name="location">The full path of a folder to start in, or <see langword="null"/> for the OS's choice.</param>
+    /// <param name="many"><see langword="true"/> to let the person choose several folders; otherwise, <see langword="false"/>.</param>
+    /// <param name="owner">The window the dialog belongs to, or <see langword="null"/> for none.</param>
+    /// <param name="title">The dialog's title, or <see langword="null"/> for the OS's.</param>
+    /// <returns>A task that completes with the paths chosen, or with <see langword="null"/> if the person cancelled.</returns>
     public static Task<string[]?> OpenFolder(string? location = null, bool many = false, PlatformWindow? owner = null, string? title = null) =>
         Show(Kind.OpenFolder, null, location, many, owner, title);
 
-    enum Kind { OpenFile = 0, SaveFile = 1, OpenFolder = 2 }   // SDL_FileDialogType
+    enum Kind { OpenFile = 0, SaveFile = 1, OpenFolder = 2 }
 }
 
-/// <summary>The dialogs' interop: SDL's call, the filter list it reads, and its callback.</summary>
 public static unsafe partial class Dialogs
 {
 
@@ -117,7 +135,6 @@ public static unsafe partial class Dialogs
             }
             if (location != null)
             {
-                // SDL reads a location without a trailing separator as a file: the folder it is in, and its name.
                 if (Directory.Exists(location) && !Path.EndsInDirectorySeparator(location))
                 {
                     location += Path.DirectorySeparatorChar;
@@ -147,7 +164,6 @@ public static unsafe partial class Dialogs
                 }
             }
 
-            // SDL copies the strings it is given; the filters it reads until it calls back, so they live until then.
             var handle = GCHandle.Alloc(pending);
             ShowWithProperties((int)kind, &Done, GCHandle.ToIntPtr(handle), props);
         }
@@ -168,7 +184,6 @@ public static unsafe partial class Dialogs
         handle.Free();
         try
         {
-            // Copied here, on whatever thread SDL calls from: the list is SDL's only until this returns.
             if (files == null)
             {
                 var error = new InvalidOperationException("The file dialog failed: " + SDL_GetError());

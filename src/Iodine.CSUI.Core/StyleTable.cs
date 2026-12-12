@@ -4,37 +4,41 @@ using System.Runtime.InteropServices;
 
 namespace Iodine.CSUI;
 
-/// <summary>
-/// Styles stored once and shared between nodes. A node refers to a style by id.
+/// <summary>Represents styles stored once and shared between nodes, which refer to a style by id.</summary>
+/// <remarks>
 /// <list type="bullet">
 /// <item><b>Interned</b> styles are deduplicated by content: every node with an identical style shares one entry.</item>
 /// <item><b>Private</b> styles belong to one node and can be changed in place.</item>
 /// <item>Changing a shared style copies it first (copy-on-write). The copy remembers the interned style it
 /// came from, so a change that is undone (a row selected, then deselected) can rejoin it.</item>
 /// </list>
-/// Styles hold no references, so the whole table is a few arrays the GC never has to trace.
-/// Content equality is byte equality: identical bytes always mean identical styles, and the rare
-/// equal-but-not-identical pair (say, -0 and +0) just stays unshared.
-/// </summary>
+/// <para>Styles hold no references, so the whole table is a few arrays the GC never has to trace.</para>
+/// <para>
+/// Content equality is byte equality: identical bytes always mean identical styles, and the rare pair that is equal
+/// but not identical, such as -0 and +0, stays unshared.
+/// </para>
+/// </remarks>
 public sealed class StyleTable
 {
-    /// <summary>The default style, interned and never freed.</summary>
+    /// <summary>Represents the id of the default style, which is interned and never freed.</summary>
     public const int DefaultId = 1;
 
     struct Meta
     {
-        public int Refs;      // nodes using this entry; 0 = free
-        public int Hash;      // valid while interned
-        public int Next;      // next entry in the hash bucket, or the next free entry
-        public int Origin;    // private copies: the interned entry they were copied from (0 = none)
+        public int Refs;
+        public int Hash;
+        public int Next;
+        public int Origin;
         public bool Interned;
     }
 
     Style[] _styles = new Style[64];
     Meta[] _meta = new Meta[64];
-    int[] _buckets = new int[64];      // power of two; 0 = empty
+    int[] _buckets = new int[64];
     int _top = DefaultId + 1, _free, _live, _interned;
 
+    /// <summary>Initializes a new instance of the <see cref="StyleTable"/> class.</summary>
+    /// <remarks>It holds the default style, at <see cref="DefaultId"/>.</remarks>
     public StyleTable()
     {
         _styles[DefaultId] = Style.Default;
@@ -43,26 +47,45 @@ public sealed class StyleTable
         Link(DefaultId, Hash(in _styles[DefaultId]));
     }
 
+    /// <summary>Gets the number of entries in use.</summary>
+    /// <value>The number of live entries, the default style included.</value>
     public int LiveCount => _live;
+
+    /// <summary>Gets the number of entries shared by content.</summary>
+    /// <value>The number of interned entries.</value>
     public int InternedCount => _interned;
 
+    /// <summary>Gets a style by its id.</summary>
+    /// <param name="id">The style's id.</param>
+    /// <returns>A reference to the style, valid until the table next adds an entry.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref readonly Style Get(int id) => ref _styles[id];
 
+    /// <summary>Determines whether an entry is shared by content.</summary>
+    /// <param name="id">The entry's id.</param>
+    /// <returns><see langword="true"/> if the entry is interned; otherwise, <see langword="false"/>.</returns>
     public bool IsInterned(int id) => _meta[id].Interned;
+
+    /// <summary>Gets the number of nodes using an entry.</summary>
+    /// <param name="id">The entry's id.</param>
+    /// <returns>The number of references to the entry; 0 for a free entry.</returns>
     public int RefCount(int id) => _meta[id].Refs;
 
-    // ------------------------------------------------------------------ ownership
-
-    /// <summary>Store <paramref name="style"/> as a new private entry owned by one node.</summary>
+    /// <summary>Stores a style as a new private entry, owned by one node.</summary>
+    /// <remarks>The style may be one this table holds.</remarks>
+    /// <param name="style">The style to store.</param>
+    /// <returns>The new entry's id, with one reference.</returns>
     public int AddPrivate(in Style style)
     {
-        var copy = style;              // the source may live in this table, which can grow below
+        var copy = style;
         int id = AllocEntry();
         _styles[id] = copy;
         return id;
     }
 
+    /// <summary>Adds a reference to an entry.</summary>
+    /// <remarks>The default style is never counted.</remarks>
+    /// <param name="id">The entry's id.</param>
     public void AddRef(int id)
     {
         if (id != DefaultId)
@@ -71,6 +94,9 @@ public sealed class StyleTable
         }
     }
 
+    /// <summary>Takes a reference from an entry, freeing it once none are left.</summary>
+    /// <remarks>The default style is never freed.</remarks>
+    /// <param name="id">The entry's id.</param>
     public void Release(int id)
     {
         if (id == DefaultId)
@@ -95,8 +121,13 @@ public sealed class StyleTable
         _live--;
     }
 
-    /// <summary>Return an entry the caller may change in place: <paramref name="id"/> itself when it is
-    /// private to the caller, otherwise a private copy (the caller's reference moves to the copy).</summary>
+    /// <summary>Gets an entry the caller may change in place.</summary>
+    /// <remarks>
+    /// An entry with one reference is the caller's own, and comes back itself. Otherwise the caller's reference moves to
+    /// a private copy, which remembers the interned style it came from, for <see cref="Reshare"/>.
+    /// </remarks>
+    /// <param name="id">The id of the entry the caller holds a reference to.</param>
+    /// <returns>The id of an entry private to the caller: <paramref name="id"/> itself, or a copy.</returns>
     public int MakeMutable(int id)
     {
         ref var m = ref _meta[id];
@@ -112,7 +143,9 @@ public sealed class StyleTable
         return copy;
     }
 
-    /// <summary>Share a private entry with every identical style: returns the id the caller should use.</summary>
+    /// <summary>Shares a private entry with every identical style.</summary>
+    /// <param name="id">The id of the entry the caller holds a reference to.</param>
+    /// <returns>The id the caller should use from now on; its reference has moved there.</returns>
     public int Intern(int id)
     {
         ref var m = ref _meta[id];
@@ -138,8 +171,10 @@ public sealed class StyleTable
         return id;
     }
 
-    /// <summary>If a private copy is identical again to the interned style it came from, rejoin it.
-    /// One comparison, no hashing, so it is cheap enough to call after every bound change.</summary>
+    /// <summary>Rejoins the interned style a private copy came from, if the copy is identical to it again.</summary>
+    /// <remarks>It makes one comparison and hashes nothing, so it is cheap enough to call after every bound change.</remarks>
+    /// <param name="id">The id of the entry the caller holds a reference to.</param>
+    /// <returns>The id the caller should use from now on: the interned style's, or <paramref name="id"/> unchanged.</returns>
     public int Reshare(int id)
     {
         int origin = _meta[id].Origin;
@@ -159,7 +194,8 @@ public sealed class StyleTable
         return origin;
     }
 
-    /// <summary>Free everything except the default style (for trees rebuilt every frame).</summary>
+    /// <summary>Frees every entry except the default style.</summary>
+    /// <remarks>It is for trees rebuilt every frame.</remarks>
     public void Clear()
     {
         if (_interned > 1)
@@ -177,8 +213,6 @@ public sealed class StyleTable
             Link(DefaultId, _meta[DefaultId].Hash);
         }
     }
-
-    // ------------------------------------------------------------------ internals
 
     int AllocEntry()
     {

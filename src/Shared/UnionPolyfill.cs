@@ -1,6 +1,3 @@
-// .NET 11 declares these two types; C# 15 recognizes a union by them. On .NET 10 the framework
-// declares them itself, internally: an app's C# 15 compiler matches them by name, so a .NET 10 build
-// of the framework still offers unions that `switch` and `is` understand.
 #if !NET11_0_OR_GREATER
 namespace System.Runtime.CompilerServices;
 

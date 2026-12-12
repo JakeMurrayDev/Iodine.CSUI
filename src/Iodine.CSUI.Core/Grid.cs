@@ -3,62 +3,101 @@ using System.Runtime.CompilerServices;
 
 namespace Iodine.CSUI;
 
-/// <summary>How one end of a grid track's size is given.</summary>
+/// <summary>Specifies how one end of a grid track's size is given.</summary>
 public enum TrackSizing : byte
 {
-    /// <summary>From content: as a minimum, the narrowest the items fit; as a maximum, their natural size.</summary>
+    /// <summary>Specifies a size from content: as a minimum, the narrowest the items fit; as a maximum, their natural size.</summary>
     Auto,
+
+    /// <summary>Specifies a size in logical pixels.</summary>
     Px,
-    /// <summary>A fraction of the grid's content box (auto while that is unknown).</summary>
+
+    /// <summary>Specifies a fraction of the grid's content box, which is auto while that is unknown.</summary>
     Percent,
-    /// <summary>A share of the space the other tracks leave (as a maximum only).</summary>
+
+    /// <summary>Specifies a share of the space the other tracks leave; it can only be a maximum.</summary>
     Fr,
 }
 
-/// <summary>How a grid places the items that do not say where they go.</summary>
+/// <summary>Specifies how a grid places the items that don't say where they go.</summary>
 public enum GridAutoFlow : byte
 {
-    /// <summary>Row by row, each from where the last went: an item never goes before the one placed ahead of it (CSS's <c>row</c>).</summary>
+    /// <summary>Specifies placing items row by row, each from where the last went, so an item never goes before the one placed ahead of it: CSS's <c>row</c>.</summary>
     Row,
-    /// <summary>Row by row, each in the first cells that fit it from the top, filling holes left by larger items (CSS's <c>row dense</c>).</summary>
+
+    /// <summary>Specifies placing items row by row, each in the first cells that fit it from the top, filling holes larger items left: CSS's <c>row dense</c>.</summary>
     RowDense,
 }
 
-/// <summary>
-/// One grid track's size, as CSS's <c>minmax(min, max)</c>: it is never smaller than its minimum and grows
-/// toward its maximum. <see cref="Fr"/> is <c>minmax(0, n fr)</c>, so wide content does not widen a share
-/// (as Tailwind's <c>grid-cols-3</c>); use <see cref="MinMax"/> with <see cref="Auto"/> for CSS's plain <c>1fr</c>.
-/// </summary>
+/// <summary>Represents one grid track's size, as CSS's <c>minmax(min, max)</c>: never smaller than its minimum, growing toward its maximum.</summary>
+/// <remarks>
+/// <see cref="Fr"/> is <c>minmax(0, n fr)</c>, so wide content doesn't widen a share, as with Tailwind's
+/// <c>grid-cols-3</c>. Use <see cref="MinMax"/> with <see cref="Auto"/> for CSS's plain <c>1fr</c>.
+/// </remarks>
+/// <param name="MinKind">How the minimum is given.</param>
+/// <param name="Min">The minimum: pixels, a fraction for <see cref="TrackSizing.Percent"/>, or unused for <see cref="TrackSizing.Auto"/>.</param>
+/// <param name="MaxKind">How the maximum is given.</param>
+/// <param name="Max">The maximum: pixels, a fraction for <see cref="TrackSizing.Percent"/>, shares for <see cref="TrackSizing.Fr"/>, or unused for <see cref="TrackSizing.Auto"/>.</param>
 public readonly record struct GridTrack(TrackSizing MinKind, float Min, TrackSizing MaxKind, float Max)
 {
-    /// <summary>Sized to its items: at least their narrowest, at most their natural size.</summary>
+    /// <summary>Gets a track sized to its items: at least their narrowest, at most their natural size.</summary>
+    /// <value>An auto track.</value>
     public static GridTrack Auto => default;
+
+    /// <summary>Creates a track of a fixed size.</summary>
+    /// <param name="px">The size, in logical pixels.</param>
+    /// <returns>The track.</returns>
     public static GridTrack Px(float px) => new(TrackSizing.Px, px, TrackSizing.Px, px);
-    /// <summary>A fraction (0 to 1) of the grid's content box.</summary>
+
+    /// <summary>Creates a track sized as a fraction of the grid's content box.</summary>
+    /// <param name="fraction">The fraction, from 0 to 1.</param>
+    /// <returns>The track.</returns>
     public static GridTrack Percent(float fraction) => new(TrackSizing.Percent, fraction, TrackSizing.Percent, fraction);
-    /// <summary>A share of the space left: <c>minmax(0, n fr)</c>.</summary>
+
+    /// <summary>Creates a track that takes a share of the space left: <c>minmax(0, n fr)</c>.</summary>
+    /// <param name="fr">The number of shares.</param>
+    /// <returns>The track.</returns>
     public static GridTrack Fr(float fr = 1) => new(TrackSizing.Px, 0, TrackSizing.Fr, fr);
-    /// <summary>The minimum of <paramref name="min"/> and the maximum of <paramref name="max"/>.</summary>
+
+    /// <summary>Creates a track with the minimum of one track and the maximum of another.</summary>
+    /// <remarks>A share can't be a minimum: an <see cref="TrackSizing.Fr"/> minimum becomes <see cref="TrackSizing.Auto"/>.</remarks>
+    /// <param name="min">The track whose minimum to take.</param>
+    /// <param name="max">The track whose maximum to take.</param>
+    /// <returns>The track.</returns>
     public static GridTrack MinMax(GridTrack min, GridTrack max) =>
         new(min.MinKind == TrackSizing.Fr ? TrackSizing.Auto : min.MinKind, min.Min, max.MaxKind, max.Max);
+
+    /// <summary>Converts a size in logical pixels to a fixed track.</summary>
+    /// <param name="px">The size, in logical pixels.</param>
+    /// <returns>The track, as <see cref="Px"/> makes it.</returns>
     public static implicit operator GridTrack(float px) => Px(px);
 }
 
-/// <summary>
-/// An entry of a track list that names its lines (<see cref="GridTracks.Named"/>): a track, or the names of
-/// the line where it stands, between the tracks before and after it.
-/// </summary>
+/// <summary>Represents an entry of a track list that names its lines: a track, or the names of the line where it stands, between the tracks before and after it.</summary>
+/// <remarks><see cref="GridTracks.Named"/> takes these.</remarks>
 public readonly record struct GridListItem
 {
     internal GridTrack Track { get; }
+
     /// <summary>One or more names, separated by spaces; null for a track.</summary>
     internal string? Names { get; }
 
     GridListItem(GridTrack track, string? names) => (Track, Names) = (track, names);
 
+    /// <summary>Converts a track to an entry.</summary>
+    /// <param name="track">The track.</param>
+    /// <returns>The entry.</returns>
     public static implicit operator GridListItem(GridTrack track) => new(track, null);
+
+    /// <summary>Converts a size in logical pixels to an entry holding a fixed track.</summary>
+    /// <param name="px">The track's size, in logical pixels.</param>
+    /// <returns>The entry.</returns>
     public static implicit operator GridListItem(float px) => new(GridTrack.Px(px), null);
-    /// <summary>Names for the line here: <c>"content-start"</c>, or several separated by spaces.</summary>
+
+    /// <summary>Converts names to an entry that names the line where it stands.</summary>
+    /// <param name="names">The line's name, such as <c>"content-start"</c>, or several separated by spaces.</param>
+    /// <returns>The entry.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="names"/> is <see langword="null"/>.</exception>
     public static implicit operator GridListItem(string names) => new(default, names ?? throw new ArgumentNullException(nameof(names)));
 }
 
@@ -71,8 +110,6 @@ internal readonly record struct GridLineName(int Line, ushort Name);
 /// </summary>
 internal static class GridNames
 {
-    // Start and End: the ids of "name-start" and "name-end", which a reference to the name looks for first
-    // (0 until a reference has needed them).
     readonly record struct Name(string Text, ushort Start, ushort End);
 
     static volatile Name[] s_names = [new Name("", 0, 0)];
@@ -128,32 +165,59 @@ internal static class GridNames
     public static string Text(ushort id) => s_names[id].Text;
 }
 
-/// <summary>
-/// A grid's list of column or row tracks. Lists are stored once per process and a style holds only a
-/// number naming one, so styles stay free of references and equal lists compare equal.
-/// </summary>
+/// <summary>Represents a grid's list of column or row tracks.</summary>
+/// <remarks>
+/// Lists are stored once per process and a style holds only a number naming one, so styles stay free of references and
+/// equal lists compare equal.
+/// </remarks>
 public readonly struct GridTracks : IEquatable<GridTracks>
 {
     readonly int _id;
     GridTracks(int id) => _id = id;
 
+    /// <inheritdoc />
     public bool Equals(GridTracks other) => _id == other._id;
+
+    /// <inheritdoc />
     public override bool Equals(object? obj) => obj is GridTracks o && Equals(o);
+
+    /// <inheritdoc />
     public override int GetHashCode() => _id;
+
+    /// <summary>Determines whether two lists are equal.</summary>
+    /// <param name="a">The first list.</param>
+    /// <param name="b">The second list.</param>
+    /// <returns><see langword="true"/> if the lists are equal; otherwise, <see langword="false"/>.</returns>
     public static bool operator ==(GridTracks a, GridTracks b) => a._id == b._id;
+
+    /// <summary>Determines whether two lists differ.</summary>
+    /// <param name="a">The first list.</param>
+    /// <param name="b">The second list.</param>
+    /// <returns><see langword="true"/> if the lists differ; otherwise, <see langword="false"/>.</returns>
     public static bool operator !=(GridTracks a, GridTracks b) => a._id != b._id;
 
-    /// <summary>No tracks: a grid with no columns listed has one, sized to its items.</summary>
+    /// <summary>Gets the empty list.</summary>
+    /// <remarks>A grid with no columns listed has one, sized to its items.</remarks>
+    /// <value>A list of no tracks.</value>
     public static GridTracks None => default;
 
+    /// <summary>Creates a list of tracks.</summary>
+    /// <param name="tracks">The tracks, in order.</param>
+    /// <returns>The list.</returns>
     public static GridTracks Of(params ReadOnlySpan<GridTrack> tracks) => Intern(tracks, [], fill: false, subgrid: false);
 
-    /// <summary>
-    /// Tracks with names for the lines between them, as CSS's <c>[full-start] 16px [content-start] 1fr [content-end] 16px [full-end]</c>:
+    /// <summary>Creates a list of tracks with names for the lines between them.</summary>
+    /// <remarks>
+    /// <para>It reads as CSS's <c>[full-start] 16px [content-start] 1fr [content-end] 16px [full-end]</c>:</para>
     /// <code>GridTracks.Named("full-start", 16, "content-start", GridTrack.Fr(1), "content-end", 16, "full-end")</code>
-    /// An item then names the lines it spans (<c>.GridColumn("content-start", "content-end")</c>), and a name
-    /// <c>x</c> also stands for the lines <c>x-start</c> and <c>x-end</c>, so <c>.GridColumn("content")</c> does too.
-    /// </summary>
+    /// <para>
+    /// An item then names the lines it spans, as in <c>.GridColumn("content-start", "content-end")</c>, and a name <c>x</c>
+    /// also stands for the lines <c>x-start</c> and <c>x-end</c>, so <c>.GridColumn("content")</c> does too.
+    /// </para>
+    /// </remarks>
+    /// <param name="items">The tracks, and the names of the lines between them.</param>
+    /// <returns>The list.</returns>
+    /// <exception cref="ArgumentException">A name is empty.</exception>
     public static GridTracks Named(params ReadOnlySpan<GridListItem> items)
     {
         var tracks = new List<GridTrack>(items.Length);
@@ -169,7 +233,10 @@ public readonly struct GridTracks : IEquatable<GridTracks>
         return Intern(tracks.ToArray(), names.ToArray(), fill: false, subgrid: false);
     }
 
-    /// <summary><paramref name="count"/> tracks of one size (<c>repeat(count, track)</c>).</summary>
+    /// <summary>Creates a list of tracks of one size: <c>repeat(count, track)</c>.</summary>
+    /// <param name="count">The number of tracks.</param>
+    /// <param name="track">The track to repeat.</param>
+    /// <returns>The list.</returns>
     public static GridTracks Repeat(int count, GridTrack track)
     {
         Span<GridTrack> span = count <= 64 ? stackalloc GridTrack[count] : new GridTrack[count];
@@ -177,35 +244,44 @@ public readonly struct GridTracks : IEquatable<GridTracks>
         return Intern(span, [], fill: false, subgrid: false);
     }
 
-    /// <summary>
-    /// As many tracks of <paramref name="track"/> as fit (<c>repeat(auto-fill, track)</c>), counted from its
-    /// minimum (a px or percent minimum, else its maximum), and at least one.
-    /// </summary>
+    /// <summary>Creates a list of as many tracks as fit: <c>repeat(auto-fill, track)</c>.</summary>
+    /// <remarks>They are counted from the track's minimum (a pixel or percent minimum, else its maximum), and there is at least one.</remarks>
+    /// <param name="track">The track to repeat.</param>
+    /// <returns>The list.</returns>
     public static GridTracks Fill(GridTrack track) => Intern([track], [], fill: true, subgrid: false);
 
-    /// <summary>As many equal columns at least <paramref name="minPx"/> wide as fit: <c>repeat(auto-fill, minmax(min, 1fr))</c>.</summary>
+    /// <summary>Creates a list of as many equal columns at least a width wide as fit: <c>repeat(auto-fill, minmax(min, 1fr))</c>.</summary>
+    /// <param name="minPx">The least width of a column, in logical pixels.</param>
+    /// <returns>The list.</returns>
     public static GridTracks Fill(float minPx) => Fill(GridTrack.MinMax(GridTrack.Px(minPx), GridTrack.Fr(1)));
 
-    /// <summary>
-    /// The tracks of the grid around, for a grid item that is a grid itself (CSS's <c>subgrid</c>): its own
-    /// items line up with its parent's, and size the parent's tracks they sit in.
-    /// </summary>
+    /// <summary>Gets the tracks of the grid around, for a grid item that is a grid itself: CSS's <c>subgrid</c>.</summary>
+    /// <remarks>The item's own items line up with its parent's, and size the parent's tracks they sit in.</remarks>
+    /// <value>The list that stands for the parent's tracks.</value>
     public static GridTracks Subgrid => s_subgrid;
 
+    /// <summary>Gets a value indicating whether the list is empty.</summary>
+    /// <value><see langword="true"/> if the list is <see cref="None"/>; otherwise, <see langword="false"/>.</value>
     public bool IsNone => _id == 0;
-    /// <summary>Whether the list repeats its one track as many times as fit.</summary>
+
+    /// <summary>Gets a value indicating whether the list repeats its one track as many times as fit.</summary>
+    /// <value><see langword="true"/> for a list made by <see cref="Fill(GridTrack)"/>; otherwise, <see langword="false"/>.</value>
     public bool IsFill => s_entries[_id].Fill;
-    /// <summary>Whether this axis takes its tracks from the grid around (<see cref="Subgrid"/>).</summary>
+
+    /// <summary>Gets a value indicating whether this axis takes its tracks from the grid around.</summary>
+    /// <value><see langword="true"/> for <see cref="Subgrid"/>; otherwise, <see langword="false"/>.</value>
     public bool IsSubgrid => s_entries[_id].Subgrid;
+
+    /// <summary>Gets the tracks of the list.</summary>
+    /// <value>The tracks, in order.</value>
     public ReadOnlySpan<GridTrack> Tracks => s_entries[_id].Tracks;
     internal ReadOnlySpan<GridLineName> Names => s_entries[_id].Names;
 
     readonly record struct Entry(GridTrack[] Tracks, GridLineName[] Names, bool Fill, bool Subgrid);
 
-    // Read without a lock: an entry never changes, and a new one is published by replacing the whole array.
     static volatile Entry[] s_entries = [new Entry([], [], false, false)];
     static readonly Dictionary<string, int> s_ids = new();
-    static readonly GridTracks s_subgrid = Intern([], [], fill: false, subgrid: true);   // after the tables it goes in
+    static readonly GridTracks s_subgrid = Intern([], [], fill: false, subgrid: true);
 
     static GridTracks Intern(ReadOnlySpan<GridTrack> tracks, ReadOnlySpan<GridLineName> names, bool fill, bool subgrid)
     {
@@ -245,38 +321,68 @@ public readonly struct GridTracks : IEquatable<GridTracks>
     }
 }
 
-/// <summary>
-/// A grid's named areas, drawn as rows of cells (CSS's <c>grid-template-areas</c>):
+/// <summary>Represents a grid's named areas, drawn as rows of cells: CSS's <c>grid-template-areas</c>.</summary>
+/// <remarks>
 /// <code>GridAreas.Of("head head", "side main", "foot foot")</code>
-/// Each word names the cell it stands in, and <c>.</c> leaves one empty. An area's cells must form a
-/// rectangle. An item goes in one with <c>.GridArea("main")</c>, and the area's edges are lines named
-/// <c>main-start</c> and <c>main-end</c>. The areas also make the grid at least as many columns and rows
-/// as they draw. Stored once per process, like <see cref="GridTracks"/>.
-/// </summary>
+/// <para>
+/// Each word names the cell it stands in, and <c>.</c> leaves one empty. An area's cells must form a rectangle. An item
+/// goes in one with <c>.GridArea("main")</c>, and the area's edges are lines named <c>main-start</c> and <c>main-end</c>.
+/// The areas also make the grid at least as many columns and rows as they draw. They are stored once per process, like
+/// <see cref="GridTracks"/>.
+/// </para>
+/// </remarks>
 public readonly struct GridAreas : IEquatable<GridAreas>
 {
     readonly int _id;
     GridAreas(int id) => _id = id;
 
+    /// <inheritdoc />
     public bool Equals(GridAreas other) => _id == other._id;
+
+    /// <inheritdoc />
     public override bool Equals(object? obj) => obj is GridAreas o && Equals(o);
+
+    /// <inheritdoc />
     public override int GetHashCode() => _id;
+
+    /// <summary>Determines whether two sets of areas are equal.</summary>
+    /// <param name="a">The first set.</param>
+    /// <param name="b">The second set.</param>
+    /// <returns><see langword="true"/> if the sets are equal; otherwise, <see langword="false"/>.</returns>
     public static bool operator ==(GridAreas a, GridAreas b) => a._id == b._id;
+
+    /// <summary>Determines whether two sets of areas differ.</summary>
+    /// <param name="a">The first set.</param>
+    /// <param name="b">The second set.</param>
+    /// <returns><see langword="true"/> if the sets differ; otherwise, <see langword="false"/>.</returns>
     public static bool operator !=(GridAreas a, GridAreas b) => a._id != b._id;
 
+    /// <summary>Gets no areas.</summary>
+    /// <value>The empty set of areas.</value>
     public static GridAreas None => default;
+
+    /// <summary>Gets a value indicating whether there are no areas.</summary>
+    /// <value><see langword="true"/> if this is <see cref="None"/>; otherwise, <see langword="false"/>.</value>
     public bool IsNone => _id == 0;
-    /// <summary>How many columns the rows of cells have.</summary>
+
+    /// <summary>Gets the number of columns the rows of cells have.</summary>
+    /// <value>The number of cells in each row.</value>
     public int Columns => s_entries[_id].Columns;
-    /// <summary>How many rows of cells there are.</summary>
+
+    /// <summary>Gets the number of rows of cells.</summary>
+    /// <value>The number of rows.</value>
     public int Rows => s_entries[_id].Rows;
-    /// <summary>The rows of cells as given, spaced evenly.</summary>
+
+    /// <summary>Gets the rows of cells as given, spaced evenly.</summary>
+    /// <value>One string a row.</value>
     public ReadOnlySpan<string> Template => s_entries[_id].Template;
     internal ReadOnlySpan<GridLineName> ColumnLines => s_entries[_id].ColumnLines;
     internal ReadOnlySpan<GridLineName> RowLines => s_entries[_id].RowLines;
 
-    /// <summary>The areas drawn by <paramref name="rows"/>, one string a row: <c>"head head"</c>, <c>"side main"</c>.</summary>
-    /// <exception cref="ArgumentException">Rows of different lengths, or an area whose cells are not a rectangle.</exception>
+    /// <summary>Creates the areas that rows of cells draw.</summary>
+    /// <param name="rows">One string a row, such as <c>"head head"</c> and <c>"side main"</c>.</param>
+    /// <returns>The areas, or <see cref="None"/> for no rows.</returns>
+    /// <exception cref="ArgumentException">The rows have different numbers of cells, there are no cells, or an area's cells don't form a rectangle.</exception>
     public static GridAreas Of(params ReadOnlySpan<string> rows)
     {
         if (rows.Length == 0)
@@ -305,7 +411,7 @@ public readonly struct GridAreas : IEquatable<GridAreas>
             for (int c = 0; c < cols; c++)
             {
                 string name = cells[r][c];
-                if (name.AsSpan().Trim('.').IsEmpty) { cells[r][c] = "."; continue; }   // ".", "...": an empty cell
+                if (name.AsSpan().Trim('.').IsEmpty) { cells[r][c] = "."; continue; }
                 found[name] = found.TryGetValue(name, out var a)
                     ? (Math.Min(a.C0, c), Math.Max(a.C1, c + 1), Math.Min(a.R0, r), Math.Max(a.R1, r + 1), a.Count + 1)
                     : (c, c + 1, r, r + 1, 1);
@@ -356,49 +462,68 @@ public readonly struct GridAreas : IEquatable<GridAreas>
     static readonly Dictionary<string, int> s_ids = new();
 }
 
-/// <summary>
-/// Where a grid item sits on one axis: its first line (1-based; 0 places it automatically) and how many
-/// tracks it spans; or the lines it starts and ends at, by name (<see cref="Lines"/>, <see cref="Area"/>).
-/// </summary>
+/// <summary>Represents where a grid item sits on one axis.</summary>
+/// <remarks>
+/// An item is placed by its first line and how many tracks it spans, or by the lines it starts and ends at, by name, with
+/// <see cref="Lines"/> or <see cref="Area"/>.
+/// </remarks>
+/// <param name="Start">The first line, counted from 1; 0 places the item automatically.</param>
+/// <param name="Span">The number of tracks the item spans; less than 1 spans one.</param>
 public readonly record struct GridPlacement(short Start, short Span)
 {
+    /// <summary>Gets a placement that leaves the item to automatic placement, one track wide.</summary>
+    /// <value>The automatic placement.</value>
     public static GridPlacement Auto => default;
 
-    /// <summary>
-    /// From the line named <paramref name="start"/> to the one named <paramref name="end"/>, or
-    /// <paramref name="span"/> tracks on. A name <c>x</c> finds a line named <c>x-start</c> (for the start)
-    /// or <c>x-end</c> (for the end) first, as an area or a list names them, then one named <c>x</c>. A name
-    /// the grid has no line for leaves that end to automatic placement.
-    /// </summary>
+    /// <summary>Creates a placement from a named line to another, or for a number of tracks.</summary>
+    /// <remarks>
+    /// A name <c>x</c> finds a line named <c>x-start</c> (for the start) or <c>x-end</c> (for the end) first, as an area or a
+    /// list names them, then one named <c>x</c>. A name the grid has no line for leaves that end to automatic placement.
+    /// </remarks>
+    /// <param name="start">The name of the line to start at.</param>
+    /// <param name="end">The name of the line to end at, or <see langword="null"/> to span <paramref name="span"/> tracks.</param>
+    /// <param name="span">The number of tracks to span when <paramref name="end"/> is <see langword="null"/>.</param>
+    /// <returns>The placement.</returns>
+    /// <exception cref="ArgumentException">A name is empty or holds white space.</exception>
     public static GridPlacement Lines(string start, string? end = null, int span = 0) =>
         new(0, (short)span) { StartName = GridNames.Intern(start, edges: true), EndName = end is null ? (ushort)0 : GridNames.Intern(end, edges: true) };
 
-    /// <summary>The area named <paramref name="name"/> (<see cref="GridAreas"/>), or the lines <c>name-start</c> and <c>name-end</c>.</summary>
+    /// <summary>Creates a placement in a named area, or between the lines <c>name-start</c> and <c>name-end</c>.</summary>
+    /// <param name="name">The area's name, as <see cref="GridAreas"/> draws it.</param>
+    /// <returns>The placement.</returns>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is empty or holds white space.</exception>
     public static GridPlacement Area(string name) => Lines(name, name);
 
     internal ushort StartName { get; init; }
     internal ushort EndName { get; init; }
-    /// <summary>The name of the line it starts at, if it starts at a named line.</summary>
+
+    /// <summary>Gets the name of the line the item starts at.</summary>
+    /// <value>The name, or <see langword="null"/> if it doesn't start at a named line.</value>
     public string? StartLine => StartName == 0 ? null : GridNames.Text(StartName);
-    /// <summary>The name of the line it ends at, if it ends at a named line.</summary>
+
+    /// <summary>Gets the name of the line the item ends at.</summary>
+    /// <value>The name, or <see langword="null"/> if it doesn't end at a named line.</value>
     public string? EndLine => EndName == 0 ? null : GridNames.Text(EndName);
     internal int Tracks => Span < 1 ? 1 : Span;
 }
 
-/// <summary>
-/// A subset of CSS grid. Tracks are px, percent, fr or auto, or a min-max pair of those, and a column list
-/// may repeat to fill the width. Lines and areas may be named. Items go where they say or are placed in
-/// reading order, row by row, into the first free cells that fit them after the last one placed (CSS's
-/// <c>grid-auto-flow: row</c>), or from the top (<see cref="GridAutoFlow.RowDense"/>). Rows past the listed
-/// ones take <see cref="Style.AutoRows"/>. Items are stretched to their cells unless they align otherwise.
-/// A grid item that is a grid with <see cref="GridTracks.Subgrid"/> tracks lays its items out in its parent's
-/// tracks, and they size those tracks.
-/// <para>Simplified against CSS: auto tracks grow equally (not by how far each is from its limit); spanning
-/// items widen only the auto tracks they cross; extra columns past the list are auto; only
-/// <see cref="Style.AlignContent"/> stretches auto tracks (rows), not <see cref="Style.JustifyContent"/>;
-/// negative line numbers, <c>span name</c>, and <c>name n</c> are not read; and a subgrid uses its parent's
-/// gaps and does not see its parent's line names.</para>
-/// </summary>
+/// <summary>Provides a subset of CSS grid layout.</summary>
+/// <remarks>
+/// <para>
+/// Tracks are pixels, percent, fr or auto, or a min-max pair of those, and a column list may repeat to fill the width.
+/// Lines and areas may be named. Items go where they say, or are placed in reading order, row by row, into the first free
+/// cells that fit them after the last one placed (CSS's <c>grid-auto-flow: row</c>), or from the top
+/// (<see cref="GridAutoFlow.RowDense"/>). Rows past the listed ones take <see cref="Style.AutoRows"/>. Items are stretched
+/// to their cells unless they align otherwise. A grid item that is a grid with <see cref="GridTracks.Subgrid"/> tracks
+/// lays its items out in its parent's tracks, and they size those tracks.
+/// </para>
+/// <para>
+/// It is simpler than CSS: auto tracks grow equally, not by how far each is from its limit; spanning items widen only the
+/// auto tracks they cross; extra columns past the list are auto; only <see cref="Style.AlignContent"/> stretches auto
+/// tracks (rows), not <see cref="Style.JustifyContent"/>; negative line numbers, <c>span name</c> and <c>name n</c> aren't
+/// read; and a subgrid uses its parent's gaps and doesn't see its parent's line names.
+/// </para>
+/// </remarks>
 public static class GridLayout
 {
     const byte ColAxis = 1, RowAxis = 2, BothAxes = 3;
@@ -407,14 +532,14 @@ public static class GridLayout
     {
         public int Node;
         public int Col, ColSpan, Row, RowSpan;
-        public int Owner;        // the subgrid item it is inside, by index; -1 for the grid's own children
-        public int OwnCols;      // a subgrid's own column count, when its columns are its own
+        public int Owner;
+        public int OwnCols;
         public float MarginL, MarginR, MarginT, MarginB;
-        public float KnownW;     // the width of its cells, where its columns are a subgrid's own (NaN otherwise)
+        public float KnownW;
         public Align AlignX, AlignY;
-        public byte Through;     // the axes on which it sits in the grid's tracks (its own children: both)
-        public byte Subgrid;     // the axes on which it is a subgrid
-        public readonly byte Sizes => (byte)(Through & ~Subgrid);   // the axes it sizes
+        public byte Through;
+        public byte Subgrid;
+        public readonly byte Sizes => (byte)(Through & ~Subgrid);
     }
 
     internal struct Track
@@ -447,13 +572,11 @@ public static class GridLayout
     internal static (float, float) Layout(LayoutTree t, int id, float kw, float kh, float aw, float ah, bool perform)
     {
         ref readonly var st = ref t.StyleOf(id);
-        // A subgrid laid out by its grid finds what that grid handed it on top of the stack.
         int frame = t.SubgridDepth > 0 && t.SubgridFrames[t.SubgridDepth - 1].Node == id && (st.Columns.IsSubgrid || st.Rows.IsSubgrid)
             ? t.SubgridDepth - 1 : -1;
         FlexLayout.OwnSize(st, kw, kh, aw, ah, useRatio: true, out float w, out float h);
         if (st.AspectRatio > 0 && float.IsNaN(w) && float.IsNaN(h))
         {
-            // Neither size is known: the content gives the width and the ratio the height.
             (w, _) = Body(t, id, float.NaN, float.NaN, aw, ah, perform: false, frame);
             h = w / st.AspectRatio;
         }
@@ -481,7 +604,6 @@ public static class GridLayout
 
         var pad = st.Padding;
         var bor = st.BorderWidths;
-        // On an axis whose tracks are its parent's, a subgrid's padding and border push its edge items in instead.
         float pbW = subCols ? 0 : pad.Horizontal + bor.Horizontal, pbH = subRows ? 0 : pad.Vertical + bor.Vertical;
         float innerW = float.IsNaN(w) ? float.NaN : MathF.Max(0, w - pbW);
         float innerH = float.IsNaN(h) ? float.NaN : MathF.Max(0, h - pbH);
@@ -498,14 +620,11 @@ public static class GridLayout
         var items = Take(ref t.GridItems, ref t.GridItemTop, count);
         try
         {
-            // ---- the grid's own items, placed; then the items of subgrids among them, in their cells
             int colCount = Math.Max(1, listedCols);
             int ni = Collect(t, id, st, items, 0, -1, ref colCount, subCols ? listedCols : 0, subRows ? explicitRows : 0, out int subgrids);
             int real = ni;
             if (subgrids > 0)
             {
-                // Room for the items of the subgrids among them: the stack's top is still this grid's, so its
-                // span just grows.
                 int more = 0;
                 for (int i = 0; i < real; i++)
                 {
@@ -528,7 +647,6 @@ public static class GridLayout
             {
                 for (int i = 0; i < real; i++)
                 {
-                    // A subgrid's edge items are pushed in by its margin, border and padding, as its grid sized them.
                     ref var it = ref items[i];
                     if (subCols)
                     {
@@ -553,7 +671,6 @@ public static class GridLayout
                 }
             }
 
-            // ---- columns, then rows from the columns' widths
             var cols = Take(ref t.GridTrackStack, ref t.GridTrackTop, colCount);
             var rows = Take(ref t.GridTrackStack, ref t.GridTrackTop, rowCount);
             var colList = st.Columns.Tracks;
@@ -569,7 +686,6 @@ public static class GridLayout
             }
 
             SizeTracks(t, items, ni, -1, cols, colCount, colGap, innerW, availH, columns: true, default, new Axis(rows, rowGap, false, false), stretch: false);
-            // A subgrid whose columns are its own but whose rows are the grid's: its items' widths come from its columns.
             if (subgrids > 0)
             {
                 for (int i = 0; i < ni; i++)
@@ -602,8 +718,6 @@ public static class GridLayout
                 return (outW, outH);
             }
 
-            // ---- the tracks' positions, with the spare space shared as the content alignment says; a
-            // subgrid's are its parent's
             if (subCols)
             {
                 for (int c = 0; c < colCount; c++)
@@ -638,7 +752,6 @@ public static class GridLayout
             var colAxis = new Axis(cols, colGap, true, true);
             var rowAxis = new Axis(rows, rowGap, true, true);
 
-            // ---- the items in their areas (a subgrid lays out its own)
             var inks = t.Ink;
             bool gather = inks != null && !st.ClipsContent;
             var ink = inks != null ? FlexLayout.OwnInk(st, outW, outH) : default;
@@ -649,8 +762,6 @@ public static class GridLayout
                 var (ax, aW) = Area(cols, it.Col, it.ColSpan, colCount, colGap);
                 var (ay, aH) = Area(rows, it.Row, it.RowSpan, rowCount, rowGap);
                 float mx = it.MarginL + it.MarginR, my = it.MarginT + it.MarginB;
-                // Stretched to the area where its size is auto, but where it has an aspect ratio, only on the
-                // axis that ratio does not derive from the other; a subgrid always, on the axes it shares.
                 ref readonly var cs = ref t.StyleOf(it.Node);
                 bool ratio = cs.AspectRatio > 0;
                 bool fillX = (it.Subgrid & ColAxis) != 0 || it.AlignX == Align.Stretch && cs.Width.IsAuto && !(ratio && !cs.Height.IsAuto);
@@ -689,8 +800,6 @@ public static class GridLayout
             t.GridTrackTop = trackTop;
         }
     }
-
-    // -------------------------------------------------------------------------------- items and placement
 
     /// <summary>The columns a grid lists: its tracks, as many of its fill track as fit, or its areas' width.</summary>
     static int ExplicitColumns(in Style st, float space, float innerW, float colGap)
@@ -839,7 +948,7 @@ public static class GridLayout
         {
             span = e - start;
         }
-        else if (e < start) { span = start - e; start = e; }   // given the wrong way round: as CSS, swapped
+        else if (e < start) { span = start - e; start = e; }
     }
 
     /// <summary>The line an edge named <paramref name="name"/> stands on: one named for that edge of it first (<c>name-start</c>), then one named <c>name</c>.</summary>
@@ -893,8 +1002,6 @@ public static class GridLayout
 
         var cells = t.GridCells;
         Array.Clear(cells, 0, colCount * rowCap);
-        // Dense: per width, the first row that may still have a free run that wide. Cells only fill, so a row
-        // with no free run of a width never gains one: each search for a width starts where the last ended.
         if (dense && t.GridFit.Length <= colCount)
         {
             t.GridFit = new int[Math.Max(colCount + 1, t.GridFit.Length * 2)];
@@ -926,13 +1033,12 @@ public static class GridLayout
 
                             if (it.Col + it.ColSpan > colCount)
                             {
-                                it.Col = 0;   // no room in its row: overlap rather than grow
+                                it.Col = 0;
                             }
                         }
                     }
                     else if (it.Col >= 0)
                     {
-                        // Its column given: the first row from the cursor (or, dense, from the top) where it fits.
                         int r = dense ? firstFree[it.ColSpan] : it.Col < curCol ? curRow + 1 : curRow;
                         while (!Fits(cells, colCount, rowCap, r, it.Col, it.RowSpan, it.ColSpan))
                         {
@@ -955,7 +1061,6 @@ public static class GridLayout
 
                             curCol++;
                         }
-                        // Only a one-row item's search shows the rows before have no run of its width free.
                         if (dense && it.RowSpan == 1)
                         {
                             firstFree[it.ColSpan] = curRow;
@@ -992,7 +1097,6 @@ public static class GridLayout
         }
         if (rowLimit > 0)
         {
-            // A subgrid makes no rows of its own on an axis it shares: what would go past the last stays in it.
             for (int i = from; i < to; i++)
             {
                 ref var it = ref items[i];
@@ -1087,8 +1191,6 @@ public static class GridLayout
         finally { t.GridTrackTop = trackTop; }
     }
 
-    // -------------------------------------------------------------------------------- tracks
-
     static bool Fits(bool[] cells, int cols, int rowCap, int row, int col, int rowSpan, int colSpan)
     {
         if (col + colSpan > cols)
@@ -1165,7 +1267,6 @@ public static class GridLayout
             anyFr |= tracks[k].Fr > 0;
         }
         bool indefinite = float.IsNaN(space);
-        // Track maximums from content: what the items in them need at their natural size.
         float[]? rentedContent = n > 128 ? ArrayPool<float>.Shared.Rent(n) : null;
         bool[]? rentedFixed = null;
         Span<float> content = rentedContent != null ? rentedContent.AsSpan(0, n) : stackalloc float[n];
@@ -1174,7 +1275,7 @@ public static class GridLayout
         {
             if (intrinsic || (anyFr && indefinite))
             {
-                for (int pass = 0; pass < 2; pass++)   // single-track items, then those spanning several
+                for (int pass = 0; pass < 2; pass++)
                 {
                     for (int i = 0; i < ni; i++)
                     {
@@ -1214,7 +1315,6 @@ public static class GridLayout
                             content[start] = MathF.Max(content[start], maxC);
                             continue;
                         }
-                        // Spanning: what the spanned tracks lack goes equally to those sized by content.
                         float have = gap * (span - 1), haveMax = gap * (span - 1);
                         int autos = 0;
                         for (int k = start; k < start + span; k++)
@@ -1259,8 +1359,6 @@ public static class GridLayout
                 }
             }
 
-            // Grow non-flexible tracks toward their maximums: all the way when the space is unknown (they take
-            // their natural sizes), else equally while there is room.
             float used = gap * (n - 1);
             for (int k = 0; k < n; k++)
             {
@@ -1312,8 +1410,6 @@ public static class GridLayout
                 }
             }
 
-            // Fr tracks share what is left, each never below its minimum; with no space given, each takes the
-            // size that fits its content at the largest share any of them needs.
             if (anyFr)
             {
                 float frSize;
@@ -1342,7 +1438,6 @@ public static class GridLayout
                             left -= tracks[k].Base;
                         }
                     }
-                    // A track whose minimum exceeds its share keeps its minimum and drops out of the sharing.
                     if (n > 128)
                     {
                         rentedFixed = ArrayPool<bool>.Shared.Rent(n);
@@ -1382,7 +1477,6 @@ public static class GridLayout
                 }
             }
 
-            // Stretch auto tracks into what is still spare.
             if (stretch && !indefinite)
             {
                 float total = gap * (n - 1);
