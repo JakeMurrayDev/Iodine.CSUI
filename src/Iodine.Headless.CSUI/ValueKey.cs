@@ -1,7 +1,5 @@
 namespace Iodine.Headless.CSUI;
 
-// A value a Selector can hold, null included, compared as T compares: the chosen radio button, the selected tab.
-// Written out, not a record struct: a record's generated ToString boxes the value.
 readonly struct ValueKey<T>(T value) : IEquatable<ValueKey<T>>
 {
     readonly T _value = value;

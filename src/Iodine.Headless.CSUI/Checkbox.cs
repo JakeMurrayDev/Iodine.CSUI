@@ -8,52 +8,69 @@ namespace Iodine.Headless.CSUI;
 
 /// <summary>
 /// A box that is checked or not: agreeing to terms, choosing options. Pressing it, or pressing Space while it has
-/// focus, asks <see cref="OnChange"/> with the other value, then takes it unless the handler cancels. Enter does not
-/// press it: Enter is left to the nodes around it, so a form can submit. Its node carries
-/// <see cref="NodeStates.Checked"/> while checked and <see cref="NodeStates.Indeterminate"/> while mixed.
+/// focus, asks <see cref="OnChange"/> with the other value, then takes it unless the handler cancels.
 /// <code>
 /// var terms = new Checkbox();
 /// Div().FlexRow().Gap(6).Children(
 ///     terms.Indicator(terms.Root(Div().W(16).H(16).Border(1)), () => Div().SizeFull().Bg(t => t.Accent)),
 ///     terms.Label(Text("I accept the terms")));
 /// </code>
-/// In a <see cref="CheckboxGroup{T}"/> a check box is made by the group, and is checked while the group's value holds
-/// its value.
 /// </summary>
+/// <remarks>
+/// <para>Enter does not press it: Enter is left to the nodes around it, so a form can submit. Its node carries
+/// <see cref="NodeStates.Checked"/> while checked and <see cref="NodeStates.Indeterminate"/> while mixed.</para>
+/// <para>In a <see cref="CheckboxGroup{T}"/> a check box is made by the group, and is checked while the group's value
+/// holds its value.</para>
+/// </remarks>
 public sealed class Checkbox
 {
     readonly Signal<bool>? _checked;
     readonly ICheckboxOwner? _group;
     Node _root, _label;
 
-    /// <summary>A check box that keeps its own value, starting at <paramref name="checked"/>.</summary>
+    /// <summary>Initializes a new instance of the <see cref="Checkbox"/> class.</summary>
+    /// <param name="checked">Whether the box starts checked.</param>
+    /// <remarks>The check box keeps its own value.</remarks>
     public Checkbox(bool @checked = false) : this(Signal(@checked)) { }
 
-    /// <summary>A check box whose value is <paramref name="checked"/>: it reads and sets that signal.</summary>
+    /// <summary>Initializes a new instance of the <see cref="Checkbox"/> class.</summary>
+    /// <param name="checked">The signal that holds whether the box is checked; the check box reads and sets it.</param>
     public Checkbox(Signal<bool> @checked) => _checked = @checked;
 
     internal Checkbox(ICheckboxOwner group) => _group = group;
 
-    /// <summary>Whether it is checked. Read as a signal.</summary>
+    /// <summary>Gets a value indicating whether the box is checked, read as a signal.</summary>
+    /// <value><see langword="true"/> if the box is checked; otherwise, <see langword="false"/>.</value>
     public bool Checked => _group is { } g ? g.IsChecked(this) : _checked!.Value;
 
     /// <summary>
-    /// Whether it shows as mixed, neither checked nor not: a box standing for several, some of them checked. It only
-    /// changes what shows: pressing still changes <see cref="Checked"/>, and it stays mixed until this turns false.
-    /// Read as a signal.
+    /// Gets or initializes a function, read as a signal, that says whether the box shows as mixed, neither checked nor
+    /// not: a box standing for several, some of them checked.
     /// </summary>
+    /// <value>A function returning <see langword="true"/> while the box shows as mixed, or <see langword="null"/> if it never does.</value>
+    /// <remarks>It only changes what shows: pressing still changes <see cref="Checked"/>, and the box stays mixed until
+    /// the function returns <see langword="false"/>.</remarks>
     public Func<bool>? Indeterminate { get; init; }
 
-    /// <summary>Whether it is disabled: it takes no presses or keys, and Tab passes it by. Read as a signal.</summary>
+    /// <summary>Gets or initializes a function, read as a signal, that says whether the box is disabled.</summary>
+    /// <value>A function returning <see langword="true"/> while the box is disabled, or <see langword="null"/> if it never is.</value>
+    /// <remarks>A disabled box takes no presses or keys, and Tab passes it by. A box in a disabled group is disabled
+    /// too.</remarks>
     public Func<bool>? Disabled { get; init; }
 
-    /// <summary>Whether it is read-only: it keeps its value but can still take focus. Read as a signal.</summary>
+    /// <summary>Gets or initializes a function, read as a signal, that says whether the box is read-only.</summary>
+    /// <value>A function returning <see langword="true"/> while the box is read-only, or <see langword="null"/> if it never is.</value>
+    /// <remarks>A read-only box keeps its value but can still take focus.</remarks>
     public Func<bool>? ReadOnly { get; init; }
 
-    /// <summary>Whether it must be checked for its form to submit; said to assistive technology. Read as a signal.</summary>
+    /// <summary>Gets or initializes a function, read as a signal, that says whether the box must be checked for its form to submit.</summary>
+    /// <value>A function returning <see langword="true"/> while the box is required, or <see langword="null"/> if it never is.</value>
+    /// <remarks>It is said to assistive technology, and the box and its parts hold <see cref="NodeStates.Required"/>.</remarks>
     public Func<bool>? Required { get; init; }
 
-    /// <summary>Asked before it changes, with the value it would take, before its group's handler. Cancel to keep it.</summary>
+    /// <summary>Gets or initializes the handler asked before the box changes, with the value it would take.</summary>
+    /// <value>The handler, or <see langword="null"/> for none.</value>
+    /// <remarks>In a group it is asked before the group's handler. Canceling the details keeps the box as it is.</remarks>
     public ChangeHandler<bool>? OnChange { get; init; }
 
     bool IsIndeterminate() => (Indeterminate is { } i && i()) || (_group is { } g && g.IsIndeterminate(this));
@@ -62,7 +79,9 @@ public sealed class Checkbox
 
     bool? Shown() => IsIndeterminate() ? null : Checked;
 
-    /// <summary>Make <paramref name="node"/> the check box.</summary>
+    /// <summary>Makes a node the check box.</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The node.</returns>
     public Node Root(Node node)
     {
         _root = node;
@@ -82,20 +101,24 @@ public sealed class Checkbox
         return node;
     }
 
-    /// <summary>
-    /// Add the mark to <paramref name="into"/> (usually the root): built from <paramref name="build"/> while the box is
-    /// checked or mixed, with the box's states, <see cref="NodeStates.Starting"/> as it comes and
-    /// <see cref="NodeStates.Ending"/> until its transitions finish as it goes. <paramref name="keepMounted"/> builds it
-    /// once and keeps it, for styles that show and hide it. Returns <paramref name="into"/>.
-    /// </summary>
+    /// <summary>Adds the mark to a node, usually the root: built while the box is checked or mixed, with the box's states.</summary>
+    /// <param name="into">The node to add the mark to.</param>
+    /// <param name="build">The function that builds the mark.</param>
+    /// <param name="keepMounted">Whether the mark is built once and kept, for styles that show and hide it.</param>
+    /// <returns>The node the mark was added to.</returns>
+    /// <remarks>The mark holds <see cref="NodeStates.Starting"/> as it comes and <see cref="NodeStates.Ending"/> until its
+    /// transitions finish as it goes.</remarks>
     public Node Indicator(Node into, Func<Node> build, bool keepMounted = false) =>
         Parts.Indicator(into, () => Checked || IsIndeterminate(), build, keepMounted, PartStates,
             Disabled is null && _group is null ? null : IsDisabled);
 
-    /// <summary>Make <paramref name="node"/> the box's label: pressing it presses the box, and its text names it.</summary>
+    /// <summary>Makes a node the box's label: pressing it presses the box, and its text names it.</summary>
+    /// <param name="node">The label.</param>
+    /// <returns>The node.</returns>
     public Node Label(Node node) => _label = Parts.Label(node, () => _root, Press);
 
-    /// <summary>Press it from code, as a click does: <see cref="OnChange"/> is asked, and can cancel.</summary>
+    /// <summary>Presses the box from code, as a click does.</summary>
+    /// <remarks><see cref="OnChange"/> is asked, and can cancel. A disabled or read-only box doesn't change.</remarks>
     public void Toggle() => Press(new ChangeDetails(ChangeReason.None));
 
     NodeStates PartStates() =>
@@ -141,31 +164,38 @@ interface ICheckboxOwner
 
 /// <summary>
 /// Check boxes that share a value: the options of a filter, the permissions of a role. The value holds the values of
-/// the checked boxes, in the order they were checked. Each box is a Tab stop of its own; the group moves no focus.
-/// <para>With <see cref="AllValues"/> set, the group can have a <see cref="Parent"/> box that stands for all of them:
-/// checked when all are, mixed when some are. Pressing it checks them all, then none, then goes back to the boxes
-/// that were checked by hand, if some were; disabled boxes keep their state throughout.</para>
+/// the checked boxes, in the order they were checked.
 /// <code>
 /// var apples = new CheckboxGroup&lt;string&gt; { AllValues = ["fuji", "gala", "honeycrisp"] };
 /// var all = apples.Parent();
 /// var fuji = apples.Checkbox("fuji");
 /// </code>
 /// </summary>
+/// <typeparam name="T">The type of the boxes' values.</typeparam>
+/// <remarks>
+/// <para>Each box is a Tab stop of its own; the group moves no focus.</para>
+/// <para>With <see cref="AllValues"/> set, the group can have a <see cref="Parent"/> box that stands for all of them:
+/// checked when all are, mixed when some are. Pressing it checks them all, then none, then goes back to the boxes
+/// that were checked by hand, if some were; disabled boxes keep their state throughout.</para>
+/// </remarks>
 public sealed class CheckboxGroup<T> : ICheckboxOwner where T : notnull
 {
     readonly Dictionary<Checkbox, T> _boxes = new(ReferenceEqualityComparer.Instance);
-    readonly Dictionary<T, Func<bool>?> _disabled = new();   // each mounted box's own disabled option, by value
+    readonly Dictionary<T, Func<bool>?> _disabled = new();
     readonly SetSelector<T> _checked;
     Checkbox? _parent;
-    ImmutableArray<T> _snapshot;   // the value as boxes last left it, which the parent goes back to
-    ParentStep _step;              // where the parent is in its cycle when boxes were left mixed
+    ImmutableArray<T> _snapshot;
+    ParentStep _step;
 
     enum ParentStep : byte { Mixed, On, Off }
 
-    /// <summary>A group that keeps its own value, starting with <paramref name="checked"/> checked.</summary>
+    /// <summary>Initializes a new instance of the <see cref="CheckboxGroup{T}"/> class.</summary>
+    /// <param name="checked">The values of the boxes checked at first.</param>
+    /// <remarks>The group keeps its own value.</remarks>
     public CheckboxGroup(params ReadOnlySpan<T> @checked) : this(Signal(ImmutableArray.Create(@checked))) { }
 
-    /// <summary>A group whose value is <paramref name="value"/>: it reads and sets that signal.</summary>
+    /// <summary>Initializes a new instance of the <see cref="CheckboxGroup{T}"/> class.</summary>
+    /// <param name="value">The signal that holds the values of the checked boxes; the group reads and sets it.</param>
     public CheckboxGroup(Signal<ImmutableArray<T>> value)
     {
         Value = value;
@@ -173,19 +203,28 @@ public sealed class CheckboxGroup<T> : ICheckboxOwner where T : notnull
         _snapshot = value.Peek();
     }
 
-    /// <summary>The values of the checked boxes, in the order they were checked.</summary>
+    /// <summary>Gets the signal that holds the values of the checked boxes, in the order they were checked.</summary>
+    /// <value>The values of the checked boxes.</value>
     public Signal<ImmutableArray<T>> Value { get; }
 
-    /// <summary>Every value a box of the group can have: what the <see cref="Parent"/> box checks and counts.</summary>
+    /// <summary>Gets or initializes every value a box of the group can have: what the <see cref="Parent"/> box checks and counts.</summary>
+    /// <value>Every value a box can have. The default is empty, for a group with no parent box.</value>
+    /// <remarks>The parent box is checked when the value holds as many values as this does.</remarks>
     public ImmutableArray<T> AllValues { get; init; } = ImmutableArray<T>.Empty;
 
-    /// <summary>Whether the whole group is disabled, its boxes and parent with it. Read as a signal.</summary>
+    /// <summary>Gets or initializes a function, read as a signal, that says whether the whole group is disabled, its boxes and parent with it.</summary>
+    /// <value>A function returning <see langword="true"/> while the group is disabled, or <see langword="null"/> if it never is.</value>
     public Func<bool>? Disabled { get; init; }
 
-    /// <summary>Asked before the value changes, with the value it would take, after the pressed box's own handler. Cancel to keep it.</summary>
+    /// <summary>Gets or initializes the handler asked before the value changes, with the value it would take.</summary>
+    /// <value>The handler, or <see langword="null"/> for none.</value>
+    /// <remarks>It is asked after the pressed box's own handler, and not at all if that one cancels. Canceling the
+    /// details keeps the value as it is.</remarks>
     public ChangeHandler<ImmutableArray<T>>? OnChange { get; init; }
 
-    /// <summary>Make <paramref name="node"/> the group's root, holding its boxes.</summary>
+    /// <summary>Makes a node the group's root, holding its boxes.</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The node.</returns>
     public Node Root(Node node)
     {
         node.Role(Role.Group);
@@ -197,7 +236,12 @@ public sealed class CheckboxGroup<T> : ICheckboxOwner where T : notnull
         return node;
     }
 
-    /// <summary>A box of the group, checked while the group's value holds <paramref name="value"/>.</summary>
+    /// <summary>Makes a box of the group, checked while the group's value holds a value.</summary>
+    /// <param name="value">The box's value.</param>
+    /// <param name="disabled">A function, read as a signal, that says whether the box is disabled, or <see langword="null"/> if it never is.</param>
+    /// <param name="readOnly">A function, read as a signal, that says whether the box is read-only, or <see langword="null"/> if it never is.</param>
+    /// <param name="onChange">The box's own handler, asked before the group's, or <see langword="null"/> for none.</param>
+    /// <returns>The check box; give it its node with <see cref="Checkbox.Root(Node)"/>.</returns>
     public Checkbox Checkbox(T value, Func<bool>? disabled = null, Func<bool>? readOnly = null, ChangeHandler<bool>? onChange = null)
     {
         var box = new Checkbox(this) { Disabled = disabled, ReadOnly = readOnly, OnChange = onChange };
@@ -205,13 +249,14 @@ public sealed class CheckboxGroup<T> : ICheckboxOwner where T : notnull
         return box;
     }
 
-    /// <summary>
-    /// The box that stands for all of <see cref="AllValues"/>: checked when the value holds as many values as there
-    /// are, mixed when it holds some, and pressing it checks all, none, or the boxes checked by hand.
-    /// </summary>
+    /// <summary>Makes the box that stands for all of <see cref="AllValues"/>.</summary>
+    /// <param name="onChange">The parent box's own handler, asked before the group's, or <see langword="null"/> for none.</param>
+    /// <returns>The parent check box; give it its node with <see cref="Checkbox.Root(Node)"/>.</returns>
+    /// <remarks>The parent is checked when the value holds as many values as there are, and mixed when it holds some.
+    /// Pressing it checks all, then none, then the boxes checked by hand. A disabled box keeps its state: it is in
+    /// "all" and in "none" only if it was checked.</remarks>
     public Checkbox Parent(ChangeHandler<bool>? onChange = null) => _parent = new Checkbox(this) { OnChange = onChange };
 
-    // The parent counts, as the value's length: it is checked when the value is as long as AllValues.
     bool ICheckboxOwner.IsChecked(Checkbox box) => box == _parent
         ? Value.Value.Length == AllValues.Length
         : _checked.Contains(_boxes[box]);
@@ -266,8 +311,6 @@ public sealed class CheckboxGroup<T> : ICheckboxOwner where T : notnull
         _step = ParentStep.Mixed;
     }
 
-    // What "all" and "none" are: every value and no value, unless a box is disabled, when it keeps the state it was
-    // left in. With none disabled, nothing is built: "all" is AllValues itself.
     (ImmutableArray<T> All, ImmutableArray<T> None) Extremes()
     {
         bool anyOff = false;
@@ -300,8 +343,6 @@ public sealed class CheckboxGroup<T> : ICheckboxOwner where T : notnull
         return (all.ToImmutable(), none.ToImmutable());
     }
 
-    // All, then none, then the boxes as they were left. A box that is disabled keeps its state: it is in "all" only if
-    // it was checked, and in "none" if it was checked.
     void PressParent(ref ChangeDetails details)
     {
         if (AllValues.IsDefaultOrEmpty)

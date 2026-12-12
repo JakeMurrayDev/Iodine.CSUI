@@ -5,13 +5,14 @@ namespace Iodine.Headless.CSUI;
 /// <summary>
 /// A list of options from data, one or many of which are chosen, as a native list box. It is the framework's
 /// <see cref="SelectableList{TKey}"/> with a list box's parts: a label, sections under headers, and what shows while it
-/// is empty. Rows can be made with <c>For</c> or by a <see cref="VirtualList{T}"/>, which it pages through.
+/// is empty.
 /// <code>
 /// var fruit = new ListCollection&lt;Fruit, int&gt;(() =&gt; fruits.Value, f =&gt; f.Id, f =&gt; f.Name);
 /// var box = new ListBox&lt;int&gt;(fruit, new SelectionModel&lt;int&gt;(SelectionMode.Multiple));
 /// box.Root(Div().FlexCol().For(() =&gt; fruit.Items, f =&gt; box.Item(Div().Child(Text(f.Name)), f.Id)));
 /// </code>
 /// </summary>
+/// <remarks>Rows can be made with <c>For</c> or by a <see cref="VirtualList{T}"/>, which it pages through.</remarks>
 /// <typeparam name="TKey">The type of the options' keys.</typeparam>
 public sealed class ListBox<TKey>
     where TKey : notnull
@@ -30,27 +31,38 @@ public sealed class ListBox<TKey>
     }
 
     /// <summary>Gets the options.</summary>
+    /// <value>The options, by key.</value>
     public IKeyedCollection<TKey> Items { get; }
 
     /// <summary>Gets the selection.</summary>
+    /// <value>The keys of the options chosen.</value>
     public SelectionModel<TKey> Selection { get; }
 
     /// <summary>Gets or initializes which way the options run.</summary>
+    /// <value>The orientation. The default is <see cref="Orientation.Vertical"/>.</value>
     public Orientation Orientation { get; init; } = Orientation.Vertical;
 
     /// <summary>Gets or initializes a value indicating whether moving past either end comes round to the other.</summary>
+    /// <value><see langword="true"/> if moving past an end comes round; otherwise, <see langword="false"/>.</value>
     public bool Loop { get; init; }
 
     /// <summary>Gets or initializes a value indicating whether focus stays on the list while a highlight moves.</summary>
+    /// <value><see langword="true"/> if focus stays on the list; otherwise, <see langword="false"/>, and focus moves to each option.</value>
     public bool UsesVirtualFocus { get; init; }
 
-    /// <summary>Gets or initializes a value indicating whether moving with the keys selects; see <see cref="SelectableList{TKey}.SelectOnFocus"/>.</summary>
+    /// <summary>Gets or initializes a value indicating whether moving with the keys selects.</summary>
+    /// <value>
+    /// <see langword="true"/> if moving selects; <see langword="false"/> if it doesn't; <see langword="null"/> to select
+    /// where a press replaces the selection, as <see cref="SelectableList{TKey}.SelectOnFocus"/> does.
+    /// </value>
     public bool? SelectOnFocus { get; init; }
 
     /// <summary>Gets or initializes what Enter, or a double press where the platform acts on one, does with an option.</summary>
+    /// <value>The action, given the option's key, or <see langword="null"/> for none.</value>
     public Action<TKey>? OnAction { get; init; }
 
-    /// <summary>Gets the behaviour the list box is made of.</summary>
+    /// <summary>Gets the behavior the list box is made of.</summary>
+    /// <value>The selectable list, made the first time it is read with the options set by then.</value>
     public SelectableList<TKey> List => _list ??= new SelectableList<TKey>(Items, Selection)
     {
         Role = Role.ListBox,
@@ -62,6 +74,7 @@ public sealed class ListBox<TKey>
     };
 
     /// <summary>Gets or sets where the options lie, for paging: the virtual list they are rows of.</summary>
+    /// <value>The layout, or <see langword="null"/> when the options aren't in a virtual list.</value>
     public IListLayout? Layout
     {
         get => List.Layout;

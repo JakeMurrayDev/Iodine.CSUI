@@ -6,13 +6,7 @@ namespace Iodine.Headless.CSUI;
 
 /// <summary>
 /// A field for a number: a text field that takes only what could be a number in its <see cref="Format"/>, with
-/// buttons that step it up and down (held, they repeat), the arrow keys, optionally the wheel, and an area that
-/// scrubs it as the pointer drags across. Its value is a <c>double?</c>, null when empty.
-/// <para>Each change is asked of <see cref="OnChange"/> first, with its cause, and can be refused. <see cref="OnCommit"/>
-/// hears the value an interaction settled on: when the field is left, after a key's or a click's step, and when a hold
-/// or a scrub is let go; never while typing.</para>
-/// <para>Typed text stays as typed while the field has focus (the value follows it when it reads as a number); leaving
-/// the field, or a step, shows the value in the format again.</para>
+/// buttons that step it up and down, the arrow keys, optionally the wheel, and an area that scrubs it.
 /// <code>
 /// var qty = new NumberField(1) { Min = 0, Max = 99 };
 /// qty.Root(Div().FlexRow().Children(
@@ -21,11 +15,19 @@ namespace Iodine.Headless.CSUI;
 ///     qty.Increment(Box(24).Child(Text("+")))));
 /// </code>
 /// </summary>
+/// <remarks>
+/// <para>Its value is a <c>double?</c>, <see langword="null"/> when empty. The stepper buttons repeat while held, and
+/// the scrub area steps the value as the pointer drags across it.</para>
+/// <para>Each change is asked of <see cref="OnChange"/> first, with its cause, and can be refused. <see cref="OnCommit"/>
+/// hears the value an interaction settled on: when the field is left, after a key's or a click's step, and when a hold
+/// or a scrub is let go; never while typing.</para>
+/// <para>Typed text stays as typed while the field has focus (the value follows it when it reads as a number); leaving
+/// the field, or a step, shows the value in the format again.</para>
+/// </remarks>
 public sealed class NumberField
 {
     enum Outcome : byte { Unchanged, Applied, Canceled }
 
-    // Integers past this lose their units in a double; with no bounds given, values stay within it.
     const double SafeInteger = 9007199254740991;
     static readonly TimeSpan HoldDelay = TimeSpan.FromMilliseconds(400), HoldPeriod = TimeSpan.FromMilliseconds(60),
         TouchSettle = TimeSpan.FromMilliseconds(50);
@@ -35,9 +37,9 @@ public sealed class NumberField
     Node _input;
     string _symbols = "";
 
-    bool _textDirty;     // the field shows what was typed, not the value's format, until it is left or stepped
-    bool _pending;       // a change applied and not yet committed
-    double? _typed;      // what the typed text reads as
+    bool _textDirty;
+    bool _pending;
+    double? _typed;
     bool _typedReads, _typedEmpty;
     double? _lastChanged;
 
@@ -48,85 +50,147 @@ public sealed class NumberField
     PointerKind _holdPointer;
     Node _holdButton;
 
-    float _scrubbed;     // movement along the scrub area's axis since the last step
+    float _scrubbed;
     Point _scrubAt;
-    double _wheeled;     // trackpad movement since the last step
+    double _wheeled;
 
-    /// <summary>A field that keeps its own value, starting at <paramref name="defaultValue"/> (null: empty).</summary>
+    /// <summary>Initializes a new instance of the <see cref="NumberField"/> class.</summary>
+    /// <param name="defaultValue">The value the field starts with, or <see langword="null"/> for empty.</param>
+    /// <remarks>The field keeps its own value.</remarks>
     public NumberField(double? defaultValue = null) : this(Signal(defaultValue)) { }
 
-    /// <summary>A field whose value is <paramref name="value"/>: it reads and sets that signal.</summary>
+    /// <summary>Initializes a new instance of the <see cref="NumberField"/> class.</summary>
+    /// <param name="value">The signal holding the field's value, which the field reads and sets.</param>
     public NumberField(Signal<double?> value) => _value = value;
 
-    /// <summary>The value; null when the field is empty. Read as a signal.</summary>
+    /// <summary>Gets the value, read as a signal.</summary>
+    /// <value>The value, or <see langword="null"/> when the field is empty.</value>
     public double? Value => _value.Value;
 
-    /// <summary>Whether the scrub area is being dragged. Read as a signal.</summary>
+    /// <summary>Gets a value indicating whether the scrub area is being dragged, read as a signal.</summary>
+    /// <value><see langword="true"/> if the scrub area is being dragged; otherwise, <see langword="false"/>.</value>
     public bool Scrubbing => _scrubbing.Value;
 
-    /// <summary>The least value; steps and typing stop there. Null: no least value.</summary>
+    /// <summary>Gets or initializes the least value; steps and typing stop there.</summary>
+    /// <value>The least value, or <see langword="null"/> for none.</value>
+    /// <remarks>With no least value, values stay above -(2^53 - 1), past which a double can't hold every integer.</remarks>
     public double? Min { get; init; }
 
-    /// <summary>The greatest value. Null: no greatest value.</summary>
+    /// <summary>Gets or initializes the greatest value; steps and typing stop there.</summary>
+    /// <value>The greatest value, or <see langword="null"/> for none.</value>
+    /// <remarks>With no greatest value, values stay below 2^53 - 1, past which a double can't hold every integer.</remarks>
     public double? Max { get; init; }
 
-    /// <summary>What a step adds or takes away: 1 unless set.</summary>
+    /// <summary>Gets or initializes what a step adds or takes away.</summary>
+    /// <value>The step. The default is 1.</value>
+    /// <remarks>
+    /// A sum that only binary fractions make inexact comes back to the decimal it stands for: 0.1 + 0.7 gives 0.8.
+    /// </remarks>
     public double Step { get; init; } = 1;
 
-    /// <summary>The step with Alt (Option) held: 0.1 unless set.</summary>
+    /// <summary>Gets or initializes the step taken with Alt (Option) held.</summary>
+    /// <value>The step. The default is 0.1.</value>
     public double SmallStep { get; init; } = 0.1;
 
-    /// <summary>The step with Shift held: 10 unless set.</summary>
+    /// <summary>Gets or initializes the step taken with Shift held.</summary>
+    /// <value>The step. The default is 10.</value>
     public double LargeStep { get; init; } = 10;
 
-    /// <summary>
-    /// Whether a step lands on a multiple of the step from <see cref="Min"/> (or 0): from 5.5, up goes to 6 and down to 5.
-    /// Off unless set: a step adds the step to what is there.
-    /// </summary>
+    /// <summary>Gets or initializes a value indicating whether a step lands on a multiple of the step from <see cref="Min"/> (or 0).</summary>
+    /// <value>
+    /// <see langword="true"/> if a step lands on a multiple of the step; otherwise, <see langword="false"/>, and a step
+    /// adds the step to what is there. The default is <see langword="false"/>.
+    /// </value>
+    /// <remarks>
+    /// A snapped step goes to the next multiple in its direction: from 5.5, up goes to 6 and down to 5.
+    /// </remarks>
     public bool SnapOnStep { get; init; }
 
-    /// <summary>Whether a typed value may lie outside <see cref="Min"/> and <see cref="Max"/>; steps still stop there.</summary>
+    /// <summary>Gets or initializes a value indicating whether a typed value may lie outside <see cref="Min"/> and <see cref="Max"/>.</summary>
+    /// <value><see langword="true"/> if a typed value may lie outside the range; otherwise, <see langword="false"/>.</value>
+    /// <remarks>Steps still stop at <see cref="Min"/> and <see cref="Max"/>.</remarks>
     public bool AllowOutOfRange { get; init; }
 
-    /// <summary>Whether the wheel steps the value, while the field has focus and the pointer is over it. Off unless set.</summary>
+    /// <summary>
+    /// Gets or initializes a value indicating whether the wheel steps the value while the field has focus and the pointer
+    /// is over it.
+    /// </summary>
+    /// <value>
+    /// <see langword="true"/> if the wheel steps the value; otherwise, <see langword="false"/>. The default is
+    /// <see langword="false"/>.
+    /// </value>
+    /// <remarks>A trackpad steps once for each 16 px it moves.</remarks>
     public bool AllowWheelScrub { get; init; }
 
-    /// <summary>How the value is shown and typed: <see cref="NumberFormat.Decimal"/> unless set.</summary>
+    /// <summary>Gets or initializes how the value is shown and typed.</summary>
+    /// <value>The format. The default is <see cref="NumberFormat.Decimal"/>.</value>
     public NumberFormat Format { get; init; } = NumberFormat.Decimal;
 
-    /// <summary>Whether it is disabled: no focus, typing, steps or scrubbing. Read as a signal.</summary>
+    /// <summary>Gets or initializes a function, read as a signal, that says whether the field is disabled.</summary>
+    /// <value>A function returning <see langword="true"/> while the field is disabled, or <see langword="null"/> if it never is.</value>
+    /// <remarks>A disabled field takes no focus, typing, steps or scrubbing.</remarks>
     public Func<bool>? Disabled { get; init; }
 
-    /// <summary>Whether it is read-only: its text can be focused and selected, but nothing changes it. Read as a signal.</summary>
+    /// <summary>Gets or initializes a function, read as a signal, that says whether the field is read-only.</summary>
+    /// <value>A function returning <see langword="true"/> while the field is read-only, or <see langword="null"/> if it never is.</value>
+    /// <remarks>A read-only field's text can be focused and selected, but nothing changes it.</remarks>
     public Func<bool>? ReadOnly { get; init; }
 
-    /// <summary>Whether a value must be given before its form is sent; said to assistive technology. Read as a signal.</summary>
+    /// <summary>
+    /// Gets or initializes a function, read as a signal, that says whether a value must be given before the field's form
+    /// is sent.
+    /// </summary>
+    /// <value>A function returning <see langword="true"/> while a value is required, or <see langword="null"/> if it never is.</value>
+    /// <remarks>It is said to assistive technology.</remarks>
     public Func<bool>? Required { get; init; }
 
     /// <summary>
-    /// Asked before the value changes, with the value it would take (already clamped and rounded) and why: typed
-    /// (<see cref="ChangeReason.InputChange"/>, <see cref="ChangeReason.InputPaste"/>, <see cref="ChangeReason.InputClear"/>),
-    /// the field left (<see cref="ChangeReason.InputBlur"/>), a key, a stepper, the wheel or a scrub. A step's
-    /// <see cref="ChangeDetails.Direction"/> says which way. Cancel to keep the value; refusing a typed change refuses the edit.
+    /// Gets or initializes the handler asked before the value changes, with the value it would take (already clamped and
+    /// rounded) and why.
     /// </summary>
+    /// <value>The handler, or <see langword="null"/> for none.</value>
+    /// <remarks>
+    /// The details say whether the value was typed (<see cref="ChangeReason.InputChange"/>,
+    /// <see cref="ChangeReason.InputPaste"/>, <see cref="ChangeReason.InputClear"/>), taken as the field was left
+    /// (<see cref="ChangeReason.InputBlur"/>), or stepped by a key, a stepper, the wheel or a scrub. A step's
+    /// <see cref="ChangeDetails.Direction"/> says which way. Canceling the details keeps the value; refusing a typed
+    /// change refuses the edit. A typed value is asked about even when it comes to the value there, as 1000 typed into a
+    /// field held at its maximum.
+    /// </remarks>
     public ChangeHandler<double?>? OnChange { get; init; }
 
-    /// <summary>Told of the value an interaction settled on; see <see cref="NumberField"/>.</summary>
+    /// <summary>Gets or initializes the handler told of the value an interaction settled on.</summary>
+    /// <value>The handler, or <see langword="null"/> for none.</value>
+    /// <remarks>
+    /// It is told when the field is left, after a key's or a click's step, and when a hold or a scrub is let go; never
+    /// while typing.
+    /// </remarks>
     public CommitHandler<double?>? OnCommit { get; init; }
 
-    // ---------------------------------------------------------------- parts
-
-    /// <summary>Make <paramref name="node"/> the field's root: it has the field's states, for its styles.</summary>
+    /// <summary>Makes a node the field's root: it has the field's states, for its styles.</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The node.</returns>
     public Node Root(Node node) => Mirror(node);
 
-    /// <summary>Make <paramref name="node"/> the group holding the field's input and buttons.</summary>
+    /// <summary>Makes a node the group holding the field's input and buttons.</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The node.</returns>
     public Node Group(Node node) => Mirror(node.Role(Role.Group));
 
     /// <summary>
-    /// Make <paramref name="field"/>, a text field made without a value of its own (<c>TextField()</c>), the input: it
-    /// shows the value in the format, takes only what could be a number, and steps with the arrow keys (Home and End go
-    /// to <see cref="Min"/> and <see cref="Max"/> when there are such). The only Tab stop of the field.
+    /// Makes a text field the input: it shows the value in the format, takes only what could be a number, and steps with
+    /// the arrow keys.
     /// </summary>
+    /// <param name="field">The text field, made without a value of its own (<c>TextField()</c>).</param>
+    /// <returns>The field.</returns>
+    /// <remarks>
+    /// <para>The input is the field's only Tab stop. Up and Down step; Home and End go to <see cref="Min"/> and
+    /// <see cref="Max"/> when there are such.</para>
+    /// <para>Typed characters must be digits or the format's symbols, and a sign, decimal point, percent or currency
+    /// symbol can't be typed twice, unless the one there is typed over. Pasted text that isn't a number is refused.</para>
+    /// <para>Leaving the field takes what was typed (rounded, if the format rounds), commits it, and shows the value
+    /// formatted. Text left that isn't a number stays as it is, and nothing is asked or committed.</para>
+    /// </remarks>
     public Node Input(Node field)
     {
         _input = field;
@@ -151,17 +215,37 @@ public sealed class NumberField
         return Mirror(field);
     }
 
-    /// <summary>Make <paramref name="node"/> the button that steps up: pressed, it steps once; held, it repeats.</summary>
+    /// <summary>Makes a node the button that steps up: pressed, it steps once; held, it repeats.</summary>
+    /// <param name="node">The button.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// <para>Held, the button steps at once, again after 400 ms and then every 60 ms; the pointer leaving it pauses the
+    /// hold, and coming back resumes it. A hold that reaches an end, or whose step is refused, stops stepping, and still
+    /// commits when let go. A touch settles for 50 ms first, so a tap is one step.</para>
+    /// <para>The button takes no focus. Pressed with a mouse, it puts the caret at the end of the field. Before it steps,
+    /// what was typed becomes the value (clamped, not snapped), so the step starts from it. The button is disabled at
+    /// <see cref="Max"/>.</para>
+    /// </remarks>
     public Node Increment(Node node) => Stepper(node, 1);
 
-    /// <summary>Make <paramref name="node"/> the button that steps down: pressed, it steps once; held, it repeats.</summary>
+    /// <summary>Makes a node the button that steps down: pressed, it steps once; held, it repeats.</summary>
+    /// <param name="node">The button.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// The button behaves as <see cref="Increment"/>'s does, the other way, and is disabled at <see cref="Min"/>.
+    /// </remarks>
     public Node Decrement(Node node) => Stepper(node, -1);
 
-    /// <summary>
-    /// Make <paramref name="node"/> an area that scrubs the value: dragging across it steps it by the step for each pixel
-    /// moved, once the pointer has moved <paramref name="pixelSensitivity"/> pixels, right (or up) for more. It carries
-    /// <see cref="NodeStates.Dragging"/> while it scrubs, and a label inside it may make it the field's handle.
-    /// </summary>
+    /// <summary>Makes a node an area that scrubs the value: dragging across it steps the value.</summary>
+    /// <param name="node">The area.</param>
+    /// <param name="direction">The axis the pointer moves along: right, or up on a vertical area, is more.</param>
+    /// <param name="pixelSensitivity">How many pixels the pointer must move before the value steps.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// Once the pointer has moved <paramref name="pixelSensitivity"/> pixels, the value moves a step for each pixel of
+    /// it. The area carries <see cref="NodeStates.Dragging"/> while it scrubs, and a label inside it may make it the
+    /// field's handle.
+    /// </remarks>
     public Node ScrubArea(Node node, Orientation direction = Orientation.Horizontal, float pixelSensitivity = 2)
     {
         node.Role(Role.Generic);
@@ -172,15 +256,15 @@ public sealed class NumberField
         return Mirror(node);
     }
 
-    // ---------------------------------------------------------------- from code
-
-    /// <summary>Step up as a press of the increment button would, from code: <see cref="OnChange"/> is asked, and can cancel.</summary>
+    /// <summary>Steps up from code, as a press of the increment button would.</summary>
+    /// <param name="modifiers">The modifier keys to step as if held: Shift for <see cref="LargeStep"/>, Alt for <see cref="SmallStep"/>.</param>
+    /// <remarks><see cref="OnChange"/> is asked, and can cancel.</remarks>
     public void Increase(Modifiers modifiers = Modifiers.None) => Click(1, modifiers, null);
 
-    /// <summary>Step down as a press of the decrement button would, from code.</summary>
+    /// <summary>Steps down from code, as a press of the decrement button would.</summary>
+    /// <param name="modifiers">The modifier keys to step as if held: Shift for <see cref="LargeStep"/>, Alt for <see cref="SmallStep"/>.</param>
+    /// <remarks><see cref="OnChange"/> is asked, and can cancel.</remarks>
     public void Decrease(Modifiers modifiers = Modifiers.None) => Click(-1, modifiers, null);
-
-    // ---------------------------------------------------------------- states
 
     Node Mirror(Node part)
     {
@@ -199,7 +283,6 @@ public sealed class NumberField
 
     bool IsDisabled() => Disabled is { } d && d();
 
-    // Typing, steps and scrubs all stop: disabled, or read-only.
     bool Inert()
     {
         using (UntrackScope())
@@ -208,14 +291,11 @@ public sealed class NumberField
         }
     }
 
-    // ---------------------------------------------------------------- value
-
     Outcome Request(double? requested, ChangeReason reason, PointerKind? pointer, Modifiers modifiers = Modifiers.None,
         int direction = 0, bool typed = false, bool wasDirty = false)
     {
         double? current = _value.Peek();
         double? next = requested is { } r ? Validate(r, clamp: !(typed && AllowOutOfRange)) : null;
-        // A typed value is said even when it comes to the value there, as 1000 typed into a field held at its maximum.
         if (next == current && !(typed && (requested != current || wasDirty)))
         {
             return Outcome.Unchanged;
@@ -261,14 +341,12 @@ public sealed class NumberField
 
     double Clamp(double value) => Math.Clamp(value, Min ?? -SafeInteger, Math.Max(Min ?? -SafeInteger, Max ?? SafeInteger));
 
-    // As the format shows it, read back: 1.234 in a format of two decimals is 1.23.
     double Round(double value)
     {
         Span<char> text = stackalloc char[64];
         return Format.TryFormat(value, text, out int n) && Format.TryParse(text[..n], out var shown) ? shown : value;
     }
 
-    // Binary fractions made by adding (0.1 + 0.7) come back to the decimal they stand for (0.8); real precision stays.
     static double Clean(double value)
     {
         Span<char> text = stackalloc char[32];
@@ -284,7 +362,6 @@ public sealed class NumberField
     double Amount(Modifiers modifiers) =>
         (modifiers & Modifiers.Alt) != 0 ? SmallStep : (modifiers & Modifiers.Shift) != 0 ? LargeStep : Step;
 
-    // Up lands on the multiple at or below the sum, down on the one at or above, so a step from between two goes to the next.
     double Snap(double value, double amount, int direction)
     {
         double grid = Math.Abs(amount), from = Min ?? 0, slack = grid * 1e-10;
@@ -298,7 +375,7 @@ public sealed class NumberField
         double amount = Amount(modifiers);
         double? from = _textDirty && _typedReads ? _typed : _value.Peek();
         bool wasDirty = _textDirty;
-        _textDirty = false;   // a step shows the value again
+        _textDirty = false;
         Outcome outcome;
         if (from is not { } start)
         {
@@ -342,8 +419,6 @@ public sealed class NumberField
         }
     }
 
-    // ---------------------------------------------------------------- typing
-
     bool Accepts(ReadOnlySpan<char> text, int start, int end, ReadOnlySpan<char> insert, EditSource source)
     {
         if (Inert())
@@ -367,7 +442,7 @@ public sealed class NumberField
         insert.CopyTo(next[start..]);
         text[end..].CopyTo(next[(start + insert.Length)..]);
         bool wasDirty = _textDirty;
-        _textDirty = true;   // the field shows the user's text now: the value it sets does not rewrite it
+        _textDirty = true;
         Outcome outcome;
         if (next.Trim().IsEmpty)
         {
@@ -380,11 +455,11 @@ public sealed class NumberField
         }
         else if (source is EditSource.Paste or EditSource.Assistive)
         {
-            outcome = Outcome.Canceled;   // pasted text that is no number
+            outcome = Outcome.Canceled;
         }
         else
         {
-            return true;   // a number on its way: "-", "1."
+            return true;
         }
 
         if (outcome != Outcome.Canceled)
@@ -396,8 +471,6 @@ public sealed class NumberField
         return false;
     }
 
-    // Typed characters must be digits or the format's symbols, and a sign, decimal point, percent or currency symbol
-    // can't be typed twice, unless the one there is typed over.
     bool Typable(ReadOnlySpan<char> text, int start, int end, ReadOnlySpan<char> insert)
     {
         foreach (char c in insert)
@@ -437,7 +510,6 @@ public sealed class NumberField
         return true;
     }
 
-    // Which once-only symbol a character is: 1 a sign, 2 the decimal point, 3 a percent sign, 4 the currency symbol.
     int Kind(char c)
     {
         var info = Format.Info;
@@ -516,7 +588,6 @@ public sealed class NumberField
         }
     }
 
-    // Leaving the field takes what was typed (rounded, if the format rounds), commits, and shows the value formatted.
     void Left()
     {
         if (Inert())
@@ -538,7 +609,7 @@ public sealed class NumberField
         }
         else if (edited && !_typedReads)
         {
-            return;   // no number: the text stays, and nothing is said
+            return;
         }
         else if (edited || Format.Rounds)
         {
@@ -563,8 +634,6 @@ public sealed class NumberField
         WriteText(_value.Peek());
     }
 
-    // ---------------------------------------------------------------- wheel
-
     bool Wheel(ScrollWheelEvent e)
     {
         if (!_input.IsAlive || !_input.IsFocused || Inert() || (e.Modifiers & Modifiers.Control) != 0)
@@ -581,7 +650,6 @@ public sealed class NumberField
 
         if (e.Precise)
         {
-            // A trackpad sends many small moves: one step for each line's worth of them.
             _wheeled += delta;
             if (Math.Abs(_wheeled) < 16)
             {
@@ -598,8 +666,6 @@ public sealed class NumberField
 
         return true;
     }
-
-    // ---------------------------------------------------------------- stepper buttons
 
     Node Stepper(Node node, int direction)
     {
@@ -623,14 +689,13 @@ public sealed class NumberField
 
     static ChangeReason PressReason(int direction) => direction > 0 ? ChangeReason.IncrementPress : ChangeReason.DecrementPress;
 
-    // A press from the keyboard or assistive technology, or a tap too short to start a hold: one step.
     void Clicked(int direction, in ClickEvent e)
     {
         bool pressed = _pressed;
         _pressed = false;
         if (pressed && _holdTicked)
         {
-            return;   // the hold stepped already
+            return;
         }
 
         Click(direction, e.Modifiers, e.Pointer);
@@ -651,7 +716,6 @@ public sealed class NumberField
         }
     }
 
-    // Before a button steps, what was typed becomes the value (clamped, not snapped), so the step starts from it.
     void TakeTyped(ChangeReason reason, PointerKind? pointer)
     {
         if (!_textDirty)
@@ -686,7 +750,6 @@ public sealed class NumberField
         _hold ??= Ticker(HoldTick);
         if (e.Pointer == PointerKind.Mouse)
         {
-            // The caret goes to the field, at the end, as a mouse steps; a finger leaves the keyboard down.
             if (_input.IsAlive && _input.CanFocus)
             {
                 if (!_input.IsFocused)
@@ -700,7 +763,7 @@ public sealed class NumberField
         }
         else
         {
-            _hold.Start(TouchSettle);   // a finger settles first: a tap is a click, not a hold
+            _hold.Start(TouchSettle);
         }
     }
 
@@ -715,7 +778,7 @@ public sealed class NumberField
         _holdTicked = true;
         if (StepBy(_holdDirection, _holdModifiers, PressReason(_holdDirection), _holdPointer) != Outcome.Applied)
         {
-            _hold?.Stop();   // at an end, or refused: the hold stops stepping, and still commits when let go
+            _hold?.Stop();
             return;
         }
         if (first)
@@ -739,7 +802,6 @@ public sealed class NumberField
         }
     }
 
-    // Leaving the button pauses a hold; coming back resumes it.
     void HoldOver(Node button, bool over)
     {
         if (!_holding || !_holdTicked || button != _holdButton)
@@ -756,8 +818,6 @@ public sealed class NumberField
             _hold?.Start(HoldDelay, HoldPeriod);
         }
     }
-
-    // ---------------------------------------------------------------- scrubbing
 
     void ScrubStart(in MouseDownEvent e)
     {
@@ -787,7 +847,6 @@ public sealed class NumberField
         {
             return;
         }
-        // Up counts as more on a vertical area.
         float moved = vertical ? _scrubAt.Y - m.Position.Y : m.Position.X - _scrubAt.X;
         _scrubAt = m.Position;
         _scrubbed += moved;

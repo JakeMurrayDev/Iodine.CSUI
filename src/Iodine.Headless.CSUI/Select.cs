@@ -7,16 +7,7 @@ using static Iodine.CSUI.UI;
 namespace Iodine.Headless.CSUI;
 
 /// <summary>
-/// A button showing a value chosen from a list it opens: a form's country, a toolbar's font size. Pressing the trigger
-/// opens the list; the pointer held from the trigger and let go over an option chooses it in one gesture. The arrow keys
-/// move the highlight (the highlighted option holds focus), Home and End go to the ends, typing jumps to an option by its
-/// text, Enter and Space choose. Typing on the closed trigger chooses the option it matches without opening the list.
-/// <para>The list opens over the trigger, the chosen option's text where the trigger's value text is, as a native
-/// select's does (<see cref="AlignItemWithTrigger"/>); where there isn't room, or for a touch, it opens below the trigger
-/// as a popover would. Lying over the trigger, it grows as its list is scrolled, up to the window's edges, before it
-/// scrolls.</para>
-/// <para>Several values are chosen with the constructor taking an <see cref="ImmutableArray{T}"/>: choosing an option
-/// turns it on or off, and the list stays open.</para>
+/// A button showing a value chosen from a list it opens: a form's country, a toolbar's font size.
 /// <code>
 /// var fruit = new Select&lt;string?&gt;(null);
 /// Div().Children(
@@ -27,23 +18,28 @@ namespace Iodine.Headless.CSUI;
 /// Node Option(string value, string text) =&gt; fruit.Item(value).Root(Div().Child(Text(text)));
 /// </code>
 /// </summary>
+/// <typeparam name="T">The type of the values the options hold.</typeparam>
+/// <remarks>
+/// <para>Pressing the trigger opens the list; the pointer held from the trigger and let go over an option chooses it in
+/// one gesture. The arrow keys move the highlight (the highlighted option holds focus), Home and End go to the ends,
+/// typing jumps to an option by its text, and Enter and Space choose. Typing on the closed trigger chooses the option it
+/// matches without opening the list.</para>
+/// <para>The list opens over the trigger, the chosen option's text where the trigger's value text is, as a native
+/// select's does (<see cref="AlignItemWithTrigger"/>); where there isn't room, or for a touch, it opens below the trigger
+/// as a popover would. Lying over the trigger, it grows as its list is scrolled, up to the window's edges, before it
+/// scrolls.</para>
+/// <para>Several values are chosen with the constructor taking an <see cref="ImmutableArray{T}"/>: choosing an option
+/// turns it on or off, and the list stays open.</para>
+/// </remarks>
 public sealed class Select<T>
 {
     static readonly EqualityComparer<T> Eq = EqualityComparer<T>.Default;
     static readonly TimeSpan ChooseAfter = TimeSpan.FromMilliseconds(400), ArrowStep = TimeSpan.FromMilliseconds(40);
-    // px: the window's margin an aligned list keeps; the window edge a list keeps off sideways; how near a window edge
-    // the trigger may be and still have the list over it; the least an aligned list is tall; how far the pointer drags,
-    // held, before letting go over an option chooses it; and around the trigger, where letting go keeps the list open.
     const float Margin = 10, Padding = 5, Clearance = 20, MinListHeight = 100, DragToChoose = 8, ReleaseSlop = 5;
 
-    // Where the list lies over the trigger, worked out as the trigger, the value text, the chosen option or the window
-    // move: its corner, its scroll view's height and how far that is scrolled.
-    // The view's height and how far it is scrolled, the options' top before any scrolling (ListTop), the list's chrome
-    // above and below its view, and the options' height.
     readonly record struct Overlap(bool On, Point At, float View, float Scroll, Size Window, Point Origin,
         float ListTop, float ChromeTop, float ChromeBottom, float Content);
 
-    // How far the options have scrolled past where they opened, and how far the view has grown up and down.
     readonly record struct Grown(float Shift, float Up, float Down);
 
     readonly Signal<T>? _one;
@@ -57,32 +53,38 @@ public sealed class Select<T>
     readonly Memo<float> _content;
     readonly Signal<Grown> _grow = Signal(default(Grown));
     readonly Signal<Node> _highlight = Signal<Node>(default), _scroller = Signal<Node>(default);
-    readonly Signal<int> _version = Signal(0);   // options came: a value's text may now be an option's
+    readonly Signal<int> _version = Signal(0);
     readonly Dictionary<Node, SelectItem<T>> _items = new();
     readonly Ticker _chooseTimer, _arrowTimer;
     readonly bool _rtl;
     Node _trigger, _value, _label, _popup, _positioner;
     string? _placeholder;
-    List<Node>? _order;            // the options in tree order, as typeahead last gathered them
-    bool _openLast;                // a keyboard opening highlights the last option (Up), not the first
-    bool _pressing, _pressStart;   // the press that opened it is held
-    bool _chooseArmed, _dragArmed; // letting go over an option chooses it: after a moment, or a drag
-    bool _fellBack;                // no room over the trigger this time: it anchors below it until it closes
-    bool _sized;                   // the scroll view's height is the aligned list's
-    bool _aimed;                   // over the trigger this opening: its first highlight is given
-    Node _alignTo;                 // the option text it is aligned by this opening
+    List<Node>? _order;
+    bool _openLast;
+    bool _pressing, _pressStart;
+    bool _chooseArmed, _dragArmed;
+    bool _fellBack;
+    bool _sized;
+    bool _aimed;
+    Node _alignTo;
     float _pressY, _dragged;
     Point _lastMove;
-    int _arrow;                    // the scroll arrow hovered: -1 up, 1 down
-    Length _height, _maxHeight;    // the scroll view's own, put back when it stops being aligned
+    int _arrow;
+    Length _height, _maxHeight;
 
-    /// <summary>A select of one value that keeps its own, starting at <paramref name="value"/> (none, for null).</summary>
+    /// <summary>Initializes a new instance of the <see cref="Select{T}"/> class.</summary>
+    /// <param name="value">The value it starts with; <see langword="null"/> chooses none.</param>
+    /// <remarks>The select chooses one value and keeps it itself.</remarks>
     public Select(T value = default!) : this(Signal(value)) { }
 
-    /// <summary>A select of one value, <paramref name="value"/>: it reads and sets that signal. Null is none chosen.</summary>
+    /// <summary>Initializes a new instance of the <see cref="Select{T}"/> class.</summary>
+    /// <param name="value">The signal holding the value, which the select reads and sets; <see langword="null"/> is none chosen.</param>
+    /// <remarks>The select chooses one value.</remarks>
     public Select(Signal<T> value) : this(value, null) { }
 
-    /// <summary>A select of several values, <paramref name="values"/>, in the order they were chosen.</summary>
+    /// <summary>Initializes a new instance of the <see cref="Select{T}"/> class.</summary>
+    /// <param name="values">The signal holding the values chosen, in the order they were chosen, which the select reads and sets.</param>
+    /// <remarks>The select chooses several values: choosing an option turns it on or off, and the list stays open.</remarks>
     public Select(Signal<ImmutableArray<T>> values) : this(null, values) { }
 
     Select(Signal<T>? one, Signal<ImmutableArray<T>>? many)
@@ -143,77 +145,103 @@ public sealed class Select<T>
         return ImmutableArray.Create(keys);
     }
 
-    // ------------------------------------------------------------------ options
-
-    /// <summary>Asked before an option chosen becomes the value; <see cref="ChangeDetails.Cancel"/> refuses it.</summary>
+    /// <summary>Gets or initializes the handler asked before an option chosen becomes the value.</summary>
+    /// <value>The handler, or <see langword="null"/> for none.</value>
+    /// <remarks><see cref="ChangeDetails.Cancel"/> refuses the option.</remarks>
     public ChangeHandler<T>? OnChange { get; init; }
 
-    /// <summary>For a select of several values: asked with the values an option chosen would leave.</summary>
+    /// <summary>Gets or initializes the handler asked, in a select of several values, with the values an option chosen would leave.</summary>
+    /// <value>The handler, or <see langword="null"/> for none.</value>
+    /// <remarks><see cref="ChangeDetails.Cancel"/> keeps the values as they are.</remarks>
     public ChangeHandler<ImmutableArray<T>>? OnValuesChange { get; init; }
 
-    /// <summary>Asked before the list opens or closes, with why; <see cref="ChangeDetails.Cancel"/> keeps it as it is.</summary>
+    /// <summary>Gets or initializes the handler asked before the list opens or closes, with why.</summary>
+    /// <value>The handler, or <see langword="null"/> for none.</value>
+    /// <remarks><see cref="ChangeDetails.Cancel"/> keeps the list as it is.</remarks>
     public ChangeHandler<bool>? OnOpenChange { get; init; }
 
-    /// <summary>Told once the list has finished opening or closing, its transitions run.</summary>
+    /// <summary>Gets or initializes the handler told once the list has finished opening or closing, its transitions run.</summary>
+    /// <value>The handler, given whether the list opened, or <see langword="null"/> for none.</value>
     public Action<bool>? OnOpenChangeComplete { get; init; }
 
-    /// <summary>Whether it takes no input: its trigger isn't a Tab stop and its options choose nothing.</summary>
+    /// <summary>Gets or initializes a function, read as a signal, that says whether the select takes no input.</summary>
+    /// <value>A function returning <see langword="true"/> while the select is disabled, or <see langword="null"/> if it never is.</value>
+    /// <remarks>While disabled, its trigger isn't a Tab stop and its options choose nothing.</remarks>
     public Func<bool>? Disabled { get; init; }
 
-    /// <summary>Whether its value is fixed: the list still opens and can be browsed, but nothing chosen changes it.</summary>
+    /// <summary>Gets or initializes a function, read as a signal, that says whether the select's value is fixed.</summary>
+    /// <value>A function returning <see langword="true"/> while the value is fixed, or <see langword="null"/> if it never is.</value>
+    /// <remarks>The list still opens and can be browsed, but nothing chosen changes the value.</remarks>
     public Func<bool>? ReadOnly { get; init; }
 
-    /// <summary>Whether a value must be chosen, said to assistive technology and held as <see cref="NodeStates.Required"/>.</summary>
+    /// <summary>Gets or initializes a function, read as a signal, that says whether a value must be chosen.</summary>
+    /// <value>A function returning <see langword="true"/> while a value is required, or <see langword="null"/> if it never is.</value>
+    /// <remarks>It is said to assistive technology, and held as <see cref="NodeStates.Required"/>.</remarks>
     public Func<bool>? Required { get; init; }
 
-    /// <summary>Whether the pointer moving over an option highlights it. On by default.</summary>
+    /// <summary>Gets or initializes a value indicating whether the pointer moving over an option highlights it.</summary>
+    /// <value><see langword="true"/> if the pointer highlights the option it moves over; otherwise, <see langword="false"/>. The default is <see langword="true"/>.</value>
     public bool HighlightOnHover { get; init; } = true;
 
-    /// <summary>
-    /// Whether the open list keeps the pointer from the rest of the window, so the views behind it don't scroll and a
-    /// press elsewhere only closes it. On by default; a list over its trigger always does. Focus isn't trapped.
-    /// </summary>
+    /// <summary>Gets or initializes a value indicating whether the open list keeps the pointer from the rest of the window.</summary>
+    /// <value><see langword="true"/> if the open list keeps the pointer; otherwise, <see langword="false"/>. The default is <see langword="true"/>.</value>
+    /// <remarks>The views behind the list then don't scroll, and a press elsewhere only closes it. A list over its trigger
+    /// always keeps the pointer. Focus isn't trapped.</remarks>
     public bool Modal { get; init; } = true;
 
-    /// <summary>
-    /// Whether the list opens over the trigger, the chosen option's text where the value text is. On by default; where
-    /// it doesn't fit, or when a touch opens it, it opens below the trigger instead.
-    /// </summary>
+    /// <summary>Gets or initializes a value indicating whether the list opens over the trigger, the chosen option's text where the value text is.</summary>
+    /// <value><see langword="true"/> if the list opens over the trigger; otherwise, <see langword="false"/>. The default is <see langword="true"/>.</value>
+    /// <remarks>Where the list doesn't fit over the trigger, or when a touch opens it, it opens below the trigger instead.</remarks>
     public bool AlignItemWithTrigger { get; init; } = true;
 
-    /// <summary>
-    /// The text the value part shows for a value, when it isn't the text of the option with that value: the options
-    /// aren't built until the trigger first takes focus.
-    /// </summary>
+    /// <summary>Gets or initializes a function giving the text the value part shows for a value, when it isn't the text of the option with that value.</summary>
+    /// <value>The function, or <see langword="null"/> for the option's text (or the value's own text before the options are built).</value>
+    /// <remarks>The options aren't built until the trigger first takes focus, so until then the value part has no option text to show.</remarks>
     public Func<T, string>? ItemLabel { get; init; }
 
-    // ------------------------------------------------------------------ state
-
-    /// <summary>The value chosen (a select of one value). Read as a signal.</summary>
+    /// <summary>Gets the value chosen, in a select of one value.</summary>
+    /// <value>The value chosen; <see langword="null"/> while none is.</value>
+    /// <remarks>It is read as a signal.</remarks>
+    /// <exception cref="InvalidOperationException">The select holds several values; read <see cref="Values"/>.</exception>
     public T Value => _one is { } one ? one.Value : throw new InvalidOperationException("Iodine: This select holds several values: read Values.");
 
-    /// <summary>The values chosen, in the order they were chosen (a select of several). Read as a signal.</summary>
+    /// <summary>Gets the values chosen, in the order they were chosen.</summary>
+    /// <value>The values chosen; in a select of one value, the value chosen alone, or none.</value>
+    /// <remarks>It is read as a signal.</remarks>
     public ImmutableArray<T> Values => _many is { } many ? many.Value : _one is { } one && one.Value is { } v ? [v] : [];
 
-    /// <summary>Whether it chooses several values.</summary>
+    /// <summary>Gets a value indicating whether the select chooses several values.</summary>
+    /// <value><see langword="true"/> if it chooses several values; otherwise, <see langword="false"/>.</value>
     public bool Multiple => _many is not null;
 
-    /// <summary>Whether the list is open. Read as a signal.</summary>
+    /// <summary>Gets a value indicating whether the list is open.</summary>
+    /// <value><see langword="true"/> if the list is open; otherwise, <see langword="false"/>.</value>
+    /// <remarks>It is read as a signal.</remarks>
     public bool Open => _store.Open;
 
-    /// <summary>The option highlighted, holding focus; default for none. Read as a signal.</summary>
+    /// <summary>Gets the option highlighted, which holds focus.</summary>
+    /// <value>The highlighted option's node, or <see langword="default"/> for none.</value>
+    /// <remarks>It is read as a signal.</remarks>
     public Node Highlighted => _highlight.Value;
 
-    /// <summary>Where the list is in its opening or closing transition. Read as a signal.</summary>
+    /// <summary>Gets where the list is in its opening or closing transition.</summary>
+    /// <value>The transition's status.</value>
+    /// <remarks>It is read as a signal.</remarks>
     public TransitionStatus Status => _store.Status;
 
-    /// <summary>Where the list was placed when it opened below the trigger. Read as a signal.</summary>
+    /// <summary>Gets where the list was placed when it opened below the trigger.</summary>
+    /// <value>The placement.</value>
+    /// <remarks>It is read as a signal.</remarks>
     public AnchorPlacement Placement => _store.Placement;
 
-    /// <summary>Whether the open list lies over the trigger, not below it. Read as a signal.</summary>
+    /// <summary>Gets a value indicating whether the open list lies over the trigger, not below it.</summary>
+    /// <value><see langword="true"/> if the list lies over the trigger; otherwise, <see langword="false"/>.</value>
+    /// <remarks>It is read as a signal.</remarks>
     public bool Aligned => _aligned.Value.On;
 
-    /// <summary>Why it last opened or closed. Read as a signal.</summary>
+    /// <summary>Gets why the list last opened or closed.</summary>
+    /// <value>The reason.</value>
+    /// <remarks>It is read as a signal.</remarks>
     public ChangeReason Reason => _store.Reason;
 
     bool HasValue
@@ -227,7 +255,7 @@ public sealed class Select<T>
 
             if (one.Value is null)
             {
-                return false;   // a branch on the box, which the JIT removes
+                return false;
             }
 
             return true;
@@ -267,12 +295,10 @@ public sealed class Select<T>
         }
     }
 
-    // ------------------------------------------------------------------ parts
-
-    /// <summary>
-    /// Make <paramref name="node"/> the select's label: its text names the trigger and the list, and pressing it focuses
-    /// the trigger without opening the list.
-    /// </summary>
+    /// <summary>Makes a node the select's label: its text names the trigger and the list.</summary>
+    /// <param name="node">The label.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>Pressing the label focuses the trigger without opening the list.</remarks>
     public Node Label(Node node)
     {
         _label = Parts.Label(node, () => _trigger, static _ => { });
@@ -280,12 +306,15 @@ public sealed class Select<T>
     }
 
     /// <summary>
-    /// Make <paramref name="node"/> the trigger: a button, a combo box to assistive technology whose value is the chosen
-    /// option's text. Pressed, it opens the list as the button goes down (held, the pointer can be let go over an option to
+    /// Makes a node the trigger: a button, and a combo box to assistive technology whose value is the chosen option's
+    /// text.
+    /// </summary>
+    /// <param name="node">The trigger.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>Pressed, it opens the list as the button goes down (held, the pointer can be let go over an option to
     /// choose it), and a second press closes it. Down and Up, Enter and Space open it on the chosen option, or else on the
     /// first option (Up: the last). It holds <see cref="NodeStates.Open"/>, and <see cref="NodeStates.Filled"/> while a
-    /// value is chosen.
-    /// </summary>
+    /// value is chosen.</remarks>
     public Node Trigger(Node node)
     {
         _trigger = node;
@@ -305,10 +334,14 @@ public sealed class Select<T>
     NodeStates TriggerStates() => (HasValue ? NodeStates.Filled : 0) | Parts.Flags(ReadOnly, Required);
 
     /// <summary>
-    /// Make <paramref name="into"/> show the value: the chosen option's text (several, joined by commas), or
-    /// <paramref name="placeholder"/> while none is chosen. It holds <see cref="NodeStates.Filled"/> while one is. The
-    /// list opens with the chosen option's text over this text.
+    /// Makes a node show the value: the chosen option's text (several, joined by commas), or a placeholder while none is
+    /// chosen.
     /// </summary>
+    /// <param name="into">The node to hold the text.</param>
+    /// <param name="placeholder">The text shown while no value is chosen, or <see langword="null"/> for none.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>It holds <see cref="NodeStates.Filled"/> while a value is chosen. The list opens with the chosen option's
+    /// text over this text.</remarks>
     public Node ValueText(Node into, string? placeholder = null)
     {
         _value = into;
@@ -317,14 +350,18 @@ public sealed class Select<T>
         return into.Child(Text(Shown));
     }
 
-    /// <summary>Make <paramref name="node"/> an icon beside the value, an arrow say: hidden from assistive technology.</summary>
+    /// <summary>Makes a node an icon beside the value, an arrow say, hidden from assistive technology.</summary>
+    /// <param name="node">The icon.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>It holds <see cref="NodeStates.Open"/> while the list is open.</remarks>
     public Node Icon(Node node) => node.AccessibilityHidden().State(NodeStates.Open, () => _store.Open);
 
-    /// <summary>
-    /// Where the list lives in the tree: a node taking no space that holds what <paramref name="build"/> makes. Place it
-    /// just after the trigger. It is built as the trigger first takes focus, so typing on the closed trigger finds the
-    /// options, and kept from then on, hidden while closed.
-    /// </summary>
+    /// <summary>Makes the node where the list lives in the tree: a node taking no space that holds what a function builds.</summary>
+    /// <param name="build">The function that builds the list's positioner and what it holds.</param>
+    /// <param name="keepMounted">Whether to build the list at once and keep it, rather than when the trigger first takes focus.</param>
+    /// <returns>The portal's node.</returns>
+    /// <remarks>Place it just after the trigger. The list is built as the trigger first takes focus, so typing on the
+    /// closed trigger finds the options, and kept from then on, hidden while closed.</remarks>
     public Node Portal(Func<Node> build, bool keepMounted = false)
     {
         var host = _store.Portal(build, keepMounted);
@@ -332,10 +369,12 @@ public sealed class Select<T>
         return host;
     }
 
-    /// <summary>
-    /// Make <paramref name="node"/> the box the list is placed by: over the trigger while it fits there, else below it,
-    /// centred, flipping above to stay in the window (or as <paramref name="options"/> say).
-    /// </summary>
+    /// <summary>Makes a node the box the list is placed by.</summary>
+    /// <param name="node">The positioner.</param>
+    /// <param name="options">How it is placed below the trigger, or <see langword="null"/> for the defaults.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>It lies over the trigger while the list fits there, and else below it, centered, flipping above to stay in
+    /// the window (or as <paramref name="options"/> say).</remarks>
     public Node Positioner(Node node, PositionerOptions? options = null)
     {
         _positioner = node;
@@ -343,9 +382,13 @@ public sealed class Select<T>
     }
 
     /// <summary>
-    /// Make <paramref name="node"/> the list's surface, holding <see cref="NodeStates.Open"/>, Starting and Ending. Without
-    /// a <see cref="List"/> part it is the list box itself, and scrolls. It holds focus while no option is highlighted.
+    /// Makes a node the list's surface, holding <see cref="NodeStates.Open"/>, <see cref="NodeStates.Starting"/> and
+    /// <see cref="NodeStates.Ending"/>.
     /// </summary>
+    /// <param name="node">The surface.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>Without a <see cref="List"/> part it is the list box itself, and scrolls. It holds focus while no option is
+    /// highlighted.</remarks>
     public Node Popup(Node node)
     {
         _popup = node;
@@ -363,10 +406,11 @@ public sealed class Select<T>
         return _store.Surface(node, own ? Role.ListBox : Role.Unknown);
     }
 
-    /// <summary>
-    /// Make <paramref name="node"/> the list box holding the options, the part that scrolls: a list box to assistive
-    /// technology, named by the label. Optional: the popup is the list box without it.
-    /// </summary>
+    /// <summary>Makes a node the list box holding the options, the part that scrolls.</summary>
+    /// <param name="node">The list box.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>It is a list box to assistive technology, named by the label. The part is optional: without it, the popup
+    /// is the list box.</remarks>
     public Node List(Node node) => ListBox(node.Role(Role.ListBox).Focusable().TabStop(false));
 
     Node ListBox(Node node)
@@ -394,25 +438,32 @@ public sealed class Select<T>
 
         node.OnWheel(Wheel);
         node.Bind(() => node.ScrollState(), Scrolled);
-        // Over the trigger, the scroll view takes the aligned list's height and offset; elsewhere its own.
         node.Bind(() => _aligned.Value, (n, a) => Size(n, in a));
         return node;
     }
 
-    /// <summary>Make <paramref name="node"/> an arrow pointing at the trigger, shown while the list is below it.</summary>
+    /// <summary>Makes a node an arrow pointing at the trigger, shown while the list is below it.</summary>
+    /// <param name="node">The arrow.</param>
+    /// <returns>The node.</returns>
     public Node Arrow(Node node) => _store.Arrow(node).Hidden(() => _aligned.Value.On);
 
-    /// <summary>Make <paramref name="node"/> a backdrop: it covers the window under the list while it shows.</summary>
+    /// <summary>Makes a node a backdrop that covers the window under the list while it shows.</summary>
+    /// <param name="node">The backdrop.</param>
+    /// <returns>The node.</returns>
     public Node Backdrop(Node node) => _store.Backdrop(node);
 
-    /// <summary>
-    /// An option holding <paramref name="value"/>: give its <see cref="SelectItem{T}.Root"/> a node. A disabled option can
-    /// still be highlighted, and chooses nothing. <paramref name="label"/> is what typing matches and the value part shows,
-    /// when its text isn't.
-    /// </summary>
+    /// <summary>Makes an option holding a value; give its <see cref="SelectItem{T}.Root"/> a node.</summary>
+    /// <param name="value">The value the option holds.</param>
+    /// <param name="disabled">A function, read as a signal, that says whether the option is disabled, or <see langword="null"/> if it never is.</param>
+    /// <param name="label">The text typing matches and the value part shows, or <see langword="null"/> for the option's own text.</param>
+    /// <returns>The option.</returns>
+    /// <remarks>A disabled option can still be highlighted, and chooses nothing.</remarks>
     public SelectItem<T> Item(T value, Func<bool>? disabled = null, string? label = null) => new(this, value, disabled, label);
 
-    /// <summary>Make <paramref name="node"/> a group of options, named by <paramref name="label"/> when given.</summary>
+    /// <summary>Makes a node a group of options, named by a label when one is given.</summary>
+    /// <param name="node">The group.</param>
+    /// <param name="label">The group's heading, or <see langword="default"/> for none.</param>
+    /// <returns>The node.</returns>
     public Node Group(Node node, Node label = default)
     {
         node.Role(Role.Group);
@@ -424,28 +475,33 @@ public sealed class Select<T>
         return node;
     }
 
-    /// <summary>Make <paramref name="node"/> a group's heading: it names the group, and isn't read again on its own.</summary>
+    /// <summary>Makes a node a group's heading: it names the group, and isn't read again on its own.</summary>
+    /// <param name="node">The heading.</param>
+    /// <returns>The node.</returns>
     public Node GroupLabel(Node node) => node.AccessibilityHidden();
 
-    /// <summary>Make <paramref name="node"/> a line between options.</summary>
+    /// <summary>Makes a node a line between options.</summary>
+    /// <param name="node">The separator.</param>
+    /// <returns>The node.</returns>
     public Node Separator(Node node) => node.Role(Role.Separator).AccessOrientation(Iodine.CSUI.Orientation.Horizontal);
 
-    /// <summary>
-    /// Make <paramref name="node"/> an arrow at the top of the list, shown while the list can scroll up: the pointer
-    /// resting on it scrolls the list an option at a time. Hidden from assistive technology.
-    /// </summary>
+    /// <summary>Makes a node an arrow at the top of the list, shown while the list can scroll up.</summary>
+    /// <param name="node">The arrow.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>The pointer resting on it scrolls the list an option at a time. It is hidden from assistive technology.</remarks>
     public Node ScrollUpArrow(Node node) => ScrollArrow(node, -1);
 
-    /// <summary>Make <paramref name="node"/> an arrow at the bottom of the list, shown while it can scroll down.</summary>
+    /// <summary>Makes a node an arrow at the bottom of the list, shown while the list can scroll down.</summary>
+    /// <param name="node">The arrow.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>The pointer resting on it scrolls the list an option at a time. It is hidden from assistive technology.</remarks>
     public Node ScrollDownArrow(Node node) => ScrollArrow(node, 1);
 
-    /// <summary>Open the list from code: it takes focus as when pressed.</summary>
+    /// <summary>Opens the list from code; it takes focus as when pressed.</summary>
     public void Show() => _store.Show(_trigger);
 
-    /// <summary>Close the list from code.</summary>
+    /// <summary>Closes the list from code.</summary>
     public void Hide() => _store.Hide();
-
-    // ------------------------------------------------------------------ options of the list
 
     internal Node AddItem(SelectItem<T> item, Node node)
     {
@@ -487,7 +543,6 @@ public sealed class Select<T>
         }
     }
 
-    // An option was clicked, pressed with Enter or Space, or let go over after the press that opened the list.
     internal void Activate(SelectItem<T> item, in ClickEvent click)
     {
         if (IsDisabledNow(item))
@@ -521,7 +576,6 @@ public sealed class Select<T>
                 _one!.Value = item.Value;
             }
         }
-        // Chosen or not (refused, read-only), the list closes.
         var close = ChangeDetails.From(click, ChangeReason.ItemPress, item.Node);
         _store.Request(false, ref close);
     }
@@ -540,7 +594,6 @@ public sealed class Select<T>
         return b.ToImmutable();
     }
 
-    // The option a value lies on (the first in tree order), and the text it shows.
     SelectItem<T>? ItemFor(T value)
     {
         foreach (var e in _items.Values)
@@ -558,7 +611,7 @@ public sealed class Select<T>
 
     string Shown()
     {
-        _ = _version.Value;   // an option built since may give the value its text
+        _ = _version.Value;
         if (_one is { } one)
         {
             var v = one.Value;
@@ -584,7 +637,6 @@ public sealed class Select<T>
         return string.Join(", ", parts);
     }
 
-    // The chosen option first in tree order (several chosen: the first of them), default for none.
     Node ChosenNode()
     {
         _order = _list.Ordered();
@@ -599,7 +651,6 @@ public sealed class Select<T>
         return default;
     }
 
-    // Focus moved somewhere in the window: the highlight follows it onto an option, and lets go when it leaves the list.
     void FocusMoved(Node to)
     {
         if (_items.ContainsKey(to))
@@ -633,8 +684,6 @@ public sealed class Select<T>
 
         _highlight.Value = to;
     }
-
-    // ------------------------------------------------------------------ typeahead
 
     int Count()
     {
@@ -682,7 +731,6 @@ public sealed class Select<T>
             e.Node.ScrollIntoView();
             return;
         }
-        // Typed on the closed trigger: the option it matches becomes the value, and the list stays closed.
         var d = new ChangeDetails(ChangeReason.None, PointerKind.Keyboard, trigger: _trigger);
         OnChange?.Invoke(e.Value, ref d);
         if (!d.IsCanceled)
@@ -691,10 +739,6 @@ public sealed class Select<T>
         }
     }
 
-    // ------------------------------------------------------------------ opening and closing
-
-    // Where focus goes as it opens: the chosen option; without one, from the keyboard the first option (Up: the last),
-    // over the trigger the first, and otherwise the list itself, nothing highlighted.
     Node InitialFocus(PointerKind? method)
     {
         bool last = _openLast;
@@ -738,8 +782,6 @@ public sealed class Select<T>
         _arrow = 0;
         _typeahead.Reset();
         Highlight(default);
-        // Typing reads the labels afresh next time, and the options removed since go (a dictionary may lose entries
-        // as it is walked).
         foreach (var (node, e) in _items)
         {
             e.Forget();
@@ -749,8 +791,6 @@ public sealed class Select<T>
             }
         }
     }
-
-    // ------------------------------------------------------------------ the trigger
 
     void TriggerDown(MouseDownEvent d)
     {
@@ -772,8 +812,6 @@ public sealed class Select<T>
         {
             return;
         }
-        // Held, the pointer can go to an option and choose it by letting go: after a moment, so the release of a click
-        // over an option the list opened under it chooses nothing, or once it has been dragged.
         _pressing = _pressStart = true;
         _chooseArmed = _dragArmed = false;
         _pressY = d.Position.Y;
@@ -785,7 +823,7 @@ public sealed class Select<T>
     {
         if (e.Pointer is PointerKind.Mouse or PointerKind.Pen || IsDisabled)
         {
-            return;   // the press did it as it went down
+            return;
         }
 
         _openLast = false;
@@ -811,7 +849,6 @@ public sealed class Select<T>
             _store.Request(true, new ChangeDetails(ChangeReason.ListNavigation, PointerKind.Keyboard, k.Modifiers, _trigger));
             return true;
         }
-        // Open, focus back on the trigger: the arrows go on through the list from the option highlighted or chosen.
         var from = _highlight.Peek();
         _list.Move(from.IsAlive ? from : ChosenNode(), k.Key == Key.Down);
         return true;
@@ -838,22 +875,17 @@ public sealed class Select<T>
         {
             return;
         }
-        // Build the options now, so typing on the closed trigger finds their text.
         _store.KeepMounted();
-        // The list over the trigger hides it: the trigger taking focus closes it.
         if (_store.IsOpenNow && AlignedNow)
         {
             _store.Request(false, new ChangeDetails(ChangeReason.None));
         }
     }
 
-    // ------------------------------------------------------------------ keys in the list
-
     Func<KeyDownEvent, bool>? _arrowIn, _popupKey;
     Func<KeyUpEvent, bool>? _spaceUp;
     Func<TextInputEvent, bool>? _typed;
 
-    // An arrow pressed in the list but on no option goes to the first option, or the last going back.
     bool ArrowIn(KeyDownEvent k)
     {
         if (k.Modifiers != Modifiers.None || k.Key is not (Key.Down or Key.Up))
@@ -869,7 +901,6 @@ public sealed class Select<T>
         return true;
     }
 
-    // Space chose the option as it went down: its coming up is taken too, so the window doesn't click it again.
     bool SpaceUp(KeyUpEvent k) => k.Key == Key.Space && k.Modifiers == Modifiers.None && _items.ContainsKey(_popup.FocusedInWindow());
 
     bool Typed(TextInputEvent text) => _typeahead.Text(in text);
@@ -878,7 +909,6 @@ public sealed class Select<T>
     {
         if (k.Key == Key.Space && k.Modifiers == Modifiers.None)
         {
-            // Space is part of a word being typed, or chooses the highlighted option as it goes down.
             if (_typeahead.IsTyping)
             {
                 return _typeahead.Key(in k);
@@ -899,7 +929,6 @@ public sealed class Select<T>
         }
         if (k.Key == Key.Tab && k.Modifiers == Modifiers.Shift)
         {
-            // Back out of the list: it closes, focus on the trigger.
             var trigger = _trigger;
             _store.Request(false, new ChangeDetails(ChangeReason.FocusOut, PointerKind.Keyboard, k.Modifiers));
             if (trigger.IsAlive)
@@ -912,8 +941,6 @@ public sealed class Select<T>
         return false;
     }
 
-    // ------------------------------------------------------------------ the pointer, anywhere in the window
-
     void Pointer(WindowPointerEvent e)
     {
         switch (e.Phase)
@@ -921,7 +948,7 @@ public sealed class Select<T>
             case PointerPhase.Down:
                 if (_pressStart)
                 {
-                    _pressStart = false;   // the press that opened it: it is still held
+                    _pressStart = false;
                 }
                 else
                 {
@@ -950,8 +977,6 @@ public sealed class Select<T>
         }
     }
 
-    // The pointer moving over an option highlights it (it takes focus); moving off the options onto the list lets the
-    // highlight go. Not while it closes, nor for a move that isn't one (the view moved under a still pointer).
     void Hover(in WindowPointerEvent e)
     {
         if (!HighlightOnHover || e.Pointer == PointerKind.Touch || !_store.IsOpenNow || !_popup.IsAlive)
@@ -993,8 +1018,6 @@ public sealed class Select<T>
         return null;
     }
 
-    // The press that opened the list is let go: over an option, after a moment or a drag, it chooses it; outside the
-    // list and the trigger it closes the list.
     void Release(in WindowPointerEvent e)
     {
         _pressing = false;
@@ -1029,13 +1052,6 @@ public sealed class Select<T>
         _store.Request(false, new ChangeDetails(ChangeReason.CancelOpen, e.Pointer, e.Modifiers));
     }
 
-    // ------------------------------------------------------------------ the list over the trigger
-
-    // Where the list lies over the trigger. The options are placed so the chosen option's text (else the first option's)
-    // is where the value text is; the scroll view shows as much of them as the window's margin lets it, scrolled by
-    // what is cut above. Scrolling moves the options, and the view grows to follow them, toward the window's margins,
-    // before it scrolls (_grow). Worked out again when the trigger, the value text, the window, the options' height or
-    // _grow change; the text it aligns by is the one it found as it opened.
     Overlap Measure()
     {
         if (!AlignItemWithTrigger || !_store.Mounted || _fellBack || _store.OpenMethod == PointerKind.Touch)
@@ -1055,7 +1071,7 @@ public sealed class Select<T>
         var size = positioner.BoundsIn(positioner);
         if (tb.Box.Width == 0 || size.Width == 0)
         {
-            return default;   // not laid out yet
+            return default;
         }
 
         var t = tb.Box;
@@ -1070,7 +1086,7 @@ public sealed class Select<T>
         float content = _content.Value;
         if (content <= 0)
         {
-            return default;   // the options aren't laid out yet
+            return default;
         }
 
         float chromeTop = inside.Y, chromeBottom = size.Height - inside.Bottom;
@@ -1094,7 +1110,6 @@ public sealed class Select<T>
             x = _rtl ? t.Right - size.Width : t.X;
             originX = _rtl ? size.Width : 0;
         }
-        // The view's edges in the window: as it opens, then grown.
         float lim1 = Margin + chromeTop, lim2 = window.Height - Margin - chromeBottom;
         float top0 = MathF.Max(listTop, lim1), bottom0 = MathF.Min(listTop + content, lim2);
         if (bottom0 - top0 + chromeTop + chromeBottom + 1 < MathF.Min(content + chromeTop + chromeBottom, MinListHeight))
@@ -1104,21 +1119,19 @@ public sealed class Select<T>
 
         var g = _grow.Value;
         float top = MathF.Max(top0 - g.Up, lim1), bottom = MathF.Min(bottom0 + g.Down, lim2);
-        float at = MathF.Min(MathF.Max(listTop - g.Shift, bottom - content), top);   // the options' top
+        float at = MathF.Min(MathF.Max(listTop - g.Shift, bottom - content), top);
         x = MathF.Max(Padding, MathF.Min(x, window.Width - Padding - size.Width));
         var origin = new Point(originX, v.Y + v.Height / 2 - (top - chromeTop));
         return new Overlap(true, new Point(x, top - chromeTop), bottom - top, top - at, window, origin,
             listTop, chromeTop, chromeBottom, content);
     }
 
-    // No room over the trigger: it opens below it, as anchored, until it closes.
     Overlap FallBack()
     {
         _fellBack = true;
         return default;
     }
 
-    // The text the list is aligned by: the chosen option's text, or the first option's while none is chosen.
     Node AlignText()
     {
         _ = _version.Value;
@@ -1151,8 +1164,6 @@ public sealed class Select<T>
         return AnchorPlacement.Initial(a.Window) with { Position = a.At, TransformOrigin = a.Origin };
     }
 
-    // The scroll view's height and offset, the aligned list's; its own put back when it stops being aligned. Opening
-    // over the trigger with nothing chosen highlights the first option.
     void Size(Node view, in Overlap a)
     {
         if (a.On)
@@ -1186,9 +1197,6 @@ public sealed class Select<T>
         }
     }
 
-    // The list over the trigger scrolls its options by dy (down for more than 0): they move, kept covering the view,
-    // and the view grows to follow them toward the window's margin; past that it scrolls. Returns whether it is over
-    // the trigger (it took the scroll).
     bool Scroll(float dy)
     {
         Overlap a;
@@ -1213,7 +1221,6 @@ public sealed class Select<T>
 
     bool Wheel(ScrollWheelEvent e) => Scroll(-e.Delta.Y);
 
-    // Something else scrolled the view over the trigger (its bars, a key): the options moved that far.
     void Scrolled(Node view, ScrollState state)
     {
         if (!state.ByUser)
@@ -1233,7 +1240,6 @@ public sealed class Select<T>
         }
     }
 
-    // The highlight moves to an option by key or typing: over the trigger, the list grows to show it before it scrolls.
     void Reveal(Node item)
     {
         Overlap a;
@@ -1260,7 +1266,6 @@ public sealed class Select<T>
         }
     }
 
-    // What holds focus while no option is highlighted: the list box.
     void FocusList()
     {
         var list = _scroller.Peek();
@@ -1269,8 +1274,6 @@ public sealed class Select<T>
             list.Focus();
         }
     }
-
-    // ------------------------------------------------------------------ scroll arrows
 
     Node ScrollArrow(Node node, int way)
     {
@@ -1313,7 +1316,6 @@ public sealed class Select<T>
         }
     }
 
-    // The pointer rests on a scroll arrow: the list scrolls an option's height that way, the highlight let go.
     void ArrowTick()
     {
         if (_arrow == 0 || !CanScrollNow(_arrow))
@@ -1347,10 +1349,10 @@ public sealed class Select<T>
     }
 }
 
-/// <summary>
-/// An option of a <see cref="Select{T}"/>, holding a value: give <see cref="Root"/> its node, and optionally the node
-/// holding its text (<see cref="Text"/>) and a mark shown while it is chosen (<see cref="Indicator"/>).
-/// </summary>
+/// <summary>An option of a <see cref="Select{T}"/>, holding a value.</summary>
+/// <typeparam name="T">The type of the select's values.</typeparam>
+/// <remarks>Give <see cref="Root"/> its node, and optionally the node holding its text (<see cref="Text"/>) and a mark
+/// shown while it is chosen (<see cref="Indicator"/>).</remarks>
 public sealed class SelectItem<T>
 {
     readonly Select<T> _select;
@@ -1369,38 +1371,48 @@ public sealed class SelectItem<T>
         Label = label;
     }
 
-    /// <summary>The value it holds.</summary>
+    /// <summary>Gets the value the option holds.</summary>
+    /// <value>The value.</value>
     public T Value { get; }
 
-    /// <summary>
-    /// Make <paramref name="node"/> the option: an option to assistive technology, holding
-    /// <see cref="NodeStates.Selected"/> while chosen and <see cref="NodeStates.Highlighted"/> while highlighted.
-    /// </summary>
+    /// <summary>Makes a node the option, an option to assistive technology.</summary>
+    /// <param name="node">The option.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>It holds <see cref="NodeStates.Selected"/> while chosen and <see cref="NodeStates.Highlighted"/> while
+    /// highlighted.</remarks>
     public Node Root(Node node) => _select.AddItem(this, node);
 
-    /// <summary>
-    /// Make <paramref name="node"/> the option's text: what typing matches and the value part shows, and what the list
-    /// lines up with the value text when it opens over the trigger. The option's whole text without it.
-    /// </summary>
+    /// <summary>Makes a node the option's text: what typing matches and the value part shows.</summary>
+    /// <param name="node">The node holding the text.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>When the list opens over the trigger, it lines this text up with the value text. Without it, the option's
+    /// whole text is used.</remarks>
     public Node Text(Node node)
     {
         TextNode = node;
         return node;
     }
 
-    /// <summary>
-    /// Make <paramref name="into"/> hold a mark built by <paramref name="build"/> while the option is chosen, with
-    /// Starting as it comes and Ending as it goes; hidden from assistive technology, which hears the option's state.
-    /// </summary>
+    /// <summary>Makes a node hold a mark while the option is chosen.</summary>
+    /// <param name="into">The node to hold the mark.</param>
+    /// <param name="build">The function that builds the mark.</param>
+    /// <param name="keepMounted">Whether the mark is built once and kept, only its states changing, rather than built each time it shows.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>The mark holds <see cref="NodeStates.Starting"/> as it comes and <see cref="NodeStates.Ending"/> as it goes.
+    /// It is hidden from assistive technology, which hears the option's state.</remarks>
     public Node Indicator(Node into, Func<Node> build, bool keepMounted = false) =>
         Parts.Indicator(into.AccessibilityHidden(), IsSelected, build, keepMounted, Checked, null);
 
     NodeStates Checked() => IsSelected() ? NodeStates.Checked : 0;
 
-    /// <summary>Whether it is chosen. Read as a signal.</summary>
+    /// <summary>Gets a value indicating whether the option is chosen.</summary>
+    /// <value><see langword="true"/> if the option is chosen; otherwise, <see langword="false"/>.</value>
+    /// <remarks>It is read as a signal.</remarks>
     public bool Selected => _select.IsSelected(Value);
 
-    /// <summary>Whether it is highlighted. Read as a signal.</summary>
+    /// <summary>Gets a value indicating whether the option is highlighted.</summary>
+    /// <value><see langword="true"/> if the option is highlighted; otherwise, <see langword="false"/>.</value>
+    /// <remarks>It is read as a signal.</remarks>
     public bool Highlighted => _select.Highlighted == Node && Node.IsAlive;
 
     internal bool IsSelected() => _select.IsSelected(Value);
@@ -1409,7 +1421,6 @@ public sealed class SelectItem<T>
 
     internal bool IsDisabledNow => _select.IsDisabledNow(this);
 
-    // Disabled by its own option or the select's.
     internal Func<bool> Off => _off ??= () => IsDisabledNow;
 
     internal string LabelNow
@@ -1434,6 +1445,5 @@ public sealed class SelectItem<T>
 
     internal Node TextNow => TextNode.IsAlive ? TextNode : Node;
 
-    // The text is checked next time it is read: it may have changed while closed.
     internal void Forget() => _stale = true;
 }

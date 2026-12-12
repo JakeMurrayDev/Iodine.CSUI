@@ -4,8 +4,6 @@ using static Iodine.CSUI.UI;
 
 namespace Iodine.Headless.CSUI;
 
-// What the checkable families (switch, check box, radio button) share: parts that mirror the control's states, an
-// indicator that comes and goes with them, and a label that presses the control.
 static class Parts
 {
     /// <summary>

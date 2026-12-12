@@ -6,9 +6,10 @@ namespace Iodine.Headless.CSUI;
 
 /// <summary>
 /// One choice of a <see cref="RadioGroup{T}"/>, made by the group (<see cref="RadioGroup{T}.Radio"/>). It is checked
-/// while the group's value is its value. Pressing it, or pressing Space while it has focus, chooses it; Enter does not.
-/// The arrow keys move through the group and choose as they move.
+/// while the group's value is its value.
 /// </summary>
+/// <remarks>Pressing it, or pressing Space while it has focus, chooses it; Enter does not. The arrow keys move through
+/// the group and choose as they move.</remarks>
 public sealed class Radio
 {
     readonly IRadioOwner _group;
@@ -16,20 +17,28 @@ public sealed class Radio
 
     internal Radio(IRadioOwner group) => _group = group;
 
-    /// <summary>Whether it is the chosen one. Read as a signal.</summary>
+    /// <summary>Gets a value indicating whether the radio is the chosen one, read as a signal.</summary>
+    /// <value><see langword="true"/> if the radio is chosen; otherwise, <see langword="false"/>.</value>
     public bool Checked => _group.IsChecked(this);
 
-    /// <summary>Whether it is disabled: the arrow keys pass it by and it can't be chosen. Read as a signal.</summary>
+    /// <summary>Gets or initializes a function, read as a signal, that says whether the radio is disabled.</summary>
+    /// <value>A function returning <see langword="true"/> while the radio is disabled, or <see langword="null"/> if it never is.</value>
+    /// <remarks>The arrow keys pass a disabled radio by, and it can't be chosen. A radio in a disabled group is
+    /// disabled too.</remarks>
     public Func<bool>? Disabled { get; init; }
 
-    /// <summary>Whether it is read-only: it can take focus but not be chosen. Read as a signal.</summary>
+    /// <summary>Gets or initializes a function, read as a signal, that says whether the radio is read-only.</summary>
+    /// <value>A function returning <see langword="true"/> while the radio is read-only, or <see langword="null"/> if it never is.</value>
+    /// <remarks>A read-only radio can take focus but can't be chosen.</remarks>
     public Func<bool>? ReadOnly { get; init; }
 
     internal bool IsDisabled() => (Disabled is { } d && d()) || _group.IsDisabled();
 
     internal bool IsReadOnly() => (ReadOnly is { } r && r()) || _group.IsReadOnly();
 
-    /// <summary>Make <paramref name="node"/> the radio button.</summary>
+    /// <summary>Makes a node the radio button.</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The node.</returns>
     public Node Root(Node node)
     {
         _root = node;
@@ -45,20 +54,23 @@ public sealed class Radio
         return node;
     }
 
-    /// <summary>
-    /// Add the dot to <paramref name="into"/> (usually the root): built from <paramref name="build"/> while chosen, with
-    /// the radio's states, <see cref="NodeStates.Starting"/> as it comes and <see cref="NodeStates.Ending"/> until its
-    /// transitions finish as it goes. <paramref name="keepMounted"/> builds it once and keeps it. Returns <paramref name="into"/>.
-    /// </summary>
+    /// <summary>Adds the dot to a node, usually the root: built while the radio is chosen, with the radio's states.</summary>
+    /// <param name="into">The node to add the dot to.</param>
+    /// <param name="build">The function that builds the dot.</param>
+    /// <param name="keepMounted">Whether the dot is built once and kept, rather than built each time the radio is chosen.</param>
+    /// <returns>The node the dot was added to.</returns>
+    /// <remarks>The dot holds <see cref="NodeStates.Starting"/> as it comes and <see cref="NodeStates.Ending"/> until its
+    /// transitions finish as it goes.</remarks>
     public Node Indicator(Node into, Func<Node> build, bool keepMounted = false) =>
         Parts.Indicator(into, () => Checked, build, keepMounted, PartStates, IsDisabled);
 
-    /// <summary>Make <paramref name="node"/> the radio's label: pressing it chooses the radio, and its text names it.</summary>
+    /// <summary>Makes a node the radio's label: pressing it chooses the radio, and its text names it.</summary>
+    /// <param name="node">The label.</param>
+    /// <returns>The node.</returns>
     public Node Label(Node node) => _label = Parts.Label(node, () => _root, Press);
 
     NodeStates PartStates() => (Checked ? NodeStates.Checked : 0) | Parts.Flags(IsReadOnly, _group.Required);
 
-    // Choosing the radio that is chosen already asks nothing.
     internal void Press(ChangeDetails details)
     {
         using (UntrackScope())
@@ -84,10 +96,7 @@ interface IRadioOwner
 }
 
 /// <summary>
-/// Radio buttons of which one is chosen: a size, a plan, a shipping speed. The value is the chosen radio's value; a
-/// value no radio has (null, for a reference type) chooses none. The group is one Tab stop, on the chosen radio until
-/// focus moves within it; the arrow keys (Up and Down, Left and Right) move to the next or previous radio that isn't
-/// disabled, wrapping at the ends, and choose it as they go, with Shift held too.
+/// Radio buttons of which one is chosen: a size, a plan, a shipping speed. The value is the chosen radio's value.
 /// <code>
 /// var size = new RadioGroup&lt;string&gt;("m");
 /// Node Choice(Radio radio, string label) => Div().FlexRow().Gap(6).Children(
@@ -96,6 +105,13 @@ interface IRadioOwner
 /// size.Root(Div().Children(Choice(size.Radio("s"), "Small"), Choice(size.Radio("m"), "Medium")));
 /// </code>
 /// </summary>
+/// <typeparam name="T">The type of the radios' values.</typeparam>
+/// <remarks>
+/// <para>A value no radio has (<see langword="null"/>, for a reference type) chooses none.</para>
+/// <para>The group is one Tab stop, on the chosen radio until focus moves within it. The arrow keys (Up and Down, Left
+/// and Right) move to the next or previous radio that isn't disabled, wrapping at the ends, and choose it as they go,
+/// with Shift held too.</para>
+/// </remarks>
 public sealed class RadioGroup<T> : IRadioOwner
 {
     readonly Dictionary<Radio, T> _radios = new(ReferenceEqualityComparer.Instance);
@@ -103,40 +119,57 @@ public sealed class RadioGroup<T> : IRadioOwner
     readonly Selector<ValueKey<T>> _chosen;
     readonly Composite _composite;
 
-    /// <summary>A group that keeps its own value, starting at <paramref name="value"/>.</summary>
+    /// <summary>Initializes a new instance of the <see cref="RadioGroup{T}"/> class.</summary>
+    /// <param name="value">The value of the radio chosen at first.</param>
+    /// <remarks>The group keeps its own value.</remarks>
     public RadioGroup(T value = default!) : this(Signal(value)) { }
 
-    /// <summary>A group whose value is <paramref name="value"/>: it reads and sets that signal.</summary>
+    /// <summary>Initializes a new instance of the <see cref="RadioGroup{T}"/> class.</summary>
+    /// <param name="value">The signal that holds the chosen radio's value; the group reads and sets it.</param>
     public RadioGroup(Signal<T> value)
     {
         Value = value;
-        // Each radio reads whether its own value is chosen, so a change re-runs the two radios that changed.
         _chosen = new Selector<ValueKey<T>>(() => new ValueKey<T>(Value.Value));
         _composite = new Composite { AllowedModifiers = Modifiers.Shift, Moved = OnMoved };
     }
 
-    /// <summary>The chosen radio's value.</summary>
+    /// <summary>Gets the signal that holds the chosen radio's value.</summary>
+    /// <value>The chosen radio's value.</value>
+    /// <remarks>Each radio reads whether its own value is chosen, so a change runs again only the bindings of the two
+    /// radios that changed.</remarks>
     public Signal<T> Value { get; }
 
-    /// <summary>Whether the whole group is disabled. Read as a signal.</summary>
+    /// <summary>Gets or initializes a function, read as a signal, that says whether the whole group is disabled.</summary>
+    /// <value>A function returning <see langword="true"/> while the group is disabled, or <see langword="null"/> if it never is.</value>
     public Func<bool>? Disabled { get; init; }
 
-    /// <summary>Whether the group is read-only: focus moves through it, but nothing can be chosen. Read as a signal.</summary>
+    /// <summary>Gets or initializes a function, read as a signal, that says whether the group is read-only.</summary>
+    /// <value>A function returning <see langword="true"/> while the group is read-only, or <see langword="null"/> if it never is.</value>
+    /// <remarks>Focus moves through a read-only group, but nothing can be chosen.</remarks>
     public Func<bool>? ReadOnly { get; init; }
 
-    /// <summary>Whether a radio must be chosen for its form to submit; said to assistive technology. Read as a signal.</summary>
+    /// <summary>Gets or initializes a function, read as a signal, that says whether a radio must be chosen for its form to submit.</summary>
+    /// <value>A function returning <see langword="true"/> while a choice is required, or <see langword="null"/> if it never is.</value>
+    /// <remarks>It is said to assistive technology, and the group and its radios hold <see cref="NodeStates.Required"/>.</remarks>
     public Func<bool>? Required { get; init; }
 
-    /// <summary>The axis whose arrow keys move through the radios, or null for both (the default).</summary>
+    /// <summary>Gets or initializes the axis whose arrow keys move through the radios.</summary>
+    /// <value>The orientation, or <see langword="null"/> for both axes. The default is <see langword="null"/>.</value>
     public Orientation? Orientation { get => _composite.Orientation; init => _composite.Orientation = value; }
 
-    /// <summary>Which way the layout reads; read from <see cref="UI.ReadingDirection"/> where the group is made.</summary>
+    /// <summary>Gets or initializes which way the layout reads: Left and Right swap when right to left.</summary>
+    /// <value>The reading direction, by default the <see cref="UI.ReadingDirection"/> where the group is made.</value>
     public TextDirection Direction { get => _composite.Direction; init => _composite.Direction = value; }
 
-    /// <summary>Asked before the value changes, with the value it would take. Cancel to keep it.</summary>
+    /// <summary>Gets or initializes the handler asked before the value changes, with the value it would take.</summary>
+    /// <value>The handler, or <see langword="null"/> for none.</value>
+    /// <remarks>Canceling the details keeps the value as it is. Choosing the radio that is chosen already asks
+    /// nothing.</remarks>
     public ChangeHandler<T>? OnChange { get; init; }
 
-    /// <summary>Make <paramref name="node"/> the group's root, holding its radios.</summary>
+    /// <summary>Makes a node the group's root, holding its radios.</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The node.</returns>
     public Node Root(Node node)
     {
         node.Role(Role.RadioGroup);
@@ -153,7 +186,11 @@ public sealed class RadioGroup<T> : IRadioOwner
         return _composite.Root(node);
     }
 
-    /// <summary>A radio of the group, chosen while the group's value is <paramref name="value"/>.</summary>
+    /// <summary>Makes a radio of the group, chosen while the group's value is a value.</summary>
+    /// <param name="value">The radio's value.</param>
+    /// <param name="disabled">A function, read as a signal, that says whether the radio is disabled, or <see langword="null"/> if it never is.</param>
+    /// <param name="readOnly">A function, read as a signal, that says whether the radio is read-only, or <see langword="null"/> if it never is.</param>
+    /// <returns>The radio; give it its node with <see cref="Radio.Root(Node)"/>.</returns>
     public Radio Radio(T value, Func<bool>? disabled = null, Func<bool>? readOnly = null)
     {
         var radio = new Radio(this) { Disabled = disabled, ReadOnly = readOnly };
@@ -169,7 +206,6 @@ public sealed class RadioGroup<T> : IRadioOwner
 
     void IRadioOwner.Register(Radio radio, Node node, Func<bool> disabled)
     {
-        // The chosen radio is the Tab stop until focus moves within the group.
         _composite.Item(node, disabled, active: () => radio.Checked);
         _nodes[node] = radio;
         OnCleanup(() =>
@@ -189,7 +225,6 @@ public sealed class RadioGroup<T> : IRadioOwner
         }
     }
 
-    // An arrow key moved focus to a radio: choose it, as a press would.
     void OnMoved(Node target)
     {
         if (_nodes.TryGetValue(target, out var radio))

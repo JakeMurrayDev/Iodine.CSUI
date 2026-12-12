@@ -8,38 +8,40 @@ namespace Iodine.Headless.CSUI;
 
 /// <summary>
 /// What a <see cref="Combobox{T}"/> and an <see cref="Autocomplete{T}"/> share: a text field that narrows a list of
-/// options below it as the user types. Focus stays in the field, caret and all, while the arrow keys move a highlight
-/// through the options (a screen reader reads the highlighted option as the field's active descendant), Enter or a
-/// press chooses one, and Escape, a press outside or focus leaving close the list.
+/// options below it as the user types.
+/// </summary>
+/// <remarks>
+/// <para>Focus stays in the field, caret and all, while the arrow keys move a highlight through the options (a screen
+/// reader reads the highlighted option as the field's active descendant), Enter or a press chooses one, and Escape, a
+/// press outside or focus leaving close the list.</para>
 /// <para>Options that don't match what is typed are hidden, not removed: they are built once, and a keystroke matches
 /// each option's text against the query (<see cref="TextFilter"/>: case, accents, spaces and punctuation ignored).</para>
 /// <para>The field is usually outside the list, its group (<see cref="InputGroup"/>) or itself the list's anchor. Built
 /// inside the popup instead, under a <see cref="Trigger"/> that opens it, it takes focus as the list opens and gives
 /// it back to the trigger as it closes, and the trigger is the combo box.</para>
-/// </summary>
+/// </remarks>
+/// <typeparam name="T">The type of the options' values.</typeparam>
 public abstract class ComboboxBase<T>
 {
     private protected static readonly EqualityComparer<T> Eq = EqualityComparer<T>.Default;
 
-    // An opening highlight waiting for the options to be built: none, the chosen option or else the first (or last),
-    // the first, or no highlight but the chosen option scrolled into view.
     private protected const int PendNone = 0, PendChosenFirst = 1, PendChosenLast = 2, PendFirst = 3, PendRevealChosen = 4;
 
     private protected readonly Popup _store;
     private protected readonly VirtualFocus _nav;
     private protected readonly Signal<string> _text;
-    private protected readonly Signal<bool> _typed = Signal(false);   // typed since the list opened
-    private protected readonly Signal<string?> _frozen = Signal<string?>(null);   // the query kept while the list closes
+    private protected readonly Signal<bool> _typed = Signal(false);
+    private protected readonly Signal<string?> _frozen = Signal<string?>(null);
     readonly Signal<int> _itemsVersion = Signal(0);
     readonly Signal<int> _pending = Signal(PendNone);
     readonly Memo<string> _query;
     private protected readonly Dictionary<Node, ComboboxItem<T>> _items = new();
-    readonly List<ComboboxItem<T>> _list = new();   // in the order made; removed ones are marked and swept
+    readonly List<ComboboxItem<T>> _list = new();
     int _gone;
     internal int QueryVersion;
     TextFilter? _matcher;
     private protected Node _input, _trigger, _group, _listNode, _popup, _positioner, _label, _chips, _clear;
-    private protected bool _inside;   // the field is in the popup: the trigger is the combo box
+    private protected bool _inside;
     bool _building, _applied;
     string? _accepted;
 
@@ -61,89 +63,121 @@ public abstract class ComboboxBase<T>
         Effect(ApplyPending);
     }
 
-    // ------------------------------------------------------------------ options
-
-    /// <summary>Asked before the field's text changes, with why (typing, clearing, a choice filling it); <see cref="ChangeDetails.Cancel"/> keeps it.</summary>
+    /// <summary>Gets or initializes the handler asked before the field's text changes, with why (typing, clearing, a choice filling it).</summary>
+    /// <value>The handler, or <see langword="null"/> for none.</value>
+    /// <remarks><see cref="ChangeDetails.Cancel"/> keeps the text as it is.</remarks>
     public ChangeHandler<string>? OnInputChange { get; init; }
 
-    /// <summary>Asked before the list opens or closes, with why; <see cref="ChangeDetails.Cancel"/> keeps it as it is.</summary>
+    /// <summary>Gets or initializes the handler asked before the list opens or closes, with why.</summary>
+    /// <value>The handler, or <see langword="null"/> for none.</value>
+    /// <remarks><see cref="ChangeDetails.Cancel"/> keeps the list as it is.</remarks>
     public ChangeHandler<bool>? OnOpenChange { get; init; }
 
-    /// <summary>Told once the list has finished opening or closing, its transitions run.</summary>
+    /// <summary>Gets or initializes the handler told once the list has finished opening or closing, its transitions run.</summary>
+    /// <value>The handler, given whether the list opened, or <see langword="null"/> for none.</value>
     public Action<bool>? OnOpenChangeComplete { get; init; }
 
-    /// <summary>Told as the highlight moves: the option (null for none) and what moved it (null: typing, a filter or code).</summary>
+    /// <summary>Gets or initializes the handler told as the highlight moves.</summary>
+    /// <value>
+    /// The handler, given the option (<see langword="null"/> for none) and what moved it (<see langword="null"/> for
+    /// typing, a filter or code), or <see langword="null"/> for none.
+    /// </value>
     public Action<ComboboxItem<T>?, PointerKind?>? OnItemHighlighted { get; init; }
 
-    /// <summary>Whether it takes no input: no opening, no typing, nothing chosen.</summary>
+    /// <summary>Gets or initializes a function, read as a signal, that says whether the control takes no input: no opening, no typing, nothing chosen.</summary>
+    /// <value>A function returning <see langword="true"/> while it is disabled, or <see langword="null"/> if it never is.</value>
     public Func<bool>? Disabled { get; init; }
 
-    /// <summary>Whether its value is fixed: the list opens and can be browsed, but typing and choosing change nothing.</summary>
+    /// <summary>Gets or initializes a function, read as a signal, that says whether the value is fixed.</summary>
+    /// <value>A function returning <see langword="true"/> while the value is fixed, or <see langword="null"/> if it never is.</value>
+    /// <remarks>While read-only, the list opens and can be browsed, but typing and choosing change nothing.</remarks>
     public Func<bool>? ReadOnly { get; init; }
 
-    /// <summary>Whether a value is required, said to assistive technology and held as <see cref="NodeStates.Required"/>.</summary>
+    /// <summary>Gets or initializes a function, read as a signal, that says whether a value is required.</summary>
+    /// <value>A function returning <see langword="true"/> while a value is required, or <see langword="null"/> if it never is.</value>
+    /// <remarks>It is said to assistive technology and held as <see cref="NodeStates.Required"/>.</remarks>
     public Func<bool>? Required { get; init; }
 
-    /// <summary>
-    /// Whether typing narrows the list. On by default; off, every option shows, for a list the app narrows itself (an
-    /// async search building only the matches).
-    /// </summary>
+    /// <summary>Gets or initializes a value indicating whether typing narrows the list.</summary>
+    /// <value><see langword="true"/> if typing narrows the list; otherwise, <see langword="false"/>. The default is <see langword="true"/>.</value>
+    /// <remarks>Off, every option shows, for a list the app narrows itself (an async search building only the matches).</remarks>
     public bool Filters { get; init; } = true;
 
     /// <summary>
-    /// Whether an option shows for a query (trimmed, never empty), in place of matching the option's text with
-    /// <see cref="TextFilter.Contains"/>: to match fields of the value the text doesn't show.
+    /// Gets or initializes the function that says whether an option shows for a query, in place of matching the option's
+    /// text with <see cref="TextFilter.Contains"/>.
     /// </summary>
+    /// <value>
+    /// A function given the option's value and the query (trimmed, never empty), or <see langword="null"/> to match the
+    /// option's text.
+    /// </value>
+    /// <remarks>Use it to match fields of the value the text doesn't show.</remarks>
     public Func<T, string, bool>? Filter { get; init; }
 
-    /// <summary>The culture whose rules the default filter lower cases by; the current culture by default.</summary>
+    /// <summary>Gets or initializes the culture whose rules the default filter lower cases by.</summary>
+    /// <value>The culture, or <see langword="null"/> for the current culture.</value>
     public System.Globalization.CultureInfo? Culture { get; init; }
 
-    /// <summary>Whether typing highlights the first match, so Enter chooses it. Off by default.</summary>
+    /// <summary>Gets or initializes a value indicating whether typing highlights the first match, so Enter chooses it.</summary>
+    /// <value><see langword="true"/> if typing highlights the first match; otherwise, <see langword="false"/>. The default is <see langword="false"/>.</value>
     public bool AutoHighlight { get; init; }
 
-    /// <summary>Whether the pointer moving onto an option highlights it. On by default.</summary>
+    /// <summary>Gets or initializes a value indicating whether the pointer moving onto an option highlights it.</summary>
+    /// <value><see langword="true"/> if the pointer highlights options; otherwise, <see langword="false"/>. The default is <see langword="true"/>.</value>
     public bool HighlightOnHover { get; init; } = true;
 
     /// <summary>
-    /// Whether the arrow keys come round past the ends, through no highlight (focus in the field, as the user sees it)
-    /// to the other end. On by default; off, they stop at the ends.
+    /// Gets or initializes a value indicating whether the arrow keys come round past the ends, through no highlight (focus
+    /// in the field, as the user sees it) to the other end.
     /// </summary>
+    /// <value>
+    /// <see langword="true"/> if the arrow keys come round; otherwise, <see langword="false"/>, and they stop at the ends.
+    /// The default is <see langword="true"/>.
+    /// </value>
     public bool Loop { get; init; } = true;
 
-    /// <summary>Whether pressing the field opens the list. Typing and the arrow keys always do.</summary>
+    /// <summary>Gets or initializes a value indicating whether pressing the field opens the list.</summary>
+    /// <value><see langword="true"/> if pressing the field opens the list; otherwise, <see langword="false"/>. The default is <see langword="true"/>.</value>
+    /// <remarks>Typing and the arrow keys always open it.</remarks>
     public virtual bool OpenOnInputClick { get; init; } = true;
 
     /// <summary>
-    /// Whether the open list keeps the pointer from the rest of the window (its field and trigger still in reach), so a
-    /// press elsewhere only closes it. Off by default.
+    /// Gets or initializes a value indicating whether the open list keeps the pointer from the rest of the window (its
+    /// field and trigger still in reach), so a press elsewhere only closes it.
     /// </summary>
+    /// <value><see langword="true"/> if the open list holds the pointer; otherwise, <see langword="false"/>. The default is <see langword="false"/>.</value>
     public bool Modal { get; init; }
 
-    /// <summary>The text of a value: what the field shows once it is chosen, before its option is built. Its option's text by default.</summary>
+    /// <summary>Gets or initializes the function giving the text of a value: what the field shows once it is chosen, before its option is built.</summary>
+    /// <value>The function, or <see langword="null"/> to use its option's text.</value>
     public Func<T, string>? ItemLabel { get; init; }
 
-    // ------------------------------------------------------------------ state
-
-    /// <summary>The field's text. Read as a signal.</summary>
+    /// <summary>Gets the field's text.</summary>
+    /// <value>The text, read as a signal.</value>
     public string InputValue => _text.Value;
 
-    /// <summary>Whether the list is open. Read as a signal.</summary>
+    /// <summary>Gets a value indicating whether the list is open.</summary>
+    /// <value><see langword="true"/> if the list is open; otherwise, <see langword="false"/>. Read as a signal.</value>
     public bool Open => _store.Open;
 
-    /// <summary>Where the list is in its opening or closing transition. Read as a signal.</summary>
+    /// <summary>Gets where the list is in its opening or closing transition.</summary>
+    /// <value>The transition's status, read as a signal.</value>
     public TransitionStatus TransitionStatus => _store.Status;
 
-    /// <summary>Where the list was placed. Read as a signal.</summary>
+    /// <summary>Gets where the list was placed.</summary>
+    /// <value>The placement, read as a signal.</value>
     public AnchorPlacement Placement => _store.Placement;
 
-    /// <summary>Why it last opened or closed. Read as a signal.</summary>
+    /// <summary>Gets why the list last opened or closed.</summary>
+    /// <value>The reason, read as a signal.</value>
     public ChangeReason Reason => _store.Reason;
 
-    /// <summary>The option highlighted; default for none. Read as a signal.</summary>
+    /// <summary>Gets the option highlighted.</summary>
+    /// <value>The option's node, or <see langword="default"/> for none. Read as a signal.</value>
     public Node Highlighted => _nav.Highlighted;
 
-    /// <summary>How many options match what is typed. Read as a signal.</summary>
+    /// <summary>Gets how many options match what is typed.</summary>
+    /// <value>The number of options that show, read as a signal.</value>
     public int Matches
     {
         get
@@ -186,15 +220,14 @@ public abstract class ComboboxBase<T>
 
     private protected TextFilter Matcher => _matcher ??= new TextFilter(Culture);
 
-    // The anchor the list is placed against: the input group, else the field outside the popup, else the trigger.
     private protected Node Anchor => _group.IsAlive ? _group : !_inside && _input.IsAlive ? _input : _trigger;
 
-    // ------------------------------------------------------------------ parts
-
     /// <summary>
-    /// Make <paramref name="node"/> the label: its text names the field (or, with the field in the popup, the trigger)
-    /// and the list, and pressing it focuses the field.
+    /// Makes a node the label: its text names the field (or, with the field in the popup, the trigger) and the list, and
+    /// pressing it focuses the field.
     /// </summary>
+    /// <param name="node">The label.</param>
+    /// <returns>The node.</returns>
     public Node Label(Node node)
     {
         _label = Parts.Label(node, () => _inside || !_input.IsAlive ? _trigger : _input, static _ => { });
@@ -217,10 +250,15 @@ public abstract class ComboboxBase<T>
     }
 
     /// <summary>
-    /// Make <paramref name="node"/> the group holding the field and its buttons (trigger, clear, chips): the list is
-    /// placed against it, and a press on it that isn't on one of its buttons focuses the field (and opens the list, as
-    /// pressing the field does).
+    /// Makes a node the group holding the field and its buttons (trigger, clear, chips), which the list is placed
+    /// against.
     /// </summary>
+    /// <param name="node">The group.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// A press on the group that isn't on one of its buttons focuses the field (and opens the list, as pressing the field
+    /// does).
+    /// </remarks>
     public Node InputGroup(Node node)
     {
         _group = node;
@@ -229,11 +267,15 @@ public abstract class ComboboxBase<T>
     }
 
     /// <summary>
-    /// Make <paramref name="field"/>, a text field made without a value of its own (<c>TextField()</c>), the input: a
-    /// combo box to assistive technology. It shows the text from now on, and typing in it narrows the list and opens it.
-    /// Up and Down open the list or move the highlight, Enter chooses the highlighted option, and Escape closes the list
-    /// (closed, it clears the text). Built in the popup, it takes focus as the list opens.
+    /// Makes a text field the input: a combo box to assistive technology. It shows the text from now on, and typing in it
+    /// narrows the list and opens it.
     /// </summary>
+    /// <param name="field">A text field made without a value of its own (<c>TextField()</c>).</param>
+    /// <returns>The field.</returns>
+    /// <remarks>
+    /// Up and Down open the list or move the highlight, Enter chooses the highlighted option, and Escape closes the list
+    /// (closed, it clears the text). Built in the popup, the field takes focus as the list opens.
+    /// </remarks>
     public Node Input(Node field)
     {
         _input = field;
@@ -276,11 +318,13 @@ public abstract class ComboboxBase<T>
         return field;
     }
 
-    /// <summary>
-    /// Make <paramref name="node"/> a button that opens and closes the list as it is pressed; Down and Up open it too.
+    /// <summary>Makes a node a button that opens and closes the list as it is pressed; Down and Up open it too.</summary>
+    /// <param name="node">The button.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
     /// Beside a field outside the list it is no Tab stop and leaves focus in the field. With the field in the popup it is
     /// the combo box: a Tab stop whose press opens the list and moves focus to the field there.
-    /// </summary>
+    /// </remarks>
     public Node Trigger(Node node)
     {
         _trigger = node;
@@ -293,7 +337,6 @@ public abstract class ComboboxBase<T>
         }
         else
         {
-            // No field yet: it comes in the popup as it opens, so the trigger is the combo box and the popup takes focus.
             _store.TakesFocus = true;
             node.Role(Role.ComboBox).HasPopup(AccessPopup.ListBox).Expanded(() => _store.Open);
             if (_label.IsAlive)
@@ -309,13 +352,17 @@ public abstract class ComboboxBase<T>
     static void Outside(Node trigger) =>
         trigger.Role(Role.Button).TabStop(false).Focusable(false).KeepsFocus().AccessibilityHidden();
 
-    /// <summary>Make <paramref name="node"/> an icon beside the field, an arrow say: hidden from assistive technology.</summary>
+    /// <summary>Makes a node an icon beside the field, an arrow say, hidden from assistive technology.</summary>
+    /// <param name="node">The icon.</param>
+    /// <returns>The node.</returns>
     public Node Icon(Node node) => node.AccessibilityHidden().State(NodeStates.Open, () => _store.Open);
 
     /// <summary>
-    /// Make <paramref name="node"/> a button that clears the text (and what is chosen), shown while there is something to
-    /// clear. It is no Tab stop and leaves focus in the field.
+    /// Makes a node a button that clears the text (and what is chosen), shown while there is something to clear.
     /// </summary>
+    /// <param name="node">The button.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>It is no Tab stop and leaves focus in the field.</remarks>
     public Node Clear(Node node)
     {
         _clear = node;
@@ -330,9 +377,13 @@ public abstract class ComboboxBase<T>
     }
 
     /// <summary>
-    /// Where the list lives in the tree: a node taking no space that holds what <paramref name="build"/> makes while the
-    /// list shows (or once and kept, with <paramref name="keepMounted"/>). Place it just after the field or its group.
+    /// Makes where the list lives in the tree: a node taking no space that holds what <paramref name="build"/> makes while
+    /// the list shows.
     /// </summary>
+    /// <param name="build">The function that builds the list's positioner and what it holds.</param>
+    /// <param name="keepMounted">Whether what it builds is built once and kept, hidden while the list is closed.</param>
+    /// <returns>The portal's node.</returns>
+    /// <remarks>Place it just after the field or its group.</remarks>
     public Node Portal(Func<Node> build, bool keepMounted = false)
     {
         var host = _store.Portal(() =>
@@ -345,7 +396,13 @@ public abstract class ComboboxBase<T>
         return host;
     }
 
-    /// <summary>Make <paramref name="node"/> the box the list is placed by: below its anchor, flipping above to stay in the window (or as <paramref name="options"/> say).</summary>
+    /// <summary>
+    /// Makes a node the box the list is placed by: below its anchor, flipping above to stay in the window (or as
+    /// <paramref name="options"/> say).
+    /// </summary>
+    /// <param name="node">The positioner.</param>
+    /// <param name="options">Where it goes against its anchor, or <see langword="null"/> for below it.</param>
+    /// <returns>The node.</returns>
     public Node Positioner(Node node, PositionerOptions? options = null)
     {
         _positioner = node;
@@ -353,9 +410,12 @@ public abstract class ComboboxBase<T>
     }
 
     /// <summary>
-    /// Make <paramref name="node"/> the list's surface, holding <see cref="NodeStates.Open"/>, Starting and Ending. A press
-    /// on it leaves focus in the field. Without a <see cref="List"/> part it is the list box itself, and scrolls.
+    /// Makes a node the list's surface, holding <see cref="NodeStates.Open"/>, <see cref="NodeStates.Starting"/> and
+    /// <see cref="NodeStates.Ending"/>.
     /// </summary>
+    /// <param name="node">The surface.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>A press on it leaves focus in the field. Without a <see cref="List"/> part it is the list box itself, and scrolls.</remarks>
     public Node Popup(Node node)
     {
         _popup = node;
@@ -375,9 +435,12 @@ public abstract class ComboboxBase<T>
     }
 
     /// <summary>
-    /// Make <paramref name="node"/> the list box holding the options, the part that scrolls: a list box to assistive
-    /// technology, named by the label. A press on it leaves focus in the field.
+    /// Makes a node the list box holding the options, the part that scrolls: a list box to assistive technology, named by
+    /// the label.
     /// </summary>
+    /// <param name="node">The list box.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>A press on it leaves focus in the field.</remarks>
     public Node List(Node node)
     {
         ApplyOptions();
@@ -414,23 +477,32 @@ public abstract class ComboboxBase<T>
 
     private protected virtual void TriggerMade(Node trigger) { }
 
-    /// <summary>Make <paramref name="node"/> an arrow pointing at the anchor.</summary>
+    /// <summary>Makes a node an arrow pointing at the anchor.</summary>
+    /// <param name="node">The arrow.</param>
+    /// <returns>The node.</returns>
     public Node Arrow(Node node) => _store.Arrow(node);
 
-    /// <summary>Make <paramref name="node"/> a backdrop under the list, over the window.</summary>
+    /// <summary>Makes a node a backdrop under the list, over the window.</summary>
+    /// <param name="node">The backdrop.</param>
+    /// <returns>The node.</returns>
     public Node Backdrop(Node node) => _store.Backdrop(node);
 
-    /// <summary>
-    /// An option holding <paramref name="value"/>: give its <see cref="ComboboxItem{T}.Root"/> a node. It shows while its
-    /// text (or <paramref name="label"/>, when given) matches what is typed. A disabled option can be highlighted, and
-    /// chooses nothing.
-    /// </summary>
+    /// <summary>Makes an option holding a value; give its <see cref="ComboboxItem{T}.Root"/> a node.</summary>
+    /// <param name="value">The value the option holds.</param>
+    /// <param name="disabled">A function, read as a signal, that says whether the option is disabled, or <see langword="null"/> if it never is.</param>
+    /// <param name="label">The text matched against what is typed, or <see langword="null"/> for the option's own text.</param>
+    /// <returns>The option.</returns>
+    /// <remarks>
+    /// The option shows while its text (or <paramref name="label"/>, when given) matches what is typed. A disabled option
+    /// can be highlighted, and chooses nothing.
+    /// </remarks>
     public ComboboxItem<T> Item(T value, Func<bool>? disabled = null, string? label = null) => new(this, value, disabled, label);
 
-    /// <summary>
-    /// Make <paramref name="node"/> a group of options, named by <paramref name="label"/> when given. It hides while none
-    /// of its options match.
-    /// </summary>
+    /// <summary>Makes a node a group of options, named by <paramref name="label"/> when given.</summary>
+    /// <param name="node">The group, holding its options.</param>
+    /// <param name="label">The group's heading, or <see langword="default"/> for none.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>The group hides while none of its options match.</remarks>
     public Node Group(Node node, Node label = default)
     {
         node.Role(Role.Group).Hidden(() => !AnyShownIn(node));
@@ -442,35 +514,38 @@ public abstract class ComboboxBase<T>
         return node;
     }
 
-    /// <summary>Make <paramref name="node"/> a group's heading: it names the group, and isn't read again on its own.</summary>
+    /// <summary>Makes a node a group's heading: it names the group, and isn't read again on its own.</summary>
+    /// <param name="node">The heading.</param>
+    /// <returns>The node.</returns>
     public Node GroupLabel(Node node) => node.AccessibilityHidden();
 
-    /// <summary>Make <paramref name="node"/> a line between options.</summary>
+    /// <summary>Makes a node a line between options.</summary>
+    /// <param name="node">The line.</param>
+    /// <returns>The node.</returns>
     public Node Separator(Node node) => node.Role(Role.Separator).AccessOrientation(Iodine.CSUI.Orientation.Horizontal);
 
     /// <summary>
-    /// Make <paramref name="node"/> what shows while no option matches what is typed ("No results"): a status that a
-    /// screen reader reads as it appears. Hidden otherwise.
+    /// Makes a node what shows while no option matches what is typed ("No results"): a status that a screen reader reads
+    /// as it appears.
     /// </summary>
+    /// <param name="node">The node, hidden while some option matches.</param>
+    /// <returns>The node.</returns>
     public Node Empty(Node node) => node.Role(Role.Status).Live().Hidden(AnyShown);
 
-    /// <summary>
-    /// Make <paramref name="node"/> a status a screen reader reads as its text changes: bind its text to
-    /// <see cref="Matches"/> ("3 results") or to a loading state.
-    /// </summary>
+    /// <summary>Makes a node a status a screen reader reads as its text changes.</summary>
+    /// <param name="node">The status, its text bound to <see cref="Matches"/> ("3 results") or to a loading state.</param>
+    /// <returns>The node.</returns>
     public Node Status(Node node) => node.Role(Role.Status).Live();
 
-    /// <summary>Open the list from code.</summary>
+    /// <summary>Opens the list from code.</summary>
     public void Show()
     {
         var d = new ChangeDetails(ChangeReason.ImperativeAction, trigger: Anchor);
         _store.Request(true, ref d);
     }
 
-    /// <summary>Close the list from code.</summary>
+    /// <summary>Closes the list from code.</summary>
     public void Hide() => _store.Hide();
-
-    // ------------------------------------------------------------------ options of the list
 
     void ApplyOptions()
     {
@@ -518,7 +593,6 @@ public abstract class ComboboxBase<T>
         {
             _items.Remove(item.Node);
         }
-        // Marked rather than taken out at once, so removing every option costs a sweep, not a search each.
         if (++_gone > 16 && _gone * 2 > _list.Count)
         {
             _list.RemoveAll(static i => i.Gone);
@@ -537,12 +611,8 @@ public abstract class ComboboxBase<T>
 
     internal virtual bool IsSelected(T value) => false;
 
-    // An option was clicked, or Enter pressed on the highlighted one.
     internal abstract void Activate(ComboboxItem<T> item, in ClickEvent click);
 
-    // ------------------------------------------------------------------ filtering
-
-    // What filters the options: the trimmed text (or the text kept while closing), empty when it shows them all.
     string Query()
     {
         QueryVersion++;
@@ -563,12 +633,10 @@ public abstract class ComboboxBase<T>
 
     private protected virtual bool FiltersNow => Filters;
 
-    // For a family's own effects: the query and the options, read as signals.
     private protected string QueryNow => _query.Value;
 
     private protected int ItemsNow => _itemsVersion.Value;
 
-    // The text only mirrors what is chosen: show every option.
     private protected virtual bool Bypassed(string raw) => false;
 
     /// <summary>Whether the option matches what is typed. Read as a signal.</summary>
@@ -620,12 +688,8 @@ public abstract class ComboboxBase<T>
         return false;
     }
 
-    // ------------------------------------------------------------------ the field's text
-
-    // What the field shows: the text, or (an autocomplete) the option the keyboard highlighted, completing it.
     private protected virtual string Displayed() => _text.Value;
 
-    // Asked before an edit the user makes: refused while read-only, or when OnInputChange cancels it.
     bool Ask(ReadOnlySpan<char> text, int start, int end, ReadOnlySpan<char> insert, EditSource source)
     {
         if (IsReadOnly || IsDisabled)
@@ -658,7 +722,6 @@ public abstract class ComboboxBase<T>
         Typed(accepted is not null && text.SequenceEqual(accepted) ? accepted : text.ToString());
     }
 
-    // The user changed the text: it narrows the list, opening it, and the highlight starts again.
     private protected virtual void Typed(string text)
     {
         _frozen.Value = null;
@@ -684,7 +747,7 @@ public abstract class ComboboxBase<T>
 
         if (!blank)
         {
-            _typed.Value = true;   // after opening, which starts it again
+            _typed.Value = true;
         }
 
         if (!_store.IsOpenNow)
@@ -729,7 +792,6 @@ public abstract class ComboboxBase<T>
 
     private protected virtual bool HasSomethingToClear() => _text.Value.Length > 0;
 
-    // The clear button: the text and what is chosen, the highlight, and focus back in the field.
     void ClearPressed(ClickEvent click)
     {
         if (IsDisabled || IsReadOnly)
@@ -752,9 +814,6 @@ public abstract class ComboboxBase<T>
 
     private protected virtual void ClearChoice(ChangeReason reason, PointerKind? by) { }
 
-    // ------------------------------------------------------------------ keys
-
-    // The keys the field leaves to its handlers: Up and Down always, and those its chips take.
     bool Passes(in KeyDownEvent key, int anchor, int caret, int length) =>
         (key.Key is Key.Up or Key.Down && key.Modifiers == Modifiers.None) || ChipPasses(in key, anchor, caret, length);
 
@@ -805,7 +864,6 @@ public abstract class ComboboxBase<T>
                 var highlighted = _nav.Highlighted;
                 if (!highlighted.IsAlive || !_items.TryGetValue(highlighted, out _))
                 {
-                    // Nothing highlighted: the list closes and Enter goes on, to the form say.
                     CloseList(ChangeReason.None, PointerKind.Keyboard);
                     return false;
                 }
@@ -817,7 +875,6 @@ public abstract class ComboboxBase<T>
                 highlighted.Click();
                 return true;
             case Key.Escape:
-                // Open, the popup closes it; closed, Escape clears the text (and what is chosen).
                 if (_store.Mounted)
                 {
                     return false;
@@ -841,8 +898,6 @@ public abstract class ComboboxBase<T>
 
         return SetText("", ChangeReason.EscapeKey, PointerKind.Keyboard);
     }
-
-    // ------------------------------------------------------------------ the pointer
 
     void InputDown(MouseDownEvent d)
     {
@@ -869,7 +924,6 @@ public abstract class ComboboxBase<T>
 
     void TriggerClick(ClickEvent click)
     {
-        // A press opens it as the button goes down; Enter and Space on a trigger that is the combo box click it.
         if (click.Pointer == PointerKind.Keyboard && !IsDisabled)
         {
             Toggle(PointerKind.Keyboard, click.Modifiers);
@@ -914,8 +968,6 @@ public abstract class ComboboxBase<T>
         return true;
     }
 
-    // A press anywhere in the window, as the portal hears it: one on the group's padding focuses the field, as pressing
-    // the field does.
     void Pointer(WindowPointerEvent e)
     {
         if (e.Phase != PointerPhase.Down || e.Button != MouseButton.Left || !_group.IsAlive || !_group.Contains(e.Target))
@@ -943,7 +995,6 @@ public abstract class ComboboxBase<T>
         (_input.IsAlive && _input.Contains(target)) || (_trigger.IsAlive && _trigger.Contains(target))
         || (_clear.IsAlive && _clear.Contains(target)) || (_chips.IsAlive && _chips.Contains(target) && target != _chips);
 
-    // Focus moved in the window: leaving the field and the list (to a chip, or anything outside) closes it.
     void FocusMoved(Node to)
     {
         if (!to.IsAlive || !_store.IsOpenNow || _inside)
@@ -960,8 +1011,6 @@ public abstract class ComboboxBase<T>
 
         CloseList(ChangeReason.FocusOut, null);
     }
-
-    // ------------------------------------------------------------------ opening and closing
 
     private protected bool OpenList(ChangeReason reason, PointerKind? by, Modifiers m = Modifiers.None)
     {
@@ -1001,7 +1050,6 @@ public abstract class ComboboxBase<T>
         }
     }
 
-    // Once closed, its transitions run: the highlight goes, the kept query too, and the text is put right.
     void Settled(bool opened)
     {
         if (opened)
@@ -1027,7 +1075,6 @@ public abstract class ComboboxBase<T>
 
     private protected void Pend(int kind) => _pending.Value = kind;
 
-    // An opening highlight, once the options it is about are built.
     void ApplyPending()
     {
         int kind = _pending.Value;
@@ -1063,7 +1110,6 @@ public abstract class ComboboxBase<T>
         }
     }
 
-    // The chosen option that shows, first in tree order; default for none.
     private protected virtual Node ChosenNode() => default;
 
     void HighlightMoved(Node node, PointerKind? by)
@@ -1095,13 +1141,7 @@ public abstract class ComboboxBase<T>
 
 /// <summary>
 /// A text field with a list of options it narrows as the user types, remembering the option chosen: a country among two
-/// hundred, a person to assign. The field shows the chosen option's text; typing narrows the list (the text is a query
-/// until something is chosen, and goes back to the chosen option's text once the list closes), Enter or a press
-/// chooses, and emptying the field chooses nothing. Escape on the closed field clears it.
-/// <para>Several values are chosen with the constructor taking an <see cref="ImmutableArray{T}"/>: choosing an option
-/// turns it on or off and the list stays open; the field clears once the list closes. Show what is chosen as
-/// <see cref="Chip"/>s in <see cref="Chips"/>: Backspace in the empty field takes the last off, Left at the start of the
-/// field moves to the chips.</para>
+/// hundred, a person to assign.
 /// <code>
 /// var fruit = new Combobox&lt;string?&gt;(null);
 /// Div().Children(
@@ -1112,6 +1152,16 @@ public abstract class ComboboxBase<T>
 /// Node Option(string name) =&gt; fruit.Item(name).Root(Div().Child(Text(name)));
 /// </code>
 /// </summary>
+/// <remarks>
+/// <para>The field shows the chosen option's text; typing narrows the list (the text is a query until something is
+/// chosen, and goes back to the chosen option's text once the list closes), Enter or a press chooses, and emptying the
+/// field chooses nothing. Escape on the closed field clears it.</para>
+/// <para>Several values are chosen with the constructor taking an <see cref="ImmutableArray{T}"/>: choosing an option
+/// turns it on or off and the list stays open; the field clears once the list closes. Show what is chosen as
+/// <see cref="Chip"/>s in <see cref="Chips"/>: Backspace in the empty field takes the last off, Left at the start of the
+/// field moves to the chips.</para>
+/// </remarks>
+/// <typeparam name="T">The type of the options' values.</typeparam>
 public sealed class Combobox<T> : ComboboxBase<T>
 {
     readonly Signal<T>? _one;
@@ -1121,13 +1171,18 @@ public sealed class Combobox<T> : ComboboxBase<T>
     readonly List<Node> _chipOrder = new();
     readonly bool _rtl;
 
-    /// <summary>A combo box of one value that keeps its own, starting at <paramref name="value"/> (none, for null).</summary>
+    /// <summary>Initializes a new instance of the <see cref="Combobox{T}"/> class.</summary>
+    /// <param name="value">The value it starts with, or <see langword="null"/> for none chosen.</param>
+    /// <remarks>The combo box chooses one value and keeps it itself.</remarks>
     public Combobox(T value = default!) : this(Signal(value)) { }
 
-    /// <summary>A combo box of one value, <paramref name="value"/>: it reads and sets that signal. Null is none chosen.</summary>
+    /// <summary>Initializes a new instance of the <see cref="Combobox{T}"/> class.</summary>
+    /// <param name="value">The signal holding the one value, which the combo box reads and sets; <see langword="null"/> is none chosen.</param>
     public Combobox(Signal<T> value) : this(value, null) { }
 
-    /// <summary>A combo box of several values, <paramref name="values"/>, in the order they were chosen.</summary>
+    /// <summary>Initializes a new instance of the <see cref="Combobox{T}"/> class.</summary>
+    /// <param name="values">The signal holding the values, in the order they were chosen, which the combo box reads and sets.</param>
+    /// <remarks>The combo box chooses several values.</remarks>
     public Combobox(Signal<ImmutableArray<T>> values) : this(null, values) { }
 
     Combobox(Signal<T>? one, Signal<ImmutableArray<T>>? many) : base(Signal(""))
@@ -1166,19 +1221,27 @@ public sealed class Combobox<T> : ComboboxBase<T>
         return ImmutableArray.Create(keys);
     }
 
-    /// <summary>Asked before an option chosen becomes the value; <see cref="ChangeDetails.Cancel"/> refuses it.</summary>
+    /// <summary>Gets or initializes the handler asked before an option chosen becomes the value.</summary>
+    /// <value>The handler, or <see langword="null"/> for none.</value>
+    /// <remarks><see cref="ChangeDetails.Cancel"/> refuses the choice.</remarks>
     public ChangeHandler<T>? OnChange { get; init; }
 
-    /// <summary>For several values: asked with the values a choice would leave.</summary>
+    /// <summary>Gets or initializes the handler asked, for several values, with the values a choice would leave.</summary>
+    /// <value>The handler, or <see langword="null"/> for none.</value>
+    /// <remarks><see cref="ChangeDetails.Cancel"/> refuses the change.</remarks>
     public ChangeHandler<ImmutableArray<T>>? OnValuesChange { get; init; }
 
-    /// <summary>The value chosen (one value). Read as a signal.</summary>
+    /// <summary>Gets the value chosen, for a combo box of one value.</summary>
+    /// <value>The value, or <see langword="null"/> for none chosen. Read as a signal.</value>
+    /// <exception cref="InvalidOperationException">The combo box holds several values: read <see cref="Values"/>.</exception>
     public T Value => _one is { } one ? one.Value : throw new InvalidOperationException("Iodine: This combo box holds several values: read Values.");
 
-    /// <summary>The values chosen, in the order chosen. Read as a signal.</summary>
+    /// <summary>Gets the values chosen, in the order chosen.</summary>
+    /// <value>The values, read as a signal; for a combo box of one value, the value chosen or none.</value>
     public ImmutableArray<T> Values => _many is { } many ? many.Value : _one is { } one && one.Value is { } v ? [v] : [];
 
-    /// <summary>Whether it chooses several values.</summary>
+    /// <summary>Gets a value indicating whether the combo box chooses several values.</summary>
+    /// <value><see langword="true"/> if it chooses several values; otherwise, <see langword="false"/>.</value>
     public bool Multiple => _many is not null;
 
     bool HasValue
@@ -1192,7 +1255,7 @@ public sealed class Combobox<T> : ComboboxBase<T>
 
             if (one.Value is null)
             {
-                return false;   // a branch on the box, which the JIT removes
+                return false;
             }
 
             return true;
@@ -1210,13 +1273,14 @@ public sealed class Combobox<T> : ComboboxBase<T>
         }
     }
 
-    // ------------------------------------------------------------------ parts of its own
-
     /// <summary>
-    /// Make <paramref name="into"/> show what is chosen (several, joined by commas), or <paramref name="placeholder"/>
-    /// while nothing is: for a trigger that is the combo box, with the field in the popup. It holds
-    /// <see cref="NodeStates.Filled"/> while something is chosen.
+    /// Makes a node show what is chosen (several, joined by commas), for a trigger that is the combo box, with the field
+    /// in the popup.
     /// </summary>
+    /// <param name="into">The node the text goes into.</param>
+    /// <param name="placeholder">The text shown while nothing is chosen, or <see langword="null"/> for none.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>It holds <see cref="NodeStates.Filled"/> while something is chosen.</remarks>
     public Node ValueText(Node into, string? placeholder = null)
     {
         into.State(NodeStates.Filled, () => HasValue);
@@ -1231,7 +1295,6 @@ public sealed class Combobox<T> : ComboboxBase<T>
 
     bool _valueText;
 
-    // A trigger that is the combo box says what is chosen as its value.
     private protected override void TriggerMade(Node trigger)
     {
         if (_valueText)
@@ -1269,21 +1332,24 @@ public sealed class Combobox<T> : ComboboxBase<T>
         return string.Join(", ", parts);
     }
 
-    /// <summary>
-    /// Make <paramref name="node"/> the row of chips showing the values chosen (several values): a toolbar while it holds
-    /// any. Build a <see cref="Chip"/> in it for each value, with <c>For(() =&gt; combo.Values, …)</c>.
-    /// </summary>
+    /// <summary>Makes a node the row of chips showing the values chosen (several values): a toolbar while it holds any.</summary>
+    /// <param name="node">The row.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>Build a <see cref="Chip"/> in it for each value, with <c>For(() =&gt; combo.Values, …)</c>.</remarks>
     public Node Chips(Node node)
     {
         _chips = node;
         return node.Role(Role.Toolbar);
     }
 
-    /// <summary>
-    /// Make <paramref name="node"/> the chip of <paramref name="value"/>: no Tab stop, reached from the field with Left (at
-    /// its start) and moved between with Left and Right; Backspace or Delete takes its value off and focuses the chip
-    /// before it (or the field).
-    /// </summary>
+    /// <summary>Makes a node the chip of a value chosen.</summary>
+    /// <param name="node">The chip.</param>
+    /// <param name="value">The value it shows.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// A chip is no Tab stop: it is reached from the field with Left (at its start) and moved between with Left and Right.
+    /// Backspace or Delete takes its value off and focuses the chip before it (or the field).
+    /// </remarks>
     public Node Chip(Node node, T value)
     {
         _chipOrder.Add(node);
@@ -1297,7 +1363,11 @@ public sealed class Combobox<T> : ComboboxBase<T>
         return node;
     }
 
-    /// <summary>Make <paramref name="node"/> the button taking <paramref name="value"/>'s chip off. No Tab stop; it focuses the field.</summary>
+    /// <summary>Makes a node the button taking a value's chip off.</summary>
+    /// <param name="node">The button.</param>
+    /// <param name="value">The value it takes off.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>It is no Tab stop; pressing it focuses the field.</remarks>
     public Node ChipRemove(Node node, T value)
     {
         node.Role(Role.Button).Focusable(false).KeepsFocus().OnClick(click =>
@@ -1320,8 +1390,6 @@ public sealed class Combobox<T> : ComboboxBase<T>
 
         return node;
     }
-
-    // ------------------------------------------------------------------ choosing
 
     private protected override void ListMade(Node node)
     {
@@ -1374,7 +1442,6 @@ public sealed class Combobox<T> : ComboboxBase<T>
 
             many.Value = next;
             bool filtering = _text.Peek().AsSpan().Trim().Length > 0;
-            // Filtering in the popup's own field: the query clears, the list stays. Outside it: the list closes.
             if (filtering && _inside)
             {
                 SetText("", ChangeReason.InputClear, click.Pointer);
@@ -1391,7 +1458,6 @@ public sealed class Combobox<T> : ComboboxBase<T>
         {
             return;
         }
-        // The list keeps the options it shows while it closes, though the text changes to the chosen one's.
         if (_typed.Peek())
         {
             _frozen.Value = _text.Peek();
@@ -1420,7 +1486,6 @@ public sealed class Combobox<T> : ComboboxBase<T>
         return b.ToImmutable();
     }
 
-    // A value taken off: by its chip's button, Backspace on the empty field, or a key on the chip.
     void Remove(T value, ChangeReason reason, PointerKind? by)
     {
         if (_many is not { } many)
@@ -1489,10 +1554,6 @@ public sealed class Combobox<T> : ComboboxBase<T>
         return true;
     }
 
-    // ------------------------------------------------------------------ the text and the choice
-
-    // The chosen value changed from outside the field (a choice, or the app): the field shows its text.
-    // Not before there is a field: the options it is made with (ItemLabel) are set after it is constructed.
     void SyncText()
     {
         var v = _one!.Value;
@@ -1511,7 +1572,6 @@ public sealed class Combobox<T> : ComboboxBase<T>
         }
     }
 
-    // The field starts with the chosen value's text.
     private protected override void InputMade()
     {
         if (_one is not { } one || _inside)
@@ -1529,7 +1589,6 @@ public sealed class Combobox<T> : ComboboxBase<T>
     private protected override void Typed(string text)
     {
         base.Typed(text);
-        // One value, the field outside the list: emptying it chooses nothing.
         if (_one is not null && !_inside && text.Length == 0 && HasValueNow)
         {
             ClearChoice(ChangeReason.InputClear, PointerKind.Keyboard);
@@ -1554,7 +1613,6 @@ public sealed class Combobox<T> : ComboboxBase<T>
         return Matcher.Contains(label, q) && Matcher.Contains(q, label);
     }
 
-    // Closed: one value shows its text again (what was typed is dropped); several, the query clears.
     private protected override void Closed()
     {
         if (_many is not null || _inside)
@@ -1588,8 +1646,6 @@ public sealed class Combobox<T> : ComboboxBase<T>
 
         return default;
     }
-
-    // ------------------------------------------------------------------ chips
 
     private protected override bool ChipPasses(in KeyDownEvent key, int anchor, int caret, int length)
     {
@@ -1690,6 +1746,7 @@ public sealed class Combobox<T> : ComboboxBase<T>
 }
 
 /// <summary>An option of a <see cref="Combobox{T}"/> or an <see cref="Autocomplete{T}"/>, holding a value.</summary>
+/// <typeparam name="T">The type of the value it holds.</typeparam>
 public sealed class ComboboxItem<T>
 {
     readonly ComboboxBase<T> _owner;
@@ -1698,7 +1755,7 @@ public sealed class ComboboxItem<T>
     Func<bool>? _off;
     internal readonly Func<bool>? Disabled;
     internal readonly string? Label;
-    internal int At = -1;          // the query it was last matched against
+    internal int At = -1;
     internal bool Shown = true, Gone;
 
     internal ComboboxItem(ComboboxBase<T> owner, T value, Func<bool>? disabled, string? label)
@@ -1709,35 +1766,50 @@ public sealed class ComboboxItem<T>
         Label = label;
     }
 
-    /// <summary>The value it holds.</summary>
+    /// <summary>Gets the value the option holds.</summary>
+    /// <value>The value.</value>
     public T Value { get; }
 
-    /// <summary>Its node, once given to <see cref="Root"/>.</summary>
+    /// <summary>Gets the option's node, once given to <see cref="Root"/>.</summary>
+    /// <value>The node, or <see langword="default"/> before <see cref="Root"/> is called.</value>
     public Node Node { get; internal set; }
 
-    /// <summary>
-    /// Make <paramref name="node"/> the option: an option to assistive technology, shown while it matches what is typed,
-    /// holding <see cref="NodeStates.Highlighted"/> while highlighted and (a combo box's) <see cref="NodeStates.Selected"/>
-    /// while chosen. A press on it leaves focus in the field.
-    /// </summary>
+    /// <summary>Makes a node the option: an option to assistive technology, shown while it matches what is typed.</summary>
+    /// <param name="node">The option's node.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// The node holds <see cref="NodeStates.Highlighted"/> while highlighted and (a combo box's)
+    /// <see cref="NodeStates.Selected"/> while chosen. A press on it leaves focus in the field.
+    /// </remarks>
     public Node Root(Node node) => _owner.AddItem(this, node);
 
-    /// <summary>
-    /// Make <paramref name="into"/> hold a mark built by <paramref name="build"/> while the option is chosen, with Starting
-    /// as it comes and Ending as it goes; hidden from assistive technology, which hears the option's state.
-    /// </summary>
+    /// <summary>Makes a node hold a mark while the option is chosen.</summary>
+    /// <param name="into">The node the mark goes into, hidden from assistive technology, which hears the option's state.</param>
+    /// <param name="build">The function that builds the mark.</param>
+    /// <param name="keepMounted">Whether the mark is built once and kept, only its states changing.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// The mark holds <see cref="NodeStates.Starting"/> as it comes and <see cref="NodeStates.Ending"/> as it goes, until
+    /// its transitions finish.
+    /// </remarks>
     public Node Indicator(Node into, Func<Node> build, bool keepMounted = false) =>
         Parts.Indicator(into.AccessibilityHidden(), IsSelected, build, keepMounted, Checked, null);
 
     NodeStates Checked() => IsSelected() ? NodeStates.Checked : 0;
 
-    /// <summary>Whether it is chosen (always false in an autocomplete). Read as a signal.</summary>
+    /// <summary>Gets a value indicating whether the option is chosen.</summary>
+    /// <value>
+    /// <see langword="true"/> if it is chosen; otherwise, <see langword="false"/>, as always in an autocomplete. Read as a
+    /// signal.
+    /// </value>
     public bool Selected => _owner.IsSelected(Value);
 
-    /// <summary>Whether it is highlighted. Read as a signal.</summary>
+    /// <summary>Gets a value indicating whether the option is highlighted.</summary>
+    /// <value><see langword="true"/> if it is highlighted; otherwise, <see langword="false"/>. Read as a signal.</value>
     public bool Highlighted => _owner.Highlighted == Node && Node.IsAlive;
 
-    /// <summary>Whether it matches what is typed. Read as a signal.</summary>
+    /// <summary>Gets a value indicating whether the option matches what is typed.</summary>
+    /// <value><see langword="true"/> if it matches; otherwise, <see langword="false"/>. Read as a signal.</value>
     public bool Matches => _owner.Shows(this);
 
     internal bool IsSelected() => _owner.IsSelected(Value);
@@ -1748,7 +1820,6 @@ public sealed class ComboboxItem<T>
 
     internal void Removed() => _owner.RemoveItem(this);
 
-    // Disabled by its own option or the combo box's.
     internal Func<bool> Off => _off ??= () => _owner.IsDisabledNow(this);
 
     internal string LabelNow
@@ -1770,6 +1841,5 @@ public sealed class ComboboxItem<T>
         }
     }
 
-    // The text is checked next time it is read: it may have changed while closed.
     internal void Forget() => _stale = true;
 }

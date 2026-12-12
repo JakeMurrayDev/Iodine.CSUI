@@ -7,68 +7,115 @@ using Iodine.CSUI.Rendering;
 namespace Iodine.CSUI.Testing;
 
 /// <summary>
-/// A host for tests: lays out and paints every frame on the CPU and skips the GPU, and keeps what the window asked
-/// of it (the cursor, whether text input is on, frames requested) and a clipboard of its own.
+/// A host for tests: lays out and paints every frame on the CPU and skips the GPU. It keeps what the window asked of
+/// it (the cursor, whether text input is on, frames requested) and a clipboard of its own.
 /// </summary>
+/// <param name="text">The text system that shapes the window's text.</param>
+/// <param name="size">The window's size, in logical pixels.</param>
+/// <param name="scale">The number of device pixels to a logical pixel.</param>
 public sealed class TestHost(TextSystem text, Size size, float scale) : IRenderHost, IWindowHost, IClipboard
 {
+    /// <inheritdoc />
     public Size LogicalSize => size;
+
+    /// <inheritdoc />
     public float ScaleFactor => scale;
+
+    /// <inheritdoc />
     public TextSystem Text => text;
+
+    /// <inheritdoc />
+    /// <remarks>Nothing is drawn: the frame was laid out and painted into the scene on the CPU.</remarks>
     public GpuFrameStats Present(Scene scene) => default;
 
-    /// <summary>The pointer's shape the window last asked for.</summary>
+    /// <summary>Gets the pointer's shape the window last asked for.</summary>
+    /// <value>The cursor. The default is <see cref="CursorStyle.Auto"/>.</value>
     public CursorStyle Cursor { get; private set; } = CursorStyle.Auto;
-    /// <summary>Whether typed text and an input method are on: a field or a text handler has focus.</summary>
+
+    /// <summary>Gets a value indicating whether typed text and an input method are on: a field or a text handler has focus.</summary>
+    /// <value><see langword="true"/> if text input is on; otherwise, <see langword="false"/>.</value>
     public bool TextInput { get; private set; }
-    /// <summary>How many times the window asked for another frame (animation, a caret, a drag preview).</summary>
+
+    /// <summary>Gets how many times the window asked for another frame (animation, a caret, a drag preview).</summary>
+    /// <value>The number of frames requested.</value>
     public int FramesRequested { get; private set; }
-    /// <summary>What was last cut or copied.</summary>
+
+    /// <summary>Gets or sets the host's clipboard: what was last cut or copied.</summary>
+    /// <value>The clipboard's text, or <see langword="null"/> if nothing was.</value>
     public string? ClipboardText { get; set; }
 
+    /// <inheritdoc />
     public void SetCursor(CursorStyle cursor) => Cursor = cursor;
+
+    /// <inheritdoc />
     public void StartTextInput(Bounds area, float cursor = 0) => TextInput = true;
+
+    /// <inheritdoc />
     public void StopTextInput() => TextInput = false;
+
+    /// <inheritdoc />
     public void RequestFrame() => FramesRequested++;
+
     string? IClipboard.GetText() => ClipboardText;
     void IClipboard.SetText(string text) => ClipboardText = text;
 }
 
-/// <summary>Where a pointer goes: a node's centre, an accessibility node's centre, or a point in the window.</summary>
+/// <summary>Where a pointer goes: a node's center, an accessibility node's center, or a point in the window.</summary>
+/// <param name="Point">The point in the window, in logical pixels.</param>
 public readonly record struct Target(Point Point)
 {
+    /// <summary>Converts a point in the window to a target.</summary>
+    /// <param name="p">The point, in logical pixels.</param>
+    /// <returns>The target at the point.</returns>
     public static implicit operator Target(Point p) => new(p);
+
+    /// <summary>Converts a node to a target at the center of its laid-out box.</summary>
+    /// <param name="n">The node.</param>
+    /// <returns>The target at the node's center.</returns>
     public static implicit operator Target(Node n)
     {
         var at = n.WindowPosition;
         var box = n.Layout;
         return new(new Point(at.X + box.Width / 2, at.Y + box.Height / 2));
     }
+
+    /// <summary>Converts an accessibility node to a target at the center of its bounds.</summary>
+    /// <param name="n">The accessibility node.</param>
+    /// <returns>The target at the node's center.</returns>
     public static implicit operator Target(AccessNode n) => new(new Point(n.Bounds.X + n.Bounds.Width / 2, n.Bounds.Y + n.Bounds.Height / 2));
 }
 
 /// <summary>
-/// An app in a window for tests: no GPU and no OS window, time that moves only when the test says, and input
-/// given the way a person gives it: <c>Click(Get(Role.Button, "Save"))</c>, <c>Type("hello")</c>,
-/// <c>Key("secondary-s")</c>. Every input goes through the window's real hit testing, focus and key routing, and
-/// is followed by a frame. Queries read the accessibility tree, so a test finds what a screen reader would.
-/// <para>A window belongs to its thread, and a thread's store, graph and dispatcher outlive one test: run each
-/// test in <see cref="Run"/>, which gives it a thread of its own on manual time.</para>
+/// An app in a window for tests: no GPU and no OS window, time that moves only when the test says, and input given the
+/// way a person gives it: <c>Click(Get(Role.Button, "Save"))</c>, <c>Type("hello")</c>, <c>Key("secondary-s")</c>.
 /// </summary>
+/// <remarks>
+/// <para>Every input goes through the window's real hit testing, focus and key routing, and is followed by a frame.
+/// Queries read the accessibility tree, so a test finds what a screen reader would.</para>
+/// <para>A window belongs to its thread, and a thread's store, graph and dispatcher outlive one test: run each test in
+/// <see cref="Run(Action)"/>, which gives it a thread of its own on manual time.</para>
+/// <para>A text system shapes on one thread at a time, and tests run on many: each window borrows one that no other
+/// window holds, and gives it back when disposed, so fonts load once per thread that needs them, not per test.</para>
+/// </remarks>
 public sealed class TestWindow : IDisposable
 {
-    // A text system shapes on one thread at a time, and tests run on many: each window borrows one that no other
-    // window holds, and gives it back when disposed, so fonts load once per thread that needs them, not per test.
     static readonly System.Collections.Concurrent.ConcurrentBag<TextSystem> SpareText = new();
     TextSystem? _borrowed;
 
-    /// <summary>Run <paramref name="test"/> on a thread of its own, with a fresh store and graph and manual time; its exception is rethrown here.</summary>
+    /// <summary>Runs a test on a thread of its own, with a fresh store and graph and manual time.</summary>
+    /// <param name="test">The test.</param>
+    /// <remarks>An exception the test throws is rethrown here.</remarks>
     public static void Run(Action test) => Run(() => { test(); return 0; });
 
     /// <summary>
-    /// As <see cref="Run(Action)"/>, returning what <paramref name="test"/> returns: <c>var tree = TestWindow.Run(() => new TestWindow(App).Snapshot());</c>.
-    /// Nodes and windows belong to the test's thread, which has ended: return plain values.
+    /// Runs a test as <see cref="Run(Action)"/> does, returning what it returns:
+    /// <c>var tree = TestWindow.Run(() => new TestWindow(App).Snapshot());</c>.
     /// </summary>
+    /// <typeparam name="T">The type of what the test returns.</typeparam>
+    /// <param name="test">The test.</param>
+    /// <returns>What the test returned.</returns>
+    /// <remarks>Nodes and windows belong to the test's thread, which has ended by then: return plain values. An
+    /// exception the test throws is rethrown here.</remarks>
     public static T Run<T>(Func<T> test)
     {
         ExceptionDispatchInfo? error = null;
@@ -89,17 +136,21 @@ public sealed class TestWindow : IDisposable
         return result;
     }
 
-    /// <summary>
-    /// Gets or sets the conventions <see cref="Run(Action)"/> gives each test's thread: the running platform's, with Tab
-    /// reaching every control, as when macOS's keyboard navigation setting is on, so a test runs the same on every
-    /// machine of a platform. A test sets <see cref="PlatformConventions.Current"/> itself to try others.
-    /// </summary>
+    /// <summary>Gets or sets the conventions <see cref="Run(Action)"/> gives each test's thread.</summary>
+    /// <value>The conventions. The default is the running platform's, with Tab reaching every control, as when macOS's
+    /// keyboard navigation setting is on, so a test runs the same on every machine of a platform.</value>
+    /// <remarks>A test sets <see cref="PlatformConventions.Current"/> itself to try others.</remarks>
     public static PlatformConventions Conventions { get; set; } =
         PlatformConventions.For(PlatformConventions.RunningPlatform) with { KeyboardReach = KeyboardReach.AllControls };
 
     Point _pointer = new(-1, -1);
 
-    /// <summary>Mount <paramref name="app"/> in a window of <paramref name="size"/> (1280 × 800 by default) and draw its first frame.</summary>
+    /// <summary>Initializes a new instance of the <see cref="TestWindow"/> class.</summary>
+    /// <param name="app">The function that builds the app's root node.</param>
+    /// <param name="size">The window's size in logical pixels, or <see langword="null"/> for 1280 × 800.</param>
+    /// <param name="scale">The number of device pixels to a logical pixel.</param>
+    /// <param name="text">The text system to shape with, or <see langword="null"/> to borrow one no other window holds.</param>
+    /// <remarks>The app is mounted and its first frame drawn.</remarks>
     public TestWindow(Func<Node> app, Size? size = null, float scale = 2f, TextSystem? text = null)
         : this(h => SignalWindow.Mount(h, app), size, scale, text) { }
 
@@ -115,29 +166,47 @@ public sealed class TestWindow : IDisposable
         Draw();
     }
 
-    /// <summary>Test a window that code under test mounts itself, given the host: <c>Attach(h => new MyApp(h).Window)</c>.</summary>
+    /// <summary>Tests a window that code under test mounts itself, given the host: <c>Attach(h => new MyApp(h).Window)</c>.</summary>
+    /// <param name="mount">The function that mounts the window on the host.</param>
+    /// <param name="size">The window's size in logical pixels, or <see langword="null"/> for 1280 × 800.</param>
+    /// <param name="scale">The number of device pixels to a logical pixel.</param>
+    /// <param name="text">The text system to shape with, or <see langword="null"/> to borrow one no other window holds.</param>
+    /// <returns>The test window, with its first frame drawn.</returns>
     public static TestWindow Attach(Func<IRenderHost, SignalWindow> mount, Size? size = null, float scale = 2f, TextSystem? text = null) =>
         new(h => mount(h), size, scale, text);
 
+    /// <summary>Gets the host the window draws on.</summary>
+    /// <value>The test host.</value>
     public TestHost Host { get; }
+
+    /// <summary>Gets the window under test.</summary>
+    /// <value>The signal window.</value>
     public SignalWindow Window { get; }
+
+    /// <summary>Gets the dispatcher of the test's thread, which holds its manual time.</summary>
+    /// <value>The current thread's dispatcher.</value>
     public Dispatcher Dispatcher => Dispatcher.Current;
-    /// <summary>The focused node, or default.</summary>
+
+    /// <summary>Gets the focused node.</summary>
+    /// <value>The focused node, or <c>default</c> if nothing has focus.</value>
     public Node Focused => Window.Focused;
-    /// <summary>Where the pointer is.</summary>
+
+    /// <summary>Gets where the pointer is.</summary>
+    /// <value>The pointer's position in the window, in logical pixels; (-1, -1) before any pointer input.</value>
     public Point Pointer => _pointer;
 
-    /// <summary>Draw a frame if anything changed. Input and <see cref="Advance"/> do this already.</summary>
+    /// <summary>Draws a frame if anything changed.</summary>
+    /// <returns>This test window.</returns>
+    /// <remarks>Input and <see cref="Advance"/> do this already.</remarks>
     public TestWindow Draw()
     {
         Window.Draw();
         return this;
     }
 
-    /// <summary>
-    /// Move time on by <paramref name="time"/> in frames of 1/60 s: due timers run, animations step, and each frame
-    /// is drawn, as on a display.
-    /// </summary>
+    /// <summary>Moves time on in frames of 1/60 s: due timers run, animations step, and each frame is drawn, as on a display.</summary>
+    /// <param name="time">How long to move time on.</param>
+    /// <returns>This test window.</returns>
     public TestWindow Advance(TimeSpan time)
     {
         var d = Dispatcher;
@@ -151,9 +220,9 @@ public sealed class TestWindow : IDisposable
         return this;
     }
 
-    // ---------------------------------------------------------------- queries
-
-    /// <summary>The accessibility tree as of now (a frame is drawn first if anything changed).</summary>
+    /// <summary>Gets the accessibility tree as of now.</summary>
+    /// <value>The accessibility tree.</value>
+    /// <remarks>A frame is drawn first if anything changed.</remarks>
     public AccessTree Tree
     {
         get
@@ -163,20 +232,44 @@ public sealed class TestWindow : IDisposable
         }
     }
 
-    /// <summary>The one node with <paramref name="role"/> and <paramref name="name"/>; none or several throws, with the tree.</summary>
+    /// <summary>Finds the one accessibility node with a role and, if given, a name.</summary>
+    /// <param name="role">The role.</param>
+    /// <param name="name">The name, or <see langword="null"/> for any.</param>
+    /// <param name="exact">Whether the name must match whole; otherwise it matches a part of the node's name.</param>
+    /// <returns>The node.</returns>
+    /// <exception cref="InvalidOperationException">No node matches, or several do; the message holds the tree.</exception>
     public AccessNode Get(Role role, string? name = null, bool exact = true) => Tree.Get(role, name, exact);
-    /// <summary>The one node with <paramref name="role"/> and <paramref name="name"/>, or null.</summary>
+
+    /// <summary>Finds the one accessibility node with a role and, if given, a name, if there is one.</summary>
+    /// <param name="role">The role.</param>
+    /// <param name="name">The name, or <see langword="null"/> for any.</param>
+    /// <param name="exact">Whether the name must match whole; otherwise it matches a part of the node's name.</param>
+    /// <returns>The node, or <see langword="null"/> if none matches.</returns>
+    /// <exception cref="InvalidOperationException">Several nodes match; the message holds the tree.</exception>
     public AccessNode? Query(Role role, string? name = null, bool exact = true) => Tree.Query(role, name, exact);
-    /// <summary>Every node with <paramref name="role"/>, and <paramref name="name"/> if given.</summary>
+
+    /// <summary>Finds every accessibility node with a role and, if given, a name.</summary>
+    /// <param name="role">The role.</param>
+    /// <param name="name">The name, or <see langword="null"/> for any.</param>
+    /// <param name="exact">Whether the name must match whole; otherwise it matches a part of the node's name.</param>
+    /// <returns>The nodes, in tree order.</returns>
     public IReadOnlyList<AccessNode> QueryAll(Role role, string? name = null, bool exact = true) => Tree.QueryAll(role, name, exact);
-    /// <summary>The one node named <paramref name="text"/>, whatever its role.</summary>
+
+    /// <summary>Finds the one accessibility node with a name, whatever its role.</summary>
+    /// <param name="text">The name.</param>
+    /// <param name="exact">Whether the name must match whole; otherwise it matches a part of the node's name.</param>
+    /// <returns>The node.</returns>
+    /// <exception cref="InvalidOperationException">No node matches, or several do; the message holds the tree.</exception>
     public AccessNode GetByText(string text, bool exact = true) => Tree.GetByText(text, exact);
-    /// <summary>The accessibility tree as text, one node a line: for snapshot tests and failure messages.</summary>
+
+    /// <summary>Writes the accessibility tree as text, one node a line, for snapshot tests and failure messages.</summary>
+    /// <returns>The tree as text.</returns>
     public string Snapshot() => Tree.Dump();
 
-    // ---------------------------------------------------------------- pointer
-
-    /// <summary>Move the pointer to <paramref name="target"/>, as a hover.</summary>
+    /// <summary>Moves the pointer to a target, as a hover.</summary>
+    /// <param name="target">Where the pointer goes.</param>
+    /// <param name="modifiers">The modifier keys held.</param>
+    /// <returns>This test window.</returns>
     public TestWindow Hover(Target target, Modifiers modifiers = Modifiers.None)
     {
         _pointer = target.Point;
@@ -184,7 +277,12 @@ public sealed class TestWindow : IDisposable
         return Draw();
     }
 
-    /// <summary>Press and release over <paramref name="target"/>; <paramref name="count"/> 2 for a double click.</summary>
+    /// <summary>Presses and releases a mouse button over a target.</summary>
+    /// <param name="target">Where the pointer goes.</param>
+    /// <param name="button">The mouse button.</param>
+    /// <param name="modifiers">The modifier keys held.</param>
+    /// <param name="count">The number of clicks: 2 for a double click, 3 for a triple click.</param>
+    /// <returns>This test window.</returns>
     public TestWindow Click(Target target, MouseButton button = MouseButton.Left, Modifiers modifiers = Modifiers.None, int count = 1)
     {
         Hover(target, modifiers);
@@ -196,9 +294,16 @@ public sealed class TestWindow : IDisposable
         return Draw();
     }
 
+    /// <summary>Double-clicks the left mouse button over a target.</summary>
+    /// <param name="target">Where the pointer goes.</param>
+    /// <returns>This test window.</returns>
     public TestWindow DoubleClick(Target target) => Click(target, count: 2);
 
-    /// <summary>Press over <paramref name="target"/> and hold.</summary>
+    /// <summary>Presses a mouse button over a target and holds it.</summary>
+    /// <param name="target">Where the pointer goes.</param>
+    /// <param name="button">The mouse button.</param>
+    /// <param name="modifiers">The modifier keys held.</param>
+    /// <returns>This test window.</returns>
     public TestWindow Press(Target target, MouseButton button = MouseButton.Left, Modifiers modifiers = Modifiers.None)
     {
         Hover(target, modifiers);
@@ -206,17 +311,22 @@ public sealed class TestWindow : IDisposable
         return Draw();
     }
 
-    /// <summary>Let go where the pointer is.</summary>
+    /// <summary>Lets go of a mouse button where the pointer is.</summary>
+    /// <param name="button">The mouse button.</param>
+    /// <param name="modifiers">The modifier keys held.</param>
+    /// <returns>This test window.</returns>
     public TestWindow Release(MouseButton button = MouseButton.Left, Modifiers modifiers = Modifiers.None)
     {
         Window.Dispatch(new MouseUpEvent(_pointer, button, modifiers));
         return Draw();
     }
 
-    /// <summary>
-    /// Press on <paramref name="from"/>, move to <paramref name="to"/> in <paramref name="steps"/> moves with a frame
-    /// each, and let go: a drag and drop, a drag selection, or a drag-scroll.
-    /// </summary>
+    /// <summary>Presses on one target, moves to another with a frame for each move, and lets go: a drag and drop, a drag selection, or a drag-scroll.</summary>
+    /// <param name="from">Where the press goes.</param>
+    /// <param name="to">Where the pointer is let go.</param>
+    /// <param name="steps">The number of moves between them.</param>
+    /// <param name="modifiers">The modifier keys held.</param>
+    /// <returns>This test window.</returns>
     public TestWindow Drag(Target from, Target to, int steps = 8, Modifiers modifiers = Modifiers.None)
     {
         Press(from, modifiers: modifiers);
@@ -231,7 +341,11 @@ public sealed class TestWindow : IDisposable
         return Release(modifiers: modifiers);
     }
 
-    /// <summary>Scroll over <paramref name="target"/> by <paramref name="dy"/> px, towards the end when positive, as a trackpad's precise delta.</summary>
+    /// <summary>Scrolls over a target, as a trackpad's precise delta.</summary>
+    /// <param name="target">Where the pointer goes.</param>
+    /// <param name="dy">How far to scroll down, in logical pixels: toward the end when positive.</param>
+    /// <param name="dx">How far to scroll across, in logical pixels: toward the end when positive.</param>
+    /// <returns>This test window.</returns>
     public TestWindow Wheel(Target target, float dy, float dx = 0)
     {
         Hover(target);
@@ -239,7 +353,10 @@ public sealed class TestWindow : IDisposable
         return Draw();
     }
 
-    /// <summary>Drop a file from the system on <paramref name="target"/>, held over it first as the OS does.</summary>
+    /// <summary>Drops a file from the system on a target, held over it first as the OS does.</summary>
+    /// <param name="target">Where the file is dropped.</param>
+    /// <param name="path">The file's path.</param>
+    /// <returns>This test window.</returns>
     public TestWindow DropFile(Target target, string path)
     {
         _pointer = target.Point;
@@ -249,7 +366,10 @@ public sealed class TestWindow : IDisposable
         return Draw();
     }
 
-    /// <summary>Drop text from another app on <paramref name="target"/>, held over it first as the OS does.</summary>
+    /// <summary>Drops text from another app on a target, held over it first as the OS does.</summary>
+    /// <param name="target">Where the text is dropped.</param>
+    /// <param name="text">The text.</param>
+    /// <returns>This test window.</returns>
     public TestWindow DropText(Target target, string text)
     {
         _pointer = target.Point;
@@ -259,7 +379,9 @@ public sealed class TestWindow : IDisposable
         return Draw();
     }
 
-    /// <summary>Hold something from another app over <paramref name="target"/> without dropping it.</summary>
+    /// <summary>Holds something from another app over a target without dropping it.</summary>
+    /// <param name="target">Where it is held.</param>
+    /// <returns>This test window.</returns>
     public TestWindow HoldDrop(Target target)
     {
         _pointer = target.Point;
@@ -267,19 +389,17 @@ public sealed class TestWindow : IDisposable
         return Draw();
     }
 
-    /// <summary>Take what <see cref="HoldDrop"/> held away from the window.</summary>
+    /// <summary>Takes what <see cref="HoldDrop"/> held away from the window.</summary>
+    /// <returns>This test window.</returns>
     public TestWindow LeaveDrop()
     {
         Window.Dispatch(new DropHoverEvent(default, Ended: true));
         return Draw();
     }
 
-    // ---------------------------------------------------------------- keyboard
-
-    /// <summary>
-    /// Press keys by name, as in a keymap: <c>"enter"</c>, <c>"shift-tab"</c>, <c>"secondary-s"</c> (⌘ on macOS, Ctrl
-    /// elsewhere), or a sequence <c>"secondary-k secondary-s"</c>.
-    /// </summary>
+    /// <summary>Presses keys by name, as in a keymap, with a frame after each keystroke.</summary>
+    /// <param name="keys">The keystrokes: <c>"enter"</c>, <c>"shift-tab"</c>, <c>"secondary-s"</c> (⌘ on macOS, Ctrl elsewhere), or a sequence <c>"secondary-k secondary-s"</c>.</param>
+    /// <returns>This test window.</returns>
     public TestWindow Key(string keys)
     {
         foreach (var part in keys.Split(' ', StringSplitOptions.RemoveEmptyEntries))
@@ -292,7 +412,10 @@ public sealed class TestWindow : IDisposable
         return this;
     }
 
-    /// <summary>Press <paramref name="key"/> with <paramref name="modifiers"/>.</summary>
+    /// <summary>Presses a key with modifiers.</summary>
+    /// <param name="key">The key.</param>
+    /// <param name="modifiers">The modifier keys held.</param>
+    /// <returns>This test window.</returns>
     public TestWindow Key(Iodine.CSUI.Key key, Modifiers modifiers = Modifiers.None)
     {
         Window.Dispatch(new KeyDownEvent(key, modifiers));
@@ -300,7 +423,9 @@ public sealed class TestWindow : IDisposable
         return Draw();
     }
 
-    /// <summary>Type <paramref name="text"/> into whatever has focus, a character at a time, as from a keyboard.</summary>
+    /// <summary>Types text into whatever has focus, a character at a time, as from a keyboard.</summary>
+    /// <param name="text">The text.</param>
+    /// <returns>This test window.</returns>
     public TestWindow Type(string text)
     {
         foreach (var rune in text.EnumerateRunes())
@@ -311,12 +436,17 @@ public sealed class TestWindow : IDisposable
         return Draw();
     }
 
-    /// <summary>Move focus with Tab, or back with Shift+Tab.</summary>
+    /// <summary>Moves focus with Tab, or back with Shift+Tab.</summary>
+    /// <param name="backward">Whether to move back, with Shift+Tab.</param>
+    /// <returns>This test window.</returns>
     public TestWindow Tab(bool backward = false) => Key(Iodine.CSUI.Key.Tab, backward ? Modifiers.Shift : Modifiers.None);
 
-    // ---------------------------------------------------------------- assistive technology
-
-    /// <summary>Ask <paramref name="node"/> to do <paramref name="action"/>, as a screen reader would; throws if nothing was done.</summary>
+    /// <summary>Asks an accessibility node to do an action, as a screen reader would.</summary>
+    /// <param name="node">The node.</param>
+    /// <param name="action">The action.</param>
+    /// <param name="value">The value, for <see cref="AccessAction.SetValue"/>, or <see langword="null"/>.</param>
+    /// <returns>This test window.</returns>
+    /// <exception cref="InvalidOperationException">Nothing took the action.</exception>
     public TestWindow Do(AccessNode node, AccessAction action, string? value = null)
     {
         if (!Window.DoAccessAction(node.Node, action, value))
@@ -327,6 +457,7 @@ public sealed class TestWindow : IDisposable
         return Draw();
     }
 
+    /// <inheritdoc />
     public void Dispose()
     {
         Window.Dispose();
