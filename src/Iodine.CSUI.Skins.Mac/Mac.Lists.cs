@@ -80,8 +80,8 @@ public static partial class Mac
     /// <summary>Builds a list of selectable rows over a keyed collection, in AppKit's inset style.</summary>
     /// <remarks>
     /// The arrows, Home, End, Page Up and Page Down and typing move; Shift and the platform's modifier extend and add
-    /// where the selection allows several. A selected row is filled with the accent color while it has focus, and gray
-    /// once focus leaves, as AppKit draws it.
+    /// where the selection allows several. Selected rows are filled with the accent color while the list has focus in the
+    /// active window, and gray otherwise, as AppKit draws them.
     /// </remarks>
     /// <typeparam name="T">The type of the items.</typeparam>
     /// <typeparam name="TKey">The type of the key that names an item.</typeparam>
@@ -174,7 +174,7 @@ public static partial class Mac
     static Node Row(Node node) =>
         node.FlexRow().ItemsCenter().H(24).Rounded(5).FocusRing(false)
             .When(NodeStates.Selected, static s => s.Bg(MacColors.UnemphasizedSelection))
-            .When(NodeStates.Selected | NodeStates.Focused, static s => s.Bg(MacColors.SelectedContent).TextColor(static t => t.TextOnAccent))
+            .When(NodeStates.Emphasized, static s => s.Bg(MacColors.SelectedContent).TextColor(static t => t.TextOnAccent))
             .When(NodeStates.Disabled, static s => s.TextColor(MacColors.TertiaryLabel));
 
     static Node Header<T, TKey>(HL.Table<TKey> table, MacColumn<T> column)

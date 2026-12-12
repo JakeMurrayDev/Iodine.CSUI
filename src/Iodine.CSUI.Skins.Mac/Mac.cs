@@ -6,7 +6,7 @@ namespace Iodine.CSUI.Skins.Mac;
 /// <remarks>
 /// Each method takes what the app holds (a signal, a label, a size) and returns a styled node that the app places, styles
 /// further and gives handlers, as it would any node. Colors come from the theme where the control is built, so a control
-/// follows light and dark mode; <see cref="UseThemes"/> makes macOS's colors the app's.
+/// follows light and dark mode; <see cref="UseThemes()"/> makes macOS's colors the app's.
 /// </remarks>
 public static partial class Mac
 {
@@ -69,12 +69,53 @@ public static partial class Mac
         RadiusLg = 10,
     };
 
-    /// <summary>Makes <see cref="Light"/> and <see cref="Dark"/> the app's light and dark themes.</summary>
+    /// <summary>Gets the accent color the user picked in System Settings, as the nearest of the colors it offers.</summary>
+    /// <value>The accent the OS uses now; <see cref="MacAccent.Blue"/> where the OS doesn't say, as on Windows and Linux.</value>
+    public static MacAccent Accent => Platform.AccentColor is { } color ? Accents.Nearest(color) : MacAccent.Blue;
+
+    /// <summary>Gets macOS's colors in light or dark mode, tinted with an accent as AppKit tints its controls.</summary>
+    /// <param name="accent">The accent color.</param>
+    /// <param name="dark">Whether to give dark mode's colors.</param>
+    /// <returns>
+    /// The theme: <see cref="Light"/> or <see cref="Dark"/> for blue, and for another accent the same colors with
+    /// AppKit's accent, focus ring and selection colors for it.
+    /// </returns>
+    public static Theme ThemeFor(MacAccent accent, bool dark) => Accents.ThemeOf(accent, dark);
+
+    /// <summary>Makes macOS's colors the app's light and dark themes, tinted with the accent the user picked, and follows it when it changes.</summary>
     /// <remarks>Which of the two shows still follows <see cref="Themes.Mode"/> and the OS.</remarks>
     public static void UseThemes()
     {
-        Themes.LightTheme = Light;
-        Themes.DarkTheme = Dark;
+        s_follow = true;
+        Apply(Accent);
+        if (!s_following)
+        {
+            s_following = true;
+            Platform.AccentColorChanged += static () =>
+            {
+                if (s_follow)
+                {
+                    Apply(Accent);
+                }
+            };
+        }
+    }
+
+    /// <summary>Makes macOS's colors the app's light and dark themes, tinted with an accent of the app's choosing.</summary>
+    /// <param name="accent">The accent color, which stays whatever the user picks in System Settings.</param>
+    /// <remarks>Which of the two shows still follows <see cref="Themes.Mode"/> and the OS.</remarks>
+    public static void UseThemes(MacAccent accent)
+    {
+        s_follow = false;
+        Apply(accent);
+    }
+
+    static bool s_follow, s_following;
+
+    static void Apply(MacAccent accent)
+    {
+        Themes.LightTheme = ThemeFor(accent, dark: false);
+        Themes.DarkTheme = ThemeFor(accent, dark: true);
     }
 
     /// <summary>Styles a window's content as a macOS window's: its background, and text in the system font at 13 points in the label color.</summary>
