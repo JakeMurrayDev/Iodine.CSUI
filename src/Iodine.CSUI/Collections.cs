@@ -332,6 +332,7 @@ public sealed class TreeCollection<T, TKey> : IKeyedCollection<TKey>
     readonly Dictionary<TKey, int> _index = new();
     readonly List<TreeRow> _rows = new();
     readonly Memo<int> _version;
+    List<T> _items = new();
     int _built;
 
     /// <summary>Initializes a new instance of the <see cref="TreeCollection{T, TKey}"/> class.</summary>
@@ -363,6 +364,24 @@ public sealed class TreeCollection<T, TKey> : IKeyedCollection<TKey>
             return _rows.Count;
         }
     }
+
+    /// <summary>
+    /// Gets the items of the rows that show, in order: a new list each time the tree is flattened, so a list that
+    /// renders them follows expanding and collapsing. Read in a binding, it follows them.
+    /// </summary>
+    public IReadOnlyList<T> Items
+    {
+        get
+        {
+            _ = _version.Value;
+            return _items;
+        }
+    }
+
+    /// <summary>Returns the key of an item.</summary>
+    /// <param name="item">The item.</param>
+    /// <returns>Its key.</returns>
+    public TKey KeyOf(T item) => _key(item);
 
     /// <summary>Returns the item a row shows.</summary>
     /// <param name="index">The row's index.</param>
@@ -417,6 +436,13 @@ public sealed class TreeCollection<T, TKey> : IKeyedCollection<TKey>
         _rows.Clear();
         _index.Clear();
         Add(_roots() ?? [], 0, -1);
+        var items = new List<T>(_rows.Count);
+        foreach (var row in _rows)
+        {
+            items.Add(row.Item);
+        }
+
+        _items = items;
         return ++_built;
     }
 

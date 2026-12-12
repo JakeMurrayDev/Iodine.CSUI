@@ -137,6 +137,20 @@ public sealed class SelectableList<TKey> : IKeyedSource
         }
     }
 
+    /// <summary>
+    /// Moves focus to an item as the keys do, bringing it into view and selecting it where moving selects: a tree's
+    /// Right and Left keys move this way to a child or a parent.
+    /// </summary>
+    /// <param name="index">The item's index.</param>
+    /// <param name="modifiers">The modifiers held: Shift extends, the toggle modifier moves without selecting.</param>
+    public void MoveFocus(int index, Modifiers modifiers = Modifiers.None)
+    {
+        if (index >= 0 && index < Collection.Count)
+        {
+            Move(index, modifiers, ChangeReason.Keyboard);
+        }
+    }
+
     /// <summary>Lets the focus go from every item.</summary>
     public void ClearFocus()
     {

@@ -322,6 +322,13 @@ public static partial class NodeExtensions
     public static Node Label(this Node node, Func<string> label) =>
         node.Bind(label, static (n, v) => n.Store.AccessRef(n).Label = v);
 
+    /// <summary>Describes the node, read as a signal, as a screen reader says after its name.</summary>
+    /// <param name="node">The node.</param>
+    /// <param name="description">The description; empty for none.</param>
+    /// <returns>The node.</returns>
+    public static Node Description(this Node node, Func<string> description) =>
+        node.Bind(description, static (n, v) => n.Store.AccessRef(n).Description = v.Length == 0 ? null : v);
+
     /// <summary>More about the node, read after its name.</summary>
     public static Node Description(this Node node, string description)
     {
@@ -515,6 +522,19 @@ public static partial class NodeExtensions
         });
 
     /// <summary>
+    /// Says whether the node is expanded, read as a signal, or that it can't be: a tree item with no children.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="isExpanded">Whether it is expanded, or <see langword="null"/> when it can't be.</param>
+    /// <returns>The node.</returns>
+    public static Node Expandable(this Node node, Func<bool?> isExpanded) =>
+        node.Bind(isExpanded, static (n, v) =>
+        {
+            n.Store.AccessRef(n).Expanded = (sbyte)(v is null ? -1 : v.Value ? 1 : 0);
+            n.Store.SetComponentStates(n, NodeStates.Open, v == true ? NodeStates.Open : NodeStates.None);
+        });
+
+    /// <summary>
     /// Whether the node is selected in its list, table, tab list or group. The node's
     /// <see cref="NodeStates.Selected"/> state follows, for its styles.
     /// </summary>
@@ -529,6 +549,13 @@ public static partial class NodeExtensions
     /// <remarks>A value of <see cref="double.NaN"/> says there is none now, as an indeterminate progress bar has none.</remarks>
     public static Node Range(this Node node, Func<double> value, double min, double max) =>
         node.Bind(value, (n, v) => n.Store.AccessRef(n).Range = new AccessRange(v, min, max));
+
+    /// <summary>Gives the node a level, read as a signal: a tree item's depth, from 1 at the top.</summary>
+    /// <param name="node">The node.</param>
+    /// <param name="level">The level.</param>
+    /// <returns>The node.</returns>
+    public static Node AccessLevel(this Node node, Func<int> level) =>
+        node.Bind(level, static (n, v) => n.Store.AccessRef(n).Level = v);
 
     /// <summary>The value a screen reader reads, when it is not the node's text (a text field's value is its text).</summary>
     public static Node AccessValue(this Node node, Func<string> value) =>

@@ -1,0 +1,123 @@
+using Iodine.CSUI;
+
+namespace Iodine.Headless.CSUI;
+
+/// <summary>
+/// A list of options from data, one or many of which are chosen, as a native list box. It is the framework's
+/// <see cref="SelectableList{TKey}"/> with a list box's parts: a label, sections under headers, and what shows while it
+/// is empty. Rows can be made with <c>For</c> or by a <see cref="VirtualList{T}"/>, which it pages through.
+/// <code>
+/// var fruit = new ListCollection&lt;Fruit, int&gt;(() =&gt; fruits.Value, f =&gt; f.Id, f =&gt; f.Name);
+/// var box = new ListBox&lt;int&gt;(fruit, new SelectionModel&lt;int&gt;(SelectionMode.Multiple));
+/// box.Root(Div().FlexCol().For(() =&gt; fruit.Items, f =&gt; box.Item(Div().Child(Text(f.Name)), f.Id)));
+/// </code>
+/// </summary>
+/// <typeparam name="TKey">The type of the options' keys.</typeparam>
+public sealed class ListBox<TKey>
+    where TKey : notnull
+{
+    SelectableList<TKey>? _list;
+    Node _root;
+    Node _label;
+
+    /// <summary>Initializes a new instance of the <see cref="ListBox{TKey}"/> class.</summary>
+    /// <param name="items">The options.</param>
+    /// <param name="selection">The selection, or <see langword="null"/> for a single selection of its own.</param>
+    public ListBox(IKeyedCollection<TKey> items, SelectionModel<TKey>? selection = null)
+    {
+        Items = items;
+        Selection = selection ?? new SelectionModel<TKey>(SelectionMode.Single);
+    }
+
+    /// <summary>Gets the options.</summary>
+    public IKeyedCollection<TKey> Items { get; }
+
+    /// <summary>Gets the selection.</summary>
+    public SelectionModel<TKey> Selection { get; }
+
+    /// <summary>Gets or initializes which way the options run.</summary>
+    public Orientation Orientation { get; init; } = Orientation.Vertical;
+
+    /// <summary>Gets or initializes a value indicating whether moving past either end comes round to the other.</summary>
+    public bool Loop { get; init; }
+
+    /// <summary>Gets or initializes a value indicating whether focus stays on the list while a highlight moves.</summary>
+    public bool UsesVirtualFocus { get; init; }
+
+    /// <summary>Gets or initializes a value indicating whether moving with the keys selects; see <see cref="SelectableList{TKey}.SelectOnFocus"/>.</summary>
+    public bool? SelectOnFocus { get; init; }
+
+    /// <summary>Gets or initializes what Enter, or a double press where the platform acts on one, does with an option.</summary>
+    public Action<TKey>? OnAction { get; init; }
+
+    /// <summary>Gets the behaviour the list box is made of.</summary>
+    public SelectableList<TKey> List => _list ??= new SelectableList<TKey>(Items, Selection)
+    {
+        Role = Role.ListBox,
+        Orientation = Orientation,
+        Loop = Loop,
+        UsesVirtualFocus = UsesVirtualFocus,
+        SelectOnFocus = SelectOnFocus,
+        OnAction = OnAction,
+    };
+
+    /// <summary>Gets or sets where the options lie, for paging: the virtual list they are rows of.</summary>
+    public IListLayout? Layout
+    {
+        get => List.Layout;
+        set => List.Layout = value;
+    }
+
+    /// <summary>Makes a node the list box: its role, keys, typing and focus.</summary>
+    /// <param name="node">The node, often the scroll view the options are in.</param>
+    /// <returns>The node.</returns>
+    public Node Root(Node node)
+    {
+        _root = List.Root(node);
+        if (_label.IsAlive)
+        {
+            node.LabelledBy(_label);
+        }
+
+        return node.AccessOrientation(Orientation);
+    }
+
+    /// <summary>Makes a node the list box's label, naming it.</summary>
+    /// <param name="node">The label.</param>
+    /// <returns>The node.</returns>
+    public Node Label(Node node)
+    {
+        _label = node;
+        if (_root.IsAlive)
+        {
+            _root.LabelledBy(node);
+        }
+
+        return node;
+    }
+
+    /// <summary>Makes a node an option whose key doesn't change.</summary>
+    /// <param name="node">The option.</param>
+    /// <param name="key">Its key.</param>
+    /// <returns>The node.</returns>
+    public Node Item(Node node, TKey key) => List.Row(node, key);
+
+    /// <summary>Makes a node the option a virtual list gives one item and then another.</summary>
+    /// <typeparam name="T">The type of the items.</typeparam>
+    /// <param name="node">The option.</param>
+    /// <param name="row">The virtual list's row.</param>
+    /// <param name="key">The key of an item.</param>
+    /// <returns>The node.</returns>
+    public Node Item<T>(Node node, VirtualRow<T> row, Func<T, TKey> key) => List.Row(node, row, key);
+
+    /// <summary>Makes a node a section of options, named by its header.</summary>
+    /// <param name="node">The section, holding its header and its options.</param>
+    /// <param name="header">The header.</param>
+    /// <returns>The node.</returns>
+    public Node Section(Node node, Node header) => node.Role(Role.Group).LabelledBy(header);
+
+    /// <summary>Makes a node show only while there are no options.</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The node.</returns>
+    public Node Empty(Node node) => node.Hidden(() => Items.Count > 0);
+}
