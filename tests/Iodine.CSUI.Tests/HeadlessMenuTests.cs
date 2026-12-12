@@ -479,6 +479,8 @@ public class HeadlessMenuTests
         FocusedName(w).Should().Be("Email");
         Highlighted(menu).Should().Be("Share");
         Highlighted(share).Should().Be("Email");
+        a.Share.States.HasFlag(NodeStates.Highlighted).Should().BeTrue();
+        a.Email.States.HasFlag(NodeStates.Highlighted).Should().BeTrue();
         w.Click(a.Email);
         a.Chosen.Should().Equal(["Email"]);
         share.Open.Should().BeFalse();
@@ -500,14 +502,19 @@ public class HeadlessMenuTests
         w.Key(Key.Right);
         share.Open.Should().BeTrue();
         FocusedName(w).Should().Be("Email");
+        a.Share.States.HasFlag(NodeStates.Highlighted).Should().BeTrue();
+        a.Email.States.HasFlag(NodeStates.Highlighted).Should().BeTrue();
         w.Key(Key.Down);
         FocusedName(w).Should().Be("Copy link");
+        a.Share.States.HasFlag(NodeStates.Highlighted).Should().BeTrue();
+        a.Email.States.HasFlag(NodeStates.Highlighted).Should().BeFalse();
         w.Key(Key.Down);
         FocusedName(w).Should().Be("Email");
         w.Key(Key.Left);
         share.Open.Should().BeFalse();
         menu.Open.Should().BeTrue();
         FocusedName(w).Should().Be("Share");
+        a.Share.States.HasFlag(NodeStates.Highlighted).Should().BeTrue();
         w.Key(Key.Enter);
         share.Open.Should().BeTrue();
         FocusedName(w).Should().Be("Email");

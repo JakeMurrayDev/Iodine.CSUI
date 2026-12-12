@@ -47,7 +47,8 @@
   <li><kbd>↑</kbd> and <kbd>↓</kbd> move (or <kbd>←</kbd> and <kbd>→</kbd> across, mirrored right to left), <kbd>Home</kbd> and <kbd>End</kbd> go to the ends, <kbd>Page Up</kbd> and <kbd>Page Down</kbd> move by what shows, and typing jumps to an item by its text.</li>
   <li><kbd>Space</kbd> and <kbd>Enter</kbd> choose; <kbd>Shift</kbd> extends; the platform's modifier adds; it and <kbd>A</kbd> selects all; <kbd>Escape</kbd> clears.</li>
   <li>With <code>OnAction</code>, <kbd>Enter</kbd> acts on the item, as does a double click where the platform does.</li>
-  <li><code>UsesVirtualFocus</code> leaves focus in a field and moves a highlight, which the field names to assistive technology as its active descendant.</li>
+  <li><code>UsesVirtualFocus</code> leaves focus in a field and moves a highlight, which the field names to assistive technology as its active descendant. The highlighted row holds <code>Highlighted</code>.</li>
+  <li><code>HighlightFocused</code> gives the focused row <code>Highlighted</code> under real focus too, and keeps it there while focus is elsewhere, as a menu's item keeps it while its submenu has focus.</li>
   <li>For a picker's options or a menu's items, <code>OnChoose</code> hears an item chosen (a press as the pointer comes up, <kbd>Enter</kbd>, <kbd>Space</kbd>, or assistive technology's press) in place of selecting it; a trigger that keeps focus passes its typing in with <code>HandleText</code>.</li>
 </ul>
 

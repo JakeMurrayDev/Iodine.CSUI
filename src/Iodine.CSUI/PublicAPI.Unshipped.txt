@@ -305,6 +305,7 @@ Iodine.CSUI.FilteredCollection<TKey>.KeyAt(int index) -> TKey
 Iodine.CSUI.FilteredCollection<TKey>.Keys.get -> System.Collections.Generic.IReadOnlyList<TKey>!
 Iodine.CSUI.FilteredCollection<TKey>.Match.get -> System.Func<TKey, string!, bool>?
 Iodine.CSUI.FilteredCollection<TKey>.Match.init -> void
+Iodine.CSUI.FilteredCollection<TKey>.Matches(TKey key) -> bool
 Iodine.CSUI.FilteredCollection<TKey>.Source.get -> Iodine.CSUI.IKeyedCollection<TKey>!
 Iodine.CSUI.FilteredCollection<TKey>.SourceIndex(int index) -> int
 Iodine.CSUI.FilteredCollection<TKey>.TextAt(int index) -> string?
@@ -956,6 +957,8 @@ Iodine.CSUI.SelectableList<TKey>.FocusKey(TKey key, bool reveal = true) -> void
 Iodine.CSUI.SelectableList<TKey>.FocusedIndex.get -> int
 Iodine.CSUI.SelectableList<TKey>.HandleKey(Iodine.CSUI.KeyDownEvent k) -> bool
 Iodine.CSUI.SelectableList<TKey>.HandleText(in Iodine.CSUI.TextInputEvent text) -> bool
+Iodine.CSUI.SelectableList<TKey>.HighlightFocused.get -> bool
+Iodine.CSUI.SelectableList<TKey>.HighlightFocused.init -> void
 Iodine.CSUI.SelectableList<TKey>.HighlightOnHover.get -> bool
 Iodine.CSUI.SelectableList<TKey>.HighlightOnHover.init -> void
 Iodine.CSUI.SelectableList<TKey>.IsFocused(TKey key) -> bool
@@ -1744,4 +1747,3 @@ virtual Iodine.CSUI.PopupInstantRule.Invoke(bool open, in Iodine.CSUI.ChangeDeta
 ~override Iodine.CSUI.WindowBounds.ToString() -> string
 ~override Iodine.CSUI.WindowPointerEvent.Equals(object obj) -> bool
 ~override Iodine.CSUI.WindowPointerEvent.ToString() -> string
-Iodine.CSUI.FilteredCollection<TKey>.Matches(TKey key) -> bool
