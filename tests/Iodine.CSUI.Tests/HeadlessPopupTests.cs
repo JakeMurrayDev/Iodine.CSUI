@@ -17,8 +17,6 @@ public class HeadlessPopupTests
 
     static string FocusedName(TestWindow w) => w.Tree.Focus?.Name ?? "";
 
-    // ---------------------------------------------------------------- placement
-
     static AnchorPlacement Place(Bounds anchor, Size popup, Side side = Side.Bottom, Alignment align = Alignment.Center,
         float sideOffset = 0, bool rtl = false, Size? window = null, Size? arrow = null, Bounds? clip = null)
     {
@@ -71,7 +69,7 @@ public class HeadlessPopupTests
         flipped.Side.Should().Be(Side.Top);
         flipped.Position.Y.Should().Be(500);
         var shifted = Place(new Bounds(0, 100, 20, 20), new Size(100, 30));
-        shifted.Position.X.Should().Be(5);                     // the collision padding from the window's edge
+        shifted.Position.X.Should().Be(5);
         shifted.Side.Should().Be(Side.Bottom);
     }
 
@@ -79,11 +77,11 @@ public class HeadlessPopupTests
     public void The_arrow_points_at_the_anchor_centre_and_says_when_it_cannot()
     {
         var centred = Place(new Bounds(300, 200, 100, 40), new Size(60, 30), arrow: new Size(10, 5));
-        centred.ArrowOffset.Should().Be(25);                    // (60 - 10) / 2
+        centred.ArrowOffset.Should().Be(25);
         centred.ArrowUncentered.Should().BeFalse();
         var corner = Place(new Bounds(0, 200, 4, 40), new Size(100, 30), arrow: new Size(10, 5));
         corner.ArrowUncentered.Should().BeTrue();
-        corner.ArrowOffset.Should().Be(5);                      // held off the corner by the arrow padding
+        corner.ArrowOffset.Should().Be(5);
     }
 
     [Fact]
@@ -93,8 +91,6 @@ public class HeadlessPopupTests
         Place(anchor, new Size(60, 30), clip: new Bounds(0, 0, 800, 600)).AnchorHidden.Should().BeFalse();
         Place(anchor, new Size(60, 30), clip: new Bounds(0, 300, 800, 300)).AnchorHidden.Should().BeTrue();
     }
-
-    // ---------------------------------------------------------------- tooltip
 
     sealed class TipApp
     {
@@ -130,8 +126,8 @@ public class HeadlessPopupTests
         var trigger = a.Trigger.WindowPosition;
         var at = a.Positioner.WindowPosition;
         tip.Placement.Side.Should().Be(Side.Top);
-        at.Y.Should().Be(trigger.Y - 40);                          // just above it
-        at.X.Should().Be(trigger.X + 40 - 60);                     // centred on it
+        at.Y.Should().Be(trigger.Y - 40);
+        at.X.Should().Be(trigger.X + 40 - 60);
     });
 
     [Fact]
@@ -142,9 +138,9 @@ public class HeadlessPopupTests
         var c = ((Target)a.Trigger).Point;
         w.Hover(c).Advance(Ms(400));
         w.Hover(new Point(c.X + 5, c.Y)).Advance(Ms(400));
-        tip.Open.Should().BeFalse();                                       // moved: 600 ms from the move
+        tip.Open.Should().BeFalse();
         w.Hover(new Point(c.X + 5.5f, c.Y + 0.5f)).Advance(Ms(250));
-        tip.Open.Should().BeTrue();                                        // a jitter under 2 px² didn't restart it
+        tip.Open.Should().BeTrue();
     });
 
     [Fact]
@@ -168,20 +164,20 @@ public class HeadlessPopupTests
         tip.Open.Should().BeTrue();
         var c = ((Target)a.Trigger).Point;
         var box = a.Trigger.Layout;
-        w.Hover(new Point(c.X, c.Y + box.Height / 2 + 4));            // out of the bottom, away from the popup above
+        w.Hover(new Point(c.X, c.Y + box.Height / 2 + 4));
         tip.Open.Should().BeFalse();
         heard.Should().Equal([(true, ChangeReason.TriggerHover), (false, ChangeReason.TriggerHover)]);
 
         w.Advance(Ms(300)).Hover(a.Trigger).Advance(Ms(650));
         tip.Open.Should().BeTrue();
         float top = a.Trigger.WindowPosition.Y;
-        w.Hover(new Point(c.X, top - 1));                              // out of the top, toward the popup
+        w.Hover(new Point(c.X, top - 1));
         tip.Open.Should().BeTrue();
-        w.Hover(new Point(c.X, top - 20));                             // onto it
+        w.Hover(new Point(c.X, top - 20));
         tip.Open.Should().BeTrue();
         w.Advance(Ms(200));
         tip.Open.Should().BeTrue();
-        w.Hover(a.Far);                                                // off it, well away
+        w.Hover(a.Far);
         tip.Open.Should().BeFalse();
     });
 
@@ -193,13 +189,13 @@ public class HeadlessPopupTests
         w.Hover(a.Trigger).Advance(Ms(650));
         var c = ((Target)a.Trigger).Point;
         float top = a.Trigger.WindowPosition.Y;
-        w.Hover(new Point(c.X, top - 1));                              // into the trough between them
+        w.Hover(new Point(c.X, top - 1));
         w.Advance(Ms(100));
-        tip.Open.Should().BeTrue();                                         // the trough keeps it open however long
-        w.Hover(new Point(c.X + 50, top - 28));                       // out of the trough, inside the corridor
+        tip.Open.Should().BeTrue();
+        w.Hover(new Point(c.X + 50, top - 28));
         tip.Open.Should().BeTrue();
         w.Advance(Ms(60));
-        tip.Open.Should().BeFalse();                                        // 40 ms without landing
+        tip.Open.Should().BeFalse();
     });
 
     [Fact]
@@ -218,7 +214,7 @@ public class HeadlessPopupTests
     {
         var tip = new Tooltip();
         using var w = TooltipWindow(tip, out var a);
-        w.Click(a.Field);                                              // focus before the trigger
+        w.Click(a.Field);
         w.Tab();
         FocusedName(w).Should().Be("Save");
         tip.Open.Should().BeTrue();
@@ -237,9 +233,9 @@ public class HeadlessPopupTests
         FocusedName(w).Should().Be("Save");
         tip.Open.Should().BeFalse();
         w.Hover(new Point(((Target)a.Trigger).Point.X + 4, ((Target)a.Trigger).Point.Y)).Advance(Ms(800));
-        tip.Open.Should().BeFalse();                                        // moves after the press don't open it
+        tip.Open.Should().BeFalse();
         w.Hover(a.Far).Hover(a.Trigger).Advance(Ms(650));
-        tip.Open.Should().BeTrue();                                         // until the pointer comes back
+        tip.Open.Should().BeTrue();
     });
 
     [Fact]
@@ -252,7 +248,7 @@ public class HeadlessPopupTests
         w.Key(Key.Escape);
         tip.Open.Should().BeFalse();
         tip.Instant.Should().Be(PopupInstant.Dismiss);
-        FocusedName(w).Should().Be("Save");                         // focus stays, and doesn't open it again
+        FocusedName(w).Should().Be("Save");
 
         w.Hover(a.Far).Hover(a.Trigger).Advance(Ms(650));
         tip.Open.Should().BeTrue();
@@ -261,7 +257,7 @@ public class HeadlessPopupTests
         tip.Reason.Should().Be(ChangeReason.TriggerPress);
         w.Release();
 
-        tip.Show(a.Trigger);                                           // not by hover, so moving away keeps it
+        tip.Show(a.Trigger);
         w.Click(new Point(5, 5));
         tip.Open.Should().BeFalse();
         tip.Reason.Should().Be(ChangeReason.OutsidePress);
@@ -283,7 +279,7 @@ public class HeadlessPopupTests
         tip.Status.Should().Be(TransitionStatus.Ending);
         popup.IsAlive.Should().BeTrue();
         w.Advance(Ms(30)).Hover(trigger);
-        tip.Open.Should().BeTrue();                                         // back on it while it closed: at once
+        tip.Open.Should().BeTrue();
         w.Hover(far).Advance(Ms(200));
         popup.IsAlive.Should().BeFalse();
     });
@@ -303,7 +299,7 @@ public class HeadlessPopupTests
         tip.Instant.Should().Be(PopupInstant.Dismiss);
         ((popup.States & NodeStates.Instant) != 0).Should().BeTrue();
         w.Advance(Ms(34));
-        popup.IsAlive.Should().BeFalse();                                   // two frames, not the 100 ms fade
+        popup.IsAlive.Should().BeFalse();
         tip.Status.Should().Be(TransitionStatus.None);
     });
 
@@ -318,16 +314,16 @@ public class HeadlessPopupTests
         first.Open.Should().BeTrue();
         first.Instant.Should().Be(PopupInstant.None);
         w.Hover(a.Other);
-        second.Open.Should().BeTrue();                                      // no wait
+        second.Open.Should().BeTrue();
         second.Instant.Should().Be(PopupInstant.Delay);
         first.Open.Should().BeFalse();
         first.Reason.Should().Be(ChangeReason.None);
         first.Instant.Should().Be(PopupInstant.Delay);
 
         w.Hover(a.Far).Advance(Ms(100)).Hover(a.Trigger);
-        first.Open.Should().BeTrue();                                       // within the group's 400 ms
+        first.Open.Should().BeTrue();
         w.Hover(a.Far).Advance(Ms(500)).Hover(a.Trigger).Advance(Ms(100));
-        first.Open.Should().BeFalse();                                      // past it: the whole delay again
+        first.Open.Should().BeFalse();
     });
 
     [Fact]
@@ -366,8 +362,6 @@ public class HeadlessPopupTests
         tip.Open.Should().BeFalse();
     });
 
-    // ---------------------------------------------------------------- popover
-
     sealed class PopApp
     {
         public Node Trigger, Other, Popup, Positioner, First, After, Before;
@@ -405,7 +399,7 @@ public class HeadlessPopupTests
         w.Get(Role.Button, "Send").Has(AccessStates.Collapsed).Should().BeTrue();
         var dialog = w.Get(Role.Dialog, "Share this page");
         dialog.Description.Should().Be("Anyone with the link can view it.");
-        FocusedName(w).Should().Be("Copy");                          // its first Tab stop
+        FocusedName(w).Should().Be("Copy");
         a.Positioner.WindowPosition.Y.Should().Be(a.Trigger.WindowPosition.Y + 30);
         ((a.Trigger.States & NodeStates.Open) != 0).Should().BeTrue();
         ((a.Other.States & NodeStates.Open) != 0).Should().BeFalse();
@@ -424,7 +418,7 @@ public class HeadlessPopupTests
         FocusedName(w).Should().Be("Share");
         w.Key(Key.Enter);
         pop.Open.Should().BeTrue();
-        pop.Instant.Should().Be(PopupInstant.Click);                 // from the keyboard
+        pop.Instant.Should().Be(PopupInstant.Click);
         w.Click(a.Trigger);
         pop.Open.Should().BeFalse();
         pop.Reason.Should().Be(ChangeReason.TriggerPress);
@@ -443,7 +437,6 @@ public class HeadlessPopupTests
             w.Key(Key.Escape).Advance(Ms(50));
             a.Positioner.IsAlive.Should().BeFalse();
         }
-        // The layout tree drops the fixed boxes it placed once they are freed: the count stays near what is open.
         a.Trigger.Store.Tree.FixedTracked.Should().BeInRange(0, 18);
     });
 
@@ -454,7 +447,7 @@ public class HeadlessPopupTests
         using var w = PopoverWindow(pop, out var a);
         w.Click(a.Trigger);
         w.Press(new Point(5, 700));
-        pop.Open.Should().BeTrue();                                         // a click, not a press, closes it
+        pop.Open.Should().BeTrue();
         w.Release();
         pop.Open.Should().BeFalse();
         pop.Reason.Should().Be(ChangeReason.OutsidePress);
@@ -462,7 +455,7 @@ public class HeadlessPopupTests
 
         w.Click(a.Trigger);
         w.Press(a.First).Hover(new Point(5, 700)).Release();
-        pop.Open.Should().BeTrue();                                         // dragged out from inside
+        pop.Open.Should().BeTrue();
         w.Click(a.Popup);
         pop.Open.Should().BeTrue();
     });
@@ -475,7 +468,7 @@ public class HeadlessPopupTests
         w.Click(a.Trigger);
         w.Tab(backward: true);
         FocusedName(w).Should().Be("Share");
-        pop.Open.Should().BeTrue();                                         // back to its trigger: still open
+        pop.Open.Should().BeTrue();
         w.Tab();
         FocusedName(w).Should().Be("Copy");
         w.Tab();
@@ -483,7 +476,7 @@ public class HeadlessPopupTests
         w.Tab();
         pop.Open.Should().BeFalse();
         pop.Reason.Should().Be(ChangeReason.FocusOut);
-        FocusedName(w).Should().Be("Send");                         // focus went on, not back
+        FocusedName(w).Should().Be("Send");
     });
 
     [Fact]
@@ -526,18 +519,18 @@ public class HeadlessPopupTests
         w.Hover(a.Trigger).Advance(Ms(350));
         pop.Open.Should().BeTrue();
         pop.PressedOpen.Should().BeFalse();
-        FocusedName(w).Should().Be("Before");                       // hover-opened: focus stays
+        FocusedName(w).Should().Be("Before");
         w.Advance(Ms(100)).Click(a.Trigger);
-        pop.Open.Should().BeTrue();                                         // within 500 ms of opening: kept, now pressed
+        pop.Open.Should().BeTrue();
         pop.PressedOpen.Should().BeTrue();
         FocusedName(w).Should().Be("Copy");
         w.Hover(new Point(5, 700)).Advance(Ms(100));
-        pop.Open.Should().BeTrue();                                         // pressed open: leaving doesn't close it
+        pop.Open.Should().BeTrue();
 
         w.Key(Key.Escape).Hover(a.Before).Hover(a.Trigger).Advance(Ms(350));
         pop.Open.Should().BeTrue();
         w.Advance(Ms(600)).Click(a.Trigger);
-        pop.Open.Should().BeFalse();                                        // past 500 ms: a click closes it
+        pop.Open.Should().BeFalse();
     });
 
     [Fact]
@@ -552,7 +545,7 @@ public class HeadlessPopupTests
         pop.Open.Should().BeTrue();
         FocusedName(w).Should().Be("Deep");
         w.Click(w.Get(Role.Button, "Deep"));
-        pop.Open.Should().BeTrue($"{pop.Reason}");                        // a press in the inner popup is inside the outer
+        pop.Open.Should().BeTrue($"{pop.Reason}");
         w.Key(Key.Escape);
         inner.Open.Should().BeFalse();
         pop.Open.Should().BeTrue();
@@ -578,8 +571,6 @@ public class HeadlessPopupTests
         pop.Open.Should().BeFalse();
     });
 
-    // ---------------------------------------------------------------- preview card
-
     [Fact]
     public void A_preview_card_opens_after_its_delay_and_closes_after_its_close_delay() => TestWindow.Run(() =>
     {
@@ -595,7 +586,7 @@ public class HeadlessPopupTests
         card.Open.Should().BeTrue();
         card.Placement.Side.Should().Be(Side.Bottom);
         w.Click(link);
-        card.Open.Should().BeTrue();                                        // presses are the link's own
+        card.Open.Should().BeTrue();
         w.Hover(far).Advance(Ms(250));
         card.Open.Should().BeTrue();
         w.Advance(Ms(100));
@@ -603,9 +594,9 @@ public class HeadlessPopupTests
 
         w.Hover(link).Advance(Ms(650));
         var c = ((Target)link).Point;
-        w.Hover(new Point(c.X, link.WindowPosition.Y + link.Layout.Height + 2));   // into the gap toward the card
+        w.Hover(new Point(c.X, link.WindowPosition.Y + link.Layout.Height + 2));
         w.Hover(popup).Advance(Ms(500));
-        card.Open.Should().BeTrue();                                        // the pointer reached the card
+        card.Open.Should().BeTrue();
         w.Hover(far).Advance(Ms(350));
         card.Open.Should().BeFalse();
     });
@@ -631,9 +622,6 @@ public class HeadlessPopupTests
     [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {
-
-        // ---------------------------------------------------------------- allocation
-
         /// <summary>
         /// A tooltip opening on rest and closing on leave, the pointer crossing to it and back, a popover pressed open and shut,
         /// and a view scrolled while it follows its trigger allocate nothing once warm: frames included.

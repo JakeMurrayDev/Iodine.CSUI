@@ -37,12 +37,11 @@ public class PopupTests
         hint.ActiveTrigger.Should().Be(trigger);
         ((trigger.States & NodeStates.Open) != 0).Should().BeTrue();
         hint.Placement.Side.Should().Be(Side.Top);
-        positioner.WindowPosition.Y.Should().Be(trigger.WindowPosition.Y - 20);   // just above it
+        positioner.WindowPosition.Y.Should().Be(trigger.WindowPosition.Y - 20);
         w.Hover(far);
         hint.Open.Should().BeFalse();
         w.Advance(Ms(50));
         hint.Mounted.Should().BeFalse();
-        // Keyboard focus on the trigger opens it at once, skipping its transition; Escape closes it the same way.
         w.Tab();
         hint.Open.Should().BeTrue();
         hint.Instant.Should().Be(PopupInstant.Focus);
@@ -90,14 +89,13 @@ public class PopupTests
         w.Click(a.Trigger);
         panel.Open.Should().BeTrue();
         panel.Placement.Side.Should().Be(Side.Bottom);
-        FocusedName(w).Should().Be("First");                     // its first Tab stop
-        w.Tree.Get(Role.Dialog).Name.Should().Be("Options");       // named by its title
+        FocusedName(w).Should().Be("First");
+        w.Tree.Get(Role.Dialog).Name.Should().Be("Options");
         panel.CloseParts.Should().Be(1);
         w.Key(Key.Escape);
         panel.Open.Should().BeFalse();
         panel.Instant.Should().Be(PopupInstant.Dismiss);
-        FocusedName(w).Should().Be("Options");                    // back on its trigger
-        // A click outside closes it, as the button comes up; so does its close part.
+        FocusedName(w).Should().Be("Options");
         w.Click(a.Trigger).Press(a.Elsewhere);
         panel.Open.Should().BeTrue();
         w.Release();
@@ -147,15 +145,15 @@ public class PopupTests
         dialog.Open.Should().BeTrue();
         FocusedName(w).Should().Be("Name");
         w.Tab().Tab();
-        FocusedName(w).Should().Be("Name");                      // Tab goes round inside it
+        FocusedName(w).Should().Be("Name");
         w.Tree.QueryAll(Role.Dialog).Should().ContainSingle();
-        w.Tree.Query(Role.Button, "Behind").Should().BeNull();          // the rest of the window is hidden from assistive technology
+        w.Tree.Query(Role.Button, "Behind").Should().BeNull();
         w.Click(first);
-        dialog.Open.Should().BeTrue();                                   // a press inside it
-        w.Click(behind);                                            // lands on its backdrop, not the button behind
+        dialog.Open.Should().BeTrue();
+        w.Click(behind);
         behindClicks.Should().Be(0);
         dialog.Open.Should().BeFalse();
-        dialog.Instant.Should().Be(PopupInstant.None);            // its transitions always play
+        dialog.Instant.Should().Be(PopupInstant.None);
         FocusedName(w).Should().Be("Edit");
     });
 
@@ -172,14 +170,14 @@ public class PopupTests
         w.Window.Dispatch(new KeyDownEvent(Key.Space));
         plain.Should().Be(0);
         w.Window.Dispatch(new KeyUpEvent(Key.Space));
-        plain.Should().Be(1);                                     // a button presses as Space comes up
+        plain.Should().Be(1);
         b.Focus();
         w.Draw();
         w.Window.Dispatch(new KeyDownEvent(Key.Space));
-        early.Should().Be(1);                                     // this one as it goes down
+        early.Should().Be(1);
         w.Window.Dispatch(new KeyDownEvent(Key.Space, IsRepeat: true));
         w.Window.Dispatch(new KeyUpEvent(Key.Space));
-        early.Should().Be(1);                                     // once, and its release does nothing
+        early.Should().Be(1);
         w.Key(Key.Enter);
         early.Should().Be(2);
         b.PressOnKeyDown(false);
@@ -204,10 +202,10 @@ public class PopupTests
         group!.Direction.Should().Be(TextDirection.RightToLeft);
         first.Focus();
         w.Draw().Key(Key.Left);
-        FocusedName(w).Should().Be("Two");                       // Left moves forward when the layout reads right to left
+        FocusedName(w).Should().Be("Two");
         w.Key(Key.Right);
         FocusedName(w).Should().Be("One");
         w.Tab();
-        FocusedName(w).Should().NotBe("Two");                    // one Tab stop: Tab leaves the group
+        FocusedName(w).Should().NotBe("Two");
     });
 }

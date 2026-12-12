@@ -30,9 +30,6 @@ public class HeadlessNavigationMenuTests
     static Node Link(NavigationMenu nav, NavApp a, string name, bool close = false) =>
         nav.Link(Div().W(100).H(24).Label(name), _ => a.Followed.Add(name), closeOnClick: close);
 
-    // Products (a 300×120 panel of three links), Docs (200×80, two links), Account (disabled), and a Blog link, in a row
-    // (or a column) between two focusable boxes. The popup moves its size over 100 ms; with fade, a panel leaving
-    // shrinks over 100 ms and the popup fades out as it closes.
     static TestWindow NavWindow(NavigationMenu nav, out NavApp app, bool keepMounted = false, bool vertical = false,
         bool fade = false)
     {
@@ -77,8 +74,6 @@ public class HeadlessNavigationMenuTests
         w.Draw();
     }
 
-    // ---------------------------------------------------------------- the parts
-
     [Fact]
     public void Its_parts_are_a_navigation_landmark_a_list_of_items_buttons_and_links() => TestWindow.Run(() =>
     {
@@ -91,12 +86,10 @@ public class HeadlessNavigationMenuTests
         var products = w.Get(Role.Button, "Products");
         products.Has(AccessStates.Collapsed).Should().BeTrue();
         w.Get(Role.Button, "Account").Has(AccessStates.Disabled).Should().BeTrue();
-        w.Get(Role.Link, "Blog").Current.Should().BeTrue();           // the page the app is on
-        w.Query(Role.Link, "Phones").Should().BeNull();               // the panels build as they show
+        w.Get(Role.Link, "Blog").Current.Should().BeTrue();
+        w.Query(Role.Link, "Phones").Should().BeNull();
         a.ProductsBuilt.Should().Be(0);
     });
-
-    // ---------------------------------------------------------------- the pointer
 
     [Fact]
     public void Resting_on_a_trigger_opens_its_panel_below_it_and_focus_stays_where_it_was() => TestWindow.Run(() =>
@@ -112,13 +105,13 @@ public class HeadlessNavigationMenuTests
         a.ProductsItem.IsActive.Should().BeTrue();
         nav.Reason.Should().Be(ChangeReason.TriggerHover);
         nav.ActivationDirection.Should().Be(ActivationDirection.None);
-        FocusedName(w).Should().Be("Before");                  // opening never moves focus
+        FocusedName(w).Should().Be("Before");
         w.Get(Role.Button, "Products").Has(AccessStates.Expanded).Should().BeTrue();
         ((a.Icon.States & NodeStates.Open) != 0).Should().BeTrue();
-        w.QueryAll(Role.Navigation).Count.Should().Be(2);      // the popup is one too
+        w.QueryAll(Role.Navigation).Count.Should().Be(2);
         w.Get(Role.Link, "Phones");
         a.Positioner.WindowPosition.Y.Should().Be(a.Products.WindowPosition.Y + 30 + 8);
-        a.Popup.Layout.Width.Should().Be(300);                  // no size moving as it opens
+        a.Popup.Layout.Width.Should().Be(300);
         a.Popup.Layout.Height.Should().Be(120);
     });
 
@@ -133,7 +126,7 @@ public class HeadlessNavigationMenuTests
         Tap(w, a.Products);
         nav.Value.Should().BeSameAs(a.ProductsItem);
         nav.Reason.Should().Be(ChangeReason.TriggerPress);
-        Tap(w, a.Docs);                                          // another trigger: it moves, never closes
+        Tap(w, a.Docs);
         nav.Value.Should().BeSameAs(a.DocsItem);
     });
 
@@ -144,14 +137,14 @@ public class HeadlessNavigationMenuTests
         using var w = NavWindow(nav, out var a);
         w.Click(a.Products);
         nav.Reason.Should().Be(ChangeReason.TriggerPress);
-        w.Hover(a.Docs);                                         // pressed open: leaving the trigger holds nothing back
+        w.Hover(a.Docs);
         nav.Value.Should().BeSameAs(a.DocsItem);
-        nav.Reason.Should().Be(ChangeReason.TriggerHover);     // and now the pointer has it
+        nav.Reason.Should().Be(ChangeReason.TriggerHover);
         nav.ActivationDirection.Should().Be(ActivationDirection.Right);
         w.Hover(a.Products).Advance(Ms(50));
         nav.Value.Should().BeSameAs(a.ProductsItem);
         nav.ActivationDirection.Should().Be(ActivationDirection.Left);
-        w.Click(a.Docs);                                         // a click on another trigger moves it, never closes
+        w.Click(a.Docs);
         nav.Value.Should().BeSameAs(a.DocsItem);
         nav.Reason.Should().Be(ChangeReason.TriggerPress);
     });
@@ -163,16 +156,15 @@ public class HeadlessNavigationMenuTests
         using var w = NavWindow(nav, out var a);
         w.Hover(a.Products).Advance(Ms(60));
         var p = a.Products.WindowPosition;
-        w.Hover(new Point(p.X + 102, p.Y + 28));                 // onto Docs, heading down to the popup
+        w.Hover(new Point(p.X + 102, p.Y + 28));
         nav.Value.Should().BeSameAs(a.ProductsItem);
-        w.Hover(new Point(p.X + 106, p.Y + 31));                 // between the row and the popup
+        w.Hover(new Point(p.X + 106, p.Y + 31));
         nav.Value.Should().BeSameAs(a.ProductsItem);
-        w.Hover(a.Phones).Advance(Ms(100));                      // there
+        w.Hover(a.Phones).Advance(Ms(100));
         nav.Value.Should().BeSameAs(a.ProductsItem);
-        w.Hover(a.Docs);                                         // from the popup to a trigger: at once
+        w.Hover(a.Docs);
         nav.Value.Should().BeSameAs(a.DocsItem);
 
-        // Stopping on the other trigger on the way moves it there, once the corridor gives up on the popup.
         w.Hover(a.Products).Advance(Ms(50));
         nav.Value.Should().BeSameAs(a.ProductsItem);
         w.Hover(new Point(p.X + 102, p.Y + 28));
@@ -211,7 +203,7 @@ public class HeadlessNavigationMenuTests
         using var w = NavWindow(nav, out var a);
         w.Hover(a.Products).Advance(Ms(60));
         heard.Should().Be(1);
-        w.Click(a.Products);                                      // within 500 ms: it stays, pressed open now
+        w.Click(a.Products);
         nav.Open.Should().BeTrue();
         heard.Should().Be(1);
         nav.Reason.Should().Be(ChangeReason.TriggerPress);
@@ -221,7 +213,7 @@ public class HeadlessNavigationMenuTests
 
         w.Advance(Ms(200)).Hover(new Point(700, 500)).Hover(a.Products).Advance(Ms(600));
         nav.Open.Should().BeTrue();
-        w.Click(a.Products);                                      // after 500 ms: it closes
+        w.Click(a.Products);
         nav.Open.Should().BeFalse();
     });
 
@@ -232,11 +224,11 @@ public class HeadlessNavigationMenuTests
         using var w = NavWindow(nav, out var a);
         w.Click(a.Products);
         w.Press(new Point(700, 500));
-        nav.Open.Should().BeTrue();                                    // focus let go to nothing doesn't close it
+        nav.Open.Should().BeTrue();
         w.Release();
         nav.Open.Should().BeFalse();
         nav.Reason.Should().Be(ChangeReason.OutsidePress);
-        FocusedName(w).Should().Be("");                         // focus stays where the press put it
+        FocusedName(w).Should().Be("");
     });
 
     [Fact]
@@ -253,10 +245,8 @@ public class HeadlessNavigationMenuTests
         nav.Open.Should().BeFalse();
         heard.Should().Be(0);
         w.Click(a.Products).Hover(a.Account).Advance(Ms(100)).Click(a.Account);
-        nav.Value.Should().BeSameAs(a.ProductsItem);                  // nor moves it there
+        nav.Value.Should().BeSameAs(a.ProductsItem);
     });
-
-    // ---------------------------------------------------------------- keys
 
     [Fact]
     public void Down_Enter_and_Space_open_a_trigger_and_focus_stays_on_it() => TestWindow.Run(() =>
@@ -270,12 +260,12 @@ public class HeadlessNavigationMenuTests
         FocusedName(w).Should().Be("Products");
         w.Key(Key.Down);
         nav.Open.Should().BeTrue();
-        w.Key(Key.Right).Key(Key.Enter);                         // the next trigger: Enter moves it there
+        w.Key(Key.Right).Key(Key.Enter);
         nav.Value.Should().BeSameAs(a.DocsItem);
         nav.Reason.Should().Be(ChangeReason.TriggerPress);
         nav.Instant.Should().Be(PopupInstant.Click);
         FocusedName(w).Should().Be("Docs");
-        w.Key(Key.Space);                                         // Space on the open trigger closes it
+        w.Key(Key.Space);
         nav.Open.Should().BeFalse();
         FocusedName(w).Should().Be("Docs");
     });
@@ -287,15 +277,15 @@ public class HeadlessNavigationMenuTests
         using var w = NavWindow(nav, out var a);
         a.Products.Focus();
         w.Draw();
-        w.Window.Dispatch(new KeyDownEvent(Key.Left, Modifiers.None)).Should().BeTrue();   // held at the start
+        w.Window.Dispatch(new KeyDownEvent(Key.Left, Modifiers.None)).Should().BeTrue();
         FocusedName(w).Should().Be("Products");
         w.Key(Key.Right).Key(Key.Right);
-        FocusedName(w).Should().Be("Account");                  // disabled, and reached
+        FocusedName(w).Should().Be("Account");
         w.Key(Key.Right);
         FocusedName(w).Should().Be("Blog");
-        w.Window.Dispatch(new KeyDownEvent(Key.Right, Modifiers.None)).Should().BeTrue();  // held at the end, no wrapping
+        w.Window.Dispatch(new KeyDownEvent(Key.Right, Modifiers.None)).Should().BeTrue();
         FocusedName(w).Should().Be("Blog");
-        w.Window.Dispatch(new KeyDownEvent(Key.Up, Modifiers.None)).Should().BeFalse();    // across the list: not its
+        w.Window.Dispatch(new KeyDownEvent(Key.Up, Modifiers.None)).Should().BeFalse();
         w.Key(Key.Home);
         FocusedName(w).Should().Be("Blog");
         nav.Open.Should().BeFalse();
@@ -337,19 +327,19 @@ public class HeadlessNavigationMenuTests
         w.Key(Key.Down).Tab();
         FocusedName(w).Should().Be("Phones");
         w.Tab().Tab().Tab();
-        FocusedName(w).Should().Be("Docs");                     // still in the menu: it stays open
+        FocusedName(w).Should().Be("Docs");
         nav.Value.Should().BeSameAs(a.ProductsItem);
         w.Tab(backward: true);
         FocusedName(w).Should().Be("Tablets");
         w.Tab(backward: true).Tab(backward: true).Tab(backward: true);
         FocusedName(w).Should().Be("Products");
-        w.Tab(backward: true);                                    // out of the menu: it closes
+        w.Tab(backward: true);
         FocusedName(w).Should().Be("Before");
         nav.Open.Should().BeFalse();
         nav.Reason.Should().Be(ChangeReason.FocusOut);
         nav.Instant.Should().Be(PopupInstant.Focus);
 
-        w.Tab().Key(Key.Right).Key(Key.Down).Tab();               // Docs open: its panel comes after it
+        w.Tab().Key(Key.Right).Key(Key.Down).Tab();
         FocusedName(w).Should().Be("Guides");
         w.Tab().Tab();
         FocusedName(w).Should().Be("Account");
@@ -393,8 +383,6 @@ public class HeadlessNavigationMenuTests
         FocusedName(w).Should().Be("Products");
     });
 
-    // ---------------------------------------------------------------- links
-
     [Fact]
     public void A_link_follows_on_a_click_or_Enter_and_closes_the_menu_only_when_told_to() => TestWindow.Run(() =>
     {
@@ -411,8 +399,6 @@ public class HeadlessNavigationMenuTests
         w.Click(a.Blog);
         a.Followed.Should().Equal(["Phones", "Phones", "Laptops", "Blog"]);
     });
-
-    // ---------------------------------------------------------------- the value
 
     [Fact]
     public void The_app_hears_each_change_and_can_refuse_it_and_its_own_writes_open_move_and_close_it() => TestWindow.Run(() =>
@@ -448,10 +434,10 @@ public class HeadlessNavigationMenuTests
         value.Value.Should().BeNull();
         complete.Should().Equal([true, false]);
         a.Products.Focus();
-        w.Draw().Key(Key.Down).Key(Key.Down);                     // once
+        w.Draw().Key(Key.Down).Key(Key.Down);
         log.Should().Equal(["Products TriggerPress", "Products TriggerPress", "none TriggerPress", "Products ListNavigation"]);
 
-        value.Value = a.DocsItem;                                 // the app's own: nothing is asked
+        value.Value = a.DocsItem;
         w.Draw();
         a.DocsItem.IsActive.Should().BeTrue();
         nav.ActivationDirection.Should().Be(ActivationDirection.Right);
@@ -481,8 +467,6 @@ public class HeadlessNavigationMenuTests
         nav.Open.Should().BeFalse();
     });
 
-    // ---------------------------------------------------------------- panels and size
-
     [Fact]
     public void Moving_between_panels_the_popup_goes_from_one_size_to_the_next_and_back_to_its_content() => TestWindow.Run(() =>
     {
@@ -491,20 +475,20 @@ public class HeadlessNavigationMenuTests
         w.Click(a.Products).Advance(Ms(20));
         a.Popup.Layout.Width.Should().Be(300);
         w.Click(a.Docs);
-        a.Popup.Layout.Width.Should().Be(300);                  // held where it was
+        a.Popup.Layout.Width.Should().Be(300);
         a.Popup.Layout.Height.Should().Be(120);
-        a.Positioner.Layout.Width.Should().Be(200);             // placed for where it is going
+        a.Positioner.Layout.Width.Should().Be(200);
         a.Positioner.Layout.Height.Should().Be(80);
         var docs = a.Docs.WindowPosition;
         a.Positioner.WindowPosition.X.Should().Be(docs.X + 50 - 100);
-        a.Popup.WindowPosition.X.Should().Be(a.Positioner.WindowPosition.X);   // growing from its start edge
+        a.Popup.WindowPosition.X.Should().Be(a.Positioner.WindowPosition.X);
         w.Advance(Ms(67));
         a.Popup.Layout.Width.Should().BeInRange(201, 299);
         a.Popup.Layout.Height.Should().BeInRange(81, 119);
         w.Advance(Ms(100));
         a.Popup.Layout.Width.Should().Be(200);
         a.Popup.Layout.Height.Should().Be(80);
-        a.Popup.Style.Width.Kind.Should().Be(LengthKind.Auto); // its content's size again
+        a.Popup.Style.Width.Kind.Should().Be(LengthKind.Auto);
         a.Positioner.Style.Width.Kind.Should().Be(LengthKind.Auto);
         a.ProductsPanel.IsAlive.Should().BeFalse();
     });
@@ -519,18 +503,18 @@ public class HeadlessNavigationMenuTests
         a.ProductsPanel.Style.Position.Should().Be(Position.Absolute);
         a.ProductsPanel.WindowPosition.Should().Be(a.Viewport.WindowPosition);
         a.DocsPanel.Style.Position.Should().Be(Position.Relative);
-        w.Query(Role.Link, "Phones").Should().BeNull();                // gone for assistive technology
+        w.Query(Role.Link, "Phones").Should().BeNull();
         w.Advance(Ms(150));
         a.ProductsPanel.IsAlive.Should().BeFalse();
 
-        w.Click(new Point(700, 500)).Advance(Ms(30));             // closing: the panel leaves, the popup holds
+        w.Click(new Point(700, 500)).Advance(Ms(30));
         nav.Status.Should().Be(TransitionStatus.Ending);
         a.Popup.Layout.Width.Should().Be(200);
         a.Popup.Layout.Height.Should().Be(80);
         w.Advance(Ms(150));
         a.Popup.IsAlive.Should().BeFalse();
 
-        w.Click(a.Products).Advance(Ms(20));                      // and opens at its content's size again
+        w.Click(a.Products).Advance(Ms(20));
         a.Popup.Layout.Width.Should().Be(300);
         a.Popup.Style.Width.Kind.Should().Be(LengthKind.Auto);
     });
@@ -557,9 +541,6 @@ public class HeadlessNavigationMenuTests
     [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {
-
-        // ---------------------------------------------------------------- allocation
-
         [Theory]
         [InlineData("hover")]
         [InlineData("keys")]

@@ -90,7 +90,7 @@ public sealed class Div : Element, IStyled
 
     protected internal override void Prepaint(Window w, Point parentOrigin)
     {
-        var box = w.Layout.Box(Node);   // a copy: cached views below may grow the tree
+        var box = w.Layout.Box(Node);
         _bounds = new Bounds(parentOrigin.X + box.X, parentOrigin.Y + box.Y, box.Width, box.Height);
         _mask = w.ContentMask;
         if (NeedsHitbox)
@@ -271,8 +271,8 @@ public sealed class ViewElement : Element
     readonly bool _cached;
     readonly Style _cacheStyle;
     Element? _child;
-    int _record = -1;          // our record in the frame being built
-    int _reuseFrom = -1;       // record in the previous frame we replay
+    int _record = -1;
+    int _reuseFrom = -1;
     int _reuseStart, _reuseEnd;
     Bounds _bounds;
 
@@ -322,7 +322,6 @@ public sealed class ViewElement : Element
             return;
         }
 
-        // Render fresh; everything below renders fresh too (GPUI sets `refreshing` here).
         bool savedRefreshing = w.Refreshing;
         w.Refreshing = true;
         _record = w.BeginViewRecord(_view.Id, cached: true);

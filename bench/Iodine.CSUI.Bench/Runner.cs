@@ -70,9 +70,6 @@ static class Runner
 
         using var host = new HeadlessHost(gpu, text, o.Viewport, o.Scale);
 
-        // Phase 1: exercise every scenario on every model before timing anything. Tiered JIT and
-        // dynamic PGO promote shared code (layout, scene, text) on first heavy use, so without a
-        // global warm-up whichever model runs first pays for compiling code the others reuse.
         Console.Write("warming up ");
         foreach (var sc in scenarios)
         {
@@ -90,8 +87,6 @@ static class Runner
         }
         Console.WriteLine();
 
-        // Phase 2: interleave models within each iteration (rotating which goes first) so clock
-        // and thermal drift is spread evenly across them.
         foreach (var sc in scenarios)
         {
             var samples = o.Models.ToDictionary(m => m, _ => new List<Sample>());
@@ -135,8 +130,6 @@ static class Runner
             o.Warmup,
             date = DateTime.UtcNow.ToString("u"),
         };
-        // Written field by field: JsonSerializer reaches anonymous types through reflection, which Native AOT doesn't
-        // keep, and the AOT run stopped here before writing results.md.
         using (var stream = File.Create(Path.Combine(o.OutDir, "results.json")))
         using (var json = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))
         {
@@ -292,7 +285,6 @@ static class Runner
                         Unmount(handle);
                         long afterClose = FullHeap();
                         closed.Add((afterClose - before) / MB);
-                        // Only signals keeps per-thread stores; asking a GPUI thread to trim would create them.
                         if (m == Model.Signals)
                         {
                             Iodine.CSUI.UI.TrimExcess();

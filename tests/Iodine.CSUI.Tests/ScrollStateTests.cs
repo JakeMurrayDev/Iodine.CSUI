@@ -8,7 +8,6 @@ namespace Iodine.CSUI.Tests;
 /// <summary>A scroll view's state read as a signal, keys that scroll, and views that draw scrollbars of their own.</summary>
 public class ScrollStateTests
 {
-    // A 200 × 100 view over 20 focusable rows of 40 px (800 px).
     static Node List(out Node[] rows, int count = 20)
     {
         var made = new Node[count];
@@ -42,9 +41,8 @@ public class ScrollStateTests
         heard[^1].Offset.Should().Be(new Point(0, 100));
         heard[^1].ByUser.Should().BeFalse();
 
-        // Layout shrinks the content under the offset: clamped, and not the user's doing.
         int before = heard.Count;
-        list.H(760);   // the view grows to 760: 40 px left to scroll
+        list.H(760);
         w.Draw();
         (heard.Count > before).Should().BeTrue();
         heard[^1].Should().Be(new ScrollState(new Point(0, 40), new Size(200, 800), new Size(200, 760), false));
@@ -69,7 +67,7 @@ public class ScrollStateTests
         w.Key(Key.Home).Advance(TimeSpan.FromMilliseconds(300));
         list.ScrollOffset.Y.Should().Be(0);
         w.Key(Key.Down, Modifiers.Control).Advance(TimeSpan.FromMilliseconds(300));
-        list.ScrollOffset.Y.Should().Be(0);   // a key with a modifier is someone else's
+        list.ScrollOffset.Y.Should().Be(0);
     });
 
     [Fact]
@@ -91,7 +89,7 @@ public class ScrollStateTests
         w.Key(Key.End).Advance(TimeSpan.FromMilliseconds(300));
         (inner.ScrollOffset.Y > 0).Should().BeTrue();
         outer.ScrollOffset.Y.Should().Be(0);
-        w.Key(Key.Down).Advance(TimeSpan.FromMilliseconds(300));   // inner at its end: the outer view moves
+        w.Key(Key.Down).Advance(TimeSpan.FromMilliseconds(300));
         outer.ScrollOffset.Y.Should().Be(40);
     });
 
@@ -104,7 +102,7 @@ public class ScrollStateTests
         int quads = w.Window.Scene.QuadCount;
         w.Wheel(list, 60);
         list.ScrollOffset.Y.Should().Be(60);
-        w.Window.Scene.QuadCount.Should().Be(quads);   // nothing drawn over it
+        w.Window.Scene.QuadCount.Should().Be(quads);
         list.Scrollbars(true);
         w.Wheel(list, 20);
         (w.Window.Scene.QuadCount > quads).Should().BeTrue();
@@ -113,7 +111,6 @@ public class ScrollStateTests
     [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {
-
         [Fact]
         public void A_view_scrolled_now_and_then_allocates_nothing_for_its_bars_once_warm() => TestWindow.Run(() =>
         {
@@ -121,8 +118,6 @@ public class ScrollStateTests
             var shown = Signal(true);
             using var w = new TestWindow(() => Div().SizeFull().Child(list = List(out _).Hidden(() => !shown.Value)));
             w.Draw();
-            // Each time it shows it is scrolled, as a list that opens on its chosen row is, and its bars show; hidden,
-            // its bars are dropped. Their record is reused.
             Action<int> step = i =>
             {
                 shown.Value = true;

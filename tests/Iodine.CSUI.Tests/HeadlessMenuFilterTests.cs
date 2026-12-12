@@ -62,10 +62,10 @@ public class HeadlessMenuFilterTests
         filter.Value.Should().Be("paste");
         Shown(w).Should().Equal(["Paste", "Paste and match style"]);
         w.Window.Focused.Should().Be(a.Input);
-        menu.Highlighted.IsAlive.Should().BeFalse();                   // no automatic highlight by default
-        w.Type("andm");                                            // typing goes to the field, never to typeahead
+        menu.Highlighted.IsAlive.Should().BeFalse();
+        w.Type("andm");
         filter.Value.Should().Be("pasteandm");
-        Shown(w).Should().Equal(["Paste and match style"]);        // spaces count for nothing
+        Shown(w).Should().Equal(["Paste and match style"]);
     });
 
     [Fact]
@@ -77,16 +77,16 @@ public class HeadlessMenuFilterTests
         Shown(w).Should().Equal(["Copy", "Cut", "Paste and match style", "Select all"]);
         w.Key(Key.Down);
         menu.Highlighted.Should().Be(a.Items["Copy"]);
-        w.Window.Focused.Should().Be(a.Input);                   // focus stays in the field
+        w.Window.Focused.Should().Be(a.Input);
         (w.Tree.Focus!.ActiveDescendant?.Name).Should().Be("Copy");
         a.Items["Copy"].States.HasFlag(NodeStates.Highlighted).Should().BeTrue();
         w.Key(Key.Down).Key(Key.Down);
-        menu.Highlighted.Should().Be(a.Items["Paste and match style"]);   // Paste, hidden, is passed over
+        menu.Highlighted.Should().Be(a.Items["Paste and match style"]);
         w.Key(Key.Enter);
         a.Chosen.Should().Equal(["Paste and match style"]);
         menu.Open.Should().BeFalse();
         w.Advance(Ms(300));
-        w.Window.Focused.Should().Be(a.Trigger);                // focus back to the trigger
+        w.Window.Focused.Should().Be(a.Trigger);
     });
 
     [Fact]
@@ -98,7 +98,7 @@ public class HeadlessMenuFilterTests
         w.Key(Key.Down);
         menu.Highlighted.Should().Be(a.Items["Cut"]);
         w.Key(Key.Down);
-        menu.Highlighted.IsAlive.Should().BeFalse();                    // back to the field
+        menu.Highlighted.IsAlive.Should().BeFalse();
         w.Key(Key.Down);
         menu.Highlighted.Should().Be(a.Items["Cut"]);
     });
@@ -113,9 +113,9 @@ public class HeadlessMenuFilterTests
         w.Type("se");
         menu.Highlighted.Should().Be(a.Items["Select all"]);
         w.Key(Key.Backspace).Key(Key.Backspace);
-        menu.Highlighted.IsAlive.Should().BeFalse();                    // an empty query: no automatic highlight
+        menu.Highlighted.IsAlive.Should().BeFalse();
         w.Type("d");
-        menu.Highlighted.Should().Be(a.Items["Paste and match style"]);   // "and" comes before "Delete"
+        menu.Highlighted.Should().Be(a.Items["Paste and match style"]);
         w.Type("el").Key(Key.Enter);
         a.Chosen.Should().Equal(["Delete"]);
     });
@@ -131,9 +131,9 @@ public class HeadlessMenuFilterTests
         w.Window.Focused.Should().Be(a.Input);
         menu.Highlighted.Should().Be(a.Items["Copy"]);
         w.Hover(a.Items["Cut"]).Hover(new Point(900, 700));
-        menu.Highlighted.Should().Be(a.Items["Cut"]);            // the pointer leaving keeps it
+        menu.Highlighted.Should().Be(a.Items["Cut"]);
         w.Type("zzz");
-        menu.Highlighted.IsAlive.Should().BeFalse();                    // nothing matches
+        menu.Highlighted.IsAlive.Should().BeFalse();
         w.Key(Key.Backspace).Key(Key.Backspace).Key(Key.Backspace);
         menu.Highlighted.Should().Be(a.Items["Copy"]);
     });
@@ -178,7 +178,7 @@ public class HeadlessMenuFilterTests
         a.Clear.Style.Hidden.Should().BeTrue();
         w.Type("cut");
         a.Clear.Style.Hidden.Should().BeFalse();
-        w.Tree.Query(Role.Button, "×").Should().BeNull();               // hidden from assistive technology
+        w.Tree.Query(Role.Button, "×").Should().BeNull();
         w.Click(a.Clear);
         filter.Value.Should().Be("");
         Shown(w).Should().Equal(Commands);
@@ -199,7 +199,7 @@ public class HeadlessMenuFilterTests
         menu.Open.Should().BeFalse();
         reasons[^1].Should().Be(("", ChangeReason.PopupClose));
         filter.Value.Should().Be("");
-        a.Input.Text.Should().Be("cu");                          // still showing what it closed with
+        a.Input.Text.Should().Be("cu");
         w.Advance(Ms(300));
         w.Click(a.Trigger);
         a.Input.Text.Should().Be("");
@@ -223,7 +223,7 @@ public class HeadlessMenuFilterTests
         var menu = new Menu { Filter = new MenuFilter { Match = (text, q) => text.StartsWith(q, StringComparison.OrdinalIgnoreCase) } };
         using var w = Window(menu, out var a);
         w.Click(a.Trigger).Type("p");
-        Shown(w).Should().Equal(["Paste", "Paste and match style"]);   // "Copy" has a p, but doesn't start with one
+        Shown(w).Should().Equal(["Paste", "Paste and match style"]);
     });
 
     [Fact]
@@ -269,7 +269,7 @@ public class HeadlessMenuFilterTests
         w.Advance(Ms(300));
         w.Window.Focused.Should().Be(a.Input);
         menu.Highlighted.Should().Be(a.Format);
-        w.Key(Key.Enter);                                           // Enter on it opens it too
+        w.Key(Key.Enter);
         format.Open.Should().BeTrue();
     });
 
@@ -287,7 +287,7 @@ public class HeadlessMenuFilterTests
         w.Click(trigger).Type("c");
         w.Tree.Focus!.Name.Should().Be("Copy");
         w.Key(Key.Escape).Advance(Ms(300));
-        label.Value = "Crop";                                       // changed while closed: typed for, it is found
+        label.Value = "Crop";
         w.Click(trigger).Type("cr");
         w.Tree.Focus!.Name.Should().Be("Crop");
     });
@@ -295,7 +295,6 @@ public class HeadlessMenuFilterTests
     [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {
-
         [Theory]
         [InlineData("type")]
         [InlineData("arrows")]
@@ -327,7 +326,7 @@ public class HeadlessMenuFilterTests
                 "arrows" => i => w.Key((i & 8) == 0 ? Key.Down : Key.Up),
                 _ => i => w.Hover((i & 1) == 0 ? a.Items["Paste"] : a.Items["Select all"]),
             };
-            long budget = scenario == "type" ? 20 * 24 : 0;            // the query's one string per edit
+            long budget = scenario == "type" ? 20 * 24 : 0;
             long bytes = Allocation.Steady(step, 40, 40, budget);
             (bytes <= budget).Should().BeTrue($"{scenario}: {bytes} bytes over 40 steps");
         });

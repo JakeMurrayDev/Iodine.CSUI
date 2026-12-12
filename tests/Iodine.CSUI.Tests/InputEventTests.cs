@@ -78,7 +78,7 @@ public class InputEventTests
         c.TryGetValue(out CompositionEvent ce).Should().BeTrue();
         ce.Should().Be(new CompositionEvent("abc", 2, 1));
         c.TryGetValue(out FileDropEvent _).Should().BeFalse();
-        (c == new CompositionEvent(new string("abc".AsSpan()), 2, 1)).Should().BeTrue();   // text compares by value
+        (c == new CompositionEvent(new string("abc".AsSpan()), 2, 1)).Should().BeTrue();
         (c != new CompositionEvent("abd", 2, 1)).Should().BeTrue();
 
         InputEvent drop = new FileDropEvent(new Point(1, 2), "/x");
@@ -108,7 +108,7 @@ public class InputEventTests
         (a == b).Should().BeTrue();
         b.GetHashCode().Should().Be(a.GetHashCode());
         (a != c).Should().BeTrue();
-        EqualityComparer<InputEvent>.Default.Equals(a, b).Should().BeTrue();   // IEquatable: the comparer does not box
+        EqualityComparer<InputEvent>.Default.Equals(a, b).Should().BeTrue();
     }
 
     [Fact]
@@ -120,7 +120,7 @@ public class InputEventTests
         union.Assembly.Should().BeSameAs(typeof(object).Assembly);
         attribute.GetType().Assembly.Should().BeSameAs(typeof(object).Assembly);
 #else
-        union.Assembly.Should().BeSameAs(typeof(InputEvent).Assembly);   // internal polyfill
+        union.Assembly.Should().BeSameAs(typeof(InputEvent).Assembly);
         union.IsPublic.Should().BeFalse();
 #endif
     }
@@ -128,7 +128,6 @@ public class InputEventTests
     [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {
-
         [Fact]
         public void Matching_and_comparing_events_allocates_nothing()
         {

@@ -278,7 +278,6 @@ public sealed class App
         {
             _effects.Enqueue(new Effect(NotifyKind, entity, entity.Id, null, null));
         }
-        // Windows learn about it immediately so a later Draw() sees the dirty views.
         foreach (var w in Windows)
         {
             w.OnEntityNotified(entity.Id);
@@ -378,8 +377,6 @@ public sealed class App
             _flushing = false;
         }
     }
-
-    // ---- access tracking (which entities a view read while rendering) ----
 
     internal void TrackAccess(AnyEntity e) => _accessTracker?.Add(e.Id);
 

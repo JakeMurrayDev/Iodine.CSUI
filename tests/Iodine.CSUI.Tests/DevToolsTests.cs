@@ -15,7 +15,7 @@ public class DevToolsTests
     {
         var dev = TestWindow.Attach(host => app.Window.OpenDevTools(host).Window, new Size(1000, 700));
         tools = app.Window.DevTools!;
-        tools.RefreshInterval = TimeSpan.Zero;   // catch up as the app draws
+        tools.RefreshInterval = TimeSpan.Zero;
         return dev;
     }
 
@@ -36,7 +36,7 @@ public class DevToolsTests
         });
         before.Value = 2;
         runs.Should().Be(2);
-        g.Notes.Should().BeNull();                         // nothing kept: not a run count, not a site
+        g.Notes.Should().BeNull();
 
         GraphNotes.Opened(g);
         try
@@ -55,7 +55,6 @@ public class DevToolsTests
             name.Value = "Grace";
             name.Value = "Hopper";
 
-            // The effect, the memo and the signal, found by following what the effect read.
             var effects = new List<GraphItem>();
             for (int id = 1; id < g.NodeLimit; id++)
             {
@@ -67,7 +66,7 @@ public class DevToolsTests
 
             var effect = effects.Should().ContainSingle().Which;
             GraphQuery.Kind(g, effect.Id).Should().Be("effect");
-            GraphQuery.Runs(g, effect.Id).Should().Be(3);       // its first run and one for each change
+            GraphQuery.Runs(g, effect.Id).Should().Be(3);
 
             var reads = new List<GraphItem>();
             GraphQuery.Reads(g, effect.Id, reads);
@@ -84,7 +83,7 @@ public class DevToolsTests
             GraphQuery.Kind(g, source.Id).Should().Be("signal");
             GraphQuery.Name(g, source.Id).Should().BeNull();
             GraphQuery.Site(g, source.Id).Should().Be(signalLine);
-            GraphQuery.Label(g, source.Id).Should().Be(signalLine);   // no name: where it was made
+            GraphQuery.Label(g, source.Id).Should().Be(signalLine);
             GraphQuery.Value(g, source.Id).Should().Be("\"Hopper\"");
             GraphQuery.TypeOf(g, source.Id).Should().Be("string");
 
@@ -92,7 +91,6 @@ public class DevToolsTests
             GraphQuery.ReadBy(g, source.Id, readers);
             readers.Should().ContainSingle().Which.Should().Be(memo);
 
-            // A signal made before recording has its name, but no site.
             _ = Untrack(() => quiet.Value);
             (GraphNotes.SignalNoteOf(before)?.File).Should().BeNull();
             (GraphNotes.SignalNoteOf(before)?.Name).Should().Be("before");
@@ -154,14 +152,12 @@ public class DevToolsTests
 
         IReadOnlyList<AccessNode> Rows() => dev.Get(Role.List, "Elements").QueryAll(Role.ListItem, exact: false);
 
-        // Selecting a node opens the rows above it, not its own.
         tools.Select(list);
         dev.Draw();
         Rows().Should().Contain(r => r.Name == "div row" && r.Has(AccessStates.Selected) && !r.Has(AccessStates.Expanded));
         Rows().Should().NotContain(r => r.Name == "text \"one\"");
         dev.Tree.All.Should().Contain(n => n.Name == $"div #{list.Id}");
 
-        // Arrow keys walk the tree: right opens, down goes to the first text, left back up, and left again closes.
         dev.Click(Rows().First(r => r.Name == "div row"));
         dev.Key(Key.Right);
         Rows().Should().Contain(r => r.Name == "div row" && r.Has(AccessStates.Expanded));
@@ -173,7 +169,6 @@ public class DevToolsTests
         dev.Key(Key.Left);
         tools.Selected.Should().Be(list);
 
-        // The app changes; DevTools follows when it draws.
         items.Value = ["one", "two", "three"];
         app.Draw();
         dev.Draw();
@@ -203,7 +198,6 @@ public class DevToolsTests
         dev.Get(Role.TextField, "width").Value.Should().Be("200");
         dev.Tree.All.Should().Contain(n => n.Name == "width edited");
 
-        // ↑ steps by 1, Shift+↑ by 10.
         dev.Click(dev.Get(Role.TextField, "height")).Key(Key.Up).Key(Key.Up, Modifiers.Shift);
         app.Draw();
         tree.Box(card.Id).Height.Should().Be(51);
@@ -219,12 +213,10 @@ public class DevToolsTests
         dev.Click(dev.Get(Role.Button, "Copy as code"));
         dev.Host.ClipboardText.Should().Be(".W(200)\n.H(51)\n.Px(8).Py(4)\n.Bg(Rgba.Hex(0xFF0000))\n");
 
-        // What doesn't parse is refused, and said so.
         dev.Click(dev.Get(Role.TextField, "width")).Key("secondary-a").Type("wide").Key(Key.Enter);
         dev.Get(Role.TextField, "width").Value.Should().Be("200");
         dev.Tree.All.Should().Contain(n => n.Name == "“wide” is not a width");
 
-        // Revert puts each edited property back.
         dev.Click(dev.Get(Role.Button, "Revert"));
         app.Draw();
         tree.Box(card.Id).Width.Should().Be(120);
@@ -233,7 +225,6 @@ public class DevToolsTests
         tree.StyleOf(card.Id).Padding.Should().Be(default(Edges));
         dev.Tree.All.Should().NotContain(n => n.Name == "width edited");
 
-        // Nothing edited: Copy as code gives every property not at its default.
         dev.Click(dev.Get(Role.Button, "Copy as code"));
         dev.Host.ClipboardText.Should().Be(".W(120)\n.H(40)\n.Bg(Rgba.Hex(0x336699))\n");
     });
@@ -276,17 +267,15 @@ public class DevToolsTests
         app.Click(new Point(at.X + 60, at.Y + 20));
         app.Window.Picking.Should().BeFalse();
         tools.Selected.Should().Be(card);
-        app.Window.InspectorOpen.Should().BeFalse();              // the outline goes with the pick
+        app.Window.InspectorOpen.Should().BeFalse();
         dev.Draw();
         dev.Query(Role.Button, "Pick").Should().NotBeNull();
 
-        // With DevTools open, the inspector's shortcut picks, and again stops.
         app.Key("alt-secondary-i");
         app.Window.Picking.Should().BeTrue();
         app.Key("alt-secondary-i");
         app.Window.Picking.Should().BeFalse();
 
-        // Hovering a row outlines its node in the app.
         var row = dev.Get(Role.List, "Elements").QueryAll(Role.ListItem, exact: false)[0];
         dev.Hover(row);
         app.Window.InspectorOpen.Should().BeTrue();
@@ -317,7 +306,7 @@ public class DevToolsTests
         dev.Tree.All.Should().Contain(n => n.Name == "2 : int");
 
         count.Value = 3;
-        app.Draw();                                          // the app draws, DevTools catches up
+        app.Draw();
         boxes = tools.Model.Boxes;
         boxes[2].Value.Should().Be("6");
         (boxes[1].Flash && boxes[2].Flash).Should().BeTrue();
@@ -325,7 +314,7 @@ public class DevToolsTests
         dev.Draw();
         dev.Tree.All.Should().Contain(n => n.Name == "memo · ran 1×");
 
-        dev.Advance(TimeSpan.FromSeconds(1));                // the flash goes out
+        dev.Advance(TimeSpan.FromSeconds(1));
         tools.Model.Boxes[2].Flash.Should().BeFalse();
     });
 
@@ -339,7 +328,7 @@ public class DevToolsTests
         tools.Dispose();
         app.Window.DevTools.Should().BeNull();
         Graph.Current.Records.Should().BeFalse();
-        (UI.LiveCounts.Nodes < nodes).Should().BeTrue();            // its tree freed
+        (UI.LiveCounts.Nodes < nodes).Should().BeTrue();
         dev.Dispose();
 
         dev = Open(app, out tools);

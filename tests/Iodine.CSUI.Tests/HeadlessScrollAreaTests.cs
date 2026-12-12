@@ -15,8 +15,6 @@ public class HeadlessScrollAreaTests
         public Node Root, View, Bar, Thumb, BarX, ThumbX, Corner, Before;
     }
 
-    // A 200 × 100 area over 20 rows of 20 px (400 px) that are 300 px wide when wide is set; scrollbars 10 px thick
-    // with 2 px padding, so the vertical track is 96 px (100 less padding) and the thumb 96 × 100/400 = 24 px.
     static (TestWindow W, Area A) Make(ScrollArea area, bool wide = false, bool keepMounted = false)
     {
         var a = new Area { A = area };
@@ -33,7 +31,6 @@ public class HeadlessScrollAreaTests
         return (w, a);
     }
 
-    // Where a node is drawn: its laid-out origin moved by its translation.
     static Point Drawn(Node n)
     {
         var at = n.WindowPosition;
@@ -44,8 +41,6 @@ public class HeadlessScrollAreaTests
     [Fact]
     public void Scrollbars_and_a_corner_made_before_the_view_still_follow_it() => TestWindow.Run(() =>
     {
-        // Parts found each other through plain fields: a scrollbar made before the view read no view, and nothing it
-        // read changed when the view was named, so it never showed.
         var area = new ScrollArea();
         Node bar = default, thumb = default, corner = default;
         using var w = new TestWindow(() => Div().SizeFull().Child(area.Root(Div().W(200).H(100).Children(
@@ -72,13 +67,13 @@ public class HeadlessScrollAreaTests
         a.A.HasOverflowY.Should().BeTrue();
         a.A.HasOverflowX.Should().BeFalse();
         a.Thumb.Layout.Height.Should().BeApproximately(24, MathF.Pow(10, -2));
-        a.BarX.Style.Hidden.Should().BeTrue();   // no overflow across: its scrollbar doesn't show
+        a.BarX.Style.Hidden.Should().BeTrue();
         a.Corner.Style.Hidden.Should().BeTrue();
-        a.View.ScrollOffset = new Point(0, 150);   // half way: 150 of 300
+        a.View.ScrollOffset = new Point(0, 150);
         w.Draw();
-        (Drawn(a.Thumb) - a.Bar.WindowPosition - new Point(2, 2)).Should().Be(new Point(0, 36));   // (96 - 24) / 2
+        (Drawn(a.Thumb) - a.Bar.WindowPosition - new Point(2, 2)).Should().Be(new Point(0, 36));
         a.A.Overflow.Should().Be(new ScrollEdges(0, 0, 150, 150));
-        a.A.IsScrolling.Should().BeFalse();   // code moved it, not its user
+        a.A.IsScrolling.Should().BeFalse();
     });
 
     [Fact]
@@ -109,11 +104,11 @@ public class HeadlessScrollAreaTests
         var t = Drawn(a.Thumb);
         w.Press(new Point(t.X + 3, t.Y + 10));
         a.Thumb.States.HasFlag(NodeStates.Dragging).Should().BeTrue();
-        w.Hover(new Point(t.X + 3, t.Y + 10 + 36));   // half the room the thumb has (72 px): half the range
+        w.Hover(new Point(t.X + 3, t.Y + 10 + 36));
         a.View.ScrollOffset.Y.Should().BeApproximately(150, MathF.Pow(10, -1));
         a.A.IsScrollingY.Should().BeTrue();
         w.Hover(new Point(t.X + 3, t.Y + 500));
-        a.View.ScrollOffset.Y.Should().BeApproximately(300, MathF.Pow(10, -1));   // no further than the end
+        a.View.ScrollOffset.Y.Should().BeApproximately(300, MathF.Pow(10, -1));
         w.Release();
         a.A.IsScrollingY.Should().BeFalse();
         a.Thumb.States.HasFlag(NodeStates.Dragging).Should().BeFalse();
@@ -126,7 +121,6 @@ public class HeadlessScrollAreaTests
         using var _ = w;
         w.Draw();
         var bar = a.Bar.WindowPosition;
-        // The middle of the track: the thumb's middle goes there, which is half way.
         w.Press(new Point(bar.X + 5, bar.Y + 2 + 48));
         a.View.ScrollOffset.Y.Should().BeApproximately(150, MathF.Pow(10, -1));
         w.Hover(new Point(bar.X + 5, bar.Y + 2 + 48 - 36));
@@ -147,7 +141,7 @@ public class HeadlessScrollAreaTests
         w.Draw();
         int heard = 0;
         a.Root.OnWheel(_ => { heard++; return true; });
-        w.Wheel(a.Bar, -40);   // up, at the top already: not taken
+        w.Wheel(a.Bar, -40);
         heard.Should().Be(1);
     });
 
@@ -171,7 +165,7 @@ public class HeadlessScrollAreaTests
         var (w2, b) = Make(rtl, wide: true);
         using var __ = w2;
         w2.Draw();
-        rtl.Overflow.Should().Be(new ScrollEdges(100, 0, 0, 300));   // reading starts at the right edge
+        rtl.Overflow.Should().Be(new ScrollEdges(100, 0, 0, 300));
     });
 
     [Fact]
@@ -191,10 +185,8 @@ public class HeadlessScrollAreaTests
         a.View.ScrollOffset.Y.Should().BeApproximately(300 - 87.5f, MathF.Pow(10, -1));
         w.Key(Key.Home).Advance(TimeSpan.FromMilliseconds(300));
         a.View.ScrollOffset.Y.Should().BeApproximately(0, MathF.Pow(10, -1));
-        // A press on a scrollbar leaves focus where it is.
         w.Click(a.Bar);
         w.Focused.Should().Be(a.View);
-        // A screen reader sees the view as a scroll view, and the rows; the scrollbars, thumbs and corner not at all.
         w.QueryAll(Role.ScrollView).Should().ContainSingle();
         w.Query(Role.Label, "Row 0").Should().NotBeNull();
         w.QueryAll(Role.Label, "Row", exact: false).Count.Should().Be(20);
@@ -228,7 +220,6 @@ public class HeadlessScrollAreaTests
     [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {
-
         [Theory]
         [InlineData("wheel")]
         [InlineData("view wheel")]

@@ -11,7 +11,7 @@ public sealed class Hitbox
 internal struct ViewRecord
 {
     public EntityId View;
-    public EntityId Parent;          // default = root (no parent)
+    public EntityId Parent;
     public HashSet<EntityId>? Accessed;
     public bool Cached;
     public Bounds Bounds, Mask;
@@ -37,10 +37,10 @@ public sealed class Window
         public readonly List<Hitbox> Hitboxes = new();
         public readonly List<Action<InputEvent, Window, App>> Listeners = new();
         public readonly List<ViewRecord> Records = new();
-        public readonly Dictionary<EntityId, int> CachedViews = new();   // view → record index
+        public readonly Dictionary<EntityId, int> CachedViews = new();
         public readonly Dictionary<EntityId, EntityId> ViewParents = new();
         public readonly HashSet<EntityId> RenderedViews = new();
-        public readonly Dictionary<EntityId, List<EntityId>> Dependents = new(); // entity → views that read it
+        public readonly Dictionary<EntityId, List<EntityId>> Dependents = new();
 
         public void Clear()
         {
@@ -100,8 +100,6 @@ public sealed class Window
         _layout.Measurer = new LeafMeasure(_leaves);
     }
 
-    // ------------------------------------------------------------ invalidation
-
     internal void OnEntityNotified(EntityId id)
     {
         if (_rendered.RenderedViews.Contains(id))
@@ -131,7 +129,7 @@ public sealed class Window
         }
     }
 
-    internal void ForgetView(EntityId id) { /* records are rebuilt every frame; nothing to do */ }
+    internal void ForgetView(EntityId id) { }
 
     /// <summary>Redraw everything next frame, bypassing view caches.</summary>
     public void Refresh()
@@ -140,13 +138,9 @@ public sealed class Window
         Refreshing = true;
     }
 
-    // ------------------------------------------------------------ frame
-
     /// <summary>Produce and present a new frame if anything changed. Returns false when clean.</summary>
     public bool Draw()
     {
-        // A resize or a move to a display with a different scale invalidates every cached view's
-        // bounds, so treat it like GPUI does: redraw the whole window.
         if (_host.LogicalSize != _lastViewport || _host.ScaleFactor != _lastScale)
         {
             _lastViewport = _host.LogicalSize;
@@ -187,7 +181,6 @@ public sealed class Window
         FinishFrameRecords(_next);
         long t3 = Clock.Now;
 
-        // Cached views render lazily during prepaint; attribute that time to render/layout, not paint.
         stats.RenderMs = Clock.Between(t0, t1) + _subRenderMs;
         stats.LayoutMs = Clock.Between(t1, t2) + _subLayoutMs;
         stats.PaintMs = Clock.Between(t2, t3) - _subLayoutMs - _subRenderMs;
@@ -249,8 +242,6 @@ public sealed class Window
 
     internal void AddLayoutTime(double ms) => _subLayoutMs += ms;
     internal void AddRenderTime(double ms) => _subRenderMs += ms;
-
-    // ------------------------------------------------------------ views
 
     internal int BeginViewRecord(EntityId view, bool cached)
     {
@@ -352,8 +343,6 @@ public sealed class Window
             r.OpsStart += opsDelta; r.OpsEnd += opsDelta;
         }
     }
-
-    // ------------------------------------------------------------ hitboxes & listeners
 
     internal Hitbox InsertHitbox(in Bounds logical)
     {

@@ -18,9 +18,7 @@ static class TimingBench
         var d = Dispatcher.Current;
         Action noop = static () => { };
 
-        // Timers: making and cancelling one, and running many that fall due together.
         Add("schedule and cancel a timer", Micro.Time(() => d.After(TimeSpan.FromSeconds(1), noop).Cancel(), 200_000));
-        // On a thread of its own, so its dispatcher's ten thousand timers stay out of what follows.
         const int Many = 10_000;
         (double Us, long Bytes) due = default;
         var own = new Thread(() =>
@@ -39,7 +37,6 @@ static class TimingBench
         own.Join();
         Add($"run {Many:N0} repeating timers, all due (per timer)", (due.Us / Many, due.Bytes / Many));
 
-        // Posting: work handed over from another thread, then run here.
         const int Posts = 10_000;
         var posted = Micro.Time(() =>
         {
@@ -55,8 +52,6 @@ static class TimingBench
         }, 40, warmup: 3);
         Add($"post from another thread and run here (per post, {Posts:N0} at a time)", (posted.Us / Posts, 0));
 
-        // Animation, unobserved: what moving a value costs before anything draws it. Each operation is a
-        // frame at 60 Hz, on manual time, so a spring takes the four 1/240 s steps a real frame would.
         d.UseManualTime();
         long frame = Dispatcher.Ticks(TimeSpan.FromSeconds(1 / 60.0));
         Add("evaluate an easing curve (CSS ease)", Micro.Time(() => Easing.Ease.Evaluate(0.37f), 500_000));
@@ -102,8 +97,6 @@ static class TimingBench
 
         Add($"tick {Values:N0} springs (per value, a 60 Hz frame in 1/240 s steps)", (spring.Us / Values, spring.Bytes));
 
-        // Animation through a window: a hundred rows whose backgrounds move (restyled in place) and whose
-        // widths move (laid out again), frame included, on a host with no GPU.
         var host = new Micro.CpuHost(text);
         const int Rows = 100;
         var colors = new Animated<Rgba>[Rows];
@@ -181,7 +174,6 @@ static class TimingBench
         void Add(string name, (double Us, long Bytes) t) => rows.Add((name, t.Us, t.Bytes));
     }
 
-    // The animator is internal to the framework; a window drives it. Here a window with nothing in it does.
     static SignalWindow Animator() => SignalWindow.Mount(new NoHost(), () => UI.Div());
 
     static void Tick(SignalWindow empty) => empty.Draw();

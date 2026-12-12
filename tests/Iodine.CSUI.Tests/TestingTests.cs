@@ -11,15 +11,13 @@ public class TestingTests
 {
     static readonly Rgba Grey = Rgba.Hex(0x333333);
 
-    // ---------------------------------------------------------------- the accessibility tree
-
     [Fact]
     public void Roles_and_names_come_from_what_nodes_are_and_plain_boxes_are_left_out() => TestWindow.Run(() =>
     {
         var name = UI.Signal("");
         using var w = new TestWindow(() => Div().SizeFull().P(10).Gap(6).Children(
             Text("Sign up").Heading(1),
-            Div().Children(Div().Child(Text("Your details"))),                  // boxes in boxes: only the text shows
+            Div().Children(Div().Child(Text("Your details"))),
             TextField(name, placeholder: "Name").W(200),
             Div().W(80).H(30).OnClick(_ => { }).Child(Div().Child(Text("  Create \n account "))),
             Div().W(30).H(30).OnClick(_ => { }).Label("Close").Child(Text("×")),
@@ -60,7 +58,7 @@ public class TestingTests
         saved.Should().Be(1);
         w.Do(w.Get(Role.TextField), AccessAction.Focus).Do(w.Get(Role.TextField), AccessAction.SetValue, "bye");
         text.Value.Should().Be("bye");
-        w.Key("secondary-z");                                    // one undo step, like any edit
+        w.Key("secondary-z");
         text.Value.Should().Be("hello");
         w.Do(w.Get(Role.Slider, "Volume"), AccessAction.Increment);
         w.Get(Role.Slider).Range.Should().Be(new AccessRange(1, 0, 10));
@@ -84,8 +82,6 @@ public class TestingTests
         status.Value = "Saved";
         var after = w.Tree;
         heard.Should().Equal([("Saved", LiveRegion.Polite)]);
-        // The text changed, and so did the status that holds it (its child's name is part of what it says);
-        // nothing else did.
         after.ChangedSince(before).Select(n => n.ToString()).Should().Equal(["label \"Saved\""]);
         w.Window.Announce("Upload finished", LiveRegion.Assertive);
         heard[^1].Should().Be(("Upload finished", LiveRegion.Assertive));
@@ -119,7 +115,7 @@ public class TestingTests
             Div().Disabled(() => off.Value).Child(Div().W(60).H(20).OnClick(_ => { }).Child(Text("Inside"))),
             Div().W(20).H(20).Role(Role.CheckBox).Label("Remember").Checked(() => on.Value),
             cell = Div().Role(Role.Cell).Child(Div().Child(Text(() => text.Value)).Child(Text("!"))),
-            Div().Heading(2).Child(Div().Focusable().Child(Div().Child(Text(() => text.Value)))),   // a group between
+            Div().Heading(2).Child(Div().Focusable().Child(Div().Child(Text(() => text.Value)))),
             TextField(field, placeholder: "Name").W(200),
             Div().H(70).OverflowYScroll().FlexCol().For(items, s => Div().H(30).OnClick(_ => { }).Child(Text(s))),
             plain = Div().W(80).H(20).Child(Text("Plain"))));
@@ -213,7 +209,6 @@ public class TestingTests
             w.Window.Accessibility();
             return w.Window.AccessPositionsSummed - before;
         }
-        // A repaint that moves nothing sums no position; a box that grows moves what follows it, and only that.
         Summed(w.Window.InvalidatePaint).Should().Be(0);
         int all = Summed(() => top.Value = 60);
         Check("the first box growing, moving everything after it");
@@ -226,7 +221,6 @@ public class TestingTests
         list.ScrollToIndex(150); Check("a virtual list scrolled far");
         rows.Value = [.. Enumerable.Range(0, 20)]; Check("its items cut short, so its view comes back");
         scroller.ScrollOffset = new Point(0, 500); Check("an offset past the end, held at the end by the next paint");
-        // A box scrolled while it was built, before it joined the window: what scrolls in it later is still found.
         late.Value = true; Check("a scrolled box joining the window");
         built.ScrollOffset = new Point(0, 40); Check("that box scrolled again");
     });
@@ -254,7 +248,7 @@ public class TestingTests
         table.Create(500); Check("replacing every row");
         table.Clear(); Check("clearing");
         table.Create(20); Check("creating again, in freed slots");
-        w.Tree.Count.Should().Be(20 + 13);   // the rows, the window, its labels and buttons, and the list, a scroll view since it scrolled
+        w.Tree.Count.Should().Be(20 + 13);
     });
 
     [Fact]
@@ -305,8 +299,6 @@ public class TestingTests
             using var w = new TestWindow(() => Div().SizeFull().Child(Div().W(40).H(20).OnClick(_ => { }).Child(Text("Go"))));
             return w.Get(Role.Button).ToString();
         }).Should().Be("button \"Go\" focusable");
-
-    // ---------------------------------------------------------------- the testing package on the services page
 
     [Fact]
     public void The_services_page_reads_as_lists_of_cards_with_headings_and_buttons() => TestWindow.Run(() =>
@@ -377,8 +369,6 @@ public class TestingTests
         ticks.Should().Be(5);
     });
 
-    // ---------------------------------------------------------------- the platform adapter (AccessKit)
-
     static int Pushed(string update) => System.Text.RegularExpressions.Regex.Count(update, @"\(#\d+, Node \{");
     static ulong Id(TestWindow w, AccessNode n) => SignalWindow.AccessKitId(n.Node, w.Tree.Root.Node);
 
@@ -403,13 +393,13 @@ public class TestingTests
             Pushed(full).Should().Be(5);
             full.Should().Contain("root: #1, toolkit_name: Some(\"Iodine\")");
             full.Should().Contain("role: Window");
-            full.Should().Contain("transform: Affine([2.0, 0.0, 0.0, 2.0, 0.0, 0.0])");          // logical px to physical
+            full.Should().Contain("transform: Affine([2.0, 0.0, 0.0, 2.0, 0.0, 0.0])");
             full.Should().Contain("role: Heading, actions: [ScrollIntoView], label: \"Sign up\", level: 1");
             full.Should().Contain("role: TextInput, actions: [Focus, ScrollIntoView, SetValue], value: \"\", placeholder: \"Name\"");
             full.Should().Contain("role: Button, actions: [Click, Focus, ScrollIntoView], label: \"Create\", bounds: Rect { x0: 10.0, y0: 72.0, x1: 90.0, y1: 102.0 }");
             full.Should().Contain("label: \"Remember me\", toggled: True");
 
-            Pushed(w.Window.AccessKitUpdate(full: false)).Should().Be(0);      // nothing changed: just the focus
+            Pushed(w.Window.AccessKitUpdate(full: false)).Should().Be(0);
             w.Click(w.Get(Role.TextField)).Type("Ada");
             var typed = w.Window.AccessKitUpdate(full: false);
             Pushed(typed).Should().Be(1);
@@ -419,7 +409,7 @@ public class TestingTests
             w.Draw();
             w.Window.AccessKitUpdate(full: false).Should().Contain("toggled: False");
             w.Tab();
-            Pushed(w.Window.AccessKitUpdate(full: false)).Should().Be(0);       // focus moved and nothing else
+            Pushed(w.Window.AccessKitUpdate(full: false)).Should().Be(0);
         });
     }
 
@@ -498,7 +488,7 @@ public class TestingTests
             w.Window.AccessKitRequest(AccessKit.ActionClick, stale);
             busy.Value = true;
             w.Draw();
-            w.Window.AccessKitUpdate(full: false).Should().NotContain("Click");   // disabled: no actions offered
+            w.Window.AccessKitUpdate(full: false).Should().NotContain("Click");
             w.Window.AccessKitRequest(AccessKit.ActionClick, Id(w, w.Get(Role.Button, "Save")));
             clicks.Should().Be(1);
         });
@@ -519,15 +509,13 @@ public class TestingTests
             w.Window.Announce("Upload finished");
             var update = w.Window.AccessKitUpdate(full: false);
             update.Should().Contain("(#2, Node { role: Label, value: \"Upload finished\", live: Polite");
-            update.Should().Contain(", #2]");                                        // a child of the window
+            update.Should().Contain(", #2]");
             Pushed(update).Should().Be(2);
             Pushed(w.Window.AccessKitUpdate(full: false)).Should().Be(0);
             w.Window.Announce("Disk full", LiveRegion.Assertive);
             w.Window.AccessKitUpdate(full: false).Should().Contain("value: \"Disk full\", live: Assertive");
         });
     }
-
-    // ---------------------------------------------------------------- the inspector
 
     [Fact]
     public void The_inspector_picks_any_node_under_the_pointer_without_the_app_seeing_the_click() => TestWindow.Run(() =>
@@ -541,9 +529,9 @@ public class TestingTests
         w.Key("alt-secondary-i");
         w.Window.InspectorOpen.Should().BeTrue();
         w.Window.InspectorPicking.Should().BeTrue();
-        (w.Window.LastStats.Quads > quads).Should().BeTrue();              // the panel
+        (w.Window.LastStats.Quads > quads).Should().BeTrue();
         w.Hover(new Point(card.WindowPosition.X + 200, card.WindowPosition.Y + 80));
-        w.Window.Inspected.Should().Be(card);                       // a box, though only its parent handles input
+        w.Window.Inspected.Should().Be(card);
         w.Hover(label);
         w.Window.Inspected.Should().Be(label);
         w.Key("up");
@@ -551,15 +539,15 @@ public class TestingTests
         w.Key("down");
         w.Window.Inspected.Should().Be(label);
         w.Click(inner);
-        clicks.Should().Be(0);                                      // picking took the click
+        clicks.Should().Be(0);
         w.Window.InspectorPicking.Should().BeFalse();
         w.Window.Inspected.Should().Be(inner);
         w.Click(inner);
-        clicks.Should().Be(1);                                      // once picked, the app has its input back
+        clicks.Should().Be(1);
         w.Window.Inspected.Should().Be(inner);
-        w.Key("alt-secondary-i");                                     // pick again
+        w.Key("alt-secondary-i");
         w.Window.InspectorPicking.Should().BeTrue();
-        w.Key("alt-secondary-i");                                     // and close
+        w.Key("alt-secondary-i");
         w.Window.InspectorOpen.Should().BeFalse();
         w.Window.LastStats.Quads.Should().Be(quads);
         w.Tree.All.Should().NotContain(n => n.Name == "Inspector");

@@ -16,7 +16,7 @@ public sealed class FormValidator<TModel> : IFormValidator
     readonly Func<TModel> _model;
     readonly Func<TModel, CancellationToken, ValueTask<ValidationResult>> _validate;
 
-    /// <summary>Initializes a new instance of the <see cref="FormValidator{TModel}"/> class over a validator.</summary>
+    /// <summary>Initializes a new instance of the <see cref="FormValidator{TModel}"/> class.</summary>
     /// <param name="model">The model, read each time the form asks.</param>
     /// <param name="validator">The model's validator.</param>
     public FormValidator(Func<TModel> model, IValidator<TModel> validator)
@@ -27,7 +27,8 @@ public sealed class FormValidator<TModel> : IFormValidator
         _validate = (value, _) => ValueTask.FromResult(validator.Validate(value));
     }
 
-    /// <summary>Initializes a new instance of the <see cref="FormValidator{TModel}"/> class over a validator with async rules.</summary>
+    /// <summary>Initializes a new instance of the <see cref="FormValidator{TModel}"/> class.</summary>
+    /// <remarks>A validator with async rules is asked through <see cref="IAsyncValidator{T}.ValidateAsync"/>.</remarks>
     /// <param name="model">The model, read each time the form asks.</param>
     /// <param name="validator">The model's validator.</param>
     [OverloadResolutionPriority(1)]
@@ -40,15 +41,18 @@ public sealed class FormValidator<TModel> : IFormValidator
     }
 
     /// <summary>Gets or initializes the formatter of the messages, or <see langword="null"/> for each rule's own.</summary>
+    /// <value>The formatter, or <see langword="null"/> to use each rule's own message.</value>
     public IValidationMessageFormatter? Formatter { get; init; }
 
     /// <summary>
     /// Gets or initializes the field an issue's path is shown with: its name, or <see langword="null"/> for the form as
     /// a whole. When not given, the path is the field's name.
     /// </summary>
+    /// <value>A function from a path to a field's name, or <see langword="null"/> to use the path as the name.</value>
     public Func<string, string?>? FieldNameOf { get; init; }
 
     /// <summary>Gets or initializes the handler told of each result, once the form has it.</summary>
+    /// <value>The handler, or <see langword="null"/> for none.</value>
     public Action<ValidationResult>? OnValidated { get; init; }
 
     /// <inheritdoc />

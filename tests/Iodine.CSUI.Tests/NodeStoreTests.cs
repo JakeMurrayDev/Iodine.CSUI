@@ -26,28 +26,27 @@ public class NodeStoreTests
         });
         window.Draw();
         (LiveCounts.Nodes - before.Nodes).Should().Be(101);
-        (LiveCounts.Styles - before.Styles).Should().Be(2);   // the root's, and one shared by all 100 cells
+        (LiveCounts.Styles - before.Styles).Should().Be(2);
 
         var original = cells[8].Style.BorderColor;
         cells[7].SetBorderColor(Rgba.White);
-        (LiveCounts.Styles - before.Styles).Should().Be(3);   // cell 7 now has its own copy
+        (LiveCounts.Styles - before.Styles).Should().Be(3);
         cells[7].Style.BorderColor.Should().Be(Rgba.White);
         cells[8].Style.BorderColor.Should().Be(original);
 
         cells[7].SetBorderColor(original);
-        (LiveCounts.Styles - before.Styles).Should().Be(2);   // identical again: it rejoins the shared one
+        (LiveCounts.Styles - before.Styles).Should().Be(2);
 
         cells[7].StyleRef.BorderColor = Rgba.White;
-        cells[7].StyleRef.BorderColor = original;   // a fluent change: copy-on-write, but no automatic rejoin
+        cells[7].StyleRef.BorderColor = original;
         (LiveCounts.Styles - before.Styles).Should().Be(3);
 
-        // A bound background or text colour is the node's own and never copies the style.
         cells[9].SetBackground(Rgba.White);
         cells[9].SetTextColor(Rgba.White);
         (LiveCounts.Styles - before.Styles).Should().Be(3);
         cells[9].Background.Should().Be(Rgba.White);
         cells[10].Background.Should().Be(Rgba.Black);
-        cells[9].Style.TextColor.Should().BeNull();   // the shared style is untouched
+        cells[9].Style.TextColor.Should().BeNull();
 
         window.Dispose();
         LiveCounts.Should().Be(before);
@@ -63,23 +62,22 @@ public class NodeStoreTests
         window.Draw();
         int version = window.Scene.Version;
 
-        bare.SetTextColor(Rgba.White);   // nothing under it draws with a text colour
+        bare.SetTextColor(Rgba.White);
         window.Draw().Should().BeFalse();
         window.Scene.Version.Should().Be(version);
 
         var red = Rgba.Hex(0xE5484D);
         labelled.SetTextColor(red);
         window.Draw().Should().BeTrue();
-        window.Scene.Version.Should().Be(version);   // no repaint: the glyphs took the colour where they are
+        window.Scene.Version.Should().Be(version);
         var colours = new HashSet<Rgba>();
         for (int i = 0; i < window.Scene.SpriteCount; i++)
         {
             colours.Add(window.Scene.SortedSprites[i].Color);
         }
 
-        colours.OrderBy(c => c.R).Should().Equal([Rgba.Black, red]);   // "kept" sets its own colour; "follows" takes the new one
+        colours.OrderBy(c => c.R).Should().Equal([Rgba.Black, red]);
 
-        // A state style takes the set colour as its base, so a hover colour can win over it.
         labelled.Hover(s => s.TextColor(Rgba.White));
         labelled.SetTextColor(Rgba.Black);
         window.Draw();
@@ -109,7 +107,6 @@ public class NodeStoreTests
         LiveCounts.Nodes.Should().Be(nodes - 2);
         FluentActions.Invoking(() => two.SetBackground(Rgba.White)).Should().ThrowExactly<ObjectDisposedException>();
 
-        // The freed slot is reused by the next node; the old handle still sees its own node as gone.
         items.Value = [1, 3, 4];
         two.IsAlive.Should().BeFalse();
         made[4].IsAlive.Should().BeTrue();
@@ -124,11 +121,11 @@ public class NodeStoreTests
         Node target = default;
         var window = SignalWindow.Mount(Host, () => Div().For(items, i => i == 2 ? target = Div() : Div()));
         int runs = 0;
-        var binding = Reactive.Bind(target, color, (n, c) => { runs++; n.SetBackground(c); });   // owned by no scope
+        var binding = Reactive.Bind(target, color, (n, c) => { runs++; n.SetBackground(c); });
         runs.Should().Be(1);
 
-        items.Value = [1];          // frees the target
-        color.Value = Rgba.White;   // the effect runs but finds its node gone, and must not throw
+        items.Value = [1];
+        color.Value = Rgba.White;
         runs.Should().Be(1);
         binding.Dispose();
         window.Dispose();
@@ -143,7 +140,7 @@ public class NodeStoreTests
         window.Draw();
         int mounted = LiveCounts.Nodes;
         on.Value = false;
-        LiveCounts.Nodes.Should().Be(mounted - 1);   // two nodes replaced by one
+        LiveCounts.Nodes.Should().Be(mounted - 1);
         on.Value = true;
         LiveCounts.Nodes.Should().Be(mounted);
         window.Dispose();

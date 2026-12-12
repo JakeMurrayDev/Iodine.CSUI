@@ -60,7 +60,7 @@ public class TextFieldTests
 
         name.Value.Should().Be("");
         placeholder.Style.Hidden.Should().BeFalse();
-        Press(window, Key.Backspace).Should().BeTrue();   // at the start: taken, and nothing happens
+        Press(window, Key.Backspace).Should().BeTrue();
         window.Dispose();
     }
 
@@ -85,12 +85,12 @@ public class TextFieldTests
         var window = Mount(() => TextField(), out var field);
         Type(window, "a" + Family + "éb");
         field.Text.Should().Be("a" + Family + "éb");
-        Press(window, Key.Left);                     // before b
-        Press(window, Key.Left);                     // before é (two chars)
+        Press(window, Key.Left);
+        Press(window, Key.Left);
         field.Selection.Caret.Should().Be(1 + Family.Length);
-        Press(window, Key.Backspace);                // the whole family
+        Press(window, Key.Backspace);
         field.Text.Should().Be("aéb");
-        Press(window, Key.Delete);                   // é, accent and all
+        Press(window, Key.Delete);
         field.Text.Should().Be("ab");
         Press(window, Key.Right, Modifiers.Shift);
         field.Selection.Should().Be((1, 2));
@@ -117,11 +117,11 @@ public class TextFieldTests
         field.Selection.Should().Be((0, 0));
         Press(window, Key.End, Modifiers.Shift);
         field.Selection.Should().Be((0, 21));
-        Press(window, Key.Left);                     // collapses to the selection's start
+        Press(window, Key.Left);
         field.Selection.Should().Be((0, 0));
         Press(window, Key.Right, w);
         Press(window, Key.Right, w | Modifiers.Shift);
-        Press(window, Key.Right);                    // collapses to its end
+        Press(window, Key.Right);
         field.Selection.Should().Be((11, 11));
 
         Press(window, Key.Backspace, w);
@@ -156,7 +156,6 @@ public class TextFieldTests
         Press(window, Key.V, p);
         field.Text.Should().Be("copy mecopy me");
 
-        // One line: pasted line breaks and tabs become spaces.
         clipboard.SetText("one\ntwo\r\nthree\tfour");
         Press(window, Key.A, p);
         Press(window, Key.V, p);
@@ -174,12 +173,12 @@ public class TextFieldTests
             .Child(TextField("one").OnKeyDown(k => { log.Add($"field {k.Key}"); return k.Key == Key.Enter; }))
             .Child(second = TextField("two")));
         window.Draw();
-        Press(window, Key.Tab);                      // nothing focused yet: the root hears Tab, then focus moves
+        Press(window, Key.Tab);
         log.Should().Equal(["root Tab"]);
         log.Clear();
         Press(window, Key.Enter).Should().BeTrue();
         Press(window, Key.Escape).Should().BeFalse();
-        Press(window, Key.Left).Should().BeTrue();        // the field's own: nobody else hears it
+        Press(window, Key.Left).Should().BeTrue();
         Press(window, Key.F5, ModifierKeys.Primary).Should().BeFalse();
         log.Should().Equal(["field Enter", "field Escape", "root Escape", "field F5", "root F5"]);
         Press(window, Key.Tab);
@@ -193,7 +192,7 @@ public class TextFieldTests
         Node probe = default;
         var window = SignalWindow.Mount(Host, () => Div().SizeFull().FlexCol().P(20)
             .Child(TextField("alpha beta gamma").W(400))
-            .Child(Div().Flex().Child(probe = Text("alpha "))));   // same font, sized to fit: its width is where "beta" starts
+            .Child(Div().Flex().Child(probe = Text("alpha "))));
         window.Draw();
         var field = window.Root.ChildNodes.First();
         var line = field.ChildNodes.First();
@@ -215,12 +214,11 @@ public class TextFieldTests
         Down(beta + 3, clicks: 3); Up(beta + 3);
         field.Selection.Should().Be((0, 16));
 
-        Down(300); Up(300);                          // past the text
+        Down(300); Up(300);
         field.Selection.Should().Be((16, 16));
         Down(beta + 0.5f, m: Modifiers.Shift); Up(beta + 0.5f);
         field.Selection.Should().Be((16, 6));
 
-        // A drag extends from the press, and keeps extending outside the field until release.
         Down(-3);
         window.Dispatch(new MouseMoveEvent(new Point(origin.X + beta + 0.5f, y)));
         field.Selection.Should().Be((0, 6));
@@ -238,10 +236,9 @@ public class TextFieldTests
         var window = Mount(() => TextField(new string('m', 200)).W(120), out var field);
         var line = field.ChildNodes.First();
         var box = field.WindowPosition;
-        float left = box.X + 10;   // inside the border and padding
+        float left = box.X + 10;
         window.Draw();
 
-        // Scrolled to the end: the field's left edge shows a character far into the line.
         window.Dispatch(new MouseDownEvent(new Point(left, box.Y + 10), MouseButton.Left));
         window.Dispatch(new MouseUpEvent(new Point(left, box.Y + 10), MouseButton.Left));
         field.Selection.Caret.Should().BeInRange(150, 199);

@@ -32,7 +32,7 @@ public class LeakTests
             app.Append(500);
             app.Dispatch(new MouseMoveEvent(new Point(500, AppTheme.RowCenterY(4))));
             app.Draw();
-            app.Create(1000);   // replace every row
+            app.Create(1000);
             app.Draw();
             app.Clear();
             app.Draw();
@@ -69,9 +69,7 @@ public class LeakTests
         app.Create(1000);
         app.Draw();
         var after = Reactive.LiveCounts;
-        // Per row: an owner, two effects (background, label), a selector key and the label signal.
         (after.Nodes - before.Nodes).Should().Be(5 * 1000);
-        // Per row: background reads the selector key; label reads the label signal.
         (after.Links - before.Links).Should().Be(2 * 1000);
     }
 
@@ -85,14 +83,9 @@ public class LeakTests
         app.Create(2000);
         app.Draw();
         var twoThousand = UI.LiveCounts;
-        // Row, id cell, id text, label cell, label text, remove button, its text.
         (twoThousand.Nodes - thousand.Nodes).Should().Be(7 * 1000);
-        // Three text runs per row: id, label and the remove button's ×.
         (twoThousand.TextRuns - thousand.TextRuns).Should().Be(3 * 1000);
-        // No bound background slots: a row takes one only once its bound colour differs from its style's,
-        // which here means once it is selected.
         twoThousand.Backgrounds.Should().Be(thousand.Backgrounds);
-        // Every row's styles are identical to the first row's, so they are all shared.
         twoThousand.Styles.Should().Be(thousand.Styles);
     }
 
@@ -105,7 +98,7 @@ public class LeakTests
         var before = UI.LiveCounts.Styles;
         for (int i = 0; i < 100; i++)
         {
-            app.Select(i);   // a row's bound background lives on the node, not in its shared style
+            app.Select(i);
             app.Draw();
         }
         UI.LiveCounts.Styles.Should().Be(before);

@@ -125,7 +125,6 @@ static class Verify
 
         var hosts = o.Models.Select(_ => new HeadlessHost(gpu, text, o.Viewport, o.Scale)).ToArray();
         var apps = o.Models.Select((m, i) => Models.CreateTable(m, hosts[i])).ToArray();
-        // The baseline draws no scrollbars: compare the content alone.
         foreach (var app in apps)
         {
             if (app is Iodine.CSUI.Apps.Signals.SignalsTableApp t)
@@ -135,7 +134,7 @@ static class Verify
         }
 
         int w = (int)(o.Viewport.Width * o.Scale), h = (int)(o.Viewport.Height * o.Scale);
-        int top = (int)(AppTheme.HeaderHeight * o.Scale); // skip the header (model name differs)
+        int top = (int)(AppTheme.HeaderHeight * o.Scale);
         bool ok = true;
         foreach (var (name, op) in steps)
         {

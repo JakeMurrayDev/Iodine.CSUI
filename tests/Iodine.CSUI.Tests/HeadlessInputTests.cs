@@ -11,7 +11,6 @@ namespace Iodine.CSUI.Tests;
 /// <summary>The headless families that take a value typed or dragged: inputs, number fields and sliders, driven as a person would.</summary>
 public class HeadlessInputTests
 {
-    // The repo runs in invariant globalization mode, so cultures' symbols are given by hand.
     static readonly NumberFormatInfo UsSymbols = new() { CurrencySymbol = "$", PercentPositivePattern = 1, PercentNegativePattern = 1 };
     static readonly NumberFormatInfo DeSymbols = new()
     {
@@ -36,8 +35,6 @@ public class HeadlessInputTests
     static NumberFormatInfo SymbolsOf(string culture) => culture switch { "de-DE" => DeSymbols, "fr-FR" => FrSymbols, _ => UsSymbols };
 
     static Node Field() => TextField().W(120).H(24);
-
-    // ---------------------------------------------------------------- input
 
     [Fact]
     public void An_input_sets_its_value_as_typed_and_shows_a_value_set_from_code() => TestWindow.Run(() =>
@@ -84,7 +81,7 @@ public class HeadlessInputTests
         w.Key("secondary-v");
         reasons[^1].Should().Be(("xy", ChangeReason.InputPaste));
         code.Value.Should().Be("xy");
-        field.Text = "set";                       // from code: not asked
+        field.Text = "set";
         reasons[^1].Should().Be(("xy", ChangeReason.InputPaste));
     });
 
@@ -103,22 +100,20 @@ public class HeadlessInputTests
         input.Value.Should().Be("ab");
     });
 
-    // ---------------------------------------------------------------- number format
-
     [Theory]
     [InlineData("en-US", "1,234.5", 1234.5)]
     [InlineData("de-DE", "1.234,5", 1234.5)]
-    [InlineData("en-US", "1.234.567.89", 1234567.89)]   // only the last point counts
+    [InlineData("en-US", "1.234.567.89", 1234567.89)]
     [InlineData("de-DE", "1.234.567,89", 1234567.89)]
-    [InlineData("en-US", "٣٤", 34)]          // Arabic-Indic digits
-    [InlineData("en-US", "一二", 12)]          // Han numerals
-    [InlineData("en-US", "１２", 12)]          // full-width digits
-    [InlineData("en-US", "−5", -5)]               // a minus sign
-    [InlineData("en-US", "12-", -12)]                  // a sign after
+    [InlineData("en-US", "٣٤", 34)]
+    [InlineData("en-US", "一二", 12)]
+    [InlineData("en-US", "１２", 12)]
+    [InlineData("en-US", "−5", -5)]
+    [InlineData("en-US", "12-", -12)]
     [InlineData("en-US", "12%", 0.12)]
     [InlineData("en-US", "5‰", 0.005)]
     [InlineData("en-US", "1e3", 1000)]
-    [InlineData("fr-FR", "1 234,5", 1234.5)]      // a narrow space groups
+    [InlineData("fr-FR", "1 234,5", 1234.5)]
     public void A_number_format_reads_numbers_written_many_ways(string culture, string text, double expected)
     {
         var format = new NumberFormat { Symbols = SymbolsOf(culture) };
@@ -152,8 +147,6 @@ public class HeadlessInputTests
         Show(new NumberFormat { Symbols = DeSymbols }, 1234.5).Should().Be("1.234,5");
         Show(new NumberFormat { Symbols = UsSymbols, Grouping = false, MinimumFractionDigits = 2 }, 1234.5).Should().Be("1234.50");
     }
-
-    // ---------------------------------------------------------------- number field
 
     sealed class Field_
     {
@@ -189,7 +182,7 @@ public class HeadlessInputTests
             Input = Number.Input(Field()),
             Up = Number.Increment(Div().W(24).H(24)),
             Scrub = Number.ScrubArea(Div().W(100).H(24)),
-            Div().W(24).H(24).Focusable()));   // somewhere for Tab to go
+            Div().W(24).H(24).Focusable()));
     }
 
     [Fact]
@@ -198,11 +191,11 @@ public class HeadlessInputTests
         var f = new Field_(null);
         using var w = new TestWindow(f.Build);
         w.Click(f.Input).Type("12a34.5");
-        f.Input.Text.Should().Be("1234.5");   // the letter was refused; the typed text stays as typed
+        f.Input.Text.Should().Be("1234.5");
         f.Number.Value.Should().Be(1234.5);
         f.Changes[^1].Reason.Should().Be(ChangeReason.InputChange);
-        f.Commits.Should().BeEmpty();                // never while typing
-        w.Type("..");                           // a second point is refused
+        f.Commits.Should().BeEmpty();
+        w.Type("..");
         f.Input.Text.Should().Be("1234.5");
         w.Tab();
         f.Input.Text.Should().Be("1,234.5");
@@ -224,10 +217,10 @@ public class HeadlessInputTests
         f.Number.Value.Should().Be(15.9);
         f.Input.Text.Should().Be("15.9");
         w.Key(Key.Up, Modifiers.Shift);
-        f.Number.Value.Should().Be(20);       // clamped
+        f.Number.Value.Should().Be(20);
         int changes = f.Changes.Count;
         w.Key(Key.Up);
-        f.Changes.Count.Should().Be(changes); // a step that changes nothing asks nothing
+        f.Changes.Count.Should().Be(changes);
         w.Key(Key.Home);
         f.Number.Value.Should().Be(0);
         f.Changes[^1].Direction.Should().Be(0);
@@ -242,7 +235,7 @@ public class HeadlessInputTests
         using var w = new TestWindow(f.Build);
         w.Click(f.Input).Key("secondary-a").Type("0.7");
         w.Key(Key.Up, Modifiers.Alt);
-        f.Number.Value.Should().Be(0.8);      // 0.7 + 0.1, not 0.7999999999999999
+        f.Number.Value.Should().Be(0.8);
         f.Input.Text.Should().Be("0.8");
     });
 
@@ -276,10 +269,10 @@ public class HeadlessInputTests
     {
         var f = new Field_(1, max: 3);
         using var w = new TestWindow(f.Build);
-        w.Click(f.Input).Type("0");             // "10" typed: held at 3 while typing
+        w.Click(f.Input).Type("0");
         f.Number.Value.Should().Be(3);
-        f.Up.IsDisabled.Should().BeTrue();           // at its end
-        w.Click(f.Down);                        // takes what was typed first, then steps down from it
+        f.Up.IsDisabled.Should().BeTrue();
+        w.Click(f.Down);
         f.Input.IsFocused.Should().BeTrue();
         f.Number.Value.Should().Be(2);
         f.Input.Text.Should().Be("2");
@@ -297,13 +290,13 @@ public class HeadlessInputTests
         var f = new Field_(0);
         using var w = new TestWindow(f.Build);
         w.Press(f.Up);
-        f.Number.Value.Should().Be(1);        // at once
+        f.Number.Value.Should().Be(1);
         w.Advance(TimeSpan.FromMilliseconds(300));
         f.Number.Value.Should().Be(1);
         w.Advance(TimeSpan.FromMilliseconds(110));
-        f.Number.Value.Should().Be(2);        // after 400 ms
+        f.Number.Value.Should().Be(2);
         w.Advance(TimeSpan.FromMilliseconds(130));
-        f.Number.Value.Should().Be(4);        // then every 60 ms
+        f.Number.Value.Should().Be(4);
         f.Commits.Should().BeEmpty();
         w.Release();
         f.Commits.Should().ContainSingle().Which.Should().Be((4, ChangeReason.IncrementPress));
@@ -316,7 +309,7 @@ public class HeadlessInputTests
     {
         var f = new Field_(0, wheel: true);
         using var w = new TestWindow(f.Build);
-        w.Wheel(f.Input, -20);                  // not focused: the wheel goes by
+        w.Wheel(f.Input, -20);
         f.Number.Value.Should().Be(0);
         w.Click(f.Input).Wheel(f.Input, -20);
         f.Number.Value.Should().Be(1);
@@ -356,9 +349,6 @@ public class HeadlessInputTests
         f.Input.Text.Should().Be("25%");
     });
 
-    // ---------------------------------------------------------------- slider
-
-    // A 200-wide track with 20-wide thumbs, from 0 to 100: a pixel is half a step.
     static Node Track(Slider s, out Node control, params Node[] thumbs)
     {
         Node made = default;
@@ -406,10 +396,10 @@ public class HeadlessInputTests
             control = s.Control(Div().W(200).H(20).Child(
                 s.Track(Div().W(200).H(20).Children(indicator = s.Indicator(Div().H(4)), thumb = s.Thumb(Div().W(20).H(20)))))))));
         indicator.Layout.Width.Should().Be(50);
-        thumb.Layout.X.Should().Be(0);        // placed at the start; the translation moves it
+        thumb.Layout.X.Should().Be(0);
         var press = control.WindowPosition;
-        w.Press(new Point(press.X + 50, press.Y + 10));   // the thumb's centre, where it is drawn
-        s.Value.Should().Be(25);                         // pressing the thumb itself doesn't move it
+        w.Press(new Point(press.X + 50, press.Y + 10));
+        s.Value.Should().Be(25);
         w.Release();
         s.Value.Should().Be(25);
     });
@@ -453,11 +443,11 @@ public class HeadlessInputTests
         Node control = default;
         using var w = new TestWindow(() => Track(s, out control, s.Thumb(Div().W(20).H(20)), s.Thumb(Div().W(20).H(20))));
         var at = control.WindowPosition;
-        w.Press(new Point(at.X + 40, at.Y + 10));        // on the first thumb
-        w.Hover(new Point(at.X + 120, at.Y + 10));       // to 60: past the second
+        w.Press(new Point(at.X + 40, at.Y + 10));
+        w.Hover(new Point(at.X + 120, at.Y + 10));
         s[0].Should().Be(60);
         s[1].Should().Be(60);
-        w.Hover(new Point(at.X + 60, at.Y + 10));        // back to 30: the second goes back to 40
+        w.Hover(new Point(at.X + 60, at.Y + 10));
         s[0].Should().Be(30);
         s[1].Should().Be(40);
         w.Release();
@@ -471,12 +461,12 @@ public class HeadlessInputTests
         using var w = new TestWindow(() => Track(s, out control, first = s.Thumb(Div().W(20).H(20)), s.Thumb(Div().W(20).H(20))));
         var at = control.WindowPosition;
         w.Press(new Point(at.X + 40, at.Y + 10)).Hover(new Point(at.X + 100, at.Y + 10)).Release();
-        s[0].Should().Be(25);                          // stops 5 steps short of the other
+        s[0].Should().Be(25);
         first.Focus();
         w.Draw().Key(Key.Right);
-        s[0].Should().Be(25);                          // refused: too close
+        s[0].Should().Be(25);
         w.Key(Key.End);
-        s[0].Should().Be(25);                          // its end is the other's value less the gap
+        s[0].Should().Be(25);
         w.QueryAll(Role.Slider).Count.Should().Be(2);
     });
 
@@ -492,7 +482,7 @@ public class HeadlessInputTests
         s[1].Should().Be(60);
         second.IsFocused.Should().BeTrue();
         w.Hover(new Point(at.X + 140, at.Y + 10));
-        s[1].Should().Be(70);                          // the dragged one is the second now
+        s[1].Should().Be(70);
         w.Release();
     });
 
@@ -523,9 +513,6 @@ public class HeadlessInputTests
     [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {
-
-        // ---------------------------------------------------------------- allocation
-
         /// <summary>
         /// Stepping a number field with keys, a held button, the wheel and a scrub, typing into it, and dragging and
         /// stepping sliders (a range pushing) allocate nothing: frames included.
@@ -592,8 +579,6 @@ public class HeadlessInputTests
                     break;
             }
             int n = Allocation.WarmUp(step, 60);
-            // The test's own record of changes grows with every step; a fast machine warms up for long enough that the
-            // list doubles inside the measured steps. Room for them now, so only the field's own allocations count.
             f.Changes.Clear();
             f.Commits.Clear();
             f.Changes.EnsureCapacity(4096);

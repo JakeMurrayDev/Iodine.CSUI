@@ -45,7 +45,7 @@ internal static class TestColorFont
     sealed record Sweep(Line Line, short X, short Y, float StartDegrees, float EndDegrees) : Paint;
     sealed record Composite(Paint Source, int Mode, Paint Backdrop) : Paint;
     sealed record Transform(Paint Child, float Xx, float Yx, float Xy, float Yy, float Dx, float Dy) : Paint;
-    sealed record ClipBox(Paint Child, short X0, short Y0, short X1, short Y1) : Paint;   // no such paint: a clip list entry
+    sealed record ClipBox(Paint Child, short X0, short Y0, short X1, short Y1) : Paint;
     sealed record Line(int Extend, params (float Offset, int Palette, float Alpha)[] Stops);
 
     public const int Multiply = 23;
@@ -99,22 +99,19 @@ internal static class TestColorFont
         return path;
     });
 
-    // ---------------------------------------------------------------- tables
-
     static byte[] Colr()
     {
         var w = new Writer();
-        // Header, version 1: v0 records first, then the v1 lists.
         w.U16(1);
-        w.U16(1);                      // one v0 base glyph
+        w.U16(1);
         int baseRecords = w.Offset32();
         int layerRecords = w.Offset32();
-        w.U16(2);                      // two v0 layers
+        w.U16(2);
         int baseList = w.Offset32();
         int layerList = w.Offset32();
         int clipList = w.Offset32();
-        w.U32(0);                      // no variation index map
-        w.U32(0);                      // no item variation store
+        w.U32(0);
+        w.U32(0);
 
         w.Patch32(baseRecords, w.Length);
         w.U16(V0Glyph); w.U16(0); w.U16(2);
@@ -153,7 +150,6 @@ internal static class TestColorFont
             w.Patch32(layerOffsets[i], Write(w, layers[i]) - layerStart);
         }
 
-        // Clip list: format 1, one clip per clipped glyph, each a format 1 box.
         var clipped = glyphs.Where(g => g.Paint is ClipBox).ToArray();
         int clipStart = w.Length;
         w.Patch32(clipList, clipStart);
@@ -216,7 +212,6 @@ internal static class TestColorFont
                 {
                     w.U8(8);
                     int line = w.Offset24();
-                    // Stored in 180° per 1.0, less 1.0, so that 0° to 360° fits F2Dot14's -2 to 2.
                     w.I16(s.X); w.I16(s.Y); w.F2Dot14(s.StartDegrees / 180 - 1); w.F2Dot14(s.EndDegrees / 180 - 1);
                     w.Patch24(line, WriteLine(w, s.Line) - at);
                     break;
@@ -264,10 +259,10 @@ internal static class TestColorFont
     {
         var w = new Writer();
         w.U16(0);
-        w.U16((ushort)Palette.Length);   // entries in a palette
-        w.U16(1);                        // palettes
-        w.U16((ushort)Palette.Length);   // colour records
-        w.U32(14);                       // records start after this header and its one index
+        w.U16((ushort)Palette.Length);
+        w.U16(1);
+        w.U16((ushort)Palette.Length);
+        w.U32(14);
         w.U16(0);
         foreach (var (r, g, b, a) in Palette) { w.U8(b); w.U8(g); w.U8(r); w.U8(a); }
         return w.ToArray();
@@ -282,21 +277,21 @@ internal static class TestColorFont
             loca.U32((uint)glyf.Length);
             if (id < 1 || id > Outlines.Length)
             {
-                continue;   // .notdef and colour glyphs: no outline
+                continue;
             }
 
             var (x0, y0, x1, y1) = Outlines[id - 1];
             glyf.I16(1);
             glyf.I16(x0); glyf.I16(y0); glyf.I16(x1); glyf.I16(y1);
-            glyf.U16(3);                 // the one contour ends at point 3
-            glyf.U16(0);                 // no instructions
+            glyf.U16(3);
+            glyf.U16(0);
             for (int i = 0; i < 4; i++)
             {
-                glyf.U8(1);   // on the curve; coordinates are 16-bit deltas
+                glyf.U8(1);
             }
 
-            glyf.I16(x0); glyf.I16(0); glyf.I16((short)(x1 - x0)); glyf.I16(0);                    // x: x0, x0, x1, x1
-            glyf.I16(y0); glyf.I16((short)(y1 - y0)); glyf.I16(0); glyf.I16((short)(y0 - y1));     // y: y0, y1, y1, y0
+            glyf.I16(x0); glyf.I16(0); glyf.I16((short)(x1 - x0)); glyf.I16(0);
+            glyf.I16(y0); glyf.I16((short)(y1 - y0)); glyf.I16(0); glyf.I16((short)(y0 - y1));
             while (glyf.Length % 4 != 0)
             {
                 glyf.U8(0);
@@ -310,14 +305,14 @@ internal static class TestColorFont
     {
         var w = new Writer();
         w.U32(0x00010000); w.U32(0x00010000);
-        w.U32(0);                        // checksum adjustment, filled in last
+        w.U32(0);
         w.U32(0x5F0F3CF5);
-        w.U16(0x000B);                   // baseline at y 0, left sidebearing at x 0, integer scaling
+        w.U16(0x000B);
         w.U16(1000);
-        w.U32(0); w.U32(0); w.U32(0); w.U32(0);   // created, modified
+        w.U32(0); w.U32(0); w.U32(0); w.U32(0);
         w.I16(100); w.I16(0); w.I16(900); w.I16(800);
         w.U16(0); w.U16(8); w.I16(2);
-        w.I16(1);                        // long loca offsets
+        w.I16(1);
         w.I16(0);
         return w.ToArray();
     }
@@ -370,25 +365,25 @@ internal static class TestColorFont
         w.U16(4); w.I16(1000); w.U16(400); w.U16(5); w.U16(0);
         for (int i = 0; i < 10; i++)
         {
-            w.I16(0);   // sub- and superscript, strikeout
+            w.I16(0);
         }
 
-        w.I16(0);                                // family class
+        w.I16(0);
         for (int i = 0; i < 10; i++)
         {
-            w.U8(0);    // PANOSE
+            w.U8(0);
         }
 
         for (int i = 0; i < 4; i++)
         {
-            w.U32(0);    // Unicode ranges
+            w.U32(0);
         }
 
         w.U8((byte)'N'); w.U8((byte)'O'); w.U8((byte)'N'); w.U8((byte)'E');
-        w.U16(0x40);                             // regular
+        w.U16(0x40);
         w.U16('A'); w.U16('A' + GlyphCount - FirstColor - 1);
         w.I16(800); w.I16(-200); w.I16(0); w.U16(800); w.U16(200);
-        w.U32(1); w.U32(0);                      // Latin 1 code page
+        w.U32(1); w.U32(0);
         w.I16(500); w.I16(800); w.U16(0); w.U16(32); w.U16(1);
         return w.ToArray();
     }
@@ -398,7 +393,6 @@ internal static class TestColorFont
         var w = new Writer();
         w.U16(0); w.U16(1);
         w.U16(3); w.U16(1); w.U32(12);
-        // Format 4: one segment for the letters, then the closing one.
         ushort first = 'A', last = (ushort)('A' + GlyphCount - FirstColor - 1);
         w.U16(4); w.U16(32); w.U16(0);
         w.U16(4); w.U16(4); w.U16(1); w.U16(0);

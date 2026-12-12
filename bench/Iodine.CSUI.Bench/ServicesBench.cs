@@ -26,7 +26,6 @@ static class ServicesBench
         var grey = Rgba.Hex(0x333333);
         var blue = Rgba.Hex(0x4C8DFF);
 
-        // ---- context: read under ten owners, from a binding as it runs again
         {
             var ctx = new Context<string>("none");
             var tick = UI.Signal(0);
@@ -49,7 +48,6 @@ static class ServicesBench
             w2.Dispose();
         }
 
-        // ---- error boundaries
         {
             var fail = UI.Signal(false);
             var boundaries = Micro.Time(() =>
@@ -98,7 +96,6 @@ static class ServicesBench
             window.Dispose();
         }
 
-        // ---- loading boundaries
         {
             var ready = Reactive.Root(_ => Resource(static _ => Task.FromResult("ok")));
             var boundaries = Micro.Time(() =>
@@ -152,7 +149,6 @@ static class ServicesBench
             }, 400, warmup: 20), "each boundary swaps its fallback for its row");
         }
 
-        // ---- state styles
         foreach (bool layout in (ReadOnlySpan<bool>)[false, true])
         {
             var window = SignalWindow.Mount(host, () =>
@@ -208,8 +204,6 @@ static class ServicesBench
             window.Dispose();
         }
 
-        // ---- transitions: colours that move over 120 ms, 16 ms a frame. Each design two ways: the built-in
-        // transition table, and a tween per button bound to its background (what an app would write by hand).
         {
             long frame = System.Diagnostics.Stopwatch.Frequency / 1000 * 16;
             var length = TimeSpan.FromMilliseconds(120);
@@ -280,7 +274,7 @@ static class ServicesBench
                     d.UseManualTime(d.Now + frame);
                     if (k++ % 8 == 0)
                     {
-                        on.Value = !on.Value;   // a new target every 128 ms: moving 7 frames of 8
+                        on.Value = !on.Value;
                     }
 
                     window.Draw();
@@ -305,7 +299,6 @@ static class ServicesBench
             }
         }
 
-        // ---- focus: Tab walks 40 focusable buttons, each showing a focus ring while focused from the keyboard
         {
             var window = SignalWindow.Mount(host, () =>
             {
@@ -326,7 +319,6 @@ static class ServicesBench
             window.Dispose();
         }
 
-        // ---- key bindings
         {
             var keymap = new Keymap();
             for (int i = 0; i < 100; i++)
@@ -355,7 +347,6 @@ static class ServicesBench
             window.Dispose();
         }
         {
-            // The same, with context expressions: names, values and what holds what, five contexts on the path.
             var keymap = new Keymap();
             for (int i = 0; i < 100; i++)
             {
@@ -384,7 +375,6 @@ static class ServicesBench
             window.Dispose();
         }
 
-        // ---- drag and drop
         {
             Node source = default;
             var window = SignalWindow.Mount(host, () =>
@@ -412,7 +402,6 @@ static class ServicesBench
             window.Dispose();
         }
 
-        // ---- themes
         foreach (var (withText, labelled) in (ReadOnlySpan<(bool, bool)>)[(false, false), (true, false), (true, true)])
         {
             var window = SignalWindow.Mount(host, () =>
@@ -448,7 +437,6 @@ static class ServicesBench
         }
         d.UseRealTime();
 
-        // The services page on the GPU: hovered, cards dragged between columns, the theme switched by its shortcut.
         using (var gpuHost = new HeadlessHost(gpu, text, new Size(1280, 800), 2f))
         using (var page = new SignalsServicesApp(gpuHost))
         {
@@ -477,7 +465,6 @@ static class ServicesBench
             foreach (var mode in (ReadOnlySpan<ThemeMode>)[ThemeMode.Light, ThemeMode.Dark])
             {
                 Themes.Mode = mode;
-                // A card picked up from the first column and held over the second.
                 var from = page.ColumnNode(0).WindowPosition;
                 var to = page.ColumnNode(1).WindowPosition;
                 page.Dispatch(new MouseDownEvent(new Point(from.X + 40, from.Y + 52), MouseButton.Left));
@@ -511,7 +498,6 @@ static class ServicesBench
 
         void Add(string name, (double Us, long Bytes) t, string note = "") => rows.Add((name, t.Us, t.Bytes, note));
 
-        // A point inside each of the root's children, wherever layout put them (wrapped lines stretch to the height).
         static Point[] Spots(SignalWindow w)
         {
             var spots = new List<Point>();

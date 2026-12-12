@@ -46,8 +46,6 @@ static class ComponentsBench
                 alone.Root(Div().W(30).H(24).Label("Alone").Bg(Rgba.Hex(0xEEEEEE)).When(NodeStates.Checked, s => s.Bg(Rgba.Hex(0x3366FF))))));
 
             Action rebuild = () => { shown.Value = false; w.Draw(); shown.Value = true; w.Draw(); };
-            // The first row of a process: under dynamic PGO a method goes through an instrumented stage before its
-            // optimized code is ready, and half a second of warm-up left this row at six times its settled cost.
             WarmFor(rebuild, TimeSpan.FromSeconds(3));
             Add($"build and remove a group of {Count} toggles (two frames)", Micro.Time(rebuild, 200, warmup: 20),
                 "each toggle: a node, its handlers and a group item", budget: 146_000);
@@ -116,8 +114,6 @@ static class ComponentsBench
             Add("a progress bar and a meter move", Micro.Time(move, 4000), "two widths, two ranges, two texts from a table, frame");
         });
 
-        // Each family in a window of its own: a frame that lays out repaints the whole window, and a slide's frames
-        // would otherwise measure its neighbours (see the progress bar's row).
         const int Count = 20;
         static Node Slides(Node panel) => panel.OverflowHidden().Children(Div().H(24), Div().H(24), Div().H(24))
             .When(NodeStates.Starting, s => s.H(0)).When(NodeStates.Ending, s => s.H(0))
@@ -191,8 +187,6 @@ static class ComponentsBench
 
         TestWindow.Run(() =>
         {
-            // Tabs of three widths: the indicator is resized as well as moved, which lays the window out a second time
-            // in the frame (its width read from the tab's box, then laid out).
             var tabs = new Tabs<int>(0);
             using var w = new TestWindow(() =>
             {
@@ -389,7 +383,7 @@ static class ComponentsBench
             WarmFor(wheel, TimeSpan.FromSeconds(1));
             Add($"the wheel scrolls a scroll area of {Rows} rows (its own bars)", Micro.Time(wheel, 4000),
                 "as above, and the state watched: thumb translated, Scrolling held, frame");
-            var moved = thumb.Store.EffectsRef(thumb.Id).Transform!.Value.Matrix.Translation;   // where the thumb is drawn
+            var moved = thumb.Store.EffectsRef(thumb.Id).Transform!.Value.Matrix.Translation;
             var at = thumb.WindowPosition + new Point(moved.X, moved.Y);
             w.Press(new Point(at.X + 3, at.Y + 4));
             Action drag = () => w.Hover(new Point(at.X + 3, at.Y + 4 + (k++ % 16) * 6));
@@ -552,8 +546,6 @@ static class ComponentsBench
                 snaps.Portal(() => snaps.Popup(Div().Fixed().Left(0).Top(200).W(1280).H(600).Bg(Rgba.Hex(0xFFFFFF)).P(16)
                     .Transition(StyleProps.Transform, 200, Easing.EaseOut).Child(snaps.Title(Text("Details")))), keepMounted: true)));
 
-            // A press, ten moves `ms` apart (slower than a flick) with their frames, the release, and 250 ms for the
-            // transition after it.
             void Swipe(Drawer d, Point from, Point to, int ms)
             {
                 w.Window.Dispatch(new MouseDownEvent(from, MouseButton.Left));
@@ -739,7 +731,7 @@ static class ComponentsBench
                 "placed with the chosen option on the value, its pointer layer set and cleared, focus in and back; two frames");
 
             w.Click(trigger).Advance(frame);
-            first = options[0];   // built as the trigger first took focus
+            first = options[0];
             third = options[2];
             Action arrow = () => w.Key(k++ % 8 < 4 ? Key.Down : Key.Up);
             WarmFor(arrow, TimeSpan.FromSeconds(1));
@@ -819,7 +811,6 @@ static class ComponentsBench
             Add("a digit typed into a combo box of 60 options, or erased", Micro.Time(type, 4000),
                 "the text (a string), each option matched and hidden or shown, frame", budget: 24);
 
-            // The warm-up is timed, so it can end with the digit typed: the rows after it start from an empty field, all 60 shown.
             while (combo.InputValue.Length > 0)
             {
                 w.Key(Key.Backspace);
@@ -829,8 +820,6 @@ static class ComponentsBench
             {
                 throw new InvalidOperationException("the combo box's list closed");
             }
-            // From no highlight and the count at 0, the keys go round the first five options, the list at its top: begun
-            // with Up, they would wrap to the last option and scroll there.
             k = 0;
             Action arrow = () => w.Key(k++ % 8 < 4 ? Key.Down : Key.Up);
             WarmFor(arrow, TimeSpan.FromSeconds(1));
@@ -898,7 +887,7 @@ static class ComponentsBench
 
             while (filter.Value.Length > 0)
             {
-                w.Key(Key.Backspace);   // the timed warm-up may end with the letter typed
+                w.Key(Key.Backspace);
             }
 
             w.Type("e");
@@ -996,8 +985,6 @@ static class ComponentsBench
         TestWindow.Run(() =>
         {
             var frame = TimeSpan.FromSeconds(1.0 / 60);
-            // A menu whose one kept panel holds a nested menu of two triggers down the side, each with a kept panel of
-            // three links: in place, beside them, or in a popup of its own.
             (TestWindow W, Node[] Triggers, Node[] Firsts) Nested(bool inline)
             {
                 var nav = new NavigationMenu();
@@ -1045,7 +1032,6 @@ static class ComponentsBench
                 using (w)
                 {
                     int k = 0;
-                    // From the open panel's first link to the other trigger, then a frame.
                     Action move = () => { int i = k++ & 1; w.Hover(firsts[i]).Hover(triggers[1 - i]); w.Advance(frame); };
                     WarmFor(move, TimeSpan.FromSeconds(1));
                     Add(inline ? "an in-place nested navigation menu moved by the pointer to its other trigger (kept panels)"
@@ -1057,14 +1043,11 @@ static class ComponentsBench
             }
         });
 
-
         TestWindow.Run(() =>
         {
             var frame = TimeSpan.FromSeconds(1.0 / 60);
-            var toasts = new Toasts { Timeout = TimeSpan.FromDays(365) };   // the rows run hours of frames
+            var toasts = new Toasts { Timeout = TimeSpan.FromDays(365) };
             Node before = default;
-            // A stack in the corner, each toast moved by its swipe and fanned out by the heights in front of it while
-            // the stack is open.
             using var w = new TestWindow(() => Div().SizeFull().P(20).Children(
                 before = Div().W(80).H(30).Label("Before").OnClick(_ => { }),
                 toasts.Viewport(Div().Fixed().Left(900).Top(400).W(340).FlexCol().Gap(8), t =>

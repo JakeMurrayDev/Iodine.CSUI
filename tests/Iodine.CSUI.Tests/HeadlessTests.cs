@@ -20,8 +20,6 @@ public class HeadlessTests
 
     static string FocusedLabel(TestWindow w) => w.Tree.Focus?.Name ?? "";
 
-    // ---------------------------------------------------------------- toggle
-
     [Fact]
     public void A_toggle_turns_on_and_off_by_click_Enter_and_Space_and_its_handler_can_refuse() => TestWindow.Run(() =>
     {
@@ -41,7 +39,7 @@ public class HeadlessTests
         bold.Pressed.Should().BeTrue();
         refuse = true;
         w.Click(w.Get(Role.Button, "Bold"));
-        bold.Pressed.Should().BeTrue();                         // refused: unchanged
+        bold.Pressed.Should().BeTrue();
         asked.Should().Equal([(true, ChangeReason.None, PointerKind.Mouse), (false, ChangeReason.None, PointerKind.Keyboard),
              (true, ChangeReason.None, PointerKind.Keyboard), (false, ChangeReason.None, PointerKind.Mouse)]);
     });
@@ -65,8 +63,6 @@ public class HeadlessTests
         asked.Should().Be(1);
     });
 
-    // ---------------------------------------------------------------- toggle group and the composite
-
     enum Align { Left, Center, Right, Justify }
 
     static Node AlignBar(ToggleGroup<Align> g, Func<bool>? centerDisabled = null) => g.Root(Div().FlexRow().Children(
@@ -86,29 +82,27 @@ public class HeadlessTests
         w.Tab();
         FocusedLabel(w).Should().Be("Before");
         w.Tab();
-        FocusedLabel(w).Should().Be("Left");             // the first item, not the pressed one
+        FocusedLabel(w).Should().Be("Left");
         w.Tab();
-        FocusedLabel(w).Should().Be("After");            // one stop: Tab leaves the group
+        FocusedLabel(w).Should().Be("After");
         w.Tab(backward: true);
         FocusedLabel(w).Should().Be("Left");
         w.Key(Key.Right);
         FocusedLabel(w).Should().Be("Center");
-        w.Key(Key.Down);                                   // the other axis: not handled
+        w.Key(Key.Down);
         FocusedLabel(w).Should().Be("Center");
-        w.Key(Key.Right, Modifiers.Shift);                 // a modifier: not handled
+        w.Key(Key.Right, Modifiers.Shift);
         FocusedLabel(w).Should().Be("Center");
         w.Key(Key.End);
         FocusedLabel(w).Should().Be("Justify");
-        w.Key(Key.Right);                                  // wraps
+        w.Key(Key.Right);
         FocusedLabel(w).Should().Be("Left");
         w.Key(Key.Left);
         FocusedLabel(w).Should().Be("Justify");
         w.Key(Key.Home);
         FocusedLabel(w).Should().Be("Left");
-        // The item focused last is the stop: Tab away and back returns to it.
         w.Key(Key.Right).Key(Key.Right).Tab().Tab(backward: true);
         FocusedLabel(w).Should().Be("Right");
-        // A click focuses the item it presses, which becomes the stop.
         w.Click(w.Get(Role.Button, "Center")).Tab().Tab(backward: true);
         FocusedLabel(w).Should().Be("Center");
     });
@@ -125,13 +119,12 @@ public class HeadlessTests
         w.Tab();
         FocusedLabel(w).Should().Be("Left");
         w.Key(Key.Right);
-        FocusedLabel(w).Should().Be("Right");            // Center is disabled
+        FocusedLabel(w).Should().Be("Right");
         w.Key(Key.Right).Key(Key.Right);
-        FocusedLabel(w).Should().Be("Justify");          // no loop: stays at the end
+        FocusedLabel(w).Should().Be("Justify");
         off.Value = false;
         w.Key(Key.Left).Key(Key.Left);
         FocusedLabel(w).Should().Be("Center");
-        // Right to left: Left moves forward.
         w.Tab();
         FocusedLabel(w).Should().Be("Left");
         rtl!.Orientation.Should().Be(Iodine.CSUI.Orientation.Horizontal);
@@ -157,14 +150,14 @@ public class HeadlessTests
         w.Click(w.Get(Role.Button, "L1"));
         one.Value.Value.Should().Equal([Align.Left]);
         w.Click(w.Get(Role.Button, "R1"));
-        one.Value.Value.Should().Equal([Align.Right]);      // pressing one lets go of the other
+        one.Value.Value.Should().Equal([Align.Right]);
         w.Get(Role.Button, "L1").Has(AccessStates.Checked).Should().BeFalse();
         w.Click(w.Get(Role.Button, "R1"));
-        one.Value.Value.Should().BeEmpty();                     // and pressing the pressed one leaves none
+        one.Value.Value.Should().BeEmpty();
         refuseToggle = true;
         w.Click(w.Get(Role.Button, "R1"));
         one.Value.Value.Should().BeEmpty();
-        groupAsked.Should().Be(3);                       // the toggle refused: the group wasn't asked
+        groupAsked.Should().Be(3);
         refuseToggle = false;
         refuseGroup = true;
         w.Click(w.Get(Role.Button, "R1"));
@@ -184,10 +177,10 @@ public class HeadlessTests
         using var w = new TestWindow(() => Div().SizeFull().Child(AlignBar(g)));
         w.Tab();
         w.Window.Dispatch(new KeyDownEvent(Key.Space));
-        g.Value.Value.Should().Equal([Align.Left]);         // on key down
+        g.Value.Value.Should().Equal([Align.Left]);
         w.Window.Dispatch(new KeyDownEvent(Key.Space, IsRepeat: true));
         w.Window.Dispatch(new KeyUpEvent(Key.Space));
-        g.Value.Value.Should().Equal([Align.Left]);         // not again on repeat or key up
+        g.Value.Value.Should().Equal([Align.Left]);
         w.Key(Key.Enter);
         g.Value.Value.Should().BeEmpty();
     });
@@ -205,17 +198,15 @@ public class HeadlessTests
         w.Tab().Key(Key.Right);
         FocusedLabel(w).Should().Be("Center");
         w.Click(w.Get(Role.Button, "Center"));
-        off.Value = true;                                  // the stop is disabled: the first that isn't takes over
+        off.Value = true;
         w.Window.SetFocus(default);
         w.Tab();
         FocusedLabel(w).Should().Be("Left");
-        show.Value = false;                                // the stop is removed
+        show.Value = false;
         w.Window.SetFocus(default);
         w.Tab();
         FocusedLabel(w).Should().Be("Right");
     });
-
-    // ---------------------------------------------------------------- button
 
     [Fact]
     public void A_button_focusable_when_disabled_keeps_its_Tab_stop_but_takes_no_press() => TestWindow.Run(() =>
@@ -229,19 +220,17 @@ public class HeadlessTests
         w.Tab();
         FocusedLabel(w).Should().Be("Save");
         busy.Value = true;
-        FocusedLabel(w).Should().Be("Save");             // keeps focus while busy
+        FocusedLabel(w).Should().Be("Save");
         w.Key(Key.Enter).Key(Key.Space);
         saved.Should().Be(0);
         w.Tab();
-        FocusedLabel(w).Should().Be("After");            // Undo is disabled and not focusable
+        FocusedLabel(w).Should().Be("After");
         w.Tab(backward: true);
         FocusedLabel(w).Should().Be("Save");
         busy.Value = false;
         w.Key(Key.Enter);
         saved.Should().Be(1);
     });
-
-    // ---------------------------------------------------------------- presence
 
     [Fact]
     public void Opening_shows_the_starting_state_for_one_frame_and_closing_keeps_the_part_until_it_has_animated_out() => TestWindow.Run(() =>
@@ -262,7 +251,7 @@ public class HeadlessTests
         presence.Mounted.Should().BeTrue();
         presence.Status.Should().Be(TransitionStatus.Starting);
         w.Draw();
-        part.Background.Should().Be(Red);                // the first frame shows the starting style
+        part.Background.Should().Be(Red);
         w.Advance(TimeSpan.FromMilliseconds(20));
         presence.Status.Should().Be(TransitionStatus.None);
         part.IsTransitioning().Should().BeTrue();
@@ -274,7 +263,7 @@ public class HeadlessTests
         presence.Status.Should().Be(TransitionStatus.Ending);
         presence.Mounted.Should().BeTrue();
         w.Advance(TimeSpan.FromMilliseconds(50));
-        presence.Mounted.Should().BeTrue();                     // still animating out
+        presence.Mounted.Should().BeTrue();
         part.IsAlive.Should().BeTrue();
         w.Advance(TimeSpan.FromMilliseconds(100));
         presence.Mounted.Should().BeFalse();
@@ -297,7 +286,7 @@ public class HeadlessTests
                 .When(NodeStates.Ending, s => s.Bg(Red)).Transition(StyleProps.Background, 100, Easing.Linear)));
         });
         presence.Mounted.Should().BeTrue();
-        presence.Status.Should().Be(TransitionStatus.None);   // open from the start: no Starting
+        presence.Status.Should().Be(TransitionStatus.None);
         w.Advance(TimeSpan.FromMilliseconds(20));
         done.Should().Equal([true]);
         var first = part;
@@ -306,12 +295,10 @@ public class HeadlessTests
         open.Value = true;
         w.Advance(TimeSpan.FromMilliseconds(200));
         presence.Mounted.Should().BeTrue();
-        part.Should().Be(first);                         // the same node, turned back
+        part.Should().Be(first);
         part.Background.Should().Be(Blue);
-        done.Should().Equal([true, true]);                  // no close completed
+        done.Should().Equal([true, true]);
     });
-
-    // ---------------------------------------------------------------- typeahead
 
     [Fact]
     public void Typeahead_matches_a_prefix_cycles_one_letter_and_starts_over_after_a_pause() => TestWindow.Run(() =>
@@ -323,25 +310,23 @@ public class HeadlessTests
         Type("b");
         current.Should().Be(1);
         Type("l");
-        current.Should().Be(2);                          // "bl"
+        current.Should().Be(2);
         Dispatcher.Current.AdvanceTime(TimeSpan.FromSeconds(1));
         Dispatcher.Current.RunDue();
         t.IsTyping.Should().BeFalse();
         Type("a");
-        current.Should().Be(4);                          // after the current item, wrapping
+        current.Should().Be(4);
         Type("a");
-        current.Should().Be(0);                          // the same letter again cycles
+        current.Should().Be(0);
         Type("ax");
-        t.IsTyping.Should().BeFalse();                          // no match: let go
+        t.IsTyping.Should().BeFalse();
         string[] doubled = ["Aaron", "Abby", "Anna"];
         int at = -1;
         var u = new Typeahead(() => doubled.Length, i => doubled[i]) { Current = () => at, Matched = i => at = i };
         u.Text(new TextInputEvent(new System.Text.Rune('a')));
         u.Text(new TextInputEvent(new System.Text.Rune('a')));
-        at.Should().Be(0);                               // "aa" adds up, as a label starts with a doubled letter
+        at.Should().Be(0);
     });
-
-    // ---------------------------------------------------------------- change details
 
     [Fact]
     public void Change_details_are_equal_by_value_and_record_a_cancel() => TestWindow.Run(() =>
@@ -359,7 +344,6 @@ public class HeadlessTests
     [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {
-
         /// <summary>
         /// Once warm, moving through a group with the arrow keys, and pressing its toggles with Enter and Space, allocate
         /// nothing: frames included. A one-value group's value is the toggle's own one-value array, made with the toggle.

@@ -21,7 +21,6 @@ static class DrawingBench
         <stop offset="1" stop-color="currentColor"/></radialGradient></defs>
         <path fill="url(#g)" d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg>
         """;
-    // The star cut to a circle and faded by a mask, with a label.
     const string MaskedStar = """
         <svg viewBox="0 0 24 24"><defs><clipPath id="c"><circle cx="12" cy="12" r="9"/></clipPath>
         <linearGradient id="f" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>
@@ -38,7 +37,6 @@ static class DrawingBench
         var red = Rgba.Hex(0xE5484D);
         var blue = Rgba.Hex(0x4C8DFF);
 
-        // ---- paths and SVG
         var svg = SvgDocument.Parse(Star);
         var star = svg.Shapes[0].Path;
         var scene = new Scene();
@@ -46,12 +44,11 @@ static class DrawingBench
         int miss = 0;
         var raster = Micro.Time(() =>
         {
-            // A new size each time: nothing cached. (The atlas fills and empties as it goes, as it would.)
             float k = 2 + (miss++ % 4000) * 0.0005f;
             text.Paths.Paint(scene, star, Matrix3x2.CreateScale(k), red, Bounds.Infinite);
             if (scene.SpriteCount >= 64)
             {
-                scene.Begin(new Size(2560, 1600));   // keep the order grid realistic: sprites on one spot all overlap
+                scene.Begin(new Size(2560, 1600));
             }
         }, 4000, warmup: 100);
         Add("rasterize a 48 px star path (cache miss)", raster);
@@ -63,7 +60,7 @@ static class DrawingBench
             text.Paths.Paint(scene, circle, Matrix3x2.CreateScale(k), red, Bounds.Infinite, stroke: new StrokeStyle(2, LineCap.Round, LineJoin.Round));
             if (scene.SpriteCount >= 64)
             {
-                scene.Begin(new Size(2560, 1600));   // keep the order grid realistic: sprites on one spot all overlap
+                scene.Begin(new Size(2560, 1600));
             }
         }, 4000, warmup: 100);
         Add("stroke a 48 px circle, 4 px wide (cache miss)", stroke);
@@ -73,7 +70,7 @@ static class DrawingBench
             text.Paths.Paint(scene, star, Matrix3x2.CreateScale(2) * Matrix3x2.CreateTranslation(100, 100), red, Bounds.Infinite);
             if (scene.SpriteCount >= 64)
             {
-                scene.Begin(new Size(2560, 1600));   // keep the order grid realistic: sprites on one spot all overlap
+                scene.Begin(new Size(2560, 1600));
             }
         }, 200_000);
         Add("draw a cached path (lookup and one sprite)", hit);
@@ -83,7 +80,7 @@ static class DrawingBench
                 Matrix3x2.CreateScale(2), red, Bounds.Infinite);
             if (scene.SpriteCount >= 64)
             {
-                scene.Begin(new Size(2560, 1600));   // keep the order grid realistic: sprites on one spot all overlap
+                scene.Begin(new Size(2560, 1600));
             }
         }, 50_000);
         Add("parse the same path again and draw it (equal by content: cached)", rebuilt, "the path is new each time");
@@ -119,20 +116,18 @@ static class DrawingBench
         }
         Add("parse an SVG icon with a label and lay out its text", Micro.Time(() => SvgDocument.Parse(MaskedStar).LayOutText(text), 4000, warmup: 100));
 
-        // ---- images
         var image = ImageData.FromRgba(64, 64, new byte[64 * 64 * 4], premultiplied: true);
         text.Images.Place(image);
         Add("place an image already in a page", Micro.Time(() => text.Images.Place(image), 500_000));
         var png = File.ReadAllBytes(WritePng(Path.Combine(o.OutDir, "bench-256.png"), 256));
         Add("decode a 256 px PNG", Micro.Time(() => ImageData.Decode(png), 400, warmup: 20));
-        // The same file saying its primaries are Display P3's (cHRM, after IHDR): converted to sRGB as decoded.
         static byte[] Chunk(string type, ReadOnlySpan<byte> data)
         {
             var c = new byte[12 + data.Length];
             System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(c, data.Length);
             System.Text.Encoding.ASCII.GetBytes(type).CopyTo(c, 4);
             data.CopyTo(c.AsSpan(8));
-            return c;   // stb_image and the profile reader skip the CRC
+            return c;
         }
         static byte[] U32s(params uint[] v)
         {
@@ -153,7 +148,6 @@ static class DrawingBench
         Add("convert 1 MP from Display P3 to sRGB, a pixel at a time", Micro.Time(() => p3.ToSrgbScalar(megapixel), 40, warmup: 5));
         Add("convert 1 MP from Display P3 to sRGB, four pixels at a time", Micro.Time(() => p3.ToSrgbVector(megapixel), 40, warmup: 5));
 
-        // ---- frames through a window, CPU only
         d.UseManualTime();
         long frame = Dispatcher.Ticks(TimeSpan.FromSeconds(1 / 60.0));
         var host = new Micro.CpuHost(text);
@@ -217,7 +211,6 @@ static class DrawingBench
         }, 4000));
         spin.Dispose();
 
-        // One card of about 100 nodes turning: moved in place, against the same card painted afresh each frame.
         var cardAngle = new Signal<float>(0);
         Node cardRoot = default;
         var turning = SignalWindow.Mount(host, () =>
@@ -345,7 +338,6 @@ static class DrawingBench
         scroller.Dispose();
         d.UseRealTime();
 
-        // ---- with the GPU: images and SVG icons
         using (var gpuHost = new HeadlessHost(gpu, text, o.Viewport, o.Scale))
         {
             var avatars = new ImageData[10];
@@ -382,8 +374,6 @@ static class DrawingBench
                 w.Dispose();
             }
 
-            // Animated GIFs stepping a frame: every frame a texture layer (one bind group switched), or one layer
-            // uploaded afresh with each frame. Time moves one frame's delay per op, so every GIF changes frame.
             var gifBytes = Gif(128, 128, 12, 4);
             Add("decode a 128 px animated GIF (12 frames)", Micro.Time(() => ImageData.Decode(gifBytes), 100, warmup: 10));
             var small = new ImageData[5];
@@ -425,8 +415,6 @@ static class DrawingBench
                 }
             }
 
-            // A page of small text at 1x, repainted: grey antialiasing (one pass) against subpixel (three passes,
-            // one a colour channel). Each has its own text system, since the atlas differs.
             foreach (var order in (ReadOnlySpan<SubpixelOrder>)[SubpixelOrder.None, SubpixelOrder.Rgb])
             {
                 var pageText = new TextSystem(subpixel: order);
@@ -449,7 +437,6 @@ static class DrawingBench
                 w.Dispose();
             }
 
-            // The gallery, rendered for a look.
             using var gallery = new SignalsGalleryApp(gpuHost);
             gallery.Draw();
             Directory.CreateDirectory(o.OutDir);

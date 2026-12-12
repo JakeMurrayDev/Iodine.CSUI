@@ -52,11 +52,11 @@ public class HeadlessOtpTests
         c.Field.Value.Should().Be("1234");
         changes[^1].Should().Be(("1234", ChangeReason.InputChange));
         completed.Should().Equal([("1234", ChangeReason.InputChange)]);
-        w.Focused.Should().Be(c[3]);   // the last slot keeps focus, its character selected
+        w.Focused.Should().Be(c[3]);
         c[3].Selection.Should().Be((0, 1));
         c.Root.States.HasFlag(NodeStates.Complete).Should().BeTrue();
         c[2].States.HasFlag(NodeStates.Filled).Should().BeTrue();
-        w.Type("9");   // over the last slot's character: changes it, but the code was already full
+        w.Type("9");
         c.Field.Value.Should().Be("1239");
         completed.Should().ContainSingle();
     });
@@ -76,17 +76,15 @@ public class HeadlessOtpTests
         w.Host.ClipboardText = "12 34-56";
         w.Key("secondary-v");
         c.Field.Value.Should().Be("123456");
-        invalid.Should().Equal([("12 34-56", ChangeReason.InputPaste)]);   // the dash was dropped; whitespace is not a refusal
+        invalid.Should().Equal([("12 34-56", ChangeReason.InputPaste)]);
         completed.Should().Equal([("123456", ChangeReason.InputPaste)]);
         w.Focused.Should().Be(c[5]);
-        // Into a later slot: written over from there, the rest kept; a full code replaced by a paste completes again.
         w.Click(c[2]);
         w.Host.ClipboardText = "99";
         w.Key("secondary-v");
         c.Field.Value.Should().Be("129956");
         w.Focused.Should().Be(c[4]);
         completed[^1].Should().Be(("129956", ChangeReason.InputPaste));
-        // Nothing the field takes: nothing changes.
         w.Host.ClipboardText = "ab";
         w.Key("secondary-v");
         c.Field.Value.Should().Be("129956");
@@ -104,7 +102,7 @@ public class HeadlessOtpTests
         c.Field.Value.Should().Be("12");
         c[0].Text.Should().Be("1");
         w.Focused.Should().Be(c[0]);
-        c[0].Selection.Should().Be((0, 1));   // still selected: the next key replaces it
+        c[0].Selection.Should().Be((0, 1));
         invalid.Should().Equal(["a"]);
         changes.Should().Be(0);
     });
@@ -116,19 +114,19 @@ public class HeadlessOtpTests
         var (w, c) = Make(new OtpField(4, "123") { OnChange = (v, ref d) => reasons.Add((v, d.Reason)) });
         using var _ = w;
         w.Tab();
-        w.Focused.Should().Be(c[3]);   // Tab enters at the first empty slot
-        w.Key(Key.Backspace);            // from an empty slot: the character before goes
+        w.Focused.Should().Be(c[3]);
+        w.Key(Key.Backspace);
         c.Field.Value.Should().Be("12");
         w.Focused.Should().Be(c[2]);
         reasons[^1].Should().Be(("12", ChangeReason.Keyboard));
-        w.Key(Key.Left).Key(Key.Backspace);   // from a filled slot: its own character goes, and focus moves back
+        w.Key(Key.Left).Key(Key.Backspace);
         c.Field.Value.Should().Be("1");
         w.Focused.Should().Be(c[0]);
-        w.Key(Key.Delete);   // its own character goes, focus stays
+        w.Key(Key.Delete);
         c.Field.Value.Should().Be("");
         w.Focused.Should().Be(c[0]);
         int asked = reasons.Count;
-        w.Key(Key.Backspace);   // nothing to erase: not asked
+        w.Key(Key.Backspace);
         reasons.Count.Should().Be(asked);
         w.Type("5678");
         w.Key(Key.Backspace, ModifierKeys.Primary);
@@ -142,12 +140,12 @@ public class HeadlessOtpTests
         var (w, c) = Make(new OtpField(6, "123"));
         using var _ = w;
         w.Click(c[5]);
-        w.Focused.Should().Be(c[3]);   // the code fills from the start
+        w.Focused.Should().Be(c[3]);
         w.Key(Key.Left);
         w.Focused.Should().Be(c[2]);
         c[2].Selection.Should().Be((0, 1));
         w.Key(Key.Right).Key(Key.Right);
-        w.Focused.Should().Be(c[3]);   // no further than the first empty slot
+        w.Focused.Should().Be(c[3]);
         w.Key(Key.Home);
         w.Focused.Should().Be(c[0]);
         w.Key(Key.End);
@@ -181,9 +179,9 @@ public class HeadlessOtpTests
         w.Tab();
         w.Focused.Should().Be(c[1]);
         w.Key(Key.Left).Tab();
-        w.Focused.Should().Be(c.After);   // leaves from any slot
+        w.Focused.Should().Be(c.After);
         w.Tab(backward: true);
-        w.Focused.Should().Be(c[1]);      // back at the first empty slot
+        w.Focused.Should().Be(c[1]);
     });
 
     [Fact]
@@ -223,7 +221,7 @@ public class HeadlessOtpTests
         var signal = Signal("x1 y-z9");
         var (w2, c2) = Make(new OtpField(3, signal) { Validation = OtpValidation.Alphanumeric });
         using var __ = w2;
-        c2.Field.Value.Should().Be("x1y");   // a value set from code is shown normalized
+        c2.Field.Value.Should().Be("x1y");
         c2[2].Text.Should().Be("y");
     });
 
@@ -233,7 +231,7 @@ public class HeadlessOtpTests
         var (w, c) = Make(new OtpField(4, "1"));
         using var _ = w;
         w.Click(c[0]);
-        w.Window.Dispatch(new CompositionEvent("2", 1, 0));   // beginning over the selected character keeps it
+        w.Window.Dispatch(new CompositionEvent("2", 1, 0));
         c.Field.Value.Should().Be("1");
         w.Window.Dispatch(new CompositionEvent(""));
         w.Window.Dispatch(new TextInputEvent(new System.Text.Rune('2')));
@@ -276,7 +274,6 @@ public class HeadlessOtpTests
     [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {
-
         [Theory]
         [InlineData("arrows")]
         [InlineData("type")]
@@ -288,7 +285,6 @@ public class HeadlessOtpTests
             Action<int> step = scenario == "arrows"
                 ? i => w.Key(i % 2 == 0 ? Key.Right : Key.Left)
                 : i => w.Type(i % 2 == 0 ? "7" : "3").Key(Key.Left);
-            // Each typed character makes the code's string (6 characters: 40 B); nothing else.
             long budget = scenario == "arrows" ? 0 : 60 * 40;
             long bytes = Allocation.Steady(step, 60, 60, budget);
             (bytes <= budget).Should().BeTrue($"{scenario}: {bytes} bytes over 60 steps");

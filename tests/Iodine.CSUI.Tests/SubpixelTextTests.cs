@@ -54,8 +54,6 @@ public class SubpixelTextTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         px.Length.Should().Be(w * h * 4);
         h.Should().Be(gh);
 
-        // Along a row through the stem: coverage rises from red to blue at the left edge (red is the leftmost
-        // subpixel) and falls from red to blue at the right one; the fourth byte is the mean of the three.
         int y = h / 2;
         bool rising = false, falling = false;
         long subpixel = 0, flat = 0;
@@ -74,7 +72,7 @@ public class SubpixelTextTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         }
 
         (rising && falling).Should().BeTrue("a stem's two edges show opposite fringes");
-        subpixel.Should().BeInRange(flat * 97 / 100, flat * 103 / 100);   // the filter keeps the stroke's weight
+        subpixel.Should().BeInRange(flat * 97 / 100, flat * 103 / 100);
     }
 
     [Fact]

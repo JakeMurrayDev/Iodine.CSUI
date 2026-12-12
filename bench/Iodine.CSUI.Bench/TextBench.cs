@@ -34,27 +34,22 @@ static class TextBench
         int loremWords = Lorem.Split(' ').Length;
         int mixedChars = Mixed.Length;
 
-        // Shaping a paragraph whose words are all in the cache.
         shaper.Shape(Lorem, font, 14);
         Add("shape 100-word paragraph, words cached", Micro.Time(() => shaper.Shape(Lorem, font, 14), 2000), loremWords, "µs/word");
 
-        // Every run shapes words never seen before (precomputed so formatting is not timed).
         int uniqueRuns = 400;
         var fresh = Enumerable.Range(0, uniqueRuns + 50)
             .Select(r => string.Join(' ', Enumerable.Range(0, 100).Select(w => $"w{r}x{w}q"))).ToArray();
         int next = 0;
         Add("shape 100-word paragraph, every word new", Micro.Time(() => shaper.Shape(fresh[next++ % fresh.Length], font, 14), uniqueRuns, warmup: 20), 100, "µs/word");
 
-        // A counter's label: one new number each time, the rest cached.
         var counters = Enumerable.Range(0, 3000).Select(i => $"Clicks: {100000 + i}").ToArray();
         next = 0;
         Add("shape \"Clicks: N\", N new each time", Micro.Time(() => shaper.Shape(counters[next++ % counters.Length], font, 14), 2500, warmup: 20), 0, "");
 
-        // Mixed scripts: bidi, fallback fonts, emoji.
         shaper.Shape(Mixed, font, 14);
         Add("shape mixed-script line, words cached", Micro.Time(() => shaper.Shape(Mixed, font, 14), 2000), mixedChars, "µs/char");
 
-        // Wrapping.
         var p = shaper.Shape(Lorem, font, 14);
         var glyphs = shaper.Glyphs.AsSpan(0, shaper.GlyphCount).ToArray();
         TextLine[]? lines = new TextLine[64];
@@ -63,14 +58,12 @@ static class TextBench
         float width = 150;
         Add("wrap at a new width each time (150–450 px)", Micro.Time(() => { width = width >= 450 ? 150 : width + 7; TextLayout.Wrap(Lorem, glyphs, p.Width, width, 0, ref lines, out _, out _); }, 5000), 0, "");
 
-        // Caret queries on one wrapped line.
         var line = lines![2];
         int index = line.TextStart;
         Add("caret x of an index on a line", Micro.Time(() => { index = index >= line.TextEnd ? line.TextStart : index + 1; TextLayout.CaretX(Lorem, glyphs, p.Width, line, 0, index); }, 20000), 0, "");
         float x = 0;
         Add("hit test a point on a line", Micro.Time(() => { x = x > line.Width ? 0 : x + 3; TextLayout.HitTest(Lorem, glyphs, p.Width, line, 0, x); }, 20000), 0, "");
 
-        // Painting a wrapped paragraph into a scene, glyphs already in the atlas.
         lineCount = TextLayout.Wrap(Lorem, glyphs, p.Width, 300, 0, ref lines, out _, out _);
         var scene = new Scene();
         var all = new Bounds(0, 0, 4096, 4096);
@@ -84,9 +77,6 @@ static class TextBench
         Paint();
         Add($"paint the paragraph wrapped at 300 px ({glyphs.Length} glyphs, @2x)", Micro.Time(Paint, 2000), glyphs.Length, "µs/glyph");
 
-        // A colour glyph seen for the first time: its COLRv1 paint graph painted on the CPU into a 32 px tile, over
-        // the test font's ten (fills, gradients, a composite, a transform, a clip). Then an outline glyph of the
-        // interface font, rasterized to coverage, for comparison.
         var colr = text.Fonts.AddFile(Iodine.CSUI.Tests.TestColorFont.Path, "Iodine Test Color");
         var colrFont = text.Fonts.Slots[text.Fonts.Resolve(colr, FontWeight.Normal, false, 32)];
         var colrGlyphs = new uint[10];
@@ -116,7 +106,6 @@ static class TextBench
             raster.Fill(tile, raster.Left, raster.Top, raster.Width, raster.Height);
         }, 5000), 0, "");
 
-        // Editing: a keystroke in a long text area reshapes only its paragraph, then lays out and paints the frame.
         var host = new Micro.CpuHost(text);
         var doc = string.Join("\n", Enumerable.Range(0, 200).Select(i => Lorem[(i * 37 % 300)..]));
         Node area = default;
@@ -126,7 +115,7 @@ static class TextBench
         window.Draw();
         for (int k = 0; k < 400; k++)
         {
-            window.Dispatch(new KeyDownEvent(Key.Up));   // into the middle
+            window.Dispatch(new KeyDownEvent(Key.Up));
         }
 
         window.Draw();
@@ -168,8 +157,6 @@ static class TextBench
         window.Dispatch(new CompositionEvent(""));
         window.Dispose();
 
-        // Rich text: the same document, its paragraphs opening in bold, every fifth one with a run at a larger
-        // size, and an italic and a coloured stretch in each.
         var runs = new List<FormatRun>();
         for (int i = 0, para = 0; i < doc.Length; para++)
         {
@@ -207,7 +194,7 @@ static class TextBench
 
         for (int k = 0; k < 400; k++)
         {
-            richWindow.Dispatch(new KeyDownEvent(Key.Up));   // into the middle
+            richWindow.Dispatch(new KeyDownEvent(Key.Up));
         }
 
         richWindow.Draw();

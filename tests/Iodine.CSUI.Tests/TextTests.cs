@@ -22,7 +22,6 @@ public class TextTests
         Cap(13).Should().Be(16);
         Cap(700).Should().Be(768);
         Cap(1000).Should().Be(1024);
-        // No run is more than a third empty (past the smallest class).
         for (int n = 5; n <= 5000; n++)
         {
             (Cap(n) >= n && 3 * (Cap(n) - n) < Cap(n)).Should().BeTrue($"length {n}: {Cap(n)}");
@@ -37,9 +36,9 @@ public class TextTests
         int b = arena.Alloc(6, out _);
         int big = arena.Alloc(20, out int cbig);
         arena.Free(a, ca);
-        arena.Alloc(5, out _).Should().Be(a);    // same size class (6): the freed run comes back
+        arena.Alloc(5, out _).Should().Be(a);
         arena.Free(big, cbig);
-        arena.Alloc(6, out _).Should().NotBe(big);   // another size class does not take it
+        arena.Alloc(6, out _).Should().NotBe(big);
         arena.Alloc(17, out _).Should().Be(big);
         arena.LiveRuns.Should().Be(4);
         b.Should().NotBe(a);
@@ -63,7 +62,7 @@ public class TextTests
 
         arena.LiveRuns.Should().Be(0);
         arena.LiveSlots.Should().Be(0);
-        arena.Alloc(100, out _).Should().Be(0);   // nothing live: allocation starts at the front again
+        arena.Alloc(100, out _).Should().Be(0);
     }
 
     [Fact]
@@ -71,14 +70,14 @@ public class TextTests
     {
         string[] texts = ["Hello", "Hello, world", "Hi", "", "a😀b", "AVAWAY kerned", "x", "a much longer line of text than any before it"];
         var node = default(Node);
-        var window = SignalWindow.Mount(Host, () => Div().ItemsStart().Child(node = Text(texts[0])));   // not stretched
+        var window = SignalWindow.Mount(Host, () => Div().ItemsStart().Child(node = Text(texts[0])));
         foreach (var s in texts)
         {
             node.Text = s;
             window.Draw();
             var expected = Host.Text.ShapeUncached(s, TextStyle.Default.FontSize);
             node.Text.Should().Be(s);
-            node.Layout.Width.Should().BeApproximately(expected.Width, MathF.Pow(10, -3));   // an edit splices shifted glyphs in: equal to rounding
+            node.Layout.Width.Should().BeApproximately(expected.Width, MathF.Pow(10, -3));
             node.Layout.Height.Should().Be(expected.LineHeight);
         }
         window.Dispose();
@@ -112,7 +111,6 @@ public class TextTests
         window.IsDirty.Should().BeTrue();
         window.Draw();
 
-        // A new input, the same characters: compared in place, so nothing to lay out again.
         count.Value = 17;
         runs.Should().Be(3);
         window.IsDirty.Should().BeFalse();
@@ -137,7 +135,7 @@ public class TextTests
             outer = Text(t =>
             {
                 t.Append("before ");
-                echo.Value = count.Value * 2;   // runs the inner text now, or after this one in a flush
+                echo.Value = count.Value * 2;
                 t.Append($"after {count.Value}");
             })));
         outer.Text.Should().Be("before after 3");
@@ -178,7 +176,7 @@ public class TextTests
             {
                 if (i > 3)
                 {
-                    other.Value = [.. other.Peek().Reverse()];   // reorders the other list mid-diff
+                    other.Value = [.. other.Peek().Reverse()];
                 }
 
                 return Text(i);
@@ -187,9 +185,9 @@ public class TextTests
         Texts(a).Should().Be("123");
         Texts(b).Should().Be("10203040");
 
-        outer.Value = [3, 5, 1, 4, 2];   // middle diff: 5 and 4 are new, each reversing the other list
+        outer.Value = [3, 5, 1, 4, 2];
         Texts(a).Should().Be("35142");
-        Texts(b).Should().Be("10203040");   // reversed twice
+        Texts(b).Should().Be("10203040");
         outer.Value = [9, 3, 1];
         Texts(a).Should().Be("931");
         Texts(b).Should().Be("40302010");
@@ -206,13 +204,11 @@ public class TextTests
     public void Text_shapes_and_measures_again_when_an_ancestor_changes_its_font() => Iodine.CSUI.Testing.TestWindow.Run(() =>
     {
         Node outer = default, inner = default, word = default, hovered = default, hoverWord = default;
-        // Nothing stretches, so each text is as wide as its glyphs.
         using var w = new Iodine.CSUI.Testing.TestWindow(() => Div().SizeFull().FlexCol().ItemsStart().Children(
             outer = Div().ItemsStart().TextSize(14).Child(inner = Div().ItemsStart().Child(word = Text("Hello there"))),
             hovered = Div().W(300).H(40).ItemsStart().Hover(static s => s.Bold().TextSize(28)).Child(hoverWord = Text("Hover me"))));
         float Width(Node n) { w.Draw(); return n.Layout.Width; }
         float Height(Node n) { w.Draw(); return n.Layout.Height; }
-        // Size shows in the line box (the system face changes its optical size as it grows, so width need not double).
 
         float small = Height(word), narrow = Width(word);
         outer.TextSize(28);
@@ -227,7 +223,6 @@ public class TextTests
         w.Hover(hovered);
         (Height(hoverWord) > 1.8f * plainHeight && Width(hoverWord) > 1.5f * plainWidth).Should().BeTrue("a state style's size and weight reach the text");
 
-        // Restyled while detached, then attached again: the text below must not keep its old glyphs.
         var tree = outer.Store.Tree;
         tree.RemoveAllChildren(outer.Id);
         inner.TextSize(10).Weight(FontWeight.Normal);

@@ -42,12 +42,11 @@ public class TrimTests
             (open > 50 * fresh).Should().BeTrue($"{open:N0} B with 10,000 rows, {fresh:N0} B fresh");
 
             app.Dispose();
-            UI.ReservedBytes.Should().Be(open);   // kept, for the next window
+            UI.ReservedBytes.Should().Be(open);
 
             UI.TrimExcess();
             (UI.ReservedBytes <= fresh).Should().BeTrue($"{UI.ReservedBytes:N0} B after the trim, {fresh:N0} B fresh");
 
-            // Everything grows again from there.
             var again = Models.CreateTable(Model.Signals, host);
             again.Create(2_000);
             again.Draw();
@@ -70,7 +69,6 @@ public class TrimTests
             var small = SignalWindow.Mount(host, () => Div().Child(kept = Text(label)));
             small.Draw();
 
-            // A larger window on top, then closed: its slots are the ones a trim gives back.
             static Node Many() => Div().Children(Enumerable.Range(0, 5_000).Select(i => Text(i)).ToArray());
             var big = SignalWindow.Mount(host, Many);
             big.Draw();
@@ -87,7 +85,6 @@ public class TrimTests
             small.Draw();
             kept.Text.Should().Be("still bound");
 
-            // Grow back over the given-back slots: the node that takes gone's slot is a different node.
             var again = SignalWindow.Mount(host, Many);
             again.Draw();
             again.Root.ChildNodes.Should().NotContain(n => n == gone);
@@ -173,17 +170,16 @@ public class TrimTests
             app.Create(10_000);
             app.Draw();
             long open = UI.ReservedBytes;
-            // While a large window is open, quiet time trims nothing: its arrays are full.
             d.AdvanceTime(TimeSpan.FromSeconds(31));
             d.RunDue();
             IdleTrim.Count.Should().Be(0);
             UI.ReservedBytes.Should().Be(open);
 
             app.Dispose();
-            d.TimerCount.Should().Be(1);                          // one wake, at the end of the quiet period
+            d.TimerCount.Should().Be(1);
             d.AdvanceTime(TimeSpan.FromSeconds(20));
             d.RunDue();
-            var small = Models.CreateTable(Model.Signals, host);   // activity 20 s in: the period starts again
+            var small = Models.CreateTable(Model.Signals, host);
             small.Create(10);
             small.Draw();
             d.AdvanceTime(TimeSpan.FromSeconds(15));
@@ -192,13 +188,12 @@ public class TrimTests
             d.AdvanceTime(TimeSpan.FromSeconds(16));
             d.RunDue();
             IdleTrim.Count.Should().Be(1);
-            d.TimerCount.Should().Be(0);                          // and then nothing wakes it
+            d.TimerCount.Should().Be(0);
             told.Should().ContainSingle();
             told[0].Item1.Should().Be(open);
-            // Most of it comes back; the small window's records can sit high in the arrays and hold some.
             (told[0].Item2 < open / 4).Should().BeTrue($"{told[0].Item2:N0} B after, {open:N0} B before");
             small.Select(3);
-            small.Draw().Should().BeTrue();                              // the live window still works
+            small.Draw().Should().BeTrue();
             small.Dispose();
         });
     }

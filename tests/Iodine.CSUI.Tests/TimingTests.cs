@@ -33,8 +33,6 @@ public class TimingTests
         error?.Throw();
     }
 
-    // ---------------------------------------------------------------- dispatcher
-
     [Fact]
     public void Timers_run_in_order_at_their_times_and_a_cancelled_one_never_runs() => Run(d =>
     {
@@ -50,7 +48,7 @@ public class TimingTests
         d.AdvanceTime(60 * Ms);
         log.Should().Equal(["a@10", "e@25", "b@30", "e@50"]);
         every.Cancel();
-        never.Cancel();   // twice: nothing
+        never.Cancel();
         d.AdvanceTime(100 * Ms);
         log.Count.Should().Be(4);
         d.TimerCount.Should().Be(0);
@@ -63,7 +61,7 @@ public class TimingTests
         long t0 = d.Now;
         var at = new List<long>();
         d.Every(10 * Ms, () => at.Add((d.Now - t0) / Dispatcher.Ticks(Ms)));
-        d.UseManualTime(t0 + Dispatcher.Ticks(55 * Ms));   // a long stall
+        d.UseManualTime(t0 + Dispatcher.Ticks(55 * Ms));
         d.RunDue();
         at.Should().Equal([55L]);
         d.NextDue.Should().Be(t0 + Dispatcher.Ticks(60 * Ms));
@@ -98,7 +96,6 @@ public class TimingTests
         every = d.Every(10 * Ms, () => { if (++n == 3) { every.Cancel(); } });
         d.AdvanceTime(100 * Ms);
         n.Should().Be(3);
-        // A caret's blink timer is cancelled and made again every keystroke: the heap stays small.
         var timer = default(TimerHandle);
         for (int i = 0; i < 10_000; i++)
         {
@@ -111,9 +108,6 @@ public class TimingTests
     [Fact]
     public void Cancelled_timers_waiting_behind_a_live_one_do_not_grow_the_heap() => Run(d =>
     {
-        // A hover's close timer, made again every frame with a 500 ms delay: a cancelled one's entry is dropped once
-        // it comes to the top of the heap, but behind a live timer due sooner (an idle check, due in 300 ms) the
-        // entries wait until that one runs. Over the 18 frames before it does, they must not grow the heap.
         var timer = default(TimerHandle);
         void Frame()
         {
@@ -128,7 +122,6 @@ public class TimingTests
 
         int ran = 0;
         d.After(300 * Ms, () => ran++);
-        // The heap's own size, not the thread's allocations: the runtime may allocate on a thread for itself.
         int most = 0;
         for (int i = 0; i < 40; i++)
         {
@@ -136,7 +129,7 @@ public class TimingTests
             most = Math.Max(most, d.HeapCapacity);
         }
         ran.Should().Be(1);
-        most.Should().Be(4);   // two live timers and two cancelled entries at most: rebuilt when full, never grown
+        most.Should().Be(4);
         d.TimerCount.Should().Be(1);
     });
 
@@ -175,7 +168,7 @@ public class TimingTests
         }
         var flow = Flow();
         Task.Run(() => gate.SetResult()).Wait();
-        after.Should().Be(0);   // the continuation was posted, not run on the pool thread
+        after.Should().Be(0);
         d.RunDue();
         after.Should().Be(Environment.CurrentManagedThreadId);
         flow.IsCompletedSuccessfully.Should().BeTrue();
@@ -215,14 +208,12 @@ public class TimingTests
         d.TimerCount.Should().Be(0);
     });
 
-    // ---------------------------------------------------------------- easing
-
     [Fact]
     public void Easing_curves_match_css()
     {
         Easing.Linear.Evaluate(0.3f).Should().BeApproximately(0.3f, MathF.Pow(10, -5));
-        Easing.Ease.Evaluate(0.5f).Should().BeApproximately(0.8024f, MathF.Pow(10, -3));       // CSS ease at half time
-        Easing.EaseInOut.Evaluate(0.5f).Should().BeApproximately(0.5f, MathF.Pow(10, -4));     // symmetric
+        Easing.Ease.Evaluate(0.5f).Should().BeApproximately(0.8024f, MathF.Pow(10, -3));
+        Easing.EaseInOut.Evaluate(0.5f).Should().BeApproximately(0.5f, MathF.Pow(10, -4));
         Easing.Ease.Evaluate(-1).Should().Be(0f);
         Easing.Ease.Evaluate(2).Should().Be(1f);
         foreach (var e in new[] { Easing.Ease, Easing.EaseIn, Easing.EaseOut, Easing.EaseInOut })
@@ -235,12 +226,9 @@ public class TimingTests
                 last = y;
             }
         }
-        // An overshooting curve goes past 1 and comes back.
         var back = new Easing(0.34f, 1.56f, 0.64f, 1);
         (back.Evaluate(0.6f) > 1).Should().BeTrue();
     }
-
-    // ---------------------------------------------------------------- animation
 
     [Fact]
     public void A_curve_moves_from_where_the_value_is_and_stops_at_its_target() => Run(d =>
@@ -252,7 +240,7 @@ public class TimingTests
         d.AdvanceTime(50 * Ms);
         animator.Tick(d.Now);
         a.Value.Should().BeApproximately(50f, MathF.Pow(10, -2));
-        a.AnimateTo(0, 100 * Ms, Easing.Linear);     // a new target mid-way: from 50, not from 100
+        a.AnimateTo(0, 100 * Ms, Easing.Linear);
         d.AdvanceTime(50 * Ms);
         animator.Tick(d.Now);
         a.Value.Should().BeApproximately(25f, MathF.Pow(10, -2));
@@ -261,7 +249,6 @@ public class TimingTests
         a.Value.Should().Be(0f);
         a.IsAnimating.Should().BeFalse();
         animator.Count.Should().Be(0);
-        // Colours pass through premultiplied alpha: a fade in from transparent stays the colour it fades to.
         var c = Animated(Rgba.Transparent);
         c.AnimateTo(new Rgba(1, 0, 0, 1), 100 * Ms, Easing.Linear);
         d.AdvanceTime(50 * Ms);
@@ -296,7 +283,6 @@ public class TimingTests
         wobbly.SpringTo(1, SpringOptions.Wobbly);
         Settle(wobbly, out float wobblyMax, out _).Should().Be(1f);
         (wobblyMax > 1.1f).Should().BeTrue($"{wobblyMax}");
-        // A new target keeps the speed it has: heading up, it carries on up for a moment first.
         var s = Animated(0f);
         s.SpringTo(1);
         for (int i = 0; i < 5; i++) { d.AdvanceTime(TimeSpan.FromSeconds(1 / 60.0)); animator.Tick(d.Now); }
@@ -334,10 +320,10 @@ public class TimingTests
             seen.Add(BoxColor(w.Scene));
             if (frame < 5)
             {
-                host.FramesRequested.Should().Be(requests + 1);   // still moving: another frame, please
+                host.FramesRequested.Should().Be(requests + 1);
             }
         }
-        w.Scene.Version.Should().Be(version);    // every frame a restyle: nothing walked or sorted
+        w.Scene.Version.Should().Be(version);
         seen[^1].Should().Be(red);
         (seen[0].R > 0 && seen[0].R < 0.25f).Should().BeTrue($"{seen[0]}");
         for (int i = 1; i < seen.Count; i++)
@@ -358,7 +344,7 @@ public class TimingTests
             {
                 if (scene.Quad(i).Bounds.Width == 200)
                 {
-                    return scene.Quad(i).Background;   // 100 px at @2x
+                    return scene.Quad(i).Background;
                 }
             }
 
@@ -384,7 +370,6 @@ public class TimingTests
             d.AdvanceTime(10 * Ms);
             w.Draw();
         }
-        // The first frame drawn after it was made, then each frame with the time since the last.
         elapsed.Select(e => Math.Round(e, 3)).Should().Equal([0, 10, 10, 10]);
         show.Value = false;
         d.AdvanceTime(10 * Ms);
@@ -393,8 +378,6 @@ public class TimingTests
         Animator.Current.Count.Should().Be(0);
         w.Dispose();
     });
-
-    // ---------------------------------------------------------------- resources
 
     [Fact]
     public void A_resource_loads_follows_its_source_and_drops_overtaken_loads() => Run(d =>
@@ -417,7 +400,6 @@ public class TimingTests
         r.State.Should().Be(ResourceState.Pending);
         r.Loading.Should().BeTrue();
         r.Value.Should().BeNull();
-        // Finished on another thread: applied on this one, at the next pass.
         Task.Run(() => pending[1].SetResult("one")).Wait();
         r.Value.Should().BeNull();
         d.RunDue();
@@ -426,10 +408,10 @@ public class TimingTests
 
         id.Value = 2;
         r.State.Should().Be(ResourceState.Refreshing);
-        r.Value.Should().Be("one");   // kept while loading again
+        r.Value.Should().Be("one");
         id.Value = 3;
         tokens[2].IsCancellationRequested.Should().BeTrue();
-        pending[2].SetResult("two");    // overtaken: never lands
+        pending[2].SetResult("two");
         d.RunDue();
         r.Value.Should().Be("one");
         pending[3].SetResult("three");
@@ -441,7 +423,7 @@ public class TimingTests
         d.RunDue();
         r.State.Should().Be(ResourceState.Errored);
         r.Error!.Message.Should().Be("nope");
-        r.Latest.Should().Be("three");   // kept, but Value throws the error for a boundary to show
+        r.Latest.Should().Be("three");
         FluentActions.Invoking(() => r.Value).Should().ThrowExactly<InvalidOperationException>().Which.Message.Should().Be("nope");
 
         r.Refetch();

@@ -46,7 +46,6 @@ public class UnicodeConformanceTests
             text.Clear();
             expected.Clear();
             var tokens = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            // tokens: mark cp mark cp ... mark; the first mark is sot, the last eot.
             for (int t = 1; t + 1 < tokens.Length; t += 2)
             {
                 text.Append(char.ConvertFromUtf32(Convert.ToInt32(tokens[t], 16)));

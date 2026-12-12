@@ -73,7 +73,7 @@ public class ColorGlyphTests
         Near((255, 0, 0, 255), b.At(102, 700), 4);
         Near((0, 0, 255, 255), b.At(898, 100), 4);
 
-        var j = Paint('J');   // red to blue over 100..300, repeated: the pixels' centres are at 405 and 805, a quarter past
+        var j = Paint('J');
         Near((121, 0, 134, 255), j.At(400, 400));
         Near((121, 0, 134, 255), j.At(800, 400));
     }
@@ -85,17 +85,17 @@ public class ColorGlyphTests
         Near((0, 255, 0, 255), c.At(500, 400), 8);
         Near((0, 128, 0, 128), c.At(700, 400), 4);
         Near((0, 128, 0, 128), c.At(500, 200), 4);
-        c.At(120, 20).A.Should().Be(0);   // past the outer circle: the last stop, transparent
+        c.At(120, 20).A.Should().Be(0);
     }
 
     [Fact]
     public void Sweep_gradients_turn_counter_clockwise_from_the_x_axis()
     {
         var d = Paint('D');
-        Near((0, 0, 255, 255), d.At(500, 700), 6);     // straight up: 90°
-        Near((0, 255, 0, 255), d.At(200, 400), 6);     // left: 180°
-        Near((255, 255, 0, 255), d.At(500, 100), 6);   // down: 270°
-        Near((128, 0, 127, 255), d.At(712, 612), 8);   // up and right: 45°, halfway from red to blue
+        Near((0, 0, 255, 255), d.At(500, 700), 6);
+        Near((0, 255, 0, 255), d.At(200, 400), 6);
+        Near((255, 255, 0, 255), d.At(500, 100), 6);
+        Near((128, 0, 127, 255), d.At(712, 612), 8);
     }
 
     [Fact]
@@ -113,33 +113,33 @@ public class ColorGlyphTests
     public void Composites_blend_their_source_onto_their_backdrop()
     {
         var f = Paint('F');
-        f.At(300, 400).Should().Be((0, 0, 0, 255));     // blue times yellow
-        f.At(700, 400).Should().Be((255, 255, 0, 255)); // the backdrop alone
+        f.At(300, 400).Should().Be((0, 0, 0, 255));
+        f.At(700, 400).Should().Be((255, 255, 0, 255));
     }
 
     [Fact]
     public void Transforms_and_clip_boxes_apply_to_what_they_hold()
     {
-        var g = Paint('G');   // the box at half size about its centre: 300..700 by 200..600
+        var g = Paint('G');
         g.At(320, 580).Should().Be((0, 255, 0, 255));
         g.At(250, 400).A.Should().Be(0);
         g.At(500, 650).A.Should().Be(0);
 
-        var i = Paint('I');   // the top half, clipped to the left half
+        var i = Paint('I');
         i.At(300, 600).Should().Be((255, 0, 0, 255));
         i.At(300, 200).A.Should().Be(0);
-        (i.Left + i.Width <= 51).Should().BeTrue();   // the clip box bounds the glyph
+        (i.Left + i.Width <= 51).Should().BeTrue();
     }
 
     [Fact]
     public void Only_composite_modes_are_blended_by_their_formulas()
     {
-        var s = new System.Numerics.Vector4(0, 0, 0.5f, 0.5f);   // half-transparent blue
-        var d = new System.Numerics.Vector4(1, 1, 0, 1);         // opaque yellow
-        ColorPainter.Composite(s, d, 3).Should().Be(new System.Numerics.Vector4(0.5f, 0.5f, 0.5f, 1));   // source over
-        ColorPainter.Composite(s, d, 6).Should().Be(d * 0.5f);                                          // destination in
+        var s = new System.Numerics.Vector4(0, 0, 0.5f, 0.5f);
+        var d = new System.Numerics.Vector4(1, 1, 0, 1);
+        ColorPainter.Composite(s, d, 3).Should().Be(new System.Numerics.Vector4(0.5f, 0.5f, 0.5f, 1));
+        ColorPainter.Composite(s, d, 6).Should().Be(d * 0.5f);
         var multiply = ColorPainter.Composite(s, d, TestColorFont.Multiply);
-        multiply.Should().Be(new System.Numerics.Vector4(0.5f, 0.5f, 0, 1));   // half yellow shows through, half black
+        multiply.Should().Be(new System.Numerics.Vector4(0.5f, 0.5f, 0, 1));
     }
 
     [Fact]
@@ -151,7 +151,7 @@ public class ColorGlyphTests
         w.Scene.ColorSpriteCount.Should().Be(3);
         int tiles = Host.Text.ColorAtlas.TileCount;
 
-        color.Value = new Rgba(0, 0, 0, 0.5f);   // alpha is applied as the sprite draws
+        color.Value = new Rgba(0, 0, 0, 0.5f);
         w.Draw();
         Host.Text.ColorAtlas.TileCount.Should().Be(tiles);
         foreach (var sprite in w.Scene.SortedColorSprites.AsSpan(0, w.Scene.ColorSpriteCount))
@@ -159,11 +159,11 @@ public class ColorGlyphTests
             sprite.Color.A.Should().Be(0.5f);
         }
 
-        color.Value = new Rgba(1, 1, 1, 1);      // E and H are painted again in white; A is not
+        color.Value = new Rgba(1, 1, 1, 1);
         w.Draw();
         Host.Text.ColorAtlas.TileCount.Should().Be(tiles + 2);
 
-        color.Value = new Rgba(0, 0, 0, 1);      // and black is still there
+        color.Value = new Rgba(0, 0, 0, 1);
         w.Draw();
         Host.Text.ColorAtlas.TileCount.Should().Be(tiles + 2);
         w.Dispose();

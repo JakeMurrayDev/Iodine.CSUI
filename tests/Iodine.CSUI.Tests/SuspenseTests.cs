@@ -75,12 +75,12 @@ public class SuspenseTests
         });
         w.Draw();
         Shown(w).Should().Be("loading");
-        runs.Should().Be(1);                    // built at once
+        runs.Should().Be(1);
         a.SetResult("A");
         d.RunDue();
         w.Draw();
-        Shown(w).Should().Be("loading");        // still waiting on the other
-        runs.Should().Be(2);                    // its bindings run while it waits
+        Shown(w).Should().Be("loading");
+        runs.Should().Be(2);
         b.SetResult("B");
         d.RunDue();
         w.Draw();
@@ -108,7 +108,7 @@ public class SuspenseTests
         d.RunDue();
         w.Draw();
         Shown(w).Should().Be("one nothing");
-        id.Value = 2;                             // loads again with a value in hand
+        id.Value = 2;
         w.Draw();
         Shown(w).Should().Be("one nothing");
         loads[2].SetResult("two");
@@ -157,7 +157,7 @@ public class SuspenseTests
         outer.SetResult("O");
         d.RunDue();
         w.Draw();
-        Shown(w).Should().Be("outer loading");  // the inner fallback reads a load: that holds up the outer one
+        Shown(w).Should().Be("outer loading");
         hint.SetResult("soon");
         d.RunDue();
         w.Draw();

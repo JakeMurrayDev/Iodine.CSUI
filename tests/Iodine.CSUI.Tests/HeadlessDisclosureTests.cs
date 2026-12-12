@@ -18,12 +18,9 @@ public class HeadlessDisclosureTests
 
     static string FocusedName(TestWindow w) => w.Tree.Focus?.Name ?? "";
 
-    // A panel of three 20-high boxes that slides by its height over 100 ms.
     static Node Sliding(Node panel) => panel.OverflowHidden().Children(Box(), Box(), Box())
         .When(NodeStates.Starting, s => s.H(0)).When(NodeStates.Ending, s => s.H(0))
         .Transition(StyleProps.Height, 100, Easing.Linear);
-
-    // ---------------------------------------------------------------- collapsible
 
     [Fact]
     public void A_collapsible_slides_its_panel_open_to_its_content_height_and_shut_again() => TestWindow.Run(() =>
@@ -40,21 +37,21 @@ public class HeadlessDisclosureTests
         details.Open.Should().BeTrue();
         w.Get(Role.Button, "Details").Has(AccessStates.Expanded).Should().BeTrue();
         panel.IsAlive.Should().BeTrue();
-        panel.Layout.Height.Should().Be(0);                        // its first frame is its Starting one
+        panel.Layout.Height.Should().Be(0);
         ((root.States & NodeStates.Starting) != 0).Should().BeTrue();
         w.Advance(TimeSpan.FromMilliseconds(70));
-        panel.Layout.Height.Should().BeInRange(1, 59);                  // sliding open
+        panel.Layout.Height.Should().BeInRange(1, 59);
         details.PanelSize.Height.Should().Be(60);
         w.Advance(TimeSpan.FromMilliseconds(100));
         panel.Layout.Height.Should().Be(60);
-        float.IsNaN(details.PanelSize.Height).Should().BeTrue();         // auto again once open
+        float.IsNaN(details.PanelSize.Height).Should().BeTrue();
         details.Status.Should().Be(TransitionStatus.None);
 
         w.Click(trigger);
         details.Open.Should().BeFalse();
         panel.IsAlive.Should().BeTrue();
         w.Advance(TimeSpan.FromMilliseconds(70));
-        panel.Layout.Height.Should().BeInRange(1, 59);                  // sliding shut
+        panel.Layout.Height.Should().BeInRange(1, 59);
         ((root.States & NodeStates.Ending) != 0).Should().BeTrue();
         w.Advance(TimeSpan.FromMilliseconds(100));
         panel.IsAlive.Should().BeFalse();
@@ -74,7 +71,7 @@ public class HeadlessDisclosureTests
         w.Click(trigger);
         panel.Layout.Height.Should().Be(0);
         w.Advance(TimeSpan.FromMilliseconds(70));
-        details.PanelSize.Height.Should().Be(40);                   // two rows of two, measured as a grid
+        details.PanelSize.Height.Should().Be(40);
         panel.Layout.Height.Should().BeInRange(1, 39);
         w.Advance(TimeSpan.FromMilliseconds(100));
         panel.Layout.Height.Should().Be(40);
@@ -113,7 +110,7 @@ public class HeadlessDisclosureTests
         mid.Should().BeInRange(1, 59);
         w.Click(trigger).Advance(TimeSpan.FromMilliseconds(34));
         panel.IsAlive.Should().BeTrue();
-        panel.Layout.Height.Should().BeInRange(mid, 60);                // turned back, growing
+        panel.Layout.Height.Should().BeInRange(mid, 60);
         w.Advance(TimeSpan.FromMilliseconds(200));
         panel.Layout.Height.Should().Be(60);
         float.IsNaN(details.PanelSize.Height).Should().BeTrue();
@@ -140,7 +137,7 @@ public class HeadlessDisclosureTests
         w.Tab().Key(Key.Enter);
         details.Open.Should().BeTrue();
         w.Window.Dispatch(new KeyDownEvent(Key.Space, Modifiers.None));
-        details.Open.Should().BeTrue();                                   // Space acts on release
+        details.Open.Should().BeTrue();
         w.Window.Dispatch(new KeyUpEvent(Key.Space, Modifiers.None));
         details.Open.Should().BeFalse();
         off = true;
@@ -167,9 +164,6 @@ public class HeadlessDisclosureTests
         built.Should().Be(1);
     });
 
-    // ---------------------------------------------------------------- accordion
-
-    // An accordion of items "a", "b", "c": headed triggers named A, B, C over sliding panels named by them.
     static Node Sections<T>(Accordion<T> accordion, T[] values, Dictionary<T, Node>? panels = null,
         Func<T, Func<bool>?>? disabled = null, ChangeHandler<bool>? onOpenChange = null) where T : notnull
     {
@@ -198,12 +192,12 @@ public class HeadlessDisclosureTests
         w.Click(w.Get(Role.Button, "A")).Advance(TimeSpan.FromMilliseconds(200));
         faq.Value.Value.Should().Equal(["a"]);
         w.Get(Role.Button, "A").Has(AccessStates.Expanded).Should().BeTrue();
-        w.Get(Role.Region).Name.Should().Be("A");                  // the panel is a region the trigger names
+        w.Get(Role.Region).Name.Should().Be("A");
         panels["a"].Layout.Height.Should().Be(60);
 
         w.Click(w.Get(Role.Button, "B")).Advance(TimeSpan.FromMilliseconds(70));
         faq.Value.Value.Should().Equal(["b"]);
-        panels["a"].IsAlive.Should().BeTrue();                            // A slides shut while B slides open
+        panels["a"].IsAlive.Should().BeTrue();
         ((panels["a"].States & NodeStates.Ending) != 0).Should().BeTrue();
         panels["a"].Layout.Height.Should().BeInRange(1, 59);
         panels["b"].Layout.Height.Should().BeInRange(1, 59);
@@ -212,7 +206,7 @@ public class HeadlessDisclosureTests
         panels["b"].Layout.Height.Should().Be(60);
 
         w.Click(w.Get(Role.Button, "B")).Advance(TimeSpan.FromMilliseconds(200));
-        faq.Value.Value.Should().BeEmpty();                               // pressing the open one closes it
+        faq.Value.Value.Should().BeEmpty();
         panels["b"].IsAlive.Should().BeFalse();
     });
 
@@ -259,7 +253,7 @@ public class HeadlessDisclosureTests
         log.Clear();
         itemRefuses = true;
         w.Click(w.Get(Role.Button, "B"));
-        log.Should().Equal(["item True"]);                            // refused by the item: the accordion isn't asked
+        log.Should().Equal(["item True"]);
         faq.Value.Value.Should().Equal(["a"]);
         itemRefuses = false;
         rootRefuses = true;
@@ -276,29 +270,26 @@ public class HeadlessDisclosureTests
         w.Tab();
         FocusedName(w).Should().Be("A");
         w.Key(Key.Down);
-        FocusedName(w).Should().Be("A");                           // no arrow keys between triggers
+        FocusedName(w).Should().Be("A");
         w.Tab();
         FocusedName(w).Should().Be("B");
         w.Tab();
-        FocusedName(w).Should().NotBe("C");                         // a disabled trigger isn't a stop
+        FocusedName(w).Should().NotBe("C");
         w.Tab(backward: true);
         w.Key(Key.Enter);
         faq.Value.Value.Should().Equal(["b"]);
         w.Window.Dispatch(new KeyDownEvent(Key.Space, Modifiers.None));
-        faq.Value.Value.Should().Equal(["b"]);                        // Space acts on release
+        faq.Value.Value.Should().Equal(["b"]);
         w.Window.Dispatch(new KeyUpEvent(Key.Space, Modifiers.None));
         faq.Value.Value.Should().BeEmpty();
         w.Click(w.Get(Role.Button, "C"));
         faq.Value.Value.Should().BeEmpty();
         off.Value = true;
         w.Click(w.Get(Role.Button, "A"));
-        faq.Value.Value.Should().BeEmpty();                               // the whole accordion is disabled
+        faq.Value.Value.Should().BeEmpty();
         w.Get(Role.Button, "A").Has(AccessStates.Disabled).Should().BeTrue();
     });
 
-    // ---------------------------------------------------------------- tabs
-
-    // Tabs "a", "b", "c" (widths 40, 60, 80, labelled A, B, C) over panels built on selection, with an indicator.
     static Node TabSet(Tabs<string?> tabs, Dictionary<string, Node>? panels = null, Func<string, Func<bool>?>? disabled = null,
         Action<Node>? indicator = null, bool keepMounted = false)
     {
@@ -324,8 +315,6 @@ public class HeadlessDisclosureTests
     [Fact]
     public void An_indicator_made_before_its_list_and_tabs_still_finds_the_selected_tab() => TestWindow.Run(() =>
     {
-        // Nested as it reads, the indicator is made first: its arguments are built before the list is named, and here
-        // before the tabs. It found no list, read nothing that changes when one is named, and stayed hidden.
         var tabs = new Tabs<string>("b");
         Node ind = default;
         using var w = new TestWindow(() => tabs.Root(Div().SizeFull().Child(
@@ -346,7 +335,7 @@ public class HeadlessDisclosureTests
         var panels = new Dictionary<string, Node>();
         using var w = new TestWindow(() => TabSet(tabs, panels));
         w.Get(Role.Tab, "A").Has(AccessStates.Selected).Should().BeTrue();
-        w.Get(Role.TabPanel).Name.Should().Be("A");               // the panel is named by its tab
+        w.Get(Role.TabPanel).Name.Should().Be("A");
         panels["a"].IsAlive.Should().BeTrue();
         panels.ContainsKey("b").Should().BeFalse();
 
@@ -354,16 +343,16 @@ public class HeadlessDisclosureTests
         FocusedName(w).Should().Be("A");
         w.Key(Key.Right);
         FocusedName(w).Should().Be("B");
-        tabs.Value.Value.Should().Be("a");                         // moving focus selects nothing
+        tabs.Value.Value.Should().Be("a");
         w.Key(Key.End);
         FocusedName(w).Should().Be("C");
         w.Key(Key.Right);
-        FocusedName(w).Should().Be("A");                           // wraps
+        FocusedName(w).Should().Be("A");
         w.Key(Key.Left).Key(Key.Enter);
         tabs.Value.Value.Should().Be("c");
         tabs.ActivationDirection.Should().Be(ActivationDirection.Right);
         w.Key(Key.Home).Key(Key.Space);
-        tabs.Value.Value.Should().Be("a");                         // Space selects on key down here
+        tabs.Value.Value.Should().Be("a");
         tabs.ActivationDirection.Should().Be(ActivationDirection.Left);
         w.Click(w.Get(Role.Tab, "B"));
         tabs.Value.Value.Should().Be("b");
@@ -372,7 +361,7 @@ public class HeadlessDisclosureTests
         w.Get(Role.TabPanel).Name.Should().Be("B");
 
         w.Tab();
-        (w.Tree.Focus?.Role).Should().Be(Role.TabPanel);             // the open panel is the next stop
+        (w.Tree.Focus?.Role).Should().Be(Role.TabPanel);
         FocusedName(w).Should().Be("B");
         w.Tab(backward: true);
         FocusedName(w).Should().Be("B");
@@ -389,7 +378,7 @@ public class HeadlessDisclosureTests
         w.Key(Key.Enter).Key(Key.Space).Click(w.Get(Role.Tab, "B"));
         tabs.Value.Value.Should().Be("a");
         w.Key(Key.Right);
-        FocusedName(w).Should().Be("C");                           // the arrows still go on from it
+        FocusedName(w).Should().Be("C");
     });
 
     [Fact]
@@ -423,7 +412,7 @@ public class HeadlessDisclosureTests
         FocusedName(w).Should().Be("A");
         w.Key(Key.Down);
         FocusedName(w).Should().Be("B");
-        w.Tab().Tab();                                               // past the open panel to the second list
+        w.Tab().Tab();
         FocusedName(w).Should().Be("A");
         w.Key(Key.Left);
         FocusedName(w).Should().Be("B");
@@ -452,14 +441,14 @@ public class HeadlessDisclosureTests
         tabs.Value.Value.Should().Be("c");
         showC.Value = false;
         w.Advance(TimeSpan.FromMilliseconds(34));
-        tabs.Value.Value.Should().Be("b");                         // its tab gone: the first enabled one
+        tabs.Value.Value.Should().Be("b");
         tabs.ActivationDirection.Should().Be(ActivationDirection.None);
         offA.Value = false;
         tabs.Select("a");
         w.Advance(TimeSpan.FromMilliseconds(17));
         offA.Value = true;
         w.Advance(TimeSpan.FromMilliseconds(34));
-        tabs.Value.Value.Should().Be("b");                         // its tab disabled
+        tabs.Value.Value.Should().Be("b");
         log.Should().Equal(["b Initial", "c None", "b Missing", "a None", "b Disabled"]);
     });
 
@@ -483,7 +472,7 @@ public class HeadlessDisclosureTests
         using var w = new TestWindow(() => TabSet(tabs, indicator: n => indicator = n));
         tabs.SelectedTabBounds.Should().Be(new Bounds(0, 0, 40, 20));
         indicator.Layout.Width.Should().Be(40);
-        indicator.WindowPosition.Should().Be(new Point(0, 18));   // at the list's start, moved by a translation
+        indicator.WindowPosition.Should().Be(new Point(0, 18));
         Moved(indicator).Should().Be(0);
         tabs.Select("c");
         w.Draw();
@@ -495,8 +484,6 @@ public class HeadlessDisclosureTests
         tabs.SelectedTabBounds.Should().BeNull();
         indicator.Style.Hidden.Should().BeTrue();
     });
-
-    // ---------------------------------------------------------------- toolbar
 
     [Fact]
     public void A_toolbar_is_one_Tab_stop_whose_axis_arrows_move_and_whose_other_keys_are_left_alone() => TestWindow.Run(() =>
@@ -512,23 +499,23 @@ public class HeadlessDisclosureTests
                 bar.Separator(Div().W(1)),
                 bar.Button(Box().Label("Share").OnClick(_ => clicks++))))));
         w.Get(Role.Toolbar).Has(AccessStates.Horizontal).Should().BeTrue();
-        w.Get(Role.Separator).Has(AccessStates.Vertical).Should().BeTrue();   // across the toolbar
+        w.Get(Role.Separator).Has(AccessStates.Vertical).Should().BeTrue();
         w.Tab();
         FocusedName(w).Should().Be("Bold");
         w.Key(Key.Right);
-        FocusedName(w).Should().Be("Cut");                         // disabled, still reachable
+        FocusedName(w).Should().Be("Cut");
         w.Key(Key.Enter).Key(Key.Space);
         clicks.Should().Be(0);
         w.Key(Key.Right);
-        FocusedName(w).Should().Be("Share");                       // past the one that can't take focus disabled
+        FocusedName(w).Should().Be("Share");
         w.Key(Key.Space);
-        clicks.Should().Be(1);                                     // Space clicks on key down here
+        clicks.Should().Be(1);
         int below = keysBelow;
         w.Key(Key.Right).Key(Key.Down).Key(Key.Home);
         FocusedName(w).Should().Be("Share");
-        keysBelow.Should().Be(below + 3);                          // the end, the other axis and Home go on up
+        keysBelow.Should().Be(below + 3);
         w.Tab(backward: true).Tab();
-        FocusedName(w).Should().Be("Share");                       // the stop stayed where focus was
+        FocusedName(w).Should().Be("Share");
         cutOff.Value = false;
         w.Key(Key.Left).Key(Key.Enter);
         clicks.Should().Be(2);
@@ -558,16 +545,16 @@ public class HeadlessDisclosureTests
         FocusedName(w).Should().Be("Bold");
         w.Key(Key.Space).Key(Key.Right);
         format.Value.Value.Should().Equal(["bold"]);
-        FocusedName(w).Should().Be("Italic");                      // a disabled toggle is passed over
+        FocusedName(w).Should().Be("Italic");
         w.Key(Key.Right);
         FocusedName(w).Should().Be("Copy");
         w.Tab();
-        FocusedName(w).Should().NotBe("Paste");                    // one stop for all of it
+        FocusedName(w).Should().NotBe("Paste");
         w.Tab(backward: true).Key(Key.Right).Key(Key.Right);
         FocusedName(w).Should().Be("Help");
         (w.Tree.Focus?.Role).Should().Be(Role.Link);
         w.Key(Key.Space);
-        groupOff.Value.Should().BeFalse();                                // a link follows on Enter, not Space
+        groupOff.Value.Should().BeFalse();
         w.Key(Key.Enter);
         groupOff.Value.Should().BeTrue();
         w.Get(Role.Button, "Copy").Has(AccessStates.Disabled).Should().BeTrue();
@@ -586,23 +573,23 @@ public class HeadlessDisclosureTests
             bar.Button(Box().Label("Reset").OnClick(_ => { })))));
         w.Tab().Key(Key.Right);
         FocusedName(w).Should().Be("Zoom");
-        w.Focused.Selection.Should().Be((0, 3));                   // arriving selects it all
+        w.Focused.Selection.Should().Be((0, 3));
         w.Key(Key.Right);
-        FocusedName(w).Should().Be("Zoom");                        // the first arrow ends the selection
+        FocusedName(w).Should().Be("Zoom");
         w.Focused.Selection.Should().Be((3, 3));
         w.Key(Key.Left);
-        FocusedName(w).Should().Be("Zoom");                        // the caret moves
+        FocusedName(w).Should().Be("Zoom");
         w.Key(Key.Right).Key(Key.Right);
-        FocusedName(w).Should().Be("Reset");                       // at the end, the arrow moves on
+        FocusedName(w).Should().Be("Reset");
         w.Key(Key.Left);
         FocusedName(w).Should().Be("Zoom");
-        w.Key(Key.Left);                                             // arriving selected it all: Left goes to its start
+        w.Key(Key.Left);
         w.Focused.Selection.Should().Be((0, 0));
         w.Key(Key.Left);
         FocusedName(w).Should().Be("Fit");
         zoom.Value = "";
         w.Key(Key.Right).Key(Key.Right);
-        FocusedName(w).Should().Be("Reset");                       // an empty field passes at once
+        FocusedName(w).Should().Be("Reset");
     });
 
     static readonly ImmutableArray<int> Opened0 = [0], Opened1 = [1];
@@ -610,9 +597,6 @@ public class HeadlessDisclosureTests
     [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {
-
-        // ---------------------------------------------------------------- allocation
-
         /// <summary>
         /// Opening and closing kept panels as they slide, switching an accordion's open item, moving through and selecting
         /// tabs as their indicator follows, and moving through a toolbar allocate nothing: frames included.

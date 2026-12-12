@@ -18,7 +18,6 @@ static class LayoutBench
     {
         public Size Measure(LayoutTree tree, int node, int payload, float availableWidth)
         {
-            // Payload: a "text" of payload words 40 px wide, 16 px a line, wrapping to what is available.
             int perLine = float.IsFinite(availableWidth) ? Math.Max(1, (int)((availableWidth + 4) / 44)) : payload;
             perLine = Math.Min(perLine, payload);
             return new Size(perLine * 44 - 4, (payload + perLine - 1) / perLine * 16);
@@ -31,7 +30,6 @@ static class LayoutBench
         var rows = new List<(string Name, double Us, long Bytes, string Note)>();
         var d = Dispatcher.Current;
 
-        // ---- the algorithms, on a bare tree
         {
             var t = new LayoutTree { Measurer = new FixedLeaves() };
             int Node(Style s, int words = 0)
@@ -75,8 +73,6 @@ static class LayoutBench
             });
             Add("lay out a column of 1,000 rows of 5 (single-line flex)", Full(column, 1200, 800), "6,001 nodes");
 
-            // Boxes nested in each other, rows and columns in turn, each sized by what it holds: a box asks the one it
-            // holds for its size under a few constraints a pass, each again under those it is asked under itself.
             int nested = Node(new Style { AlignItems = Align.Start });
             {
                 int inner = Node(new Style(), words: 6);
@@ -110,7 +106,6 @@ static class LayoutBench
             }, 1000, i => Node(new Style(), words: 1 + (i * 7) % 5));
             Add("lay out a 250 × 4 table grid, 3 columns sized by content", Full(autoGrid, 1200, 800), "each cell measured narrowest and widest");
 
-            // A label and value table: cells straight in the grid, against each row a subgrid of its two cells.
             int flatTable = Tree(new Style { Display = Display.Grid, ColumnGap = 12, RowGap = 4, Columns = GridTracks.Of(GridTrack.Auto, GridTrack.Fr()) }, 1000,
                 i => Node(new Style(), words: 1 + (i * 7) % 4));
             Add("lay out a 500 × 2 label and value grid, cells in the grid", Full(flatTable, 1200, 800), "the label column sized by content");
@@ -131,7 +126,6 @@ static class LayoutBench
             });
             Add("lay out the same, each row a grid of its own two columns", Full(nestTable, 1200, 800), "rows do not line up");
 
-            // Cards of mixed spans, placed in order and packed densely.
             GridPlacement Spans(int i) => new(0, (short)(i % 7 == 0 ? 3 : i % 3 == 0 ? 2 : 1));
             int sparse = Tree(new Style { Display = Display.Grid, Columns = GridTracks.Repeat(6, GridTrack.Fr()), RowGap = 8, ColumnGap = 8 }, 1000,
                 i => Node(new Style { GridColumn = Spans(i), Height = 40 }));
@@ -140,7 +134,6 @@ static class LayoutBench
                 i => Node(new Style { GridColumn = Spans(i), Height = 40 }));
             Add("lay out the same, packed densely", Full(dense, 1200, 800), "each card searches from the top");
 
-            // Items placed by named lines against the same by number.
             var named = GridTracks.Named("a", GridTrack.Fr(), "b", GridTrack.Fr(), "c", GridTrack.Fr(), "d", GridTrack.Fr(), "e");
             string[] lines = ["a", "b", "c", "d", "e"];
             int byName = Tree(new Style { Display = Display.Grid, Columns = named, ColumnGap = 8 }, 1000,
@@ -151,7 +144,6 @@ static class LayoutBench
             Add("lay out the same, placed by number", Full(byNumber, 1200, 800), "");
         }
 
-        // ---- frames through a window (text, no GPU)
         d.UseManualTime();
         long frame = Dispatcher.Ticks(TimeSpan.FromSeconds(1 / 60.0));
         var host = new Micro.CpuHost(text);
@@ -201,7 +193,6 @@ static class LayoutBench
             window.Dispose();
         }
 
-        // ---- virtual lists against a list that makes every row
         var labels = new string[100_000];
         for (int i = 0; i < labels.Length; i++)
         {
@@ -262,7 +253,6 @@ static class LayoutBench
             window.Dispose();
         }
         {
-            // Rows keeping a value per item (every tenth item open), saved and loaded as rows are reused.
             var open = UI.RowState(false, (string s) => s);
             for (int i = 0; i < labels.Length; i += 10)
             {
@@ -317,7 +307,6 @@ static class LayoutBench
         }
         d.UseRealTime();
 
-        // The layout page, rendered for a look.
         using (var gpuHost = new HeadlessHost(gpu, text, new Size(1280, 800), 2f))
         using (var page = new SignalsLayoutApp(gpuHost))
         {

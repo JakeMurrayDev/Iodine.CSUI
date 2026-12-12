@@ -74,8 +74,8 @@ public class ReactiveTests
             Effect(() => { _ = sq.Peek(); effectRuns++; });
             runs.Should().Be(1);
             n.Value = 3;
-            effectRuns.Should().Be(1);    // peeked, not subscribed
-            sq.Value.Should().Be(9);      // stale memo recomputes on read
+            effectRuns.Should().Be(1);
+            sq.Value.Should().Be(9);
             runs.Should().Be(2);
             owner.Dispose();
             return 0;
@@ -96,7 +96,7 @@ public class ReactiveTests
             runs.Should().Be(2);
             useX.Value = false;
             runs.Should().Be(3);
-            x.Value = 2;                    // no longer read
+            x.Value = 2;
             runs.Should().Be(3);
             y.Value = 1;
             runs.Should().Be(4);
@@ -128,7 +128,7 @@ public class ReactiveTests
             cleanups.Should().Be(50);
             innerRuns = 0;
             inner.Value = 1;
-            innerRuns.Should().Be(1);     // only the current inner effect exists
+            innerRuns.Should().Be(1);
             owner.Dispose();
             cleanups.Should().Be(51);
             return 0;
@@ -196,7 +196,7 @@ public class ReactiveTests
             }
             (held[3] && held[5] && !held[7]).Should().BeTrue();
             Array.Clear(runs);
-            pressed.Value = System.Collections.Immutable.ImmutableArray.Create(5, 7);   // 3 leaves, 7 comes, 5 stays
+            pressed.Value = System.Collections.Immutable.ImmutableArray.Create(5, 7);
             runs.Sum().Should().Be(2);
             runs[3].Should().Be(1);
             runs[7].Should().Be(1);
@@ -220,8 +220,8 @@ public class ReactiveTests
             var a = Effect(() => { _ = s.Value; aRuns++; });
             a.Dispose();
             a.IsDisposed.Should().BeTrue();
-            var b = Effect(() => { _ = s.Value; bRuns++; });   // likely reuses a's slot
-            a.Dispose();                                        // stale handle: must not touch b
+            var b = Effect(() => { _ = s.Value; bRuns++; });
+            a.Dispose();
             b.IsDisposed.Should().BeFalse();
             s.Value = 1;
             aRuns.Should().Be(1);
@@ -245,7 +245,7 @@ public class ReactiveTests
             int runs = 0;
             Effect(() => { if (!m.IsDisposed) { _ = m.Value; } runs++; });
             m.Dispose();
-            s.Value = 2;                    // nothing depends on s any more
+            s.Value = 2;
             runs.Should().Be(1);
             owner.Dispose();
             return 0;
@@ -291,7 +291,7 @@ public class ReactiveTests
 
             return o;
         });
-        LiveCounts.Nodes.Should().Be(baseline.Nodes + 1 + 100 + 100);   // root + effects + observed signals
+        LiveCounts.Nodes.Should().Be(baseline.Nodes + 1 + 100 + 100);
         LiveCounts.Links.Should().Be(baseline.Links + 100);
         owner.Dispose();
         LiveCounts.Should().Be(baseline);

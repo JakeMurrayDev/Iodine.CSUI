@@ -19,7 +19,6 @@ public sealed class GpuFixture : IDisposable
 
     public GpuFixture()
     {
-        // CI turns GPU tests off where the only adapter crashes wgpu (see .github/workflows/ci.yml).
         if (Environment.GetEnvironmentVariable("IODINE_GPU_TESTS") is { } off && off.Equals("off", StringComparison.OrdinalIgnoreCase))
         {
             Error = "turned off by IODINE_GPU_TESTS=off";

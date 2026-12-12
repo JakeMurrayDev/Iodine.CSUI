@@ -31,7 +31,7 @@ public class LayoutTreeTests
         d.Should().Be(a);
         t.IsLive(a, ga).Should().BeFalse();
         t.IsLive(d, t.Generation(d)).Should().BeTrue();
-        t.Alloc().Should().Be(b);   // not the slot freed last
+        t.Alloc().Should().Be(b);
     }
 
     [Fact]

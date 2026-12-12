@@ -76,7 +76,7 @@ public class RetainedSceneTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         DrawAndCompareWithRepaint(grid.Window, "recolor 3");
         grid.Recolor([.. Enumerable.Range(0, 10_000)], 0.1f);
         grid.Draw();
-        grid.Scene.Version.Should().Be(version + 1);   // only the comparison's repaint started a new scene
+        grid.Scene.Version.Should().Be(version + 1);
         DrawAndCompareWithRepaint(grid.Window, "recolor all");
     }
 
@@ -111,7 +111,7 @@ public class RetainedSceneTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         grid.Draw();
         grid.LastStats.UploadedBytes.Should().Be(System.Runtime.CompilerServices.Unsafe.SizeOf<QuadPrim>());
 
-        grid.Window.InvalidatePaint();   // a repaint starts a new scene, which is uploaded whole
+        grid.Window.InvalidatePaint();
         grid.Draw();
         grid.LastStats.UploadedBytes.Should().Be(everything);
     }
@@ -122,7 +122,7 @@ public class RetainedSceneTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         Node box = default;
         var w = SignalWindow.Mount(Host, () => Div().SizeFull().Child(box = Div().W(40).H(40).Border(2)));
         w.Draw();
-        int quads = w.Scene.QuadCount;   // the transparent border drew nothing
+        int quads = w.Scene.QuadCount;
         int version = w.Scene.Version;
         box.SetBorderColor(Rgba.White);
         DrawAndCompareWithRepaint(w, "border appears");
@@ -134,14 +134,13 @@ public class RetainedSceneTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     [Fact]
     public void A_skipped_subtree_still_draws_what_overflows_into_view()
     {
-        // Both boxes lie entirely outside the window; their content reaches into it.
         var w = SignalWindow.Mount(Host, () => Div().SizeFull()
             .Child(Div().Absolute().Left(-300).Top(10).W(100).H(20).Child(Text(new string('M', 60)).NoWrap()))
             .Child(Div().Absolute().Left(20).Top(-500).W(50).H(50)
                 .Child(Div().Absolute().Left(0).Top(540).W(30).H(30).Bg(Rgba.White))));
         w.Draw();
         (w.Scene.SpriteCount > 0).Should().BeTrue("overflowing text was culled");
-        w.Scene.QuadCount.Should().Be(1);    // the absolutely placed square
+        w.Scene.QuadCount.Should().Be(1);
         w.Dispose();
     }
 
@@ -161,14 +160,13 @@ public class RetainedSceneTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         app.Dispatch(new MouseDownEvent(row2, MouseButton.Left));
         app.Dispatch(new MouseUpEvent(row6, MouseButton.Left));
         app.Draw();
-        app.SelectedId.Should().Be(-1);   // nothing selected
+        app.SelectedId.Should().Be(-1);
 
         app.Dispatch(new MouseDownEvent(row6, MouseButton.Left));
         app.Dispatch(new MouseUpEvent(row6, MouseButton.Left));
         app.Draw();
         app.SelectedId.Should().Be(app.RowIdAt(6));
 
-        // Press on row 2, scroll three rows, release at the same point: row 5 is there now.
         app.Dispatch(new MouseDownEvent(row2, MouseButton.Left));
         app.Dispatch(new ScrollWheelEvent(row2, new Point(0, -3 * AppTheme.RowHeight), Precise: true));
         app.Draw();
@@ -191,7 +189,7 @@ public class RetainedSceneTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         var w = SignalWindow.Mount(Host, () => Div().ItemsStart().Child(box = Div().W(100).H(100).Bg(Rgba.White)));
         w.Draw();
         var p = new Point(50, 50);
-        box.OnClick(_ => clicks++);   // after it was drawn without one
+        box.OnClick(_ => clicks++);
         w.Draw();
         w.Dispatch(new MouseDownEvent(p, MouseButton.Left));
         w.Dispatch(new MouseUpEvent(p, MouseButton.Left));
@@ -202,7 +200,7 @@ public class RetainedSceneTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         app.Create(100);
         app.Draw();
         int third = app.RowIdAt(3);
-        app.Remove(2);   // no frame yet: the removed row's hitbox is still listed, the row below has not moved up
+        app.Remove(2);
         var row2 = new Point(500, AppTheme.RowCenterY(2));
         app.Dispatch(new MouseDownEvent(row2, MouseButton.Left));
         app.Dispatch(new MouseUpEvent(row2, MouseButton.Left));
@@ -219,11 +217,7 @@ public class RetainedSceneTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         using var app = (SignalsTableApp)Models.CreateTable(Model.Signals, Host);
         app.Create(1000);
         app.Draw();
-        // Only on-screen rows are drawn: about one reserved quad per visible row, not 1,000.
         app.Scene.QuadCount.Should().BeInRange(1, 100);
-        // Scroll down 40 rows, then back up 20. Rows 49 on were last drawn by the first scroll, so the bounds
-        // they keep put row 49 where row 29 is now. A click goes to the last row under the pointer in tree
-        // order, which would be the stale row 49: only skipping nodes the last repaint did not draw stops it.
         app.Dispatch(new ScrollWheelEvent(new Point(500, 400), new Point(0, -40 * AppTheme.RowHeight), Precise: true));
         app.Draw();
         app.Dispatch(new ScrollWheelEvent(new Point(500, 400), new Point(0, 20 * AppTheme.RowHeight), Precise: true));

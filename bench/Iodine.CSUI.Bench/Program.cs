@@ -15,7 +15,7 @@ var opts = Options.Parse(args.Skip(1).ToArray());
 Cpu.UseInteractiveQos();
 if (cmd == "shell")
 {
-    return ShellCheck.Run(TextSystem.CreateDefault()) ? 0 : 1;   // a real window: before any headless GPU
+    return ShellCheck.Run(TextSystem.CreateDefault()) ? 0 : 1;
 }
 
 using var gpu = GpuContext.CreateHeadless();
@@ -25,7 +25,7 @@ Console.WriteLine($"GPU: {gpu.AdapterName} ({gpu.Backend} via wgpu, {gpu.Adapter
 switch (cmd)
 {
     case "gpu":
-        return 0;   // the line above says which adapter wgpu chose
+        return 0;
 
     case "screenshot":
         Screens.Capture(gpu, text, opts);

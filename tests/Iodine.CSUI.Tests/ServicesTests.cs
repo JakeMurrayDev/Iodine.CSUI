@@ -39,8 +39,6 @@ public class ServicesTests
 
     static readonly Rgba Red = Rgba.Hex(0xFF0000), Blue = Rgba.Hex(0x0000FF), Green = Rgba.Hex(0x00FF00), Grey = Rgba.Hex(0x808080);
 
-    // ---------------------------------------------------------------- context
-
     static readonly Context<string> Name = new("none");
 
     [Fact]
@@ -68,7 +66,6 @@ public class ServicesTests
     [Fact]
     public void Contexts_of_different_types_do_not_hide_one_another() => Run(_ =>
     {
-        // The first context made of each type once shared a key, so the nearer one hid the other.
         (int, double, string) seen = default;
         var w = SignalWindow.Mount(NewHost(), () => Provide(Depth, 3, () => Provide(Scale, 2.5, () => Provide(Name, "n", () =>
         {
@@ -96,11 +93,9 @@ public class ServicesTests
         items.Value = [1, 2];
         tick.Value = 1;
         seen.Should().Equal(["show app", "row 1 app", "row 2 app", "bind app"]);
-        Name.IsProvided.Should().BeFalse();   // outside the tree
+        Name.IsProvided.Should().BeFalse();
         w.Dispose();
     });
-
-    // ---------------------------------------------------------------- error boundaries
 
     static Node Fallback(Exception e, Action retry) => Div().Child(Text("failed: " + e.Message));
 
@@ -155,7 +150,7 @@ public class ServicesTests
         TextIn(root).Should().Be("value 1");
         value.Value = -1;
         TextIn(root).Should().Be("failed: negative");
-        value.Value = 5;     // the content is gone: nothing reads the value now
+        value.Value = 5;
         TextIn(root).Should().Be("failed: negative");
         retry();
         TextIn(root).Should().Be("value 5");
@@ -215,7 +210,7 @@ public class ServicesTests
         w.Draw();
         TextIn(root).Should().Be("failed: timer|failed: frame");
         w.Draw();
-        ticks.Should().Be(2);   // the content went, and its frame callback with it
+        ticks.Should().Be(2);
         w.Dispose();
     });
 
@@ -243,14 +238,11 @@ public class ServicesTests
             }))));
         TextIn(root).Should().Be("failed: offline|loading|loading");
         later.SetException(new IOException("timed out"));
-        // Each failure comes back through the dispatcher, posted from whichever thread the task completes on.
         for (int i = 0; i < 200 && !TextIn(root).EndsWith("timed out"); i++) { d.RunDue(); Thread.Sleep(5); }
         TextIn(root).Should().Be("failed: offline|failed: timed out|could not load: timed out");
-        local.Latest.Should().BeNull();   // Latest never throws
+        local.Latest.Should().BeNull();
         w.Dispose();
     });
-
-    // ---------------------------------------------------------------- state styles
 
     [Fact]
     public void Hover_and_press_restyle_a_node_and_the_pressed_style_wins() => Run(_ =>
@@ -268,7 +260,7 @@ public class ServicesTests
         w.Dispatch(new MouseDownEvent(at, MouseButton.Left));
         w.Draw();
         box.Style.Background.Should().Be(Red);
-        box.Style.Padding.Left.Should().Be(4);   // a variant can change layout too
+        box.Style.Padding.Left.Should().Be(4);
         w.Dispatch(new MouseUpEvent(at, MouseButton.Left));
         w.Dispatch(new MouseMoveEvent(new Point(600, 600)));
         w.Draw();
@@ -284,7 +276,7 @@ public class ServicesTests
             box = Div().W(100).H(40).Hover(s => s.Bg(Blue))));
         w.Draw();
         int quad = UiStoreQuad(box);
-        (quad >= 0).Should().BeTrue();   // kept even while transparent, for the hover to restyle
+        (quad >= 0).Should().BeTrue();
         w.Dispatch(new MouseMoveEvent(Inside(box)));
         w.Draw();
         UiStoreQuad(box).Should().Be(quad);
@@ -314,9 +306,6 @@ public class ServicesTests
     [Fact]
     public void A_colour_bound_before_a_component_state_that_is_off_still_draws() => Run(_ =>
     {
-        // A slider marks its track with Dragging, off until a drag, after the app has given the track its colour.
-        // The first state moved the bound background into the node's base style and left the node unresolved,
-        // so the track drew with no background until a state changed.
         var dragging = UI.Signal(false);
         Node token = default, bound = default, text = default;
         var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Children(
@@ -378,7 +367,7 @@ public class ServicesTests
         panel.Style.Background.Should().Be(Grey);
         Click(w, Inside(button));
         w.Dispatch(new KeyDownEvent(Key.Tab));
-        other.IsFocused.Should().BeTrue();     // Tab skips what is disabled
+        other.IsFocused.Should().BeTrue();
         w.Dispatch(new KeyDownEvent(Key.Tab));
         other.IsFocused.Should().BeTrue();
         clicks.Should().Be(1);
@@ -387,8 +376,6 @@ public class ServicesTests
         Click(w, Inside(button));
         clicks.Should().Be(2);
     });
-
-    // ---------------------------------------------------------------- actions and keymaps
 
     sealed record Save;
     sealed record Close;
@@ -417,9 +404,9 @@ public class ServicesTests
         w.Dispatch(new KeyDownEvent(Key.G, Modifiers.Control)).Should().BeTrue();
         outside.Focus();
         w.Dispatch(new KeyDownEvent(Key.S, ModifierKeys.Primary)).Should().BeTrue();
-        w.Dispatch(new KeyDownEvent(Key.G, Modifiers.Control)).Should().BeFalse();   // its context is not on the path
+        w.Dispatch(new KeyDownEvent(Key.G, Modifiers.Control)).Should().BeFalse();
         log.Should().Equal(["editor save", "goto 10", "app save"]);
-        (w.DispatchAction(new GoTo(3)) == false).Should().BeTrue();                    // nobody outside the editor handles it
+        (w.DispatchAction(new GoTo(3)) == false).Should().BeTrue();
         editor.Focus();
         w.DispatchAction(new GoTo(3)).Should().BeTrue();
         log[^1].Should().Be("goto 3");
@@ -436,7 +423,6 @@ public class ServicesTests
         w.Keymap = Keys();
         w.Draw();
         field.Focus();
-        // The Dialog binding is nearer, but nothing in the dialog handles Close: the window's binding does.
         w.Dispatch(new KeyDownEvent(Key.Escape)).Should().BeTrue();
         log.Should().Equal(["close window"]);
         w.Dispatch(new KeyDownEvent(Key.K, Modifiers.Super)).Should().BeTrue();
@@ -444,11 +430,10 @@ public class ServicesTests
         w.Dispatch(new KeyDownEvent(Key.S, Modifiers.Super)).Should().BeTrue();
         log[^1].Should().Be("goto 99");
         w.PendingKeystrokes.Should().BeEmpty();
-        // A sequence left too long starts again.
         w.Dispatch(new KeyDownEvent(Key.K, Modifiers.Super));
         d.UseManualTime(d.Now + Dispatcher.Ticks(TimeSpan.FromSeconds(2)));
         w.Dispatch(new KeyDownEvent(Key.S, Modifiers.Super));
-        log.Count(l => l == "goto 99").Should().Be(1);   // cmd-s alone binds nothing
+        log.Count(l => l == "goto 99").Should().Be(1);
     });
 
     [Fact]
@@ -484,9 +469,9 @@ public class ServicesTests
             .Bind("i", new Insert(), "Editor && mode == normal")
             .Bind("escape", new Close(), "Editor && mode != normal")
             .Bind("ctrl-g", new GoTo(1), "Workspace > Editor")
-            .Bind("ctrl-g", new GoTo(2), "Workspace")                       // shallower: loses to the one above in the editor
+            .Bind("ctrl-g", new GoTo(2), "Workspace")
             .Bind("ctrl-h", new GoTo(3), "(Pane || Sidebar) > !Pane && lang == cs")
-            .Bind("ctrl-j", new GoTo(4), "Editor > Workspace");             // the wrong way round: never
+            .Bind("ctrl-j", new GoTo(4), "Editor > Workspace");
         w.Draw();
         field.Focus();
         w.Dispatch(new KeyDownEvent(Key.I)).Should().BeTrue();
@@ -537,7 +522,7 @@ public class ServicesTests
               { "bindings": { "ctrl-y": "test::Nope", "hyper-q": "test::Save", "ctrl-z": ["test::GoTo", "ten"] }, "colour": 1 }
             ]
             """);
-        errors.Select(e => e.ToString()).Order().Should().Equal([   // as strings sort: 6:103 before 6:29
+        errors.Select(e => e.ToString()).Order().Should().Equal([
             "5:16: Key context 'Editor &&': expected a name at 10.",
             "6:103: unknown property \"colour\" (a section has \"context\" and \"bindings\")",
             "6:29: unknown action \"test::Nope\" (register it with Keymap.Register)",
@@ -545,17 +530,17 @@ public class ServicesTests
             "6:78: \"test::GoTo\" takes a number",
         ]);
 
-        w.Dispatch(new KeyDownEvent(Key.G, Modifiers.Control));             // the file's binding is newer than the code's
+        w.Dispatch(new KeyDownEvent(Key.G, Modifiers.Control));
         w.Dispatch(new KeyDownEvent(Key.P, Modifiers.Control));
-        w.Dispatch(new KeyDownEvent(Key.S, ModifierKeys.Primary));          // taken away in the editor: on to the handler
+        w.Dispatch(new KeyDownEvent(Key.S, ModifierKeys.Primary));
         log.Should().Equal(["goto 42", "pick left", "key S"]);
 
-        keymap.Load("[ { \"bindings\": { \"ctrl-g\": ").Should().ContainSingle();   // half written: what it bound stays
+        keymap.Load("[ { \"bindings\": { \"ctrl-g\": ").Should().ContainSingle();
         log.Clear();
         w.Dispatch(new KeyDownEvent(Key.G, Modifiers.Control));
         log.Should().Equal(["goto 42"]);
 
-        keymap.Load("[]").Should().BeEmpty();                                       // emptied: the code's bindings are back
+        keymap.Load("[]").Should().BeEmpty();
         log.Clear();
         w.Dispatch(new KeyDownEvent(Key.G, Modifiers.Control));
         w.Dispatch(new KeyDownEvent(Key.S, ModifierKeys.Primary));
@@ -589,8 +574,6 @@ public class ServicesTests
         heard.Should().AllSatisfy(n => n.Should().Be(0));
     });
 
-    // ---------------------------------------------------------------- drag and drop
-
     sealed record Card(string Name);
 
     [Fact]
@@ -607,7 +590,7 @@ public class ServicesTests
         var start = Inside(source);
         w.Dispatch(new MouseDownEvent(start, MouseButton.Left));
         w.Dispatch(new MouseMoveEvent(new Point(start.X + 2, start.Y)));
-        w.IsDragging.Should().BeFalse();                   // not past the slop yet
+        w.IsDragging.Should().BeFalse();
         w.Dispatch(new MouseMoveEvent(Inside(target, 20, 20)));
         w.IsDragging.Should().BeTrue();
         w.DropTarget.Should().Be(target);
@@ -639,7 +622,7 @@ public class ServicesTests
         w.Dispatch(new MouseDownEvent(start, MouseButton.Left));
         w.Dispatch(new MouseMoveEvent(Inside(target, 20, 20)));
         w.Draw();
-        UI.LiveCounts.Nodes.Should().Be(mounted + 1);   // the preview
+        UI.LiveCounts.Nodes.Should().Be(mounted + 1);
         w.Dispatch(new KeyDownEvent(Key.Escape)).Should().BeTrue();
         w.Dispatch(new MouseUpEvent(Inside(target, 20, 20), MouseButton.Left));
         dropped.Should().BeEmpty();
@@ -666,21 +649,20 @@ public class ServicesTests
         w.Dispatch(new DropHoverEvent(Inside(files))).Should().BeTrue();
         files.States().HasFlag(NodeStates.DragOver).Should().BeTrue();
         w.DropTarget.Should().Be(files);
-        w.Dispatch(new DropHoverEvent(Inside(text))).Should().BeTrue();   // what it holds is unknown yet: text takers count too
+        w.Dispatch(new DropHoverEvent(Inside(text))).Should().BeTrue();
         files.States().HasFlag(NodeStates.DragOver).Should().BeFalse();
         text.States().HasFlag(NodeStates.DragOver).Should().BeTrue();
-        w.Dispatch(new DropHoverEvent(Inside(plain)));               // nothing there takes it: the ancestor that does
+        w.Dispatch(new DropHoverEvent(Inside(plain)));
         outer.States().HasFlag(NodeStates.DragOver).Should().BeTrue();
         w.Dispatch(new DropHoverEvent(Inside(disabled)));
         w.DropTarget.Should().Be(outer);
-        w.Dispatch(new DropHoverEvent(default, Ended: true));        // it left
+        w.Dispatch(new DropHoverEvent(default, Ended: true));
         outer.States().HasFlag(NodeStates.DragOver).Should().BeFalse();
         w.DropTarget.IsAlive.Should().BeFalse();
 
-        // Dropped: files to file takers (accept decides now), text to text takers.
         w.Dispatch(new DropHoverEvent(Inside(files)));
         w.Dispatch(new FileDropEvent(Inside(files), "/tmp/a.png")).Should().BeTrue();
-        w.Dispatch(new FileDropEvent(Inside(files), "/tmp/b.txt")).Should().BeTrue();    // not accepted: the outer node takes it
+        w.Dispatch(new FileDropEvent(Inside(files), "/tmp/b.txt")).Should().BeTrue();
         w.Dispatch(new DropHoverEvent(default, Ended: true));
         w.Dispatch(new TextDropEvent(Inside(text), "hello")).Should().BeTrue();
         w.Dispatch(new TextDropEvent(Inside(plain), "nobody")).Should().BeFalse();
@@ -689,8 +671,6 @@ public class ServicesTests
         (files.States() & NodeStates.DragOver).Should().Be(NodeStates.None);
         w.Dispose();
     });
-
-    // ---------------------------------------------------------------- themes
 
     [Fact]
     public void Tokens_follow_the_system_and_the_chosen_mode_and_a_provided_theme_wins_in_its_subtree() => Run(_ =>
@@ -710,7 +690,7 @@ public class ServicesTests
         Themes.System = SystemTheme.Dark;
         w.Draw();
         page.Background.Should().Be(Theme.Dark.Background);
-        button.Style.Background.Should().Be(Theme.Dark.AccentHover);   // a hover variant reading a token follows too
+        button.Style.Background.Should().Be(Theme.Dark.AccentHover);
         Themes.Mode = ThemeMode.Light;
         w.Draw();
         page.Background.Should().Be(Theme.Light.Background);
@@ -738,13 +718,13 @@ public class ServicesTests
         inside.Style.Background.Should().Be(Theme.Dark.AccentHover);
         inside.Style.BorderColor.Should().Be(Theme.Dark.Focus);
         HoverOver(current);
-        current.Style.TextColor.Should().Be(Theme.Dark.Danger);   // Themes.Current in a state style is the node's theme
+        current.Style.TextColor.Should().Be(Theme.Dark.Danger);
         HoverOver(outside);
         outside.Style.Background.Should().Be(Theme.Light.AccentHover);
         HoverOver(inside);
         dark.Value = false;
         w.Draw();
-        inside.Style.Background.Should().Be(Theme.Light.AccentHover);   // restyled while it stays hovered
+        inside.Style.Background.Should().Be(Theme.Light.AccentHover);
         Themes.Mode = ThemeMode.System;
     });
 
@@ -769,10 +749,10 @@ public class ServicesTests
         w.Draw();
         app.Background.Should().Be(Theme.Dark.SurfaceRaised);
         app.Style.BorderColor.Should().Be(Theme.Dark.BorderStrong);
-        provided.Background.Should().Be(Theme.Light.SurfaceRaised);   // its own theme is still light
+        provided.Background.Should().Be(Theme.Light.SurfaceRaised);
         given.Background.Should().Be(Red);
         given.Style.BorderColor.Should().Be(Green);
-        ownBg.Background.Should().Be(Green);                          // set by the app, so it stays
+        ownBg.Background.Should().Be(Green);
         ownBg.Style.BorderColor.Should().Be(Theme.Dark.BorderStrong);
         dark.Value = true;
         w.Draw();

@@ -51,8 +51,6 @@ public class HeadlessComboboxTests
 
     static AccessNode Box(TestWindow w) => w.Get(Role.ComboBox, "Fruit");
 
-    // ---------------------------------------------------------------- the field
-
     [Fact]
     public void The_field_is_a_combo_box_named_by_its_label_showing_the_chosen_value() => TestWindow.Run(() =>
     {
@@ -65,7 +63,7 @@ public class HeadlessComboboxTests
         box.InputValue.Should().Be("Cherry");
         box.Open.Should().BeFalse();
         w.Tree.Query(Role.ListBox).Should().BeNull();
-        w.Click(a.Label);                                          // the label focuses the field
+        w.Click(a.Label);
         w.Window.Focused.Should().Be(a.Input);
     });
 
@@ -88,7 +86,7 @@ public class HeadlessComboboxTests
         w.Type("r");
         Listed(w).Should().Equal(["Apricot"]);
         w.Key(Key.Backspace).Key(Key.Backspace).Key(Key.Backspace);
-        Listed(w).Should().Equal(Fruits);                           // an empty query shows them all
+        Listed(w).Should().Equal(Fruits);
     });
 
     [Fact]
@@ -102,8 +100,8 @@ public class HeadlessComboboxTests
         Listed(w).Should().Equal(["Café au lait"]);
         w.Key("secondary-a").Key(Key.Backspace).Type("x");
         Listed(w).Should().BeEmpty();
-        a.Empty.Style.Hidden.Should().BeFalse();                        // nothing matches: the empty part shows
-        w.Get(Role.Status).Children[0].Name.Should().Be("No fruit");   // a live region reads what it holds
+        a.Empty.Style.Hidden.Should().BeFalse();
+        w.Get(Role.Status).Children[0].Name.Should().Be("No fruit");
     });
 
     [Fact]
@@ -117,16 +115,16 @@ public class HeadlessComboboxTests
         box.Open.Should().BeTrue();
         box.Reason.Should().Be(ChangeReason.ListNavigation);
         box.Highlighted.Should().Be(a.Options["Apple"]);
-        w.Window.Focused.Should().Be(a.Input);                   // focus stays in the field
+        w.Window.Focused.Should().Be(a.Input);
         (Box(w).ActiveDescendant?.Name).Should().Be("Apple");
         a.Options["Apple"].States.HasFlag(NodeStates.Highlighted).Should().BeTrue();
         w.Key(Key.Down);
         (Box(w).ActiveDescendant?.Name).Should().Be("Apricot");
         a.Options["Apple"].States.HasFlag(NodeStates.Highlighted).Should().BeFalse();
-        w.Key(Key.Up).Key(Key.Up);                                // past the first: back to the field, nothing highlighted
+        w.Key(Key.Up).Key(Key.Up);
         box.Highlighted.IsAlive.Should().BeFalse();
         Box(w).ActiveDescendant.Should().BeNull();
-        w.Key(Key.Up);                                            // then round to the last
+        w.Key(Key.Up);
         box.Highlighted.Should().Be(a.Options["Date"]);
     });
 
@@ -204,7 +202,7 @@ public class HeadlessComboboxTests
         box.Reason.Should().Be(ChangeReason.EscapeKey);
         w.Advance(Ms(300));
         box.Value.Should().Be("Date");
-        box.InputValue.Should().Be("Date");                      // the query is dropped once the list has closed
+        box.InputValue.Should().Be("Date");
     });
 
     [Fact]
@@ -238,7 +236,7 @@ public class HeadlessComboboxTests
         a.Input.Focus();
         w.Draw();
         w.Key(Key.Down);
-        Listed(w).Should().Equal(Fruits);                           // the text only mirrors the choice: no narrowing
+        Listed(w).Should().Equal(Fruits);
         box.Highlighted.Should().Be(a.Options["Cherry"]);
         w.Get(Role.Option, "Cherry").Has(AccessStates.Selected).Should().BeTrue();
     });
@@ -284,7 +282,7 @@ public class HeadlessComboboxTests
         w.Tab();
         box.Open.Should().BeFalse();
         box.Reason.Should().Be(ChangeReason.FocusOut);
-        w.Window.Focused.Should().Be(a.After);                  // the trigger and clear button are no Tab stops
+        w.Window.Focused.Should().Be(a.After);
     });
 
     [Fact]
@@ -337,7 +335,7 @@ public class HeadlessComboboxTests
         a.Input.Focus();
         w.Draw();
         w.Type("c");
-        box.Highlighted.Should().Be(a.Options["Apricot"]);      // "c" is in apriCot: the first match in order
+        box.Highlighted.Should().Be(a.Options["Apricot"]);
         w.Type("h");
         box.Highlighted.Should().Be(a.Options["Cherry"]);
         w.Key(Key.Enter);
@@ -404,15 +402,13 @@ public class HeadlessComboboxTests
         using var w = Window(box, out var a, names);
         a.Input.Focus();
         w.Draw();
-        w.Key(Key.Up);                                            // the last, far below
+        w.Key(Key.Up);
         w.Draw();
         (a.List.ScrollOffset.Y > 0).Should().BeTrue();
         w.Type("i");
         w.Draw();
         a.List.ScrollOffset.Y.Should().Be(0);
     });
-
-    // ---------------------------------------------------------------- several values
 
     [Fact]
     public void Several_values_toggle_in_an_open_list_and_show_as_chips() => TestWindow.Run(() =>
@@ -425,14 +421,14 @@ public class HeadlessComboboxTests
         w.Click(a.Input);
         w.Click(a.Options["Banana"]).Click(a.Options["Date"]);
         box.Values.ToArray().Should().Equal(["Banana", "Date"]);
-        box.Open.Should().BeTrue();                                     // several values: the list stays
+        box.Open.Should().BeTrue();
         (w.Get(Role.ListBox, "Fruit").Has(AccessStates.None) && w.Get(Role.ListBox, "Fruit").Multiselectable).Should().BeTrue();
         w.Get(Role.Option, "Date").Has(AccessStates.Selected).Should().BeTrue();
         w.Click(a.Options["Banana"]);
         box.Values.ToArray().Should().Equal(["Date"]);
         w.Click(a.Options["Apple"]);
         w.Get(Role.Toolbar).QueryAll(Role.Button).Count.Should().Be(2);
-        w.Click(w.Get(Role.Button, "Remove Date"));                // a chip's remove button
+        w.Click(w.Get(Role.Button, "Remove Date"));
         box.Values.ToArray().Should().Equal(["Apple"]);
         w.Window.Focused.Should().Be(a.Input);
     });
@@ -453,7 +449,7 @@ public class HeadlessComboboxTests
         w.Window.Focused.Should().Be(made["Cherry"]);
         w.Key(Key.Left);
         w.Window.Focused.Should().Be(made["Apple"]);
-        w.Key(Key.Delete);                                         // the chip's value goes; focus to the field, there being none before
+        w.Key(Key.Delete);
         box.Values.ToArray().Should().Equal(["Cherry"]);
         w.Window.Focused.Should().Be(a.Input);
     });
@@ -465,14 +461,12 @@ public class HeadlessComboboxTests
         using var w = Window(box, out var a);
         a.Input.Focus();
         w.Draw();
-        w.Type("ap").Key(Key.Down).Key(Key.Enter);                 // filtering, the field outside: choosing closes it
+        w.Type("ap").Key(Key.Down).Key(Key.Enter);
         box.Values.ToArray().Should().Equal(["Apple"]);
         box.Open.Should().BeFalse();
         w.Advance(Ms(300));
         box.InputValue.Should().Be("");
     });
-
-    // ---------------------------------------------------------------- the field inside the popup
 
     [Fact]
     public void With_the_field_in_the_popup_the_trigger_is_the_combo_box_and_focus_goes_in_and_back() => TestWindow.Run(() =>
@@ -487,25 +481,23 @@ public class HeadlessComboboxTests
                 input = box.Input(TextField()).H(24),
                 box.List(Div().FlexCol().Children(Fruits.Select(f =>
                     options[f] = box.Item(f).Root(Div().H(20).Child(Text(f)))).ToArray()))))))));
-        (w.Get(Role.ComboBox, "Fruit").Value ?? "").Should().Be("");   // the placeholder shows, and is no value
+        (w.Get(Role.ComboBox, "Fruit").Value ?? "").Should().Be("");
         trigger.TextContent().Should().Be("Pick");
         w.Click(trigger);
         box.Open.Should().BeTrue();
         w.Advance(Ms(50));
-        w.Window.Focused.Should().Be(input);                     // focus moves to the field in the popup
+        w.Window.Focused.Should().Be(input);
         w.Type("ch").Key(Key.Down).Key(Key.Enter);
         box.Value.Should().Be("Cherry");
         box.Open.Should().BeFalse();
         w.Advance(Ms(300));
-        w.Window.Focused.Should().Be(trigger);                   // and back to the trigger
+        w.Window.Focused.Should().Be(trigger);
         w.Get(Role.ComboBox, "Fruit").Value.Should().Be("Cherry");
         w.Click(trigger);
         w.Advance(Ms(50));
-        box.InputValue.Should().Be("");                          // the popup's field opens empty
+        box.InputValue.Should().Be("");
         w.Get(Role.ListBox).QueryAll(Role.Option).Select(o => o.Name).ToArray().Should().Equal(Fruits);
     });
-
-    // ---------------------------------------------------------------- autocomplete
 
     [Fact]
     public void An_autocomplete_opens_as_the_user_types_not_on_a_press_and_Enter_fills_the_text() => TestWindow.Run(() =>
@@ -513,17 +505,17 @@ public class HeadlessComboboxTests
         var ac = new Autocomplete<string>();
         using var w = Window(ac, out var a);
         w.Click(a.Input);
-        ac.Open.Should().BeFalse();                                     // pressing the field doesn't open it
+        ac.Open.Should().BeFalse();
         w.Type("ba");
         ac.Open.Should().BeTrue();
         Listed(w).Should().Equal(["Banana"]);
         ac.Highlighted.IsAlive.Should().BeFalse();
-        w.Get(Role.Option, "Banana").Has(AccessStates.Selected).Should().BeFalse();   // nothing is ever chosen
+        w.Get(Role.Option, "Banana").Has(AccessStates.Selected).Should().BeFalse();
         w.Key(Key.Down).Key(Key.Enter);
         ac.Value.Should().Be("Banana");
         ac.Open.Should().BeFalse();
         w.Advance(Ms(300));
-        ac.Value.Should().Be("Banana");                          // closing never changes the text
+        ac.Value.Should().Be("Banana");
     });
 
     [Fact]
@@ -555,16 +547,16 @@ public class HeadlessComboboxTests
         w.Type("ap").Key(Key.Down);
         ac.Shown.Should().Be("Apple");
         a.Input.Text.Should().Be("Apple");
-        ac.Value.Should().Be("ap");                              // the value is still what was typed
-        Listed(w).Should().Equal(["Apple", "Apricot"]);             // narrowed by what was typed, not the completion
+        ac.Value.Should().Be("ap");
+        Listed(w).Should().Equal(["Apple", "Apricot"]);
         w.Key(Key.Down);
         a.Input.Text.Should().Be("Apricot");
         w.Hover(a.Options["Apple"]);
-        a.Input.Text.Should().Be("Apricot");                     // the pointer doesn't complete
-        w.Key(Key.Down).Key(Key.Down);                             // past the end: back to what was typed
+        a.Input.Text.Should().Be("Apricot");
+        w.Key(Key.Down).Key(Key.Down);
         ac.Highlighted.IsAlive.Should().BeFalse();
         a.Input.Text.Should().Be("ap");
-        w.Key(Key.Down).Type("s");                                 // typing edits the completion
+        w.Key(Key.Down).Type("s");
         ac.Value.Should().Be("Apples");
     });
 
@@ -578,7 +570,7 @@ public class HeadlessComboboxTests
         w.Type("zz");
         Listed(w).Should().Equal(Fruits);
         w.Key(Key.Down);
-        a.Input.Text.Should().Be("zz");                          // and doesn't complete
+        a.Input.Text.Should().Be("zz");
     });
 
     [Fact]
@@ -591,17 +583,14 @@ public class HeadlessComboboxTests
         w.Type("a");
         ac.Highlighted.Should().Be(a.Options["Apple"]);
         w.Hover(a.Options["Banana"]).Hover(new Point(700, 500));
-        ac.Highlighted.Should().Be(a.Options["Apple"]);          // cleared by the pointer leaving: back on the first
+        ac.Highlighted.Should().Be(a.Options["Apple"]);
         w.Key(Key.Down).Key(Key.Down).Key(Key.Down).Key(Key.Down);
-        ac.Highlighted.IsAlive.Should().BeTrue();                       // no stop between the ends: it wraps
+        ac.Highlighted.IsAlive.Should().BeTrue();
     });
 
     [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {
-
-        // ---------------------------------------------------------------- the filter
-
         [Fact]
         public void The_text_filter_ignores_case_accents_width_spaces_and_punctuation_and_allocates_nothing()
         {
@@ -611,10 +600,10 @@ public class HeadlessComboboxTests
             f.Contains("ｆｏｏ bar", "FOO").Should().BeTrue();
             f.Contains("Ångström", "angstrom").Should().BeTrue();
             f.Contains("x²", "x2").Should().BeTrue();
-            f.Contains("C++", "c++").Should().BeTrue();                    // symbols count
+            f.Contains("C++", "c++").Should().BeTrue();
             f.Contains("C", "c++").Should().BeFalse();
             f.Contains("anything", "").Should().BeTrue();
-            f.Contains("Straße", "strasse").Should().BeTrue();             // as a collator reads them at base strength
+            f.Contains("Straße", "strasse").Should().BeTrue();
             f.Contains("Strasse", "straße").Should().BeTrue();
             f.Contains("Œuvre complète", "oeuvre").Should().BeTrue();
             f.Contains("Łódź", "lodz").Should().BeTrue();
@@ -623,14 +612,14 @@ public class HeadlessComboboxTests
             f.Contains("Chapter Ⅻ", "xii").Should().BeTrue();
             f.Contains("カタカナ", "かたかな").Should().BeTrue();
             f.Contains("ｶﾀｶﾅ", "カタカナ").Should().BeTrue();
-            f.Contains("a < b", "ab").Should().BeFalse();                  // symbols count, as for Base UI's collator
+            f.Contains("a < b", "ab").Should().BeFalse();
             TextFilter.MaxFoldedLength(1).Should().Be(3);
             Span<char> into = stackalloc char[3];
             into[..f.Fold("ﬃ", into)].ToString().Should().Be("ffi");
             f.StartsWith("Ελλάδα", "ελλα").Should().BeTrue();
             f.EndsWith("Δρόμος", "ΜΟΣ").Should().BeTrue();
             f.StartsWith("Banana", "nana").Should().BeFalse();
-            for (int c = 0; c < 0x80; c++)                             // ASCII as its table reads it
+            for (int c = 0; c < 0x80; c++)
             {
                 char ch = (char)c;
                 string expected = char.IsAsciiLetterOrDigit(ch) ? char.ToLowerInvariant(ch).ToString() : "$+<=>^`|~".Contains(ch) ? ch.ToString() : "";
@@ -638,8 +627,6 @@ public class HeadlessComboboxTests
             }
             Allocation.Measure(i => f.Contains("Café au lait", (i & 1) == 0 ? "cafe" : "LAIT"), 0, 1000).Should().Be(0);
         }
-
-        // ---------------------------------------------------------------- allocation
 
         [Theory]
         [InlineData("type")]
@@ -677,7 +664,6 @@ public class HeadlessComboboxTests
                 _ => i => { w.Key(Key.Down).Advance(Ms(17)); w.Key(Key.Enter).Advance(Ms(300)); }
                 ,
             };
-            // Typing makes the text's one string per edit, as an input does: "a" each time, the shared empty one after.
             long budget = scenario == "type" ? 20 * 24 : 0;
             long bytes = Allocation.Steady(step, 40, 40, budget);
             (bytes <= budget).Should().BeTrue($"{scenario}: {bytes} bytes over 40 steps");

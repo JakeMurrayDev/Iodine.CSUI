@@ -25,7 +25,6 @@ public class TypographyTests
     [Fact]
     public void Plain_text_shapes_the_same_in_one_pass_as_through_itemizing_and_the_line_breaker()
     {
-        // Letters, digits, spaces and . , : ; take the one-pass path; check it against the general one, words cached or not.
         const string Alphabet = "ab cd EF gh 12 .,:; xyz 0 9 Q";
         var rng = new Random(7);
         var texts = new List<string> { "", " ", "a", "1", "  lead", "trail  ", "x .5", "1,000.25: done; ok", "a.b,c:d;e", "12 .3 , 4" };
@@ -75,7 +74,6 @@ public class TypographyTests
         s.MaxLines = int.MaxValue; s.MaxLines.Should().Be(int.MaxValue);
         s.MaxLines = -5; s.MaxLines.Should().Be(-5);
 
-        // Cleared again, the style is the default to the byte, so it is shared with every other default.
         s.TextColor = null; s.FontSize = null; s.FontFamily = null; s.FontWeight = null; s.Italic = null; s.LineHeight = null;
         s.TextAlign = null; s.TextWrap = null; s.MaxLines = null; s.TextOverflow = null; s.HoverBackground = null; s.Shadow = null;
         s.AlignSelf = null; s.JustifySelf = null;
@@ -102,7 +100,7 @@ public class TypographyTests
         var b = Rgba.Hex(0xFF3366, 0.4f);
         var g = Gradient.Linear(90, a, b);
         g[0].Color.Should().Be(a);
-        g[1].Color.Should().Be(new Rgba(b.R, b.G, b.B, 102 / 255f));   // alpha is kept to 1/255 too
+        g[1].Color.Should().Be(new Rgba(b.R, b.G, b.B, 102 / 255f));
         Gradient.Linear(90, a, b).Should().Be(g);
     }
 
@@ -112,8 +110,8 @@ public class TypographyTests
         var scene = new Scene();
         var mask = new Bounds(0, 0, 1000, 1000);
         scene.Begin(new Size(1000, 1000));
-        scene.InsertQuad(new QuadPrim { Bounds = new Bounds(0, 0, 300, 40), ContentMask = mask });      // a row under the text
-        scene.InsertQuad(new QuadPrim { Bounds = new Bounds(500, 500, 10, 10), ContentMask = mask });   // apart from everything
+        scene.InsertQuad(new QuadPrim { Bounds = new Bounds(0, 0, 300, 40), ContentMask = mask });
+        scene.InsertQuad(new QuadPrim { Bounds = new Bounds(500, 500, 10, 10), ContentMask = mask });
         var run = new SpritePrim[3];
         for (int i = 0; i < run.Length; i++)
         {
@@ -121,28 +119,24 @@ public class TypographyTests
         }
 
         scene.InsertSprites(run);
-        scene.InsertQuad(new QuadPrim { Bounds = new Bounds(30, 20, 5, 5), ContentMask = mask });       // a caret over the text
-        scene.InsertSprites([new SpritePrim { Bounds = new Bounds(10, 2000, 10, 10), ContentMask = mask }]);   // clipped away
+        scene.InsertQuad(new QuadPrim { Bounds = new Bounds(30, 20, 5, 5), ContentMask = mask });
+        scene.InsertSprites([new SpritePrim { Bounds = new Bounds(10, 2000, 10, 10), ContentMask = mask }]);
         scene.Finish();
         scene.SpriteCount.Should().Be(3);
         scene.Batches.Select(b => b.Kind).Should().Equal([PrimitiveKind.Quad, PrimitiveKind.Sprite, PrimitiveKind.Quad]);
         scene.Batches.Select(b => b.Count).Should().Equal([2, 3, 1]);
     }
 
-    // ---------------------------------------------------------------- graphemes
-
     [Theory]
-    [InlineData("áb", 1, 0)]                       // inside a combining sequence
-    [InlineData("x\U0001F468‍\U0001F469‍\U0001F467y", 4, 1)]   // inside a ZWJ family
-    [InlineData("\U0001F1EF\U0001F1F5\U0001F1FA\U0001F1F8", 5, 4)]    // between two flags, inside the second
-    [InlineData("क्षa", 2, 0)]            // an Indic conjunct (GB9c)
+    [InlineData("áb", 1, 0)]
+    [InlineData("x\U0001F468‍\U0001F469‍\U0001F467y", 4, 1)]
+    [InlineData("\U0001F1EF\U0001F1F5\U0001F1FA\U0001F1F8", 5, 4)]
+    [InlineData("क्षa", 2, 0)]
     public void Floor_finds_the_grapheme_boundary_at_or_before_an_index(string text, int index, int floor)
     {
         Graphemes.Floor(text, index).Should().Be(floor);
         Graphemes.Previous(text, Graphemes.Next(text, floor)).Should().Be(floor);
     }
-
-    // ---------------------------------------------------------------- shaping
 
     [Fact]
     public void Shaping_kerns_and_reuses_cached_words()
@@ -158,7 +152,7 @@ public class TypographyTests
         Shape(Lorem, out var second);
         var after = Text.Shaper.CacheStats;
         second.Width.Should().Be(first.Width);
-        after.Misses.Should().Be(mid.Misses);            // the second time, every word came from the cache
+        after.Misses.Should().Be(mid.Misses);
         (after.Hits > mid.Hits).Should().BeTrue();
         (mid.Misses >= before.Misses).Should().BeTrue();
     }
@@ -194,8 +188,6 @@ public class TypographyTests
     [Fact]
     public void Chinese_text_draws_each_character_from_a_face_that_can_draw_it()
     {
-        // macOS 26 picks PingFang UI for Chinese, whose outlines HarfBuzz can't read: it drew nothing, then, asked
-        // for another face, the primary's missing-glyph box four times over. Four characters are four tiles.
         var w = SignalWindow.Mount(Host, () => Div().SizeFull().Child(UI.Text("你好世界").TextSize(18)));
         w.Draw();
         w.Scene.SpriteCount.Should().Be(4);
@@ -203,7 +195,7 @@ public class TypographyTests
         for (int i = 0; i < 4; i++)
         {
             var s = w.Scene.SortedSprites[i];
-            s.Bounds.Height.Should().BeInRange(16, 50);   // device px at 2x: a character, not a hairline
+            s.Bounds.Height.Should().BeInRange(16, 50);
             tiles.Add(s.UvOrigin);
         }
         tiles.Count.Should().Be(4);
@@ -213,29 +205,26 @@ public class TypographyTests
     [Fact]
     public void Marks_the_primary_font_lacks_come_from_a_face_that_has_them_or_draw_nothing()
     {
-        // The fallback was asked about the cluster's first code point, the letter, which the primary has: the marks
-        // came back as the primary's missing-glyph boxes over it.
         var glyphs = Shape("Z\u0324\u0354\u0367\u0311\u0313a", out _);
         glyphs.Length.Should().Be(7);
         glyphs.Should().AllSatisfy(g => g.Id.Should().NotBe(0));
         if (OperatingSystem.IsMacOS())
         {
-            glyphs.Should().AllSatisfy(g => g.Id.Should().NotBe(ushort.MaxValue));   // all drawn
+            glyphs.Should().AllSatisfy(g => g.Id.Should().NotBe(ushort.MaxValue));
         }
     }
 
     [Fact]
     public void A_missing_glyph_with_no_advance_is_kept_as_no_glyph()
     {
-        // A mark no font has comes back from HarfBuzz as glyph 0 with no advance: no box is drawn over its letter.
         using var cache = new WordCache();
         Span<HB.GlyphInfo> infos = [new() { Codepoint = 36, Cluster = 0 }, new() { Codepoint = 0, Cluster = 1 }, new() { Codepoint = 0, Cluster = 2 }];
         Span<HB.GlyphPosition> positions = [new() { XAdvance = 600 }, new() { XAdvance = 0 }, new() { XAdvance = 500 }];
         int entry = cache.Add("a\u0300\u4E00", 0, 0, false, infos, positions);
         var glyphs = cache.GlyphsOf(entry);
         glyphs[0].Id.Should().Be(36);
-        glyphs[1].Id.Should().Be(ushort.MaxValue);   // a mark: nothing
-        glyphs[2].Id.Should().Be(0);                 // a letter with an advance: its box, so the gap shows why
+        glyphs[1].Id.Should().Be(ushort.MaxValue);
+        glyphs[2].Id.Should().Be(0);
     }
 
     [Fact]
@@ -244,7 +233,6 @@ public class TypographyTests
         var glyphs = Shape("שלום עולם", out var p);
         (p.BaseLevel & 1).Should().Be(1);
         p.HasBidi.Should().BeTrue();
-        // Within a right-to-left word, glyphs run right to left through the text.
         (glyphs[0].Cluster > glyphs[1].Cluster).Should().BeTrue();
         Shape("hello", out var ltr);
         ltr.BaseLevel.Should().Be(0);
@@ -252,8 +240,6 @@ public class TypographyTests
         Shape("hello", out var forced, TextDirection.RightToLeft);
         forced.BaseLevel.Should().Be(1);
     }
-
-    // ---------------------------------------------------------------- wrapping
 
     static int Wrap(string s, float width, out TextLine[] lines, out float widest, out bool truncated, int maxLines = 0)
     {
@@ -279,7 +265,7 @@ public class TypographyTests
             if (i > 0)
             {
                 lines[i].TextStart.Should().Be(lines[i - 1].TextEnd);
-                Lorem[lines[i].TextStart - 1].Should().Be(' ');   // a break follows a space
+                Lorem[lines[i].TextStart - 1].Should().Be(' ');
             }
         }
     }
@@ -289,7 +275,7 @@ public class TypographyTests
     {
         Wrap("one\ntwo\nthree", float.PositiveInfinity, out _, out _, out _).Should().Be(3);
         Wrap("one\ntwo\n\nfour", float.PositiveInfinity, out var lines, out _, out _).Should().Be(4);
-        lines[2].Width.Should().Be(0);   // the empty line
+        lines[2].Width.Should().Be(0);
 
         Wrap(Lorem, 150, out _, out _, out bool truncated, maxLines: 2).Should().Be(2);
         truncated.Should().BeTrue();
@@ -298,16 +284,14 @@ public class TypographyTests
     [Fact]
     public void A_word_wider_than_the_line_splits_between_grapheme_clusters()
     {
-        string word = string.Concat(Enumerable.Repeat("é", 30));   // é as e + combining acute, 30 times
+        string word = string.Concat(Enumerable.Repeat("é", 30));
         int n = Wrap(word, 60, out var lines, out _, out _);
         (n > 1).Should().BeTrue();
         foreach (var line in lines)
         {
-            (line.TextStart % 2).Should().Be(0);   // never between e and its accent
+            (line.TextStart % 2).Should().Be(0);
         }
     }
-
-    // ---------------------------------------------------------------- carets and hit testing
 
     [Fact]
     public void Carets_and_hit_tests_agree_on_a_line()
@@ -336,8 +320,6 @@ public class TypographyTests
         TextLayout.HitTest(s, glyphs, p.Width, line, p.BaseLevel, p.Width - 0.5f).Should().Be(0);
     }
 
-    // ---------------------------------------------------------------- text nodes
-
     [Fact]
     public void A_text_node_wraps_to_its_box_and_grows_a_line_at_a_time()
     {
@@ -348,7 +330,7 @@ public class TypographyTests
         int lines = (int)MathF.Round(text.Layout.Height / lh);
         (lines >= 3).Should().BeTrue();
         text.Layout.Height.Should().Be(lines * lh);
-        text.Layout.Width.Should().Be(200);   // stretched across its parent
+        text.Layout.Width.Should().Be(200);
 
         text.Text = "short";
         w.Draw();
@@ -402,11 +384,9 @@ public class TypographyTests
         w.Draw();
         text.Layout.Width.Should().Be(120);
         int sprites = w.Scene.SpriteCount;
-        sprites.Should().BeInRange(5, 30);   // the glyphs that fit, and the ellipsis
+        sprites.Should().BeInRange(5, 30);
         w.Dispose();
     }
-
-    // ---------------------------------------------------------------- selectable text
 
     [Fact]
     public void Selectable_text_selects_by_dragging_and_words_by_double_press_and_copies()
@@ -426,7 +406,7 @@ public class TypographyTests
         text.Selection.Should().Be((0, 5));
 
         w.Draw();
-        (w.Scene.QuadCount >= 1).Should().BeTrue();   // the highlight
+        (w.Scene.QuadCount >= 1).Should().BeTrue();
 
         w.Dispatch(new MouseDownEvent(new Point(End(7), y), MouseButton.Left, ClickCount: 2));
         w.Dispatch(new MouseUpEvent(new Point(End(7), y), MouseButton.Left));
@@ -453,7 +433,7 @@ public class TypographyTests
         anchor.Should().Be(0);
         (caret > 20 && caret < Lorem.Length).Should().BeTrue($"caret {caret}");
 
-        w.Dispatch(new MouseMoveEvent(new Point(at.X, at.Y + 100 * lh)));   // dragged below the text: its end
+        w.Dispatch(new MouseMoveEvent(new Point(at.X, at.Y + 100 * lh)));
         text.Selection.Caret.Should().Be(Lorem.Length);
         w.Dispatch(new MouseUpEvent(new Point(at.X, at.Y + 100 * lh), MouseButton.Left));
         w.Dispose();
@@ -511,14 +491,13 @@ public class TypographyTests
                 (x.Id == y.Id && x.Font == y.Font && x.Cluster == y.Cluster && x.Dx == y.Dx && x.Dy == y.Dy && x.Bits == y.Bits
                     && MathF.Abs(x.X - y.X) < 1e-3f).Should().BeTrue($"{at}: glyph {g} is {x}, expected {y}");
             }
-            // The lines too: an edit breaks again only the lines it touched.
             var lines = store.WrappedLines(text, LineWidth, out float widest);
             TextLine[]? fresh = new TextLine[8];
             int count = TextLayout.Wrap(sb.ToString(), expected, whole.Width, LineWidth, 0, ref fresh, out float freshWidest, out _);
             (count == lines.Length).Should().BeTrue($"{at}: {lines.Length} lines, expected {count}");
             if (count == 1)
             {
-                continue;   // one line keeps no record (and counts its trailing spaces as width)
+                continue;
             }
 
             rewrapped++;

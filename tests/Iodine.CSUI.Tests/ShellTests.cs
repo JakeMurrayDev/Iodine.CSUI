@@ -35,12 +35,12 @@ public unsafe class ShellTests
             {
                 SDL_Event e = default;
                 var raw = (byte*)&e;
-                *(uint*)raw = 0x1500;               // SDL_EVENT_NOTIFICATION_ACTION_INVOKED
-                *(ulong*)(raw + 8) = 12345;         // timestamp
-                *(uint*)(raw + 16) = 42;            // which
+                *(uint*)raw = 0x1500;
+                *(ulong*)(raw + 8) = 12345;
+                *(uint*)(raw + 16) = 42;
                 *(IntPtr*)(raw + 24) = (IntPtr)action;
                 Notifications.Handle(&e).Should().BeTrue();
-                *(IntPtr*)(raw + 24) = 0;            // no action id: the notification itself
+                *(IntPtr*)(raw + 24) = 0;
                 Notifications.Handle(&e).Should().BeTrue();
                 *(uint*)raw = (uint)SDL_EventType.SDL_EVENT_KEY_DOWN;
                 Notifications.Handle(&e).Should().BeFalse();
@@ -54,7 +54,6 @@ public unsafe class ShellTests
     [Fact]
     public void Arguments_are_checked_before_anything_opens()
     {
-        // Thrown as the call is made, not through the task.
         FluentActions.Invoking(() => { _ = Dialogs.OpenFile([new FileFilter("Images", ".png")]); }).Should().ThrowExactly<ArgumentException>();
         FluentActions.Invoking(() => { _ = Dialogs.OpenFile([new FileFilter("Images", "")]); }).Should().ThrowExactly<ArgumentException>();
         FluentActions.Invoking(() => Notifications.Show("t", actions: [new NotificationAction("default", "Open")])).Should().ThrowExactly<ArgumentException>();

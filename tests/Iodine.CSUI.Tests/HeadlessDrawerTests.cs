@@ -17,7 +17,6 @@ public class HeadlessDrawerTests
 
     static string FocusedName(TestWindow w) => w.Tree.Focus?.Name ?? "";
 
-    // Where the popup is drawn, moved from where it was laid out.
     static Point Shift(Node n) => n.Store.EffectsRef(n.Id).Transform is { } t ? new Point(t.Matrix.M31, t.Matrix.M32) : default;
 
     sealed class App
@@ -26,9 +25,6 @@ public class HeadlessDrawerTests
         public int ButtonClicks;
     }
 
-    // A page with the trigger and the drawer: a sheet across the bottom (500..800 down, 1280 wide), its handle along its
-    // top (500..540), a button under it (at 20..100 across, 550..580) and content (600..700). Or one at the right edge
-    // (960..1280 across), or a tall one (200..800) for snap points.
     static TestWindow DrawerWindow(Drawer d, out App app, Drawer? inner = null, bool area = false,
         DrawerProvider? provider = null, bool right = false, bool tall = false)
     {
@@ -59,7 +55,6 @@ public class HeadlessDrawerTests
             : provider.Root(() => provider.Indent(a.Indent = Div().SizeFull().Child(Page()))));
     }
 
-    // Press at from, move to `to` in `steps` moves `ms` apart, and let go at once (or not).
     static TestWindow Swipe(TestWindow w, Point from, Point to, int steps, int ms, PointerKind pointer = PointerKind.Mouse,
         bool release = true)
     {
@@ -79,7 +74,6 @@ public class HeadlessDrawerTests
         return w;
     }
 
-    // Move the pointer, held or not, from `from` to `to` in `steps` moves `ms` apart.
     static TestWindow Move(TestWindow w, Point from, Point to, int steps, int ms, PointerKind pointer = PointerKind.Mouse)
     {
         for (int i = 1; i <= steps; i++)
@@ -100,8 +94,6 @@ public class HeadlessDrawerTests
 
     static readonly Point Handle = new(640, 520);
 
-    // ---------------------------------------------------------------- opening
-
     [Fact]
     public void A_drawer_opens_modal_focused_on_itself_and_slides_in_from_its_edge() => TestWindow.Run(() =>
     {
@@ -111,22 +103,20 @@ public class HeadlessDrawerTests
         d.Open.Should().BeTrue();
         var dialog = w.Get(Role.Dialog, "Filters");
         dialog.Has(AccessStates.Modal).Should().BeTrue();
-        dialog.Has(AccessStates.Focused).Should().BeTrue();             // the popup itself, not its first button
+        dialog.Has(AccessStates.Focused).Should().BeTrue();
         w.Query(Role.Button, "Behind").Should().BeNull();
         d.Height.Should().Be(300);
         w.Advance(Ms(50));
-        Shift(a.Popup).Should().Be(default(Point));                     // in place once it has opened
+        Shift(a.Popup).Should().Be(default(Point));
         d.Progress.Should().Be(1f);
         d.Status.Should().Be(TransitionStatus.None);
 
         w.Key(Key.Escape);
         d.Open.Should().BeFalse();
-        Shift(a.Popup).Should().Be(new Point(0, 300));           // back off the bottom edge while it closes
+        Shift(a.Popup).Should().Be(new Point(0, 300));
         d.Progress.Should().Be(0f);
         FocusedName(w).Should().Be("Open");
     });
-
-    // ---------------------------------------------------------------- swiping
 
     [Fact]
     public void Swiping_past_half_its_height_closes_it_and_less_lets_it_spring_back() => TestWindow.Run(() =>
@@ -136,7 +126,6 @@ public class HeadlessDrawerTests
         using var w = DrawerWindow(d, out var a);
         w.Click(a.Trigger).Advance(Ms(50));
 
-        // 100 px at 0.2 px/ms, held: it follows the pointer, Dragging and Instant.
         Swipe(w, Handle, new Point(640, 620), 10, 50, release: false);
         d.Swiping.Should().BeTrue();
         d.SwipeMovement.Should().Be(new Point(0, 100));
@@ -144,16 +133,16 @@ public class HeadlessDrawerTests
         ((a.Popup.States & (NodeStates.Dragging | NodeStates.Instant)) == (NodeStates.Dragging | NodeStates.Instant)).Should().BeTrue();
         d.Progress.Should().BeApproximately(1 - 100 / 300f, MathF.Pow(10, -3));
         Lift(w, new Point(640, 620));
-        d.Open.Should().BeTrue();                                       // a third of the way: back it goes
+        d.Open.Should().BeTrue();
         d.Swiping.Should().BeFalse();
         Shift(a.Popup).Should().Be(default(Point));
         (a.Popup.States & NodeStates.Dragging).Should().Be(NodeStates.None);
 
-        Swipe(w, Handle, new Point(640, 720), 20, 50);             // 200 px, slowly
+        Swipe(w, Handle, new Point(640, 720), 20, 50);
         d.Open.Should().BeFalse();
         d.Reason.Should().Be(ChangeReason.Swipe);
         reasons[^1].Should().Be(ChangeReason.Swipe);
-        d.SwipeStrength.Should().Be(1f);                         // let go slowly: the whole closing transition
+        d.SwipeStrength.Should().Be(1f);
         Shift(a.Popup).Should().Be(new Point(0, 300));
     });
 
@@ -163,15 +152,14 @@ public class HeadlessDrawerTests
         var d = new Drawer();
         using var w = DrawerWindow(d, out var a);
         w.Click(a.Trigger).Advance(Ms(50));
-        Swipe(w, Handle, new Point(640, 580), 3, 10);              // 60 px at 2 px/ms
+        Swipe(w, Handle, new Point(640, 580), 3, 10);
         d.Open.Should().BeFalse();
         d.Reason.Should().Be(ChangeReason.Swipe);
-        d.SwipeStrength.Should().BeInRange(0.1f, 0.3f);               // 240 px left at 2 px/ms: 120 ms of 80..360
+        d.SwipeStrength.Should().BeInRange(0.1f, 0.3f);
         w.Advance(Ms(100));
-        d.SwipeStrength.Should().Be(1f);                         // closed: ready for the next
+        d.SwipeStrength.Should().Be(1f);
 
         w.Click(a.Trigger).Advance(Ms(50));
-        // Down 60, back up 15, then a quick 5 down: turned back by 10 px or more, the flick doesn't count.
         Swipe(w, Handle, new Point(640, 580), 3, 10, release: false);
         Move(w, new Point(640, 580), new Point(640, 565), 3, 10);
         w.Advance(Ms(10));
@@ -186,8 +174,8 @@ public class HeadlessDrawerTests
         var d = new Drawer();
         using var w = DrawerWindow(d, out var a);
         w.Click(a.Trigger).Advance(Ms(50));
-        Swipe(w, Handle, new Point(640, 420), 10, 50, release: false);   // 100 px up
-        d.SwipeMovement.Should().Be(new Point(0, -10));                 // the root of it
+        Swipe(w, Handle, new Point(640, 420), 10, 50, release: false);
+        d.SwipeMovement.Should().Be(new Point(0, -10));
         Shift(a.Popup).Should().Be(new Point(0, -10));
         Lift(w, new Point(640, 420));
         d.Open.Should().BeTrue();
@@ -203,12 +191,11 @@ public class HeadlessDrawerTests
         var button = ((Target)a.Button).Point;
         var content = ((Target)a.Content).Point;
 
-        Swipe(w, button, new Point(button.X, button.Y + 200), 20, 50);   // from the button: no swipe
+        Swipe(w, button, new Point(button.X, button.Y + 200), 20, 50);
         d.Open.Should().BeTrue();
-        Swipe(w, content, new Point(content.X, content.Y + 150), 15, 50); // from the content: no swipe
+        Swipe(w, content, new Point(content.X, content.Y + 150), 15, 50);
         d.Open.Should().BeTrue();
 
-        // A finger on the button swipes; brought back and lifted over it, it doesn't click it.
         Swipe(w, button, new Point(button.X, button.Y + 50), 5, 50, PointerKind.Touch, release: false);
         d.Swiping.Should().BeTrue();
         Move(w, new Point(button.X, button.Y + 50), button, 5, 50, PointerKind.Touch);
@@ -216,15 +203,14 @@ public class HeadlessDrawerTests
         d.Open.Should().BeTrue();
         a.ButtonClicks.Should().Be(0);
         w.Click(a.Button);
-        a.ButtonClicks.Should().Be(1);                                 // a plain press still does
+        a.ButtonClicks.Should().Be(1);
 
-        // Across the axis, a finger scrolls or does nothing: it isn't a swipe.
         Swipe(w, Handle, new Point(700, 522), 6, 50, PointerKind.Touch, release: false);
         d.Swiping.Should().BeFalse();
         Lift(w, new Point(700, 522), PointerKind.Touch);
 
         Swipe(w, content, new Point(content.X, content.Y + 200), 20, 50, PointerKind.Touch);
-        d.Open.Should().BeFalse();                                            // from the content too
+        d.Open.Should().BeFalse();
     });
 
     [Fact]
@@ -233,7 +219,7 @@ public class HeadlessDrawerTests
         var d = new Drawer { SwipeDirection = SwipeDirection.Right };
         using var w = DrawerWindow(d, out var a, right: true);
         w.Click(a.Trigger).Advance(Ms(50));
-        d.Height.Should().Be(320);                                      // its size along its axis
+        d.Height.Should().Be(320);
         Swipe(w, new Point(1100, 20), new Point(1200, 20), 10, 50, release: false);
         d.SwipeMovement.Should().Be(new Point(100, 0));
         Shift(a.Popup).Should().Be(new Point(100, 0));
@@ -244,15 +230,13 @@ public class HeadlessDrawerTests
         Shift(a.Popup).Should().Be(new Point(320, 0));
     });
 
-    // ---------------------------------------------------------------- snap points
-
     [Fact]
     public void Snap_points_hold_it_part_open_and_a_swipe_ends_at_the_nearest() => TestWindow.Run(() =>
     {
         var changes = new List<float>();
         var d = new Drawer
         {
-            SnapPoints = [0.25f, 0.5f, 1f],                              // 200, 400 and all 600 px of it shown
+            SnapPoints = [0.25f, 0.5f, 1f],
             OnSnapPointChange = (float p, ref ChangeDetails e) => { if (e.Reason == ChangeReason.Swipe) { changes.Add(p); } },
         };
         using var w = DrawerWindow(d, out var a, tall: true);
@@ -261,20 +245,20 @@ public class HeadlessDrawerTests
         d.SnapOffset.Should().Be(400);
         Shift(a.Popup).Should().Be(new Point(0, 400));
 
-        Swipe(w, new Point(640, 620), new Point(640, 420), 20, 50);      // up 200, slowly: to 0.5
+        Swipe(w, new Point(640, 620), new Point(640, 420), 20, 50);
         d.SnapPoint.Should().Be(0.5f);
         Shift(a.Popup).Should().Be(new Point(0, 200));
         changes.Should().Equal([0.5f]);
 
-        Swipe(w, new Point(640, 420), new Point(640, 340), 2, 10);       // a flick up carries it to the top
+        Swipe(w, new Point(640, 420), new Point(640, 340), 2, 10);
         d.SnapPoint.Should().Be(1f);
         Shift(a.Popup).Should().Be(default(Point));
 
-        Swipe(w, new Point(640, 220), new Point(640, 740), 52, 50);      // down 520: nearer closed than 0.25
+        Swipe(w, new Point(640, 220), new Point(640, 740), 52, 50);
         d.Open.Should().BeFalse();
         d.Reason.Should().Be(ChangeReason.Swipe);
         w.Advance(Ms(100));
-        d.SnapPoint.Should().Be(0.25f);                                 // closed: it opens at the first again
+        d.SnapPoint.Should().Be(0.25f);
     });
 
     [Fact]
@@ -283,16 +267,16 @@ public class HeadlessDrawerTests
         var d = new Drawer { SnapPoints = [0.25f, 0.5f, 1f], SnapToSequentialPoints = true };
         using var w = DrawerWindow(d, out var a, tall: true);
         w.Click(a.Trigger).Advance(Ms(50));
-        Swipe(w, new Point(640, 620), new Point(640, 580), 2, 10);       // a hard flick up
+        Swipe(w, new Point(640, 620), new Point(640, 580), 2, 10);
         d.SnapPoint.Should().Be(0.5f);
         Swipe(w, new Point(640, 420), new Point(640, 380), 2, 10);
         d.SnapPoint.Should().Be(1f);
-        Swipe(w, new Point(640, 220), new Point(640, 260), 2, 10);       // and down from the top: one step, not closed
+        Swipe(w, new Point(640, 220), new Point(640, 260), 2, 10);
         d.SnapPoint.Should().Be(0.5f);
         d.Open.Should().BeTrue();
         d.SnapTo(0.25f);
         d.SnapPoint.Should().Be(0.25f);
-        Swipe(w, new Point(640, 620), new Point(640, 660), 2, 10);       // from the lowest, closed is next
+        Swipe(w, new Point(640, 620), new Point(640, 660), 2, 10);
         d.Open.Should().BeFalse();
     });
 
@@ -307,34 +291,30 @@ public class HeadlessDrawerTests
         Shift(a.Popup).Should().Be(new Point(0, 400));
     });
 
-    // ---------------------------------------------------------------- the swipe area
-
     [Fact]
     public void The_swipe_area_pulls_it_open_under_the_pointer() => TestWindow.Run(() =>
     {
         var d = new Drawer();
         using var w = DrawerWindow(d, out var a, area: true);
         w.Query(Role.Button, "Filters").Should().BeNull();
-        Swipe(w, new Point(640, 790), new Point(640, 540), 25, 40, release: false);   // up 250
+        Swipe(w, new Point(640, 790), new Point(640, 540), 25, 40, release: false);
         d.Open.Should().BeTrue();
         d.Reason.Should().Be(ChangeReason.Swipe);
         ((a.Area.States & NodeStates.Dragging) != 0).Should().BeTrue();
-        Shift(a.Popup).Should().Be(new Point(0, 50));               // its top under the pointer
+        Shift(a.Popup).Should().Be(new Point(0, 50));
         Lift(w, new Point(640, 540));
         w.Advance(Ms(50));
-        d.Open.Should().BeTrue();                                          // past half its height: it stays
+        d.Open.Should().BeTrue();
         Shift(a.Popup).Should().Be(default(Point));
         ((a.Area.States & NodeStates.Open) != 0).Should().BeTrue();
         (a.Area.States & NodeStates.Dragging).Should().Be(NodeStates.None);
 
         w.Key(Key.Escape).Advance(Ms(50));
-        Swipe(w, new Point(640, 790), new Point(640, 740), 10, 100);  // 50 px at 0.05 px/ms: back it goes
+        Swipe(w, new Point(640, 790), new Point(640, 740), 10, 100);
         d.Open.Should().BeFalse();
-        Swipe(w, new Point(640, 790), new Point(640, 740), 5, 10);    // a quick 50 px: open
+        Swipe(w, new Point(640, 790), new Point(640, 740), 5, 10);
         d.Open.Should().BeTrue();
     });
-
-    // ---------------------------------------------------------------- nested
 
     [Fact]
     public void A_drawer_opened_from_a_drawer_tells_it_its_height_and_its_swipe() => TestWindow.Run(() =>
@@ -350,12 +330,11 @@ public class HeadlessDrawerTests
         d.FrontmostHeight.Should().Be(200);
         ((a.Popup.States & NodeStates.NestedOpen) != 0).Should().BeTrue();
 
-        // Only the one on top swipes: pressing the one under it (its layer blocks it anyway) moves nothing.
         Swipe(w, new Point(640, 520), new Point(640, 600), 8, 50, release: false);
         d.Swiping.Should().BeFalse();
         Lift(w, new Point(640, 600));
 
-        Swipe(w, new Point(640, 620), new Point(640, 640), 4, 50, release: false);   // the inner one, 20 px
+        Swipe(w, new Point(640, 620), new Point(640, 640), 4, 50, release: false);
         inner.Swiping.Should().BeTrue();
         d.NestedSwiping.Should().BeTrue();
         d.Swiping.Should().BeFalse();
@@ -368,8 +347,6 @@ public class HeadlessDrawerTests
         w.Advance(Ms(50));
         d.NestedOpen.Should().Be(0);
     });
-
-    // ---------------------------------------------------------------- provider
 
     [Fact]
     public void The_provider_lets_the_app_step_back_while_a_drawer_is_open() => TestWindow.Run(() =>
@@ -387,7 +364,7 @@ public class HeadlessDrawerTests
         provider.Swiping.Should().BeTrue();
         provider.Progress.Should().BeApproximately(0.5f, MathF.Pow(10, -3));
         ((a.Indent.States & NodeStates.Dragging) != 0).Should().BeTrue();
-        Move(w, new Point(640, 670), new Point(640, 700), 3, 50);       // past half
+        Move(w, new Point(640, 670), new Point(640, 700), 3, 50);
         Lift(w, new Point(640, 700));
         w.Advance(Ms(50));
         provider.Open.Should().BeFalse();
@@ -398,9 +375,6 @@ public class HeadlessDrawerTests
     [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {
-
-        // ---------------------------------------------------------------- allocation
-
         [Theory]
         [InlineData("swipe"), InlineData("snap")]
         public void Swiping_a_drawer_allocates_nothing(string scenario) => TestWindow.Run(() =>
@@ -409,7 +383,6 @@ public class HeadlessDrawerTests
             var d = snap ? new Drawer { SnapPoints = [0.25f, 0.5f] } : new Drawer();
             using var w = DrawerWindow(d, out var a, tall: snap);
             w.Click(a.Trigger).Advance(Ms(50));
-            // Swipe 100 px and let it spring back; with snap points, up to the next and down again.
             Action<int> step = snap
                 ? i => Swipe(w, (i & 1) == 0 ? new Point(640, 620) : new Point(640, 420), (i & 1) == 0 ? new Point(640, 420) : new Point(640, 620), 10, 50)
                 : _ => Swipe(w, Handle, new Point(640, 620), 10, 50);

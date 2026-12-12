@@ -2,7 +2,6 @@ namespace Iodine.CSUI.Tests;
 
 public class TextBoundariesTests
 {
-    // "e" + combining acute (2 chars, 1 grapheme), a surrogate pair, a ZWJ family (several pairs, 1 grapheme).
     const string Accent = "é";
     const string Grin = "\U0001F600";
     const string Family = "\U0001F468‍\U0001F469‍\U0001F467";
@@ -19,9 +18,9 @@ public class TextBoundariesTests
         }
         TextBoundaries.NextGrapheme(s, s.Length).Should().Be(s.Length);
         TextBoundaries.PreviousGrapheme(s, 0).Should().Be(0);
-        TextBoundaries.Floor(s, 2).Should().Be(1);          // inside the accent
-        TextBoundaries.Floor(s, 4).Should().Be(3);          // between a surrogate pair's halves
-        TextBoundaries.Floor(s, 7).Should().Be(5);          // inside the family
+        TextBoundaries.Floor(s, 2).Should().Be(1);
+        TextBoundaries.Floor(s, 4).Should().Be(3);
+        TextBoundaries.Floor(s, 7).Should().Be(5);
         TextBoundaries.Floor(s, 99).Should().Be(s.Length);
     }
 
@@ -29,7 +28,7 @@ public class TextBoundariesTests
     [InlineData("hello brave_new world", 21, 16)]
     [InlineData("hello brave_new world", 16, 6)]
     [InlineData("hello brave_new world", 15, 6)]
-    [InlineData("hello, world", 7, 0)]       // skips ", " then the word
+    [InlineData("hello, world", 7, 0)]
     [InlineData("  lead", 2, 0)]
     [InlineData("", 0, 0)]
     public void Previous_word_start_skips_separators_then_the_word(string s, int from, int expected) =>
@@ -45,11 +44,11 @@ public class TextBoundariesTests
         TextBoundaries.NextWordEnd(s, from).Should().Be(expected);
 
     [Theory]
-    [InlineData("hello brave world", 8, 6, 11)]     // a word
-    [InlineData("hello   world", 6, 5, 8)]          // a run of spaces
-    [InlineData("a, b", 1, 1, 2)]                   // one punctuation mark
-    [InlineData("café au lait", 2, 0, 4)]      // letters beyond ASCII
-    [InlineData("hello", 5, 0, 5)]                  // at the end: the word before
+    [InlineData("hello brave world", 8, 6, 11)]
+    [InlineData("hello   world", 6, 5, 8)]
+    [InlineData("a, b", 1, 1, 2)]
+    [InlineData("café au lait", 2, 0, 4)]
+    [InlineData("hello", 5, 0, 5)]
     public void A_double_click_selects_the_word_spaces_or_mark_under_it(string s, int at, int start, int end) =>
         TextBoundaries.WordAt(s, at).Should().Be((start, end));
 

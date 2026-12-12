@@ -43,8 +43,6 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         w.Dispatch(new MouseUpEvent(p, MouseButton.Left));
     }
 
-    // ---------------------------------------------------------------- opacity and transforms
-
     [Fact]
     public void A_bound_opacity_fades_by_rewriting_its_layer_without_a_repaint() => Run(d =>
     {
@@ -62,11 +60,11 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         opacity.Value = 0.25f;
         w.IsDirty.Should().BeTrue();
         w.Draw();
-        w.Scene.Version.Should().Be(version);           // restyled in place: nothing walked or sorted
+        w.Scene.Version.Should().Be(version);
         w.Scene.LayerOpacity(layer).Should().Be(0.25f);
         w.Scene.Layers[layer].Opacity.Should().Be(0.25f);
 
-        w.InvalidatePaint();                               // a repaint draws the same thing
+        w.InvalidatePaint();
         w.Draw();
         w.Scene.LayerOpacity((int)w.Scene.Quad(w.Scene.QuadCount - 1).Layer).Should().Be(0.25f);
     });
@@ -100,10 +98,10 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 Div().W(80).H(30).Bg(Red).OnClick(_ => clicks++).Child(Text("Go")),
                 Div().W(180).H(40).OverflowYScroll().Rounded(8).Bg(Blue).Children(
                     Div().W(180).H(40).Bg(Green),
-                    Div().W(180).H(40).Bg(Red).OnClick(_ => hidden++)))));   // scrolled out of the clip
+                    Div().W(180).H(40).Bg(Red).OnClick(_ => hidden++)))));
         w.Draw();
 
-        t.Value = Transform.Translate(10, 0);                // the first change: one repaint makes it live
+        t.Value = Transform.Translate(10, 0);
         int version = w.Scene.Version;
         w.Draw();
         w.Scene.Version.Should().NotBe(version);
@@ -113,26 +111,25 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             t.Value = next;
             version = w.Scene.Version;
             w.Draw();
-            w.Scene.Version.Should().Be(version);          // moved in place: nothing walked, laid out or sorted
+            w.Scene.Version.Should().Be(version);
             var moved = Tables(w.Scene);
             w.InvalidatePaint();
             w.Draw();
             var painted = Tables(w.Scene);
             moved.Layers.Should().Equal(painted.Layers);
             moved.Clips.Should().Equal(painted.Clips);
-            moved.Quads.Should().Equal(painted.Quads);        // the half moved off the window is kept, not culled
+            moved.Quads.Should().Equal(painted.Quads);
             moved.Sprites.Should().Equal(painted.Sprites);
             moved.Batches.Should().Equal(painted.Batches);
         }
 
-        // Hits follow the moved layer, through its exact clips.
         t.Value = Transform.Translate(300, 0);
         w.Draw();
-        Click(w, new Point(140, 115));                       // where the button was
+        Click(w, new Point(140, 115));
         clicks.Should().Be(0);
-        Click(w, new Point(440, 115));                       // where it is now
+        Click(w, new Point(440, 115));
         clicks.Should().Be(1);
-        Click(w, new Point(490, 175));                       // inside the card, where the scrolled-out row would be
+        Click(w, new Point(490, 175));
         hidden.Should().Be(0);
     });
 
@@ -145,15 +142,15 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             box = Div().Absolute().Left(0).Top(0).W(100).H(100).Bg(Red).Hover(s => s.Bg(Blue)).Transform(() => t.Value)));
         w.Draw();
         t.Value = Transform.Translate(1, 0);
-        w.Draw();                                            // live now
+        w.Draw();
         w.Dispatch(new MouseMoveEvent(new Point(250, 50)));
         w.Draw();
         box.States().Should().Be(NodeStates.None);
         int version = w.Scene.Version;
-        t.Value = Transform.Translate(200, 0);               // moved under the pointer
+        t.Value = Transform.Translate(200, 0);
         w.Draw();
         w.Scene.Version.Should().Be(version);
-        w.IsDirty.Should().BeTrue();                              // hover is worked out on the next frame
+        w.IsDirty.Should().BeTrue();
         w.Draw();
         box.States().Should().Be(NodeStates.Hover);
     });
@@ -168,13 +165,13 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         w.Draw();
         t.Value = Transform.Translate(1, 0);
         w.Draw();
-        t.Value = Transform.Translate(300, 0);               // the card, and its text, now lie under the blue box
+        t.Value = Transform.Translate(300, 0);
         w.Draw();
         var s = w.Scene;
         int blue = Array.FindIndex(s.SortedQuads, 0, s.QuadCount, q => q.Background == Blue);
         int Batch(PrimitiveKind kind, int at) => s.Batches.FindIndex(b => b.Kind == kind && at >= b.Start && at < b.Start + b.Count);
         (s.SpriteCount > 0).Should().BeTrue();
-        (Batch(PrimitiveKind.Quad, blue) > Batch(PrimitiveKind.Sprite, s.SpriteCount - 1)).Should().BeTrue();   // the text draws first
+        (Batch(PrimitiveKind.Quad, blue) > Batch(PrimitiveKind.Sprite, s.SpriteCount - 1)).Should().BeTrue();
     });
 
     [Fact]
@@ -185,9 +182,9 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             .Child(Div().Absolute().Left(100).Top(100).W(40).H(40).Bg(Red).Transform(Transform.Scale(2)).OnClick(_ => scaled++))
             .Child(Div().Absolute().Left(400).Top(100).W(40).H(40).Bg(Blue).Transform(Transform.Translate(200, 0)).OnClick(_ => moved++)));
         w.Draw();
-        Click(w, new Point(85, 85));       // outside its layout box, inside it scaled about its centre
+        Click(w, new Point(85, 85));
         scaled.Should().Be(1);
-        Click(w, new Point(410, 110));     // where layout put it: nothing is drawn there now
+        Click(w, new Point(410, 110));
         moved.Should().Be(0);
         Click(w, new Point(610, 110));
         moved.Should().Be(1);
@@ -200,17 +197,15 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull()
             .Child(Div().Absolute().Left(100).Top(190).W(200).H(20).Bg(Red).Transform(Transform.Rotate(90)).OnClick(_ => hits++)));
         w.Draw();
-        Click(w, new Point(110, 200));     // the left end of the unturned bar: now empty
+        Click(w, new Point(110, 200));
         hits.Should().Be(0);
-        Click(w, new Point(200, 120));     // the top end of the turned bar
+        Click(w, new Point(200, 120));
         hits.Should().Be(1);
     });
 
     [Fact]
     public void The_pointer_goes_to_the_topmost_node_and_its_ancestors_not_to_what_it_covers() => Run(d =>
     {
-        // A click goes to the innermost clickable node on the path; the path holds only the topmost node and
-        // its ancestors, so a node drawn over another takes the click even where the other is "deeper".
         var log = new List<string>();
         var hovered = new List<string>();
         var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().OnClick(_ => log.Add("root"))
@@ -220,7 +215,7 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         w.Draw();
         Click(w, new Point(60, 60));
         log.Should().Equal(["inner"]);
-        Click(w, new Point(85, 85));       // in both squares: the one drawn on top
+        Click(w, new Point(85, 85));
         log.Should().Equal(["inner", "over"]);
         Click(w, new Point(25, 25));
         log.Should().Equal(["inner", "over", "under"]);
@@ -228,8 +223,6 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         w.Dispatch(new MouseMoveEvent(new Point(90, 90)));
         hovered.Should().Equal(["over"]);
     });
-
-    // ---------------------------------------------------------------- overlays and clipping
 
     [Fact]
     public void An_overlay_draws_last_outside_its_clips_and_is_hit_first() => Run(d =>
@@ -243,11 +236,11 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         w.Draw();
         var s = w.Scene;
         var last = s.SortedQuads[s.QuadCount - 1];
-        last.Background.Should().Be(Green);                  // above the page drawn after it
-        last.Layer.Should().Be(0u);                          // not faded with its parent
-        (last.ContentMask.Right >= 260 * 2).Should().BeTrue();        // not clipped by its parent
+        last.Background.Should().Be(Green);
+        last.Layer.Should().Be(0u);
+        (last.ContentMask.Right >= 260 * 2).Should().BeTrue();
         Click(w, new Point(150, 130));
-        log.Should().Equal(["menu"]);                           // the page under it is not hit
+        log.Should().Equal(["menu"]);
     });
 
     [Fact]
@@ -274,8 +267,6 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         w.Scene.Clips[1].Radii.Should().Be(new Corners(40, 40, 40, 40));
     });
 
-    // ---------------------------------------------------------------- scrollbars and scrolling
-
     static Node List(int rows, out Node[] items, int rowHeight = 30)
     {
         var made = new Node[rows];
@@ -292,7 +283,7 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     [Fact]
     public void Scrollbars_show_while_scrolling_then_fade_by_restyling_and_let_the_window_sleep() => Run(d =>
     {
-        IdleTrim.Delay = Timeout.InfiniteTimeSpan;   // its one wake is tested on its own (TrimTests)
+        IdleTrim.Delay = Timeout.InfiniteTimeSpan;
         var host = NewHost();
         Node list = default;
         Node[] rows = [];
@@ -300,7 +291,7 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         w.Draw();
         bool IsThumb(QuadPrim q) => q.CornerRadii.TopLeft == 6;
         Rgba Thumb() => w.Scene.SortedQuads[..w.Scene.QuadCount].ToArray().Last(IsThumb).Background;
-        w.Scene.SortedQuads[..w.Scene.QuadCount].Where(IsThumb).Should().BeEmpty();   // none until it first scrolls
+        w.Scene.SortedQuads[..w.Scene.QuadCount].Where(IsThumb).Should().BeEmpty();
 
         w.Dispatch(new ScrollWheelEvent(new Point(100, 100), new Point(0, -60), Precise: true));
         w.Draw();
@@ -308,18 +299,18 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         Thumb().Should().Be(w.ScrollbarColor);
 
         int version = w.Scene.Version;
-        d.AdvanceTime(1000 * Ms);                                 // past the linger: fading
+        d.AdvanceTime(1000 * Ms);
         d.RunDue();
         w.IsDirty.Should().BeTrue();
         w.Draw();
-        w.Scene.Version.Should().Be(version);                   // a restyle, not a repaint
+        w.Scene.Version.Should().Be(version);
         Thumb().A.Should().BeInRange(0.01f, w.ScrollbarColor.A - 0.01f);
         d.AdvanceTime(300 * Ms);
         w.Draw();
         Thumb().A.Should().Be(0);
         w.Scene.Version.Should().Be(version);
         w.IsDirty.Should().BeFalse();
-        d.TimerCount.Should().Be(0);                            // nothing left to wake it
+        d.TimerCount.Should().Be(0);
     });
 
     [Fact]
@@ -330,18 +321,16 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         w.Draw();
         w.Dispatch(new ScrollWheelEvent(new Point(100, 100), new Point(0, -1), Precise: true));
         w.Draw();
-        // The thumb: 6 px wide at the right, inset 2; the track is 296 tall; content 3000 in a 300 view.
         float x = 400 - 2 - 3;
         w.Dispatch(new MouseDownEvent(new Point(x, 10), MouseButton.Left));
         w.Dispatch(new MouseMoveEvent(new Point(x, 10 + 133)));
         w.Dispatch(new MouseUpEvent(new Point(x, 10 + 133), MouseButton.Left));
         w.Draw();
         float thumb = MathF.Max(24, 296 * 300 / 3000f);
-        // Grabbed 1 px of travel below the top (it had scrolled 1 px), moved 133: the thumb's travel maps to 2700.
         list.ScrollOffset.Y.Should().BeApproximately(133 / (296 - thumb) * 2700 + 1, 0.5f);
 
         float before = list.ScrollOffset.Y;
-        w.Dispatch(new MouseDownEvent(new Point(x, 290), MouseButton.Left));   // below the thumb: a page down
+        w.Dispatch(new MouseDownEvent(new Point(x, 290), MouseButton.Left));
         w.Dispatch(new MouseUpEvent(new Point(x, 290), MouseButton.Left));
         for (int i = 0; i < 20; i++) { d.AdvanceTime(16 * Ms); w.Draw(); }
         list.ScrollOffset.Y.Should().BeApproximately(before + 270, 0.5f);
@@ -355,12 +344,12 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         w.Draw();
         w.Dispatch(new ScrollWheelEvent(new Point(100, 100), new Point(0, -100)));
         w.Draw();
-        list.ScrollOffset.Y.Should().Be(0);                      // eased from where it was
+        list.ScrollOffset.Y.Should().Be(0);
         d.AdvanceTime(40 * Ms);
         w.Draw();
         float partway = list.ScrollOffset.Y;
         partway.Should().BeInRange(1, 99);
-        w.Dispatch(new ScrollWheelEvent(new Point(100, 100), new Point(0, -100)));   // a second notch on the way
+        w.Dispatch(new ScrollWheelEvent(new Point(100, 100), new Point(0, -100)));
         for (int i = 0; i < 20; i++) { d.AdvanceTime(16 * Ms); w.Draw(); }
         list.ScrollOffset.Y.Should().Be(200);
         w.IsDirty.Should().BeFalse();
@@ -381,17 +370,15 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             y -= 20;
             w.Dispatch(new MouseMoveEvent(new Point(100, y)));
         }
-        list.ScrollOffset.Y.Should().Be(160);                    // follows the pointer exactly
+        list.ScrollOffset.Y.Should().Be(160);
         w.Dispatch(new MouseUpEvent(new Point(100, y), MouseButton.Left));
-        clicks.Should().Be(0);                                   // a drag is not a click
+        clicks.Should().Be(0);
         float released = list.ScrollOffset.Y;
         for (int i = 0; i < 120; i++) { d.AdvanceTime(16 * Ms); w.Draw(); }
         float coasted = list.ScrollOffset.Y - released;
-        // At 2000 px/s, slowing by e every 0.325 s: about 650 px more before it stops.
         coasted.Should().BeInRange(550, 700);
         w.IsDirty.Should().BeFalse();
 
-        // A press stops a coasting list where it is.
         w.Dispatch(new MouseDownEvent(new Point(100, 200), MouseButton.Left));
         for (int i = 0; i < 4; i++) { d.AdvanceTime(10 * Ms); w.Dispatch(new MouseMoveEvent(new Point(100, 200 - 30 * (i + 1)))); }
         w.Dispatch(new MouseUpEvent(new Point(100, 80), MouseButton.Left));
@@ -416,19 +403,19 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         w.Draw();
         rows[50].ScrollIntoView();
         w.Draw();
-        list.ScrollOffset.Y.Should().Be(51 * 30 - 300);          // nearest from above: its bottom at the view's
+        list.ScrollOffset.Y.Should().Be(51 * 30 - 300);
         rows[45].ScrollIntoView();
         w.Draw();
-        list.ScrollOffset.Y.Should().Be(51 * 30 - 300);          // already shows: no move
+        list.ScrollOffset.Y.Should().Be(51 * 30 - 300);
         rows[10].ScrollIntoView();
         w.Draw();
-        list.ScrollOffset.Y.Should().Be(10 * 30);                // nearest from below: its top at the view's
+        list.ScrollOffset.Y.Should().Be(10 * 30);
         rows[50].ScrollIntoView(ScrollAlign.Center);
         w.Draw();
         list.ScrollOffset.Y.Should().Be(50 * 30 + 15 - 150);
         rows[99].ScrollIntoView(ScrollAlign.Start);
         w.Draw();
-        list.ScrollOffset.Y.Should().Be(2700);                   // as far as it goes
+        list.ScrollOffset.Y.Should().Be(2700);
         rows[0].ScrollIntoView(ScrollAlign.End, animate: true);
         w.Draw();
         list.ScrollOffset.Y.Should().Be(2700);
@@ -462,11 +449,8 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         list.ScrollOffset.Y.Should().Be(6 * 40 - 200);
     });
 
-    // ---------------------------------------------------------------- content
-
     static ImageData Checker()
     {
-        // Red, green / blue, white.
         byte[] px = [255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255];
         return ImageData.FromRgba(2, 2, px, premultiplied: true);
     }
@@ -541,7 +525,7 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
 
         var small = ImageData.FromRgba(16, 16, new byte[16 * 16 * 4], true);
         var s1 = pages.Place(small);
-        pages.Place(small).Should().Be(s1);                      // placed once, however often drawn
+        pages.Place(small).Should().Be(s1);
     }
 
     [Fact]
@@ -558,7 +542,7 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         text.Paths.Paint(scene, path, Matrix3x2.Identity, Red, Bounds.Infinite);
         int tiles = text.Paths.TileCount;
         text.Paths.Paint(scene, path, Matrix3x2.CreateTranslation(50, 50), Red, Bounds.Infinite);
-        text.Paths.TileCount.Should().Be(tiles);                // moved by whole pixels: the same tile
+        text.Paths.TileCount.Should().Be(tiles);
         text.Paths.Paint(scene, path, Matrix3x2.CreateScale(2), Red, Bounds.Infinite);
         text.Paths.TileCount.Should().Be(tiles + 1);
         text.Paths.Paint(scene, path, Matrix3x2.Identity, Red, Bounds.Infinite, stroke: new StrokeStyle(2, LineCap.Round, LineJoin.Round));
@@ -574,12 +558,12 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         scene.Begin(new Size(2000, 2000));
         text.Paths.Paint(scene, VectorPath.Parse("M0 0 H10 V10 Z"), Matrix3x2.Identity, Red, Bounds.Infinite);
         text.Paths.Paint(scene, VectorPath.Parse("M0 0 H10 V10 Z"), Matrix3x2.Identity, Red, Bounds.Infinite);
-        text.Paths.TileCount.Should().Be(1);                     // built twice, rasterized once
+        text.Paths.TileCount.Should().Be(1);
 
         int sprites = scene.SpriteCount;
         var big = new PathBuilder().AddRect(new Bounds(0, 0, 600, 600)).ToPath();
         text.Paths.Paint(scene, big, Matrix3x2.Identity, Red, Bounds.Infinite);
-        scene.SpriteCount.Should().Be(sprites + 9);              // 3 × 3 pieces of at most 256 px
+        scene.SpriteCount.Should().Be(sprites + 9);
         scene.Finish();
         float area = 0;
         for (int i = 0; i < scene.SpriteCount; i++)
@@ -596,7 +580,6 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     [Fact]
     public void Coverage_filled_in_pieces_matches_coverage_filled_whole()
     {
-        // A zigzag with steep and shallow edges crossing every piece's sides, filled and stroked.
         var r = new Iodine.CSUI.Typography.GlyphRasterizer();
         var rng = new Random(3);
         r.BeginPath();
@@ -639,9 +622,6 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     [Fact]
     public void Lines_ending_on_a_pieces_side_stay_inside_it()
     {
-        // Lines that run down to a piece's side, as a wave's do where a large path is cut into pieces, used to
-        // step a hair past it through rounding: the pixel left of the first column, before the buffer on the
-        // first row. Thousands of waves at fractional phases, filled in pieces of 256 px and of odd sizes.
         var r = new Iodine.CSUI.Typography.GlyphRasterizer();
         var rng = new Random(11);
         var piece = new byte[256 * 256];
@@ -674,7 +654,6 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     [Fact]
     public void A_full_atlas_is_emptied_and_windows_drawn_from_it_repaint() => Run(d =>
     {
-        // A small atlas and a canvas whose path changes every frame: it fills, empties, fills again.
         var text = new TextSystem(atlasSize: 256);
         var host = new WindowHostTests.RecordingHost(text);
         var radius = Signal(10f);
@@ -690,10 +669,10 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         {
             radius.Value = 10 + i % 20 + i / 20 * 0.25f;
             w.Draw();
-            w.Scene.SpriteCount.Should().Be(6);                   // the circle and "Hello"'s five glyphs, always
+            w.Scene.SpriteCount.Should().Be(6);
         }
         (text.Atlas.Generation > 0).Should().BeTrue();
-        other.IsDirty.Should().BeTrue();                                 // its sprites were in the emptied atlas
+        other.IsDirty.Should().BeTrue();
         other.Draw();
         other.Scene.Version.Should().NotBe(version);
         other.IsDirty.Should().BeFalse();
@@ -743,7 +722,7 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             """);
         svg.Shapes.Count.Should().Be(2);
         var rect = svg.Shapes[0];
-        rect.Path.Bounds.Should().Be(new Bounds(1, 2, 2, 3));       // translated; the height an entity
+        rect.Path.Bounds.Should().Be(new Bounds(1, 2, 2, 3));
         rect.Fill!.Value.Color.Should().Be(new Rgba(0, 1, 0, 0.5f));
         svg.Shapes[1].Fill!.Value.Color.Should().Be(Red);
         FluentActions.Invoking(() => SvgDocument.Parse("<html><body/></html>")).Should().ThrowExactly<FormatException>();
@@ -773,37 +752,36 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
               <rect width="10" height="10" fill="url(#one)"/>
             </svg>
             """);
-        svg.Shapes.Count.Should().Be(5);   // the rect inside defs is not drawn
+        svg.Shapes.Count.Should().Be(5);
 
         var late = svg.Shapes[0].Fill!.Value;
         var g = late.Gradient!;
         g.Kind.Should().Be(GradientKind.Linear);
-        ((g.X1, g.Y1, g.X2, g.Y2)).Should().Be((0f, 0f, 1f, 0f));   // its own end, its template's start
+        ((g.X1, g.Y1, g.X2, g.Y2)).Should().Be((0f, 0f, 1f, 0f));
         g.Spread.Should().Be(GradientSpread.Reflect);
         g.BoundingBoxUnits.Should().BeTrue();
         g.Stops[0].Should().Be(new SvgStop(0.2f, new SvgPaint(Red)));
-        g.Stops[1].Should().Be(new SvgStop(0.2f, new SvgPaint(new Rgba(0, 0, 1, 0.5f))));   // moved up to the stop before
+        g.Stops[1].Should().Be(new SvgStop(0.2f, new SvgPaint(new Rgba(0, 0, 1, 0.5f))));
         g.Stops[2].Should().Be(new SvgStop(1, new SvgPaint(White, Current: true)));
-        // Fractions of the rect's box.
         Vector2.Transform(Vector2.Zero, late.Space).Should().Be(new Vector2(10, 20));
         Vector2.Transform(Vector2.One, late.Space).Should().Be(new Vector2(110, 70));
 
-        svg.Shapes[1].Fill.Should().Be(new SvgPaint(Green));   // no such gradient: the fallback
-        svg.Shapes[2].Fill.Should().BeNull();                          // nor a fallback: nothing
+        svg.Shapes[1].Fill.Should().Be(new SvgPaint(Green));
+        svg.Shapes[2].Fill.Should().BeNull();
         svg.Shapes[2].Stroke!.Value.Gradient.Should().BeSameAs(g);
 
         var radial = svg.Shapes[3].Fill!.Value;
         var r = radial.Gradient!;
         r.Kind.Should().Be(GradientKind.Radial);
         r.BoundingBoxUnits.Should().BeFalse();
-        ((r.Cx, r.Cy, r.R)).Should().Be((100f, 50f, 10f));       // 50% of the viewport's width
-        r.Fx.Should().BeApproximately(109.99f, MathF.Pow(10, -3));                           // a focus outside moved onto the edge's inside
+        ((r.Cx, r.Cy, r.R)).Should().Be((100f, 50f, 10f));
+        r.Fx.Should().BeApproximately(109.99f, MathF.Pow(10, -3));
         r.Fy.Should().Be(50f);
-        r.Spread.Should().Be(GradientSpread.Reflect);           // the template's, through xlink:href
+        r.Spread.Should().Be(GradientSpread.Reflect);
         radial.Color.A.Should().Be(0.5f);
         Vector2.Transform(new Vector2(100, 50), radial.Space).Should().Be(new Vector2(105, 50));
 
-        svg.Shapes[4].Fill.Should().Be(new SvgPaint(new Rgba(0, 0, 1, 1)));   // one stop paints its colour
+        svg.Shapes[4].Fill.Should().Be(new SvgPaint(new Rgba(0, 0, 1, 1)));
     }
 
     [Fact]
@@ -811,21 +789,18 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     {
         string[] docs =
         [
-            // Along a turned line, mirrored past its ends.
             """
             <svg viewBox="0 0 200 200"><rect width="200" height="200" fill="url(#g)"/>
             <linearGradient id="g" x1="0.35" x2="0.6" gradientTransform="rotate(30 0.5 0.5)" spreadMethod="reflect">
               <stop offset="0" stop-color="#ff0000"/><stop offset="0.5" stop-color="#00ff00"/><stop offset="1" stop-color="#0000ff"/>
             </linearGradient></svg>
             """,
-            // From a focus off the centre, repeating.
             """
             <svg viewBox="0 0 200 200"><rect width="200" height="200" fill="url(#g)"/>
             <radialGradient id="g" gradientUnits="userSpaceOnUse" cx="100" cy="100" r="45" fx="80" fy="90" spreadMethod="repeat">
               <stop offset="0" stop-color="#ffff00"/><stop offset="1" stop-color="#0000ff"/>
             </radialGradient></svg>
             """,
-            // A circle in fractions of a wide box: an ellipse.
             """
             <svg viewBox="0 0 200 200"><rect y="50" width="200" height="100" fill="url(#g)"/>
             <radialGradient id="g"><stop offset="0.2" stop-color="#ffffff"/><stop offset="0.9" stop-color="#ff00ff"/></radialGradient></svg>
@@ -870,24 +845,23 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
               </defs>
             </svg>
             """);
-        svg.Shapes.Count.Should().Be(4);   // what clip paths and masks hold is not drawn
+        svg.Shapes.Count.Should().Be(4);
 
         var own = svg.Shapes[0].Clip!;
         ((own.ClipPathCount, own.MaskCount)).Should().Be((1, 0));
-        own.Clips[0][0].Path.Bounds.Should().Be(new Bounds(30, 20, 20, 20));   // the right half of the rect's box
+        own.Clips[0][0].Path.Bounds.Should().Be(new Bounds(30, 20, 20, 20));
 
         var group = svg.Shapes[1].Clip!;
         ((group.ClipPathCount, group.MaskCount)).Should().Be((1, 1));
         group.Clips[0].Length.Should().Be(2);
-        Close(new Bounds(15, 10, 20, 20), group.Clips[0][0].Path.Bounds);   // moved with the group
-        group.Clips[0][0].Rule.Should().Be(FillRule.EvenOdd);                     // filled by clip-rule
+        Close(new Bounds(15, 10, 20, 20), group.Clips[0][0].Path.Bounds);
+        group.Clips[0][0].Rule.Should().Be(FillRule.EvenOdd);
         Close(new Bounds(5, 0, 100, 100), group.Masks[0].Content[0].Path.Bounds);
-        // The mask's region: -10% to 120% of the group's box (around its shapes: 0,0 to 55,55 in its space).
         Close(new Bounds(5 - 5.5f, -5.5f, 66, 66), group.Masks[0].Region.Bounds);
-        var circle = svg.Shapes[2].Clip!;   // its own clip refers to nothing: only the group's
+        var circle = svg.Shapes[2].Clip!;
         ((circle.ClipPathCount, circle.MaskCount)).Should().Be((1, 1));
         Close(group.Clips[0][0].Path.Bounds, circle.Clips[0][0].Path.Bounds);
-        svg.Shapes[3].Clip.Should().BeNull();                                    // a mask that is a clip path is ignored
+        svg.Shapes[3].Clip.Should().BeNull();
     }
 
     [Fact]
@@ -908,27 +882,24 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             </svg>
             """);
         svg.HasText.Should().BeTrue();
-        svg.Shapes.Count.Should().Be(7);                       // three runs, then one shape a text
-        svg.Shapes.Should().AllSatisfy(s => s.Path.IsEmpty.Should().BeTrue());  // not laid out yet
+        svg.Shapes.Count.Should().Be(7);
+        svg.Shapes.Should().AllSatisfy(s => s.Path.IsEmpty.Should().BeTrue());
 
         using var text = new TextSystem(atlasSize: 256);
         svg.LayOutText(text);
         var s = svg.Shapes;
         s.Should().AllSatisfy(x => x.Path.IsEmpty.Should().BeFalse());
-        // "Hello ", "big" (bold, red), " world": one line from x = 10, each run after the one before.
         s[0].Fill!.Value.Color.Should().Be(Rgba.Black);
         s[1].Fill!.Value.Color.Should().Be(new Rgba(1, 0, 0, 1));
         s[0].Path.Bounds.X.Should().BeInRange(10, 14);
         (s[1].Path.Bounds.X > s[0].Path.Bounds.Right).Should().BeTrue();
         (s[2].Path.Bounds.X > s[1].Path.Bounds.Right).Should().BeTrue();
-        s[0].Path.Bounds.Bottom.Should().BeInRange(49, 51);         // sits on the baseline ("Hello" has no descender)
-        s[0].Path.Bounds.Height.Should().BeInRange(26, 31);          // cap height at 40
-        // 2.5em of 16: 40 units, centred on 200.
+        s[0].Path.Bounds.Bottom.Should().BeInRange(49, 51);
+        s[0].Path.Bounds.Height.Should().BeInRange(26, 31);
         var mid = s[3].Path.Bounds;
         (mid.X + mid.Width / 2).Should().BeInRange(197, 203);
         mid.Height.Should().BeInRange(26, 31);
-        s[4].Path.Bounds.Right.Should().BeInRange(387, 390);         // ends at 390
-        // Spaces kept, or collapsed.
+        s[4].Path.Bounds.Right.Should().BeInRange(387, 390);
         (s[5].Path.Bounds.Width > s[6].Path.Bounds.Width + 3).Should().BeTrue();
     }
 
@@ -947,7 +918,6 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         Near(f[cx, (int)ink.Y - 3], Clear);
         Near(f[(int)ink.X - 3, cy], Clear);
 
-        // Clipped to its top half, in fractions of its box (from ascent to descent: the "I" fills most of it).
         doc = Doc("""
             <clipPath id="c" clipPathUnits="objectBoundingBox"><rect width="1" height="0.5"/></clipPath>
             <text x="100" y="170" font-family="sans-serif" font-size="160" text-anchor="middle" fill="#ff0000" clip-path="url(#c)">I</text>
@@ -958,7 +928,6 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         Near(f[cx, (int)ink.Y + 4], red);
         Near(f[cx, (int)ink.Bottom - 4], Clear);
 
-        // A gradient from top to bottom of the text's box: red at its top, blue at its bottom.
         doc = Doc("""
             <linearGradient id="g" x2="0" y2="1"><stop offset="0" stop-color="#f00"/><stop offset="1" stop-color="#00f"/></linearGradient>
             <text x="100" y="170" font-family="sans-serif" font-size="160" text-anchor="middle" fill="url(#g)">I</text>
@@ -984,7 +953,6 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         static SvgDocument Doc(string body) => SvgDocument.Parse($"""<svg viewBox="0 0 200 200">{body}</svg>""");
         (int, int, int, int) red = (255, 0, 0, 255);
 
-        // A circle in user units.
         var f = Render(() => Div().SizeFull().Child(Svg(Doc("""
             <clipPath id="c"><circle cx="100" cy="100" r="50"/></clipPath>
             <rect width="200" height="200" fill="#ff0000" clip-path="url(#c)"/>
@@ -994,18 +962,16 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         Near(f[100, 45], Clear);
         Near(f[20, 20], Clear);
 
-        // In fractions of the box, and a ring by clip-rule.
         f = Render(() => Div().SizeFull().Child(Svg(Doc("""
             <clipPath id="c" clipPathUnits="objectBoundingBox" clip-rule="evenodd">
               <path d="M0.5 0 A0.5 0.5 0 1 1 0.5 1 A0.5 0.5 0 1 1 0.5 0 Z M0.5 0.25 A0.25 0.25 0 1 1 0.5 0.75 A0.25 0.25 0 1 1 0.5 0.25 Z"/>
             </clipPath>
             <rect x="50" y="50" width="100" height="100" fill="#ff0000" clip-path="url(#c)"/>
             """)).W(200).H(200)));
-        Near(f[100, 100], Clear);   // the hole
-        Near(f[100, 62], red);      // the ring
-        Near(f[100, 45], Clear);    // outside
+        Near(f[100, 100], Clear);
+        Near(f[100, 62], red);
+        Near(f[100, 45], Clear);
 
-        // A group's clip cuts each shape in it.
         f = Render(() => Div().SizeFull().Child(Svg(Doc("""
             <clipPath id="c"><rect width="100" height="200"/></clipPath>
             <g clip-path="url(#c)"><rect width="200" height="90" fill="#ff0000"/><rect y="110" width="200" height="90" fill="#00ff00"/></g>
@@ -1015,7 +981,6 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         Near(f[50, 150], (0, 255, 0, 255));
         Near(f[150, 150], Clear);
 
-        // A mask fading from white to black: luminance is how much shows.
         f = Render(() => Div().SizeFull().Child(Svg(Doc("""
             <linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" x2="200"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>
             <mask id="m"><rect width="200" height="200" fill="url(#g)"/></mask>
@@ -1046,7 +1011,6 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         }
         else
         {
-            // The circle at t has its centre f + t (c - f) and radius fr + t (r - fr); q is on just one with t >= 0.
             var focus = new Vector2(g.Fx, g.Fy);
             var centre = new Vector2(g.Cx, g.Cy);
             float Outside(float s) => Vector2.Distance(q, focus + s * (centre - focus)) - (g.Fr + s * (g.R - g.Fr));
@@ -1095,8 +1059,6 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
 
         return ((int)MathF.Round(c.R * 255), (int)MathF.Round(c.G * 255), (int)MathF.Round(c.B * 255), 255);
     }
-
-    // ---------------------------------------------------------------- pixels
 
     sealed class Frame(byte[] rgba, int width)
     {
@@ -1150,11 +1112,11 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             using var host = new HeadlessHost(gpu.Gpu, TextSystem.CreateDefault(), new Size(200, 200), 2f);
             using var w = SignalWindow.Mount(host, () => Div().SizeFull().Child(
                 Div().Absolute().Left(50).Top(50).W(100).H(100).Bg(White).Rounded(16).OverflowHidden().Transform(() => t.Value).Children(
-                    Div().W(120).H(40).Bg(Red),                    // wider than the card: its clip cuts it
+                    Div().W(120).H(40).Bg(Red),
                     Div().W(60).H(60).Bg(Blue).Rounded(30))));
             w.Draw();
             t.Value = Transform.Rotate(5);
-            w.Draw();                                               // live from here
+            w.Draw();
             t.Value = Transform.Rotate(30).Then(Transform.Translate(20, -10));
             int version = w.Scene.Version;
             w.Draw();
@@ -1220,7 +1182,6 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     {
         var img = Checker();
         var f = Render(() => Div().SizeFull().Child(Image(img, ImageFit.Fill).W(100).H(100)));
-        // Away from the middle, where bilinear filtering blends the four texels.
         Near(f[20, 20], (255, 0, 0, 255), 2);
         Near(f[80, 20], (0, 255, 0, 255), 2);
         Near(f[20, 80], (0, 0, 255, 255), 2);

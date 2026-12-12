@@ -14,8 +14,6 @@ public class WindowHooksTests
 {
     static readonly Size Window = new(400, 300);
 
-    // ---------------------------------------------------------------- fixed boxes
-
     [Fact]
     public void A_fixed_box_sits_at_its_insets_in_the_window_whatever_holds_or_scrolls_it() => TestWindow.Run(() =>
     {
@@ -28,12 +26,12 @@ public class WindowHooksTests
                 after = Div().H(500).FlexNone()),
             corner = Div().Fixed().Right(10).Bottom(10).W(20).H(20)), Window);
         pinned.WindowPosition.Should().Be(new Point(150, 40));
-        after.WindowPosition.Should().Be(new Point(20, 50));           // it takes no room among its siblings
-        corner.WindowPosition.Should().Be(new Point(370, 270));        // from the window's far edges
+        after.WindowPosition.Should().Be(new Point(20, 50));
+        corner.WindowPosition.Should().Be(new Point(370, 270));
 
         w.Wheel(scroll, 60);
         after.WindowPosition.Should().Be(new Point(20, -10));
-        pinned.WindowPosition.Should().Be(new Point(150, 40));         // the view scrolled; it didn't move
+        pinned.WindowPosition.Should().Be(new Point(150, 40));
         w.Click(new Point(160, 50));
         clicks.Should().Be(1);
     });
@@ -68,13 +66,13 @@ public class WindowHooksTests
         {
             box = Div().Top(40).Left(150).W(30).H(20).OnClick(_ => clicks++);
             box.Bind(() => pinned.Value, (n, on) => n.StyleRef.Position = on ? Position.Fixed : Position.Relative);
-            return Div().SizeFull().P(20).Child(Div().W(300).H(200).Child(box));   // held 20 px in from the window
+            return Div().SizeFull().P(20).Child(Div().W(300).H(200).Child(box));
         }, Window);
         box.WindowPosition.Should().Be(new Point(20, 20));
         pinned.Value = true;
         w.Draw();
         box.WindowPosition.Should().Be(new Point(150, 40));
-        w.Click(new Point(155, 45));                                     // drawn, and so hit, where it is now
+        w.Click(new Point(155, 45));
         clicks.Should().Be(1);
         pinned.Value = false;
         w.Draw();
@@ -95,15 +93,13 @@ public class WindowHooksTests
         using var large = new TestWindow(() => App(out b), new Size(800, 600));
         for (int i = 0; i < 3; i++)
         {
-            wide.Value += 10;   // both windows lay out again, one after the other
+            wide.Value += 10;
             small.Draw();
             large.Draw();
             a.WindowPosition.Should().Be(new Point(370, 270));
             b.WindowPosition.Should().Be(new Point(770, 570));
         }
     });
-
-    // ---------------------------------------------------------------- where a node is drawn
 
     [Fact]
     public void A_binding_reading_where_a_node_is_drawn_runs_again_when_its_view_scrolls() => TestWindow.Run(() =>
@@ -119,13 +115,11 @@ public class WindowHooksTests
         seen[^1].IsHidden.Should().BeFalse();
 
         w.Wheel(scroll, 50);
-        seen[^1].Box.Should().Be(new Bounds(20, 30, 200, 40));       // in the frame that scrolled, before paint
+        seen[^1].Box.Should().Be(new Bounds(20, 30, 200, 40));
         item.WindowPosition.Should().Be(new Point(20, 30));
         w.Wheel(scroll, 100);
-        seen[^1].IsHidden.Should().BeTrue();                                  // scrolled out of its view
+        seen[^1].IsHidden.Should().BeTrue();
     });
-
-    // ---------------------------------------------------------------- input from anywhere
 
     [Fact]
     public void Window_pointer_handlers_hear_every_press_after_the_nodes_under_it_newest_first() => TestWindow.Run(() =>
@@ -156,7 +150,7 @@ public class WindowHooksTests
         heard.Clear();
         on.Value = false;
         w.Draw().Click(new Point(300, 200));
-        heard.Should().Equal(["old Down other 1", "old Up other 1"]);     // a handler goes with its node
+        heard.Should().Equal(["old Down other 1", "old Up other 1"]);
 
         heard.Clear();
         w.Window.Dispatch(new PointerLeaveEvent());
@@ -194,15 +188,13 @@ public class WindowHooksTests
         box.Contains(inner).Should().BeTrue();
         box.Contains(box).Should().BeTrue();
         box.Contains(a).Should().BeFalse();
-        plain.FocusFirst().Should().BeFalse();                                // nothing to focus in it
+        plain.FocusFirst().Should().BeFalse();
         w.Click(a);
         box.FocusFirst().Should().BeTrue();
         a.FocusedInWindow().Should().Be(inner);
         a.IsInWindow().Should().BeTrue();
-        Div().IsInWindow().Should().BeFalse();                                // built, never attached
+        Div().IsInWindow().Should().BeFalse();
     });
-
-    // ---------------------------------------------------------------- described by, passing the pointer
 
     [Fact]
     public void A_node_described_by_other_text_reads_it_and_follows_it() => TestWindow.Run(() =>
@@ -237,8 +229,6 @@ public class WindowHooksTests
         (over >= 2).Should().BeTrue();
     });
 
-    // ---------------------------------------------------------------- instant
-
     [Fact]
     public void A_node_holding_instant_jumps_where_it_would_have_moved() => TestWindow.Run(() =>
     {
@@ -253,17 +243,15 @@ public class WindowHooksTests
         box.Layout.Height.Should().Be(200);
         open.Value = false;
         w.Advance(TimeSpan.FromMilliseconds(50));
-        box.Layout.Height.Should().BeInRange(101, 199);                     // moving
+        box.Layout.Height.Should().BeInRange(101, 199);
         using (Reactive.BatchScope())
         {
             open.Value = true;
             instant.Value = true;
         }
         w.Draw();
-        box.Layout.Height.Should().Be(200);                            // there at once
+        box.Layout.Height.Should().Be(200);
     });
-
-    // ---------------------------------------------------------------- what toasts build on
 
     [Fact]
     public void Next_tab_stop_says_where_Tab_would_go_round_the_ends_and_inside_a_modal_layer() => TestWindow.Run(() =>
@@ -276,12 +264,12 @@ public class WindowHooksTests
             Div().Hidden(true).Child(Div().W(20).H(20).Focusable()),
             c = Div().W(20).H(20).Focusable()), Window);
         a.NextTabStop().Should().Be(b);
-        c.NextTabStop().Should().Be(a);                                // round past the end
+        c.NextTabStop().Should().Be(a);
         a.NextTabStop(backward: true).Should().Be(c);
-        skipped.NextTabStop().Should().Be(b);                          // from a node Tab passes over
-        b.NextTabStop().Should().Be(c);                                // over the hidden one
+        skipped.NextTabStop().Should().Be(b);
+        b.NextTabStop().Should().Be(c);
         loose = Div().Focusable();
-        loose.NextTabStop().IsAlive.Should().BeFalse();                       // in no window
+        loose.NextTabStop().IsAlive.Should().BeFalse();
     });
 
     [Fact]

@@ -66,7 +66,7 @@ public class RichTextTests
         window.Focused.Should().Be(made);
         made.Selection.Should().Be((0, 5));
 
-        made.Select(11, 11);                                // nothing selected: the format of what is typed next
+        made.Select(11, 11);
         window.Dispatch(new MouseDownEvent(at, MouseButton.Left));
         window.Dispatch(new MouseUpEvent(at, MouseButton.Left));
         Type(window, "!");
@@ -85,22 +85,21 @@ public class RichTextTests
         area.Formatting.Has(FormatFlags.Bold).Should().BeTrue();
 
         area.Select(5, 5);
-        Type(window, "!");                                  // after bold text: bold
+        Type(window, "!");
         Runs(area).Should().Be("Hello!:b| world:");
         Press(window, Key.End, P);
-        Type(window, "?");                                  // after plain text: plain
+        Type(window, "?");
         Runs(area).Should().Be("Hello!:b| world?:");
 
-        Press(window, Key.B, P);                            // nothing selected: the next text typed is bold
+        Press(window, Key.B, P);
         area.Formatting.Has(FormatFlags.Bold).Should().BeTrue();
         Type(window, "ab");
         Runs(area).Should().Be("Hello!:b| world?:|ab:b");
-        Press(window, Key.Left);                            // the caret moved: back to the text's own
+        Press(window, Key.Left);
         Press(window, Key.Right);
         Type(window, "c");
         Runs(area).Should().Be("Hello!:b| world?:|abc:b");
 
-        // A mixed selection is not all bold: toggling makes it all bold, toggling again none of it.
         area.Select(3, 9);
         area.Formatting.Has(FormatFlags.Bold).Should().BeFalse();
         area.Formatting.Toggle(FormatFlags.Bold);
@@ -130,7 +129,6 @@ public class RichTextTests
         area.Formatting.Toggle(FormatFlags.Italic);
         Runs(area).Should().Be("abc:b| :|def:i");
 
-        // Typing over a selection takes its first character's format; undo puts back what it replaced.
         area.Select(2, 5);
         Type(window, "Z");
         Runs(area).Should().Be("abZ:b|ef:i");
@@ -138,7 +136,6 @@ public class RichTextTests
         Runs(area).Should().Be("abc:b| :|def:i");
         area.Selection.Should().Be((2, 5));
 
-        // Erasing backwards over two formats, as one step.
         area.Select(7, 7);
         for (int i = 0; i < 5; i++)
         {
@@ -149,9 +146,9 @@ public class RichTextTests
         Press(window, Key.Z, P);
         Runs(area).Should().Be("abc:b| :|def:i");
 
-        Press(window, Key.Z, P);                            // the italic
+        Press(window, Key.Z, P);
         Runs(area).Should().Be("abc:b| def:");
-        Press(window, Key.Z, P);                            // the bold
+        Press(window, Key.Z, P);
         Runs(area).Should().Be("abc def:");
         Press(window, Key.Z, P | Modifiers.Shift);
         Press(window, Key.Z, P | Modifiers.Shift);
@@ -200,15 +197,14 @@ public class RichTextTests
         var line = area.ChildNodes.First();
         var plain = line.Store.ShapedGlyphs(line, out float plainWidth, out _).ToArray();
         area.Select(5, 9);
-        area.Formatting.SetSize(28);                        // twice the default 14
+        area.Formatting.SetSize(28);
         area.Select(0, 4);
         area.Formatting.Toggle(FormatFlags.Bold);
         window.Draw();
         var rich = line.Store.ShapedGlyphs(line, out float richWidth, out _).ToArray();
         rich.Length.Should().Be(plain.Length);
-        rich[0].Font.Should().NotBe(plain[0].Font);       // bold: another instance
+        rich[0].Font.Should().NotBe(plain[0].Font);
         (rich[1].X - rich[0].X > plain[1].X - plain[0].X).Should().BeTrue();
-        // Twice the size, near twice as wide (a font with optical sizes draws large text a little tighter).
         float plainLast = plainWidth - plain[5].X, richLast = richWidth - rich[5].X;
         (richLast / plainLast).Should().BeInRange(1.6f, 2.05f);
         window.Dispose();
@@ -224,7 +220,6 @@ public class RichTextTests
         window.Draw();
         var glyphs = line.Store.ShapedGlyphs(line, out _, out _).ToArray();
         float word = glyphs[^1].X - glyphs[5].X;
-        // Room for "aaaa " and most of the long word: it moves down whole, not split at the bold.
         var lines = line.Store.WrappedLines(line, glyphs[5].X + word * 0.9f, out _);
         lines.Length.Should().Be(2);
         lines[1].TextStart.Should().Be(5);
@@ -250,14 +245,12 @@ public class RichTextTests
         third.CaretY.Should().BeApproximately(plainLine + big.LineHeight, 0.01f);
         third.LineHeight.Should().BeApproximately(plainLine, 0.01f);
 
-        // A click low in the big line lands on it, not on the line a uniform height would put there.
         var origin = area.ChildNodes.First().WindowPosition;
         var at = new Point(origin.X + 1, origin.Y + plainLine + big.LineHeight - 2);
         window.Dispatch(new MouseDownEvent(at, MouseButton.Left));
         window.Dispatch(new MouseUpEvent(at, MouseButton.Left));
         area.Selection.Should().Be((6, 6));
 
-        // An empty last line takes the format typing would give it.
         Press(window, Key.End, P);
         Press(window, Key.Enter);
         area.Formatting.SetSize(42);
@@ -293,7 +286,7 @@ public class RichTextTests
         area.Formatting.Toggle(FormatFlags.Strikethrough);
         area.Select(4, 4);
         window.Draw();
-        window.Scene.QuadCount.Should().Be(quads + 2);    // one bar under "red", one through "plain"
+        window.Scene.QuadCount.Should().Be(quads + 2);
         int bars = 0;
         for (int i = 0; i < window.Scene.QuadCount; i++)
         {
@@ -315,11 +308,10 @@ public class RichTextTests
         var font = TextFont.Default;
         var one = shaper.Shape(s, font, 14);
         var a = shaper.Glyphs.AsSpan(0, shaper.GlyphCount).ToArray();
-        // Two runs in the same font and size: the same glyphs, but no break opportunity where they join.
         var two = shaper.Shape(s, [new FontRun(3, font, 14), new FontRun(s.Length, font, 14)], TextDirection.Auto);
         var b = shaper.Glyphs.AsSpan(0, shaper.GlyphCount).ToArray();
         ((two.PrimaryFont, two.BaseLevel, two.HasBidi, two.HasHardBreaks)).Should().Be((one.PrimaryFont, one.BaseLevel, one.HasBidi, one.HasHardBreaks));
-        two.Width.Should().BeApproximately(one.Width, 0.5f);           // no kerning across the join
+        two.Width.Should().BeApproximately(one.Width, 0.5f);
         b.Length.Should().Be(a.Length);
         for (int i = 0; i < a.Length; i++)
         {

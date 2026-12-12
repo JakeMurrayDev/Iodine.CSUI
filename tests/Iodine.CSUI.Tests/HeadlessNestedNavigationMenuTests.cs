@@ -28,9 +28,6 @@ public class HeadlessNestedNavigationMenuTests
     static Node Link(NavigationMenu nav, NestApp a, string name, bool close = false) =>
         nav.Link(Div().W(100).H(24).Label(name), _ => a.Followed.Add(name), closeOnClick: close);
 
-    // Products opens a panel holding a nested menu (Phones and Laptops, down the side) above an "All products" link;
-    // Docs a panel with one link. The nested menu opens its panels in a popup to the right of its triggers, or, inline,
-    // in a 200×100 viewport beside them. Pixel and ThinkPad close every menu as they are followed.
     static TestWindow NestWindow(NavigationMenu nav, NavigationMenu sub, out NestApp app, bool inline, bool keepMounted = false)
     {
         var a = app = new NestApp();
@@ -63,8 +60,6 @@ public class HeadlessNestedNavigationMenuTests
 
     static NavigationMenu Sub(NavigationMenu nav) => new() { Parent = nav, Orientation = Orientation.Vertical };
 
-    // ---------------------------------------------------------------- with a popup of its own
-
     [Fact]
     public void A_nested_menu_is_a_plain_container_whose_triggers_open_their_own_popup_beside_them() => TestWindow.Run(() =>
     {
@@ -74,22 +69,22 @@ public class HeadlessNestedNavigationMenuTests
         sub.Nested.Should().BeTrue();
         nav.Nested.Should().BeFalse();
         w.Click(a.Products);
-        w.Tree.QueryAll(Role.Navigation).Count.Should().Be(2);                      // nav's root and its popup, not the nested root
+        w.Tree.QueryAll(Role.Navigation).Count.Should().Be(2);
         w.Get(Role.Button, "Phones").Has(AccessStates.Collapsed).Should().BeTrue();
         w.Hover(a.Phones).Advance(Ms(30));
         sub.Open.Should().BeFalse();
         w.Advance(Ms(30));
         sub.Open.Should().BeTrue();
-        nav.Open.Should().BeTrue();                                                    // the menu it is nested in stays
+        nav.Open.Should().BeTrue();
         sub.Value.Should().BeSameAs(a.PhonesItem);
-        w.Tree.QueryAll(Role.Navigation).Count.Should().Be(3);                      // and the nested popup
-        (a.IPhone.WindowPosition.X >= a.Phones.WindowPosition.X + 100).Should().BeTrue();   // beside its trigger
-        w.Hover(a.Laptops);                                                       // its own triggers, once the corridor
-        sub.Value.Should().BeSameAs(a.PhonesItem);                                     // to its popup gives up
+        w.Tree.QueryAll(Role.Navigation).Count.Should().Be(3);
+        (a.IPhone.WindowPosition.X >= a.Phones.WindowPosition.X + 100).Should().BeTrue();
+        w.Hover(a.Laptops);
+        sub.Value.Should().BeSameAs(a.PhonesItem);
         w.Advance(Ms(50));
         sub.Value.Should().BeSameAs(a.LaptopsItem);
         sub.ActivationDirection.Should().Be(ActivationDirection.Down);
-        w.Key(Key.Down);                                                          // no arrow opens a nested trigger
+        w.Key(Key.Down);
         sub.Value.Should().BeSameAs(a.LaptopsItem);
     });
 
@@ -108,7 +103,7 @@ public class HeadlessNestedNavigationMenuTests
         sub.Reason.Should().Be(ChangeReason.EscapeKey);
         w.Key(Key.Escape);
         nav.Open.Should().BeFalse();
-        FocusedName(w).Should().Be("Products");                                 // back from the panel to the trigger
+        FocusedName(w).Should().Be("Products");
     });
 
     [Fact]
@@ -119,23 +114,23 @@ public class HeadlessNestedNavigationMenuTests
         using var w = NestWindow(nav, sub, out var a, inline: false);
         w.Click(a.Products).Hover(a.Phones).Advance(Ms(60));
         sub.Open.Should().BeTrue();
-        w.Hover(a.IPhone).Advance(Ms(100));                                       // into its popup
+        w.Hover(a.IPhone).Advance(Ms(100));
         sub.Open.Should().BeTrue();
-        w.Hover(a.All).Advance(Ms(60));                                           // back into the parent's panel
+        w.Hover(a.All).Advance(Ms(60));
         sub.Open.Should().BeFalse();
         nav.Open.Should().BeTrue();
         sub.Reason.Should().Be(ChangeReason.TriggerHover);
 
         w.Hover(a.Phones).Advance(Ms(60));
         sub.Open.Should().BeTrue();
-        w.Hover(a.Docs);                                                          // the parent moves: it closes, for the
-        nav.Value.Should().BeSameAs(a.DocsItem);                                       // same reason
+        w.Hover(a.Docs);
+        nav.Value.Should().BeSameAs(a.DocsItem);
         sub.Open.Should().BeFalse();
         sub.Reason.Should().Be(ChangeReason.TriggerHover);
 
         w.Click(a.Products).Hover(a.Phones).Advance(Ms(60));
         sub.Open.Should().BeTrue();
-        w.Click(new Point(700, 500));                                             // outside both
+        w.Click(new Point(700, 500));
         sub.Open.Should().BeFalse();
         nav.Open.Should().BeFalse();
     });
@@ -147,7 +142,7 @@ public class HeadlessNestedNavigationMenuTests
         var sub = Sub(nav);
         using var w = NestWindow(nav, sub, out var a, inline: false);
         w.Click(a.Products).Click(a.Phones).Click(a.IPhone);
-        sub.Open.Should().BeTrue();                                                    // a plain link closes nothing
+        sub.Open.Should().BeTrue();
         w.Click(a.Pixel);
         a.Followed.Should().Equal(["iPhone", "Pixel"]);
         sub.Open.Should().BeFalse();
@@ -169,13 +164,13 @@ public class HeadlessNestedNavigationMenuTests
         FocusedName(w).Should().Be("Phones");
         w.Key(Key.Enter);
         sub.Open.Should().BeTrue();
-        FocusedName(w).Should().Be("Phones");                                   // opening never moves focus
+        FocusedName(w).Should().Be("Phones");
         w.Tab();
         FocusedName(w).Should().Be("iPhone");
         w.Tab();
         FocusedName(w).Should().Be("Pixel");
         w.Tab();
-        FocusedName(w).Should().Be("Laptops");                                  // on past it, still open
+        FocusedName(w).Should().Be("Laptops");
         sub.Open.Should().BeTrue();
         w.Tab(backward: true);
         FocusedName(w).Should().Be("Pixel");
@@ -183,7 +178,7 @@ public class HeadlessNestedNavigationMenuTests
         FocusedName(w).Should().Be("Phones");
         w.Tab().Tab().Tab().Tab();
         FocusedName(w).Should().Be("All products");
-        sub.Open.Should().BeFalse();                                                   // focus left it
+        sub.Open.Should().BeFalse();
         nav.Open.Should().BeTrue();
         w.Tab();
         FocusedName(w).Should().Be("Docs");
@@ -214,13 +209,11 @@ public class HeadlessNestedNavigationMenuTests
         w.Key(Key.Escape).Key(Key.Escape);
         nav.Open.Should().BeFalse();
         w.Advance(Ms(50)).Click(products);
-        sub.Should().NotBeSameAs(first);                                               // made again with the panel
+        sub.Should().NotBeSameAs(first);
         sub.Open.Should().BeFalse();
         w.Click(phones);
         sub.Open.Should().BeTrue();
     });
-
-    // ---------------------------------------------------------------- in place
 
     [Fact]
     public void A_nested_menu_without_a_portal_shows_its_panels_in_place() => TestWindow.Run(() =>
@@ -235,17 +228,16 @@ public class HeadlessNestedNavigationMenuTests
         w.Advance(Ms(30));
         sub.Open.Should().BeTrue();
         nav.Open.Should().BeTrue();
-        w.Tree.QueryAll(Role.Navigation).Count.Should().Be(2);                      // no popup of its own
+        w.Tree.QueryAll(Role.Navigation).Count.Should().Be(2);
         var viewport = a.Viewport.WindowBounds().Box;
         var iphone = a.IPhone.WindowPosition;
-        (iphone.X >= viewport.X && iphone.Y >= viewport.Y).Should().BeTrue();            // in its viewport, beside the list
+        (iphone.X >= viewport.X && iphone.Y >= viewport.Y).Should().BeTrue();
         (viewport.X >= a.Phones.WindowPosition.X + 100).Should().BeTrue();
-        w.Hover(a.IPhone).Hover(a.Laptops);                                       // shown: from its panel, at once
+        w.Hover(a.IPhone).Hover(a.Laptops);
         sub.Value.Should().BeSameAs(a.LaptopsItem);
-        w.Hover(a.All).Advance(Ms(600));                                          // the pointer leaving doesn't close it
+        w.Hover(a.All).Advance(Ms(600));
         sub.Value.Should().BeSameAs(a.LaptopsItem);
-        w.Click(a.Laptops);                                                       // a click on its trigger does, once
-                                                                                  // past the 500 ms of a hover
+        w.Click(a.Laptops);
         sub.Value.Should().BeNull();
         nav.Open.Should().BeTrue();
         w.Click(a.Phones);
@@ -261,13 +253,13 @@ public class HeadlessNestedNavigationMenuTests
         using var w = NestWindow(nav, sub, out var a, inline: true);
         w.Click(a.Products).Click(a.Phones);
         sub.Value.Should().BeSameAs(a.PhonesItem);
-        w.Key(Key.Escape);                                                        // the menu it is nested in closes
+        w.Key(Key.Escape);
         nav.Open.Should().BeFalse();
         sub.Value.Should().BeSameAs(a.PhonesItem);
         w.Advance(Ms(50)).Click(a.Products);
-        sub.Value.Should().BeSameAs(a.PhonesItem);                                     // shown again as it was
+        sub.Value.Should().BeSameAs(a.PhonesItem);
         (a.IPhone.IsAlive && a.IPhone.IsInWindow()).Should().BeTrue();
-        w.Get(Role.Button, "Phones").Has(AccessStates.Expanded).Should().BeTrue();     // on the trigger built again
+        w.Get(Role.Button, "Phones").Has(AccessStates.Expanded).Should().BeTrue();
         w.Click(new Point(700, 500));
         nav.Open.Should().BeFalse();
         sub.Value.Should().BeSameAs(a.PhonesItem);
@@ -285,19 +277,19 @@ public class HeadlessNestedNavigationMenuTests
         FocusedName(w).Should().Be("iPhone");
         w.Tab().Tab();
         FocusedName(w).Should().Be("Laptops");
-        sub.Value.Should().BeSameAs(a.PhonesItem);                                     // Tab onto a trigger opens nothing
+        sub.Value.Should().BeSameAs(a.PhonesItem);
         w.Tab(backward: true);
         FocusedName(w).Should().Be("Pixel");
         w.Tab().Tab();
         FocusedName(w).Should().Be("All products");
         sub.Value.Should().BeSameAs(a.PhonesItem);
         nav.Open.Should().BeTrue();
-        w.Key(Key.Up);                                                            // the parent's panel's arrows
+        w.Key(Key.Up);
         FocusedName(w).Should().Be("All products");
         a.Laptops.Focus();
-        w.Draw().Key(Key.Up);                                                     // its own list's
+        w.Draw().Key(Key.Up);
         FocusedName(w).Should().Be("Phones");
-        w.Key(Key.Up);                                                            // not round
+        w.Key(Key.Up);
         FocusedName(w).Should().Be("Phones");
     });
 
@@ -310,14 +302,13 @@ public class HeadlessNestedNavigationMenuTests
         w.Click(a.Products).Hover(a.Phones).Advance(Ms(60));
         sub.Value.Should().BeSameAs(a.PhonesItem);
         var p = a.Phones.WindowPosition;
-        w.Hover(new Point(p.X + 90, p.Y + 31));                                   // onto Laptops' far end, heading right
+        w.Hover(new Point(p.X + 90, p.Y + 31));
         sub.Value.Should().BeSameAs(a.PhonesItem);
-        w.Hover(new Point(p.X + 104, p.Y + 34));                                  // the viewport
+        w.Hover(new Point(p.X + 104, p.Y + 34));
         sub.Value.Should().BeSameAs(a.PhonesItem);
         w.Hover(a.IPhone).Advance(Ms(100));
         sub.Value.Should().BeSameAs(a.PhonesItem);
 
-        // Stopping on it on the way: it moves there once the corridor gives up on the viewport.
         w.Hover(a.Phones);
         w.Hover(new Point(p.X + 90, p.Y + 31));
         sub.Value.Should().BeSameAs(a.PhonesItem);
@@ -329,9 +320,6 @@ public class HeadlessNestedNavigationMenuTests
     [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {
-
-        // ---------------------------------------------------------------- allocation
-
         [Theory]
         [InlineData(false, "hover")]
         [InlineData(true, "hover")]
@@ -342,7 +330,6 @@ public class HeadlessNestedNavigationMenuTests
             var sub = Sub(nav);
             using var w = NestWindow(nav, sub, out var a, inline, keepMounted: true);
             w.Click(a.Products).Click(a.Phones);
-            // From the open panel's first link to the other trigger: the panel moves.
             Action<int> step = scenario == "hover"
                 ? i => w.Hover((i & 1) == 0 ? a.IPhone : a.MacBook).Hover((i & 1) == 0 ? a.Laptops : a.Phones).Advance(Ms(17))
                 : i => w.Tab(backward: (i & 2) != 0);

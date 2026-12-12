@@ -60,8 +60,6 @@ public class HeadlessMenuTests
             zoom.Item(Item("200%"), "200%"))));
     }
 
-    // ---------------------------------------------------------------- opening
-
     [Fact]
     public void Pressing_the_trigger_opens_the_menu_below_it_holding_focus_with_nothing_highlighted() => TestWindow.Run(() =>
     {
@@ -74,9 +72,9 @@ public class HeadlessMenuTests
         menu.Open.Should().BeTrue();
         menu.Reason.Should().Be(ChangeReason.TriggerPress);
         w.Get(Role.Button, "Edit").Has(AccessStates.Expanded).Should().BeTrue();
-        var list = w.Get(Role.Menu, "Edit");                           // named by its trigger
+        var list = w.Get(Role.Menu, "Edit");
         list.Children[0].Role.Should().Be(Role.MenuItem);
-        FocusedName(w).Should().Be("Edit");                          // the menu itself
+        FocusedName(w).Should().Be("Edit");
         w.Tree.Focus!.Role.Should().Be(Role.Menu);
         menu.Highlighted.IsAlive.Should().BeFalse();
         a.Positioner.WindowPosition.Y.Should().Be(a.Trigger.WindowPosition.Y + 30);
@@ -91,7 +89,7 @@ public class HeadlessMenuTests
         menu.Open.Should().BeTrue();
         w.Advance(Ms(400)).Release();
         menu.Open.Should().BeTrue();
-        w.Click(a.Trigger);                                            // a second press closes it
+        w.Click(a.Trigger);
         menu.Open.Should().BeFalse();
         FocusedName(w).Should().Be("Edit");
     });
@@ -113,7 +111,7 @@ public class HeadlessMenuTests
         FocusedName(w).Should().Be("Edit");
         w.Key(Key.Up);
         FocusedName(w).Should().Be("200%");
-        w.Key(Key.Escape).Key(Key.Enter);                              // Enter: the first item
+        w.Key(Key.Escape).Key(Key.Enter);
         FocusedName(w).Should().Be("Cut");
         menu.Instant.Should().Be(PopupInstant.Click);
     });
@@ -125,18 +123,18 @@ public class HeadlessMenuTests
         using var w = MenuWindow(menu, out var a, deleteDisabled: () => true);
         a.Trigger.Focus();
         w.Draw().Key(Key.Down).Key(Key.Down).Key(Key.Down).Key(Key.Down);
-        FocusedName(w).Should().Be("Delete");                         // disabled, and still reached
+        FocusedName(w).Should().Be("Delete");
         w.Tree.Focus!.Has(AccessStates.Disabled).Should().BeTrue();
         w.Key(Key.Enter);
-        menu.Open.Should().BeTrue();                                         // and it does nothing
+        menu.Open.Should().BeTrue();
         a.Chosen.Should().BeEmpty();
         w.Key(Key.End);
         FocusedName(w).Should().Be("200%");
         w.Key(Key.Down);
-        FocusedName(w).Should().Be("Cut");                            // wrapped
+        FocusedName(w).Should().Be("Cut");
         w.Key(Key.Up).Key(Key.Home);
         FocusedName(w).Should().Be("Cut");
-        w.Key(Key.Left).Key(Key.Right);                                 // across: nothing
+        w.Key(Key.Left).Key(Key.Right);
         FocusedName(w).Should().Be("Cut");
     });
 
@@ -177,8 +175,6 @@ public class HeadlessMenuTests
         menu.Open.Should().BeFalse();
     });
 
-    // ---------------------------------------------------------------- choosing
-
     [Fact]
     public void Enter_or_Space_on_an_item_chooses_it_closes_the_menu_and_gives_focus_back() => TestWindow.Run(() =>
     {
@@ -211,7 +207,7 @@ public class HeadlessMenuTests
         var menu = new Menu();
         using var w = MenuWindow(menu, out var a);
         w.Press(a.Trigger).Advance(Ms(250)).Hover(a.Copy);
-        menu.Highlighted.Should().Be(a.Copy);                         // the pointer highlights as it goes
+        menu.Highlighted.Should().Be(a.Copy);
         w.Release();
         a.Chosen.Should().Equal(["Copy"]);
         menu.Open.Should().BeFalse();
@@ -311,8 +307,6 @@ public class HeadlessMenuTests
         menu.Open.Should().BeTrue();
     });
 
-    // ---------------------------------------------------------------- the pointer
-
     [Fact]
     public void The_pointer_highlights_the_item_under_it_and_moving_off_the_items_lets_go() => TestWindow.Run(() =>
     {
@@ -324,7 +318,7 @@ public class HeadlessMenuTests
         w.Hover(a.Copy);
         menu.Highlighted.Should().Be(a.Copy);
         var p = a.Popup.WindowPosition;
-        w.Hover(new Point(p.X + 2, p.Y + 2));                             // the popup's padding
+        w.Hover(new Point(p.X + 2, p.Y + 2));
         menu.Highlighted.IsAlive.Should().BeFalse();
         w.Tree.Focus!.Role.Should().Be(Role.Menu);
     });
@@ -337,7 +331,7 @@ public class HeadlessMenuTests
         w.Click(a.Trigger).Click(a.After);
         menu.Open.Should().BeFalse();
         menu.Reason.Should().Be(ChangeReason.OutsidePress);
-        a.AfterClicks.Should().Be(0);                                   // held by the menu's layer
+        a.AfterClicks.Should().Be(0);
         w.Click(a.After);
         a.AfterClicks.Should().Be(1);
     });
@@ -365,7 +359,7 @@ public class HeadlessMenuTests
         w.Key(Key.Down);
         FocusedName(w).Should().Be("Cut");
         w.Click(a.After);
-        a.AfterClicks.Should().Be(1);                                   // it held nothing
+        a.AfterClicks.Should().Be(1);
     });
 
     [Fact]
@@ -379,10 +373,8 @@ public class HeadlessMenuTests
         menu.Open.Should().BeTrue();
         menu.Reason.Should().Be(ChangeReason.TriggerPress);
         w.Hover(new Point(700, 500)).Advance(Ms(300));
-        menu.Open.Should().BeTrue();                                           // pressed open now: leaving keeps it
+        menu.Open.Should().BeTrue();
     });
-
-    // ---------------------------------------------------------------- typing
 
     [Fact]
     public void Typing_highlights_the_next_item_starting_with_the_letters() => TestWindow.Run(() =>
@@ -393,17 +385,15 @@ public class HeadlessMenuTests
         w.Draw().Key(Key.Down).Type("p");
         FocusedName(w).Should().Be("Paste");
         w.Advance(Ms(600)).Type("c");
-        FocusedName(w).Should().Be("Cut");                              // the next after the highlight, wrapping
+        FocusedName(w).Should().Be("Cut");
         w.Advance(Ms(600)).Type("c");
-        FocusedName(w).Should().Be("Copy");                             // a repeated letter cycles
+        FocusedName(w).Should().Be("Copy");
         w.Advance(Ms(600)).Type("wo");
         FocusedName(w).Should().Be("Word wrap");
-        w.Type(" w");                                                     // Space while typing is part of the word
+        w.Type(" w");
         FocusedName(w).Should().Be("Word wrap");
         a.Wrapped.Value.Should().BeFalse();
     });
-
-    // ---------------------------------------------------------------- leaving
 
     [Fact]
     public void Tab_leaves_the_menu_closing_it_and_Shift_Tab_goes_back_to_the_trigger() => TestWindow.Run(() =>
@@ -421,8 +411,6 @@ public class HeadlessMenuTests
         FocusedName(w).Should().Be("Edit");
     });
 
-    // ---------------------------------------------------------------- submenus
-
     [Fact]
     public void Resting_on_a_submenus_item_opens_it_beside_it_and_focus_stays() => TestWindow.Run(() =>
     {
@@ -437,15 +425,14 @@ public class HeadlessMenuTests
         FocusedName(w).Should().Be("Share");
         w.Get(Role.MenuItem, "Share").Popup.Should().Be(AccessPopup.Menu);
         w.Get(Role.MenuItem, "Share").Has(AccessStates.Expanded).Should().BeTrue();
-        // Beside it, at its start.
         (a.Email.WindowPosition.X > a.Share.WindowPosition.X + 100).Should().BeTrue();
         w.Hover(a.Email);
         FocusedName(w).Should().Be("Email");
-        menu.Highlighted.Should().Be(a.Share);                           // its item stays highlighted
+        menu.Highlighted.Should().Be(a.Share);
         w.Click(a.Email);
         a.Chosen.Should().Equal(["Email"]);
         share.Open.Should().BeFalse();
-        menu.Open.Should().BeFalse();                                           // the whole tree closed
+        menu.Open.Should().BeFalse();
         FocusedName(w).Should().Be("Edit");
     });
 
@@ -456,7 +443,7 @@ public class HeadlessMenuTests
         var share = new Menu { Parent = menu };
         using var w = MenuWindow(menu, out var a, share);
         a.Trigger.Focus();
-        w.Draw().Key(Key.Up);                                              // opens on the last item
+        w.Draw().Key(Key.Up);
         FocusedName(w).Should().Be("Share");
         share.Open.Should().BeFalse();
         w.Key(Key.Right);
@@ -465,7 +452,7 @@ public class HeadlessMenuTests
         w.Key(Key.Down);
         FocusedName(w).Should().Be("Copy link");
         w.Key(Key.Down);
-        FocusedName(w).Should().Be("Email");                             // its own list, wrapping
+        FocusedName(w).Should().Be("Email");
         w.Key(Key.Left);
         share.Open.Should().BeFalse();
         menu.Open.Should().BeTrue();
@@ -473,7 +460,7 @@ public class HeadlessMenuTests
         w.Key(Key.Enter);
         share.Open.Should().BeTrue();
         FocusedName(w).Should().Be("Email");
-        w.Key(Key.Escape);                                                 // one level
+        w.Key(Key.Escape);
         share.Open.Should().BeFalse();
         menu.Open.Should().BeTrue();
         FocusedName(w).Should().Be("Share");
@@ -510,8 +497,6 @@ public class HeadlessMenuTests
         FocusedName(w).Should().Be("Edit");
     });
 
-    // ---------------------------------------------------------------- context menus
-
     sealed class ContextApp
     {
         public Node Area, Inner, Field, Positioner, Popup, Open, Rename, Remove, After;
@@ -543,7 +528,6 @@ public class HeadlessMenuTests
         w.Draw();
     }
 
-    // Context menus open as the secondary button goes down, or as it comes up (Windows): each test says which.
     static void WithRelease(bool onRelease, Action test) => TestWindow.Run(() =>
     {
         PlatformConventions.Current = PlatformConventions.Current with { ContextMenuOnRelease = onRelease };
@@ -562,13 +546,13 @@ public class HeadlessMenuTests
             w.Press(at, MouseButton.Right);
             menu.Open.Should().BeTrue();
             menu.Reason.Should().Be(ChangeReason.TriggerPress);
-            a.Positioner.WindowPosition.Should().Be(new Point(at.X + 2, at.Y - 5));   // its corner by the pointer
+            a.Positioner.WindowPosition.Should().Be(new Point(at.X + 2, at.Y - 5));
             w.Tree.Focus!.Role.Should().Be(Role.Menu);
             menu.Highlighted.IsAlive.Should().BeFalse();
             w.Release(MouseButton.Right);
-            menu.Open.Should().BeTrue();                                            // let go where it opened: stays
+            menu.Open.Should().BeTrue();
             ((a.Area.States & NodeStates.Open) != 0).Should().BeTrue();
-            w.Query(Role.Button, "After").Should().BeNull();                        // the rest is hidden while it shows
+            w.Query(Role.Button, "After").Should().BeNull();
             w.Click(a.Rename);
             a.Chosen.Should().Equal(["Rename"]);
             menu.Open.Should().BeFalse();
@@ -670,10 +654,10 @@ public class HeadlessMenuTests
         w.Advance(Ms(100));
         menu.Open.Should().BeTrue();
         (menu.Reason == ChangeReason.TriggerPress ? PointerKind.Touch : PointerKind.Mouse).Should().Be(PointerKind.Touch);
-        a.Positioner.WindowPosition.Should().Be(new Point(at.X + 2, at.Y + 10 - 5));   // below the finger's box
+        a.Positioner.WindowPosition.Should().Be(new Point(at.X + 2, at.Y + 10 - 5));
         Touch(w, at, down: false);
         menu.Open.Should().BeTrue();
-        Touch(w, new Point(100, 280), down: true);                             // a stray touch just after
+        Touch(w, new Point(100, 280), down: true);
         Touch(w, new Point(100, 280), down: false);
         menu.Open.Should().BeTrue();
         w.Advance(Ms(600));
@@ -706,8 +690,6 @@ public class HeadlessMenuTests
             outer.Open.Should().BeTrue();
             inner.Open.Should().BeFalse();
         }));
-
-    // ---------------------------------------------------------------- menubar
 
     sealed class BarApp
     {
@@ -748,11 +730,11 @@ public class HeadlessMenuTests
         FocusedName(w).Should().Be("File");
         w.Key(Key.Right);
         FocusedName(w).Should().Be("Edit");
-        edit.Open.Should().BeFalse();                                              // moving along the bar opens nothing
+        edit.Open.Should().BeFalse();
         w.Tab();
         FocusedName(w).Should().Be("After");
         w.Tab(backward: true);
-        FocusedName(w).Should().Be("Edit");                                // the last trigger focused
+        FocusedName(w).Should().Be("Edit");
     });
 
     [Fact]
@@ -762,7 +744,7 @@ public class HeadlessMenuTests
         Menu file = new() { Bar = bar }, edit = new() { Bar = bar }, view = new() { Bar = bar };
         using var w = BarWindow(bar, file, edit, view, out var a);
         w.Hover(a.Edit).Advance(Ms(300));
-        edit.Open.Should().BeFalse();                                              // nothing open: hover does nothing
+        edit.Open.Should().BeFalse();
         w.Click(a.File);
         file.Open.Should().BeTrue();
         bar.HasOpenMenu.Should().BeTrue();
@@ -775,7 +757,7 @@ public class HeadlessMenuTests
         w.Hover(a.Undo);
         FocusedName(w).Should().Be("Undo");
         w.Hover(a.Edit);
-        edit.Open.Should().BeTrue();                                               // back over its own trigger: stays
+        edit.Open.Should().BeTrue();
         w.Click(a.Edit);
         edit.Open.Should().BeFalse();
     });
@@ -795,7 +777,7 @@ public class HeadlessMenuTests
         edit.Open.Should().BeTrue();
         FocusedName(w).Should().Be("Undo");
         w.Key(Key.Right).Key(Key.Right);
-        file.Open.Should().BeTrue();                                               // wrapped round
+        file.Open.Should().BeTrue();
         FocusedName(w).Should().Be("New");
         w.Key(Key.Left);
         view.Open.Should().BeTrue();
@@ -803,7 +785,7 @@ public class HeadlessMenuTests
         w.Key(Key.Escape);
         view.Open.Should().BeFalse();
         FocusedName(w).Should().Be("View");
-        w.Key(Key.Left).Key(Key.Up);                                          // Up: on the last item
+        w.Key(Key.Left).Key(Key.Up);
         edit.Open.Should().BeTrue();
         FocusedName(w).Should().Be("Redo");
     });
@@ -814,7 +796,7 @@ public class HeadlessMenuTests
         var bar = new Menubar();
         Menu file = new() { Bar = bar }, edit = new() { Bar = bar }, view = new() { Bar = bar };
         using var w = BarWindow(bar, file, edit, view, out var a);
-        w.Click(a.File).Hover(a.Edit);                                        // open on Edit, focus on its trigger
+        w.Click(a.File).Hover(a.Edit);
         edit.Open.Should().BeTrue();
         w.Key(Key.Right);
         FocusedName(w).Should().Be("View");
@@ -822,7 +804,7 @@ public class HeadlessMenuTests
         edit.Open.Should().BeFalse();
         view.Reason.Should().Be(ChangeReason.TriggerFocus);
         view.Instant.Should().Be(PopupInstant.Group);
-        w.Key(Key.Down);                                                      // into it
+        w.Key(Key.Down);
         FocusedName(w).Should().Be("Zoom");
     });
 
@@ -844,12 +826,12 @@ public class HeadlessMenuTests
         var bar = new Menubar();
         Menu file = new() { Bar = bar }, edit = new() { Bar = bar }, view = new() { Bar = bar };
         using var w = BarWindow(bar, file, edit, view, out var a);
-        w.Click(a.File).Hover(a.View);                                        // the bar is in reach
+        w.Click(a.File).Hover(a.View);
         view.Open.Should().BeTrue();
         w.Press(a.View);
-        view.Open.Should().BeTrue();                                               // not as the button goes down
+        view.Open.Should().BeTrue();
         w.Release();
-        view.Open.Should().BeFalse();                                              // a hover-opened one too, at once
+        view.Open.Should().BeFalse();
         view.Reason.Should().Be(ChangeReason.TriggerPress);
         w.Click(a.View);
         view.Open.Should().BeTrue();
@@ -875,9 +857,6 @@ public class HeadlessMenuTests
     [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {
-
-        // ---------------------------------------------------------------- allocation
-
         [Theory]
         [InlineData("open")]
         [InlineData("arrows")]

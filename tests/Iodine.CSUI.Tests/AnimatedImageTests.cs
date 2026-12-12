@@ -26,24 +26,22 @@ public class AnimatedImageTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         a.FrameCount.Should().Be(3);
         a.Frame(0).Should().BeSameAs(image);
         Rgb(a.Frame(0), 0, 0).Should().Be((255, 0, 0));
-        // The second frame is the first with its square drawn over (disposal: leave in place).
         Rgb(a.Frame(1), 0, 0).Should().Be((255, 0, 0));
         Rgb(a.Frame(1), 1, 1).Should().Be((0, 0, 255));
         Rgb(a.Frame(2), 3, 3).Should().Be((0, 255, 0));
         Enumerable.Range(0, 3).Select(i => (int)a.Delay(i).TotalMilliseconds).Should().Equal([200, 50, 100]);
         a.Duration.Should().Be(TimeSpan.FromMilliseconds(350));
-        a.Iterations.Should().Be(4);   // looped 3 times: played 4
+        a.Iterations.Should().Be(4);
 
         a.FrameAt(TimeSpan.FromMilliseconds(199)).Should().Be(0);
         a.FrameAt(TimeSpan.FromMilliseconds(200)).Should().Be(1);
         a.FrameAt(TimeSpan.FromMilliseconds(250)).Should().Be(2);
         a.FrameAt(TimeSpan.FromMilliseconds(350)).Should().Be(0);
         a.FrameAt(TimeSpan.FromMilliseconds(3 * 350 + 220)).Should().Be(1);
-        a.FrameAt(TimeSpan.FromMilliseconds(4 * 350 + 10)).Should().Be(2);   // played out: stays on its last frame
+        a.FrameAt(TimeSpan.FromMilliseconds(4 * 350 + 10)).Should().Be(2);
 
-        ImageData.Decode(ThreeFrames(loops: 0)).Animation!.Iterations.Should().Be(0);       // loops for ever
-        ImageData.Decode(ThreeFrames(loops: null)).Animation!.Iterations.Should().Be(1);    // no loop block: once
-        // One image: a still.
+        ImageData.Decode(ThreeFrames(loops: 0)).Animation!.Iterations.Should().Be(0);
+        ImageData.Decode(ThreeFrames(loops: null)).Animation!.Iterations.Should().Be(1);
         var still = ImageData.Decode(Gif(4, 4, 0, new GifFrame(0, 0, 4, 4, Fill(16, Red), 10)));
         still.Animation.Should().BeNull();
         Rgb(still, 2, 2).Should().Be((255, 0, 0));
@@ -58,7 +56,7 @@ public class AnimatedImageTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         a.FrameAt(200, out next).Should().Be(1);
         next.Should().Be(250);
         a.FrameAt(260, out next).Should().Be(2);
-        next.Should().Be(long.MaxValue);   // the last frame of its only play
+        next.Should().Be(long.MaxValue);
         a.FrameAt(5000, out next).Should().Be(2);
         next.Should().Be(long.MaxValue);
         var forever = ImageData.Decode(ThreeFrames(loops: 0)).Animation!;
@@ -79,11 +77,11 @@ public class AnimatedImageTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         resident.AnimationCount.Should().Be(1);
         page.Layers.Should().Be(3);
         page.Uploads.Select(u => u.Layer).Should().Equal([0, 1, 2]);
-        resident.Animate(slot.Page, t0).Should().Be(t0 + 200 * ms);       // its clock starts now
+        resident.Animate(slot.Page, t0).Should().Be(t0 + 200 * ms);
         page.Layer.Should().Be(0);
         resident.Animate(slot.Page, t0 + 210 * ms).Should().Be(t0 + 250 * ms);
         page.Layer.Should().Be(1);
-        page.Uploads.Count.Should().Be(3);                                 // nothing more to upload
+        page.Uploads.Count.Should().Be(3);
         resident.Release(image);
         resident.AnimationCount.Should().Be(0);
         resident.Animate(slot.Page, t0).Should().Be(long.MaxValue);
@@ -95,14 +93,13 @@ public class AnimatedImageTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         page.Uploads.Should().ContainSingle();
         streamed.Animate(slot.Page, t0);
         int generation = page.Generation;
-        streamed.Animate(slot.Page, t0 + 100 * ms);                          // the same frame: nothing to do
+        streamed.Animate(slot.Page, t0 + 100 * ms);
         page.Generation.Should().Be(generation);
         streamed.Animate(slot.Page, t0 + 260 * ms);
-        page.Generation.Should().Be(generation + 1);                      // renderers upload it afresh
+        page.Generation.Should().Be(generation + 1);
         page.Uploads[0].Pixels.Should().BeSameAs(image.Animation!.Frame(2)._pixels);
         page.Layer.Should().Be(0);
 
-        // Too many frames to keep as layers: streamed, whatever the budget.
         var many = ImageData.Decode(Gif(2, 2, 0, Enumerable.Range(0, ImagePages.MaxLayers + 1)
             .Select(i => new GifFrame(0, 0, 2, 2, Fill(4, (byte)(i % 4)), 2)).ToArray()));
         var pages = new ImagePages();
@@ -126,14 +123,13 @@ public class AnimatedImageTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         d.UseManualTime(d.Now + Stopwatch.Frequency / 1000 * 199);
         w.IsDirty.Should().BeFalse();
         d.UseManualTime(d.Now + Stopwatch.Frequency / 1000 * 2);
-        w.IsDirty.Should().BeTrue();                     // the next frame is due
+        w.IsDirty.Should().BeTrue();
         w.Draw().Should().BeTrue();
         page.Layer.Should().Be(1);
-        w.Scene.Version.Should().Be(version);     // presented again, not painted again
+        w.Scene.Version.Should().Be(version);
         w.IsDirty.Should().BeFalse();
         w.Dispose();
 
-        // Out of the window: not in the scene, so never due.
         var hidden = new WindowHostTests.RecordingHost(text);
         var culled = SignalWindow.Mount(hidden, () => Div().SizeFull().Child(Image(gif).W(40).H(40).Absolute().Top(5000)));
         culled.Draw();
@@ -172,18 +168,16 @@ public class AnimatedImageTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             d.UseManualTime(d.Now + Stopwatch.Frequency / 1000 * 50);
             w.Draw();
             Near((0, 255, 0), Pixel(host, 5, 5));
-            d.UseManualTime(d.Now + Stopwatch.Frequency / 1000 * 100);   // round again
+            d.UseManualTime(d.Now + Stopwatch.Frequency / 1000 * 100);
             w.Draw();
             Near((255, 0, 0), Pixel(host, 20, 20));
         });
     }
 
-    // ---------------------------------------------------------------- helpers
-
     static (int, int, int) Pixel(HeadlessHost host, int x, int y)
     {
         var px = host.ReadPixels();
-        int i = (y * 40 + x) * 4;   // the hosts here are 40 px wide
+        int i = (y * 40 + x) * 4;
         return (px[i], px[i + 1], px[i + 2]);
     }
 

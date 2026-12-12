@@ -61,7 +61,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         using var app = Models.CreateTable(Model.Signals, new CpuHost(TextSystem.CreateDefault()));
         app.Create(1000);
         app.Draw();
-        long appListCopy = 32 + 24 + 1000 * IntPtr.Size;   // List object + backing array
+        long appListCopy = 32 + 24 + 1000 * IntPtr.Size;
         long bytes = Measure(_ => { app.SwapRows(); app.Draw(); }, (appListCopy + 128) * Frames);
         (bytes / Frames).Should().BeInRange(appListCopy, appListCopy + 128);
     }
@@ -77,8 +77,6 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         long appListCopy = 32 + 24 + 1000 * IntPtr.Size;
         using (var first = Models.CreateTable(Model.Signals, host)) { first.Create(1000); first.Draw(); first.SwapRows(); first.Remove(5); first.Draw(); }
 
-        // A first reorder happens once a window: one over its budget is measured again in another new window, up to
-        // twice, for the reason Allocation gives.
         long swap = long.MaxValue, remove = long.MaxValue;
         for (int window = 0; window < 3 && (swap > appListCopy + 128 || remove > appListCopy + 128); window++)
         {
@@ -136,7 +134,6 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 ,
             };
             int n = Allocation.WarmUp(i => { frame(i); update(); }, Warmup);
-            // Only the updates count, not the frames between them; over budget, measured again as Allocation does.
             long bytes = long.MaxValue;
             for (int pass = 0; pass < 3 && bytes > 0; pass++, n += Frames)
             {
@@ -153,7 +150,6 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             (bytes == 0).Should().BeTrue($"{scenario}: {bytes} bytes over {Frames} updates ({bytes / (double)Frames:0.#} B/update)");
             if (scenario is "scroll" or "swap")
             {
-                // The updates found something to send each time, so the zero is not for want of looking.
                 var kept = window.UpdateAccess(full: false);
                 kept.LastChange.Should().Be(kept.Pass);
             }
@@ -230,7 +226,6 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 }
             case "services focus ring":
                 {
-                    // Tab walks forty focusable buttons, each showing its focus ring (restyled in place), every frame.
                     var window = SignalWindow.Mount(host, () =>
                     {
                         var root = U().SizeFull().Flex().FlexWrap().Gap(4).P(8);
@@ -245,14 +240,12 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                     window.Draw();
                     return i =>
                     {
-                        window.Dispatch(new KeyDownEvent(Key.Tab, i % 7 == 6 ? Modifiers.Shift : Modifiers.None));   // now and then back a step
+                        window.Dispatch(new KeyDownEvent(Key.Tab, i % 7 == 6 ? Modifiers.Shift : Modifiers.None));
                         window.Draw();
                     };
                 }
             case "services transitions":
                 {
-                    // The pointer sweeping forty buttons whose background, border and text colours move on hover and
-                    // press (time moves 16 ms a frame): transitions start, turn back half way and settle, every frame.
                     var d = Dispatcher.Current;
                     d.UseManualTime(System.Diagnostics.Stopwatch.GetTimestamp());
                     var window = SignalWindow.Mount(host, () =>
@@ -281,7 +274,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                     return i =>
                     {
                         d.UseManualTime(d.Now + step);
-                        var p = spots[i * 7 % spots.Count];   // on a button every frame, a different one each time
+                        var p = spots[i * 7 % spots.Count];
                         window.Dispatch(new MouseMoveEvent(p));
                         if (i % 20 == 0)
                         {
@@ -312,7 +305,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                     window.Dispatch(new KeyDownEvent(Key.K, ModifierKeys.Primary));
                     window.Dispatch(new KeyDownEvent(Key.Down));
                     window.Dispatch(new KeyDownEvent(Key.Up));
-                    count.Should().Be(3);   // the binding in the List context, the sequence, then the expression
+                    count.Should().Be(3);
                     return i =>
                     {
                         if (i % 3 == 0)
@@ -322,7 +315,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
 
                         if (i % 4 == 0)
                         {
-                            mode.Value = i % 8 == 0 ? "visual" : "normal";   // a bound context value
+                            mode.Value = i % 8 == 0 ? "visual" : "normal";
                         }
 
                         window.Dispatch(new KeyDownEvent(Key.Down));
@@ -332,7 +325,6 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 }
             case "services activate":
                 {
-                    // A focused button pressed from the keyboard: Enter clicks it, Space presses it and clicks on release.
                     int clicks = 0;
                     Node button = default;
                     var window = SignalWindow.Mount(host, () => U().SizeFull().P(8).Child(
@@ -359,8 +351,6 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 }
             case "services provided theme":
                 {
-                    // A provided theme that follows a signal, over rows that bind tokens, a hovered row whose state style
-                    // reads the node's theme, a text field following it, and a virtual list binding a token.
                     var dark = new Signal<bool>(false);
                     IReadOnlyList<int> items = [1, 2, 3, 4, 5, 6, 7, 8];
                     Node first = default;
@@ -507,7 +497,6 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                     app = window;
                     window.Draw();
                     var at = new Point(100, 300);
-                    // Down far enough to have reused rows and met every height, then back.
                     for (int k = 0; k < 120; k++) { window.Dispatch(new ScrollWheelEvent(at, new Point(0, -7), Precise: true)); window.Draw(); }
                     for (int k = 0; k < 120; k++) { window.Dispatch(new ScrollWheelEvent(at, new Point(0, 7), Precise: true)); window.Draw(); }
                     (list.Rendered.First == 0).Should().BeTrue();
@@ -519,8 +508,6 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 }
             case "layout virtual sideways":
                 {
-                    // A horizontal list whose items keep a per-item value (every fifth open, wider) as items are
-                    // reused, scrolled far enough to reuse every item and meet every width, then back and forth.
                     var labels = new string[100_000];
                     for (int i = 0; i < labels.Length; i++)
                     {
@@ -586,8 +573,6 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 }
             case "layout grid areas":
                 {
-                    // A page of named areas whose main area holds cards sharing their rows with it (subgrids),
-                    // and a list of label and value rows sharing its columns, relaid out at a new width.
                     var width = Iodine.CSUI.UI.Animated(600f);
                     var window = SignalWindow.Mount(host, () =>
                     {
@@ -668,8 +653,6 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         {
             case "draw subpixel text":
                 {
-                    // Subpixel text (three coverages a texel, three passes on the GPU) repainted as its colour alternates,
-                    // and turned a little each frame by a live transform (grey there).
                     var colour = new Signal<Rgba>(new Rgba(0, 0, 0, 1));
                     var turn = new Signal<Transform>(Transform.Identity);
                     var window = SignalWindow.Mount(host, () => Iodine.CSUI.UI.Div().SizeFull().Bg(Rgba.White).Children(
@@ -686,8 +669,6 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 }
             case "draw colour glyphs":
                 {
-                    // COLRv1 and COLRv0 glyphs (gradients, composites, glyphs in the text colour) whose text colour
-                    // alternates between two colours and two alphas: each frame repaints from cached tiles.
                     var family = host.Text.Fonts.AddFile(TestColorFont.Path, "Iodine Test Color");
                     Rgba[] colours = [new Rgba(0, 0, 0, 1), new Rgba(1, 1, 1, 0.5f), new Rgba(1, 1, 1, 1), new Rgba(0, 0, 0, 0.5f)];
                     var colour = new Signal<Rgba>(colours[0]);
@@ -719,7 +700,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                     Thread.Sleep(2);
                     window.Draw();
                     opacity[0].Peek().Should().NotBe(1f);
-                    window.Scene.Version.Should().Be(version);   // faded in place, never repainted
+                    window.Scene.Version.Should().Be(version);
                     return i =>
                     {
                         if (i % 20 == 0)
@@ -784,7 +765,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                         return Iodine.CSUI.UI.Div().SizeFull().Child(list);
                     });
                     app = window;
-                    window.ScrollbarLinger = TimeSpan.Zero;   // fading from the first frame after a scroll
+                    window.ScrollbarLinger = TimeSpan.Zero;
                     window.Draw();
                     var at = new Point(100, 300);
                     window.Dispatch(new ScrollWheelEvent(at, new Point(0, -30), Precise: true));
@@ -792,7 +773,6 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                     list.ScrollOffset.Y.Should().Be(30);
                     return name switch
                     {
-                        // Every tenth frame a precise scroll (a repaint); between, the thumb fades (restyles).
                         "draw scrollbars" => i =>
                         {
                             if (i % 10 == 0)
@@ -803,7 +783,6 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                             window.Draw();
                         }
                         ,
-                        // Every tenth frame a wheel notch, eased over the frames between.
                         "draw glide" => i =>
                         {
                             if (i % 10 == 0)
@@ -814,7 +793,6 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                             window.Draw();
                         }
                         ,
-                        // Every thirty frames a press, a quick drag and a release; it coasts between.
                         _ => i =>
                         {
                             int k = i % 30;
@@ -840,8 +818,6 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             case "draw gif kept":
             case "draw gif streamed":
                 {
-                    // Twenty GIFs playing (time moves 40 ms a frame, so most frames show some of them a new frame):
-                    // a layer chosen or a frame uploaded, the scene presented again without a repaint.
                     if (name == "draw gif streamed")
                     {
                         host.Text.Images.ResidentAnimationBytes = 0;
@@ -932,7 +908,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                     });
                     app = window;
                     window.Draw();
-                    window.Scene.SpriteCount.Should().Be(300);   // the diamond, the ring and the text in each
+                    window.Scene.SpriteCount.Should().Be(300);
                     return i => { root.InvalidatePaint(); window.Draw(); };
                 }
         }
@@ -942,12 +918,10 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     {
         if (name.StartsWith("field"))
         {
-            // The form's note field reports edits as spans to a counter, so typing there makes no string.
             var form = new Iodine.CSUI.Apps.Signals.SignalsFormApp(host);
             app = form;
             var note = form.NoteField;
             note.Focus();
-            // Long enough to scroll: every caret move also re-scrolls the line.
             foreach (var r in "Analytical engine notes, the long version that runs well past the edge".EnumerateRunes())
             {
                 form.Dispatch(new TextInputEvent(r));
@@ -955,12 +929,11 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
 
             form.Draw();
             note.IsFocused.Should().BeTrue();
-            form.NoteLength.Should().Be(70);   // the keys reached the field, so a zero below means something
+            form.NoteLength.Should().Be(70);
             var at = note.WindowPosition;
             float y = at.Y + 12;
             return name switch
             {
-                // A character typed, then erased: the line's arena run is rewritten in place.
                 "field type" => i =>
                 {
                     InputEvent e = i % 2 == 0 ? new TextInputEvent(new System.Text.Rune('x')) : new KeyDownEvent(Key.Backspace);
@@ -968,7 +941,6 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                     form.Draw();
                 }
                 ,
-                // Back a word, forward a word, select a character, collapse: back where it started.
                 "field caret" => i =>
                 {
                     form.Dispatch((i % 4) switch
@@ -989,7 +961,6 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                     form.Draw();
                 }
                 ,
-                // The caret blinks every frame or so: its quad is restyled, nothing redrawn.
                 "field blink" => SetBlink(form, TimeSpan.FromMilliseconds(1), i => form.Draw()),
                 _ => throw new ArgumentException(name),
             };
@@ -997,7 +968,6 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
 
         if (name.StartsWith("area"))
         {
-            // The form's text area: several paragraphs, wrapped, scrolled, reporting edits as spans.
             var form = new Iodine.CSUI.Apps.Signals.SignalsFormApp(host);
             app = form;
             var area = form.BioField;
@@ -1012,8 +982,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             }
 
             form.Draw();
-            form.BioLength.Should().Be(bio.Length);   // the keys reached the area
-            // Into the middle of the second paragraph.
+            form.BioLength.Should().Be(bio.Length);
             for (int k = 0; k < 3; k++)
             {
                 form.Dispatch(new KeyDownEvent(Key.Up));
@@ -1024,7 +993,6 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             string[] composing = ["k", "か", "かn", "かな"];
             return name switch
             {
-                // A character typed then erased mid-paragraph: one paragraph reshaped, the undo step kept and dropped.
                 "area type" => i =>
                 {
                     form.Dispatch(i % 2 == 0 ? new TextInputEvent(new System.Text.Rune('x')) : new KeyDownEvent(Key.Backspace));
@@ -1036,7 +1004,6 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                     form.Dispatch(new KeyDownEvent(Key.Z, i % 2 == 0 ? ModifierKeys.Primary : ModifierKeys.Primary | Modifiers.Shift));
                     form.Draw();
                 }),
-                // An input method composes two characters, commits them, and they are erased.
                 "area compose" => i =>
                 {
                     int step = i % 8;
@@ -1076,7 +1043,6 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
 
         if (name.StartsWith("rich"))
         {
-            // A rich text area: paragraphs with bold, italic, a heading size and a colour, the caret mid-paragraph.
             const string doc = "Notes on the engine\nThe Analytical Engine weaves algebraic patterns just as the Jacquard loom weaves flowers and leaves.\n"
                 + "It might act upon other things besides number, were objects found whose mutual relations could be expressed.\n"
                 + "مرحبا 你好 😀 and a tail of words long enough to wrap onto several lines in a narrow area.";
@@ -1094,7 +1060,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             window.Draw();
             area.Select(52, 62);
             area.Formatting.Toggle(FormatFlags.Bold);
-            area.Formatting.At(55).Has(FormatFlags.Bold).Should().BeTrue();   // the commands reach the text, so a zero below means something
+            area.Formatting.At(55).Has(FormatFlags.Bold).Should().BeTrue();
             area.Formatting.Toggle(FormatFlags.Bold);
             area.Formatting.At(55).Has(FormatFlags.Bold).Should().BeFalse();
             area.Formatting.At(3).Size.Should().Be(24);
@@ -1104,7 +1070,6 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             var blue = new Rgba(0.1f, 0.1f, 0.9f, 1);
             return name switch
             {
-                // A character typed then erased mid-paragraph: its formats spliced, one paragraph reshaped.
                 "rich type" => i =>
                 {
                     window.Dispatch(i % 2 == 0 ? new TextInputEvent(new System.Text.Rune('x')) : new KeyDownEvent(Key.Backspace));
@@ -1116,14 +1081,12 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                     window.Dispatch(new KeyDownEvent(Key.Z, i % 2 == 0 ? ModifierKeys.Primary : ModifierKeys.Primary | Modifiers.Shift));
                     window.Draw();
                 }),
-                // Bold on a selected word and off again: a format step each, the paragraph reshaped.
                 "rich format" => FullHistory(i =>
                 {
                     area.Select(52, 62);
                     window.Dispatch(new KeyDownEvent(Key.B, ModifierKeys.Primary));
                     window.Draw();
                 }),
-                // A colour on the selection: painted again, not shaped.
                 "rich colour" => FullHistory(i =>
                 {
                     area.Select(52, 62);
@@ -1146,13 +1109,12 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             float wide = text.Layout.Height;
             box.StyleRef.Width = 180;
             window.Draw();
-            (text.Layout.Height > wide).Should().BeTrue();   // narrower, more lines: the rewrap below is real
+            (text.Layout.Height > wide).Should().BeTrue();
             box.StyleRef.Width = 260;
             window.Draw();
             var at = text.WindowPosition;
             return name switch
             {
-                // The box narrows and widens: the paragraph breaks into a different number of lines each time.
                 "text rewrap" => i => { box.StyleRef.Width = i % 2 == 0 ? 180 : 260; window.Draw(); }
                 ,
                 "text select" => i =>
@@ -1169,7 +1131,6 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
 
         if (name.StartsWith("animate") || name is "timer text" or "frame callback")
         {
-            // A hundred rows: tweened backgrounds, sprung widths, a counter a timer moves, or one a frame callback does.
             const int Rows = 100;
             var colors = new Animated<Rgba>[Rows];
             var widths = new Animated<float>[Rows];
@@ -1197,7 +1158,6 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             var dispatcher = Dispatcher.Current;
             var timer = name == "timer text" ? dispatcher.Every(TimeSpan.FromTicks(1), () => count.Value++) : default;
             Rgba a = Rgba.Hex(0x223344), b = Rgba.Hex(0x4C8DFF);
-            // The motion below is real: a value moves between two frames, and the timer and callback run.
             colors[0].AnimateTo(b, TimeSpan.FromSeconds(10));
             widths[0].SpringTo(300);
             window.Draw();
@@ -1217,7 +1177,6 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
 
             return name switch
             {
-                // Every 20 frames all hundred head the other way, mid-motion as often as not.
                 "animate colors" => i =>
                 {
                     if (i % 20 == 0)
@@ -1293,7 +1252,6 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         table.Create(1000);
         table.Draw();
         app = table;
-        // Two labels per row to switch between, made up front: a short one and one that needs a bigger run.
         var labels = Enumerable.Range(0, 10).Select(i => (Short: $"row {i}", Long: $"row {i} with a much longer label than before")).ToArray();
         var signals = (table as Iodine.CSUI.Apps.Signals.SignalsTableApp)!;
         static float Y(int i) => AppTheme.RowCenterY(3 + i % 10);
@@ -1313,10 +1271,8 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             ,
             "scroll" => i => { table.Dispatch(new ScrollWheelEvent(new Point(500, 400), new Point(0, i % 2 == 0 ? -56 : 56), Precise: true)); table.Draw(); }
             ,
-            // The counter text is written by a TextBuilder: formatting, comparing, reshaping, relayout.
             "counter" => _ => { table.IncrementCounter(); table.Draw(); }
             ,
-            // Ten labels change length back and forth: their arena runs are freed and taken again.
             "relabel" => i =>
             {
                 using (Reactive.BatchScope())

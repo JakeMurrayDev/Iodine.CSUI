@@ -81,7 +81,6 @@ public class VirtualListTests
         var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(
             list = Make(items, rows)));
         w.Draw();
-        // 400 px of 20 px rows: 20 in view plus the one cut at the bottom edge, and 4 more below.
         list.Rendered.Should().Be((0, 25));
         list.RowCount.Should().Be(25);
         ContentOf(list).Should().Be(new Size(400, 2_000_000));
@@ -99,18 +98,15 @@ public class VirtualListTests
         w.Draw();
         var keep = rows.Showing(10);
 
-        // Within the rows made, nothing changes but the offset.
         Scroll(w, 60);
         list.Rendered.Should().Be((0, 25));
 
-        // Past them, rows leaving the top come back at the bottom with other items.
-        Scroll(w, 100);   // 160 px: rows 8 to 28 show
+        Scroll(w, 100);
         list.Rendered.Should().Be((4, 33));
-        rows.Made.Count.Should().Be(29);   // four more made for the taller range; the rest reused
+        rows.Made.Count.Should().Be(29);
         rows.Showing(10).Should().Be(keep);
         TextOf(rows.Showing(30)).Should().Be("Item 30");
 
-        // A long way down: no new rows at all, and the one at the top of the view is where it should be.
         Scroll(w, 1_000_000 - 160);
         rows.Made.Count.Should().Be(29);
         var top = rows.Showing(50_000);
@@ -128,7 +124,7 @@ public class VirtualListTests
             list = UI.VirtualList<string>(() => items, 20, r => Div().H(20).OnClick(_ => clicked = r.IndexSignal.Peek()).Child(Text(() => r.Item))).W(400).H(400)));
         w.Draw();
         Scroll(w, 2000);
-        var p = new Point(50, list.Node.WindowPosition.Y + 45);   // the third row in view
+        var p = new Point(50, list.Node.WindowPosition.Y + 45);
         w.Dispatch(new MouseDownEvent(p, MouseButton.Left));
         w.Dispatch(new MouseUpEvent(p, MouseButton.Left));
         clicked.Should().Be(102);
@@ -140,15 +136,12 @@ public class VirtualListTests
         var items = Labels(10_000);
         var rows = new Rows();
         VirtualList<string> list = null!;
-        // Assumed 20 px; every row is really 30.
         var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(
             list = UI.VirtualList<string>(() => items, 20, r => rows.Build(r, 30)).W(400).H(400)));
         w.Draw();
-        list.OffsetOf(1).Should().Be(30);                                      // measured
-        ContentOf(list).Height.Should().BeApproximately(25 * 30 + (10_000 - 25) * 20, MathF.Pow(10, -0));  // the 25 rows made are 30 px, the rest still assumed 20
+        list.OffsetOf(1).Should().Be(30);
+        ContentOf(list).Height.Should().BeApproximately(25 * 30 + (10_000 - 25) * 20, MathF.Pow(10, -0));
 
-        // At 2,000 px the view starts 10 px into item 87 (750 px for the first 25, then 20 each). Its rows are
-        // made, and 83 to 86, above it, turn out 10 px taller: the view moves down 40 px to stay 10 px into 87.
         Scroll(w, 2000);
         var top = rows.Showing(87);
         top.IsAlive.Should().BeTrue();
@@ -175,7 +168,6 @@ public class VirtualListTests
         for (int k = 0; k < 4; k++)
         {
             Scroll(w, 517);
-            // Each row in view sits where the heights before it put it.
             foreach (var (node, row) in heights)
             {
                 int i = row.IndexSignal.Peek();
@@ -206,7 +198,7 @@ public class VirtualListTests
         w.Draw();
         var row = rows.Showing(80_000);
         row.WindowPosition.Y.Should().BeApproximately(list.Node.WindowPosition.Y + 190, MathF.Pow(10, -3));
-        list.ScrollToIndex(80_005);   // nearest: already in view, so nothing moves
+        list.ScrollToIndex(80_005);
         w.Draw();
         rows.Showing(80_000).WindowPosition.Y.Should().BeApproximately(list.Node.WindowPosition.Y + 190, MathF.Pow(10, -3));
     });
@@ -244,7 +236,7 @@ public class VirtualListTests
         items.Value = Labels(30);
         w.Draw();
         list.Count.Should().Be(30);
-        list.Node.ScrollOffset.Y.Should().BeApproximately(200, MathF.Pow(10, -3));   // the end of 600 px of rows in a 400 px view
+        list.Node.ScrollOffset.Y.Should().BeApproximately(200, MathF.Pow(10, -3));
         TextOf(rows.Showing(29)).Should().Be("Item 29");
         items.Value = [];
         w.Draw();
@@ -277,7 +269,7 @@ public class VirtualListTests
         var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(
             UI.VirtualList<string>(() => items, 20, r =>
             {
-                seen.Add(r.Item);   // bindings made here run at once and must not see an empty row
+                seen.Add(r.Item);
                 return Div().H(20).Child(Text(() => r.Item.ToUpperInvariant()));
             }).W(400).H(400)));
         w.Draw();
@@ -293,18 +285,16 @@ public class VirtualListTests
             UI.VirtualList(items, 20, r => Div().H(20).Child(Text(() => r.Item))).W(400).H(400)));
         w.Draw();
         Scroll(w, 3000);
-        items.Value = Labels(3);   // most rows go spare
+        items.Value = Labels(3);
         w.Draw();
         w.Dispose();
         UI.LiveCounts.Should().Be(before);
         UiStore.Current.VirtualLists.Should().BeEmpty();
     });
 
-    // ---------------------------------------------------------------- sideways
-
     static void ScrollSideways(SignalWindow w, float dx)
     {
-        w.Dispatch(new ScrollWheelEvent(new Point(100, 30), new Point(-dx, 0), Precise: true));   // inside the 60 px list
+        w.Dispatch(new ScrollWheelEvent(new Point(100, 30), new Point(-dx, 0), Precise: true));
         w.Draw();
     }
 
@@ -323,15 +313,14 @@ public class VirtualListTests
             }, orientation: Orientation.Horizontal).W(400).H(60)));
         w.Draw();
         list.Orientation.Should().Be(Orientation.Horizontal);
-        // 400 px of 50 px items: 8 in view, the one cut at the right edge, and 4 more.
         list.Rendered.Should().Be((0, 13));
         ContentOf(list).Should().Be(new Size(500_000, 60));
         Node Showing(int i) => made.First(m => m.Row.IndexSignal.Peek() == i && InTree(m.Node)).Node;
         Showing(2).WindowPosition.X.Should().BeApproximately(list.Node.WindowPosition.X + 100, MathF.Pow(10, -3));
-        UiStore.Current.Tree.Box(Showing(2).Id).Height.Should().Be(60);   // stretched across
+        UiStore.Current.Tree.Box(Showing(2).Id).Height.Should().Be(60);
 
         ScrollSideways(w, 250_000);
-        made.Count.Should().Be(17);   // 9 in view and 4 either side: rows reused, 4 more made
+        made.Count.Should().Be(17);
         Showing(5000).WindowPosition.X.Should().BeApproximately(list.Node.WindowPosition.X, MathF.Pow(10, -3));
         TextOf(Showing(5000)).Should().Be("Item 5000");
 
@@ -356,7 +345,6 @@ public class VirtualListTests
                 return n;
             }, orientation: Orientation.Horizontal).W(400).H(60)));
         w.Draw();
-        // Widths 40, 60, 80, 40, ... laid side by side with no gaps.
         float x = list.Node.WindowPosition.X;
         foreach (var (row, n) in nodes.OrderBy(p => p.Key.IndexSignal.Peek()).Where(p => InTree(p.Value)).Take(6))
         {
@@ -365,8 +353,6 @@ public class VirtualListTests
         }
         list.OffsetOf(3).Should().BeApproximately(180, MathF.Pow(10, -3));
     });
-
-    // ---------------------------------------------------------------- state that follows items
 
     [Fact]
     public void Row_state_follows_its_item_as_rows_are_reused() => Run(_ =>
@@ -391,17 +377,15 @@ public class VirtualListTests
         w.Draw();
         UiStore.Current.Tree.Box(rows.First(x => x.Row.IndexSignal.Peek() == 3).Node.Id).Height.Should().Be(40);
 
-        // Far away, every row shows another item, closed; item 3's value is kept.
         Scroll(w, 10_000);
         InView().Should().AllSatisfy(static x => x.Should().BeFalse());
         open["Item 3"].Should().BeTrue();
         var visible = rows.First(x => InTree(x.Node));
         string visibleItem = visible.Row.ItemSignal.Peek();
-        open[visibleItem] = true;   // shown now: its row's signal changes
+        open[visibleItem] = true;
         visible.Open.Peek().Should().BeTrue();
-        open["Item 9"] = true;      // not shown: kept for when it is
+        open["Item 9"] = true;
 
-        // Back at the top, item 3 is open again, whichever row shows it, and so is item 9.
         list.ScrollToIndex(0, ScrollAlign.Start);
         w.Draw();
         StateOf(3).Peek().Should().BeTrue();
@@ -409,12 +393,11 @@ public class VirtualListTests
         StateOf(4).Peek().Should().BeFalse();
         open[visibleItem].Should().BeTrue();
 
-        // Items moved: the state goes with the item, not the place.
         var reordered = Labels(1000).ToList();
         reordered.RemoveAt(0);
         items.Value = reordered;
         w.Draw();
-        StateOf(2).Peek().Should().BeTrue();   // "Item 3" is at index 2 now
+        StateOf(2).Peek().Should().BeTrue();
         StateOf(3).Peek().Should().BeFalse();
         StateOf(8).Peek().Should().BeTrue();
 
@@ -443,14 +426,12 @@ public class VirtualListTests
         w.Draw();
         second.Value = 5;
         w.Dispose();
-        count["Item 1"].Should().Be(5);   // saved as the row was freed
+        count["Item 1"].Should().Be(5);
         count["Item 2"].Should().Be(0);
     });
     [Fact]
     public void A_row_given_another_item_paints_with_its_state_styles_in_the_same_frame() => Run(_ =>
     {
-        // A row with a hover style keeps its bound colour in its base style, resolved once per frame. Rows are
-        // given their items during the frame, so the window resolves again after: no frame shows the old colour.
         var items = Labels(1000);
         var red = Rgba.Hex(0xFF0000);
         var rows = new List<(VirtualRow<string> Row, Node Node)>();
@@ -462,7 +443,7 @@ public class VirtualListTests
                 return n;
             }).W(400).H(400)));
         w.Draw();
-        Scroll(w, 900);   // one draw: Item 50 is now in view, on a row that showed another item
+        Scroll(w, 900);
         var (_, node) = rows.Single(x => x.Row.ItemSignal.Peek() == "Item 50");
         var ui = UiStore.Current.Ui[node.Id];
         (ui.Quad >= 0).Should().BeTrue();

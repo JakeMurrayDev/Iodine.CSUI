@@ -12,7 +12,6 @@ public class PlatformInputTests
     {
         SdlInput.MapScancode(SDL_Scancode.SDL_SCANCODE_A).Should().Be(Key.A);
         SdlInput.MapScancode(SDL_Scancode.SDL_SCANCODE_Z).Should().Be(Key.Z);
-        // SDL numbers the digit row 1..9 then 0, as the keys sit.
         SdlInput.MapScancode(SDL_Scancode.SDL_SCANCODE_1).Should().Be(Key.D1);
         SdlInput.MapScancode(SDL_Scancode.SDL_SCANCODE_9).Should().Be(Key.D9);
         SdlInput.MapScancode(SDL_Scancode.SDL_SCANCODE_0).Should().Be(Key.D0);
@@ -50,10 +49,8 @@ public class PlatformInputTests
     [Fact]
     public void Typed_text_arrives_whole_character_by_character()
     {
-        // A character outside the BMP is one event, not two halves or a truncated one.
         Decode("😀").Should().Be("😀|");
         Decode("é中a").Should().Be("é|中|a|");
-        // Control characters are keys, not text; malformed bytes are dropped.
         Decode([(byte)'a', 0x0D, 0xFF, (byte)'b']).Should().Be("a|b|");
     }
 
@@ -63,7 +60,7 @@ public class PlatformInputTests
         const string s = "a😀b";
         SdlInput.Utf16Offset(s, 0).Should().Be(0);
         SdlInput.Utf16Offset(s, 1).Should().Be(1);
-        SdlInput.Utf16Offset(s, 2).Should().Be(3);   // past the surrogate pair
+        SdlInput.Utf16Offset(s, 2).Should().Be(3);
         SdlInput.Utf16Offset(s, 3).Should().Be(4);
         SdlInput.Utf16Offset(s, int.MaxValue).Should().Be(4);
     }

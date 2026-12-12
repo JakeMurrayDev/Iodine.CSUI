@@ -34,23 +34,21 @@ public class TextInputTests
 
     static SignalWindow Mount(Func<Node> editor, out Node node) => Mount(Host, editor, out node);
 
-    // ---------------------------------------------------------------- undo
-
     [Fact]
     public void A_run_of_typing_undoes_as_one_step_and_redoes_with_its_corrections()
     {
         var value = Signal("");
         var w = Mount(() => TextField(value), out var field);
         Type(w, "helo");
-        Press(w, Key.Backspace);          // erasing what was just typed stays in the step
+        Press(w, Key.Backspace);
         Type(w, "lo world");
         value.Value.Should().Be("hello world");
         Undo(w);
-        value.Value.Should().Be("");    // the binding hears undo like any edit
+        value.Value.Should().Be("");
         Redo(w);
         value.Value.Should().Be("hello world");
         field.Selection.Should().Be((11, 11));
-        Press(w, Key.Z, Primary | Modifiers.Shift).Should().BeTrue();   // nothing more to redo: still taken
+        Press(w, Key.Z, Primary | Modifiers.Shift).Should().BeTrue();
         field.Text.Should().Be("hello world");
         w.Dispose();
     }
@@ -71,7 +69,6 @@ public class TextInputTests
         Redo(w);
         Redo(w);
         field.Text.Should().Be("axb");
-        // A new edit after undoing drops what could have been redone.
         Undo(w);
         Type(w, "z");
         Redo(w);
@@ -114,7 +111,6 @@ public class TextInputTests
         field.Text.Should().Be("world");
         Undo(w);
         field.Text.Should().Be("hello world");
-        // Cut and paste are steps of their own.
         field.Select(0, 5);
         Press(w, Key.X, Primary);
         Press(w, Key.End);
@@ -153,13 +149,10 @@ public class TextInputTests
         var e = h.Undo();
         e.Start.Should().Be(UndoHistory.MaxSteps + 49);
         h.InsertedOf(e).ToString().Should().Be("x");
-        // One edit larger than the cap is still kept, alone.
         h.Record(0, default, new string('y', UndoHistory.MaxChars + 10), 0, 0, EditKind.Other);
         h.Steps.Should().Be(1);
         h.InsertedOf(h.Undo()).Length.Should().Be(UndoHistory.MaxChars + 10);
     }
-
-    // ---------------------------------------------------------------- input method
 
     [Fact]
     public void Composing_shows_in_place_but_is_not_the_text_until_the_input_method_commits()
@@ -169,17 +162,15 @@ public class TextInputTests
         var w = Mount(() => TextField(value).OnKeyDown(k => { heard.Add(k.Key.ToString()); return false; }), out var field);
         Press(w, Key.Left);
         w.Dispatch(new CompositionEvent("かn", 2, 0)).Should().BeTrue();
-        LineText(field).Should().Be("aかnb");    // shown in place
-        field.Text.Should().Be("ab");            // but not the text
+        LineText(field).Should().Be("aかnb");
+        field.Text.Should().Be("ab");
         value.Value.Should().Be("ab");
-        field.Selection.Should().Be((3, 3));     // the caret where the input method has it
-        // Its keys are its own while it composes.
+        field.Selection.Should().Be((3, 3));
         Press(w, Key.Backspace).Should().BeTrue();
         Press(w, Key.Enter).Should().BeTrue();
         heard.Should().BeEmpty();
         w.Dispatch(new CompositionEvent("かな", 0, 2)).Should().BeTrue();
         LineText(field).Should().Be("aかなb");
-        // The result arrives as typed text, which replaces the text in progress.
         Type(w, "仮名");
         field.Text.Should().Be("a仮名b");
         value.Value.Should().Be("a仮名b");
@@ -221,14 +212,11 @@ public class TextInputTests
         int before = w.Scene.QuadCount;
         w.Dispatch(new CompositionEvent("かな", 0, 1));
         w.Draw();
-        // The whole of it underlined thinly, the clause being converted thickly, and the caret.
         w.Scene.QuadCount.Should().Be(before + 2);
         w.Dispose();
     }
 
     static string LineText(Node editor) => editor.ChildNodes.First().Text;
-
-    // ---------------------------------------------------------------- text area
 
     [Fact]
     public void A_text_area_starts_new_lines_and_wraps_at_its_width()
@@ -244,7 +232,6 @@ public class TextInputTests
         float lineHeight = TextStyle.Default.LineBoxHeight;
         (line.Layout.Height >= 3 * lineHeight).Should().BeTrue($"{line.Layout.Height}");
         (line.Layout.Width <= 200).Should().BeTrue();
-        // Pasted line breaks become line feeds; tabs stay.
         UiStore.Current.Insert(area.Id, "\r\na\rb\tc");
         value.Value.Should().EndWith("\na\nb\tc");
         w.Dispose();
@@ -256,17 +243,17 @@ public class TextInputTests
         var w = Mount(() => TextArea("abcdef\nab\nabcdef").W(300), out var area);
         area.Select(5, 5);
         Press(w, Key.Down);
-        area.Selection.Should().Be((9, 9));       // the short line's end, before its break
+        area.Selection.Should().Be((9, 9));
         Press(w, Key.Down);
-        area.Selection.Should().Be((15, 15));     // back in the fifth column
+        area.Selection.Should().Be((15, 15));
         Press(w, Key.Up, Modifiers.Shift);
         area.Selection.Should().Be((15, 9));
         Press(w, Key.Up);
         area.Selection.Should().Be((5, 5));
         Press(w, Key.Up);
-        area.Selection.Should().Be((0, 0));       // above the first line: the start
+        area.Selection.Should().Be((0, 0));
         Press(w, Key.Down, ModifierKeys.Word);
-        area.Selection.Should().Be((6, 6));       // the paragraph's end
+        area.Selection.Should().Be((6, 6));
         Press(w, Key.End, Primary);
         area.Selection.Should().Be((16, 16));
         w.Dispose();
@@ -281,11 +268,11 @@ public class TextInputTests
         Press(w, Key.End);
         int end = area.Selection.Caret;
         (end > 0 && end < area.Text.Length).Should().BeTrue($"{end}");
-        area.Text[end - 1].Should().Be(' ');       // after the space the line hangs past its edge
-        Press(w, Key.Home);                           // the caret showed on the first line, so its start
+        area.Text[end - 1].Should().Be(' ');
+        Press(w, Key.Home);
         area.Selection.Caret.Should().Be(0);
         Press(w, Key.Down);
-        Press(w, Key.Home);                           // the second line's start is the first's end
+        Press(w, Key.Home);
         area.Selection.Caret.Should().Be(end);
         Press(w, Key.End, Modifiers.Shift);
         (area.Selection.Caret > end).Should().BeTrue();
@@ -300,7 +287,7 @@ public class TextInputTests
         var line = area.ChildNodes.First();
         line.Layout.Height.Should().BeApproximately(2 * TextStyle.Default.LineBoxHeight, MathF.Pow(10, -1));
         Press(w, Key.Up);
-        area.Selection.Should().Be((0, 0));      // from the empty line, the column is 0
+        area.Selection.Should().Be((0, 0));
         Press(w, Key.Down);
         area.Selection.Should().Be((3, 3));
         w.Dispose();
@@ -314,9 +301,9 @@ public class TextInputTests
         float lineHeight = TextStyle.Default.LineBoxHeight;
         w.Dispatch(new MouseDownEvent(new Point(at.X + 200, at.Y + lineHeight * 1.5f), MouseButton.Left));
         w.Dispatch(new MouseUpEvent(new Point(at.X + 200, at.Y + lineHeight * 1.5f), MouseButton.Left));
-        area.Selection.Should().Be((12, 12));       // the end of "second"
+        area.Selection.Should().Be((12, 12));
         w.Dispatch(new MouseDownEvent(new Point(at.X + 2, at.Y + lineHeight * 2.5f), MouseButton.Left, ClickCount: 3));
-        area.Selection.Should().Be((13, 18));       // a triple click: the paragraph
+        area.Selection.Should().Be((13, 18));
         w.Dispose();
     }
 
@@ -327,26 +314,23 @@ public class TextInputTests
         var w = Mount(() => TextArea(text, rows: 4).W(300), out var area);
         ref var ed = ref UiStore.Current.EditorRef(area.Id);
         float lineHeight = TextStyle.Default.LineBoxHeight;
-        (ed.ScrollY > 20 * lineHeight).Should().BeTrue($"{ed.ScrollY}");   // the caret starts at the end, in view
+        (ed.ScrollY > 20 * lineHeight).Should().BeTrue($"{ed.ScrollY}");
         var inside = new Point(area.WindowPosition.X + 20, area.WindowPosition.Y + 20);
         w.Dispatch(new ScrollWheelEvent(inside, new Point(0, 10 * lineHeight))).Should().BeTrue();
         w.Draw();
         ed = ref UiStore.Current.EditorRef(area.Id);
         float scrolled = ed.ScrollY;
         (scrolled < 20 * lineHeight).Should().BeTrue($"{scrolled}");
-        w.Draw();                                                       // a repaint leaves it where the wheel put it
+        w.Draw();
         UiStore.Current.EditorRef(area.Id).ScrollY.Should().Be(scrolled);
         Type(w, "!");
         w.Draw();
         (UiStore.Current.EditorRef(area.Id).ScrollY > 20 * lineHeight).Should().BeTrue();
-        // At the top the wheel goes on to what holds the area.
         w.Dispatch(new ScrollWheelEvent(inside, new Point(0, 1000 * lineHeight))).Should().BeTrue();
         w.Draw();
         w.Dispatch(new ScrollWheelEvent(inside, new Point(0, lineHeight))).Should().BeFalse();
         w.Dispose();
     }
-
-    // ---------------------------------------------------------------- caret
 
     [Fact]
     public void The_caret_blinks_by_restyling_one_quad_and_shows_again_after_a_key()
@@ -362,12 +346,12 @@ public class TextInputTests
             int version = w.Scene.Version;
             var caret = FindCaret(w.Scene);
             (w.Scene.Quad(caret).Background.A > 0).Should().BeTrue();
-            (d.NextDue <= d.Now + Dispatcher.Ticks(TimeSpan.FromMilliseconds(40))).Should().BeTrue();   // a timer wakes the loop for it
+            (d.NextDue <= d.Now + Dispatcher.Ticks(TimeSpan.FromMilliseconds(40))).Should().BeTrue();
             w.IsDirty.Should().BeFalse();
             d.AdvanceTime(TimeSpan.FromMilliseconds(45));
             w.IsDirty.Should().BeTrue();
             w.Draw();
-            w.Scene.Version.Should().Be(version);       // no repaint: the caret's quad was restyled
+            w.Scene.Version.Should().Be(version);
             w.Scene.Quad(caret).Background.A.Should().Be(0);
             d.AdvanceTime(TimeSpan.FromMilliseconds(40));
             w.Draw();
@@ -376,8 +360,7 @@ public class TextInputTests
             w.Draw();
             Press(w, Key.Right);
             w.Draw();
-            (w.Scene.Quad(FindCaret(w.Scene)).Background.A > 0).Should().BeTrue();   // a key shows it again
-            // Zero keeps it solid.
+            (w.Scene.Quad(FindCaret(w.Scene)).Background.A > 0).Should().BeTrue();
             w.CaretBlinkInterval = TimeSpan.Zero;
             d.AdvanceTime(TimeSpan.FromMilliseconds(60));
             w.IsDirty.Should().BeFalse();
@@ -396,7 +379,7 @@ public class TextInputTests
         var before = w.Scene.Quad(FindCaret(w.Scene)).Bounds;
         Press(w, key, m).Should().BeTrue();
         w.Draw();
-        w.Scene.Version.Should().Be(version);                  // no repaint
+        w.Scene.Version.Should().Be(version);
         var moved = Tables(w.Scene);
         w.Scene.Quad(FindCaret(w.Scene)).Bounds.Should().NotBe(before);
         w.InvalidatePaint();
@@ -417,13 +400,12 @@ public class TextInputTests
         w.Draw();
         float cursor = host.TextCursor;
         MovesInPlace(w, Key.Right);
-        (host.TextCursor > cursor).Should().BeTrue();                     // the input method follows the caret
+        (host.TextCursor > cursor).Should().BeTrue();
         MovesInPlace(w, Key.Down);
         MovesInPlace(w, Key.End);
         MovesInPlace(w, Key.Up);
-        MovesInPlace(w, Key.Left, Modifiers.Alt);                  // a word back
+        MovesInPlace(w, Key.Left, Modifiers.Alt);
 
-        // Selecting, and a move that ends a selection, repaint: the highlight changes.
         int version = w.Scene.Version;
         Press(w, Key.Right, Modifiers.Shift);
         w.Draw();
@@ -443,7 +425,7 @@ public class TextInputTests
         w.Draw();
         MovesInPlace(w, Key.Right);
         int version = w.Scene.Version;
-        Press(w, Key.End);                                         // far past the right edge: the line scrolls
+        Press(w, Key.End);
         w.Draw();
         w.Scene.Version.Should().NotBe(version);
         w.Dispose();
@@ -503,7 +485,7 @@ public class TextInputTests
         float top = host.TextArea.Y;
         Press(w, Key.Enter);
         w.Draw();
-        host.TextArea.Y.Should().BeApproximately(top + TextStyle.Default.LineBoxHeight, MathF.Pow(10, -1));   // the next line down
+        host.TextArea.Y.Should().BeApproximately(top + TextStyle.Default.LineBoxHeight, MathF.Pow(10, -1));
         w.Dispose();
     }
 }

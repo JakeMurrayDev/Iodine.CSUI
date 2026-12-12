@@ -36,7 +36,6 @@ public partial class BoxingTests
             {
                 continue;
             }
-            // "net11.0: entry" applies on that runtime only; most entries apply on both.
             var m = TfmPrefix().Match(line);
             if (m.Success)
             {
@@ -75,8 +74,6 @@ public partial class BoxingTests
 
     [GeneratedRegex(@"^(net\d+\.\d+):")]
     private static partial Regex TfmPrefix();
-
-    // ---------------------------------------------------------------- reading IL
 
     static readonly Dictionary<short, OpCode> OpCodesByValue = typeof(OpCodes)
         .GetFields(BindingFlags.Public | BindingFlags.Static)

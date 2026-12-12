@@ -45,14 +45,14 @@ public class FocusRingTests
         var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().P(20).FlexCol().Gap(10).Children(
             a = Div().W(100).H(30).Bg(White).Rounded(6).Focusable(),
             b = Div().W(100).H(30).Bg(White).Focusable(),
-            Div().W(100).H(30).Bg(White)));               // not focusable: no ring
+            Div().W(100).H(30).Bg(White)));
         w.Draw();
-        Outlines(w).Should().BeEmpty();                        // no ring shows: none drawn, so the pointer's frames pay nothing
+        Outlines(w).Should().BeEmpty();
         int version = w.Scene.Version;
 
         Press(w, Key.Tab);
         w.Draw();
-        w.Scene.Version.Should().NotBe(version);       // the first ring: one repaint, which draws every ring ready
+        w.Scene.Version.Should().NotBe(version);
         var rings = Outlines(w);
         rings.Count.Should().Be(2);
         version = w.Scene.Version;
@@ -61,27 +61,27 @@ public class FocusRingTests
         var box = a.WindowPosition;
         float grow = FocusRing.Offset + FocusRing.Width;
         ring.Bounds.Should().Be(new Bounds((box.X - grow) * 2, (box.Y - grow) * 2, (100 + 2 * grow) * 2, (30 + 2 * grow) * 2));
-        ring.CornerRadii.TopLeft.Should().Be((6 + grow) * 2);   // follows the rounded corners
+        ring.CornerRadii.TopLeft.Should().Be((6 + grow) * 2);
 
         Press(w, Key.Tab);
         w.Draw();
         w.Scene.Version.Should().Be(version);
         ring = Outlines(w).Single(q => !q.BorderColor.IsTransparent);
-        ring.CornerRadii.TopLeft.Should().Be(0);       // square corners stay square
+        ring.CornerRadii.TopLeft.Should().Be(0);
         ring.Bounds.Y.Should().Be((b.WindowPosition.Y - grow) * 2);
 
-        w.Scene.Version.Should().Be(version);          // the next Tab restyles two quads in place
+        w.Scene.Version.Should().Be(version);
 
-        Click(w, a);                                      // the pointer: focus moves, the ring doesn't show
+        Click(w, a);
         w.Draw();
         a.IsFocused.Should().BeTrue();
-        w.Scene.Version.Should().NotBe(version);       // the last ring gone: one repaint drops them all
+        w.Scene.Version.Should().NotBe(version);
         Outlines(w).Should().BeEmpty();
         version = w.Scene.Version;
-        Click(w, b);                                      // the pointer moving focus costs nothing
+        Click(w, b);
         w.Draw();
         w.Scene.Version.Should().Be(version);
-        Press(w, Key.Tab);                                // a ring again: a repaint draws them
+        Press(w, Key.Tab);
         w.Draw();
         a.IsFocused.Should().BeTrue();
         Outlines(w).Count.Should().Be(2);
@@ -97,21 +97,21 @@ public class FocusRingTests
             plain = Div().W(100).H(30).Focusable(),
             field = TextField("hi")));
         w.Draw();
-        Outlines(w).Should().BeEmpty();                        // no ring shows, so none is held ready
-        Press(w, Key.Tab);                                // the opted-out one first: nothing shows, but focus is
-        w.Draw();                                         // visible, so the rings are held ready from now on
-        Outlines(w).Should().ContainSingle();                       // only the plain one has a ring
+        Outlines(w).Should().BeEmpty();
+        Press(w, Key.Tab);
+        w.Draw();
+        Outlines(w).Should().ContainSingle();
         Outlines(w).Should().AllSatisfy(q => q.BorderColor.IsTransparent.Should().BeTrue());
         Press(w, Key.Tab);
-        Press(w, Key.Tab);                                // the plain one: its ring shows
+        Press(w, Key.Tab);
         w.Draw();
         plain.IsFocused.Should().BeTrue();
         Outlines(w).Single().BorderColor.IsTransparent.Should().BeFalse();
         Press(w, Key.Tab, Modifiers.Shift);
-        Press(w, Key.Tab, Modifiers.Shift);              // back to the opted-out one: nothing shows
+        Press(w, Key.Tab, Modifiers.Shift);
         w.Draw();
         Outlines(w).Should().AllSatisfy(q => q.BorderColor.IsTransparent.Should().BeTrue());
-        Press(w, Key.Tab);                                // its own outline, not the ring
+        Press(w, Key.Tab);
         w.Draw();
         own.IsFocused.Should().BeTrue();
         var mine = Outlines(w, 6).Single();
@@ -122,8 +122,8 @@ public class FocusRingTests
         Press(w, Key.Tab);
         w.Draw();
         (field.IsFocused || field.ChildNodes.Any(c => c.IsFocused) || w.Focused.IsAlive).Should().BeTrue();
-        Outlines(w).Should().AllSatisfy(q => q.BorderColor.IsTransparent.Should().BeTrue());   // a field shows focus with its border
-        Outlines(w, 6).Should().BeEmpty();                     // its own goes with focus
+        Outlines(w).Should().AllSatisfy(q => q.BorderColor.IsTransparent.Should().BeTrue());
+        Outlines(w, 6).Should().BeEmpty();
     }
 
     [Fact]
@@ -151,9 +151,9 @@ public class FocusRingTests
                 ringIndex = i;
             }
         }
-        (ringIndex > childIndex).Should().BeTrue();              // over what it holds
+        (ringIndex > childIndex).Should().BeTrue();
         var ring = w.Scene.Quad(ringIndex);
-        ring.ContentMask.Should().Be(new Bounds(0, 0, 600, 400));   // its parent's clip, not its own
+        ring.ContentMask.Should().Be(new Bounds(0, 0, 600, 400));
     }
 
     [Fact]

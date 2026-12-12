@@ -24,9 +24,6 @@ public class HeadlessToastTests
         public readonly Dictionary<Toast, Node> Roots = new();
     }
 
-    // A page with a button and the stack: fixed at 964 across and 500 down, 300 wide, its toasts 60 high and 8 apart,
-    // newest at the top. Each holds its title and description in a column, its action and a close button (20 by 20 at
-    // its top right).
     static TestWindow ToastWindow(Toasts toasts, out App app, SwipeDirection[]? swipe = null)
     {
         var a = app = new App();
@@ -45,7 +42,6 @@ public class HeadlessToastTests
         return w;
     }
 
-    // Where toast `i` of the stack is pressed to swipe it: in its text column, away from its buttons.
     static Point On(int i) => new(1000, 540 + 68 * i);
 
     static TestWindow Swipe(TestWindow w, Point from, float dx, float dy, int steps = 10, bool release = true,
@@ -57,7 +53,7 @@ public class HeadlessToastTests
         }
 
         w.Window.Dispatch(new MouseDownEvent(from, MouseButton.Left, Pointer: pointer));
-        w.Window.Dispatch(new MouseMoveEvent(from, Pointer: pointer));   // the first move only sets where the drag starts
+        w.Window.Dispatch(new MouseMoveEvent(from, Pointer: pointer));
         w.Draw();
         return Drag(w, from, dx, dy, steps, release, pointer);
     }
@@ -80,8 +76,6 @@ public class HeadlessToastTests
         return w;
     }
 
-    // ---------------------------------------------------------------- showing and closing by itself
-
     [Fact]
     public void A_toast_shows_named_and_described_is_read_out_and_closes_after_five_seconds() => TestWindow.Run(() =>
     {
@@ -101,13 +95,13 @@ public class HeadlessToastTests
         w.Query(Role.Region, "Notifications").Should().NotBeNull();
         a.Said.Should().Equal([("Saved. Board.txt is in Documents", LiveRegion.Polite)]);
         var toast = toasts.List[0];
-        toast.Status.Should().Be(TransitionStatus.None);   // Starting for its first frame only
+        toast.Status.Should().Be(TransitionStatus.None);
 
         w.Advance(Ms(4900));
         w.Query(Role.Dialog, "Saved").Should().NotBeNull();
         w.Advance(Ms(200));
         w.Query(Role.Dialog, "Saved").Should().BeNull();
-        toasts.List.Should().BeEmpty();                            // no transitions: gone a frame after closing
+        toasts.List.Should().BeEmpty();
         ((closed, removed)).Should().Be((1, 1));
     });
 
@@ -130,8 +124,6 @@ public class HeadlessToastTests
         toasts.List.Should().BeEmpty();
     });
 
-    // ---------------------------------------------------------------- waiting
-
     [Fact]
     public void The_time_waits_while_the_pointer_is_on_the_stack_and_goes_on_from_where_it_was() => TestWindow.Run(() =>
     {
@@ -147,7 +139,7 @@ public class HeadlessToastTests
         w.Hover(new Point(600, 100));
         toasts.Expanded.Should().BeFalse();
         w.Advance(Ms(1900));
-        toasts.List.Should().ContainSingle();                           // two seconds were left
+        toasts.List.Should().ContainSingle();
         w.Advance(Ms(200));
         toasts.List.Should().BeEmpty();
     });
@@ -165,12 +157,10 @@ public class HeadlessToastTests
         toasts.List.Count.Should().Be(2);
         w.Window.Dispatch(new WindowFocusEvent(true));
         w.Advance(Ms(1100));
-        toasts.List.Select(t => t.Title).Should().Equal(["While away"]);   // a second was left
+        toasts.List.Select(t => t.Title).Should().Equal(["While away"]);
         w.Advance(Ms(4000));
         toasts.List.Should().BeEmpty();
     });
-
-    // ---------------------------------------------------------------- the stack
 
     [Fact]
     public void The_newest_shows_in_front_and_past_the_limit_older_ones_are_inert_until_room_is_made() => TestWindow.Run(() =>
@@ -187,7 +177,7 @@ public class HeadlessToastTests
         toasts.List.Select(t => t.Limited).Should().Equal([false, false, true]);
         toasts.List.Select(t => t.OffsetY).Should().Equal([0f, 60f, 120f]);
         toasts.FrontmostHeight.Should().Be(60f);
-        w.Query(Role.Dialog, "One").Should().BeNull();            // inert: passed by
+        w.Query(Role.Dialog, "One").Should().BeNull();
         w.Query(Role.Dialog, "Two").Should().NotBeNull();
 
         toasts.Close(toasts.List[0].Id);
@@ -206,7 +196,7 @@ public class HeadlessToastTests
         using var w = ToastWindow(toasts, out var a);
         string id = toasts.Add(new ToastOptions { Title = "Uploading", Description = "Board.txt", Type = "loading" });
         w.Advance(Ms(10_000));
-        toasts.List.Should().ContainSingle();                           // loading: it waits
+        toasts.List.Should().ContainSingle();
 
         toasts.Update(id, new ToastOptions { Title = "Uploaded", Type = "success" });
         w.Draw();
@@ -214,7 +204,7 @@ public class HeadlessToastTests
         ((t.Title, t.Description, t.Type)).Should().Be(("Uploaded", "Board.txt", "success"));
         a.Said[^1].Message.Should().Be("Uploaded. Board.txt");
         w.Query(Role.Dialog, "Uploaded").Should().NotBeNull();
-        w.Advance(Ms(5100));                                  // no longer loading: its time starts
+        w.Advance(Ms(5100));
         toasts.List.Should().BeEmpty();
 
         toasts.Update(id, new ToastOptions { Title = "Back" });
@@ -270,8 +260,6 @@ public class HeadlessToastTests
         ((toasts.List[0].Title, toasts.List[0].Description, toasts.List[0].Type)).Should().Be(("Failed", "disk full", "error"));
     });
 
-    // ---------------------------------------------------------------- the keyboard
-
     [Fact]
     public void F6_takes_focus_to_the_stack_Tab_walks_it_and_leaving_it_gives_focus_back() => TestWindow.Run(() =>
     {
@@ -284,19 +272,19 @@ public class HeadlessToastTests
         FocusedName(w).Should().Be("Notifications");
         toasts.Expanded.Should().BeTrue();
         w.Advance(Ms(30_000));
-        toasts.List.Count.Should().Be(2);                   // waiting while focus is there
+        toasts.List.Count.Should().Be(2);
 
         w.Tab();
         FocusedName(w).Should().Be("Two");
         w.Tab().Tab();
-        FocusedName(w).Should().Be("Close");                // Undo, then Close
+        FocusedName(w).Should().Be("Close");
         w.Tab();
         FocusedName(w).Should().Be("One");
-        w.Tab().Tab().Tab();                                  // Undo, Close, and out
+        w.Tab().Tab().Tab();
         FocusedName(w).Should().Be("Before");
         toasts.Expanded.Should().BeFalse();
         w.Advance(Ms(5100));
-        toasts.List.Should().BeEmpty();                            // going on again
+        toasts.List.Should().BeEmpty();
     });
 
     [Fact]
@@ -310,7 +298,7 @@ public class HeadlessToastTests
         w.Key(Key.F6).Tab();
         FocusedName(w).Should().Be("One");
         w.Tab(backward: true);
-        FocusedName(w).Should().Be("Before");              // out the top of the stack
+        FocusedName(w).Should().Be("Before");
     });
 
     [Fact]
@@ -345,13 +333,11 @@ public class HeadlessToastTests
         var close = w.Get(Role.Button, "Close");
         w.Click(w.Get(Role.Button, "Undo"));
         undone.Should().BeTrue();
-        toasts.List.Should().ContainSingle();                           // an action doesn't close it
+        toasts.List.Should().ContainSingle();
         w.Click(close);
         w.Advance(Ms(50));
         toasts.List.Should().BeEmpty();
     });
-
-    // ---------------------------------------------------------------- urgency
 
     [Fact]
     public void A_high_priority_toast_interrupts_and_is_an_alert_dialog_heard_in_the_stack_once_focus_is_there() => TestWindow.Run(() =>
@@ -361,14 +347,12 @@ public class HeadlessToastTests
         toasts.Add(new ToastOptions { Title = "Connection lost", Priority = ToastPriority.High });
         w.Draw();
         a.Said.Should().Equal([("Connection lost", LiveRegion.Assertive)]);
-        w.Query(Role.AlertDialog, "Connection lost").Should().BeNull();   // said already: not read twice
+        w.Query(Role.AlertDialog, "Connection lost").Should().BeNull();
         w.Click(a.Before).Key(Key.F6);
         w.Query(Role.AlertDialog, "Connection lost").Should().NotBeNull();
         toasts.Add(new ToastOptions { Title = "Reconnecting", Priority = ToastPriority.High });
-        a.Said[^1].Should().Be(("Reconnecting", LiveRegion.Polite));  // read with the rest while focus is there
+        a.Said[^1].Should().Be(("Reconnecting", LiveRegion.Polite));
     });
-
-    // ---------------------------------------------------------------- swiping
 
     [Fact]
     public void A_swipe_down_past_40_px_closes_a_toast_and_a_shorter_one_lets_it_spring_back() => TestWindow.Run(() =>
@@ -393,7 +377,7 @@ public class HeadlessToastTests
 
         Swipe(w, On(0), 0, 50);
         t.SwipeDirection.Should().Be(SwipeDirection.Down);
-        t.SwipeMovement.Should().Be(new Point(0, 50));      // kept for the exit to go on from
+        t.SwipeMovement.Should().Be(new Point(0, 50));
         w.Advance(Ms(50));
         toasts.List.Should().BeEmpty();
     });
@@ -407,14 +391,14 @@ public class HeadlessToastTests
         w.Draw();
         var t = toasts.List[0];
 
-        Swipe(w, On(0), 0, -36, release: false);              // up isn't allowed: the root of 36
+        Swipe(w, On(0), 0, -36, release: false);
         t.SwipeMovement.Y.Should().BeApproximately(-6, MathF.Pow(10, -3));
         t.SwipeMovement.X.Should().Be(0);
-        Drag(w, new Point(1000, 504), 60, 0);                 // locked to the vertical: sideways moves nothing
+        Drag(w, new Point(1000, 504), 60, 0);
         t.SwipeMovement.X.Should().Be(0);
         toasts.List.Should().ContainSingle();
 
-        Swipe(w, On(0), 60, 5);                               // sideways first: right, which closes
+        Swipe(w, On(0), 60, 5);
         t.SwipeDirection.Should().Be(SwipeDirection.Right);
         w.Advance(Ms(50));
         toasts.List.Should().BeEmpty();
@@ -430,7 +414,7 @@ public class HeadlessToastTests
         var t = toasts.List[0];
         Swipe(w, On(0), 0, -60, release: false);
         t.SwipeDirection.Should().Be(SwipeDirection.Up);
-        Drag(w, new Point(1000, 480), 0, 12, steps: 2);       // a change of mind
+        Drag(w, new Point(1000, 480), 0, 12, steps: 2);
         toasts.List.Should().ContainSingle();
         t.SwipeMovement.Should().Be(default(Point));
         t.Swiping.Should().BeFalse();
@@ -444,7 +428,7 @@ public class HeadlessToastTests
         toasts.Add(new ToastOptions { Title = "Saved", Timeout = TimeSpan.Zero });
         w.Draw();
         var t = toasts.List[0];
-        Swipe(w, new Point(1254, 510), 0, 60, release: false);   // on Close
+        Swipe(w, new Point(1254, 510), 0, 60, release: false);
         t.Swiping.Should().BeFalse();
         t.SwipeMovement.Should().Be(default(Point));
     });
@@ -468,8 +452,6 @@ public class HeadlessToastTests
         toasts.List.Should().BeEmpty();
     });
 
-    // ---------------------------------------------------------------- anchored
-
     [Fact]
     public void An_anchored_toast_sits_above_its_node_and_is_not_swiped() => TestWindow.Run(() =>
     {
@@ -482,7 +464,7 @@ public class HeadlessToastTests
         var toast = w.Get(Role.Dialog, "Copied").Bounds;
         t.Placement.Side.Should().Be(Side.Top);
         (toast.Y + toast.Height).Should().BeApproximately(copy.Y - 6, MathF.Pow(10, -1));
-        toast.X.Should().BeApproximately(5, MathF.Pow(10, -1));                           // centred on it would pass the window's edge: shifted in
+        toast.X.Should().BeApproximately(5, MathF.Pow(10, -1));
         var at = new Point(toast.X + 10, toast.Y + 10);
         Swipe(w, at, 0, 60);
         t.Swiping.Should().BeFalse();
@@ -492,9 +474,6 @@ public class HeadlessToastTests
     [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {
-
-        // ---------------------------------------------------------------- allocation
-
         [Fact]
         public void Hovering_the_stack_the_time_going_on_and_a_swipe_allocate_nothing() => TestWindow.Run(() =>
         {

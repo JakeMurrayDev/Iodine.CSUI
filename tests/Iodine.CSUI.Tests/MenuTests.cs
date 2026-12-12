@@ -46,14 +46,11 @@ public class MenuTests
 
         Shown(NativeMenuItem.For("Save", new Save()).ShortcutIn(keymap)).Should().Be(Shown(Keymap.ParseKeys("secondary-shift-s")));
         Shown(NativeMenuItem.For("Close", new Close()).ShortcutIn(keymap)).Should().Be(Shown(Keymap.ParseKeys("secondary-k secondary-w")));
-        // Only a binding for an equal action counts; with only contextual ones, the newest of those.
         Shown(NativeMenuItem.For("Go to 10", new GoTo(10)).ShortcutIn(keymap)).Should().Be(Shown(Keymap.ParseKeys("ctrl-g")));
         NativeMenuItem.For("Go to 3", new GoTo(3)).ShortcutIn(keymap).Should().BeNull();
-        // Set by hand, it wins; a press item shows its own keys.
         Shown(NativeMenuItem.For("Save", new Save()).Shortcut("f5").ShortcutIn(keymap)).Should().Be(Shown(Keymap.ParseKeys("f5")));
         Shown(NativeMenuItem.Press("Copy", "secondary-c").ShortcutIn(keymap)).Should().Be(Shown(Keymap.ParseKeys("secondary-c")));
 
-        // Windows shows it after a tab.
         var save = NativeMenuItem.For("Save", new Save());
         save.LabelWithShortcut("Save", keymap).Should().Be("Save\t" + Shown(Keymap.ParseKeys("secondary-shift-s")));
         NativeMenuItem.For("Go to 3", new GoTo(3)).LabelWithShortcut("Go to 3", keymap).Should().Be("Go to 3");
@@ -75,7 +72,7 @@ public class MenuTests
         save.StateIn(w).Enabled.Should().BeTrue();
         editor.Focus();
         goTo.StateIn(w).Enabled.Should().BeTrue();
-        goTo.StateIn(null).Enabled.Should().BeFalse();   // no window: nothing to act on
+        goTo.StateIn(null).Enabled.Should().BeFalse();
 
         var on = new Signal<bool>(false);
         var count = new Signal<int>(2);
@@ -106,12 +103,9 @@ public class MenuTests
         save.Invoke(w).Should().BeTrue();
         log.Should().Equal(["editor save", "app save"]);
 
-        // Disabled by hand: choosing it (as a key equivalent might) does nothing.
         NativeMenuItem.For("Save", new Save()).Enabled(() => false).Invoke(w).Should().BeFalse();
-        // No handler for its action: not taken.
         NativeMenuItem.For("Go", new GoTo(1)).Invoke(w).Should().BeFalse();
 
-        // A press item types its keys: the keymap decides what they do.
         var goToLog = new List<int>();
         var w2 = SignalWindow.Mount(NewHost(), () => Div().SizeFull().OnAction<GoTo>(g => goToLog.Add(g.Line)));
         w2.Keymap = new Keymap().Bind("ctrl-g", new GoTo(7));
