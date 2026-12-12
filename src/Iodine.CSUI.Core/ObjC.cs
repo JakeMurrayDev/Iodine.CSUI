@@ -26,6 +26,7 @@ internal static unsafe partial class ObjC
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] public static partial IntPtr Send(IntPtr receiver, IntPtr selector, IntPtr a);
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] public static partial IntPtr Send(IntPtr receiver, IntPtr selector, IntPtr a, IntPtr b);
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] public static partial IntPtr Send(IntPtr receiver, IntPtr selector, IntPtr a, IntPtr b, IntPtr c);
+    [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] public static partial IntPtr Send(IntPtr receiver, IntPtr selector, IntPtr a, IntPtr b, IntPtr c, IntPtr d);
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] public static partial IntPtr SendInt(IntPtr receiver, IntPtr selector, nint a);
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] public static partial IntPtr SendBool(IntPtr receiver, IntPtr selector, byte a);
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] public static partial IntPtr SendUtf8(IntPtr receiver, IntPtr selector, byte* a);

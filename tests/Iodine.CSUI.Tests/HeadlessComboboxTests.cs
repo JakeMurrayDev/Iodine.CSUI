@@ -598,6 +598,20 @@ public class HeadlessComboboxTests
     });
 
     [Fact]
+    public void A_mode_that_doesnt_narrow_holds_from_the_start_when_the_field_starts_with_text() => TestWindow.Run(() =>
+    {
+        foreach (var mode in new[] { AutocompleteMode.None, AutocompleteMode.Inline })
+        {
+            var ac = new Autocomplete<string>(Options(), "zz") { Mode = mode };
+            using var w = Window(ac, out var a);
+            a.Input.Focus();
+            w.Draw();
+            w.Key(Key.Down);
+            Listed(w).Should().Equal(Fruits, mode.ToString());
+        }
+    });
+
+    [Fact]
     public void Always_highlighted_the_first_option_is_highlighted_whenever_none_is() => TestWindow.Run(() =>
     {
         var ac = new Autocomplete<string>(Options()) { AlwaysHighlight = true };

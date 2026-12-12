@@ -203,6 +203,107 @@ static class SkinsBench
                 "backdrop, viewport, popup and two Mac buttons built, focus in and back", budget: 9_000);
         });
 
+        TestWindow.Run(() =>
+        {
+            string[] titles = ["Small", "Medium", "Large", "Extra large", "Huge"];
+            var plainItems = new ListCollection<string, string>(() => titles, static t => t, static t => t);
+            var macItems = new ListCollection<string, string>(() => titles, static t => t, static t => t);
+            var plainChosen = new SelectionModel<string>();
+            var macChosen = new SelectionModel<string>();
+            var start = new ChangeDetails(ChangeReason.None);
+            plainChosen.Set(["Medium"], ref start);
+            macChosen.Set(["Medium"], ref start);
+            var select = new Select<string>(plainItems, plainChosen);
+            using var w = new TestWindow(() => Mac(() => Div().FlexRow().Gap(8).Children(
+                Div().Children(
+                    select.Trigger(Div().H(24).Px(12).Label("Plain").Child(select.ValueText(Div()))),
+                    select.Popover(() => Div().FlexCol().Py(5).For(() => titles, t => select.Item(Div().H(24).Px(12).Child(Text(t)), t)))),
+                Skins.Mac.Mac.PopUpButton(macItems, macChosen))));
+            var frame = TimeSpan.FromMilliseconds(1000 / 60.0);
+            var plain = w.Get(Role.ComboBox, "Plain");
+            Action open = () => { w.Click(plain).Key(Key.Escape); w.Advance(frame); w.Advance(frame); };
+            Add("a headless select of 5 pressed open and closed with Escape (four frames)", Micro.Time(open, 400, warmup: 40),
+                "for comparison; its options are built as the trigger first takes focus, and kept");
+            var mac = w.QueryAll(Role.ComboBox)[1];
+            open = () => { w.Click(mac).Key(Key.Escape); w.Advance(frame); w.Advance(frame); };
+            Add("a Mac pop-up button of 5 pressed open and closed with Escape (four frames)", Micro.Time(open, 400, warmup: 40),
+                "the menu placed over the button by the chosen title, focus in and back");
+        });
+
+        TestWindow.Run(() =>
+        {
+            (string Key, string Title)[] entries = [("cut", "Cut"), ("copy", "Copy"), ("paste", "Paste"), ("all", "Select All"), ("find", "Find")];
+            var plainMenu = new Menu<string>(new ListCollection<(string Key, string Title), string>(() => entries, static e => e.Key, static e => e.Title));
+            var macMenu = new Menu<string>(new ListCollection<(string Key, string Title), string>(() => entries, static e => e.Key, static e => e.Title));
+            using var w = new TestWindow(() => Mac(() => Div().FlexRow().Gap(8).Children(
+                Div().Children(
+                    plainMenu.Trigger(Div().H(24).Px(12).Label("Plain").Child(Text("Plain"))),
+                    plainMenu.Popover(() => Div().FlexCol().Py(5).For(() => entries, e => plainMenu.Item(Div().H(24).Px(12).Child(Text(e.Title)), e.Key)))),
+                Skins.Mac.Mac.PullDownButton("Edit", macMenu, () =>
+                [
+                    Skins.Mac.Mac.MenuItem(macMenu, "cut", "secondary-x"), Skins.Mac.Mac.MenuItem(macMenu, "copy", "secondary-c"),
+                    Skins.Mac.Mac.MenuItem(macMenu, "paste", "secondary-v"), Skins.Mac.Mac.MenuItem(macMenu, "all", "secondary-a"),
+                    Skins.Mac.Mac.MenuItem(macMenu, "find", "secondary-f"),
+                ]))));
+            var frame = TimeSpan.FromMilliseconds(1000 / 60.0);
+            var plain = w.Get(Role.Button, "Plain");
+            var mac = w.Get(Role.Button, "Edit");
+            Action open = () => { w.Click(plain).Key(Key.Escape); w.Advance(frame); w.Advance(frame); };
+            Add("a headless menu of 5 built on open, closed with Escape and removed (four frames)", Micro.Time(open, 400, warmup: 40),
+                "for comparison", budget: 6_000);
+            open = () => { w.Click(mac).Key(Key.Escape); w.Advance(frame); w.Advance(frame); };
+            Add("a Mac pull-down of 5 with shortcuts built on open, closed with Escape and removed (four frames)", Micro.Time(open, 400, warmup: 40),
+                "menu surface, rows and shortcut glyphs built, focus in and back", budget: 10_000);
+            int i = 0;
+            w.Click(plain);
+            w.Key(Key.Down);
+            Add("arrow key moves a headless menu's highlight", Micro.Time(() => w.Key(i++ % 4 < 2 ? Key.Down : Key.Up), 4000), "for comparison");
+            w.Key(Key.Escape);
+            w.Advance(frame);
+            w.Click(mac);
+            w.Key(Key.Down);
+            Add("arrow key moves a Mac menu's highlight", Micro.Time(() => w.Key(i++ % 4 < 2 ? Key.Down : Key.Up), 4000),
+                "focus moved, two rows restyled in the accent color, frame");
+        });
+
+        TestWindow.Run(() =>
+        {
+            (string Key, string Title)[] entries = [("new", "New Card"), ("paste", "Paste"), ("all", "Select All"), ("delete", "Delete")];
+            var board = new ContextMenu<string>(new ListCollection<(string Key, string Title), string>(() => entries, static e => e.Key, static e => e.Title));
+            using var w = new TestWindow(() => Mac(() => Skins.Mac.Mac.ContextMenu(Div().Size(200).Label("Board").Focusable(), board, () =>
+            [
+                Skins.Mac.Mac.MenuItem(board, "new", "secondary-n"), Skins.Mac.Mac.MenuItem(board, "paste", "secondary-v"),
+                Skins.Mac.Mac.MenuSeparator(board), Skins.Mac.Mac.MenuItem(board, "all", "secondary-a"),
+                Skins.Mac.Mac.MenuItem(board, "delete", "backspace"),
+            ])));
+            var frame = TimeSpan.FromMilliseconds(1000 / 60.0);
+            var area = w.Get(Role.Group, "Board");
+            Action open = () => { w.Click(area, MouseButton.Right).Key(Key.Escape); w.Advance(frame); w.Advance(frame); };
+            Add("a Mac context menu of 4 built on a right press, closed with Escape and removed (four frames)", Micro.Time(open, 400, warmup: 40),
+                "placed at the pointer, holding the window while open", budget: 9_000);
+        });
+
+        TestWindow.Run(() =>
+        {
+            string[] cities = ["Amsterdam", "Berlin", "Lisbon", "London", "Osaka", "Paris", "Seoul", "Zürich"];
+            var plainItems = new ListCollection<string, string>(() => cities, static c => c, static c => c);
+            var macItems = new ListCollection<string, string>(() => cities, static c => c, static c => c);
+            var ac = new Autocomplete<string>(plainItems) { Mode = AutocompleteMode.None };
+            var city = Signal("");
+            using var w = new TestWindow(() => Mac(() => Div().FlexRow().Gap(8).Children(
+                Div().Children(
+                    ac.Input(TextField().W(200).Label("Plain")),
+                    ac.Popover(() => Div().FlexCol().Py(5).For(() => cities, c => ac.Item(Div().H(24).Px(12).Child(Text(c)), c)), keepMounted: true)),
+                Skins.Mac.Mac.ComboBox(macItems, city, "City"))));
+            int i = 0;
+            w.Click(w.Get(Role.ComboBox, "Plain"));
+            Action type = () => { if (i++ % 2 == 0) { w.Type("a"); } else { w.Key(Key.Backspace); } };
+            Add("a letter typed into a headless autocomplete of 8, or erased", Micro.Time(type, 4000), "for comparison", budget: 64);
+            w.Click(w.Get(Role.ComboBox, "City"));
+            Add("a letter typed into a Mac combo box of 8, or erased", Micro.Time(type, 4000),
+                "one string for the text, the list opened, frame", budget: 64);
+        });
+
         var md = new System.Text.StringBuilder();
         md.AppendLine($"Skins · .NET {Environment.Version}");
         md.AppendLine();

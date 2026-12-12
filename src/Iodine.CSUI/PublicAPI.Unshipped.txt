@@ -597,6 +597,7 @@ Iodine.CSUI.NodeStates.Dirty = 65536 -> Iodine.CSUI.NodeStates
 Iodine.CSUI.NodeStates.Disabled = 2147483648 -> Iodine.CSUI.NodeStates
 Iodine.CSUI.NodeStates.DragOver = 32 -> Iodine.CSUI.NodeStates
 Iodine.CSUI.NodeStates.Dragging = 2097152 -> Iodine.CSUI.NodeStates
+Iodine.CSUI.NodeStates.Emphasized = 67108864 -> Iodine.CSUI.NodeStates
 Iodine.CSUI.NodeStates.Ending = 4096 -> Iodine.CSUI.NodeStates
 Iodine.CSUI.NodeStates.Filled = 32768 -> Iodine.CSUI.NodeStates
 Iodine.CSUI.NodeStates.FocusVisible = 8 -> Iodine.CSUI.NodeStates

@@ -112,6 +112,11 @@ public enum NodeStates : uint
     /// Specifies a node from which another of its kind is open: a dialog under a dialog opened from it.
     /// </summary>
     NestedOpen = 1 << 25,
+    /// <summary>
+    /// Specifies a selected item whose list holds focus in the active window, so its selection shows as the one the keys
+    /// act on: AppKit draws such rows in the accent color, and gray once focus leaves the list.
+    /// </summary>
+    Emphasized = 1 << 26,
 
     /// <summary>Specifies a disabled node: it and what it holds take no pointer, key or focus events.</summary>
     Disabled = 1u << 31,

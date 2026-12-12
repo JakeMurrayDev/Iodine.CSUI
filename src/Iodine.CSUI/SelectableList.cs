@@ -22,10 +22,13 @@ public sealed class SelectableList<TKey> : IKeyedSource
     readonly Signal<int> _focusVersion = new(0);
     readonly Signal<int> _rowsVersion = new(0);
     readonly Signal<int> _tabVersion = new(0);
+    readonly Signal<bool> _emphasis = new(false);
+    Action<bool>? _onWindowActive;
+    Action<Node>? _onFocusMoved;
     readonly Typeahead _typeahead;
     TKey _focused = default!;
     TKey _tab = default!;
-    bool _hasFocused, _hasTab, _pendingFocus, _following;
+    bool _hasFocused, _hasTab, _pendingFocus, _following, _focusIn, _windowActive = true;
     Effect _followTab;
     Node _root;
     Node _control;
@@ -294,9 +297,11 @@ public sealed class SelectableList<TKey> : IKeyedSource
             node.OnTextInput(t => _typeahead.Text(in t));
         }
 
+        node.OnWindowActive(_onWindowActive ??= WindowActive);
         if (UsesVirtualFocus)
         {
             node.ActiveDescendant(ActiveRow);
+            node.OnWindowFocus(_onFocusMoved ??= FocusMoved);
         }
         else
         {
@@ -317,7 +322,7 @@ public sealed class SelectableList<TKey> : IKeyedSource
                 });
             }
 
-            node.OnWindowFocus(FocusMoved);
+            node.OnWindowFocus(_onFocusMoved ??= FocusMoved);
             node.TabStop(!_hasTab || !_tabRow.IsAlive);
         }
 
@@ -487,7 +492,14 @@ public sealed class SelectableList<TKey> : IKeyedSource
         Reactive.OnCleanup(entry, static e => ((RowEntry)e).Removed());
         if (Selection.Mode != SelectionMode.None)
         {
-            Reactive.Bind(node, entry, static (n, e) => NodeExtensions.SetSelected(n, e.List.Selection.IsSelected(e.Key)));
+            Reactive.Bind(node, entry, static (n, e) =>
+            {
+                bool on = e.List.Selection.IsSelected(e.Key);
+                var store = n.Store;
+                store.AccessRef(n).Selected = (sbyte)(on ? 1 : 0);
+                store.SetComponentStates(n, NodeStates.Selected | NodeStates.Emphasized,
+                    !on ? NodeStates.None : e.List._emphasis.Value ? NodeStates.Selected | NodeStates.Emphasized : NodeStates.Selected);
+            });
         }
 
         Reactive.Bind(node, entry, static (n, e) => e.List.Describe(n, e.Key));
@@ -546,10 +558,31 @@ public sealed class SelectableList<TKey> : IKeyedSource
 
     void FocusMoved(Node now)
     {
-        if (TryGetEntry(now, out var entry))
+        if (!UsesVirtualFocus && TryGetEntry(now, out var entry))
         {
+            NoteFocus(now, true);
             entry.Focused();
+            return;
         }
+
+        NoteFocus(now, now.IsAlive && (now == _root || now == _control || _root.IsAlive && _root.Contains(now)));
+    }
+
+    void NoteFocus(Node now, bool focusIn)
+    {
+        if (focusIn && !_focusIn)
+        {
+            _windowActive = now.IsWindowActive();
+        }
+
+        _focusIn = focusIn;
+        _emphasis.Value = focusIn && _windowActive;
+    }
+
+    void WindowActive(bool active)
+    {
+        _windowActive = active;
+        _emphasis.Value = _focusIn && active;
     }
 
     void ClickedRow(string? value) => HandledRow()?.Clicked(value);

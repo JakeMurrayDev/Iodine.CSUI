@@ -279,22 +279,31 @@ public class MacSkinTests
     static readonly Song[] Songs = [new(1, "Naima", 261), new(2, "Blue in Green", 337), new(3, "Footprints", 449)];
 
     [Fact]
-    public void A_list_selects_by_click_and_arrows_and_its_row_is_blue_only_while_focused() => TestWindow.Run(() =>
+    public void A_list_selects_by_click_and_arrows_and_every_selected_row_is_blue_while_the_list_has_focus() => TestWindow.Run(() =>
     {
         var songs = new ListCollection<Song, int>(static () => Songs, static s => s.Id, static s => s.Title);
-        var choice = new SelectionModel<int>(SelectionMode.Single);
+        var choice = new SelectionModel<int>(SelectionMode.Multiple);
         using var w = Window(() => Div().FlexCol().Gap(8).Children(
             Mac.List(songs, static s => Text(s.Title), choice, "Songs"),
             Mac.Button("Elsewhere").Focusable()));
         w.Get(Role.ListBox, "Songs").Should().NotBeNull();
         w.Click(w.Get(Role.Option, "Naima"));
         choice.IsSelected(1).Should().BeTrue();
-        w.Key(Key.Down);
-        choice.IsSelected(2).Should().BeTrue();
-        var row = w.Get(Role.Option, "Blue in Green").Node;
-        (row.States & (NodeStates.Selected | NodeStates.Focused)).Should().Be(NodeStates.Selected | NodeStates.Focused);
+        w.Key("shift-down");
+        (choice.IsSelected(1), choice.IsSelected(2)).Should().Be((true, true));
+        var first = w.Get(Role.Option, "Naima").Node;
+        var second = w.Get(Role.Option, "Blue in Green").Node;
+        static NodeStates Look(Node row) => row.States & (NodeStates.Selected | NodeStates.Emphasized);
+        (Look(first), Look(second)).Should().Be((NodeStates.Selected | NodeStates.Emphasized, NodeStates.Selected | NodeStates.Emphasized));
+        w.Window.Dispatch(new WindowFocusEvent(false));
+        w.Advance(TimeSpan.FromMilliseconds(16));
+        (Look(first), Look(second)).Should().Be((NodeStates.Selected, NodeStates.Selected));
+        w.Window.Dispatch(new WindowFocusEvent(true));
+        w.Advance(TimeSpan.FromMilliseconds(16));
+        Look(first).Should().Be(NodeStates.Selected | NodeStates.Emphasized);
         w.Click(w.Get(Role.Button, "Elsewhere"));
-        (row.States & (NodeStates.Selected | NodeStates.Focused)).Should().Be(NodeStates.Selected);
+        (Look(first), Look(second)).Should().Be((NodeStates.Selected, NodeStates.Selected));
+        first.Style.Background.Should().Be(Rgba.Hex(0xDCDCDC));
     });
 
     [Fact]
@@ -381,6 +390,192 @@ public class MacSkinTests
         open.Value.Should().BeTrue();
         w.Key(Key.Enter);
         open.Value.Should().BeFalse();
+    });
+
+    static string Drawn(Node node)
+    {
+        var text = new System.Text.StringBuilder();
+        void Walk(Node n)
+        {
+            if ((n.Store.Ui[n.Id].Flags & UiFlags.Text) != 0)
+            {
+                text.Append(n.Text);
+            }
+
+            for (var c = n.FirstChild; c.IsAlive; c = c.NextSibling)
+            {
+                Walk(c);
+            }
+        }
+
+        Walk(node);
+        return text.ToString();
+    }
+
+    static ListCollection<string, string> Titles(params string[] titles) => new(() => titles, static t => t, static t => t);
+
+    static SelectionModel<string> Chosen(string key)
+    {
+        var model = new SelectionModel<string>();
+        var details = new ChangeDetails(ChangeReason.None);
+        model.Set([key], ref details);
+        return model;
+    }
+
+    [Fact]
+    public void A_pop_up_button_shows_its_choice_keeps_its_width_and_chooses_from_a_menu_with_a_check_mark() => TestWindow.Run(() =>
+    {
+        var sizes = Titles("Small", "Medium", "Extra large");
+        var chosen = Chosen("Small");
+        using var w = Window(() => Div().FlexRow().Child(Mac.PopUpButton(sizes, chosen)));
+        var button = w.Get(Role.ComboBox);
+        button.Value.Should().Be("Small");
+        float width = button.Bounds.Width;
+        button.Bounds.Height.Should().Be(24);
+        w.Click(button);
+        w.QueryAll(Role.Option).Select(static o => o.Name).Should().Equal("Small", "Medium", "Extra large");
+        w.Get(Role.Option, "Small").Has(AccessStates.Selected).Should().BeTrue();
+        w.Click(w.Get(Role.Option, "Extra large"));
+        chosen.IsSelected("Extra large").Should().BeTrue();
+        w.Advance(TimeSpan.FromMilliseconds(300));
+        w.QueryAll(Role.Option).Should().BeEmpty();
+        w.Get(Role.ComboBox).Value.Should().Be("Extra large");
+        w.Get(Role.ComboBox).Bounds.Width.Should().Be(width);
+    });
+
+    [Fact]
+    public void A_pull_down_button_opens_a_menu_whose_items_act_check_and_open_a_submenu() => TestWindow.Run(() =>
+    {
+        var entries = Titles("Cut", "Bold", "Share");
+        var shareTo = Titles("Email", "Messages");
+        var bold = Signal(false);
+        string? last = null;
+        var menu = new Menu<string>(entries) { OnAction = (k, _) => last = k };
+        var share = new Menu<string>(shareTo) { Parent = menu, OnAction = (k, _) => last = "share " + k };
+        using var w = Window(() => Div().FlexRow().Child(Mac.PullDownButton("Edit", menu, () =>
+        [
+            Mac.MenuItem(menu, "Cut", "secondary-x"),
+            Mac.MenuSeparator(menu),
+            Mac.MenuCheckboxItem(menu, "Bold", bold),
+            Mac.Submenu(menu, "Share", share, () => [Mac.MenuItem(share, "Email"), Mac.MenuItem(share, "Messages")]),
+        ])));
+        w.Click(w.Get(Role.Button, "Edit"));
+        w.Get(Role.MenuItem, "Cut").Should().NotBeNull();
+        w.QueryAll(Role.Separator).Should().HaveCount(1);
+        w.Click(w.Get(Role.MenuItem, "Cut"));
+        last.Should().Be("Cut");
+        w.Advance(TimeSpan.FromMilliseconds(300));
+        w.Query(Role.MenuItem, "Cut").Should().BeNull();
+        w.Click(w.Get(Role.Button, "Edit"));
+        w.Click(w.Get(Role.MenuItemCheckBox, "Bold"));
+        bold.Value.Should().BeTrue();
+        w.Advance(TimeSpan.FromMilliseconds(300));
+        w.Click(w.Get(Role.Button, "Edit"));
+        w.Get(Role.MenuItemCheckBox, "Bold").Has(AccessStates.Checked).Should().BeTrue();
+        w.Hover(w.Get(Role.MenuItem, "Share"));
+        w.Advance(TimeSpan.FromMilliseconds(400));
+        w.Click(w.Get(Role.MenuItem, "Messages"));
+        last.Should().Be("share Messages");
+    });
+
+    [Fact]
+    public void A_menu_item_shows_its_shortcut_as_AppKit_draws_it_and_is_named_by_its_title_alone() => TestWindow.Run(() =>
+    {
+        var menu = new Menu<string>(Titles("Paste and Match Style"));
+        using var w = Window(() => Div().FlexRow().Child(Mac.PullDownButton("Edit", menu, () =>
+            [Mac.MenuItem(menu, "Paste and Match Style", "ctrl-alt-shift-cmd-v")])));
+        w.Click(w.Get(Role.Button, "Edit"));
+        var item = w.Get(Role.MenuItem, "Paste and Match Style");
+        Drawn(item.Node).Should().Be("Paste and Match Style⌃⌥⇧⌘V");
+        item.Bounds.Height.Should().Be(24);
+    });
+
+    [Fact]
+    public void A_context_menu_opens_on_a_secondary_press_and_chooses() => TestWindow.Run(() =>
+    {
+        string? last = null;
+        var menu = new ContextMenu<string>(Titles("New card", "Paste")) { OnAction = (k, _) => last = k };
+        using var w = Window(() => Mac.ContextMenu(Div().H(120).Label("Board").Role(Role.Group), menu, () =>
+            [Mac.MenuItem(menu, "New card", "secondary-n"), Mac.MenuItem(menu, "Paste")]));
+        w.Click(w.Get(Role.Group, "Board"), MouseButton.Right);
+        w.Click(w.Get(Role.MenuItem, "Paste"));
+        last.Should().Be("Paste");
+    });
+
+    [Fact]
+    public void A_combo_box_keeps_typed_text_and_its_button_lists_suggestions_that_fill_it() => TestWindow.Run(() =>
+    {
+        var text = Signal("");
+        using var w = Window(() => Mac.ComboBox(Titles("Berlin", "Lisbon", "Osaka"), text, "City"));
+        var field = w.Get(Role.ComboBox, "City");
+        field.Node.Parent.BoundsIn().Height.Should().Be(24);
+        w.Click(field).Type("Pa");
+        text.Value.Should().Be("Pa");
+        w.Key(Key.Escape);
+        w.Advance(TimeSpan.FromMilliseconds(300));
+        w.QueryAll(Role.Option).Should().BeEmpty();
+        w.Click(field.Node.NextSibling);
+        w.QueryAll(Role.Option).Select(static o => o.Name).Should().Equal("Berlin", "Lisbon", "Osaka");
+        w.Click(w.Get(Role.Option, "Lisbon"));
+        text.Value.Should().Be("Lisbon");
+    });
+
+    [Fact]
+    public void A_combo_box_lists_every_suggestion_whatever_its_text() => TestWindow.Run(() =>
+    {
+        var text = Signal("Combo");
+        using var w = Window(() => Mac.ComboBox(Titles("Berlin", "Lisbon", "Osaka"), text, "City"));
+        var field = w.Get(Role.ComboBox, "City");
+        w.Click(field.Node.NextSibling);
+        w.Advance(TimeSpan.FromMilliseconds(100));
+        w.QueryAll(Role.Option).Select(static o => o.Name).Should().Equal("Berlin", "Lisbon", "Osaka");
+    });
+
+    [Fact]
+    public void An_accent_tints_a_theme_with_AppKits_own_colors_for_it() => TestWindow.Run(() =>
+    {
+        Mac.ThemeFor(MacAccent.Blue, dark: false).Should().BeSameAs(Mac.Light);
+        Mac.ThemeFor(MacAccent.Blue, dark: true).Should().BeSameAs(Mac.Dark);
+        var purple = Mac.ThemeFor(MacAccent.Purple, dark: true);
+        (purple.Accent, purple.Focus, purple.Selection).Should().Be((Rgba.Hex(0xA550A7), Rgba.Hex(0xDC78DE, 0.5f), Rgba.Hex(0x705771)));
+        purple.IsDark.Should().BeTrue();
+        Mac.ThemeFor(MacAccent.Purple, dark: true).Should().BeSameAs(purple);
+        Mac.ThemeFor(MacAccent.Graphite, dark: false).Focus.Should().Be(Rgba.Hex(0x99999E));
+        Mac.ThemeFor(MacAccent.Red, dark: false).Accent.Should().Be(Rgba.Hex(0xE0383E));
+    });
+
+    [Fact]
+    public void Selected_rows_take_the_accents_own_selection_color() => TestWindow.Run(() =>
+    {
+        Mac.UseThemes(MacAccent.Green);
+        Themes.Mode = ThemeMode.Light;
+        var songs = new ListCollection<Song, int>(static () => Songs, static s => s.Id, static s => s.Title);
+        using var w = Window(() => Mac.List(songs, static s => Text(s.Title), label: "Songs"));
+        w.Click(w.Get(Role.Option, "Naima"));
+        w.Get(Role.Option, "Naima").Node.Style.Background.Should().Be(Rgba.Hex(0x4DA033));
+        Themes.Mode = ThemeMode.Dark;
+        w.Advance(TimeSpan.FromMilliseconds(16));
+        w.Get(Role.Option, "Naima").Node.Style.Background.Should().Be(Rgba.Hex(0x43932A));
+    });
+
+    [Fact]
+    public void The_OS_accent_is_read_and_AppKits_color_change_is_heard() => TestWindow.Run(() =>
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            Platform.AccentColor.Should().BeNull();
+            return;
+        }
+
+        Platform.AccentColor.Should().NotBeNull();
+        Platform.AccentColor!.Value.A.Should().Be(1);
+        int heard = 0;
+        Action changed = () => heard++;
+        Platform.AccentColorChanged += changed;
+        SystemAccent.Post();
+        Platform.AccentColorChanged -= changed;
+        SystemAccent.Post();
+        heard.Should().Be(1);
     });
 
     [Collection(AllocationBudgets.Name)]

@@ -14,7 +14,7 @@ internal static class MacColors
 
     public static Rgba QuaternaryFill(Theme theme) => Ink(theme, 0.03f);
 
-    public static Rgba SelectedContent(Theme theme) => theme.IsDark ? Rgba.Hex(0x0059D1) : Rgba.Hex(0x0064E1);
+    public static Rgba SelectedContent(Theme theme) => Accents.SelectedContent(theme);
 
     public static Rgba UnemphasizedSelection(Theme theme) => theme.IsDark ? Rgba.Hex(0x464646) : Rgba.Hex(0xDCDCDC);
 
@@ -41,4 +41,10 @@ internal static class MacColors
     public static Rgba FieldBackground(Theme theme) => theme.IsDark ? Rgba.Hex(0x161616) : Rgba.White;
 
     public static Rgba FieldBorder(Theme theme) => Ink(theme, theme.IsDark ? 0.12f : 0.15f);
+
+    public static Rgba Menu(Theme theme) => theme.IsDark ? Rgba.Hex(0x1C1C1C) : Rgba.Hex(0xFBFBFB);
+
+    public static Rgba MenuBorder(Theme theme) => Rgba.Black.WithAlpha(theme.IsDark ? 0.5f : 0.2f);
+
+    public static Rgba Separator(Theme theme) => Ink(theme, 0.1f);
 }

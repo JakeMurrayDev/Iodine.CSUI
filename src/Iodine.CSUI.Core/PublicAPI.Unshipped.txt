@@ -1858,6 +1858,8 @@ static Iodine.CSUI.Painter.PaintBox(Iodine.CSUI.Scene! scene, in Iodine.CSUI.Sty
 static Iodine.CSUI.Painter.PaintOutline(Iodine.CSUI.Scene! scene, in Iodine.CSUI.Outline o, Iodine.CSUI.Corners radii, in Iodine.CSUI.Bounds logical, in Iodine.CSUI.Bounds maskDevice, float scale) -> int
 static Iodine.CSUI.ParagraphPaint.operator !=(Iodine.CSUI.ParagraphPaint left, Iodine.CSUI.ParagraphPaint right) -> bool
 static Iodine.CSUI.ParagraphPaint.operator ==(Iodine.CSUI.ParagraphPaint left, Iodine.CSUI.ParagraphPaint right) -> bool
+static Iodine.CSUI.Platform.AccentColor.get -> Iodine.CSUI.Rgba?
+static Iodine.CSUI.Platform.AccentColorChanged -> System.Action?
 static Iodine.CSUI.Platform.Dispatcher.get -> Iodine.CSUI.Dispatcher?
 static Iodine.CSUI.Platform.Post(System.Action! action) -> void
 static Iodine.CSUI.Platform.Quit() -> void

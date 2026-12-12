@@ -84,6 +84,7 @@ SCREENSHOTS = {
     "form-signals": 1440,
     "inspector-signals": 1600,
     "mac-skin": 1600,
+    "mac-menus": 1600,
 }
 
 SITE_NAME = "Iodine.CSUI"
