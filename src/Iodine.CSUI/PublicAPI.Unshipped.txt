@@ -459,6 +459,7 @@ Iodine.CSUI.ListCollection<T, TKey>.IndexOf(TKey key) -> int
 Iodine.CSUI.ListCollection<T, TKey>.IsDisabled(int index) -> bool
 Iodine.CSUI.ListCollection<T, TKey>.Items.get -> System.Collections.Generic.IReadOnlyList<T>!
 Iodine.CSUI.ListCollection<T, TKey>.KeyAt(int index) -> TKey
+Iodine.CSUI.ListCollection<T, TKey>.KeyOf(T item) -> TKey
 Iodine.CSUI.ListCollection<T, TKey>.ListCollection(System.Func<System.Collections.Generic.IReadOnlyList<T>!>! items, System.Func<T, TKey>! key, System.Func<T, string?>? text = null, System.Func<T, bool>? disabled = null) -> void
 Iodine.CSUI.ListCollection<T, TKey>.TextAt(int index) -> string?
 Iodine.CSUI.ListCollection<T, TKey>.TryGet(TKey key, out T item) -> bool

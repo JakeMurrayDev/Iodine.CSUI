@@ -1,0 +1,11 @@
+using Iodine.CSUI;
+
+namespace Iodine.CSUI.Skins.Mac;
+
+/// <summary>Represents a column of a <see cref="Mac.Table{T, TKey}"/>: its title, how a row's cell is built, and whether pressing its header sorts by it.</summary>
+/// <typeparam name="T">The type of the items the table's rows show.</typeparam>
+/// <param name="Title">The column's title, in its header.</param>
+/// <param name="Cell">Builds a row's cell from its item.</param>
+/// <param name="Width">The column's width in points.</param>
+/// <param name="SortId">The id the table's sort descriptor names this column by, or <see langword="null"/> when pressing its header does not sort.</param>
+public sealed record MacColumn<T>(string Title, Func<T, Node> Cell, float Width = 120, string? SortId = null);

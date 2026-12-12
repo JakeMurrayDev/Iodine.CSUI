@@ -10,7 +10,8 @@ public static partial class Mac
     /// <remarks>
     /// The app gives it a click handler as it would any node: <c>Mac.Button("Save", MacButtonRole.Default).OnClick(_ => Save())</c>.
     /// A <see cref="MacButtonRole.Default"/> button is filled with the accent color and pressed by Return; a
-    /// <see cref="MacButtonRole.Cancel"/> button is pressed by Escape.
+    /// <see cref="MacButtonRole.Cancel"/> button is pressed by Escape. As in AppKit, Space presses a button that has
+    /// focus and Return never does, so Return always reaches the default button.
     /// </remarks>
     /// <param name="title">The button's title.</param>
     /// <param name="role">What the button does in its window.</param>
@@ -34,7 +35,7 @@ public static partial class Mac
     {
         var m = Metrics.Of(size);
         var node = Div().FlexRow().ItemsCenter().JustifyCenter().Gap(4).H(m.Height).Px(m.PaddingX).Rounded(m.Radius)
-            .TextSize(m.FontSize).Child(content)
+            .TextSize(m.FontSize).Child(content).ActivateOnEnter(false)
             .FocusVisible(static s => s.Outline(3, 0, static t => t.Focus));
         if (role == MacButtonRole.Default && bordered)
         {

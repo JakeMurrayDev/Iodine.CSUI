@@ -102,6 +102,11 @@ public sealed class ListCollection<T, TKey> : IKeyedCollection<TKey>
         return i >= 0;
     }
 
+    /// <summary>Returns the key of an item.</summary>
+    /// <param name="item">The item.</param>
+    /// <returns>Its key.</returns>
+    public TKey KeyOf(T item) => _key(item);
+
     /// <inheritdoc />
     public TKey KeyAt(int index) => _key(Items[index]);
 
