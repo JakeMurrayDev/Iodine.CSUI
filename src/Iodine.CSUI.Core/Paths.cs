@@ -5,27 +5,68 @@ using Iodine.CSUI.Typography;
 
 namespace Iodine.CSUI;
 
-public enum FillRule : byte { NonZero, EvenOdd }
-public enum LineCap : byte { Butt, Round, Square }
-public enum LineJoin : byte { Miter, Round, Bevel }
+/// <summary>Specifies which points a filled path covers where its outline crosses itself or nests.</summary>
+public enum FillRule : byte
+{
+    /// <summary>Specifies that a point is inside when the outline winds round it a nonzero number of times.</summary>
+    NonZero,
 
-/// <summary>How a path's outline is stroked: its width (in the path's units), its ends and its corners.</summary>
+    /// <summary>Specifies that a point is inside when a ray from it crosses the outline an odd number of times.</summary>
+    EvenOdd,
+}
+
+/// <summary>Specifies how a stroke ends at the open ends of a path.</summary>
+public enum LineCap : byte
+{
+    /// <summary>Specifies a square end flush with the end point.</summary>
+    Butt,
+
+    /// <summary>Specifies a half disc round the end point.</summary>
+    Round,
+
+    /// <summary>Specifies a square end that reaches half the stroke's width past the end point.</summary>
+    Square,
+}
+
+/// <summary>Specifies how a stroke turns the corners of a path.</summary>
+public enum LineJoin : byte
+{
+    /// <summary>Specifies a sharp corner, cut to a bevel where it would reach past the miter limit.</summary>
+    Miter,
+
+    /// <summary>Specifies a rounded corner.</summary>
+    Round,
+
+    /// <summary>Specifies a corner cut straight across.</summary>
+    Bevel,
+}
+
+/// <summary>Represents how a path's outline is stroked: its width, its ends and its corners.</summary>
+/// <param name="Width">The stroke's width, in the path's units. A width of 0 fills the path instead of stroking it.</param>
+/// <param name="Cap">How the stroke ends at the open ends of the path.</param>
+/// <param name="Join">How the stroke turns the path's corners.</param>
+/// <param name="MiterLimit">How far a <see cref="LineJoin.Miter"/> corner's tip may reach from the corner, as a multiple of half the width, before the corner is beveled instead.</param>
 public readonly record struct StrokeStyle(float Width, LineCap Cap = LineCap.Butt, LineJoin Join = LineJoin.Miter, float MiterLimit = 4);
 
 internal enum PathVerb : byte { Move, Line, Quad, Cubic, Close }
 
 /// <summary>
-/// An immutable vector outline: subpaths of lines, quadratic and cubic Béziers (arcs become cubics). Build one
-/// with <see cref="PathBuilder"/> or parse SVG path data with <see cref="Parse"/>. Drawn by rasterizing it into
-/// the coverage atlas once per size and rotation, then drawing that like a glyph. Equal by content, so a path
-/// built again each paint finds the coverage rasterized for an equal one.
+/// Represents an immutable vector outline: subpaths of lines and quadratic and cubic Béziers. Build one with
+/// <see cref="PathBuilder"/>, or parse SVG path data with <see cref="Parse"/>.
 /// </summary>
+/// <remarks>
+/// Arcs become cubics. A path is drawn by rasterizing it into the coverage atlas once per size and rotation, then
+/// drawing that like a glyph (see <see cref="PathCache"/>). Paths are equal by content, so a path built again on
+/// each paint finds the coverage rasterized for an equal one.
+/// </remarks>
 public sealed class VectorPath : IEquatable<VectorPath>
 {
-    int _hash;   // 0 until first asked for
+    int _hash;
     internal readonly PathVerb[] Verbs;
-    internal readonly float[] Points;   // x, y pairs; each verb takes 1 (move, line), 2 (quad) or 3 (cubic) points, close none
-    /// <summary>The box around its points (control points included), in its own units.</summary>
+    internal readonly float[] Points;
+
+    /// <summary>Gets the box around the path's points, control points included, in its own units.</summary>
+    /// <value>The box around every point of the path, or <see cref="Bounds.Empty"/> for an empty path.</value>
     public Bounds Bounds { get; }
 
     internal VectorPath(PathVerb[] verbs, float[] points)
@@ -42,12 +83,13 @@ public sealed class VectorPath : IEquatable<VectorPath>
         Bounds = new Bounds(minX, minY, maxX - minX, maxY - minY);
     }
 
+    /// <summary>Gets a value indicating whether the path has no segments.</summary>
+    /// <value><see langword="true"/> if the path has no segments; otherwise, <see langword="false"/>.</value>
     public bool IsEmpty => Verbs.Length == 0;
 
-    /// <summary>
-    /// The box around the outline itself, in its own units: the end points and how far each curve reaches
-    /// between them, not its control points. SVG's bounding box, which <c>objectBoundingBox</c> units are of.
-    /// </summary>
+    /// <summary>Computes the box around the outline itself, in the path's own units.</summary>
+    /// <returns>The box around the end points and as far as each curve reaches between them, not its control points.</returns>
+    /// <remarks>This is SVG's bounding box, the one <c>objectBoundingBox</c> units are fractions of.</remarks>
     public Bounds GeometryBounds()
     {
         if (Points.Length == 0)
@@ -73,7 +115,6 @@ public sealed class VectorPath : IEquatable<VectorPath>
                     {
                         Vector2 c = P(p), e = P(p + 2);
                         Add(e);
-                        // Where B'(t) = 0 on each axis: t = (p0 - c) / (p0 - 2c + e).
                         for (int axis = 0; axis < 2; axis++)
                         {
                             float a0 = last[axis], a1 = c[axis], a2 = e[axis], den = a0 - 2 * a1 + a2;
@@ -94,7 +135,6 @@ public sealed class VectorPath : IEquatable<VectorPath>
                     {
                         Vector2 c1 = P(p), c2 = P(p + 2), e = P(p + 4);
                         Add(e);
-                        // B'(t)/3 = a t² + b t + c on each axis.
                         for (int axis = 0; axis < 2; axis++)
                         {
                             float p0 = last[axis], p1 = c1[axis], p2 = c2[axis], p3 = e[axis];
@@ -133,7 +173,10 @@ public sealed class VectorPath : IEquatable<VectorPath>
         return new Bounds(min.X, min.Y, max.X - min.X, max.Y - min.Y);
     }
 
-    /// <summary>Parse SVG path data (the <c>d</c> attribute): M, L, H, V, C, S, Q, T, A and Z, absolute and relative.</summary>
+    /// <summary>Parses SVG path data, the <c>d</c> attribute of a <c>path</c> element.</summary>
+    /// <param name="data">The path data: the commands M, L, H, V, C, S, Q, T, A and Z, absolute and relative.</param>
+    /// <returns>The path the data describes.</returns>
+    /// <exception cref="FormatException"><paramref name="data"/> doesn't start with a command, or holds an unknown command, a missing number or a bad arc flag.</exception>
     public static VectorPath Parse(string data)
     {
         var b = new PathBuilder();
@@ -141,7 +184,9 @@ public sealed class VectorPath : IEquatable<VectorPath>
         return b.ToPath();
     }
 
-    /// <summary>The path with every point moved through <paramref name="m"/>.</summary>
+    /// <summary>Makes a copy of the path with every point moved through a transform.</summary>
+    /// <param name="m">The transform to move each point through.</param>
+    /// <returns>A new path with the same segments, its points transformed.</returns>
     public VectorPath Transformed(in Matrix3x2 m)
     {
         var pts = new float[Points.Length];
@@ -154,13 +199,16 @@ public sealed class VectorPath : IEquatable<VectorPath>
         return new VectorPath(Verbs, pts);
     }
 
+    /// <inheritdoc />
     public bool Equals(VectorPath? other) =>
         ReferenceEquals(this, other)
         || (other is not null && GetHashCode() == other.GetHashCode()
             && Verbs.AsSpan().SequenceEqual(other.Verbs) && Points.AsSpan().SequenceEqual(other.Points));
 
+    /// <inheritdoc />
     public override bool Equals(object? obj) => Equals(obj as VectorPath);
 
+    /// <inheritdoc />
     public override int GetHashCode()
     {
         if (_hash != 0)
@@ -176,7 +224,8 @@ public sealed class VectorPath : IEquatable<VectorPath>
     }
 }
 
-/// <summary>Builds a <see cref="Path"/>: subpaths of lines and curves, and common shapes.</summary>
+/// <summary>Builds a <see cref="VectorPath"/> from subpaths of lines and curves, and from common shapes.</summary>
+/// <remarks>Each method returns the builder, so calls chain. A segment added with no subpath open starts a new one at the current point.</remarks>
 public sealed class PathBuilder
 {
     readonly List<PathVerb> _verbs = new();
@@ -184,6 +233,16 @@ public sealed class PathBuilder
     float _x, _y, _sx, _sy;
     bool _open;
 
+    /// <summary>Initializes a new instance of the <see cref="PathBuilder"/> class.</summary>
+    /// <remarks>The builder starts with no subpaths, its current point at (0, 0).</remarks>
+    public PathBuilder()
+    {
+    }
+
+    /// <summary>Starts a new subpath at a point.</summary>
+    /// <param name="x">The x coordinate of the point.</param>
+    /// <param name="y">The y coordinate of the point.</param>
+    /// <returns>This builder.</returns>
     public PathBuilder MoveTo(float x, float y)
     {
         _verbs.Add(PathVerb.Move);
@@ -201,6 +260,10 @@ public sealed class PathBuilder
         }
     }
 
+    /// <summary>Adds a straight line from the current point to a point.</summary>
+    /// <param name="x">The x coordinate of the line's end.</param>
+    /// <param name="y">The y coordinate of the line's end.</param>
+    /// <returns>This builder.</returns>
     public PathBuilder LineTo(float x, float y)
     {
         Ensure();
@@ -210,6 +273,12 @@ public sealed class PathBuilder
         return this;
     }
 
+    /// <summary>Adds a quadratic Bézier curve from the current point to a point.</summary>
+    /// <param name="cx">The x coordinate of the control point.</param>
+    /// <param name="cy">The y coordinate of the control point.</param>
+    /// <param name="x">The x coordinate of the curve's end.</param>
+    /// <param name="y">The y coordinate of the curve's end.</param>
+    /// <returns>This builder.</returns>
     public PathBuilder QuadTo(float cx, float cy, float x, float y)
     {
         Ensure();
@@ -219,6 +288,14 @@ public sealed class PathBuilder
         return this;
     }
 
+    /// <summary>Adds a cubic Bézier curve from the current point to a point.</summary>
+    /// <param name="c1x">The x coordinate of the first control point.</param>
+    /// <param name="c1y">The y coordinate of the first control point.</param>
+    /// <param name="c2x">The x coordinate of the second control point.</param>
+    /// <param name="c2y">The y coordinate of the second control point.</param>
+    /// <param name="x">The x coordinate of the curve's end.</param>
+    /// <param name="y">The y coordinate of the curve's end.</param>
+    /// <returns>This builder.</returns>
     public PathBuilder CubicTo(float c1x, float c1y, float c2x, float c2y, float x, float y)
     {
         Ensure();
@@ -228,10 +305,19 @@ public sealed class PathBuilder
         return this;
     }
 
-    /// <summary>
-    /// An elliptical arc to (<paramref name="x"/>, <paramref name="y"/>), as SVG's <c>A</c>: radii, the ellipse's
-    /// rotation in degrees, and which of the four candidate arcs (large, clockwise). Drawn as cubics.
-    /// </summary>
+    /// <summary>Adds an elliptical arc from the current point to a point, as SVG's <c>A</c> command does.</summary>
+    /// <param name="rx">The ellipse's radius along its own x axis.</param>
+    /// <param name="ry">The ellipse's radius along its own y axis.</param>
+    /// <param name="rotation">The ellipse's rotation, in degrees.</param>
+    /// <param name="largeArc"><see langword="true"/> to take the larger of the two arcs between the points; <see langword="false"/> for the smaller.</param>
+    /// <param name="sweep"><see langword="true"/> to take the arc that runs clockwise; <see langword="false"/> for the one that runs counterclockwise.</param>
+    /// <param name="x">The x coordinate of the arc's end.</param>
+    /// <param name="y">The y coordinate of the arc's end.</param>
+    /// <returns>This builder.</returns>
+    /// <remarks>
+    /// The arc is added as cubics, at most a quarter turn each. Radii too small to reach the end are scaled up until they
+    /// do, a radius of 0 makes a straight line, and an arc that ends where it starts adds nothing.
+    /// </remarks>
     public PathBuilder ArcTo(float rx, float ry, float rotation, bool largeArc, bool sweep, float x, float y)
     {
         Ensure();
@@ -246,7 +332,6 @@ public sealed class PathBuilder
         {
             return LineTo(x, y);
         }
-        // SVG's endpoint-to-centre conversion (SVG 1.1, appendix F.6.5).
         float phi = rotation * MathF.PI / 180f, cos = MathF.Cos(phi), sin = MathF.Sin(phi);
         float dx2 = (x0 - x) / 2, dy2 = (y0 - y) / 2;
         float x1p = cos * dx2 + sin * dy2, y1p = -sin * dx2 + cos * dy2;
@@ -290,6 +375,9 @@ public sealed class PathBuilder
     static float Angle(float ux, float uy, float vx, float vy) =>
         MathF.Atan2(ux * vy - uy * vx, ux * vx + uy * vy);
 
+    /// <summary>Closes the current subpath with a line back to its start.</summary>
+    /// <returns>This builder.</returns>
+    /// <remarks>Does nothing when no subpath is open. The next segment starts at the closed subpath's start.</remarks>
     public PathBuilder Close()
     {
         if (!_open)
@@ -303,9 +391,15 @@ public sealed class PathBuilder
         return this;
     }
 
+    /// <summary>Adds a rectangle as a closed subpath.</summary>
+    /// <param name="r">The rectangle.</param>
+    /// <returns>This builder.</returns>
     public PathBuilder AddRect(Bounds r) => MoveTo(r.X, r.Y).LineTo(r.Right, r.Y).LineTo(r.Right, r.Bottom).LineTo(r.X, r.Bottom).Close();
 
-    /// <summary>A rounded rectangle, its corner radii clamped to half its sides.</summary>
+    /// <summary>Adds a rounded rectangle as a closed subpath.</summary>
+    /// <param name="r">The rectangle.</param>
+    /// <param name="radii">The radius of each corner, each clamped to half the rectangle's shorter side.</param>
+    /// <returns>This builder.</returns>
     public PathBuilder AddRoundedRect(Bounds r, Corners radii)
     {
         float m = MathF.Min(r.Width, r.Height) / 2;
@@ -337,19 +431,36 @@ public sealed class PathBuilder
         return Close();
     }
 
+    /// <summary>Adds an upright ellipse as a closed subpath.</summary>
+    /// <param name="cx">The x coordinate of the center.</param>
+    /// <param name="cy">The y coordinate of the center.</param>
+    /// <param name="rx">The horizontal radius.</param>
+    /// <param name="ry">The vertical radius.</param>
+    /// <returns>This builder.</returns>
     public PathBuilder AddEllipse(float cx, float cy, float rx, float ry) =>
         MoveTo(cx + rx, cy).ArcTo(rx, ry, 0, false, true, cx - rx, cy).ArcTo(rx, ry, 0, false, true, cx + rx, cy).Close();
 
+    /// <summary>Adds a circle as a closed subpath.</summary>
+    /// <param name="cx">The x coordinate of the center.</param>
+    /// <param name="cy">The y coordinate of the center.</param>
+    /// <param name="r">The radius.</param>
+    /// <returns>This builder.</returns>
     public PathBuilder AddCircle(float cx, float cy, float r) => AddEllipse(cx, cy, r, r);
 
+    /// <summary>Makes a path of everything added so far.</summary>
+    /// <returns>A new path holding a copy of the builder's segments.</returns>
     public VectorPath ToPath() => new(_verbs.ToArray(), _points.ToArray());
 
-    /// <summary>Append SVG path data.</summary>
+    /// <summary>Appends SVG path data, the <c>d</c> attribute of a <c>path</c> element.</summary>
+    /// <param name="d">The path data: the commands M, L, H, V, C, S, Q, T, A and Z, absolute and relative.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="FormatException"><paramref name="d"/> doesn't start with a command, or holds an unknown command, a missing number or a bad arc flag.</exception>
+    /// <remarks>Relative commands are relative to the builder's current point, so data can continue what is already built.</remarks>
     public PathBuilder AppendSvg(ReadOnlySpan<char> d)
     {
         int i = 0;
         char cmd = ' ';
-        float lastCx = 0, lastCy = 0;   // the previous curve's last control point, for S and T
+        float lastCx = 0, lastCy = 0;
         char lastCmd = ' ';
         while (true)
         {
@@ -372,7 +483,7 @@ public sealed class PathBuilder
             {
                 case 'M':
                     MoveTo(ox + Number(d, ref i), oy + Number(d, ref i));
-                    cmd = rel ? 'l' : 'L';   // further pairs are lines
+                    cmd = rel ? 'l' : 'L';
                     break;
                 case 'L': LineTo(ox + Number(d, ref i), oy + Number(d, ref i)); break;
                 case 'H': LineTo(ox + Number(d, ref i), _y); break;
@@ -477,26 +588,30 @@ public sealed class PathBuilder
 }
 
 /// <summary>
-/// Paths rasterized for drawing: each path, at each size, rotation and quarter-pixel offset, filled or stroked,
-/// becomes coverage in the text system's atlas once, and then draws as a tinted sprite like a glyph (a large
-/// one as several, in pieces of at most <see cref="Piece"/> px a side). Strokes are turned into outlines first:
-/// a quad per segment, a wedge or disc per join, a cap per open end, all wound the same way so that, filled by
-/// the non-zero rule, they union. When the atlas fills it is emptied, and what is still drawn is rasterized
-/// again.
+/// Represents the paths rasterized for drawing, kept as coverage in the text system's atlas and drawn as tinted
+/// sprites like glyphs.
 /// </summary>
+/// <remarks>
+/// Each path, at each size, rotation and quarter-pixel offset, filled or stroked, is rasterized once. A large one is
+/// cut into pieces of at most <see cref="Piece"/> px a side, each its own sprite. Strokes are turned into outlines
+/// first: a quad per segment, a wedge or disc per join and a cap per open end, all wound the same way so that, filled
+/// by the nonzero rule, they union. When the atlas fills it is emptied, and whatever is still drawn is rasterized
+/// again. A path covering more than half the atlas is not drawn.
+/// </remarks>
 public sealed class PathCache
 {
-    const int Variants = 4;   // quarter-pixel offsets in each direction
-    /// <summary>The largest side of one atlas tile; larger coverage is cut into pieces this size.</summary>
+    const int Variants = 4;
+
+    /// <summary>Represents the largest side of one atlas tile, in device pixels; larger coverage is cut into pieces this size.</summary>
     public const int Piece = 256;
     readonly TextSystem _text;
     readonly Dictionary<Key, (int Start, int Count)> _entries = new();
     readonly List<AtlasTile> _pieces = new();
-    GlyphRasterizer _raster = new();                     // what Emit and Stroke draw into: the shape's, or for a while _clipRaster
-    readonly GlyphRasterizer _clipRaster = new();        // an SVG clip's or mask's outlines
-    byte[] _union = [], _one = [];                       // a clip's coverage, and one outline's
-    float[] _maskLum = [];                               // a mask's luminance times alpha, a float a pixel
-    readonly float[] _maskLut = new float[512];          // a mask gradient's luminance times alpha, and alpha, at 256 positions
+    GlyphRasterizer _raster = new();
+    readonly GlyphRasterizer _clipRaster = new();
+    byte[] _union = [], _one = [];
+    float[] _maskLum = [];
+    readonly float[] _maskLut = new float[512];
     readonly List<Vector2> _poly = new();
     readonly List<(int Start, int Count, bool Closed)> _subpaths = new();
     readonly List<Vector2> _flat = new();
@@ -508,7 +623,8 @@ public sealed class PathCache
     /// <summary>The text system it belongs to (whose fonts SVG text is shaped with).</summary>
     internal TextSystem Text => _text;
 
-    /// <summary>How many (path, transform, paint) entries are cached.</summary>
+    /// <summary>Gets how many entries the cache holds, one for each path rasterized under a transform, stroke, fill rule and clip.</summary>
+    /// <value>The number of cached entries.</value>
     public int TileCount => _entries.Count;
 
     /// <summary>Forget every entry (the atlas was emptied).</summary>
@@ -518,14 +634,21 @@ public sealed class PathCache
         _pieces.Clear();
     }
 
-    /// <summary>
-    /// Draw <paramref name="path"/>, moved to device px through <paramref name="toDevice"/>: filled by
-    /// <paramref name="rule"/>, or stroked when <paramref name="stroke"/> has a width (in the path's units).
-    /// With a <paramref name="gradient"/> (from <see cref="Scene.AddGradient(in GradientPrim, ReadOnlySpan{GradientStop})"/>,
-    /// mapping device px to its space), the path is painted with it, and <paramref name="color"/>'s alpha is its opacity.
-    /// An SVG <paramref name="clip"/> (in the path's units) clips and masks its coverage, with <paramref name="current"/>
-    /// as <c>currentColor</c> in what a mask draws.
-    /// </summary>
+    /// <summary>Draws a path into a scene, filled or stroked, rasterizing its coverage the first time it is drawn this way.</summary>
+    /// <param name="scene">The scene to add the path's sprites to.</param>
+    /// <param name="path">The path to draw.</param>
+    /// <param name="toDevice">The transform from the path's units to device pixels.</param>
+    /// <param name="color">The color to fill with; with a <paramref name="gradient"/>, its alpha is the gradient's opacity.</param>
+    /// <param name="mask">The content mask, in device pixels: pieces outside it are not drawn.</param>
+    /// <param name="rule">The fill rule, when the path is filled.</param>
+    /// <param name="stroke">How to stroke the path; a width of 0, the default, fills it instead.</param>
+    /// <param name="gradient">
+    /// A gradient from <see cref="Scene.AddGradient(in GradientPrim, ReadOnlySpan{GradientStop})"/>, mapping device pixels to
+    /// its space, to paint the path with; 0 paints it with <paramref name="color"/>.
+    /// </param>
+    /// <param name="clip">An SVG clip, in the path's units, that clips and masks the path's coverage; or <see langword="null"/>.</param>
+    /// <param name="current">The color <c>currentColor</c> stands for in what a <paramref name="clip"/>'s masks draw.</param>
+    /// <remarks>Nothing is drawn for an empty path or a transparent <paramref name="color"/>.</remarks>
     public void Paint(Scene scene, VectorPath path, in Matrix3x2 toDevice, Rgba color, in Bounds mask, FillRule rule = FillRule.NonZero,
         StrokeStyle stroke = default, uint gradient = 0, SvgClip? clip = null, Rgba current = default)
     {
@@ -537,7 +660,6 @@ public sealed class PathCache
         float tx = toDevice.M31, ty = toDevice.M32;
         float ix = MathF.Floor(tx), iy = MathF.Floor(ty);
         int fx = (int)((tx - ix) * Variants), fy = (int)((ty - iy) * Variants);
-        // A mask drawn in currentColor gives coverage that differs with it; otherwise one entry serves every colour.
         if (clip is not { UsesCurrentColor: true })
         {
             current = default;
@@ -596,7 +718,6 @@ public sealed class PathCache
         }
 
         int left = r.Left, top = r.Top, w = r.Width, h = r.Height;
-        // A path as large as the atlas could never fit beside anything else: past that it is not drawn.
         if ((long)w * h > (long)_text.Atlas.Size * _text.Atlas.Size / 2)
         {
             return (0, 0);
@@ -625,7 +746,6 @@ public sealed class PathCache
                     }
 
                     var tile = _text.AddMono(left + x, top + y, pw, ph, px);
-                    // The atlas was emptied to make room, taking this path's earlier pieces with it: start over.
                     emptied = _text.Atlas.Generation != gen;
                     if (!emptied)
                     {
@@ -650,8 +770,6 @@ public sealed class PathCache
 
     static bool IsEmpty(ReadOnlySpan<byte> px) => !px.ContainsAnyExcept((byte)0);
 
-    // ---------------------------------------------------------------- SVG clips and masks
-
     /// <summary>
     /// Multiply coverage <paramref name="px"/>, the window at (<paramref name="left"/>, <paramref name="top"/>) in device
     /// px, by each clip path's (the union of its outlines) and each mask's (the luminance of what it draws, inside its region).
@@ -664,7 +782,6 @@ public sealed class PathCache
         var one = _one.AsSpan(0, n);
         foreach (var outlines in clip.Clips)
         {
-            // A clip path of no outline hides everything; of one, its coverage; of more, their union.
             if (outlines.Length == 0) { px.Clear(); return; }
             Span<byte> cover = one;
             if (outlines.Length == 1)
@@ -695,8 +812,6 @@ public sealed class PathCache
         }
         foreach (var (region, content) in clip.Masks)
         {
-            // Source-over is linear in each premultiplied channel, and luminance is a sum of them: what the mask's
-            // shapes draw, one over the next, needs only its luminance times alpha kept, one float a pixel.
             if (_maskLum.Length < n)
             {
                 _maskLum = new float[n];
@@ -756,8 +871,6 @@ public sealed class PathCache
         {
             return;
         }
-        // Its luminance times alpha, and alpha, premultiplied (so they interpolate as the GPU's colours do), in a
-        // table of 256 positions: within half a step of 8-bit coverage.
         var lut = _maskLut;
         float opacity = paint.Color.A;
         int count = g.StopCount;
@@ -778,7 +891,6 @@ public sealed class PathCache
             lut[e * 2] = l;
             lut[e * 2 + 1] = a;
         }
-        // A linear gradient's position steps by a constant along a row and down a column.
         bool linear = g.IsLinear;
         var origin = Vector2.Transform(new Vector2(left + 0.5f, top + 0.5f), inverse);
         float t0 = linear ? g.Along(origin) : 0;
@@ -805,7 +917,6 @@ public sealed class PathCache
     /// <summary>The coverage of an outline (filled, or stroked when <paramref name="stroke"/> has a width) in a window of device px.</summary>
     bool Cover(VectorPath path, in Matrix3x2 m, FillRule rule, StrokeStyle stroke, Span<byte> into, int left, int top, int w, int h)
     {
-        // A rectangle around the whole window (a mask's region, mostly) covers all of it: nothing to rasterize.
         if (stroke.Width <= 0 && CoversWindow(path, m, left, top, w, h)) { into.Fill(255); return true; }
         var shape = _raster;
         _raster = _clipRaster;
@@ -874,7 +985,7 @@ public sealed class PathCache
             var b = p[(i + 1) % 4];
             if ((a.X == b.X) == (a.Y == b.Y))
             {
-                return false;   // each side upright or level, never a point or a slant
+                return false;
             }
         }
         float minX = MathF.Min(MathF.Min(p[0].X, p[1].X), MathF.Min(p[2].X, p[3].X)), maxX = MathF.Max(MathF.Max(p[0].X, p[1].X), MathF.Max(p[2].X, p[3].X));
@@ -907,8 +1018,6 @@ public sealed class PathCache
     }
 
     static Vector2 At(float[] pts, int i, in Matrix3x2 m) => Vector2.Transform(new Vector2(pts[i], pts[i + 1]), m);
-
-    // ---------------------------------------------------------------- strokes
 
     /// <summary>Turn the path into polylines in device px, curves within a twentieth of a pixel.</summary>
     void Flatten(VectorPath path, in Matrix3x2 m)
@@ -977,7 +1086,6 @@ public sealed class PathCache
                     }
                 default:
                     {
-                        // A closed subpath ends where it began: drop a repeated last point.
                         if (_flat.Count - start >= 2 && Vector2.DistanceSquared(_flat[^1], _flat[start]) < 1e-8f)
                         {
                             _flat.RemoveAt(_flat.Count - 1);
@@ -1004,7 +1112,6 @@ public sealed class PathCache
         {
             if (count == 1)
             {
-                // A lone point: round and square caps draw a dot.
                 var p = _flat[start];
                 if (s.Cap == LineCap.Round)
                 {
@@ -1055,11 +1162,10 @@ public sealed class PathCache
         float cross = (p.X - prev.X) * (next.Y - p.Y) - (p.Y - prev.Y) * (next.X - p.X);
         if (MathF.Abs(cross) < 1e-9f && Vector2.Dot(n0, n1) > 0)
         {
-            return;   // straight on
+            return;
         }
 
         if (s.Join == LineJoin.Round) { Disc(p, h); return; }
-        // The outer side is the one the path turns away from.
         float side = cross > 0 ? -1 : 1;
         var a = p + n0 * h * side;
         var b = p + n1 * h * side;

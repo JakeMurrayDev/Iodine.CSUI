@@ -1,22 +1,33 @@
 namespace Iodine.CSUI;
 
-// Values a style gives text. The machinery that uses them (fonts, shaping, line breaking) is in Iodine.CSUI.Typography.
-
 /// <summary>
-/// A font family by name, or one of the generic families the platform maps to its own fonts. Cheap to copy
-/// and compare: the name is registered once and the family is its number.
+/// A font family by name, or one of the generic families the platform maps to its own fonts.
 /// </summary>
+/// <remarks>
+/// A family is cheap to copy and compare: its name is registered once, and the family is its number.
+/// </remarks>
+/// <param name="Id">The number the family's name is registered under.</param>
 public readonly record struct FontFamily(int Id)
 {
     static readonly List<string> s_names = ["system-ui", "monospace", "serif"];
     static readonly Dictionary<string, int> s_ids = new(StringComparer.OrdinalIgnoreCase) { ["system-ui"] = 0, ["monospace"] = 1, ["serif"] = 2 };
 
-    /// <summary>The platform's interface font (San Francisco, Segoe UI, or a sans-serif on Linux).</summary>
+    /// <summary>Gets the platform's interface font: San Francisco on macOS, Segoe UI on Windows, or a sans-serif on Linux.</summary>
+    /// <value>The generic <c>system-ui</c> family.</value>
     public static FontFamily SystemUI => new(0);
+
+    /// <summary>Gets the platform's monospace font.</summary>
+    /// <value>The generic <c>monospace</c> family.</value>
     public static FontFamily Monospace => new(1);
+
+    /// <summary>Gets the platform's serif font.</summary>
+    /// <value>The generic <c>serif</c> family.</value>
     public static FontFamily Serif => new(2);
 
-    /// <summary>The family called <paramref name="name"/>, as the system's font manager knows it.</summary>
+    /// <summary>Returns the family with a given name, as the system's font manager knows it.</summary>
+    /// <remarks>Names are compared ignoring case, and a name seen for the first time is registered under a new number. It is safe to call from any thread.</remarks>
+    /// <param name="name">The family's name.</param>
+    /// <returns>The family called <paramref name="name"/>.</returns>
     public static FontFamily Named(string name)
     {
         lock (s_names)
@@ -33,36 +44,97 @@ public readonly record struct FontFamily(int Id)
         }
     }
 
+    /// <summary>Gets the family's name.</summary>
+    /// <value>The name the family was registered with: <c>system-ui</c>, <c>monospace</c> or <c>serif</c> for a generic family.</value>
     public string Name { get { lock (s_names) { return s_names[Id]; } } }
+
+    /// <inheritdoc />
+    /// <remarks>Returns the family's <see cref="Name"/>.</remarks>
     public override string ToString() => Name;
 }
 
-/// <summary>Font weight, 1 to 1000; the named values are the usual CSS ones.</summary>
+/// <summary>Specifies a font's weight, from 1 to 1000.</summary>
+/// <remarks>The named values are the usual CSS ones.</remarks>
 public enum FontWeight : ushort
 {
-    Thin = 100, ExtraLight = 200, Light = 300, Normal = 400, Medium = 500, SemiBold = 600, Bold = 700, ExtraBold = 800, Black = 900,
+    /// <summary>Specifies the thin weight, 100.</summary>
+    Thin = 100,
+
+    /// <summary>Specifies the extra-light weight, 200.</summary>
+    ExtraLight = 200,
+
+    /// <summary>Specifies the light weight, 300.</summary>
+    Light = 300,
+
+    /// <summary>Specifies the normal weight, 400.</summary>
+    Normal = 400,
+
+    /// <summary>Specifies the medium weight, 500.</summary>
+    Medium = 500,
+
+    /// <summary>Specifies the semibold weight, 600.</summary>
+    SemiBold = 600,
+
+    /// <summary>Specifies the bold weight, 700.</summary>
+    Bold = 700,
+
+    /// <summary>Specifies the extra-bold weight, 800.</summary>
+    ExtraBold = 800,
+
+    /// <summary>Specifies the black weight, 900.</summary>
+    Black = 900,
 }
 
-/// <summary>How lines sit in their box. Start and End follow the paragraph's direction.</summary>
-public enum TextAlign : byte { Start, End, Left, Right, Center }
+/// <summary>Specifies how lines sit in their box.</summary>
+/// <remarks>A line too wide for its box starts at the paragraph's start edge and overflows its end, whatever the alignment.</remarks>
+public enum TextAlign : byte
+{
+    /// <summary>Specifies that lines sit at the paragraph's start edge: the left for left-to-right text, the right for right-to-left text.</summary>
+    Start,
 
-/// <summary>Whether a paragraph's lines break to fit its box. Hard line breaks in the text break it either way.</summary>
-public enum TextWrap : byte { Wrap, NoWrap }
+    /// <summary>Specifies that lines sit at the paragraph's end edge: the right for left-to-right text, the left for right-to-left text.</summary>
+    End,
 
-/// <summary>What the last line shows when the text does not fit its box or its line limit.</summary>
+    /// <summary>Specifies that lines sit at the box's left edge, whatever the paragraph's direction.</summary>
+    Left,
+
+    /// <summary>Specifies that lines sit at the box's right edge, whatever the paragraph's direction.</summary>
+    Right,
+
+    /// <summary>Specifies that lines are centered in the box.</summary>
+    Center,
+}
+
+/// <summary>Specifies whether a paragraph's lines break to fit its box.</summary>
+/// <remarks>Hard line breaks in the text break it either way.</remarks>
+public enum TextWrap : byte
+{
+    /// <summary>Specifies that lines break where they would pass the box's edge.</summary>
+    Wrap,
+
+    /// <summary>Specifies that lines break only at hard line breaks.</summary>
+    NoWrap,
+}
+
+/// <summary>Specifies what the last line shows when the text does not fit its box or its line limit.</summary>
 public enum TextOverflow : byte
 {
-    /// <summary>Cut at the box's edge (or the line limit).</summary>
+    /// <summary>Specifies that the text is cut at the box's edge, or at the line limit.</summary>
     Clip,
-    /// <summary>The last line ends in "…" where it would be cut.</summary>
+
+    /// <summary>Specifies that the last line ends in "…" where it would be cut.</summary>
     Ellipsis,
 }
 
-/// <summary>A paragraph's base direction: given, or taken from its first strong character.</summary>
+/// <summary>Specifies a paragraph's base direction: given, or taken from its first strong character.</summary>
 public enum TextDirection : byte
 {
-    /// <summary>From the first strong character (rules P2, P3); left to right if there is none.</summary>
+    /// <summary>Specifies that the direction comes from the paragraph's first strong character, as the Unicode bidirectional algorithm's rules P2 and P3 find it, and is left to right if there is none.</summary>
     Auto,
+
+    /// <summary>Specifies left-to-right text.</summary>
     LeftToRight,
+
+    /// <summary>Specifies right-to-left text.</summary>
     RightToLeft,
 }

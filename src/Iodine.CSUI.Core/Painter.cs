@@ -1,22 +1,35 @@
 namespace Iodine.CSUI;
 
-/// <summary>Turns a styled box into scene primitives. Shared so both prototypes paint identically.</summary>
+/// <summary>Provides methods that turn a styled box into scene primitives.</summary>
+/// <remarks>Every UI model paints through these methods, so the same box paints the same pixels in each.</remarks>
 public static class Painter
 {
-    /// <summary><see cref="PaintBox(Scene, in Style, Rgba, in Bounds, in Bounds, float, bool, bool)"/> drew no quad: there was nothing to fill or stroke.</summary>
+    /// <summary>Represents the result of a paint that drew no quad, because the box had nothing to fill or stroke.</summary>
     public const int NoQuad = -1;
-    /// <summary>The box's quad fell entirely outside its content mask.</summary>
+
+    /// <summary>Represents the result of a paint whose quad fell entirely outside its content mask.</summary>
     public const int ClippedQuad = -2;
 
+    /// <summary>Paints a box with its style's own background.</summary>
+    /// <param name="scene">The scene to add the box's shadow and quad to.</param>
+    /// <param name="s">The box's style.</param>
+    /// <param name="logical">The box, in logical pixels.</param>
+    /// <param name="maskDevice">The content mask the box is clipped to, in device pixels.</param>
+    /// <param name="scale">The number of device pixels per logical pixel.</param>
+    /// <param name="hovered"><see langword="true"/> to paint the style's hover background, if it has one.</param>
     public static void PaintBox(Scene scene, in Style s, in Bounds logical, in Bounds maskDevice, float scale, bool hovered) =>
         PaintBox(scene, s, s.Background, logical, maskDevice, scale, hovered);
 
-    /// <summary>
-    /// Paint with <paramref name="background"/> in place of the style's own (a node-level override).
-    /// With <paramref name="reserve"/>, a box with nothing to draw still gets a (transparent) quad, so a
-    /// later colour change can restyle it in place. Returns the quad's index in the scene,
-    /// <see cref="NoQuad"/> or <see cref="ClippedQuad"/>.
-    /// </summary>
+    /// <summary>Paints a box with a background in place of its style's own.</summary>
+    /// <param name="scene">The scene to add the box's shadow and quad to.</param>
+    /// <param name="s">The box's style.</param>
+    /// <param name="background">The background to fill the box with, such as one set on the node rather than in its style.</param>
+    /// <param name="logical">The box, in logical pixels.</param>
+    /// <param name="maskDevice">The content mask the box is clipped to, in device pixels.</param>
+    /// <param name="scale">The number of device pixels per logical pixel.</param>
+    /// <param name="hovered"><see langword="true"/> to paint the style's hover background, if it has one, in place of <paramref name="background"/>.</param>
+    /// <param name="reserve"><see langword="true"/> to give a box with nothing to draw a transparent quad anyway, so a later color change can restyle it in place.</param>
+    /// <returns>The quad's index in the scene, <see cref="NoQuad"/> or <see cref="ClippedQuad"/>.</returns>
     public static int PaintBox(Scene scene, in Style s, Rgba background, in Bounds logical, in Bounds maskDevice, float scale, bool hovered, bool reserve = false)
     {
         var db = logical.Scale(scale);
@@ -47,10 +60,15 @@ public static class Painter
         return index < 0 ? ClippedQuad : index;
     }
 
-    /// <summary>
-    /// An outline around the box at <paramref name="logical"/>, as a quad drawing only its border; returns its index
-    /// as <see cref="PaintBox"/> does. Drawn even when clear, so it can be shown later by <see cref="FillOutline"/>.
-    /// </summary>
+    /// <summary>Paints an outline around a box, as a quad that draws only its border.</summary>
+    /// <param name="scene">The scene to add the outline's quad to.</param>
+    /// <param name="o">The outline's width, offset and color.</param>
+    /// <param name="radii">The box's corner radii, in logical pixels.</param>
+    /// <param name="logical">The box, in logical pixels.</param>
+    /// <param name="maskDevice">The content mask the outline is clipped to, in device pixels.</param>
+    /// <param name="scale">The number of device pixels per logical pixel.</param>
+    /// <returns>The quad's index in the scene, or <see cref="ClippedQuad"/>.</returns>
+    /// <remarks>The quad is drawn even when the outline is clear, so <see cref="FillOutline"/> can show it later in place.</remarks>
     public static int PaintOutline(Scene scene, in Outline o, Corners radii, in Bounds logical, in Bounds maskDevice, float scale)
     {
         float grow = o.Offset + o.Width;
@@ -60,10 +78,17 @@ public static class Painter
         return index < 0 ? ClippedQuad : index;
     }
 
-    /// <summary>Recompute an outline quad's colour, width and corners, keeping its bounds (so not its width or offset).</summary>
+    /// <summary>Sets an outline quad's color, border width and corners again, keeping its bounds.</summary>
+    /// <param name="q">The outline's quad, as <see cref="PaintOutline"/> painted it.</param>
+    /// <param name="o">The outline's width, offset and color.</param>
+    /// <param name="radii">The box's corner radii, in logical pixels.</param>
+    /// <param name="scale">The number of device pixels per logical pixel.</param>
+    /// <remarks>
+    /// The quad keeps its bounds, so a change of the outline's width or offset needs a repaint. Its corners follow the
+    /// box's, grown by how far out the outline reaches; square ones stay square.
+    /// </remarks>
     public static void FillOutline(ref QuadPrim q, in Outline o, Corners radii, float scale)
     {
-        // Its corners follow the box's, grown by how far out it reaches; square ones stay square.
         float grow = o.Offset + o.Width;
         static float Round(float r, float grow) => r > 0 ? MathF.Max(0, r + grow) : 0;
         q.Background = default;
@@ -72,17 +97,24 @@ public static class Painter
         q.CornerRadii = new Corners(Round(radii.TopLeft, grow), Round(radii.TopRight, grow), Round(radii.BottomRight, grow), Round(radii.BottomLeft, grow)).Scale(scale);
     }
 
-    /// <summary>Whether a box with this style and background draws a quad at all.</summary>
+    /// <summary>Determines whether a box with a style and background draws a quad at all.</summary>
+    /// <param name="s">The box's style.</param>
+    /// <param name="background">The box's background.</param>
+    /// <param name="hovered"><see langword="true"/> if the box is hovered, so its style's hover background, if any, replaces <paramref name="background"/>.</param>
+    /// <returns><see langword="true"/> if the box has a visible background, a gradient or a visible border; otherwise, <see langword="false"/>.</returns>
     public static bool HasQuad(in Style s, Rgba background, bool hovered)
     {
         var bg = hovered && s.HoverBackground is Rgba hb ? hb : background;
         return !bg.IsTransparent || !s.BackgroundGradient.IsNone || (!s.BorderWidths.IsZero && !s.BorderColor.IsTransparent);
     }
 
-    /// <summary>
-    /// Recompute a painted quad's colours, border and corners, keeping its bounds, mask, layer and gradient.
-    /// (A gradient that changes, or a hover over one, needs a repaint.)
-    /// </summary>
+    /// <summary>Sets a painted quad's colors, border and corners again, keeping its bounds, mask, layer and gradient.</summary>
+    /// <param name="q">The quad to fill.</param>
+    /// <param name="s">The box's style.</param>
+    /// <param name="background">The box's background.</param>
+    /// <param name="scale">The number of device pixels per logical pixel.</param>
+    /// <param name="hovered"><see langword="true"/> if the box is hovered, so its style's hover background, if any, replaces <paramref name="background"/>.</param>
+    /// <remarks>A gradient that changes, or a hover over one, needs a repaint.</remarks>
     public static void Fill(ref QuadPrim q, in Style s, Rgba background, float scale, bool hovered)
     {
         bool border = !s.BorderWidths.IsZero && !s.BorderColor.IsTransparent;
@@ -92,17 +124,19 @@ public static class Painter
         q.CornerRadii = s.CornerRadii.Scale(scale);
     }
 
-    /// <summary>The box inside the border: what a clipping box's content is clipped to (logical px).</summary>
+    /// <summary>Computes the box inside a box's border, which a clipping box's content is clipped to.</summary>
+    /// <param name="s">The box's style.</param>
+    /// <param name="logical">The box, in logical pixels.</param>
+    /// <returns>The box inside the border, in logical pixels.</returns>
     public static Bounds Inner(in Style s, in Bounds logical)
     {
         var b = s.BorderWidths;
         return new Bounds(logical.X + b.Left, logical.Y + b.Top, logical.Width - b.Horizontal, logical.Height - b.Vertical);
     }
 
-    /// <summary>
-    /// The corners of the box inside the border (logical px): each outer radius less the thicker of the two
-    /// borders meeting there, as the border's inner edge is drawn.
-    /// </summary>
+    /// <summary>Computes the corner radii of the box inside a box's border.</summary>
+    /// <param name="s">The box's style.</param>
+    /// <returns>Each outer radius less the thicker of the two borders meeting there, in logical pixels, as the border's inner edge is drawn.</returns>
     public static Corners InnerRadii(in Style s)
     {
         var r = s.CornerRadii;
@@ -112,7 +146,12 @@ public static class Painter
             MathF.Max(0, r.BottomRight - MathF.Max(b.Bottom, b.Right)), MathF.Max(0, r.BottomLeft - MathF.Max(b.Bottom, b.Left)));
     }
 
-    /// <summary>The content mask children of a clipping box should use (device px).</summary>
+    /// <summary>Computes the content mask a box's children are clipped to.</summary>
+    /// <param name="s">The box's style.</param>
+    /// <param name="logical">The box, in logical pixels.</param>
+    /// <param name="parentMaskDevice">The box's own content mask, in device pixels.</param>
+    /// <param name="scale">The number of device pixels per logical pixel.</param>
+    /// <returns>The area inside the border, within <paramref name="parentMaskDevice"/>, for a box that clips its content; otherwise, <paramref name="parentMaskDevice"/>. In device pixels.</returns>
     public static Bounds ChildMask(in Style s, in Bounds logical, in Bounds parentMaskDevice, float scale)
     {
         if (!s.ClipsContent)

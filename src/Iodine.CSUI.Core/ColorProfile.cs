@@ -18,8 +18,8 @@ namespace Iodine.CSUI;
 /// </summary>
 internal sealed class ColorProfile
 {
-    readonly float[] _linear;   // 3 × 256: red's, green's and blue's encoded values in linear light
-    readonly float[] _m;        // 3 × 3, row-major: linear RGB to linear sRGB
+    readonly float[] _linear;
+    readonly float[] _m;
 
     ColorProfile(float[] linear, float[] m)
     {
@@ -52,14 +52,12 @@ internal sealed class ColorProfile
         return null;
     }
 
-    // ---------------------------------------------------------------- containers
-
     static ColorProfile? FromPng(ReadOnlySpan<byte> f)
     {
         int p = 8;
         bool srgb = false, chrm = false;
         float gamma = 0;
-        Span<float> xy = stackalloc float[8];   // white, red, green, blue: x, y each
+        Span<float> xy = stackalloc float[8];
         while (p + 12 <= f.Length)
         {
             int length = BinaryPrimitives.ReadInt32BigEndian(f[p..]);
@@ -73,12 +71,11 @@ internal sealed class ColorProfile
             p += 12 + length;
             if (type.SequenceEqual("IDAT"u8))
             {
-                break;   // colour chunks come before the image data
+                break;
             }
 
             if (type.SequenceEqual("iCCP"u8))
             {
-                // A name, a zero, a compression method (0: zlib), then the compressed profile.
                 int nul = data.IndexOf((byte)0);
                 if (nul <= 0 || nul + 2 > data.Length || data[nul + 1] != 0)
                 {
@@ -114,7 +111,6 @@ internal sealed class ColorProfile
 
     static ColorProfile? FromJpeg(ReadOnlySpan<byte> f)
     {
-        // APP2 segments: "ICC_PROFILE\0", this chunk's number (from 1), how many, then that part of the profile.
         Span<int> starts = stackalloc int[256], lengths = stackalloc int[256];
         int count = 0, total = 0;
         int p = 2;
@@ -124,7 +120,7 @@ internal sealed class ColorProfile
             if (marker == 0xD8 || marker is >= 0xD0 and <= 0xD7 || marker == 0x01 || marker == 0xFF) { p += marker == 0xFF ? 1 : 2; continue; }
             if (marker is 0xDA or 0xD9)
             {
-                break;   // the scan starts: no more headers
+                break;
             }
 
             int length = BinaryPrimitives.ReadUInt16BigEndian(f[(p + 2)..]);
@@ -158,7 +154,7 @@ internal sealed class ColorProfile
         {
             if (lengths[i] == 0)
             {
-                return null;   // a chunk is missing
+                return null;
             }
 
             f.Slice(starts[i], lengths[i]).CopyTo(icc.AsSpan(at));
@@ -180,8 +176,6 @@ internal sealed class ColorProfile
         catch (InvalidDataException) { return null; }
     }
 
-    // ---------------------------------------------------------------- ICC profiles
-
     static uint Tag(string s) => (uint)s[0] << 24 | (uint)s[1] << 16 | (uint)s[2] << 8 | s[3];
 
     /// <summary>The conversion for an ICC profile of the matrix/TRC kind, or null (sRGB, or one that cannot be used).</summary>
@@ -202,7 +196,6 @@ internal sealed class ColorProfile
         var linear = new float[3 * 256];
         if (space == Tag("GRAY"))
         {
-            // Grey: one curve for all three channels (stb_image gives grey as RGB), and neutral stays neutral.
             if (!Curve(Find(icc, "kTRC"), linear.AsSpan(0, 256)))
             {
                 return null;
@@ -228,7 +221,6 @@ internal sealed class ColorProfile
         {
             return null;
         }
-        // The colorants are XYZ in the connection space (D50): to linear sRGB through sRGB's own, adapted to D50.
         return Make(linear, Multiply(Invert(SrgbToXyzD50), m));
     }
 
@@ -302,7 +294,6 @@ internal sealed class ColorProfile
 
                 return true;
             }
-            // A table, sampled evenly over 0 to 1.
             for (int i = 0; i < 256; i++)
             {
                 float x = i / 255f * (n - 1);
@@ -346,8 +337,6 @@ internal sealed class ColorProfile
         }
         return false;
     }
-
-    // ---------------------------------------------------------------- PNG's gamma and primaries
 
     /// <summary>
     /// From a PNG's gAMA (the encoding exponent; none means sRGB's curve) and cHRM (white and primaries as xy; none
@@ -393,8 +382,6 @@ internal sealed class ColorProfile
 
         return identity ? null : new ColorProfile(linear, m);
     }
-
-    // ---------------------------------------------------------------- colour science
 
     static float SrgbToLinear(float v) => v <= 0.04045f ? v / 12.92f : MathF.Pow((v + 0.055f) / 1.055f, 2.4f);
     static float LinearToSrgb(float v) => v <= 0.0031308f ? v * 12.92f : 1.055f * MathF.Pow(v, 1 / 2.4f) - 0.055f;
@@ -494,8 +481,6 @@ internal sealed class ColorProfile
             (float)((d * h - e * g) * k), (float)((b * g - a * h) * k), (float)((a * e - b * d) * k),
         ];
     }
-
-    // ---------------------------------------------------------------- converting pixels
 
     /// <summary>Convert straight-alpha RGBA pixels to sRGB in place (alpha is left as it is).</summary>
     public void ToSrgb(Span<byte> rgba)

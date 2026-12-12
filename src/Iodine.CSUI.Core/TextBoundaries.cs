@@ -3,13 +3,18 @@ using System.Globalization;
 namespace Iodine.CSUI;
 
 /// <summary>
-/// Where a caret may stop in a line of text, and where words begin and end. Indices are UTF-16 offsets.
-/// A caret stops only between grapheme clusters (what a reader sees as one character: a letter with its
-/// accents, an emoji, a surrogate pair), so moving and deleting never split one.
+/// Finds where a caret may stop in a line of text, and where words begin and end.
 /// </summary>
+/// <remarks>
+/// Indices are UTF-16 offsets. A caret stops only between grapheme clusters (what a reader sees as one character:
+/// a letter with its accents, an emoji, a surrogate pair), so moving and deleting never split one.
+/// </remarks>
 public static class TextBoundaries
 {
-    /// <summary>The boundary after <paramref name="index"/>: one step right.</summary>
+    /// <summary>Finds the caret stop after an index: one step right.</summary>
+    /// <param name="text">The text.</param>
+    /// <param name="index">The index to step from.</param>
+    /// <returns>The first grapheme boundary after <paramref name="index"/>; the text's length at or past its end, and 0 for a negative index.</returns>
     public static int NextGrapheme(ReadOnlySpan<char> text, int index)
     {
         if (index >= text.Length)
@@ -25,17 +30,29 @@ public static class TextBoundaries
         return Typography.Graphemes.Next(text, index);
     }
 
-    /// <summary>The boundary before <paramref name="index"/>: one step left.</summary>
+    /// <summary>Finds the caret stop before an index: one step left.</summary>
+    /// <param name="text">The text.</param>
+    /// <param name="index">The index to step from.</param>
+    /// <returns>The last grapheme boundary before <paramref name="index"/>, or 0 at or before the start.</returns>
     public static int PreviousGrapheme(ReadOnlySpan<char> text, int index) => Typography.Graphemes.Previous(text, index);
 
-    /// <summary>The boundary at or before <paramref name="index"/>.</summary>
+    /// <summary>Finds the caret stop at or before an index.</summary>
+    /// <param name="text">The text.</param>
+    /// <param name="index">The index to round down.</param>
+    /// <returns><paramref name="index"/> if it is a grapheme boundary, else the boundary before it, clamped to the text.</returns>
     public static int Floor(ReadOnlySpan<char> text, int index) => Typography.Graphemes.Floor(text, index);
 
-    /// <summary>Whether <paramref name="c"/> belongs to a word: a letter, digit, combining mark or underscore.</summary>
+    /// <summary>Determines whether a character belongs to a word.</summary>
+    /// <param name="c">The character.</param>
+    /// <returns><see langword="true"/> if <paramref name="c"/> is a letter, digit, combining mark or underscore; otherwise, <see langword="false"/>.</returns>
     public static bool IsWordChar(char c) =>
         char.IsLetterOrDigit(c) || c == '_' || char.GetUnicodeCategory(c) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark;
 
-    /// <summary>The start of the word before <paramref name="index"/>, skipping spaces and punctuation first (⌥← on macOS, Ctrl+← elsewhere).</summary>
+    /// <summary>Finds the start of the word before an index, skipping spaces and punctuation first.</summary>
+    /// <remarks>This is where ⌥← on macOS, or Ctrl+← elsewhere, moves the caret.</remarks>
+    /// <param name="text">The text.</param>
+    /// <param name="index">The index to move from.</param>
+    /// <returns>The index the word starts at, or 0 if there is no word before <paramref name="index"/>.</returns>
     public static int PreviousWordStart(ReadOnlySpan<char> text, int index)
     {
         int i = Math.Clamp(index, 0, text.Length);
@@ -52,7 +69,11 @@ public static class TextBoundaries
         return i;
     }
 
-    /// <summary>The end of the word after <paramref name="index"/>, skipping spaces and punctuation first (⌥→ on macOS, Ctrl+→ elsewhere).</summary>
+    /// <summary>Finds the end of the word after an index, skipping spaces and punctuation first.</summary>
+    /// <remarks>This is where ⌥→ on macOS, or Ctrl+→ elsewhere, moves the caret.</remarks>
+    /// <param name="text">The text.</param>
+    /// <param name="index">The index to move from.</param>
+    /// <returns>The index just past the word, or the text's length if there is no word after <paramref name="index"/>.</returns>
     public static int NextWordEnd(ReadOnlySpan<char> text, int index)
     {
         int i = Math.Clamp(index, 0, text.Length);
@@ -70,9 +91,11 @@ public static class TextBoundaries
     }
 
     /// <summary>
-    /// The word, run of spaces or single other character at <paramref name="index"/>, as a double click
-    /// selects it. At the end of the text, the one before.
+    /// Finds the word, run of white space or single other character at an index, as a double click selects it.
     /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="index">The index clicked; at the end of the text, the character before it counts.</param>
+    /// <returns>The range found, from <c>Start</c> up to <c>End</c>; (0, 0) for empty text.</returns>
     public static (int Start, int End) WordAt(ReadOnlySpan<char> text, int index)
     {
         if (text.IsEmpty)

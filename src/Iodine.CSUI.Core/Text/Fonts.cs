@@ -14,7 +14,7 @@ internal sealed unsafe class FontFace : IDisposable
     public readonly int Index;
     public readonly IntPtr Face;
     readonly IntPtr _blob;
-    readonly IntPtr _probe;   // a default-instance font, for cmap lookups
+    readonly IntPtr _probe;
     public readonly int UnitsPerEm;
     /// <summary>The face's PostScript name (name ID 6), or "" if it has none.</summary>
     public readonly string PostScriptName;
@@ -25,7 +25,6 @@ internal sealed unsafe class FontFace : IDisposable
     /// </summary>
     public readonly bool HasOutlines;
     public readonly HB.AxisInfo? Weight, OpticalSize;
-    // Code point coverage for the BMP, two bits each: 0 unknown, 1 missing, 2 present.
     readonly byte[] _coverage = new byte[0x10000 / 4];
     readonly Dictionary<int, bool> _astral = new();
 
@@ -113,7 +112,7 @@ internal sealed unsafe class FontFace : IDisposable
         return new FontFace(path, index, blob, HB.FaceCreate(blob, (uint)index));
     }
 
-    byte _asciiCovered;   // 0: not yet asked, 1: no, 2: yes
+    byte _asciiCovered;
 
     /// <summary>Whether the face has every printable ASCII character (space to tilde), as text fonts do.</summary>
     public bool CoversPrintableAscii
@@ -177,7 +176,7 @@ internal sealed class FontInstance
     public readonly FontFace Face;
     public readonly IntPtr Font;
     public readonly float Weight, OpticalSize;
-    public readonly int Ascender, Descender, LineGap;   // font units; descender is negative
+    public readonly int Ascender, Descender, LineGap;
 
     public unsafe FontInstance(FontFace face, float weight, float opticalSize)
     {
@@ -215,15 +214,18 @@ internal sealed class FontInstance
     public float Scale(float px) => px / Face.UnitsPerEm;
 }
 
-/// <summary>
-/// The fonts text is drawn with: families resolved to faces, faces opened once, and instances numbered by
-/// a byte (the slot a shaped glyph records). Also finds a fallback face for text the requested one lacks.
-/// Belongs to one thread.
-/// </summary>
+/// <summary>Represents the fonts text is drawn with.</summary>
+/// <remarks>
+/// Families are resolved to faces, each face is opened once, and the instances of faces at a weight and size are
+/// numbered by a byte: the font slot a shaped glyph records in <see cref="ShapedGlyph.Font"/>. The collection also
+/// finds a fallback face for text the face asked for lacks. A collection belongs to one thread.
+/// </remarks>
 public sealed class FontCollection : IDisposable
 {
     internal const int MaxSlots = 255;
-    public const byte NoFont = 255;   // a shaped glyph with this slot draws nothing (a control character)
+
+    /// <summary>Represents the font slot that draws nothing, which shaping gives control characters.</summary>
+    public const byte NoFont = 255;
 
     internal readonly FontInstance[] Slots = new FontInstance[MaxSlots];
     internal int SlotCount;
@@ -232,6 +234,12 @@ public sealed class FontCollection : IDisposable
     readonly Dictionary<(int Family, int Weight, bool Italic), FontFace> _families = new();
     readonly Dictionary<(int Cp, bool Emoji, int Weight), FontFace?> _fallbacks = new();
     readonly SystemFonts _system = SystemFonts.Create();
+
+    /// <summary>Initializes a new instance of the <see cref="FontCollection"/> class.</summary>
+    /// <remarks>The collection starts with no fonts loaded; it finds and loads them from the system as text asks for them.</remarks>
+    public FontCollection()
+    {
+    }
 
     /// <summary>The platform's font services.</summary>
     internal SystemFonts System => _system;
@@ -303,7 +311,7 @@ public sealed class FontCollection : IDisposable
 
         if (SlotCount == MaxSlots)
         {
-            return 0;   // full: draw with the first instance
+            return 0;
         }
 
         slot = (byte)SlotCount++;
@@ -374,8 +382,6 @@ public sealed class FontCollection : IDisposable
 
         if (face == null && !emoji)
         {
-            // The system's pick lacks the code point, or nothing here can draw it: take the first face in the
-            // system's cascade that can. Once per code point, as the answer is kept.
             _cascade.Clear();
             _system.Cascade(primary, _cascade);
             foreach (var c in _cascade)
@@ -393,6 +399,7 @@ public sealed class FontCollection : IDisposable
 
     readonly List<SystemFontRef> _cascade = new();
 
+    /// <inheritdoc />
     public void Dispose()
     {
         for (int i = 0; i < SlotCount; i++)
@@ -501,7 +508,7 @@ internal sealed unsafe partial class CoreTextFonts : SystemFonts
     [LibraryImport(CG)] private static partial void CGContextSetShouldSmoothFonts(IntPtr context, byte value);
     [LibraryImport(CT)] private static partial CGRect CTFontGetBoundingRectsForGlyphs(IntPtr font, uint orientation, ushort* glyphs, CGRect* rects, nint count);
     [LibraryImport(CT)] private static partial void CTFontDrawGlyphs(IntPtr font, ushort* glyphs, CGPoint* positions, nuint count, IntPtr context);
-    const uint PremultipliedLast = 1, ByteOrder32Big = 4 << 12;   // RGBA bytes in memory order
+    const uint PremultipliedLast = 1, ByteOrder32Big = 4 << 12;
 
     public override byte[]? RasterizeColorGlyph(FontFace face, ushort glyph, float sizePx, out int left, out int top, out int width, out int height)
     {
@@ -543,7 +550,7 @@ internal sealed unsafe partial class CoreTextFonts : SystemFonts
                     return null;
                 }
 
-                var at = new CGPoint { X = -x0, Y = -y0 };   // the context's origin is its bottom-left
+                var at = new CGPoint { X = -x0, Y = -y0 };
                 CTFontDrawGlyphs(font, &glyph, &at, 1, context);
                 CGContextRelease(context);
             }
@@ -556,7 +563,6 @@ internal sealed unsafe partial class CoreTextFonts : SystemFonts
 
     readonly IntPtr _urlAttribute;
     readonly Dictionary<FontFace, IntPtr> _ctFonts = new();
-    // By file and face: CoreText names a variable face by its instance (".PingFangUITextSC-Regular"), the file by its default ("-Default").
     readonly Dictionary<(string Path, int Index), IntPtr> _picked = new();
 
     public override bool CanDraw(FontFace face) =>
@@ -608,16 +614,13 @@ internal sealed unsafe partial class CoreTextFonts : SystemFonts
             var coverage = new byte[width * height];
             fixed (byte* p = coverage)
             {
-                // Alpha only: the glyph's coverage, a byte a pixel, rows top down.
                 var context = CGBitmapContextCreate(p, (nuint)width, (nuint)height, 8, (nuint)width, IntPtr.Zero, AlphaOnly);
                 if (context == IntPtr.Zero)
                 {
                     return null;
                 }
-                // Plain coverage, as the rasterizer gives other faces: smoothing thickens strokes, and the gamma the
-                // text is drawn with is applied later, as for every glyph.
                 CGContextSetShouldSmoothFonts(context, 0);
-                var at = new CGPoint { X = shiftX - x0, Y = -y0 };   // the context's origin is its bottom-left
+                var at = new CGPoint { X = shiftX - x0, Y = -y0 };
                 CTFontDrawGlyphs(font, &glyph, &at, 1, context);
                 CGContextRelease(context);
             }
@@ -649,7 +652,6 @@ internal sealed unsafe partial class CoreTextFonts : SystemFonts
         {
             return null;
         }
-        // Weight comes from the face's wght axis where it has one; otherwise ask for the bold face.
         uint traits = (italic ? ItalicTrait : 0) | (weight >= 600 ? BoldTrait : 0);
         if (traits != 0)
         {
@@ -675,7 +677,6 @@ internal sealed unsafe partial class CoreTextFonts : SystemFonts
             {
                 return IntPtr.Zero;
             }
-            // CoreText substitutes a default font for an unknown name; keep it only if the family matches.
             var family = CTFontCopyFamilyName(font);
             bool same = family != IntPtr.Zero && string.Equals(ManagedString(family), name, StringComparison.OrdinalIgnoreCase);
             var ps = CTFontCopyPostScriptName(font);
@@ -720,8 +721,6 @@ internal sealed unsafe partial class CoreTextFonts : SystemFonts
         {
             return base_;
         }
-        // Names starting with a dot are the system's own faces (San Francisco and its kin), which CoreText
-        // will not open by name; it substitutes Times, and fallback would then follow Times' cascade.
         var name = primary.PostScriptName;
         base_ = name.Length > 0 && name[0] != '.' ? CreateByPostScriptName(name) : IntPtr.Zero;
         if (base_ == IntPtr.Zero)
@@ -753,7 +752,6 @@ internal sealed unsafe partial class CoreTextFonts : SystemFonts
             try
             {
                 var found = RefOf(font);
-                // Kept: a face whose outlines HarfBuzz can't read is drawn by CoreText, from the font it picked.
                 if (found is { } f && !_picked.ContainsKey((f.Path, f.Index)))
                 {
                     _picked[(f.Path, f.Index)] = CFRetain(font);

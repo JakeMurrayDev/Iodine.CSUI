@@ -11,25 +11,51 @@ using WgpuColor = Silk.NET.WebGPU.Color;
 
 namespace Iodine.CSUI.Rendering;
 
-/// <summary>WebGPU instance/adapter/device. On macOS wgpu drives Metal; Vulkan/D3D12 elsewhere.</summary>
+/// <summary>Represents a WebGPU instance, with the adapter, device and queue that windows and offscreen targets draw through.</summary>
+/// <remarks>WebGPU comes from wgpu-native, which drives Metal on macOS and Vulkan or Direct3D 12 elsewhere.</remarks>
 public sealed unsafe class GpuContext : IDisposable
 {
+    /// <summary>Gets the WebGPU API the context calls.</summary>
+    /// <value>Silk.NET's WebGPU bindings.</value>
     public WebGPU Api { get; }
+
+    /// <summary>Gets wgpu-native's extensions to the WebGPU API.</summary>
+    /// <value>Silk.NET's bindings to wgpu-native's extensions, such as polling the device.</value>
     public Wgpu Ext { get; }
+
+    /// <summary>Gets the WebGPU instance.</summary>
+    /// <value>The instance, made when the context is.</value>
     public Instance* Instance { get; }
+
+    /// <summary>Gets the adapter the device was requested from.</summary>
+    /// <value>The adapter, or <see langword="null"/> before <see cref="Initialize"/>.</value>
     public Adapter* Adapter { get; private set; }
+
+    /// <summary>Gets the device everything is drawn with.</summary>
+    /// <value>The device, or <see langword="null"/> before <see cref="Initialize"/>.</value>
     public Device* Device { get; private set; }
+
+    /// <summary>Gets the device's queue, which work is submitted to.</summary>
+    /// <value>The queue, or <see langword="null"/> before <see cref="Initialize"/>.</value>
     public Queue* Queue { get; private set; }
+
+    /// <summary>Gets the adapter's name, as its driver reports it.</summary>
+    /// <value>The name, or an empty string before <see cref="Initialize"/>.</value>
     public string AdapterName { get; private set; } = "";
+
+    /// <summary>Gets the graphics API the adapter runs on.</summary>
+    /// <value>The backend's name, such as <c>Metal</c> or <c>Vulkan</c>, or an empty string before <see cref="Initialize"/>.</value>
     public string Backend { get; private set; } = "";
-    /// <summary>What the adapter is: a discrete or integrated GPU, or a CPU (a software rasterizer such as WARP or lavapipe).</summary>
+
+    /// <summary>Gets what kind of device the adapter is.</summary>
+    /// <value>
+    /// A discrete or integrated GPU, or a CPU (a software rasterizer such as WARP or lavapipe), by name; or an empty
+    /// string before <see cref="Initialize"/>.
+    /// </value>
     public string AdapterType { get; private set; } = "";
 
     static GpuContext()
     {
-        // A build that isn't published keeps each platform's native library under runtimes/<rid>/native. Silk.NET
-        // finds it there through the dependency context, which fails on some systems (Linux runners among them):
-        // look there directly too. A published app has the library beside it, which Silk.NET looks at first.
         if (PathResolver.Default is DefaultPathResolver d)
         {
             d.Resolvers.Add(static name => RuntimesFolder(name));
@@ -43,6 +69,8 @@ public sealed unsafe class GpuContext : IDisposable
         yield return Path.Combine(AppContext.BaseDirectory, "runtimes", $"{os}-{arch}", "native", Path.GetFileName(name));
     }
 
+    /// <summary>Initializes a new instance of the <see cref="GpuContext"/> class.</summary>
+    /// <remarks>This makes the WebGPU instance only. Call <see cref="Initialize"/> to get an adapter and a device.</remarks>
     public GpuContext()
     {
         Api = WebGPU.GetApi();
@@ -51,7 +79,8 @@ public sealed unsafe class GpuContext : IDisposable
         Instance = Api.CreateInstance(&desc);
     }
 
-    /// <summary>Create a context for offscreen rendering.</summary>
+    /// <summary>Creates a context for rendering offscreen, with no surface to present to.</summary>
+    /// <returns>A context with its adapter and device ready.</returns>
     public static GpuContext CreateHeadless()
     {
         var g = new GpuContext();
@@ -59,6 +88,10 @@ public sealed unsafe class GpuContext : IDisposable
         return g;
     }
 
+    /// <summary>Requests a high-performance adapter and a device from it.</summary>
+    /// <param name="compatibleSurface">A surface the adapter must be able to present to, or <see langword="null"/> for offscreen rendering.</param>
+    /// <exception cref="InvalidOperationException">No adapter or device is available.</exception>
+    /// <remarks>Errors the device reports later that nothing captured are written to the standard error stream.</remarks>
     public void Initialize(Surface* compatibleSurface)
     {
         Adapter* adapter = null;
@@ -97,9 +130,10 @@ public sealed unsafe class GpuContext : IDisposable
         Queue = Api.DeviceGetQueue(device);
     }
 
-    /// <summary>Block until all submitted GPU work has completed.</summary>
+    /// <summary>Blocks until all submitted GPU work has completed.</summary>
     public void WaitIdle() => Ext.DevicePoll(Device, true, null);
 
+    /// <inheritdoc />
     public void Dispose()
     {
         if (Device != null)
@@ -116,23 +150,29 @@ public sealed unsafe class GpuContext : IDisposable
     }
 }
 
-/// <summary>Timing of the GPU part of a frame.</summary>
+/// <summary>Represents the timing and the work of the GPU part of a frame.</summary>
 public record struct GpuFrameStats
 {
-    /// <summary>CPU time to upload instance data, encode and submit.</summary>
+    /// <summary>Represents the CPU time, in milliseconds, taken to upload the frame's data, encode its commands and submit them.</summary>
     public double EncodeMs;
-    /// <summary>Time from submit until the GPU reported completion (only when waited).</summary>
+
+    /// <summary>Represents the time, in milliseconds, from submitting the frame until the GPU finished it; 0 unless the renderer waited.</summary>
     public double GpuWaitMs;
+
+    /// <summary>Represents how many draw calls the frame made.</summary>
     public int DrawCalls;
-    /// <summary>Primitive bytes written to the GPU this frame: everything after a repaint, only edits otherwise.</summary>
+
+    /// <summary>Represents how many bytes of primitives were written to the GPU: everything after a repaint, only the edits otherwise.</summary>
     public long UploadedBytes;
 }
 
-/// <summary>
-/// Draws a <see cref="Scene"/> into a texture view: uploads the primitive arrays and the layer, clip and
-/// gradient tables to storage buffers when the scene changed, then issues one instanced draw per batch (an
-/// image batch splits where its page changes).
-/// </summary>
+/// <summary>Draws a <see cref="Scene"/> into a texture view.</summary>
+/// <remarks>
+/// When the scene changed, the renderer uploads its primitive arrays and its layer, clip and gradient tables to
+/// storage buffers; when it was only edited in place, it uploads the edits. It then issues one instanced draw per
+/// batch, with an image batch split where its page changes. Glyph atlases and image pages are uploaded as they
+/// change.
+/// </remarks>
 public sealed unsafe class SceneRenderer : IDisposable
 {
     readonly GpuContext _gpu;
@@ -140,8 +180,6 @@ public sealed unsafe class SceneRenderer : IDisposable
     readonly GlyphAtlas _atlas, _colorAtlas;
     readonly ImagePages _images;
     readonly RenderPipeline* _quadPipe, _shadowPipe, _spritePipe, _colorSpritePipe, _imagePipe;
-    // Subpixel text: the glyph pipeline once for each colour channel, each writing only that channel (null
-    // without a subpixel atlas).
     readonly RenderPipeline* _spriteRed, _spriteGreen, _spriteBlue;
     readonly bool _subpixel;
     readonly BindGroupLayout* _bgl, _imageBgl;
@@ -149,20 +187,15 @@ public sealed unsafe class SceneRenderer : IDisposable
     readonly TextureView* _atlasView, _colorAtlasView;
     readonly Sampler* _sampler;
     readonly WgpuBuffer* _globals;
-    // Glyph and path sprites, colour sprites and images share one buffer, in that order: WebGPU promises only
-    // 8 storage buffers to a shader stage, and they are one struct.
     GrowBuffer _quads, _shadows, _sprites, _layers, _clips, _gradients, _stops;
     BindGroup* _bindGroup;
 
-    // Image pages this renderer has a texture for, and an empty one bound when no image is drawn.
     sealed class PageTexture
     {
         public Texture* Texture;
         public TextureView* View;
         public BindGroup* BindGroup;
         public int Generation, Uploaded;
-        // A texture of several layers (an animated image's frames): a view and bind group for each, drawn as
-        // the page's current layer says.
         public ImagePages.Page? Source;
         public nint[]? LayerViews, LayerGroups;
 
@@ -173,9 +206,18 @@ public sealed unsafe class SceneRenderer : IDisposable
     int _pagesVersion = -1;
     readonly PageTexture _noImage;
 
+    /// <summary>Gets the texture format of the targets the renderer draws into.</summary>
+    /// <value>The format its pipelines were made for.</value>
     public TextureFormat Format { get; }
+
+    /// <summary>Represents the color the target is cleared to before the scene is drawn.</summary>
+    /// <remarks>Subpixel text is drawn only over an opaque clear color; over a translucent one, glyphs are drawn in grayscale.</remarks>
     public Rgba ClearColor = Rgba.Hex(0x16181D);
 
+    /// <summary>Initializes a new instance of the <see cref="SceneRenderer"/> class.</summary>
+    /// <param name="gpu">The GPU context to draw with.</param>
+    /// <param name="format">The texture format of the targets it will draw into.</param>
+    /// <param name="text">The text system whose glyph atlases and image pages the scenes draw from.</param>
     public SceneRenderer(GpuContext gpu, TextureFormat format, TextSystem text)
     {
         _gpu = gpu;
@@ -187,7 +229,6 @@ public sealed unsafe class SceneRenderer : IDisposable
         Format = format;
         var device = gpu.Device;
 
-        // Shader module
         _subpixel = atlas.BytesPerPixel == 4;
         var source = _subpixel ? Shaders.Source.Replace("const SUBPIXEL_ATLAS: bool = false;", "const SUBPIXEL_ATLAS: bool = true;") : Shaders.Source;
         var code = Marshal.StringToHGlobalAnsi(source);
@@ -196,9 +237,6 @@ public sealed unsafe class SceneRenderer : IDisposable
         var module = _api.DeviceCreateShaderModule(device, &smd);
         Marshal.FreeHGlobal(code);
 
-        // Bind group layout: globals, quads, shadows, sprites (every kind, in one buffer), atlas texture, sampler,
-        // gradient stops, colour atlas, then the layer, clip and gradient tables. Group 1 is the image page an
-        // image batch samples.
         var vf = ShaderStage.Vertex | ShaderStage.Fragment;
         var entries = stackalloc BindGroupLayoutEntry[11];
         entries[0] = new BindGroupLayoutEntry { Binding = 0, Visibility = vf, Buffer = new BufferBindingLayout { Type = BufferBindingType.Uniform } };
@@ -211,7 +249,7 @@ public sealed unsafe class SceneRenderer : IDisposable
         entries[5] = new BindGroupLayoutEntry { Binding = 5, Visibility = ShaderStage.Fragment, Sampler = new SamplerBindingLayout { Type = SamplerBindingType.Filtering } };
         entries[6] = new BindGroupLayoutEntry { Binding = 6, Visibility = vf, Buffer = new BufferBindingLayout { Type = BufferBindingType.ReadOnlyStorage } };
         entries[7] = new BindGroupLayoutEntry { Binding = 7, Visibility = vf, Texture = new TextureBindingLayout { SampleType = TextureSampleType.Float, ViewDimension = TextureViewDimension.Dimension2D } };
-        entries[4].Visibility = vf;   // vertex shaders read atlas sizes
+        entries[4].Visibility = vf;
         for (uint i = 8; i <= 10; i++)
         {
             entries[i] = new BindGroupLayoutEntry { Binding = i, Visibility = vf, Buffer = new BufferBindingLayout { Type = BufferBindingType.ReadOnlyStorage } };
@@ -238,7 +276,6 @@ public sealed unsafe class SceneRenderer : IDisposable
             _spriteBlue = CreatePipeline(device, module, layout, "vs_sprite", "fs_sprite_b", ColorWriteMask.Blue | ColorWriteMask.Alpha);
         }
 
-        // Atlas
         var td = new TextureDescriptor
         {
             Usage = TextureUsage.TextureBinding | TextureUsage.CopyDst,
@@ -300,7 +337,6 @@ public sealed unsafe class SceneRenderer : IDisposable
             t.BindGroup = ImageGroup(t.View);
             return t;
         }
-        // Each layer viewed as a texture of its own, so the image shader is the same for every page.
         t.LayerViews = new nint[layers];
         t.LayerGroups = new nint[layers];
         for (int i = 0; i < layers; i++)
@@ -454,7 +490,6 @@ public sealed unsafe class SceneRenderer : IDisposable
     int _uploadedTiles, _uploadedColorTiles;
     int _atlasGeneration, _colorAtlasGeneration;
 
-    // Which scene contents the primitive buffers hold, so an edited scene uploads only its edits.
     int _heldScene, _heldVersion = -1;
 
     void UploadAtlas()
@@ -467,8 +502,6 @@ public sealed unsafe class SceneRenderer : IDisposable
     {
         if (generation != atlas.Generation)
         {
-            // The atlas was emptied: clear the texture (so new tiles sit among zeros, as in a fresh atlas) and
-            // upload this generation's tiles from the first. Rare, so the zeros are a one-off array.
             generation = atlas.Generation;
             uploaded = 0;
             var zeros = new byte[atlas.Size * atlas.Size * atlas.BytesPerPixel];
@@ -493,7 +526,12 @@ public sealed unsafe class SceneRenderer : IDisposable
         }
     }
 
-    /// <summary>Render the scene into <paramref name="target"/>. If <paramref name="wait"/>, block until the GPU finishes.</summary>
+    /// <summary>Draws a scene into a texture view, clearing it to <see cref="ClearColor"/> first.</summary>
+    /// <param name="scene">The finished scene to draw.</param>
+    /// <param name="target">The texture view to draw into, in the renderer's <see cref="Format"/>.</param>
+    /// <param name="wait"><see langword="true"/> to block until the GPU has finished the frame; <see langword="false"/> to return once it is submitted.</param>
+    /// <returns>The frame's timing, draw calls and uploaded bytes.</returns>
+    /// <remarks>The scene's in-place edits are marked uploaded, so the next frame of the same scene uploads only what changes after this one.</remarks>
     public GpuFrameStats Render(Scene scene, TextureView* target, bool wait)
     {
         var stats = new GpuFrameStats();
@@ -639,9 +677,7 @@ public sealed unsafe class SceneRenderer : IDisposable
         PrimitiveKind? current = null;
         var images = scene.SortedImages;
         BindGroup* boundGroup = null;
-        // Where each kind starts in the shared sprite buffer.
         uint colorBase = (uint)scene.SpriteCount, imageBase = (uint)(scene.SpriteCount + scene.ColorSpriteCount);
-        // Subpixel text needs an opaque target: a transparent one's single alpha cannot hold three coverages.
         bool subpixel = _subpixel && ClearColor.A >= 1;
         foreach (var b in scene.Batches)
         {
@@ -676,7 +712,6 @@ public sealed unsafe class SceneRenderer : IDisposable
                 stats.DrawCalls++;
                 continue;
             }
-            // Images draw in runs that sample one page.
             int end = b.Start + b.Count;
             for (int i = b.Start; i < end;)
             {
@@ -715,6 +750,7 @@ public sealed unsafe class SceneRenderer : IDisposable
         return stats;
     }
 
+    /// <inheritdoc />
     public void Dispose()
     {
         if (_bindGroup != null)
@@ -797,16 +833,34 @@ public sealed unsafe class SceneRenderer : IDisposable
     }
 }
 
-/// <summary>An offscreen render target with CPU readback (used for benchmarks and screenshots).</summary>
+/// <summary>Represents a texture to render into offscreen and read back to the CPU, for benchmarks, tests and screenshots.</summary>
 public sealed unsafe class OffscreenTarget : IDisposable
 {
     readonly GpuContext _gpu;
+
+    /// <summary>Gets the texture rendered into.</summary>
+    /// <value>The texture, in <see cref="Format"/>.</value>
     public Texture* Texture { get; }
+
+    /// <summary>Gets a view of the texture, to pass to <see cref="SceneRenderer.Render"/>.</summary>
+    /// <value>The texture's view.</value>
     public TextureView* View { get; }
+
+    /// <summary>Gets the texture's width.</summary>
+    /// <value>The width in pixels.</value>
     public uint Width { get; }
+
+    /// <summary>Gets the texture's height.</summary>
+    /// <value>The height in pixels.</value>
     public uint Height { get; }
+
+    /// <summary>Represents the texture's format: 8-bit RGBA, not sRGB-encoded.</summary>
     public const TextureFormat Format = TextureFormat.Rgba8Unorm;
 
+    /// <summary>Initializes a new instance of the <see cref="OffscreenTarget"/> class.</summary>
+    /// <param name="gpu">The GPU context to make the texture on.</param>
+    /// <param name="width">The width in pixels.</param>
+    /// <param name="height">The height in pixels.</param>
     public OffscreenTarget(GpuContext gpu, uint width, uint height)
     {
         _gpu = gpu;
@@ -824,7 +878,8 @@ public sealed unsafe class OffscreenTarget : IDisposable
         View = gpu.Api.TextureCreateView(Texture, null);
     }
 
-    /// <summary>Copy the texture back to the CPU as tightly packed RGBA8.</summary>
+    /// <summary>Copies the texture back to the CPU, waiting for the GPU to finish.</summary>
+    /// <returns>The pixels as tightly packed 8-bit RGBA, rows top to bottom.</returns>
     public byte[] ReadPixels()
     {
         var api = _gpu.Api;
@@ -858,6 +913,7 @@ public sealed unsafe class OffscreenTarget : IDisposable
         return pixels;
     }
 
+    /// <inheritdoc />
     public void Dispose()
     {
         _gpu.Api.TextureViewRelease(View);

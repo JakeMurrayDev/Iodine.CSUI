@@ -6,17 +6,21 @@ using StbImageSharp;
 namespace Iodine.CSUI;
 
 /// <summary>
-/// The frames of an animated image (an animated GIF), each a whole picture as it shows, and how long each
-/// shows. The <see cref="ImageData"/> that holds it is its first frame, so anything that draws images draws an
-/// animated one; a window drawing it plays it (see <see cref="ImagePages.Animate"/>).
+/// Represents the frames of an animated image, such as an animated GIF, each a whole picture as it shows, and how
+/// long each one shows.
 /// </summary>
+/// <remarks>
+/// The <see cref="ImageData"/> that holds an animation is its first frame, so anything that draws images draws an
+/// animated one. A window drawing it plays it (see <see cref="ImagePages.Animate"/>).
+/// </remarks>
 public sealed class ImageAnimation
 {
-    /// <summary>Frames shorter than this are shown this long, as browsers do: GIFs made for them count on it.</summary>
+    /// <summary>Represents how long a frame shows when its delay is 10 ms or less.</summary>
+    /// <remarks>Browsers show such frames this long, and GIFs made for them count on it.</remarks>
     public static readonly TimeSpan ShortestDelay = TimeSpan.FromMilliseconds(100);
 
     readonly ImageData[] _frames;
-    readonly long[] _ends;   // ms from the start of a play at which each frame ends
+    readonly long[] _ends;
 
     internal ImageAnimation(ImageData[] frames, ReadOnlySpan<int> delaysMs, int iterations)
     {
@@ -32,21 +36,31 @@ public sealed class ImageAnimation
         Iterations = iterations;
     }
 
+    /// <summary>Gets how many frames the animation has.</summary>
+    /// <value>The number of frames, at least 2.</value>
     public int FrameCount => _frames.Length;
 
-    /// <summary>The <paramref name="index"/>th frame (the first is the image that holds this animation).</summary>
+    /// <summary>Gets a frame of the animation.</summary>
+    /// <param name="index">The frame's index, from 0 to <see cref="FrameCount"/> − 1.</param>
+    /// <returns>The frame, a whole picture as it shows. Frame 0 is the image that holds this animation.</returns>
     public ImageData Frame(int index) => _frames[index];
 
-    /// <summary>How long the <paramref name="index"/>th frame shows.</summary>
+    /// <summary>Gets how long a frame shows.</summary>
+    /// <param name="index">The frame's index, from 0 to <see cref="FrameCount"/> − 1.</param>
+    /// <returns>How long the frame shows, with a delay of 10 ms or less taken as <see cref="ShortestDelay"/>.</returns>
     public TimeSpan Delay(int index) => TimeSpan.FromMilliseconds(_ends[index] - (index == 0 ? 0 : _ends[index - 1]));
 
-    /// <summary>How long one play takes.</summary>
+    /// <summary>Gets how long one play of the animation takes.</summary>
+    /// <value>The sum of every frame's <see cref="Delay"/>.</value>
     public TimeSpan Duration => TimeSpan.FromMilliseconds(_ends[^1]);
 
-    /// <summary>How many times it plays: 0 for ever. It then stays on its last frame.</summary>
+    /// <summary>Gets how many times the animation plays.</summary>
+    /// <value>The number of plays, or 0 to play for ever. Once it has played them all, it stays on its last frame.</value>
     public int Iterations { get; }
 
-    /// <summary>The frame showing <paramref name="elapsed"/> after it started.</summary>
+    /// <summary>Finds the frame that shows a given time after the animation started.</summary>
+    /// <param name="elapsed">The time since the animation started; a negative time counts as 0.</param>
+    /// <returns>The index of the frame that shows then.</returns>
     public int FrameAt(TimeSpan elapsed) => FrameAt((long)elapsed.TotalMilliseconds, out _);
 
     /// <summary>
@@ -84,13 +98,11 @@ public sealed class ImageAnimation
         nextMs = play * duration + _ends[lo];
         if (Iterations > 0 && lo == _ends.Length - 1 && play == Iterations - 1)
         {
-            nextMs = long.MaxValue;   // the last frame of the last play stays
+            nextMs = long.MaxValue;
         }
 
         return lo;
     }
-
-    // ---------------------------------------------------------------- GIF
 
     /// <summary>
     /// What a GIF's blocks say without decoding it: how many images it holds, and how many times it plays
@@ -117,7 +129,7 @@ public sealed class ImageAnimation
             byte block = gif[at++];
             if (block == 0x3B)
             {
-                break;   // trailer
+                break;
             }
 
             if (block == 0x21)
@@ -154,7 +166,7 @@ public sealed class ImageAnimation
                     at += 3 << ((packed & 7) + 1);
                 }
 
-                at++;   // LZW minimum code size
+                at++;
                 frames++;
                 if (!SkipSubBlocks(gif, ref at))
                 {
@@ -202,7 +214,6 @@ public sealed class ImageAnimation
                 {
                     foreach (var f in ImageResult.AnimatedGifFramesFromStream(stream, ColorComponents.RedGreenBlueAlpha))
                     {
-                        // The decoder hands back one buffer, drawn over for each frame: each is copied (premultiplied).
                         frames.Add(ImageData.FromRgba(f.Width, f.Height, f.Data, premultiplied: false));
                         delays.Add(f.DelayInMs);
                     }

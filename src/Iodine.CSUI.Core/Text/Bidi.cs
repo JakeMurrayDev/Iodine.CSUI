@@ -17,28 +17,25 @@ internal sealed class BidiResolver
 {
     const int MaxDepth = 125;
 
-    // Per code point.
     int[] _cps = new int[64];
-    int[] _unit = new int[64];          // UTF-16 index of the code point
+    int[] _unit = new int[64];
     BidiClass[] _initial = new BidiClass[64];
     BidiClass[] _types = new BidiClass[64];
-    byte[] _levels = new byte[64];      // embedding levels from X1-X8
-    byte[] _resolved = new byte[64];    // final levels, from I1-I2 (kept apart: sos and eos read embedding levels)
-    int[] _matchPdi = new int[64];      // an isolate initiator's matching PDI, or n
-    int[] _matchInit = new int[64];     // a PDI's matching isolate initiator, or -1
-    int[] _runOf = new int[64];         // level run of a kept code point
-    int[] _keep = new int[64];          // code points not removed by X9, in order
-    int[] _runStart = new int[65];      // level runs, as ranges of _keep
-    int[] _seq = new int[64];           // the isolating run sequence being resolved
-    BidiClass[] _st = new BidiClass[64];   // its types
+    byte[] _levels = new byte[64];
+    byte[] _resolved = new byte[64];
+    int[] _matchPdi = new int[64];
+    int[] _matchInit = new int[64];
+    int[] _runOf = new int[64];
+    int[] _keep = new int[64];
+    int[] _runStart = new int[65];
+    int[] _seq = new int[64];
+    BidiClass[] _st = new BidiClass[64];
     int _n;
 
-    // X1-X8 directional status stack.
     readonly byte[] _stackLevel = new byte[MaxDepth + 2];
     readonly BidiClass[] _stackOverride = new BidiClass[MaxDepth + 2];
     readonly bool[] _stackIsolate = new bool[MaxDepth + 2];
 
-    // N0 bracket pairs: openings pending, then the pairs found, sorted by opening position.
     const int MaxBrackets = 63;
     readonly int[] _openPos = new int[MaxBrackets];
     readonly int[] _openPair = new int[MaxBrackets];
@@ -74,7 +71,6 @@ internal sealed class BidiResolver
         Explicit(paragraph);
         BuildLevelRuns();
         ResolveSequences(paragraph);
-        // X9's removed characters take the level of the character before them.
         for (int i = 0; i < n; i++)
         {
             if (IsRemoved(_initial[i]))
@@ -99,7 +95,7 @@ internal sealed class BidiResolver
             char c = text[i];
             if (c < 0x0590)
             {
-                continue;   // below Hebrew everything is L, weak or neutral
+                continue;
             }
 
             int cp = UnicodeData.CodePointAt(text, i, out int len);
@@ -122,7 +118,7 @@ internal sealed class BidiResolver
     /// </summary>
     public static void ApplyLineRules(ReadOnlySpan<char> line, Span<byte> levels, byte paragraph)
     {
-        int whitespace = -1;   // start of the whitespace run that reaches here, if any
+        int whitespace = -1;
         for (int i = 0; i < line.Length;)
         {
             int cp = UnicodeData.CodePointAt(line, i, out int len);
@@ -179,7 +175,6 @@ internal sealed class BidiResolver
             for (int i = 0; i < n;)
             {
                 if (levels[order[i]] < level) { i++; continue; }
-                // order[i..] holds items in the current arrangement; reverse the run whose levels are >= level.
                 int end = i;
                 while (end < n && levels[order[end]] >= level)
                 {
@@ -191,8 +186,6 @@ internal sealed class BidiResolver
             }
         }
     }
-
-    // ---------------------------------------------------------------- setup
 
     void Load(ReadOnlySpan<char> text)
     {
@@ -241,7 +234,7 @@ internal sealed class BidiResolver
     void FindIsolatePairs()
     {
         int n = _n;
-        int depth = 0;   // open initiators, kept on _seq as a stack
+        int depth = 0;
         for (int i = 0; i < n; i++)
         {
             _matchPdi[i] = n;
@@ -287,8 +280,6 @@ internal sealed class BidiResolver
         }
         return -1;
     }
-
-    // ---------------------------------------------------------------- X1-X8
 
     void Explicit(byte paragraph)
     {
@@ -402,8 +393,6 @@ internal sealed class BidiResolver
         }
     }
 
-    // ---------------------------------------------------------------- X9, X10
-
     int _keepCount, _runCount;
 
     void BuildLevelRuns()
@@ -436,7 +425,7 @@ internal sealed class BidiResolver
             int first = _keep[_runStart[run]];
             if (_initial[first] == PDI && _matchInit[first] >= 0)
             {
-                continue;   // continues an earlier sequence
+                continue;
             }
 
             int len = 0;
@@ -459,8 +448,6 @@ internal sealed class BidiResolver
             ResolveSequence(len, paragraph);
         }
     }
-
-    // ---------------------------------------------------------------- W1-I2
 
     void ResolveSequence(int len, byte paragraph)
     {
@@ -500,7 +487,6 @@ internal sealed class BidiResolver
             st[j] = _types[seq[j]];
         }
 
-        // W1: non-spacing marks take the type before them.
         for (int j = 0; j < len; j++)
         {
             if (st[j] == NSM)
@@ -508,7 +494,6 @@ internal sealed class BidiResolver
                 st[j] = j == 0 ? sos : st[j - 1] is LRI or RLI or FSI or PDI ? ON : st[j - 1];
             }
         }
-        // W2: European numbers after Arabic letters are Arabic numbers. W3: AL is R.
         var strong = sos;
         for (int j = 0; j < len; j++)
         {
@@ -529,7 +514,6 @@ internal sealed class BidiResolver
                 st[j] = R;
             }
         }
-        // W4: a single separator between two numbers of the same kind joins them.
         for (int j = 1; j < len - 1; j++)
         {
             var t = st[j];
@@ -546,7 +530,6 @@ internal sealed class BidiResolver
                 st[j] = AN;
             }
         }
-        // W5: terminators next to European numbers join them.
         for (int j = 0; j < len;)
         {
             if (st[j] != ET) { j++; continue; }
@@ -563,7 +546,6 @@ internal sealed class BidiResolver
 
             j = k;
         }
-        // W6: remaining separators and terminators are neutral. W7: European numbers after L are L.
         for (int j = 0; j < len; j++)
         {
             if (st[j] is ES or ET or CS)
@@ -588,7 +570,6 @@ internal sealed class BidiResolver
 
         ResolveBrackets(len, sos, embedding);
 
-        // N1, N2: neutrals between two of the same direction take it; others take the embedding direction.
         for (int j = 0; j < len;)
         {
             if (!IsNeutralOrIsolate(st[j])) { j++; continue; }
@@ -604,7 +585,6 @@ internal sealed class BidiResolver
             j = k;
         }
 
-        // I1, I2.
         for (int j = 0; j < len; j++)
         {
             var t = st[j];
@@ -646,7 +626,7 @@ internal sealed class BidiResolver
             {
                 if (open == MaxBrackets)
                 {
-                    break;   // BD16: stop at stack overflow
+                    break;
                 }
 
                 _openPos[open] = j;
@@ -688,7 +668,7 @@ internal sealed class BidiResolver
             }
             if (found == ON)
             {
-                continue;   // N0 d: nothing strong inside
+                continue;
             }
 
             var set = embedding;
@@ -713,7 +693,6 @@ internal sealed class BidiResolver
     void SetBracket(int j, BidiClass type, int len)
     {
         _st[j] = type;
-        // Marks that followed the bracket before W1 follow it again.
         for (int k = j + 1; k < len && _types[_seq[k]] == NSM; k++)
         {
             _st[k] = type;
@@ -732,7 +711,6 @@ internal sealed class BidiResolver
             Array.Resize(ref _pairOpen, pairs * 2);
             Array.Resize(ref _pairClose, pairs * 2);
         }
-        // Keep the list sorted by opening position.
         int at = pairs;
         while (at > 0 && _pairOpen[at - 1] > open)
         {

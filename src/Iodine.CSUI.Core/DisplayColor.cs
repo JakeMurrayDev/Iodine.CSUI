@@ -44,7 +44,7 @@ internal static unsafe partial class DisplayColor
             return false;
         }
 
-        ObjC.Send(layer, ObjC.Selector("setColorspace:"), (nuint)space);   // the layer keeps its own reference
+        ObjC.Send(layer, ObjC.Selector("setColorspace:"), (nuint)space);
         CGColorSpaceRelease(space);
         return true;
     }

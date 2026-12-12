@@ -25,9 +25,9 @@ internal sealed unsafe class ColorPainter
 
     readonly GlyphRasterizer _raster;
     int _w, _h, _n;
-    float[][] _layers = [];          // premultiplied RGBA, 4 floats a pixel
-    int _layer;                      // the top layer's index
-    float[][] _clips = [];           // coverage 0 to 1 a pixel; [0] is all 1
+    float[][] _layers = [];
+    int _layer;
+    float[][] _clips = [];
     int _clip;
     Matrix3x2[] _transforms = new Matrix3x2[16];
     int _transform;
@@ -65,8 +65,7 @@ internal sealed unsafe class ColorPainter
         width = Math.Min(2048, (int)MathF.Ceiling(MathF.Max(x0, x1)) + 1 - left);
         height = Math.Min(2048, (int)MathF.Ceiling(MathF.Max(y0, y1)) + 1 - top);
         Begin(width, height);
-        _transforms[0] = new Matrix3x2(s, 0, 0, -s, -left, -top);   // font units (y up) to the tile's pixels
-        // hb_color_t keeps blue in the high byte and alpha in the low one.
+        _transforms[0] = new Matrix3x2(s, 0, 0, -s, -left, -top);
         uint fg = (foreground & 0xFF) << 8 | (foreground >> 8 & 0xFF) << 16 | (foreground >> 16 & 0xFF) << 24 | foreground >> 24;
         t_current = this;
         try { HB.FontPaintGlyph(inst.Font, glyph, s_funcs, null, 0, fg); }
@@ -128,8 +127,6 @@ internal sealed unsafe class ColorPainter
         return c;
     }
 
-    // ---------------------------------------------------------------- transforms and clips
-
     void PushTransform(Matrix3x2 m)
     {
         if (_transform + 1 == _transforms.Length)
@@ -137,7 +134,7 @@ internal sealed unsafe class ColorPainter
             Array.Resize(ref _transforms, _transforms.Length * 2);
         }
 
-        _transforms[_transform + 1] = m * _transforms[_transform];   // m first, then what was there
+        _transforms[_transform + 1] = m * _transforms[_transform];
         _transform++;
     }
 
@@ -197,8 +194,6 @@ internal sealed unsafe class ColorPainter
         }
     }
 
-    // ---------------------------------------------------------------- fills
-
     void FillColor(bool foreground, uint color)
     {
         _usedForeground |= foreground;
@@ -229,12 +224,10 @@ internal sealed unsafe class ColorPainter
 
         if (!Matrix3x2.Invert(_transforms[_transform], out var inverse))
         {
-            return;   // flattened to nothing
+            return;
         }
 
         float lo = _stops[0].Offset, hi = _stops[stops - 1].Offset;
-        // Linear: the colour lines run parallel to p0-p2, so the gradient runs from p0 to p1 moved onto the
-        // normal of p0-p2 through p0.
         float lx = 0, ly = 0, lsq = 1;
         if (kind == Kind.Linear)
         {
@@ -278,7 +271,6 @@ internal sealed unsafe class ColorPainter
                         break;
                     default:
                         {
-                            // Counter-clockwise from +x in font units (y up), from the start angle to the end.
                             float angle = MathF.Atan2(g.Y - a1, g.X - a0);
                             if (angle < 0)
                             {
@@ -360,7 +352,7 @@ internal sealed unsafe class ColorPainter
         }
 
         int n = (int)count;
-        for (int i = 1; i < n; i++)   // insertion sort: a handful of stops
+        for (int i = 1; i < n; i++)
         {
             var s = _stops[i];
             int j = i - 1;
@@ -434,8 +426,6 @@ internal sealed unsafe class ColorPainter
         px[o + 3] = s.W + px[o + 3] * keep;
     }
 
-    // ---------------------------------------------------------------- groups
-
     void PushGroup()
     {
         Layer(_layer + 1).AsSpan(0, _n * 4).Clear();
@@ -505,9 +495,8 @@ internal sealed unsafe class ColorPainter
         }
         if (mode > (int)Mode.Luminosity)
         {
-            return s + d * (1 - sa);   // unknown: source over
+            return s + d * (1 - sa);
         }
-        // Blend modes work on straight colours: B(Cs, Cd), then mixed back by coverage.
         var cs = sa > 0 ? new Vector3(s.X, s.Y, s.Z) / sa : Vector3.Zero;
         var cd = da > 0 ? new Vector3(d.X, d.Y, d.Z) / da : Vector3.Zero;
         Vector3 b = (Mode)mode switch
@@ -534,7 +523,7 @@ internal sealed unsafe class ColorPainter
         Mode.SoftLight => SoftLight(cs, cd),
         Mode.Difference => MathF.Abs(cs - cd),
         Mode.Exclusion => cs + cd - 2 * cs * cd,
-        _ => cs * cd,   // multiply
+        _ => cs * cd,
     };
 
     static float HardLight(float cs, float cd) => cs <= 0.5f ? cd * 2 * cs : Screen(cd, 2 * cs - 1);
@@ -583,8 +572,6 @@ internal sealed unsafe class ColorPainter
 
         return (c - new Vector3(min)) * s / (max - min);
     }
-
-    // ---------------------------------------------------------------- HarfBuzz callbacks
 
     static IntPtr CreateFuncs()
     {

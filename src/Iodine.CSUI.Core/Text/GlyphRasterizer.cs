@@ -15,17 +15,17 @@ namespace Iodine.CSUI.Typography;
 /// </summary>
 internal sealed unsafe class GlyphRasterizer
 {
-    const float Tolerance = 0.05f;   // px: how far a flattened curve may stray from the true one
+    const float Tolerance = 0.05f;
 
     static readonly IntPtr s_funcs = CreateFuncs();
     [ThreadStatic] static GlyphRasterizer? t_current;
 
-    float[] _lines = new float[1024];   // x0, y0, x1, y1 per line, in px (y down)
+    float[] _lines = new float[1024];
     int _lineFloats;
     float[] _acc = new float[1024];
-    Matrix3x2 _m;                       // outline units to px (y down): (x, y) * m
-    float _x, _y, _startX, _startY;     // pen and subpath start, px
-    bool _open;                         // a subpath has started and not been closed
+    Matrix3x2 _m;
+    float _x, _y, _startX, _startY;
+    bool _open;
     float _minX, _minY, _maxX, _maxY;
 
     /// <summary>Whole-pixel box of the outline collected last: offset from the origin, and size.</summary>
@@ -36,7 +36,7 @@ internal sealed unsafe class GlyphRasterizer
     /// <paramref name="shiftX"/> px (a subpixel position). Returns false for an empty glyph (a space).
     /// </summary>
     public bool Collect(IntPtr font, uint glyph, float scale, float shiftX) =>
-        Collect(font, glyph, new Matrix3x2(scale, 0, 0, -scale, shiftX, 0));   // font units run up; px run down
+        Collect(font, glyph, new Matrix3x2(scale, 0, 0, -scale, shiftX, 0));
 
     /// <summary>Collect a glyph's outline mapped to px by <paramref name="toPx"/>: any affine map, a turn or a skew included.</summary>
     public bool Collect(IntPtr font, uint glyph, Matrix3x2 toPx)
@@ -88,7 +88,7 @@ internal sealed unsafe class GlyphRasterizer
     public void PathCubicTo(float c1x, float c1y, float c2x, float c2y, float x, float y) => CubicTo(c1x, c1y, c2x, c2y, x, y);
     public void PathClose() => ClosePath();
 
-    /// <summary>Close the last subpath and work out the whole-pixel box (as <see cref="Collect"/> does). False if empty.</summary>
+    /// <summary>Close the last subpath and work out the whole-pixel box (as <see cref="Collect(IntPtr, uint, Matrix3x2)"/> does). False if empty.</summary>
     public bool Finish()
     {
         ClosePath();
@@ -151,10 +151,6 @@ internal sealed unsafe class GlyphRasterizer
         {
             return;
         }
-        // A window cut from a larger outline (a path drawn in pieces) has lines crossing its sides. Split such a
-        // line where it crosses: the part left of the window acts as an edge at x = 0 (every pixel in the window
-        // is right of it), the part right of it as one at x = w (it adds to no pixel in the window, and the row's
-        // running sum still returns to zero). Clamping it whole would bend its slope inside the window.
         if ((x0 < 0 && x1 > 0) || (x0 > 0 && x1 < 0))
         {
             float ym = y0 + (0 - x0) * (y1 - y0) / (x1 - x0);
@@ -169,7 +165,6 @@ internal sealed unsafe class GlyphRasterizer
             AddLine(acc, w, h, w, ym, x1, y1);
             return;
         }
-        // Wholly left, inside or right of the window now (for a whole outline's own box, inside to rounding).
         x0 = Math.Clamp(x0, 0, w);
         x1 = Math.Clamp(x1, 0, w);
         float dir;
@@ -185,8 +180,6 @@ internal sealed unsafe class GlyphRasterizer
         }
         float dxdy = (x1 - x0) / (y1 - y0);
         float x = x0;
-        // Stepping row by row rounds: a line ending on the window's side can come out a hair past it, which would
-        // floor to the pixel before the first column (before the buffer, on the first row). Keep x inside.
         if (y0 < 0) { x = MathF.Min(MathF.Max(x - y0 * dxdy, 0), w); y0 = 0; }
         int yEnd = Math.Min(h, (int)MathF.Ceiling(y1));
         for (int y = (int)y0; y < yEnd; y++)
@@ -234,8 +227,6 @@ internal sealed unsafe class GlyphRasterizer
             x = xnext;
         }
     }
-
-    // ---------------------------------------------------------------- outline callbacks
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     float Px(float x, float y) => x * _m.M11 + y * _m.M21 + _m.M31;

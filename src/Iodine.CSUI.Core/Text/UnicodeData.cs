@@ -7,14 +7,12 @@ namespace Iodine.CSUI.Typography;
 /// </summary>
 internal static partial class UnicodeData
 {
-    // The packed value: bits 0-5 Line_Break, 6-10 Bidi_Class, 11-15 flags, 16-19 Grapheme_Cluster_Break,
-    // 20-21 Indic_Conjunct_Break, 22-23 flags, 24-31 script number.
-    const uint EastAsianFlag = 1 << 11;    // East_Asian_Width F, W or H
-    const uint InitialQuoteFlag = 1 << 12; // General_Category Pi
-    const uint FinalQuoteFlag = 1 << 13;   // General_Category Pf
-    const uint PictographicUnassignedFlag = 1 << 14;   // Extended_Pictographic and unassigned
-    const uint MarkFlag = 1 << 15;         // General_Category Mn or Mc
-    const uint PictographicFlag = 1 << 22; // Extended_Pictographic
+    const uint EastAsianFlag = 1 << 11;
+    const uint InitialQuoteFlag = 1 << 12;
+    const uint FinalQuoteFlag = 1 << 13;
+    const uint PictographicUnassignedFlag = 1 << 14;
+    const uint MarkFlag = 1 << 15;
+    const uint PictographicFlag = 1 << 22;
     const uint EmojiPresentationFlag = 1 << 23;
 
     public static uint Props(int cp)
