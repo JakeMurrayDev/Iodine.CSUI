@@ -1230,7 +1230,6 @@ public abstract partial class MenuBase<TKey> : Menu
         if (!list.UsesVirtualFocus)
         {
             node.State(NodeStates.Highlighted, () => list.IsFocused(key(row.Item)));
-            node.KeepsFocus();
         }
 
         ItemMade();
@@ -1325,7 +1324,6 @@ public abstract partial class MenuBase<TKey> : Menu
         if (!list.UsesVirtualFocus)
         {
             Highlight.Made(node, key);
-            node.KeepsFocus();
         }
         else if (_filtered is { } f)
         {
