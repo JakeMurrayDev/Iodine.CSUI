@@ -2410,53 +2410,85 @@ public sealed partial class SignalWindow : IDisposable
         }
         else
         {
-            for (int id = root; id != 0;)
+            var walk = new TabScan { Current = current };
+            if (allControls)
             {
-                var flags = _store.Ui[id].Flags;
-                bool hidden = tree.StyleOf(id).Hidden || _store.IsInert(id, flags);
-                bool disabled = (flags & UiFlags.Disabled) != 0;
-                bool stop = (flags & (UiFlags.Focusable | UiFlags.NotTabStop)) == UiFlags.Focusable
-                    && (!disabled || (flags & UiFlags.FocusableDisabled) != 0)
-                    && (allControls || ReachedInTextAndLists(id, flags));
-                if (!hidden && id == current)
-                {
-                    seen = true;
-                }
-                else if (!hidden && stop)
-                {
-                    if (first == 0)
-                    {
-                        first = id;
-                    }
-
-                    last = id;
-                    if (!seen)
-                    {
-                        before = id;
-                    }
-                    else if (after == 0)
-                    {
-                        after = id;
-                    }
-                }
-                int next = hidden || disabled ? 0 : tree.FirstChild(id);
-                if (next == 0)
-                {
-                    int n = id;
-                    while (n != root && tree.NextSibling(n) == 0)
-                    {
-                        n = tree.Parent(n);
-                    }
-
-                    next = n == root ? 0 : tree.NextSibling(n);
-                }
-                id = next;
+                WalkTabOrder<EveryControl>(root, ref walk);
             }
+            else
+            {
+                WalkTabOrder<TextAndLists>(root, ref walk);
+            }
+
+            (first, last, before, after, seen) = (walk.First, walk.Last, walk.Before, walk.After, walk.Seen);
         }
 
         return !seen ? (backward ? last : first)
             : backward ? (before != 0 ? before : last)
             : (after != 0 ? after : first);
+    }
+
+    void WalkTabOrder<TReach>(int root, ref TabScan s)
+        where TReach : struct, ITabReach
+    {
+        var tree = _store.Tree;
+        for (int id = root; id != 0;)
+        {
+            var flags = _store.Ui[id].Flags;
+            bool hidden = tree.StyleOf(id).Hidden || _store.IsInert(id, flags);
+            bool disabled = (flags & UiFlags.Disabled) != 0;
+            bool stop = (flags & (UiFlags.Focusable | UiFlags.NotTabStop)) == UiFlags.Focusable
+                && (!disabled || (flags & UiFlags.FocusableDisabled) != 0)
+                && TReach.Reaches(this, id, flags);
+            if (!hidden && id == s.Current)
+            {
+                s.Seen = true;
+            }
+            else if (!hidden && stop)
+            {
+                if (s.First == 0)
+                {
+                    s.First = id;
+                }
+
+                s.Last = id;
+                if (!s.Seen)
+                {
+                    s.Before = id;
+                }
+                else if (s.After == 0)
+                {
+                    s.After = id;
+                }
+            }
+            int next = hidden || disabled ? 0 : tree.FirstChild(id);
+            if (next == 0)
+            {
+                int n = id;
+                while (n != root && tree.NextSibling(n) == 0)
+                {
+                    n = tree.Parent(n);
+                }
+
+                next = n == root ? 0 : tree.NextSibling(n);
+            }
+            id = next;
+        }
+    }
+
+    interface ITabReach
+    {
+        static abstract bool Reaches(SignalWindow window, int id, UiFlags flags);
+    }
+
+    struct EveryControl : ITabReach
+    {
+        public static bool Reaches(SignalWindow window, int id, UiFlags flags) => true;
+    }
+
+    struct TextAndLists : ITabReach
+    {
+        public static bool Reaches(SignalWindow window, int id, UiFlags flags) => window.ReachedInTextAndLists(id, flags);
     }
 
     struct TabScan
