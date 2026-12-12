@@ -601,6 +601,101 @@ static class ComponentsBench
 
         TestWindow.Run(() =>
         {
+            const int Count = 1000;
+            var items = Enumerable.Range(0, Count).Select(i => ((char)('a' + i % 26)).ToString() + "option " + i).ToArray();
+            var options = new ListCollection<int, int>(() => Enumerable.Range(0, Count).ToArray(), static i => i, i => items[i]);
+            var box = new ListBox<int>(options, new SelectionModel<int>(SelectionMode.Multiple));
+            using var w = new TestWindow(() => Div().SizeFull().Children(
+                box.Root(Div().H(400).OverflowYScroll().FlexCol().Label("Options")).Children(
+                    Enumerable.Range(0, Count).Select(i => box.Item(Div().H(20).Child(Text(items[i]))
+                        .When(NodeStates.Selected, static s => s.Bg(Rgba.Hex(0x3366FF))), i)).ToArray())));
+            w.Tab();
+            int i = 0;
+            Action arrow = () => w.Key(i++ % 2 == 0 ? Key.Down : Key.Up);
+            WarmFor(arrow, TimeSpan.FromSeconds(1));
+            Add($"arrow key moves a list box of {Count} options, choosing", Micro.Time(arrow, 4000),
+                "the selection replaced, two options restyled, focus moved, frame");
+            int j = 0;
+            Action extend = () => w.Key(j++ % 2 == 0 ? Key.Down : Key.Up, Modifiers.Shift);
+            WarmFor(extend, TimeSpan.FromSeconds(1));
+            Add("Shift and an arrow extend a list box's selection", Micro.Time(extend, 4000),
+                "the range from the anchor replaced, two options restyled, frame");
+            int k = 0;
+            Action ends = () => w.Key(k++ % 2 == 0 ? Key.End : Key.Home);
+            WarmFor(ends, TimeSpan.FromSeconds(1));
+            Add($"Home and End across {Count} options", Micro.Time(ends, 400), "focus moved and scrolled into view, frame");
+            Add("a letter typed in a list box jumps to an option", Micro.Time(() => { w.Type("q"); w.Advance(TimeSpan.FromSeconds(2)); }, 400),
+                "the prefix search, the selection moved, frame; time advanced past the typeahead");
+        });
+
+        TestWindow.Run(() =>
+        {
+            const int Count = 100_000;
+            var data = Enumerable.Range(0, Count).ToArray();
+            var options = new ListCollection<int, int>(() => data, static i => i, static i => "Option " + i);
+            var box = new ListBox<int>(options);
+            using var w = new TestWindow(() =>
+            {
+                var view = VirtualList<int>(() => data, 20, row => box.Item(Div().H(20).Child(Text(row.Index)), row, static i => i));
+                box.Layout = view;
+                return Div().SizeFull().Child(box.Root(view.Node).H(400).Label("Many"));
+            });
+            w.Tab();
+            int i = 0;
+            Action page = () => w.Key(i++ % 2 == 0 ? Key.PageDown : Key.PageUp);
+            WarmFor(page, TimeSpan.FromSeconds(1));
+            Add($"Page Down in a virtual list box of {Count:N0} options", Micro.Time(page, 2000),
+                "a page found by the layout, rows rebound, the selection replaced, frame");
+            int k = 0;
+            Action ends = () => w.Key(k++ % 2 == 0 ? Key.End : Key.Home);
+            WarmFor(ends, TimeSpan.FromSeconds(1));
+            Add($"End and Home across {Count:N0} options, rows made as they come", Micro.Time(ends, 400),
+                "scrolled to an option with no row yet, rows rebound, frame");
+        });
+
+        TestWindow.Run(() =>
+        {
+            var roots = Enumerable.Range(0, 50).Select(f => new Folder($"/{f}", $"Folder {f}",
+                Enumerable.Range(0, 20).Select(c => new Folder($"/{f}/{c}", $"File {c}", null)).ToArray())).ToArray();
+            var folders = new TreeCollection<Folder, string>(() => roots, static f => f.Children, static f => f.Path, static f => f.Name);
+            var tree = new Tree<Folder, string>(folders);
+            using var w = new TestWindow(() => Div().SizeFull().Child(tree.Root(Div().H(400).OverflowYScroll().FlexCol().Label("Files"))
+                .For(() => folders.Items, f => tree.Item(Div().H(20).Child(Text(f.Name)), f.Path))));
+            w.Tab();
+            int i = 0;
+            Action toggle = () => w.Key(i++ % 2 == 0 ? Key.Right : Key.Left);
+            WarmFor(toggle, TimeSpan.FromSeconds(1));
+            Add("Right expands a tree row of 20 children, Left collapses it", Micro.Time(toggle, 1000),
+                "the rows flattened again, 20 rows made or freed, frame", budget: 17_500);
+        });
+
+        TestWindow.Run(() =>
+        {
+            const int Count = 1000;
+            var people = Enumerable.Range(0, Count).Select(i => new Person(i, "Person " + i, (i * 7919) % 1000)).ToArray();
+            var sort = Signal<SortDescriptor?>(null);
+            var byCommits = people.OrderBy(static p => p.Commits).ToArray();
+            var byCommitsDown = people.OrderByDescending(static p => p.Commits).ToArray();
+            var sorted = Memo<IReadOnlyList<Person>>(() => sort.Value switch
+            {
+                { Direction: SortDirection.Ascending } => byCommits,
+                { Direction: SortDirection.Descending } => byCommitsDown,
+                _ => people,
+            });
+            var table = new Table<int>(new ListCollection<Person, int>(() => sorted.Value, static p => p.Id, static p => p.Name), sort: sort);
+            Node header = default;
+            using var w = new TestWindow(() => Div().SizeFull().Child(table.Root(Div().H(400).OverflowYScroll().FlexCol().Label("People")).Children(
+                table.Header(Div().FlexRow().Child(header = table.Column(Div().W(100).Child(Text("Commits")), "commits", sortable: true))),
+                Div().FlexCol().For(() => sorted.Value, p => table.Row(Div().H(20).FlexRow().Children(
+                    table.RowHeader(Div().W(120).Child(Text(p.Name))), table.Cell(Div().W(100).Child(Text(p.Commits)))), p.Id)))));
+            Action press = () => w.Click(header);
+            WarmFor(press, TimeSpan.FromSeconds(1));
+            Add($"a table of {Count} rows sorted by a column, ascending then descending", Micro.Time(press, 200),
+                "the descriptor changed, the app's sorted rows reordered by For, frame");
+        });
+
+        TestWindow.Run(() =>
+        {
             var labels = Enumerable.Range(0, 1000).Select(i => ((char)('a' + i % 26)).ToString() + "item " + i).ToArray();
             int current = 0;
             var t = new Typeahead(() => labels.Length, k => labels[k]) { Current = () => current, Matched = k => current = k };
@@ -1155,3 +1250,7 @@ static class ComponentsBench
         return over.Count == 0;
     }
 }
+
+sealed record Folder(string Path, string Name, Folder[]? Children);
+
+sealed record Person(int Id, string Name, int Commits);
