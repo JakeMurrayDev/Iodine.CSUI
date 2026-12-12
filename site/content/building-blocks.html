@@ -26,7 +26,7 @@
 
 <h2>Collections and selection</h2>
 
-<p>A collection keys your items: <code>ListCollection&lt;T, TKey&gt;</code> over a list, read as a signal, with each item's text (for typing to jump, and for its accessible name) and whether it is disabled. <code>TreeCollection&lt;T, TKey&gt;</code> flattens a tree by the keys expanded. <code>FilteredCollection&lt;TKey&gt;</code> narrows one to the items whose text matches a query, in order, its keys ready for a virtual list. A <code>SelectionModel&lt;TKey&gt;</code> holds the keys chosen. Keys rather than positions survive sorting, filtering and a virtual list's reuse of its rows.</p>
+<p>A collection keys your items: <code>ListCollection&lt;T, TKey&gt;</code> over a list, read as a signal, with each item's text (for typing to jump, and for its accessible name) and whether it is disabled. <code>TreeCollection&lt;T, TKey&gt;</code> flattens a tree by the keys expanded. <code>FilteredCollection&lt;TKey&gt;</code> narrows one to the items whose text matches a query, in order, its keys ready for a virtual list; <code>Matches(key)</code> says whether one item shows, for a row that hides when it doesn't. A <code>SelectionModel&lt;TKey&gt;</code> holds the keys chosen. Keys rather than positions survive sorting, filtering and a virtual list's reuse of its rows.</p>
 
 <snippet name="selection"/>
 
