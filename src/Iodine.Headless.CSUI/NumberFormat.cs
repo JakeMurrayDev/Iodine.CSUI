@@ -2,57 +2,79 @@ using System.Globalization;
 
 namespace Iodine.Headless.CSUI;
 
-/// <summary>What kind of number a <see cref="NumberFormat"/> shows.</summary>
+/// <summary>Specifies what kind of number a <see cref="NumberFormat"/> shows.</summary>
 public enum NumberStyle : byte
 {
-    /// <summary>A plain number: 1,234.5.</summary>
+    /// <summary>Specifies a plain number: 1,234.5.</summary>
     Decimal,
-    /// <summary>A fraction shown as a percentage: 0.25 shows as 25%, and 25 typed is 0.25.</summary>
+
+    /// <summary>Specifies a fraction shown as a percentage: 0.25 shows as 25%, and 25 typed is 0.25.</summary>
     Percent,
-    /// <summary>An amount of money, with the culture's currency symbol or <see cref="NumberFormat.Currency"/>.</summary>
+
+    /// <summary>Specifies an amount of money, with the culture's currency symbol or <see cref="NumberFormat.Currency"/>.</summary>
     Currency,
 }
 
 /// <summary>
-/// How a number field shows its value and reads what is typed, in a culture's digits, separators and symbols. Made once
-/// and kept: it resolves the culture's number rules the first time it is used.
+/// Describes how a number field shows its value and reads what is typed, in a culture's digits, separators and symbols.
 /// <code>new NumberFormat { Style = NumberStyle.Currency, Currency = "€", Culture = CultureInfo.GetCultureInfo("de-DE") }</code>
 /// </summary>
+/// <remarks>Make one and keep it: it resolves the culture's number rules the first time it is used.</remarks>
 public sealed class NumberFormat : IEquatable<NumberFormat>
 {
-    /// <summary>A plain number in the current culture, with up to three decimals.</summary>
+    /// <summary>Represents a plain number in the current culture, with up to three decimals.</summary>
     public static readonly NumberFormat Decimal = new();
 
     NumberFormatInfo? _info;
 
-    /// <summary>What kind of number it is.</summary>
+    /// <summary>Initializes a new instance of the <see cref="NumberFormat"/> class.</summary>
+    public NumberFormat()
+    {
+    }
+
+    /// <summary>Gets or initializes what kind of number the format shows.</summary>
+    /// <value>The style. The default is <see cref="NumberStyle.Decimal"/>.</value>
     public NumberStyle Style { get; init; }
 
-    /// <summary>The currency symbol to show for <see cref="NumberStyle.Currency"/>; null for the culture's own.</summary>
+    /// <summary>Gets or initializes the currency symbol to show for <see cref="NumberStyle.Currency"/>.</summary>
+    /// <value>The symbol, or <see langword="null"/> for the culture's own.</value>
     public string? Currency { get; init; }
 
-    /// <summary>
-    /// The fewest decimals shown, padded with zeros. Null: none for a number or percentage, the currency's own for money.
-    /// Setting it (or <see cref="MaximumFractionDigits"/>) also rounds what is typed, when the field is left.
-    /// </summary>
+    /// <summary>Gets or initializes the fewest decimals shown, padded with zeros.</summary>
+    /// <value>
+    /// The number of decimals, or <see langword="null"/> for none in a number or percentage and the currency's own for money.
+    /// </value>
+    /// <remarks>Setting it (or <see cref="MaximumFractionDigits"/>) also rounds what is typed, when the field is left.</remarks>
     public int? MinimumFractionDigits { get; init; }
 
-    /// <summary>The most decimals shown, rounding half away from zero. Null: three for a number, none for a percentage, the currency's own for money.</summary>
+    /// <summary>Gets or initializes the most decimals shown, rounding half away from zero.</summary>
+    /// <value>
+    /// The number of decimals, or <see langword="null"/> for three in a number, none in a percentage and the currency's
+    /// own for money.
+    /// </value>
+    /// <remarks>Setting it (or <see cref="MinimumFractionDigits"/>) also rounds what is typed, when the field is left.</remarks>
     public int? MaximumFractionDigits { get; init; }
 
-    /// <summary>Whether thousands are grouped (1,234 rather than 1234). On unless turned off.</summary>
+    /// <summary>Gets or initializes a value indicating whether thousands are grouped (1,234 rather than 1234).</summary>
+    /// <value><see langword="true"/> if thousands are grouped; otherwise, <see langword="false"/>. The default is <see langword="true"/>.</value>
     public bool Grouping { get; init; } = true;
 
-    /// <summary>The culture whose digits, separators and symbols it uses; null for the current culture when first used.</summary>
+    /// <summary>Gets or initializes the culture whose digits, separators and symbols the format uses.</summary>
+    /// <value>The culture, or <see langword="null"/> for the current culture when the format is first used.</value>
     public CultureInfo? Culture { get; init; }
 
-    /// <summary>
-    /// The separators and symbols to use in place of <see cref="Culture"/>'s: for an app that runs in invariant
-    /// globalization mode, where no culture's are at hand, or that wants its own.
-    /// </summary>
+    /// <summary>Gets or initializes the separators and symbols to use in place of <see cref="Culture"/>'s.</summary>
+    /// <value>The symbols, or <see langword="null"/> to use the culture's.</value>
+    /// <remarks>
+    /// Give them for an app that runs in invariant globalization mode, where no culture's are at hand, or that wants its own.
+    /// </remarks>
     public NumberFormatInfo? Symbols { get; init; }
 
-    /// <summary>Whether it rounds what is typed: either fraction-digit limit is set.</summary>
+    /// <summary>Gets a value indicating whether the format rounds what is typed: either fraction-digit limit is set.</summary>
+    /// <value>
+    /// <see langword="true"/> if <see cref="MinimumFractionDigits"/> or <see cref="MaximumFractionDigits"/> is set;
+    /// otherwise, <see langword="false"/>.
+    /// </value>
     public bool Rounds => MinimumFractionDigits is not null || MaximumFractionDigits is not null;
 
     internal NumberFormatInfo Info => _info ??= Resolve();
@@ -84,17 +106,21 @@ public sealed class NumberFormat : IEquatable<NumberFormat>
     int MaxFraction => Math.Clamp(Math.Max(MinFraction,
         MaximumFractionDigits ?? Style switch { NumberStyle.Currency => Info.CurrencyDecimalDigits, NumberStyle.Percent => 0, _ => 3 }), 0, 20);
 
-    /// <summary>
-    /// Write <paramref name="value"/> as this format shows it into <paramref name="destination"/>; false if it does not fit.
-    /// Nothing is allocated.
-    /// </summary>
+    /// <summary>Writes a number as this format shows it into a span of characters.</summary>
+    /// <param name="value">The number.</param>
+    /// <param name="destination">The span to write into.</param>
+    /// <param name="written">The number of characters written.</param>
+    /// <returns><see langword="true"/> if the text fit; otherwise, <see langword="false"/>.</returns>
+    /// <remarks>
+    /// Nothing is allocated. Rounding works in decimal arithmetic wherever the value allows, so 0.07 shows as 7% and
+    /// 1.005 rounds as written.
+    /// </remarks>
     public bool TryFormat(double value, Span<char> destination, out int written)
     {
         var info = Info;
         Span<char> format = stackalloc char[3];
         format[0] = Style switch { NumberStyle.Percent => 'P', NumberStyle.Currency => 'C', _ => 'N' };
         int max = MaxFraction;
-        // Exact decimal arithmetic where it reaches, so 0.07 shows as 7% and 1.005 rounds as written.
         if (double.IsFinite(value) && Math.Abs(value) < 7.9e26)
         {
             decimal d = (decimal)value;
@@ -132,19 +158,24 @@ public sealed class NumberFormat : IEquatable<NumberFormat>
         return format;
     }
 
-    // ---------------------------------------------------------------- reading
-
     const string Minuses = "-−－‒–—﹣";
     const string Pluses = "+＋﹢";
     const string Percents = "%٪％﹪";
     const string Permilles = "‰؉";
 
-    /// <summary>
-    /// Read a number typed in this format: digits of any common script (Arabic-Indic, Persian, full-width, Han), the
-    /// culture's separators and symbols, one sign before or after, and a percent or per-mille sign that divides it.
-    /// Group separators are dropped, and of several decimal points only the last counts. False for anything else, and
-    /// for an empty or sign-only text. Nothing is allocated.
-    /// </summary>
+    /// <summary>Reads a number typed in this format.</summary>
+    /// <param name="text">The text typed.</param>
+    /// <param name="value">The number read, or 0 if none was.</param>
+    /// <returns>
+    /// <see langword="true"/> if the text reads as a number; otherwise, <see langword="false"/>, as for an empty or
+    /// sign-only text.
+    /// </returns>
+    /// <remarks>
+    /// The text may hold digits of any common script (Arabic-Indic, Persian, full-width, Han), the culture's separators
+    /// and symbols, one sign before or after, and a percent or per-mille sign that divides it. Group separators are
+    /// dropped, and of several decimal points only the last counts: 1.234.567.89 is 1234567.89. A percent or per-mille
+    /// sign shifts the number in decimal, not binary, so 12% is 0.12 exactly. Nothing is allocated.
+    /// </remarks>
     public bool TryParse(ReadOnlySpan<char> text, out double value)
     {
         value = 0;
@@ -169,7 +200,7 @@ public sealed class NumberFormat : IEquatable<NumberFormat>
             if (DigitOf(c) is var digit and >= 0) { buf[n++] = (char)('0' + digit); digits = true; continue; }
             if (char.GetUnicodeCategory(c) == UnicodeCategory.Format)
             {
-                continue;   // bidirectional marks
+                continue;
             }
 
             if (point.Length == 1 && c == point[0] || c is '．' or '٫') { buf[n++] = '.'; continue; }
@@ -186,7 +217,6 @@ public sealed class NumberFormat : IEquatable<NumberFormat>
             {
                 bool minus = Minuses.Contains(c);
                 if (exponentSign) { buf[n++] = minus ? '-' : '+'; continue; }
-                // One sign, at the start or the end.
                 if (++signs > 1 || (n > 0 && !EndsHere(text, i + 1, currency)))
                 {
                     return false;
@@ -204,7 +234,6 @@ public sealed class NumberFormat : IEquatable<NumberFormat>
         {
             return false;
         }
-        // Only the last decimal point counts: 1.234.567.89 is 1234567.89.
         int last = buf[..n].LastIndexOf('.');
         if (last > 0)
         {
@@ -223,7 +252,6 @@ public sealed class NumberFormat : IEquatable<NumberFormat>
         const NumberStyles styles = NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent;
         if (decimal.TryParse(number, styles, CultureInfo.InvariantCulture, out var exact))
         {
-            // The shift is decimal, not binary: 12% is 0.12 exactly.
             if (permille)
             {
                 exact /= 1000;
@@ -254,7 +282,6 @@ public sealed class NumberFormat : IEquatable<NumberFormat>
         return true;
     }
 
-    // Whether only symbols that may follow a trailing sign (percent, currency, spaces, marks) are left from i on.
     static bool EndsHere(ReadOnlySpan<char> text, int i, string currency)
     {
         for (; i < text.Length; i++)
@@ -344,10 +371,15 @@ public sealed class NumberFormat : IEquatable<NumberFormat>
         return chars.ToString();
     }
 
+    /// <inheritdoc />
     public bool Equals(NumberFormat? other) =>
         other is not null && Style == other.Style && Currency == other.Currency && MinimumFractionDigits == other.MinimumFractionDigits
         && MaximumFractionDigits == other.MaximumFractionDigits && Grouping == other.Grouping && Equals(Culture, other.Culture)
         && Equals(Symbols, other.Symbols);
+
+    /// <inheritdoc />
     public override bool Equals(object? obj) => Equals(obj as NumberFormat);
+
+    /// <inheritdoc />
     public override int GetHashCode() => HashCode.Combine(Style, Currency, MinimumFractionDigits, MaximumFractionDigits, Grouping, Culture);
 }

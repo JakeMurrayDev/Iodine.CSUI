@@ -7,28 +7,24 @@ using static Iodine.CSUI.UI;
 
 namespace Iodine.Headless.CSUI;
 
-/// <summary>Which characters a one-time-code field takes; whitespace is dropped whatever the kind.</summary>
+/// <summary>Specifies which characters a one-time-code field takes; whitespace is dropped whatever the kind.</summary>
 public enum OtpValidation : byte
 {
-    /// <summary>The digits 0 to 9.</summary>
+    /// <summary>Specifies the digits 0 to 9.</summary>
     Numeric,
-    /// <summary>The letters a to z and A to Z.</summary>
+
+    /// <summary>Specifies the letters a to z and A to Z.</summary>
     Alpha,
-    /// <summary>Digits and letters, as above.</summary>
+
+    /// <summary>Specifies the digits 0 to 9 and the letters a to z and A to Z.</summary>
     Alphanumeric,
-    /// <summary>Any character; only <see cref="OtpField.Normalize"/> filters.</summary>
+
+    /// <summary>Specifies any character; only <see cref="OtpField.Normalize"/> filters.</summary>
     None,
 }
 
 /// <summary>
-/// A one-time-code field: a row of single-character slots that hold one value. Typing fills a slot and moves to the
-/// next, a pasted code fills the slots from the one pasted into, Backspace walks back, and the arrow keys move between
-/// slots. The field is one Tab stop: Tab enters at the first empty slot and leaves from any.
-/// <para>Each slot is a text field (<c>TextField()</c>), so an input method's text, assistive technology setting a
-/// slot's value and the clipboard work as in any field. The field refuses every edit a slot would make to itself and
-/// makes its own change to the code instead: every character entered (typed, composed, pasted, or set by a screen
-/// reader) loses its whitespace, is kept only if <see cref="Validation"/> takes it, goes through
-/// <see cref="Normalize"/>, and is cut to <see cref="Length"/> characters.</para>
+/// A one-time-code field: a row of single-character slots that hold one value.
 /// <code>
 /// var code = new OtpField(6) { OnComplete = (v, in d) => Verify(v) };
 /// code.Root(Div().FlexRow().Gap(8).Children(
@@ -37,27 +33,44 @@ public enum OtpValidation : byte
 ///     code.Input(TextField().W(40)), code.Input(TextField().W(40)), code.Input(TextField().W(40))));
 /// </code>
 /// </summary>
+/// <remarks>
+/// <para>Typing fills a slot and moves to the next; typing the character a slot already holds moves on without a
+/// change. A pasted code fills the slots from the one pasted into. Backspace empties the slot, or the one before an
+/// empty slot, and steps back; Delete empties the slot and stays; Ctrl+Backspace (Cmd on a Mac) clears the code. The
+/// arrow keys move between slots (mirrored right to left), Home and Up go to the first, End and Down to the last filled
+/// one. The field is one Tab stop: Tab enters at the first empty slot and leaves from any.</para>
+/// <para>Each slot is a text field (<c>TextField()</c>), so an input method's text, assistive technology setting a
+/// slot's value and the clipboard work as in any field. The field refuses every edit a slot would make to itself and
+/// makes its own change to the code instead: every character entered (typed, composed, pasted, or set by a screen
+/// reader) loses its whitespace, is kept only if <see cref="Validation"/> takes it, goes through
+/// <see cref="Normalize"/>, and is cut to <see cref="Length"/> characters.</para>
+/// <para>A slot holds a character (a Unicode scalar), not a UTF-16 unit, so a character outside the Basic Multilingual
+/// Plane fills one slot.</para>
+/// </remarks>
 public sealed class OtpField
 {
     const NodeStates RootStates = NodeStates.Complete | NodeStates.Filled | NodeStates.ReadOnly | NodeStates.Required;
     const NodeStates SlotStates = RootStates;
 
     readonly Signal<string> _value;
-    readonly Signal<int> _last = Signal(0);        // the slot that last took focus
-    readonly Signal<bool> _focused = Signal(false); // a slot has focus
+    readonly Signal<int> _last = Signal(0);
+    readonly Signal<bool> _focused = Signal(false);
     readonly List<Node> _slots = new();
     Node _root, _label;
-    // The value as last normalized, for the string it was made from: a value set from code is normalized once.
     string? _rawSeen;
     string _shownSeen = "";
 
-    /// <summary>A field of <paramref name="length"/> slots that keeps its own value, starting at <paramref name="defaultValue"/>.</summary>
+    /// <summary>Initializes a new instance of the <see cref="OtpField"/> class.</summary>
+    /// <param name="length">The number of slots: how many characters a code has.</param>
+    /// <param name="defaultValue">The code the field starts with.</param>
+    /// <remarks>The field keeps its own value.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is less than 1.</exception>
     public OtpField(int length, string defaultValue = "") : this(length, Signal(defaultValue)) { }
 
-    /// <summary>
-    /// A field of <paramref name="length"/> slots whose value is <paramref name="value"/>: it shows that signal's text,
-    /// normalized, and sets it on each edit.
-    /// </summary>
+    /// <summary>Initializes a new instance of the <see cref="OtpField"/> class.</summary>
+    /// <param name="length">The number of slots: how many characters a code has.</param>
+    /// <param name="value">The signal holding the field's value: the field shows its text, normalized, and sets it on each edit.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is less than 1.</exception>
     public OtpField(int length, Signal<string> value)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(length, 1);
@@ -66,66 +79,95 @@ public sealed class OtpField
         Direction = ReadingDirection.Value;
     }
 
-    /// <summary>How many characters a code has: the number of slots.</summary>
+    /// <summary>Gets how many characters a code has: the number of slots.</summary>
+    /// <value>The number of slots.</value>
     public int Length { get; }
 
-    /// <summary>The code: the value normalized, at most <see cref="Length"/> characters. Read as a signal.</summary>
+    /// <summary>Gets the code, read as a signal: the value normalized, at most <see cref="Length"/> characters.</summary>
+    /// <value>The code.</value>
     public string Value => Shown(_value.Value);
 
-    /// <summary>Whether every slot holds a character. Read as a signal.</summary>
+    /// <summary>Gets a value indicating whether every slot holds a character, read as a signal.</summary>
+    /// <value><see langword="true"/> if every slot holds a character; otherwise, <see langword="false"/>.</value>
     public bool IsComplete => Runes(Value) == Length;
 
-    /// <summary>Which characters it takes (digits by default).</summary>
+    /// <summary>Gets or initializes which characters the field takes.</summary>
+    /// <value>The kind of characters. The default is <see cref="OtpValidation.Numeric"/>.</value>
     public OtpValidation Validation { get; init; }
 
-    /// <summary>
-    /// A last say over what is entered, after whitespace and the characters <see cref="Validation"/> refuses are dropped:
-    /// to make letters upper case, say. What it returns is filtered by <see cref="Validation"/> again and cut to
-    /// <see cref="Length"/>. It makes strings; the built-in filtering makes none.
-    /// </summary>
+    /// <summary>Gets or initializes a function that has the last say over what is entered: to make letters upper case, say.</summary>
+    /// <value>The function, or <see langword="null"/> for none.</value>
+    /// <remarks>
+    /// It is given the text after whitespace and the characters <see cref="Validation"/> refuses are dropped. What it
+    /// returns is filtered by <see cref="Validation"/> again and cut to <see cref="Length"/>. It makes strings; the
+    /// built-in filtering makes none.
+    /// </remarks>
     public Func<string, string>? Normalize { get; init; }
 
-    /// <summary>Whether it is disabled: its slots take no focus, keys or edits. Read as a signal.</summary>
+    /// <summary>Gets or initializes a function, read as a signal, that says whether the field is disabled.</summary>
+    /// <value>A function returning <see langword="true"/> while the field is disabled, or <see langword="null"/> if it never is.</value>
+    /// <remarks>A disabled field's slots take no focus, keys or edits.</remarks>
     public Func<bool>? Disabled { get; init; }
 
-    /// <summary>Whether the code can't be changed: the slots still take focus, and the arrow keys still move. Read as a signal.</summary>
+    /// <summary>Gets or initializes a function, read as a signal, that says whether the code can't be changed.</summary>
+    /// <value>A function returning <see langword="true"/> while the code is read-only, or <see langword="null"/> if it never is.</value>
+    /// <remarks>
+    /// The slots of a read-only field still take focus, and the arrow keys still move; Backspace and Delete change
+    /// nothing and go on to the nodes around.
+    /// </remarks>
     public Func<bool>? ReadOnly { get; init; }
 
-    /// <summary>Whether a code must be entered: the Required state, for styles. Read as a signal.</summary>
+    /// <summary>Gets or initializes a function, read as a signal, that says whether a code must be entered.</summary>
+    /// <value>A function returning <see langword="true"/> while a code is required, or <see langword="null"/> if it never is.</value>
+    /// <remarks>A required field holds the <see cref="NodeStates.Required"/> state, for styles.</remarks>
     public Func<bool>? Required { get; init; }
 
-    /// <summary>Which way the layout reads; Left and Right swap when right to left. Read from <see cref="UI.ReadingDirection"/> where the field is made.</summary>
+    /// <summary>Gets or initializes which way the layout reads; Left and Right swap when it reads right to left.</summary>
+    /// <value>The direction. The default is <see cref="UI.ReadingDirection"/> where the field is made.</value>
     public TextDirection Direction { get; init; }
 
-    /// <summary>
-    /// Asked before each change its user makes, with the code it would leave: typed
-    /// (<see cref="ChangeReason.InputChange"/>), pasted (<see cref="ChangeReason.InputPaste"/>), a slot emptied by
-    /// cutting it or by assistive technology (<see cref="ChangeReason.InputClear"/>), or Backspace and Delete
-    /// (<see cref="ChangeReason.Keyboard"/>). Cancel to refuse it: the code and focus stay. A change that leaves the code
-    /// as it is isn't asked about.
-    /// </summary>
+    /// <summary>Gets or initializes the handler asked before each change the user makes, with the code it would leave.</summary>
+    /// <value>The handler, or <see langword="null"/> for none.</value>
+    /// <remarks>
+    /// The details say whether the code was typed (<see cref="ChangeReason.InputChange"/>), pasted
+    /// (<see cref="ChangeReason.InputPaste"/>), had a slot emptied by cutting it or by assistive technology
+    /// (<see cref="ChangeReason.InputClear"/>), or changed by Backspace and Delete (<see cref="ChangeReason.Keyboard"/>).
+    /// Canceling them refuses the change: the code and focus stay. A change that leaves the code as it is isn't asked
+    /// about.
+    /// </remarks>
     public ChangeHandler<string>? OnChange { get; init; }
 
     /// <summary>
-    /// Told when what was entered had characters dropped (other than whitespace), before the change: with the text as
-    /// entered, and <see cref="ChangeReason.InputChange"/> or <see cref="ChangeReason.InputPaste"/>. The span is valid
-    /// only during the call.
+    /// Gets or initializes the handler told when what was entered had characters dropped (other than whitespace), before
+    /// the change.
     /// </summary>
+    /// <value>The handler, or <see langword="null"/> for none.</value>
+    /// <remarks>
+    /// It is given the text as entered, and <see cref="ChangeReason.InputChange"/> or
+    /// <see cref="ChangeReason.InputPaste"/>. The span is valid only during the call.
+    /// </remarks>
     public CommitHandler<ReadOnlySpan<char>>? OnInvalid { get; init; }
 
     /// <summary>
-    /// Told when typing or pasting fills the last empty slot, or a paste replaces a full code with another, after the
-    /// change: with the code, and <see cref="ChangeReason.InputChange"/> or <see cref="ChangeReason.InputPaste"/>.
+    /// Gets or initializes the handler told when typing or pasting fills the last empty slot, or a paste replaces a full
+    /// code with another, after the change.
     /// </summary>
+    /// <value>The handler, or <see langword="null"/> for none.</value>
+    /// <remarks>It is given the code, and <see cref="ChangeReason.InputChange"/> or <see cref="ChangeReason.InputPaste"/>.</remarks>
     public CommitHandler<string>? OnComplete { get; init; }
 
-    /// <summary>The slots made so far, in the order <see cref="Input"/> made them.</summary>
+    /// <summary>Gets the slots made so far, in the order <see cref="Input"/> made them.</summary>
+    /// <value>The slots.</value>
     public IReadOnlyList<Node> Slots => _slots;
 
-    /// <summary>
-    /// Make <paramref name="node"/> the field: the group holding the slots, with the Complete, Filled, ReadOnly and
-    /// Required states for its styles (and FocusWithin while a slot has focus).
-    /// </summary>
+    /// <summary>Makes a node the field: the group holding the slots.</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// The node holds the <see cref="NodeStates.Complete"/>, <see cref="NodeStates.Filled"/>,
+    /// <see cref="NodeStates.ReadOnly"/> and <see cref="NodeStates.Required"/> states for its styles (and
+    /// <see cref="NodeStates.FocusWithin"/> while a slot has focus).
+    /// </remarks>
     public Node Root(Node node)
     {
         _root = node;
@@ -143,7 +185,9 @@ public sealed class OtpField
         return node;
     }
 
-    /// <summary>Make <paramref name="node"/> the field's label: its text names the group and each slot.</summary>
+    /// <summary>Makes a node the field's label: its text names the group and each slot.</summary>
+    /// <param name="node">The label.</param>
+    /// <returns>The node.</returns>
     public Node Label(Node node)
     {
         _label = node;
@@ -163,11 +207,15 @@ public sealed class OtpField
         return node;
     }
 
-    /// <summary>
-    /// Make <paramref name="field"/>, a text field made without a value of its own (<c>TextField()</c>), the next slot:
-    /// slots are numbered in the order they are made, whatever wraps them. It shows its character of the code, with the
-    /// field's states and Filled while it holds one.
-    /// </summary>
+    /// <summary>Makes a text field the next slot: it shows its character of the code.</summary>
+    /// <param name="field">The text field, made without a value of its own (<c>TextField()</c>).</param>
+    /// <returns>The field.</returns>
+    /// <remarks>
+    /// Slots are numbered in the order they are made, whatever wraps them. A slot holds the field's states, and
+    /// <see cref="NodeStates.Filled"/> while it holds a character. Tab, a press or <see cref="Node.Focus"/> on a slot
+    /// past the first empty one lands on that one instead, and a slot taking focus selects its character, so the next
+    /// key typed replaces it.
+    /// </remarks>
     public Node Input(Node field)
     {
         int i = _slots.Count;
@@ -178,7 +226,7 @@ public sealed class OtpField
             n.SetText(rune < 0 ? default : chars[..new Rune(rune).EncodeToUtf16(chars)]);
             if (n.IsFocused)
             {
-                n.Select(0, int.MaxValue);   // the next key typed replaces it
+                n.Select(0, int.MaxValue);
             }
         });
         field.State(SlotStates, () =>
@@ -213,7 +261,6 @@ public sealed class OtpField
 
     bool IsReadOnly => ReadOnly is { } r && r();
 
-    // The slot Tab stops at: the one with focus while a slot has it, else the first empty one (the last when full).
     int ActiveSlot() => _focused.Value ? Math.Min(_last.Value, Length - 1) : Math.Min(Runes(Value), Length - 1);
 
     int EndSlot(string value) => Math.Min(Runes(value), Length - 1);
@@ -239,10 +286,6 @@ public sealed class OtpField
         return shown;
     }
 
-    // ---------------------------------------------------------------------------------- focus
-
-    // Focus slot k and select its character, so the next key typed replaces it. A slot past the first empty one gives
-    // way to it: the code fills from the start.
     void FocusSlot(int k)
     {
         if (_slots.Count == 0)
@@ -265,20 +308,18 @@ public sealed class OtpField
     {
         if (!focused)
         {
-            _focused.Set(false);   // a slot taking focus next sets it again, in the same batch
+            _focused.Set(false);
             return;
         }
         if (i > Runes(Peek()))
         {
-            FocusSlot(i);   // Tab, a press or Focus() on a slot past the first empty one: to that one instead
+            FocusSlot(i);
             return;
         }
         _last.Set(i);
         _focused.Set(true);
         _slots[i].Select(0, int.MaxValue);
     }
-
-    // ---------------------------------------------------------------------------------- keys
 
     bool KeyDown(int i, KeyDownEvent k)
     {
@@ -299,7 +340,7 @@ public sealed class OtpField
         }
         if (IsReadOnly)
         {
-            return false;   // Backspace and Delete change nothing, and go on to the nodes around
+            return false;
         }
 
         var value = Peek();
@@ -320,7 +361,6 @@ public sealed class OtpField
         }
         else if (k.Key == Key.Backspace)
         {
-            // From a filled slot, its own character; from an empty one, the one before.
             int target = Math.Max(0, i - 1);
             int erase = RuneAt(value, i) < 0 ? target : i;
             if (Request(next[..Remove(value, erase, next)], ChangeReason.Keyboard, PointerKind.Keyboard, k.Modifiers))
@@ -336,20 +376,16 @@ public sealed class OtpField
         return true;
     }
 
-    // ---------------------------------------------------------------------------------- edits
-
     bool Edit(int i, ReadOnlySpan<char> text, int start, int end, ReadOnlySpan<char> insert, EditSource source)
     {
         if (source is EditSource.Undo or EditSource.Redo || IsReadOnly)
         {
             return false;
         }
-        // An input method beginning over the selected character: the slot keeps it, and the result comes as typing.
         if (source == EditSource.Composition && insert.IsEmpty)
         {
             return false;
         }
-        // The same character typed over itself: nothing changes, and focus moves on.
         if (source == EditSource.Typing && start == 0 && end == text.Length && text.Length > 0 && insert.SequenceEqual(text))
         {
             if (i < Length - 1)
@@ -359,7 +395,6 @@ public sealed class OtpField
 
             return false;
         }
-        // What was entered: a paste is the clipboard's text; anything else, the text the slot would hold.
         int rawLength = source == EditSource.Paste ? insert.Length : text.Length - (end - start) + insert.Length;
         char[]? rented = rawLength > 256 ? ArrayPool<char>.Shared.Rent(rawLength) : null;
         Span<char> raw = rented is not null ? rented : stackalloc char[256];
@@ -389,8 +424,6 @@ public sealed class OtpField
             Span<char> next = stackalloc char[Length * 2];
             if (count == 0)
             {
-                // Emptied (erased, cut, or cleared by assistive technology): the slot's character goes. Text whose every
-                // character was refused, or an empty clipboard, changes nothing; the slot keeps its character, selected.
                 if (raw.IsEmpty && source != EditSource.Paste)
                 {
                     Request(next[..Remove(value, i, next)], ChangeReason.InputClear, pointer, Modifiers.None);
@@ -415,7 +448,6 @@ public sealed class OtpField
         }
     }
 
-    // Ask for the code to become next; set it unless refused. True when it changed.
     bool Request(ReadOnlySpan<char> next, ChangeReason reason, PointerKind? pointer, Modifiers modifiers)
     {
         var value = Peek();
@@ -445,11 +477,6 @@ public sealed class OtpField
         return true;
     }
 
-    // ---------------------------------------------------------------------------------- the code's text
-
-    // Normalize text into `into` (room for Length characters of two UTF-16 units each): drop whitespace, keep the
-    // characters the validation takes, run Normalize, filter again and cut to Length. rejected: a character other than
-    // whitespace was dropped, or there were too many.
     int Normalized(ReadOnlySpan<char> text, Span<char> into, out bool rejected)
     {
         if (Normalize is not { } custom)
@@ -500,8 +527,6 @@ public sealed class OtpField
         _ => true,
     };
 
-    // The code with `entered` written over it from slot i, the characters after kept, cut to Length. A custom
-    // normalization sees the whole result.
     int Replace(string value, int i, ReadOnlySpan<char> entered, Span<char> into)
     {
         int from = UnitOf(value, i), to = UnitOf(value, i + Runes(entered));
@@ -512,7 +537,6 @@ public sealed class OtpField
         return Normalize is null ? Cut(joined, into, Length) : Normalized(joined, into, out _);
     }
 
-    // The code without its character in slot i (the code as it is when there is none).
     static int Remove(string value, int i, Span<char> into)
     {
         int from = UnitOf(value, i);
@@ -534,7 +558,6 @@ public sealed class OtpField
         return end;
     }
 
-    // Slots hold characters (Unicode scalars), so a character outside the Basic Multilingual Plane fills one slot.
     static int Runes(ReadOnlySpan<char> text)
     {
         int n = 0;
@@ -557,7 +580,6 @@ public sealed class OtpField
         return i;
     }
 
-    // The character in slot i, or -1 when the slot is empty.
     static int RuneAt(string value, int i)
     {
         int at = UnitOf(value, i);
