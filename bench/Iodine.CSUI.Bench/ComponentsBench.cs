@@ -692,6 +692,12 @@ static class ComponentsBench
             WarmFor(press, TimeSpan.FromSeconds(1));
             Add($"a table of {Count} rows sorted by a column, ascending then descending", Micro.Time(press, 200),
                 "the descriptor changed, the app's sorted rows reordered by For, frame");
+            w.Tab().Key(Key.Right);
+            int c = 0;
+            Action cells = () => w.Key(c++ % 8 < 4 ? Key.Down : Key.Up);
+            WarmFor(cells, TimeSpan.FromSeconds(1));
+            Add("the arrow keys move up and down a table's column of cells", Micro.Time(cells, 2000),
+                "the row selected, its cell in the same column found and focused, frame");
         });
 
         TestWindow.Run(() =>
@@ -706,35 +712,37 @@ static class ComponentsBench
         TestWindow.Run(() =>
         {
             var frame = TimeSpan.FromSeconds(1.0 / 60);
-            var menu = new Menu();
-            var share = new Menu { Parent = menu };
-            var fresh = new Menu();
-            var context = new ContextMenu();
+            string[] five = ["Cut", "Copy", "Paste", "Delete", "Select all"];
+            string[] edits = ["Cut", "Copy", "Paste", "Delete", "Share"];
+            var fiveItems = new ListCollection<string, string>(() => five, static n => n, static n => n);
+            var menu = new Menu<string>(new ListCollection<string, string>(() => edits, static n => n, static n => n));
+            var share = new Menu<string>(fiveItems) { Parent = menu };
+            var fresh = new Menu<string>(fiveItems);
+            var context = new ContextMenu<string>(fiveItems);
             var bar = new Menubar();
-            Menu file = new() { Bar = bar }, edit = new() { Bar = bar };
+            Menu<string> file = new(fiveItems) { Bar = bar }, edit = new(fiveItems) { Bar = bar };
             Node trigger = default, freshTrigger = default, area = default, cut = default, paste = default, fileTrigger = default,
                 editTrigger = default, shareItem = default;
-            Node Item(Menu m, string text) => m.Item(Div().W(140).H(24).Child(Text(text)), _ => { });
-            Node Items(Menu m) => m.Popup(Div().W(160).P(8).FlexCol().Children(
-                Item(m, "Cut"), Item(m, "Copy"), Item(m, "Paste"), Item(m, "Delete"), Item(m, "Select all")));
+            Node Item(MenuBase<string> m, string text) => m.Item(Div().W(140).H(24).Child(Text(text)), text);
+            Node Items(MenuBase<string> m) => Div().W(160).P(8).FlexCol().Children(
+                Item(m, "Cut"), Item(m, "Copy"), Item(m, "Paste"), Item(m, "Delete"), Item(m, "Select all"));
             PlatformConventions.Current = PlatformConventions.Current with { ContextMenuOnRelease = false };
             using var w = new TestWindow(() => Div().SizeFull().P(20).FlexCol().Gap(10).ItemsStart().Children(
                 bar.Root(Div().FlexRow().Gap(4).Children(
                     fileTrigger = file.Trigger(Div().W(60).H(24).Label("File")),
-                    file.Portal(() => file.Positioner(Div()).Child(Items(file)), keepMounted: true),
+                    file.Popover(() => Items(file), keepMounted: true),
                     editTrigger = edit.Trigger(Div().W(60).H(24).Label("Edit")),
-                    edit.Portal(() => edit.Positioner(Div()).Child(Items(edit)), keepMounted: true))),
+                    edit.Popover(() => Items(edit), keepMounted: true))),
                 Div().FlexRow().Gap(40).Children(
                     trigger = menu.Trigger(Div().W(80).H(30).Label("Edit")),
-                    menu.Portal(() => menu.Positioner(Div()).Child(menu.Popup(Div().W(160).P(8).FlexCol().Children(
+                    menu.Popover(() => Div().W(160).P(8).FlexCol().Children(
                         cut = Item(menu, "Cut"), Item(menu, "Copy"), paste = Item(menu, "Paste"), Item(menu, "Delete"),
-                        shareItem = share.Trigger(Div().W(140).H(24).Child(Text("Share"))),
-                        share.Portal(() => share.Positioner(Div()).Child(Items(share)), keepMounted: true)))),
-                        keepMounted: true),
+                        shareItem = share.Trigger(menu.Item(Div().W(140).H(24).Child(Text("Share")), "Share")),
+                        share.Popover(() => Items(share), keepMounted: true)), keepMounted: true),
                     freshTrigger = fresh.Trigger(Div().W(80).H(30).Label("More")),
-                    fresh.Portal(() => fresh.Positioner(Div()).Child(Items(fresh)))),
+                    fresh.Popover(() => Items(fresh))),
                 context.Trigger(area = Div().W(400).H(200).Label("Canvas")),
-                context.Portal(() => context.Positioner(Div()).Child(Items(context)), keepMounted: true)));
+                context.Popover(() => Items(context), keepMounted: true)));
             int k = 0;
 
             Action open = () => { w.Click(trigger); w.Advance(frame); w.Key(Key.Escape); w.Advance(frame); };
@@ -774,7 +782,7 @@ static class ComponentsBench
             Action type = () => { w.Window.Dispatch(letters[k++ % 2]); w.Advance(TimeSpan.FromMilliseconds(600)); };
             WarmFor(type, TimeSpan.FromSeconds(1));
             Add("a letter typed in an open menu", Micro.Time(type, 2000),
-                "matched against the items' text (read once an open), focus moved; frames");
+                "matched against the collection's text, focus moved; frames");
             w.Key(Key.Escape).Advance(TimeSpan.FromMilliseconds(100));
 
             w.Click(fileTrigger);
@@ -799,25 +807,33 @@ static class ComponentsBench
             Action build = () => { w.Click(freshTrigger); w.Advance(frame); w.Key(Key.Escape); w.Advance(frame); w.Advance(frame); };
             WarmFor(build, TimeSpan.FromSeconds(2));
             Add("a menu built on open, removed once closed", Micro.Time(build, 400, warmup: 20),
-                "its positioner, popup and five items built, focus in and back; three frames", budget: 6_000);
+                "its popover and five items built, focus in and back; three frames", budget: 6_000);
         });
 
         TestWindow.Run(() =>
         {
             var frame = TimeSpan.FromSeconds(1.0 / 60);
-            var select = new Select<string?>("Option 10");
-            var tall = new Select<string?>("Option 30");
+            var twenty = Enumerable.Range(1, 20).Select(static i => $"Option {i}").ToArray();
+            var sixty = Enumerable.Range(1, 60).Select(static i => $"Option {i}").ToArray();
+            static SelectionModel<string> Chosen(string key)
+            {
+                var model = new SelectionModel<string>();
+                var d = new ChangeDetails(ChangeReason.None);
+                model.Replace(key, ref d);
+                return model;
+            }
+            var select = new Select<string>(new ListCollection<string, string>(() => twenty, static n => n, static n => n), Chosen("Option 10"));
+            var tall = new Select<string>(new ListCollection<string, string>(() => sixty, static n => n, static n => n), Chosen("Option 30"));
             Node trigger = default, tallTrigger = default, tallList = default, first = default, third = default;
             var options = new Node[20];
-            Node Option(Select<string?> s, string v) => s.Item(v).Root(Div().W(140).H(24).Child(Text(v)));
+            Node Option(Select<string> s, string v) => s.Item(Div().W(140).H(24).Child(Text(v)), v);
             using var w = new TestWindow(() => Div().SizeFull().P(20).Pt(360).FlexRow().Gap(200).ItemsStart().Children(
                 trigger = select.Trigger(Div().W(160).H(30).Label("Size").Child(select.ValueText(Div()))),
-                select.Portal(() => select.Positioner(Div()).Child(select.Popup(Div().W(180).P(4).Child(select.List(
-                    Div().FlexCol().Children(Enumerable.Range(1, 20).Select(i => options[i - 1] = Option(select, $"Option {i}"))
-                        .ToArray())))))),
+                select.Popover(() => Div().W(180).P(4).Child(select.List(
+                    Div().FlexCol().Children(Enumerable.Range(1, 20).Select(i => options[i - 1] = Option(select, $"Option {i}")).ToArray())))),
                 tallTrigger = tall.Trigger(Div().W(160).H(30).Label("Long").Child(tall.ValueText(Div()))),
-                tall.Portal(() => tall.Positioner(Div()).Child(tall.Popup(Div().W(180).P(4).Child(tallList = tall.List(
-                    Div().FlexCol().Children(Enumerable.Range(1, 60).Select(i => Option(tall, $"Option {i}")).ToArray()))))))));
+                tall.Popover(() => Div().W(180).P(4).Child(tallList = tall.List(
+                    Div().FlexCol().Children(sixty.Select(n => Option(tall, n)).ToArray()))))));
             int k = 0;
 
             Action open = () => { w.Click(trigger); w.Advance(frame); w.Key(Key.Escape); w.Advance(frame); };
@@ -874,18 +890,19 @@ static class ComponentsBench
         {
             var frame = TimeSpan.FromSeconds(1.0 / 60);
             var names = Enumerable.Range(1, 60).Select(i => $"Option {i}").ToArray();
-            var combo = new Combobox<string?>();
-            var ac = new Autocomplete<string> { Mode = AutocompleteMode.Both };
+            var items = new ListCollection<string, string>(() => names, static n => n, static n => n);
+            var combo = new Combobox<string>(items);
+            var ac = new Autocomplete<string>(items) { Mode = AutocompleteMode.Both };
             var options = new Node[60];
             Node input = default, acInput = default;
             using var w = new TestWindow(() => Div().SizeFull().P(20).FlexRow().Gap(260).ItemsStart().Children(
                 combo.InputGroup(Div().W(220).H(30).FlexRow().Child(input = combo.Input(TextField()).Flex1().H(24))),
-                combo.Portal(() => combo.Positioner(Div()).Child(combo.Popup(Div().W(220).P(4).Child(combo.List(
-                    Div().MaxH(400).FlexCol().Children(names.Select((n, i) => options[i] = combo.Item(n).Root(Div().H(24).Child(Text(n))))
-                        .ToArray()))))), keepMounted: true),
+                combo.Popover(() => Div().W(220).P(4).Child(combo.List(
+                    Div().MaxH(400).FlexCol().Children(names.Select((n, i) => options[i] = combo.Item(Div().H(24).Child(Text(n)), n)).ToArray()))),
+                    keepMounted: true),
                 acInput = ac.Input(TextField()).W(220).H(24),
-                ac.Portal(() => ac.Positioner(Div()).Child(ac.Popup(Div().W(220).P(4).Child(ac.List(
-                    Div().MaxH(400).FlexCol().Children(names.Select(n => ac.Item(n).Root(Div().H(24).Child(Text(n)))).ToArray()))))),
+                ac.Popover(() => Div().W(220).P(4).Child(ac.List(
+                    Div().MaxH(400).FlexCol().Children(names.Select(n => ac.Item(Div().H(24).Child(Text(n)), n)).ToArray()))),
                     keepMounted: true)));
             int k = 0;
 
@@ -904,7 +921,7 @@ static class ComponentsBench
             };
             WarmFor(type, TimeSpan.FromSeconds(1));
             Add("a digit typed into a combo box of 60 options, or erased", Micro.Time(type, 4000),
-                "the text (a string), each option matched and hidden or shown, frame", budget: 24);
+                "the text (a string), the collection filtered by key, each option hidden or shown, frame", budget: 24);
 
             while (combo.InputValue.Length > 0)
             {
@@ -953,15 +970,16 @@ static class ComponentsBench
         TestWindow.Run(() =>
         {
             var filter = new MenuFilter();
-            var menu = new Menu { Filter = filter };
-            Node trigger = default;
             string[] names = ["Copy", "Cut", "Paste", "Paste and match style", "Select all", "Delete", "Find", "Find next",
                 "Find previous", "Replace", "Spelling", "Check spelling", "Uppercase", "Lowercase", "Capitalise", "Bold",
                 "Italic", "Underline", "Strikethrough", "Clear formatting"];
+            var menu = new Menu<string>(new ListCollection<string, string>(() => names, static n => n, static n => n)) { Filter = filter };
+            Node trigger = default;
             using var w = new TestWindow(() => Div().SizeFull().P(20).FlexCol().ItemsStart().Children(
                 trigger = menu.Trigger(Div().W(80).H(30).Label("Commands")),
-                menu.Portal(() => menu.Positioner(Div()).Child(menu.Popup(Div().W(220).P(4).FlexCol().Children(
-                    [menu.Input(TextField()).H(24), .. names.Select(n => menu.Item(Div().H(24).Child(Text(n))))]))),
+                menu.Popover(() => Div().W(220).P(4).FlexCol().Children(
+                    menu.Input(TextField()).H(24),
+                    menu.List(Div().FlexCol().Children(names.Select(n => menu.Item(Div().H(24).Child(Text(n)), n)).ToArray()))),
                     keepMounted: true)));
             int k = 0;
             w.Click(trigger).Advance(TimeSpan.FromMilliseconds(300));
@@ -978,7 +996,7 @@ static class ComponentsBench
             };
             WarmFor(type, TimeSpan.FromSeconds(1));
             Add("a letter typed into a menu's filter field (20 items), or erased", Micro.Time(type, 4000),
-                "the query (a string), each item matched and hidden or shown, frame", budget: 24);
+                "the query (a string), the collection filtered by key, each item hidden or shown, frame", budget: 24);
 
             while (filter.Value.Length > 0)
             {

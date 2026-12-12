@@ -42,6 +42,7 @@ public sealed class Select<TKey>
 
     readonly Popup _store;
     readonly SelectableList<TKey> _list;
+    readonly FocusHighlight<TKey> _highlight;
     readonly Typeahead _typeahead;
     readonly Memo<Overlap> _aligned;
     readonly Memo<float> _content;
@@ -94,6 +95,7 @@ public sealed class Select<TKey>
             RootHoldsFocus = true,
             OnChoose = Choose,
         };
+        _highlight = new FocusHighlight<TKey>(_list);
         _typeahead = new Typeahead(() => Items.Count, i => Items.TextAt(i))
         {
             Available = i => !Items.IsDisabled(i),
@@ -329,6 +331,8 @@ public sealed class Select<TKey>
             ListBox(node);
         }
 
+        _highlight.Follow();
+
         return _store.Popover(node, own ? Role.ListBox : Role.Unknown, options);
     }
 
@@ -380,7 +384,8 @@ public sealed class Select<TKey>
     public Node Item(Node node, TKey key)
     {
         _list.Row(node, key);
-        return node.State(NodeStates.Highlighted, () => _list.IsFocused(key));
+        _highlight.Made(node, key);
+        return node;
     }
 
     /// <summary>Makes a node the option a virtual list's row shows, one item and then another.</summary>

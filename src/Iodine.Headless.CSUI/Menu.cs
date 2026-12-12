@@ -1117,6 +1117,8 @@ public abstract partial class MenuBase<TKey> : Menu
     readonly Dictionary<TKey, ItemInfo> _infos = new();
     readonly Dictionary<TKey, Menu> _opens = new();
     SelectableList<TKey>? _list;
+    FocusHighlight<TKey>? _highlight;
+    Func<KeyDownEvent, bool>? _popupKey;
     IListLayout? _layout;
     Node _surface, _listNode, _pointerItem;
     Point _lastMove;
@@ -1159,6 +1161,8 @@ public abstract partial class MenuBase<TKey> : Menu
     public IKeyedCollection<TKey> Shown => Nav.Collection;
 
     private protected SelectableList<TKey> Nav => _list ??= MakeList();
+
+    FocusHighlight<TKey> Highlight => _highlight ??= new(Nav);
 
     /// <summary>Returns a value indicating whether an item is highlighted: the one the arrow keys or the pointer came to last.</summary>
     /// <param name="key">The item's key.</param>
@@ -1318,7 +1322,7 @@ public abstract partial class MenuBase<TKey> : Menu
         list.Row(node, key);
         if (!list.UsesVirtualFocus)
         {
-            node.State(NodeStates.Highlighted, () => list.IsFocused(key));
+            Highlight.Made(node, key);
         }
         else if (_filtered is { } f)
         {
@@ -1386,8 +1390,13 @@ public abstract partial class MenuBase<TKey> : Menu
             ListRoot(node);
         }
 
-        node.OnKeyDown(PopupKey);
+        node.OnKeyDown(_popupKey ??= PopupKey);
         StartFilter();
+        if (!Nav.UsesVirtualFocus)
+        {
+            Highlight.Follow();
+        }
+
         return _store.Popover(node, own ? Role.Menu : Role.Unknown, options);
     }
 
