@@ -17,28 +17,25 @@ internal sealed class BidiResolver
 {
     const int MaxDepth = 125;
 
-    // Per code point.
     int[] _cps = new int[64];
-    int[] _unit = new int[64];          // UTF-16 index of the code point
+    int[] _unit = new int[64];
     BidiClass[] _initial = new BidiClass[64];
     BidiClass[] _types = new BidiClass[64];
-    byte[] _levels = new byte[64];      // embedding levels from X1-X8
-    byte[] _resolved = new byte[64];    // final levels, from I1-I2 (kept apart: sos and eos read embedding levels)
-    int[] _matchPdi = new int[64];      // an isolate initiator's matching PDI, or n
-    int[] _matchInit = new int[64];     // a PDI's matching isolate initiator, or -1
-    int[] _runOf = new int[64];         // level run of a kept code point
-    int[] _keep = new int[64];          // code points not removed by X9, in order
-    int[] _runStart = new int[65];      // level runs, as ranges of _keep
-    int[] _seq = new int[64];           // the isolating run sequence being resolved
-    BidiClass[] _st = new BidiClass[64];   // its types
+    byte[] _levels = new byte[64];
+    byte[] _resolved = new byte[64];
+    int[] _matchPdi = new int[64];
+    int[] _matchInit = new int[64];
+    int[] _runOf = new int[64];
+    int[] _keep = new int[64];
+    int[] _runStart = new int[65];
+    int[] _seq = new int[64];
+    BidiClass[] _st = new BidiClass[64];
     int _n;
 
-    // X1-X8 directional status stack.
     readonly byte[] _stackLevel = new byte[MaxDepth + 2];
     readonly BidiClass[] _stackOverride = new BidiClass[MaxDepth + 2];
     readonly bool[] _stackIsolate = new bool[MaxDepth + 2];
 
-    // N0 bracket pairs: openings pending, then the pairs found, sorted by opening position.
     const int MaxBrackets = 63;
     readonly int[] _openPos = new int[MaxBrackets];
     readonly int[] _openPair = new int[MaxBrackets];
@@ -52,7 +49,11 @@ internal sealed class BidiResolver
     /// </summary>
     public byte Resolve(ReadOnlySpan<char> text, TextDirection direction, Span<byte> levels)
     {
-        if (levels.Length < text.Length) throw new ArgumentException("One level per UTF-16 unit is needed.", nameof(levels));
+        if (levels.Length < text.Length)
+        {
+            throw new ArgumentException("Iodine: One level per UTF-16 unit is needed.", nameof(levels));
+        }
+
         Load(text);
         int n = _n;
         FindIsolatePairs();
@@ -62,13 +63,22 @@ internal sealed class BidiResolver
             TextDirection.RightToLeft => 1,
             _ => FirstStrong(0, n) == 1 ? (byte)1 : (byte)0,
         };
-        if (n == 0) return paragraph;
+        if (n == 0)
+        {
+            return paragraph;
+        }
+
         Explicit(paragraph);
         BuildLevelRuns();
         ResolveSequences(paragraph);
-        // X9's removed characters take the level of the character before them.
         for (int i = 0; i < n; i++)
-            if (IsRemoved(_initial[i])) _resolved[i] = i == 0 ? paragraph : _resolved[i - 1];
+        {
+            if (IsRemoved(_initial[i]))
+            {
+                _resolved[i] = i == 0 ? paragraph : _resolved[i - 1];
+            }
+        }
+
         for (int i = 0; i < n; i++)
         {
             int end = i + 1 < n ? _unit[i + 1] : text.Length;
@@ -83,10 +93,21 @@ internal sealed class BidiResolver
         for (int i = 0; i < text.Length; i++)
         {
             char c = text[i];
-            if (c < 0x0590) continue;   // below Hebrew everything is L, weak or neutral
+            if (c < 0x0590)
+            {
+                continue;
+            }
+
             int cp = UnicodeData.CodePointAt(text, i, out int len);
-            if (len == 2) i++;
-            if (UnicodeData.Bidi(cp) is R or AL or AN or RLE or RLO or RLI or FSI) return true;
+            if (len == 2)
+            {
+                i++;
+            }
+
+            if (UnicodeData.Bidi(cp) is R or AL or AN or RLE or RLO or RLI or FSI)
+            {
+                return true;
+            }
         }
         return false;
     }
@@ -97,7 +118,7 @@ internal sealed class BidiResolver
     /// </summary>
     public static void ApplyLineRules(ReadOnlySpan<char> line, Span<byte> levels, byte paragraph)
     {
-        int whitespace = -1;   // start of the whitespace run that reaches here, if any
+        int whitespace = -1;
         for (int i = 0; i < line.Length;)
         {
             int cp = UnicodeData.CodePointAt(line, i, out int len);
@@ -107,11 +128,24 @@ internal sealed class BidiResolver
                 levels[(whitespace >= 0 ? whitespace : i)..(i + len)].Fill(paragraph);
                 whitespace = -1;
             }
-            else if (IsWhitespaceForL1(t)) { if (whitespace < 0) whitespace = i; }
-            else whitespace = -1;
+            else if (IsWhitespaceForL1(t))
+            {
+                if (whitespace < 0)
+                {
+                    whitespace = i;
+                }
+            }
+            else
+            {
+                whitespace = -1;
+            }
+
             i += len;
         }
-        if (whitespace >= 0) levels[whitespace..line.Length].Fill(paragraph);
+        if (whitespace >= 0)
+        {
+            levels[whitespace..line.Length].Fill(paragraph);
+        }
     }
 
     /// <summary>
@@ -126,28 +160,40 @@ internal sealed class BidiResolver
         {
             order[i] = i;
             byte l = levels[i];
-            if (l > max) max = l;
-            if ((l & 1) == 1 && l < minOdd) minOdd = l;
+            if (l > max)
+            {
+                max = l;
+            }
+
+            if ((l & 1) == 1 && l < minOdd)
+            {
+                minOdd = l;
+            }
         }
         for (int level = max; level >= minOdd && level > 0; level--)
         {
             for (int i = 0; i < n;)
             {
                 if (levels[order[i]] < level) { i++; continue; }
-                // order[i..] holds items in the current arrangement; reverse the run whose levels are >= level.
                 int end = i;
-                while (end < n && levels[order[end]] >= level) end++;
+                while (end < n && levels[order[end]] >= level)
+                {
+                    end++;
+                }
+
                 order[i..end].Reverse();
                 i = end;
             }
         }
     }
 
-    // ---------------------------------------------------------------- setup
-
     void Load(ReadOnlySpan<char> text)
     {
-        if (_cps.Length < text.Length) Grow(text.Length);
+        if (_cps.Length < text.Length)
+        {
+            Grow(text.Length);
+        }
+
         int n = 0;
         for (int i = 0; i < text.Length;)
         {
@@ -188,20 +234,26 @@ internal sealed class BidiResolver
     void FindIsolatePairs()
     {
         int n = _n;
-        int depth = 0;   // open initiators, kept on _seq as a stack
+        int depth = 0;
         for (int i = 0; i < n; i++)
         {
             _matchPdi[i] = n;
             _matchInit[i] = -1;
             var t = _initial[i];
-            if (IsIsolateInitiator(t)) _seq[depth++] = i;
+            if (IsIsolateInitiator(t))
+            {
+                _seq[depth++] = i;
+            }
             else if (t == PDI && depth > 0)
             {
                 int open = _seq[--depth];
                 _matchPdi[open] = i;
                 _matchInit[i] = open;
             }
-            else if (t == B) depth = 0;
+            else if (t == B)
+            {
+                depth = 0;
+            }
         }
     }
 
@@ -211,14 +263,23 @@ internal sealed class BidiResolver
         for (int i = from; i < to; i++)
         {
             var t = _initial[i];
-            if (t == L) return 0;
-            if (t is R or AL) return 1;
-            if (IsIsolateInitiator(t)) i = _matchPdi[i];
+            if (t == L)
+            {
+                return 0;
+            }
+
+            if (t is R or AL)
+            {
+                return 1;
+            }
+
+            if (IsIsolateInitiator(t))
+            {
+                i = _matchPdi[i];
+            }
         }
         return -1;
     }
-
-    // ---------------------------------------------------------------- X1-X8
 
     void Explicit(byte paragraph)
     {
@@ -241,59 +302,96 @@ internal sealed class BidiResolver
             switch (t)
             {
                 case RLE or LRE or RLO or LRO or RLI or LRI or FSI:
-                {
-                    bool isolate = IsIsolateInitiator(t);
-                    bool rtl = t is RLE or RLO or RLI || (t == FSI && FirstStrong(i + 1, _matchPdi[i]) == 1);
-                    if (isolate)
                     {
-                        _levels[i] = top;
-                        if (over != ON) _types[i] = over;
+                        bool isolate = IsIsolateInitiator(t);
+                        bool rtl = t is RLE or RLO or RLI || (t == FSI && FirstStrong(i + 1, _matchPdi[i]) == 1);
+                        if (isolate)
+                        {
+                            _levels[i] = top;
+                            if (over != ON)
+                            {
+                                _types[i] = over;
+                            }
+                        }
+                        byte level = rtl ? (byte)((top + 1) | 1) : (byte)((top + 2) & ~1);
+                        if (level <= MaxDepth && overflowIsolates == 0 && overflowEmbeddings == 0)
+                        {
+                            if (isolate)
+                            {
+                                validIsolates++;
+                            }
+
+                            Push(level, t == LRO ? L : t == RLO ? R : ON, isolate);
+                            if (!isolate)
+                            {
+                                _levels[i] = level;
+                            }
+                        }
+                        else if (isolate)
+                        {
+                            overflowIsolates++;
+                        }
+                        else
+                        {
+                            if (overflowIsolates == 0)
+                            {
+                                overflowEmbeddings++;
+                            }
+
+                            _levels[i] = top;
+                        }
+                        break;
                     }
-                    byte level = rtl ? (byte)((top + 1) | 1) : (byte)((top + 2) & ~1);
-                    if (level <= MaxDepth && overflowIsolates == 0 && overflowEmbeddings == 0)
-                    {
-                        if (isolate) validIsolates++;
-                        Push(level, t == LRO ? L : t == RLO ? R : ON, isolate);
-                        if (!isolate) _levels[i] = level;
-                    }
-                    else if (isolate) overflowIsolates++;
-                    else
-                    {
-                        if (overflowIsolates == 0) overflowEmbeddings++;
-                        _levels[i] = top;
-                    }
-                    break;
-                }
                 case PDI:
-                    if (overflowIsolates > 0) overflowIsolates--;
+                    if (overflowIsolates > 0)
+                    {
+                        overflowIsolates--;
+                    }
                     else if (validIsolates > 0)
                     {
                         overflowEmbeddings = 0;
-                        while (!_stackIsolate[depth - 1]) depth--;
+                        while (!_stackIsolate[depth - 1])
+                        {
+                            depth--;
+                        }
+
                         depth--;
                         validIsolates--;
                     }
                     _levels[i] = _stackLevel[depth - 1];
-                    if (_stackOverride[depth - 1] != ON) _types[i] = _stackOverride[depth - 1];
+                    if (_stackOverride[depth - 1] != ON)
+                    {
+                        _types[i] = _stackOverride[depth - 1];
+                    }
+
                     break;
                 case PDF:
                     _levels[i] = top;
                     if (overflowIsolates > 0) { }
-                    else if (overflowEmbeddings > 0) overflowEmbeddings--;
-                    else if (!_stackIsolate[depth - 1] && depth >= 2) depth--;
+                    else if (overflowEmbeddings > 0)
+                    {
+                        overflowEmbeddings--;
+                    }
+                    else if (!_stackIsolate[depth - 1] && depth >= 2)
+                    {
+                        depth--;
+                    }
+
                     break;
                 case B:
                     _levels[i] = paragraph;
                     break;
                 default:
                     _levels[i] = top;
-                    if (over != ON) _types[i] = over;
+                    if (over != ON)
+                    {
+                        _types[i] = over;
+                    }
+
                     break;
             }
         }
     }
-
-    // ---------------------------------------------------------------- X9, X10
 
     int _keepCount, _runCount;
 
@@ -302,8 +400,16 @@ internal sealed class BidiResolver
         int n = _n, m = 0, runs = 0;
         for (int i = 0; i < n; i++)
         {
-            if (IsRemoved(_initial[i])) continue;
-            if (m == 0 || _levels[i] != _levels[_keep[m - 1]]) _runStart[runs++] = m;
+            if (IsRemoved(_initial[i]))
+            {
+                continue;
+            }
+
+            if (m == 0 || _levels[i] != _levels[_keep[m - 1]])
+            {
+                _runStart[runs++] = m;
+            }
+
             _runOf[i] = runs - 1;
             _keep[m++] = i;
         }
@@ -317,21 +423,31 @@ internal sealed class BidiResolver
         for (int run = 0; run < _runCount; run++)
         {
             int first = _keep[_runStart[run]];
-            if (_initial[first] == PDI && _matchInit[first] >= 0) continue;   // continues an earlier sequence
+            if (_initial[first] == PDI && _matchInit[first] >= 0)
+            {
+                continue;
+            }
+
             int len = 0;
             int r = run;
             while (true)
             {
-                for (int k = _runStart[r]; k < _runStart[r + 1]; k++) _seq[len++] = _keep[k];
+                for (int k = _runStart[r]; k < _runStart[r + 1]; k++)
+                {
+                    _seq[len++] = _keep[k];
+                }
+
                 int last = _seq[len - 1];
-                if (!IsIsolateInitiator(_initial[last]) || _matchPdi[last] >= _n) break;
+                if (!IsIsolateInitiator(_initial[last]) || _matchPdi[last] >= _n)
+                {
+                    break;
+                }
+
                 r = _runOf[_matchPdi[last]];
             }
             ResolveSequence(len, paragraph);
         }
     }
-
-    // ---------------------------------------------------------------- W1-I2
 
     void ResolveSequence(int len, byte paragraph)
     {
@@ -341,86 +457,154 @@ internal sealed class BidiResolver
         byte level = _levels[start];
 
         int prev = start - 1;
-        while (prev >= 0 && IsRemoved(_initial[prev])) prev--;
+        while (prev >= 0 && IsRemoved(_initial[prev]))
+        {
+            prev--;
+        }
+
         byte prevLevel = prev >= 0 ? _levels[prev] : paragraph;
         var sos = (Math.Max(prevLevel, level) & 1) == 0 ? L : R;
         byte nextLevel;
-        if (IsIsolateInitiator(_initial[end])) nextLevel = paragraph;
+        if (IsIsolateInitiator(_initial[end]))
+        {
+            nextLevel = paragraph;
+        }
         else
         {
             int next = end + 1;
-            while (next < _n && IsRemoved(_initial[next])) next++;
+            while (next < _n && IsRemoved(_initial[next]))
+            {
+                next++;
+            }
+
             nextLevel = next < _n ? _levels[next] : paragraph;
         }
         var eos = (Math.Max(nextLevel, level) & 1) == 0 ? L : R;
         var embedding = (level & 1) == 0 ? L : R;
 
-        for (int j = 0; j < len; j++) st[j] = _types[seq[j]];
-
-        // W1: non-spacing marks take the type before them.
         for (int j = 0; j < len; j++)
-            if (st[j] == NSM) st[j] = j == 0 ? sos : st[j - 1] is LRI or RLI or FSI or PDI ? ON : st[j - 1];
-        // W2: European numbers after Arabic letters are Arabic numbers. W3: AL is R.
+        {
+            st[j] = _types[seq[j]];
+        }
+
+        for (int j = 0; j < len; j++)
+        {
+            if (st[j] == NSM)
+            {
+                st[j] = j == 0 ? sos : st[j - 1] is LRI or RLI or FSI or PDI ? ON : st[j - 1];
+            }
+        }
         var strong = sos;
         for (int j = 0; j < len; j++)
         {
             var t = st[j];
-            if (t is L or R or AL) strong = t;
-            else if (t == EN && strong == AL) st[j] = AN;
+            if (t is L or R or AL)
+            {
+                strong = t;
+            }
+            else if (t == EN && strong == AL)
+            {
+                st[j] = AN;
+            }
         }
-        for (int j = 0; j < len; j++) if (st[j] == AL) st[j] = R;
-        // W4: a single separator between two numbers of the same kind joins them.
+        for (int j = 0; j < len; j++)
+        {
+            if (st[j] == AL)
+            {
+                st[j] = R;
+            }
+        }
         for (int j = 1; j < len - 1; j++)
         {
             var t = st[j];
-            if (t == ES && st[j - 1] == EN && st[j + 1] == EN) st[j] = EN;
-            else if (t == CS && st[j - 1] == EN && st[j + 1] == EN) st[j] = EN;
-            else if (t == CS && st[j - 1] == AN && st[j + 1] == AN) st[j] = AN;
+            if (t == ES && st[j - 1] == EN && st[j + 1] == EN)
+            {
+                st[j] = EN;
+            }
+            else if (t == CS && st[j - 1] == EN && st[j + 1] == EN)
+            {
+                st[j] = EN;
+            }
+            else if (t == CS && st[j - 1] == AN && st[j + 1] == AN)
+            {
+                st[j] = AN;
+            }
         }
-        // W5: terminators next to European numbers join them.
         for (int j = 0; j < len;)
         {
             if (st[j] != ET) { j++; continue; }
             int k = j;
-            while (k < len && st[k] == ET) k++;
-            if ((j > 0 && st[j - 1] == EN) || (k < len && st[k] == EN)) st.AsSpan(j, k - j).Fill(EN);
+            while (k < len && st[k] == ET)
+            {
+                k++;
+            }
+
+            if ((j > 0 && st[j - 1] == EN) || (k < len && st[k] == EN))
+            {
+                st.AsSpan(j, k - j).Fill(EN);
+            }
+
             j = k;
         }
-        // W6: remaining separators and terminators are neutral. W7: European numbers after L are L.
-        for (int j = 0; j < len; j++) if (st[j] is ES or ET or CS) st[j] = ON;
+        for (int j = 0; j < len; j++)
+        {
+            if (st[j] is ES or ET or CS)
+            {
+                st[j] = ON;
+            }
+        }
+
         strong = sos;
         for (int j = 0; j < len; j++)
         {
             var t = st[j];
-            if (t is L or R) strong = t;
-            else if (t == EN && strong == L) st[j] = L;
+            if (t is L or R)
+            {
+                strong = t;
+            }
+            else if (t == EN && strong == L)
+            {
+                st[j] = L;
+            }
         }
 
         ResolveBrackets(len, sos, embedding);
 
-        // N1, N2: neutrals between two of the same direction take it; others take the embedding direction.
         for (int j = 0; j < len;)
         {
             if (!IsNeutralOrIsolate(st[j])) { j++; continue; }
             int k = j;
-            while (k < len && IsNeutralOrIsolate(st[k])) k++;
+            while (k < len && IsNeutralOrIsolate(st[k]))
+            {
+                k++;
+            }
+
             var before = j == 0 ? sos : st[j - 1] == L ? L : R;
             var after = k == len ? eos : st[k] == L ? L : R;
             st.AsSpan(j, k - j).Fill(before == after ? before : embedding);
             j = k;
         }
 
-        // I1, I2.
         for (int j = 0; j < len; j++)
         {
             var t = st[j];
             int l = level;
             if ((l & 1) == 0)
             {
-                if (t == R) l += 1;
-                else if (t is AN or EN) l += 2;
+                if (t == R)
+                {
+                    l += 1;
+                }
+                else if (t is AN or EN)
+                {
+                    l += 2;
+                }
             }
-            else if (t is L or EN or AN) l += 1;
+            else if (t is L or EN or AN)
+            {
+                l += 1;
+            }
+
             _resolved[seq[j]] = (byte)l;
         }
     }
@@ -433,10 +617,18 @@ internal sealed class BidiResolver
         int open = 0, pairs = 0;
         for (int j = 0; j < len; j++)
         {
-            if (st[j] != ON || !UnicodeData.Bracket(_cps[seq[j]], out int pair, out bool opening)) continue;
+            if (st[j] != ON || !UnicodeData.Bracket(_cps[seq[j]], out int pair, out bool opening))
+            {
+                continue;
+            }
+
             if (opening)
             {
-                if (open == MaxBrackets) break;   // BD16: stop at stack overflow
+                if (open == MaxBrackets)
+                {
+                    break;
+                }
+
                 _openPos[open] = j;
                 _openPair[open] = Canonical(pair);
                 open++;
@@ -445,7 +637,11 @@ internal sealed class BidiResolver
             int cp = Canonical(_cps[seq[j]]);
             for (int k = open - 1; k >= 0; k--)
             {
-                if (_openPair[k] != cp) continue;
+                if (_openPair[k] != cp)
+                {
+                    continue;
+                }
+
                 AddPair(ref pairs, _openPos[k], j);
                 open = k;
                 break;
@@ -459,11 +655,22 @@ internal sealed class BidiResolver
             for (int k = o + 1; k < c; k++)
             {
                 var d = StrongOf(st[k]);
-                if (d == ON) continue;
+                if (d == ON)
+                {
+                    continue;
+                }
+
                 found = d;
-                if (d == embedding) break;
+                if (d == embedding)
+                {
+                    break;
+                }
             }
-            if (found == ON) continue;   // N0 d: nothing strong inside
+            if (found == ON)
+            {
+                continue;
+            }
+
             var set = embedding;
             if (found != embedding)
             {
@@ -473,7 +680,10 @@ internal sealed class BidiResolver
                     var d = StrongOf(st[k]);
                     if (d != ON) { context = d; break; }
                 }
-                if (context != embedding) set = context;
+                if (context != embedding)
+                {
+                    set = context;
+                }
             }
             SetBracket(o, set, len);
             SetBracket(c, set, len);
@@ -483,8 +693,10 @@ internal sealed class BidiResolver
     void SetBracket(int j, BidiClass type, int len)
     {
         _st[j] = type;
-        // Marks that followed the bracket before W1 follow it again.
-        for (int k = j + 1; k < len && _types[_seq[k]] == NSM; k++) _st[k] = type;
+        for (int k = j + 1; k < len && _types[_seq[k]] == NSM; k++)
+        {
+            _st[k] = type;
+        }
     }
 
     static BidiClass StrongOf(BidiClass t) => t == L ? L : t is R or AL or EN or AN ? R : ON;
@@ -499,7 +711,6 @@ internal sealed class BidiResolver
             Array.Resize(ref _pairOpen, pairs * 2);
             Array.Resize(ref _pairClose, pairs * 2);
         }
-        // Keep the list sorted by opening position.
         int at = pairs;
         while (at > 0 && _pairOpen[at - 1] > open)
         {

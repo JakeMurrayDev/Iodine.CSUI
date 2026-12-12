@@ -1,13 +1,12 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.Headless.CSUI;
 
 /// <summary>
-/// A dialog beside the button that opens it, for content to act on: a share sheet, a filter, a colour picker. Pressing a
-/// trigger opens and closes it; it can also open on hover. Opened by a press it takes focus (its first Tab stop, else
-/// itself) and gives it back to the trigger as it closes; it closes on Escape, a click outside, focus moving out, or a
-/// <see cref="Close"/> part. Tab moves from the trigger into it and on out of it, as it sits after the trigger.
+/// A dialog beside the button that opens it, for content to act on: a share sheet, a filter, a color picker. Pressing a
+/// trigger opens and closes it; it can also open on hover.
 /// <code>
 /// var share = new Popover();
 /// Div().Children(
@@ -19,14 +18,22 @@ namespace Iodine.Headless.CSUI;
 ///             share.Close(Div().Child(Text("Done"))))))));
 /// </code>
 /// </summary>
+/// <remarks>
+/// Opened by a press it takes focus (its first Tab stop, else itself) and gives it back to the trigger as it closes. It
+/// closes on Escape, a click outside, focus moving out, or a <see cref="Close"/> part. Tab moves from the trigger into it
+/// and on out of it, as it sits after the trigger.
+/// </remarks>
 public sealed class Popover
 {
     readonly Popup _store;
 
-    /// <summary>A popover that keeps its own state, starting open or not.</summary>
+    /// <summary>Initializes a new instance of the <see cref="Popover"/> class.</summary>
+    /// <param name="open">Whether the popover starts open.</param>
+    /// <remarks>The popover keeps its own state.</remarks>
     public Popover(bool open = false) : this(Signal(open)) { }
 
-    /// <summary>A popover whose state is <paramref name="open"/>: it reads and sets that signal.</summary>
+    /// <summary>Initializes a new instance of the <see cref="Popover"/> class.</summary>
+    /// <param name="open">The signal that holds whether the popover is open; the popover reads and sets it.</param>
     public Popover(Signal<bool> open) => _store = new Popup(open)
     {
         HoverDelay = TimeSpan.FromMilliseconds(300),
@@ -35,32 +42,39 @@ public sealed class Popover
         PatientClick = true,
     };
 
-    /// <summary>Asked before it opens or closes, with why. Cancel to keep it as it is.</summary>
+    /// <summary>Gets or initializes the handler asked before the popover opens or closes, with why.</summary>
+    /// <value>The handler, or <see langword="null"/> for none.</value>
+    /// <remarks>Canceling the details keeps the popover as it is.</remarks>
     public ChangeHandler<bool>? OnChange { get => _store.OnChange; init => _store.OnChange = value; }
 
-    /// <summary>Called once it has finished opening or closing, its transitions done, with whether it opened.</summary>
+    /// <summary>Gets or initializes the handler called once the popover has finished opening or closing, its transitions done.</summary>
+    /// <value>The handler, given whether the popover opened, or <see langword="null"/> for none.</value>
     public Action<bool>? OnChangeComplete { get => _store.Completed; init => _store.Completed = value; }
 
-    /// <summary>
-    /// How it holds the window while pressed open: not at all (the default); <see cref="PopupModal.TrapFocus"/>, Tab
-    /// keeping to it and assistive technology finding only it; or <see cref="PopupModal.Modal"/>, the pointer reaching
-    /// nothing but it and its trigger (the views behind don't scroll, and a press elsewhere closes it), Tab keeping to
-    /// it too once it has a <see cref="Close"/> part to leave by. Opened by hover it is never modal.
-    /// </summary>
+    /// <summary>Gets or initializes how the popover holds the window while pressed open.</summary>
+    /// <value>
+    /// <see cref="PopupModal.None"/>, not at all; <see cref="PopupModal.TrapFocus"/>, Tab keeping to it and assistive
+    /// technology finding only it; or <see cref="PopupModal.Modal"/>, the pointer reaching nothing but it and its trigger
+    /// (the views behind don't scroll, and a press elsewhere closes it), Tab keeping to it too once it has a
+    /// <see cref="Close"/> part to leave by. The default is <see cref="PopupModal.None"/>.
+    /// </value>
+    /// <remarks>Opened by hover it is never modal. Its trigger stays in the pointer's reach, to be pressed again.</remarks>
     public PopupModal Modal
     {
         get => _store.Modality;
         init
         {
             _store.Modality = value;
-            if (value == PopupModal.None) return;
+            if (value == PopupModal.None)
+            {
+                return;
+            }
+
             _store.ModalLayer = Layer;
-            _store.Reach = () => _store.ActiveTrigger;   // its trigger stays in the pointer's reach, to be pressed again
+            _store.Reach = () => _store.ActiveTrigger;
         }
     }
 
-    // What its layer holds: nothing while opened by hover. Modal, it holds the pointer, and focus and assistive
-    // technology only with a close part to leave by.
     ModalMode Layer() => _store.Reason == ChangeReason.TriggerHover ? ModalMode.None : _store.Modality switch
     {
         PopupModal.Modal => ModalMode.BlockPointer | (_store.CloseParts > 0 ? ModalMode.TrapFocus | ModalMode.HideOthers : ModalMode.None),
@@ -68,37 +82,51 @@ public sealed class Popover
         _ => ModalMode.None,
     };
 
-    /// <summary>Whether it is open. Read as a signal.</summary>
+    /// <summary>Gets a value indicating whether the popover is open, read as a signal.</summary>
+    /// <value><see langword="true"/> if the popover is open; otherwise, <see langword="false"/>.</value>
     public bool Open => _store.Open;
 
-    /// <summary>The trigger it is open on, or was last open on while it closes. Read as a signal.</summary>
+    /// <summary>Gets the trigger the popover is open on, or was last open on while it closes, read as a signal.</summary>
+    /// <value>The trigger, or <c>default</c> if it was opened without one.</value>
     public Node ActiveTrigger => _store.ActiveTrigger;
 
-    /// <summary>Where the popup is in opening or closing. Read as a signal.</summary>
+    /// <summary>Gets where the popup is in opening or closing, read as a signal.</summary>
+    /// <value>The popup's transition status.</value>
     public TransitionStatus Status => _store.Status;
 
-    /// <summary>Why it opened or closed without its transition, if it did. Read as a signal.</summary>
+    /// <summary>Gets why the popover opened or closed without its transition, if it did, read as a signal.</summary>
+    /// <value>Why the transition was skipped, or <see cref="PopupInstant.None"/> if it wasn't.</value>
     public PopupInstant Instant => _store.Instant;
 
-    /// <summary>What last opened or closed it. Read as a signal.</summary>
+    /// <summary>Gets what last opened or closed the popover, read as a signal.</summary>
+    /// <value>The reason for the last change.</value>
     public ChangeReason Reason => _store.Reason;
 
-    /// <summary>Whether a press on its trigger opened it, or kept it open: a trigger's pressed look. Read as a signal.</summary>
+    /// <summary>Gets a value indicating whether a press on its trigger opened the popover, or kept it open, read as a signal.</summary>
+    /// <value><see langword="true"/> if the popover is open by a press; otherwise, <see langword="false"/>.</value>
+    /// <remarks>Use it for a trigger's pressed look.</remarks>
     public bool PressedOpen => _store.Open && _store.Reason == ChangeReason.TriggerPress;
 
-    /// <summary>Where it was placed: the side and alignment it took, the room it has, its arrow and transform origin. Read as a signal.</summary>
+    /// <summary>Gets where the popover was placed, read as a signal.</summary>
+    /// <value>The side and alignment it took, the room it has, its arrow and its transform origin.</value>
     public AnchorPlacement Placement => _store.Placement;
 
-    /// <summary>Its trigger's box in the window, as last placed against. Read as a signal.</summary>
+    /// <summary>Gets its trigger's box in the window, as last placed against, read as a signal.</summary>
+    /// <value>The trigger's box in window coordinates.</value>
     public Bounds AnchorBounds => _store.AnchorBox;
 
-    /// <summary>
-    /// Make <paramref name="node"/> a trigger: a button that opens the popover, closes it, or moves it here from another
-    /// trigger, expanded to assistive technology while it is open on it, holding <see cref="NodeStates.Open"/> then. With
-    /// <paramref name="openOnHover"/> the pointer resting on it for <paramref name="delay"/> (300 ms) opens it too, and
-    /// leaving closes it after <paramref name="closeDelay"/>, unless it was pressed open; a press within 500 ms of a hover
-    /// opening keeps it open, as pressed.
-    /// </summary>
+    /// <summary>Makes a node a trigger: a button that opens the popover, closes it, or moves it here from another trigger.</summary>
+    /// <param name="node">The trigger.</param>
+    /// <param name="openOnHover">Whether the pointer resting on the trigger opens the popover too.</param>
+    /// <param name="delay">How long the pointer rests before a hover opens it, or <see langword="null"/> for 300 ms.</param>
+    /// <param name="closeDelay">How long after the pointer leaves a hover opening closes, or <see langword="null"/> for the default.</param>
+    /// <param name="disabled">A function, read as a signal, that says whether the trigger is disabled, or <see langword="null"/> if it never is.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// The trigger is expanded to assistive technology while the popover is open on it, holding
+    /// <see cref="NodeStates.Open"/> then. A hover opening closes as the pointer leaves, unless it was pressed open; a
+    /// press within 500 ms of a hover opening keeps it open, as pressed.
+    /// </remarks>
     public Node Trigger(Node node, bool openOnHover = false, TimeSpan? delay = null, TimeSpan? closeDelay = null,
         Func<bool>? disabled = null)
     {
@@ -111,52 +139,65 @@ public sealed class Popover
         return Parts.Button(node, disabled, focusableWhenDisabled: false, inGroup: false);
     }
 
-    /// <summary>
-    /// Where the popover lives in the tree: a node taking no space that holds what <paramref name="build"/> makes while it
-    /// is open or closing. Place it just after the trigger, so Tab goes from the trigger into it. <paramref name="keepMounted"/>
-    /// builds it once and hides it while closed.
-    /// </summary>
+    /// <summary>Makes the node where the popover lives in the tree: it takes no space and holds what a function builds while the popover is open or closing.</summary>
+    /// <param name="build">The function that builds the popover's content.</param>
+    /// <param name="keepMounted">Whether the content is built once and hidden while closed.</param>
+    /// <returns>The portal node.</returns>
+    /// <remarks>Place it just after the trigger, so Tab goes from the trigger into it.</remarks>
     public Node Portal(Func<Node> build, bool keepMounted = false) => _store.Portal(build, keepMounted);
 
-    /// <summary>
-    /// Make <paramref name="node"/> the box placed beside the trigger: below it unless <paramref name="options"/> say
-    /// otherwise, kept in the window, drawn above everything. It holds <see cref="NodeStates.Open"/> and
-    /// <see cref="NodeStates.Instant"/>, and lets the pointer through while closing.
-    /// </summary>
+    /// <summary>Makes a node the box placed beside the trigger, kept in the window and drawn above everything.</summary>
+    /// <param name="node">The positioner.</param>
+    /// <param name="options">Where to place it, or <see langword="null"/> for below the trigger.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>It holds <see cref="NodeStates.Open"/> and <see cref="NodeStates.Instant"/>, and lets the pointer through while closing.</remarks>
     public Node Positioner(Node node, PositionerOptions? options = null) => _store.Positioner(node, options);
 
-    /// <summary>
-    /// Make <paramref name="node"/> the popover's surface: a dialog to assistive technology, named by its
-    /// <see cref="Title"/> and described by its <see cref="Description"/>, focusable but not a Tab stop, holding Open,
-    /// Instant, Starting and Ending; it leaves the tree once its transitions end.
-    /// </summary>
+    /// <summary>Makes a node the popover's surface: a dialog to assistive technology, focusable but not a Tab stop.</summary>
+    /// <param name="node">The popup.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// It is named by its <see cref="Title"/> and described by its <see cref="Description"/>. It holds Open, Instant,
+    /// Starting and Ending, and leaves the tree once its transitions end.
+    /// </remarks>
     public Node Popup(Node node) => _store.Surface(node, Role.Dialog);
 
-    /// <summary>Make <paramref name="node"/> an arrow pointing at the trigger (see <see cref="Tooltip.Arrow"/>).</summary>
+    /// <summary>Makes a node an arrow pointing at the trigger.</summary>
+    /// <param name="node">The arrow.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>It works as <see cref="Tooltip.Arrow"/> does.</remarks>
     public Node Arrow(Node node) => _store.Arrow(node);
 
-    /// <summary>
-    /// Make <paramref name="node"/> a backdrop: it covers the window under the popover while it shows, a press on it being a
-    /// press outside. It lets the pointer through while the popover was opened by hover. Holds Open, Starting and Ending.
-    /// </summary>
+    /// <summary>Makes a node a backdrop: it covers the window under the popover while it shows, a press on it being a press outside.</summary>
+    /// <param name="node">The backdrop.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>It lets the pointer through while the popover was opened by hover. It holds Open, Starting and Ending.</remarks>
     public Node Backdrop(Node node) => _store.Backdrop(node, () => _store.Reason == ChangeReason.TriggerHover);
 
-    /// <summary>Make <paramref name="node"/> the popover's heading: it names the popup to assistive technology.</summary>
+    /// <summary>Makes a node the popover's heading: it names the popup to assistive technology.</summary>
+    /// <param name="node">The title.</param>
+    /// <returns>The node.</returns>
     public Node Title(Node node) => _store.Title(node.Heading(2));
 
-    /// <summary>Make <paramref name="node"/> the popover's description: assistive technology reads it after the name.</summary>
+    /// <summary>Makes a node the popover's description: assistive technology reads it after the name.</summary>
+    /// <param name="node">The description.</param>
+    /// <returns>The node.</returns>
     public Node Description(Node node) => _store.Description(node);
 
-    /// <summary>Make <paramref name="node"/> a button that closes the popover.</summary>
+    /// <summary>Makes a node a button that closes the popover.</summary>
+    /// <param name="node">The button.</param>
+    /// <param name="disabled">A function, read as a signal, that says whether the button is disabled, or <see langword="null"/> if it never is.</param>
+    /// <returns>The node.</returns>
     public Node Close(Node node, Func<bool>? disabled = null)
     {
         _store.Close(node);
         return Parts.Button(node, disabled, focusableWhenDisabled: false, inGroup: false);
     }
 
-    /// <summary>Open it from code, on <paramref name="trigger"/> (one of its triggers): it takes focus as when pressed.</summary>
+    /// <summary>Opens the popover from code: it takes focus as when pressed.</summary>
+    /// <param name="trigger">The trigger to open on, one of its triggers.</param>
     public void Show(Node trigger = default) => _store.Show(trigger);
 
-    /// <summary>Close it from code.</summary>
+    /// <summary>Closes the popover from code.</summary>
     public void Hide() => _store.Hide();
 }

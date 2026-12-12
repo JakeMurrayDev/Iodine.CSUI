@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Playground;
@@ -84,7 +85,7 @@ static class AccessibilityPage
             dump.Value = tree.Dump();
             focus.Value = tree.Focus is { } f ? $"{f.Role} \"{f.Name}\"" : "nothing";
         }
-        Every(TimeSpan.FromSeconds(1), () => { if (follow.Peek()) Read(); });
+        Every(TimeSpan.FromSeconds(1), () => { if (follow.Peek()) { Read(); } });
         Dispatcher.Current.Post(Read);
 
         return Kit.Section("The tree, as a screen reader reads it",

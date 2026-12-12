@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Docs.Behaviour;
@@ -58,8 +59,16 @@ static class Behaviour_
             .PassKeys((in KeyDownEvent k, int a, int c, int n) => k.Key is Key.Up or Key.Down)
             .OnKeyDown(k =>
             {
-                if (k.Key is Key.Up or Key.Down) return nav.Move(forward: k.Key == Key.Down);
-                if (k.Key != Key.Enter || !nav.Highlighted.IsAlive) return false;
+                if (k.Key is Key.Up or Key.Down)
+                {
+                    return nav.Move(forward: k.Key == Key.Down);
+                }
+
+                if (k.Key != Key.Enter || !nav.Highlighted.IsAlive)
+                {
+                    return false;
+                }
+
                 nav.Highlighted.Click();                 // the item's own click handler
                 return true;
             });
@@ -78,8 +87,8 @@ static class Behaviour_
     }
 
     static Node Early(Action bold) =>
-        #region press-on-key-down
+    #region press-on-key-down
         Div().P(6).Label("Bold").Child(Text("B")).OnClick(_ => bold()).PressOnKeyDown()
-        #endregion
+    #endregion
         ;
 }

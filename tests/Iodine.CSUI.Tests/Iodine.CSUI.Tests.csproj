@@ -5,10 +5,11 @@
     <IsTestProject>true</IsTestProject>
     <!-- Allocation tests measure what shipping code does, so compile it the way it ships. -->
     <Optimize>true</Optimize>
+    <TieredPGO>false</TieredPGO>
     <!-- The library targets .NET 10; run its tests on .NET 11 as well. (Directory.Build.props
          sets a single TargetFramework, which would otherwise win over the list.) -->
     <TargetFramework></TargetFramework>
-    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <TargetFrameworks>$(LibraryTargetFrameworks)</TargetFrameworks>
   </PropertyGroup>
   <ItemGroup>
     <!-- Run as Native AOT does: without dynamic code. Some BCL paths change with this switch
@@ -17,14 +18,16 @@
     <RuntimeHostConfigurationOption Include="System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported" Value="false" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.0.1" />
-    <PackageReference Include="xunit.v3" Version="3.2.2" />
-    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="AwesomeAssertions" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../samples/Iodine.CSUI.Apps/Iodine.CSUI.Apps.csproj" />
     <ProjectReference Include="../../src/Iodine.CSUI.Testing/Iodine.CSUI.Testing.csproj" />
     <ProjectReference Include="../../src/Iodine.Headless.CSUI/Iodine.Headless.CSUI.csproj" />
+    <ProjectReference Include="../../src/Iodine.Validation.CSUI/Iodine.Validation.CSUI.csproj" />
+    <ProjectReference Include="../../external/Iodine.Validation/src/Iodine.Validation.Generator/Iodine.Validation.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
     <!-- Unicode conformance data (Unicode 17), gzipped. -->
@@ -32,5 +35,6 @@
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="AwesomeAssertions" />
   </ItemGroup>
 </Project>

@@ -1,6 +1,8 @@
 using System.Runtime.ExceptionServices;
-using Iodine.CSUI.Apps;
+
 using Iodine.CSUI;
+using Iodine.CSUI.Apps;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Tests;
@@ -37,22 +39,21 @@ public class TrimTests
             app.Select(4);
             app.Draw();
             long open = UI.ReservedBytes;
-            Assert.True(open > 50 * fresh, $"{open:N0} B with 10,000 rows, {fresh:N0} B fresh");
+            (open > 50 * fresh).Should().BeTrue($"{open:N0} B with 10,000 rows, {fresh:N0} B fresh");
 
             app.Dispose();
-            Assert.Equal(open, UI.ReservedBytes);   // kept, for the next window
+            UI.ReservedBytes.Should().Be(open);
 
             UI.TrimExcess();
-            Assert.True(UI.ReservedBytes <= fresh, $"{UI.ReservedBytes:N0} B after the trim, {fresh:N0} B fresh");
+            (UI.ReservedBytes <= fresh).Should().BeTrue($"{UI.ReservedBytes:N0} B after the trim, {fresh:N0} B fresh");
 
-            // Everything grows again from there.
             var again = Models.CreateTable(Model.Signals, host);
             again.Create(2_000);
             again.Draw();
             again.Select(3);
             again.SwapRows();
             again.Remove(7);
-            Assert.True(again.Draw());
+            again.Draw().Should().BeTrue();
             again.Dispose();
         });
     }
@@ -68,29 +69,27 @@ public class TrimTests
             var small = SignalWindow.Mount(host, () => Div().Child(kept = Text(label)));
             small.Draw();
 
-            // A larger window on top, then closed: its slots are the ones a trim gives back.
             static Node Many() => Div().Children(Enumerable.Range(0, 5_000).Select(i => Text(i)).ToArray());
             var big = SignalWindow.Mount(host, Many);
             big.Draw();
             var gone = big.Root.ChildNodes.Last();
             big.Dispose();
-            Assert.False(gone.IsAlive);
+            gone.IsAlive.Should().BeFalse();
 
             long before = UI.ReservedBytes;
             UI.TrimExcess();
-            Assert.True(UI.ReservedBytes < before / 4, $"{UI.ReservedBytes:N0} B after the trim, {before:N0} B before");
+            (UI.ReservedBytes < before / 4).Should().BeTrue($"{UI.ReservedBytes:N0} B after the trim, {before:N0} B before");
 
-            Assert.True(kept.IsAlive);
+            kept.IsAlive.Should().BeTrue();
             label.Value = "still bound";
             small.Draw();
-            Assert.Equal("still bound", kept.Text);
+            kept.Text.Should().Be("still bound");
 
-            // Grow back over the given-back slots: the node that takes gone's slot is a different node.
             var again = SignalWindow.Mount(host, Many);
             again.Draw();
-            Assert.DoesNotContain(again.Root.ChildNodes, n => n == gone);
-            Assert.False(gone.IsAlive);
-            Assert.Throws<ObjectDisposedException>(() => gone.Text);
+            again.Root.ChildNodes.Should().NotContain(n => n == gone);
+            gone.IsAlive.Should().BeFalse();
+            FluentActions.Invoking(() => gone.Text).Should().ThrowExactly<ObjectDisposedException>();
             again.Dispose();
             small.Dispose();
         });
@@ -113,10 +112,10 @@ public class TrimTests
                 }
                 return m;
             });
-            Assert.Equal(3_000, last.Value);
+            last.Value.Should().Be(3_000);
             root.Dispose();
             Reactive.TrimExcess();
-            Assert.Equal((0, 0, 0), Reactive.LiveCounts);
+            Reactive.LiveCounts.Should().Be((0, 0, 0));
 
             var root2 = Reactive.CreateOwner();
             var fresh = Reactive.RunWithOwner(root2, () =>
@@ -129,8 +128,8 @@ public class TrimTests
                 }
                 return m;
             });
-            Assert.Equal(-2_999, fresh.Value);
-            Assert.Throws<ObjectDisposedException>(() => last.Value);
+            fresh.Value.Should().Be(-2_999);
+            FluentActions.Invoking(() => last.Value).Should().ThrowExactly<ObjectDisposedException>();
             root2.Dispose();
         });
     }
@@ -145,10 +144,12 @@ public class TrimTests
             var e = Reactive.Effect(() =>
             {
                 if (s.Value == 1)
+                {
                     try { UI.TrimExcess(); } catch (InvalidOperationException x) { refused = x; }
+                }
             });
             s.Value = 1;
-            Assert.NotNull(refused);
+            refused.Should().NotBeNull();
             e.Dispose();
         });
     }
@@ -169,32 +170,30 @@ public class TrimTests
             app.Create(10_000);
             app.Draw();
             long open = UI.ReservedBytes;
-            // While a large window is open, quiet time trims nothing: its arrays are full.
             d.AdvanceTime(TimeSpan.FromSeconds(31));
             d.RunDue();
-            Assert.Equal(0, IdleTrim.Count);
-            Assert.Equal(open, UI.ReservedBytes);
+            IdleTrim.Count.Should().Be(0);
+            UI.ReservedBytes.Should().Be(open);
 
             app.Dispose();
-            Assert.Equal(1, d.TimerCount);                          // one wake, at the end of the quiet period
+            d.TimerCount.Should().Be(1);
             d.AdvanceTime(TimeSpan.FromSeconds(20));
             d.RunDue();
-            var small = Models.CreateTable(Model.Signals, host);   // activity 20 s in: the period starts again
+            var small = Models.CreateTable(Model.Signals, host);
             small.Create(10);
             small.Draw();
             d.AdvanceTime(TimeSpan.FromSeconds(15));
             d.RunDue();
-            Assert.Equal(0, IdleTrim.Count);
+            IdleTrim.Count.Should().Be(0);
             d.AdvanceTime(TimeSpan.FromSeconds(16));
             d.RunDue();
-            Assert.Equal(1, IdleTrim.Count);
-            Assert.Equal(0, d.TimerCount);                          // and then nothing wakes it
-            Assert.Single(told);
-            Assert.Equal(open, told[0].Item1);
-            // Most of it comes back; the small window's records can sit high in the arrays and hold some.
-            Assert.True(told[0].Item2 < open / 4, $"{told[0].Item2:N0} B after, {open:N0} B before");
+            IdleTrim.Count.Should().Be(1);
+            d.TimerCount.Should().Be(0);
+            told.Should().ContainSingle();
+            told[0].Item1.Should().Be(open);
+            (told[0].Item2 < open / 4).Should().BeTrue($"{told[0].Item2:N0} B after, {open:N0} B before");
             small.Select(3);
-            Assert.True(small.Draw());                              // the live window still works
+            small.Draw().Should().BeTrue();
             small.Dispose();
         });
     }
@@ -212,7 +211,7 @@ public class TrimTests
             app.Create(10_000);
             app.Draw();
             app.Dispose();
-            Assert.Equal(0, d.TimerCount);
+            d.TimerCount.Should().Be(0);
             IdleTrim.Delay = TimeSpan.FromSeconds(5);
             IdleTrim.MinBytes = long.MaxValue;
             var again = Models.CreateTable(Model.Signals, host);
@@ -220,7 +219,7 @@ public class TrimTests
             again.Dispose();
             d.AdvanceTime(TimeSpan.FromSeconds(6));
             d.RunDue();
-            Assert.Equal(0, IdleTrim.Count);
+            IdleTrim.Count.Should().Be(0);
         });
     }
 }

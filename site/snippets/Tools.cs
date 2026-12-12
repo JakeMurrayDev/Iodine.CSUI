@@ -1,6 +1,8 @@
 using Iodine.CSUI;
 using Iodine.CSUI.Testing;
+
 using Xunit;
+
 using static Iodine.CSUI.UI;
 
 namespace Docs.Tools;
@@ -73,7 +75,11 @@ public class BoardTests
             Text("Board").Heading(1),
             TextField(draft, "New card").W(240).OnKeyDown(key =>
             {
-                if (key.Key != Key.Enter || draft.Peek().Length == 0) return false;
+                if (key.Key != Key.Enter || draft.Peek().Length == 0)
+                {
+                    return false;
+                }
+
                 cards.Value = [.. cards.Peek(), draft.Peek()];
                 draft.Value = "";
                 return true;

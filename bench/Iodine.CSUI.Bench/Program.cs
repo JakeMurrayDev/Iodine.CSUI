@@ -4,9 +4,19 @@ using Iodine.CSUI.Bench;
 using Iodine.CSUI.Rendering;
 
 var cmd = args.Length > 0 ? args[0] : "run";
+Iodine.CSUI.Testing.TestWindow.Conventions = PlatformConventions.Linux with
+{
+    KeyboardReach = KeyboardReach.AllControls,
+    TooltipDelay = TimeSpan.FromMilliseconds(600),
+    SubmenuDelay = TimeSpan.FromMilliseconds(100),
+};
+PlatformConventions.Default = Iodine.CSUI.Testing.TestWindow.Conventions;
 var opts = Options.Parse(args.Skip(1).ToArray());
 Cpu.UseInteractiveQos();
-if (cmd == "shell") return ShellCheck.Run(TextSystem.CreateDefault()) ? 0 : 1;   // a real window: before any headless GPU
+if (cmd == "shell")
+{
+    return ShellCheck.Run(TextSystem.CreateDefault()) ? 0 : 1;
+}
 
 using var gpu = GpuContext.CreateHeadless();
 var text = TextSystem.CreateDefault();
@@ -15,7 +25,7 @@ Console.WriteLine($"GPU: {gpu.AdapterName} ({gpu.Backend} via wgpu, {gpu.Adapter
 switch (cmd)
 {
     case "gpu":
-        return 0;   // the line above says which adapter wgpu chose
+        return 0;
 
     case "screenshot":
         Screens.Capture(gpu, text, opts);

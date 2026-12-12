@@ -1,19 +1,27 @@
-using Iodine.CSUI.Typography;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
+using Iodine.CSUI.Typography;
+
 namespace Iodine.CSUI;
 
-/// <summary>
-/// Colours of a text field or text area. A field made without them takes <see cref="FromTheme"/> of the theme
-/// where it is built, and follows it; one given them keeps them.
-/// </summary>
+/// <summary>Represents the colours of a text field or text area.</summary>
+/// <param name="Background">The field's background.</param>
+/// <param name="Border">The field's border while it doesn't have focus.</param>
+/// <param name="FocusBorder">The field's border while it has focus.</param>
+/// <param name="Selection">The colour behind selected text.</param>
+/// <param name="Caret">The caret's colour.</param>
+/// <param name="Placeholder">The placeholder's text colour.</param>
+/// <remarks>
+/// A field made without them takes <see cref="FromTheme"/> of the theme where it is built, and follows it; one given
+/// them keeps them.
+/// </remarks>
 public readonly record struct TextFieldColors(Rgba Background, Rgba Border, Rgba FocusBorder, Rgba Selection, Rgba Caret, Rgba Placeholder)
 {
-    /// <summary>
-    /// A field's colours in <paramref name="theme"/>: a raised surface with a strong border, the focus colour when
-    /// focused, the theme's selection, a caret in the text colour and a muted placeholder.
-    /// </summary>
+    /// <summary>Returns a field's colours in <paramref name="theme"/>.</summary>
+    /// <param name="theme">The theme to take the colours from.</param>
+    /// <returns>A raised surface with a strong border, the focus colour when focused, the theme's selection, a caret in
+    /// the text colour and a muted placeholder.</returns>
     public static TextFieldColors FromTheme(Theme theme) => new(
         Background: theme.SurfaceRaised, Border: theme.BorderStrong, FocusBorder: theme.Focus,
         Selection: theme.Selection, Caret: theme.Text, Placeholder: theme.TextMuted);
@@ -28,30 +36,28 @@ public readonly record struct TextFieldColors(Rgba Background, Rgba Border, Rgba
 /// </summary>
 internal struct EditorState
 {
-    public int Line;                // the text node holding the characters
-    public int Placeholder;         // a text node shown while the line is empty, or 0
-    public int Caret, Anchor;       // UTF-16 offsets; the selection runs between them
-    public float ScrollX, ScrollY;  // the line is drawn this far left and up
-    public float GoalX;             // the x kept while moving up and down through lines; NaN when none
-    public bool Dragging;           // a press that began in the editor is held: moving extends the selection
-    public bool Multiline;          // a text area
-    public bool PassesUpDown;       // a one-line field that leaves Up and Down (unmodified) to its key handlers: a stepper
-    public FieldKeyFilter? Passes;  // keys it leaves to its key handlers and the nodes around it, asked first (PassKeys)
-    public FieldEditFilter? Filter; // asked before each edit, which it can refuse (FilterEdits)
-    public bool Upstream;           // at a soft line break, the caret shows at the end of the line above
-    public bool FollowCaret;        // the next paint scrolls a text area to the caret
-    public int ComposeStart;        // the input method's text in progress is [ComposeStart, +ComposeLength); -1 when none
+    public int Line;
+    public int Placeholder;
+    public int Caret, Anchor;
+    public float ScrollX, ScrollY;
+    public float GoalX;
+    public bool Dragging;
+    public bool Multiline;
+    public bool PassesUpDown;
+    public FieldKeyFilter? Passes;
+    public FieldEditFilter? Filter;
+    public bool Upstream;
+    public bool FollowCaret;
+    public int ComposeStart;
     public int ComposeLength;
-    public int ComposeMarkStart, ComposeMarkLength;   // the part of it the input method marks (the clause it converts)
-    // The selection a field's filter kept when composing began over it: taken out of the line while the text in progress
-    // shows in its place, and put back, selected, when the composition ends, so its result replaces it as one edit.
+    public int ComposeMarkStart, ComposeMarkLength;
     public char[]? Held;
     public int HeldStart, HeldLength;
     public TextFieldColors Colors;
-    public Signal<string>? Value;   // two-way binding: set on every edit (one string each)
-    public Action<ReadOnlySpan<char>>? Changed;   // told of every edit, with the characters in place (no string)
-    public UndoHistory? History;    // made at the first edit
-    public RichText? Rich;          // a rich text area's formats; null for plain text
+    public Signal<string>? Value;
+    public Action<ReadOnlySpan<char>>? Changed;
+    public UndoHistory? History;
+    public RichText? Rich;
 
     public readonly int SelectionStart => Math.Min(Caret, Anchor);
     public readonly int SelectionEnd => Math.Max(Caret, Anchor);
@@ -60,38 +66,55 @@ internal struct EditorState
 }
 
 /// <summary>
-/// Whether a text field leaves <paramref name="key"/> to its key handlers and the nodes around it, given its selection
-/// (<paramref name="anchor"/> to <paramref name="caret"/>, UTF-16 offsets) and its text's <paramref name="length"/>.
+/// Represents a test of whether a text field leaves a key to its key handlers and the nodes around it.
 /// </summary>
+/// <param name="key">The key pressed.</param>
+/// <param name="anchor">The end of the selection that stays put, as a UTF-16 offset.</param>
+/// <param name="caret">The caret, the end of the selection that moves, as a UTF-16 offset.</param>
+/// <param name="length">The length of the field's text, in UTF-16 code units.</param>
+/// <returns><see langword="true"/> to leave the key to the handlers around the field; <see langword="false"/> to let
+/// the field handle it.</returns>
 public delegate bool FieldKeyFilter(in KeyDownEvent key, int anchor, int caret, int length);
 
-/// <summary>Where an edit to a text field came from.</summary>
+/// <summary>Specifies where an edit to a text field came from.</summary>
 public enum EditSource : byte
 {
-    /// <summary>Text typed at the caret (or over the selection), an input method's result included, and Enter in a text area.</summary>
+    /// <summary>
+    /// Specifies text typed at the caret or over the selection, an input method's result included, and Enter in a text
+    /// area.
+    /// </summary>
     Typing,
-    /// <summary>Backspace or Delete, of characters, words or lines, or of the selection.</summary>
+    /// <summary>Specifies Backspace or Delete, of characters, words or lines, or of the selection.</summary>
     Erasing,
-    /// <summary>The selection cut to the clipboard.</summary>
+    /// <summary>Specifies the selection cut to the clipboard.</summary>
     Cut,
-    /// <summary>Text pasted from the clipboard.</summary>
+    /// <summary>Specifies text pasted from the clipboard.</summary>
     Paste,
-    /// <summary>An input method's text: the selection it replaces as it begins, or its text kept when focus leaves.</summary>
+    /// <summary>
+    /// Specifies an input method's text: the selection it replaces as it begins, or its text kept when focus leaves.
+    /// </summary>
     Composition,
-    /// <summary>Assistive technology setting the field's value.</summary>
+    /// <summary>Specifies assistive technology setting the field's value.</summary>
     Assistive,
-    /// <summary>Undo taking an edit back.</summary>
+    /// <summary>Specifies undo taking an edit back.</summary>
     Undo,
-    /// <summary>Redo making an undone edit again.</summary>
+    /// <summary>Specifies redo making an undone edit again.</summary>
     Redo,
 }
 
 /// <summary>
-/// Whether a text field takes an edit: characters [<paramref name="start"/>, <paramref name="end"/>) of its
-/// <paramref name="text"/> replaced by <paramref name="insert"/>, from <paramref name="source"/>. Return false to
-/// refuse it: the text, the caret and the selection stay as they are, and the field's listeners hear nothing. The
-/// spans are valid only during the call.
+/// Represents a test of whether a text field takes an edit: characters <paramref name="start"/> to
+/// <paramref name="end"/> of its <paramref name="text"/> replaced by <paramref name="insert"/>, from
+/// <paramref name="source"/>.
 /// </summary>
+/// <param name="text">The field's text before the edit.</param>
+/// <param name="start">The index of the first character replaced.</param>
+/// <param name="end">The index just past the last character replaced.</param>
+/// <param name="insert">The text put in their place.</param>
+/// <param name="source">Where the edit came from.</param>
+/// <returns><see langword="true"/> to take the edit; <see langword="false"/> to refuse it, leaving the text, the caret
+/// and the selection as they are, and the field's listeners hearing nothing.</returns>
+/// <remarks>The spans are valid only during the call.</remarks>
 public delegate bool FieldEditFilter(ReadOnlySpan<char> text, int start, int end, ReadOnlySpan<char> insert, EditSource source);
 
 /// <summary>Where an editor's caret is, in its line node's coordinates, and how far the line is scrolled.</summary>
@@ -106,7 +129,7 @@ internal sealed partial class UiStore
     internal Node NewField(ReadOnlySpan<char> text, string? placeholder, TextFieldColors? given)
     {
         var colors = given ?? ThemeFieldColors();
-        var line = NewText(text).FlexNone().NoWrap();   // keeps its full width: the field clips and scrolls it
+        var line = NewText(text).FlexNone().NoWrap();
         var box = NewNode()
             .FlexRow().ItemsCenter().W(240).Px(8).Py(6)
             .Bg(colors.Background).Border(1).BorderColor(colors.Border).Rounded(6).OverflowHidden();
@@ -124,8 +147,6 @@ internal sealed partial class UiStore
     internal Node NewTextArea(ReadOnlySpan<char> text, string? placeholder, TextFieldColors? given, int rows)
     {
         var colors = given ?? ThemeFieldColors();
-        // The column stretches the line across the area, where it wraps; FlexNone keeps all its lines'
-        // height, and the area clips and scrolls them.
         var line = NewText(text).FlexNone();
         var box = NewNode()
             .FlexCol().W(320).H(Math.Max(1, rows) * TextStyle.Default.LineBoxHeight + 2 * 6 + 2).Px(8).Py(6)
@@ -134,7 +155,6 @@ internal sealed partial class UiStore
         int ph = 0;
         if (placeholder != null)
         {
-            // Over the empty line, where its first line would be.
             var p = NewText(placeholder).Absolute().Left(8).Top(6).Right(8).TextColor(colors.Placeholder).Hidden(!text.IsEmpty);
             AddChild(box, p);
             ph = p.Id;
@@ -150,11 +170,21 @@ internal sealed partial class UiStore
         Ui[box.Id].Flags |= UiFlags.Editor;
         _editors.Add(box.Id, new EditorState
         {
-            Line = line.Id, Placeholder = placeholder, Caret = caret, Anchor = caret, Colors = colors,
-            Multiline = multiline, GoalX = float.NaN, ComposeStart = -1, FollowCaret = true,
+            Line = line.Id,
+            Placeholder = placeholder,
+            Caret = caret,
+            Anchor = caret,
+            Colors = colors,
+            Multiline = multiline,
+            GoalX = float.NaN,
+            ComposeStart = -1,
+            FollowCaret = true,
         });
-        // A binding, so a provided theme reaches it as it reaches .Bg(t => …). Its first run finds the colours in place.
-        if (followTheme) Reactive.Bind(box, static () => Themes.Current, static (n, theme) => n.Store.RethemeField(n.Id, theme));
+        if (followTheme)
+        {
+            Reactive.Bind(box, static () => Themes.Current, static (n, theme) => n.Store.RethemeField(n.Id, theme));
+        }
+
         return box;
     }
 
@@ -167,7 +197,11 @@ internal sealed partial class UiStore
         ref var ed = ref EditorRef(box);
         var was = ed.Colors;
         var next = TextFieldColors.FromTheme(theme);
-        if (was == next) return;
+        if (was == next)
+        {
+            return;
+        }
+
         ed.Colors = next;
         bool focused = (Ui[box].Flags & UiFlags.Focused) != 0;
         int placeholder = ed.Placeholder;
@@ -175,7 +209,10 @@ internal sealed partial class UiStore
         if ((flags & UiFlags.StateStyled) != 0)
         {
             ref var b = ref BaseStyle(box);
-            if (b.Background == was.Background) b.Background = next.Background;
+            if (b.Background == was.Background)
+            {
+                b.Background = next.Background;
+            }
         }
         else if ((flags & UiFlags.OwnBackground) == 0 && Tree.StyleOf(box).Background == was.Background)
         {
@@ -185,28 +222,51 @@ internal sealed partial class UiStore
         }
         var node = NodeOf(box);
         var border = (Ui[box].Flags & UiFlags.StateStyled) != 0 ? _states[box].Base.BorderColor : Tree.StyleOf(box).BorderColor;
-        if (border == (focused ? was.FocusBorder : was.Border)) SetBorderColor(node, focused ? next.FocusBorder : next.Border);
-        if (placeholder != 0) SetTextColor(NodeOf(placeholder), next.Placeholder);
-        InvalidatePaint(box);   // the selection and the caret
+        if (border == (focused ? was.FocusBorder : was.Border))
+        {
+            SetBorderColor(node, focused ? next.FocusBorder : next.Border);
+        }
+
+        if (placeholder != 0)
+        {
+            SetTextColor(NodeOf(placeholder), next.Placeholder);
+        }
+
+        InvalidatePaint(box);
     }
 
     internal void BindField(Node box, Signal<string>? value, Action<ReadOnlySpan<char>>? changed)
     {
         ref var ed = ref FieldOf(box);
-        if (value != null) ed.Value = value;
-        if (changed != null) ed.Changed = changed;
+        if (value != null)
+        {
+            ed.Value = value;
+        }
+
+        if (changed != null)
+        {
+            ed.Changed = changed;
+        }
     }
 
     ref EditorState FieldOf(Node box)
     {
         ref var ed = ref EditorRef(Check(box));
-        if (Unsafe.IsNullRef(ref ed)) throw new InvalidOperationException("Not a text field.");
+        if (Unsafe.IsNullRef(ref ed))
+        {
+            throw new InvalidOperationException("Iodine: Not a text field.");
+        }
+
         return ref ed;
     }
 
     internal (int Anchor, int Caret) SelectionOf(Node box)
     {
-        if ((Ui[Check(box)].Flags & UiFlags.Selectable) != 0) return TextSelectionOf(box);
+        if ((Ui[Check(box)].Flags & UiFlags.Selectable) != 0)
+        {
+            return TextSelectionOf(box);
+        }
+
         ref var ed = ref FieldOf(box);
         return (ed.Anchor, ed.Caret);
     }
@@ -234,7 +294,11 @@ internal sealed partial class UiStore
     void SetFieldText(int box, ReadOnlySpan<char> value)
     {
         ref var ed = ref EditorRef(box);
-        if (LineChars(ed.Line).SequenceEqual(value) && !ed.Composing) return;
+        if (LineChars(ed.Line).SequenceEqual(value) && !ed.Composing)
+        {
+            return;
+        }
+
         ed.ComposeStart = -1;
         ed.HeldLength = 0;
         ed.History?.Clear();
@@ -247,9 +311,16 @@ internal sealed partial class UiStore
         Placed(ref ed, value.Length, value.Length);
         var signal = ed.Value;
         int placeholder = ed.Placeholder;
-        if (placeholder != 0) SetHidden(NodeOf(placeholder), !value.IsEmpty);
+        if (placeholder != 0)
+        {
+            SetHidden(NodeOf(placeholder), !value.IsEmpty);
+        }
+
         InvalidatePaint(box);
-        if (signal != null && !signal.Peek().AsSpan().SequenceEqual(value)) signal.Set(value.ToString());
+        if (signal != null && !signal.Peek().AsSpan().SequenceEqual(value))
+        {
+            signal.Set(value.ToString());
+        }
     }
 
     /// <summary>
@@ -275,7 +346,6 @@ internal sealed partial class UiStore
         if (rich != null)
         {
             rich.Replace(start, end, spans.IsEmpty ? new ReadOnlySpan<FormatSpan>(in typed) : spans);
-            // The same characters in new formats leave the text as it was: shaping must still hear of them.
             NoteFormats(line, start, start + insert.Length, reshape: true);
         }
     }
@@ -284,13 +354,22 @@ internal sealed partial class UiStore
     /// <summary>Replace [start, end) with insert, unless the field's filter refuses it. True when the text changed.</summary>
     bool Replace(int box, int start, int end, ReadOnlySpan<char> insert, EditKind kind, EditSource source, ReadOnlySpan<FormatSpan> spans = default)
     {
-        if (start == end && insert.IsEmpty) return false;   // nothing to do: a paste of only control characters
-        // The filter is outside code: it may change the editor table, so the editor is looked up after it.
-        if (EditorRef(box).Filter is { } filter && !filter(LineChars(EditorRef(box).Line), start, end, insert, source)) return false;
+        if (start == end && insert.IsEmpty)
+        {
+            return false;
+        }
+        if (EditorRef(box).Filter is { } filter && !filter(LineChars(EditorRef(box).Line), start, end, insert, source))
+        {
+            return false;
+        }
+
         ref var ed = ref EditorRef(box);
         var history = ed.History ??= new UndoHistory();
         var chars = LineChars(ed.Line);
-        if (ed.Rich is not { } rich) history.Record(start, chars[start..end], insert, ed.Caret, ed.Anchor, kind);
+        if (ed.Rich is not { } rich)
+        {
+            history.Record(start, chars[start..end], insert, ed.Caret, ed.Anchor, kind);
+        }
         else
         {
             int before = rich.Spans(start, end, ref rich.Before);
@@ -326,14 +405,20 @@ internal sealed partial class UiStore
         var changed = ed.Changed;
         int line = ed.Line, placeholder = ed.Placeholder, lineGen = Tree.Generation(line);
         int length = Runs[Tree.Payload(line)].Length;
-        if (placeholder != 0) SetHidden(NodeOf(placeholder), length > 0);
+        if (placeholder != 0)
+        {
+            SetHidden(NodeOf(placeholder), length > 0);
+        }
+
         InvalidatePaint(box);
-        // Listeners are outside code: they may add editors (moving the table under any ref) or free this one.
         changed?.Invoke(LineChars(line));
         if (signal != null && Tree.IsLive(line, lineGen))
         {
             var now = LineChars(line);
-            if (!signal.Peek().AsSpan().SequenceEqual(now)) signal.Set(now.ToString());
+            if (!signal.Peek().AsSpan().SequenceEqual(now))
+            {
+                signal.Set(now.ToString());
+            }
         }
     }
 
@@ -342,14 +427,24 @@ internal sealed partial class UiStore
         ref var ed = ref EditorRef(box);
         ed.History?.Close();
         ForgetTyping(ref ed);
-        bool bare = !extend && !ed.HasSelection && ed.ComposeStart < 0;   // no selection before or after: only the caret moves
+        bool bare = !extend && !ed.HasSelection && ed.ComposeStart < 0;
         ed.Caret = to;
-        if (!extend) ed.Anchor = to;
+        if (!extend)
+        {
+            ed.Anchor = to;
+        }
+
         ed.Upstream = upstream;
         ed.GoalX = goalX;
         ed.FollowCaret = true;
-        if (bare) CaretMoved(box);
-        else InvalidatePaint(box);
+        if (bare)
+        {
+            CaretMoved(box);
+        }
+        else
+        {
+            InvalidatePaint(box);
+        }
     }
 
     /// <summary>
@@ -360,24 +455,36 @@ internal sealed partial class UiStore
 
     void CaretMoved(int box)
     {
-        // One is kept: another editor's move waiting still (in another window) falls back to a repaint.
-        if (MovedCaret.IsAlive && MovedCaret.Id != box) InvalidatePaint(MovedCaret.Id);
+        if (MovedCaret.IsAlive && MovedCaret.Id != box)
+        {
+            InvalidatePaint(MovedCaret.Id);
+        }
+
         MovedCaret = NodeOf(box);
     }
-
-    // ---------------------------------------------------------------- keys
 
     /// <summary>A key pressed in a focused editor. Returns false for keys it leaves to others (Escape, Tab, unknown shortcuts; Enter in a field).</summary>
     internal bool EditorKeyDown(int box, in KeyDownEvent k, IClipboard clipboard)
     {
         ref var ed = ref EditorRef(box);
-        // While an input method composes, the keys are its own: they edit what it composes.
-        if (ed.Composing) return true;
+        if (ed.Composing)
+        {
+            return true;
+        }
+
         var text = LineChars(ed.Line);
-        if (ed.Passes is { } passes && passes(k, ed.Anchor, ed.Caret, text.Length)) return false;
+        if (ed.Passes is { } passes && passes(k, ed.Anchor, ed.Caret, text.Length))
+        {
+            return false;
+        }
+
         var m = k.Modifiers;
         bool shift = (m & Modifiers.Shift) != 0, multi = ed.Multiline;
-        if (ed.PassesUpDown && k.Key is Key.Up or Key.Down && (m & ~(Modifiers.Shift | Modifiers.Alt)) == 0) return false;
+        if (ed.PassesUpDown && k.Key is Key.Up or Key.Down && (m & ~(Modifiers.Shift | Modifiers.Alt)) == 0)
+        {
+            return false;
+        }
+
         int caret = ed.Caret, lo = ed.SelectionStart, hi = ed.SelectionEnd;
         switch (k.Key)
         {
@@ -406,18 +513,21 @@ internal sealed partial class UiStore
                     : TextBoundaries.NextGrapheme(text, caret), shift);
                 return true;
             case Key.Up or Key.Down when multi && !m.Has(ModifierKeys.Line):
-            {
-                bool up = k.Key == Key.Up;
-                if (m.Has(ModifierKeys.Word))
                 {
-                    // To the start of this paragraph (or the one before, from its start), or the end of this one (or the next).
-                    int to = up ? ParagraphStart(text, caret > 0 && caret == ParagraphStart(text, caret) ? caret - 1 : caret)
-                                : ParagraphEnd(text, caret < text.Length && caret == ParagraphEnd(text, caret) ? caret + 1 : caret);
-                    MoveCaret(box, to, shift);
+                    bool up = k.Key == Key.Up;
+                    if (m.Has(ModifierKeys.Word))
+                    {
+                        int to = up ? ParagraphStart(text, caret > 0 && caret == ParagraphStart(text, caret) ? caret - 1 : caret)
+                                    : ParagraphEnd(text, caret < text.Length && caret == ParagraphEnd(text, caret) ? caret + 1 : caret);
+                        MoveCaret(box, to, shift);
+                    }
+                    else
+                    {
+                        VerticalMove(box, up ? -1 : 1, shift);
+                    }
+
+                    return true;
                 }
-                else VerticalMove(box, up ? -1 : 1, shift);
-                return true;
-            }
             case Key.PageUp or Key.PageDown when multi:
                 VerticalMove(box, (k.Key == Key.PageUp ? -1 : 1) * Math.Max(1, VisibleRows(box) - 1), shift);
                 return true;
@@ -431,22 +541,38 @@ internal sealed partial class UiStore
                 Replace(box, lo, hi, "\n", EditKind.Typing, EditSource.Typing);
                 return true;
             case Key.Backspace:
-                if (lo != hi) Replace(box, lo, hi, default, EditKind.Other, EditSource.Erasing);
+                if (lo != hi)
+                {
+                    Replace(box, lo, hi, default, EditKind.Other, EditSource.Erasing);
+                }
                 else if (caret > 0)
+                {
                     Replace(box,
                         m.Has(ModifierKeys.Line) ? (multi ? VisualLineOf(box, caret, ed.Upstream).TextStart is var s && s < caret ? s : ParagraphStart(text, caret - 1) : 0)
                         : m.Has(ModifierKeys.Word) ? TextBoundaries.PreviousWordStart(text, caret)
                         : TextBoundaries.PreviousGrapheme(text, caret), caret, default, EditKind.Backspace, EditSource.Erasing);
+                }
+
                 return true;
             case Key.Delete:
-                if (lo != hi) Replace(box, lo, hi, default, EditKind.Other, EditSource.Erasing);
+                if (lo != hi)
+                {
+                    Replace(box, lo, hi, default, EditKind.Other, EditSource.Erasing);
+                }
                 else if (caret < text.Length)
+                {
                     Replace(box, caret,
                         m.Has(ModifierKeys.Word) ? TextBoundaries.NextWordEnd(text, caret)
                         : TextBoundaries.NextGrapheme(text, caret), default, EditKind.Delete, EditSource.Erasing);
+                }
+
                 return true;
         }
-        if (!m.Has(ModifierKeys.Primary)) return false;
+        if (!m.Has(ModifierKeys.Primary))
+        {
+            return false;
+        }
+
         switch (k.Key)
         {
             case Key.Home or Key.Up:
@@ -465,7 +591,11 @@ internal sealed partial class UiStore
                 InvalidatePaint(box);
                 return true;
             case Key.C:
-                if (lo != hi) Copy(box, lo, hi, clipboard);
+                if (lo != hi)
+                {
+                    Copy(box, lo, hi, clipboard);
+                }
+
                 return true;
             case Key.X:
                 if (lo != hi)
@@ -475,7 +605,11 @@ internal sealed partial class UiStore
                 }
                 return true;
             case Key.V:
-                if (clipboard.GetText() is { Length: > 0 } pasted) Insert(box, pasted, EditKind.Other, EditSource.Paste, PastedFormats(box, pasted));
+                if (clipboard.GetText() is { Length: > 0 } pasted)
+                {
+                    Insert(box, pasted, EditKind.Other, EditSource.Paste, PastedFormats(box, pasted));
+                }
+
                 return true;
             case Key.B when ed.Rich != null:
                 ToggleFormat(box, FormatFlags.Bold);
@@ -487,7 +621,15 @@ internal sealed partial class UiStore
                 ToggleFormat(box, FormatFlags.Underline);
                 return true;
             case Key.Z:
-                if (shift) Redo(box); else Undo(box);
+                if (shift)
+                {
+                    Redo(box);
+                }
+                else
+                {
+                    Undo(box);
+                }
+
                 return true;
             case Key.Y when !OperatingSystem.IsMacOS():
                 Redo(box);
@@ -511,16 +653,24 @@ internal sealed partial class UiStore
             char c = s[i];
             if (c == '\r')
             {
-                if (multi && !(i + 1 < s.Length && s[i + 1] == '\n')) _scratch[at + n++] = '\n';
+                if (multi && !(i + 1 < s.Length && s[i + 1] == '\n'))
+                {
+                    _scratch[at + n++] = '\n';
+                }
             }
-            else if (c is '\n' or '\t' or '\u2028' or '\u2029') _scratch[at + n++] = multi ? (c == '\t' ? '\t' : '\n') : ' ';
-            else if (!char.IsControl(c)) _scratch[at + n++] = c;
+            else if (c is '\n' or '\t' or '\u2028' or '\u2029')
+            {
+                _scratch[at + n++] = multi ? (c == '\t' ? '\t' : '\n') : ' ';
+            }
+            else if (!char.IsControl(c))
+            {
+                _scratch[at + n++] = c;
+            }
         }
         _scratchLength += n;
         try
         {
             ref var ed = ref EditorRef(box);
-            // Formats fit the text only if nothing was taken out of it.
             Replace(box, ed.SelectionStart, ed.SelectionEnd, _scratch.AsSpan(at, n), kind, source, n == s.Length ? spans : default);
         }
         finally { _scratchLength = at; }
@@ -530,19 +680,23 @@ internal sealed partial class UiStore
     {
         Span<char> buffer = stackalloc char[2];
         int n = t.Text.EncodeToUtf16(buffer);
-        if (char.IsControl(buffer[0])) return false;
-        // Text arriving while an input method composes is its result: the text in progress gives way to it.
+        if (char.IsControl(buffer[0]))
+        {
+            return false;
+        }
         EndComposition(box);
         Insert(box, buffer[..n]);
         return true;
     }
 
-    // ---------------------------------------------------------------- undo
-
     void Undo(int box)
     {
         ref var ed = ref EditorRef(box);
-        if (ed.History is not { CanUndo: true } history) return;
+        if (ed.History is not { CanUndo: true } history)
+        {
+            return;
+        }
+
         var e = history.Undo();
         if (e.FormatOnly)
         {
@@ -560,8 +714,8 @@ internal sealed partial class UiStore
         if (ed.Filter is { } filter && !filter(LineChars(ed.Line), e.Start, e.Start + e.Inserted, removed, EditSource.Undo))
         {
             _scratchLength = at;
-            ed = ref EditorRef(box);   // the filter is outside code
-            ed.History?.Redo();        // refused: the step stays to undo
+            ed = ref EditorRef(box);
+            ed.History?.Redo();
             return;
         }
         ed = ref EditorRef(box);
@@ -575,7 +729,11 @@ internal sealed partial class UiStore
     void Redo(int box)
     {
         ref var ed = ref EditorRef(box);
-        if (ed.History is not { CanRedo: true } history) return;
+        if (ed.History is not { CanRedo: true } history)
+        {
+            return;
+        }
+
         var e = history.Redo();
         if (e.FormatOnly)
         {
@@ -584,16 +742,14 @@ internal sealed partial class UiStore
         }
         if (ed.Filter is { } filter && !filter(LineChars(ed.Line), e.Start, e.Start + e.Removed, history.InsertedOf(e), EditSource.Redo))
         {
-            history.Undo();   // refused: the step stays to redo
+            history.Undo();
             return;
         }
-        ed = ref EditorRef(box);   // the filter is outside code
+        ed = ref EditorRef(box);
         SpliceLine(ed.Line, e.Start, e.Start + e.Removed, history.InsertedOf(e), history.InsertedSpansOf(e));
         Placed(ref ed, e.Start + e.Inserted, e.Start + e.Inserted);
         Edited(box);
     }
-
-    // ---------------------------------------------------------------- input method
 
     /// <summary>
     /// The input method's text in progress. It is shown in place of the selection, underlined, and is not
@@ -606,9 +762,10 @@ internal sealed partial class UiStore
         var text = c.Text.AsSpan();
         if (!ed.Composing)
         {
-            if (text.IsEmpty) return true;
-            // Composing replaces the selection, as typing would. A filter that refuses keeps it: it is set aside while the
-            // text in progress shows in its place, and comes back selected for the result to replace, or if it is dropped.
+            if (text.IsEmpty)
+            {
+                return true;
+            }
             if (ed.HasSelection)
             {
                 int from = ed.SelectionStart, to = ed.SelectionEnd;
@@ -617,7 +774,11 @@ internal sealed partial class UiStore
                 if (!replaced && ed.Rich is null && ed.SelectionStart == from && ed.SelectionEnd == to)
                 {
                     int length = to - from;
-                    if (ed.Held is null || ed.Held.Length < length) ed.Held = new char[Math.Max(length, 8)];
+                    if (ed.Held is null || ed.Held.Length < length)
+                    {
+                        ed.Held = new char[Math.Max(length, 8)];
+                    }
+
                     LineChars(ed.Line)[from..to].CopyTo(ed.Held);
                     (ed.HeldStart, ed.HeldLength) = (from, length);
                     SpliceLine(ed.Line, from, to, default);
@@ -630,7 +791,10 @@ internal sealed partial class UiStore
             ed.ComposeLength = 0;
         }
         int start = ed.ComposeStart;
-        if (text.IsEmpty) EndComposition(box);
+        if (text.IsEmpty)
+        {
+            EndComposition(box);
+        }
         else
         {
             SpliceLine(ed.Line, start, start + ed.ComposeLength, text);
@@ -640,7 +804,11 @@ internal sealed partial class UiStore
             int caret = start + ed.ComposeMarkStart;
             Placed(ref ed, caret, caret);
         }
-        if (ed.Placeholder != 0) SetHidden(NodeOf(ed.Placeholder), Runs[Tree.Payload(ed.Line)].Length > 0);
+        if (ed.Placeholder != 0)
+        {
+            SetHidden(NodeOf(ed.Placeholder), Runs[Tree.Payload(ed.Line)].Length > 0);
+        }
+
         InvalidatePaint(box);
         return true;
     }
@@ -652,7 +820,11 @@ internal sealed partial class UiStore
     void EndComposition(int box)
     {
         ref var ed = ref EditorRef(box);
-        if (!ed.Composing) return;
+        if (!ed.Composing)
+        {
+            return;
+        }
+
         int start = ed.ComposeStart;
         SpliceLine(ed.Line, start, start + ed.ComposeLength, default);
         ed.ComposeStart = -1;
@@ -665,14 +837,21 @@ internal sealed partial class UiStore
             ed = ref EditorRef(box);
             Placed(ref ed, at + length, at);
         }
-        else Placed(ref ed, start, start);
+        else
+        {
+            Placed(ref ed, start, start);
+        }
     }
 
     /// <summary>Losing focus while composing keeps what was composed, as typed text.</summary>
     void CommitComposition(int box)
     {
         ref var ed = ref EditorRef(box);
-        if (!ed.Composing) return;
+        if (!ed.Composing)
+        {
+            return;
+        }
+
         int start = ed.ComposeStart, length = ed.ComposeLength;
         int at = _scratchLength;
         ScratchReserve(length);
@@ -686,12 +865,14 @@ internal sealed partial class UiStore
         finally { _scratchLength = at; }
     }
 
-    // ---------------------------------------------------------------- pointer
-
     /// <summary>A press in the editor: place the caret (or extend the selection), select a word on a double click, the line or paragraph on a triple.</summary>
     internal void EditorPointerDown(int box, Point at, int clickCount, bool extend)
     {
-        if (EditorRef(box).Composing) CommitComposition(box);
+        if (EditorRef(box).Composing)
+        {
+            CommitComposition(box);
+        }
+
         var (i, upstream) = IndexAt(box, at);
         ref var ed = ref EditorRef(box);
         ed.History?.Close();
@@ -702,17 +883,29 @@ internal sealed partial class UiStore
             var (a, c) = ed.Multiline ? (ParagraphStart(text, i), ParagraphEnd(text, i)) : (0, text.Length);
             Placed(ref ed, c, a);
         }
-        else Placed(ref ed, i, extend ? ed.Anchor : i, upstream);
+        else
+        {
+            Placed(ref ed, i, extend ? ed.Anchor : i, upstream);
+        }
+
         ed.Dragging = clickCount == 1;
         InvalidatePaint(box);
     }
 
     internal void EditorPointerMove(int box, Point at)
     {
-        if (!EditorRef(box).Dragging) return;
+        if (!EditorRef(box).Dragging)
+        {
+            return;
+        }
+
         var (i, upstream) = IndexAt(box, at);
         ref var ed = ref EditorRef(box);
-        if (i == ed.Caret && upstream == ed.Upstream) return;
+        if (i == ed.Caret && upstream == ed.Upstream)
+        {
+            return;
+        }
+
         Placed(ref ed, i, ed.Anchor, upstream);
         InvalidatePaint(box);
     }
@@ -722,41 +915,70 @@ internal sealed partial class UiStore
     internal void FocusChanged(int id, bool focused)
     {
         ref var ui = ref Ui[id];
-        if (focused) ui.Flags |= UiFlags.Focused; else ui.Flags &= ~UiFlags.Focused;
+        if (focused)
+        {
+            ui.Flags |= UiFlags.Focused;
+        }
+        else
+        {
+            ui.Flags &= ~UiFlags.Focused;
+        }
+
         if ((ui.Flags & UiFlags.Editor) != 0)
         {
-            if (!focused) CommitComposition(id);
+            if (!focused)
+            {
+                CommitComposition(id);
+            }
+
             ref var ed = ref EditorRef(id);
-            if (!focused) ed.Dragging = false;
+            if (!focused)
+            {
+                ed.Dragging = false;
+            }
+
             ed.History?.Close();
             ed.FollowCaret = true;
             var border = focused ? ed.Colors.FocusBorder : ed.Colors.Border;
             SetBorderColor(NodeOf(id), border);
-            InvalidatePaint(id);   // caret and selection show only while focused
+            InvalidatePaint(id);
         }
-        if ((ui.Flags & UiFlags.Selectable) != 0) SelectableFocusChanged(id, focused);
+        if ((ui.Flags & UiFlags.Selectable) != 0)
+        {
+            SelectableFocusChanged(id, focused);
+        }
+
         ref var h = ref InputOf(id);
-        if (!Unsafe.IsNullRef(ref h)) h.Focus?.Invoke(focused);
+        if (!Unsafe.IsNullRef(ref h))
+        {
+            h.Focus?.Invoke(focused);
+        }
     }
 
     /// <summary>Scroll a text area by a wheel's delta. Returns whether it moved.</summary>
     internal bool EditorScroll(int box, Point delta)
     {
         ref var ed = ref EditorRef(box);
-        if (!ed.Multiline) return false;
+        if (!ed.Multiline)
+        {
+            return false;
+        }
+
         ref var run = ref EditorRun(ed.Line);
         TextLine single = default;
         float content = Paragraph(ref run, ref single).Height(run.LineHeight);
         float max = MathF.Max(0, content - VisibleHeight(box));
         float y = Math.Clamp(ed.ScrollY - delta.Y, 0, max);
-        if (y == ed.ScrollY) return false;
+        if (y == ed.ScrollY)
+        {
+            return false;
+        }
+
         ed.ScrollY = y;
         ed.FollowCaret = false;
         InvalidatePaint(box);
         return true;
     }
-
-    // ---------------------------------------------------------------- lines
 
     /// <summary>The editor's line node, shaped and, for a text area, broken at its width. Input can arrive before the first frame after an edit, so it may shape now.</summary>
     ref TextRun EditorRun(int line)
@@ -770,7 +992,11 @@ internal sealed partial class UiStore
     static int CaretLine(ReadOnlySpan<TextLine> lines, int index, bool upstream)
     {
         int i = TextLayout.LineOf(lines, index);
-        if (upstream && i > 0 && index == lines[i].TextStart && lines[i - 1].TextEnd == index) i--;
+        if (upstream && i > 0 && index == lines[i].TextStart && lines[i - 1].TextEnd == index)
+        {
+            i--;
+        }
+
         return i;
     }
 
@@ -790,7 +1016,11 @@ internal sealed partial class UiStore
         var line = VisualLineOf(box, ed.Caret, ed.Upstream);
         int end = line.TextEnd;
         bool hard = end > line.TextStart && TextLayout.IsHardBreak(text[end - 1]);
-        if (hard) end = end >= 2 && text[end - 1] == '\n' && text[end - 2] == '\r' ? end - 2 : end - 1;
+        if (hard)
+        {
+            end = end >= 2 && text[end - 1] == '\n' && text[end - 2] == '\r' ? end - 2 : end - 1;
+        }
+
         MoveCaret(box, end, extend, upstream: !hard && end < text.Length);
     }
 
@@ -831,18 +1061,24 @@ internal sealed partial class UiStore
     static int ParagraphStart(ReadOnlySpan<char> text, int index)
     {
         int i = Math.Clamp(index, 0, text.Length);
-        while (i > 0 && !TextLayout.IsHardBreak(text[i - 1])) i--;
+        while (i > 0 && !TextLayout.IsHardBreak(text[i - 1]))
+        {
+            i--;
+        }
+
         return i;
     }
 
     static int ParagraphEnd(ReadOnlySpan<char> text, int index)
     {
         int i = Math.Clamp(index, 0, text.Length);
-        while (i < text.Length && !TextLayout.IsHardBreak(text[i])) i++;
+        while (i < text.Length && !TextLayout.IsHardBreak(text[i]))
+        {
+            i++;
+        }
+
         return i;
     }
-
-    // ---------------------------------------------------------------- geometry
 
     /// <summary>The x of the caret stop before character <paramref name="index"/>, from the start of its line.</summary>
     internal float CaretX(int line, int index)
@@ -893,8 +1129,15 @@ internal sealed partial class UiStore
             float scroll = ed.ScrollY;
             if (ed.FollowCaret)
             {
-                if (caretY + lineHeight - scroll > visibleHeight) scroll = caretY + lineHeight - visibleHeight;
-                if (caretY - scroll < 0) scroll = caretY;
+                if (caretY + lineHeight - scroll > visibleHeight)
+                {
+                    scroll = caretY + lineHeight - visibleHeight;
+                }
+
+                if (caretY - scroll < 0)
+                {
+                    scroll = caretY;
+                }
             }
             ed.ScrollY = Math.Clamp(scroll, 0, MathF.Max(0, view.Height(run.LineHeight) - visibleHeight));
             ed.ScrollX = 0;
@@ -902,8 +1145,16 @@ internal sealed partial class UiStore
         else
         {
             float scroll = ed.ScrollX;
-            if (caretX - scroll > visibleWidth - caretWidth) scroll = caretX - visibleWidth + caretWidth;
-            if (caretX - scroll < 0) scroll = caretX;
+            if (caretX - scroll > visibleWidth - caretWidth)
+            {
+                scroll = caretX - visibleWidth + caretWidth;
+            }
+
+            if (caretX - scroll < 0)
+            {
+                scroll = caretX;
+            }
+
             ed.ScrollX = Math.Clamp(scroll, 0, MathF.Max(0, run.Width + caretWidth - visibleWidth));
         }
         ed.FollowCaret = false;

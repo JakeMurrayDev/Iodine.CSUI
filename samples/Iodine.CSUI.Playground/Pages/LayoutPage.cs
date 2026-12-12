@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Playground;
@@ -94,7 +95,7 @@ static class LayoutPage
     static Node Areas()
     {
         var flip = Signal(false);
-        Node Panel(string area, string label, Func<Theme, Rgba> bg) =>
+        static Node Panel(string area, string label, Func<Theme, Rgba> bg) =>
             Div().GridArea(area).P(10).Rounded(6).Bg(bg).Child(Text(label).TextSm().SemiBold());
         return Kit.Section("Named areas",
             "A grid drawn as rows of cells by name. Moving the sidebar is a different drawing; the panels don't change.",
@@ -139,7 +140,10 @@ static class LayoutPage
                 .Bind(() => (float)width.Value, static (n, w) => n.StyleRef.Width = w)
                 .Bind(() => ratio.Value, static (n, r) => n.StyleRef.AspectRatio = r switch
                 {
-                    Ratio.Square => 1, Ratio.Video => 16f / 9f, Ratio.Photo => 4f / 3f, _ => 3f / 4f,
+                    Ratio.Square => 1,
+                    Ratio.Video => 16f / 9f,
+                    Ratio.Photo => 4f / 3f,
+                    _ => 3f / 4f,
                 }));
         }
         return Kit.Section("Aspect ratios", "A width and a ratio give the height.",

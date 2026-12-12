@@ -54,6 +54,7 @@
       <li><a href="animation.html">Time and animation</a></li>
       <li><a href="services.html">Services</a></li>
       <li><a href="behaviour.html">Behaviour</a></li>
+      <li><a href="building-blocks.html">Building blocks</a></li>
       <li><a href="components.html">Headless primitives</a></li>
       <li><a href="shell.html">Menus, dialogs and the tray</a></li>
     </ul>
@@ -247,10 +248,13 @@ owner.<span class="f">Dispose</span>();   <span class="c">// disposes the effect
 
     <span class="k">var</span> list = <span class="f">Div</span>();
     <span class="k">foreach</span> (<span class="k">int</span> id <span class="k">in</span> ids)
+    {
         list.<span class="f">Child</span>(<span class="f">Div</span>().<span class="f">H</span>(<span class="n">28</span>)
             .<span class="f">Bg</span>(() =&gt; isSelected.<span class="f">IsSelected</span>(id) ? <span class="t">SelectedBg</span> : <span class="t">Rgba</span>.<span class="m">Transparent</span>)
             .<span class="f">OnClick</span>(_ =&gt; selected.<span class="m">Value</span> = id)
             .<span class="f">Child</span>(<span class="f">Text</span>(id)));
+    }
+
     <span class="k">return</span> list;
 }</code></pre></div>
 
@@ -262,11 +266,14 @@ owner.<span class="f">Dispose</span>();   <span class="c">// disposes the effect
     <span class="k">var</span> isChecked = <span class="k">new</span> <span class="t">SetSelector</span>&lt;<span class="k">int</span>&gt;(checkedIds);
     <span class="k">var</span> list = <span class="f">Div</span>();
     <span class="k">foreach</span> (<span class="k">int</span> id <span class="k">in</span> ids)
+    {
         list.<span class="f">Child</span>(<span class="f">Div</span>().<span class="f">H</span>(<span class="n">28</span>)
             .<span class="f">Bg</span>(() =&gt; isChecked.<span class="f">Contains</span>(id) ? <span class="t">SelectedBg</span> : <span class="t">Rgba</span>.<span class="m">Transparent</span>)
             .<span class="f">OnClick</span>(_ =&gt; checkedIds.<span class="m">Value</span> = isChecked.<span class="f">Contains</span>(id)
                 ? checkedIds.<span class="m">Value</span>.<span class="f">Remove</span>(id)
                 : checkedIds.<span class="m">Value</span>.<span class="f">Add</span>(id)));
+    }
+
     <span class="k">return</span> list;
 }</code></pre></div>
     </article>

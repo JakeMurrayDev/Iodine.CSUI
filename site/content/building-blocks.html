@@ -1,0 +1,91 @@
+<h1>Building blocks</h1>
+
+<p class="lead">The framework holds what controls are made of on every platform: each platform's conventions, keyed collections over your data, selections of their keys, the behaviour that moves through a list, dialog buttons, access keys, and forms with validation. Build controls of your own from them; the <a href="components.html">headless primitives</a> list box, tree and table are made of them.</p>
+
+<h2>Platform conventions</h2>
+
+<p>People expect a control to behave as their platform's controls do, in the things they notice: which controls <kbd>Tab</kbd> reaches, what a press in a list does, the order of a dialog's buttons, when a context menu opens. <code>PlatformConventions</code> holds those as one record per platform, and controls read it when they act.</p>
+
+<table>
+  <thead><tr><th></th><th>macOS</th><th>Windows</th><th>Linux</th></tr></thead>
+  <tbody>
+    <tr><td><kbd>Tab</kbd> reaches</td><td>Text fields and lists, or every control with Keyboard Navigation on</td><td>Every control</td><td>Every control</td></tr>
+    <tr><td>Dialog buttons</td><td>OK last</td><td>OK first</td><td>OK last</td></tr>
+    <tr><td>Context menu opens</td><td>As the button goes down</td><td>As it comes up</td><td>As it goes down</td></tr>
+    <tr><td>Access keys</td><td>None</td><td><kbd>Alt</kbd> and a letter</td><td><kbd>Alt</kbd> and a letter</td></tr>
+    <tr><td>Adds to a selection</td><td><kbd>⌘</kbd></td><td><kbd>Ctrl</kbd></td><td><kbd>Ctrl</kbd></td></tr>
+    <tr><td>Tooltip delay</td><td>1,000 ms</td><td>500 ms</td><td>500 ms</td></tr>
+  </tbody>
+</table>
+
+<p><code>Default</code> is the running platform's, read from the OS where it is cheap. <code>Current</code> is the calling thread's: set it to follow another platform, or one of your own made with <code>with</code>.</p>
+
+<snippet name="conventions"/>
+
+<p><code>IOS</code> and <code>Android</code> are presets for touch: a press toggles an item in a list, and no double click acts. Tests made with <code>TestWindow</code> run on <code>TestWindow.Conventions</code>, one set on every OS, so a test means the same on every machine.</p>
+
+<h2>Collections and selection</h2>
+
+<p>A collection keys your items: <code>ListCollection&lt;T, TKey&gt;</code> over a list, read as a signal, with each item's text (for typing to jump, and for its accessible name) and whether it is disabled. <code>TreeCollection&lt;T, TKey&gt;</code> flattens a tree by the keys expanded. A <code>SelectionModel&lt;TKey&gt;</code> holds the keys chosen. Keys rather than positions survive sorting, filtering and a virtual list's reuse of its rows.</p>
+
+<snippet name="selection"/>
+
+<ul>
+  <li><code>SelectionMode</code> chooses none, one or several. A plain press replaces the selection, or toggles an item, as the platform does; set <code>Behavior</code> to choose.</li>
+  <li><kbd>Shift</kbd> extends from the anchor, the last key chosen by a plain press, and replaces the range it made last, so it grows and shrinks.</li>
+  <li><code>OnChange</code> is asked with the keys the selection would hold, and can cancel. <code>DisallowEmpty</code> keeps the last key.</li>
+  <li><code>IsSelected(key)</code> subscribes to that key alone: a change re-runs the bindings of the keys that came or went, however many items there are.</li>
+</ul>
+
+<h2>Selectable lists</h2>
+
+<p><code>SelectableList&lt;TKey&gt;</code> puts a collection and a selection on a container and its rows, made with <code>For</code> or a virtual list. It is one <kbd>Tab</kbd> stop, on the focused row or the first selected one.</p>
+
+<snippet name="selectable-list"/>
+
+<ul>
+  <li><kbd>↑</kbd> and <kbd>↓</kbd> move (or <kbd>←</kbd> and <kbd>→</kbd> across, mirrored right to left), <kbd>Home</kbd> and <kbd>End</kbd> go to the ends, <kbd>Page Up</kbd> and <kbd>Page Down</kbd> move by what shows, and typing jumps to an item by its text.</li>
+  <li><kbd>Space</kbd> and <kbd>Enter</kbd> choose; <kbd>Shift</kbd> extends; the platform's modifier adds; it and <kbd>A</kbd> selects all; <kbd>Escape</kbd> clears.</li>
+  <li>With <code>OnAction</code>, <kbd>Enter</kbd> acts on the item, as does a double click where the platform does.</li>
+  <li><code>UsesVirtualFocus</code> leaves focus in a field and moves a highlight, which the field names to assistive technology as its active descendant.</li>
+</ul>
+
+<h2>List boxes, trees and tables</h2>
+
+<p>The <a href="components.html">headless primitives</a> make the three common lists from the parts above.</p>
+
+<snippet name="listbox"/>
+
+<p>Given its virtual list as its <code>Layout</code>, a list box pages by what shows and reaches items whose rows don't exist yet:</p>
+
+<snippet name="listbox-virtual"/>
+
+<p>A tree shows the rows its collection flattens. <kbd>→</kbd> expands a row, then goes into it; <kbd>←</kbd> collapses it, then goes to its parent. Its <code>Toggle</code> part expands without taking focus.</p>
+
+<snippet name="tree-view"/>
+
+<p>A table selects rows as a list does. A sortable column cycles ascending and descending as it is pressed, and the table holds the descriptor; your data is sorted by your code, so it works on any data:</p>
+
+<snippet name="table"/>
+
+<h2>Dialog buttons and access keys</h2>
+
+<p><code>.DefaultButton()</code> and <code>.CancelButton()</code> mark the buttons <kbd>Enter</kbd> and <kbd>Escape</kbd> press in their dialog, when nothing else took the key. <code>DialogButtons</code> marks both and puts them in the platform's order. <code>.AccessKey('s')</code> presses a button on <kbd>Alt</kbd>+<kbd>S</kbd> where the platform has access keys; the window's <code>AccessKeysShown</code> holds while <kbd>Alt</kbd> is down, for underlining the letters.</p>
+
+<snippet name="dialog-buttons"/>
+
+<h2>Forms</h2>
+
+<p>A <code>Form</code> keeps what each field holds for the person filling it in: whether it is dirty, touched or filled, and the messages its validators give. It knows no validation library. A <code>FormField</code> joins the form it is built in; its control holds <code>Dirty</code>, <code>Touched</code>, <code>Filled</code>, <code>Valid</code> and <code>Invalid</code> for styles, and its label, description and error text name and describe it to assistive technology.</p>
+
+<snippet name="form"/>
+
+<ul>
+  <li><code>Timing</code> says when messages show: on submit, once a field is left, or as it changes.</li>
+  <li>Submitting touches every field, asks every validator, moves focus to the first field in error, and calls <code>OnSubmit</code> only when there is none. <code>Reset</code> puts the fields back.</li>
+  <li>A validator is anything that implements <code>IFormValidator</code>. A field's own <code>Validate</code> function and <code>Required</code> are two.</li>
+</ul>
+
+<p><code>Iodine.Validation.CSUI</code> makes a model's Iodine.Validation validator the form's. Each message's path names the field it belongs to; one with no path is the form's own.</p>
+
+<snippet name="validate-with"/>

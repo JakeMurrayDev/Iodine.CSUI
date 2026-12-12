@@ -1,6 +1,7 @@
-using Iodine.CSUI.Apps.Signals;
 using Iodine.CSUI;
+using Iodine.CSUI.Apps.Signals;
 using Iodine.CSUI.Testing;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Tests;
@@ -10,21 +11,19 @@ public class TestingTests
 {
     static readonly Rgba Grey = Rgba.Hex(0x333333);
 
-    // ---------------------------------------------------------------- the accessibility tree
-
     [Fact]
     public void Roles_and_names_come_from_what_nodes_are_and_plain_boxes_are_left_out() => TestWindow.Run(() =>
     {
         var name = UI.Signal("");
         using var w = new TestWindow(() => Div().SizeFull().P(10).Gap(6).Children(
             Text("Sign up").Heading(1),
-            Div().Children(Div().Child(Text("Your details"))),                  // boxes in boxes: only the text shows
+            Div().Children(Div().Child(Text("Your details"))),
             TextField(name, placeholder: "Name").W(200),
             Div().W(80).H(30).OnClick(_ => { }).Child(Div().Child(Text("  Create \n account "))),
             Div().W(30).H(30).OnClick(_ => { }).Label("Close").Child(Text("×")),
             Div().W(20).H(20).Focusable().Role(Role.CheckBox).Label("Remember me").Checked(() => true),
             Div().AccessibilityHidden().Child(Text("decoration"))));
-        Assert.Equal("""
+        w.Snapshot().Should().Be("""
             window
               heading "Sign up" level 1
               label "Your details"
@@ -33,13 +32,13 @@ public class TestingTests
               button "Close" focusable
               checkbox "Remember me" focusable checked
 
-            """.Replace("\r", ""), w.Snapshot());
+            """.Replace("\r", ""));
         var field = w.Get(Role.TextField);
-        Assert.True(field.Bounds.Width >= 200);
+        (field.Bounds.Width >= 200).Should().BeTrue();
         w.Click(field).Type("Ada");
-        Assert.Equal("Ada", w.Get(Role.TextField).Value);
-        Assert.True(w.Get(Role.TextField).Has(AccessStates.Focused));
-        Assert.Equal(w.Get(Role.TextField).Node, w.Tree.Focus?.Node);
+        w.Get(Role.TextField).Value.Should().Be("Ada");
+        w.Get(Role.TextField).Has(AccessStates.Focused).Should().BeTrue();
+        (w.Tree.Focus?.Node).Should().Be(w.Get(Role.TextField).Node);
     });
 
     [Fact]
@@ -56,17 +55,17 @@ public class TestingTests
                 .OnAccessAction(AccessAction.Increment, _ => steps.Value++)));
         var save = w.Get(Role.Button, "Save");
         w.Do(save, AccessAction.Click);
-        Assert.Equal(1, saved);
+        saved.Should().Be(1);
         w.Do(w.Get(Role.TextField), AccessAction.Focus).Do(w.Get(Role.TextField), AccessAction.SetValue, "bye");
-        Assert.Equal("bye", text.Value);
-        w.Key("secondary-z");                                    // one undo step, like any edit
-        Assert.Equal("hello", text.Value);
+        text.Value.Should().Be("bye");
+        w.Key("secondary-z");
+        text.Value.Should().Be("hello");
         w.Do(w.Get(Role.Slider, "Volume"), AccessAction.Increment);
-        Assert.Equal(new AccessRange(1, 0, 10), w.Get(Role.Slider).Range);
+        w.Get(Role.Slider).Range.Should().Be(new AccessRange(1, 0, 10));
         busy.Value = true;
-        Assert.True(w.Get(Role.Button, "Save").Has(AccessStates.Disabled));
-        Assert.Throws<InvalidOperationException>(() => w.Do(w.Get(Role.Button, "Save"), AccessAction.Click));
-        Assert.Equal(1, saved);
+        w.Get(Role.Button, "Save").Has(AccessStates.Disabled).Should().BeTrue();
+        FluentActions.Invoking(() => w.Do(w.Get(Role.Button, "Save"), AccessAction.Click)).Should().ThrowExactly<InvalidOperationException>();
+        saved.Should().Be(1);
     });
 
     [Fact]
@@ -82,13 +81,11 @@ public class TestingTests
         var before = w.Tree;
         status.Value = "Saved";
         var after = w.Tree;
-        Assert.Equal([("Saved", LiveRegion.Polite)], heard);
-        // The text changed, and so did the status that holds it (its child's name is part of what it says);
-        // nothing else did.
-        Assert.Equal(["label \"Saved\""], after.ChangedSince(before).Select(n => n.ToString()));
+        heard.Should().Equal([("Saved", LiveRegion.Polite)]);
+        after.ChangedSince(before).Select(n => n.ToString()).Should().Equal(["label \"Saved\""]);
         w.Window.Announce("Upload finished", LiveRegion.Assertive);
-        Assert.Equal(("Upload finished", LiveRegion.Assertive), heard[^1]);
-        Assert.Equal(after.Count, after.ChangedSince(null).Count);
+        heard[^1].Should().Be(("Upload finished", LiveRegion.Assertive));
+        after.ChangedSince(null).Count.Should().Be(after.Count);
     });
 
     /// <summary>
@@ -118,7 +115,7 @@ public class TestingTests
             Div().Disabled(() => off.Value).Child(Div().W(60).H(20).OnClick(_ => { }).Child(Text("Inside"))),
             Div().W(20).H(20).Role(Role.CheckBox).Label("Remember").Checked(() => on.Value),
             cell = Div().Role(Role.Cell).Child(Div().Child(Text(() => text.Value)).Child(Text("!"))),
-            Div().Heading(2).Child(Div().Focusable().Child(Div().Child(Text(() => text.Value)))),   // a group between
+            Div().Heading(2).Child(Div().Focusable().Child(Div().Child(Text(() => text.Value)))),
             TextField(field, placeholder: "Name").W(200),
             Div().H(70).OverflowYScroll().FlexCol().For(items, s => Div().H(30).OnClick(_ => { }).Child(Text(s))),
             plain = Div().W(80).H(20).Child(Text("Plain"))));
@@ -128,11 +125,11 @@ public class TestingTests
         {
             w.Draw();
             var missed = w.Window.AccessMissed();
-            Assert.True(missed.Count == 0, $"after {what}, the kept tree missed: {string.Join("; ", missed)}");
+            (missed.Count == 0).Should().BeTrue($"after {what}, the kept tree missed: {string.Join("; ", missed)}");
         }
         Check("mounting");
         text.Value = "Goodbye"; Check("text in a label, a button, a live status and a cell");
-        Assert.Equal(["Goodbye"], heard);
+        heard.Should().Equal(["Goodbye"]);
         text.Value = "   "; Check("text becoming blank");
         text.Value = "Back"; Check("text coming back");
         name.Value = "Other"; Check("a bound label");
@@ -141,7 +138,7 @@ public class TestingTests
         hide.Value = true; Check("a hidden binding");
         hide.Value = false; Check("unhiding");
         off.Value = true; Check("disabling a box");
-        Assert.True(w.Get(Role.Button, "Inside").Has(AccessStates.Disabled));
+        w.Get(Role.Button, "Inside").Has(AccessStates.Disabled).Should().BeTrue();
         off.Value = false; Check("enabling it");
         on.Value = true; Check("a checked state");
         items.Value = ["four", "two", "three", "one"]; Check("a list reordered");
@@ -157,10 +154,10 @@ public class TestingTests
         plain.Role(Role.Heading); Check("a role set");
         plain.AccessibilityHidden(); Check("hidden from assistive technology");
         cell.Description("A cell"); Check("a description");
-        Assert.Equal("Back !", w.Get(Role.Cell).Name);
-        Assert.Equal("Back", w.Get(Role.Heading).Name);
-        Assert.Equal("Other", w.Get(Role.Group, "Other").Name);
-        Assert.Equal(["four", "two", "one", "five", "six"], w.Get(Role.ScrollView).QueryAll(Role.Button).Select(b => b.Name));
+        w.Get(Role.Cell).Name.Should().Be("Back !");
+        w.Get(Role.Heading).Name.Should().Be("Back");
+        w.Get(Role.Group, "Other").Name.Should().Be("Other");
+        w.Get(Role.ScrollView).QueryAll(Role.Button).Select(b => b.Name).Should().Equal(["four", "two", "one", "five", "six"]);
     });
 
     [Fact]
@@ -200,7 +197,7 @@ public class TestingTests
         {
             w.Draw();
             var missed = w.Window.AccessMissed();
-            Assert.True(missed.Count == 0, $"after {what}, the kept tree missed: {string.Join("; ", missed.Take(5))}");
+            (missed.Count == 0).Should().BeTrue($"after {what}, the kept tree missed: {string.Join("; ", missed.Take(5))}");
         }
         Check("mounting");
         int Summed(Action change)
@@ -212,11 +209,10 @@ public class TestingTests
             w.Window.Accessibility();
             return w.Window.AccessPositionsSummed - before;
         }
-        // A repaint that moves nothing sums no position; a box that grows moves what follows it, and only that.
-        Assert.Equal(0, Summed(w.Window.InvalidatePaint));
+        Summed(w.Window.InvalidatePaint).Should().Be(0);
         int all = Summed(() => top.Value = 60);
         Check("the first box growing, moving everything after it");
-        Assert.True(Summed(() => cols.Value = 100) < all / 2);
+        (Summed(() => cols.Value = 100) < all / 2).Should().BeTrue();
         Check("a box in a row growing, moving its sibling");
         wide.Value = 200; Check("an absolute box's container narrowing");
         cols.Value = 140; Check("a grid's auto column following a box that grew");
@@ -225,7 +221,6 @@ public class TestingTests
         list.ScrollToIndex(150); Check("a virtual list scrolled far");
         rows.Value = [.. Enumerable.Range(0, 20)]; Check("its items cut short, so its view comes back");
         scroller.ScrollOffset = new Point(0, 500); Check("an offset past the end, held at the end by the next paint");
-        // A box scrolled while it was built, before it joined the window: what scrolls in it later is still found.
         late.Value = true; Check("a scrolled box joining the window");
         built.ScrollOffset = new Point(0, 40); Check("that box scrolled again");
     });
@@ -239,7 +234,7 @@ public class TestingTests
         {
             w.Draw();
             var missed = w.Window.AccessMissed();
-            Assert.True(missed.Count == 0, $"after {what}, the kept tree missed: {string.Join("; ", missed.Take(5))}");
+            (missed.Count == 0).Should().BeTrue($"after {what}, the kept tree missed: {string.Join("; ", missed.Take(5))}");
         }
         Check("mounting");
         table.Create(1000); Check("creating 1,000 rows");
@@ -253,7 +248,7 @@ public class TestingTests
         table.Create(500); Check("replacing every row");
         table.Clear(); Check("clearing");
         table.Create(20); Check("creating again, in freed slots");
-        Assert.Equal(20 + 13, w.Tree.Count);   // the rows, the window, its labels and buttons, and the list, a scroll view since it scrolled
+        w.Tree.Count.Should().Be(20 + 13);
     });
 
     [Fact]
@@ -262,13 +257,13 @@ public class TestingTests
         using var w = new TestWindow(() => Div().SizeFull().Children(
             Div().W(80).H(30).OnClick(_ => { }).Child(Text("Add")),
             Div().W(80).H(30).OnClick(_ => { }).Child(Text("Add"))));
-        var none = Assert.Throws<InvalidOperationException>(() => w.Get(Role.Button, "Remove"));
-        Assert.Contains("No nodes match Button \"Remove\"", none.Message);
-        Assert.Contains("button \"Add\"", none.Message);
-        var two = Assert.Throws<InvalidOperationException>(() => w.Get(Role.Button, "Add"));
-        Assert.Contains("2 nodes match", two.Message);
-        Assert.Null(w.Query(Role.Button, "Remove"));
-        Assert.Equal(2, w.QueryAll(Role.Button, "add", exact: false).Count);
+        var none = FluentActions.Invoking(() => w.Get(Role.Button, "Remove")).Should().ThrowExactly<InvalidOperationException>().Which;
+        none.Message.Should().Contain("No nodes match Button \"Remove\"");
+        none.Message.Should().Contain("button \"Add\"");
+        var two = FluentActions.Invoking(() => w.Get(Role.Button, "Add")).Should().ThrowExactly<InvalidOperationException>().Which;
+        two.Message.Should().Contain("2 nodes match");
+        w.Query(Role.Button, "Remove").Should().BeNull();
+        w.QueryAll(Role.Button, "add", exact: false).Count.Should().Be(2);
     });
 
     [Fact]
@@ -283,7 +278,7 @@ public class TestingTests
                     Div().W(60).H(20).OnClick(_ => removed++).Child(Text("Remove")))),
             Div().Role(Role.Cell).Child(Div().Child(Text("42"))),
             Div().Heading(2).Child(Text("Totals"))));
-        Assert.Equal("""
+        w.Snapshot().Should().Be("""
             window
               list "Fruit"
                 listitem "Apple"
@@ -292,20 +287,18 @@ public class TestingTests
               cell "42"
               heading "Totals" level 2
 
-            """.Replace("\r", ""), w.Snapshot());
+            """.Replace("\r", ""));
         w.Click(w.Get(Role.ListItem, "Pear").Get(Role.Button, "Remove"));
-        Assert.Equal(1, removed);
+        removed.Should().Be(1);
     });
 
     [Fact]
     public void Run_hands_back_what_the_test_returns() =>
-        Assert.Equal("button \"Go\" focusable", TestWindow.Run(() =>
+        TestWindow.Run(() =>
         {
             using var w = new TestWindow(() => Div().SizeFull().Child(Div().W(40).H(20).OnClick(_ => { }).Child(Text("Go"))));
             return w.Get(Role.Button).ToString();
-        }));
-
-    // ---------------------------------------------------------------- the testing package on the services page
+        }).Should().Be("button \"Go\" focusable");
 
     [Fact]
     public void The_services_page_reads_as_lists_of_cards_with_headings_and_buttons() => TestWindow.Run(() =>
@@ -313,14 +306,14 @@ public class TestingTests
         SignalsServicesApp page = null!;
         using var w = Mount(h => page = new SignalsServicesApp(h));
         var tree = w.Tree;
-        Assert.Equal("Board", tree.Get(Role.Heading, "Board").Name);
-        Assert.Equal(["To do", "Doing", "Done"], tree.QueryAll(Role.List).Select(l => l.Name));
-        Assert.Equal(4, tree.Get(Role.List, "To do").QueryAll(Role.ListItem).Count);
-        Assert.Equal(page.Cards(0)[0].Title, tree.Get(Role.List, "To do").QueryAll(Role.ListItem)[0].Name);
-        Assert.False(tree.Get(Role.Button, "Clear done").Has(AccessStates.Disabled));
+        tree.Get(Role.Heading, "Board").Name.Should().Be("Board");
+        tree.QueryAll(Role.List).Select(l => l.Name).Should().Equal(["To do", "Doing", "Done"]);
+        tree.Get(Role.List, "To do").QueryAll(Role.ListItem).Count.Should().Be(4);
+        tree.Get(Role.List, "To do").QueryAll(Role.ListItem)[0].Name.Should().Be(page.Cards(0)[0].Title);
+        tree.Get(Role.Button, "Clear done").Has(AccessStates.Disabled).Should().BeFalse();
         w.Click(w.Get(Role.Button, "Clear done"));
-        Assert.True(w.Get(Role.Button, "Clear done").Has(AccessStates.Disabled));
-        Assert.Empty(w.Get(Role.List, "Done").QueryAll(Role.ListItem));
+        w.Get(Role.Button, "Clear done").Has(AccessStates.Disabled).Should().BeTrue();
+        w.Get(Role.List, "Done").QueryAll(Role.ListItem).Should().BeEmpty();
     });
 
     [Fact]
@@ -330,10 +323,10 @@ public class TestingTests
         using var w = Mount(h => page = new SignalsServicesApp(h));
         var card = w.Get(Role.List, "To do").QueryAll(Role.ListItem)[0];
         w.Drag(card, w.Get(Role.List, "Doing"));
-        Assert.Equal(3, page.Cards(0).Count);
-        Assert.Equal(3, page.Cards(1).Count);
-        Assert.Equal(card.Name, w.Get(Role.List, "Doing").QueryAll(Role.ListItem)[^1].Name);
-        Assert.False(w.Window.IsDragging);
+        page.Cards(0).Count.Should().Be(3);
+        page.Cards(1).Count.Should().Be(3);
+        w.Get(Role.List, "Doing").QueryAll(Role.ListItem)[^1].Name.Should().Be(card.Name);
+        w.Window.IsDragging.Should().BeFalse();
     });
 
     [Fact]
@@ -343,16 +336,16 @@ public class TestingTests
         using var w = Mount(h => page = new SignalsServicesApp(h));
         Themes.System = SystemTheme.Light;
         w.Key("secondary-n");
-        Assert.Equal(5, page.Cards(0).Count);
+        page.Cards(0).Count.Should().Be(5);
         w.Key("secondary-k secondary-t");
-        Assert.True(Themes.IsDark);
+        Themes.IsDark.Should().BeTrue();
         w.Click(w.Get(Role.Button, "Break it"));
-        Assert.Equal("The chart's data went missing.", w.GetByText("The chart's data went missing.").Name);
+        w.GetByText("The chart's data went missing.").Name.Should().Be("The chart's data went missing.");
         w.Click(w.Get(Role.Button, "Retry"));
-        Assert.Null(w.Query(Role.Button, "Retry"));
-        Assert.NotNull(w.Query(Role.Button, "Break it"));
+        w.Query(Role.Button, "Retry").Should().BeNull();
+        w.Query(Role.Button, "Break it").Should().NotBeNull();
         w.Tab();
-        Assert.Equal("System", w.Tree.Focus?.Name);
+        (w.Tree.Focus?.Name).Should().Be("System");
     });
 
     [Fact]
@@ -370,13 +363,11 @@ public class TestingTests
         });
         width.AnimateTo(300, TimeSpan.FromMilliseconds(250));
         w.Advance(TimeSpan.FromMilliseconds(120));
-        Assert.InRange(box.Layout.Width, 101, 299);
+        box.Layout.Width.Should().BeInRange(101, 299);
         w.Advance(TimeSpan.FromMilliseconds(400));
-        Assert.Equal(300, box.Layout.Width);
-        Assert.Equal(5, ticks);
+        box.Layout.Width.Should().Be(300);
+        ticks.Should().Be(5);
     });
-
-    // ---------------------------------------------------------------- the platform adapter (AccessKit)
 
     static int Pushed(string update) => System.Text.RegularExpressions.Regex.Count(update, @"\(#\d+, Node \{");
     static ulong Id(TestWindow w, AccessNode n) => SignalWindow.AccessKitId(n.Node, w.Tree.Root.Node);
@@ -384,7 +375,11 @@ public class TestingTests
     [Fact]
     public void The_platform_adapter_gets_the_whole_tree_once_then_only_what_changed()
     {
-        if (!AccessKit.Available) Assert.Skip("AccessKit's native library isn't shipped for this platform yet");
+        if (!AccessKit.Available)
+        {
+            throw Xunit.Sdk.SkipException.ForSkip("AccessKit's native library isn't shipped for this platform yet");
+        }
+
         TestWindow.Run(() =>
         {
             var name = UI.Signal("");
@@ -395,33 +390,37 @@ public class TestingTests
                 Div().W(80).H(30).OnClick(_ => { }).Child(Text("Create")),
                 Div().W(20).H(20).Focusable().Role(Role.CheckBox).Label("Remember me").Checked(() => on.Value)), scale: 2);
             var full = w.Window.AccessKitUpdate(full: true);
-            Assert.Equal(5, Pushed(full));
-            Assert.Contains("root: #1, toolkit_name: Some(\"Iodine\")", full);
-            Assert.Contains("role: Window", full);
-            Assert.Contains("transform: Affine([2.0, 0.0, 0.0, 2.0, 0.0, 0.0])", full);          // logical px to physical
-            Assert.Contains("role: Heading, actions: [ScrollIntoView], label: \"Sign up\", level: 1", full);
-            Assert.Contains("role: TextInput, actions: [Focus, ScrollIntoView, SetValue], value: \"\", placeholder: \"Name\"", full);
-            Assert.Contains("role: Button, actions: [Click, Focus, ScrollIntoView], label: \"Create\", bounds: Rect { x0: 10.0, y0: 72.0, x1: 90.0, y1: 102.0 }", full);
-            Assert.Contains("label: \"Remember me\", toggled: True", full);
+            Pushed(full).Should().Be(5);
+            full.Should().Contain("root: #1, toolkit_name: Some(\"Iodine\")");
+            full.Should().Contain("role: Window");
+            full.Should().Contain("transform: Affine([2.0, 0.0, 0.0, 2.0, 0.0, 0.0])");
+            full.Should().Contain("role: Heading, actions: [ScrollIntoView], label: \"Sign up\", level: 1");
+            full.Should().Contain("role: TextInput, actions: [Focus, ScrollIntoView, SetValue], value: \"\", placeholder: \"Name\"");
+            full.Should().Contain("role: Button, actions: [Click, Focus, ScrollIntoView], label: \"Create\", bounds: Rect { x0: 10.0, y0: 72.0, x1: 90.0, y1: 102.0 }");
+            full.Should().Contain("label: \"Remember me\", toggled: True");
 
-            Assert.Equal(0, Pushed(w.Window.AccessKitUpdate(full: false)));      // nothing changed: just the focus
+            Pushed(w.Window.AccessKitUpdate(full: false)).Should().Be(0);
             w.Click(w.Get(Role.TextField)).Type("Ada");
             var typed = w.Window.AccessKitUpdate(full: false);
-            Assert.Equal(1, Pushed(typed));
-            Assert.Contains("value: \"Ada\"", typed);
-            Assert.Contains($"focus: #{Id(w, w.Get(Role.TextField))} ", typed);
+            Pushed(typed).Should().Be(1);
+            typed.Should().Contain("value: \"Ada\"");
+            typed.Should().Contain($"focus: #{Id(w, w.Get(Role.TextField))} ");
             on.Value = false;
             w.Draw();
-            Assert.Contains("toggled: False", w.Window.AccessKitUpdate(full: false));
+            w.Window.AccessKitUpdate(full: false).Should().Contain("toggled: False");
             w.Tab();
-            Assert.Equal(0, Pushed(w.Window.AccessKitUpdate(full: false)));       // focus moved and nothing else
+            Pushed(w.Window.AccessKitUpdate(full: false)).Should().Be(0);
         });
     }
 
     [Fact]
     public void Labels_name_what_they_label_and_meters_radio_groups_spin_buttons_and_orientation_reach_the_platform()
     {
-        if (!AccessKit.Available) Assert.Skip("AccessKit's native library isn't shipped for this platform yet");
+        if (!AccessKit.Available)
+        {
+            throw Xunit.Sdk.SkipException.ForSkip("AccessKit's native library isn't shipped for this platform yet");
+        }
+
         TestWindow.Run(() =>
         {
             var words = UI.Signal("Accept the terms");
@@ -434,28 +433,32 @@ public class TestingTests
                 Div().FlexRow().Role(Role.RadioGroup).Label("Size").Child(Div().W(20).H(20).Focusable().Role(Role.RadioButton).Label("Small")),
                 Div().W(60).H(20).Focusable().Role(Role.SpinButton).Label("Quantity"),
                 Div().W(1).H(20).Role(Role.Separator).AccessOrientation(Iodine.CSUI.Orientation.Vertical)));
-            Assert.Equal("Accept the terms", w.Get(Role.CheckBox).Name);
-            Assert.True(w.Get(Role.Separator).Has(AccessStates.Vertical));
+            w.Get(Role.CheckBox).Name.Should().Be("Accept the terms");
+            w.Get(Role.Separator).Has(AccessStates.Vertical).Should().BeTrue();
             var full = w.Window.AccessKitUpdate(full: true);
-            Assert.Contains("role: CheckBox", full);
-            Assert.Contains("label: \"Accept the terms\", toggled: False", full);
-            Assert.Contains("role: Meter", full);
-            Assert.Contains("role: RadioGroup", full);
-            Assert.Contains("role: SpinButton", full);
-            Assert.Contains("orientation: Vertical", full);
+            full.Should().Contain("role: CheckBox");
+            full.Should().Contain("label: \"Accept the terms\", toggled: False");
+            full.Should().Contain("role: Meter");
+            full.Should().Contain("role: RadioGroup");
+            full.Should().Contain("role: SpinButton");
+            full.Should().Contain("orientation: Vertical");
 
             words.Value = "Accept every term";
             w.Draw();
             var renamed = w.Window.AccessKitUpdate(full: false);
-            Assert.Contains("label: \"Accept every term\", toggled: False", renamed);
-            Assert.Equal("Accept every term", w.Get(Role.CheckBox).Name);
+            renamed.Should().Contain("label: \"Accept every term\", toggled: False");
+            w.Get(Role.CheckBox).Name.Should().Be("Accept every term");
         });
     }
 
     [Fact]
     public void A_screen_readers_requests_click_focus_and_set_values_and_stale_or_disabled_targets_are_refused()
     {
-        if (!AccessKit.Available) Assert.Skip("AccessKit's native library isn't shipped for this platform yet");
+        if (!AccessKit.Available)
+        {
+            throw Xunit.Sdk.SkipException.ForSkip("AccessKit's native library isn't shipped for this platform yet");
+        }
+
         TestWindow.Run(() =>
         {
             int clicks = 0;
@@ -470,47 +473,49 @@ public class TestingTests
                 Div().W(100).H(10).Role(Role.Slider).Label("Volume").Range(() => steps.Value, 0, 10)
                     .OnAccessAction(AccessAction.Increment, _ => steps.Value++),
                 Div().Show(() => show.Value, () => gone = Div().W(40).H(20).OnClick(_ => clicks += 100).Child(Text("Gone")))));
-            Assert.Contains("role: Slider, actions: [Increment, ScrollIntoView], label: \"Volume\"", w.Window.AccessKitUpdate(full: true));
+            w.Window.AccessKitUpdate(full: true).Should().Contain("role: Slider, actions: [Increment, ScrollIntoView], label: \"Volume\"");
             w.Window.AccessKitRequest(AccessKit.ActionClick, Id(w, w.Get(Role.Button, "Save")));
-            Assert.Equal(1, clicks);
+            clicks.Should().Be(1);
             w.Window.AccessKitRequest(AccessKit.ActionFocus, Id(w, w.Get(Role.TextField)));
             w.Window.AccessKitRequest(AccessKit.ActionSetValue, Id(w, w.Get(Role.TextField)), "Grace");
-            Assert.Equal("Grace", text.Value);
-            Assert.Equal(w.Get(Role.TextField).Node, w.Window.Focused);
+            text.Value.Should().Be("Grace");
+            w.Window.Focused.Should().Be(w.Get(Role.TextField).Node);
             w.Window.AccessKitRequest(AccessKit.ActionIncrement, Id(w, w.Get(Role.Slider)));
-            Assert.Equal(1, steps.Value);
+            steps.Value.Should().Be(1);
             var stale = Id(w, w.Get(Role.Button, "Gone"));
             show.Value = false;
             w.Draw();
             w.Window.AccessKitRequest(AccessKit.ActionClick, stale);
             busy.Value = true;
             w.Draw();
-            Assert.DoesNotContain("Click", w.Window.AccessKitUpdate(full: false));   // disabled: no actions offered
+            w.Window.AccessKitUpdate(full: false).Should().NotContain("Click");
             w.Window.AccessKitRequest(AccessKit.ActionClick, Id(w, w.Get(Role.Button, "Save")));
-            Assert.Equal(1, clicks);
+            clicks.Should().Be(1);
         });
     }
 
     [Fact]
     public void An_announcement_reaches_the_adapter_as_a_live_node_under_the_window()
     {
-        if (!AccessKit.Available) Assert.Skip("AccessKit's native library isn't shipped for this platform yet");
+        if (!AccessKit.Available)
+        {
+            throw Xunit.Sdk.SkipException.ForSkip("AccessKit's native library isn't shipped for this platform yet");
+        }
+
         TestWindow.Run(() =>
         {
             using var w = new TestWindow(() => Div().SizeFull().Child(Text("Page")));
             w.Window.AccessKitUpdate(full: true);
             w.Window.Announce("Upload finished");
             var update = w.Window.AccessKitUpdate(full: false);
-            Assert.Contains("(#2, Node { role: Label, value: \"Upload finished\", live: Polite", update);
-            Assert.Contains(", #2]", update);                                        // a child of the window
-            Assert.Equal(2, Pushed(update));
-            Assert.Equal(0, Pushed(w.Window.AccessKitUpdate(full: false)));
+            update.Should().Contain("(#2, Node { role: Label, value: \"Upload finished\", live: Polite");
+            update.Should().Contain(", #2]");
+            Pushed(update).Should().Be(2);
+            Pushed(w.Window.AccessKitUpdate(full: false)).Should().Be(0);
             w.Window.Announce("Disk full", LiveRegion.Assertive);
-            Assert.Contains("value: \"Disk full\", live: Assertive", w.Window.AccessKitUpdate(full: false));
+            w.Window.AccessKitUpdate(full: false).Should().Contain("value: \"Disk full\", live: Assertive");
         });
     }
-
-    // ---------------------------------------------------------------- the inspector
 
     [Fact]
     public void The_inspector_picks_any_node_under_the_pointer_without_the_app_seeing_the_click() => TestWindow.Run(() =>
@@ -522,30 +527,30 @@ public class TestingTests
                 inner = Div().H(40).Children(label = Text("Title")))));
         int quads = w.Window.LastStats.Quads;
         w.Key("alt-secondary-i");
-        Assert.True(w.Window.InspectorOpen);
-        Assert.True(w.Window.InspectorPicking);
-        Assert.True(w.Window.LastStats.Quads > quads);              // the panel
+        w.Window.InspectorOpen.Should().BeTrue();
+        w.Window.InspectorPicking.Should().BeTrue();
+        (w.Window.LastStats.Quads > quads).Should().BeTrue();
         w.Hover(new Point(card.WindowPosition.X + 200, card.WindowPosition.Y + 80));
-        Assert.Equal(card, w.Window.Inspected);                       // a box, though only its parent handles input
+        w.Window.Inspected.Should().Be(card);
         w.Hover(label);
-        Assert.Equal(label, w.Window.Inspected);
+        w.Window.Inspected.Should().Be(label);
         w.Key("up");
-        Assert.Equal(inner, w.Window.Inspected);
+        w.Window.Inspected.Should().Be(inner);
         w.Key("down");
-        Assert.Equal(label, w.Window.Inspected);
+        w.Window.Inspected.Should().Be(label);
         w.Click(inner);
-        Assert.Equal(0, clicks);                                      // picking took the click
-        Assert.False(w.Window.InspectorPicking);
-        Assert.Equal(inner, w.Window.Inspected);
+        clicks.Should().Be(0);
+        w.Window.InspectorPicking.Should().BeFalse();
+        w.Window.Inspected.Should().Be(inner);
         w.Click(inner);
-        Assert.Equal(1, clicks);                                      // once picked, the app has its input back
-        Assert.Equal(inner, w.Window.Inspected);
-        w.Key("alt-secondary-i");                                     // pick again
-        Assert.True(w.Window.InspectorPicking);
-        w.Key("alt-secondary-i");                                     // and close
-        Assert.False(w.Window.InspectorOpen);
-        Assert.Equal(quads, w.Window.LastStats.Quads);
-        Assert.DoesNotContain(w.Tree.All, n => n.Name == "Inspector");
+        clicks.Should().Be(1);
+        w.Window.Inspected.Should().Be(inner);
+        w.Key("alt-secondary-i");
+        w.Window.InspectorPicking.Should().BeTrue();
+        w.Key("alt-secondary-i");
+        w.Window.InspectorOpen.Should().BeFalse();
+        w.Window.LastStats.Quads.Should().Be(quads);
+        w.Tree.All.Should().NotContain(n => n.Name == "Inspector");
     });
 
     static TestWindow Mount(Func<IRenderHost, ISignalsPage> make) => TestWindow.Attach(h => make(h).Window);

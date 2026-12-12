@@ -1,50 +1,116 @@
 using System.Globalization;
 using System.Numerics;
+
 using Iodine.CSUI.Typography;
 
 namespace Iodine.CSUI;
 
 /// <summary>
-/// A fill or stroke from SVG: a colour, <c>currentColor</c> (the text colour where it is drawn) at an opacity, or a
-/// <see cref="Gradient"/> at the opacity in <see cref="Color"/>'s alpha. <see cref="Space"/> maps the gradient's
-/// space to the document's user space for the shape it paints (its units, its <c>gradientTransform</c> and the
-/// shape's transforms).
+/// Represents a fill or stroke from SVG: a color, <c>currentColor</c> at an opacity, or a gradient at an opacity.
 /// </summary>
+/// <param name="Color">
+/// The color to paint with. With <paramref name="Current"/> or a <paramref name="Gradient"/>, only its alpha counts, as
+/// the opacity.
+/// </param>
+/// <param name="Current"><see langword="true"/> to paint with <c>currentColor</c>, the text color where the drawing is drawn; otherwise, <see langword="false"/>.</param>
+/// <param name="Gradient">The gradient to paint with, or <see langword="null"/> to paint with a color.</param>
+/// <param name="Space">
+/// The map from the gradient's space to the document's user space for the shape it paints: its units, its
+/// <c>gradientTransform</c> and the shape's transforms.
+/// </param>
 public readonly record struct SvgPaint(Rgba Color, bool Current = false, SvgGradient? Gradient = null, Matrix3x2 Space = default)
 {
-    /// <summary>The colour, with <c>currentColor</c> taken as <paramref name="current"/>. A gradient's colours come from its stops.</summary>
+    /// <summary>Works out the color the paint stands for, given the color <c>currentColor</c> stands for.</summary>
+    /// <param name="current">The color <c>currentColor</c> stands for.</param>
+    /// <returns>
+    /// <paramref name="current"/> at the paint's opacity if the paint is <c>currentColor</c>; otherwise, <see cref="Color"/>.
+    /// A gradient's colors come from its stops instead.
+    /// </returns>
     public Rgba Resolve(Rgba current) => Current ? current.WithAlpha(current.A * Color.A) : Color;
 }
 
-/// <summary>One stop of an SVG gradient: its colour (<c>currentColor</c> allowed) at an offset from 0 to 1.</summary>
+/// <summary>Represents one stop of an SVG gradient.</summary>
+/// <param name="Offset">Where the stop is along the gradient, from 0 to 1.</param>
+/// <param name="Color">The stop's color and opacity, which may be <c>currentColor</c>.</param>
 public readonly record struct SvgStop(float Offset, SvgPaint Color);
 
 /// <summary>
-/// An SVG <c>linearGradient</c> or <c>radialGradient</c>, with what it takes through <c>href</c> filled in and its
-/// lengths resolved: fractions of the shape's box (<see cref="BoundingBoxUnits"/>, SVG's default) or user units.
-/// A linear one runs from (X1, Y1) to (X2, Y2). A radial one runs from its focal circle (Fx, Fy, Fr) to its end
-/// circle (Cx, Cy, R); a focal circle reaching outside the end one is moved in, as SVG 1.1 does.
+/// Represents an SVG <c>linearGradient</c> or <c>radialGradient</c>, with what it takes from the gradients its
+/// <c>href</c> names filled in.
 /// </summary>
+/// <remarks>
+/// Its lengths are fractions of the painted shape's box when <see cref="BoundingBoxUnits"/> is set, as SVG has by
+/// default, and user units otherwise. A linear gradient runs from (<see cref="X1"/>, <see cref="Y1"/>) to
+/// (<see cref="X2"/>, <see cref="Y2"/>). A radial gradient runs from its focal circle (<see cref="Fx"/>,
+/// <see cref="Fy"/>, <see cref="Fr"/>) to its end circle (<see cref="Cx"/>, <see cref="Cy"/>, <see cref="R"/>). A
+/// focal circle reaching outside the end circle is moved in, as SVG 1.1 does.
+/// </remarks>
 public sealed class SvgGradient
 {
+    /// <summary>Gets whether the gradient is linear or radial.</summary>
+    /// <value>The gradient's kind.</value>
     public GradientKind Kind { get; }
+
+    /// <summary>Gets the x coordinate of a linear gradient's start.</summary>
+    /// <value>The start's x coordinate, in the gradient's units.</value>
     public float X1 { get; }
+
+    /// <summary>Gets the y coordinate of a linear gradient's start.</summary>
+    /// <value>The start's y coordinate, in the gradient's units.</value>
     public float Y1 { get; }
+
+    /// <summary>Gets the x coordinate of a linear gradient's end.</summary>
+    /// <value>The end's x coordinate, in the gradient's units.</value>
     public float X2 { get; }
+
+    /// <summary>Gets the y coordinate of a linear gradient's end.</summary>
+    /// <value>The end's y coordinate, in the gradient's units.</value>
     public float Y2 { get; }
+
+    /// <summary>Gets the x coordinate of the center of a radial gradient's end circle.</summary>
+    /// <value>The center's x coordinate, in the gradient's units.</value>
     public float Cx { get; }
+
+    /// <summary>Gets the y coordinate of the center of a radial gradient's end circle.</summary>
+    /// <value>The center's y coordinate, in the gradient's units.</value>
     public float Cy { get; }
+
+    /// <summary>Gets the radius of a radial gradient's end circle.</summary>
+    /// <value>The radius, in the gradient's units.</value>
     public float R { get; }
+
+    /// <summary>Gets the x coordinate of the center of a radial gradient's focal circle, where it starts.</summary>
+    /// <value>The focal center's x coordinate, in the gradient's units, moved inside the end circle if it was outside.</value>
     public float Fx { get; }
+
+    /// <summary>Gets the y coordinate of the center of a radial gradient's focal circle, where it starts.</summary>
+    /// <value>The focal center's y coordinate, in the gradient's units, moved inside the end circle if it was outside.</value>
     public float Fy { get; }
+
+    /// <summary>Gets the radius of a radial gradient's focal circle.</summary>
+    /// <value>The focal radius, in the gradient's units, from 0 to <see cref="R"/>.</value>
     public float Fr { get; }
+
+    /// <summary>Gets a value indicating whether the gradient's lengths are fractions of the painted shape's box.</summary>
+    /// <value>
+    /// <see langword="true"/> for <c>objectBoundingBox</c> units, SVG's default; <see langword="false"/> for
+    /// <c>userSpaceOnUse</c>.
+    /// </value>
     public bool BoundingBoxUnits { get; }
-    /// <summary>Its <c>gradientTransform</c>: from its own space to its units'.</summary>
+
+    /// <summary>Gets the gradient's <c>gradientTransform</c>.</summary>
+    /// <value>The transform from the gradient's own space to the space of its units.</value>
     public Matrix3x2 Transform { get; }
+
+    /// <summary>Gets how the gradient goes on past its ends.</summary>
+    /// <value>The gradient's <c>spreadMethod</c>.</value>
     public GradientSpread Spread { get; }
+
+    /// <summary>Gets the gradient's stops.</summary>
+    /// <value>The stops in order of their offsets, each offset at least the one before it.</value>
     public IReadOnlyList<SvgStop> Stops => _stops;
     readonly SvgStop[] _stops;
-    readonly GradientPrim _prim;   // all but the map into it and the stops, set when drawn
+    readonly GradientPrim _prim;
 
     internal SvgGradient(GradientKind kind, float x1, float y1, float x2, float y2, float cx, float cy, float r, float fx, float fy, float fr,
         bool boundingBox, Matrix3x2 transform, GradientSpread spread, SvgStop[] stops)
@@ -52,7 +118,6 @@ public sealed class SvgGradient
         Kind = kind;
         (X1, Y1, X2, Y2) = (x1, y1, x2, y2);
         fr = Math.Clamp(fr, 0, r);
-        // The focal circle inside the end circle, a little short of touching it, where the gradient is defined.
         float dx = fx - cx, dy = fy - cy, d = MathF.Sqrt(dx * dx + dy * dy), most = (r - fr) * 0.999f;
         if (d > most) { fx = cx + dx * most / d; fy = cy + dy * most / d; }
         (Cx, Cy, R, Fx, Fy, Fr) = (cx, cy, r, fx, fy, fr);
@@ -77,7 +142,11 @@ public sealed class SvgGradient
             var d = new Vector2(X2 - X1, Y2 - Y1);
             return Vector2.Dot(q - new Vector2(X1, Y1), d) / MathF.Max(d.LengthSquared(), 1e-12f);
         }
-        if (_prim.Kind == GradientPrim.Ellipse) return Vector2.Distance(q, new Vector2(Cx, Cy)) / MathF.Max(R, 1e-6f);
+        if (_prim.Kind == GradientPrim.Ellipse)
+        {
+            return Vector2.Distance(q, new Vector2(Cx, Cy)) / MathF.Max(R, 1e-6f);
+        }
+
         var cd = new Vector2(Cx - Fx, Cy - Fy);
         var pd = q - new Vector2(Fx, Fy);
         float dr = R - Fr, a = Vector2.Dot(cd, cd) - dr * dr, b = Vector2.Dot(pd, cd) + Fr * dr, c = Vector2.Dot(pd, pd) - Fr * Fr;
@@ -105,34 +174,51 @@ public sealed class SvgGradient
     /// <summary>Whether it paints as one colour, its last stop's: a gradient of no length, or of one stop.</summary>
     internal bool IsSolid => _stops.Length == 1 || (Kind == GradientKind.Linear ? X1 == X2 && Y1 == Y2 : R <= 0);
 
-    /// <summary>
-    /// Add it to <paramref name="scene"/> for a path drawn through <paramref name="toDevice"/> (its space to the
-    /// device px it is drawn in), with <c>currentColor</c> as <paramref name="current"/>. Returns its index, or 0
-    /// when it cannot be drawn (squashed flat).
-    /// </summary>
+    /// <summary>Adds the gradient to a scene, for a path drawn through a given transform.</summary>
+    /// <param name="scene">The scene to add the gradient and its stops to.</param>
+    /// <param name="toDevice">The transform from the gradient's space to the device pixels the path is drawn in.</param>
+    /// <param name="current">The color <c>currentColor</c> stands for in the stops.</param>
+    /// <returns>
+    /// The gradient's index in the scene, to pass to <see cref="PathCache.Paint"/>; or 0 when it can't be drawn, because
+    /// <paramref name="toDevice"/> squashes it flat.
+    /// </returns>
     public uint AddTo(Scene scene, in Matrix3x2 toDevice, Rgba current)
     {
-        if (!Matrix3x2.Invert(toDevice, out var inverse)) return 0;
+        if (!Matrix3x2.Invert(toDevice, out var inverse))
+        {
+            return 0;
+        }
+
         var g = _prim;
         g.SetInverse(inverse);
         uint index = scene.AddGradient(g, _stops.Length, out var into);
-        for (int i = 0; i < _stops.Length; i++) into[i] = new GradientStop(_stops[i].Color.Resolve(current), _stops[i].Offset);
+        for (int i = 0; i < _stops.Length; i++)
+        {
+            into[i] = new GradientStop(_stops[i].Color.Resolve(current), _stops[i].Offset);
+        }
+
         return index;
     }
 }
 
-/// <summary>
-/// One shape of an SVG document, in the document's user units with its transforms applied, and what clips and
-/// masks it (its own <c>clip-path</c> and <c>mask</c> and its groups').
-/// </summary>
+/// <summary>Represents one shape of an SVG document, with its paint and what clips and masks it.</summary>
+/// <param name="Path">The shape's outline, in the document's user units, with its transforms applied.</param>
+/// <param name="Fill">The shape's fill, or <see langword="null"/> if it isn't filled.</param>
+/// <param name="Rule">The rule the fill covers points by; in a clip path, its <c>clip-rule</c>.</param>
+/// <param name="Stroke">The shape's stroke, or <see langword="null"/> if it isn't stroked.</param>
+/// <param name="StrokeStyle">How the shape is stroked, its width in the document's user units.</param>
+/// <param name="Clip">The clip paths and masks the shape is drawn through, its own and its groups', or <see langword="null"/>.</param>
 public sealed record SvgShape(VectorPath Path, SvgPaint? Fill, FillRule Rule, SvgPaint? Stroke, StrokeStyle StrokeStyle, SvgClip? Clip = null);
 
 /// <summary>
-/// What an SVG shape is drawn through, in the document's user units: clip paths, each the union of its outlines,
-/// and masks, each the luminance of what it draws inside its region. They multiply the shape's coverage when it
-/// is rasterized, so they cost nothing more once it is cached. A group's clip or mask applies to each shape in it,
-/// which differs from clipping the group drawn whole only where its shapes overlap at the clip's antialiased edge.
+/// Represents what an SVG shape is drawn through, in the document's user units: clip paths, each the union of its
+/// outlines, and masks, each the luminance of what it draws inside its region.
 /// </summary>
+/// <remarks>
+/// Clips and masks multiply the shape's coverage when it is rasterized, so they cost nothing more once it is cached.
+/// A group's clip or mask applies to each shape in it, which differs from clipping the group drawn whole only where
+/// its shapes overlap at the clip's antialiased edge.
+/// </remarks>
 public sealed class SvgClip
 {
     internal readonly SvgShape[][] Clips;
@@ -147,34 +233,46 @@ public sealed class SvgClip
         UsesCurrentColor = usesCurrentColor;
     }
 
-    /// <summary>How many clip paths it intersects.</summary>
+    /// <summary>Gets how many clip paths the shape is clipped by.</summary>
+    /// <value>The number of clip paths, whose coverages are intersected.</value>
     public int ClipPathCount => Clips.Length;
-    /// <summary>How many masks it multiplies by.</summary>
+
+    /// <summary>Gets how many masks the shape is masked by.</summary>
+    /// <value>The number of masks, whose luminances are multiplied together.</value>
     public int MaskCount => Masks.Length;
 }
 
-/// <summary>
-/// A static SVG drawing: the subset icons and simple illustrations use. Supported are <c>svg</c> (viewBox, width,
-/// height), <c>g</c>, <c>path</c>, <c>rect</c> (rounded too), <c>circle</c>, <c>ellipse</c>, <c>line</c>,
-/// <c>polyline</c> and <c>polygon</c>, with fill, stroke and their opacities, fill-rule, stroke width, caps, joins
-/// and miter limit, opacity, transforms, and the same as <c>style</c> declarations. Colours are names, hex,
-/// rgb()/rgba(), <c>none</c> and <c>currentColor</c>. Fills and strokes can be linear and radial gradients
-/// (<c>url(#id)</c>, with a fallback colour), defined anywhere in the document: stops, units, transforms, spread
-/// methods, focal points and <c>href</c> templates. Shapes and groups can be clipped (<c>clip-path</c>, with
-/// <c>clipPathUnits</c> and <c>clip-rule</c>) and masked (<c>mask</c>: luminance, with its region and units), the
-/// clip and mask defined anywhere; see <see cref="SvgClip"/>. Shapes inside <c>defs</c> are not drawn. Not supported:
-/// patterns, text, images, <c>use</c>, CSS stylesheets, dashes and filters; such parts are skipped, as are clips
-/// and masks inside a clip path or mask.
-/// </summary>
+/// <summary>Represents a static SVG drawing, in the subset of SVG that icons and simple illustrations use.</summary>
+/// <remarks>
+/// <para>Supported are <c>svg</c> (viewBox, width and height), <c>g</c>, <c>path</c>, <c>rect</c> (rounded too),
+/// <c>circle</c>, <c>ellipse</c>, <c>line</c>, <c>polyline</c>, <c>polygon</c>, and <c>text</c> with <c>tspan</c>.
+/// They take fill, stroke and their opacities, fill-rule, stroke width, caps, joins and miter limit, opacity,
+/// transforms, font family, size, weight and style, text-anchor, and the same as <c>style</c> declarations. Colors
+/// are names, hex, <c>rgb()</c> and <c>rgba()</c>, <c>none</c> and <c>currentColor</c>.</para>
+/// <para>Fills and strokes can be linear and radial gradients (<c>url(#id)</c>, with a fallback color) defined
+/// anywhere in the document: stops, units, transforms, spread methods, focal points and <c>href</c> templates.
+/// Shapes and groups can be clipped (<c>clip-path</c>, with <c>clipPathUnits</c> and <c>clip-rule</c>) and masked
+/// (<c>mask</c>: luminance, with its region and units), the clip and mask defined anywhere; see
+/// <see cref="SvgClip"/>. Shapes inside <c>defs</c> are not drawn.</para>
+/// <para>Not supported are patterns, images, <c>use</c>, CSS stylesheets, dashes and filters: such parts are skipped,
+/// as are clips and masks inside a clip path or mask. The XML reader is the framework's own: it reads no DTD and
+/// fetches nothing.</para>
+/// </remarks>
 public sealed class SvgDocument
 {
-    /// <summary>The user-space rectangle the drawing occupies (its viewBox, or 0,0 and its size).</summary>
+    /// <summary>Gets the user-space rectangle the drawing occupies.</summary>
+    /// <value>The drawing's viewBox, or a rectangle at 0, 0 of its size if it has none.</value>
     public Bounds ViewBox { get; }
-    /// <summary>Its natural size: its width and height, else its viewBox's.</summary>
+
+    /// <summary>Gets the drawing's natural size.</summary>
+    /// <value>Its width and height, else its viewBox's.</value>
     public Size Size { get; }
+
+    /// <summary>Gets the shapes the drawing is made of, in the order they are drawn.</summary>
+    /// <value>The shapes; text shows here with empty outlines until <see cref="LayOutText"/> has run.</value>
     public IReadOnlyList<SvgShape> Shapes => _shapes;
-    SvgShape[] _shapes;            // painted by index: an interface's enumerator would allocate every frame
-    Draft? _draft;                 // what laying out the text needs, until it is laid out
+    SvgShape[] _shapes;
+    Draft? _draft;
     readonly bool _hasText;
 
     SvgDocument(Bounds viewBox, Size size, List<SvgShape> shapes)
@@ -189,18 +287,30 @@ public sealed class SvgDocument
 
     static readonly VectorPath s_noPath = new PathBuilder().ToPath();
 
+    /// <summary>Reads and parses an SVG file.</summary>
+    /// <param name="path">The path of the file.</param>
+    /// <returns>The parsed drawing.</returns>
+    /// <exception cref="FormatException">The file is not an SVG document, or its XML is malformed.</exception>
     public static SvgDocument Load(string path) => Parse(File.ReadAllText(path));
 
+    /// <summary>Parses SVG markup.</summary>
+    /// <param name="xml">The SVG document's markup.</param>
+    /// <returns>The parsed drawing.</returns>
+    /// <exception cref="FormatException"><paramref name="xml"/> has no <c>svg</c> root, or its XML is malformed.</exception>
+    /// <remarks>
+    /// Path data that fails to parse partway is drawn as far as it parsed, as browsers do. A reference to a gradient,
+    /// clip path or mask that doesn't exist is ignored, keeping a gradient's fallback color.
+    /// </remarks>
     public static SvgDocument Parse(string xml)
     {
         var reader = new SvgXmlReader(xml);
         var shapes = new List<SvgShape>();
         var stack = new Stack<State>();
-        var d = new Draft(shapes);                // gradients, clips, masks and text, made as the document needs them
-        GradientDef? gradient = null;             // the gradient whose stops are being read
-        ContentDef? content = null;               // the clip path or mask whose shapes are being read
-        TextDef? text = null;                     // the text element being read
-        Position at = default;                    // where its next character goes, if a tspan says
+        var d = new Draft(shapes);
+        GradientDef? gradient = null;
+        ContentDef? content = null;
+        TextDef? text = null;
+        Position at = default;
         Bounds viewBox = Bounds.Empty;
         Size size = Size.Zero;
         bool root = true;
@@ -214,13 +324,19 @@ public sealed class SvgDocument
             }
             if (reader.NodeType == SvgXmlReader.Kind.EndElement)
             {
-                if (skipDepth == reader.Depth) skipDepth = -1;
+                if (skipDepth == reader.Depth)
+                {
+                    skipDepth = -1;
+                }
                 else if (skipDepth < 0)
                 {
-                    if ((reader.LocalName is "svg" or "g" or "clipPath" or "mask" || (text is not null && reader.LocalName is "text" or "tspan" or "a")) && stack.Count > 0) stack.Pop();
+                    if ((reader.LocalName is "svg" or "g" or "clipPath" or "mask" || (text is not null && reader.LocalName is "text" or "tspan" or "a")) && stack.Count > 0)
+                    {
+                        stack.Pop();
+                    }
+
                     if (textDepth == reader.Depth)
                     {
-                        // Its characters are known: give each piece of it a place in the drawing order.
                         reader.WantText = false;
                         text!.Close(viewBox);
                         if (text.Segments.Count > 0)
@@ -229,7 +345,10 @@ public sealed class SvgDocument
                             for (int i = 0; i < text.Segments.Count; i++)
                             {
                                 text.Target.Add(Styled(s_noPath, text.Segments[i].State, text.InClipPath));
-                                if (text.Chain is not null && text.Drawn) Join(d.Groups!, text.Chain, text.First + i);
+                                if (text.Chain is not null && text.Drawn)
+                                {
+                                    Join(d.Groups!, text.Chain, text.First + i);
+                                }
                             }
                             (d.Texts ??= new()).Add(text);
                         }
@@ -237,38 +356,58 @@ public sealed class SvgDocument
                         textDepth = -1;
                         at = default;
                     }
-                    if (defsDepth == reader.Depth) defsDepth = -1;
+                    if (defsDepth == reader.Depth)
+                    {
+                        defsDepth = -1;
+                    }
+
                     if (contentDepth == reader.Depth) { contentDepth = -1; content = null; }
                     if (gradientDepth == reader.Depth) { gradientDepth = -1; gradient = null; }
                 }
                 continue;
             }
-            if (reader.NodeType != SvgXmlReader.Kind.Element || skipDepth >= 0) continue;
+            if (reader.NodeType != SvgXmlReader.Kind.Element || skipDepth >= 0)
+            {
+                continue;
+            }
+
             string name = reader.LocalName;
             if (gradient is not null)
             {
-                // A gradient holds stops (and animations, which are skipped).
-                if (name == "stop" && reader.Depth == gradientDepth + 1) gradient.Stops.Add(Stop(reader));
-                if (!reader.IsEmptyElement) skipDepth = reader.Depth;
+                if (name == "stop" && reader.Depth == gradientDepth + 1)
+                {
+                    gradient.Stops.Add(Stop(reader));
+                }
+
+                if (!reader.IsEmptyElement)
+                {
+                    skipDepth = reader.Depth;
+                }
+
                 continue;
             }
             var parent = stack.Count > 0 ? stack.Peek() : State.Initial;
             var st = parent.Inherit(reader);
             if (text is not null)
             {
-                // Inside text: spans (and links) restyle and move what follows; anything else is not drawn.
                 if (name is "tspan" or "a" && !reader.IsEmptyElement)
                 {
                     at = at.Then(Position.Of(reader, viewBox));
                     stack.Push(st with { Own = null });
                 }
-                else if (!reader.IsEmptyElement) skipDepth = reader.Depth;
+                else if (!reader.IsEmptyElement)
+                {
+                    skipDepth = reader.Depth;
+                }
+
                 continue;
             }
-            if (content is not null) st = st with { Own = null };   // no clips or masks inside a clip path or mask
+            if (content is not null)
+            {
+                st = st with { Own = null };
+            }
             else if (st.Own is { } own && name is "g" or "svg")
             {
-                // A group's clip and mask apply to each shape in it, in the group's space and by its box.
                 (d.Groups ??= new()).Add(new Group(st.Transform, new List<int>()));
                 st = st with { Chain = new ClipChain(own.Clip, own.Mask, d.Groups.Count - 1, st.Chain), Own = null };
             }
@@ -283,64 +422,109 @@ public sealed class SvgDocument
                         if (vb is not null)
                         {
                             var n = Numbers(vb);
-                            if (n.Count == 4) viewBox = new Bounds(n[0], n[1], n[2], n[3]);
+                            if (n.Count == 4)
+                            {
+                                viewBox = new Bounds(n[0], n[1], n[2], n[3]);
+                            }
                         }
-                        if (viewBox.IsEmpty) viewBox = new Bounds(0, 0, w > 0 ? w : 100, h > 0 ? h : 100);
+                        if (viewBox.IsEmpty)
+                        {
+                            viewBox = new Bounds(0, 0, w > 0 ? w : 100, h > 0 ? h : 100);
+                        }
+
                         size = new Size(w > 0 ? w : viewBox.Width, h > 0 ? h : viewBox.Height);
                     }
-                    if (!reader.IsEmptyElement) stack.Push(st);
+                    if (!reader.IsEmptyElement)
+                    {
+                        stack.Push(st);
+                    }
+
                     break;
                 case "g":
-                    if (!reader.IsEmptyElement) stack.Push(st);
+                    if (!reader.IsEmptyElement)
+                    {
+                        stack.Push(st);
+                    }
+
                     break;
                 case "defs":
-                    // What it holds is defined, not drawn: gradients are read, shapes skipped.
-                    if (!reader.IsEmptyElement && defsDepth < 0) defsDepth = reader.Depth;
+                    if (!reader.IsEmptyElement && defsDepth < 0)
+                    {
+                        defsDepth = reader.Depth;
+                    }
+
                     break;
                 case "clipPath":
                 case "mask":
-                {
-                    if (content is not null) { if (!reader.IsEmptyElement) skipDepth = reader.Depth; break; }
-                    var def = new ContentDef(name == "mask");
-                    for (int i = 0; i < reader.AttributeCount; i++) def.Attributes[reader.AttributeName(i)] = reader.AttributeValue(i).Trim();
-                    if (reader.GetAttribute("id") is { Length: > 0 } id) (d.Contents ??= new()).TryAdd(id, def);
-                    if (reader.IsEmptyElement) break;
-                    content = def;
-                    contentDepth = reader.Depth;
-                    // What it holds is in the space of the shape it clips, not where it is defined: only its own transform.
-                    stack.Push(st with { Transform = reader.GetAttribute("transform") is { } t ? ParseTransform(t) : Matrix3x2.Identity, Chain = null });
-                    break;
-                }
-                case "text":
-                {
-                    if ((defsDepth >= 0 && content is null) || reader.IsEmptyElement)
                     {
-                        if (!reader.IsEmptyElement) skipDepth = reader.Depth;
+                        if (content is not null) { if (!reader.IsEmptyElement) { skipDepth = reader.Depth; } break; }
+                        var def = new ContentDef(name == "mask");
+                        for (int i = 0; i < reader.AttributeCount; i++)
+                        {
+                            def.Attributes[reader.AttributeName(i)] = reader.AttributeValue(i).Trim();
+                        }
+
+                        if (reader.GetAttribute("id") is { Length: > 0 } id)
+                        {
+                            (d.Contents ??= new()).TryAdd(id, def);
+                        }
+
+                        if (reader.IsEmptyElement)
+                        {
+                            break;
+                        }
+
+                        content = def;
+                        contentDepth = reader.Depth;
+                        stack.Push(st with { Transform = reader.GetAttribute("transform") is { } t ? ParseTransform(t) : Matrix3x2.Identity, Chain = null });
                         break;
                     }
-                    var chain = st.Own is { } self ? new ClipChain(self.Clip, self.Mask, -1, st.Chain) : st.Chain;
-                    text = new TextDef(content?.Shapes ?? shapes, chain, content is { Mask: false }, content is null, reader.GetAttribute("space") == "preserve");
-                    textDepth = reader.Depth;
-                    at = Position.Of(reader, viewBox);
-                    stack.Push(st with { Own = null });
-                    reader.WantText = true;
-                    break;
-                }
+                case "text":
+                    {
+                        if ((defsDepth >= 0 && content is null) || reader.IsEmptyElement)
+                        {
+                            if (!reader.IsEmptyElement)
+                            {
+                                skipDepth = reader.Depth;
+                            }
+
+                            break;
+                        }
+                        var chain = st.Own is { } self ? new ClipChain(self.Clip, self.Mask, -1, st.Chain) : st.Chain;
+                        text = new TextDef(content?.Shapes ?? shapes, chain, content is { Mask: false }, content is null, reader.GetAttribute("space") == "preserve");
+                        textDepth = reader.Depth;
+                        at = Position.Of(reader, viewBox);
+                        stack.Push(st with { Own = null });
+                        reader.WantText = true;
+                        break;
+                    }
                 case "linearGradient":
                 case "radialGradient":
-                {
-                    var def = new GradientDef(name == "linearGradient" ? GradientKind.Linear : GradientKind.Radial);
-                    for (int i = 0; i < reader.AttributeCount; i++)
                     {
-                        string an = reader.AttributeName(i);
-                        if (an is "xlink:href") an = "href";
-                        if (an is "id") continue;
-                        def.Attributes[an] = reader.AttributeValue(i).Trim();
+                        var def = new GradientDef(name == "linearGradient" ? GradientKind.Linear : GradientKind.Radial);
+                        for (int i = 0; i < reader.AttributeCount; i++)
+                        {
+                            string an = reader.AttributeName(i);
+                            if (an is "xlink:href")
+                            {
+                                an = "href";
+                            }
+
+                            if (an is "id")
+                            {
+                                continue;
+                            }
+
+                            def.Attributes[an] = reader.AttributeValue(i).Trim();
+                        }
+                        if (reader.GetAttribute("id") is { Length: > 0 } id)
+                        {
+                            (d.Gradients ??= new()).TryAdd(id, def);
+                        }
+
+                        if (!reader.IsEmptyElement) { gradient = def; gradientDepth = reader.Depth; }
+                        break;
                     }
-                    if (reader.GetAttribute("id") is { Length: > 0 } id) (d.Gradients ??= new()).TryAdd(id, def);
-                    if (!reader.IsEmptyElement) { gradient = def; gradientDepth = reader.Depth; }
-                    break;
-                }
                 case "path":
                 case "rect":
                 case "circle":
@@ -348,66 +532,118 @@ public sealed class SvgDocument
                 case "line":
                 case "polyline":
                 case "polygon":
-                {
-                    if (defsDepth >= 0 && content is null) break;
-                    var path = Shape(name, reader);
-                    if (path is null || path.IsEmpty) break;
-                    var target = content?.Shapes ?? shapes;
-                    // A gradient, clip or mask is found when the whole document is read: it may come after the shape.
-                    var chain = st.Own is { } self ? new ClipChain(self.Clip, self.Mask, -1, st.Chain) : st.Chain;
-                    if (st.FillUrl is not null || (st.StrokeUrl is not null && st.StrokeWidth > 0) || chain is not null)
-                        Defer(d, target, target.Count, st, chain, path.GeometryBounds(), drawn: content is null);
-                    if (chain is not null && content is null) Join(d.Groups!, chain, shapes.Count);
-                    target.Add(Styled(st.Transform.IsIdentity ? path : path.Transformed(st.Transform), st, content is { Mask: false }));
-                    break;
-                }
+                    {
+                        if (defsDepth >= 0 && content is null)
+                        {
+                            break;
+                        }
+
+                        var path = Shape(name, reader);
+                        if (path is null || path.IsEmpty)
+                        {
+                            break;
+                        }
+
+                        var target = content?.Shapes ?? shapes;
+                        var chain = st.Own is { } self ? new ClipChain(self.Clip, self.Mask, -1, st.Chain) : st.Chain;
+                        if (st.FillUrl is not null || (st.StrokeUrl is not null && st.StrokeWidth > 0) || chain is not null)
+                        {
+                            Defer(d, target, target.Count, st, chain, path.GeometryBounds(), drawn: content is null);
+                        }
+
+                        if (chain is not null && content is null)
+                        {
+                            Join(d.Groups!, chain, shapes.Count);
+                        }
+
+                        target.Add(Styled(st.Transform.IsIdentity ? path : path.Transformed(st.Transform), st, content is { Mask: false }));
+                        break;
+                    }
                 default:
-                    // Patterns, images, use, symbols and the like: skip them and what they hold.
-                    if (!reader.IsEmptyElement) skipDepth = reader.Depth;
+                    if (!reader.IsEmptyElement)
+                    {
+                        skipDepth = reader.Depth;
+                    }
+
                     break;
             }
         }
-        if (root) throw new FormatException("Not an SVG document.");
+        if (root)
+        {
+            throw new FormatException("Iodine: Not an SVG document.");
+        }
+
         d.ViewBox = viewBox;
-        // Text needs fonts, and gradients and clips on it or around it need its box: they wait for the fonts.
         bool hasText = d.Texts is not null;
-        if (!hasText) d.Resolve();
+        if (!hasText)
+        {
+            d.Resolve();
+        }
+
         return new SvgDocument(viewBox, size, shapes, hasText) { _draft = hasText ? d : null };
     }
 
-    /// <summary>Whether the document has text, which is shaped (with the fonts of what draws it) before it is first drawn.</summary>
+    /// <summary>Gets a value indicating whether the drawing has text.</summary>
+    /// <value>
+    /// <see langword="true"/> if the drawing has text, which is shaped with the fonts of whatever draws it before it is
+    /// first drawn; otherwise, <see langword="false"/>.
+    /// </value>
     public bool HasText => _hasText;
 
-    /// <summary>
-    /// Shape the document's text with <paramref name="text"/>'s fonts, into outlines in <see cref="Shapes"/> (and
-    /// find the gradients, clips and masks that depend on its box). Drawing does this the first time; until then
-    /// the text is in <see cref="Shapes"/> with empty outlines. Later calls do nothing.
-    /// </summary>
+    /// <summary>Shapes the drawing's text into outlines in <see cref="Shapes"/>.</summary>
+    /// <param name="text">The text system whose fonts shape the text.</param>
+    /// <remarks>
+    /// This also finds the gradients, clips and masks that depend on the text's box. Drawing does it the first time,
+    /// with the drawing window's text system; until then the text is in <see cref="Shapes"/> with empty outlines. Later
+    /// calls do nothing.
+    /// </remarks>
     public void LayOutText(TextSystem text)
     {
-        if (_draft is not { } d) return;
+        if (_draft is not { } d)
+        {
+            return;
+        }
+
         _draft = null;
         LayOutTexts(d, text);
         d.Resolve();
         _shapes = d.Shapes.ToArray();
     }
 
-    /// <summary>
-    /// Draw the document into <paramref name="box"/> (logical px) at <paramref name="scale"/>, its viewBox fitted
-    /// inside and centred (SVG's <c>xMidYMid meet</c>), with <paramref name="current"/> for <c>currentColor</c>.
-    /// </summary>
+    /// <summary>Draws the drawing into a box, its viewBox fitted inside and centered, as SVG's <c>xMidYMid meet</c> does.</summary>
+    /// <param name="scene">The scene to draw into.</param>
+    /// <param name="cache">The path cache to rasterize the shapes with; its text system shapes any text not yet laid out.</param>
+    /// <param name="box">The box to draw in, in logical pixels.</param>
+    /// <param name="scale">The device pixels per logical pixel.</param>
+    /// <param name="current">The color <c>currentColor</c> stands for.</param>
+    /// <param name="mask">The content mask, in device pixels.</param>
     public void Paint(Scene scene, PathCache cache, in Bounds box, float scale, Rgba current, in Bounds mask)
     {
-        if (ViewBox.Width <= 0 || ViewBox.Height <= 0) return;
-        if (_draft is not null) LayOutText(cache.Text);
+        if (ViewBox.Width <= 0 || ViewBox.Height <= 0)
+        {
+            return;
+        }
+
+        if (_draft is not null)
+        {
+            LayOutText(cache.Text);
+        }
+
         float k = MathF.Min(box.Width / ViewBox.Width, box.Height / ViewBox.Height);
         float x = box.X + (box.Width - ViewBox.Width * k) / 2, y = box.Y + (box.Height - ViewBox.Height * k) / 2;
         var m = Matrix3x2.CreateTranslation(-ViewBox.X, -ViewBox.Y) * Matrix3x2.CreateScale(k * scale)
               * Matrix3x2.CreateTranslation(x * scale, y * scale);
         foreach (var shape in _shapes)
         {
-            if (shape.Fill is { } f) PaintWith(scene, cache, shape, f, m, current, mask, default);
-            if (shape.Stroke is { } s) PaintWith(scene, cache, shape, s, m, current, mask, shape.StrokeStyle);
+            if (shape.Fill is { } f)
+            {
+                PaintWith(scene, cache, shape, f, m, current, mask, default);
+            }
+
+            if (shape.Stroke is { } s)
+            {
+                PaintWith(scene, cache, shape, s, m, current, mask, shape.StrokeStyle);
+            }
         }
     }
 
@@ -418,12 +654,17 @@ public sealed class SvgDocument
             cache.Paint(scene, shape.Path, m, paint.Resolve(current), mask, shape.Rule, stroke, 0, shape.Clip, current);
             return;
         }
-        if (paint.Color.IsTransparent) return;
-        uint index = g.AddTo(scene, paint.Space * m, current);
-        if (index != 0) cache.Paint(scene, shape.Path, m, paint.Color, mask, shape.Rule, stroke, index, shape.Clip, current);
-    }
+        if (paint.Color.IsTransparent)
+        {
+            return;
+        }
 
-    // ---------------------------------------------------------------- what parsing leaves to do
+        uint index = g.AddTo(scene, paint.Space * m, current);
+        if (index != 0)
+        {
+            cache.Paint(scene, shape.Path, m, paint.Color, mask, shape.Rule, stroke, index, shape.Clip, current);
+        }
+    }
 
     /// <summary>
     /// The parsed document before its gradients, clips and masks are found (they may need its text's box). Each
@@ -433,21 +674,26 @@ public sealed class SvgDocument
     {
         public readonly List<SvgShape> Shapes = shapes;
         public List<TextDef>? Texts;
-        public List<PendingPaint>? Pending;               // gradient paints, resolved once every gradient is read
+        public List<PendingPaint>? Pending;
         public Dictionary<string, GradientDef>? Gradients;
-        public List<Clipped>? Clipped;                    // shapes clipped or masked, resolved once every clip and mask is read
-        public List<Group>? Groups;                       // groups clipped or masked, with the shapes in them
-        public Dictionary<string, ContentDef>? Contents;  // clip paths and masks
+        public List<Clipped>? Clipped;
+        public List<Group>? Groups;
+        public Dictionary<string, ContentDef>? Contents;
         public Bounds ViewBox;
 
         public void Resolve()
         {
-            if (Pending is not null) ResolvePaints(Pending, Gradients ?? new(), ViewBox);
-            if (Clipped is not null) ResolveClips(Shapes, Clipped, Groups ?? new(), Contents ?? new(), ViewBox);
+            if (Pending is not null)
+            {
+                ResolvePaints(Pending, Gradients ?? new(), ViewBox);
+            }
+
+            if (Clipped is not null)
+            {
+                ResolveClips(Shapes, Clipped, Groups ?? new(), Contents ?? new(), ViewBox);
+            }
         }
     }
-
-    // ---------------------------------------------------------------- text
 
     /// <summary>Where a span's first character goes: absolutely (x, y: a new chunk, for text-anchor) and moved by dx, dy.</summary>
     readonly record struct Position(float? X, float? Y, float Dx, float Dy)
@@ -457,10 +703,18 @@ public sealed class SvgDocument
         {
             static float? First(string? v, float viewport)
             {
-                if (string.IsNullOrWhiteSpace(v)) return null;
+                if (string.IsNullOrWhiteSpace(v))
+                {
+                    return null;
+                }
+
                 var t = v.Trim();
                 int end = t.IndexOfAny([' ', ',', '\t', '\n', '\r']);
-                if (end > 0) t = t[..end];
+                if (end > 0)
+                {
+                    t = t[..end];
+                }
+
                 return t.EndsWith('%') ? Length(t[..^1]) / 100 * viewport : Length(t);
             }
             return new Position(First(r.GetAttribute("x"), viewBox.Width), First(r.GetAttribute("y"), viewBox.Height),
@@ -481,7 +735,7 @@ public sealed class SvgDocument
         public readonly ClipChain? Chain = chain;
         public readonly bool InClipPath = inClipPath, Drawn = drawn;
         public readonly List<Segment> Segments = new();
-        public int First;   // where its first run's shape is in Target
+        public int First;
 
         /// <summary>
         /// Collapse white space as CSS does (each run of it to one space, across runs, none at either end), or with
@@ -490,7 +744,7 @@ public sealed class SvgDocument
         public void Close(Bounds viewBox)
         {
             var kept = new List<Segment>(Segments.Count);
-            bool space = true;   // drop white space at the start
+            bool space = true;
             Position carry = default;
             var sb = new System.Text.StringBuilder();
             foreach (var seg in Segments)
@@ -500,7 +754,7 @@ public sealed class SvgDocument
                 {
                     bool white = c is ' ' or '\t' or '\n' or '\r';
                     if (preserve) { sb.Append(white ? ' ' : c); continue; }
-                    if (white) { if (!space) sb.Append(' '); space = true; }
+                    if (white) { if (!space) { sb.Append(' '); } space = true; }
                     else { sb.Append(c); space = false; }
                 }
                 var at = carry.Then(seg.At);
@@ -509,13 +763,20 @@ public sealed class SvgDocument
                 carry = default;
             }
             if (!preserve)
+            {
                 for (int i = kept.Count - 1; i >= 0; i--)
                 {
-                    if (!kept[i].Text.EndsWith(' ')) break;
+                    if (!kept[i].Text.EndsWith(' '))
+                    {
+                        break;
+                    }
+
                     var t = kept[i].Text[..^1];
                     if (t.Length > 0) { kept[i] = kept[i] with { Text = t }; break; }
                     kept.RemoveAt(i);
                 }
+            }
+
             Segments.Clear();
             Segments.AddRange(kept);
         }
@@ -547,11 +808,23 @@ public sealed class SvgDocument
             {
                 var seg = t.Segments[i];
                 var st = seg.State;
-                if (seg.At.X is { } ax) x = ax;
-                if (seg.At.Y is { } ay) y = ay;
+                if (seg.At.X is { } ax)
+                {
+                    x = ax;
+                }
+
+                if (seg.At.Y is { } ay)
+                {
+                    y = ay;
+                }
+
                 x += seg.At.Dx;
                 y += seg.At.Dy;
-                if (i == 0 || seg.At.X is not null || seg.At.Y is not null) chunks.Add((x, x, st.Anchor));
+                if (i == 0 || seg.At.X is not null || seg.At.Y is not null)
+                {
+                    chunks.Add((x, x, st.Anchor));
+                }
+
                 chunkOf[i] = chunks.Count - 1;
                 var b = new PathBuilder();
                 float width = 0;
@@ -571,10 +844,13 @@ public sealed class SvgDocument
                         for (int g = piece.Start; g < piece.End; g++)
                         {
                             var glyph = glyphs[g];
-                            if (glyph.Font == FontCollection.NoFont) continue;
+                            if (glyph.Font == FontCollection.NoFont)
+                            {
+                                continue;
+                            }
+
                             var inst = fonts.Slots[glyph.Font];
                             float unit = inst.Scale(st.FontSize);
-                            // Font units run up; the drawing's run down.
                             GlyphOutline.Append(inst.Font, glyph.Id,
                                 new Matrix3x2(unit, 0, 0, -unit, pen + glyph.X - pieceStart + glyph.Dx / 64f, y + glyph.Dy / 64f), b);
                         }
@@ -588,7 +864,6 @@ public sealed class SvgDocument
                 x += width;
                 chunks[^1] = chunks[^1] with { End = x };
             }
-            // Each chunk moves back by its anchor's share of its advance.
             Bounds box = Bounds.Empty;
             for (int i = 0; i < n; i++)
             {
@@ -607,7 +882,9 @@ public sealed class SvgDocument
             {
                 var st = t.Segments[i].State;
                 if (st.FillUrl is not null || (st.StrokeUrl is not null && st.StrokeWidth > 0) || t.Chain is not null)
+                {
                     Defer(d, t.Target, t.First + i, st, t.Chain, box, t.Drawn);
+                }
             }
         }
     }
@@ -618,7 +895,11 @@ public sealed class SvgDocument
     /// </summary>
     static FontFamily FamilyOf(string list, FontWeight weight, bool italic, FontCollection fonts, Dictionary<string, FontFamily> known)
     {
-        if (known.TryGetValue(list, out var family)) return family;
+        if (known.TryGetValue(list, out var family))
+        {
+            return family;
+        }
+
         family = FontFamily.Serif;
         foreach (var part in list.Split(','))
         {
@@ -636,8 +917,6 @@ public sealed class SvgDocument
         known[list] = family;
         return family;
     }
-
-    // ---------------------------------------------------------------- gradients
 
     sealed class GradientDef(GradientKind kind)
     {
@@ -664,15 +943,32 @@ public sealed class SvgDocument
     /// <summary>Note the gradients and clips a shape needs, to be found once the whole document is read.</summary>
     static void Defer(Draft d, List<SvgShape> target, int index, in State st, ClipChain? chain, Bounds box, bool drawn)
     {
-        if (st.FillUrl is { } fu) (d.Pending ??= new()).Add(new PendingPaint(target, index, false, fu, st.FillOpacity * st.Opacity, box, st.Transform));
-        if (st.StrokeUrl is { } su && st.StrokeWidth > 0) (d.Pending ??= new()).Add(new PendingPaint(target, index, true, su, st.StrokeOpacity * st.Opacity, box, st.Transform));
-        if (chain is not null && drawn) (d.Clipped ??= new()).Add(new Clipped(index, chain, box, st.Transform));
+        if (st.FillUrl is { } fu)
+        {
+            (d.Pending ??= new()).Add(new PendingPaint(target, index, false, fu, st.FillOpacity * st.Opacity, box, st.Transform));
+        }
+
+        if (st.StrokeUrl is { } su && st.StrokeWidth > 0)
+        {
+            (d.Pending ??= new()).Add(new PendingPaint(target, index, true, su, st.StrokeOpacity * st.Opacity, box, st.Transform));
+        }
+
+        if (chain is not null && drawn)
+        {
+            (d.Clipped ??= new()).Add(new Clipped(index, chain, box, st.Transform));
+        }
     }
 
     /// <summary>Count a drawn shape in each clipped or masked group around it (their boxes are around their shapes).</summary>
     static void Join(List<Group> groups, ClipChain chain, int shape)
     {
-        for (var c = chain; c is not null; c = c.Next) if (c.Group >= 0) groups[c.Group].Members.Add(shape);
+        for (var c = chain; c is not null; c = c.Next)
+        {
+            if (c.Group >= 0)
+            {
+                groups[c.Group].Members.Add(shape);
+            }
+        }
     }
 
     static SvgStop Stop(SvgXmlReader r)
@@ -686,7 +982,11 @@ public sealed class SvgDocument
                 foreach (var decl in value.Split(';'))
                 {
                     int colon = decl.IndexOf(':');
-                    if (colon <= 0) continue;
+                    if (colon <= 0)
+                    {
+                        continue;
+                    }
+
                     switch (decl[..colon].Trim())
                     {
                         case "stop-color": color = decl[(colon + 1)..].Trim(); break;
@@ -694,9 +994,18 @@ public sealed class SvgDocument
                     }
                 }
             }
-            else if (name == "offset") offset = value.Trim();
-            else if (name == "stop-color") color ??= value.Trim();
-            else if (name == "stop-opacity") opacity ??= value.Trim();
+            else if (name == "offset")
+            {
+                offset = value.Trim();
+            }
+            else if (name == "stop-color")
+            {
+                color ??= value.Trim();
+            }
+            else if (name == "stop-opacity")
+            {
+                opacity ??= value.Trim();
+            }
         }
         float at = offset is null ? 0 : Math.Clamp(offset.EndsWith('%') ? Length(offset[..^1]) / 100 : Length(offset), 0, 1);
         float alpha = opacity is null ? 1 : Opacity01(opacity);
@@ -715,16 +1024,30 @@ public sealed class SvgDocument
         var resolved = new Dictionary<string, SvgGradient?>();
         foreach (var p in pending)
         {
-            if (!resolved.TryGetValue(p.Id, out var g)) resolved[p.Id] = g = Resolve(p.Id, defs, viewBox);
-            if (g is null) continue;   // no such gradient: the fallback colour, if any, stays
+            if (!resolved.TryGetValue(p.Id, out var g))
+            {
+                resolved[p.Id] = g = Resolve(p.Id, defs, viewBox);
+            }
+
+            if (g is null)
+            {
+                continue;
+            }
+
             SvgPaint? paint;
-            if (g.Stops.Count == 0) paint = null;
+            if (g.Stops.Count == 0)
+            {
+                paint = null;
+            }
             else if (g.IsSolid)
             {
                 var c = g.Stops[^1].Color;
                 paint = c with { Color = c.Color.WithAlpha(c.Color.A * p.Opacity) };
             }
-            else if (g.BoundingBoxUnits && (p.Box.Width <= 0 || p.Box.Height <= 0)) paint = null;   // no box to be a fraction of
+            else if (g.BoundingBoxUnits && (p.Box.Width <= 0 || p.Box.Height <= 0))
+            {
+                paint = null;
+            }
             else
             {
                 var units = g.BoundingBoxUnits ? new Matrix3x2(p.Box.Width, 0, 0, p.Box.Height, p.Box.X, p.Box.Y) : Matrix3x2.Identity;
@@ -734,8 +1057,6 @@ public sealed class SvgDocument
             shapes[p.Shape] = p.Stroke ? shapes[p.Shape] with { Stroke = paint } : shapes[p.Shape] with { Fill = paint };
         }
     }
-
-    // ---------------------------------------------------------------- clips and masks
 
     sealed class ContentDef(bool mask)
     {
@@ -757,10 +1078,13 @@ public sealed class SvgDocument
     static void ResolveClips(List<SvgShape> shapes, List<Clipped> clipped, List<Group> groups, Dictionary<string, ContentDef> defs, Bounds viewBox)
     {
         var groupBoxes = new Bounds?[groups.Count];
-        // A group's box, in its own space: around its shapes' outlines.
         Bounds GroupBox(int g)
         {
-            if (groupBoxes[g] is { } known) return known;
+            if (groupBoxes[g] is { } known)
+            {
+                return known;
+            }
+
             Matrix3x2.Invert(groups[g].Transform, out var back);
             Bounds box = Bounds.Empty;
             foreach (int i in groups[g].Members)
@@ -779,7 +1103,6 @@ public sealed class SvgDocument
             for (var link = c.Chain; link is not null; link = link.Next)
             {
                 var (box, owner) = link.Group < 0 ? (c.Box, c.Transform) : (GroupBox(link.Group), groups[link.Group].Transform);
-                // A reference to nothing (or to the wrong kind) is ignored, as browsers do.
                 if (link.Clip is { } cid && defs.TryGetValue(cid, out var clip) && !clip.Mask)
                 {
                     bool byBox = clip.Attributes.GetValueOrDefault("clipPathUnits") == "objectBoundingBox";
@@ -790,7 +1113,6 @@ public sealed class SvgDocument
                 {
                     bool regionByBox = mask.Attributes.GetValueOrDefault("maskUnits") != "userSpaceOnUse";
                     bool contentByBox = mask.Attributes.GetValueOrDefault("maskContentUnits") == "objectBoundingBox";
-                    // Its region: a box, -10% to 120% of the shape's by default.
                     float L(string name, string fallback, float viewport)
                     {
                         var v = mask.Attributes.GetValueOrDefault(name) ?? fallback;
@@ -802,45 +1124,67 @@ public sealed class SvgDocument
                     float k = MathF.Sqrt(MathF.Abs(toDoc.GetDeterminant()));
                     SvgPaint? Move(SvgPaint? p)
                     {
-                        if (p is not { } q) return null;
+                        if (p is not { } q)
+                        {
+                            return null;
+                        }
+
                         current |= q.Current || q.Gradient is { UsesCurrentColor: true };
                         return q.Gradient is null ? q : q with { Space = q.Space * toDoc };
                     }
                     var drawn = mask.Shapes.Select(s => s with
                     {
-                        Path = s.Path.Transformed(toDoc), Fill = Move(s.Fill), Stroke = Move(s.Stroke),
+                        Path = s.Path.Transformed(toDoc),
+                        Fill = Move(s.Fill),
+                        Stroke = Move(s.Stroke),
                         StrokeStyle = s.StrokeStyle with { Width = s.StrokeStyle.Width * k },
                     }).ToArray();
                     masks.Add((region, drawn));
                 }
             }
             if (clips.Count > 0 || masks.Count > 0)
+            {
                 shapes[c.Shape] = shapes[c.Shape] with { Clip = new SvgClip(clips.ToArray(), masks.ToArray(), current) };
+            }
         }
     }
 
     /// <summary>A gradient with what its <c>href</c> chain gives it filled in, or null if there is none by that id.</summary>
     static SvgGradient? Resolve(string id, Dictionary<string, GradientDef> defs, Bounds viewBox)
     {
-        if (!defs.TryGetValue(id, out var self)) return null;
+        if (!defs.TryGetValue(id, out var self))
+        {
+            return null;
+        }
+
         var chain = new List<GradientDef> { self };
         for (var d = self; chain.Count < 16 && d.Attributes.TryGetValue("href", out var href) && href.StartsWith('#')
              && defs.TryGetValue(href[1..], out var next) && !chain.Contains(next); d = next)
+        {
             chain.Add(next);
-        // An attribute comes from the first in the chain that has it; geometry only from gradients of the same kind.
+        }
         string? A(string name, bool geometry = false)
         {
             foreach (var d in chain)
-                if ((!geometry || d.Kind == self.Kind) && d.Attributes.TryGetValue(name, out var v)) return v;
+            {
+                if ((!geometry || d.Kind == self.Kind) && d.Attributes.TryGetValue(name, out var v))
+                {
+                    return v;
+                }
+            }
+
             return null;
         }
         bool box = A("gradientUnits") != "userSpaceOnUse";
         float diagonal = MathF.Sqrt((viewBox.Width * viewBox.Width + viewBox.Height * viewBox.Height) / 2);
-        // A length: a fraction of the box in its units, else user units, with a percentage of the viewport.
         float L(string name, string fallback, float viewport)
         {
             var v = A(name, geometry: true) ?? fallback;
-            if (v.EndsWith('%')) return Length(v[..^1]) / 100 * (box ? 1 : viewport);
+            if (v.EndsWith('%'))
+            {
+                return Length(v[..^1]) / 100 * (box ? 1 : viewport);
+            }
+
             return Length(v);
         }
         var stops = chain.FirstOrDefault(d => d.Stops.Count > 0)?.Stops ?? [];
@@ -848,21 +1192,22 @@ public sealed class SvgDocument
         float last = 0;
         for (int i = 0; i < ordered.Length; i++)
         {
-            last = MathF.Max(last, stops[i].Offset);   // a stop before the last is moved up to it
+            last = MathF.Max(last, stops[i].Offset);
             ordered[i] = stops[i] with { Offset = last };
         }
         var transform = A("gradientTransform") is { } t ? ParseTransform(t) : Matrix3x2.Identity;
         var spread = A("spreadMethod") switch { "reflect" => GradientSpread.Reflect, "repeat" => GradientSpread.Repeat, _ => GradientSpread.Pad };
         if (self.Kind == GradientKind.Linear)
+        {
             return new SvgGradient(GradientKind.Linear, L("x1", "0%", viewBox.Width), L("y1", "0%", viewBox.Height), L("x2", "100%", viewBox.Width), L("y2", "0%", viewBox.Height),
                 0, 0, 0, 0, 0, 0, box, transform, spread, ordered);
+        }
+
         float cx = L("cx", "50%", viewBox.Width), cy = L("cy", "50%", viewBox.Height), r = L("r", "50%", diagonal);
         float fx = A("fx", geometry: true) is null ? cx : L("fx", "0", viewBox.Width);
         float fy = A("fy", geometry: true) is null ? cy : L("fy", "0", viewBox.Height);
         return new SvgGradient(GradientKind.Radial, 0, 0, 0, 0, cx, cy, r, fx, fy, L("fr", "0%", diagonal), box, transform, spread, ordered);
     }
-
-    // ---------------------------------------------------------------- parsing
 
     /// <summary>
     /// A fill or stroke as parsing carries it down the tree: a colour or <c>currentColor</c>. A gradient is named
@@ -884,10 +1229,10 @@ public sealed class SvgDocument
 
         public State Inherit(SvgXmlReader r)
         {
-            var s = this with { Opacity = Opacity, Own = null };   // clip-path and mask are the element's own, not inherited
+            var s = this with { Opacity = Opacity, Own = null };
             float ownOpacity = 1;
             string? clip = null, mask = null;
-            float parentSize = FontSize;          // em and % are of the parent's size
+            float parentSize = FontSize;
             var parentWeight = Weight;
             void Apply(string name, string value)
             {
@@ -917,18 +1262,31 @@ public sealed class SvgDocument
             for (int i = 0; i < r.AttributeCount; i++)
             {
                 string name = r.AttributeName(i), value = r.AttributeValue(i);
-                if (name == "transform") s = s with { Transform = ParseTransform(value) * Transform };
+                if (name == "transform")
+                {
+                    s = s with { Transform = ParseTransform(value) * Transform };
+                }
                 else if (name == "style")
                 {
                     foreach (var decl in value.Split(';'))
                     {
                         int colon = decl.IndexOf(':');
-                        if (colon > 0) Apply(decl[..colon].Trim(), decl[(colon + 1)..]);
+                        if (colon > 0)
+                        {
+                            Apply(decl[..colon].Trim(), decl[(colon + 1)..]);
+                        }
                     }
                 }
-                else Apply(name, value);
+                else
+                {
+                    Apply(name, value);
+                }
             }
-            if (clip is not null || mask is not null) s = s with { Own = new OwnClip(clip, mask) };
+            if (clip is not null || mask is not null)
+            {
+                s = s with { Own = new OwnClip(clip, mask) };
+            }
+
             return s with { Opacity = Opacity * ownOpacity };
         }
     }
@@ -936,11 +1294,18 @@ public sealed class SvgDocument
     /// <summary>A font size: a length, a share of the parent's (em, %), or a keyword.</summary>
     static float FontSizeOf(string v, float parent)
     {
-        float Number(ReadOnlySpan<char> n) => float.TryParse(n, NumberStyles.Float, CultureInfo.InvariantCulture, out var f) ? f : float.NaN;
+        static float Number(ReadOnlySpan<char> n) => float.TryParse(n, NumberStyles.Float, CultureInfo.InvariantCulture, out var f) ? f : float.NaN;
         float size = v switch
         {
-            "xx-small" => 9, "x-small" => 10, "small" => 13, "medium" => 16, "large" => 18, "x-large" => 24, "xx-large" => 32,
-            "smaller" => parent / 1.2f, "larger" => parent * 1.2f,
+            "xx-small" => 9,
+            "x-small" => 10,
+            "small" => 13,
+            "medium" => 16,
+            "large" => 18,
+            "x-large" => 24,
+            "xx-large" => 32,
+            "smaller" => parent / 1.2f,
+            "larger" => parent * 1.2f,
             _ when v.EndsWith("rem", StringComparison.Ordinal) => Number(v.AsSpan(0, v.Length - 3)) * 16,
             _ when v.EndsWith("em", StringComparison.Ordinal) => Number(v.AsSpan(0, v.Length - 2)) * parent,
             _ when v.EndsWith('%') => Number(v.AsSpan(0, v.Length - 1)) / 100 * parent,
@@ -967,65 +1332,108 @@ public sealed class SvgDocument
         {
             case "path":
                 var d = r.GetAttribute("d");
-                if (string.IsNullOrWhiteSpace(d)) return null;
+                if (string.IsNullOrWhiteSpace(d))
+                {
+                    return null;
+                }
+
                 try { b.AppendSvg(d); }
-                catch (FormatException) { }   // as browsers do, draw what parsed before the error
+                catch (FormatException) { }
                 break;
             case "rect":
-            {
-                float x = A("x"), y = A("y"), w = A("width"), h = A("height");
-                if (w <= 0 || h <= 0) return null;
-                string? rxs = r.GetAttribute("rx"), rys = r.GetAttribute("ry");
-                float rx = rxs is null ? (rys is null ? 0 : Length(rys)) : Length(rxs);
-                float ry = rys is null ? rx : Length(rys);
-                rx = MathF.Min(rx, w / 2); ry = MathF.Min(ry, h / 2);
-                if (rx <= 0 || ry <= 0) b.AddRect(new Bounds(x, y, w, h));
-                else
                 {
-                    b.MoveTo(x + rx, y).LineTo(x + w - rx, y).ArcTo(rx, ry, 0, false, true, x + w, y + ry)
-                     .LineTo(x + w, y + h - ry).ArcTo(rx, ry, 0, false, true, x + w - rx, y + h)
-                     .LineTo(x + rx, y + h).ArcTo(rx, ry, 0, false, true, x, y + h - ry)
-                     .LineTo(x, y + ry).ArcTo(rx, ry, 0, false, true, x + rx, y).Close();
+                    float x = A("x"), y = A("y"), w = A("width"), h = A("height");
+                    if (w <= 0 || h <= 0)
+                    {
+                        return null;
+                    }
+
+                    string? rxs = r.GetAttribute("rx"), rys = r.GetAttribute("ry");
+                    float rx = rxs is null ? (rys is null ? 0 : Length(rys)) : Length(rxs);
+                    float ry = rys is null ? rx : Length(rys);
+                    rx = MathF.Min(rx, w / 2); ry = MathF.Min(ry, h / 2);
+                    if (rx <= 0 || ry <= 0)
+                    {
+                        b.AddRect(new Bounds(x, y, w, h));
+                    }
+                    else
+                    {
+                        b.MoveTo(x + rx, y).LineTo(x + w - rx, y).ArcTo(rx, ry, 0, false, true, x + w, y + ry)
+                         .LineTo(x + w, y + h - ry).ArcTo(rx, ry, 0, false, true, x + w - rx, y + h)
+                         .LineTo(x + rx, y + h).ArcTo(rx, ry, 0, false, true, x, y + h - ry)
+                         .LineTo(x, y + ry).ArcTo(rx, ry, 0, false, true, x + rx, y).Close();
+                    }
+                    break;
                 }
-                break;
-            }
             case "circle":
-            {
-                float rr = A("r");
-                if (rr <= 0) return null;
-                b.AddCircle(A("cx"), A("cy"), rr);
-                break;
-            }
+                {
+                    float rr = A("r");
+                    if (rr <= 0)
+                    {
+                        return null;
+                    }
+
+                    b.AddCircle(A("cx"), A("cy"), rr);
+                    break;
+                }
             case "ellipse":
-            {
-                float rx = A("rx"), ry = A("ry");
-                if (rx <= 0 || ry <= 0) return null;
-                b.AddEllipse(A("cx"), A("cy"), rx, ry);
-                break;
-            }
+                {
+                    float rx = A("rx"), ry = A("ry");
+                    if (rx <= 0 || ry <= 0)
+                    {
+                        return null;
+                    }
+
+                    b.AddEllipse(A("cx"), A("cy"), rx, ry);
+                    break;
+                }
             case "line":
                 b.MoveTo(A("x1"), A("y1")).LineTo(A("x2"), A("y2"));
                 break;
             default:
-            {
-                var n = Numbers(r.GetAttribute("points") ?? "");
-                if (n.Count < 4) return null;
-                b.MoveTo(n[0], n[1]);
-                for (int i = 2; i + 1 < n.Count; i += 2) b.LineTo(n[i], n[i + 1]);
-                if (name == "polygon") b.Close();
-                break;
-            }
+                {
+                    var n = Numbers(r.GetAttribute("points") ?? "");
+                    if (n.Count < 4)
+                    {
+                        return null;
+                    }
+
+                    b.MoveTo(n[0], n[1]);
+                    for (int i = 2; i + 1 < n.Count; i += 2)
+                    {
+                        b.LineTo(n[i], n[i + 1]);
+                    }
+
+                    if (name == "polygon")
+                    {
+                        b.Close();
+                    }
+
+                    break;
+                }
         }
         return b.ToPath();
     }
 
     static float Length(string? s)
     {
-        if (string.IsNullOrWhiteSpace(s)) return 0;
+        if (string.IsNullOrWhiteSpace(s))
+        {
+            return 0;
+        }
+
         s = s.Trim();
         int end = s.Length;
-        while (end > 0 && char.IsLetter(s[end - 1])) end--;   // px, pt and the like: taken as user units
-        if (end > 0 && s[end - 1] == '%') return 0;
+        while (end > 0 && char.IsLetter(s[end - 1]))
+        {
+            end--;
+        }
+
+        if (end > 0 && s[end - 1] == '%')
+        {
+            return 0;
+        }
+
         return float.TryParse(s.AsSpan(0, end), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 0;
     }
 
@@ -1037,12 +1445,27 @@ public sealed class SvgDocument
         int i = 0;
         while (i < s.Length)
         {
-            while (i < s.Length && (char.IsWhiteSpace(s[i]) || s[i] == ',')) i++;
+            while (i < s.Length && (char.IsWhiteSpace(s[i]) || s[i] == ','))
+            {
+                i++;
+            }
+
             int start = i;
-            if (i < s.Length && (s[i] == '-' || s[i] == '+')) i++;
-            while (i < s.Length && (char.IsDigit(s[i]) || s[i] == '.' || s[i] == 'e' || s[i] == 'E' || ((s[i] == '-' || s[i] == '+') && (s[i - 1] == 'e' || s[i - 1] == 'E')))) i++;
+            if (i < s.Length && (s[i] == '-' || s[i] == '+'))
+            {
+                i++;
+            }
+
+            while (i < s.Length && (char.IsDigit(s[i]) || s[i] == '.' || s[i] == 'e' || s[i] == 'E' || ((s[i] == '-' || s[i] == '+') && (s[i - 1] == 'e' || s[i - 1] == 'E'))))
+            {
+                i++;
+            }
+
             if (i == start) { i++; continue; }
-            if (float.TryParse(s.AsSpan(start, i - start), NumberStyles.Float, CultureInfo.InvariantCulture, out var v)) list.Add(v);
+            if (float.TryParse(s.AsSpan(start, i - start), NumberStyles.Float, CultureInfo.InvariantCulture, out var v))
+            {
+                list.Add(v);
+            }
         }
         return list;
     }
@@ -1054,9 +1477,17 @@ public sealed class SvgDocument
         while (i < s.Length)
         {
             int open = s.IndexOf('(', i);
-            if (open < 0) break;
+            if (open < 0)
+            {
+                break;
+            }
+
             int close = s.IndexOf(')', open);
-            if (close < 0) break;
+            if (close < 0)
+            {
+                break;
+            }
+
             string fn = s[i..open].Trim().TrimStart(',').Trim();
             var a = Numbers(s[(open + 1)..close]);
             float Arg(int k, float fallback = 0) => k < a.Count ? a[k] : fallback;
@@ -1070,7 +1501,6 @@ public sealed class SvgDocument
                 "skewY" => Matrix3x2.CreateSkew(0, Arg(0) * MathF.PI / 180f),
                 _ => Matrix3x2.Identity,
             };
-            // Transforms in a list apply right to left: the last one first.
             m = t * m;
             i = close + 1;
         }
@@ -1084,13 +1514,29 @@ public sealed class SvgDocument
         if (v.StartsWith("url(", StringComparison.Ordinal))
         {
             int close = v.IndexOf(')');
-            if (close < 0) return null;
+            if (close < 0)
+            {
+                return null;
+            }
+
             var target = v[4..close].Trim().Trim('\'', '"');
-            if (target.StartsWith('#')) url = target[1..];
+            if (target.StartsWith('#'))
+            {
+                url = target[1..];
+            }
+
             return Paint(v[(close + 1)..].Trim(), out _);
         }
-        if (v is "none" or "") return null;
-        if (v == "currentColor") return new SvgPaint(Rgba.White, Current: true);
+        if (v is "none" or "")
+        {
+            return null;
+        }
+
+        if (v == "currentColor")
+        {
+            return new SvgPaint(Rgba.White, Current: true);
+        }
+
         return TryColor(v, out var c) ? new SvgPaint(c) : new SvgPaint(Rgba.Black);
     }
 
@@ -1100,7 +1546,11 @@ public sealed class SvgDocument
         if (v.StartsWith('#'))
         {
             var hex = v.AsSpan(1);
-            if (!uint.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint n)) return false;
+            if (!uint.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint n))
+            {
+                return false;
+            }
+
             switch (hex.Length)
             {
                 case 3: c = Rgba.Hex(((n >> 8 & 0xF) * 0x11 << 16) | ((n >> 4 & 0xF) * 0x11 << 8) | ((n & 0xF) * 0x11)); return true;
@@ -1113,20 +1563,41 @@ public sealed class SvgDocument
         if (v.StartsWith("rgb"))
         {
             int open = v.IndexOf('('), close = v.IndexOf(')');
-            if (open < 0 || close < open) return false;
+            if (open < 0 || close < open)
+            {
+                return false;
+            }
+
             var parts = v[(open + 1)..close].Split([',', ' ', '/'], StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length < 3) return false;
-            float Channel(string p) => p.EndsWith('%') ? Length(p[..^1]) / 100 : Length(p) / 255;
+            if (parts.Length < 3)
+            {
+                return false;
+            }
+
+            static float Channel(string p) => p.EndsWith('%') ? Length(p[..^1]) / 100 : Length(p) / 255;
             c = new Rgba(Math.Clamp(Channel(parts[0]), 0, 1), Math.Clamp(Channel(parts[1]), 0, 1), Math.Clamp(Channel(parts[2]), 0, 1),
                 parts.Length > 3 ? Opacity01(parts[3]) : 1);
             return true;
         }
         uint? named = v.ToLowerInvariant() switch
         {
-            "black" => 0x000000, "white" => 0xFFFFFF, "red" => 0xFF0000, "green" => 0x008000, "blue" => 0x0000FF,
-            "yellow" => 0xFFFF00, "orange" => 0xFFA500, "purple" => 0x800080, "gray" or "grey" => 0x808080,
-            "silver" => 0xC0C0C0, "lime" => 0x00FF00, "navy" => 0x000080, "teal" => 0x008080, "maroon" => 0x800000,
-            "olive" => 0x808000, "aqua" or "cyan" => 0x00FFFF, "fuchsia" or "magenta" => 0xFF00FF,
+            "black" => 0x000000,
+            "white" => 0xFFFFFF,
+            "red" => 0xFF0000,
+            "green" => 0x008000,
+            "blue" => 0x0000FF,
+            "yellow" => 0xFFFF00,
+            "orange" => 0xFFA500,
+            "purple" => 0x800080,
+            "gray" or "grey" => 0x808080,
+            "silver" => 0xC0C0C0,
+            "lime" => 0x00FF00,
+            "navy" => 0x000080,
+            "teal" => 0x008080,
+            "maroon" => 0x800000,
+            "olive" => 0x808000,
+            "aqua" or "cyan" => 0x00FFFF,
+            "fuchsia" or "magenta" => 0xFF00FF,
             _ => null,
         };
         if (v == "transparent") { c = Rgba.Transparent; return true; }
@@ -1151,7 +1622,7 @@ internal sealed class SvgXmlReader(string xml)
     public string Value { get; private set; } = "";
 
     int _pos;
-    int _open;   // elements open around the cursor
+    int _open;
     readonly List<(string Name, string Value)> _attrs = new();
 
     public Kind NodeType { get; private set; }
@@ -1166,14 +1637,25 @@ internal sealed class SvgXmlReader(string xml)
 
     public string? GetAttribute(string name)
     {
-        foreach (var (n, v) in _attrs) if (n == name) return v;
+        foreach (var (n, v) in _attrs)
+        {
+            if (n == name)
+            {
+                return v;
+            }
+        }
+
         return null;
     }
 
     /// <summary>Move to the next start or end tag. False at the end of the text.</summary>
     public bool Read()
     {
-        if (NodeType == Kind.Element && !IsEmptyElement) _open++;
+        if (NodeType == Kind.Element && !IsEmptyElement)
+        {
+            _open++;
+        }
+
         _attrs.Clear();
         IsEmptyElement = false;
         while (true)
@@ -1195,7 +1677,11 @@ internal sealed class SvgXmlReader(string xml)
             {
                 if (!WantText) { Skip("]]>"); continue; }
                 int start = _pos + 8, end = xml.IndexOf("]]>", start, StringComparison.Ordinal);
-                if (end < 0) end = xml.Length;
+                if (end < 0)
+                {
+                    end = xml.Length;
+                }
+
                 Value = xml[start..end];
                 _pos = Math.Min(end + 3, xml.Length);
                 Depth = _open;
@@ -1220,20 +1706,36 @@ internal sealed class SvgXmlReader(string xml)
             while (true)
             {
                 SkipSpace();
-                if (_pos >= xml.Length) throw new FormatException("An SVG element is not closed.");
+                if (_pos >= xml.Length)
+                {
+                    throw new FormatException("Iodine: An SVG element is not closed.");
+                }
+
                 char c = xml[_pos];
                 if (c == '>') { _pos++; break; }
                 if (c == '/') { IsEmptyElement = true; Skip(">"); break; }
                 string attr = Name();
-                if (attr.Length == 0) throw new FormatException($"Unexpected '{c}' in an SVG element.");
+                if (attr.Length == 0)
+                {
+                    throw new FormatException($"Iodine: Unexpected '{c}' in an SVG element.");
+                }
+
                 SkipSpace();
                 if (_pos >= xml.Length || xml[_pos] != '=') { _attrs.Add((Local(attr), "")); continue; }
                 _pos++;
                 SkipSpace();
                 char quote = _pos < xml.Length ? xml[_pos] : '\0';
-                if (quote is not ('"' or '\'')) throw new FormatException("An SVG attribute's value is not quoted.");
+                if (quote is not ('"' or '\''))
+                {
+                    throw new FormatException("Iodine: An SVG attribute's value is not quoted.");
+                }
+
                 int end = xml.IndexOf(quote, _pos + 1);
-                if (end < 0) throw new FormatException("An SVG attribute's value is not closed.");
+                if (end < 0)
+                {
+                    throw new FormatException("Iodine: An SVG attribute's value is not closed.");
+                }
+
                 _attrs.Add((Local(attr), Decode(xml.AsSpan(_pos + 1, end - _pos - 1))));
                 _pos = end + 1;
             }
@@ -1256,21 +1758,34 @@ internal sealed class SvgXmlReader(string xml)
         for (; _pos < xml.Length; _pos++)
         {
             char c = xml[_pos];
-            if (c == '[') depth++;
-            else if (c == ']') depth--;
+            if (c == '[')
+            {
+                depth++;
+            }
+            else if (c == ']')
+            {
+                depth--;
+            }
             else if (c == '>' && depth <= 0) { _pos++; return; }
         }
     }
 
     void SkipSpace()
     {
-        while (_pos < xml.Length && char.IsWhiteSpace(xml[_pos])) _pos++;
+        while (_pos < xml.Length && char.IsWhiteSpace(xml[_pos]))
+        {
+            _pos++;
+        }
     }
 
     string Name()
     {
         int start = _pos;
-        while (_pos < xml.Length && !char.IsWhiteSpace(xml[_pos]) && xml[_pos] is not ('>' or '/' or '=')) _pos++;
+        while (_pos < xml.Length && !char.IsWhiteSpace(xml[_pos]) && xml[_pos] is not ('>' or '/' or '='))
+        {
+            _pos++;
+        }
+
         return xml[start.._pos];
     }
 
@@ -1282,7 +1797,11 @@ internal sealed class SvgXmlReader(string xml)
 
     static string Decode(ReadOnlySpan<char> s)
     {
-        if (s.IndexOf('&') < 0) return s.ToString();
+        if (s.IndexOf('&') < 0)
+        {
+            return s.ToString();
+        }
+
         var sb = new System.Text.StringBuilder(s.Length);
         while (s.Length > 0)
         {
@@ -1306,8 +1825,14 @@ internal sealed class SvgXmlReader(string xml)
                             ? int.TryParse(entity[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int code)
                             : int.TryParse(entity[1..], NumberStyles.Integer, CultureInfo.InvariantCulture, out code))
                         && code is >= 0 and <= 0x10FFFF)
+                    {
                         sb.Append(char.ConvertFromUtf32(code));
-                    else sb.Append(s[..(semi + 1)]);
+                    }
+                    else
+                    {
+                        sb.Append(s[..(semi + 1)]);
+                    }
+
                     break;
             }
             s = s[(semi + 1)..];

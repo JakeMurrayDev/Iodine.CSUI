@@ -1,0 +1,10 @@
+T:System.Reflection.Assembly;Reflection is not AOT- or trim-safe; generate the code instead
+T:System.Reflection.MemberInfo;Reflection is not AOT- or trim-safe; generate the code instead
+T:System.Reflection.MethodInfo;Reflection is not AOT- or trim-safe; generate the code instead
+T:System.Reflection.PropertyInfo;Reflection is not AOT- or trim-safe; generate the code instead
+T:System.Reflection.FieldInfo;Reflection is not AOT- or trim-safe; generate the code instead
+T:System.Reflection.ConstructorInfo;Reflection is not AOT- or trim-safe; generate the code instead
+T:System.Reflection.TypeInfo;Reflection is not AOT- or trim-safe; generate the code instead
+N:System.Reflection.Emit;Runtime code generation is not AOT-safe; generate the code instead
+N:System.Linq.Expressions;Expression trees are not AOT-safe; generate the code instead
+T:System.Activator;Activator is not AOT- or trim-safe; construct types directly

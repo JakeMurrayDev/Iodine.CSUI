@@ -26,6 +26,10 @@ using var window = new PlatformWindow("Iodine Playground", 1360, 880, text);
 using var app = new PlaygroundApp(window);
 window.Input += e => app.Window.Dispatch(e);
 window.Frame += app.Frame;
-if (args.Contains("--check")) app.Check();
+if (args.Contains("--check"))
+{
+    app.Check();
+}
+
 window.Run();
 return 0;

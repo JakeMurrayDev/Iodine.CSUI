@@ -32,71 +32,71 @@ public class InputEventTests
     [Fact]
     public void Patterns_match_each_case_with_its_fields()
     {
-        Assert.Equal("move 3,4", Describe(new MouseMoveEvent(new Point(3, 4))));
-        Assert.Equal("down Right", Describe(new MouseDownEvent(default, MouseButton.Right)));
-        Assert.Equal("double Left", Describe(new MouseDownEvent(default, MouseButton.Left, ClickCount: 2)));
-        Assert.Equal("up Middle", Describe(new MouseUpEvent(default, MouseButton.Middle)));
-        Assert.Equal("scroll -56", Describe(new ScrollWheelEvent(default, new Point(0, -56))));
-        Assert.Equal("enter", Describe(new KeyDownEvent(Key.Enter)));
-        Assert.Equal("key A Shift, Control repeat", Describe(new KeyDownEvent(Key.A, Modifiers.Shift | Modifiers.Control, IsRepeat: true)));
-        Assert.Equal("release Escape", Describe(new KeyUpEvent(Key.Escape)));
-        Assert.Equal("text 😀", Describe(new TextInputEvent(new Rune(0x1F600))));
-        Assert.Equal("compose にほ [1+1]", Describe(new CompositionEvent("にほ", 1, 1)));
-        Assert.Equal("composition ended", Describe(new CompositionEvent("")));
-        Assert.Equal("left", Describe(new PointerLeaveEvent()));
-        Assert.Equal("activated", Describe(new WindowFocusEvent(true)));
-        Assert.Equal("deactivated", Describe(new WindowFocusEvent(false)));
-        Assert.Equal("dropped /tmp/a.txt at 7,8", Describe(new FileDropEvent(new Point(7, 8), "/tmp/a.txt")));
-        Assert.Equal("none", Describe(default));
+        Describe(new MouseMoveEvent(new Point(3, 4))).Should().Be("move 3,4");
+        Describe(new MouseDownEvent(default, MouseButton.Right)).Should().Be("down Right");
+        Describe(new MouseDownEvent(default, MouseButton.Left, ClickCount: 2)).Should().Be("double Left");
+        Describe(new MouseUpEvent(default, MouseButton.Middle)).Should().Be("up Middle");
+        Describe(new ScrollWheelEvent(default, new Point(0, -56))).Should().Be("scroll -56");
+        Describe(new KeyDownEvent(Key.Enter)).Should().Be("enter");
+        Describe(new KeyDownEvent(Key.A, Modifiers.Shift | Modifiers.Control, IsRepeat: true)).Should().Be("key A Shift, Control repeat");
+        Describe(new KeyUpEvent(Key.Escape)).Should().Be("release Escape");
+        Describe(new TextInputEvent(new Rune(0x1F600))).Should().Be("text 😀");
+        Describe(new CompositionEvent("にほ", 1, 1)).Should().Be("compose にほ [1+1]");
+        Describe(new CompositionEvent("")).Should().Be("composition ended");
+        Describe(new PointerLeaveEvent()).Should().Be("left");
+        Describe(new WindowFocusEvent(true)).Should().Be("activated");
+        Describe(new WindowFocusEvent(false)).Should().Be("deactivated");
+        Describe(new FileDropEvent(new Point(7, 8), "/tmp/a.txt")).Should().Be("dropped /tmp/a.txt at 7,8");
+        Describe(default).Should().Be("none");
     }
 
     [Fact]
     public void Each_case_round_trips_and_only_its_own_TryGetValue_succeeds()
     {
         InputEvent e = new KeyDownEvent(Key.Z, Modifiers.Alt);
-        Assert.Equal(InputKind.KeyDown, e.Kind);
-        Assert.True(e.HasValue);
-        Assert.True(e.TryGetValue(out KeyDownEvent k));
-        Assert.Equal(new KeyDownEvent(Key.Z, Modifiers.Alt), k);
-        Assert.False(e.TryGetValue(out KeyUpEvent _));
-        Assert.False(e.TryGetValue(out MouseMoveEvent _));
-        Assert.False(e.TryGetValue(out TextInputEvent _));
-        Assert.False(e.IsPointer);
+        e.Kind.Should().Be(InputKind.KeyDown);
+        e.HasValue.Should().BeTrue();
+        e.TryGetValue(out KeyDownEvent k).Should().BeTrue();
+        k.Should().Be(new KeyDownEvent(Key.Z, Modifiers.Alt));
+        e.TryGetValue(out KeyUpEvent _).Should().BeFalse();
+        e.TryGetValue(out MouseMoveEvent _).Should().BeFalse();
+        e.TryGetValue(out TextInputEvent _).Should().BeFalse();
+        e.IsPointer.Should().BeFalse();
 
         InputEvent wheel = new ScrollWheelEvent(new Point(1, 2), new Point(3, 4), Modifiers.Shift);
-        Assert.True(wheel.IsPointer);
-        Assert.Equal(new Point(1, 2), wheel.Position);
-        Assert.Equal(Modifiers.Shift, wheel.Modifiers);
-        Assert.True(wheel.TryGetValue(out ScrollWheelEvent s));
-        Assert.Equal(new ScrollWheelEvent(new Point(1, 2), new Point(3, 4), Modifiers.Shift), s);
+        wheel.IsPointer.Should().BeTrue();
+        wheel.Position.Should().Be(new Point(1, 2));
+        wheel.Modifiers.Should().Be(Modifiers.Shift);
+        wheel.TryGetValue(out ScrollWheelEvent s).Should().BeTrue();
+        s.Should().Be(new ScrollWheelEvent(new Point(1, 2), new Point(3, 4), Modifiers.Shift));
 
-        Assert.False(default(InputEvent).HasValue);
-        Assert.Null(default(InputEvent).Value);
+        default(InputEvent).HasValue.Should().BeFalse();
+        default(InputEvent).Value.Should().BeNull();
 
         InputEvent c = new CompositionEvent("abc", 2, 1);
-        Assert.Equal(InputKind.Composition, c.Kind);
-        Assert.True(c.TryGetValue(out CompositionEvent ce));
-        Assert.Equal(new CompositionEvent("abc", 2, 1), ce);
-        Assert.False(c.TryGetValue(out FileDropEvent _));
-        Assert.True(c == new CompositionEvent(new string("abc".AsSpan()), 2, 1));   // text compares by value
-        Assert.True(c != new CompositionEvent("abd", 2, 1));
+        c.Kind.Should().Be(InputKind.Composition);
+        c.TryGetValue(out CompositionEvent ce).Should().BeTrue();
+        ce.Should().Be(new CompositionEvent("abc", 2, 1));
+        c.TryGetValue(out FileDropEvent _).Should().BeFalse();
+        (c == new CompositionEvent(new string("abc".AsSpan()), 2, 1)).Should().BeTrue();
+        (c != new CompositionEvent("abd", 2, 1)).Should().BeTrue();
 
         InputEvent drop = new FileDropEvent(new Point(1, 2), "/x");
-        Assert.Equal(new Point(1, 2), drop.Position);
-        Assert.False(drop.IsPointer);
-        Assert.True(drop.TryGetValue(out FileDropEvent fd));
-        Assert.Equal("/x", fd.Path);
-        Assert.False(drop.TryGetValue(out CompositionEvent _));
+        drop.Position.Should().Be(new Point(1, 2));
+        drop.IsPointer.Should().BeFalse();
+        drop.TryGetValue(out FileDropEvent fd).Should().BeTrue();
+        fd.Path.Should().Be("/x");
+        drop.TryGetValue(out CompositionEvent _).Should().BeFalse();
 
         InputEvent text = new TextDropEvent(new Point(3, 4), "hello");
-        Assert.True(text.TryGetValue(out TextDropEvent td) && td == new TextDropEvent(new Point(3, 4), "hello"));
-        Assert.False(text.TryGetValue(out FileDropEvent _));
-        Assert.True(text != (InputEvent)new FileDropEvent(new Point(3, 4), "hello"));
+        (text.TryGetValue(out TextDropEvent td) && td == new TextDropEvent(new Point(3, 4), "hello")).Should().BeTrue();
+        text.TryGetValue(out FileDropEvent _).Should().BeFalse();
+        (text != (InputEvent)new FileDropEvent(new Point(3, 4), "hello")).Should().BeTrue();
         InputEvent over = new DropHoverEvent(new Point(5, 6)), gone = new DropHoverEvent(default, Ended: true);
-        Assert.True(over.TryGetValue(out DropHoverEvent h) && !h.Ended && h.Position == new Point(5, 6));
-        Assert.True(gone.TryGetValue(out DropHoverEvent g) && g.Ended);
-        Assert.Equal(InputKind.DropHover, gone.Kind);
-        Assert.False(over.IsPointer);
+        (over.TryGetValue(out DropHoverEvent h) && !h.Ended && h.Position == new Point(5, 6)).Should().BeTrue();
+        (gone.TryGetValue(out DropHoverEvent g) && g.Ended).Should().BeTrue();
+        gone.Kind.Should().Be(InputKind.DropHover);
+        over.IsPointer.Should().BeFalse();
     }
 
     [Fact]
@@ -105,49 +105,10 @@ public class InputEventTests
         InputEvent a = new MouseDownEvent(new Point(5, 6), MouseButton.Left, Modifiers.None, 2);
         InputEvent b = new MouseDownEvent(new Point(5, 6), MouseButton.Left, Modifiers.None, 2);
         InputEvent c = new MouseUpEvent(new Point(5, 6), MouseButton.Left);
-        Assert.True(a == b);
-        Assert.Equal(a.GetHashCode(), b.GetHashCode());
-        Assert.True(a != c);
-        Assert.True(EqualityComparer<InputEvent>.Default.Equals(a, b));   // IEquatable: the comparer does not box
-    }
-
-    [Fact]
-    public void Matching_and_comparing_events_allocates_nothing()
-    {
-        var events = new InputEvent[]
-        {
-            new MouseMoveEvent(new Point(1, 1)), new MouseDownEvent(default, MouseButton.Left),
-            new MouseUpEvent(default, MouseButton.Left), new ScrollWheelEvent(default, new Point(0, 1)),
-            new KeyDownEvent(Key.Tab), new KeyUpEvent(Key.Tab), new TextInputEvent(new Rune('x')),
-            new CompositionEvent("ka", 2), new PointerLeaveEvent(), new WindowFocusEvent(false),
-        };
-        int Run()
-        {
-            int sum = 0;
-            var comparer = EqualityComparer<InputEvent>.Default;
-            for (int i = 0; i < 1000; i++)
-            {
-                var e = events[i % events.Length];
-                sum += e switch
-                {
-                    MouseMoveEvent m => (int)m.Position.X,
-                    MouseDownEvent d => d.ClickCount,
-                    MouseUpEvent => 3,
-                    ScrollWheelEvent s => (int)s.Delta.Y,
-                    KeyDownEvent { Key: Key.Tab } => 5,
-                    KeyUpEvent k => (int)k.Key,
-                    TextInputEvent t => t.Text.Value,
-                    CompositionEvent c => c.Text.Length,
-                    PointerLeaveEvent => 7,
-                    WindowFocusEvent { Focused: false } => 9,
-                    _ => 0,
-                };
-                if (comparer.Equals(e, events[(i + 1) % events.Length])) sum++;
-            }
-            return sum;
-        }
-        for (int i = 0; i < 50; i++) Run();
-        Assert.Equal(0, Allocation.Measure(_ => Run(), 50, 1));
+        (a == b).Should().BeTrue();
+        b.GetHashCode().Should().Be(a.GetHashCode());
+        (a != c).Should().BeTrue();
+        EqualityComparer<InputEvent>.Default.Equals(a, b).Should().BeTrue();
     }
 
     [Fact]
@@ -156,11 +117,61 @@ public class InputEventTests
         var union = typeof(InputEvent).GetInterfaces().Single(i => i.FullName == "System.Runtime.CompilerServices.IUnion");
         var attribute = typeof(InputEvent).GetCustomAttributes(false).Single(a => a.GetType().FullName == "System.Runtime.CompilerServices.UnionAttribute");
 #if NET11_0_OR_GREATER
-        Assert.Same(typeof(object).Assembly, union.Assembly);
-        Assert.Same(typeof(object).Assembly, attribute.GetType().Assembly);
+        union.Assembly.Should().BeSameAs(typeof(object).Assembly);
+        attribute.GetType().Assembly.Should().BeSameAs(typeof(object).Assembly);
 #else
-        Assert.Same(typeof(InputEvent).Assembly, union.Assembly);   // internal polyfill
-        Assert.False(union.IsPublic);
+        union.Assembly.Should().BeSameAs(typeof(InputEvent).Assembly);
+        union.IsPublic.Should().BeFalse();
 #endif
+    }
+
+    [Collection(AllocationBudgets.Name)]
+    public sealed class Budgets
+    {
+        [Fact]
+        public void Matching_and_comparing_events_allocates_nothing()
+        {
+            var events = new InputEvent[]
+            {
+                new MouseMoveEvent(new Point(1, 1)), new MouseDownEvent(default, MouseButton.Left),
+                new MouseUpEvent(default, MouseButton.Left), new ScrollWheelEvent(default, new Point(0, 1)),
+                new KeyDownEvent(Key.Tab), new KeyUpEvent(Key.Tab), new TextInputEvent(new Rune('x')),
+                new CompositionEvent("ka", 2), new PointerLeaveEvent(), new WindowFocusEvent(false),
+            };
+            int Run()
+            {
+                int sum = 0;
+                var comparer = EqualityComparer<InputEvent>.Default;
+                for (int i = 0; i < 1000; i++)
+                {
+                    var e = events[i % events.Length];
+                    sum += e switch
+                    {
+                        MouseMoveEvent m => (int)m.Position.X,
+                        MouseDownEvent d => d.ClickCount,
+                        MouseUpEvent => 3,
+                        ScrollWheelEvent s => (int)s.Delta.Y,
+                        KeyDownEvent { Key: Key.Tab } => 5,
+                        KeyUpEvent k => (int)k.Key,
+                        TextInputEvent t => t.Text.Value,
+                        CompositionEvent c => c.Text.Length,
+                        PointerLeaveEvent => 7,
+                        WindowFocusEvent { Focused: false } => 9,
+                        _ => 0,
+                    };
+                    if (comparer.Equals(e, events[(i + 1) % events.Length]))
+                    {
+                        sum++;
+                    }
+                }
+                return sum;
+            }
+            for (int i = 0; i < 50; i++)
+            {
+                Run();
+            }
+
+            Allocation.Measure(_ => Run(), 50, 1).Should().Be(0);
+        }
     }
 }

@@ -16,7 +16,6 @@ namespace Iodine.CSUI;
 /// </remarks>
 internal static class HotReload
 {
-    // A UI thread's store and its dispatcher: one entry per thread that ever made nodes.
     static readonly List<(WeakReference<UiStore> Store, Dispatcher Dispatcher)> s_threads = new();
 
     internal static void Register(UiStore store)
@@ -35,7 +34,12 @@ internal static class HotReload
         lock (s_threads)
         {
             foreach (var (store, dispatcher) in s_threads)
-                if (store.TryGetTarget(out var s)) PostRebuild(s, dispatcher);
+            {
+                if (store.TryGetTarget(out var s))
+                {
+                    PostRebuild(s, dispatcher);
+                }
+            }
         }
     }
 
@@ -43,8 +47,16 @@ internal static class HotReload
     internal static bool Reaches(UiStore store, Dispatcher dispatcher)
     {
         lock (s_threads)
+        {
             foreach (var (s, d) in s_threads)
-                if (d == dispatcher && s.TryGetTarget(out var live) && live == store) return true;
+            {
+                if (d == dispatcher && s.TryGetTarget(out var live) && live == store)
+                {
+                    return true;
+                }
+            }
+        }
+
         return false;
     }
 

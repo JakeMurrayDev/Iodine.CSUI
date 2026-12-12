@@ -45,7 +45,7 @@ internal static class TestColorFont
     sealed record Sweep(Line Line, short X, short Y, float StartDegrees, float EndDegrees) : Paint;
     sealed record Composite(Paint Source, int Mode, Paint Backdrop) : Paint;
     sealed record Transform(Paint Child, float Xx, float Yx, float Xy, float Yy, float Dx, float Dy) : Paint;
-    sealed record ClipBox(Paint Child, short X0, short Y0, short X1, short Y1) : Paint;   // no such paint: a clip list entry
+    sealed record ClipBox(Paint Child, short X0, short Y0, short X1, short Y1) : Paint;
     sealed record Line(int Extend, params (float Offset, int Palette, float Alpha)[] Stops);
 
     public const int Multiply = 23;
@@ -99,22 +99,19 @@ internal static class TestColorFont
         return path;
     });
 
-    // ---------------------------------------------------------------- tables
-
     static byte[] Colr()
     {
         var w = new Writer();
-        // Header, version 1: v0 records first, then the v1 lists.
         w.U16(1);
-        w.U16(1);                      // one v0 base glyph
+        w.U16(1);
         int baseRecords = w.Offset32();
         int layerRecords = w.Offset32();
-        w.U16(2);                      // two v0 layers
+        w.U16(2);
         int baseList = w.Offset32();
         int layerList = w.Offset32();
         int clipList = w.Offset32();
-        w.U32(0);                      // no variation index map
-        w.U32(0);                      // no item variation store
+        w.U32(0);
+        w.U32(0);
 
         w.Patch32(baseRecords, w.Length);
         w.U16(V0Glyph); w.U16(0); w.U16(2);
@@ -143,10 +140,16 @@ internal static class TestColorFont
         w.Patch32(layerList, layerStart);
         w.U32((uint)layers.Length);
         var layerOffsets = new int[layers.Length];
-        for (int i = 0; i < layers.Length; i++) layerOffsets[i] = w.Offset32();
-        for (int i = 0; i < layers.Length; i++) w.Patch32(layerOffsets[i], Write(w, layers[i]) - layerStart);
+        for (int i = 0; i < layers.Length; i++)
+        {
+            layerOffsets[i] = w.Offset32();
+        }
 
-        // Clip list: format 1, one clip per clipped glyph, each a format 1 box.
+        for (int i = 0; i < layers.Length; i++)
+        {
+            w.Patch32(layerOffsets[i], Write(w, layers[i]) - layerStart);
+        }
+
         var clipped = glyphs.Where(g => g.Paint is ClipBox).ToArray();
         int clipStart = w.Length;
         w.Patch32(clipList, clipStart);
@@ -179,61 +182,60 @@ internal static class TestColorFont
                 w.U8(2); w.U16((ushort)s.Palette); w.F2Dot14(s.Alpha);
                 break;
             case Glyph g:
-            {
-                w.U8(10);
-                int child = w.Offset24();
-                w.U16((ushort)g.Id);
-                w.Patch24(child, Write(w, g.Child) - at);
-                break;
-            }
+                {
+                    w.U8(10);
+                    int child = w.Offset24();
+                    w.U16((ushort)g.Id);
+                    w.Patch24(child, Write(w, g.Child) - at);
+                    break;
+                }
             case Layers l:
                 w.U8(1); w.U8((byte)l.Count); w.U32((uint)l.First);
                 break;
             case Linear l:
-            {
-                w.U8(4);
-                int line = w.Offset24();
-                w.I16(l.X0); w.I16(l.Y0); w.I16(l.X1); w.I16(l.Y1); w.I16(l.X2); w.I16(l.Y2);
-                w.Patch24(line, WriteLine(w, l.Line) - at);
-                break;
-            }
+                {
+                    w.U8(4);
+                    int line = w.Offset24();
+                    w.I16(l.X0); w.I16(l.Y0); w.I16(l.X1); w.I16(l.Y1); w.I16(l.X2); w.I16(l.Y2);
+                    w.Patch24(line, WriteLine(w, l.Line) - at);
+                    break;
+                }
             case Radial r:
-            {
-                w.U8(6);
-                int line = w.Offset24();
-                w.I16(r.X0); w.I16(r.Y0); w.U16(r.R0); w.I16(r.X1); w.I16(r.Y1); w.U16(r.R1);
-                w.Patch24(line, WriteLine(w, r.Line) - at);
-                break;
-            }
+                {
+                    w.U8(6);
+                    int line = w.Offset24();
+                    w.I16(r.X0); w.I16(r.Y0); w.U16(r.R0); w.I16(r.X1); w.I16(r.Y1); w.U16(r.R1);
+                    w.Patch24(line, WriteLine(w, r.Line) - at);
+                    break;
+                }
             case Sweep s:
-            {
-                w.U8(8);
-                int line = w.Offset24();
-                // Stored in 180° per 1.0, less 1.0, so that 0° to 360° fits F2Dot14's -2 to 2.
-                w.I16(s.X); w.I16(s.Y); w.F2Dot14(s.StartDegrees / 180 - 1); w.F2Dot14(s.EndDegrees / 180 - 1);
-                w.Patch24(line, WriteLine(w, s.Line) - at);
-                break;
-            }
+                {
+                    w.U8(8);
+                    int line = w.Offset24();
+                    w.I16(s.X); w.I16(s.Y); w.F2Dot14(s.StartDegrees / 180 - 1); w.F2Dot14(s.EndDegrees / 180 - 1);
+                    w.Patch24(line, WriteLine(w, s.Line) - at);
+                    break;
+                }
             case Composite c:
-            {
-                w.U8(32);
-                int source = w.Offset24();
-                w.U8((byte)c.Mode);
-                int backdrop = w.Offset24();
-                w.Patch24(source, Write(w, c.Source) - at);
-                w.Patch24(backdrop, Write(w, c.Backdrop) - at);
-                break;
-            }
+                {
+                    w.U8(32);
+                    int source = w.Offset24();
+                    w.U8((byte)c.Mode);
+                    int backdrop = w.Offset24();
+                    w.Patch24(source, Write(w, c.Source) - at);
+                    w.Patch24(backdrop, Write(w, c.Backdrop) - at);
+                    break;
+                }
             case Transform t:
-            {
-                w.U8(12);
-                int child = w.Offset24();
-                int affine = w.Offset24();
-                w.Patch24(child, Write(w, t.Child) - at);
-                w.Patch24(affine, w.Length - at);
-                w.Fixed(t.Xx); w.Fixed(t.Yx); w.Fixed(t.Xy); w.Fixed(t.Yy); w.Fixed(t.Dx); w.Fixed(t.Dy);
-                break;
-            }
+                {
+                    w.U8(12);
+                    int child = w.Offset24();
+                    int affine = w.Offset24();
+                    w.Patch24(child, Write(w, t.Child) - at);
+                    w.Patch24(affine, w.Length - at);
+                    w.Fixed(t.Xx); w.Fixed(t.Yx); w.Fixed(t.Xy); w.Fixed(t.Yy); w.Fixed(t.Dx); w.Fixed(t.Dy);
+                    break;
+                }
             default: throw new NotSupportedException(paint.ToString());
         }
         return at;
@@ -257,10 +259,10 @@ internal static class TestColorFont
     {
         var w = new Writer();
         w.U16(0);
-        w.U16((ushort)Palette.Length);   // entries in a palette
-        w.U16(1);                        // palettes
-        w.U16((ushort)Palette.Length);   // colour records
-        w.U32(14);                       // records start after this header and its one index
+        w.U16((ushort)Palette.Length);
+        w.U16(1);
+        w.U16((ushort)Palette.Length);
+        w.U32(14);
         w.U16(0);
         foreach (var (r, g, b, a) in Palette) { w.U8(b); w.U8(g); w.U8(r); w.U8(a); }
         return w.ToArray();
@@ -273,16 +275,27 @@ internal static class TestColorFont
         for (int id = 0; id < GlyphCount; id++)
         {
             loca.U32((uint)glyf.Length);
-            if (id < 1 || id > Outlines.Length) continue;   // .notdef and colour glyphs: no outline
+            if (id < 1 || id > Outlines.Length)
+            {
+                continue;
+            }
+
             var (x0, y0, x1, y1) = Outlines[id - 1];
             glyf.I16(1);
             glyf.I16(x0); glyf.I16(y0); glyf.I16(x1); glyf.I16(y1);
-            glyf.U16(3);                 // the one contour ends at point 3
-            glyf.U16(0);                 // no instructions
-            for (int i = 0; i < 4; i++) glyf.U8(1);   // on the curve; coordinates are 16-bit deltas
-            glyf.I16(x0); glyf.I16(0); glyf.I16((short)(x1 - x0)); glyf.I16(0);                    // x: x0, x0, x1, x1
-            glyf.I16(y0); glyf.I16((short)(y1 - y0)); glyf.I16(0); glyf.I16((short)(y0 - y1));     // y: y0, y1, y1, y0
-            while (glyf.Length % 4 != 0) glyf.U8(0);
+            glyf.U16(3);
+            glyf.U16(0);
+            for (int i = 0; i < 4; i++)
+            {
+                glyf.U8(1);
+            }
+
+            glyf.I16(x0); glyf.I16(0); glyf.I16((short)(x1 - x0)); glyf.I16(0);
+            glyf.I16(y0); glyf.I16((short)(y1 - y0)); glyf.I16(0); glyf.I16((short)(y0 - y1));
+            while (glyf.Length % 4 != 0)
+            {
+                glyf.U8(0);
+            }
         }
         loca.U32((uint)glyf.Length);
         return (glyf.ToArray(), loca.ToArray());
@@ -292,14 +305,14 @@ internal static class TestColorFont
     {
         var w = new Writer();
         w.U32(0x00010000); w.U32(0x00010000);
-        w.U32(0);                        // checksum adjustment, filled in last
+        w.U32(0);
         w.U32(0x5F0F3CF5);
-        w.U16(0x000B);                   // baseline at y 0, left sidebearing at x 0, integer scaling
+        w.U16(0x000B);
         w.U16(1000);
-        w.U32(0); w.U32(0); w.U32(0); w.U32(0);   // created, modified
+        w.U32(0); w.U32(0); w.U32(0); w.U32(0);
         w.I16(100); w.I16(0); w.I16(900); w.I16(800);
         w.U16(0); w.U16(8); w.I16(2);
-        w.I16(1);                        // long loca offsets
+        w.I16(1);
         w.I16(0);
         return w.ToArray();
     }
@@ -311,7 +324,11 @@ internal static class TestColorFont
         w.I16(800); w.I16(-200); w.I16(0);
         w.U16(1000); w.I16(0); w.I16(100); w.I16(900);
         w.I16(1); w.I16(0); w.I16(0);
-        for (int i = 0; i < 4; i++) w.I16(0);
+        for (int i = 0; i < 4; i++)
+        {
+            w.I16(0);
+        }
+
         w.I16(0);
         w.U16(GlyphCount);
         return w.ToArray();
@@ -334,7 +351,11 @@ internal static class TestColorFont
         w.U32(0x00010000);
         w.U16(GlyphCount); w.U16(4); w.U16(1); w.U16(0); w.U16(0);
         w.U16(2);
-        for (int i = 0; i < 8; i++) w.U16(0);
+        for (int i = 0; i < 8; i++)
+        {
+            w.U16(0);
+        }
+
         return w.ToArray();
     }
 
@@ -342,15 +363,27 @@ internal static class TestColorFont
     {
         var w = new Writer();
         w.U16(4); w.I16(1000); w.U16(400); w.U16(5); w.U16(0);
-        for (int i = 0; i < 10; i++) w.I16(0);   // sub- and superscript, strikeout
-        w.I16(0);                                // family class
-        for (int i = 0; i < 10; i++) w.U8(0);    // PANOSE
-        for (int i = 0; i < 4; i++) w.U32(0);    // Unicode ranges
+        for (int i = 0; i < 10; i++)
+        {
+            w.I16(0);
+        }
+
+        w.I16(0);
+        for (int i = 0; i < 10; i++)
+        {
+            w.U8(0);
+        }
+
+        for (int i = 0; i < 4; i++)
+        {
+            w.U32(0);
+        }
+
         w.U8((byte)'N'); w.U8((byte)'O'); w.U8((byte)'N'); w.U8((byte)'E');
-        w.U16(0x40);                             // regular
+        w.U16(0x40);
         w.U16('A'); w.U16('A' + GlyphCount - FirstColor - 1);
         w.I16(800); w.I16(-200); w.I16(0); w.U16(800); w.U16(200);
-        w.U32(1); w.U32(0);                      // Latin 1 code page
+        w.U32(1); w.U32(0);
         w.I16(500); w.I16(800); w.U16(0); w.U16(32); w.U16(1);
         return w.ToArray();
     }
@@ -360,7 +393,6 @@ internal static class TestColorFont
         var w = new Writer();
         w.U16(0); w.U16(1);
         w.U16(3); w.U16(1); w.U32(12);
-        // Format 4: one segment for the letters, then the closing one.
         ushort first = 'A', last = (ushort)('A' + GlyphCount - FirstColor - 1);
         w.U16(4); w.U16(32); w.U16(0);
         w.U16(4); w.U16(4); w.U16(1); w.U16(0);
@@ -383,9 +415,16 @@ internal static class TestColorFont
         {
             var bytes = Encoding.BigEndianUnicode.GetBytes(names[i]);
             w.U16(3); w.U16(1); w.U16(0x409); w.U16(ids[i]); w.U16((ushort)bytes.Length); w.U16((ushort)strings.Length);
-            foreach (var b in bytes) strings.U8(b);
+            foreach (var b in bytes)
+            {
+                strings.U8(b);
+            }
         }
-        foreach (var b in strings.ToArray()) w.U8(b);
+        foreach (var b in strings.ToArray())
+        {
+            w.U8(b);
+        }
+
         return w.ToArray();
     }
 
@@ -393,7 +432,11 @@ internal static class TestColorFont
     {
         var w = new Writer();
         w.U32(0x00030000); w.U32(0); w.I16(-100); w.I16(50);
-        for (int i = 0; i < 5; i++) w.U32(0);
+        for (int i = 0; i < 5; i++)
+        {
+            w.U32(0);
+        }
+
         return w.ToArray();
     }
 
@@ -408,17 +451,32 @@ internal static class TestColorFont
         int headAt = 0;
         foreach (var (tag, data) in tables)
         {
-            foreach (char c in tag) w.U8((byte)c);
+            foreach (char c in tag)
+            {
+                w.U8((byte)c);
+            }
+
             w.U32(Checksum(data));
-            if (tag == "head") headAt = offset;
+            if (tag == "head")
+            {
+                headAt = offset;
+            }
+
             w.U32((uint)offset);
             w.U32((uint)data.Length);
             offset += (data.Length + 3) & ~3;
         }
         foreach (var data in tables.Values)
         {
-            foreach (var b in data) w.U8(b);
-            while (w.Length % 4 != 0) w.U8(0);
+            foreach (var b in data)
+            {
+                w.U8(b);
+            }
+
+            while (w.Length % 4 != 0)
+            {
+                w.U8(0);
+            }
         }
         var font = w.ToArray();
         uint adjust = 0xB1B0AFBA - Checksum(font);
@@ -435,7 +493,11 @@ internal static class TestColorFont
         for (int i = 0; i < data.Length; i += 4)
         {
             uint v = 0;
-            for (int k = 0; k < 4; k++) v = v << 8 | (i + k < data.Length ? data[i + k] : 0u);
+            for (int k = 0; k < 4; k++)
+            {
+                v = v << 8 | (i + k < data.Length ? data[i + k] : 0u);
+            }
+
             sum += v;
         }
         return sum;

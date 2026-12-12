@@ -13,8 +13,8 @@ internal sealed class SuspenseSegment : Segment
     readonly Func<Node> _content, _fallback;
     readonly Signal<int> _waiting = new(0);
     Owner _contentOwner, _fallbackOwner;
-    int _outer;                // the owner the boundary was made in: the fallback is built as if there
-    (int Id, int Gen) _shown;  // the content's top node
+    int _outer;
+    (int Id, int Gen) _shown;
     bool _showsFallback, _started, _closed;
 
     public SuspenseSegment(Node parent, Func<Node> content, Func<Node> fallback)
@@ -29,7 +29,6 @@ internal sealed class SuspenseSegment : Segment
     {
         var g = Graph.Current;
         _outer = g.CurrentOwner;
-        // The boundary provides itself to everything built inside, so a resource read there finds it.
         var scope = g.CreateOwner(g.CurrentOwner, new ContextFrame(ContextFrame.SuspenseKey, this));
         Reactive.RunWithOwner(scope, this, static seg =>
         {
@@ -46,18 +45,28 @@ internal sealed class SuspenseSegment : Segment
     /// <summary>A resource inside began its first load, and its value was read.</summary>
     public void Wait()
     {
-        if (!_closed) _waiting.Set(_waiting.Peek() + 1);
+        if (!_closed)
+        {
+            _waiting.Set(_waiting.Peek() + 1);
+        }
     }
 
     /// <summary>A resource that was waited for has loaded (or failed, or was let go).</summary>
     public void Done()
     {
-        if (!_closed) _waiting.Set(Math.Max(0, _waiting.Peek() - 1));
+        if (!_closed)
+        {
+            _waiting.Set(Math.Max(0, _waiting.Peek() - 1));
+        }
     }
 
     void Switch(bool waiting)
     {
-        if (_closed || (_started && waiting == _showsFallback)) return;
+        if (_closed || (_started && waiting == _showsFallback))
+        {
+            return;
+        }
+
         _started = true;
         _showsFallback = waiting;
         var store = _store;
@@ -65,18 +74,24 @@ internal sealed class SuspenseSegment : Segment
         Nodes.Clear();
         if (waiting)
         {
-            // Built where the boundary was made, so what it reads waits on the next boundary out, not this one.
             _fallbackOwner = Graph.Current.CreateOwner(_outer);
             var node = Reactive.RunWithOwner(_fallbackOwner, _fallback);
             store.Share(node);
             Nodes.Add((node.Id, node.Gen));
         }
-        else if (store.Tree.IsLive(_shown.Id, _shown.Gen)) Nodes.Add(_shown);
-        store.RebuildChildren(_parent);   // the content leaves the tree while it waits, kept as it is
+        else if (store.Tree.IsLive(_shown.Id, _shown.Gen))
+        {
+            Nodes.Add(_shown);
+        }
+
+        store.RebuildChildren(_parent);
         if (!waiting)
         {
             _fallbackOwner.Dispose();
-            if (old != _shown && store.Tree.IsLive(old.Id, old.Gen)) store.FreeSubtree(old.Id);
+            if (old != _shown && store.Tree.IsLive(old.Id, old.Gen))
+            {
+                store.FreeSubtree(old.Id);
+            }
         }
     }
 
@@ -85,28 +100,36 @@ internal sealed class SuspenseSegment : Segment
         _closed = true;
         _fallbackOwner.Dispose();
         _contentOwner.Dispose();
-        // Waiting out of the tree, the content goes with the boundary; shown, it goes with its parent.
         if (_showsFallback && _store.Tree.IsLive(_shown.Id, _shown.Gen) && _store.Tree.Parent(_shown.Id) == 0)
+        {
             _store.FreeSubtree(_shown.Id);
+        }
     }
 }
 
 public static partial class NodeExtensions
 {
     /// <summary>
-    /// Show <paramref name="content"/> as this node's next child once every resource it reads has loaded, and
-    /// <paramref name="fallback"/> until then:
+    /// Shows <paramref name="content"/> as this node's next child once every resource it reads has loaded, and
+    /// <paramref name="fallback"/> until then.
+    /// </summary>
+    /// <param name="node">The node the content goes in.</param>
+    /// <param name="content">Builds the content.</param>
+    /// <param name="fallback">Builds what shows until the content's first loads are over.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
     /// <code>
     /// panel.Suspense(() => Profile(user), () => Spinner());
-    /// // inside Profile: Text(() => user.Value?.Name ?? "")
     /// </code>
-    /// A <see cref="Resource{T}"/> whose <see cref="Resource{T}.Value"/> is read while its first load is under way
-    /// holds up the nearest boundary above where it is read. The content is built at once, and kept built and
-    /// running while it waits, so it shows the moment the last load lands. Loading again with a value in hand
-    /// (<see cref="ResourceState.Refreshing"/>) keeps the content; read <see cref="Resource{T}.Loading"/> to show
-    /// that. A resource with no source yet (<see cref="ResourceState.Unresolved"/>) holds nothing up: nothing is
-    /// loading. One that fails lets the content show, and reading its value throws to the nearest error boundary.
-    /// </summary>
+    /// <para>Inside <c>Profile</c>, a binding such as <c>Text(() => user.Value?.Name ?? "")</c> reads the resource. A
+    /// <see cref="Resource{T}"/> whose <see cref="Resource{T}.Value"/> is read while its first load is under way holds
+    /// up the nearest boundary above where it is read. The content is built at once, and kept built and running while
+    /// it waits, so it shows the moment the last load lands.</para>
+    /// <para>Loading again with a value in hand (<see cref="ResourceState.Refreshing"/>) keeps the content; read
+    /// <see cref="Resource{T}.Loading"/> to show that. A resource with no source yet
+    /// (<see cref="ResourceState.Unresolved"/>) holds nothing up: nothing is loading. One that fails lets the content
+    /// show, and reading its value throws to the nearest error boundary.</para>
+    /// </remarks>
     public static Node Suspense(this Node node, Func<Node> content, Func<Node> fallback)
     {
         var seg = new SuspenseSegment(node, content, fallback);

@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Docs.Layout;
@@ -109,7 +110,9 @@ static class Grids
         #region grid-tracks
         var grid = Div().GridCols(GridTrack.Auto, GridTrack.Fr()).GapX(16).GapY(4);
         foreach (var (key, value) in rows)
+        {
             grid.Children(Text(key).TextColor(Muted), Text(value));
+        }
         #endregion
         return grid;
     }
@@ -183,7 +186,9 @@ static class Grids
         #region grid-dense
         var grid = Div().GridCols(4).AutoRows(120).Gap(8).GridDense();
         for (int i = 0; i < photos.Length; i++)
+        {
             grid.Child(photos[i].ColSpan(i % 5 == 0 ? 2 : 1));   // small fill the holes wide leave
+        }
         #endregion
         return grid;
     }
@@ -211,10 +216,12 @@ static class Grids
         // their text, and each card's padding still pushes its parts in.
         var grid = Div().GridColsFill(200).Gap(12);
         foreach (var (title, body) in cards)
+        {
             grid.Child(Div().GridRows(GridTracks.Subgrid).RowSpan(3).P(12).Bg(Panel).Rounded(10).Children(
                 Text(title).SemiBold(),
                 Text(body).TextColor(Muted),
                 Text("Read more").TextColor(Accent)));
+        }
         #endregion
         return grid;
     }

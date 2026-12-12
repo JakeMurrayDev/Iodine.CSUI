@@ -78,7 +78,11 @@ public sealed class Div : Element, IStyled
         {
             var saved = w.TextStyle;
             w.TextStyle = saved.Refine(_style);
-            foreach (var c in _children) tree.AppendChild(node, c.RequestLayout(w));
+            foreach (var c in _children)
+            {
+                tree.AppendChild(node, c.RequestLayout(w));
+            }
+
             w.TextStyle = saved;
         }
         return Node = node;
@@ -86,11 +90,18 @@ public sealed class Div : Element, IStyled
 
     protected internal override void Prepaint(Window w, Point parentOrigin)
     {
-        var box = w.Layout.Box(Node);   // a copy: cached views below may grow the tree
+        var box = w.Layout.Box(Node);
         _bounds = new Bounds(parentOrigin.X + box.X, parentOrigin.Y + box.Y, box.Width, box.Height);
         _mask = w.ContentMask;
-        if (NeedsHitbox) _hitbox = w.InsertHitbox(_bounds);
-        if (_children == null) return;
+        if (NeedsHitbox)
+        {
+            _hitbox = w.InsertHitbox(_bounds);
+        }
+
+        if (_children == null)
+        {
+            return;
+        }
 
         var origin = _bounds.Origin;
         if (_scroll != null)
@@ -104,7 +115,11 @@ public sealed class Div : Element, IStyled
         var savedText = w.TextStyle;
         w.TextStyle = savedText.Refine(_style);
         w.ContentMask = Painter.ChildMask(_style, _bounds, _mask, w.ScaleFactor);
-        foreach (var c in _children) c.Prepaint(w, origin);
+        foreach (var c in _children)
+        {
+            c.Prepaint(w, origin);
+        }
+
         w.ContentMask = _mask;
         w.TextStyle = savedText;
     }
@@ -114,20 +129,36 @@ public sealed class Div : Element, IStyled
         bool hovered = _hitbox?.IsHovered ?? false;
         Painter.PaintBox(w.NextScene, _style, _bounds, _mask, w.ScaleFactor, hovered);
         RegisterListeners(w, hovered);
-        if (_children == null) return;
+        if (_children == null)
+        {
+            return;
+        }
+
         var savedText = w.TextStyle;
         w.TextStyle = savedText.Refine(_style);
-        foreach (var c in _children) c.Paint(w);
+        foreach (var c in _children)
+        {
+            c.Paint(w);
+        }
+
         w.TextStyle = savedText;
     }
 
     void RegisterListeners(Window w, bool wasHovered)
     {
         var hb = _hitbox;
-        if (hb == null) return;
+        if (hb == null)
+        {
+            return;
+        }
+
         if (_onMouseDown is { } down)
-            w.OnMouseEvent((e, win, app) => { if (e.TryGetValue(out MouseDownEvent d) && hb.IsHovered) down(d, win, app); });
+        {
+            w.OnMouseEvent((e, win, app) => { if (e.TryGetValue(out MouseDownEvent d) && hb.IsHovered) { down(d, win, app); } });
+        }
+
         if (_onClick is { } click)
+        {
             w.OnMouseEvent((e, win, app) =>
             {
                 if (e.TryGetValue(out MouseUpEvent u) && hb.IsHovered && hb.Bounds.Contains(win.MouseDownPosition))
@@ -136,6 +167,8 @@ public sealed class Div : Element, IStyled
                     win.StopPropagation();
                 }
             });
+        }
+
         if (_onHover != null || _style.HoverBackground.HasValue)
         {
             var view = w.CurrentView;
@@ -143,9 +176,16 @@ public sealed class Div : Element, IStyled
             bool repaint = _style.HoverBackground.HasValue;
             w.OnMouseEvent((e, win, app) =>
             {
-                if (e.Kind != InputKind.MouseMove || hb.IsHovered == wasHovered) return;
+                if (e.Kind != InputKind.MouseMove || hb.IsHovered == wasHovered)
+                {
+                    return;
+                }
+
                 onHover?.Invoke(hb.IsHovered, win, app);
-                if (repaint) win.NotifyView(view);
+                if (repaint)
+                {
+                    win.NotifyView(view);
+                }
             });
         }
         if (_scroll is { } scroll)
@@ -153,7 +193,11 @@ public sealed class Div : Element, IStyled
             var view = w.CurrentView;
             w.OnMouseEvent((e, win, app) =>
             {
-                if (!e.TryGetValue(out ScrollWheelEvent s) || !hb.IsHovered) return;
+                if (!e.TryGetValue(out ScrollWheelEvent s) || !hb.IsHovered)
+                {
+                    return;
+                }
+
                 scroll.ScrollBy(s.Delta);
                 win.NotifyView(view);
                 win.StopPropagation();
@@ -227,8 +271,8 @@ public sealed class ViewElement : Element
     readonly bool _cached;
     readonly Style _cacheStyle;
     Element? _child;
-    int _record = -1;          // our record in the frame being built
-    int _reuseFrom = -1;       // record in the previous frame we replay
+    int _record = -1;
+    int _reuseFrom = -1;
     int _reuseStart, _reuseEnd;
     Bounds _bounds;
 
@@ -278,7 +322,6 @@ public sealed class ViewElement : Element
             return;
         }
 
-        // Render fresh; everything below renders fresh too (GPUI sets `refreshing` here).
         bool savedRefreshing = w.Refreshing;
         w.Refreshing = true;
         _record = w.BeginViewRecord(_view.Id, cached: true);

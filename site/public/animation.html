@@ -54,6 +54,7 @@
       <li><a href="animation.html" aria-current="page">Time and animation</a></li>
       <li><a href="services.html">Services</a></li>
       <li><a href="behaviour.html">Behaviour</a></li>
+      <li><a href="building-blocks.html">Building blocks</a></li>
       <li><a href="components.html">Headless primitives</a></li>
       <li><a href="shell.html">Menus, dialogs and the tray</a></li>
     </ul>
@@ -84,7 +85,10 @@
 
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="f">Effect</span>(() =&gt;
 {
-    <span class="k">if</span> (message.<span class="m">Value</span> <span class="k">is</span> <span class="k">null</span>) <span class="k">return</span>;
+    <span class="k">if</span> (message.<span class="m">Value</span> <span class="k">is</span> <span class="k">null</span>)
+    {
+        <span class="k">return</span>;
+    }
     <span class="c">// Owned by the effect: a newer message cancels this timer before starting its own.</span>
     <span class="f">After</span>(<span class="t">TimeSpan</span>.<span class="f">FromSeconds</span>(<span class="n">3</span>), () =&gt; message.<span class="m">Value</span> = <span class="k">null</span>);
 });
@@ -97,7 +101,10 @@
 
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="t">TimerHandle</span> autosave = <span class="f">Every</span>(<span class="t">TimeSpan</span>.<span class="f">FromSeconds</span>(<span class="n">30</span>), <span class="t">Save</span>);
 <span class="c">// …</span>
-<span class="k">if</span> (autosave.<span class="m">IsActive</span>) autosave.<span class="f">Cancel</span>();   <span class="c">// cancelling twice, or a stale copy, does nothing</span></code></pre></div>
+<span class="k">if</span> (autosave.<span class="m">IsActive</span>)
+{
+    autosave.<span class="f">Cancel</span>();   <span class="c">// cancelling twice, or a stale copy, does nothing</span>
+}</code></pre></div>
 
 <p>A timer started and stopped over and over, as a held button's repeat is, is a <code>Ticker</code>: made once with <code>UI.Ticker(action)</code>, then <code>Start(delay, period)</code> and <code>Stop()</code> as often as needed. Starting it again moves its next tick, and allocates nothing. It belongs to its owner as the others do.</p>
 

@@ -11,11 +11,16 @@ public static class Assert
     public static void Equal<T>(T expected, T actual)
     {
         if (!EqualityComparer<T>.Default.Equals(expected, actual))
+        {
             throw new InvalidOperationException($"Expected {expected}, got {actual}.");
+        }
     }
 
     public static void True(bool condition)
     {
-        if (!condition) throw new InvalidOperationException("Expected true.");
+        if (!condition)
+        {
+            throw new InvalidOperationException("Expected true.");
+        }
     }
 }

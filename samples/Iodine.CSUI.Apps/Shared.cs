@@ -99,15 +99,15 @@ public static class Models
 
     public static ITableApp CreateTable(Model m, IRenderHost host) => m switch
     {
-        Model.Gpui => new Gpui.GpuiTableApp(host, cachedRows: false),
-        Model.GpuiCached => new Gpui.GpuiTableApp(host, cachedRows: true),
+        Model.Gpui => new Iodine.CSUI.Gpui.Apps.GpuiTableApp(host, cachedRows: false),
+        Model.GpuiCached => new Iodine.CSUI.Gpui.Apps.GpuiTableApp(host, cachedRows: true),
         _ => new Signals.SignalsTableApp(host),
     };
 
     public static IGridApp CreateGrid(Model m, IRenderHost host, int cols, int rows) => m switch
     {
-        Model.Gpui => new Gpui.GpuiGridApp(host, cols, rows, cachedRows: false),
-        Model.GpuiCached => new Gpui.GpuiGridApp(host, cols, rows, cachedRows: true),
+        Model.Gpui => new Iodine.CSUI.Gpui.Apps.GpuiGridApp(host, cols, rows, cachedRows: false),
+        Model.GpuiCached => new Iodine.CSUI.Gpui.Apps.GpuiGridApp(host, cols, rows, cachedRows: true),
         _ => new Signals.SignalsGridApp(host, cols, rows),
     };
 }

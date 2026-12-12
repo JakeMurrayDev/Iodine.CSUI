@@ -4,7 +4,7 @@ using System.Runtime.InteropServices.Marshalling;
 
 namespace Iodine.CSUI;
 
-/// <summary>What a drag carries out of the app to another one: files (by path) or text.</summary>
+/// <summary>Represents what a drag carries out of the app to another one: files, by their paths, or text.</summary>
 public sealed class DragData
 {
     DragData(string[]? paths, string? text)
@@ -13,21 +13,40 @@ public sealed class DragData
         PlainText = text;
     }
 
-    /// <summary>The files, if it carries files: full paths of files that exist.</summary>
+    /// <summary>Gets the files the drag carries.</summary>
+    /// <value>The full paths of files that exist, or <see langword="null"/> if it carries text.</value>
     public IReadOnlyList<string>? FilePaths { get; }
-    /// <summary>The text, if it carries text.</summary>
+
+    /// <summary>Gets the text the drag carries.</summary>
+    /// <value>The text, or <see langword="null"/> if it carries files.</value>
     public string? PlainText { get; }
 
-    /// <summary>Files, by their full paths: the other app gets the files themselves (Finder or Explorer copies them).</summary>
+    /// <summary>Creates drag data that carries files, by their full paths.</summary>
+    /// <remarks>The other app gets the files themselves: Finder or Explorer copies them.</remarks>
+    /// <param name="paths">The full paths of the files.</param>
+    /// <returns>The drag data.</returns>
+    /// <exception cref="ArgumentException"><paramref name="paths"/> is empty, or holds a path that isn't fully qualified.</exception>
     public static DragData Files(params string[] paths)
     {
-        if (paths.Length == 0) throw new ArgumentException("A drag of files carries at least one.", nameof(paths));
+        if (paths.Length == 0)
+        {
+            throw new ArgumentException("Iodine: A drag of files carries at least one.", nameof(paths));
+        }
+
         foreach (var p in paths)
-            if (!Path.IsPathFullyQualified(p)) throw new ArgumentException($"A dragged file is named by its full path, not \"{p}\".", nameof(paths));
+        {
+            if (!Path.IsPathFullyQualified(p))
+            {
+                throw new ArgumentException($"Iodine: A dragged file is named by its full path, not \"{p}\".", nameof(paths));
+            }
+        }
+
         return new DragData([.. paths], null);
     }
 
-    /// <summary>Text, as a selection dragged from a text field is.</summary>
+    /// <summary>Creates drag data that carries text, as a selection dragged from a text field does.</summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The drag data.</returns>
     public static DragData Text(string text) => new(null, text);
 }
 
@@ -48,7 +67,6 @@ internal static unsafe partial class MacDrag
     private static partial void SetFrame(IntPtr receiver, IntPtr selector, CGRect frame, IntPtr contents);
     [LibraryImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
     private static partial double GetDouble(IntPtr receiver, IntPtr selector);
-    // [NSEvent mouseEventWithType:location:modifierFlags:timestamp:windowNumber:context:eventNumber:clickCount:pressure:]
     [LibraryImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
     private static partial IntPtr MouseEvent(IntPtr cls, IntPtr selector, nuint type, ObjC.CGPoint location, nuint flags, double timestamp,
         nint windowNumber, IntPtr context, nint eventNumber, nint clickCount, float pressure);
@@ -76,16 +94,21 @@ internal static unsafe partial class MacDrag
             var inWindow = GetPoint(nsWindow, Sel("mouseLocationOutsideOfEventStream"));
             var inView = ConvertPoint(view, Sel("convertPoint:fromView:"), inWindow, 0);
 
-            // The event the session starts from: AppKit's current one if it is the drag, else one made like it.
             var e = ObjC.Send(app, Sel("currentEvent"));
             nuint type = e != 0 ? (nuint)ObjC.GetInt(e, Sel("type")) : 0;
             if (type != LeftMouseDragged && type != LeftMouseDown)
+            {
                 e = MouseEvent(ObjC.Class("NSEvent"), Sel("mouseEventWithType:location:modifierFlags:timestamp:windowNumber:context:eventNumber:clickCount:pressure:"),
                     LeftMouseDragged, inWindow, 0, Uptime(), ObjC.GetInt(nsWindow, Sel("windowNumber")), 0, 0, 1, 1f);
+            }
 
             var items = Items(data, inView);
             var session = ObjC.Send(view, Sel("beginDraggingSessionWithItems:event:source:"), items, e, s_source);
-            if (session == 0) return false;
+            if (session == 0)
+            {
+                return false;
+            }
+
             s_window = nsWindow;
             Begun++;
             return true;
@@ -100,6 +123,7 @@ internal static unsafe partial class MacDrag
         var workspace = ObjC.Send(ObjC.Class("NSWorkspace"), Sel("sharedWorkspace"));
         int i = 0;
         if (data.FilePaths is { } paths)
+        {
             foreach (var path in paths)
             {
                 var s = ObjC.NewString(path);
@@ -108,6 +132,8 @@ internal static unsafe partial class MacDrag
                 ObjC.Release(s);
                 Add(items, url, icon, at, i++);
             }
+        }
+
         if (data.PlainText is { } text)
         {
             var s = ObjC.NewString(text);
@@ -137,7 +163,11 @@ internal static unsafe partial class MacDrag
 
     static void EnsureSource()
     {
-        if (s_source != 0) return;
+        if (s_source != 0)
+        {
+            return;
+        }
+
         var cls = ObjC.DefineClass("NSObject", "IodineDragSource", c =>
         {
             ObjC.AddMethod(c, "draggingSession:sourceOperationMaskForDraggingContext:",
@@ -145,7 +175,10 @@ internal static unsafe partial class MacDrag
             ObjC.AddMethod(c, "draggingSession:endedAtPoint:operation:",
                 (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, ObjC.CGPoint, nuint, void>)&SessionEnded, "v@:@{CGPoint=dd}Q");
             var protocol = ObjC.Protocol("NSDraggingSource");
-            if (protocol != 0) ObjC.AddProtocol(c, protocol);
+            if (protocol != 0)
+            {
+                ObjC.AddProtocol(c, protocol);
+            }
         });
         s_source = ObjC.Send(ObjC.Send(cls, Sel("alloc")), Sel("init"));
     }
@@ -161,8 +194,10 @@ internal static unsafe partial class MacDrag
         {
             Ended++;
             LastOperation = operation;
-            if (s_window == 0) return;
-            // The session took the mouse-up that ended it: post one, so SDL, and the window, see the press end.
+            if (s_window == 0)
+            {
+                return;
+            }
             var at = GetPoint(s_window, Sel("mouseLocationOutsideOfEventStream"));
             var up = MouseEvent(ObjC.Class("NSEvent"), Sel("mouseEventWithType:location:modifierFlags:timestamp:windowNumber:context:eventNumber:clickCount:pressure:"),
                 LeftMouseUp, at, 0, Uptime(), ObjC.GetInt(s_window, Sel("windowNumber")), 0, 0, 1, 0f);
@@ -193,7 +228,7 @@ internal static unsafe partial class WinDrag
     [LibraryImport("shell32.dll")] private static partial int SHCreateStdEnumFmtEtc(uint count, FORMATETC* formats, IntPtr* enumerator);
     [LibraryImport("kernel32.dll")] private static partial IntPtr GlobalAlloc(uint flags, nuint bytes);
     [LibraryImport("kernel32.dll")] private static partial void* GlobalLock(IntPtr memory);
-    [LibraryImport("kernel32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool GlobalUnlock(IntPtr memory);
+    [LibraryImport("kernel32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static partial bool GlobalUnlock(IntPtr memory);
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct FORMATETC { public ushort Format; public IntPtr Device; public uint Aspect; public int Index; public uint Tymed; }
@@ -233,10 +268,18 @@ internal static unsafe partial class WinDrag
 
         public int GetData(FORMATETC* format, STGMEDIUM* medium)
         {
-            if (!Offers(format)) return DV_E_FORMATETC;
+            if (!Offers(format))
+            {
+                return DV_E_FORMATETC;
+            }
+
             IntPtr memory = format->Format == CF_HDROP ? FileList(data.FilePaths!) : Utf16(data.PlainText!);
-            if (memory == 0) return E_OUTOFMEMORY;
-            *medium = new STGMEDIUM { Tymed = TYMED_HGLOBAL, Handle = memory };   // the receiver frees it
+            if (memory == 0)
+            {
+                return E_OUTOFMEMORY;
+            }
+
+            *medium = new STGMEDIUM { Tymed = TYMED_HGLOBAL, Handle = memory };
             return S_OK;
         }
 
@@ -253,11 +296,18 @@ internal static unsafe partial class WinDrag
 
         public int EnumFormatEtc(uint direction, IntPtr* enumerator)
         {
-            if (direction != DATADIR_GET) return E_NOTIMPL;
+            if (direction != DATADIR_GET)
+            {
+                return E_NOTIMPL;
+            }
+
             var formats = Formats;
             var list = stackalloc FORMATETC[formats.Length];
             for (int i = 0; i < formats.Length; i++)
+            {
                 list[i] = new FORMATETC { Format = formats[i], Aspect = DVASPECT_CONTENT, Index = -1, Tymed = TYMED_HGLOBAL };
+            }
+
             return SHCreateStdEnumFmtEtc((uint)formats.Length, list, enumerator);
         }
 
@@ -282,7 +332,11 @@ internal static unsafe partial class WinDrag
     {
         dropped = false;
         int hr = OleInitialize(0);
-        if (hr != S_OK && hr != S_FALSE) return false;   // a thread COM made multithreaded can't drag
+        if (hr != S_OK && hr != S_FALSE)
+        {
+            return false;
+        }
+
         IntPtr dataObject = Interface<IDataObject>(new DataObject(data)), dropSource = Interface<IDropSource>(new DropSource());
         try
         {
@@ -312,18 +366,26 @@ internal static unsafe partial class WinDrag
     internal static IntPtr FileList(IReadOnlyList<string> paths)
     {
         nuint chars = 1;
-        foreach (var p in paths) chars += (nuint)p.Length + 1;
-        const int Header = 20;   // DWORD pFiles; POINT pt; BOOL fNC; BOOL fWide
-        var memory = GlobalAlloc(0x0042 /* GMEM_MOVEABLE | GMEM_ZEROINIT */, Header + chars * 2);
-        if (memory == 0) return 0;
+        foreach (var p in paths)
+        {
+            chars += (nuint)p.Length + 1;
+        }
+
+        const int Header = 20;
+        var memory = GlobalAlloc(0x0042 , Header + chars * 2);
+        if (memory == 0)
+        {
+            return 0;
+        }
+
         var block = (byte*)GlobalLock(memory);
         *(uint*)block = Header;
-        *(int*)(block + 16) = 1;   // fWide
+        *(int*)(block + 16) = 1;
         var dest = (char*)(block + Header);
         foreach (var p in paths)
         {
             p.CopyTo(new Span<char>(dest, p.Length));
-            dest += p.Length + 1;   // the terminator: zeroed
+            dest += p.Length + 1;
         }
         GlobalUnlock(memory);
         return memory;
@@ -332,7 +394,11 @@ internal static unsafe partial class WinDrag
     static IntPtr Utf16(string s)
     {
         var memory = GlobalAlloc(0x0042, (nuint)(s.Length + 1) * 2);
-        if (memory == 0) return 0;
+        if (memory == 0)
+        {
+            return 0;
+        }
+
         var dest = (char*)GlobalLock(memory);
         s.CopyTo(new Span<char>(dest, s.Length));
         GlobalUnlock(memory);

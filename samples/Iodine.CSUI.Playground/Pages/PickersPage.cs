@@ -1,6 +1,8 @@
 using System.Collections.Immutable;
+
 using Iodine.CSUI;
 using Iodine.Headless.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Playground;
@@ -74,7 +76,11 @@ static class PickersPage
     static Node[] Items(Select<string?> select)
     {
         var nodes = new Node[Fruit.Length];
-        for (int i = 0; i < Fruit.Length; i++) nodes[i] = SelectItem(select, Fruit[i]);
+        for (int i = 0; i < Fruit.Length; i++)
+        {
+            nodes[i] = SelectItem(select, Fruit[i]);
+        }
+
         return nodes;
     }
 
@@ -159,7 +165,11 @@ static class PickersPage
                 {
                     var search = new Autocomplete<string>(text) { Mode = m };
                     var list = Div().FlexCol().MaxH(260).OverflowYScroll();
-                    foreach (var f in Fruit) list.Child(search.Item(f).Root(Option(Div()).Child(Text(f))));
+                    foreach (var f in Fruit)
+                    {
+                        list.Child(search.Item(f).Root(Option(Div()).Child(Text(f))));
+                    }
+
                     return Div().Children(
                         search.Input(Kit.Field(TextField(placeholder: "Search fruit")).W(260)),
                         search.Portal(() => search.Positioner(Div(), new() { SideOffset = 4 }).Child(
@@ -186,8 +196,11 @@ static class PickersPage
             menu.Input(Kit.Field(TextField(placeholder: "Type a command"))),
             menu.Empty(Div().P(10).Child(Kit.Note("No commands match"))));
         foreach (var (name, keys) in commands)
+        {
             popup.Child(menu.Item(Kit.Item(Div()).Flex().JustifyBetween().Children(Text(name), Text(keys).TextXs().Opacity(0.6f)),
                 _ => app.Toasts.Add(new ToastOptions { Title = name, Description = "Run from the command menu." })));
+        }
+
         return Kit.Section("A menu with a filter field",
             "A menu whose field narrows its items as you type; focus stays in the field and the arrows move the " +
             "highlight. The ⌘K page palette in the sidebar is one of these.",

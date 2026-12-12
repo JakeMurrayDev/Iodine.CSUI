@@ -66,7 +66,11 @@ public sealed class Entity<T> : AnyEntity where T : class
 
     public T Read(App cx)
     {
-        if (Leased) throw new InvalidOperationException($"Entity<{typeof(T).Name}> {Id} is being updated; read it through the update's 'this' argument.");
+        if (Leased)
+        {
+            throw new InvalidOperationException($"Entity<{typeof(T).Name}> {Id} is being updated; read it through the update's 'this' argument.");
+        }
+
         cx.TrackAccess(this);
         return State;
     }
@@ -117,7 +121,10 @@ public sealed class Context<T> where T : class
         return App.ObserveInternal(other, app =>
         {
             var me = self.Upgrade();
-            if (me != null) app.UpdateEntity(me, (s, c) => f(s, other, c));
+            if (me != null)
+            {
+                app.UpdateEntity(me, (s, c) => f(s, other, c));
+            }
         });
     }
 
@@ -128,7 +135,10 @@ public sealed class Context<T> where T : class
         return App.SubscribeInternal(emitter, typeof(E), (evt, app) =>
         {
             var me = self.Upgrade();
-            if (me != null) app.UpdateEntity(me, (s, c) => f(s, emitter, (E)evt, c));
+            if (me != null)
+            {
+                app.UpdateEntity(me, (s, c) => f(s, emitter, (E)evt, c));
+            }
         });
     }
 
@@ -188,7 +198,10 @@ public sealed class App
         finally
         {
             _pendingUpdates--;
-            if (_pendingUpdates == 0) FlushEffects();
+            if (_pendingUpdates == 0)
+            {
+                FlushEffects();
+            }
         }
     }
 
@@ -201,7 +214,11 @@ public sealed class App
 
     internal void UpdateEntity<T>(Entity<T> e, Action<T, Context<T>> f) where T : class
     {
-        if (e.Leased) throw new InvalidOperationException($"Re-entrant update of {e}");
+        if (e.Leased)
+        {
+            throw new InvalidOperationException($"Re-entrant update of {e}");
+        }
+
         _pendingUpdates++;
         e.Leased = true;
         try { f(e.State, e.Cx); }
@@ -209,13 +226,20 @@ public sealed class App
         {
             e.Leased = false;
             _pendingUpdates--;
-            if (_pendingUpdates == 0) FlushEffects();
+            if (_pendingUpdates == 0)
+            {
+                FlushEffects();
+            }
         }
     }
 
     internal R UpdateEntity<T, R>(Entity<T> e, Func<T, Context<T>, R> f) where T : class
     {
-        if (e.Leased) throw new InvalidOperationException($"Re-entrant update of {e}");
+        if (e.Leased)
+        {
+            throw new InvalidOperationException($"Re-entrant update of {e}");
+        }
+
         _pendingUpdates++;
         e.Leased = true;
         try { return f(e.State, e.Cx); }
@@ -223,40 +247,64 @@ public sealed class App
         {
             e.Leased = false;
             _pendingUpdates--;
-            if (_pendingUpdates == 0) FlushEffects();
+            if (_pendingUpdates == 0)
+            {
+                FlushEffects();
+            }
         }
     }
 
     internal void ReleaseEntity(AnyEntity e)
     {
-        if (e.Released) return;
+        if (e.Released)
+        {
+            return;
+        }
+
         e.Released = true;
         e.Observers = null;
         e.Subscribers = null;
         EntityCount--;
-        foreach (var w in Windows) w.ForgetView(e.Id);
+        foreach (var w in Windows)
+        {
+            w.ForgetView(e.Id);
+        }
     }
 
     /// <summary>Mark an entity as changed (what <see cref="Context{T}.Notify"/> calls).</summary>
     public void Notify(AnyEntity entity)
     {
         if (_pendingNotifications.Add(entity.Id))
+        {
             _effects.Enqueue(new Effect(NotifyKind, entity, entity.Id, null, null));
-        // Windows learn about it immediately so a later Draw() sees the dirty views.
-        foreach (var w in Windows) w.OnEntityNotified(entity.Id);
-        if (_pendingUpdates == 0) FlushEffects();
+        }
+        foreach (var w in Windows)
+        {
+            w.OnEntityNotified(entity.Id);
+        }
+
+        if (_pendingUpdates == 0)
+        {
+            FlushEffects();
+        }
     }
 
     internal void Emit(AnyEntity emitter, object evt)
     {
         _effects.Enqueue(new Effect(EmitKind, emitter, emitter.Id, evt, null));
-        if (_pendingUpdates == 0) FlushEffects();
+        if (_pendingUpdates == 0)
+        {
+            FlushEffects();
+        }
     }
 
     public void Defer(Action<App> f)
     {
         _effects.Enqueue(new Effect(DeferKind, null, default, null, f));
-        if (_pendingUpdates == 0) FlushEffects();
+        if (_pendingUpdates == 0)
+        {
+            FlushEffects();
+        }
     }
 
     internal Subscription ObserveInternal(AnyEntity target, Action<App> callback)
@@ -275,7 +323,11 @@ public sealed class App
 
     void FlushEffects()
     {
-        if (_flushing) return;
+        if (_flushing)
+        {
+            return;
+        }
+
         _flushing = true;
         _pendingUpdates++;
         try
@@ -290,7 +342,13 @@ public sealed class App
                         if (fx.Entity!.Observers is { } obs)
                         {
                             obs.RemoveAll(o => !o.Alive);
-                            for (int i = 0; i < obs.Count; i++) if (obs[i].Alive) obs[i].Callback(this);
+                            for (int i = 0; i < obs.Count; i++)
+                            {
+                                if (obs[i].Alive)
+                                {
+                                    obs[i].Callback(this);
+                                }
+                            }
                         }
                         break;
                     case EmitKind:
@@ -299,7 +357,12 @@ public sealed class App
                             subs.RemoveAll(s => !s.Alive);
                             var t = fx.Payload!.GetType();
                             for (int i = 0; i < subs.Count; i++)
-                                if (subs[i].Alive && subs[i].EventType.IsAssignableFrom(t)) subs[i].Callback(fx.Payload, this);
+                            {
+                                if (subs[i].Alive && subs[i].EventType.IsAssignableFrom(t))
+                                {
+                                    subs[i].Callback(fx.Payload, this);
+                                }
+                            }
                         }
                         break;
                     default:
@@ -314,8 +377,6 @@ public sealed class App
             _flushing = false;
         }
     }
-
-    // ---- access tracking (which entities a view read while rendering) ----
 
     internal void TrackAccess(AnyEntity e) => _accessTracker?.Add(e.Id);
 

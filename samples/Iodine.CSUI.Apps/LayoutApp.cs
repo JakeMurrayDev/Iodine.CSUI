@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Apps.Signals;
@@ -41,7 +42,11 @@ public sealed class SignalsLayoutApp : ISignalsPage
         {
             sb.Clear();
             int words = 3 + (int)(MathF.Pow((float)rng.NextDouble(), 2) * 45);
-            for (int w = 0; w < words; w++) sb.Append(w == 0 ? "" : " ").Append(Words[rng.Next(Words.Length)]);
+            for (int w = 0; w < words; w++)
+            {
+                sb.Append(w == 0 ? "" : " ").Append(Words[rng.Next(Words.Length)]);
+            }
+
             _messages[i] = (Names[rng.Next(Names.Length)], $"#{i} · {sb}");
         }
         _window = SignalWindow.Mount(host, App);
@@ -111,7 +116,11 @@ public sealed class SignalsLayoutApp : ISignalsPage
     {
         var grid = Div().GridCols(GridTrack.Auto, GridTrack.Fr(), GridTrack.Auto, GridTrack.Fr()).GapX(16).GapY(4).P(10).Bg(Panel).Rounded(8);
         (string, string)[] rows = [("Layout", "flex with wrap, grid"), ("Tracks", "px, %, fr, auto, min-max"), ("Lists", "virtual, measured heights"), ("Ratio", "aspect-ratio boxes")];
-        foreach (var (k, v) in rows) grid.Children(Text(k).TextColor(Muted), Text(v));
+        foreach (var (k, v) in rows)
+        {
+            grid.Children(Text(k).TextColor(Muted), Text(v));
+        }
+
         return grid;
     }
 
@@ -132,7 +141,11 @@ public sealed class SignalsLayoutApp : ISignalsPage
         var list = _list.Node.WindowPosition;
         var mid = new Point(list.X + 150, list.Y + 200);
         _window.Dispatch(new ScrollWheelEvent(mid, new Point(0, tick % 240 < 200 ? -9 : 30), Precise: true));
-        if (tick % 150 == 75) _list.ScrollToIndex(tick * 97 % _messages.Length, ScrollAlign.Start, animate: true);
+        if (tick % 150 == 75)
+        {
+            _list.ScrollToIndex(tick * 97 % _messages.Length, ScrollAlign.Start, animate: true);
+        }
+
         if (tick % 300 == 0) { var at = _jumpEnd.WindowPosition; Click(new Point(at.X + 8, at.Y + 6)); }
         var cards = _cards.WindowPosition;
         _window.Dispatch(new MouseMoveEvent(new Point(cards.X + 40 + tick * 5 % 600, cards.Y + 60)));

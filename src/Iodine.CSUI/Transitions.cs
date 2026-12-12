@@ -5,30 +5,68 @@ using System.Runtime.InteropServices;
 
 namespace Iodine.CSUI;
 
-/// <summary>Style properties that can move to a new value over time instead of jumping (see <see cref="NodeExtensions.Transition"/>).</summary>
+/// <summary>
+/// Specifies the style properties that can move to a new value over time instead of jumping (see
+/// <see cref="NodeExtensions.Transition(Node, StyleProps, TimeSpan, Easing?, TimeSpan)"/>).
+/// </summary>
+/// <remarks>
+/// Colours, opacity and transforms move without laying anything out again; corners and shadows repaint; border widths,
+/// sizes, padding, margins and gaps lay out again each frame.
+/// </remarks>
 [Flags]
 public enum StyleProps : uint
 {
+    /// <summary>Specifies no property.</summary>
     None = 0,
+    /// <summary>Specifies the background colour.</summary>
+    /// <remarks>Colours move with premultiplied alpha, so a fade to transparent keeps its hue.</remarks>
     Background = 1 << 0,
+    /// <summary>Specifies the border colour.</summary>
     BorderColor = 1 << 1,
+    /// <summary>Specifies the text colour.</summary>
+    /// <remarks>A text colour inherited at either end jumps: it has no colour of its own to move from or to.</remarks>
     TextColor = 1 << 2,
+    /// <summary>Specifies the opacity, moved in the node's layer without a repaint.</summary>
     Opacity = 1 << 3,
+    /// <summary>Specifies the transform, moved in the node's layer without a repaint.</summary>
+    /// <remarks>
+    /// A transform moves taken apart into translation, scale, turn and skew, so a turning card keeps its size half way,
+    /// and a turn goes the short way round.
+    /// </remarks>
     Transform = 1 << 4,
+    /// <summary>Specifies the corner radii.</summary>
     CornerRadii = 1 << 5,
+    /// <summary>Specifies the shadow; no shadow moves as a clear one.</summary>
     Shadow = 1 << 6,
+    /// <summary>Specifies the border widths, laid out again each frame.</summary>
     BorderWidths = 1 << 7,
+    /// <summary>Specifies the width, laid out again each frame.</summary>
+    /// <remarks>
+    /// A size moves between two lengths of one kind, pixels or percent; auto, or a change of kind, jumps.
+    /// </remarks>
     Width = 1 << 8,
+    /// <summary>Specifies the height, laid out again each frame.</summary>
+    /// <remarks>
+    /// A size moves between two lengths of one kind, pixels or percent; auto, or a change of kind, jumps.
+    /// </remarks>
     Height = 1 << 9,
+    /// <summary>Specifies the padding, laid out again each frame.</summary>
     Padding = 1 << 10,
+    /// <summary>Specifies the margins, laid out again each frame; auto margins jump.</summary>
     Margin = 1 << 11,
+    /// <summary>Specifies the gaps between children, laid out again each frame.</summary>
     Gap = 1 << 12,
-    /// <summary>Background, border and text colours.</summary>
+    /// <summary>Specifies the background, border and text colours.</summary>
     Colors = Background | BorderColor | TextColor,
-    /// <summary>What moves without laying anything out again: colours, opacity, transform, corners and shadow.</summary>
+    /// <summary>
+    /// Specifies what moves without laying anything out again: colours, opacity, transform, corners and shadow.
+    /// </summary>
     Paint = Colors | Opacity | Transform | CornerRadii | Shadow,
-    /// <summary>What moves by laying out again each frame: border widths, size, padding, margin and gaps.</summary>
+    /// <summary>
+    /// Specifies what moves by laying out again each frame: border widths, size, padding, margin and gaps.
+    /// </summary>
     Layout = BorderWidths | Width | Height | Padding | Margin | Gap,
+    /// <summary>Specifies every property that can move.</summary>
     All = Paint | Layout,
 }
 
@@ -43,9 +81,9 @@ internal struct PropValue
 internal struct PropState
 {
     public PropValue From, To, Now;
-    public long Start, Length;     // dispatcher ticks; Start may be ahead (a delay)
+    public long Start, Length;
     public Easing Easing;
-    public float Shortening;       // CSS's reversing shortening factor: 1 for a fresh transition
+    public float Shortening;
     public bool Running, FromAbsent, ToAbsent, NowAbsent;
 }
 
@@ -59,30 +97,46 @@ internal sealed class NodeTransitions
     public (StyleProps Props, long Duration, long Delay, Easing Easing)[] Specs = new (StyleProps, long, long, Easing)[1];
     public int SpecCount;
     public PropState[] States = [];
-    public StyleProps Written;   // written since the last look: a write equal to what shows counts
-    public bool Known;        // targets seen once: changes from now on move
-    public long KnownAt;      // frames drawn when they were seen: a frame drawn since shows the node
-    public bool Queued;       // waiting to have its writes looked at
-    public int Active = -1;   // its place in the running list, or -1
+    public StyleProps Written;
+    public bool Known;
+    public long KnownAt;
+    public bool Queued;
+    public int Active = -1;
     public int Gen;
 
     public (long Duration, long Delay, Easing Easing) SpecFor(StyleProps prop)
     {
         for (int i = SpecCount - 1; i >= 0; i--)
-            if ((Specs[i].Props & prop) != 0) return (Specs[i].Duration, Specs[i].Delay, Specs[i].Easing);
+        {
+            if ((Specs[i].Props & prop) != 0)
+            {
+                return (Specs[i].Duration, Specs[i].Delay, Specs[i].Easing);
+            }
+        }
+
         return default;
     }
 
     /// <summary>Ask for <paramref name="props"/> too; returns whether a property was added.</summary>
     public bool Add(StyleProps props, long duration, long delay, Easing easing)
     {
-        if (SpecCount == Specs.Length) Array.Resize(ref Specs, SpecCount * 2);
+        if (SpecCount == Specs.Length)
+        {
+            Array.Resize(ref Specs, SpecCount * 2);
+        }
+
         Specs[SpecCount++] = (props, duration, delay, easing);
         var mask = Mask | props;
-        if (mask == Mask) return false;
+        if (mask == Mask)
+        {
+            return false;
+        }
+
         int need = BitOperations.PopCount((uint)mask);
-        if (States.Length < need) Array.Resize(ref States, need);
-        // Slots go in bit order: from the highest down, each kept one moves up to its new slot, and a new one starts empty.
+        if (States.Length < need)
+        {
+            Array.Resize(ref States, need);
+        }
         for (uint bits = (uint)mask; bits != 0;)
         {
             int bit = 31 - BitOperations.LeadingZeroCount(bits);
@@ -92,7 +146,7 @@ internal sealed class NodeTransitions
             States[to] = (Mask & prop) != 0 ? States[BitOperations.PopCount((uint)Mask & ((uint)prop - 1))] : default;
         }
         Mask = mask;
-        Known = false;   // what a new one shows is learned at the next look
+        Known = false;
         return true;
     }
 
@@ -109,7 +163,7 @@ internal sealed partial class UiStore
 {
     readonly Dictionary<int, NodeTransitions> _transitions = new();
     readonly List<int> _transitionQueue = new();
-    readonly List<int> _transitioning = new();   // nodes with a property moving
+    readonly List<int> _transitioning = new();
     readonly Stack<NodeTransitions> _transitionPool = new();
     TransitionDriver? _transitionDriver;
     long _transitionTick = long.MinValue;
@@ -148,14 +202,20 @@ internal sealed partial class UiStore
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     void TransitionWritten(int id, StyleProps props)
     {
-        if ((Ui[id].Flags & UiFlags.Transitions) != 0) MarkWritten(id, props);
+        if ((Ui[id].Flags & UiFlags.Transitions) != 0)
+        {
+            MarkWritten(id, props);
+        }
     }
 
     /// <summary>A transitioned node's style was given anew (by its state styles): every property kept in it may have a new target.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     void TransitionStyleWritten(int id)
     {
-        if ((Ui[id].Flags & UiFlags.Transitions) != 0) MarkWritten(id, InStyle(id));
+        if ((Ui[id].Flags & UiFlags.Transitions) != 0)
+        {
+            MarkWritten(id, InStyle(id));
+        }
     }
 
     void MarkWritten(int id, StyleProps props)
@@ -170,8 +230,16 @@ internal sealed partial class UiStore
     {
         var f = Ui[id].Flags;
         var p = StyleProps.All & ~(StyleProps.Opacity | StyleProps.Transform);
-        if ((f & UiFlags.OwnBackground) != 0) p &= ~StyleProps.Background;
-        if ((f & UiFlags.OwnTextColor) != 0) p &= ~StyleProps.TextColor;
+        if ((f & UiFlags.OwnBackground) != 0)
+        {
+            p &= ~StyleProps.Background;
+        }
+
+        if ((f & UiFlags.OwnTextColor) != 0)
+        {
+            p &= ~StyleProps.TextColor;
+        }
+
         return p;
     }
 
@@ -191,7 +259,10 @@ internal sealed partial class UiStore
             {
                 var prop = (StyleProps)(bits & (uint)-(int)bits);
                 ref var s = ref t.States[Slot(t.Mask, prop)];
-                if (s.Running) Put(ref st, prop, s.To, s.ToAbsent);
+                if (s.Running)
+                {
+                    Put(ref st, prop, s.To, s.ToAbsent);
+                }
             }
         }
         MarkWritten(id, inStyle);
@@ -200,7 +271,11 @@ internal sealed partial class UiStore
     void QueueTransition(int id)
     {
         var t = _transitions[id];
-        if (t.Queued) return;
+        if (t.Queued)
+        {
+            return;
+        }
+
         t.Queued = true;
         _transitionQueue.Add(id);
     }
@@ -214,19 +289,24 @@ internal sealed partial class UiStore
     /// </summary>
     internal bool StartTransitions(long now)
     {
-        if (_transitionQueue.Count == 0) return false;
+        if (_transitionQueue.Count == 0)
+        {
+            return false;
+        }
+
         bool started = false;
         for (int i = 0; i < _transitionQueue.Count; i++)
         {
             int id = _transitionQueue[i];
-            if (!_transitions.TryGetValue(id, out var t) || !Tree.IsLive(id, t.Gen)) continue;
+            if (!_transitions.TryGetValue(id, out var t) || !Tree.IsLive(id, t.Gen))
+            {
+                continue;
+            }
+
             t.Queued = false;
             var props = t.Known ? t.Written : t.Mask;
             t.Written = 0;
-            // On screen: painted, or laid out in a frame drawn since its targets were first seen. A box with
-            // nothing to paint (a panel at height 0 that is about to open) counts; a hidden one doesn't.
             bool painted = Ui[id].PaintStamp != 0 || (t.Known && t.KnownAt < SignalWindow.FramesDrawn && !Tree.StyleOf(id).Hidden);
-            // A node told to change without its transition (a popup closed with Escape) jumps.
             bool instant = (StatesNow(id) & NodeStates.Instant) != 0;
             for (uint bits = (uint)props; bits != 0; bits &= bits - 1)
             {
@@ -236,17 +316,16 @@ internal sealed partial class UiStore
                 if (!t.Known) { Settle(ref s, v, absent); continue; }
                 if (s.Running && Same(prop, v, absent, s.To, s.ToAbsent))
                 {
-                    Write(id, prop, s.Now, s.NowAbsent);   // the same target again: keep going, from where it shows
+                    Write(id, prop, s.Now, s.NowAbsent);
                     continue;
                 }
-                if (Same(prop, v, absent, s.Now, s.NowAbsent)) { Settle(ref s, v, absent); continue; }   // asked to be where it is
+                if (Same(prop, v, absent, s.Now, s.NowAbsent)) { Settle(ref s, v, absent); continue; }
                 var (duration, delay, easing) = t.SpecFor(prop);
                 if (!painted || instant || duration <= 0 || !Movable(prop, s.Now, s.NowAbsent, v, absent))
                 {
-                    Settle(ref s, v, absent);   // not on screen yet, told to, or nothing to move through: it jumps
+                    Settle(ref s, v, absent);
                     continue;
                 }
-                // Back towards where a running one came from: it takes as long as it has run (CSS's reversing shortening).
                 float shortening = 1;
                 if (s.Running && Same(prop, v, absent, s.From, s.FromAbsent))
                 {
@@ -262,7 +341,7 @@ internal sealed partial class UiStore
                 s.Easing = easing;
                 s.Shortening = shortening;
                 s.Running = true;
-                Write(id, prop, s.Now, s.NowAbsent);   // shows where it was until it moves
+                Write(id, prop, s.Now, s.NowAbsent);
                 if (t.Active < 0)
                 {
                     t.Active = _transitioning.Count;
@@ -270,11 +349,19 @@ internal sealed partial class UiStore
                 }
                 started = true;
             }
-            if (!t.Known) t.KnownAt = SignalWindow.FramesDrawn;
+            if (!t.Known)
+            {
+                t.KnownAt = SignalWindow.FramesDrawn;
+            }
+
             t.Known = true;
         }
         _transitionQueue.Clear();
-        if (started) Animator.Current.Start(_transitionDriver ??= new TransitionDriver(this));
+        if (started)
+        {
+            Animator.Current.Start(_transitionDriver ??= new TransitionDriver(this));
+        }
+
         return started;
     }
 
@@ -288,7 +375,11 @@ internal sealed partial class UiStore
     /// <summary>Move every running transition to <paramref name="now"/>, once per time. Returns whether any still runs.</summary>
     internal bool TickTransitions(long now)
     {
-        if (now == _transitionTick) return _transitioning.Count > 0;
+        if (now == _transitionTick)
+        {
+            return _transitioning.Count > 0;
+        }
+
         _transitionTick = now;
         for (int i = _transitioning.Count - 1; i >= 0; i--)
         {
@@ -319,10 +410,14 @@ internal sealed partial class UiStore
             {
                 t.Active = -1;
                 RemoveRunning(i);
-                Tree.ReshareStyle(id);   // still again: rejoin the shared style it came from, if the same
+                Tree.ReshareStyle(id);
             }
         }
-        if (_transitioning.Count == 0 && _transitionDriver is { Slot: >= 0 } driver) Animator.Current.Stop(driver);
+        if (_transitioning.Count == 0 && _transitionDriver is { Slot: >= 0 } driver)
+        {
+            Animator.Current.Stop(driver);
+        }
+
         return _transitioning.Count > 0;
     }
 
@@ -331,7 +426,10 @@ internal sealed partial class UiStore
         int last = _transitioning[^1];
         _transitioning[i] = last;
         _transitioning.RemoveAt(_transitioning.Count - 1);
-        if (i < _transitioning.Count && _transitions.TryGetValue(last, out var moved)) moved.Active = i;
+        if (i < _transitioning.Count && _transitions.TryGetValue(last, out var moved))
+        {
+            moved.Active = i;
+        }
     }
 
     /// <summary>Let go of the kept entries, and the lists' spare room (part of <see cref="TrimExcess"/>).</summary>
@@ -346,13 +444,19 @@ internal sealed partial class UiStore
 
     void FreeTransitions(int id)
     {
-        if (!_transitions.Remove(id, out var t)) return;
-        if (t.Active >= 0) RemoveRunning(t.Active);
+        if (!_transitions.Remove(id, out var t))
+        {
+            return;
+        }
+
+        if (t.Active >= 0)
+        {
+            RemoveRunning(t.Active);
+        }
+
         t.Reset();
         _transitionPool.Push(t);
     }
-
-    // ---------------------------------------------------------------- values
 
     /// <summary>What <paramref name="prop"/> holds on the node now.</summary>
     void Read(int id, StyleProps prop, out PropValue v, out bool absent)
@@ -365,7 +469,15 @@ internal sealed partial class UiStore
             case StyleProps.Background: Color(BackgroundOf(id), ref v); break;
             case StyleProps.BorderColor: Color(st.BorderColor, ref v); break;
             case StyleProps.TextColor:
-                if (TextColorOf(id) is { } tc) Color(tc, ref v); else absent = true;
+                if (TextColorOf(id) is { } tc)
+                {
+                    Color(tc, ref v);
+                }
+                else
+                {
+                    absent = true;
+                }
+
                 break;
             case StyleProps.Opacity:
                 v[0] = (Ui[id].Flags & UiFlags.Effects) != 0 ? EffectsOf(id).Opacity : 1;
@@ -380,7 +492,11 @@ internal sealed partial class UiStore
                 break;
             case StyleProps.Shadow:
                 if (st.Shadow is { } sh) { Color(sh.Color, ref v); (v[4], v[5], v[6], v[7]) = (sh.Offset.X, sh.Offset.Y, sh.Blur, sh.Spread); }
-                else absent = true;
+                else
+                {
+                    absent = true;
+                }
+
                 break;
             case StyleProps.BorderWidths: Edges(st.BorderWidths, ref v); break;
             case StyleProps.Width: (v[0], v[1]) = (st.Width.Value, (float)st.Width.Kind); break;
@@ -398,13 +514,27 @@ internal sealed partial class UiStore
         switch (prop)
         {
             case StyleProps.Background:
-                if ((ui.Flags & UiFlags.OwnBackground) != 0) _backgrounds[ui.Background] = ToColor(v);
-                else Put(ref Tree.MutableStyle(id), prop, v, absent);
+                if ((ui.Flags & UiFlags.OwnBackground) != 0)
+                {
+                    _backgrounds[ui.Background] = ToColor(v);
+                }
+                else
+                {
+                    Put(ref Tree.MutableStyle(id), prop, v, absent);
+                }
+
                 InvalidateBox(id);
                 break;
             case StyleProps.TextColor:
-                if ((ui.Flags & UiFlags.OwnTextColor) != 0 && !absent) _backgrounds[ui.TextColor] = ToColor(v);
-                else Put(ref Tree.MutableStyle(id), prop, v, absent);
+                if ((ui.Flags & UiFlags.OwnTextColor) != 0 && !absent)
+                {
+                    _backgrounds[ui.TextColor] = ToColor(v);
+                }
+                else
+                {
+                    Put(ref Tree.MutableStyle(id), prop, v, absent);
+                }
+
                 TextColorChanged(id);
                 break;
             case StyleProps.Opacity: ShowOpacity(id, v[0], keepLayer: true); break;
@@ -415,15 +545,21 @@ internal sealed partial class UiStore
                 break;
             case StyleProps.CornerRadii:
                 Put(ref Tree.MutableStyle(id), prop, v, absent);
-                // Its own quad restyles in place; a clip to its corners is drawn afresh.
-                if (Tree.StyleOf(id).ClipsContent || (ui.Flags & UiFlags.Content) != 0) InvalidatePaint(id);
-                else InvalidateBox(id);
+                if (Tree.StyleOf(id).ClipsContent || (ui.Flags & UiFlags.Content) != 0)
+                {
+                    InvalidatePaint(id);
+                }
+                else
+                {
+                    InvalidateBox(id);
+                }
+
                 break;
             case StyleProps.Shadow:
                 Put(ref Tree.MutableStyle(id), prop, v, absent);
                 InvalidatePaint(id);
                 break;
-            default:   // layout: laid out again
+            default:
                 Put(ref Tree.MutableStyle(id), prop, v, absent);
                 Tree.MarkDirty(id);
                 break;
@@ -454,13 +590,20 @@ internal sealed partial class UiStore
     {
         switch (prop)
         {
-            case StyleProps.TextColor: return !aAbsent && !bAbsent;           // inheriting has no colour of its own
-            case StyleProps.Shadow: return true;                              // none moves as a clear shadow
+            case StyleProps.TextColor: return !aAbsent && !bAbsent;
+            case StyleProps.Shadow: return true;
             case StyleProps.Width:
             case StyleProps.Height:
-                return a[1] == b[1] && a[1] != (float)LengthKind.Auto;        // px to px, or percent to percent
+                return a[1] == b[1] && a[1] != (float)LengthKind.Auto;
             case StyleProps.Margin:
-                for (int i = 0; i < 4; i++) if (!float.IsFinite(a[i]) || !float.IsFinite(b[i])) return false;
+                for (int i = 0; i < 4; i++)
+                {
+                    if (!float.IsFinite(a[i]) || !float.IsFinite(b[i]))
+                    {
+                        return false;
+                    }
+                }
+
                 return true;
             default: return true;
         }
@@ -468,14 +611,23 @@ internal sealed partial class UiStore
 
     static bool Same(StyleProps prop, in PropValue a, bool aAbsent, in PropValue b, bool bAbsent)
     {
-        if (aAbsent != bAbsent) return false;
-        // A transform is compared taken apart, which rounds: within a hundred-thousandth is the same.
+        if (aAbsent != bAbsent)
+        {
+            return false;
+        }
         float tolerance = prop == StyleProps.Transform ? 1e-5f : 0;
         for (int i = 0; i < 8; i++)
         {
             float x = a[i], y = b[i];
-            if (x == y || (float.IsNaN(x) && float.IsNaN(y))) continue;
-            if (MathF.Abs(x - y) > tolerance * (1 + MathF.Abs(x))) return false;
+            if (x == y || (float.IsNaN(x) && float.IsNaN(y)))
+            {
+                continue;
+            }
+
+            if (MathF.Abs(x - y) > tolerance * (1 + MathF.Abs(x)))
+            {
+                return false;
+            }
         }
         return true;
     }
@@ -490,19 +642,31 @@ internal sealed partial class UiStore
             StyleProps.Transform or StyleProps.Shadow => 8,
             _ => 4,
         };
-        for (int i = 0; i < n; i++) into[i] = a[i] + (b[i] - a[i]) * t;
-        if (prop is StyleProps.Width or StyleProps.Height) into[1] = b[1];
+        for (int i = 0; i < n; i++)
+        {
+            into[i] = a[i] + (b[i] - a[i]) * t;
+        }
+
+        if (prop is StyleProps.Width or StyleProps.Height)
+        {
+            into[1] = b[1];
+        }
         else if (prop == StyleProps.Transform)
         {
-            // A turn goes the short way round, as in CSS: 170° to -170° passes 180°, not 0°.
             float turn = b[4] - a[4];
-            if (turn > MathF.PI) turn -= 2 * MathF.PI;
-            else if (turn < -MathF.PI) turn += 2 * MathF.PI;
+            if (turn > MathF.PI)
+            {
+                turn -= 2 * MathF.PI;
+            }
+            else if (turn < -MathF.PI)
+            {
+                turn += 2 * MathF.PI;
+            }
+
             into[4] = a[4] + turn * t;
         }
     }
 
-    // Colours move premultiplied, so a fade to transparent keeps its hue.
     static void Color(Rgba c, ref PropValue v) => (v[0], v[1], v[2], v[3]) = (c.R * c.A, c.G * c.A, c.B * c.A, c.A);
 
     static Rgba ToColor(in PropValue v)
@@ -524,12 +688,16 @@ internal sealed partial class UiStore
         float a = m.M11, b = m.M12, c = m.M21, d = m.M22;
         float sx = MathF.Sqrt(a * a + b * b);
         float ux = sx > 0 ? a / sx : 1, uy = sx > 0 ? b / sx : 0;
-        if (a * d - b * c < 0) { sx = -sx; ux = -ux; uy = -uy; }   // a mirror: carried by the x scale
+        if (a * d - b * c < 0) { sx = -sx; ux = -ux; uy = -uy; }
         float angle = MathF.Atan2(uy, ux);
-        float along = ux * c + uy * d;                              // the y axis's share along x: skew
+        float along = ux * c + uy * d;
         float rx = c - ux * along, ry = d - uy * along;
         float sy = MathF.Sqrt(rx * rx + ry * ry);
-        if (-uy * rx + ux * ry < 0) sy = -sy;
+        if (-uy * rx + ux * ry < 0)
+        {
+            sy = -sy;
+        }
+
         (v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]) = (m.M31, m.M32, sx, sy, angle, sy != 0 ? along / sy : 0, t.OriginX, t.OriginY);
     }
 
@@ -557,25 +725,52 @@ internal sealed partial class UiStore
 public static partial class NodeExtensions
 {
     /// <summary>
-    /// Whether one of the node's style transitions is moving now, or was given a new value that starts it moving at
-    /// the next frame. A closing part waits for this to go false before it leaves the tree, so its ending style is seen.
+    /// Returns whether one of the node's style transitions is moving now, or was given a new value that starts it
+    /// moving at the next frame.
     /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns><see langword="true"/> if a transition is moving or about to; otherwise,
+    /// <see langword="false"/>.</returns>
+    /// <remarks>
+    /// A closing part waits for this to go <see langword="false"/> before it leaves the tree, so that its ending style
+    /// is seen.
+    /// </remarks>
     public static bool IsTransitioning(this Node node) => node.Store.IsTransitioning(node.Store.Check(node));
 
     /// <summary>
-    /// Move <paramref name="props"/> to each new value over <paramref name="duration"/>, by <paramref name="easing"/>
-    /// (<see cref="Easing.Ease"/> unless given), after <paramref name="delay"/>, instead of jumping. A new value from
-    /// anywhere moves: a state style, a binding, a theme switch or a write. It moves from where the property is, so
-    /// a change mid-way turns smoothly, and one back to where it came from takes as long as it had run. Values set
-    /// before the node is first drawn do not move. Several calls add up; for a property in more than one, the last wins.
+    /// Makes <paramref name="props"/> move to each new value over <paramref name="duration"/> instead of jumping.
     /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="props">The properties that move.</param>
+    /// <param name="duration">How long a move takes.</param>
+    /// <param name="easing">The curve the move follows, or <see langword="null"/> for
+    /// <see cref="Easing.Ease"/>.</param>
+    /// <param name="delay">How long after the change the move starts.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// <para>A new value from anywhere moves: a state style, a binding, a theme switch or a write. It moves from where
+    /// the property is, so a change mid-way turns smoothly, and one back to where it came from takes as long as it had
+    /// run, as in CSS. A value that goes back during the delay never starts moving.</para>
+    /// <para>Values set before the node is first drawn do not move, and a node holding <see cref="NodeStates.Instant"/>
+    /// jumps. Several calls add up; for a property in more than one, the last wins. The style holds where a property is
+    /// going, not where it is.</para>
+    /// </remarks>
     public static Node Transition(this Node node, StyleProps props, TimeSpan duration, Easing? easing = null, TimeSpan delay = default)
     {
         node.Store.AddTransition(node, props, duration, easing ?? Easing.Ease, delay);
         return node;
     }
 
-    /// <summary>Move <paramref name="props"/> over <paramref name="milliseconds"/> ms (see <see cref="Transition(Node, StyleProps, TimeSpan, Easing?, TimeSpan)"/>).</summary>
+    /// <summary>
+    /// Makes <paramref name="props"/> move to each new value over <paramref name="milliseconds"/> instead of jumping,
+    /// as <see cref="Transition(Node, StyleProps, TimeSpan, Easing?, TimeSpan)"/> does.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="props">The properties that move.</param>
+    /// <param name="milliseconds">How long a move takes, in milliseconds.</param>
+    /// <param name="easing">The curve the move follows, or <see langword="null"/> for
+    /// <see cref="Easing.Ease"/>.</param>
+    /// <returns>The node.</returns>
     public static Node Transition(this Node node, StyleProps props, double milliseconds, Easing? easing = null) =>
         node.Transition(props, TimeSpan.FromMilliseconds(milliseconds), easing);
 }

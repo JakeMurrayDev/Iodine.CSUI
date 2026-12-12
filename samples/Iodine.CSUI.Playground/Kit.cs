@@ -1,5 +1,6 @@
 using Iodine.CSUI;
 using Iodine.Headless.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Playground;
@@ -18,7 +19,11 @@ static class Kit
             Div().FlexCol().Gap(6).Children(
                 Text(title).TextSize(26).Bold().Heading(1),
                 Text(summary).TextColor(static t => t.TextMuted).Leading(1.45f)));
-        foreach (var s in sections) column.Child(s);
+        foreach (var s in sections)
+        {
+            column.Child(s);
+        }
+
         return Div().SizeFull().OverflowYScroll().Child(column);
     }
 
@@ -30,7 +35,11 @@ static class Kit
             .Child(Div().FlexCol().Gap(4).Children(
                 Text(title).TextSize(16).SemiBold().Heading(2),
                 note is null ? Div().Hidden(true) : Text(note).TextSm().TextColor(static t => t.TextMuted).Leading(1.45f)));
-        foreach (var c in content) card.Child(c);
+        foreach (var c in content)
+        {
+            card.Child(c);
+        }
+
         return card;
     }
 
@@ -189,7 +198,11 @@ static class Kit
     public static Node Swatches(Signal<Rgba> target)
     {
         var row = Div().Flex().FlexWrap().Gap(6);
-        for (int i = 0; i < Palette.Length; i++) row.Child(Swatch(Palette[i], target, PaletteNames[i]));
+        for (int i = 0; i < Palette.Length; i++)
+        {
+            row.Child(Swatch(Palette[i], target, PaletteNames[i]));
+        }
+
         return row;
     }
 }

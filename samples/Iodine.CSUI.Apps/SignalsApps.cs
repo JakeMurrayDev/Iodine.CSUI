@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Apps.Signals;
@@ -112,7 +113,10 @@ public sealed class SignalsTableApp : ITableApp
     {
         using var _ = Reactive.BatchScope();
         var rows = _rows.Peek();
-        for (int i = 0; i < rows.Count; i += 10) rows[i].Label.Value += " !!!";
+        for (int i = 0; i < rows.Count; i += 10)
+        {
+            rows[i].Label.Value += " !!!";
+        }
     }
 
     public void Select(int index) => _selected.Value = _rows.Peek()[index].Id;
@@ -120,7 +124,11 @@ public sealed class SignalsTableApp : ITableApp
     public void SwapRows()
     {
         var rows = _rows.Peek();
-        if (rows.Count < 999) return;
+        if (rows.Count < 999)
+        {
+            return;
+        }
+
         var list = new List<Row>(rows);
         (list[1], list[998]) = (list[998], list[1]);
         _rows.Value = list;
@@ -137,7 +145,9 @@ public sealed class SignalsTableApp : ITableApp
     {
         var rows = _rows.Peek();
         for (int i = 0; i < rows.Count; i++)
+        {
             if (rows[i].Id == id) { Remove(i); return; }
+        }
     }
 
     public void Clear() => _rows.Value = Array.Empty<Row>();
@@ -160,7 +170,10 @@ public sealed class SignalsGridApp : IGridApp
         _cols = cols; _rows = rows;
         _hues = new Signal<float>[cols * rows];
         for (int i = 0; i < _hues.Length; i++)
+        {
             _hues[i] = new Signal<float>((i % cols) / (float)cols * 0.6f + (i / cols) / (float)rows * 0.4f);
+        }
+
         _window = SignalWindow.Mount(host, App);
     }
 
@@ -186,7 +199,10 @@ public sealed class SignalsGridApp : IGridApp
     public void Recolor(ReadOnlySpan<int> cells, float hueShift)
     {
         using var _ = Reactive.BatchScope();
-        foreach (var i in cells) _hues[i].Value += hueShift;
+        foreach (var i in cells)
+        {
+            _hues[i].Value += hueShift;
+        }
     }
 
     public bool Draw() => _window.Draw();

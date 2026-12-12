@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Playground;
@@ -104,7 +105,10 @@ static class SignalsPage
                         Kit.Button("Rename first", () =>
                         {
                             var first = fruits.Peek().FirstOrDefault();
-                            if (first != null) first.Name.Value = first.Name.Peek().EndsWith('!') ? first.Name.Peek().TrimEnd('!') : first.Name.Peek() + "!";
+                            if (first != null)
+                            {
+                                first.Name.Value = first.Name.Peek().EndsWith('!') ? first.Name.Peek().TrimEnd('!') : first.Name.Peek() + "!";
+                            }
                         }),
                         Kit.Button("Clear done", () => Set(fruits.Peek().Where(f => !f.Done.Peek())))),
                     Text(t => t.Append($"{fruits.Value.Count} items, {fruits.Value.Count(f => f.Done.Value)} done")).TextSm())));
@@ -161,7 +165,11 @@ static class SignalsPage
         var user = Resource(() => userId.Value, async (id, ct) =>
         {
             await Task.Delay(TimeSpan.FromMilliseconds(latency.Peek()), ct);
-            if (fail.Peek()) throw new InvalidOperationException($"The server would not give us '{id}'.");
+            if (fail.Peek())
+            {
+                throw new InvalidOperationException($"The server would not give us '{id}'.");
+            }
+
             return Users[id];
         });
 
@@ -201,7 +209,10 @@ static class SignalsPage
                         Kit.Button("Refetch", () => user.Refetch()),
                         Kit.Button("Rename now", () =>
                         {
-                            if (user.Latest is { } u) user.Mutate(u with { Name = u.Name + " ✎" });
+                            if (user.Latest is { } u)
+                            {
+                                user.Mutate(u with { Name = u.Name + " ✎" });
+                            }
                         })),
                     Kit.Switch("Fail the next load", fail),
                     Kit.Slider("Latency (ms)", latency, 0, 3000, 50),

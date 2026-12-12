@@ -1,5 +1,6 @@
 using Iodine.CSUI;
 using Iodine.CSUI.Testing;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Tests;
@@ -13,8 +14,6 @@ public class WindowHooksTests
 {
     static readonly Size Window = new(400, 300);
 
-    // ---------------------------------------------------------------- fixed boxes
-
     [Fact]
     public void A_fixed_box_sits_at_its_insets_in_the_window_whatever_holds_or_scrolls_it() => TestWindow.Run(() =>
     {
@@ -26,15 +25,15 @@ public class WindowHooksTests
                 pinned = Div().Fixed().Top(40).Left(150).W(30).H(20).OnClick(_ => clicks++),
                 after = Div().H(500).FlexNone()),
             corner = Div().Fixed().Right(10).Bottom(10).W(20).H(20)), Window);
-        Assert.Equal(new Point(150, 40), pinned.WindowPosition);
-        Assert.Equal(new Point(20, 50), after.WindowPosition);           // it takes no room among its siblings
-        Assert.Equal(new Point(370, 270), corner.WindowPosition);        // from the window's far edges
+        pinned.WindowPosition.Should().Be(new Point(150, 40));
+        after.WindowPosition.Should().Be(new Point(20, 50));
+        corner.WindowPosition.Should().Be(new Point(370, 270));
 
         w.Wheel(scroll, 60);
-        Assert.Equal(new Point(20, -10), after.WindowPosition);
-        Assert.Equal(new Point(150, 40), pinned.WindowPosition);         // the view scrolled; it didn't move
+        after.WindowPosition.Should().Be(new Point(20, -10));
+        pinned.WindowPosition.Should().Be(new Point(150, 40));
         w.Click(new Point(160, 50));
-        Assert.Equal(1, clicks);
+        clicks.Should().Be(1);
     });
 
     [Fact]
@@ -49,12 +48,12 @@ public class WindowHooksTests
             return Div().SizeFull().Child(outer.Child(inner = Div().Fixed().Top(200).Left(220).W(40).H(20).Label("Inner")
                 .OnClick(_ => { })));
         }, Window);
-        Assert.Equal(new Bounds(220, 200, 40, 20), w.Get(Role.Button, "Inner").Bounds);
+        w.Get(Role.Button, "Inner").Bounds.Should().Be(new Bounds(220, 200, 40, 20));
         at.Value = new Point(60, 70);
         w.Draw();
-        Assert.Equal(new Bounds(60, 70, 100, 100), w.Get(Role.Group, "Outer").Bounds);
-        Assert.Equal(new Bounds(220, 200, 40, 20), w.Get(Role.Button, "Inner").Bounds);
-        Assert.Equal(new Point(220, 200), inner.WindowPosition);
+        w.Get(Role.Group, "Outer").Bounds.Should().Be(new Bounds(60, 70, 100, 100));
+        w.Get(Role.Button, "Inner").Bounds.Should().Be(new Bounds(220, 200, 40, 20));
+        inner.WindowPosition.Should().Be(new Point(220, 200));
     });
 
     [Fact]
@@ -67,19 +66,19 @@ public class WindowHooksTests
         {
             box = Div().Top(40).Left(150).W(30).H(20).OnClick(_ => clicks++);
             box.Bind(() => pinned.Value, (n, on) => n.StyleRef.Position = on ? Position.Fixed : Position.Relative);
-            return Div().SizeFull().P(20).Child(Div().W(300).H(200).Child(box));   // held 20 px in from the window
+            return Div().SizeFull().P(20).Child(Div().W(300).H(200).Child(box));
         }, Window);
-        Assert.Equal(new Point(20, 20), box.WindowPosition);
+        box.WindowPosition.Should().Be(new Point(20, 20));
         pinned.Value = true;
         w.Draw();
-        Assert.Equal(new Point(150, 40), box.WindowPosition);
-        w.Click(new Point(155, 45));                                     // drawn, and so hit, where it is now
-        Assert.Equal(1, clicks);
+        box.WindowPosition.Should().Be(new Point(150, 40));
+        w.Click(new Point(155, 45));
+        clicks.Should().Be(1);
         pinned.Value = false;
         w.Draw();
-        Assert.Equal(new Point(20, 20), box.WindowPosition);
+        box.WindowPosition.Should().Be(new Point(20, 20));
         w.Click(new Point(25, 25));
-        Assert.Equal(2, clicks);
+        clicks.Should().Be(2);
     });
 
     [Fact]
@@ -94,15 +93,13 @@ public class WindowHooksTests
         using var large = new TestWindow(() => App(out b), new Size(800, 600));
         for (int i = 0; i < 3; i++)
         {
-            wide.Value += 10;   // both windows lay out again, one after the other
+            wide.Value += 10;
             small.Draw();
             large.Draw();
-            Assert.Equal(new Point(370, 270), a.WindowPosition);
-            Assert.Equal(new Point(770, 570), b.WindowPosition);
+            a.WindowPosition.Should().Be(new Point(370, 270));
+            b.WindowPosition.Should().Be(new Point(770, 570));
         }
     });
-
-    // ---------------------------------------------------------------- where a node is drawn
 
     [Fact]
     public void A_binding_reading_where_a_node_is_drawn_runs_again_when_its_view_scrolls() => TestWindow.Run(() =>
@@ -114,17 +111,15 @@ public class WindowHooksTests
                 Div().H(60).FlexNone(), item = Div().H(40).FlexNone(), Div().H(400).FlexNone())), Window);
         item.Bind(() => item.WindowBounds(), (_, b) => seen.Add(b));
         w.Draw();
-        Assert.Equal(new WindowBounds(new Bounds(20, 80, 200, 40), new Bounds(20, 20, 200, 100), Window), seen[^1]);
-        Assert.False(seen[^1].IsHidden);
+        seen[^1].Should().Be(new WindowBounds(new Bounds(20, 80, 200, 40), new Bounds(20, 20, 200, 100), Window));
+        seen[^1].IsHidden.Should().BeFalse();
 
         w.Wheel(scroll, 50);
-        Assert.Equal(new Bounds(20, 30, 200, 40), seen[^1].Box);       // in the frame that scrolled, before paint
-        Assert.Equal(new Point(20, 30), item.WindowPosition);
+        seen[^1].Box.Should().Be(new Bounds(20, 30, 200, 40));
+        item.WindowPosition.Should().Be(new Point(20, 30));
         w.Wheel(scroll, 100);
-        Assert.True(seen[^1].IsHidden);                                  // scrolled out of its view
+        seen[^1].IsHidden.Should().BeTrue();
     });
-
-    // ---------------------------------------------------------------- input from anywhere
 
     [Fact]
     public void Window_pointer_handlers_hear_every_press_after_the_nodes_under_it_newest_first() => TestWindow.Run(() =>
@@ -137,23 +132,29 @@ public class WindowHooksTests
             button = Div().W(100).H(100).OnClick(_ => clicks++),
             Div().W(10).H(10).OnWindowPointer(e =>
             {
-                if (e.Phase != PointerPhase.Move) heard.Add($"old {e.Phase} {(e.Target == button ? "button" : "other")} {clicks}");
+                if (e.Phase != PointerPhase.Move)
+                {
+                    heard.Add($"old {e.Phase} {(e.Target == button ? "button" : "other")} {clicks}");
+                }
             }),
             Div().Show(() => on.Value, () => Div().W(10).H(10).OnWindowPointer(e =>
             {
-                if (e.Phase != PointerPhase.Move) heard.Add($"new {e.Phase}");
+                if (e.Phase != PointerPhase.Move)
+                {
+                    heard.Add($"new {e.Phase}");
+                }
             }))), Window);
         w.Click(button);
-        Assert.Equal(["new Down", "old Down button 0", "new Up", "old Up button 1"], heard);
+        heard.Should().Equal(["new Down", "old Down button 0", "new Up", "old Up button 1"]);
 
         heard.Clear();
         on.Value = false;
         w.Draw().Click(new Point(300, 200));
-        Assert.Equal(["old Down other 1", "old Up other 1"], heard);     // a handler goes with its node
+        heard.Should().Equal(["old Down other 1", "old Up other 1"]);
 
         heard.Clear();
         w.Window.Dispatch(new PointerLeaveEvent());
-        Assert.Equal(["old Leave other 1"], heard);
+        heard.Should().Equal(["old Leave other 1"]);
     });
 
     [Fact]
@@ -168,7 +169,7 @@ public class WindowHooksTests
         field.Focus();
         w.Draw();
         w.Key(Key.A).Key(Key.Escape).Key(Key.B);
-        Assert.Equal(["new Escape", "new B", "old B"], heard);
+        heard.Should().Equal(["new Escape", "new B", "old B"]);
     });
 
     [Fact]
@@ -182,20 +183,18 @@ public class WindowHooksTests
             Div().OnWindowFocus(n => heard.Add($"{(n == a ? "a" : n == inner ? "inner" : "?")} {n.IsFocusVisible()}"))), Window);
         w.Click(a);
         w.Tab();
-        Assert.Equal(["a False", "inner True"], heard);
+        heard.Should().Equal(["a False", "inner True"]);
 
-        Assert.True(box.Contains(inner));
-        Assert.True(box.Contains(box));
-        Assert.False(box.Contains(a));
-        Assert.False(plain.FocusFirst());                                // nothing to focus in it
+        box.Contains(inner).Should().BeTrue();
+        box.Contains(box).Should().BeTrue();
+        box.Contains(a).Should().BeFalse();
+        plain.FocusFirst().Should().BeFalse();
         w.Click(a);
-        Assert.True(box.FocusFirst());
-        Assert.Equal(inner, a.FocusedInWindow());
-        Assert.True(a.IsInWindow());
-        Assert.False(Div().IsInWindow());                                // built, never attached
+        box.FocusFirst().Should().BeTrue();
+        a.FocusedInWindow().Should().Be(inner);
+        a.IsInWindow().Should().BeTrue();
+        Div().IsInWindow().Should().BeFalse();
     });
-
-    // ---------------------------------------------------------------- described by, passing the pointer
 
     [Fact]
     public void A_node_described_by_other_text_reads_it_and_follows_it() => TestWindow.Run(() =>
@@ -207,10 +206,10 @@ public class WindowHooksTests
             return Div().SizeFull().Child(Div().Role(Role.Dialog).Label("Share").Description("ignored")
                 .Child(desc = Text(() => text.Value)).DescribedBy(desc));
         }, Window);
-        Assert.Equal("Anyone with the link can view it.", w.Get(Role.Dialog, "Share").Description);
+        w.Get(Role.Dialog, "Share").Description.Should().Be("Anyone with the link can view it.");
         text.Value = "Only you can view it.";
         w.Draw();
-        Assert.Equal("Only you can view it.", w.Get(Role.Dialog, "Share").Description);
+        w.Get(Role.Dialog, "Share").Description.Should().Be("Only you can view it.");
     });
 
     [Fact]
@@ -223,14 +222,12 @@ public class WindowHooksTests
             Div().Absolute().Top(0).Left(0).W(100).H(100).PointerPassThrough(() => pass.Value).OnClick(_ => over++)
                 .Child(Div().W(50).H(50).Overlay().OnClick(_ => over++))), Window);
         w.Click(new Point(20, 20)).Click(new Point(80, 80));
-        Assert.Equal((2, 0), (under, over));
+        ((under, over)).Should().Be((2, 0));
         pass.Value = false;
         w.Draw().Click(new Point(20, 20)).Click(new Point(80, 80));
-        Assert.Equal(2, under);
-        Assert.True(over >= 2);
+        under.Should().Be(2);
+        (over >= 2).Should().BeTrue();
     });
-
-    // ---------------------------------------------------------------- instant
 
     [Fact]
     public void A_node_holding_instant_jumps_where_it_would_have_moved() => TestWindow.Run(() =>
@@ -243,20 +240,18 @@ public class WindowHooksTests
             .State(NodeStates.Open | NodeStates.Instant,
                 () => (open.Value ? NodeStates.Open : 0) | (instant.Value ? NodeStates.Instant : 0))), Window);
         w.Draw();
-        Assert.Equal(200, box.Layout.Height);
+        box.Layout.Height.Should().Be(200);
         open.Value = false;
         w.Advance(TimeSpan.FromMilliseconds(50));
-        Assert.InRange(box.Layout.Height, 101, 199);                     // moving
+        box.Layout.Height.Should().BeInRange(101, 199);
         using (Reactive.BatchScope())
         {
             open.Value = true;
             instant.Value = true;
         }
         w.Draw();
-        Assert.Equal(200, box.Layout.Height);                            // there at once
+        box.Layout.Height.Should().Be(200);
     });
-
-    // ---------------------------------------------------------------- what toasts build on
 
     [Fact]
     public void Next_tab_stop_says_where_Tab_would_go_round_the_ends_and_inside_a_modal_layer() => TestWindow.Run(() =>
@@ -268,13 +263,13 @@ public class WindowHooksTests
             b = Div().W(20).H(20).Focusable(),
             Div().Hidden(true).Child(Div().W(20).H(20).Focusable()),
             c = Div().W(20).H(20).Focusable()), Window);
-        Assert.Equal(b, a.NextTabStop());
-        Assert.Equal(a, c.NextTabStop());                                // round past the end
-        Assert.Equal(c, a.NextTabStop(backward: true));
-        Assert.Equal(b, skipped.NextTabStop());                          // from a node Tab passes over
-        Assert.Equal(c, b.NextTabStop());                                // over the hidden one
+        a.NextTabStop().Should().Be(b);
+        c.NextTabStop().Should().Be(a);
+        a.NextTabStop(backward: true).Should().Be(c);
+        skipped.NextTabStop().Should().Be(b);
+        b.NextTabStop().Should().Be(c);
         loose = Div().Focusable();
-        Assert.False(loose.NextTabStop().IsAlive);                       // in no window
+        loose.NextTabStop().IsAlive.Should().BeFalse();
     });
 
     [Fact]
@@ -283,12 +278,12 @@ public class WindowHooksTests
         var heard = new List<bool>();
         Node box = default;
         using var w = new TestWindow(() => box = Div().SizeFull().OnWindowActive(heard.Add), Window);
-        Assert.True(box.IsWindowActive());
+        box.IsWindowActive().Should().BeTrue();
         w.Window.Dispatch(new WindowFocusEvent(false));
         w.Window.Dispatch(new WindowFocusEvent(false));
-        Assert.False(box.IsWindowActive());
+        box.IsWindowActive().Should().BeFalse();
         w.Window.Dispatch(new WindowFocusEvent(true));
-        Assert.Equal([false, true], heard);
+        heard.Should().Equal([false, true]);
     });
 
     [Fact]
@@ -300,13 +295,13 @@ public class WindowHooksTests
         using var w = new TestWindow(() => Div().SizeFull().Child(button = Div().W(40).H(20).Label("Close").OnClick(_ => { })
             .AccessibilityHidden(() => hidden.Value)), Window);
         w.Window.Announced += (m, p) => said.Add((m, p));
-        Assert.Null(w.Query(Role.Button, "Close"));
+        w.Query(Role.Button, "Close").Should().BeNull();
         hidden.Value = false;
-        Assert.NotNull(w.Query(Role.Button, "Close"));
+        w.Query(Role.Button, "Close").Should().NotBeNull();
         hidden.Value = true;
-        Assert.Null(w.Query(Role.Button, "Close"));
+        w.Query(Role.Button, "Close").Should().BeNull();
         button.Announce("Saved");
         button.Announce("Lost", LiveRegion.Assertive);
-        Assert.Equal([("Saved", LiveRegion.Polite), ("Lost", LiveRegion.Assertive)], said);
+        said.Should().Equal([("Saved", LiveRegion.Polite), ("Lost", LiveRegion.Assertive)]);
     });
 }

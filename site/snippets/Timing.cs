@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Docs.Timing;
@@ -20,7 +21,10 @@ static class Timers
         #region after
         Effect(() =>
         {
-            if (message.Value is null) return;
+            if (message.Value is null)
+            {
+                return;
+            }
             // Owned by the effect: a newer message cancels this timer before starting its own.
             After(TimeSpan.FromSeconds(3), () => message.Value = null);
         });
@@ -38,7 +42,10 @@ static class Timers
         #region timer-handle
         TimerHandle autosave = Every(TimeSpan.FromSeconds(30), Save);
         // …
-        if (autosave.IsActive) autosave.Cancel();   // cancelling twice, or a stale copy, does nothing
+        if (autosave.IsActive)
+        {
+            autosave.Cancel();   // cancelling twice, or a stale copy, does nothing
+        }
         #endregion
     }
 

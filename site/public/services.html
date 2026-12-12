@@ -54,6 +54,7 @@
       <li><a href="animation.html">Time and animation</a></li>
       <li><a href="services.html" aria-current="page">Services</a></li>
       <li><a href="behaviour.html">Behaviour</a></li>
+      <li><a href="building-blocks.html">Building blocks</a></li>
       <li><a href="components.html">Headless primitives</a></li>
       <li><a href="shell.html">Menus, dialogs and the tray</a></li>
     </ul>
@@ -107,7 +108,10 @@
 
 <p><code>IsProvided</code> says whether a provider is above the running code:</p>
 
-<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">if</span> (!<span class="t">CurrentUser</span>.<span class="m">IsProvided</span>) <span class="t">Console</span>.<span class="f">WriteLine</span>(<span class="s">"no provider above: reading the default"</span>);</code></pre></div>
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">if</span> (!<span class="t">CurrentUser</span>.<span class="m">IsProvided</span>)
+{
+    <span class="t">Console</span>.<span class="f">WriteLine</span>(<span class="s">"no provider above: reading the default"</span>);
+}</code></pre></div>
 
 <p>Reading a context is a short walk up the owners, a few pointer hops: a binding that reads one provided ten levels up re-runs as fast as one that reads none.</p>
 

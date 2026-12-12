@@ -1,5 +1,6 @@
 using Iodine.CSUI;
 using Iodine.CSUI.Testing;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Tests;
@@ -7,12 +8,15 @@ namespace Iodine.CSUI.Tests;
 /// <summary>A scroll view's state read as a signal, keys that scroll, and views that draw scrollbars of their own.</summary>
 public class ScrollStateTests
 {
-    // A 200 × 100 view over 20 focusable rows of 40 px (800 px).
     static Node List(out Node[] rows, int count = 20)
     {
         var made = new Node[count];
         var list = Div().W(200).H(100).OverflowYScroll();
-        for (int i = 0; i < count; i++) list.Child(made[i] = Div().H(40).FlexNone().Focusable());
+        for (int i = 0; i < count; i++)
+        {
+            list.Child(made[i] = Div().H(40).FlexNone().Focusable());
+        }
+
         rows = made;
         return list;
     }
@@ -25,24 +29,23 @@ public class ScrollStateTests
         using var w = new TestWindow(() => Div().SizeFull().Child(list = List(out _)));
         list.Bind(() => list.ScrollState(), (_, s) => heard.Add(s));
         w.Draw();
-        Assert.Equal(new ScrollState(default, new Size(200, 800), new Size(200, 100), false), heard[^1]);
-        Assert.Equal(new Size(0, 700), heard[^1].Range);
+        heard[^1].Should().Be(new ScrollState(default, new Size(200, 800), new Size(200, 100), false));
+        heard[^1].Range.Should().Be(new Size(0, 700));
 
         w.Wheel(list, 60);
-        Assert.Equal(new Point(0, 60), heard[^1].Offset);
-        Assert.True(heard[^1].ByUser);
+        heard[^1].Offset.Should().Be(new Point(0, 60));
+        heard[^1].ByUser.Should().BeTrue();
 
         list.ScrollOffset = new Point(0, 100);
         w.Draw();
-        Assert.Equal(new Point(0, 100), heard[^1].Offset);
-        Assert.False(heard[^1].ByUser);
+        heard[^1].Offset.Should().Be(new Point(0, 100));
+        heard[^1].ByUser.Should().BeFalse();
 
-        // Layout shrinks the content under the offset: clamped, and not the user's doing.
         int before = heard.Count;
-        list.H(760);   // the view grows to 760: 40 px left to scroll
+        list.H(760);
         w.Draw();
-        Assert.True(heard.Count > before);
-        Assert.Equal(new ScrollState(new Point(0, 40), new Size(200, 800), new Size(200, 760), false), heard[^1]);
+        (heard.Count > before).Should().BeTrue();
+        heard[^1].Should().Be(new ScrollState(new Point(0, 40), new Size(200, 800), new Size(200, 760), false));
     });
 
     [Fact]
@@ -54,17 +57,17 @@ public class ScrollStateTests
         w.Draw();
         rows[0].Focus();
         w.Key(Key.Down).Advance(TimeSpan.FromMilliseconds(300));
-        Assert.Equal(40, list.ScrollOffset.Y);
+        list.ScrollOffset.Y.Should().Be(40);
         w.Key(Key.PageDown).Advance(TimeSpan.FromMilliseconds(300));
-        Assert.Equal(40 + 87.5f, list.ScrollOffset.Y);
+        list.ScrollOffset.Y.Should().Be(40 + 87.5f);
         w.Key(Key.Space, Modifiers.Shift).Advance(TimeSpan.FromMilliseconds(300));
-        Assert.Equal(40, list.ScrollOffset.Y);
+        list.ScrollOffset.Y.Should().Be(40);
         w.Key(Key.End).Advance(TimeSpan.FromMilliseconds(300));
-        Assert.Equal(700, list.ScrollOffset.Y);
+        list.ScrollOffset.Y.Should().Be(700);
         w.Key(Key.Home).Advance(TimeSpan.FromMilliseconds(300));
-        Assert.Equal(0, list.ScrollOffset.Y);
+        list.ScrollOffset.Y.Should().Be(0);
         w.Key(Key.Down, Modifiers.Control).Advance(TimeSpan.FromMilliseconds(300));
-        Assert.Equal(0, list.ScrollOffset.Y);   // a key with a modifier is someone else's
+        list.ScrollOffset.Y.Should().Be(0);
     });
 
     [Fact]
@@ -76,18 +79,18 @@ public class ScrollStateTests
             Div().H(300).FlexNone())));
         w.Draw();
         w.Click(field);
-        Assert.True(field.IsFocused);
+        field.IsFocused.Should().BeTrue();
         w.Key(Key.Space).Type(" ").Key(Key.Down).Advance(TimeSpan.FromMilliseconds(300));
-        Assert.Equal(" ", field.Text);
-        Assert.Equal(default, inner.ScrollOffset);
-        Assert.Equal(default, outer.ScrollOffset);
+        field.Text.Should().Be(" ");
+        inner.ScrollOffset.Should().Be(default(Point));
+        outer.ScrollOffset.Should().Be(default(Point));
 
         inner.Focusable().Focus();
         w.Key(Key.End).Advance(TimeSpan.FromMilliseconds(300));
-        Assert.True(inner.ScrollOffset.Y > 0);
-        Assert.Equal(0, outer.ScrollOffset.Y);
-        w.Key(Key.Down).Advance(TimeSpan.FromMilliseconds(300));   // inner at its end: the outer view moves
-        Assert.Equal(40, outer.ScrollOffset.Y);
+        (inner.ScrollOffset.Y > 0).Should().BeTrue();
+        outer.ScrollOffset.Y.Should().Be(0);
+        w.Key(Key.Down).Advance(TimeSpan.FromMilliseconds(300));
+        outer.ScrollOffset.Y.Should().Be(40);
     });
 
     [Fact]
@@ -98,33 +101,39 @@ public class ScrollStateTests
         w.Draw();
         int quads = w.Window.Scene.QuadCount;
         w.Wheel(list, 60);
-        Assert.Equal(60, list.ScrollOffset.Y);
-        Assert.Equal(quads, w.Window.Scene.QuadCount);   // nothing drawn over it
+        list.ScrollOffset.Y.Should().Be(60);
+        w.Window.Scene.QuadCount.Should().Be(quads);
         list.Scrollbars(true);
         w.Wheel(list, 20);
-        Assert.True(w.Window.Scene.QuadCount > quads);
+        (w.Window.Scene.QuadCount > quads).Should().BeTrue();
     });
 
-    [Fact]
-    public void A_view_scrolled_now_and_then_allocates_nothing_for_its_bars_once_warm() => TestWindow.Run(() =>
+    [Collection(AllocationBudgets.Name)]
+    public sealed class Budgets
     {
-        Node list = default;
-        var shown = Signal(true);
-        using var w = new TestWindow(() => Div().SizeFull().Child(list = List(out _).Hidden(() => !shown.Value)));
-        w.Draw();
-        // Each time it shows it is scrolled, as a list that opens on its chosen row is, and its bars show; hidden,
-        // its bars are dropped. Their record is reused.
-        Action<int> step = i =>
+        [Fact]
+        public void A_view_scrolled_now_and_then_allocates_nothing_for_its_bars_once_warm() => TestWindow.Run(() =>
         {
-            shown.Value = true;
+            Node list = default;
+            var shown = Signal(true);
+            using var w = new TestWindow(() => Div().SizeFull().Child(list = List(out _).Hidden(() => !shown.Value)));
             w.Draw();
-            list.ScrollOffset = new Point(0, (i & 1) == 0 ? 40 : 0);
-            w.Advance(TimeSpan.FromMilliseconds(100));
-            shown.Value = false;
-            w.Draw();
-        };
-        for (int i = 0; i < 20; i++) step(i);
-        long bytes = Allocation.Measure(step, 20, 20);
-        Assert.True(bytes == 0, $"{bytes} bytes over 20 scrolls");
-    });
+            Action<int> step = i =>
+            {
+                shown.Value = true;
+                w.Draw();
+                list.ScrollOffset = new Point(0, (i & 1) == 0 ? 40 : 0);
+                w.Advance(TimeSpan.FromMilliseconds(100));
+                shown.Value = false;
+                w.Draw();
+            };
+            for (int i = 0; i < 20; i++)
+            {
+                step(i);
+            }
+
+            long bytes = Allocation.Measure(step, 20, 20);
+            (bytes == 0).Should().BeTrue($"{bytes} bytes over 20 scrolls");
+        });
+    }
 }

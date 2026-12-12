@@ -45,7 +45,10 @@ static class Cpu
     /// <summary>UI threads on macOS run at user-interactive QoS (performance cores); do the same.</summary>
     public static void UseInteractiveQos()
     {
-        if (OperatingSystem.IsMacOS()) pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+        if (OperatingSystem.IsMacOS())
+        {
+            pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+        }
     }
 
     /// <summary>Busy-spin briefly so the timed region does not start on a down-clocked core.</summary>
@@ -53,7 +56,11 @@ static class Cpu
     {
         long start = Clock.Now;
         double x = 0;
-        while (Clock.Ms(start) < ms) x += Math.Sqrt(x + 1);
+        while (Clock.Ms(start) < ms)
+        {
+            x += Math.Sqrt(x + 1);
+        }
+
         GC.KeepAlive(x);
     }
 }
@@ -118,10 +125,16 @@ static class Verify
 
         var hosts = o.Models.Select(_ => new HeadlessHost(gpu, text, o.Viewport, o.Scale)).ToArray();
         var apps = o.Models.Select((m, i) => Models.CreateTable(m, hosts[i])).ToArray();
-        // The baseline draws no scrollbars: compare the content alone.
-        foreach (var app in apps) if (app is Iodine.CSUI.Apps.Signals.SignalsTableApp t) t.Window.Scrollbars = false;
+        foreach (var app in apps)
+        {
+            if (app is Iodine.CSUI.Apps.Signals.SignalsTableApp t)
+            {
+                t.Window.Scrollbars = false;
+            }
+        }
+
         int w = (int)(o.Viewport.Width * o.Scale), h = (int)(o.Viewport.Height * o.Scale);
-        int top = (int)(AppTheme.HeaderHeight * o.Scale); // skip the header (model name differs)
+        int top = (int)(AppTheme.HeaderHeight * o.Scale);
         bool ok = true;
         foreach (var (name, op) in steps)
         {
@@ -152,13 +165,24 @@ static class Verify
             {
                 Directory.CreateDirectory(o.OutDir);
                 for (int i = 0; i < apps.Length; i++)
+                {
                     Png.Write(Path.Combine(o.OutDir, $"verify-{Models.Label(o.Models[i])}.png"), w, h, pixels[i]);
+                }
+
                 Console.WriteLine($"Wrote mismatching frames to {o.OutDir}/verify-*.png");
                 break;
             }
         }
-        foreach (var a in apps) a.Dispose();
-        foreach (var hh in hosts) hh.Dispose();
+        foreach (var a in apps)
+        {
+            a.Dispose();
+        }
+
+        foreach (var hh in hosts)
+        {
+            hh.Dispose();
+        }
+
         Console.WriteLine(ok ? "All models produced identical frames." : "Mismatch.");
         return ok;
     }

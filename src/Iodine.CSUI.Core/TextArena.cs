@@ -4,8 +4,10 @@ using System.Runtime.CompilerServices;
 namespace Iodine.CSUI;
 
 /// <summary>
-/// Runs of values kept in one large array rather than an array each: text nodes' characters, their shaped
-/// glyphs and their wrapped lines live in three of these.
+/// Keeps runs of values in one large array rather than an array each.
+/// </summary>
+/// <remarks>
+/// <para>Text nodes' characters, their shaped glyphs and their wrapped lines live in three of these.</para>
 /// <para>A run's capacity comes from a size class: 4, 6, 8, 12, 16, 24, 32, 48 and so on, two classes
 /// per power of two, so a run is at most a third empty. A freed run goes on a free list for its class,
 /// so text that changes length a little reuses a run of its own size, and the arrays grow (by half)
@@ -13,52 +15,85 @@ namespace Iodine.CSUI;
 /// its run is freed. Once every run has been freed, the arena starts again from the front.</para>
 /// <para>Freed runs of one class are not merged into larger ones. Text whose lengths drift far over a
 /// long session can leave free runs of sizes nothing asks for any more.</para>
-/// </summary>
+/// </remarks>
+/// <typeparam name="T">The type of the values the runs hold.</typeparam>
 public class SlotArena<T> where T : unmanaged
 {
+    /// <summary>Represents the capacity of the smallest size class, in slots.</summary>
     public const int MinCapacity = 4;
 
-    /// <summary>The values; a run is a slice of it.</summary>
+    /// <summary>Represents the array of values that every run is a slice of.</summary>
+    /// <remarks>
+    /// Growing or trimming the arena replaces the array, so read this field again after <see cref="Alloc"/> or
+    /// <see cref="TrimExcess"/>. Offsets stay valid across the change.
+    /// </remarks>
     public T[] Items;
 
-    int _top;                              // first slot never handed out since the arena was last empty
-    readonly int[] _free = new int[64];    // per size class: first free run's offset + 1 (0: none); a free run links on through its first bytes
+    int _top;
+    readonly int[] _free = new int[64];
     int _liveRuns;
     long _liveSlots;
 
+    /// <summary>Initializes a new instance of the <see cref="SlotArena{T}"/> class.</summary>
+    /// <param name="initialSlots">The array's first length; at least <see cref="MinCapacity"/>.</param>
+    /// <exception cref="NotSupportedException"><typeparamref name="T"/> is so small that a run of <see cref="MinCapacity"/> values can't hold an <see cref="int"/>.</exception>
     public SlotArena(int initialSlots = 4096)
     {
-        if (Unsafe.SizeOf<T>() * MinCapacity < sizeof(int)) throw new NotSupportedException("A run must hold a free-list link.");
+        if (Unsafe.SizeOf<T>() * MinCapacity < sizeof(int))
+        {
+            throw new NotSupportedException("Iodine: A run must hold a free-list link.");
+        }
+
         Items = new T[Math.Max(initialSlots, MinCapacity)];
     }
 
-    /// <summary>Runs handed out and not yet freed.</summary>
+    /// <summary>Gets the number of runs handed out and not yet freed.</summary>
+    /// <value>The count of live runs.</value>
     public int LiveRuns => _liveRuns;
 
-    /// <summary>Slots held by live runs (their capacities, not their lengths).</summary>
+    /// <summary>Gets the number of slots held by live runs.</summary>
+    /// <value>The sum of the live runs' capacities, not their lengths.</value>
     public long LiveSlots => _liveSlots;
 
-    /// <summary>Slots in the array.</summary>
+    /// <summary>Gets the number of slots in the array.</summary>
+    /// <value>The length of <see cref="Items"/>.</value>
     public int Capacity => Items.Length;
 
-    /// <summary>Bytes in the array.</summary>
+    /// <summary>Gets the number of bytes in the array.</summary>
+    /// <value>The size of <see cref="Items"/> in bytes.</value>
     public long ReservedBytes => Items.Length * (long)Unsafe.SizeOf<T>();
 
-    /// <summary>Slots handed out at least once since the arena was last empty: the part a trim keeps.</summary>
+    /// <summary>Gets the number of slots handed out at least once since the arena was last empty.</summary>
+    /// <value>The slots up to the top of the highest run handed out: the part of the array a trim keeps.</value>
     public int Used => _top;
 
-    /// <summary>The smallest size class whose runs hold <paramref name="length"/> characters.</summary>
+    /// <summary>Returns the smallest size class whose runs hold a given number of values.</summary>
+    /// <param name="length">The number of values a run must hold.</param>
+    /// <returns>The size class: 0 for up to 4 values, 1 for up to 6, 2 for up to 8, and so on.</returns>
     public static int ClassFor(int length)
     {
-        if (length <= MinCapacity) return 0;
-        int p = 31 - BitOperations.LeadingZeroCount((uint)length - 1);   // 2^p < length <= 2^(p+1)
+        if (length <= MinCapacity)
+        {
+            return 0;
+        }
+
+        int p = 31 - BitOperations.LeadingZeroCount((uint)length - 1);
         return length <= 3 << (p - 1) ? 2 * p - 3 : 2 * p - 2;
     }
 
-    /// <summary>Slots in a run of <paramref name="sizeClass"/>: 4, 6, 8, 12, 16, 24, …</summary>
+    /// <summary>Returns the number of slots in a run of a size class.</summary>
+    /// <param name="sizeClass">The size class.</param>
+    /// <returns>The run's capacity: 4, 6, 8, 12, 16, 24 and so on.</returns>
     public static int CapacityOf(int sizeClass) => ((sizeClass & 1) == 0 ? 4 : 6) << (sizeClass >> 1);
 
-    /// <summary>Hand out a run with room for <paramref name="length"/> values.</summary>
+    /// <summary>Hands out a run with room for a given number of values.</summary>
+    /// <remarks>
+    /// A freed run of the size class needed is reused if there is one. Otherwise the run is taken from the top of
+    /// the array, which grows by half when it is full. Runs never move, so the offset stays valid until the run is freed.
+    /// </remarks>
+    /// <param name="length">The number of values the run must hold.</param>
+    /// <param name="sizeClass">When this method returns, the run's size class, which <see cref="Free"/> takes back.</param>
+    /// <returns>The run's offset in <see cref="Items"/>.</returns>
     public int Alloc(int length, out int sizeClass)
     {
         sizeClass = ClassFor(length);
@@ -72,7 +107,11 @@ public class SlotArena<T> where T : unmanaged
         }
         else
         {
-            if (_top + cap > Items.Length) Resize(Math.Max(_top + cap, Items.Length + Items.Length / 2));
+            if (_top + cap > Items.Length)
+            {
+                Resize(Math.Max(_top + cap, Items.Length + Items.Length / 2));
+            }
+
             offset = _top;
             _top += cap;
         }
@@ -81,12 +120,18 @@ public class SlotArena<T> where T : unmanaged
         return offset;
     }
 
+    /// <summary>Gives a run back to the arena.</summary>
+    /// <remarks>
+    /// The run goes on the free list of its size class. Freeing the last live run empties the arena, which then
+    /// hands out runs from the front again rather than keep a scattered free list.
+    /// </remarks>
+    /// <param name="offset">The run's offset, as <see cref="Alloc"/> returned it.</param>
+    /// <param name="sizeClass">The run's size class, as <see cref="Alloc"/> gave it.</param>
     public void Free(int offset, int sizeClass)
     {
         _liveSlots -= CapacityOf(sizeClass);
         if (--_liveRuns == 0)
         {
-            // Nothing is live: start again from the front rather than keep a scattered free list.
             _top = 0;
             Array.Clear(_free);
             return;
@@ -95,15 +140,20 @@ public class SlotArena<T> where T : unmanaged
         _free[sizeClass] = offset + 1;
     }
 
-    /// <summary>
-    /// Give back the slots above the highest live run, keeping <paramref name="headroom"/> more. Free runs
-    /// at the top are dropped from the free lists first; live runs never move, so every offset stays valid.
-    /// </summary>
+    /// <summary>Gives back the slots above the highest live run.</summary>
+    /// <remarks>
+    /// Free runs at the top are dropped from the free lists first. Live runs never move, so every offset stays
+    /// valid, but <see cref="Items"/> becomes a new array. A trim is rare, so it may allocate.
+    /// </remarks>
+    /// <param name="headroom">How many slots to keep above the highest live run.</param>
     public void TrimExcess(int headroom = 0)
     {
         DropFreeRunsAtTop();
         int n = Math.Max(MinCapacity, _top + headroom);
-        if (n < Items.Length) Resize(n);
+        if (n < Items.Length)
+        {
+            Resize(n);
+        }
     }
 
     /// <summary>Lower the top past free runs that reach it, and rebuild the free lists from what is left.</summary>
@@ -111,17 +161,35 @@ public class SlotArena<T> where T : unmanaged
     {
         int count = 0;
         for (int c = 0; c < _free.Length; c++)
-            for (int f = _free[c]; f != 0; f = Unsafe.ReadUnaligned<int>(ref LinkAt(f - 1))) count++;
-        if (count == 0) return;
-        var runs = new (int Offset, int Class)[count];   // a trim is rare: it may allocate
+        {
+            for (int f = _free[c]; f != 0; f = Unsafe.ReadUnaligned<int>(ref LinkAt(f - 1)))
+            {
+                count++;
+            }
+        }
+
+        if (count == 0)
+        {
+            return;
+        }
+
+        var runs = new (int Offset, int Class)[count];
         int k = 0;
         for (int c = 0; c < _free.Length; c++)
-            for (int f = _free[c]; f != 0; f = Unsafe.ReadUnaligned<int>(ref LinkAt(f - 1))) runs[k++] = (f - 1, c);
+        {
+            for (int f = _free[c]; f != 0; f = Unsafe.ReadUnaligned<int>(ref LinkAt(f - 1)))
+            {
+                runs[k++] = (f - 1, c);
+            }
+        }
+
         Array.Sort(runs);
         while (count > 0 && runs[count - 1].Offset + CapacityOf(runs[count - 1].Class) == _top)
+        {
             _top = runs[--count].Offset;
+        }
+
         Array.Clear(_free);
-        // Highest first, so each list hands out its lowest run first.
         for (int i = count - 1; i >= 0; i--)
         {
             var (offset, c) = runs[i];
@@ -136,8 +204,11 @@ public class SlotArena<T> where T : unmanaged
     void Resize(int n) => Array.Resize(ref Items, n);
 }
 
-/// <summary>Characters of text nodes: a <see cref="SlotArena{T}"/> of chars.</summary>
+/// <summary>Holds the characters of text nodes: a <see cref="SlotArena{T}"/> of characters.</summary>
+/// <param name="initialSlots">The array's first length; at least <see cref="SlotArena{T}.MinCapacity"/>.</param>
 public sealed class TextArena(int initialSlots = 4096) : SlotArena<char>(initialSlots)
 {
+    /// <summary>Gets the array of characters that every run is a slice of.</summary>
+    /// <value>The same array as <see cref="SlotArena{T}.Items"/>.</value>
     public char[] Chars => Items;
 }

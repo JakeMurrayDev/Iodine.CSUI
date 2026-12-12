@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Playground;
@@ -33,9 +34,12 @@ static class ServicesPage
         {
             var grid = Div().GridColsFill(150).Gap(8);
             foreach (var (name, token) in tokens)
+            {
                 grid.Child(Div().Flex().ItemsCenter().Gap(8).Children(
                     Div().Size(26).Rounded(6).Border(1).BorderColor(static t => t.BorderStrong).Bg(token),
                     Text(name).TextXs().FontMono()));
+            }
+
             return grid;
         }
         Node Sample() => Div().FlexCol().Gap(10).P(14).Rounded(10).Bg(static t => t.Surface).Border(1).BorderColor(static t => t.Border)
@@ -94,7 +98,7 @@ static class ServicesPage
     static Node Contexts()
     {
         var density = Signal(1.0);
-        Node Row(string label) =>
+        static Node Row(string label) =>
             Div().Px(10).Flex().ItemsCenter().Rounded(6).Bg(static t => t.Background).TextSm()
                 .Bind(() => Density.Value(), static (n, d) => n.StyleRef.Height = 28 * d)
                 .Child(Text(label));
@@ -140,7 +144,10 @@ static class ServicesPage
             var lines = new List<string>();
             void Add<T>(string name) where T : class
             {
-                foreach (var b in app.Window.Keymap.BindingsFor<T>()) lines.Add($"{name,-14} {b}");
+                foreach (var b in app.Window.Keymap.BindingsFor<T>())
+                {
+                    lines.Add($"{name,-14} {b}");
+                }
             }
             Add<NextPage>("NextPage"); Add<PreviousPage>("PreviousPage"); Add<GoToPage>("GoToPage");
             Add<OpenPalette>("OpenPalette"); Add<CycleTheme>("CycleTheme"); Add<OpenDevTools>("OpenDevTools"); Add<ShowToast>("Toast");

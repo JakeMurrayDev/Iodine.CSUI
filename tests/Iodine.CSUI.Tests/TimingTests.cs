@@ -1,5 +1,7 @@
 using System.Runtime.ExceptionServices;
+
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Tests;
@@ -31,8 +33,6 @@ public class TimingTests
         error?.Throw();
     }
 
-    // ---------------------------------------------------------------- dispatcher
-
     [Fact]
     public void Timers_run_in_order_at_their_times_and_a_cancelled_one_never_runs() => Run(d =>
     {
@@ -44,15 +44,15 @@ public class TimingTests
         var every = d.Every(25 * Ms, () => log.Add("e@" + At()));
         var never = d.After(20 * Ms, () => log.Add("never"));
         never.Cancel();
-        Assert.False(never.IsActive);
+        never.IsActive.Should().BeFalse();
         d.AdvanceTime(60 * Ms);
-        Assert.Equal(["a@10", "e@25", "b@30", "e@50"], log);
+        log.Should().Equal(["a@10", "e@25", "b@30", "e@50"]);
         every.Cancel();
-        never.Cancel();   // twice: nothing
+        never.Cancel();
         d.AdvanceTime(100 * Ms);
-        Assert.Equal(4, log.Count);
-        Assert.Equal(0, d.TimerCount);
-        Assert.Equal(long.MaxValue, d.NextDue);
+        log.Count.Should().Be(4);
+        d.TimerCount.Should().Be(0);
+        d.NextDue.Should().Be(long.MaxValue);
     });
 
     [Fact]
@@ -61,12 +61,12 @@ public class TimingTests
         long t0 = d.Now;
         var at = new List<long>();
         d.Every(10 * Ms, () => at.Add((d.Now - t0) / Dispatcher.Ticks(Ms)));
-        d.UseManualTime(t0 + Dispatcher.Ticks(55 * Ms));   // a long stall
+        d.UseManualTime(t0 + Dispatcher.Ticks(55 * Ms));
         d.RunDue();
-        Assert.Equal([55L], at);
-        Assert.Equal(t0 + Dispatcher.Ticks(60 * Ms), d.NextDue);
+        at.Should().Equal([55L]);
+        d.NextDue.Should().Be(t0 + Dispatcher.Ticks(60 * Ms));
         d.AdvanceTime(5 * Ms);
-        Assert.Equal([55L, 60L], at);
+        at.Should().Equal([55L, 60L]);
     });
 
     [Fact]
@@ -77,15 +77,15 @@ public class TimingTests
         again = () => { n++; d.After(TimeSpan.Zero, again); };
         d.After(TimeSpan.Zero, again);
         d.RunDue();
-        Assert.Equal(1, n);
+        n.Should().Be(1);
         d.RunDue();
-        Assert.Equal(2, n);
+        n.Should().Be(2);
         int posts = 0;
         Action repost = null!;
         repost = () => { posts++; d.Post(repost); };
         d.Post(repost);
         d.RunDue();
-        Assert.Equal(1, posts);
+        posts.Should().Be(1);
     });
 
     [Fact]
@@ -93,25 +93,21 @@ public class TimingTests
     {
         int n = 0;
         TimerHandle every = default;
-        every = d.Every(10 * Ms, () => { if (++n == 3) every.Cancel(); });
+        every = d.Every(10 * Ms, () => { if (++n == 3) { every.Cancel(); } });
         d.AdvanceTime(100 * Ms);
-        Assert.Equal(3, n);
-        // A caret's blink timer is cancelled and made again every keystroke: the heap stays small.
+        n.Should().Be(3);
         var timer = default(TimerHandle);
         for (int i = 0; i < 10_000; i++)
         {
             timer.Cancel();
             timer = d.After(TimeSpan.FromSeconds(1), static () => { });
         }
-        Assert.Equal(1, d.TimerCount);
+        d.TimerCount.Should().Be(1);
     });
 
     [Fact]
     public void Cancelled_timers_waiting_behind_a_live_one_do_not_grow_the_heap() => Run(d =>
     {
-        // A hover's close timer, made again every frame with a 500 ms delay: a cancelled one's entry is dropped once
-        // it comes to the top of the heap, but behind a live timer due sooner (an idle check, due in 300 ms) the
-        // entries wait until that one runs. Over the 18 frames before it does, they must not grow the heap.
         var timer = default(TimerHandle);
         void Frame()
         {
@@ -119,19 +115,22 @@ public class TimingTests
             timer = d.After(500 * Ms, static () => { });
             d.AdvanceTime(17 * Ms);
         }
-        for (int i = 0; i < 4; i++) Frame();
+        for (int i = 0; i < 4; i++)
+        {
+            Frame();
+        }
+
         int ran = 0;
         d.After(300 * Ms, () => ran++);
-        // The heap's own size, not the thread's allocations: the runtime may allocate on a thread for itself.
         int most = 0;
         for (int i = 0; i < 40; i++)
         {
             Frame();
             most = Math.Max(most, d.HeapCapacity);
         }
-        Assert.Equal(1, ran);
-        Assert.Equal(4, most);   // two live timers and two cancelled entries at most: rebuilt when full, never grown
-        Assert.Equal(1, d.TimerCount);
+        ran.Should().Be(1);
+        most.Should().Be(4);
+        d.TimerCount.Should().Be(1);
     });
 
     [Fact]
@@ -140,16 +139,20 @@ public class TimingTests
         int woke = 0, ranOn = 0;
         d.WakeHook = () => Interlocked.Increment(ref woke);
         Task.Run(() => d.Post(() => ranOn = Environment.CurrentManagedThreadId)).Wait();
-        Assert.Equal(1, woke);
-        Assert.Equal(0, ranOn);
-        Assert.True(d.HasPosted);
+        woke.Should().Be(1);
+        ranOn.Should().Be(0);
+        d.HasPosted.Should().BeTrue();
         d.RunDue();
-        Assert.Equal(Environment.CurrentManagedThreadId, ranOn);
+        ranOn.Should().Be(Environment.CurrentManagedThreadId);
         var result = Task.Run(() => d.InvokeAsync(() => Environment.CurrentManagedThreadId));
-        while (!d.HasPosted) Thread.Yield();
+        while (!d.HasPosted)
+        {
+            Thread.Yield();
+        }
+
         d.RunDue();
-        Assert.Equal(Environment.CurrentManagedThreadId, result.Result);
-        Assert.Throws<InvalidOperationException>(() => Task.Run(() => d.After(Ms, () => { })).GetAwaiter().GetResult());
+        result.Result.Should().Be(Environment.CurrentManagedThreadId);
+        FluentActions.Invoking(() => Task.Run(() => d.After(Ms, () => { })).GetAwaiter().GetResult()).Should().ThrowExactly<InvalidOperationException>();
     });
 
     [Fact]
@@ -165,10 +168,10 @@ public class TimingTests
         }
         var flow = Flow();
         Task.Run(() => gate.SetResult()).Wait();
-        Assert.Equal(0, after);   // the continuation was posted, not run on the pool thread
+        after.Should().Be(0);
         d.RunDue();
-        Assert.Equal(Environment.CurrentManagedThreadId, after);
-        Assert.True(flow.IsCompletedSuccessfully);
+        after.Should().Be(Environment.CurrentManagedThreadId);
+        flow.IsCompletedSuccessfully.Should().BeTrue();
         SynchronizationContext.SetSynchronizationContext(null);
     });
 
@@ -179,10 +182,10 @@ public class TimingTests
         var b = Signal(0);
         int runs = 0;
         Reactive.Root(o => { Reactive.Effect(() => { _ = a.Value + b.Value; runs++; }); return o; });
-        Assert.Equal(1, runs);
+        runs.Should().Be(1);
         d.After(TimeSpan.Zero, () => { a.Value = 1; b.Value = 2; });
         d.RunDue();
-        Assert.Equal(2, runs);
+        runs.Should().Be(2);
     });
 
     [Fact]
@@ -197,40 +200,35 @@ public class TimingTests
             return o;
         });
         d.AdvanceTime(6 * Ms);
-        Assert.Equal(1, ticks);
+        ticks.Should().Be(1);
         owner.Dispose();
         d.AdvanceTime(50 * Ms);
-        Assert.False(fired);
-        Assert.Equal(1, ticks);
-        Assert.Equal(0, d.TimerCount);
+        fired.Should().BeFalse();
+        ticks.Should().Be(1);
+        d.TimerCount.Should().Be(0);
     });
-
-    // ---------------------------------------------------------------- easing
 
     [Fact]
     public void Easing_curves_match_css()
     {
-        Assert.Equal(0.3f, Easing.Linear.Evaluate(0.3f), 5);
-        Assert.Equal(0.8024f, Easing.Ease.Evaluate(0.5f), 3);       // CSS ease at half time
-        Assert.Equal(0.5f, Easing.EaseInOut.Evaluate(0.5f), 4);     // symmetric
-        Assert.Equal(0f, Easing.Ease.Evaluate(-1));
-        Assert.Equal(1f, Easing.Ease.Evaluate(2));
+        Easing.Linear.Evaluate(0.3f).Should().BeApproximately(0.3f, MathF.Pow(10, -5));
+        Easing.Ease.Evaluate(0.5f).Should().BeApproximately(0.8024f, MathF.Pow(10, -3));
+        Easing.EaseInOut.Evaluate(0.5f).Should().BeApproximately(0.5f, MathF.Pow(10, -4));
+        Easing.Ease.Evaluate(-1).Should().Be(0f);
+        Easing.Ease.Evaluate(2).Should().Be(1f);
         foreach (var e in new[] { Easing.Ease, Easing.EaseIn, Easing.EaseOut, Easing.EaseInOut })
         {
             float last = 0;
             for (int i = 1; i <= 100; i++)
             {
                 float y = e.Evaluate(i / 100f);
-                Assert.True(y >= last - 1e-5f, $"{e} at {i}%");
+                (y >= last - 1e-5f).Should().BeTrue($"{e} at {i}%");
                 last = y;
             }
         }
-        // An overshooting curve goes past 1 and comes back.
         var back = new Easing(0.34f, 1.56f, 0.64f, 1);
-        Assert.True(back.Evaluate(0.6f) > 1);
+        (back.Evaluate(0.6f) > 1).Should().BeTrue();
     }
-
-    // ---------------------------------------------------------------- animation
 
     [Fact]
     public void A_curve_moves_from_where_the_value_is_and_stops_at_its_target() => Run(d =>
@@ -238,26 +236,25 @@ public class TimingTests
         var a = Animated(0f);
         var animator = Animator.Current;
         a.AnimateTo(100, 100 * Ms, Easing.Linear);
-        Assert.True(a.IsAnimating);
+        a.IsAnimating.Should().BeTrue();
         d.AdvanceTime(50 * Ms);
         animator.Tick(d.Now);
-        Assert.Equal(50f, a.Value, 2);
-        a.AnimateTo(0, 100 * Ms, Easing.Linear);     // a new target mid-way: from 50, not from 100
+        a.Value.Should().BeApproximately(50f, MathF.Pow(10, -2));
+        a.AnimateTo(0, 100 * Ms, Easing.Linear);
         d.AdvanceTime(50 * Ms);
         animator.Tick(d.Now);
-        Assert.Equal(25f, a.Value, 2);
+        a.Value.Should().BeApproximately(25f, MathF.Pow(10, -2));
         d.AdvanceTime(60 * Ms);
         animator.Tick(d.Now);
-        Assert.Equal(0f, a.Value);
-        Assert.False(a.IsAnimating);
-        Assert.Equal(0, animator.Count);
-        // Colours pass through premultiplied alpha: a fade in from transparent stays the colour it fades to.
+        a.Value.Should().Be(0f);
+        a.IsAnimating.Should().BeFalse();
+        animator.Count.Should().Be(0);
         var c = Animated(Rgba.Transparent);
         c.AnimateTo(new Rgba(1, 0, 0, 1), 100 * Ms, Easing.Linear);
         d.AdvanceTime(50 * Ms);
         animator.Tick(d.Now);
-        Assert.Equal(new Rgba(1, 0, 0, 0.5f), c.Value);
-        Assert.Throws<NotSupportedException>(() => Animated(DateTime.Now));
+        c.Value.Should().Be(new Rgba(1, 0, 0, 0.5f));
+        FluentActions.Invoking(() => Animated(DateTime.Now)).Should().ThrowExactly<NotSupportedException>();
     });
 
     [Fact]
@@ -279,14 +276,13 @@ public class TimingTests
         }
         var firm = Animated(0f);
         firm.SpringTo(1);
-        Assert.Equal(1f, Settle(firm, out float firmMax, out int firmFrames));
-        Assert.True(firmMax <= 1.01f, $"{firmMax}");
-        Assert.InRange(firmFrames, 20, 120);
+        Settle(firm, out float firmMax, out int firmFrames).Should().Be(1f);
+        (firmMax <= 1.01f).Should().BeTrue($"{firmMax}");
+        firmFrames.Should().BeInRange(20, 120);
         var wobbly = Animated(0f);
         wobbly.SpringTo(1, SpringOptions.Wobbly);
-        Assert.Equal(1f, Settle(wobbly, out float wobblyMax, out _));
-        Assert.True(wobblyMax > 1.1f, $"{wobblyMax}");
-        // A new target keeps the speed it has: heading up, it carries on up for a moment first.
+        Settle(wobbly, out float wobblyMax, out _).Should().Be(1f);
+        (wobblyMax > 1.1f).Should().BeTrue($"{wobblyMax}");
         var s = Animated(0f);
         s.SpringTo(1);
         for (int i = 0; i < 5; i++) { d.AdvanceTime(TimeSpan.FromSeconds(1 / 60.0)); animator.Tick(d.Now); }
@@ -294,7 +290,7 @@ public class TimingTests
         s.SpringTo(0);
         d.AdvanceTime(TimeSpan.FromSeconds(1 / 60.0));
         animator.Tick(d.Now);
-        Assert.True(s.Peek() > at, $"{s.Peek()} after {at}");
+        (s.Peek() > at).Should().BeTrue($"{s.Peek()} after {at}");
     });
 
     [Fact]
@@ -310,11 +306,11 @@ public class TimingTests
             var bg = Tween(() => hot.Value ? red : blue, 100 * Ms, Easing.Linear);
             return Div().SizeFull().Child(box = Div().W(100).H(40).Bg(() => bg.Value));
         });
-        Assert.True(w.Draw());
+        w.Draw().Should().BeTrue();
         int version = w.Scene.Version;
-        Assert.False(w.IsDirty);
+        w.IsDirty.Should().BeFalse();
         hot.Value = true;
-        Assert.True(w.IsDirty);
+        w.IsDirty.Should().BeTrue();
         var seen = new List<Rgba>();
         for (int frame = 0; frame < 8; frame++)
         {
@@ -322,23 +318,36 @@ public class TimingTests
             int requests = host.FramesRequested;
             w.Draw();
             seen.Add(BoxColor(w.Scene));
-            if (frame < 5) Assert.Equal(requests + 1, host.FramesRequested);   // still moving: another frame, please
+            if (frame < 5)
+            {
+                host.FramesRequested.Should().Be(requests + 1);
+            }
         }
-        Assert.Equal(version, w.Scene.Version);    // every frame a restyle: nothing walked or sorted
-        Assert.Equal(red, seen[^1]);
-        Assert.True(seen[0].R > 0 && seen[0].R < 0.25f, $"{seen[0]}");
-        for (int i = 1; i < seen.Count; i++) Assert.True(seen[i].R >= seen[i - 1].R);
-        Assert.False(w.IsDirty);
+        w.Scene.Version.Should().Be(version);
+        seen[^1].Should().Be(red);
+        (seen[0].R > 0 && seen[0].R < 0.25f).Should().BeTrue($"{seen[0]}");
+        for (int i = 1; i < seen.Count; i++)
+        {
+            (seen[i].R >= seen[i - 1].R).Should().BeTrue();
+        }
+
+        w.IsDirty.Should().BeFalse();
         int done = host.FramesRequested;
         w.Draw();
-        Assert.Equal(done, host.FramesRequested);
-        Assert.Equal(0, Animator.Current.Count);
+        host.FramesRequested.Should().Be(done);
+        Animator.Current.Count.Should().Be(0);
         w.Dispose();
 
         static Rgba BoxColor(Scene scene)
         {
             for (int i = 0; i < scene.QuadCount; i++)
-                if (scene.Quad(i).Bounds.Width == 200) return scene.Quad(i).Background;   // 100 px at @2x
+            {
+                if (scene.Quad(i).Bounds.Width == 200)
+                {
+                    return scene.Quad(i).Background;
+                }
+            }
+
             throw new InvalidOperationException("no box");
         }
     });
@@ -361,17 +370,14 @@ public class TimingTests
             d.AdvanceTime(10 * Ms);
             w.Draw();
         }
-        // The first frame drawn after it was made, then each frame with the time since the last.
-        Assert.Equal([0, 10, 10, 10], elapsed.Select(e => Math.Round(e, 3)));
+        elapsed.Select(e => Math.Round(e, 3)).Should().Equal([0, 10, 10, 10]);
         show.Value = false;
         d.AdvanceTime(10 * Ms);
         w.Draw();
-        Assert.Equal(4, elapsed.Count);
-        Assert.Equal(0, Animator.Current.Count);
+        elapsed.Count.Should().Be(4);
+        Animator.Current.Count.Should().Be(0);
         w.Dispose();
     });
-
-    // ---------------------------------------------------------------- resources
 
     [Fact]
     public void A_resource_loads_follows_its_source_and_drops_overtaken_loads() => Run(d =>
@@ -391,61 +397,60 @@ public class TimingTests
             });
             return o;
         });
-        Assert.Equal(ResourceState.Pending, r.State);
-        Assert.True(r.Loading);
-        Assert.Null(r.Value);
-        // Finished on another thread: applied on this one, at the next pass.
+        r.State.Should().Be(ResourceState.Pending);
+        r.Loading.Should().BeTrue();
+        r.Value.Should().BeNull();
         Task.Run(() => pending[1].SetResult("one")).Wait();
-        Assert.Null(r.Value);
+        r.Value.Should().BeNull();
         d.RunDue();
-        Assert.Equal("one", r.Value);
-        Assert.Equal(ResourceState.Ready, r.State);
+        r.Value.Should().Be("one");
+        r.State.Should().Be(ResourceState.Ready);
 
         id.Value = 2;
-        Assert.Equal(ResourceState.Refreshing, r.State);
-        Assert.Equal("one", r.Value);   // kept while loading again
+        r.State.Should().Be(ResourceState.Refreshing);
+        r.Value.Should().Be("one");
         id.Value = 3;
-        Assert.True(tokens[2].IsCancellationRequested);
-        pending[2].SetResult("two");    // overtaken: never lands
+        tokens[2].IsCancellationRequested.Should().BeTrue();
+        pending[2].SetResult("two");
         d.RunDue();
-        Assert.Equal("one", r.Value);
+        r.Value.Should().Be("one");
         pending[3].SetResult("three");
         d.RunDue();
-        Assert.Equal("three", r.Value);
+        r.Value.Should().Be("three");
 
         id.Value = 4;
         pending[4].SetException(new InvalidOperationException("nope"));
         d.RunDue();
-        Assert.Equal(ResourceState.Errored, r.State);
-        Assert.Equal("nope", r.Error!.Message);
-        Assert.Equal("three", r.Latest);   // kept, but Value throws the error for a boundary to show
-        Assert.Equal("nope", Assert.Throws<InvalidOperationException>(() => r.Value).Message);
+        r.State.Should().Be(ResourceState.Errored);
+        r.Error!.Message.Should().Be("nope");
+        r.Latest.Should().Be("three");
+        FluentActions.Invoking(() => r.Value).Should().ThrowExactly<InvalidOperationException>().Which.Message.Should().Be("nope");
 
         r.Refetch();
-        Assert.True(r.Loading);
-        Assert.Null(r.Error);
+        r.Loading.Should().BeTrue();
+        r.Error.Should().BeNull();
         r.Mutate("by hand");
-        Assert.Equal(ResourceState.Ready, r.State);
-        Assert.Equal("by hand", r.Value);
+        r.State.Should().Be(ResourceState.Ready);
+        r.Value.Should().Be("by hand");
 
         id.Value = null;
-        Assert.Equal(ResourceState.Unresolved, r.State);
+        r.State.Should().Be(ResourceState.Unresolved);
         id.Value = 5;
         owner.Dispose();
-        Assert.True(tokens[5].IsCancellationRequested);
+        tokens[5].IsCancellationRequested.Should().BeTrue();
         pending[5].SetResult("late");
         d.RunDue();
-        Assert.Equal("by hand", r.Value);
+        r.Value.Should().Be("by hand");
     });
 
     [Fact]
     public void A_resource_that_finishes_at_once_is_ready_at_once() => Run(d =>
     {
         var r = Reactive.Root(o => Resource(ct => Task.FromResult(42)));
-        Assert.Equal(ResourceState.Ready, r.State);
-        Assert.Equal(42, r.Value);
+        r.State.Should().Be(ResourceState.Ready);
+        r.Value.Should().Be(42);
         var failing = Reactive.Root<Resource<int>>(o => Resource<int>(ct => throw new FormatException("bad")));
-        Assert.Equal(ResourceState.Errored, failing.State);
-        Assert.IsType<FormatException>(failing.Error);
+        failing.State.Should().Be(ResourceState.Errored);
+        failing.Error.Should().BeOfType<FormatException>();
     });
 }

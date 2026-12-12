@@ -1,82 +1,184 @@
 namespace Iodine.CSUI;
 
-/// <summary>Which of the two themes an app shows: the one the OS is in, or one chosen.</summary>
-public enum ThemeMode : byte { System, Light, Dark }
+/// <summary>Specifies which of the two themes an app shows: the one the OS is in, or one chosen.</summary>
+public enum ThemeMode : byte
+{
+    /// <summary>Specifies the theme the OS is in.</summary>
+    System,
+
+    /// <summary>Specifies the light theme, whatever the OS is in.</summary>
+    Light,
+
+    /// <summary>Specifies the dark theme, whatever the OS is in.</summary>
+    Dark,
+}
 
 /// <summary>
-/// Design tokens: the colours and radii an app's UI is built from, named for what they are for rather than what
-/// they look like, so one tree reads well in light and dark. <see cref="Light"/> and <see cref="Dark"/> are the
-/// built-in pair; derive others with <c>with</c>: <c>Theme.Dark with { Accent = Rgba.Hex(0x8E4EC6) }</c>.
-/// Bind to them with <c>.Bg(t => t.Surface)</c>, in a state style too (<c>.Hover(s => s.Bg(t => t.SurfaceRaised))</c>),
-/// or read <see cref="Themes.Current"/> inside a binding.
+/// Represents design tokens: the colours and radii an app's UI is built from, named for what they are for rather than
+/// what they look like, so that one tree reads well in light and dark.
 /// </summary>
+/// <remarks>
+/// <see cref="Light"/> and <see cref="Dark"/> are the built-in pair; derive others with <c>with</c>:
+/// <c>Theme.Dark with { Accent = Rgba.Hex(0x8E4EC6) }</c>. Bind to them with <c>.Bg(t => t.Surface)</c>, in a state
+/// style too (<c>.Hover(s => s.Bg(t => t.SurfaceRaised))</c>), or read <see cref="Themes.Current"/> inside a binding.
+/// </remarks>
 public sealed record Theme
 {
+    /// <summary>Initializes a new instance of the <see cref="Theme"/> record.</summary>
+    /// <remarks>
+    /// Only <see cref="Name"/> is required; colour tokens left unset are transparent. <see cref="Light"/> and
+    /// <see cref="Dark"/> are the built-in pair, and <c>with</c> derives others from them.
+    /// </remarks>
+    public Theme()
+    {
+    }
+
+    /// <summary>Gets or initializes the theme's name.</summary>
+    /// <value>The name, such as <c>"Light"</c>.</value>
     public required string Name { get; init; }
+
+    /// <summary>Gets or initializes a value indicating whether the theme is a dark one.</summary>
+    /// <value><see langword="true"/> if the theme puts light text on dark surfaces; otherwise,
+    /// <see langword="false"/>.</value>
     public bool IsDark { get; init; }
 
-    /// <summary>The window behind everything.</summary>
+    /// <summary>Gets or initializes the colour of the window behind everything.</summary>
+    /// <value>The background colour.</value>
     public Rgba Background { get; init; }
-    /// <summary>Panels and cards on the background.</summary>
+
+    /// <summary>Gets or initializes the colour of panels and cards on the background.</summary>
+    /// <value>The surface colour.</value>
     public Rgba Surface { get; init; }
-    /// <summary>What sits above a surface: menus, popovers, a hovered row.</summary>
+
+    /// <summary>Gets or initializes the colour of what sits above a surface: menus, popovers, a hovered row.</summary>
+    /// <value>The raised surface colour.</value>
     public Rgba SurfaceRaised { get; init; }
-    /// <summary>A scrim behind a dialog.</summary>
+
+    /// <summary>Gets or initializes the colour of a scrim behind a dialog.</summary>
+    /// <value>The overlay colour, translucent.</value>
     public Rgba Overlay { get; init; }
 
+    /// <summary>Gets or initializes the colour of text.</summary>
+    /// <value>The text colour.</value>
     public Rgba Text { get; init; }
+
+    /// <summary>Gets or initializes the colour of secondary text: hints, captions, disabled labels.</summary>
+    /// <value>The muted text colour.</value>
     public Rgba TextMuted { get; init; }
-    /// <summary>Text on an accent background.</summary>
+
+    /// <summary>Gets or initializes the colour of text on an accent background.</summary>
+    /// <value>The text colour on the accent.</value>
     public Rgba TextOnAccent { get; init; }
 
+    /// <summary>Gets or initializes the colour of borders and dividers.</summary>
+    /// <value>The border colour.</value>
     public Rgba Border { get; init; }
+
+    /// <summary>Gets or initializes the colour of borders that must stand out more, such as a field's.</summary>
+    /// <value>The strong border colour.</value>
     public Rgba BorderStrong { get; init; }
 
+    /// <summary>Gets or initializes the accent colour: primary buttons, checked controls, links.</summary>
+    /// <value>The accent colour.</value>
     public Rgba Accent { get; init; }
+
+    /// <summary>Gets or initializes the accent colour under the pointer.</summary>
+    /// <value>The hovered accent colour.</value>
     public Rgba AccentHover { get; init; }
+
+    /// <summary>Gets or initializes the accent colour while pressed.</summary>
+    /// <value>The pressed accent colour.</value>
     public Rgba AccentPressed { get; init; }
-    /// <summary>Focus rings.</summary>
+
+    /// <summary>Gets or initializes the colour of focus rings.</summary>
+    /// <value>The focus colour.</value>
     public Rgba Focus { get; init; }
-    /// <summary>Selected text and selected rows.</summary>
+
+    /// <summary>Gets or initializes the colour of selected text and selected rows.</summary>
+    /// <value>The selection colour, translucent.</value>
     public Rgba Selection { get; init; }
 
+    /// <summary>Gets or initializes the colour of destructive actions and errors.</summary>
+    /// <value>The danger colour.</value>
     public Rgba Danger { get; init; }
+
+    /// <summary>Gets or initializes the colour of warnings.</summary>
+    /// <value>The warning colour.</value>
     public Rgba Warning { get; init; }
+
+    /// <summary>Gets or initializes the colour of success.</summary>
+    /// <value>The success colour.</value>
     public Rgba Success { get; init; }
 
+    /// <summary>Gets or initializes the small corner radius.</summary>
+    /// <value>The radius, in logical pixels; 4 by default.</value>
     public float RadiusSm { get; init; } = 4;
+
+    /// <summary>Gets or initializes the medium corner radius.</summary>
+    /// <value>The radius, in logical pixels; 6 by default.</value>
     public float RadiusMd { get; init; } = 6;
+
+    /// <summary>Gets or initializes the large corner radius.</summary>
+    /// <value>The radius, in logical pixels; 10 by default.</value>
     public float RadiusLg { get; init; } = 10;
 
+    /// <summary>Gets the built-in light theme.</summary>
+    /// <value>The light theme.</value>
     public static Theme Light { get; } = new()
     {
         Name = "Light",
-        Background = Rgba.Hex(0xFFFFFF), Surface = Rgba.Hex(0xF6F7F9), SurfaceRaised = Rgba.Hex(0xFFFFFF), Overlay = Rgba.Hex(0x000000, 0.35f),
-        Text = Rgba.Hex(0x1A1C20), TextMuted = Rgba.Hex(0x646B76), TextOnAccent = Rgba.Hex(0xFFFFFF),
-        Border = Rgba.Hex(0xE3E5E8), BorderStrong = Rgba.Hex(0xCDD1D6),
-        Accent = Rgba.Hex(0x3B6FF5), AccentHover = Rgba.Hex(0x2F61E3), AccentPressed = Rgba.Hex(0x2752C4),
-        Focus = Rgba.Hex(0x3B6FF5), Selection = Rgba.Hex(0x3B6FF5, 0.22f),
-        Danger = Rgba.Hex(0xDC3E42), Warning = Rgba.Hex(0xE5930B), Success = Rgba.Hex(0x2B9A66),
+        Background = Rgba.Hex(0xFFFFFF),
+        Surface = Rgba.Hex(0xF6F7F9),
+        SurfaceRaised = Rgba.Hex(0xFFFFFF),
+        Overlay = Rgba.Hex(0x000000, 0.35f),
+        Text = Rgba.Hex(0x1A1C20),
+        TextMuted = Rgba.Hex(0x646B76),
+        TextOnAccent = Rgba.Hex(0xFFFFFF),
+        Border = Rgba.Hex(0xE3E5E8),
+        BorderStrong = Rgba.Hex(0xCDD1D6),
+        Accent = Rgba.Hex(0x3B6FF5),
+        AccentHover = Rgba.Hex(0x2F61E3),
+        AccentPressed = Rgba.Hex(0x2752C4),
+        Focus = Rgba.Hex(0x3B6FF5),
+        Selection = Rgba.Hex(0x3B6FF5, 0.22f),
+        Danger = Rgba.Hex(0xDC3E42),
+        Warning = Rgba.Hex(0xE5930B),
+        Success = Rgba.Hex(0x2B9A66),
     };
 
+    /// <summary>Gets the built-in dark theme.</summary>
+    /// <value>The dark theme.</value>
     public static Theme Dark { get; } = new()
     {
         Name = "Dark",
         IsDark = true,
-        Background = Rgba.Hex(0x111214), Surface = Rgba.Hex(0x18191C), SurfaceRaised = Rgba.Hex(0x222327), Overlay = Rgba.Hex(0x000000, 0.55f),
-        Text = Rgba.Hex(0xECEDEF), TextMuted = Rgba.Hex(0x9BA1A9), TextOnAccent = Rgba.Hex(0xFFFFFF),
-        Border = Rgba.Hex(0x2C2E33), BorderStrong = Rgba.Hex(0x3B3E44),
-        Accent = Rgba.Hex(0x4C8DFF), AccentHover = Rgba.Hex(0x6A9FFF), AccentPressed = Rgba.Hex(0x3A78E8),
-        Focus = Rgba.Hex(0x4C8DFF), Selection = Rgba.Hex(0x4C8DFF, 0.3f),
-        Danger = Rgba.Hex(0xE5484D), Warning = Rgba.Hex(0xFFB224), Success = Rgba.Hex(0x3DD68C),
+        Background = Rgba.Hex(0x111214),
+        Surface = Rgba.Hex(0x18191C),
+        SurfaceRaised = Rgba.Hex(0x222327),
+        Overlay = Rgba.Hex(0x000000, 0.55f),
+        Text = Rgba.Hex(0xECEDEF),
+        TextMuted = Rgba.Hex(0x9BA1A9),
+        TextOnAccent = Rgba.Hex(0xFFFFFF),
+        Border = Rgba.Hex(0x2C2E33),
+        BorderStrong = Rgba.Hex(0x3B3E44),
+        Accent = Rgba.Hex(0x4C8DFF),
+        AccentHover = Rgba.Hex(0x6A9FFF),
+        AccentPressed = Rgba.Hex(0x3A78E8),
+        Focus = Rgba.Hex(0x4C8DFF),
+        Selection = Rgba.Hex(0x4C8DFF, 0.3f),
+        Danger = Rgba.Hex(0xE5484D),
+        Warning = Rgba.Hex(0xFFB224),
+        Success = Rgba.Hex(0x3DD68C),
     };
 }
 
 /// <summary>
-/// The app's theme on this thread: a light and a dark one, and whether to follow the OS between them. Reading
-/// <see cref="Current"/> in a binding subscribes it, so a switch, chosen or from the OS, rebinds what reads tokens
-/// and nothing else.
+/// Provides the app's theme on this thread: a light and a dark one, and whether to follow the OS between them.
 /// </summary>
+/// <remarks>
+/// Reading <see cref="Current"/> in a binding subscribes it, so a switch, chosen or from the OS, rebinds what reads
+/// tokens and nothing else.
+/// </remarks>
 public static class Themes
 {
     sealed class State
@@ -86,6 +188,7 @@ public static class Themes
         public readonly Signal<Theme> Light = new(Theme.Light);
         public readonly Signal<Theme> Dark = new(Theme.Dark);
         public bool Following;
+
         /// <summary>While state styles are worked out: the scope they write to, which knows its node's theme.</summary>
         public StyleScope? Styling;
         Memo<Theme>? _app;
@@ -103,53 +206,65 @@ public static class Themes
     [ThreadStatic] static State? t_state;
     static State S => t_state ??= new State();
 
-    /// <summary>Follow the OS, or show one theme. Changing it restyles every window on this thread.</summary>
+    /// <summary>Gets or sets whether the app follows the OS or shows one theme.</summary>
+    /// <value>The mode; <see cref="ThemeMode.System"/> by default.</value>
+    /// <remarks>Changing it restyles every window on this thread.</remarks>
     public static ThemeMode Mode
     {
         get => S.Mode.Value;
         set { S.Mode.Value = value; Changed(); }
     }
 
-    /// <summary>The OS's mode, as last heard. Windows on a platform keep it current; tests and tools may set it.</summary>
+    /// <summary>Gets or sets the OS's mode, as last heard.</summary>
+    /// <value>The OS's mode. Windows on a platform keep it current; tests and tools may set it.</value>
     public static SystemTheme System
     {
         get => S.System.Value;
         set { S.System.Value = value; Changed(); }
     }
 
-    /// <summary>The theme for light mode.</summary>
+    /// <summary>Gets or sets the theme for light mode.</summary>
+    /// <value>The light theme; <see cref="Theme.Light"/> by default.</value>
     public static Theme LightTheme
     {
         get => S.Light.Value;
         set { S.Light.Value = value; Changed(); }
     }
 
-    /// <summary>The theme for dark mode.</summary>
+    /// <summary>Gets or sets the theme for dark mode.</summary>
+    /// <value>The dark theme; <see cref="Theme.Dark"/> by default.</value>
     public static Theme DarkTheme
     {
         get => S.Dark.Value;
         set { S.Dark.Value = value; Changed(); }
     }
 
-    /// <summary>Whether the app shows its dark theme (tracked).</summary>
+    /// <summary>Gets a value indicating whether the app shows its dark theme.</summary>
+    /// <value><see langword="true"/> if the app's theme is dark; otherwise, <see langword="false"/>.</value>
+    /// <remarks>Reading it in a computation subscribes the computation.</remarks>
     public static bool IsDark => App.IsDark;
 
-    /// <summary>The app's theme now (tracked), ignoring any provided for part of the tree.</summary>
+    /// <summary>Gets the app's theme now, ignoring any theme provided for part of the tree.</summary>
+    /// <value>The app's theme.</value>
+    /// <remarks>Reading it in a computation subscribes the computation.</remarks>
     public static Theme App => S.App.Value;
 
     /// <summary>The app's theme now, without subscribing.</summary>
     internal static Theme AppNow => S.App.Peek();
 
-    /// <summary>
-    /// The theme for the running code (tracked): one provided above it, else <see cref="App"/>. Inside a state
-    /// style, the theme of the node being styled.
-    /// </summary>
+    /// <summary>Gets the theme for the running code: one provided above it, else <see cref="App"/>.</summary>
+    /// <value>The theme. Inside a state style, the theme of the node being styled.</value>
+    /// <remarks>Reading it in a computation subscribes the computation.</remarks>
     public static Theme Current
     {
         get
         {
             var s = S;
-            if (s.Styling is { } scope) return scope.Theme;
+            if (s.Styling is { } scope)
+            {
+                return scope.Theme;
+            }
+
             return Provided.Value is { } provided ? provided.Value : s.App.Value;
         }
     }
@@ -164,13 +279,19 @@ public static class Themes
     }
 
     /// <summary>
-    /// Keep <see cref="System"/> in step with the OS: read it now, and again whenever the OS switches. A window on
-    /// a platform does this when mounted; it starts the platform, so a headless host never calls it.
+    /// Keeps <see cref="System"/> in step with the OS: reads it now, and again whenever the OS switches.
     /// </summary>
+    /// <remarks>
+    /// A window on a platform does this when mounted. It starts the platform, so a headless host never calls it.
+    /// </remarks>
     public static void FollowSystem()
     {
         var s = S;
-        if (s.Following) return;
+        if (s.Following)
+        {
+            return;
+        }
+
         s.Following = true;
         System = Platform.Theme;
         Platform.ThemeChanged += () => System = Platform.Theme;
@@ -183,21 +304,29 @@ public static class Themes
 public static partial class UI
 {
     /// <summary>
-    /// Build <paramref name="content"/> with its own theme: <c>ProvideTheme(() => Theme.Dark, () => Sidebar())</c>
-    /// gives a dark sidebar in a light app. Bindings, state styles and text fields inside follow it.
-    /// <paramref name="theme"/> may follow signals: when what it gives changes, they follow that too.
+    /// Builds <paramref name="content"/> with its own theme: <c>ProvideTheme(() => Theme.Dark, () => Sidebar())</c>
+    /// gives a dark sidebar in a light app.
     /// </summary>
+    /// <param name="theme">Gives the theme. It may read signals: when what it gives changes, the content
+    /// follows.</param>
+    /// <param name="content">Builds the content.</param>
+    /// <returns>The content's node.</returns>
+    /// <remarks>Bindings, state styles and text fields inside follow the provided theme.</remarks>
     public static Node ProvideTheme(Func<Theme> theme, Func<Node> content)
     {
-        // One memo for the subtree: a binding inside depends on it alone, not on whatever theme() reads.
         var provided = Reactive.Memo<Theme>(theme, ReferenceEqualityComparer.Instance);
-        // State styles are not bindings: when the theme changes, work them out again, as an app theme switch does.
         bool first = true;
         Reactive.Effect(() =>
         {
             _ = provided.Value;
-            if (first) first = false;
-            else UiStore.Current.RequeueStates();
+            if (first)
+            {
+                first = false;
+            }
+            else
+            {
+                UiStore.Current.RequeueStates();
+            }
         });
         return Provide(Themes.Provided, (Memo<Theme>?)provided, content);
     }
@@ -205,21 +334,42 @@ public static partial class UI
 
 public static partial class NodeExtensions
 {
-    /// <summary>A background from the theme: <c>.Bg(t => t.Surface)</c>, rebound when the theme changes.</summary>
+    /// <summary>Binds the node's background to a theme token: <c>.Bg(t => t.Surface)</c>.</summary>
+    /// <typeparam name="T">The type of the styled node.</typeparam>
+    /// <param name="node">The node to style.</param>
+    /// <param name="token">Picks the colour from the theme.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// The token is read from the theme provided to the node, else the app's, and bound again when that theme changes.
+    /// </remarks>
     public static T Bg<T>(this T node, Func<Theme, Rgba> token) where T : IStyledNode
     {
         node.Node.Bind(() => token(Themes.Current), static (n, c) => n.SetBackground(c));
         return node;
     }
 
-    /// <summary>A text colour from the theme: <c>.TextColor(t => t.TextMuted)</c>.</summary>
+    /// <summary>Binds the node's text colour to a theme token: <c>.TextColor(t => t.TextMuted)</c>.</summary>
+    /// <typeparam name="T">The type of the styled node.</typeparam>
+    /// <param name="node">The node to style.</param>
+    /// <param name="token">Picks the colour from the theme.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// The token is read from the theme provided to the node, else the app's, and bound again when that theme changes.
+    /// </remarks>
     public static T TextColor<T>(this T node, Func<Theme, Rgba> token) where T : IStyledNode
     {
         node.Node.Bind(() => token(Themes.Current), static (n, c) => n.SetTextColor(c));
         return node;
     }
 
-    /// <summary>A border colour from the theme: <c>.BorderColor(t => t.Border)</c>.</summary>
+    /// <summary>Binds the node's border colour to a theme token: <c>.BorderColor(t => t.Border)</c>.</summary>
+    /// <typeparam name="T">The type of the styled node.</typeparam>
+    /// <param name="node">The node to style.</param>
+    /// <param name="token">Picks the colour from the theme.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// The token is read from the theme provided to the node, else the app's, and bound again when that theme changes.
+    /// </remarks>
     public static T BorderColor<T>(this T node, Func<Theme, Rgba> token) where T : IStyledNode
     {
         node.Node.Bind(() => token(Themes.Current), static (n, c) => n.SetBorderColor(c));
@@ -227,33 +377,57 @@ public static partial class NodeExtensions
     }
 
     /// <summary>
-    /// In a state style, a background from the theme of the node being styled: <c>.Hover(s => s.Bg(t => t.SurfaceRaised))</c>.
-    /// A theme switch, the app's or a provided one, works it out again.
+    /// Sets, in a state style, a background from the theme of the node being styled:
+    /// <c>.Hover(s => s.Bg(t => t.SurfaceRaised))</c>.
     /// </summary>
+    /// <param name="scope">The state style being written.</param>
+    /// <param name="token">Picks the colour from the theme.</param>
+    /// <returns>The scope.</returns>
+    /// <remarks>A theme switch, the app's or a provided one, works it out again.</remarks>
     public static StyleScope Bg(this StyleScope scope, Func<Theme, Rgba> token)
     {
         scope.Value.Background = token(scope.Theme);
         return scope;
     }
 
-    /// <summary>In a state style, a text colour from the node's theme: <c>.Disabled(off, s => s.TextColor(t => t.TextMuted))</c>.</summary>
+    /// <summary>
+    /// Sets, in a state style, a text colour from the node's theme:
+    /// <c>.Disabled(off, s => s.TextColor(t => t.TextMuted))</c>.
+    /// </summary>
+    /// <param name="scope">The state style being written.</param>
+    /// <param name="token">Picks the colour from the theme.</param>
+    /// <returns>The scope.</returns>
+    /// <remarks>A theme switch, the app's or a provided one, works it out again.</remarks>
     public static StyleScope TextColor(this StyleScope scope, Func<Theme, Rgba> token)
     {
         scope.Value.TextColor = token(scope.Theme);
         return scope;
     }
 
-    /// <summary>In a state style, a border colour from the node's theme: <c>.FocusVisible(s => s.BorderColor(t => t.Focus))</c>.</summary>
+    /// <summary>
+    /// Sets, in a state style, a border colour from the node's theme:
+    /// <c>.FocusVisible(s => s.BorderColor(t => t.Focus))</c>.
+    /// </summary>
+    /// <param name="scope">The state style being written.</param>
+    /// <param name="token">Picks the colour from the theme.</param>
+    /// <returns>The scope.</returns>
+    /// <remarks>A theme switch, the app's or a provided one, works it out again.</remarks>
     public static StyleScope BorderColor(this StyleScope scope, Func<Theme, Rgba> token)
     {
         scope.Value.BorderColor = token(scope.Theme);
         return scope;
     }
 
-    /// <summary>
-    /// In a state style, an outline in a colour from the node's theme: <c>.FocusVisible(s => s.Outline(3, 1, t => t.Focus))</c>
-    /// draws a focus ring of the node's own in place of the default one.
-    /// </summary>
+    /// <summary>Sets, in a state style, an outline in a colour from the node's theme.</summary>
+    /// <param name="scope">The state style being written.</param>
+    /// <param name="width">The outline's width, in logical pixels.</param>
+    /// <param name="offset">How far outside the node's box the outline is drawn, in logical pixels.</param>
+    /// <param name="token">Picks the colour from the theme.</param>
+    /// <returns>The scope.</returns>
+    /// <remarks>
+    /// <c>.FocusVisible(s => s.Outline(3, 1, t => t.Focus))</c> draws a focus ring of the node's own in place of the
+    /// default one. A theme switch, the app's or a provided one, works it out again.
+    /// </remarks>
     public static StyleScope Outline(this StyleScope scope, float width, float offset, Func<Theme, Rgba> token)
     {
         scope.Value.Outline = new Outline(width, offset, token(scope.Theme));

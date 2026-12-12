@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Docs.TextInput;
@@ -92,7 +93,7 @@ static class Fields
             .FilterEdits((text, start, end, insert, source) =>
                 insert.IndexOfAnyExcept("0123456789abcdefABCDEF") < 0   // hex digits only
                 && text.Length - (end - start) + insert.Length <= 6)    // at most six
-            .OnTextChange(chars => { if (chars.Length == 6) Submit(); });
+            .OnTextChange(chars => { if (chars.Length == 6) { Submit(); } });
         #endregion
     }
 
@@ -129,7 +130,9 @@ static class Fields
 
         #region rich-text-save
         foreach (var run in doc.Formatting.Runs)      // stretches whose format differs from the area's own
+        {
             save(run.Start, run.Length, run.Format);
+        }
         #endregion
         return Div().Gap(8).Children(toolbar, doc);
     }
@@ -151,7 +154,11 @@ static class Keyboard
     {
         bool AddOnEnter(KeyDownEvent key)
         {
-            if (key.Key != Key.Enter) return false;   // not ours: let it go further up
+            if (key.Key != Key.Enter)
+            {
+                return false;   // not ours: let it go further up
+            }
+
             add();
             return true;                              // handled: it stops here
         }
@@ -257,7 +264,10 @@ static class Actions
 
         var watch = window.Keymap.Watch("keymap.json", errors =>
         {
-            foreach (var e in errors) Console.WriteLine(e);   // "4:21: unknown action \"file::Sav\" …"
+            foreach (var e in errors)
+            {
+                Console.WriteLine(e);   // "4:21: unknown action \"file::Sav\" …"
+            }
         });
         #endregion
         watch.Dispose();
@@ -266,10 +276,15 @@ static class Actions
     static void FromCode(SignalWindow window)
     {
         #region dispatch
-        if (window.CanDispatch<Save>()) window.DispatchAction(new Save());   // from a menu or a button
+        if (window.CanDispatch<Save>())
+        {
+            window.DispatchAction(new Save());   // from a menu or a button
+        }
 
         foreach (var binding in window.Keymap.BindingsFor<Save>())
+        {
             Console.WriteLine(binding);   // "⌘S", or "Ctrl+S" elsewhere
+        }
         #endregion
     }
 }

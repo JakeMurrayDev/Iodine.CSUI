@@ -2,35 +2,36 @@ using System.Text;
 
 namespace Iodine.CSUI;
 
-/// <summary>What the OS does itself for an item of the app's menus: the standard items each platform has.</summary>
+/// <summary>Specifies what the OS does itself for an item of the app's menus: the standard items each platform has.</summary>
 public enum MenuRole : byte
 {
+    /// <summary>Specifies no standard item: the app's own.</summary>
     None,
-    /// <summary>macOS: the standard About panel, with the app's name, icon and version.</summary>
+    /// <summary>Specifies the standard About panel, with the app's name, icon and version (macOS).</summary>
     About,
-    /// <summary>macOS: Hide the app (⌘H).</summary>
+    /// <summary>Specifies Hide, which hides the app (⌘H; macOS).</summary>
     Hide,
-    /// <summary>macOS: Hide Others (⌥⌘H).</summary>
+    /// <summary>Specifies Hide Others (⌥⌘H; macOS).</summary>
     HideOthers,
-    /// <summary>macOS: Show All.</summary>
+    /// <summary>Specifies Show All (macOS).</summary>
     ShowAll,
-    /// <summary>macOS: the Services submenu, filled by the system.</summary>
+    /// <summary>Specifies the Services submenu, filled by the system (macOS).</summary>
     Services,
-    /// <summary>Quit the app (⌘Q on macOS, Alt+F4 shown elsewhere): the platform loop gets a quit request.</summary>
+    /// <summary>Specifies Quit, which sends the platform loop a quit request (⌘Q on macOS, Alt+F4 shown elsewhere).</summary>
     Quit,
-    /// <summary>Minimize the window (⌘M on macOS).</summary>
+    /// <summary>Specifies Minimize, which minimizes the window (⌘M on macOS).</summary>
     Minimize,
-    /// <summary>Zoom the window (macOS), or maximize and restore it.</summary>
+    /// <summary>Specifies Zoom, which zooms the window (macOS), or maximizes and restores it.</summary>
     Zoom,
-    /// <summary>Enter or leave full screen (⌃⌘F on macOS).</summary>
+    /// <summary>Specifies Full Screen, which enters or leaves full screen (⌃⌘F on macOS).</summary>
     FullScreen,
-    /// <summary>macOS: bring all the app's windows to the front.</summary>
+    /// <summary>Specifies Bring All to Front, which brings all the app's windows to the front (macOS).</summary>
     BringAllToFront,
 }
 
 /// <summary>
-/// One entry of a <see cref="NativeMenu"/>: an item that dispatches an action, one that presses keys, a submenu, a
-/// separator, or an item the OS provides (<see cref="MenuRole"/>).
+/// Represents one entry of a <see cref="NativeMenu"/>: an item that dispatches an action, one that presses keys, a
+/// submenu, a separator, or an item the OS provides (<see cref="MenuRole"/>).
 /// </summary>
 /// <remarks>
 /// An action item's shortcut is the window's key binding for the same action, so the menu always shows what the
@@ -59,40 +60,63 @@ public sealed class NativeMenuItem
         Kind = kind; Text = text; ActionValue = action; ActionType = actionType; Presses = presses; Submenu = submenu; Role = role; RunAction = run;
     }
 
-    /// <summary>An item that dispatches <paramref name="action"/> from the focused node, as its key binding would.</summary>
+    /// <summary>Makes an item that dispatches <paramref name="action"/> from the focused node, as its key binding would.</summary>
+    /// <typeparam name="T">The type of the action.</typeparam>
+    /// <param name="label">The item's label.</param>
+    /// <param name="action">The action to dispatch.</param>
+    /// <returns>The item.</returns>
     public static NativeMenuItem For<T>(string label, T action) where T : class => new(ItemKind.Action, label, action, TypeKey<T>.Id);
 
-    /// <summary>
-    /// An item that presses <paramref name="keys"/> in the window (<c>"secondary-c"</c>), for what the framework does by
-    /// key rather than by action, such as a text field's Copy and Paste.
-    /// </summary>
+    /// <summary>Makes an item that presses <paramref name="keys"/> in the window.</summary>
+    /// <remarks>It is for what the framework does by key rather than by action, such as a text field's Copy and Paste.</remarks>
+    /// <param name="label">The item's label.</param>
+    /// <param name="keys">The keys to press, as a keymap writes them: <c>"secondary-c"</c>.</param>
+    /// <returns>The item.</returns>
     public static NativeMenuItem Press(string label, string keys) => new(ItemKind.Press, label, presses: Keymap.ParseKeys(keys));
 
-    /// <summary>An item that runs <paramref name="run"/>: for what belongs to no window, such as a tray's Show and Quit.</summary>
+    /// <summary>Makes an item that runs <paramref name="run"/>, for what belongs to no window, such as a tray's Show and Quit.</summary>
+    /// <param name="label">The item's label.</param>
+    /// <param name="run">The function to run.</param>
+    /// <returns>The item.</returns>
     public static NativeMenuItem Run(string label, Action run) => new(ItemKind.Run, label, run: run);
 
-    /// <summary>A submenu.</summary>
+    /// <summary>Makes an item that opens a submenu.</summary>
+    /// <param name="submenu">The submenu, whose title labels the item.</param>
+    /// <returns>The item.</returns>
     public static NativeMenuItem Of(NativeMenu submenu) => new(ItemKind.Submenu, submenu.Title, submenu: submenu);
 
-    /// <summary>A line between groups of items.</summary>
+    /// <summary>Makes a line between groups of items.</summary>
+    /// <returns>The separator.</returns>
     public static NativeMenuItem Separator() => new(ItemKind.Separator, "");
 
-    /// <summary>An item the OS provides; on a platform without it, the item is left out.</summary>
+    /// <summary>Makes an item the OS provides; on a platform without it, the item is left out.</summary>
+    /// <param name="role">The standard item.</param>
+    /// <param name="label">The item's label, or <see langword="null"/> for the platform's usual one.</param>
+    /// <returns>The item.</returns>
     public static NativeMenuItem Standard(MenuRole role, string? label = null) => new(ItemKind.Role, label ?? DefaultLabel(role), role: role);
 
-    /// <summary>Enabled while <paramref name="when"/> is true, instead of while the action finds a handler.</summary>
+    /// <summary>Makes the item enabled while <paramref name="when"/> returns <see langword="true"/>, instead of while the action finds a handler.</summary>
+    /// <param name="when">The function read as the menu opens.</param>
+    /// <returns>This item, for chaining.</returns>
     public NativeMenuItem Enabled(Func<bool> when) { EnabledWhen = when; return this; }
 
-    /// <summary>Shown with a check mark while <paramref name="when"/> is true.</summary>
+    /// <summary>Shows the item with a check mark while <paramref name="when"/> returns <see langword="true"/>.</summary>
+    /// <param name="when">The function read as the menu opens.</param>
+    /// <returns>This item, for chaining.</returns>
     public NativeMenuItem Checked(Func<bool> when) { CheckedWhen = when; return this; }
 
-    /// <summary>A label read as the menu opens.</summary>
+    /// <summary>Gives the item a label read as the menu opens.</summary>
+    /// <param name="label">The function that returns the label.</param>
+    /// <returns>This item, for chaining.</returns>
     public NativeMenuItem Label(Func<string> label) { LabelOf = label; return this; }
 
-    /// <summary>
-    /// Show <paramref name="keys"/> instead of the key binding found for the action. On macOS the menu takes these keys
-    /// itself; on Windows they are shown only, so bind them in the window's keymap as well for them to act everywhere.
-    /// </summary>
+    /// <summary>Shows <paramref name="keys"/> instead of the key binding found for the action.</summary>
+    /// <remarks>
+    /// On macOS the menu takes these keys itself; on Windows they are shown only, so bind them in the window's keymap
+    /// as well for them to act everywhere.
+    /// </remarks>
+    /// <param name="keys">The keys, as a keymap writes them: <c>"secondary-s"</c>.</param>
+    /// <returns>This item, for chaining.</returns>
     public NativeMenuItem Shortcut(string keys) { ShortcutKeys = Keymap.ParseKeys(keys); return this; }
 
     static string DefaultLabel(MenuRole role) => role switch
@@ -121,7 +145,11 @@ public sealed class NativeMenuItem
     /// </summary>
     internal Keystroke[]? ShortcutIn(Keymap keymap)
     {
-        if (ShortcutKeys != null) return ShortcutKeys;
+        if (ShortcutKeys != null)
+        {
+            return ShortcutKeys;
+        }
+
         switch (Kind)
         {
             case ItemKind.Press: return Presses;
@@ -132,8 +160,16 @@ public sealed class NativeMenuItem
                 for (int i = list.Count - 1; i >= 0; i--)
                 {
                     var b = list[i];
-                    if (b.ActionType != ActionType || !Equals(b.Action, ActionValue)) continue;
-                    if (b.Context == null) return b.Keys;   // the newest one valid everywhere
+                    if (b.ActionType != ActionType || !Equals(b.Action, ActionValue))
+                    {
+                        continue;
+                    }
+
+                    if (b.Context == null)
+                    {
+                        return b.Keys;
+                    }
+
                     best ??= b;
                 }
                 return best?.Keys;
@@ -172,14 +208,26 @@ public sealed class NativeMenuItem
         switch (Kind)
         {
             case ItemKind.Action:
-                if (window == null || EnabledWhen != null && !EnabledWhen()) return false;
+                if (window == null || EnabledWhen != null && !EnabledWhen())
+                {
+                    return false;
+                }
+
                 return window.DispatchAction(ActionType, ActionValue!);
             case ItemKind.Run:
-                if (EnabledWhen != null && !EnabledWhen()) return false;
+                if (EnabledWhen != null && !EnabledWhen())
+                {
+                    return false;
+                }
+
                 RunAction!();
                 return true;
             case ItemKind.Press:
-                if (window == null) return false;
+                if (window == null)
+                {
+                    return false;
+                }
+
                 bool taken = false;
                 foreach (var k in Presses!)
                 {
@@ -201,38 +249,61 @@ public sealed class NativeMenuItem
     /// <summary>The label with its shortcut after a tab, as Windows menus show it: <c>Save\tCtrl+S</c>.</summary>
     internal string LabelWithShortcut(string label, Keymap keymap)
     {
-        if (ShortcutIn(keymap) is not { Length: > 0 } keys) return label;
+        if (ShortcutIn(keymap) is not { Length: > 0 } keys)
+        {
+            return label;
+        }
+
         var sb = new StringBuilder(label).Append('\t');
         for (int i = 0; i < keys.Length; i++)
         {
-            if (i > 0) sb.Append(' ');
+            if (i > 0)
+            {
+                sb.Append(' ');
+            }
+
             sb.Append(keys[i].ToString());
         }
         return sb.ToString();
     }
 }
 
-/// <summary>A titled list of <see cref="NativeMenuItem"/>s: a menu of the menu bar, a submenu, or the tray's menu.</summary>
+/// <summary>Represents a titled list of <see cref="NativeMenuItem"/>s: a menu of the menu bar, a submenu, or the tray's menu.</summary>
+/// <param name="title">The menu's title.</param>
+/// <param name="items">The menu's items, in order.</param>
 public sealed class NativeMenu(string title, params NativeMenuItem[] items)
 {
+    /// <summary>Gets the menu's title.</summary>
+    /// <value>The title shown in the menu bar, or on the item that opens it as a submenu.</value>
     public string Title { get; } = title;
+
+    /// <summary>Gets the menu's items.</summary>
+    /// <value>The items, in order.</value>
     public IReadOnlyList<NativeMenuItem> Items { get; } = items;
 }
 
 /// <summary>
-/// The menus across the top of the screen (macOS) or of the window (Windows), set with
-/// <see cref="SignalWindow.MenuBar"/>. Each item acts on the window whose bar it is; on macOS the bar shown is the
-/// one of the active window that has one.
+/// Represents the menus across the top of the screen (macOS) or of the window (Windows), set with
+/// <see cref="SignalWindow.MenuBar"/>.
 /// </summary>
+/// <remarks>
+/// Each item acts on the window whose bar it is; on macOS the bar shown is the one of the active window that has one.
+/// </remarks>
+/// <param name="menus">The menus, from left to right.</param>
 public sealed class NativeMenuBar(params NativeMenu[] menus)
 {
+    /// <summary>Gets the bar's menus.</summary>
+    /// <value>The menus, from left to right.</value>
     public IReadOnlyList<NativeMenu> Menus { get; } = menus;
 
     /// <summary>
-    /// The application menu: About, the app's own items, then (on macOS) Services, Hide, Hide Others and Show All,
-    /// and Quit. macOS shows it under the app's name whatever its title; elsewhere it is titled
-    /// <paramref name="appName"/>.
+    /// Makes the application menu: About, the app's own items, then (on macOS) Services, Hide, Hide Others and Show
+    /// All, and Quit.
     /// </summary>
+    /// <remarks>macOS shows it under the app's name whatever its title; elsewhere it is titled <paramref name="appName"/>.</remarks>
+    /// <param name="appName">The app's name, for the menu's title and its About, Hide and Quit items.</param>
+    /// <param name="items">The app's own items, placed after About.</param>
+    /// <returns>The menu.</returns>
     public static NativeMenu App(string appName, params NativeMenuItem[] items)
     {
         var all = new List<NativeMenuItem> { NativeMenuItem.Standard(MenuRole.About, "About " + appName) };
@@ -248,7 +319,9 @@ public sealed class NativeMenuBar(params NativeMenu[] menus)
         return new NativeMenu(appName, [.. all]);
     }
 
-    /// <summary>Undo, Redo, Cut, Copy, Paste and Select All, pressing the keys the text fields take.</summary>
+    /// <summary>Makes an Edit menu: Undo, Redo, Cut, Copy, Paste and Select All, pressing the keys the text fields take.</summary>
+    /// <param name="title">The menu's title.</param>
+    /// <returns>The menu.</returns>
     public static NativeMenu Edit(string title = "Edit") => new(title,
         NativeMenuItem.Press("Undo", "secondary-z"),
         NativeMenuItem.Press("Redo", OperatingSystem.IsMacOS() ? "secondary-shift-z" : "secondary-y"),
@@ -258,7 +331,9 @@ public sealed class NativeMenuBar(params NativeMenu[] menus)
         NativeMenuItem.Press("Paste", "secondary-v"),
         NativeMenuItem.Press("Select All", "secondary-a"));
 
-    /// <summary>Minimize, Zoom and Full Screen, and on macOS the list of the app's windows.</summary>
+    /// <summary>Makes a Window menu: Minimize, Zoom and Full Screen, and on macOS the list of the app's windows.</summary>
+    /// <param name="title">The menu's title.</param>
+    /// <returns>The menu.</returns>
     public static NativeMenu Window(string title = "Window") => new(title,
         NativeMenuItem.Standard(MenuRole.Minimize),
         NativeMenuItem.Standard(MenuRole.Zoom),
@@ -270,7 +345,11 @@ public sealed class NativeMenuBar(params NativeMenu[] menus)
     internal List<NativeMenuItem> Flatten()
     {
         var all = new List<NativeMenuItem>();
-        foreach (var m in Menus) Add(m);
+        foreach (var m in Menus)
+        {
+            Add(m);
+        }
+
         return all;
 
         void Add(NativeMenu m)
@@ -278,7 +357,10 @@ public sealed class NativeMenuBar(params NativeMenu[] menus)
             foreach (var item in m.Items)
             {
                 all.Add(item);
-                if (item.Submenu != null) Add(item.Submenu);
+                if (item.Submenu != null)
+                {
+                    Add(item.Submenu);
+                }
             }
         }
     }

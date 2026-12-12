@@ -1,7 +1,8 @@
 using System.Numerics;
+
+using Iodine.CSUI;
 using Iodine.CSUI.Apps.Signals;
 using Iodine.CSUI.Rendering;
-using Iodine.CSUI;
 
 namespace Iodine.CSUI.Bench;
 
@@ -20,7 +21,6 @@ static class DrawingBench
         <stop offset="1" stop-color="currentColor"/></radialGradient></defs>
         <path fill="url(#g)" d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg>
         """;
-    // The star cut to a circle and faded by a mask, with a label.
     const string MaskedStar = """
         <svg viewBox="0 0 24 24"><defs><clipPath id="c"><circle cx="12" cy="12" r="9"/></clipPath>
         <linearGradient id="f" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>
@@ -37,7 +37,6 @@ static class DrawingBench
         var red = Rgba.Hex(0xE5484D);
         var blue = Rgba.Hex(0x4C8DFF);
 
-        // ---- paths and SVG
         var svg = SvgDocument.Parse(Star);
         var star = svg.Shapes[0].Path;
         var scene = new Scene();
@@ -45,10 +44,12 @@ static class DrawingBench
         int miss = 0;
         var raster = Micro.Time(() =>
         {
-            // A new size each time: nothing cached. (The atlas fills and empties as it goes, as it would.)
             float k = 2 + (miss++ % 4000) * 0.0005f;
             text.Paths.Paint(scene, star, Matrix3x2.CreateScale(k), red, Bounds.Infinite);
-            if (scene.SpriteCount >= 64) scene.Begin(new Size(2560, 1600));   // keep the order grid realistic: sprites on one spot all overlap
+            if (scene.SpriteCount >= 64)
+            {
+                scene.Begin(new Size(2560, 1600));
+            }
         }, 4000, warmup: 100);
         Add("rasterize a 48 px star path (cache miss)", raster);
         var strokeMiss = 0;
@@ -57,21 +58,30 @@ static class DrawingBench
         {
             float k = 2 + (strokeMiss++ % 4000) * 0.0005f;
             text.Paths.Paint(scene, circle, Matrix3x2.CreateScale(k), red, Bounds.Infinite, stroke: new StrokeStyle(2, LineCap.Round, LineJoin.Round));
-            if (scene.SpriteCount >= 64) scene.Begin(new Size(2560, 1600));   // keep the order grid realistic: sprites on one spot all overlap
+            if (scene.SpriteCount >= 64)
+            {
+                scene.Begin(new Size(2560, 1600));
+            }
         }, 4000, warmup: 100);
         Add("stroke a 48 px circle, 4 px wide (cache miss)", stroke);
         scene.Begin(new Size(2560, 1600));
         var hit = Micro.Time(() =>
         {
             text.Paths.Paint(scene, star, Matrix3x2.CreateScale(2) * Matrix3x2.CreateTranslation(100, 100), red, Bounds.Infinite);
-            if (scene.SpriteCount >= 64) scene.Begin(new Size(2560, 1600));   // keep the order grid realistic: sprites on one spot all overlap
+            if (scene.SpriteCount >= 64)
+            {
+                scene.Begin(new Size(2560, 1600));
+            }
         }, 200_000);
         Add("draw a cached path (lookup and one sprite)", hit);
         var rebuilt = Micro.Time(() =>
         {
             text.Paths.Paint(scene, VectorPath.Parse("M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"),
                 Matrix3x2.CreateScale(2), red, Bounds.Infinite);
-            if (scene.SpriteCount >= 64) scene.Begin(new Size(2560, 1600));   // keep the order grid realistic: sprites on one spot all overlap
+            if (scene.SpriteCount >= 64)
+            {
+                scene.Begin(new Size(2560, 1600));
+            }
         }, 50_000);
         Add("parse the same path again and draw it (equal by content: cached)", rebuilt, "the path is new each time");
         Add("parse a one-path SVG icon", Micro.Time(() => SvgDocument.Parse(Star), 20_000));
@@ -82,7 +92,10 @@ static class DrawingBench
         {
             float k = 48 + (gm++ % 4000) * 0.01f;
             gradientIcon.Paint(scene, text.Paths, new Bounds(0, 0, k, k), 1, red, Bounds.Infinite);
-            if (scene.SpriteCount >= 64) scene.Begin(new Size(2560, 1600));
+            if (scene.SpriteCount >= 64)
+            {
+                scene.Begin(new Size(2560, 1600));
+            }
         }, 4000, warmup: 100));
         var maskedIcon = SvgDocument.Parse(MaskedStar);
         maskedIcon.LayOutText(text);
@@ -95,30 +108,35 @@ static class DrawingBench
             {
                 float k = 48 + (mm++ % 4000) * 0.01f;
                 (masked ? maskedIcon : starOnly).Paint(scene, text.Paths, new Bounds(0, 0, k, k), 1, red, Bounds.Infinite);
-                if (scene.SpriteCount >= 64) scene.Begin(new Size(2560, 1600));
+                if (scene.SpriteCount >= 64)
+                {
+                    scene.Begin(new Size(2560, 1600));
+                }
             }, 4000, warmup: 100), masked ? "with its label: three shapes" : "");
         }
         Add("parse an SVG icon with a label and lay out its text", Micro.Time(() => SvgDocument.Parse(MaskedStar).LayOutText(text), 4000, warmup: 100));
 
-        // ---- images
         var image = ImageData.FromRgba(64, 64, new byte[64 * 64 * 4], premultiplied: true);
         text.Images.Place(image);
         Add("place an image already in a page", Micro.Time(() => text.Images.Place(image), 500_000));
         var png = File.ReadAllBytes(WritePng(Path.Combine(o.OutDir, "bench-256.png"), 256));
         Add("decode a 256 px PNG", Micro.Time(() => ImageData.Decode(png), 400, warmup: 20));
-        // The same file saying its primaries are Display P3's (cHRM, after IHDR): converted to sRGB as decoded.
         static byte[] Chunk(string type, ReadOnlySpan<byte> data)
         {
             var c = new byte[12 + data.Length];
             System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(c, data.Length);
             System.Text.Encoding.ASCII.GetBytes(type).CopyTo(c, 4);
             data.CopyTo(c.AsSpan(8));
-            return c;   // stb_image and the profile reader skip the CRC
+            return c;
         }
         static byte[] U32s(params uint[] v)
         {
             var b = new byte[v.Length * 4];
-            for (int i = 0; i < v.Length; i++) System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(b.AsSpan(i * 4), v[i]);
+            for (int i = 0; i < v.Length; i++)
+            {
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(b.AsSpan(i * 4), v[i]);
+            }
+
             return b;
         }
         var p3Chunks = Chunk("cHRM", U32s(31270, 32900, 68000, 32000, 26500, 69000, 15000, 6000));
@@ -130,7 +148,6 @@ static class DrawingBench
         Add("convert 1 MP from Display P3 to sRGB, a pixel at a time", Micro.Time(() => p3.ToSrgbScalar(megapixel), 40, warmup: 5));
         Add("convert 1 MP from Display P3 to sRGB, four pixels at a time", Micro.Time(() => p3.ToSrgbVector(megapixel), 40, warmup: 5));
 
-        // ---- frames through a window, CPU only
         d.UseManualTime();
         long frame = Dispatcher.Ticks(TimeSpan.FromSeconds(1 / 60.0));
         var host = new Micro.CpuHost(text);
@@ -160,7 +177,11 @@ static class DrawingBench
         Add($"frame: all {Cards} cards fade together", Micro.Time(() =>
         {
             float v = 0.3f + (step++ % 7) * 0.1f;
-            foreach (var s in opacity) s.Value = v;
+            foreach (var s in opacity)
+            {
+                s.Value = v;
+            }
+
             fade.Draw();
         }, 4000));
         Add($"frame: the same window painted from scratch (a fade without layers)", Micro.Time(() =>
@@ -175,8 +196,11 @@ static class DrawingBench
         {
             var root = UI.Div().SizeFull().Flex().P(20).Gap(20);
             for (int i = 0; i < 20; i++)
+            {
                 root.Child(UI.Div().W(60).H(60).Bg(blue).Rounded(8).Transform(() => Transform.Rotate(angle.Value))
                     .Child(UI.Text("Turn")));
+            }
+
             return root;
         });
         spin.Draw();
@@ -187,7 +211,6 @@ static class DrawingBench
         }, 4000));
         spin.Dispose();
 
-        // One card of about 100 nodes turning: moved in place, against the same card painted afresh each frame.
         var cardAngle = new Signal<float>(0);
         Node cardRoot = default;
         var turning = SignalWindow.Mount(host, () =>
@@ -195,8 +218,11 @@ static class DrawingBench
             var card = UI.Div().W(320).P(12).Gap(4).Bg(blue).Rounded(12).OverflowHidden()
                 .Transform(() => Transform.Rotate(cardAngle.Value));
             for (int i = 0; i < 24; i++)
+            {
                 card.Child(UI.Div().Flex().Gap(6).Children(
                     UI.Div().W(16).H(16).Rounded(8).Bg(red), UI.Text("Row " + i), UI.Div().FlexGrow(), UI.Text("12:0" + i % 10)));
+            }
+
             return cardRoot = UI.Div().SizeFull().P(40).Child(card);
         });
         turning.Draw();
@@ -220,7 +246,11 @@ static class DrawingBench
             var icons = SignalWindow.Mount(host, () =>
             {
                 root = UI.Div().SizeFull().Flex().FlexWrap().P(10).Gap(6);
-                for (int i = 0; i < 100; i++) root.Child(UI.Svg(gradientIcon).W(24).H(24).TextColor(i % 2 == 0 ? red : blue));
+                for (int i = 0; i < 100; i++)
+                {
+                    root.Child(UI.Svg(gradientIcon).W(24).H(24).TextColor(i % 2 == 0 ? red : blue));
+                }
+
                 return root;
             });
             icons.Draw();
@@ -236,7 +266,11 @@ static class DrawingBench
             var icons = SignalWindow.Mount(host, () =>
             {
                 root = UI.Div().SizeFull().Flex().FlexWrap().P(10).Gap(6);
-                for (int i = 0; i < 100; i++) root.Child(UI.Svg(maskedIcon).W(24).H(24).TextColor(i % 2 == 0 ? red : blue));
+                for (int i = 0; i < 100; i++)
+                {
+                    root.Child(UI.Svg(maskedIcon).W(24).H(24).TextColor(i % 2 == 0 ? red : blue));
+                }
+
                 return root;
             });
             icons.Draw();
@@ -257,7 +291,11 @@ static class DrawingBench
                 for (int i = 0; i < Cards; i++)
                 {
                     var card = UI.Div().W(48).H(48).OverflowHidden().Bg(red).Child(UI.Div().W(60).H(60).Bg(blue));
-                    if (rounded) card.Rounded(12);
+                    if (rounded)
+                    {
+                        card.Rounded(12);
+                    }
+
                     root.Child(card);
                 }
                 return root;
@@ -275,7 +313,11 @@ static class DrawingBench
         var scroller = SignalWindow.Mount(host, () =>
         {
             list = UI.Div().W(400).H(600).OverflowYScroll();
-            for (int i = 0; i < 200; i++) list.Child(UI.Div().H(30).FlexNone().Bg(i % 2 == 0 ? red : blue).Child(UI.Text("row")));
+            for (int i = 0; i < 200; i++)
+            {
+                list.Child(UI.Div().H(30).FlexNone().Bg(i % 2 == 0 ? red : blue).Child(UI.Text("row")));
+            }
+
             return UI.Div().SizeFull().Child(list);
         });
         scroller.Draw();
@@ -296,11 +338,14 @@ static class DrawingBench
         scroller.Dispose();
         d.UseRealTime();
 
-        // ---- with the GPU: images and SVG icons
         using (var gpuHost = new HeadlessHost(gpu, text, o.Viewport, o.Scale))
         {
             var avatars = new ImageData[10];
-            for (int i = 0; i < avatars.Length; i++) avatars[i] = Swatch(64, i);
+            for (int i = 0; i < avatars.Length; i++)
+            {
+                avatars[i] = Swatch(64, i);
+            }
+
             var icon = SvgDocument.Parse(Star);
             foreach (var what in (ReadOnlySpan<string>)["avatars", "icons", "gradients"])
             {
@@ -309,42 +354,55 @@ static class DrawingBench
                 {
                     root = UI.Div().SizeFull().Flex().P(10).Gap(6);
                     for (int i = 0; i < 100; i++)
+                    {
                         root.Child(what == "avatars"
                             ? UI.Image(avatars[i % avatars.Length], ImageFit.Cover).W(40).H(40).RoundedFull()
                             : UI.Svg(what == "icons" ? icon : gradientIcon).W(24).H(24).TextColor(i % 2 == 0 ? red : blue));
+                    }
+
                     return root;
                 });
                 w.Draw();
                 var stats = w.LastStats;
                 var t = Micro.Time(() => { root.InvalidatePaint(); w.Draw(); }, 400, warmup: 40);
                 Add(what switch
-                    {
-                        "avatars" => "GPU frame: 100 round avatars (10 images), repainted",
-                        "icons" => "GPU frame: 100 SVG icons, repainted",
-                        _ => "GPU frame: 100 SVG icons with a radial gradient, repainted",
-                    }, t, $"{w.LastStats.DrawCalls} draw calls, GPU {w.LastStats.GpuWaitMs:0.00} ms");
+                {
+                    "avatars" => "GPU frame: 100 round avatars (10 images), repainted",
+                    "icons" => "GPU frame: 100 SVG icons, repainted",
+                    _ => "GPU frame: 100 SVG icons with a radial gradient, repainted",
+                }, t, $"{w.LastStats.DrawCalls} draw calls, GPU {w.LastStats.GpuWaitMs:0.00} ms");
                 w.Dispose();
             }
 
-            // Animated GIFs stepping a frame: every frame a texture layer (one bind group switched), or one layer
-            // uploaded afresh with each frame. Time moves one frame's delay per op, so every GIF changes frame.
             var gifBytes = Gif(128, 128, 12, 4);
             Add("decode a 128 px animated GIF (12 frames)", Micro.Time(() => ImageData.Decode(gifBytes), 100, warmup: 10));
             var small = new ImageData[5];
-            for (int i = 0; i < small.Length; i++) small[i] = ImageData.Decode(Gif(128, 128, 12, 4, seed: i));
+            for (int i = 0; i < small.Length; i++)
+            {
+                small[i] = ImageData.Decode(Gif(128, 128, 12, 4, seed: i));
+            }
+
             var large = ImageData.Decode(Gif(480, 270, 30, 4));
             foreach (var (label, images, count, side) in (ReadOnlySpan<(string, ImageData[], int, int)>)[("20 GIFs of 128 px", small, 20, 128), ("a 480×270 GIF", [large], 1, 0)])
             {
                 foreach (bool kept in (ReadOnlySpan<bool>)[true, false])
                 {
                     var gifText = TextSystem.CreateDefault();
-                    if (!kept) gifText.Images.ResidentAnimationBytes = 0;
+                    if (!kept)
+                    {
+                        gifText.Images.ResidentAnimationBytes = 0;
+                    }
+
                     using var gifHost = new HeadlessHost(gpu, gifText, o.Viewport, o.Scale);
                     d.UseManualTime(d.Now);
                     var w = SignalWindow.Mount(gifHost, () =>
                     {
                         var root = UI.Div().SizeFull().Flex().FlexWrap().P(10).Gap(6);
-                        for (int i = 0; i < count; i++) root.Child(side > 0 ? UI.Image(images[i % images.Length]).W(side / 2).H(side / 2) : UI.Image(images[0]).W(480));
+                        for (int i = 0; i < count; i++)
+                        {
+                            root.Child(side > 0 ? UI.Image(images[i % images.Length]).W(side / 2).H(side / 2) : UI.Image(images[0]).W(480));
+                        }
+
                         return root;
                     });
                     w.Draw();
@@ -357,8 +415,6 @@ static class DrawingBench
                 }
             }
 
-            // A page of small text at 1x, repainted: grey antialiasing (one pass) against subpixel (three passes,
-            // one a colour channel). Each has its own text system, since the atlas differs.
             foreach (var order in (ReadOnlySpan<SubpixelOrder>)[SubpixelOrder.None, SubpixelOrder.Rgb])
             {
                 var pageText = new TextSystem(subpixel: order);
@@ -368,7 +424,10 @@ static class DrawingBench
                 {
                     root = UI.Div().SizeFull().Bg(Rgba.White).P(12).Gap(2).TextColor(Rgba.Black).TextSize(13);
                     for (int i = 0; i < 44; i++)
+                    {
                         root.Child(UI.Text($"{i:00} The quick brown fox jumps over the lazy dog, and the dog sleeps on through it all; 0123456789 {i}"));
+                    }
+
                     return root;
                 });
                 w.Draw();
@@ -378,7 +437,6 @@ static class DrawingBench
                 w.Dispose();
             }
 
-            // The gallery, rendered for a look.
             using var gallery = new SignalsGalleryApp(gpuHost);
             gallery.Draw();
             Directory.CreateDirectory(o.OutDir);
@@ -392,7 +450,11 @@ static class DrawingBench
         md.AppendLine();
         md.AppendLine("| operation | median µs | allocated per op | note |");
         md.AppendLine("|---|---:|---:|---|");
-        foreach (var r in rows) md.AppendLine($"| {r.Name} | {r.Us:0.000} | {r.Bytes} B | {r.Note} |");
+        foreach (var r in rows)
+        {
+            md.AppendLine($"| {r.Name} | {r.Us:0.000} | {r.Bytes} B | {r.Note} |");
+        }
+
         Console.WriteLine();
         Console.Write(md);
         Directory.CreateDirectory(o.OutDir);
@@ -426,13 +488,24 @@ static class DrawingBench
                 for (bits += 9; bits >= 8; bits -= 8) { data.Add((byte)acc); acc >>= 8; }
             }
             for (int y = 0; y < h; y++)
+            {
                 for (int x = 0; x < w; x++)
                 {
-                    if (n++ % 200 == 0) Code(256);
+                    if (n++ % 200 == 0)
+                    {
+                        Code(256);
+                    }
+
                     Code(((x + y) / 8 + f * 7 + seed * 40) & 0xFF);
                 }
+            }
+
             Code(257);
-            if (bits > 0) data.Add((byte)acc);
+            if (bits > 0)
+            {
+                data.Add((byte)acc);
+            }
+
             for (int i = 0; i < data.Count; i += 255)
             {
                 int len = Math.Min(255, data.Count - i);

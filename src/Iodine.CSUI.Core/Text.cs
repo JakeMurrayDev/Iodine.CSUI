@@ -1,22 +1,52 @@
 using Iodine.CSUI.Typography;
+
 using StbImageSharp;
 
 namespace Iodine.CSUI;
 
-/// <summary>Size and baseline of a shaped line, in logical px. <see cref="Ascent"/> is the baseline's distance from the line's top.</summary>
+/// <summary>The size and baseline of a shaped line, in logical pixels.</summary>
+/// <param name="FontSize">The font size the line was shaped at.</param>
+/// <param name="Width">The line's width.</param>
+/// <param name="Ascent">The baseline's distance from the line's top.</param>
+/// <param name="LineHeight">The line's height.</param>
 public readonly record struct LineMetrics(float FontSize, float Width, float Ascent, float LineHeight);
 
-/// <summary>A single line of shaped text, kept as an object (the GPUI baseline's line cache holds these).</summary>
+/// <summary>A single line of shaped text, kept as an object.</summary>
+/// <remarks>
+/// <see cref="TextSystem.Shape(string, float)"/> returns these, cached for a frame, as the GPUI port's line cache
+/// needs. Text nodes keep their glyphs in arenas instead, with no object per line.
+/// </remarks>
 public sealed class ShapedLine
 {
+    /// <summary>Represents the text that was shaped.</summary>
     public required string Text;
+
+    /// <summary>Represents the font size the line was shaped at, in logical pixels.</summary>
     public required float FontSize;
+
+    /// <summary>Represents the line's width, in logical pixels.</summary>
     public required float Width;
+
+    /// <summary>Represents the baseline's distance from the line's top, in logical pixels.</summary>
     public required float Ascent;
+
+    /// <summary>Represents the line's height, in logical pixels.</summary>
     public required float LineHeight;
+
+    /// <summary>Represents the line's shaped glyphs, in the order of the text.</summary>
     public required ShapedGlyph[] Glyphs;
+
+    /// <summary>Represents what shaping found about the text as a paragraph: its width, primary font and direction.</summary>
     public required ShapedParagraph Paragraph;
 
+    /// <summary>Initializes a new instance of the <see cref="ShapedLine"/> class.</summary>
+    /// <remarks>Every field is required, so set them all in an object initializer.</remarks>
+    public ShapedLine()
+    {
+    }
+
+    /// <summary>Gets the line's size and baseline.</summary>
+    /// <value>The line's <see cref="FontSize"/>, <see cref="Width"/>, <see cref="Ascent"/> and <see cref="LineHeight"/>.</value>
     public LineMetrics Metrics => new(FontSize, Width, Ascent, LineHeight);
 }
 
@@ -33,84 +63,118 @@ internal readonly record struct LineBox(float Top, float Height, float Baseline)
 internal readonly record struct RunPaint(float Size, Rgba Color, bool Underline, bool Strikethrough,
     float UnderlineOffset, float UnderlineThickness, float StrikeOffset, float StrikeThickness);
 
-/// <summary>How a paragraph's lines are painted: its metrics, direction, alignment and box.</summary>
+/// <summary>Describes how a paragraph's lines are painted: its metrics, direction, alignment and box.</summary>
+/// <param name="FontSize">The font size, in logical pixels.</param>
+/// <param name="LineHeight">The height of each line, in logical pixels.</param>
+/// <param name="Ascent">The baseline's distance from a line's top, in logical pixels.</param>
+/// <param name="ParagraphWidth">The width of the whole paragraph shaped on one line, which is where its last glyph's advance ends, in logical pixels.</param>
+/// <param name="BaseLevel">The paragraph's bidi embedding level: even for left to right, odd for right to left.</param>
+/// <param name="PrimaryFont">The font slot of the paragraph's primary font, which draws the ellipsis.</param>
+/// <param name="Align">How lines sit in the box, when <see cref="BoxWidth"/> is greater than 0.</param>
+/// <param name="BoxWidth">The width of the box lines are aligned in, in logical pixels, or 0 to start each line at the origin.</param>
+/// <param name="Ellipsis">A value indicating whether the last line ends in "…" when the text was cut short or doesn't fit the box.</param>
+/// <param name="Truncated">A value indicating whether the text was cut short at a line limit, so that more follows the last line.</param>
 public readonly record struct ParagraphPaint(
     float FontSize, float LineHeight, float Ascent, float ParagraphWidth, byte BaseLevel, byte PrimaryFont,
     TextAlign Align = TextAlign.Start, float BoxWidth = 0, bool Ellipsis = false, bool Truncated = false);
 
 /// <summary>
-/// Text for a UI thread: the fonts, the shaper, a glyph rasterizer and two atlases (coverage for ordinary
-/// glyphs, colour for emoji). Glyphs are drawn at device pixels with 4 horizontal subpixel positions.
-/// Shaped lines asked for by string are cached for a frame; entries untouched for a whole frame are dropped
-/// at <see cref="EndFrame"/>.
+/// Holds the text machinery of a UI thread: the fonts, the shaper, a glyph rasterizer and two atlases.
 /// </summary>
+/// <remarks>
+/// One atlas holds coverage for ordinary glyphs and paths, the other color for emoji. Glyphs are drawn at device
+/// pixels with 4 horizontal subpixel positions. Shaped lines asked for by string are cached for a frame; entries
+/// untouched for a whole frame are dropped at <see cref="EndFrame"/>.
+/// </remarks>
 public sealed unsafe class TextSystem : IDisposable
 {
+    /// <summary>Gets the fonts the system shapes and draws with.</summary>
+    /// <value>The font collection, whose slots glyphs name.</value>
     public FontCollection Fonts { get; }
+
+    /// <summary>Gets the shaper that turns text into glyphs.</summary>
+    /// <value>The shaper, which works in <see cref="Fonts"/>.</value>
     public TextShaper Shaper { get; }
+
+    /// <summary>Gets the atlas of coverage tiles for glyphs and paths.</summary>
+    /// <value>The coverage atlas: one byte a texel, or four with subpixel text.</value>
+    /// <remarks>
+    /// With subpixel text each texel holds three coverages, red, green and blue, and their mean in the fourth byte.
+    /// Paths and other grayscale coverage put the same value in all three.
+    /// </remarks>
     public GlyphAtlas Atlas { get; }
-    /// <summary>
-    /// How glyph edges are antialiased: in grey, or per colour subpixel in this order. With subpixel text the
-    /// coverage atlas holds RGBA texels, and a renderer draws glyphs in three passes, one a colour channel (a
-    /// turned or skewed glyph, or one drawn into a transparent target, falls back to grey).
-    /// </summary>
+
+    /// <summary>Gets how glyph edges are antialiased: in grayscale, or per color subpixel in this order.</summary>
+    /// <value>The subpixel order, or <see cref="SubpixelOrder.None"/> for grayscale.</value>
+    /// <remarks>
+    /// With subpixel text the coverage atlas holds RGBA texels, and a renderer draws glyphs in three passes, one a
+    /// color channel. A turned or skewed glyph, or one drawn into a transparent target, falls back to grayscale.
+    /// </remarks>
     public SubpixelOrder Subpixel { get; }
+
+    /// <summary>Gets the atlas of color glyph tiles, such as emoji.</summary>
+    /// <value>The color atlas: four bytes a texel, premultiplied.</value>
     public GlyphAtlas ColorAtlas { get; }
-    /// <summary>The GPU pages images are drawn from, shared by the windows that share this text system.</summary>
+
+    /// <summary>Gets the GPU pages images are drawn from.</summary>
+    /// <value>The image pages, shared by the windows that share this text system.</value>
     public ImagePages Images { get; } = new();
-    /// <summary>Vector paths rasterized into <see cref="Atlas"/> for drawing.</summary>
+
+    /// <summary>Gets the cache of vector paths rasterized into <see cref="Atlas"/> for drawing.</summary>
+    /// <value>The path cache.</value>
     public PathCache Paths { get; }
     readonly GlyphRasterizer _raster = new();
     readonly Dictionary<GlyphKey, AtlasTile> _tiles = new();
     readonly Dictionary<GlyphKey, AtlasTile> _colorTiles = new();
-    readonly Dictionary<(GlyphKey, uint), AtlasTile> _textColorTiles = new();   // glyphs painted partly in the text colour, by that colour
+    readonly Dictionary<(GlyphKey, uint), AtlasTile> _textColorTiles = new();
     ColorPainter? _painter;
-    // The last tile looked up in each of 1,024 slots, in front of the dictionary: a key there costs one hash and one compare.
     readonly GlyphKey[] _recentKeys = new GlyphKey[1024];
     readonly AtlasTile[] _recentTiles = new AtlasTile[1024];
     readonly bool[] _recentSet = new bool[1024];
     readonly Dictionary<(byte Font, float Size), (ushort Glyph, float Advance)> _ellipsis = new();
     LinePiece[] _pieces = new LinePiece[16];
-    SpritePrim[] _run = new SpritePrim[64];   // a line's glyph sprites, added to the scene together
+    SpritePrim[] _run = new SpritePrim[64];
     int _runCount;
     byte[] _coverage = new byte[4096];
 
+    /// <summary>Represents the default line height as a multiple of the font size.</summary>
     public const float LineHeightFactor = 1.3f;
+
+    /// <summary>Represents the number of horizontal subpixel positions a glyph is rasterized at.</summary>
     public const int SubpixelVariants = 4;
 
     Dictionary<(string, float), ShapedLine> _current = new();
     Dictionary<(string, float), ShapedLine> _previous = new();
 
-    /// <summary>
-    /// A text system whose glyph atlas is <paramref name="atlasSize"/> texels square, drawing text antialiased by
-    /// <paramref name="subpixel"/> (by default, what <see cref="SubpixelText.ForPlatform"/> says).
-    /// </summary>
+    /// <summary>Initializes a new instance of the <see cref="TextSystem"/> class.</summary>
+    /// <param name="atlasSize">The width and height of the coverage atlas, in texels.</param>
+    /// <param name="subpixel">How glyph edges are antialiased, or <see langword="null"/> for what <see cref="SubpixelText.ForPlatform"/> says.</param>
     public TextSystem(int atlasSize = 2048, SubpixelOrder? subpixel = null)
     {
         Subpixel = subpixel ?? SubpixelText.ForPlatform();
         Fonts = new FontCollection();
         Shaper = new TextShaper(Fonts);
-        // Subpixel text keeps three coverages a texel (red, green and blue; the fourth byte is their mean), and
-        // paths and the rest keep grey in all three.
         Atlas = new GlyphAtlas(atlasSize, Subpixel == SubpixelOrder.None ? 1 : 4);
         ColorAtlas = new GlyphAtlas(1024, 4);
         Paths = new PathCache(this);
     }
 
-    /// <summary>Moves on whenever an atlas is emptied: a scene painted under an older value must be painted again.</summary>
+    /// <summary>Gets a number that moves on whenever an atlas is emptied.</summary>
+    /// <value>The sum of both atlases' generations.</value>
+    /// <remarks>A scene painted under an older value must be painted again.</remarks>
     public int AtlasGeneration => Atlas.Generation + ColorAtlas.Generation;
 
-    /// <summary>
-    /// Put coverage in the atlas. When it is full, empty it (glyphs and paths alike: whatever is still drawn
-    /// is rasterized again as it is drawn) and place the tile in the empty atlas.
-    /// </summary>
     /// <summary>
     /// A buffer of <paramref name="bytes"/> zeros to rasterize a tile into before it is added (which copies it).
     /// One per text system, so a new glyph or path piece allocates nothing.
     /// </summary>
     internal Span<byte> Scratch(int bytes)
     {
-        if (_scratch.Length < bytes) _scratch = new byte[System.Numerics.BitOperations.RoundUpToPowerOf2((uint)Math.Max(bytes, 4096))];
+        if (_scratch.Length < bytes)
+        {
+            _scratch = new byte[System.Numerics.BitOperations.RoundUpToPowerOf2((uint)Math.Max(bytes, 4096))];
+        }
+
         var s = _scratch.AsSpan(0, bytes);
         s.Clear();
         return s;
@@ -123,9 +187,17 @@ public sealed unsafe class TextSystem : IDisposable
         if (Atlas.BytesPerPixel == 4)
         {
             int n = w * h;
-            if (_wide.Length < n * 4) _wide = new byte[System.Numerics.BitOperations.RoundUpToPowerOf2((uint)Math.Max(n * 4, 4096))];
+            if (_wide.Length < n * 4)
+            {
+                _wide = new byte[System.Numerics.BitOperations.RoundUpToPowerOf2((uint)Math.Max(n * 4, 4096))];
+            }
+
             var wide = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(_wide.AsSpan(0, n * 4));
-            for (int i = 0; i < n; i++) wide[i] = px[i] * 0x01010101u;
+            for (int i = 0; i < n; i++)
+            {
+                wide[i] = px[i] * 0x01010101u;
+            }
+
             return AddCoverage(left, top, w, h, _wide.AsSpan(0, n * 4));
         }
         return AddCoverage(left, top, w, h, px);
@@ -134,7 +206,11 @@ public sealed unsafe class TextSystem : IDisposable
 
     AtlasTile AddCoverage(int left, int top, int w, int h, ReadOnlySpan<byte> px)
     {
-        if (Atlas.TryAdd(left, top, w, h, px, out var tile)) return tile;
+        if (Atlas.TryAdd(left, top, w, h, px, out var tile))
+        {
+            return tile;
+        }
+
         ResetAtlas();
         return Atlas.Add(left, top, w, h, px);
     }
@@ -150,28 +226,52 @@ public sealed unsafe class TextSystem : IDisposable
 
     AtlasTile AddColor(int left, int top, int w, int h, ReadOnlySpan<byte> px)
     {
-        if (ColorAtlas.TryAdd(left, top, w, h, px, out var tile)) return tile;
+        if (ColorAtlas.TryAdd(left, top, w, h, px, out var tile))
+        {
+            return tile;
+        }
+
         ColorAtlas.Reset();
         _colorTiles.Clear();
         _textColorTiles.Clear();
         return ColorAtlas.Add(left, top, w, h, px);
     }
 
+    /// <summary>Creates a text system with the default atlas size and the platform's subpixel order.</summary>
+    /// <returns>A new text system.</returns>
     public static TextSystem CreateDefault() => new();
 
-    /// <summary>The file of the default interface font.</summary>
+    /// <summary>Gets the file of the default interface font.</summary>
+    /// <value>The path of the font file <see cref="FontFamily.SystemUI"/> draws with at normal weight.</value>
     public string PrimaryFontPath => Fonts.FaceFor(FontFamily.SystemUI, FontWeight.Normal, false).Path;
 
+    /// <summary>Returns the default line height for a font size.</summary>
+    /// <param name="fontSize">The font size, in logical pixels.</param>
+    /// <returns><paramref name="fontSize"/> times <see cref="LineHeightFactor"/>, rounded to a whole pixel.</returns>
     public float LineHeight(float fontSize) => MathF.Round(fontSize * LineHeightFactor);
 
-    /// <summary>Metrics of a line <paramref name="width"/> wide at <paramref name="fontSize"/> in the default font.</summary>
+    /// <summary>Returns the metrics of a line in the default font, at the default line height.</summary>
+    /// <param name="fontSize">The font size, in logical pixels.</param>
+    /// <param name="width">The line's width, in logical pixels.</param>
+    /// <returns>The line's size and baseline.</returns>
     public LineMetrics Metrics(float fontSize, float width) =>
         Metrics(Fonts.Resolve(FontFamily.SystemUI, FontWeight.Normal, false, fontSize), fontSize, width);
 
-    /// <summary>Metrics of a line in font slot <paramref name="font"/>: its ascent and descent centred in the line box.</summary>
+    /// <summary>Returns the metrics of a line in a font slot, at the default line height.</summary>
+    /// <remarks>The font's ascent and descent are centered in the line box, and the baseline is rounded to a whole pixel.</remarks>
+    /// <param name="font">The font slot, an index into the slots of <see cref="Fonts"/>.</param>
+    /// <param name="fontSize">The font size, in logical pixels.</param>
+    /// <param name="width">The line's width, in logical pixels.</param>
+    /// <returns>The line's size and baseline.</returns>
     public LineMetrics Metrics(byte font, float fontSize, float width) => Metrics(font, fontSize, width, LineHeight(fontSize));
 
-    /// <summary>Metrics of a line <paramref name="lh"/> high in font slot <paramref name="font"/>.</summary>
+    /// <summary>Returns the metrics of a line of a given height in a font slot.</summary>
+    /// <remarks>The font's ascent and descent are centered in the line box, and the baseline is rounded to a whole pixel.</remarks>
+    /// <param name="font">The font slot, an index into the slots of <see cref="Fonts"/>.</param>
+    /// <param name="fontSize">The font size, in logical pixels.</param>
+    /// <param name="width">The line's width, in logical pixels.</param>
+    /// <param name="lh">The line's height, in logical pixels.</param>
+    /// <returns>The line's size and baseline.</returns>
     public LineMetrics Metrics(byte font, float fontSize, float width, float lh)
     {
         var inst = Fonts.Slots[font];
@@ -181,12 +281,22 @@ public sealed unsafe class TextSystem : IDisposable
         return new LineMetrics(fontSize, width, baseline, lh);
     }
 
-    // ---------------------------------------------------------------- lines by string (cached)
-
+    /// <summary>Shapes a line of text in the default font, cached for a frame.</summary>
+    /// <remarks>
+    /// A line asked for in this frame or the one before comes from the cache. <see cref="EndFrame"/> drops the lines
+    /// not asked for in the frame it ends.
+    /// </remarks>
+    /// <param name="text">The text, shaped on one line.</param>
+    /// <param name="fontSize">The font size, in logical pixels.</param>
+    /// <returns>The shaped line.</returns>
     public ShapedLine Shape(string text, float fontSize)
     {
         var key = (text, fontSize);
-        if (_current.TryGetValue(key, out var line)) return line;
+        if (_current.TryGetValue(key, out var line))
+        {
+            return line;
+        }
+
         if (_previous.Remove(key, out line))
         {
             _current[key] = line;
@@ -197,7 +307,10 @@ public sealed unsafe class TextSystem : IDisposable
         return line;
     }
 
-    /// <summary>Shape a line in the default font without touching the frame cache.</summary>
+    /// <summary>Shapes a line of text in the default font without touching the frame cache.</summary>
+    /// <param name="text">The text, shaped on one line.</param>
+    /// <param name="fontSize">The font size, in logical pixels.</param>
+    /// <returns>A new shaped line.</returns>
     public ShapedLine ShapeUncached(string text, float fontSize)
     {
         var p = Shaper.Shape(text, TextFont.Default, fontSize);
@@ -206,6 +319,11 @@ public sealed unsafe class TextSystem : IDisposable
         return new ShapedLine { Text = text, FontSize = fontSize, Width = p.Width, Ascent = m.Ascent, LineHeight = m.LineHeight, Glyphs = glyphs, Paragraph = p };
     }
 
+    /// <summary>Ends a frame for the line cache and the image pages.</summary>
+    /// <remarks>
+    /// Lines that <see cref="Shape(string, float)"/> was not asked for in the frame that ends are dropped, and
+    /// <see cref="Images"/> lets go of the images drawn longest ago if it is over its budget.
+    /// </remarks>
     public void EndFrame()
     {
         (_previous, _current) = (_current, _previous);
@@ -213,27 +331,46 @@ public sealed unsafe class TextSystem : IDisposable
         Images.EndFrame();
     }
 
-    // ---------------------------------------------------------------- painting
-
-    /// <summary>Paint a shaped line whose top-left is at <paramref name="origin"/> (logical px), on one line.</summary>
+    /// <summary>Paints a shaped line on one line, its top-left at a point.</summary>
+    /// <param name="scene">The scene to add the glyphs to.</param>
+    /// <param name="line">The line to paint.</param>
+    /// <param name="origin">The line's top-left, in logical pixels.</param>
+    /// <param name="color">The text color.</param>
+    /// <param name="contentMaskDevice">The rectangle the glyphs are clipped to, in device pixels.</param>
+    /// <param name="scaleFactor">The number of device pixels in a logical pixel.</param>
     public void Paint(Scene scene, ShapedLine line, Point origin, Rgba color, in Bounds contentMaskDevice, float scaleFactor)
     {
         var p = line.Paragraph;
         var one = new TextLine
         {
-            GlyphStart = 0, GlyphEnd = line.Glyphs.Length, TextStart = 0, TextEnd = line.Text.Length,
-            Width = line.Width, PenStart = 0, PenEnd = line.Width,
+            GlyphStart = 0,
+            GlyphEnd = line.Glyphs.Length,
+            TextStart = 0,
+            TextEnd = line.Text.Length,
+            Width = line.Width,
+            PenStart = 0,
+            PenEnd = line.Width,
         };
         PaintLines(scene, line.Text, line.Glyphs, new ReadOnlySpan<TextLine>(in one),
             new ParagraphPaint(line.FontSize, line.LineHeight, line.Ascent, line.Width, p.BaseLevel, p.PrimaryFont),
             origin, color, contentMaskDevice, scaleFactor);
     }
 
-    /// <summary>
-    /// Paint lines of a shaped paragraph, the first line's top-left at <paramref name="origin"/> (logical px).
-    /// Each line is aligned in the paragraph's box; right-to-left text shows in visual order; the last line
-    /// ends in an ellipsis if the text was cut short or does not fit and <see cref="ParagraphPaint.Ellipsis"/> is set.
-    /// </summary>
+    /// <summary>Paints lines of a shaped paragraph, the first line's top-left at a point.</summary>
+    /// <remarks>
+    /// Each line is aligned in the paragraph's box, and right-to-left text shows in visual order. Lines outside the
+    /// clip are skipped before their glyphs reach the atlas. The last line ends in an ellipsis if
+    /// <see cref="ParagraphPaint.Ellipsis"/> is set and the text was cut short or doesn't fit.
+    /// </remarks>
+    /// <param name="scene">The scene to add the glyphs to.</param>
+    /// <param name="text">The paragraph's text.</param>
+    /// <param name="glyphs">The paragraph's shaped glyphs, in the order of the text.</param>
+    /// <param name="lines">The lines to paint, as wrapping made them.</param>
+    /// <param name="p">How the paragraph is painted.</param>
+    /// <param name="origin">The first line's top-left, in logical pixels.</param>
+    /// <param name="color">The text color.</param>
+    /// <param name="contentMaskDevice">The rectangle the glyphs are clipped to, in device pixels.</param>
+    /// <param name="scaleFactor">The number of device pixels in a logical pixel.</param>
     public void PaintLines(Scene scene, ReadOnlySpan<char> text, ReadOnlySpan<ShapedGlyph> glyphs, ReadOnlySpan<TextLine> lines,
         in ParagraphPaint p, Point origin, Rgba color, in Bounds contentMaskDevice, float scaleFactor)
     {
@@ -242,11 +379,14 @@ public sealed unsafe class TextSystem : IDisposable
         {
             ref readonly var line = ref lines[i];
             float top = origin.Y + i * p.LineHeight;
-            // Cull lines outside the clip before touching the atlas.
             float overhang = p.FontSize;
             var lineBounds = new Bounds((origin.X - overhang) * scaleFactor, (top - overhang) * scaleFactor,
                 (MathF.Max(p.BoxWidth, line.PenEnd - line.PenStart) + 2 * overhang) * scaleFactor, (p.LineHeight + 2 * overhang) * scaleFactor);
-            if (lineBounds.Intersect(contentMaskDevice).IsEmpty) continue;
+            if (lineBounds.Intersect(contentMaskDevice).IsEmpty)
+            {
+                continue;
+            }
+
             float baselineY = MathF.Round((top + p.Ascent) * scaleFactor);
             float x = origin.X + (p.BoxWidth > 0 ? TextLayout.AlignOffset(line, p.BoxWidth, p.Align, p.BaseLevel) : 0);
             bool last = i == lines.Length - 1;
@@ -263,7 +403,10 @@ public sealed unsafe class TextSystem : IDisposable
                 var piece = _pieces[k];
                 float pieceStart = glyphs[piece.Start].X;
                 for (int g = piece.Start; g < piece.End; g++)
+                {
                     DrawGlyph(scene, glyphs[g], x + glyphs[g].X - pieceStart, baselineY, sizePx, scaleFactor, color, contentMaskDevice);
+                }
+
                 x += (piece.End < glyphs.Length ? glyphs[piece.End].X : p.ParagraphWidth) - pieceStart;
             }
             FlushRun(scene);
@@ -289,7 +432,11 @@ public sealed unsafe class TextSystem : IDisposable
             float overhang = box.Height;
             var lineBounds = new Bounds((origin.X - overhang) * scaleFactor, (top - overhang) * scaleFactor,
                 (MathF.Max(p.BoxWidth, line.PenEnd - line.PenStart) + 2 * overhang) * scaleFactor, (box.Height + 2 * overhang) * scaleFactor);
-            if (lineBounds.Intersect(contentMaskDevice).IsEmpty) continue;
+            if (lineBounds.Intersect(contentMaskDevice).IsEmpty)
+            {
+                continue;
+            }
+
             float baselineY = MathF.Round((top + box.Baseline) * scaleFactor);
             float x = origin.X + (p.BoxWidth > 0 ? TextLayout.AlignOffset(line, p.BoxWidth, p.Align, p.BaseLevel) : 0);
             int count = TextLayout.VisualPieces(text, glyphs, line, p.BaseLevel, ref _pieces);
@@ -301,7 +448,6 @@ public sealed unsafe class TextSystem : IDisposable
                 for (int g = piece.Start; g < piece.End; g++)
                 {
                     int cluster = glyphs[g].Cluster;
-                    // Clusters mostly rise through a line: look from the run found last before searching.
                     if (!(cluster >= runStarts[run] && (run + 1 == runStarts.Length || cluster < runStarts[run + 1])))
                     {
                         int at = runStarts.BinarySearch(cluster);
@@ -311,7 +457,10 @@ public sealed unsafe class TextSystem : IDisposable
                     ref readonly var rp = ref paints[paint];
                     float gx = x + glyphs[g].X - pieceStart;
                     DrawGlyph(scene, glyphs[g], gx, baselineY, rp.Size * scaleFactor, scaleFactor, rp.Color, contentMaskDevice);
-                    if (rp.Underline || rp.Strikethrough) AddBar(paint, gx, gx + TextLayout.Advance(glyphs, g, p.ParagraphWidth));
+                    if (rp.Underline || rp.Strikethrough)
+                    {
+                        AddBar(paint, gx, gx + TextLayout.Advance(glyphs, g, p.ParagraphWidth));
+                    }
                 }
                 x += (piece.End < glyphs.Length ? glyphs[piece.End].X : p.ParagraphWidth) - pieceStart;
             }
@@ -320,8 +469,15 @@ public sealed unsafe class TextSystem : IDisposable
             {
                 var bar = _bars[b];
                 ref readonly var rp = ref paints[bar.Paint];
-                if (rp.Underline) Bar(scene, bar, baselineY, rp.UnderlineOffset, rp.UnderlineThickness, rp.Color, contentMaskDevice, scaleFactor);
-                if (rp.Strikethrough) Bar(scene, bar, baselineY, rp.StrikeOffset, rp.StrikeThickness, rp.Color, contentMaskDevice, scaleFactor);
+                if (rp.Underline)
+                {
+                    Bar(scene, bar, baselineY, rp.UnderlineOffset, rp.UnderlineThickness, rp.Color, contentMaskDevice, scaleFactor);
+                }
+
+                if (rp.Strikethrough)
+                {
+                    Bar(scene, bar, baselineY, rp.StrikeOffset, rp.StrikeThickness, rp.Color, contentMaskDevice, scaleFactor);
+                }
             }
         }
     }
@@ -338,7 +494,11 @@ public sealed unsafe class TextSystem : IDisposable
             ref var last = ref _bars[_barCount - 1];
             if (last.Paint == paint && MathF.Abs(last.Right - left) < 0.01f) { last.Right = right; return; }
         }
-        if (_barCount == _bars.Length) Array.Resize(ref _bars, _bars.Length * 2);
+        if (_barCount == _bars.Length)
+        {
+            Array.Resize(ref _bars, _bars.Length * 2);
+        }
+
         _bars[_barCount++] = new TextBar(paint, left, right);
     }
 
@@ -366,14 +526,17 @@ public sealed unsafe class TextSystem : IDisposable
         HB.OtMetricsGetPositionWithFallback(inst.Font, HB.MetricsUnderlineSize, out int us);
         HB.OtMetricsGetPositionWithFallback(inst.Font, HB.MetricsStrikeoutOffset, out int so);
         HB.OtMetricsGetPositionWithFallback(inst.Font, HB.MetricsStrikeoutSize, out int ss);
-        // The underline's offset is to its top edge in the post table; the bar is centred on the offset plus half its size.
         float ut = MathF.Max(us * s, size / 20), st = MathF.Max(ss * s, size / 20);
         return (-uo * s + ut / 2, ut, -so * s + st / 2, st);
     }
 
     void FlushRun(Scene scene)
     {
-        if (_runCount == 0) return;
+        if (_runCount == 0)
+        {
+            return;
+        }
+
         scene.InsertSprites(_run.AsSpan(0, _runCount));
         _runCount = 0;
     }
@@ -384,7 +547,7 @@ public sealed unsafe class TextSystem : IDisposable
     {
         var (dots, dotsWidth) = Ellipsis(p.PrimaryFont, p.FontSize);
         float room = p.BoxWidth - dotsWidth;
-        float x = left, end = left;   // end: right edge of the last glyph drawn
+        float x = left, end = left;
         for (int k = 0; k < pieces; k++)
         {
             var piece = _pieces[k];
@@ -393,20 +556,28 @@ public sealed unsafe class TextSystem : IDisposable
             {
                 float gx = x + glyphs[g].X - pieceStart;
                 float right = gx + TextLayout.Advance(glyphs, g, p.ParagraphWidth);
-                if (right - left > room) goto done;
+                if (right - left > room)
+                {
+                    goto done;
+                }
+
                 DrawGlyph(scene, glyphs[g], gx, baselineY, sizePx, scale, color, mask);
                 end = right;
             }
             x += (piece.End < glyphs.Length ? glyphs[piece.End].X : p.ParagraphWidth) - pieceStart;
         }
-        done:
+    done:
         DrawGlyph(scene, new ShapedGlyph { Id = dots, Font = p.PrimaryFont }, end, baselineY, sizePx, scale, color, mask);
         FlushRun(scene);
     }
 
     (ushort Glyph, float Advance) Ellipsis(byte font, float size)
     {
-        if (_ellipsis.TryGetValue((font, size), out var e)) return e;
+        if (_ellipsis.TryGetValue((font, size), out var e))
+        {
+            return e;
+        }
+
         var inst = Fonts.Slots[font];
         HB.FontGetNominalGlyph(inst.Font, 0x2026, out uint glyph);
         e = ((ushort)glyph, HB.FontGetGlyphHAdvance(inst.Font, glyph) * inst.Scale(size));
@@ -416,7 +587,11 @@ public sealed unsafe class TextSystem : IDisposable
 
     void DrawGlyph(Scene scene, in ShapedGlyph g, float penX, float baselineY, float sizePx, float scale, Rgba color, in Bounds mask)
     {
-        if (g.Font == FontCollection.NoFont) return;
+        if (g.Font == FontCollection.NoFont)
+        {
+            return;
+        }
+
         float x = (penX + g.Dx / 64f) * scale;
         float y = baselineY + MathF.Round(g.Dy / 64f * scale);
         var inst = Fonts.Slots[g.Font];
@@ -425,7 +600,7 @@ public sealed unsafe class TextSystem : IDisposable
             var c = ColorTile(g.Font, inst, g.Id, sizePx, color);
             if (c.Width > 0)
             {
-                FlushRun(scene);   // what came before it in the line goes first
+                FlushRun(scene);
                 scene.InsertColorSprite(new SpritePrim
                 {
                     Bounds = new Bounds(MathF.Round(x) + c.OffsetX, y + c.OffsetY, c.Width, c.Height),
@@ -436,13 +611,24 @@ public sealed unsafe class TextSystem : IDisposable
                 });
                 return;
             }
-            if (c.Width == 0) return;
+            if (c.Width == 0)
+            {
+                return;
+            }
         }
         float fx = MathF.Floor(x);
         int variant = (int)((x - fx) * SubpixelVariants);
         var tile = MonoTile(g.Font, inst, g.Id, sizePx, variant);
-        if (tile.Width == 0) return;
-        if (_runCount == _run.Length) Array.Resize(ref _run, _run.Length * 2);
+        if (tile.Width == 0)
+        {
+            return;
+        }
+
+        if (_runCount == _run.Length)
+        {
+            Array.Resize(ref _run, _run.Length * 2);
+        }
+
         _run[_runCount++] = new SpritePrim
         {
             Bounds = new Bounds(fx + tile.OffsetX, y + tile.OffsetY, tile.Width, tile.Height),
@@ -453,20 +639,30 @@ public sealed unsafe class TextSystem : IDisposable
         };
     }
 
-    // ---------------------------------------------------------------- glyph tiles
-
     static int Quantize(float sizePx) => (int)MathF.Round(sizePx * 4);
 
     AtlasTile MonoTile(byte font, FontInstance inst, ushort glyph, float sizePx, int variant)
     {
         var key = new GlyphKey(font, glyph, Quantize(sizePx), (byte)variant);
         int slot = (int)(((ulong)font | (ulong)glyph << 8 | (ulong)(byte)variant << 24 | (ulong)(uint)key.SizeQ << 32) * 0x9E3779B97F4A7C15 >> 54);
-        if (_recentKeys[slot] == key && _recentSet[slot]) return _recentTiles[slot];
+        if (_recentKeys[slot] == key && _recentSet[slot])
+        {
+            return _recentTiles[slot];
+        }
+
         if (_tiles.TryGetValue(key, out var t)) { (_recentKeys[slot], _recentTiles[slot], _recentSet[slot]) = (key, t, true); return t; }
-        if (!inst.Face.HasOutlines) t = SystemTile(inst, glyph, sizePx, variant);
-        else if (Subpixel != SubpixelOrder.None) t = LcdTile(inst, glyph, sizePx, variant);
+        if (!inst.Face.HasOutlines)
+        {
+            t = SystemTile(inst, glyph, sizePx, variant);
+        }
+        else if (Subpixel != SubpixelOrder.None)
+        {
+            t = LcdTile(inst, glyph, sizePx, variant);
+        }
         else if (!_raster.Collect(inst.Font, glyph, inst.Scale(sizePx), variant / (float)SubpixelVariants))
+        {
             t = default;
+        }
         else
         {
             var px = Scratch(_raster.Width * _raster.Height);
@@ -488,8 +684,6 @@ public sealed unsafe class TextSystem : IDisposable
         return px == null ? default : AddMono(left, top, w, h, px);
     }
 
-    // FreeType's default LCD filter: each subpixel's coverage spread over its neighbours, two each way, so a
-    // stroke's colour fringes are faint and its total coverage is kept (the weights sum to 256).
     static ReadOnlySpan<int> LcdFilter => [8, 77, 86, 77, 8];
 
     /// <summary>
@@ -500,10 +694,18 @@ public sealed unsafe class TextSystem : IDisposable
     {
         float s = inst.Scale(sizePx);
         float shift = variant / (float)SubpixelVariants;
-        if (!_raster.Collect(inst.Font, glyph, new System.Numerics.Matrix3x2(3 * s, 0, 0, -s, 3 * shift, 0))) return default;
+        if (!_raster.Collect(inst.Font, glyph, new System.Numerics.Matrix3x2(3 * s, 0, 0, -s, 3 * shift, 0)))
+        {
+            return default;
+        }
+
         int left = (int)MathF.Floor((_raster.Left - 2) / 3f), right = (int)MathF.Ceiling((_raster.Left + _raster.Width + 2) / 3f);
         int w = right - left, h = _raster.Height, w3 = w * 3;
-        if (_coverage.Length < w3 * h) _coverage = new byte[System.Numerics.BitOperations.RoundUpToPowerOf2((uint)(w3 * h))];
+        if (_coverage.Length < w3 * h)
+        {
+            _coverage = new byte[System.Numerics.BitOperations.RoundUpToPowerOf2((uint)(w3 * h))];
+        }
+
         var cov = _coverage.AsSpan(0, w3 * h);
         _raster.Fill(cov, left * 3, _raster.Top, w3, h);
         var px = Scratch(w * h * 4);
@@ -521,7 +723,10 @@ public sealed unsafe class TextSystem : IDisposable
                     for (int j = -2; j <= 2; j++)
                     {
                         int at = k + j;
-                        if ((uint)at < (uint)w3) sum += filter[j + 2] * row[at];
+                        if ((uint)at < (uint)w3)
+                        {
+                            sum += filter[j + 2] * row[at];
+                        }
                     }
                     int v = (sum + 128) >> 8;
                     px[o + (c == 1 ? 1 : c == 0 ? red : 2 - red)] = (byte)v;
@@ -533,7 +738,7 @@ public sealed unsafe class TextSystem : IDisposable
         return AddCoverage(left, _raster.Top, w, h, px);
     }
 
-    const float TextColored = -2;   // a tile width meaning "painted partly in the text colour: look it up by that colour"
+    const float TextColored = -2;
 
     /// <summary>
     /// A colour glyph's tile; Width 0 for an empty glyph, -1 for one with no colour data (draw its outline). The
@@ -544,9 +749,17 @@ public sealed unsafe class TextSystem : IDisposable
     AtlasTile ColorTile(byte font, FontInstance inst, ushort glyph, float sizePx, Rgba color)
     {
         var key = new GlyphKey(font, glyph, Quantize(sizePx), 0);
-        if (_colorTiles.TryGetValue(key, out var t) && t.Width != TextColored) return t;
+        if (_colorTiles.TryGetValue(key, out var t) && t.Width != TextColored)
+        {
+            return t;
+        }
+
         uint rgb = Opaque(color);
-        if (t.Width == TextColored) return _textColorTiles.TryGetValue((key, rgb), out var tc) ? tc : _textColorTiles[(key, rgb)] = Paint(inst, glyph, sizePx, rgb, out _);
+        if (t.Width == TextColored)
+        {
+            return _textColorTiles.TryGetValue((key, rgb), out var tc) ? tc : _textColorTiles[(key, rgb)] = Paint(inst, glyph, sizePx, rgb, out _);
+        }
+
         t = Paint(inst, glyph, sizePx, rgb, out bool textColored);
         if (textColored)
         {
@@ -560,12 +773,27 @@ public sealed unsafe class TextSystem : IDisposable
     AtlasTile Paint(FontInstance inst, ushort glyph, float sizePx, uint rgb, out bool textColored)
     {
         textColored = false;
-        var t = new AtlasTile(0, 0, -1, 0, 0, 0);   // no colour data: draw the outline
-        if (inst.Face.HasPng) t = PngTile(inst, glyph, sizePx);
-        if (t.Width < 0 && inst.Face.HasPaint) t = PaintTile(inst, glyph, sizePx, rgb, out textColored);
-        if (t.Width < 0 && inst.Face.HasLayers) t = LayerTile(inst, glyph, sizePx, rgb, out textColored);
+        var t = new AtlasTile(0, 0, -1, 0, 0, 0);
+        if (inst.Face.HasPng)
+        {
+            t = PngTile(inst, glyph, sizePx);
+        }
+
+        if (t.Width < 0 && inst.Face.HasPaint)
+        {
+            t = PaintTile(inst, glyph, sizePx, rgb, out textColored);
+        }
+
+        if (t.Width < 0 && inst.Face.HasLayers)
+        {
+            t = LayerTile(inst, glyph, sizePx, rgb, out textColored);
+        }
+
         if (t.Width < 0 && Fonts.System.RasterizeColorGlyph(inst.Face, glyph, sizePx, out int left, out int top, out int w, out int h) is { } px)
+        {
             t = AddColor(left, top, w, h, px);
+        }
+
         return t;
     }
 
@@ -578,7 +806,10 @@ public sealed unsafe class TextSystem : IDisposable
     {
         _painter ??= new ColorPainter(_raster);
         if (!_painter.Paint(inst, glyph, sizePx, rgb, out int left, out int top, out int w, out int h, out textColored))
+        {
             return new AtlasTile(0, 0, -1, 0, 0, 0);
+        }
+
         var px = Scratch(w * h * 4);
         _painter.CopyTo(px);
         return AddColor(left, top, w, h, px);
@@ -593,11 +824,22 @@ public sealed unsafe class TextSystem : IDisposable
         {
             blob = HB.OtColorGlyphReferencePng(inst.Font, glyph);
             byte* data = HB.BlobGetData(blob, out uint length);
-            if (length == 0) return new AtlasTile(0, 0, -1, 0, 0, 0);
-            if (HB.FontGetGlyphExtents(inst.Font, glyph, out var ext) == 0) return default;
+            if (length == 0)
+            {
+                return new AtlasTile(0, 0, -1, 0, 0, 0);
+            }
+
+            if (HB.FontGetGlyphExtents(inst.Font, glyph, out var ext) == 0)
+            {
+                return default;
+            }
+
             ImageResult image;
             using (var stream = new UnmanagedMemoryStream(data, length))
+            {
                 image = ImageResult.FromStream(stream, ColorComponents.RedGreenBlueAlpha);
+            }
+
             float s = inst.Scale(sizePx);
             float left = ext.XBearing * s, top = -ext.YBearing * s;
             float w = ext.Width * s, h = -ext.Height * s;
@@ -608,7 +850,11 @@ public sealed unsafe class TextSystem : IDisposable
         }
         finally
         {
-            if (blob != IntPtr.Zero) HB.BlobDestroy(blob);
+            if (blob != IntPtr.Zero)
+            {
+                HB.BlobDestroy(blob);
+            }
+
             HB.FontSetPpem(inst.Font, 0, 0);
         }
     }
@@ -620,37 +866,66 @@ public sealed unsafe class TextSystem : IDisposable
         var face = inst.Face.Face;
         uint count = 0;
         uint total = HB.OtColorGlyphGetLayers(face, glyph, 0, ref count, null);
-        if (total == 0) return new AtlasTile(0, 0, -1, 0, 0, 0);
+        if (total == 0)
+        {
+            return new AtlasTile(0, 0, -1, 0, 0, 0);
+        }
+
         var layers = new HB.ColorLayer[total];
         count = total;
-        fixed (HB.ColorLayer* l = layers) HB.OtColorGlyphGetLayers(face, glyph, 0, ref count, l);
+        fixed (HB.ColorLayer* l = layers)
+        {
+            HB.OtColorGlyphGetLayers(face, glyph, 0, ref count, l);
+        }
+
         uint colorCount = 0;
         uint paletteSize = HB.OtColorPaletteGetColors(face, 0, 0, ref colorCount, null);
         var palette = new uint[paletteSize];
         colorCount = paletteSize;
-        fixed (uint* c = palette) HB.OtColorPaletteGetColors(face, 0, 0, ref colorCount, c);
+        fixed (uint* c = palette)
+        {
+            HB.OtColorPaletteGetColors(face, 0, 0, ref colorCount, c);
+        }
 
         float s = inst.Scale(sizePx);
         int left = int.MaxValue, top = int.MaxValue, right = int.MinValue, bottom = int.MinValue;
         foreach (var layer in layers)
         {
-            if (!_raster.Collect(inst.Font, layer.Glyph, s, 0)) continue;
+            if (!_raster.Collect(inst.Font, layer.Glyph, s, 0))
+            {
+                continue;
+            }
+
             left = Math.Min(left, _raster.Left);
             top = Math.Min(top, _raster.Top);
             right = Math.Max(right, _raster.Left + _raster.Width);
             bottom = Math.Max(bottom, _raster.Top + _raster.Height);
         }
-        if (left >= right || top >= bottom) return default;
+        if (left >= right || top >= bottom)
+        {
+            return default;
+        }
+
         int w = right - left, h = bottom - top;
         var px = Scratch(w * h * 4);
-        if (_coverage.Length < w * h) _coverage = new byte[w * h];
+        if (_coverage.Length < w * h)
+        {
+            _coverage = new byte[w * h];
+        }
+
         foreach (var layer in layers)
         {
-            if (!_raster.Collect(inst.Font, layer.Glyph, s, 0)) continue;
+            if (!_raster.Collect(inst.Font, layer.Glyph, s, 0))
+            {
+                continue;
+            }
+
             _raster.Fill(_coverage, left, top, w, h);
-            // hb_color_t is BGRA in its bytes from high to low; 0xFFFF means the text colour.
             uint c;
-            if (layer.ColorIndex < palette.Length) c = palette[layer.ColorIndex];
+            if (layer.ColorIndex < palette.Length)
+            {
+                c = palette[layer.ColorIndex];
+            }
             else
             {
                 textColored = true;
@@ -660,7 +935,11 @@ public sealed unsafe class TextSystem : IDisposable
             for (int i = 0; i < w * h; i++)
             {
                 float a = _coverage[i] / 255f * ca;
-                if (a <= 0) continue;
+                if (a <= 0)
+                {
+                    continue;
+                }
+
                 int o = i * 4;
                 float keep = 1 - a;
                 px[o] = (byte)(cr * a * 255 + px[o] * keep + 0.5f);
@@ -686,11 +965,19 @@ public sealed unsafe class TextSystem : IDisposable
                 for (int iy = (int)sy0; iy < sy1; iy++)
                 {
                     float wy = MathF.Min(iy + 1, sy1) - MathF.Max(iy, sy0);
-                    if (wy <= 0) continue;
+                    if (wy <= 0)
+                    {
+                        continue;
+                    }
+
                     for (int ix = (int)sx0; ix < sx1; ix++)
                     {
                         float wx = MathF.Min(ix + 1, sx1) - MathF.Max(ix, sx0);
-                        if (wx <= 0) continue;
+                        if (wx <= 0)
+                        {
+                            continue;
+                        }
+
                         float wgt = wx * wy;
                         int o = (iy * sw + ix) * 4;
                         float pa = src[o + 3] / 255f;
@@ -702,7 +989,11 @@ public sealed unsafe class TextSystem : IDisposable
                     }
                 }
                 int d = (y * dw + x) * 4;
-                if (area <= 0) continue;
+                if (area <= 0)
+                {
+                    continue;
+                }
+
                 dst[d] = (byte)Math.Clamp(r / area + 0.5f, 0, 255);
                 dst[d + 1] = (byte)Math.Clamp(g / area + 0.5f, 0, 255);
                 dst[d + 2] = (byte)Math.Clamp(b / area + 0.5f, 0, 255);
@@ -711,6 +1002,7 @@ public sealed unsafe class TextSystem : IDisposable
         }
     }
 
+    /// <inheritdoc />
     public void Dispose()
     {
         Shaper.Dispose();
@@ -720,31 +1012,49 @@ public sealed unsafe class TextSystem : IDisposable
 
 internal readonly record struct GlyphKey(byte Font, ushort Glyph, int SizeQ, byte Variant);
 
-/// <summary>A rasterized tile: where to draw it from the pen (px), its size, and its texels' top-left in the atlas.</summary>
+/// <summary>A rasterized tile in an atlas: where to draw it from the pen, its size, and where its texels are.</summary>
+/// <param name="OffsetX">The horizontal distance from the pen to the tile's left edge, in device pixels.</param>
+/// <param name="OffsetY">The vertical distance from the pen to the tile's top edge, in device pixels.</param>
+/// <param name="Width">The tile's width, in texels; 0 for an empty tile.</param>
+/// <param name="Height">The tile's height, in texels.</param>
+/// <param name="X">The left of the tile's texels in the atlas.</param>
+/// <param name="Y">The top of the tile's texels in the atlas.</param>
 public readonly record struct AtlasTile(float OffsetX, float OffsetY, float Width, float Height, int X, int Y)
 {
-    /// <summary>The texels' top-left, packed as <see cref="SpritePrim.UvOrigin"/> wants it.</summary>
+    /// <summary>Gets the top-left of the tile's texels, packed as <see cref="SpritePrim.UvOrigin"/> wants it.</summary>
+    /// <value><see cref="X"/> in the low 16 bits and <see cref="Y"/> in the high 16 bits.</value>
     public uint UvOrigin => (uint)X | (uint)Y << 16;
-    /// <summary>The texels' size, packed as <see cref="SpritePrim.UvSize"/> wants it.</summary>
+
+    /// <summary>Gets the size of the tile's texels, packed as <see cref="SpritePrim.UvSize"/> wants it.</summary>
+    /// <value><see cref="Width"/> in the low 16 bits and <see cref="Height"/> in the high 16 bits.</value>
     public uint UvSize => (uint)Width | (uint)Height << 16;
 }
 
-/// <summary>
-/// A glyph atlas packed in shelves: one byte a pixel (coverage) or four (premultiplied colour). Glyphs are
-/// rasterized on the CPU; renderers upload the tiles added since they last looked before drawing.
-/// </summary>
+/// <summary>An atlas of glyph and path tiles, packed in shelves.</summary>
+/// <remarks>
+/// Each texel takes one byte (coverage) or four (premultiplied color). Tiles are rasterized on the CPU, and
+/// renderers upload the tiles added since they last looked before drawing. The texels of every tile share one
+/// buffer, so adding a tile allocates nothing once the buffer has grown.
+/// </remarks>
 public sealed class GlyphAtlas
 {
+    /// <summary>Gets the atlas's width and height, in texels.</summary>
+    /// <value>The side of the square atlas.</value>
     public int Size { get; }
+
+    /// <summary>Gets the number of bytes each texel takes.</summary>
+    /// <value>1 for coverage, or 4 for color or subpixel coverage.</value>
     public int BytesPerPixel { get; }
-    // Every tile of this generation: where it sits, and where its pixels start in _pixels. The pixels of all
-    // tiles share one buffer, so adding a tile allocates nothing once the buffer has grown.
+
     readonly List<(int x, int y, int w, int h, int offset)> _rasterized = new();
     byte[] _pixels = [];
     int _pixelCount;
     int _shelfX, _shelfY, _shelfH;
     const int Pad = 1;
 
+    /// <summary>Initializes a new instance of the <see cref="GlyphAtlas"/> class.</summary>
+    /// <param name="size">The atlas's width and height, in texels.</param>
+    /// <param name="bytesPerPixel">The number of bytes each texel takes: 1 or 4.</param>
     public GlyphAtlas(int size, int bytesPerPixel = 1)
     {
         Size = size;
@@ -753,33 +1063,68 @@ public sealed class GlyphAtlas
         _shelfY = Pad;
     }
 
+    /// <summary>Gets the number of tiles placed since the atlas was last emptied.</summary>
+    /// <value>The count of tiles in this generation.</value>
     public int TileCount => _rasterized.Count;
 
-    /// <summary>
-    /// How many times the atlas has been emptied. Tiles from an earlier generation are gone: a scene that drew
-    /// them must be painted again, and a renderer uploads afresh.
-    /// </summary>
+    /// <summary>Gets how many times the atlas has been emptied.</summary>
+    /// <value>The generation the atlas's tiles belong to.</value>
+    /// <remarks>
+    /// Tiles from an earlier generation are gone: a scene that drew them must be painted again, and a renderer
+    /// uploads afresh.
+    /// </remarks>
     public int Generation { get; private set; }
 
-    /// <summary>Place a rasterized glyph (<paramref name="w"/> by <paramref name="h"/>, its top-left at an offset from the pen).</summary>
+    /// <summary>Places a rasterized tile, which must fit.</summary>
+    /// <param name="offsetX">The horizontal distance from the pen to the tile's left edge, in device pixels.</param>
+    /// <param name="offsetY">The vertical distance from the pen to the tile's top edge, in device pixels.</param>
+    /// <param name="w">The tile's width, in texels.</param>
+    /// <param name="h">The tile's height, in texels.</param>
+    /// <param name="pixels">The tile's texels, row by row: <paramref name="w"/> × <paramref name="h"/> × <see cref="BytesPerPixel"/> bytes.</param>
+    /// <returns>The tile placed.</returns>
+    /// <exception cref="InvalidOperationException">The atlas has no room for the tile.</exception>
+    /// <exception cref="ArgumentException"><paramref name="pixels"/> is not the tile's size.</exception>
     public AtlasTile Add(int offsetX, int offsetY, int w, int h, ReadOnlySpan<byte> pixels) =>
-        TryAdd(offsetX, offsetY, w, h, pixels, out var tile) ? tile : throw new InvalidOperationException("Glyph atlas full");
+        TryAdd(offsetX, offsetY, w, h, pixels, out var tile) ? tile : throw new InvalidOperationException("Iodine: Glyph atlas full");
 
-    /// <summary>Place a tile if there is room; false when the atlas is full.</summary>
+    /// <summary>Places a rasterized tile if there is room for it.</summary>
+    /// <param name="offsetX">The horizontal distance from the pen to the tile's left edge, in device pixels.</param>
+    /// <param name="offsetY">The vertical distance from the pen to the tile's top edge, in device pixels.</param>
+    /// <param name="w">The tile's width, in texels.</param>
+    /// <param name="h">The tile's height, in texels.</param>
+    /// <param name="pixels">The tile's texels, row by row: <paramref name="w"/> × <paramref name="h"/> × <see cref="BytesPerPixel"/> bytes.</param>
+    /// <param name="tile">When this method returns, the tile placed, or the default if there was no room.</param>
+    /// <returns><see langword="true"/> if the tile was placed; <see langword="false"/> if the atlas is full.</returns>
+    /// <exception cref="ArgumentException"><paramref name="pixels"/> is not the tile's size.</exception>
     public bool TryAdd(int offsetX, int offsetY, int w, int h, ReadOnlySpan<byte> pixels, out AtlasTile tile)
     {
         int bytes = w * h * BytesPerPixel;
-        if (pixels.Length != bytes) throw new ArgumentException($"A {w}x{h} tile takes {bytes} bytes, not {pixels.Length}.", nameof(pixels));
+        if (pixels.Length != bytes)
+        {
+            throw new ArgumentException($"Iodine: A {w}x{h} tile takes {bytes} bytes, not {pixels.Length}.", nameof(pixels));
+        }
+
         tile = default;
-        if (w + 2 * Pad > Size || h + 2 * Pad > Size) return false;
+        if (w + 2 * Pad > Size || h + 2 * Pad > Size)
+        {
+            return false;
+        }
+
         int shelfX = _shelfX, shelfY = _shelfY, shelfH = _shelfH;
         if (shelfX + w + Pad > Size) { shelfX = Pad; shelfY += shelfH + Pad; shelfH = 0; }
-        if (shelfY + h + Pad > Size) return false;
+        if (shelfY + h + Pad > Size)
+        {
+            return false;
+        }
+
         _shelfX = shelfX + w + Pad;
         _shelfY = shelfY;
         _shelfH = Math.Max(shelfH, h);
         if (_pixelCount + bytes > _pixels.Length)
+        {
             Array.Resize(ref _pixels, (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)Math.Max(16 * 1024, _pixelCount + bytes)));
+        }
+
         pixels.CopyTo(_pixels.AsSpan(_pixelCount));
         _rasterized.Add((shelfX, shelfY, w, h, _pixelCount));
         _pixelCount += bytes;
@@ -787,7 +1132,7 @@ public sealed class GlyphAtlas
         return true;
     }
 
-    /// <summary>Empty the atlas: every tile is forgotten and the generation moves on.</summary>
+    /// <summary>Empties the atlas: every tile is forgotten and the generation moves on.</summary>
     public void Reset()
     {
         _rasterized.Clear();
@@ -798,13 +1143,18 @@ public sealed class GlyphAtlas
         Generation++;
     }
 
-    /// <summary>
-    /// Every tile rasterized in this generation, in order. Append-only within a generation, so several
-    /// renderers (one per GPU target) can each upload from their own cursor.
-    /// </summary>
+    /// <summary>Gets the number of tiles rasterized in this generation.</summary>
+    /// <value>The count of tiles <see cref="RasterizedTile"/> reads, in the order they were added.</value>
+    /// <remarks>
+    /// Tiles are only appended within a generation, so several renderers (one for each GPU target) can each upload
+    /// from their own cursor.
+    /// </remarks>
     public int RasterizedCount => _rasterized.Count;
 
-    /// <summary>Where the <paramref name="index"/>th tile of this generation sits, and its pixels (valid until the next add or reset).</summary>
+    /// <summary>Returns where a tile of this generation sits in the atlas, and its texels.</summary>
+    /// <param name="index">The tile's place in the order tiles were added, from 0.</param>
+    /// <param name="pixels">When this method returns, the tile's texels, valid until the next add or reset.</param>
+    /// <returns>The tile's left, top, width and height in the atlas, in texels.</returns>
     public (int X, int Y, int W, int H) RasterizedTile(int index, out ReadOnlySpan<byte> pixels)
     {
         var (x, y, w, h, offset) = _rasterized[index];

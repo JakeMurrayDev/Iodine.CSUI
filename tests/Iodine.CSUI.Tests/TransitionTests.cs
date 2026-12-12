@@ -1,6 +1,8 @@
 using System.Numerics;
 using System.Runtime.ExceptionServices;
+
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Tests;
@@ -40,33 +42,29 @@ public class TransitionTests
     static Rgba Drawn(SignalWindow w) => w.Scene.Quad(w.Scene.QuadCount - 1).Background;
 
     static void Near(Rgba expected, Rgba actual, float tolerance = 0.02f) =>
-        Assert.True(MathF.Abs(expected.R - actual.R) <= tolerance && MathF.Abs(expected.G - actual.G) <= tolerance
-            && MathF.Abs(expected.B - actual.B) <= tolerance && MathF.Abs(expected.A - actual.A) <= tolerance, $"expected {expected}, got {actual}");
-
-    // ---------------------------------------------------------------- steps
+        (MathF.Abs(expected.R - actual.R) <= tolerance && MathF.Abs(expected.G - actual.G) <= tolerance
+            && MathF.Abs(expected.B - actual.B) <= tolerance && MathF.Abs(expected.A - actual.A) <= tolerance).Should().BeTrue($"expected {expected}, got {actual}");
 
     [Fact]
     public void Steps_jump_where_css_says()
     {
         var end = Easing.Steps(4);
-        Assert.Equal([0f, 0f, 0.25f, 0.75f, 1f], new[] { 0f, 0.24f, 0.25f, 0.99f, 1f }.Select(end.Evaluate));
+        new[] { 0f, 0.24f, 0.25f, 0.99f, 1f }.Select(end.Evaluate).Should().Equal([0f, 0f, 0.25f, 0.75f, 1f]);
         var start = Easing.Steps(4, StepPosition.JumpStart);
-        Assert.Equal([0.25f, 0.5f, 1f, 1f], new[] { 0f, 0.25f, 0.8f, 1f }.Select(start.Evaluate));
+        new[] { 0f, 0.25f, 0.8f, 1f }.Select(start.Evaluate).Should().Equal([0.25f, 0.5f, 1f, 1f]);
         var none = Easing.Steps(5, StepPosition.JumpNone);
-        Assert.Equal([0f, 0.25f, 0.75f, 1f], new[] { 0f, 0.2f, 0.79f, 1f }.Select(none.Evaluate));
+        new[] { 0f, 0.2f, 0.79f, 1f }.Select(none.Evaluate).Should().Equal([0f, 0.25f, 0.75f, 1f]);
         var both = Easing.Steps(3, StepPosition.JumpBoth);
-        Assert.Equal([0.25f, 0.5f, 0.75f, 1f], new[] { 0f, 0.34f, 0.99f, 1f }.Select(both.Evaluate));
-        Assert.Equal(1f, Easing.StepStart.Evaluate(0));
-        Assert.Equal(0f, Easing.StepEnd.Evaluate(0.99f));
-        Assert.Equal(0f, end.Evaluate(-1));          // before it starts
-        Assert.Equal(Easing.Steps(4), end);
-        Assert.NotEqual(Easing.Steps(4, StepPosition.JumpStart), end);
-        Assert.NotEqual(Easing.Linear, end);
-        Assert.Throws<ArgumentOutOfRangeException>(() => Easing.Steps(0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Easing.Steps(1, StepPosition.JumpNone));
+        new[] { 0f, 0.34f, 0.99f, 1f }.Select(both.Evaluate).Should().Equal([0.25f, 0.5f, 0.75f, 1f]);
+        Easing.StepStart.Evaluate(0).Should().Be(1f);
+        Easing.StepEnd.Evaluate(0.99f).Should().Be(0f);
+        end.Evaluate(-1).Should().Be(0f);
+        end.Should().Be(Easing.Steps(4));
+        end.Should().NotBe(Easing.Steps(4, StepPosition.JumpStart));
+        end.Should().NotBe(Easing.Linear);
+        FluentActions.Invoking(() => Easing.Steps(0)).Should().ThrowExactly<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => Easing.Steps(1, StepPosition.JumpNone)).Should().ThrowExactly<ArgumentOutOfRangeException>();
     }
-
-    // ---------------------------------------------------------------- transitions
 
     [Fact]
     public void A_hover_colour_moves_there_in_place_and_settles() => Run(d =>
@@ -79,18 +77,18 @@ public class TransitionTests
         int version = w.Scene.Version;
         w.Dispatch(new MouseMoveEvent(new Point(50, 30)));
         w.Draw();
-        Near(Red, Drawn(w));                          // where it was, the frame the hover begins
-        Assert.True(w.IsDirty);
+        Near(Red, Drawn(w));
+        w.IsDirty.Should().BeTrue();
         Advance(d, 50);
         w.Draw();
-        Near(new Rgba(0.5f, 0, 0.5f, 1), Drawn(w));   // half way, premultiplied
-        Assert.Equal(version, w.Scene.Version);      // restyled in place, not painted again
+        Near(new Rgba(0.5f, 0, 0.5f, 1), Drawn(w));
+        w.Scene.Version.Should().Be(version);
         Advance(d, 60);
         w.Draw();
-        Assert.Equal(Blue, Drawn(w));
-        Assert.Equal(Blue, box.Background);
-        Assert.False(w.IsDirty);                     // settled: nothing more to draw
-        Assert.Equal(version, w.Scene.Version);
+        Drawn(w).Should().Be(Blue);
+        box.Background.Should().Be(Blue);
+        w.IsDirty.Should().BeFalse();
+        w.Scene.Version.Should().Be(version);
     });
 
     [Fact]
@@ -108,14 +106,14 @@ public class TransitionTests
         Near(new Rgba(0.6f, 0, 0.4f, 1), there);
         w.Dispatch(new MouseMoveEvent(new Point(500, 500)));
         w.Draw();
-        Near(there, Drawn(w));                        // turns from where it is
+        Near(there, Drawn(w));
         Advance(d, 20);
         w.Draw();
-        Near(new Rgba(0.8f, 0, 0.2f, 1), Drawn(w));   // half of the 40 ms it had run
+        Near(new Rgba(0.8f, 0, 0.2f, 1), Drawn(w));
         Advance(d, 21);
         w.Draw();
-        Assert.Equal(Red, Drawn(w));
-        Assert.False(w.IsDirty);
+        Drawn(w).Should().Be(Red);
+        w.IsDirty.Should().BeFalse();
     });
 
     [Fact]
@@ -124,16 +122,15 @@ public class TransitionTests
         var color = Signal(Red);
         var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(
             Div().Absolute().Left(10).Top(10).W(100).H(40).Bg(() => color.Value).Transition(StyleProps.Colors, 100, Easing.Linear)));
-        color.Value = White;                          // before it is drawn: shown as it is
+        color.Value = White;
         w.Draw();
-        Assert.Equal(White, Drawn(w));
-        Assert.False(w.IsDirty);
+        Drawn(w).Should().Be(White);
+        w.IsDirty.Should().BeFalse();
         color.Value = Blue;
         w.Draw();
         Advance(d, 25);
         w.Draw();
         Near(new Rgba(0.75f, 0.75f, 1, 1), Drawn(w));
-        // A new target mid-way starts from where it is, over the whole time again.
         color.Value = Red;
         w.Draw();
         var from = Drawn(w);
@@ -142,7 +139,7 @@ public class TransitionTests
         Near(new Rgba((from.R + 1) / 2, from.G / 2, from.B / 2, 1), Drawn(w));
         Advance(d, 60);
         w.Draw();
-        Assert.Equal(Red, Drawn(w));
+        Drawn(w).Should().Be(Red);
     });
 
     [Fact]
@@ -155,14 +152,14 @@ public class TransitionTests
         color.Value = Blue;
         w.Draw();
         Advance(d, 100);
-        color.Value = Red;                            // written before the frame that would finish the first
+        color.Value = Red;
         w.Draw();
         Advance(d, 50);
         w.Draw();
-        Assert.NotEqual(Blue, Drawn(w));              // not stuck where the first ended
+        Drawn(w).Should().NotBe(Blue);
         Advance(d, 60);
         w.Draw();
-        Assert.Equal(Red, Drawn(w));
+        Drawn(w).Should().Be(Red);
     });
 
     [Fact]
@@ -175,10 +172,10 @@ public class TransitionTests
         w.Dispatch(new MouseMoveEvent(new Point(50, 30)));
         w.Draw();
         Advance(d, 20);
-        w.Dispatch(new MouseMoveEvent(new Point(500, 500)));   // the hover style gives what shows: still a new target
+        w.Dispatch(new MouseMoveEvent(new Point(500, 500)));
         w.Draw();
-        for (int i = 0; i < 10; i++) { Advance(d, 20); w.Draw(); Assert.Equal(Red, Drawn(w)); }
-        Assert.False(w.IsDirty);
+        for (int i = 0; i < 10; i++) { Advance(d, 20); w.Draw(); Drawn(w).Should().Be(Red); }
+        w.IsDirty.Should().BeFalse();
     });
 
     [Fact]
@@ -197,28 +194,27 @@ public class TransitionTests
         w.Draw();
         Advance(d, 20);
         w.Draw();
-        round.Value = false;                          // during the delay: 0 is what shows, and is the new target
+        round.Value = false;
         w.Draw();
         Advance(d, 200);
         w.Draw();
-        Assert.Equal(0, box.Style.CornerRadii.TopLeft);
-        // An unrelated write mid-way leaves a moving one going, from where it is.
+        box.Style.CornerRadii.TopLeft.Should().Be(0);
         round.Value = true;
         w.Draw();
         Advance(d, 100);
         w.Draw();
-        Assert.Equal(10, box.Style.CornerRadii.TopLeft, 3);
+        box.Style.CornerRadii.TopLeft.Should().BeApproximately(10, MathF.Pow(10, -3));
         pad.Value = 4;
-        Assert.Equal(20, box.Style.CornerRadii.TopLeft);   // the app reads what it asked for
+        box.Style.CornerRadii.TopLeft.Should().Be(20);
         w.Draw();
-        Assert.Equal(10, box.Style.CornerRadii.TopLeft, 3);   // and it shows where it was
-        Assert.Equal(4, box.Style.Padding.Left);
+        box.Style.CornerRadii.TopLeft.Should().BeApproximately(10, MathF.Pow(10, -3));
+        box.Style.Padding.Left.Should().Be(4);
         Advance(d, 25);
         w.Draw();
-        Assert.Equal(15, box.Style.CornerRadii.TopLeft, 3);
+        box.Style.CornerRadii.TopLeft.Should().BeApproximately(15, MathF.Pow(10, -3));
         Advance(d, 30);
         w.Draw();
-        Assert.Equal(20, box.Style.CornerRadii.TopLeft);
+        box.Style.CornerRadii.TopLeft.Should().Be(20);
     });
 
     [Fact]
@@ -233,18 +229,18 @@ public class TransitionTests
         w.Draw();
         on.Value = true;
         w.Draw();
-        Assert.Equal(Blue, box.Style.BorderColor);    // not listed: there at once
-        Assert.Equal(0, box.Style.CornerRadii.TopLeft);
+        box.Style.BorderColor.Should().Be(Blue);
+        box.Style.CornerRadii.TopLeft.Should().Be(0);
         Advance(d, 40);
         w.Draw();
-        Assert.Equal(0, box.Style.CornerRadii.TopLeft);   // still waiting out its delay
+        box.Style.CornerRadii.TopLeft.Should().Be(0);
         Advance(d, 60);
         w.Draw();
-        Assert.Equal(10, box.Style.CornerRadii.TopLeft, 3);
-        Assert.Equal(10, w.Scene.Quad(w.Scene.QuadCount - 1).CornerRadii.TopLeft / 2, 3);   // drawn, at scale 2
+        box.Style.CornerRadii.TopLeft.Should().BeApproximately(10, MathF.Pow(10, -3));
+        (w.Scene.Quad(w.Scene.QuadCount - 1).CornerRadii.TopLeft / 2).Should().BeApproximately(10, MathF.Pow(10, -3));
         Advance(d, 100);
         w.Draw();
-        Assert.Equal(20, box.Style.CornerRadii.TopLeft);
+        box.Style.CornerRadii.TopLeft.Should().Be(20);
     });
 
     [Fact]
@@ -259,23 +255,23 @@ public class TransitionTests
                 .Child(Div().W(50).H(20).Bg(Red))));
         w.Draw();
         on.Value = true;
-        w.Draw();                                     // a repaint gives it its layer, live
+        w.Draw();
         Advance(d, 50);
         int version = w.Scene.Version;
         w.Draw();
-        Assert.Equal(version, w.Scene.Version);      // moved in place
+        w.Scene.Version.Should().Be(version);
         int layer = (int)w.Scene.Quad(w.Scene.QuadCount - 1).Layer;
-        Assert.Equal(0.6f, w.Scene.LayerOpacity(layer), 3);
+        w.Scene.LayerOpacity(layer).Should().BeApproximately(0.6f, MathF.Pow(10, -3));
         var m = w.Scene.LayerLocalTransform(layer);
-        Assert.Equal(MathF.PI / 4, MathF.Atan2(m.M12, m.M11), 3);   // a turn of 45°...
-        Assert.Equal(1, MathF.Sqrt(m.M11 * m.M11 + m.M12 * m.M12), 3);   // ...not shrunk half way, as moving the matrix would
+        MathF.Atan2(m.M12, m.M11).Should().BeApproximately(MathF.PI / 4, MathF.Pow(10, -3));
+        MathF.Sqrt(m.M11 * m.M11 + m.M12 * m.M12).Should().BeApproximately(1, MathF.Pow(10, -3));
         Advance(d, 60);
         w.Draw();
-        Assert.Equal(0.2f, w.Scene.LayerOpacity(layer), 5);
+        w.Scene.LayerOpacity(layer).Should().BeApproximately(0.2f, MathF.Pow(10, -5));
         m = w.Scene.LayerLocalTransform(layer);
-        Assert.Equal(MathF.PI / 2, MathF.Atan2(m.M12, m.M11), 3);
-        w.Draw();                                     // a moved layer works hover out again, once
-        Assert.False(w.IsDirty);
+        MathF.Atan2(m.M12, m.M11).Should().BeApproximately(MathF.PI / 2, MathF.Pow(10, -3));
+        w.Draw();
+        w.IsDirty.Should().BeFalse();
     });
 
     [Fact]
@@ -293,8 +289,8 @@ public class TransitionTests
         w.Draw();
         int layer = (int)w.Scene.Quad(w.Scene.QuadCount - 1).Layer;
         var m = w.Scene.LayerLocalTransform(layer);
-        Assert.Equal(-1, m.M11, 3);                  // half way is 180°, upside down, not 0°
-        Assert.Equal(0, m.M12, 3);
+        m.M11.Should().BeApproximately(-1, MathF.Pow(10, -3));
+        m.M12.Should().BeApproximately(0, MathF.Pow(10, -3));
     });
 
     [Fact]
@@ -313,17 +309,16 @@ public class TransitionTests
         Advance(d, 50);
         w.Draw();
         var store = box.Store;
-        Assert.Equal(150, store.Tree.Box(box.Id).Width, 2);
-        Assert.Equal(5, box.Style.Padding.Left, 3);
-        Assert.Equal(10, row.Style.ColumnGap, 3);
+        store.Tree.Box(box.Id).Width.Should().BeApproximately(150, MathF.Pow(10, -2));
+        box.Style.Padding.Left.Should().BeApproximately(5, MathF.Pow(10, -3));
+        row.Style.ColumnGap.Should().BeApproximately(10, MathF.Pow(10, -3));
         Advance(d, 60);
         w.Draw();
-        Assert.Equal(200, store.Tree.Box(box.Id).Width);
-        Assert.Equal(20, row.Style.ColumnGap);
-        // A size of another kind (auto) jumps.
+        store.Tree.Box(box.Id).Width.Should().Be(200);
+        row.Style.ColumnGap.Should().Be(20);
         box.StyleRef.Width = Length.Auto;
         w.Draw();
-        Assert.True(box.Style.Width.IsAuto);
+        box.Style.Width.IsAuto.Should().BeTrue();
     });
 
     [Fact]
@@ -359,12 +354,12 @@ public class TransitionTests
         w.Draw();
         Advance(d, 10);
         w.Draw();
-        Assert.Equal(1, UiStore.Current.TransitionsRunning);
+        UiStore.Current.TransitionsRunning.Should().Be(1);
         show.Value = false;
         w.Draw();
         Advance(d, 10);
         w.Draw();
-        Assert.Equal(0, UiStore.Current.TransitionsRunning);
-        Assert.False(w.IsDirty);
+        UiStore.Current.TransitionsRunning.Should().Be(0);
+        w.IsDirty.Should().BeFalse();
     });
 }

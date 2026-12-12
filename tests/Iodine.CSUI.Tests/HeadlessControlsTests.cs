@@ -1,7 +1,9 @@
 using System.Collections.Immutable;
+
 using Iodine.CSUI;
 using Iodine.CSUI.Testing;
 using Iodine.Headless.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Tests;
@@ -18,37 +20,33 @@ public class HeadlessControlsTests
 
     static string FocusedName(TestWindow w) => w.Tree.Focus?.Name ?? "";
 
-    // ---------------------------------------------------------------- switch
-
     [Fact]
     public void A_switch_flips_by_click_Enter_Space_and_its_label_and_its_thumb_has_its_states() => TestWindow.Run(() =>
     {
         bool refuse = false;
         var asked = new List<(bool Value, PointerKind? Pointer)>();
-        var wifi = new Switch { OnChange = (v, ref d) => { asked.Add((v, d.Pointer)); if (refuse) d.Cancel(); } };
+        var wifi = new Switch { OnChange = (v, ref d) => { asked.Add((v, d.Pointer)); if (refuse) { d.Cancel(); } } };
         Node thumb = default;
         using var w = new TestWindow(() => Div().SizeFull().FlexRow().Gap(8).Children(
             wifi.Root(Box(40).Child(thumb = wifi.Thumb(Box()))),
             wifi.Label(Text("Wi-Fi"))));
-        Assert.Equal("Wi-Fi", w.Get(Role.Switch).Name);          // its label names it
+        w.Get(Role.Switch).Name.Should().Be("Wi-Fi");
         w.Click(w.Get(Role.Switch));
-        Assert.True(wifi.Checked);
-        Assert.True(w.Get(Role.Switch).Has(AccessStates.Checked));
-        Assert.True((thumb.States & NodeStates.Checked) != 0);
+        wifi.Checked.Should().BeTrue();
+        w.Get(Role.Switch).Has(AccessStates.Checked).Should().BeTrue();
+        ((thumb.States & NodeStates.Checked) != 0).Should().BeTrue();
         w.Key(Key.Enter);
-        Assert.False(wifi.Checked);
+        wifi.Checked.Should().BeFalse();
         w.Key(Key.Space);
-        Assert.True(wifi.Checked);
-        w.Click(w.GetByText("Wi-Fi"));                            // the label presses it and focuses it
-        Assert.False(wifi.Checked);
-        Assert.Equal("Wi-Fi", FocusedName(w));
+        wifi.Checked.Should().BeTrue();
+        w.Click(w.GetByText("Wi-Fi"));
+        wifi.Checked.Should().BeFalse();
+        FocusedName(w).Should().Be("Wi-Fi");
         refuse = true;
         w.Click(w.Get(Role.Switch));
-        Assert.False(wifi.Checked);
-        Assert.Equal(
-            [(true, PointerKind.Mouse), (false, PointerKind.Keyboard), (true, PointerKind.Keyboard),
-             (false, PointerKind.Mouse), (true, PointerKind.Mouse)],
-            asked);
+        wifi.Checked.Should().BeFalse();
+        asked.Should().Equal([(true, PointerKind.Mouse), (false, PointerKind.Keyboard), (true, PointerKind.Keyboard),
+             (false, PointerKind.Mouse), (true, PointerKind.Mouse)]);
     });
 
     [Fact]
@@ -60,23 +58,21 @@ public class HeadlessControlsTests
         var beta = new Switch { Disabled = () => off.Value };
         using var w = new TestWindow(() => Div().SizeFull().FlexRow().Children(
             sync.Root(Box().Label("Sync")), beta.Root(Box().Label("Beta"))));
-        Assert.True(w.Get(Role.Switch, "Sync").Has(AccessStates.ReadOnly | AccessStates.Required));
+        w.Get(Role.Switch, "Sync").Has(AccessStates.ReadOnly | AccessStates.Required).Should().BeTrue();
         w.Tab();
-        Assert.Equal("Sync", FocusedName(w));
+        FocusedName(w).Should().Be("Sync");
         w.Key(Key.Space).Click(w.Get(Role.Switch, "Sync"));
-        Assert.True(sync.Checked);
+        sync.Checked.Should().BeTrue();
         w.Tab();
-        Assert.Equal("Sync", FocusedName(w));                     // the disabled switch is no Tab stop
+        FocusedName(w).Should().Be("Sync");
         w.Click(w.Get(Role.Switch, "Beta"));
-        Assert.False(beta.Checked);
+        beta.Checked.Should().BeFalse();
         locked.Value = false;
         off.Value = false;
         w.Click(w.Get(Role.Switch, "Sync")).Click(w.Get(Role.Switch, "Beta"));
-        Assert.False(sync.Checked);
-        Assert.True(beta.Checked);
+        sync.Checked.Should().BeFalse();
+        beta.Checked.Should().BeTrue();
     });
-
-    // ---------------------------------------------------------------- checkbox
 
     [Fact]
     public void A_checkbox_checks_on_Space_released_not_on_Enter_and_shows_its_mark_while_checked() => TestWindow.Run(() =>
@@ -86,21 +82,21 @@ public class HeadlessControlsTests
         using var w = new TestWindow(() => Div().SizeFull().FlexRow().Children(
             terms.Indicator(terms.Root(Box()), () => mark = Div().W(10).H(10)),
             terms.Label(Text("I agree"))));
-        Assert.Equal("I agree", w.Get(Role.CheckBox).Name);
-        Assert.False(mark.IsAlive);
+        w.Get(Role.CheckBox).Name.Should().Be("I agree");
+        mark.IsAlive.Should().BeFalse();
         w.Tab().Key(Key.Enter);
-        Assert.False(terms.Checked);                               // Enter submits forms; it doesn't check
+        terms.Checked.Should().BeFalse();
         w.Window.Dispatch(new KeyDownEvent(Key.Space, Modifiers.None));
-        Assert.False(terms.Checked);                               // not yet: on release
+        terms.Checked.Should().BeFalse();
         w.Window.Dispatch(new KeyUpEvent(Key.Space, Modifiers.None));
-        Assert.True(terms.Checked);
-        Assert.True(w.Get(Role.CheckBox).Has(AccessStates.Checked));
-        Assert.True(mark.IsAlive);
-        Assert.True((mark.States & NodeStates.Checked) != 0);    // the mark has the box's states
+        terms.Checked.Should().BeTrue();
+        w.Get(Role.CheckBox).Has(AccessStates.Checked).Should().BeTrue();
+        mark.IsAlive.Should().BeTrue();
+        ((mark.States & NodeStates.Checked) != 0).Should().BeTrue();
         w.Click(w.GetByText("I agree"));
-        Assert.False(terms.Checked);
-        w.Advance(TimeSpan.FromMilliseconds(50));                  // the mark has no transitions: gone a frame later
-        Assert.False(mark.IsAlive);
+        terms.Checked.Should().BeFalse();
+        w.Advance(TimeSpan.FromMilliseconds(50));
+        mark.IsAlive.Should().BeFalse();
     });
 
     [Fact]
@@ -109,15 +105,13 @@ public class HeadlessControlsTests
         var mixed = Signal(true);
         var all = new Checkbox { Indeterminate = () => mixed.Value, OnChange = (_, ref _) => mixed.Value = false };
         using var w = new TestWindow(() => Div().SizeFull().Child(all.Root(Box().Label("All"))));
-        Assert.True(w.Get(Role.CheckBox).Has(AccessStates.Mixed));
-        Assert.False(w.Get(Role.CheckBox).Has(AccessStates.Checked));
+        w.Get(Role.CheckBox).Has(AccessStates.Mixed).Should().BeTrue();
+        w.Get(Role.CheckBox).Has(AccessStates.Checked).Should().BeFalse();
         w.Click(w.Get(Role.CheckBox));
-        Assert.True(all.Checked);
-        Assert.False(w.Get(Role.CheckBox).Has(AccessStates.Mixed));
-        Assert.True(w.Get(Role.CheckBox).Has(AccessStates.Checked));
+        all.Checked.Should().BeTrue();
+        w.Get(Role.CheckBox).Has(AccessStates.Mixed).Should().BeFalse();
+        w.Get(Role.CheckBox).Has(AccessStates.Checked).Should().BeTrue();
     });
-
-    // ---------------------------------------------------------------- checkbox group
 
     static Node Apples(CheckboxGroup<string> g, Checkbox? parent, Func<bool>? galaDisabled = null) => g.Root(Div().SizeFull().Children(
         parent is null ? Div() : parent.Root(Box().Label("All apples")),
@@ -132,22 +126,22 @@ public class HeadlessControlsTests
         var proposed = new List<string>();
         var g = new CheckboxGroup<string>("gala")
         {
-            OnChange = (v, ref d) => { proposed.Add(string.Join(",", v)); if (refuse) d.Cancel(); },
+            OnChange = (v, ref d) => { proposed.Add(string.Join(",", v)); if (refuse) { d.Cancel(); } },
         };
         using var w = new TestWindow(() => Apples(g, null));
-        Assert.True(w.Get(Role.CheckBox, "Gala").Has(AccessStates.Checked));
+        w.Get(Role.CheckBox, "Gala").Has(AccessStates.Checked).Should().BeTrue();
         w.Click(w.Get(Role.CheckBox, "Honeycrisp")).Click(w.Get(Role.CheckBox, "Fuji"));
-        Assert.Equal(["gala", "honeycrisp", "fuji"], g.Value.Value);
+        g.Value.Value.Should().Equal(["gala", "honeycrisp", "fuji"]);
         w.Click(w.Get(Role.CheckBox, "Gala"));
-        Assert.Equal(["honeycrisp", "fuji"], g.Value.Value);
+        g.Value.Value.Should().Equal(["honeycrisp", "fuji"]);
         refuse = true;
         w.Click(w.Get(Role.CheckBox, "Gala"));
-        Assert.Equal(["honeycrisp", "fuji"], g.Value.Value);
-        Assert.False(w.Get(Role.CheckBox, "Gala").Has(AccessStates.Checked));
-        Assert.Equal(["gala,honeycrisp", "gala,honeycrisp,fuji", "honeycrisp,fuji", "honeycrisp,fuji,gala"], proposed);
-        g.Value.Value = ["fuji"];                                    // the value is the truth
-        Assert.True(w.Get(Role.CheckBox, "Fuji").Has(AccessStates.Checked));
-        Assert.False(w.Get(Role.CheckBox, "Honeycrisp").Has(AccessStates.Checked));
+        g.Value.Value.Should().Equal(["honeycrisp", "fuji"]);
+        w.Get(Role.CheckBox, "Gala").Has(AccessStates.Checked).Should().BeFalse();
+        proposed.Should().Equal(["gala,honeycrisp", "gala,honeycrisp,fuji", "honeycrisp,fuji", "honeycrisp,fuji,gala"]);
+        g.Value.Value = ["fuji"];
+        w.Get(Role.CheckBox, "Fuji").Has(AccessStates.Checked).Should().BeTrue();
+        w.Get(Role.CheckBox, "Honeycrisp").Has(AccessStates.Checked).Should().BeFalse();
     });
 
     [Fact]
@@ -157,23 +151,23 @@ public class HeadlessControlsTests
         var parent = g.Parent();
         using var w = new TestWindow(() => Apples(g, parent));
         var all = () => w.Get(Role.CheckBox, "All apples");
-        Assert.False(all().Has(AccessStates.Checked) || all().Has(AccessStates.Mixed));
-        w.Click(all());                                             // none checked: all
-        Assert.Equal(["fuji", "gala", "honeycrisp"], g.Value.Value);
-        Assert.True(all().Has(AccessStates.Checked));
-        w.Click(all());                                             // all: none
-        Assert.Empty(g.Value.Value);
+        (all().Has(AccessStates.Checked) || all().Has(AccessStates.Mixed)).Should().BeFalse();
+        w.Click(all());
+        g.Value.Value.Should().Equal(["fuji", "gala", "honeycrisp"]);
+        all().Has(AccessStates.Checked).Should().BeTrue();
+        w.Click(all());
+        g.Value.Value.Should().BeEmpty();
 
-        w.Click(w.Get(Role.CheckBox, "Gala"));                      // by hand: mixed
-        Assert.True(all().Has(AccessStates.Mixed));
+        w.Click(w.Get(Role.CheckBox, "Gala"));
+        all().Has(AccessStates.Mixed).Should().BeTrue();
         w.Click(all());
-        Assert.Equal(3, g.Value.Value.Length);
+        g.Value.Value.Length.Should().Be(3);
         w.Click(all());
-        Assert.Empty(g.Value.Value);
+        g.Value.Value.Should().BeEmpty();
         w.Click(all());
-        Assert.Equal(["gala"], g.Value.Value);                     // back to the boxes as they were left
+        g.Value.Value.Should().Equal(["gala"]);
         w.Click(all());
-        Assert.Equal(3, g.Value.Value.Length);
+        g.Value.Value.Length.Should().Be(3);
     });
 
     [Fact]
@@ -184,14 +178,12 @@ public class HeadlessControlsTests
         using var w = new TestWindow(() => Apples(g, parent, galaDisabled: () => true));
         var all = () => w.Get(Role.CheckBox, "All apples");
         w.Click(all());
-        Assert.Equal(["fuji", "gala", "honeycrisp"], g.Value.Value);
+        g.Value.Value.Should().Equal(["fuji", "gala", "honeycrisp"]);
         w.Click(all());
-        Assert.Equal(["gala"], g.Value.Value);                     // checked and disabled: stays checked
+        g.Value.Value.Should().Equal(["gala"]);
         w.Click(w.Get(Role.CheckBox, "Gala"));
-        Assert.Equal(["gala"], g.Value.Value);                     // and can't be unchecked by hand
+        g.Value.Value.Should().Equal(["gala"]);
     });
-
-    // ---------------------------------------------------------------- radio group
 
     static Node Sizes(RadioGroup<string?> g, Func<bool>? mediumDisabled = null) => g.Root(Div().SizeFull().FlexRow().Children(
         g.Radio("s").Root(Box().Label("Small")),
@@ -204,23 +196,23 @@ public class HeadlessControlsTests
         var g = new RadioGroup<string?>("m");
         using var w = new TestWindow(() => Div().SizeFull().Children(Div().W(20).H(20).Focusable().Label("Before"),
             Sizes(g), Div().W(20).H(20).Focusable().Label("After")));
-        Assert.Equal(Role.RadioGroup, w.Get(Role.RadioGroup).Role);
-        Assert.True(w.Get(Role.RadioButton, "Medium").Has(AccessStates.Checked));
+        w.Get(Role.RadioGroup).Role.Should().Be(Role.RadioGroup);
+        w.Get(Role.RadioButton, "Medium").Has(AccessStates.Checked).Should().BeTrue();
         w.Tab().Tab();
-        Assert.Equal("Medium", FocusedName(w));                     // the chosen radio is the Tab stop
+        FocusedName(w).Should().Be("Medium");
         w.Key(Key.Right);
-        Assert.Equal("Large", FocusedName(w));
-        Assert.Equal("l", g.Value.Value);
-        w.Key(Key.Right);                                           // wraps
-        Assert.Equal(("Small", "s"), (FocusedName(w), g.Value.Value));
-        w.Key(Key.Up, Modifiers.Shift);                             // either axis, and Shift too
-        Assert.Equal(("Large", "l"), (FocusedName(w), g.Value.Value));
-        w.Key(Key.Down, Modifiers.Control);                         // another modifier: not the group's
-        Assert.Equal("l", g.Value.Value);
+        FocusedName(w).Should().Be("Large");
+        g.Value.Value.Should().Be("l");
+        w.Key(Key.Right);
+        ((FocusedName(w), g.Value.Value)).Should().Be(("Small", "s"));
+        w.Key(Key.Up, Modifiers.Shift);
+        ((FocusedName(w), g.Value.Value)).Should().Be(("Large", "l"));
+        w.Key(Key.Down, Modifiers.Control);
+        g.Value.Value.Should().Be("l");
         w.Tab();
-        Assert.Equal("After", FocusedName(w));
+        FocusedName(w).Should().Be("After");
         w.Tab(backward: true);
-        Assert.Equal("Large", FocusedName(w));
+        FocusedName(w).Should().Be("Large");
     });
 
     [Fact]
@@ -231,15 +223,15 @@ public class HeadlessControlsTests
         using var w = new TestWindow(() => Sizes(g, mediumDisabled: () => true));
         w.Tab();
         w.Key(Key.Right);
-        Assert.Equal(("Large", "l"), (FocusedName(w), g.Value.Value));
+        ((FocusedName(w), g.Value.Value)).Should().Be(("Large", "l"));
         w.Click(w.Get(Role.RadioButton, "Medium"));
-        Assert.Equal("l", g.Value.Value);
-        w.Click(w.Get(Role.RadioButton, "Large")).Key(Key.Space);   // chosen already
+        g.Value.Value.Should().Be("l");
+        w.Click(w.Get(Role.RadioButton, "Large")).Key(Key.Space);
         w.Key(Key.Left);
-        Assert.Equal("Small", FocusedName(w));
+        FocusedName(w).Should().Be("Small");
         w.Key(Key.Enter);
-        Assert.Equal("s", g.Value.Value);
-        Assert.Equal(["l", "s"], asked);
+        g.Value.Value.Should().Be("s");
+        asked.Should().Equal(["l", "s"]);
     });
 
     [Fact]
@@ -247,22 +239,22 @@ public class HeadlessControlsTests
     {
         bool refuse = true;
         var locked = Signal(false);
-        var g = new RadioGroup<string?> { OnChange = (_, ref d) => { if (refuse) d.Cancel(); }, ReadOnly = () => locked.Value };
+        var g = new RadioGroup<string?> { OnChange = (_, ref d) => { if (refuse) { d.Cancel(); } }, ReadOnly = () => locked.Value };
         using var w = new TestWindow(() => Div().SizeFull().Child(Sizes(g)));
-        Assert.Empty(w.QueryAll(Role.RadioButton).Where(r => r.Has(AccessStates.Checked)));   // null chooses none
+        w.QueryAll(Role.RadioButton).Where(r => r.Has(AccessStates.Checked)).Should().BeEmpty();
         w.Tab();
-        Assert.Equal("Small", FocusedName(w));                      // none chosen: the first
+        FocusedName(w).Should().Be("Small");
         w.Click(w.Get(Role.RadioButton, "Large"));
-        Assert.Null(g.Value.Value);
+        g.Value.Value.Should().BeNull();
         refuse = false;
         locked.Value = true;
-        Assert.True(w.Get(Role.RadioGroup).Has(AccessStates.ReadOnly));
+        w.Get(Role.RadioGroup).Has(AccessStates.ReadOnly).Should().BeTrue();
         w.Key(Key.Left);
-        Assert.Equal("Medium", FocusedName(w));
-        Assert.Null(g.Value.Value);
+        FocusedName(w).Should().Be("Medium");
+        g.Value.Value.Should().BeNull();
         locked.Value = false;
         w.Key(Key.Space);
-        Assert.Equal("m", g.Value.Value);
+        g.Value.Value.Should().Be("m");
     });
 
     [Fact]
@@ -272,16 +264,14 @@ public class HeadlessControlsTests
         var rtl = new RadioGroup<string?>("s") { Orientation = Iodine.CSUI.Orientation.Horizontal, Direction = TextDirection.RightToLeft };
         using var w = new TestWindow(() => Div().SizeFull().Children(Sizes(down), Sizes(rtl)));
         w.Tab().Key(Key.Right);
-        Assert.Equal("s", down.Value.Value);
+        down.Value.Value.Should().Be("s");
         w.Key(Key.Down);
-        Assert.Equal("m", down.Value.Value);
-        w.Tab().Key(Key.Left);                                      // right to left: Left is next
-        Assert.Equal("m", rtl.Value.Value);
+        down.Value.Value.Should().Be("m");
+        w.Tab().Key(Key.Left);
+        rtl.Value.Value.Should().Be("m");
         w.Key(Key.Down);
-        Assert.Equal("m", rtl.Value.Value);
+        rtl.Value.Value.Should().Be("m");
     });
-
-    // ---------------------------------------------------------------- progress, meter, separator
 
     [Fact]
     public void A_progress_bar_says_how_far_with_its_states_text_range_and_indicator_width() => TestWindow.Run(() =>
@@ -294,31 +284,31 @@ public class HeadlessControlsTests
             track = upload.Track(Div().W(200).H(4).Child(fill = upload.Indicator(Div().H(4)))),
             upload.Value()))));
         var bar = w.Get(Role.ProgressBar);
-        Assert.Equal("Uploading", bar.Name);
-        Assert.Equal("50%", bar.Value);                             // its place in the range
-        Assert.Equal(new AccessRange(30, 20, 40), bar.Range);
-        Assert.Equal(100, fill.Layout.Width);
-        Assert.Null(w.Tree.Root.Descendants().FirstOrDefault(n => n.Name == "50%"));   // the text is the bar's to say
-        Assert.Equal(NodeStates.None, root.States & (NodeStates.Indeterminate | NodeStates.Complete));
+        bar.Name.Should().Be("Uploading");
+        bar.Value.Should().Be("50%");
+        bar.Range.Should().Be(new AccessRange(30, 20, 40));
+        fill.Layout.Width.Should().Be(100);
+        w.Tree.Root.Descendants().FirstOrDefault(n => n.Name == "50%").Should().BeNull();
+        (root.States & (NodeStates.Indeterminate | NodeStates.Complete)).Should().Be(NodeStates.None);
 
         sent.Value = 45;
-        Assert.Equal(ProgressStatus.Complete, upload.Status);
-        Assert.Equal(new AccessRange(40, 20, 40), w.Get(Role.ProgressBar).Range);
-        Assert.Equal(200, fill.Layout.Width);
-        Assert.True((track.States & NodeStates.Complete) != 0);
+        upload.Status.Should().Be(ProgressStatus.Complete);
+        w.Get(Role.ProgressBar).Range.Should().Be(new AccessRange(40, 20, 40));
+        fill.Layout.Width.Should().Be(200);
+        ((track.States & NodeStates.Complete) != 0).Should().BeTrue();
 
         sent.Value = null;
         bar = w.Get(Role.ProgressBar);
-        Assert.Equal(ProgressStatus.Indeterminate, upload.Status);
-        Assert.Equal("indeterminate progress", bar.Value);
-        Assert.True(double.IsNaN(bar.Range!.Value.Value));
-        Assert.Equal("", upload.Text);
-        Assert.Null(upload.Percent);
-        Assert.True((fill.States & NodeStates.Indeterminate) != 0);
-        Assert.Equal(200, fill.Layout.Width);                       // auto while indeterminate: its styles say
+        upload.Status.Should().Be(ProgressStatus.Indeterminate);
+        bar.Value.Should().Be("indeterminate progress");
+        double.IsNaN(bar.Range!.Value.Value).Should().BeTrue();
+        upload.Text.Should().Be("");
+        upload.Percent.Should().BeNull();
+        ((fill.States & NodeStates.Indeterminate) != 0).Should().BeTrue();
+        fill.Layout.Width.Should().Be(200);
 
         sent.Value = double.NaN;
-        Assert.Equal(ProgressStatus.Indeterminate, upload.Status);
+        upload.Status.Should().Be(ProgressStatus.Indeterminate);
     });
 
     [Fact]
@@ -334,11 +324,11 @@ public class HeadlessControlsTests
         Node value = default;
         using var w = new TestWindow(() => Div().SizeFull().Child(
             files.Root(Div().Child(value = files.Value((text, raw) => $"[{text}]")))));
-        Assert.Equal("3 of 8 files", w.Get(Role.ProgressBar).Value);
-        Assert.Equal("[3 of 8]", value.Text);
+        w.Get(Role.ProgressBar).Value.Should().Be("3 of 8 files");
+        value.Text.Should().Be("[3 of 8]");
         done.Value = null;
-        Assert.Equal("counting files", w.Get(Role.ProgressBar).Value);
-        Assert.Equal("[indeterminate]", value.Text);
+        w.Get(Role.ProgressBar).Value.Should().Be("counting files");
+        value.Text.Should().Be("[indeterminate]");
     });
 
     [Fact]
@@ -352,14 +342,14 @@ public class HeadlessControlsTests
             battery.Track(Div().W(80).H(6).Child(fill = battery.Indicator(Div().H(6)))),
             battery.Value()))));
         var meter = w.Get(Role.Meter);
-        Assert.Equal(("Battery", "25%"), (meter.Name, meter.Value));
-        Assert.Equal(new AccessRange(0.25, 0, 1), meter.Range);
-        Assert.Equal(20, fill.Layout.Width);
+        ((meter.Name, meter.Value)).Should().Be(("Battery", "25%"));
+        meter.Range.Should().Be(new AccessRange(0.25, 0, 1));
+        fill.Layout.Width.Should().Be(20);
         charge.Value = double.NaN;
-        Assert.Equal(new AccessRange(0, 0, 1), w.Get(Role.Meter).Range);
+        w.Get(Role.Meter).Range.Should().Be(new AccessRange(0, 0, 1));
         charge.Value = 3;
-        Assert.Equal((new AccessRange(1, 0, 1), "100%"), (w.Get(Role.Meter).Range, w.Get(Role.Meter).Value));
-        Assert.Equal(80, fill.Layout.Width);
+        ((w.Get(Role.Meter).Range, w.Get(Role.Meter).Value)).Should().Be((new AccessRange(1, 0, 1), "100%"));
+        fill.Layout.Width.Should().Be(80);
     });
 
     [Fact]
@@ -369,17 +359,19 @@ public class HeadlessControlsTests
             Separator.Root(Div().H(1)),
             Separator.Root(Div().W(1).H(20), Iodine.CSUI.Orientation.Vertical)));
         var both = w.QueryAll(Role.Separator);
-        Assert.True(both[0].Has(AccessStates.Horizontal));          // said even though it is the default
-        Assert.True(both[1].Has(AccessStates.Vertical));
-        Assert.False(both[0].Has(AccessStates.Focusable));
+        both[0].Has(AccessStates.Horizontal).Should().BeTrue();
+        both[1].Has(AccessStates.Vertical).Should().BeTrue();
+        both[0].Has(AccessStates.Focusable).Should().BeFalse();
     });
-
-    // ---------------------------------------------------------------- avatar
 
     static void WaitForPosted(TestWindow w)
     {
         var until = DateTime.UtcNow.AddSeconds(10);
-        while (!w.Dispatcher.HasPosted && DateTime.UtcNow < until) Thread.Sleep(1);
+        while (!w.Dispatcher.HasPosted && DateTime.UtcNow < until)
+        {
+            Thread.Sleep(1);
+        }
+
         w.Advance(TimeSpan.FromMilliseconds(20));
     }
 
@@ -397,25 +389,25 @@ public class HeadlessControlsTests
             using var w = new TestWindow(() => avatar.Root(Div().W(32).H(32)
                 .Child(avatar.Image(Div().SizeFull(), () => path.Value, alt: "Ada", onStatusChange: heard.Add))
                 .Child(avatar.Fallback(Div().SizeFull(), () => Text("AL")))));
-            Assert.Equal(ImageLoadingStatus.Loading, avatar.Status);
-            Assert.Equal("AL", w.GetByText("AL").Name);
-            Assert.Null(w.Query(Role.Image, "Ada"));
+            avatar.Status.Should().Be(ImageLoadingStatus.Loading);
+            w.GetByText("AL").Name.Should().Be("AL");
+            w.Query(Role.Image, "Ada").Should().BeNull();
             WaitForPosted(w);
-            Assert.Equal(ImageLoadingStatus.Loaded, avatar.Status);
-            Assert.NotNull(w.Query(Role.Image, "Ada"));
-            Assert.Throws<InvalidOperationException>(() => w.GetByText("AL"));
+            avatar.Status.Should().Be(ImageLoadingStatus.Loaded);
+            w.Query(Role.Image, "Ada").Should().NotBeNull();
+            FluentActions.Invoking(() => w.GetByText("AL")).Should().ThrowExactly<InvalidOperationException>();
 
             path.Value = Path.Combine(dir.FullName, "missing.png");
-            Assert.Equal(ImageLoadingStatus.Loading, avatar.Status);
+            avatar.Status.Should().Be(ImageLoadingStatus.Loading);
             WaitForPosted(w);
-            Assert.Equal(ImageLoadingStatus.Error, avatar.Status);
+            avatar.Status.Should().Be(ImageLoadingStatus.Error);
             w.Advance(TimeSpan.FromMilliseconds(50));
-            Assert.Null(w.Query(Role.Image, "Ada"));
-            Assert.Equal("AL", w.GetByText("AL").Name);
-            Assert.Equal([ImageLoadingStatus.Loading, ImageLoadingStatus.Loaded, ImageLoadingStatus.Loading, ImageLoadingStatus.Error], heard);
+            w.Query(Role.Image, "Ada").Should().BeNull();
+            w.GetByText("AL").Name.Should().Be("AL");
+            heard.Should().Equal([ImageLoadingStatus.Loading, ImageLoadingStatus.Loaded, ImageLoadingStatus.Loading, ImageLoadingStatus.Error]);
 
-            path.Value = null;                                      // no source: an error at once
-            Assert.Equal(ImageLoadingStatus.Error, avatar.Status);
+            path.Value = null;
+            avatar.Status.Should().Be(ImageLoadingStatus.Error);
         }
         finally { dir.Delete(recursive: true); }
     });
@@ -426,15 +418,13 @@ public class HeadlessControlsTests
         var avatar = new Avatar();
         using var w = new TestWindow(() => avatar.Root(Div().W(32).H(32)
             .Child(avatar.Fallback(Div().SizeFull(), () => Text("AL"), TimeSpan.FromMilliseconds(300)))));
-        Assert.Equal(ImageLoadingStatus.Idle, avatar.Status);      // no image: idle, and the fallback stays
-        Assert.Throws<InvalidOperationException>(() => w.GetByText("AL"));
+        avatar.Status.Should().Be(ImageLoadingStatus.Idle);
+        FluentActions.Invoking(() => w.GetByText("AL")).Should().ThrowExactly<InvalidOperationException>();
         w.Advance(TimeSpan.FromMilliseconds(200));
-        Assert.Throws<InvalidOperationException>(() => w.GetByText("AL"));
+        FluentActions.Invoking(() => w.GetByText("AL")).Should().ThrowExactly<InvalidOperationException>();
         w.Advance(TimeSpan.FromMilliseconds(150));
-        Assert.Equal("AL", w.GetByText("AL").Name);
+        w.GetByText("AL").Name.Should().Be("AL");
     });
-
-    // ---------------------------------------------------------------- presence with a bound opacity
 
     [Fact]
     public void A_part_that_fades_by_its_opacity_stays_until_the_fade_ends() => TestWindow.Run(() =>
@@ -451,50 +441,61 @@ public class HeadlessControlsTests
         });
         open.Value = true;
         w.Advance(TimeSpan.FromMilliseconds(50));
-        Assert.True(part.IsTransitioning());                        // fading in from 0
+        part.IsTransitioning().Should().BeTrue();
         w.Advance(TimeSpan.FromMilliseconds(100));
         open.Value = false;
         w.Advance(TimeSpan.FromMilliseconds(50));
-        Assert.True(part.IsAlive);                                  // still fading out
+        part.IsAlive.Should().BeTrue();
         w.Advance(TimeSpan.FromMilliseconds(100));
-        Assert.False(presence.Mounted);
-        Assert.False(part.IsAlive);
+        presence.Mounted.Should().BeFalse();
+        part.IsAlive.Should().BeFalse();
     });
 
-    // ---------------------------------------------------------------- allocation
-
-    /// <summary>
-    /// Flipping switches and check boxes, moving through a radio group, and moving a progress bar and a meter allocate
-    /// nothing: frames included. A check box group's value is a new array on each change, as an immutable value is, so
-    /// it is not here.
-    /// </summary>
-    [Theory]
-    [InlineData("switch"), InlineData("checkbox"), InlineData("radios"), InlineData("progress"), InlineData("meter")]
-    public void Flipping_choosing_and_moving_allocates_nothing(string scenario) => TestWindow.Run(() =>
+    [Collection(AllocationBudgets.Name)]
+    public sealed class Budgets
     {
-        var on = new Switch();
-        var box = new Checkbox();
-        var sizes = new RadioGroup<string?>("s");
-        var value = Signal(0.0);
-        var bar = new Progress(() => value.Value);
-        var meter = new Meter(() => value.Value);
-        using var w = new TestWindow(() => Div().SizeFull().Children(
-            on.Root(Box().Label("On").Bg(Blue).When(NodeStates.Checked, s => s.Bg(Red))),
-            box.Root(Box().Label("Box")),
-            Sizes(sizes),
-            bar.Root(Div().W(100).Children(bar.Track(Div().W(100).H(4).Child(bar.Indicator(Div().H(4)))), bar.Value())),
-            meter.Root(Div().W(100).Children(meter.Indicator(Div().H(4)), meter.Value()))));
-        w.Tab();
-        if (scenario == "checkbox") w.Tab();
-        if (scenario == "radios") w.Tab().Tab();
-        Action<int> step = scenario switch
+        /// <summary>
+        /// Flipping switches and check boxes, moving through a radio group, and moving a progress bar and a meter allocate
+        /// nothing: frames included. A check box group's value is a new array on each change, as an immutable value is, so
+        /// it is not here.
+        /// </summary>
+        [Theory]
+        [InlineData("switch"), InlineData("checkbox"), InlineData("radios"), InlineData("progress"), InlineData("meter")]
+        public void Flipping_choosing_and_moving_allocates_nothing(string scenario) => TestWindow.Run(() =>
         {
-            "switch" => i => w.Key(i % 2 == 0 ? Key.Enter : Key.Space),
-            "checkbox" => _ => w.Key(Key.Space),
-            "radios" => i => w.Key(i % 7 < 4 ? Key.Right : Key.Left),
-            _ => i => { value.Value = i % 101; w.Draw(); },
-        };
-        long bytes = Allocation.Steady(step, 200, 300);
-        Assert.True(bytes == 0, $"{scenario}: {bytes} bytes over 300 steps");
-    });
+            var on = new Switch();
+            var box = new Checkbox();
+            var sizes = new RadioGroup<string?>("s");
+            var value = Signal(0.0);
+            var bar = new Progress(() => value.Value);
+            var meter = new Meter(() => value.Value);
+            using var w = new TestWindow(() => Div().SizeFull().Children(
+                on.Root(Box().Label("On").Bg(Blue).When(NodeStates.Checked, s => s.Bg(Red))),
+                box.Root(Box().Label("Box")),
+                Sizes(sizes),
+                bar.Root(Div().W(100).Children(bar.Track(Div().W(100).H(4).Child(bar.Indicator(Div().H(4)))), bar.Value())),
+                meter.Root(Div().W(100).Children(meter.Indicator(Div().H(4)), meter.Value()))));
+            w.Tab();
+            if (scenario == "checkbox")
+            {
+                w.Tab();
+            }
+
+            if (scenario == "radios")
+            {
+                w.Tab().Tab();
+            }
+
+            Action<int> step = scenario switch
+            {
+                "switch" => i => w.Key(i % 2 == 0 ? Key.Enter : Key.Space),
+                "checkbox" => _ => w.Key(Key.Space),
+                "radios" => i => w.Key(i % 7 < 4 ? Key.Right : Key.Left),
+                _ => i => { value.Value = i % 101; w.Draw(); }
+                ,
+            };
+            long bytes = Allocation.Steady(step, 200, 300);
+            (bytes == 0).Should().BeTrue($"{scenario}: {bytes} bytes over 300 steps");
+        });
+    }
 }

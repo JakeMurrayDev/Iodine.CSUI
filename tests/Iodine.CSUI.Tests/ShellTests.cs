@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+
 using SDL;
 
 namespace Iodine.CSUI.Tests;
@@ -13,11 +14,13 @@ public unsafe class ShellTests
     [Fact]
     public void The_SDL_library_shipped_has_the_notification_and_tray_functions()
     {
-        Assert.True(Notifications.Supported);
-        Assert.True(NativeLibrary.TryLoad("SDL3", typeof(Notifications).Assembly, null, out var lib));
+        Notifications.Supported.Should().BeTrue();
+        NativeLibrary.TryLoad("SDL3", typeof(Notifications).Assembly, null, out var lib).Should().BeTrue();
         foreach (var name in new[] { "SDL_CreateTray", "SDL_InsertTrayEntryAt", "SDL_SetTrayEntryCallback", "SDL_ClickTrayEntry",
                      "SDL_GetTrayEntries", "SDL_GetTrayEntryParent", "SDL_RemoveTrayEntry", "SDL_ShowFileDialogWithProperties" })
-            Assert.True(NativeLibrary.TryGetExport(lib, name, out _), name);
+        {
+            NativeLibrary.TryGetExport(lib, name, out _).Should().BeTrue(name);
+        }
     }
 
     [Fact]
@@ -32,18 +35,18 @@ public unsafe class ShellTests
             {
                 SDL_Event e = default;
                 var raw = (byte*)&e;
-                *(uint*)raw = 0x1500;               // SDL_EVENT_NOTIFICATION_ACTION_INVOKED
-                *(ulong*)(raw + 8) = 12345;         // timestamp
-                *(uint*)(raw + 16) = 42;            // which
+                *(uint*)raw = 0x1500;
+                *(ulong*)(raw + 8) = 12345;
+                *(uint*)(raw + 16) = 42;
                 *(IntPtr*)(raw + 24) = (IntPtr)action;
-                Assert.True(Notifications.Handle(&e));
-                *(IntPtr*)(raw + 24) = 0;            // no action id: the notification itself
-                Assert.True(Notifications.Handle(&e));
+                Notifications.Handle(&e).Should().BeTrue();
+                *(IntPtr*)(raw + 24) = 0;
+                Notifications.Handle(&e).Should().BeTrue();
                 *(uint*)raw = (uint)SDL_EventType.SDL_EVENT_KEY_DOWN;
-                Assert.False(Notifications.Handle(&e));
+                Notifications.Handle(&e).Should().BeFalse();
             }
-            Assert.Equal([new NotificationResponse(42, "open"), new NotificationResponse(42, NotificationResponse.Default)], responses);
-            Assert.True(sizeof(SDL_Event) >= 32);
+            responses.Should().Equal([new NotificationResponse(42, "open"), new NotificationResponse(42, NotificationResponse.Default)]);
+            (sizeof(SDL_Event) >= 32).Should().BeTrue();
         }
         finally { Notifications.Responded -= responses.Add; }
     }
@@ -51,9 +54,8 @@ public unsafe class ShellTests
     [Fact]
     public void Arguments_are_checked_before_anything_opens()
     {
-        // Thrown as the call is made, not through the task.
-        Assert.Throws<ArgumentException>(() => { _ = Dialogs.OpenFile([new FileFilter("Images", ".png")]); });
-        Assert.Throws<ArgumentException>(() => { _ = Dialogs.OpenFile([new FileFilter("Images", "")]); });
-        Assert.Throws<ArgumentException>(() => Notifications.Show("t", actions: [new NotificationAction("default", "Open")]));
+        FluentActions.Invoking(() => { _ = Dialogs.OpenFile([new FileFilter("Images", ".png")]); }).Should().ThrowExactly<ArgumentException>();
+        FluentActions.Invoking(() => { _ = Dialogs.OpenFile([new FileFilter("Images", "")]); }).Should().ThrowExactly<ArgumentException>();
+        FluentActions.Invoking(() => Notifications.Show("t", actions: [new NotificationAction("default", "Open")])).Should().ThrowExactly<ArgumentException>();
     }
 }

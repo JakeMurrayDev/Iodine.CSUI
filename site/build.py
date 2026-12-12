@@ -61,6 +61,8 @@ PAGES = [
      "Context, error boundaries, and themes with light and dark mode."),
     ("behaviour", "Behaviour", "Interface",
      "Popups beside a trigger or over the window, groups the arrow keys move through, enter and exit states, typeahead and placing."),
+    ("building-blocks", "Building blocks", "Interface",
+     "Platform conventions, keyed collections, selection, selectable lists, dialog buttons, access keys and forms."),
     ("components", "Headless primitives", "Interface",
      "Controls with behaviour and no look, a port of Base UI: toggles, check boxes, tabs, sliders, popovers, dialogs and menus."),
     ("shell", "Menus, dialogs and the tray", "Interface",

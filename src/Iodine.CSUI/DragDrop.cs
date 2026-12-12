@@ -2,10 +2,14 @@ using System.Numerics;
 
 namespace Iodine.CSUI;
 
-/// <summary>A file dropped on a window from the system: delivered to <see cref="NodeExtensions.OnDrop{T}"/> handlers for this type.</summary>
+/// <summary>Represents a file dropped on a window from the system.</summary>
+/// <remarks>It is delivered to <see cref="NodeExtensions.OnDrop{T}"/> handlers for this type.</remarks>
+/// <param name="Path">The full path of the dropped file.</param>
 public sealed record DroppedFile(string Path);
 
-/// <summary>Text dropped on a window from another app: delivered to <see cref="NodeExtensions.OnDrop{T}"/> handlers for this type.</summary>
+/// <summary>Represents text dropped on a window from another app.</summary>
+/// <remarks>It is delivered to <see cref="NodeExtensions.OnDrop{T}"/> handlers for this type.</remarks>
+/// <param name="Text">The dropped text.</param>
 public sealed record DroppedText(string Text);
 
 /// <summary>What a draggable node hands over, and how it shows while dragged.</summary>
@@ -29,7 +33,13 @@ internal sealed class DropTarget
         get
         {
             foreach (var (t, _, _) in Handlers)
-                if (t == TypeKey<DroppedFile>.Id || t == TypeKey<DroppedText>.Id) return true;
+            {
+                if (t == TypeKey<DroppedFile>.Id || t == TypeKey<DroppedText>.Id)
+                {
+                    return true;
+                }
+            }
+
             return false;
         }
     }
@@ -37,7 +47,13 @@ internal sealed class DropTarget
     public Action<object, Point>? Find(int type, object payload)
     {
         foreach (var (t, accept, drop) in Handlers)
-            if (t == type && (accept == null || accept(payload))) return drop;
+        {
+            if (t == type && (accept == null || accept(payload)))
+            {
+                return drop;
+            }
+        }
+
         return null;
     }
 }
@@ -57,7 +73,11 @@ internal sealed partial class UiStore
     internal DropTarget DropTargetRef(Node n)
     {
         int id = Check(n);
-        if ((Ui[id].Flags & UiFlags.DropTarget) != 0) return _dropTargets[id];
+        if ((Ui[id].Flags & UiFlags.DropTarget) != 0)
+        {
+            return _dropTargets[id];
+        }
+
         GainHandler(id, UiFlags.DropTarget);
         return _dropTargets[id] = new DropTarget();
     }
@@ -67,50 +87,79 @@ internal sealed partial class UiStore
 
     void FreeDragDrop(int id, UiFlags f)
     {
-        if ((f & UiFlags.Draggable) != 0) _dragSources.Remove(id);
-        if ((f & UiFlags.DropTarget) != 0) _dropTargets.Remove(id);
+        if ((f & UiFlags.Draggable) != 0)
+        {
+            _dragSources.Remove(id);
+        }
+
+        if ((f & UiFlags.DropTarget) != 0)
+        {
+            _dropTargets.Remove(id);
+        }
     }
 }
 
 public static partial class NodeExtensions
 {
-    /// <summary>
-    /// Let the node be dragged: a press on it that moves a few pixels picks up <paramref name="payload"/>, and
-    /// letting go over a node that takes its type (<see cref="OnDrop{T}"/>) drops it there. While dragged,
-    /// <paramref name="preview"/>, if given, is built and drawn under the pointer, above everything; Escape cancels.
-    /// </summary>
+    /// <summary>Lets the node be dragged, carrying a payload to a node that takes its type.</summary>
+    /// <remarks>
+    /// A press on the node that moves a few pixels picks up the payload, and letting go over a node that takes its type
+    /// (<see cref="OnDrop{T}"/>) drops it there. While dragged, the preview, if given, is built and drawn under the
+    /// pointer, above everything. Escape cancels.
+    /// </remarks>
+    /// <typeparam name="T">The type of the payload.</typeparam>
+    /// <param name="node">The node.</param>
+    /// <param name="payload">Makes the payload as the drag starts.</param>
+    /// <param name="preview">Builds the node drawn under the pointer while dragged, or <see langword="null"/> for none.</param>
+    /// <returns><paramref name="node"/>, for chaining.</returns>
     public static Node Draggable<T>(this Node node, Func<T> payload, Func<T, Node>? preview = null) where T : class
     {
         node.Store.SetDragSource(node, new DragSource(TypeKey<T>.Id, payload, preview == null ? null : o => preview((T)o)));
         return node;
     }
 
-    /// <summary>
-    /// Let a drag from this <see cref="Draggable{T}"/> node leave the app: when the pointer, still held, leaves the
-    /// window, the drag passes to the OS carrying what <paramref name="data"/> gives for the payload (files or text),
-    /// and any app that takes it can be dropped on, the Finder or Explorer included. Inside the window it is the
-    /// app's own drag as before. Where the OS can't take it over (Linux, for now), or <paramref name="data"/> gives
-    /// null, it stays the app's own.
-    /// </summary>
+    /// <summary>Lets a drag from a <see cref="Draggable{T}"/> node leave the app.</summary>
+    /// <remarks>
+    /// When the pointer, still held, leaves the window, the drag passes to the OS carrying what <paramref name="data"/>
+    /// gives for the payload (files or text), and any app that takes it can be dropped on, the Finder or Explorer
+    /// included. Inside the window it is the app's own drag as before. Where the OS can't take it over (Linux, for now),
+    /// or <paramref name="data"/> gives <see langword="null"/>, it stays the app's own.
+    /// </remarks>
+    /// <typeparam name="T">The type of the payload, as given to <see cref="Draggable{T}"/>.</typeparam>
+    /// <param name="node">The draggable node.</param>
+    /// <param name="data">Gives what the drag carries to other apps for a payload, or <see langword="null"/> to keep it in the app.</param>
+    /// <returns><paramref name="node"/>, for chaining.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// <paramref name="node"/> is not draggable, or was made draggable with a payload type other than <typeparamref name="T"/>.
+    /// </exception>
     public static Node DragOut<T>(this Node node, Func<T, DragData?> data) where T : class
     {
         var store = node.Store;
         var source = store.DragSourceOf(store.Check(node))
-            ?? throw new InvalidOperationException("DragOut gives a draggable node somewhere to go outside the app: make the node Draggable first.");
-        if (source.Type != TypeKey<T>.Id) throw new InvalidOperationException($"The node drags {typeof(T).Name}s only if Draggable was given that type.");
+            ?? throw new InvalidOperationException("Iodine: DragOut gives a draggable node somewhere to go outside the app: make the node Draggable first.");
+        if (source.Type != TypeKey<T>.Id)
+        {
+            throw new InvalidOperationException($"Iodine: The node drags {typeof(T)} values only if Draggable was given that type.");
+        }
+
         source.Out = o => data((T)o);
         return node;
     }
 
     /// <summary>
-    /// Take drops of <typeparamref name="T"/>: dragged from a <see cref="Draggable{T}"/> node, or, for
-    /// <see cref="DroppedFile"/> and <see cref="DroppedText"/>, files and text dragged from other apps.
-    /// <paramref name="drop"/> gets the payload and where it was let go (in window coordinates). With
-    /// <paramref name="accept"/>, only payloads it accepts. While a payload it takes is over it, the node is in
-    /// <see cref="NodeStates.DragOver"/>. A drag from another app says what it holds only as it is dropped, so while
-    /// it is held over the window the innermost node that takes files or text is in DragOver, whatever
-    /// <paramref name="accept"/> would say.
+    /// Makes the node take drops of <typeparamref name="T"/>: payloads dragged from a <see cref="Draggable{T}"/> node,
+    /// or, for <see cref="DroppedFile"/> and <see cref="DroppedText"/>, files and text dragged from other apps.
     /// </summary>
+    /// <remarks>
+    /// While a payload the node takes is over it, the node is in <see cref="NodeStates.DragOver"/>. A drag from another
+    /// app says what it holds only as it is dropped, so while it is held over the window the innermost node that takes
+    /// files or text is in <see cref="NodeStates.DragOver"/>, whatever <paramref name="accept"/> would say.
+    /// </remarks>
+    /// <typeparam name="T">The type of the payload taken.</typeparam>
+    /// <param name="node">The node.</param>
+    /// <param name="drop">Gets the payload and where it was let go, in window coordinates.</param>
+    /// <param name="accept">Decides which payloads the node takes, or <see langword="null"/> to take all.</param>
+    /// <returns><paramref name="node"/>, for chaining.</returns>
     public static Node OnDrop<T>(this Node node, Action<T, Point> drop, Func<T, bool>? accept = null) where T : class
     {
         node.Store.DropTargetRef(node).Handlers.Add((TypeKey<T>.Id, accept == null ? null : o => accept((T)o), (o, p) => drop((T)o, p)));
@@ -120,7 +169,8 @@ public static partial class NodeExtensions
 
 public sealed partial class SignalWindow
 {
-    /// <summary>The opacity of a drag preview.</summary>
+    /// <summary>Gets or sets the opacity of a drag preview.</summary>
+    /// <value>The opacity, from 0 to 1; 0.85 by default.</value>
     public static float DragPreviewOpacity { get; set; } = 0.85f;
 
     Node _dndSource, _dndTarget, _dndPreview;
@@ -130,24 +180,35 @@ public sealed partial class SignalWindow
     int _dndType;
     Owner _dndOwner;
 
-    /// <summary>Whether a drag is under way.</summary>
+    /// <summary>Gets a value indicating whether a drag is under way.</summary>
+    /// <value><see langword="true"/> if a drag is under way; otherwise, <see langword="false"/>.</value>
     public bool IsDragging => _dndActive;
 
-    /// <summary>What is being dragged, if anything.</summary>
+    /// <summary>Gets what is being dragged.</summary>
+    /// <value>The payload of the drag under way, or <see langword="null"/> when there is none.</value>
     public object? DragPayload => _dndPayload;
 
-    /// <summary>The node a drop would go to now, if any.</summary>
+    /// <summary>Gets the node a drop would go to now.</summary>
+    /// <value>The drop target under the pointer, or the default node when there is none.</value>
     public Node DropTarget => _dndTarget.IsAlive ? _dndTarget : default;
 
     /// <summary>A press may begin a drag: note the innermost draggable node pressed.</summary>
     bool DndMouseDown(in MouseDownEvent d)
     {
         _dndSource = default;
-        if (d.Button != MouseButton.Left) return false;
+        if (d.Button != MouseButton.Left)
+        {
+            return false;
+        }
+
         for (int i = _path.Count - 1; i >= 0; i--)
         {
             var n = At(_path, i);
-            if (!n.IsAlive || (_store.Ui[n.Id].Flags & UiFlags.Draggable) == 0 || _store.IsDisabled(n.Id)) continue;
+            if (!n.IsAlive || (_store.Ui[n.Id].Flags & UiFlags.Draggable) == 0 || _store.IsDisabled(n.Id))
+            {
+                continue;
+            }
+
             _dndSource = n;
             _dndStart = d.Position;
             var at = n.WindowPosition;
@@ -161,13 +222,29 @@ public sealed partial class SignalWindow
     {
         if (!_dndActive)
         {
-            if (!_dndSource.IsAlive) return false;
-            if (MathF.Abs(m.Position.X - _dndStart.X) + MathF.Abs(m.Position.Y - _dndStart.Y) < DragSlop) return false;
+            if (!_dndSource.IsAlive)
+            {
+                return false;
+            }
+
+            if (MathF.Abs(m.Position.X - _dndStart.X) + MathF.Abs(m.Position.Y - _dndStart.Y) < DragSlop)
+            {
+                return false;
+            }
+
             StartDnd();
         }
-        if (LeavingApp(m.Position)) return true;
+        if (LeavingApp(m.Position))
+        {
+            return true;
+        }
+
         SetDropTarget(DropTargetAt(m.Position));
-        if (_dndPreview.IsAlive) _repaint = true;   // the preview follows the pointer
+        if (_dndPreview.IsAlive)
+        {
+            _repaint = true;
+        }
+
         return true;
     }
 
@@ -180,9 +257,17 @@ public sealed partial class SignalWindow
         var vp = _host.LogicalSize;
         bool outside = p.X < 0 || p.Y < 0 || p.X >= vp.Width || p.Y >= vp.Height;
         if (!outside) { _dndOutTried = false; return false; }
-        if (_dndOutTried || _windowHost == null || _store.DragSourceOf(_dndSource.Id)?.Out is not { } carry) return false;
+        if (_dndOutTried || _windowHost == null || _store.DragSourceOf(_dndSource.Id)?.Out is not { } carry)
+        {
+            return false;
+        }
+
         _dndOutTried = true;
-        if (carry(_dndPayload!) is not { } data || !_windowHost.StartSystemDrag(data)) return false;
+        if (carry(_dndPayload!) is not { } data || !_windowHost.StartSystemDrag(data))
+        {
+            return false;
+        }
+
         EndDnd();
         ClearPressed();
         _downPath.Clear();
@@ -221,7 +306,11 @@ public sealed partial class SignalWindow
         for (int i = _path.Count - 1; i >= 0; i--)
         {
             var n = At(_path, i);
-            if (!n.IsAlive || _store.IsDisabled(n.Id) || _store.DropTargetOf(n.Id)?.Find(type, payload) is not { } drop) continue;
+            if (!n.IsAlive || _store.IsDisabled(n.Id) || _store.DropTargetOf(n.Id)?.Find(type, payload) is not { } drop)
+            {
+                continue;
+            }
+
             _handlerNode = n;
             drop(payload, at);
             return true;
@@ -235,7 +324,11 @@ public sealed partial class SignalWindow
     /// </summary>
     bool OnDropHover(in DropHoverEvent h)
     {
-        if (_dndActive) return false;   // our own drag has the pointer
+        if (_dndActive)
+        {
+            return false;
+        }
+
         if (h.Ended)
         {
             SetDropTarget(default);
@@ -247,16 +340,24 @@ public sealed partial class SignalWindow
         for (int i = _path.Count - 1; i >= 0 && !target.IsAlive; i--)
         {
             var n = At(_path, i);
-            if (n.IsAlive && !_store.IsDisabled(n.Id) && _store.DropTargetOf(n.Id) is { TakesSystemDrops: true }) target = n;
+            if (n.IsAlive && !_store.IsDisabled(n.Id) && _store.DropTargetOf(n.Id) is { TakesSystemDrops: true })
+            {
+                target = n;
+            }
         }
         SetDropTarget(target);
         return target.IsAlive;
     }
 
-    /// <summary>End a drag without dropping (Escape, or the window losing focus).</summary>
+    /// <summary>Ends a drag without dropping.</summary>
+    /// <remarks>Escape and the window losing focus cancel a drag this way.</remarks>
     public void CancelDrag()
     {
-        if (_dndActive) EndDnd();
+        if (_dndActive)
+        {
+            EndDnd();
+        }
+
         _dndSource = default;
     }
 
@@ -265,9 +366,9 @@ public sealed partial class SignalWindow
         var source = _store.DragSourceOf(_dndSource.Id)!;
         _dndActive = true;
         _dndOutTried = false;
-        _downPath.Clear();      // a drag is not a click on what it began over
+        _downPath.Clear();
         _capture = default;
-        _dragNode = default;    // nor a drag-scroll of the list it began in
+        _dragNode = default;
         _handlerNode = _dndSource;
         _dndPayload = source.Payload();
         _dndType = source.Type;
@@ -302,29 +403,50 @@ public sealed partial class SignalWindow
         for (int i = _path.Count - 1; i >= 0; i--)
         {
             var n = At(_path, i);
-            if (n.IsAlive && !_store.IsDisabled(n.Id) && _store.DropTargetOf(n.Id)?.Find(_dndType, _dndPayload!) != null) return n;
+            if (n.IsAlive && !_store.IsDisabled(n.Id) && _store.DropTargetOf(n.Id)?.Find(_dndType, _dndPayload!) != null)
+            {
+                return n;
+            }
         }
         return default;
     }
 
     void SetDropTarget(Node target)
     {
-        if (target == _dndTarget) return;
-        if (_dndTarget.IsAlive) _store.SetState(_dndTarget.Id, NodeStates.DragOver, false);
+        if (target == _dndTarget)
+        {
+            return;
+        }
+
+        if (_dndTarget.IsAlive)
+        {
+            _store.SetState(_dndTarget.Id, NodeStates.DragOver, false);
+        }
+
         _dndTarget = target;
-        if (target.IsAlive) _store.SetState(target.Id, NodeStates.DragOver, true);
+        if (target.IsAlive)
+        {
+            _store.SetState(target.Id, NodeStates.DragOver, true);
+        }
     }
 
     /// <summary>Lay the drag preview out at its own size, once, before painting it.</summary>
     void LayoutPreview(Size vp)
     {
-        if (_dndPreview.IsAlive && !_store.Tree.IsLayoutValid(_dndPreview.Id)) FlexLayout.ComputeContent(_store.Tree, _dndPreview.Id, vp);
+        if (_dndPreview.IsAlive && !_store.Tree.IsLayoutValid(_dndPreview.Id))
+        {
+            FlexLayout.ComputeContent(_store.Tree, _dndPreview.Id, vp);
+        }
     }
 
     /// <summary>Draw the drag preview under the pointer, where it was grabbed, above everything; it is never hit.</summary>
     void PaintPreview(Bounds window, float scale)
     {
-        if (!_dndPreview.IsAlive) return;
+        if (!_dndPreview.IsAlive)
+        {
+            return;
+        }
+
         var origin = new Point(_mouse.X - _dndGrab.X, _mouse.Y - _dndGrab.Y);
         _noHits = true;
         _scene.PushLayer(Matrix3x2.Identity, DragPreviewOpacity);

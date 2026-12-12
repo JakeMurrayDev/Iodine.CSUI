@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+
 using Iodine.CSUI.Apps;
 using Iodine.CSUI.Rendering;
 
@@ -69,29 +70,28 @@ static class Runner
 
         using var host = new HeadlessHost(gpu, text, o.Viewport, o.Scale);
 
-        // Phase 1: exercise every scenario on every model before timing anything. Tiered JIT and
-        // dynamic PGO promote shared code (layout, scene, text) on first heavy use, so without a
-        // global warm-up whichever model runs first pays for compiling code the others reuse.
         Console.Write("warming up ");
         foreach (var sc in scenarios)
         {
             foreach (var model in o.Models)
+            {
                 for (int i = 0; i < o.Warmup; i++)
                 {
                     var state = sc.Setup(host, model);
                     Measure(state, sc, i);
                     (state as IDisposable)?.Dispose();
                 }
+            }
+
             Console.Write('.');
         }
         Console.WriteLine();
 
-        // Phase 2: interleave models within each iteration (rotating which goes first) so clock
-        // and thermal drift is spread evenly across them.
         foreach (var sc in scenarios)
         {
             var samples = o.Models.ToDictionary(m => m, _ => new List<Sample>());
             for (int i = 0; i < o.Iterations; i++)
+            {
                 for (int k = 0; k < o.Models.Length; k++)
                 {
                     var model = o.Models[(i + k) % o.Models.Length];
@@ -99,6 +99,8 @@ static class Runner
                     samples[model].Add(Measure(state, sc, o.Warmup + i));
                     (state as IDisposable)?.Dispose();
                 }
+            }
+
             foreach (var model in o.Models)
             {
                 var r = Summarize(sc, model, samples[model]);
@@ -111,8 +113,10 @@ static class Runner
         Console.WriteLine();
         var memory = MeasureMemory(gpu, text, o);
         foreach (var r in memory)
+        {
             Console.WriteLine($"retained heap with {r.Rows:N0} rows  {Models.Label(r.Model),-12} {r.Open,8:0.0} MB open, {r.Closed,6:0.0} MB closed" +
                 (double.IsNaN(r.Trimmed) ? "" : $", {r.Trimmed:0.0} MB trimmed"));
+        }
 
         Directory.CreateDirectory(o.OutDir);
         var meta = new
@@ -126,8 +130,6 @@ static class Runner
             o.Warmup,
             date = DateTime.UtcNow.ToString("u"),
         };
-        // Written field by field: JsonSerializer reaches anonymous types through reflection, which Native AOT doesn't
-        // keep, and the AOT run stopped here before writing results.md.
         using (var stream = File.Create(Path.Combine(o.OutDir, "results.json")))
         using (var json = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))
         {
@@ -182,8 +184,15 @@ static class Runner
                 json.WriteNumber("rows", x.Rows);
                 json.WriteNumber("mb", x.Open);
                 json.WriteNumber("closedMb", x.Closed);
-                if (double.IsNaN(x.Trimmed)) json.WriteNull("trimmedMb");
-                else json.WriteNumber("trimmedMb", x.Trimmed);
+                if (double.IsNaN(x.Trimmed))
+                {
+                    json.WriteNull("trimmedMb");
+                }
+                else
+                {
+                    json.WriteNumber("trimmedMb", x.Trimmed);
+                }
+
                 json.WriteEndObject();
             }
             json.WriteEndArray();
@@ -255,6 +264,7 @@ static class Runner
         var list = new List<Retained>();
         const double MB = 1024.0 * 1024.0;
         foreach (var rows in new[] { 1000, 10000 })
+        {
             foreach (var m in o.Models)
             {
                 List<double> open = [], closed = [], trimmed = [];
@@ -275,7 +285,6 @@ static class Runner
                         Unmount(handle);
                         long afterClose = FullHeap();
                         closed.Add((afterClose - before) / MB);
-                        // Only signals keeps per-thread stores; asking a GPUI thread to trim would create them.
                         if (m == Model.Signals)
                         {
                             Iodine.CSUI.UI.TrimExcess();
@@ -286,6 +295,8 @@ static class Runner
                 }
                 list.Add(new Retained(m, rows, Median(open), Median(closed), trimmed.Count > 0 ? Median(trimmed) : double.NaN));
             }
+        }
+
         return list;
     }
 
@@ -298,7 +309,10 @@ static class Runner
         var thread = new Thread(() => { try { action(); } catch (Exception e) { error = e; } }, 16 << 20);
         thread.Start();
         thread.Join();
-        if (error != null) throw new InvalidOperationException("Memory measurement failed.", error);
+        if (error != null)
+        {
+            throw new InvalidOperationException("Memory measurement failed.", error);
+        }
     }
 
     /// <summary>

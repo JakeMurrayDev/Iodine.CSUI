@@ -4,16 +4,20 @@ using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Text;
+
 using Iodine.CSUI.Rendering;
+
 using SDL;
+
 using Silk.NET.WebGPU;
+
 using static SDL.SDL3;
 
 namespace Iodine.CSUI;
 
-/// <summary>
-/// The application's event loop, shared by every <see cref="PlatformWindow"/>. It sleeps until there is
-/// something to do, so an idle app uses no CPU. Each pass:
+/// <summary>Provides the application's event loop, shared by every <see cref="PlatformWindow"/>.</summary>
+/// <remarks>
+/// <para>The loop sleeps until there is something to do, so an idle app uses no CPU. Each pass:</para>
 /// <list type="number">
 /// <item>Waits for OS input, a posted action, a timer, a requested wake or a requested frame. A window that asked for a
 /// frame and presented one last pass doesn't wait at all: its present waits for the display instead, which
@@ -22,25 +26,35 @@ namespace Iodine.CSUI;
 /// actions and due timers (the thread's <see cref="Iodine.CSUI.Dispatcher"/>).</item>
 /// <item>Raises <see cref="PlatformWindow.Frame"/> on every visible window: the app draws if something changed.</item>
 /// </list>
-/// Everything here runs on the thread that opened the first window, which on macOS must be the main thread.
-/// </summary>
+/// <para>
+/// Everything here runs on the thread that opened the first window. On macOS that must be the main thread, the one
+/// that runs <c>Main</c>, since AppKit makes windows, menus and events there only; Windows and Linux take the first
+/// thread to open a window as the UI thread. Do other work on other threads, and send its results to the UI with
+/// <see cref="Post"/>.
+/// </para>
+/// <para>
+/// On macOS, trackpad flicks keep scrolling after the fingers lift, and a click that activates a window also counts
+/// as a click in it, as in other macOS apps.
+/// </para>
+/// </remarks>
 public static unsafe class Platform
 {
     static bool s_started, s_quit, s_inFrame;
     static int s_thread;
     static uint s_wakeEvent;
-    static int s_wakeQueued;     // 1 while a wake event sits in SDL's queue: posting many actions queues one
+    static int s_wakeQueued;
     static readonly List<PlatformWindow> s_windows = new();
-    static readonly ConcurrentQueue<Action> s_posted = new();   // posts made before the loop started
+    static readonly ConcurrentQueue<Action> s_posted = new();
     static Dispatcher? s_dispatcher;
     static readonly PriorityQueue<byte, long> s_wakes = new();
     static ExceptionDispatchInfo? s_watchError;
     static GpuContext? s_gpu;
 
-    /// <summary>The OS switched between light and dark mode.</summary>
+    /// <summary>Occurs when the OS switches between light and dark mode.</summary>
     public static event Action? ThemeChanged;
 
-    /// <summary>Whether the OS is in light or dark mode now.</summary>
+    /// <summary>Gets whether the OS is in light or dark mode now.</summary>
+    /// <value>The OS's mode, or <see cref="SystemTheme.Unknown"/> where it doesn't say.</value>
     public static SystemTheme Theme
     {
         get
@@ -63,24 +77,28 @@ public static unsafe class Platform
         if (s_started)
         {
             if (Environment.CurrentManagedThreadId != s_thread)
-                throw new InvalidOperationException("The platform runs on one thread: the one that opened the first window. "
+            {
+                throw new InvalidOperationException("Iodine: The platform runs on one thread: the one that opened the first window. "
                     + "Do work on other threads and send its results to the UI with Platform.Post.");
+            }
+
             return;
         }
-        // AppKit makes windows, menus and events on the main thread only; elsewhere it fails deep inside the OS, if
-        // it fails at all. Windows and Linux take the first thread to open a window as the UI thread.
         if (OperatingSystem.IsMacOS() && !SDL_IsMainThread())
-            throw new InvalidOperationException("On macOS, windows open on the main thread only: the thread that runs Main. "
+        {
+            throw new InvalidOperationException("Iodine: On macOS, windows open on the main thread only: the thread that runs Main. "
                 + "Open them there, do other work on other threads, and send its results to the UI with Platform.Post.");
-        // Trackpad flicks keep scrolling after the fingers lift, as in every other macOS app.
+        }
         SetHint(SDL_HINT_MAC_SCROLL_MOMENTUM, "1"u8);
-        // A click that activates a window also counts as a click in it.
         SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1"u8);
-        if (!SDL_Init(SDL_InitFlags.SDL_INIT_VIDEO)) throw new InvalidOperationException("SDL_Init failed: " + SDL_GetError());
+        if (!SDL_Init(SDL_InitFlags.SDL_INIT_VIDEO))
+        {
+            throw new InvalidOperationException("Iodine: SDL_Init failed: " + SDL_GetError());
+        }
+
         s_wakeEvent = SDL_RegisterEvents(1);
         SDL_AddEventWatch(&Watch, IntPtr.Zero);
         s_thread = Environment.CurrentManagedThreadId;
-        // This thread's timers and posted work run in the loop, and await continuations come back to it.
         s_dispatcher = Dispatcher.Current;
         s_dispatcher.WakeHook = Wake;
         SynchronizationContext.SetSynchronizationContext(s_dispatcher.SynchronizationContext);
@@ -89,61 +107,92 @@ public static unsafe class Platform
 
     static void SetHint(ReadOnlySpan<byte> name, ReadOnlySpan<byte> value)
     {
-        fixed (byte* n = name) fixed (byte* v = value) SDL_SetHint(n, v);
+        fixed (byte* n = name) fixed (byte* v = value)
+        {
+            SDL_SetHint(n, v);
+        }
     }
 
     internal static void Add(PlatformWindow w) => s_windows.Add(w);
     internal static void Remove(PlatformWindow w) => s_windows.Remove(w);
 
-    /// <summary>Run until every window has closed or <see cref="Quit"/> is called.</summary>
+    /// <summary>Runs the loop until every window has closed or <see cref="Quit"/> is called.</summary>
+    /// <exception cref="InvalidOperationException">
+    /// The caller isn't the platform's thread, or on macOS isn't the main thread, or SDL failed to start.
+    /// </exception>
     public static void Run()
     {
         Start();
         s_quit = false;
-        while (!s_quit && s_windows.Count > 0) RunOnce();
+        while (!s_quit && s_windows.Count > 0)
+        {
+            RunOnce();
+        }
     }
 
     /// <summary>Whether the loop was asked to end (by <see cref="Quit"/> or the OS), for checks that pump it themselves.</summary>
     internal static bool QuitRequested => s_quit;
 
-    /// <summary>Make <see cref="Run"/> return after the current pass.</summary>
+    /// <summary>Makes <see cref="Run"/> return after the current pass.</summary>
     public static void Quit()
     {
         s_quit = true;
         Wake();
     }
 
-    /// <summary>
-    /// Run <paramref name="action"/> on the platform thread at the next pass of the loop, waking it if it is
-    /// asleep. Safe to call from any thread.
-    /// </summary>
+    /// <summary>Runs an action on the platform thread at the next pass of the loop, waking the loop if it is asleep.</summary>
+    /// <remarks>It is safe to call from any thread, before the loop starts too.</remarks>
+    /// <param name="action">The action to run.</param>
     public static void Post(Action action)
     {
         var dispatcher = s_dispatcher;
-        if (dispatcher != null) dispatcher.Post(action);
-        else s_posted.Enqueue(action);
+        if (dispatcher != null)
+        {
+            dispatcher.Post(action);
+        }
+        else
+        {
+            s_posted.Enqueue(action);
+        }
+
         Wake();
     }
 
-    /// <summary>The platform thread's dispatcher: its timers and posted work run in the loop. Null until the first window opens.</summary>
+    /// <summary>Gets the platform thread's dispatcher, whose timers and posted work run in the loop.</summary>
+    /// <remarks><c>await</c> continuations on the platform thread come back to it.</remarks>
+    /// <value>The dispatcher, or <see langword="null"/> until the first window opens.</value>
     public static Dispatcher? Dispatcher => s_dispatcher;
 
-    /// <summary>Wake the loop if it is asleep. Safe to call from any thread.</summary>
+    /// <summary>Wakes the loop if it is asleep.</summary>
+    /// <remarks>It is safe to call from any thread.</remarks>
     public static void Wake()
     {
-        if (!s_started || Interlocked.Exchange(ref s_wakeQueued, 1) == 1) return;
+        if (!s_started || Interlocked.Exchange(ref s_wakeQueued, 1) == 1)
+        {
+            return;
+        }
+
         SDL_Event e = default;
         e.type = s_wakeEvent;
         SDL_PushEvent(&e);
     }
 
-    /// <summary>Run a pass of the loop at <paramref name="timestamp"/> (a <see cref="Clock.Now"/> value) even if nothing else happens.</summary>
+    /// <summary>Runs a pass of the loop at a time, even if nothing else happens.</summary>
+    /// <param name="timestamp">When to run, as a <see cref="Clock.Now"/> value.</param>
     public static void WakeAt(long timestamp) => s_wakes.Enqueue(0, timestamp);
 
-    /// <summary>Run a pass of the loop after <paramref name="delay"/> even if nothing else happens.</summary>
+    /// <summary>Runs a pass of the loop after a delay, even if nothing else happens.</summary>
+    /// <param name="delay">How long to wait.</param>
     public static void WakeAfter(TimeSpan delay) => WakeAt(Clock.Now + (long)(delay.TotalSeconds * System.Diagnostics.Stopwatch.Frequency));
 
-    /// <summary>One pass of the loop. With <paramref name="wait"/> false it doesn't sleep, for embedding the loop in another.</summary>
+    /// <summary>Runs one pass of the loop.</summary>
+    /// <param name="wait">
+    /// <see langword="true"/> to sleep until there is something to do; <see langword="false"/> to return at once, for
+    /// embedding the loop in another.
+    /// </param>
+    /// <exception cref="InvalidOperationException">
+    /// The caller isn't the platform's thread, or on macOS isn't the main thread, or SDL failed to start.
+    /// </exception>
     public static void RunOnce(bool wait = true)
     {
         Start();
@@ -153,23 +202,41 @@ public static unsafe class Platform
         if (SDL_WaitEventTimeout(&e, timeout))
         {
             Handle(&e);
-            while (SDL_PollEvent(&e)) Handle(&e);
+            while (SDL_PollEvent(&e))
+            {
+                Handle(&e);
+            }
         }
         Rethrow();
         Interlocked.Exchange(ref s_wakeQueued, 0);
-        while (s_posted.TryDequeue(out var action)) action();
+        while (s_posted.TryDequeue(out var action))
+        {
+            action();
+        }
+
         dispatcher.RunDue();
         long now = Clock.Now;
-        while (s_wakes.TryPeek(out _, out long at) && at <= now) s_wakes.Dequeue();
+        while (s_wakes.TryPeek(out _, out long at) && at <= now)
+        {
+            s_wakes.Dequeue();
+        }
 
         s_inFrame = true;
         try
         {
-            for (int i = 0; i < s_windows.Count; i++) s_windows[i].RunFrame();
+            for (int i = 0; i < s_windows.Count; i++)
+            {
+                s_windows[i].RunFrame();
+            }
         }
         finally { s_inFrame = false; }
         for (int i = s_windows.Count - 1; i >= 0; i--)
-            if (s_windows[i].IsClosing) s_windows[i].Destroy();
+        {
+            if (s_windows[i].IsClosing)
+            {
+                s_windows[i].Destroy();
+            }
+        }
     }
 
     /// <summary>How long the loop may sleep: until the next requested frame or wake, or for good (-1).</summary>
@@ -177,18 +244,40 @@ public static unsafe class Platform
     {
         long until = long.MaxValue;
         foreach (var w in s_windows)
-            if (w.WantsFrame) until = Math.Min(until, w.NextFrameAt);
-        if (s_wakes.TryPeek(out _, out long at)) until = Math.Min(until, at);
+        {
+            if (w.WantsFrame)
+            {
+                until = Math.Min(until, w.NextFrameAt);
+            }
+        }
+
+        if (s_wakes.TryPeek(out _, out long at))
+        {
+            until = Math.Min(until, at);
+        }
+
         until = Math.Min(until, s_dispatcher!.NextDue);
-        if (until == long.MaxValue) return -1;
+        if (until == long.MaxValue)
+        {
+            return -1;
+        }
+
         double ms = Clock.Between(now, until);
         return ms <= 0 ? 0 : (int)Math.Min(ms, int.MaxValue);
     }
 
     static void Handle(SDL_Event* e)
     {
-        if (e->type == s_wakeEvent) return;
-        if (Notifications.Handle(e)) return;
+        if (e->type == s_wakeEvent)
+        {
+            return;
+        }
+
+        if (Notifications.Handle(e))
+        {
+            return;
+        }
+
         switch ((SDL_EventType)e->type)
         {
             case SDL_EventType.SDL_EVENT_QUIT:
@@ -198,14 +287,19 @@ public static unsafe class Platform
                 ThemeChanged?.Invoke();
                 return;
         }
-        // The window, key, text, mouse and drop events all begin with the same header, window id included.
         Find(e->window.windowID)?.Handle(e);
     }
 
     static PlatformWindow? Find(SDL_WindowID id)
     {
         foreach (var w in s_windows)
-            if (w.Id == id) return w;
+        {
+            if (w.Id == id)
+            {
+                return w;
+            }
+        }
+
         return null;
     }
 
@@ -228,7 +322,6 @@ public static unsafe class Platform
         }
         catch (Exception ex)
         {
-            // An exception must not unwind into SDL: keep it and throw it when SDL returns.
             s_watchError ??= ExceptionDispatchInfo.Capture(ex);
         }
         return true;
@@ -244,7 +337,13 @@ public static unsafe class Platform
         SDL_Event* events = stackalloc SDL_Event[Max];
         int n = SDL_PeepEvents(events, Max, SDL_EventAction.SDL_PEEKEVENT, (uint)SDL_EventType.SDL_EVENT_KEY_DOWN, (uint)SDL_EventType.SDL_EVENT_KEY_DOWN);
         for (int i = 0; i < n; i++)
-            if (SdlInput.MapScancode(events[i].key.scancode) == key) return true;
+        {
+            if (SdlInput.MapScancode(events[i].key.scancode) == key)
+            {
+                return true;
+            }
+        }
+
         return false;
     }
 
@@ -261,8 +360,6 @@ public static unsafe class Platform
         error?.Throw();
     }
 
-    // ---------------------------------------------------------------- helpers
-
     /// <summary>A null-terminated UTF-8 copy of <paramref name="s"/> in a pooled buffer; return it with <see cref="ReturnUtf8"/>.</summary>
     internal static byte[] RentUtf8(string s)
     {
@@ -275,9 +372,16 @@ public static unsafe class Platform
 }
 
 /// <summary>
-/// A native window (SDL3) presenting through a WebGPU surface: a CAMetalLayer on macOS, the HWND on Windows,
-/// the X11 window or Wayland surface on Linux. Input arrives in logical px, the same units as layout.
+/// Represents a native window, made by SDL3, that presents through a WebGPU surface: a CAMetalLayer on macOS, the HWND
+/// on Windows, and the X11 window or Wayland surface on Linux.
 /// </summary>
+/// <remarks>
+/// <para>Input arrives in logical pixels, the units layout uses.</para>
+/// <para>
+/// The window makes its accessibility adapter before it first shows, as Windows requires. The adapter does nothing until
+/// an assistive technology connects.
+/// </para>
+/// </remarks>
 public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost, IDisposable
 {
     /// <summary>Logical px one wheel notch (or ten trackpad points) scrolls.</summary>
@@ -298,72 +402,126 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
     byte[] _preeditBytes = [];
     string _preedit = "";
 
+    /// <summary>Gets the GPU the window presents with.</summary>
+    /// <value>The GPU context: the one given, or the first window's.</value>
     public GpuContext Gpu { get; }
 
-    /// <summary>Whether the system is told the window's pixels are sRGB, and converts them for the display (macOS); null where every window's are taken as sRGB.</summary>
+    /// <summary>Gets a value indicating whether the system is told the window's pixels are sRGB, and converts them for the display.</summary>
+    /// <value>
+    /// On macOS, <see langword="true"/> if the window's layer is tagged sRGB; otherwise, <see langword="false"/>.
+    /// <see langword="null"/> elsewhere, where every window's pixels are taken as sRGB.
+    /// </value>
     public bool? ColorMatched => OperatingSystem.IsMacOS() ? DisplayColor.IsSrgb(SDL_Metal_GetLayer(_metalView)) : null;
+
     /// <summary>The window's AccessKit adapter: null where its native library isn't shipped.</summary>
     internal WindowAccessibility? Accessibility { get; private set; }
-    /// <summary>Whether a screen reader or other assistive technology is reading the window.</summary>
+
+    /// <summary>Gets a value indicating whether a screen reader or other assistive technology is reading the window.</summary>
+    /// <value><see langword="true"/> if one is connected; otherwise, <see langword="false"/>.</value>
     public bool AccessibilityActive => Accessibility?.Active ?? false;
-    IntPtr _nsWindow, _hwnd;
+    readonly IntPtr _nsWindow, _hwnd;
 
     /// <summary>The SDL window, or null once destroyed.</summary>
     internal SDL_Window* SdlWindow => _window;
+
     /// <summary>The window's NSWindow (macOS), or 0.</summary>
     internal IntPtr NativeWindow => _nsWindow;
+
     /// <summary>The window's HWND (Windows), or 0.</summary>
     internal IntPtr Hwnd => _hwnd;
+
     /// <summary>Whether the window has the keyboard: it is the active window.</summary>
     internal bool HasKeyboardFocus => _window != null && SDL_GetKeyboardFocus() == _window;
 
-    /// <summary>
-    /// Hand the drag under way to the OS (macOS, Windows): see <see cref="IWindowHost.StartSystemDrag"/>. On macOS the
-    /// session runs on in AppKit's loop; on Windows this returns once it has dropped or been cancelled.
-    /// </summary>
+    /// <inheritdoc />
+    /// <remarks>
+    /// It works on macOS and Windows. On macOS the session runs on in AppKit's loop; on Windows this returns once the drag
+    /// has dropped or been cancelled.
+    /// </remarks>
     public bool StartSystemDrag(DragData data)
     {
-        if (OperatingSystem.IsMacOS() && _nsWindow != 0) return MacDrag.Begin(_nsWindow, data);
-        if (OperatingSystem.IsWindows() && _hwnd != 0) return WinDrag.Run(data, out _);
+        if (OperatingSystem.IsMacOS() && _nsWindow != 0)
+        {
+            return MacDrag.Begin(_nsWindow, data);
+        }
+
+        if (OperatingSystem.IsWindows() && _hwnd != 0)
+        {
+            return WinDrag.Run(data, out _);
+        }
+
         return false;
     }
 
-    /// <summary>Minimize the window to the dock or taskbar.</summary>
-    public void Minimize() { if (_window != null) SDL_MinimizeWindow(_window); }
-
-    /// <summary>Maximize the window, or restore it if it is maximized.</summary>
-    public void ToggleMaximized()
+    /// <summary>Minimizes the window to the dock or taskbar.</summary>
+    public void Minimize()
     {
-        if (_window == null) return;
-        if ((SDL_GetWindowFlags(_window) & SDL_WindowFlags.SDL_WINDOW_MAXIMIZED) != 0) SDL_RestoreWindow(_window);
-        else SDL_MaximizeWindow(_window);
+        if (_window != null)
+        {
+            SDL_MinimizeWindow(_window);
+        }
     }
 
-    /// <summary>Enter full screen, or leave it.</summary>
+    /// <summary>Maximizes the window, or restores it if it is maximized.</summary>
+    public void ToggleMaximized()
+    {
+        if (_window == null)
+        {
+            return;
+        }
+
+        if ((SDL_GetWindowFlags(_window) & SDL_WindowFlags.SDL_WINDOW_MAXIMIZED) != 0)
+        {
+            SDL_RestoreWindow(_window);
+        }
+        else
+        {
+            SDL_MaximizeWindow(_window);
+        }
+    }
+
+    /// <summary>Makes the window full screen, or leaves full screen.</summary>
     public void ToggleFullScreen()
     {
-        if (_window == null) return;
+        if (_window == null)
+        {
+            return;
+        }
+
         SDL_SetWindowFullscreen(_window, (SDL_GetWindowFlags(_window) & SDL_WindowFlags.SDL_WINDOW_FULLSCREEN) == 0);
     }
 
-    /// <summary>
-    /// What the OS's accessibility API gives a screen reader for this window, one element a line, indented by depth.
-    /// Asking connects the adapter, as a screen reader would. macOS only (null elsewhere, or with no adapter): a check
-    /// of the adapter from end to end, for tests and diagnostics.
-    /// </summary>
+    /// <summary>Gets what the OS's accessibility API gives a screen reader for this window, one element a line, indented by depth.</summary>
+    /// <remarks>
+    /// Asking connects the adapter, as a screen reader would. It checks the adapter from end to end, for tests and
+    /// diagnostics, and works on macOS only.
+    /// </remarks>
+    /// <param name="maxElements">The most elements to describe.</param>
+    /// <returns>The description, or <see langword="null"/> on other platforms or without an adapter.</returns>
     public string? NativeAccessibilityTree(int maxElements = 200) =>
         OperatingSystem.IsMacOS() && Accessibility != null && _nsWindow != 0 ? NativeAccessibility.Describe(_nsWindow, maxElements) : null;
 
-    /// <summary>Press the first element the OS's accessibility API titles or labels <paramref name="name"/>, as VoiceOver does (macOS).</summary>
+    /// <summary>Presses an element through the OS's accessibility API, as VoiceOver does.</summary>
+    /// <remarks>It works on macOS only.</remarks>
+    /// <param name="name">The title or label of the element to press; the first that has it is pressed.</param>
+    /// <returns><see langword="true"/> if an element was pressed; otherwise, <see langword="false"/>.</returns>
     public bool NativeAccessibilityPress(string name) =>
         OperatingSystem.IsMacOS() && Accessibility != null && _nsWindow != 0 && NativeAccessibility.Press(_nsWindow, name);
+
+    /// <inheritdoc />
     public TextSystem Text { get; }
+
+    /// <inheritdoc />
     public Size LogicalSize => new(_pixelWidth / _scale, _pixelHeight / _scale);
+
+    /// <inheritdoc />
     public float ScaleFactor => _scale;
     internal SDL_WindowID Id { get; }
     internal bool IsClosing => _closing;
+
     /// <summary>A frame was asked for, the window can show it, and the loop shouldn't sleep past <see cref="NextFrameAt"/>.</summary>
     internal bool WantsFrame => _frameRequested && _visible && !_closing;
+
     /// <summary>
     /// When the requested frame should run. Right away if the last frame presented, since the present itself
     /// waited for the display; otherwise one refresh after the last frame began, so a frame request that
@@ -371,46 +529,86 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
     /// </summary>
     internal long NextFrameAt => _presented ? 0 : _frameStart + _frameInterval;
 
-    /// <summary>Input for this window: keys, text, pointer, and window focus.</summary>
+    /// <summary>Occurs when input arrives for this window: keys, text, the pointer and window focus.</summary>
+    /// <remarks>
+    /// Double and triple clicks are counted with the system's own interval and distance. A finger or a pen arrives as
+    /// a mouse, marked by its <see cref="PointerKind"/>. Wheel deltas follow the system's natural-scrolling setting; a
+    /// trackpad's come in fractions of a notch, and a wheel's in whole notches.
+    /// </remarks>
     public event Action<InputEvent>? Input;
-    /// <summary>The window's size or scale changed.</summary>
+
+    /// <summary>Occurs when the window's size or scale changes.</summary>
     public event Action? Resized;
-    /// <summary>
-    /// Once per pass of the loop while the window is visible, after input: draw here if anything changed.
-    /// Call <see cref="RequestFrame"/> to be called again promptly (for animation) rather than at the next input.
-    /// </summary>
+
+    /// <summary>Occurs once per pass of the loop while the window is visible, after input: draw here if anything changed.</summary>
+    /// <remarks>
+    /// Call <see cref="RequestFrame"/> to be called again promptly, for animation, rather than at the next input. A
+    /// window nobody can see doesn't draw: on macOS, presenting to a covered window can block for a second.
+    /// </remarks>
     public event Action? Frame;
-    /// <summary>The user asked to close the window. Without a handler it closes; with one, the handler decides.</summary>
+
+    /// <summary>Occurs when the user asks to close the window.</summary>
+    /// <remarks>Without a handler the window closes; with one, the handler decides.</remarks>
     public event Action? CloseRequested;
-    /// <summary>The window has closed and is gone: raised once, as its native window is destroyed.</summary>
+
+    /// <summary>Occurs once, as the window closes and its native window is destroyed.</summary>
     public event Action? Closed;
 
+    /// <summary>Initializes a new instance of the <see cref="PlatformWindow"/> class.</summary>
+    /// <remarks>
+    /// The window opens on the platform's thread: the first window's, which on macOS must be the main thread. Text
+    /// input stays off until <see cref="StartTextInput"/>.
+    /// </remarks>
+    /// <param name="title">The window's title.</param>
+    /// <param name="width">The window's width, in logical pixels.</param>
+    /// <param name="height">The window's height, in logical pixels.</param>
+    /// <param name="text">The text system that shapes and rasterizes the window's text.</param>
+    /// <param name="gpu">The GPU to present with, or <see langword="null"/> for the first window's.</param>
+    /// <exception cref="InvalidOperationException">
+    /// The caller isn't the platform's thread, or on macOS isn't the main thread, or SDL or WebGPU couldn't make the window.
+    /// </exception>
     public PlatformWindow(string title, int width, int height, TextSystem text, GpuContext? gpu = null)
     {
         Platform.Start();
         Text = text;
         _title = title;
         var flags = SDL_WindowFlags.SDL_WINDOW_RESIZABLE | SDL_WindowFlags.SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WindowFlags.SDL_WINDOW_HIDDEN;
-        if (OperatingSystem.IsMacOS()) flags |= SDL_WindowFlags.SDL_WINDOW_METAL;
+        if (OperatingSystem.IsMacOS())
+        {
+            flags |= SDL_WindowFlags.SDL_WINDOW_METAL;
+        }
+
         var utf8 = Platform.RentUtf8(title);
-        fixed (byte* t = utf8) _window = SDL_CreateWindow(t, width, height, flags);
+        fixed (byte* t = utf8)
+        {
+            _window = SDL_CreateWindow(t, width, height, flags);
+        }
+
         Platform.ReturnUtf8(utf8);
-        if (_window == null) throw new InvalidOperationException("SDL_CreateWindow failed: " + SDL_GetError());
+        if (_window == null)
+        {
+            throw new InvalidOperationException("Iodine: SDL_CreateWindow failed: " + SDL_GetError());
+        }
+
         Id = SDL_GetWindowID(_window);
 
         Gpu = gpu ?? Platform.SharedGpu ?? new GpuContext();
         _surface = CreateSurface();
-        if (Gpu.Device == null) Gpu.Initialize(_surface);
-        if (gpu == null) Platform.SharedGpu ??= Gpu;
+        if (Gpu.Device == null)
+        {
+            Gpu.Initialize(_surface);
+        }
+
+        if (gpu == null)
+        {
+            Platform.SharedGpu ??= Gpu;
+        }
+
         _renderer = new SceneRenderer(Gpu, _format, Text);
         SyncSize(notify: false);
 
-        // Text arrives until the framework says otherwise: a signal window turns it on only while a text field
-        // has focus, so an input method doesn't pop up over shortcuts.
         SDL_StartTextInput(_window);
         _textInput = true;
-        // The accessibility adapter comes before the window shows (Windows refuses one after). It does nothing until an
-        // assistive technology connects; whatever draws in the window describes it through Accessibility.Source.
         try
         {
             var props = SDL_GetWindowProperties(_window);
@@ -469,7 +667,11 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
             else
             {
                 long window;
-                fixed (byte* name = SDL_PROP_WINDOW_X11_WINDOW_NUMBER) window = SDL_GetNumberProperty(props, name, 0);
+                fixed (byte* name = SDL_PROP_WINDOW_X11_WINDOW_NUMBER)
+                {
+                    window = SDL_GetNumberProperty(props, name, 0);
+                }
+
                 var x11 = new SurfaceDescriptorFromXlibWindow
                 {
                     Chain = new ChainedStruct { SType = SType.SurfaceDescriptorFromXlibWindow },
@@ -480,13 +682,20 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
                 surface = api.InstanceCreateSurface(Gpu.Instance, &desc);
             }
         }
-        if (surface == null) throw new InvalidOperationException("Could not create a WebGPU surface for the window.");
+        if (surface == null)
+        {
+            throw new InvalidOperationException("Iodine: Could not create a WebGPU surface for the window.");
+        }
+
         return surface;
     }
 
     static IntPtr Pointer(SDL_PropertiesID props, ReadOnlySpan<byte> name)
     {
-        fixed (byte* n = name) return SDL_GetPointerProperty(props, n, IntPtr.Zero);
+        fixed (byte* n = name)
+        {
+            return SDL_GetPointerProperty(props, n, IntPtr.Zero);
+        }
     }
 
     /// <summary>Read the window's pixel size and scale, and resize the surface to match.</summary>
@@ -495,24 +704,42 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
         int w, h;
         SDL_GetWindowSizeInPixels(_window, &w, &h);
         float density = SDL_GetWindowPixelDensity(_window), scale = SDL_GetWindowDisplayScale(_window);
-        if (density <= 0) density = 1;
-        if (scale <= 0) scale = density;
+        if (density <= 0)
+        {
+            density = 1;
+        }
+
+        if (scale <= 0)
+        {
+            scale = density;
+        }
+
         bool changed = w != _pixelWidth || h != _pixelHeight || scale != _scale;
         _pixelWidth = w;
         _pixelHeight = h;
         _scale = scale;
-        // SDL's window coordinates are points on macOS and pixels on Windows: this takes either to logical px.
         _toLogical = density / scale;
         var mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(_window));
         float hz = mode != null && mode->refresh_rate > 0 ? mode->refresh_rate : 60;
         _frameInterval = (long)(System.Diagnostics.Stopwatch.Frequency / hz);
-        if (w != _configuredWidth || h != _configuredHeight) Configure();
-        if (changed && notify) Resized?.Invoke();
+        if (w != _configuredWidth || h != _configuredHeight)
+        {
+            Configure();
+        }
+
+        if (changed && notify)
+        {
+            Resized?.Invoke();
+        }
     }
 
     void Configure()
     {
-        if (_surface == null || _pixelWidth <= 0 || _pixelHeight <= 0) return;
+        if (_surface == null || _pixelWidth <= 0 || _pixelHeight <= 0)
+        {
+            return;
+        }
+
         var cfg = new SurfaceConfiguration
         {
             Device = Gpu.Device,
@@ -530,7 +757,11 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
 
     internal void RunFrame()
     {
-        if (_closing || !_visible || _pixelWidth <= 0 || _pixelHeight <= 0) return;
+        if (_closing || !_visible || _pixelWidth <= 0 || _pixelHeight <= 0)
+        {
+            return;
+        }
+
         _frameRequested = false;
         _presented = false;
         _frameStart = Clock.Now;
@@ -539,23 +770,36 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
 
     internal void LiveResize()
     {
-        if (_closing) return;
+        if (_closing)
+        {
+            return;
+        }
+
         SyncSize(notify: true);
         RunFrame();
     }
 
-    /// <inheritdoc/>
+    /// <inheritdoc />
     public void RequestFrame() => _frameRequested = true;
 
+    /// <inheritdoc />
     public GpuFrameStats Present(Scene scene)
     {
-        if (_closing || !_visible || _configuredWidth <= 0) return default;
+        if (_closing || !_visible || _configuredWidth <= 0)
+        {
+            return default;
+        }
+
         var api = Gpu.Api;
         SurfaceTexture st;
         api.SurfaceGetCurrentTexture(_surface, &st);
         if (st.Status != SurfaceGetCurrentTextureStatus.Success)
         {
-            if (st.Texture != null) api.TextureRelease(st.Texture);
+            if (st.Texture != null)
+            {
+                api.TextureRelease(st.Texture);
+            }
+
             Configure();
             return default;
         }
@@ -568,8 +812,6 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
         return stats;
     }
 
-    // ---------------------------------------------------------------- events
-
     internal void Handle(SDL_Event* e)
     {
         switch ((SDL_EventType)e->type)
@@ -581,11 +823,15 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
                 Raise(new KeyUpEvent(SdlInput.MapScancode(e->key.scancode), SdlInput.Mods(e->key.mod)));
                 break;
             case SDL_EventType.SDL_EVENT_TEXT_INPUT:
-            {
-                var utf8 = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(e->text.text);
-                while (SdlInput.NextRune(ref utf8, out var rune)) Raise(new TextInputEvent(rune));
-                break;
-            }
+                {
+                    var utf8 = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(e->text.text);
+                    while (SdlInput.NextRune(ref utf8, out var rune))
+                    {
+                        Raise(new TextInputEvent(rune));
+                    }
+
+                    break;
+                }
             case SDL_EventType.SDL_EVENT_TEXT_EDITING:
                 Raise(Composition(e->edit.text, e->edit.start, e->edit.length));
                 break;
@@ -593,17 +839,12 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
                 Raise(new MouseMoveEvent(ToLogical(e->motion.x, e->motion.y), SdlInput.Mods(SDL_GetModState()), SdlInput.Pointer(e->motion.which)));
                 break;
             case SDL_EventType.SDL_EVENT_MOUSE_BUTTON_DOWN:
-                // SDL counts double and triple clicks with the system's own interval and distance.
-                // A finger or pen arrives as a mouse SDL makes from it, marked by its mouse id.
                 Raise(new MouseDownEvent(ToLogical(e->button.x, e->button.y), SdlInput.Button(e->button.button), SdlInput.Mods(SDL_GetModState()), Math.Max(1, (int)e->button.clicks), SdlInput.Pointer(e->button.which)));
                 break;
             case SDL_EventType.SDL_EVENT_MOUSE_BUTTON_UP:
                 Raise(new MouseUpEvent(ToLogical(e->button.x, e->button.y), SdlInput.Button(e->button.button), SdlInput.Mods(SDL_GetModState()), SdlInput.Pointer(e->button.which)));
                 break;
             case SDL_EventType.SDL_EVENT_MOUSE_WHEEL:
-                // SDL's x is positive scrolling right; Delta is the way content moves, as with the y axis. Both
-                // already follow the system's natural-scrolling setting. A trackpad's deltas come in fractions of
-                // a notch; a wheel's in whole notches.
                 Raise(new ScrollWheelEvent(ToLogical(e->wheel.mouse_x, e->wheel.mouse_y),
                     new Point(-e->wheel.x * WheelStep, e->wheel.y * WheelStep), SdlInput.Mods(SDL_GetModState()),
                     Precise: e->wheel.x != MathF.Round(e->wheel.x) || e->wheel.y != MathF.Round(e->wheel.y)));
@@ -617,11 +858,9 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
                     Marshal.PtrToStringUTF8((IntPtr)e->drop.data) ?? ""));
                 break;
             case SDL_EventType.SDL_EVENT_DROP_POSITION:
-                // Sent as something from another app moves over the window (DROP_BEGIN, before it, has no position).
                 Raise(new DropHoverEvent(ToLogical(e->drop.x, e->drop.y)));
                 break;
             case SDL_EventType.SDL_EVENT_DROP_COMPLETE:
-                // After the drop's files or text, or when it left the window without dropping.
                 Raise(new DropHoverEvent(default, Ended: true));
                 break;
             case SDL_EventType.SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
@@ -645,7 +884,6 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
             case SDL_EventType.SDL_EVENT_WINDOW_MOVED:
                 UpdateAccessBounds();
                 break;
-            // A window nobody can see doesn't draw: on macOS, presenting to a covered window can block for a second.
             case SDL_EventType.SDL_EVENT_WINDOW_MINIMIZED:
             case SDL_EventType.SDL_EVENT_WINDOW_HIDDEN:
             case SDL_EventType.SDL_EVENT_WINDOW_OCCLUDED:
@@ -658,8 +896,15 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
                 _visible = (SDL_GetWindowFlags(_window) & (SDL_WindowFlags.SDL_WINDOW_MINIMIZED | SDL_WindowFlags.SDL_WINDOW_HIDDEN)) == 0;
                 break;
             case SDL_EventType.SDL_EVENT_WINDOW_CLOSE_REQUESTED:
-                if (CloseRequested != null) CloseRequested();
-                else Close();
+                if (CloseRequested != null)
+                {
+                    CloseRequested();
+                }
+                else
+                {
+                    Close();
+                }
+
                 break;
         }
     }
@@ -669,11 +914,19 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
     /// <summary>AT-SPI can't ask where the window is, so it is told (X11; the other platforms ask the window).</summary>
     void UpdateAccessBounds()
     {
-        if (Accessibility == null || OperatingSystem.IsMacOS() || OperatingSystem.IsWindows()) return;
+        if (Accessibility == null || OperatingSystem.IsMacOS() || OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
         int x, y, w, h, top, left, bottom, right;
         SDL_GetWindowPosition(_window, &x, &y);
         SDL_GetWindowSize(_window, &w, &h);
-        if (!SDL_GetWindowBordersSize(_window, &top, &left, &bottom, &right)) top = left = bottom = right = 0;
+        if (!SDL_GetWindowBordersSize(_window, &top, &left, &bottom, &right))
+        {
+            top = left = bottom = right = 0;
+        }
+
         Accessibility.WindowBounds(new Bounds(x - left, y - top, w + left + right, h + top + bottom), new Bounds(x, y, w, h));
     }
 
@@ -698,21 +951,37 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
         return new CompositionEvent(s, from, to - from);
     }
 
-    // ---------------------------------------------------------------- services
-
+    /// <inheritdoc />
     public void SetCursor(CursorStyle cursor)
     {
-        if (cursor == CursorStyle.Auto) cursor = CursorStyle.Arrow;
-        if (cursor == _cursor) return;
+        if (cursor == CursorStyle.Auto)
+        {
+            cursor = CursorStyle.Arrow;
+        }
+
+        if (cursor == _cursor)
+        {
+            return;
+        }
+
         _cursor = cursor;
         ref var c = ref s_cursors[(int)cursor];
-        if (c == 0) c = (IntPtr)SDL_CreateSystemCursor(SdlInput.SystemCursor(cursor));
+        if (c == 0)
+        {
+            c = (IntPtr)SDL_CreateSystemCursor(SdlInput.SystemCursor(cursor));
+        }
+
         SDL_SetCursor((SDL_Cursor*)c);
     }
 
+    /// <inheritdoc />
     public void StartTextInput(Bounds area, float cursor = 0)
     {
-        if (_closing) return;
+        if (_closing)
+        {
+            return;
+        }
+
         float k = 1 / _toLogical;
         var rect = new SDL_Rect
         {
@@ -722,50 +991,81 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
             h = Math.Max(1, (int)MathF.Ceiling(area.Height * k)),
         };
         SDL_SetTextInputArea(_window, &rect, (int)MathF.Round(cursor * k));
-        if (_textInput) return;
+        if (_textInput)
+        {
+            return;
+        }
+
         SDL_StartTextInput(_window);
         _textInput = true;
     }
 
+    /// <inheritdoc />
     public void StopTextInput()
     {
-        if (!_textInput || _closing) return;
+        if (!_textInput || _closing)
+        {
+            return;
+        }
+
         SDL_StopTextInput(_window);
         _textInput = false;
     }
 
-    /// <summary>Whether text and input-method composition are being delivered.</summary>
+    /// <summary>Gets a value indicating whether typed text and input method composition are being delivered.</summary>
+    /// <value><see langword="true"/> between <see cref="StartTextInput"/> and <see cref="StopTextInput"/>; otherwise, <see langword="false"/>.</value>
     public bool IsTextInputActive => _textInput;
 
+    /// <inheritdoc />
     public string? GetText() => SDL_HasClipboardText() ? SDL_GetClipboardText() : null;
 
+    /// <inheritdoc />
     public void SetText(string text)
     {
         var utf8 = Platform.RentUtf8(text);
-        fixed (byte* t = utf8) SDL_SetClipboardText(t);
+        fixed (byte* t = utf8)
+        {
+            SDL_SetClipboardText(t);
+        }
+
         Platform.ReturnUtf8(utf8);
     }
 
+    /// <summary>Gets or sets the window's title.</summary>
+    /// <value>The title. Setting it on a closing window does nothing.</value>
     public string Title
     {
         get => _title;
         set
         {
-            if (value == _title || _closing) return;
+            if (value == _title || _closing)
+            {
+                return;
+            }
+
             _title = value;
             var utf8 = Platform.RentUtf8(value);
-            fixed (byte* t = utf8) SDL_SetWindowTitle(_window, t);
+            fixed (byte* t = utf8)
+            {
+                SDL_SetWindowTitle(_window, t);
+            }
+
             Platform.ReturnUtf8(utf8);
         }
     }
 
-    /// <summary>Run the platform loop until every window has closed: <see cref="Platform.Run"/>.</summary>
+    /// <summary>Runs the platform loop until every window has closed.</summary>
+    /// <remarks>It is <see cref="Platform.Run"/>.</remarks>
     public void Run() => Platform.Run();
 
-    /// <summary>Close the window at the end of the current pass of the loop.</summary>
+    /// <summary>Closes the window at the end of the current pass of the loop.</summary>
     public void Close()
     {
-        if (_closing) return;
+        if (_closing)
+        {
+            return;
+        }
+
         _closing = true;
         SDL_HideWindow(_window);
         Platform.Wake();
@@ -800,9 +1100,14 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
         }
     }
 
+    /// <inheritdoc />
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
         Destroy();
         _renderer.Dispose();
@@ -815,11 +1120,25 @@ internal static class SdlInput
     /// <summary>The key at a physical position, named by the US layout, as <see cref="Key"/> is.</summary>
     public static Key MapScancode(SDL_Scancode s)
     {
-        if (s is >= SDL_Scancode.SDL_SCANCODE_A and <= SDL_Scancode.SDL_SCANCODE_Z) return (Key)((int)Key.A + (s - SDL_Scancode.SDL_SCANCODE_A));
-        // SDL numbers the digit row as the keys sit: 1 to 9, then 0. The keypad is the same.
-        if (s is >= SDL_Scancode.SDL_SCANCODE_1 and <= SDL_Scancode.SDL_SCANCODE_9) return (Key)((int)Key.D1 + (s - SDL_Scancode.SDL_SCANCODE_1));
-        if (s is >= SDL_Scancode.SDL_SCANCODE_F1 and <= SDL_Scancode.SDL_SCANCODE_F12) return (Key)((int)Key.F1 + (s - SDL_Scancode.SDL_SCANCODE_F1));
-        if (s is >= SDL_Scancode.SDL_SCANCODE_KP_1 and <= SDL_Scancode.SDL_SCANCODE_KP_9) return (Key)((int)Key.Numpad1 + (s - SDL_Scancode.SDL_SCANCODE_KP_1));
+        if (s is >= SDL_Scancode.SDL_SCANCODE_A and <= SDL_Scancode.SDL_SCANCODE_Z)
+        {
+            return (Key)((int)Key.A + (s - SDL_Scancode.SDL_SCANCODE_A));
+        }
+        if (s is >= SDL_Scancode.SDL_SCANCODE_1 and <= SDL_Scancode.SDL_SCANCODE_9)
+        {
+            return (Key)((int)Key.D1 + (s - SDL_Scancode.SDL_SCANCODE_1));
+        }
+
+        if (s is >= SDL_Scancode.SDL_SCANCODE_F1 and <= SDL_Scancode.SDL_SCANCODE_F12)
+        {
+            return (Key)((int)Key.F1 + (s - SDL_Scancode.SDL_SCANCODE_F1));
+        }
+
+        if (s is >= SDL_Scancode.SDL_SCANCODE_KP_1 and <= SDL_Scancode.SDL_SCANCODE_KP_9)
+        {
+            return (Key)((int)Key.Numpad1 + (s - SDL_Scancode.SDL_SCANCODE_KP_1));
+        }
+
         return s switch
         {
             SDL_Scancode.SDL_SCANCODE_0 => Key.D0,
@@ -872,14 +1191,29 @@ internal static class SdlInput
     public static Modifiers Mods(SDL_Keymod m)
     {
         var r = Modifiers.None;
-        if ((m & SDL_Keymod.SDL_KMOD_SHIFT) != 0) r |= Modifiers.Shift;
-        if ((m & SDL_Keymod.SDL_KMOD_CTRL) != 0) r |= Modifiers.Control;
-        if ((m & SDL_Keymod.SDL_KMOD_ALT) != 0) r |= Modifiers.Alt;
-        if ((m & SDL_Keymod.SDL_KMOD_GUI) != 0) r |= Modifiers.Super;
+        if ((m & SDL_Keymod.SDL_KMOD_SHIFT) != 0)
+        {
+            r |= Modifiers.Shift;
+        }
+
+        if ((m & SDL_Keymod.SDL_KMOD_CTRL) != 0)
+        {
+            r |= Modifiers.Control;
+        }
+
+        if ((m & SDL_Keymod.SDL_KMOD_ALT) != 0)
+        {
+            r |= Modifiers.Alt;
+        }
+
+        if ((m & SDL_Keymod.SDL_KMOD_GUI) != 0)
+        {
+            r |= Modifiers.Super;
+        }
+
         return r;
     }
 
-    // SDL's button numbers: 1 left, 2 middle, 3 right.
     /// <summary>What a mouse event came from: SDL makes mouse events from touches and pens, with these ids.</summary>
     public static PointerKind Pointer(SDL_MouseID which) =>
         which == SDL_TOUCH_MOUSEID ? PointerKind.Touch : which == SDL_PEN_MOUSEID ? PointerKind.Pen : PointerKind.Mouse;
@@ -901,7 +1235,10 @@ internal static class SdlInput
         {
             var status = Rune.DecodeFromUtf8(utf8, out rune, out int used);
             utf8 = utf8[Math.Max(1, used)..];
-            if (status == OperationStatus.Done && !Rune.IsControl(rune)) return true;
+            if (status == OperationStatus.Done && !Rune.IsControl(rune))
+            {
+                return true;
+            }
         }
         rune = default;
         return false;
@@ -912,7 +1249,10 @@ internal static class SdlInput
     {
         int i = 0;
         for (long n = 0; n < codePoints && i < s.Length; n++)
+        {
             i += char.IsHighSurrogate(s[i]) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1]) ? 2 : 1;
+        }
+
         return i;
     }
 

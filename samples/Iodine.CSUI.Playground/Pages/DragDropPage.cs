@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Playground;
@@ -27,21 +28,39 @@ static class DragDropPage
         var columns = new Signal<IReadOnlyList<Card>>[3];
         int next = 0;
         string[] starts = ["Sketch the settings page", "Write release notes", "Profile startup", "Review the grid PR", "Fix the focus ring"];
-        for (int c = 0; c < 3; c++) columns[c] = Signal<IReadOnlyList<Card>>([]);
-        for (int i = 0; i < starts.Length; i++) columns[i % 3].Value = [.. columns[i % 3].Peek(), new Card(next++, starts[i])];
+        for (int c = 0; c < 3; c++)
+        {
+            columns[c] = Signal<IReadOnlyList<Card>>([]);
+        }
+
+        for (int i = 0; i < starts.Length; i++)
+        {
+            columns[i % 3].Value = [.. columns[i % 3].Peek(), new Card(next++, starts[i])];
+        }
 
         void Move(Card card, int to)
         {
             using var _ = BatchScope();
-            for (int c = 0; c < 3; c++) columns[c].Value = columns[c].Peek().Where(x => x.Id != card.Id).ToArray();
+            for (int c = 0; c < 3; c++)
+            {
+                columns[c].Value = columns[c].Peek().Where(x => x.Id != card.Id).ToArray();
+            }
+
             columns[to].Value = [.. columns[to].Peek(), card];
         }
 
         void Add(int to, string title)
         {
             title = title.Trim().Split('\n')[0];
-            if (title.Length > 60) title = title[..60] + "…";
-            if (title.Length > 0) columns[to].Value = [.. columns[to].Peek(), new Card(next++, title)];
+            if (title.Length > 60)
+            {
+                title = title[..60] + "…";
+            }
+
+            if (title.Length > 0)
+            {
+                columns[to].Value = [.. columns[to].Peek(), new Card(next++, title)];
+            }
         }
 
         Node CardView(Card card) =>
@@ -83,7 +102,11 @@ static class DragDropPage
         {
             var list = chores.Peek().ToList();
             int from = list.IndexOf(moved), to = list.IndexOf(onto);
-            if (from < 0 || to < 0 || from == to) return;
+            if (from < 0 || to < 0 || from == to)
+            {
+                return;
+            }
+
             list.RemoveAt(from);
             list.Insert(to, moved);
             chores.Value = list.ToArray();
@@ -190,7 +213,11 @@ static class DragDropPage
         void Text_(DroppedText text)
         {
             string first = text.Text.Trim().Split('\n')[0];
-            if (first.Length > 80) first = first[..80] + "…";
+            if (first.Length > 80)
+            {
+                first = first[..80] + "…";
+            }
+
             Add("Text", first.Length > 0 ? first : "(white space)", $"{text.Text.Length:N0} characters");
         }
 

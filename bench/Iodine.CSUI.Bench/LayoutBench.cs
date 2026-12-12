@@ -1,6 +1,6 @@
+using Iodine.CSUI;
 using Iodine.CSUI.Apps.Signals;
 using Iodine.CSUI.Rendering;
-using Iodine.CSUI;
 
 namespace Iodine.CSUI.Bench;
 
@@ -18,7 +18,6 @@ static class LayoutBench
     {
         public Size Measure(LayoutTree tree, int node, int payload, float availableWidth)
         {
-            // Payload: a "text" of payload words 40 px wide, 16 px a line, wrapping to what is available.
             int perLine = float.IsFinite(availableWidth) ? Math.Max(1, (int)((availableWidth + 4) / 44)) : payload;
             perLine = Math.Min(perLine, payload);
             return new Size(perLine * 44 - 4, (payload + perLine - 1) / perLine * 16);
@@ -31,20 +30,27 @@ static class LayoutBench
         var rows = new List<(string Name, double Us, long Bytes, string Note)>();
         var d = Dispatcher.Current;
 
-        // ---- the algorithms, on a bare tree
         {
             var t = new LayoutTree { Measurer = new FixedLeaves() };
             int Node(Style s, int words = 0)
             {
                 int id = t.Alloc();
                 t.SetStyle(id, s);
-                if (words > 0) t.SetLeaf(id, words);
+                if (words > 0)
+                {
+                    t.SetLeaf(id, words);
+                }
+
                 return id;
             }
             int Tree(Style root, int count, Func<int, int> child)
             {
                 int r = Node(root);
-                for (int i = 0; i < count; i++) t.AppendChild(r, child(i));
+                for (int i = 0; i < count; i++)
+                {
+                    t.AppendChild(r, child(i));
+                }
+
                 return r;
             }
             (double, long) Full(int root, float w, float h) => Micro.Time(() =>
@@ -57,14 +63,16 @@ static class LayoutBench
             int column = Tree(new Style(), 1000, _ =>
             {
                 int row = Node(new Style { Direction = FlexDirection.Row, Height = 28, AlignItems = Align.Center, ColumnGap = 8, Padding = Edges.All(4) });
-                for (int c = 0; c < 4; c++) t.AppendChild(row, Node(new Style { FlexGrow = c == 1 ? 1 : 0 }, words: 1 + c % 2));
+                for (int c = 0; c < 4; c++)
+                {
+                    t.AppendChild(row, Node(new Style { FlexGrow = c == 1 ? 1 : 0 }, words: 1 + c % 2));
+                }
+
                 t.AppendChild(row, Node(new Style { Width = 16, Height = 16 }));
                 return row;
             });
             Add("lay out a column of 1,000 rows of 5 (single-line flex)", Full(column, 1200, 800), "6,001 nodes");
 
-            // Boxes nested in each other, rows and columns in turn, each sized by what it holds: a box asks the one it
-            // holds for its size under a few constraints a pass, each again under those it is asked under itself.
             int nested = Node(new Style { AlignItems = Align.Start });
             {
                 int inner = Node(new Style(), words: 6);
@@ -92,12 +100,12 @@ static class LayoutBench
 
             int autoGrid = Tree(new Style
             {
-                Display = Display.Grid, ColumnGap = 12,
+                Display = Display.Grid,
+                ColumnGap = 12,
                 Columns = GridTracks.Of(GridTrack.Auto, GridTrack.Fr(), GridTrack.Auto, GridTrack.Auto),
             }, 1000, i => Node(new Style(), words: 1 + (i * 7) % 5));
             Add("lay out a 250 × 4 table grid, 3 columns sized by content", Full(autoGrid, 1200, 800), "each cell measured narrowest and widest");
 
-            // A label and value table: cells straight in the grid, against each row a subgrid of its two cells.
             int flatTable = Tree(new Style { Display = Display.Grid, ColumnGap = 12, RowGap = 4, Columns = GridTracks.Of(GridTrack.Auto, GridTrack.Fr()) }, 1000,
                 i => Node(new Style(), words: 1 + (i * 7) % 4));
             Add("lay out a 500 × 2 label and value grid, cells in the grid", Full(flatTable, 1200, 800), "the label column sized by content");
@@ -118,7 +126,6 @@ static class LayoutBench
             });
             Add("lay out the same, each row a grid of its own two columns", Full(nestTable, 1200, 800), "rows do not line up");
 
-            // Cards of mixed spans, placed in order and packed densely.
             GridPlacement Spans(int i) => new(0, (short)(i % 7 == 0 ? 3 : i % 3 == 0 ? 2 : 1));
             int sparse = Tree(new Style { Display = Display.Grid, Columns = GridTracks.Repeat(6, GridTrack.Fr()), RowGap = 8, ColumnGap = 8 }, 1000,
                 i => Node(new Style { GridColumn = Spans(i), Height = 40 }));
@@ -127,7 +134,6 @@ static class LayoutBench
                 i => Node(new Style { GridColumn = Spans(i), Height = 40 }));
             Add("lay out the same, packed densely", Full(dense, 1200, 800), "each card searches from the top");
 
-            // Items placed by named lines against the same by number.
             var named = GridTracks.Named("a", GridTrack.Fr(), "b", GridTrack.Fr(), "c", GridTrack.Fr(), "d", GridTrack.Fr(), "e");
             string[] lines = ["a", "b", "c", "d", "e"];
             int byName = Tree(new Style { Display = Display.Grid, Columns = named, ColumnGap = 8 }, 1000,
@@ -138,7 +144,6 @@ static class LayoutBench
             Add("lay out the same, placed by number", Full(byNumber, 1200, 800), "");
         }
 
-        // ---- frames through a window (text, no GPU)
         d.UseManualTime();
         long frame = Dispatcher.Ticks(TimeSpan.FromSeconds(1 / 60.0));
         var host = new Micro.CpuHost(text);
@@ -150,7 +155,10 @@ static class LayoutBench
                 var tags = UI.Div().Flex().FlexWrap().Gap(6).P(8);
                 Reactive.Bind(tags, () => width.Value, static (n, w) => n.StyleRef.Width = w);
                 for (int i = 0; i < 200; i++)
+                {
                     tags.Child(UI.Div().Px(8).Py(4).Bg(blue).Rounded(10).Child(UI.Text(i % 3 == 0 ? "tag" : i % 3 == 1 ? "a longer tag" : "#42")));
+                }
+
                 return UI.Div().SizeFull().ItemsStart().Child(tags);
             });
             window.Draw();
@@ -169,7 +177,10 @@ static class LayoutBench
                 var grid = UI.Div().GridColsFill(140).Gap(8).P(8);
                 Reactive.Bind(grid, () => width.Value, static (n, w) => n.StyleRef.Width = w);
                 for (int i = 0; i < 120; i++)
+                {
                     grid.Child(UI.Div().AspectVideo().Bg(blue).Rounded(6).P(8).Child(UI.Text("Card " + i)));
+                }
+
                 return UI.Div().SizeFull().ItemsStart().Child(grid);
             });
             window.Draw();
@@ -182,9 +193,12 @@ static class LayoutBench
             window.Dispose();
         }
 
-        // ---- virtual lists against a list that makes every row
         var labels = new string[100_000];
-        for (int i = 0; i < labels.Length; i++) labels[i] = "Row " + i;
+        for (int i = 0; i < labels.Length; i++)
+        {
+            labels[i] = "Row " + i;
+        }
+
         Node Row(Func<string> label) => UI.Div().H(24).Px(8).Flex().ItemsCenter().Child(UI.Text(label));
         {
             Add("mount and draw a 100,000-row virtual list", Micro.Time(() =>
@@ -210,7 +224,11 @@ static class LayoutBench
                 list = UI.VirtualList<string>(() => labels, 24, r =>
                 {
                     var row = Row(() => r.Item);
-                    if (mixed) Reactive.Bind(row, () => 24f + r.Index % 3 * 12, static (n, h) => n.StyleRef.Height = h);
+                    if (mixed)
+                    {
+                        Reactive.Bind(row, () => 24f + r.Index % 3 * 12, static (n, h) => n.StyleRef.Height = h);
+                    }
+
                     return row;
                 }).W(400).H(600)));
             window.Draw();
@@ -235,9 +253,12 @@ static class LayoutBench
             window.Dispose();
         }
         {
-            // Rows keeping a value per item (every tenth item open), saved and loaded as rows are reused.
             var open = UI.RowState(false, (string s) => s);
-            for (int i = 0; i < labels.Length; i += 10) open[labels[i]] = true;
+            for (int i = 0; i < labels.Length; i += 10)
+            {
+                open[labels[i]] = true;
+            }
+
             var window = SignalWindow.Mount(host, () => UI.Div().SizeFull().Child(
                 UI.VirtualList<string>(() => labels, 24, r =>
                 {
@@ -286,7 +307,6 @@ static class LayoutBench
         }
         d.UseRealTime();
 
-        // The layout page, rendered for a look.
         using (var gpuHost = new HeadlessHost(gpu, text, new Size(1280, 800), 2f))
         using (var page = new SignalsLayoutApp(gpuHost))
         {
@@ -317,7 +337,11 @@ static class LayoutBench
         md.AppendLine();
         md.AppendLine("| operation | median µs | allocated per op | note |");
         md.AppendLine("|---|---:|---:|---|");
-        foreach (var r in rows) md.AppendLine($"| {r.Name} | {r.Us:0.000} | {r.Bytes} B | {r.Note} |");
+        foreach (var r in rows)
+        {
+            md.AppendLine($"| {r.Name} | {r.Us:0.000} | {r.Bytes} B | {r.Note} |");
+        }
+
         Console.WriteLine();
         Console.Write(md);
         Directory.CreateDirectory(o.OutDir);

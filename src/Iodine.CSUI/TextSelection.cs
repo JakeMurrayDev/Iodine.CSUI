@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+
 using Iodine.CSUI.Typography;
 
 namespace Iodine.CSUI;
@@ -28,7 +29,11 @@ internal sealed partial class UiStore
     internal void MakeSelectable(Node n, Rgba color)
     {
         int id = Check(n);
-        if ((Ui[id].Flags & UiFlags.Text) == 0) ThrowNotText();
+        if ((Ui[id].Flags & UiFlags.Text) == 0)
+        {
+            ThrowNotText();
+        }
+
         _selections[id] = new SelectionState { Color = color };
         Ui[id].Flags |= UiFlags.Selectable;
         GainHandler(id, UiFlags.Focusable);
@@ -46,7 +51,11 @@ internal sealed partial class UiStore
     {
         int id = Check(n);
         ref var s = ref SelectionRef(id);
-        if (Unsafe.IsNullRef(ref s)) return;
+        if (Unsafe.IsNullRef(ref s))
+        {
+            return;
+        }
+
         var text = Arena.Chars.AsSpan(Runs[Tree.Payload(id)].Offset, Runs[Tree.Payload(id)].Length);
         s.Anchor = TextBoundaries.Floor(text, Math.Clamp(anchor, 0, text.Length));
         s.Caret = TextBoundaries.Floor(text, Math.Clamp(caret, 0, text.Length));
@@ -57,7 +66,11 @@ internal sealed partial class UiStore
     void ClampSelection(int id, int length)
     {
         ref var s = ref SelectionRef(id);
-        if (Unsafe.IsNullRef(ref s)) return;
+        if (Unsafe.IsNullRef(ref s))
+        {
+            return;
+        }
+
         s.Anchor = Math.Min(s.Anchor, length);
         s.Caret = Math.Min(s.Caret, length);
     }
@@ -74,8 +87,16 @@ internal sealed partial class UiStore
         var origin = WindowOrigin(id);
         float x = at.X - origin.X - st.Padding.Left - st.BorderWidths.Left;
         float y = at.Y - origin.Y - st.Padding.Top - st.BorderWidths.Top;
-        if (y < 0) return 0;
-        if (y >= view.Lines.Length * run.LineHeight) return run.Length;
+        if (y < 0)
+        {
+            return 0;
+        }
+
+        if (y >= view.Lines.Length * run.LineHeight)
+        {
+            return run.Length;
+        }
+
         var line = view.Lines[Math.Min(view.Lines.Length - 1, (int)(y / run.LineHeight))];
         x -= TextLayout.AlignOffset(line, boxWidth, ResolveTextStyle(id).Align, run.BaseLevel);
         return TextLayout.HitTest(view.Text, view.Glyphs, run.Width, line, run.BaseLevel, x);
@@ -86,12 +107,21 @@ internal sealed partial class UiStore
         int i = ParagraphIndexAt(id, at);
         ref var s = ref SelectionRef(id);
         var text = Arena.Chars.AsSpan(Runs[Tree.Payload(id)].Offset, Runs[Tree.Payload(id)].Length);
-        if (clickCount == 2) (s.Anchor, s.Caret) = TextBoundaries.WordAt(text, i);
-        else if (clickCount >= 3) (s.Anchor, s.Caret) = ParagraphAt(text, i);
+        if (clickCount == 2)
+        {
+            (s.Anchor, s.Caret) = TextBoundaries.WordAt(text, i);
+        }
+        else if (clickCount >= 3)
+        {
+            (s.Anchor, s.Caret) = ParagraphAt(text, i);
+        }
         else
         {
             s.Caret = i;
-            if (!extend) s.Anchor = i;
+            if (!extend)
+            {
+                s.Anchor = i;
+            }
         }
         s.Dragging = clickCount == 1;
         InvalidatePaint(id);
@@ -101,18 +131,34 @@ internal sealed partial class UiStore
     static (int Start, int End) ParagraphAt(ReadOnlySpan<char> text, int index)
     {
         int start = Math.Min(index, text.Length), end = start;
-        while (start > 0 && !TextLayout.IsHardBreak(text[start - 1])) start--;
-        while (end < text.Length && !TextLayout.IsHardBreak(text[end])) end++;
+        while (start > 0 && !TextLayout.IsHardBreak(text[start - 1]))
+        {
+            start--;
+        }
+
+        while (end < text.Length && !TextLayout.IsHardBreak(text[end]))
+        {
+            end++;
+        }
+
         return (start, end);
     }
 
     internal void SelectablePointerMove(int id, Point at)
     {
         ref var s = ref SelectionRef(id);
-        if (!s.Dragging) return;
+        if (!s.Dragging)
+        {
+            return;
+        }
+
         int i = ParagraphIndexAt(id, at);
         s = ref SelectionRef(id);
-        if (i == s.Caret) return;
+        if (i == s.Caret)
+        {
+            return;
+        }
+
         s.Caret = i;
         InvalidatePaint(id);
     }
@@ -122,7 +168,11 @@ internal sealed partial class UiStore
     /// <summary>Select all and copy; other keys are left to handlers further up.</summary>
     internal bool SelectableKeyDown(int id, in KeyDownEvent k, IClipboard clipboard)
     {
-        if (!k.Modifiers.Has(ModifierKeys.Primary)) return false;
+        if (!k.Modifiers.Has(ModifierKeys.Primary))
+        {
+            return false;
+        }
+
         ref var s = ref SelectionRef(id);
         ref readonly var run = ref Runs[Tree.Payload(id)];
         switch (k.Key)
@@ -133,7 +183,11 @@ internal sealed partial class UiStore
                 InvalidatePaint(id);
                 return true;
             case Key.C:
-                if (s.Start != s.End) clipboard.SetText(new string(Arena.Chars, run.Offset + s.Start, s.End - s.Start));
+                if (s.Start != s.End)
+                {
+                    clipboard.SetText(new string(Arena.Chars, run.Offset + s.Start, s.End - s.Start));
+                }
+
                 return true;
         }
         return false;
@@ -141,10 +195,18 @@ internal sealed partial class UiStore
 
     void SelectableFocusChanged(int id, bool focused)
     {
-        if (focused) return;
+        if (focused)
+        {
+            return;
+        }
+
         ref var s = ref SelectionRef(id);
         s.Dragging = false;
-        if (s.Anchor == s.Caret) return;
+        if (s.Anchor == s.Caret)
+        {
+            return;
+        }
+
         s.Anchor = s.Caret;
         InvalidatePaint(id);
     }
@@ -152,9 +214,17 @@ internal sealed partial class UiStore
     /// <summary>The selection's highlight, a rectangle per line it touches, inserted before the glyphs so they draw over it.</summary>
     void PaintSelection(int id, ref TextRun run, in ParagraphView view, float boxWidth, TextAlign align, Point content, Scene scene, in Bounds mask, float scale)
     {
-        if ((Ui[id].Flags & (UiFlags.Selectable | UiFlags.Focused)) != (UiFlags.Selectable | UiFlags.Focused)) return;
+        if ((Ui[id].Flags & (UiFlags.Selectable | UiFlags.Focused)) != (UiFlags.Selectable | UiFlags.Focused))
+        {
+            return;
+        }
+
         ref var s = ref SelectionRef(id);
-        if (Unsafe.IsNullRef(ref s) || s.Anchor == s.Caret) return;
+        if (Unsafe.IsNullRef(ref s) || s.Anchor == s.Caret)
+        {
+            return;
+        }
+
         PaintRange(ref run, view, boxWidth, align, content, s.Start, s.End, s.Color, scene, mask, scale);
     }
 
@@ -166,21 +236,37 @@ internal sealed partial class UiStore
     static void PaintRange(ref TextRun run, in ParagraphView view, float boxWidth, TextAlign align, Point content,
         int start, int end, Rgba color, Scene scene, in Bounds mask, float scale, float underline = 0)
     {
-        if (end <= start) return;
+        if (end <= start)
+        {
+            return;
+        }
+
         int first = TextLayout.LineOf(view.Lines, start);
         for (int i = first; i < view.Lines.Length; i++)
         {
             ref readonly var line = ref view.Lines[i];
             bool last = i == view.Lines.Length - 1;
-            if (end <= line.TextStart) break;
-            if (start >= line.TextEnd && !last) continue;
+            if (end <= line.TextStart)
+            {
+                break;
+            }
+
+            if (start >= line.TextEnd && !last)
+            {
+                continue;
+            }
+
             int a = Math.Max(start, line.TextStart), b = Math.Min(end, line.TextEnd);
             float x0 = TextLayout.CaretX(view.Text, view.Glyphs, run.Width, line, run.BaseLevel, a);
             float x1 = underline <= 0 && (end > line.TextEnd || (b == line.TextEnd && !last))
                 ? ((run.BaseLevel & 1) != 0 ? 0 : line.PenEnd - line.PenStart)
                 : TextLayout.CaretX(view.Text, view.Glyphs, run.Width, line, run.BaseLevel, b);
             float left = MathF.Min(x0, x1), right = MathF.Max(x0, x1);
-            if (right <= left) continue;
+            if (right <= left)
+            {
+                continue;
+            }
+
             float x = content.X + TextLayout.AlignOffset(line, boxWidth, align, run.BaseLevel) + left;
             float top = content.Y + view.LineTop(i, run.LineHeight), height = view.LineHeightOf(i, run.LineHeight);
             if (underline > 0) { top += height - underline - 1; height = underline; }

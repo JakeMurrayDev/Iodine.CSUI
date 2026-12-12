@@ -39,7 +39,6 @@ internal static unsafe partial class HB
     [StructLayout(LayoutKind.Sequential)]
     public struct ColorLayer { public uint Glyph, ColorIndex; }
 
-    // ---- blobs, faces, fonts
     [LibraryImport(Lib, EntryPoint = "hb_blob_create")] public static partial IntPtr BlobCreate(void* data, uint length, int mode, void* userData, IntPtr destroy);
     [LibraryImport(Lib, EntryPoint = "hb_blob_create_from_file_or_fail")] public static partial IntPtr BlobCreateFromFileOrFail(byte* path);
     [LibraryImport(Lib, EntryPoint = "hb_blob_destroy")] public static partial void BlobDestroy(IntPtr blob);
@@ -60,10 +59,10 @@ internal static unsafe partial class HB
     [LibraryImport(Lib, EntryPoint = "hb_font_get_h_extents")] public static partial int FontGetHExtents(IntPtr font, out FontExtents extents);
     /// <summary>A line metric in font units (y up), from the font's tables or HarfBuzz's estimate when it has none.</summary>
     [LibraryImport(Lib, EntryPoint = "hb_ot_metrics_get_position_with_fallback")] public static partial void OtMetricsGetPositionWithFallback(IntPtr font, uint tag, out int position);
-    public const uint MetricsUnderlineOffset = 0x756E646F;   // 'undo'
-    public const uint MetricsUnderlineSize = 0x756E6473;     // 'unds'
-    public const uint MetricsStrikeoutOffset = 0x7374726F;   // 'stro'
-    public const uint MetricsStrikeoutSize = 0x73747273;     // 'strs'
+    public const uint MetricsUnderlineOffset = 0x756E646F;
+    public const uint MetricsUnderlineSize = 0x756E6473;
+    public const uint MetricsStrikeoutOffset = 0x7374726F;
+    public const uint MetricsStrikeoutSize = 0x73747273;
 
     [LibraryImport(Lib, EntryPoint = "hb_font_get_glyph_extents")] public static partial int FontGetGlyphExtents(IntPtr font, uint glyph, out GlyphExtents extents);
     [LibraryImport(Lib, EntryPoint = "hb_font_get_glyph_h_advance")] public static partial int FontGetGlyphHAdvance(IntPtr font, uint glyph);
@@ -71,7 +70,6 @@ internal static unsafe partial class HB
     [LibraryImport(Lib, EntryPoint = "hb_ot_var_get_axis_infos")] public static partial uint OtVarGetAxisInfos(IntPtr face, uint start, ref uint count, AxisInfo* axes);
     [LibraryImport(Lib, EntryPoint = "hb_ot_name_get_utf16")] public static partial uint OtNameGetUtf16(IntPtr face, uint nameId, IntPtr language, ref uint size, char* text);
 
-    // ---- shaping
     [LibraryImport(Lib, EntryPoint = "hb_buffer_create")] public static partial IntPtr BufferCreate();
     [LibraryImport(Lib, EntryPoint = "hb_buffer_destroy")] public static partial void BufferDestroy(IntPtr buffer);
     [LibraryImport(Lib, EntryPoint = "hb_buffer_clear_contents")] public static partial void BufferClearContents(IntPtr buffer);
@@ -86,7 +84,6 @@ internal static unsafe partial class HB
     [LibraryImport(Lib, EntryPoint = "hb_shape")] public static partial void Shape(IntPtr font, IntPtr buffer, void* features, uint featureCount);
     [LibraryImport(Lib, EntryPoint = "hb_language_from_string")] public static partial IntPtr LanguageFromString(byte* str, int length);
 
-    // ---- outlines
     [LibraryImport(Lib, EntryPoint = "hb_draw_funcs_create")] public static partial IntPtr DrawFuncsCreate();
     [LibraryImport(Lib, EntryPoint = "hb_draw_funcs_set_move_to_func")] public static partial void DrawFuncsSetMoveTo(IntPtr funcs, delegate* unmanaged[Cdecl]<IntPtr, void*, void*, float, float, void*, void> f, void* userData, IntPtr destroy);
     [LibraryImport(Lib, EntryPoint = "hb_draw_funcs_set_line_to_func")] public static partial void DrawFuncsSetLineTo(IntPtr funcs, delegate* unmanaged[Cdecl]<IntPtr, void*, void*, float, float, void*, void> f, void* userData, IntPtr destroy);
@@ -96,7 +93,6 @@ internal static unsafe partial class HB
     [LibraryImport(Lib, EntryPoint = "hb_draw_funcs_make_immutable")] public static partial void DrawFuncsMakeImmutable(IntPtr funcs);
     [LibraryImport(Lib, EntryPoint = "hb_font_draw_glyph")] public static partial void FontDrawGlyph(IntPtr font, uint glyph, IntPtr funcs, void* drawData);
 
-    // ---- colour glyphs
     [LibraryImport(Lib, EntryPoint = "hb_ot_color_has_png")] public static partial int OtColorHasPng(IntPtr face);
     [LibraryImport(Lib, EntryPoint = "hb_ot_color_glyph_reference_png")] public static partial IntPtr OtColorGlyphReferencePng(IntPtr font, uint glyph);
     [LibraryImport(Lib, EntryPoint = "hb_ot_color_has_layers")] public static partial int OtColorHasLayers(IntPtr face);
@@ -106,7 +102,6 @@ internal static unsafe partial class HB
     [LibraryImport(Lib, EntryPoint = "hb_ot_color_glyph_has_paint")] public static partial int OtColorGlyphHasPaint(IntPtr face, uint glyph);
     [LibraryImport(Lib, EntryPoint = "hb_style_get_value")] public static partial float StyleGetValue(IntPtr font, uint styleTag);
 
-    // ---- COLRv1 paint (hb-paint.h): HarfBuzz walks a glyph's paint graph and calls these in order.
     /// <summary>hb_color_stop_t.</summary>
     [StructLayout(LayoutKind.Sequential)]
     public struct ColorStop { public float Offset; public int IsForeground; public uint Color; }
@@ -148,17 +143,32 @@ internal static unsafe partial class HB
     {
         uint size = 0;
         uint length = OtNameGetUtf16(face, nameId, IntPtr.Zero, ref size, null);
-        if (length == 0) return null;
+        if (length == 0)
+        {
+            return null;
+        }
+
         var chars = new char[length + 1];
         size = (uint)chars.Length;
-        fixed (char* p = chars) OtNameGetUtf16(face, nameId, IntPtr.Zero, ref size, p);
+        fixed (char* p = chars)
+        {
+            OtNameGetUtf16(face, nameId, IntPtr.Zero, ref size, p);
+        }
+
         return new string(chars, 0, (int)size);
     }
 
     public static IntPtr Language(string tag)
     {
         Span<byte> bytes = stackalloc byte[tag.Length];
-        for (int i = 0; i < tag.Length; i++) bytes[i] = (byte)tag[i];
-        fixed (byte* p = bytes) return LanguageFromString(p, bytes.Length);
+        for (int i = 0; i < tag.Length; i++)
+        {
+            bytes[i] = (byte)tag[i];
+        }
+
+        fixed (byte* p = bytes)
+        {
+            return LanguageFromString(p, bytes.Length);
+        }
     }
 }

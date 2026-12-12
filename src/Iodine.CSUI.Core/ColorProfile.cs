@@ -18,8 +18,8 @@ namespace Iodine.CSUI;
 /// </summary>
 internal sealed class ColorProfile
 {
-    readonly float[] _linear;   // 3 × 256: red's, green's and blue's encoded values in linear light
-    readonly float[] _m;        // 3 × 3, row-major: linear RGB to linear sRGB
+    readonly float[] _linear;
+    readonly float[] _m;
 
     ColorProfile(float[] linear, float[] m)
     {
@@ -39,49 +39,78 @@ internal sealed class ColorProfile
     /// </summary>
     public static ColorProfile? Of(ReadOnlySpan<byte> file)
     {
-        if (file.Length > 8 && file[..8].SequenceEqual((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])) return FromPng(file);
-        if (file.Length > 4 && file[0] == 0xFF && file[1] == 0xD8) return FromJpeg(file);
+        if (file.Length > 8 && file[..8].SequenceEqual((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]))
+        {
+            return FromPng(file);
+        }
+
+        if (file.Length > 4 && file[0] == 0xFF && file[1] == 0xD8)
+        {
+            return FromJpeg(file);
+        }
+
         return null;
     }
-
-    // ---------------------------------------------------------------- containers
 
     static ColorProfile? FromPng(ReadOnlySpan<byte> f)
     {
         int p = 8;
         bool srgb = false, chrm = false;
         float gamma = 0;
-        Span<float> xy = stackalloc float[8];   // white, red, green, blue: x, y each
+        Span<float> xy = stackalloc float[8];
         while (p + 12 <= f.Length)
         {
             int length = BinaryPrimitives.ReadInt32BigEndian(f[p..]);
-            if (length < 0 || p + 12 + length > f.Length) break;
+            if (length < 0 || p + 12 + length > f.Length)
+            {
+                break;
+            }
+
             var type = f.Slice(p + 4, 4);
             var data = f.Slice(p + 8, length);
             p += 12 + length;
-            if (type.SequenceEqual("IDAT"u8)) break;   // colour chunks come before the image data
+            if (type.SequenceEqual("IDAT"u8))
+            {
+                break;
+            }
+
             if (type.SequenceEqual("iCCP"u8))
             {
-                // A name, a zero, a compression method (0: zlib), then the compressed profile.
                 int nul = data.IndexOf((byte)0);
-                if (nul <= 0 || nul + 2 > data.Length || data[nul + 1] != 0) return null;
+                if (nul <= 0 || nul + 2 > data.Length || data[nul + 1] != 0)
+                {
+                    return null;
+                }
+
                 return Inflate(data[(nul + 2)..]) is { } icc ? FromIcc(icc) : null;
             }
-            if (type.SequenceEqual("sRGB"u8)) srgb = true;
-            else if (type.SequenceEqual("gAMA"u8) && length == 4) gamma = BinaryPrimitives.ReadUInt32BigEndian(data) / 100000f;
+            if (type.SequenceEqual("sRGB"u8))
+            {
+                srgb = true;
+            }
+            else if (type.SequenceEqual("gAMA"u8) && length == 4)
+            {
+                gamma = BinaryPrimitives.ReadUInt32BigEndian(data) / 100000f;
+            }
             else if (type.SequenceEqual("cHRM"u8) && length == 32)
             {
                 chrm = true;
-                for (int i = 0; i < 8; i++) xy[i] = BinaryPrimitives.ReadUInt32BigEndian(data[(i * 4)..]) / 100000f;
+                for (int i = 0; i < 8; i++)
+                {
+                    xy[i] = BinaryPrimitives.ReadUInt32BigEndian(data[(i * 4)..]) / 100000f;
+                }
             }
         }
-        if (srgb || (gamma <= 0 && !chrm)) return null;
+        if (srgb || (gamma <= 0 && !chrm))
+        {
+            return null;
+        }
+
         return FromGammaAndPrimaries(gamma, chrm ? xy : default);
     }
 
     static ColorProfile? FromJpeg(ReadOnlySpan<byte> f)
     {
-        // APP2 segments: "ICC_PROFILE\0", this chunk's number (from 1), how many, then that part of the profile.
         Span<int> starts = stackalloc int[256], lengths = stackalloc int[256];
         int count = 0, total = 0;
         int p = 2;
@@ -89,9 +118,17 @@ internal sealed class ColorProfile
         {
             byte marker = f[p + 1];
             if (marker == 0xD8 || marker is >= 0xD0 and <= 0xD7 || marker == 0x01 || marker == 0xFF) { p += marker == 0xFF ? 1 : 2; continue; }
-            if (marker is 0xDA or 0xD9) break;   // the scan starts: no more headers
+            if (marker is 0xDA or 0xD9)
+            {
+                break;
+            }
+
             int length = BinaryPrimitives.ReadUInt16BigEndian(f[(p + 2)..]);
-            if (length < 2 || p + 2 + length > f.Length) break;
+            if (length < 2 || p + 2 + length > f.Length)
+            {
+                break;
+            }
+
             var data = f.Slice(p + 4, length - 2);
             if (marker == 0xE2 && data.Length > 14 && data[..12].SequenceEqual("ICC_PROFILE\0"u8))
             {
@@ -106,12 +143,20 @@ internal sealed class ColorProfile
             }
             p += 2 + length;
         }
-        if (count == 0) return null;
+        if (count == 0)
+        {
+            return null;
+        }
+
         var icc = new byte[total];
         int at = 0;
         for (int i = 0; i < count; i++)
         {
-            if (lengths[i] == 0) return null;   // a chunk is missing
+            if (lengths[i] == 0)
+            {
+                return null;
+            }
+
             f.Slice(starts[i], lengths[i]).CopyTo(icc.AsSpan(at));
             at += lengths[i];
         }
@@ -131,33 +176,51 @@ internal sealed class ColorProfile
         catch (InvalidDataException) { return null; }
     }
 
-    // ---------------------------------------------------------------- ICC profiles
-
     static uint Tag(string s) => (uint)s[0] << 24 | (uint)s[1] << 16 | (uint)s[2] << 8 | s[3];
 
     /// <summary>The conversion for an ICC profile of the matrix/TRC kind, or null (sRGB, or one that cannot be used).</summary>
     internal static ColorProfile? FromIcc(ReadOnlySpan<byte> icc)
     {
-        if (icc.Length < 132) return null;
+        if (icc.Length < 132)
+        {
+            return null;
+        }
+
         uint space = BinaryPrimitives.ReadUInt32BigEndian(icc[16..]);
         uint pcs = BinaryPrimitives.ReadUInt32BigEndian(icc[20..]);
-        if (pcs != Tag("XYZ ")) return null;
+        if (pcs != Tag("XYZ "))
+        {
+            return null;
+        }
+
         var linear = new float[3 * 256];
         if (space == Tag("GRAY"))
         {
-            // Grey: one curve for all three channels (stb_image gives grey as RGB), and neutral stays neutral.
-            if (!Curve(Find(icc, "kTRC"), linear.AsSpan(0, 256))) return null;
+            if (!Curve(Find(icc, "kTRC"), linear.AsSpan(0, 256)))
+            {
+                return null;
+            }
+
             linear.AsSpan(0, 256).CopyTo(linear.AsSpan(256));
             linear.AsSpan(0, 256).CopyTo(linear.AsSpan(512));
             return Make(linear, [1, 0, 0, 0, 1, 0, 0, 0, 1]);
         }
-        if (space != Tag("RGB ")) return null;
+        if (space != Tag("RGB "))
+        {
+            return null;
+        }
+
         Span<float> m = stackalloc float[9];
-        if (!Xyz(Find(icc, "rXYZ"), m, 0) || !Xyz(Find(icc, "gXYZ"), m, 1) || !Xyz(Find(icc, "bXYZ"), m, 2)) return null;
+        if (!Xyz(Find(icc, "rXYZ"), m, 0) || !Xyz(Find(icc, "gXYZ"), m, 1) || !Xyz(Find(icc, "bXYZ"), m, 2))
+        {
+            return null;
+        }
+
         if (!Curve(Find(icc, "rTRC"), linear.AsSpan(0, 256)) || !Curve(Find(icc, "gTRC"), linear.AsSpan(256, 256))
             || !Curve(Find(icc, "bTRC"), linear.AsSpan(512, 256)))
+        {
             return null;
-        // The colorants are XYZ in the connection space (D50): to linear sRGB through sRGB's own, adapted to D50.
+        }
         return Make(linear, Multiply(Invert(SrgbToXyzD50), m));
     }
 
@@ -169,9 +232,17 @@ internal sealed class ColorProfile
         for (int i = 0; i < count && 132 + i * 12 + 12 <= icc.Length; i++)
         {
             var entry = icc.Slice(132 + i * 12, 12);
-            if (BinaryPrimitives.ReadUInt32BigEndian(entry) != sig) continue;
+            if (BinaryPrimitives.ReadUInt32BigEndian(entry) != sig)
+            {
+                continue;
+            }
+
             uint offset = BinaryPrimitives.ReadUInt32BigEndian(entry[4..]), size = BinaryPrimitives.ReadUInt32BigEndian(entry[8..]);
-            if (offset + (ulong)size > (ulong)icc.Length) return default;
+            if (offset + (ulong)size > (ulong)icc.Length)
+            {
+                return default;
+            }
+
             return icc.Slice((int)offset, (int)size);
         }
         return default;
@@ -182,28 +253,47 @@ internal sealed class ColorProfile
     /// <summary>An XYZType tag into column <paramref name="column"/> of a row-major 3×3 matrix.</summary>
     static bool Xyz(ReadOnlySpan<byte> tag, Span<float> m, int column)
     {
-        if (tag.Length < 20 || BinaryPrimitives.ReadUInt32BigEndian(tag) != Tag("XYZ ")) return false;
-        for (int row = 0; row < 3; row++) m[row * 3 + column] = Fixed(tag[(8 + row * 4)..]);
+        if (tag.Length < 20 || BinaryPrimitives.ReadUInt32BigEndian(tag) != Tag("XYZ "))
+        {
+            return false;
+        }
+
+        for (int row = 0; row < 3; row++)
+        {
+            m[row * 3 + column] = Fixed(tag[(8 + row * 4)..]);
+        }
+
         return true;
     }
 
     /// <summary>A curveType or parametricCurveType tag, evaluated at each of 256 encoded values.</summary>
     static bool Curve(ReadOnlySpan<byte> tag, Span<float> into)
     {
-        if (tag.Length < 12) return false;
+        if (tag.Length < 12)
+        {
+            return false;
+        }
+
         uint type = BinaryPrimitives.ReadUInt32BigEndian(tag);
         if (type == Tag("curv"))
         {
             int n = BinaryPrimitives.ReadInt32BigEndian(tag[8..]);
-            if (n < 0 || tag.Length < 12 + n * 2) return false;
-            if (n == 0) { for (int i = 0; i < 256; i++) into[i] = i / 255f; return true; }
+            if (n < 0 || tag.Length < 12 + n * 2)
+            {
+                return false;
+            }
+
+            if (n == 0) { for (int i = 0; i < 256; i++) { into[i] = i / 255f; } return true; }
             if (n == 1)
             {
                 float g = BinaryPrimitives.ReadUInt16BigEndian(tag[12..]) / 256f;
-                for (int i = 0; i < 256; i++) into[i] = MathF.Pow(i / 255f, g);
+                for (int i = 0; i < 256; i++)
+                {
+                    into[i] = MathF.Pow(i / 255f, g);
+                }
+
                 return true;
             }
-            // A table, sampled evenly over 0 to 1.
             for (int i = 0; i < 256; i++)
             {
                 float x = i / 255f * (n - 1);
@@ -218,9 +308,17 @@ internal sealed class ColorProfile
         {
             int function = BinaryPrimitives.ReadUInt16BigEndian(tag[8..]);
             int count = function switch { 0 => 1, 1 => 3, 2 => 4, 3 => 5, 4 => 7, _ => 0 };
-            if (count == 0 || tag.Length < 12 + count * 4) return false;
+            if (count == 0 || tag.Length < 12 + count * 4)
+            {
+                return false;
+            }
+
             Span<float> k = stackalloc float[7];
-            for (int i = 0; i < count; i++) k[i] = Fixed(tag[(12 + i * 4)..]);
+            for (int i = 0; i < count; i++)
+            {
+                k[i] = Fixed(tag[(12 + i * 4)..]);
+            }
+
             float g = k[0], a = k[1], b = k[2], c = k[3], d = k[4], e = k[5], f = k[6];
             for (int i = 0; i < 256; i++)
             {
@@ -240,8 +338,6 @@ internal sealed class ColorProfile
         return false;
     }
 
-    // ---------------------------------------------------------------- PNG's gamma and primaries
-
     /// <summary>
     /// From a PNG's gAMA (the encoding exponent; none means sRGB's curve) and cHRM (white and primaries as xy; none
     /// means sRGB's). A gamma within 1% of 1/2.2 is taken as sRGB's curve, as encoders write it for sRGB images.
@@ -260,7 +356,11 @@ internal sealed class ColorProfile
             }
         }
         var linear = new float[3 * 256];
-        for (int i = 0; i < 256; i++) linear[i] = srgbCurve ? SrgbToLinear(i / 255f) : MathF.Pow(i / 255f, 1 / gamma);
+        for (int i = 0; i < 256; i++)
+        {
+            linear[i] = srgbCurve ? SrgbToLinear(i / 255f) : MathF.Pow(i / 255f, 1 / gamma);
+        }
+
         linear.AsSpan(0, 256).CopyTo(linear.AsSpan(256));
         linear.AsSpan(0, 256).CopyTo(linear.AsSpan(512));
         return Make(linear, m ?? [1, 0, 0, 0, 1, 0, 0, 0, 1]);
@@ -270,12 +370,18 @@ internal sealed class ColorProfile
     static ColorProfile? Make(float[] linear, float[] m)
     {
         bool identity = true;
-        for (int i = 0; i < 9 && identity; i++) identity = MathF.Abs(m[i] - (i % 4 == 0 ? 1 : 0)) < 0.002f;
-        for (int i = 0; i < 768 && identity; i++) identity = Encode(linear[i]) == i % 256;
+        for (int i = 0; i < 9 && identity; i++)
+        {
+            identity = MathF.Abs(m[i] - (i % 4 == 0 ? 1 : 0)) < 0.002f;
+        }
+
+        for (int i = 0; i < 768 && identity; i++)
+        {
+            identity = Encode(linear[i]) == i % 256;
+        }
+
         return identity ? null : new ColorProfile(linear, m);
     }
-
-    // ---------------------------------------------------------------- colour science
 
     static float SrgbToLinear(float v) => v <= 0.04045f ? v / 12.92f : MathF.Pow((v + 0.055f) / 1.055f, 2.4f);
     static float LinearToSrgb(float v) => v <= 0.0031308f ? v * 12.92f : 1.055f * MathF.Pow(v, 1 / 2.4f) - 0.055f;
@@ -286,7 +392,11 @@ internal sealed class ColorProfile
     static byte[] MakeEncode()
     {
         var t = new byte[EncodeSteps + 1];
-        for (int i = 0; i <= EncodeSteps; i++) t[i] = (byte)(LinearToSrgb(i / (float)EncodeSteps) * 255 + 0.5f);
+        for (int i = 0; i <= EncodeSteps; i++)
+        {
+            t[i] = (byte)(LinearToSrgb(i / (float)EncodeSteps) * 255 + 0.5f);
+        }
+
         return t;
     }
 
@@ -311,12 +421,19 @@ internal sealed class ColorProfile
             1, 1, 1,
             (1 - rx - ry) / ry, (1 - gx - gy) / gy, (1 - bx - by) / by,
         ];
-        if (Invert(p) is not { } inverse) return false;
+        if (Invert(p) is not { } inverse)
+        {
+            return false;
+        }
+
         float wX = wx / wy, wZ = (1 - wx - wy) / wy;
         for (int col = 0; col < 3; col++)
         {
             float s = inverse[col * 3] * wX + inverse[col * 3 + 1] + inverse[col * 3 + 2] * wZ;
-            for (int row = 0; row < 3; row++) into[row * 3 + col] = p[row * 3 + col] * s;
+            for (int row = 0; row < 3; row++)
+            {
+                into[row * 3 + col] = p[row * 3 + col] * s;
+            }
         }
         return true;
     }
@@ -337,8 +454,13 @@ internal sealed class ColorProfile
     {
         var r = new float[9];
         for (int i = 0; i < 3; i++)
-        for (int j = 0; j < 3; j++)
-            r[i * 3 + j] = a[i * 3] * b[j] + a[i * 3 + 1] * b[3 + j] + a[i * 3 + 2] * b[6 + j];
+        {
+            for (int j = 0; j < 3; j++)
+            {
+                r[i * 3 + j] = a[i * 3] * b[j] + a[i * 3 + 1] * b[3 + j] + a[i * 3 + 2] * b[6 + j];
+            }
+        }
+
         return r;
     }
 
@@ -346,7 +468,11 @@ internal sealed class ColorProfile
     {
         double a = m[0], b = m[1], c = m[2], d = m[3], e = m[4], f = m[5], g = m[6], h = m[7], i = m[8];
         double det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
-        if (Math.Abs(det) < 1e-12) return null;
+        if (Math.Abs(det) < 1e-12)
+        {
+            return null;
+        }
+
         double k = 1 / det;
         return
         [
@@ -356,13 +482,17 @@ internal sealed class ColorProfile
         ];
     }
 
-    // ---------------------------------------------------------------- converting pixels
-
     /// <summary>Convert straight-alpha RGBA pixels to sRGB in place (alpha is left as it is).</summary>
     public void ToSrgb(Span<byte> rgba)
     {
-        if (Vector128.IsHardwareAccelerated && UseVectors) ToSrgbVector(rgba);
-        else ToSrgbScalar(rgba);
+        if (Vector128.IsHardwareAccelerated && UseVectors)
+        {
+            ToSrgbVector(rgba);
+        }
+        else
+        {
+            ToSrgbScalar(rgba);
+        }
     }
 
     /// <summary>Off in tests and the bench, to compare the two.</summary>
@@ -416,6 +546,9 @@ internal sealed class ColorProfile
                 rgba[o + k * 4 + 2] = enc[B.GetElement(k)];
             }
         }
-        if (i < n) ToSrgbScalar(rgba[(i * 4)..]);
+        if (i < n)
+        {
+            ToSrgbScalar(rgba[(i * 4)..]);
+        }
     }
 }

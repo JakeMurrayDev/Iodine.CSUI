@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Docs.Signals;
@@ -180,11 +181,14 @@ static class Basics
         var isChecked = new SetSelector<int>(checkedIds);
         var list = Div();
         foreach (int id in ids)
+        {
             list.Child(Div().H(28)
                 .Bg(() => isChecked.Contains(id) ? SelectedBg : Rgba.Transparent)
                 .OnClick(_ => checkedIds.Value = isChecked.Contains(id)
                     ? checkedIds.Value.Remove(id)
                     : checkedIds.Value.Add(id)));
+        }
+
         return list;
     }
     #endregion
@@ -197,10 +201,13 @@ static class Basics
 
         var list = Div();
         foreach (int id in ids)
+        {
             list.Child(Div().H(28)
                 .Bg(() => isSelected.IsSelected(id) ? SelectedBg : Rgba.Transparent)
                 .OnClick(_ => selected.Value = id)
                 .Child(Text(id)));
+        }
+
         return list;
     }
     #endregion

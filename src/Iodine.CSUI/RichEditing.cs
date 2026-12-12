@@ -1,5 +1,6 @@
-using Iodine.CSUI.Typography;
 using System.Runtime.CompilerServices;
+
+using Iodine.CSUI.Typography;
 
 namespace Iodine.CSUI;
 
@@ -12,7 +13,6 @@ internal sealed partial class UiStore
 {
     RichText?[] _richTexts = new RichText?[4];
 
-    // What a rich text area last copied: the text, and its formats as values (another area numbers formats its own way).
     string? _copiedText;
     FormatRun[] _copiedRuns = [];
     int _copiedRunCount;
@@ -32,7 +32,7 @@ internal sealed partial class UiStore
         _richTexts[slot] = rich;
         ref var run = ref Runs[Tree.Payload(ed.Line)];
         run.Rich = slot + 1;
-        run.GlyphCount = -1;   // shape it as rich text
+        run.GlyphCount = -1;
         return area;
     }
 
@@ -45,7 +45,11 @@ internal sealed partial class UiStore
     ref EditorState RichEditor(Node editor, out RichText rich)
     {
         ref var ed = ref EditorRef(Check(editor));
-        if (Unsafe.IsNullRef(ref ed) || ed.Rich == null) throw new InvalidOperationException("Not a rich text area.");
+        if (Unsafe.IsNullRef(ref ed) || ed.Rich == null)
+        {
+            throw new InvalidOperationException("Iodine: Not a rich text area.");
+        }
+
         rich = ed.Rich;
         return ref ed;
     }
@@ -59,10 +63,14 @@ internal sealed partial class UiStore
     /// <summary>The caret moved: a format chosen for typing at the old place is dropped.</summary>
     void ForgetTyping(ref EditorState ed)
     {
-        if (ed.Rich is not { Typing: >= 0 } rich) return;
+        if (ed.Rich is not { Typing: >= 0 } rich)
+        {
+            return;
+        }
+
         rich.Typing = -1;
         rich.BoxesStale = true;
-        Tree.MarkDirty(ed.Line);   // an empty line was as tall as that format
+        Tree.MarkDirty(ed.Line);
     }
 
     /// <summary>
@@ -72,9 +80,21 @@ internal sealed partial class UiStore
     void NoteFormats(int line, int start, int end, bool reshape)
     {
         ref var run = ref Runs[Tree.Payload(line)];
-        if (run.Rich != 0) _richTexts[run.Rich - 1]!.BoxesStale = true;
-        if (!reshape) return;
-        if (run.GlyphCount >= 0) NoteEdit(ref run, start, end, end);
+        if (run.Rich != 0)
+        {
+            _richTexts[run.Rich - 1]!.BoxesStale = true;
+        }
+
+        if (!reshape)
+        {
+            return;
+        }
+
+        if (run.GlyphCount >= 0)
+        {
+            NoteEdit(ref run, start, end, end);
+        }
+
         Tree.MarkDirty(line);
     }
 
@@ -94,9 +114,17 @@ internal sealed partial class UiStore
         ref var ed = ref EditorRef(box);
         string copied = LineChars(ed.Line)[lo..hi].ToString();
         clipboard.SetText(copied);
-        if (ed.Rich is not { } rich) return;
+        if (ed.Rich is not { } rich)
+        {
+            return;
+        }
+
         int n = rich.Spans(lo, hi, ref rich.Before);
-        if (_copiedRuns.Length < n) _copiedRuns = new FormatRun[Math.Max(n, _copiedRuns.Length * 2)];
+        if (_copiedRuns.Length < n)
+        {
+            _copiedRuns = new FormatRun[Math.Max(n, _copiedRuns.Length * 2)];
+        }
+
         for (int i = 0, at = 0; i < n; i++)
         {
             var s = rich.Before[i];
@@ -110,10 +138,21 @@ internal sealed partial class UiStore
     /// <summary>Formats for pasting <paramref name="pasted"/> into a rich text area: those it was copied with, if a rich text area here copied it.</summary>
     ReadOnlySpan<FormatSpan> PastedFormats(int box, string pasted)
     {
-        if (EditorRef(box).Rich is not { } rich || _copiedText == null || !pasted.AsSpan().SequenceEqual(_copiedText)) return default;
-        if (rich.After.Length < _copiedRunCount) rich.After = new FormatSpan[_copiedRunCount];
+        if (EditorRef(box).Rich is not { } rich || _copiedText == null || !pasted.AsSpan().SequenceEqual(_copiedText))
+        {
+            return default;
+        }
+
+        if (rich.After.Length < _copiedRunCount)
+        {
+            rich.After = new FormatSpan[_copiedRunCount];
+        }
+
         for (int i = 0; i < _copiedRunCount; i++)
+        {
             rich.After[i] = new FormatSpan(_copiedRuns[i].Length, rich.Number(_copiedRuns[i].Format));
+        }
+
         return rich.After.AsSpan(0, _copiedRunCount);
     }
 
@@ -140,12 +179,16 @@ internal sealed partial class UiStore
         if (lo == hi)
         {
             rich.Typing = rich.Number(change.Apply(rich.FormatOf(rich.InsertFormat(LineChars(ed.Line), lo, lo))));
-            NoteFormats(ed.Line, lo, lo, change.Reshapes);   // an empty line takes its height
+            NoteFormats(ed.Line, lo, lo, change.Reshapes);
             InvalidatePaint(box);
             return;
         }
         var (before, after) = rich.Apply(lo, hi, change);
-        if (before == 0) return;
+        if (before == 0)
+        {
+            return;
+        }
+
         ed.History ??= new UndoHistory();
         ed.History.RecordFormat(lo, hi - lo, rich.Before.AsSpan(0, before), rich.After.AsSpan(0, after), ed.Caret, ed.Anchor);
         NoteFormats(ed.Line, lo, hi, change.Reshapes);
@@ -156,9 +199,19 @@ internal sealed partial class UiStore
     {
         ref var ed = ref RichEditor(editor, out var rich);
         int lo = ed.SelectionStart, hi = ed.SelectionEnd;
-        if (lo == hi) return rich.FormatOf(rich.InsertFormat(LineChars(ed.Line), lo, lo)).Has(flags);
+        if (lo == hi)
+        {
+            return rich.FormatOf(rich.InsertFormat(LineChars(ed.Line), lo, lo)).Has(flags);
+        }
+
         for (int k = rich.RunAt(lo); k < rich.Count && rich.Starts[k] < hi; k++)
-            if (!rich.FormatOf(rich.Formats[k]).Has(flags)) return false;
+        {
+            if (!rich.FormatOf(rich.Formats[k]).Has(flags))
+            {
+                return false;
+            }
+        }
+
         return true;
     }
 
@@ -185,7 +238,11 @@ internal sealed partial class UiStore
         foreach (var r in runs)
         {
             int start = Math.Clamp(r.Start, 0, text.Length), end = Math.Clamp(r.Start + r.Length, start, text.Length);
-            if (end == start) continue;
+            if (end == start)
+            {
+                continue;
+            }
+
             var span = new FormatSpan(end - start, rich.Number(r.Format));
             rich.Replace(start, end, new ReadOnlySpan<FormatSpan>(in span));
         }

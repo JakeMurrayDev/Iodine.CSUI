@@ -4,122 +4,545 @@ using System.Text;
 
 namespace Iodine.CSUI;
 
-public enum MouseButton : byte { Left, Right, Middle }
+/// <summary>Specifies a mouse button.</summary>
+public enum MouseButton : byte
+{
+    /// <summary>Specifies the left button.</summary>
+    Left,
 
-/// <summary>Modifier keys held during an input event.</summary>
+    /// <summary>Specifies the right button.</summary>
+    Right,
+
+    /// <summary>Specifies the middle button.</summary>
+    Middle,
+}
+
+/// <summary>Specifies the modifier keys held during an input event.</summary>
 [Flags]
 public enum Modifiers : byte
 {
+    /// <summary>Specifies no modifier.</summary>
     None = 0,
+
+    /// <summary>Specifies Shift.</summary>
     Shift = 1,
+
+    /// <summary>Specifies Control.</summary>
     Control = 2,
+
+    /// <summary>Specifies Alt, which is ⌥ (Option) on macOS.</summary>
     Alt = 4,
-    /// <summary>⌘ on macOS, the Windows key elsewhere.</summary>
+
+    /// <summary>Specifies Super: ⌘ on macOS, the Windows key elsewhere.</summary>
     Super = 8,
 }
 
-/// <summary>The modifiers whose meaning depends on the platform.</summary>
+/// <summary>Provides the modifiers whose meaning depends on the platform.</summary>
 public static class ModifierKeys
 {
-    /// <summary>The command modifier for shortcuts such as copy and select all: ⌘ on macOS, Ctrl elsewhere.</summary>
+    /// <summary>Represents the command modifier for shortcuts such as copy and select all: ⌘ on macOS, Ctrl elsewhere.</summary>
     public static readonly Modifiers Primary = OperatingSystem.IsMacOS() ? Modifiers.Super : Modifiers.Control;
 
-    /// <summary>Moves or deletes by word with the arrow and delete keys: ⌥ on macOS, Ctrl elsewhere.</summary>
+    /// <summary>Represents the modifier that moves or deletes by word with the arrow and delete keys: ⌥ on macOS, Ctrl elsewhere.</summary>
     public static readonly Modifiers Word = OperatingSystem.IsMacOS() ? Modifiers.Alt : Modifiers.Control;
 
-    /// <summary>Moves to the start or end of the line with the arrow keys: ⌘ on macOS. Elsewhere Home and End do this, and no modifier does.</summary>
+    /// <summary>Represents the modifier that moves to the start or end of the line with the arrow keys: ⌘ on macOS.</summary>
+    /// <remarks>Elsewhere Home and End do this, and no modifier does, so it is <see cref="Modifiers.None"/>.</remarks>
     public static readonly Modifiers Line = OperatingSystem.IsMacOS() ? Modifiers.Super : Modifiers.None;
 
-    /// <summary>Whether <paramref name="m"/> includes <paramref name="required"/> (and <paramref name="required"/> is not empty).</summary>
+    /// <summary>Determines whether a set of modifiers includes every modifier of another.</summary>
+    /// <param name="m">The modifiers held.</param>
+    /// <param name="required">The modifiers to look for.</param>
+    /// <returns>
+    /// <see langword="true"/> if <paramref name="m"/> includes all of <paramref name="required"/> and
+    /// <paramref name="required"/> isn't <see cref="Modifiers.None"/>; otherwise, <see langword="false"/>.
+    /// </returns>
     public static bool Has(this Modifiers m, Modifiers required) => required != Modifiers.None && (m & required) == required;
 }
 
-/// <summary>A key on the keyboard, by position in the US layout. What a key types arrives separately, as <see cref="TextInputEvent"/>.</summary>
+/// <summary>Specifies a key on the keyboard, by its position in the US layout.</summary>
+/// <remarks>What a key types arrives separately, as a <see cref="TextInputEvent"/>.</remarks>
 public enum Key : ushort
 {
+    /// <summary>Specifies a key the framework has no name for.</summary>
     Unknown,
-    A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
-    D0, D1, D2, D3, D4, D5, D6, D7, D8, D9,
-    Space, Enter, Escape, Tab, Backspace, Delete, Insert,
-    Left, Right, Up, Down, Home, End, PageUp, PageDown,
-    Minus, Equal, LeftBracket, RightBracket, Backslash, Semicolon, Apostrophe, Comma, Period, Slash, Grave,
-    F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12,
-    ShiftLeft, ShiftRight, ControlLeft, ControlRight, AltLeft, AltRight, SuperLeft, SuperRight,
-    CapsLock, Menu,
-    Numpad0, Numpad1, Numpad2, Numpad3, Numpad4, Numpad5, Numpad6, Numpad7, Numpad8, Numpad9,
-    NumpadDecimal, NumpadDivide, NumpadMultiply, NumpadSubtract, NumpadAdd,
+
+    /// <summary>Specifies the A key.</summary>
+    A,
+
+    /// <summary>Specifies the B key.</summary>
+    B,
+
+    /// <summary>Specifies the C key.</summary>
+    C,
+
+    /// <summary>Specifies the D key.</summary>
+    D,
+
+    /// <summary>Specifies the E key.</summary>
+    E,
+
+    /// <summary>Specifies the F key.</summary>
+    F,
+
+    /// <summary>Specifies the G key.</summary>
+    G,
+
+    /// <summary>Specifies the H key.</summary>
+    H,
+
+    /// <summary>Specifies the I key.</summary>
+    I,
+
+    /// <summary>Specifies the J key.</summary>
+    J,
+
+    /// <summary>Specifies the K key.</summary>
+    K,
+
+    /// <summary>Specifies the L key.</summary>
+    L,
+
+    /// <summary>Specifies the M key.</summary>
+    M,
+
+    /// <summary>Specifies the N key.</summary>
+    N,
+
+    /// <summary>Specifies the O key.</summary>
+    O,
+
+    /// <summary>Specifies the P key.</summary>
+    P,
+
+    /// <summary>Specifies the Q key.</summary>
+    Q,
+
+    /// <summary>Specifies the R key.</summary>
+    R,
+
+    /// <summary>Specifies the S key.</summary>
+    S,
+
+    /// <summary>Specifies the T key.</summary>
+    T,
+
+    /// <summary>Specifies the U key.</summary>
+    U,
+
+    /// <summary>Specifies the V key.</summary>
+    V,
+
+    /// <summary>Specifies the W key.</summary>
+    W,
+
+    /// <summary>Specifies the X key.</summary>
+    X,
+
+    /// <summary>Specifies the Y key.</summary>
+    Y,
+
+    /// <summary>Specifies the Z key.</summary>
+    Z,
+
+    /// <summary>Specifies the 0 key on the main row.</summary>
+    D0,
+
+    /// <summary>Specifies the 1 key on the main row.</summary>
+    D1,
+
+    /// <summary>Specifies the 2 key on the main row.</summary>
+    D2,
+
+    /// <summary>Specifies the 3 key on the main row.</summary>
+    D3,
+
+    /// <summary>Specifies the 4 key on the main row.</summary>
+    D4,
+
+    /// <summary>Specifies the 5 key on the main row.</summary>
+    D5,
+
+    /// <summary>Specifies the 6 key on the main row.</summary>
+    D6,
+
+    /// <summary>Specifies the 7 key on the main row.</summary>
+    D7,
+
+    /// <summary>Specifies the 8 key on the main row.</summary>
+    D8,
+
+    /// <summary>Specifies the 9 key on the main row.</summary>
+    D9,
+
+    /// <summary>Specifies the space bar.</summary>
+    Space,
+
+    /// <summary>Specifies the Enter (Return) key.</summary>
+    Enter,
+
+    /// <summary>Specifies the Escape key.</summary>
+    Escape,
+
+    /// <summary>Specifies the Tab key.</summary>
+    Tab,
+
+    /// <summary>Specifies the Backspace key, which deletes backward.</summary>
+    Backspace,
+
+    /// <summary>Specifies the Delete key, which deletes forward.</summary>
+    Delete,
+
+    /// <summary>Specifies the Insert key.</summary>
+    Insert,
+
+    /// <summary>Specifies the Left Arrow key.</summary>
+    Left,
+
+    /// <summary>Specifies the Right Arrow key.</summary>
+    Right,
+
+    /// <summary>Specifies the Up Arrow key.</summary>
+    Up,
+
+    /// <summary>Specifies the Down Arrow key.</summary>
+    Down,
+
+    /// <summary>Specifies the Home key.</summary>
+    Home,
+
+    /// <summary>Specifies the End key.</summary>
+    End,
+
+    /// <summary>Specifies the Page Up key.</summary>
+    PageUp,
+
+    /// <summary>Specifies the Page Down key.</summary>
+    PageDown,
+
+    /// <summary>Specifies the minus (-) key.</summary>
+    Minus,
+
+    /// <summary>Specifies the equals (=) key.</summary>
+    Equal,
+
+    /// <summary>Specifies the left bracket ([) key.</summary>
+    LeftBracket,
+
+    /// <summary>Specifies the right bracket (]) key.</summary>
+    RightBracket,
+
+    /// <summary>Specifies the backslash (\) key.</summary>
+    Backslash,
+
+    /// <summary>Specifies the semicolon (;) key.</summary>
+    Semicolon,
+
+    /// <summary>Specifies the apostrophe (') key.</summary>
+    Apostrophe,
+
+    /// <summary>Specifies the comma (,) key.</summary>
+    Comma,
+
+    /// <summary>Specifies the period (.) key.</summary>
+    Period,
+
+    /// <summary>Specifies the slash (/) key.</summary>
+    Slash,
+
+    /// <summary>Specifies the grave accent (`) key.</summary>
+    Grave,
+
+    /// <summary>Specifies the F1 function key.</summary>
+    F1,
+
+    /// <summary>Specifies the F2 function key.</summary>
+    F2,
+
+    /// <summary>Specifies the F3 function key.</summary>
+    F3,
+
+    /// <summary>Specifies the F4 function key.</summary>
+    F4,
+
+    /// <summary>Specifies the F5 function key.</summary>
+    F5,
+
+    /// <summary>Specifies the F6 function key.</summary>
+    F6,
+
+    /// <summary>Specifies the F7 function key.</summary>
+    F7,
+
+    /// <summary>Specifies the F8 function key.</summary>
+    F8,
+
+    /// <summary>Specifies the F9 function key.</summary>
+    F9,
+
+    /// <summary>Specifies the F10 function key.</summary>
+    F10,
+
+    /// <summary>Specifies the F11 function key.</summary>
+    F11,
+
+    /// <summary>Specifies the F12 function key.</summary>
+    F12,
+
+    /// <summary>Specifies the left Shift key.</summary>
+    ShiftLeft,
+
+    /// <summary>Specifies the right Shift key.</summary>
+    ShiftRight,
+
+    /// <summary>Specifies the left Control key.</summary>
+    ControlLeft,
+
+    /// <summary>Specifies the right Control key.</summary>
+    ControlRight,
+
+    /// <summary>Specifies the left Alt (Option) key.</summary>
+    AltLeft,
+
+    /// <summary>Specifies the right Alt (Option) key.</summary>
+    AltRight,
+
+    /// <summary>Specifies the left Super key: ⌘ on macOS, the Windows key elsewhere.</summary>
+    SuperLeft,
+
+    /// <summary>Specifies the right Super key: ⌘ on macOS, the Windows key elsewhere.</summary>
+    SuperRight,
+
+    /// <summary>Specifies the Caps Lock key.</summary>
+    CapsLock,
+
+    /// <summary>Specifies the Menu (application) key.</summary>
+    Menu,
+
+    /// <summary>Specifies the 0 key on the numeric keypad.</summary>
+    Numpad0,
+
+    /// <summary>Specifies the 1 key on the numeric keypad.</summary>
+    Numpad1,
+
+    /// <summary>Specifies the 2 key on the numeric keypad.</summary>
+    Numpad2,
+
+    /// <summary>Specifies the 3 key on the numeric keypad.</summary>
+    Numpad3,
+
+    /// <summary>Specifies the 4 key on the numeric keypad.</summary>
+    Numpad4,
+
+    /// <summary>Specifies the 5 key on the numeric keypad.</summary>
+    Numpad5,
+
+    /// <summary>Specifies the 6 key on the numeric keypad.</summary>
+    Numpad6,
+
+    /// <summary>Specifies the 7 key on the numeric keypad.</summary>
+    Numpad7,
+
+    /// <summary>Specifies the 8 key on the numeric keypad.</summary>
+    Numpad8,
+
+    /// <summary>Specifies the 9 key on the numeric keypad.</summary>
+    Numpad9,
+
+    /// <summary>Specifies the decimal point key on the numeric keypad.</summary>
+    NumpadDecimal,
+
+    /// <summary>Specifies the divide (/) key on the numeric keypad.</summary>
+    NumpadDivide,
+
+    /// <summary>Specifies the multiply (*) key on the numeric keypad.</summary>
+    NumpadMultiply,
+
+    /// <summary>Specifies the subtract (-) key on the numeric keypad.</summary>
+    NumpadSubtract,
+
+    /// <summary>Specifies the add (+) key on the numeric keypad.</summary>
+    NumpadAdd,
 }
 
+/// <summary>Provides methods for <see cref="Key"/> values.</summary>
 public static class KeyExtensions
 {
-    /// <summary>Whether the key is a modifier itself (shift, control, alt or super).</summary>
+    /// <summary>Determines whether a key is a modifier itself: Shift, Control, Alt or Super.</summary>
+    /// <param name="k">The key.</param>
+    /// <returns><see langword="true"/> if <paramref name="k"/> is a modifier key; otherwise, <see langword="false"/>.</returns>
     public static bool IsModifier(this Key k) => k is >= Key.ShiftLeft and <= Key.SuperRight;
 }
 
-/// <summary>
-/// What moved or pressed: a mouse (or trackpad), a finger, or a pen. A click also says <see cref="Keyboard"/> when a
-/// key (Enter or Space) or an assistive technology pressed a control and no pointer was involved. Controls use it to
-/// behave for touch: a finger has no hover, covers what it presses, and should not bring up a menu on its first touch.
-/// </summary>
-public enum PointerKind : byte { Mouse, Touch, Pen, Keyboard }
+/// <summary>Specifies what moved or pressed: a mouse or trackpad, a finger, or a pen.</summary>
+/// <remarks>
+/// A click also says <see cref="Keyboard"/> when a key (Enter or Space) or an assistive technology pressed a control and
+/// no pointer was involved. Controls use it to behave for touch: a finger has no hover, covers what it presses, and
+/// shouldn't bring up a menu on its first touch.
+/// </remarks>
+public enum PointerKind : byte
+{
+    /// <summary>Specifies a mouse or a trackpad.</summary>
+    Mouse,
 
-// Input events are values, not objects: a mouse move arrives every frame while the pointer moves,
-// so delivering one must not allocate.
+    /// <summary>Specifies a finger on a touch screen.</summary>
+    Touch,
+
+    /// <summary>Specifies a pen.</summary>
+    Pen,
+
+    /// <summary>Specifies a press with no pointer: Enter or Space on a focused control, or an assistive technology's press.</summary>
+    Keyboard,
+}
+
+/// <summary>Represents the pointer moving over the window.</summary>
+/// <remarks>Input events are values, not objects: a mouse move arrives every frame while the pointer moves, so delivering one allocates nothing.</remarks>
+/// <param name="Position">The pointer's position, in logical pixels.</param>
+/// <param name="Modifiers">The modifier keys held.</param>
 /// <param name="Pointer">What moved: the mouse, or a finger or pen the platform reports as a pointer.</param>
 public readonly record struct MouseMoveEvent(Point Position, Modifiers Modifiers = Modifiers.None, PointerKind Pointer = PointerKind.Mouse);
+
+/// <summary>Represents a button pressed over the window.</summary>
+/// <param name="Position">The pointer's position, in logical pixels.</param>
+/// <param name="Button">The button pressed.</param>
+/// <param name="Modifiers">The modifier keys held.</param>
 /// <param name="ClickCount">1 for a single press, 2 for the second press of a double click, and so on.</param>
 /// <param name="Pointer">What pressed: the mouse, a finger or a pen.</param>
 public readonly record struct MouseDownEvent(Point Position, MouseButton Button, Modifiers Modifiers = Modifiers.None, int ClickCount = 1, PointerKind Pointer = PointerKind.Mouse);
+
+/// <summary>Represents a button let go.</summary>
+/// <param name="Position">The pointer's position, in logical pixels.</param>
+/// <param name="Button">The button let go.</param>
+/// <param name="Modifiers">The modifier keys held.</param>
 /// <param name="Pointer">What let go: the mouse, a finger or a pen.</param>
 public readonly record struct MouseUpEvent(Point Position, MouseButton Button, Modifiers Modifiers = Modifiers.None, PointerKind Pointer = PointerKind.Mouse);
-/// <summary>
-/// The wheel or trackpad scrolled: <paramref name="Delta"/> is how far content moves (logical px).
-/// <paramref name="Precise"/> marks pixel-precise deltas from a trackpad, which arrive many to a gesture with
-/// the system's momentum included; a mouse wheel's notches are not precise, and a scroll view eases through them.
-/// </summary>
+
+/// <summary>Represents the wheel or the trackpad scrolling.</summary>
+/// <remarks>
+/// A trackpad sends pixel-precise deltas, many to a gesture, with the system's momentum included. A mouse wheel's notches
+/// aren't precise, and a scroll view eases through them.
+/// </remarks>
+/// <param name="Position">The pointer's position, in logical pixels.</param>
+/// <param name="Delta">How far content moves, in logical pixels.</param>
+/// <param name="Modifiers">The modifier keys held.</param>
+/// <param name="Precise"><see langword="true"/> for a pixel-precise delta from a trackpad; <see langword="false"/> for a mouse wheel's notch.</param>
 public readonly record struct ScrollWheelEvent(Point Position, Point Delta, Modifiers Modifiers = Modifiers.None, bool Precise = false);
-/// <param name="IsRepeat">The key is held and this is an automatic repeat.</param>
+
+/// <summary>Represents a key pressed.</summary>
+/// <param name="Key">The key, by its position in the US layout.</param>
+/// <param name="Modifiers">The modifier keys held.</param>
+/// <param name="IsRepeat"><see langword="true"/> if the key is held and this is an automatic repeat; otherwise, <see langword="false"/>.</param>
 public readonly record struct KeyDownEvent(Key Key, Modifiers Modifiers = Modifiers.None, bool IsRepeat = false);
+
+/// <summary>Represents a key let go.</summary>
+/// <param name="Key">The key, by its position in the US layout.</param>
+/// <param name="Modifiers">The modifier keys held.</param>
 public readonly record struct KeyUpEvent(Key Key, Modifiers Modifiers = Modifiers.None);
-/// <summary>Text the keyboard typed: one Unicode scalar, after the layout, dead keys and shift are applied.</summary>
+
+/// <summary>Represents text the keyboard typed.</summary>
+/// <param name="Text">One Unicode scalar, after the layout, dead keys and Shift are applied.</param>
 public readonly record struct TextInputEvent(Rune Text);
-/// <summary>
-/// An input method's text in progress (the "preedit"): typed but not yet committed, such as pinyin before a
-/// character is chosen, or a dead key waiting for its letter. The committed text arrives later as
-/// <see cref="TextInputEvent"/>s. Empty text ends the composition.
-/// </summary>
+
+/// <summary>Represents an input method's text in progress: typed, but not yet committed.</summary>
+/// <remarks>
+/// Such text is pinyin before a character is chosen, say, or a dead key waiting for its letter. The committed text
+/// arrives later as <see cref="TextInputEvent"/>s. Empty text ends the composition.
+/// </remarks>
+/// <param name="Text">The text in progress; empty when the composition ends.</param>
 /// <param name="SelectionStart">Where the input method's cursor or highlighted part begins, in UTF-16 units of <paramref name="Text"/>.</param>
-/// <param name="SelectionLength">How long the highlighted part is (zero for a plain cursor).</param>
+/// <param name="SelectionLength">How long the highlighted part is, or zero for a plain cursor.</param>
 public readonly record struct CompositionEvent(string Text, int SelectionStart = 0, int SelectionLength = 0);
-/// <summary>The pointer left the window.</summary>
+
+/// <summary>Represents the pointer leaving the window.</summary>
 public readonly record struct PointerLeaveEvent;
-/// <summary>The window became the active window (<paramref name="Focused"/>) or stopped being it.</summary>
+
+/// <summary>Represents the window becoming the active window, or ceasing to be it.</summary>
+/// <param name="Focused"><see langword="true"/> if the window became the active one; <see langword="false"/> if it stopped being it.</param>
 public readonly record struct WindowFocusEvent(bool Focused);
-/// <summary>A file dragged in from outside the app and dropped on the window, one event per file.</summary>
+
+/// <summary>Represents a file dragged in from outside the app and dropped on the window.</summary>
+/// <remarks>Each file dropped arrives as an event of its own.</remarks>
+/// <param name="Position">Where the file was dropped, in logical pixels.</param>
+/// <param name="Path">The file's path.</param>
 public readonly record struct FileDropEvent(Point Position, string Path);
-/// <summary>Text dragged in from outside the app (a selection in another app) and dropped on the window.</summary>
+
+/// <summary>Represents text dragged in from outside the app, such as a selection in another app, and dropped on the window.</summary>
+/// <param name="Position">Where the text was dropped, in logical pixels.</param>
+/// <param name="Text">The text.</param>
 public readonly record struct TextDropEvent(Point Position, string Text);
-/// <summary>
-/// Something dragged from outside the app is held over the window at <paramref name="Position"/>; or, with
-/// <paramref name="Ended"/>, it left the window or was dropped. The OS says what it is only as it is dropped.
-/// </summary>
+
+/// <summary>Represents something dragged from outside the app held over the window, or leaving it.</summary>
+/// <remarks>The OS says what is dragged only as it is dropped.</remarks>
+/// <param name="Position">Where it is held, in logical pixels.</param>
+/// <param name="Ended"><see langword="true"/> if it left the window or was dropped; otherwise, <see langword="false"/>.</param>
 public readonly record struct DropHoverEvent(Point Position, bool Ended = false);
-/// <summary>
-/// A press and release of a button over the same node. <paramref name="Pointer"/> says what pressed it:
-/// <see cref="PointerKind.Keyboard"/> for Enter or Space on a focused control, or an assistive technology's press,
-/// which come with the control's centre as the position and a click count of 1.
-/// </summary>
+
+/// <summary>Represents a button pressed and let go over the same node.</summary>
+/// <remarks>
+/// Enter or Space on a focused control, and an assistive technology's press, come with
+/// <see cref="PointerKind.Keyboard"/> as their <paramref name="Pointer"/>, the control's center as their position and a
+/// click count of 1.
+/// </remarks>
+/// <param name="Position">The pointer's position, in logical pixels.</param>
+/// <param name="Button">The button pressed.</param>
+/// <param name="Modifiers">The modifier keys held.</param>
+/// <param name="ClickCount">1 for a single click, 2 for the second click of a double click, and so on.</param>
+/// <param name="Pointer">What pressed: the mouse, a finger, a pen, or <see cref="PointerKind.Keyboard"/> for a key or an assistive technology.</param>
 public readonly record struct ClickEvent(Point Position, MouseButton Button, Modifiers Modifiers = Modifiers.None, int ClickCount = 1, PointerKind Pointer = PointerKind.Mouse);
 
-public enum InputKind : byte { None, MouseMove, MouseDown, MouseUp, ScrollWheel, KeyDown, KeyUp, TextInput, Composition, PointerLeave, WindowFocus, FileDrop, TextDrop, DropHover }
+/// <summary>Specifies which case an <see cref="InputEvent"/> holds.</summary>
+public enum InputKind : byte
+{
+    /// <summary>Specifies no event: the default value.</summary>
+    None,
 
-/// <summary>
-/// Any platform input event: a C# 15 union of the event types above, written out by hand.
+    /// <summary>Specifies a <see cref="MouseMoveEvent"/>.</summary>
+    MouseMove,
+
+    /// <summary>Specifies a <see cref="MouseDownEvent"/>.</summary>
+    MouseDown,
+
+    /// <summary>Specifies a <see cref="MouseUpEvent"/>.</summary>
+    MouseUp,
+
+    /// <summary>Specifies a <see cref="ScrollWheelEvent"/>.</summary>
+    ScrollWheel,
+
+    /// <summary>Specifies a <see cref="KeyDownEvent"/>.</summary>
+    KeyDown,
+
+    /// <summary>Specifies a <see cref="KeyUpEvent"/>.</summary>
+    KeyUp,
+
+    /// <summary>Specifies a <see cref="TextInputEvent"/>.</summary>
+    TextInput,
+
+    /// <summary>Specifies a <see cref="CompositionEvent"/>.</summary>
+    Composition,
+
+    /// <summary>Specifies a <see cref="PointerLeaveEvent"/>.</summary>
+    PointerLeave,
+
+    /// <summary>Specifies a <see cref="WindowFocusEvent"/>.</summary>
+    WindowFocus,
+
+    /// <summary>Specifies a <see cref="FileDropEvent"/>.</summary>
+    FileDrop,
+
+    /// <summary>Specifies a <see cref="TextDropEvent"/>.</summary>
+    TextDrop,
+
+    /// <summary>Specifies a <see cref="DropHoverEvent"/>.</summary>
+    DropHover,
+}
+
+/// <summary>Represents any platform input event: a union of the event types, written out by hand.</summary>
+/// <remarks>
 /// <para>
-/// A <c>union</c> declaration would store its case in an <c>object</c>, boxing every event. This one keeps
-/// the fields of every case side by side (40 bytes, passed by value) and gives C# the non-boxing access
-/// pattern: <c>HasValue</c> and one <c>TryGetValue</c> per case. A <c>switch</c> or <c>is</c> over it calls
-/// those and never reads <see cref="Value"/>:
+/// A C# 15 <c>union</c> declaration would store its case in an <c>object</c>, boxing every event. This one keeps the
+/// fields of every case side by side (40 bytes, passed by value) and gives C# the access pattern that doesn't box:
+/// <see cref="HasValue"/> and one <c>TryGetValue</c> per case. A <c>switch</c> or <c>is</c> over it calls those and never
+/// reads <see cref="Value"/>:
 /// </para>
 /// <code>
 /// switch (e)
@@ -128,104 +551,273 @@ public enum InputKind : byte { None, MouseMove, MouseDown, MouseUp, ScrollWheel,
 ///     case MouseMoveEvent m: ...
 /// }
 /// </code>
-/// Each case converts to it implicitly. <see cref="Kind"/> gives the case as an enum for a jump table.
-/// </summary>
+/// <para>Each case converts to it implicitly. <see cref="Kind"/> gives the case as an enum, for a jump table.</para>
+/// </remarks>
 [Union]
 public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
 {
-    readonly string? _text;       // Composition: the preedit. FileDrop: the path. TextDrop: the text.
+    readonly string? _text;
     readonly Point _position;
-    readonly Point _delta;        // Composition: X holds the selection length (exact as a float far past any real length).
-    readonly int _value;          // MouseDown: click count. TextInput: the scalar. Composition: selection start. WindowFocus: 1 when focused. DropHover: 1 when ended.
+    readonly Point _delta;
+    readonly int _value;
     readonly Key _key;
     readonly InputKind _kind;
     readonly MouseButton _button;
     readonly Modifiers _modifiers;
     readonly bool _repeat;
-    readonly PointerKind _pointer;  // MouseMove, MouseDown, MouseUp (fits the padding: still 40 bytes)
+    readonly PointerKind _pointer;
 
     InputEvent(InputKind kind, Point position, Modifiers modifiers, Point delta = default, MouseButton button = default, Key key = default, int value = 0, bool repeat = false, string? text = null, PointerKind pointer = default)
     {
         _kind = kind; _position = position; _modifiers = modifiers; _delta = delta; _button = button; _key = key; _value = value; _repeat = repeat; _text = text; _pointer = pointer;
     }
 
+    /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
+    /// <param name="e">The event it holds: a mouse move.</param>
     public InputEvent(MouseMoveEvent e) : this(InputKind.MouseMove, e.Position, e.Modifiers, pointer: e.Pointer) { }
+
+    /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
+    /// <param name="e">The event it holds: a press.</param>
     public InputEvent(MouseDownEvent e) : this(InputKind.MouseDown, e.Position, e.Modifiers, button: e.Button, value: e.ClickCount, pointer: e.Pointer) { }
+
+    /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
+    /// <param name="e">The event it holds: a release.</param>
     public InputEvent(MouseUpEvent e) : this(InputKind.MouseUp, e.Position, e.Modifiers, button: e.Button, pointer: e.Pointer) { }
+
+    /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
+    /// <param name="e">The event it holds: a scroll.</param>
     public InputEvent(ScrollWheelEvent e) : this(InputKind.ScrollWheel, e.Position, e.Modifiers, delta: e.Delta, repeat: e.Precise) { }
+
+    /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
+    /// <param name="e">The event it holds: a key press.</param>
     public InputEvent(KeyDownEvent e) : this(InputKind.KeyDown, default, e.Modifiers, key: e.Key, repeat: e.IsRepeat) { }
+
+    /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
+    /// <param name="e">The event it holds: a key release.</param>
     public InputEvent(KeyUpEvent e) : this(InputKind.KeyUp, default, e.Modifiers, key: e.Key) { }
+
+    /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
+    /// <param name="e">The event it holds: typed text.</param>
     public InputEvent(TextInputEvent e) : this(InputKind.TextInput, default, Modifiers.None, value: e.Text.Value) { }
+
+    /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
+    /// <param name="e">The event it holds: an input method's composition.</param>
     public InputEvent(CompositionEvent e) : this(InputKind.Composition, default, Modifiers.None, delta: new Point(e.SelectionLength, 0), value: e.SelectionStart, text: e.Text ?? "") { }
+
+    /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
+    /// <param name="e">The event it holds: the pointer leaving the window.</param>
     public InputEvent(PointerLeaveEvent e) : this(InputKind.PointerLeave, default, Modifiers.None) { }
+
+    /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
+    /// <param name="e">The event it holds: a change of the active window.</param>
     public InputEvent(WindowFocusEvent e) : this(InputKind.WindowFocus, default, Modifiers.None, value: e.Focused ? 1 : 0) { }
+
+    /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
+    /// <param name="e">The event it holds: a dropped file.</param>
     public InputEvent(FileDropEvent e) : this(InputKind.FileDrop, e.Position, Modifiers.None, text: e.Path ?? "") { }
+
+    /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
+    /// <param name="e">The event it holds: dropped text.</param>
     public InputEvent(TextDropEvent e) : this(InputKind.TextDrop, e.Position, Modifiers.None, text: e.Text ?? "") { }
+
+    /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
+    /// <param name="e">The event it holds: a drag held over the window.</param>
     public InputEvent(DropHoverEvent e) : this(InputKind.DropHover, e.Position, Modifiers.None, value: e.Ended ? 1 : 0) { }
 
-    // C# 15 converts each case to the union by its constructor. These say the same for older compilers.
+    /// <summary>Converts a mouse move to an input event.</summary>
+    /// <remarks>C# 15 converts each case to the union through its constructor; this operator does the same for older compilers.</remarks>
+    /// <param name="e">The event.</param>
+    /// <returns>The input event holding <paramref name="e"/>.</returns>
     public static implicit operator InputEvent(MouseMoveEvent e) => new(e);
+
+    /// <summary>Converts a press to an input event.</summary>
+    /// <remarks>C# 15 converts each case to the union through its constructor; this operator does the same for older compilers.</remarks>
+    /// <param name="e">The event.</param>
+    /// <returns>The input event holding <paramref name="e"/>.</returns>
     public static implicit operator InputEvent(MouseDownEvent e) => new(e);
+
+    /// <summary>Converts a release to an input event.</summary>
+    /// <remarks>C# 15 converts each case to the union through its constructor; this operator does the same for older compilers.</remarks>
+    /// <param name="e">The event.</param>
+    /// <returns>The input event holding <paramref name="e"/>.</returns>
     public static implicit operator InputEvent(MouseUpEvent e) => new(e);
+
+    /// <summary>Converts a scroll to an input event.</summary>
+    /// <remarks>C# 15 converts each case to the union through its constructor; this operator does the same for older compilers.</remarks>
+    /// <param name="e">The event.</param>
+    /// <returns>The input event holding <paramref name="e"/>.</returns>
     public static implicit operator InputEvent(ScrollWheelEvent e) => new(e);
+
+    /// <summary>Converts a key press to an input event.</summary>
+    /// <remarks>C# 15 converts each case to the union through its constructor; this operator does the same for older compilers.</remarks>
+    /// <param name="e">The event.</param>
+    /// <returns>The input event holding <paramref name="e"/>.</returns>
     public static implicit operator InputEvent(KeyDownEvent e) => new(e);
+
+    /// <summary>Converts a key release to an input event.</summary>
+    /// <remarks>C# 15 converts each case to the union through its constructor; this operator does the same for older compilers.</remarks>
+    /// <param name="e">The event.</param>
+    /// <returns>The input event holding <paramref name="e"/>.</returns>
     public static implicit operator InputEvent(KeyUpEvent e) => new(e);
+
+    /// <summary>Converts typed text to an input event.</summary>
+    /// <remarks>C# 15 converts each case to the union through its constructor; this operator does the same for older compilers.</remarks>
+    /// <param name="e">The event.</param>
+    /// <returns>The input event holding <paramref name="e"/>.</returns>
     public static implicit operator InputEvent(TextInputEvent e) => new(e);
+
+    /// <summary>Converts an input method's composition to an input event.</summary>
+    /// <remarks>C# 15 converts each case to the union through its constructor; this operator does the same for older compilers.</remarks>
+    /// <param name="e">The event.</param>
+    /// <returns>The input event holding <paramref name="e"/>.</returns>
     public static implicit operator InputEvent(CompositionEvent e) => new(e);
+
+    /// <summary>Converts the pointer leaving the window to an input event.</summary>
+    /// <remarks>C# 15 converts each case to the union through its constructor; this operator does the same for older compilers.</remarks>
+    /// <param name="e">The event.</param>
+    /// <returns>The input event holding <paramref name="e"/>.</returns>
     public static implicit operator InputEvent(PointerLeaveEvent e) => new(e);
+
+    /// <summary>Converts a change of the active window to an input event.</summary>
+    /// <remarks>C# 15 converts each case to the union through its constructor; this operator does the same for older compilers.</remarks>
+    /// <param name="e">The event.</param>
+    /// <returns>The input event holding <paramref name="e"/>.</returns>
     public static implicit operator InputEvent(WindowFocusEvent e) => new(e);
+
+    /// <summary>Converts a dropped file to an input event.</summary>
+    /// <remarks>C# 15 converts each case to the union through its constructor; this operator does the same for older compilers.</remarks>
+    /// <param name="e">The event.</param>
+    /// <returns>The input event holding <paramref name="e"/>.</returns>
     public static implicit operator InputEvent(FileDropEvent e) => new(e);
+
+    /// <summary>Converts dropped text to an input event.</summary>
+    /// <remarks>C# 15 converts each case to the union through its constructor; this operator does the same for older compilers.</remarks>
+    /// <param name="e">The event.</param>
+    /// <returns>The input event holding <paramref name="e"/>.</returns>
     public static implicit operator InputEvent(TextDropEvent e) => new(e);
+
+    /// <summary>Converts a drag held over the window to an input event.</summary>
+    /// <remarks>C# 15 converts each case to the union through its constructor; this operator does the same for older compilers.</remarks>
+    /// <param name="e">The event.</param>
+    /// <returns>The input event holding <paramref name="e"/>.</returns>
     public static implicit operator InputEvent(DropHoverEvent e) => new(e);
 
-    /// <summary>Which case this is; <see cref="InputKind.None"/> for <c>default</c>.</summary>
+
+    /// <summary>Gets which case the event holds.</summary>
+    /// <value>The case, or <see cref="InputKind.None"/> for <c>default</c>.</value>
     public InputKind Kind => _kind;
+
+    /// <summary>Gets a value indicating whether the event holds a case.</summary>
+    /// <value><see langword="true"/> if it holds one; <see langword="false"/> for <c>default</c>.</value>
     public bool HasValue => _kind != InputKind.None;
+
+    /// <summary>Gets the modifier keys held.</summary>
+    /// <value>The modifiers, or <see cref="Iodine.CSUI.Modifiers.None"/> for text, composition, focus and drop events.</value>
     public Modifiers Modifiers => _modifiers;
+
+    /// <summary>Gets a value indicating whether the event comes from the pointer.</summary>
+    /// <value><see langword="true"/> for a move, a press, a release or a scroll; otherwise, <see langword="false"/>.</value>
     public bool IsPointer => _kind is InputKind.MouseMove or InputKind.MouseDown or InputKind.MouseUp or InputKind.ScrollWheel;
-    /// <summary>Pointer position (logical px); zero for keyboard and window events.</summary>
+
+    /// <summary>Gets the pointer's position, in logical pixels.</summary>
+    /// <value>The position, or zero for key, text and focus events.</value>
     public Point Position => _position;
-    /// <summary>What moved or pressed, for mouse moves, presses and releases; <see cref="PointerKind.Mouse"/> otherwise.</summary>
+
+    /// <summary>Gets what moved or pressed.</summary>
+    /// <value>What moved or pressed, for a mouse move, press or release; <see cref="PointerKind.Mouse"/> otherwise.</value>
     public PointerKind Pointer => _pointer;
 
+    /// <summary>Gets the event as a mouse move, if that is the case it holds.</summary>
+    /// <param name="e">When this method returns, the event as a mouse move, if it is one.</param>
+    /// <returns><see langword="true"/> if the event holds a mouse move; otherwise, <see langword="false"/>.</returns>
     public bool TryGetValue(out MouseMoveEvent e) { e = new(_position, _modifiers, _pointer); return _kind == InputKind.MouseMove; }
+
+    /// <summary>Gets the event as a press, if that is the case it holds.</summary>
+    /// <param name="e">When this method returns, the event as a press, if it is one.</param>
+    /// <returns><see langword="true"/> if the event holds a press; otherwise, <see langword="false"/>.</returns>
     public bool TryGetValue(out MouseDownEvent e) { e = new(_position, _button, _modifiers, _value, _pointer); return _kind == InputKind.MouseDown; }
+
+    /// <summary>Gets the event as a release, if that is the case it holds.</summary>
+    /// <param name="e">When this method returns, the event as a release, if it is one.</param>
+    /// <returns><see langword="true"/> if the event holds a release; otherwise, <see langword="false"/>.</returns>
     public bool TryGetValue(out MouseUpEvent e) { e = new(_position, _button, _modifiers, _pointer); return _kind == InputKind.MouseUp; }
+
+    /// <summary>Gets the event as a scroll, if that is the case it holds.</summary>
+    /// <param name="e">When this method returns, the event as a scroll, if it is one.</param>
+    /// <returns><see langword="true"/> if the event holds a scroll; otherwise, <see langword="false"/>.</returns>
     public bool TryGetValue(out ScrollWheelEvent e) { e = new(_position, _delta, _modifiers, _repeat); return _kind == InputKind.ScrollWheel; }
+
+    /// <summary>Gets the event as a key press, if that is the case it holds.</summary>
+    /// <param name="e">When this method returns, the event as a key press, if it is one.</param>
+    /// <returns><see langword="true"/> if the event holds a key press; otherwise, <see langword="false"/>.</returns>
     public bool TryGetValue(out KeyDownEvent e) { e = new(_key, _modifiers, _repeat); return _kind == InputKind.KeyDown; }
+
+    /// <summary>Gets the event as a key release, if that is the case it holds.</summary>
+    /// <param name="e">When this method returns, the event as a key release, if it is one.</param>
+    /// <returns><see langword="true"/> if the event holds a key release; otherwise, <see langword="false"/>.</returns>
     public bool TryGetValue(out KeyUpEvent e) { e = new(_key, _modifiers); return _kind == InputKind.KeyUp; }
+
+    /// <summary>Gets the event as typed text, if that is the case it holds.</summary>
+    /// <param name="e">When this method returns, the event as typed text, if it is one.</param>
+    /// <returns><see langword="true"/> if the event holds typed text; otherwise, <see langword="false"/>.</returns>
     public bool TryGetValue(out TextInputEvent e)
     {
         bool ok = _kind == InputKind.TextInput;
         e = new(ok ? new Rune(_value) : default);
         return ok;
     }
+
+    /// <summary>Gets the event as an input method's composition, if that is the case it holds.</summary>
+    /// <param name="e">When this method returns, the event as an input method's composition, if it is one.</param>
+    /// <returns><see langword="true"/> if the event holds an input method's composition; otherwise, <see langword="false"/>.</returns>
     public bool TryGetValue(out CompositionEvent e)
     {
         bool ok = _kind == InputKind.Composition;
         e = ok ? new(_text!, _value, (int)_delta.X) : default;
         return ok;
     }
+
+    /// <summary>Gets the event as the pointer leaving the window, if that is the case it holds.</summary>
+    /// <param name="e">When this method returns, the event as the pointer leaving the window, if it is one.</param>
+    /// <returns><see langword="true"/> if the event holds the pointer leaving the window; otherwise, <see langword="false"/>.</returns>
     public bool TryGetValue(out PointerLeaveEvent e) { e = default; return _kind == InputKind.PointerLeave; }
+
+    /// <summary>Gets the event as a change of the active window, if that is the case it holds.</summary>
+    /// <param name="e">When this method returns, the event as a change of the active window, if it is one.</param>
+    /// <returns><see langword="true"/> if the event holds a change of the active window; otherwise, <see langword="false"/>.</returns>
     public bool TryGetValue(out WindowFocusEvent e) { e = new(_value != 0); return _kind == InputKind.WindowFocus; }
+
+    /// <summary>Gets the event as a dropped file, if that is the case it holds.</summary>
+    /// <param name="e">When this method returns, the event as a dropped file, if it is one.</param>
+    /// <returns><see langword="true"/> if the event holds a dropped file; otherwise, <see langword="false"/>.</returns>
     public bool TryGetValue(out FileDropEvent e)
     {
         bool ok = _kind == InputKind.FileDrop;
         e = ok ? new(_position, _text!) : default;
         return ok;
     }
+
+    /// <summary>Gets the event as dropped text, if that is the case it holds.</summary>
+    /// <param name="e">When this method returns, the event as dropped text, if it is one.</param>
+    /// <returns><see langword="true"/> if the event holds dropped text; otherwise, <see langword="false"/>.</returns>
     public bool TryGetValue(out TextDropEvent e)
     {
         bool ok = _kind == InputKind.TextDrop;
         e = ok ? new(_position, _text!) : default;
         return ok;
     }
+
+    /// <summary>Gets the event as a drag held over the window, if that is the case it holds.</summary>
+    /// <param name="e">When this method returns, the event as a drag held over the window, if it is one.</param>
+    /// <returns><see langword="true"/> if the event holds a drag held over the window; otherwise, <see langword="false"/>.</returns>
     public bool TryGetValue(out DropHoverEvent e) { e = new(_position, _value != 0); return _kind == InputKind.DropHover; }
 
-    /// <summary>
-    /// The case as an object, for code that only knows <c>IUnion</c>. It boxes: <c>switch</c>, <c>is</c> and
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// It gives the case as an object, for code that only knows <c>IUnion</c>. It boxes: <c>switch</c>, <c>is</c> and
     /// <c>TryGetValue</c> don't use it.
-    /// </summary>
+    /// </remarks>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public object? Value => _kind switch
     {
@@ -245,63 +837,149 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
         _ => null,
     };
 
+    /// <inheritdoc />
     public bool Equals(InputEvent o) =>
         _kind == o._kind && _position == o._position && _delta == o._delta && _value == o._value
         && _key == o._key && _button == o._button && _modifiers == o._modifiers && _repeat == o._repeat && _pointer == o._pointer
         && string.Equals(_text, o._text);
+
+    /// <inheritdoc />
     public override bool Equals(object? obj) => obj is InputEvent o && Equals(o);
+
+    /// <inheritdoc />
     public override int GetHashCode() => HashCode.Combine(HashCode.Combine(_kind, _position, _delta, _value, _key, _button, _modifiers, _repeat), _pointer, _text);
+
+    /// <summary>Determines whether two input events are equal.</summary>
+    /// <param name="a">The first event.</param>
+    /// <param name="b">The second event.</param>
+    /// <returns><see langword="true"/> if the events hold the same case with the same values; otherwise, <see langword="false"/>.</returns>
     public static bool operator ==(InputEvent a, InputEvent b) => a.Equals(b);
+
+    /// <summary>Determines whether two input events differ.</summary>
+    /// <param name="a">The first event.</param>
+    /// <param name="b">The second event.</param>
+    /// <returns><see langword="true"/> if the events hold different cases or values; otherwise, <see langword="false"/>.</returns>
     public static bool operator !=(InputEvent a, InputEvent b) => !a.Equals(b);
+
+    /// <inheritdoc />
     public override string ToString() => Value?.ToString() ?? "(no event)";
 }
 
-/// <summary>The pointer's shape over a node. <see cref="Auto"/> leaves it to the framework: an I-beam over text fields, the arrow elsewhere.</summary>
+/// <summary>Specifies the pointer's shape over a node.</summary>
+/// <remarks><see cref="Auto"/> leaves it to the framework: an I-beam over text fields, the arrow elsewhere.</remarks>
 public enum CursorStyle : byte
 {
-    Auto, Arrow, Text, Pointer, Crosshair, Move, NotAllowed, Wait, Progress,
-    ResizeEW, ResizeNS, ResizeNWSE, ResizeNESW, Grab, Grabbing,
+    /// <summary>Specifies the framework's choice: an I-beam over text fields, the arrow elsewhere.</summary>
+    Auto,
+
+    /// <summary>Specifies the arrow.</summary>
+    Arrow,
+
+    /// <summary>Specifies the I-beam, over text.</summary>
+    Text,
+
+    /// <summary>Specifies the pointing hand, over links and buttons.</summary>
+    Pointer,
+
+    /// <summary>Specifies a crosshair.</summary>
+    Crosshair,
+
+    /// <summary>Specifies the four-way arrow, over something that moves.</summary>
+    Move,
+
+    /// <summary>Specifies the sign that what is under the pointer can't be done.</summary>
+    NotAllowed,
+
+    /// <summary>Specifies the busy cursor, while the app can't take input.</summary>
+    Wait,
+
+    /// <summary>Specifies the arrow with a busy sign, while work goes on and the app still takes input.</summary>
+    Progress,
+
+    /// <summary>Specifies the arrow for resizing left and right.</summary>
+    ResizeEW,
+
+    /// <summary>Specifies the arrow for resizing up and down.</summary>
+    ResizeNS,
+
+    /// <summary>Specifies the diagonal arrow for resizing from the top-left or bottom-right corner.</summary>
+    ResizeNWSE,
+
+    /// <summary>Specifies the diagonal arrow for resizing from the top-right or bottom-left corner.</summary>
+    ResizeNESW,
+
+    /// <summary>Specifies the open hand, over something that can be dragged.</summary>
+    Grab,
+
+    /// <summary>Specifies the closed hand, while something is dragged.</summary>
+    Grabbing,
 }
 
-/// <summary>Whether the OS is in light or dark mode.</summary>
-public enum SystemTheme : byte { Unknown, Light, Dark }
+/// <summary>Specifies whether the OS is in light or dark mode.</summary>
+public enum SystemTheme : byte
+{
+    /// <summary>Specifies that the mode isn't known.</summary>
+    Unknown,
 
-/// <summary>
-/// What a window on screen offers a framework window beyond drawing. A host without these (offscreen,
-/// tests) simply doesn't implement it.
-/// </summary>
+    /// <summary>Specifies light mode.</summary>
+    Light,
+
+    /// <summary>Specifies dark mode.</summary>
+    Dark,
+}
+
+/// <summary>Defines what a window on screen offers a framework window beyond drawing.</summary>
+/// <remarks>A host without these, offscreen or in tests, doesn't implement it.</remarks>
 public interface IWindowHost
 {
-    /// <summary>Set the pointer's shape while it is over the window.</summary>
+    /// <summary>Sets the pointer's shape while it is over the window.</summary>
+    /// <param name="cursor">The shape.</param>
     void SetCursor(CursorStyle cursor);
-    /// <summary>
-    /// Deliver typed text and input-method composition, with the input method's candidate window placed
-    /// by <paramref name="area"/> (logical px: the line being edited) and <paramref name="cursor"/> (the
-    /// caret's x from the area's left). Called again to move them.
-    /// </summary>
+
+    /// <summary>Starts delivering typed text and input method composition, or moves the input method's candidate window.</summary>
+    /// <param name="area">The line being edited, in logical pixels, which places the candidate window.</param>
+    /// <param name="cursor">The caret's x, from the left edge of <paramref name="area"/>.</param>
     void StartTextInput(Bounds area, float cursor = 0);
-    /// <summary>Stop text input: keys still arrive, but no text, and no input method pops up.</summary>
+
+    /// <summary>Stops text input.</summary>
+    /// <remarks>Keys still arrive, but no text, and no input method pops up.</remarks>
     void StopTextInput();
-    /// <summary>Run another frame soon even if no input arrives, for animation.</summary>
+
+    /// <summary>Asks for another frame soon, even if no input arrives, for animation.</summary>
     void RequestFrame();
-    /// <summary>
-    /// Hand the drag under way (its button still held) to the OS, carrying <paramref name="data"/> to whatever app
-    /// it is dropped on. Returns whether the OS took it; a host that can't says no, and the drag stays in the app.
-    /// </summary>
+
+    /// <summary>Hands the drag under way, its button still held, to the OS.</summary>
+    /// <remarks>A host that can't hand a drag over keeps the default, which says no.</remarks>
+    /// <param name="data">What the drag carries to the app it is dropped on.</param>
+    /// <returns><see langword="true"/> if the OS took the drag; <see langword="false"/> if it didn't, and the drag stays in the app.</returns>
     bool StartSystemDrag(DragData data) => false;
 }
 
-/// <summary>The system clipboard as text. A host that has one implements this.</summary>
+/// <summary>Defines the system clipboard, as text.</summary>
+/// <remarks>A host that has a clipboard implements it.</remarks>
 public interface IClipboard
 {
+    /// <summary>Gets the text on the clipboard.</summary>
+    /// <returns>The text, or <see langword="null"/> if the clipboard holds none.</returns>
     string? GetText();
+
+    /// <summary>Puts text on the clipboard.</summary>
+    /// <param name="text">The text.</param>
     void SetText(string text);
 }
 
-/// <summary>A clipboard private to the process, for hosts without a system one.</summary>
+/// <summary>Represents a clipboard private to the process, for hosts without a system one.</summary>
 public sealed class LocalClipboard : IClipboard
 {
     string? _text;
+
+    /// <summary>Initializes a new instance of the <see cref="LocalClipboard"/> class.</summary>
+    /// <remarks>The new clipboard is empty.</remarks>
+    public LocalClipboard() { }
+
+    /// <inheritdoc />
     public string? GetText() => _text;
+
+    /// <inheritdoc />
     public void SetText(string text) => _text = text;
 }

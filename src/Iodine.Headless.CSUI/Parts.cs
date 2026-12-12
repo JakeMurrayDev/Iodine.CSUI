@@ -1,10 +1,9 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.Headless.CSUI;
 
-// What the checkable families (switch, check box, radio button) share: parts that mirror the control's states, an
-// indicator that comes and goes with them, and a label that presses the control.
 static class Parts
 {
     /// <summary>
@@ -14,9 +13,21 @@ static class Parts
     /// </summary>
     internal static Node Button(Node node, Func<bool>? disabled, bool focusableWhenDisabled, bool inGroup)
     {
-        if (disabled is not null) node.Disabled(disabled);
-        if (focusableWhenDisabled) node.FocusableWhenDisabled();
-        if (inGroup) node.PressOnKeyDown();
+        if (disabled is not null)
+        {
+            node.Disabled(disabled);
+        }
+
+        if (focusableWhenDisabled)
+        {
+            node.FocusableWhenDisabled();
+        }
+
+        if (inGroup)
+        {
+            node.PressOnKeyDown();
+        }
+
         return node;
     }
 
@@ -27,7 +38,11 @@ static class Parts
     internal static Node Mirror(Node part, Func<NodeStates> states, Func<bool>? disabled)
     {
         part.State(Mirrored, states);
-        if (disabled is not null) part.Disabled(disabled);
+        if (disabled is not null)
+        {
+            part.Disabled(disabled);
+        }
+
         return part;
     }
 
@@ -39,8 +54,15 @@ static class Parts
         Func<bool>? disabled)
     {
         var presence = new Presence(shown);
-        if (keepMounted) into.Child(presence.Part(Mirror(build(), states, disabled)));
-        else into.Show(() => presence.Mounted, () => presence.Part(Mirror(build(), states, disabled)));
+        if (keepMounted)
+        {
+            into.Child(presence.Part(Mirror(build(), states, disabled)));
+        }
+        else
+        {
+            into.Show(() => presence.Mounted, () => presence.Part(Mirror(build(), states, disabled)));
+        }
+
         return into;
     }
 
@@ -54,11 +76,23 @@ static class Parts
         label.Role(Role.Generic).Focusable(false).OnClick(e =>
         {
             var root = control();
-            if (!root.IsAlive) return;
-            if (root.CanFocus) root.Focus();
+            if (!root.IsAlive)
+            {
+                return;
+            }
+
+            if (root.CanFocus)
+            {
+                root.Focus();
+            }
+
             press(ChangeDetails.From(e, trigger: label));
         });
-        if (control() is { IsAlive: true } root) root.LabelledBy(label);
+        if (control() is { IsAlive: true } root)
+        {
+            root.LabelledBy(label);
+        }
+
         return label;
     }
 

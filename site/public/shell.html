@@ -54,6 +54,7 @@
       <li><a href="animation.html">Time and animation</a></li>
       <li><a href="services.html">Services</a></li>
       <li><a href="behaviour.html">Behaviour</a></li>
+      <li><a href="building-blocks.html">Building blocks</a></li>
       <li><a href="components.html">Headless primitives</a></li>
       <li><a href="shell.html" aria-current="page">Menus, dialogs and the tray</a></li>
     </ul>
@@ -113,7 +114,11 @@
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> documents = <span class="t">Environment</span>.<span class="f">GetFolderPath</span>(<span class="t">Environment</span>.<span class="m">SpecialFolder</span>.<span class="m">MyDocuments</span>);
 <span class="k">var</span> start = <span class="t">Path</span>.<span class="f">Combine</span>(documents, <span class="s">"Board.txt"</span>);
 <span class="k">var</span> path = <span class="k">await</span> <span class="t">Dialogs</span>.<span class="f">SaveFile</span>([<span class="k">new</span> <span class="t">FileFilter</span>(<span class="s">"Text"</span>, <span class="s">"txt"</span>)], start, owner: platformWindow);
-<span class="k">if</span> (path == <span class="k">null</span>) <span class="k">return</span>;                           <span class="c">// cancelled</span>
+<span class="k">if</span> (path == <span class="k">null</span>)
+{
+    <span class="k">return</span>;                           <span class="c">// cancelled</span>
+}
+
 <span class="k">await</span> <span class="t">File</span>.<span class="f">WriteAllLinesAsync</span>(path, lines);         <span class="c">// still on the UI thread after each await</span>
 
 <span class="k">var</span> images = <span class="k">await</span> <span class="t">Dialogs</span>.<span class="f">OpenFile</span>(
@@ -149,7 +154,10 @@
     [<span class="k">new</span> <span class="t">NotificationAction</span>(<span class="s">"open"</span>, <span class="s">"Open"</span>)], image: icon);
 <span class="t">Notifications</span>.<span class="m">Responded</span> += r =&gt;
 {
-    <span class="k">if</span> (r.<span class="m">Notification</span> == id &amp;&amp; r.<span class="m">Action</span> <span class="k">is</span> <span class="s">"open"</span> <span class="k">or</span> <span class="t">NotificationResponse</span>.<span class="m">Default</span>) <span class="f">open</span>(path);
+    <span class="k">if</span> (r.<span class="m">Notification</span> == id &amp;&amp; r.<span class="m">Action</span> <span class="k">is</span> <span class="s">"open"</span> <span class="k">or</span> <span class="t">NotificationResponse</span>.<span class="m">Default</span>)
+    {
+        <span class="f">open</span>(path);
+    }
 };</code></pre></div>
 
 <ul>

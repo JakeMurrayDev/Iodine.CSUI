@@ -1,6 +1,8 @@
 using System.Collections.Immutable;
+
 using Iodine.CSUI;
 using Iodine.Headless.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Playground;
@@ -27,7 +29,7 @@ static class ChoicesPage
         var wifi = Signal(true);
         var bluetooth = Signal(false);
         var airplane = Signal(false);
-        Node Line(string label, Signal<bool> value, float w, float h, Func<bool>? disabled = null)
+        static Node Line(string label, Signal<bool> value, float w, float h, Func<bool>? disabled = null)
         {
             var sw = new Switch(value) { Disabled = disabled };
             return Div().Flex().ItemsCenter().JustifyBetween().W(280).Children(sw.Label(Text(label).TextSm()), SwitchLook(sw, value, w, h));
@@ -62,7 +64,7 @@ static class ChoicesPage
         var mixed = Signal(true);
         var readOnly = Signal(false);
         var news = Signal(true);
-        Node Line(Checkbox box, string label) => Div().Flex().ItemsCenter().Gap(8).Children(BoxLook(box), box.Label(Text(label).TextSm()));
+        static Node Line(Checkbox box, string label) => Div().Flex().ItemsCenter().Gap(8).Children(BoxLook(box), box.Label(Text(label).TextSm()));
         return Kit.Section("Checkbox",
             "Space checks on key up; Enter doesn't, as it belongs to a form. Mixed shows a dash; read only takes focus " +
             "and changes nothing.",
@@ -78,7 +80,7 @@ static class ChoicesPage
     {
         var apples = new CheckboxGroup<string>("gala") { AllValues = ["fuji", "gala", "honeycrisp", "pink lady"] };
         var lockFuji = Signal(false);
-        Node Line(Checkbox box, string label) => Div().Flex().ItemsCenter().Gap(8).Children(BoxLook(box), box.Label(Text(label).TextSm()));
+        static Node Line(Checkbox box, string label) => Div().Flex().ItemsCenter().Gap(8).Children(BoxLook(box), box.Label(Text(label).TextSm()));
         return Kit.Section("Checkbox Group",
             "The parent box is checked when all are, mixed when some are. Pressing it checks all, then none, then the " +
             "boxes as you left them by hand. A disabled box keeps its state.",

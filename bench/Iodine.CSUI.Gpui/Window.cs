@@ -11,7 +11,7 @@ public sealed class Hitbox
 internal struct ViewRecord
 {
     public EntityId View;
-    public EntityId Parent;          // default = root (no parent)
+    public EntityId Parent;
     public HashSet<EntityId>? Accessed;
     public bool Cached;
     public Bounds Bounds, Mask;
@@ -37,10 +37,10 @@ public sealed class Window
         public readonly List<Hitbox> Hitboxes = new();
         public readonly List<Action<InputEvent, Window, App>> Listeners = new();
         public readonly List<ViewRecord> Records = new();
-        public readonly Dictionary<EntityId, int> CachedViews = new();   // view → record index
+        public readonly Dictionary<EntityId, int> CachedViews = new();
         public readonly Dictionary<EntityId, EntityId> ViewParents = new();
         public readonly HashSet<EntityId> RenderedViews = new();
-        public readonly Dictionary<EntityId, List<EntityId>> Dependents = new(); // entity → views that read it
+        public readonly Dictionary<EntityId, List<EntityId>> Dependents = new();
 
         public void Clear()
         {
@@ -100,13 +100,20 @@ public sealed class Window
         _layout.Measurer = new LeafMeasure(_leaves);
     }
 
-    // ------------------------------------------------------------ invalidation
-
     internal void OnEntityNotified(EntityId id)
     {
-        if (_rendered.RenderedViews.Contains(id)) MarkViewDirty(id);
+        if (_rendered.RenderedViews.Contains(id))
+        {
+            MarkViewDirty(id);
+        }
+
         if (_rendered.Dependents.TryGetValue(id, out var views))
-            foreach (var v in views) MarkViewDirty(v);
+        {
+            foreach (var v in views)
+            {
+                MarkViewDirty(v);
+            }
+        }
     }
 
     /// <summary>Mark a view and all of its ancestors dirty (their cached output contains it).</summary>
@@ -114,10 +121,15 @@ public sealed class Window
     {
         _dirty = true;
         while (_dirtyViews.Add(view))
-            if (!_rendered.ViewParents.TryGetValue(view, out view)) break;
+        {
+            if (!_rendered.ViewParents.TryGetValue(view, out view))
+            {
+                break;
+            }
+        }
     }
 
-    internal void ForgetView(EntityId id) { /* records are rebuilt every frame; nothing to do */ }
+    internal void ForgetView(EntityId id) { }
 
     /// <summary>Redraw everything next frame, bypassing view caches.</summary>
     public void Refresh()
@@ -126,20 +138,20 @@ public sealed class Window
         Refreshing = true;
     }
 
-    // ------------------------------------------------------------ frame
-
     /// <summary>Produce and present a new frame if anything changed. Returns false when clean.</summary>
     public bool Draw()
     {
-        // A resize or a move to a display with a different scale invalidates every cached view's
-        // bounds, so treat it like GPUI does: redraw the whole window.
         if (_host.LogicalSize != _lastViewport || _host.ScaleFactor != _lastScale)
         {
             _lastViewport = _host.LogicalSize;
             _lastScale = _host.ScaleFactor;
             Refresh();
         }
-        if (!_dirty) return false;
+        if (!_dirty)
+        {
+            return false;
+        }
+
         (_drawDirtyViews, _dirtyViews) = (_dirtyViews, _drawDirtyViews);
         _dirtyViews.Clear();
         _dirty = false;
@@ -169,7 +181,6 @@ public sealed class Window
         FinishFrameRecords(_next);
         long t3 = Clock.Now;
 
-        // Cached views render lazily during prepaint; attribute that time to render/layout, not paint.
         stats.RenderMs = Clock.Between(t0, t1) + _subRenderMs;
         stats.LayoutMs = Clock.Between(t1, t2) + _subLayoutMs;
         stats.PaintMs = Clock.Between(t2, t3) - _subLayoutMs - _subRenderMs;
@@ -198,23 +209,39 @@ public sealed class Window
         for (int i = 0; i < recs.Count; i++)
         {
             var r = recs[i];
-            if (r.View == default) continue;
+            if (r.View == default)
+            {
+                continue;
+            }
+
             f.RenderedViews.Add(r.View);
-            if (r.Parent != default) f.ViewParents[r.View] = r.Parent;
-            if (r.Cached) f.CachedViews[r.View] = i;
+            if (r.Parent != default)
+            {
+                f.ViewParents[r.View] = r.Parent;
+            }
+
+            if (r.Cached)
+            {
+                f.CachedViews[r.View] = i;
+            }
+
             if (r.Accessed != null)
+            {
                 foreach (var e in r.Accessed)
                 {
-                    if (!f.Dependents.TryGetValue(e, out var list)) f.Dependents[e] = list = new List<EntityId>(1);
+                    if (!f.Dependents.TryGetValue(e, out var list))
+                    {
+                        f.Dependents[e] = list = new List<EntityId>(1);
+                    }
+
                     list.Add(r.View);
                 }
+            }
         }
     }
 
     internal void AddLayoutTime(double ms) => _subLayoutMs += ms;
     internal void AddRenderTime(double ms) => _subRenderMs += ms;
-
-    // ------------------------------------------------------------ views
 
     internal int BeginViewRecord(EntityId view, bool cached)
     {
@@ -240,7 +267,10 @@ public sealed class Window
         if (_trackerScratch.Count > 0)
         {
             _trackerScratch.Remove(view.Id);
-            if (_trackerScratch.Count > 0) Record(recordIndex).Accessed = new HashSet<EntityId>(_trackerScratch);
+            if (_trackerScratch.Count > 0)
+            {
+                Record(recordIndex).Accessed = new HashSet<EntityId>(_trackerScratch);
+            }
         }
         return el;
     }
@@ -252,8 +282,16 @@ public sealed class Window
     internal bool TryReuse(EntityId view, in Bounds bounds, out int recordIndex)
     {
         recordIndex = -1;
-        if (Refreshing || _drawDirtyViews.Contains(view)) return false;
-        if (!_rendered.CachedViews.TryGetValue(view, out recordIndex)) return false;
+        if (Refreshing || _drawDirtyViews.Contains(view))
+        {
+            return false;
+        }
+
+        if (!_rendered.CachedViews.TryGetValue(view, out recordIndex))
+        {
+            return false;
+        }
+
         var r = _rendered.Records[recordIndex];
         return r.Bounds == bounds && r.Mask == ContentMask && r.TextStyle == TextStyle;
     }
@@ -264,14 +302,22 @@ public sealed class Window
         var old = _rendered.Records[oldIndex];
         int recDelta = _next.Records.Count - old.RecordStart;
         int hitDelta = _next.Hitboxes.Count - old.HitboxStart;
-        for (int i = old.HitboxStart; i < old.HitboxEnd; i++) _next.Hitboxes.Add(_rendered.Hitboxes[i]);
+        for (int i = old.HitboxStart; i < old.HitboxEnd; i++)
+        {
+            _next.Hitboxes.Add(_rendered.Hitboxes[i]);
+        }
+
         int start = _next.Records.Count;
         for (int i = old.RecordStart; i < old.RecordEnd; i++)
         {
             var r = _rendered.Records[i];
             r.RecordStart += recDelta; r.RecordEnd += recDelta;
             r.HitboxStart += hitDelta; r.HitboxEnd += hitDelta;
-            if (i == old.RecordStart) r.Parent = CurrentView;
+            if (i == old.RecordStart)
+            {
+                r.Parent = CurrentView;
+            }
+
             _next.Records.Add(r);
         }
         return (start, _next.Records.Count);
@@ -283,7 +329,11 @@ public sealed class Window
         var old = _rendered.Records[oldIndex];
         int lisDelta = _next.Listeners.Count - old.ListenerStart;
         int opsDelta = _nextScene.OpCount - old.OpsStart;
-        for (int i = old.ListenerStart; i < old.ListenerEnd; i++) _next.Listeners.Add(_rendered.Listeners[i]);
+        for (int i = old.ListenerStart; i < old.ListenerEnd; i++)
+        {
+            _next.Listeners.Add(_rendered.Listeners[i]);
+        }
+
         _nextScene.Replay(_renderedScene, old.OpsStart, old.OpsEnd);
         var span = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_next.Records);
         for (int i = newStart; i < newEnd; i++)
@@ -293,8 +343,6 @@ public sealed class Window
             r.OpsStart += opsDelta; r.OpsEnd += opsDelta;
         }
     }
-
-    // ------------------------------------------------------------ hitboxes & listeners
 
     internal Hitbox InsertHitbox(in Bounds logical)
     {
@@ -311,28 +359,45 @@ public sealed class Window
 
     internal void NotifyView(EntityId view)
     {
-        if (view == default) view = _root.Id;
+        if (view == default)
+        {
+            view = _root.Id;
+        }
+
         MarkViewDirty(view);
     }
 
     void HitTest(List<Hitbox> hitboxes)
     {
         var p = MousePosition;
-        foreach (var hb in hitboxes) hb.IsHovered = hb.Bounds.Contains(p);
+        foreach (var hb in hitboxes)
+        {
+            hb.IsHovered = hb.Bounds.Contains(p);
+        }
     }
 
     /// <summary>Deliver an input event to the listeners painted in the last frame (topmost first).</summary>
     public void Dispatch(InputEvent e)
     {
-        if (e.IsPointer) MousePosition = e.Position;
-        if (e.Kind == InputKind.MouseDown) MouseDownPosition = e.Position;
+        if (e.IsPointer)
+        {
+            MousePosition = e.Position;
+        }
+
+        if (e.Kind == InputKind.MouseDown)
+        {
+            MouseDownPosition = e.Position;
+        }
+
         HitTest(_rendered.Hitboxes);
         _propagationStopped = false;
         _app.Update(app =>
         {
             var listeners = _rendered.Listeners;
             for (int i = listeners.Count - 1; i >= 0 && !_propagationStopped; i--)
+            {
                 listeners[i](e, this, app);
+            }
         });
     }
 }

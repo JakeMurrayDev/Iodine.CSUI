@@ -1,7 +1,9 @@
 using System.Collections.Immutable;
+
 using Iodine.CSUI;
 using Iodine.CSUI.Testing;
 using Iodine.Headless.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Tests;
@@ -16,12 +18,9 @@ public class HeadlessDisclosureTests
 
     static string FocusedName(TestWindow w) => w.Tree.Focus?.Name ?? "";
 
-    // A panel of three 20-high boxes that slides by its height over 100 ms.
     static Node Sliding(Node panel) => panel.OverflowHidden().Children(Box(), Box(), Box())
         .When(NodeStates.Starting, s => s.H(0)).When(NodeStates.Ending, s => s.H(0))
         .Transition(StyleProps.Height, 100, Easing.Linear);
-
-    // ---------------------------------------------------------------- collapsible
 
     [Fact]
     public void A_collapsible_slides_its_panel_open_to_its_content_height_and_shut_again() => TestWindow.Run(() =>
@@ -31,32 +30,32 @@ public class HeadlessDisclosureTests
         using var w = new TestWindow(() => root = details.Root(Div().SizeFull().Children(
             trigger = details.Trigger(Box(40).Label("Details")),
             details.Panel(Div(), () => panel = Sliding(Div())))));
-        Assert.False(panel.IsAlive);
-        Assert.True(w.Get(Role.Button, "Details").Has(AccessStates.Collapsed));
+        panel.IsAlive.Should().BeFalse();
+        w.Get(Role.Button, "Details").Has(AccessStates.Collapsed).Should().BeTrue();
 
         w.Click(trigger);
-        Assert.True(details.Open);
-        Assert.True(w.Get(Role.Button, "Details").Has(AccessStates.Expanded));
-        Assert.True(panel.IsAlive);
-        Assert.Equal(0, panel.Layout.Height);                        // its first frame is its Starting one
-        Assert.True((root.States & NodeStates.Starting) != 0);
+        details.Open.Should().BeTrue();
+        w.Get(Role.Button, "Details").Has(AccessStates.Expanded).Should().BeTrue();
+        panel.IsAlive.Should().BeTrue();
+        panel.Layout.Height.Should().Be(0);
+        ((root.States & NodeStates.Starting) != 0).Should().BeTrue();
         w.Advance(TimeSpan.FromMilliseconds(70));
-        Assert.InRange(panel.Layout.Height, 1, 59);                  // sliding open
-        Assert.Equal(60, details.PanelSize.Height);
+        panel.Layout.Height.Should().BeInRange(1, 59);
+        details.PanelSize.Height.Should().Be(60);
         w.Advance(TimeSpan.FromMilliseconds(100));
-        Assert.Equal(60, panel.Layout.Height);
-        Assert.True(float.IsNaN(details.PanelSize.Height));         // auto again once open
-        Assert.Equal(TransitionStatus.None, details.Status);
+        panel.Layout.Height.Should().Be(60);
+        float.IsNaN(details.PanelSize.Height).Should().BeTrue();
+        details.Status.Should().Be(TransitionStatus.None);
 
         w.Click(trigger);
-        Assert.False(details.Open);
-        Assert.True(panel.IsAlive);
+        details.Open.Should().BeFalse();
+        panel.IsAlive.Should().BeTrue();
         w.Advance(TimeSpan.FromMilliseconds(70));
-        Assert.InRange(panel.Layout.Height, 1, 59);                  // sliding shut
-        Assert.True((root.States & NodeStates.Ending) != 0);
+        panel.Layout.Height.Should().BeInRange(1, 59);
+        ((root.States & NodeStates.Ending) != 0).Should().BeTrue();
         w.Advance(TimeSpan.FromMilliseconds(100));
-        Assert.False(panel.IsAlive);
-        Assert.False((root.States & NodeStates.Ending) != 0);
+        panel.IsAlive.Should().BeFalse();
+        ((root.States & NodeStates.Ending) != 0).Should().BeFalse();
     });
 
     [Fact]
@@ -70,12 +69,12 @@ public class HeadlessDisclosureTests
                 .When(NodeStates.Starting, s => s.H(0)).When(NodeStates.Ending, s => s.H(0))
                 .Transition(StyleProps.Height, 100, Easing.Linear)))));
         w.Click(trigger);
-        Assert.Equal(0, panel.Layout.Height);
+        panel.Layout.Height.Should().Be(0);
         w.Advance(TimeSpan.FromMilliseconds(70));
-        Assert.Equal(40, details.PanelSize.Height);                   // two rows of two, measured as a grid
-        Assert.InRange(panel.Layout.Height, 1, 39);
+        details.PanelSize.Height.Should().Be(40);
+        panel.Layout.Height.Should().BeInRange(1, 39);
         w.Advance(TimeSpan.FromMilliseconds(100));
-        Assert.Equal(40, panel.Layout.Height);
+        panel.Layout.Height.Should().Be(40);
     });
 
     [Fact]
@@ -89,12 +88,12 @@ public class HeadlessDisclosureTests
             details.Panel(Div(), () => panel = Div().OverflowHidden()
                 .Children(Box(), Box(), Box()).Show(() => rows.Value > 3, () => Box())
                 .When(NodeStates.Ending, s => s.H(0)).Transition(StyleProps.Height, 100)))));
-        Assert.Equal(60, panel.Layout.Height);
-        Assert.False((panel.States & NodeStates.Starting) != 0);
+        panel.Layout.Height.Should().Be(60);
+        ((panel.States & NodeStates.Starting) != 0).Should().BeFalse();
         w.Advance(TimeSpan.FromMilliseconds(50));
         rows.Value = 4;
         w.Draw();
-        Assert.Equal(80, panel.Layout.Height);
+        panel.Layout.Height.Should().Be(80);
     });
 
     [Fact]
@@ -108,13 +107,13 @@ public class HeadlessDisclosureTests
         w.Click(trigger).Advance(TimeSpan.FromMilliseconds(200));
         w.Click(trigger).Advance(TimeSpan.FromMilliseconds(70));
         float mid = panel.Layout.Height;
-        Assert.InRange(mid, 1, 59);
+        mid.Should().BeInRange(1, 59);
         w.Click(trigger).Advance(TimeSpan.FromMilliseconds(34));
-        Assert.True(panel.IsAlive);
-        Assert.InRange(panel.Layout.Height, mid, 60);                // turned back, growing
+        panel.IsAlive.Should().BeTrue();
+        panel.Layout.Height.Should().BeInRange(mid, 60);
         w.Advance(TimeSpan.FromMilliseconds(200));
-        Assert.Equal(60, panel.Layout.Height);
-        Assert.True(float.IsNaN(details.PanelSize.Height));
+        panel.Layout.Height.Should().Be(60);
+        float.IsNaN(details.PanelSize.Height).Should().BeTrue();
     });
 
     [Fact]
@@ -125,25 +124,25 @@ public class HeadlessDisclosureTests
         var details = new Collapsible
         {
             Disabled = () => off,
-            OnChange = (bool open, ref ChangeDetails d) => { asked++; Assert.Equal(ChangeReason.TriggerPress, d.Reason); if (refuse) d.Cancel(); },
+            OnChange = (bool open, ref ChangeDetails d) => { asked++; d.Reason.Should().Be(ChangeReason.TriggerPress); if (refuse) { d.Cancel(); } },
         };
         Node trigger = default;
         using var w = new TestWindow(() => details.Root(Div().SizeFull().Children(
             trigger = details.Trigger(Box(40).Label("Details")),
             details.Panel(Div(), () => Box()))));
         w.Click(trigger);
-        Assert.Equal(1, asked);
-        Assert.False(details.Open);
+        asked.Should().Be(1);
+        details.Open.Should().BeFalse();
         refuse = false;
         w.Tab().Key(Key.Enter);
-        Assert.True(details.Open);
+        details.Open.Should().BeTrue();
         w.Window.Dispatch(new KeyDownEvent(Key.Space, Modifiers.None));
-        Assert.True(details.Open);                                   // Space acts on release
+        details.Open.Should().BeTrue();
         w.Window.Dispatch(new KeyUpEvent(Key.Space, Modifiers.None));
-        Assert.False(details.Open);
+        details.Open.Should().BeFalse();
         off = true;
         w.Click(trigger);
-        Assert.Equal(3, asked);
+        asked.Should().Be(3);
     });
 
     [Fact]
@@ -155,19 +154,16 @@ public class HeadlessDisclosureTests
         using var w = new TestWindow(() => details.Root(Div().SizeFull().Children(
             trigger = details.Trigger(Box(40).Label("Details")),
             details.Panel(Div(), () => { built++; return panel = Box().Label("Panel"); }, keepMounted: true))));
-        Assert.Equal(1, built);
-        Assert.True(panel.IsAlive);
-        Assert.True(panel.Style.Hidden);
+        built.Should().Be(1);
+        panel.IsAlive.Should().BeTrue();
+        panel.Style.Hidden.Should().BeTrue();
         w.Click(trigger).Advance(TimeSpan.FromMilliseconds(50));
-        Assert.False(panel.Style.Hidden);
+        panel.Style.Hidden.Should().BeFalse();
         w.Click(trigger).Advance(TimeSpan.FromMilliseconds(50));
-        Assert.True(panel.Style.Hidden);
-        Assert.Equal(1, built);
+        panel.Style.Hidden.Should().BeTrue();
+        built.Should().Be(1);
     });
 
-    // ---------------------------------------------------------------- accordion
-
-    // An accordion of items "a", "b", "c": headed triggers named A, B, C over sliding panels named by them.
     static Node Sections<T>(Accordion<T> accordion, T[] values, Dictionary<T, Node>? panels = null,
         Func<T, Func<bool>?>? disabled = null, ChangeHandler<bool>? onOpenChange = null) where T : notnull
     {
@@ -178,7 +174,7 @@ public class HeadlessDisclosureTests
             var name = v.ToString()!.ToUpperInvariant();
             root.Child(item.Root(Div().Children(
                 item.Header(Div().Child(item.Trigger(Box(40).Label(name)))),
-                item.Panel(Div(), () => { var p = Sliding(Div()); if (panels != null) panels[v] = p; return p; }))));
+                item.Panel(Div(), () => { var p = Sliding(Div()); if (panels != null) { panels[v] = p; } return p; }))));
         }
         return root;
     }
@@ -189,29 +185,29 @@ public class HeadlessDisclosureTests
         var faq = new Accordion<string>();
         var panels = new Dictionary<string, Node>();
         using var w = new TestWindow(() => Sections(faq, ["a", "b", "c"], panels));
-        Assert.Empty(faq.Value.Value);
-        Assert.Equal(3, w.QueryAll(Role.Heading).Count);
-        Assert.Equal(3, w.QueryAll(Role.Heading)[0].Level);
+        faq.Value.Value.Should().BeEmpty();
+        w.QueryAll(Role.Heading).Count.Should().Be(3);
+        w.QueryAll(Role.Heading)[0].Level.Should().Be(3);
 
         w.Click(w.Get(Role.Button, "A")).Advance(TimeSpan.FromMilliseconds(200));
-        Assert.Equal(["a"], faq.Value.Value);
-        Assert.True(w.Get(Role.Button, "A").Has(AccessStates.Expanded));
-        Assert.Equal("A", w.Get(Role.Region).Name);                  // the panel is a region the trigger names
-        Assert.Equal(60, panels["a"].Layout.Height);
+        faq.Value.Value.Should().Equal(["a"]);
+        w.Get(Role.Button, "A").Has(AccessStates.Expanded).Should().BeTrue();
+        w.Get(Role.Region).Name.Should().Be("A");
+        panels["a"].Layout.Height.Should().Be(60);
 
         w.Click(w.Get(Role.Button, "B")).Advance(TimeSpan.FromMilliseconds(70));
-        Assert.Equal(["b"], faq.Value.Value);
-        Assert.True(panels["a"].IsAlive);                            // A slides shut while B slides open
-        Assert.True((panels["a"].States & NodeStates.Ending) != 0);
-        Assert.InRange(panels["a"].Layout.Height, 1, 59);
-        Assert.InRange(panels["b"].Layout.Height, 1, 59);
+        faq.Value.Value.Should().Equal(["b"]);
+        panels["a"].IsAlive.Should().BeTrue();
+        ((panels["a"].States & NodeStates.Ending) != 0).Should().BeTrue();
+        panels["a"].Layout.Height.Should().BeInRange(1, 59);
+        panels["b"].Layout.Height.Should().BeInRange(1, 59);
         w.Advance(TimeSpan.FromMilliseconds(200));
-        Assert.False(panels["a"].IsAlive);
-        Assert.Equal(60, panels["b"].Layout.Height);
+        panels["a"].IsAlive.Should().BeFalse();
+        panels["b"].Layout.Height.Should().Be(60);
 
         w.Click(w.Get(Role.Button, "B")).Advance(TimeSpan.FromMilliseconds(200));
-        Assert.Empty(faq.Value.Value);                               // pressing the open one closes it
-        Assert.False(panels["b"].IsAlive);
+        faq.Value.Value.Should().BeEmpty();
+        panels["b"].IsAlive.Should().BeFalse();
     });
 
     [Fact]
@@ -220,11 +216,11 @@ public class HeadlessDisclosureTests
         var faq = new Accordion<int>(2) { Multiple = true };
         using var w = new TestWindow(() => Sections(faq, [1, 2, 3]));
         w.Click(w.Get(Role.Button, "3")).Click(w.Get(Role.Button, "1"));
-        Assert.Equal([2, 3, 1], faq.Value.Value);
+        faq.Value.Value.Should().Equal([2, 3, 1]);
         w.Click(w.Get(Role.Button, "3"));
-        Assert.Equal([2, 1], faq.Value.Value);
-        Assert.True(w.Get(Role.Button, "2").Has(AccessStates.Expanded));
-        Assert.True(w.Get(Role.Button, "3").Has(AccessStates.Collapsed));
+        faq.Value.Value.Should().Equal([2, 1]);
+        w.Get(Role.Button, "2").Has(AccessStates.Expanded).Should().BeTrue();
+        w.Get(Role.Button, "3").Has(AccessStates.Collapsed).Should().BeTrue();
     });
 
     [Fact]
@@ -237,26 +233,32 @@ public class HeadlessDisclosureTests
             OnChange = (ImmutableArray<string> next, ref ChangeDetails d) =>
             {
                 log.Add($"root {string.Join(",", next)} {d.Reason}");
-                if (rootRefuses) d.Cancel();
+                if (rootRefuses)
+                {
+                    d.Cancel();
+                }
             },
         };
         using var w = new TestWindow(() => Sections(faq, ["a", "b"], onOpenChange: (bool open, ref ChangeDetails d) =>
         {
             log.Add($"item {open}");
-            if (itemRefuses) d.Cancel();
+            if (itemRefuses)
+            {
+                d.Cancel();
+            }
         }));
         w.Click(w.Get(Role.Button, "A"));
-        Assert.Equal(["item True", "root a TriggerPress"], log);
-        Assert.Equal(["a"], faq.Value.Value);
+        log.Should().Equal(["item True", "root a TriggerPress"]);
+        faq.Value.Value.Should().Equal(["a"]);
         log.Clear();
         itemRefuses = true;
         w.Click(w.Get(Role.Button, "B"));
-        Assert.Equal(["item True"], log);                            // refused by the item: the accordion isn't asked
-        Assert.Equal(["a"], faq.Value.Value);
+        log.Should().Equal(["item True"]);
+        faq.Value.Value.Should().Equal(["a"]);
         itemRefuses = false;
         rootRefuses = true;
         w.Click(w.Get(Role.Button, "B"));
-        Assert.Equal(["a"], faq.Value.Value);
+        faq.Value.Value.Should().Equal(["a"]);
     });
 
     [Fact]
@@ -266,31 +268,28 @@ public class HeadlessDisclosureTests
         var faq = new Accordion<string> { Disabled = () => off.Value };
         using var w = new TestWindow(() => Sections(faq, ["a", "b", "c"], disabled: v => v == "c" ? () => true : null));
         w.Tab();
-        Assert.Equal("A", FocusedName(w));
+        FocusedName(w).Should().Be("A");
         w.Key(Key.Down);
-        Assert.Equal("A", FocusedName(w));                           // no arrow keys between triggers
+        FocusedName(w).Should().Be("A");
         w.Tab();
-        Assert.Equal("B", FocusedName(w));
+        FocusedName(w).Should().Be("B");
         w.Tab();
-        Assert.NotEqual("C", FocusedName(w));                         // a disabled trigger isn't a stop
+        FocusedName(w).Should().NotBe("C");
         w.Tab(backward: true);
         w.Key(Key.Enter);
-        Assert.Equal(["b"], faq.Value.Value);
+        faq.Value.Value.Should().Equal(["b"]);
         w.Window.Dispatch(new KeyDownEvent(Key.Space, Modifiers.None));
-        Assert.Equal(["b"], faq.Value.Value);                        // Space acts on release
+        faq.Value.Value.Should().Equal(["b"]);
         w.Window.Dispatch(new KeyUpEvent(Key.Space, Modifiers.None));
-        Assert.Empty(faq.Value.Value);
+        faq.Value.Value.Should().BeEmpty();
         w.Click(w.Get(Role.Button, "C"));
-        Assert.Empty(faq.Value.Value);
+        faq.Value.Value.Should().BeEmpty();
         off.Value = true;
         w.Click(w.Get(Role.Button, "A"));
-        Assert.Empty(faq.Value.Value);                               // the whole accordion is disabled
-        Assert.True(w.Get(Role.Button, "A").Has(AccessStates.Disabled));
+        faq.Value.Value.Should().BeEmpty();
+        w.Get(Role.Button, "A").Has(AccessStates.Disabled).Should().BeTrue();
     });
 
-    // ---------------------------------------------------------------- tabs
-
-    // Tabs "a", "b", "c" (widths 40, 60, 80, labelled A, B, C) over panels built on selection, with an indicator.
     static Node TabSet(Tabs<string?> tabs, Dictionary<string, Node>? panels = null, Func<string, Func<bool>?>? disabled = null,
         Action<Node>? indicator = null, bool keepMounted = false)
     {
@@ -306,15 +305,16 @@ public class HeadlessDisclosureTests
         list.Child(ind);
         var root = tabs.Root(Div().SizeFull().Child(list));
         foreach (var v in new[] { "a", "b", "c" })
-            tabs.Panel(root, v, () => { var p = Box().Label("Panel " + v); if (panels != null) panels[v] = p; return p; }, keepMounted);
+        {
+            tabs.Panel(root, v, () => { var p = Box().Label("Panel " + v); if (panels != null) { panels[v] = p; } return p; }, keepMounted);
+        }
+
         return root;
     }
 
     [Fact]
     public void An_indicator_made_before_its_list_and_tabs_still_finds_the_selected_tab() => TestWindow.Run(() =>
     {
-        // Nested as it reads, the indicator is made first: its arguments are built before the list is named, and here
-        // before the tabs. It found no list, read nothing that changes when one is named, and stayed hidden.
         var tabs = new Tabs<string>("b");
         Node ind = default;
         using var w = new TestWindow(() => tabs.Root(Div().SizeFull().Child(
@@ -322,10 +322,10 @@ public class HeadlessDisclosureTests
                 ind = tabs.Indicator(Div().Bottom(0).H(2)),
                 tabs.Tab(Box(40).Label("A"), "a"),
                 tabs.Tab(Box(60).Label("B"), "b"))))));
-        Assert.Equal(new Bounds(40, 0, 60, 20), tabs.SelectedTabBounds);
-        Assert.Equal(60, ind.Layout.Width);
+        tabs.SelectedTabBounds.Should().Be(new Bounds(40, 0, 60, 20));
+        ind.Layout.Width.Should().Be(60);
         w.Click(w.Get(Role.Tab, "A"));
-        Assert.Equal(40, ind.Layout.Width);
+        ind.Layout.Width.Should().Be(40);
     });
 
     [Fact]
@@ -334,37 +334,37 @@ public class HeadlessDisclosureTests
         var tabs = new Tabs<string?>("a");
         var panels = new Dictionary<string, Node>();
         using var w = new TestWindow(() => TabSet(tabs, panels));
-        Assert.True(w.Get(Role.Tab, "A").Has(AccessStates.Selected));
-        Assert.Equal("A", w.Get(Role.TabPanel).Name);               // the panel is named by its tab
-        Assert.True(panels["a"].IsAlive);
-        Assert.False(panels.ContainsKey("b"));
+        w.Get(Role.Tab, "A").Has(AccessStates.Selected).Should().BeTrue();
+        w.Get(Role.TabPanel).Name.Should().Be("A");
+        panels["a"].IsAlive.Should().BeTrue();
+        panels.ContainsKey("b").Should().BeFalse();
 
         w.Tab();
-        Assert.Equal("A", FocusedName(w));
+        FocusedName(w).Should().Be("A");
         w.Key(Key.Right);
-        Assert.Equal("B", FocusedName(w));
-        Assert.Equal("a", tabs.Value.Value);                         // moving focus selects nothing
+        FocusedName(w).Should().Be("B");
+        tabs.Value.Value.Should().Be("a");
         w.Key(Key.End);
-        Assert.Equal("C", FocusedName(w));
+        FocusedName(w).Should().Be("C");
         w.Key(Key.Right);
-        Assert.Equal("A", FocusedName(w));                           // wraps
+        FocusedName(w).Should().Be("A");
         w.Key(Key.Left).Key(Key.Enter);
-        Assert.Equal("c", tabs.Value.Value);
-        Assert.Equal(ActivationDirection.Right, tabs.ActivationDirection);
+        tabs.Value.Value.Should().Be("c");
+        tabs.ActivationDirection.Should().Be(ActivationDirection.Right);
         w.Key(Key.Home).Key(Key.Space);
-        Assert.Equal("a", tabs.Value.Value);                         // Space selects on key down here
-        Assert.Equal(ActivationDirection.Left, tabs.ActivationDirection);
+        tabs.Value.Value.Should().Be("a");
+        tabs.ActivationDirection.Should().Be(ActivationDirection.Left);
         w.Click(w.Get(Role.Tab, "B"));
-        Assert.Equal("b", tabs.Value.Value);
+        tabs.Value.Value.Should().Be("b");
         w.Advance(TimeSpan.FromMilliseconds(50));
-        Assert.False(panels["a"].IsAlive);
-        Assert.Equal("B", w.Get(Role.TabPanel).Name);
+        panels["a"].IsAlive.Should().BeFalse();
+        w.Get(Role.TabPanel).Name.Should().Be("B");
 
         w.Tab();
-        Assert.Equal(Role.TabPanel, w.Tree.Focus?.Role);             // the open panel is the next stop
-        Assert.Equal("B", FocusedName(w));
+        (w.Tree.Focus?.Role).Should().Be(Role.TabPanel);
+        FocusedName(w).Should().Be("B");
         w.Tab(backward: true);
-        Assert.Equal("B", FocusedName(w));
+        FocusedName(w).Should().Be("B");
     });
 
     [Fact]
@@ -373,12 +373,12 @@ public class HeadlessDisclosureTests
         var tabs = new Tabs<string?>("a");
         using var w = new TestWindow(() => TabSet(tabs, disabled: v => v == "b" ? () => true : null));
         w.Tab().Key(Key.Right);
-        Assert.Equal("B", FocusedName(w));
-        Assert.True(w.Get(Role.Tab, "B").Has(AccessStates.Disabled));
+        FocusedName(w).Should().Be("B");
+        w.Get(Role.Tab, "B").Has(AccessStates.Disabled).Should().BeTrue();
         w.Key(Key.Enter).Key(Key.Space).Click(w.Get(Role.Tab, "B"));
-        Assert.Equal("a", tabs.Value.Value);
+        tabs.Value.Value.Should().Be("a");
         w.Key(Key.Right);
-        Assert.Equal("C", FocusedName(w));                           // the arrows still go on from it
+        FocusedName(w).Should().Be("C");
     });
 
     [Fact]
@@ -389,16 +389,16 @@ public class HeadlessDisclosureTests
         var tabs = new Tabs<string?>("a")
         {
             ActivateOnFocus = true,
-            OnChange = (string? v, ref ChangeDetails d) => { reasons.Add(d.Reason); if (refuse) d.Cancel(); },
+            OnChange = (string? v, ref ChangeDetails d) => { reasons.Add(d.Reason); if (refuse) { d.Cancel(); } },
         };
         using var w = new TestWindow(() => TabSet(tabs));
         w.Tab().Key(Key.Right);
-        Assert.Equal("b", tabs.Value.Value);
+        tabs.Value.Value.Should().Be("b");
         refuse = true;
         w.Key(Key.Right);
-        Assert.Equal("C", FocusedName(w));
-        Assert.Equal("b", tabs.Value.Value);
-        Assert.Equal([ChangeReason.None, ChangeReason.None], reasons);
+        FocusedName(w).Should().Be("C");
+        tabs.Value.Value.Should().Be("b");
+        reasons.Should().Equal([ChangeReason.None, ChangeReason.None]);
     });
 
     [Fact]
@@ -407,15 +407,15 @@ public class HeadlessDisclosureTests
         var down = new Tabs<string?>("a") { Orientation = Orientation.Vertical };
         var rtl = new Tabs<string?>("a") { Direction = TextDirection.RightToLeft };
         using var w = new TestWindow(() => Div().SizeFull().Children(TabSet(down), TabSet(rtl)));
-        Assert.True(w.QueryAll(Role.TabList)[0].Has(AccessStates.Vertical));
+        w.QueryAll(Role.TabList)[0].Has(AccessStates.Vertical).Should().BeTrue();
         w.Tab().Key(Key.Right);
-        Assert.Equal("A", FocusedName(w));
+        FocusedName(w).Should().Be("A");
         w.Key(Key.Down);
-        Assert.Equal("B", FocusedName(w));
-        w.Tab().Tab();                                               // past the open panel to the second list
-        Assert.Equal("A", FocusedName(w));
+        FocusedName(w).Should().Be("B");
+        w.Tab().Tab();
+        FocusedName(w).Should().Be("A");
         w.Key(Key.Left);
-        Assert.Equal("B", FocusedName(w));
+        FocusedName(w).Should().Be("B");
     });
 
     [Fact]
@@ -433,23 +433,23 @@ public class HeadlessDisclosureTests
             list.Show(() => showC.Value, () => tabs.Tab(Box().Label("C"), "c"));
             return tabs.Root(Div().SizeFull().Child(list));
         });
-        Assert.Equal("b", tabs.Value.Value);
-        Assert.Equal(["b Initial"], log);
+        tabs.Value.Value.Should().Be("b");
+        log.Should().Equal(["b Initial"]);
 
         tabs.Select("c");
         w.Advance(TimeSpan.FromMilliseconds(17));
-        Assert.Equal("c", tabs.Value.Value);
+        tabs.Value.Value.Should().Be("c");
         showC.Value = false;
         w.Advance(TimeSpan.FromMilliseconds(34));
-        Assert.Equal("b", tabs.Value.Value);                         // its tab gone: the first enabled one
-        Assert.Equal(ActivationDirection.None, tabs.ActivationDirection);
+        tabs.Value.Value.Should().Be("b");
+        tabs.ActivationDirection.Should().Be(ActivationDirection.None);
         offA.Value = false;
         tabs.Select("a");
         w.Advance(TimeSpan.FromMilliseconds(17));
         offA.Value = true;
         w.Advance(TimeSpan.FromMilliseconds(34));
-        Assert.Equal("b", tabs.Value.Value);                         // its tab disabled
-        Assert.Equal(["b Initial", "c None", "b Missing", "a None", "b Disabled"], log);
+        tabs.Value.Value.Should().Be("b");
+        log.Should().Equal(["b Initial", "c None", "b Missing", "a None", "b Disabled"]);
     });
 
     [Fact]
@@ -458,8 +458,8 @@ public class HeadlessDisclosureTests
         var tabs = new Tabs<string?>("b");
         using var w = new TestWindow(() => TabSet(tabs, disabled: v => v == "b" ? () => true : null));
         w.Draw();
-        Assert.Equal("b", tabs.Value.Value);
-        Assert.True(w.Get(Role.Tab, "B").Has(AccessStates.Selected));
+        tabs.Value.Value.Should().Be("b");
+        w.Get(Role.Tab, "B").Has(AccessStates.Selected).Should().BeTrue();
     });
 
     static float Moved(Node n) => n.Store.EffectsOf(n.Id).Transform is { } t ? t.Matrix.M31 : 0;
@@ -470,22 +470,20 @@ public class HeadlessDisclosureTests
         var tabs = new Tabs<string?>("a");
         Node indicator = default;
         using var w = new TestWindow(() => TabSet(tabs, indicator: n => indicator = n));
-        Assert.Equal(new Bounds(0, 0, 40, 20), tabs.SelectedTabBounds);
-        Assert.Equal(40, indicator.Layout.Width);
-        Assert.Equal(new Point(0, 18), indicator.WindowPosition);   // at the list's start, moved by a translation
-        Assert.Equal(0, Moved(indicator));
+        tabs.SelectedTabBounds.Should().Be(new Bounds(0, 0, 40, 20));
+        indicator.Layout.Width.Should().Be(40);
+        indicator.WindowPosition.Should().Be(new Point(0, 18));
+        Moved(indicator).Should().Be(0);
         tabs.Select("c");
         w.Draw();
-        Assert.Equal(new Bounds(100, 0, 80, 20), tabs.SelectedTabBounds);
-        Assert.Equal(80, indicator.Layout.Width);
-        Assert.Equal(100, Moved(indicator));
+        tabs.SelectedTabBounds.Should().Be(new Bounds(100, 0, 80, 20));
+        indicator.Layout.Width.Should().Be(80);
+        Moved(indicator).Should().Be(100);
         tabs.Value.Value = null;
         w.Draw();
-        Assert.Null(tabs.SelectedTabBounds);
-        Assert.True(indicator.Style.Hidden);
+        tabs.SelectedTabBounds.Should().BeNull();
+        indicator.Style.Hidden.Should().BeTrue();
     });
-
-    // ---------------------------------------------------------------- toolbar
 
     [Fact]
     public void A_toolbar_is_one_Tab_stop_whose_axis_arrows_move_and_whose_other_keys_are_left_alone() => TestWindow.Run(() =>
@@ -500,27 +498,27 @@ public class HeadlessDisclosureTests
                 bar.Button(Box().Label("Hidden").OnClick(_ => clicks++), () => true, focusableWhenDisabled: false),
                 bar.Separator(Div().W(1)),
                 bar.Button(Box().Label("Share").OnClick(_ => clicks++))))));
-        Assert.True(w.Get(Role.Toolbar).Has(AccessStates.Horizontal));
-        Assert.True(w.Get(Role.Separator).Has(AccessStates.Vertical));   // across the toolbar
+        w.Get(Role.Toolbar).Has(AccessStates.Horizontal).Should().BeTrue();
+        w.Get(Role.Separator).Has(AccessStates.Vertical).Should().BeTrue();
         w.Tab();
-        Assert.Equal("Bold", FocusedName(w));
+        FocusedName(w).Should().Be("Bold");
         w.Key(Key.Right);
-        Assert.Equal("Cut", FocusedName(w));                         // disabled, still reachable
+        FocusedName(w).Should().Be("Cut");
         w.Key(Key.Enter).Key(Key.Space);
-        Assert.Equal(0, clicks);
+        clicks.Should().Be(0);
         w.Key(Key.Right);
-        Assert.Equal("Share", FocusedName(w));                       // past the one that can't take focus disabled
+        FocusedName(w).Should().Be("Share");
         w.Key(Key.Space);
-        Assert.Equal(1, clicks);                                     // Space clicks on key down here
+        clicks.Should().Be(1);
         int below = keysBelow;
         w.Key(Key.Right).Key(Key.Down).Key(Key.Home);
-        Assert.Equal("Share", FocusedName(w));
-        Assert.Equal(below + 3, keysBelow);                          // the end, the other axis and Home go on up
+        FocusedName(w).Should().Be("Share");
+        keysBelow.Should().Be(below + 3);
         w.Tab(backward: true).Tab();
-        Assert.Equal("Share", FocusedName(w));                       // the stop stayed where focus was
+        FocusedName(w).Should().Be("Share");
         cutOff.Value = false;
         w.Key(Key.Left).Key(Key.Enter);
-        Assert.Equal(2, clicks);
+        clicks.Should().Be(2);
     });
 
     [Fact]
@@ -544,24 +542,24 @@ public class HeadlessDisclosureTests
                 bar.Link(Box().Label("Help").OnClick(_ => groupOff.Value = !groupOff.Value))));
         });
         w.Tab();
-        Assert.Equal("Bold", FocusedName(w));
+        FocusedName(w).Should().Be("Bold");
         w.Key(Key.Space).Key(Key.Right);
-        Assert.Equal(["bold"], format.Value.Value);
-        Assert.Equal("Italic", FocusedName(w));                      // a disabled toggle is passed over
+        format.Value.Value.Should().Equal(["bold"]);
+        FocusedName(w).Should().Be("Italic");
         w.Key(Key.Right);
-        Assert.Equal("Copy", FocusedName(w));
+        FocusedName(w).Should().Be("Copy");
         w.Tab();
-        Assert.NotEqual("Paste", FocusedName(w));                    // one stop for all of it
+        FocusedName(w).Should().NotBe("Paste");
         w.Tab(backward: true).Key(Key.Right).Key(Key.Right);
-        Assert.Equal("Help", FocusedName(w));
-        Assert.Equal(Role.Link, w.Tree.Focus?.Role);
+        FocusedName(w).Should().Be("Help");
+        (w.Tree.Focus?.Role).Should().Be(Role.Link);
         w.Key(Key.Space);
-        Assert.False(groupOff.Value);                                // a link follows on Enter, not Space
+        groupOff.Value.Should().BeFalse();
         w.Key(Key.Enter);
-        Assert.True(groupOff.Value);
-        Assert.True(w.Get(Role.Button, "Copy").Has(AccessStates.Disabled));
-        Assert.True(w.Get(Role.Button, "Paste").Has(AccessStates.Disabled));
-        Assert.Equal(2, w.QueryAll(Role.Group).Count);
+        groupOff.Value.Should().BeTrue();
+        w.Get(Role.Button, "Copy").Has(AccessStates.Disabled).Should().BeTrue();
+        w.Get(Role.Button, "Paste").Has(AccessStates.Disabled).Should().BeTrue();
+        w.QueryAll(Role.Group).Count.Should().Be(2);
     });
 
     [Fact]
@@ -574,73 +572,90 @@ public class HeadlessDisclosureTests
             bar.Input(TextField(zoom).W(80).Label("Zoom")),
             bar.Button(Box().Label("Reset").OnClick(_ => { })))));
         w.Tab().Key(Key.Right);
-        Assert.Equal("Zoom", FocusedName(w));
-        Assert.Equal((0, 3), w.Focused.Selection);                   // arriving selects it all
+        FocusedName(w).Should().Be("Zoom");
+        w.Focused.Selection.Should().Be((0, 3));
         w.Key(Key.Right);
-        Assert.Equal("Zoom", FocusedName(w));                        // the first arrow ends the selection
-        Assert.Equal((3, 3), w.Focused.Selection);
+        FocusedName(w).Should().Be("Zoom");
+        w.Focused.Selection.Should().Be((3, 3));
         w.Key(Key.Left);
-        Assert.Equal("Zoom", FocusedName(w));                        // the caret moves
+        FocusedName(w).Should().Be("Zoom");
         w.Key(Key.Right).Key(Key.Right);
-        Assert.Equal("Reset", FocusedName(w));                       // at the end, the arrow moves on
+        FocusedName(w).Should().Be("Reset");
         w.Key(Key.Left);
-        Assert.Equal("Zoom", FocusedName(w));
-        w.Key(Key.Left);                                             // arriving selected it all: Left goes to its start
-        Assert.Equal((0, 0), w.Focused.Selection);
+        FocusedName(w).Should().Be("Zoom");
         w.Key(Key.Left);
-        Assert.Equal("Fit", FocusedName(w));
+        w.Focused.Selection.Should().Be((0, 0));
+        w.Key(Key.Left);
+        FocusedName(w).Should().Be("Fit");
         zoom.Value = "";
         w.Key(Key.Right).Key(Key.Right);
-        Assert.Equal("Reset", FocusedName(w));                       // an empty field passes at once
-    });
-
-    // ---------------------------------------------------------------- allocation
-
-    /// <summary>
-    /// Opening and closing kept panels as they slide, switching an accordion's open item, moving through and selecting
-    /// tabs as their indicator follows, and moving through a toolbar allocate nothing: frames included.
-    /// </summary>
-    [Theory]
-    [InlineData("collapsible"), InlineData("accordion"), InlineData("tabs"), InlineData("toolbar")]
-    public void Opening_selecting_and_moving_allocates_nothing(string scenario) => TestWindow.Run(() =>
-    {
-        var details = new Collapsible();
-        var faq = new Accordion<int>(0) { KeepMounted = true };
-        var tabs = new Tabs<string?>("a");
-        var bar = new Toolbar();
-        Node trigger = default;
-        using var w = new TestWindow(() =>
-        {
-            var sections = faq.Root(Div());
-            for (int i = 0; i < 3; i++)
-            {
-                var item = faq.Item(i);
-                sections.Child(item.Root(Div().Children(
-                    item.Header(Div().Child(item.Trigger(Box(40).Label($"Item {i}")))),
-                    item.Panel(Div(), () => Sliding(Div())))));
-            }
-            var tools = bar.Root(Div().FlexRow());
-            for (int i = 0; i < 4; i++) tools.Child(bar.Button(Box().Label($"Tool {i}").OnClick(_ => { })));
-            return Div().SizeFull().Children(
-                details.Root(Div().Children(
-                    trigger = details.Trigger(Box(40).Label("Details")),
-                    details.Panel(Div(), () => Sliding(Div()), keepMounted: true))),
-                sections,
-                TabSet(tabs, indicator: n => n.Transition(StyleProps.Transform | StyleProps.Width, 50), keepMounted: true),
-                tools);
-        });
-        Action<int> step = scenario switch
-        {
-            "collapsible" => _ => { details.Toggle(); w.Advance(TimeSpan.FromMilliseconds(150)); },
-            "accordion" => i => { faq.Value.Value = faq.Value.Value[0] == 0 ? Opened1 : Opened0; w.Advance(TimeSpan.FromMilliseconds(150)); },
-            "tabs" => i => { w.Key(i % 3 == 2 ? Key.Enter : Key.Right); w.Advance(TimeSpan.FromMilliseconds(17)); },
-            _ => i => w.Key(i % 7 < 4 ? Key.Right : Key.Left),
-        };
-        if (scenario == "tabs") w.Click(w.Get(Role.Tab, "A"));
-        if (scenario == "toolbar") w.Click(w.Get(Role.Button, "Tool 0"));
-        long bytes = Allocation.Steady(step, 60, 60);
-        Assert.True(bytes == 0, $"{scenario}: {bytes} bytes over 60 steps");
+        FocusedName(w).Should().Be("Reset");
     });
 
     static readonly ImmutableArray<int> Opened0 = [0], Opened1 = [1];
+
+    [Collection(AllocationBudgets.Name)]
+    public sealed class Budgets
+    {
+        /// <summary>
+        /// Opening and closing kept panels as they slide, switching an accordion's open item, moving through and selecting
+        /// tabs as their indicator follows, and moving through a toolbar allocate nothing: frames included.
+        /// </summary>
+        [Theory]
+        [InlineData("collapsible"), InlineData("accordion"), InlineData("tabs"), InlineData("toolbar")]
+        public void Opening_selecting_and_moving_allocates_nothing(string scenario) => TestWindow.Run(() =>
+        {
+            var details = new Collapsible();
+            var faq = new Accordion<int>(0) { KeepMounted = true };
+            var tabs = new Tabs<string?>("a");
+            var bar = new Toolbar();
+            Node trigger = default;
+            using var w = new TestWindow(() =>
+            {
+                var sections = faq.Root(Div());
+                for (int i = 0; i < 3; i++)
+                {
+                    var item = faq.Item(i);
+                    sections.Child(item.Root(Div().Children(
+                        item.Header(Div().Child(item.Trigger(Box(40).Label($"Item {i}")))),
+                        item.Panel(Div(), () => Sliding(Div())))));
+                }
+                var tools = bar.Root(Div().FlexRow());
+                for (int i = 0; i < 4; i++)
+                {
+                    tools.Child(bar.Button(Box().Label($"Tool {i}").OnClick(_ => { })));
+                }
+
+                return Div().SizeFull().Children(
+                    details.Root(Div().Children(
+                        trigger = details.Trigger(Box(40).Label("Details")),
+                        details.Panel(Div(), () => Sliding(Div()), keepMounted: true))),
+                    sections,
+                    TabSet(tabs, indicator: n => n.Transition(StyleProps.Transform | StyleProps.Width, 50), keepMounted: true),
+                    tools);
+            });
+            Action<int> step = scenario switch
+            {
+                "collapsible" => _ => { details.Toggle(); w.Advance(TimeSpan.FromMilliseconds(150)); }
+                ,
+                "accordion" => i => { faq.Value.Value = faq.Value.Value[0] == 0 ? Opened1 : Opened0; w.Advance(TimeSpan.FromMilliseconds(150)); }
+                ,
+                "tabs" => i => { w.Key(i % 3 == 2 ? Key.Enter : Key.Right); w.Advance(TimeSpan.FromMilliseconds(17)); }
+                ,
+                _ => i => w.Key(i % 7 < 4 ? Key.Right : Key.Left),
+            };
+            if (scenario == "tabs")
+            {
+                w.Click(w.Get(Role.Tab, "A"));
+            }
+
+            if (scenario == "toolbar")
+            {
+                w.Click(w.Get(Role.Button, "Tool 0"));
+            }
+
+            long bytes = Allocation.Steady(step, 60, 60);
+            (bytes == 0).Should().BeTrue($"{scenario}: {bytes} bytes over 60 steps");
+        });
+    }
 }

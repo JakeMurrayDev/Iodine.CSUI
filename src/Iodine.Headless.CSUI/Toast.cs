@@ -1,26 +1,31 @@
 using System.Diagnostics;
+
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.Headless.CSUI;
 
-/// <summary>How urgently a toast is said: <see cref="High"/> interrupts what a screen reader is reading.</summary>
+/// <summary>Specifies how urgently a toast is said to assistive technology.</summary>
+/// <remarks><see cref="High"/> interrupts what a screen reader is reading.</remarks>
 public enum ToastPriority : byte
 {
-    /// <summary>Said once whatever is being read is done.</summary>
+    /// <summary>Specifies a toast said once whatever is being read is done.</summary>
     Low,
-    /// <summary>Said at once, and the toast is a dialog that asks for attention (an alert dialog).</summary>
+    /// <summary>Specifies a toast said at once, which is a dialog that asks for attention (an alert dialog).</summary>
     High,
 }
 
-/// <summary>A toast's button that does something (Undo, Retry): its text and what pressing it does.</summary>
+/// <summary>A toast's button that does something, such as Undo or Retry: its text and what pressing it does.</summary>
+/// <param name="Label">The button's text.</param>
+/// <param name="OnClick">What pressing the button does.</param>
 public sealed record ToastAction(string Label, Action OnClick);
 
 /// <summary>
-/// What a toast says and does, for <see cref="Toasts.Add"/> and <see cref="Toasts.Update(string, ToastOptions)"/>. Only
-/// what is set is applied: an update that sets the title leaves the description as it was, and setting a value to null
-/// clears it. A string is a toast with that description.
+/// What a toast says and does, for <see cref="Toasts.Add"/> and <see cref="Toasts.Update(string, ToastOptions)"/>.
 /// </summary>
+/// <remarks>Only what is set is applied: an update that sets the title leaves the description as it was, and setting a
+/// value to <see langword="null"/> clears it. A string converts to options for a toast with that description.</remarks>
 public sealed class ToastOptions
 {
     [Flags]
@@ -39,27 +44,47 @@ public sealed class ToastOptions
     object? _data;
     Action? _onClose, _onRemove;
 
-    /// <summary>Its id: adding with the id of a toast still shown updates that toast. Made up when not given.</summary>
+    /// <summary>Initializes a new instance of the <see cref="ToastOptions"/> class.</summary>
+    public ToastOptions()
+    {
+    }
+
+    /// <summary>Gets or initializes the toast's id.</summary>
+    /// <value>The id, or <see langword="null"/> for one made up.</value>
+    /// <remarks>Adding with the id of a toast still shown updates that toast.</remarks>
     public string? Id { get => _id; init { _id = value; _set |= Field.Id; } }
-    /// <summary>What its title part shows, and the name a screen reader gives it.</summary>
+    /// <summary>Gets or initializes what the toast's title part shows, and the name a screen reader gives it.</summary>
+    /// <value>The title, or <see langword="null"/> for none.</value>
     public string? Title { get => _title; init { _title = value; _set |= Field.Title; } }
-    /// <summary>What its description part shows.</summary>
+    /// <summary>Gets or initializes what the toast's description part shows.</summary>
+    /// <value>The description, or <see langword="null"/> for none.</value>
     public string? Description { get => _description; init { _description = value; _set |= Field.Description; } }
-    /// <summary>A kind of the app's own, for styles ("success", "error"); "loading" keeps it until it is updated or closed.</summary>
+    /// <summary>Gets or initializes a kind of the app's own for the toast, for styles, such as "success" or "error".</summary>
+    /// <value>The kind, or <see langword="null"/> for none.</value>
+    /// <remarks>A toast of the kind "loading" stays until it is updated or closed.</remarks>
     public string? Type { get => _type; init { _type = value; _set |= Field.Type; } }
-    /// <summary>How long it shows before it closes by itself: null for the manager's <see cref="Toasts.Timeout"/>, zero for never.</summary>
+    /// <summary>Gets or initializes how long the toast shows before it closes by itself.</summary>
+    /// <value>The time; <see langword="null"/> for the manager's <see cref="Toasts.Timeout"/>, and zero for never.</value>
     public TimeSpan? Timeout { get => _timeout; init { _timeout = value; _set |= Field.Timeout; } }
-    /// <summary>How urgently it is said. Low by default.</summary>
+    /// <summary>Gets or initializes how urgently the toast is said.</summary>
+    /// <value>The priority. The default is <see cref="ToastPriority.Low"/>.</value>
     public ToastPriority Priority { get => _priority; init { _priority = value; _set |= Field.Priority; } }
-    /// <summary>Its action button's text and what pressing it does.</summary>
+    /// <summary>Gets or initializes the toast's action button's text and what pressing it does.</summary>
+    /// <value>The action, or <see langword="null"/> for none.</value>
     public ToastAction? Action { get => _action; init { _action = value; _set |= Field.Action; } }
-    /// <summary>The node it is placed beside (<see cref="Toasts.Positioner"/>): an anchored toast isn't swiped away.</summary>
+    /// <summary>Gets or initializes the node the toast is placed beside, by <see cref="Toasts.Positioner"/>.</summary>
+    /// <value>The node.</value>
+    /// <remarks>An anchored toast isn't swiped away.</remarks>
     public Node Anchor { get => _anchor; init { _anchor = value; _set |= Field.Anchor; } }
-    /// <summary>Anything of the app's own that its parts show, replaced whole by an update.</summary>
+    /// <summary>Gets or initializes anything of the app's own that the toast's parts show.</summary>
+    /// <value>The data, or <see langword="null"/> for none.</value>
+    /// <remarks>An update replaces it whole.</remarks>
     public object? Data { get => _data; init { _data = value; _set |= Field.Data; } }
-    /// <summary>Called as it starts closing, however it closes.</summary>
+    /// <summary>Gets or initializes the handler called as the toast starts closing, however it closes.</summary>
+    /// <value>The handler, or <see langword="null"/> for none.</value>
     public Action? OnClose { get => _onClose; init { _onClose = value; _set |= Field.OnClose; } }
-    /// <summary>Called as it leaves, once its exit has run.</summary>
+    /// <summary>Gets or initializes the handler called as the toast leaves, once its exit has run.</summary>
+    /// <value>The handler, or <see langword="null"/> for none.</value>
     public Action? OnRemove { get => _onRemove; init { _onRemove = value; _set |= Field.OnRemove; } }
 
     internal bool Has(Field f) => (_set & f) != 0;
@@ -70,29 +95,49 @@ public sealed class ToastOptions
         var o = (ToastOptions)MemberwiseClone();
         o._type = type;
         o._set |= Field.Type;
-        if (timeoutSet) o._set |= Field.Timeout;
+        if (timeoutSet)
+        {
+            o._set |= Field.Timeout;
+        }
+
         return o;
     }
 
-    /// <summary>A toast with <paramref name="description"/> as its description.</summary>
+    /// <summary>Converts a string to options for a toast with that description.</summary>
+    /// <param name="description">The toast's description.</param>
+    /// <returns>The options, with only the description set.</returns>
     public static implicit operator ToastOptions(string description) => new() { Description = description };
 }
 
 /// <summary>
 /// What a toast shows while a task runs (<see cref="Loading"/>), once it finishes (<see cref="Success"/>, given its
-/// result) and if it fails (<see cref="Error"/>). A string is the toast's description.
+/// result) and if it fails (<see cref="Error"/>).
 /// </summary>
+/// <typeparam name="T">The type of the task's result.</typeparam>
+/// <remarks>Each is a <see cref="ToastOptions"/>, so a string gives the toast's description.</remarks>
 public sealed class ToastPromiseOptions<T>
 {
+    /// <summary>Initializes a new instance of the <see cref="ToastPromiseOptions{T}"/> class.</summary>
+    public ToastPromiseOptions()
+    {
+    }
+
+    /// <summary>Gets or initializes what the toast shows while the task runs.</summary>
+    /// <value>The options for the toast while it loads.</value>
     public required ToastOptions Loading { get; init; }
+
+    /// <summary>Gets or initializes the function that makes what the toast shows once the task finishes, given its result.</summary>
+    /// <value>The function.</value>
     public required Func<T, ToastOptions> Success { get; init; }
+
+    /// <summary>Gets or initializes the function that makes what the toast shows if the task fails, given its exception.</summary>
+    /// <value>The function.</value>
     public required Func<Exception, ToastOptions> Error { get; init; }
 }
 
-/// <summary>
-/// One toast, from <see cref="Toasts.Add"/> until it has left: what it says, read as signals, and where it is in the
-/// stack, for the styles that fan the stack out or fold it.
-/// </summary>
+/// <summary>One toast, from <see cref="Toasts.Add"/> until it has left.</summary>
+/// <remarks>It holds what the toast says, read as signals, and where it is in the stack, for the styles that fan the
+/// stack out or fold it.</remarks>
 public sealed class Toast
 {
     readonly Toasts _owner;
@@ -112,10 +157,8 @@ public sealed class Toast
     internal readonly Node AnchorNode;
     internal readonly bool Anchored;
     internal int UpdateKey, VisibleIndex;
-    // Its auto-dismiss timer, in dispatcher ticks: the full delay, what is left, when it last started, and whether it runs.
     internal long Delay, Remaining, Started;
     internal bool HasTimer, Running;
-    // Its parts, once built.
     internal Node Root, TitleNode, DescriptionNode, ArrowNode;
     internal SwipeDirection[] Swipe = [];
 
@@ -136,52 +179,97 @@ public sealed class Toast
         Anchored = o.Has(ToastOptions.Field.Anchor);
     }
 
-    /// <summary>Its id, given or made up.</summary>
+    /// <summary>Gets the toast's id, given or made up.</summary>
+    /// <value>The id.</value>
     public string Id { get; }
-    /// <summary>What its title part shows. Read as a signal.</summary>
+
+    /// <summary>Gets what the toast's title part shows.</summary>
+    /// <value>The title, or <see langword="null"/> for none.</value>
+    /// <remarks>It is read as a signal.</remarks>
     public string? Title => TitleValue.Value;
-    /// <summary>What its description part shows. Read as a signal.</summary>
+
+    /// <summary>Gets what the toast's description part shows.</summary>
+    /// <value>The description, or <see langword="null"/> for none.</value>
+    /// <remarks>It is read as a signal.</remarks>
     public string? Description => DescriptionValue.Value;
-    /// <summary>The app's own kind for it ("success", "error", "loading"). Read as a signal.</summary>
+
+    /// <summary>Gets the app's own kind for the toast, such as "success", "error" or "loading".</summary>
+    /// <value>The kind, or <see langword="null"/> for none.</value>
+    /// <remarks>It is read as a signal.</remarks>
     public string? Type => TypeValue.Value;
-    /// <summary>How urgently it is said. Read as a signal.</summary>
+
+    /// <summary>Gets how urgently the toast is said.</summary>
+    /// <value>The priority.</value>
+    /// <remarks>It is read as a signal.</remarks>
     public ToastPriority Priority => PriorityValue.Value;
-    /// <summary>Its action button's text and what pressing it does. Read as a signal.</summary>
+
+    /// <summary>Gets the toast's action button's text and what pressing it does.</summary>
+    /// <value>The action, or <see langword="null"/> for none.</value>
+    /// <remarks>It is read as a signal.</remarks>
     public ToastAction? Action => ActionValue.Value;
-    /// <summary>The app's own data for it. Read as a signal.</summary>
+
+    /// <summary>Gets the app's own data for the toast.</summary>
+    /// <value>The data, or <see langword="null"/> for none.</value>
+    /// <remarks>It is read as a signal.</remarks>
     public object? Data => DataValue.Value;
-    /// <summary>The node it is placed beside, when it is anchored.</summary>
+
+    /// <summary>Gets the node the toast is placed beside, when it is anchored.</summary>
+    /// <value>The node, or <see langword="default"/> for a toast that isn't anchored.</value>
     public Node Anchor => AnchorNode;
-    /// <summary>
-    /// Starting until its root has shown a frame, Ending from closing until its exit has run, None between. Read as a signal.
-    /// </summary>
+
+    /// <summary>Gets where the toast is in its transitions.</summary>
+    /// <value><see cref="TransitionStatus.Starting"/> until its root has shown a frame, <see cref="TransitionStatus.Ending"/>
+    /// from closing until its exit has run, and <see cref="TransitionStatus.None"/> between.</value>
+    /// <remarks>It is read as a signal.</remarks>
     public TransitionStatus Status => StatusValue.Value;
-    /// <summary>
-    /// Whether it is past the manager's <see cref="Toasts.Limit"/>: still in the stack but inert, for styles to hide. Read
-    /// as a signal.
-    /// </summary>
+
+    /// <summary>Gets a value indicating whether the toast is past the manager's <see cref="Toasts.Limit"/>.</summary>
+    /// <value><see langword="true"/> if the toast is past the limit; otherwise, <see langword="false"/>.</value>
+    /// <remarks>A limited toast is still in the stack but inert, for styles to hide. It is read as a signal.</remarks>
     public bool Limited => LimitedValue.Value;
-    /// <summary>
-    /// Where it is in the stack, the newest 0, counting only toasts that aren't closing; a closing toast keeps its place
-    /// counting them all. Read as a signal.
-    /// </summary>
+
+    /// <summary>Gets where the toast is in the stack.</summary>
+    /// <value>The position, the newest 0, counting only toasts that aren't closing; a closing toast keeps its place
+    /// counting them all.</value>
+    /// <remarks>It is read as a signal.</remarks>
     public int Index => IndexValue.Value;
-    /// <summary>Whether a newer toast that isn't closing is in front of it. Read as a signal.</summary>
+
+    /// <summary>Gets a value indicating whether a newer toast that isn't closing is in front of this one.</summary>
+    /// <value><see langword="true"/> if a newer toast is in front of it; otherwise, <see langword="false"/>.</value>
+    /// <remarks>It is read as a signal.</remarks>
     public bool Behind => BehindValue.Value;
-    /// <summary>The heights of the toasts in front of it, added up: how far down a fanned-out stack puts it. Read as a signal.</summary>
+
+    /// <summary>Gets the heights of the toasts in front of this one, added up.</summary>
+    /// <value>The height in front of it, which is how far down a fanned-out stack puts it.</value>
+    /// <remarks>It is read as a signal.</remarks>
     public float OffsetY => OffsetValue.Value;
-    /// <summary>Its root's laid-out height, 0 until measured and while it closes. Read as a signal.</summary>
+
+    /// <summary>Gets the toast root's laid-out height.</summary>
+    /// <value>The height; 0 until measured and while it closes.</value>
+    /// <remarks>It is read as a signal.</remarks>
     public float Height => HeightValue.Value;
-    /// <summary>Whether it is being swiped. Read as a signal.</summary>
+
+    /// <summary>Gets a value indicating whether the toast is being swiped.</summary>
+    /// <value><see langword="true"/> if the toast is being swiped; otherwise, <see langword="false"/>.</value>
+    /// <remarks>It is read as a signal.</remarks>
     public bool Swiping => SwipingValue.Value;
-    /// <summary>The direction it is being swiped in, or was swiped away in; null otherwise. Read as a signal.</summary>
+
+    /// <summary>Gets the direction the toast is being swiped in, or was swiped away in.</summary>
+    /// <value>The direction, or <see langword="null"/> otherwise.</value>
+    /// <remarks>It is read as a signal.</remarks>
     public SwipeDirection? SwipeDirection => SwipeValue.Value;
-    /// <summary>How far it has been dragged by a swipe; zero at rest, and where it was let go once swiped away. Read as a signal.</summary>
+
+    /// <summary>Gets how far the toast has been dragged by a swipe.</summary>
+    /// <value>The movement; zero at rest, and where it was let go once swiped away.</value>
+    /// <remarks>It is read as a signal.</remarks>
     public Point SwipeMovement => MovementValue.Value;
-    /// <summary>Where an anchored toast's positioner landed. Read as a signal.</summary>
+
+    /// <summary>Gets where an anchored toast's positioner landed.</summary>
+    /// <value>The placement.</value>
+    /// <remarks>It is read as a signal.</remarks>
     public AnchorPlacement Placement => PlacementValue.Value;
 
-    /// <summary>Close it, as its close button does.</summary>
+    /// <summary>Closes the toast, as its close button does.</summary>
     public void Close() => _owner.Close(Id);
 
     internal bool Ending => StatusValue.Peek() == TransitionStatus.Ending;
@@ -189,22 +277,24 @@ public sealed class Toast
 
 /// <summary>
 /// Toasts: short messages that show in a stack and close by themselves. The manager holds them; anything on the UI
-/// thread adds, updates and closes them, and the parts show them:
+/// thread adds, updates and closes them, and the parts show them.
 /// <code>
 /// var toasts = new Toasts();
 /// toasts.Viewport(Div().Fixed().Right(16).Bottom(16), t => toasts.Root(t, Div().P(12).Children(
 ///     toasts.Title(t), toasts.Description(t), toasts.Close(t, Div().Label("Close").Child(Text("×"))))));
 /// toasts.Add(new ToastOptions { Title = "Saved", Description = "Board.txt is in Documents" });
 /// </code>
+/// </summary>
+/// <remarks>
 /// <para>The newest shows in front. Each closes after <see cref="Timeout"/> unless it is loading or its own timeout
 /// is zero; the time waits while the pointer is over the stack, while focus from the keyboard is in it, and while the
 /// window isn't active. The stack is <see cref="Expanded"/> while hovered or focused (its parts hold
 /// <see cref="NodeStates.Open"/>), for styles to fan it out with each toast's <see cref="Toast.OffsetY"/> and fold it
-/// with its <see cref="Toast.Index"/>. Past <see cref="Limit"/>, older toasts stay but are inert. A toast closes by its
-/// close part, Escape while focus is in it, a swipe, or code. F6 takes focus to the stack from anywhere in the window,
-/// and Tab out of it gives focus back. Each toast is said to assistive technology as it shows, at once for a
-/// high-priority one.</para>
-/// </summary>
+/// with its <see cref="Toast.Index"/>. Past <see cref="Limit"/>, older toasts stay but are inert.</para>
+/// <para>A toast closes by its close part, Escape while focus is in it, a swipe, or code. F6 takes focus to the stack
+/// from anywhere in the window, and Tab out of it gives focus back. Each toast is said to assistive technology as it
+/// shows, at once for a high-priority one.</para>
+/// </remarks>
 public sealed class Toasts
 {
     static readonly SwipeDirection[] DefaultSwipe = [SwipeDirection.Down, SwipeDirection.Right];
@@ -219,47 +309,65 @@ public sealed class Toasts
     bool _windowActive = true, _paused, _touch, _leaveDeferred;
     Node _viewport, _previous;
 
-    // A swipe in progress: the toast, where the drag is measured from, the baseline a turn back is measured from, the
-    // last position, the offset it started at, and what the gesture has decided so far.
     Toast? _swiped;
     Point _origin, _baseline, _last, _initial;
     bool _real, _firstMove, _cancelled;
-    byte _lock;   // 0 none, 1 horizontal, 2 vertical
+    byte _lock;
     SwipeDirection? _armed;
     float _armedBy;
 
-    /// <summary>A manager with no toasts, closing them after five seconds and showing three at once.</summary>
+    /// <summary>Initializes a new instance of the <see cref="Toasts"/> class.</summary>
+    /// <remarks>The manager starts with no toasts, closing them after five seconds and showing three at once.</remarks>
     public Toasts() => _ticker = Ticker(Fire);
 
-    /// <summary>How long a toast shows before it closes by itself, unless it says otherwise. Toasts already shown keep theirs.</summary>
+    /// <summary>Gets or sets how long a toast shows before it closes by itself, unless it says otherwise.</summary>
+    /// <value>The time. The default is five seconds.</value>
+    /// <remarks>Toasts already shown keep theirs.</remarks>
     public TimeSpan Timeout
     {
         get => _timeout;
         set => _timeout = value;
     }
 
-    /// <summary>How many toasts show at once: older ones stay in the stack, limited and inert. Three by default.</summary>
+    /// <summary>Gets or sets how many toasts show at once.</summary>
+    /// <value>The number of toasts. The default is 3.</value>
+    /// <remarks>Older toasts stay in the stack, limited and inert.</remarks>
     public int Limit
     {
         get => _limit;
         set
         {
-            if (_limit == value) return;
+            if (_limit == value)
+            {
+                return;
+            }
+
             _limit = value;
-            using (BatchScope()) Derive(_list.Peek(), limits: true);
+            using (BatchScope())
+            {
+                Derive(_list.Peek(), limits: true);
+            }
         }
     }
 
-    /// <summary>The toasts, newest first, closing ones included until they have left. Read as a signal.</summary>
+    /// <summary>Gets the toasts, newest first, closing ones included until they have left.</summary>
+    /// <value>The toasts.</value>
+    /// <remarks>It is read as a signal.</remarks>
     public IReadOnlyList<Toast> List => _list.Value;
 
-    /// <summary>Whether the stack is open: the pointer is over it, or focus from the keyboard is in it. Read as a signal.</summary>
+    /// <summary>Gets a value indicating whether the stack is open: the pointer is over it, or focus from the keyboard is in it.</summary>
+    /// <value><see langword="true"/> if the stack is open; otherwise, <see langword="false"/>.</value>
+    /// <remarks>It is read as a signal.</remarks>
     public bool Expanded => _hovering.Value || _focused.Value;
 
-    /// <summary>The front toast's height once measured, else 0: what a folded stack is as tall as. Read as a signal.</summary>
+    /// <summary>Gets the front toast's height once measured: what a folded stack is as tall as.</summary>
+    /// <value>The height, or 0 before it is measured.</value>
+    /// <remarks>It is read as a signal.</remarks>
     public float FrontmostHeight => _frontHeight.Value;
 
-    /// <summary>The toast with <paramref name="id"/>, or null.</summary>
+    /// <summary>Finds the toast with an id.</summary>
+    /// <param name="id">The toast's id.</param>
+    /// <returns>The toast, or <see langword="null"/> if none has the id.</returns>
     public Toast? Find(string id)
     {
         var list = _list.Peek();
@@ -267,13 +375,11 @@ public sealed class Toasts
         return at < 0 ? null : list[at];
     }
 
-    // ---------------------------------------------------------------- adding, updating, closing
-
-    /// <summary>
-    /// Show a toast and return its id. Given the id of a toast still shown, updates that one instead, and its time
-    /// starts again; given the id of one closing, that one goes at once (with no <see cref="ToastOptions.OnRemove"/>)
-    /// and a new one shows.
-    /// </summary>
+    /// <summary>Shows a toast.</summary>
+    /// <param name="options">What the toast says and does.</param>
+    /// <returns>The toast's id.</returns>
+    /// <remarks>Given the id of a toast still shown, it updates that one instead, and its time starts again. Given the id
+    /// of one closing, that one goes at once (with no <see cref="ToastOptions.OnRemove"/>) and a new one shows.</remarks>
     public string Add(ToastOptions options)
     {
         string id = string.IsNullOrEmpty(options.Id) ? $"toast-{++_counter}" : options.Id;
@@ -303,36 +409,54 @@ public sealed class Toasts
         return id;
     }
 
-    /// <summary>
-    /// Change what the toast with <paramref name="id"/> says or does: only what <paramref name="changes"/> sets. Nothing
-    /// happens to a toast that is closing or gone, so a closed toast stays closed. Its time starts again when its timeout
-    /// is set, or it stops loading.
-    /// </summary>
+    /// <summary>Changes what a toast says or does: only what the changes set.</summary>
+    /// <param name="id">The toast's id.</param>
+    /// <param name="changes">The changes.</param>
+    /// <remarks>Nothing happens to a toast that is closing or gone, so a closed toast stays closed. Its time starts again
+    /// when its timeout is set, or when it stops loading.</remarks>
     public void Update(string id, ToastOptions changes)
     {
         var list = _list.Peek();
         int at = IndexOf(list, id);
-        if (at < 0 || list[at].Ending) return;
-        using (BatchScope()) Apply(list[at], changes, upsert: false);
+        if (at < 0 || list[at].Ending)
+        {
+            return;
+        }
+
+        using (BatchScope())
+        {
+            Apply(list[at], changes, upsert: false);
+        }
     }
 
-    /// <summary>
-    /// Change the toast with <paramref name="id"/> by what <paramref name="changes"/> makes of it, called once. Nothing
-    /// happens, and the function isn't called, for a toast that is closing or gone.
-    /// </summary>
+    /// <summary>Changes a toast by what a function makes of it, called once.</summary>
+    /// <param name="id">The toast's id.</param>
+    /// <param name="changes">The function that makes the changes from the toast.</param>
+    /// <remarks>Nothing happens, and the function isn't called, for a toast that is closing or gone. A toast the function
+    /// closes stays closed.</remarks>
     public void Update(string id, Func<Toast, ToastOptions> changes)
     {
         var toast = Find(id);
-        if (toast is null || toast.Ending) return;
+        if (toast is null || toast.Ending)
+        {
+            return;
+        }
+
         var made = changes(toast);
-        if (toast.Ending || IndexOf(_list.Peek(), id) < 0) return;   // closed inside the function: stays closed
-        using (BatchScope()) Apply(toast, made, upsert: false);
+        if (toast.Ending || IndexOf(_list.Peek(), id) < 0)
+        {
+            return;
+        }
+
+        using (BatchScope())
+        {
+            Apply(toast, made, upsert: false);
+        }
     }
 
-    /// <summary>
-    /// Close the toast with <paramref name="id"/>, or every toast when it is null: each plays its exit, then leaves. Focus
-    /// in the toast closed moves to the next one, or back to where it was before F6.
-    /// </summary>
+    /// <summary>Closes a toast, or every toast: each plays its exit, then leaves.</summary>
+    /// <param name="id">The toast's id, or <see langword="null"/> for every toast.</param>
+    /// <remarks>Focus in a toast closed moves to the next one, or back to where it was before F6.</remarks>
     public void Close(string? id = null)
     {
         var list = _list.Peek();
@@ -342,7 +466,11 @@ public sealed class Toasts
             return;
         }
         int at = IndexOf(list, id);
-        if (at < 0 || list[at].Ending) return;
+        if (at < 0 || list[at].Ending)
+        {
+            return;
+        }
+
         var toast = list[at];
         using (BatchScope())
         {
@@ -350,7 +478,11 @@ public sealed class Toasts
             toast.StatusValue.Value = TransitionStatus.Ending;
             toast.HeightValue.Value = 0;
             Derive(list, limits: true);
-            if (!AnyOpen(list)) ClearInteraction();
+            if (!AnyOpen(list))
+            {
+                ClearInteraction();
+            }
+
             toast.OnClose?.Invoke();
             HandOff(list, at);
         }
@@ -361,7 +493,11 @@ public sealed class Toasts
         using (BatchScope())
         {
             bool focusInside = FocusInside();
-            foreach (var t in list) t.HasTimer = t.Running = false;
+            foreach (var t in list)
+            {
+                t.HasTimer = t.Running = false;
+            }
+
             _paused = false;
             _ticker.Stop();
             Span<bool> was = list.Length <= 64 ? stackalloc bool[list.Length] : new bool[list.Length];
@@ -374,17 +510,28 @@ public sealed class Toasts
             Derive(list, limits: true);
             ClearInteraction();
             for (int i = 0; i < list.Length; i++)
-                if (!was[i]) list[i].OnClose?.Invoke();
-            if (focusInside) ReturnFocus();
+            {
+                if (!was[i])
+                {
+                    list[i].OnClose?.Invoke();
+                }
+            }
+
+            if (focusInside)
+            {
+                ReturnFocus();
+            }
         }
     }
 
-    /// <summary>
-    /// Show a toast while <paramref name="task"/> runs (its type "loading", so it waits), then update it from its result
-    /// (type "success") or its exception (type "error"), each with a timeout of its own or the manager's. Returns the
-    /// task's result once the toast shows it; a failed task's exception is thrown again. A toast closed meanwhile stays
-    /// closed.
-    /// </summary>
+    /// <summary>Shows a toast while a task runs, then updates it from the task's result or its exception.</summary>
+    /// <typeparam name="T">The type of the task's result.</typeparam>
+    /// <param name="task">The task.</param>
+    /// <param name="options">What the toast shows while the task runs, once it finishes and if it fails.</param>
+    /// <returns>A task giving the task's result once the toast shows it.</returns>
+    /// <remarks>While the task runs the toast's type is "loading", so it waits; then it is "success" or "error", each with a
+    /// timeout of its own or the manager's. A failed task's exception is thrown again. A toast closed meanwhile stays
+    /// closed.</remarks>
     public async Task<T> Promise<T>(Task<T> task, ToastPromiseOptions<T> options)
     {
         string id = Add(options.Loading.WithType("loading", timeoutSet: false));
@@ -409,20 +556,57 @@ public sealed class Toasts
         bool said = false;
         if (o.Has(ToastOptions.Field.Title)) { said |= t.TitleValue.Peek() != o.Title; t.TitleValue.Value = o.Title; }
         if (o.Has(ToastOptions.Field.Description)) { said |= t.DescriptionValue.Peek() != o.Description; t.DescriptionValue.Value = o.Description; }
-        if (o.Has(ToastOptions.Field.Type)) t.TypeValue.Value = o.Type;
-        if (o.Has(ToastOptions.Field.Timeout)) t.TimeoutValue = o.Timeout;
-        if (o.Has(ToastOptions.Field.Priority)) t.PriorityValue.Value = o.Priority;
-        if (o.Has(ToastOptions.Field.Action)) t.ActionValue.Value = o.Action;
-        if (o.Has(ToastOptions.Field.Data)) t.DataValue.Value = o.Data;
-        if (o.Has(ToastOptions.Field.OnClose)) t.OnClose = o.OnClose;
-        if (o.Has(ToastOptions.Field.OnRemove)) t.OnRemove = o.OnRemove;
+        if (o.Has(ToastOptions.Field.Type))
+        {
+            t.TypeValue.Value = o.Type;
+        }
+
+        if (o.Has(ToastOptions.Field.Timeout))
+        {
+            t.TimeoutValue = o.Timeout;
+        }
+
+        if (o.Has(ToastOptions.Field.Priority))
+        {
+            t.PriorityValue.Value = o.Priority;
+        }
+
+        if (o.Has(ToastOptions.Field.Action))
+        {
+            t.ActionValue.Value = o.Action;
+        }
+
+        if (o.Has(ToastOptions.Field.Data))
+        {
+            t.DataValue.Value = o.Data;
+        }
+
+        if (o.Has(ToastOptions.Field.OnClose))
+        {
+            t.OnClose = o.OnClose;
+        }
+
+        if (o.Has(ToastOptions.Field.OnRemove))
+        {
+            t.OnRemove = o.OnRemove;
+        }
+
         t.UpdateKey++;
         long next = Duration(t);
         bool timed = !t.Ending && t.TypeValue.Peek() != "loading" && next > 0;
         if (timed && (!t.HasTimer || next != duration || o.Has(ToastOptions.Field.Timeout) || type == "loading" || upsert))
+        {
             Schedule(t);
-        else if (!timed && t.HasTimer) StopTimer(t);
-        if (said) Announce(t);
+        }
+        else if (!timed && t.HasTimer)
+        {
+            StopTimer(t);
+        }
+
+        if (said)
+        {
+            Announce(t);
+        }
     }
 
     /// <summary>Its root's exit has run: it leaves the list, and is told.</summary>
@@ -430,27 +614,46 @@ public sealed class Toasts
     {
         var list = _list.Peek();
         int at = Array.IndexOf(list, t);
-        if (at < 0) return;
+        if (at < 0)
+        {
+            return;
+        }
+
         using (BatchScope())
         {
             t.OnRemove?.Invoke();
             list = _list.Peek();
             at = Array.IndexOf(list, t);
-            if (at < 0) return;
+            if (at < 0)
+            {
+                return;
+            }
+
             list = Without(list, at);
             _list.Value = list;
             Derive(list, limits: false);
-            if (list.Length == 0) ClearInteraction();
-            if (_leaveDeferred && !_touch && !AnyEnding(list)) Collapse();
+            if (list.Length == 0)
+            {
+                ClearInteraction();
+            }
+
+            if (_leaveDeferred && !_touch && !AnyEnding(list))
+            {
+                Collapse();
+            }
         }
     }
-
-    // ---------------------------------------------------------------- the list and what each toast reads from it
 
     static int IndexOf(Toast[] list, string id)
     {
         for (int i = 0; i < list.Length; i++)
-            if (list[i].Id == id) return i;
+        {
+            if (list[i].Id == id)
+            {
+                return i;
+            }
+        }
+
         return -1;
     }
 
@@ -465,19 +668,29 @@ public sealed class Toasts
     static bool AnyOpen(Toast[] list)
     {
         foreach (var t in list)
-            if (!t.Ending) return true;
+        {
+            if (!t.Ending)
+            {
+                return true;
+            }
+        }
+
         return false;
     }
 
     static bool AnyEnding(Toast[] list)
     {
         foreach (var t in list)
-            if (t.Ending) return true;
+        {
+            if (t.Ending)
+            {
+                return true;
+            }
+        }
+
         return false;
     }
 
-    // Each toast's place in the stack, the heights in front of it and, after an add, a close or a new limit, whether it
-    // is past the limit: the first Limit toasts that aren't closing aren't, the rest are, closing ones keep theirs.
     void Derive(Toast[] list, bool limits)
     {
         int visible = 0;
@@ -493,7 +706,11 @@ public sealed class Toasts
             offset += t.HeightValue.Peek();
             if (!ending)
             {
-                if (limits) t.LimitedValue.Value = visible >= _limit;
+                if (limits)
+                {
+                    t.LimitedValue.Value = visible >= _limit;
+                }
+
                 visible++;
             }
         }
@@ -503,15 +720,17 @@ public sealed class Toasts
 
     void Measured(Toast t, float height)
     {
-        if (t.Ending || t.HeightValue.Peek() == height) return;
+        if (t.Ending || t.HeightValue.Peek() == height)
+        {
+            return;
+        }
+
         using (BatchScope())
         {
             t.HeightValue.Value = height;
             Derive(_list.Peek(), limits: false);
         }
     }
-
-    // ---------------------------------------------------------------- timers: one ticker for the soonest
 
     long Duration(Toast t) => Dispatcher.Ticks(t.TimeoutValue ?? _timeout) is var d and > 0 ? d : 0;
 
@@ -528,58 +747,92 @@ public sealed class Toasts
         t.HasTimer = true;
         t.Delay = t.Remaining = d;
         t.Started = Dispatcher.Current.Now;
-        // Made while the stack waits: it starts, from its full time, when the stack stops waiting.
         if (Waiting)
         {
             t.Running = false;
             _paused = true;
         }
-        else t.Running = true;
+        else
+        {
+            t.Running = true;
+        }
+
         Rearm();
     }
 
     void StopTimer(Toast t)
     {
-        if (!t.HasTimer) return;
+        if (!t.HasTimer)
+        {
+            return;
+        }
+
         t.HasTimer = t.Running = false;
-        if (!AnyTimer()) _paused = false;
+        if (!AnyTimer())
+        {
+            _paused = false;
+        }
+
         Rearm();
     }
 
     bool AnyTimer()
     {
         foreach (var t in _list.Peek())
-            if (t.HasTimer) return true;
+        {
+            if (t.HasTimer)
+            {
+                return true;
+            }
+        }
+
         return false;
     }
 
     void Pause()
     {
-        if (_paused) return;
+        if (_paused)
+        {
+            return;
+        }
+
         _paused = true;
         long now = Dispatcher.Current.Now;
         foreach (var t in _list.Peek())
+        {
             if (t.HasTimer && t.Running)
             {
                 t.Remaining = Math.Max(t.Remaining - (now - t.Started), 0);
                 t.Running = false;
             }
+        }
+
         _ticker.Stop();
     }
 
     void Resume()
     {
-        if (!_paused) return;
+        if (!_paused)
+        {
+            return;
+        }
+
         _paused = false;
         long now = Dispatcher.Current.Now;
         foreach (var t in _list.Peek())
+        {
             if (t.HasTimer)
             {
-                // Out of time while waiting (a sleeping machine, a clock that jumped): it starts again rather than closing at once.
-                if (t.Remaining <= 0) t.Remaining = t.Delay;
+                if (t.Remaining <= 0)
+                {
+                    t.Remaining = t.Delay;
+                }
+
                 t.Started = now;
                 t.Running = true;
             }
+        }
+
         Rearm();
     }
 
@@ -587,7 +840,13 @@ public sealed class Toasts
     {
         long soonest = long.MaxValue;
         foreach (var t in _list.Peek())
-            if (t.HasTimer && t.Running) soonest = Math.Min(soonest, t.Started + t.Remaining);
+        {
+            if (t.HasTimer && t.Running)
+            {
+                soonest = Math.Min(soonest, t.Started + t.Remaining);
+            }
+        }
+
         if (soonest == long.MaxValue)
         {
             _ticker.Stop();
@@ -604,17 +863,22 @@ public sealed class Toasts
         using (BatchScope())
         {
             foreach (var t in list)
+            {
                 if (t.HasTimer && t.Running && t.Started + t.Remaining <= now)
                 {
                     t.HasTimer = t.Running = false;
                     Close(t.Id);
                 }
-            if (!AnyTimer()) _paused = false;
+            }
+
+            if (!AnyTimer())
+            {
+                _paused = false;
+            }
+
             Rearm();
         }
     }
-
-    // ---------------------------------------------------------------- the stack opening and waiting
 
     void Enter()
     {
@@ -623,7 +887,6 @@ public sealed class Toasts
         _hovering.Value = true;
     }
 
-    // The pointer left: while a toast closes or a finger is down, the stack stays open until that is over.
     void Leave()
     {
         if (_touch || AnyEnding(_list.Peek()))
@@ -638,7 +901,10 @@ public sealed class Toasts
     {
         _leaveDeferred = false;
         _hovering.Value = false;
-        if (!_focused.Peek() && _windowActive) Resume();
+        if (!_focused.Peek() && _windowActive)
+        {
+            Resume();
+        }
     }
 
     void ClearInteraction()
@@ -647,11 +913,13 @@ public sealed class Toasts
         _focused.Value = false;
     }
 
-    // ---------------------------------------------------------------- focus
-
     bool FocusInside()
     {
-        if (!_viewport.IsAlive) return false;
+        if (!_viewport.IsAlive)
+        {
+            return false;
+        }
+
         var focused = _viewport.FocusedInWindow();
         return focused.IsAlive && _viewport.Contains(focused) && focused.IsFocusVisible();
     }
@@ -660,18 +928,29 @@ public sealed class Toasts
     {
         var to = _previous;
         _previous = default;
-        if (to.IsAlive && to.IsInWindow()) to.Focus();
+        if (to.IsAlive && to.IsInWindow())
+        {
+            to.Focus();
+        }
     }
 
-    // The toast at `at` closed: focus from the keyboard in the stack goes to the nearest open toast after it, else
-    // before it, else back to where it was before F6.
     void HandOff(Toast[] list, int at)
     {
-        if (!FocusInside()) return;
+        if (!FocusInside())
+        {
+            return;
+        }
+
         for (int i = at + 1; i < list.Length; i++)
+        {
             if (Takes(list[i])) { list[i].Root.Focus(); return; }
+        }
+
         for (int i = at - 1; i >= 0; i--)
+        {
             if (Takes(list[i])) { list[i].Root.Focus(); return; }
+        }
+
         ReturnFocus();
     }
 
@@ -680,16 +959,29 @@ public sealed class Toasts
     Node FirstToast()
     {
         foreach (var t in _list.Peek())
-            if (Takes(t)) return t.Root;
+        {
+            if (Takes(t))
+            {
+                return t.Root;
+            }
+        }
+
         return default;
     }
 
-    // F6 from anywhere in the window: focus to the stack, which opens and waits, remembering where focus was.
     bool WindowKey(KeyDownEvent k)
     {
-        if (k.Key != Key.F6 || k.Modifiers != Modifiers.None || _list.Peek().Length == 0 || !_viewport.IsAlive) return false;
+        if (k.Key != Key.F6 || k.Modifiers != Modifiers.None || _list.Peek().Length == 0 || !_viewport.IsAlive)
+        {
+            return false;
+        }
+
         var focused = _viewport.FocusedInWindow();
-        if (focused == _viewport) return false;
+        if (focused == _viewport)
+        {
+            return false;
+        }
+
         _previous = focused;
         Pause();
         _focused.Value = true;
@@ -697,27 +989,44 @@ public sealed class Toasts
         return true;
     }
 
-    // Tab in the stack: from the viewport into the first toast, and, after F6, out of the stack back to where focus was.
     bool ViewportKey(KeyDownEvent k)
     {
-        if (k.Key != Key.Tab || (k.Modifiers & ~Modifiers.Shift) != 0) return false;
+        if (k.Key != Key.Tab || (k.Modifiers & ~Modifiers.Shift) != 0)
+        {
+            return false;
+        }
+
         bool back = (k.Modifiers & Modifiers.Shift) != 0;
         var focused = _viewport.FocusedInWindow();
         if (focused == _viewport)
         {
             var first = back ? default : FirstToast();
-            if (first.IsAlive) first.Focus();
-            else ReturnFocus();
+            if (first.IsAlive)
+            {
+                first.Focus();
+            }
+            else
+            {
+                ReturnFocus();
+            }
+
             return true;
         }
-        if (!_previous.IsAlive || !focused.IsAlive) return false;
+        if (!_previous.IsAlive || !focused.IsAlive)
+        {
+            return false;
+        }
+
         var next = focused.NextTabStop(back);
-        if (next.IsAlive && next != _viewport && _viewport.Contains(next)) return false;
+        if (next.IsAlive && next != _viewport && _viewport.Contains(next))
+        {
+            return false;
+        }
+
         ReturnFocus();
         return true;
     }
 
-    // Focus from the keyboard coming into the stack opens it and makes it wait; focus leaving it lets it go on.
     void FocusMoved(Node now)
     {
         if (now.IsAlive && _viewport.Contains(now))
@@ -731,26 +1040,42 @@ public sealed class Toasts
         else if (_focused.Peek())
         {
             _focused.Value = false;
-            if (!_hovering.Peek() && _windowActive) Resume();
+            if (!_hovering.Peek() && _windowActive)
+            {
+                Resume();
+            }
         }
     }
 
     void WindowActive(bool active)
     {
         _windowActive = active;
-        if (!active) Pause();
-        else if (!_hovering.Peek() && !_focused.Peek()) Resume();
+        if (!active)
+        {
+            Pause();
+        }
+        else if (!_hovering.Peek() && !_focused.Peek())
+        {
+            Resume();
+        }
     }
-
-    // ---------------------------------------------------------------- the pointer, and swiping
 
     void Pointer(WindowPointerEvent e)
     {
         if (_swiped is { } swiped)
         {
-            if (e.Phase == PointerPhase.Move) SwipeMove(swiped, e.Position);
-            else if (e.Phase == PointerPhase.Up) SwipeUp(swiped);
-            else if (e.Phase == PointerPhase.Leave) SnapBack(swiped);
+            if (e.Phase == PointerPhase.Move)
+            {
+                SwipeMove(swiped, e.Position);
+            }
+            else if (e.Phase == PointerPhase.Up)
+            {
+                SwipeUp(swiped);
+            }
+            else if (e.Phase == PointerPhase.Leave)
+            {
+                SnapBack(swiped);
+            }
         }
         bool inside = e.Target.IsAlive && _viewport.Contains(e.Target);
         switch (e.Phase)
@@ -758,25 +1083,38 @@ public sealed class Toasts
             case PointerPhase.Down:
                 if (e.Pointer == PointerKind.Touch)
                 {
-                    if (inside) _touch = true;
+                    if (inside)
+                    {
+                        _touch = true;
+                    }
                     else if (_list.Peek().Length > 0)
                     {
-                        // A finger down elsewhere: the stack folds and goes on, as a phone's would.
                         _hovering.Value = false;
                         _focused.Value = false;
                         Resume();
                     }
                 }
-                if (inside && e.Button == MouseButton.Left) SwipeDown(in e);
+                if (inside && e.Button == MouseButton.Left)
+                {
+                    SwipeDown(in e);
+                }
+
                 break;
             case PointerPhase.Move:
-                if (inside && !_hovering.Peek()) Enter();
+                if (inside && !_hovering.Peek())
+                {
+                    Enter();
+                }
+
                 break;
             case PointerPhase.Up:
                 if (e.Pointer == PointerKind.Touch && _touch)
                 {
                     _touch = false;
-                    if (_leaveDeferred && !AnyEnding(_list.Peek())) Collapse();
+                    if (_leaveDeferred && !AnyEnding(_list.Peek()))
+                    {
+                        Collapse();
+                    }
                 }
                 break;
         }
@@ -786,13 +1124,32 @@ public sealed class Toasts
     {
         Toast? toast = null;
         foreach (var t in _list.Peek())
+        {
             if (t.Root.IsAlive && t.Root.Contains(e.Target)) { toast = t; break; }
-        if (toast is null || toast.Ending) return;
-        if (e.Pointer == PointerKind.Touch) Pause();
-        if (toast.Swipe.Length == 0) return;
-        // A press on what takes presses of its own (a button, a link, a field) is that, not a swipe.
+        }
+
+        if (toast is null || toast.Ending)
+        {
+            return;
+        }
+
+        if (e.Pointer == PointerKind.Touch)
+        {
+            Pause();
+        }
+
+        if (toast.Swipe.Length == 0)
+        {
+            return;
+        }
         for (var n = e.Target; n.IsAlive && n != toast.Root; n = n.Parent)
-            if (n.IsInteractive()) return;
+        {
+            if (n.IsInteractive())
+            {
+                return;
+            }
+        }
+
         _swiped = toast;
         _origin = _baseline = _last = e.Position;
         _initial = toast.MovementValue.Peek();
@@ -816,16 +1173,22 @@ public sealed class Toasts
 
     void SwipeMove(Toast t, Point p)
     {
-        // The first move measures from where it is, so the time between press and move isn't counted.
         if (_firstMove)
         {
             _origin = p;
             _firstMove = false;
         }
-        // Moving back toward the baseline moves it: a turn back is measured from the furthest point reached.
         float mx = p.X - _last.X, my = p.Y - _last.Y;
-        if (my < 0 && p.Y > _baseline.Y || my > 0 && p.Y < _baseline.Y) _baseline = _baseline with { Y = p.Y };
-        if (mx < 0 && p.X > _baseline.X || mx > 0 && p.X < _baseline.X) _baseline = _baseline with { X = p.X };
+        if (my < 0 && p.Y > _baseline.Y || my > 0 && p.Y < _baseline.Y)
+        {
+            _baseline = _baseline with { Y = p.Y };
+        }
+
+        if (mx < 0 && p.X > _baseline.X || mx > 0 && p.X < _baseline.X)
+        {
+            _baseline = _baseline with { X = p.X };
+        }
+
         _last = p;
         float dx = p.X - _origin.X, dy = p.Y - _origin.Y;
         float cx = p.X - _baseline.X, cy = p.Y - _baseline.Y;
@@ -835,7 +1198,10 @@ public sealed class Toasts
         if (!_real && dx * dx + dy * dy >= 1)
         {
             _real = true;
-            if (xAxis && yAxis) _lock = MathF.Abs(dx) > MathF.Abs(dy) ? (byte)1 : (byte)2;
+            if (xAxis && yAxis)
+            {
+                _lock = MathF.Abs(dx) > MathF.Abs(dy) ? (byte)1 : (byte)2;
+            }
         }
         if (_armed is null)
         {
@@ -865,9 +1231,10 @@ public sealed class Toasts
             else if (!(Allows(allowed, SwipeDirection.Left) && Allows(allowed, SwipeDirection.Right))
                 && !(Allows(allowed, SwipeDirection.Up) && Allows(allowed, SwipeDirection.Down))
                 && _armedBy - now >= ReverseCancel)
+            {
                 _cancelled = true;
+            }
         }
-        // A way it can't be swiped resists: it moves by the root of how far the pointer went.
         float ox = dx > 0 && !Allows(allowed, SwipeDirection.Right) || dx < 0 && !Allows(allowed, SwipeDirection.Left)
             ? MathF.Sign(dx) * MathF.Sqrt(MathF.Abs(dx)) : dx;
         float oy = dy > 0 && !Allows(allowed, SwipeDirection.Down) || dy < 0 && !Allows(allowed, SwipeDirection.Up)
@@ -891,12 +1258,15 @@ public sealed class Toasts
             var moved = t.MovementValue.Peek();
             float dx = moved.X - _initial.X, dy = moved.Y - _initial.Y;
             foreach (var d in t.Swipe)
+            {
                 if (Displacement(d, dx, dy) > SwipeThreshold)
                 {
                     t.SwipeValue.Value = d;
-                    Close(t.Id);   // its movement stays where it was let go, for the exit to go on from
+                    Close(t.Id);
                     return;
                 }
+            }
+
             SnapBackNow(t);
         }
     }
@@ -917,27 +1287,29 @@ public sealed class Toasts
         t.SwipeValue.Value = null;
     }
 
-    // ---------------------------------------------------------------- saying it
-
     void Announce(Toast t)
     {
-        if (!_viewport.IsAlive || !_viewport.IsInWindow()) return;
+        if (!_viewport.IsAlive || !_viewport.IsInWindow())
+        {
+            return;
+        }
+
         string? title = t.TitleValue.Peek(), description = t.DescriptionValue.Peek();
         string message = string.IsNullOrEmpty(title) ? description ?? ""
             : string.IsNullOrEmpty(description) ? title : $"{title}. {description}";
-        if (message.Length == 0) return;
-        // A high-priority toast interrupts, unless focus is in the stack: then it is read with the rest, politely.
+        if (message.Length == 0)
+        {
+            return;
+        }
         _viewport.Announce(message, t.PriorityValue.Peek() == ToastPriority.High && !_focused.Peek() ? LiveRegion.Assertive : LiveRegion.Polite);
     }
 
-    // ---------------------------------------------------------------- parts
-
-    /// <summary>
-    /// The region the toasts show in: a landmark named "Notifications" that F6 reaches, holding a node made by
-    /// <paramref name="toast"/> for each toast (a <see cref="Root"/>, or a <see cref="Positioner"/> holding one), newest
-    /// first. Holds <see cref="NodeStates.Open"/> while the stack is expanded. Place it yourself (fixed in a corner,
-    /// say).
-    /// </summary>
+    /// <summary>Makes a node the region the toasts show in: a landmark named "Notifications" that F6 reaches.</summary>
+    /// <param name="node">The region.</param>
+    /// <param name="toast">The function that makes a node for each toast: a <see cref="Root"/>, or a <see cref="Positioner"/> holding one.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>It holds the toasts' nodes, newest first, and <see cref="NodeStates.Open"/> while the stack is expanded.
+    /// Place it yourself (fixed in a corner, say).</remarks>
     public Node Viewport(Node node, Func<Toast, Node> toast)
     {
         _viewport = node;
@@ -945,8 +1317,14 @@ public sealed class Toasts
         node.State(NodeStates.Open, () => Expanded);
         node.OnHover(on =>
         {
-            if (on) Enter();
-            else Leave();
+            if (on)
+            {
+                Enter();
+            }
+            else
+            {
+                Leave();
+            }
         });
         node.OnKeyDown(ViewportKey);
         node.OnWindowKeyDown(WindowKey);
@@ -958,54 +1336,79 @@ public sealed class Toasts
     }
 
     /// <summary>
-    /// A toast: a dialog (an alert dialog when its priority is high) named by its title and described by its description,
-    /// a Tab stop that Escape closes while focus is in it. It holds <see cref="NodeStates.Starting"/> for its first frame
-    /// and <see cref="NodeStates.Ending"/> from closing until its transitions have run, when it leaves; Open while the
-    /// stack is expanded; and Dragging and Instant while swiped. A drag of 40 px in one of <paramref name="swipe"/> (down
-    /// and right by default) closes it; one that turns back, or goes a way it can't, springs back. An anchored toast
-    /// isn't swiped. Inert while <see cref="Toast.Limited"/>, and while it leaves.
+    /// Makes a node a toast: a dialog named by its title and described by its description, and a Tab stop that Escape
+    /// closes while focus is in it.
     /// </summary>
+    /// <param name="t">The toast.</param>
+    /// <param name="node">The node.</param>
+    /// <param name="swipe">The directions a swipe closes it in, or <see langword="null"/> for down and right.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// <para>A high-priority toast is an alert dialog. The node holds <see cref="NodeStates.Starting"/> for its first frame
+    /// and <see cref="NodeStates.Ending"/> from closing until its transitions have run, when it leaves;
+    /// <see cref="NodeStates.Open"/> while the stack is expanded; and <see cref="NodeStates.Dragging"/> and
+    /// <see cref="NodeStates.Instant"/> while swiped.</para>
+    /// <para>A drag of 40 px in one of the directions of <paramref name="swipe"/> closes it; one that turns back, or goes a
+    /// way it can't, springs back. An anchored toast isn't swiped. It is inert while <see cref="Toast.Limited"/>, and while
+    /// it leaves. A high-priority toast is said at once, so it is hidden from assistive technology until focus is in the
+    /// stack.</para>
+    /// </remarks>
     public Node Root(Toast t, Node node, SwipeDirection[]? swipe = null)
     {
         t.Root = node;
         t.Swipe = t.Anchored ? [] : swipe ?? DefaultSwipe;
         node.Bind(() => t.Priority, static (n, p) => n.Role(p == ToastPriority.High ? Role.AlertDialog : Role.Dialog)).Focusable();
-        if (t.TitleNode.IsAlive) node.LabelledBy(t.TitleNode);
-        if (t.DescriptionNode.IsAlive) node.DescribedBy(t.DescriptionNode);
-        // Past the limit, or on its way out: drawn, and passed by.
+        if (t.TitleNode.IsAlive)
+        {
+            node.LabelledBy(t.TitleNode);
+        }
+
+        if (t.DescriptionNode.IsAlive)
+        {
+            node.DescribedBy(t.DescriptionNode);
+        }
         node.Inert(() => t.Limited || t.Status == TransitionStatus.Ending);
-        // A high-priority toast was said at once; read in the stack only once focus is there.
         node.AccessibilityHidden(() => t.Priority == ToastPriority.High && !_focused.Value);
         node.State(NodeStates.Open | NodeStates.Dragging | NodeStates.Instant,
             () => (Expanded ? NodeStates.Open : 0) | (t.Swiping ? NodeStates.Dragging | NodeStates.Instant : 0));
         node.OnKeyDown(k =>
         {
-            if (k.Key != Key.Escape || k.Modifiers != Modifiers.None) return false;
+            if (k.Key != Key.Escape || k.Modifiers != Modifiers.None)
+            {
+                return false;
+            }
+
             Close(t.Id);
             return true;
         });
         var presence = new Presence(() => t.StatusValue.Value != TransitionStatus.Ending)
         {
             AnimateInitialOpen = true,
-            Completed = opened => { if (!opened) Remove(t); },
+            Completed = opened => { if (!opened) { Remove(t); } },
         };
         presence.Part(node);
         Effect(() =>
         {
             if (presence.Status != TransitionStatus.Starting && t.StatusValue.Peek() == TransitionStatus.Starting)
+            {
                 t.StatusValue.Value = TransitionStatus.None;
+            }
         });
         node.Bind(() => node.BoundsIn(node).Height, (_, h) => Measured(t, h));
         return node;
     }
 
-    /// <summary>What the toast holds; Open while the stack is expanded.</summary>
+    /// <summary>Makes a node what the toast holds, holding <see cref="NodeStates.Open"/> while the stack is expanded.</summary>
+    /// <param name="t">The toast.</param>
+    /// <param name="node">The node.</param>
+    /// <returns>The node.</returns>
     public Node Content(Toast t, Node node) => node.State(NodeStates.Open, () => Expanded);
 
-    /// <summary>
-    /// The toast's title, which names it: <paramref name="node"/>, or a text of <see cref="Toast.Title"/>, hidden while
-    /// there is none.
-    /// </summary>
+    /// <summary>Makes the toast's title, which names it.</summary>
+    /// <param name="t">The toast.</param>
+    /// <param name="node">The node to make the title, or <see langword="null"/> for a text of <see cref="Toast.Title"/>,
+    /// hidden while there is none.</param>
+    /// <returns>The title's node.</returns>
     public Node Title(Toast t, Node? node = null)
     {
         if (node is not { } given)
@@ -1014,14 +1417,19 @@ public sealed class Toasts
             given.Hidden(() => string.IsNullOrEmpty(t.Title));
         }
         t.TitleNode = given;
-        if (t.Root.IsAlive) t.Root.LabelledBy(given);
+        if (t.Root.IsAlive)
+        {
+            t.Root.LabelledBy(given);
+        }
+
         return given;
     }
 
-    /// <summary>
-    /// The toast's description, which describes it: <paramref name="node"/>, or a text of <see cref="Toast.Description"/>,
-    /// hidden while there is none.
-    /// </summary>
+    /// <summary>Makes the toast's description, which describes it.</summary>
+    /// <param name="t">The toast.</param>
+    /// <param name="node">The node to make the description, or <see langword="null"/> for a text of
+    /// <see cref="Toast.Description"/>, hidden while there is none.</param>
+    /// <returns>The description's node.</returns>
     public Node Description(Toast t, Node? node = null)
     {
         if (node is not { } given)
@@ -1030,14 +1438,20 @@ public sealed class Toasts
             given.Hidden(() => string.IsNullOrEmpty(t.Description));
         }
         t.DescriptionNode = given;
-        if (t.Root.IsAlive) t.Root.DescribedBy(given);
+        if (t.Root.IsAlive)
+        {
+            t.Root.DescribedBy(given);
+        }
+
         return given;
     }
 
-    /// <summary>
-    /// The toast's action button, running <see cref="ToastAction.OnClick"/> when pressed; it doesn't close the toast. With
-    /// no node given, a button showing <see cref="ToastAction.Label"/>, hidden while the toast has no action.
-    /// </summary>
+    /// <summary>Makes the toast's action button, which runs <see cref="ToastAction.OnClick"/> when pressed.</summary>
+    /// <param name="t">The toast.</param>
+    /// <param name="node">The node to make the button, or <see langword="null"/> for a button showing
+    /// <see cref="ToastAction.Label"/>, hidden while the toast has no action.</param>
+    /// <returns>The button's node.</returns>
+    /// <remarks>Pressing it doesn't close the toast.</remarks>
     public Node Action(Toast t, Node? node = null)
     {
         if (node is not { } given)
@@ -1049,10 +1463,12 @@ public sealed class Toasts
         return given;
     }
 
-    /// <summary>
-    /// A button that closes the toast. Hidden from assistive technology while the stack is folded, unless it has focus:
-    /// a screen reader user reaches the stack by F6, which opens it.
-    /// </summary>
+    /// <summary>Makes a node a button that closes the toast.</summary>
+    /// <param name="t">The toast.</param>
+    /// <param name="node">The button.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>It is hidden from assistive technology while the stack is folded, unless it has focus: a screen reader user
+    /// reaches the stack by F6, which opens it.</remarks>
     public Node Close(Toast t, Node node)
     {
         var focused = Signal(false);
@@ -1063,10 +1479,15 @@ public sealed class Toasts
     }
 
     /// <summary>
-    /// The box an anchored toast (<see cref="ToastOptions.Anchor"/>) sits in, holding its <see cref="Root"/>: fixed
-    /// against the window, drawn above everything, and placed beside the anchor (above it, centred, by default) as
-    /// <paramref name="options"/> say, again in the same frame whenever the anchor moves.
+    /// Makes a node the box an anchored toast (<see cref="ToastOptions.Anchor"/>) sits in, holding its
+    /// <see cref="Root"/>.
     /// </summary>
+    /// <param name="t">The toast.</param>
+    /// <param name="node">The positioner.</param>
+    /// <param name="options">How it is placed beside the anchor, or <see langword="null"/> for the defaults.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>It is fixed against the window, drawn above everything, and placed beside the anchor (above it, centered, by
+    /// default) as <paramref name="options"/> say, again in the same frame whenever the anchor moves.</remarks>
     public Node Positioner(Toast t, Node node, PositionerOptions? options = null)
     {
         var o = options ?? new PositionerOptions();
@@ -1084,7 +1505,11 @@ public sealed class Toasts
     static AnchorPlacement Place(Toast t, Node positioner, PositionerOptions o, bool rtl)
     {
         var anchor = t.AnchorNode;
-        if (!anchor.IsAlive) return t.PlacementValue.Peek();
+        if (!anchor.IsAlive)
+        {
+            return t.PlacementValue.Peek();
+        }
+
         var at = anchor.WindowBounds();
         var size = positioner.BoundsIn(positioner);
         var arrow = t.ArrowNode.IsAlive ? t.ArrowNode.BoundsIn(t.ArrowNode) : default;
@@ -1105,11 +1530,21 @@ public sealed class Toasts
             ArrowPadding = o.ArrowPadding,
         };
         var placed = Anchoring.Place(in q);
-        using (UntrackScope()) t.PlacementValue.Value = placed;
+        using (UntrackScope())
+        {
+            t.PlacementValue.Value = placed;
+        }
+
         return placed;
     }
 
-    /// <summary>An anchored toast's arrow, placed along the side it landed on, across from the anchor's middle as far as it can be.</summary>
+    /// <summary>
+    /// Makes a node an anchored toast's arrow, placed along the side it landed on, across from the anchor's middle as far
+    /// as it can be.
+    /// </summary>
+    /// <param name="t">The toast.</param>
+    /// <param name="node">The arrow.</param>
+    /// <returns>The node.</returns>
     public Node Arrow(Toast t, Node node)
     {
         t.ArrowNode = node;

@@ -15,9 +15,11 @@ internal static unsafe partial class ObjC
     [LibraryImport(Runtime, EntryPoint = "objc_getClass")] private static partial IntPtr GetClass(byte* name);
     [LibraryImport(Runtime, EntryPoint = "objc_allocateClassPair")] private static partial IntPtr AllocateClassPair(IntPtr superclass, byte* name, nuint extraBytes);
     [LibraryImport(Runtime, EntryPoint = "objc_registerClassPair")] public static partial void RegisterClassPair(IntPtr cls);
-    [LibraryImport(Runtime, EntryPoint = "class_addMethod")] [return: MarshalAs(UnmanagedType.U1)]
+    [LibraryImport(Runtime, EntryPoint = "class_addMethod")]
+    [return: MarshalAs(UnmanagedType.U1)]
     private static partial bool AddMethod(IntPtr cls, IntPtr selector, IntPtr imp, byte* types);
-    [LibraryImport(Runtime, EntryPoint = "class_addProtocol")] [return: MarshalAs(UnmanagedType.U1)]
+    [LibraryImport(Runtime, EntryPoint = "class_addProtocol")]
+    [return: MarshalAs(UnmanagedType.U1)]
     public static partial bool AddProtocol(IntPtr cls, IntPtr protocol);
     [LibraryImport(Runtime, EntryPoint = "objc_getProtocol")] private static partial IntPtr GetProtocol(byte* name);
 
@@ -32,8 +34,6 @@ internal static unsafe partial class ObjC
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] public static partial byte GetBool(IntPtr receiver, IntPtr selector);
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] public static partial nint SendIntInt(IntPtr receiver, IntPtr selector, nint a, nint b);
 
-    // [NSEvent keyEventWithType:location:modifierFlags:timestamp:windowNumber:context:characters:
-    //  charactersIgnoringModifiers:isARepeat:keyCode:], for the shell's checks to post a key press as the OS would.
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")]
     public static partial IntPtr KeyEvent(IntPtr cls, IntPtr selector, nuint type, CGPoint location, nuint flags, double timestamp,
         nint windowNumber, IntPtr context, IntPtr characters, IntPtr charactersIgnoringModifiers, byte isARepeat, ushort keyCode);
@@ -44,24 +44,42 @@ internal static unsafe partial class ObjC
     public static IntPtr Class(string name)
     {
         var utf8 = Encoding.UTF8.GetBytes(name + "\0");
-        fixed (byte* n = utf8) return GetClass(n);
+        fixed (byte* n = utf8)
+        {
+            return GetClass(n);
+        }
     }
 
     public static IntPtr Protocol(string name)
     {
         var utf8 = Encoding.UTF8.GetBytes(name + "\0");
-        fixed (byte* n = utf8) return GetProtocol(n);
+        fixed (byte* n = utf8)
+        {
+            return GetProtocol(n);
+        }
     }
 
     /// <summary>A new class under <paramref name="superclass"/>, or the one registered by that name already.</summary>
     public static IntPtr DefineClass(string superclass, string name, Action<IntPtr> addMethods)
     {
         var existing = Class(name);
-        if (existing != 0) return existing;
+        if (existing != 0)
+        {
+            return existing;
+        }
+
         var utf8 = Encoding.UTF8.GetBytes(name + "\0");
         IntPtr cls;
-        fixed (byte* n = utf8) cls = AllocateClassPair(Class(superclass), n, 0);
-        if (cls == 0) throw new InvalidOperationException("objc_allocateClassPair failed for " + name);
+        fixed (byte* n = utf8)
+        {
+            cls = AllocateClassPair(Class(superclass), n, 0);
+        }
+
+        if (cls == 0)
+        {
+            throw new InvalidOperationException("Iodine: objc_allocateClassPair failed for " + name);
+        }
+
         addMethods(cls);
         RegisterClassPair(cls);
         return cls;
@@ -72,7 +90,12 @@ internal static unsafe partial class ObjC
     {
         var utf8 = Encoding.UTF8.GetBytes(types + "\0");
         fixed (byte* t = utf8)
-            if (!AddMethod(cls, Selector(selector), imp, t)) throw new InvalidOperationException("class_addMethod failed for " + selector);
+        {
+            if (!AddMethod(cls, Selector(selector), imp, t))
+            {
+                throw new InvalidOperationException("Iodine: class_addMethod failed for " + selector);
+            }
+        }
     }
 
     /// <summary>A new NSString holding <paramref name="s"/>, owned by the caller (release it).</summary>
@@ -83,11 +106,16 @@ internal static unsafe partial class ObjC
         int n = Encoding.UTF8.GetBytes(s, buffer);
         buffer[n] = 0;
         fixed (byte* p = buffer)
+        {
             return SendUtf8(Send(Class("NSString"), Selector("alloc")), Selector("initWithUTF8String:"), p);
+        }
     }
 
     public static void Release(IntPtr obj)
     {
-        if (obj != 0) Send(obj, Selector("release"));
+        if (obj != 0)
+        {
+            Send(obj, Selector("release"));
+        }
     }
 }

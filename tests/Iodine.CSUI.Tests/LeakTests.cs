@@ -1,5 +1,5 @@
-using Iodine.CSUI.Apps;
 using Iodine.CSUI;
+using Iodine.CSUI.Apps;
 
 namespace Iodine.CSUI.Tests;
 
@@ -32,11 +32,11 @@ public class LeakTests
             app.Append(500);
             app.Dispatch(new MouseMoveEvent(new Point(500, AppTheme.RowCenterY(4))));
             app.Draw();
-            app.Create(1000);   // replace every row
+            app.Create(1000);
             app.Draw();
             app.Clear();
             app.Draw();
-            Assert.Equal(empty, Books);
+            Books.Should().Be(empty);
         }
     }
 
@@ -48,16 +48,16 @@ public class LeakTests
         app.Create(1000);
         app.Select(2);
         app.Draw();
-        Assert.NotEqual(baseline, Books);
+        Books.Should().NotBe(baseline);
         app.Dispose();
-        Assert.Equal(baseline, Books);
+        Books.Should().Be(baseline);
 
         var grid = Models.CreateGrid(Model.Signals, new CpuHost(TextSystem.CreateDefault()), 50, 50);
         grid.Draw();
         grid.Recolor([0, 1, 2, 3], 0.1f);
         grid.Draw();
         grid.Dispose();
-        Assert.Equal(baseline, Books);
+        Books.Should().Be(baseline);
     }
 
     [Fact]
@@ -69,10 +69,8 @@ public class LeakTests
         app.Create(1000);
         app.Draw();
         var after = Reactive.LiveCounts;
-        // Per row: an owner, two effects (background, label), a selector key and the label signal.
-        Assert.Equal(5 * 1000, after.Nodes - before.Nodes);
-        // Per row: background reads the selector key; label reads the label signal.
-        Assert.Equal(2 * 1000, after.Links - before.Links);
+        (after.Nodes - before.Nodes).Should().Be(5 * 1000);
+        (after.Links - before.Links).Should().Be(2 * 1000);
     }
 
     [Fact]
@@ -85,15 +83,10 @@ public class LeakTests
         app.Create(2000);
         app.Draw();
         var twoThousand = UI.LiveCounts;
-        // Row, id cell, id text, label cell, label text, remove button, its text.
-        Assert.Equal(7 * 1000, twoThousand.Nodes - thousand.Nodes);
-        // Three text runs per row: id, label and the remove button's ×.
-        Assert.Equal(3 * 1000, twoThousand.TextRuns - thousand.TextRuns);
-        // No bound background slots: a row takes one only once its bound colour differs from its style's,
-        // which here means once it is selected.
-        Assert.Equal(thousand.Backgrounds, twoThousand.Backgrounds);
-        // Every row's styles are identical to the first row's, so they are all shared.
-        Assert.Equal(thousand.Styles, twoThousand.Styles);
+        (twoThousand.Nodes - thousand.Nodes).Should().Be(7 * 1000);
+        (twoThousand.TextRuns - thousand.TextRuns).Should().Be(3 * 1000);
+        twoThousand.Backgrounds.Should().Be(thousand.Backgrounds);
+        twoThousand.Styles.Should().Be(thousand.Styles);
     }
 
     [Fact]
@@ -105,10 +98,10 @@ public class LeakTests
         var before = UI.LiveCounts.Styles;
         for (int i = 0; i < 100; i++)
         {
-            app.Select(i);   // a row's bound background lives on the node, not in its shared style
+            app.Select(i);
             app.Draw();
         }
-        Assert.Equal(before, UI.LiveCounts.Styles);
+        UI.LiveCounts.Styles.Should().Be(before);
 
         using var grid = Models.CreateGrid(Model.Signals, new CpuHost(TextSystem.CreateDefault()), 100, 100);
         grid.Draw();
@@ -116,6 +109,6 @@ public class LeakTests
         int[] all = [.. Enumerable.Range(0, 10_000)];
         grid.Recolor(all, 0.1f);
         grid.Draw();
-        Assert.Equal(gridStyles, UI.LiveCounts.Styles);
+        UI.LiveCounts.Styles.Should().Be(gridStyles);
     }
 }

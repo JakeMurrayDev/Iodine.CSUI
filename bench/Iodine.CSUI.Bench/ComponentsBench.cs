@@ -1,6 +1,7 @@
 using Iodine.CSUI;
 using Iodine.CSUI.Testing;
 using Iodine.Headless.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Bench;
@@ -27,7 +28,9 @@ static class ComponentsBench
         {
             rows.Add((name, t.Us, t.Bytes, note));
             if (Micro.LastTotalBytes > budget * Micro.LastOps)
+            {
                 over.Add($"{name}: {Micro.LastTotalBytes} B over {Micro.LastOps} calls (budget {budget} B per call)");
+            }
         }
 
         TestWindow.Run(() =>
@@ -43,8 +46,6 @@ static class ComponentsBench
                 alone.Root(Div().W(30).H(24).Label("Alone").Bg(Rgba.Hex(0xEEEEEE)).When(NodeStates.Checked, s => s.Bg(Rgba.Hex(0x3366FF))))));
 
             Action rebuild = () => { shown.Value = false; w.Draw(); shown.Value = true; w.Draw(); };
-            // The first row of a process: under dynamic PGO a method goes through an instrumented stage before its
-            // optimized code is ready, and half a second of warm-up left this row at six times its settled cost.
             WarmFor(rebuild, TimeSpan.FromSeconds(3));
             Add($"build and remove a group of {Count} toggles (two frames)", Micro.Time(rebuild, 200, warmup: 20),
                 "each toggle: a node, its handlers and a group item", budget: 146_000);
@@ -113,8 +114,6 @@ static class ComponentsBench
             Add("a progress bar and a meter move", Micro.Time(move, 4000), "two widths, two ranges, two texts from a table, frame");
         });
 
-        // Each family in a window of its own: a frame that lays out repaints the whole window, and a slide's frames
-        // would otherwise measure its neighbours (see the progress bar's row).
         const int Count = 20;
         static Node Slides(Node panel) => panel.OverflowHidden().Children(Div().H(24), Div().H(24), Div().H(24))
             .When(NodeStates.Starting, s => s.H(0)).When(NodeStates.Ending, s => s.H(0))
@@ -161,10 +160,18 @@ static class ComponentsBench
             using var w = new TestWindow(() =>
             {
                 var list = tabs.List(Div().FlexRow());
-                for (int i = 0; i < Count; i++) list.Child(tabs.Tab(Div().W(40).H(24).Label($"Tab {i}"), i));
+                for (int i = 0; i < Count; i++)
+                {
+                    list.Child(tabs.Tab(Div().W(40).H(24).Label($"Tab {i}"), i));
+                }
+
                 list.Child(tabs.Indicator(Div().Bottom(0).H(2).Bg(Rgba.Hex(0x3366FF))));
                 var panels = tabs.Root(Div().Child(list));
-                for (int i = 0; i < Count; i++) tabs.Panel(panels, i, () => Div().H(40).Bg(Rgba.Hex(0xEEEEEE)), keepMounted: true);
+                for (int i = 0; i < Count; i++)
+                {
+                    tabs.Panel(panels, i, () => Div().H(40).Bg(Rgba.Hex(0xEEEEEE)), keepMounted: true);
+                }
+
                 return Div().SizeFull().Child(panels);
             });
             w.Click(w.Get(Role.Tab, "Tab 0"));
@@ -180,16 +187,22 @@ static class ComponentsBench
 
         TestWindow.Run(() =>
         {
-            // Tabs of three widths: the indicator is resized as well as moved, which lays the window out a second time
-            // in the frame (its width read from the tab's box, then laid out).
             var tabs = new Tabs<int>(0);
             using var w = new TestWindow(() =>
             {
                 var list = tabs.List(Div().FlexRow());
-                for (int i = 0; i < Count; i++) list.Child(tabs.Tab(Div().W(30 + 10 * (i % 3)).H(24).Label($"Tab {i}"), i));
+                for (int i = 0; i < Count; i++)
+                {
+                    list.Child(tabs.Tab(Div().W(30 + 10 * (i % 3)).H(24).Label($"Tab {i}"), i));
+                }
+
                 list.Child(tabs.Indicator(Div().Bottom(0).H(2).Bg(Rgba.Hex(0x3366FF))));
                 var panels = tabs.Root(Div().Child(list));
-                for (int i = 0; i < Count; i++) tabs.Panel(panels, i, () => Div().H(40).Bg(Rgba.Hex(0xEEEEEE)), keepMounted: true);
+                for (int i = 0; i < Count; i++)
+                {
+                    tabs.Panel(panels, i, () => Div().H(40).Bg(Rgba.Hex(0xEEEEEE)), keepMounted: true);
+                }
+
                 return Div().SizeFull().Child(panels);
             });
             w.Click(w.Get(Role.Tab, "Tab 0"));
@@ -206,7 +219,11 @@ static class ComponentsBench
             using var w = new TestWindow(() =>
             {
                 var tools = bar.Root(Div().FlexRow());
-                for (int i = 0; i < Count; i++) tools.Child(bar.Button(Div().W(24).H(24).Label($"Tool {i}").OnClick(_ => { })));
+                for (int i = 0; i < Count; i++)
+                {
+                    tools.Child(bar.Button(Div().W(24).H(24).Label($"Tool {i}").OnClick(_ => { })));
+                }
+
                 return Div().SizeFull().Child(tools);
             });
             w.Click(w.Get(Role.Button, "Tool 0"));
@@ -218,12 +235,22 @@ static class ComponentsBench
 
         TestWindow.Run(() =>
         {
-            var input = new Input("") { OnChange = (text, ref details) => { if (text.Length > 1000) details.Cancel(); } };
+            var input = new Input("") { OnChange = (text, ref details) => { if (text.Length > 1000) { details.Cancel(); } } };
             Node field = default;
             using var w = new TestWindow(() => Div().SizeFull().Child(field = input.Root(TextField().W(200).H(24))));
             w.Click(field);
             int k = 0;
-            Action type = () => { if (k++ % 2 == 0) w.Type("7"); else w.Key(Key.Backspace); };
+            Action type = () =>
+            {
+                if (k++ % 2 == 0)
+                {
+                    w.Type("7");
+                }
+                else
+                {
+                    w.Key(Key.Backspace);
+                }
+            };
             WarmFor(type, TimeSpan.FromSeconds(1));
             Add("a character typed into an input, or erased", Micro.Time(type, 4000),
                 "asked with the text it would leave (a string), the signal set with it, frame", budget: 24);
@@ -242,7 +269,17 @@ static class ComponentsBench
             Action arrow = () => w.Key(k++ % 2 == 0 ? Key.Up : Key.Down);
             WarmFor(arrow, TimeSpan.FromSeconds(1));
             Add("arrow key steps a number field", Micro.Time(arrow, 4000), "asked, set, formatted into the field in place, committed, frame");
-            Action type = () => { if (k++ % 2 == 0) w.Type("7"); else w.Key(Key.Backspace); };
+            Action type = () =>
+            {
+                if (k++ % 2 == 0)
+                {
+                    w.Type("7");
+                }
+                else
+                {
+                    w.Key(Key.Backspace);
+                }
+            };
             WarmFor(type, TimeSpan.FromSeconds(1));
             Add("a digit typed into a number field, or erased", Micro.Time(type, 4000), "edit filtered, the text read as a number, set, frame");
             w.Press(up);
@@ -295,12 +332,26 @@ static class ComponentsBench
             using var w = new TestWindow(() =>
             {
                 var root = otp.Root(Div().FlexRow().Gap(4));
-                for (int i = 0; i < slots.Length; i++) root.Child(slots[i] = otp.Input(TextField().W(30).H(30)));
+                for (int i = 0; i < slots.Length; i++)
+                {
+                    root.Child(slots[i] = otp.Input(TextField().W(30).H(30)));
+                }
+
                 return Div().SizeFull().Child(root);
             });
             w.Click(slots[5]);
             int k = 0;
-            Action type = () => { if (k++ % 2 == 0) w.Type("6"); else w.Key(Key.Delete); };
+            Action type = () =>
+            {
+                if (k++ % 2 == 0)
+                {
+                    w.Type("6");
+                }
+                else
+                {
+                    w.Key(Key.Delete);
+                }
+            };
             WarmFor(type, TimeSpan.FromSeconds(1));
             Add("a digit typed into an OTP slot, or deleted", Micro.Time(type, 4000),
                 "filtered, the code set (a string), the slot's text, focus kept, frame", budget: 40);
@@ -332,7 +383,7 @@ static class ComponentsBench
             WarmFor(wheel, TimeSpan.FromSeconds(1));
             Add($"the wheel scrolls a scroll area of {Rows} rows (its own bars)", Micro.Time(wheel, 4000),
                 "as above, and the state watched: thumb translated, Scrolling held, frame");
-            var moved = thumb.Store.EffectsRef(thumb.Id).Transform!.Value.Matrix.Translation;   // where the thumb is drawn
+            var moved = thumb.Store.EffectsRef(thumb.Id).Transform!.Value.Matrix.Translation;
             var at = thumb.WindowPosition + new Point(moved.X, moved.Y);
             w.Press(new Point(at.X + 3, at.Y + 4));
             Action drag = () => w.Hover(new Point(at.X + 3, at.Y + 4 + (k++ % 16) * 6));
@@ -406,7 +457,10 @@ static class ComponentsBench
             Action corridor = () =>
             {
                 w.Hover(new Point(c.X + (k++ % 2) * 6, top - 2 - (k % 3) * 4));
-                if (!tip.Open) throw new InvalidOperationException("the tooltip closed in its corridor");
+                if (!tip.Open)
+                {
+                    throw new InvalidOperationException("the tooltip closed in its corridor");
+                }
             };
             WarmFor(corridor, TimeSpan.FromSeconds(1));
             Add("the pointer crosses the corridor to an open tooltip", Micro.Time(corridor, 4000),
@@ -492,8 +546,6 @@ static class ComponentsBench
                 snaps.Portal(() => snaps.Popup(Div().Fixed().Left(0).Top(200).W(1280).H(600).Bg(Rgba.Hex(0xFFFFFF)).P(16)
                     .Transition(StyleProps.Transform, 200, Easing.EaseOut).Child(snaps.Title(Text("Details")))), keepMounted: true)));
 
-            // A press, ten moves `ms` apart (slower than a flick) with their frames, the release, and 250 ms for the
-            // transition after it.
             void Swipe(Drawer d, Point from, Point to, int ms)
             {
                 w.Window.Dispatch(new MouseDownEvent(from, MouseButton.Left));
@@ -502,7 +554,11 @@ static class ComponentsBench
                     w.Advance(TimeSpan.FromMilliseconds(ms));
                     w.Window.Dispatch(new MouseMoveEvent(new Point(from.X, from.Y + (to.Y - from.Y) * i / 10f)));
                 }
-                if (!d.Swiping) throw new InvalidOperationException("the drawer didn't follow the pointer");
+                if (!d.Swiping)
+                {
+                    throw new InvalidOperationException("the drawer didn't follow the pointer");
+                }
+
                 w.Window.Dispatch(new MouseUpEvent(to, MouseButton.Left));
                 w.Advance(TimeSpan.FromMilliseconds(250));
             }
@@ -519,14 +575,123 @@ static class ComponentsBench
             Action snap = () =>
             {
                 bool up = k++ % 2 == 0;
-                if (up) Swipe(snaps, new Point(640, 620), new Point(640, 420), 50);
-                else Swipe(snaps, new Point(640, 420), new Point(640, 620), 50);
-                if (snaps.SnapPoint != (up ? 0.5f : 0.25f)) throw new InvalidOperationException("the drawer didn't snap");
+                if (up)
+                {
+                    Swipe(snaps, new Point(640, 620), new Point(640, 420), 50);
+                }
+                else
+                {
+                    Swipe(snaps, new Point(640, 420), new Point(640, 620), 50);
+                }
+
+                if (snaps.SnapPoint != (up ? 0.5f : 0.25f))
+                {
+                    throw new InvalidOperationException("the drawer didn't snap");
+                }
             };
             WarmFor(snap, TimeSpan.FromSeconds(2));
-            if (k % 2 != 0) snap();
+            if (k % 2 != 0)
+            {
+                snap();
+            }
+
             Add("a drawer swiped between two snap points", Micro.Time(snap, 200, warmup: 10),
                 "the nearest point found, the snap change, the transition there; 45 frames");
+        });
+
+        TestWindow.Run(() =>
+        {
+            const int Count = 1000;
+            var items = Enumerable.Range(0, Count).Select(i => ((char)('a' + i % 26)).ToString() + "option " + i).ToArray();
+            var options = new ListCollection<int, int>(() => Enumerable.Range(0, Count).ToArray(), static i => i, i => items[i]);
+            var box = new ListBox<int>(options, new SelectionModel<int>(SelectionMode.Multiple));
+            using var w = new TestWindow(() => Div().SizeFull().Children(
+                box.Root(Div().H(400).OverflowYScroll().FlexCol().Label("Options")).Children(
+                    Enumerable.Range(0, Count).Select(i => box.Item(Div().H(20).Child(Text(items[i]))
+                        .When(NodeStates.Selected, static s => s.Bg(Rgba.Hex(0x3366FF))), i)).ToArray())));
+            w.Tab();
+            int i = 0;
+            Action arrow = () => w.Key(i++ % 2 == 0 ? Key.Down : Key.Up);
+            WarmFor(arrow, TimeSpan.FromSeconds(1));
+            Add($"arrow key moves a list box of {Count} options, choosing", Micro.Time(arrow, 4000),
+                "the selection replaced, two options restyled, focus moved, frame");
+            int j = 0;
+            Action extend = () => w.Key(j++ % 2 == 0 ? Key.Down : Key.Up, Modifiers.Shift);
+            WarmFor(extend, TimeSpan.FromSeconds(1));
+            Add("Shift and an arrow extend a list box's selection", Micro.Time(extend, 4000),
+                "the range from the anchor replaced, two options restyled, frame");
+            int k = 0;
+            Action ends = () => w.Key(k++ % 2 == 0 ? Key.End : Key.Home);
+            WarmFor(ends, TimeSpan.FromSeconds(1));
+            Add($"Home and End across {Count} options", Micro.Time(ends, 400), "focus moved and scrolled into view, frame");
+            Add("a letter typed in a list box jumps to an option", Micro.Time(() => { w.Type("q"); w.Advance(TimeSpan.FromSeconds(2)); }, 400),
+                "the prefix search, the selection moved, frame; time advanced past the typeahead");
+        });
+
+        TestWindow.Run(() =>
+        {
+            const int Count = 100_000;
+            var data = Enumerable.Range(0, Count).ToArray();
+            var options = new ListCollection<int, int>(() => data, static i => i, static i => "Option " + i);
+            var box = new ListBox<int>(options);
+            using var w = new TestWindow(() =>
+            {
+                var view = VirtualList<int>(() => data, 20, row => box.Item(Div().H(20).Child(Text(row.Index)), row, static i => i));
+                box.Layout = view;
+                return Div().SizeFull().Child(box.Root(view.Node).H(400).Label("Many"));
+            });
+            w.Tab();
+            int i = 0;
+            Action page = () => w.Key(i++ % 2 == 0 ? Key.PageDown : Key.PageUp);
+            WarmFor(page, TimeSpan.FromSeconds(1));
+            Add($"Page Down in a virtual list box of {Count:N0} options", Micro.Time(page, 2000),
+                "a page found by the layout, rows rebound, the selection replaced, frame");
+            int k = 0;
+            Action ends = () => w.Key(k++ % 2 == 0 ? Key.End : Key.Home);
+            WarmFor(ends, TimeSpan.FromSeconds(1));
+            Add($"End and Home across {Count:N0} options, rows made as they come", Micro.Time(ends, 400),
+                "scrolled to an option with no row yet, rows rebound, frame");
+        });
+
+        TestWindow.Run(() =>
+        {
+            var roots = Enumerable.Range(0, 50).Select(f => new Folder($"/{f}", $"Folder {f}",
+                Enumerable.Range(0, 20).Select(c => new Folder($"/{f}/{c}", $"File {c}", null)).ToArray())).ToArray();
+            var folders = new TreeCollection<Folder, string>(() => roots, static f => f.Children, static f => f.Path, static f => f.Name);
+            var tree = new Tree<Folder, string>(folders);
+            using var w = new TestWindow(() => Div().SizeFull().Child(tree.Root(Div().H(400).OverflowYScroll().FlexCol().Label("Files"))
+                .For(() => folders.Items, f => tree.Item(Div().H(20).Child(Text(f.Name)), f.Path))));
+            w.Tab();
+            int i = 0;
+            Action toggle = () => w.Key(i++ % 2 == 0 ? Key.Right : Key.Left);
+            WarmFor(toggle, TimeSpan.FromSeconds(1));
+            Add("Right expands a tree row of 20 children, Left collapses it", Micro.Time(toggle, 1000),
+                "the rows flattened again, 20 rows made or freed, frame", budget: 17_500);
+        });
+
+        TestWindow.Run(() =>
+        {
+            const int Count = 1000;
+            var people = Enumerable.Range(0, Count).Select(i => new Person(i, "Person " + i, (i * 7919) % 1000)).ToArray();
+            var sort = Signal<SortDescriptor?>(null);
+            var byCommits = people.OrderBy(static p => p.Commits).ToArray();
+            var byCommitsDown = people.OrderByDescending(static p => p.Commits).ToArray();
+            var sorted = Memo<IReadOnlyList<Person>>(() => sort.Value switch
+            {
+                { Direction: SortDirection.Ascending } => byCommits,
+                { Direction: SortDirection.Descending } => byCommitsDown,
+                _ => people,
+            });
+            var table = new Table<int>(new ListCollection<Person, int>(() => sorted.Value, static p => p.Id, static p => p.Name), sort: sort);
+            Node header = default;
+            using var w = new TestWindow(() => Div().SizeFull().Child(table.Root(Div().H(400).OverflowYScroll().FlexCol().Label("People")).Children(
+                table.Header(Div().FlexRow().Child(header = table.Column(Div().W(100).Child(Text("Commits")), "commits", sortable: true))),
+                Div().FlexCol().For(() => sorted.Value, p => table.Row(Div().H(20).FlexRow().Children(
+                    table.RowHeader(Div().W(120).Child(Text(p.Name))), table.Cell(Div().W(100).Child(Text(p.Commits)))), p.Id)))));
+            Action press = () => w.Click(header);
+            WarmFor(press, TimeSpan.FromSeconds(1));
+            Add($"a table of {Count} rows sorted by a column, ascending then descending", Micro.Time(press, 200),
+                "the descriptor changed, the app's sorted rows reordered by For, frame");
         });
 
         TestWindow.Run(() =>
@@ -552,8 +717,7 @@ static class ComponentsBench
             Node Item(Menu m, string text) => m.Item(Div().W(140).H(24).Child(Text(text)), _ => { });
             Node Items(Menu m) => m.Popup(Div().W(160).P(8).FlexCol().Children(
                 Item(m, "Cut"), Item(m, "Copy"), Item(m, "Paste"), Item(m, "Delete"), Item(m, "Select all")));
-            bool wasRelease = ContextMenu.OpensOnRelease;
-            ContextMenu.OpensOnRelease = false;
+            PlatformConventions.Current = PlatformConventions.Current with { ContextMenuOnRelease = false };
             using var w = new TestWindow(() => Div().SizeFull().P(20).FlexCol().Gap(10).ItemsStart().Children(
                 bar.Root(Div().FlexRow().Gap(4).Children(
                     fileTrigger = file.Trigger(Div().W(60).H(24).Label("File")),
@@ -595,7 +759,11 @@ static class ComponentsBench
             Action sub = () =>
             {
                 w.Key(Key.Right);
-                if (!share.Open) throw new InvalidOperationException("the submenu didn't open");
+                if (!share.Open)
+                {
+                    throw new InvalidOperationException("the submenu didn't open");
+                }
+
                 w.Key(Key.Left);
             };
             WarmFor(sub, TimeSpan.FromSeconds(1));
@@ -632,7 +800,6 @@ static class ComponentsBench
             WarmFor(build, TimeSpan.FromSeconds(2));
             Add("a menu built on open, removed once closed", Micro.Time(build, 400, warmup: 20),
                 "its positioner, popup and five items built, focus in and back; three frames", budget: 6_000);
-            ContextMenu.OpensOnRelease = wasRelease;
         });
 
         TestWindow.Run(() =>
@@ -659,7 +826,7 @@ static class ComponentsBench
                 "placed with the chosen option on the value, its pointer layer set and cleared, focus in and back; two frames");
 
             w.Click(trigger).Advance(frame);
-            first = options[0];   // built as the trigger first took focus
+            first = options[0];
             third = options[2];
             Action arrow = () => w.Key(k++ % 8 < 4 ? Key.Down : Key.Up);
             WarmFor(arrow, TimeSpan.FromSeconds(1));
@@ -692,7 +859,11 @@ static class ComponentsBench
                 "matched against the options' text, the value set and shown; frames");
 
             w.Click(tallTrigger).Advance(TimeSpan.FromMilliseconds(500));
-            if (!tall.Aligned) throw new InvalidOperationException("the long select isn't over its trigger");
+            if (!tall.Aligned)
+            {
+                throw new InvalidOperationException("the long select isn't over its trigger");
+            }
+
             Action wheel = () => w.Wheel(tallList, k++ % 4 < 2 ? 30 : -30);
             WarmFor(wheel, TimeSpan.FromSeconds(1));
             Add("the wheel over a select's list over its trigger (60 options)", Micro.Time(wheel, 4000),
@@ -720,16 +891,30 @@ static class ComponentsBench
 
             input.Focus();
             w.Draw();
-            Action type = () => { if (k++ % 2 == 0) w.Type("1"); else w.Key(Key.Backspace); };
+            Action type = () =>
+            {
+                if (k++ % 2 == 0)
+                {
+                    w.Type("1");
+                }
+                else
+                {
+                    w.Key(Key.Backspace);
+                }
+            };
             WarmFor(type, TimeSpan.FromSeconds(1));
             Add("a digit typed into a combo box of 60 options, or erased", Micro.Time(type, 4000),
                 "the text (a string), each option matched and hidden or shown, frame", budget: 24);
 
-            // The warm-up is timed, so it can end with the digit typed: the rows after it start from an empty field, all 60 shown.
-            while (combo.InputValue.Length > 0) w.Key(Key.Backspace);
-            if (!combo.Open) throw new InvalidOperationException("the combo box's list closed");
-            // From no highlight and the count at 0, the keys go round the first five options, the list at its top: begun
-            // with Up, they would wrap to the last option and scroll there.
+            while (combo.InputValue.Length > 0)
+            {
+                w.Key(Key.Backspace);
+            }
+
+            if (!combo.Open)
+            {
+                throw new InvalidOperationException("the combo box's list closed");
+            }
             k = 0;
             Action arrow = () => w.Key(k++ % 8 < 4 ? Key.Down : Key.Up);
             WarmFor(arrow, TimeSpan.FromSeconds(1));
@@ -780,12 +965,26 @@ static class ComponentsBench
                     keepMounted: true)));
             int k = 0;
             w.Click(trigger).Advance(TimeSpan.FromMilliseconds(300));
-            Action type = () => { if (k++ % 2 == 0) w.Type("s"); else w.Key(Key.Backspace); };
+            Action type = () =>
+            {
+                if (k++ % 2 == 0)
+                {
+                    w.Type("s");
+                }
+                else
+                {
+                    w.Key(Key.Backspace);
+                }
+            };
             WarmFor(type, TimeSpan.FromSeconds(1));
             Add("a letter typed into a menu's filter field (20 items), or erased", Micro.Time(type, 4000),
                 "the query (a string), each item matched and hidden or shown, frame", budget: 24);
 
-            while (filter.Value.Length > 0) w.Key(Key.Backspace);   // the timed warm-up may end with the letter typed
+            while (filter.Value.Length > 0)
+            {
+                w.Key(Key.Backspace);
+            }
+
             w.Type("e");
             k = 0;
             Action arrow = () => w.Key(k++ % 8 < 4 ? Key.Down : Key.Up);
@@ -802,8 +1001,18 @@ static class ComponentsBench
             {
                 var q = k++ % 2 == 0 ? "cafe" : "DEJA VU";
                 int n = 0;
-                foreach (var label in labels) if (f.Contains(label, q)) n++;
-                if (n != 1000) throw new InvalidOperationException("the filter missed");
+                foreach (var label in labels)
+                {
+                    if (f.Contains(label, q))
+                    {
+                        n++;
+                    }
+                }
+
+                if (n != 1000)
+                {
+                    throw new InvalidOperationException("the filter missed");
+                }
             };
             Add("the text filter: a query matched in 1,000 options' text (no frame)", Micro.Time(match, 2000),
                 "case, accents, spaces and punctuation folded away");
@@ -819,7 +1028,11 @@ static class ComponentsBench
             Node Panel(NavigationMenu nav, float w, float h, int links)
             {
                 var panel = Div().W(w).H(h).P(8).FlexCol();
-                for (int i = 0; i < links; i++) panel.Child(Link(nav, "Link " + i));
+                for (int i = 0; i < links; i++)
+                {
+                    panel.Child(Link(nav, "Link " + i));
+                }
+
                 return panel;
             }
             Node Nav(NavigationMenu nav, bool keep, params (NavigationMenuItem Item, string Name, Action<Node> Made)[] items)
@@ -867,8 +1080,6 @@ static class ComponentsBench
         TestWindow.Run(() =>
         {
             var frame = TimeSpan.FromSeconds(1.0 / 60);
-            // A menu whose one kept panel holds a nested menu of two triggers down the side, each with a kept panel of
-            // three links: in place, beside them, or in a popup of its own.
             (TestWindow W, Node[] Triggers, Node[] Firsts) Nested(bool inline)
             {
                 var nav = new NavigationMenu();
@@ -885,7 +1096,11 @@ static class ComponentsBench
                         for (int l = 0; l < 3; l++)
                         {
                             var link = sub.Link(Div().W(120).H(24).Child(Text("Link " + l)), _ => { });
-                            if (l == 0) firsts[at] = link;
+                            if (l == 0)
+                            {
+                                firsts[at] = link;
+                            }
+
                             panel.Child(link);
                         }
                         return panel;
@@ -912,7 +1127,6 @@ static class ComponentsBench
                 using (w)
                 {
                     int k = 0;
-                    // From the open panel's first link to the other trigger, then a frame.
                     Action move = () => { int i = k++ & 1; w.Hover(firsts[i]).Hover(triggers[1 - i]); w.Advance(frame); };
                     WarmFor(move, TimeSpan.FromSeconds(1));
                     Add(inline ? "an in-place nested navigation menu moved by the pointer to its other trigger (kept panels)"
@@ -924,14 +1138,11 @@ static class ComponentsBench
             }
         });
 
-
         TestWindow.Run(() =>
         {
             var frame = TimeSpan.FromSeconds(1.0 / 60);
-            var toasts = new Toasts { Timeout = TimeSpan.FromDays(365) };   // the rows run hours of frames
+            var toasts = new Toasts { Timeout = TimeSpan.FromDays(365) };
             Node before = default;
-            // A stack in the corner, each toast moved by its swipe and fanned out by the heights in front of it while
-            // the stack is open.
             using var w = new TestWindow(() => Div().SizeFull().P(20).Children(
                 before = Div().W(80).H(30).Label("Before").OnClick(_ => { }),
                 toasts.Viewport(Div().Fixed().Left(900).Top(400).W(340).FlexCol().Gap(8), t =>
@@ -940,7 +1151,11 @@ static class ComponentsBench
                         .Children(
                             Div().Flex1().FlexCol().Children(toasts.Title(t), toasts.Description(t)),
                             toasts.Close(t, Div().W(20).H(20).Label("Close")))))));
-            for (int i = 0; i < 3; i++) toasts.Add(new ToastOptions { Title = "Saved", Description = "Board " + i });
+            for (int i = 0; i < 3; i++)
+            {
+                toasts.Add(new ToastOptions { Title = "Saved", Description = "Board " + i });
+            }
+
             w.Advance(frame);
             var inside = new Point(960, 430);
             var outside = new Point(400, 200);
@@ -1000,7 +1215,10 @@ static class ComponentsBench
         static void WarmFor(Action op, TimeSpan time)
         {
             long start = System.Diagnostics.Stopwatch.GetTimestamp();
-            while (System.Diagnostics.Stopwatch.GetElapsedTime(start) < time) op();
+            while (System.Diagnostics.Stopwatch.GetElapsedTime(start) < time)
+            {
+                op();
+            }
         }
 
         var md = new System.Text.StringBuilder();
@@ -1008,15 +1226,31 @@ static class ComponentsBench
         md.AppendLine();
         md.AppendLine("| operation | median µs | allocated per op | note |");
         md.AppendLine("|---|---:|---:|---|");
-        foreach (var r in rows) md.AppendLine($"| {r.Name} | {r.Us:0.000} | {r.Bytes} B | {r.Note} |");
+        foreach (var r in rows)
+        {
+            md.AppendLine($"| {r.Name} | {r.Us:0.000} | {r.Bytes} B | {r.Note} |");
+        }
+
         Console.WriteLine();
         Console.Write(md);
         Directory.CreateDirectory(o.OutDir);
         File.WriteAllText(Path.Combine(o.OutDir, "components.md"), md.ToString());
         Console.WriteLine($"Wrote {Path.Combine(o.OutDir, "components.md")}");
-        if (!o.AllocCheck) return true;
-        foreach (var line in over) Console.WriteLine("ALLOCATED " + line);
+        if (!o.AllocCheck)
+        {
+            return true;
+        }
+
+        foreach (var line in over)
+        {
+            Console.WriteLine("ALLOCATED " + line);
+        }
+
         Console.WriteLine(over.Count == 0 ? $"alloc check: {rows.Count} rows within budget" : $"alloc check: {over.Count} rows over budget");
         return over.Count == 0;
     }
 }
+
+sealed record Folder(string Path, string Name, Folder[]? Children);
+
+sealed record Person(int Id, string Name, int Commits);

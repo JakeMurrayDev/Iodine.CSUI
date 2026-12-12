@@ -1,5 +1,6 @@
 using Iodine.CSUI;
 using Iodine.Headless.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Playground;
@@ -32,6 +33,8 @@ public sealed class PlaygroundApp : IDisposable
         new("Framework", "Layout", "Flex, wrapping, grids, aspect ratios", Playground.LayoutPage.Build),
         new("Framework", "Lists", "Virtual lists of any length, row state", Playground.ListsPage.Build),
         new("Framework", "Drag and drop", "Boards, reordering, other apps, previews", Playground.DragDropPage.Build),
+        new("Framework", "Collections", "Lists, trees, tables, selection, platform conventions", Playground.CollectionsPage.Build),
+        new("Framework", "Forms", "Fields, validation, dialog buttons, access keys", Playground.FormsPage.Build),
         new("Framework", "Motion", "Curves, springs, transitions, timers", Playground.MotionPage.Build),
         new("Framework", "Services", "Themes, state styles, context, keymaps, boundaries", Playground.ServicesPage.Build),
         new("Framework", "Native shell", "Menus, dialogs, notifications, tray", Playground.ShellPage.Build),
@@ -89,7 +92,11 @@ public sealed class PlaygroundApp : IDisposable
             .Bind("secondary-[", new PreviousPage())
             .Bind("secondary-shift-l", new CycleTheme())
             .Bind("secondary-alt-d", new OpenDevTools());
-        for (int i = 0; i < 9; i++) Window.Keymap.Bind("alt-" + (i + 1), new GoToPage(i + 1));
+        for (int i = 0; i < 9; i++)
+        {
+            Window.Keymap.Bind("alt-" + (i + 1), new GoToPage(i + 1));
+        }
+
         Window.MenuBar = Menus();
     }
 
@@ -120,7 +127,11 @@ public sealed class PlaygroundApp : IDisposable
                     {
                         timer.Cancel();
                         Console.WriteLine(Errors.Count == 0 ? $"check: {Pages.Length} pages, no errors" : $"check: {Errors.Count} errors");
-                        foreach (var e in Errors) Console.WriteLine(e);
+                        foreach (var e in Errors)
+                        {
+                            Console.WriteLine(e);
+                        }
+
                         Environment.ExitCode = Errors.Count == 0 ? 0 : 1;
                         _platform?.Close();
                         return;
@@ -131,10 +142,19 @@ public sealed class PlaygroundApp : IDisposable
                 {
                     // Sweep the pointer over the page in rows, as a person moving across it would.
                     for (int i = 0; i < 12; i++)
+                    {
                         Window.Dispatch(new MouseMoveEvent(new Point(240 + (size.Width - 260) * i / 11f, 60 + (size.Height - 100) * (step - 1) / 11f)));
+                    }
                 }
-                else if (step <= 24) Window.Dispatch(new KeyDownEvent(Key.Tab));
-                else if (step == 25) Window.Dispatch(new MouseMoveEvent(new Point(100, 100)));
+                else if (step <= 24)
+                {
+                    Window.Dispatch(new KeyDownEvent(Key.Tab));
+                }
+                else if (step == 25)
+                {
+                    Window.Dispatch(new MouseMoveEvent(new Point(100, 100)));
+                }
+
                 if (++step > 30) { step = 0; page++; }
             }
             catch (Exception e) { Errors.Add($"{Pages[Math.Min(page, Pages.Length - 1)].Title}: {e}"); step = 0; page++; }
@@ -157,13 +177,20 @@ public sealed class PlaygroundApp : IDisposable
             {
                 dispatcher.RunDue();
                 Window.Draw();
-                if (f == 10) Thread.Sleep(150);   // images load on the thread pool
+                if (f == 10)
+                {
+                    Thread.Sleep(150);   // images load on the thread pool
+                }
             }
             var name = $"{i + 1:00}-{Pages[i].Title.ToLowerInvariant().Replace(' ', '-')}.png";
             host.SavePng(Path.Combine(dir, name));
             Console.WriteLine(name);
         }
-        foreach (var e in Errors) Console.WriteLine(e);
+        foreach (var e in Errors)
+        {
+            Console.WriteLine(e);
+        }
+
         return Errors.Count == 0 ? 0 : 1;
     }
 
@@ -177,7 +204,11 @@ public sealed class PlaygroundApp : IDisposable
             Errors.Add($"{Pages[_page.Peek()].Title} (frame): {e}");
             return;
         }
-        if (!drew) return;
+        if (!drew)
+        {
+            return;
+        }
+
         if (_selfFrame) { _selfFrame = false; return; }
         var s = Window.LastStats;
         _framesSince++;
@@ -185,7 +216,11 @@ public sealed class PlaygroundApp : IDisposable
         _cpuSince += s.CpuMs;
         History[_historyNext] = (float)s.CpuMs;
         _historyNext = (_historyNext + 1) % HistoryLength;
-        if (HistoryCount < HistoryLength) HistoryCount++;
+        if (HistoryCount < HistoryLength)
+        {
+            HistoryCount++;
+        }
+
         _last = s;
     }
 
@@ -208,7 +243,10 @@ public sealed class PlaygroundApp : IDisposable
             Reserved.Value = UI.ReservedBytes;
             StatsVersion.Value++;
             _selfFrame = true;
-            if (_platform != null) _platform.Title = $"Iodine Playground — {Pages[_page.Peek()].Title} · {CpuMs.Peek():0.00} ms CPU · {Fps.Peek():0} fps";
+            if (_platform != null)
+            {
+                _platform.Title = $"Iodine Playground — {Pages[_page.Peek()].Title} · {CpuMs.Peek():0.00} ms CPU · {Fps.Peek():0} fps";
+            }
         }
         else if (Fps.Peek() != 0) { Fps.Value = 0; _selfFrame = true; }
         _framesSince = 0;
@@ -241,7 +279,9 @@ public sealed class PlaygroundApp : IDisposable
             .OnAction<UseTheme>(a => _mode.Value = a.Mode)
             .OnAction<CycleTheme>(_ => _mode.Value = _mode.Peek() switch
             {
-                ThemeMode.System => ThemeMode.Light, ThemeMode.Light => ThemeMode.Dark, _ => ThemeMode.System,
+                ThemeMode.System => ThemeMode.Light,
+                ThemeMode.Light => ThemeMode.Dark,
+                _ => ThemeMode.System,
             })
             .Children(
                 Div().Flex().Flex1().MinH(0).Children(Sidebar(), Main()),
@@ -402,7 +442,11 @@ public sealed class PlaygroundApp : IDisposable
         string? group = null;
         for (int i = 0; i < Pages.Length; i++)
         {
-            if (group != null && Pages[i].Group != group) go.Add(NativeMenuItem.Separator());
+            if (group != null && Pages[i].Group != group)
+            {
+                go.Add(NativeMenuItem.Separator());
+            }
+
             group = Pages[i].Group;
             go.Add(NativeMenuItem.For(Pages[i].Title, new GoToPage(i + 1)));
         }
@@ -421,7 +465,11 @@ public sealed class PlaygroundApp : IDisposable
                 NativeMenuItem.For("DevTools", new OpenDevTools()),
                 NativeMenuItem.Run("Inspector", () => Window.InspectorOpen = !Window.InspectorOpen)
                     .Checked(() => Window.InspectorOpen)));
-        if (_extraMenu != null) menus.Add(_extraMenu);
+        if (_extraMenu != null)
+        {
+            menus.Add(_extraMenu);
+        }
+
         menus.Add(new NativeMenu("Go", [.. go]));
         menus.Add(NativeMenuBar.Window());
         return new NativeMenuBar([.. menus]);

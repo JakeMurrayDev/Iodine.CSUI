@@ -1,6 +1,7 @@
+using Iodine.CSUI;
 using Iodine.CSUI.Apps.Signals;
 using Iodine.CSUI.Rendering;
-using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Bench;
@@ -25,14 +26,13 @@ static class ServicesBench
         var grey = Rgba.Hex(0x333333);
         var blue = Rgba.Hex(0x4C8DFF);
 
-        // ---- context: read under ten owners, from a binding as it runs again
         {
             var ctx = new Context<string>("none");
             var tick = UI.Signal(0);
             int reads = 0;
             var window = SignalWindow.Mount(host, () =>
             {
-                Func<Node> inner = () => Div().Bind(() => tick.Value, (n, _) => { if (ctx.Value.Length > 0) reads++; });
+                Func<Node> inner = () => Div().Bind(() => tick.Value, (n, _) => { if (ctx.Value.Length > 0) { reads++; } });
                 for (int i = 0; i < 10; i++)
                 {
                     var next = inner;
@@ -42,13 +42,12 @@ static class ServicesBench
             });
             Add("re-run a binding that reads a context ten owners up", Micro.Time(() => tick.Value++, 200_000), "the walk and the frame lookup");
             var plain = UI.Signal(0);
-            var w2 = SignalWindow.Mount(host, () => Div().SizeFull().Child(Div().Bind(() => plain.Value, (n, v) => { if (v >= 0) reads++; })));
+            var w2 = SignalWindow.Mount(host, () => Div().SizeFull().Child(Div().Bind(() => plain.Value, (n, v) => { if (v >= 0) { reads++; } })));
             Add("re-run the same binding without the context", Micro.Time(() => plain.Value++, 200_000), "for comparison");
             window.Dispose();
             w2.Dispose();
         }
 
-        // ---- error boundaries
         {
             var fail = UI.Signal(false);
             var boundaries = Micro.Time(() =>
@@ -56,7 +55,11 @@ static class ServicesBench
                 var w = SignalWindow.Mount(host, () =>
                 {
                     var root = Div().SizeFull();
-                    for (int i = 0; i < 100; i++) root.ErrorBoundary(() => Div().H(4).Child(Text("ok")), static (e, _) => Text("failed"));
+                    for (int i = 0; i < 100; i++)
+                    {
+                        root.ErrorBoundary(() => Div().H(4).Child(Text("ok")), static (e, _) => Text("failed"));
+                    }
+
                     return root;
                 });
                 w.Dispose();
@@ -66,7 +69,11 @@ static class ServicesBench
                 var w = SignalWindow.Mount(host, () =>
                 {
                     var root = Div().SizeFull();
-                    for (int i = 0; i < 100; i++) root.Child(Div().H(4).Child(Text("ok")));
+                    for (int i = 0; i < 100; i++)
+                    {
+                        root.Child(Div().H(4).Child(Text("ok")));
+                    }
+
                     return root;
                 });
                 w.Dispose();
@@ -89,7 +96,6 @@ static class ServicesBench
             window.Dispose();
         }
 
-        // ---- loading boundaries
         {
             var ready = Reactive.Root(_ => Resource(static _ => Task.FromResult("ok")));
             var boundaries = Micro.Time(() =>
@@ -97,7 +103,11 @@ static class ServicesBench
                 var w = SignalWindow.Mount(host, () =>
                 {
                     var root = Div().SizeFull();
-                    for (int i = 0; i < 100; i++) root.Suspense(() => Div().H(4).Child(Text(() => ready.Value!)), static () => Text("loading"));
+                    for (int i = 0; i < 100; i++)
+                    {
+                        root.Suspense(() => Div().H(4).Child(Text(() => ready.Value!)), static () => Text("loading"));
+                    }
+
                     return root;
                 });
                 w.Dispose();
@@ -107,7 +117,11 @@ static class ServicesBench
                 var w = SignalWindow.Mount(host, () =>
                 {
                     var root = Div().SizeFull();
-                    for (int i = 0; i < 100; i++) root.Child(Div().H(4).Child(Text(() => ready.Value!)));
+                    for (int i = 0; i < 100; i++)
+                    {
+                        root.Child(Div().H(4).Child(Text(() => ready.Value!)));
+                    }
+
                     return root;
                 });
                 w.Dispose();
@@ -120,7 +134,11 @@ static class ServicesBench
                 {
                     var r = Resource(_ => load.Task);
                     var root = Div().SizeFull();
-                    for (int i = 0; i < 100; i++) root.Suspense(() => Div().H(4).Child(Text(() => r.Value ?? "")), static () => Text("loading"));
+                    for (int i = 0; i < 100; i++)
+                    {
+                        root.Suspense(() => Div().H(4).Child(Text(() => r.Value ?? "")), static () => Text("loading"));
+                    }
+
                     return root;
                 });
                 w.Draw();
@@ -131,7 +149,6 @@ static class ServicesBench
             }, 400, warmup: 20), "each boundary swaps its fallback for its row");
         }
 
-        // ---- state styles
         foreach (bool layout in (ReadOnlySpan<bool>)[false, true])
         {
             var window = SignalWindow.Mount(host, () =>
@@ -140,8 +157,15 @@ static class ServicesBench
                 for (int i = 0; i < 40; i++)
                 {
                     var b = Div().W(80).H(30).Bg(grey).Child(Text("Button"));
-                    if (layout) b.Hover(s => s.Bg(blue).Px(6));
-                    else b.Hover(s => s.Bg(blue));
+                    if (layout)
+                    {
+                        b.Hover(s => s.Bg(blue).Px(6));
+                    }
+                    else
+                    {
+                        b.Hover(s => s.Bg(blue));
+                    }
+
                     root.Child(b);
                 }
                 return root;
@@ -162,7 +186,11 @@ static class ServicesBench
             var window = SignalWindow.Mount(host, () =>
             {
                 var root = Div().SizeFull().Flex().FlexWrap().Gap(4).P(8);
-                for (int i = 0; i < 40; i++) root.Child(Div().W(80).H(30).Bg(grey).HoverBg(blue).Child(Text("Button")));
+                for (int i = 0; i < 40; i++)
+                {
+                    root.Child(Div().W(80).H(30).Bg(grey).HoverBg(blue).Child(Text("Button")));
+                }
+
                 return root;
             });
             window.Draw();
@@ -176,8 +204,6 @@ static class ServicesBench
             window.Dispose();
         }
 
-        // ---- transitions: colours that move over 120 ms, 16 ms a frame. Each design two ways: the built-in
-        // transition table, and a tween per button bound to its background (what an app would write by hand).
         {
             long frame = System.Diagnostics.Stopwatch.Frequency / 1000 * 16;
             var length = TimeSpan.FromMilliseconds(120);
@@ -190,8 +216,15 @@ static class ServicesBench
                     var b = Div().W(80).H(30).Child(Text("Button"));
                     if (table)
                     {
-                        if (hover) b.Bg(grey).Hover(s => s.Bg(blue));
-                        else b.Bg(() => on.Value ? blue : grey);
+                        if (hover)
+                        {
+                            b.Bg(grey).Hover(s => s.Bg(blue));
+                        }
+                        else
+                        {
+                            b.Bg(() => on.Value ? blue : grey);
+                        }
+
                         b.Transition(StyleProps.Background, length);
                     }
                     else
@@ -199,7 +232,10 @@ static class ServicesBench
                         var hovered = UI.Signal(false);
                         var bg = hover ? UI.Tween(() => hovered.Value ? blue : grey, length) : UI.Tween(() => on.Value ? blue : grey, length);
                         b.Bg(() => bg.Value);
-                        if (hover) b.OnHover(h => hovered.Value = h);
+                        if (hover)
+                        {
+                            b.OnHover(h => hovered.Value = h);
+                        }
                     }
                     root.Child(b);
                 }
@@ -210,7 +246,11 @@ static class ServicesBench
                 var w = SignalWindow.Mount(host, () =>
                 {
                     var root = Div().SizeFull().Flex().FlexWrap().Gap(4).P(8);
-                    for (int i = 0; i < 40; i++) root.Child(Div().W(80).H(30).Bg(grey).Hover(s => s.Bg(blue)).Child(Text("Button")));
+                    for (int i = 0; i < 40; i++)
+                    {
+                        root.Child(Div().W(80).H(30).Bg(grey).Hover(s => s.Bg(blue)).Child(Text("Button")));
+                    }
+
                     return root;
                 });
                 w.Draw();
@@ -232,7 +272,11 @@ static class ServicesBench
                 Add($"frame: 40 colours moving together: {name}", Micro.Time(() =>
                 {
                     d.UseManualTime(d.Now + frame);
-                    if (k++ % 8 == 0) on.Value = !on.Value;   // a new target every 128 ms: moving 7 frames of 8
+                    if (k++ % 8 == 0)
+                    {
+                        on.Value = !on.Value;
+                    }
+
                     window.Draw();
                 }, 4000), table ? "restyled in place" : "40 bindings re-run, restyled in place");
                 window.Dispose();
@@ -244,19 +288,26 @@ static class ServicesBench
                 Add($"frame: the pointer on each button for 4 frames: {name}", Micro.Time(() =>
                 {
                     d.UseManualTime(d.Now + frame);
-                    if (k++ % 4 == 0) window.Dispatch(new MouseMoveEvent(spots[k / 4 % 40]));
+                    if (k++ % 4 == 0)
+                    {
+                        window.Dispatch(new MouseMoveEvent(spots[k / 4 % 40]));
+                    }
+
                     window.Draw();
                 }, 4000), table ? "the one left turns back as quickly as it came" : "the one left turns back over the whole time");
                 window.Dispose();
             }
         }
 
-        // ---- focus: Tab walks 40 focusable buttons, each showing a focus ring while focused from the keyboard
         {
             var window = SignalWindow.Mount(host, () =>
             {
                 var root = Div().SizeFull().Flex().FlexWrap().Gap(4).P(8);
-                for (int i = 0; i < 40; i++) root.Child(Div().W(80).H(30).Bg(grey).Rounded(6).Focusable().Child(Text("Button")));
+                for (int i = 0; i < 40; i++)
+                {
+                    root.Child(Div().W(80).H(30).Bg(grey).Rounded(6).Focusable().Child(Text("Button")));
+                }
+
                 return root;
             });
             window.Draw();
@@ -268,17 +319,24 @@ static class ServicesBench
             window.Dispose();
         }
 
-        // ---- key bindings
         {
             var keymap = new Keymap();
-            for (int i = 0; i < 100; i++) keymap.Bind($"ctrl-shift-{(char)('a' + i % 26)}", new Unused(), i % 2 == 0 ? "Other" : null);
+            for (int i = 0; i < 100; i++)
+            {
+                keymap.Bind($"ctrl-shift-{(char)('a' + i % 26)}", new Unused(), i % 2 == 0 ? "Other" : null);
+            }
+
             keymap.Bind("down", new Next(), "List");
             int count = 0;
             Node field = default;
             var window = SignalWindow.Mount(host, () =>
             {
                 Node inner = field = Div().W(100).H(40).Focusable();
-                for (int i = 0; i < 10; i++) inner = Div().Child(inner);
+                for (int i = 0; i < 10; i++)
+                {
+                    inner = Div().Child(inner);
+                }
+
                 return Div().SizeFull().KeyContext("List").OnAction<Next>(_ => count++).Child(inner);
             });
             window.Keymap = keymap;
@@ -289,17 +347,23 @@ static class ServicesBench
             window.Dispose();
         }
         {
-            // The same, with context expressions: names, values and what holds what, five contexts on the path.
             var keymap = new Keymap();
             for (int i = 0; i < 100; i++)
+            {
                 keymap.Bind($"ctrl-shift-{(char)('a' + i % 26)}", new Unused(), i % 2 == 0 ? "Other && mode == insert" : "Workspace > Pane");
+            }
+
             keymap.Bind("down", new Next(), "Workspace > List && (mode == normal || mode == visual) && !Editor");
             int count = 0;
             Node field = default;
             var window = SignalWindow.Mount(host, () =>
             {
                 Node inner = field = Div().W(100).H(40).Focusable();
-                for (int i = 0; i < 10; i++) inner = i % 3 == 0 ? Div().KeyContext("Pane").Child(inner) : Div().Child(inner);
+                for (int i = 0; i < 10; i++)
+                {
+                    inner = i % 3 == 0 ? Div().KeyContext("Pane").Child(inner) : Div().Child(inner);
+                }
+
                 return Div().SizeFull().KeyContext("Workspace").Child(
                     Div().KeyContext("List").KeyContext("mode", "normal").OnAction<Next>(_ => count++).Child(inner));
             });
@@ -311,7 +375,6 @@ static class ServicesBench
             window.Dispose();
         }
 
-        // ---- drag and drop
         {
             Node source = default;
             var window = SignalWindow.Mount(host, () =>
@@ -319,7 +382,10 @@ static class ServicesBench
                 var root = Div().SizeFull().Flex().FlexWrap().Gap(8).P(8);
                 root.Child(source = Div().W(80).H(40).Bg(grey).Draggable(() => "card", c => Div().W(80).H(40).Bg(blue).Rounded(6).Child(Text(c))));
                 for (int t = 0; t < 30; t++)
+                {
                     root.Child(Div().W(100).H(100).Bg(grey).OnDrop<string>((_, _) => { }).DragOver(s => s.Bg(blue)));
+                }
+
                 return root;
             });
             window.Draw();
@@ -336,7 +402,6 @@ static class ServicesBench
             window.Dispose();
         }
 
-        // ---- themes
         foreach (var (withText, labelled) in (ReadOnlySpan<(bool, bool)>)[(false, false), (true, false), (true, true)])
         {
             var window = SignalWindow.Mount(host, () =>
@@ -345,8 +410,16 @@ static class ServicesBench
                 for (int r = 0; r < 1000; r++)
                 {
                     var row = Div().H(1).Bg(t => t.Surface);
-                    if (withText) row.TextColor(t => t.Text);
-                    if (labelled) row.H(16).Child(Text("Row"));
+                    if (withText)
+                    {
+                        row.TextColor(t => t.Text);
+                    }
+
+                    if (labelled)
+                    {
+                        row.H(16).Child(Text("Row"));
+                    }
+
                     root.Child(row);
                 }
                 return root;
@@ -364,7 +437,6 @@ static class ServicesBench
         }
         d.UseRealTime();
 
-        // The services page on the GPU: hovered, cards dragged between columns, the theme switched by its shortcut.
         using (var gpuHost = new HeadlessHost(gpu, text, new Size(1280, 800), 2f))
         using (var page = new SignalsServicesApp(gpuHost))
         {
@@ -376,17 +448,23 @@ static class ServicesBench
             {
                 long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                 page.Poke(tick++);
-                if (page.Draw()) frameTimes.Add(System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
+                if (page.Draw())
+                {
+                    frameTimes.Add(System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
+                }
             }
             frameTimes.Sort();
             rows.Add(("GPU frame: the services page, hovered, dragged and re-themed", frameTimes[frameTimes.Count / 2] * 1000, 0,
                 $"p95 {frameTimes[frameTimes.Count * 95 / 100]:0.00} ms, max {frameTimes[^1]:0.00} ms, over the {frameTimes.Count:N0} of {tick:N0} ticks that drew"));
-            if (page.Window.IsDragging) page.Window.CancelDrag();
+            if (page.Window.IsDragging)
+            {
+                page.Window.CancelDrag();
+            }
+
             Directory.CreateDirectory(o.OutDir);
             foreach (var mode in (ReadOnlySpan<ThemeMode>)[ThemeMode.Light, ThemeMode.Dark])
             {
                 Themes.Mode = mode;
-                // A card picked up from the first column and held over the second.
                 var from = page.ColumnNode(0).WindowPosition;
                 var to = page.ColumnNode(1).WindowPosition;
                 page.Dispatch(new MouseDownEvent(new Point(from.X + 40, from.Y + 52), MouseButton.Left));
@@ -407,7 +485,11 @@ static class ServicesBench
         md.AppendLine();
         md.AppendLine("| operation | median µs | allocated per op | note |");
         md.AppendLine("|---|---:|---:|---|");
-        foreach (var r in rows) md.AppendLine($"| {r.Name} | {r.Us:0.000} | {r.Bytes} B | {r.Note} |");
+        foreach (var r in rows)
+        {
+            md.AppendLine($"| {r.Name} | {r.Us:0.000} | {r.Bytes} B | {r.Note} |");
+        }
+
         Console.WriteLine();
         Console.Write(md);
         Directory.CreateDirectory(o.OutDir);
@@ -416,11 +498,14 @@ static class ServicesBench
 
         void Add(string name, (double Us, long Bytes) t, string note = "") => rows.Add((name, t.Us, t.Bytes, note));
 
-        // A point inside each of the root's children, wherever layout put them (wrapped lines stretch to the height).
         static Point[] Spots(SignalWindow w)
         {
             var spots = new List<Point>();
-            foreach (var c in w.Root.ChildNodes) spots.Add(c.WindowPosition + new Point(10, 10));
+            foreach (var c in w.Root.ChildNodes)
+            {
+                spots.Add(c.WindowPosition + new Point(10, 10));
+            }
+
             return [.. spots];
         }
     }

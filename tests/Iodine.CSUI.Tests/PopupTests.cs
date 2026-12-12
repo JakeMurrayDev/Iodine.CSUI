@@ -1,4 +1,5 @@
 using Iodine.CSUI.Testing;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Tests;
@@ -29,25 +30,24 @@ public class PopupTests
             hint.Portal(() => positioner = hint.Positioner(Div()).Child(hint.Surface(Div().W(100).H(20), Role.Unknown))),
             far = Div().W(40).H(40).Label("Far")));
         w.Hover(trigger).Advance(Ms(250));
-        Assert.False(hint.Open);
+        hint.Open.Should().BeFalse();
         w.Advance(Ms(100));
-        Assert.True(hint.Open);
-        Assert.Equal(ChangeReason.TriggerHover, hint.Reason);
-        Assert.Equal(trigger, hint.ActiveTrigger);
-        Assert.True((trigger.States & NodeStates.Open) != 0);
-        Assert.Equal(Side.Top, hint.Placement.Side);
-        Assert.Equal(trigger.WindowPosition.Y - 20, positioner.WindowPosition.Y);   // just above it
+        hint.Open.Should().BeTrue();
+        hint.Reason.Should().Be(ChangeReason.TriggerHover);
+        hint.ActiveTrigger.Should().Be(trigger);
+        ((trigger.States & NodeStates.Open) != 0).Should().BeTrue();
+        hint.Placement.Side.Should().Be(Side.Top);
+        positioner.WindowPosition.Y.Should().Be(trigger.WindowPosition.Y - 20);
         w.Hover(far);
-        Assert.False(hint.Open);
+        hint.Open.Should().BeFalse();
         w.Advance(Ms(50));
-        Assert.False(hint.Mounted);
-        // Keyboard focus on the trigger opens it at once, skipping its transition; Escape closes it the same way.
+        hint.Mounted.Should().BeFalse();
         w.Tab();
-        Assert.True(hint.Open);
-        Assert.Equal(PopupInstant.Focus, hint.Instant);
+        hint.Open.Should().BeTrue();
+        hint.Instant.Should().Be(PopupInstant.Focus);
         w.Key(Key.Escape);
-        Assert.False(hint.Open);
-        Assert.Equal(PopupInstant.Dismiss, hint.Instant);
+        hint.Open.Should().BeFalse();
+        hint.Instant.Should().Be(PopupInstant.Dismiss);
     });
 
     sealed class PanelApp
@@ -87,35 +87,32 @@ public class PopupTests
         };
         using var w = PanelWindow(panel, out var a);
         w.Click(a.Trigger);
-        Assert.True(panel.Open);
-        Assert.Equal(Side.Bottom, panel.Placement.Side);
-        Assert.Equal("First", FocusedName(w));                     // its first Tab stop
-        Assert.Equal("Options", w.Tree.Get(Role.Dialog).Name);       // named by its title
-        Assert.Equal(1, panel.CloseParts);
+        panel.Open.Should().BeTrue();
+        panel.Placement.Side.Should().Be(Side.Bottom);
+        FocusedName(w).Should().Be("First");
+        w.Tree.Get(Role.Dialog).Name.Should().Be("Options");
+        panel.CloseParts.Should().Be(1);
         w.Key(Key.Escape);
-        Assert.False(panel.Open);
-        Assert.Equal(PopupInstant.Dismiss, panel.Instant);
-        Assert.Equal("Options", FocusedName(w));                    // back on its trigger
-        // A click outside closes it, as the button comes up; so does its close part.
+        panel.Open.Should().BeFalse();
+        panel.Instant.Should().Be(PopupInstant.Dismiss);
+        FocusedName(w).Should().Be("Options");
         w.Click(a.Trigger).Press(a.Elsewhere);
-        Assert.True(panel.Open);
+        panel.Open.Should().BeTrue();
         w.Release();
-        Assert.False(panel.Open);
+        panel.Open.Should().BeFalse();
         w.Click(a.Trigger).Advance(Ms(20)).Click(w.Get(Role.Button, "Done"));
-        Assert.False(panel.Open);
-        Assert.Equal(
-            [(true, ChangeReason.TriggerPress), (false, ChangeReason.EscapeKey), (true, ChangeReason.TriggerPress),
-             (false, ChangeReason.OutsidePress), (true, ChangeReason.TriggerPress), (false, ChangeReason.ClosePress)],
-            heard);
+        panel.Open.Should().BeFalse();
+        heard.Should().Equal([(true, ChangeReason.TriggerPress), (false, ChangeReason.EscapeKey), (true, ChangeReason.TriggerPress),
+             (false, ChangeReason.OutsidePress), (true, ChangeReason.TriggerPress), (false, ChangeReason.ClosePress)]);
     });
 
     [Fact]
     public void A_change_it_cancels_never_happens() => TestWindow.Run(() =>
     {
-        var panel = new Popup(Signal(false)) { TakesFocus = true, OnChange = (open, ref d) => { if (!open) d.Cancel(); } };
+        var panel = new Popup(Signal(false)) { TakesFocus = true, OnChange = (open, ref d) => { if (!open) { d.Cancel(); } } };
         using var w = PanelWindow(panel, out var a);
         w.Click(a.Trigger).Key(Key.Escape).Click(a.Elsewhere);
-        Assert.True(panel.Open);
+        panel.Open.Should().BeTrue();
     });
 
     [Fact]
@@ -145,19 +142,19 @@ public class PopupTests
                         first = Div().H(20).Label("Name").OnClick(_ => { }),
                         Div().H(20).Label("Save").OnClick(_ => { })), Role.Dialog)))))));
         w.Click(trigger);
-        Assert.True(dialog.Open);
-        Assert.Equal("Name", FocusedName(w));
+        dialog.Open.Should().BeTrue();
+        FocusedName(w).Should().Be("Name");
         w.Tab().Tab();
-        Assert.Equal("Name", FocusedName(w));                      // Tab goes round inside it
-        Assert.Single(w.Tree.QueryAll(Role.Dialog));
-        Assert.Null(w.Tree.Query(Role.Button, "Behind"));          // the rest of the window is hidden from assistive technology
+        FocusedName(w).Should().Be("Name");
+        w.Tree.QueryAll(Role.Dialog).Should().ContainSingle();
+        w.Tree.Query(Role.Button, "Behind").Should().BeNull();
         w.Click(first);
-        Assert.True(dialog.Open);                                   // a press inside it
-        w.Click(behind);                                            // lands on its backdrop, not the button behind
-        Assert.Equal(0, behindClicks);
-        Assert.False(dialog.Open);
-        Assert.Equal(PopupInstant.None, dialog.Instant);            // its transitions always play
-        Assert.Equal("Edit", FocusedName(w));
+        dialog.Open.Should().BeTrue();
+        w.Click(behind);
+        behindClicks.Should().Be(0);
+        dialog.Open.Should().BeFalse();
+        dialog.Instant.Should().Be(PopupInstant.None);
+        FocusedName(w).Should().Be("Edit");
     });
 
     [Fact]
@@ -171,23 +168,23 @@ public class PopupTests
         a.Focus();
         w.Draw();
         w.Window.Dispatch(new KeyDownEvent(Key.Space));
-        Assert.Equal(0, plain);
+        plain.Should().Be(0);
         w.Window.Dispatch(new KeyUpEvent(Key.Space));
-        Assert.Equal(1, plain);                                     // a button presses as Space comes up
+        plain.Should().Be(1);
         b.Focus();
         w.Draw();
         w.Window.Dispatch(new KeyDownEvent(Key.Space));
-        Assert.Equal(1, early);                                     // this one as it goes down
+        early.Should().Be(1);
         w.Window.Dispatch(new KeyDownEvent(Key.Space, IsRepeat: true));
         w.Window.Dispatch(new KeyUpEvent(Key.Space));
-        Assert.Equal(1, early);                                     // once, and its release does nothing
+        early.Should().Be(1);
         w.Key(Key.Enter);
-        Assert.Equal(2, early);
+        early.Should().Be(2);
         b.PressOnKeyDown(false);
         w.Window.Dispatch(new KeyDownEvent(Key.Space));
-        Assert.Equal(2, early);
+        early.Should().Be(2);
         w.Window.Dispatch(new KeyUpEvent(Key.Space));
-        Assert.Equal(3, early);
+        early.Should().Be(3);
     });
 
     [Fact]
@@ -202,13 +199,13 @@ public class PopupTests
                 first = group.Item(Div().W(30).H(20).Label("One").OnClick(_ => { })),
                 second = group.Item(Div().W(30).H(20).Label("Two").OnClick(_ => { }))));
         }));
-        Assert.Equal(TextDirection.RightToLeft, group!.Direction);
+        group!.Direction.Should().Be(TextDirection.RightToLeft);
         first.Focus();
         w.Draw().Key(Key.Left);
-        Assert.Equal("Two", FocusedName(w));                       // Left moves forward when the layout reads right to left
+        FocusedName(w).Should().Be("Two");
         w.Key(Key.Right);
-        Assert.Equal("One", FocusedName(w));
+        FocusedName(w).Should().Be("One");
         w.Tab();
-        Assert.NotEqual("Two", FocusedName(w));                    // one Tab stop: Tab leaves the group
+        FocusedName(w).Should().NotBe("Two");
     });
 }

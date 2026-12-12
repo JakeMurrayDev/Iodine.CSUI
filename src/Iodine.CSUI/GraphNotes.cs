@@ -20,8 +20,11 @@ internal sealed class GraphNotes
 {
     /// <summary>Whether any thread's graph records: a quick test before asking this thread's.</summary>
     internal static bool Recording;
-    static int s_environment;   // 0 not read; 1 off; 2 on from the start
-    static int s_open;          // DevTools windows open, on any thread
+    /// <summary><c>IODINE_DEVTOOLS</c> as read: 0 not read yet, 1 off, 2 on from the start.</summary>
+    static int s_environment;
+
+    /// <summary>The DevTools windows open, on any thread.</summary>
+    static int s_open;
 
     /// <summary>Whether graphs record from when they are made: <c>IODINE_DEVTOOLS=1</c>.</summary>
     internal static bool RecordingFromStart()
@@ -29,7 +32,10 @@ internal sealed class GraphNotes
         if (s_environment == 0)
         {
             s_environment = Environment.GetEnvironmentVariable("IODINE_DEVTOOLS") == "1" ? 2 : 1;
-            if (s_environment == 2) Recording = true;
+            if (s_environment == 2)
+            {
+                Recording = true;
+            }
         }
         return s_environment == 2;
     }
@@ -45,11 +51,16 @@ internal sealed class GraphNotes
 
     internal static void Closed(Graph g)
     {
-        if (--g.DevToolsOpen == 0 && s_environment != 2) g.Records = false;
-        if (Interlocked.Decrement(ref s_open) == 0 && s_environment != 2) Recording = false;
-    }
+        if (--g.DevToolsOpen == 0 && s_environment != 2)
+        {
+            g.Records = false;
+        }
 
-    // ---------------------------------------------------------------- computations, by graph node
+        if (Interlocked.Decrement(ref s_open) == 0 && s_environment != 2)
+        {
+            Recording = false;
+        }
+    }
 
     internal struct Note
     {
@@ -64,9 +75,17 @@ internal sealed class GraphNotes
 
     internal void Ran(int id, int gen)
     {
-        if (id >= _runs.Length) Array.Resize(ref _runs, Math.Max(256, Math.Max(id + 1, _runs.Length * 2)));
+        if (id >= _runs.Length)
+        {
+            Array.Resize(ref _runs, Math.Max(256, Math.Max(id + 1, _runs.Length * 2)));
+        }
+
         ref var r = ref _runs[id];
-        if (r.Gen != gen) r = (gen, 0);
+        if (r.Gen != gen)
+        {
+            r = (gen, 0);
+        }
+
         r.Runs++;
     }
 
@@ -75,7 +94,11 @@ internal sealed class GraphNotes
     internal void Made(int id, int gen, string file, int line)
     {
         ref var n = ref CollectionsMarshal.GetValueRefOrAddDefault(_notes, id, out _);
-        if (n.Gen != gen) n = new Note { Gen = gen };
+        if (n.Gen != gen)
+        {
+            n = new Note { Gen = gen };
+        }
+
         n.File = file.Length > 0 ? file : null;
         n.Line = line;
     }
@@ -83,7 +106,11 @@ internal sealed class GraphNotes
     internal void Name(int id, int gen, string name)
     {
         ref var n = ref CollectionsMarshal.GetValueRefOrAddDefault(_notes, id, out _);
-        if (n.Gen != gen) n = new Note { Gen = gen };
+        if (n.Gen != gen)
+        {
+            n = new Note { Gen = gen };
+        }
+
         n.Name = name;
     }
 
@@ -92,14 +119,28 @@ internal sealed class GraphNotes
     /// <summary>Notes of nodes since freed, dropped when a tool asks (a node's slot and generation tell).</summary>
     internal void Prune(Graph g)
     {
-        if (_notes.Count == 0) return;
+        if (_notes.Count == 0)
+        {
+            return;
+        }
+
         List<int>? dead = null;
         foreach (var (id, note) in _notes)
-            if (!g.IsLive(id, note.Gen)) (dead ??= new()).Add(id);
-        if (dead != null) foreach (int id in dead) _notes.Remove(id);
-    }
+        {
+            if (!g.IsLive(id, note.Gen))
+            {
+                (dead ??= new()).Add(id);
+            }
+        }
 
-    // ---------------------------------------------------------------- signals, by object
+        if (dead != null)
+        {
+            foreach (int id in dead)
+            {
+                _notes.Remove(id);
+            }
+        }
+    }
 
     internal sealed class SignalNote
     {
@@ -121,17 +162,18 @@ internal sealed class GraphNotes
 
     internal static SignalNote? SignalNoteOf(object signal) => s_signals.TryGetValue(signal, out var n) ? n : null;
 
-    // ---------------------------------------------------------------- formatting
-
     /// <summary>A value as a tool shows it: through its own <c>ToString</c>, called without boxing, cut to 60 characters.</summary>
     internal static string Format<T>(T value)
     {
         string text;
         if (!typeof(T).IsValueType)
         {
-            // A reference already: read as an object, nothing boxed.
             object? o = Unsafe.As<T, object?>(ref value);
-            if (o is null) return "null";
+            if (o is null)
+            {
+                return "null";
+            }
+
             text = o switch
             {
                 string s => "\"" + s + "\"",
@@ -141,11 +183,21 @@ internal sealed class GraphNotes
         }
         else
         {
-            // As C# writes them.
-            if (typeof(T) == typeof(bool)) return Unsafe.As<T, bool>(ref value) ? "true" : "false";
-            if (typeof(T) == typeof(bool?)) return Unsafe.As<T, bool?>(ref value) is { } b ? b ? "true" : "false" : "null";
-            text = value!.ToString() ?? "";   // a constrained call: no box
-            if (text.Length == 0 && Nullable.GetUnderlyingType(typeof(T)) != null) return "null";
+            if (typeof(T) == typeof(bool))
+            {
+                return Unsafe.As<T, bool>(ref value) ? "true" : "false";
+            }
+
+            if (typeof(T) == typeof(bool?))
+            {
+                return Unsafe.As<T, bool?>(ref value) is { } b ? b ? "true" : "false" : "null";
+            }
+
+            text = value!.ToString() ?? "";
+            if (text.Length == 0 && Nullable.GetUnderlyingType(typeof(T)) != null)
+            {
+                return "null";
+            }
         }
         text = text.ReplaceLineEndings("⏎");
         return text.Length > 60 ? text[..59] + "…" : text;
@@ -161,17 +213,58 @@ internal sealed class GraphNotes
 
     static string Of(Type t)
     {
-        if (t == typeof(int)) return "int";
-        if (t == typeof(bool)) return "bool";
-        if (t == typeof(string)) return "string";
-        if (t == typeof(float)) return "float";
-        if (t == typeof(double)) return "double";
-        if (t == typeof(long)) return "long";
-        string name = t.Name;
+        if (t == typeof(int))
+        {
+            return "int";
+        }
+
+        if (t == typeof(bool))
+        {
+            return "bool";
+        }
+
+        if (t == typeof(string))
+        {
+            return "string";
+        }
+
+        if (t == typeof(float))
+        {
+            return "float";
+        }
+
+        if (t == typeof(double))
+        {
+            return "double";
+        }
+
+        if (t == typeof(long))
+        {
+            return "long";
+        }
+
+        string name = ShortName(t);
         int tick = name.IndexOf('`');
-        if (tick < 0) return name;
+        if (tick < 0)
+        {
+            return name;
+        }
+
         var args = t.GenericTypeArguments;
         return args.Length == 0 ? name[..tick] : $"{name[..tick]}<{string.Join(", ", args.Select(Of))}>";
+    }
+
+    static string ShortName(Type t)
+    {
+        string full = t.ToString();
+        int bracket = full.IndexOf('[');
+        if (bracket >= 0)
+        {
+            full = full[..bracket];
+        }
+
+        int dot = full.LastIndexOfAny(['.', '+']);
+        return dot < 0 ? full : full[(dot + 1)..];
     }
 
     /// <summary>"File.cs:42" from a full path and a line, or null.</summary>
@@ -192,7 +285,10 @@ internal static class GraphQuery
         for (int id = 1, end = g.NodeLimit; id < end; id++)
         {
             ref var n = ref g.Nodes[id];
-            if (n.Kind == NodeKind.Effect && n.Slot == ui && n.Aux == uiGen && n.Ops is { BindsNode: true }) into.Add(new(id, n.Gen));
+            if (n.Kind == NodeKind.Effect && n.Slot == ui && n.Aux == uiGen && n.Ops is { BindsNode: true })
+            {
+                into.Add(new(id, n.Gen));
+            }
         }
     }
 
@@ -232,7 +328,11 @@ internal static class GraphQuery
     internal static string? Name(Graph g, int id)
     {
         ref var n = ref g.Nodes[id];
-        if (n.Kind == NodeKind.Source) return n.Fn is { } s ? GraphNotes.SignalNoteOf(s)?.Name : null;
+        if (n.Kind == NodeKind.Source)
+        {
+            return n.Fn is { } s ? GraphNotes.SignalNoteOf(s)?.Name : null;
+        }
+
         return g.Notes is { } notes && notes.TryGet(id, n.Gen, out var note) ? note.Name : null;
     }
 
@@ -241,7 +341,10 @@ internal static class GraphQuery
     {
         ref var n = ref g.Nodes[id];
         if (n.Kind == NodeKind.Source)
+        {
             return n.Fn is { } s && GraphNotes.SignalNoteOf(s) is { } sn ? GraphNotes.Site(sn.File, sn.Line) : null;
+        }
+
         return g.Notes is { } notes && notes.TryGet(id, n.Gen, out var note) ? GraphNotes.Site(note.File, note.Line) : null;
     }
 

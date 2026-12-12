@@ -1,16 +1,26 @@
-using Iodine.CSUI;
 using System.Globalization;
+
+using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.Headless.CSUI;
 
-/// <summary>Where a <see cref="Progress"/> is: not knowing how far, on its way, or done.</summary>
-public enum ProgressStatus : byte { Indeterminate, Progressing, Complete }
+/// <summary>Specifies where a <see cref="Progress"/> is: not knowing how far, on its way, or done.</summary>
+public enum ProgressStatus : byte
+{
+    /// <summary>Specifies that the task can't say how far it has gone.</summary>
+    Indeterminate,
+
+    /// <summary>Specifies that the task is on its way.</summary>
+    Progressing,
+
+    /// <summary>Specifies that the task is done: its value is at the maximum.</summary>
+    Complete,
+}
 
 /// <summary>
-/// How far a task has gone: a download, an install. Its value is yours, read as a signal; null (or NaN or infinity)
-/// means it can't say how far, and it is indeterminate. Its parts carry <see cref="NodeStates.Indeterminate"/> or
-/// <see cref="NodeStates.Complete"/> (at its maximum), and the indicator's width is the share done.
+/// How far a task has gone: a download, an install. Its value is yours, read as a signal.
 /// <code>
 /// var upload = new Progress(() => sent.Value);
 /// upload.Root(Div().Children(upload.Label(Text("Uploading")),
@@ -18,6 +28,12 @@ public enum ProgressStatus : byte { Indeterminate, Progressing, Complete }
 ///     upload.Value()));
 /// </code>
 /// </summary>
+/// <remarks>
+/// A value of <see langword="null"/> (or NaN or infinity) means it can't say how far, and it is indeterminate. Its
+/// parts carry <see cref="NodeStates.Indeterminate"/> or <see cref="NodeStates.Complete"/> (at its maximum), and the
+/// indicator's width is the share done. The default text comes from a table of percentages made once per culture, so a
+/// value that moves every frame writes no new strings once each percentage has been seen.
+/// </remarks>
 public sealed class Progress
 {
     readonly Func<double?> _value;
@@ -27,41 +43,47 @@ public sealed class Progress
 
     readonly record struct Reading(ProgressStatus Status, double Clamped, double Percent);
 
-    /// <summary>Follow <paramref name="value"/>, read as a signal; null when it can't say how far.</summary>
+    /// <summary>Initializes a new instance of the <see cref="Progress"/> class.</summary>
+    /// <param name="value">A function, read as a signal, that gives the value, or <see langword="null"/> when the task can't say how far it has gone.</param>
     public Progress(Func<double?> value)
     {
         _value = value;
         _reading = Memo(Read);
     }
 
-    /// <summary>The value at nothing done. 0 by default.</summary>
+    /// <summary>Gets or initializes the value at nothing done.</summary>
+    /// <value>The minimum. The default is 0.</value>
     public double Min { get; init; }
 
-    /// <summary>The value when done. 100 by default.</summary>
+    /// <summary>Gets or initializes the value when done.</summary>
+    /// <value>The maximum. The default is 100.</value>
     public double Max { get; init; } = 100;
 
-    /// <summary>
-    /// The text for a value (given clamped to the range). By default, the share done as a whole percentage in
-    /// <see cref="Culture"/>: 30 between 20 and 40 reads "50%".
-    /// </summary>
+    /// <summary>Gets or initializes the function that writes the text for a value, given clamped to the range.</summary>
+    /// <value>The function, or <see langword="null"/> for the share done as a whole percentage in <see cref="Culture"/>: 30 between 20 and 40 reads "50%".</value>
     public Func<double, string>? Format { get; init; }
 
-    /// <summary>The culture the default text is written in; the current culture when null.</summary>
+    /// <summary>Gets or initializes the culture the default text is written in.</summary>
+    /// <value>The culture, or <see langword="null"/> for the current culture.</value>
+    /// <remarks>The invariant culture writes the percentage as English does ("50%"), not as .NET's invariant format
+    /// does ("50 %").</remarks>
     public CultureInfo? Culture { get; init; }
 
-    /// <summary>
-    /// What a screen reader says for it, given the text and the raw value (null when indeterminate). By default the
-    /// text, or "indeterminate progress".
-    /// </summary>
+    /// <summary>Gets or initializes the function that gives what a screen reader says for the bar, from the text and the raw value.</summary>
+    /// <value>The function, given <see langword="null"/> as the raw value while indeterminate, or <see langword="null"/>
+    /// for the text, or "indeterminate progress".</value>
     public Func<string, double?, string>? ValueText { get; init; }
 
-    /// <summary>Where it is. Read as a signal.</summary>
+    /// <summary>Gets where the task is, read as a signal.</summary>
+    /// <value>The progress status.</value>
     public ProgressStatus Status => _reading.Value.Status;
 
-    /// <summary>The share done, 0 to 100; null while indeterminate. Read as a signal.</summary>
+    /// <summary>Gets the share done, read as a signal.</summary>
+    /// <value>The share done, 0 to 100, or <see langword="null"/> while indeterminate.</value>
     public double? Percent => _reading.Value is { Status: not ProgressStatus.Indeterminate } r ? r.Percent : null;
 
-    /// <summary>The value as text; empty while indeterminate. Read as a signal.</summary>
+    /// <summary>Gets the value as text, read as a signal.</summary>
+    /// <value>The value as text, or empty while indeterminate.</value>
     public string Text
     {
         get
@@ -74,7 +96,11 @@ public sealed class Progress
     Reading Read()
     {
         var raw = _value();
-        if (raw is not { } v || !double.IsFinite(v)) return new(ProgressStatus.Indeterminate, Min, 0);
+        if (raw is not { } v || !double.IsFinite(v))
+        {
+            return new(ProgressStatus.Indeterminate, Min, 0);
+        }
+
         double clamped = Math.Max(Min, Math.Min(v, Max));
         return new(clamped == Max ? ProgressStatus.Complete : ProgressStatus.Progressing, clamped, RangeText.Percent(v, Min, Max));
     }
@@ -88,7 +114,9 @@ public sealed class Progress
 
     const NodeStates Mask = NodeStates.Indeterminate | NodeStates.Complete;
 
-    /// <summary>Make <paramref name="node"/> the progress bar a screen reader reads.</summary>
+    /// <summary>Makes a node the progress bar a screen reader reads.</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The node.</returns>
     public Node Root(Node node)
     {
         _root = node;
@@ -101,47 +129,63 @@ public sealed class Progress
                     : _reading.Value.Status == ProgressStatus.Indeterminate ? "indeterminate progress" : text;
             })
             .State(Mask, States);
-        if (_label.IsAlive) node.LabelledBy(_label);
+        if (_label.IsAlive)
+        {
+            node.LabelledBy(_label);
+        }
+
         return node;
     }
 
     double? Raw() => _value();
 
-    /// <summary>Make <paramref name="node"/> the track the indicator fills: it has the bar's states.</summary>
+    /// <summary>Makes a node the track the indicator fills: it has the bar's states.</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The node.</returns>
     public Node Track(Node node) => node.State(Mask, States);
 
-    /// <summary>
-    /// Make <paramref name="node"/> the part that fills: as wide as the share done, with the bar's states. While
-    /// indeterminate its width is left to its styles (<c>.When(NodeStates.Indeterminate, …)</c>).
-    /// </summary>
+    /// <summary>Makes a node the part that fills: as wide as the share done, with the bar's states.</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>While indeterminate its width is left to its styles (<c>.When(NodeStates.Indeterminate, …)</c>).</remarks>
     public Node Indicator(Node node) =>
         node.State(Mask, States).Bind(() => Percent, static (n, p) =>
             n.StyleRef.Width = p is { } share ? Length.Percent((float)(share / 100)) : Length.Auto);
 
-    /// <summary>The value as text, with the bar's states; <paramref name="render"/> writes it from the text and the raw value. Screen readers skip it: the bar says it.</summary>
+    /// <summary>Makes a text node showing the value, with the bar's states.</summary>
+    /// <param name="render">The function that writes the text from the text and the raw value, or <see langword="null"/> for the text as it is. It is given "indeterminate" as the text while indeterminate.</param>
+    /// <returns>The text node.</returns>
+    /// <remarks>Screen readers skip it: the bar says the value.</remarks>
     public Node Value(Func<string, double?, string>? render = null) =>
         UI.Text(render is null ? () => Text : () => render(_reading.Value.Status == ProgressStatus.Indeterminate ? "indeterminate" : Text, Raw()))
             .AccessibilityHidden().State(Mask, States);
 
-    /// <summary>Make <paramref name="node"/> the bar's label: its text names the bar.</summary>
+    /// <summary>Makes a node the bar's label: its text names the bar.</summary>
+    /// <param name="node">The label.</param>
+    /// <returns>The node.</returns>
     public Node Label(Node node)
     {
         _label = node;
         node.State(Mask, States);
-        if (_root.IsAlive) _root.LabelledBy(node);
+        if (_root.IsAlive)
+        {
+            _root.LabelledBy(node);
+        }
+
         return node;
     }
 }
 
 /// <summary>
 /// A measurement within a known range: battery charge, disk use, a password's strength. Unlike <see cref="Progress"/>
-/// it always has a value (NaN reads as the minimum), and a screen reader hears a meter.
+/// it always has a value, and a screen reader hears a meter.
 /// <code>
 /// var battery = new Meter(() => charge.Value) { Max = 1 };
 /// battery.Root(Div().FlexRow().Children(battery.Label(Text("Battery")),
 ///     battery.Track(Div().W(80).H(6).Child(battery.Indicator(Div().HFull()))), battery.Value()));
 /// </code>
 /// </summary>
+/// <remarks>A value of NaN reads as the minimum.</remarks>
 public sealed class Meter
 {
     readonly Func<double> _value;
@@ -149,7 +193,8 @@ public sealed class Meter
     readonly RangeText _text = new();
     Node _root, _label;
 
-    /// <summary>Follow <paramref name="value"/>, read as a signal.</summary>
+    /// <summary>Initializes a new instance of the <see cref="Meter"/> class.</summary>
+    /// <param name="value">A function, read as a signal, that gives the value.</param>
     public Meter(Func<double> value)
     {
         _value = value;
@@ -160,53 +205,81 @@ public sealed class Meter
         });
     }
 
-    /// <summary>The lowest value. 0 by default.</summary>
+    /// <summary>Gets or initializes the lowest value.</summary>
+    /// <value>The minimum. The default is 0.</value>
     public double Min { get; init; }
 
-    /// <summary>The highest value. 100 by default.</summary>
+    /// <summary>Gets or initializes the highest value.</summary>
+    /// <value>The maximum. The default is 100.</value>
     public double Max { get; init; } = 100;
 
-    /// <summary>The text for a value (given clamped to the range). By default, its place in the range as a whole percentage.</summary>
+    /// <summary>Gets or initializes the function that writes the text for a value, given clamped to the range.</summary>
+    /// <value>The function, or <see langword="null"/> for the value's place in the range as a whole percentage.</value>
     public Func<double, string>? Format { get; init; }
 
-    /// <summary>The culture the default text is written in; the current culture when null.</summary>
+    /// <summary>Gets or initializes the culture the default text is written in.</summary>
+    /// <value>The culture, or <see langword="null"/> for the current culture.</value>
+    /// <remarks>The invariant culture writes the percentage as English does ("50%"), not as .NET's invariant format
+    /// does ("50 %").</remarks>
     public CultureInfo? Culture { get; init; }
 
-    /// <summary>What a screen reader says for it, given the text and the raw value. By default the text.</summary>
+    /// <summary>Gets or initializes the function that gives what a screen reader says for the meter, from the text and the raw value.</summary>
+    /// <value>The function, or <see langword="null"/> for the text.</value>
     public Func<string, double, string>? ValueText { get; init; }
 
-    /// <summary>Its place in the range, 0 to 100. Read as a signal.</summary>
+    /// <summary>Gets the value's place in the range, read as a signal.</summary>
+    /// <value>The place in the range, 0 to 100.</value>
     public double Percent => RangeText.Percent(_value(), Min, Max);
 
-    /// <summary>The value as text. Read as a signal.</summary>
+    /// <summary>Gets the value as text, read as a signal.</summary>
+    /// <value>The value as text.</value>
     public string Text => _text.Of(_clamped.Value, Percent, Format, Culture);
 
-    /// <summary>Make <paramref name="node"/> the meter a screen reader reads.</summary>
+    /// <summary>Makes a node the meter a screen reader reads.</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The node.</returns>
     public Node Root(Node node)
     {
         _root = node;
         node.Role(Role.Meter).Range(() => _clamped.Value, Min, Max)
             .AccessValue(() => ValueText is { } f ? f(Text, _value()) : Text);
-        if (_label.IsAlive) node.LabelledBy(_label);
+        if (_label.IsAlive)
+        {
+            node.LabelledBy(_label);
+        }
+
         return node;
     }
 
-    /// <summary>Make <paramref name="node"/> the track the indicator fills.</summary>
+    /// <summary>Makes a node the track the indicator fills.</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The node.</returns>
     public Node Track(Node node) => node;
 
-    /// <summary>Make <paramref name="node"/> the part that fills: as wide as the value's place in the range.</summary>
+    /// <summary>Makes a node the part that fills: as wide as the value's place in the range.</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The node.</returns>
     public Node Indicator(Node node) =>
         node.Bind(() => Percent, static (n, p) => n.StyleRef.Width = Length.Percent((float)(p / 100)));
 
-    /// <summary>The value as text; <paramref name="render"/> writes it from the text and the raw value. Screen readers skip it: the meter says it.</summary>
+    /// <summary>Makes a text node showing the value.</summary>
+    /// <param name="render">The function that writes the text from the text and the raw value, or <see langword="null"/> for the text as it is.</param>
+    /// <returns>The text node.</returns>
+    /// <remarks>Screen readers skip it: the meter says the value.</remarks>
     public Node Value(Func<string, double, string>? render = null) =>
         UI.Text(render is null ? () => Text : () => render(Text, _value())).AccessibilityHidden();
 
-    /// <summary>Make <paramref name="node"/> the meter's label: its text names the meter.</summary>
+    /// <summary>Makes a node the meter's label: its text names the meter.</summary>
+    /// <param name="node">The label.</param>
+    /// <returns>The node.</returns>
     public Node Label(Node node)
     {
         _label = node;
-        if (_root.IsAlive) _root.LabelledBy(node);
+        if (_root.IsAlive)
+        {
+            _root.LabelledBy(node);
+        }
+
         return node;
     }
 }
@@ -214,13 +287,14 @@ public sealed class Meter
 /// <summary>A line between groups of content. It takes no focus; a screen reader hears a separator and its orientation.</summary>
 public static class Separator
 {
-    /// <summary>Make <paramref name="node"/> a separator laid out across (the default) or down.</summary>
+    /// <summary>Makes a node a separator.</summary>
+    /// <param name="node">The node.</param>
+    /// <param name="orientation">Whether the separator is laid out across (horizontal) or down (vertical).</param>
+    /// <returns>The node.</returns>
     public static Node Root(Node node, Orientation orientation = Orientation.Horizontal) =>
         node.Role(Role.Separator).AccessOrientation(orientation);
 }
 
-// The text of a value in a range. The default, a whole percentage, comes from a table made once per culture, so a
-// value that moves every frame writes no new strings once each percentage has been seen.
 sealed class RangeText
 {
     string?[]? _percents;
@@ -235,11 +309,18 @@ sealed class RangeText
 
     internal string Of(double clamped, double percent, Func<double, string>? format, CultureInfo? culture)
     {
-        if (format is not null) return format(clamped);
+        if (format is not null)
+        {
+            return format(clamped);
+        }
+
         culture ??= CultureInfo.CurrentCulture;
-        if (!ReferenceEquals(culture, _culture)) (_percents, _culture) = (new string?[101], culture);
+        if (!ReferenceEquals(culture, _culture))
+        {
+            (_percents, _culture) = (new string?[101], culture);
+        }
+
         int whole = (int)Math.Round(percent, MidpointRounding.AwayFromZero);
-        // The invariant culture writes "50 %"; with no language to follow, it reads as English does.
         return _percents![whole] ??= culture.Name.Length == 0
             ? whole.ToString(CultureInfo.InvariantCulture) + "%"
             : (whole / 100.0).ToString("P0", culture);

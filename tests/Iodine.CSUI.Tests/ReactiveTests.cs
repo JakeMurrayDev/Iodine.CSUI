@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.Reactive;
 
 namespace Iodine.CSUI.Tests;
@@ -17,7 +18,7 @@ public class ReactiveTests
             count.Value = 2;
             count.Value = 2;
             count.Value = 3;
-            Assert.Equal([1, 2, 3], seen);
+            seen.Should().Equal([1, 2, 3]);
             owner.Dispose();
             return 0;
         });
@@ -34,7 +35,7 @@ public class ReactiveTests
             var seen = new List<(int, int)>();
             Effect(() => seen.Add((b.Value, c.Value)));
             a.Value = 5;
-            Assert.Equal([(2, 2), (10, 6)], seen);
+            seen.Should().Equal([(2, 2), (10, 6)]);
             owner.Dispose();
             return 0;
         });
@@ -51,10 +52,10 @@ public class ReactiveTests
             Effect(() => { _ = parity.Value; effectRuns++; });
             n.Value = 3;
             n.Value = 5;
-            Assert.Equal(3, parityRuns);
-            Assert.Equal(1, effectRuns);
+            parityRuns.Should().Be(3);
+            effectRuns.Should().Be(1);
             n.Value = 6;
-            Assert.Equal(2, effectRuns);
+            effectRuns.Should().Be(2);
             owner.Dispose();
             return 0;
         });
@@ -68,14 +69,14 @@ public class ReactiveTests
             var n = Signal(2);
             int runs = 0;
             var sq = Memo(() => { runs++; return n.Value * n.Value; });
-            Assert.Equal(0, runs);
+            runs.Should().Be(0);
             int effectRuns = 0;
             Effect(() => { _ = sq.Peek(); effectRuns++; });
-            Assert.Equal(1, runs);
+            runs.Should().Be(1);
             n.Value = 3;
-            Assert.Equal(1, effectRuns);    // peeked, not subscribed
-            Assert.Equal(9, sq.Value);      // stale memo recomputes on read
-            Assert.Equal(2, runs);
+            effectRuns.Should().Be(1);
+            sq.Value.Should().Be(9);
+            runs.Should().Be(2);
             owner.Dispose();
             return 0;
         });
@@ -92,13 +93,13 @@ public class ReactiveTests
             int runs = 0;
             Effect(() => { runs++; _ = useX.Value ? x.Value : y.Value; });
             x.Value = 1;
-            Assert.Equal(2, runs);
+            runs.Should().Be(2);
             useX.Value = false;
-            Assert.Equal(3, runs);
-            x.Value = 2;                    // no longer read
-            Assert.Equal(3, runs);
+            runs.Should().Be(3);
+            x.Value = 2;
+            runs.Should().Be(3);
             y.Value = 1;
-            Assert.Equal(4, runs);
+            runs.Should().Be(4);
             owner.Dispose();
             return 0;
         });
@@ -119,16 +120,20 @@ public class ReactiveTests
                 Effect(() => { _ = inner.Value; innerRuns++; });
                 OnCleanup(() => cleanups++);
             });
-            for (int i = 1; i <= 50; i++) outer.Value = i;
-            Assert.Equal(50, cleanups);
+            for (int i = 1; i <= 50; i++)
+            {
+                outer.Value = i;
+            }
+
+            cleanups.Should().Be(50);
             innerRuns = 0;
             inner.Value = 1;
-            Assert.Equal(1, innerRuns);     // only the current inner effect exists
+            innerRuns.Should().Be(1);
             owner.Dispose();
-            Assert.Equal(51, cleanups);
+            cleanups.Should().Be(51);
             return 0;
         });
-        Assert.Equal(baseline, LiveCounts);
+        LiveCounts.Should().Be(baseline);
     }
 
     [Fact]
@@ -144,9 +149,9 @@ public class ReactiveTests
             {
                 a.Value = 1;
                 b.Value = 1;
-                Assert.Equal(1, runs);
+                runs.Should().Be(1);
             }
-            Assert.Equal(2, runs);
+            runs.Should().Be(2);
             owner.Dispose();
             return 0;
         });
@@ -167,9 +172,9 @@ public class ReactiveTests
             }
             Array.Clear(runs);
             selected.Value = 7;
-            Assert.Equal(2, runs.Sum());
-            Assert.Equal(1, runs[3]);
-            Assert.Equal(1, runs[7]);
+            runs.Sum().Should().Be(2);
+            runs[3].Should().Be(1);
+            runs[7].Should().Be(1);
             owner.Dispose();
             return 0;
         });
@@ -189,17 +194,17 @@ public class ReactiveTests
                 int k = i;
                 Effect(() => { held[k] = sel.Contains(k); runs[k]++; });
             }
-            Assert.True(held[3] && held[5] && !held[7]);
+            (held[3] && held[5] && !held[7]).Should().BeTrue();
             Array.Clear(runs);
-            pressed.Value = System.Collections.Immutable.ImmutableArray.Create(5, 7);   // 3 leaves, 7 comes, 5 stays
-            Assert.Equal(2, runs.Sum());
-            Assert.Equal(1, runs[3]);
-            Assert.Equal(1, runs[7]);
-            Assert.True(!held[3] && held[5] && held[7]);
+            pressed.Value = System.Collections.Immutable.ImmutableArray.Create(5, 7);
+            runs.Sum().Should().Be(2);
+            runs[3].Should().Be(1);
+            runs[7].Should().Be(1);
+            (!held[3] && held[5] && held[7]).Should().BeTrue();
             Array.Clear(runs);
             pressed.Value = System.Collections.Immutable.ImmutableArray<int>.Empty;
-            Assert.Equal(2, runs.Sum());
-            Assert.False(held[5] || held[7]);
+            runs.Sum().Should().Be(2);
+            (held[5] || held[7]).Should().BeFalse();
             owner.Dispose();
             return 0;
         });
@@ -214,17 +219,17 @@ public class ReactiveTests
             int aRuns = 0, bRuns = 0;
             var a = Effect(() => { _ = s.Value; aRuns++; });
             a.Dispose();
-            Assert.True(a.IsDisposed);
-            var b = Effect(() => { _ = s.Value; bRuns++; });   // likely reuses a's slot
-            a.Dispose();                                        // stale handle: must not touch b
-            Assert.False(b.IsDisposed);
+            a.IsDisposed.Should().BeTrue();
+            var b = Effect(() => { _ = s.Value; bRuns++; });
+            a.Dispose();
+            b.IsDisposed.Should().BeFalse();
             s.Value = 1;
-            Assert.Equal(1, aRuns);
-            Assert.Equal(2, bRuns);
+            aRuns.Should().Be(1);
+            bRuns.Should().Be(2);
 
             var m = Memo(() => s.Value);
             m.Dispose();
-            Assert.Throws<ObjectDisposedException>(() => m.Value);
+            FluentActions.Invoking(() => m.Value).Should().ThrowExactly<ObjectDisposedException>();
             owner.Dispose();
             return 0;
         });
@@ -238,10 +243,10 @@ public class ReactiveTests
             var s = Signal(1);
             var m = Memo(() => s.Value * 10);
             int runs = 0;
-            Effect(() => { if (!m.IsDisposed) _ = m.Value; runs++; });
+            Effect(() => { if (!m.IsDisposed) { _ = m.Value; } runs++; });
             m.Dispose();
-            s.Value = 2;                    // nothing depends on s any more
-            Assert.Equal(1, runs);
+            s.Value = 2;
+            runs.Should().Be(1);
             owner.Dispose();
             return 0;
         });
@@ -258,15 +263,18 @@ public class ReactiveTests
             Effect(() =>
             {
                 runs++;
-                if (s.Value == 1) throw new InvalidOperationException("boom");
+                if (s.Value == 1)
+                {
+                    throw new InvalidOperationException("boom");
+                }
             });
-            Assert.Throws<InvalidOperationException>(() => s.Value = 1);
+            FluentActions.Invoking(() => s.Value = 1).Should().ThrowExactly<InvalidOperationException>();
             s.Value = 2;
-            Assert.Equal(3, runs);
+            runs.Should().Be(3);
             owner.Dispose();
             return 0;
         });
-        Assert.Equal(baseline, LiveCounts);
+        LiveCounts.Should().Be(baseline);
     }
 
     [Fact]
@@ -276,18 +284,22 @@ public class ReactiveTests
         var signals = Enumerable.Range(0, 100).Select(i => Signal(i)).ToArray();
         var owner = Root(o =>
         {
-            foreach (var s in signals) Effect(() => _ = s.Value);
+            foreach (var s in signals)
+            {
+                Effect(() => _ = s.Value);
+            }
+
             return o;
         });
-        Assert.Equal(baseline.Nodes + 1 + 100 + 100, LiveCounts.Nodes);   // root + effects + observed signals
-        Assert.Equal(baseline.Links + 100, LiveCounts.Links);
+        LiveCounts.Nodes.Should().Be(baseline.Nodes + 1 + 100 + 100);
+        LiveCounts.Links.Should().Be(baseline.Links + 100);
         owner.Dispose();
-        Assert.Equal(baseline, LiveCounts);
+        LiveCounts.Should().Be(baseline);
     }
 
     [Fact]
     public void OnCleanup_outside_an_owner_throws()
     {
-        Assert.Throws<InvalidOperationException>(() => OnCleanup(() => { }));
+        FluentActions.Invoking(() => OnCleanup(() => { })).Should().ThrowExactly<InvalidOperationException>();
     }
 }

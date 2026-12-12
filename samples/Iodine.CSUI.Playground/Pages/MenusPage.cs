@@ -1,5 +1,6 @@
 using Iodine.CSUI;
 using Iodine.Headless.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Playground;
@@ -100,7 +101,10 @@ static class MenusPage
             var menu = new Menu { Bar = bar };
             var popup = Kit.Surface(Div()).W(220);
             foreach (var (label, keys) in items)
+            {
                 popup.Child(label == "-" ? Line(menu) : menu.Item(Row(label, keys), _ => Say(app, $"{title} › {label}")));
+            }
+
             return Div().Children(
                 menu.Trigger(Div().Px(10).H(28).Flex().ItemsCenter().Rounded(5).TextSm().Cursor(CursorStyle.Pointer)
                     .Hover(static s => s.Bg(static t => t.SurfaceRaised))

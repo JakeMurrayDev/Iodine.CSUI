@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Apps.Signals;
@@ -51,7 +52,11 @@ public sealed class SignalsFormApp : IDisposable
 
     bool AddOnEnter(KeyDownEvent k)
     {
-        if (k.Key != Key.Enter) return false;
+        if (k.Key != Key.Enter)
+        {
+            return false;
+        }
+
         Add();
         return true;
     }

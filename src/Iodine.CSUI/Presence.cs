@@ -2,22 +2,31 @@ using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI;
 
-/// <summary>Where a part that opens and closes is in its enter or exit.</summary>
+/// <summary>Specifies where a part that opens and closes is in its enter or exit.</summary>
 public enum TransitionStatus : byte
 {
-    /// <summary>Settled: open and still, or closed.</summary>
+    /// <summary>Specifies a settled part: open and still, or closed.</summary>
     None,
-    /// <summary>The first frame it shows after opening: its <see cref="NodeStates.Starting"/> styles are what it animates from.</summary>
+    /// <summary>
+    /// Specifies the first frame a part shows after opening: its <see cref="NodeStates.Starting"/> styles are what it
+    /// animates from.
+    /// </summary>
     Starting,
-    /// <summary>From closing until it is gone: its <see cref="NodeStates.Ending"/> styles are what it animates to.</summary>
+    /// <summary>
+    /// Specifies a part from closing until it is gone: its <see cref="NodeStates.Ending"/> styles are what it animates
+    /// to.
+    /// </summary>
     Ending,
-    /// <summary>Open and settled, for parts that say so (<see cref="Presence.IdleState"/>).</summary>
+    /// <summary>Specifies a part open and settled, for parts that say so (<see cref="Presence.IdleState"/>).</summary>
     Idle,
 }
 
 /// <summary>
-/// Keeps a part that opens and closes (a popup, a panel) in the tree while it animates out, and gives it the states
-/// its styles animate with. Build the part while <see cref="Mounted"/> is true and hand its node to <see cref="Part"/>:
+/// Represents what keeps a part that opens and closes, such as a popup or a panel, in the tree while it animates out,
+/// and gives it the states its styles animate with.
+/// </summary>
+/// <remarks>
+/// <para>Build the part while <see cref="Mounted"/> is true and hand its node to <see cref="Part"/>:</para>
 /// <code>
 /// var presence = new Presence(() => open.Value);
 /// box.Show(() => presence.Mounted, () => presence.Part(Div().Transition(StyleProps.Opacity, 150)
@@ -28,7 +37,7 @@ public enum TransitionStatus : byte
 /// unmounts it when its transitions have finished, a frame later when it has none. Reopening while it animates out
 /// keeps it and turns the animation back. A part that is open when made shows open, with no enter animation, unless
 /// <see cref="AnimateInitialOpen"/>. Nothing here knows about time: styles say how long things take.</para>
-/// </summary>
+/// </remarks>
 public sealed class Presence
 {
     readonly Func<bool> _open;
@@ -39,7 +48,9 @@ public sealed class Presence
     bool _clearing, _ending, _closing, _opening, _started;
     long _armedAt;
 
-    /// <summary>Follow <paramref name="open"/>, read as a signal: the part opens when it turns true and closes when it turns false.</summary>
+    /// <summary>Initializes a new instance of the <see cref="Presence"/> class.</summary>
+    /// <param name="open">Computes whether the part is open, read as a signal: the part opens when it turns
+    /// <see langword="true"/> and closes when it turns <see langword="false"/>.</param>
     public Presence(Func<bool> open)
     {
         _open = open;
@@ -50,42 +61,65 @@ public sealed class Presence
         Effect(Follow);
     }
 
-    /// <summary>Report <see cref="TransitionStatus.Idle"/> when open and settled, and pass through Starting when reopened as it closes. Off by default.</summary>
+    /// <summary>
+    /// Gets or initializes a value indicating whether the status is <see cref="TransitionStatus.Idle"/> when open and
+    /// settled, and passes through Starting when reopened as it closes.
+    /// </summary>
+    /// <value><see langword="true"/> to report <see cref="TransitionStatus.Idle"/>; otherwise, <see langword="false"/>,
+    /// the default.</value>
     public bool IdleState { get; init; }
 
-    /// <summary>Hold the open styles for one frame after closing, then apply Ending, so the open size can be measured. Off by default.</summary>
+    /// <summary>
+    /// Gets or initializes a value indicating whether the open styles hold for one frame after closing before Ending
+    /// applies, so that the open size can be measured.
+    /// </summary>
+    /// <value><see langword="true"/> to defer Ending a frame; otherwise, <see langword="false"/>, the default.</value>
     public bool DeferEnding { get; init; }
 
-    /// <summary>Play the enter animation for a part that is open when made. Off by default.</summary>
+    /// <summary>
+    /// Gets or initializes a value indicating whether a part that is open when made plays its enter animation.
+    /// </summary>
+    /// <value><see langword="true"/> to animate it in; otherwise, <see langword="false"/>, the default.</value>
     public bool AnimateInitialOpen { get; init; }
 
-    /// <summary>Called once an open or a close has finished animating, with whether it opened.</summary>
+    /// <summary>Gets or initializes the handler called once an open or a close has finished animating.</summary>
+    /// <value>The handler, given whether the part opened, or <see langword="null"/>.</value>
     public Action<bool>? Completed { get; init; }
 
-    /// <summary>Whether the part should be in the tree: from opening until its exit animation has finished. Read as a signal.</summary>
+    /// <summary>
+    /// Gets a value indicating whether the part should be in the tree: from opening until its exit animation has
+    /// finished.
+    /// </summary>
+    /// <value><see langword="true"/> while the part should be mounted; otherwise, <see langword="false"/>. Reading it
+    /// inside a computation subscribes the computation.</value>
     public bool Mounted => _mounted.Value;
 
-    /// <summary>Where the part is in its enter or exit. Read as a signal.</summary>
+    /// <summary>Gets where the part is in its enter or exit.</summary>
+    /// <value>The status. Reading it inside a computation subscribes the computation.</value>
     public TransitionStatus Status => _status.Value;
 
     /// <summary>
-    /// Give <paramref name="node"/> the part's states, <see cref="NodeStates.Starting"/> and <see cref="NodeStates.Ending"/>,
-    /// and wait for its transitions before unmounting it.
+    /// Gives <paramref name="node"/> the part's states, <see cref="NodeStates.Starting"/> and
+    /// <see cref="NodeStates.Ending"/>, and waits for its transitions before unmounting it.
     /// </summary>
+    /// <param name="node">The part's node.</param>
+    /// <returns>The node.</returns>
     public Node Part(Node node)
     {
         _node = node;
         node.State(NodeStates.Starting, () => _status.Value == TransitionStatus.Starting);
         node.State(NodeStates.Ending, () => _status.Value == TransitionStatus.Ending);
-        OnCleanup(() => { if (_node == node) _node = default; });
+        OnCleanup(() => { if (_node == node) { _node = default; } });
         return node;
     }
 
-    // The status machine. Runs when open changes; its writes are not read back, so they don't run it again.
     void Follow()
     {
         bool open = _open();
-        using (UntrackScope()) Change(open);
+        using (UntrackScope())
+        {
+            Change(open);
+        }
     }
 
     void Change(bool open)
@@ -97,7 +131,11 @@ public sealed class Presence
             if (open && !AnimateInitialOpen)
             {
                 _mounted.Set(true);
-                if (IdleState) _status.Set(TransitionStatus.Idle);
+                if (IdleState)
+                {
+                    _status.Set(TransitionStatus.Idle);
+                }
+
                 _opening = true;
                 Arm();
                 return;
@@ -111,8 +149,10 @@ public sealed class Presence
                 _mounted.Set(true);
                 _status.Set(TransitionStatus.Starting);
             }
-            else if (IdleState && status != TransitionStatus.Idle) _status.Set(TransitionStatus.Starting);
-            // Starting (or an Ending a reopen cut short) comes off a frame later: to None, or Idle for parts that say so.
+            else if (IdleState && status != TransitionStatus.Idle)
+            {
+                _status.Set(TransitionStatus.Starting);
+            }
             var now = _status.Peek();
             _clearing = IdleState ? now != TransitionStatus.Idle : now != TransitionStatus.None;
             _opening = true;
@@ -120,11 +160,21 @@ public sealed class Presence
         else
         {
             _clearing = _opening = false;
-            if (!_mounted.Peek()) return;
+            if (!_mounted.Peek())
+            {
+                return;
+            }
+
             if (status != TransitionStatus.Ending)
             {
-                if (DeferEnding) _ending = true;
-                else _status.Set(TransitionStatus.Ending);
+                if (DeferEnding)
+                {
+                    _ending = true;
+                }
+                else
+                {
+                    _status.Set(TransitionStatus.Ending);
+                }
             }
             _closing = true;
         }
@@ -134,14 +184,19 @@ public sealed class Presence
     void Arm()
     {
         _armedAt = FramesRun;
-        if (!_frame.IsRunning) _frame.Resume();
+        if (!_frame.IsRunning)
+        {
+            _frame.Resume();
+        }
     }
 
-    // Once a frame has run since the change, which drew it if it showed: take off Starting (or apply a deferred
-    // Ending), then wait for the node's transitions, checking a frame later so the ones the change started have begun.
     void Tick()
     {
-        if (FramesRun <= _armedAt) return;
+        if (FramesRun <= _armedAt)
+        {
+            return;
+        }
+
         if (_clearing)
         {
             _clearing = false;
@@ -156,7 +211,11 @@ public sealed class Presence
             _armedAt = FramesRun;
             return;
         }
-        if (_node.IsAlive && _node.IsTransitioning()) return;
+        if (_node.IsAlive && _node.IsTransitioning())
+        {
+            return;
+        }
+
         if (_closing)
         {
             _closing = false;

@@ -1,14 +1,11 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.Headless.CSUI;
 
 /// <summary>
-/// A bar of menus, as at the top of an app's window: File, Edit, View. It is one Tab stop; the arrow keys along it move
-/// between its triggers, and the arrow toward its menus opens one (Up opens it on its last item). While one of its
-/// menus is open the pointer moving onto another trigger opens that menu instead, at once, and so does the keyboard:
-/// the arrows along the bar its items don't use go on to the next menu. Make each menu with <see cref="Menu.Bar"/> set
-/// to it and give the bar's node to <see cref="Root"/>.
+/// A bar of menus, as at the top of an app's window: File, Edit, View.
 /// <code>
 /// var bar = new Menubar();
 /// var file = new Menu { Bar = bar };
@@ -18,6 +15,13 @@ namespace Iodine.Headless.CSUI;
 ///     edit.Trigger(Div().Child(Text("Edit"))), edit.Portal(() => EditMenu(edit))));
 /// </code>
 /// </summary>
+/// <remarks>
+/// <para>It is one Tab stop; the arrow keys along it move between its triggers, and the arrow toward its menus opens
+/// one (Up opens it on its last item). While one of its menus is open, the pointer moving onto another trigger opens
+/// that menu instead, at once, and so does the keyboard: the arrows along the bar that a menu's items don't use go on to
+/// the next menu.</para>
+/// <para>Make each menu with <see cref="Menu.Bar"/> set to it, and give the bar's node to <see cref="Root"/>.</para>
+/// </remarks>
 public sealed class Menubar
 {
     readonly Composite _list = new() { HomeAndEnd = true };
@@ -25,10 +29,15 @@ public sealed class Menubar
     Orientation _orientation = Iodine.CSUI.Orientation.Horizontal;
     Node _root;
 
-    /// <summary>Make a bar. Build it where its triggers are built, so it reads the <see cref="UI.ReadingDirection"/> there.</summary>
+    /// <summary>Initializes a new instance of the <see cref="Menubar"/> class.</summary>
+    /// <remarks>Make it where its triggers are made, so it reads the <see cref="UI.ReadingDirection"/> there.</remarks>
     public Menubar() => _list.Orientation = Iodine.CSUI.Orientation.Horizontal;
 
-    /// <summary>Which way the bar runs: horizontal (the default; its menus open below) or vertical (they open beside it).</summary>
+    /// <summary>Gets or initializes which way the bar runs.</summary>
+    /// <value>
+    /// The orientation: horizontal, with its menus opening below it, or vertical, with them opening beside it. The
+    /// default is <see cref="Iodine.CSUI.Orientation.Horizontal"/>.
+    /// </value>
     public Orientation Orientation
     {
         get => _orientation;
@@ -39,33 +48,46 @@ public sealed class Menubar
         }
     }
 
-    /// <summary>Whether the arrow keys go from the last trigger to the first and back. On by default.</summary>
+    /// <summary>Gets or initializes a value indicating whether the arrow keys go from the last trigger to the first and back.</summary>
+    /// <value><see langword="true"/> if they go round; otherwise, <see langword="false"/>. The default is <see langword="true"/>.</value>
     public bool Loop { get => _list.Loop; init => _list.Loop = value; }
 
-    /// <summary>Which way the layout reads; read from <see cref="UI.ReadingDirection"/> where the bar is made.</summary>
+    /// <summary>Gets or initializes which way the layout reads, for the arrow keys.</summary>
+    /// <value>The reading direction. The default is <see cref="UI.ReadingDirection"/> where the bar is made.</value>
     public TextDirection Direction { get => _list.Direction; init => _list.Direction = value; }
 
-    /// <summary>
-    /// Whether its open menu holds the window, however it was opened: the pointer reaches nothing but the menu and the
-    /// bar, and a press elsewhere only closes it. On by default.
-    /// </summary>
+    /// <summary>Gets or initializes a value indicating whether the bar's open menu holds the window, however it was opened.</summary>
+    /// <value><see langword="true"/> if it holds the window; otherwise, <see langword="false"/>. The default is <see langword="true"/>.</value>
+    /// <remarks>While it holds the window, the pointer reaches nothing but the menu and the bar, and a press elsewhere only closes it.</remarks>
     public bool Modal { get; init; } = true;
 
-    /// <summary>Whether the whole bar is disabled: none of its menus open. Read as a signal.</summary>
+    /// <summary>Gets or initializes a function, read as a signal, that says whether the whole bar is disabled.</summary>
+    /// <value>A function returning <see langword="true"/> while the bar is disabled, or <see langword="null"/> if it never is.</value>
+    /// <remarks>None of a disabled bar's menus open.</remarks>
     public Func<bool>? Disabled { get; init; }
 
-    /// <summary>Whether one of its menus is open. Read as a signal.</summary>
+    /// <summary>Gets a value indicating whether one of the bar's menus is open.</summary>
+    /// <value><see langword="true"/> if one is open; otherwise, <see langword="false"/>.</value>
+    /// <remarks>It is read as a signal: a binding that reads it runs again when it changes.</remarks>
     public bool HasOpenMenu
     {
         get
         {
             foreach (var m in _menus)
-                if (m.Open) return true;
+            {
+                if (m.Open)
+                {
+                    return true;
+                }
+            }
+
             return false;
         }
     }
 
-    /// <summary>Make <paramref name="node"/> the bar: a menubar to assistive technology, holding the menus' triggers.</summary>
+    /// <summary>Makes a node the bar: a menubar to assistive technology, holding the menus' triggers.</summary>
+    /// <param name="node">The bar.</param>
+    /// <returns>The node.</returns>
     public Node Root(Node node)
     {
         _root = node;
@@ -80,7 +102,10 @@ public sealed class Menubar
     {
         get
         {
-            using (UntrackScope()) return Disabled is { } d && d();
+            using (UntrackScope())
+            {
+                return Disabled is { } d && d();
+            }
         }
     }
 
@@ -96,29 +121,49 @@ public sealed class Menubar
     Menu? OpenMenu()
     {
         foreach (var m in _menus)
-            if (m.IsOpenNow) return m;
+        {
+            if (m.IsOpenNow)
+            {
+                return m;
+            }
+        }
+
         return null;
     }
 
     Menu? MenuOf(Node trigger)
     {
         foreach (var m in _menus)
-            if (m.TriggerNode == trigger) return m;
+        {
+            if (m.TriggerNode == trigger)
+            {
+                return m;
+            }
+        }
+
         return null;
     }
 
-    // One of its menus is about to open: the open one closes first, giving way to it. If it refuses, neither changes,
-    // so the bar never has two open.
     internal bool Switching(Menu to)
     {
         foreach (var m in _menus)
-            if (m != to && m.IsOpenNow && !m.CloseFor(ChangeReason.SiblingOpen)) return false;
+        {
+            if (m != to && m.IsOpenNow && !m.CloseFor(ChangeReason.SiblingOpen))
+            {
+                return false;
+            }
+        }
+
         return true;
     }
 
     void SwitchTo(Menu m, ChangeReason reason, PointerKind pointer)
     {
-        if (!Switching(m)) return;
+        if (!Switching(m))
+        {
+            return;
+        }
+
         _list.MakeTabStop(m.TriggerNode);
         m.OpenFor(reason, pointer);
     }
@@ -129,44 +174,65 @@ public sealed class Menubar
         return forward || _list.IsBackward(key);
     }
 
-    // An arrow along the bar pressed in an open menu: the next menu along (or the one before) opens in its place, on
-    // its first item.
     internal bool Relay(Menu from, bool forward)
     {
         var order = _list.Ordered();
         int i = order.IndexOf(from.TriggerNode), n = order.Count;
-        if (i < 0) return false;
+        if (i < 0)
+        {
+            return false;
+        }
+
         for (int step = 1; step < n; step++)
         {
             int j = forward ? i + step : i - step;
-            if (!Loop && (j < 0 || j >= n)) return true;
+            if (!Loop && (j < 0 || j >= n))
+            {
+                return true;
+            }
+
             j = ((j % n) + n) % n;
             var node = order[j];
-            if (!node.CanFocus || MenuOf(node) is not { } m) continue;
+            if (!node.CanFocus || MenuOf(node) is not { } m)
+            {
+                continue;
+            }
+
             SwitchTo(m, ChangeReason.ListNavigation, PointerKind.Keyboard);
             return true;
         }
         return true;
     }
 
-    // While one of its menus is open, the pointer moving onto another trigger opens that one in its place, focus on
-    // its trigger.
     internal void PointerMoved(Menu menu, in WindowPointerEvent e)
     {
         var trigger = menu.TriggerNode;
-        if (e.Pointer == PointerKind.Touch || menu.IsOpenNow || !trigger.IsAlive || !e.Target.IsAlive || !trigger.Contains(e.Target)) return;
-        if (OpenMenu() is null || IsDisabled || trigger.IsDisabled || !Switching(menu)) return;
-        // The open one has given way (focus moving first would close it as focus leaving, past its say).
+        if (e.Pointer == PointerKind.Touch || menu.IsOpenNow || !trigger.IsAlive || !e.Target.IsAlive || !trigger.Contains(e.Target))
+        {
+            return;
+        }
+
+        if (OpenMenu() is null || IsDisabled || trigger.IsDisabled || !Switching(menu))
+        {
+            return;
+        }
         _list.MakeTabStop(trigger);
         trigger.Focus();
         menu.OpenFor(ChangeReason.TriggerHover, e.Pointer);
     }
 
-    // While one of its menus is open, the keyboard moving focus to another trigger opens that one in its place.
     void Focused(Node to)
     {
-        if (!to.IsAlive || OpenMenu() is not { } open) return;
-        if (MenuOf(to) is not { } m || m == open || !to.IsFocusVisible() || to.IsDisabled) return;
+        if (!to.IsAlive || OpenMenu() is not { } open)
+        {
+            return;
+        }
+
+        if (MenuOf(to) is not { } m || m == open || !to.IsFocusVisible() || to.IsDisabled)
+        {
+            return;
+        }
+
         SwitchTo(m, ChangeReason.TriggerFocus, PointerKind.Keyboard);
     }
 }

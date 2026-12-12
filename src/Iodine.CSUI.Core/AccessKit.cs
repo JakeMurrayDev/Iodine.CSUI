@@ -19,7 +19,6 @@ internal static unsafe partial class AccessKit
     [StructLayout(LayoutKind.Sequential)]
     public struct Affine { public double A, B, C, D, E, F; }
 
-    // ---- roles, actions and the other enums (uint8 in C), numbered as the header declares them
     public const byte RoleUnknown = 0, RoleCell = 2, RoleLabel = 3, RoleImage = 4, RoleLink = 5, RoleRow = 6, RoleListItem = 7,
         RoleMenuItem = 11, RoleGenericContainer = 14, RoleCheckBox = 15, RoleRadioButton = 16, RoleTextInput = 17, RoleButton = 18,
         RoleColumnHeader = 22, RoleList = 24, RoleTable = 25, RoleSwitch = 29, RoleMenu = 30, RoleMultilineTextInput = 31, RoleSearchInput = 32,
@@ -28,7 +27,8 @@ internal static unsafe partial class AccessKit
         RoleTabPanel = 122, RoleToolbar = 127, RoleTooltip = 128, RoleWindow = 133,
         RoleMeter = 97, RoleRadioGroup = 102, RoleSpinButton = 114,
         RoleMenuBar = 93, RoleMenuItemCheckBox = 94, RoleMenuItemRadio = 95, RoleNavigation = 98,
-        RoleListBoxOption = 10, RoleComboBox = 56, RoleEditableComboBox = 57, RoleListBox = 87;
+        RoleListBoxOption = 10, RoleComboBox = 56, RoleEditableComboBox = 57, RoleListBox = 87,
+        RoleTreeItem = 9, RoleRowHeader = 21, RoleForm = 75, RoleGrid = 76, RoleGridCell = 77, RoleTree = 129;
     public const byte AriaCurrentPage = 2;
     public const byte OrientationHorizontal = 0, OrientationVertical = 1;
 
@@ -38,7 +38,6 @@ internal static unsafe partial class AccessKit
     public const byte ToggledFalse = 0, ToggledTrue = 1, ToggledMixed = 2;
     public const byte InvalidTrue = 0;
 
-    // ---- nodes (the update takes ownership of each node pushed to it)
     [LibraryImport(Lib, EntryPoint = "accesskit_node_new")] public static partial IntPtr NodeNew(byte role);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_label")] public static partial void NodeSetLabel(IntPtr node, byte* value);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_value")] public static partial void NodeSetValue(IntPtr node, byte* value);
@@ -69,7 +68,6 @@ internal static unsafe partial class AccessKit
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_orientation")] public static partial void NodeSetOrientation(IntPtr node, byte value);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_free")] public static partial void NodeFree(IntPtr node);
 
-    // ---- trees and updates
     [LibraryImport(Lib, EntryPoint = "accesskit_tree_info_new")] public static partial IntPtr TreeInfoNew(ulong root);
     [LibraryImport(Lib, EntryPoint = "accesskit_tree_info_set_toolkit_name")] public static partial void TreeInfoSetToolkitName(IntPtr tree, byte* name);
     [LibraryImport(Lib, EntryPoint = "accesskit_tree_update_with_capacity_and_focus")] public static partial IntPtr TreeUpdateNew(nuint capacity, ulong focus);
@@ -82,7 +80,6 @@ internal static unsafe partial class AccessKit
     [LibraryImport(Lib, EntryPoint = "accesskit_action_request_free")] public static partial void ActionRequestFree(IntPtr request);
     [LibraryImport(Lib, EntryPoint = "accesskit_affine_scale")] public static partial Affine AffineScale(double s);
 
-    // ---- macOS: the adapter subclasses the window's content view
     [LibraryImport(Lib, EntryPoint = "accesskit_macos_subclassing_adapter_for_window")]
     public static partial IntPtr MacAdapterForWindow(IntPtr window, delegate* unmanaged[Cdecl]<IntPtr, IntPtr> activation, IntPtr activationData,
         delegate* unmanaged[Cdecl]<IntPtr, IntPtr, void> action, IntPtr actionData);
@@ -94,7 +91,6 @@ internal static unsafe partial class AccessKit
     [LibraryImport(Lib, EntryPoint = "accesskit_macos_queued_events_raise")] public static partial void MacRaise(IntPtr events);
     [LibraryImport(Lib, EntryPoint = "accesskit_macos_add_focus_forwarder_to_window_class")] public static partial void MacAddFocusForwarder(byte* className);
 
-    // ---- Windows: the adapter subclasses the HWND, and must be made before the window first shows
     [LibraryImport(Lib, EntryPoint = "accesskit_windows_subclassing_adapter_new")]
     public static partial IntPtr WinAdapterNew(IntPtr hwnd, delegate* unmanaged[Cdecl]<IntPtr, IntPtr> activation, IntPtr activationData,
         delegate* unmanaged[Cdecl]<IntPtr, IntPtr, void> action, IntPtr actionData);
@@ -103,7 +99,6 @@ internal static unsafe partial class AccessKit
     public static partial IntPtr WinUpdateIfActive(IntPtr adapter, delegate* unmanaged[Cdecl]<IntPtr, IntPtr> factory, IntPtr data);
     [LibraryImport(Lib, EntryPoint = "accesskit_windows_queued_events_raise")] public static partial void WinRaise(IntPtr events);
 
-    // ---- Linux and the BSDs: AT-SPI over D-Bus; every handler is called from another thread
     [LibraryImport(Lib, EntryPoint = "accesskit_unix_adapter_new")]
     public static partial IntPtr UnixAdapterNew(delegate* unmanaged[Cdecl]<IntPtr, IntPtr> activation, IntPtr activationData,
         delegate* unmanaged[Cdecl]<IntPtr, IntPtr, void> action, IntPtr actionData, delegate* unmanaged[Cdecl]<IntPtr, void> deactivation, IntPtr deactivationData);
@@ -113,7 +108,7 @@ internal static unsafe partial class AccessKit
     [LibraryImport(Lib, EntryPoint = "accesskit_unix_adapter_update_window_focus_state")] public static partial void UnixUpdateFocusState(IntPtr adapter, byte focused);
     [LibraryImport(Lib, EntryPoint = "accesskit_unix_adapter_set_root_window_bounds")] public static partial void UnixSetRootWindowBounds(IntPtr adapter, Rect outer, Rect inner);
 
-    static int s_available;   // 0 untried, 1 loaded, -1 missing
+    static int s_available;
 
     /// <summary>Whether the native library loads on this machine (it is not shipped for every platform).</summary>
     public static bool Available
@@ -121,7 +116,10 @@ internal static unsafe partial class AccessKit
         get
         {
             if (s_available == 0)
+            {
                 s_available = NativeLibrary.TryLoad(Lib, typeof(AccessKit).Assembly, null, out _) ? 1 : -1;
+            }
+
             return s_available > 0;
         }
     }
@@ -134,8 +132,6 @@ internal static unsafe partial class AccessKit
         finally { StringFree(s); }
     }
 
-    // The action request, laid out as the header declares it: the action (uint8), the target tree (16 bytes), the
-    // target node (uint64, at 24), then an optional data union (has_value at 32, its tag at 40, its value at 48).
     public static (byte Action, ulong Target, string? Text, double? Number) ReadRequest(IntPtr request)
     {
         byte* r = (byte*)request;
@@ -146,8 +142,14 @@ internal static unsafe partial class AccessKit
         if (r[32] != 0)
         {
             int tag = *(int*)(r + 40);
-            if (tag == 1) text = Marshal.PtrToStringUTF8(*(IntPtr*)(r + 48));        // a value
-            else if (tag == 2) number = *(double*)(r + 48);                            // a numeric value
+            if (tag == 1)
+            {
+                text = Marshal.PtrToStringUTF8(*(IntPtr*)(r + 48));
+            }
+            else if (tag == 2)
+            {
+                number = *(double*)(r + 48);
+            }
         }
         return (action, target, text, number);
     }
@@ -169,7 +171,11 @@ internal readonly unsafe struct AccessKitUpdate
     {
         var info = AccessKit.TreeInfoNew(root);
         ReadOnlySpan<byte> name = "Iodine\0"u8;
-        fixed (byte* n = name) AccessKit.TreeInfoSetToolkitName(info, n);
+        fixed (byte* n = name)
+        {
+            AccessKit.TreeInfoSetToolkitName(info, n);
+        }
+
         AccessKit.TreeUpdateSetTreeInfo(Handle, info);
     }
 
@@ -208,14 +214,20 @@ internal readonly unsafe struct AccessKitNode
                 default: AccessKit.NodeSetPlaceholder(Handle, p); break;
             }
         }
-        if (rented != null) System.Buffers.ArrayPool<byte>.Shared.Return(rented);
+        if (rented != null)
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(rented);
+        }
     }
 
     public void Bounds(Bounds b) => AccessKit.NodeSetBounds(Handle, new AccessKit.Rect(b.X, b.Y, b.X + b.Width, b.Y + b.Height));
     public void Scale(double s) => AccessKit.NodeSetTransform(Handle, AccessKit.AffineScale(s));
     public void Children(ReadOnlySpan<ulong> ids)
     {
-        fixed (ulong* p = ids) AccessKit.NodeSetChildren(Handle, (nuint)ids.Length, p);
+        fixed (ulong* p = ids)
+        {
+            AccessKit.NodeSetChildren(Handle, (nuint)ids.Length, p);
+        }
     }
     public void Action(byte action) => AccessKit.NodeAddAction(Handle, action);
     public void Toggled(byte value) => AccessKit.NodeSetToggled(Handle, value);
@@ -229,7 +241,11 @@ internal readonly unsafe struct AccessKitNode
     public void Selected(bool value) => AccessKit.NodeSetSelected(Handle, value ? (byte)1 : (byte)0);
     public void Range(double value, double min, double max)
     {
-        if (!double.IsNaN(value)) AccessKit.NodeSetNumericValue(Handle, value);   // NaN: no value now
+        if (!double.IsNaN(value))
+        {
+            AccessKit.NodeSetNumericValue(Handle, value);
+        }
+
         AccessKit.NodeSetMinNumericValue(Handle, min);
         AccessKit.NodeSetMaxNumericValue(Handle, max);
     }
@@ -281,7 +297,11 @@ internal sealed unsafe class WindowAccessibility : IDisposable
     /// <summary>An adapter for the window, or null where AccessKit's library isn't present or the platform has none.</summary>
     public static WindowAccessibility? TryCreate(IntPtr nsWindow, IntPtr hwnd, Func<string> title, Func<float> scale)
     {
-        if (!AccessKit.Available) return null;
+        if (!AccessKit.Available)
+        {
+            return null;
+        }
+
         var a = new WindowAccessibility(title, scale);
         a._self = GCHandle.Alloc(a);
         var data = GCHandle.ToIntPtr(a._self);
@@ -291,9 +311,14 @@ internal sealed unsafe class WindowAccessibility : IDisposable
             a._adapter = AccessKit.MacAdapterForWindow(nsWindow, &Activate, data, &Act, data);
         }
         else if (OperatingSystem.IsWindows() && hwnd != 0)
+        {
             a._adapter = AccessKit.WinAdapterNew(hwnd, &Activate, data, &Act, data);
+        }
         else if (OperatingSystem.IsLinux() || OperatingSystem.IsFreeBSD())
+        {
             a._adapter = AccessKit.UnixAdapterNew(&Activate, data, &Act, data, &Deactivate, data);
+        }
+
         if (a._adapter == 0)
         {
             a._self.Free();
@@ -319,31 +344,70 @@ internal sealed unsafe class WindowAccessibility : IDisposable
     /// <summary>Send what changed, if an assistive technology is listening. Call on the window's thread, after a frame.</summary>
     public void Update()
     {
-        if (!_active || _disposed) return;
+        if (!_active || _disposed)
+        {
+            return;
+        }
+
         var data = GCHandle.ToIntPtr(_self);
-        if (OperatingSystem.IsMacOS()) Raise(AccessKit.MacUpdateIfActive(_adapter, &Factory, data));
-        else if (OperatingSystem.IsWindows()) RaiseWin(AccessKit.WinUpdateIfActive(_adapter, &Factory, data));
-        else AccessKit.UnixUpdateIfActive(_adapter, &Factory, data);
+        if (OperatingSystem.IsMacOS())
+        {
+            Raise(AccessKit.MacUpdateIfActive(_adapter, &Factory, data));
+        }
+        else if (OperatingSystem.IsWindows())
+        {
+            RaiseWin(AccessKit.WinUpdateIfActive(_adapter, &Factory, data));
+        }
+        else
+        {
+            AccessKit.UnixUpdateIfActive(_adapter, &Factory, data);
+        }
     }
 
     /// <summary>The window gained or lost keyboard focus (Windows tracks this itself).</summary>
     public void FocusChanged(bool focused)
     {
-        if (_disposed) return;
-        if (OperatingSystem.IsMacOS()) Raise(AccessKit.MacUpdateFocusState(_adapter, focused ? (byte)1 : (byte)0));
-        else if (!OperatingSystem.IsWindows()) AccessKit.UnixUpdateFocusState(_adapter, focused ? (byte)1 : (byte)0);
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (OperatingSystem.IsMacOS())
+        {
+            Raise(AccessKit.MacUpdateFocusState(_adapter, focused ? (byte)1 : (byte)0));
+        }
+        else if (!OperatingSystem.IsWindows())
+        {
+            AccessKit.UnixUpdateFocusState(_adapter, focused ? (byte)1 : (byte)0);
+        }
     }
 
     /// <summary>Where the window is on screen, with and without its frame: AT-SPI can't ask the window (X11 only).</summary>
     public void WindowBounds(Bounds outer, Bounds inner)
     {
-        if (_disposed || OperatingSystem.IsMacOS() || OperatingSystem.IsWindows()) return;
+        if (_disposed || OperatingSystem.IsMacOS() || OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
         AccessKit.UnixSetRootWindowBounds(_adapter, new AccessKit.Rect(outer.X, outer.Y, outer.X + outer.Width, outer.Y + outer.Height),
             new AccessKit.Rect(inner.X, inner.Y, inner.X + inner.Width, inner.Y + inner.Height));
     }
 
-    static void Raise(IntPtr events) { if (events != 0) AccessKit.MacRaise(events); }
-    static void RaiseWin(IntPtr events) { if (events != 0) AccessKit.WinRaise(events); }
+    static void Raise(IntPtr events)
+    {
+        if (events != 0)
+        {
+            AccessKit.MacRaise(events);
+        }
+    }
+    static void RaiseWin(IntPtr events)
+    {
+        if (events != 0)
+        {
+            AccessKit.WinRaise(events);
+        }
+    }
 
     /// <summary>The tree as it stands: the source's, or the bare window until something draws in it.</summary>
     IntPtr Build(bool full)
@@ -351,35 +415,43 @@ internal sealed unsafe class WindowAccessibility : IDisposable
         if (_source == null)
         {
             var u = AccessKitUpdate.Create(1, RootId);
-            if (full) u.SetRoot(RootId);
+            if (full)
+            {
+                u.SetRoot(RootId);
+            }
+
             var root = u.Node(AccessKit.RoleWindow);
             root.Label(_title());
             root.Scale(_scale());
             u.Push(RootId, root);
             return u.Handle;
         }
-        // The source sizes the update and names the focus itself; this one is its container.
         var update = AccessKitUpdate.Create(0, RootId);
-        if (full) update.SetRoot(RootId);
+        if (full)
+        {
+            update.SetRoot(RootId);
+        }
+
         _source.Write(update, full);
         return update.Handle;
     }
-
-    // ---- callbacks from AccessKit (C calling convention; an exception must not cross them)
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static IntPtr Activate(IntPtr data)
     {
         try
         {
-            if (GCHandle.FromIntPtr(data).Target is not WindowAccessibility a || a._disposed) return 0;
+            if (GCHandle.FromIntPtr(data).Target is not WindowAccessibility a || a._disposed)
+            {
+                return 0;
+            }
+
             if (Environment.CurrentManagedThreadId == a._thread)
             {
                 a._active = true;
                 return a.Build(full: true);
             }
-            // AT-SPI asks from its own thread: answer with nothing now, and send the tree from the UI thread.
-            Platform.Post(() => { if (a._disposed) return; a._active = true; a._full = true; a.Update(); });
+            Platform.Post(() => { if (a._disposed) { return; } a._active = true; a._full = true; a.Update(); });
             return 0;
         }
         catch (Exception e) { Report(e); return 0; }
@@ -398,7 +470,7 @@ internal sealed unsafe class WindowAccessibility : IDisposable
         catch (Exception e)
         {
             Report(e);
-            return AccessKitUpdate.Create(0, RootId).Handle;   // it may not return null
+            return AccessKitUpdate.Create(0, RootId).Handle;
         }
     }
 
@@ -409,9 +481,11 @@ internal sealed unsafe class WindowAccessibility : IDisposable
         {
             var (action, target, text, number) = AccessKit.ReadRequest(request);
             AccessKit.ActionRequestFree(request);
-            if (GCHandle.FromIntPtr(data).Target is not WindowAccessibility a) return;
-            // Always later, on the UI thread: the adapter is busy while it calls this, and must not be updated from here.
-            Platform.Post(() => { if (!a._disposed) a._source?.Perform(action, target, text, number); });
+            if (GCHandle.FromIntPtr(data).Target is not WindowAccessibility a)
+            {
+                return;
+            }
+            Platform.Post(() => { if (!a._disposed) { a._source?.Perform(action, target, text, number); } });
         }
         catch (Exception e) { Report(e); }
     }
@@ -421,33 +495,56 @@ internal sealed unsafe class WindowAccessibility : IDisposable
     {
         try
         {
-            if (GCHandle.FromIntPtr(data).Target is WindowAccessibility a) a._active = false;
+            if (GCHandle.FromIntPtr(data).Target is WindowAccessibility a)
+            {
+                a._active = false;
+            }
         }
         catch (Exception e) { Report(e); }
     }
 
     static void Report(Exception e) => Console.Error.WriteLine("Accessibility adapter: " + e);
 
-    // SDL puts keyboard focus on the window rather than its content view, so the window class must hand
-    // accessibility focus queries to the view. Once per class, for the life of the process.
     static string? s_forwarded;
     static void AddFocusForwarder(IntPtr nsWindow)
     {
         var name = ObjC.ClassName(nsWindow);
-        if (name == null || name == s_forwarded) return;
+        if (name == null || name == s_forwarded)
+        {
+            return;
+        }
+
         var utf8 = Encoding.UTF8.GetBytes(name + "\0");
-        fixed (byte* n = utf8) AccessKit.MacAddFocusForwarder(n);
+        fixed (byte* n = utf8)
+        {
+            AccessKit.MacAddFocusForwarder(n);
+        }
+
         s_forwarded = name;
     }
 
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
         _active = false;
-        if (OperatingSystem.IsMacOS()) AccessKit.MacAdapterFree(_adapter);
-        else if (OperatingSystem.IsWindows()) AccessKit.WinAdapterFree(_adapter);
-        else AccessKit.UnixAdapterFree(_adapter);
+        if (OperatingSystem.IsMacOS())
+        {
+            AccessKit.MacAdapterFree(_adapter);
+        }
+        else if (OperatingSystem.IsWindows())
+        {
+            AccessKit.WinAdapterFree(_adapter);
+        }
+        else
+        {
+            AccessKit.UnixAdapterFree(_adapter);
+        }
+
         _adapter = 0;
         _self.Free();
     }
@@ -469,7 +566,10 @@ internal static unsafe partial class ObjC
     public static IntPtr Selector(string name)
     {
         var utf8 = Encoding.UTF8.GetBytes(name + "\0");
-        fixed (byte* n = utf8) return Selector(n);
+        fixed (byte* n = utf8)
+        {
+            return Selector(n);
+        }
     }
 
     public static IntPtr Send(IntPtr receiver, string selector) => Send(receiver, Selector(selector));
@@ -494,17 +594,40 @@ internal static class NativeAccessibility
 
         void Walk(IntPtr element, int depth)
         {
-            if (count++ >= maxElements) return;
+            if (count++ >= maxElements)
+            {
+                return;
+            }
+
             sb.Append(' ', depth * 2).Append(ObjC.String(ObjC.Send(element, "accessibilityRole")) ?? "?");
-            if (ObjC.String(ObjC.Send(element, "accessibilityTitle")) is { Length: > 0 } title) sb.Append(" title=\"").Append(title).Append('"');
-            if (ObjC.String(ObjC.Send(element, "accessibilityLabel")) is { Length: > 0 } label) sb.Append(" label=\"").Append(label).Append('"');
+            if (ObjC.String(ObjC.Send(element, "accessibilityTitle")) is { Length: > 0 } title)
+            {
+                sb.Append(" title=\"").Append(title).Append('"');
+            }
+
+            if (ObjC.String(ObjC.Send(element, "accessibilityLabel")) is { Length: > 0 } label)
+            {
+                sb.Append(" label=\"").Append(label).Append('"');
+            }
+
             var value = ObjC.Send(element, "accessibilityValue");
-            if (value != 0 && ObjC.String(ObjC.Send(value, "description")) is { Length: > 0 } v) sb.Append(" value=\"").Append(v).Append('"');
+            if (value != 0 && ObjC.String(ObjC.Send(value, "description")) is { Length: > 0 } v)
+            {
+                sb.Append(" value=\"").Append(v).Append('"');
+            }
+
             sb.Append('\n');
             var children = ObjC.Send(element, "accessibilityChildren");
-            if (children == 0) return;
+            if (children == 0)
+            {
+                return;
+            }
+
             nuint n = (nuint)ObjC.Send(children, "count");
-            for (nuint i = 0; i < n; i++) Walk(ObjC.Send(children, ObjC.Selector("objectAtIndex:"), i), depth + 1);
+            for (nuint i = 0; i < n; i++)
+            {
+                Walk(ObjC.Send(children, ObjC.Selector("objectAtIndex:"), i), depth + 1);
+            }
         }
     }
 
@@ -518,12 +641,25 @@ internal static class NativeAccessibility
         IntPtr Find(IntPtr element)
         {
             if (ObjC.String(ObjC.Send(element, "accessibilityTitle")) == name || ObjC.String(ObjC.Send(element, "accessibilityLabel")) == name)
+            {
                 return element;
+            }
+
             var children = ObjC.Send(element, "accessibilityChildren");
-            if (children == 0) return 0;
+            if (children == 0)
+            {
+                return 0;
+            }
+
             nuint n = (nuint)ObjC.Send(children, "count");
             for (nuint i = 0; i < n; i++)
-                if (Find(ObjC.Send(children, ObjC.Selector("objectAtIndex:"), i)) is var f && f != 0) return f;
+            {
+                if (Find(ObjC.Send(children, ObjC.Selector("objectAtIndex:"), i)) is var f && f != 0)
+                {
+                    return f;
+                }
+            }
+
             return 0;
         }
     }

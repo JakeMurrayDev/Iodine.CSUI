@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Iodine.CSUI: Building blocks</title>
+<meta name="description" content="Platform conventions, keyed collections, selection, selectable lists, dialog buttons, access keys and forms.">
+<meta name="color-scheme" content="light dark">
+<script>
+  (function () {
+    var root = document.documentElement;
+    root.className = 'js';
+    try {
+      var theme = localStorage.getItem('iodine-docs-theme');
+      if (theme === 'light' || theme === 'dark') root.setAttribute('data-theme', theme);
+    } catch (e) {}
+  })();
+</script>
+<link rel="stylesheet" href="assets/site.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+</head>
+<body class="page-building-blocks">
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar">
+  <a class="brand" href="index.html">
+    <span class="tile" aria-hidden="true"><span class="tile-z">53</span><span class="tile-sym">I</span></span>
+    <span class="brand-name">Iodine.CSUI</span>
+  </a>
+  <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
+  <div class="theme-switch" role="group" aria-label="Colour theme">
+    <button type="button" data-theme-choice="system" aria-pressed="true">System</button>
+    <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+    <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+  </div>
+</header>
+<div class="layout">
+  <nav class="sidebar" id="site-nav" aria-label="Documentation">
+    <p class="nav-group" id="nav-introduction">Introduction</p>
+    <ul aria-labelledby="nav-introduction">
+      <li><a href="index.html">Overview</a></li>
+      <li><a href="getting-started.html">Getting started</a></li>
+    </ul>
+    <p class="nav-group" id="nav-core">Core</p>
+    <ul aria-labelledby="nav-core">
+      <li><a href="signals.html">Signals</a></li>
+      <li><a href="nodes.html">Nodes and styling</a></li>
+      <li><a href="layout.html">Layout</a></li>
+      <li><a href="lists.html">Lists and conditionals</a></li>
+    </ul>
+    <p class="nav-group" id="nav-interface">Interface</p>
+    <ul aria-labelledby="nav-interface">
+      <li><a href="text-input.html">Text and input</a></li>
+      <li><a href="drawing.html">Drawing</a></li>
+      <li><a href="animation.html">Time and animation</a></li>
+      <li><a href="services.html">Services</a></li>
+      <li><a href="behaviour.html">Behaviour</a></li>
+      <li><a href="building-blocks.html" aria-current="page">Building blocks</a></li>
+      <li><a href="components.html">Headless primitives</a></li>
+      <li><a href="shell.html">Menus, dialogs and the tray</a></li>
+    </ul>
+    <p class="nav-group" id="nav-shipping">Shipping</p>
+    <ul aria-labelledby="nav-shipping">
+      <li><a href="tools.html">Accessibility, testing and tools</a></li>
+      <li><a href="performance.html">Performance</a></li>
+    </ul>
+  </nav>
+  <main id="main" tabindex="-1">
+    <article class="doc">
+<h1>Building blocks</h1>
+
+<p class="lead">The framework holds what controls are made of on every platform: each platform's conventions, keyed collections over your data, selections of their keys, the behaviour that moves through a list, dialog buttons, access keys, and forms with validation. Build controls of your own from them; the <a href="components.html">headless primitives</a> list box, tree and table are made of them.</p>
+
+<h2 id="platform-conventions">Platform conventions<a class="anchor" href="#platform-conventions"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>People expect a control to behave as their platform's controls do, in the things they notice: which controls <kbd>Tab</kbd> reaches, what a press in a list does, the order of a dialog's buttons, when a context menu opens. <code>PlatformConventions</code> holds those as one record per platform, and controls read it when they act.</p>
+
+<table>
+  <thead><tr><th></th><th>macOS</th><th>Windows</th><th>Linux</th></tr></thead>
+  <tbody>
+    <tr><td><kbd>Tab</kbd> reaches</td><td>Text fields and lists, or every control with Keyboard Navigation on</td><td>Every control</td><td>Every control</td></tr>
+    <tr><td>Dialog buttons</td><td>OK last</td><td>OK first</td><td>OK last</td></tr>
+    <tr><td>Context menu opens</td><td>As the button goes down</td><td>As it comes up</td><td>As it goes down</td></tr>
+    <tr><td>Access keys</td><td>None</td><td><kbd>Alt</kbd> and a letter</td><td><kbd>Alt</kbd> and a letter</td></tr>
+    <tr><td>Adds to a selection</td><td><kbd>⌘</kbd></td><td><kbd>Ctrl</kbd></td><td><kbd>Ctrl</kbd></td></tr>
+    <tr><td>Tooltip delay</td><td>1,000 ms</td><td>500 ms</td><td>500 ms</td></tr>
+  </tbody>
+</table>
+
+<p><code>Default</code> is the running platform's, read from the OS where it is cheap. <code>Current</code> is the calling thread's: set it to follow another platform, or one of your own made with <code>with</code>.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> here = <span class="t">PlatformConventions</span>.<span class="m">Default</span>;              <span class="c">// the running platform's, read from the OS</span>
+<span class="t">PlatformConventions</span>.<span class="m">Current</span> = <span class="t">PlatformConventions</span>.<span class="m">Windows</span>;   <span class="c">// this thread follows Windows from now on</span>
+<span class="t">PlatformConventions</span>.<span class="m">Current</span> = here <span class="k">with</span> { <span class="m">TooltipDelay</span> = <span class="t">TimeSpan</span>.<span class="f">FromMilliseconds</span>(<span class="n">300</span>) };</code></pre></div>
+
+<p><code>IOS</code> and <code>Android</code> are presets for touch: a press toggles an item in a list, and no double click acts. Tests made with <code>TestWindow</code> run on <code>TestWindow.Conventions</code>, one set on every OS, so a test means the same on every machine.</p>
+
+<h2 id="collections-and-selection">Collections and selection<a class="anchor" href="#collections-and-selection"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>A collection keys your items: <code>ListCollection&lt;T, TKey&gt;</code> over a list, read as a signal, with each item's text (for typing to jump, and for its accessible name) and whether it is disabled. <code>TreeCollection&lt;T, TKey&gt;</code> flattens a tree by the keys expanded. A <code>SelectionModel&lt;TKey&gt;</code> holds the keys chosen. Keys rather than positions survive sorting, filtering and a virtual list's reuse of its rows.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> chosen = <span class="k">new</span> <span class="t">SelectionModel</span>&lt;<span class="k">int</span>&gt;(<span class="t">SelectionMode</span>.<span class="m">Multiple</span>)
+{
+    <span class="m">DisallowEmpty</span> = <span class="k">true</span>,                                   <span class="c">// the last key can't be taken away</span>
+    <span class="m">OnChange</span> = (keys, <span class="k">ref</span> details) =&gt;                       <span class="c">// the keys it would hold, as a span</span>
+    {
+        <span class="k">if</span> (keys.<span class="m">Length</span> &gt; <span class="n">3</span>)
+        {
+            details.<span class="f">Cancel</span>();                               <span class="c">// never more than three</span>
+        }
+    },
+};
+<span class="k">var</span> details = <span class="k">new</span> <span class="t">ChangeDetails</span>(<span class="t">ChangeReason</span>.<span class="m">None</span>);       <span class="c">// what caused it: code, here</span>
+chosen.<span class="f">Replace</span>(<span class="n">1</span>, <span class="k">ref</span> details);
+chosen.<span class="f">Toggle</span>(<span class="n">4</span>, <span class="k">ref</span> details);
+<span class="k">bool</span> four = chosen.<span class="f">IsSelected</span>(<span class="n">4</span>);                           <span class="c">// a binding re-runs only when key 4 changes</span></code></pre></div>
+
+<ul>
+  <li><code>SelectionMode</code> chooses none, one or several. A plain press replaces the selection, or toggles an item, as the platform does; set <code>Behavior</code> to choose.</li>
+  <li><kbd>Shift</kbd> extends from the anchor, the last key chosen by a plain press, and replaces the range it made last, so it grows and shrinks.</li>
+  <li><code>OnChange</code> is asked with the keys the selection would hold, and can cancel. <code>DisallowEmpty</code> keeps the last key.</li>
+  <li><code>IsSelected(key)</code> subscribes to that key alone: a change re-runs the bindings of the keys that came or went, however many items there are.</li>
+</ul>
+
+<h2 id="selectable-lists">Selectable lists<a class="anchor" href="#selectable-lists"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p><code>SelectableList&lt;TKey&gt;</code> puts a collection and a selection on a container and its rows, made with <code>For</code> or a virtual list. It is one <kbd>Tab</kbd> stop, on the focused row or the first selected one.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> fruit = <span class="k">new</span> <span class="t">ListCollection</span>&lt;<span class="t">Fruit</span>, <span class="k">int</span>&gt;(() =&gt; fruits.<span class="m">Value</span>, f =&gt; f.<span class="m">Id</span>, f =&gt; f.<span class="m">Name</span>, f =&gt; f.<span class="m">OutOfStock</span>);
+<span class="k">var</span> chosen = <span class="k">new</span> <span class="t">SelectionModel</span>&lt;<span class="k">int</span>&gt;(<span class="t">SelectionMode</span>.<span class="m">Multiple</span>);
+<span class="k">var</span> list = <span class="k">new</span> <span class="t">SelectableList</span>&lt;<span class="k">int</span>&gt;(fruit, chosen) { <span class="m">OnAction</span> = id =&gt; <span class="f">Open</span>(id) };   <span class="c">// Enter, or a double click</span>
+
+<span class="k">return</span> list.<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">FlexCol</span>().<span class="f">Label</span>(<span class="s">"Fruit"</span>))
+    .<span class="f">For</span>(() =&gt; fruits.<span class="m">Value</span>, f =&gt; list.<span class="f">Row</span>(<span class="f">Div</span>().<span class="f">Px</span>(<span class="n">8</span>).<span class="f">Py</span>(<span class="n">4</span>).<span class="f">Child</span>(<span class="f">Text</span>(f.<span class="m">Name</span>))
+        .<span class="f">When</span>(<span class="t">NodeStates</span>.<span class="m">Selected</span>, s =&gt; s.<span class="f">Bg</span>(t =&gt; t.<span class="m">Accent</span>).<span class="f">TextColor</span>(t =&gt; t.<span class="m">TextOnAccent</span>))
+        .<span class="f">When</span>(<span class="t">NodeStates</span>.<span class="m">Disabled</span>, s =&gt; s.<span class="f">TextColor</span>(t =&gt; t.<span class="m">TextMuted</span>)), f.<span class="m">Id</span>));</code></pre></div>
+
+<ul>
+  <li><kbd>↑</kbd> and <kbd>↓</kbd> move (or <kbd>←</kbd> and <kbd>→</kbd> across, mirrored right to left), <kbd>Home</kbd> and <kbd>End</kbd> go to the ends, <kbd>Page Up</kbd> and <kbd>Page Down</kbd> move by what shows, and typing jumps to an item by its text.</li>
+  <li><kbd>Space</kbd> and <kbd>Enter</kbd> choose; <kbd>Shift</kbd> extends; the platform's modifier adds; it and <kbd>A</kbd> selects all; <kbd>Escape</kbd> clears.</li>
+  <li>With <code>OnAction</code>, <kbd>Enter</kbd> acts on the item, as does a double click where the platform does.</li>
+  <li><code>UsesVirtualFocus</code> leaves focus in a field and moves a highlight, which the field names to assistive technology as its active descendant.</li>
+</ul>
+
+<h2 id="list-boxes-trees-and-tables">List boxes, trees and tables<a class="anchor" href="#list-boxes-trees-and-tables"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>The <a href="components.html">headless primitives</a> make the three common lists from the parts above.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> fruit = <span class="k">new</span> <span class="t">ListCollection</span>&lt;<span class="t">Fruit</span>, <span class="k">int</span>&gt;(() =&gt; items, f =&gt; f.<span class="m">Id</span>, f =&gt; f.<span class="m">Name</span>, f =&gt; f.<span class="m">OutOfStock</span>);
+<span class="k">var</span> box = <span class="k">new</span> <span class="t">ListBox</span>&lt;<span class="k">int</span>&gt;(fruit);
+<span class="k">return</span> <span class="f">Div</span>().<span class="f">Children</span>(
+    box.<span class="f">Label</span>(<span class="f">Text</span>(<span class="s">"Fruit"</span>)),
+    box.<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">FlexCol</span>().<span class="f">H</span>(<span class="n">200</span>).<span class="f">OverflowYScroll</span>())
+        .<span class="f">Children</span>(items.<span class="f">Select</span>(f =&gt; box.<span class="f">Item</span>(<span class="f">Div</span>().<span class="f">Px</span>(<span class="n">8</span>).<span class="f">Py</span>(<span class="n">4</span>).<span class="f">Child</span>(<span class="f">Text</span>(f.<span class="m">Name</span>)), f.<span class="m">Id</span>)).<span class="f">ToArray</span>()));</code></pre></div>
+
+<p>Given its virtual list as its <code>Layout</code>, a list box pages by what shows and reaches items whose rows don't exist yet:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> fruit = <span class="k">new</span> <span class="t">ListCollection</span>&lt;<span class="t">Fruit</span>, <span class="k">int</span>&gt;(() =&gt; items, f =&gt; f.<span class="m">Id</span>, f =&gt; f.<span class="m">Name</span>);
+<span class="k">var</span> box = <span class="k">new</span> <span class="t">ListBox</span>&lt;<span class="k">int</span>&gt;(fruit, <span class="k">new</span> <span class="t">SelectionModel</span>&lt;<span class="k">int</span>&gt;(<span class="t">SelectionMode</span>.<span class="m">Multiple</span>));
+<span class="k">var</span> view = <span class="f">VirtualList</span>&lt;<span class="t">Fruit</span>&gt;(() =&gt; items, <span class="n">30</span>, row =&gt;
+    box.<span class="f">Item</span>(<span class="f">Div</span>().<span class="f">Px</span>(<span class="n">8</span>).<span class="f">Child</span>(<span class="f">Text</span>(() =&gt; row.<span class="m">Item</span>.<span class="m">Name</span>)), row, f =&gt; f.<span class="m">Id</span>));
+box.<span class="m">Layout</span> = view;                                          <span class="c">// paging by what shows; End reaches the last</span>
+<span class="k">return</span> box.<span class="f">Root</span>(view.<span class="m">Node</span>).<span class="f">H</span>(<span class="n">300</span>);</code></pre></div>
+
+<p>A tree shows the rows its collection flattens. <kbd>→</kbd> expands a row, then goes into it; <kbd>←</kbd> collapses it, then goes to its parent. Its <code>Toggle</code> part expands without taking focus.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> folders = <span class="k">new</span> <span class="t">TreeCollection</span>&lt;<span class="t">Folder</span>, <span class="k">string</span>&gt;(() =&gt; roots, f =&gt; f.<span class="m">Children</span>, f =&gt; f.<span class="m">Path</span>, f =&gt; f.<span class="m">Name</span>);
+<span class="k">var</span> tree = <span class="k">new</span> <span class="t">Tree</span>&lt;<span class="t">Folder</span>, <span class="k">string</span>&gt;(folders);
+<span class="k">return</span> tree.<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">FlexCol</span>().<span class="f">Label</span>(<span class="s">"Files"</span>)).<span class="f">For</span>(() =&gt; folders.<span class="m">Items</span>, f =&gt; tree.<span class="f">Item</span>(
+    <span class="f">Div</span>().<span class="f">Flex</span>().<span class="f">Gap</span>(<span class="n">4</span>).<span class="f">Children</span>(
+        tree.<span class="f">Toggle</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">14</span>).<span class="f">Child</span>(<span class="f">Text</span>(() =&gt; folders.<span class="f">IsExpanded</span>(f.<span class="m">Path</span>) ? <span class="s">"▾"</span> : <span class="s">"▸"</span>)), f.<span class="m">Path</span>),
+        <span class="f">Text</span>(f.<span class="m">Name</span>)), f.<span class="m">Path</span>));</code></pre></div>
+
+<p>A table selects rows as a list does. A sortable column cycles ascending and descending as it is pressed, and the table holds the descriptor; your data is sorted by your code, so it works on any data:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> sort = <span class="f">Signal</span>&lt;<span class="t">SortDescriptor</span>?&gt;(<span class="k">null</span>);
+<span class="k">var</span> sorted = <span class="f">Memo</span>&lt;<span class="t">IReadOnlyList</span>&lt;<span class="t">Person</span>&gt;&gt;(() =&gt; sort.<span class="m">Value</span> <span class="k">switch</span>
+{
+    { <span class="m">Column</span>: <span class="s">"commits"</span>, Direction: <span class="t">SortDirection</span>.<span class="m">Descending</span> } =&gt; people.<span class="f">OrderByDescending</span>(p =&gt; p.<span class="m">Commits</span>).<span class="f">ToArray</span>(),
+    { <span class="m">Column</span>: <span class="s">"commits"</span> } =&gt; people.<span class="f">OrderBy</span>(p =&gt; p.<span class="m">Commits</span>).<span class="f">ToArray</span>(),
+    _ =&gt; people,
+});
+<span class="k">var</span> rows = <span class="k">new</span> <span class="t">ListCollection</span>&lt;<span class="t">Person</span>, <span class="k">int</span>&gt;(() =&gt; sorted.<span class="m">Value</span>, p =&gt; p.<span class="m">Id</span>, p =&gt; p.<span class="m">Name</span>);
+<span class="k">var</span> table = <span class="k">new</span> <span class="t">Table</span>&lt;<span class="k">int</span>&gt;(rows, sort: sort);
+<span class="k">return</span> table.<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">FlexCol</span>().<span class="f">Label</span>(<span class="s">"Contributors"</span>)).<span class="f">Children</span>(
+    table.<span class="f">Header</span>(<span class="f">Div</span>().<span class="f">FlexRow</span>().<span class="f">Children</span>(
+        table.<span class="f">Column</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">160</span>).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Name"</span>)), <span class="s">"name"</span>),
+        table.<span class="f">Column</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">100</span>).<span class="f">Child</span>(<span class="f">Text</span>(() =&gt; <span class="f">Arrow</span>(table.<span class="f">DirectionOf</span>(<span class="s">"commits"</span>)))), <span class="s">"commits"</span>, sortable: <span class="k">true</span>))),
+    <span class="f">Div</span>().<span class="f">FlexCol</span>().<span class="f">For</span>(() =&gt; sorted.<span class="m">Value</span>, p =&gt; table.<span class="f">Row</span>(<span class="f">Div</span>().<span class="f">FlexRow</span>().<span class="f">Children</span>(
+        table.<span class="f">RowHeader</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">160</span>).<span class="f">Child</span>(<span class="f">Text</span>(p.<span class="m">Name</span>))),
+        table.<span class="f">Cell</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">100</span>).<span class="f">Child</span>(<span class="f">Text</span>(p.<span class="m">Commits</span>)))), p.<span class="m">Id</span>)));</code></pre></div>
+
+<h2 id="dialog-buttons-and-access-keys">Dialog buttons and access keys<a class="anchor" href="#dialog-buttons-and-access-keys"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p><code>.DefaultButton()</code> and <code>.CancelButton()</code> mark the buttons <kbd>Enter</kbd> and <kbd>Escape</kbd> press in their dialog, when nothing else took the key. <code>DialogButtons</code> marks both and puts them in the platform's order. <code>.AccessKey('s')</code> presses a button on <kbd>Alt</kbd>+<kbd>S</kbd> where the platform has access keys; the window's <code>AccessKeysShown</code> holds while <kbd>Alt</kbd> is down, for underlining the letters.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">DialogButtons</span>(
+    confirm: <span class="f">Div</span>().<span class="f">OnClick</span>(_ =&gt; <span class="f">save</span>()).<span class="f">AccessKey</span>(<span class="s">'s'</span>).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Save"</span>)),
+    cancel: <span class="f">Div</span>().<span class="f">OnClick</span>(_ =&gt; <span class="f">close</span>()).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Cancel"</span>)),
+    alternative: <span class="f">Div</span>().<span class="f">OnClick</span>(_ =&gt; <span class="f">discard</span>()).<span class="f">AccessKey</span>(<span class="s">'d'</span>).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Don't Save"</span>)));</code></pre></div>
+
+<h2 id="forms">Forms<a class="anchor" href="#forms"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>A <code>Form</code> keeps what each field holds for the person filling it in: whether it is dirty, touched or filled, and the messages its validators give. It knows no validation library. A <code>FormField</code> joins the form it is built in; its control holds <code>Dirty</code>, <code>Touched</code>, <code>Filled</code>, <code>Valid</code> and <code>Invalid</code> for styles, and its label, description and error text name and describe it to assistive technology.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> form = <span class="k">new</span> <span class="t">Form</span>
+{
+    <span class="m">Timing</span> = <span class="t">FormValidationTiming</span>.<span class="m">OnBlur</span>,          <span class="c">// messages show once a field is left</span>
+    <span class="m">OnSubmit</span> = ct =&gt; <span class="t">ValueTask</span>.<span class="m">CompletedTask</span>,      <span class="c">// called only when every validator passed</span>
+};
+<span class="k">var</span> email = <span class="k">new</span> <span class="t">FormField</span>(<span class="s">"Email"</span>) { <span class="m">Required</span> = <span class="k">true</span> };
+<span class="k">return</span> form.<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">FlexCol</span>().<span class="f">Gap</span>(<span class="n">12</span>), () =&gt; <span class="f">Div</span>().<span class="f">FlexCol</span>().<span class="f">Gap</span>(<span class="n">4</span>).<span class="f">Children</span>(
+    email.<span class="f">Label</span>(<span class="f">Text</span>(<span class="s">"Email"</span>)),
+    email.<span class="f">Control</span>(<span class="f">TextField</span>(address, <span class="s">"ada@example.org"</span>)
+        .<span class="f">When</span>(<span class="t">NodeStates</span>.<span class="m">Invalid</span>, s =&gt; s.<span class="f">BorderColor</span>(t =&gt; t.<span class="m">Danger</span>)), () =&gt; address.<span class="m">Value</span>),
+    email.<span class="f">ErrorText</span>(<span class="f">Div</span>().<span class="f">TextColor</span>(t =&gt; t.<span class="m">Danger</span>)),
+    form.<span class="f">SubmitButton</span>(<span class="f">Div</span>().<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Create account"</span>)))));</code></pre></div>
+
+<ul>
+  <li><code>Timing</code> says when messages show: on submit, once a field is left, or as it changes.</li>
+  <li>Submitting touches every field, asks every validator, moves focus to the first field in error, and calls <code>OnSubmit</code> only when there is none. <code>Reset</code> puts the fields back.</li>
+  <li>A validator is anything that implements <code>IFormValidator</code>. A field's own <code>Validate</code> function and <code>Required</code> are two.</li>
+</ul>
+
+<p><code>Iodine.Validation.CSUI</code> makes a model's Iodine.Validation validator the form's. Each message's path names the field it belongs to; one with no path is the form's own.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> rules = form.<span class="f">ValidateWith</span>(
+    () =&gt; <span class="k">new</span> <span class="t">Account</span> { <span class="m">Email</span> = address.<span class="m">Value</span>, <span class="m">Age</span> = <span class="k">int</span>.<span class="f">TryParse</span>(age.<span class="m">Value</span>, <span class="k">out</span> <span class="k">int</span> a) ? a : <span class="n">0</span> },
+    <span class="t">AccountValidator</span>.<span class="m">Instance</span>);                    <span class="c">// a path such as "Email" names the field</span>
+<span class="f">OnCleanup</span>(rules.<span class="m">Dispose</span>);</code></pre></div>
+    </article>
+    <nav class="pager" aria-label="Previous and next page">
+      <a class="prev" href="behaviour.html" rel="prev"><span class="pager-label">Previous</span><span class="pager-title">Behaviour</span></a>
+      <a class="next" href="components.html" rel="next"><span class="pager-label">Next</span><span class="pager-title">Headless primitives</span></a>
+    </nav>
+    <footer class="foot">
+      <p>Built by <code>site/build.py</code> from <code>site/content</code>. Every C# example on these pages is compiled from <code>site/snippets</code>, so it builds against the framework as it is.</p>
+    </footer>
+  </main>
+  <aside class="toc">
+    <nav aria-labelledby="toc-title">
+      <p class="toc-title" id="toc-title">On this page</p>
+      <ul>
+      <li><a href="#platform-conventions">Platform conventions</a></li>
+      <li><a href="#collections-and-selection">Collections and selection</a></li>
+      <li><a href="#selectable-lists">Selectable lists</a></li>
+      <li><a href="#list-boxes-trees-and-tables">List boxes, trees and tables</a></li>
+      <li><a href="#dialog-buttons-and-access-keys">Dialog buttons and access keys</a></li>
+      <li><a href="#forms">Forms</a></li>
+      </ul>
+    </nav>
+  </aside>
+</div>
+<p class="visually-hidden" id="announce" aria-live="polite"></p>
+<script src="assets/site.js" defer></script>
+</body>
+</html>

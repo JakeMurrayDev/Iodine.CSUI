@@ -1,5 +1,6 @@
 using Iodine.CSUI;
 using Iodine.CSUI.Testing;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Tests;
@@ -10,8 +11,6 @@ namespace Iodine.CSUI.Tests;
 /// </summary>
 public class InputHooksTests
 {
-    // ---------------------------------------------------------------- release
-
     [Fact]
     public void The_nodes_a_press_went_through_hear_its_release_wherever_the_pointer_is() => TestWindow.Run(() =>
     {
@@ -21,13 +20,13 @@ public class InputHooksTests
             Div().W(100).H(100).OnMouseUp(_ => heard.Add("outer")).Child(inner = Div().W(50).H(50).OnMouseUp(_ => heard.Add("inner"))),
             other = Div().W(100).H(100).OnMouseUp(_ => heard.Add("other"))));
         w.Press(inner).Hover(other).Release();
-        Assert.Equal(["inner", "outer"], heard);   // innermost first; not the node it was let go over
+        heard.Should().Equal(["inner", "outer"]);
         heard.Clear();
         w.Click(other);
-        Assert.Equal(["other"], heard);
+        heard.Should().Equal(["other"]);
         heard.Clear();
-        w.Release();                                // no press: nothing to hear
-        Assert.Empty(heard);
+        w.Release();
+        heard.Should().BeEmpty();
     });
 
     [Fact]
@@ -40,10 +39,8 @@ public class InputHooksTests
         w.Press(node);
         off.Set(true);
         w.Draw().Release();
-        Assert.Equal(1, ups);
+        ups.Should().Be(1);
     });
-
-    // ---------------------------------------------------------------- wheel
 
     [Fact]
     public void A_wheel_handler_hears_the_wheel_before_scrolling_and_can_take_it() => TestWindow.Run(() =>
@@ -55,15 +52,13 @@ public class InputHooksTests
             view = Div().W(100).H(100).OverflowYScroll().Child(
                 inner = Div().W(100).H(400).OnWheel(e => { heard++; return take; }))));
         w.Wheel(view, 50);
-        Assert.Equal(1, heard);
-        Assert.Equal(0, view.ScrollOffset.Y);       // taken: the view did not scroll
+        heard.Should().Be(1);
+        view.ScrollOffset.Y.Should().Be(0);
         take = false;
         w.Wheel(view, 50);
-        Assert.Equal(2, heard);
-        Assert.Equal(50, view.ScrollOffset.Y);      // passed on
+        heard.Should().Be(2);
+        view.ScrollOffset.Y.Should().Be(50);
     });
-
-    // ---------------------------------------------------------------- edits
 
     [Fact]
     public void A_field_asks_its_filters_before_each_edit_with_where_it_came_from() => TestWindow.Run(() =>
@@ -78,29 +73,29 @@ public class InputHooksTests
                 return !refuse;
             })));
         w.Click(field).Type("ab");
-        Assert.Equal(("a", 1, 1, "b", EditSource.Typing), asked[^1]);
+        asked[^1].Should().Be(("a", 1, 1, "b", EditSource.Typing));
         w.Key(Key.Backspace);
-        Assert.Equal(("ab", 1, 2, "", EditSource.Erasing), asked[^1]);
+        asked[^1].Should().Be(("ab", 1, 2, "", EditSource.Erasing));
         w.Host.ClipboardText = "xyz";
         w.Key("secondary-v");
-        Assert.Equal(EditSource.Paste, asked[^1].Source);
+        asked[^1].Source.Should().Be(EditSource.Paste);
         w.Key("secondary-z");
-        Assert.Equal(EditSource.Undo, asked[^1].Source);
+        asked[^1].Source.Should().Be(EditSource.Undo);
         w.Key("secondary-shift-z");
-        Assert.Equal(EditSource.Redo, asked[^1].Source);
+        asked[^1].Source.Should().Be(EditSource.Redo);
         w.Key("secondary-a").Key("secondary-x");
-        Assert.Equal(("axyz", 0, 4, "", EditSource.Cut), asked[^1]);
-        Assert.Equal("", field.Text);
+        asked[^1].Should().Be(("axyz", 0, 4, "", EditSource.Cut));
+        field.Text.Should().Be("");
 
         refuse = true;
         w.Type("q");
-        Assert.Equal("", field.Text);              // refused: nothing changes
-        w.Key("secondary-z");                      // undo refused: the cut stays undoable
-        Assert.Equal("", field.Text);
+        field.Text.Should().Be("");
+        w.Key("secondary-z");
+        field.Text.Should().Be("");
         refuse = false;
         w.Key("secondary-z");
-        Assert.Equal("axyz", field.Text);
-        Assert.Equal(EditSource.Undo, asked[^1].Source);
+        field.Text.Should().Be("axyz");
+        asked[^1].Source.Should().Be(EditSource.Undo);
     });
 
     [Fact]
@@ -111,7 +106,7 @@ public class InputHooksTests
             .FilterEdits((_, _, _, insert, _) => !insert.Contains('x'))
             .FilterEdits((_, _, _, insert, _) => !insert.Contains('y'))));
         w.Click(field).Type("axbyc");
-        Assert.Equal("abc", field.Text);
+        field.Text.Should().Be("abc");
     });
 
     [Fact]
@@ -121,11 +116,11 @@ public class InputHooksTests
         Node field = default;
         using var w = new TestWindow(() => Div().SizeFull().Child(field = TextField().W(200).H(24).OnTextChange(t => heard.Add(t.ToString()))));
         w.Click(field).Type("hi");
-        Assert.Equal(["h", "hi"], heard);
+        heard.Should().Equal(["h", "hi"]);
         w.Key("secondary-z");
-        Assert.Equal("", heard[^1]);
+        heard[^1].Should().Be("");
         field.Text = "set";
-        Assert.Equal(3, heard.Count);
+        heard.Count.Should().Be(3);
     });
 
     [Fact]
@@ -137,21 +132,21 @@ public class InputHooksTests
             .FilterEdits((text, start, end, insert, source) =>
             {
                 seen.Add((text.ToString(), start, end, insert.ToString(), source));
-                return source != EditSource.Composition || !insert.IsEmpty;   // keep the selection composing begins over
+                return source != EditSource.Composition || !insert.IsEmpty;
             })));
         w.Click(field);
         field.Select(1, 2);
         w.Window.Dispatch(new CompositionEvent("x", 1, 0));
-        Assert.Equal("abc", field.Text);   // the text in progress shows in place of the selection, but isn't text yet
+        field.Text.Should().Be("abc");
         w.Draw();
-        Assert.Equal("abc", w.Get(Role.TextField).Value);
+        w.Get(Role.TextField).Value.Should().Be("abc");
         w.Window.Dispatch(new CompositionEvent(""));
-        Assert.Equal("abc", field.Text);   // dropped: the selection is back
-        Assert.Equal((1, 2), (Math.Min(field.Selection.Anchor, field.Selection.Caret), Math.Max(field.Selection.Anchor, field.Selection.Caret)));
+        field.Text.Should().Be("abc");
+        ((Math.Min(field.Selection.Anchor, field.Selection.Caret), Math.Max(field.Selection.Anchor, field.Selection.Caret))).Should().Be((1, 2));
         w.Window.Dispatch(new CompositionEvent("y", 1, 0));
         w.Window.Dispatch(new TextInputEvent(new System.Text.Rune('Y')));
-        Assert.Equal("aYc", field.Text);
-        Assert.Equal(("abc", 1, 2, "Y", EditSource.Typing), seen[^1]);   // one edit: the selection replaced by the result
+        field.Text.Should().Be("aYc");
+        seen[^1].Should().Be(("abc", 1, 2, "Y", EditSource.Typing));
     });
 
     [Fact]
@@ -164,10 +159,8 @@ public class InputHooksTests
             .PassKeys((in KeyDownEvent k, int _, int _, int _) => k.Key == Key.Down)
             .OnKeyDown(k => { keys.Add(k.Key); return true; })));
         w.Click(field).Key(Key.Up).Key(Key.Down).Key(Key.Left);
-        Assert.Equal([Key.Up, Key.Down], keys);
+        keys.Should().Equal([Key.Up, Key.Down]);
     });
-
-    // ---------------------------------------------------------------- focus
 
     [Fact]
     public void Pressing_a_node_that_keeps_focus_leaves_it_where_it_was() => TestWindow.Run(() =>
@@ -178,14 +171,12 @@ public class InputHooksTests
             keeps = Div().W(24).H(24).KeepsFocus().Child(Div().W(10).H(10)),
             plain = Div().W(24).H(24)));
         w.Click(field);
-        Assert.True(field.IsFocused);
+        field.IsFocused.Should().BeTrue();
         w.Click(keeps);
-        Assert.True(field.IsFocused);
+        field.IsFocused.Should().BeTrue();
         w.Click(plain);
-        Assert.False(field.IsFocused);
+        field.IsFocused.Should().BeFalse();
     });
-
-    // ---------------------------------------------------------------- tickers
 
     [Fact]
     public void A_ticker_ticks_after_its_delay_then_every_period_and_starts_over_when_started_again() => TestWindow.Run(() =>
@@ -195,27 +186,27 @@ public class InputHooksTests
         var owner = Root(o => { ticker = UI.Ticker(() => ticks++); return o; });
         using var w = new TestWindow(() => Div().SizeFull());
         ticker.Start(TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(20));
-        Assert.True(ticker.IsRunning);
+        ticker.IsRunning.Should().BeTrue();
         w.Advance(TimeSpan.FromMilliseconds(90));
-        Assert.Equal(0, ticks);
+        ticks.Should().Be(0);
         w.Advance(TimeSpan.FromMilliseconds(15));
-        Assert.Equal(1, ticks);
+        ticks.Should().Be(1);
         w.Advance(TimeSpan.FromMilliseconds(41));
-        Assert.Equal(3, ticks);
-        ticker.Start(TimeSpan.FromMilliseconds(50));   // once, after 50 ms
+        ticks.Should().Be(3);
+        ticker.Start(TimeSpan.FromMilliseconds(50));
         w.Advance(TimeSpan.FromMilliseconds(200));
-        Assert.Equal(4, ticks);
-        Assert.False(ticker.IsRunning);
+        ticks.Should().Be(4);
+        ticker.IsRunning.Should().BeFalse();
         ticker.Start(TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10));
         ticker.Stop();
         w.Advance(TimeSpan.FromMilliseconds(50));
-        Assert.Equal(4, ticks);
+        ticks.Should().Be(4);
         ticker.Start(TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10));
-        owner.Dispose();                               // its owner gone: it stops for good
+        owner.Dispose();
         ticker.Start(TimeSpan.FromMilliseconds(10));
         w.Advance(TimeSpan.FromMilliseconds(50));
-        Assert.Equal(4, ticks);
-        Assert.False(ticker.IsRunning);
+        ticks.Should().Be(4);
+        ticker.IsRunning.Should().BeFalse();
     });
 
     [Fact]
@@ -223,6 +214,6 @@ public class InputHooksTests
     {
         Node node = default;
         using var w = new TestWindow(() => Div().SizeFull().Child(node = Div().W(20).H(20).State(NodeStates.Dragging)));
-        Assert.True(node.States.HasFlag(NodeStates.Dragging));
+        node.States.HasFlag(NodeStates.Dragging).Should().BeTrue();
     });
 }

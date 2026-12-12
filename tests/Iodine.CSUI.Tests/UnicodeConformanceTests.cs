@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
+
 using Iodine.CSUI.Typography;
 
 namespace Iodine.CSUI.Tests;
@@ -19,9 +20,16 @@ public class UnicodeConformanceTests
         while (reader.ReadLine() is string line)
         {
             int hash = line.IndexOf('#');
-            if (hash >= 0) line = line[..hash];
+            if (hash >= 0)
+            {
+                line = line[..hash];
+            }
+
             line = line.Trim();
-            if (line.Length > 0) yield return line;
+            if (line.Length > 0)
+            {
+                yield return line;
+            }
         }
     }
 
@@ -38,14 +46,20 @@ public class UnicodeConformanceTests
             text.Clear();
             expected.Clear();
             var tokens = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            // tokens: mark cp mark cp ... mark; the first mark is sot, the last eot.
             for (int t = 1; t + 1 < tokens.Length; t += 2)
             {
                 text.Append(char.ConvertFromUtf32(Convert.ToInt32(tokens[t], 16)));
-                if (t + 2 < tokens.Length - 1) expected.Add((text.Length, tokens[t + 1] == "÷"));
+                if (t + 2 < tokens.Length - 1)
+                {
+                    expected.Add((text.Length, tokens[t + 1] == "÷"));
+                }
             }
             var s = text.ToString();
-            if (breaks.Length < s.Length) breaks = new LineBreakKind[s.Length * 2];
+            if (breaks.Length < s.Length)
+            {
+                breaks = new LineBreakKind[s.Length * 2];
+            }
+
             LineBreaker.Compute(s, breaks);
             cases++;
             foreach (var (index, brk) in expected)
@@ -57,8 +71,8 @@ public class UnicodeConformanceTests
                 }
             }
         }
-        Assert.True(cases > 10_000, $"only {cases} cases read");
-        Assert.True(failures.Count == 0, $"{failures.Count} of {cases} cases fail, e.g.\n" + string.Join("\n", failures.Take(15)));
+        (cases > 10_000).Should().BeTrue($"only {cases} cases read");
+        (failures.Count == 0).Should().BeTrue($"{failures.Count} of {cases} cases fail, e.g.\n" + string.Join("\n", failures.Take(15)));
     }
 
     [Fact]
@@ -76,7 +90,10 @@ public class UnicodeConformanceTests
             for (int t = 1; t + 1 < tokens.Length; t += 2)
             {
                 text.Append(char.ConvertFromUtf32(Convert.ToInt32(tokens[t], 16)));
-                if (tokens[t + 1] == "÷") expected.Add(text.Length);
+                if (tokens[t + 1] == "÷")
+                {
+                    expected.Add(text.Length);
+                }
             }
             var s = text.ToString();
             var actual = new List<int>();
@@ -86,10 +103,13 @@ public class UnicodeConformanceTests
                 actual.Add(i);
             }
             cases++;
-            if (!actual.SequenceEqual(expected)) failures.Add(line);
+            if (!actual.SequenceEqual(expected))
+            {
+                failures.Add(line);
+            }
         }
-        Assert.True(cases > 500, $"only {cases} cases read");
-        Assert.True(failures.Count == 0, $"{failures.Count} of {cases} cases fail, e.g.\n" + string.Join("\n", failures.Take(15)));
+        (cases > 500).Should().BeTrue($"only {cases} cases read");
+        (failures.Count == 0).Should().BeTrue($"{failures.Count} of {cases} cases fail, e.g.\n" + string.Join("\n", failures.Take(15)));
     }
 
     [Fact]
@@ -113,7 +133,11 @@ public class UnicodeConformanceTests
             }
             var s = text.ToString();
             var direction = fields[1] switch { "0" => TextDirection.LeftToRight, "1" => TextDirection.RightToLeft, _ => TextDirection.Auto };
-            if (levels.Length < s.Length) levels = new byte[s.Length * 2];
+            if (levels.Length < s.Length)
+            {
+                levels = new byte[s.Length * 2];
+            }
+
             byte paragraph = bidi.Resolve(s, direction, levels);
             BidiResolver.ApplyLineRules(s, levels.AsSpan(0, s.Length), paragraph);
             cases++;
@@ -123,7 +147,11 @@ public class UnicodeConformanceTests
             var kept = new List<int>();
             for (int i = 0; ok && i < expectedLevels.Length; i++)
             {
-                if (expectedLevels[i] == "x") continue;
+                if (expectedLevels[i] == "x")
+                {
+                    continue;
+                }
+
                 kept.Add(i);
                 ok = levels[starts[i]] == int.Parse(expectedLevels[i]);
             }
@@ -135,10 +163,13 @@ public class UnicodeConformanceTests
                 var visual = string.Join(" ", order.Select(o => kept[o]));
                 ok = visual == fields[4].Trim();
             }
-            if (!ok) failures.Add(line + "  got " + paragraph + ": " + string.Join(" ", starts.Select(st => levels[st])));
+            if (!ok)
+            {
+                failures.Add(line + "  got " + paragraph + ": " + string.Join(" ", starts.Select(st => levels[st])));
+            }
         }
-        Assert.True(cases > 90_000, $"only {cases} cases read");
-        Assert.True(failures.Count == 0, $"{failures.Count} of {cases} cases fail, e.g.\n" + string.Join("\n", failures.Take(15)));
+        (cases > 90_000).Should().BeTrue($"only {cases} cases read");
+        (failures.Count == 0).Should().BeTrue($"{failures.Count} of {cases} cases fail, e.g.\n" + string.Join("\n", failures.Take(15)));
     }
 
     [Fact]
@@ -153,10 +184,14 @@ public class UnicodeConformanceTests
         {
             int n = rng.Next(1, 12);
             var s = buffer.AsSpan(0, n);
-            for (int i = 0; i < n; i++) s[i] = alphabet[rng.Next(alphabet.Length)];
+            for (int i = 0; i < n; i++)
+            {
+                s[i] = alphabet[rng.Next(alphabet.Length)];
+            }
+
             Iodine.CSUI.Typography.LineBreaker.Compute(s, fast);
             Iodine.CSUI.Typography.LineBreaker.ComputeByRules(s, full);
-            Assert.True(fast.AsSpan(0, n).SequenceEqual(full.AsSpan(0, n)), $"\"{s.ToString()}\"");
+            fast.AsSpan(0, n).SequenceEqual(full.AsSpan(0, n)).Should().BeTrue($"\"{s.ToString()}\"");
         }
     }
 }

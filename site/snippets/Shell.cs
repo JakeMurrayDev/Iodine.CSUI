@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Docs.Shell;
@@ -49,7 +50,11 @@ static class Shell
         var documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         var start = Path.Combine(documents, "Board.txt");
         var path = await Dialogs.SaveFile([new FileFilter("Text", "txt")], start, owner: platformWindow);
-        if (path == null) return;                           // cancelled
+        if (path == null)
+        {
+            return;                           // cancelled
+        }
+
         await File.WriteAllLinesAsync(path, lines);         // still on the UI thread after each await
 
         var images = await Dialogs.OpenFile(
@@ -79,7 +84,10 @@ static class Shell
             [new NotificationAction("open", "Open")], image: icon);
         Notifications.Responded += r =>
         {
-            if (r.Notification == id && r.Action is "open" or NotificationResponse.Default) open(path);
+            if (r.Notification == id && r.Action is "open" or NotificationResponse.Default)
+            {
+                open(path);
+            }
         };
         #endregion
     }
