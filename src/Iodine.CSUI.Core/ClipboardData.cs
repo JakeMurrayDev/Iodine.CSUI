@@ -2,12 +2,21 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 
+using SDL;
+
+using static SDL.SDL3;
+
 namespace Iodine.CSUI;
 
 /// <summary>
 /// SDL's clipboard by MIME type: what <see cref="PlatformWindow"/> offers for <see cref="IClipboard.Set"/>,
 /// <see cref="IClipboard.Get"/> and <see cref="IClipboard.Formats"/>. The items set are copied into one native block,
 /// which SDL hands back by type as an app pastes and frees when the clipboard changes.
+/// <para>
+/// Once SDL has taken the block, freeing it is SDL's alone: a failure after that has run the cleanup already or
+/// leaves it registered, so the block is let go through <c>SDL_ClearClipboardData</c>, which runs a registered
+/// cleanup once and nothing a second time. Only with no video subsystem does SDL never take it.
+/// </para>
 /// </summary>
 internal static unsafe partial class ClipboardData
 {
@@ -46,7 +55,7 @@ internal static unsafe partial class ClipboardData
             }
         }
 
-        if (types == 0)
+        if (types == 0 || SDL_WasInit(SDL_InitFlags.SDL_INIT_VIDEO) == 0)
         {
             return false;
         }
@@ -81,7 +90,7 @@ internal static unsafe partial class ClipboardData
 
         if (SetData(&Provide, &Release, (nint)block, names, (nuint)types) == 0)
         {
-            NativeMemory.Free(block);
+            SDL_ClearClipboardData();
             return false;
         }
 
