@@ -797,7 +797,9 @@ internal sealed partial class UiStore
         text[..start].CopyTo(joined);
         insert.CopyTo(joined[start..]);
         text[end..].CopyTo(joined[(start + insert.Length)..]);
-        return SecretText.Graphemes(joined);
+        int count = SecretText.Graphemes(joined);
+        joined.Clear();
+        return count;
     }
 
     /// <summary>
@@ -835,12 +837,19 @@ internal sealed partial class UiStore
     void ShowSecret(int box, SecretText secret)
     {
         int line = EditorRef(box).Line;
+        if (_privateLines != null && _privateLines.Contains(line))
+        {
+            WipeRun(line);
+        }
+
         if (secret.Revealed)
         {
+            (_privateLines ??= new()).Add(line);
             SetTextOf(line, secret.Text);
             return;
         }
 
+        _privateLines?.Remove(line);
         int n = SecretText.Graphemes(secret.Text);
         int at = _scratchLength;
         ScratchReserve(n);
@@ -850,6 +859,32 @@ internal sealed partial class UiStore
         try { SetTextOf(line, mask); }
         finally { _scratchLength = at; }
     }
+
+    /// <summary>Text nodes showing a revealed password: shaped without the word cache, and cleared before their text is replaced or freed.</summary>
+    HashSet<int>? _privateLines;
+
+    /// <summary>Clear a text node's characters and glyphs where they lie, to their runs' whole capacity, before they are replaced or freed.</summary>
+    void WipeRun(int id)
+    {
+        ref var run = ref Runs[Tree.Payload(id)];
+        Arena.Chars.AsSpan(run.Offset, TextArena.CapacityOf(run.Class)).Clear();
+        if (run.GlyphClass != TextRun.NoSlot)
+        {
+            Glyphs.Items.AsSpan(run.GlyphOffset, SlotArena<ShapedGlyph>.CapacityOf(run.GlyphClass)).Clear();
+        }
+    }
+
+    /// <summary>The editor's line node is about to be freed: clear it if it shows a revealed password.</summary>
+    void ForgetSecretLine(int line)
+    {
+        if (_privateLines != null && _privateLines.Remove(line))
+        {
+            WipeRun(line);
+        }
+    }
+
+    /// <summary>Whether a text node shows a revealed password.</summary>
+    internal bool IsPrivateLine(int id) => _privateLines != null && _privateLines.Contains(id);
 
     void SetSecretText(int box, SecretText secret, ReadOnlySpan<char> value)
     {

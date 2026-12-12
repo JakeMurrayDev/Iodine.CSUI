@@ -125,6 +125,22 @@ public sealed unsafe class TextShaper : IDisposable
     /// <value>The words held, the lookups that found their word, and the lookups that did not.</value>
     public (int Words, long Hits, long Misses) CacheStats => (_cache.Count, _cache.Hits, _cache.Misses);
 
+    /// <summary>Whether what is shaped now is private, such as a revealed password: its words are not looked up in the word cache or added to it.</summary>
+    internal bool Private
+    {
+        get => _cache.Private;
+        set => _cache.Private = value;
+    }
+
+    /// <summary>Clear what the last private shaping left in the shaper's buffers: its glyphs and HarfBuzz's buffer.</summary>
+    internal void ForgetPrivate()
+    {
+        Glyphs.AsSpan(0, GlyphCount).Clear();
+        GlyphCount = 0;
+        _cache.ForgetScratch();
+        HB.BufferClearContents(_buffer);
+    }
+
     /// <summary>Shapes <paramref name="text"/> in one font and size into <see cref="Glyphs"/>.</summary>
     /// <remarks>Printable ASCII that <paramref name="font"/> covers, as most labels are, skips itemizing and bidi.</remarks>
     /// <param name="text">The text to shape.</param>
@@ -728,8 +744,17 @@ internal sealed unsafe class WordCache : IDisposable
     static int HashOf(ReadOnlySpan<char> word, byte slot, byte script, bool rtl) =>
         string.GetHashCode(word) ^ (slot << 8 | script << 16 | (rtl ? 1 << 24 : 0)) * 16777619;
 
+    public bool Private;
+
+    public void ForgetScratch()
+    {
+        _scratch.AsSpan(0, _scratchCount).Clear();
+        _scratchCount = 0;
+    }
+
     public int Find(ReadOnlySpan<char> word, byte slot, byte script, bool rtl)
     {
+        if (Private) { return -1; }
         if (word.Length > MaxWordLength) { Misses++; return -1; }
         int hash = HashOf(word, slot, script, rtl);
         var entries = _entries.Span;
@@ -766,7 +791,7 @@ internal sealed unsafe class WordCache : IDisposable
     {
         int n = infos.Length;
         Span<Glyph> dst;
-        bool cache = word.Length <= MaxWordLength && n <= ushort.MaxValue;
+        bool cache = !Private && word.Length <= MaxWordLength && n <= ushort.MaxValue;
         if (cache && (_count == MaxEntries || _charTop + word.Length > MaxChars || _glyphTop + n > MaxGlyphs))
         {
             Clear();

@@ -1081,6 +1081,7 @@ internal sealed partial class UiStore : ILeafMeasure
             }
             if ((f & UiFlags.Editor) != 0 && _editors.Remove(id, out var editor))
             {
+                ForgetSecretLine(editor.Line);
                 editor.Secret?.Clear();
             }
 
@@ -1608,14 +1609,17 @@ internal sealed partial class UiStore : ILeafMeasure
         var text = Text!;
         var rich = run.Rich != 0 ? _richTexts[run.Rich - 1] : null;
         bool restyled = rich != null && rich.Resolve(ts, text);
-        if (run.Edited && run.GlyphCount >= 0 && run.FontSize == ts.FontSize && !restyled)
+        bool secret = IsPrivateLine(id);
+        if (run.Edited && run.GlyphCount >= 0 && run.FontSize == ts.FontSize && !restyled && !secret)
         {
             Reshape(ref run, ts);
             return ref run;
         }
         run.Edited = false;
         var chars = Arena.Chars.AsSpan(run.Offset, run.Length);
+        text.Shaper.Private = secret;
         var p = rich != null ? text.Shaper.Shape(chars, rich.FontRuns(0, run.Length), TextDirection.Auto) : text.Shaper.Shape(chars, ts.Font, ts.FontSize);
+        text.Shaper.Private = false;
         int n = text.Shaper.GlyphCount;
         if (run.GlyphClass != TextRun.NoSlot)
         {
@@ -1632,6 +1636,10 @@ internal sealed partial class UiStore : ILeafMeasure
             run.GlyphClass = (byte)c;
         }
         text.Shaper.Glyphs.AsSpan(0, n).CopyTo(Glyphs.Items.AsSpan(run.GlyphOffset));
+        if (secret)
+        {
+            text.Shaper.ForgetPrivate();
+        }
         run.GlyphCount = n;
         run.FontSize = ts.FontSize;
         run.LineHeight = ts.LineBoxHeight;

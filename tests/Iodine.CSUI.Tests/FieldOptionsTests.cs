@@ -183,6 +183,36 @@ public class FieldOptionsTests
     }
 
     [Fact]
+    public void A_revealed_password_stays_out_of_the_word_cache_and_is_cleared_where_it_lay_once_hidden()
+    {
+        const string Secret = "zqxjvkwb";
+        char mask = PlatformConventions.Current.MaskCharacter;
+        var shown = Signal(false);
+        var window = Mount(() => SecureField(Secret).Revealed(() => shown.Value), out var field);
+        var store = field.Store;
+        int words = Host.Text.Shaper.CacheStats.Words;
+
+        shown.Value = true;
+        window.Draw();
+        new string(store.Arena.Chars).Should().Contain(Secret);
+        Host.Text.Shaper.CacheStats.Words.Should().Be(words);
+        Host.Text.Shaper.Glyphs.AsSpan(0, Secret.Length).IndexOfAnyExcept(default(Iodine.CSUI.Typography.ShapedGlyph)).Should().Be(-1);
+        window.Accessibility().Get(Role.PasswordField).Value.Should().Be(new string(mask, Secret.Length));
+
+        Type(window, "q");
+        window.Draw();
+        shown.Value = false;
+        window.Draw();
+        new string(store.Arena.Chars).Should().NotContain(Secret[..4]);
+        field.Text.Should().Be(new string(mask, Secret.Length + 1));
+
+        shown.Value = true;
+        window.Draw();
+        window.Dispose();
+        new string(store.Arena.Chars).Should().NotContain(Secret[..4]);
+    }
+
+    [Fact]
     public void A_password_field_asks_for_password_input_and_a_plain_field_for_text()
     {
         var host = new WindowHostTests.RecordingHost(TextSystem.CreateDefault());

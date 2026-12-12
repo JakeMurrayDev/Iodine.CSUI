@@ -352,6 +352,18 @@ internal sealed partial class UiStore
     internal ReadOnlySpan<char> FieldChars(int id, ref char[] scratch)
     {
         ref var ed = ref EditorRef(id);
+        if (ed.Secret is { Revealed: true } secret)
+        {
+            int count = SecretText.Graphemes(secret.Text);
+            if (scratch.Length < count)
+            {
+                scratch = new char[System.Numerics.BitOperations.RoundUpToPowerOf2((uint)count)];
+            }
+
+            scratch.AsSpan(0, count).Fill(secret.Mask);
+            return scratch.AsSpan(0, count);
+        }
+
         var chars = TextChars(ed.Line);
         if (!ed.Composing)
         {
