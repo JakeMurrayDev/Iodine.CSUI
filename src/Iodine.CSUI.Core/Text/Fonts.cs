@@ -66,6 +66,15 @@ internal sealed unsafe class FontFace : IDisposable
 
     public bool IsColor => HasPng || HasLayers || HasPaint;
 
+    /// <summary>The face's family as its name table gives it (the typographic family, else the family), its weight and whether it is italic.</summary>
+    public (string? Family, int Weight, bool Italic) Style()
+    {
+        var family = HB.Name(Face, 16) ?? HB.Name(Face, 1);
+        int weight = (int)MathF.Round(HB.StyleGetValue(_probe, HB.Tag("wght")));
+        bool italic = HB.StyleGetValue(_probe, HB.Tag("ital")) >= 0.5f;
+        return (family, weight is > 0 and <= 1000 ? weight : 400, italic);
+    }
+
     /// <summary>Whether its glyphs can be drawn: by outline or from colour data.</summary>
     public bool Drawable => HasOutlines || IsColor;
 
@@ -87,11 +96,53 @@ internal sealed unsafe class FontFace : IDisposable
             blob = HB.BlobCreateFromFileOrFail(p);
         }
 
-        if (blob == IntPtr.Zero)
+        return blob == IntPtr.Zero ? null : Open(blob, path, index, postScriptName);
+    }
+
+    /// <summary>Open face <paramref name="index"/> of a font held in memory, which HarfBuzz copies; <paramref name="name"/> stands for its path.</summary>
+    public static FontFace? Open(ReadOnlySpan<byte> data, string name, int index)
+    {
+        IntPtr blob;
+        fixed (byte* p = data)
         {
-            return null;
+            blob = HB.BlobCreate(p, (uint)data.Length, 0, null, IntPtr.Zero);
         }
 
+        return blob == IntPtr.Zero ? null : Open(blob, name, index, null);
+    }
+
+    /// <summary>How many faces a font file or font in memory holds: 0 if it is not a font.</summary>
+    public static int CountFaces(string? path, ReadOnlySpan<byte> data)
+    {
+        IntPtr blob;
+        if (path != null)
+        {
+            var bytes = Encoding.UTF8.GetBytes(path + "\0");
+            fixed (byte* p = bytes)
+            {
+                blob = HB.BlobCreateFromFileOrFail(p);
+            }
+        }
+        else
+        {
+            fixed (byte* p = data)
+            {
+                blob = HB.BlobCreate(p, (uint)data.Length, 1, null, IntPtr.Zero);
+            }
+        }
+
+        if (blob == IntPtr.Zero)
+        {
+            return 0;
+        }
+
+        int count = (int)HB.FaceCount(blob);
+        HB.BlobDestroy(blob);
+        return count;
+    }
+
+    static FontFace? Open(IntPtr blob, string path, int index, string? postScriptName)
+    {
         uint faces = HB.FaceCount(blob);
         if (faces == 0) { HB.BlobDestroy(blob); return null; }
         if (postScriptName != null && faces > 1)
@@ -266,6 +317,12 @@ public sealed class FontCollection : IDisposable
             return _families[key] = face;
         }
 
+        SyncRegistry();
+        if (_registered.Count > 0 && Registered(family.Name, (int)weight, italic) is { } registered)
+        {
+            return _families[key] = registered;
+        }
+
         var found = _system.Find(family.Name, (int)weight, italic);
         face = found is { } f ? OpenFace(f.Path, f.Index, f.PostScriptName) : null;
         if (face == null && family.Id != 0)
@@ -279,6 +336,56 @@ public sealed class FontCollection : IDisposable
     }
 
     readonly Dictionary<int, FontFace> _files = new();
+    readonly List<(FontRegistry.Entry Entry, FontFace Face)> _registered = new();
+    int _registryVersion;
+
+    /// <summary>Take up the fonts registered since this collection last looked: open their faces, and forget the families and fallbacks found without them.</summary>
+    void SyncRegistry()
+    {
+        int version = FontRegistry.Version;
+        if (version == _registryVersion)
+        {
+            return;
+        }
+
+        _registryVersion = version;
+        var entries = FontRegistry.Entries;
+        for (int i = _registered.Count; i < entries.Length; i++)
+        {
+            var e = entries[i];
+            var face = e.Data != null ? FontFace.Open(e.Data, "memory:" + e.Order, e.Index) : FontFace.Open(e.Path!, e.Index);
+            if (face != null)
+            {
+                _registered.Add((e, face));
+            }
+        }
+
+        _families.Clear();
+        _fallbacks.Clear();
+    }
+
+    /// <summary>The registered face of <paramref name="family"/> that best fits a weight and style: the right style first, then the nearest weight; a variable face fits every weight on its axis.</summary>
+    FontFace? Registered(string family, int weight, bool italic)
+    {
+        FontFace? best = null;
+        int bestScore = int.MaxValue;
+        foreach (var (e, face) in _registered)
+        {
+            if (!string.Equals(e.Family, family, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            int distance = face.Weight is { } axis && weight >= axis.Min && weight <= axis.Max ? 0 : Math.Abs(e.Weight - weight);
+            int score = (e.Italic == italic ? 0 : 10_000) + distance;
+            if (score < bestScore)
+            {
+                (best, bestScore) = (face, score);
+            }
+        }
+
+        return best;
+    }
 
     /// <summary>
     /// Make the font in the file at <paramref name="path"/> the family <paramref name="name"/>, for every weight and
@@ -359,20 +466,24 @@ public sealed class FontCollection : IDisposable
     /// </summary>
     internal FontFace? Fallback(FontFace primary, ReadOnlySpan<char> cluster, int cp, bool emoji, int weight)
     {
+        SyncRegistry();
         var key = (cp, emoji, weight);
         if (_fallbacks.TryGetValue(key, out var face))
         {
             return face;
         }
 
-        face = null;
-        if (emoji && Emoji is { } e && e.Covers(cp))
+        face = _registered.Count > 0 ? RegisteredCovering(cp, emoji) : null;
+        if (face == null)
         {
-            face = e;
-        }
-        else if (_system.Fallback(primary, cluster, weight) is { } f)
-        {
-            face = OpenFace(f.Path, f.Index, f.PostScriptName);
+            if (emoji && Emoji is { } e && e.Covers(cp))
+            {
+                face = e;
+            }
+            else if (_system.Fallback(primary, cluster, weight) is { } f)
+            {
+                face = OpenFace(f.Path, f.Index, f.PostScriptName);
+            }
         }
 
         if (face != null && (!face.Covers(cp) || !(face.Drawable || _system.CanDraw(face))))
@@ -399,12 +510,31 @@ public sealed class FontCollection : IDisposable
 
     readonly List<SystemFontRef> _cascade = new();
 
+    /// <summary>The first registered face that draws <paramref name="cp"/>: for an emoji, the first in colour.</summary>
+    FontFace? RegisteredCovering(int cp, bool emoji)
+    {
+        foreach (var (_, face) in _registered)
+        {
+            if ((!emoji || face.IsColor) && face.Drawable && face.Covers(cp))
+            {
+                return face;
+            }
+        }
+
+        return null;
+    }
+
     /// <inheritdoc />
     public void Dispose()
     {
         for (int i = 0; i < SlotCount; i++)
         {
             HB.FontDestroy(Slots[i].Font);
+        }
+
+        foreach (var (_, face) in _registered)
+        {
+            face.Dispose();
         }
 
         foreach (var f in _faces.Values)

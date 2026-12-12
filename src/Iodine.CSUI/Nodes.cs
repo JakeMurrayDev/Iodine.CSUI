@@ -678,6 +678,8 @@ internal struct TextRun
     public bool HardBreaks, NoWrap, Truncated;
     public bool Edited;
     public bool ColorGlyphs;
+    /// <summary>Whether some of its glyphs come from a fallback font that stands taller above or below the baseline than its own, so a line holding them grows.</summary>
+    public bool Tall;
 
     public const byte NoSlot = 0xFF;
 }
@@ -909,6 +911,11 @@ internal sealed partial class UiStore : ILeafMeasure
     void FreeRun(int r)
     {
         ref var run = ref Runs[r];
+        if (run.Tall)
+        {
+            _tall?.Remove(run.GlyphOffset);
+        }
+
         if (run.Rich != 0)
         {
             _richTexts[run.Rich - 1] = null;
@@ -1635,6 +1642,11 @@ internal sealed partial class UiStore : ILeafMeasure
             int cap = SlotArena<ShapedGlyph>.CapacityOf(run.GlyphClass);
             if (n > cap || (cap > SlotArena<ShapedGlyph>.MinCapacity && n <= cap / 4))
             {
+                if (run.Tall)
+                {
+                    _tall?.Remove(run.GlyphOffset);
+                }
+
                 Glyphs.Free(run.GlyphOffset, run.GlyphClass);
                 run.GlyphClass = TextRun.NoSlot;
             }
@@ -1656,6 +1668,7 @@ internal sealed partial class UiStore : ILeafMeasure
         run.Width = p.Width;
         run.PrimaryFont = p.PrimaryFont;
         run.BaseLevel = p.BaseLevel;
+        run.Tall = rich == null && TallFallback(Glyphs.Items.AsSpan(run.GlyphOffset, n), p.PrimaryFont, ts.FontSize, run.LineHeight);
         run.HardBreaks = p.HasHardBreaks;
         run.NoWrap = ts.Wrap == TextWrap.NoWrap;
         run.MaxLines = ts.MaxLines;
@@ -1743,6 +1756,11 @@ internal sealed partial class UiStore : ILeafMeasure
             items[g].X += shift;
         }
         var made = shaper.Glyphs.AsSpan(0, m);
+        if (run.Rich == 0 && !run.Tall)
+        {
+            run.Tall = TallFallback(made, run.PrimaryFont, run.FontSize, run.LineHeight);
+        }
+
         for (int g = 0; g < m; g++)
         {
             ref var o = ref items[to + g0 + g];
@@ -1752,6 +1770,11 @@ internal sealed partial class UiStore : ILeafMeasure
         }
         if (move)
         {
+            if (run.Tall)
+            {
+                _tall?.Remove(from);
+            }
+
             if (run.GlyphClass != TextRun.NoSlot)
             {
                 Glyphs.Free(from, run.GlyphClass);
@@ -1995,17 +2018,17 @@ internal sealed partial class UiStore : ILeafMeasure
         if (run.LineClass != TextRun.NoSlot)
         {
             var lines = Lines.Items.AsSpan(run.LineOffset, run.LineCount);
-            return new(chars, glyphs, lines, run.Rich == 0 ? default : _richTexts[run.Rich - 1]!.Boxes(lines, chars));
+            return new(chars, glyphs, lines, run.Rich != 0 ? _richTexts[run.Rich - 1]!.Boxes(lines, chars) : run.Tall ? TallBoxes(ref run, lines, glyphs) : default);
         }
         single = TextLayout.SingleLine(chars, glyphs, run.Width);
-        return new(chars, glyphs, new ReadOnlySpan<TextLine>(in single),
-            run.Rich == 0 ? default : _richTexts[run.Rich - 1]!.Boxes(new ReadOnlySpan<TextLine>(in single), chars));
+        var one = new ReadOnlySpan<TextLine>(in single);
+        return new(chars, glyphs, one, run.Rich != 0 ? _richTexts[run.Rich - 1]!.Boxes(one, chars) : run.Tall ? TallBoxes(ref run, one, glyphs) : default);
     }
 
     /// <summary>How tall a text node's wrapped lines stand together.</summary>
     float TextHeight(ref TextRun run)
     {
-        if (run.Rich == 0)
+        if (run.Rich == 0 && !run.Tall)
         {
             return run.LineCount * run.LineHeight;
         }
@@ -2045,7 +2068,7 @@ internal sealed partial class UiStore : ILeafMeasure
         }
         var p = new ParagraphPaint(run.FontSize, run.LineHeight, run.Ascent, run.Width, run.BaseLevel, run.PrimaryFont,
             ts.Align, boxWidth, ts.Overflow == TextOverflow.Ellipsis, run.Truncated);
-        text.PaintLines(scene, view.Text, view.Glyphs, view.Lines, p, content, ts.Color, mask, scale);
+        text.PaintLines(scene, view.Text, view.Glyphs, view.Lines, view.Boxes, p, content, ts.Color, mask, scale);
         run.SpriteFirst = first;
         run.SpriteCount = scene.SpriteCount - first;
         run.ColorGlyphs = scene.ColorSpriteCount != colorFirst;

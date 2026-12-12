@@ -372,22 +372,28 @@ public sealed unsafe class TextSystem : IDisposable
     /// <param name="contentMaskDevice">The rectangle the glyphs are clipped to, in device pixels.</param>
     /// <param name="scaleFactor">The number of device pixels in a logical pixel.</param>
     public void PaintLines(Scene scene, ReadOnlySpan<char> text, ReadOnlySpan<ShapedGlyph> glyphs, ReadOnlySpan<TextLine> lines,
-        in ParagraphPaint p, Point origin, Rgba color, in Bounds contentMaskDevice, float scaleFactor)
+        in ParagraphPaint p, Point origin, Rgba color, in Bounds contentMaskDevice, float scaleFactor) =>
+        PaintLines(scene, text, glyphs, lines, default, p, origin, color, contentMaskDevice, scaleFactor);
+
+    /// <summary>Emit a paragraph's lines in one paint, each at its own box when <paramref name="boxes"/> holds one per line (lines grown for taller fallback glyphs), else one under the other.</summary>
+    internal void PaintLines(Scene scene, ReadOnlySpan<char> text, ReadOnlySpan<ShapedGlyph> glyphs, ReadOnlySpan<TextLine> lines,
+        ReadOnlySpan<LineBox> boxes, in ParagraphPaint p, Point origin, Rgba color, in Bounds contentMaskDevice, float scaleFactor)
     {
         float sizePx = p.FontSize * scaleFactor;
         for (int i = 0; i < lines.Length; i++)
         {
             ref readonly var line = ref lines[i];
-            float top = origin.Y + i * p.LineHeight;
+            float top = origin.Y + (boxes.IsEmpty ? i * p.LineHeight : boxes[i].Top);
+            float height = boxes.IsEmpty ? p.LineHeight : boxes[i].Height;
             float overhang = p.FontSize;
             var lineBounds = new Bounds((origin.X - overhang) * scaleFactor, (top - overhang) * scaleFactor,
-                (MathF.Max(p.BoxWidth, line.PenEnd - line.PenStart) + 2 * overhang) * scaleFactor, (p.LineHeight + 2 * overhang) * scaleFactor);
+                (MathF.Max(p.BoxWidth, line.PenEnd - line.PenStart) + 2 * overhang) * scaleFactor, (height + 2 * overhang) * scaleFactor);
             if (lineBounds.Intersect(contentMaskDevice).IsEmpty)
             {
                 continue;
             }
 
-            float baselineY = MathF.Round((top + p.Ascent) * scaleFactor);
+            float baselineY = MathF.Round((top + (boxes.IsEmpty ? p.Ascent : boxes[i].Baseline)) * scaleFactor);
             float x = origin.X + (p.BoxWidth > 0 ? TextLayout.AlignOffset(line, p.BoxWidth, p.Align, p.BaseLevel) : 0);
             bool last = i == lines.Length - 1;
             float limit = p.Ellipsis && last && (p.Truncated || line.Width > p.BoxWidth) ? p.BoxWidth : float.PositiveInfinity;

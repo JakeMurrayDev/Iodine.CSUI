@@ -2367,12 +2367,12 @@ For 10,000 rows, the signals thread's arrays now hold 22.1 MB, against 36.8 MB:
 This is a prototype.
 - **Text:**
   - **Colour fonts.** COLR version 1 clips are coverage masks multiplied together, so where two clip edges fall on the same pixel the edge comes out lighter than exact: on the test font at 37 px, one pixel per edge by up to 28 levels of 255. (Chrome is lighter still there.) Painted glyphs larger than 2,048 px are cut to that size.
-  - **Font files.** Fonts come from the system: there is no public way yet to add a font file by path. The tests add one through an internal call.
+  - **Font files.** A registered font file is tried in fallback before the system's fonts, but a family named in a style must be one of its faces' names: a registered face isn't matched by its PostScript name or a family's localized names.
   - **Fonts.** Font tracking tables (`trak`) are not applied.
   - **Windows and Linux** font lookup and fallback are written but untried.
   - **Faces drawn by the platform** (PingFang UI on macOS 26) are grey coverage only, and bold through CoreText's bold trait rather than the exact weight asked for. Elsewhere such a face is passed over.
   - **Wrapping.** A long word in right-to-left text overflows rather than splitting.
-  - **Line height** comes from the primary font, so a line of taller fallback glyphs is not made taller.
+  - **Line height.** A line holding fallback glyphs that stand a tenth of an em or more above or below the primary font grows to fit them, as a browser's line box does; one that stands less keeps the paragraph's height, so an emoji line doesn't jump. Rich text sizes its lines by its own runs, not by fallback fonts.
   - **Selection.** A selection across a direction change highlights one span per line, from its leftmost to its rightmost edge.
   - **LCD antialiasing** takes three draws where one would do with dual-source blending, which the bundled wgpu lacks. It is off on Linux unless `IODINE_SUBPIXEL` turns it on, and it has been checked on Windows only through its tests, not by eye yet.
 - **Text input:**

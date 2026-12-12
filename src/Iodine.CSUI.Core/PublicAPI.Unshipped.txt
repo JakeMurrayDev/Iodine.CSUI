@@ -278,6 +278,7 @@ Iodine.CSUI.FontWeight.Medium = 500 -> Iodine.CSUI.FontWeight
 Iodine.CSUI.FontWeight.Normal = 400 -> Iodine.CSUI.FontWeight
 Iodine.CSUI.FontWeight.SemiBold = 600 -> Iodine.CSUI.FontWeight
 Iodine.CSUI.FontWeight.Thin = 100 -> Iodine.CSUI.FontWeight
+Iodine.CSUI.Fonts
 Iodine.CSUI.FrameStats
 Iodine.CSUI.FrameStats.CpuMs.get -> double
 Iodine.CSUI.FrameStats.DrawCalls -> int
@@ -1756,6 +1757,8 @@ static Iodine.CSUI.FontFamily.Serif.get -> Iodine.CSUI.FontFamily
 static Iodine.CSUI.FontFamily.SystemUI.get -> Iodine.CSUI.FontFamily
 static Iodine.CSUI.FontFamily.operator !=(Iodine.CSUI.FontFamily left, Iodine.CSUI.FontFamily right) -> bool
 static Iodine.CSUI.FontFamily.operator ==(Iodine.CSUI.FontFamily left, Iodine.CSUI.FontFamily right) -> bool
+static Iodine.CSUI.Fonts.Register(System.ReadOnlyMemory<byte> data) -> System.Collections.Immutable.ImmutableArray<Iodine.CSUI.FontFamily>
+static Iodine.CSUI.Fonts.Register(string! path) -> System.Collections.Immutable.ImmutableArray<Iodine.CSUI.FontFamily>
 static Iodine.CSUI.FrameStats.operator !=(Iodine.CSUI.FrameStats left, Iodine.CSUI.FrameStats right) -> bool
 static Iodine.CSUI.FrameStats.operator ==(Iodine.CSUI.FrameStats left, Iodine.CSUI.FrameStats right) -> bool
 static Iodine.CSUI.Gradient.Linear(float angle, params System.ReadOnlySpan<Iodine.CSUI.ColorStop> stops) -> Iodine.CSUI.Gradient

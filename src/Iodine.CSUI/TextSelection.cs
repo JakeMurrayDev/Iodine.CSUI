@@ -92,12 +92,12 @@ internal sealed partial class UiStore
             return 0;
         }
 
-        if (y >= view.Lines.Length * run.LineHeight)
+        if (y >= view.Height(run.LineHeight))
         {
             return run.Length;
         }
 
-        var line = view.Lines[Math.Min(view.Lines.Length - 1, (int)(y / run.LineHeight))];
+        var line = view.Lines[view.LineAt(y, run.LineHeight)];
         x -= TextLayout.AlignOffset(line, boxWidth, ResolveTextStyle(id).Align, run.BaseLevel);
         return TextLayout.HitTest(view.Text, view.Glyphs, run.Width, line, run.BaseLevel, x);
     }
