@@ -7,6 +7,7 @@ Iodine.CSUI.Testing.Target.Point.init -> void
 Iodine.CSUI.Testing.Target.Target() -> void
 Iodine.CSUI.Testing.Target.Target(Iodine.CSUI.Point Point) -> void
 Iodine.CSUI.Testing.TestHost
+Iodine.CSUI.Testing.TestHost.ClipboardItems.get -> System.Collections.Generic.IReadOnlyList<Iodine.CSUI.ClipboardItem>!
 Iodine.CSUI.Testing.TestHost.ClipboardText.get -> string?
 Iodine.CSUI.Testing.TestHost.ClipboardText.set -> void
 Iodine.CSUI.Testing.TestHost.Cursor.get -> Iodine.CSUI.CursorStyle

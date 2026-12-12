@@ -113,9 +113,9 @@ internal sealed partial class UiStore
     {
         ref var ed = ref EditorRef(box);
         string copied = LineChars(ed.Line)[lo..hi].ToString();
-        clipboard.SetText(copied);
         if (ed.Rich is not { } rich)
         {
+            clipboard.SetText(copied);
             return;
         }
 
@@ -133,6 +133,7 @@ internal sealed partial class UiStore
         }
         _copiedRunCount = n;
         _copiedText = copied;
+        clipboard.Set(ClipboardItem.Text(copied), new ClipboardItem("text/html", RichHtml.Write(copied, _copiedRuns.AsSpan(0, n))));
     }
 
     /// <summary>Formats for pasting <paramref name="pasted"/> into a rich text area: those it was copied with, if a rich text area here copied it.</summary>

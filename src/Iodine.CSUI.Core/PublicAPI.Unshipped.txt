@@ -113,6 +113,16 @@ Iodine.CSUI.ClipPrim.I32 -> float
 Iodine.CSUI.ClipPrim.Parent -> uint
 Iodine.CSUI.ClipPrim.Radii -> Iodine.CSUI.Corners
 Iodine.CSUI.ClipPrim.Scale -> float
+Iodine.CSUI.ClipboardItem
+Iodine.CSUI.ClipboardItem.ClipboardItem() -> void
+Iodine.CSUI.ClipboardItem.ClipboardItem(string! MimeType, System.ReadOnlyMemory<byte> Data) -> void
+Iodine.CSUI.ClipboardItem.Data.get -> System.ReadOnlyMemory<byte>
+Iodine.CSUI.ClipboardItem.Data.init -> void
+Iodine.CSUI.ClipboardItem.Deconstruct(out string! MimeType, out System.ReadOnlyMemory<byte> Data) -> void
+Iodine.CSUI.ClipboardItem.Equals(Iodine.CSUI.ClipboardItem other) -> bool
+Iodine.CSUI.ClipboardItem.GetString() -> string!
+Iodine.CSUI.ClipboardItem.MimeType.get -> string!
+Iodine.CSUI.ClipboardItem.MimeType.init -> void
 Iodine.CSUI.Clock
 Iodine.CSUI.ColorStop
 Iodine.CSUI.ColorStop.Color.get -> Iodine.CSUI.Rgba
@@ -414,7 +424,10 @@ Iodine.CSUI.HeadlessHost.Text.get -> Iodine.CSUI.TextSystem!
 Iodine.CSUI.HeadlessHost.WaitForGpu.get -> bool
 Iodine.CSUI.HeadlessHost.WaitForGpu.set -> void
 Iodine.CSUI.IClipboard
+Iodine.CSUI.IClipboard.Formats.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Iodine.CSUI.IClipboard.Get(string! mimeType) -> byte[]?
 Iodine.CSUI.IClipboard.GetText() -> string?
+Iodine.CSUI.IClipboard.Set(params System.ReadOnlySpan<Iodine.CSUI.ClipboardItem> items) -> void
 Iodine.CSUI.IClipboard.SetText(string! text) -> void
 Iodine.CSUI.IDispatchScope
 Iodine.CSUI.IDispatchScope.Enter() -> void
@@ -788,8 +801,11 @@ Iodine.CSUI.LineMetrics.LineMetrics(float FontSize, float Width, float Ascent, f
 Iodine.CSUI.LineMetrics.Width.get -> float
 Iodine.CSUI.LineMetrics.Width.init -> void
 Iodine.CSUI.LocalClipboard
+Iodine.CSUI.LocalClipboard.Formats.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Iodine.CSUI.LocalClipboard.Get(string! mimeType) -> byte[]?
 Iodine.CSUI.LocalClipboard.GetText() -> string?
 Iodine.CSUI.LocalClipboard.LocalClipboard() -> void
+Iodine.CSUI.LocalClipboard.Set(params System.ReadOnlySpan<Iodine.CSUI.ClipboardItem> items) -> void
 Iodine.CSUI.LocalClipboard.SetText(string! text) -> void
 Iodine.CSUI.ModifierKeys
 Iodine.CSUI.Modifiers
@@ -994,7 +1010,9 @@ Iodine.CSUI.PlatformWindow.CloseRequested -> System.Action?
 Iodine.CSUI.PlatformWindow.Closed -> System.Action?
 Iodine.CSUI.PlatformWindow.ColorMatched.get -> bool?
 Iodine.CSUI.PlatformWindow.Dispose() -> void
+Iodine.CSUI.PlatformWindow.Formats.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Iodine.CSUI.PlatformWindow.Frame -> System.Action?
+Iodine.CSUI.PlatformWindow.Get(string! mimeType) -> byte[]?
 Iodine.CSUI.PlatformWindow.GetText() -> string?
 Iodine.CSUI.PlatformWindow.Gpu.get -> Iodine.CSUI.Rendering.GpuContext!
 Iodine.CSUI.PlatformWindow.Input -> System.Action<Iodine.CSUI.InputEvent>?
@@ -1022,6 +1040,7 @@ Iodine.CSUI.PlatformWindow.Resizable.set -> void
 Iodine.CSUI.PlatformWindow.Resized -> System.Action?
 Iodine.CSUI.PlatformWindow.Run() -> void
 Iodine.CSUI.PlatformWindow.ScaleFactor.get -> float
+Iodine.CSUI.PlatformWindow.Set(params System.ReadOnlySpan<Iodine.CSUI.ClipboardItem> items) -> void
 Iodine.CSUI.PlatformWindow.SetCursor(Iodine.CSUI.CursorStyle cursor) -> void
 Iodine.CSUI.PlatformWindow.SetHitTest(System.Func<Iodine.CSUI.Point, Iodine.CSUI.WindowRegion>? test) -> void
 Iodine.CSUI.PlatformWindow.SetText(string! text) -> void
@@ -1740,6 +1759,7 @@ override Iodine.CSUI.Bounds.ToString() -> string!
 override Iodine.CSUI.BoxShadow.GetHashCode() -> int
 override Iodine.CSUI.ClickEvent.GetHashCode() -> int
 override Iodine.CSUI.ClipPrim.GetHashCode() -> int
+override Iodine.CSUI.ClipboardItem.GetHashCode() -> int
 override Iodine.CSUI.ColorStop.GetHashCode() -> int
 override Iodine.CSUI.CompositionEvent.GetHashCode() -> int
 override Iodine.CSUI.Corners.GetHashCode() -> int
@@ -1842,6 +1862,14 @@ static Iodine.CSUI.ClickEvent.operator !=(Iodine.CSUI.ClickEvent left, Iodine.CS
 static Iodine.CSUI.ClickEvent.operator ==(Iodine.CSUI.ClickEvent left, Iodine.CSUI.ClickEvent right) -> bool
 static Iodine.CSUI.ClipPrim.operator !=(Iodine.CSUI.ClipPrim left, Iodine.CSUI.ClipPrim right) -> bool
 static Iodine.CSUI.ClipPrim.operator ==(Iodine.CSUI.ClipPrim left, Iodine.CSUI.ClipPrim right) -> bool
+static Iodine.CSUI.ClipboardItem.Files(params System.ReadOnlySpan<string!> paths) -> Iodine.CSUI.ClipboardItem
+static Iodine.CSUI.ClipboardItem.Html(string! html) -> Iodine.CSUI.ClipboardItem
+static Iodine.CSUI.ClipboardItem.IsText(string! mimeType) -> bool
+static Iodine.CSUI.ClipboardItem.Png(System.ReadOnlyMemory<byte> png) -> Iodine.CSUI.ClipboardItem
+static Iodine.CSUI.ClipboardItem.Text(string! text) -> Iodine.CSUI.ClipboardItem
+static Iodine.CSUI.ClipboardItem.TextType.get -> string!
+static Iodine.CSUI.ClipboardItem.operator !=(Iodine.CSUI.ClipboardItem left, Iodine.CSUI.ClipboardItem right) -> bool
+static Iodine.CSUI.ClipboardItem.operator ==(Iodine.CSUI.ClipboardItem left, Iodine.CSUI.ClipboardItem right) -> bool
 static Iodine.CSUI.Clock.Between(long start, long end) -> double
 static Iodine.CSUI.Clock.Ms(long since) -> double
 static Iodine.CSUI.Clock.Now.get -> long
@@ -2284,6 +2312,8 @@ static readonly Iodine.CSUI.Typography.TextLayout.HardBreaks -> System.Buffers.S
 ~override Iodine.CSUI.ClickEvent.ToString() -> string
 ~override Iodine.CSUI.ClipPrim.Equals(object obj) -> bool
 ~override Iodine.CSUI.ClipPrim.ToString() -> string
+~override Iodine.CSUI.ClipboardItem.Equals(object obj) -> bool
+~override Iodine.CSUI.ClipboardItem.ToString() -> string
 ~override Iodine.CSUI.ColorStop.Equals(object obj) -> bool
 ~override Iodine.CSUI.ColorStop.ToString() -> string
 ~override Iodine.CSUI.CompositionEvent.Equals(object obj) -> bool

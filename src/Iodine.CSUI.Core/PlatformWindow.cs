@@ -1263,6 +1263,16 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         Platform.ReturnUtf8(utf8);
     }
 
+    /// <inheritdoc />
+    /// <remarks>On macOS, HTML and PNG reach other apps as AppKit's own types for them.</remarks>
+    public void Set(params ReadOnlySpan<ClipboardItem> items) => ClipboardData.Set(items);
+
+    /// <inheritdoc />
+    public byte[]? Get(string mimeType) => ClipboardData.Get(mimeType);
+
+    /// <inheritdoc />
+    public IReadOnlyList<string> Formats => ClipboardData.Formats();
+
     /// <summary>Gets or sets the window's title.</summary>
     /// <value>The title. Setting it on a closing window does nothing.</value>
     public string Title

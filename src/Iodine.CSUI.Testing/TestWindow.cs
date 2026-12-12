@@ -42,7 +42,17 @@ public sealed class TestHost(TextSystem text, Size size, float scale) : IRenderH
 
     /// <summary>Gets or sets the host's clipboard: what was last cut or copied.</summary>
     /// <value>The clipboard's text, or <see langword="null"/> if nothing was.</value>
-    public string? ClipboardText { get; set; }
+    public string? ClipboardText
+    {
+        get => _clipboardText;
+        set
+        {
+            _clipboardText = value;
+            ClipboardItems = [];
+        }
+    }
+
+    string? _clipboardText;
 
     /// <inheritdoc />
     public void SetCursor(CursorStyle cursor) => Cursor = cursor;
@@ -63,8 +73,44 @@ public sealed class TestHost(TextSystem text, Size size, float scale) : IRenderH
     /// <inheritdoc />
     public void SetHitTest(Func<Point, WindowRegion>? test) => HitTest = test;
 
+    /// <summary>Gets what the clipboard holds besides its text, by MIME type: what the app last put there with <see cref="IClipboard.Set"/>.</summary>
+    /// <value>The items, text included; empty after text alone was set.</value>
+    public IReadOnlyList<ClipboardItem> ClipboardItems { get; private set; } = [];
+
     string? IClipboard.GetText() => ClipboardText;
+
     void IClipboard.SetText(string text) => ClipboardText = text;
+
+    void IClipboard.Set(params ReadOnlySpan<ClipboardItem> items)
+    {
+        _clipboardText = null;
+        foreach (var item in items)
+        {
+            if (ClipboardItem.IsText(item.MimeType))
+            {
+                _clipboardText = item.GetString();
+                break;
+            }
+        }
+
+        ClipboardItems = items.ToArray();
+    }
+
+    byte[]? IClipboard.Get(string mimeType)
+    {
+        foreach (var item in ClipboardItems)
+        {
+            if (string.Equals(item.MimeType, mimeType, StringComparison.OrdinalIgnoreCase))
+            {
+                return item.Data.ToArray();
+            }
+        }
+
+        return ClipboardItem.IsText(mimeType) && ClipboardText is { } text ? System.Text.Encoding.UTF8.GetBytes(text) : null;
+    }
+
+    IReadOnlyList<string> IClipboard.Formats =>
+        ClipboardItems.Count > 0 ? [.. ClipboardItems.Select(static i => i.MimeType)] : ClipboardText is null ? [] : new[] { ClipboardItem.TextType };
 }
 
 /// <summary>Where a pointer goes: a node's center, an accessibility node's center, or a point in the window.</summary>

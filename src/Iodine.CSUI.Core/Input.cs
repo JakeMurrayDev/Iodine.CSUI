@@ -1058,8 +1058,11 @@ public enum WindowRegion : byte
     Drag,
 }
 
-/// <summary>Defines the system clipboard, as text.</summary>
-/// <remarks>A host that has a clipboard implements it.</remarks>
+/// <summary>Defines the system clipboard: text, and data of other kinds by MIME type.</summary>
+/// <remarks>
+/// A host that has a clipboard implements it. One that keeps only text implements <see cref="GetText"/> and
+/// <see cref="SetText"/>, and the other members keep a text item and give it back.
+/// </remarks>
 public interface IClipboard
 {
     /// <summary>Gets the text on the clipboard.</summary>
@@ -1069,20 +1072,125 @@ public interface IClipboard
     /// <summary>Puts text on the clipboard.</summary>
     /// <param name="text">The text.</param>
     void SetText(string text);
+
+    /// <summary>Puts several kinds of one thing on the clipboard at once, replacing what it held: an app pasting takes the kind it reads best.</summary>
+    /// <param name="items">The kinds, by MIME type; text, then richer kinds, is the usual order.</param>
+    void Set(params ReadOnlySpan<ClipboardItem> items)
+    {
+        foreach (var item in items)
+        {
+            if (ClipboardItem.IsText(item.MimeType))
+            {
+                SetText(item.GetString());
+                return;
+            }
+        }
+    }
+
+    /// <summary>Gets what the clipboard holds of one kind.</summary>
+    /// <param name="mimeType">The MIME type, such as <c>text/html</c> or <c>image/png</c>.</param>
+    /// <returns>The data, or <see langword="null"/> if the clipboard holds nothing of that kind.</returns>
+    byte[]? Get(string mimeType) => ClipboardItem.IsText(mimeType) && GetText() is { } text ? System.Text.Encoding.UTF8.GetBytes(text) : null;
+
+    /// <summary>Gets the kinds the clipboard holds.</summary>
+    /// <value>Their MIME types, as the platform gives them.</value>
+    IReadOnlyList<string> Formats => GetText() is null ? [] : ClipboardItem.TextOnly;
+}
+
+/// <summary>Represents one kind of what is on the clipboard: data and its MIME type.</summary>
+/// <param name="MimeType">The MIME type, such as <c>text/html</c>, <c>image/png</c> or one of the app's own.</param>
+/// <param name="Data">The data.</param>
+public readonly record struct ClipboardItem(string MimeType, ReadOnlyMemory<byte> Data)
+{
+    /// <summary>Gets the MIME type of plain text, as the platform's clipboard names it.</summary>
+    /// <value><c>text/plain;charset=utf-8</c>.</value>
+    public static string TextType => "text/plain;charset=utf-8";
+
+    internal static readonly System.Collections.ObjectModel.ReadOnlyCollection<string> TextOnly = new([TextType]);
+
+    /// <summary>Makes plain text.</summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The text, in UTF-8.</returns>
+    public static ClipboardItem Text(string text) => new(TextType, System.Text.Encoding.UTF8.GetBytes(text));
+
+    /// <summary>Makes HTML, which word processors, mail and browsers paste with its formatting.</summary>
+    /// <param name="html">The HTML: a fragment, or a whole document.</param>
+    /// <returns>The HTML, in UTF-8.</returns>
+    public static ClipboardItem Html(string html) => new("text/html", System.Text.Encoding.UTF8.GetBytes(html));
+
+    /// <summary>Makes an image from a PNG file's bytes.</summary>
+    /// <param name="png">The PNG.</param>
+    /// <returns>The image.</returns>
+    public static ClipboardItem Png(ReadOnlyMemory<byte> png) => new("image/png", png);
+
+    /// <summary>Makes a list of files, as a <c>text/uri-list</c> of <c>file://</c> URLs.</summary>
+    /// <param name="paths">The files' full paths.</param>
+    /// <returns>The list.</returns>
+    public static ClipboardItem Files(params ReadOnlySpan<string> paths)
+    {
+        var list = new System.Text.StringBuilder();
+        foreach (var path in paths)
+        {
+            list.Append(new Uri(Path.GetFullPath(path)).AbsoluteUri).Append("\r\n");
+        }
+
+        return new("text/uri-list", System.Text.Encoding.UTF8.GetBytes(list.ToString()));
+    }
+
+    /// <summary>Reads the data as UTF-8 text.</summary>
+    /// <returns>The text.</returns>
+    public string GetString() => System.Text.Encoding.UTF8.GetString(Data.Span);
+
+    /// <summary>Determines whether a MIME type names plain text.</summary>
+    /// <param name="mimeType">The MIME type.</param>
+    /// <returns><see langword="true"/> for <c>text/plain</c>, with or without a charset; otherwise, <see langword="false"/>.</returns>
+    public static bool IsText(string mimeType) =>
+        mimeType.StartsWith("text/plain", StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>Represents a clipboard private to the process, for hosts without a system one.</summary>
 public sealed class LocalClipboard : IClipboard
 {
-    string? _text;
+    ClipboardItem[] _items = [];
 
     /// <summary>Initializes a new instance of the <see cref="LocalClipboard"/> class.</summary>
     /// <remarks>The new clipboard is empty.</remarks>
     public LocalClipboard() { }
 
     /// <inheritdoc />
-    public string? GetText() => _text;
+    public string? GetText()
+    {
+        foreach (var item in _items)
+        {
+            if (ClipboardItem.IsText(item.MimeType))
+            {
+                return item.GetString();
+            }
+        }
+
+        return null;
+    }
 
     /// <inheritdoc />
-    public void SetText(string text) => _text = text;
+    public void SetText(string text) => _items = [ClipboardItem.Text(text)];
+
+    /// <inheritdoc />
+    public void Set(params ReadOnlySpan<ClipboardItem> items) => _items = items.ToArray();
+
+    /// <inheritdoc />
+    public byte[]? Get(string mimeType)
+    {
+        foreach (var item in _items)
+        {
+            if (string.Equals(item.MimeType, mimeType, StringComparison.OrdinalIgnoreCase) || (ClipboardItem.IsText(mimeType) && ClipboardItem.IsText(item.MimeType)))
+            {
+                return item.Data.ToArray();
+            }
+        }
+
+        return null;
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<string> Formats => Array.ConvertAll(_items, static i => i.MimeType);
 }

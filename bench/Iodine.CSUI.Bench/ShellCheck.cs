@@ -42,6 +42,7 @@ static unsafe class ShellCheck
         if (OperatingSystem.IsMacOS())
         {
             MacDialogs(window);
+            MacClipboard(window);
         }
 
         if (OperatingSystem.IsMacOS())
@@ -68,6 +69,81 @@ static unsafe class ShellCheck
     }
 
     static bool Near(float a, float b) => MathF.Abs(a - b) <= 1;
+
+    static void MacClipboard(PlatformWindow window)
+    {
+        var pasteboard = ObjC.Send(ObjC.Class("NSPasteboard"), Sel("generalPasteboard"));
+        var saved = new List<List<(IntPtr Type, IntPtr Data)>>();
+        var items = ObjC.Send(pasteboard, Sel("pasteboardItems"));
+        for (nint i = 0, n = items == 0 ? 0 : ObjC.GetInt(items, Sel("count")); i < n; i++)
+        {
+            var item = ObjC.Send(items, Sel("objectAtIndex:"), i);
+            var types = ObjC.Send(item, Sel("types"));
+            var kept = new List<(IntPtr, IntPtr)>();
+            for (nint t = 0, m = ObjC.GetInt(types, Sel("count")); t < m; t++)
+            {
+                var type = ObjC.Send(types, Sel("objectAtIndex:"), t);
+                var data = ObjC.Send(item, Sel("dataForType:"), type);
+                if (data != 0)
+                {
+                    kept.Add((ObjC.Send(type, Sel("retain")), ObjC.Send(data, Sel("retain"))));
+                }
+            }
+
+            saved.Add(kept);
+        }
+
+        try
+        {
+            const string html = "<p><b>A card</b> to <i>do</i></p>";
+            byte[] card = [1, 2, 3, 4];
+            ((IClipboard)window).Set(ClipboardItem.Text("A card to do"), ClipboardItem.Html(html), new ClipboardItem("application/x-iodine-card", card));
+            Pump(2);
+            var types = ObjC.Send(pasteboard, Sel("types"));
+            var names = new List<string>();
+            for (nint t = 0, m = types == 0 ? 0 : ObjC.GetInt(types, Sel("count")); t < m; t++)
+            {
+                names.Add(ObjC.String(ObjC.Send(types, Sel("objectAtIndex:"), t)) ?? "");
+            }
+
+            string? plain = ObjC.String(ObjC.Send(pasteboard, Sel("stringForType:"), ObjC.NewString("public.utf8-plain-text")));
+            string? asHtml = ObjC.String(ObjC.Send(pasteboard, Sel("stringForType:"), ObjC.NewString("public.html")));
+            Check("text and HTML set together reach AppKit as its own types", plain == "A card to do" && asHtml == html, string.Join(", ", names));
+            var formats = ((IClipboard)window).Formats;
+            Check("the window reads back each kind it set, by MIME type",
+                window.GetText() == "A card to do"
+                && ((IClipboard)window).Get("text/html") is { } h && System.Text.Encoding.UTF8.GetString(h) == html
+                && ((IClipboard)window).Get("application/x-iodine-card") is { } c && c.AsSpan().SequenceEqual(card)
+                && formats.Contains("text/html") && formats.Contains("application/x-iodine-card"),
+                string.Join(", ", formats));
+            window.SetText("plain again");
+            Pump(1);
+            Check("text set alone replaces every kind", window.GetText() == "plain again" && ((IClipboard)window).Get("text/html") == null);
+        }
+        finally
+        {
+            ObjC.Send(pasteboard, Sel("clearContents"));
+            var array = ObjC.Send(ObjC.Class("NSMutableArray"), Sel("array"));
+            foreach (var kept in saved)
+            {
+                var item = ObjC.Send(ObjC.Send(ObjC.Class("NSPasteboardItem"), Sel("alloc")), Sel("init"));
+                foreach (var (type, data) in kept)
+                {
+                    ObjC.Send(item, Sel("setData:forType:"), data, type);
+                    ObjC.Release(type);
+                    ObjC.Release(data);
+                }
+
+                ObjC.Send(array, Sel("addObject:"), item);
+                ObjC.Release(item);
+            }
+
+            if (saved.Count > 0)
+            {
+                ObjC.Send(pasteboard, Sel("writeObjects:"), array);
+            }
+        }
+    }
 
     static void WindowOptionChecks(TextSystem text)
     {
