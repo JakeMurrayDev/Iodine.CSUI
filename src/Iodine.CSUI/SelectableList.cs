@@ -23,6 +23,8 @@ public sealed class SelectableList<TKey> : IKeyedSource
     readonly Signal<int> _focusVersion = new(0);
     readonly Signal<int> _rowsVersion = new(0);
     readonly Signal<bool> _emphasis = new(false);
+    Action<bool>? _onWindowActive;
+    Action<Node>? _onFocusMoved;
     readonly Typeahead _typeahead;
     readonly TabSource _tabSource;
     TKey _focused = default!;
@@ -272,11 +274,11 @@ public sealed class SelectableList<TKey> : IKeyedSource
             node.OnTextInput(t => _typeahead.Text(in t));
         }
 
-        node.OnWindowActive(WindowActive);
+        node.OnWindowActive(_onWindowActive ??= WindowActive);
         if (UsesVirtualFocus)
         {
             node.ActiveDescendant(ActiveRow);
-            node.OnWindowFocus(FocusMoved);
+            node.OnWindowFocus(_onFocusMoved ??= FocusMoved);
         }
         else
         {
@@ -297,7 +299,7 @@ public sealed class SelectableList<TKey> : IKeyedSource
                 });
             }
 
-            node.OnWindowFocus(FocusMoved);
+            node.OnWindowFocus(_onFocusMoved ??= FocusMoved);
             node.TabStop(!_hasTab || !RowOf(_tab).IsAlive);
         }
 
@@ -470,8 +472,10 @@ public sealed class SelectableList<TKey> : IKeyedSource
             Reactive.Bind(node, entry, static (n, e) =>
             {
                 bool on = e.List.Selection.IsSelected(e.Key);
-                NodeExtensions.SetSelected(n, on);
-                n.Store.SetComponentStates(n, NodeStates.Emphasized, on && e.List._emphasis.Value ? NodeStates.Emphasized : NodeStates.None);
+                var store = n.Store;
+                store.AccessRef(n).Selected = (sbyte)(on ? 1 : 0);
+                store.SetComponentStates(n, NodeStates.Selected | NodeStates.Emphasized,
+                    !on ? NodeStates.None : e.List._emphasis.Value ? NodeStates.Selected | NodeStates.Emphasized : NodeStates.Selected);
             });
         }
 
@@ -537,17 +541,25 @@ public sealed class SelectableList<TKey> : IKeyedSource
 
     void FocusMoved(Node now)
     {
-        _focusIn = now.IsAlive && (_root.IsAlive && _root.Contains(now) || _control.IsAlive && _control == now);
-        if (_focusIn)
+        if (!UsesVirtualFocus && TryGetEntry(now, out var entry))
+        {
+            NoteFocus(now, true);
+            entry.Focused();
+            return;
+        }
+
+        NoteFocus(now, now.IsAlive && (now == _root || now == _control || _root.IsAlive && _root.Contains(now)));
+    }
+
+    void NoteFocus(Node now, bool focusIn)
+    {
+        if (focusIn && !_focusIn)
         {
             _windowActive = now.IsWindowActive();
         }
 
-        _emphasis.Value = _focusIn && _windowActive;
-        if (!UsesVirtualFocus && TryGetEntry(now, out var entry))
-        {
-            entry.Focused();
-        }
+        _focusIn = focusIn;
+        _emphasis.Value = focusIn && _windowActive;
     }
 
     void WindowActive(bool active)
