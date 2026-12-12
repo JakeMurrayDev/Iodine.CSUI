@@ -2063,18 +2063,18 @@ public sealed partial class SignalWindow : IDisposable
         _ => '\0',
     };
 
-    Signal<bool>? _accessKeysShown;
+    static readonly ConditionalWeakTable<SignalWindow, Signal<bool>> s_accessKeysShown = new();
 
     /// <summary>
     /// Gets a value indicating whether access keys show: while Alt is held, where the platform uses access keys.
     /// </summary>
     /// <value><see langword="true"/> while access keys show; otherwise, <see langword="false"/>.</value>
     /// <remarks>Read in a binding, it follows the key, so a label can underline its access key only then.</remarks>
-    public bool AccessKeysShown => (_accessKeysShown ??= new Signal<bool>(false)).Value;
+    public bool AccessKeysShown => s_accessKeysShown.GetValue(this, static _ => new Signal<bool>(false)).Value;
 
     void ShowAccessKeys(bool on)
     {
-        if (_accessKeysShown is { } shown && (!on || PlatformConventions.Current.AccessKeys))
+        if (s_accessKeysShown.TryGetValue(this, out var shown) && (!on || PlatformConventions.Current.AccessKeys))
         {
             shown.Value = on;
         }
