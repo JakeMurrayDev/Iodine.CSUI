@@ -8,52 +8,70 @@ namespace Iodine.Headless.CSUI;
 
 /// <summary>
 /// What makes a <see cref="Menu"/> filterable: a query typed into its <see cref="Menu.Input"/> field narrows its items
-/// to those whose text matches (<see cref="TextFilter"/>: case, accents, spaces and punctuation ignored). Give it to the
-/// menu as it is made, <c>new Menu { Filter = new MenuFilter() }</c>; one filter serves one menu.
+/// to those whose text matches (<see cref="TextFilter"/>: case, accents, spaces and punctuation ignored).
 /// </summary>
+/// <remarks>
+/// Give it to the menu as it is made, <c>new Menu { Filter = new MenuFilter() }</c>; one filter serves one menu.
+/// </remarks>
 public sealed class MenuFilter
 {
     internal readonly Signal<string> Query;
     internal Menu? Owner;
 
-    /// <summary>A filter that keeps its own query, starting as <paramref name="query"/>.</summary>
+    /// <summary>Initializes a new instance of the <see cref="MenuFilter"/> class.</summary>
+    /// <param name="query">The query it starts with.</param>
+    /// <remarks>The filter keeps its query itself.</remarks>
     public MenuFilter(string query = "") : this(Signal(query)) { }
 
-    /// <summary>A filter whose query is <paramref name="query"/>: it reads and sets that signal.</summary>
+    /// <summary>Initializes a new instance of the <see cref="MenuFilter"/> class.</summary>
+    /// <param name="query">The signal holding the query, which the filter reads and sets.</param>
     public MenuFilter(Signal<string> query) => Query = query;
 
-    /// <summary>The query as typed. Read as a signal.</summary>
+    /// <summary>Gets the query as typed.</summary>
+    /// <value>The query, read as a signal.</value>
     public string Value => Query.Value;
 
-    /// <summary>
-    /// Asked before the query changes, with why: typing (<see cref="ChangeReason.InputChange"/>,
-    /// <see cref="ChangeReason.InputClear"/>), the clear button (<see cref="ChangeReason.ClearPress"/>), or the menu
-    /// closing, which empties it (<see cref="ChangeReason.PopupClose"/>). <see cref="ChangeDetails.Cancel"/> keeps it.
-    /// </summary>
+    /// <summary>Gets or initializes the handler asked before the query changes, with why.</summary>
+    /// <value>The handler, or <see langword="null"/> for none.</value>
+    /// <remarks>
+    /// The reason is typing (<see cref="ChangeReason.InputChange"/>, <see cref="ChangeReason.InputClear"/>), the clear
+    /// button (<see cref="ChangeReason.ClearPress"/>), or the menu closing, which empties it
+    /// (<see cref="ChangeReason.PopupClose"/>). <see cref="ChangeDetails.Cancel"/> keeps the query as it is.
+    /// </remarks>
     public ChangeHandler<string>? OnChange { get; init; }
 
     /// <summary>
-    /// Whether an item shows for a query, given the item's text and the query (trimmed, never empty), in place of
+    /// Gets or initializes the function that says whether an item shows for a query, in place of
     /// <see cref="TextFilter.Contains"/>.
     /// </summary>
+    /// <value>
+    /// A function given the item's text and the query (trimmed, never empty), or <see langword="null"/> to match with
+    /// <see cref="TextFilter.Contains"/>.
+    /// </value>
     public Func<string, string, bool>? Match { get; init; }
 
-    /// <summary>
-    /// Whether the query narrows the items. On by default; off, every item shows, for a menu that builds only the
-    /// matching items itself, while the query, the highlight and the empty part work as before.
-    /// </summary>
+    /// <summary>Gets or initializes a value indicating whether the query narrows the items.</summary>
+    /// <value><see langword="true"/> if the query narrows the items; otherwise, <see langword="false"/>. The default is <see langword="true"/>.</value>
+    /// <remarks>
+    /// Off, every item shows, for a menu that builds only the matching items itself, while the query, the highlight and
+    /// the empty part work as before.
+    /// </remarks>
     public bool Filters { get; init; } = true;
 
-    /// <summary>Whether typing highlights the first match, so Enter chooses it. Off by default.</summary>
+    /// <summary>Gets or initializes a value indicating whether typing highlights the first match, so Enter chooses it.</summary>
+    /// <value><see langword="true"/> if typing highlights the first match; otherwise, <see langword="false"/>. The default is <see langword="false"/>.</value>
     public bool AutoHighlight { get; init; }
 
     /// <summary>
-    /// Whether the first item is highlighted whenever none is, the query empty or not, and the pointer leaving the items
-    /// keeps the highlight where it was.
+    /// Gets or initializes a value indicating whether the first item is highlighted whenever none is, the query empty or
+    /// not.
     /// </summary>
+    /// <value><see langword="true"/> if an item is always highlighted; otherwise, <see langword="false"/>.</value>
+    /// <remarks>The pointer leaving the items then keeps the highlight where it was.</remarks>
     public bool AlwaysHighlight { get; init; }
 
-    /// <summary>The culture whose rules the default match lower cases by; the current culture by default.</summary>
+    /// <summary>Gets or initializes the culture whose rules the default match lower cases by.</summary>
+    /// <value>The culture, or <see langword="null"/> for the current culture.</value>
     public CultureInfo? Culture { get; init; }
 }
 
@@ -62,18 +80,21 @@ public partial class Menu
     MenuFilter? _filter;
     VirtualFocus? _nav;
     Memo<string> _filterQuery;
-    Signal<string?>? _frozenQuery;    // the query kept while the menu closes, the query itself emptied
+    Signal<string?>? _frozenQuery;
     Signal<int>? _itemsVersion;
     Node _input;
     int _queryVersion;
     TextFilter? _matcher;
     string? _acceptedQuery;
 
-    /// <summary>
-    /// Make it filterable: focus stays in its <see cref="Input"/> field as it opens, typing narrows its items, the arrow
+    /// <summary>Gets or initializes the filter that makes the menu filterable.</summary>
+    /// <value>The filter, or <see langword="null"/> for a menu that isn't filterable.</value>
+    /// <remarks>
+    /// With a filter, focus stays in the menu's <see cref="Input"/> field as it opens, typing narrows its items, the arrow
     /// keys move a highlight through the items that show (the field announces it as its active descendant), and Enter
     /// chooses the highlighted item. Typing no longer jumps to an item by its text: the field takes it.
-    /// </summary>
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The filter already serves another menu.</exception>
     public MenuFilter? Filter
     {
         get => _filter;
@@ -95,7 +116,7 @@ public partial class Menu
             _itemsVersion = Signal(0);
             _nav = new VirtualFocus
             {
-                HighlightOnHover = false,       // the menu's own pointer handling highlights
+                HighlightOnHover = false,
                 KeepOnPointerLeave = true,
                 StopsBetweenEnds = !(value.AutoHighlight || value.AlwaysHighlight),
                 Shows = ShowsNode,
@@ -106,14 +127,17 @@ public partial class Menu
         }
     }
 
-    // ------------------------------------------------------------------ parts
-
     /// <summary>
-    /// Make <paramref name="field"/>, a text field made without a value of its own (<c>TextField()</c>), the filter's
-    /// field: a search box that shows the query and takes focus as the menu opens (not for a touch, which would bring up
-    /// the keyboard). Up and Down move the highlight, Enter chooses the highlighted item, the arrow toward a submenu opens
-    /// the highlighted one, and Escape closes the menu.
+    /// Makes a text field the filter's field: a search box that shows the query and takes focus as the menu opens (not
+    /// for a touch, which would bring up the keyboard).
     /// </summary>
+    /// <param name="field">A text field made without a value of its own (<c>TextField()</c>).</param>
+    /// <returns>The field.</returns>
+    /// <remarks>
+    /// Up and Down move the highlight, Enter chooses the highlighted item, the arrow toward a submenu opens the highlighted
+    /// one, and Escape closes the menu.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The menu was made without a <see cref="Filter"/>.</exception>
     public Node Input(Node field)
     {
         var nav = _nav ?? throw new InvalidOperationException("Iodine: A menu's filter field needs a menu made with a Filter.");
@@ -128,10 +152,14 @@ public partial class Menu
         return field;
     }
 
-    /// <summary>
-    /// Make <paramref name="node"/> a button that empties the query, shown while there is one. It is no Tab stop, is
-    /// hidden from assistive technology (the field's own clearing does the same), and leaves focus in the field.
-    /// </summary>
+    /// <summary>Makes a node a button that empties the query, shown while there is one.</summary>
+    /// <param name="node">The button.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// It is no Tab stop, is hidden from assistive technology (the field's own clearing does the same), and leaves focus in
+    /// the field.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The menu was made without a <see cref="Filter"/>.</exception>
     public Node Clear(Node node)
     {
         if (_filter is not { } f)
@@ -144,9 +172,12 @@ public partial class Menu
     }
 
     /// <summary>
-    /// Make <paramref name="node"/> what shows while no item matches the query ("No results"): a status a screen reader
-    /// reads as it appears. Hidden otherwise.
+    /// Makes a node what shows while no item matches the query ("No results"): a status a screen reader reads as it
+    /// appears.
     /// </summary>
+    /// <param name="node">The node, hidden while some item matches.</param>
+    /// <returns>The node.</returns>
+    /// <exception cref="InvalidOperationException">The menu was made without a <see cref="Filter"/>.</exception>
     public Node Empty(Node node)
     {
         if (_filter is null)
@@ -157,9 +188,6 @@ public partial class Menu
         return node.Role(Role.Status).Live().Hidden(AnyShown);
     }
 
-    // ------------------------------------------------------------------ matching
-
-    // What narrows the items: the trimmed query (or the one kept while closing), empty when every item shows.
     string FilterQuery()
     {
         _queryVersion++;
@@ -179,7 +207,6 @@ public partial class Menu
         return q.Length == raw.Length ? raw : q.ToString();
     }
 
-    // Whether the item matches the query. Read as a signal.
     internal bool Shows(Entry e)
     {
         var q = _filterQuery.Value;
@@ -234,10 +261,8 @@ public partial class Menu
         return false;
     }
 
-    // A group of a filterable menu hides while none of its items match.
     internal Node HidesWhenEmpty(Node group) => _nav is null ? group : group.Hidden(() => !AnyShownIn(group));
 
-    // An item's text: its label, or the text it holds, read again once the menu has closed only if it changed.
     static string TextNow(Entry e)
     {
         if (e.Label is { } label)
@@ -254,11 +279,8 @@ public partial class Menu
         return e.Text;
     }
 
-    // ------------------------------------------------------------------ the query
-
     string ShownQuery() => _frozenQuery!.Value ?? _filter!.Query.Value;
 
-    // Asked before an edit the user makes, with the query it would leave.
     bool AskQuery(ReadOnlySpan<char> text, int start, int end, ReadOnlySpan<char> insert, EditSource source)
     {
         if (_filter!.OnChange is not { } ask)
@@ -288,7 +310,6 @@ public partial class Menu
         HighlightForQuery();
     }
 
-    // The query changed: the first match is highlighted when the menu highlights as the user types, else none.
     void HighlightForQuery()
     {
         var f = _filter!;
@@ -321,8 +342,6 @@ public partial class Menu
         }
     }
 
-    // The menu is closing: the query empties (asked, with PopupClose), while the field and the items keep showing it
-    // until the menu has closed.
     void QueryClosing()
     {
         var f = _filter!;
@@ -345,11 +364,8 @@ public partial class Menu
         f.Query.Value = "";
     }
 
-    // ------------------------------------------------------------------ the highlight and the keys
-
     void NavMoved(Node node, PointerKind? by) => _highlight.Value = node;
 
-    // Always highlighted: whenever the open menu has none highlighted, the first match.
     void HighlightAlways()
     {
         _ = _filterQuery.Value;
@@ -372,7 +388,6 @@ public partial class Menu
 
     Entry? HighlightedEntry() => _highlight.Peek() is { IsAlive: true } h && _items.TryGetValue(h, out var e) ? e : null;
 
-    // The keys the field leaves to the menu: the arrows along its items, and the one toward a highlighted submenu's side.
     bool InputPasses(in KeyDownEvent key, int anchor, int caret, int length)
     {
         if (key.Modifiers != Modifiers.None)
@@ -409,7 +424,6 @@ public partial class Menu
         bool horizontal = _orientation == Iodine.CSUI.Orientation.Horizontal;
         if (_list.IsForward(k.Key) || _list.IsBackward(k.Key) || (horizontal && k.Key is Key.Up or Key.Down))
         {
-            // Across a horizontal menu with nothing highlighted, Down enters at the first item and Up at the last.
             nav.Move(horizontal && k.Key is Key.Up or Key.Down ? k.Key == Key.Down : _list.IsForward(k.Key));
             return true;
         }
@@ -425,7 +439,6 @@ public partial class Menu
         return false;
     }
 
-    // Opened from the filter field of the menu it belongs to, by the arrow toward it: focus to its first item.
     void OpenFromFilter(Node trigger)
     {
         if (IsDisabled)

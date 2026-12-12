@@ -4,9 +4,7 @@ namespace Iodine.Headless.CSUI;
 
 /// <summary>
 /// A tree of items from data whose branches expand and collapse, as a file browser's: the framework's
-/// <see cref="SelectableList{TKey}"/> over a <see cref="TreeCollection{T, TKey}"/>. Up and Down move through the rows
-/// that show; Right expands a branch, then moves into it; Left collapses it, then moves to its parent (mirrored right to
-/// left). Each item says its level and whether it is expanded.
+/// <see cref="SelectableList{TKey}"/> over a <see cref="TreeCollection{T, TKey}"/>.
 /// <code>
 /// var files = new TreeCollection&lt;Entry, string&gt;(() =&gt; root.Value, e =&gt; e.Children, e =&gt; e.Path, e =&gt; e.Name);
 /// var tree = new Tree&lt;Entry, string&gt;(files);
@@ -14,6 +12,10 @@ namespace Iodine.Headless.CSUI;
 ///     tree.Toggle(Div(), e.Path), Text(e.Name)), e.Path)));
 /// </code>
 /// </summary>
+/// <remarks>
+/// Up and Down move through the rows that show; Right expands a branch, then moves into it; Left collapses it, then
+/// moves to its parent (mirrored right to left). Each item says its level and whether it is expanded.
+/// </remarks>
 /// <typeparam name="T">The type of the items.</typeparam>
 /// <typeparam name="TKey">The type of their keys.</typeparam>
 public sealed class Tree<T, TKey>
@@ -32,18 +34,23 @@ public sealed class Tree<T, TKey>
     }
 
     /// <summary>Gets the items.</summary>
+    /// <value>The items, with their keys, children and which branches are expanded.</value>
     public TreeCollection<T, TKey> Items { get; }
 
     /// <summary>Gets the selection.</summary>
+    /// <value>The keys of the items chosen.</value>
     public SelectionModel<TKey> Selection { get; }
 
     /// <summary>Gets or initializes what Enter, or a double press where the platform acts on one, does with an item.</summary>
+    /// <value>The action, given the item's key, or <see langword="null"/> for none.</value>
     public Action<TKey>? OnAction { get; init; }
 
     /// <summary>Gets or initializes a value indicating whether focus stays on the tree while a highlight moves.</summary>
+    /// <value><see langword="true"/> if focus stays on the tree; otherwise, <see langword="false"/>, and focus moves to each row.</value>
     public bool UsesVirtualFocus { get; init; }
 
-    /// <summary>Gets the behaviour the tree is made of.</summary>
+    /// <summary>Gets the behavior the tree is made of.</summary>
+    /// <value>The selectable list, made the first time it is read with the options set by then.</value>
     public SelectableList<TKey> List => _list ??= new SelectableList<TKey>(Items, Selection)
     {
         Role = Role.Tree,
@@ -52,6 +59,7 @@ public sealed class Tree<T, TKey>
     };
 
     /// <summary>Gets or sets where the rows lie, for paging: the virtual list they are rows of.</summary>
+    /// <value>The layout, or <see langword="null"/> when the rows aren't in a virtual list.</value>
     public IListLayout? Layout
     {
         get => List.Layout;

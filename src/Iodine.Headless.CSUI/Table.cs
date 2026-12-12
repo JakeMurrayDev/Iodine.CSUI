@@ -13,16 +13,18 @@ public enum SortDirection : byte
 }
 
 /// <summary>Represents how a table is sorted: by which column, which way.</summary>
-/// <param name="Column">The column's id.</param>
-/// <param name="Direction">Which way.</param>
+/// <param name="Column">The id of the column the table is sorted by.</param>
+/// <param name="Direction">Which way the column sorts.</param>
 public readonly record struct SortDescriptor(string Column, SortDirection Direction);
 
 /// <summary>
 /// A table of rows from data whose rows are chosen, with columns that sort: the framework's
-/// <see cref="SelectableList{TKey}"/> as a grid of rows, a header row of column headers, and cells. Pressing a sortable
-/// column's header sorts by it, ascending, then descending; the app sorts its data by <see cref="Sort"/>. Rows can be
-/// made with <c>For</c> or by a <see cref="VirtualList{T}"/>.
+/// <see cref="SelectableList{TKey}"/> as a grid of rows, a header row of column headers, and cells.
 /// </summary>
+/// <remarks>
+/// Pressing a sortable column's header sorts by it, ascending, then descending; the app sorts its data by
+/// <see cref="Sort"/>. Rows can be made with <c>For</c> or by a <see cref="VirtualList{T}"/>.
+/// </remarks>
 /// <typeparam name="TKey">The type of the rows' keys.</typeparam>
 public sealed class Table<TKey>
     where TKey : notnull
@@ -41,21 +43,28 @@ public sealed class Table<TKey>
     }
 
     /// <summary>Gets the rows.</summary>
+    /// <value>The rows, by key.</value>
     public IKeyedCollection<TKey> Rows { get; }
 
     /// <summary>Gets the selection.</summary>
+    /// <value>The keys of the rows chosen.</value>
     public SelectionModel<TKey> Selection { get; }
 
-    /// <summary>Gets how the table is sorted: the column and direction, or <see langword="null"/> when it isn't.</summary>
+    /// <summary>Gets how the table is sorted: the column and direction.</summary>
+    /// <value>A signal holding the sort, or <see langword="null"/> while the table isn't sorted.</value>
     public Signal<SortDescriptor?> Sort { get; }
 
     /// <summary>Gets or initializes the handler asked before the sort changes, which can refuse it.</summary>
+    /// <value>The handler, or <see langword="null"/> for none.</value>
+    /// <remarks>Canceling the details keeps the sort as it is.</remarks>
     public ChangeHandler<SortDescriptor>? OnSortChange { get; init; }
 
     /// <summary>Gets or initializes what Enter, or a double press where the platform acts on one, does with a row.</summary>
+    /// <value>The action, given the row's key, or <see langword="null"/> for none.</value>
     public Action<TKey>? OnAction { get; init; }
 
-    /// <summary>Gets the behaviour the table's rows are made of.</summary>
+    /// <summary>Gets the behavior the table's rows are made of.</summary>
+    /// <value>The selectable list, made the first time it is read with the options set by then.</value>
     public SelectableList<TKey> List => _list ??= new SelectableList<TKey>(Rows, Selection)
     {
         Role = Role.Grid,
@@ -64,6 +73,7 @@ public sealed class Table<TKey>
     };
 
     /// <summary>Gets or sets where the rows lie, for paging: the virtual list they are made by.</summary>
+    /// <value>The layout, or <see langword="null"/> when the rows aren't in a virtual list.</value>
     public IListLayout? Layout
     {
         get => List.Layout;
