@@ -105,7 +105,7 @@ public sealed class ImageData
     {
         if (width <= 0 || height <= 0)
         {
-            throw new ArgumentOutOfRangeException(nameof(width), "An image needs pixels.");
+            throw new ArgumentOutOfRangeException(nameof(width), "Iodine: An image needs pixels.");
         }
 
         if (rgba.Length < width * height * 4)

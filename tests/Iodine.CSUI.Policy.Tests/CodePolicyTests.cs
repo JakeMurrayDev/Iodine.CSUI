@@ -118,7 +118,7 @@ public sealed class CodePolicyTests
             foreach (var creation in root.DescendantNodes().OfType<BaseObjectCreationExpressionSyntax>())
             {
                 if (creation.Parent is not (ThrowStatementSyntax or ThrowExpressionSyntax)
-                    || creation.ArgumentList?.Arguments.FirstOrDefault()?.Expression is not { } message)
+                    || MessageOf(creation) is not { } message)
                 {
                     continue;
                 }
@@ -138,6 +138,24 @@ public sealed class CodePolicyTests
         }
 
         violations.AssertNone("Exception messages start with \"Iodine: \"");
+    }
+
+    static ExpressionSyntax? MessageOf(BaseObjectCreationExpressionSyntax creation)
+    {
+        if (creation.ArgumentList is not { Arguments: { Count: > 0 } arguments })
+        {
+            return null;
+        }
+
+        if (arguments.FirstOrDefault(a => a.NameColon?.Name.Identifier.ValueText == "message") is { } named)
+        {
+            return named.Expression;
+        }
+
+        string? type = creation is ObjectCreationExpressionSyntax { Type: var t } ? t.ToString().Split('.')[^1] : null;
+        return type is "ArgumentNullException" or "ArgumentOutOfRangeException"
+            ? arguments.Count >= 2 ? arguments[^1].Expression : null
+            : arguments[0].Expression;
     }
 
     static string? Leftmost(BinaryExpressionSyntax binary)

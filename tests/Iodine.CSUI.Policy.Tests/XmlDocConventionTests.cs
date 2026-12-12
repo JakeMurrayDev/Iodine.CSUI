@@ -171,7 +171,7 @@ public sealed partial class XmlDocConventionTests
 
     static string? ExpectedPropertyPrefix(IPropertySymbol property)
     {
-        string verbs = property.SetMethod switch
+        string verbs = (property.SetMethod is { } setter && ShippedApi.IsVisible(setter) ? setter : null) switch
         {
             null => "Gets",
             { IsInitOnly: true } => "Gets or initializes",

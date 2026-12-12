@@ -664,7 +664,7 @@ public sealed class Scene
     {
         if (layer <= 0 || layer >= _layerCount || !_layerLive[layer])
         {
-            throw new ArgumentOutOfRangeException(nameof(layer), "Only a live layer's transform can change in place.");
+            throw new ArgumentOutOfRangeException(nameof(layer), "Iodine: Only a live layer's transform can change in place.");
         }
 
         if (_layerLocal[layer] == transform)
