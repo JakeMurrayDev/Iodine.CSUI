@@ -214,6 +214,11 @@ internal sealed partial class UiStore
     internal void SetOpacity(Node n, float opacity, bool bound)
     {
         int id = Check(n);
+        if (!OwnEffectWritten(id, opacity, null, isTransform: false))
+        {
+            return;
+        }
+
         ShowOpacity(id, opacity, bound);
         TransitionWritten(id, StyleProps.Opacity);
     }
@@ -245,6 +250,11 @@ internal sealed partial class UiStore
     internal void SetTransform(Node n, Transform? t)
     {
         int id = Check(n);
+        if (!OwnEffectWritten(id, null, t, isTransform: true))
+        {
+            return;
+        }
+
         ShowTransform(id, t);
         TransitionWritten(id, StyleProps.Transform);
     }

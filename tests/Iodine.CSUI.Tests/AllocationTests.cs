@@ -27,7 +27,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         "draw gif kept", "draw gif streamed",
         "layout virtual", "layout virtual heights", "layout virtual sideways", "layout grid", "layout grid areas", "layout wrap",
         "services hover styles", "services actions", "services drag", "services theme",
-        "services activate", "services provided theme", "services transitions", "services focus ring",
+        "services activate", "services provided theme", "services transitions", "services state effects", "services focus ring",
     ];
 
     [Theory, MemberData(nameof(SteadyFrames))]
@@ -257,6 +257,51 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                                 .Hover(static s => s.Bg(Rgba.Hex(0x4C8DFF)).BorderColor(Rgba.Hex(0x7AA7FF)))
                                 .Active(static s => s.Bg(Rgba.Hex(0x2752C4)))
                                 .Transition(StyleProps.Colors, 120)
+                                .Child(Iodine.CSUI.UI.Text("Button")));
+                        }
+
+                        return root;
+                    });
+                    app = new Timed(window, d);
+                    window.Draw();
+                    var spots = new List<Point>();
+                    foreach (var c in window.Root.ChildNodes)
+                    {
+                        spots.Add(c.WindowPosition + new Point(10, 10));
+                    }
+
+                    long step = System.Diagnostics.Stopwatch.Frequency / 1000 * 16;
+                    return i =>
+                    {
+                        d.UseManualTime(d.Now + step);
+                        var p = spots[i * 7 % spots.Count];
+                        window.Dispatch(new MouseMoveEvent(p));
+                        if (i % 20 == 0)
+                        {
+                            window.Dispatch(new MouseDownEvent(p, MouseButton.Left));
+                        }
+
+                        if (i % 20 == 5)
+                        {
+                            window.Dispatch(new MouseUpEvent(p, MouseButton.Left));
+                        }
+
+                        window.Draw();
+                    };
+                }
+            case "services state effects":
+                {
+                    var d = Dispatcher.Current;
+                    d.UseManualTime(System.Diagnostics.Stopwatch.GetTimestamp());
+                    var window = SignalWindow.Mount(host, () =>
+                    {
+                        var root = U().SizeFull().Flex().FlexWrap().Gap(4).P(8);
+                        for (int i = 0; i < 40; i++)
+                        {
+                            root.Child(U().W(80).H(30).Bg(Rgba.Hex(0x333333)).OnClick(static _ => { })
+                                .Hover(static s => s.Opacity(0.7f))
+                                .Active(static s => s.Scale(0.95f))
+                                .Transition(StyleProps.Opacity | StyleProps.Transform, 120)
                                 .Child(Iodine.CSUI.UI.Text("Button")));
                         }
 

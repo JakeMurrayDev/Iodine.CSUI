@@ -1170,9 +1170,12 @@ Iodine.CSUI.StyleProps.TextColor = 4 -> Iodine.CSUI.StyleProps
 Iodine.CSUI.StyleProps.Transform = 16 -> Iodine.CSUI.StyleProps
 Iodine.CSUI.StyleProps.Width = 256 -> Iodine.CSUI.StyleProps
 Iodine.CSUI.StyleScope
+Iodine.CSUI.StyleScope.Opacity(float opacity) -> Iodine.CSUI.StyleScope!
+Iodine.CSUI.StyleScope.Scale(float scale) -> Iodine.CSUI.StyleScope!
 Iodine.CSUI.StyleScope.StyleRef.get -> Iodine.CSUI.Style
 Iodine.CSUI.StyleScope.StyleScope() -> void
 Iodine.CSUI.StyleScope.Theme.get -> Iodine.CSUI.Theme!
+Iodine.CSUI.StyleScope.Transform(Iodine.CSUI.Transform transform) -> Iodine.CSUI.StyleScope!
 Iodine.CSUI.TextBuilder
 Iodine.CSUI.TextBuilder.Append(System.ReadOnlySpan<char> text) -> Iodine.CSUI.TextBuilder
 Iodine.CSUI.TextBuilder.Append(char c) -> Iodine.CSUI.TextBuilder

@@ -864,6 +864,7 @@ Div().Bg(t => t.Surface).Border().Focusable()
 - **Which wins.** When several states hold, their styles apply in a fixed order: Hover, FocusWithin, Focused, FocusVisible, Active, DragOver, then the component states in the order above, then Disabled. So a pressed button looks pressed while hovered, a checked one looks checked while pressed, a closing popup takes its exit style whatever else holds, and a disabled control looks disabled. Styles for one state apply in the order written.
 - **Base and effective style.** What the node is given directly, by the fluent API or a binding, is its base. Before layout, the window works out the effective style of only those nodes whose state changed. A change to box colours alone restyles the quad in place, and one that also changes the text colour restyles the quad and recolours the text under the node where it lies, as a bound text colour does. Anything else, such as padding, size or border width, lays out again.
 - **Disabled.** A disabled node and everything in it take no pointer, key, action or drop events, lose focus if they had it, and are skipped by Tab.
+- **Opacity and transforms.** `s.Opacity(…)`, `s.Scale(…)` and `s.Transform(…)` draw the node through its layer while the state lasts: `.Hover(s => s.Opacity(0.8f)).Active(s => s.Scale(0.96f))` fades a button on hover and shrinks it while pressed. The node's own opacity and transform, set or bound, are kept as its base and show again when the state ends; one written while a state holds its value waits until then. With a transition they move in place, as a bound opacity or transform does: the layer's opacity or matrix rewritten, nothing repainted. Fading and scaling 40 buttons under the pointer is in the zero-allocation gate.
 - **When the functions run.** A style function runs each time its node's style is worked out. It is not a binding, so a signal it reads does not by itself restyle the node; bind the state instead (`Disabled(() => …)`). Theme tokens are the exception. `s.Bg(t => …)`, `s.TextColor(t => …)` and `s.BorderColor(t => …)` read the node's own theme, the one provided to its subtree or else the app's, as does `Themes.Current` inside a style function. A switch of the app's theme, or of a provided one, works out every state style again.
 
 **Transitions.** `.Transition(props, duration, easing, delay)` makes the listed style properties move to a new value instead of jumping, whatever gives the value: a state style, a binding, a theme switch or a setter:
@@ -2400,12 +2401,12 @@ This is a prototype.
   - **Caret moves** repaint the visible lines (about 110 µs at 30 lines) where moving the caret's quad would do.
   - **Undo.** Undo is per editor, with no window-wide history.
 - **Services:**
-  - **State styles** set style properties only: not opacity or transforms, which are node effects. Their functions are not bindings (see above): a signal one reads does not restyle the node, though a theme switch, the app's or a provided one, works them out again.
+  - **State styles.** Their functions are not bindings (see above): a signal one reads does not restyle the node, though a theme switch, the app's or a provided one, works them out again.
   - **Keymaps** are one per window, set by the app. A keymap file can only name actions registered in code.
   - **Drag and drop.** A drag held over the window from another app lights a node that takes files or text whatever its filter says, since the OS says what it holds only as it drops. Dragging out works on macOS and Windows, not on Linux, and has been tried on macOS only by its parts (see the decisions above); the dragged image is the system's icon, not the app's preview.
 - **Timing:**
   - **Frame time.** Animations read the time `Draw` starts, not the display's predicted present time, so motion can show up to a frame of jitter when frames are uneven.
-  - **Transitions** move between matrices, so a full turn is the same as none: spin with an `Animated<float>` or a frame callback. Sizes move only between two lengths of one kind. State styles cannot set opacity or transforms, so those move only when a binding or setter changes them.
+  - **Transitions** move between matrices, so a full turn is the same as none: spin with an `Animated<float>` or a frame callback. Sizes move only between two lengths of one kind.
   - **Loading boundaries** wait only for `Resource`s: a task awaited in a handler holds none up.
   - **Frame callbacks** are per thread, not per window: one keeps every window on that thread drawing.
 - **Drawing:**
