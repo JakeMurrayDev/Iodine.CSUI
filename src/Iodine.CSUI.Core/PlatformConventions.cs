@@ -66,40 +66,58 @@ public sealed record PlatformConventions
 
     private static PlatformConventions? s_default;
 
+    /// <summary>Initializes a new instance of the <see cref="PlatformConventions"/> record.</summary>
+    /// <remarks>Every convention starts at its default; set them with an object initializer, or start from a preset with <c>with</c>.</remarks>
+    public PlatformConventions()
+    {
+    }
+
     /// <summary>Gets or initializes the platform the conventions come from.</summary>
+    /// <value>The platform.</value>
     public PlatformKind Platform { get; init; }
 
     /// <summary>Gets or initializes which controls Tab reaches.</summary>
+    /// <value>The controls Tab reaches.</value>
     public KeyboardReach KeyboardReach { get; init; }
 
     /// <summary>Gets or initializes where a dialog puts the button that confirms it.</summary>
+    /// <value>Where the confirming button goes.</value>
     public ButtonOrder ButtonOrder { get; init; }
 
     /// <summary>Gets or initializes a value indicating whether a context menu opens as the secondary button comes up, rather than as it goes down.</summary>
+    /// <value><see langword="true"/> if a context menu opens on release; otherwise, <see langword="false"/>.</value>
     public bool ContextMenuOnRelease { get; init; }
 
     /// <summary>Gets or initializes a value indicating whether Alt with a letter presses the control whose access key it is.</summary>
+    /// <value><see langword="true"/> if access keys work; otherwise, <see langword="false"/>.</value>
     public bool AccessKeys { get; init; }
 
     /// <summary>Gets or initializes the modifier that adds an item to a list's selection or takes it out: ⌘ on macOS, Ctrl elsewhere.</summary>
+    /// <value>The modifier.</value>
     public Modifiers ToggleModifier { get; init; }
 
     /// <summary>Gets or initializes how a press on an item of a list changes the selection.</summary>
+    /// <value>How a press changes the selection.</value>
     public SelectionBehavior ListSelection { get; init; }
 
     /// <summary>Gets or initializes a value indicating whether a list's item acts on a double click, rather than on a single press.</summary>
+    /// <value><see langword="true"/> if an item acts on a double click; otherwise, <see langword="false"/>.</value>
     public bool ActivateOnDoubleClick { get; init; }
 
     /// <summary>Gets or initializes how long the pointer rests on a control before its tooltip shows.</summary>
+    /// <value>The delay before a tooltip shows.</value>
     public TimeSpan TooltipDelay { get; init; }
 
     /// <summary>Gets or initializes how long the pointer rests on a submenu's item before the submenu opens.</summary>
+    /// <value>The delay before a submenu opens.</value>
     public TimeSpan SubmenuDelay { get; init; }
 
     /// <summary>Gets or initializes how long typing to jump to an item waits for the next character before it starts again.</summary>
+    /// <value>The time typing waits for the next character.</value>
     public TimeSpan TypeaheadTimeout { get; init; }
 
     /// <summary>Gets the conventions of macOS, with its keyboard navigation setting off, as it ships.</summary>
+    /// <value>The macOS preset.</value>
     public static PlatformConventions MacOS { get; } = new()
     {
         Platform = PlatformKind.MacOS,
@@ -116,6 +134,7 @@ public sealed record PlatformConventions
     };
 
     /// <summary>Gets the conventions of Windows.</summary>
+    /// <value>The Windows preset.</value>
     public static PlatformConventions Windows { get; } = new()
     {
         Platform = PlatformKind.Windows,
@@ -132,6 +151,7 @@ public sealed record PlatformConventions
     };
 
     /// <summary>Gets the conventions of Linux, following GNOME.</summary>
+    /// <value>The Linux preset.</value>
     public static PlatformConventions Linux { get; } = new()
     {
         Platform = PlatformKind.Linux,
@@ -148,6 +168,7 @@ public sealed record PlatformConventions
     };
 
     /// <summary>Gets the conventions of iOS and iPadOS, for touch.</summary>
+    /// <value>The iOS preset.</value>
     public static PlatformConventions IOS { get; } = MacOS with
     {
         Platform = PlatformKind.IOS,
@@ -157,6 +178,7 @@ public sealed record PlatformConventions
     };
 
     /// <summary>Gets the conventions of Android, for touch.</summary>
+    /// <value>The Android preset.</value>
     public static PlatformConventions Android { get; } = Linux with
     {
         Platform = PlatformKind.Android,
@@ -195,6 +217,7 @@ public sealed record PlatformConventions
     };
 
     /// <summary>Gets the platform the app runs on.</summary>
+    /// <value>The running platform; Linux for any platform without a preset of its own.</value>
     public static PlatformKind RunningPlatform =>
         OperatingSystem.IsMacOS() ? PlatformKind.MacOS
         : OperatingSystem.IsWindows() ? PlatformKind.Windows

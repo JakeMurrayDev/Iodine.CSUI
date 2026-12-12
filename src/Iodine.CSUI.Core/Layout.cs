@@ -4,27 +4,41 @@ using System.Runtime.CompilerServices;
 
 namespace Iodine.CSUI;
 
-/// <summary>Leaf content (text) that can size itself.</summary>
+/// <summary>Defines leaf content, such as text, that can size itself.</summary>
 public interface IMeasurable
 {
-    /// <summary>Return the content size given the width available for it (may be +∞).</summary>
+    /// <summary>Measures the content, given the width available for it.</summary>
+    /// <param name="availableWidth">The width available, which may be <see cref="float.PositiveInfinity"/>.</param>
+    /// <returns>The content's size.</returns>
     Size Measure(float availableWidth);
 }
 
-/// <summary>Measures the leaves of a <see cref="LayoutTree"/> (one measurer per tree).</summary>
+/// <summary>Defines what measures the leaves of a <see cref="LayoutTree"/>.</summary>
+/// <remarks>A tree has one measurer.</remarks>
 public interface ILeafMeasure
 {
-    /// <summary>The content size of leaf <paramref name="node"/>, given the width available to it (may be +∞).
-    /// <paramref name="payload"/> is whatever the tree's owner stored with <see cref="LayoutTree.SetLeaf"/>.
-    /// Runs in the middle of layout, which holds references into the tree's arrays: it must not add or free nodes.</summary>
+    /// <summary>Measures a leaf's content, given the width available to it.</summary>
+    /// <remarks>
+    /// It runs in the middle of layout, which holds references into the tree's arrays: it must not add or free nodes.
+    /// </remarks>
+    /// <param name="tree">The tree the leaf is in.</param>
+    /// <param name="node">The leaf's id.</param>
+    /// <param name="payload">What the tree's owner stored with <see cref="LayoutTree.SetLeaf"/>.</param>
+    /// <param name="availableWidth">The width available, which may be <see cref="float.PositiveInfinity"/>.</param>
+    /// <returns>The content's size.</returns>
     Size Measure(LayoutTree tree, int node, int payload, float availableWidth);
 
-    /// <summary>
-    /// Where leaf <paramref name="node"/> draws, relative to its border box, now that its border box is
-    /// <paramref name="width"/> by <paramref name="height"/>. Asked once per final layout pass, and only by a
-    /// tree that tracks ink. The default is the measured content at the content box; a measurer whose drawing
-    /// can overhang that (glyphs) returns more.
-    /// </summary>
+    /// <summary>Gets where a leaf draws, now that its border box has its final size.</summary>
+    /// <remarks>
+    /// It is asked once per final layout pass, and only by a tree that tracks ink. The default is the measured content at
+    /// the content box; a measurer whose drawing can overhang that, as glyphs can, returns more.
+    /// </remarks>
+    /// <param name="tree">The tree the leaf is in.</param>
+    /// <param name="node">The leaf's id.</param>
+    /// <param name="payload">What the tree's owner stored with <see cref="LayoutTree.SetLeaf"/>.</param>
+    /// <param name="width">The width of the leaf's border box.</param>
+    /// <param name="height">The height of the leaf's border box.</param>
+    /// <returns>Where the leaf draws, relative to its border box.</returns>
     Bounds Ink(LayoutTree tree, int node, int payload, float width, float height)
     {
         ref readonly var st = ref tree.StyleOf(node);
@@ -33,62 +47,88 @@ public interface ILeafMeasure
     }
 }
 
-/// <summary>A node's layout result in logical px, relative to its parent's border box.</summary>
+/// <summary>Represents a node's layout result in logical pixels, relative to its parent's border box.</summary>
 public record struct LayoutBox
 {
-    public float X, Y, Width, Height;
+    /// <summary>Represents the x of the box's left edge, relative to the parent's border box.</summary>
+    public float X;
+
+    /// <summary>Represents the y of the box's top edge, relative to the parent's border box.</summary>
+    public float Y;
+
+    /// <summary>Represents the box's width.</summary>
+    public float Width;
+
+    /// <summary>Represents the box's height.</summary>
+    public float Height;
+
+    /// <summary>Gets the box as bounds.</summary>
+    /// <value>The box, relative to the parent's border box.</value>
     public readonly Bounds Local => new(X, Y, Width, Height);
 }
 
-/// <summary>What a change mark on a <see cref="LayoutTree"/> node says (<see cref="LayoutTree.MarkChanged"/>).</summary>
+/// <summary>Specifies what a change mark on a <see cref="LayoutTree"/> node says.</summary>
+/// <remarks><see cref="LayoutTree.MarkChanged"/> leaves the marks.</remarks>
 [Flags]
 public enum ChangeMarks : byte
 {
+    /// <summary>Specifies no mark.</summary>
     None = 0,
-    /// <summary>The node changed, perhaps in how it sits among its parent's children: its kind, its children, whether it shows.</summary>
+
+    /// <summary>Specifies that the node changed, perhaps in how it sits among its parent's children: its kind, its children, whether it shows.</summary>
     Changed = 1,
-    /// <summary>The node, or something below it, has a mark.</summary>
+
+    /// <summary>Specifies that the node, or something below it, has a mark.</summary>
     Below = 2,
-    /// <summary>Only what the node says of itself changed, such as a state.</summary>
+
+    /// <summary>Specifies that only what the node says of itself changed, such as a state.</summary>
     States = 4,
-    /// <summary>As <see cref="States"/>, for every node in it.</summary>
+
+    /// <summary>Specifies that only what each node in the node's subtree says of itself changed, as <see cref="States"/> does for one node.</summary>
     StatesWithin = 8,
 }
 
-/// <summary>
-/// Where a node's window position may have changed since a reader last took the marks (<see cref="LayoutTree.MarkMoved"/>).
-/// </summary>
+/// <summary>Specifies where a node's window position may have changed since a reader last took the marks.</summary>
+/// <remarks><see cref="LayoutTree.MarkMoved"/> leaves the marks.</remarks>
 [Flags]
 public enum MoveMarks : byte
 {
+    /// <summary>Specifies no mark.</summary>
     None = 0,
-    /// <summary>Its box changed, or it joined a new parent: it and everything in it may be somewhere else.</summary>
+
+    /// <summary>Specifies that the node's box changed, or it joined a new parent: it and everything in it may be somewhere else.</summary>
     Moved = 1,
-    /// <summary>Its scroll offset changed: everything in it is somewhere else, though it is not.</summary>
+
+    /// <summary>Specifies that the node's scroll offset changed: everything in it is somewhere else, though it is not.</summary>
     Scrolled = 2,
-    /// <summary>Something below the node has a mark.</summary>
+
+    /// <summary>Specifies that something below the node has a mark.</summary>
     Below = 4,
 }
 
-/// <summary>
-/// Layout nodes as records in one array, addressed by integer id (0 means none). Children are an
-/// intrusive linked list, a node's style is an id into the shared <see cref="StyleTable"/>, and the
+/// <summary>Represents layout nodes as records in one array, addressed by integer id, where 0 means none.</summary>
+/// <remarks>
+/// <para>
+/// Children are an intrusive linked list, a node's style is an id into the shared <see cref="StyleTable"/>, and the
 /// records hold no references, so a tree of any size is a handful of objects for the GC.
+/// </para>
 /// <list type="bullet">
 /// <item>The GPUI prototype rebuilds its tree every frame: it calls <see cref="Clear"/> and allocates afresh.</item>
 /// <item>The signals prototype keeps one tree and frees subtrees as they leave; freed ids are reused, and a
 /// generation number per record lets handles detect that their node is gone.</item>
 /// </list>
-/// Results are stored relative to the parent, so a subtree whose inputs did not change can be skipped
-/// and simply re-positioned.
-/// </summary>
+/// <para>
+/// Results are stored relative to the parent, so a subtree whose inputs did not change can be skipped and simply
+/// placed again.
+/// </para>
+/// </remarks>
 public sealed class LayoutTree
 {
     [Flags]
     internal enum RecordFlags : byte
     {
         Live = 1, Leaf = 2, SizeValid = 4, LayoutValid = 8,
-        Changed = 16, ChangedBelow = 32, States = 64, StatesWithin = 128,   // change marks, as ChangeMarks shifted 4
+        Changed = 16, ChangedBelow = 32, States = 64, StatesWithin = 128,
     }
 
     /// <summary>
@@ -99,14 +139,14 @@ public sealed class LayoutTree
     {
         public int Gen;
         public RecordFlags Flags;
-        public MoveMarks Moves;         // in the padding after Flags: the record stays 92 bytes
-        public byte Earlier;            // how many of a container's earlier size results are valid (in the padding too)
+        public MoveMarks Moves;
+        public byte Earlier;
         public int Parent, FirstChild, LastChild, NextSibling, ChildCount;
         public int Style;
-        public int Payload;             // a leaf's, for its measurer; a container's first earlier size entry + 1, or 0
+        public int Payload;
         public LayoutBox Box;
         public CacheKey SizeKey, LayoutKey;
-        public float SizeW, SizeH;      // the size cache's value
+        public float SizeW, SizeH;
     }
 
     internal Record[] Nodes = new Record[256];
@@ -116,17 +156,9 @@ public sealed class LayoutTree
     {
         public CacheKey Key;
         public float W, H;
-        public int Next;   // the container's next entry, or the next free one; -1 at the end
+        public int Next;
     }
 
-    // The size results a container had before its latest one, a chain of entries its Payload starts and its Earlier
-    // counts. A box asks a child sized by its content for its size under a few constraints a pass: its basis, its
-    // cross size at that basis, each again under the few constraints the box itself is asked under. With one entry
-    // each answer would put out the others, and a child that holds others would work them all out again for each,
-    // doubling the work at every level of nesting. The constraints a container meets are few (up to eight in chains
-    // that turn between rows and columns), so it keeps up to MaxEarlier more, and the work grows with the number of
-    // boxes. A leaf works out only itself again, so it keeps one. A container's chain grows the first time it is
-    // asked for more and is kept until it is freed: the entries are as many as its constraints, not the tree's nodes.
     internal const int MaxEarlier = 7;
     internal SizeEntry[] EarlierSizes = [];
     int _earlierTop, _earlierFree = -1, _earlierLive;
@@ -205,61 +237,71 @@ public sealed class LayoutTree
         _earlierFree = -1;
     }
 
-    // In-flow content extent of scroll containers, and of the nodes that measure their content (MeasureContent).
     readonly Dictionary<int, Size> _content = new();
     int _top = 1, _live;
 
-    // Free slots below _top, one bit each. Alloc takes the lowest, so live nodes stay packed at the front
-    // of the arrays and a new subtree lands in ascending order: a paint or layout walk then reads memory
-    // mostly forwards, which matters once the tree no longer fits in cache. (A LIFO free list hands back
-    // slots in whatever order they were freed, scattering a new list's rows across the old ones' slots.)
     ulong[] _freeBits = new ulong[256 / 64];
-    int _freeCount, _freeHint;   // _freeHint: no free bit lives in a word below this one
+    int _freeCount, _freeHint;
 
+    /// <summary>Represents the styles the tree's nodes refer to.</summary>
     public readonly StyleTable Styles = new();
+
+    /// <summary>Represents what measures the tree's leaves, or <see langword="null"/> for none.</summary>
     public ILeafMeasure? Measurer;
 
-    // Flex items while a layout runs: each container takes a slice above its parent's and gives it back on
-    // return, so nested layouts need no pool round trip (the shared pool finds its per-thread store each time).
+    /// <summary>Initializes a new instance of the <see cref="LayoutTree"/> class.</summary>
+    /// <remarks>The new tree is empty, with only the default style.</remarks>
+    public LayoutTree()
+    {
+    }
+
     internal FlexLayout.Item[] FlexItems = new FlexLayout.Item[64];
     internal int FlexItemTop;
 
-    // The tracks each grid hands the subgrid it is laying out, innermost last; reused, so nested grids allocate nothing.
     internal GridLayout.SubgridFrame[] SubgridFrames = [];
     internal int SubgridDepth;
-    // Grids' scratch: items and tracks as stacks (a grid inside a grid takes more on top), and the cells
-    // placement marks taken, which one placement uses at a time.
     internal GridLayout.Item[] GridItems = [];
     internal GridLayout.Track[] GridTrackStack = [];
     internal int GridItemTop, GridTrackTop;
     internal bool[] GridCells = [];
     internal int[] GridFit = [];
 
-    /// <summary>
-    /// Ink, indexed by node id: everywhere a subtree can draw, relative to its node's border box. That is
-    /// its own box and shadow, the ink of children it does not clip, and for a leaf what its measurer's
-    /// <see cref="ILeafMeasure.Ink"/> reports. A painter may skip a subtree whose ink misses the clip.
-    /// Null unless <see cref="TrackInk"/> is set: a tree rebuilt every frame has nothing to skip ahead of.
-    /// </summary>
+    /// <summary>Represents the ink of each node, indexed by node id: everywhere its subtree can draw, relative to its border box.</summary>
+    /// <remarks>
+    /// Ink is the node's own box and shadow, the ink of children it doesn't clip, and for a leaf what its measurer's
+    /// <see cref="ILeafMeasure.Ink"/> reports. A painter may skip a subtree whose ink misses the clip. It is
+    /// <see langword="null"/> unless <see cref="TrackInk"/> is set: a tree rebuilt every frame has nothing to skip ahead of.
+    /// </remarks>
     public Bounds[]? Ink;
 
-    /// <summary>Keep <see cref="Ink"/> for every node from the next layout on.</summary>
+    /// <summary>Gets or sets a value indicating whether the tree keeps <see cref="Ink"/> for every node from the next layout on.</summary>
+    /// <value><see langword="true"/> to keep ink; otherwise, <see langword="false"/>.</value>
     public bool TrackInk
     {
         get => Ink != null;
         set => Ink = value ? Ink ?? new Bounds[Nodes.Length] : null;
     }
 
+    /// <summary>Gets the number of live nodes.</summary>
+    /// <value>The number of nodes allocated and not freed.</value>
     public int LiveCount => _live;
+
+    /// <summary>Gets the number of node slots the tree's arrays hold.</summary>
+    /// <value>The number of slots, used or not.</value>
     public int Capacity => Nodes.Length;
 
-    /// <summary>Bytes in the tree's per-node arrays, used or not.</summary>
+    /// <summary>Gets the bytes in the tree's per-node arrays.</summary>
+    /// <value>The bytes reserved, used or not.</value>
     public long ReservedBytes =>
         (long)Nodes.Length * Unsafe.SizeOf<Record>() + _freeBits.Length * 8L + (Ink?.Length ?? 0) * (long)Unsafe.SizeOf<Bounds>()
         + EarlierSizes.Length * (long)Unsafe.SizeOf<SizeEntry>();
 
-    // ------------------------------------------------------------------ lifetime
-
+    /// <summary>Allocates a node, with the default style and no children.</summary>
+    /// <remarks>
+    /// A freed id is reused, the lowest first, so live nodes stay packed at the front of the arrays and a new subtree lands in
+    /// ascending order, which a walk of the tree reads mostly forwards.
+    /// </remarks>
+    /// <returns>The new node's id.</returns>
     public int Alloc()
     {
         int id;
@@ -287,7 +329,7 @@ public sealed class LayoutTree
             id = _top++;
         }
         ref var n = ref Nodes[id];
-        int gen = Math.Max(1, n.Gen);   // Free bumped it; a slot never used starts at 1
+        int gen = Math.Max(1, n.Gen);
         n = default;
         n.Gen = gen;
         n.Flags = RecordFlags.Live;
@@ -301,7 +343,9 @@ public sealed class LayoutTree
         return id;
     }
 
-    /// <summary>Free one node and drop its style reference. Does not unlink it from its parent or free its children.</summary>
+    /// <summary>Frees one node and drops its style reference.</summary>
+    /// <remarks>It doesn't unlink the node from its parent or free its children. Once no node is live, the tree starts again from the front.</remarks>
+    /// <param name="id">The node's id.</param>
     public void Free(int id)
     {
         ref var n = ref Nodes[id];
@@ -321,7 +365,6 @@ public sealed class LayoutTree
         n.Gen = gen;
         if (--_live == 0)
         {
-            // Empty: start again from the front. Slots keep their generations, so old handles stay stale.
             Array.Clear(_freeBits, 0, (_top + 63) >> 6);
             _freeCount = 0;
             _freeHint = 0;
@@ -339,7 +382,8 @@ public sealed class LayoutTree
         }
     }
 
-    /// <summary>Free every node and style at once (for trees rebuilt every frame).</summary>
+    /// <summary>Frees every node and style at once.</summary>
+    /// <remarks>It is for trees rebuilt every frame.</remarks>
     public void Clear()
     {
         if (_freeCount != 0)
@@ -363,15 +407,13 @@ public sealed class LayoutTree
     {
         int old = Nodes.Length;
         int n = old + Math.Max(256, old / 2);
-        n = (n + 63) & ~63;   // whole words of free bits
+        n = (n + 63) & ~63;
         Array.Resize(ref Nodes, n);
         Array.Resize(ref _freeBits, n / 64);
         if (Ink != null)
         {
             Array.Resize(ref Ink, n);
         }
-        // Slots made again after a trim start at the highest generation a trimmed slot reached, so a
-        // handle to a trimmed slot never matches the node that later takes it.
         if (_genFloor != 0)
         {
             for (int i = old; i < n; i++)
@@ -383,13 +425,13 @@ public sealed class LayoutTree
 
     int _genFloor;
 
-    /// <summary>
-    /// Give back the slots above the highest live node, keeping <paramref name="headroom"/> more (and at
-    /// least 256). Live nodes keep their ids, so every live handle stays valid; a handle to a slot given
-    /// back stays stale. The arrays are large-object-heap sized for any real window, so growing them
-    /// again costs a gen-2 collection's worth of budget: trim when a tree has shrunk for good, not
-    /// between frames.
-    /// </summary>
+    /// <summary>Gives back the slots above the highest live node.</summary>
+    /// <remarks>
+    /// Live nodes keep their ids, so every live handle stays valid, and a handle to a slot given back stays stale. The arrays
+    /// are on the large object heap for any real window, so growing them again costs a gen-2 collection's worth of budget:
+    /// trim when a tree has shrunk for good, not between frames.
+    /// </remarks>
+    /// <param name="headroom">The slots to keep above the highest live node; at least 256 are kept in all.</param>
     public void TrimExcess(int headroom = 0)
     {
         int top = _top;
@@ -397,7 +439,6 @@ public sealed class LayoutTree
         {
             top--;
         }
-        // Free slots from top up stop being free slots and become never-used ones again.
         for (int id = top; id < _top; id++)
         {
             ref ulong word = ref _freeBits[id >> 6];
@@ -432,12 +473,22 @@ public sealed class LayoutTree
         }
     }
 
+    /// <summary>Determines whether a handle still names a live node.</summary>
+    /// <param name="id">The node's id.</param>
+    /// <param name="gen">The generation the handle was made with.</param>
+    /// <returns><see langword="true"/> if the node is live and of that generation; otherwise, <see langword="false"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool IsLive(int id, int gen) => (uint)id < (uint)Nodes.Length && Nodes[id].Gen == gen && (Nodes[id].Flags & RecordFlags.Live) != 0;
+
+    /// <summary>Gets the generation of a node's slot.</summary>
+    /// <param name="id">The node's id.</param>
+    /// <returns>The generation, which changes each time the slot is freed.</returns>
     public int Generation(int id) => Nodes[id].Gen;
 
-    // ------------------------------------------------------------------ structure
-
+    /// <summary>Adds a node at the end of another's children.</summary>
+    /// <remarks>It doesn't take the child from a parent it already has, or mark anything for layout.</remarks>
+    /// <param name="parent">The parent's id.</param>
+    /// <param name="child">The child's id.</param>
     public void AppendChild(int parent, int child)
     {
         ref var p = ref Nodes[parent];
@@ -457,7 +508,9 @@ public sealed class LayoutTree
         p.ChildCount++;
     }
 
-    /// <summary>Empty the child list. The children themselves are left as they are, ready to be relinked or freed.</summary>
+    /// <summary>Empties a node's child list.</summary>
+    /// <remarks>The children themselves are left as they are, ready to be linked again or freed.</remarks>
+    /// <param name="parent">The parent's id.</param>
     public void RemoveAllChildren(int parent)
     {
         ref var p = ref Nodes[parent];
@@ -465,12 +518,29 @@ public sealed class LayoutTree
         p.ChildCount = 0;
     }
 
+    /// <summary>Gets a node's parent.</summary>
+    /// <param name="id">The node's id.</param>
+    /// <returns>The parent's id, or 0 for none.</returns>
     public int Parent(int id) => Nodes[id].Parent;
+
+    /// <summary>Gets a node's first child.</summary>
+    /// <param name="id">The node's id.</param>
+    /// <returns>The first child's id, or 0 for none.</returns>
     public int FirstChild(int id) => Nodes[id].FirstChild;
+
+    /// <summary>Gets the child after a node in its parent's list.</summary>
+    /// <param name="id">The node's id.</param>
+    /// <returns>The next sibling's id, or 0 for none.</returns>
     public int NextSibling(int id) => Nodes[id].NextSibling;
+
+    /// <summary>Gets the number of a node's children.</summary>
+    /// <param name="id">The node's id.</param>
+    /// <returns>The number of children.</returns>
     public int ChildCount(int id) => Nodes[id].ChildCount;
 
-    /// <summary>Mark <paramref name="id"/> as a leaf measured by <see cref="Measurer"/>.</summary>
+    /// <summary>Marks a node as a leaf that <see cref="Measurer"/> measures.</summary>
+    /// <param name="id">The node's id.</param>
+    /// <param name="payload">A value the measurer is given with the node.</param>
     public void SetLeaf(int id, int payload)
     {
         ref var n = ref Nodes[id];
@@ -484,15 +554,26 @@ public sealed class LayoutTree
         n.Payload = payload;
     }
 
+    /// <summary>Determines whether a node is a leaf that <see cref="Measurer"/> measures.</summary>
+    /// <param name="id">The node's id.</param>
+    /// <returns><see langword="true"/> if the node is a leaf; otherwise, <see langword="false"/>.</returns>
     public bool IsLeaf(int id) => (Nodes[id].Flags & RecordFlags.Leaf) != 0;
 
-    // ------------------------------------------------------------------ style
-
+    /// <summary>Gets a node's style.</summary>
+    /// <param name="id">The node's id.</param>
+    /// <returns>A reference to the style, valid until the style table next adds an entry.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref readonly Style StyleOf(int id) => ref Styles.Get(Nodes[id].Style);
+
+    /// <summary>Gets the id of a node's style in <see cref="Styles"/>.</summary>
+    /// <param name="id">The node's id.</param>
+    /// <returns>The style's id.</returns>
     public int StyleId(int id) => Nodes[id].Style;
 
-    /// <summary>The node's style, made private to it first if it was shared. Does not invalidate layout.</summary>
+    /// <summary>Gets a node's style to change in place, made private to the node first if it was shared.</summary>
+    /// <remarks>It doesn't invalidate layout.</remarks>
+    /// <param name="id">The node's id.</param>
+    /// <returns>A reference to the node's own style.</returns>
     public ref Style MutableStyle(int id)
     {
         ref var n = ref Nodes[id];
@@ -500,7 +581,10 @@ public sealed class LayoutTree
         return ref Unsafe.AsRef(in Styles.Get(n.Style));
     }
 
-    /// <summary>Give the node a private copy of <paramref name="style"/> (no sharing; for frame-rebuilt trees).</summary>
+    /// <summary>Gives a node a private copy of a style.</summary>
+    /// <remarks>The copy isn't shared. It is for trees rebuilt every frame.</remarks>
+    /// <param name="id">The node's id.</param>
+    /// <param name="style">The style to copy.</param>
     public void SetStyle(int id, in Style style)
     {
         ref var n = ref Nodes[id];
@@ -509,45 +593,55 @@ public sealed class LayoutTree
         Styles.Release(old);
     }
 
-    /// <summary>Share the node's style with every node whose style is identical.</summary>
+    /// <summary>Shares a node's style with every node whose style is identical.</summary>
+    /// <param name="id">The node's id.</param>
     public void ShareStyle(int id)
     {
         ref var n = ref Nodes[id];
         n.Style = Styles.Intern(n.Style);
     }
 
-    /// <summary>Rejoin the shared style this node's private copy came from, if they are identical again.</summary>
+    /// <summary>Rejoins the shared style a node's private copy came from, if they are identical again.</summary>
+    /// <param name="id">The node's id.</param>
     public void ReshareStyle(int id)
     {
         ref var n = ref Nodes[id];
         n.Style = Styles.Reshare(n.Style);
     }
 
-    // ------------------------------------------------------------------ results
-
+    /// <summary>Gets a node's layout result.</summary>
+    /// <param name="id">The node's id.</param>
+    /// <returns>A reference to the node's box, relative to its parent's border box.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref readonly LayoutBox Box(int id) => ref Nodes[id].Box;
 
-    /// <summary>What the tree's owner stored with <see cref="SetLeaf"/> for a leaf.</summary>
+    /// <summary>Gets what the tree's owner stored with <see cref="SetLeaf"/> for a leaf.</summary>
+    /// <param name="id">The leaf's id.</param>
+    /// <returns>The payload.</returns>
     public int Payload(int id) => Nodes[id].Payload;
 
-    /// <summary>
-    /// Extent of a node's in-flow content, relative to its border box, for scroll clamping. Kept only
-    /// for scroll containers and nodes whose style has <see cref="Style.MeasureContent"/>; any other node reports its own size.
-    /// </summary>
+    /// <summary>Gets the extent of a node's in-flow content, relative to its border box, for scroll clamping.</summary>
+    /// <remarks>
+    /// It is kept only for scroll containers and for nodes whose style has <see cref="Style.MeasureContent"/>; any other node
+    /// reports its own size.
+    /// </remarks>
+    /// <param name="id">The node's id.</param>
+    /// <returns>The content's extent.</returns>
     public Size ContentSize(int id) =>
         _content.TryGetValue(id, out var s) ? s : new Size(Nodes[id].Box.Width, Nodes[id].Box.Height);
 
     internal void SetContentSize(int id, Size size) => _content[id] = size;
 
     /// <summary>Whether layout keeps the node's content extent: a scroll container, or a node that measures its content.</summary>
-    // One test for both, as layout asks it of every container: Overflow.Scroll is the only value with bit 2, and a
-    // measured node adds that bit.
     internal static bool KeepsContent(in Style st) => (((int)st.OverflowX | (int)st.OverflowY | (st.MeasureContent ? 2 : 0)) & 2) != 0;
 
+    /// <summary>Determines whether a style makes its node scroll on either axis.</summary>
+    /// <param name="st">The style.</param>
+    /// <returns><see langword="true"/> if either overflow is <see cref="Overflow.Scroll"/>; otherwise, <see langword="false"/>.</returns>
     public static bool IsScrollContainer(in Style st) => st.OverflowX == Overflow.Scroll || st.OverflowY == Overflow.Scroll;
 
-    /// <summary>Invalidate cached layout for this node and every ancestor, and leave it a <see cref="ChangeMarks.Changed"/> mark.</summary>
+    /// <summary>Invalidates the cached layout of a node and every ancestor, and leaves the node a <see cref="ChangeMarks.Changed"/> mark.</summary>
+    /// <param name="id">The node's id.</param>
     public void MarkDirty(int id)
     {
         Nodes[id].Flags |= RecordFlags.Changed;
@@ -557,12 +651,14 @@ public sealed class LayoutTree
         }
     }
 
-    /// <summary>
-    /// Leave a change mark on the node, and a <see cref="ChangeMarks.Below"/> mark on it and every ancestor, for a
-    /// reader that keeps something made from the tree and looks again only where it changed (a window's
-    /// accessibility tree). <see cref="MarkDirty"/> leaves <see cref="ChangeMarks.Changed"/>; this is for changes
-    /// layout does not see. Marks stay until taken.
-    /// </summary>
+    /// <summary>Leaves a change mark on a node, and a <see cref="ChangeMarks.Below"/> mark on it and every ancestor.</summary>
+    /// <remarks>
+    /// The marks are for a reader that keeps something made from the tree, such as a window's accessibility tree, and looks
+    /// again only where it changed. <see cref="MarkDirty"/> leaves <see cref="ChangeMarks.Changed"/>; this is for changes
+    /// layout doesn't see. Marks stay until taken.
+    /// </remarks>
+    /// <param name="id">The node's id.</param>
+    /// <param name="how">The mark to leave.</param>
     public void MarkChanged(int id, ChangeMarks how = ChangeMarks.Changed)
     {
         Nodes[id].Flags |= (RecordFlags)((int)(how & ~ChangeMarks.Below) << 4);
@@ -572,15 +668,19 @@ public sealed class LayoutTree
         }
     }
 
-    /// <summary>Whether the node or anything below it has a change mark.</summary>
+    /// <summary>Determines whether a node or anything below it has a change mark.</summary>
+    /// <param name="id">The node's id.</param>
+    /// <returns><see langword="true"/> if there is a mark; otherwise, <see langword="false"/>.</returns>
     public bool HasChanges(int id) => (Nodes[id].Flags & RecordFlags.ChangedBelow) != 0;
 
-    /// <summary>
-    /// Leave a move mark on the node, and a <see cref="MoveMarks.Below"/> mark on every ancestor, for a reader
-    /// that keeps window positions made from the tree (a window's accessibility tree). Layout leaves
-    /// <see cref="MoveMarks.Moved"/> on every node whose box it changes; whatever changes a scroll offset leaves
+    /// <summary>Leaves a move mark on a node, and a <see cref="MoveMarks.Below"/> mark on every ancestor.</summary>
+    /// <remarks>
+    /// The marks are for a reader that keeps window positions made from the tree, such as a window's accessibility tree.
+    /// Layout leaves <see cref="MoveMarks.Moved"/> on every node whose box it changes; whatever changes a scroll offset leaves
     /// <see cref="MoveMarks.Scrolled"/>. Marks stay until taken.
-    /// </summary>
+    /// </remarks>
+    /// <param name="id">The node's id.</param>
+    /// <param name="how">The mark to leave.</param>
     public void MarkMoved(int id, MoveMarks how = MoveMarks.Moved)
     {
         if (!TracksMoves)
@@ -591,18 +691,20 @@ public sealed class LayoutTree
         ref var m = ref Nodes[id].Moves;
         if ((m & how) == how)
         {
-            return;   // marked so before: its ancestors have Below already
+            return;
         }
 
         m |= how;
         MarkBelow(Nodes[id].Parent);
     }
 
-    /// <summary>
-    /// A node was linked under its parent (call after linking it). One that <paramref name="joined"/> a new parent is
-    /// somewhere new. Either way, marks it was given while unlinked (a scroll offset set while it was built) reached no
-    /// ancestor, so they are passed up from here.
-    /// </summary>
+    /// <summary>Notes that a node was linked under its parent.</summary>
+    /// <remarks>
+    /// Call it after linking the node. Marks the node was given while unlinked, such as a scroll offset set while it was
+    /// built, reached no ancestor, so they are passed up from here.
+    /// </remarks>
+    /// <param name="child">The node's id.</param>
+    /// <param name="joined"><see langword="true"/> if the node joined a new parent, and so is somewhere new; otherwise, <see langword="false"/>.</param>
     public void MarkLinked(int child, bool joined)
     {
         if (!TracksMoves)
@@ -630,22 +732,22 @@ public sealed class LayoutTree
         }
     }
 
-    /// <summary>
-    /// Whether the tree keeps move marks: off until a reader of them asks (<see cref="TrackMoves"/>), so a tree nobody
-    /// reads positions from writes its boxes without comparing them, and links children and scrolls without marking.
-    /// </summary>
+    /// <summary>Gets a value indicating whether the tree keeps move marks.</summary>
+    /// <remarks>
+    /// It is off until a reader of them asks, through <see cref="TrackMoves"/>, so a tree nobody reads positions from writes
+    /// its boxes without comparing them, and links children and scrolls without marking.
+    /// </remarks>
+    /// <value><see langword="true"/> if the tree keeps move marks; otherwise, <see langword="false"/>.</value>
     public bool TracksMoves { get; private set; }
 
-    /// <summary>The size of the window being laid out now: what fixed boxes are laid out against and placed in.</summary>
+    /// <summary>Gets the size of the window being laid out now.</summary>
+    /// <value>The size fixed boxes are laid out against and placed in.</value>
     public Size Viewport { get; private set; }
 
-    // The fixed boxes laid out so far, by slot and generation, and the size each root was last laid out at. Made with
-    // the first fixed box: a tree with none keeps neither. Freed boxes are dropped once they outnumber the live ones
-    // (and whenever a window's size changes), so a popup built on every open keeps the set as small as the popups open.
     HashSet<(int Id, int Gen)>? _fixed;
     List<(int Root, Size Size)>? _viewports;
     Predicate<(int Id, int Gen)>? _isFreed;
-    int _fixedKept;   // how many the set held after its last pruning
+    int _fixedKept;
 
     /// <summary>
     /// Fixed boxes laid out for the first time since the owner last emptied this: a window gives them the paint path
@@ -728,16 +830,24 @@ public sealed class LayoutTree
         }
     }
 
-    /// <summary>Have layout leave move marks from now on. A reader asks before it first walks the tree, and walks it all then.</summary>
+    /// <summary>Makes layout leave move marks from now on.</summary>
+    /// <remarks>A reader asks before it first walks the tree, and walks all of it then.</remarks>
     public void TrackMoves() => TracksMoves = true;
 
-    /// <summary>Whether the node or anything below it has a move mark.</summary>
+    /// <summary>Determines whether a node or anything below it has a move mark.</summary>
+    /// <param name="id">The node's id.</param>
+    /// <returns><see langword="true"/> if there is a mark; otherwise, <see langword="false"/>.</returns>
     public bool HasMoves(int id) => Nodes[id].Moves != MoveMarks.None;
 
-    /// <summary>The node's move marks, left in place.</summary>
+    /// <summary>Gets a node's move marks, leaving them in place.</summary>
+    /// <param name="id">The node's id.</param>
+    /// <returns>The node's marks.</returns>
     public MoveMarks Moves(int id) => Nodes[id].Moves;
 
-    /// <summary>The node's move marks, cleared. A reader takes them top down, so it skips a subtree whose top has none.</summary>
+    /// <summary>Gets a node's move marks and clears them.</summary>
+    /// <remarks>A reader takes them top down, so it skips a subtree whose top has none.</remarks>
+    /// <param name="id">The node's id.</param>
+    /// <returns>The node's marks before they were cleared.</returns>
     public MoveMarks TakeMoves(int id)
     {
         ref var m = ref Nodes[id].Moves;
@@ -746,14 +856,15 @@ public sealed class LayoutTree
         return marks;
     }
 
-    /// <summary>Clear the move marks of the node and of everything below it.</summary>
+    /// <summary>Clears the move marks of a node and of everything below it.</summary>
+    /// <param name="id">The node's id.</param>
     public void ClearMoves(int id)
     {
         var marks = Nodes[id].Moves;
         Nodes[id].Moves = MoveMarks.None;
         if ((marks & MoveMarks.Below) == 0)
         {
-            return;   // a view that only scrolled: nothing in it is marked
+            return;
         }
 
         for (int c = Nodes[id].FirstChild; c != 0; c = Nodes[c].NextSibling)
@@ -765,7 +876,10 @@ public sealed class LayoutTree
         }
     }
 
-    /// <summary>The node's change marks, cleared. A reader takes them top down, so it skips a subtree whose top has none.</summary>
+    /// <summary>Gets a node's change marks and clears them.</summary>
+    /// <remarks>A reader takes them top down, so it skips a subtree whose top has none.</remarks>
+    /// <param name="id">The node's id.</param>
+    /// <returns>The node's marks before they were cleared.</returns>
     public ChangeMarks TakeChanges(int id)
     {
         ref var f = ref Nodes[id].Flags;
@@ -774,6 +888,9 @@ public sealed class LayoutTree
         return marks;
     }
 
+    /// <summary>Determines whether a node's cached layout is still valid.</summary>
+    /// <param name="id">The node's id.</param>
+    /// <returns><see langword="true"/> if the node's layout needn't run again; otherwise, <see langword="false"/>.</returns>
     public bool IsLayoutValid(int id) => (Nodes[id].Flags & RecordFlags.LayoutValid) != 0;
 
     /// <summary>The constraints a cached result was computed for. Validity is in the record's flags.</summary>
@@ -790,16 +907,24 @@ public sealed class LayoutTree
     }
 }
 
-/// <summary>
-/// A compact flexbox implementation with Taffy-style two run modes: "compute size" (no side effects) and
-/// "perform layout" (writes child positions), each with a one-entry cache per node keyed by its
-/// constraints. A container with <see cref="Display.Grid"/> is laid out by <see cref="GridLayout"/>.
-/// Deliberate simplifications: automatic minimum size is the content size for auto-sized items (0 otherwise,
-/// and 0 for an item with an aspect ratio), and grow/shrink is resolved in a single pass without re-freezing.
-/// </summary>
+/// <summary>Provides a compact flexbox layout, which hands a container with <see cref="Display.Grid"/> to <see cref="GridLayout"/>.</summary>
+/// <remarks>
+/// <para>
+/// It has two run modes, as Taffy does: computing a size, with no side effects, and performing layout, which writes child
+/// positions. Each node keeps its latest results, keyed by its constraints.
+/// </para>
+/// <para>
+/// Its simplifications are deliberate: the automatic minimum size is the content size for auto-sized items (0 otherwise,
+/// and 0 for an item with an aspect ratio), and growing and shrinking are resolved in a single pass without freezing
+/// items again.
+/// </para>
+/// </remarks>
 public static class FlexLayout
 {
-    /// <summary>Lay out <paramref name="root"/> to exactly fill <paramref name="size"/>.</summary>
+    /// <summary>Lays out a tree whose root exactly fills a size.</summary>
+    /// <param name="tree">The tree.</param>
+    /// <param name="root">The root's id.</param>
+    /// <param name="size">The size the root fills, such as the window's.</param>
     public static void Compute(LayoutTree tree, int root, Size size)
     {
         tree.SetViewport(root, size);
@@ -846,10 +971,11 @@ public static class FlexLayout
         b.X = x; b.Y = y;
     }
 
-    /// <summary>
-    /// Lay out a tree whose root takes its own size, from its style or its content, within <paramref name="available"/>
-    /// (a popup, a drag preview). Returns that size.
-    /// </summary>
+    /// <summary>Lays out a tree whose root takes its own size, from its style or its content, such as a popup or a drag preview.</summary>
+    /// <param name="tree">The tree.</param>
+    /// <param name="root">The root's id.</param>
+    /// <param name="available">The space the root may take.</param>
+    /// <returns>The size the root took.</returns>
     public static Size ComputeContent(LayoutTree tree, int root, Size available)
     {
         tree.SetViewport(root, available);
@@ -901,9 +1027,6 @@ public static class FlexLayout
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static (float, float) Layout(LayoutTree t, int id, float kw, float kh, float aw, float ah, bool perform)
     {
-        // The latest answer for the mode asked, here; all else in Work, so what most queries never need doesn't
-        // weigh on the one call every query makes. A perform-layout result is in the box: every caller writes it
-        // there as soon as it gets it.
         ref var n = ref t.Nodes[id];
         if (perform)
         {
@@ -926,8 +1049,6 @@ public static class FlexLayout
         ref var n = ref t.Nodes[id];
         if (!perform)
         {
-            // Asked for its size with both sizes known, any box answers them, held to its own limits: nothing to
-            // work out and nothing to keep, so the entries stay for the constraints that cost something.
             if (!float.IsNaN(kw) && !float.IsNaN(kh))
             {
                 ref readonly var st = ref t.StyleOf(id);
@@ -966,8 +1087,6 @@ public static class FlexLayout
         }
         else
         {
-            // A container keeps the result it replaces among its earlier ones; with the cache cleared since, it has none.
-            // (A leaf keeps none: it works out only itself again.)
             if ((n.Flags & LayoutTree.RecordFlags.Leaf) == 0)
             {
                 if ((n.Flags & LayoutTree.RecordFlags.SizeValid) != 0)
@@ -1002,7 +1121,7 @@ public static class FlexLayout
             int next = t.EarlierSizes[e].Next;
             if (next < 0)
             {
-                next = t.EarlierEntry();   // may move the pool: link it after, in the one it is in
+                next = t.EarlierEntry();
                 t.EarlierSizes[e].Next = next;
             }
             e = next;
@@ -1066,8 +1185,6 @@ public static class FlexLayout
         }
         w = Clamp(w, ResolveOr(st.MinWidth, aw, 0), ResolveOr(st.MaxWidth, aw, float.PositiveInfinity));
         h = Clamp(h, ResolveOr(st.MinHeight, ah, 0), ResolveOr(st.MaxHeight, ah, float.PositiveInfinity));
-        // Content can draw outside a box its parent sized (text squeezed narrower than its line still
-        // draws the whole line), so the leaf's ink comes from its measurer, not from w and h.
         if (perform && t.Ink is { } ink)
         {
             ink[id] = OwnInk(st, w, h).Union(t.Measurer!.Ink(t, id, t.Nodes[id].Payload, w, h));
@@ -1083,11 +1200,9 @@ public static class FlexLayout
         bool row = st.Direction == FlexDirection.Row;
         bool wrap = st.Wrap != FlexWrap.NoWrap;
 
-        // Own size (border box), possibly indefinite (NaN).
         OwnSize(st, kw, kh, aw, ah, useRatio, out float w, out float h);
         if (useRatio && st.AspectRatio > 0 && float.IsNaN(w) && float.IsNaN(h))
         {
-            // Neither size is known: the content gives the width and the ratio the height.
             (w, _) = LayoutFlex(t, id, kw, kh, aw, ah, perform: false, useRatio: false);
             h = w / st.AspectRatio;
         }
@@ -1105,7 +1220,7 @@ public static class FlexLayout
 
         if (!perform && !float.IsNaN(w) && !float.IsNaN(h))
         {
-            return (w, h);   // its style or ratio gives both
+            return (w, h);
         }
 
         var pad = st.Padding;
@@ -1114,10 +1229,8 @@ public static class FlexLayout
         float innerW = float.IsNaN(w) ? float.NaN : MathF.Max(0, w - pbW);
         float innerH = float.IsNaN(h) ? float.NaN : MathF.Max(0, h - pbH);
 
-        // Available space for children (inner), scroll axes are unbounded.
         float availInnerW = !float.IsNaN(innerW) ? innerW : aw - pbW;
         float availInnerH = !float.IsNaN(innerH) ? innerH : ah - pbH;
-        // Items along a scroll axis aren't shrunk to fit; nor are a measured node's (MeasureContent).
         bool scrollMain = (((int)(row ? st.OverflowX : st.OverflowY) | (st.MeasureContent ? 2 : 0)) & 2) != 0;
         if (st.OverflowX == Overflow.Scroll)
         {
@@ -1144,7 +1257,7 @@ public static class FlexLayout
         int itemTop = t.FlexItemTop;
         if (itemTop + count > t.FlexItems.Length)
         {
-            Array.Resize(ref t.FlexItems, Math.Max(itemTop + count, t.FlexItems.Length * 2));   // ancestors keep the slices they hold
+            Array.Resize(ref t.FlexItems, Math.Max(itemTop + count, t.FlexItems.Length * 2));
         }
 
         Span<Item> items = t.FlexItems.AsSpan(itemTop, count);
@@ -1153,7 +1266,6 @@ public static class FlexLayout
         int ni = 0;
         try
         {
-            // Items at their hypothetical main sizes, with margins: the one line's length when there is one line.
             float hypothetical = 0;
             for (int c = nodes[id].FirstChild; c != 0; c = nodes[c].NextSibling)
             {
@@ -1173,8 +1285,6 @@ public static class FlexLayout
                 float marginCross = it.MarginCrossStart + it.MarginCrossEnd;
                 it.Align = cs.AlignSelf ?? st.AlignItems;
 
-                // A stretched item's cross size is the line's: the container's own when there is one line,
-                // known only once the lines are when they may be several.
                 float crossDef = (row ? cs.Height : cs.Width).Resolve(innerCross);
                 bool autoStretch = float.IsNaN(crossDef) && it.Align == Align.Stretch;
                 float stretch = autoStretch && !wrap && !float.IsNaN(innerCross) ? MathF.Max(0, innerCross - marginCross) : float.NaN;
@@ -1217,8 +1327,6 @@ public static class FlexLayout
                 hypothetical += mainGap * (ni - 1);
             }
 
-            // Break into lines: where the next item would pass the container's main size (or, while that is
-            // unknown, its maximum or the space available). One line unless wrapping.
             float lineLimit = !float.IsNaN(innerMain) ? innerMain
                 : row ? MathF.Min(maxW - pbW, availMain) : MathF.Min(maxH - pbH, availMain);
             int lineCount = 1;
@@ -1249,7 +1357,6 @@ public static class FlexLayout
             }
             bool multi = wrap;
 
-            // Resolve the container's main size if content-based: its longest line.
             if (float.IsNaN(innerMain))
             {
                 float longest = lineCount == 1 ? hypothetical : 0;
@@ -1265,7 +1372,6 @@ public static class FlexLayout
                 innerMain = Clamp(longest, MathF.Max(0, min), max);
             }
 
-            // Grow / shrink each line (single pass).
             if (lineCount == 1)
             {
                 Flex(items, lines[0], innerMain - hypothetical, scrollMain);
@@ -1278,8 +1384,6 @@ public static class FlexLayout
                 }
             }
 
-            // Cross sizes: lay out items whose constraints are now final; defer stretch items whose line's
-            // cross size is still unknown. A line is as tall as its tallest item.
             for (int l = 0; l < lineCount; l++)
             {
                 ref var line = ref lines[l];
@@ -1334,7 +1438,6 @@ public static class FlexLayout
                 return (outW, outH);
             }
 
-            // Lines across the cross axis: one line fills the container; several share its spare space.
             if (!multi)
             {
                 lines[0].Cross = innerCross;
@@ -1379,7 +1482,6 @@ public static class FlexLayout
                 }
             }
 
-            // Deferred stretch items now get their line's cross size.
             for (int l = 0; l < lineCount; l++)
             {
                 var line = lines[l];
@@ -1399,11 +1501,9 @@ public static class FlexLayout
                 }
             }
 
-            // Position along main (justify) and cross (align), line by line.
             float mainStart = row ? pad.Left + bor.Left : pad.Top + bor.Top;
             float crossStart = row ? pad.Top + bor.Top : pad.Left + bor.Left;
             float contentMain = 0, contentCross = 0;
-            // Ink is gathered as children are placed; a child's own ink is final once it has been laid out.
             var inks = t.Ink;
             bool gather = inks != null && !st.ClipsContent;
             var ink = inks != null ? OwnInk(st, outW, outH) : default;
@@ -1596,7 +1696,6 @@ public static class FlexLayout
             if (cs.Position == Position.Fixed)
             {
                 PlaceFixed(t, c, in cs);
-                // It draws wherever the window places it, so what holds it is never skipped as out of sight.
                 if (gather)
                 {
                     ink = Bounds.Infinite;

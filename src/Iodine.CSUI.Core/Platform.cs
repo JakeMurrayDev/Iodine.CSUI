@@ -7,43 +7,94 @@ using Silk.NET.WebGPU;
 
 namespace Iodine.CSUI;
 
-/// <summary>Per-frame CPU/GPU timing, filled in by the framework windows and the render host.</summary>
+/// <summary>Represents one frame's CPU and GPU timings and counts, filled in by the framework windows and the render host.</summary>
 public record struct FrameStats
 {
-    /// <summary>Building the element tree (GPUI) — zero for the retained signal tree.</summary>
+    /// <summary>Represents the milliseconds spent building the element tree; zero for the retained signal tree.</summary>
     public double RenderMs;
+
+    /// <summary>Represents the milliseconds spent laying out.</summary>
     public double LayoutMs;
-    /// <summary>Walking the tree and emitting/sorting primitives into the scene.</summary>
+
+    /// <summary>Represents the milliseconds spent walking the tree and putting primitives into the scene, sorted.</summary>
     public double PaintMs;
+
+    /// <summary>Represents the milliseconds spent encoding the GPU's commands.</summary>
     public double GpuEncodeMs;
+
+    /// <summary>Represents the milliseconds spent waiting for the GPU to finish.</summary>
     public double GpuWaitMs;
-    public int Quads, Sprites, Shadows, DrawCalls;
-    /// <summary>Primitive bytes sent to the GPU for this frame.</summary>
+
+    /// <summary>Represents the number of quads drawn.</summary>
+    public int Quads;
+
+    /// <summary>Represents the number of sprites drawn.</summary>
+    public int Sprites;
+
+    /// <summary>Represents the number of shadows drawn.</summary>
+    public int Shadows;
+
+    /// <summary>Represents the number of draw calls made.</summary>
+    public int DrawCalls;
+
+    /// <summary>Represents the bytes of primitives sent to the GPU for the frame.</summary>
     public long UploadedBytes;
+
+    /// <summary>Gets the milliseconds the CPU spent on the frame.</summary>
+    /// <value>The sum of <see cref="RenderMs"/>, <see cref="LayoutMs"/> and <see cref="PaintMs"/>.</value>
     public double CpuMs => RenderMs + LayoutMs + PaintMs;
 }
 
-/// <summary>What a framework window renders into: a real OS window or an offscreen texture.</summary>
+/// <summary>Defines what a framework window renders into: a real OS window or an offscreen texture.</summary>
 public interface IRenderHost
 {
+    /// <summary>Gets the size of what is drawn into, in logical pixels.</summary>
+    /// <value>The width and the height, in logical pixels.</value>
     Size LogicalSize { get; }
+
+    /// <summary>Gets the number of device pixels to a logical pixel.</summary>
+    /// <value>The scale factor, such as 2 on a Retina display.</value>
     float ScaleFactor { get; }
+
+    /// <summary>Gets the text system that shapes and rasterizes text for this host.</summary>
+    /// <value>The text system.</value>
     TextSystem Text { get; }
-    /// <summary>Render the scene on the GPU and show it.</summary>
+
+    /// <summary>Renders a scene on the GPU and shows it.</summary>
+    /// <param name="scene">The scene to render.</param>
+    /// <returns>The GPU's timings for the frame.</returns>
     GpuFrameStats Present(Scene scene);
 }
 
-/// <summary>Offscreen host: renders to a texture and (optionally) waits for the GPU so timings are real.</summary>
+/// <summary>Represents an offscreen host that renders to a texture.</summary>
+/// <remarks>It can wait for the GPU after each frame, so timings are real.</remarks>
 public sealed unsafe class HeadlessHost : IRenderHost, IDisposable
 {
     readonly OffscreenTarget _target;
     readonly SceneRenderer _renderer;
+
+    /// <summary>Gets the GPU the host renders with.</summary>
+    /// <value>The GPU context.</value>
     public GpuContext Gpu { get; }
+
+    /// <inheritdoc />
     public Size LogicalSize { get; }
+
+    /// <inheritdoc />
     public float ScaleFactor { get; }
+
+    /// <inheritdoc />
     public TextSystem Text { get; }
+
+    /// <summary>Gets or sets a value indicating whether <see cref="Present"/> waits for the GPU to finish the frame.</summary>
+    /// <value><see langword="true"/> to wait, so timings are real; otherwise, <see langword="false"/>. The default is <see langword="true"/>.</value>
     public bool WaitForGpu { get; set; } = true;
 
+    /// <summary>Initializes a new instance of the <see cref="HeadlessHost"/> class.</summary>
+    /// <param name="gpu">The GPU to render with.</param>
+    /// <param name="text">The text system that shapes and rasterizes text.</param>
+    /// <param name="logicalSize">The size of the texture, in logical pixels.</param>
+    /// <param name="scaleFactor">The number of device pixels to a logical pixel.</param>
     public HeadlessHost(GpuContext gpu, TextSystem text, Size logicalSize, float scaleFactor)
     {
         Gpu = gpu;
@@ -54,12 +105,18 @@ public sealed unsafe class HeadlessHost : IRenderHost, IDisposable
         _renderer = new SceneRenderer(gpu, OffscreenTarget.Format, text);
     }
 
+    /// <inheritdoc />
     public GpuFrameStats Present(Scene scene) => _renderer.Render(scene, _target.View, WaitForGpu);
 
+    /// <summary>Reads the texture's pixels back from the GPU.</summary>
+    /// <returns>The pixels, 4 bytes each in RGBA order, row by row from the top.</returns>
     public byte[] ReadPixels() => _target.ReadPixels();
 
+    /// <summary>Reads the texture's pixels back from the GPU and writes them to a PNG file.</summary>
+    /// <param name="path">The file to write.</param>
     public void SavePng(string path) => Png.Write(path, (int)_target.Width, (int)_target.Height, _target.ReadPixels());
 
+    /// <inheritdoc />
     public void Dispose()
     {
         _renderer.Dispose();
@@ -67,9 +124,15 @@ public sealed unsafe class HeadlessHost : IRenderHost, IDisposable
     }
 }
 
-/// <summary>Minimal PNG writer (RGBA8) so screenshots need no imaging dependency.</summary>
+/// <summary>Provides a minimal PNG writer, so screenshots need no imaging library.</summary>
 public static class Png
 {
+    /// <summary>Writes pixels to a PNG file.</summary>
+    /// <remarks>It makes the file's folder if it doesn't exist.</remarks>
+    /// <param name="path">The file to write.</param>
+    /// <param name="w">The width, in pixels.</param>
+    /// <param name="h">The height, in pixels.</param>
+    /// <param name="rgba">The pixels, 4 bytes each in RGBA order, row by row from the top.</param>
     public static void Write(string path, int w, int h, byte[] rgba)
     {
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path))!);
@@ -121,10 +184,21 @@ public static class Png
     }
 }
 
-/// <summary>Tiny helper for timing phases.</summary>
+/// <summary>Provides the clock that phases of work are timed with.</summary>
 public static class Clock
 {
+    /// <summary>Gets the time now, in <see cref="Stopwatch"/> ticks.</summary>
+    /// <value>The timestamp from <see cref="Stopwatch.GetTimestamp"/>.</value>
     public static long Now => Stopwatch.GetTimestamp();
+
+    /// <summary>Gets the milliseconds since a time.</summary>
+    /// <param name="since">The earlier time, a <see cref="Now"/> value.</param>
+    /// <returns>The milliseconds from <paramref name="since"/> to now.</returns>
     public static double Ms(long since) => Stopwatch.GetElapsedTime(since).TotalMilliseconds;
+
+    /// <summary>Gets the milliseconds between two times.</summary>
+    /// <param name="start">The earlier time, a <see cref="Now"/> value.</param>
+    /// <param name="end">The later time, a <see cref="Now"/> value.</param>
+    /// <returns>The milliseconds from <paramref name="start"/> to <paramref name="end"/>.</returns>
     public static double Between(long start, long end) => (end - start) * 1000.0 / Stopwatch.Frequency;
 }
