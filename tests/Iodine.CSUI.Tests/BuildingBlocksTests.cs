@@ -229,6 +229,50 @@ public sealed class BuildingBlocksTests
     });
 
     [Fact]
+    public void The_Tab_stop_follows_focus_and_falls_back_to_the_selection_when_focus_is_let_go() => TestWindow.Run(() =>
+    {
+        var items = Items(Fruits);
+        var list = new SelectableList<int>(Collection(items)) { SelectOnFocus = false };
+        using var w = new TestWindow(() => ListApp(list, items));
+        w.Click(w.Get(Role.Option, "Banana")).Key(Key.Down).Key(Key.Down);
+        w.Focused.Should().Be(w.Get(Role.Option, "Date").Node);
+        w.Tab().Tab(backward: true);
+        w.Focused.Should().Be(w.Get(Role.Option, "Date").Node);
+        list.ClearFocus();
+        w.Tab().Tab(backward: true);
+        w.Focused.Should().Be(w.Get(Role.Option, "Banana").Node);
+    });
+
+    [Fact]
+    public void A_virtual_lists_Tab_stop_stays_with_its_key_as_rows_are_reused() => TestWindow.Run(() =>
+    {
+        var items = Enumerable.Range(1, 1_000).Select(i => new Fruit(i, $"Item {i}")).ToList();
+        var list = new SelectableList<int>(Collection(items));
+        VirtualList<Fruit> view = null!;
+        using var w = new TestWindow(() =>
+        {
+            view = VirtualList<Fruit>(() => items, 20, row => list.Row(Div().H(20).Child(Text(() => row.Item.Name)), row, static f => f.Id));
+            list.Layout = view;
+            return Div().FlexCol().Children(
+                Div().H(20).Focusable().Label("Before"),
+                list.Root(view.Node).H(200).Label("Items"),
+                Div().H(20).Focusable().Label("After"));
+        });
+        list.FocusKey(3);
+        w.Draw();
+        w.Click(w.Get(Role.Group, "Before")).Tab();
+        w.Focused.Should().Be(w.Get(Role.Option, "Item 3").Node);
+        w.Tab();
+        w.Focused.Should().Be(w.Get(Role.Group, "After").Node);
+        view.ScrollToIndex(500);
+        w.Draw();
+        list.RowOf(3).IsAlive.Should().BeFalse();
+        w.Tab(backward: true).Draw();
+        w.Focused.Should().Be(list.RowOf(3));
+        w.Get(Role.Option, "Item 3").Node.Should().Be(list.RowOf(3));
+    });
+
+    [Fact]
     public void Shift_extends_the_toggle_modifier_adds_and_select_all_takes_every_enabled_row() => TestWindow.Run(() =>
     {
         PlatformConventions.Current = PlatformConventions.Windows;

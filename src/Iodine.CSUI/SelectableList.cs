@@ -14,7 +14,6 @@ public sealed class SelectableList<TKey> : IKeyedSource
 {
     static readonly EqualityComparer<TKey> Eq = EqualityComparer<TKey>.Default;
     readonly KeyedNodes<TKey> _focusKeys = new();
-    readonly KeyedNodes<TKey> _tabKeys = new();
     readonly Dictionary<TKey, Node> _rows = new();
     readonly Dictionary<Node, RowEntry> _entries = new();
     Action<string?>? _clicked;
@@ -22,8 +21,8 @@ public sealed class SelectableList<TKey> : IKeyedSource
     Action<ClickEvent>? _released;
     readonly Signal<int> _focusVersion = new(0);
     readonly Signal<int> _rowsVersion = new(0);
+    readonly Signal<int> _tabVersion = new(0);
     readonly Typeahead _typeahead;
-    readonly TabSource _tabSource;
     TKey _focused = default!;
     TKey _tab = default!;
     bool _hasFocused, _hasTab, _pendingFocus, _following;
@@ -31,6 +30,7 @@ public sealed class SelectableList<TKey> : IKeyedSource
     Node _root;
     Node _control;
     Node _lit;
+    Node _tabRow;
 
     /// <summary>Initializes a new instance of the <see cref="SelectableList{TKey}"/> class.</summary>
     /// <param name="collection">The items.</param>
@@ -39,7 +39,6 @@ public sealed class SelectableList<TKey> : IKeyedSource
     {
         Collection = collection;
         Selection = selection ?? new SelectionModel<TKey>(SelectionMode.Single);
-        _tabSource = new TabSource(_tabKeys);
         Direction = UI.ReadingDirection.Value;
         _typeahead = new Typeahead(() => Collection.Count, i => Collection.TextAt(i))
         {
@@ -214,6 +213,12 @@ public sealed class SelectableList<TKey> : IKeyedSource
     /// <returns><see langword="true"/> when the node is a row or inside one.</returns>
     public bool TryGetKey(Node node, out TKey key)
     {
+        if (_root.IsAlive && !_root.Contains(node))
+        {
+            key = default!;
+            return false;
+        }
+
         for (var n = node; n.IsAlive; n = n.Parent)
         {
             if (_entries.TryGetValue(n, out var entry) && entry.TryGetKey(out key))
@@ -259,9 +264,10 @@ public sealed class SelectableList<TKey> : IKeyedSource
             _hasFocused = false;
             _focused = default!;
             _focusVersion.Value++;
+            _tabVersion.Value++;
         }
 
-        Light();
+        Light(default);
     }
 
     /// <summary>Makes a node the list's container: its role, its keys and typing, and its focus.</summary>
@@ -312,7 +318,7 @@ public sealed class SelectableList<TKey> : IKeyedSource
             }
 
             node.OnWindowFocus(FocusMoved);
-            node.TabStop(!_hasTab || !RowOf(_tab).IsAlive);
+            node.TabStop(!_hasTab || !_tabRow.IsAlive);
         }
 
         return node;
@@ -493,10 +499,6 @@ public sealed class SelectableList<TKey> : IKeyedSource
                 node.OnHover(_hovered ??= HoveredRow);
             }
         }
-        else
-        {
-            Reactive.Bind(node, entry, static (n, e) => n.TabStop(e.List.IsTabKey(e.Key)));
-        }
 
         if (OnChoose is not null)
         {
@@ -580,12 +582,6 @@ public sealed class SelectableList<TKey> : IKeyedSource
         return i >= 0 && Collection.IsDisabled(i);
     }
 
-    bool IsTabKey(TKey key)
-    {
-        _tabKeys.Track(_tabSource, key);
-        return _hasTab && Eq.Equals(_tab, key);
-    }
-
     Node ActiveRow()
     {
         _ = _rowsVersion.Value;
@@ -594,7 +590,7 @@ public sealed class SelectableList<TKey> : IKeyedSource
 
     void FollowTabKey()
     {
-        _ = _focusVersion.Value;
+        _ = _tabVersion.Value;
         var c = Collection;
         int count = c.Count;
         TKey next = default!;
@@ -623,23 +619,30 @@ public sealed class SelectableList<TKey> : IKeyedSource
             }
         }
 
+        MoveTab(next, has, has ? RowOf(next) : default);
+    }
+
+    /// <summary>
+    /// Moves the Tab stop to a key and its row, from the row that held it: called as focus moves, and by the effect that
+    /// follows the collection and the selection.
+    /// </summary>
+    void MoveTab(TKey next, bool has, Node row)
+    {
         if (has == _hasTab && (!has || Eq.Equals(next, _tab)))
         {
             return;
         }
 
-        using (Reactive.BatchScope())
+        var was = _tabRow;
+        (_tab, _hasTab, _tabRow) = (next, has, row);
+        if (was.IsAlive)
         {
-            if (_hasTab)
-            {
-                _tabKeys.Mark(_tab);
-            }
+            was.TabStop(false);
+        }
 
-            (_tab, _hasTab) = (next, has);
-            if (has)
-            {
-                _tabKeys.Mark(next);
-            }
+        if (row.IsAlive)
+        {
+            row.TabStop(true);
         }
 
         UpdateRootStop();
@@ -649,7 +652,7 @@ public sealed class SelectableList<TKey> : IKeyedSource
     {
         if (_root.IsAlive && !UsesVirtualFocus)
         {
-            _root.TabStop(!_hasTab || !RowOf(_tab).IsAlive);
+            _root.TabStop(!_hasTab || !_tabRow.IsAlive);
         }
     }
 
@@ -787,9 +790,10 @@ public sealed class SelectableList<TKey> : IKeyedSource
         }
     }
 
-    void Focus(TKey key, int index, bool reveal)
+    void Focus(TKey key, int index, bool reveal, bool focusRow = true)
     {
-        if (!_hasFocused || !Eq.Equals(_focused, key))
+        bool moved = !_hasFocused || !Eq.Equals(_focused, key);
+        if (moved)
         {
             using (Reactive.BatchScope())
             {
@@ -802,12 +806,19 @@ public sealed class SelectableList<TKey> : IKeyedSource
                 _focusKeys.Mark(key);
                 _focusVersion.Value++;
             }
-
-            Light();
         }
 
         var row = RowOf(key);
-        if (!UsesVirtualFocus && _root.IsAlive && _root.FocusedInWindow() is var held && held.IsAlive && _root.Contains(held))
+        if (moved)
+        {
+            Light(row);
+            if (!UsesVirtualFocus)
+            {
+                MoveTab(key, true, row);
+            }
+        }
+
+        if (focusRow && !UsesVirtualFocus && _root.IsAlive && _root.FocusedInWindow() is var held && held.IsAlive && _root.Contains(held))
         {
             if (row.IsAlive)
             {
@@ -884,6 +895,11 @@ public sealed class SelectableList<TKey> : IKeyedSource
         }
 
         _rows[key] = node;
+        if (!UsesVirtualFocus)
+        {
+            node.TabStop(_hasTab && Eq.Equals(_tab, key));
+        }
+
         RowsChanged(key);
         if (_pendingFocus && _hasFocused && Eq.Equals(_focused, key))
         {
@@ -906,11 +922,12 @@ public sealed class SelectableList<TKey> : IKeyedSource
         if (_hasFocused && Eq.Equals(_focused, key))
         {
             _rowsVersion.Value++;
-            Light();
+            Light(RowOf(key));
         }
 
         if (_hasTab && Eq.Equals(_tab, key))
         {
+            _tabRow = RowOf(key);
             UpdateRootStop();
         }
     }
@@ -919,14 +936,14 @@ public sealed class SelectableList<TKey> : IKeyedSource
     /// Moves <see cref="NodeStates.Highlighted"/> to the row of the focused key, from the row that held it: called where
     /// the focused key or its row changes, so the highlight follows at once and only two rows are touched.
     /// </summary>
-    void Light()
+    /// <param name="row">The focused key's row, or the default node when no key has focus or no row shows it.</param>
+    void Light(Node row)
     {
         if (!UsesVirtualFocus && !HighlightFocused)
         {
             return;
         }
 
-        var row = _hasFocused ? RowOf(_focused) : default;
         var was = _lit;
         if (row == was)
         {
@@ -943,11 +960,6 @@ public sealed class SelectableList<TKey> : IKeyedSource
         {
             row.Store.SetComponentStates(row, NodeStates.Highlighted, NodeStates.Highlighted);
         }
-    }
-
-    sealed class TabSource(KeyedNodes<TKey> keys) : IKeyedSource
-    {
-        public void Release(int slot) => keys.Release(slot);
     }
 
     sealed class RowEntry
@@ -1000,10 +1012,16 @@ public sealed class SelectableList<TKey> : IKeyedSource
 
         public void Focused()
         {
-            int i = List.Collection.IndexOf(Key);
+            var k = Key;
+            if (List._hasFocused && Eq.Equals(List._focused, k))
+            {
+                return;
+            }
+
+            int i = List.Collection.IndexOf(k);
             if (i >= 0)
             {
-                List.Focus(Key, i, reveal: false);
+                List.Focus(k, i, reveal: false, focusRow: false);
             }
         }
 
