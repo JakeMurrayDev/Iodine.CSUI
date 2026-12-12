@@ -2,18 +2,23 @@ using System.Text;
 
 namespace Iodine.CSUI;
 
-/// <summary>One key pressed with modifiers: <c>⌘S</c>, <c>Ctrl+Shift+P</c>, <c>Escape</c>.</summary>
+/// <summary>Represents one key pressed with modifiers: <c>⌘S</c>, <c>Ctrl+Shift+P</c>, <c>Escape</c>.</summary>
+/// <param name="Key">The key pressed.</param>
+/// <param name="Modifiers">The modifier keys held with it.</param>
 public readonly record struct Keystroke(Key Key, Modifiers Modifiers = Modifiers.None)
 {
-    /// <summary>
-    /// Parse one keystroke: modifiers and a key joined by <c>-</c>, such as <c>cmd-s</c>, <c>ctrl-shift-p</c>,
-    /// <c>alt-left</c> or <c>escape</c>. <c>secondary</c> (or <c>mod</c>) is ⌘ on macOS and Ctrl elsewhere.
-    /// </summary>
+    /// <summary>Parses one keystroke: modifiers and a key joined by <c>-</c>.</summary>
+    /// <remarks>
+    /// Examples are <c>cmd-s</c>, <c>ctrl-shift-p</c>, <c>alt-left</c> and <c>escape</c>. <c>secondary</c> (or
+    /// <c>mod</c>) is ⌘ on macOS and Ctrl elsewhere. A trailing <c>-</c> names the minus key: <c>ctrl--</c>.
+    /// </remarks>
+    /// <param name="text">The keystroke as text.</param>
+    /// <returns>The keystroke.</returns>
+    /// <exception cref="FormatException"><paramref name="text"/> names a modifier or key that doesn't exist.</exception>
     public static Keystroke Parse(string text)
     {
         var mods = Modifiers.None;
         var parts = text.Split('-');
-        // A trailing "-" names the minus key: "ctrl--".
         int last = parts.Length - 1;
         string keyName = parts[last];
         if (keyName.Length == 0 && last > 0 && parts[last - 1].Length == 0) { keyName = "minus"; last--; }
@@ -92,7 +97,8 @@ public readonly record struct Keystroke(Key Key, Modifiers Modifiers = Modifiers
         };
     }
 
-    /// <summary>As the platform's menus show it: <c>⇧⌘P</c> on macOS, <c>Ctrl+Shift+P</c> elsewhere.</summary>
+    /// <inheritdoc />
+    /// <remarks>The keystroke reads as the platform's menus show it: <c>⇧⌘P</c> on macOS, <c>Ctrl+Shift+P</c> elsewhere.</remarks>
     public override string ToString()
     {
         var sb = new StringBuilder();
@@ -173,17 +179,17 @@ public readonly record struct Keystroke(Key Key, Modifiers Modifiers = Modifiers
 }
 
 /// <summary>
-/// A key binding: keystrokes (one, or a sequence such as <c>secondary-k secondary-s</c>) that dispatch an action
-/// where a key context expression holds (see <see cref="Keymap"/>), or everywhere.
+/// Represents a key binding: keystrokes (one, or a sequence such as <c>secondary-k secondary-s</c>) that dispatch an
+/// action where a key context expression holds (see <see cref="Keymap"/>), or everywhere.
 /// </summary>
 public sealed class KeyBinding
 {
     internal readonly Keystroke[] Keys;
-    internal readonly KeyContextExpr? Context;   // null: everywhere
+    internal readonly KeyContextExpr? Context;
     internal readonly int ActionType;
     internal readonly int Order;
-    internal readonly int Source;               // 0: bound in code; else the keymap file load it came from
-    internal Keymap? Map;                       // the keymap of a binding a component made, which unbinds it when it goes
+    internal readonly int Source;
+    internal Keymap? Map;
 
     internal void Unbound() => Map?.List.Remove(this);
 
@@ -192,14 +198,20 @@ public sealed class KeyBinding
         (Keys, Action, ActionType, Context, Order, Source) = (keys, action, actionType, context, order, source);
     }
 
-    /// <summary>The action the binding dispatches; null for a binding that takes the keys away (<c>null</c> in a keymap file).</summary>
+    /// <summary>Gets the action the binding dispatches.</summary>
+    /// <value>The action, or <see langword="null"/> for a binding that takes the keys away (<c>null</c> in a keymap file).</value>
     public object? Action { get; }
-    /// <summary>The keystrokes, in order.</summary>
+
+    /// <summary>Gets the binding's keystrokes.</summary>
+    /// <value>The keystrokes, in order.</value>
     public IReadOnlyList<Keystroke> Keystrokes => Keys;
-    /// <summary>The key context expression it applies in, as written, or null for everywhere.</summary>
+
+    /// <summary>Gets the key context expression the binding applies in, as written.</summary>
+    /// <value>The expression, or <see langword="null"/> for a binding that applies everywhere.</value>
     public string? ContextName => Context?.Source;
 
-    /// <summary>The keystrokes as the platform's menus show them, separated by spaces.</summary>
+    /// <inheritdoc />
+    /// <remarks>The keystrokes read as the platform's menus show them, separated by spaces.</remarks>
     public override string ToString() => string.Join(" ", Keys);
 }
 
@@ -233,38 +245,55 @@ internal static class KeyContexts
     }
 }
 
-/// <summary>
-/// Which keystrokes dispatch which actions. An action is any object; a record with no members is the usual
-/// kind (<c>sealed record Save;</c>), and one with members carries data (<c>record GoToLine(int Line)</c>).
+/// <summary>Represents which keystrokes dispatch which actions.</summary>
+/// <remarks>
+/// <para>An action is any object; a record with no members is the usual kind (<c>sealed record Save;</c>), and one
+/// with members carries data (<c>record GoToLine(int Line)</c>).</para>
 /// <para>A key press is matched against bindings whose context is on the focus path: the focused node and the
-/// nodes holding it, those with <see cref="NodeExtensions.KeyContext"/>. A binding in a context nearer the focus
-/// wins over one further out, which wins over a binding with no context; among equals, the one bound last wins.
-/// The action then goes to the nearest handler for its type on the focus path. A binding whose action nobody
-/// handles there lets the next one try, and with none the key goes on to the nodes' key handlers.</para>
-/// </summary>
+/// nodes holding it, those with <see cref="NodeExtensions.KeyContext(Node, string)"/>. A binding in a context nearer
+/// the focus wins over one further out, which wins over a binding with no context; among equals, the one bound last
+/// wins. The action then goes to the nearest handler for its type on the focus path. A binding whose action nobody
+/// handles there lets the next one try, and a binding that takes the keys away, or none at all, lets the key go on to
+/// the nodes' key handlers.</para>
+/// </remarks>
 public sealed partial class Keymap
 {
     [ThreadStatic] static Keymap? t_default;
 
-    /// <summary>The keymap windows on this thread use unless given another.</summary>
+    /// <summary>Gets the keymap windows on this thread use unless given another.</summary>
+    /// <value>The thread's default keymap, made on first use.</value>
     public static Keymap Default => t_default ??= new Keymap();
 
     readonly List<KeyBinding> _bindings = new();
     int _order;
 
-    /// <summary>The bindings, in the order bound.</summary>
+    /// <summary>Initializes a new instance of the <see cref="Keymap"/> class.</summary>
+    /// <remarks>The keymap starts with no bindings.</remarks>
+    public Keymap()
+    {
+    }
+
+    /// <summary>Gets the keymap's bindings.</summary>
+    /// <value>The bindings, in the order bound.</value>
     public IReadOnlyList<KeyBinding> Bindings => _bindings;
 
     internal List<KeyBinding> List => _bindings;
 
     /// <summary>
-    /// Bind <paramref name="keys"/> (keystrokes separated by spaces: <c>"secondary-s"</c>, <c>"secondary-k secondary-s"</c>) to
-    /// <paramref name="action"/>, in nodes with key context <paramref name="context"/> and what they hold, or everywhere.
+    /// Binds <paramref name="keys"/> to <paramref name="action"/>, in nodes with key context
+    /// <paramref name="context"/> and what they hold, or everywhere.
     /// </summary>
     /// <remarks>
     /// A binding made inside a component (a root function, a <c>Show</c> branch, a list row) belongs to it, as
     /// everything made there does, and goes with it. One made outside lasts until unbound.
     /// </remarks>
+    /// <typeparam name="T">The type of the action, by which its handlers are found.</typeparam>
+    /// <param name="keys">Keystrokes separated by spaces: <c>"secondary-s"</c>, or a sequence such as <c>"secondary-k secondary-s"</c>.</param>
+    /// <param name="action">The action to dispatch.</param>
+    /// <param name="context">A key context expression, such as <c>Editor &amp;&amp; mode == insert</c>, or <see langword="null"/> for everywhere.</param>
+    /// <returns>This keymap, for chaining.</returns>
+    /// <exception cref="FormatException"><paramref name="keys"/> names an unknown key or modifier, or <paramref name="context"/> isn't a valid expression.</exception>
+    /// <exception cref="ArgumentException"><paramref name="keys"/> holds no keystroke.</exception>
     public Keymap Bind<T>(string keys, T action, string? context = null) where T : class
     {
         var binding = new KeyBinding(ParseKeys(keys), action, TypeKey<T>.Id, ParseContext(context), _order++);
@@ -294,7 +323,12 @@ public sealed partial class Keymap
     internal void Add(KeyBinding binding) => _bindings.Add(binding);
     internal int NextOrder() => _order++;
 
-    /// <summary>Remove every binding of <paramref name="keys"/> in <paramref name="context"/> (an expression, as written).</summary>
+    /// <summary>Removes every binding of <paramref name="keys"/> in <paramref name="context"/>.</summary>
+    /// <param name="keys">Keystrokes separated by spaces, as <see cref="Bind{T}(string, T, string)"/> takes them.</param>
+    /// <param name="context">The key context expression, as written when bound, or <see langword="null"/> for bindings that apply everywhere.</param>
+    /// <returns>This keymap, for chaining.</returns>
+    /// <exception cref="FormatException"><paramref name="keys"/> names an unknown key or modifier.</exception>
+    /// <exception cref="ArgumentException"><paramref name="keys"/> holds no keystroke.</exception>
     public Keymap Unbind(string keys, string? context = null)
     {
         var strokes = ParseKeys(keys);
@@ -303,7 +337,10 @@ public sealed partial class Keymap
         return this;
     }
 
-    /// <summary>The bindings that dispatch an action of type <typeparamref name="T"/>, newest first: for a menu's shortcut label.</summary>
+    /// <summary>Returns the bindings that dispatch an action of type <typeparamref name="T"/>, newest first.</summary>
+    /// <remarks>Use it for a menu's or a tooltip's shortcut label.</remarks>
+    /// <typeparam name="T">The type of the action.</typeparam>
+    /// <returns>The bindings, newest first.</returns>
     public IEnumerable<KeyBinding> BindingsFor<T>() where T : class
     {
         for (int i = _bindings.Count - 1; i >= 0; i--)
@@ -319,7 +356,6 @@ public sealed partial class Keymap
 /// <summary>A node's key context (names, and key=value pairs) and action handlers.</summary>
 internal sealed class NodeActions
 {
-    // Context entries, interned: a name has Value 0; a pair has its key and value.
     (int Key, int Value)[] _context = [];
     int _contextCount;
     public readonly List<(int Type, Action<object> Invoke)> Handlers = new(1);
@@ -432,23 +468,35 @@ internal sealed partial class UiStore
 public static partial class NodeExtensions
 {
     /// <summary>
-    /// Give the node a key context name: bindings whose context expression names it apply while focus is in the
-    /// node. A node may have several names, and values (<see cref="KeyContext(Node, string, string)"/>).
+    /// Gives the node a key context name: bindings whose context expression names it apply while focus is in the
+    /// node.
     /// </summary>
+    /// <remarks>A node may have several names, and values (<see cref="KeyContext(Node, string, string)"/>).</remarks>
+    /// <param name="node">The node.</param>
+    /// <param name="name">The context name, such as <c>Editor</c>.</param>
+    /// <returns><paramref name="node"/>, for chaining.</returns>
     public static Node KeyContext(this Node node, string name)
     {
         node.Store.ActionsRef(node).AddName(KeyContexts.Id(name));
         return node;
     }
 
-    /// <summary>Set a key context value on the node, for expressions such as <c>mode == insert</c>.</summary>
+    /// <summary>Sets a key context value on the node, for expressions such as <c>mode == insert</c>.</summary>
+    /// <param name="node">The node.</param>
+    /// <param name="key">The context key, such as <c>mode</c>.</param>
+    /// <param name="value">The value, such as <c>insert</c>.</param>
+    /// <returns><paramref name="node"/>, for chaining.</returns>
     public static Node KeyContext(this Node node, string key, string value)
     {
         node.Store.ActionsRef(node).SetValue(KeyContexts.Id(key), KeyContexts.Id(value));
         return node;
     }
 
-    /// <summary>Bind a key context value: it follows <paramref name="value"/>, so <c>mode == insert</c> holds while it reads <c>insert</c>.</summary>
+    /// <summary>Binds a key context value to <paramref name="value"/>, so <c>mode == insert</c> holds while it returns <c>insert</c>.</summary>
+    /// <param name="node">The node.</param>
+    /// <param name="key">The context key, such as <c>mode</c>.</param>
+    /// <param name="value">The function that returns the value; it runs again when the signals it reads change.</param>
+    /// <returns><paramref name="node"/>, for chaining.</returns>
     public static Node KeyContext(this Node node, string key, Func<string> value)
     {
         int k = KeyContexts.Id(key);
@@ -457,9 +505,14 @@ public static partial class NodeExtensions
     }
 
     /// <summary>
-    /// Handle actions of type <typeparamref name="T"/> dispatched while focus is in this node (or from it): by a key
-    /// binding, or by <see cref="SignalWindow.DispatchAction{T}(T)"/>. The nearest handler on the focus path runs.
+    /// Handles actions of type <typeparamref name="T"/> dispatched while focus is in this node (or from it), by a key
+    /// binding or by <see cref="SignalWindow.DispatchAction{T}(T)"/>.
     /// </summary>
+    /// <remarks>The nearest handler on the focus path runs.</remarks>
+    /// <typeparam name="T">The type of the action.</typeparam>
+    /// <param name="node">The node.</param>
+    /// <param name="handler">The handler, given the action.</param>
+    /// <returns><paramref name="node"/>, for chaining.</returns>
     public static Node OnAction<T>(this Node node, Action<T> handler) where T : class
     {
         node.Store.ActionsRef(node).Handlers.Add((TypeKey<T>.Id, o => handler((T)o)));
@@ -469,10 +522,12 @@ public static partial class NodeExtensions
 
 public sealed partial class SignalWindow
 {
-    /// <summary>The bindings this window matches key presses against. <see cref="Keymap.Default"/> unless set.</summary>
+    /// <summary>Gets or sets the bindings this window matches key presses against.</summary>
+    /// <value>The keymap; <see cref="Iodine.CSUI.Keymap.Default"/> unless set.</value>
     public Keymap Keymap { get; set; } = Keymap.Default;
 
-    /// <summary>How long a key sequence waits for its next keystroke.</summary>
+    /// <summary>Gets or sets how long a key sequence waits for its next keystroke.</summary>
+    /// <value>The time after which a sequence typed in part lapses; one second by default.</value>
     public static TimeSpan SequenceTimeout { get; set; } = TimeSpan.FromSeconds(1);
 
     readonly List<(NodeActions Actions, int Depth)> _contextPath = new();
@@ -480,20 +535,26 @@ public sealed partial class SignalWindow
     readonly List<Keystroke> _pending = new();
     long _pendingAt;
 
-    /// <summary>The keystrokes of a sequence typed so far, waiting for the rest.</summary>
+    /// <summary>Gets the keystrokes of a sequence typed so far, waiting for the rest.</summary>
+    /// <value>The keystrokes typed, in order; empty while no sequence is waiting.</value>
     public IReadOnlyList<Keystroke> PendingKeystrokes => _pending;
 
     /// <summary>
-    /// Dispatch <paramref name="action"/> from the focused node (or the root, with nothing focused) to the
-    /// nearest handler for its type. Returns whether one ran.
+    /// Dispatches <paramref name="action"/> from the focused node (or the root, with nothing focused) to the nearest
+    /// handler for its type.
     /// </summary>
+    /// <typeparam name="T">The type of the action.</typeparam>
+    /// <param name="action">The action.</param>
+    /// <returns><see langword="true"/> if a handler ran; otherwise, <see langword="false"/>.</returns>
     public bool DispatchAction<T>(T action) where T : class
     {
         using var _ = Reactive.BatchScope();
         return Deliver(TypeKey<T>.Id, action, Focused.IsAlive ? Focused : _root);
     }
 
-    /// <summary>Whether an action of type <typeparamref name="T"/> would find a handler from the focused node now.</summary>
+    /// <summary>Returns whether an action of type <typeparamref name="T"/> would find a handler from the focused node now.</summary>
+    /// <typeparam name="T">The type of the action.</typeparam>
+    /// <returns><see langword="true"/> if a handler would run; otherwise, <see langword="false"/>.</returns>
     public bool CanDispatch<T>() where T : class => FindHandler(TypeKey<T>.Id, Focused.IsAlive ? Focused : _root, out _) != null;
 
     /// <summary>Whether an action of the type with key <paramref name="type"/> would find a handler from the focused node now.</summary>
@@ -506,7 +567,12 @@ public sealed partial class SignalWindow
         return Deliver(type, action, Focused.IsAlive ? Focused : _root);
     }
 
-    /// <summary>Dispatch from <paramref name="from"/> up to the root (it need not have focus).</summary>
+    /// <summary>Dispatches <paramref name="action"/> from <paramref name="from"/> up to the root, to the nearest handler for its type.</summary>
+    /// <remarks><paramref name="from"/> need not have focus.</remarks>
+    /// <typeparam name="T">The type of the action.</typeparam>
+    /// <param name="from">The node to start looking for a handler at.</param>
+    /// <param name="action">The action.</param>
+    /// <returns><see langword="true"/> if a handler ran; otherwise, <see langword="false"/>.</returns>
     public bool DispatchAction<T>(Node from, T action) where T : class
     {
         using var _ = Reactive.BatchScope();
@@ -556,7 +622,7 @@ public sealed partial class SignalWindow
     /// </summary>
     bool MatchBindings(in KeyDownEvent k)
     {
-        var bindings = Keymap.List;   // a List, so the loop below makes no enumerator object
+        var bindings = Keymap.List;
         if (bindings.Count == 0 || k.Key.IsModifier())
         {
             return false;
@@ -567,7 +633,6 @@ public sealed partial class SignalWindow
             _pending.Clear();
         }
 
-        // The key contexts on the focus path, innermost first, with their depth from the root.
         _contextPath.Clear();
         var tree = _store.Tree;
         var start = Focused.IsAlive ? Focused : _root;
@@ -608,7 +673,7 @@ public sealed partial class SignalWindow
                 continue;
             }
 
-            int at = ContextDepth(b.Context);   // only for bindings whose keys match: the expression is the costly part
+            int at = ContextDepth(b.Context);
             if (at < -1)
             {
                 continue;
@@ -625,7 +690,6 @@ public sealed partial class SignalWindow
         }
         if (_candidates.Count > 0)
         {
-            // Insertion sort: there are seldom more than two, and it allocates nothing.
             for (int i = 1; i < _candidates.Count; i++)
             {
                 for (int j = i; j > 0 && ByPriority(_candidates[j - 1], _candidates[j]) > 0; j--)
@@ -636,7 +700,6 @@ public sealed partial class SignalWindow
 
             foreach (var (b, _) in _candidates)
             {
-                // A binding that takes the keys away stops the search: the key goes on to the nodes' handlers.
                 if (b.Action is null)
                 {
                     break;
@@ -651,14 +714,12 @@ public sealed partial class SignalWindow
         }
         if (prefix)
         {
-            // The start of a longer binding: wait for the next keystroke.
             _pending.Add(stroke);
             _pendingAt = _dispatcher.Now;
             return true;
         }
         bool wasPending = _pending.Count > 0;
         _pending.Clear();
-        // A sequence broken off: try the key on its own.
         return wasPending && MatchBindings(k);
     }
 

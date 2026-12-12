@@ -3,20 +3,28 @@ using System.Text;
 
 namespace Iodine.CSUI;
 
-/// <summary>
-/// The inspector: press <see cref="SignalWindow.InspectorShortcut"/> (⌥⌘I, or Ctrl+Alt+I elsewhere) to pick a node
-/// under the pointer and see its box, style, states and handlers. It draws straight into the window's scene, above
-/// everything, and makes no nodes: the app's tree, hit testing and accessibility are as they were.
-/// </summary>
 public sealed partial class SignalWindow
 {
-    /// <summary>The keys that open and close the inspector, or null for none. ⌥⌘I on macOS, Ctrl+Alt+I elsewhere.</summary>
+    /// <summary>Gets or sets the keys that open and close the inspector.</summary>
+    /// <value>The inspector's keystroke, or <see langword="null"/> for none. ⌥⌘I on macOS and Ctrl+Alt+I elsewhere by default.</value>
+    /// <remarks>
+    /// On a window on the platform, the shortcut opens <see cref="CSUI.DevTools"/> and picks for it instead; pressed while
+    /// picking, it stops picking.
+    /// </remarks>
     public Keystroke? InspectorShortcut { get; set; } = Keystroke.Parse("alt-secondary-i");
 
     bool _inspecting, _picking, _swallowUp;
     Node _inspected;
 
-    /// <summary>Whether the inspector shows. Opening it starts picking: the node under the pointer is outlined, a click selects it.</summary>
+    /// <summary>Gets or sets a value indicating whether the inspector shows.</summary>
+    /// <value><see langword="true"/> if the inspector shows; otherwise, <see langword="false"/>.</value>
+    /// <remarks>
+    /// <para>The inspector shows a node's box, style, states and handlers. It draws straight into the window's scene,
+    /// above everything, and makes no nodes: the app's tree, hit testing and accessibility are as they were.</para>
+    /// <para>Opening it starts picking: the node under the pointer is outlined, and a click selects it. While picking,
+    /// the arrow keys walk to the node's parent (Up), first child (Down) and siblings (Left and Right), and Enter or
+    /// Escape stops picking. Once a node is picked, the app has its input back.</para>
+    /// </remarks>
     public bool InspectorOpen
     {
         get => _inspecting;
@@ -37,13 +45,19 @@ public sealed partial class SignalWindow
         }
     }
 
-    /// <summary>Whether a click picks a node rather than going to the app.</summary>
+    /// <summary>Gets a value indicating whether a click picks a node rather than going to the app.</summary>
+    /// <value><see langword="true"/> if the inspector is open and picking; otherwise, <see langword="false"/>.</value>
     public bool InspectorPicking => _inspecting && _picking;
 
-    /// <summary>The node the inspector shows: the one under the pointer while picking, else the one picked.</summary>
+    /// <summary>Gets the node the inspector shows.</summary>
+    /// <value>
+    /// The node under the pointer while picking, else the one picked; the default <see cref="Node"/> for none or a
+    /// freed one.
+    /// </value>
     public Node Inspected => _inspected.IsAlive ? _inspected : default;
 
-    /// <summary>Show <paramref name="node"/> in the inspector, opening it and ending picking.</summary>
+    /// <summary>Shows <paramref name="node"/> in the inspector, opening it and ending picking.</summary>
+    /// <param name="node">The node to show.</param>
     public void Inspect(Node node)
     {
         _inspecting = true;
@@ -63,7 +77,6 @@ public sealed partial class SignalWindow
     {
         if (e.TryGetValue(out KeyDownEvent k) && InspectorShortcut is { } key && key == new Keystroke(k.Key, k.Modifiers))
         {
-            // With DevTools open, or able to open in a window of its own: pick for it, or stop picking.
             if (_devtools != null || (_host is PlatformWindow && !_inspecting))
             {
                 var dev = _devtools ?? OpenDevTools();
@@ -78,7 +91,6 @@ public sealed partial class SignalWindow
 
                 return true;
             }
-            // Closed: open and pick. Picking: close. Showing a picked node: pick again.
             if (!_inspecting)
             {
                 InspectorOpen = true;
@@ -99,7 +111,7 @@ public sealed partial class SignalWindow
             return false;
         }
 
-        _repaint = true;    // the panel shows live values: draw it again after whatever this does
+        _repaint = true;
         if (!_picking)
         {
             if (_inspected.IsAlive)
@@ -202,15 +214,13 @@ public sealed partial class SignalWindow
             {
                 if (Find(c) is var f and not 0)
                 {
-                    found = f;   // the last child drawn is on top
+                    found = f;
                 }
             }
 
             return found != 0 ? found : inside ? id : 0;
         }
     }
-
-    // ---------------------------------------------------------------- drawing
 
     static readonly Rgba MarginTint = new(0.96f, 0.62f, 0.25f, 0.35f), BorderTint = new(0.98f, 0.84f, 0.35f, 0.4f),
         PaddingTint = new(0.45f, 0.78f, 0.42f, 0.35f), ContentTint = new(0.38f, 0.62f, 0.95f, 0.35f),
@@ -232,7 +242,6 @@ public sealed partial class SignalWindow
         {
             PaintBoxModel(_inspected.Id, window, scale);
         }
-        // With DevTools open, what the panel would say is in its window.
         if (_devtools == null)
         {
             PaintPanel(window, scale);
@@ -258,7 +267,6 @@ public sealed partial class SignalWindow
         Fill(content, ContentTint, 0);
         Painter.PaintBox(_scene, new Style { BorderColor = Outline, BorderWidths = Edges.All(1) }, border, window, scale, false);
 
-        // A tag with what it is and its size, above the box if there is room, else below.
         string tag = $"{KindOf(id)}  {Num(b.Width)} × {Num(b.Height)}";
         var line = _host.Text.Shape(tag, FontSize);
         float w = line.Width + 12, h = LineHeight + 4;
@@ -346,7 +354,6 @@ public sealed partial class SignalWindow
 
             lines.Add(("Style", 2));
             int before = lines.Count;
-            // Bound colours live beside the style; show what the node paints with.
             var shown = st;
             shown.Background = _store.BackgroundOf(id);
             if (_store.TextColorOf(id) is { } tc)
@@ -500,18 +507,21 @@ public sealed partial class SignalWindow
         }
     }
 
-    // ---------------------------------------------------------------- DevTools
-
     internal DevTools? _devtools;
 
-    /// <summary>The DevTools window open on this window, or null.</summary>
+    /// <summary>Gets the DevTools window open on this window.</summary>
+    /// <value>The open <see cref="CSUI.DevTools"/>, or <see langword="null"/> for none.</value>
     public DevTools? DevTools => _devtools;
 
-    /// <summary>
-    /// Open DevTools on this window in a platform window of its own, or give the one already open. The inspector's
-    /// shortcut does this for a window on the platform. Throws for a window whose host is not a
-    /// <see cref="PlatformWindow"/>: give such a window a host with <see cref="OpenDevTools(IRenderHost)"/>.
-    /// </summary>
+    /// <summary>Opens DevTools on this window in a platform window of its own, or returns the one already open.</summary>
+    /// <returns>The DevTools looking at this window.</returns>
+    /// <remarks>
+    /// The inspector's shortcut does this for a window on the platform. The DevTools window closes with this one.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// This window's host is not a <see cref="PlatformWindow"/>: give such a window a host with
+    /// <see cref="OpenDevTools(IRenderHost)"/>.
+    /// </exception>
     public DevTools OpenDevTools()
     {
         if (_devtools != null)
@@ -527,7 +537,9 @@ public sealed partial class SignalWindow
         return CSUI.DevTools.InPlatformWindow(this, platform);
     }
 
-    /// <summary>Open DevTools on this window, drawn by <paramref name="host"/> (a test host, or a window the app made), or give the one already open.</summary>
+    /// <summary>Opens DevTools on this window, drawn by <paramref name="host"/>, or returns the one already open.</summary>
+    /// <param name="host">What draws the DevTools window: a test host, or a window the app made.</param>
+    /// <returns>The DevTools looking at this window.</returns>
     public DevTools OpenDevTools(IRenderHost host) => _devtools ?? new CSUI.DevTools(this, host, null);
 
     internal IRenderHost Host => _host;

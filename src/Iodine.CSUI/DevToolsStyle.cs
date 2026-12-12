@@ -50,8 +50,6 @@ internal static class StyleEdit
 
     internal static int Count => Fields.Length;
 
-    // ---------------------------------------------------------------- reading
-
     /// <summary>The property's value on node <paramref name="id"/>, as the pane shows it: what the node draws with, bound colours included.</summary>
     internal static string Read(UiStore store, int id, StyleField f)
     {
@@ -94,7 +92,6 @@ internal static class StyleEdit
     /// <summary>Whether the property is as a new node has it.</summary>
     internal static bool IsDefault(UiStore store, int id, StyleField f)
     {
-        // A fresh node's style, read the same way: equal text is equal value.
         var d = Style.Default;
         return f switch
         {
@@ -135,8 +132,6 @@ internal static class StyleEdit
         StyleField.Hidden => "false",
         _ => "",
     };
-
-    // ---------------------------------------------------------------- writing
 
     /// <summary>Parse <paramref name="text"/> as the property's value and write it to the live node. False, and nothing written, if it doesn't parse.</summary>
     internal static bool Write(Node node, StyleField f, string text)
@@ -262,7 +257,6 @@ internal static class StyleEdit
                 {
                     if (IsInherit(text))
                     {
-                        // Back to the inherited colour: only a style can say so, so a bound one stays bound.
                         node.StyleRef.TextColor = null;
                         return true;
                     }
@@ -322,7 +316,6 @@ internal static class StyleEdit
                     {
                         return null;
                     }
-                    // A line height is a multiple of the size: step it by tenths.
                     float step = f == StyleField.LineHeight ? delta / 10 : delta;
                     return Num(Math.Max(f == StyleField.LineHeight ? 0.1f : 1, from + step), 2);
                 }
@@ -366,15 +359,12 @@ internal static class StyleEdit
         return null;
     }
 
-    // ---------------------------------------------------------------- writing out
-
     /// <summary>The builder call that gives a node the value <paramref name="text"/>, as an app would write it: ".P(12)".</summary>
     internal static string Code(StyleField f, string text)
     {
         text = text.Trim();
         if (Fields[(int)f] is { Kind: Kind.Choice, Choices: { } choices })
         {
-            // "Space Between" and "space-between" write out as "spacebetween" does.
             int i = ChoiceIndex(choices, text);
             if (i < 0)
             {
@@ -518,8 +508,6 @@ internal static class StyleEdit
         return c.A >= 1 ? $"Rgba.Hex({hex})" : $"Rgba.Hex({hex}, {Float(c.A)})";
     }
 
-    // ---------------------------------------------------------------- text forms
-
     internal static string Num(float v, int digits = 1) => SignalWindow.Num(v, digits);
 
     static string Float(float v)
@@ -602,7 +590,6 @@ internal static class StyleEdit
 
     static int ChoiceIndex(string[] choices, string text)
     {
-        // "space-between", "Space Between" and "spacebetween" are all the same choice.
         Span<char> key = stackalloc char[Math.Min(text.Length, 64)];
         int n = 0;
         foreach (char ch in text)
@@ -677,7 +664,6 @@ internal static class StyleEdit
 
             v[n++] = x;
         }
-        // As in CSS: one value for all, two for top-bottom and left-right, three for top, left-right, bottom, four clockwise from top.
         e = n switch
         {
             1 => Iodine.CSUI.Edges.All(v[0]),

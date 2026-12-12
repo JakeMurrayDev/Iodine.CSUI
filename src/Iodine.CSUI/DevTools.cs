@@ -5,19 +5,23 @@ using static Iodine.CSUI.UI;
 namespace Iodine.CSUI;
 
 /// <summary>
-/// DevTools: a second window onto a running one, built from the framework's own nodes in the same store and on the
-/// same thread. On the left, the window's tree of nodes; pick one in the window (the inspector's shortcut, or Pick),
-/// or walk the tree with the arrow keys. On the right, under Elements, where the node sits, what it answers to and
-/// its style, every property editable on the live node: type a value, step it with ↑ ↓ (Shift ×10, Alt ×0.1), or
-/// drag the property's name. Edited properties are marked, and Copy as code puts the builder calls that make them on
-/// the clipboard. Under Graph, the reactive computations that write to the node, what they read, back to the
-/// signals at the start, with each one's value, where it was made and how often it ran; one that runs again flashes.
-/// <para>While a DevTools window is open, the graph keeps where each signal, memo and effect was made and how often each
-/// runs; with <c>IODINE_DEVTOOLS=1</c> set, from the start. Otherwise it keeps neither, and pays only a test of a flag.</para>
+/// Shows a running <see cref="SignalWindow"/> in a second window, built from the framework's own nodes in the same
+/// store and on the same thread.
 /// </summary>
+/// <remarks>
+/// <para>On the left is the window's tree of nodes. Pick one in the window (the inspector's shortcut, or
+/// <see cref="Pick"/>), or walk the tree with the arrow keys.</para>
+/// <para>On the right, under Elements, are where the node sits, what it answers to and its style, every property
+/// editable on the live node: type a value, step it with ↑ ↓ (Shift ×10, Alt ×0.1), or drag the property's name.
+/// Edited properties are marked, and Copy as code puts the builder calls that make them on the clipboard.</para>
+/// <para>Under Graph are the reactive computations that write to the node and what they read, back to the signals at
+/// the start, with each one's value, where it was made and how often it ran. One that runs again flashes.</para>
+/// <para>While a DevTools window is open, the graph keeps where each signal, memo and effect was made and how often
+/// each runs; with <c>IODINE_DEVTOOLS=1</c> set, it keeps them from the start. Otherwise it keeps neither, and pays
+/// only a test of a flag.</para>
+/// </remarks>
 public sealed class DevTools : IDisposable
 {
-    // A fixed dark look, whatever the app's theme.
     static readonly Rgba Back = Rgba.Hex(0x17181B), Panel = Rgba.Hex(0x1E1F23), Raised = Rgba.Hex(0x26282D),
         Line = Rgba.Hex(0x33363C), Ink = Rgba.Hex(0xDCDDE2), Dim = Rgba.Hex(0x8F96A3), Tag = Rgba.Hex(0x9CC2FF),
         Accent = Rgba.Hex(0x4C8DFF), Edited = Rgba.Hex(0xF5A623), SelectedBack = Rgba.Hex(0x264B85),
@@ -35,7 +39,6 @@ public sealed class DevTools : IDisposable
     readonly PlatformWindow? _ownHost, _targetHost;
     readonly SignalWindow _window;
 
-    // What the window shows, as signals: bumped when the target draws, and on DevTools' own changes.
     readonly Signal<int> _tick = new(0), _expandVersion = new(0), _editVersion = new(0), _tab = new(0);
     readonly Signal<Node> _selected = new(default);
     readonly Signal<bool> _picking = new(false);
@@ -49,7 +52,6 @@ public sealed class DevTools : IDisposable
     TimerHandle _refreshTimer, _flashTimer;
     bool _refreshQueued, _disposed;
 
-    // A property's name being dragged: the field it edits, where the press began, the value then.
     (Node Label, StyleField Field, Node Input, float X, string From)? _drag;
 
     internal DevTools(SignalWindow target, IRenderHost host, PlatformWindow? ownHost)
@@ -68,7 +70,7 @@ public sealed class DevTools : IDisposable
             _selected.Value = root;
         }
         _window = SignalWindow.Mount(host, Build);
-        _window.InspectorShortcut = null;   // the shortcut picks in the target, not in here
+        _window.InspectorShortcut = null;
     }
 
     /// <summary>DevTools in a platform window of its own, closed with the target's.</summary>
@@ -83,22 +85,25 @@ public sealed class DevTools : IDisposable
         return dev;
     }
 
-    /// <summary>The DevTools window.</summary>
+    /// <summary>Gets the DevTools window.</summary>
+    /// <value>The window DevTools draws in.</value>
     public SignalWindow Window => _window;
 
-    /// <summary>The window it looks at.</summary>
+    /// <summary>Gets the window DevTools looks at.</summary>
+    /// <value>The target window.</value>
     public SignalWindow Target => _target;
 
-    /// <summary>The node shown, or the default node for none.</summary>
+    /// <summary>Gets the node DevTools shows.</summary>
+    /// <value>The selected node, or the default <see cref="Node"/> when none is selected or it was freed.</value>
     public Node Selected => _selected.Peek() is { IsAlive: true } n ? n : default;
 
-    /// <summary>
-    /// How long after the target draws DevTools catches up with it: often enough to follow, seldom enough not to
-    /// slow an animation. Zero catches up as the target draws.
-    /// </summary>
+    /// <summary>Gets or sets how long after the target draws DevTools catches up with it.</summary>
+    /// <value>The delay after the target draws; 100 ms by default. <see cref="TimeSpan.Zero"/> catches up as the target draws.</value>
+    /// <remarks>The default is often enough to follow the app and seldom enough not to slow an animation.</remarks>
     public TimeSpan RefreshInterval { get; set; } = TimeSpan.FromMilliseconds(100);
 
-    /// <summary>Show <paramref name="node"/>: its row opens and scrolls into view.</summary>
+    /// <summary>Shows <paramref name="node"/>: its row opens and scrolls into view.</summary>
+    /// <param name="node">The node to show. A freed node is ignored.</param>
     public void Select(Node node)
     {
         if (_disposed || !node.IsAlive)
@@ -127,7 +132,7 @@ public sealed class DevTools : IDisposable
         _window.RequestFrame();
     }
 
-    /// <summary>Pick a node in the target window: the one under the pointer is outlined, and a click shows it here.</summary>
+    /// <summary>Starts picking a node in the target window: the one under the pointer is outlined, and a click shows it in DevTools.</summary>
     public void Pick()
     {
         if (!_disposed)
@@ -139,7 +144,7 @@ public sealed class DevTools : IDisposable
     /// <summary>Show Elements (0) or Graph (1).</summary>
     internal void ShowTab(int tab) => _tab.Value = tab;
 
-    /// <summary>Catch up with the target now.</summary>
+    /// <summary>Catches up with the target window now, without waiting for <see cref="RefreshInterval"/>.</summary>
     public void Refresh()
     {
         if (_disposed)
@@ -182,6 +187,12 @@ public sealed class DevTools : IDisposable
         }
     }
 
+    /// <inheritdoc />
+    /// <remarks>
+    /// Closes the DevTools window and stops picking in the target. The graph stops recording once no DevTools window
+    /// is open on the thread, unless <c>IODINE_DEVTOOLS=1</c> was set. A platform window DevTools opened for itself
+    /// closes at the end of the loop's pass, and its GPU resources go at the next.
+    /// </remarks>
     public void Dispose()
     {
         if (_disposed)
@@ -213,13 +224,10 @@ public sealed class DevTools : IDisposable
         _window.Dispose();
         if (_ownHost is { } host)
         {
-            // Closed at the end of this pass of the loop; its GPU resources go at the next.
             host.Close();
             Platform.Post(host.Dispose);
         }
     }
-
-    // ---------------------------------------------------------------- the window
 
     Node Build()
     {
@@ -270,8 +278,6 @@ public sealed class DevTools : IDisposable
 
         return b;
     }
-
-    // ---------------------------------------------------------------- the tree
 
     internal readonly record struct TreeRow(int Id, int Gen, int Depth, bool HasChildren, bool Expanded);
 
@@ -474,8 +480,6 @@ public sealed class DevTools : IDisposable
         }
     }
 
-    // ---------------------------------------------------------------- details
-
     Node DetailsPane() =>
         Div().FlexCol().FlexGrow().MinW(0).HFull()
             .Show(() => _tab.Value == 0, ElementsPane, GraphPane);
@@ -568,7 +572,6 @@ public sealed class DevTools : IDisposable
             .TextColor(() => IsDefault(f) ? Dim : Ink);
         if (info.Kind is not (StyleEdit.Kind.Color or StyleEdit.Kind.OptionalColor))
         {
-            // Dragging the name sideways steps the value: a step every 2 px, ten with Shift.
             label.Cursor(CursorStyle.ResizeEW)
                 .OnMouseDown(d => _drag = (label, f, input, d.Position.X, input.Text))
                 .OnMouseMove(m =>
@@ -675,7 +678,7 @@ public sealed class DevTools : IDisposable
         string now = StyleEdit.Read(_store, node.Id, f);
         if (now == edits[f])
         {
-            edits.Remove(f);   // back where it started: no longer an edit
+            edits.Remove(f);
         }
 
         input.Text = now;
@@ -750,8 +753,6 @@ public sealed class DevTools : IDisposable
         _status.Value = $"Copied {lines} line{(lines == 1 ? "" : "s")}";
     }
 
-    // ---------------------------------------------------------------- the reactive graph
-
     /// <summary>A box in the graph view: a computation or signal, or the node itself (Layer 0).</summary>
     internal readonly record struct GraphBox(int Id, int Gen, int Layer, float X, float Y, string Kind, string Label,
         string? Site, string? Value, int Runs, bool Flash, int Others);
@@ -775,9 +776,8 @@ public sealed class DevTools : IDisposable
         var g = _graph;
         g.Notes?.Prune(g);
 
-        // Layer 1 holds the computations writing to the node; each next layer, what the one before read.
         var layers = new List<List<GraphItem>> { new() };
-        var where = new Dictionary<int, int>();   // graph node → box index
+        var where = new Dictionary<int, int>();
         var first = new List<GraphItem>();
         GraphQuery.BindingsOf(g, ui.Id, ui.Gen, first);
         layers.Add(first);
@@ -855,8 +855,6 @@ public sealed class DevTools : IDisposable
                         others++;
                     }
                 }
-                // The name if it has one, with where it was made below; else where it was made. A site is kept for
-                // all made while recording, so one with neither was made before that.
                 string? name = GraphQuery.Name(g, item.Id), site = GraphQuery.Site(g, item.Id);
                 boxes.Add(new GraphBox(item.Id, item.Gen, l, x, y, GraphQuery.Kind(g, item.Id), name ?? site ?? "unnamed",
                     name != null ? site : site == null ? "made before recording" : null, Typed(g, item.Id), runs, flash, others));
@@ -864,7 +862,6 @@ public sealed class DevTools : IDisposable
             }
         }
 
-        // Paths: from what was read to what read it, and from each binding to the node.
         var edges = new List<(int, int)>();
         for (int b = 1; b < boxes.Count; b++)
         {
@@ -889,7 +886,6 @@ public sealed class DevTools : IDisposable
         }
         if (flashUntil > 0)
         {
-            // One more refresh once the flashes are over, to put them out.
             _flashTimer.Cancel();
             _flashTimer = Dispatcher.Current.Schedule(flashUntil + 1, 0, Refresh);
         }

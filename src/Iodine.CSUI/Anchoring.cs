@@ -2,108 +2,182 @@ using System.Runtime.CompilerServices;
 
 namespace Iodine.CSUI;
 
-/// <summary>
-/// The side of its anchor a popup sits on. <see cref="InlineStart"/> and <see cref="InlineEnd"/> follow the reading
-/// direction: in a right-to-left context the start is the right.
-/// </summary>
-public enum Side : byte { Bottom, Top, Left, Right, InlineStart, InlineEnd }
+/// <summary>Specifies the side of its anchor a popup sits on.</summary>
+/// <remarks>
+/// <see cref="InlineStart"/> and <see cref="InlineEnd"/> follow the reading direction: in a right-to-left context the
+/// start is the right.
+/// </remarks>
+public enum Side : byte
+{
+    /// <summary>Specifies below the anchor.</summary>
+    Bottom,
+    /// <summary>Specifies above the anchor.</summary>
+    Top,
+    /// <summary>Specifies to the left of the anchor.</summary>
+    Left,
+    /// <summary>Specifies to the right of the anchor.</summary>
+    Right,
+    /// <summary>Specifies the side where lines start: the left, or the right in a right-to-left context.</summary>
+    InlineStart,
+    /// <summary>Specifies the side where lines end: the right, or the left in a right-to-left context.</summary>
+    InlineEnd,
+}
 
-/// <summary>How a popup lines up with its anchor along the side it sits on: centred, or with its start or end edge on the anchor's.</summary>
-public enum Alignment : byte { Center, Start, End }
+/// <summary>Specifies how a popup lines up with its anchor along the side it sits on.</summary>
+public enum Alignment : byte
+{
+    /// <summary>Specifies the popup centered on the anchor.</summary>
+    Center,
+    /// <summary>Specifies the popup's start edge on the anchor's.</summary>
+    Start,
+    /// <summary>Specifies the popup's end edge on the anchor's.</summary>
+    End,
+}
 
-/// <summary>What a popup does when its side has no room: moves to the side that has (the default), slides along the window's edge to stay in view, or stays.</summary>
-public enum SideCollision : byte { Flip, Shift, None }
+/// <summary>Specifies what a popup does when its side has no room.</summary>
+public enum SideCollision : byte
+{
+    /// <summary>Specifies moving to the side that has room (the default).</summary>
+    Flip,
+    /// <summary>Specifies sliding along the window's edge to stay in view.</summary>
+    Shift,
+    /// <summary>Specifies staying where it is.</summary>
+    None,
+}
 
-/// <summary>What a popup does when its alignment would take it out of view: takes the other alignment (the default), slides to stay in view, or stays.</summary>
-public enum AlignCollision : byte { Flip, Shift, None }
+/// <summary>Specifies what a popup does when its alignment would take it out of view.</summary>
+public enum AlignCollision : byte
+{
+    /// <summary>Specifies taking the other alignment (the default).</summary>
+    Flip,
+    /// <summary>Specifies sliding to stay in view.</summary>
+    Shift,
+    /// <summary>Specifies staying where it is.</summary>
+    None,
+}
 
-/// <summary>
-/// Which side across a popup tries when neither its side nor the opposite one has room: the end (right, or below for
-/// a popup to the left or right; the default), the start, or none, keeping it on the side's axis.
-/// </summary>
-public enum FallbackAxisSide : byte { End, Start, None }
+/// <summary>Specifies which side across a popup tries when neither its side nor the opposite one has room.</summary>
+public enum FallbackAxisSide : byte
+{
+    /// <summary>Specifies the end: the right, or below for a popup to the left or right (the default).</summary>
+    End,
+    /// <summary>Specifies the start: the left, or above for a popup to the left or right.</summary>
+    Start,
+    /// <summary>Specifies none, keeping the popup on its side's axis.</summary>
+    None,
+}
 
-/// <summary>How a popup keeps in view when its anchor is near an edge of the window. The default flips both side and alignment.</summary>
+/// <summary>Represents how a popup keeps in view when its anchor is near an edge of the window.</summary>
+/// <remarks>The default flips both side and alignment.</remarks>
+/// <param name="Side">What the popup does when its side has no room.</param>
+/// <param name="Align">What the popup does when its alignment would take it out of view.</param>
+/// <param name="FallbackAxisSide">Which side across the popup tries when neither its side nor the opposite one has room.</param>
 public readonly record struct CollisionAvoidance(SideCollision Side = SideCollision.Flip, AlignCollision Align = AlignCollision.Flip,
     FallbackAxisSide FallbackAxisSide = FallbackAxisSide.End)
 {
-    /// <summary>For a list under its trigger (a select's): flips, but never to a side across.</summary>
+    /// <summary>Gets the avoidance for a list under its trigger (a select's): it flips, but never to a side across.</summary>
+    /// <value>An avoidance with <see cref="Iodine.CSUI.FallbackAxisSide.None"/>.</value>
     public static CollisionAvoidance Dropdown => new(FallbackAxisSide: FallbackAxisSide.None);
 }
 
-/// <summary>What an <see cref="OffsetFunction"/> is told: the side and alignment being tried, and the sizes of the anchor and popup.</summary>
+/// <summary>Represents what an <see cref="OffsetFunction"/> is told: the side and alignment being tried, and the sizes of the anchor and popup.</summary>
+/// <param name="Side">The side being tried.</param>
+/// <param name="Align">The alignment being tried.</param>
+/// <param name="Anchor">The size of the anchor.</param>
+/// <param name="Positioner">The size of the popup's positioner.</param>
 public readonly record struct OffsetInfo(Side Side, Alignment Align, Size Anchor, Size Positioner);
 
-/// <summary>An offset worked out for each placement tried, as a popup flips: one gap for its side, another when it is beside.</summary>
+/// <summary>Represents an offset worked out for each placement tried, as a popup flips: one gap for its side, another when it is beside.</summary>
+/// <param name="info">The placement being tried, and the sizes of the anchor and popup.</param>
+/// <returns>The offset, in logical px.</returns>
 public delegate float OffsetFunction(OffsetInfo info);
 
-/// <summary>
-/// What to place, against what (<see cref="Anchoring.Place"/>). All rectangles are in window coordinates. The defaults are
-/// a popup's: below its anchor and centred on it, 5 px from the window's edges, flipping when it has no room.
-/// </summary>
+/// <summary>Represents what <see cref="Anchoring.Place"/> places, against what, and how.</summary>
+/// <remarks>
+/// All rectangles are in window coordinates. The defaults are a popup's: below its anchor and centered on it, 5 px from
+/// the window's edges, flipping when it has no room.
+/// </remarks>
+/// <param name="Anchor">The box the popup is placed against.</param>
+/// <param name="Popup">The size of the popup.</param>
+/// <param name="Boundary">The box the popup is kept within, such as the window.</param>
 public record struct AnchorRequest(Bounds Anchor, Size Popup, Bounds Boundary)
 {
-    /// <summary>The part of the window the anchor can show in (scroll views and clipping boxes around it): <see cref="AnchorPlacement.AnchorHidden"/> is set once none of it shows.</summary>
+    /// <summary>Represents the part of the window the anchor can show in, within the scroll views and clipping boxes around it.</summary>
+    /// <remarks><see cref="AnchorPlacement.AnchorHidden"/> is set once none of the anchor shows in it.</remarks>
     public Bounds AnchorClip = Bounds.Infinite;
-    /// <summary>The side the popup prefers.</summary>
+    /// <summary>Represents the side the popup prefers.</summary>
     public Side Side;
-    /// <summary>How the popup lines up with its anchor along that side.</summary>
+    /// <summary>Represents how the popup lines up with its anchor along that side.</summary>
     public Alignment Align;
-    /// <summary>The gap between anchor and popup.</summary>
+    /// <summary>Represents the gap between anchor and popup.</summary>
     public float SideOffset;
-    /// <summary>A shift along the anchor's edge: toward the end for start and centre alignment, toward the start for end alignment.</summary>
+    /// <summary>Represents a shift along the anchor's edge: toward the end for start and center alignment, toward the start for end alignment.</summary>
     public float AlignOffset;
-    /// <summary>Replaces <see cref="SideOffset"/>, worked out for each placement tried.</summary>
+    /// <summary>Represents a replacement for <see cref="SideOffset"/>, worked out for each placement tried.</summary>
     public OffsetFunction? SideOffsetBy;
-    /// <summary>Replaces <see cref="AlignOffset"/>, worked out for each placement tried.</summary>
+    /// <summary>Represents a replacement for <see cref="AlignOffset"/>, worked out for each placement tried.</summary>
     public OffsetFunction? AlignOffsetBy;
-    /// <summary>The room kept between the popup and the edges of <see cref="AnchorRequest.Boundary"/>.</summary>
+    /// <summary>Represents the room kept between the popup and the edges of <see cref="AnchorRequest.Boundary"/>.</summary>
     public Edges CollisionPadding = Edges.All(5);
-    /// <summary>How the popup keeps in view.</summary>
+    /// <summary>Represents how the popup keeps in view.</summary>
     public CollisionAvoidance Collision;
-    /// <summary>Keep the popup in view even once its anchor has left it, rather than staying beside the anchor.</summary>
+    /// <summary>Represents whether the popup stays in view even once its anchor has left it, rather than staying beside the anchor.</summary>
     public bool Sticky;
-    /// <summary>Whether the reading direction is right to left: start and end swap across, as the inline sides do.</summary>
+    /// <summary>Represents whether the reading direction is right to left: start and end swap across, as the inline sides do.</summary>
     public bool Rtl;
-    /// <summary>The size of the popup's arrow, when it has one: the popup keeps it pointing at the anchor.</summary>
+    /// <summary>Represents the size of the popup's arrow, when it has one: the popup keeps it pointing at the anchor.</summary>
     public Size? Arrow;
-    /// <summary>The room kept between the arrow and the popup's corners.</summary>
+    /// <summary>Represents the room kept between the arrow and the popup's corners.</summary>
     public float ArrowPadding = 5;
 }
 
-/// <summary>
-/// Where <see cref="Anchoring.Place"/> put a popup: its <see cref="Position"/> (top-left, in the window), the side and
-/// alignment it took (which collisions may have changed), the room it has, where its arrow goes, the point it should grow
-/// from, and whether its anchor is out of sight.
-/// </summary>
+/// <summary>Represents where <see cref="Anchoring.Place"/> put a popup.</summary>
+/// <remarks>
+/// It holds the popup's position, the side and alignment it took (which collisions may have changed), the room it has,
+/// where its arrow goes, the point it should grow from, and whether its anchor is out of sight.
+/// </remarks>
+/// <param name="Position">The popup's top-left corner, in window coordinates.</param>
+/// <param name="Side">The side the popup took, inline if an inline side was asked for.</param>
+/// <param name="PhysicalSide">The side the popup took, as top, bottom, left or right.</param>
+/// <param name="Align">The alignment the popup took.</param>
+/// <param name="Available">The room the popup has on the side it took, within the boundary and its padding.</param>
+/// <param name="ArrowOffset">Where the arrow goes along the popup's edge facing the anchor, from the popup's left or top.</param>
+/// <param name="ArrowUncentered">Whether the arrow could not be centered on the anchor and was kept by the popup's corner.</param>
+/// <param name="TransformOrigin">The point the popup should grow from, relative to its top-left corner.</param>
+/// <param name="AnchorHidden">Whether the anchor is out of sight within <see cref="AnchorRequest.AnchorClip"/>.</param>
 public readonly record struct AnchorPlacement(Point Position, Side Side, Side PhysicalSide, Alignment Align, Size Available,
     float ArrowOffset, bool ArrowUncentered, Point TransformOrigin, bool AnchorHidden)
 {
-    /// <summary>Before anything is placed: at the window's origin, below, with the whole window available.</summary>
+    /// <summary>Returns the placement before anything is placed: at the window's origin, with the whole window available.</summary>
+    /// <param name="window">The size of the window.</param>
+    /// <param name="side">The side asked for.</param>
+    /// <param name="align">The alignment asked for.</param>
+    /// <returns>The placement.</returns>
     public static AnchorPlacement Initial(Size window, Side side = Side.Bottom, Alignment align = Alignment.Center) =>
         new(default, side, side is Side.InlineStart ? Side.Left : side is Side.InlineEnd ? Side.Right : side, align, window, 0, false, default, false);
 
-    /// <summary>The <see cref="TransformOrigin"/> as fractions of a popup of <paramref name="size"/>, as a <c>Transform</c> takes it.</summary>
+    /// <summary>Returns the <see cref="TransformOrigin"/> as fractions of a popup of <paramref name="size"/>, as a <c>Transform</c> takes it.</summary>
+    /// <param name="size">The size of the popup.</param>
+    /// <returns>The origin's x and y as fractions of the popup's width and height; 0.5 on an axis of no size.</returns>
     public (float X, float Y) OriginFraction(Size size) =>
         (size.Width > 0 ? TransformOrigin.X / size.Width : 0.5f, size.Height > 0 ? TransformOrigin.Y / size.Height : 0.5f);
 }
 
-/// <summary>
-/// Places a popup beside its anchor and keeps it in view: the arithmetic of the Floating UI library (1.8), which the web's
-/// popups use, so a popup here lands on the pixel where one there would. The steps run in its order (offset, then flip and
-/// shift, size, arrow, transform origin, hide), and a step that changes the placement starts them again. Allocates nothing.
-/// </summary>
+/// <summary>Places a popup beside its anchor and keeps it in view.</summary>
+/// <remarks>
+/// It does the arithmetic of the Floating UI library (1.8), which the web's popups use, so a popup here lands on the
+/// pixel where one there would. The steps run in its order (offset, then flip and shift, size, arrow, transform origin,
+/// hide), and a step that changes the placement starts them again. It allocates nothing.
+/// </remarks>
 public static class Anchoring
 {
-    // Physical sides, as Floating UI numbers its overflow: top, right, bottom, left. Alignment: none, start, end.
     const byte T = 0, R = 1, B = 2, L = 3;
     const byte NoAlign = 0, AStart = 1, AEnd = 2;
 
-    // A placement in one byte: its side in the low two bits, its alignment above.
     static byte Pl(byte side, byte align) => (byte)(side | align << 2);
     static byte SideOf(byte p) => (byte)(p & 3);
     static byte AlignOf(byte p) => (byte)(p >> 2);
-    static bool IsY(byte side) => side is T or B;   // the side's axis is y: above or below
+    static bool IsY(byte side) => side is T or B;
     static byte Opp(byte side) => (byte)((side + 2) & 3);
     static byte OppAlign(byte p) => AlignOf(p) switch { AStart => Pl(SideOf(p), AEnd), AEnd => Pl(SideOf(p), AStart), _ => p };
     static byte OppPlacement(byte p) => Pl(Opp(SideOf(p)), AlignOf(p));
@@ -126,7 +200,6 @@ public static class Anchoring
     [InlineArray(8)]
     struct FlipRecords { FlipRecord _e; }
 
-    // What a pass knows: the coordinates so far and each step's data, which outlives the resets as Floating UI's does.
     struct State
     {
         public float X, Y;
@@ -146,7 +219,9 @@ public static class Anchoring
         public bool Hidden;
     }
 
-    /// <summary>Place the popup: see <see cref="AnchorRequest"/> for what it is placed against and how.</summary>
+    /// <summary>Places a popup against its anchor and keeps it in view.</summary>
+    /// <param name="q">What to place, against what, and how.</param>
+    /// <returns>Where the popup goes, the side and alignment it took, and what follows from them.</returns>
     public static AnchorPlacement Place(in AnchorRequest q)
     {
         bool rtl = q.Rtl;
@@ -284,7 +359,6 @@ public static class Anchoring
 
     static float Clamp(float lo, float v, float hi) => MathF.Max(lo, MathF.Min(v, hi));
 
-    // NaN counts as 0, as JavaScript's `|| 0` makes it.
     static float Num(float v) => float.IsNaN(v) ? 0 : v;
 
     static OffsetInfo Info(in AnchorRequest q, byte p, bool logical, bool rtl) =>
@@ -310,7 +384,6 @@ public static class Anchoring
 
     static void Offset(ref State s, in AnchorRequest q, bool rtl, bool logical)
     {
-        // The same placement, already nudged by the arrow: the coordinates have the offset in them.
         if (s.OffsetHas && s.P == s.OffsetP && s.ArrowAlignmentOffset != 0)
         {
             return;
@@ -341,7 +414,7 @@ public static class Anchoring
     static (byte, byte) AlignmentSides(byte p, in Bounds r, Size f, bool rtl)
     {
         byte align = AlignOf(p);
-        bool alignX = IsY(SideOf(p));   // the alignment axis is across the side's
+        bool alignX = IsY(SideOf(p));
         byte main = alignX ? (align == (rtl ? AEnd : AStart) ? R : L) : (align == AStart ? B : T);
         if ((alignX ? r.Width : r.Height) > (alignX ? f.Width : f.Height))
         {
@@ -367,7 +440,6 @@ public static class Anchoring
         byte initial = s.Initial, initialSide = SideOf(initial);
         bool initialY = IsY(initialSide);
 
-        // The placements to try: the one asked for, then the others as Floating UI orders them.
         Span<byte> placements = stackalloc byte[8];
         int count = 0;
         placements[count++] = initial;
@@ -405,8 +477,6 @@ public static class Anchoring
         }
 
         var pad = q.CollisionPadding;
-        // One more pixel on every side, and another on the side across from the one asked for, so it wins a tie (an
-        // inline side, which only becomes physical here, gets no tie-break, as in Base UI).
         var biased = new Edges(pad.Top + 1 + (q.Side == Side.Bottom ? 1 : 0), pad.Right + 1 + (q.Side == Side.Left ? 1 : 0),
             pad.Bottom + 1 + (q.Side == Side.Top ? 1 : 0), pad.Left + 1 + (q.Side == Side.Right ? 1 : 0));
         var clip = q.Boundary;
@@ -450,7 +520,6 @@ public static class Anchoring
             bool leave = true;
             if (ignoreCross)
             {
-                // Leave the side's axis only once every placement on it overflowed on its side.
                 for (int i = 0; i < recCount; i++)
                 {
                     if (IsY(SideOf(records[i].P)) == initialY && !(records[i].Count > 0 && records[i][0] > 0)) { leave = false; break; }
@@ -467,7 +536,6 @@ public static class Anchoring
             }
         }
 
-        // None fits: the placement tried that fits on its side and overflows least on its alignment, else the best fit.
         int best = -1;
         float bestValue = 0;
         for (int i = 0; i < recCount; i++)
@@ -529,7 +597,7 @@ public static class Anchoring
         var clip = q.Boundary;
         var pad = q.CollisionPadding;
         var o = Detect(s.X, s.Y, q.Popup, in clip, in pad);
-        bool crossY = IsY(SideOf(s.P));   // the side's axis; the main (alignment) axis is the other
+        bool crossY = IsY(SideOf(s.P));
         float mainCoord = crossY ? s.X : s.Y;
         float crossCoord = crossY ? s.Y : s.X;
         if (mainAxis)
@@ -541,8 +609,6 @@ public static class Anchoring
         {
             crossCoord = crossY ? Clamp(crossCoord + o.Top, crossCoord, crossCoord - o.Bottom) : Clamp(crossCoord + o.Left, crossCoord, crossCoord - o.Right);
         }
-        // Kept against its anchor, unless it shifts across too (sticky, or a side that shifts rather than flips: a
-        // context menu, whose anchor is a point).
         if (!crossShift)
         {
             LimitShift(ref mainCoord, ref crossCoord, ref s, in q, crossY);
@@ -559,7 +625,6 @@ public static class Anchoring
         s.Y = ny;
     }
 
-    // The popup slides along its anchor only until its edge is past the anchor's far edge by half the arrow and padding.
     static void LimitShift(ref float mainCoord, ref float crossCoord, ref State s, in AnchorRequest q, bool crossY)
     {
         var r = q.Anchor;
@@ -570,7 +635,6 @@ public static class Anchoring
             var pad = q.CollisionPadding;
             offset = crossY ? arrow.Width / 2 + (pad.Left + pad.Right) / 2 : arrow.Height / 2 + (pad.Top + pad.Bottom) / 2;
         }
-        // Main (alignment) axis.
         if (crossY)
         {
             mainCoord = Bound(mainCoord, r.X - f.Width + offset, r.X + r.Width - offset);
@@ -579,7 +643,6 @@ public static class Anchoring
         {
             mainCoord = Bound(mainCoord, r.Y - f.Height + offset, r.Y + r.Height - offset);
         }
-        // Cross (side) axis: the offset step's gap kept.
         bool origin = SideOf(s.P) is L or T;
         float off = s.OffsetHas ? (crossY ? s.OffsetY : s.OffsetX) : 0;
         if (crossY)
@@ -645,12 +708,11 @@ public static class Anchoring
 
     static int ArrowStep(ref State s, in AnchorRequest q)
     {
-        // Without an arrow part a 0×0 stand-in still runs, so the transform origin can point at the anchor.
         var dim = q.Arrow ?? default;
         float pad = q.Arrow.HasValue ? q.ArrowPadding : 0;
         var r = q.Anchor;
         var f = q.Popup;
-        bool axisY = !IsY(SideOf(s.P));   // the alignment axis
+        bool axisY = !IsY(SideOf(s.P));
         float refLen = axisY ? r.Height : r.Width, refAt = axisY ? r.Y : r.X;
         float fltLen = axisY ? f.Height : f.Width;
         float arrowLen = axisY ? dim.Height : dim.Width;
@@ -700,7 +762,7 @@ public static class Anchoring
         float along = side is T or L ? (vertical ? f.Height : f.Width) + sideOffset : -sideOffset;
         if (crossShift && vertical && MathF.Abs(s.ShiftHas ? s.ShiftY : 0) > sideOffset)
         {
-            along = q.Anchor.Y + q.Anchor.Height / 2 - s.Y;   // pushed over its anchor: grow from the anchor's middle
+            along = q.Anchor.Y + q.Anchor.Height / 2 - s.Y;
         }
 
         s.Origin = vertical ? new Point(cross, along) : new Point(along, cross);
@@ -710,7 +772,6 @@ public static class Anchoring
     {
         var r = q.Anchor;
         bool unplaced = r.Width == 0 && r.Height == 0 && r.X == 0 && r.Y == 0;
-        // Against what clips the anchor (within the window), not the collision boundary.
         var clip = q.AnchorClip;
         var o = Detect(r.X, r.Y, new Size(r.Width, r.Height), in clip, default);
         bool clipped = o.Top - r.Height >= 0 || o.Right - r.Width >= 0 || o.Bottom - r.Height >= 0 || o.Left - r.Width >= 0;
