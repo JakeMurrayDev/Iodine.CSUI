@@ -1651,6 +1651,64 @@ The first two runs put several rows apart that later runs didn't. Under JIT a se
 
 "create 1,000 rows" is the first scenario `run` measures, and both sides switch between two speeds there: its update phase took 0.49–0.55 ms in eight runs and 0.71–0.73 in two of the new side's, and one run a side spent 1.4 ms in layout. That is the tiering stage the components bench's first row showed; the other rows are steady. The services page's GPU frame varied 1.8–3.3 ms on the base alone. These runs predate `SetSelector`; moving `Selector` onto the helper it shares was measured on its own, above.
 
+## Skins: `Iodine.CSUI.Skins.Mac`
+
+A skin draws the headless controls as one platform draws its own. Each platform's skin is a library of its own, with no skin API shared between them: a Mac push button and a Windows one differ in more than colour (sizes, which keys press them, where a dialog puts its default button), and a shared API would have to be the least they have in common. The Mac skin is the first.
+
+```csharp
+using Iodine.CSUI.Skins.Mac;
+
+Mac.UseThemes();                                                   // the app's light and dark themes are AppKit's
+SignalWindow.Mount(host, () => Mac.Root(Div().FlexCol().Gap(12).P(20).Children(
+    Mac.TextField(name, "Name"),
+    Mac.Checkbox("Remember me", remember),
+    Mac.Segmented(span, [(Span.Day, "Day"), (Span.Week, "Week"), (Span.Month, "Month")]),
+    Div().FlexRow().Gap(8).Children(
+        Mac.Button("Cancel", MacButtonRole.Cancel).OnClick(_ => Close()),
+        Mac.Button("Save", MacButtonRole.Default).OnClick(_ => Save())))));
+```
+
+![The Mac skin's push buttons, check boxes, radio buttons and switches, in light and dark](docs/mac-skin.png)
+
+- **What it is made of.** Each method takes what the app holds (a signal, a title, a collection), makes the headless control, styles its parts, and returns the node, which the app styles further or chains handlers on as on any node. Behaviour, keys, roles and states are the headless family's; the skin adds only the look and what AppKit does differently.
+- **The controls.** Push buttons (default, cancel, destructive, borderless, at AppKit's four sizes), check boxes, radio groups, switches, text fields and areas, search fields, number fields with a stepper, sliders with tick marks, progress bars and spinners, segmented controls, tab views, disclosures, lists and tables on the [building blocks](#building-blocks-platform-conventions-collections-selection-and-forms), tooltips, popovers and alerts.
+- **Measured from AppKit.** Sizes, corner radii, paddings and colours come from AppKit's own controls, drawn off screen at 2× on macOS 27 and read pixel by pixel: a regular push button is 24 points high with a radius of 6, a check box 16, a switch 54 × 24 with a 32 × 20 knob; fills are black (white in dark mode) at 10, 8, 5 and 3 per cent. `Mac.Light` and `Mac.Dark` are themes of AppKit's system colours, and `Mac.UseThemes()` makes them the app's, so they follow the OS's mode like any theme.
+- **As AppKit behaves.** Space presses a focused button and Return never does, so Return always reaches the default button; Escape in an alert is its cancel button, and an alert without one stays open. A list's selected rows are blue while the list has focus and grey once it hasn't. The focus ring is AppKit's, 3 points against the control's edge, through the theme's ring size, so every control and every headless part gets it without a style of its own.
+
+> **Decisions for the Mac skin**
+> - *Chosen: a library per platform, a static class of methods.* `Mac.Button(…)` returns the headless button's node, styled. A shared skin interface would make every control take the options of every platform; methods named for AppKit's controls take AppKit's options and no others.
+> - *Chosen: AppKit's look measured, not remembered.* A small Swift program drew each control in light and dark off screen, and the skin was compared with it by eye at the same scale, light and dark, until they matched.
+> - *Changed, in the framework: the focus ring's size is the theme's.* The skin first gave each control a focus-visible style with an outline of its own. A node with an outline of its own repaints when it gains it, where the default ring is restyled in place, so each arrow key in a segmented control repainted the window: 3.07 µs against 0.56 for the bare radio group. With the size in the theme the skin draws the default ring: 0.69 µs. A theme switch to a ring of another size repaints the rings showing.
+> - *Changed, in the framework: a state style that changes the text colour as well as box colours restyles in place.* It repainted, so each arrow key in a Mac list of 1,000 rows, whose selected row turns blue with white text, repainted the list: 17.2 µs against 0.56 for the bare list box. The window now restyles the row's quad and recolours the text under it where it lies, as it does for a bound text colour: 0.72 µs. A test checks the scene against a repaint.
+> - *Deferred:* the pop-up and pull-down buttons, menus, context menus and combo boxes, which wait for `Select`, `Combobox` and `Menu` to take their options from collections; and the accent colour the user picked, read from the OS.
+
+**What it costs**, measured by `bench skins` on one thread after warm-up (Apple M5 Pro, .NET 10; JIT / Native AOT), on the test host, which lays out and builds the scene but draws no pixels. Every row includes the frame it causes, and each Mac row follows the same interaction on the bare headless control:
+
+| operation | JIT µs | AOT µs | allocated per op (JIT / AOT) |
+|---|---:|---:|---:|
+| build and remove 20 headless buttons, plainly styled (two frames) | 5.29–6.07 | 7.31–7.38 | 1,273 B |
+| build and remove 20 Mac push buttons (two frames) | 8.11–8.17 | 9.63–9.74 | 7,241 / 7,400 B |
+| Space flips a headless check box | 0.13 | 0.17–0.20 | 0 B |
+| Space flips a headless switch | 0.16 | 0.21–0.22 | 0 B |
+| Space flips a Mac check box | 0.33 | 0.45–0.54 | 0 B |
+| Space flips a Mac switch | 0.33 | 0.45–0.47 | 0 B |
+| a Mac switch flipped and its knob moved (11 frames) | 2.64–2.65 | 3.38–3.69 | 0 B |
+| arrow key through a headless radio group of 3 | 0.56–0.57 | 0.69 | 0 B |
+| arrow key through a Mac segmented control of 3 | 0.68–0.69 | 0.91–0.92 | 0 B |
+| arrow key steps a headless slider | 2.50–2.63 | 2.75–2.91 | 0 B |
+| arrow key steps a Mac slider | 2.69–2.70 | 2.91–2.97 | 0 B |
+| a frame of a sweeping Mac progress bar, with a spinner turning | 0.17 | 0.21–0.23 | 0 B |
+| arrow key moves a headless list box of 1,000, plainly styled | 0.55–0.56 | 0.76–0.80 | 0 B |
+| arrow key moves a Mac list of 1,000 | 0.70–0.72 | 0.94–0.95 | 0 B |
+| a Mac popover built on open, closed with Escape and removed (four frames) | 9.47–9.69 | 10.8–11.2 | 4,152 / 3,752 B |
+| a Mac alert built on show, answered with Return and removed (four frames) | 16.9–17.1 | 18.7–19.3 | 5,856 / 5,424 B |
+
+- **The look costs little per interaction.** A Mac control's key press costs 0.1–0.2 µs more than the bare control's under JIT, and 0.15–0.35 under AOT: its state styles worked out, its quads restyled in place, and for a check box its mark's layer faded in or out. A slider steps within 0.2 µs of the bare one, as its indicator lays out either way.
+- **Building costs what styling costs.** A Mac push button allocates about 300 B more than a plainly styled headless one: three theme bindings and its state styles. A popover and an alert, built on each open, allocate what their headless parts do and the Mac buttons in them.
+- **Animation stays off the main path.** The switch's knob and the progress bar's sweep move their layers in place, and the spinner turns on a timer every 125 ms rather than every frame.
+
+**Against main** (the skin and its two framework changes, against the building blocks' merge): `bench services` and `bench components` allocate the same in every row, in two runs a side under JIT, and `services` in two runs a side under AOT. Under JIT one services row lay apart in the first two runs, mounting and closing 40 buttons whose hover colour jumps (23.6–23.7 µs against 22.2–22.7); in two more, this branch run first, it took 21.7–22.0 against 21.5–21.9. A theme switch under 1,000 rows binding a background token was faster (45.5–46.1 against 48.3–50.0), and so were five component rows by 5–8%, in code this branch didn't change. Under AOT a key press matched against 101 bindings took 0.276–0.278 µs against 0.289–0.292. Every other row overlaps or differs by under 3%.
+
 ## Text: shaping, fonts and paragraphs
 
 **Styling.** Text styles inherit down the tree, and the nearest setting wins, including the text node's own:
@@ -2309,6 +2367,11 @@ This is a prototype.
   - **Tables** move between rows, not cells: Left and Right don't move along a row.
   - **Conventions.** The Windows and Linux presets are written from those platforms' guidelines and untried there. iOS and Android are presets for touch, for later. macOS's Keyboard Navigation setting is read once, at start.
   - **Forms** have no fieldset or form-wide error summary part yet, and a field joins the form it is built in, so a field moved to another form keeps the first.
+- **The Mac skin:**
+  - **Not every control yet.** Pop-up and pull-down buttons, menus, context menus and combo boxes wait for `Select`, `Combobox` and `Menu` to take their options from collections. There is no secure text field, as the framework has none.
+  - **The accent is AppKit's blue,** not the colour chosen in System Settings, and the sidebar's translucent materials aren't drawn.
+  - **Several selected rows.** While a list has focus, AppKit draws every selected row blue; here only the focused one is, and the others grey.
+  - **Compared by eye.** The skin was matched against AppKit's renders side by side, at the same scale, in both modes; no test compares their pixels.
 - **Native shell:**
   - **Windows and Linux are untried.** The Windows menu bar, dialogs, tray, notifications and drag out are written but haven't run; nor has anything on Linux, where tray icons need a StatusNotifier host and dialogs a portal or zenity.
   - **Linux has no menu bar,** which waits for an in-window one among the components.

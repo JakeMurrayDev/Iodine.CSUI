@@ -65,6 +65,8 @@ PAGES = [
      "Platform conventions, keyed collections, selection, selectable lists, dialog buttons, access keys and forms."),
     ("components", "Headless primitives", "Interface",
      "Controls with behaviour and no look, a port of Base UI: toggles, check boxes, tabs, sliders, popovers, dialogs and menus."),
+    ("skins", "The Mac skin", "Interface",
+     "The headless controls drawn as AppKit draws its own, in light and dark: buttons, fields, lists, tables and popups."),
     ("shell", "Menus, dialogs and the tray", "Interface",
      "Menu bars, file dialogs, the tray, notifications, and dragging files and text between apps."),
     ("tools", "Accessibility, testing and tools", "Shipping",
@@ -81,6 +83,7 @@ SCREENSHOTS = {
     "services-signals": 1600,
     "form-signals": 1440,
     "inspector-signals": 1600,
+    "mac-skin": 1600,
 }
 
 SITE_NAME = "Iodine.CSUI"
