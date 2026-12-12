@@ -64,7 +64,10 @@ static class BuildingBlocks_
             DisallowEmpty = true,                                   // the last key can't be taken away
             OnChange = (keys, ref details) =>                       // the keys it would hold, as a span
             {
-                if (keys.Length > 3) details.Cancel();
+                if (keys.Length > 3)
+                {
+                    details.Cancel();                               // never more than three
+                }
             },
         };
         var details = new ChangeDetails(ChangeReason.None);       // what caused it: code, here

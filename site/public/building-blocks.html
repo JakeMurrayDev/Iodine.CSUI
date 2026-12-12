@@ -103,7 +103,10 @@
     <span class="m">DisallowEmpty</span> = <span class="k">true</span>,                                   <span class="c">// the last key can't be taken away</span>
     <span class="m">OnChange</span> = (keys, <span class="k">ref</span> details) =&gt;                       <span class="c">// the keys it would hold, as a span</span>
     {
-        <span class="k">if</span> (keys.<span class="m">Length</span> &gt; <span class="n">3</span>) details.<span class="f">Cancel</span>();
+        <span class="k">if</span> (keys.<span class="m">Length</span> &gt; <span class="n">3</span>)
+        {
+            details.<span class="f">Cancel</span>();                               <span class="c">// never more than three</span>
+        }
     },
 };
 <span class="k">var</span> details = <span class="k">new</span> <span class="t">ChangeDetails</span>(<span class="t">ChangeReason</span>.<span class="m">None</span>);       <span class="c">// what caused it: code, here</span>

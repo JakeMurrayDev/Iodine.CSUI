@@ -35,7 +35,7 @@ internal static class Repository
     static bool IsOutside(string path)
     {
         string relative = Relative(path);
-        return relative.StartsWith(".git/", StringComparison.Ordinal)
+        return relative.StartsWith('.')
             || relative.StartsWith("external/", StringComparison.Ordinal)
             || relative.StartsWith("out/", StringComparison.Ordinal);
     }

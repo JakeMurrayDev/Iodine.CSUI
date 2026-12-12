@@ -316,7 +316,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     {
         if (!(itemSize > 0))
         {
-            throw new ArgumentOutOfRangeException(nameof(itemSize), "Rows need a size to assume, above zero.");
+            throw new ArgumentOutOfRangeException(nameof(itemSize), "Iodine: Rows need a size to assume, above zero.");
         }
 
         _estimate = itemSize;

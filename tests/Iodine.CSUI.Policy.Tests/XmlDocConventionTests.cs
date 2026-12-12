@@ -171,9 +171,12 @@ public sealed partial class XmlDocConventionTests
 
     static string? ExpectedPropertyPrefix(IPropertySymbol property)
     {
+        bool readable = property.GetMethod is { } getter && ShippedApi.IsVisible(getter);
         string verbs = (property.SetMethod is { } setter && ShippedApi.IsVisible(setter) ? setter : null) switch
         {
             null => "Gets",
+            { IsInitOnly: true } when !readable => "Initializes",
+            _ when !readable => "Sets",
             { IsInitOnly: true } => "Gets or initializes",
             _ => "Gets or sets",
         };
