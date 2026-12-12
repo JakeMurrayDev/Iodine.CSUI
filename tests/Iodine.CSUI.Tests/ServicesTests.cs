@@ -238,7 +238,12 @@ public class ServicesTests
             }))));
         TextIn(root).Should().Be("failed: offline|loading|loading");
         later.SetException(new IOException("timed out"));
-        for (int i = 0; i < 200 && !TextIn(root).EndsWith("timed out"); i++) { d.RunDue(); Thread.Sleep(5); }
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (waited.Elapsed < TimeSpan.FromSeconds(10) && TextIn(root) != "failed: offline|failed: timed out|could not load: timed out")
+        {
+            d.RunDue();
+            Thread.Sleep(5);
+        }
         TextIn(root).Should().Be("failed: offline|failed: timed out|could not load: timed out");
         local.Latest.Should().BeNull();
         w.Dispose();

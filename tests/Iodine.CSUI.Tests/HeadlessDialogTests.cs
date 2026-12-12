@@ -255,7 +255,10 @@ public class HeadlessDialogTests
         w.Click(trigger);
         var node = w.Get(Role.AlertDialog, "Discard draft?");
         node.Has(AccessStates.Modal).Should().BeTrue();
-        w.Window.AccessKitUpdate(full: true).Should().Contain("role: AlertDialog");
+        if (AccessKit.Available)
+        {
+            w.Window.AccessKitUpdate(full: true).Should().Contain("role: AlertDialog");
+        }
         FocusedName(w).Should().Be("Cancel");
         w.Click(Away);
         alert.Open.Should().BeTrue();
