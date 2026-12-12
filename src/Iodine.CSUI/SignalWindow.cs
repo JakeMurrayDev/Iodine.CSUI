@@ -582,6 +582,7 @@ public sealed partial class SignalWindow : IDisposable
 
             placed.Clear();
         }
+        _stickyPort = new Bounds(0, 0, vp.Width, vp.Height);
         PaintNode(_root.Id, Point.Zero, window, TextStyle.Default, scale);
         PaintOverlays(window, scale);
         PaintPreview(window, scale);
@@ -742,6 +743,14 @@ public sealed partial class SignalWindow : IDisposable
         if (st.Position == Position.Fixed && id != _overlayNow)
         {
             at = new Point(box.X, box.Y);
+        }
+        else if (_store.HasSticky)
+        {
+            ref var fx = ref _store.EffectsOf(id);
+            if (fx.Sticky)
+            {
+                at = Stuck(id, fx.StickTo, parentOrigin, in box, at);
+            }
         }
 
         var b = new Bounds(at.X, at.Y, box.Width, box.Height);
@@ -950,12 +959,30 @@ public sealed partial class SignalWindow : IDisposable
                     tree.MarkMoved(id, MoveMarks.Scrolled);
                 }
                 origin -= s;
+                if (_stretches.Count > 0)
+                {
+                    origin -= StretchOf(id);
+                }
             }
-            for (int c = first; c != 0; c = tree.NextSibling(c))
+            var port = _stickyPort;
+            if (LayoutTree.IsScrollContainer(st))
             {
-                PaintNode(c, origin, cmask, cts, scale);
+                _stickyPort = Painter.Inner(st, b);
             }
 
+            if (_store.HasSticky)
+            {
+                PaintChildrenStickyLast(first, origin, cmask, cts, scale);
+            }
+            else
+            {
+                for (int c = first; c != 0; c = tree.NextSibling(c))
+                {
+                    PaintNode(c, origin, cmask, cts, scale);
+                }
+            }
+
+            _stickyPort = port;
             if (scroller)
             {
                 PaintBars(id, in st, b, cmask, scale);
@@ -973,6 +1000,88 @@ public sealed partial class SignalWindow : IDisposable
     }
 
     readonly Stack<Bounds> _cullStack = new();
+
+    /// <summary>The inside of the view that scrolls what is being painted, where sticky nodes stick, in paint space.</summary>
+    Bounds _stickyPort;
+    readonly List<int> _stickyLater = new();
+
+    /// <summary>Children in order, the sticky ones after the rest, as CSS paints positioned boxes after the boxes in flow.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    void PaintChildrenStickyLast(int first, Point origin, Bounds cmask, TextStyle cts, float scale)
+    {
+        var tree = _store.Tree;
+        int later = _stickyLater.Count;
+        for (int c = first; c != 0; c = tree.NextSibling(c))
+        {
+            if ((_store.Ui[c].Flags & UiFlags.Effects) != 0 && _store.IsSticky(c))
+            {
+                _stickyLater.Add(c);
+                continue;
+            }
+
+            PaintNode(c, origin, cmask, cts, scale);
+        }
+
+        for (int i = later; i < _stickyLater.Count; i++)
+        {
+            PaintNode(_stickyLater[i], origin, cmask, cts, scale);
+        }
+
+        _stickyLater.RemoveRange(later, _stickyLater.Count - later);
+    }
+
+    /// <summary>
+    /// Where a sticky node is drawn: where layout put it, moved to stay the distances it asks from the edges of the view
+    /// that scrolls it, but never out of the box that holds it, nor past where layout put it away from that edge.
+    /// </summary>
+    Point Stuck(int id, Edges edges, Point parentOrigin, in LayoutBox box, Point at)
+    {
+        var tree = _store.Tree;
+        int parent = tree.Parent(id);
+        Bounds holder;
+        if (parent == 0)
+        {
+            holder = _stickyPort;
+        }
+        else
+        {
+            ref readonly var pst = ref tree.StyleOf(parent);
+            ref readonly var pbox = ref tree.Box(parent);
+            if (LayoutTree.IsScrollContainer(pst))
+            {
+                var content = tree.ContentSize(parent);
+                holder = new Bounds(parentOrigin.X, parentOrigin.Y, MathF.Max(content.Width, pbox.Width), MathF.Max(content.Height, pbox.Height));
+            }
+            else
+            {
+                holder = Painter.Inner(pst, new Bounds(parentOrigin.X, parentOrigin.Y, pbox.Width, pbox.Height));
+                var p = pst.Padding;
+                holder = new Bounds(holder.X + p.Left, holder.Y + p.Top, MathF.Max(0, holder.Width - p.Horizontal), MathF.Max(0, holder.Height - p.Vertical));
+            }
+        }
+
+        var port = _stickyPort;
+        float x = at.X, y = at.Y;
+        if (!float.IsNaN(edges.Top) && y < port.Y + edges.Top)
+        {
+            y = MathF.Max(at.Y, MathF.Min(port.Y + edges.Top, holder.Bottom - box.Height));
+        }
+        else if (!float.IsNaN(edges.Bottom) && y + box.Height > port.Bottom - edges.Bottom)
+        {
+            y = MathF.Min(at.Y, MathF.Max(port.Bottom - edges.Bottom - box.Height, holder.Y));
+        }
+
+        if (!float.IsNaN(edges.Left) && x < port.X + edges.Left)
+        {
+            x = MathF.Max(at.X, MathF.Min(port.X + edges.Left, holder.Right - box.Width));
+        }
+        else if (!float.IsNaN(edges.Right) && x + box.Width > port.Right - edges.Right)
+        {
+            x = MathF.Min(at.X, MathF.Max(port.Right - edges.Right - box.Width, holder.X));
+        }
+
+        return new Point(x, y);
+    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     void LiveClip(in Bounds inner)
@@ -1712,6 +1821,7 @@ public sealed partial class SignalWindow : IDisposable
                     return took;
                 }
             case ScrollWheelEvent s: return OnScroll(s);
+            case PinchEvent p: return OnPinch(p);
             case KeyDownEvent k: return OnKeyDown(k);
             case KeyUpEvent k: return OnKeyUp(k);
             case TextInputEvent t: return OnTextInput(t);

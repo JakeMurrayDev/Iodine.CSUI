@@ -592,6 +592,7 @@ Iodine.CSUI.Node.OnKeyUp(System.Func<Iodine.CSUI.KeyUpEvent, bool>! handler) -> 
 Iodine.CSUI.Node.OnMouseDown(System.Action<Iodine.CSUI.MouseDownEvent>! handler) -> Iodine.CSUI.Node
 Iodine.CSUI.Node.OnMouseMove(System.Action<Iodine.CSUI.MouseMoveEvent>! handler) -> Iodine.CSUI.Node
 Iodine.CSUI.Node.OnMouseUp(System.Action<Iodine.CSUI.MouseUpEvent>! handler) -> Iodine.CSUI.Node
+Iodine.CSUI.Node.OnPinch(System.Func<Iodine.CSUI.PinchEvent, bool>! handler) -> Iodine.CSUI.Node
 Iodine.CSUI.Node.OnTextInput(System.Func<Iodine.CSUI.TextInputEvent, bool>! handler) -> Iodine.CSUI.Node
 Iodine.CSUI.Node.OnWheel(System.Func<Iodine.CSUI.ScrollWheelEvent, bool>! handler) -> Iodine.CSUI.Node
 Iodine.CSUI.Node.Parent.get -> Iodine.CSUI.Node
@@ -1563,6 +1564,7 @@ static Iodine.CSUI.NodeDrawing.Opacity(this Iodine.CSUI.Node n, float opacity) -
 static Iodine.CSUI.NodeDrawing.Overlay(this Iodine.CSUI.Node n, int priority = 0, bool snapToWindow = true) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeDrawing.PointerPassThrough(this Iodine.CSUI.Node n, System.Func<bool>! on) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeDrawing.PointerPassThrough(this Iodine.CSUI.Node n, bool on = true) -> Iodine.CSUI.Node
+static Iodine.CSUI.NodeDrawing.Sticky(this Iodine.CSUI.Node n, float? top = null, float? right = null, float? bottom = null, float? left = null) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeDrawing.Transform(this Iodine.CSUI.Node n, Iodine.CSUI.Transform transform) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeDrawing.Transform(this Iodine.CSUI.Node n, System.Func<Iodine.CSUI.Transform>! transform) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.AccessLevel(this Iodine.CSUI.Node node, System.Func<int>! level) -> Iodine.CSUI.Node

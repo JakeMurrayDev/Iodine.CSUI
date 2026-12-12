@@ -360,6 +360,24 @@ public sealed class TestWindow : IDisposable
         return Draw();
     }
 
+    /// <summary>Pinches over a target: two fingers touch, move by each factor in turn, and lift.</summary>
+    /// <param name="target">Where the pointer is.</param>
+    /// <param name="scales">The factor each move scales by: above 1 spreading the fingers, below 1 pinching them.</param>
+    /// <returns>This test window.</returns>
+    public TestWindow Pinch(Target target, params ReadOnlySpan<float> scales)
+    {
+        Hover(target);
+        Window.Dispatch(new PinchEvent(_pointer, 1, PinchPhase.Began));
+        foreach (float scale in scales)
+        {
+            Window.Dispatch(new PinchEvent(_pointer, scale, PinchPhase.Changed));
+            Draw();
+        }
+
+        Window.Dispatch(new PinchEvent(_pointer, 1, PinchPhase.Ended));
+        return Draw();
+    }
+
     /// <summary>Drops a file from the system on a target, held over it first as the OS does.</summary>
     /// <param name="target">Where the file is dropped.</param>
     /// <param name="path">The file's path.</param>

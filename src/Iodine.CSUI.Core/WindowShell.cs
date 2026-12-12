@@ -136,6 +136,34 @@ internal static unsafe partial class MacWindow
         return false;
     }
 
+    /// <summary>
+    /// Where in a trackpad gesture the scroll AppKit is handling comes, and whether its deltas are a trackpad's precise
+    /// ones; <see cref="ScrollPhase.None"/> and false when AppKit isn't handling a scroll.
+    /// </summary>
+    public static ScrollPhase ScrollPhaseNow(out bool precise)
+    {
+        precise = false;
+        var app = ObjC.Send(ObjC.Class("NSApplication"), Sel("sharedApplication"));
+        var e = ObjC.Send(app, Sel("currentEvent"));
+        if (e == 0 || ObjC.GetInt(e, Sel("type")) != 22)
+        {
+            return ScrollPhase.None;
+        }
+
+        precise = (ObjC.GetInt(e, Sel("hasPreciseScrollingDeltas")) & 0xFF) != 0;
+        if (ObjC.GetInt(e, Sel("momentumPhase")) != 0)
+        {
+            return ScrollPhase.Momentum;
+        }
+
+        return ObjC.GetInt(e, Sel("phase")) switch
+        {
+            0 => ScrollPhase.None,
+            1 or 32 => ScrollPhase.Began,
+            _ => ScrollPhase.Changed,
+        };
+    }
+
     /// <summary>Whether the event AppKit is handling is the second press of a double click with the left button.</summary>
     public static bool IsDoubleClick()
     {

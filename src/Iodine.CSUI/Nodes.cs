@@ -152,6 +152,17 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// </remarks>
     public Node OnWheel(Func<ScrollWheelEvent, bool> handler) { Store.SetWheel(this, handler); return this; }
 
+    /// <summary>Adds a handler called as two fingers pinch or spread over the node, on a trackpad or a touch screen.</summary>
+    /// <param name="handler">The handler, given the pinch. It returns <see langword="true"/> to take it, or
+    /// <see langword="false"/> to let it go on to the nodes around it.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// The innermost node under the pointer whose handler takes the pinch as it begins hears the rest of it, wherever the
+    /// pointer goes, until it ends. Multiply each event's <see cref="PinchEvent.Scale"/> for the scale since it began.
+    /// Handlers add up: the one added last hears the event first, and returning <see langword="true"/> stops the others.
+    /// </remarks>
+    public Node OnPinch(Func<PinchEvent, bool> handler) { Store.SetPinch(this, handler); return this; }
+
     /// <summary>
     /// Adds a handler called when the pointer moves over the node, and wherever it moves while a press that began on
     /// the node is held.
@@ -801,6 +812,7 @@ internal sealed partial class UiStore : ILeafMeasure
     readonly Dictionary<int, Action<MouseDownEvent>> _mouseDown = new();
     Dictionary<int, Action<MouseUpEvent>>? _mouseUp;
     Dictionary<int, Func<ScrollWheelEvent, bool>>? _wheel;
+    Dictionary<int, Func<PinchEvent, bool>>? _pinch;
     readonly Dictionary<int, Action<bool>> _hover = new();
     readonly Dictionary<int, InputHandlers> _input = new();
     readonly Dictionary<int, ChildPlan> _plans = new();
@@ -1110,6 +1122,7 @@ internal sealed partial class UiStore : ILeafMeasure
                 _input.Remove(id);
                 _mouseUp?.Remove(id);
                 _wheel?.Remove(id);
+                _pinch?.Remove(id);
             }
             if ((f & UiFlags.Editor) != 0 && _editors.Remove(id, out var editor))
             {
@@ -2309,6 +2322,17 @@ internal sealed partial class UiStore : ILeafMeasure
 
     internal Func<ScrollWheelEvent, bool>? WheelHandler(int id) =>
         _wheel is { Count: > 0 } table && (Ui[id].Flags & UiFlags.Input) != 0 && table.TryGetValue(id, out var h) ? h : null;
+
+    internal void SetPinch(Node n, Func<PinchEvent, bool> handler)
+    {
+        int id = Check(n);
+        var table = _pinch ??= new();
+        table[id] = table.TryGetValue(id, out var earlier) ? Node.Before(handler, earlier) : handler;
+        GainHandler(id, UiFlags.Input);
+    }
+
+    internal Func<PinchEvent, bool>? PinchHandler(int id) =>
+        _pinch is { Count: > 0 } table && (Ui[id].Flags & UiFlags.Input) != 0 && table.TryGetValue(id, out var h) ? h : null;
 
     internal void SetHover(Node n, Action<bool> handler)
     {

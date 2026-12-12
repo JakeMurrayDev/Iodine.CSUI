@@ -165,6 +165,8 @@ internal struct NodeEffects
     public bool Live;
     public Bounds PaintBox;
     public float Backdrop;
+    public bool Sticky;
+    public Edges StickTo;
 
     public static NodeEffects New => new() { Opacity = 1 };
 }
@@ -288,6 +290,30 @@ internal sealed partial class UiStore
 
             InvalidatePaint(id);
         }
+    }
+
+    internal void SetSticky(Node n, Edges edges)
+    {
+        int id = Check(n);
+        bool on = !(float.IsNaN(edges.Top) && float.IsNaN(edges.Right) && float.IsNaN(edges.Bottom) && float.IsNaN(edges.Left));
+        ref var e = ref EffectsOf(id);
+        if (Unsafe.IsNullRef(ref e) ? !on : e.Sticky == on && e.StickTo.Equals(edges))
+        {
+            return;
+        }
+
+        ref var fx = ref EffectsRef(id);
+        fx.Sticky = on;
+        fx.StickTo = edges;
+        HasSticky |= on;
+        InvalidatePaint(id);
+    }
+
+    /// <summary>Whether a node with effects sticks to its scroll view's edges.</summary>
+    internal bool IsSticky(int id)
+    {
+        ref var e = ref EffectsOf(id);
+        return !Unsafe.IsNullRef(ref e) && e.Sticky;
     }
 
     internal void SetBackdrop(Node n, float radius)
@@ -524,6 +550,33 @@ public static class NodeDrawing
     public static Node Transform(this Node n, Transform transform)
     {
         n.Store.SetTransform(n, transform);
+        return n;
+    }
+
+    /// <summary>
+    /// Keeps the node inside the view that scrolls it, the given distance from that view's edges, while the box that
+    /// holds it is in view: a table's header row, or the heading of a list's section.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// It is CSS's <c>position: sticky</c>. The node is laid out where it is; while scrolling would carry it past an
+    /// edge given, it is drawn and hit at that edge instead, but never outside the box that holds it, so a section's
+    /// heading is pushed away by the next section's. Without a view that scrolls it, the window's edges count.
+    /// </para>
+    /// <para>
+    /// It is worked out as the window paints, so a scroll lays nothing out. A sticky node draws after the nodes beside
+    /// it, as CSS draws positioned boxes after the others, so the rows it holds still over stay under it.
+    /// </para>
+    /// </remarks>
+    /// <param name="n">The node.</param>
+    /// <param name="top">The distance to keep from the view's top edge, or <see langword="null"/> not to stick to it.</param>
+    /// <param name="right">The distance to keep from the view's right edge, or <see langword="null"/> not to stick to it.</param>
+    /// <param name="bottom">The distance to keep from the view's bottom edge, or <see langword="null"/> not to stick to it.</param>
+    /// <param name="left">The distance to keep from the view's left edge, or <see langword="null"/> not to stick to it.</param>
+    /// <returns><paramref name="n"/>, for chaining.</returns>
+    public static Node Sticky(this Node n, float? top = null, float? right = null, float? bottom = null, float? left = null)
+    {
+        n.Store.SetSticky(n, new Edges(top ?? float.NaN, right ?? float.NaN, bottom ?? float.NaN, left ?? float.NaN));
         return n;
     }
 

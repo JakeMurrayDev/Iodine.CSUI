@@ -43,6 +43,7 @@ Iodine.CSUI.Testing.TestWindow.Hover(Iodine.CSUI.Testing.Target target, Iodine.C
 Iodine.CSUI.Testing.TestWindow.Key(Iodine.CSUI.Key key, Iodine.CSUI.Modifiers modifiers = Iodine.CSUI.Modifiers.None) -> Iodine.CSUI.Testing.TestWindow!
 Iodine.CSUI.Testing.TestWindow.Key(string! keys) -> Iodine.CSUI.Testing.TestWindow!
 Iodine.CSUI.Testing.TestWindow.LeaveDrop() -> Iodine.CSUI.Testing.TestWindow!
+Iodine.CSUI.Testing.TestWindow.Pinch(Iodine.CSUI.Testing.Target target, params System.ReadOnlySpan<float> scales) -> Iodine.CSUI.Testing.TestWindow!
 Iodine.CSUI.Testing.TestWindow.Pointer.get -> Iodine.CSUI.Point
 Iodine.CSUI.Testing.TestWindow.Press(Iodine.CSUI.Testing.Target target, Iodine.CSUI.MouseButton button = Iodine.CSUI.MouseButton.Left, Iodine.CSUI.Modifiers modifiers = Iodine.CSUI.Modifiers.None) -> Iodine.CSUI.Testing.TestWindow!
 Iodine.CSUI.Testing.TestWindow.Query(Iodine.CSUI.Role role, string? name = null, bool exact = true) -> Iodine.CSUI.AccessNode?

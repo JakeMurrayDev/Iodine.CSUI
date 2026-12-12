@@ -426,7 +426,50 @@ public readonly record struct MouseUpEvent(Point Position, MouseButton Button, M
 /// <param name="Delta">How far content moves, in logical pixels.</param>
 /// <param name="Modifiers">The modifier keys held.</param>
 /// <param name="Precise"><see langword="true"/> for a pixel-precise delta from a trackpad; <see langword="false"/> for a mouse wheel's notch.</param>
-public readonly record struct ScrollWheelEvent(Point Position, Point Delta, Modifiers Modifiers = Modifiers.None, bool Precise = false);
+public readonly record struct ScrollWheelEvent(Point Position, Point Delta, Modifiers Modifiers = Modifiers.None, bool Precise = false)
+{
+    /// <summary>Gets or initializes where in a trackpad gesture the scroll comes, where the platform says.</summary>
+    /// <value>The phase: fingers on the trackpad, the momentum after they lift, or <see cref="ScrollPhase.None"/> where the platform doesn't say.</value>
+    public ScrollPhase Phase { get; init; }
+}
+
+/// <summary>Specifies where in a trackpad gesture a scroll comes.</summary>
+/// <remarks>macOS says; elsewhere scrolls come with <see cref="None"/>.</remarks>
+public enum ScrollPhase : byte
+{
+    /// <summary>Specifies a scroll the platform says nothing about: a wheel, or a trackpad elsewhere.</summary>
+    None,
+
+    /// <summary>Specifies the first scroll of fingers on the trackpad.</summary>
+    Began,
+
+    /// <summary>Specifies fingers moving on the trackpad.</summary>
+    Changed,
+
+    /// <summary>Specifies the momentum the system adds once the fingers lift.</summary>
+    Momentum,
+}
+
+/// <summary>Represents two fingers pinching or spreading on a trackpad or a touch screen.</summary>
+/// <remarks>Each update scales by the factor since the one before; multiply them for the scale since the pinch began.</remarks>
+/// <param name="Position">The pointer's position, in logical pixels.</param>
+/// <param name="Scale">The factor since the last event: above 1 as the fingers spread, below 1 as they pinch; 1 as the pinch begins and ends.</param>
+/// <param name="Phase">Whether the pinch begins, goes on or ends.</param>
+/// <param name="Modifiers">The modifier keys held.</param>
+public readonly record struct PinchEvent(Point Position, float Scale, PinchPhase Phase, Modifiers Modifiers = Modifiers.None);
+
+/// <summary>Specifies where in a pinch an event comes.</summary>
+public enum PinchPhase : byte
+{
+    /// <summary>Specifies the fingers touching to pinch.</summary>
+    Began,
+
+    /// <summary>Specifies the fingers moving.</summary>
+    Changed,
+
+    /// <summary>Specifies the fingers lifting.</summary>
+    Ended,
+}
 
 /// <summary>Represents a key pressed.</summary>
 /// <param name="Key">The key, by its position in the US layout.</param>
@@ -534,6 +577,9 @@ public enum InputKind : byte
 
     /// <summary>Specifies a <see cref="DropHoverEvent"/>.</summary>
     DropHover,
+
+    /// <summary>Specifies a <see cref="PinchEvent"/>.</summary>
+    Pinch,
 }
 
 /// <summary>Represents any platform input event: a union of the event types, written out by hand.</summary>
@@ -586,7 +632,7 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
 
     /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
     /// <param name="e">The event it holds: a scroll.</param>
-    public InputEvent(ScrollWheelEvent e) : this(InputKind.ScrollWheel, e.Position, e.Modifiers, delta: e.Delta, repeat: e.Precise) { }
+    public InputEvent(ScrollWheelEvent e) : this(InputKind.ScrollWheel, e.Position, e.Modifiers, delta: e.Delta, repeat: e.Precise, value: (int)e.Phase) { }
 
     /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
     /// <param name="e">The event it holds: a key press.</param>
@@ -624,6 +670,10 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
     /// <param name="e">The event it holds: a drag held over the window.</param>
     public InputEvent(DropHoverEvent e) : this(InputKind.DropHover, e.Position, Modifiers.None, value: e.Ended ? 1 : 0) { }
 
+    /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
+    /// <param name="e">The event it holds: a pinch.</param>
+    public InputEvent(PinchEvent e) : this(InputKind.Pinch, e.Position, e.Modifiers, delta: new Point(e.Scale, 0), value: (int)e.Phase) { }
+
     /// <summary>Converts a mouse move to an input event.</summary>
     /// <remarks>C# 15 converts each case to the union through its constructor; this operator does the same for older compilers.</remarks>
     /// <param name="e">The event.</param>
@@ -647,6 +697,12 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
     /// <param name="e">The event.</param>
     /// <returns>The input event holding <paramref name="e"/>.</returns>
     public static implicit operator InputEvent(ScrollWheelEvent e) => new(e);
+
+    /// <summary>Converts a pinch to an input event.</summary>
+    /// <remarks>C# 15 converts each case to the union through its constructor; this operator does the same for older compilers.</remarks>
+    /// <param name="e">The event.</param>
+    /// <returns>The input event holding <paramref name="e"/>.</returns>
+    public static implicit operator InputEvent(PinchEvent e) => new(e);
 
     /// <summary>Converts a key press to an input event.</summary>
     /// <remarks>C# 15 converts each case to the union through its constructor; this operator does the same for older compilers.</remarks>
@@ -716,8 +772,8 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
     public Modifiers Modifiers => _modifiers;
 
     /// <summary>Gets a value indicating whether the event comes from the pointer.</summary>
-    /// <value><see langword="true"/> for a move, a press, a release or a scroll; otherwise, <see langword="false"/>.</value>
-    public bool IsPointer => _kind is InputKind.MouseMove or InputKind.MouseDown or InputKind.MouseUp or InputKind.ScrollWheel;
+    /// <value><see langword="true"/> for a move, a press, a release, a scroll or a pinch; otherwise, <see langword="false"/>.</value>
+    public bool IsPointer => _kind is InputKind.MouseMove or InputKind.MouseDown or InputKind.MouseUp or InputKind.ScrollWheel or InputKind.Pinch;
 
     /// <summary>Gets the pointer's position, in logical pixels.</summary>
     /// <value>The position, or zero for key, text and focus events.</value>
@@ -745,7 +801,12 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
     /// <summary>Gets the event as a scroll, if that is the case it holds.</summary>
     /// <param name="e">When this method returns, the event as a scroll, if it is one.</param>
     /// <returns><see langword="true"/> if the event holds a scroll; otherwise, <see langword="false"/>.</returns>
-    public bool TryGetValue(out ScrollWheelEvent e) { e = new(_position, _delta, _modifiers, _repeat); return _kind == InputKind.ScrollWheel; }
+    public bool TryGetValue(out ScrollWheelEvent e) { e = new(_position, _delta, _modifiers, _repeat) { Phase = (ScrollPhase)_value }; return _kind == InputKind.ScrollWheel; }
+
+    /// <summary>Gets the event as a pinch, if that is the case it holds.</summary>
+    /// <param name="e">When this method returns, the event as a pinch, if it is one.</param>
+    /// <returns><see langword="true"/> if the event holds a pinch; otherwise, <see langword="false"/>.</returns>
+    public bool TryGetValue(out PinchEvent e) { e = new(_position, _delta.X, (PinchPhase)_value, _modifiers); return _kind == InputKind.Pinch; }
 
     /// <summary>Gets the event as a key press, if that is the case it holds.</summary>
     /// <param name="e">When this method returns, the event as a key press, if it is one.</param>
@@ -834,6 +895,7 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
         InputKind.FileDrop => TryGetValue(out FileDropEvent fd) ? fd : null,
         InputKind.TextDrop => TryGetValue(out TextDropEvent td) ? td : null,
         InputKind.DropHover => TryGetValue(out DropHoverEvent dh) ? dh : null,
+        InputKind.Pinch => TryGetValue(out PinchEvent p) ? p : null,
         _ => null,
     };
 

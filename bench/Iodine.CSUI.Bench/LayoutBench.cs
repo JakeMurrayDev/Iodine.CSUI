@@ -305,6 +305,89 @@ static class LayoutBench
             }, 4000, warmup: 400), "a repaint, no layout");
             window.Dispose();
         }
+        foreach (bool sticky in (ReadOnlySpan<bool>)[false, true])
+        {
+            var window = SignalWindow.Mount(host, () =>
+            {
+                var list = UI.Div().W(400).H(600).OverflowYScroll();
+                for (int s = 0; s < 50; s++)
+                {
+                    var heading = UI.Div().H(28).FlexNone().Bg(Rgba.Hex(0xDDE3EA)).Child(UI.Text("Section"));
+                    var section = UI.Div().FlexNone().FlexCol().Child(sticky ? heading.Sticky(top: 0) : heading);
+                    for (int i = 0; i < 20; i++)
+                    {
+                        section.Child(Row(() => "row"));
+                    }
+
+                    list.Child(section);
+                }
+
+                return UI.Div().SizeFull().Child(list);
+            });
+            window.Draw();
+            var at = new Point(100, 300);
+            int k = 0;
+            Add($"frame: 1,000 rows in 50 sections scroll 7 px, headings {(sticky ? "sticky" : "not sticky")}", Micro.Time(() =>
+            {
+                window.Dispatch(new ScrollWheelEvent(at, new Point(0, k++ % 2000 < 1000 ? -7 : 7), Precise: true));
+                window.Draw();
+            }, 4000, warmup: 400), sticky ? "the heading in view moved as it paints" : "for comparison");
+            window.Dispose();
+        }
+        {
+            var conventions = PlatformConventions.Current;
+            PlatformConventions.Current = conventions with { ElasticScroll = true };
+            var window = SignalWindow.Mount(host, () =>
+            {
+                var list = UI.Div().W(400).H(600).OverflowYScroll();
+                for (int i = 0; i < 60; i++)
+                {
+                    list.Child(Row(() => "row"));
+                }
+
+                return UI.Div().SizeFull().Child(list);
+            });
+            window.Draw();
+            var at = new Point(100, 300);
+            window.Dispatch(new ScrollWheelEvent(at, new Point(0, 40), Precise: true) { Phase = ScrollPhase.Changed });
+            window.Draw();
+            int k = 0;
+            Add("frame: a list pulled past its top stretches further and back", Micro.Time(() =>
+            {
+                window.Dispatch(new ScrollWheelEvent(at, new Point(0, k++ % 20 < 10 ? 7 : -7), Precise: true) { Phase = ScrollPhase.Changed });
+                window.Draw();
+            }, 4000, warmup: 400), "a repaint, no layout");
+            window.Dispose();
+            PlatformConventions.Current = conventions;
+        }
+        {
+            var zoom = UI.Signal(1f);
+            var window = SignalWindow.Mount(host, () =>
+            {
+                var map = UI.Div().W(600).H(400).Flex().FlexWrap().Transform(() => Transform.Scale(zoom.Value))
+                    .OnPinch(p =>
+                    {
+                        zoom.Value = Math.Clamp(zoom.Value * p.Scale, 0.5f, 2f);
+                        return true;
+                    });
+                for (int i = 0; i < 100; i++)
+                {
+                    map.Child(UI.Div().W(50).H(30).Bg(Rgba.Hex(0x4C8DFF)));
+                }
+
+                return UI.Div().SizeFull().Child(map);
+            });
+            window.Draw();
+            var at = new Point(300, 200);
+            window.Dispatch(new PinchEvent(at, 1, PinchPhase.Began));
+            int k = 0;
+            Add("frame: a pinch scales a map of 100 boxes", Micro.Time(() =>
+            {
+                window.Dispatch(new PinchEvent(at, k++ % 40 < 20 ? 1.01f : 0.99f, PinchPhase.Changed));
+                window.Draw();
+            }, 4000, warmup: 400), "its layer moved in place");
+            window.Dispose();
+        }
         d.UseRealTime();
 
         using (var gpuHost = new HeadlessHost(gpu, text, new Size(1280, 800), 2f))

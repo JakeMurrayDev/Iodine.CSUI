@@ -316,7 +316,8 @@ public static unsafe class Platform
                 ThemeChanged?.Invoke();
                 return;
         }
-        Find(e->window.windowID)?.Handle(e);
+        bool pinch = e->type is (uint)SDL_EventType.SDL_EVENT_PINCH_BEGIN or (uint)SDL_EventType.SDL_EVENT_PINCH_UPDATE or (uint)SDL_EventType.SDL_EVENT_PINCH_END;
+        Find(pinch ? e->pinch.windowID : e->window.windowID)?.Handle(e);
     }
 
     internal static PlatformWindow? Find(SDL_WindowID id)
@@ -342,7 +343,12 @@ public static unsafe class Platform
     {
         try
         {
-            if (e->type == (uint)SDL_EventType.SDL_EVENT_WINDOW_EXPOSED && e->window.data1 == 1 && !s_inFrame)
+            if (e->type == (uint)SDL_EventType.SDL_EVENT_MOUSE_WHEEL && OperatingSystem.IsMacOS())
+            {
+                var phase = MacWindow.ScrollPhaseNow(out bool precise);
+                s_scrolls[s_scrollNext++ & (ScrollRing - 1)] = (e->wheel.timestamp, phase, precise);
+            }
+            else if (e->type == (uint)SDL_EventType.SDL_EVENT_WINDOW_EXPOSED && e->window.data1 == 1 && !s_inFrame)
             {
                 s_inFrame = true;
                 try { Find(e->window.windowID)?.LiveResize(); }
@@ -354,6 +360,31 @@ public static unsafe class Platform
             s_watchError ??= ExceptionDispatchInfo.Capture(ex);
         }
         return true;
+    }
+
+    const int ScrollRing = 64;
+
+    /// <summary>
+    /// What AppKit said about each scroll as SDL queued it, by the event's timestamp: SDL's wheel event doesn't carry the
+    /// gesture's phase, and by the time it is handed to a window AppKit is handling another event.
+    /// </summary>
+    static readonly (ulong Timestamp, ScrollPhase Phase, bool Precise)[] s_scrolls = new (ulong, ScrollPhase, bool)[ScrollRing];
+    static int s_scrollNext;
+
+    internal static bool ScrollNoted(ulong timestamp, out ScrollPhase phase, out bool precise)
+    {
+        for (int i = 1; i <= ScrollRing; i++)
+        {
+            ref readonly var s = ref s_scrolls[(s_scrollNext - i) & (ScrollRing - 1)];
+            if (s.Timestamp == timestamp)
+            {
+                (phase, precise) = (s.Phase, s.Precise);
+                return true;
+            }
+        }
+
+        (phase, precise) = (ScrollPhase.None, false);
+        return false;
     }
 
     /// <summary>
@@ -947,10 +978,33 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
                 Raise(new MouseUpEvent(ToLogical(e->button.x, e->button.y), SdlInput.Button(e->button.button), SdlInput.Mods(SDL_GetModState()), SdlInput.Pointer(e->button.which)));
                 break;
             case SDL_EventType.SDL_EVENT_MOUSE_WHEEL:
-                Raise(new ScrollWheelEvent(ToLogical(e->wheel.mouse_x, e->wheel.mouse_y),
-                    new Point(-e->wheel.x * WheelStep, e->wheel.y * WheelStep), SdlInput.Mods(SDL_GetModState()),
-                    Precise: e->wheel.x != MathF.Round(e->wheel.x) || e->wheel.y != MathF.Round(e->wheel.y)));
-                break;
+                {
+                    bool precise = e->wheel.x != MathF.Round(e->wheel.x) || e->wheel.y != MathF.Round(e->wheel.y);
+                    var phase = ScrollPhase.None;
+                    if (Platform.ScrollNoted(e->wheel.timestamp, out var noted, out bool appKitPrecise))
+                    {
+                        (phase, precise) = (noted, appKitPrecise);
+                    }
+
+                    Raise(new ScrollWheelEvent(ToLogical(e->wheel.mouse_x, e->wheel.mouse_y),
+                        new Point(-e->wheel.x * WheelStep, e->wheel.y * WheelStep), SdlInput.Mods(SDL_GetModState()), precise) { Phase = phase });
+                    break;
+                }
+            case SDL_EventType.SDL_EVENT_PINCH_BEGIN:
+            case SDL_EventType.SDL_EVENT_PINCH_UPDATE:
+            case SDL_EventType.SDL_EVENT_PINCH_END:
+                {
+                    float mx, my;
+                    SDL_GetMouseState(&mx, &my);
+                    var pinch = (SDL_EventType)e->type switch
+                    {
+                        SDL_EventType.SDL_EVENT_PINCH_BEGIN => PinchPhase.Began,
+                        SDL_EventType.SDL_EVENT_PINCH_END => PinchPhase.Ended,
+                        _ => PinchPhase.Changed,
+                    };
+                    Raise(new PinchEvent(ToLogical(mx, my), pinch == PinchPhase.Changed ? e->pinch.scale : 1f, pinch, SdlInput.Mods(SDL_GetModState())));
+                    break;
+                }
             case SDL_EventType.SDL_EVENT_DROP_FILE:
                 Raise(new FileDropEvent(ToLogical(e->drop.x, e->drop.y),
                     Marshal.PtrToStringUTF8((IntPtr)e->drop.data) ?? ""));

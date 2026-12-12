@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace Iodine.CSUI.Tests;
@@ -26,6 +27,8 @@ public class InputEventTests
         WindowFocusEvent { Focused: true } => "activated",
         WindowFocusEvent => "deactivated",
         FileDropEvent f => $"dropped {f.Path} at {f.Position.X},{f.Position.Y}",
+        PinchEvent { Phase: PinchPhase.Changed } p => $"pinch {p.Scale}",
+        PinchEvent p => $"pinch {p.Phase}",
         _ => "none",
     };
 
@@ -47,6 +50,8 @@ public class InputEventTests
         Describe(new WindowFocusEvent(true)).Should().Be("activated");
         Describe(new WindowFocusEvent(false)).Should().Be("deactivated");
         Describe(new FileDropEvent(new Point(7, 8), "/tmp/a.txt")).Should().Be("dropped /tmp/a.txt at 7,8");
+        Describe(new PinchEvent(default, 1.25f, PinchPhase.Changed)).Should().Be("pinch 1.25");
+        Describe(new PinchEvent(default, 1, PinchPhase.Ended)).Should().Be("pinch Ended");
         Describe(default).Should().Be("none");
     }
 
@@ -97,6 +102,17 @@ public class InputEventTests
         (gone.TryGetValue(out DropHoverEvent g) && g.Ended).Should().BeTrue();
         gone.Kind.Should().Be(InputKind.DropHover);
         over.IsPointer.Should().BeFalse();
+
+        InputEvent momentum = new ScrollWheelEvent(new Point(1, 2), new Point(0, -4), Precise: true) { Phase = ScrollPhase.Momentum };
+        (momentum.TryGetValue(out ScrollWheelEvent m) && m.Phase == ScrollPhase.Momentum && m.Precise && m.Delta == new Point(0, -4)).Should().BeTrue();
+        (momentum != (InputEvent)new ScrollWheelEvent(new Point(1, 2), new Point(0, -4), Precise: true)).Should().BeTrue("the phase is part of the event");
+        InputEvent pinch = new PinchEvent(new Point(7, 8), 0.9f, PinchPhase.Changed, Modifiers.Super);
+        pinch.Kind.Should().Be(InputKind.Pinch);
+        pinch.IsPointer.Should().BeTrue();
+        pinch.Position.Should().Be(new Point(7, 8));
+        (pinch.TryGetValue(out PinchEvent p) && p == new PinchEvent(new Point(7, 8), 0.9f, PinchPhase.Changed, Modifiers.Super)).Should().BeTrue();
+        pinch.TryGetValue(out ScrollWheelEvent _).Should().BeFalse();
+        Unsafe.SizeOf<InputEvent>().Should().Be(40, "the new cases ride in fields the union has");
     }
 
     [Fact]

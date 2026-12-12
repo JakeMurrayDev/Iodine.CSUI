@@ -24,8 +24,8 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         "text rewrap", "text select",
         "animate colors", "animate widths", "timer text", "frame callback",
         "draw fade", "draw spin", "draw scrollbars", "draw glide", "draw fling", "draw images", "draw svg", "draw colour glyphs", "draw subpixel text",
-        "draw gif kept", "draw gif streamed", "draw backdrop", "draw backdrop moving",
-        "layout virtual", "layout virtual heights", "layout virtual sideways", "layout grid", "layout grid areas", "layout wrap",
+        "draw gif kept", "draw gif streamed", "draw backdrop", "draw backdrop moving", "draw stretch", "draw pinch",
+        "layout virtual", "layout virtual heights", "layout virtual sideways", "layout grid", "layout grid areas", "layout wrap", "layout sticky",
         "services hover styles", "services actions", "services drag", "services theme",
         "services activate", "services provided theme", "services transitions", "services state effects", "services focus ring",
     ];
@@ -181,6 +181,16 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     /// width with columns as that width changes, and a wrapping row of tags as its width changes.
     /// </summary>
     sealed record Next;
+
+    /// <summary>Disposes a window, then puts back what a scenario changed on the thread the tests share.</summary>
+    sealed class Restoring(IDisposable inner, Action restore) : IDisposable
+    {
+        public void Dispose()
+        {
+            inner.Dispose();
+            restore();
+        }
+    }
 
     /// <summary>
     /// Framework services: a sweep over forty buttons with hover and press styles; a key binding dispatching an
@@ -810,6 +820,93 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                         window.Draw();
                     };
                 }
+            case "draw stretch":
+                {
+                    var conventions = PlatformConventions.Current;
+                    PlatformConventions.Current = conventions with { ElasticScroll = true };
+                    Node list = default;
+                    var window = SignalWindow.Mount(host, () =>
+                    {
+                        list = Iodine.CSUI.UI.Div().W(400).H(600).OverflowYScroll();
+                        for (int i = 0; i < 60; i++)
+                        {
+                            list.Child(Iodine.CSUI.UI.Div().H(30).FlexNone().Bg(i % 2 == 0 ? red : blue).Child(Iodine.CSUI.UI.Text("row")));
+                        }
+
+                        return Iodine.CSUI.UI.Div().SizeFull().Child(list);
+                    });
+                    app = new Restoring(window, () => PlatformConventions.Current = conventions);
+                    window.Draw();
+                    var at = new Point(100, 300);
+                    return i =>
+                    {
+                        switch (i % 40)
+                        {
+                            case 0: window.Dispatch(new ScrollWheelEvent(at, new Point(0, 30), Precise: true) { Phase = ScrollPhase.Changed }); break;
+                            case 10: window.Dispatch(new ScrollWheelEvent(at, new Point(0, 5), Precise: true) { Phase = ScrollPhase.Momentum }); break;
+                            case 20: window.Dispatch(new ScrollWheelEvent(at, new Point(0, -2000), Precise: true) { Phase = ScrollPhase.Changed }); break;
+                            case 30: window.Dispatch(new ScrollWheelEvent(at, new Point(0, -40), Precise: true) { Phase = ScrollPhase.Momentum }); break;
+                            case 35: window.Dispatch(new ScrollWheelEvent(at, new Point(0, 2000), Precise: true) { Phase = ScrollPhase.Began }); break;
+                        }
+
+                        window.Draw();
+                    };
+                }
+
+            case "draw pinch":
+                {
+                    var zoom = Iodine.CSUI.UI.Signal(1f);
+                    var window = SignalWindow.Mount(host, () => Iodine.CSUI.UI.Div().SizeFull().Child(
+                        Iodine.CSUI.UI.Div().W(400).H(300).Bg(blue)
+                            .Transform(() => Transform.Scale(zoom.Value))
+                            .OnPinch(p =>
+                            {
+                                zoom.Value = Math.Clamp(zoom.Value * p.Scale, 0.5f, 2f);
+                                return true;
+                            })
+                            .Child(Iodine.CSUI.UI.Text("map"))));
+                    app = window;
+                    window.Draw();
+                    var at = new Point(100, 100);
+                    return i =>
+                    {
+                        int k = i % 20;
+                        window.Dispatch(new PinchEvent(at, k == 0 || k == 19 ? 1 : i % 40 < 20 ? 1.02f : 0.98f,
+                            k == 0 ? PinchPhase.Began : k == 19 ? PinchPhase.Ended : PinchPhase.Changed));
+                        window.Draw();
+                    };
+                }
+
+            case "layout sticky":
+                {
+                    Node list = default;
+                    var window = SignalWindow.Mount(host, () =>
+                    {
+                        list = Iodine.CSUI.UI.Div().W(400).H(600).OverflowYScroll();
+                        for (int s = 0; s < 20; s++)
+                        {
+                            var section = Iodine.CSUI.UI.Div().FlexNone().FlexCol().Child(
+                                Iodine.CSUI.UI.Div().H(28).FlexNone().Bg(blue).Sticky(top: 0).Child(Iodine.CSUI.UI.Text("section")));
+                            for (int i = 0; i < 10; i++)
+                            {
+                                section.Child(Iodine.CSUI.UI.Div().H(30).FlexNone().Bg(i % 2 == 0 ? red : Rgba.White).Child(Iodine.CSUI.UI.Text("row")));
+                            }
+
+                            list.Child(section);
+                        }
+
+                        return Iodine.CSUI.UI.Div().SizeFull().Child(list);
+                    });
+                    app = window;
+                    window.Draw();
+                    var at = new Point(100, 300);
+                    return i =>
+                    {
+                        window.Dispatch(new ScrollWheelEvent(at, new Point(0, i % 80 < 40 ? -37 : 37), Precise: true));
+                        window.Draw();
+                    };
+                }
+
             case "draw scrollbars" or "draw glide" or "draw fling":
                 {
                     Node list = default;

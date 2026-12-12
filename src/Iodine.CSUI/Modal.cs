@@ -90,6 +90,9 @@ internal sealed partial class UiStore
     /// <summary>Whether a node on this store's thread was ever made a place that drags its window, so windows answer their host's hit test.</summary>
     internal bool HasWindowDrag;
 
+    /// <summary>Whether a node of this store was ever made sticky, so painting looks for sticky nodes.</summary>
+    internal bool HasSticky;
+
     /// <summary>Whether the node drags its window.</summary>
     internal bool IsWindowDrag(int id)
     {

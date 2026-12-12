@@ -512,6 +512,7 @@ Iodine.CSUI.InputEvent.InputEvent(Iodine.CSUI.KeyUpEvent e) -> void
 Iodine.CSUI.InputEvent.InputEvent(Iodine.CSUI.MouseDownEvent e) -> void
 Iodine.CSUI.InputEvent.InputEvent(Iodine.CSUI.MouseMoveEvent e) -> void
 Iodine.CSUI.InputEvent.InputEvent(Iodine.CSUI.MouseUpEvent e) -> void
+Iodine.CSUI.InputEvent.InputEvent(Iodine.CSUI.PinchEvent e) -> void
 Iodine.CSUI.InputEvent.InputEvent(Iodine.CSUI.PointerLeaveEvent e) -> void
 Iodine.CSUI.InputEvent.InputEvent(Iodine.CSUI.ScrollWheelEvent e) -> void
 Iodine.CSUI.InputEvent.InputEvent(Iodine.CSUI.TextDropEvent e) -> void
@@ -530,6 +531,7 @@ Iodine.CSUI.InputEvent.TryGetValue(out Iodine.CSUI.KeyUpEvent e) -> bool
 Iodine.CSUI.InputEvent.TryGetValue(out Iodine.CSUI.MouseDownEvent e) -> bool
 Iodine.CSUI.InputEvent.TryGetValue(out Iodine.CSUI.MouseMoveEvent e) -> bool
 Iodine.CSUI.InputEvent.TryGetValue(out Iodine.CSUI.MouseUpEvent e) -> bool
+Iodine.CSUI.InputEvent.TryGetValue(out Iodine.CSUI.PinchEvent e) -> bool
 Iodine.CSUI.InputEvent.TryGetValue(out Iodine.CSUI.PointerLeaveEvent e) -> bool
 Iodine.CSUI.InputEvent.TryGetValue(out Iodine.CSUI.ScrollWheelEvent e) -> bool
 Iodine.CSUI.InputEvent.TryGetValue(out Iodine.CSUI.TextDropEvent e) -> bool
@@ -546,6 +548,7 @@ Iodine.CSUI.InputKind.MouseDown = 2 -> Iodine.CSUI.InputKind
 Iodine.CSUI.InputKind.MouseMove = 1 -> Iodine.CSUI.InputKind
 Iodine.CSUI.InputKind.MouseUp = 3 -> Iodine.CSUI.InputKind
 Iodine.CSUI.InputKind.None = 0 -> Iodine.CSUI.InputKind
+Iodine.CSUI.InputKind.Pinch = 14 -> Iodine.CSUI.InputKind
 Iodine.CSUI.InputKind.PointerLeave = 9 -> Iodine.CSUI.InputKind
 Iodine.CSUI.InputKind.ScrollWheel = 4 -> Iodine.CSUI.InputKind
 Iodine.CSUI.InputKind.TextDrop = 12 -> Iodine.CSUI.InputKind
@@ -926,6 +929,23 @@ Iodine.CSUI.PathBuilder.ToPath() -> Iodine.CSUI.VectorPath!
 Iodine.CSUI.PathCache
 Iodine.CSUI.PathCache.Paint(Iodine.CSUI.Scene! scene, Iodine.CSUI.VectorPath! path, in System.Numerics.Matrix3x2 toDevice, Iodine.CSUI.Rgba color, in Iodine.CSUI.Bounds mask, Iodine.CSUI.FillRule rule = Iodine.CSUI.FillRule.NonZero, Iodine.CSUI.StrokeStyle stroke = default(Iodine.CSUI.StrokeStyle), uint gradient = 0, Iodine.CSUI.SvgClip? clip = null, Iodine.CSUI.Rgba current = default(Iodine.CSUI.Rgba)) -> void
 Iodine.CSUI.PathCache.TileCount.get -> int
+Iodine.CSUI.PinchEvent
+Iodine.CSUI.PinchEvent.Deconstruct(out Iodine.CSUI.Point Position, out float Scale, out Iodine.CSUI.PinchPhase Phase, out Iodine.CSUI.Modifiers Modifiers) -> void
+Iodine.CSUI.PinchEvent.Equals(Iodine.CSUI.PinchEvent other) -> bool
+Iodine.CSUI.PinchEvent.Modifiers.get -> Iodine.CSUI.Modifiers
+Iodine.CSUI.PinchEvent.Modifiers.init -> void
+Iodine.CSUI.PinchEvent.Phase.get -> Iodine.CSUI.PinchPhase
+Iodine.CSUI.PinchEvent.Phase.init -> void
+Iodine.CSUI.PinchEvent.PinchEvent() -> void
+Iodine.CSUI.PinchEvent.PinchEvent(Iodine.CSUI.Point Position, float Scale, Iodine.CSUI.PinchPhase Phase, Iodine.CSUI.Modifiers Modifiers = Iodine.CSUI.Modifiers.None) -> void
+Iodine.CSUI.PinchEvent.Position.get -> Iodine.CSUI.Point
+Iodine.CSUI.PinchEvent.Position.init -> void
+Iodine.CSUI.PinchEvent.Scale.get -> float
+Iodine.CSUI.PinchEvent.Scale.init -> void
+Iodine.CSUI.PinchPhase
+Iodine.CSUI.PinchPhase.Began = 0 -> Iodine.CSUI.PinchPhase
+Iodine.CSUI.PinchPhase.Changed = 1 -> Iodine.CSUI.PinchPhase
+Iodine.CSUI.PinchPhase.Ended = 2 -> Iodine.CSUI.PinchPhase
 Iodine.CSUI.Platform
 Iodine.CSUI.PlatformConventions
 Iodine.CSUI.PlatformConventions.<Clone>$() -> Iodine.CSUI.PlatformConventions!
@@ -937,6 +957,8 @@ Iodine.CSUI.PlatformConventions.ButtonOrder.get -> Iodine.CSUI.ButtonOrder
 Iodine.CSUI.PlatformConventions.ButtonOrder.init -> void
 Iodine.CSUI.PlatformConventions.ContextMenuOnRelease.get -> bool
 Iodine.CSUI.PlatformConventions.ContextMenuOnRelease.init -> void
+Iodine.CSUI.PlatformConventions.ElasticScroll.get -> bool
+Iodine.CSUI.PlatformConventions.ElasticScroll.init -> void
 Iodine.CSUI.PlatformConventions.Equals(Iodine.CSUI.PlatformConventions? other) -> bool
 Iodine.CSUI.PlatformConventions.KeyboardReach.get -> Iodine.CSUI.KeyboardReach
 Iodine.CSUI.PlatformConventions.KeyboardReach.init -> void
@@ -1186,6 +1208,11 @@ Iodine.CSUI.Scene.TryGetEditedQuads(out int start, out int count) -> bool
 Iodine.CSUI.Scene.TryGetEditedSprites(out int start, out int count) -> bool
 Iodine.CSUI.Scene.Version.get -> int
 Iodine.CSUI.Scene.ViewportDevice.get -> Iodine.CSUI.Size
+Iodine.CSUI.ScrollPhase
+Iodine.CSUI.ScrollPhase.Began = 1 -> Iodine.CSUI.ScrollPhase
+Iodine.CSUI.ScrollPhase.Changed = 2 -> Iodine.CSUI.ScrollPhase
+Iodine.CSUI.ScrollPhase.Momentum = 3 -> Iodine.CSUI.ScrollPhase
+Iodine.CSUI.ScrollPhase.None = 0 -> Iodine.CSUI.ScrollPhase
 Iodine.CSUI.ScrollWheelEvent
 Iodine.CSUI.ScrollWheelEvent.Deconstruct(out Iodine.CSUI.Point Position, out Iodine.CSUI.Point Delta, out Iodine.CSUI.Modifiers Modifiers, out bool Precise) -> void
 Iodine.CSUI.ScrollWheelEvent.Delta.get -> Iodine.CSUI.Point
@@ -1193,6 +1220,8 @@ Iodine.CSUI.ScrollWheelEvent.Delta.init -> void
 Iodine.CSUI.ScrollWheelEvent.Equals(Iodine.CSUI.ScrollWheelEvent other) -> bool
 Iodine.CSUI.ScrollWheelEvent.Modifiers.get -> Iodine.CSUI.Modifiers
 Iodine.CSUI.ScrollWheelEvent.Modifiers.init -> void
+Iodine.CSUI.ScrollWheelEvent.Phase.get -> Iodine.CSUI.ScrollPhase
+Iodine.CSUI.ScrollWheelEvent.Phase.init -> void
 Iodine.CSUI.ScrollWheelEvent.Position.get -> Iodine.CSUI.Point
 Iodine.CSUI.ScrollWheelEvent.Position.init -> void
 Iodine.CSUI.ScrollWheelEvent.Precise.get -> bool
@@ -1750,6 +1779,7 @@ override Iodine.CSUI.NotificationAction.GetHashCode() -> int
 override Iodine.CSUI.NotificationResponse.GetHashCode() -> int
 override Iodine.CSUI.Outline.GetHashCode() -> int
 override Iodine.CSUI.ParagraphPaint.GetHashCode() -> int
+override Iodine.CSUI.PinchEvent.GetHashCode() -> int
 override Iodine.CSUI.PlatformConventions.Equals(object? obj) -> bool
 override Iodine.CSUI.PlatformConventions.GetHashCode() -> int
 override Iodine.CSUI.PlatformConventions.ToString() -> string!
@@ -1909,6 +1939,7 @@ static Iodine.CSUI.InputEvent.implicit operator Iodine.CSUI.InputEvent(Iodine.CS
 static Iodine.CSUI.InputEvent.implicit operator Iodine.CSUI.InputEvent(Iodine.CSUI.MouseDownEvent e) -> Iodine.CSUI.InputEvent
 static Iodine.CSUI.InputEvent.implicit operator Iodine.CSUI.InputEvent(Iodine.CSUI.MouseMoveEvent e) -> Iodine.CSUI.InputEvent
 static Iodine.CSUI.InputEvent.implicit operator Iodine.CSUI.InputEvent(Iodine.CSUI.MouseUpEvent e) -> Iodine.CSUI.InputEvent
+static Iodine.CSUI.InputEvent.implicit operator Iodine.CSUI.InputEvent(Iodine.CSUI.PinchEvent e) -> Iodine.CSUI.InputEvent
 static Iodine.CSUI.InputEvent.implicit operator Iodine.CSUI.InputEvent(Iodine.CSUI.PointerLeaveEvent e) -> Iodine.CSUI.InputEvent
 static Iodine.CSUI.InputEvent.implicit operator Iodine.CSUI.InputEvent(Iodine.CSUI.ScrollWheelEvent e) -> Iodine.CSUI.InputEvent
 static Iodine.CSUI.InputEvent.implicit operator Iodine.CSUI.InputEvent(Iodine.CSUI.TextDropEvent e) -> Iodine.CSUI.InputEvent
@@ -1964,6 +1995,8 @@ static Iodine.CSUI.Painter.PaintBox(Iodine.CSUI.Scene! scene, in Iodine.CSUI.Sty
 static Iodine.CSUI.Painter.PaintOutline(Iodine.CSUI.Scene! scene, in Iodine.CSUI.Outline o, Iodine.CSUI.Corners radii, in Iodine.CSUI.Bounds logical, in Iodine.CSUI.Bounds maskDevice, float scale) -> int
 static Iodine.CSUI.ParagraphPaint.operator !=(Iodine.CSUI.ParagraphPaint left, Iodine.CSUI.ParagraphPaint right) -> bool
 static Iodine.CSUI.ParagraphPaint.operator ==(Iodine.CSUI.ParagraphPaint left, Iodine.CSUI.ParagraphPaint right) -> bool
+static Iodine.CSUI.PinchEvent.operator !=(Iodine.CSUI.PinchEvent left, Iodine.CSUI.PinchEvent right) -> bool
+static Iodine.CSUI.PinchEvent.operator ==(Iodine.CSUI.PinchEvent left, Iodine.CSUI.PinchEvent right) -> bool
 static Iodine.CSUI.Platform.AccentColor.get -> Iodine.CSUI.Rgba?
 static Iodine.CSUI.Platform.AccentColorChanged -> System.Action?
 static Iodine.CSUI.Platform.Dispatcher.get -> Iodine.CSUI.Dispatcher?
@@ -2308,6 +2341,8 @@ static readonly Iodine.CSUI.Typography.TextLayout.HardBreaks -> System.Buffers.S
 ~override Iodine.CSUI.Outline.ToString() -> string
 ~override Iodine.CSUI.ParagraphPaint.Equals(object obj) -> bool
 ~override Iodine.CSUI.ParagraphPaint.ToString() -> string
+~override Iodine.CSUI.PinchEvent.Equals(object obj) -> bool
+~override Iodine.CSUI.PinchEvent.ToString() -> string
 ~override Iodine.CSUI.Point.Equals(object obj) -> bool
 ~override Iodine.CSUI.PointerLeaveEvent.Equals(object obj) -> bool
 ~override Iodine.CSUI.PointerLeaveEvent.ToString() -> string
