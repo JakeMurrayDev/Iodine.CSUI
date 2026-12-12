@@ -236,7 +236,7 @@ internal sealed partial class UiStore
         ref var ed = ref EditorRef(Check(box));
         if (Unsafe.IsNullRef(ref ed))
         {
-            throw new InvalidOperationException("Not a text field.");
+            throw new InvalidOperationException("Iodine: Not a text field.");
         }
 
         return ref ed;

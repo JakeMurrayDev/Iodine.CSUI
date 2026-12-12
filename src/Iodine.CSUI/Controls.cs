@@ -14,7 +14,7 @@ public static partial class UI
         int id = store.Check(field);
         if ((store.Ui[id].Flags & UiFlags.Editor) == 0)
         {
-            throw new ArgumentException("Only a text field or text area passes keys.", nameof(field));
+            throw new ArgumentException("Iodine: Only a text field or text area passes keys.", nameof(field));
         }
 
         ref var ed = ref store.EditorRef(id);
@@ -37,7 +37,7 @@ public static partial class UI
         int id = store.Check(field);
         if ((store.Ui[id].Flags & UiFlags.Editor) == 0)
         {
-            throw new ArgumentException("Only a text field or text area filters edits.", nameof(field));
+            throw new ArgumentException("Iodine: Only a text field or text area filters edits.", nameof(field));
         }
 
         ref var ed = ref store.EditorRef(id);
@@ -58,7 +58,7 @@ public static partial class UI
         int id = store.Check(field);
         if ((store.Ui[id].Flags & UiFlags.Editor) == 0)
         {
-            throw new ArgumentException("Only a text field or text area changes its text.", nameof(field));
+            throw new ArgumentException("Iodine: Only a text field or text area changes its text.", nameof(field));
         }
 
         ref var ed = ref store.EditorRef(id);

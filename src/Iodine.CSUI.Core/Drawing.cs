@@ -56,14 +56,14 @@ public readonly struct Gradient : IEquatable<Gradient>
     {
         if (stops.Length is < 2 or > MaxStops)
         {
-            throw new ArgumentException($"A gradient takes 2 to {MaxStops} stops.", nameof(stops));
+            throw new ArgumentException($"Iodine: A gradient takes 2 to {MaxStops} stops.", nameof(stops));
         }
 
         for (int i = 1; i < stops.Length; i++)
         {
             if (stops[i].Position < stops[i - 1].Position)
             {
-                throw new ArgumentException("Stops must be in order.", nameof(stops));
+                throw new ArgumentException("Iodine: Stops must be in order.", nameof(stops));
             }
         }
 
@@ -97,7 +97,7 @@ public readonly struct Gradient : IEquatable<Gradient>
     {
         if (colors.Length is < 2 or > MaxStops)
         {
-            throw new ArgumentException($"A gradient takes 2 to {MaxStops} colours.", nameof(colors));
+            throw new ArgumentException($"Iodine: A gradient takes 2 to {MaxStops} colours.", nameof(colors));
         }
 
         for (int i = 0; i < colors.Length; i++)

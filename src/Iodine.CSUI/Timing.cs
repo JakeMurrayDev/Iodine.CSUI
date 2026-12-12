@@ -134,7 +134,7 @@ public sealed class Animated<T> : IAnimation where T : struct
     {
         if (!Vec.Supports)
         {
-            throw new NotSupportedException($"Animated<{typeof(T)}>: only float, double, Point, Size, Bounds and Rgba values animate.");
+            throw new NotSupportedException($"Iodine: Animated<{typeof(T)}>: only float, double, Point, Size, Bounds and Rgba values animate.");
         }
 
         _value = new Signal<T>(initial);

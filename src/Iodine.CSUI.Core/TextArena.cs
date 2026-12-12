@@ -30,7 +30,7 @@ public class SlotArena<T> where T : unmanaged
     {
         if (Unsafe.SizeOf<T>() * MinCapacity < sizeof(int))
         {
-            throw new NotSupportedException("A run must hold a free-list link.");
+            throw new NotSupportedException("Iodine: A run must hold a free-list link.");
         }
 
         Items = new T[Math.Max(initialSlots, MinCapacity)];

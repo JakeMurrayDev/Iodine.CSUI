@@ -79,7 +79,7 @@ internal static unsafe partial class ObjC
 
         if (cls == 0)
         {
-            throw new InvalidOperationException("objc_allocateClassPair failed for " + name);
+            throw new InvalidOperationException("Iodine: objc_allocateClassPair failed for " + name);
         }
 
         addMethods(cls);
@@ -95,7 +95,7 @@ internal static unsafe partial class ObjC
         {
             if (!AddMethod(cls, Selector(selector), imp, t))
             {
-                throw new InvalidOperationException("class_addMethod failed for " + selector);
+                throw new InvalidOperationException("Iodine: class_addMethod failed for " + selector);
             }
         }
     }

@@ -85,7 +85,7 @@ public sealed class ImageData
 
         if (rgba.Length < width * height * 4)
         {
-            throw new ArgumentException("Too few bytes for the size.", nameof(rgba));
+            throw new ArgumentException("Iodine: Too few bytes for the size.", nameof(rgba));
         }
 
         if (!premultiplied)

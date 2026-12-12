@@ -521,7 +521,7 @@ public sealed partial class SignalWindow
 
         if (_host is not PlatformWindow platform)
         {
-            throw new InvalidOperationException("This window is not on the platform: open DevTools with a host of its own, OpenDevTools(host).");
+            throw new InvalidOperationException("Iodine: This window is not on the platform: open DevTools with a host of its own, OpenDevTools(host).");
         }
 
         return CSUI.DevTools.InPlatformWindow(this, platform);

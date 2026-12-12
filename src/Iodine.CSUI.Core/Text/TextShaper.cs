@@ -163,11 +163,11 @@ public sealed unsafe class TextShaper : IDisposable
     /// text allows it: the parts of a word stay one word, except right-to-left ones, which are drawn as words
     /// of their own and so may break between them. The paragraph's primary font is the first run's.
     /// </summary>
-    public ShapedParagraph Shape(ReadOnlySpan<char> text, ReadOnlySpan<FontRun> runs, TextDirection direction = TextDirection.Auto)
+    public ShapedParagraph Shape(ReadOnlySpan<char> text, ReadOnlySpan<FontRun> runs, TextDirection direction)
     {
         if (runs.IsEmpty)
         {
-            throw new ArgumentException("At least one run is needed.", nameof(runs));
+            throw new ArgumentException("Iodine: At least one run is needed.", nameof(runs));
         }
 
         if (runs.Length == 1)

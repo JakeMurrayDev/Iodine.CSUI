@@ -389,7 +389,7 @@ public sealed class Scene
     {
         if (_layer == 0)
         {
-            throw new InvalidOperationException("No layer to pop.");
+            throw new InvalidOperationException("Iodine: No layer to pop.");
         }
 
         _layerEnd[_layer] = _layerCount;
@@ -682,7 +682,7 @@ public sealed class Scene
         }
     }
 
-    static void ThrowMoved() => throw new InvalidOperationException("RestyleQuad cannot move a quad; repaint the scene instead.");
+    static void ThrowMoved() => throw new InvalidOperationException("Iodine: RestyleQuad cannot move a quad; repaint the scene instead.");
 
     /// <summary>The colour of the monochrome sprite at <paramref name="index"/> (in insertion order).</summary>
     public Rgba SpriteColor(int index) => _sprites.Items[index].Color;

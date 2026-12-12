@@ -363,7 +363,7 @@ public sealed class PathBuilder
             if (char.IsLetter(c)) { cmd = c; i++; }
             else if (cmd == ' ')
             {
-                throw new FormatException("Path data must start with a command.");
+                throw new FormatException("Iodine: Path data must start with a command.");
             }
 
             bool rel = char.IsLower(cmd);
@@ -417,7 +417,7 @@ public sealed class PathBuilder
                         break;
                     }
                 case 'Z': Close(); break;
-                default: throw new FormatException($"Unknown path command '{cmd}'.");
+                default: throw new FormatException($"Iodine: Unknown path command '{cmd}'.");
             }
             lastCmd = cmd;
         }
@@ -437,7 +437,7 @@ public sealed class PathBuilder
         SkipSeparators(d, ref i);
         if (i >= d.Length || (d[i] != '0' && d[i] != '1'))
         {
-            throw new FormatException("Expected an arc flag.");
+            throw new FormatException("Iodine: Expected an arc flag.");
         }
 
         return d[i++] == '1';
@@ -469,7 +469,7 @@ public sealed class PathBuilder
         }
         if (i == start)
         {
-            throw new FormatException("Expected a number in path data.");
+            throw new FormatException("Iodine: Expected a number in path data.");
         }
 
         return float.Parse(d[start..i], NumberStyles.Float, CultureInfo.InvariantCulture);
@@ -641,7 +641,7 @@ public sealed class PathCache
 
             if (attempt == 1)
             {
-                throw new InvalidOperationException("A path's coverage does not fit in the atlas.");
+                throw new InvalidOperationException("Iodine: A path's coverage does not fit in the atlas.");
             }
 
             _text.ResetAtlas();

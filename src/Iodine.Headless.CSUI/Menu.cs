@@ -196,7 +196,7 @@ public partial class Menu
 
             if (_context)
             {
-                throw new InvalidOperationException("A context menu has no parent menu.");
+                throw new InvalidOperationException("Iodine: A context menu has no parent menu.");
             }
 
             _parent = value;
@@ -1401,7 +1401,7 @@ public partial class Menu
     {
         if (!_context)
         {
-            throw new InvalidOperationException("Only a context menu opens at a point.");
+            throw new InvalidOperationException("Iodine: Only a context menu opens at a point.");
         }
 
         ContextOpen(at, PointerKind.Keyboard, Modifiers.None, press: false, reason: ChangeReason.ImperativeAction);

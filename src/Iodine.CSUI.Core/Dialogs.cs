@@ -82,14 +82,14 @@ public static unsafe partial class Dialogs
         {
             if (f.Pattern.Length == 0 || f.Pattern.Contains('.') && f.Pattern != "*")
             {
-                throw new ArgumentException($"A filter's pattern lists extensions without dots, separated by semicolons (\"png;jpg\"), or is \"*\": not \"{f.Pattern}\".", nameof(filters));
+                throw new ArgumentException($"Iodine: A filter's pattern lists extensions without dots, separated by semicolons (\"png;jpg\"), or is \"*\": not \"{f.Pattern}\".", nameof(filters));
             }
         }
 
         Platform.Start();
         if (!SDL_IsMainThread())
         {
-            throw new InvalidOperationException("Open file dialogs from the UI thread: the one the windows run on.");
+            throw new InvalidOperationException("Iodine: Open file dialogs from the UI thread: the one the windows run on.");
         }
 
         var pending = new Pending();

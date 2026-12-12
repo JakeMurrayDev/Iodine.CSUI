@@ -119,10 +119,10 @@ public static partial class NodeExtensions
     {
         var store = node.Store;
         var source = store.DragSourceOf(store.Check(node))
-            ?? throw new InvalidOperationException("DragOut gives a draggable node somewhere to go outside the app: make the node Draggable first.");
+            ?? throw new InvalidOperationException("Iodine: DragOut gives a draggable node somewhere to go outside the app: make the node Draggable first.");
         if (source.Type != TypeKey<T>.Id)
         {
-            throw new InvalidOperationException($"The node drags {typeof(T)} values only if Draggable was given that type.");
+            throw new InvalidOperationException($"Iodine: The node drags {typeof(T)} values only if Draggable was given that type.");
         }
 
         source.Out = o => data((T)o);

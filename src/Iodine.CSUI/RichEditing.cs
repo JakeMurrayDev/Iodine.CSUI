@@ -48,7 +48,7 @@ internal sealed partial class UiStore
         ref var ed = ref EditorRef(Check(editor));
         if (Unsafe.IsNullRef(ref ed) || ed.Rich == null)
         {
-            throw new InvalidOperationException("Not a rich text area.");
+            throw new InvalidOperationException("Iodine: Not a rich text area.");
         }
 
         rich = ed.Rich;

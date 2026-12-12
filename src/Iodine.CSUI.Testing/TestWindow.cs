@@ -321,7 +321,7 @@ public sealed class TestWindow : IDisposable
     {
         if (!Window.DoAccessAction(node.Node, action, value))
         {
-            throw new InvalidOperationException($"{node} did nothing for {action}.");
+            throw new InvalidOperationException($"Iodine: {node} did nothing for {action}.");
         }
 
         return Draw();

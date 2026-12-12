@@ -1173,7 +1173,7 @@ public sealed class Combobox<T> : ComboboxBase<T>
     public ChangeHandler<ImmutableArray<T>>? OnValuesChange { get; init; }
 
     /// <summary>The value chosen (one value). Read as a signal.</summary>
-    public T Value => _one is { } one ? one.Value : throw new InvalidOperationException("This combo box holds several values: read Values.");
+    public T Value => _one is { } one ? one.Value : throw new InvalidOperationException("Iodine: This combo box holds several values: read Values.");
 
     /// <summary>The values chosen, in the order chosen. Read as a signal.</summary>
     public ImmutableArray<T> Values => _many is { } many ? many.Value : _one is { } one && one.Value is { } v ? [v] : [];

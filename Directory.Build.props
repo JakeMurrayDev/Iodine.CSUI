@@ -16,6 +16,6 @@
     <Authors>Iodine.CSUI contributors</Authors>
     <Copyright>Copyright (c) Iodine.CSUI contributors</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <NoWarn>$(NoWarn);CS1591;CS1573;CS0419;CS1734;CS1572;CS1574;CS1580;CS1584;CS1711;CS1712</NoWarn>
   </PropertyGroup>
 </Project>

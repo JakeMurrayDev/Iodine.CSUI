@@ -54,7 +54,7 @@ internal sealed class BidiResolver
     {
         if (levels.Length < text.Length)
         {
-            throw new ArgumentException("One level per UTF-16 unit is needed.", nameof(levels));
+            throw new ArgumentException("Iodine: One level per UTF-16 unit is needed.", nameof(levels));
         }
 
         Load(text);

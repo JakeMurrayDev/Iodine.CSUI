@@ -955,7 +955,7 @@ public sealed class GlyphAtlas
 
     /// <summary>Place a rasterized glyph (<paramref name="w"/> by <paramref name="h"/>, its top-left at an offset from the pen).</summary>
     public AtlasTile Add(int offsetX, int offsetY, int w, int h, ReadOnlySpan<byte> pixels) =>
-        TryAdd(offsetX, offsetY, w, h, pixels, out var tile) ? tile : throw new InvalidOperationException("Glyph atlas full");
+        TryAdd(offsetX, offsetY, w, h, pixels, out var tile) ? tile : throw new InvalidOperationException("Iodine: Glyph atlas full");
 
     /// <summary>Place a tile if there is room; false when the atlas is full.</summary>
     public bool TryAdd(int offsetX, int offsetY, int w, int h, ReadOnlySpan<byte> pixels, out AtlasTile tile)
@@ -963,7 +963,7 @@ public sealed class GlyphAtlas
         int bytes = w * h * BytesPerPixel;
         if (pixels.Length != bytes)
         {
-            throw new ArgumentException($"A {w}x{h} tile takes {bytes} bytes, not {pixels.Length}.", nameof(pixels));
+            throw new ArgumentException($"Iodine: A {w}x{h} tile takes {bytes} bytes, not {pixels.Length}.", nameof(pixels));
         }
 
         tile = default;

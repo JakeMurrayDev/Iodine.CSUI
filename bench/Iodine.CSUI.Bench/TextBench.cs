@@ -246,7 +246,7 @@ static class TextBench
             at = r.Start + r.Length;
         }
         fontRuns[fr++] = new FontRun(doc.Length, font, 14);
-        Add($"  for comparison: shaping all of it in its {fr:N0} font runs", Micro.Time(() => shaper.Shape(doc, fontRuns.AsSpan(0, fr)), 200, warmup: 5), 0, "");
+        Add($"  for comparison: shaping all of it in its {fr:N0} font runs", Micro.Time(() => shaper.Shape(doc, fontRuns.AsSpan(0, fr), TextDirection.Auto), 200, warmup: 5), 0, "");
         richWindow.Dispose();
 
         Node field = default;

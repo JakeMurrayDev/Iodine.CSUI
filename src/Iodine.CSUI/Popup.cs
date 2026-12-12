@@ -730,7 +730,7 @@ public sealed class Popup
     {
         if (trigger != default && Find(trigger) is null)
         {
-            throw new ArgumentException("Not a trigger of this popup.", nameof(trigger));
+            throw new ArgumentException("Iodine: Not a trigger of this popup.", nameof(trigger));
         }
 
         Request(true, new ChangeDetails(ChangeReason.ImperativeAction, trigger: trigger));

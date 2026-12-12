@@ -86,7 +86,7 @@ internal static class GridNames
     {
         if (string.IsNullOrWhiteSpace(name) || name.AsSpan().IndexOfAny(" \t\r\n") >= 0)
         {
-            throw new ArgumentException($"A grid line or area name is one word, not \"{name}\".", nameof(name));
+            throw new ArgumentException($"Iodine: A grid line or area name is one word, not \"{name}\".", nameof(name));
         }
 
         lock (s_ids)
@@ -113,7 +113,7 @@ internal static class GridNames
         var old = s_names;
         if (old.Length > ushort.MaxValue)
         {
-            throw new InvalidOperationException("More than 65,535 grid line and area names.");
+            throw new InvalidOperationException("Iodine: More than 65,535 grid line and area names.");
         }
 
         var grown = new Name[old.Length + 1];
@@ -290,13 +290,13 @@ public readonly struct GridAreas : IEquatable<GridAreas>
             cells[r] = rows[r].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
             if (cells[r].Length != cells[0].Length)
             {
-                throw new ArgumentException($"Every row of grid areas needs the same number of cells: row 1 has {cells[0].Length}, row {r + 1} has {cells[r].Length}.", nameof(rows));
+                throw new ArgumentException($"Iodine: Every row of grid areas needs the same number of cells: row 1 has {cells[0].Length}, row {r + 1} has {cells[r].Length}.", nameof(rows));
             }
         }
         int cols = cells[0].Length;
         if (cols == 0)
         {
-            throw new ArgumentException("Grid areas need at least one cell.", nameof(rows));
+            throw new ArgumentException("Iodine: Grid areas need at least one cell.", nameof(rows));
         }
 
         var found = new Dictionary<string, (int C0, int C1, int R0, int R1, int Count)>();
@@ -318,7 +318,7 @@ public readonly struct GridAreas : IEquatable<GridAreas>
         {
             if (a.Count != (a.C1 - a.C0) * (a.R1 - a.R0))
             {
-                throw new ArgumentException($"Grid area \"{name}\" is not a rectangle.", nameof(rows));
+                throw new ArgumentException($"Iodine: Grid area \"{name}\" is not a rectangle.", nameof(rows));
             }
 
             ushort id = GridNames.Intern(name, edges: true);

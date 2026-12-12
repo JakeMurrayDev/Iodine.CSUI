@@ -98,7 +98,7 @@ public sealed class PreviewCard
     {
         if (trigger == default)
         {
-            throw new ArgumentException("A preview card opens on one of its triggers.", nameof(trigger));
+            throw new ArgumentException("Iodine: A preview card opens on one of its triggers.", nameof(trigger));
         }
 
         _store.Show(trigger);

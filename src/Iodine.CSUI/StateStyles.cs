@@ -543,7 +543,7 @@ public static partial class NodeExtensions
         if (states == NodeStates.None || (states & ~UiStore.ComponentStates) != 0)
         {
             throw new ArgumentException(
-                $"Only component states ({NodeStates.Highlighted} to {NodeStates.NestedOpen}) can be set on a node; the window sets the others.",
+                $"Iodine: Only component states ({NodeStates.Highlighted} to {NodeStates.NestedOpen}) can be set on a node; the window sets the others.",
                 nameof(states));
         }
     }

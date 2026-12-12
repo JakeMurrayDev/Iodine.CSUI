@@ -74,7 +74,7 @@ public sealed unsafe partial class Tray : IDisposable
         Platform.Start();
         if (!SDL_IsMainThread())
         {
-            throw new InvalidOperationException("Create a tray on the UI thread: the one the windows run on.");
+            throw new InvalidOperationException("Iodine: Create a tray on the UI thread: the one the windows run on.");
         }
 
         var tray = new Tray(target);
@@ -90,7 +90,7 @@ public sealed unsafe partial class Tray : IDisposable
             Platform.ReturnUtf8(utf8);
             if (tray._tray == 0)
             {
-                throw new InvalidOperationException("SDL_CreateTray failed: " + SDL_GetError());
+                throw new InvalidOperationException("Iodine: SDL_CreateTray failed: " + SDL_GetError());
             }
 
             tray._self = GCHandle.Alloc(tray);
@@ -201,7 +201,7 @@ public sealed unsafe partial class Tray : IDisposable
             Platform.ReturnUtf8(utf8);
             if (entry == 0)
             {
-                throw new InvalidOperationException("SDL_InsertTrayEntryAt failed: " + SDL_GetError());
+                throw new InvalidOperationException("Iodine: SDL_InsertTrayEntryAt failed: " + SDL_GetError());
             }
 
             var e = new Entry(entry, item, flags);
@@ -297,7 +297,7 @@ public sealed unsafe partial class Tray : IDisposable
         Platform.ReturnUtf8(utf8);
         if (made == 0)
         {
-            throw new InvalidOperationException("SDL_InsertTrayEntryAt failed: " + SDL_GetError());
+            throw new InvalidOperationException("Iodine: SDL_InsertTrayEntryAt failed: " + SDL_GetError());
         }
 
         SetTrayEntryCallback(made, &Clicked, GCHandle.ToIntPtr(_self));

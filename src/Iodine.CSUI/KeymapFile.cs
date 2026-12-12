@@ -195,7 +195,7 @@ public sealed partial class Keymap
             try { expr = ParseContext(context); }
             catch (FormatException e)
             {
-                errors.Add(At(bytes, contextAt, e.Message));
+                errors.Add(At(bytes, contextAt, Plain(e.Message)));
                 continue;   // its bindings would apply in the wrong place: leave the section out
             }
             foreach (var (keys, keysAt, action, actionAt, arg) in pending)
@@ -204,7 +204,7 @@ public sealed partial class Keymap
                 try { strokes = ParseKeys(keys); }
                 catch (Exception e) when (e is FormatException or ArgumentException)
                 {
-                    errors.Add(At(bytes, keysAt, e.Message));
+                    errors.Add(At(bytes, keysAt, Plain(e.Message)));
                     continue;
                 }
                 if (action is null)
@@ -345,4 +345,6 @@ public sealed partial class Keymap
         int end = message.IndexOf(". ", StringComparison.Ordinal);
         return end > 0 ? message[..end] : message.TrimEnd('.');
     }
+
+    static string Plain(string message) => message.StartsWith("Iodine: ", StringComparison.Ordinal) ? message["Iodine: ".Length..] : message;
 }

@@ -13,6 +13,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Iodine.CSUI.Tests/Iodine.CSUI.Tests.csproj" />
+    <Project Path="tests/Iodine.CSUI.Policy.Tests/Iodine.CSUI.Policy.Tests.csproj" />
   </Folder>
   <Folder Name="/bench/">
     <Project Path="bench/Iodine.CSUI.Gpui/Iodine.CSUI.Gpui.csproj" />

@@ -190,7 +190,7 @@ public sealed class Select<T>
     // ------------------------------------------------------------------ state
 
     /// <summary>The value chosen (a select of one value). Read as a signal.</summary>
-    public T Value => _one is { } one ? one.Value : throw new InvalidOperationException("This select holds several values: read Values.");
+    public T Value => _one is { } one ? one.Value : throw new InvalidOperationException("Iodine: This select holds several values: read Values.");
 
     /// <summary>The values chosen, in the order they were chosen (a select of several). Read as a signal.</summary>
     public ImmutableArray<T> Values => _many is { } many ? many.Value : _one is { } one && one.Value is { } v ? [v] : [];

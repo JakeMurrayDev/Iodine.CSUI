@@ -67,7 +67,7 @@ public sealed unsafe class GpuContext : IDisposable
         {
             if (s != RequestAdapterStatus.Success)
             {
-                throw new InvalidOperationException("No WebGPU adapter: " + Marshal.PtrToStringAnsi((nint)m));
+                throw new InvalidOperationException("Iodine: No WebGPU adapter: " + Marshal.PtrToStringAnsi((nint)m));
             }
 
             adapter = a;
@@ -86,7 +86,7 @@ public sealed unsafe class GpuContext : IDisposable
         {
             if (s != RequestDeviceStatus.Success)
             {
-                throw new InvalidOperationException("No WebGPU device: " + Marshal.PtrToStringAnsi((nint)m));
+                throw new InvalidOperationException("Iodine: No WebGPU device: " + Marshal.PtrToStringAnsi((nint)m));
             }
 
             device = d;

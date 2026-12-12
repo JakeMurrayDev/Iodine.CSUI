@@ -86,7 +86,7 @@ public partial class Menu
 
             if (value.Owner is not null)
             {
-                throw new InvalidOperationException("A menu filter serves one menu.");
+                throw new InvalidOperationException("Iodine: A menu filter serves one menu.");
             }
 
             value.Owner = this;
@@ -116,7 +116,7 @@ public partial class Menu
     /// </summary>
     public Node Input(Node field)
     {
-        var nav = _nav ?? throw new InvalidOperationException("A menu's filter field needs a menu made with a Filter.");
+        var nav = _nav ?? throw new InvalidOperationException("Iodine: A menu's filter field needs a menu made with a Filter.");
         _input = field;
         nav.Control(field);
         field.Role(Role.SearchBox);
@@ -136,7 +136,7 @@ public partial class Menu
     {
         if (_filter is not { } f)
         {
-            throw new InvalidOperationException("A menu's clear button needs a menu made with a Filter.");
+            throw new InvalidOperationException("Iodine: A menu's clear button needs a menu made with a Filter.");
         }
 
         return node.Role(Role.Button).OnClick(ClearPressed).Focusable(false).KeepsFocus().AccessibilityHidden()
@@ -151,7 +151,7 @@ public partial class Menu
     {
         if (_filter is null)
         {
-            throw new InvalidOperationException("A menu's empty part needs a menu made with a Filter.");
+            throw new InvalidOperationException("Iodine: A menu's empty part needs a menu made with a Filter.");
         }
 
         return node.Role(Role.Status).Live().Hidden(AnyShown);

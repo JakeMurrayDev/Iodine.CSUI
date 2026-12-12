@@ -68,7 +68,7 @@ public static unsafe class Platform
         {
             if (Environment.CurrentManagedThreadId != s_thread)
             {
-                throw new InvalidOperationException("The platform runs on one thread: the one that opened the first window. "
+                throw new InvalidOperationException("Iodine: The platform runs on one thread: the one that opened the first window. "
                     + "Do work on other threads and send its results to the UI with Platform.Post.");
             }
 
@@ -78,7 +78,7 @@ public static unsafe class Platform
         // it fails at all. Windows and Linux take the first thread to open a window as the UI thread.
         if (OperatingSystem.IsMacOS() && !SDL_IsMainThread())
         {
-            throw new InvalidOperationException("On macOS, windows open on the main thread only: the thread that runs Main. "
+            throw new InvalidOperationException("Iodine: On macOS, windows open on the main thread only: the thread that runs Main. "
                 + "Open them there, do other work on other threads, and send its results to the UI with Platform.Post.");
         }
         // Trackpad flicks keep scrolling after the fingers lift, as in every other macOS app.
@@ -87,7 +87,7 @@ public static unsafe class Platform
         SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1"u8);
         if (!SDL_Init(SDL_InitFlags.SDL_INIT_VIDEO))
         {
-            throw new InvalidOperationException("SDL_Init failed: " + SDL_GetError());
+            throw new InvalidOperationException("Iodine: SDL_Init failed: " + SDL_GetError());
         }
 
         s_wakeEvent = SDL_RegisterEvents(1);
@@ -515,7 +515,7 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
         Platform.ReturnUtf8(utf8);
         if (_window == null)
         {
-            throw new InvalidOperationException("SDL_CreateWindow failed: " + SDL_GetError());
+            throw new InvalidOperationException("Iodine: SDL_CreateWindow failed: " + SDL_GetError());
         }
 
         Id = SDL_GetWindowID(_window);
@@ -616,7 +616,7 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
         }
         if (surface == null)
         {
-            throw new InvalidOperationException("Could not create a WebGPU surface for the window.");
+            throw new InvalidOperationException("Iodine: Could not create a WebGPU surface for the window.");
         }
 
         return surface;

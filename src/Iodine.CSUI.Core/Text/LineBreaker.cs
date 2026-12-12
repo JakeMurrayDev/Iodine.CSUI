@@ -35,7 +35,7 @@ internal static class LineBreaker
     {
         if (breaks.Length < text.Length)
         {
-            throw new ArgumentException("One entry per UTF-16 unit is needed.", nameof(breaks));
+            throw new ArgumentException("Iodine: One entry per UTF-16 unit is needed.", nameof(breaks));
         }
 
         breaks[..text.Length].Clear();

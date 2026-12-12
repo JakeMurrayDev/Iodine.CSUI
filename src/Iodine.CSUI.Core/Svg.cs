@@ -481,7 +481,7 @@ public sealed class SvgDocument
         }
         if (root)
         {
-            throw new FormatException("Not an SVG document.");
+            throw new FormatException("Iodine: Not an SVG document.");
         }
 
         d.ViewBox = viewBox;
@@ -1629,7 +1629,7 @@ internal sealed class SvgXmlReader(string xml)
                 SkipSpace();
                 if (_pos >= xml.Length)
                 {
-                    throw new FormatException("An SVG element is not closed.");
+                    throw new FormatException("Iodine: An SVG element is not closed.");
                 }
 
                 char c = xml[_pos];
@@ -1638,7 +1638,7 @@ internal sealed class SvgXmlReader(string xml)
                 string attr = Name();
                 if (attr.Length == 0)
                 {
-                    throw new FormatException($"Unexpected '{c}' in an SVG element.");
+                    throw new FormatException($"Iodine: Unexpected '{c}' in an SVG element.");
                 }
 
                 SkipSpace();
@@ -1648,13 +1648,13 @@ internal sealed class SvgXmlReader(string xml)
                 char quote = _pos < xml.Length ? xml[_pos] : '\0';
                 if (quote is not ('"' or '\''))
                 {
-                    throw new FormatException("An SVG attribute's value is not quoted.");
+                    throw new FormatException("Iodine: An SVG attribute's value is not quoted.");
                 }
 
                 int end = xml.IndexOf(quote, _pos + 1);
                 if (end < 0)
                 {
-                    throw new FormatException("An SVG attribute's value is not closed.");
+                    throw new FormatException("Iodine: An SVG attribute's value is not closed.");
                 }
 
                 _attrs.Add((Local(attr), Decode(xml.AsSpan(_pos + 1, end - _pos - 1))));

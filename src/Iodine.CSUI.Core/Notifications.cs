@@ -98,7 +98,7 @@ public static unsafe partial class Notifications
         {
             if (a.Id == NotificationResponse.Default)
             {
-                throw new ArgumentException("The action id \"default\" is the notification's own.", nameof(actions));
+                throw new ArgumentException("Iodine: The action id \"default\" is the notification's own.", nameof(actions));
             }
         }
 
@@ -207,13 +207,13 @@ public static unsafe partial class Notifications
     {
         if (!Supported)
         {
-            throw new PlatformNotSupportedException("The SDL library shipped has no notification functions.");
+            throw new PlatformNotSupportedException("Iodine: The SDL library shipped has no notification functions.");
         }
 
         Platform.Start();
         if (!SDL_IsMainThread())
         {
-            throw new InvalidOperationException("Show notifications from the UI thread: the one the windows run on.");
+            throw new InvalidOperationException("Iodine: Show notifications from the UI thread: the one the windows run on.");
         }
     }
 
@@ -264,7 +264,7 @@ internal static unsafe class SdlImages
         var surface = SDL_CreateSurface(image.Width, image.Height, SDL_PixelFormat.SDL_PIXELFORMAT_ABGR8888);   // R, G, B, A bytes
         if (surface == null)
         {
-            throw new InvalidOperationException("SDL_CreateSurface failed: " + SDL_GetError());
+            throw new InvalidOperationException("Iodine: SDL_CreateSurface failed: " + SDL_GetError());
         }
 
         var src = image._pixels;

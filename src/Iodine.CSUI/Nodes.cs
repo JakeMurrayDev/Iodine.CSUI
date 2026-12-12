@@ -1433,7 +1433,7 @@ internal sealed partial class UiStore : ILeafMeasure
         Tree.MarkDirty(id);
     }
 
-    static void ThrowNotText() => throw new InvalidOperationException("Not a text node.");
+    static void ThrowNotText() => throw new InvalidOperationException("Iodine: Not a text node.");
 
     /// <summary>
     /// Record that characters [start, oldEnd) became [start, newEnd). A second edit before the run is shaped
@@ -1475,7 +1475,7 @@ internal sealed partial class UiStore : ILeafMeasure
         }
         run.Edited = false;
         var chars = Arena.Chars.AsSpan(run.Offset, run.Length);
-        var p = rich != null ? text.Shaper.Shape(chars, rich.FontRuns(0, run.Length)) : text.Shaper.Shape(chars, ts.Font, ts.FontSize);
+        var p = rich != null ? text.Shaper.Shape(chars, rich.FontRuns(0, run.Length), TextDirection.Auto) : text.Shaper.Shape(chars, ts.Font, ts.FontSize);
         int n = text.Shaper.GlyphCount;
         if (run.GlyphClass != TextRun.NoSlot)
         {
@@ -1557,7 +1557,7 @@ internal sealed partial class UiStore : ILeafMeasure
         float endPen = g1 < old.Length ? old[g1].X : run.Width;
 
         var p = run.Rich != 0
-            ? shaper.Shape(chars[p0..p1], _richTexts[run.Rich - 1]!.FontRuns(p0, p1))
+            ? shaper.Shape(chars[p0..p1], _richTexts[run.Rich - 1]!.FontRuns(p0, p1), TextDirection.Auto)
             : shaper.Shape(chars[p0..p1], ts.Font, ts.FontSize);
         int m = shaper.GlyphCount, count = run.GlyphCount, after = count - g1;
         int n = g0 + m + after;
@@ -2334,7 +2334,7 @@ internal sealed partial class UiStore : ILeafMeasure
         int p = Check(parent), c = Check(child);
         if (Tree.Parent(c) != 0)
         {
-            throw new InvalidOperationException("This node already has a parent.");
+            throw new InvalidOperationException("Iodine: This node already has a parent.");
         }
 
         Tree.ShareStyle(c);
@@ -2823,7 +2823,7 @@ public static partial class UI
         var g = Graph.Current;
         if (g.Listener != 0 || g.CurrentOwner != 0 || g.BatchDepth != 0)
         {
-            throw new InvalidOperationException("UI.TrimExcess cannot run inside an effect, a computation or a batch.");
+            throw new InvalidOperationException("Iodine: UI.TrimExcess cannot run inside an effect, a computation or a batch.");
         }
 
         UiStore.Current.TrimExcess();

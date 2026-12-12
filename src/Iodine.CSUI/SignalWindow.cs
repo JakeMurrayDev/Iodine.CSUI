@@ -472,7 +472,7 @@ public sealed partial class SignalWindow : IDisposable
                     // paint again into the emptied atlas. A frame that cannot fit even then is too much for it.
                     if (pass == 1)
                     {
-                        throw new InvalidOperationException("One frame's glyphs and paths do not fit in the atlas.");
+                        throw new InvalidOperationException("Iodine: One frame's glyphs and paths do not fit in the atlas.");
                     }
                 }
                 (_hovered, _paintHovered) = (_paintHovered, _hovered);

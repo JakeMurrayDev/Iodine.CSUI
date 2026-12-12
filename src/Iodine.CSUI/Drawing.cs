@@ -317,7 +317,7 @@ internal sealed partial class UiStore
     internal void SetImage(Node n, ImageData? image)
     {
         int id = Check(n);
-        var c = ContentOf(id) ?? throw new InvalidOperationException("Not an image node.");
+        var c = ContentOf(id) ?? throw new InvalidOperationException("Iodine: Not an image node.");
         if (ReferenceEquals(c.Image, image))
         {
             return;
@@ -504,7 +504,7 @@ public static class NodeDrawing
     public static Node Fit(this Node n, ImageFit fit)
     {
         var store = n.Store;
-        var c = store.ContentOf(store.Check(n)) ?? throw new InvalidOperationException("Only image and SVG nodes have a fit.");
+        var c = store.ContentOf(store.Check(n)) ?? throw new InvalidOperationException("Iodine: Only image and SVG nodes have a fit.");
         if (c.Fit != fit)
         {
             c.Fit = fit;

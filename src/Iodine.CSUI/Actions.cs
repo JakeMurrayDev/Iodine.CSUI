@@ -27,7 +27,7 @@ public readonly record struct Keystroke(Key Key, Modifiers Modifiers = Modifiers
                 "shift" => Modifiers.Shift,
                 "secondary" or "mod" or "primary" => ModifierKeys.Primary,
                 "" => Modifiers.None,
-                var m => throw new FormatException($"Unknown modifier '{m}' in '{text}'."),
+                var m => throw new FormatException($"Iodine: Unknown modifier '{m}' in '{text}'."),
             };
         }
 
@@ -88,7 +88,7 @@ public readonly record struct Keystroke(Key Key, Modifiers Modifiers = Modifiers
             "pagedown" => Key.PageDown,
             "minus" => Key.Minus,
             "equal" or "plus" => Key.Equal,
-            _ => throw new FormatException($"Unknown key '{name}' in '{text}'."),
+            _ => throw new FormatException($"Iodine: Unknown key '{name}' in '{text}'."),
         };
     }
 
@@ -282,7 +282,7 @@ public sealed partial class Keymap
         var strokes = keys.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(Keystroke.Parse).ToArray();
         if (strokes.Length == 0)
         {
-            throw new ArgumentException("A binding needs at least one keystroke.", nameof(keys));
+            throw new ArgumentException("Iodine: A binding needs at least one keystroke.", nameof(keys));
         }
 
         return strokes;

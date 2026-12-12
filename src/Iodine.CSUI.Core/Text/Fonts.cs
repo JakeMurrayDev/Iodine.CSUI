@@ -265,7 +265,7 @@ public sealed class FontCollection : IDisposable
             face = FaceFor(FontFamily.SystemUI, weight, italic);
         }
 
-        face ??= OpenFace(SystemFonts.LastResort, 0, null) ?? throw new FileNotFoundException("No usable system font found.");
+        face ??= OpenFace(SystemFonts.LastResort, 0, null) ?? throw new FileNotFoundException("Iodine: No usable system font found.");
         _families[key] = face;
         return face;
     }
@@ -278,7 +278,7 @@ public sealed class FontCollection : IDisposable
     /// </summary>
     internal FontFamily AddFile(string path, string name)
     {
-        var face = OpenFace(path, 0, null) ?? throw new FileNotFoundException("Not a font file.", path);
+        var face = OpenFace(path, 0, null) ?? throw new FileNotFoundException("Iodine: Not a font file.", path);
         var family = FontFamily.Named(name);
         _files[family.Id] = face;
         foreach (var key in _families.Keys.ToArray())

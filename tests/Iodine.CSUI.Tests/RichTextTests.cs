@@ -316,7 +316,7 @@ public class RichTextTests
         var one = shaper.Shape(s, font, 14);
         var a = shaper.Glyphs.AsSpan(0, shaper.GlyphCount).ToArray();
         // Two runs in the same font and size: the same glyphs, but no break opportunity where they join.
-        var two = shaper.Shape(s, [new FontRun(3, font, 14), new FontRun(s.Length, font, 14)]);
+        var two = shaper.Shape(s, [new FontRun(3, font, 14), new FontRun(s.Length, font, 14)], TextDirection.Auto);
         var b = shaper.Glyphs.AsSpan(0, shaper.GlyphCount).ToArray();
         ((two.PrimaryFont, two.BaseLevel, two.HasBidi, two.HasHardBreaks)).Should().Be((one.PrimaryFont, one.BaseLevel, one.HasBidi, one.HasHardBreaks));
         two.Width.Should().BeApproximately(one.Width, 0.5f);           // no kerning across the join

@@ -1,0 +1,3 @@
+Directory.Build.props|NoWarn
+.editorconfig|RS0026
+.editorconfig|RS0027

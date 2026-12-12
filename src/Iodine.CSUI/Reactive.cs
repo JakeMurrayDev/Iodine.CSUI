@@ -187,7 +187,7 @@ public static class Reactive
         var g = Graph.Current;
         if (g.CurrentOwner == 0)
         {
-            throw new InvalidOperationException("OnCleanup must be called inside a root, memo or effect.");
+            throw new InvalidOperationException("Iodine: OnCleanup must be called inside a root, memo or effect.");
         }
 
         g.AddCleanup(g.CurrentOwner, fn, state);
@@ -203,7 +203,7 @@ public static class Reactive
         // Without an owner nothing would ever run the cleanup; that is a bug at the call site.
         if (g.CurrentOwner == 0)
         {
-            throw new InvalidOperationException("OnCleanup must be called inside a root, memo or effect.");
+            throw new InvalidOperationException("Iodine: OnCleanup must be called inside a root, memo or effect.");
         }
 
         g.AddCleanup(g.CurrentOwner, fn);
@@ -964,7 +964,7 @@ internal sealed class Graph
     {
         if (Listener != 0 || CurrentOwner != 0 || _flushing || BatchDepth != 0)
         {
-            throw new InvalidOperationException("TrimExcess cannot run inside a computation, a batch or a flush.");
+            throw new InvalidOperationException("Iodine: TrimExcess cannot run inside a computation, a batch or a flush.");
         }
 
         int top = _nodeCount;

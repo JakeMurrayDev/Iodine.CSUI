@@ -72,7 +72,7 @@ public sealed class Slider
     {
         if (values.Length == 0)
         {
-            throw new ArgumentException("A slider needs at least one value.", nameof(values));
+            throw new ArgumentException("Iodine: A slider needs at least one value.", nameof(values));
         }
 
         _values = values;

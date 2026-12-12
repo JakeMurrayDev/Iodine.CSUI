@@ -23,14 +23,14 @@ public sealed class DragData
     {
         if (paths.Length == 0)
         {
-            throw new ArgumentException("A drag of files carries at least one.", nameof(paths));
+            throw new ArgumentException("Iodine: A drag of files carries at least one.", nameof(paths));
         }
 
         foreach (var p in paths)
         {
             if (!Path.IsPathFullyQualified(p))
             {
-                throw new ArgumentException($"A dragged file is named by its full path, not \"{p}\".", nameof(paths));
+                throw new ArgumentException($"Iodine: A dragged file is named by its full path, not \"{p}\".", nameof(paths));
             }
         }
 

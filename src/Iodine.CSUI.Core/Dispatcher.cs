@@ -319,7 +319,7 @@ public sealed class Dispatcher
     {
         if (!_manual)
         {
-            throw new InvalidOperationException("AdvanceTime needs manual time: call UseManualTime first.");
+            throw new InvalidOperationException("Iodine: AdvanceTime needs manual time: call UseManualTime first.");
         }
 
         long end = _manualNow + Ticks(span);
@@ -340,7 +340,7 @@ public sealed class Dispatcher
     {
         if (!CheckAccess())
         {
-            throw new InvalidOperationException("This dispatcher belongs to another thread; only Post and InvokeAsync may be called from here.");
+            throw new InvalidOperationException("Iodine: This dispatcher belongs to another thread; only Post and InvokeAsync may be called from here.");
         }
     }
 
