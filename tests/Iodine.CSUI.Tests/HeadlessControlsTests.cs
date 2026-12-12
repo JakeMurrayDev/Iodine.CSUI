@@ -185,9 +185,11 @@ public class HeadlessControlsTests
         g.Value.Value.Should().Equal(["gala"]);
     });
 
+    static Node Medium(Radio radio) => radio.Indicator(radio.Root(Box().Label("Medium")), static () => Box(8), keepMounted: true);
+
     static Node Sizes(RadioGroup<string?> g, Func<bool>? mediumDisabled = null) => g.Root(Div().SizeFull().FlexRow().Children(
         g.Radio("s").Root(Box().Label("Small")),
-        g.Radio("m", mediumDisabled).Root(Box().Label("Medium")),
+        Medium(g.Radio("m", mediumDisabled)),
         g.Radio("l").Root(Box().Label("Large"))));
 
     [Fact]

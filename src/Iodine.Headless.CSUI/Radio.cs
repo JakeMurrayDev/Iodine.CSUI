@@ -43,7 +43,7 @@ public sealed class Radio
     {
         _root = node;
         node.Role(Role.RadioButton).Checked(() => Checked).ActivateOnEnter(false).OnClick(e => Press(ChangeDetails.From(e)));
-        node.State(NodeStates.ReadOnly | NodeStates.Required, () => Parts.Flags(IsReadOnly, _group.Required));
+        node.State(NodeStates.ReadOnly | NodeStates.Required, Flags);
         Parts.Button(node, IsDisabled, focusableWhenDisabled: false, inGroup: false);
         _group.Register(this, node, IsDisabled);
         if (_label.IsAlive)
@@ -69,7 +69,9 @@ public sealed class Radio
     /// <returns>The node.</returns>
     public Node Label(Node node) => _label = Parts.Label(node, () => _root, Press);
 
-    NodeStates PartStates() => (Checked ? NodeStates.Checked : 0) | Parts.Flags(IsReadOnly, _group.Required);
+    NodeStates PartStates() => (Checked ? NodeStates.Checked : 0) | Flags();
+
+    NodeStates Flags() => (IsReadOnly() ? NodeStates.ReadOnly : 0) | Parts.Flags(null, _group.Required);
 
     internal void Press(ChangeDetails details)
     {
