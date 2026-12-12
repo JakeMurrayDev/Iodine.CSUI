@@ -608,9 +608,19 @@ public sealed class Popup
     {
         get
         {
+            if (!_open.Peek())
+            {
+                return false;
+            }
+
+            if (Disabled is not { } disabled)
+            {
+                return true;
+            }
+
             using (UntrackScope())
             {
-                return Open;
+                return !disabled();
             }
         }
     }

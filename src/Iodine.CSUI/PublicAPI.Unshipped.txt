@@ -958,6 +958,8 @@ Iodine.CSUI.SelectableList<TKey>.FocusKey(TKey key, bool reveal = true) -> void
 Iodine.CSUI.SelectableList<TKey>.FocusedIndex.get -> int
 Iodine.CSUI.SelectableList<TKey>.HandleKey(Iodine.CSUI.KeyDownEvent k) -> bool
 Iodine.CSUI.SelectableList<TKey>.HandleText(in Iodine.CSUI.TextInputEvent text) -> bool
+Iodine.CSUI.SelectableList<TKey>.HighlightFocused.get -> bool
+Iodine.CSUI.SelectableList<TKey>.HighlightFocused.init -> void
 Iodine.CSUI.SelectableList<TKey>.HighlightOnHover.get -> bool
 Iodine.CSUI.SelectableList<TKey>.HighlightOnHover.init -> void
 Iodine.CSUI.SelectableList<TKey>.IsFocused(TKey key) -> bool

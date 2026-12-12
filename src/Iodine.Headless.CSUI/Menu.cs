@@ -1117,7 +1117,6 @@ public abstract partial class MenuBase<TKey> : Menu
     readonly Dictionary<TKey, ItemInfo> _infos = new();
     readonly Dictionary<TKey, Menu> _opens = new();
     SelectableList<TKey>? _list;
-    FocusHighlight<TKey>? _highlight;
     Func<KeyDownEvent, bool>? _popupKey;
     IListLayout? _layout;
     Node _surface, _listNode, _pointerItem;
@@ -1161,8 +1160,6 @@ public abstract partial class MenuBase<TKey> : Menu
     public IKeyedCollection<TKey> Shown => Nav.Collection;
 
     private protected SelectableList<TKey> Nav => _list ??= Reactive.Root(_ => MakeList());
-
-    FocusHighlight<TKey> Highlight => _highlight ??= new(Nav);
 
     /// <summary>Returns a value indicating whether an item is highlighted: the one the arrow keys or the pointer came to last.</summary>
     /// <param name="key">The item's key.</param>
@@ -1225,13 +1222,7 @@ public abstract partial class MenuBase<TKey> : Menu
     /// <remarks>Choosing it calls <see cref="OnAction"/> and closes the menu.</remarks>
     public Node Item<T>(Node node, VirtualRow<T> row, Func<T, TKey> key)
     {
-        var list = Nav;
-        list.Row(node, row, key);
-        if (!list.UsesVirtualFocus)
-        {
-            node.State(NodeStates.Highlighted, () => list.IsFocused(key(row.Item)));
-        }
-
+        Nav.Row(node, row, key);
         ItemMade();
         return node;
     }
@@ -1321,11 +1312,7 @@ public abstract partial class MenuBase<TKey> : Menu
     {
         var list = Nav;
         list.Row(node, key);
-        if (!list.UsesVirtualFocus)
-        {
-            Highlight.Made(node, key);
-        }
-        else if (_filtered is { } f)
+        if (list.UsesVirtualFocus && _filtered is { } f)
         {
             node.Hidden(() => !f.Matches(key));
         }
@@ -1352,6 +1339,7 @@ public abstract partial class MenuBase<TKey> : Menu
             Direction = Direction,
             Loop = Loop,
             UsesVirtualFocus = filtered,
+            HighlightFocused = true,
             TypeToSelect = !filtered,
             SelectOnFocus = false,
             EscapeClears = false,
@@ -1393,11 +1381,6 @@ public abstract partial class MenuBase<TKey> : Menu
 
         node.OnKeyDown(_popupKey ??= PopupKey);
         StartFilter();
-        if (!Nav.UsesVirtualFocus)
-        {
-            Highlight.Follow();
-        }
-
         return _store.Popover(node, own ? Role.Menu : Role.Unknown, options);
     }
 
