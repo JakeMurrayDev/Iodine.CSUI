@@ -486,7 +486,7 @@ public readonly record struct Easing(float X1, float Y1, float X2, float Y2)
     {
         if (count < (position == StepPosition.JumpNone ? 2 : 1))
         {
-            throw new ArgumentOutOfRangeException(nameof(count), "steps() needs at least one step, and two with JumpNone.");
+            throw new ArgumentOutOfRangeException(nameof(count), "Iodine: `steps()` needs at least one step, and two with JumpNone.");
         }
 
         return new Easing(0, 0, 1, 1) { StepCount = count, StepPosition = position };
