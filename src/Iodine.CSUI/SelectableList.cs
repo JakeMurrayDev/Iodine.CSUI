@@ -320,6 +320,7 @@ public sealed class SelectableList<TKey> : IKeyedSource
     /// <param name="node">The row.</param>
     /// <param name="key">The key of the item it shows, read as a signal.</param>
     /// <returns>The node.</returns>
+    /// <remarks>A row the collection says is disabled takes no focus: a press on it leaves focus where it was.</remarks>
     public Node Row(Node node, Func<TKey> key)
     {
         node.Role(ItemRole(Role));
@@ -331,16 +332,20 @@ public sealed class SelectableList<TKey> : IKeyedSource
             node.Selected(() => Selection.IsSelected(key()));
         }
 
-        node.Disabled(() => KeyDisabled(key()));
         if (UsesVirtualFocus)
         {
+            node.Disabled(() => KeyDisabled(key()));
             node.Focusable(false).KeepsFocus();
             node.State(NodeStates.Highlighted, () => IsFocused(key()));
             node.OnHover(entry.Hovered);
         }
         else
         {
-            node.Focusable();
+            node.Bind(() => KeyDisabled(key()), static (n, off) =>
+            {
+                n.Store.SetDisabled(n, off);
+                n.Focusable(!off).KeepsFocus(off);
+            });
             Reactive.Bind(node, () => IsTabKey(key()), static (n, v) => n.TabStop(v));
             node.OnFocus(entry.Focused);
         }

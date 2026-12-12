@@ -1202,6 +1202,11 @@ public abstract class ComboboxBase<TKey>
             return;
         }
 
+        if (_list.Layout is not null && _listNode.IsAlive && _listNode.BoundsIn(_listNode) is { Width: <= 0, Height: <= 0 })
+        {
+            return;
+        }
+
         using (UntrackScope())
         {
             if (!_listNode.IsAlive)

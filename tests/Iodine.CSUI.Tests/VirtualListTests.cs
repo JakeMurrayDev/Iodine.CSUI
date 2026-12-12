@@ -204,6 +204,29 @@ public class VirtualListTests
     });
 
     [Fact]
+    public void A_scroll_to_an_index_asked_once_the_list_has_its_size_happens_in_that_frame() => Run(_ =>
+    {
+        var items = Labels(1000);
+        var rows = new Rows();
+        VirtualList<string> list = null!;
+        var w = SignalWindow.Mount(NewHost(), () =>
+        {
+            list = Make(items, rows);
+            list.Node.Bind(() => list.Node.BoundsIn(list.Node).Height > 0, (_, sized) =>
+            {
+                if (sized)
+                {
+                    list.ScrollToIndex(500, ScrollAlign.Start);
+                }
+            });
+            return Div().SizeFull().Child(list);
+        });
+        w.Draw();
+        list.Node.ScrollOffset.Y.Should().BeApproximately(10_000, MathF.Pow(10, -3));
+        TextOf(rows.Showing(500)).Should().Be("Item 500");
+    });
+
+    [Fact]
     public void An_animated_scroll_to_an_index_glides_there() => Run(d =>
     {
         var items = Labels(1000);
