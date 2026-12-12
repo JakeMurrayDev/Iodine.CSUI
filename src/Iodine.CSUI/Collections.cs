@@ -153,6 +153,7 @@ public sealed class FilteredCollection<TKey> : IKeyedCollection<TKey>, IReadOnly
     readonly Func<string?> _query;
     readonly List<int> _matches = new();
     readonly Memo<int> _version;
+    bool[] _matched = [];
     TextFilter? _filter;
     bool _all = true;
     int _built;
@@ -230,6 +231,23 @@ public sealed class FilteredCollection<TKey> : IKeyedCollection<TKey>, IReadOnly
     /// <inheritdoc />
     public TKey KeyAt(int index) => Source.KeyAt(SourceIndex(index));
 
+    /// <summary>Returns a value indicating whether an item of the source matches the query.</summary>
+    /// <param name="key">The item's key.</param>
+    /// <returns><see langword="true"/> if the source holds the item and it matches; otherwise, <see langword="false"/>.</returns>
+    /// <remarks>Read in a binding, it follows the query and the items, as <see cref="IndexOf"/> does, for less: it needs no
+    /// match's index, so a row that hides when it doesn't match asks only this.</remarks>
+    public bool Matches(TKey key)
+    {
+        _ = _version.Value;
+        int i;
+        using (Reactive.UntrackScope())
+        {
+            i = Source.IndexOf(key);
+        }
+
+        return i >= 0 && (_all || _matched[i]);
+    }
+
     /// <inheritdoc />
     public int IndexOf(TKey key)
     {
@@ -271,6 +289,12 @@ public sealed class FilteredCollection<TKey> : IKeyedCollection<TKey>, IReadOnly
         _all = q.IsEmpty;
         if (!_all)
         {
+            if (_matched.Length < count)
+            {
+                _matched = new bool[Math.Max(count, _matched.Length * 2)];
+            }
+
+            Array.Clear(_matched, 0, count);
             if (Match is { } match)
             {
                 var query = q.Length == raw.Length ? raw : q.ToString();
@@ -279,6 +303,7 @@ public sealed class FilteredCollection<TKey> : IKeyedCollection<TKey>, IReadOnly
                     if (match(source.KeyAt(i), query))
                     {
                         _matches.Add(i);
+                        _matched[i] = true;
                     }
                 }
             }
@@ -290,6 +315,7 @@ public sealed class FilteredCollection<TKey> : IKeyedCollection<TKey>, IReadOnly
                     if (source.TextAt(i) is { } text && filter.Contains(text, q))
                     {
                         _matches.Add(i);
+                        _matched[i] = true;
                     }
                 }
             }

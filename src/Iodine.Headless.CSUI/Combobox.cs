@@ -495,7 +495,7 @@ public abstract class ComboboxBase<TKey>
     public Node Item(Node node, TKey key)
     {
         _list.Row(node, key);
-        node.Hidden(() => _filtered.IndexOf(key) < 0);
+        node.Hidden(() => !_filtered.Matches(key));
         _itemsVersion.Set(_itemsVersion.Peek() + 1);
         return node;
     }
@@ -1086,12 +1086,13 @@ public abstract class ComboboxBase<TKey>
         if (inList)
         {
             _hovering = true;
-            if (_list.TryGetKey(e.Target, out var key))
+            if (_list.TryGetKey(e.Target, out var key) && !(_list.TryGetFocused(out var now) && Eq.Equals(now, key)))
             {
                 int i = _filtered.IndexOf(key);
                 if (i >= 0 && !_filtered.IsDisabled(i))
                 {
-                    HighlightIndex(i, PointerKind.Mouse, reveal: false);
+                    _list.FocusKey(key, reveal: false);
+                    HighlightMoved(PointerKind.Mouse);
                 }
             }
 

@@ -122,4 +122,26 @@ public class FilteredCollectionTests
         owner.Dispose();
         return 0;
     });
+
+    [Fact]
+    public void Matches_read_in_a_binding_says_whether_one_item_shows_as_the_query_and_the_items_change() => Root(owner =>
+    {
+        var query = Signal<string?>("");
+        var items = Signal<IReadOnlyList<string>>(Fruits);
+        var source = new ListCollection<string, string>(() => items.Value, static s => s, static s => s);
+        var f = new FilteredCollection<string>(source, () => query.Value);
+        var seen = new List<bool>();
+        Effect(() => seen.Add(f.Matches("Kiwi")));
+        f.Matches("Apple").Should().BeTrue();
+        query.Value = "ki";
+        items.Value = [.. Fruits, "Kiwi"];
+        query.Value = "ap";
+        f.Matches("Apple").Should().BeTrue();
+        f.Matches("Banana").Should().BeFalse();
+        f.Matches("Plum").Should().BeFalse();
+        query.Value = "";
+        seen.Should().Equal([false, false, true, false, true]);
+        owner.Dispose();
+        return 0;
+    });
 }

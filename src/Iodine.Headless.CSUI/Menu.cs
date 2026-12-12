@@ -1327,7 +1327,7 @@ public abstract partial class MenuBase<TKey> : Menu
         }
         else if (_filtered is { } f)
         {
-            node.Hidden(() => f.IndexOf(key) < 0);
+            node.Hidden(() => !f.Matches(key));
         }
 
         _lastItem = node;

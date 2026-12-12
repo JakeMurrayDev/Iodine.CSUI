@@ -1739,3 +1739,4 @@ virtual Iodine.CSUI.PopupInstantRule.Invoke(bool open, in Iodine.CSUI.ChangeDeta
 ~override Iodine.CSUI.WindowBounds.ToString() -> string
 ~override Iodine.CSUI.WindowPointerEvent.Equals(object obj) -> bool
 ~override Iodine.CSUI.WindowPointerEvent.ToString() -> string
+Iodine.CSUI.FilteredCollection<TKey>.Matches(TKey key) -> bool

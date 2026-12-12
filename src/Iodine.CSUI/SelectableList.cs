@@ -473,7 +473,10 @@ public sealed class SelectableList<TKey> : IKeyedSource
             node.Focusable(false).KeepsFocus();
             Reactive.Bind(node, entry, static (n, e) =>
                 n.Store.SetComponentStates(n, NodeStates.Highlighted, e.List.IsFocused(e.Key) ? NodeStates.Highlighted : NodeStates.None));
-            node.OnHover(_hovered ??= HoveredRow);
+            if (HighlightOnHover)
+            {
+                node.OnHover(_hovered ??= HoveredRow);
+            }
         }
         else
         {
@@ -540,7 +543,7 @@ public sealed class SelectableList<TKey> : IKeyedSource
 
     void Describe(Node node, TKey key)
     {
-        var c = Collection;
+        var c = Collection is FilteredCollection<TKey> filtered ? filtered.Source : Collection;
         int i = c.IndexOf(key);
         bool off = i >= 0 && c.IsDisabled(i);
         node.Store.SetDisabled(node, off);
