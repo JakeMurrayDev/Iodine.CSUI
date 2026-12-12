@@ -402,6 +402,12 @@ public sealed partial class SignalWindow : IDisposable
                 for (int pass = 0; _store.HasLayoutWatches && pass < 3 && _store.UpdateLayoutWatches(); pass++)
                 {
                     ResolveQueued();
+                    if (virtualLists)
+                    {
+                        UpdateVirtualLists(vp);
+                        ResolveQueued();
+                    }
+
                     if (!NeedsLayout)
                     {
                         break;
