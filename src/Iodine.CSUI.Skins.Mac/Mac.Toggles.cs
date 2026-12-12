@@ -25,8 +25,8 @@ public static partial class Mac
             .When(NodeStates.Disabled, static s => s.Bg(MacColors.TertiaryFill).TextColor(MacColors.TertiaryLabel));
         float glyph = m.Box;
         checkbox.Indicator(box, indeterminate is null
-            ? () => Svg(Glyphs.Check).Size(glyph)
-            : () => Div().Size(glyph).Children(
+            ? () => Svg(Glyphs.Check).Size(glyph).Opacity(() => value.Value ? 1 : 0)
+            : () => Div().Size(glyph).Opacity(() => value.Value || indeterminate() ? 1 : 0).Children(
                 Svg(Glyphs.Check).Size(glyph).Hidden(indeterminate),
                 Svg(Glyphs.Dash).Size(glyph).Hidden(() => !indeterminate())),
             keepMounted: true);
@@ -58,7 +58,7 @@ public static partial class Mac
             var circle = Div().Size(m.Box).RoundedFull().FlexRow().ItemsCenter().JustifyCenter().Bg(MacColors.Fill)
                 .When(NodeStates.Checked, static s => s.Bg(static t => t.Accent))
                 .When(NodeStates.Disabled, static s => s.Bg(MacColors.TertiaryFill));
-            radio.Indicator(circle, () => Div().Size(dot).RoundedFull().Bg(Rgba.White), keepMounted: true);
+            radio.Indicator(circle, () => Div().Size(dot).RoundedFull().When(NodeStates.Checked, static s => s.Bg(Rgba.White)), keepMounted: true);
             root.Child(Div().FlexRow().ItemsCenter().Gap(6).Children(
                 radio.Root(circle),
                 radio.Label(Text(title)).When(NodeStates.Disabled, static s => s.TextColor(MacColors.TertiaryLabel))));

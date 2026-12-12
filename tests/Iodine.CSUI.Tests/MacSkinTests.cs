@@ -49,6 +49,39 @@ public class MacSkinTests
         (saves, others).Should().Be((1, 1));
     });
 
+    [Fact]
+    public void An_unchecked_box_draws_no_mark_and_an_unchosen_radio_no_dot() => TestWindow.Run(() =>
+    {
+        var on = Signal(false);
+        var speed = Signal("slow");
+        using var w = Window(() => Div().FlexCol().Gap(8).Children(
+            Mac.Checkbox("Box", on),
+            Mac.RadioGroup(speed, [("slow", "Slow"), ("fast", "Fast")])));
+        int Shown()
+        {
+            var scene = w.Window.Scene;
+            int n = 0;
+            for (int i = 0; i < scene.SpriteCount; i++)
+            {
+                n += scene.LayerOpacity((int)scene.SortedSprites[i].Layer) > 0 ? 1 : 0;
+            }
+
+            return n;
+        }
+
+        Rgba Dot(string name) => w.Get(Role.RadioButton, name).Node.FirstChild.Style.Background;
+        int off = Shown();
+        Dot("Slow").Should().Be(Rgba.White);
+        Dot("Fast").IsTransparent.Should().BeTrue();
+        w.Click(w.Get(Role.CheckBox, "Box"));
+        Shown().Should().Be(off + 1);
+        w.Click(w.Get(Role.RadioButton, "Fast"));
+        Dot("Slow").IsTransparent.Should().BeTrue();
+        Dot("Fast").Should().Be(Rgba.White);
+        w.Click(w.Get(Role.CheckBox, "Box"));
+        Shown().Should().Be(off);
+    });
+
     [Theory]
     [InlineData(MacControlSize.Mini, 16f)]
     [InlineData(MacControlSize.Small, 20f)]

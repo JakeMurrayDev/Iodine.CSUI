@@ -49,6 +49,12 @@ static class SkinsBench
                     return row;
                 })));
             Action rebuild = () => { shown.Value = !shown.Value; w.Draw(); };
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
+            while (System.Diagnostics.Stopwatch.GetElapsedTime(start) < TimeSpan.FromSeconds(3))
+            {
+                rebuild();
+            }
+
             Add($"build and remove {Count} headless buttons, plainly styled (two frames)", Micro.Time(rebuild, 200, warmup: 20),
                 "for comparison", budget: 40_000);
         });
