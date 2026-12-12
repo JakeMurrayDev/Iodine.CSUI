@@ -4,101 +4,149 @@ using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI;
 
-/// <summary>
-/// Why a popup opened, closed or moved without its usual transition. Its parts hold <see cref="NodeStates.Instant"/>
-/// while it is anything but <see cref="None"/>, so their styles can leave transitions off.
-/// </summary>
+/// <summary>Specifies why a popup opened, closed or moved without its usual transition.</summary>
+/// <remarks>
+/// Its parts hold <see cref="NodeStates.Instant"/> while it is anything but <see cref="None"/>, so their styles can
+/// leave transitions off.
+/// </remarks>
 public enum PopupInstant : byte
 {
-    /// <summary>An ordinary open or close: transitions play.</summary>
+    /// <summary>Specifies an ordinary open or close: transitions play.</summary>
     None,
-    /// <summary>A tooltip opened at once because one in its group had just shown, or closed because another in its group opened.</summary>
+    /// <summary>
+    /// Specifies a tooltip opened at once because one in its group had just shown, or closed because another in its
+    /// group opened.
+    /// </summary>
     Delay,
-    /// <summary>It opened because its trigger took focus from the keyboard, or (a popover) closed as focus left it.</summary>
+    /// <summary>
+    /// Specifies a popup opened because its trigger took focus from the keyboard, or a popover closed as focus left it.
+    /// </summary>
     Focus,
-    /// <summary>It was dismissed: Escape, or a press on its trigger.</summary>
+    /// <summary>Specifies a popup dismissed by Escape or by a press on its trigger.</summary>
     Dismiss,
-    /// <summary>A popover opened or closed from the keyboard: Enter or Space on its trigger.</summary>
+    /// <summary>Specifies a popover opened or closed from the keyboard: Enter or Space on its trigger.</summary>
     Click,
     /// <summary>
-    /// A menu of a menubar opened or closed as another of the bar's took its place, or as focus moved between them:
-    /// the bar's menus swap without playing their transitions.
+    /// Specifies a menu of a menubar opened or closed as another of the bar's took its place, or as focus moved between
+    /// them.
     /// </summary>
+    /// <remarks>The bar's menus swap without playing their transitions.</remarks>
     Group,
 }
 
 /// <summary>
-/// Where a popup's positioner goes against its trigger (<see cref="Anchoring"/> does the placing): the side and alignment
-/// it asks for, the gaps, and what it does when the window has no room there. Make one with <c>new()</c>, so its defaults
-/// apply: <c>new PositionerOptions { Side = Side.Right, SideOffset = 8 }</c>.
+/// Represents where a popup's positioner goes against its trigger: the side and alignment it asks for, the gaps, and
+/// what it does when the window has no room there.
 /// </summary>
+/// <remarks>
+/// <see cref="Anchoring"/> does the placing. Make one with <c>new()</c>, so that its defaults apply:
+/// <c>new PositionerOptions { Side = Side.Right, SideOffset = 8 }</c>.
+/// </remarks>
 public record struct PositionerOptions()
 {
-    /// <summary>The side of the trigger to go on; null for the popup's own default (top for a tooltip, bottom otherwise).</summary>
+    /// <summary>Gets or initializes the side of the trigger to go on.</summary>
+    /// <value>The side, or <see langword="null"/> for the popup's own default: top for a tooltip, bottom
+    /// otherwise.</value>
     public Side? Side { get; init; }
-    /// <summary>Where along that side; null for the popup's own default (the start for a submenu, else centred).</summary>
+
+    /// <summary>Gets or initializes where along that side the popup goes.</summary>
+    /// <value>The alignment, or <see langword="null"/> for the popup's own default: the start for a submenu, else
+    /// centred.</value>
     public Alignment? Align { get; init; }
-    /// <summary>The gap between trigger and popup, in pixels.</summary>
+
+    /// <summary>Gets or initializes the gap between trigger and popup.</summary>
+    /// <value>The gap, in logical pixels.</value>
     public float SideOffset { get; init; }
-    /// <summary>The shift along the side, in pixels: toward the end for <see cref="Alignment.Start"/> and centre, toward the start for end.</summary>
+
+    /// <summary>Gets or initializes the shift along the side.</summary>
+    /// <value>The shift, in logical pixels: toward the end for <see cref="Alignment.Start"/> and centre, toward the
+    /// start for end.</value>
     public float AlignOffset { get; init; }
-    /// <summary>The gap worked out from the sizes and the side chosen; wins over <see cref="SideOffset"/>.</summary>
+
+    /// <summary>Gets or initializes a function that works out the gap from the sizes and the side chosen.</summary>
+    /// <value>The function, or <see langword="null"/> for none. It wins over <see cref="SideOffset"/>.</value>
     public OffsetFunction? SideOffsetBy { get; init; }
-    /// <summary>The shift worked out from the sizes and the side chosen; wins over <see cref="AlignOffset"/>.</summary>
+
+    /// <summary>Gets or initializes a function that works out the shift from the sizes and the side chosen.</summary>
+    /// <value>The function, or <see langword="null"/> for none. It wins over <see cref="AlignOffset"/>.</value>
     public OffsetFunction? AlignOffsetBy { get; init; }
-    /// <summary>How far from the window's edges the popup keeps.</summary>
+
+    /// <summary>Gets or initializes how far from the window's edges the popup keeps.</summary>
+    /// <value>The padding on each side; 5 logical pixels by default.</value>
     public Edges CollisionPadding { get; init; } = Edges.All(5);
+
     /// <summary>
-    /// What the popup does when its side or alignment doesn't fit: flip, shift or nothing. Null for the popup's own
-    /// default: flipping both for most, and for a menu flipping its side and sliding along it.
+    /// Gets or initializes what the popup does when its side or alignment doesn't fit: flip, shift or nothing.
     /// </summary>
+    /// <value>The avoidance, or <see langword="null"/> for the popup's own default: flipping both for most, and for a
+    /// menu flipping its side and sliding along it.</value>
     public CollisionAvoidance? CollisionAvoidance { get; init; }
-    /// <summary>Keep the popup in the window when it is shifted, even once its trigger has scrolled away.</summary>
-    public bool Sticky { get; init; }
-    /// <summary>How close the arrow may come to the popup's corners.</summary>
-    public float ArrowPadding { get; init; } = 5;
+
     /// <summary>
-    /// Follow the trigger as views scroll and layouts move it (the default). Off, the popup stays where it opened until
-    /// its own size or the window's changes.
+    /// Gets or initializes a value indicating whether the popup stays in the window when it is shifted, even once its
+    /// trigger has scrolled away.
     /// </summary>
+    /// <value><see langword="true"/> to keep it in the window; otherwise, <see langword="false"/>.</value>
+    public bool Sticky { get; init; }
+
+    /// <summary>Gets or initializes how close the arrow may come to the popup's corners.</summary>
+    /// <value>The padding, in logical pixels; 5 by default.</value>
+    public float ArrowPadding { get; init; } = 5;
+
+    /// <summary>
+    /// Gets or initializes a value indicating whether the popup follows the trigger as views scroll and layouts move
+    /// it.
+    /// </summary>
+    /// <value><see langword="true"/>, the default, to follow it; <see langword="false"/> to stay where it opened until
+    /// its own size or the window's changes.</value>
     public bool TrackAnchor { get; init; } = true;
-    /// <summary>Draw order among overlays: higher above lower, then in tree order.</summary>
+
+    /// <summary>Gets or initializes the popup's draw order among overlays.</summary>
+    /// <value>The layer: higher above lower, then in tree order; 1000 by default.</value>
     public int Layer { get; init; } = 1000;
 }
 
-/// <summary>How a dialog or popover holds its window while it is open.</summary>
+/// <summary>Specifies how a dialog or popover holds its window while it is open.</summary>
 public enum PopupModal : byte
 {
-    /// <summary>Not at all: the rest of the window works as usual, and focus moving out of a dialog closes it.</summary>
+    /// <summary>
+    /// Specifies no hold: the rest of the window works as usual, and focus moving out of a dialog closes it.
+    /// </summary>
     None,
     /// <summary>
-    /// Tab keeps to it and assistive technology finds only it, but the pointer still reaches the rest of the window: a
-    /// press there closes it.
+    /// Specifies that Tab keeps to the popup and assistive technology finds only it, but the pointer still reaches the
+    /// rest of the window: a press there closes it.
     /// </summary>
     TrapFocus,
     /// <summary>
-    /// Tab keeps to it, assistive technology finds only it, and the pointer reaches nothing else: the views behind
-    /// don't scroll, and a press outside it lands on its backdrop.
+    /// Specifies that Tab keeps to the popup, assistive technology finds only it, and the pointer reaches nothing else:
+    /// the views behind don't scroll, and a press outside it lands on its backdrop.
     /// </summary>
     Modal,
 }
 
 /// <summary>
-/// Which way a popup decides, as it opens or closes, whether to do so without its transition (<see cref="Popup.Instant"/>):
-/// given whether it is opening, why, and the instant it has now. <see cref="PopupInstants"/> has the usual rules.
+/// Represents the rule by which a popup decides, as it opens or closes, whether to do so without its transition
+/// (<see cref="Popup.Instant"/>).
 /// </summary>
+/// <param name="open"><see langword="true"/> if the popup is opening; <see langword="false"/> if it is closing.</param>
+/// <param name="details">Why it is opening or closing.</param>
+/// <param name="now">The instant it has now.</param>
+/// <returns>The instant it opens or closes with; <see cref="PopupInstant.None"/> to play its transitions.</returns>
+/// <remarks><see cref="PopupInstants"/> has the usual rules.</remarks>
 public delegate PopupInstant PopupInstantRule(bool open, in ChangeDetails details, PopupInstant now);
 
-/// <summary>The usual rules for when a popup opens or closes without its transition.</summary>
+/// <summary>Provides the usual rules for when a popup opens or closes without its transition.</summary>
 public static class PopupInstants
 {
-    /// <summary>Never: its transitions always play (a dialog).</summary>
+    /// <summary>Represents the rule of a popup whose transitions always play, such as a dialog.</summary>
     public static readonly PopupInstantRule Never = static (bool _, in ChangeDetails _, PopupInstant _) => PopupInstant.None;
 
-    /// <summary>
-    /// A hint (a tooltip, a preview card): opened by keyboard focus, or closed by a press or Escape, it skips its
-    /// transition; a hover plays it; anything else keeps the instant it has, unless that came from its group.
-    /// </summary>
+    /// <summary>Represents the rule of a hint, such as a tooltip or a preview card.</summary>
+    /// <remarks>
+    /// Opened by keyboard focus, or closed by a press or Escape, it skips its transition; a hover plays it; anything
+    /// else keeps the instant it has, unless that came from its group.
+    /// </remarks>
     public static readonly PopupInstantRule Hint = static (bool open, in ChangeDetails d, PopupInstant now) => d.Reason switch
     {
         ChangeReason.TriggerFocus when open => PopupInstant.Focus,
@@ -107,10 +155,10 @@ public static class PopupInstants
         _ => now == PopupInstant.Delay ? PopupInstant.None : now,
     };
 
-    /// <summary>
-    /// Something pressed open (a popover, the default): Enter or Space on its trigger, Escape and focus leaving skip the
-    /// transition; the pointer plays it.
-    /// </summary>
+    /// <summary>Represents the rule of something pressed open, such as a popover; the default.</summary>
+    /// <remarks>
+    /// Enter or Space on its trigger, Escape and focus leaving skip the transition; the pointer plays it.
+    /// </remarks>
     public static readonly PopupInstantRule Press = static (bool open, in ChangeDetails d, PopupInstant _) => d.Reason switch
     {
         ChangeReason.TriggerPress when d.Pointer == PointerKind.Keyboard => PopupInstant.Click,
@@ -119,7 +167,10 @@ public static class PopupInstants
         _ => PopupInstant.None,
     };
 
-    /// <summary>A menu: opened or chosen from the keyboard, or closed by Escape or from code, it skips its transition.</summary>
+    /// <summary>
+    /// Represents the rule of a menu: opened or chosen from the keyboard, or closed by Escape or from code, it skips
+    /// its transition.
+    /// </summary>
     public static readonly PopupInstantRule Menu = static (bool open, in ChangeDetails d, PopupInstant _) => d.Reason switch
     {
         ChangeReason.TriggerPress or ChangeReason.ItemPress when d.Pointer == PointerKind.Keyboard => PopupInstant.Click,
@@ -128,8 +179,8 @@ public static class PopupInstants
     };
 
     /// <summary>
-    /// A menu of a bar: as <see cref="Menu"/>, and swapping with the bar's other menus, as the pointer or the keyboard
-    /// moves along the bar, it skips its transition.
+    /// Represents the rule of a menu of a bar: as <see cref="Menu"/>, and swapping with the bar's other menus, as the
+    /// pointer or the keyboard moves along the bar, it skips its transition.
     /// </summary>
     public static readonly PopupInstantRule MenuInBar = static (bool open, in ChangeDetails d, PopupInstant now) =>
         d.Reason is ChangeReason.TriggerFocus or ChangeReason.FocusOut or ChangeReason.TriggerHover
@@ -137,44 +188,60 @@ public static class PopupInstants
             ? PopupInstant.Group : Menu(open, in d, now);
 }
 
-/// <summary>Which closings of a popup that took focus give focus back to its trigger.</summary>
+/// <summary>Specifies which closings of a popup that took focus give focus back to its trigger.</summary>
 public enum PopupFocusReturn : byte
 {
-    /// <summary>Any but one the pointer opened (it never took focus) or focus leaving (it went where it was going).</summary>
+    /// <summary>
+    /// Specifies any closing but of one the pointer opened, which never took focus, or by focus leaving, which went
+    /// where it was going.
+    /// </summary>
     UnlessOpenedByHover,
     /// <summary>
-    /// Any but a press elsewhere, a cancelled open or another popup taking its place, which leave focus where the
-    /// pointer put it, or focus leaving (a menu: one hover opened may still have taken focus by the keys).
+    /// Specifies any closing but by a press elsewhere, a cancelled open or another popup taking its place, which leave
+    /// focus where the pointer put it, or by focus leaving.
     /// </summary>
+    /// <remarks>A menu uses it: one hover opened may still have taken focus by the keys.</remarks>
     UnlessClosedByPointer,
 }
 
 /// <summary>
-/// One trigger of a <see cref="Popup"/>, made by <see cref="Popup.AddTrigger"/>: its node, and how it opens the popup.
+/// Represents one trigger of a <see cref="Popup"/>, made by <see cref="Popup.AddTrigger"/>: its node, and how it opens
+/// the popup.
 /// </summary>
 public sealed class PopupTrigger
 {
     internal PopupTrigger(Node node) => Node = node;
 
-    /// <summary>The trigger's node.</summary>
+    /// <summary>Gets the trigger's node.</summary>
+    /// <value>The node.</value>
     public Node Node { get; }
 
-    /// <summary>Whether it opens nothing now: read when it would open the popup.</summary>
+    /// <summary>Gets or sets whether the trigger opens nothing now.</summary>
+    /// <value>A function read when the trigger would open the popup, or <see langword="null"/> for a trigger that is
+    /// never disabled.</value>
     public Func<bool>? Disabled { get; set; }
 
-    /// <summary>How long the pointer rests on it before the popup opens; null for the group's, else the popup's.</summary>
+    /// <summary>Gets or sets how long the pointer rests on the trigger before the popup opens.</summary>
+    /// <value>The delay, or <see langword="null"/> for the group's, else the popup's.</value>
     public TimeSpan? Delay { get; set; }
 
-    /// <summary>How long after the pointer leaves it the popup closes; null for the group's, else the popup's.</summary>
+    /// <summary>Gets or sets how long after the pointer leaves the trigger the popup closes.</summary>
+    /// <value>The delay, or <see langword="null"/> for the group's, else the popup's.</value>
     public TimeSpan? CloseDelay { get; set; }
 
-    /// <summary>Whether the pointer resting on it opens the popup. Off by default.</summary>
+    /// <summary>Gets or sets a value indicating whether the pointer resting on the trigger opens the popup.</summary>
+    /// <value><see langword="true"/> if hover opens it; otherwise, <see langword="false"/>, the default.</value>
     public bool OpensOnHover { get; set; }
 
-    /// <summary>Whether a press on it closes the popup open on it, and keeps one about to open from opening (a tooltip's).</summary>
+    /// <summary>
+    /// Gets or sets a value indicating whether a press on the trigger closes the popup open on it, and keeps one about
+    /// to open from opening, as a tooltip's does.
+    /// </summary>
+    /// <value><see langword="true"/> if a press closes the popup; otherwise, <see langword="false"/>.</value>
     public bool ClosesOnPress { get; set; }
 
-    /// <summary>Whether it opens nothing now, read without subscribing.</summary>
+    /// <summary>Gets a value indicating whether the trigger opens nothing now, read without subscribing.</summary>
+    /// <value><see langword="true"/> if <see cref="Disabled"/> says so; otherwise, <see langword="false"/>.</value>
     public bool IsDisabled
     {
         get
@@ -193,23 +260,24 @@ public sealed class PopupTrigger
 }
 
 /// <summary>
-/// Something that opens over the window, beside the trigger that opened it or over the whole window: a tooltip, a
-/// popover, a menu, a dialog. It keeps whether it is open and on which trigger, asking <see cref="OnChange"/> first;
-/// opens and closes on hover and keyboard focus after a rest; keeps open while the pointer crosses the corridor from
-/// trigger to popup; closes on Escape, a press outside and focus leaving; moves focus in and gives it back; places its
-/// positioner beside the trigger and follows it as views scroll; and holds the window while modal. How it does each
-/// is set by its options; the families of <c>Iodine.Headless.CSUI</c> are made of it.
-/// <para>
-/// Give it its parts' nodes: <see cref="AddTrigger"/> for each trigger, then <see cref="Portal"/> where it is built,
-/// holding a <see cref="Positioner"/> (beside the trigger) and its <see cref="Surface"/>, and if wanted an
-/// <see cref="Arrow"/>, <see cref="Backdrop"/>, <see cref="Title"/>, <see cref="Description"/> and <see cref="Close"/>.
-/// It hears the window's input through the portal node, which lives as long as the popup is in the tree.
-/// </para>
+/// Represents something that opens over the window, beside the trigger that opened it or over the whole window: a
+/// tooltip, a popover, a menu, a dialog.
 /// </summary>
+/// <remarks>
+/// <para>It keeps whether it is open and on which trigger, asking <see cref="OnChange"/> first; opens and closes on
+/// hover and keyboard focus after a rest; keeps open while the pointer crosses the corridor from trigger to popup;
+/// closes on Escape, a press outside and focus leaving; moves focus in and gives it back; places its positioner beside
+/// the trigger and follows it as views scroll; and holds the window while modal. How it does each is set by its
+/// options; the families of <c>Iodine.Headless.CSUI</c> are made of it.</para>
+/// <para>Give it its parts' nodes: <see cref="AddTrigger"/> for each trigger, then <see cref="Portal"/> where it is
+/// built, holding a <see cref="Positioner"/> (beside the trigger) and its <see cref="Surface"/>, and if wanted an
+/// <see cref="Arrow"/>, <see cref="Backdrop"/>, <see cref="Title"/>, <see cref="Description"/> and <see cref="Close"/>.
+/// It hears the window's input through the portal node, which lives as long as the popup is in the tree.</para>
+/// </remarks>
 public sealed class Popup
 {
     static readonly TimeSpan PatientTime = TimeSpan.FromMilliseconds(500), Intent = TimeSpan.FromMilliseconds(40);
-    const float SlowSpeed = 0.1f, Buffer = 0.5f;   // px per ms; px
+    const float SlowSpeed = 0.1f, Buffer = 0.5f;
 
     readonly Signal<bool> _open;
     readonly Signal<PopupTrigger?> _active = Signal<PopupTrigger?>(null);
@@ -218,23 +286,21 @@ public sealed class Popup
     readonly Signal<AnchorPlacement> _placement = Signal(default(AnchorPlacement));
     readonly Signal<Bounds> _anchor = Signal(default(Bounds));
     readonly Signal<Node> _popupNode = Signal(default(Node));
-    readonly Signal<Bounds> _point = Signal(default(Bounds));   // a context menu's anchor: where it was asked for
+    readonly Signal<Bounds> _point = Signal(default(Bounds));
     readonly Presence _presence;
     readonly List<PopupTrigger> _triggers = new();
     readonly Ticker _openTimer, _closeTimer, _intentTimer, _stickTimer;
-    bool _focusWanted;   // a press opened it: focus moves in once the popup is laid out
+    bool _focusWanted;
     Node _positioner, _arrow, _title, _description, _host, _backdrop, _viewport;
-    Node _focusBefore;   // what held focus as it opened: a dialog opened from code gives focus back to it
+    Node _focusBefore;
 
-    // Popups over the window opened from others: the one this was built inside, and how deep the open ones under it go.
     static readonly Context<Popup?> ParentDialog = new(null);
     Popup? _parent, _nestedFrom;
     readonly Signal<int> _nested = Signal(0);
-    readonly Signal<int> _closeParts = Signal(0);   // close parts in the popup: a modal popover traps focus with one
-    readonly Signal<bool> _dragging = Signal(false); // a drawer being swiped: its parts follow the pointer, transitions off
-    bool _childDown;     // a dialog under this one heard the press first: it is that one's
+    readonly Signal<int> _closeParts = Signal(0);
+    readonly Signal<bool> _dragging = Signal(false);
+    bool _childDown;
 
-    // Input as last heard: what the pointer is over, where it was, and what is pending.
     PopupTrigger? _hovered, _seen, _pending, _focused, _focusBlock;
     ChangeReason _pendingReason;
     bool _overPopup, _popupSeen, _moveBlocked, _outsideDown, _stick = true;
@@ -242,12 +308,12 @@ public sealed class Popup
     PointerKind? _openMethod;
     Point _lastMove;
 
-    // The safe-polygon corridor from the trigger the pointer left to the popup.
     bool _polygon, _landed, _hasLast;
     Point _leave, _last;
     long _lastAt;
 
-    /// <summary>A popup whose state is <paramref name="open"/>: it reads and sets that signal.</summary>
+    /// <summary>Initializes a new instance of the <see cref="Popup"/> class.</summary>
+    /// <param name="open">The signal that holds whether the popup is open: the popup reads and sets it.</param>
     public Popup(Signal<bool> open)
     {
         _open = open;
@@ -258,160 +324,264 @@ public sealed class Popup
         _stickTimer = Ticker(() => _stick = false);
     }
 
-    // ------------------------------------------------------------------ settings
-
-    /// <summary>Whether it stays closed now: read as a signal, and it closes if this turns true while it is open.</summary>
+    /// <summary>Gets or sets whether the popup stays closed now.</summary>
+    /// <value>A function read as a signal, or <see langword="null"/> for a popup that is never disabled. The popup
+    /// closes if it turns <see langword="true"/> while it is open.</value>
     public Func<bool>? Disabled { get; set; }
 
-    /// <summary>Asked before it opens, moves to another trigger or closes, with why. Cancel to keep it as it is.</summary>
+    /// <summary>
+    /// Gets or sets the handler asked before the popup opens, moves to another trigger or closes, with why.
+    /// </summary>
+    /// <value>The handler, or <see langword="null"/>. It cancels the details to keep the popup as it is.</value>
     public ChangeHandler<bool>? OnChange { get; set; }
 
-    /// <summary>Called once it has finished opening or closing, its transitions done, with whether it opened.</summary>
+    /// <summary>
+    /// Gets or sets the handler called once the popup has finished opening or closing, its transitions done.
+    /// </summary>
+    /// <value>The handler, given whether the popup opened, or <see langword="null"/>.</value>
     public Action<bool>? Completed { get; set; }
 
-    /// <summary>Called just before <see cref="Completed"/>: for the code that builds a family of popups, keeping its own state.</summary>
+    /// <summary>Gets or sets the handler called just before <see cref="Completed"/>.</summary>
+    /// <value>The handler, given whether the popup opened, or <see langword="null"/>. It is for the code that builds a
+    /// family of popups and keeps its own state.</value>
     public Action<bool>? Settled { get; set; }
 
-    /// <summary>Popups that show one after another without waiting (tooltips): see <see cref="PopupGroup"/>.</summary>
+    /// <summary>
+    /// Gets or sets the group of popups that show one after another without waiting, such as tooltips.
+    /// </summary>
+    /// <value>The group, or <see langword="null"/> for none.</value>
     public PopupGroup? Group { get; set; }
 
-    // ---- placing
-
     /// <summary>
-    /// Whether it opens beside its trigger, placed by its <see cref="Positioner"/> (on by default), or over the whole
-    /// window, as a dialog does: its portal is then an overlay holding its backdrop, viewport and surface in that order;
-    /// one built inside another's surface is nested in it; a press closes it only on its backdrop or outside its surface;
-    /// and focus leaving a modal one doesn't close it.
+    /// Gets or sets a value indicating whether the popup opens beside its trigger, placed by its
+    /// <see cref="Positioner"/>, or over the whole window, as a dialog does.
     /// </summary>
+    /// <value><see langword="true"/>, the default, to open beside the trigger; <see langword="false"/> to open over the
+    /// window.</value>
+    /// <remarks>
+    /// Over the window, its portal is an overlay holding its backdrop, viewport and surface in that order; one built
+    /// inside another's surface is nested in it; a press closes it only on its backdrop or outside its surface; and
+    /// focus leaving a modal one doesn't close it.
+    /// </remarks>
     public bool Anchored { get; set; } = true;
 
-    /// <summary>Placed against a point (<see cref="AnchorAt"/>, a context menu's) rather than its trigger.</summary>
+    /// <summary>
+    /// Gets or sets a value indicating whether the popup is placed against a point (<see cref="AnchorAt"/>, a context
+    /// menu's) rather than its trigger.
+    /// </summary>
+    /// <value><see langword="true"/> to place it against a point; otherwise, <see langword="false"/>.</value>
     public bool AnchorsToPoint { get; set; }
 
     /// <summary>
-    /// Places the positioner itself, in place of anchoring it beside the trigger: return where its corner goes in the
-    /// window, or null to anchor it as usual. It runs in the positioner's placing binding, so what it reads places it
-    /// again in the same frame when it changes. A select lays its list over its trigger this way.
+    /// Gets or sets a function that places the positioner itself, in place of anchoring it beside the trigger.
     /// </summary>
+    /// <value>A function given the positioner that returns where its corner goes in the window, or
+    /// <see langword="null"/> to anchor it as usual; or <see langword="null"/> for none.</value>
+    /// <remarks>
+    /// It runs in the positioner's placing binding, so what it reads places the positioner again in the same frame when
+    /// it changes. A select lays its list over its trigger this way.
+    /// </remarks>
     public Func<Node, AnchorPlacement?>? Placing { get; set; }
 
-    /// <summary>The side of the trigger it goes on where the positioner's options don't say. Below by default.</summary>
+    /// <summary>
+    /// Gets or sets the side of the trigger the popup goes on where the positioner's options don't say.
+    /// </summary>
+    /// <value>The side; <see cref="Side.Bottom"/> by default.</value>
     public Side DefaultSide { get; set; } = Side.Bottom;
 
-    /// <summary>Where along that side it goes where the positioner's options don't say. Centred by default.</summary>
+    /// <summary>Gets or sets where along that side the popup goes where the positioner's options don't say.</summary>
+    /// <value>The alignment; centred by default.</value>
     public Alignment DefaultAlign { get; set; } = Alignment.Center;
 
-    /// <summary>What it does when the window has no room, where the positioner's options don't say.</summary>
+    /// <summary>
+    /// Gets or sets what the popup does when the window has no room, where the positioner's options don't say.
+    /// </summary>
+    /// <value>The avoidance.</value>
     public CollisionAvoidance DefaultCollisionAvoidance { get; set; }
 
-    /// <summary>Draw order among overlays, for one over the window (<see cref="Anchored"/> off).</summary>
+    /// <summary>
+    /// Gets or sets the draw order among overlays of a popup over the window (<see cref="Anchored"/> off).
+    /// </summary>
+    /// <value>The layer; 1000 by default.</value>
     public int Layer { get; set; } = 1000;
 
-    // ---- hover
-
-    /// <summary>How long the pointer rests on a trigger before it opens, for triggers that don't say. 600 ms.</summary>
+    /// <summary>
+    /// Gets or sets how long the pointer rests on a trigger before the popup opens, for triggers that don't say.
+    /// </summary>
+    /// <value>The delay; 600 milliseconds by default.</value>
     public TimeSpan HoverDelay { get; set; } = TimeSpan.FromMilliseconds(600);
 
-    /// <summary>How long after the pointer leaves trigger and popup it closes, for triggers that don't say. At once.</summary>
+    /// <summary>
+    /// Gets or sets how long after the pointer leaves trigger and popup the popup closes, for triggers that don't say.
+    /// </summary>
+    /// <value>The delay; zero, at once, by default.</value>
     public TimeSpan HoverCloseDelay { get; set; }
 
     /// <summary>
-    /// Whether the hover delay is a rest, started again as the pointer moves over the trigger (on by default), or a
-    /// wait from when it arrived (a preview card's, a submenu's).
+    /// Gets or sets a value indicating whether the hover delay is a rest, started again as the pointer moves over the
+    /// trigger, or a wait from when it arrived.
     /// </summary>
+    /// <value><see langword="true"/>, the default, for a rest; <see langword="false"/> for a wait, as a preview card's
+    /// and a submenu's are.</value>
     public bool HoverRest { get; set; } = true;
 
-    /// <summary>The pointer may cross from trigger to popup and stay on it. On by default.</summary>
+    /// <summary>
+    /// Gets or sets a value indicating whether the pointer may cross from trigger to popup and stay on it.
+    /// </summary>
+    /// <value><see langword="true"/>, the default, if the pointer may move onto the popup; otherwise,
+    /// <see langword="false"/>.</value>
     public bool Hoverable { get; set; } = true;
 
-    /// <summary>Opened by hover, it closes as the pointer leaves (on by default; a menubar's menus don't).</summary>
+    /// <summary>Gets or sets a value indicating whether a popup hover opened closes as the pointer leaves.</summary>
+    /// <value><see langword="true"/>, the default, to close it; <see langword="false"/> to keep it, as a menubar's
+    /// menus do.</value>
     public bool HoverCloses { get; set; } = true;
 
     /// <summary>
-    /// Once it shows, the pointer on another trigger moves it there at once, but one the pointer crosses on its way to
-    /// the popup waits for the corridor: given up with the pointer on a trigger, it moves there (a navigation menu).
+    /// Gets or sets a value indicating whether, once the popup shows, a trigger the pointer crosses on its way to the
+    /// popup waits for the corridor.
     /// </summary>
+    /// <value><see langword="true"/> to let crossed triggers wait; otherwise, <see langword="false"/>.</value>
+    /// <remarks>
+    /// The pointer on another trigger moves the popup there at once, but one crossed on the way waits: if the corridor
+    /// gives up with the pointer on a trigger, the popup moves there. A navigation menu does this.
+    /// </remarks>
     public bool CrossedTriggersWait { get; set; }
 
-    /// <summary>While it is still showing, closing or not, the pointer on a trigger opens it at once (a navigation menu).</summary>
+    /// <summary>
+    /// Gets or sets a value indicating whether, while the popup is still showing, closing or not, the pointer on a
+    /// trigger opens it at once, as a navigation menu does.
+    /// </summary>
+    /// <value><see langword="true"/> to open at once while shown; otherwise, <see langword="false"/>.</value>
     public bool OpensAtOnceWhileShown { get; set; }
 
-    /// <summary>A press on its trigger soon after the pointer opened it (500 ms) keeps it open, now pressed open.</summary>
+    /// <summary>
+    /// Gets or sets a value indicating whether a press on the trigger soon after the pointer opened the popup, within
+    /// 500 milliseconds, keeps it open, now pressed open.
+    /// </summary>
+    /// <value><see langword="true"/> to keep it open; otherwise, <see langword="false"/>.</value>
     public bool PatientClick { get; set; }
 
-    // ---- focus
-
-    /// <summary>A trigger taking focus from the keyboard opens it (a tooltip's, a preview card's).</summary>
+    /// <summary>
+    /// Gets or sets a value indicating whether a trigger taking focus from the keyboard opens the popup, as a tooltip's
+    /// and a preview card's do.
+    /// </summary>
+    /// <value><see langword="true"/> if keyboard focus opens it; otherwise, <see langword="false"/>.</value>
     public bool OpensOnFocus { get; set; }
 
-    /// <summary>With <see cref="OpensOnFocus"/>, it opens after the trigger's hover delay rather than at once (a preview card).</summary>
+    /// <summary>
+    /// Gets or sets a value indicating whether, with <see cref="OpensOnFocus"/>, the popup opens after the trigger's
+    /// hover delay rather than at once, as a preview card does.
+    /// </summary>
+    /// <value><see langword="true"/> to wait; otherwise, <see langword="false"/>.</value>
     public bool FocusOpenWaits { get; set; }
 
-    /// <summary>
-    /// Whether it takes focus: opened other than by hover it moves focus in (its first Tab stop, else its surface, or
-    /// <see cref="InitialFocusTo"/>), closing gives it back (<see cref="FocusReturn"/>), and focus leaving it closes it.
-    /// </summary>
+    /// <summary>Gets or sets a value indicating whether the popup takes focus.</summary>
+    /// <value><see langword="true"/> if it takes focus; otherwise, <see langword="false"/>.</value>
+    /// <remarks>
+    /// Opened other than by hover, it moves focus in (to its first Tab stop, else its surface, or
+    /// <see cref="InitialFocusTo"/>), closing gives focus back (<see cref="FocusReturn"/>), and focus leaving it closes
+    /// it.
+    /// </remarks>
     public bool TakesFocus { get; set; }
 
-    /// <summary>Where focus goes as it opens, given how it was opened (null: from code).</summary>
+    /// <summary>Gets or sets where focus goes as the popup opens.</summary>
+    /// <value>A function given how the popup was opened (<see langword="null"/> from code) that returns the node to
+    /// focus, or <see langword="null"/> for the first Tab stop.</value>
     public Func<PointerKind?, Node>? InitialFocusTo { get; set; }
 
-    /// <summary>Where focus goes as it closes, given how it was closed (null: from code); by default its trigger.</summary>
+    /// <summary>Gets or sets where focus goes as the popup closes.</summary>
+    /// <value>A function given how the popup was closed (<see langword="null"/> from code) that returns the node to
+    /// focus, or <see langword="null"/> for its trigger.</value>
     public Func<PointerKind?, Node>? FinalFocusTo { get; set; }
 
-    /// <summary>Which closings give focus back. By default all but one the pointer opened.</summary>
+    /// <summary>Gets or sets which closings give focus back.</summary>
+    /// <value>The closings; by default all but one the pointer opened.</value>
     public PopupFocusReturn FocusReturn { get; set; }
 
-    /// <summary>With no trigger to give focus back to, give it to what held it as it opened (a dialog, a menu).</summary>
+    /// <summary>
+    /// Gets or sets a value indicating whether, with no trigger to give focus back to, the popup gives it to what held
+    /// it as it opened, as a dialog and a menu do.
+    /// </summary>
+    /// <value><see langword="true"/> to give focus back to what held it; otherwise, <see langword="false"/>.</value>
     public bool FocusBackToPrevious { get; set; }
 
-    /// <summary>Focus moving out closes it however it opened, the pointer included (a navigation menu).</summary>
+    /// <summary>
+    /// Gets or sets a value indicating whether focus moving out closes the popup however it opened, the pointer
+    /// included, as a navigation menu's does.
+    /// </summary>
+    /// <value><see langword="true"/> to close it whenever focus leaves; otherwise, <see langword="false"/>.</value>
     public bool FocusOutAlwaysCloses { get; set; }
 
-    /// <summary>Focus moving to a node this says yes to isn't leaving (a navigation menu's whole root).</summary>
+    /// <summary>
+    /// Gets or sets which nodes focus may move to without leaving the popup, such as a navigation menu's whole root.
+    /// </summary>
+    /// <value>A test of a node, or <see langword="null"/> for the popup's own parts only.</value>
     public Func<Node, bool>? Inside { get; set; }
 
-    // ---- closing
-
     /// <summary>
-    /// Whether a mouse closes it by a click outside, down and up both (a popover's, as it holds work), or as the press
-    /// outside goes down (the default). Touch always closes it as the press goes down.
+    /// Gets or sets a value indicating whether a mouse closes the popup by a click outside, down and up both, rather
+    /// than as the press outside goes down.
     /// </summary>
+    /// <value><see langword="true"/> to close on a click, as a popover does since it holds work;
+    /// <see langword="false"/>, the default, to close as the press goes down.</value>
+    /// <remarks>Touch always closes it as the press goes down.</remarks>
     public bool ClosesOnClickOutside { get; set; }
 
-    /// <summary>A press outside, or on its backdrop, closes it. On by default.</summary>
+    /// <summary>
+    /// Gets or sets a value indicating whether a press outside, or on its backdrop, closes the popup.
+    /// </summary>
+    /// <value><see langword="true"/>, the default, if such a press closes it; otherwise,
+    /// <see langword="false"/>.</value>
     public bool PointerDismissal { get; set; } = true;
 
-    /// <summary>A press outside doesn't close it, for now (a context menu just opened by a long press).</summary>
+    /// <summary>
+    /// Gets or sets a value indicating whether a press outside doesn't close the popup, for now, as for a context menu
+    /// just opened by a long press.
+    /// </summary>
+    /// <value><see langword="true"/> to ignore presses outside; otherwise, <see langword="false"/>.</value>
     public bool IgnoreOutsidePress { get; set; }
 
-    /// <summary>Only Escape, a close part, its trigger or code close it (an alert dialog).</summary>
+    /// <summary>
+    /// Gets or sets a value indicating whether only Escape, a close part, its trigger or code close the popup, as for
+    /// an alert dialog.
+    /// </summary>
+    /// <value><see langword="true"/> to close only that way; otherwise, <see langword="false"/>.</value>
     public bool Alert { get; set; }
 
-    /// <summary>Which of its openings and closings skip their transition. <see cref="PopupInstants.Press"/> by default.</summary>
+    /// <summary>Gets or sets the rule for which of the popup's openings and closings skip their transition.</summary>
+    /// <value>The rule; <see cref="PopupInstants.Press"/> by default.</value>
     public PopupInstantRule Instants { get; set; } = PopupInstants.Press;
 
-    // ---- holding the window
-
-    /// <summary>How it holds the window while it is open.</summary>
+    /// <summary>Gets or sets how the popup holds the window while it is open.</summary>
+    /// <value>The modality; <see cref="PopupModal.None"/> by default.</value>
     public PopupModal Modality { get; set; }
 
-    /// <summary>What its modal layer holds while it is open, where that isn't fixed by <see cref="Modality"/>.</summary>
+    /// <summary>
+    /// Gets or sets what the popup's modal layer holds while it is open, where that isn't fixed by
+    /// <see cref="Modality"/>.
+    /// </summary>
+    /// <value>A function read as a signal, or <see langword="null"/> to follow <see cref="Modality"/>.</value>
     public Func<ModalMode>? ModalLayer { get; set; }
 
-    /// <summary>What stays in the pointer's reach while its layer holds the pointer (its trigger, to press it again).</summary>
+    /// <summary>
+    /// Gets or sets what stays in the pointer's reach while the popup's layer holds the pointer, such as its trigger,
+    /// to press it again.
+    /// </summary>
+    /// <value>A function that returns the node, or <see langword="null"/> for none.</value>
     public Func<Node>? Reach { get; set; }
 
     /// <summary>
-    /// Where the pointer heads from a hover-opened trigger when there is no positioner (a navigation menu's viewport in
-    /// place): the corridor runs to it, on the side it mostly lies, and keeps the triggers crossed on the way from taking over.
+    /// Gets or sets where the pointer heads from a trigger hover opened when there is no positioner, such as a
+    /// navigation menu's viewport in place.
     /// </summary>
+    /// <value>The node, or <see langword="default"/> for none.</value>
+    /// <remarks>
+    /// The corridor runs to it, on the side it mostly lies, and keeps the triggers crossed on the way from taking over.
+    /// </remarks>
     public Node CorridorTarget { get; set; }
 
-    // What the corridor runs to: the positioner, or the target standing in for it.
     Node CorridorTo => _positioner.IsAlive ? _positioner : CorridorTarget;
-
-    // ------------------------------------------------------------------ state
 
     bool IsDisabled
     {
@@ -429,7 +599,9 @@ public sealed class Popup
         }
     }
 
-    /// <summary>Whether it is open: asked for, and not disabled. Read as a signal.</summary>
+    /// <summary>Gets a value indicating whether the popup is open: asked for, and not disabled.</summary>
+    /// <value><see langword="true"/> if it is open; otherwise, <see langword="false"/>. Reading it inside a computation
+    /// subscribes the computation.</value>
     public bool Open => _open.Value && !(Disabled?.Invoke() ?? false);
 
     bool OpenNow
@@ -443,62 +615,100 @@ public sealed class Popup
         }
     }
 
-    /// <summary>Whether it is open, read without subscribing.</summary>
+    /// <summary>Gets a value indicating whether the popup is open, read without subscribing.</summary>
+    /// <value><see langword="true"/> if it is open; otherwise, <see langword="false"/>.</value>
     public bool IsOpenNow => OpenNow;
 
-    /// <summary>What opened it last: the kind of pointer, or the keyboard, of the request that opened it.</summary>
+    /// <summary>
+    /// Gets what opened the popup last: the kind of pointer, or the keyboard, of the request that opened it.
+    /// </summary>
+    /// <value>The kind of pointer, or <see langword="null"/> for code.</value>
     public PointerKind? OpenMethod => _openMethod;
 
     /// <summary>
-    /// Whether its surface is being dragged (a drawer swiped): its parts hold <see cref="NodeStates.Dragging"/> and
-    /// <see cref="NodeStates.Instant"/>, so they follow the pointer at once. Read as a signal.
+    /// Gets or sets a value indicating whether the popup's surface is being dragged, as a drawer is when swiped.
     /// </summary>
+    /// <value><see langword="true"/> while it is dragged; otherwise, <see langword="false"/>. Reading it inside a
+    /// computation subscribes the computation.</value>
+    /// <remarks>
+    /// While it is dragged, the popup's parts hold <see cref="NodeStates.Dragging"/> and
+    /// <see cref="NodeStates.Instant"/>, so they follow the pointer at once.
+    /// </remarks>
     public bool Dragging
     {
         get => _dragging.Value;
         set => _dragging.Value = value;
     }
 
-    /// <summary>Place it against <paramref name="box"/> in window coordinates (a context menu: the pointer, a 0×0 box).</summary>
+    /// <summary>Places the popup against <paramref name="box"/> rather than its trigger.</summary>
+    /// <param name="box">The box in window coordinates; for a context menu, the pointer as a 0×0 box.</param>
     public void AnchorAt(Bounds box) => _point.Value = box;
 
-    /// <summary>The pointer is on its way from the trigger it left to the popup, crossing the corridor between them.</summary>
+    /// <summary>
+    /// Gets a value indicating whether the pointer is on its way from the trigger it left to the popup, crossing the
+    /// corridor between them.
+    /// </summary>
+    /// <value><see langword="true"/> while the pointer crosses the corridor; otherwise,
+    /// <see langword="false"/>.</value>
     public bool InCorridor => _polygon;
 
-    /// <summary>The positioner part, while it is built.</summary>
+    /// <summary>Gets the positioner part, while it is built.</summary>
+    /// <value>The positioner's node, or <see langword="default"/> when it isn't built.</value>
     public Node PositionerNode => _positioner;
 
-    /// <summary>The portal node, which hears the window's input for it.</summary>
+    /// <summary>Gets the portal node, which hears the window's input for the popup.</summary>
+    /// <value>The portal's node.</value>
     public Node Host => _host;
 
-    /// <summary>What held focus as it opened.</summary>
+    /// <summary>Gets what held focus as the popup opened.</summary>
+    /// <value>The node, or <see langword="default"/> for none.</value>
     public Node FocusBefore => _focusBefore;
 
-    /// <summary>The surface part, while it is built.</summary>
+    /// <summary>Gets the surface part, while it is built.</summary>
+    /// <value>The surface's node, or <see langword="default"/> when it isn't built.</value>
     public Node SurfaceNode => _popupNode.Peek();
 
-    /// <summary>How many close parts are in it now. Read as a signal.</summary>
+    /// <summary>Gets how many close parts are in the popup now.</summary>
+    /// <value>The number of close parts. Reading it inside a computation subscribes the computation.</value>
     public int CloseParts => _closeParts.Value;
 
-    /// <summary>Where it is in opening or closing. Read as a signal.</summary>
+    /// <summary>Gets where the popup is in opening or closing.</summary>
+    /// <value>The status. Reading it inside a computation subscribes the computation.</value>
     public TransitionStatus Status => _presence.Status;
 
-    /// <summary>Whether its parts are in the tree: open, or closing until their transitions have run. Read as a signal.</summary>
+    /// <summary>
+    /// Gets a value indicating whether the popup's parts are in the tree: open, or closing until their transitions have
+    /// run.
+    /// </summary>
+    /// <value><see langword="true"/> while the parts are in the tree; otherwise, <see langword="false"/>. Reading it
+    /// inside a computation subscribes the computation.</value>
     public bool Mounted => _presence.Mounted;
 
-    /// <summary>What last opened or closed it. Read as a signal.</summary>
+    /// <summary>Gets what last opened or closed the popup.</summary>
+    /// <value>The reason. Reading it inside a computation subscribes the computation.</value>
     public ChangeReason Reason => _reason.Value;
 
-    /// <summary>Why it opened or closed without its transition, if it did (see <see cref="Instants"/>). Read as a signal.</summary>
+    /// <summary>
+    /// Gets why the popup opened or closed without its transition, if it did (see <see cref="Instants"/>).
+    /// </summary>
+    /// <value>The instant, or <see cref="PopupInstant.None"/>. Reading it inside a computation subscribes the
+    /// computation.</value>
     public PopupInstant Instant => _instant.Value;
 
-    /// <summary>Where its positioner was placed: the side and alignment it landed on, the space there, the arrow's offset. Read as a signal.</summary>
+    /// <summary>
+    /// Gets where the popup's positioner was placed: the side and alignment it landed on, the space there, the arrow's
+    /// offset.
+    /// </summary>
+    /// <value>The placement. Reading it inside a computation subscribes the computation.</value>
     public AnchorPlacement Placement => _placement.Value;
 
-    /// <summary>Its trigger's box in the window, as it was last placed against. Read as a signal.</summary>
+    /// <summary>Gets the trigger's box in the window, as the popup was last placed against it.</summary>
+    /// <value>The box. Reading it inside a computation subscribes the computation.</value>
     public Bounds AnchorBox => _anchor.Value;
 
-    /// <summary>The trigger it is open on, or was last: a lone trigger when it was opened with none. Read as a signal.</summary>
+    /// <summary>Gets the trigger the popup is open on, or was last.</summary>
+    /// <value>The trigger's node: a lone trigger when it was opened with none. Reading it inside a computation
+    /// subscribes the computation.</value>
     public Node ActiveTrigger => ActiveEntry()?.Node ?? default;
 
     PopupTrigger? ActiveEntry()
@@ -508,7 +718,6 @@ public sealed class Popup
         {
             return a;
         }
-        // Opened with no trigger (from code, or open when made): a lone trigger stands for it.
         return _open.Value && _triggers.Count == 1 ? _triggers[0] : null;
     }
 
@@ -523,10 +732,17 @@ public sealed class Popup
         }
     }
 
-    /// <summary>Whether it is open on <paramref name="t"/>. Read as a signal.</summary>
+    /// <summary>Returns whether the popup is open on <paramref name="t"/>.</summary>
+    /// <param name="t">The trigger.</param>
+    /// <returns><see langword="true"/> if the popup is open on the trigger; otherwise,
+    /// <see langword="false"/>.</returns>
+    /// <remarks>Reading it inside a computation subscribes the computation.</remarks>
     public bool OpenOn(PopupTrigger t) => Open && ActiveEntry() == t;
 
-    /// <summary>Whether it is open on <paramref name="t"/>, read without subscribing.</summary>
+    /// <summary>Returns whether the popup is open on <paramref name="t"/>, read without subscribing.</summary>
+    /// <param name="t">The trigger.</param>
+    /// <returns><see langword="true"/> if the popup is open on the trigger; otherwise,
+    /// <see langword="false"/>.</returns>
     public bool OpenOnNow(PopupTrigger t)
     {
         using (UntrackScope())
@@ -535,10 +751,12 @@ public sealed class Popup
         }
     }
 
-    /// <summary>The trigger it is open on, read without subscribing.</summary>
+    /// <summary>Gets the trigger the popup is open on, read without subscribing.</summary>
+    /// <value>The trigger's node.</value>
     public Node ActiveTriggerNow => ActiveNow?.Node ?? default;
 
-    /// <summary>What last opened or closed it, read without subscribing.</summary>
+    /// <summary>Gets what last opened or closed the popup, read without subscribing.</summary>
+    /// <value>The reason.</value>
     public ChangeReason ReasonNow
     {
         get
@@ -550,13 +768,18 @@ public sealed class Popup
         }
     }
 
-    /// <summary>Opened by hover, and a press now would keep it open (within 500 ms of opening).</summary>
+    /// <summary>
+    /// Gets a value indicating whether the popup was opened by hover and a press now would keep it open, within 500
+    /// milliseconds of opening.
+    /// </summary>
+    /// <value><see langword="true"/> if a press would keep it open; otherwise, <see langword="false"/>.</value>
     public bool Sticky => HoverOpened && _stick;
 
-    /// <summary>Opened by hover, read without subscribing.</summary>
+    /// <summary>Gets a value indicating whether the popup was opened by hover, read without subscribing.</summary>
+    /// <value><see langword="true"/> if hover opened it; otherwise, <see langword="false"/>.</value>
     public bool HoverOpenedNow => HoverOpened;
 
-    /// <summary>Drop a hover or focus opening that is pending: a press decides instead.</summary>
+    /// <summary>Drops a hover or focus opening that is pending, so that a press decides instead.</summary>
     public void StopTimers()
     {
         _openTimer.Stop();
@@ -565,13 +788,15 @@ public sealed class Popup
 
     NodeStates PartStates() => (Open ? NodeStates.Open : 0) | (_instant.Value != PopupInstant.None || _dragging.Value ? NodeStates.Instant : 0);
 
-    // ------------------------------------------------------------------ changes
-
-    /// <summary>
-    /// Ask to open (on <paramref name="details"/>' trigger) or close: <see cref="OnChange"/> hears it first and can cancel.
-    /// Opening when open on another trigger moves it there. <paramref name="again"/> asks even when nothing would change
-    /// (a patient click making a hover-opened popover a pressed one).
-    /// </summary>
+    /// <summary>Asks the popup to open, on the trigger <paramref name="details"/> names, or to close.</summary>
+    /// <param name="open"><see langword="true"/> to open; <see langword="false"/> to close.</param>
+    /// <param name="details">Why, from where and by what; <see cref="OnChange"/> hears them first and can cancel
+    /// them.</param>
+    /// <param name="again"><see langword="true"/> to ask even when nothing would change, as a patient click making a
+    /// popover hover opened a pressed one does.</param>
+    /// <returns><see langword="true"/> if the popup changed; <see langword="false"/> if nothing would change, it is
+    /// disabled, or the change was cancelled.</returns>
+    /// <remarks>Opening when open on another trigger moves it there.</remarks>
     public bool Request(bool open, ref ChangeDetails details, bool again = false)
     {
         bool was = OpenNow;
@@ -596,6 +821,14 @@ public sealed class Popup
         return true;
     }
 
+    /// <summary>
+    /// Asks the popup to open or close, as <see cref="Request(bool, ref ChangeDetails, bool)"/> does, with details
+    /// passed by value.
+    /// </summary>
+    /// <param name="open"><see langword="true"/> to open; <see langword="false"/> to close.</param>
+    /// <param name="details">Why, from where and by what.</param>
+    /// <param name="again"><see langword="true"/> to ask even when nothing would change.</param>
+    /// <returns><see langword="true"/> if the popup changed; otherwise, <see langword="false"/>.</returns>
     public bool Request(bool open, ChangeDetails details, bool again = false) => Request(open, ref details, again);
 
     void Apply(bool open, PopupTrigger? to, in ChangeDetails d, bool was)
@@ -638,7 +871,6 @@ public sealed class Popup
                 _stick = true;
                 _stickTimer.Start(PatientTime);
             }
-            // Focus moves in now if the popup is built and showing, else once it has been laid out (see Popup).
             if (TakesFocus && d.Reason != ChangeReason.TriggerHover && (!was || openedBy == ChangeReason.TriggerHover))
             {
                 _focusWanted = !InitialFocus();
@@ -664,7 +896,6 @@ public sealed class Popup
         return Instants(open, in d, now);
     }
 
-    // Another popup of its group opened: close at once, as part of that.
     internal void CloseForGroup()
     {
         var d = new ChangeDetails(ChangeReason.None);
@@ -676,7 +907,6 @@ public sealed class Popup
         _instant.Value = PopupInstant.Delay;
     }
 
-    // Disabled while open: close, as the app sees it (it already reads as closed).
     void FollowDisabled()
     {
         if (Disabled is not { } disabled || !disabled())
@@ -722,10 +952,11 @@ public sealed class Popup
         Completed?.Invoke(opened);
     }
 
-    /// <summary>Close from code, as the app's own action.</summary>
+    /// <summary>Closes the popup from code, as the app's own action.</summary>
     public void Hide() => Request(false, new ChangeDetails(ChangeReason.ImperativeAction));
 
-    /// <summary>Open from code on <paramref name="trigger"/> (one of its triggers, or default for none).</summary>
+    /// <summary>Opens the popup from code on <paramref name="trigger"/>.</summary>
+    /// <param name="trigger">One of its triggers, or <see langword="default"/> for none.</param>
     public void Show(Node trigger)
     {
         if (trigger != default && Find(trigger) is null)
@@ -735,8 +966,6 @@ public sealed class Popup
 
         Request(true, new ChangeDetails(ChangeReason.ImperativeAction, trigger: trigger));
     }
-
-    // ------------------------------------------------------------------ triggers
 
     PopupTrigger? Find(Node node)
     {
@@ -756,7 +985,6 @@ public sealed class Popup
         return null;
     }
 
-    // The registered trigger at or around node, if any (a press on a trigger's label is a press on it).
     PopupTrigger? TriggerAround(Node node)
     {
         if (!node.IsAlive)
@@ -775,10 +1003,13 @@ public sealed class Popup
         return null;
     }
 
-    /// <summary>
-    /// Make <paramref name="node"/> a trigger: it holds <see cref="NodeStates.Open"/> while the popup is open on it, and
-    /// opens it as the returned trigger's settings say (on hover, on keyboard focus); a press calls <see cref="Press"/>.
-    /// </summary>
+    /// <summary>Makes <paramref name="node"/> a trigger of the popup.</summary>
+    /// <param name="node">The trigger's node.</param>
+    /// <returns>The trigger, whose settings say how it opens the popup: on hover, on keyboard focus.</returns>
+    /// <remarks>
+    /// The node holds <see cref="NodeStates.Open"/> while the popup is open on it, and a press on it calls
+    /// <see cref="Press"/>.
+    /// </remarks>
     public PopupTrigger AddTrigger(Node node)
     {
         _triggers.RemoveAll(static t => !t.Node.IsAlive);
@@ -803,11 +1034,9 @@ public sealed class Popup
         Group is { InstantPhase: true } || OpensAtOnceWhileShown && _presence.Mounted ? TimeSpan.Zero
             : t.Delay ?? Group?.Delay ?? HoverDelay;
 
-    // The delay leaving a trigger closes after: its own, its group's, or the popup's.
     TimeSpan CloseDelay(PopupTrigger t) => _pointer == PointerKind.Touch ? TimeSpan.Zero
         : t.CloseDelay ?? Group?.CloseDelay ?? HoverCloseDelay;
 
-    // The delay leaving the popup closes after: the active trigger's own, without a group's.
     TimeSpan PopupCloseDelay() => _pointer == PointerKind.Touch ? TimeSpan.Zero : ActiveNow?.CloseDelay ?? HoverCloseDelay;
 
     static bool MouseLike(PointerKind k) => k is PointerKind.Mouse or PointerKind.Pen;
@@ -867,12 +1096,12 @@ public sealed class Popup
         }
     }
 
-    // ------------------------------------------------------------------ window input, heard through the portal
-
-    /// <summary>
-    /// What the pointer does anywhere in the window, as the portal hears it: give it from another node that hears for the
-    /// popup when it has no portal of its own (a navigation menu's viewport in place).
-    /// </summary>
+    /// <summary>Gives the popup what the pointer does anywhere in the window, as the portal hears it.</summary>
+    /// <param name="e">The pointer event.</param>
+    /// <remarks>
+    /// Another node that hears for the popup calls this when the popup has no portal of its own, such as a navigation
+    /// menu's viewport in place.
+    /// </remarks>
     public void Pointer(WindowPointerEvent e)
     {
         if (e.Phase != PointerPhase.Leave)
@@ -944,7 +1173,6 @@ public sealed class Popup
         {
             return;
         }
-        // On its way to the popup the pointer may cross the other triggers: they wait for the corridor to decide.
         if (CrossedTriggersWait && _polygon && OpenNow && ActiveNow != t)
         {
             return;
@@ -962,7 +1190,6 @@ public sealed class Popup
 
             return;
         }
-        // Back onto a trigger while it closes from the pointer leaving: open again at once.
         if (_presence.Status == TransitionStatus.Ending && HoverOpened)
         {
             Request(true, new ChangeDetails(ChangeReason.TriggerHover, e.Pointer, e.Modifiers, t.Node));
@@ -979,7 +1206,6 @@ public sealed class Popup
         }
     }
 
-    // A move over a closed trigger restarts the rest timer, unless it is a jitter of under 2 px².
     void TriggerMove(PopupTrigger t, in WindowPointerEvent e)
     {
         if (!HoverRest || _moveBlocked || !t.OpensOnHover || !MouseLike(e.Pointer) || OpenNow || t.IsDisabled)
@@ -1002,7 +1228,6 @@ public sealed class Popup
         }
     }
 
-    // Returns whether the corridor was started (and so already heard this move).
     bool TriggerLeave(PopupTrigger t, in WindowPointerEvent e)
     {
         if (_pending == t && _pendingReason == ChangeReason.TriggerHover)
@@ -1015,13 +1240,10 @@ public sealed class Popup
         {
             _focusBlock = null;
         }
-        // Only a popup the pointer opened closes as it leaves; a closed one only drops what was pending. One that doesn't
-        // close that way still has its corridor, where it runs to a target in place.
         if (!OpenNow || ActiveNow != t || !HoverOpened || !HoverCloses && !CorridorTarget.IsAlive)
         {
             return false;
         }
-        // Handed to another trigger; unless the corridor decides first, as the pointer may be crossing it on the way.
         if (!CrossedTriggersWait && _hovered is { } next && next != t && next.OpensOnHover && !next.IsDisabled)
         {
             return false;
@@ -1062,7 +1284,7 @@ public sealed class Popup
         if (TriggerAround(e.Target) is { } t)
         {
             TriggerPress(t);
-            return;   // a press on a trigger is never outside
+            return;
         }
         if (!Anchored)
         {
@@ -1081,7 +1303,7 @@ public sealed class Popup
 
         if (ClosesOnClickOutside && e.Pointer != PointerKind.Touch)
         {
-            _outsideDown = e.Button == MouseButton.Left;   // closes on the release: a click, not a press
+            _outsideDown = e.Button == MouseButton.Left;
             return;
         }
         Request(false, new ChangeDetails(ChangeReason.OutsidePress, e.Pointer, e.Modifiers));
@@ -1108,9 +1330,6 @@ public sealed class Popup
         Request(false, new ChangeDetails(ChangeReason.OutsidePress, e.Pointer, e.Modifiers));
     }
 
-    // A dialog hears a press after the dialogs opened from it (their handlers are newer): while one is open, the press is
-    // that one's, and only the dialog on top closes. A trap-focus dialog, and any on touch, closes as the press goes down;
-    // the others on the click, so a press that began while it was closed (the one that opened it) never closes it.
     void DialogDown(in WindowPointerEvent e)
     {
         bool under = _childDown;
@@ -1140,8 +1359,6 @@ public sealed class Popup
         }
     }
 
-    // Whether a press closes the dialog: one outside its popup, or for a modal dialog one on its own backdrop only: the
-    // sheet its layer lays over the window, its backdrop part, or a box that holds the popup (its viewport).
     bool DismissedBy(in WindowPointerEvent e)
     {
         if (!PointerDismissal || Alert)
@@ -1168,7 +1385,6 @@ public sealed class Popup
         return _backdrop.IsAlive && _backdrop.Contains(e.Target) || _host.Contains(e.Target) && popup.IsAlive && e.Target.Contains(popup);
     }
 
-    // A trigger that says so closes it when pressed (a tooltip's), and a press before it opens cancels the open.
     void TriggerPress(PopupTrigger t)
     {
         if (!t.ClosesOnPress)
@@ -1200,7 +1416,6 @@ public sealed class Popup
 
         var d = ChangeDetails.From(k, ChangeReason.EscapeKey);
         Request(false, ref d);
-        // Escape leaves focus on the trigger: that doesn't open it again.
         if (!d.IsCanceled && _focused is { } f)
         {
             _focusBlock = f;
@@ -1246,7 +1461,6 @@ public sealed class Popup
         {
             return;
         }
-        // Focus let go by a press on nothing that takes it: the press itself closes it, as a press outside.
         if (!to.IsAlive)
         {
             return;
@@ -1254,12 +1468,12 @@ public sealed class Popup
 
         if (_positioner.IsAlive && _positioner.Contains(to))
         {
-            return;   // into the popup
+            return;
         }
 
         if (next is not null && !next.IsDisabled)
         {
-            return;                           // handed to another trigger
+            return;
         }
 
         Request(false, new ChangeDetails(ChangeReason.TriggerFocus, PointerKind.Keyboard));
@@ -1283,7 +1497,7 @@ public sealed class Popup
         }
         if (!node.IsFocusVisible())
         {
-            return;   // a press focused it: only the keyboard's focus opens
+            return;
         }
 
         var delay = FocusOpenWaits ? OpenDelay(t) : TimeSpan.Zero;
@@ -1297,11 +1511,8 @@ public sealed class Popup
         }
     }
 
-    // A popover that took focus closes when focus moves to something outside it and its triggers, or when the keyboard
-    // moves it on to another of its triggers (Tab out of the popup). A press on another trigger moves it there instead.
     void FocusOut(Node to)
     {
-        // One opened by hover never took focus, unless it says it closes as focus leaves however it opened.
         if (!to.IsAlive || !OpenNow || HoverOpened && !FocusOutAlwaysCloses)
         {
             return;
@@ -1314,7 +1525,7 @@ public sealed class Popup
 
         if (!Anchored && (Modality != PopupModal.None || Alert))
         {
-            return;   // focus can't leave, or may
+            return;
         }
 
         if (Holder.IsAlive && Holder.Contains(to))
@@ -1330,10 +1541,8 @@ public sealed class Popup
         Request(false, new ChangeDetails(ChangeReason.FocusOut));
     }
 
-    // What holds the popup and its parts: the positioner, or the portal of one over the window.
     Node Holder => Anchored ? _positioner : _host;
 
-    // Returns false when the popup isn't in a window and showing yet, to try again once it has been laid out.
     bool InitialFocus()
     {
         var popup = _popupNode.Peek();
@@ -1371,8 +1580,6 @@ public sealed class Popup
         return true;
     }
 
-    // Closing a popup that took focus gives it back: to its trigger, or (a dialog opened from code) to what held it before,
-    // unless focus has gone somewhere else already.
     void ReturnFocus(ChangeReason openedBy, in ChangeDetails closed)
     {
         _focusWanted = false;
@@ -1383,8 +1590,6 @@ public sealed class Popup
 
         if (FocusReturn == PopupFocusReturn.UnlessClosedByPointer)
         {
-            // A press elsewhere, or a drag let go outside, leaves focus where the pointer put it; a submenu giving way
-            // to its sibling leaves it on the sibling. A menu the pointer opened gives focus back only if it took it.
             if (closed.Reason is ChangeReason.OutsidePress or ChangeReason.CancelOpen or ChangeReason.SiblingOpen)
             {
                 return;
@@ -1423,8 +1628,6 @@ public sealed class Popup
         to.Focus();
     }
 
-    // ------------------------------------------------------------------ the safe polygon (floating-ui's safePolygon)
-
     void PolygonMove(in WindowPointerEvent e, bool leave)
     {
         _intentTimer.Stop();
@@ -1439,7 +1642,7 @@ public sealed class Popup
         if (to.Contains(e.Target))
         {
             _landed = true;
-            return;   // on the popup (or went straight there from the trigger)
+            return;
         }
         if (e.Phase == PointerPhase.Leave)
         {
@@ -1455,14 +1658,12 @@ public sealed class Popup
         var narrow = wider ? refRect : rect;
         var shorter = taller ? refRect : rect;
         float left = narrow.X, right = narrow.Right, top = shorter.Y, bottom = shorter.Bottom;
-        // Leaving by the trigger's side away from the popup closes.
         if ((side == Side.Top && y >= refRect.Bottom - 1) || (side == Side.Bottom && y <= refRect.Y + 1)
             || (side == Side.Left && x >= refRect.Right - 1) || (side == Side.Right && x <= refRect.X + 1))
         {
             PolygonClose();
             return;
         }
-        // The rectangular trough between the two keeps it open.
         Quad trough = side switch
         {
             Side.Top => new(new(left, refRect.Y + 1), new(left, rect.Bottom - 1), new(right, rect.Bottom - 1), new(right, refRect.Y + 1)),
@@ -1495,7 +1696,6 @@ public sealed class Popup
         }
     }
 
-    // The quadrilateral from the leave point to the popup's far edge.
     static Quad Corridor(Side side, float x, float y, bool fromRight, bool fromBottom, bool wider, bool taller, Bounds rect)
     {
         switch (side)
@@ -1553,7 +1753,6 @@ public sealed class Popup
         }
 
         _polygon = false;
-        // The pointer stopped on another trigger on the way: it moves there, as if just entered.
         if (CrossedTriggersWait && OpenNow && _hovered is { } next && next != ActiveNow && next.OpensOnHover
             && !next.IsDisabled && next.Node.IsAlive)
         {
@@ -1566,7 +1765,6 @@ public sealed class Popup
         }
     }
 
-    // The side a target in place lies on from the trigger: the larger of the distances between their centres.
     static Side SideToward(Bounds from, Bounds to)
     {
         float dx = to.X + to.Width / 2 - (from.X + from.Width / 2), dy = to.Y + to.Height / 2 - (from.Y + from.Height / 2);
@@ -1580,7 +1778,6 @@ public sealed class Popup
 
     readonly record struct Quad(Point A, Point B, Point C, Point D)
     {
-        // Even-odd crossing test over the edges, as floating-ui's isPointInPolygon.
         public bool Contains(Point p)
         {
             bool inside = false;
@@ -1600,12 +1797,12 @@ public sealed class Popup
         }
     }
 
-    // ------------------------------------------------------------------ parts
-
     /// <summary>
-    /// A press on trigger <paramref name="t"/>: open the popup on it, move it there from another trigger, close it, or
-    /// keep one the pointer just opened open (<see cref="PatientClick"/>).
+    /// Handles a press on trigger <paramref name="t"/>: opens the popup on it, moves it there from another trigger,
+    /// closes it, or keeps one the pointer just opened open (<see cref="PatientClick"/>).
     /// </summary>
+    /// <param name="t">The trigger pressed.</param>
+    /// <param name="click">The press.</param>
     public void Press(PopupTrigger t, in ClickEvent click)
     {
         if (t.IsDisabled)
@@ -1623,7 +1820,7 @@ public sealed class Popup
         }
         else if (HoverOpened && _stick)
         {
-            Request(true, ref d, again: true);   // a patient click: keep it, now pressed open
+            Request(true, ref d, again: true);
         }
         else
         {
@@ -1631,7 +1828,8 @@ public sealed class Popup
         }
     }
 
-    /// <summary>A close part was pressed: close, naming the trigger it was open on.</summary>
+    /// <summary>Handles a press on a close part: closes the popup, naming the trigger it was open on.</summary>
+    /// <param name="click">The press.</param>
     public void ClosePress(in ClickEvent click)
     {
         var d = new ChangeDetails(ChangeReason.ClosePress, click.Pointer, click.Modifiers, ActiveNow?.Node ?? default);
@@ -1641,15 +1839,18 @@ public sealed class Popup
         }
         else
         {
-            OnChange?.Invoke(false, ref d);   // closed already: heard, and nothing changes
+            OnChange?.Invoke(false, ref d);
         }
     }
 
-    /// <summary>
-    /// The node that holds the popup's parts, built by <paramref name="build"/> while it shows or closes (or once and
-    /// kept, with <paramref name="keepMounted"/>). It takes no space where it is: put it just after the trigger, so Tab
-    /// goes from the trigger into the popup and a screen reader finds it there. It hears the window's input for the popup.
-    /// </summary>
+    /// <summary>Makes the node that holds the popup's parts.</summary>
+    /// <param name="build">Builds the parts, while the popup shows or closes.</param>
+    /// <param name="keepMounted"><see langword="true"/> to build them once and keep them, hidden while closed.</param>
+    /// <returns>The portal's node.</returns>
+    /// <remarks>
+    /// It takes no space where it is: put it just after the trigger, so that Tab goes from the trigger into the popup
+    /// and a screen reader finds it there. It hears the window's input for the popup.
+    /// </remarks>
     public Node Portal(Func<Node> build, bool keepMounted = false)
     {
         var host = Div().Fixed();
@@ -1657,19 +1858,16 @@ public sealed class Popup
         host.OnWindowPointer(Pointer).OnWindowKeyDown(Key).OnWindowFocus(Focus);
         if (Disabled is not null)
         {
-            Effect(FollowDisabled);   // made here, once the init properties are set
+            Effect(FollowDisabled);
         }
 
         if (!Anchored)
         {
-            // Built inside another such popup's surface: that one is its parent, and counts it while it is open.
             _parent = ParentDialog.Value;
             if (_parent is { } parent)
             {
                 Effect(() => parent.NestedOpened(this, Open ? 1 + _nested.Value : 0));
             }
-            // One overlay holds backdrop, viewport and popup, drawn in that order above the window; the pointer passes
-            // through all of it as it closes.
             host.Overlay(Layer, snapToWindow: false);
             host.Hidden(() => !_presence.Mounted);
             host.PointerPassThrough(() => !Open);
@@ -1696,13 +1894,14 @@ public sealed class Popup
     readonly Signal<bool> _kept = Signal(false);
 
     /// <summary>
-    /// Build the popup's content now, if it isn't built, and keep it from then on, hidden while closed, as
-    /// <c>keepMounted</c> does: a select does this as its trigger takes focus, so typing on the closed trigger finds the
-    /// options' labels.
+    /// Builds the popup's content now, if it isn't built, and keeps it from then on, hidden while closed, as
+    /// <c>keepMounted</c> does.
     /// </summary>
+    /// <remarks>
+    /// A select does this as its trigger takes focus, so that typing on the closed trigger finds the options' labels.
+    /// </remarks>
     public void KeepMounted() => _kept.Value = true;
 
-    // What its modal layer holds now: nothing while closed.
     ModalMode LayerMode()
     {
         if (!Open)
@@ -1723,7 +1922,6 @@ public sealed class Popup
         };
     }
 
-    // A popup over the window opened from this one opened (to depth, counting those open under it) or closed (0).
     void NestedOpened(Popup child, int depth)
     {
         if (depth > 0)
@@ -1738,19 +1936,25 @@ public sealed class Popup
         }
     }
 
-    /// <summary>Whether it was built inside another dialog's popup.</summary>
+    /// <summary>Gets a value indicating whether the popup was built inside another dialog's popup.</summary>
+    /// <value><see langword="true"/> if it is nested; otherwise, <see langword="false"/>.</value>
     public bool Nested => _parent is not null;
 
-    /// <summary>How many dialogs are open under it, one opened from the next. Read as a signal.</summary>
+    /// <summary>Gets how many dialogs are open under the popup, one opened from the next.</summary>
+    /// <value>The number of dialogs open. Reading it inside a computation subscribes the computation.</value>
     public int NestedOpen => _nested.Value;
 
     NodeStates NestStates() => (_parent is not null ? NodeStates.Nested : 0) | (_nested.Value > 0 ? NodeStates.NestedOpen : 0);
 
-    /// <summary>
-    /// The box placed beside the trigger, holding the surface: fixed against the window, drawn above everything, and
-    /// placed by <see cref="Anchoring"/> as <paramref name="options"/> say, again in the same frame whenever the trigger
-    /// moves or its own size changes.
-    /// </summary>
+    /// <summary>Makes <paramref name="node"/> the box placed beside the trigger, holding the surface.</summary>
+    /// <param name="node">The positioner's node.</param>
+    /// <param name="options">Where it goes against the trigger, or <see langword="null"/> for the popup's
+    /// defaults.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// It is fixed against the window, drawn above everything, and placed by <see cref="Anchoring"/> as
+    /// <paramref name="options"/> say, again in the same frame whenever the trigger moves or its own size changes.
+    /// </remarks>
     public Node Positioner(Node node, PositionerOptions? options = null)
     {
         var o = options ?? new PositionerOptions();
@@ -1794,12 +1998,11 @@ public sealed class Popup
             var trigger = ActiveEntry()?.Node ?? default;
             if (!trigger.IsAlive)
             {
-                return (_placement.Peek(), _anchor.Peek());   // its trigger is gone: stay where it was
+                return (_placement.Peek(), _anchor.Peek());
             }
 
             anchor = trigger.WindowBounds();
         }
-        // Not tracking: the trigger's box as it was when this opened.
         if (!o.TrackAnchor && _anchor.Peek() is { Width: > 0 } kept)
         {
             anchor = anchor with { Box = kept };
@@ -1825,12 +2028,15 @@ public sealed class Popup
         return (Anchoring.Place(in q), anchor.Box);
     }
 
-    /// <summary>
-    /// The popup's own box, what it shows, said to assistive technology as <paramref name="role"/> (none for
-    /// <see cref="Role.Unknown"/>) and named by its <see cref="Title"/>. It takes focus without being a Tab stop, holds
-    /// <see cref="NodeStates.Starting"/> and <see cref="NodeStates.Ending"/> as it opens and closes, and leaves the tree
-    /// once its transitions have run.
-    /// </summary>
+    /// <summary>Makes <paramref name="node"/> the popup's own box, what it shows.</summary>
+    /// <param name="node">The surface's node.</param>
+    /// <param name="role">The role said to assistive technology, or <see cref="Role.Unknown"/> for none.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// It is named by its <see cref="Title"/>, takes focus without being a Tab stop, holds
+    /// <see cref="NodeStates.Starting"/> and <see cref="NodeStates.Ending"/> as it opens and closes, and leaves the
+    /// tree once its transitions have run.
+    /// </remarks>
     public Node Surface(Node node, Role role)
     {
         _popupNode.Value = node;
@@ -1860,7 +2066,7 @@ public sealed class Popup
             {
                 if (Open)
                 {
-                    _focusWanted = true;   // built open: focus moves in once it is laid out
+                    _focusWanted = true;
                 }
             }
         }
@@ -1879,7 +2085,12 @@ public sealed class Popup
         return _presence.Part(node);
     }
 
-    /// <summary>A part placed along the side the popup landed on, across from the trigger's middle as far as it can be.</summary>
+    /// <summary>
+    /// Makes <paramref name="node"/> a part placed along the side the popup landed on, across from the trigger's middle
+    /// as far as it can be.
+    /// </summary>
+    /// <param name="node">The arrow's node.</param>
+    /// <returns>The node.</returns>
     public Node Arrow(Node node)
     {
         _arrow = node;
@@ -1896,10 +2107,14 @@ public sealed class Popup
     }
 
     /// <summary>
-    /// A box over the window under the popup (shown while it is), the pointer passing through it when
-    /// <paramref name="passThrough"/> says so. A nested popup's over the window is left out unless <paramref name="always"/>:
-    /// the one under it already covers the window.
+    /// Makes <paramref name="node"/> a box over the window under the popup, shown while the popup is.
     /// </summary>
+    /// <param name="node">The backdrop's node.</param>
+    /// <param name="passThrough">Computes whether the pointer passes through it, or <see langword="null"/> for
+    /// never.</param>
+    /// <param name="always"><see langword="true"/> to draw a nested popup's backdrop over the window too; by default it
+    /// is left out, as the one under it already covers the window.</param>
+    /// <returns>The node.</returns>
     public Node Backdrop(Node node, Func<bool>? passThrough = null, bool always = false)
     {
         _backdrop = node;
@@ -1922,7 +2137,12 @@ public sealed class Popup
         return node;
     }
 
-    /// <summary>A box over the whole window that holds the surface of a popup over the window: to place it, and to scroll it when it is taller than the window.</summary>
+    /// <summary>
+    /// Makes <paramref name="node"/> a box over the whole window that holds the surface of a popup over the window, to
+    /// place it, and to scroll it when it is taller than the window.
+    /// </summary>
+    /// <param name="node">The viewport's node.</param>
+    /// <returns>The node.</returns>
     public Node Viewport(Node node)
     {
         _viewport = node;
@@ -1942,7 +2162,10 @@ public sealed class Popup
             _ => NodeStates.None,
         };
 
-    /// <summary>A part that closes the popup when pressed: counted while it is in the popup (<see cref="CloseParts"/>).</summary>
+    /// <summary>Makes <paramref name="node"/> a part that closes the popup when pressed.</summary>
+    /// <param name="node">The close part's node.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>It is counted in <see cref="CloseParts"/> while it is in the popup.</remarks>
     public Node Close(Node node)
     {
         node.OnClick(e => ClosePress(in e));
@@ -1955,7 +2178,9 @@ public sealed class Popup
         return node;
     }
 
-    /// <summary>The part whose text names the surface for assistive technology.</summary>
+    /// <summary>Makes <paramref name="node"/> the part whose text names the surface for assistive technology.</summary>
+    /// <param name="node">The title's node.</param>
+    /// <returns>The node.</returns>
     public Node Title(Node node)
     {
         _title = node;
@@ -1967,7 +2192,11 @@ public sealed class Popup
         return node;
     }
 
-    /// <summary>The part whose text describes the surface for assistive technology.</summary>
+    /// <summary>
+    /// Makes <paramref name="node"/> the part whose text describes the surface for assistive technology.
+    /// </summary>
+    /// <param name="node">The description's node.</param>
+    /// <returns>The node.</returns>
     public Node Description(Node node)
     {
         _description = node;
@@ -1980,27 +2209,38 @@ public sealed class Popup
     }
 }
 
-/// <summary>
-/// Popups that show one after another without waiting, as tooltips do: once one of the group has shown, moving to
-/// another's trigger shows it at once, without its transition (<see cref="PopupInstant.Delay"/>), and closes the one
-/// that was open, while one is open and for <see cref="Timeout"/> after the last closes.
-/// </summary>
+/// <summary>Represents popups that show one after another without waiting, as tooltips do.</summary>
+/// <remarks>
+/// Once one of the group has shown, moving to another's trigger shows it at once, without its transition
+/// (<see cref="PopupInstant.Delay"/>), and closes the one that was open, while one is open and for
+/// <see cref="Timeout"/> after the last closes.
+/// </remarks>
 public class PopupGroup
 {
     readonly Ticker _timer;
     Popup? _open;
     bool _warm;
 
-    /// <summary>A group with nothing open yet. Make it where its popups are made: its timer belongs to the owner there.</summary>
+    /// <summary>Initializes a new instance of the <see cref="PopupGroup"/> class.</summary>
+    /// <remarks>
+    /// The group starts with nothing open. Make it where its popups are made: its timer belongs to the owner there.
+    /// </remarks>
     public PopupGroup() => _timer = Ticker(() => _warm = false);
 
-    /// <summary>How long the pointer rests on a trigger before its popup shows, for triggers that don't say; null for the popup's.</summary>
+    /// <summary>
+    /// Gets or initializes how long the pointer rests on a trigger before its popup shows, for triggers that don't say.
+    /// </summary>
+    /// <value>The delay, or <see langword="null"/> for the popup's.</value>
     public TimeSpan? Delay { get; init; }
 
-    /// <summary>How long after the pointer leaves a trigger its popup closes, for triggers that don't say; null for the popup's.</summary>
+    /// <summary>
+    /// Gets or initializes how long after the pointer leaves a trigger its popup closes, for triggers that don't say.
+    /// </summary>
+    /// <value>The delay, or <see langword="null"/> for the popup's.</value>
     public TimeSpan? CloseDelay { get; init; }
 
-    /// <summary>How long after the group's last popup closes another still shows at once. 400 ms.</summary>
+    /// <summary>Gets or initializes how long after the group's last popup closes another still shows at once.</summary>
+    /// <value>The time; 400 milliseconds by default.</value>
     public TimeSpan Timeout { get; init; } = TimeSpan.FromMilliseconds(400);
 
     /// <summary>Whether a popup of the group shows at once now.</summary>

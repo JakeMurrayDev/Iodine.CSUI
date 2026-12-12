@@ -13,7 +13,6 @@ internal sealed partial class UiStore
 {
     RichText?[] _richTexts = new RichText?[4];
 
-    // What a rich text area last copied: the text, and its formats as values (another area numbers formats its own way).
     string? _copiedText;
     FormatRun[] _copiedRuns = [];
     int _copiedRunCount;
@@ -33,7 +32,7 @@ internal sealed partial class UiStore
         _richTexts[slot] = rich;
         ref var run = ref Runs[Tree.Payload(ed.Line)];
         run.Rich = slot + 1;
-        run.GlyphCount = -1;   // shape it as rich text
+        run.GlyphCount = -1;
         return area;
     }
 
@@ -71,7 +70,7 @@ internal sealed partial class UiStore
 
         rich.Typing = -1;
         rich.BoxesStale = true;
-        Tree.MarkDirty(ed.Line);   // an empty line was as tall as that format
+        Tree.MarkDirty(ed.Line);
     }
 
     /// <summary>
@@ -180,7 +179,7 @@ internal sealed partial class UiStore
         if (lo == hi)
         {
             rich.Typing = rich.Number(change.Apply(rich.FormatOf(rich.InsertFormat(LineChars(ed.Line), lo, lo))));
-            NoteFormats(ed.Line, lo, lo, change.Reshapes);   // an empty line takes its height
+            NoteFormats(ed.Line, lo, lo, change.Reshapes);
             InvalidatePaint(box);
             return;
         }

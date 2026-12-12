@@ -5,16 +5,23 @@ using Iodine.CSUI.Typography;
 
 namespace Iodine.CSUI;
 
-/// <summary>
-/// Colours of a text field or text area. A field made without them takes <see cref="FromTheme"/> of the theme
-/// where it is built, and follows it; one given them keeps them.
-/// </summary>
+/// <summary>Represents the colours of a text field or text area.</summary>
+/// <param name="Background">The field's background.</param>
+/// <param name="Border">The field's border while it doesn't have focus.</param>
+/// <param name="FocusBorder">The field's border while it has focus.</param>
+/// <param name="Selection">The colour behind selected text.</param>
+/// <param name="Caret">The caret's colour.</param>
+/// <param name="Placeholder">The placeholder's text colour.</param>
+/// <remarks>
+/// A field made without them takes <see cref="FromTheme"/> of the theme where it is built, and follows it; one given
+/// them keeps them.
+/// </remarks>
 public readonly record struct TextFieldColors(Rgba Background, Rgba Border, Rgba FocusBorder, Rgba Selection, Rgba Caret, Rgba Placeholder)
 {
-    /// <summary>
-    /// A field's colours in <paramref name="theme"/>: a raised surface with a strong border, the focus colour when
-    /// focused, the theme's selection, a caret in the text colour and a muted placeholder.
-    /// </summary>
+    /// <summary>Returns a field's colours in <paramref name="theme"/>.</summary>
+    /// <param name="theme">The theme to take the colours from.</param>
+    /// <returns>A raised surface with a strong border, the focus colour when focused, the theme's selection, a caret in
+    /// the text colour and a muted placeholder.</returns>
     public static TextFieldColors FromTheme(Theme theme) => new(
         Background: theme.SurfaceRaised, Border: theme.BorderStrong, FocusBorder: theme.Focus,
         Selection: theme.Selection, Caret: theme.Text, Placeholder: theme.TextMuted);
@@ -29,30 +36,28 @@ public readonly record struct TextFieldColors(Rgba Background, Rgba Border, Rgba
 /// </summary>
 internal struct EditorState
 {
-    public int Line;                // the text node holding the characters
-    public int Placeholder;         // a text node shown while the line is empty, or 0
-    public int Caret, Anchor;       // UTF-16 offsets; the selection runs between them
-    public float ScrollX, ScrollY;  // the line is drawn this far left and up
-    public float GoalX;             // the x kept while moving up and down through lines; NaN when none
-    public bool Dragging;           // a press that began in the editor is held: moving extends the selection
-    public bool Multiline;          // a text area
-    public bool PassesUpDown;       // a one-line field that leaves Up and Down (unmodified) to its key handlers: a stepper
-    public FieldKeyFilter? Passes;  // keys it leaves to its key handlers and the nodes around it, asked first (PassKeys)
-    public FieldEditFilter? Filter; // asked before each edit, which it can refuse (FilterEdits)
-    public bool Upstream;           // at a soft line break, the caret shows at the end of the line above
-    public bool FollowCaret;        // the next paint scrolls a text area to the caret
-    public int ComposeStart;        // the input method's text in progress is [ComposeStart, +ComposeLength); -1 when none
+    public int Line;
+    public int Placeholder;
+    public int Caret, Anchor;
+    public float ScrollX, ScrollY;
+    public float GoalX;
+    public bool Dragging;
+    public bool Multiline;
+    public bool PassesUpDown;
+    public FieldKeyFilter? Passes;
+    public FieldEditFilter? Filter;
+    public bool Upstream;
+    public bool FollowCaret;
+    public int ComposeStart;
     public int ComposeLength;
-    public int ComposeMarkStart, ComposeMarkLength;   // the part of it the input method marks (the clause it converts)
-    // The selection a field's filter kept when composing began over it: taken out of the line while the text in progress
-    // shows in its place, and put back, selected, when the composition ends, so its result replaces it as one edit.
+    public int ComposeMarkStart, ComposeMarkLength;
     public char[]? Held;
     public int HeldStart, HeldLength;
     public TextFieldColors Colors;
-    public Signal<string>? Value;   // two-way binding: set on every edit (one string each)
-    public Action<ReadOnlySpan<char>>? Changed;   // told of every edit, with the characters in place (no string)
-    public UndoHistory? History;    // made at the first edit
-    public RichText? Rich;          // a rich text area's formats; null for plain text
+    public Signal<string>? Value;
+    public Action<ReadOnlySpan<char>>? Changed;
+    public UndoHistory? History;
+    public RichText? Rich;
 
     public readonly int SelectionStart => Math.Min(Caret, Anchor);
     public readonly int SelectionEnd => Math.Max(Caret, Anchor);
@@ -61,38 +66,55 @@ internal struct EditorState
 }
 
 /// <summary>
-/// Whether a text field leaves <paramref name="key"/> to its key handlers and the nodes around it, given its selection
-/// (<paramref name="anchor"/> to <paramref name="caret"/>, UTF-16 offsets) and its text's <paramref name="length"/>.
+/// Represents a test of whether a text field leaves a key to its key handlers and the nodes around it.
 /// </summary>
+/// <param name="key">The key pressed.</param>
+/// <param name="anchor">The end of the selection that stays put, as a UTF-16 offset.</param>
+/// <param name="caret">The caret, the end of the selection that moves, as a UTF-16 offset.</param>
+/// <param name="length">The length of the field's text, in UTF-16 code units.</param>
+/// <returns><see langword="true"/> to leave the key to the handlers around the field; <see langword="false"/> to let
+/// the field handle it.</returns>
 public delegate bool FieldKeyFilter(in KeyDownEvent key, int anchor, int caret, int length);
 
-/// <summary>Where an edit to a text field came from.</summary>
+/// <summary>Specifies where an edit to a text field came from.</summary>
 public enum EditSource : byte
 {
-    /// <summary>Text typed at the caret (or over the selection), an input method's result included, and Enter in a text area.</summary>
+    /// <summary>
+    /// Specifies text typed at the caret or over the selection, an input method's result included, and Enter in a text
+    /// area.
+    /// </summary>
     Typing,
-    /// <summary>Backspace or Delete, of characters, words or lines, or of the selection.</summary>
+    /// <summary>Specifies Backspace or Delete, of characters, words or lines, or of the selection.</summary>
     Erasing,
-    /// <summary>The selection cut to the clipboard.</summary>
+    /// <summary>Specifies the selection cut to the clipboard.</summary>
     Cut,
-    /// <summary>Text pasted from the clipboard.</summary>
+    /// <summary>Specifies text pasted from the clipboard.</summary>
     Paste,
-    /// <summary>An input method's text: the selection it replaces as it begins, or its text kept when focus leaves.</summary>
+    /// <summary>
+    /// Specifies an input method's text: the selection it replaces as it begins, or its text kept when focus leaves.
+    /// </summary>
     Composition,
-    /// <summary>Assistive technology setting the field's value.</summary>
+    /// <summary>Specifies assistive technology setting the field's value.</summary>
     Assistive,
-    /// <summary>Undo taking an edit back.</summary>
+    /// <summary>Specifies undo taking an edit back.</summary>
     Undo,
-    /// <summary>Redo making an undone edit again.</summary>
+    /// <summary>Specifies redo making an undone edit again.</summary>
     Redo,
 }
 
 /// <summary>
-/// Whether a text field takes an edit: characters [<paramref name="start"/>, <paramref name="end"/>) of its
-/// <paramref name="text"/> replaced by <paramref name="insert"/>, from <paramref name="source"/>. Return false to
-/// refuse it: the text, the caret and the selection stay as they are, and the field's listeners hear nothing. The
-/// spans are valid only during the call.
+/// Represents a test of whether a text field takes an edit: characters <paramref name="start"/> to
+/// <paramref name="end"/> of its <paramref name="text"/> replaced by <paramref name="insert"/>, from
+/// <paramref name="source"/>.
 /// </summary>
+/// <param name="text">The field's text before the edit.</param>
+/// <param name="start">The index of the first character replaced.</param>
+/// <param name="end">The index just past the last character replaced.</param>
+/// <param name="insert">The text put in their place.</param>
+/// <param name="source">Where the edit came from.</param>
+/// <returns><see langword="true"/> to take the edit; <see langword="false"/> to refuse it, leaving the text, the caret
+/// and the selection as they are, and the field's listeners hearing nothing.</returns>
+/// <remarks>The spans are valid only during the call.</remarks>
 public delegate bool FieldEditFilter(ReadOnlySpan<char> text, int start, int end, ReadOnlySpan<char> insert, EditSource source);
 
 /// <summary>Where an editor's caret is, in its line node's coordinates, and how far the line is scrolled.</summary>
@@ -107,7 +129,7 @@ internal sealed partial class UiStore
     internal Node NewField(ReadOnlySpan<char> text, string? placeholder, TextFieldColors? given)
     {
         var colors = given ?? ThemeFieldColors();
-        var line = NewText(text).FlexNone().NoWrap();   // keeps its full width: the field clips and scrolls it
+        var line = NewText(text).FlexNone().NoWrap();
         var box = NewNode()
             .FlexRow().ItemsCenter().W(240).Px(8).Py(6)
             .Bg(colors.Background).Border(1).BorderColor(colors.Border).Rounded(6).OverflowHidden();
@@ -125,8 +147,6 @@ internal sealed partial class UiStore
     internal Node NewTextArea(ReadOnlySpan<char> text, string? placeholder, TextFieldColors? given, int rows)
     {
         var colors = given ?? ThemeFieldColors();
-        // The column stretches the line across the area, where it wraps; FlexNone keeps all its lines'
-        // height, and the area clips and scrolls them.
         var line = NewText(text).FlexNone();
         var box = NewNode()
             .FlexCol().W(320).H(Math.Max(1, rows) * TextStyle.Default.LineBoxHeight + 2 * 6 + 2).Px(8).Py(6)
@@ -135,7 +155,6 @@ internal sealed partial class UiStore
         int ph = 0;
         if (placeholder != null)
         {
-            // Over the empty line, where its first line would be.
             var p = NewText(placeholder).Absolute().Left(8).Top(6).Right(8).TextColor(colors.Placeholder).Hidden(!text.IsEmpty);
             AddChild(box, p);
             ph = p.Id;
@@ -161,7 +180,6 @@ internal sealed partial class UiStore
             ComposeStart = -1,
             FollowCaret = true,
         });
-        // A binding, so a provided theme reaches it as it reaches .Bg(t => …). Its first run finds the colours in place.
         if (followTheme)
         {
             Reactive.Bind(box, static () => Themes.Current, static (n, theme) => n.Store.RethemeField(n.Id, theme));
@@ -214,7 +232,7 @@ internal sealed partial class UiStore
             SetTextColor(NodeOf(placeholder), next.Placeholder);
         }
 
-        InvalidatePaint(box);   // the selection and the caret
+        InvalidatePaint(box);
     }
 
     internal void BindField(Node box, Signal<string>? value, Action<ReadOnlySpan<char>>? changed)
@@ -328,7 +346,6 @@ internal sealed partial class UiStore
         if (rich != null)
         {
             rich.Replace(start, end, spans.IsEmpty ? new ReadOnlySpan<FormatSpan>(in typed) : spans);
-            // The same characters in new formats leave the text as it was: shaping must still hear of them.
             NoteFormats(line, start, start + insert.Length, reshape: true);
         }
     }
@@ -339,9 +356,8 @@ internal sealed partial class UiStore
     {
         if (start == end && insert.IsEmpty)
         {
-            return false;   // nothing to do: a paste of only control characters
+            return false;
         }
-        // The filter is outside code: it may change the editor table, so the editor is looked up after it.
         if (EditorRef(box).Filter is { } filter && !filter(LineChars(EditorRef(box).Line), start, end, insert, source))
         {
             return false;
@@ -395,7 +411,6 @@ internal sealed partial class UiStore
         }
 
         InvalidatePaint(box);
-        // Listeners are outside code: they may add editors (moving the table under any ref) or free this one.
         changed?.Invoke(LineChars(line));
         if (signal != null && Tree.IsLive(line, lineGen))
         {
@@ -412,7 +427,7 @@ internal sealed partial class UiStore
         ref var ed = ref EditorRef(box);
         ed.History?.Close();
         ForgetTyping(ref ed);
-        bool bare = !extend && !ed.HasSelection && ed.ComposeStart < 0;   // no selection before or after: only the caret moves
+        bool bare = !extend && !ed.HasSelection && ed.ComposeStart < 0;
         ed.Caret = to;
         if (!extend)
         {
@@ -440,7 +455,6 @@ internal sealed partial class UiStore
 
     void CaretMoved(int box)
     {
-        // One is kept: another editor's move waiting still (in another window) falls back to a repaint.
         if (MovedCaret.IsAlive && MovedCaret.Id != box)
         {
             InvalidatePaint(MovedCaret.Id);
@@ -449,13 +463,10 @@ internal sealed partial class UiStore
         MovedCaret = NodeOf(box);
     }
 
-    // ---------------------------------------------------------------- keys
-
     /// <summary>A key pressed in a focused editor. Returns false for keys it leaves to others (Escape, Tab, unknown shortcuts; Enter in a field).</summary>
     internal bool EditorKeyDown(int box, in KeyDownEvent k, IClipboard clipboard)
     {
         ref var ed = ref EditorRef(box);
-        // While an input method composes, the keys are its own: they edit what it composes.
         if (ed.Composing)
         {
             return true;
@@ -506,7 +517,6 @@ internal sealed partial class UiStore
                     bool up = k.Key == Key.Up;
                     if (m.Has(ModifierKeys.Word))
                     {
-                        // To the start of this paragraph (or the one before, from its start), or the end of this one (or the next).
                         int to = up ? ParagraphStart(text, caret > 0 && caret == ParagraphStart(text, caret) ? caret - 1 : caret)
                                     : ParagraphEnd(text, caret < text.Length && caret == ParagraphEnd(text, caret) ? caret + 1 : caret);
                         MoveCaret(box, to, shift);
@@ -661,7 +671,6 @@ internal sealed partial class UiStore
         try
         {
             ref var ed = ref EditorRef(box);
-            // Formats fit the text only if nothing was taken out of it.
             Replace(box, ed.SelectionStart, ed.SelectionEnd, _scratch.AsSpan(at, n), kind, source, n == s.Length ? spans : default);
         }
         finally { _scratchLength = at; }
@@ -675,13 +684,10 @@ internal sealed partial class UiStore
         {
             return false;
         }
-        // Text arriving while an input method composes is its result: the text in progress gives way to it.
         EndComposition(box);
         Insert(box, buffer[..n]);
         return true;
     }
-
-    // ---------------------------------------------------------------- undo
 
     void Undo(int box)
     {
@@ -708,8 +714,8 @@ internal sealed partial class UiStore
         if (ed.Filter is { } filter && !filter(LineChars(ed.Line), e.Start, e.Start + e.Inserted, removed, EditSource.Undo))
         {
             _scratchLength = at;
-            ed = ref EditorRef(box);   // the filter is outside code
-            ed.History?.Redo();        // refused: the step stays to undo
+            ed = ref EditorRef(box);
+            ed.History?.Redo();
             return;
         }
         ed = ref EditorRef(box);
@@ -736,16 +742,14 @@ internal sealed partial class UiStore
         }
         if (ed.Filter is { } filter && !filter(LineChars(ed.Line), e.Start, e.Start + e.Removed, history.InsertedOf(e), EditSource.Redo))
         {
-            history.Undo();   // refused: the step stays to redo
+            history.Undo();
             return;
         }
-        ed = ref EditorRef(box);   // the filter is outside code
+        ed = ref EditorRef(box);
         SpliceLine(ed.Line, e.Start, e.Start + e.Removed, history.InsertedOf(e), history.InsertedSpansOf(e));
         Placed(ref ed, e.Start + e.Inserted, e.Start + e.Inserted);
         Edited(box);
     }
-
-    // ---------------------------------------------------------------- input method
 
     /// <summary>
     /// The input method's text in progress. It is shown in place of the selection, underlined, and is not
@@ -762,8 +766,6 @@ internal sealed partial class UiStore
             {
                 return true;
             }
-            // Composing replaces the selection, as typing would. A filter that refuses keeps it: it is set aside while the
-            // text in progress shows in its place, and comes back selected for the result to replace, or if it is dropped.
             if (ed.HasSelection)
             {
                 int from = ed.SelectionStart, to = ed.SelectionEnd;
@@ -863,8 +865,6 @@ internal sealed partial class UiStore
         finally { _scratchLength = at; }
     }
 
-    // ---------------------------------------------------------------- pointer
-
     /// <summary>A press in the editor: place the caret (or extend the selection), select a word on a double click, the line or paragraph on a triple.</summary>
     internal void EditorPointerDown(int box, Point at, int clickCount, bool extend)
     {
@@ -941,7 +941,7 @@ internal sealed partial class UiStore
             ed.FollowCaret = true;
             var border = focused ? ed.Colors.FocusBorder : ed.Colors.Border;
             SetBorderColor(NodeOf(id), border);
-            InvalidatePaint(id);   // caret and selection show only while focused
+            InvalidatePaint(id);
         }
         if ((ui.Flags & UiFlags.Selectable) != 0)
         {
@@ -979,8 +979,6 @@ internal sealed partial class UiStore
         InvalidatePaint(box);
         return true;
     }
-
-    // ---------------------------------------------------------------- lines
 
     /// <summary>The editor's line node, shaped and, for a text area, broken at its width. Input can arrive before the first frame after an edit, so it may shape now.</summary>
     ref TextRun EditorRun(int line)
@@ -1081,8 +1079,6 @@ internal sealed partial class UiStore
 
         return i;
     }
-
-    // ---------------------------------------------------------------- geometry
 
     /// <summary>The x of the caret stop before character <paramref name="index"/>, from the start of its line.</summary>
     internal float CaretX(int line, int index)

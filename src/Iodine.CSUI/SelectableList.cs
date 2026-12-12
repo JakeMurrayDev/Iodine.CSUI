@@ -47,52 +47,79 @@ public sealed class SelectableList<TKey> : IKeyedSource
     }
 
     /// <summary>Gets the items.</summary>
+    /// <value>The collection the list shows.</value>
     public IKeyedCollection<TKey> Collection { get; }
 
     /// <summary>Gets the selection.</summary>
+    /// <value>The selection model the list selects in.</value>
     public SelectionModel<TKey> Selection { get; }
 
     /// <summary>Gets or initializes the container's role; its rows take the matching item role.</summary>
+    /// <value>The role; <see cref="Role.ListBox"/> by default.</value>
     public Role Role { get; init; } = Role.ListBox;
 
     /// <summary>Gets or initializes which way the list runs, and so which arrow keys move through it.</summary>
+    /// <value>The orientation; <see cref="Orientation.Vertical"/> by default.</value>
     public Orientation Orientation { get; init; } = Orientation.Vertical;
 
-    /// <summary>Gets or initializes a value indicating whether moving past either end comes round to the other.</summary>
+    /// <summary>
+    /// Gets or initializes a value indicating whether moving past either end comes round to the other.
+    /// </summary>
+    /// <value><see langword="true"/> if focus wraps at the ends; otherwise, <see langword="false"/>, the
+    /// default.</value>
     public bool Loop { get; init; }
 
     /// <summary>
     /// Gets or initializes a value indicating whether focus stays on the container, or on the node given to
     /// <see cref="Control"/>, while a highlight moves through the rows, named to assistive technology as the active
-    /// descendant. A list filtered by a field keeps focus in the field this way.
+    /// descendant.
     /// </summary>
+    /// <value><see langword="true"/> for virtual focus; otherwise, <see langword="false"/>, the default, for focus on
+    /// the rows.</value>
+    /// <remarks>A list filtered by a field keeps focus in the field this way.</remarks>
     public bool UsesVirtualFocus { get; init; }
 
     /// <summary>
-    /// Gets or initializes a value indicating whether moving focus with the keys selects, as in a native list. When not
-    /// given, it does where a press replaces the selection (see <see cref="SelectionModel{TKey}.EffectiveBehavior"/>).
+    /// Gets or initializes a value indicating whether moving focus with the keys selects, as in a native list.
     /// </summary>
+    /// <value><see langword="true"/> to select as focus moves; <see langword="false"/> not to; or
+    /// <see langword="null"/> to select where a press replaces the selection (see
+    /// <see cref="SelectionModel{TKey}.EffectiveBehavior"/>).</value>
     public bool? SelectOnFocus { get; init; }
 
-    /// <summary>Gets or initializes a value indicating whether the pointer over a row moves the highlight, under virtual focus.</summary>
+    /// <summary>
+    /// Gets or initializes a value indicating whether the pointer over a row moves the highlight, under virtual focus.
+    /// </summary>
+    /// <value><see langword="true"/>, the default, if the pointer moves the highlight; otherwise,
+    /// <see langword="false"/>.</value>
     public bool HighlightOnHover { get; init; } = true;
 
     /// <summary>Gets or initializes a value indicating whether Escape clears the selection.</summary>
+    /// <value><see langword="true"/>, the default, if Escape clears it; otherwise, <see langword="false"/>.</value>
     public bool EscapeClears { get; init; } = true;
 
-    /// <summary>Gets or initializes a value indicating whether typing moves focus to the item whose text starts with what was typed.</summary>
+    /// <summary>
+    /// Gets or initializes a value indicating whether typing moves focus to the item whose text starts with what was
+    /// typed.
+    /// </summary>
+    /// <value><see langword="true"/>, the default, if typing moves focus; otherwise, <see langword="false"/>.</value>
     public bool TypeToSelect { get; init; } = true;
 
-    /// <summary>Gets or initializes what Enter, or a double press where the platform acts on one, does with an item.</summary>
+    /// <summary>
+    /// Gets or initializes what Enter, or a double press where the platform acts on one, does with an item.
+    /// </summary>
+    /// <value>The handler, given the item's key, or <see langword="null"/> for none.</value>
     public Action<TKey>? OnAction { get; init; }
 
     /// <summary>
     /// Gets or sets where the items lie, for Page Up and Page Down and for bringing an item into view before its row is
-    /// made: a <see cref="VirtualList{T}"/>. Without one, rows are measured as they lie.
+    /// made: a <see cref="VirtualList{T}"/>.
     /// </summary>
+    /// <value>The layout, or <see langword="null"/> to measure rows as they lie.</value>
     public IListLayout? Layout { get; set; }
 
-    /// <summary>Gets the index of the item that has focus, or -1. Read in a binding, it follows focus and the items.</summary>
+    /// <summary>Gets the index of the item that has focus.</summary>
+    /// <value>The index, or -1 when no item has focus. Read in a binding, it follows focus and the items.</value>
     public int FocusedIndex
     {
         get

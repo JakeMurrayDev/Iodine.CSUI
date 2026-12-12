@@ -4,32 +4,41 @@ using Iodine.CSUI.Typography;
 
 namespace Iodine.CSUI;
 
-/// <summary>Marks a stretch of rich text can carry on top of its editor's text style.</summary>
+/// <summary>Specifies the marks a stretch of rich text can carry on top of its editor's text style.</summary>
 [Flags]
 public enum FormatFlags : byte
 {
+    /// <summary>Specifies no marks.</summary>
     None = 0,
+    /// <summary>Specifies bold text.</summary>
     Bold = 1,
+    /// <summary>Specifies italic text.</summary>
     Italic = 2,
+    /// <summary>Specifies a line under the text.</summary>
     Underline = 4,
+    /// <summary>Specifies a line through the text.</summary>
     Strikethrough = 8,
 }
 
-/// <summary>
-/// How a stretch of rich text differs from its editor's text style. The default changes nothing: the text
-/// shows in the editor's own font, size and colour.
-/// </summary>
-/// <param name="Flags">Bold, italic, underline and strikethrough.</param>
-/// <param name="Size">The font size in logical px; 0 for the editor's.</param>
-/// <param name="Color">The text colour; null for the editor's.</param>
-/// <param name="Family">The font family; null for the editor's.</param>
+/// <summary>Represents how a stretch of rich text differs from its editor's text style.</summary>
+/// <param name="Flags">The marks the text carries: bold, italic, underline and strikethrough.</param>
+/// <param name="Size">The font size, in logical pixels; 0 for the editor's.</param>
+/// <param name="Color">The text colour; <see langword="null"/> for the editor's.</param>
+/// <param name="Family">The font family; <see langword="null"/> for the editor's.</param>
+/// <remarks>The default changes nothing: the text shows in the editor's own font, size and colour.</remarks>
 public readonly record struct TextFormat(FormatFlags Flags = FormatFlags.None, float Size = 0, Rgba? Color = null, FontFamily? Family = null)
 {
-    /// <summary>Whether every one of <paramref name="flags"/> is set.</summary>
+    /// <summary>Returns whether every one of <paramref name="flags"/> is set.</summary>
+    /// <param name="flags">The marks to test.</param>
+    /// <returns><see langword="true"/> if the format carries all of <paramref name="flags"/>; otherwise,
+    /// <see langword="false"/>.</returns>
     public bool Has(FormatFlags flags) => (Flags & flags) == flags;
 }
 
-/// <summary>A stretch of a rich text editor's characters, [Start, Start + Length), in one format.</summary>
+/// <summary>Represents a stretch of a rich text editor's characters in one format.</summary>
+/// <param name="Start">The index of the stretch's first character.</param>
+/// <param name="Length">The number of characters in the stretch.</param>
+/// <param name="Format">The stretch's format.</param>
 public readonly record struct FormatRun(int Start, int Length, TextFormat Format);
 
 /// <summary>Characters in one format, by the format's number in its editor's table.</summary>
@@ -68,27 +77,23 @@ internal sealed class RichText
     /// <summary>The format the next typed text takes, set by a command with nothing selected; -1 to take it from the text at the caret.</summary>
     public int Typing = -1;
 
-    // Formats by number, and numbers by format. Kept for the editor's life: the undo history refers to them.
     TextFormat[] _table = new TextFormat[4];
     int _tableCount = 1;
     readonly Dictionary<TextFormat, int> _numbers = new() { [default] = 0 };
 
-    // Per format number, resolved against the editor's text style.
     TextFont[] _fonts = new TextFont[4];
     float[] _sizes = new float[4];
-    float[] _above = new float[4], _below = new float[4];   // the line box above and below the baseline
+    float[] _above = new float[4], _below = new float[4];
     RunPaint[] _paints = new RunPaint[4];
-    int _resolved;   // formats resolved, from 0
+    int _resolved;
     TextSystem? _text;
     TextStyle _style;
     bool _hasStyle;
 
-    // Where each line sits; valid until the lines or the formats change.
     LineBox[] _boxes = new LineBox[4];
     int _boxCount;
     public bool BoxesStale = true;
 
-    // Scratch, reused.
     int[] _starts2 = new int[4], _formats2 = new int[4];
     FontRun[] _fontRuns = new FontRun[4];
     public FormatSpan[] Before = new FormatSpan[4], After = new FormatSpan[4];
@@ -270,7 +275,7 @@ internal sealed class RichText
     {
         if (n > 0 && _formats2[n - 1] == format)
         {
-            return;   // goes on from the run before
+            return;
         }
 
         _starts2[n] = start;
@@ -315,8 +320,6 @@ internal sealed class RichText
         Replace(start, end, After.AsSpan(0, after));
         return (before, after);
     }
-
-    // ---------------------------------------------------------------- resolving formats
 
     /// <summary>
     /// Resolve every format against the editor's text style. Returns whether the style changed in a way that
@@ -403,8 +406,6 @@ internal sealed class RichText
         return _paints.AsSpan(0, _resolved);
     }
 
-    // ---------------------------------------------------------------- lines
-
     /// <summary>
     /// Where each of <paramref name="lines"/> sits: as tall as its formats need above the baseline plus what
     /// they need below it, one under the other. A line's closing line break counts only when it is all the
@@ -456,7 +457,10 @@ internal sealed class RichText
     }
 }
 
-/// <summary>A rich text editor's runs, from <see cref="TextFormatting.Runs"/>: each stretch of text in one format, in order.</summary>
+/// <summary>
+/// Enumerates a rich text editor's runs, from <see cref="TextFormatting.Runs"/>: each stretch of text in one format, in
+/// order.
+/// </summary>
 public ref struct FormatRunEnumerator
 {
     readonly RichText _rich;
@@ -468,6 +472,8 @@ public ref struct FormatRunEnumerator
         _at = -1;
     }
 
+    /// <summary>Gets the run at the enumerator's position.</summary>
+    /// <value>The current run.</value>
     public readonly FormatRun Current
     {
         get
@@ -477,56 +483,86 @@ public ref struct FormatRunEnumerator
         }
     }
 
+    /// <summary>Moves to the next run.</summary>
+    /// <returns><see langword="true"/> if there is another run; <see langword="false"/> past the last.</returns>
     public bool MoveNext() => ++_at < _rich.Count;
+
+    /// <summary>
+    /// Returns the enumerator itself, so that it can be used in a <see langword="foreach"/> statement.
+    /// </summary>
+    /// <returns>This enumerator.</returns>
     public readonly FormatRunEnumerator GetEnumerator() => this;
 }
 
-/// <summary>
-/// The formatting commands of a rich text area (<see cref="UI.RichTextArea"/>), from
-/// <see cref="Node.Formatting"/>. Each acts on the selection and is one undo step; with nothing selected,
-/// it sets the format of the text typed next at the caret, until the caret moves.
-/// </summary>
+/// <summary>Represents the formatting commands of a rich text area, from <see cref="Node.Formatting"/>.</summary>
+/// <param name="Editor">The rich text area the commands act on.</param>
+/// <remarks>
+/// Each command acts on the selection and is one undo step; with nothing selected, it sets the format of the text typed
+/// next at the caret, until the caret moves.
+/// </remarks>
 public readonly record struct TextFormatting(Node Editor)
 {
-    /// <summary>Clear <paramref name="flags"/> if all the selection has them, else set them (bold, italic and so on).</summary>
+    /// <summary>Clears <paramref name="flags"/> if all the selection has them, and sets them otherwise.</summary>
+    /// <param name="flags">The marks to toggle: bold, italic and so on.</param>
     public void Toggle(FormatFlags flags) => Set(flags, !Has(flags));
 
+    /// <summary>Sets or clears <paramref name="flags"/> on the selection.</summary>
+    /// <param name="flags">The marks to set or clear.</param>
+    /// <param name="on"><see langword="true"/> to set them; <see langword="false"/> to clear them.</param>
     public void Set(FormatFlags flags, bool on) =>
         Editor.Store.ApplyFormat(Editor, on ? new FormatChange(Set: flags) : new FormatChange(Clear: flags));
 
-    /// <summary>The font size in logical px; 0 for the editor's own.</summary>
+    /// <summary>Sets the font size.</summary>
+    /// <param name="size">The size, in logical pixels; 0 for the editor's own.</param>
     public void SetSize(float size) => Editor.Store.ApplyFormat(Editor, new FormatChange(SetsSize: true, Size: Math.Max(0, size)));
 
-    /// <summary>The text colour; null for the editor's own.</summary>
+    /// <summary>Sets the text colour.</summary>
+    /// <param name="color">The colour; <see langword="null"/> for the editor's own.</param>
     public void SetColor(Rgba? color) => Editor.Store.ApplyFormat(Editor, new FormatChange(SetsColor: true, Color: color));
 
-    /// <summary>The font family; null for the editor's own.</summary>
+    /// <summary>Sets the font family.</summary>
+    /// <param name="family">The family; <see langword="null"/> for the editor's own.</param>
     public void SetFamily(FontFamily? family) => Editor.Store.ApplyFormat(Editor, new FormatChange(SetsFamily: true, Family: family));
 
-    /// <summary>Back to the editor's own format.</summary>
+    /// <summary>Puts the text back in the editor's own format.</summary>
     public void Clear() => Editor.Store.ApplyFormat(Editor, new FormatChange(
         Clear: FormatFlags.Bold | FormatFlags.Italic | FormatFlags.Underline | FormatFlags.Strikethrough,
         SetsSize: true, SetsColor: true, SetsFamily: true));
 
-    /// <summary>Whether every character selected has <paramref name="flags"/>; with nothing selected, whether typing would.</summary>
+    /// <summary>
+    /// Returns whether every character selected has <paramref name="flags"/>; with nothing selected, whether typing
+    /// would.
+    /// </summary>
+    /// <param name="flags">The marks to test.</param>
+    /// <returns><see langword="true"/> if all of the selection carries <paramref name="flags"/>; otherwise,
+    /// <see langword="false"/>.</returns>
+    /// <remarks>A toolbar reads it for the state of its buttons.</remarks>
     public bool Has(FormatFlags flags) => Editor.Store.SelectionHasFormat(Editor, flags);
 
-    /// <summary>The format of character <paramref name="index"/>.</summary>
+    /// <summary>Returns the format of character <paramref name="index"/>.</summary>
+    /// <param name="index">The character's index.</param>
+    /// <returns>The character's format.</returns>
     public TextFormat At(int index) => Editor.Store.FormatAt(Editor, index);
 
-    /// <summary>The format text typed at the caret now takes.</summary>
+    /// <summary>Gets the format text typed at the caret now takes.</summary>
+    /// <value>The format of the next typed text.</value>
     public TextFormat Typing => Editor.Store.TypingFormat(Editor);
 
-    /// <summary>The runs of text in one format, in order. Read them before the next edit.</summary>
+    /// <summary>Gets the runs of text in one format, in order.</summary>
+    /// <value>An enumerator over the runs. Read them before the next edit.</value>
     public FormatRunEnumerator Runs => new(Editor.Store.RichOf(Editor));
 
-    /// <summary>Returns the editor the formats belong to, as text.</summary>
-    /// <returns>A short description, which leaves out <see cref="Runs"/>, an enumerator that a record's own text would box.</returns>
+    /// <inheritdoc />
+    /// <remarks>
+    /// The text names the editor the formats belong to, and leaves out <see cref="Runs"/>, an enumerator that a
+    /// record's own text would box.
+    /// </remarks>
     public override string ToString() => "TextFormatting of " + Editor.ToString();
 
-    /// <summary>
-    /// Replace the text and its formats: <paramref name="runs"/> are applied in order over the new text (text
-    /// they leave out keeps the editor's own format). The caret goes to the end and the history starts over.
-    /// </summary>
+    /// <summary>Replaces the text and its formats.</summary>
+    /// <param name="text">The new text.</param>
+    /// <param name="runs">The formats, applied in order over the new text; text they leave out keeps the editor's own
+    /// format.</param>
+    /// <remarks>The caret goes to the end and the history starts over.</remarks>
     public void SetText(ReadOnlySpan<char> text, ReadOnlySpan<FormatRun> runs) => Editor.Store.SetRichText(Editor, text, runs);
 }

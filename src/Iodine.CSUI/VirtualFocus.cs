@@ -3,23 +3,25 @@ using static Iodine.CSUI.UI;
 namespace Iodine.CSUI;
 
 /// <summary>
-/// A highlight that moves through a list's items while focus stays on another node: a combo box's text field keeps
-/// focus, and the caret with it, while the arrow keys move through the options below. Give the list's node to
-/// <see cref="Root"/>, each item's to <see cref="Item"/> and the node keeping focus to <see cref="Control"/>, which tells
-/// assistive technology the highlighted item is its active descendant, so a screen reader reads it as if it had focus.
+/// Represents a highlight that moves through a list's items while focus stays on another node: a combo box's text field
+/// keeps focus, and the caret with it, while the arrow keys move through the options below.
+/// </summary>
+/// <remarks>
+/// <para>Give the list's node to <see cref="Root"/>, each item's to <see cref="Item"/> and the node keeping focus to
+/// <see cref="Control"/>, which tells assistive technology the highlighted item is its active descendant, so a screen
+/// reader reads it as if it had focus.</para>
 /// <para>The control's own key handler calls <see cref="Move"/>: the highlight goes through the items in tree order,
-/// passing over hidden ones (a filtered list hides the options that don't match) and those <see cref="Shows"/> says
-/// no to, but not over disabled ones, which can be highlighted and do nothing. Moving past an end clears the highlight
+/// passing over hidden ones (a filtered list hides the options that don't match) and those <see cref="Shows"/> says no
+/// to, but not over disabled ones, which can be highlighted and do nothing. Moving past an end clears the highlight
 /// first, as if focus were back on the control, and the next step wraps to the other end
 /// (<see cref="StopsBetweenEnds"/>); with <see cref="Loop"/> off it stays at the end. The pointer moving onto an item
 /// highlights it, and leaving the list clears it (<see cref="KeepOnPointerLeave"/>). A highlight the keyboard moves is
 /// scrolled into view. The highlighted item holds <see cref="NodeStates.Highlighted"/>.</para>
-/// </summary>
+/// </remarks>
 public sealed class VirtualFocus
 {
     sealed class Entry(VirtualFocus owner, Node node)
     {
-        // Its hover and its removal: methods, so an item costs these two delegates and no closures.
         public void Hovered(bool on)
         {
             if (on && owner.HighlightOnHover)
@@ -39,43 +41,69 @@ public sealed class VirtualFocus
     }
 
     readonly Dictionary<Node, Entry> _entries = new();
-    readonly List<Node> _order = new();   // the items in tree order, gathered for a move
+    readonly List<Node> _order = new();
     readonly Signal<Node> _highlight = Signal<Node>(default);
     Node _root;
     Action<bool>? _rootHover;
 
-    /// <summary>Whether moving past the last item comes round to the first, and before the first to the last. On by default.</summary>
+    /// <summary>Initializes a new instance of the <see cref="VirtualFocus"/> class.</summary>
+    public VirtualFocus()
+    {
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether moving past the last item comes round to the first, and before the first
+    /// to the last.
+    /// </summary>
+    /// <value><see langword="true"/> if the highlight wraps at the ends; otherwise, <see langword="false"/>. The
+    /// default is <see langword="true"/>.</value>
     public bool Loop { get; set; } = true;
 
     /// <summary>
-    /// Whether, looping, the highlight clears between the last item and the first, so one step past an end puts focus
-    /// back on the control as the user sees it. On by default.
+    /// Gets or sets a value indicating whether, looping, the highlight clears between the last item and the first, so
+    /// that one step past an end puts focus back on the control as the user sees it.
     /// </summary>
+    /// <value><see langword="true"/> if the highlight stops on no item between the ends; otherwise,
+    /// <see langword="false"/>. The default is <see langword="true"/>.</value>
     public bool StopsBetweenEnds { get; set; } = true;
 
-    /// <summary>Whether the pointer moving onto an item highlights it. On by default.</summary>
+    /// <summary>Gets or sets a value indicating whether the pointer moving onto an item highlights it.</summary>
+    /// <value><see langword="true"/> if the pointer highlights items; otherwise, <see langword="false"/>. The default
+    /// is <see langword="true"/>.</value>
     public bool HighlightOnHover { get; set; } = true;
 
-    /// <summary>Whether the highlight stays as the pointer leaves the list. Off by default: it clears.</summary>
+    /// <summary>Gets or sets a value indicating whether the highlight stays as the pointer leaves the list.</summary>
+    /// <value><see langword="true"/> if the highlight stays; otherwise, <see langword="false"/>, the default, and it
+    /// clears.</value>
     public bool KeepOnPointerLeave { get; set; }
 
     /// <summary>
-    /// Which items can be highlighted now, asked as the highlight moves, in place of whether they are hidden: a list that
-    /// hides what doesn't match a query says here what matches, which holds at once, where hidden states follow when the
-    /// change that hides them has run its bindings.
+    /// Gets or sets which items can be highlighted now, asked as the highlight moves, in place of whether they are
+    /// hidden.
     /// </summary>
+    /// <value>A test of an item, or <see langword="null"/> to pass over hidden items only.</value>
+    /// <remarks>
+    /// A list that hides what doesn't match a query says here what matches, which holds at once, where hidden states
+    /// follow when the change that hides them has run its bindings.
+    /// </remarks>
     public Func<Node, bool>? Shows { get; set; }
 
-    /// <summary>
-    /// Told after the highlight moves: the item (default for none) and what moved it, <see cref="PointerKind.Keyboard"/>,
-    /// a pointer, or null for code.
-    /// </summary>
+    /// <summary>Gets or initializes the handler told after the highlight moves.</summary>
+    /// <value>A handler given the item, or <see langword="default"/> for none, and what moved it:
+    /// <see cref="PointerKind.Keyboard"/>, a pointer, or <see langword="null"/> for code.</value>
     public Action<Node, PointerKind?>? Moved { get; init; }
 
-    /// <summary>The item highlighted; default for none. Read as a signal.</summary>
+    /// <summary>Gets the item highlighted.</summary>
+    /// <value>The item, or <see langword="default"/> for none. Reading it inside a computation subscribes the
+    /// computation.</value>
     public Node Highlighted => _highlight.Value;
 
-    /// <summary>Make <paramref name="node"/> the list: its items may sit anywhere inside it, and the pointer leaving it clears the highlight.</summary>
+    /// <summary>
+    /// Makes <paramref name="node"/> the list: its items may sit anywhere inside it, and the pointer leaving it clears
+    /// the highlight.
+    /// </summary>
+    /// <param name="node">The list's node.</param>
+    /// <returns>The node.</returns>
     public Node Root(Node node)
     {
         _root = node;
@@ -83,7 +111,9 @@ public sealed class VirtualFocus
         return node;
     }
 
-    /// <summary>Make <paramref name="node"/> an item: the arrow keys and the pointer highlight it.</summary>
+    /// <summary>Makes <paramref name="node"/> an item: the arrow keys and the pointer highlight it.</summary>
+    /// <param name="node">The item's node.</param>
+    /// <returns>The node.</returns>
     public Node Item(Node node)
     {
         var entry = new Entry(this, node);
@@ -94,19 +124,28 @@ public sealed class VirtualFocus
     }
 
     /// <summary>
-    /// Make <paramref name="node"/> the control that keeps focus: assistive technology reads the highlighted item as its
-    /// active descendant. Its key handler is its own: call <see cref="Move"/> from it.
+    /// Makes <paramref name="node"/> the control that keeps focus: assistive technology reads the highlighted item as
+    /// its active descendant.
     /// </summary>
+    /// <param name="node">The control's node.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>The control's key handler is its own: call <see cref="Move"/> from it.</remarks>
     public Node Control(Node node) => node.ActiveDescendant(() => _highlight.Value);
 
-    /// <summary>Whether <paramref name="node"/> is one of the items.</summary>
+    /// <summary>Returns whether <paramref name="node"/> is one of the items.</summary>
+    /// <param name="node">The node.</param>
+    /// <returns><see langword="true"/> if the node was made an item and is alive; otherwise,
+    /// <see langword="false"/>.</returns>
     public bool Has(Node node) => node.IsAlive && _entries.ContainsKey(node);
 
     /// <summary>
-    /// Move the highlight one item on (or back), as an arrow key does: from none to the first (or last), past an end to
-    /// none or round, as <see cref="Loop"/> and <see cref="StopsBetweenEnds"/> say. Scrolls the item into view. Returns
-    /// whether the highlight changed.
+    /// Moves the highlight one item on or back, as an arrow key does: from none to the first or last, past an end to
+    /// none or round, as <see cref="Loop"/> and <see cref="StopsBetweenEnds"/> say.
     /// </summary>
+    /// <param name="forward"><see langword="true"/> to move on; <see langword="false"/> to move back.</param>
+    /// <param name="by">What moved it, for <see cref="Moved"/>; the keyboard by default.</param>
+    /// <returns><see langword="true"/> if the highlight changed; otherwise, <see langword="false"/>.</returns>
+    /// <remarks>The item it moves to is scrolled into view.</remarks>
     public bool Move(bool forward, PointerKind? by = PointerKind.Keyboard)
     {
         Gather();
@@ -130,10 +169,10 @@ public sealed class VirtualFocus
         return true;
     }
 
-    /// <summary>
-    /// Highlight <paramref name="item"/> (default: none), saying what moved it (null for code); <paramref name="reveal"/>
-    /// scrolls it into view.
-    /// </summary>
+    /// <summary>Highlights <paramref name="item"/>.</summary>
+    /// <param name="item">The item, or <see langword="default"/> for none.</param>
+    /// <param name="by">What moved the highlight, or <see langword="null"/> for code.</param>
+    /// <param name="reveal"><see langword="true"/> to scroll the item into view.</param>
     public void Highlight(Node item, PointerKind? by = null, bool reveal = false)
     {
         var from = _highlight.Peek();
@@ -165,17 +204,18 @@ public sealed class VirtualFocus
         Moved?.Invoke(item, by);
     }
 
-    /// <summary>The first item that can be highlighted (or the last); default for none.</summary>
+    /// <summary>Returns the first or the last item that can be highlighted.</summary>
+    /// <param name="last"><see langword="true"/> for the last; <see langword="false"/> for the first.</param>
+    /// <returns>The item, or <see langword="default"/> for none.</returns>
     public Node Edge(bool last)
     {
         Gather();
         return _order.Count == 0 ? default : _order[last ? _order.Count - 1 : 0];
     }
 
-    /// <summary>
-    /// The items that can be highlighted, in tree order, gathered now: the list's own, gathered again at the next call,
-    /// so read it straight away and don't change it.
-    /// </summary>
+    /// <summary>Returns the items that can be highlighted, in tree order, gathered now.</summary>
+    /// <returns>The list's own buffer, gathered again at the next call: read it straight away and don't change
+    /// it.</returns>
     public List<Node> Ordered()
     {
         Gather();
@@ -190,8 +230,6 @@ public sealed class VirtualFocus
         }
     }
 
-    // The items in tree order, passing over hidden subtrees; with Shows, it decides for each item instead, as hidden
-    // states set by the same change may not be updated yet.
     void Gather()
     {
         _order.Clear();

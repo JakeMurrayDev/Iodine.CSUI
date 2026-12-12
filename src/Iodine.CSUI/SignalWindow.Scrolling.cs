@@ -2,16 +2,15 @@ using System.Diagnostics;
 
 namespace Iodine.CSUI;
 
-/// <summary>
-/// Scrolling beyond the offset itself: overlay scrollbars that show while a view scrolls and fade after, can be
-/// dragged and clicked; a mouse wheel's notches eased into a glide; pressing and flinging content that drags to
-/// scroll; and scrolling a node into view.
-/// </summary>
 public sealed partial class SignalWindow
 {
-    /// <summary>How long scrollbars stay after the view last scrolled, before they fade.</summary>
+    /// <summary>Gets or sets how long scrollbars stay after the view last scrolled, before they fade.</summary>
+    /// <value>The time scrollbars stay; 900 milliseconds by default.</value>
     public TimeSpan ScrollbarLinger { get; set; } = TimeSpan.FromMilliseconds(900);
-    /// <summary>Whether scroll views draw overlay scrollbars (on by default).</summary>
+
+    /// <summary>Gets or sets a value indicating whether scroll views draw overlay scrollbars.</summary>
+    /// <value><see langword="true"/>, the default, if scroll views draw overlay scrollbars; otherwise,
+    /// <see langword="false"/>.</value>
     public bool Scrollbars
     {
         get => _scrollbars;
@@ -28,32 +27,32 @@ public sealed partial class SignalWindow
     }
     bool _scrollbars = true;
 
-    /// <summary>The scrollbar thumb's colour, fully shown.</summary>
+    /// <summary>Gets or sets the scrollbar thumb's colour, fully shown.</summary>
+    /// <value>The thumb's colour.</value>
     public Rgba ScrollbarColor { get; set; } = new(0.6f, 0.62f, 0.66f, 0.55f);
 
     const float BarWidth = 6, BarInset = 2, MinThumb = 24;
     const double FadeSeconds = 0.25, WheelGlideSeconds = 0.12;
+
     /// <summary>A fling's speed falls by e every this many seconds (as iOS lists coast).</summary>
     const float FlingDecay = 0.325f;
     const float DragSlop = 4;
 
     sealed class Bar
     {
-        public int Id, Gen;               // its view, in the window's store
-        public long ActiveUntil;          // shown fully until then, then fading
-        public int Stamp;                 // the repaint that drew it
+        public int Id, Gen;
+        public long ActiveUntil;
+        public int Stamp;
         public int QuadY = -1, QuadX = -1;
-        public Bounds TrackY, TrackX, ThumbY, ThumbX;   // logical px, in the window
-        public float Alpha;               // as drawn
+        public Bounds TrackY, TrackX, ThumbY, ThumbX;
+        public float Alpha;
         public bool Hover;
-        public bool Interactive;          // drawn in window space (not under a transform), so it can be hit
-        public Bar? NextSpare;            // the next record kept for reuse
+        public bool Interactive;
+        public Bar? NextSpare;
     }
 
     readonly Dictionary<int, Bar> _bars = new();
     readonly List<int> _barScratch = new();
-    // Records of bars dropped, for the next view to show its bars: kept by the thread, linked through the records, so
-    // a window holds nothing more for them.
     [ThreadStatic] static Bar? t_spareBars;
     [ThreadStatic] static int t_spareBarCount;
     TimerHandle _barTimer;
@@ -62,7 +61,6 @@ public sealed partial class SignalWindow
     bool _barDragVertical;
     float _barGrab;
 
-    // A press on content that drags to scroll: where it began, and recent pointer samples for the fling.
     Node _dragNode;
     Point _dragStart, _dragScrollStart;
     bool _dragging;
@@ -75,8 +73,6 @@ public sealed partial class SignalWindow
 
     long Now => _dispatcher.Now;
     static long Ticks(double seconds) => (long)(seconds * Stopwatch.Frequency);
-
-    // ---------------------------------------------------------------- scrollbars
 
     void BeginBars() { }
 
@@ -114,7 +110,6 @@ public sealed partial class SignalWindow
     {
         if (!_bars.TryGetValue(id, out var bar))
         {
-            // A view scrolled now and then shows its bars, which fade and are dropped: the next takes a spare record.
             if (t_spareBars is { } spare)
             {
                 t_spareBars = spare.NextSpare;
@@ -324,7 +319,6 @@ public sealed partial class SignalWindow
     /// <summary>The view scrolled: show its bars for a while.</summary>
     void ShowBars(int id)
     {
-        // Bars that are never drawn would be made here and dropped by the next paint, on every scroll.
         if (!_scrollbars || _store.HasOwnScrollbars(id))
         {
             return;
@@ -405,7 +399,7 @@ public sealed partial class SignalWindow
             bar.Hover = h;
             if (!h)
             {
-                ShowBars(bar.Id);   // fade from now, not from when it last scrolled
+                ShowBars(bar.Id);
             }
         }
         var drag = _barDrag;
@@ -453,8 +447,6 @@ public sealed partial class SignalWindow
         ArmBarTimer();
         return true;
     }
-
-    // ---------------------------------------------------------------- offsets
 
     Point Clamp(int id, Point s)
     {
@@ -513,7 +505,6 @@ public sealed partial class SignalWindow
                     continue;
                 }
             }
-            // A text area scrolls its own lines; at either end the wheel goes on to what holds it.
             if ((_store.Ui[n.Id].Flags & UiFlags.Editor) != 0 && _store.EditorScroll(n.Id, e.Delta))
             {
                 return true;
@@ -529,7 +520,6 @@ public sealed partial class SignalWindow
             var to = Clamp(n.Id, new Point(
                 st.OverflowX == Overflow.Scroll ? from.X - e.Delta.X : from.X,
                 st.OverflowY == Overflow.Scroll ? from.Y - e.Delta.Y : from.Y));
-            // At its end that way already: let a view around it take the wheel.
             if (to == from && _motion.TargetOf(n.Id) is null)
             {
                 continue;
@@ -550,8 +540,6 @@ public sealed partial class SignalWindow
         return false;
     }
 
-    // ---------------------------------------------------------------- keys
-
     const float KeyLine = 40;
 
     /// <summary>
@@ -566,7 +554,6 @@ public sealed partial class SignalWindow
         {
             return false;
         }
-        // Keys in a text field are its own: Space types (as text input), and an arrow it passes on doesn't scroll.
         if ((_store.Ui[focused.Id].Flags & UiFlags.Editor) != 0)
         {
             return false;
@@ -579,7 +566,6 @@ public sealed partial class SignalWindow
         }
 
         var tree = _store.Tree;
-        // Up to a fixed box (a popup): the views behind it don't scroll for keys in it.
         for (int id = focused.Id; id != 0; id = tree.StyleOf(id).Position == Position.Fixed ? 0 : tree.Parent(id))
         {
             ref readonly var st = ref tree.StyleOf(id);
@@ -619,7 +605,7 @@ public sealed partial class SignalWindow
             to = Clamp(id, to);
             if (to == from)
             {
-                continue;   // at its end that way: a view around it may move
+                continue;
             }
 
             _motion.GlideTo(_store.NodeOf(id), to, WheelGlideSeconds);
@@ -628,8 +614,6 @@ public sealed partial class SignalWindow
         }
         return false;
     }
-
-    // ---------------------------------------------------------------- dragging content
 
     /// <summary>A press on a drag-scroll view (not on a field) may become a drag: note where it began.</summary>
     void DragMouseDown(in MouseDownEvent d)
@@ -670,7 +654,7 @@ public sealed partial class SignalWindow
             _dragScrollStart = _store.ScrollOf(n.Id);
             _dragSampleCount = 0;
             Sample(d.Position);
-            _motion.Stop(n.Id);   // a press stops a coasting list, as a finger does
+            _motion.Stop(n.Id);
             return;
         }
     }
@@ -701,7 +685,7 @@ public sealed partial class SignalWindow
         if (!_dragging)
         {
             _dragging = true;
-            _downPath.Clear();   // a drag is not a click on what it began over
+            _downPath.Clear();
             _capture = default;
         }
         Sample(m.Position);
@@ -761,10 +745,6 @@ public sealed partial class SignalWindow
         return true;
     }
 
-    // ---------------------------------------------------------------- into view
-
-    // ---------------------------------------------------------------- virtual lists
-
     /// <summary>Before layout: scroll lists asked to show an index, then let each make rows for its view.</summary>
     void UpdateVirtualLists(Size vp)
     {
@@ -820,7 +800,7 @@ public sealed partial class SignalWindow
     internal void RequestScrollIntoView(Node n, ScrollAlign align, bool animate, bool byUser = false)
     {
         _scrollRequests.Add((n, align, animate, byUser));
-        _windowHost?.RequestFrame();   // worked out after layout; a repaint only if something scrolls
+        _windowHost?.RequestFrame();
     }
 
     /// <summary>Scroll each view around each requested node so the node shows. Runs after layout. Returns whether anything moved.</summary>
@@ -836,11 +816,9 @@ public sealed partial class SignalWindow
             }
 
             ref readonly var nb = ref tree.Box(n.Id);
-            // The node's box, in the space of each ancestor in turn (that ancestor's border box, unscrolled).
             var r = new Bounds(0, 0, nb.Width, nb.Height);
             for (int c = n.Id, p = tree.Parent(c); p != 0; c = p, p = tree.Parent(p))
             {
-                // The views around a fixed box don't move it, so they don't scroll for what is in it.
                 if (tree.StyleOf(c).Position == Position.Fixed)
                 {
                     break;
@@ -897,7 +875,7 @@ public sealed partial class SignalWindow
     {
         struct Item
         {
-            public int Id, Gen;   // the view, in the window's store
+            public int Id, Gen;
             public bool Fling, ByUser;
             public Point From, To, Velocity;
             public long Start, Duration, Last;
@@ -986,7 +964,6 @@ public sealed partial class SignalWindow
                     it.Last = now;
                     var s = window._store.ScrollOf(id);
                     float k = MathF.Exp(-dt / FlingDecay);
-                    // Distance covered while speed decays from v to v·k: v·τ·(1 − k).
                     at = new Point(s.X + it.Velocity.X * FlingDecay * (1 - k), s.Y + it.Velocity.Y * FlingDecay * (1 - k));
                     it.Velocity = new Point(it.Velocity.X * k, it.Velocity.Y * k);
                     var clamped = window.Clamp(id, at);

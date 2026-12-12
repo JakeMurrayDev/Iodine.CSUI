@@ -4,110 +4,119 @@ using System.Runtime.CompilerServices;
 namespace Iodine.CSUI;
 
 /// <summary>
-/// Hosts a retained node tree. A frame happens only when an effect marked something stale.
-/// <list type="bullet">
-/// <item>Layout runs incrementally (clean subtrees hit their layout cache) and only when something
-/// changed size, position, text or visibility.</item>
-/// <item>A repaint walks the tree into a fresh scene, skipping subtrees whose ink misses the clip.</item>
-/// <item>When only box colours changed (a bound background, a border colour, hover), the window keeps
-/// last frame's scene and restyles those quads in place: no walk, no ordering, no sort, and the GPU
-/// receives just the edited quads.</item>
-/// </list>
+/// Represents a window that hosts a retained node tree, built once by a component function and patched in place as
+/// signals change.
 /// </summary>
+/// <remarks>
+/// <para>A frame happens only when an effect marked something stale. Layout runs incrementally, clean subtrees hitting
+/// their layout cache, and only when something changed size, position, text or visibility. A repaint walks the tree
+/// into a fresh scene, skipping subtrees whose ink misses the clip. When only box colours changed (a bound background,
+/// a border colour, hover), the window keeps last frame's scene and restyles those quads in place: no walk, no
+/// ordering, no sort, and the GPU receives just the edited quads.</para>
+/// <para>Scroll views draw overlay scrollbars that show while a view scrolls and fade after, and can be dragged and
+/// clicked; a mouse wheel's notches ease into a glide; content that drags to scroll can be pressed and flung; and a
+/// node can be scrolled into view.</para>
+/// <para>On a window on the platform, the accessibility tree is handed to the OS through an AccessKit adapter. Nothing
+/// happens until an assistive technology connects; then the whole tree goes across once, and after each frame only the
+/// nodes that changed, with the focus. Requests from the screen reader come back as <see cref="AccessAction"/>s, on the
+/// UI thread.</para>
+/// </remarks>
 public sealed partial class SignalWindow : IDisposable
 {
     static int s_nextStamp;
 
     readonly IRenderHost _host;
-    readonly IWindowHost? _windowHost;   // cursor and text input, when the host is a window on screen
+    readonly IWindowHost? _windowHost;
     CursorStyle _cursor;
     bool _textInputSynced;
-    int _textInputTarget;                // the node text input was started for, or 0
-    Bounds _imeArea;                     // where the input method was last told the edited line is
+    int _textInputTarget;
+    Bounds _imeArea;
     float _imeCursor;
 
-    readonly Dispatcher _dispatcher = Dispatcher.Current;   // this thread's clock and timers
+    readonly Dispatcher _dispatcher = Dispatcher.Current;
 
-    // The focused editor's caret, if the last repaint drew one: a quad that blinking restyles in place, and that a
-    // caret move moves in place while nothing else changes (what it was painted from is kept to paint it again).
     int _caretQuad = -1;
     Rgba _caretColor;
     bool _caretShown;
     Node _caretEditor;
-    Point _caretText;                    // where the editor's text started, scroll applied (logical px)
+    Point _caretText;
     float _caretScrollX, _caretScrollY, _caretVisibleWidth, _caretVisibleHeight, _caretFieldX, _caretFieldWidth;
-    long _blinkFrom;                     // the caret shows from here for an interval, hides for one, and so on
-    long _blinkAt;                       // when the blink timer is set for
-    TimerHandle _blinkTimer;             // wakes the loop when the caret next shows or hides
+    long _blinkFrom;
+    long _blinkAt;
+    TimerHandle _blinkTimer;
     static readonly Action s_wake = static () => { };
 
-    // Animated images the last repaint drew (their pages), and when the next of their frames is due. One culled
-    // away, or in a window not drawing, is not in the scene: it does not play, and costs nothing.
     readonly List<int> _animated = new();
     long _animationDue = long.MaxValue, _animationAt;
-    TimerHandle _animationTimer;         // wakes the loop for the next frame, set for _animationAt
+    TimerHandle _animationTimer;
     readonly UiStore _store;
     readonly Func<Node> _app;
-    Owner _owner;          // a rebuild (hot reload) replaces both
+    Owner _owner;
     Node _root;
     readonly Scene _scene = new();
     Size _lastViewport;
     float _lastScale;
-    int _stamp;               // this window's last repaint; nodes it drew carry it in UiRecord.PaintStamp
-    bool _repaint = true;     // scroll or hover changes that need a full repaint
+    int _stamp;
+    bool _repaint = true;
     bool _disposed;
-    // The window's node lists hold a node's index and generation, not a Node: the window knows its store, so
-    // half the bytes do. At() makes the handle.
     readonly List<(int Id, int Gen)> _path = new();
-    readonly List<(int Id, int Gen)> _downPath = new();   // what was under the pointer at mouse-down: a click needs its node in both
+    readonly List<(int Id, int Gen)> _downPath = new();
     int _downClicks;
-    // The button of a press whose release hasn't been heard yet, or none. Not a MouseButton?: the runtime places a
-    // struct field on an eight-byte boundary, and every window was eight bytes larger.
     MouseButton _downButton = NoButton;
     const MouseButton NoButton = (MouseButton)byte.MaxValue;
-    Node _focused;     // gets keys and text first; default (or freed) when nothing has focus
-    Node _capture;     // a press began on it and is still held: it gets every pointer move
+    Node _focused;
+    Node _capture;
 
-    // Every interactive node the last repaint drew, in paint order (so outermost first), with its bounds
-    // clipped by its ancestors as drawn. Hit testing scans these rather than walking the tree: they are
-    // the nodes on screen, so a list of 10,000 rows costs only the rows in view, read in order.
     Hitbox[] _hits = new Hitbox[64];
     int _hitCount;
 
     struct Hitbox
     {
-        public int Id, Gen;          // the node, in this window's store
-        public Bounds Bounds;        // logical px; in its layer's space when transformed
-        public Bounds Mask;          // logical px, in the window: what the clips around it left
-        public Matrix3x2 Inverse;    // when transformed: window device px to its layer's device px
+        public int Id, Gen;
+        public Bounds Bounds;
+        public Bounds Mask;
+        public Matrix3x2 Inverse;
         public bool Transformed;
-        public int Layer;            // when in a live layer: the scene layer it was drawn in, to follow it when it moves
-        public uint Clip;            // when in a live layer: the exact clip it was drawn inside, or 0
+        public int Layer;
+        public uint Clip;
     }
 
-    // Overlays met while painting, painted after the rest: node, parent origin, inherited text style, priority.
     readonly List<(int Id, Point Origin, TextStyle Style, int Priority, bool NoHits)> _deferred = new();
-    int _overlayNow;   // the overlay being painted now, which must not defer itself again
+    int _overlayNow;
     readonly Canvas _canvas = new();
     List<(int Id, int Gen)> _hovered = new(), _hoveredSpare = new(), _paintHovered = new();
     Point _mouse = new(-1, -1);
-    Point _hoverMouse = new(-1, -1);   // where hover was last worked out (by a repaint or a mouse move)
+    Point _hoverMouse = new(-1, -1);
 
+    /// <summary>Gets the text system the window shapes and draws text with.</summary>
+    /// <value>The host's text system.</value>
     public TextSystem Text => _host.Text;
+
+    /// <summary>Gets the times and counts of the last frame.</summary>
+    /// <value>The last frame's statistics.</value>
     public FrameStats LastStats { get; private set; }
+
+    /// <summary>Gets the scene the window last painted.</summary>
+    /// <value>The kept scene, which restyles edit in place.</value>
     public Scene Scene => _scene;
+
+    /// <summary>Gets the root of the window's tree.</summary>
+    /// <value>The node the component function built.</value>
     public Node Root => _root;
 
-    /// <summary>The node with focus, or <c>default</c>.</summary>
+    /// <summary>Gets the node with focus.</summary>
+    /// <value>The focused node, or <see langword="default"/> when none has focus.</value>
     public Node Focused => _focused.IsAlive ? _focused : default;
 
     NativeMenuBar? _menuBar;
 
-    /// <summary>
-    /// The menus of this window: across the top of the screen on macOS while the window is active (or until another
-    /// window with menus is), at the top of the window on Windows. Items act on this window. Null for none; on Linux,
-    /// and on hosts that are not an OS window, the bar is kept but not shown.
-    /// </summary>
+    /// <summary>Gets or sets the menus of this window.</summary>
+    /// <value>The menu bar, or <see langword="null"/> for none.</value>
+    /// <remarks>
+    /// The bar shows across the top of the screen on macOS while the window is active (or until another window with
+    /// menus is), and at the top of the window on Windows. Items act on this window. On Linux, and on hosts that are
+    /// not an OS window, the bar is kept but not shown.
+    /// </remarks>
     public NativeMenuBar? MenuBar
     {
         get => _menuBar;
@@ -123,29 +132,37 @@ public sealed partial class SignalWindow : IDisposable
         }
     }
 
-    /// <summary>Whether the OS window is the active one (as last told by a <see cref="WindowFocusEvent"/>).</summary>
+    /// <summary>
+    /// Gets a value indicating whether the OS window is the active one, as last told by a
+    /// <see cref="WindowFocusEvent"/>.
+    /// </summary>
+    /// <value><see langword="true"/> if the window is active; otherwise, <see langword="false"/>.</value>
     public bool IsWindowFocused { get; private set; } = true;
 
-    /// <summary>Where cut, copy and paste go: the host's clipboard if it has one, else one of the window's own.</summary>
+    /// <summary>Gets or sets where cut, copy and paste go.</summary>
+    /// <value>The host's clipboard if it has one, else one of the window's own.</value>
     public IClipboard Clipboard { get; set; }
 
-    /// <summary>
-    /// How long a text caret shows, then hides. It shows solid again after any key, click or edit. Zero
-    /// keeps it solid. A blink restyles one quad and the GPU receives just that quad.
-    /// </summary>
+    /// <summary>Gets or sets how long a text caret shows, then hides.</summary>
+    /// <value>The blink's half period; 530 milliseconds by default. Zero keeps the caret solid.</value>
+    /// <remarks>
+    /// The caret shows solid again after any key, click or edit. A blink restyles one quad, and the GPU receives just
+    /// that quad.
+    /// </remarks>
     public TimeSpan CaretBlinkInterval { get; set; } = TimeSpan.FromMilliseconds(530);
 
     bool NeedsLayout => !_store.Tree.IsLayoutValid(_root.Id);
     bool NeedsRepaint => _repaint || (_store.Ui[_root.Id].Flags & UiFlags.PaintDirty) != 0;
-    /// <summary>Whether <see cref="Draw"/> has anything to do: something changed, the caret blinks, or something animates.</summary>
+
+    /// <summary>Gets a value indicating whether <see cref="Draw"/> has anything to do.</summary>
+    /// <value><see langword="true"/> if something changed, the caret blinks, or something animates; otherwise,
+    /// <see langword="false"/>.</value>
     public bool IsDirty => Changed || Animator.Current.HasActive;
 
     bool CaretMovedHere => _store.MovedCaret.IsAlive && Contains(_store.MovedCaret.Id);
 
     bool Changed => CaretMovedHere || NeedsLayout || NeedsRepaint || _host.LogicalSize != _lastViewport || _host.ScaleFactor != _lastScale || _store.HasRestyles(_root.Id) || BlinkDue || BarsDue || AtlasStale || _store.StatesQueued || _hoverStale || AnimationDue || _scrollRequests.Count > 0;
 
-    // The atlas generation the kept scene's glyph and path sprites come from. Once the atlas is emptied (to
-    // make room, by this window or another sharing the text system), the scene must be painted again.
     int _atlasGeneration = -1;
     bool AtlasStale => _host.Text.AtlasGeneration != _atlasGeneration;
 
@@ -172,7 +189,6 @@ public sealed partial class SignalWindow : IDisposable
         _windowHost = host as IWindowHost;
         _store = UiStore.Current;
         _app = app;
-        // A window on the platform keeps the theme in step with the OS, from its first build on.
         if (host is PlatformWindow)
         {
             Themes.FollowSystem();
@@ -199,7 +215,6 @@ public sealed partial class SignalWindow : IDisposable
         _root = root;
         _store.Tree.MarkDirty(root.Id);
         _store.AddWindow(root.Id, this);
-        // A node that asked for focus while the tree was being built gets it now, if it is in this tree.
         var pending = _store.PendingFocus;
         if (pending.IsAlive && Contains(pending.Id))
         {
@@ -240,10 +255,10 @@ public sealed partial class SignalWindow : IDisposable
         Build();
         _hoverStale = true;
         _repaint = true;
-        _lastViewport = default;   // lays the new tree out
+        _lastViewport = default;
         if (_access != null)
         {
-            _access = null;   // made again for the new tree on the next request
+            _access = null;
         }
 
         if (_accessBridge != null)
@@ -266,20 +281,29 @@ public sealed partial class SignalWindow : IDisposable
         return n == _root.Id;
     }
 
-    /// <summary>Repaint the whole window on the next frame instead of restyling what changed.</summary>
+    /// <summary>Repaints the whole window on the next frame instead of restyling what changed.</summary>
     public void InvalidatePaint() => _repaint = true;
 
-    /// <summary>Run the component function once and mount its tree.</summary>
+    /// <summary>Runs the component function once and mounts its tree in a new window.</summary>
+    /// <param name="host">Where the window draws and gets its input: an OS window, or a host with no GPU for
+    /// tests.</param>
+    /// <param name="app">The component function that builds the tree.</param>
+    /// <returns>The window.</returns>
+    /// <remarks>
+    /// Under hot reload, each window builds its tree again from this function once new code is in, so state the app
+    /// keeps outside it keeps its values.
+    /// </remarks>
     public static SignalWindow Mount(IRenderHost host, Func<Node> app) => new(host, app);
 
-    /// <summary>
-    /// Bring the window up to date: run animations, lay out and paint or restyle what changed, and present. Returns
-    /// whether anything was drawn. A screen reader, if one is reading the window, hears of what changed.
-    /// </summary>
     [ThreadStatic] static long t_framesDrawn, t_framesRun;
     internal static long FramesDrawn => t_framesDrawn;
     internal static long FramesRun => t_framesRun;
 
+    /// <summary>
+    /// Brings the window up to date: runs animations, lays out and paints or restyles what changed, and presents.
+    /// </summary>
+    /// <returns><see langword="true"/> if anything was drawn; <see langword="false"/> if nothing had changed.</returns>
+    /// <remarks>A screen reader, if one is reading the window, hears of what changed.</remarks>
     public bool Draw()
     {
         bool drew = DrawFrame();
@@ -311,8 +335,6 @@ public sealed partial class SignalWindow : IDisposable
         }
 
         _store.FlushTextWrites();
-        // A transitioned property given a new value shows where it was, and starts moving from there; then all
-        // that run move to now (after, so a move never writes over a value just given).
         if (_store.TransitionsQueued && _store.StartTransitions(_dispatcher.Now))
         {
             _windowHost?.RequestFrame();
@@ -322,8 +344,6 @@ public sealed partial class SignalWindow : IDisposable
     bool DrawFrame()
     {
         IdleTrim.Touch();
-        // Animations move first, in one batch, so this frame shows where they are now. While any still
-        // move, the host draws again next frame; then the window goes back to drawing only on change.
         var animator = Animator.Current;
         if (animator.HasActive)
         {
@@ -353,7 +373,6 @@ public sealed partial class SignalWindow : IDisposable
         if (virtualLists)
         {
             UpdateVirtualLists(vp);
-            // A row given another item has run its bindings: one with state styles is resolved now, not a frame late.
             if (_store.StatesQueued)
             {
                 ResolveQueued();
@@ -373,8 +392,6 @@ public sealed partial class SignalWindow : IDisposable
 
                 _store.FlushTextWrites();
                 FlexLayout.Compute(tree, _root.Id, vp);
-                // Virtual lists learn their rows' real heights from layout; where those differ from what
-                // was assumed, the lists move their rows (and maybe make more) and are laid out again.
                 for (int pass = 0; virtualLists && pass < 3 && MeasureVirtualLists(); pass++)
                 {
                     _store.BeginTextPass();
@@ -382,8 +399,6 @@ public sealed partial class SignalWindow : IDisposable
                     ResolveQueued();
                     FlexLayout.Compute(tree, _root.Id, vp);
                 }
-                // Bindings that read laid-out boxes (BoundsIn) run now, and what they change is laid out in this
-                // frame: a tab indicator never shows a frame behind its tab.
                 for (int pass = 0; _store.HasLayoutWatches && pass < 3 && _store.UpdateLayoutWatches(); pass++)
                 {
                     ResolveQueued();
@@ -400,12 +415,9 @@ public sealed partial class SignalWindow : IDisposable
             if (!repaint && (_mouse != _hoverMouse || _hoverStale))
             {
                 _hoverStale = false;
-                // A repaint works hover out afresh from the pointer; a restyled frame must too (a click moves
-                // the pointer without a mouse move). Handlers don't fire for this, as they don't on repaint.
                 UpdateHover(fireHandlers: false);
                 if (_store.StatesQueued)
                 {
-                    // Hover restyled a node with state styles: one that moves things is laid out now.
                     _store.ResolveStates();
                     _store.FlushTextWrites();
                     if (_store.TransitionsQueued && _store.StartTransitions(_dispatcher.Now))
@@ -468,8 +480,6 @@ public sealed partial class SignalWindow : IDisposable
                         _atlasGeneration = generation;
                         break;
                     }
-                    // The atlas filled and was emptied while painting: sprites drawn before then are gone, so
-                    // paint again into the emptied atlas. A frame that cannot fit even then is too much for it.
                     if (pass == 1)
                     {
                         throw new InvalidOperationException("Iodine: One frame's glyphs and paths do not fit in the atlas.");
@@ -511,7 +521,6 @@ public sealed partial class SignalWindow : IDisposable
         {
             UpdateCursor();
         }
-        // Text input follows focus; the first frame settles it for whatever had focus at mount.
         if (!_textInputSynced)
         {
             UpdateTextInput();
@@ -520,8 +529,6 @@ public sealed partial class SignalWindow : IDisposable
         return true;
     }
 
-    // Whether the last repaint drew every focus ring's quad, clear where none shows, so Tab can move a ring in
-    // place: while a ring shows in this window. The first ring to show, and the last to go, repaint.
     bool _ringsReserved;
 
     bool RingShowsHere()
@@ -550,7 +557,6 @@ public sealed partial class SignalWindow : IDisposable
         var window = new Bounds(0, 0, vp.Width * scale, vp.Height * scale);
         if (_store.Tree.FixedPlaced is { Count: > 0 } placed)
         {
-            // Fixed boxes new to layout get effects, which is what sends a node down the paint path that places them.
             foreach (var (id, gen) in placed)
             {
                 if (_store.Tree.IsLive(id, gen))
@@ -584,7 +590,6 @@ public sealed partial class SignalWindow : IDisposable
             }
 
             ref var ui = ref _store.Ui[id];
-            // Not drawn by the last repaint (new, hidden, or outside the clip): the next repaint draws it as it is.
             if (ui.PaintStamp != _stamp)
             {
                 continue;
@@ -592,7 +597,6 @@ public sealed partial class SignalWindow : IDisposable
 
             if ((ui.Flags & UiFlags.Effects) != 0)
             {
-                // A faded or moved node drawn through its own layer: rewrite the layer. Without one, repaint.
                 ref var fx = ref _store.EffectsOf(id);
                 if (fx.Layer > 0 && fx.LayerStamp == _stamp)
                 {
@@ -632,7 +636,7 @@ public sealed partial class SignalWindow : IDisposable
                 }
                 else if (ui.Outline == 0 && !o.Color.IsTransparent)
                 {
-                    return false;   // none drawn: repaint to draw it
+                    return false;
                 }
             }
             if ((ui.Flags & UiFlags.Text) != 0 && !_store.RecolorText(id, _scene))
@@ -651,7 +655,7 @@ public sealed partial class SignalWindow : IDisposable
     {
         if (_scene.LayerLocalTransform(layer) == transform)
         {
-            return;   // only its opacity changed
+            return;
         }
 
         _scene.SetLayerTransform(layer, transform);
@@ -668,15 +672,12 @@ public sealed partial class SignalWindow : IDisposable
         _windowHost?.RequestFrame();
     }
 
-    bool _hoverStale;   // a live layer moved: what is under the pointer is worked out again next frame
+    bool _hoverStale;
 
-    // Inside a live layer, what may be skipped as out of sight, in the live layer's own space: only clips inside
-    // the layer, which move with it.
     Bounds _cull = Bounds.Infinite;
 
     void PaintNode(int id, Point parentOrigin, Bounds mask, TextStyle ts, float scale)
     {
-        // Paint adds no nodes or styles, so references into the store stay valid for the whole walk.
         var tree = _store.Tree;
         ref readonly var st = ref tree.StyleOf(id);
         if (st.Hidden)
@@ -686,15 +687,11 @@ public sealed partial class SignalWindow : IDisposable
 
         ref readonly var box = ref tree.Box(id);
         var at = new Point(parentOrigin.X + box.X, parentOrigin.Y + box.Y);
-        // A node with effects, and a fixed box (which layout gives effects), take the longer way: the way every other
-        // node takes, thousands a frame in a long list, tests nothing more than it did before either existed.
         if ((_store.Ui[id].Flags & UiFlags.Effects) != 0)
         {
             PaintWithEffects(id, parentOrigin, in st, in box, at, mask, ts, scale);
             return;
         }
-        // Skip a subtree that cannot draw inside the clip. Its nodes keep an older stamp, so hit
-        // testing and restyling leave them alone until a repaint draws them.
         ref readonly var ink = ref tree.Ink![id];
         if (_scene.IsTransformed || _scene.InLiveLayer)
         {
@@ -705,8 +702,6 @@ public sealed partial class SignalWindow : IDisposable
         }
         else
         {
-            // Untransformed, as nearly every node is: the ink in device px tested against the mask in registers
-            // (Offset, Scale and Intersects in full, without the struct copies that send them through the stack).
             float x = (ink.X + at.X) * scale, y = (ink.Y + at.Y) * scale, w = ink.Width * scale, h = ink.Height * scale;
             if (!(x < mask.X + mask.Width && mask.X < x + w && y < mask.Y + mask.Height && mask.Y < y + h
                 && w > 0 && h > 0 && mask.Width > 0 && mask.Height > 0))
@@ -723,14 +718,13 @@ public sealed partial class SignalWindow : IDisposable
     [MethodImpl(MethodImplOptions.NoInlining)]
     void PaintWithEffects(int id, Point parentOrigin, in Style st, in LayoutBox box, Point at, Bounds mask, TextStyle ts, float scale)
     {
-        // A fixed box is placed in the window, whatever holds it (as an overlay painted now its origin is the window's).
         if (st.Position == Position.Fixed && id != _overlayNow)
         {
             at = new Point(box.X, box.Y);
         }
 
         var b = new Bounds(at.X, at.Y, box.Width, box.Height);
-        bool noHits = _noHits;   // a pass-through node sets it for its subtree; put back after
+        bool noHits = _noHits;
         var e = PaintEffects(id, parentOrigin, in st, in box, b, mask, ts, scale);
         if (e != EffectsDone)
         {
@@ -761,12 +755,12 @@ public sealed partial class SignalWindow : IDisposable
         ref var fx = ref _store.EffectsOf(id);
         if (fx.Overlay && id != _overlayNow)
         {
-            _deferred.Add((id, parentOrigin, ts, fx.OverlayPriority, _noHits));   // inside a pass-through node, it passes the pointer too
+            _deferred.Add((id, parentOrigin, ts, fx.OverlayPriority, _noHits));
             return EffectsDone;
         }
         if (fx.PassThrough || fx.Inert)
         {
-            _noHits = true;   // PaintNode puts it back once the subtree is drawn
+            _noHits = true;
         }
 
         if (!(fx.Opacity != 1 || fx.KeepLayer || fx.Transform.HasValue || fx.Live))
@@ -787,7 +781,6 @@ public sealed partial class SignalWindow : IDisposable
         return EffectsDone;
     }
 
-    // Out of line, as are PaintEffects and PaintLive: inlined into PaintNode, the walk every repaint makes, they slow it down.
     [MethodImpl(MethodImplOptions.NoInlining)]
     bool InLiveView(in Bounds ink) => _scene.ToLiveSpace(ink).Intersects(_cull);
 
@@ -805,7 +798,6 @@ public sealed partial class SignalWindow : IDisposable
     void PaintBox(int id, in Style st, in LayoutBox box, Bounds b, Bounds mask, TextStyle ts, float scale)
     {
         PaintBoxAndContent(id, in st, in box, b, mask, ts, scale);
-        // Its outline or focus ring, over what it holds and outside its own clip.
         if (UiStore.DrawsOutline(_store.Ui[id].Flags, in st, _ringsReserved))
         {
             PaintOutline(id, in st, b, mask, scale);
@@ -826,14 +818,12 @@ public sealed partial class SignalWindow : IDisposable
         ref var ui = ref _store.Ui[id];
         ui.PaintStamp = _stamp;
         ui.Outline = 0;
-        // An interactive node leaves a hitbox, and hover follows it (like GPUI's hit test after prepaint).
         bool hovered = false;
         if (!_noHits && _store.IsInteractive(id, in st))
         {
             var hit = new Hitbox { Id = id, Gen = tree.Generation(id), Mask = mask.Scale(1f / scale) };
             if (_scene.InLiveLayer)
             {
-                // Kept in its layer's space with its exact clips, so it follows the layer when that moves.
                 Matrix3x2.Invert(_scene.LayerTransform, out hit.Inverse);
                 hit.Transformed = true;
                 hit.Bounds = b;
@@ -864,7 +854,6 @@ public sealed partial class SignalWindow : IDisposable
         }
         if ((ui.Flags & UiFlags.StateStyled) != 0 && hovered != ((ui.Flags & UiFlags.Hovered) != 0))
         {
-            // Content moved under a still pointer: the state style shows next frame.
             _store.SetState(id, NodeStates.Hover, hovered);
             _windowHost?.RequestFrame();
         }
@@ -877,8 +866,6 @@ public sealed partial class SignalWindow : IDisposable
         {
             ui.Flags &= ~UiFlags.Hovered;
         }
-        // A box whose colour is bound or changes on hover keeps a quad even while transparent, so a
-        // change can be restyled in place instead of repainting.
         bool own = (ui.Flags & UiFlags.OwnBackground) != 0;
         var background = _store.BackgroundOf(in ui, in st);
         ui.Quad = Painter.PaintBox(_scene, st, background, b, mask, scale, hovered,
@@ -901,8 +888,6 @@ public sealed partial class SignalWindow : IDisposable
         }
 
         var cts = _store.WithOwnColor(in ui, ts.Refine(st));
-        // Inside a live layer, the window's mask stays as it came from outside, since the layer moves under it:
-        // the box clips exactly, in the layer's space, and culls by where it is drawn now, which moves with it.
         var cmask = mask;
         bool clip = false, liveClip = false;
         if (st.ClipsContent)
@@ -915,7 +900,6 @@ public sealed partial class SignalWindow : IDisposable
             else
             {
                 cmask = _scene.ToWindow(Painter.Inner(st, b).Scale(scale)).Intersect(mask);
-                // Rounded corners clip what the box holds exactly, as does any clip under a turned layer.
                 clip = !st.CornerRadii.IsZero || !_scene.IsAxisAligned;
             }
         }
@@ -966,7 +950,6 @@ public sealed partial class SignalWindow : IDisposable
         }
     }
 
-    // Inside a live layer, a box that clips culls what it holds to its inside, kept until it is done.
     readonly Stack<Bounds> _cullStack = new();
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -988,7 +971,6 @@ public sealed partial class SignalWindow : IDisposable
             case ContentKind.Image when c.Image is { } image:
                 {
                     var dest = UiStore.Fit(inner, c.Natural, c.Fit);
-                    // Rounded corners, or an image larger than its box, clip to the box.
                     bool clip = !st.CornerRadii.IsZero || !inner.Contains(dest);
                     if (clip)
                     {
@@ -1016,7 +998,6 @@ public sealed partial class SignalWindow : IDisposable
                     canvas.Size = inner.Size;
                     if (_scene.InLiveLayer)
                     {
-                        // Clipped to its box exactly, in the layer's space, since the window's mask does not move with it.
                         canvas.Mask = mask;
                         _scene.PushClip(inner.Scale(scale), default);
                         draw.Run(canvas);
@@ -1041,7 +1022,6 @@ public sealed partial class SignalWindow : IDisposable
         int done = 0;
         while (done < _deferred.Count)
         {
-            // Sort this wave by priority, keeping tree order among equals (insertion sort: a handful).
             for (int i = done + 1; i < _deferred.Count; i++)
             {
                 var item = _deferred[i];
@@ -1055,7 +1035,6 @@ public sealed partial class SignalWindow : IDisposable
                 var (id, origin, ts, _, noHits) = _deferred[done];
                 ref readonly var box = ref _store.Tree.Box(id);
                 ref var fx = ref _store.EffectsOf(id);
-                // A fixed box's own box is in the window: what holds it adds nothing.
                 if (_store.Tree.StyleOf(id).Position == Position.Fixed)
                 {
                     origin = default;
@@ -1063,7 +1042,6 @@ public sealed partial class SignalWindow : IDisposable
 
                 if (fx.Snap)
                 {
-                    // Moved, not resized, to stay inside the window (the left and top edges win).
                     var vp = _host.LogicalSize;
                     float x = origin.X + box.X, y = origin.Y + box.Y;
                     float dx = MathF.Max(-x, MathF.Min(0, vp.Width - (x + box.Width)));
@@ -1264,7 +1242,6 @@ public sealed partial class SignalWindow : IDisposable
             bool show = CaretShows(_dispatcher.Now);
             _caretColor = colors.Caret;
             _caretShown = show;
-            // Ordered over all of the field's inside, so a move within it can move the quad and keep its order.
             var inside = Painter.Inner(st, new Bounds(origin.X, origin.Y, box.Width, box.Height)).Scale(scale);
             _caretQuad = _scene.InsertMovableQuad(new QuadPrim
             {
@@ -1342,8 +1319,6 @@ public sealed partial class SignalWindow : IDisposable
         return true;
     }
 
-    // ---------------------------------------------------------------- input
-
     /// <summary>
     /// All interactive nodes under the point, outermost first, where the last repaint drew them: the
     /// hitboxes it left. Rows scrolled out of view, or drawn by an earlier repaint only, left none.
@@ -1362,7 +1337,6 @@ public sealed partial class SignalWindow : IDisposable
     {
         path.Clear();
         var hits = _hits;
-        // A modal layer that blocks the pointer: only it, and the node it lets the pointer reach, are hit.
         int layer = 0;
         Node reach = default;
         if (_store.HasModals)
@@ -1384,7 +1358,6 @@ public sealed partial class SignalWindow : IDisposable
         var tree = _store.Tree;
         int topId = hits[top].Id;
         bool alive = tree.IsLive(topId, hits[top].Gen);
-        // The path ends at the layer (or reached node) the top hit is in: nothing above it hears the pointer.
         int stop = layer == 0 ? 0 : Reaches(in hits[top], layer, reach);
         for (int i = 0; i < top; i++)
         {
@@ -1426,7 +1399,6 @@ public sealed partial class SignalWindow : IDisposable
         ClearPressed();
     }
 
-    // The root a hit is under, of the modal layer and the node outside it the pointer reaches: that one's id, or 0.
     int Reaches(in Hitbox h, int layer, Node reach)
     {
         if (!_store.Tree.IsLive(h.Id, h.Gen))
@@ -1451,8 +1423,6 @@ public sealed partial class SignalWindow : IDisposable
 
     void UpdateHover(bool fireHandlers)
     {
-        // Hover is recomputed against the bounds from the last paint. Handlers are outside code that
-        // may add or free nodes, so every step re-checks its node and never holds a store reference.
         HitTest(_mouse, _path);
         _hoverMouse = _mouse;
         var tree = _store.Tree;
@@ -1485,7 +1455,6 @@ public sealed partial class SignalWindow : IDisposable
             {
                 continue;
             }
-            // A path is a handful of nodes deep, so a linear search is the cheapest membership test.
             if ((_store.Ui[n.Id].Flags & UiFlags.Hovered) == 0 || _path.Contains((n.Id, n.Gen)))
             {
                 continue;
@@ -1575,7 +1544,6 @@ public sealed partial class SignalWindow : IDisposable
         {
             return;
         }
-        // Before the first layout the target has no bounds to place the input method by: settle after the frame.
         _textInputSynced = !NeedsLayout;
         if (!_textInputSynced)
         {
@@ -1609,18 +1577,20 @@ public sealed partial class SignalWindow : IDisposable
         _imeArea = new Bounds(at.X, at.Y, box.Width, box.Height);
         _imeCursor = 0;
         _windowHost.StartTextInput(_imeArea, 0);
-        // An editor's repaint then puts the area on the caret's line.
         if ((_store.Ui[target].Flags & UiFlags.Editor) != 0)
         {
             _repaint = true;
         }
     }
 
-    /// <summary>
-    /// Deliver input. Handlers run inside one reactive batch. Returns whether anything took the event:
-    /// a key or text handler that returned true, a field, Tab moving focus, or a pointer event over an
-    /// interactive node. An app can give keys nobody took to its own shortcuts.
-    /// </summary>
+    /// <summary>Delivers input to the window.</summary>
+    /// <param name="e">The event.</param>
+    /// <returns><see langword="true"/> if anything took the event: a key or text handler that returned
+    /// <see langword="true"/>, a field, Tab moving focus, or a pointer event over an interactive node; otherwise,
+    /// <see langword="false"/>.</returns>
+    /// <remarks>
+    /// Handlers run inside one reactive batch. An app can give keys nobody took to its own shortcuts.
+    /// </remarks>
     public bool Dispatch(InputEvent e)
     {
         using var _ = Reactive.BatchScope();
@@ -1629,7 +1599,6 @@ public sealed partial class SignalWindow : IDisposable
         try { return DispatchEvent(e); }
         catch (Exception error)
         {
-            // A handler of a node inside an error boundary threw: the boundary shows its fallback.
             var from = _handlerNode;
             _handlerNode = default;
             if (!_store.RouteHandlerError(from, error))
@@ -1650,7 +1619,6 @@ public sealed partial class SignalWindow : IDisposable
         {
             return true;
         }
-        // InputEvent is a hand-written union: this switch calls its TryGetValue overloads and boxes nothing.
         switch (e)
         {
             case MouseMoveEvent m:
@@ -1707,7 +1675,6 @@ public sealed partial class SignalWindow : IDisposable
         }
     }
 
-    // The innermost node the last hit test found under the pointer.
     Node PathTarget()
     {
         for (int i = _path.Count - 1; i >= 0; i--)
@@ -1779,9 +1746,7 @@ public sealed partial class SignalWindow : IDisposable
         {
             _store.WindowActive(this, f.Focused);
         }
-        // A caret shows only in the active window.
         if (Focused.IsAlive && (_store.Ui[Focused.Id].Flags & UiFlags.Editor) != 0) { _repaint = true; ResetBlink(); }
-        // A press can't be held across a switch to another window: end any drag the release won't reach.
         if (!f.Focused) { ClearPressed(); _spaceHeld = default; CancelDrag(); }
         if (!f.Focused && _capture.IsAlive)
         {
@@ -1847,7 +1812,6 @@ public sealed partial class SignalWindow : IDisposable
         _downButton = d.Button;
         if (d.Button == MouseButton.Left)
         {
-            // Focus goes to the innermost focusable node pressed, or nowhere, unless a node that keeps focus comes first.
             Node focus = default;
             bool keep = false;
             for (int i = _path.Count - 1; i >= 0; i--)
@@ -1866,7 +1830,6 @@ public sealed partial class SignalWindow : IDisposable
             {
                 SetFocus(focus);
             }
-            // What was pressed is active until the button comes up.
             ClearPressed();
             foreach (var (id, gen) in _path)
             {
@@ -1876,7 +1839,6 @@ public sealed partial class SignalWindow : IDisposable
                     _pressed.Add((id, gen));
                 }
             }
-            // The innermost field or pointer-move listener pressed captures the pointer until release.
             _capture = default;
             for (int i = _path.Count - 1; i >= 0; i--)
             {
@@ -2009,7 +1971,6 @@ public sealed partial class SignalWindow : IDisposable
             return true;
         }
         var focused = Focused;
-        // A disabled node that keeps focus (FocusableWhenDisabled) takes no keys: they go on to its ancestors.
         if (focused.IsAlive && _store.IsDisabled(focused.Id))
         {
             focused = default;
@@ -2024,7 +1985,6 @@ public sealed partial class SignalWindow : IDisposable
         {
             return true;
         }
-        // Key bindings, then the nodes' own key handlers.
         if (MatchBindings(k))
         {
             return true;
@@ -2034,16 +1994,11 @@ public sealed partial class SignalWindow : IDisposable
         {
             return true;
         }
-        // Then the nodes hearing keys from anywhere in the window (a popup's Escape).
         if (_store.WindowKey(this, k))
         {
             return true;
         }
-        // What no handler took, the window's defaults get, as Tab does. A focused node with a click handler takes
-        // Enter and Space, as a native button does: Enter clicks it, Space clicks it when let go (as it goes down, for
-        // one that says PressOnKeyDown), and a held key clicks once. Its own key handler comes first, so a node can
-        // give Enter another meaning.
-        focused = Focused;   // a handler may have moved focus
+        focused = Focused;
         if (focused.IsAlive && TakesActivation(focused.Id, k.Key, k.Modifiers))
         {
             if (k.IsRepeat)
@@ -2111,9 +2066,10 @@ public sealed partial class SignalWindow : IDisposable
     Signal<bool>? _accessKeysShown;
 
     /// <summary>
-    /// Gets a value indicating whether access keys show: while Alt is held, where the platform uses access keys. Read in
-    /// a binding, it follows the key, so a label can underline its access key only then.
+    /// Gets a value indicating whether access keys show: while Alt is held, where the platform uses access keys.
     /// </summary>
+    /// <value><see langword="true"/> while access keys show; otherwise, <see langword="false"/>.</value>
+    /// <remarks>Read in a binding, it follows the key, so a label can underline its access key only then.</remarks>
     public bool AccessKeysShown => (_accessKeysShown ??= new Signal<bool>(false)).Value;
 
     void ShowAccessKeys(bool on)
@@ -2155,7 +2111,7 @@ public sealed partial class SignalWindow : IDisposable
         key is Key.Enter or Key.Space && modifiers == Modifiers.None
         && (_store.Ui[id].Flags & (key == Key.Enter ? UiFlags.Editor | UiFlags.NoEnterActivation : UiFlags.Editor)) == 0
         && _store.Clicks[id] != null && !_store.IsDisabled(id)
-        && (key == Key.Enter || _store.AccessOf(id)?.Role != Role.Link);   // a link follows on Enter, as a native one does
+        && (key == Key.Enter || _store.AccessOf(id)?.Role != Role.Link);
 
     /// <summary>Click <paramref name="node"/> at its centre with the primary button, as a key or an assistive technology presses it.</summary>
     internal void Press(Node node)
@@ -2171,7 +2127,6 @@ public sealed partial class SignalWindow : IDisposable
         click(new ClickEvent(new Point(at.X + box.Width / 2, at.Y + box.Height / 2), MouseButton.Left, Pointer: PointerKind.Keyboard));
     }
 
-    // The node Space went down on: pressed (its Active styles on) until Space comes up, focus moves or it is disabled.
     Node _spaceHeld;
 
     void HoldSpace(Node n)
@@ -2278,14 +2233,11 @@ public sealed partial class SignalWindow : IDisposable
         _focusVisible = visible;
         if (_spaceHeld != default)
         {
-            ReleaseSpace();   // Space held on a node it leaves presses nothing
+            ReleaseSpace();
         }
 
         using (Reactive.BatchScope())
         {
-            // The states first, all of them, so a handler that moves focus on starts from states that match. FocusWithin goes
-            // on up the new focus's path, where the nodes holding both already have it, then off up the old one's as far as
-            // the first node holding the new: switched off and on, each of those with states would be resolved again.
             Span<int> path = stackalloc int[WithinPath];
             int count = 0;
             if (n.IsAlive)
@@ -2317,7 +2269,7 @@ public sealed partial class SignalWindow : IDisposable
         UpdateTextInput();
         if (old.IsAlive)
         {
-            _store.Tree.MarkChanged(old.Id, ChangeMarks.States);   // its focused state, for the accessibility tree
+            _store.Tree.MarkChanged(old.Id, ChangeMarks.States);
         }
 
         if (n.IsAlive)
@@ -2328,21 +2280,18 @@ public sealed partial class SignalWindow : IDisposable
         _accessDirty = true;
     }
 
-    /// <summary>Take focus away from whatever has it.</summary>
+    /// <summary>Takes focus away from whatever has it.</summary>
     public void ClearFocus() => SetFocus(default);
 
-    // Whether the focused node's focus came from a key (or it is a text field), as its FocusVisible state says.
     bool _focusVisible;
 
     internal bool FocusVisible => _focusVisible && _focused.IsAlive;
 
-    // Whether the last input was a key (focus moved by it shows a ring) or the pointer (it doesn't).
     bool _keyboardFocus;
     readonly List<(int Id, int Gen)> _pressed = new();
 
-    const int WithinPath = 64;   // the nodes of the new focus's path kept to stop the old one's at; deeper is checked by walking
+    const int WithinPath = 64;
 
-    // Focus on the node: Focused, FocusVisible, and FocusWithin on it and the nodes holding it, noted in path (as many as fit).
     int FocusStatesOn(Node n, bool visible, Span<int> path)
     {
         _store.SetState(n.Id, NodeStates.Focused, true);
@@ -2361,8 +2310,6 @@ public sealed partial class SignalWindow : IDisposable
         return count;
     }
 
-    // Focus off the node, and FocusWithin off it and the nodes holding it, up to the first that holds the new focus too:
-    // one in path, or, past a full path, one found holding deep by walking up from it.
     void FocusStatesOff(Node n, ReadOnlySpan<int> path, int deep)
     {
         _store.SetState(n.Id, NodeStates.Focused, false);
@@ -2453,7 +2400,6 @@ public sealed partial class SignalWindow : IDisposable
         var tree = _store.Tree;
         int first = 0, last = 0, before = 0, after = 0;
         bool seen = false;
-        // A modal layer that traps focus: Tab goes round its stops only.
         int root = _store.HasModals && _store.ModalLayer(_root.Id, ModalMode.TrapFocus, out _) is var layer and not 0 ? layer : _root.Id;
         bool allControls = PlatformConventions.Current.KeyboardReach == KeyboardReach.AllControls;
         if (_store.HasTabMoves)
@@ -2466,7 +2412,6 @@ public sealed partial class SignalWindow : IDisposable
         {
             for (int id = root; id != 0;)
             {
-                // Hidden and disabled subtrees are skipped whole; a node focusable when disabled stays a stop itself.
                 var flags = _store.Ui[id].Flags;
                 bool hidden = tree.StyleOf(id).Hidden || _store.IsInert(id, flags);
                 bool disabled = (flags & UiFlags.Disabled) != 0;
@@ -2475,7 +2420,7 @@ public sealed partial class SignalWindow : IDisposable
                     && (allControls || ReachedInTextAndLists(id, flags));
                 if (!hidden && id == current)
                 {
-                    seen = true;   // where Tab moves from, a stop or not
+                    seen = true;
                 }
                 else if (!hidden && stop)
                 {
@@ -2514,7 +2459,6 @@ public sealed partial class SignalWindow : IDisposable
             : (after != 0 ? after : first);
     }
 
-    // Where Tab is going from, and the stops around it, as the walk finds them.
     struct TabScan
     {
         public int Current, First, Last, Before, After;
@@ -2526,9 +2470,6 @@ public sealed partial class SignalWindow : IDisposable
         || _store.AccessOf(id)?.Role is Role.TextField or Role.TextArea or Role.SearchBox or Role.ComboBox
             or Role.List or Role.ListBox or Role.Tree or Role.Table or Role.Grid;
 
-    // Tab order with subtrees moved after other nodes (TabOrderAfter): tree order, except that a moved subtree is passed
-    // over where it sits and walked right after its anchor and what the anchor holds. Recursive, as a key press affords;
-    // the loop above is the same walk when nothing is moved.
     void ScanTabOrder(int id, int root, ref TabScan s)
     {
         var tree = _store.Tree;
@@ -2589,6 +2530,11 @@ public sealed partial class SignalWindow : IDisposable
         }
     }
 
+    /// <inheritdoc />
+    /// <remarks>
+    /// Disposing the window disposes what its component function made (nodes, bindings, effects, timers and key
+    /// bindings made inside it) and frees its tree.
+    /// </remarks>
     public void Dispose()
     {
         if (_disposed)
@@ -2617,6 +2563,6 @@ public sealed partial class SignalWindow : IDisposable
             _store.FreeSubtree(_root.Id);
         }
 
-        IdleTrim.Touch();   // a closed window may leave the arrays mostly empty: trim once things go quiet
+        IdleTrim.Touch();
     }
 }
