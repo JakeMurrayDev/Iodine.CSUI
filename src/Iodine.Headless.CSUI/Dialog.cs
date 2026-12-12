@@ -6,10 +6,7 @@ namespace Iodine.Headless.CSUI;
 
 /// <summary>
 /// A panel over the app for a task the user finishes or puts aside before going on: settings, a form, a choice with more
-/// to it than yes or no. Opened, it holds the window (<see cref="Modal"/>): Tab keeps to it, assistive technology finds
-/// only it, and the pointer reaches nothing else, so a press outside lands on its backdrop and closes it. Focus moves in
-/// as it opens (its first Tab stop, else the popup) and goes back to its trigger as it closes. Escape closes the dialog
-/// on top; a dialog opened from inside another stays above it, and the one under it waits.
+/// to it than yes or no.
 /// <code>
 /// var edit = new Dialog();
 /// Div().Children(
@@ -23,17 +20,26 @@ namespace Iodine.Headless.CSUI;
 ///                 edit.Close(Div().Child(Text("Save")))))))));
 /// </code>
 /// </summary>
+/// <remarks>
+/// <para>Opened, it holds the window (<see cref="Modal"/>): Tab keeps to it, assistive technology finds only it, and the
+/// pointer reaches nothing else, so a press outside lands on its backdrop and closes it.</para>
+/// <para>Focus moves in as it opens (its first Tab stop, else the popup) and goes back to its trigger as it closes.
+/// Escape closes the dialog on top; a dialog opened from inside another stays above it, and the one under it
+/// waits.</para>
+/// </remarks>
 public sealed class Dialog
 {
     readonly Popup _store;
 
-    /// <summary>A dialog that keeps its own state, starting open or not.</summary>
+    /// <summary>Initializes a new instance of the <see cref="Dialog"/> class.</summary>
+    /// <param name="open">Whether the dialog starts open.</param>
+    /// <remarks>The dialog keeps its own state.</remarks>
     public Dialog(bool open = false) : this(Signal(open)) { }
 
-    /// <summary>A dialog whose state is <paramref name="open"/>: it reads and sets that signal.</summary>
+    /// <summary>Initializes a new instance of the <see cref="Dialog"/> class.</summary>
+    /// <param name="open">The signal that holds whether the dialog is open; the dialog reads and sets it.</param>
     public Dialog(Signal<bool> open) => _store = OverWindow(open);
 
-    // What a dialog is made of: a popup over the whole window, taking focus, whose transitions always play.
     internal static Popup OverWindow(Signal<bool> open) => new(open)
     {
         Anchored = false,
@@ -43,109 +49,142 @@ public sealed class Dialog
         Modality = PopupModal.Modal,
     };
 
-    /// <summary>Asked before it opens or closes, with why. Cancel to keep it as it is.</summary>
+    /// <summary>Gets or initializes the handler asked before the dialog opens or closes, with why.</summary>
+    /// <value>The handler, or <see langword="null"/> for none.</value>
+    /// <remarks>Canceling the details keeps the dialog as it is.</remarks>
     public ChangeHandler<bool>? OnChange { get => _store.OnChange; init => _store.OnChange = value; }
 
-    /// <summary>Called once it has finished opening or closing, its transitions done, with whether it opened.</summary>
+    /// <summary>Gets or initializes the handler called once the dialog has finished opening or closing, its transitions done.</summary>
+    /// <value>The handler, given whether the dialog opened, or <see langword="null"/> for none.</value>
     public Action<bool>? OnChangeComplete { get => _store.Completed; init => _store.Completed = value; }
 
-    /// <summary>
-    /// How it holds the window while open: <see cref="PopupModal.Modal"/> (the default), the pointer reaching nothing
-    /// else; <see cref="PopupModal.TrapFocus"/>, Tab keeping to it but the pointer free, a press outside closing it as it
-    /// goes down; or <see cref="PopupModal.None"/>, a dialog beside the app, closed by a click outside or by focus moving out.
-    /// </summary>
+    /// <summary>Gets or initializes how the dialog holds the window while open.</summary>
+    /// <value>
+    /// <see cref="PopupModal.Modal"/>, the pointer reaching nothing else; <see cref="PopupModal.TrapFocus"/>, Tab keeping
+    /// to it but the pointer free, a press outside closing it as it goes down; or <see cref="PopupModal.None"/>, a dialog
+    /// beside the app, closed by a click outside or by focus moving out. The default is <see cref="PopupModal.Modal"/>.
+    /// </value>
     public PopupModal Modal { get => _store.Modality; init => _store.Modality = value; }
 
-    /// <summary>A press outside leaves it open: only Escape, a <see cref="Close"/> part, its trigger or code close it.</summary>
+    /// <summary>Gets or initializes a value indicating whether a press outside leaves the dialog open.</summary>
+    /// <value>
+    /// <see langword="true"/> if only Escape, a <see cref="Close"/> part, its trigger or code close it; otherwise,
+    /// <see langword="false"/>.
+    /// </value>
     public bool DisablePointerDismissal { get => !_store.PointerDismissal; init => _store.PointerDismissal = !value; }
 
-    /// <summary>
-    /// Where focus goes as it opens, given what opened it (null: code): by default its first Tab stop, else the popup
-    /// (the popup on touch, so no keyboard comes up). Return <c>default</c> to leave focus where it is.
-    /// </summary>
+    /// <summary>Gets or initializes the function that says where focus goes as the dialog opens.</summary>
+    /// <value>
+    /// A function given what opened the dialog (<see langword="null"/> for code) that returns the node to focus, or
+    /// <c>default</c> to leave focus where it is; or <see langword="null"/> for the default.
+    /// </value>
+    /// <remarks>By default focus goes to the dialog's first Tab stop, else the popup (the popup on touch, so no keyboard comes up).</remarks>
     public Func<PointerKind?, Node>? InitialFocus { get => _store.InitialFocusTo; init => _store.InitialFocusTo = value; }
 
-    /// <summary>
-    /// Where focus goes as it closes, given what closed it (null: code): by default its trigger, else what held focus
-    /// before it opened. Return <c>default</c> to leave focus where it is.
-    /// </summary>
+    /// <summary>Gets or initializes the function that says where focus goes as the dialog closes.</summary>
+    /// <value>
+    /// A function given what closed the dialog (<see langword="null"/> for code) that returns the node to focus, or
+    /// <c>default</c> to leave focus where it is; or <see langword="null"/> for the default.
+    /// </value>
+    /// <remarks>By default focus goes back to the dialog's trigger, else to what held focus before it opened.</remarks>
     public Func<PointerKind?, Node>? FinalFocus { get => _store.FinalFocusTo; init => _store.FinalFocusTo = value; }
 
-    /// <summary>Draw order among overlays: higher above lower, then in tree order. A dialog opened from inside another is above it whatever this is.</summary>
+    /// <summary>Gets or initializes the dialog's draw order among overlays.</summary>
+    /// <value>The layer: higher draws above lower, then tree order decides.</value>
+    /// <remarks>A dialog opened from inside another is above it whatever this is.</remarks>
     public int Layer { get => _store.Layer; init => _store.Layer = value; }
 
-    /// <summary>Whether it is open. Read as a signal.</summary>
+    /// <summary>Gets a value indicating whether the dialog is open, read as a signal.</summary>
+    /// <value><see langword="true"/> if the dialog is open; otherwise, <see langword="false"/>.</value>
     public bool Open => _store.Open;
 
-    /// <summary>The trigger it is open on, or was last open on while it closes. Read as a signal.</summary>
+    /// <summary>Gets the trigger the dialog is open on, or was last open on while it closes, read as a signal.</summary>
+    /// <value>The trigger, or <c>default</c> if it was opened without one.</value>
     public Node ActiveTrigger => _store.ActiveTrigger;
 
-    /// <summary>Where the popup is in opening or closing. Read as a signal.</summary>
+    /// <summary>Gets where the popup is in opening or closing, read as a signal.</summary>
+    /// <value>The popup's transition status.</value>
     public TransitionStatus Status => _store.Status;
 
-    /// <summary>What last opened or closed it. Read as a signal.</summary>
+    /// <summary>Gets what last opened or closed the dialog, read as a signal.</summary>
+    /// <value>The reason for the last change.</value>
     public ChangeReason Reason => _store.Reason;
 
-    /// <summary>Whether it was built inside another dialog's popup, and so opens above that one.</summary>
+    /// <summary>Gets a value indicating whether the dialog was built inside another dialog's popup, and so opens above that one.</summary>
+    /// <value><see langword="true"/> if the dialog is nested; otherwise, <see langword="false"/>.</value>
     public bool Nested => _store.Nested;
 
-    /// <summary>How many dialogs are open above it, each opened from the one under it: for a stack that steps back. Read as a signal.</summary>
+    /// <summary>Gets how many dialogs are open above this one, each opened from the one under it, read as a signal.</summary>
+    /// <value>The number of nested dialogs open above it.</value>
+    /// <remarks>Use it for a stack that steps back.</remarks>
     public int NestedOpen => _store.NestedOpen;
 
-    /// <summary>
-    /// Make <paramref name="node"/> a trigger: a button that opens the dialog, expanded to assistive technology while it
-    /// is open on it, holding <see cref="NodeStates.Open"/> then.
-    /// </summary>
+    /// <summary>Makes a node a trigger: a button that opens the dialog.</summary>
+    /// <param name="node">The trigger.</param>
+    /// <param name="disabled">A function, read as a signal, that says whether the trigger is disabled, or <see langword="null"/> if it never is.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>The trigger is expanded to assistive technology while the dialog is open on it, and holds <see cref="NodeStates.Open"/> then.</remarks>
     public Node Trigger(Node node, Func<bool>? disabled = null) => DialogParts.Trigger(_store, node, disabled);
 
-    /// <summary>
-    /// Where the dialog lives in the tree: a node taking no space that holds what <paramref name="build"/> makes while it
-    /// is open or closing, drawn above the window. Place it near the trigger; a dialog whose portal is built inside
-    /// another's popup is nested in it. <paramref name="keepMounted"/> builds it once and hides it while closed.
-    /// </summary>
+    /// <summary>Makes the node where the dialog lives in the tree: it takes no space and holds what a function builds while the dialog is open or closing, drawn above the window.</summary>
+    /// <param name="build">The function that builds the dialog's content.</param>
+    /// <param name="keepMounted">Whether the content is built once and hidden while closed.</param>
+    /// <returns>The portal node.</returns>
+    /// <remarks>Place it near the trigger. A dialog whose portal is built inside another's popup is nested in it.</remarks>
     public Node Portal(Func<Node> build, bool keepMounted = false) => _store.Portal(build, keepMounted);
 
-    /// <summary>
-    /// Make <paramref name="node"/> a backdrop over the whole window, under the popup: a press on it is a press outside.
-    /// A nested dialog's is left out, the one under it already covering the window, unless <paramref name="forceRender"/>.
-    /// Holds Open, Starting, Ending, Nested and NestedOpen.
-    /// </summary>
+    /// <summary>Makes a node a backdrop over the whole window, under the popup: a press on it is a press outside.</summary>
+    /// <param name="node">The backdrop.</param>
+    /// <param name="forceRender">Whether a nested dialog draws its backdrop too.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// A nested dialog's backdrop is left out, the one under it already covering the window, unless
+    /// <paramref name="forceRender"/> is <see langword="true"/>. It holds Open, Starting, Ending, Nested and NestedOpen.
+    /// </remarks>
     public Node Backdrop(Node node, bool forceRender = false) => _store.Backdrop(node, null, forceRender);
 
-    /// <summary>
-    /// Make <paramref name="node"/> a box over the whole window to hold the popup: to place it (centred, at the top), and
-    /// to scroll a popup taller than the window. A press on it outside the popup is a press outside. Holds Open,
-    /// Starting, Ending, Nested and NestedOpen.
-    /// </summary>
+    /// <summary>Makes a node a box over the whole window to hold the popup: to place it (centered, at the top), and to scroll a popup taller than the window.</summary>
+    /// <param name="node">The viewport.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>A press on it outside the popup is a press outside. It holds Open, Starting, Ending, Nested and NestedOpen.</remarks>
     public Node Viewport(Node node) => _store.Viewport(node);
 
-    /// <summary>
-    /// Make <paramref name="node"/> the dialog's surface: a dialog to assistive technology, modal while it holds the
-    /// window, named by its <see cref="Title"/> and described by its <see cref="Description"/>, focusable but not a Tab
-    /// stop. It holds Open, Starting, Ending, Nested and NestedOpen, and leaves the tree once its transitions end.
-    /// </summary>
+    /// <summary>Makes a node the dialog's surface: a dialog to assistive technology, focusable but not a Tab stop.</summary>
+    /// <param name="node">The popup.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// It is modal while it holds the window, named by its <see cref="Title"/> and described by its
+    /// <see cref="Description"/>. It holds Open, Starting, Ending, Nested and NestedOpen, and leaves the tree once its
+    /// transitions end.
+    /// </remarks>
     public Node Popup(Node node) => _store.Surface(node, Role.Dialog);
 
-    /// <summary>Make <paramref name="node"/> the dialog's heading: it names the popup to assistive technology.</summary>
+    /// <summary>Makes a node the dialog's heading: it names the popup to assistive technology.</summary>
+    /// <param name="node">The title.</param>
+    /// <returns>The node.</returns>
     public Node Title(Node node) => _store.Title(node.Heading(2));
 
-    /// <summary>Make <paramref name="node"/> the dialog's description: assistive technology reads it after the name.</summary>
+    /// <summary>Makes a node the dialog's description: assistive technology reads it after the name.</summary>
+    /// <param name="node">The description.</param>
+    /// <returns>The node.</returns>
     public Node Description(Node node) => _store.Description(node);
 
-    /// <summary>Make <paramref name="node"/> a button that closes the dialog.</summary>
+    /// <summary>Makes a node a button that closes the dialog.</summary>
+    /// <param name="node">The button.</param>
+    /// <param name="disabled">A function, read as a signal, that says whether the button is disabled, or <see langword="null"/> if it never is.</param>
+    /// <returns>The node.</returns>
     public Node Close(Node node, Func<bool>? disabled = null) => DialogParts.Close(_store, node, disabled);
 
-    /// <summary>Open it from code, on <paramref name="trigger"/> (one of its triggers, or none): it takes focus as when pressed.</summary>
+    /// <summary>Opens the dialog from code: it takes focus as when pressed.</summary>
+    /// <param name="trigger">One of its triggers to open on, or <c>default</c> for none.</param>
     public void Show(Node trigger = default) => _store.Show(trigger);
 
-    /// <summary>Close it from code.</summary>
+    /// <summary>Closes the dialog from code.</summary>
     public void Hide() => _store.Hide();
 }
 
 /// <summary>
-/// A dialog that needs an answer before the user goes on: delete this, discard changes, sign out. It is always modal and
-/// a press outside never closes it: only Escape, a <see cref="Close"/> part (its answers), its trigger or code do.
-/// Assistive technology announces it as an alert dialog.
+/// A dialog that needs an answer before the user goes on: delete this, discard changes, sign out.
 /// <code>
 /// var discard = new AlertDialog();
 /// Div().Children(
@@ -160,14 +199,21 @@ public sealed class Dialog
 ///                 discard.Close(Div().Child(Text("Discard")).OnClick(_ => Discard()))))))));
 /// </code>
 /// </summary>
+/// <remarks>
+/// It is always modal and a press outside never closes it: only Escape, a <see cref="Close"/> part (its answers), its
+/// trigger or code do. Assistive technology announces it as an alert dialog.
+/// </remarks>
 public sealed class AlertDialog
 {
     readonly Popup _store;
 
-    /// <summary>An alert dialog that keeps its own state, starting open or not.</summary>
+    /// <summary>Initializes a new instance of the <see cref="AlertDialog"/> class.</summary>
+    /// <param name="open">Whether the alert dialog starts open.</param>
+    /// <remarks>The alert dialog keeps its own state.</remarks>
     public AlertDialog(bool open = false) : this(Signal(open)) { }
 
-    /// <summary>An alert dialog whose state is <paramref name="open"/>: it reads and sets that signal.</summary>
+    /// <summary>Initializes a new instance of the <see cref="AlertDialog"/> class.</summary>
+    /// <param name="open">The signal that holds whether the alert dialog is open; the alert dialog reads and sets it.</param>
     public AlertDialog(Signal<bool> open)
     {
         _store = Dialog.OverWindow(open);
@@ -175,74 +221,107 @@ public sealed class AlertDialog
         _store.PointerDismissal = false;
     }
 
-    /// <summary>Asked before it opens or closes, with why. Cancel to keep it as it is.</summary>
+    /// <summary>Gets or initializes the handler asked before the alert dialog opens or closes, with why.</summary>
+    /// <value>The handler, or <see langword="null"/> for none.</value>
+    /// <remarks>Canceling the details keeps the alert dialog as it is.</remarks>
     public ChangeHandler<bool>? OnChange { get => _store.OnChange; init => _store.OnChange = value; }
 
-    /// <summary>Called once it has finished opening or closing, its transitions done, with whether it opened.</summary>
+    /// <summary>Gets or initializes the handler called once the alert dialog has finished opening or closing, its transitions done.</summary>
+    /// <value>The handler, given whether the alert dialog opened, or <see langword="null"/> for none.</value>
     public Action<bool>? OnChangeComplete { get => _store.Completed; init => _store.Completed = value; }
 
-    /// <summary>Where focus goes as it opens, given what opened it (see <see cref="Dialog.InitialFocus"/>).</summary>
+    /// <summary>Gets or initializes the function that says where focus goes as the alert dialog opens.</summary>
+    /// <value>A function given what opened it, as for <see cref="Dialog.InitialFocus"/>, or <see langword="null"/> for the default.</value>
     public Func<PointerKind?, Node>? InitialFocus { get => _store.InitialFocusTo; init => _store.InitialFocusTo = value; }
 
-    /// <summary>Where focus goes as it closes, given what closed it (see <see cref="Dialog.FinalFocus"/>).</summary>
+    /// <summary>Gets or initializes the function that says where focus goes as the alert dialog closes.</summary>
+    /// <value>A function given what closed it, as for <see cref="Dialog.FinalFocus"/>, or <see langword="null"/> for the default.</value>
     public Func<PointerKind?, Node>? FinalFocus { get => _store.FinalFocusTo; init => _store.FinalFocusTo = value; }
 
-    /// <summary>Draw order among overlays: higher above lower, then in tree order.</summary>
+    /// <summary>Gets or initializes the alert dialog's draw order among overlays.</summary>
+    /// <value>The layer: higher draws above lower, then tree order decides.</value>
     public int Layer { get => _store.Layer; init => _store.Layer = value; }
 
-    /// <summary>Whether it is open. Read as a signal.</summary>
+    /// <summary>Gets a value indicating whether the alert dialog is open, read as a signal.</summary>
+    /// <value><see langword="true"/> if the alert dialog is open; otherwise, <see langword="false"/>.</value>
     public bool Open => _store.Open;
 
-    /// <summary>The trigger it is open on, or was last open on while it closes. Read as a signal.</summary>
+    /// <summary>Gets the trigger the alert dialog is open on, or was last open on while it closes, read as a signal.</summary>
+    /// <value>The trigger, or <c>default</c> if it was opened without one.</value>
     public Node ActiveTrigger => _store.ActiveTrigger;
 
-    /// <summary>Where the popup is in opening or closing. Read as a signal.</summary>
+    /// <summary>Gets where the popup is in opening or closing, read as a signal.</summary>
+    /// <value>The popup's transition status.</value>
     public TransitionStatus Status => _store.Status;
 
-    /// <summary>What last opened or closed it. Read as a signal.</summary>
+    /// <summary>Gets what last opened or closed the alert dialog, read as a signal.</summary>
+    /// <value>The reason for the last change.</value>
     public ChangeReason Reason => _store.Reason;
 
-    /// <summary>Whether it was built inside a dialog's popup, and so opens above that one.</summary>
+    /// <summary>Gets a value indicating whether the alert dialog was built inside a dialog's popup, and so opens above that one.</summary>
+    /// <value><see langword="true"/> if the alert dialog is nested; otherwise, <see langword="false"/>.</value>
     public bool Nested => _store.Nested;
 
-    /// <summary>How many dialogs are open above it, each opened from the one under it. Read as a signal.</summary>
+    /// <summary>Gets how many dialogs are open above this one, each opened from the one under it, read as a signal.</summary>
+    /// <value>The number of nested dialogs open above it.</value>
     public int NestedOpen => _store.NestedOpen;
 
-    /// <summary>Make <paramref name="node"/> a trigger: a button that opens the alert dialog (see <see cref="Dialog.Trigger"/>).</summary>
+    /// <summary>Makes a node a trigger: a button that opens the alert dialog.</summary>
+    /// <param name="node">The trigger.</param>
+    /// <param name="disabled">A function, read as a signal, that says whether the trigger is disabled, or <see langword="null"/> if it never is.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>It works as <see cref="Dialog.Trigger"/> does.</remarks>
     public Node Trigger(Node node, Func<bool>? disabled = null) => DialogParts.Trigger(_store, node, disabled);
 
-    /// <summary>Where the alert dialog lives in the tree (see <see cref="Dialog.Portal"/>).</summary>
+    /// <summary>Makes the node where the alert dialog lives in the tree.</summary>
+    /// <param name="build">The function that builds the alert dialog's content.</param>
+    /// <param name="keepMounted">Whether the content is built once and hidden while closed.</param>
+    /// <returns>The portal node.</returns>
+    /// <remarks>It works as <see cref="Dialog.Portal"/> does.</remarks>
     public Node Portal(Func<Node> build, bool keepMounted = false) => _store.Portal(build, keepMounted);
 
-    /// <summary>Make <paramref name="node"/> a backdrop over the whole window, under the popup: a press on it does nothing.</summary>
+    /// <summary>Makes a node a backdrop over the whole window, under the popup: a press on it does nothing.</summary>
+    /// <param name="node">The backdrop.</param>
+    /// <param name="forceRender">Whether a nested alert dialog draws its backdrop too.</param>
+    /// <returns>The node.</returns>
     public Node Backdrop(Node node, bool forceRender = false) => _store.Backdrop(node, null, forceRender);
 
-    /// <summary>Make <paramref name="node"/> a box over the whole window to hold the popup (see <see cref="Dialog.Viewport"/>).</summary>
+    /// <summary>Makes a node a box over the whole window to hold the popup.</summary>
+    /// <param name="node">The viewport.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>It works as <see cref="Dialog.Viewport"/> does.</remarks>
     public Node Viewport(Node node) => _store.Viewport(node);
 
-    /// <summary>
-    /// Make <paramref name="node"/> the alert dialog's surface: an alert dialog to assistive technology, modal, named by
-    /// its <see cref="Title"/> and described by its <see cref="Description"/>, focusable but not a Tab stop.
-    /// </summary>
+    /// <summary>Makes a node the alert dialog's surface: an alert dialog to assistive technology, focusable but not a Tab stop.</summary>
+    /// <param name="node">The popup.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>It is modal, named by its <see cref="Title"/> and described by its <see cref="Description"/>.</remarks>
     public Node Popup(Node node) => _store.Surface(node, Role.AlertDialog);
 
-    /// <summary>Make <paramref name="node"/> the alert dialog's heading: it names the popup to assistive technology.</summary>
+    /// <summary>Makes a node the alert dialog's heading: it names the popup to assistive technology.</summary>
+    /// <param name="node">The title.</param>
+    /// <returns>The node.</returns>
     public Node Title(Node node) => _store.Title(node.Heading(2));
 
-    /// <summary>Make <paramref name="node"/> the alert dialog's description: assistive technology reads it after the name.</summary>
+    /// <summary>Makes a node the alert dialog's description: assistive technology reads it after the name.</summary>
+    /// <param name="node">The description.</param>
+    /// <returns>The node.</returns>
     public Node Description(Node node) => _store.Description(node);
 
-    /// <summary>Make <paramref name="node"/> a button that closes the alert dialog: each of its answers is one.</summary>
+    /// <summary>Makes a node a button that closes the alert dialog: each of its answers is one.</summary>
+    /// <param name="node">The button.</param>
+    /// <param name="disabled">A function, read as a signal, that says whether the button is disabled, or <see langword="null"/> if it never is.</param>
+    /// <returns>The node.</returns>
     public Node Close(Node node, Func<bool>? disabled = null) => DialogParts.Close(_store, node, disabled);
 
-    /// <summary>Open it from code, on <paramref name="trigger"/> (one of its triggers, or none).</summary>
+    /// <summary>Opens the alert dialog from code.</summary>
+    /// <param name="trigger">One of its triggers to open on, or <c>default</c> for none.</param>
     public void Show(Node trigger = default) => _store.Show(trigger);
 
-    /// <summary>Close it from code.</summary>
+    /// <summary>Closes the alert dialog from code.</summary>
     public void Hide() => _store.Hide();
 }
 
-// The parts dialogs share beyond the popup.
 static class DialogParts
 {
     public static Node Trigger(Popup store, Node node, Func<bool>? disabled)

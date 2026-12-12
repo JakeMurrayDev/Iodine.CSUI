@@ -4,26 +4,30 @@ using static Iodine.CSUI.UI;
 
 namespace Iodine.Headless.CSUI;
 
-/// <summary>Which way the selected tab moved on screen at the last change.</summary>
+/// <summary>Specifies which way the selected tab moved on screen at the last change.</summary>
 public enum ActivationDirection : byte
 {
-    /// <summary>Not along the list: nothing was selected before or after, the old tab is gone, or the tabs chose for themselves.</summary>
+    /// <summary>
+    /// Specifies a change not along the list: nothing was selected before or after, the old tab is gone, or the tabs chose
+    /// for themselves.
+    /// </summary>
     None,
+
+    /// <summary>Specifies that the new tab lies to the left of the old one.</summary>
     Left,
+
+    /// <summary>Specifies that the new tab lies to the right of the old one.</summary>
     Right,
+
+    /// <summary>Specifies that the new tab lies above the old one.</summary>
     Up,
+
+    /// <summary>Specifies that the new tab lies below the old one.</summary>
     Down,
 }
 
 /// <summary>
-/// Tabs: a list of tabs, one selected, and a panel for each that shows while its tab is selected. The list is one Tab
-/// stop; the arrow keys of its <see cref="Orientation"/> move between tabs (disabled ones too, which can't be selected)
-/// and Home and End go to the first and last. Moving focus selects nothing unless <see cref="ActivateOnFocus"/>: Enter,
-/// Space or a click selects. The open panel is the next Tab stop.
-/// <para>A tab list that keeps its own value selects for itself: the first enabled tab when made with no value, and
-/// again when the selected tab is disabled or taken away, telling <see cref="OnChange"/> afterwards with
-/// <see cref="ChangeReason.Initial"/>, <see cref="ChangeReason.Disabled"/> or <see cref="ChangeReason.Missing"/>.
-/// It does this at the start of the next frame, once every tab has been made.</para>
+/// Tabs: a list of tabs, one selected, and a panel for each that shows while its tab is selected.
 /// <code>
 /// var tabs = new Tabs&lt;string&gt;("overview");
 /// tabs.Root(Div().Children(
@@ -35,6 +39,17 @@ public enum ActivationDirection : byte
 ///     tabs.Panel(Div(), "projects", () => Text("…"))));
 /// </code>
 /// </summary>
+/// <typeparam name="T">The type of the tabs' values.</typeparam>
+/// <remarks>
+/// <para>The list is one Tab stop; the arrow keys of its <see cref="Orientation"/> move between tabs (disabled ones too,
+/// which can't be selected) and Home and End go to the first and last. Moving focus selects nothing unless
+/// <see cref="ActivateOnFocus"/>: Enter, Space or a click selects. The open panel is the next Tab stop.</para>
+/// <para>A tab list that keeps its own value selects for itself: the first enabled tab when made with no value, and
+/// again when the selected tab is disabled or taken away, telling <see cref="OnChange"/> afterwards with
+/// <see cref="ChangeReason.Initial"/>, <see cref="ChangeReason.Disabled"/> or <see cref="ChangeReason.Missing"/>.
+/// It does this at the start of the next frame, once every tab has been made. A value given at a disabled tab stays
+/// until that tab is seen enabled.</para>
+/// </remarks>
 public sealed class Tabs<T>
 {
     static readonly EqualityComparer<T> Eq = EqualityComparer<T>.Default;
@@ -59,20 +74,24 @@ public sealed class Tabs<T>
     T _previous;
     bool _initialPending, _honorInitial, _hadTabs, _choosing;
 
-    /// <summary>A tab list that keeps its own value and selects its first enabled tab.</summary>
+    /// <summary>Initializes a new instance of the <see cref="Tabs{T}"/> class.</summary>
+    /// <remarks>The tab list keeps its own value and selects its first enabled tab.</remarks>
     public Tabs() : this(Signal<T>(default!), explicitValue: false) { }
 
-    /// <summary>A tab list that keeps its own value, starting at <paramref name="value"/> (<c>default</c> for none).</summary>
+    /// <summary>Initializes a new instance of the <see cref="Tabs{T}"/> class.</summary>
+    /// <param name="value">The value of the tab selected at first, or <c>default</c> for none.</param>
+    /// <remarks>The tab list keeps its own value.</remarks>
     public Tabs(T value) : this(Signal(value), explicitValue: true) { }
 
-    /// <summary>A tab list whose value is <paramref name="value"/>: it reads and sets that signal.</summary>
+    /// <summary>Initializes a new instance of the <see cref="Tabs{T}"/> class.</summary>
+    /// <param name="value">The signal that holds the selected tab's value; the tab list reads and sets it.</param>
     public Tabs(Signal<T> value) : this(value, explicitValue: true) { }
 
     Tabs(Signal<T> value, bool explicitValue)
     {
         Value = value;
         _initialPending = !explicitValue;
-        _honorInitial = explicitValue;   // a value given at a disabled tab stays until that tab is seen enabled
+        _honorInitial = explicitValue;
         _previous = value.Peek();
         _selected = new Selector<ValueKey<T>>(() => new ValueKey<T>(Value.Value));
         _composite = new Composite { HomeAndEnd = true };
@@ -82,37 +101,47 @@ public sealed class Tabs<T>
         Effect(Follow);
     }
 
-    /// <summary>The selected tab's value; <c>default</c> (null) when none is.</summary>
+    /// <summary>Gets the signal that holds the selected tab's value.</summary>
+    /// <value>The selected tab's value, or <c>default</c> (<see langword="null"/>) when none is.</value>
     public Signal<T> Value { get; }
 
-    /// <summary>The axis the tabs are laid out on, whose arrow keys move between them. Horizontal by default.</summary>
+    /// <summary>Gets or initializes the axis the tabs are laid out on, whose arrow keys move between them.</summary>
+    /// <value>The orientation. The default is <see cref="Iodine.CSUI.Orientation.Horizontal"/>.</value>
     public Orientation Orientation { get => _composite.Orientation!.Value; init => _composite.Orientation = value; }
 
-    /// <summary>Whether moving past the last tab goes to the first, and back. On by default.</summary>
+    /// <summary>Gets or initializes a value indicating whether moving past the last tab goes to the first, and back.</summary>
+    /// <value><see langword="true"/> if moving past either end comes round to the other; otherwise, <see langword="false"/>. The default is <see langword="true"/>.</value>
     public bool Loop { get => _composite.Loop; init => _composite.Loop = value; }
 
-    /// <summary>Which way the layout reads; Left and Right swap when right to left. Read from <see cref="UI.ReadingDirection"/> where the tabs are made.</summary>
+    /// <summary>Gets or initializes which way the layout reads: Left and Right swap when right to left.</summary>
+    /// <value>The reading direction, by default the <see cref="UI.ReadingDirection"/> where the tabs are made.</value>
     public TextDirection Direction { get => _composite.Direction; init => _composite.Direction = value; }
 
-    /// <summary>Whether a tab is selected as it takes focus, by the arrow keys or otherwise. Off by default.</summary>
+    /// <summary>Gets or initializes a value indicating whether a tab is selected as it takes focus, by the arrow keys or otherwise.</summary>
+    /// <value><see langword="true"/> if focus selects; otherwise, <see langword="false"/>. The default is <see langword="false"/>.</value>
     public bool ActivateOnFocus { get; init; }
 
-    /// <summary>
-    /// Asked before a person selects a tab, with its value: cancel to keep the one selected. Told, after, of a tab the
-    /// list selected for itself (cancelling that does nothing).
-    /// </summary>
+    /// <summary>Gets or initializes the handler asked before a person selects a tab, with its value.</summary>
+    /// <value>The handler, or <see langword="null"/> for none.</value>
+    /// <remarks>
+    /// Canceling the details keeps the tab that is selected. The handler is also told, after, of a tab the list selected
+    /// for itself; canceling that does nothing.
+    /// </remarks>
     public ChangeHandler<T>? OnChange { get; init; }
 
-    /// <summary>Which way the selected tab moved on screen at the last change. Read as a signal.</summary>
+    /// <summary>Gets which way the selected tab moved on screen at the last change, read as a signal.</summary>
+    /// <value>The direction, or <see cref="ActivationDirection.None"/> if it moved along neither axis.</value>
     public ActivationDirection ActivationDirection => _direction.Value;
 
-    /// <summary>Whether the tab with <paramref name="value"/> is selected. Read as a signal: only the tabs that changed are told.</summary>
+    /// <summary>Tells whether the tab with a value is selected, read as a signal.</summary>
+    /// <param name="value">The tab's value.</param>
+    /// <returns><see langword="true"/> if that tab is selected; otherwise, <see langword="false"/>.</returns>
+    /// <remarks>Only the bindings of tabs whose selection changed run again.</remarks>
     public bool IsSelected(T value) => _selected.IsSelected(new ValueKey<T>(value));
 
-    /// <summary>
-    /// Where the selected tab was laid out, relative to the list, or null while none is (or the list isn't made). Read
-    /// as a signal: it follows the tab as the selection, the list or the tab's size changes.
-    /// </summary>
+    /// <summary>Gets where the selected tab was laid out, relative to the list, read as a signal.</summary>
+    /// <value>The tab's box in the list, or <see langword="null"/> while none is selected or the list isn't made.</value>
+    /// <remarks>It follows the tab as the selection, the list or the tab's size changes.</remarks>
     public Bounds? SelectedTabBounds
     {
         get
@@ -122,17 +151,20 @@ public sealed class Tabs<T>
             {
                 return tab.BoundsIn(_list);
             }
-            // Not made yet: an indicator nested in the list is made before the list is named, and maybe before its
-            // tabs. Naming the list or making a tab moves the version, so a binding reading this runs again then.
+
             _ = _version.Value;
             return null;
         }
     }
 
-    /// <summary>Make <paramref name="node"/> the tabs' root: it holds the list and the panels.</summary>
+    /// <summary>Makes a node the tabs' root: it holds the list and the panels.</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The node.</returns>
     public Node Root(Node node) => node;
 
-    /// <summary>Make <paramref name="node"/> the tab list: a tab list to assistive technology, whose arrow keys move between its tabs.</summary>
+    /// <summary>Makes a node the tab list: a tab list to assistive technology, whose arrow keys move between its tabs.</summary>
+    /// <param name="node">The list.</param>
+    /// <returns>The node.</returns>
     public Node List(Node node)
     {
         _list = node;
@@ -146,11 +178,14 @@ public sealed class Tabs<T>
         return _composite.Root(node);
     }
 
-    /// <summary>
-    /// Make <paramref name="node"/> the tab for <paramref name="value"/>, inside the list: selected while the value is
-    /// the tabs', holding <see cref="NodeStates.Selected"/> then. <paramref name="disabled"/> keeps it from being
-    /// selected; it can still take focus.
-    /// </summary>
+    /// <summary>Makes a node the tab for a value, inside the list: selected while the value is the tabs', holding <see cref="NodeStates.Selected"/> then.</summary>
+    /// <param name="node">The tab.</param>
+    /// <param name="value">The tab's value.</param>
+    /// <param name="disabled">
+    /// A function, read as a signal, that says whether the tab is disabled, or <see langword="null"/> if it never is. A
+    /// disabled tab can't be selected but can still take focus.
+    /// </param>
+    /// <returns>The node.</returns>
     public Node Tab(Node node, T value, Func<bool>? disabled = null)
     {
         var entry = new TabEntry(node, value, disabled);
@@ -181,13 +216,15 @@ public sealed class Tabs<T>
         return node;
     }
 
-    /// <summary>
-    /// Make <paramref name="node"/> the selection indicator, inside the list: placed absolutely at the list's start and
-    /// moved over the selected tab along the list's axis by a translation, sized to it on that axis (its width, or its
-    /// height when vertical), and hidden while no tab is selected. Give it the other axis yourself (an underline's
-    /// bottom and height). It follows the tab; transitions on <see cref="StyleProps.Transform"/> and the size slide it,
-    /// the first without layout. For anything else, read <see cref="SelectedTabBounds"/>.
-    /// </summary>
+    /// <summary>Makes a node the selection indicator, inside the list: it is moved over the selected tab and sized to it along the list's axis.</summary>
+    /// <param name="node">The indicator.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// It is placed absolutely at the list's start and moved by a translation, sized to the tab on the list's axis (its
+    /// width, or its height when vertical), and hidden while no tab is selected. Give it the other axis yourself (an
+    /// underline's bottom and height). It follows the tab; transitions on <see cref="StyleProps.Transform"/> and the size
+    /// slide it, the first without layout. For anything else, read <see cref="SelectedTabBounds"/>.
+    /// </remarks>
     public Node Indicator(Node node)
     {
         ref var st = ref node.StyleRef;
@@ -208,11 +245,16 @@ public sealed class Tabs<T>
         return node.Hidden(() => SelectedTabBounds is not { Width: > 0, Height: > 0 });
     }
 
-    /// <summary>
-    /// Add the panel for <paramref name="value"/> to <paramref name="into"/>: a tab panel named by its tab, built when
-    /// its tab is selected and removed when another is and its transitions have finished. It is a Tab stop while
-    /// shown. <paramref name="keepMounted"/> builds it once and hides it meanwhile. Returns <paramref name="into"/>.
-    /// </summary>
+    /// <summary>Adds the panel for a value to a node: a tab panel named by its tab, built when its tab is selected.</summary>
+    /// <param name="into">The node to add the panel to.</param>
+    /// <param name="value">The value of the panel's tab.</param>
+    /// <param name="build">The function that builds the panel.</param>
+    /// <param name="keepMounted">Whether the panel is built once and hidden while its tab isn't selected.</param>
+    /// <returns><paramref name="into"/>.</returns>
+    /// <remarks>
+    /// The panel is removed when another tab is selected and its transitions have finished. It is a Tab stop while
+    /// shown.
+    /// </remarks>
     public Node Panel(Node into, T value, Func<Node> build, bool keepMounted = false)
     {
         var presence = new Presence(() => IsSelected(value));
@@ -242,7 +284,9 @@ public sealed class Tabs<T>
         return into;
     }
 
-    /// <summary>Select the tab with <paramref name="value"/> from code, as a person would: it asks <see cref="OnChange"/>, and does nothing if that tab is disabled.</summary>
+    /// <summary>Selects the tab with a value from code, as a person would.</summary>
+    /// <param name="value">The tab's value.</param>
+    /// <remarks>It asks <see cref="OnChange"/>, and does nothing if that tab is disabled.</remarks>
     public void Select(T value)
     {
         foreach (var e in _tabs)
@@ -286,7 +330,6 @@ public sealed class Tabs<T>
         }
     }
 
-    // As the tabs, the value or a tab's being disabled change, look again at the start of the next frame.
     void Watch()
     {
         _ = _version.Value;
@@ -305,7 +348,6 @@ public sealed class Tabs<T>
         }
     }
 
-    // Selecting for itself: the selected tab disabled or gone, or none given. Ends at the first enabled tab, or none.
     void Choose()
     {
         var value = Value.Peek();
@@ -347,7 +389,7 @@ public sealed class Tabs<T>
                 if (_initialPending)
                 {
                     _initialPending = false;
-                    Tell(value, ChangeReason.Initial);   // made with no value, and its default is a tab's: told, not changed
+                    Tell(value, ChangeReason.Initial);
                 }
                 return;
             }
@@ -362,7 +404,7 @@ public sealed class Tabs<T>
         {
             if (value is null && !_initialPending)
             {
-                return;   // none selected stays so
+                return;
             }
 
             _honorInitial = false;
@@ -397,7 +439,6 @@ public sealed class Tabs<T>
         OnChange?.Invoke(value, ref details);
     }
 
-    // As the value changes: which way it moved, and, while focus is outside the list, the Tab stop to the new tab.
     void Follow()
     {
         var value = Value.Value;

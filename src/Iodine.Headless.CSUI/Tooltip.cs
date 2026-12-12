@@ -5,13 +5,9 @@ using static Iodine.CSUI.UI;
 namespace Iodine.Headless.CSUI;
 
 /// <summary>
-/// A hint beside a control: it shows once the pointer rests on a trigger (the platform's tooltip delay) or the trigger takes focus from the
-/// keyboard, and closes as the pointer leaves, focus leaves, on Escape, on a press outside or on the trigger. Touch never
-/// opens it, and it never moves focus, so put nothing in it that a person must reach: give the trigger a name that says
-/// the same (<see cref="NodeExtensions.Label(Node, string)"/>), and use a <see cref="Popover"/> for content to act on.
-/// <para>The popup is built while open (and while its exit transition runs) into a <see cref="Portal"/>, placed in the
-/// tree after its trigger; the <see cref="Positioner"/> holds it beside the trigger, flipping and shifting to stay in the
-/// window. The pointer may cross from trigger to popup, unless <see cref="HoverablePopup"/> is off.</para>
+/// A hint beside a control: it shows once the pointer rests on a trigger (the platform's tooltip delay) or the trigger
+/// takes focus from the keyboard, and closes as the pointer leaves, focus leaves, on Escape, on a press outside or on the
+/// trigger.
 /// <code>
 /// var tip = new Tooltip();
 /// Div().Children(
@@ -20,14 +16,25 @@ namespace Iodine.Headless.CSUI;
 ///         tip.Popup(Div().P(6).Rounded(4).Bg(t => t.Text).Child(Text("Save (⌘S)"))))));
 /// </code>
 /// </summary>
+/// <remarks>
+/// <para>Touch never opens it, and it never moves focus, so put nothing in it that a person must reach: give the trigger
+/// a name that says the same (<see cref="NodeExtensions.Label(Node, string)"/>), and use a <see cref="Popover"/> for
+/// content to act on.</para>
+/// <para>The popup is built while open (and while its exit transition runs) into a <see cref="Portal"/>, placed in the
+/// tree after its trigger; the <see cref="Positioner"/> holds it beside the trigger, flipping and shifting to stay in the
+/// window. The pointer may cross from trigger to popup, unless <see cref="HoverablePopup"/> is off.</para>
+/// </remarks>
 public sealed class Tooltip
 {
     readonly Popup _store;
 
-    /// <summary>A tooltip that keeps its own state, starting open or not.</summary>
+    /// <summary>Initializes a new instance of the <see cref="Tooltip"/> class.</summary>
+    /// <param name="open">Whether the tooltip starts open.</param>
+    /// <remarks>The tooltip keeps its own state.</remarks>
     public Tooltip(bool open = false) : this(Signal(open)) { }
 
-    /// <summary>A tooltip whose state is <paramref name="open"/>: it reads and sets that signal.</summary>
+    /// <summary>Initializes a new instance of the <see cref="Tooltip"/> class.</summary>
+    /// <param name="open">The signal that holds whether the tooltip is open; the tooltip reads and sets it.</param>
     public Tooltip(Signal<bool> open) => _store = new Popup(open)
     {
         DefaultSide = Side.Top,
@@ -36,52 +43,72 @@ public sealed class Tooltip
         HoverDelay = PlatformConventions.Current.TooltipDelay,
     };
 
-    /// <summary>The group it shows at once with: see <see cref="TooltipGroup"/>.</summary>
+    /// <summary>Gets or initializes the group the tooltip shows at once with.</summary>
+    /// <value>The group, or <see langword="null"/> for none.</value>
+    /// <remarks>See <see cref="TooltipGroup"/>.</remarks>
     public TooltipGroup? Group { get => (TooltipGroup?)_store.Group; init => _store.Group = value; }
 
-    /// <summary>Whether it is off: it reads as closed, closes if open, and its triggers don't open it. Read as a signal.</summary>
+    /// <summary>Gets or initializes a function, read as a signal, that says whether the tooltip is off.</summary>
+    /// <value>A function returning <see langword="true"/> while the tooltip is off, or <see langword="null"/> if it never is.</value>
+    /// <remarks>While off, it reads as closed, closes if open, and its triggers don't open it.</remarks>
     public Func<bool>? Disabled { get => _store.Disabled; init => _store.Disabled = value; }
 
-    /// <summary>
-    /// Whether the pointer may leave the trigger for the popup and stay on it (on by default): it keeps the popup open
-    /// while crossing the corridor between them. Off, leaving the trigger closes it, and the popup lets the pointer through.
-    /// </summary>
+    /// <summary>Gets or initializes a value indicating whether the pointer may leave the trigger for the popup and stay on it.</summary>
+    /// <value>
+    /// <see langword="true"/> if the popup stays open while the pointer crosses the corridor between them; otherwise,
+    /// <see langword="false"/>. The default is <see langword="true"/>.
+    /// </value>
+    /// <remarks>Off, leaving the trigger closes the tooltip, and the popup lets the pointer through.</remarks>
     public bool HoverablePopup { get => _store.Hoverable; init => _store.Hoverable = value; }
 
-    /// <summary>Asked before it opens or closes, with why. Cancel to keep it as it is.</summary>
+    /// <summary>Gets or initializes the handler asked before the tooltip opens or closes, with why.</summary>
+    /// <value>The handler, or <see langword="null"/> for none.</value>
+    /// <remarks>Canceling the details keeps the tooltip as it is.</remarks>
     public ChangeHandler<bool>? OnChange { get => _store.OnChange; init => _store.OnChange = value; }
 
-    /// <summary>Called once it has finished opening or closing, its transitions done, with whether it opened.</summary>
+    /// <summary>Gets or initializes the handler called once the tooltip has finished opening or closing, its transitions done.</summary>
+    /// <value>The handler, given whether the tooltip opened, or <see langword="null"/> for none.</value>
     public Action<bool>? OnChangeComplete { get => _store.Completed; init => _store.Completed = value; }
 
-    /// <summary>Whether it is open. Read as a signal.</summary>
+    /// <summary>Gets a value indicating whether the tooltip is open, read as a signal.</summary>
+    /// <value><see langword="true"/> if the tooltip is open; otherwise, <see langword="false"/>.</value>
     public bool Open => _store.Open;
 
-    /// <summary>The trigger it is open on, or was last open on while it closes. Read as a signal.</summary>
+    /// <summary>Gets the trigger the tooltip is open on, or was last open on while it closes, read as a signal.</summary>
+    /// <value>The trigger, or <c>default</c> if it was opened without one.</value>
     public Node ActiveTrigger => _store.ActiveTrigger;
 
-    /// <summary>Where the popup is in opening or closing. Read as a signal.</summary>
+    /// <summary>Gets where the popup is in opening or closing, read as a signal.</summary>
+    /// <value>The popup's transition status.</value>
     public TransitionStatus Status => _store.Status;
 
-    /// <summary>Why it opened or closed without its transition, if it did. Read as a signal.</summary>
+    /// <summary>Gets why the tooltip opened or closed without its transition, if it did, read as a signal.</summary>
+    /// <value>Why the transition was skipped, or <see cref="PopupInstant.None"/> if it wasn't.</value>
     public PopupInstant Instant => _store.Instant;
 
-    /// <summary>What last opened or closed it. Read as a signal.</summary>
+    /// <summary>Gets what last opened or closed the tooltip, read as a signal.</summary>
+    /// <value>The reason for the last change.</value>
     public ChangeReason Reason => _store.Reason;
 
-    /// <summary>Where it was placed: the side and alignment it took, the room it has, its arrow and transform origin. Read as a signal.</summary>
+    /// <summary>Gets where the tooltip was placed, read as a signal.</summary>
+    /// <value>The side and alignment it took, the room it has, its arrow and its transform origin.</value>
     public AnchorPlacement Placement => _store.Placement;
 
-    /// <summary>Its trigger's box in the window, as last placed against. Read as a signal.</summary>
+    /// <summary>Gets its trigger's box in the window, as last placed against, read as a signal.</summary>
+    /// <value>The trigger's box in window coordinates.</value>
     public Bounds AnchorBounds => _store.AnchorBox;
 
-    /// <summary>
-    /// Make <paramref name="node"/> a trigger: resting the pointer on it shows the tooltip after <paramref name="delay"/>
-    /// (the group's, else the platform's tooltip delay), keyboard focus at once, and the pointer leaving closes it after
-    /// <paramref name="closeDelay"/> (the group's, else at once). A press on it closes the tooltip, or stops it showing,
-    /// unless <paramref name="closeOnClick"/> is off. It holds <see cref="NodeStates.Open"/> while the tooltip is open on
-    /// it. Nothing else about it changes: it keeps its role, and gets no relationship to the popup.
-    /// </summary>
+    /// <summary>Makes a node a trigger: resting the pointer on it shows the tooltip, and keyboard focus shows it at once.</summary>
+    /// <param name="node">The trigger.</param>
+    /// <param name="delay">How long the pointer rests before the tooltip shows, or <see langword="null"/> for the group's, else the platform's tooltip delay.</param>
+    /// <param name="closeDelay">How long after the pointer leaves the tooltip closes, or <see langword="null"/> for the group's, else at once.</param>
+    /// <param name="closeOnClick">Whether a press on the trigger closes the tooltip, or stops it showing.</param>
+    /// <param name="disabled">A function, read as a signal, that says whether the trigger opens nothing, or <see langword="null"/> for the tooltip's <see cref="Disabled"/>.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// The trigger holds <see cref="NodeStates.Open"/> while the tooltip is open on it. Nothing else about it changes: it
+    /// keeps its role, and gets no relationship to the popup.
+    /// </remarks>
     public Node Trigger(Node node, TimeSpan? delay = null, TimeSpan? closeDelay = null, bool closeOnClick = true,
         Func<bool>? disabled = null)
     {
@@ -94,42 +121,56 @@ public sealed class Tooltip
         return node;
     }
 
-    /// <summary>
-    /// Where the popup lives in the tree: a node taking no space that holds what <paramref name="build"/> makes while the
-    /// tooltip is open or closing. Place it just after the trigger. <paramref name="keepMounted"/> builds it once and hides
-    /// it while closed.
-    /// </summary>
+    /// <summary>Makes the node where the popup lives in the tree: it takes no space and holds what a function builds while the tooltip is open or closing.</summary>
+    /// <param name="build">The function that builds the tooltip's content.</param>
+    /// <param name="keepMounted">Whether the content is built once and hidden while closed.</param>
+    /// <returns>The portal node.</returns>
+    /// <remarks>Place it just after the trigger.</remarks>
     public Node Portal(Func<Node> build, bool keepMounted = false) => _store.Portal(build, keepMounted);
 
-    /// <summary>
-    /// Make <paramref name="node"/> the box placed beside the trigger: above it unless <paramref name="options"/> say
-    /// otherwise, kept in the window, drawn above everything. It holds <see cref="NodeStates.Open"/> and
-    /// <see cref="NodeStates.Instant"/>.
-    /// </summary>
+    /// <summary>Makes a node the box placed beside the trigger, kept in the window and drawn above everything.</summary>
+    /// <param name="node">The positioner.</param>
+    /// <param name="options">Where to place it, or <see langword="null"/> for above the trigger.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>It holds <see cref="NodeStates.Open"/> and <see cref="NodeStates.Instant"/>.</remarks>
     public Node Positioner(Node node, PositionerOptions? options = null) => _store.Positioner(node, options);
 
-    /// <summary>
-    /// Make <paramref name="node"/> the tooltip's surface: it holds Open, Instant, and Starting and Ending as it opens and
-    /// closes, and it leaves the tree once its transitions end.
-    /// </summary>
+    /// <summary>Makes a node the tooltip's surface.</summary>
+    /// <param name="node">The popup.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>It holds Open, Instant, and Starting and Ending as it opens and closes, and it leaves the tree once its transitions end.</remarks>
     public Node Popup(Node node) => _store.Surface(node, Role.Unknown);
 
-    /// <summary>
-    /// Make <paramref name="node"/> an arrow pointing at the trigger: placed along the popup's edge facing it (set how far
-    /// it sticks out on the other axis, by <see cref="AnchorPlacement.PhysicalSide"/>), hidden from assistive technology.
-    /// </summary>
+    /// <summary>Makes a node an arrow pointing at the trigger, placed along the popup's edge facing it.</summary>
+    /// <param name="node">The arrow.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// Set how far it sticks out on the other axis by <see cref="AnchorPlacement.PhysicalSide"/>. It is hidden from
+    /// assistive technology.
+    /// </remarks>
     public Node Arrow(Node node) => _store.Arrow(node);
 
-    /// <summary>Show it from code, on <paramref name="trigger"/> (one of its triggers).</summary>
+    /// <summary>Shows the tooltip from code.</summary>
+    /// <param name="trigger">The trigger to show it on, one of its triggers.</param>
     public void Show(Node trigger = default) => _store.Show(trigger);
 
-    /// <summary>Close it from code.</summary>
+    /// <summary>Closes the tooltip from code.</summary>
     public void Hide() => _store.Hide();
 }
 
 /// <summary>
-/// Tooltips that show one after another without waiting: once one of the group has shown, moving to another's trigger
-/// shows it at once, without its transition, while one is open and for <see cref="PopupGroup.Timeout"/> after the last
-/// closes. Give the same group to the tooltips of a toolbar: <c>new Tooltip { Group = toolbarTips }</c>.
+/// Tooltips that show one after another without waiting. Give the same group to the tooltips of a toolbar:
+/// <c>new Tooltip { Group = toolbarTips }</c>.
 /// </summary>
-public sealed class TooltipGroup : PopupGroup;
+/// <remarks>
+/// Once one of the group has shown, moving to another's trigger shows it at once, without its transition, while one is
+/// open and for <see cref="PopupGroup.Timeout"/> after the last closes.
+/// </remarks>
+public sealed class TooltipGroup : PopupGroup
+{
+    /// <summary>Initializes a new instance of the <see cref="TooltipGroup"/> class.</summary>
+    /// <remarks>Make it where its tooltips are made: its timer belongs to the owner there.</remarks>
+    public TooltipGroup()
+    {
+    }
+}

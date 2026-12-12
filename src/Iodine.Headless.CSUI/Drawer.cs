@@ -6,28 +6,25 @@ using static Iodine.CSUI.UI;
 
 namespace Iodine.Headless.CSUI;
 
-/// <summary>The way a drawer is swiped to close it: the edge of the window it sits against, as <see cref="Down"/> for a sheet at the bottom.</summary>
+/// <summary>Specifies the way a drawer is swiped to close it: the edge of the window it sits against, as <see cref="Down"/> for a sheet at the bottom.</summary>
 public enum SwipeDirection : byte
 {
-    /// <summary>It sits at the bottom and is swiped down to close.</summary>
+    /// <summary>Specifies a drawer that sits at the bottom and is swiped down to close.</summary>
     Down,
-    /// <summary>It sits at the top and is swiped up to close.</summary>
+
+    /// <summary>Specifies a drawer that sits at the top and is swiped up to close.</summary>
     Up,
-    /// <summary>It sits at the left and is swiped left to close.</summary>
+
+    /// <summary>Specifies a drawer that sits at the left and is swiped left to close.</summary>
     Left,
-    /// <summary>It sits at the right and is swiped right to close.</summary>
+
+    /// <summary>Specifies a drawer that sits at the right and is swiped right to close.</summary>
     Right,
 }
 
 /// <summary>
 /// A dialog that slides in from an edge of the window and follows the pointer back out: a sheet of actions, a filter
-/// panel, a menu on a phone. It is a <see cref="Dialog"/> in all else (modal by default, focus held, Escape closes the one
-/// on top), and its popup can be swiped toward its edge (<see cref="SwipeDirection"/>) to close it: a flick, or a drag past
-/// half its size. Pulled the other way it resists. A sheet that swipes up or down can rest at <see cref="SnapPoints"/>,
-/// part open; a <see cref="SwipeArea"/> at the edge pulls it open. The popup is moved along its axis by the drawer (a
-/// transform: off its edge while it opens and closes, with the pointer while swiped), so a transition on
-/// <see cref="StyleProps.Transform"/> animates it; while it is swiped its parts hold <see cref="NodeStates.Dragging"/> and
-/// <see cref="NodeStates.Instant"/>, and follow the pointer at once.
+/// panel, a menu on a phone.
 /// <code>
 /// var sheet = new Drawer();
 /// Div().Children(
@@ -40,9 +37,18 @@ public enum SwipeDirection : byte
 ///                 sheet.Close(Div().Child(Text("Done")))))));
 /// </code>
 /// </summary>
+/// <remarks>
+/// <para>It is a <see cref="Dialog"/> in all else (modal by default, focus held, Escape closes the one on top), and its
+/// popup can be swiped toward its edge (<see cref="SwipeDirection"/>) to close it: a flick (0.5 px/ms or faster, unless
+/// the swipe turned back 10 px), or a drag past half its size. Pulled the other way it resists, moving by the square root
+/// of the distance. A sheet that swipes up or down can rest at <see cref="SnapPoints"/>, part open; a
+/// <see cref="SwipeArea"/> at the edge pulls it open.</para>
+/// <para>The popup is moved along its axis by the drawer (a transform: off its edge while it opens and closes, with the
+/// pointer while swiped), so a transition on <see cref="StyleProps.Transform"/> animates it. While it is swiped its parts
+/// hold <see cref="NodeStates.Dragging"/> and <see cref="NodeStates.Instant"/>, and follow the pointer at once.</para>
+/// </remarks>
 public sealed class Drawer
 {
-    // Pixels and pixels per millisecond.
     const float Slop = 6, Bias = 2, ReverseCancel = 10, FlickSpeed = 0.5f, PullSpeed = 0.1f, PullFallback = 40,
         NestedSwipe = 10, MaxProjectedSpeed = 4, Projection = 300, MinSampleMs = 4, MinGestureMs = 50, FreshSampleMs = 80;
 
@@ -58,99 +64,131 @@ public sealed class Drawer
     Drawer? _parent, _frontFrom;
     DrawerProvider? _provider;
 
-    // The gesture: where it began and was last heard, and what it has done.
     bool _tracking, _fromArea, _reversed;
     PointerKind _pointer;
     Point _start;
     long _startAt, _lastAt;
     float _lastAlong, _velocity, _maxAlong, _baseOffset;
 
-    /// <summary>A drawer that keeps its own state, starting open or not.</summary>
+    /// <summary>Initializes a new instance of the <see cref="Drawer"/> class.</summary>
+    /// <param name="open">Whether the drawer starts open.</param>
+    /// <remarks>The drawer keeps its own state.</remarks>
     public Drawer(bool open = false) : this(Signal(open)) { }
 
-    /// <summary>A drawer whose state is <paramref name="open"/>: it reads and sets that signal.</summary>
+    /// <summary>Initializes a new instance of the <see cref="Drawer"/> class.</summary>
+    /// <param name="open">The signal that holds whether the drawer is open; the drawer reads and sets it.</param>
     public Drawer(Signal<bool> open)
     {
         _store = Dialog.OverWindow(open);
         _store.Settled = Settled;
     }
 
-    /// <summary>Asked before it opens or closes, with why (<see cref="ChangeReason.Swipe"/> for a swipe). Cancel to keep it as it is.</summary>
+    /// <summary>Gets or initializes the handler asked before the drawer opens or closes, with why.</summary>
+    /// <value>The handler, or <see langword="null"/> for none.</value>
+    /// <remarks>A swipe gives <see cref="ChangeReason.Swipe"/>. Canceling the details keeps the drawer as it is.</remarks>
     public ChangeHandler<bool>? OnChange { get => _store.OnChange; init => _store.OnChange = value; }
 
-    /// <summary>Called once it has finished opening or closing, its transitions done, with whether it opened.</summary>
+    /// <summary>Gets or initializes the handler called once the drawer has finished opening or closing, its transitions done.</summary>
+    /// <value>The handler, given whether the drawer opened, or <see langword="null"/> for none.</value>
     public Action<bool>? OnChangeComplete { get => _store.Completed; init => _store.Completed = value; }
 
-    /// <summary>How it holds the window while open (see <see cref="Dialog.Modal"/>): <see cref="PopupModal.Modal"/> by default.</summary>
+    /// <summary>Gets or initializes how the drawer holds the window while open.</summary>
+    /// <value>How it holds the window, as for <see cref="Dialog.Modal"/>. The default is <see cref="PopupModal.Modal"/>.</value>
     public PopupModal Modal { get => _store.Modality; init => _store.Modality = value; }
 
-    /// <summary>A press outside leaves it open: Escape, a swipe, a <see cref="Close"/> part, its trigger or code close it.</summary>
+    /// <summary>Gets or initializes a value indicating whether a press outside leaves the drawer open.</summary>
+    /// <value>
+    /// <see langword="true"/> if only Escape, a swipe, a <see cref="Close(Node, Func{bool})"/> part, its trigger or code close it; otherwise,
+    /// <see langword="false"/>.
+    /// </value>
     public bool DisablePointerDismissal { get => !_store.PointerDismissal; init => _store.PointerDismissal = !value; }
 
-    /// <summary>Where focus goes as it opens, given what opened it (null: code or a swipe): by default the popup itself.</summary>
+    /// <summary>Gets or initializes the function that says where focus goes as the drawer opens.</summary>
+    /// <value>
+    /// A function given what opened the drawer (<see langword="null"/> for code or a swipe) that returns the node to
+    /// focus, or <see langword="null"/> for the popup itself.
+    /// </value>
     public Func<PointerKind?, Node>? InitialFocus { get => _store.InitialFocusTo; init => _store.InitialFocusTo = value; }
 
-    /// <summary>Where focus goes as it closes (see <see cref="Dialog.FinalFocus"/>).</summary>
+    /// <summary>Gets or initializes the function that says where focus goes as the drawer closes.</summary>
+    /// <value>A function given what closed it, as for <see cref="Dialog.FinalFocus"/>, or <see langword="null"/> for the default.</value>
     public Func<PointerKind?, Node>? FinalFocus { get => _store.FinalFocusTo; init => _store.FinalFocusTo = value; }
 
-    /// <summary>Draw order among overlays: higher above lower, then in tree order.</summary>
+    /// <summary>Gets or initializes the drawer's draw order among overlays.</summary>
+    /// <value>The layer: higher draws above lower, then tree order decides.</value>
     public int Layer { get => _store.Layer; init => _store.Layer = value; }
 
-    /// <summary>The way it is swiped to close: the edge it sits against. Down by default.</summary>
+    /// <summary>Gets or initializes the way the drawer is swiped to close: the edge it sits against.</summary>
+    /// <value>The swipe direction. The default is <see cref="SwipeDirection.Down"/>.</value>
     public SwipeDirection SwipeDirection { get; init; }
 
-    /// <summary>
-    /// How far open it can rest, for a drawer swiped up or down: each a fraction of the window's height (1 or less) or
-    /// pixels (more than 1), smallest first. A swipe ends at the nearest, or closes it when closed is nearer; a flick
-    /// carries it further. Points within a pixel of another count once.
-    /// </summary>
+    /// <summary>Gets or initializes how far open a drawer swiped up or down can rest.</summary>
+    /// <value>
+    /// The points, smallest first: each a fraction of the window's height (1 or less) or pixels (more than 1). The
+    /// default is none.
+    /// </value>
+    /// <remarks>
+    /// A swipe ends at the nearest, or closes the drawer when closed is nearer; a flick carries it further. Points within
+    /// a pixel of another count once.
+    /// </remarks>
     public IReadOnlyList<float>? SnapPoints
     {
         get => _points;
         init => _points = value is null ? [] : [.. value];
     }
 
-    /// <summary>The snap point it opens at: the first by default.</summary>
+    /// <summary>Gets or initializes the snap point the drawer opens at.</summary>
+    /// <value>One of <see cref="SnapPoints"/>, or <see langword="null"/> for the first.</value>
     public float? DefaultSnapPoint
     {
         get => _defaultSnap;
         init => _defaultSnap = value;
     }
 
-    /// <summary>Asked before a swipe (or code) moves it to another snap point. Cancel to keep it where it was.</summary>
+    /// <summary>Gets or initializes the handler asked before a swipe, or code, moves the drawer to another snap point.</summary>
+    /// <value>The handler, or <see langword="null"/> for none.</value>
+    /// <remarks>Canceling the details keeps the drawer where it was.</remarks>
     public ChangeHandler<float>? OnSnapPointChange { get; init; }
 
-    /// <summary>A swipe moves it one snap point at a time, however hard the flick.</summary>
+    /// <summary>Gets or initializes a value indicating whether a swipe moves the drawer one snap point at a time, however hard the flick.</summary>
+    /// <value><see langword="true"/> if a swipe moves one snap point at a time; otherwise, <see langword="false"/>.</value>
     public bool SnapToSequentialPoints { get; init; }
 
     bool Vertical => SwipeDirection is SwipeDirection.Down or SwipeDirection.Up;
     bool Snaps => _points.Length > 0 && Vertical;
 
-    // The way closing moves it: +1 down or right, -1 up or left.
     float Sign => SwipeDirection is SwipeDirection.Down or SwipeDirection.Right ? 1 : -1;
 
-    /// <summary>Whether it is open. Read as a signal.</summary>
+    /// <summary>Gets a value indicating whether the drawer is open, read as a signal.</summary>
+    /// <value><see langword="true"/> if the drawer is open; otherwise, <see langword="false"/>.</value>
     public bool Open => _store.Open;
 
-    /// <summary>The trigger it is open on, or was last open on while it closes. Read as a signal.</summary>
+    /// <summary>Gets the trigger the drawer is open on, or was last open on while it closes, read as a signal.</summary>
+    /// <value>The trigger, or <c>default</c> if it was opened without one.</value>
     public Node ActiveTrigger => _store.ActiveTrigger;
 
-    /// <summary>Where the popup is in opening or closing. Read as a signal.</summary>
+    /// <summary>Gets where the popup is in opening or closing, read as a signal.</summary>
+    /// <value>The popup's transition status.</value>
     public TransitionStatus Status => _store.Status;
 
-    /// <summary>What last opened or closed it. Read as a signal.</summary>
+    /// <summary>Gets what last opened or closed the drawer, read as a signal.</summary>
+    /// <value>The reason for the last change.</value>
     public ChangeReason Reason => _store.Reason;
 
-    /// <summary>Whether it was built inside another dialog's or drawer's popup, and so opens above that one.</summary>
+    /// <summary>Gets a value indicating whether the drawer was built inside another dialog's or drawer's popup, and so opens above that one.</summary>
+    /// <value><see langword="true"/> if the drawer is nested; otherwise, <see langword="false"/>.</value>
     public bool Nested => _store.Nested;
 
-    /// <summary>How many dialogs and drawers are open above it, each opened from the one under it. Read as a signal.</summary>
+    /// <summary>Gets how many dialogs and drawers are open above this one, each opened from the one under it, read as a signal.</summary>
+    /// <value>The number of nested dialogs and drawers open above it.</value>
     public int NestedOpen => _store.NestedOpen;
 
-    /// <summary>Whether the pointer is swiping it now. Read as a signal.</summary>
+    /// <summary>Gets a value indicating whether the pointer is swiping the drawer now, read as a signal.</summary>
+    /// <value><see langword="true"/> if the drawer is being swiped; otherwise, <see langword="false"/>.</value>
     public bool Swiping => _store.Dragging;
 
-    /// <summary>How far the pointer has moved it from where it rests, in pixels, along its axis. Read as a signal.</summary>
+    /// <summary>Gets how far the pointer has moved the drawer from where it rests, along its axis, read as a signal.</summary>
+    /// <value>The movement in pixels, zero on the other axis.</value>
     public Point SwipeMovement
     {
         get
@@ -160,19 +198,21 @@ public sealed class Drawer
         }
     }
 
-    /// <summary>The snap point it rests at, if it has snap points. Read as a signal.</summary>
+    /// <summary>Gets the snap point the drawer rests at, read as a signal.</summary>
+    /// <value>The snap point, or <see langword="null"/> if it has none.</value>
     public float? SnapPoint => Snaps ? _snap.Value ?? _defaultSnap ?? _points[0] : null;
 
-    /// <summary>How far toward its edge the snap point it rests at leaves it, in pixels. Read as a signal.</summary>
+    /// <summary>Gets how far toward its edge the snap point it rests at leaves the drawer, read as a signal.</summary>
+    /// <value>The distance in pixels, or 0 without snap points.</value>
     public float SnapOffset => SnapOffsetFor(Size());
 
-    /// <summary>
-    /// How hard the swipe that closed it was, from 0.1 (a hard flick: close fast) to 1 (let go slowly, or not swiped): to
-    /// shorten a closing transition. Read as a signal.
-    /// </summary>
+    /// <summary>Gets how hard the swipe that closed the drawer was, to shorten a closing transition, read as a signal.</summary>
+    /// <value>From 0.1 (a hard flick: close fast) to 1 (let go slowly, or not swiped).</value>
+    /// <remarks>It is the time the rest of the way takes at the swipe's speed, 80 to 360 ms, as 0.1 to 1.</remarks>
     public float SwipeStrength => _strength.Value;
 
-    /// <summary>How far open it is, from 0 (off its edge) to 1 (fully open): for a backdrop that fades as it is swiped. Read as a signal.</summary>
+    /// <summary>Gets how far open the drawer is, for a backdrop that fades as it is swiped, read as a signal.</summary>
+    /// <value>From 0 (off its edge) to 1 (fully open).</value>
     public float Progress
     {
         get
@@ -182,30 +222,38 @@ public sealed class Drawer
         }
     }
 
-    /// <summary>The popup's size along its axis: its height for a drawer swiped up or down. Read as a signal.</summary>
+    /// <summary>Gets the popup's size along its axis, read as a signal.</summary>
+    /// <value>The size in pixels: its height for a drawer swiped up or down.</value>
     public float Height => Size();
 
-    /// <summary>The size of the frontmost drawer open above this one, along its axis, or 0. Read as a signal.</summary>
+    /// <summary>Gets the size of the frontmost drawer open above this one, along its axis, read as a signal.</summary>
+    /// <value>The size in pixels, or 0 if none is open above it.</value>
     public float FrontmostHeight => _front.Value;
 
-    /// <summary>Whether a drawer open above this one is being swiped (by 10 px or more). Read as a signal.</summary>
+    /// <summary>Gets a value indicating whether a drawer open above this one is being swiped by 10 px or more, read as a signal.</summary>
+    /// <value><see langword="true"/> if a drawer above it is being swiped; otherwise, <see langword="false"/>.</value>
     public bool NestedSwiping => _nestedSwiping.Value;
 
-    // ------------------------------------------------------------------ parts
-
-    /// <summary>Make <paramref name="node"/> a trigger: a button that opens the drawer (see <see cref="Dialog.Trigger"/>).</summary>
+    /// <summary>Makes a node a trigger: a button that opens the drawer.</summary>
+    /// <param name="node">The trigger.</param>
+    /// <param name="disabled">A function, read as a signal, that says whether the trigger is disabled, or <see langword="null"/> if it never is.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>It works as <see cref="Dialog.Trigger"/> does.</remarks>
     public Node Trigger(Node node, Func<bool>? disabled = null) => DialogParts.Trigger(_store, node, disabled);
 
-    /// <summary>
-    /// Where the drawer lives in the tree (see <see cref="Dialog.Portal"/>). One built inside another drawer's popup is
-    /// nested in it; one built under a <see cref="DrawerProvider"/> tells it when it opens.
-    /// </summary>
+    /// <summary>Makes the node where the drawer lives in the tree.</summary>
+    /// <param name="build">The function that builds the drawer's content.</param>
+    /// <param name="keepMounted">Whether the content is built once and hidden while closed.</param>
+    /// <returns>The portal node.</returns>
+    /// <remarks>
+    /// It works as <see cref="Dialog.Portal"/> does. One built inside another drawer's popup is nested in it; one built
+    /// under a <see cref="DrawerProvider"/> tells it when it opens.
+    /// </remarks>
     public Node Portal(Func<Node> build, bool keepMounted = false)
     {
         _parent = ParentDrawer.Value;
         _provider = DrawerProvider.Current.Value;
         var host = _store.Portal(() => Provide(ParentDrawer, this, build), keepMounted);
-        // Newer than the popup's own handler: the swipe hears the pointer first.
         host.OnWindowPointer(Pointer);
         if (_provider is { } provider)
         {
@@ -215,18 +263,27 @@ public sealed class Drawer
         return host;
     }
 
-    /// <summary>Make <paramref name="node"/> a backdrop over the whole window, under the popup (see <see cref="Dialog.Backdrop"/>).</summary>
+    /// <summary>Makes a node a backdrop over the whole window, under the popup.</summary>
+    /// <param name="node">The backdrop.</param>
+    /// <param name="forceRender">Whether a nested drawer draws its backdrop too.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>It works as <see cref="Dialog.Backdrop"/> does.</remarks>
     public Node Backdrop(Node node, bool forceRender = false) => _store.Backdrop(node, null, forceRender);
 
-    /// <summary>Make <paramref name="node"/> a box over the whole window to hold the popup (see <see cref="Dialog.Viewport"/>).</summary>
+    /// <summary>Makes a node a box over the whole window to hold the popup.</summary>
+    /// <param name="node">The viewport.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>It works as <see cref="Dialog.Viewport"/> does.</remarks>
     public Node Viewport(Node node) => _store.Viewport(node);
 
-    /// <summary>
-    /// Make <paramref name="node"/> the drawer's surface: a dialog to assistive technology, focused as it opens, moved
-    /// along its axis by the drawer, and swiped by the pointer. A mouse or pen swipes it only from a part of it that takes
-    /// no presses of its own (not a button, field or text, nor its <see cref="Content"/>); a finger, from anywhere. Holds
-    /// Open, Starting, Ending, Nested, NestedOpen, and Dragging and Instant while swiped.
-    /// </summary>
+    /// <summary>Makes a node the drawer's surface: a dialog to assistive technology, focused as it opens, moved along its axis by the drawer, and swiped by the pointer.</summary>
+    /// <param name="node">The popup.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// A mouse or pen swipes it only from a part of it that takes no presses of its own (not a button, field or text, nor
+    /// its <see cref="Content"/>); a finger, from anywhere, once it has moved 6 px, mostly along the axis. It holds Open,
+    /// Starting, Ending, Nested, NestedOpen, and Dragging and Instant while swiped.
+    /// </remarks>
     public Node Popup(Node node)
     {
         _popup = node;
@@ -245,31 +302,40 @@ public sealed class Drawer
         return part;
     }
 
-    /// <summary>Make <paramref name="node"/> the drawer's heading: it names the popup to assistive technology.</summary>
+    /// <summary>Makes a node the drawer's heading: it names the popup to assistive technology.</summary>
+    /// <param name="node">The title.</param>
+    /// <returns>The node.</returns>
     public Node Title(Node node) => _store.Title(node.Heading(2));
 
-    /// <summary>Make <paramref name="node"/> the drawer's description: assistive technology reads it after the name.</summary>
+    /// <summary>Makes a node the drawer's description: assistive technology reads it after the name.</summary>
+    /// <param name="node">The description.</param>
+    /// <returns>The node.</returns>
     public Node Description(Node node) => _store.Description(node);
 
-    /// <summary>Make <paramref name="node"/> a button that closes the drawer.</summary>
+    /// <summary>Makes a node a button that closes the drawer.</summary>
+    /// <param name="node">The button.</param>
+    /// <param name="disabled">A function, read as a signal, that says whether the button is disabled, or <see langword="null"/> if it never is.</param>
+    /// <returns>The node.</returns>
     public Node Close(Node node, Func<bool>? disabled = null) => DialogParts.Close(_store, node, disabled);
 
-    /// <summary>
-    /// Make <paramref name="node"/> the drawer's content, inside the popup: a mouse or pen dragging in it selects text or
-    /// scrolls, rather than swiping the drawer. A finger still swipes it.
-    /// </summary>
+    /// <summary>Makes a node the drawer's content, inside the popup: a mouse or pen dragging in it selects text or scrolls, rather than swiping the drawer.</summary>
+    /// <param name="node">The content.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>A finger still swipes it.</remarks>
     public Node Content(Node node)
     {
         _content = node;
         return node;
     }
 
-    /// <summary>
-    /// Make <paramref name="node"/> a strip at the drawer's edge that pulls it open: dragged away from the edge, it opens
-    /// the drawer under the pointer, and let go past half the drawer's size (or flicked) leaves it open. Place it at that
-    /// edge yourself. Hidden from assistive technology, which opens the drawer by its trigger. Holds Open, and Dragging
-    /// while it pulls.
-    /// </summary>
+    /// <summary>Makes a node a strip at the drawer's edge that pulls it open: dragged away from the edge, it opens the drawer under the pointer.</summary>
+    /// <param name="node">The swipe area.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// Let go past half the drawer's size (40 px before the drawer has a size), or flicked, the drawer stays open. Place
+    /// the strip at that edge yourself. It is hidden from assistive technology, which opens the drawer by its trigger. It
+    /// holds Open, and Dragging while it pulls.
+    /// </remarks>
     public Node SwipeArea(Node node)
     {
         _swipeArea = node;
@@ -279,16 +345,17 @@ public sealed class Drawer
         return node;
     }
 
-    /// <summary>Open it from code, on <paramref name="trigger"/> (one of its triggers, or none).</summary>
+    /// <summary>Opens the drawer from code.</summary>
+    /// <param name="trigger">One of its triggers to open on, or <c>default</c> for none.</param>
     public void Show(Node trigger = default) => _store.Show(trigger);
 
-    /// <summary>Close it from code.</summary>
+    /// <summary>Closes the drawer from code.</summary>
     public void Hide() => _store.Hide();
 
-    /// <summary>Move it to snap point <paramref name="point"/> (one of <see cref="SnapPoints"/>) from code.</summary>
+    /// <summary>Moves the drawer to a snap point from code.</summary>
+    /// <param name="point">One of <see cref="SnapPoints"/>.</param>
+    /// <remarks><see cref="OnSnapPointChange"/> is asked first, and can cancel.</remarks>
     public void SnapTo(float point) => SetSnap(point, new ChangeDetails(ChangeReason.ImperativeAction));
-
-    // ------------------------------------------------------------------ where it is
 
     float Size()
     {
@@ -303,7 +370,6 @@ public sealed class Drawer
 
     float WindowHeight() => _popup.IsAlive ? _popup.WindowBounds().Window.Height : 0;
 
-    // How far toward its edge it is drawn: off it while opening or closing, under the pointer while pulled open or swiped.
     float Offset()
     {
         float size = Size();
@@ -375,7 +441,6 @@ public sealed class Drawer
         }
     }
 
-    // A drawer opened from this one opened (its size) or closed (0).
     void FrontOpened(Drawer child, float size)
     {
         if (size > 0)
@@ -391,8 +456,6 @@ public sealed class Drawer
         }
     }
 
-    // ------------------------------------------------------------------ the swipe
-
     void Pointer(WindowPointerEvent e)
     {
         switch (e.Phase)
@@ -406,7 +469,7 @@ public sealed class Drawer
 
     void Down(in WindowPointerEvent e)
     {
-        Cancel();   // a press while one is held (its release missed, or a second finger) ends that swipe first
+        Cancel();
         if (e.Button != MouseButton.Left)
         {
             return;
@@ -418,7 +481,6 @@ public sealed class Drawer
             Begin(in e, fromArea: true);
             return;
         }
-        // Only the drawer on top swipes, and only from its popup.
         if (!open || _popup is not { IsAlive: true } popup || !popup.Contains(e.Target))
         {
             return;
@@ -440,7 +502,6 @@ public sealed class Drawer
         Begin(in e, fromArea: false);
     }
 
-    // A mouse or pen pressing what takes presses of its own, or the content, isn't swiping.
     bool MouseStaysOff(Node target)
     {
         if (_content.IsAlive && _content.Contains(target))
@@ -474,7 +535,6 @@ public sealed class Drawer
         }
     }
 
-    // How far the pointer has gone from where it pressed toward closing (positive), and across.
     float Along(Point p) => (Vertical ? p.Y - _start.Y : p.X - _start.X) * Sign;
     float Across(Point p) => Vertical ? p.X - _start.X : p.Y - _start.Y;
 
@@ -497,7 +557,6 @@ public sealed class Drawer
             _pulled.Value = MathF.Max(0, -along);
             return;
         }
-        // Toward open past fully open, it resists: it moves by the root of how far the pointer went.
         float offset = _baseOffset + along;
         float shown = offset < 0 ? -MathF.Sqrt(-offset) : offset;
         _move.Value = shown - SnapOffsetNow();
@@ -517,7 +576,6 @@ public sealed class Drawer
         }
     }
 
-    // Whether the pointer has moved enough, and the right way, to swipe: a finger must go 6 px, mostly along the axis.
     bool StartSwipe(in WindowPointerEvent e, float along)
     {
         float dx = e.Position.X - _start.X, dy = e.Position.Y - _start.Y;
@@ -530,7 +588,7 @@ public sealed class Drawer
 
             if (MathF.Abs(along) + Bias < MathF.Abs(Across(e.Position)))
             {
-                _tracking = false;   // across the axis: not a swipe
+                _tracking = false;
                 return false;
             }
         }
@@ -543,7 +601,7 @@ public sealed class Drawer
         {
             if (-along < 1)
             {
-                return false;   // pulled toward opening by a pixel opens it
+                return false;
             }
 
             _pulled.Value = 0;
@@ -575,7 +633,6 @@ public sealed class Drawer
 
         float along = Along(e.Position);
         long now = Dispatcher.Current.Now;
-        // The last sample's speed, if it is recent; the gesture's own (over 50 ms at least) for a pull.
         float speed = Ms(now - _lastAt) <= FreshSampleMs ? _velocity : 0;
         float overall = along / (float)Math.Max(Ms(now - _startAt), MinGestureMs);
         float size = SizeNow();
@@ -610,7 +667,6 @@ public sealed class Drawer
         }
     }
 
-    // Let go after a swipe: closed by a flick toward its edge (unless it turned back 10 px) or past half its size.
     void Released(float along, float speed, float size, in WindowPointerEvent e)
     {
         bool close = !_reversed && speed >= FlickSpeed || along > MathF.Max(0.5f * size, 10);
@@ -622,7 +678,6 @@ public sealed class Drawer
         _move.Value = 0;
     }
 
-    // Let go after a pull from the swipe area: open if pulled past half its size (40 px before it has one) or flicked open.
     void Pulled(float pulled, float speed, float size, in WindowPointerEvent e)
     {
         _pulled.Value = -1;
@@ -633,7 +688,6 @@ public sealed class Drawer
         }
     }
 
-    // Let go with snap points: where the swipe was heading, carried on by a flick, picks the nearest point, or closed.
     void Snap(float along, float speed, float size, in WindowPointerEvent e)
     {
         float window;
@@ -644,7 +698,6 @@ public sealed class Drawer
 
         float at = _baseOffset + along;
         float projected = at + (MathF.Abs(speed) >= FlickSpeed ? Math.Clamp(speed, -MaxProjectedSpeed, MaxProjectedSpeed) * Projection : 0);
-        // The points as offsets, nearest to fully open last, one of each within a pixel (the last kept).
         Span<float> offsets = stackalloc float[_points.Length];
         Span<int> which = stackalloc int[_points.Length];
         int count = 0;
@@ -671,7 +724,6 @@ public sealed class Drawer
                 current = i;
             }
         }
-        // Closed, one step on from the point nearest it, unless the points are taken one at a time from further up.
         int best = -1;
         bool closable = !SnapToSequentialPoints || NearestClosed(offsets, count, current);
         float bestDistance = closable ? MathF.Abs(size - projected) : float.PositiveInfinity;
@@ -698,7 +750,6 @@ public sealed class Drawer
         _move.Value = 0;
     }
 
-    // Whether point i is the current one or next to it, by offset.
     static bool Neighbour(Span<float> offsets, int count, int current, int i)
     {
         if (i == current)
@@ -711,7 +762,7 @@ public sealed class Drawer
         {
             if (j != current && j != i && (offsets[j] - c) * (offsets[j] - o) < 0)
             {
-                return false;   // one lies between
+                return false;
             }
         }
 
@@ -733,7 +784,6 @@ public sealed class Drawer
 
     bool Close(float remaining, float speed, in WindowPointerEvent e)
     {
-        // How hard it was flicked: the time the rest of the way takes at that speed, 80 to 360 ms, as 0.1 to 1.
         float strength = speed <= 0.2f ? 1 : 0.1f + 0.9f * (Math.Clamp(MathF.Max(remaining, 0) / speed, 80, 360) - 80) / 280;
         _strength.Value = strength;
         if (_store.Request(false, new ChangeDetails(ChangeReason.Swipe, e.Pointer, e.Modifiers)))
@@ -790,7 +840,14 @@ public sealed class DrawerProvider
     readonly List<Drawer> _drawers = new();
     readonly Signal<int> _version = Signal(0);
 
-    /// <summary>Build <paramref name="content"/> with this provider above it: the drawers built in it report to it.</summary>
+    /// <summary>Initializes a new instance of the <see cref="DrawerProvider"/> class.</summary>
+    public DrawerProvider()
+    {
+    }
+
+    /// <summary>Builds content with this provider above it: the drawers built in it report to it.</summary>
+    /// <param name="content">The function that builds the content.</param>
+    /// <returns>The node <paramref name="content"/> built.</returns>
     public Node Root(Func<Node> content) => Provide(Current, this, content);
 
     internal void Add(Drawer drawer)
@@ -835,19 +892,28 @@ public sealed class DrawerProvider
         return open;
     }
 
-    /// <summary>Whether a drawer built under it is open. Read as a signal.</summary>
+    /// <summary>Gets a value indicating whether a drawer built under the provider is open, read as a signal.</summary>
+    /// <value><see langword="true"/> if a drawer is open; otherwise, <see langword="false"/>.</value>
     public bool Open => Frontmost() is not null;
 
-    /// <summary>How far open the drawer built under it is, 0 to 1: for the app to step back as it opens. Read as a signal.</summary>
+    /// <summary>Gets how far open the drawer built under the provider is, for the app to step back as it opens, read as a signal.</summary>
+    /// <value>From 0 (closed) to 1 (fully open).</value>
     public float Progress => Frontmost()?.Progress ?? 0;
 
-    /// <summary>Whether a drawer built under it is being swiped. Read as a signal.</summary>
+    /// <summary>Gets a value indicating whether a drawer built under the provider is being swiped, read as a signal.</summary>
+    /// <value><see langword="true"/> if a drawer is being swiped; otherwise, <see langword="false"/>.</value>
     public bool Swiping => Frontmost()?.Swiping ?? false;
 
-    /// <summary>Make <paramref name="node"/> the app's content that steps back while a drawer is open: holds Open, and Dragging and Instant while one is swiped.</summary>
+    /// <summary>Makes a node the app's content that steps back while a drawer is open.</summary>
+    /// <param name="node">The app's content.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>It holds Open, and Dragging and Instant while a drawer is swiped.</remarks>
     public Node Indent(Node node) => node.State(NodeStates.Open | NodeStates.Dragging | NodeStates.Instant, States);
 
-    /// <summary>Make <paramref name="node"/> what shows round the app as it steps back: holds Open, and Dragging and Instant while a drawer is swiped.</summary>
+    /// <summary>Makes a node what shows round the app as it steps back.</summary>
+    /// <param name="node">The background.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>It holds Open, and Dragging and Instant while a drawer is swiped.</remarks>
     public Node IndentBackground(Node node) => node.State(NodeStates.Open | NodeStates.Dragging | NodeStates.Instant, States);
 
     NodeStates States()

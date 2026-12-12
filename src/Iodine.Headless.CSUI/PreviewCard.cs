@@ -6,9 +6,7 @@ namespace Iodine.Headless.CSUI;
 
 /// <summary>
 /// A preview of what a link leads to, shown as the pointer rests on the link (600 ms) or the link takes focus from the
-/// keyboard, and closed 300 ms after the pointer leaves link and card, on Escape, or a press outside. The pointer may
-/// cross onto the card and stay. Presses on the link are its own: the card neither opens nor closes on them. It never
-/// moves focus, and gets no relationship to the link, so anything in it must be reachable where the link goes.
+/// keyboard, and closed 300 ms after the pointer leaves link and card, on Escape, or a press outside.
 /// <code>
 /// var card = new PreviewCard();
 /// Div().Children(
@@ -17,55 +15,77 @@ namespace Iodine.Headless.CSUI;
 ///         card.Popup(Div().P(12).W(260).Child(Text("A GPU-drawn UI framework for .NET."))))));
 /// </code>
 /// </summary>
+/// <remarks>
+/// The pointer may cross onto the card and stay. Presses on the link are its own: the card neither opens nor closes on
+/// them. It never moves focus, and gets no relationship to the link, so anything in it must be reachable where the link
+/// goes.
+/// </remarks>
 public sealed class PreviewCard
 {
     readonly Popup _store;
 
-    /// <summary>A preview card that keeps its own state, starting open or not.</summary>
+    /// <summary>Initializes a new instance of the <see cref="PreviewCard"/> class.</summary>
+    /// <param name="open">Whether the card starts open.</param>
+    /// <remarks>The card keeps its own state.</remarks>
     public PreviewCard(bool open = false) : this(Signal(open)) { }
 
-    /// <summary>A preview card whose state is <paramref name="open"/>: it reads and sets that signal.</summary>
+    /// <summary>Initializes a new instance of the <see cref="PreviewCard"/> class.</summary>
+    /// <param name="open">The signal that holds whether the card is open; the card reads and sets it.</param>
     public PreviewCard(Signal<bool> open) => _store = new Popup(open)
     {
-        HoverRest = false,                                // the delay runs from when the pointer arrives
+        HoverRest = false,
         HoverCloseDelay = TimeSpan.FromMilliseconds(300),
         OpensOnFocus = true,
         FocusOpenWaits = true,
         Instants = PopupInstants.Hint,
     };
 
-    /// <summary>Asked before it opens or closes, with why. Cancel to keep it as it is.</summary>
+    /// <summary>Gets or initializes the handler asked before the card opens or closes, with why.</summary>
+    /// <value>The handler, or <see langword="null"/> for none.</value>
+    /// <remarks>Canceling the details keeps the card as it is.</remarks>
     public ChangeHandler<bool>? OnChange { get => _store.OnChange; init => _store.OnChange = value; }
 
-    /// <summary>Called once it has finished opening or closing, its transitions done, with whether it opened.</summary>
+    /// <summary>Gets or initializes the handler called once the card has finished opening or closing, its transitions done.</summary>
+    /// <value>The handler, given whether the card opened, or <see langword="null"/> for none.</value>
     public Action<bool>? OnChangeComplete { get => _store.Completed; init => _store.Completed = value; }
 
-    /// <summary>Whether it is open. Read as a signal.</summary>
+    /// <summary>Gets a value indicating whether the card is open, read as a signal.</summary>
+    /// <value><see langword="true"/> if the card is open; otherwise, <see langword="false"/>.</value>
     public bool Open => _store.Open;
 
-    /// <summary>The trigger it is open on, or was last open on while it closes. Read as a signal.</summary>
+    /// <summary>Gets the trigger the card is open on, or was last open on while it closes, read as a signal.</summary>
+    /// <value>The trigger.</value>
     public Node ActiveTrigger => _store.ActiveTrigger;
 
-    /// <summary>Where the card is in opening or closing. Read as a signal.</summary>
+    /// <summary>Gets where the card is in opening or closing, read as a signal.</summary>
+    /// <value>The card's transition status.</value>
     public TransitionStatus Status => _store.Status;
 
-    /// <summary>Why it opened or closed without its transition, if it did. Read as a signal.</summary>
+    /// <summary>Gets why the card opened or closed without its transition, if it did, read as a signal.</summary>
+    /// <value>Why the transition was skipped, or <see cref="PopupInstant.None"/> if it wasn't.</value>
     public PopupInstant Instant => _store.Instant;
 
-    /// <summary>What last opened or closed it. Read as a signal.</summary>
+    /// <summary>Gets what last opened or closed the card, read as a signal.</summary>
+    /// <value>The reason for the last change.</value>
     public ChangeReason Reason => _store.Reason;
 
-    /// <summary>Where it was placed: the side and alignment it took, the room it has, its arrow and transform origin. Read as a signal.</summary>
+    /// <summary>Gets where the card was placed, read as a signal.</summary>
+    /// <value>The side and alignment it took, the room it has, its arrow and its transform origin.</value>
     public AnchorPlacement Placement => _store.Placement;
 
-    /// <summary>Its trigger's box in the window, as last placed against. Read as a signal.</summary>
+    /// <summary>Gets its trigger's box in the window, as last placed against, read as a signal.</summary>
+    /// <value>The trigger's box in window coordinates.</value>
     public Bounds AnchorBounds => _store.AnchorBox;
 
-    /// <summary>
-    /// Make <paramref name="node"/> a trigger: the pointer on it for <paramref name="delay"/> (600 ms), or keyboard focus for
-    /// as long, opens the card on it; leaving it closes the card after <paramref name="closeDelay"/> (300 ms), unless the
-    /// pointer is on its way to the card. Holds <see cref="NodeStates.Open"/> while the card is open on it.
-    /// </summary>
+    /// <summary>Makes a node a trigger: the pointer on it, or keyboard focus, for a while opens the card on it.</summary>
+    /// <param name="node">The trigger, usually a link.</param>
+    /// <param name="delay">How long the pointer or focus stays before the card opens, or <see langword="null"/> for 600 ms.</param>
+    /// <param name="closeDelay">How long after leaving the trigger the card closes, or <see langword="null"/> for 300 ms.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// Leaving the trigger doesn't close the card while the pointer is on its way to it. The trigger holds
+    /// <see cref="NodeStates.Open"/> while the card is open on it.
+    /// </remarks>
     public Node Trigger(Node node, TimeSpan? delay = null, TimeSpan? closeDelay = null)
     {
         var t = _store.AddTrigger(node);
@@ -75,25 +95,39 @@ public sealed class PreviewCard
         return node;
     }
 
-    /// <summary>
-    /// Where the card lives in the tree: a node taking no space that holds what <paramref name="build"/> makes while it is
-    /// open or closing. Place it just after the trigger. <paramref name="keepMounted"/> builds it once and hides it while closed.
-    /// </summary>
+    /// <summary>Makes the node where the card lives in the tree: it takes no space and holds what a function builds while the card is open or closing.</summary>
+    /// <param name="build">The function that builds the card's content.</param>
+    /// <param name="keepMounted">Whether the content is built once and hidden while closed.</param>
+    /// <returns>The portal node.</returns>
+    /// <remarks>Place it just after the trigger.</remarks>
     public Node Portal(Func<Node> build, bool keepMounted = false) => _store.Portal(build, keepMounted);
 
-    /// <summary>Make <paramref name="node"/> the box placed beside the trigger (below unless <paramref name="options"/> say otherwise).</summary>
+    /// <summary>Makes a node the box placed beside the trigger.</summary>
+    /// <param name="node">The positioner.</param>
+    /// <param name="options">Where to place it, or <see langword="null"/> for below the trigger.</param>
+    /// <returns>The node.</returns>
     public Node Positioner(Node node, PositionerOptions? options = null) => _store.Positioner(node, options);
 
-    /// <summary>Make <paramref name="node"/> the card's surface: Open, Instant, Starting and Ending; focusable but not a Tab stop.</summary>
+    /// <summary>Makes a node the card's surface, focusable but not a Tab stop.</summary>
+    /// <param name="node">The popup.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>It holds Open, Instant, Starting and Ending.</remarks>
     public Node Popup(Node node) => _store.Surface(node, Role.Unknown);
 
-    /// <summary>Make <paramref name="node"/> an arrow pointing at the trigger (see <see cref="Tooltip.Arrow"/>).</summary>
+    /// <summary>Makes a node an arrow pointing at the trigger.</summary>
+    /// <param name="node">The arrow.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>It works as <see cref="Tooltip.Arrow"/> does.</remarks>
     public Node Arrow(Node node) => _store.Arrow(node);
 
-    /// <summary>Make <paramref name="node"/> a backdrop under the card while it shows: only to look at, the pointer passing through it.</summary>
+    /// <summary>Makes a node a backdrop under the card while it shows, only to look at: the pointer passes through it.</summary>
+    /// <param name="node">The backdrop.</param>
+    /// <returns>The node.</returns>
     public Node Backdrop(Node node) => _store.Backdrop(node, static () => true);
 
-    /// <summary>Open it from code on <paramref name="trigger"/>, one of its triggers: a card always opens on one.</summary>
+    /// <summary>Opens the card from code on one of its triggers.</summary>
+    /// <param name="trigger">The trigger to open on: a card always opens on one.</param>
+    /// <exception cref="ArgumentException"><paramref name="trigger"/> is <c>default</c>.</exception>
     public void Show(Node trigger)
     {
         if (trigger == default)
@@ -104,6 +138,6 @@ public sealed class PreviewCard
         _store.Show(trigger);
     }
 
-    /// <summary>Close it from code.</summary>
+    /// <summary>Closes the card from code.</summary>
     public void Hide() => _store.Hide();
 }
