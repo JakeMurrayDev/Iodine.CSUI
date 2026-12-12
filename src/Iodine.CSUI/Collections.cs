@@ -202,9 +202,7 @@ public sealed class FilteredCollection<TKey> : IKeyedCollection<TKey>, IReadOnly
         }
     }
 
-    /// <summary>Gets the key of a match.</summary>
-    /// <param name="index">The match's index.</param>
-    /// <value>Its key.</value>
+    /// <inheritdoc />
     public TKey this[int index] => KeyAt(index);
 
     /// <summary>Gets the keys of the matches, for a <see cref="VirtualList{T}"/> to show.</summary>
@@ -252,8 +250,7 @@ public sealed class FilteredCollection<TKey> : IKeyedCollection<TKey>, IReadOnly
     /// <inheritdoc />
     public bool IsDisabled(int index) => Source.IsDisabled(SourceIndex(index));
 
-    /// <summary>Returns the keys of the matches, in order.</summary>
-    /// <returns>The keys.</returns>
+    /// <inheritdoc />
     public IEnumerator<TKey> GetEnumerator()
     {
         for (int i = 0, n = Count; i < n; i++)

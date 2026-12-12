@@ -520,12 +520,18 @@ static class Primitives_
     static Node UseMenu(Signal<bool> clipboardEmpty)
     {
         #region menu
-        var actions = new ListCollection<string, string>(() => ["Cut", "Copy", "Paste", "Word wrap"], a => a, a => a,
-            disabled: a => a == "Paste" && clipboardEmpty.Value);
+        string[] names = ["Cut", "Copy", "Paste", "Word wrap"];
+        var actions = new ListCollection<string, string>(() => names, a => a, a => a,
+            disabled: a => a == "Paste" && clipboardEmpty.Value);   // the collection says what's disabled
         var wrap = Signal(false);
         var menu = new Menu<string>(actions)
         {
-            OnAction = (key, _) => { if (key == "Cut") Cut(); else if (key == "Copy") Copy(); else Paste(); },
+            OnAction = (key, _) =>
+            {
+                if (key == "Cut") Cut();
+                else if (key == "Copy") Copy();
+                else Paste();
+            },
         };
         return Div().Children(
             menu.Trigger(Div().P(6).Rounded(4).Child(Text("Edit"))),
@@ -552,7 +558,7 @@ static class Primitives_
             file.Trigger(Div().P(6).Rounded(4).Child(Text("File"))),
             file.Popover(() => Surface(Div()).Children(
                 file.Item(Row("New"), "New"),
-                recent.Trigger(file.Item(Row("Open Recent"), "Open Recent")),   // hover, Right, Enter or Space
+                recent.Trigger(file.Item(Row("Open Recent"), "Open Recent")),   // hover, Right, Enter
                 recent.Popover(() => Surface(Div()).Children(
                     recent.Item(Row("Notes.txt"), "Notes.txt"),
                     recent.Item(Row("Plan.md"), "Plan.md"))))));
@@ -649,8 +655,9 @@ static class Primitives_
     static Node UseSelect()
     {
         #region select
-        var fruits = new ListCollection<string, string>(() => ["Apple", "Banana", "Cherry"], f => f, f => f);
-        var fruit = new Select<string>(fruits);                            // a single selection, nothing chosen yet
+        string[] names = ["Apple", "Banana", "Cherry"];
+        var fruits = new ListCollection<string, string>(() => names, f => f, f => f);
+        var fruit = new Select<string>(fruits);                  // one key at most, nothing chosen yet
         Node Option(string key) => fruit.Item(Div().Px(8).Py(4).Child(fruit.ItemText(Text(key))), key);
         return Div().FlexCol().Gap(4).Children(
             fruit.Label(Div().Child(Text("Fruit"))),
@@ -668,7 +675,10 @@ static class Primitives_
     {
         #region select-multiple
         var toppings = new SelectionModel<string>(SelectionMode.Multiple);
-        var select = new Select<string>(Names("Cheese", "Olives", "Peppers"), toppings) { AlignItemWithTrigger = false };
+        var select = new Select<string>(Names("Cheese", "Olives", "Peppers"), toppings)
+        {
+            AlignItemWithTrigger = false,
+        };
         Node Option(string key) => select.Item(Div().Px(8).Py(4).FlexRow().Gap(6).Children(
             select.ItemIndicator(Div().W(12), key, () => Text("✓")),          // shown while chosen
             select.ItemText(Text(key))), key);
@@ -686,7 +696,8 @@ static class Primitives_
         var numbers = Enumerable.Range(1, 10_000).Select(i => $"Option {i}").ToArray();
         var select = new Select<string>(new ListCollection<string, string>(() => numbers, n => n, n => n));
         return Div().Children(
-            select.Trigger(Div().W(200).Px(10).Py(6).Child(select.ValueText(Div(), placeholder: "Pick one"))),
+            select.Trigger(Div().W(200).Px(10).Py(6)
+                .Child(select.ValueText(Div(), placeholder: "Pick one"))),
             select.Popover(() =>
             {
                 var view = VirtualList<string>(() => numbers, 28,     // rows only for what shows
@@ -739,7 +750,10 @@ static class Primitives_
     {
         #region autocomplete
         // Both: narrows the list, and the field completes with the option the keys highlight
-        var search = new Autocomplete<string>(Names("Apples", "Apricots", "Avocados")) { Mode = AutocompleteMode.Both };
+        var search = new Autocomplete<string>(Names("Apples", "Apricots", "Avocados"))
+        {
+            Mode = AutocompleteMode.Both,
+        };
         Node Suggestion(string key) => search.Item(Div().Px(8).Py(4).Child(Text(key)), key);
         return Div().Children(
             search.Input(TextField(placeholder: "Search")).W(240),
@@ -757,14 +771,14 @@ static class Primitives_
             Filter = new MenuFilter { AutoHighlight = true },        // matches the collection's text
             OnAction = (_, _) => Save(),
         };
+        Node Command(string key) => commands.Item(Div().Px(8).Py(4).Child(Text(key)), key);
         return Div().Children(
             commands.Trigger(Div().Px(10).Py(6).Child(Text("Commands"))),
             commands.Popover(() => Div().W(240).P(4).FlexCol().Children(
                 commands.Input(TextField(placeholder: "Search commands")),   // has focus as it opens
                 commands.Empty(Div().P(8).Child(Text("No commands"))),
                 commands.List(Div().FlexCol().Children(
-                    commands.Item(Div().Px(8).Py(4).Child(Text("Copy")), "Copy"),
-                    commands.Item(Div().Px(8).Py(4).Child(Text("Paste and match style")), "Paste and match style"))))));
+                    Command("Copy"), Command("Paste and match style"))))));
         #endregion
     }
 
