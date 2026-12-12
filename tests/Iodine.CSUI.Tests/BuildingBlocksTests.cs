@@ -315,6 +315,25 @@ public sealed class BuildingBlocksTests
     });
 
     [Fact]
+    public void A_click_from_assistive_technology_selects_a_row_and_focus_given_to_a_row_moves_the_list() => TestWindow.Run(() =>
+    {
+        var items = Items(Fruits);
+        var list = new SelectableList<int>(Collection(items));
+        using var w = new TestWindow(() => ListApp(list, items));
+        w.Do(w.Get(Role.Option, "Cherry"), AccessAction.Click);
+        list.Selection.ToImmutableArray().Should().Equal(3);
+        list.FocusedIndex.Should().Be(2);
+        w.Get(Role.Option, "Elderberry").Node.Focus();
+        list.FocusedIndex.Should().Be(4);
+        w.Get(Role.Group, "Before").Node.Focus();
+        w.Get(Role.ListBox, "Fruit").Node.Focus();
+        w.Focused.Should().Be(w.Get(Role.Option, "Elderberry").Node);
+        w.Tab(backward: true).Tab();
+        w.Focused.Should().Be(w.Get(Role.Option, "Elderberry").Node);
+        list.Selection.ToImmutableArray().Should().Equal(3);
+    });
+
+    [Fact]
     public void A_tree_shows_the_children_of_expanded_items() => TestWindow.Run(() =>
     {
         var tree = new Dictionary<string, string[]>

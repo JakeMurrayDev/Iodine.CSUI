@@ -1613,6 +1613,12 @@ public sealed partial class SignalWindow : IDisposable
     /// <summary>The node whose handler runs now, for routing its error to a boundary.</summary>
     Node _handlerNode;
 
+    /// <summary>The node whose handler runs now, for a handler shared by many nodes.</summary>
+    internal Node HandlerNode => _handlerNode;
+
+    /// <summary>The innermost node under the pointer while a press is dispatched, for a handler on a node that holds many.</summary>
+    internal Node PressTarget => _path.Count > 0 ? At(_path, _path.Count - 1) : default;
+
     bool DispatchEvent(InputEvent e)
     {
         if ((_inspecting || InspectorShortcut != null) && InspectorEvent(e))

@@ -331,13 +331,26 @@ public sealed class KeySet<TKey> : IKeyedSource
 }
 
 /// <summary>
+/// A collection whose rows lie at levels, as a tree's do: a <see cref="SelectableList{TKey}"/> whose role is a tree says
+/// each row's level and whether it is expanded.
+/// </summary>
+internal interface ITreeRows<TKey>
+{
+    int LevelAt(int index);
+
+    bool HasChildrenAt(int index);
+
+    bool IsExpanded(TKey key);
+}
+
+/// <summary>
 /// Represents a tree of items from data, read as the list of the rows that show: each root, and the children of each
 /// expanded item under it, in order.
 /// </summary>
 /// <remarks>Expanding or collapsing an item, or new data, flattens the tree again when something next reads it.</remarks>
 /// <typeparam name="T">The type of the items.</typeparam>
 /// <typeparam name="TKey">The type of the keys.</typeparam>
-public sealed class TreeCollection<T, TKey> : IKeyedCollection<TKey>
+public sealed class TreeCollection<T, TKey> : IKeyedCollection<TKey>, ITreeRows<TKey>
     where TKey : notnull
 {
     readonly Func<IReadOnlyList<T>> _roots;

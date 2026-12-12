@@ -1541,6 +1541,7 @@ static Iodine.CSUI.Reactive.Batch(System.Action! fn) -> void
 static Iodine.CSUI.Reactive.BatchScope() -> Iodine.CSUI.Reactive.BatchHandle
 static Iodine.CSUI.Reactive.Bind<T>(Iodine.CSUI.Node target, Iodine.CSUI.Signal<T>! source, System.Action<Iodine.CSUI.Node, T>! apply) -> Iodine.CSUI.Effect
 static Iodine.CSUI.Reactive.Bind<T>(Iodine.CSUI.Node target, System.Func<T>! compute, System.Action<Iodine.CSUI.Node, T>! apply) -> Iodine.CSUI.Effect
+static Iodine.CSUI.Reactive.Bind<TState>(Iodine.CSUI.Node target, TState! state, System.Action<Iodine.CSUI.Node, TState!>! apply) -> Iodine.CSUI.Effect
 static Iodine.CSUI.Reactive.Bind<TTarget, T>(TTarget! target, Iodine.CSUI.Signal<T>! source, System.Action<TTarget!, T>! apply) -> Iodine.CSUI.Effect
 static Iodine.CSUI.Reactive.Bind<TTarget, T>(TTarget! target, System.Func<T>! compute, System.Action<TTarget!, T>! apply) -> Iodine.CSUI.Effect
 static Iodine.CSUI.Reactive.CreateOwner() -> Iodine.CSUI.Owner
