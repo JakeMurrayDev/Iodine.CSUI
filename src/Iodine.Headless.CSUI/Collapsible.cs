@@ -7,9 +7,6 @@ namespace Iodine.Headless.CSUI;
 /// <summary>
 /// A panel that opens and closes under a trigger: details under a heading, advanced options. Pressing the trigger, or
 /// Enter (on key down) or Space (on key up) while it has focus, asks <see cref="OnChange"/>, then opens or closes it.
-/// While it opens and closes the panel's height is held at what its content measures, so a transition from and to 0
-/// in its <see cref="NodeStates.Starting"/> and <see cref="NodeStates.Ending"/> styles slides it; once open it is auto
-/// again and follows its content.
 /// <code>
 /// var details = new Collapsible();
 /// details.Root(Div().Children(
@@ -19,44 +16,64 @@ namespace Iodine.Headless.CSUI;
 ///         .Transition(StyleProps.Height, 200))));
 /// </code>
 /// </summary>
+/// <remarks>
+/// While it opens and closes, the panel's height is held at what its content measures, so a transition from and to 0
+/// in its <see cref="NodeStates.Starting"/> and <see cref="NodeStates.Ending"/> styles slides it; once open it is auto
+/// again and follows its content. Opening measures the content once the first frame has laid it out, and closing holds
+/// the size the panel has; neither follows content that changes while held.
+/// </remarks>
 public sealed class Collapsible
 {
     readonly Signal<bool> _open;
     readonly PanelMotion _motion;
 
-    /// <summary>A collapsible that keeps its own state, starting open or not.</summary>
+    /// <summary>Initializes a new instance of the <see cref="Collapsible"/> class.</summary>
+    /// <param name="open">Whether the panel starts open.</param>
+    /// <remarks>The collapsible keeps its own state.</remarks>
     public Collapsible(bool open = false) : this(Signal(open)) { }
 
-    /// <summary>A collapsible whose state is <paramref name="open"/>: it reads and sets that signal.</summary>
+    /// <summary>Initializes a new instance of the <see cref="Collapsible"/> class.</summary>
+    /// <param name="open">The signal that holds whether the panel is open; the collapsible reads and sets it.</param>
     public Collapsible(Signal<bool> open)
     {
         _open = open;
         _motion = new PanelMotion(() => _open.Value);
     }
 
-    /// <summary>Whether it is open. Read as a signal.</summary>
+    /// <summary>Gets a value indicating whether the panel is open, read as a signal.</summary>
+    /// <value><see langword="true"/> if the panel is open; otherwise, <see langword="false"/>.</value>
     public bool Open => _open.Value;
 
-    /// <summary>Whether its triggers take no presses. An open panel stays open. Read as a signal.</summary>
+    /// <summary>Gets or initializes a function, read as a signal, that says whether the triggers take no presses.</summary>
+    /// <value>A function returning <see langword="true"/> while the collapsible is disabled, or <see langword="null"/> if it never is.</value>
+    /// <remarks>An open panel stays open.</remarks>
     public Func<bool>? Disabled { get; init; }
 
-    /// <summary>Asked before it opens or closes, with the state it would take. Cancel to keep it.</summary>
+    /// <summary>Gets or initializes the handler asked before the panel opens or closes, with the state it would take.</summary>
+    /// <value>The handler, or <see langword="null"/> for none.</value>
+    /// <remarks>Canceling the details keeps the panel as it is.</remarks>
     public ChangeHandler<bool>? OnChange { get; init; }
 
-    /// <summary>Where the panel is in opening or closing. Read as a signal.</summary>
+    /// <summary>Gets where the panel is in opening or closing, read as a signal.</summary>
+    /// <value>The panel's transition status.</value>
     public TransitionStatus Status => _motion.Status;
 
-    /// <summary>The panel's size while it is held for an animation, else NaN in both. Read as a signal.</summary>
+    /// <summary>Gets the panel's size while it is held for an animation, read as a signal.</summary>
+    /// <value>The held size, or <see cref="float.NaN"/> in both dimensions while the panel isn't held.</value>
     public Size PanelSize => _motion.Held;
 
-    /// <summary>Make <paramref name="node"/> the collapsible's root: it holds <see cref="NodeStates.Open"/>, and Starting and Ending as the panel moves.</summary>
+    /// <summary>Makes a node the collapsible's root.</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>The root holds <see cref="NodeStates.Open"/> while open, and <see cref="NodeStates.Starting"/> and
+    /// <see cref="NodeStates.Ending"/> as the panel moves.</remarks>
     public Node Root(Node node) => node.State(NodeStates.Open | NodeStates.Starting | NodeStates.Ending, () => _motion.States(Open));
 
-    /// <summary>
-    /// Make <paramref name="node"/> a trigger: a button that opens and closes the panel, expanded or collapsed to
-    /// assistive technology, holding <see cref="NodeStates.Open"/> while open. Its own <paramref name="disabled"/>
-    /// replaces the collapsible's for it.
-    /// </summary>
+    /// <summary>Makes a node a trigger: a button that opens and closes the panel.</summary>
+    /// <param name="node">The node.</param>
+    /// <param name="disabled">A function, read as a signal, that says whether this trigger is disabled in place of <see cref="Disabled"/>, or <see langword="null"/> to use the collapsible's.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>The trigger is expanded or collapsed to assistive technology.</remarks>
     public Node Trigger(Node node, Func<bool>? disabled = null)
     {
         var off = disabled ?? Disabled;
@@ -64,14 +81,17 @@ public sealed class Collapsible
         return Parts.Button(node, off, focusableWhenDisabled: false, inGroup: false);
     }
 
-    /// <summary>
-    /// Add the panel to <paramref name="into"/>: built from <paramref name="build"/> when it opens and removed once it
-    /// has closed and its transitions have finished. <paramref name="keepMounted"/> builds it once and hides it while
-    /// closed. Returns <paramref name="into"/>.
-    /// </summary>
+    /// <summary>Adds the panel to a node: built when it opens and removed once it has closed and its transitions have finished.</summary>
+    /// <param name="into">The node to add the panel to.</param>
+    /// <param name="build">The function that builds the panel.</param>
+    /// <param name="keepMounted">Whether the panel is built once and hidden while closed.</param>
+    /// <returns>The node the panel was added to.</returns>
+    /// <remarks>Only a panel as high as its content has its height held while it moves: one given a height moves
+    /// between that and 0 by itself. The panel holds <see cref="NodeStates.Open"/> while open.</remarks>
     public Node Panel(Node into, Func<Node> build, bool keepMounted = false) => _motion.Panel(into, build, keepMounted, Role.Unknown);
 
-    /// <summary>Open or close it from code, as a press does: <see cref="OnChange"/> is asked, and can cancel.</summary>
+    /// <summary>Opens or closes the panel from code, as a press does.</summary>
+    /// <remarks><see cref="OnChange"/> is asked, and can cancel. A disabled collapsible doesn't change.</remarks>
     public void Toggle() => Press(new ChangeDetails(ChangeReason.None), Disabled);
 
     void Press(ChangeDetails details, Func<bool>? disabled)
@@ -94,10 +114,6 @@ public sealed class Collapsible
     }
 }
 
-// What a collapsible panel does as it opens and closes, for Collapsible and each accordion item: a Presence whose
-// Ending waits a frame, and the panel's size held in pixels from just before it moves until it has moved, so a
-// transition to or from 0 has two numbers to go between. Opening measures the content once the first frame has laid it
-// out; closing holds the size the panel has. Neither follows content that changes while held.
 sealed class PanelMotion
 {
     readonly Func<bool> _open;
@@ -125,8 +141,6 @@ sealed class PanelMotion
         _ => NodeStates.None,
     };
 
-    // Holds the size at the moments it moves: as Starting comes off (the content laid out once, under the starting
-    // styles), as it reopens while closing (from where it is), and as it starts to close.
     void Follow()
     {
         bool open = _open();
@@ -150,7 +164,7 @@ sealed class PanelMotion
             }
             else if (open && status == TransitionStatus.None && was == TransitionStatus.None)
             {
-                Hold(new Size(float.NaN, float.NaN));   // a close undone before it began
+                Hold(new Size(float.NaN, float.NaN));
             }
             else if (!open && status != TransitionStatus.Ending && was != TransitionStatus.Ending && _presence.Mounted)
             {
@@ -173,7 +187,6 @@ sealed class PanelMotion
             {
                 node.Role(role);
             }
-            // Only a panel as high as its content is held: one given a height moves between that and 0 by itself.
             if (node.Style.Height.Kind == LengthKind.Auto)
             {
                 node.Bind(() => _held.Value.Height, static (n, h) => n.StyleRef.Height = float.IsNaN(h) ? Length.Auto : Length.Px(h));

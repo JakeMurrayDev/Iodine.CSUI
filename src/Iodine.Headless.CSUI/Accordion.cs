@@ -8,10 +8,7 @@ namespace Iodine.Headless.CSUI;
 
 /// <summary>
 /// Headed panels that open and close, one at a time or several (<see cref="Multiple"/>): settings sections, a FAQ.
-/// Its value is the open items' values, in the order they opened. Each item is a <see cref="Collapsible"/> whose open
-/// state is whether the accordion's value holds it: make one with <see cref="Item"/>, then its root, header, trigger
-/// and panel. Each trigger is its own Tab stop, and Enter (on key down) or Space (on key up) opens and closes its item;
-/// the arrow keys do nothing here. A panel slides as a collapsible's does.
+/// Its value is the open items' values, in the order they opened.
 /// <code>
 /// var faq = new Accordion&lt;string&gt;();
 /// Node Section(string value, string title, string body)
@@ -26,60 +23,81 @@ namespace Iodine.Headless.CSUI;
 /// faq.Root(Div().Children(Section("a", "What is it?", "…"), Section("b", "How much?", "…")));
 /// </code>
 /// </summary>
+/// <typeparam name="T">The type of the items' values.</typeparam>
+/// <remarks>
+/// <para>Each item is a <see cref="Collapsible"/> whose open state is whether the accordion's value holds it: make one
+/// with <see cref="Item"/>, then its root, header, trigger and panel.</para>
+/// <para>Each trigger is its own Tab stop, and Enter (on key down) or Space (on key up) opens and closes its item; the
+/// arrow keys do nothing here. A panel slides as a collapsible's does.</para>
+/// </remarks>
 public sealed class Accordion<T> where T : notnull
 {
     static readonly EqualityComparer<T> Eq = EqualityComparer<T>.Default;
 
-    /// <summary>An accordion that keeps its own value, starting with <paramref name="open"/> open.</summary>
+    /// <summary>Initializes a new instance of the <see cref="Accordion{T}"/> class.</summary>
+    /// <param name="open">The values of the items open at first.</param>
+    /// <remarks>The accordion keeps its own value.</remarks>
     public Accordion(params ReadOnlySpan<T> open) : this(Signal(ImmutableArray.Create(open))) { }
 
-    /// <summary>An accordion whose value is <paramref name="value"/>: it reads and sets that signal.</summary>
+    /// <summary>Initializes a new instance of the <see cref="Accordion{T}"/> class.</summary>
+    /// <param name="value">The signal that holds the open items' values; the accordion reads and sets it.</param>
     public Accordion(Signal<ImmutableArray<T>> value)
     {
         Value = value;
-        // Each item reads whether its own value is open, so a press re-runs the items that changed, not all.
         _open = new SetSelector<T>(value);
     }
 
     readonly SetSelector<T> _open;
 
-    /// <summary>The open items' values, in the order they opened.</summary>
+    /// <summary>Gets the signal that holds the open items' values, in the order they opened.</summary>
+    /// <value>The open items' values.</value>
+    /// <remarks>Each item reads whether its own value is open, so a press runs again only the bindings of the items
+    /// that changed.</remarks>
     public Signal<ImmutableArray<T>> Value { get; }
 
-    /// <summary>Whether several items can be open at once. Off by default: opening one closes the other.</summary>
+    /// <summary>Gets or initializes a value indicating whether several items can be open at once.</summary>
+    /// <value><see langword="true"/> if several can be open; otherwise, <see langword="false"/>, and opening one closes
+    /// the other. The default is <see langword="false"/>.</value>
     public bool Multiple { get; init; }
 
-    /// <summary>Whether every item is disabled: its trigger takes no presses. Open items stay open. Read as a signal.</summary>
+    /// <summary>Gets or initializes a function, read as a signal, that says whether every item is disabled.</summary>
+    /// <value>A function returning <see langword="true"/> while the accordion is disabled, or <see langword="null"/> if it never is.</value>
+    /// <remarks>A disabled item's trigger takes no presses. Open items stay open.</remarks>
     public Func<bool>? Disabled { get; init; }
 
-    /// <summary>Whether panels are built once and hidden while closed, unless a panel says otherwise. Off by default.</summary>
+    /// <summary>Gets or initializes a value indicating whether panels are built once and hidden while closed, unless a panel says otherwise.</summary>
+    /// <value><see langword="true"/> if panels are kept; otherwise, <see langword="false"/>. The default is <see langword="false"/>.</value>
     public bool KeepMounted { get; init; }
 
-    /// <summary>Which way the items are laid out, for styles and assistive technology. Vertical by default.</summary>
+    /// <summary>Gets or initializes which way the items are laid out, for styles and assistive technology.</summary>
+    /// <value>The orientation. The default is <see cref="Iodine.CSUI.Orientation.Vertical"/>.</value>
     public Orientation Orientation { get; init; } = Orientation.Vertical;
 
-    /// <summary>
-    /// Asked after the item's own handler, with the value a press would give (the same details: cancelling in either
-    /// keeps the value). Called even when that value holds what the current one does.
-    /// </summary>
+    /// <summary>Gets or initializes the handler asked before the value changes, with the value a press would give.</summary>
+    /// <value>The handler, or <see langword="null"/> for none.</value>
+    /// <remarks>It is asked after the item's own handler, with the same details: canceling in either keeps the value.
+    /// It is called even when the new value holds what the current one does.</remarks>
     public ChangeHandler<ImmutableArray<T>>? OnChange { get; init; }
 
     internal bool IsDisabled => Disabled is { } d && d();
 
-    /// <summary>
-    /// Make <paramref name="node"/> the accordion's root. Only the triggers take <see cref="NodeStates.Disabled"/>
-    /// (which would stop the panels' content too): style the rest by <see cref="Disabled"/>.
-    /// </summary>
+    /// <summary>Makes a node the accordion's root.</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>Only the triggers take <see cref="NodeStates.Disabled"/> (which would stop the panels' content too):
+    /// style the rest by <see cref="Disabled"/>.</remarks>
     public Node Root(Node node) => node.AccessOrientation(Orientation);
 
-    /// <summary>An item whose value is <paramref name="value"/>: open while the accordion's value holds it.</summary>
+    /// <summary>Makes an item, open while the accordion's value holds its value.</summary>
+    /// <param name="value">The item's value.</param>
+    /// <param name="disabled">A function, read as a signal, that says whether the item is disabled, or <see langword="null"/> if it never is.</param>
+    /// <param name="onOpenChange">The item's own handler, asked before the accordion's with whether the item would open, or <see langword="null"/> for none.</param>
+    /// <returns>The item; give it its parts with its methods.</returns>
     public AccordionItem<T> Item(T value, Func<bool>? disabled = null, ChangeHandler<bool>? onOpenChange = null) =>
         new(this, value, disabled, onOpenChange);
 
     internal bool Holds(T value) => _open.Contains(value);
 
-    // What a press on the item asks for. One at a time: nothing when it is the first open, else just it. Several: it
-    // added at the end, or every copy of it taken out.
     internal ImmutableArray<T> Next(AccordionItem<T> item, bool open)
     {
         var now = Value.Peek();
@@ -107,6 +125,7 @@ public sealed class Accordion<T> where T : notnull
 }
 
 /// <summary>One item of an <see cref="Accordion{T}"/>: a header with its trigger, and a panel.</summary>
+/// <typeparam name="T">The type of the items' values.</typeparam>
 public sealed class AccordionItem<T> where T : notnull
 {
     readonly Accordion<T> _accordion;
@@ -125,37 +144,47 @@ public sealed class AccordionItem<T> where T : notnull
         _motion = new PanelMotion(IsOpen);
     }
 
-    /// <summary>The item's value: what the accordion's value holds while it is open.</summary>
+    /// <summary>Gets the item's value: what the accordion's value holds while it is open.</summary>
+    /// <value>The item's value.</value>
     public T Value { get; }
 
-    /// <summary>Whether it is open. Read as a signal.</summary>
+    /// <summary>Gets a value indicating whether the item is open, read as a signal.</summary>
+    /// <value><see langword="true"/> if the item is open; otherwise, <see langword="false"/>.</value>
     public bool Open => _accordion.Holds(Value);
 
-    /// <summary>Whether it is disabled, by itself or by the accordion. Read as a signal.</summary>
+    /// <summary>Gets a value indicating whether the item is disabled, by itself or by the accordion, read as a signal.</summary>
+    /// <value><see langword="true"/> if the item is disabled; otherwise, <see langword="false"/>.</value>
     public bool Disabled => _accordion.IsDisabled || (_disabled is { } d && d());
 
-    /// <summary>Where its panel is in opening or closing. Read as a signal.</summary>
+    /// <summary>Gets where the item's panel is in opening or closing, read as a signal.</summary>
+    /// <value>The panel's transition status.</value>
     public TransitionStatus Status => _motion.Status;
 
-    /// <summary>Its panel's size while held for an animation, else NaN in both. Read as a signal.</summary>
+    /// <summary>Gets the panel's size while it is held for an animation, read as a signal.</summary>
+    /// <value>The held size, or <see cref="float.NaN"/> in both dimensions while the panel isn't held.</value>
     public Size PanelSize => _motion.Held;
 
-    // The value when it is the only one open, made once, so opening one at a time allocates nothing.
     internal ImmutableArray<T> Alone => _alone.IsDefault ? _alone = ImmutableArray.Create(Value) : _alone;
 
     bool IsOpen() => _accordion.Holds(Value);
 
-    /// <summary>Make <paramref name="node"/> the item's root: it holds <see cref="NodeStates.Open"/> while open.</summary>
+    /// <summary>Makes a node the item's root: it holds <see cref="NodeStates.Open"/> while open.</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The node.</returns>
     public Node Root(Node node) => node.State(NodeStates.Open, IsOpen);
 
-    /// <summary>Make <paramref name="node"/> the item's header: a heading at <paramref name="level"/>, holding <see cref="NodeStates.Open"/> while open.</summary>
+    /// <summary>Makes a node the item's header: a heading holding <see cref="NodeStates.Open"/> while the item is open.</summary>
+    /// <param name="node">The node.</param>
+    /// <param name="level">The heading's level.</param>
+    /// <returns>The node.</returns>
     public Node Header(Node node, int level = 3) => node.Heading(level).State(NodeStates.Open, IsOpen);
 
-    /// <summary>
-    /// Make <paramref name="node"/> the item's trigger: a button that opens and closes it, expanded or collapsed to
-    /// assistive technology, holding <see cref="NodeStates.Open"/> while open. Its own <paramref name="disabled"/>
-    /// adds to the item's.
-    /// </summary>
+    /// <summary>Makes a node the item's trigger: a button that opens and closes it.</summary>
+    /// <param name="node">The node.</param>
+    /// <param name="disabled">A function, read as a signal, that says whether the trigger is disabled on top of the item, or <see langword="null"/> if only the item's state counts.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>The trigger is expanded or collapsed to assistive technology, and holds <see cref="NodeStates.Open"/>
+    /// while the item is open.</remarks>
     public Node Trigger(Node node, Func<bool>? disabled = null)
     {
         _trigger = node;
@@ -171,11 +200,13 @@ public sealed class AccordionItem<T> where T : notnull
         return Parts.Button(node, off, focusableWhenDisabled: false, inGroup: false);
     }
 
-    /// <summary>
-    /// Add the item's panel to <paramref name="into"/>: a region named by the trigger, built when the item opens and
-    /// removed once it has closed and its transitions have finished. <paramref name="keepMounted"/>, or the
-    /// accordion's when null, builds it once and hides it while closed. Returns <paramref name="into"/>.
-    /// </summary>
+    /// <summary>Adds the item's panel to a node: a region named by the trigger, there while the item is open.</summary>
+    /// <param name="into">The node to add the panel to.</param>
+    /// <param name="build">The function that builds the panel.</param>
+    /// <param name="keepMounted">Whether the panel is built once and hidden while closed, or <see langword="null"/> for the accordion's <see cref="Accordion{T}.KeepMounted"/>.</param>
+    /// <returns>The node the panel was added to.</returns>
+    /// <remarks>The panel is built when the item opens and removed once it has closed and its transitions have
+    /// finished.</remarks>
     public Node Panel(Node into, Func<Node> build, bool? keepMounted = null) =>
         _motion.Panel(into, () =>
         {
@@ -189,7 +220,8 @@ public sealed class AccordionItem<T> where T : notnull
             return node;
         }, keepMounted ?? _accordion.KeepMounted, Role.Region);
 
-    /// <summary>Open or close it from code, as a press does: the handlers are asked, and can cancel.</summary>
+    /// <summary>Opens or closes the item from code, as a press does.</summary>
+    /// <remarks>The handlers are asked, and can cancel. A disabled item doesn't change.</remarks>
     public void Toggle() => Press(new ChangeDetails(ChangeReason.None), () => Disabled);
 
     void Press(ChangeDetails details, Func<bool> disabled)
