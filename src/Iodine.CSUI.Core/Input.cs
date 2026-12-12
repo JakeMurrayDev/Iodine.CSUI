@@ -928,6 +928,16 @@ public enum SystemTheme : byte
     Dark,
 }
 
+/// <summary>Specifies what text a window takes, which decides how the OS helps with typing it.</summary>
+public enum TextInputKind : byte
+{
+    /// <summary>Specifies plain text: input methods, suggestions and corrections as the OS offers them.</summary>
+    Text,
+
+    /// <summary>Specifies a password: no input method, suggestion or correction, and on macOS secure keyboard entry.</summary>
+    Password,
+}
+
 /// <summary>Defines what a window on screen offers a framework window beyond drawing.</summary>
 /// <remarks>A host without these, offscreen or in tests, doesn't implement it.</remarks>
 public interface IWindowHost
@@ -940,6 +950,16 @@ public interface IWindowHost
     /// <param name="area">The line being edited, in logical pixels, which places the candidate window.</param>
     /// <param name="cursor">The caret's x, from the left edge of <paramref name="area"/>.</param>
     void StartTextInput(Bounds area, float cursor = 0);
+
+    /// <summary>
+    /// Starts delivering typed text of a kind, or moves the input method's candidate window: a password's text comes
+    /// with input methods and the OS's text suggestions off.
+    /// </summary>
+    /// <remarks>A host that tells kinds of text apart implements it; the default starts plain text input.</remarks>
+    /// <param name="area">The line being edited, in logical pixels, which places the candidate window.</param>
+    /// <param name="cursor">The caret's x, from the left edge of <paramref name="area"/>.</param>
+    /// <param name="kind">What the text is.</param>
+    void StartTextInput(Bounds area, float cursor, TextInputKind kind) => StartTextInput(area, cursor);
 
     /// <summary>Stops text input.</summary>
     /// <remarks>Keys still arrive, but no text, and no input method pops up.</remarks>

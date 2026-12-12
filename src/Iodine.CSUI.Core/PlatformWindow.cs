@@ -424,7 +424,8 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
     int _pixelWidth, _pixelHeight, _configuredWidth, _configuredHeight;
     float _scale = 1, _toLogical = 1;
     long _frameInterval, _frameStart;
-    bool _frameRequested, _presented, _visible = true, _closing, _textInput, _disposed;
+    bool _frameRequested, _presented, _visible = true, _closing, _textInput, _disposed, _secureKeyboard;
+    TextInputKind _textKind;
     string _title;
     CursorStyle _cursor;
     static readonly IntPtr[] s_cursors = new IntPtr[(int)CursorStyle.Grabbing + 1];
@@ -586,7 +587,7 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
     /// <summary>Initializes a new instance of the <see cref="PlatformWindow"/> class.</summary>
     /// <remarks>
     /// The window opens on the platform's thread: the first window's, which on macOS must be the main thread. Text
-    /// input stays off until <see cref="StartTextInput"/>.
+    /// input stays off until <see cref="StartTextInput(Bounds, float)"/>.
     /// </remarks>
     /// <param name="title">The window's title.</param>
     /// <param name="width">The window's width, in logical pixels.</param>
@@ -1004,7 +1005,10 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
     }
 
     /// <inheritdoc />
-    public void StartTextInput(Bounds area, float cursor = 0)
+    public void StartTextInput(Bounds area, float cursor = 0) => StartTextInput(area, cursor, TextInputKind.Text);
+
+    /// <inheritdoc />
+    public void StartTextInput(Bounds area, float cursor, TextInputKind kind)
     {
         if (_closing)
         {
@@ -1020,13 +1024,43 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
             h = Math.Max(1, (int)MathF.Ceiling(area.Height * k)),
         };
         SDL_SetTextInputArea(_window, &rect, (int)MathF.Round(cursor * k));
-        if (_textInput)
+        if (_textInput && _textKind == kind)
         {
             return;
         }
 
-        SDL_StartTextInput(_window);
+        if (_textInput)
+        {
+            SDL_StopTextInput(_window);
+        }
+
+        if (kind == TextInputKind.Password)
+        {
+            var props = SDL_CreateProperties();
+            try
+            {
+                fixed (byte* n = SDL_PROP_TEXTINPUT_TYPE_NUMBER)
+                {
+                    SDL_SetNumberProperty(props, n, (long)SDL_TextInputType.SDL_TEXTINPUT_TYPE_TEXT_PASSWORD_HIDDEN);
+                }
+
+                fixed (byte* n = SDL_PROP_TEXTINPUT_AUTOCORRECT_BOOLEAN)
+                {
+                    SDL_SetBooleanProperty(props, n, false);
+                }
+
+                SDL_StartTextInputWithProperties(_window, props);
+            }
+            finally { SDL_DestroyProperties(props); }
+        }
+        else
+        {
+            SDL_StartTextInput(_window);
+        }
+
         _textInput = true;
+        _textKind = kind;
+        SecureKeyboard(kind == TextInputKind.Password);
     }
 
     /// <inheritdoc />
@@ -1039,10 +1073,33 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
 
         SDL_StopTextInput(_window);
         _textInput = false;
+        SecureKeyboard(false);
+    }
+
+    /// <summary>
+    /// Turns macOS's secure keyboard entry on while a password is typed, so no other process can read the keys, and off
+    /// again. The OS counts the calls, so each on is matched by one off.
+    /// </summary>
+    void SecureKeyboard(bool on)
+    {
+        if (on == _secureKeyboard || !OperatingSystem.IsMacOS())
+        {
+            return;
+        }
+
+        _secureKeyboard = on;
+        if (on)
+        {
+            _ = SecureEventInput.Enable();
+        }
+        else
+        {
+            _ = SecureEventInput.Disable();
+        }
     }
 
     /// <summary>Gets a value indicating whether typed text and input method composition are being delivered.</summary>
-    /// <value><see langword="true"/> between <see cref="StartTextInput"/> and <see cref="StopTextInput"/>; otherwise, <see langword="false"/>.</value>
+    /// <value><see langword="true"/> between <see cref="StartTextInput(Bounds, float)"/> and <see cref="StopTextInput"/>; otherwise, <see langword="false"/>.</value>
     public bool IsTextInputActive => _textInput;
 
     /// <inheritdoc />
@@ -1138,6 +1195,7 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
         }
 
         _disposed = true;
+        SecureKeyboard(false);
         Destroy();
         _renderer.Dispose();
     }
@@ -1302,4 +1360,16 @@ internal static class SdlInput
         CursorStyle.Grabbing => SDL_SystemCursor.SDL_SYSTEM_CURSOR_GRABBING,
         _ => SDL_SystemCursor.SDL_SYSTEM_CURSOR_DEFAULT,
     };
+}
+
+/// <summary>macOS's secure keyboard entry, from the Carbon framework's HIToolbox.</summary>
+internal static partial class SecureEventInput
+{
+    const string Carbon = "/System/Library/Frameworks/Carbon.framework/Carbon";
+
+    [LibraryImport(Carbon, EntryPoint = "EnableSecureEventInput")]
+    public static partial int Enable();
+
+    [LibraryImport(Carbon, EntryPoint = "DisableSecureEventInput")]
+    public static partial int Disable();
 }

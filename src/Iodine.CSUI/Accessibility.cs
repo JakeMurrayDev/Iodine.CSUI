@@ -168,6 +168,9 @@ public enum Role : byte
 
     /// <summary>Specifies a form.</summary>
     Form,
+
+    /// <summary>Specifies a text field for a password, whose value is its mask, never its text.</summary>
+    PasswordField,
 }
 
 /// <summary>
@@ -1326,6 +1329,7 @@ public sealed class AccessNode
         Role.MenuItemRadio => "menuitemradio",
         Role.TextField => "textbox",
         Role.TextArea => "textbox multiline",
+        Role.PasswordField => "password",
         Role.ListItem => "listitem",
         Role.TabList => "tablist",
         Role.TabPanel => "tabpanel",
@@ -1649,7 +1653,7 @@ public sealed partial class SignalWindow
         or CSUI.Role.Tab or CSUI.Role.MenuItem or CSUI.Role.MenuItemCheckBox or CSUI.Role.MenuItemRadio or CSUI.Role.Image
         or CSUI.Role.ProgressBar or CSUI.Role.Meter or CSUI.Role.Slider
         or CSUI.Role.SpinButton or CSUI.Role.Separator or CSUI.Role.TextField or CSUI.Role.TextArea or CSUI.Role.Label or CSUI.Role.Link
-        or CSUI.Role.ComboBox or CSUI.Role.Option or CSUI.Role.SearchBox;
+        or CSUI.Role.ComboBox or CSUI.Role.Option or CSUI.Role.SearchBox or CSUI.Role.PasswordField;
 
     /// <summary>
     /// Roles named by the text inside them when the app gave no label. Their plain text is their name, so it is
@@ -2669,7 +2673,8 @@ internal sealed class AccessRecords(UiStore store, Node root)
         var flags = store.Ui[id].Flags;
         if ((flags & UiFlags.Editor) != 0)
         {
-            return store.EditorRef(id).Multiline ? Role.TextArea : Role.TextField;
+            ref var editor = ref store.EditorRef(id);
+            return editor.Multiline ? Role.TextArea : editor.Secret != null ? Role.PasswordField : Role.TextField;
         }
 
         if ((flags & UiFlags.Text) != 0)

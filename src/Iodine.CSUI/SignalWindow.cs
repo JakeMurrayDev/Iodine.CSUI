@@ -29,6 +29,8 @@ public sealed partial class SignalWindow : IDisposable
     readonly IWindowHost? _windowHost;
     CursorStyle _cursor;
     bool _textInputSynced;
+    int _textInputVersion;
+    TextInputKind _textInputKind;
     int _textInputTarget;
     Bounds _imeArea;
     float _imeCursor;
@@ -527,7 +529,7 @@ public sealed partial class SignalWindow : IDisposable
         {
             UpdateCursor();
         }
-        if (!_textInputSynced)
+        if (!_textInputSynced || _textInputVersion != _store.TextInputVersion)
         {
             UpdateTextInput();
         }
@@ -1293,7 +1295,7 @@ public sealed partial class SignalWindow : IDisposable
         {
             _imeArea = area;
             _imeCursor = cursor;
-            _windowHost.StartTextInput(area, cursor);
+            _windowHost.StartTextInput(area, cursor, _textInputKind);
         }
     }
 
@@ -1562,12 +1564,13 @@ public sealed partial class SignalWindow : IDisposable
             return;
         }
 
+        _textInputVersion = _store.TextInputVersion;
         var tree = _store.Tree;
         int target = 0;
         var focused = Focused;
         if (focused.IsAlive && (_store.Ui[focused.Id].Flags & UiFlags.Editor) != 0)
         {
-            target = focused.Id;
+            target = _store.EditorRef(focused.Id).ReadOnly ? 0 : focused.Id;
         }
         else
         {
@@ -1588,7 +1591,8 @@ public sealed partial class SignalWindow : IDisposable
         var box = tree.Box(target);
         _imeArea = new Bounds(at.X, at.Y, box.Width, box.Height);
         _imeCursor = 0;
-        _windowHost.StartTextInput(_imeArea, 0);
+        _textInputKind = (_store.Ui[target].Flags & UiFlags.Editor) != 0 && _store.EditorRef(target).Secret != null ? TextInputKind.Password : TextInputKind.Text;
+        _windowHost.StartTextInput(_imeArea, 0, _textInputKind);
         if ((_store.Ui[target].Flags & UiFlags.Editor) != 0)
         {
             _repaint = true;
@@ -2517,7 +2521,7 @@ public sealed partial class SignalWindow : IDisposable
 
     bool ReachedInTextAndLists(int id, UiFlags flags) =>
         (flags & UiFlags.Editor) != 0
-        || _store.AccessOf(id)?.Role is Role.TextField or Role.TextArea or Role.SearchBox or Role.ComboBox
+        || _store.AccessOf(id)?.Role is Role.TextField or Role.TextArea or Role.SearchBox or Role.PasswordField or Role.ComboBox
             or Role.List or Role.ListBox or Role.Tree or Role.Table or Role.Grid;
 
     void ScanTabOrder(int id, int root, ref TabScan s)

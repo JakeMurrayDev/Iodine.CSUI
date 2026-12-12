@@ -1079,9 +1079,9 @@ internal sealed partial class UiStore : ILeafMeasure
                 _mouseUp?.Remove(id);
                 _wheel?.Remove(id);
             }
-            if ((f & UiFlags.Editor) != 0)
+            if ((f & UiFlags.Editor) != 0 && _editors.Remove(id, out var editor))
             {
-                _editors.Remove(id);
+                editor.Secret?.Clear();
             }
 
             if ((f & UiFlags.Selectable) != 0)

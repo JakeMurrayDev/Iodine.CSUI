@@ -555,10 +555,31 @@ public sealed partial class SignalWindow
     /// <summary>Returns whether an action of type <typeparamref name="T"/> would find a handler from the focused node now.</summary>
     /// <typeparam name="T">The type of the action.</typeparam>
     /// <returns><see langword="true"/> if a handler would run; otherwise, <see langword="false"/>.</returns>
-    public bool CanDispatch<T>() where T : class => FindHandler(TypeKey<T>.Id, Focused.IsAlive ? Focused : _root, out _) != null;
+    public bool CanDispatch<T>() where T : class => CanDispatch(TypeKey<T>.Id);
 
     /// <summary>Whether an action of the type with key <paramref name="type"/> would find a handler from the focused node now.</summary>
-    internal bool CanDispatch(int type) => FindHandler(type, Focused.IsAlive ? Focused : _root, out _) != null;
+    internal bool CanDispatch(int type)
+    {
+        var from = Focused.IsAlive ? Focused : _root;
+        return EditTarget(type, from, run: false) || FindHandler(type, from, out _) != null;
+    }
+
+    /// <summary>
+    /// An edit action dispatched from a focused text field, text area or selectable text, which handles it itself:
+    /// whether it applies there, and with <paramref name="run"/>, done.
+    /// </summary>
+    bool EditTarget(int type, Node from, bool run)
+    {
+        int command = Array.IndexOf(EditActionTypes.Ids, type);
+        if (command < 0 || !from.IsAlive || _store.IsDisabled(from.Id))
+        {
+            return false;
+        }
+
+        var flags = _store.Ui[from.Id].Flags;
+        return (flags & UiFlags.Editor) != 0 ? _store.EditorCommand(from.Id, (EditCommand)command, Clipboard, run)
+            : (flags & UiFlags.Selectable) != 0 && _store.SelectableCommand(from.Id, (EditCommand)command, Clipboard, run);
+    }
 
     /// <summary>Dispatch an action whose type is known only by its key (a menu item's) from the focused node.</summary>
     internal bool DispatchAction(int type, object action)
@@ -581,6 +602,11 @@ public sealed partial class SignalWindow
 
     bool Deliver(int type, object action, Node from)
     {
+        if (EditTarget(type, from, run: true))
+        {
+            return true;
+        }
+
         if (FindHandler(type, from, out var node) is not { } invoke)
         {
             return false;

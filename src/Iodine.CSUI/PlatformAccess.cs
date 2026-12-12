@@ -406,7 +406,7 @@ public sealed partial class SignalWindow
                 node.Action(AccessKit.ActionClick);
             }
 
-            if (((role is Role.TextField or Role.TextArea or Role.SearchBox) && (states & AccessStates.ReadOnly) == 0) || Has(AccessAction.SetValue))
+            if (((role is Role.TextField or Role.TextArea or Role.SearchBox or Role.PasswordField) && (states & AccessStates.ReadOnly) == 0) || Has(AccessAction.SetValue))
             {
                 node.Action(AccessKit.ActionSetValue);
             }
@@ -465,6 +465,7 @@ public sealed partial class SignalWindow
             Role.RowHeader => AccessKit.RoleRowHeader,
             Role.Form => AccessKit.RoleForm,
             Role.TextArea => AccessKit.RoleMultilineTextInput,
+            Role.PasswordField => AccessKit.RolePasswordInput,
             Role.Slider => AccessKit.RoleSlider,
             Role.ProgressBar => AccessKit.RoleProgressIndicator,
             Role.List => AccessKit.RoleList,

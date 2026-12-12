@@ -430,6 +430,7 @@ Iodine.CSUI.IWindowHost.RequestFrame() -> void
 Iodine.CSUI.IWindowHost.SetCursor(Iodine.CSUI.CursorStyle cursor) -> void
 Iodine.CSUI.IWindowHost.StartSystemDrag(Iodine.CSUI.DragData! data) -> bool
 Iodine.CSUI.IWindowHost.StartTextInput(Iodine.CSUI.Bounds area, float cursor = 0) -> void
+Iodine.CSUI.IWindowHost.StartTextInput(Iodine.CSUI.Bounds area, float cursor, Iodine.CSUI.TextInputKind kind) -> void
 Iodine.CSUI.IWindowHost.StopTextInput() -> void
 Iodine.CSUI.ImageAnimation
 Iodine.CSUI.ImageAnimation.Delay(int index) -> System.TimeSpan
@@ -934,6 +935,8 @@ Iodine.CSUI.PlatformConventions.KeyboardReach.get -> Iodine.CSUI.KeyboardReach
 Iodine.CSUI.PlatformConventions.KeyboardReach.init -> void
 Iodine.CSUI.PlatformConventions.ListSelection.get -> Iodine.CSUI.SelectionBehavior
 Iodine.CSUI.PlatformConventions.ListSelection.init -> void
+Iodine.CSUI.PlatformConventions.MaskCharacter.get -> char
+Iodine.CSUI.PlatformConventions.MaskCharacter.init -> void
 Iodine.CSUI.PlatformConventions.Platform.get -> Iodine.CSUI.PlatformKind
 Iodine.CSUI.PlatformConventions.Platform.init -> void
 Iodine.CSUI.PlatformConventions.PlatformConventions() -> void
@@ -977,6 +980,7 @@ Iodine.CSUI.PlatformWindow.SetCursor(Iodine.CSUI.CursorStyle cursor) -> void
 Iodine.CSUI.PlatformWindow.SetText(string! text) -> void
 Iodine.CSUI.PlatformWindow.StartSystemDrag(Iodine.CSUI.DragData! data) -> bool
 Iodine.CSUI.PlatformWindow.StartTextInput(Iodine.CSUI.Bounds area, float cursor = 0) -> void
+Iodine.CSUI.PlatformWindow.StartTextInput(Iodine.CSUI.Bounds area, float cursor, Iodine.CSUI.TextInputKind kind) -> void
 Iodine.CSUI.PlatformWindow.StopTextInput() -> void
 Iodine.CSUI.PlatformWindow.Text.get -> Iodine.CSUI.TextSystem!
 Iodine.CSUI.PlatformWindow.Title.get -> string!
@@ -1417,6 +1421,9 @@ Iodine.CSUI.TextInputEvent.Text.get -> System.Text.Rune
 Iodine.CSUI.TextInputEvent.Text.init -> void
 Iodine.CSUI.TextInputEvent.TextInputEvent() -> void
 Iodine.CSUI.TextInputEvent.TextInputEvent(System.Text.Rune Text) -> void
+Iodine.CSUI.TextInputKind
+Iodine.CSUI.TextInputKind.Password = 1 -> Iodine.CSUI.TextInputKind
+Iodine.CSUI.TextInputKind.Text = 0 -> Iodine.CSUI.TextInputKind
 Iodine.CSUI.TextOverflow
 Iodine.CSUI.TextOverflow.Clip = 0 -> Iodine.CSUI.TextOverflow
 Iodine.CSUI.TextOverflow.Ellipsis = 1 -> Iodine.CSUI.TextOverflow
