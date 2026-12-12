@@ -15,6 +15,8 @@ public static partial class Mac
     public static Theme Light { get; } = new()
     {
         Name = "Mac Light",
+        FocusRingWidth = 3,
+        FocusRingOffset = 0,
         Background = Rgba.Hex(0xFFFFFF),
         Surface = Rgba.Hex(0xF6F6F6),
         SurfaceRaised = Rgba.Hex(0xFFFFFF),
@@ -42,6 +44,8 @@ public static partial class Mac
     public static Theme Dark { get; } = new()
     {
         Name = "Mac Dark",
+        FocusRingWidth = 3,
+        FocusRingOffset = 0,
         IsDark = true,
         Background = Rgba.Hex(0x1E1E1E),
         Surface = Rgba.Hex(0x282828),

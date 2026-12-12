@@ -301,6 +301,18 @@ public class MacSkinTests
     });
 
     [Fact]
+    public void A_popover_opened_by_its_signal_before_any_press_shows_beside_its_trigger() => TestWindow.Run(() =>
+    {
+        var open = Signal(true);
+        using var w = Window(() => Div().P(40).Child(Mac.Popover(Mac.Button("Rename…"), static () => Text("Popover content"), open: open)));
+        w.Draw();
+        var trigger = w.Get(Role.Button, "Rename…").Bounds;
+        var content = w.GetByText("Popover content").Bounds;
+        content.Y.Should().BeGreaterThan(trigger.Y + trigger.Height);
+        (content.X + content.Width / 2).Should().BeApproximately(trigger.X + trigger.Width / 2, 40);
+    });
+
+    [Fact]
     public void An_alert_holds_the_window_and_Return_and_Escape_answer_it() => TestWindow.Run(() =>
     {
         var open = Signal(false);

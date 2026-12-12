@@ -37,8 +37,8 @@ internal static class Glyphs
         {
             double a = -k * Math.PI / 4;
             double sin = Math.Sin(a), cos = Math.Cos(a);
-            svg.Append(System.FormattableString.Invariant(
-                $"""<path d="M{16 + 7 * sin:0.###} {16 - 7 * cos:0.###} L{16 + 13 * sin:0.###} {16 - 13 * cos:0.###}" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-opacity="{1 - k * 0.1:0.##}"/>"""));
+            svg.Append(System.Globalization.CultureInfo.InvariantCulture,
+                $"""<path d="M{16 + 7 * sin:0.###} {16 - 7 * cos:0.###} L{16 + 13 * sin:0.###} {16 - 13 * cos:0.###}" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-opacity="{1 - k * 0.1:0.##}"/>""");
         }
 
         return svg.Append("</svg>").ToString();

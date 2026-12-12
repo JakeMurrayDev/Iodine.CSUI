@@ -22,8 +22,7 @@ public static partial class Mac
         var box = Div().Size(m.Box).Rounded(m.Box / 4).Bg(MacColors.Fill).TextColor(static t => t.TextOnAccent)
             .When(NodeStates.Checked, static s => s.Bg(static t => t.Accent))
             .When(NodeStates.Indeterminate, static s => s.Bg(static t => t.Accent))
-            .When(NodeStates.Disabled, static s => s.Bg(MacColors.TertiaryFill).TextColor(MacColors.TertiaryLabel))
-            .FocusVisible(static s => s.Outline(3, 0, static t => t.Focus));
+            .When(NodeStates.Disabled, static s => s.Bg(MacColors.TertiaryFill).TextColor(MacColors.TertiaryLabel));
         float glyph = m.Box;
         checkbox.Indicator(box, indeterminate is null
             ? () => Svg(Glyphs.Check).Size(glyph)
@@ -58,8 +57,7 @@ public static partial class Mac
             var radio = group.Radio(choice);
             var circle = Div().Size(m.Box).RoundedFull().FlexRow().ItemsCenter().JustifyCenter().Bg(MacColors.Fill)
                 .When(NodeStates.Checked, static s => s.Bg(static t => t.Accent))
-                .When(NodeStates.Disabled, static s => s.Bg(MacColors.TertiaryFill))
-                .FocusVisible(static s => s.Outline(3, 0, static t => t.Focus));
+                .When(NodeStates.Disabled, static s => s.Bg(MacColors.TertiaryFill));
             radio.Indicator(circle, () => Div().Size(dot).RoundedFull().Bg(Rgba.White), keepMounted: true);
             root.Child(Div().FlexRow().ItemsCenter().Gap(6).Children(
                 radio.Root(circle),
@@ -91,7 +89,6 @@ public static partial class Mac
             .When(NodeStates.Checked, static s => s.Bg(static t => t.Accent))
             .When(NodeStates.Disabled, static s => s.Bg(MacColors.TertiaryFill))
             .Transition(StyleProps.Colors, 150)
-            .FocusVisible(static s => s.Outline(3, 0, static t => t.Focus))
             .Child(toggle.Thumb(knob));
         var root = toggle.Root(track);
         if (title is null)

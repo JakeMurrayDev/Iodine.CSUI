@@ -631,6 +631,12 @@ public sealed partial class SignalWindow : IDisposable
                 if (ui.Outline > 0)
                 {
                     var q = _scene.Quad(ui.Outline - 1);
+                    if (q.BorderWidths.Top != o.Width * scale
+                        || MathF.Abs(q.Bounds.Size.Width - (tree.Box(id).Width + 2 * (o.Offset + o.Width)) * scale) > 0.01f)
+                    {
+                        return false;
+                    }
+
                     Painter.FillOutline(ref q, o, st.CornerRadii, scale);
                     _scene.RestyleQuad(ui.Outline - 1, q);
                 }

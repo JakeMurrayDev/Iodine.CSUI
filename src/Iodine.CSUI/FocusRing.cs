@@ -60,13 +60,8 @@ internal sealed partial class UiStore
             return st.Outline;
         }
 
-        if ((flags & UiFlags.RingShown) == 0)
-        {
-            return new Outline(FocusRing.Width, FocusRing.Offset, default);
-        }
-
-        var theme = _ringThemes.TryGetValue(id, out var m) && !m.IsDisposed ? m.Peek() : Themes.AppNow;
-        return new Outline(FocusRing.Width, FocusRing.Offset, theme.Focus);
+        var theme = _ringThemes.Count > 0 && _ringThemes.TryGetValue(id, out var m) && !m.IsDisposed ? m.Peek() : Themes.AppNow;
+        return new Outline(theme.FocusRingWidth, theme.FocusRingOffset, (flags & UiFlags.RingShown) == 0 ? default : theme.Focus);
     }
 
     /// <summary>Show or hide the node's focus ring (focus on it became visible, or went).</summary>

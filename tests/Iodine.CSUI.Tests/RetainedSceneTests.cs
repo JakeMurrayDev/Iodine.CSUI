@@ -34,6 +34,37 @@ public class RetainedSceneTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     }
 
     [Fact]
+    public void A_state_style_that_changes_a_rows_background_and_text_colour_restyles_it_in_place()
+    {
+        var picked = Signal(1);
+        var w = SignalWindow.Mount(Host, () =>
+        {
+            var list = Div().SizeFull().FlexCol();
+            for (int i = 0; i < 5; i++)
+            {
+                int row = i;
+                list.Child(Div().H(24).Px(6).FlexRow().Gap(8).Bg(Rgba.White)
+                    .State(NodeStates.Selected, () => picked.Value == row)
+                    .When(NodeStates.Selected, static s => s.Bg(Rgba.Hex(0x0064E1)).TextColor(Rgba.White))
+                    .Children(Text("Row " + row), Div().TextColor(Rgba.Hex(0xFF0000)).Child(Text("own"))));
+            }
+
+            return list;
+        });
+        DrawAndCompareWithRepaint(w, "mount");
+        int version = w.Scene.Version;
+        picked.Value = 3;
+        w.Draw();
+        w.Scene.Version.Should().Be(version);
+        DrawAndCompareWithRepaint(w, "select");
+        version = w.Scene.Version;
+        picked.Value = 0;
+        w.Draw();
+        w.Scene.Version.Should().Be(version);
+        DrawAndCompareWithRepaint(w, "select another");
+    }
+
+    [Fact]
     public void Every_table_operation_leaves_the_same_scene_as_a_repaint()
     {
         using var app = (SignalsTableApp)Models.CreateTable(Model.Signals, Host);

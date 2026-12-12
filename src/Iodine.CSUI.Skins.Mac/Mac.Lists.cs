@@ -66,7 +66,6 @@ public static partial class Mac
         var collapsible = new HL.Collapsible(open);
         return collapsible.Root(Div().FlexCol().Children(
             collapsible.Trigger(Div().FlexRow().ItemsCenter().Gap(4).H(22).Rounded(5)
-                .FocusVisible(static s => s.Outline(3, 0, static t => t.Focus))
                 .Children(
                     Svg(Glyphs.Right).Size(14).TextColor(MacColors.SecondaryLabel)
                         .Transform(() => Transform.Rotate(shown.Value ? 90 : 0))
@@ -170,11 +169,10 @@ public static partial class Mac
             .Active(static s => s.Bg(MacColors.Fill))
             .When(NodeStates.Selected, static s => s.Bg(MacColors.Selected))
             .When(NodeStates.Disabled, static s => s.TextColor(MacColors.TertiaryLabel))
-            .FocusVisible(static s => s.Outline(3, 0, static t => t.Focus))
             .Child(Text(title));
 
     static Node Row(Node node) =>
-        node.FlexRow().ItemsCenter().H(24).Rounded(5)
+        node.FlexRow().ItemsCenter().H(24).Rounded(5).FocusRing(false)
             .When(NodeStates.Selected, static s => s.Bg(MacColors.UnemphasizedSelection))
             .When(NodeStates.Selected | NodeStates.Focused, static s => s.Bg(MacColors.SelectedContent).TextColor(static t => t.TextOnAccent))
             .When(NodeStates.Disabled, static s => s.TextColor(MacColors.TertiaryLabel));

@@ -422,6 +422,11 @@ internal sealed partial class UiStore
         {
             InvalidateBox(id);
         }
+        else if (change == 4)
+        {
+            InvalidateBox(id);
+            TextColorChanged(id);
+        }
         else if (change == 2)
         {
             InvalidatePaint(id);
@@ -437,7 +442,10 @@ internal sealed partial class UiStore
         }
     }
 
-    /// <summary>0: the same; 1: only the box's colours (restyled in place); 2: only what paint reads; 3: layout too.</summary>
+    /// <summary>
+    /// 0: the same; 1: only the box's colours (restyled in place); 4: the box's colours and the text colour (the box
+    /// and the text under it restyled in place); 2: only what paint reads; 3: layout too.
+    /// </summary>
     static int Change(in Style a, in Style b)
     {
         if (Style.SameBytes(in a, in b))
@@ -456,11 +464,16 @@ internal sealed partial class UiStore
             return 1;
         }
 
+        t.TextColor = b.TextColor;
+        if (Style.SameBytes(in t, in b))
+        {
+            return 4;
+        }
+
         t.Outline = b.Outline;
         t.CornerRadii = b.CornerRadii;
         t.Shadow = b.Shadow;
         t.Cursor = b.Cursor;
-        t.TextColor = b.TextColor;
         return Style.SameBytes(in t, in b) ? 2 : 3;
     }
 

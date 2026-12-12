@@ -18,7 +18,7 @@ namespace Iodine.CSUI.Tests;
 /// </summary>
 public partial class BoxingTests
 {
-    static readonly Assembly[] Framework = [typeof(InputEvent).Assembly, typeof(UI).Assembly, typeof(Iodine.Headless.CSUI.Toggle).Assembly];
+    static readonly Assembly[] Framework = [typeof(InputEvent).Assembly, typeof(UI).Assembly, typeof(Iodine.Headless.CSUI.Toggle).Assembly, typeof(Iodine.CSUI.Skins.Mac.Mac).Assembly];
 
     static string AllowlistPath()
     {

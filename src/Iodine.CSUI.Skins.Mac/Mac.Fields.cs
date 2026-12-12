@@ -141,8 +141,7 @@ public static partial class Mac
                         .When(NodeStates.Disabled, static s => s.Bg(MacColors.TertiaryLabel))),
                     slider.Thumb(Div().Top((track - knobHeight) / 2).W(knobWidth).H(knobHeight).Rounded(knobHeight / 2).Bg(MacColors.Knob)
                         .Shadow(new BoxShadow(Rgba.Black.WithAlpha(0.25f), new Point(0, 0.5f), 2, 0))
-                        .When(NodeStates.Disabled, static s => s.Bg(MacColors.DisabledKnob))
-                        .FocusVisible(static s => s.Outline(3, 0, static t => t.Focus))))))));
+                        .When(NodeStates.Disabled, static s => s.Bg(MacColors.DisabledKnob))))))));
         if (tickMarks > 1)
         {
             var ticks = Div().FlexRow().JustifyBetween().Px(knobWidth / 2);
