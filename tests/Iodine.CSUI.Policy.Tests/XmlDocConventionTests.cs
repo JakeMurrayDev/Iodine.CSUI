@@ -218,6 +218,7 @@ public sealed partial class XmlDocConventionTests
 
         return explicitImplementation
             || member.ContainingType.AllInterfaces
+                .Where(ShippedApi.IsVisible)
                 .SelectMany(i => i.GetMembers())
                 .Any(i => SymbolEqualityComparer.Default.Equals(member.ContainingType.FindImplementationForInterfaceMember(i), member));
     }
