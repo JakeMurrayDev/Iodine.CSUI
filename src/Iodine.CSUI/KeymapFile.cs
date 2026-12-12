@@ -3,16 +3,19 @@ using System.Text.Json;
 
 namespace Iodine.CSUI;
 
-/// <summary>A problem in a keymap file: where it is (line and column, from 1) and what it is.</summary>
+/// <summary>Represents a problem in a keymap file: where it is and what it is.</summary>
+/// <param name="Line">The line the problem is on, from 1; 0 when the file could not be read.</param>
+/// <param name="Column">The column the problem starts at, in characters from 1; 0 when the file could not be read.</param>
+/// <param name="Message">What is wrong.</param>
 public readonly record struct KeymapError(int Line, int Column, string Message)
 {
+    /// <inheritdoc />
+    /// <remarks>The error reads <c>line:column: message</c>.</remarks>
     public override string ToString() => $"{Line}:{Column}: {Message}";
 }
 
 public sealed partial class Keymap
 {
-    // Actions a keymap file may name, app-wide. Each keeps its type (for handler lookup) and one maker: the
-    // registered Func<T> etc. held as Func<object> by delegate covariance, so no wrapper and no boxing.
     sealed class Named(int type, Func<object>? none, Func<string, object>? text, Func<double, object>? number, Func<bool, object>? flag)
     {
         public readonly int Type = type;
@@ -24,16 +27,32 @@ public sealed partial class Keymap
 
     static readonly Dictionary<string, Named> s_named = new(StringComparer.Ordinal);
 
-    /// <summary>Let keymap files name an action that takes nothing: <c>Keymap.Register("file::Save", () =&gt; new Save())</c>.</summary>
+    /// <summary>Lets keymap files name an action that takes nothing: <c>Keymap.Register("file::Save", () =&gt; new Save())</c>.</summary>
+    /// <remarks>Names are app-wide; registering a name again replaces what it made.</remarks>
+    /// <typeparam name="T">The type of the action, by which its handlers are found.</typeparam>
+    /// <param name="name">The name a keymap file uses, such as <c>file::Save</c>.</param>
+    /// <param name="make">The function that makes the action.</param>
     public static void Register<T>(string name, Func<T> make) where T : class => Name(name, new(TypeKey<T>.Id, make, null, null, null));
 
-    /// <summary>Let keymap files name an action that takes a string: <c>"ctrl-1": ["pane::Open", "left"]</c>.</summary>
+    /// <summary>Lets keymap files name an action that takes a string: <c>"ctrl-1": ["pane::Open", "left"]</c>.</summary>
+    /// <remarks>Names are app-wide; registering a name again replaces what it made.</remarks>
+    /// <typeparam name="T">The type of the action, by which its handlers are found.</typeparam>
+    /// <param name="name">The name a keymap file uses, such as <c>pane::Open</c>.</param>
+    /// <param name="make">The function that makes the action from the file's string.</param>
     public static void Register<T>(string name, Func<string, T> make) where T : class => Name(name, new(TypeKey<T>.Id, null, make, null, null));
 
-    /// <summary>Let keymap files name an action that takes a number: <c>"ctrl-g": ["editor::GoToLine", 1]</c>.</summary>
+    /// <summary>Lets keymap files name an action that takes a number: <c>"ctrl-g": ["editor::GoToLine", 1]</c>.</summary>
+    /// <remarks>Names are app-wide; registering a name again replaces what it made.</remarks>
+    /// <typeparam name="T">The type of the action, by which its handlers are found.</typeparam>
+    /// <param name="name">The name a keymap file uses, such as <c>editor::GoToLine</c>.</param>
+    /// <param name="make">The function that makes the action from the file's number.</param>
     public static void Register<T>(string name, Func<double, T> make) where T : class => Name(name, new(TypeKey<T>.Id, null, null, make, null));
 
-    /// <summary>Let keymap files name an action that takes true or false.</summary>
+    /// <summary>Lets keymap files name an action that takes <see langword="true"/> or <see langword="false"/>.</summary>
+    /// <remarks>Names are app-wide; registering a name again replaces what it made.</remarks>
+    /// <typeparam name="T">The type of the action, by which its handlers are found.</typeparam>
+    /// <param name="name">The name a keymap file uses.</param>
+    /// <param name="make">The function that makes the action from the file's <see langword="true"/> or <see langword="false"/>.</param>
     public static void Register<T>(string name, Func<bool, T> make) where T : class => Name(name, new(TypeKey<T>.Id, null, null, null, make));
 
     static void Name(string name, Named named)
@@ -54,16 +73,21 @@ public sealed partial class Keymap
 
     int _loads;
 
-    /// <summary>
-    /// Bind what a keymap file says, in place of what the last file loaded into this keymap said. Bindings made
-    /// in code stay, so a file layers over the defaults. The file is a JSON array of sections:
+    /// <summary>Binds what a keymap file says, in place of what the last file loaded into this keymap said.</summary>
+    /// <remarks>
+    /// <para>Bindings made in code stay, so a file layers over the defaults: its bindings count as newer than those
+    /// made before it loads. The file is a JSON array of sections:</para>
     /// <code>[ { "context": "Editor &amp;&amp; mode == insert", "bindings": { "secondary-s": "file::Save",
     ///   "ctrl-g": ["editor::GoToLine", 1], "secondary-z": null } } ]</code>
-    /// A section without a context applies everywhere. <c>null</c> takes the keys away where the section applies,
-    /// so they go on to the nodes' own key handlers. Comments and trailing commas are allowed.
-    /// <para>Returns what was wrong, with where. A section or binding with a mistake is left out and the rest still
-    /// apply; a file that is not JSON at all changes nothing, so saving one half edited keeps the keys working.</para>
-    /// </summary>
+    /// <para>A section without a context applies everywhere. <c>null</c> takes the keys away where the section
+    /// applies, so they go on to the nodes' own key handlers. Comments and trailing commas are allowed. Actions are
+    /// named as <see cref="Register{T}(string, Func{T})"/> and its overloads named them.</para>
+    /// <para>A section or binding with a mistake is left out and the rest still apply; a section whose context is not a
+    /// valid expression is left out whole. A file that is not JSON at all changes nothing, so saving one half edited
+    /// keeps the keys working.</para>
+    /// </remarks>
+    /// <param name="json">The file's text.</param>
+    /// <returns>What was wrong, each with its line and column; empty when nothing was.</returns>
     public IReadOnlyList<KeymapError> Load(string json)
     {
         var errors = new List<KeymapError>();
@@ -78,7 +102,7 @@ public sealed partial class Keymap
         catch (JsonException e)
         {
             errors.Add(new((int)(e.LineNumber ?? 0) + 1, (int)(e.BytePositionInLine ?? 0) + 1, "not valid JSON: " + FirstSentence(e.Message)));
-            return errors;   // keep what the last good file bound
+            return errors;
         }
         _bindings.RemoveAll(static b => b.Source != 0);
         _bindings.AddRange(loaded);
@@ -86,9 +110,18 @@ public sealed partial class Keymap
     }
 
     /// <summary>
-    /// <see cref="Load"/> the file at <paramref name="path"/> now, and again whenever it changes, on this thread.
-    /// <paramref name="loaded"/> hears what each load found wrong (empty when nothing was). Dispose to stop watching.
+    /// Loads the keymap file at <paramref name="path"/> now, as <see cref="Load"/> does, and again whenever it changes.
     /// </summary>
+    /// <remarks>
+    /// Reloads run on this thread's dispatcher, once for each burst of writes an editor makes when saving (write, or
+    /// write elsewhere and rename).
+    /// </remarks>
+    /// <param name="path">The path of the keymap file.</param>
+    /// <param name="loaded">
+    /// A function told what each load found wrong (empty when nothing was), or <see langword="null"/>. A file that
+    /// can't be read is reported as one error at line 0.
+    /// </param>
+    /// <returns>An object to dispose to stop watching.</returns>
     public IDisposable Watch(string path, Action<IReadOnlyList<KeymapError>>? loaded = null)
     {
         var full = Path.GetFullPath(path);
@@ -99,7 +132,7 @@ public sealed partial class Keymap
             try { text = File.ReadAllText(full); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                loaded?.Invoke(new[] { new KeymapError(0, 0, "could not read the file: " + e.Message) });   // an array: a collection expression here would box
+                loaded?.Invoke(new[] { new KeymapError(0, 0, "could not read the file: " + e.Message) });
                 return;
             }
             var errors = Load(text);
@@ -110,7 +143,6 @@ public sealed partial class Keymap
         {
             NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size | NotifyFilters.CreationTime,
         };
-        // Editors save in several steps (write, or write elsewhere and rename): one reload per burst, on the UI thread.
         int queued = 0;
         void Changed()
         {
@@ -196,7 +228,7 @@ public sealed partial class Keymap
             catch (FormatException e)
             {
                 errors.Add(At(bytes, contextAt, Plain(e.Message)));
-                continue;   // its bindings would apply in the wrong place: leave the section out
+                continue;
             }
             foreach (var (keys, keysAt, action, actionAt, arg) in pending)
             {
@@ -334,7 +366,7 @@ public sealed partial class Keymap
             if (bytes[i] == (byte)'\n') { line++; column = 1; }
             else if ((bytes[i] & 0xC0) != 0x80)
             {
-                column++;   // count characters, not UTF-8 continuation bytes
+                column++;
             }
         }
         return new KeymapError(line, column, message);

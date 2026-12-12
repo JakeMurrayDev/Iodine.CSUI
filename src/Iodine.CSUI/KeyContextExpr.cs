@@ -12,8 +12,11 @@ internal sealed class KeyContextExpr
 {
     enum Op : byte { Name, Equal, NotEqual, Not, And, Or, Within }
 
-    // Name: A is the name. Equal, NotEqual: A is the key, B the value. Not: A is the operand.
-    // And, Or: A and B are the operands. Within (A > B): A is the outer term, B the inner.
+    /// <summary>
+    /// One term. For <c>Name</c>, A is the name; for <c>Equal</c> and <c>NotEqual</c>, A is the key and B the value;
+    /// for <c>Not</c>, A is the operand; for <c>And</c> and <c>Or</c>, A and B are the operands; for <c>Within</c>
+    /// (A &gt; B), A is the outer term and B the inner.
+    /// </summary>
     readonly record struct Term(Op Op, int A, int B);
 
     readonly Term[] _terms;
@@ -95,7 +98,6 @@ internal sealed class KeyContextExpr
             {
                 return false;
             }
-            // "!" is not the start of "!=", and ">" never is part of anything longer.
             if (op == "!" && Pos + 1 < text.Length && text[Pos + 1] == '=')
             {
                 return false;

@@ -4,14 +4,16 @@ using System.Runtime.InteropServices;
 namespace Iodine.CSUI;
 
 /// <summary>
-/// Represents items in order, each named by a key that stays with it as the items change, read by the behaviour that
-/// moves through them, selects them and matches typed text against them.
+/// Represents items in order, each named by a key that stays with it as the items change.
 /// </summary>
+/// <remarks>It is read by the behavior that moves through the items, selects them and matches typed text against them.</remarks>
 /// <typeparam name="TKey">The type of the keys.</typeparam>
 public interface IKeyedCollection<TKey>
     where TKey : notnull
 {
-    /// <summary>Gets the number of items. Read in a binding, it follows the items.</summary>
+    /// <summary>Gets the number of items.</summary>
+    /// <remarks>Read in a binding, it follows the items.</remarks>
+    /// <value>The number of items.</value>
     int Count { get; }
 
     /// <summary>Returns the key of an item.</summary>
@@ -29,16 +31,18 @@ public interface IKeyedCollection<TKey>
     /// <returns>The text, or <see langword="null"/> when the item can't be matched.</returns>
     string? TextAt(int index);
 
-    /// <summary>Returns a value indicating whether an item is disabled: it can't be selected, and keys pass it by.</summary>
+    /// <summary>Returns a value indicating whether an item is disabled.</summary>
+    /// <remarks>A disabled item can't be selected, and keys pass it by.</remarks>
     /// <param name="index">The item's index.</param>
-    /// <returns><see langword="true"/> when it is disabled.</returns>
+    /// <returns><see langword="true"/> if the item is disabled; otherwise, <see langword="false"/>.</returns>
     bool IsDisabled(int index);
 }
 
 /// <summary>
-/// Represents a list of items from data, each named by a key: the items an app holds in a signal, read as a
-/// <see cref="IKeyedCollection{TKey}"/>. A new list of items is indexed once, when something next reads it.
+/// Represents a list of items from data, each named by a key: the items an app holds in a signal, read as an
+/// <see cref="IKeyedCollection{TKey}"/>.
 /// </summary>
+/// <remarks>A new list of items is indexed once, when something next reads it.</remarks>
 /// <typeparam name="T">The type of the items.</typeparam>
 /// <typeparam name="TKey">The type of the keys.</typeparam>
 public sealed class ListCollection<T, TKey> : IKeyedCollection<TKey>
@@ -67,7 +71,9 @@ public sealed class ListCollection<T, TKey> : IKeyedCollection<TKey>
         _version = Reactive.Memo(Index);
     }
 
-    /// <summary>Gets the items. Read in a binding, it follows them.</summary>
+    /// <summary>Gets the items.</summary>
+    /// <remarks>Read in a binding, it follows the items.</remarks>
+    /// <value>The items, as last read from the signal.</value>
     public IReadOnlyList<T> Items
     {
         get
@@ -82,13 +88,13 @@ public sealed class ListCollection<T, TKey> : IKeyedCollection<TKey>
 
     /// <summary>Gets an item.</summary>
     /// <param name="index">The item's index.</param>
-    /// <returns>The item.</returns>
+    /// <value>The item at <paramref name="index"/>.</value>
     public T this[int index] => Items[index];
 
-    /// <summary>Returns the item with a key.</summary>
+    /// <summary>Finds the item with a key.</summary>
     /// <param name="key">The key.</param>
     /// <param name="item">The item, when there is one.</param>
-    /// <returns><see langword="true"/> when an item has the key.</returns>
+    /// <returns><see langword="true"/> if an item has the key; otherwise, <see langword="false"/>.</returns>
     public bool TryGet(TKey key, out T item)
     {
         int i = IndexOf(key);
@@ -126,10 +132,11 @@ public sealed class ListCollection<T, TKey> : IKeyedCollection<TKey>
     }
 }
 
-/// <summary>
-/// Represents a set of keys whose membership is read key by key: a binding that asks whether the set holds one key
-/// runs again only when that key comes in or goes out, so a row's selected or expanded state costs one key's work.
-/// </summary>
+/// <summary>Represents a set of keys whose membership is read key by key.</summary>
+/// <remarks>
+/// A binding that asks whether the set holds one key runs again only when that key comes in or goes out, so a row's
+/// selected or expanded state costs one key's work.
+/// </remarks>
 /// <typeparam name="TKey">The type of the keys.</typeparam>
 public sealed class KeySet<TKey> : IKeyedSource
     where TKey : notnull
@@ -142,7 +149,15 @@ public sealed class KeySet<TKey> : IKeyedSource
     ImmutableArray<TKey> _snapshot = ImmutableArray<TKey>.Empty;
     int _snapshotVersion;
 
-    /// <summary>Gets the number of keys. Read in a binding, it follows every change.</summary>
+    /// <summary>Initializes a new instance of the <see cref="KeySet{TKey}"/> class.</summary>
+    /// <remarks>The set starts empty.</remarks>
+    public KeySet()
+    {
+    }
+
+    /// <summary>Gets the number of keys.</summary>
+    /// <remarks>Read in a binding, it follows every change.</remarks>
+    /// <value>The number of keys the set holds.</value>
     public int Count
     {
         get
@@ -152,7 +167,9 @@ public sealed class KeySet<TKey> : IKeyedSource
         }
     }
 
-    /// <summary>Gets a value indicating whether the set holds no key. Read in a binding, it follows every change.</summary>
+    /// <summary>Gets a value indicating whether the set holds no key.</summary>
+    /// <remarks>Read in a binding, it follows every change.</remarks>
+    /// <value><see langword="true"/> if the set holds no key; otherwise, <see langword="false"/>.</value>
     public bool IsEmpty => Count == 0;
 
     /// <summary>Returns a key, in the order the keys came in.</summary>
@@ -164,19 +181,18 @@ public sealed class KeySet<TKey> : IKeyedSource
         return _order[index];
     }
 
-    /// <summary>Returns a value indicating whether the set holds a key; read in a binding, it follows that key alone.</summary>
+    /// <summary>Returns a value indicating whether the set holds a key.</summary>
+    /// <remarks>Read in a binding, it follows that key alone.</remarks>
     /// <param name="key">The key.</param>
-    /// <returns><see langword="true"/> when the set holds it.</returns>
+    /// <returns><see langword="true"/> if the set holds the key; otherwise, <see langword="false"/>.</returns>
     public bool Contains(TKey key)
     {
         _keys.Track(this, key);
         return _set.Contains(key);
     }
 
-    /// <summary>
-    /// Returns the keys in the order they came in. The array is made when the set has changed since it was last asked
-    /// for, and kept until it changes again.
-    /// </summary>
+    /// <summary>Returns the keys in the order they came in.</summary>
+    /// <remarks>The array is made when the set has changed since it was last asked for, and kept until it changes again.</remarks>
     /// <returns>The keys.</returns>
     public ImmutableArray<TKey> ToImmutableArray()
     {
@@ -192,7 +208,7 @@ public sealed class KeySet<TKey> : IKeyedSource
 
     /// <summary>Adds a key.</summary>
     /// <param name="key">The key.</param>
-    /// <returns><see langword="true"/> when the set didn't hold it.</returns>
+    /// <returns><see langword="true"/> if the set didn't hold the key; otherwise, <see langword="false"/>.</returns>
     public bool Add(TKey key)
     {
         if (!_set.Add(key))
@@ -207,7 +223,7 @@ public sealed class KeySet<TKey> : IKeyedSource
 
     /// <summary>Removes a key.</summary>
     /// <param name="key">The key.</param>
-    /// <returns><see langword="true"/> when the set held it.</returns>
+    /// <returns><see langword="true"/> if the set held the key; otherwise, <see langword="false"/>.</returns>
     public bool Remove(TKey key)
     {
         if (!_set.Remove(key))
@@ -222,7 +238,7 @@ public sealed class KeySet<TKey> : IKeyedSource
 
     /// <summary>Adds a key the set doesn't hold, or removes one it does.</summary>
     /// <param name="key">The key.</param>
-    /// <returns><see langword="true"/> when the set holds it now.</returns>
+    /// <returns><see langword="true"/> if the set holds the key now; otherwise, <see langword="false"/>.</returns>
     public bool Toggle(TKey key)
     {
         if (Remove(key))
@@ -316,9 +332,9 @@ public sealed class KeySet<TKey> : IKeyedSource
 
 /// <summary>
 /// Represents a tree of items from data, read as the list of the rows that show: each root, and the children of each
-/// expanded item under it, in order. Expanding or collapsing an item, or new data, flattens it again when something
-/// next reads it.
+/// expanded item under it, in order.
 /// </summary>
+/// <remarks>Expanding or collapsing an item, or new data, flattens the tree again when something next reads it.</remarks>
 /// <typeparam name="T">The type of the items.</typeparam>
 /// <typeparam name="TKey">The type of the keys.</typeparam>
 public sealed class TreeCollection<T, TKey> : IKeyedCollection<TKey>
@@ -353,6 +369,7 @@ public sealed class TreeCollection<T, TKey> : IKeyedCollection<TKey>
     }
 
     /// <summary>Gets the keys of the expanded items.</summary>
+    /// <value>The set of expanded keys; adding or removing a key expands or collapses its item.</value>
     public KeySet<TKey> Expanded { get; } = new();
 
     /// <inheritdoc />
@@ -365,10 +382,12 @@ public sealed class TreeCollection<T, TKey> : IKeyedCollection<TKey>
         }
     }
 
-    /// <summary>
-    /// Gets the items of the rows that show, in order: a new list each time the tree is flattened, so a list that
-    /// renders them follows expanding and collapsing. Read in a binding, it follows them.
-    /// </summary>
+    /// <summary>Gets the items of the rows that show, in order.</summary>
+    /// <remarks>
+    /// The list is new each time the tree is flattened, so a list that renders it follows expanding and collapsing.
+    /// Read in a binding, it follows the rows.
+    /// </remarks>
+    /// <value>The items of the rows that show.</value>
     public IReadOnlyList<T> Items
     {
         get
@@ -393,19 +412,20 @@ public sealed class TreeCollection<T, TKey> : IKeyedCollection<TKey>
     /// <returns>Its level.</returns>
     public int LevelAt(int index) => Row(index).Level;
 
-    /// <summary>Returns the row of a row's parent.</summary>
+    /// <summary>Returns the index of a row's parent row.</summary>
     /// <param name="index">The row's index.</param>
     /// <returns>The parent's index, or -1 for a root.</returns>
     public int ParentAt(int index) => Row(index).Parent;
 
     /// <summary>Returns a value indicating whether a row's item has children, shown or not.</summary>
     /// <param name="index">The row's index.</param>
-    /// <returns><see langword="true"/> when it has children.</returns>
+    /// <returns><see langword="true"/> if the item has children; otherwise, <see langword="false"/>.</returns>
     public bool HasChildrenAt(int index) => Row(index).HasChildren;
 
-    /// <summary>Returns a value indicating whether an item is expanded; read in a binding, it follows that key alone.</summary>
+    /// <summary>Returns a value indicating whether an item is expanded.</summary>
+    /// <remarks>Read in a binding, it follows that key alone.</remarks>
     /// <param name="key">The item's key.</param>
-    /// <returns><see langword="true"/> when it is expanded.</returns>
+    /// <returns><see langword="true"/> if the item is expanded; otherwise, <see langword="false"/>.</returns>
     public bool IsExpanded(TKey key) => Expanded.Contains(key);
 
     /// <inheritdoc />

@@ -1,38 +1,62 @@
 namespace Iodine.CSUI;
 
 /// <summary>
-/// What a modal layer (<see cref="ModalLayers.Modal"/>) holds of its window while it is on. Each part is held by the
-/// newest layer to come on with it: a dialog opened from a dialog holds what it asks for, and its parent the rest.
+/// Specifies what a modal layer holds of its window while it is on.
 /// </summary>
+/// <remarks>
+/// A layer is made with <see cref="ModalLayers.Modal"/>. Each part is held by the newest layer to come on with it: a
+/// dialog opened from a dialog holds what it asks for, and its parent the rest.
+/// </remarks>
 [Flags]
 public enum ModalMode : byte
 {
-    /// <summary>Not modal: the window works as it would without the layer.</summary>
+    /// <summary>Specifies no modality: the window works as it would without the layer.</summary>
     None = 0,
-    /// <summary>Tab and Shift+Tab move among the layer's Tab stops only, wrapping at either end; with none, they do nothing.</summary>
-    TrapFocus = 1,
-    /// <summary>Assistive technology finds nothing in the window but the layer and the boxes that hold it.</summary>
-    HideOthers = 2,
+
     /// <summary>
-    /// The pointer reaches nothing outside the layer, as if a sheet lay over the rest of the window: a press, hover or
-    /// the wheel there finds no node (window pointer handlers still hear a press, with no target), and the wheel in the
-    /// layer moves nothing outside it.
+    /// Specifies that Tab and Shift+Tab move among the layer's Tab stops only, wrapping at either end; with none, they
+    /// do nothing.
     /// </summary>
+    TrapFocus = 1,
+
+    /// <summary>Specifies that assistive technology finds nothing in the window but the layer and the boxes that hold it.</summary>
+    HideOthers = 2,
+
+    /// <summary>
+    /// Specifies that the pointer reaches nothing outside the layer, as if a sheet lay over the rest of the window.
+    /// </summary>
+    /// <remarks>
+    /// A press, hover or the wheel outside the layer finds no node. Window pointer handlers still hear a press, with no
+    /// target. The wheel in the layer moves nothing outside it.
+    /// </remarks>
     BlockPointer = 4,
-    /// <summary>All three: a modal dialog.</summary>
+
+    /// <summary>Specifies all three parts together, as a modal dialog holds its window.</summary>
     Modal = TrapFocus | HideOthers | BlockPointer,
 }
 
-/// <summary>Layers that hold their window while they show: dialogs, sheets, modal menus.</summary>
+/// <summary>
+/// Provides layers that hold their window while they show: dialogs, sheets and modal menus.
+/// </summary>
 public static class ModalLayers
 {
     /// <summary>
-    /// Make <paramref name="node"/> and what it holds a modal layer while <paramref name="mode"/> says so (a signal
-    /// read): focus kept in it, the rest of the window hidden from assistive technology, the pointer kept from the rest,
-    /// or any of these. <paramref name="reachable"/> names a node outside it that the pointer still reaches, such as
-    /// the button that opened a modal menu, pressed again to close it. A layer coming on is newer than any on already;
-    /// one that is freed is off.
+    /// Makes a node and what it holds a modal layer while <paramref name="mode"/> says so.
     /// </summary>
+    /// <param name="node">The node to make a layer.</param>
+    /// <param name="mode">
+    /// A function read as a signal that gives what the layer holds: focus kept in it, the rest of the window hidden from
+    /// assistive technology, the pointer kept from the rest, or any of these. <see cref="ModalMode.None"/> takes the layer off.
+    /// </param>
+    /// <param name="reachable">
+    /// A function read as a signal that names a node outside the layer that the pointer still reaches, such as the
+    /// button that opened a modal menu, pressed again to close it; or <see langword="null"/> for none.
+    /// </param>
+    /// <returns><paramref name="node"/>, for chaining.</returns>
+    /// <remarks>
+    /// A layer coming on is newer than any on already, and a node that is freed takes its layer off. Each test a window
+    /// makes against the layers is a test of a count while no layer is on, so a window without one pays nothing.
+    /// </remarks>
     public static Node Modal(this Node node, Func<ModalMode> mode, Func<Node>? reachable = null)
     {
         node.Store.Check(node);
@@ -58,7 +82,6 @@ internal sealed partial class UiStore
         public Node Reach;
     }
 
-    // The layers on, oldest first. A handful at most, so a list scanned from the end is the cheapest stack.
     ModalEntry[] _modals = [];
     int _modalCount;
 
@@ -73,7 +96,7 @@ internal sealed partial class UiStore
             var e = _modals[i];
             if (!Tree.IsLive(e.Id, e.Gen))
             {
-                continue;   // freed: off
+                continue;
             }
 
             if (e.Id == node.Id && e.Gen == node.Gen)

@@ -73,13 +73,16 @@ public sealed class FormValidationRequest
         FieldName = fieldName;
     }
 
-    /// <summary>Gets what asked for it.</summary>
+    /// <summary>Gets what asked for the validation.</summary>
+    /// <value>The trigger: a change, focus leaving, a submit or code.</value>
     public FormValidationTrigger Trigger { get; }
 
-    /// <summary>Gets the name of the one field asked about, or <see langword="null"/> when the whole form is.</summary>
+    /// <summary>Gets the name of the one field asked about.</summary>
+    /// <value>The field's name, or <see langword="null"/> when the whole form is asked about.</value>
     public string? FieldName { get; }
 
     /// <summary>Gets a value indicating whether one field is asked about.</summary>
+    /// <value><see langword="true"/> if the request is for one field; otherwise, <see langword="false"/>.</value>
     public bool IsFieldScoped => FieldName is not null;
 }
 
@@ -92,7 +95,14 @@ public sealed class FormValidationResult
 {
     List<FormMessage>? _messages;
 
+    /// <summary>Initializes a new instance of the <see cref="FormValidationResult"/> class.</summary>
+    /// <remarks>The result starts with no messages.</remarks>
+    public FormValidationResult()
+    {
+    }
+
     /// <summary>Gets an empty result.</summary>
+    /// <value>A new result with no messages.</value>
     public static FormValidationResult None => new();
 
     internal IReadOnlyList<FormMessage> Messages => _messages is null ? [] : _messages;
@@ -101,6 +111,8 @@ public sealed class FormValidationResult
     /// <param name="fieldName">The field's name, as the form knows it.</param>
     /// <param name="message">The text shown with the field.</param>
     /// <param name="severity">How much it counts.</param>
+    /// <exception cref="ArgumentException"><paramref name="fieldName"/> is empty.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="fieldName"/> or <paramref name="message"/> is <see langword="null"/>.</exception>
     public void Add(string fieldName, string message, MessageSeverity severity = MessageSeverity.Error)
     {
         ArgumentException.ThrowIfNullOrEmpty(fieldName);
@@ -111,6 +123,7 @@ public sealed class FormValidationResult
     /// <summary>Adds a message for the form as a whole.</summary>
     /// <param name="message">The text.</param>
     /// <param name="severity">How much it counts.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="message"/> is <see langword="null"/>.</exception>
     public void AddFormMessage(string message, MessageSeverity severity = MessageSeverity.Error)
     {
         ArgumentNullException.ThrowIfNull(message);
@@ -119,16 +132,19 @@ public sealed class FormValidationResult
 }
 
 /// <summary>Represents a message a validator reported.</summary>
-/// <param name="FieldName">The field it is for, or <see langword="null"/> for the form.</param>
-/// <param name="Text">The text.</param>
-/// <param name="Severity">How much it counts.</param>
+/// <param name="FieldName">The name of the field the message is for, or <see langword="null"/> for the form as a whole.</param>
+/// <param name="Text">The text shown.</param>
+/// <param name="Severity">How much the message counts against its field.</param>
 public readonly record struct FormMessage(string? FieldName, string Text, MessageSeverity Severity);
 
 /// <summary>
 /// Represents a form: its fields by name, what they hold to the person filling them in (dirty, touched, filled), what
-/// its validators report, and submitting and resetting it. It holds no values: the app's controls and model do. A
-/// validation library is added as a validator; a field's own check is <see cref="FormField.Validate"/>.
+/// its validators report, and submitting and resetting it.
 /// </summary>
+/// <remarks>
+/// A form holds no values: the app's controls and model do. A validation library is added as a validator; a field's
+/// own check is <see cref="FormField.Validate"/>.
+/// </remarks>
 public sealed class Form : IFormValidationHost
 {
     static readonly Context<Form?> Scope = new(null);
@@ -139,28 +155,42 @@ public sealed class Form : IFormValidationHost
     readonly Signal<bool> _submitted = new(false);
     CancellationTokenSource? _running;
 
-    /// <summary>Gets the form being built around the code that reads it, or <see langword="null"/> outside one.</summary>
+    /// <summary>Initializes a new instance of the <see cref="Form"/> class.</summary>
+    /// <remarks>The form starts with no fields and no validators.</remarks>
+    public Form()
+    {
+    }
+
+    /// <summary>Gets the form being built around the code that reads it.</summary>
+    /// <value>The nearest form provided above, or <see langword="null"/> outside one.</value>
     public static Form? Current => Scope.Value;
 
     /// <summary>Gets or initializes when what validators report shows.</summary>
+    /// <value>The validation timing; <see cref="FormValidationTiming.OnSubmit"/> by default.</value>
     public FormValidationTiming Timing { get; init; } = FormValidationTiming.OnSubmit;
 
     /// <summary>Gets or initializes what submitting does once nothing reports an error.</summary>
+    /// <value>The submit action, or <see langword="null"/> for none.</value>
     public Func<CancellationToken, ValueTask>? OnSubmit { get; init; }
 
-    /// <summary>Gets or initializes what resetting does, after the fields are clean again: put the app's values back.</summary>
+    /// <summary>Gets or initializes what resetting does after the fields are clean again.</summary>
+    /// <value>The action that puts the app's values back, or <see langword="null"/> for none.</value>
     public Action? OnReset { get; init; }
 
     /// <summary>Gets the messages for the form as a whole, and those for names no field has.</summary>
+    /// <value>The form's own messages, read as a signal.</value>
     public ImmutableArray<FormMessage> Messages => _formMessages.Value;
 
     /// <summary>Gets a value indicating whether a submit is running.</summary>
+    /// <value><see langword="true"/> if a submit is running; otherwise, <see langword="false"/>.</value>
     public bool IsSubmitting => _submitting.Value;
 
-    /// <summary>Gets a value indicating whether the form has been submitted, since it was made or last reset.</summary>
+    /// <summary>Gets a value indicating whether the form has been submitted since it was made or last reset.</summary>
+    /// <value><see langword="true"/> if the form has been submitted; otherwise, <see langword="false"/>.</value>
     public bool IsSubmitted => _submitted.Value;
 
     /// <summary>Gets a value indicating whether no field and no form message reports an error.</summary>
+    /// <value><see langword="true"/> if nothing reports an error; otherwise, <see langword="false"/>.</value>
     public bool IsValid
     {
         get
@@ -190,10 +220,10 @@ public sealed class Form : IFormValidationHost
     /// <returns>The field, or <see langword="null"/> when there is none.</returns>
     public FormField? FieldNamed(string name) => _fields.GetValueOrDefault(name);
 
-    /// <summary>Makes a node the form: the role, and the scope the fields built inside it join.</summary>
+    /// <summary>Makes a node the form: it takes the form role and becomes the scope the fields built inside it join.</summary>
     /// <param name="node">The node.</param>
     /// <param name="content">Builds what the form holds, inside its scope.</param>
-    /// <returns>The node.</returns>
+    /// <returns><paramref name="node"/>, for chaining.</returns>
     public Node Root(Node node, Func<Node> content)
     {
         node.Role(Role.Form);
@@ -202,7 +232,7 @@ public sealed class Form : IFormValidationHost
 
     /// <summary>Makes a node the form's submit button: Enter presses it, and pressing it submits.</summary>
     /// <param name="node">The node.</param>
-    /// <returns>The node.</returns>
+    /// <returns><paramref name="node"/>, for chaining.</returns>
     public Node SubmitButton(Node node) => node.DefaultButton().OnClick(_ => Submit());
 
     void Submit() => _ = SubmitAsync().AsTask();
@@ -215,11 +245,12 @@ public sealed class Form : IFormValidationHost
         return new Registration(this, validator);
     }
 
-    /// <summary>
-    /// Submits the form: every field is touched, every validator asked about the whole form, and when none reports an
-    /// error, <see cref="OnSubmit"/> runs.
-    /// </summary>
-    /// <returns><see langword="true"/> when the form was valid and submitted.</returns>
+    /// <summary>Submits the form, running <see cref="OnSubmit"/> once no validator reports an error.</summary>
+    /// <remarks>
+    /// Every field is touched, and every validator is asked about the whole form. When an error is reported, focus moves
+    /// to the first invalid field. A call while a submit is running does nothing and returns <see langword="false"/>.
+    /// </remarks>
+    /// <returns><see langword="true"/> if the form was valid and submitted; otherwise, <see langword="false"/>.</returns>
     public async ValueTask<bool> SubmitAsync()
     {
         if (_submitting.Value)
@@ -281,6 +312,7 @@ public sealed class Form : IFormValidationHost
     }
 
     /// <summary>Asks every validator about the whole form, or about one field.</summary>
+    /// <remarks>A validation of the whole form cancels the one before it, whose result is then dropped.</remarks>
     /// <param name="trigger">What asks.</param>
     /// <param name="fieldName">The field, or <see langword="null"/> for the whole form.</param>
     /// <returns>A task that ends once every validator has answered.</returns>
@@ -378,8 +410,9 @@ public sealed class Form : IFormValidationHost
 
 /// <summary>
 /// Represents one field of a <see cref="Form"/>: its name, its control, its label, description and error nodes, what it
-/// holds to the person (dirty, touched, filled) and the messages reported for it, as node states and as signals.
+/// holds to the person (dirty, touched, filled) and the messages reported for it.
 /// </summary>
+/// <remarks>What the field holds is kept both as node states on its control and as signals its properties read.</remarks>
 public sealed class FormField
 {
     readonly Form? _form;
@@ -390,8 +423,14 @@ public sealed class FormField
     readonly Signal<string?> _own = new(null);
     Action? _rebase;
 
-    /// <summary>Initializes a new instance of the <see cref="FormField"/> class, joining the form being built around it.</summary>
+    /// <summary>Initializes a new instance of the <see cref="FormField"/> class.</summary>
+    /// <remarks>
+    /// The field joins the form being built around it (<see cref="Form.Current"/>), and leaves it when its owner is
+    /// disposed.
+    /// </remarks>
     /// <param name="name">The field's name, as validators report messages for it.</param>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is empty.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
     public FormField(string name)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
@@ -402,24 +441,35 @@ public sealed class FormField
     }
 
     /// <summary>Gets the field's name.</summary>
+    /// <value>The name validators report messages for.</value>
     public string Name { get; }
 
-    /// <summary>Gets or initializes the field's own check of its value: an error's text, or <see langword="null"/> when it is valid.</summary>
+    /// <summary>Gets or initializes the field's own check of its value.</summary>
+    /// <value>
+    /// A function that returns an error's text, or <see langword="null"/> when the value is valid; or
+    /// <see langword="null"/> for no check of its own.
+    /// </value>
     public Func<string?>? Validate { get; init; }
 
-    /// <summary>Gets or initializes a value indicating whether the field must be filled in, said to assistive technology.</summary>
+    /// <summary>Gets or initializes a value indicating whether the field must be filled in.</summary>
+    /// <remarks>It is said to assistive technology and held as <see cref="NodeStates.Required"/> on the control.</remarks>
+    /// <value><see langword="true"/> if the field must be filled in; otherwise, <see langword="false"/>.</value>
     public bool Required { get; init; }
 
     /// <summary>Gets a value indicating whether the value differs from what it was at first.</summary>
+    /// <value><see langword="true"/> if the value has changed; otherwise, <see langword="false"/>.</value>
     public bool IsDirty => _dirty.Value;
 
     /// <summary>Gets a value indicating whether focus has left the field, or the form was submitted.</summary>
+    /// <value><see langword="true"/> if the field has been touched; otherwise, <see langword="false"/>.</value>
     public bool IsTouched => _touched.Value;
 
     /// <summary>Gets a value indicating whether the field holds a value.</summary>
+    /// <value><see langword="true"/> if the field holds a value; otherwise, <see langword="false"/>.</value>
     public bool IsFilled => _filled.Value;
 
-    /// <summary>Gets the messages shown with the field, its own check's first.</summary>
+    /// <summary>Gets the messages shown with the field.</summary>
+    /// <value>The messages reported for the field, with its own check's first.</value>
     public ImmutableArray<FormMessage> Messages
     {
         get
@@ -430,6 +480,7 @@ public sealed class FormField
     }
 
     /// <summary>Gets a value indicating whether an error is shown with the field.</summary>
+    /// <value><see langword="true"/> if the field has an error; otherwise, <see langword="false"/>.</value>
     public bool IsInvalid
     {
         get
@@ -451,7 +502,8 @@ public sealed class FormField
         }
     }
 
-    /// <summary>Gets the text of the first error, or <see langword="null"/> when there is none.</summary>
+    /// <summary>Gets the text of the field's first error.</summary>
+    /// <value>The first error's text, or <see langword="null"/> when there is none.</value>
     public string? Error
     {
         get
@@ -475,15 +527,15 @@ public sealed class FormField
 
     internal Node ControlNode { get; private set; }
 
-    /// <summary>
-    /// Makes a node the field's control, following the value it edits: the value's changes make the field dirty and
-    /// filled and validate it as the form's timing says, focus leaving touches it, and its states and its invalid and
-    /// required flags follow the field.
-    /// </summary>
+    /// <summary>Makes a node the field's control, following the value it edits.</summary>
+    /// <remarks>
+    /// The value's changes make the field dirty and filled and validate it as the form's timing says, and focus leaving
+    /// the node touches it. The node's states and its invalid and required flags follow the field.
+    /// </remarks>
     /// <typeparam name="T">The type of the value.</typeparam>
     /// <param name="node">The control.</param>
     /// <param name="value">The value it edits, read as a signal.</param>
-    /// <returns>The node.</returns>
+    /// <returns><paramref name="node"/>, for chaining.</returns>
     public Node Control<T>(Node node, Func<T> value)
     {
         ControlNode = node;
@@ -521,7 +573,7 @@ public sealed class FormField
 
     /// <summary>Makes a node the field's label, naming its control.</summary>
     /// <param name="node">The label.</param>
-    /// <returns>The node.</returns>
+    /// <returns><paramref name="node"/>, for chaining.</returns>
     public Node Label(Node node)
     {
         if (ControlNode.IsAlive)
@@ -534,7 +586,7 @@ public sealed class FormField
 
     /// <summary>Makes a node the field's description, describing its control.</summary>
     /// <param name="node">The description.</param>
-    /// <returns>The node.</returns>
+    /// <returns><paramref name="node"/>, for chaining.</returns>
     public Node Description(Node node)
     {
         if (ControlNode.IsAlive)
@@ -546,8 +598,9 @@ public sealed class FormField
     }
 
     /// <summary>Makes a node show the field's first error, hidden while there is none.</summary>
+    /// <remarks>The node also describes the field's control.</remarks>
     /// <param name="node">The node, which holds the text.</param>
-    /// <returns>The node.</returns>
+    /// <returns><paramref name="node"/>, for chaining.</returns>
     public Node ErrorText(Node node)
     {
         if (ControlNode.IsAlive)

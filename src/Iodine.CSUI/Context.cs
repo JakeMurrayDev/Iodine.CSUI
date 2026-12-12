@@ -1,34 +1,42 @@
 namespace Iodine.CSUI;
 
 /// <summary>
-/// A value handed down the tree without passing it through every function on the way: a theme, the signed-in
-/// user, a service. <see cref="UI.Provide{T}(Context{T}, T, Func{Node})"/> gives it a value for what is built
-/// inside; <see cref="Value"/> reads the nearest one.
+/// Represents a value handed down the tree without passing it through every function on the way: a theme, the
+/// signed-in user, a service.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <see cref="UI.Provide{T}(Context{T}, T, Func{Node})"/> gives the context a value for what is built inside;
+/// <see cref="Value"/> reads the nearest one.
+/// </para>
 /// <code>
 /// static readonly Context&lt;Session&gt; CurrentSession = new(Session.Anonymous);
 /// UI.Provide(CurrentSession, session, () => Page());
 /// // anywhere inside Page, while building or in a binding:
 /// var who = CurrentSession.Value;
 /// </code>
-/// A provided value is fixed for that part of the tree. Provide a signal to hand down something that changes.
-/// </summary>
+/// <para>A provided value is fixed for that part of the tree. Provide a signal to hand down something that changes.</para>
+/// </remarks>
+/// <typeparam name="T">The type of the value handed down.</typeparam>
+/// <param name="defaultValue">The value read where no provider is above.</param>
 public sealed class Context<T>(T defaultValue = default!)
 {
-    // One count for every context, whatever its type: a static field of Context<T> would be one per T, and contexts of
-    // two types would share keys.
     internal readonly int Id = ContextIds.Next();
 
-    /// <summary>What <see cref="Value"/> gives where no provider is above.</summary>
+    /// <summary>Gets what <see cref="Value"/> gives where no provider is above.</summary>
+    /// <value>The context's default value.</value>
     public T Default { get; } = defaultValue;
 
-    /// <summary>
-    /// The value the nearest provider above the running code gives, or <see cref="Default"/>. Read it while
-    /// building, or inside a binding or an effect, where the code knows its place in the tree. An event
+    /// <summary>Gets the value the nearest provider above the running code gives, or <see cref="Default"/>.</summary>
+    /// <remarks>
+    /// Read it while building, or inside a binding or an effect, where the code knows its place in the tree. An event
     /// handler runs outside the tree: read the value while building and keep it.
-    /// </summary>
+    /// </remarks>
+    /// <value>The nearest provided value, or <see cref="Default"/> when none is provided above.</value>
     public T Value => Graph.Current.FindContext(Id) is Provided<T> p ? p.Value : Default;
 
-    /// <summary>Whether a provider above the running code gives this context a value.</summary>
+    /// <summary>Gets a value indicating whether a provider above the running code gives this context a value.</summary>
+    /// <value><see langword="true"/> if a provider above gives a value; otherwise, <see langword="false"/>.</value>
     public bool IsProvided => Graph.Current.FindContext(Id) is Provided<T>;
 }
 
@@ -77,7 +85,7 @@ internal sealed class BoundarySegment : Segment, IErrorSink
     readonly Func<Node> _content;
     readonly Func<Exception, Action, Node> _fallback;
     readonly Signal<int> _version = new(0);
-    Action? _reset;   // made when a fallback first needs it
+    Action? _reset;
     Owner _branch;
     Exception? _error, _pending;
     bool _building;
@@ -93,7 +101,6 @@ internal sealed class BoundarySegment : Segment, IErrorSink
     public void Start()
     {
         var g = Graph.Current;
-        // The boundary provides itself to everything built inside, so an effect's error finds it.
         var scope = g.CreateOwner(g.CurrentOwner, new ContextFrame(ContextFrame.ErrorKey, this));
         Reactive.RunWithOwner(scope, this, static seg =>
         {
@@ -139,7 +146,6 @@ internal sealed class BoundarySegment : Segment, IErrorSink
             }
             if (_pending != null)
             {
-                // Half-built content: let its owner go, and free the nodes it made that nothing holds.
                 _branch.Dispose();
                 foreach (var made in log)
                 {
@@ -157,7 +163,6 @@ internal sealed class BoundarySegment : Segment, IErrorSink
         }
         if (_error != null)
         {
-            // Built under this boundary, which now declines errors: the fallback's go further out.
             _branch = Reactive.CreateOwner();
             node = Reactive.RunWithOwner(_branch, this, static s => s._fallback(s._error!, s._reset ??= s.Reset));
         }
@@ -207,18 +212,23 @@ internal sealed class BoundarySegment : Segment, IErrorSink
 
 public static partial class UI
 {
-    /// <summary>
-    /// Which way the layout reads, for keys that move along it: in a right-to-left layout Left moves forward through a
-    /// horizontal group, a slider and a row of slots, and Right back, and popups placed at the inline start or end take
-    /// the other side. Up, Down, Home and End don't change. Provide it around the part of the tree it applies to:
+    /// <summary>Represents which way the layout reads, for keys that move along it.</summary>
+    /// <remarks>
+    /// In a right-to-left layout, Left moves forward through a horizontal group, a slider and a row of slots, and Right
+    /// back, and popups placed at the inline start or end take the other side. Up, Down, Home and End don't change.
+    /// Provide it around the part of the tree it applies to:
     /// <c>Provide(ReadingDirection, TextDirection.RightToLeft, () => content)</c>. What reads it reads it where it is made.
-    /// </summary>
+    /// </remarks>
     public static readonly Context<TextDirection> ReadingDirection = new(TextDirection.LeftToRight);
 
     /// <summary>
-    /// Build <paramref name="content"/> with <paramref name="context"/> giving <paramref name="value"/> to
-    /// everything inside it, until a provider further in gives another.
+    /// Builds content with a context giving a value to everything inside it, until a provider further in gives another.
     /// </summary>
+    /// <typeparam name="T">The type of the context's value.</typeparam>
+    /// <param name="context">The context.</param>
+    /// <param name="value">The value the context gives inside the content.</param>
+    /// <param name="content">Builds the content.</param>
+    /// <returns>The node <paramref name="content"/> built.</returns>
     public static Node Provide<T>(Context<T> context, T value, Func<Node> content)
     {
         var g = Graph.Current;
@@ -230,15 +240,24 @@ public static partial class UI
 public static partial class NodeExtensions
 {
     /// <summary>
-    /// Show <paramref name="content"/> as this node's next child, or <paramref name="fallback"/> once something
-    /// inside it throws: while it is built, when a binding or effect inside it runs again, or in an event handler
-    /// of a node inside it. The fallback gets the error and an action that builds the content again.
+    /// Shows content as the node's next child, or a fallback once something inside the content throws.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The boundary catches what throws while the content is built, when a binding or effect inside it runs again, or
+    /// in an event handler of a node inside it. The fallback gets the error and an action that builds the content
+    /// again. A fallback that throws passes its error to the next boundary out.
+    /// </para>
     /// <code>
     /// panel.ErrorBoundary(() => Chart(data), (error, retry) =>
     ///     Div().Children(Text("The chart failed: " + error.Message), Button("Retry", retry)));
     /// </code>
-    /// An error with no boundary above it is thrown on, as before.
-    /// </summary>
+    /// <para>An error with no boundary above it is thrown on.</para>
+    /// </remarks>
+    /// <param name="node">The node the content or fallback is added to.</param>
+    /// <param name="content">Builds the content.</param>
+    /// <param name="fallback">Builds what shows instead, from the error and an action that retries.</param>
+    /// <returns><paramref name="node"/>, for chaining.</returns>
     public static Node ErrorBoundary(this Node node, Func<Node> content, Func<Exception, Action, Node> fallback)
     {
         var seg = new BoundarySegment(node, content, fallback);

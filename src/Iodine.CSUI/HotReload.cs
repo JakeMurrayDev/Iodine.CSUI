@@ -16,7 +16,6 @@ namespace Iodine.CSUI;
 /// </remarks>
 internal static class HotReload
 {
-    // A UI thread's store and its dispatcher: one entry per thread that ever made nodes.
     static readonly List<(WeakReference<UiStore> Store, Dispatcher Dispatcher)> s_threads = new();
 
     internal static void Register(UiStore store)

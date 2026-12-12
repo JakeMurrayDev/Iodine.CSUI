@@ -20,8 +20,11 @@ internal sealed class GraphNotes
 {
     /// <summary>Whether any thread's graph records: a quick test before asking this thread's.</summary>
     internal static bool Recording;
-    static int s_environment;   // 0 not read; 1 off; 2 on from the start
-    static int s_open;          // DevTools windows open, on any thread
+    /// <summary><c>IODINE_DEVTOOLS</c> as read: 0 not read yet, 1 off, 2 on from the start.</summary>
+    static int s_environment;
+
+    /// <summary>The DevTools windows open, on any thread.</summary>
+    static int s_open;
 
     /// <summary>Whether graphs record from when they are made: <c>IODINE_DEVTOOLS=1</c>.</summary>
     internal static bool RecordingFromStart()
@@ -58,8 +61,6 @@ internal sealed class GraphNotes
             Recording = false;
         }
     }
-
-    // ---------------------------------------------------------------- computations, by graph node
 
     internal struct Note
     {
@@ -141,8 +142,6 @@ internal sealed class GraphNotes
         }
     }
 
-    // ---------------------------------------------------------------- signals, by object
-
     internal sealed class SignalNote
     {
         public string? File;
@@ -163,15 +162,12 @@ internal sealed class GraphNotes
 
     internal static SignalNote? SignalNoteOf(object signal) => s_signals.TryGetValue(signal, out var n) ? n : null;
 
-    // ---------------------------------------------------------------- formatting
-
     /// <summary>A value as a tool shows it: through its own <c>ToString</c>, called without boxing, cut to 60 characters.</summary>
     internal static string Format<T>(T value)
     {
         string text;
         if (!typeof(T).IsValueType)
         {
-            // A reference already: read as an object, nothing boxed.
             object? o = Unsafe.As<T, object?>(ref value);
             if (o is null)
             {
@@ -187,7 +183,6 @@ internal sealed class GraphNotes
         }
         else
         {
-            // As C# writes them.
             if (typeof(T) == typeof(bool))
             {
                 return Unsafe.As<T, bool>(ref value) ? "true" : "false";
@@ -198,7 +193,7 @@ internal sealed class GraphNotes
                 return Unsafe.As<T, bool?>(ref value) is { } b ? b ? "true" : "false" : "null";
             }
 
-            text = value!.ToString() ?? "";   // a constrained call: no box
+            text = value!.ToString() ?? "";
             if (text.Length == 0 && Nullable.GetUnderlyingType(typeof(T)) != null)
             {
                 return "null";
