@@ -1242,6 +1242,12 @@ public sealed class Scene
         /// </summary>
         public void SortInto(ref T[] dest)
         {
+            if (Count == 0)
+            {
+                _identity = true;
+                return;
+            }
+
             if (dest.Length < Count)
             {
                 dest = new T[Capacity(Count)];

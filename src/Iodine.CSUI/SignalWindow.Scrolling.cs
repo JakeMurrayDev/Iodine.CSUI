@@ -488,14 +488,17 @@ public sealed partial class SignalWindow
         {
             if (e.Phase != ScrollPhase.Momentum)
             {
-                _momentumSpent = false;
+                if (_gestures != null)
+                {
+                    _gestures.MomentumSpent = false;
+                }
             }
-            else if (_momentumSpent)
+            else if (_gestures is { MomentumSpent: true })
             {
                 return true;
             }
 
-            if (_stretches.Count > 0 && ScrollStretched(e))
+            if (_gestures is { Stretches.Count: > 0 } && ScrollStretched(e))
             {
                 return true;
             }

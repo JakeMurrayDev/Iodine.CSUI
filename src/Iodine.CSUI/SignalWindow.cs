@@ -582,7 +582,11 @@ public sealed partial class SignalWindow : IDisposable
 
             placed.Clear();
         }
-        _stickyPort = new Bounds(0, 0, vp.Width, vp.Height);
+        if (_store.HasSticky)
+        {
+            (_sticky ??= new()).Port = new Bounds(0, 0, vp.Width, vp.Height);
+        }
+
         PaintNode(_root.Id, Point.Zero, window, TextStyle.Default, scale);
         PaintOverlays(window, scale);
         PaintPreview(window, scale);
@@ -959,20 +963,15 @@ public sealed partial class SignalWindow : IDisposable
                     tree.MarkMoved(id, MoveMarks.Scrolled);
                 }
                 origin -= s;
-                if (_stretches.Count > 0)
+                if (_gestures is { Stretches.Count: > 0 })
                 {
                     origin -= StretchOf(id);
                 }
             }
-            var port = _stickyPort;
-            if (LayoutTree.IsScrollContainer(st))
-            {
-                _stickyPort = Painter.Inner(st, b);
-            }
 
             if (_store.HasSticky)
             {
-                PaintChildrenStickyLast(first, origin, cmask, cts, scale);
+                PaintChildrenSticky(in st, b, first, origin, cmask, cts, scale);
             }
             else
             {
@@ -982,7 +981,6 @@ public sealed partial class SignalWindow : IDisposable
                 }
             }
 
-            _stickyPort = port;
             if (scroller)
             {
                 PaintBars(id, in st, b, cmask, scale);
@@ -1001,33 +999,53 @@ public sealed partial class SignalWindow : IDisposable
 
     readonly Stack<Bounds> _cullStack = new();
 
-    /// <summary>The inside of the view that scrolls what is being painted, where sticky nodes stick, in paint space.</summary>
-    Bounds _stickyPort;
-    readonly List<int> _stickyLater = new();
-
-    /// <summary>Children in order, the sticky ones after the rest, as CSS paints positioned boxes after the boxes in flow.</summary>
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    void PaintChildrenStickyLast(int first, Point origin, Bounds cmask, TextStyle cts, float scale)
+    /// <summary>What painting sticky nodes needs, made with the window's first one: a window with none keeps only this reference.</summary>
+    sealed class StickyPaint
     {
+        /// <summary>The inside of the view that scrolls what is being painted, where sticky nodes stick, in paint space.</summary>
+        public Bounds Port;
+
+        /// <summary>Sticky children waiting for their siblings to paint, a stack shared by every level of the walk.</summary>
+        public readonly List<int> Later = [];
+    }
+
+    StickyPaint? _sticky;
+
+    /// <summary>
+    /// A node's children, in a store that holds sticky nodes: in order, the sticky ones after the rest, as CSS paints
+    /// positioned boxes after the boxes in flow, and with the node's inside as where they stick if it scrolls them.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    void PaintChildrenSticky(in Style st, Bounds b, int first, Point origin, Bounds cmask, TextStyle cts, float scale)
+    {
+        var sticky = _sticky ??= new();
+        var port = sticky.Port;
+        if (LayoutTree.IsScrollContainer(st))
+        {
+            sticky.Port = Painter.Inner(st, b);
+        }
+
         var tree = _store.Tree;
-        int later = _stickyLater.Count;
+        var waiting = sticky.Later;
+        int later = waiting.Count;
         for (int c = first; c != 0; c = tree.NextSibling(c))
         {
             if ((_store.Ui[c].Flags & UiFlags.Effects) != 0 && _store.IsSticky(c))
             {
-                _stickyLater.Add(c);
+                waiting.Add(c);
                 continue;
             }
 
             PaintNode(c, origin, cmask, cts, scale);
         }
 
-        for (int i = later; i < _stickyLater.Count; i++)
+        for (int i = later; i < waiting.Count; i++)
         {
-            PaintNode(_stickyLater[i], origin, cmask, cts, scale);
+            PaintNode(waiting[i], origin, cmask, cts, scale);
         }
 
-        _stickyLater.RemoveRange(later, _stickyLater.Count - later);
+        waiting.RemoveRange(later, waiting.Count - later);
+        sticky.Port = port;
     }
 
     /// <summary>
@@ -1039,9 +1057,10 @@ public sealed partial class SignalWindow : IDisposable
         var tree = _store.Tree;
         int parent = tree.Parent(id);
         Bounds holder;
+        var port = _sticky!.Port;
         if (parent == 0)
         {
-            holder = _stickyPort;
+            holder = port;
         }
         else
         {
@@ -1060,7 +1079,6 @@ public sealed partial class SignalWindow : IDisposable
             }
         }
 
-        var port = _stickyPort;
         float x = at.X, y = at.Y;
         if (!float.IsNaN(edges.Top) && y < port.Y + edges.Top)
         {

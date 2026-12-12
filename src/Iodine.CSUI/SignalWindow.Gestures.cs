@@ -4,7 +4,23 @@ namespace Iodine.CSUI;
 
 public sealed partial class SignalWindow
 {
-    int _pinchId, _pinchGen;
+    /// <summary>What pinches and stretched views need, made with the window's first: a window with none keeps only this reference.</summary>
+    sealed class GestureState
+    {
+        /// <summary>The node hearing the pinch under way, or 0.</summary>
+        public int PinchId, PinchGen;
+
+        public readonly List<Stretch> Stretches = [];
+
+        public StretchMotion? Motion;
+
+        /// <summary>Whether momentum has bounced a view at its end: the rest of that momentum is spent, as AppKit stops it there.</summary>
+        public bool MomentumSpent;
+    }
+
+    GestureState? _gestures;
+
+    GestureState Gestures => _gestures ??= new();
 
     /// <summary>
     /// A pinch: as it begins, the innermost node under the pointer whose pinch handler takes it, then the nodes around
@@ -14,7 +30,11 @@ public sealed partial class SignalWindow
     {
         if (e.Phase == PinchPhase.Began)
         {
-            _pinchId = 0;
+            if (_gestures != null)
+            {
+                _gestures.PinchId = 0;
+            }
+
             HitTest(e.Position, _path);
             for (int i = _path.Count - 1; i >= 0; i--)
             {
@@ -27,7 +47,7 @@ public sealed partial class SignalWindow
                 _handlerNode = n;
                 if (pinch(e))
                 {
-                    (_pinchId, _pinchGen) = (n.Id, n.Gen);
+                    (Gestures.PinchId, Gestures.PinchGen) = (n.Id, n.Gen);
                     return true;
                 }
             }
@@ -35,15 +55,15 @@ public sealed partial class SignalWindow
             return false;
         }
 
-        if (_pinchId == 0)
+        if (_gestures is not { PinchId: not 0 } g)
         {
             return false;
         }
 
-        var held = new Node(_store, _pinchId, _pinchGen);
+        var held = new Node(_store, g.PinchId, g.PinchGen);
         if (e.Phase == PinchPhase.Ended)
         {
-            _pinchId = 0;
+            g.PinchId = 0;
         }
 
         if (!held.IsAlive || _store.IsDisabled(held.Id) || _store.PinchHandler(held.Id) is not { } handler)
@@ -67,12 +87,6 @@ public sealed partial class SignalWindow
         public bool Springing;
     }
 
-    readonly List<Stretch> _stretches = new();
-    Stretches? _stretchMotion;
-
-    /// <summary>Whether momentum has bounced a view at its end: the rest of that momentum is spent, as AppKit stops it there.</summary>
-    bool _momentumSpent;
-
     /// <summary>The fraction of the view's size that resists the pull, as AppKit's rubber band has it.</summary>
     const float Rubber = 0.55f;
 
@@ -90,9 +104,10 @@ public sealed partial class SignalWindow
 
     int StretchIndex(int id)
     {
-        for (int i = 0; i < _stretches.Count; i++)
+        var stretches = Gestures.Stretches;
+        for (int i = 0; i < stretches.Count; i++)
         {
-            if (_stretches[i].Id == id)
+            if (stretches[i].Id == id)
             {
                 return i;
             }
@@ -105,7 +120,7 @@ public sealed partial class SignalWindow
     Point StretchOf(int id)
     {
         int i = StretchIndex(id);
-        return i < 0 ? default : _stretches[i].Shown;
+        return i < 0 ? default : Gestures.Stretches[i].Shown;
     }
 
     /// <summary>
@@ -114,9 +129,10 @@ public sealed partial class SignalWindow
     /// </summary>
     bool ScrollStretched(in ScrollWheelEvent e)
     {
-        for (int i = 0; i < _stretches.Count; i++)
+        var stretches = Gestures.Stretches;
+        for (int i = 0; i < stretches.Count; i++)
         {
-            var s = _stretches[i];
+            var s = stretches[i];
             if (!_store.Tree.IsLive(s.Id, s.Gen))
             {
                 continue;
@@ -129,7 +145,7 @@ public sealed partial class SignalWindow
                     SpringStretch(i, default);
                 }
 
-                _momentumSpent = true;
+                Gestures.MomentumSpent = true;
                 return true;
             }
 
@@ -150,7 +166,7 @@ public sealed partial class SignalWindow
             _repaint = true;
             if (s.Excess == default)
             {
-                _stretches.RemoveAt(i);
+                stretches.RemoveAt(i);
                 if (left != default)
                 {
                     SetScroll(s.Id, Clamp(s.Id, _store.ScrollOf(s.Id) + left));
@@ -159,7 +175,7 @@ public sealed partial class SignalWindow
                 return true;
             }
 
-            _stretches[i] = s;
+            stretches[i] = s;
             return true;
         }
 
@@ -174,17 +190,18 @@ public sealed partial class SignalWindow
     {
         _store.ScrollRef(n.Id);
         ref readonly var box = ref _store.Tree.Box(n.Id);
+        var stretches = Gestures.Stretches;
         int i = StretchIndex(n.Id);
         if (i < 0)
         {
-            _stretches.Add(new Stretch { Id = n.Id, Gen = n.Gen });
-            i = _stretches.Count - 1;
+            stretches.Add(new Stretch { Id = n.Id, Gen = n.Gen });
+            i = stretches.Count - 1;
         }
 
         _repaint = true;
         if (momentum)
         {
-            _momentumSpent = true;
+            Gestures.MomentumSpent = true;
             float most = SpringBack * MathF.E / 8;
             SpringStretch(i, new Point(
                 Math.Clamp(excess.X * 60, -box.Width * most, box.Width * most),
@@ -192,28 +209,29 @@ public sealed partial class SignalWindow
             return;
         }
 
-        var s = _stretches[i];
+        var s = stretches[i];
         s.Excess += excess;
         s.Shown = new Point(Rubbered(s.Excess.X, box.Width), Rubbered(s.Excess.Y, box.Height));
         s.Last = Now;
-        _stretches[i] = s;
-        (_stretchMotion ??= new Stretches(this)).Run();
+        stretches[i] = s;
+        (Gestures.Motion ??= new StretchMotion(this)).Run();
     }
 
     /// <summary>Let a stretched view spring back from where it shows, moving at <paramref name="velocity"/> px a second.</summary>
     void SpringStretch(int i, Point velocity)
     {
-        var s = _stretches[i];
+        var stretches = Gestures.Stretches;
+        var s = stretches[i];
         s.Springing = true;
         s.From = s.Shown;
         s.Velocity = velocity;
         s.Start = Now;
-        _stretches[i] = s;
-        (_stretchMotion ??= new Stretches(this)).Run();
+        stretches[i] = s;
+        (Gestures.Motion ??= new StretchMotion(this)).Run();
     }
 
     /// <summary>Springs stretched views back once nothing pulls them. Ticked by the animator at the start of each frame.</summary>
-    sealed class Stretches(SignalWindow window) : IAnimation
+    sealed class StretchMotion(SignalWindow window) : IAnimation
     {
         public int Slot { get; set; } = -1;
 
@@ -227,7 +245,7 @@ public sealed partial class SignalWindow
 
         public bool Tick(long now)
         {
-            var list = window._stretches;
+            var list = window.Gestures.Stretches;
             for (int i = list.Count - 1; i >= 0; i--)
             {
                 var s = list[i];
