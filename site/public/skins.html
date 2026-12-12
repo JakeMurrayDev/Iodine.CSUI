@@ -96,6 +96,7 @@
     <tr><td>Buttons and choices</td><td><code>Button</code> (default, cancel, destructive and borderless, at AppKit's mini, small, regular and large sizes), <code>Checkbox</code>, <code>RadioGroup</code>, <code>Switch</code></td></tr>
     <tr><td>Fields and values</td><td><code>TextField</code>, <code>TextArea</code>, <code>SearchField</code>, <code>NumberField</code>, <code>Slider</code>, <code>ProgressBar</code>, <code>Spinner</code></td></tr>
     <tr><td>Groups and lists</td><td><code>Segmented</code>, <code>TabView</code>, <code>Disclosure</code>, <code>List</code>, <code>Table</code></td></tr>
+    <tr><td>Menus and pickers</td><td><code>PopUpButton</code>, <code>PullDownButton</code>, <code>ContextMenu</code>, <code>ComboBox</code>; in a menu, <code>MenuItem</code>, <code>MenuCheckboxItem</code>, <code>MenuRadioItem</code>, <code>MenuSeparator</code>, <code>MenuSection</code> and <code>Submenu</code></td></tr>
     <tr><td>Popups</td><td><code>Tooltip</code>, <code>Popover</code>, <code>Alert</code></td></tr>
   </tbody>
 </table>
@@ -107,7 +108,8 @@
 <ul>
   <li><kbd>Space</kbd> presses the focused button and <kbd>Return</kbd> never does, so <kbd>Return</kbd> always reaches the default button, and <kbd>Escape</kbd> the cancel one.</li>
   <li>An alert's <kbd>Escape</kbd> is its cancel button; an alert without one stays open.</li>
-  <li>A list's selected rows are blue while the list has focus and grey once it hasn't, and its rows draw no focus ring.</li>
+  <li>A list's selected rows, every one of them, are in the accent colour while the list has focus in the active window, and grey otherwise; its rows draw no focus ring.</li>
+  <li>A pop-up button's menu opens over the button, the chosen item's title on the button's, with a check beside it. A press held and let go over an item chooses it in one gesture.</li>
   <li>The focus ring is AppKit's, 3 points against the control's edge. It comes from the theme (<code>FocusRingWidth</code> and <code>FocusRingOffset</code>), so every control, and every headless part you style yourself, draws it.</li>
 </ul>
 
@@ -122,6 +124,33 @@
     <span class="k">new</span> <span class="t">MacColumn</span>&lt;<span class="t">Song</span>&gt;(<span class="s">"Artist"</span>, s =&gt; <span class="f">Text</span>(s.<span class="m">Artist</span>), <span class="n">140</span>, SortId: <span class="s">"artist"</span>),
     <span class="k">new</span> <span class="t">MacColumn</span>&lt;<span class="t">Song</span>&gt;(<span class="s">"Time"</span>, s =&gt; <span class="f">Text</span>(s.<span class="m">Seconds</span>), <span class="n">60</span>),
 ], sort: sort, label: <span class="s">"Songs"</span>, onAction: <span class="t">Play</span>);</code></pre></div>
+
+<h2 id="menus-pop-up-buttons-and-combo-boxes">Menus, pop-up buttons and combo boxes<a class="anchor" href="#menus-pop-up-buttons-and-combo-boxes"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>A pop-up button chooses one item of a <a href="building-blocks.html#collections-and-selection">collection</a> into a selection, and is as wide as its widest item. A pull-down button and a context menu take a headless <a href="components.html">menu</a> and a function that builds its items, each of which the skin draws as AppKit does: the title at 30 points, a check mark or a submenu's chevron, and the shortcut in AppKit's glyphs, modifiers before a column for the key. A combo box is a text field bound to a signal with a list of suggestions under it; its value is whatever is typed.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">string</span>[] sizes = [<span class="s">"Small"</span>, <span class="s">"Medium"</span>, <span class="s">"Large"</span>];
+<span class="k">var</span> size = <span class="k">new</span> <span class="t">SelectionModel</span>&lt;<span class="k">string</span>&gt;();
+<span class="k">string</span>[] cities = [<span class="s">"Berlin"</span>, <span class="s">"Lisbon"</span>, <span class="s">"Osaka"</span>];
+<span class="k">string</span>[] edit = [<span class="s">"Cut"</span>, <span class="s">"Copy"</span>, <span class="s">"Bold"</span>, <span class="s">"Share"</span>];
+<span class="k">var</span> menu = <span class="k">new</span> <span class="t">Menu</span>&lt;<span class="k">string</span>&gt;(<span class="k">new</span> <span class="t">ListCollection</span>&lt;<span class="k">string</span>, <span class="k">string</span>&gt;(() =&gt; edit, e =&gt; e, e =&gt; e));
+<span class="k">var</span> sharing = <span class="k">new</span> <span class="t">ListCollection</span>&lt;<span class="k">string</span>, <span class="k">string</span>&gt;(() =&gt; [<span class="s">"Mail"</span>, <span class="s">"Messages"</span>], m =&gt; m, m =&gt; m);
+<span class="k">var</span> share = <span class="k">new</span> <span class="t">Menu</span>&lt;<span class="k">string</span>&gt;(sharing) { <span class="m">Parent</span> = menu };
+<span class="k">return</span> <span class="f">Div</span>().<span class="f">FlexRow</span>().<span class="f">Gap</span>(<span class="n">8</span>).<span class="f">Children</span>(
+    <span class="t">Mac</span>.<span class="f">PopUpButton</span>(<span class="k">new</span> <span class="t">ListCollection</span>&lt;<span class="k">string</span>, <span class="k">string</span>&gt;(() =&gt; sizes, t =&gt; t, t =&gt; t), size),
+    <span class="t">Mac</span>.<span class="f">PullDownButton</span>(<span class="s">"Edit"</span>, menu, () =&gt; [
+        <span class="t">Mac</span>.<span class="f">MenuItem</span>(menu, <span class="s">"Cut"</span>, <span class="s">"secondary-x"</span>),           <span class="c">// ⌘X on a Mac</span>
+        <span class="t">Mac</span>.<span class="f">MenuItem</span>(menu, <span class="s">"Copy"</span>, <span class="s">"secondary-c"</span>),
+        <span class="t">Mac</span>.<span class="f">MenuSeparator</span>(menu),
+        <span class="t">Mac</span>.<span class="f">MenuCheckboxItem</span>(menu, <span class="s">"Bold"</span>, bold, <span class="s">"secondary-b"</span>),
+        <span class="t">Mac</span>.<span class="f">Submenu</span>(menu, <span class="s">"Share"</span>, share, () =&gt; [
+            <span class="t">Mac</span>.<span class="f">MenuItem</span>(share, <span class="s">"Mail"</span>), <span class="t">Mac</span>.<span class="f">MenuItem</span>(share, <span class="s">"Messages"</span>)]),
+    ]),
+    <span class="t">Mac</span>.<span class="f">ComboBox</span>(<span class="k">new</span> <span class="t">ListCollection</span>&lt;<span class="k">string</span>, <span class="k">string</span>&gt;(() =&gt; cities, c =&gt; c, c =&gt; c), city, <span class="s">"City"</span>));</code></pre></div>
+
+<img src="assets/mac-menus.png" width="1600" height="563" alt="Two panels, light and dark: an Edit pull-down open under its button, with Cut, Copy and Paste and Match Style and their shortcuts, Bold checked, Italic, a Text Size section with Normal checked, Share highlighted in blue with its submenu of Mail, Messages and AirDrop open beside it, and a disabled Undo Typing; a Medium pop-up button and an empty Size combo box sit beside the Edit button.">
+
+<p>Menus are drawn flat, in the colours AppKit uses where it draws no glass, and the highlighted item is the accent colour with white text.</p>
 
 <h2 id="tooltips-popovers-and-alerts">Tooltips, popovers and alerts<a class="anchor" href="#tooltips-popovers-and-alerts"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
@@ -139,7 +168,13 @@
 
 <p>Sizes, radii, paddings and colours were measured from AppKit's own controls, drawn off screen at twice their size on macOS 27 and read pixel by pixel. A regular push button is 24 points high with corners of 6; a check box is 16 points; a switch is 54 by 24 with a 32 by 20 knob. Fills are black, or white in dark mode, at 10, 8, 5 and 3 per cent.</p>
 
-<p>The pop-up and pull-down buttons, menus, context menus and combo boxes are still to come, as are the accent colour chosen in System Settings, which the themes don't read yet: they use AppKit's blue.</p>
+<h2 id="the-accent">The accent<a class="anchor" href="#the-accent"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p><code>Mac.UseThemes()</code> follows the accent chosen in System Settings, which the framework reads from AppKit (<code>Platform.AccentColor</code>, and <code>Platform.AccentColorChanged</code> when it changes). AppKit doesn't derive a selected row, a focus ring or selected text from the accent by one rule, so each of its eight accents carries shades measured from AppKit in light and dark. On Windows and Linux there is no accent to read, and the themes keep AppKit's blue unless you pick one.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="t">Mac</span>.<span class="f">UseThemes</span>();                         <span class="c">// follows the accent chosen in System Settings</span>
+<span class="t">Mac</span>.<span class="f">UseThemes</span>(<span class="t">MacAccent</span>.<span class="m">Green</span>);          <span class="c">// or one of AppKit's eight, with its own shades</span>
+<span class="k">var</span> sidebar = <span class="f">ProvideTheme</span>(() =&gt; <span class="t">Mac</span>.<span class="f">ThemeFor</span>(<span class="t">MacAccent</span>.<span class="m">Graphite</span>, dark: <span class="k">true</span>), () =&gt; <span class="f">Div</span>());</code></pre></div>
     </article>
     <nav class="pager" aria-label="Previous and next page">
       <a class="prev" href="components.html" rel="prev"><span class="pager-label">Previous</span><span class="pager-title">Headless primitives</span></a>
@@ -156,8 +191,10 @@
       <li><a href="#controls">Controls</a></li>
       <li><a href="#as-appkit-behaves">As AppKit behaves</a></li>
       <li><a href="#lists-and-tables">Lists and tables</a></li>
+      <li><a href="#menus-pop-up-buttons-and-combo-boxes">Menus, pop-up buttons and combo boxes</a></li>
       <li><a href="#tooltips-popovers-and-alerts">Tooltips, popovers and alerts</a></li>
       <li><a href="#sizes-and-colours">Sizes and colours</a></li>
+      <li><a href="#the-accent">The accent</a></li>
       </ul>
     </nav>
   </aside>

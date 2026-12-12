@@ -45,6 +45,39 @@ static class Skins_
         #endregion
     }
 
+    static Node Menus(Signal<bool> bold, Signal<string> city)
+    {
+        #region mac-menus
+        string[] sizes = ["Small", "Medium", "Large"];
+        var size = new SelectionModel<string>();
+        string[] cities = ["Berlin", "Lisbon", "Osaka"];
+        string[] edit = ["Cut", "Copy", "Bold", "Share"];
+        var menu = new Menu<string>(new ListCollection<string, string>(() => edit, e => e, e => e));
+        var sharing = new ListCollection<string, string>(() => ["Mail", "Messages"], m => m, m => m);
+        var share = new Menu<string>(sharing) { Parent = menu };
+        return Div().FlexRow().Gap(8).Children(
+            Mac.PopUpButton(new ListCollection<string, string>(() => sizes, t => t, t => t), size),
+            Mac.PullDownButton("Edit", menu, () => [
+                Mac.MenuItem(menu, "Cut", "secondary-x"),           // ⌘X on a Mac
+                Mac.MenuItem(menu, "Copy", "secondary-c"),
+                Mac.MenuSeparator(menu),
+                Mac.MenuCheckboxItem(menu, "Bold", bold, "secondary-b"),
+                Mac.Submenu(menu, "Share", share, () => [
+                    Mac.MenuItem(share, "Mail"), Mac.MenuItem(share, "Messages")]),
+            ]),
+            Mac.ComboBox(new ListCollection<string, string>(() => cities, c => c, c => c), city, "City"));
+        #endregion
+    }
+
+    static void Accent()
+    {
+        #region mac-accent
+        Mac.UseThemes();                         // follows the accent chosen in System Settings
+        Mac.UseThemes(MacAccent.Green);          // or one of AppKit's eight, with its own shades
+        var sidebar = ProvideTheme(() => Mac.ThemeFor(MacAccent.Graphite, dark: true), () => Div());
+        #endregion
+    }
+
     static Node Popups(Signal<bool> replacing)
     {
         #region mac-popups
