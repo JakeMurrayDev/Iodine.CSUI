@@ -319,7 +319,7 @@ public static unsafe class Platform
         Find(e->window.windowID)?.Handle(e);
     }
 
-    static PlatformWindow? Find(SDL_WindowID id)
+    internal static PlatformWindow? Find(SDL_WindowID id)
     {
         foreach (var w in s_windows)
         {
@@ -411,7 +411,7 @@ public static unsafe class Platform
 /// an assistive technology connects.
 /// </para>
 /// </remarks>
-public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost, IDisposable
+public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWindowHost, IDisposable
 {
     /// <summary>Logical px one wheel notch (or ten trackpad points) scrolls.</summary>
     const float WheelStep = 20;
@@ -615,20 +615,60 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
     /// The caller isn't the platform's thread, or on macOS isn't the main thread, or SDL or WebGPU couldn't make the window.
     /// </exception>
     public PlatformWindow(string title, int width, int height, TextSystem text, GpuContext? gpu = null)
+        : this(new WindowOptions { Title = title, Size = new Size(width, height) }, text, gpu)
     {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="PlatformWindow"/> class.</summary>
+    /// <remarks>
+    /// The window opens as the options say, on the platform's thread: the first window's, which on macOS must be the main thread. Text
+    /// input stays off until <see cref="StartTextInput(Bounds, float)"/>.
+    /// </remarks>
+    /// <param name="options">The window's title, size and place, the limits on its size, and how it looks.</param>
+    /// <param name="text">The text system that shapes and rasterizes the window's text.</param>
+    /// <param name="gpu">The GPU to present with, or <see langword="null"/> for the first window's.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The caller isn't the platform's thread, or on macOS isn't the main thread, or SDL or WebGPU couldn't make the window.
+    /// </exception>
+    public PlatformWindow(WindowOptions options, TextSystem text, GpuContext? gpu = null)
+    {
+        ArgumentNullException.ThrowIfNull(options);
         Platform.Start();
         Text = text;
-        _title = title;
-        var flags = SDL_WindowFlags.SDL_WINDOW_RESIZABLE | SDL_WindowFlags.SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WindowFlags.SDL_WINDOW_HIDDEN;
+        _title = options.Title;
+        _titleBar = options.TitleBar;
+        _background = options.Background;
+        var flags = SDL_WindowFlags.SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WindowFlags.SDL_WINDOW_HIDDEN;
+        if (options.Resizable)
+        {
+            flags |= SDL_WindowFlags.SDL_WINDOW_RESIZABLE;
+        }
+
+        if (options.AlwaysOnTop)
+        {
+            flags |= SDL_WindowFlags.SDL_WINDOW_ALWAYS_ON_TOP;
+        }
+
+        if (options.TitleBar == TitleBarStyle.None || (options.TitleBar == TitleBarStyle.Hidden && !OperatingSystem.IsMacOS()))
+        {
+            flags |= SDL_WindowFlags.SDL_WINDOW_BORDERLESS;
+        }
+
+        if (options.Background != WindowBackground.Opaque)
+        {
+            flags |= SDL_WindowFlags.SDL_WINDOW_TRANSPARENT;
+        }
+
         if (OperatingSystem.IsMacOS())
         {
             flags |= SDL_WindowFlags.SDL_WINDOW_METAL;
         }
 
-        var utf8 = Platform.RentUtf8(title);
+        var utf8 = Platform.RentUtf8(options.Title);
         fixed (byte* t = utf8)
         {
-            _window = SDL_CreateWindow(t, width, height, flags);
+            _window = SDL_CreateWindow(t, Math.Max(1, (int)MathF.Round(options.Size.Width)), Math.Max(1, (int)MathF.Round(options.Size.Height)), flags);
         }
 
         Platform.ReturnUtf8(utf8);
@@ -638,6 +678,10 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
         }
 
         Id = SDL_GetWindowID(_window);
+        var props = SDL_GetWindowProperties(_window);
+        _nsWindow = Pointer(props, SDL_PROP_WINDOW_COCOA_WINDOW_POINTER);
+        _hwnd = Pointer(props, SDL_PROP_WINDOW_WIN32_HWND_POINTER);
+        Place(options);
 
         Gpu = gpu ?? Platform.SharedGpu ?? new GpuContext();
         _surface = CreateSurface();
@@ -652,19 +696,24 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
         }
 
         _renderer = new SceneRenderer(Gpu, _format, Text);
-        SyncSize(notify: false);
+        if (_background != WindowBackground.Opaque)
+        {
+            _alpha = TransparentAlpha();
+            _renderer.ClearColor = Rgba.Transparent;
+            AddMaterial();
+        }
 
+        SyncSize(notify: false);
         SDL_StartTextInput(_window);
         _textInput = true;
         try
         {
-            var props = SDL_GetWindowProperties(_window);
-            _nsWindow = Pointer(props, SDL_PROP_WINDOW_COCOA_WINDOW_POINTER);
-            _hwnd = Pointer(props, SDL_PROP_WINDOW_WIN32_HWND_POINTER);
             Accessibility = WindowAccessibility.TryCreate(_nsWindow, _hwnd, () => _title, () => _scale);
         }
         catch (Exception e) { Console.Error.WriteLine("No accessibility adapter: " + e.Message); }
         SDL_ShowWindow(_window);
+        State = options.State;
+        RememberPlacement();
         UpdateAccessBounds();
         Platform.Add(this);
     }
@@ -795,7 +844,7 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
             Width = (uint)_pixelWidth,
             Height = (uint)_pixelHeight,
             PresentMode = PresentMode.Fifo,
-            AlphaMode = CompositeAlphaMode.Auto,
+            AlphaMode = _alpha,
         };
         Gpu.Api.SurfaceConfigure(_surface, &cfg);
         _configuredWidth = _pixelWidth;
@@ -916,6 +965,7 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
             case SDL_EventType.SDL_EVENT_WINDOW_DISPLAY_CHANGED:
                 SyncSize(notify: true);
                 UpdateAccessBounds();
+                RememberPlacement();
                 break;
             case SDL_EventType.SDL_EVENT_WINDOW_MOUSE_LEAVE:
                 Raise(new PointerLeaveEvent());
@@ -930,16 +980,35 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
                 break;
             case SDL_EventType.SDL_EVENT_WINDOW_MOVED:
                 UpdateAccessBounds();
+                RememberPlacement();
+                Moved?.Invoke();
                 break;
             case SDL_EventType.SDL_EVENT_WINDOW_MINIMIZED:
+                _visible = false;
+                StateChanged?.Invoke();
+                break;
             case SDL_EventType.SDL_EVENT_WINDOW_HIDDEN:
             case SDL_EventType.SDL_EVENT_WINDOW_OCCLUDED:
                 _visible = false;
                 break;
             case SDL_EventType.SDL_EVENT_WINDOW_RESTORED:
+            case SDL_EventType.SDL_EVENT_WINDOW_MAXIMIZED:
+                _visible = (SDL_GetWindowFlags(_window) & (SDL_WindowFlags.SDL_WINDOW_MINIMIZED | SDL_WindowFlags.SDL_WINDOW_HIDDEN)) == 0;
+                StateChanged?.Invoke();
+                break;
+            case SDL_EventType.SDL_EVENT_WINDOW_ENTER_FULLSCREEN:
+                StateChanged?.Invoke();
+                break;
+            case SDL_EventType.SDL_EVENT_WINDOW_LEAVE_FULLSCREEN:
+                if (OperatingSystem.IsMacOS() && _titleBar == TitleBarStyle.Hidden && _nsWindow != 0 && !MacWindow.HasFullSizeContent(_nsWindow))
+                {
+                    MacWindow.HideTitleBar(_nsWindow, null);
+                }
+
+                StateChanged?.Invoke();
+                break;
             case SDL_EventType.SDL_EVENT_WINDOW_SHOWN:
             case SDL_EventType.SDL_EVENT_WINDOW_EXPOSED:
-            case SDL_EventType.SDL_EVENT_WINDOW_MAXIMIZED:
                 _visible = (SDL_GetWindowFlags(_window) & (SDL_WindowFlags.SDL_WINDOW_MINIMIZED | SDL_WindowFlags.SDL_WINDOW_HIDDEN)) == 0;
                 break;
             case SDL_EventType.SDL_EVENT_WINDOW_CLOSE_REQUESTED:

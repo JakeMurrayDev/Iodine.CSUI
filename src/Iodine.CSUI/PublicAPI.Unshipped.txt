@@ -614,6 +614,7 @@ Iodine.CSUI.Node.StyleRef.get -> Iodine.CSUI.Style
 Iodine.CSUI.Node.TabStop(bool stop = true) -> Iodine.CSUI.Node
 Iodine.CSUI.Node.Text.get -> string!
 Iodine.CSUI.Node.Text.set -> void
+Iodine.CSUI.Node.WindowDrag(bool on = true) -> Iodine.CSUI.Node
 Iodine.CSUI.Node.WindowPosition.get -> Iodine.CSUI.Point
 Iodine.CSUI.NodeDrawing
 Iodine.CSUI.NodeExtensions
@@ -1122,6 +1123,7 @@ Iodine.CSUI.SignalWindow.MenuBar.set -> void
 Iodine.CSUI.SignalWindow.OpenDevTools() -> Iodine.CSUI.DevTools!
 Iodine.CSUI.SignalWindow.OpenDevTools(Iodine.CSUI.IRenderHost! host) -> Iodine.CSUI.DevTools!
 Iodine.CSUI.SignalWindow.PendingKeystrokes.get -> System.Collections.Generic.IReadOnlyList<Iodine.CSUI.Keystroke>!
+Iodine.CSUI.SignalWindow.RegionAt(Iodine.CSUI.Point point) -> Iodine.CSUI.WindowRegion
 Iodine.CSUI.SignalWindow.Root.get -> Iodine.CSUI.Node
 Iodine.CSUI.SignalWindow.Scene.get -> Iodine.CSUI.Scene!
 Iodine.CSUI.SignalWindow.ScrollbarColor.get -> Iodine.CSUI.Rgba

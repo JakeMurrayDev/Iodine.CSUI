@@ -314,6 +314,30 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     }
 
     /// <summary>
+    /// Makes the node a place that moves its window when dragged, as a title bar does: a press on it, or on what it holds
+    /// that takes no press of its own, drags the window through the OS, and a double click there does what one on the
+    /// platform's title bars does (on macOS by the choice in System Settings, on Windows maximize or restore).
+    /// </summary>
+    /// <param name="on"><see langword="true"/> to drag the window from the node; <see langword="false"/> to stop.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// A press that drags the window never reaches the window's content. A button, a field or anything else that takes
+    /// presses inside the node keeps its own, and so does an overlay drawn over it. It works in a window on screen; a
+    /// host that can't move its window ignores it. A custom title bar, in a window opened with
+    /// <see cref="TitleBarStyle.Hidden"/> or <see cref="TitleBarStyle.None"/>, is made this way.
+    /// </remarks>
+    public Node WindowDrag(bool on = true)
+    {
+        if (on || (Store.Ui[Store.Check(this)].Flags & UiFlags.Input) != 0)
+        {
+            Store.InputRef(this).WindowDrag = on;
+            Store.HasWindowDrag |= on;
+        }
+
+        return this;
+    }
+
+    /// <summary>
     /// Makes the node the default button of the dialog or window around it: Enter presses it when nothing that has focus
     /// takes Enter, as when focus is in a text field.
     /// </summary>
@@ -623,6 +647,7 @@ internal struct InputHandlers
     public Action<bool>? Focus;
     public Action<MouseMoveEvent>? MouseMove;
     public bool PressOnKeyDown;
+    public bool WindowDrag;
     public DialogButtonRole DialogRole;
     public char AccessKey;
 }

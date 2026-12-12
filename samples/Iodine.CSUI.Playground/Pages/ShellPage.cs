@@ -33,7 +33,7 @@ static class ShellPage
     public static Node Build(PlaygroundApp app) => Kit.Page("Native shell",
         "What the app does with the OS around its window: the menu bar, the OS's own file dialogs, notifications and " +
         "a tray icon. These go through the platform's own controls, so they look and behave as its other apps' do.",
-        Menus(app), Dialogs_(app), Notify(), TrayIcon(app),
+        Menus(app), Windows(app), Dialogs_(app), Notify(), TrayIcon(app),
         Kit.Section("Drags between apps",
             "The Services page's board takes text and files dragged in from other apps, and its cards drag out of the " +
             "window as text. Try it with TextEdit or Finder.",
@@ -71,6 +71,97 @@ static class ShellPage
                         Kit.Stat("word wrap", t => t.Append(wrap.Value ? "on" : "off")),
                         Kit.Stat("zoom", t => t.Append($"{zoom.Value}%")))),
                 Kit.Column(Kit.Switch("Show the Playground menu", shown))));
+    }
+
+    static Node Windows(PlaygroundApp app)
+    {
+        var platform = app.Platform;
+        if (platform == null)
+        {
+            return Kit.Section("Windows", "Window options need a window on screen; this one is drawn off screen.");
+        }
+
+        var placement = Signal(platform.Placement);
+        var onTop = Signal(platform.AlwaysOnTop);
+        void Update() => placement.Value = platform.Placement;
+        platform.Moved += Update;
+        platform.Resized += Update;
+        platform.StateChanged += Update;
+        OnCleanup(() =>
+        {
+            platform.Moved -= Update;
+            platform.Resized -= Update;
+            platform.StateChanged -= Update;
+        });
+        Effect(() => platform.AlwaysOnTop = onTop.Value);
+
+        return Kit.Section("Windows",
+            "A window opens at a size and place, within limits, with the OS's title bar, one the content runs under, or " +
+            "none, and opaque, transparent or over the OS's material. Each window below draws its own title bar: drag it " +
+            "to move the window, and double-click it to do what the OS's title bars do. Esc or Close closes it.",
+            Kit.Split(
+                Kit.Column(
+                    Kit.Stat("this window, as it would be saved and opened again", t =>
+                    {
+                        var p = placement.Value;
+                        t.Append($"{p.Size.Width:0}×{p.Size.Height:0} at {p.Position.X:0}, {p.Position.Y:0}, {p.State}");
+                    }),
+                    Kit.Row(
+                        Kit.Button("Minimize", () => platform.State = WindowState.Minimized),
+                        Kit.Button("Maximize or restore", () =>
+                            platform.State = platform.State == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized))),
+                Kit.Column(
+                    Kit.Switch("Keep this window on top", onTop),
+                    Kit.Row(
+                        Kit.Button("Hidden title bar", () => OpenSample(platform, "Hidden title bar", new WindowOptions
+                        {
+                            Size = new Size(520, 320), MinimumSize = new Size(360, 220), TitleBar = TitleBarStyle.Hidden,
+                        }, "The content runs under the title bar. On macOS the window's buttons stay, and the bar leaves room for them.")),
+                        Kit.Button("No title bar", () => OpenSample(platform, "No title bar", new WindowOptions
+                        {
+                            Size = new Size(460, 280), TitleBar = TitleBarStyle.None,
+                        }, "No frame at all, as a palette or a splash screen has. It still resizes from its edges.")),
+                        Kit.Button("Transparent", () => OpenSample(platform, "Transparent", new WindowOptions
+                        {
+                            Size = new Size(460, 280), TitleBar = TitleBarStyle.None, Background = WindowBackground.Transparent,
+                        }, "What is behind the window shows where it draws nothing: here, round its corners and through its translucent fill.")),
+                        Kit.Button("Material", () => OpenSample(platform, "Material", new WindowOptions
+                        {
+                            Size = new Size(520, 320), TitleBar = TitleBarStyle.Hidden, Background = WindowBackground.Material,
+                        }, "The OS's window material blurs what is behind the window, under a translucent fill."))))));
+    }
+
+    /// <summary>Opens a window of its own on the playground's thread, closed by its Close button, Esc, or the OS.</summary>
+    static void OpenSample(PlatformWindow owner, string title, WindowOptions options, string note)
+    {
+        var window = new PlatformWindow(options with { Title = title }, owner.Text, owner.Gpu);
+        var page = SignalWindow.Mount(window, () => Sample(window, title, note));
+        window.Input += e =>
+        {
+            if (!page.Dispatch(e) && e is KeyDownEvent { Key: Key.Escape })
+            {
+                window.Close();
+            }
+        };
+        window.Frame += () => page.Draw();
+        window.Closed += page.Dispose;
+        owner.Closed += window.Close;
+    }
+
+    static Node Sample(PlatformWindow window, string title, string note)
+    {
+        bool clear = window.Background != WindowBackground.Opaque, frameless = window.TitleBar == TitleBarStyle.None;
+        float inset = window.WindowControls is { } c ? c.Origin.X + c.Size.Width + 16 : 16;
+        return Div().SizeFull().FlexCol().Rounded(frameless ? 12 : 0).OverflowHidden()
+            .Bg(t => clear ? t.Background.WithAlpha(frameless ? 0.72f : 0.45f) : t.Background)
+            .Children(
+                Div().H(40).FlexRow().ItemsCenter().Pl(inset).Pr(8).Gap(8).WindowDrag()
+                    .Bg(t => clear ? Rgba.Transparent : t.Surface).BorderB(1).BorderColor(t => t.Border)
+                    .Children(Text(title).SemiBold().Flex1(), Kit.Button("Close", window.Close)),
+                Div().Flex1().P(20).FlexCol().Gap(10).Children(
+                    Text(note),
+                    Text("Drag the bar above to move the window, double-click it as you would a title bar, and press Esc to close it.")
+                        .TextSm().TextColor(static t => t.TextMuted)));
     }
 
     static Node Dialogs_(PlaygroundApp app)

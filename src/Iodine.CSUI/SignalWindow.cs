@@ -61,6 +61,7 @@ public sealed partial class SignalWindow : IDisposable
     int _stamp;
     bool _repaint = true;
     bool _disposed;
+    bool _answersHitTest;
     readonly List<(int Id, int Gen)> _path = new();
     readonly List<(int Id, int Gen)> _downPath = new();
     int _downClicks;
@@ -308,6 +309,12 @@ public sealed partial class SignalWindow : IDisposable
     /// <remarks>A screen reader, if one is reading the window, hears of what changed.</remarks>
     public bool Draw()
     {
+        if (_store.HasWindowDrag && !_answersHitTest && _windowHost != null)
+        {
+            _answersHitTest = true;
+            _windowHost.SetHitTest(RegionAt);
+        }
+
         bool drew = DrawFrame();
         if (drew)
         {
@@ -1340,6 +1347,35 @@ public sealed partial class SignalWindow : IDisposable
     /// can free nodes further along the path.
     /// </summary>
     void HitTest(Point p, List<(int Id, int Gen)> path) => HitTest(p, path, _lastScale);
+
+    /// <summary>Gets what a press at a point does: drag the window, where the topmost node there was made with <see cref="Node.WindowDrag(bool)"/>, or go to the content.</summary>
+    /// <param name="point">The point, in logical pixels from the window's top-left corner.</param>
+    /// <returns><see cref="WindowRegion.Drag"/> if a press there drags the window; otherwise, <see cref="WindowRegion.Client"/>.</returns>
+    /// <remarks>
+    /// It reads what the last frame drew, as the pointer does: the topmost node the frame left a hitbox for decides, so a
+    /// button inside a title bar, or an overlay over it, keeps its presses. The window answers its host's hit test with
+    /// it once a node drags the window.
+    /// </remarks>
+    public WindowRegion RegionAt(Point point)
+    {
+        if (!_store.HasWindowDrag || _disposed)
+        {
+            return WindowRegion.Client;
+        }
+
+        var hits = _hits;
+        for (int i = _hitCount - 1; i >= 0; i--)
+        {
+            if (Hit(hits[i], point, _lastScale))
+            {
+                int id = hits[i].Id;
+                return _store.Tree.IsLive(id, hits[i].Gen) && _store.IsWindowDrag(id) && !_store.IsDisabled(id)
+                    ? WindowRegion.Drag : WindowRegion.Client;
+            }
+        }
+
+        return WindowRegion.Client;
+    }
 
     Node At(List<(int Id, int Gen)> list, int i) { var (id, gen) = list[i]; return new Node(_store, id, gen); }
 
@@ -2597,6 +2633,11 @@ public sealed partial class SignalWindow : IDisposable
         }
 
         _disposed = true;
+        if (_answersHitTest)
+        {
+            _windowHost?.SetHitTest(null);
+        }
+
         if (_menuBar != null)
         {
             NativeMenus.Closed(this);

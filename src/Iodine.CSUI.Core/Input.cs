@@ -973,6 +973,27 @@ public interface IWindowHost
     /// <param name="data">What the drag carries to the app it is dropped on.</param>
     /// <returns><see langword="true"/> if the OS took the drag; <see langword="false"/> if it didn't, and the drag stays in the app.</returns>
     bool StartSystemDrag(DragData data) => false;
+
+    /// <summary>
+    /// Sets what the window asks about a point the pointer presses or moves over in the window: whether a press there
+    /// drags the window, as on a title bar, or goes to the content.
+    /// </summary>
+    /// <remarks>
+    /// The OS asks, through the host, before the press reaches the content: a press on a region that drags moves the
+    /// window and never reaches it. A host that can't move its window keeps the default, which does nothing.
+    /// </remarks>
+    /// <param name="test">What to ask, or <see langword="null"/> to stop asking, every press going to the content.</param>
+    void SetHitTest(Func<Point, WindowRegion>? test) { }
+}
+
+/// <summary>Specifies what a press at a point of a window does.</summary>
+public enum WindowRegion : byte
+{
+    /// <summary>Specifies a press that goes to the window's content.</summary>
+    Client,
+
+    /// <summary>Specifies a press that drags the window, as a title bar does, and a double click that zooms or minimizes it as the platform's title bars do.</summary>
+    Drag,
 }
 
 /// <summary>Defines the system clipboard, as text.</summary>

@@ -1074,6 +1074,25 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
 
     static readonly (int, int, int, int) Clear = (0x16, 0x18, 0x1D, 255);
 
+    [Fact]
+    public void A_window_closed_before_it_drew_leaves_the_next_one_drawing()
+    {
+        if (gpu.Gpu == null)
+        {
+            throw Xunit.Sdk.SkipException.ForSkip($"No GPU adapter: {gpu.Error}");
+        }
+
+        Run(_ =>
+        {
+            var text = TextSystem.CreateDefault();
+            new HeadlessHost(gpu.Gpu, text, new Size(20, 20), 1f).Dispose();
+            using var host = new HeadlessHost(gpu.Gpu, text, new Size(20, 20), 1f);
+            using var w = SignalWindow.Mount(host, () => Div().SizeFull().Bg(Rgba.Hex(0xFF0000)));
+            w.Draw();
+            Near(new Frame(host.ReadPixels(), 20)[10, 10], (255, 0, 0, 255));
+        });
+    }
+
     Frame Render(Func<Node> app, int width = 200, int height = 200)
     {
         if (gpu.Gpu == null)

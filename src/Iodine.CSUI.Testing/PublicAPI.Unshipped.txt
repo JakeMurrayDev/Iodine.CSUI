@@ -11,11 +11,13 @@ Iodine.CSUI.Testing.TestHost.ClipboardText.get -> string?
 Iodine.CSUI.Testing.TestHost.ClipboardText.set -> void
 Iodine.CSUI.Testing.TestHost.Cursor.get -> Iodine.CSUI.CursorStyle
 Iodine.CSUI.Testing.TestHost.FramesRequested.get -> int
+Iodine.CSUI.Testing.TestHost.HitTest.get -> System.Func<Iodine.CSUI.Point, Iodine.CSUI.WindowRegion>?
 Iodine.CSUI.Testing.TestHost.LogicalSize.get -> Iodine.CSUI.Size
 Iodine.CSUI.Testing.TestHost.Present(Iodine.CSUI.Scene! scene) -> Iodine.CSUI.Rendering.GpuFrameStats
 Iodine.CSUI.Testing.TestHost.RequestFrame() -> void
 Iodine.CSUI.Testing.TestHost.ScaleFactor.get -> float
 Iodine.CSUI.Testing.TestHost.SetCursor(Iodine.CSUI.CursorStyle cursor) -> void
+Iodine.CSUI.Testing.TestHost.SetHitTest(System.Func<Iodine.CSUI.Point, Iodine.CSUI.WindowRegion>? test) -> void
 Iodine.CSUI.Testing.TestHost.StartTextInput(Iodine.CSUI.Bounds area, float cursor = 0) -> void
 Iodine.CSUI.Testing.TestHost.StopTextInput() -> void
 Iodine.CSUI.Testing.TestHost.TestHost(Iodine.CSUI.TextSystem! text, Iodine.CSUI.Size size, float scale) -> void

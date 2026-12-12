@@ -429,6 +429,7 @@ Iodine.CSUI.IStyled.StyleRef.get -> Iodine.CSUI.Style
 Iodine.CSUI.IWindowHost
 Iodine.CSUI.IWindowHost.RequestFrame() -> void
 Iodine.CSUI.IWindowHost.SetCursor(Iodine.CSUI.CursorStyle cursor) -> void
+Iodine.CSUI.IWindowHost.SetHitTest(System.Func<Iodine.CSUI.Point, Iodine.CSUI.WindowRegion>? test) -> void
 Iodine.CSUI.IWindowHost.StartSystemDrag(Iodine.CSUI.DragData! data) -> bool
 Iodine.CSUI.IWindowHost.StartTextInput(Iodine.CSUI.Bounds area, float cursor = 0) -> void
 Iodine.CSUI.IWindowHost.StartTextInput(Iodine.CSUI.Bounds area, float cursor, Iodine.CSUI.TextInputKind kind) -> void
@@ -957,6 +958,10 @@ Iodine.CSUI.PlatformKind.MacOS = 0 -> Iodine.CSUI.PlatformKind
 Iodine.CSUI.PlatformKind.Windows = 1 -> Iodine.CSUI.PlatformKind
 Iodine.CSUI.PlatformWindow
 Iodine.CSUI.PlatformWindow.AccessibilityActive.get -> bool
+Iodine.CSUI.PlatformWindow.AlwaysOnTop.get -> bool
+Iodine.CSUI.PlatformWindow.AlwaysOnTop.set -> void
+Iodine.CSUI.PlatformWindow.Background.get -> Iodine.CSUI.WindowBackground
+Iodine.CSUI.PlatformWindow.Center() -> void
 Iodine.CSUI.PlatformWindow.Close() -> void
 Iodine.CSUI.PlatformWindow.CloseRequested -> System.Action?
 Iodine.CSUI.PlatformWindow.Closed -> System.Action?
@@ -968,28 +973,47 @@ Iodine.CSUI.PlatformWindow.Gpu.get -> Iodine.CSUI.Rendering.GpuContext!
 Iodine.CSUI.PlatformWindow.Input -> System.Action<Iodine.CSUI.InputEvent>?
 Iodine.CSUI.PlatformWindow.IsTextInputActive.get -> bool
 Iodine.CSUI.PlatformWindow.LogicalSize.get -> Iodine.CSUI.Size
+Iodine.CSUI.PlatformWindow.MaximumSize.get -> Iodine.CSUI.Size?
+Iodine.CSUI.PlatformWindow.MaximumSize.set -> void
 Iodine.CSUI.PlatformWindow.Minimize() -> void
+Iodine.CSUI.PlatformWindow.MinimumSize.get -> Iodine.CSUI.Size?
+Iodine.CSUI.PlatformWindow.MinimumSize.set -> void
+Iodine.CSUI.PlatformWindow.Moved -> System.Action?
 Iodine.CSUI.PlatformWindow.NativeAccessibilityEditField(bool multiline, string? value, int start = 0, int length = 0) -> bool
 Iodine.CSUI.PlatformWindow.NativeAccessibilityFieldText(bool multiline = false) -> string?
 Iodine.CSUI.PlatformWindow.NativeAccessibilityPress(string! name) -> bool
 Iodine.CSUI.PlatformWindow.NativeAccessibilityTree(int maxElements = 200) -> string?
+Iodine.CSUI.PlatformWindow.Placement.get -> Iodine.CSUI.WindowPlacement
+Iodine.CSUI.PlatformWindow.PlatformWindow(Iodine.CSUI.WindowOptions! options, Iodine.CSUI.TextSystem! text, Iodine.CSUI.Rendering.GpuContext? gpu = null) -> void
 Iodine.CSUI.PlatformWindow.PlatformWindow(string! title, int width, int height, Iodine.CSUI.TextSystem! text, Iodine.CSUI.Rendering.GpuContext? gpu = null) -> void
+Iodine.CSUI.PlatformWindow.Position.get -> Iodine.CSUI.Point
+Iodine.CSUI.PlatformWindow.Position.set -> void
 Iodine.CSUI.PlatformWindow.Present(Iodine.CSUI.Scene! scene) -> Iodine.CSUI.Rendering.GpuFrameStats
 Iodine.CSUI.PlatformWindow.RequestFrame() -> void
+Iodine.CSUI.PlatformWindow.Resizable.get -> bool
+Iodine.CSUI.PlatformWindow.Resizable.set -> void
 Iodine.CSUI.PlatformWindow.Resized -> System.Action?
 Iodine.CSUI.PlatformWindow.Run() -> void
 Iodine.CSUI.PlatformWindow.ScaleFactor.get -> float
 Iodine.CSUI.PlatformWindow.SetCursor(Iodine.CSUI.CursorStyle cursor) -> void
+Iodine.CSUI.PlatformWindow.SetHitTest(System.Func<Iodine.CSUI.Point, Iodine.CSUI.WindowRegion>? test) -> void
 Iodine.CSUI.PlatformWindow.SetText(string! text) -> void
+Iodine.CSUI.PlatformWindow.Size.get -> Iodine.CSUI.Size
+Iodine.CSUI.PlatformWindow.Size.set -> void
 Iodine.CSUI.PlatformWindow.StartSystemDrag(Iodine.CSUI.DragData! data) -> bool
 Iodine.CSUI.PlatformWindow.StartTextInput(Iodine.CSUI.Bounds area, float cursor = 0) -> void
 Iodine.CSUI.PlatformWindow.StartTextInput(Iodine.CSUI.Bounds area, float cursor, Iodine.CSUI.TextInputKind kind) -> void
+Iodine.CSUI.PlatformWindow.State.get -> Iodine.CSUI.WindowState
+Iodine.CSUI.PlatformWindow.State.set -> void
+Iodine.CSUI.PlatformWindow.StateChanged -> System.Action?
 Iodine.CSUI.PlatformWindow.StopTextInput() -> void
 Iodine.CSUI.PlatformWindow.Text.get -> Iodine.CSUI.TextSystem!
 Iodine.CSUI.PlatformWindow.Title.get -> string!
 Iodine.CSUI.PlatformWindow.Title.set -> void
+Iodine.CSUI.PlatformWindow.TitleBar.get -> Iodine.CSUI.TitleBarStyle
 Iodine.CSUI.PlatformWindow.ToggleFullScreen() -> void
 Iodine.CSUI.PlatformWindow.ToggleMaximized() -> void
+Iodine.CSUI.PlatformWindow.WindowControls.get -> Iodine.CSUI.Bounds?
 Iodine.CSUI.Png
 Iodine.CSUI.Point
 Iodine.CSUI.Point.Deconstruct(out float X, out float Y) -> void
@@ -1488,6 +1512,10 @@ Iodine.CSUI.TimerHandle.Cancel() -> void
 Iodine.CSUI.TimerHandle.Equals(Iodine.CSUI.TimerHandle other) -> bool
 Iodine.CSUI.TimerHandle.IsActive.get -> bool
 Iodine.CSUI.TimerHandle.TimerHandle() -> void
+Iodine.CSUI.TitleBarStyle
+Iodine.CSUI.TitleBarStyle.Hidden = 1 -> Iodine.CSUI.TitleBarStyle
+Iodine.CSUI.TitleBarStyle.None = 2 -> Iodine.CSUI.TitleBarStyle
+Iodine.CSUI.TitleBarStyle.Standard = 0 -> Iodine.CSUI.TitleBarStyle
 Iodine.CSUI.TrackSizing
 Iodine.CSUI.TrackSizing.Auto = 0 -> Iodine.CSUI.TrackSizing
 Iodine.CSUI.TrackSizing.Fr = 3 -> Iodine.CSUI.TrackSizing
@@ -1591,6 +1619,10 @@ Iodine.CSUI.VectorPath.Equals(Iodine.CSUI.VectorPath? other) -> bool
 Iodine.CSUI.VectorPath.GeometryBounds() -> Iodine.CSUI.Bounds
 Iodine.CSUI.VectorPath.IsEmpty.get -> bool
 Iodine.CSUI.VectorPath.Transformed(in System.Numerics.Matrix3x2 m) -> Iodine.CSUI.VectorPath!
+Iodine.CSUI.WindowBackground
+Iodine.CSUI.WindowBackground.Material = 2 -> Iodine.CSUI.WindowBackground
+Iodine.CSUI.WindowBackground.Opaque = 0 -> Iodine.CSUI.WindowBackground
+Iodine.CSUI.WindowBackground.Transparent = 1 -> Iodine.CSUI.WindowBackground
 Iodine.CSUI.WindowFocusEvent
 Iodine.CSUI.WindowFocusEvent.Deconstruct(out bool Focused) -> void
 Iodine.CSUI.WindowFocusEvent.Equals(Iodine.CSUI.WindowFocusEvent other) -> bool
@@ -1598,6 +1630,50 @@ Iodine.CSUI.WindowFocusEvent.Focused.get -> bool
 Iodine.CSUI.WindowFocusEvent.Focused.init -> void
 Iodine.CSUI.WindowFocusEvent.WindowFocusEvent() -> void
 Iodine.CSUI.WindowFocusEvent.WindowFocusEvent(bool Focused) -> void
+Iodine.CSUI.WindowOptions
+Iodine.CSUI.WindowOptions.<Clone>$() -> Iodine.CSUI.WindowOptions!
+Iodine.CSUI.WindowOptions.AlwaysOnTop.get -> bool
+Iodine.CSUI.WindowOptions.AlwaysOnTop.init -> void
+Iodine.CSUI.WindowOptions.At(Iodine.CSUI.WindowPlacement placement) -> Iodine.CSUI.WindowOptions!
+Iodine.CSUI.WindowOptions.Background.get -> Iodine.CSUI.WindowBackground
+Iodine.CSUI.WindowOptions.Background.init -> void
+Iodine.CSUI.WindowOptions.Equals(Iodine.CSUI.WindowOptions? other) -> bool
+Iodine.CSUI.WindowOptions.MaximumSize.get -> Iodine.CSUI.Size?
+Iodine.CSUI.WindowOptions.MaximumSize.init -> void
+Iodine.CSUI.WindowOptions.MinimumSize.get -> Iodine.CSUI.Size?
+Iodine.CSUI.WindowOptions.MinimumSize.init -> void
+Iodine.CSUI.WindowOptions.Position.get -> Iodine.CSUI.Point?
+Iodine.CSUI.WindowOptions.Position.init -> void
+Iodine.CSUI.WindowOptions.Resizable.get -> bool
+Iodine.CSUI.WindowOptions.Resizable.init -> void
+Iodine.CSUI.WindowOptions.Size.get -> Iodine.CSUI.Size
+Iodine.CSUI.WindowOptions.Size.init -> void
+Iodine.CSUI.WindowOptions.State.get -> Iodine.CSUI.WindowState
+Iodine.CSUI.WindowOptions.State.init -> void
+Iodine.CSUI.WindowOptions.Title.get -> string!
+Iodine.CSUI.WindowOptions.Title.init -> void
+Iodine.CSUI.WindowOptions.TitleBar.get -> Iodine.CSUI.TitleBarStyle
+Iodine.CSUI.WindowOptions.TitleBar.init -> void
+Iodine.CSUI.WindowOptions.WindowOptions() -> void
+Iodine.CSUI.WindowPlacement
+Iodine.CSUI.WindowPlacement.Deconstruct(out Iodine.CSUI.Point Position, out Iodine.CSUI.Size Size, out Iodine.CSUI.WindowState State) -> void
+Iodine.CSUI.WindowPlacement.Equals(Iodine.CSUI.WindowPlacement other) -> bool
+Iodine.CSUI.WindowPlacement.Position.get -> Iodine.CSUI.Point
+Iodine.CSUI.WindowPlacement.Position.init -> void
+Iodine.CSUI.WindowPlacement.Size.get -> Iodine.CSUI.Size
+Iodine.CSUI.WindowPlacement.Size.init -> void
+Iodine.CSUI.WindowPlacement.State.get -> Iodine.CSUI.WindowState
+Iodine.CSUI.WindowPlacement.State.init -> void
+Iodine.CSUI.WindowPlacement.WindowPlacement() -> void
+Iodine.CSUI.WindowPlacement.WindowPlacement(Iodine.CSUI.Point Position, Iodine.CSUI.Size Size, Iodine.CSUI.WindowState State) -> void
+Iodine.CSUI.WindowRegion
+Iodine.CSUI.WindowRegion.Client = 0 -> Iodine.CSUI.WindowRegion
+Iodine.CSUI.WindowRegion.Drag = 1 -> Iodine.CSUI.WindowRegion
+Iodine.CSUI.WindowState
+Iodine.CSUI.WindowState.FullScreen = 3 -> Iodine.CSUI.WindowState
+Iodine.CSUI.WindowState.Maximized = 2 -> Iodine.CSUI.WindowState
+Iodine.CSUI.WindowState.Minimized = 1 -> Iodine.CSUI.WindowState
+Iodine.CSUI.WindowState.Normal = 0 -> Iodine.CSUI.WindowState
 const Iodine.CSUI.Gradient.MaxStops = 4 -> int
 const Iodine.CSUI.GradientPrim.Ellipse = 1 -> uint
 const Iodine.CSUI.GradientPrim.Linear = 0 -> uint
@@ -1699,6 +1775,10 @@ override Iodine.CSUI.Typography.TextLine.GetHashCode() -> int
 override Iodine.CSUI.VectorPath.Equals(object? obj) -> bool
 override Iodine.CSUI.VectorPath.GetHashCode() -> int
 override Iodine.CSUI.WindowFocusEvent.GetHashCode() -> int
+override Iodine.CSUI.WindowOptions.Equals(object? obj) -> bool
+override Iodine.CSUI.WindowOptions.GetHashCode() -> int
+override Iodine.CSUI.WindowOptions.ToString() -> string!
+override Iodine.CSUI.WindowPlacement.GetHashCode() -> int
 readonly Iodine.CSUI.LayoutTree.Styles -> Iodine.CSUI.StyleTable!
 readonly Iodine.CSUI.Scene.Batches -> System.Collections.Generic.List<Iodine.CSUI.PrimitiveBatch>!
 readonly Iodine.CSUI.Scene.Id -> int
@@ -2118,6 +2198,10 @@ static Iodine.CSUI.Typography.TextShaper.IsParagraphSeparator(char c) -> bool
 static Iodine.CSUI.VectorPath.Parse(string! data) -> Iodine.CSUI.VectorPath!
 static Iodine.CSUI.WindowFocusEvent.operator !=(Iodine.CSUI.WindowFocusEvent left, Iodine.CSUI.WindowFocusEvent right) -> bool
 static Iodine.CSUI.WindowFocusEvent.operator ==(Iodine.CSUI.WindowFocusEvent left, Iodine.CSUI.WindowFocusEvent right) -> bool
+static Iodine.CSUI.WindowOptions.operator !=(Iodine.CSUI.WindowOptions? left, Iodine.CSUI.WindowOptions? right) -> bool
+static Iodine.CSUI.WindowOptions.operator ==(Iodine.CSUI.WindowOptions? left, Iodine.CSUI.WindowOptions? right) -> bool
+static Iodine.CSUI.WindowPlacement.operator !=(Iodine.CSUI.WindowPlacement left, Iodine.CSUI.WindowPlacement right) -> bool
+static Iodine.CSUI.WindowPlacement.operator ==(Iodine.CSUI.WindowPlacement left, Iodine.CSUI.WindowPlacement right) -> bool
 static readonly Iodine.CSUI.Bounds.Empty -> Iodine.CSUI.Bounds
 static readonly Iodine.CSUI.Bounds.Infinite -> Iodine.CSUI.Bounds
 static readonly Iodine.CSUI.Easing.Ease -> Iodine.CSUI.Easing
@@ -2254,3 +2338,5 @@ static readonly Iodine.CSUI.Typography.TextLayout.HardBreaks -> System.Buffers.S
 ~override Iodine.CSUI.Typography.TextLine.ToString() -> string
 ~override Iodine.CSUI.WindowFocusEvent.Equals(object obj) -> bool
 ~override Iodine.CSUI.WindowFocusEvent.ToString() -> string
+~override Iodine.CSUI.WindowPlacement.Equals(object obj) -> bool
+~override Iodine.CSUI.WindowPlacement.ToString() -> string

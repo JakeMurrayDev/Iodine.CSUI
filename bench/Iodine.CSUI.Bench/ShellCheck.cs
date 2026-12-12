@@ -1,6 +1,8 @@
 using Iodine.CSUI;
 using Iodine.CSUI.Apps.Signals;
 
+using static Iodine.CSUI.UI;
+
 namespace Iodine.CSUI.Bench;
 
 /// <summary>
@@ -11,9 +13,16 @@ static unsafe class ShellCheck
 {
     static int s_failures;
 
-    public static bool Run(TextSystem text)
+    public static bool Run(TextSystem text, bool windowsOnly = false)
     {
         s_failures = 0;
+        if (windowsOnly)
+        {
+            WindowOptionChecks(text);
+            Console.WriteLine(s_failures == 0 ? "window check passed" : $"window check: {s_failures} failed");
+            return s_failures == 0;
+        }
+
         var window = new PlatformWindow("Iodine shell check", 900, 600, text);
         var page = new SignalsServicesApp(window);
         int sdlKeyDowns = 0;
@@ -53,8 +62,98 @@ static unsafe class ShellCheck
         page.Dispose();
         window.Dispose();
         Pump(2);
+        WindowOptionChecks(text);
         Console.WriteLine(s_failures == 0 ? "shell check passed" : $"shell check: {s_failures} failed");
         return s_failures == 0;
+    }
+
+    static bool Near(float a, float b) => MathF.Abs(a - b) <= 1;
+
+    static void WindowOptionChecks(TextSystem text)
+    {
+        var placed = new PlatformWindow(new WindowOptions
+        {
+            Title = "Placed", Size = new Size(640, 400), MinimumSize = new Size(400, 300), MaximumSize = new Size(1000, 800),
+            Position = new Point(120, 140), Resizable = false, AlwaysOnTop = true,
+        }, text);
+        Pump(3);
+        Check("a window opens at the size and place asked, its limits set",
+            Near(placed.Size.Width, 640) && Near(placed.Size.Height, 400) && Near(placed.Position.X, 120) && Near(placed.Position.Y, 140)
+            && !placed.Resizable && placed.AlwaysOnTop && placed.MinimumSize == new Size(400, 300),
+            $"{placed.Size} at {placed.Position}, resizable {placed.Resizable}, on top {placed.AlwaysOnTop}");
+        int moved = 0, changed = 0;
+        placed.Moved += () => moved++;
+        placed.StateChanged += () => changed++;
+        placed.Size = new Size(200, 100);
+        PumpUntil(() => placed.Size.Width != 640);
+        Check("a size under the minimum is held at it", Near(placed.Size.Width, 400) && Near(placed.Size.Height, 300), placed.Size.ToString());
+        placed.Size = new Size(640, 400);
+        placed.Position = new Point(160, 180);
+        PumpUntil(() => moved > 0);
+        Check("moving it raises Moved and moves its placement", moved > 0 && Near(placed.Placement.Position.X, 160) && Near(placed.Placement.Position.Y, 180),
+            $"{moved}×, {placed.Placement}");
+        placed.Resizable = true;
+        placed.AlwaysOnTop = false;
+        Check("resizability and staying on top change", placed.Resizable && !placed.AlwaysOnTop);
+        placed.State = WindowState.Maximized;
+        PumpUntil(() => placed.State == WindowState.Maximized && changed > 0);
+        Check("maximized, it says so, and its placement keeps the size it had", placed.State == WindowState.Maximized && changed > 0
+            && placed.Placement.State == WindowState.Maximized && Near(placed.Placement.Size.Width, 640) && Near(placed.Placement.Size.Height, 400),
+            $"{placed.State}, {changed}×, {placed.Placement}");
+        placed.State = WindowState.Normal;
+        PumpUntil(() => placed.State == WindowState.Normal && Near(placed.Size.Width, 640));
+        Check("restored, it is back at its size", placed.State == WindowState.Normal && Near(placed.Size.Width, 640) && Near(placed.Size.Height, 400), placed.Size.ToString());
+        placed.Dispose();
+        Pump(2);
+
+        var hidden = new PlatformWindow(new WindowOptions { Title = "Hidden title bar", Size = new Size(600, 360), TitleBar = TitleBarStyle.Hidden }, text);
+        Node bar = default, button = default;
+        var page = SignalWindow.Mount(hidden, () => Div().SizeFull().FlexCol().Children(
+            bar = Div().H(40).FlexRow().ItemsCenter().Pl(80).WindowDrag().Children(
+                Text("Title"),
+                button = Div().W(60).H(24).OnClick(_ => { }).Child(Text("Go"))),
+            Div().Flex1()));
+        hidden.Frame += () => page.Draw();
+        Pump(3);
+        if (OperatingSystem.IsMacOS())
+        {
+            var controls = hidden.WindowControls;
+            Check("with a hidden title bar the content runs under it, the window the size asked, and SDL measures it so",
+                hidden.NativeFullSizeContent && Near(hidden.Size.Width, 600) && Near(hidden.Size.Height, 360) && hidden.SdlWindowSize == hidden.Size,
+                $"{hidden.Size}, SDL {hidden.SdlWindowSize}");
+            Check("the window's buttons sit over the content's top-left corner",
+                controls is { } c && c.Origin.X > 0 && c.Origin.X < 30 && c.Origin.Y >= 0 && c.Origin.Y < 20 && c.Size.Width > 40 && c.Size.Width < 90,
+                controls?.ToString() ?? "none");
+            hidden.Resizable = false;
+            Pump(2);
+            Check("taking resizing away keeps the title bar hidden and the size, as SDL measures it too",
+                hidden.NativeFullSizeContent && Near(hidden.Size.Width, 600) && Near(hidden.Size.Height, 360) && hidden.SdlWindowSize == hidden.Size,
+                $"{hidden.Size}, SDL {hidden.SdlWindowSize}");
+            hidden.Resizable = true;
+        }
+
+        var b = button.WindowPosition;
+        Check("a press on the title bar drags the window, one on its button and one below it don't",
+            hidden.HitTestAt(300, 30) == 1 && hidden.HitTestAt((int)b.X + 10, (int)b.Y + 10) == 0 && hidden.HitTestAt(300, 200) == 0,
+            $"{hidden.HitTestAt(300, 30)} {hidden.HitTestAt((int)b.X + 10, (int)b.Y + 10)} {hidden.HitTestAt(300, 200)}");
+        page.Dispose();
+        hidden.Dispose();
+        Pump(2);
+
+        var clear = new PlatformWindow(new WindowOptions { Title = "Transparent", Size = new Size(300, 200), Background = WindowBackground.Transparent }, text);
+        var glass = new PlatformWindow(new WindowOptions { Title = "Material", Size = new Size(300, 200), Background = WindowBackground.Material }, text);
+        Pump(3);
+        if (OperatingSystem.IsMacOS())
+        {
+            Check("a transparent window isn't opaque, and its surface keeps alpha",
+                clear.NativeTransparent && clear.AlphaMode != Silk.NET.WebGPU.CompositeAlphaMode.Auto && clear.AlphaMode != Silk.NET.WebGPU.CompositeAlphaMode.Opaque && !clear.NativeMaterial,
+                clear.AlphaMode.ToString());
+            Check("a window of material has the material behind its drawing", glass.NativeTransparent && glass.NativeMaterial);
+        }
+
+        clear.Dispose();
+        glass.Dispose();
+        Pump(2);
     }
 
     static void Check(string what, bool ok, string detail = "")

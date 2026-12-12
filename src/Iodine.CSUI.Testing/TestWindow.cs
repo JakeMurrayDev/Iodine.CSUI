@@ -56,6 +56,13 @@ public sealed class TestHost(TextSystem text, Size size, float scale) : IRenderH
     /// <inheritdoc />
     public void RequestFrame() => FramesRequested++;
 
+    /// <summary>Gets what the window answers when its host asks whether a press at a point drags the window.</summary>
+    /// <value>The window's hit test, set once a node drags the window, or <see langword="null"/> if none has.</value>
+    public Func<Point, WindowRegion>? HitTest { get; private set; }
+
+    /// <inheritdoc />
+    public void SetHitTest(Func<Point, WindowRegion>? test) => HitTest = test;
+
     string? IClipboard.GetText() => ClipboardText;
     void IClipboard.SetText(string text) => ClipboardText = text;
 }

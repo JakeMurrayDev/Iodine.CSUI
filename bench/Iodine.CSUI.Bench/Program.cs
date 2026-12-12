@@ -15,7 +15,7 @@ var opts = Options.Parse(args.Skip(1).ToArray());
 Cpu.UseInteractiveQos();
 if (cmd == "shell")
 {
-    return ShellCheck.Run(TextSystem.CreateDefault()) ? 0 : 1;
+    return ShellCheck.Run(TextSystem.CreateDefault(), windowsOnly: args.Skip(1).Contains("windows")) ? 0 : 1;
 }
 
 using var gpu = GpuContext.CreateHeadless();

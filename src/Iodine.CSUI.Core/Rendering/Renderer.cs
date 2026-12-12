@@ -753,6 +753,7 @@ public sealed unsafe class SceneRenderer : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
+        _api.QueueSubmit(_gpu.Queue, 0, null);
         if (_bindGroup != null)
         {
             _api.BindGroupRelease(_bindGroup);

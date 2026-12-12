@@ -449,9 +449,27 @@ Measured on an Apple M5 Pro with a 120 Hz display, with `--exit-after 6` and `--
 
 The old loop was replaced before its animation and latency were measured. It used a whole core even idle, so its animation could cost no less. Rendering is unchanged: `verify` still finds identical frames across the models.
 
-## Native app shell: menus, dialogs, the tray, notifications and drags between apps
+## Native app shell: windows, menus, dialogs, the tray, notifications and drags between apps
 
-What an app does with the OS around its windows. Menus, dialogs, the tray and notifications go through the OS's own controls, so they look and behave as the platform's do. On macOS all of it is checked in a real window by `bench shell` and the demo's `--notify-check`; on Windows and Linux it is written but untried (see [Limitations](#limitations)).
+What an app does with the OS around its windows. Windows, menus, dialogs, the tray and notifications go through the OS's own controls, so they look and behave as the platform's do. On macOS all of it is checked in a real window by `bench shell` and the demo's `--notify-check`; on Windows and Linux it is written but untried (see [Limitations](#limitations)).
+
+**Windows.** A `WindowOptions` record says how a window opens, and `WindowPlacement` is what to save to open it there again:
+
+```csharp
+var window = new PlatformWindow(new WindowOptions
+{
+    Title = "Notes", Size = new Size(900, 600), MinimumSize = new Size(480, 320),
+    TitleBar = TitleBarStyle.Hidden, Background = WindowBackground.Material,
+}.At(saved), text);                                          // saved: a WindowPlacement from last time
+window.Closed += () => Save(window.Placement);
+
+Div().H(38).Pl(window.WindowControls?.Right + 12 ?? 12).WindowDrag().Children(Text("Notes"), …)   // the title bar
+```
+
+- **Size and place.** A size, a minimum and a maximum, a position or centred on the screen, resizable or not, above other apps' windows or not, and the state it opens in (normal, minimized, maximized, full screen). Each can be changed later through the window's properties; `Moved`, `Resized` and `StateChanged` say when the OS changed them. `Placement` is the position and size the window last had while normal, with its state now.
+- **Title bars.** `Standard` is the OS's own. `Hidden` runs the content under it: on macOS the window's own buttons stay, over the content's top-left corner, and `WindowControls` says where, so the content's title bar can leave room; elsewhere the window has no title bar and resizes from its edges. `None` is a window with no frame.
+- **Backgrounds.** `Opaque`; `Transparent`, where what is behind the window shows wherever the content draws nothing or draws translucently; and `Material`, the OS's blurred window material behind the content (vibrancy on macOS, Mica on Windows 11), transparent where there is none.
+- **Drag regions.** `.WindowDrag()` makes a node a place a press drags the window from, as a title bar is. The window answers the OS's hit test from the hitboxes its last frame drew, so a button or a field in the title bar, or an overlay over it, keeps its presses. A double click there does what one on a title bar does: on macOS the choice in System Settings (Fill and Zoom both zoom the window to fill the screen, or it minimizes, or nothing), on Windows maximize or restore.
 
 **Menus.** A `NativeMenu` is a title and a list of `NativeMenuItem`s, and a window's `NativeMenuBar` is a list of menus. These are the OS's own menus; menus drawn in the window are the headless `Menu`, `ContextMenu` and `Menubar` ([below](#headless-primitives-iodineheadlesscsui)).
 
@@ -2434,6 +2452,7 @@ This is a prototype.
   - **Linux has no menu bar,** which waits for an in-window one among the components.
   - **Notifications on macOS** need an app bundle, so they don't show under `dotnet run`. Pressing a notification's action has been checked through SDL's event layout, not yet by hand.
   - **Menus** are per window and built whole when set: a changed list of items means setting the bar again. Only a single keystroke can be a macOS key equivalent; a sequence shows no shortcut there.
+  - **Windows.** A transparent window or the material needs a surface that keeps alpha: on Windows, wgpu's surface on a window handle doesn't, so both are untried there and may draw opaque. A double click on a drag region hasn't been checked automatically on macOS: AppKit only delivers a posted click to the active app, and a check run from a terminal can't make itself active. Full screen isn't checked automatically either, as it moves the screen to a Space of its own. Linux does nothing on a double click.
 - **Hot reload:** a rebuild starts the root function's own state again, so what an app wants kept goes outside it. An edit to code that ran only before the window was built (the app's startup, a model's constructor) takes effect at the next start, not at the rebuild. Edits the runtime can't apply in place (a new field on an existing class, a changed signature) need a restart, as for any .NET app.
 - **Platform:** every window runs on one thread (on macOS, the main thread, which opening a window elsewhere now says). Only macOS has run: the Windows (HWND) and Linux (X11, Wayland) surface paths are written but untried. A CI workflow builds and tests on all three, with GPU tests off on Windows runners (see [Continuous integration](#tools-accessibility-testing-the-inspector-and-idle-memory)). Live resize, a real input method and trackpad scrolling haven't been tried by hand. Per SDL's source, trackpad deltas arrive at the scale GLFW used, so scrolling should feel unchanged. Keys are named by position (`Key.Z` is the key there on a US layout), as before, so shortcuts on other layouts follow position, not label.
 - **Memory:** the signals store's arrays shrink when the app calls `UI.TrimExcess()` or the thread has been idle for a while, and only down to the highest live slot. A small window still open after a large one closes can hold more than it needs: graph records and text runs are reused last-freed-first, so its records sit in high slots. In the idle-trim test, a small window kept 4.1 MB of a 27.5 MB thread.
