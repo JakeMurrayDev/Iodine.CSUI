@@ -13,7 +13,7 @@ namespace Iodine.CSUI.Bench;
 /// </summary>
 static class TextBench
 {
-    const string Lorem =
+    internal const string Lorem =
         "Text in an interface is mostly short: labels, numbers, a sentence of help. But a paragraph still has to wrap, " +
         "and a long one should not cost more than its words. This one has about a hundred words, enough to break into " +
         "a dozen lines in a narrow column and to show what shaping costs when every word is already known. Words are " +

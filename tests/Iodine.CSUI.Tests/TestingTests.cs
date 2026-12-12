@@ -390,19 +390,20 @@ public class TestingTests
                 Div().W(80).H(30).OnClick(_ => { }).Child(Text("Create")),
                 Div().W(20).H(20).Focusable().Role(Role.CheckBox).Label("Remember me").Checked(() => on.Value)), scale: 2);
             var full = w.Window.AccessKitUpdate(full: true);
-            Pushed(full).Should().Be(5);
+            Pushed(full).Should().Be(6);
             full.Should().Contain("root: #1, toolkit_name: Some(\"Iodine\")");
             full.Should().Contain("role: Window");
             full.Should().Contain("transform: Affine([2.0, 0.0, 0.0, 2.0, 0.0, 0.0])");
             full.Should().Contain("role: Heading, actions: [ScrollIntoView], label: \"Sign up\", level: 1");
-            full.Should().Contain("role: TextInput, actions: [Focus, ScrollIntoView, SetValue], value: \"\", placeholder: \"Name\"");
+            full.Should().Contain("role: TextInput, actions: [Focus, ScrollIntoView, SetTextSelection, SetValue], children: [#");
+            full.Should().Contain("], placeholder: \"Name\"");
             full.Should().Contain("role: Button, actions: [Click, Focus, ScrollIntoView], label: \"Create\", bounds: Rect { x0: 10.0, y0: 72.0, x1: 90.0, y1: 102.0 }");
             full.Should().Contain("label: \"Remember me\", toggled: True");
 
             Pushed(w.Window.AccessKitUpdate(full: false)).Should().Be(0);
             w.Click(w.Get(Role.TextField)).Type("Ada");
             var typed = w.Window.AccessKitUpdate(full: false);
-            Pushed(typed).Should().Be(1);
+            Pushed(typed).Should().Be(2);
             typed.Should().Contain("value: \"Ada\"");
             typed.Should().Contain($"focus: #{Id(w, w.Get(Role.TextField))} ");
             on.Value = false;

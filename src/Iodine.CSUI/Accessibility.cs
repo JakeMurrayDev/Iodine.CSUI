@@ -1829,6 +1829,25 @@ internal sealed class AccessRecords(UiStore store, Node root)
     /// <summary>The option record <paramref name="rec"/>'s node has highlighted while it keeps focus, or default.</summary>
     internal Node ActiveOf(int rec) => _actives is { } a && a.TryGetValue(rec, out var n) ? n : default;
 
+    Dictionary<int, AccessRuns>? _fields;
+
+    /// <summary>The text runs kept for an editor's record, made the first time they are asked for.</summary>
+    internal AccessRuns FieldRuns(int rec)
+    {
+        var field = Records[rec].Node;
+        if ((_fields ??= new()).TryGetValue(rec, out var runs) && runs.Field == field)
+        {
+            return runs;
+        }
+
+        runs = new AccessRuns { Field = field };
+        _fields[rec] = runs;
+        return runs;
+    }
+
+    /// <summary>The record of a node in the tree now, or -1.</summary>
+    internal int RecordOf(Node n) => Holds(n) ? _of[n.Id] - 1 : -1;
+
     /// <summary>Whether <paramref name="n"/> is in the tree now, as the node it is (not a later one in its slot).</summary>
     internal bool Holds(Node n) => n.IsAlive && n.Id < _of.Length && _of[n.Id] > 0 && Records[_of[n.Id] - 1].Node == n;
 
@@ -2471,6 +2490,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
 
         r = default;
         _actives?.Remove(rec);
+        _fields?.Remove(rec);
         r.Kids = _free;
         _free = rec;
         Count--;

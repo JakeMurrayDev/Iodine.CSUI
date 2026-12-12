@@ -531,6 +531,23 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
     public string? NativeAccessibilityTree(int maxElements = 200) =>
         OperatingSystem.IsMacOS() && Accessibility != null && _nsWindow != 0 ? NativeAccessibility.Describe(_nsWindow, maxElements) : null;
 
+    /// <summary>Reads the window's first text field, or text area, through the OS's accessibility API, as VoiceOver does: its value, the selected range, and the text in that range.</summary>
+    /// <remarks>It works on macOS only, and makes the window's accessibility adapter active.</remarks>
+    /// <param name="multiline"><see langword="true"/> to read the first text area; <see langword="false"/> to read the first single-line field.</param>
+    /// <returns>A line describing the field, or <see langword="null"/> if there is none or the platform isn't macOS.</returns>
+    public string? NativeAccessibilityFieldText(bool multiline = false) =>
+        OperatingSystem.IsMacOS() && Accessibility != null && _nsWindow != 0 ? NativeAccessibility.FieldText(_nsWindow, multiline) : null;
+
+    /// <summary>Edits the window's first text field, or text area, through the OS's accessibility API, as VoiceOver does: sets its value, or selects a range of it.</summary>
+    /// <remarks>It works on macOS only.</remarks>
+    /// <param name="multiline"><see langword="true"/> to edit the first text area; <see langword="false"/> to edit the first single-line field.</param>
+    /// <param name="value">The value to set, or <see langword="null"/> to select a range instead.</param>
+    /// <param name="start">Where the range to select starts, in characters.</param>
+    /// <param name="length">How many characters the range holds.</param>
+    /// <returns><see langword="true"/> if there was a field to edit; otherwise, <see langword="false"/>.</returns>
+    public bool NativeAccessibilityEditField(bool multiline, string? value, int start = 0, int length = 0) =>
+        OperatingSystem.IsMacOS() && Accessibility != null && _nsWindow != 0 && NativeAccessibility.EditField(_nsWindow, multiline, value, start, length);
+
     /// <summary>Presses an element through the OS's accessibility API, as VoiceOver does.</summary>
     /// <remarks>It works on macOS only.</remarks>
     /// <param name="name">The title or label of the element to press; the first that has it is pressed.</param>

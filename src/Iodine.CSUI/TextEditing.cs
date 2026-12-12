@@ -37,6 +37,9 @@ public readonly record struct TextFieldColors(Rgba Background, Rgba Border, Rgba
 internal struct EditorState
 {
     public int Line;
+    public int TextVersion;
+    public int AccessDirtyStart, AccessDirtyEnd, AccessDelta;
+    public bool AccessDirty;
     public int Placeholder;
     public int Caret, Anchor;
     public float ScrollX, ScrollY;
@@ -296,7 +299,7 @@ internal sealed partial class UiStore
     internal bool CanUndo(Node box) => FieldOf(box).History is { CanUndo: true };
     internal bool CanRedo(Node box) => FieldOf(box).History is { CanRedo: true };
 
-    ReadOnlySpan<char> LineChars(int line)
+    internal ReadOnlySpan<char> LineChars(int line)
     {
         ref readonly var run = ref Runs[Tree.Payload(line)];
         return Arena.Chars.AsSpan(run.Offset, run.Length);

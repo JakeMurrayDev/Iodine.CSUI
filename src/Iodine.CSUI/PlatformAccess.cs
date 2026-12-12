@@ -78,6 +78,17 @@ public sealed partial class SignalWindow
         ((IAccessSource)_accessBridge).Perform(action, target, text, number);
     }
 
+    /// <summary>A screen reader asks to select text in a field, as the adapter would pass it on: for tests, which have no adapter.</summary>
+    internal void AccessKitSelectText(Node field, int anchorRun, int anchorIndex, int focusRun, int focusIndex)
+    {
+        _accessBridge ??= new AccessBridge(this);
+        ((IAccessSource)_accessBridge).SelectText(AccessKitId(field, _root), AccessKitRunId(field, anchorRun), anchorIndex, AccessKitRunId(field, focusRun), focusIndex);
+    }
+
+    /// <summary>The id AccessKit knows run <paramref name="run"/> of an editor's text by: bit 62, the editor's slot and the low byte of its generation, and the run's index.</summary>
+    internal static ulong AccessKitRunId(Node field, int run) =>
+        1UL << 62 | (ulong)(uint)field.Id << 28 | (ulong)((uint)field.Gen & 0xFF) << 20 | (uint)run;
+
     /// <summary>The id AccessKit knows a node by: the window's root is 1, other nodes their handle (slot and generation).</summary>
     internal static ulong AccessKitId(Node node, Node root) =>
         node == root ? WindowAccessibility.RootId : 1UL << 63 | (ulong)(uint)node.Gen << 32 | (uint)node.Id;
@@ -93,6 +104,8 @@ public sealed partial class SignalWindow
         LiveRegion _announcementPriority;
         bool _announcementChanged;
         ulong[] _ids = new ulong[16];
+        int _writes;
+        Node _selectedIn;
 
         /// <summary>Send the whole tree with the next update: the window's tree was made again.</summary>
         public void SendAll() => _sent = -1;
@@ -108,6 +121,7 @@ public sealed partial class SignalWindow
 
         void IAccessSource.Write(AccessKitUpdate update, bool full)
         {
+            _writes++;
             var tree = window.UpdateAccess(full);
             float scale = window._host.ScaleFactor;
             var size = window._host.LogicalSize;
@@ -129,11 +143,40 @@ public sealed partial class SignalWindow
                 a.Live((byte)_announcementPriority);
                 update.Push(AnnouncementId, a);
             }
+            if (tree.FocusRecord >= 0 && IsEditor(tree.Records[tree.FocusRecord].Role))
+            {
+                Recheck(update, tree, tree.FocusRecord, scale, size);
+            }
+
+            if (_selectedIn.IsAlive && tree.RecordOf(_selectedIn) is var selected and >= 0 && selected != tree.FocusRecord)
+            {
+                Recheck(update, tree, selected, scale, size);
+            }
+
+            _selectedIn = default;
+
             update.Focus(tree.FocusRecord >= 0 ? Id(tree.Records[tree.FocusRecord].Node) : WindowAccessibility.RootId);
             _sent = tree.Pass;
             _sentScale = scale;
             _sentSize = size;
             _announcementChanged = false;
+        }
+
+        /// <summary>An editor's record that did not change may have a new selection or runs, after a caret move or a scroll: push it if so.</summary>
+        void Recheck(AccessKitUpdate update, AccessRecords tree, int rec, float scale, Size size)
+        {
+            var runs = tree.FieldRuns(rec);
+            if (runs.DescribedAt == _writes)
+            {
+                return;
+            }
+
+            ref readonly var f = ref tree.Records[rec];
+            window._store.TextRuns(f.Node.Id, f.Bounds.Origin, runs);
+            if (runs.Unsent())
+            {
+                update.Push(Id(f.Node), Describe(update, tree, rec, false, scale, size));
+            }
         }
 
         /// <summary>Push the records below and at <paramref name="rec"/> that changed since the adapter's copy.</summary>
@@ -152,22 +195,46 @@ public sealed partial class SignalWindow
             }
         }
 
-        void IAccessSource.Perform(byte action, ulong target, string? text, double? number)
+        Node NodeOf(ulong target)
         {
-            Node node;
             if (target == WindowAccessibility.RootId)
             {
-                node = window._root;
+                return window._root;
             }
-            else if (target >> 63 == 1)
-            {
-                node = new Node(window._store, (int)(uint)target, (int)(uint)(target >> 32) & int.MaxValue);
-            }
-            else
+
+            return target >> 63 == 1 ? new Node(window._store, (int)(uint)target, (int)(uint)(target >> 32) & int.MaxValue) : default;
+        }
+
+        void IAccessSource.SelectText(ulong target, ulong anchorRun, int anchorIndex, ulong focusRun, int focusIndex)
+        {
+            var node = NodeOf(target);
+            if (!node.IsAlive || (window._store.Ui[node.Id].Flags & UiFlags.Editor) == 0 || node.IsDisabled
+                || (anchorRun & ~0xFFFFFUL) != (AccessKitRunId(node, 0) & ~0xFFFFFUL) || (focusRun & ~0xFFFFFUL) != (AccessKitRunId(node, 0) & ~0xFFFFFUL))
             {
                 return;
             }
 
+            var tree = window.UpdateAccess(false);
+            int rec = tree.RecordOf(node);
+            if (rec < 0)
+            {
+                return;
+            }
+
+            var runs = tree.FieldRuns(rec);
+            var store = window._store;
+            store.TextRuns(node.Id, tree.Records[rec].Bounds.Origin, runs);
+            int anchor = store.TextRunOffset(node.Id, runs, (int)(anchorRun & 0xFFFFF), anchorIndex);
+            int caret = store.TextRunOffset(node.Id, runs, (int)(focusRun & 0xFFFFF), focusIndex);
+            node.Select(anchor, caret);
+            _selectedIn = node;
+            window._accessDirty = true;
+            window._windowHost?.RequestFrame();
+        }
+
+        void IAccessSource.Perform(byte action, ulong target, string? text, double? number)
+        {
+            var node = NodeOf(target);
             if (!node.IsAlive)
             {
                 return;
@@ -214,7 +281,7 @@ public sealed partial class SignalWindow
                 node.Label(n.Name);
             }
 
-            if (n.Value != null && n.Role != Role.Label)
+            if (n.Value != null && n.Role != Role.Label && !(IsEditor(n.Role) && n.Role != Role.TextArea))
             {
                 node.Value(n.Value);
             }
@@ -243,7 +310,14 @@ public sealed partial class SignalWindow
                 node.Bounds(n.Bounds);
             }
 
-            int count = n.KidCount + (root && _announcement != null ? 1 : 0);
+            AccessRuns? runs = null;
+            if (IsEditor(n.Role))
+            {
+                runs = tree.FieldRuns(rec);
+                window._store.TextRuns(n.Node.Id, n.Bounds.Origin, runs);
+            }
+
+            int count = n.KidCount + (root && _announcement != null ? 1 : 0) + (runs?.Count ?? 0);
             if (_ids.Length < count)
             {
                 _ids = new ulong[Math.Max(count, _ids.Length * 2)];
@@ -254,7 +328,15 @@ public sealed partial class SignalWindow
                 _ids[i] = Id(tree.Kids[n.Kids + i]);
             }
 
-            if (count > n.KidCount)
+            if (runs != null)
+            {
+                for (int i = 0; i < runs.Count; i++)
+                {
+                    _ids[n.KidCount + i] = AccessKitRunId(n.Node, i);
+                }
+            }
+
+            if (root && _announcement != null)
             {
                 _ids[count - 1] = AnnouncementId;
             }
@@ -371,7 +453,55 @@ public sealed partial class SignalWindow
                 Actions(node, n.Node.Id, n.Role, s);
             }
 
+            if (runs != null)
+            {
+                Runs(update, node, n.Node, runs);
+            }
+
             return node;
+        }
+
+        static bool IsEditor(Role role) => role is Role.TextField or Role.TextArea or Role.SearchBox or Role.PasswordField or Role.ComboBox;
+
+        /// <summary>Push the runs of an editor's text that changed since they were last sent, and say where its selection is.</summary>
+        void Runs(AccessKitUpdate update, AccessKitNode field, Node node, AccessRuns runs)
+        {
+            if (runs.Count > 0)
+            {
+                field.TextSelection(AccessKitRunId(node, runs.AnchorRun), runs.AnchorChar, AccessKitRunId(node, runs.FocusRun), runs.FocusChar);
+                if ((window._store.Ui[node.Id].Flags & UiFlags.Editor) != 0 && !node.IsDisabled)
+                {
+                    field.Action(AccessKit.ActionSetTextSelection);
+                }
+            }
+
+            bool all = _sent < 0 || runs.SentCount < 0;
+            var text = window._store.LineChars(window._store.EditorRef(node.Id).Line);
+            for (int i = 0; i < runs.Count; i++)
+            {
+                ref readonly var r = ref runs.Runs[i];
+                if (!all && i < runs.SentCount && runs.Sent[i] == r.Hash)
+                {
+                    continue;
+                }
+
+                var run = update.Node(AccessKit.RoleTextRun);
+                run.Value(text[r.TextStart..r.TextEnd]);
+                run.Bounds(r.Bounds);
+                run.CharacterLengths(r.Lengths.AsSpan(0, r.Chars));
+                run.CharacterPositions(r.Positions.AsSpan(0, r.Chars));
+                run.CharacterWidths(r.Widths.AsSpan(0, r.Chars));
+                run.WordStarts(r.WordStarts.AsSpan(0, r.Words));
+                if (runs.RightToLeft)
+                {
+                    run.TextDirection(AccessKit.TextDirectionRightToLeft);
+                }
+
+                update.Push(AccessKitRunId(node, i), run);
+            }
+
+            runs.MarkSent();
+            runs.DescribedAt = _writes;
         }
 
         /// <summary>What a screen reader may ask of the node: what <see cref="DoAccessAction"/> would do something for.</summary>

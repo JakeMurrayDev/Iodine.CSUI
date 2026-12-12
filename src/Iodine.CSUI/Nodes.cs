@@ -1547,7 +1547,8 @@ internal sealed partial class UiStore : ILeafMeasure
             return;
         }
 
-        if (run.GlyphCount >= 0)
+        bool editorLine = IsEditorLine(id);
+        if (run.GlyphCount >= 0 || editorLine)
         {
             int prefix = old.CommonPrefixLength(value);
             int room = Math.Min(old.Length, value.Length) - prefix, suffix = 0;
@@ -1556,7 +1557,15 @@ internal sealed partial class UiStore : ILeafMeasure
                 suffix++;
             }
 
-            NoteEdit(ref run, prefix, old.Length - suffix, value.Length - suffix);
+            if (run.GlyphCount >= 0)
+            {
+                NoteEdit(ref run, prefix, old.Length - suffix, value.Length - suffix);
+            }
+
+            if (editorLine)
+            {
+                EditorTextChanged(id, prefix, old.Length - suffix, value.Length - suffix);
+            }
         }
         int cap = TextArena.CapacityOf(run.Class);
         if (value.Length > cap || (cap > TextArena.MinCapacity && value.Length <= cap / 4))
