@@ -80,6 +80,11 @@ public sealed class CodePolicyTests
                 {
                     violations.Add(relative + ":" + (i + 1), "<NoWarn> found. Fix the cause instead.");
                 }
+
+                if (lines[i].Contains("<WarningsNotAsErrors", StringComparison.Ordinal) && !SuppressionAllowList.Allows(relative, "WarningsNotAsErrors"))
+                {
+                    violations.Add(relative + ":" + (i + 1), "<WarningsNotAsErrors> found. Fix the cause instead.");
+                }
             }
         }
 
