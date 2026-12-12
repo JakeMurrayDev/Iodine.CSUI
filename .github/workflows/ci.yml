@@ -44,7 +44,43 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends fonts-dejavu-core fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji mesa-vulkan-drivers libvulkan1 vulkan-tools
+          sudo apt-get install -y --no-install-recommends fonts-dejavu-core fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji mesa-vulkan-drivers libvulkan1 vulkan-tools binutils-aarch64-linux-gnu
+
+      # accesskit-c ships its Linux library with debug information (23.6 MB), so it isn't in the repository yet.
+      # Stripped here, it is the adapter's library for this run, and an artifact to commit under
+      # src/Iodine.CSUI.Core/native/accesskit (see its README). The release is checked against the hash recorded there.
+      - name: AccessKit library (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/accesskit"
+          native=src/Iodine.CSUI.Core/native/accesskit
+          mkdir -p "$work/x"
+          gh release download v0.24.0 --repo AccessKit/accesskit-c --pattern 'accesskit-c-0.24.0.zip' --dir "$work"
+          echo "648da01c966ad94aef91d15b3af3ffb1f988c137368608b441e3ca4e949cc186  $work/accesskit-c-0.24.0.zip" | sha256sum -c -
+          unzip -q "$work/accesskit-c-0.24.0.zip" -d "$work/x"
+          for so in $(find "$work/x" -path '*linux*' -path '*shared*' -name libaccesskit.so); do
+            case "$so" in
+              *x86_64*) rid=x64; tool=strip ;;
+              *arm64*|*aarch64*) rid=arm64; tool=aarch64-linux-gnu-strip ;;
+              *) continue ;;
+            esac
+            mkdir -p "$native/linux-$rid"
+            "$tool" --strip-unneeded -o "$native/linux-$rid/libaccesskit.so" "$so"
+            echo "${so#$work/x/} -> $native/linux-$rid/libaccesskit.so"
+          done
+          ls -la "$native"/linux-*/
+          test -f "$native/linux-x64/libaccesskit.so"
+
+      - name: Stripped AccessKit library (Linux)
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: accesskit-linux
+          path: src/Iodine.CSUI.Core/native/accesskit/linux-*/libaccesskit.so
 
       - name: Restore
         run: dotnet restore Iodine.CSUI.slnx
