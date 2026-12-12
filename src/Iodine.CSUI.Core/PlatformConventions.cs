@@ -1,0 +1,231 @@
+using System.Runtime.InteropServices;
+
+namespace Iodine.CSUI;
+
+/// <summary>Specifies an operating system whose conventions an app follows.</summary>
+public enum PlatformKind : byte
+{
+    /// <summary>Specifies macOS.</summary>
+    MacOS,
+
+    /// <summary>Specifies Windows.</summary>
+    Windows,
+
+    /// <summary>Specifies Linux, with GNOME's conventions.</summary>
+    Linux,
+
+    /// <summary>Specifies iOS and iPadOS.</summary>
+    IOS,
+
+    /// <summary>Specifies Android.</summary>
+    Android,
+}
+
+/// <summary>Specifies which controls the Tab key reaches.</summary>
+public enum KeyboardReach : byte
+{
+    /// <summary>Specifies that Tab reaches every control that takes focus.</summary>
+    AllControls,
+
+    /// <summary>Specifies that Tab reaches text fields and lists only, as macOS does while its keyboard navigation setting is off.</summary>
+    TextAndLists,
+}
+
+/// <summary>Specifies where a dialog puts the button that confirms it.</summary>
+public enum ButtonOrder : byte
+{
+    /// <summary>Specifies that the confirming button comes last, after Cancel, as on macOS and GNOME.</summary>
+    AffirmativeLast,
+
+    /// <summary>Specifies that the confirming button comes first, before Cancel, as on Windows.</summary>
+    AffirmativeFirst,
+}
+
+/// <summary>Specifies how a press on an item of a list changes the selection.</summary>
+public enum SelectionBehavior : byte
+{
+    /// <summary>Specifies that a press replaces the selection with the item, and a press with the toggle modifier adds or removes it, as desktop lists do.</summary>
+    Replace,
+
+    /// <summary>Specifies that a press adds or removes the item, as check boxes and touch lists do.</summary>
+    Toggle,
+}
+
+/// <summary>
+/// Represents the conventions of one platform that controls follow: which controls Tab reaches, where a dialog puts
+/// its buttons, when a context menu opens, how lists select, and how long hovers and typing wait.
+/// </summary>
+/// <remarks>
+/// Controls read <see cref="Current"/> when they act, so an app can follow another platform's conventions, or change
+/// one, by setting it. Each platform's preset mimics what its own controls do; it does not reproduce every detail.
+/// </remarks>
+public sealed record PlatformConventions
+{
+    [ThreadStatic]
+    private static PlatformConventions? t_current;
+
+    private static PlatformConventions? s_default;
+
+    /// <summary>Gets or initializes the platform the conventions come from.</summary>
+    public PlatformKind Platform { get; init; }
+
+    /// <summary>Gets or initializes which controls Tab reaches.</summary>
+    public KeyboardReach KeyboardReach { get; init; }
+
+    /// <summary>Gets or initializes where a dialog puts the button that confirms it.</summary>
+    public ButtonOrder ButtonOrder { get; init; }
+
+    /// <summary>Gets or initializes a value indicating whether a context menu opens as the secondary button comes up, rather than as it goes down.</summary>
+    public bool ContextMenuOnRelease { get; init; }
+
+    /// <summary>Gets or initializes a value indicating whether Alt with a letter presses the control whose access key it is.</summary>
+    public bool AccessKeys { get; init; }
+
+    /// <summary>Gets or initializes the modifier that adds an item to a list's selection or takes it out: ⌘ on macOS, Ctrl elsewhere.</summary>
+    public Modifiers ToggleModifier { get; init; }
+
+    /// <summary>Gets or initializes how a press on an item of a list changes the selection.</summary>
+    public SelectionBehavior ListSelection { get; init; }
+
+    /// <summary>Gets or initializes a value indicating whether a list's item acts on a double click, rather than on a single press.</summary>
+    public bool ActivateOnDoubleClick { get; init; }
+
+    /// <summary>Gets or initializes how long the pointer rests on a control before its tooltip shows.</summary>
+    public TimeSpan TooltipDelay { get; init; }
+
+    /// <summary>Gets or initializes how long the pointer rests on a submenu's item before the submenu opens.</summary>
+    public TimeSpan SubmenuDelay { get; init; }
+
+    /// <summary>Gets or initializes how long typing to jump to an item waits for the next character before it starts again.</summary>
+    public TimeSpan TypeaheadTimeout { get; init; }
+
+    /// <summary>Gets the conventions of macOS, with its keyboard navigation setting off, as it ships.</summary>
+    public static PlatformConventions MacOS { get; } = new()
+    {
+        Platform = PlatformKind.MacOS,
+        KeyboardReach = KeyboardReach.TextAndLists,
+        ButtonOrder = ButtonOrder.AffirmativeLast,
+        ContextMenuOnRelease = false,
+        AccessKeys = false,
+        ToggleModifier = Modifiers.Super,
+        ListSelection = SelectionBehavior.Replace,
+        ActivateOnDoubleClick = true,
+        TooltipDelay = TimeSpan.FromMilliseconds(1000),
+        SubmenuDelay = TimeSpan.FromMilliseconds(100),
+        TypeaheadTimeout = TimeSpan.FromMilliseconds(1000),
+    };
+
+    /// <summary>Gets the conventions of Windows.</summary>
+    public static PlatformConventions Windows { get; } = new()
+    {
+        Platform = PlatformKind.Windows,
+        KeyboardReach = KeyboardReach.AllControls,
+        ButtonOrder = ButtonOrder.AffirmativeFirst,
+        ContextMenuOnRelease = true,
+        AccessKeys = true,
+        ToggleModifier = Modifiers.Control,
+        ListSelection = SelectionBehavior.Replace,
+        ActivateOnDoubleClick = true,
+        TooltipDelay = TimeSpan.FromMilliseconds(500),
+        SubmenuDelay = TimeSpan.FromMilliseconds(400),
+        TypeaheadTimeout = TimeSpan.FromMilliseconds(1000),
+    };
+
+    /// <summary>Gets the conventions of Linux, following GNOME.</summary>
+    public static PlatformConventions Linux { get; } = new()
+    {
+        Platform = PlatformKind.Linux,
+        KeyboardReach = KeyboardReach.AllControls,
+        ButtonOrder = ButtonOrder.AffirmativeLast,
+        ContextMenuOnRelease = false,
+        AccessKeys = true,
+        ToggleModifier = Modifiers.Control,
+        ListSelection = SelectionBehavior.Replace,
+        ActivateOnDoubleClick = true,
+        TooltipDelay = TimeSpan.FromMilliseconds(500),
+        SubmenuDelay = TimeSpan.FromMilliseconds(200),
+        TypeaheadTimeout = TimeSpan.FromMilliseconds(1000),
+    };
+
+    /// <summary>Gets the conventions of iOS and iPadOS, for touch.</summary>
+    public static PlatformConventions IOS { get; } = MacOS with
+    {
+        Platform = PlatformKind.IOS,
+        KeyboardReach = KeyboardReach.AllControls,
+        ListSelection = SelectionBehavior.Toggle,
+        ActivateOnDoubleClick = false,
+    };
+
+    /// <summary>Gets the conventions of Android, for touch.</summary>
+    public static PlatformConventions Android { get; } = Linux with
+    {
+        Platform = PlatformKind.Android,
+        ButtonOrder = ButtonOrder.AffirmativeLast,
+        AccessKeys = false,
+        ListSelection = SelectionBehavior.Toggle,
+        ActivateOnDoubleClick = false,
+    };
+
+    /// <summary>Gets or sets the conventions of the platform the app runs on, read once from the platform's settings where they say more than its preset.</summary>
+    /// <value>The conventions threads use until they set <see cref="Current"/> themselves.</value>
+    public static PlatformConventions Default
+    {
+        get => s_default ??= Detect();
+        set => s_default = value;
+    }
+
+    /// <summary>Gets or sets the conventions controls follow on the calling thread.</summary>
+    /// <value>The thread's own conventions if it set some, else <see cref="Default"/>.</value>
+    public static PlatformConventions Current
+    {
+        get => t_current ?? Default;
+        set => t_current = value;
+    }
+
+    /// <summary>Returns the preset of a platform.</summary>
+    /// <param name="platform">The platform.</param>
+    /// <returns>The platform's conventions as it ships, without reading its settings.</returns>
+    public static PlatformConventions For(PlatformKind platform) => platform switch
+    {
+        PlatformKind.MacOS => MacOS,
+        PlatformKind.Windows => Windows,
+        PlatformKind.IOS => IOS,
+        PlatformKind.Android => Android,
+        _ => Linux,
+    };
+
+    /// <summary>Gets the platform the app runs on.</summary>
+    public static PlatformKind RunningPlatform =>
+        OperatingSystem.IsMacOS() ? PlatformKind.MacOS
+        : OperatingSystem.IsWindows() ? PlatformKind.Windows
+        : OperatingSystem.IsIOS() ? PlatformKind.IOS
+        : OperatingSystem.IsAndroid() ? PlatformKind.Android
+        : PlatformKind.Linux;
+
+    private static PlatformConventions Detect()
+    {
+        var preset = For(RunningPlatform);
+        if (OperatingSystem.IsMacOS() && MacKeyboardNavigationOn())
+        {
+            preset = preset with { KeyboardReach = KeyboardReach.AllControls };
+        }
+
+        return preset;
+    }
+
+    private static bool MacKeyboardNavigationOn()
+    {
+        try
+        {
+            var defaults = ObjC.Send(ObjC.Class("NSUserDefaults"), ObjC.Selector("standardUserDefaults"));
+            var key = ObjC.NewString("AppleKeyboardUIMode");
+            nint mode = ObjC.GetInt(defaults, ObjC.Selector("integerForKey:"), key);
+            ObjC.Release(key);
+            return (mode & 2) != 0;
+        }
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or MarshalDirectiveException)
+        {
+            return false;
+        }
+    }
+}

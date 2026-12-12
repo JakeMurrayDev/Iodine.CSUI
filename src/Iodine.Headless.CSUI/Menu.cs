@@ -202,6 +202,7 @@ public partial class Menu
             _parent = value;
             value._submenus.Add(this);
             _store.HoverRest = false;
+            _store.HoverDelay = PlatformConventions.Current.SubmenuDelay;
             _store.DefaultSide = Side.InlineEnd;
             _store.DefaultAlign = Alignment.Start;
             _store.DefaultCollisionAvoidance = new CollisionAvoidance(SideCollision.Flip, AlignCollision.Shift, FallbackAxisSide.End);
@@ -1348,7 +1349,7 @@ public partial class Menu
                 return;
             }
 
-            if (d.Button == MouseButton.Right && !ContextMenu.OpensOnRelease)
+            if (d.Button == MouseButton.Right && !PlatformConventions.Current.ContextMenuOnRelease)
             {
                 s_contextTaken = ContextOpen(d.Position, d.Pointer, d.Modifiers, press: true);
             }
@@ -1362,7 +1363,7 @@ public partial class Menu
         });
         node.OnMouseUp(u =>
         {
-            if (s_contextTaken || u.Button != MouseButton.Right || !ContextMenu.OpensOnRelease)
+            if (s_contextTaken || u.Button != MouseButton.Right || !PlatformConventions.Current.ContextMenuOnRelease)
             {
                 return;
             }
@@ -1526,12 +1527,6 @@ public sealed class ContextMenu : Menu
 
     /// <summary>A context menu whose state is <paramref name="open"/>: it reads and sets that signal.</summary>
     public ContextMenu(Signal<bool> open) : base(open, context: true) { }
-
-    /// <summary>
-    /// Whether context menus open as the secondary button comes up (Windows) rather than as it goes down (macOS and
-    /// Linux). Opened as it goes down, letting it go over an item chooses that item.
-    /// </summary>
-    public static bool OpensOnRelease { get; set; } = OperatingSystem.IsWindows();
 }
 
 /// <summary>Radio items of a menu, of which one is chosen (see <see cref="Menu.RadioGroup{T}"/>).</summary>

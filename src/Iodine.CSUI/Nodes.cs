@@ -220,6 +220,48 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     }
 
     /// <summary>
+    /// Makes the node the default button of the dialog or window around it: Enter presses it when nothing that has focus
+    /// takes Enter, as when focus is in a text field.
+    /// </summary>
+    /// <param name="on"><see langword="true"/> to make it the default button; <see langword="false"/> to stop.</param>
+    /// <returns>The node.</returns>
+    public Node DefaultButton(bool on = true) => DialogButton(on ? DialogButtonRole.Default : DialogButtonRole.None);
+
+    /// <summary>
+    /// Makes the node the cancel button of the dialog or window around it: Escape presses it when nothing else takes
+    /// Escape.
+    /// </summary>
+    /// <param name="on"><see langword="true"/> to make it the cancel button; <see langword="false"/> to stop.</param>
+    /// <returns>The node.</returns>
+    public Node CancelButton(bool on = true) => DialogButton(on ? DialogButtonRole.Cancel : DialogButtonRole.None);
+
+    /// <summary>
+    /// Gives the node an access key: where the platform uses them, Alt with <paramref name="key"/> presses the node, or
+    /// focuses it if it takes text, from anywhere in its dialog or window.
+    /// </summary>
+    /// <param name="key">The letter or digit, matched without regard to case; <c>'\0'</c> to take the key away.</param>
+    /// <returns>The node.</returns>
+    public Node AccessKey(char key)
+    {
+        if (key != '\0' || (Store.Ui[Store.Check(this)].Flags & UiFlags.Input) != 0)
+        {
+            Store.InputRef(this).AccessKey = char.ToUpperInvariant(key);
+        }
+
+        return this;
+    }
+
+    Node DialogButton(DialogButtonRole role)
+    {
+        if (role != DialogButtonRole.None || (Store.Ui[Store.Check(this)].Flags & UiFlags.Input) != 0)
+        {
+            Store.InputRef(this).DialogRole = role;
+        }
+
+        return this;
+    }
+
+    /// <summary>
     /// Let the reader select this text node's text: drag to select, double-press for a word, triple-press for a
     /// paragraph, and copy with ⌘C (Ctrl+C elsewhere). The node takes focus when pressed.
     /// </summary>
@@ -415,6 +457,16 @@ internal struct InputHandlers
     public Action<bool>? Focus;
     public Action<MouseMoveEvent>? MouseMove;
     public bool PressOnKeyDown;   // Space clicks it as it goes down, and its release does nothing
+    public DialogButtonRole DialogRole;
+    public char AccessKey;
+}
+
+/// <summary>What a button is to the dialog or window around it: the button Enter presses, or the one Escape presses.</summary>
+internal enum DialogButtonRole : byte
+{
+    None,
+    Default,
+    Cancel,
 }
 
 /// <summary>Per-node data the signals model needs beyond layout, indexed by node id.</summary>
@@ -2080,6 +2132,46 @@ internal sealed partial class UiStore : ILeafMeasure
         int id = Check(n);
         GainHandler(id, UiFlags.Input);
         return ref CollectionsMarshal.GetValueRefOrAddDefault(_input, id, out _);
+    }
+
+    internal int DialogButtonIn(int scope, DialogButtonRole role) => FindInput(scope, role, '\0');
+
+    internal int AccessKeyIn(int scope, char key) => FindInput(scope, DialogButtonRole.None, char.ToUpperInvariant(key));
+
+    int FindInput(int scope, DialogButtonRole role, char key)
+    {
+        foreach (var (id, input) in _input)
+        {
+            if (role != DialogButtonRole.None ? input.DialogRole != role : input.AccessKey != key)
+            {
+                continue;
+            }
+
+            if (ShownWithin(id, scope) && !IsDisabled(id))
+            {
+                return id;
+            }
+        }
+
+        return 0;
+    }
+
+    bool ShownWithin(int id, int scope)
+    {
+        for (int n = id; n != 0; n = Tree.Parent(n))
+        {
+            if (Tree.StyleOf(n).Hidden || IsInert(n, Ui[n].Flags))
+            {
+                return false;
+            }
+
+            if (n == scope)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     internal ref InputHandlers InputOf(int id) =>

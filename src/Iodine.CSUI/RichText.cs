@@ -520,6 +520,10 @@ public readonly record struct TextFormatting(Node Editor)
     /// <summary>The runs of text in one format, in order. Read them before the next edit.</summary>
     public FormatRunEnumerator Runs => new(Editor.Store.RichOf(Editor));
 
+    /// <summary>Returns the editor the formats belong to, as text.</summary>
+    /// <returns>A short description, which leaves out <see cref="Runs"/>, an enumerator that a record's own text would box.</returns>
+    public override string ToString() => "TextFormatting of " + Editor.ToString();
+
     /// <summary>
     /// Replace the text and its formats: <paramref name="runs"/> are applied in order over the new text (text
     /// they leave out keeps the editor's own format). The caret goes to the end and the history starts over.

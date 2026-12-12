@@ -38,6 +38,16 @@ public enum Role : byte
     Option,
     /// <summary>A text field for a search, such as a menu's filter field.</summary>
     SearchBox,
+    /// <summary>A tree of items that expand and collapse.</summary>
+    Tree,
+    /// <summary>An item of a tree.</summary>
+    TreeItem,
+    /// <summary>A grid of cells the arrow keys move through, such as a data table.</summary>
+    Grid,
+    /// <summary>A cell that heads its row.</summary>
+    RowHeader,
+    /// <summary>A form.</summary>
+    Form,
 }
 
 /// <summary>What a node opens, for assistive technology to say so before it is pressed.</summary>
@@ -1046,7 +1056,7 @@ public sealed partial class SignalWindow
     internal static bool NamedByContent(Role role) => role is CSUI.Role.Button or CSUI.Role.Link or CSUI.Role.CheckBox or CSUI.Role.Switch
         or CSUI.Role.RadioButton or CSUI.Role.Tab or CSUI.Role.MenuItem or CSUI.Role.MenuItemCheckBox or CSUI.Role.MenuItemRadio
         or CSUI.Role.Heading or CSUI.Role.Cell
-        or CSUI.Role.ColumnHeader or CSUI.Role.Tooltip or CSUI.Role.ListItem or CSUI.Role.Option;
+        or CSUI.Role.ColumnHeader or CSUI.Role.RowHeader or CSUI.Role.Tooltip or CSUI.Role.ListItem or CSUI.Role.Option or CSUI.Role.TreeItem;
 
     /// <summary>
     /// Do what an assistive technology (or a test) asks of <paramref name="node"/>: click it, focus it, scroll it

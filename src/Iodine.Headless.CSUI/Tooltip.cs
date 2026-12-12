@@ -5,7 +5,7 @@ using static Iodine.CSUI.UI;
 namespace Iodine.Headless.CSUI;
 
 /// <summary>
-/// A hint beside a control: it shows once the pointer rests on a trigger (600 ms) or the trigger takes focus from the
+/// A hint beside a control: it shows once the pointer rests on a trigger (the platform's tooltip delay) or the trigger takes focus from the
 /// keyboard, and closes as the pointer leaves, focus leaves, on Escape, on a press outside or on the trigger. Touch never
 /// opens it, and it never moves focus, so put nothing in it that a person must reach: give the trigger a name that says
 /// the same (<see cref="NodeExtensions.Label(Node, string)"/>), and use a <see cref="Popover"/> for content to act on.
@@ -33,6 +33,7 @@ public sealed class Tooltip
         DefaultSide = Side.Top,
         OpensOnFocus = true,
         Instants = PopupInstants.Hint,
+        HoverDelay = PlatformConventions.Current.TooltipDelay,
     };
 
     /// <summary>The group it shows at once with: see <see cref="TooltipGroup"/>.</summary>
@@ -76,7 +77,7 @@ public sealed class Tooltip
 
     /// <summary>
     /// Make <paramref name="node"/> a trigger: resting the pointer on it shows the tooltip after <paramref name="delay"/>
-    /// (the group's, else 600 ms), keyboard focus at once, and the pointer leaving closes it after
+    /// (the group's, else the platform's tooltip delay), keyboard focus at once, and the pointer leaving closes it after
     /// <paramref name="closeDelay"/> (the group's, else at once). A press on it closes the tooltip, or stops it showing,
     /// unless <paramref name="closeOnClick"/> is off. It holds <see cref="NodeStates.Open"/> while the tooltip is open on
     /// it. Nothing else about it changes: it keeps its role, and gets no relationship to the popup.

@@ -28,7 +28,8 @@ internal static unsafe partial class AccessKit
         RoleTabPanel = 122, RoleToolbar = 127, RoleTooltip = 128, RoleWindow = 133,
         RoleMeter = 97, RoleRadioGroup = 102, RoleSpinButton = 114,
         RoleMenuBar = 93, RoleMenuItemCheckBox = 94, RoleMenuItemRadio = 95, RoleNavigation = 98,
-        RoleListBoxOption = 10, RoleComboBox = 56, RoleEditableComboBox = 57, RoleListBox = 87;
+        RoleListBoxOption = 10, RoleComboBox = 56, RoleEditableComboBox = 57, RoleListBox = 87,
+        RoleTreeItem = 9, RoleRowHeader = 21, RoleForm = 75, RoleGrid = 76, RoleGridCell = 77, RoleTree = 129;
     public const byte AriaCurrentPage = 2;
     public const byte OrientationHorizontal = 0, OrientationVertical = 1;
 

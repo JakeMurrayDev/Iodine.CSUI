@@ -630,8 +630,7 @@ static class ComponentsBench
             Node Item(Menu m, string text) => m.Item(Div().W(140).H(24).Child(Text(text)), _ => { });
             Node Items(Menu m) => m.Popup(Div().W(160).P(8).FlexCol().Children(
                 Item(m, "Cut"), Item(m, "Copy"), Item(m, "Paste"), Item(m, "Delete"), Item(m, "Select all")));
-            bool wasRelease = ContextMenu.OpensOnRelease;
-            ContextMenu.OpensOnRelease = false;
+            PlatformConventions.Current = PlatformConventions.Current with { ContextMenuOnRelease = false };
             using var w = new TestWindow(() => Div().SizeFull().P(20).FlexCol().Gap(10).ItemsStart().Children(
                 bar.Root(Div().FlexRow().Gap(4).Children(
                     fileTrigger = file.Trigger(Div().W(60).H(24).Label("File")),
@@ -714,7 +713,6 @@ static class ComponentsBench
             WarmFor(build, TimeSpan.FromSeconds(2));
             Add("a menu built on open, removed once closed", Micro.Time(build, 400, warmup: 20),
                 "its positioner, popup and five items built, focus in and back; three frames", budget: 6_000);
-            ContextMenu.OpensOnRelease = wasRelease;
         });
 
         TestWindow.Run(() =>

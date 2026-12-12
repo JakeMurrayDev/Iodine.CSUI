@@ -197,6 +197,35 @@ public sealed class RowState<T, TKey, TValue> where TKey : notnull
 }
 
 /// <summary>What a window asks of each virtual list it holds, once a frame.</summary>
+/// <summary>
+/// Represents where a list's items lie, so keys that move by a page, and code that brings an item into view, can find
+/// them without the items' nodes, which a virtual list makes only for what shows.
+/// </summary>
+public interface IListLayout
+{
+    /// <summary>Gets the number of items.</summary>
+    int Count { get; }
+
+    /// <summary>Gets the size of the view the items scroll in, along the list.</summary>
+    float ViewportSize { get; }
+
+    /// <summary>Returns where an item starts, along the list.</summary>
+    /// <param name="index">The item's index.</param>
+    /// <returns>Its offset from the start of the list's content.</returns>
+    float OffsetOf(int index);
+
+    /// <summary>Returns the item at an offset along the list.</summary>
+    /// <param name="offset">The offset from the start of the list's content.</param>
+    /// <returns>The item's index, clamped to the list.</returns>
+    int IndexAtOffset(float offset);
+
+    /// <summary>Scrolls so an item shows.</summary>
+    /// <param name="index">The item's index.</param>
+    /// <param name="align">Where in the view it goes.</param>
+    /// <param name="animate">Whether the view glides there.</param>
+    void ScrollToIndex(int index, ScrollAlign align = ScrollAlign.Nearest, bool animate = false);
+}
+
 internal interface IVirtualList
 {
     Node Node { get; }
@@ -229,7 +258,7 @@ internal interface IVirtualList
 /// <para>A row's own signals stay with the row, not the item. State that should follow an item as rows are
 /// reused (expanded, checked) belongs in a <see cref="RowState{T, TKey, TValue}"/>.</para>
 /// </summary>
-public sealed class VirtualList<T> : IStyledNode, IVirtualList
+public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
 {
     sealed class Slot
     {
@@ -327,6 +356,14 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList
 
     /// <summary>Where item <paramref name="index"/> starts, from the top (or, sideways, the left) of the list's content.</summary>
     public float OffsetOf(int index) => (float)Offset(Math.Clamp(index, 0, _count));
+
+    /// <summary>Returns the item at an offset from the top (or, sideways, the left) of the list's content.</summary>
+    /// <param name="offset">The offset, in logical pixels.</param>
+    /// <returns>The index of the item there, clamped to the list.</returns>
+    public int IndexAtOffset(float offset) => IndexAt(offset);
+
+    /// <summary>Gets the height (or, sideways, the width) of the view the list scrolls in, in logical pixels.</summary>
+    public float ViewportSize => Viewport();
 
     void SetItems(IReadOnlyList<T> items)
     {

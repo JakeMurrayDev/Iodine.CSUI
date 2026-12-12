@@ -1763,6 +1763,11 @@ public sealed partial class SignalWindow : IDisposable
 
     bool OnWindowFocus(in WindowFocusEvent f)
     {
+        if (!f.Focused)
+        {
+            ShowAccessKeys(false);
+        }
+
         if (f.Focused && _menuBar != null)
         {
             NativeMenus.Activated(this);
@@ -1993,6 +1998,10 @@ public sealed partial class SignalWindow : IDisposable
         {
             _keyboardFocus = true;
         }
+        else if (k.Key is Key.AltLeft or Key.AltRight)
+        {
+            ShowAccessKeys(true);
+        }
 
         if (_dndActive && k.Key == Key.Escape)
         {
@@ -2058,11 +2067,70 @@ public sealed partial class SignalWindow : IDisposable
             MoveFocus(backward: (k.Modifiers & Modifiers.Shift) != 0);
             return true;
         }
+
+        if (k.Modifiers == Modifiers.None && k.Key is Key.Enter or Key.Escape
+            && _store.DialogButtonIn(DialogScope(), k.Key == Key.Enter ? DialogButtonRole.Default : DialogButtonRole.Cancel) is var button and not 0)
+        {
+            if (!k.IsRepeat)
+            {
+                Press(_store.NodeOf(button));
+            }
+
+            return true;
+        }
+
+        if (k.Modifiers == Modifiers.Alt && PlatformConventions.Current.AccessKeys && AccessKeyChar(k.Key) is var letter and not '\0'
+            && _store.AccessKeyIn(DialogScope(), letter) is var keyed and not 0)
+        {
+            var target = _store.NodeOf(keyed);
+            if ((_store.Ui[keyed].Flags & UiFlags.Editor) != 0 || _store.Clicks[keyed] is null)
+            {
+                SetFocus(target);
+            }
+            else if (!k.IsRepeat)
+            {
+                Press(target);
+            }
+
+            return true;
+        }
+
         return ScrollByKey(focused, k);
+    }
+
+    int DialogScope() =>
+        _store.HasModals && _store.ModalLayer(_root.Id, ModalMode.TrapFocus, out _) is var layer and not 0 ? layer : _root.Id;
+
+    static char AccessKeyChar(Key key) => key switch
+    {
+        >= Key.A and <= Key.Z => (char)('A' + (key - Key.A)),
+        >= Key.D0 and <= Key.D9 => (char)('0' + (key - Key.D0)),
+        _ => '\0',
+    };
+
+    Signal<bool>? _accessKeysShown;
+
+    /// <summary>
+    /// Gets a value indicating whether access keys show: while Alt is held, where the platform uses access keys. Read in
+    /// a binding, it follows the key, so a label can underline its access key only then.
+    /// </summary>
+    public bool AccessKeysShown => (_accessKeysShown ??= new Signal<bool>(false)).Value;
+
+    void ShowAccessKeys(bool on)
+    {
+        if (_accessKeysShown is { } shown && (!on || PlatformConventions.Current.AccessKeys))
+        {
+            shown.Value = on;
+        }
     }
 
     bool OnKeyUp(in KeyUpEvent k)
     {
+        if (k.Key is Key.AltLeft or Key.AltRight)
+        {
+            ShowAccessKeys(false);
+        }
+
         if (k.Key == Key.Space && _spaceHeld != default)
         {
             var n = _spaceHeld;
@@ -2387,9 +2455,10 @@ public sealed partial class SignalWindow : IDisposable
         bool seen = false;
         // A modal layer that traps focus: Tab goes round its stops only.
         int root = _store.HasModals && _store.ModalLayer(_root.Id, ModalMode.TrapFocus, out _) is var layer and not 0 ? layer : _root.Id;
+        bool allControls = PlatformConventions.Current.KeyboardReach == KeyboardReach.AllControls;
         if (_store.HasTabMoves)
         {
-            var scan = new TabScan { Current = current };
+            var scan = new TabScan { Current = current, AllControls = allControls };
             ScanTabOrder(root, root, ref scan);
             (first, last, before, after, seen) = (scan.First, scan.Last, scan.Before, scan.After, scan.Seen);
         }
@@ -2402,7 +2471,8 @@ public sealed partial class SignalWindow : IDisposable
                 bool hidden = tree.StyleOf(id).Hidden || _store.IsInert(id, flags);
                 bool disabled = (flags & UiFlags.Disabled) != 0;
                 bool stop = (flags & (UiFlags.Focusable | UiFlags.NotTabStop)) == UiFlags.Focusable
-                    && (!disabled || (flags & UiFlags.FocusableDisabled) != 0);
+                    && (!disabled || (flags & UiFlags.FocusableDisabled) != 0)
+                    && (allControls || ReachedInTextAndLists(id, flags));
                 if (!hidden && id == current)
                 {
                     seen = true;   // where Tab moves from, a stop or not
@@ -2448,8 +2518,13 @@ public sealed partial class SignalWindow : IDisposable
     struct TabScan
     {
         public int Current, First, Last, Before, After;
-        public bool Seen;
+        public bool Seen, AllControls;
     }
+
+    bool ReachedInTextAndLists(int id, UiFlags flags) =>
+        (flags & UiFlags.Editor) != 0
+        || _store.AccessOf(id)?.Role is Role.TextField or Role.TextArea or Role.SearchBox or Role.ComboBox
+            or Role.List or Role.ListBox or Role.Tree or Role.Table or Role.Grid;
 
     // Tab order with subtrees moved after other nodes (TabOrderAfter): tree order, except that a moved subtree is passed
     // over where it sits and walked right after its anchor and what the anchor holds. Recursive, as a key press affords;
@@ -2461,7 +2536,8 @@ public sealed partial class SignalWindow : IDisposable
         bool hidden = tree.StyleOf(id).Hidden || _store.IsInert(id, flags);
         bool disabled = (flags & UiFlags.Disabled) != 0;
         bool stop = (flags & (UiFlags.Focusable | UiFlags.NotTabStop)) == UiFlags.Focusable
-            && (!disabled || (flags & UiFlags.FocusableDisabled) != 0);
+            && (!disabled || (flags & UiFlags.FocusableDisabled) != 0)
+            && (s.AllControls || ReachedInTextAndLists(id, flags));
         if (!hidden && id == s.Current)
         {
             s.Seen = true;

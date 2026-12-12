@@ -544,17 +544,17 @@ public class HeadlessMenuTests
     }
 
     // Context menus open as the secondary button goes down, or as it comes up (Windows): each test says which.
-    static void WithRelease(bool onRelease, Action test)
+    static void WithRelease(bool onRelease, Action test) => TestWindow.Run(() =>
     {
-        bool was = ContextMenu.OpensOnRelease;
-        ContextMenu.OpensOnRelease = onRelease;
-        try { test(); }
-        finally { ContextMenu.OpensOnRelease = was; }
-    }
+        PlatformConventions.Current = PlatformConventions.Current with { ContextMenuOnRelease = onRelease };
+        test();
+    });
+
+    static void Here(Action test) => test();
 
     [Fact]
     public void A_right_press_opens_the_context_menu_at_the_pointer_and_holds_the_window() => WithRelease(false, () =>
-        TestWindow.Run(() =>
+        Here(() =>
         {
             var menu = new ContextMenu();
             using var w = ContextWindow(menu, out var a);
@@ -576,7 +576,7 @@ public class HeadlessMenuTests
 
     [Fact]
     public void Held_from_the_right_press_and_let_go_over_an_item_chooses_it() => WithRelease(false, () =>
-        TestWindow.Run(() =>
+        Here(() =>
         {
             var menu = new ContextMenu();
             using var w = ContextWindow(menu, out var a);
@@ -587,7 +587,7 @@ public class HeadlessMenuTests
 
     [Fact]
     public void Held_half_a_second_and_let_go_outside_it_closes_but_sooner_it_stays() => WithRelease(false, () =>
-        TestWindow.Run(() =>
+        Here(() =>
         {
             var menu = new ContextMenu();
             using var w = ContextWindow(menu, out var a);
@@ -602,7 +602,7 @@ public class HeadlessMenuTests
 
     [Fact]
     public void Opening_as_the_button_comes_up_its_release_chooses_nothing() => WithRelease(true, () =>
-        TestWindow.Run(() =>
+        Here(() =>
         {
             var menu = new ContextMenu();
             using var w = ContextWindow(menu, out var a);
@@ -616,7 +616,7 @@ public class HeadlessMenuTests
 
     [Fact]
     public void A_right_press_elsewhere_while_open_closes_it() => WithRelease(false, () =>
-        TestWindow.Run(() =>
+        Here(() =>
         {
             var menu = new ContextMenu();
             using var w = ContextWindow(menu, out var a);
@@ -694,7 +694,7 @@ public class HeadlessMenuTests
 
     [Fact]
     public void An_inner_area_takes_the_press_and_the_outer_menu_stays_closed() => WithRelease(false, () =>
-        TestWindow.Run(() =>
+        Here(() =>
         {
             var outer = new ContextMenu();
             var inner = new ContextMenu();
@@ -906,7 +906,7 @@ public class HeadlessMenuTests
         [InlineData("context")]
         [InlineData("bar")]
         public void A_context_menu_and_a_bars_switching_allocate_nothing_once_warm(string scenario) => WithRelease(false, () =>
-            TestWindow.Run(() =>
+            Here(() =>
             {
                 Action<int> step;
                 TestWindow w;

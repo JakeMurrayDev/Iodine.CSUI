@@ -4,6 +4,13 @@ using Iodine.CSUI.Bench;
 using Iodine.CSUI.Rendering;
 
 var cmd = args.Length > 0 ? args[0] : "run";
+Iodine.CSUI.Testing.TestWindow.Conventions = PlatformConventions.Linux with
+{
+    KeyboardReach = KeyboardReach.AllControls,
+    TooltipDelay = TimeSpan.FromMilliseconds(600),
+    SubmenuDelay = TimeSpan.FromMilliseconds(100),
+};
+PlatformConventions.Default = Iodine.CSUI.Testing.TestWindow.Conventions;
 var opts = Options.Parse(args.Skip(1).ToArray());
 Cpu.UseInteractiveQos();
 if (cmd == "shell")

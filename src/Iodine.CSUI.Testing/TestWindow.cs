@@ -78,6 +78,7 @@ public sealed class TestWindow : IDisposable
             try
             {
                 Dispatcher.Current.UseManualTime();
+                PlatformConventions.Current = Conventions;
                 result = test();
             }
             catch (Exception e) { error = ExceptionDispatchInfo.Capture(e); }
@@ -87,6 +88,14 @@ public sealed class TestWindow : IDisposable
         error?.Throw();
         return result;
     }
+
+    /// <summary>
+    /// Gets or sets the conventions <see cref="Run(Action)"/> gives each test's thread: the running platform's, with Tab
+    /// reaching every control, as when macOS's keyboard navigation setting is on, so a test runs the same on every
+    /// machine of a platform. A test sets <see cref="PlatformConventions.Current"/> itself to try others.
+    /// </summary>
+    public static PlatformConventions Conventions { get; set; } =
+        PlatformConventions.For(PlatformConventions.RunningPlatform) with { KeyboardReach = KeyboardReach.AllControls };
 
     Point _pointer = new(-1, -1);
 
