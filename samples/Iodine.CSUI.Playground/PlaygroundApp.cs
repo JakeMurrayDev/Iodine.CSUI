@@ -33,6 +33,8 @@ public sealed class PlaygroundApp : IDisposable
         new("Framework", "Layout", "Flex, wrapping, grids, aspect ratios", Playground.LayoutPage.Build),
         new("Framework", "Lists", "Virtual lists of any length, row state", Playground.ListsPage.Build),
         new("Framework", "Drag and drop", "Boards, reordering, other apps, previews", Playground.DragDropPage.Build),
+        new("Framework", "Collections", "Lists, trees, tables, selection, platform conventions", Playground.CollectionsPage.Build),
+        new("Framework", "Forms", "Fields, validation, dialog buttons, access keys", Playground.FormsPage.Build),
         new("Framework", "Motion", "Curves, springs, transitions, timers", Playground.MotionPage.Build),
         new("Framework", "Services", "Themes, state styles, context, keymaps, boundaries", Playground.ServicesPage.Build),
         new("Framework", "Native shell", "Menus, dialogs, notifications, tray", Playground.ShellPage.Build),
