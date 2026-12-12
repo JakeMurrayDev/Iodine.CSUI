@@ -54,6 +54,7 @@
       <li><a href="animation.html">Time and animation</a></li>
       <li><a href="services.html">Services</a></li>
       <li><a href="behaviour.html">Behaviour</a></li>
+      <li><a href="building-blocks.html">Building blocks</a></li>
       <li><a href="components.html" aria-current="page">Headless primitives</a></li>
       <li><a href="shell.html">Menus, dialogs and the tray</a></li>
     </ul>
@@ -67,7 +68,7 @@
     <article class="doc">
 <h1>Headless primitives</h1>
 
-<p class="lead"><code>Iodine.Headless.CSUI</code> holds controls with behaviour and no look: what the keyboard, focus, pointer and assistive technology do, and the states a style reads. You give each part its node and style it as you like. The behaviour is a port of Base UI's.</p>
+<p class="lead"><code>Iodine.Headless.CSUI</code> holds controls with behaviour and no look: what the keyboard, focus, pointer and assistive technology do, and the states a style reads. You give each part its node and style it as you like. The behaviour is a port of Base UI's. The list box, tree and table are made of the framework's <a href="building-blocks.html">building blocks</a>, and are described there.</p>
 
 <p>Reference it beside the framework, and add <code>using Iodine.Headless.CSUI;</code>:</p>
 
@@ -90,7 +91,10 @@
     <span class="m">Disabled</span> = () =&gt; !editing.<span class="m">Value</span>,
     <span class="m">OnChange</span> = (pressed, <span class="k">ref</span> details) =&gt;
     {
-        <span class="k">if</span> (pressed &amp;&amp; details.<span class="m">Pointer</span> == <span class="t">PointerKind</span>.<span class="m">Touch</span>) <span class="f">Haptics</span>();
+        <span class="k">if</span> (pressed &amp;&amp; details.<span class="m">Pointer</span> == <span class="t">PointerKind</span>.<span class="m">Touch</span>)
+        {
+            <span class="f">Haptics</span>();
+        }
     },
 };</code></pre></div>
 
@@ -109,7 +113,7 @@
     <span class="k">var</span> align = <span class="k">new</span> <span class="t">ToggleGroup</span>&lt;<span class="t">Align</span>&gt;(<span class="t">Align</span>.<span class="m">Left</span>)
     {
         <span class="c">// Keep one pressed.</span>
-        <span class="m">OnChange</span> = (value, <span class="k">ref</span> details) =&gt; { <span class="k">if</span> (value.<span class="m">IsEmpty</span>) details.<span class="f">Cancel</span>(); },
+        <span class="m">OnChange</span> = (value, <span class="k">ref</span> details) =&gt; { <span class="k">if</span> (value.<span class="m">IsEmpty</span>) { details.<span class="f">Cancel</span>(); } },
     };
     <span class="t">Node</span> <span class="f">Item</span>(<span class="t">Align</span> value, <span class="k">string</span> label) =&gt; align.<span class="f">Toggle</span>(value).<span class="f">Root</span>(
         <span class="f">Div</span>().<span class="f">P</span>(<span class="n">6</span>).<span class="f">Rounded</span>(<span class="n">4</span>).<span class="f">Label</span>(label).<span class="f">Child</span>(<span class="f">Text</span>(label[..<span class="n">1</span>]))
@@ -151,7 +155,7 @@
 <p>Check boxes can share one value: an <code>ImmutableArray</code> of the checked boxes' values, in the order they were checked. Each box is a stop for <kbd>Tab</kbd> of its own. With <code>AllValues</code> set, a <code>Parent</code> box stands for all of them: checked when all are, mixed when some are.</p>
 
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> apples = <span class="k">new</span> <span class="t">CheckboxGroup</span>&lt;<span class="k">string</span>&gt;(<span class="s">"gala"</span>) { <span class="m">AllValues</span> = [<span class="s">"fuji"</span>, <span class="s">"gala"</span>, <span class="s">"honeycrisp"</span>] };
-<span class="t">Node</span> <span class="f">Box</span>(<span class="t">Checkbox</span> box, <span class="k">string</span> label) =&gt; <span class="f">Div</span>().<span class="f">FlexRow</span>().<span class="f">Gap</span>(<span class="n">6</span>).<span class="f">Children</span>(
+<span class="k">static</span> <span class="t">Node</span> <span class="f">Box</span>(<span class="t">Checkbox</span> box, <span class="k">string</span> label) =&gt; <span class="f">Div</span>().<span class="f">FlexRow</span>().<span class="f">Gap</span>(<span class="n">6</span>).<span class="f">Children</span>(
     box.<span class="f">Indicator</span>(box.<span class="f">Root</span>(<span class="f">Div</span>().<span class="f">W</span>(<span class="n">16</span>).<span class="f">H</span>(<span class="n">16</span>).<span class="f">Rounded</span>(<span class="n">3</span>).<span class="f">Border</span>(<span class="n">1</span>).<span class="f">BorderColor</span>(t =&gt; t.<span class="m">Border</span>)),
         () =&gt; <span class="f">Div</span>().<span class="f">SizeFull</span>().<span class="f">Rounded</span>(<span class="n">3</span>).<span class="f">Bg</span>(t =&gt; t.<span class="m">Accent</span>)
             .<span class="f">When</span>(<span class="t">NodeStates</span>.<span class="m">Indeterminate</span>, s =&gt; s.<span class="f">H</span>(<span class="n">2</span>))),  <span class="c">// a dash while mixed</span>
@@ -301,7 +305,10 @@ tabs.<span class="f">Panel</span>(root, <span class="s">"activity"</span>, () =&
 {
     <span class="m">OnChange</span> = (text, <span class="k">ref</span> details) =&gt;
     {
-        <span class="k">if</span> (text.<span class="m">Length</span> &gt; <span class="n">40</span>) details.<span class="f">Cancel</span>();    <span class="c">// refused: the edit never happens</span>
+        <span class="k">if</span> (text.<span class="m">Length</span> &gt; <span class="n">40</span>)
+        {
+            details.<span class="f">Cancel</span>();    <span class="c">// refused: the edit never happens</span>
+        }
     },
 };
 <span class="k">return</span> input.<span class="f">Root</span>(<span class="f">TextField</span>().<span class="f">W</span>(<span class="n">200</span>).<span class="f">Label</span>(<span class="s">"Name"</span>));</code></pre></div>
@@ -435,7 +442,7 @@ tabs.<span class="f">Panel</span>(root, <span class="s">"activity"</span>, () =&
             .<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Save (Cmd+S)"</span>))))));</code></pre></div>
 
 <ul>
-<li><b>Opening.</b> The pointer resting on the trigger for 600 ms opens it; moving restarts the wait, and a jitter under 2 pixels doesn't. Focus from the keyboard opens it at once; a press doesn't, and a press stops it opening until the pointer leaves. Touch never opens it.</li>
+<li><b>Opening.</b> The pointer resting on the trigger for the platform's tooltip delay (1,000 ms on macOS, 500 ms on Windows and Linux) opens it; moving restarts the wait, and a jitter under 2 pixels doesn't. Focus from the keyboard opens it at once; a press doesn't, and a press stops it opening until the pointer leaves. Touch never opens it.</li>
 <li><b>Closing.</b> The pointer leaving closes it, unless it is crossing to the popup: a corridor from where it left toward the popup keeps it open while the pointer keeps moving, and a pause on the way closes it. <code>HoverablePopup = false</code> closes it on leave. <kbd>Escape</kbd>, a press outside or on the trigger, and focus leaving close it too.</li>
 <li><b>Groups.</b> Tooltips sharing a <code>TooltipGroup</code> show one at a time: once one has shown, the next opens with no wait, until 400 ms after the last one closed. The group's <code>Delay</code> and <code>CloseDelay</code> apply to all of its triggers.</li>
 <li><b>Screen readers.</b> A tooltip adds nothing and never takes focus. Name the trigger with what the tooltip says, and use a popover for anything to act on.</li>
@@ -632,7 +639,7 @@ tabs.<span class="f">Panel</span>(root, <span class="s">"activity"</span>, () =&
             actions.<span class="f">Item</span>(<span class="f">Row</span>(<span class="s">"New card"</span>), _ =&gt; <span class="f">NewCard</span>()),
             actions.<span class="f">Item</span>(<span class="f">Row</span>(<span class="s">"Paste"</span>), _ =&gt; <span class="f">Paste</span>()))))));</code></pre></div>
 
-<p>A context menu opens where the secondary button is pressed over its area: as the button goes down on macOS and Linux, and as it comes up on Windows, as each system's own menus do (<code>ContextMenu.OpensOnRelease</code>). Opened as it goes down, the button held and let go over an item chooses it; held half a second or more and let go outside, it closes. A finger held still for half a second opens it too, and <kbd>Shift</kbd>+<kbd>F10</kbd> or the keyboard's menu key opens it under what holds focus, on its first item. It holds the window while open: <kbd>Tab</kbd> keeps to it, assistive technology finds only it, and the pointer reaches nothing else. Closing gives focus back to what held it. The area has no role of its own, so give its actions a visible control too.</p>
+<p>A context menu opens where the secondary button is pressed over its area: as the button goes down on macOS and Linux, and as it comes up on Windows, as each system's own menus do (<code>PlatformConventions.ContextMenuOnRelease</code>). Opened as it goes down, the button held and let go over an item chooses it; held half a second or more and let go outside, it closes. A finger held still for half a second opens it too, and <kbd>Shift</kbd>+<kbd>F10</kbd> or the keyboard's menu key opens it under what holds focus, on its first item. It holds the window while open: <kbd>Tab</kbd> keeps to it, assistive technology finds only it, and the pointer reaches nothing else. Closing gives focus back to what held it. The area has no role of its own, so give its actions a visible control too.</p>
 
 <h2 id="menubars">Menubars<a class="anchor" href="#menubars"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
@@ -847,7 +854,7 @@ toasts.<span class="f">Add</span>(<span class="k">new</span> <span class="t">Toa
 <p><code>Promise</code> shows a loading toast while a task runs, then updates it from the result or the error, and gives back what the task gave. A toast given an <code>Anchor</code> is placed beside that node by its <code>Positioner</code>, as a popup is, and isn't swiped.</p>
     </article>
     <nav class="pager" aria-label="Previous and next page">
-      <a class="prev" href="behaviour.html" rel="prev"><span class="pager-label">Previous</span><span class="pager-title">Behaviour</span></a>
+      <a class="prev" href="building-blocks.html" rel="prev"><span class="pager-label">Previous</span><span class="pager-title">Building blocks</span></a>
       <a class="next" href="shell.html" rel="next"><span class="pager-label">Next</span><span class="pager-title">Menus, dialogs and the tray</span></a>
     </nav>
     <footer class="foot">

@@ -54,6 +54,7 @@
       <li><a href="animation.html">Time and animation</a></li>
       <li><a href="services.html">Services</a></li>
       <li><a href="behaviour.html">Behaviour</a></li>
+      <li><a href="building-blocks.html">Building blocks</a></li>
       <li><a href="components.html">Headless primitives</a></li>
       <li><a href="shell.html">Menus, dialogs and the tray</a></li>
     </ul>
@@ -150,7 +151,11 @@ window.<span class="f">Announce</span>(<span class="s">"Saved"</span>);         
         <span class="f">Text</span>(<span class="s">"Board"</span>).<span class="f">Heading</span>(<span class="n">1</span>),
         <span class="f">TextField</span>(draft, <span class="s">"New card"</span>).<span class="f">W</span>(<span class="n">240</span>).<span class="f">OnKeyDown</span>(key =&gt;
         {
-            <span class="k">if</span> (key.<span class="m">Key</span> != <span class="t">Key</span>.<span class="m">Enter</span> || draft.<span class="f">Peek</span>().<span class="m">Length</span> == <span class="n">0</span>) <span class="k">return</span> <span class="k">false</span>;
+            <span class="k">if</span> (key.<span class="m">Key</span> != <span class="t">Key</span>.<span class="m">Enter</span> || draft.<span class="f">Peek</span>().<span class="m">Length</span> == <span class="n">0</span>)
+            {
+                <span class="k">return</span> <span class="k">false</span>;
+            }
+
             cards.<span class="m">Value</span> = [.. cards.<span class="f">Peek</span>(), draft.<span class="f">Peek</span>()];
             draft.<span class="m">Value</span> = <span class="s">""</span>;
             <span class="k">return</span> <span class="k">true</span>;

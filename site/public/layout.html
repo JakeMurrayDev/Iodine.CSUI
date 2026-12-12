@@ -54,6 +54,7 @@
       <li><a href="animation.html">Time and animation</a></li>
       <li><a href="services.html">Services</a></li>
       <li><a href="behaviour.html">Behaviour</a></li>
+      <li><a href="building-blocks.html">Building blocks</a></li>
       <li><a href="components.html">Headless primitives</a></li>
       <li><a href="shell.html">Menus, dialogs and the tray</a></li>
     </ul>
@@ -146,7 +147,9 @@
 
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> grid = <span class="f">Div</span>().<span class="f">GridCols</span>(<span class="t">GridTrack</span>.<span class="m">Auto</span>, <span class="t">GridTrack</span>.<span class="f">Fr</span>()).<span class="f">GapX</span>(<span class="n">16</span>).<span class="f">GapY</span>(<span class="n">4</span>);
 <span class="k">foreach</span> (<span class="k">var</span> (key, value) <span class="k">in</span> rows)
-    grid.<span class="f">Children</span>(<span class="f">Text</span>(key).<span class="f">TextColor</span>(<span class="t">Muted</span>), <span class="f">Text</span>(value));</code></pre></div>
+{
+    grid.<span class="f">Children</span>(<span class="f">Text</span>(key).<span class="f">TextColor</span>(<span class="t">Muted</span>), <span class="f">Text</span>(value));
+}</code></pre></div>
 
 <p>The kinds of track:</p>
 
@@ -181,7 +184,9 @@
 
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> grid = <span class="f">Div</span>().<span class="f">GridCols</span>(<span class="n">4</span>).<span class="f">AutoRows</span>(<span class="n">120</span>).<span class="f">Gap</span>(<span class="n">8</span>).<span class="f">GridDense</span>();
 <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; photos.<span class="m">Length</span>; i++)
-    grid.<span class="f">Child</span>(photos[i].<span class="f">ColSpan</span>(i % <span class="n">5</span> == <span class="n">0</span> ? <span class="n">2</span> : <span class="n">1</span>));   <span class="c">// small fill the holes wide leave</span></code></pre></div>
+{
+    grid.<span class="f">Child</span>(photos[i].<span class="f">ColSpan</span>(i % <span class="n">5</span> == <span class="n">0</span> ? <span class="n">2</span> : <span class="n">1</span>));   <span class="c">// small fill the holes wide leave</span>
+}</code></pre></div>
 
 <h3 id="named-areas-and-lines">Named areas and lines<a class="anchor" href="#named-areas-and-lines"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
 
@@ -235,10 +240,12 @@
 <span class="c">// their text, and each card's padding still pushes its parts in.</span>
 <span class="k">var</span> grid = <span class="f">Div</span>().<span class="f">GridColsFill</span>(<span class="n">200</span>).<span class="f">Gap</span>(<span class="n">12</span>);
 <span class="k">foreach</span> (<span class="k">var</span> (title, body) <span class="k">in</span> cards)
+{
     grid.<span class="f">Child</span>(<span class="f">Div</span>().<span class="f">GridRows</span>(<span class="t">GridTracks</span>.<span class="m">Subgrid</span>).<span class="f">RowSpan</span>(<span class="n">3</span>).<span class="f">P</span>(<span class="n">12</span>).<span class="f">Bg</span>(<span class="t">Panel</span>).<span class="f">Rounded</span>(<span class="n">10</span>).<span class="f">Children</span>(
         <span class="f">Text</span>(title).<span class="f">SemiBold</span>(),
         <span class="f">Text</span>(body).<span class="f">TextColor</span>(<span class="t">Muted</span>),
-        <span class="f">Text</span>(<span class="s">"Read more"</span>).<span class="f">TextColor</span>(<span class="t">Accent</span>)));</code></pre></div>
+        <span class="f">Text</span>(<span class="s">"Read more"</span>).<span class="f">TextColor</span>(<span class="t">Accent</span>)));
+}</code></pre></div>
 
 <p>Subgrids nest, and use their parent's gaps.</p>
 

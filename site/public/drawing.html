@@ -54,6 +54,7 @@
       <li><a href="animation.html">Time and animation</a></li>
       <li><a href="services.html">Services</a></li>
       <li><a href="behaviour.html">Behaviour</a></li>
+      <li><a href="building-blocks.html">Building blocks</a></li>
       <li><a href="components.html">Headless primitives</a></li>
       <li><a href="shell.html">Menus, dialogs and the tray</a></li>
     </ul>
@@ -188,7 +189,15 @@
     <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; series.<span class="m">Length</span>; i++)
     {
         <span class="k">float</span> x = i * size.<span class="m">Width</span> / (series.<span class="m">Length</span> - <span class="n">1</span>), y = (<span class="n">1</span> - series[i]) * size.<span class="m">Height</span>;
-        <span class="k">if</span> (i == <span class="n">0</span>) line.<span class="f">MoveTo</span>(x, y); <span class="k">else</span> line.<span class="f">LineTo</span>(x, y);
+        <span class="k">if</span> (i == <span class="n">0</span>)
+        {
+            line.<span class="f">MoveTo</span>(x, y);
+        }
+        <span class="k">else</span>
+        {
+            line.<span class="f">LineTo</span>(x, y);
+        }
+
         area.<span class="f">LineTo</span>(x, y);
     }
     area.<span class="f">LineTo</span>(size.<span class="m">Width</span>, size.<span class="m">Height</span>).<span class="f">Close</span>();
@@ -265,9 +274,11 @@
         .<span class="f">Overlay</span>(priority: <span class="n">1</span>)                  <span class="c">// above everything, outside the clips around it</span>
         .<span class="f">Hidden</span>(() =&gt; !open.<span class="m">Value</span>);
     <span class="k">foreach</span> (<span class="k">var</span> item <span class="k">in</span> <span class="k">new</span>[] { <span class="s">"Mentions"</span>, <span class="s">"Replies"</span>, <span class="s">"Mute for an hour"</span> })
+    {
         menu.<span class="f">Child</span>(<span class="f">Div</span>().<span class="f">H</span>(<span class="n">30</span>).<span class="f">Px</span>(<span class="n">10</span>).<span class="f">Flex</span>().<span class="f">ItemsCenter</span>().<span class="f">Rounded</span>(<span class="n">5</span>).<span class="f">HoverBg</span>(<span class="t">Hover</span>)
             .<span class="f">OnClick</span>(_ =&gt; open.<span class="m">Value</span> = <span class="k">false</span>)
             .<span class="f">Child</span>(<span class="f">Text</span>(item)));
+    }
 
     <span class="k">return</span> <span class="f">Div</span>().<span class="f">H</span>(<span class="n">80</span>).<span class="f">OverflowHidden</span>()        <span class="c">// clips: the menu still draws in full</span>
         .<span class="f">Child</span>(<span class="f">Div</span>().<span class="f">Relative</span>().<span class="f">Child</span>(button).<span class="f">Child</span>(menu));

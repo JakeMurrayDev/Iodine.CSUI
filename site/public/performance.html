@@ -54,6 +54,7 @@
       <li><a href="animation.html">Time and animation</a></li>
       <li><a href="services.html">Services</a></li>
       <li><a href="behaviour.html">Behaviour</a></li>
+      <li><a href="building-blocks.html">Building blocks</a></li>
       <li><a href="components.html">Headless primitives</a></li>
       <li><a href="shell.html">Menus, dialogs and the tray</a></li>
     </ul>
@@ -110,7 +111,9 @@
     <span class="f">Text</span>(t =&gt; t.<span class="f">Append</span>(<span class="s">$"</span><span class="si">{</span>rows.<span class="m">Value</span>.<span class="m">Count</span><span class="s">:N0</span><span class="si">}</span><span class="s"> rows"</span>)));</code></pre></div>
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="t">Span</span>&lt;<span class="k">char</span>&gt; buffer = <span class="k">stackalloc</span> <span class="k">char</span>[<span class="n">16</span>];
 <span class="k">if</span> (elapsed.<span class="f">TryFormat</span>(buffer, <span class="k">out</span> <span class="k">int</span> written, <span class="s">@"mm\:ss"</span>))
-    clock.<span class="f">SetText</span>(buffer[..written]);   <span class="c">// the same characters again change nothing</span></code></pre></div>
+{
+    clock.<span class="f">SetText</span>(buffer[..written]);   <span class="c">// the same characters again change nothing</span>
+}</code></pre></div>
 
 <h3 id="bindings-without-captures">Bindings without captures<a class="anchor" href="#bindings-without-captures"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
 <p>A binding keeps its node in its own record and passes it to the function that applies the value, so that function can be <code>static</code>. Bindings to a signal, such as <code>Text(label)</code>, need no closure at all.</p>
@@ -126,7 +129,9 @@
 <span class="k">using</span> (<span class="f">BatchScope</span>())
 {
     <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; labels.<span class="m">Length</span>; i += <span class="n">10</span>)
+    {
         labels[i].<span class="m">Value</span> += <span class="s">" !!!"</span>;
+    }
 }</code></pre></div>
 
 <h3 id="enforced-by-a-test">Enforced by a test<a class="anchor" href="#enforced-by-a-test"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>

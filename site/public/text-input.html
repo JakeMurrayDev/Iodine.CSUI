@@ -54,6 +54,7 @@
       <li><a href="animation.html">Time and animation</a></li>
       <li><a href="services.html">Services</a></li>
       <li><a href="behaviour.html">Behaviour</a></li>
+      <li><a href="building-blocks.html">Building blocks</a></li>
       <li><a href="components.html">Headless primitives</a></li>
       <li><a href="shell.html">Menus, dialogs and the tray</a></li>
     </ul>
@@ -157,7 +158,7 @@
     .<span class="f">FilterEdits</span>((text, start, end, insert, source) =&gt;
         insert.<span class="f">IndexOfAnyExcept</span>(<span class="s">"0123456789abcdefABCDEF"</span>) &lt; <span class="n">0</span>   <span class="c">// hex digits only</span>
         &amp;&amp; text.<span class="m">Length</span> - (end - start) + insert.<span class="m">Length</span> &lt;= <span class="n">6</span>)    <span class="c">// at most six</span>
-    .<span class="f">OnTextChange</span>(chars =&gt; { <span class="k">if</span> (chars.<span class="m">Length</span> == <span class="n">6</span>) <span class="f">Submit</span>(); });</code></pre></div>
+    .<span class="f">OnTextChange</span>(chars =&gt; { <span class="k">if</span> (chars.<span class="m">Length</span> == <span class="n">6</span>) { <span class="f">Submit</span>(); } });</code></pre></div>
 
 <p>The number field and <code>Input</code> of <a href="components.html">the headless primitives</a> are built on these: a change their <code>OnChange</code> cancels is an edit refused.</p>
 
@@ -206,7 +207,9 @@ doc.<span class="m">Formatting</span>.<span class="f">SetText</span>(<span class
 <p><code>Formatting.Runs</code> lists the stretches whose format differs from the area's own, to save the document, and <code>Formatting.SetText</code> loads text with its runs:</p>
 
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">foreach</span> (<span class="k">var</span> run <span class="k">in</span> doc.<span class="m">Formatting</span>.<span class="m">Runs</span>)      <span class="c">// stretches whose format differs from the area's own</span>
-    <span class="f">save</span>(run.<span class="m">Start</span>, run.<span class="m">Length</span>, run.<span class="m">Format</span>);</code></pre></div>
+{
+    <span class="f">save</span>(run.<span class="m">Start</span>, run.<span class="m">Length</span>, run.<span class="m">Format</span>);
+}</code></pre></div>
 
 <p>Typing in a rich text area allocates nothing, as in a plain one. The formats are two arrays beside the characters, and a change of font or size reshapes only the paragraphs it touches; a colour or a line only repaints.</p>
 
@@ -222,7 +225,11 @@ doc.<span class="m">Formatting</span>.<span class="f">SetText</span>(<span class
 {
     <span class="k">bool</span> <span class="f">AddOnEnter</span>(<span class="t">KeyDownEvent</span> key)
     {
-        <span class="k">if</span> (key.<span class="m">Key</span> != <span class="t">Key</span>.<span class="m">Enter</span>) <span class="k">return</span> <span class="k">false</span>;   <span class="c">// not ours: let it go further up</span>
+        <span class="k">if</span> (key.<span class="m">Key</span> != <span class="t">Key</span>.<span class="m">Enter</span>)
+        {
+            <span class="k">return</span> <span class="k">false</span>;   <span class="c">// not ours: let it go further up</span>
+        }
+
         <span class="f">add</span>();
         <span class="k">return</span> <span class="k">true</span>;                              <span class="c">// handled: it stops here</span>
     }
@@ -294,10 +301,15 @@ doc.<span class="m">Formatting</span>.<span class="f">SetText</span>(<span class
 
 <p>A menu or a button can dispatch the same action, and show its shortcut:</p>
 
-<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">if</span> (window.<span class="f">CanDispatch</span>&lt;<span class="t">Save</span>&gt;()) window.<span class="f">DispatchAction</span>(<span class="k">new</span> <span class="t">Save</span>());   <span class="c">// from a menu or a button</span>
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">if</span> (window.<span class="f">CanDispatch</span>&lt;<span class="t">Save</span>&gt;())
+{
+    window.<span class="f">DispatchAction</span>(<span class="k">new</span> <span class="t">Save</span>());   <span class="c">// from a menu or a button</span>
+}
 
 <span class="k">foreach</span> (<span class="k">var</span> binding <span class="k">in</span> window.<span class="m">Keymap</span>.<span class="f">BindingsFor</span>&lt;<span class="t">Save</span>&gt;())
-    <span class="t">Console</span>.<span class="f">WriteLine</span>(binding);   <span class="c">// "⌘S", or "Ctrl+S" elsewhere</span></code></pre></div>
+{
+    <span class="t">Console</span>.<span class="f">WriteLine</span>(binding);   <span class="c">// "⌘S", or "Ctrl+S" elsewhere</span>
+}</code></pre></div>
 
 <h3 id="context-expressions">Context expressions<a class="anchor" href="#context-expressions"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
 
@@ -329,7 +341,10 @@ doc.<span class="m">Formatting</span>.<span class="f">SetText</span>(<span class
 
 <span class="k">var</span> watch = window.<span class="m">Keymap</span>.<span class="f">Watch</span>(<span class="s">"keymap.json"</span>, errors =&gt;
 {
-    <span class="k">foreach</span> (<span class="k">var</span> e <span class="k">in</span> errors) <span class="t">Console</span>.<span class="f">WriteLine</span>(e);   <span class="c">// "4:21: unknown action \"file::Sav\" …"</span>
+    <span class="k">foreach</span> (<span class="k">var</span> e <span class="k">in</span> errors)
+    {
+        <span class="t">Console</span>.<span class="f">WriteLine</span>(e);   <span class="c">// "4:21: unknown action \"file::Sav\" …"</span>
+    }
 });</code></pre></div>
 
 <pre><code class="language-jsonc">[

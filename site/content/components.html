@@ -1,6 +1,6 @@
 <h1>Headless primitives</h1>
 
-<p class="lead"><code>Iodine.Headless.CSUI</code> holds controls with behaviour and no look: what the keyboard, focus, pointer and assistive technology do, and the states a style reads. You give each part its node and style it as you like. The behaviour is a port of Base UI's.</p>
+<p class="lead"><code>Iodine.Headless.CSUI</code> holds controls with behaviour and no look: what the keyboard, focus, pointer and assistive technology do, and the states a style reads. You give each part its node and style it as you like. The behaviour is a port of Base UI's. The list box, tree and table are made of the framework's <a href="building-blocks.html">building blocks</a>, and are described there.</p>
 
 <p>Reference it beside the framework, and add <code>using Iodine.Headless.CSUI;</code>:</p>
 
@@ -200,7 +200,7 @@
 <snippet name="tooltip"/>
 
 <ul>
-<li><b>Opening.</b> The pointer resting on the trigger for 600 ms opens it; moving restarts the wait, and a jitter under 2 pixels doesn't. Focus from the keyboard opens it at once; a press doesn't, and a press stops it opening until the pointer leaves. Touch never opens it.</li>
+<li><b>Opening.</b> The pointer resting on the trigger for the platform's tooltip delay (1,000 ms on macOS, 500 ms on Windows and Linux) opens it; moving restarts the wait, and a jitter under 2 pixels doesn't. Focus from the keyboard opens it at once; a press doesn't, and a press stops it opening until the pointer leaves. Touch never opens it.</li>
 <li><b>Closing.</b> The pointer leaving closes it, unless it is crossing to the popup: a corridor from where it left toward the popup keeps it open while the pointer keeps moving, and a pause on the way closes it. <code>HoverablePopup = false</code> closes it on leave. <kbd>Escape</kbd>, a press outside or on the trigger, and focus leaving close it too.</li>
 <li><b>Groups.</b> Tooltips sharing a <code>TooltipGroup</code> show one at a time: once one has shown, the next opens with no wait, until 400 ms after the last one closed. The group's <code>Delay</code> and <code>CloseDelay</code> apply to all of its triggers.</li>
 <li><b>Screen readers.</b> A tooltip adds nothing and never takes focus. Name the trigger with what the tooltip says, and use a popover for anything to act on.</li>
@@ -301,7 +301,7 @@
 
 <snippet name="context-menu"/>
 
-<p>A context menu opens where the secondary button is pressed over its area: as the button goes down on macOS and Linux, and as it comes up on Windows, as each system's own menus do (<code>ContextMenu.OpensOnRelease</code>). Opened as it goes down, the button held and let go over an item chooses it; held half a second or more and let go outside, it closes. A finger held still for half a second opens it too, and <kbd>Shift</kbd>+<kbd>F10</kbd> or the keyboard's menu key opens it under what holds focus, on its first item. It holds the window while open: <kbd>Tab</kbd> keeps to it, assistive technology finds only it, and the pointer reaches nothing else. Closing gives focus back to what held it. The area has no role of its own, so give its actions a visible control too.</p>
+<p>A context menu opens where the secondary button is pressed over its area: as the button goes down on macOS and Linux, and as it comes up on Windows, as each system's own menus do (<code>PlatformConventions.ContextMenuOnRelease</code>). Opened as it goes down, the button held and let go over an item chooses it; held half a second or more and let go outside, it closes. A finger held still for half a second opens it too, and <kbd>Shift</kbd>+<kbd>F10</kbd> or the keyboard's menu key opens it under what holds focus, on its first item. It holds the window while open: <kbd>Tab</kbd> keeps to it, assistive technology finds only it, and the pointer reaches nothing else. Closing gives focus back to what held it. The area has no role of its own, so give its actions a visible control too.</p>
 
 <h2>Menubars</h2>
 
