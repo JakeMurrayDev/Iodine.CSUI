@@ -1160,7 +1160,7 @@ public abstract partial class MenuBase<TKey> : Menu
     /// <remarks>Make a <see cref="Iodine.CSUI.VirtualList{T}"/> of a filterable menu over these.</remarks>
     public IKeyedCollection<TKey> Shown => Nav.Collection;
 
-    private protected SelectableList<TKey> Nav => _list ??= MakeList();
+    private protected SelectableList<TKey> Nav => _list ??= Reactive.Root(_ => MakeList());
 
     FocusHighlight<TKey> Highlight => _highlight ??= new(Nav);
 
@@ -1197,7 +1197,8 @@ public abstract partial class MenuBase<TKey> : Menu
     /// <remarks>
     /// <para>A click, Enter, Space, or the pointer let go over it after a press on the trigger chooses it. It holds
     /// <see cref="NodeStates.Highlighted"/> while highlighted and <see cref="NodeStates.Disabled"/> while the collection
-    /// says it is disabled; a disabled item can't be highlighted or chosen.</para>
+    /// says it is disabled; a disabled item can't be highlighted or chosen, and a press on it leaves focus where it
+    /// was.</para>
     /// <para>It is a submenu's trigger too: give it to the submenu's <see cref="Menu.Trigger"/>.</para>
     /// </remarks>
     public Node Item(Node node, TKey key, bool closeOnClick = true)
@@ -1229,6 +1230,7 @@ public abstract partial class MenuBase<TKey> : Menu
         if (!list.UsesVirtualFocus)
         {
             node.State(NodeStates.Highlighted, () => list.IsFocused(key(row.Item)));
+            node.KeepsFocus();
         }
 
         ItemMade();
@@ -1323,6 +1325,7 @@ public abstract partial class MenuBase<TKey> : Menu
         if (!list.UsesVirtualFocus)
         {
             Highlight.Made(node, key);
+            node.KeepsFocus();
         }
         else if (_filtered is { } f)
         {
@@ -1437,7 +1440,7 @@ public abstract partial class MenuBase<TKey> : Menu
 
     void Moving(TKey key) => CloseSubmenusBut(_opens.TryGetValue(key, out var keep) ? keep : null);
 
-    bool IsDisabledAt(IKeyedCollection<TKey> c, TKey key)
+    static bool IsDisabledAt(IKeyedCollection<TKey> c, TKey key)
     {
         int i = c.IndexOf(key);
         return i < 0 || c.IsDisabled(i);
