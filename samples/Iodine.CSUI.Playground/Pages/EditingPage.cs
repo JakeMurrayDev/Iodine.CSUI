@@ -13,7 +13,7 @@ static class EditingPage
     public static Node Build(PlaygroundApp app) => Kit.Page("Editing",
         "Text fields and areas edit text kept in the same arenas as labels: typing, moving the caret and selecting " +
         "allocate nothing. Undo with ⌘Z, redo with ⇧⌘Z; ⌥ moves by word, ⌘ by line.",
-        Fields(), Filtered(), Area(), Rich());
+        Fields(), Filtered(), Options(), Area(), Rich());
 
     static Node Fields()
     {
@@ -85,6 +85,23 @@ static class EditingPage
                 Kit.Labelled("Digits only, at most 8", Kit.Field(TextField(digits, "12345678")).W(160).FontMono()
                     .FilterEdits(static (text, start, end, insert, source) =>
                         insert.IndexOfAnyExcept("0123456789") < 0 && text.Length - (end - start) + insert.Length <= 8))));
+    }
+
+    static Node Options()
+    {
+        var locked = Signal(true);
+        var shown = Signal(false);
+        var handle = Signal("ada.lovelace");
+        var password = Signal("");
+        return Kit.Section("Read-only, a limit and a password",
+            "A read-only field keeps its caret, selection and copy and refuses every edit. A limit counts graphemes, " +
+            "so 👩‍👩‍👧 is one; typing past it is refused and a paste is cut to fit. A password field shows a mask a " +
+            "grapheme, refuses copy and cut, and asks the OS for password input, so no input method opens over it.",
+            Kit.Split(Kit.Row(
+                Kit.Labelled("Handle, at most 12", Kit.Field(TextField(handle)).W(200).MaxLength(12).ReadOnly(() => locked.Value)),
+                Kit.Labelled("Password", Kit.Field(SecureField(password, "Password")).W(200).Revealed(() => shown.Value)),
+                Kit.Labelled("Typed", Text(() => $"{password.Value.Length} characters").TextColor(static t => t.TextMuted))),
+                Kit.Column(Kit.Switch("Handle read-only", locked), Kit.Switch("Show the password", shown))));
     }
 
     static Node Area()

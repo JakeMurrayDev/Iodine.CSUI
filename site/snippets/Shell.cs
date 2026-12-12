@@ -126,3 +126,57 @@ static class Shell
 
     static int CountWords(string path) => File.ReadAllText(path).Split(' ').Length;
 }
+
+static class Windows
+{
+    static void Save(WindowPlacement placement) { }
+
+    static Node Content(PlatformWindow window) => Div();
+
+    static void Open(TextSystem text, WindowPlacement saved)
+    {
+        #region window-options
+        var window = new PlatformWindow(new WindowOptions
+        {
+            Title = "Notes",
+            Size = new Size(900, 600),
+            MinimumSize = new Size(480, 320),
+            TitleBar = TitleBarStyle.Hidden,          // the content runs under the title bar
+            Background = WindowBackground.Material,   // the OS's blurred material behind it
+        }.At(saved), text);                           // where it was last time
+        window.Closed += () => Save(window.Placement);
+        #endregion
+    }
+
+    static Node TitleBar(PlatformWindow window)
+    {
+        #region window-drag
+        float buttons = window.WindowControls?.Right ?? 0;    // macOS's buttons, over the top-left corner
+        return Div().H(38).Flex().ItemsCenter().Pl(buttons + 12).Pr(8).WindowDrag().Children(
+            Text("Notes").SemiBold(),
+            Div().Flex1(),
+            Div().Px(8).Py(2).Rounded(6).OnClick(_ => { }).Child(Text("Share")));   // keeps its presses
+        #endregion
+    }
+
+    sealed record BoardCard(string Title, string Html, byte[] Bytes);
+
+    static void Copy(SignalWindow window, BoardCard card, Action<BoardCard> paste)
+    {
+        #region clipboard
+        window.Clipboard.Set(
+            ClipboardItem.Text(card.Title),                                // for any app
+            ClipboardItem.Html(card.Html),                                 // for one that takes formatting
+            new ClipboardItem("application/x-board-card", card.Bytes));   // for this app
+
+        if (window.Clipboard.Get("application/x-board-card") is { } bytes)
+        {
+            paste(card with { Bytes = bytes });
+        }
+        else if (window.Clipboard.GetText() is { } text)
+        {
+            paste(new BoardCard(text, "", []));
+        }
+        #endregion
+    }
+}

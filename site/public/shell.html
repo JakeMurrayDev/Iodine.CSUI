@@ -69,7 +69,34 @@
     <article class="doc">
 <h1>Menus, dialogs and the tray</h1>
 
-<p class="lead">What an app does with the OS around its windows: a menu bar, file dialogs, an icon in the tray, notifications, and files and text dragged between apps. Each goes through the OS's own controls, so it looks and behaves like the platform's. All of it runs on the UI thread, the one the windows run on.</p>
+<p class="lead">What an app does with the OS around its windows: how a window opens and where, a menu bar, file dialogs, the clipboard, an icon in the tray, notifications, and files and text dragged between apps. Each goes through the OS's own controls, so it looks and behaves like the platform's. All of it runs on the UI thread, the one the windows run on.</p>
+
+<h2 id="windows">Windows<a class="anchor" href="#windows"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>A <code>WindowOptions</code> says how a window opens: its title, size and limits, a place or centred, resizable or not, above other apps' windows or not, and the state it opens in. Each can be changed later through the window's properties. <code>Placement</code> is what to save to open it in the same place next time.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> window = <span class="k">new</span> <span class="t">PlatformWindow</span>(<span class="k">new</span> <span class="t">WindowOptions</span>
+{
+    <span class="m">Title</span> = <span class="s">"Notes"</span>,
+    <span class="m">Size</span> = <span class="k">new</span> <span class="t">Size</span>(<span class="n">900</span>, <span class="n">600</span>),
+    <span class="m">MinimumSize</span> = <span class="k">new</span> <span class="t">Size</span>(<span class="n">480</span>, <span class="n">320</span>),
+    <span class="m">TitleBar</span> = <span class="t">TitleBarStyle</span>.<span class="m">Hidden</span>,          <span class="c">// the content runs under the title bar</span>
+    <span class="m">Background</span> = <span class="t">WindowBackground</span>.<span class="m">Material</span>,   <span class="c">// the OS's blurred material behind it</span>
+}.<span class="f">At</span>(saved), text);                           <span class="c">// where it was last time</span>
+window.<span class="m">Closed</span> += () =&gt; <span class="f">Save</span>(window.<span class="m">Placement</span>);</code></pre></div>
+
+<ul>
+  <li><strong>Title bars.</strong> <code>Standard</code> is the OS's own. <code>Hidden</code> runs the content under it: on macOS the window's own buttons stay over its top-left corner, and <code>WindowControls</code> says where, so the content can leave room; elsewhere the window has no title bar and resizes from its edges. <code>None</code> is a window with no frame.</li>
+  <li><strong>Backgrounds.</strong> <code>Opaque</code>; <code>Transparent</code>, where what is behind the window shows wherever the content draws nothing; and <code>Material</code>, the OS's blurred window material behind the content (vibrancy on macOS, Mica on Windows 11).</li>
+</ul>
+
+<p>A title bar of the app's own is a row that drags the window. <code>WindowDrag()</code> marks it: a press there drags the window, and a double click does what one on a title bar does, by the platform's settings. Buttons and fields in it, and overlays over it, keep their presses.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">float</span> buttons = window.<span class="m">WindowControls</span>?.<span class="m">Right</span> ?? <span class="n">0</span>;    <span class="c">// macOS's buttons, over the top-left corner</span>
+<span class="k">return</span> <span class="f">Div</span>().<span class="f">H</span>(<span class="n">38</span>).<span class="f">Flex</span>().<span class="f">ItemsCenter</span>().<span class="f">Pl</span>(buttons + <span class="n">12</span>).<span class="f">Pr</span>(<span class="n">8</span>).<span class="f">WindowDrag</span>().<span class="f">Children</span>(
+    <span class="f">Text</span>(<span class="s">"Notes"</span>).<span class="f">SemiBold</span>(),
+    <span class="f">Div</span>().<span class="f">Flex1</span>(),
+    <span class="f">Div</span>().<span class="f">Px</span>(<span class="n">8</span>).<span class="f">Py</span>(<span class="n">2</span>).<span class="f">Rounded</span>(<span class="n">6</span>).<span class="f">OnClick</span>(_ =&gt; { }).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Share"</span>)));   <span class="c">// keeps its presses</span></code></pre></div>
 
 <h2 id="menus">Menus<a class="anchor" href="#menus"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
@@ -92,7 +119,7 @@
 
 <ul>
   <li><strong>Items carry actions.</strong> <code>NativeMenuItem.For(label, action)</code> dispatches a typed <a href="text-input.html">action</a> from the focused node, exactly as a key binding for it would. It shows that binding, so the menu always says what the keys do, and it is enabled while some node on the focus path handles the action.</li>
-  <li><strong>The standard menus.</strong> <code>NativeMenuBar.App</code> has About, Services, Hide and Quit on macOS (Exit elsewhere). <code>NativeMenuBar.Edit</code> presses the keys text fields take, so Copy does whatever ⌘C does where focus is. <code>NativeMenuBar.Window</code> has Minimize, Zoom and Full Screen, and on macOS lists the app's windows.</li>
+  <li><strong>The standard menus.</strong> <code>NativeMenuBar.App</code> has About, Services, Hide and Quit on macOS (Exit elsewhere). <code>NativeMenuBar.Edit</code> presses the keys text fields take, so Copy does whatever ⌘C does where focus is, and each item is enabled while its <a href="text-input.html#edit-commands">edit action</a> applies there. <code>NativeMenuBar.Window</code> has Minimize, Zoom and Full Screen, and on macOS lists the app's windows.</li>
   <li><strong>One press, one action.</strong> On macOS a shortcut reaches both the menu and the window. The keymap decides, once: the menu stands aside when the window has the key press already.</li>
 </ul>
 
@@ -132,6 +159,26 @@
   <li>A filter lists extensions without dots, separated by semicolons, or is <code>"*"</code>.</li>
   <li>A location is a full path: a folder to start in, or for a save, a file whose folder opens with its name offered.</li>
 </ul>
+
+<h2 id="the-clipboard">The clipboard<a class="anchor" href="#the-clipboard"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p>Besides text, the clipboard holds data by MIME type, several kinds of one thing at once, so an app pasting takes the kind it reads best. <code>ClipboardItem</code> makes text, HTML, a PNG and a list of files; <code>Formats</code> lists what the clipboard holds now.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp">window.<span class="m">Clipboard</span>.<span class="f">Set</span>(
+    <span class="t">ClipboardItem</span>.<span class="f">Text</span>(card.<span class="m">Title</span>),                                <span class="c">// for any app</span>
+    <span class="t">ClipboardItem</span>.<span class="f">Html</span>(card.<span class="m">Html</span>),                                 <span class="c">// for one that takes formatting</span>
+    <span class="k">new</span> <span class="t">ClipboardItem</span>(<span class="s">"application/x-board-card"</span>, card.<span class="m">Bytes</span>));   <span class="c">// for this app</span>
+
+<span class="k">if</span> (window.<span class="m">Clipboard</span>.<span class="f">Get</span>(<span class="s">"application/x-board-card"</span>) <span class="k">is</span> { } bytes)
+{
+    <span class="f">paste</span>(card <span class="k">with</span> { <span class="m">Bytes</span> = bytes });
+}
+<span class="k">else</span> <span class="k">if</span> (window.<span class="m">Clipboard</span>.<span class="f">GetText</span>() <span class="k">is</span> { } text)
+{
+    <span class="f">paste</span>(<span class="k">new</span> <span class="t">BoardCard</span>(text, <span class="s">""</span>, []));
+}</code></pre></div>
+
+<p>The data is handed to the OS only as another app pastes. On macOS text, HTML and PNG reach other apps as the system's own types for them, and a type of the app's own as one the system makes up for it, which another app asking for the same MIME type finds.</p>
 
 <h2 id="the-tray">The tray<a class="anchor" href="#the-tray"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
@@ -213,8 +260,10 @@ rows.<span class="m">Value</span> = lines;                                      
     <nav aria-labelledby="toc-title">
       <p class="toc-title" id="toc-title">On this page</p>
       <ul>
+      <li><a href="#windows">Windows</a></li>
       <li><a href="#menus">Menus</a></li>
       <li><a href="#file-dialogs">File dialogs</a></li>
+      <li><a href="#the-clipboard">The clipboard</a></li>
       <li><a href="#the-tray">The tray</a></li>
       <li><a href="#notifications">Notifications</a></li>
       <li><a href="#drags-between-apps">Drags between apps</a></li>

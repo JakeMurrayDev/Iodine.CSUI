@@ -180,3 +180,17 @@ static class States
         #endregion
     }
 }
+
+static class StateEffects
+{
+    static Node Pressable(string label)
+    {
+        #region state-effects
+        return Div().Px(12).Py(6).Rounded(8).Bg(t => t.Accent).OnClick(_ => { })
+            .Hover(s => s.Opacity(0.85f))
+            .Active(s => s.Scale(0.96f))
+            .Transition(StyleProps.Opacity | StyleProps.Transform, 120)
+            .Child(Text(label).TextColor(t => t.TextOnAccent));
+        #endregion
+    }
+}

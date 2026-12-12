@@ -251,6 +251,18 @@
 
 <p>A live layer is drawn as a block. Everything in it draws above what came before it and below what comes after, wherever it moves, and what it holds is laid out in its own space, so moving it in place draws exactly what a repaint would. Nothing in it is skipped for lying outside the window, since it may move into view: keep what turns or slides small.</p>
 
+<h3 id="pinching">Pinching<a class="anchor" href="#pinching"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p>Two fingers pinching or spreading on a trackpad reach <code>OnPinch</code>. The innermost node under the pointer that takes the pinch as it begins hears the rest of it, until the fingers lift, wherever the pointer goes; each event's <code>Scale</code> is the factor since the last. Scaling through a transform, as here, moves a live layer, so a frame of pinching paints nothing again.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> zoom = <span class="f">Signal</span>(<span class="n">1f</span>);
+<span class="k">return</span> <span class="f">Div</span>().<span class="f">SizeFull</span>().<span class="f">OverflowHidden</span>().<span class="f">Child</span>(map.<span class="f">Transform</span>(() =&gt; <span class="t">Transform</span>.<span class="f">Scale</span>(zoom.<span class="m">Value</span>)))
+    .<span class="f">OnPinch</span>(p =&gt;
+    {
+        zoom.<span class="m">Value</span> = <span class="t">Math</span>.<span class="f">Clamp</span>(zoom.<span class="m">Value</span> * p.<span class="m">Scale</span>, <span class="n">0.25f</span>, <span class="n">4f</span>);   <span class="c">// the factor since the last</span>
+        <span class="k">return</span> <span class="k">true</span>;                                               <span class="c">// hear the rest of it</span>
+    });</code></pre></div>
+
 <h2 id="clipping">Clipping<a class="anchor" href="#clipping"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
 <p><code>OverflowHidden()</code> clips what a box holds to the box. With rounded corners, the clip is rounded too, and exact under any transform.</p>
@@ -258,6 +270,18 @@
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="c">// Clips what it holds to its rounded corners.</span>
 <span class="k">return</span> <span class="f">Div</span>().<span class="f">Size</span>(<span class="n">160</span>).<span class="f">Rounded</span>(<span class="n">20</span>).<span class="f">OverflowHidden</span>()
     .<span class="f">Child</span>(<span class="f">Image</span>(photo, <span class="t">ImageFit</span>.<span class="m">Cover</span>).<span class="f">SizeFull</span>());</code></pre></div>
+
+<h2 id="frosted-glass">Frosted glass<a class="anchor" href="#frosted-glass"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
+
+<p><code>BackdropBlur(radius)</code> blurs what is drawn under a node, inside its rounded box, as CSS's <code>backdrop-filter: blur()</code> does. The node's own translucent background tints the blur, and what it holds draws over it, sharp. The radius can be bound.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> panel = <span class="f">Div</span>().<span class="f">Absolute</span>().<span class="f">Top</span>(<span class="n">24</span>).<span class="f">Left</span>(<span class="n">24</span>).<span class="f">W</span>(<span class="n">320</span>).<span class="f">Rounded</span>(<span class="n">16</span>).<span class="f">P</span>(<span class="n">16</span>)
+    .<span class="f">BackdropBlur</span>(<span class="n">20</span>)                                  <span class="c">// what lies under it, blurred</span>
+    .<span class="f">Bg</span>(<span class="t">Rgba</span>.<span class="m">White</span>.<span class="f">WithAlpha</span>(<span class="n">0.25f</span>))                   <span class="c">// a translucent tint over the blur</span>
+    .<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Frosted"</span>).<span class="f">SemiBold</span>());               <span class="c">// drawn sharp over both</span>
+<span class="k">return</span> <span class="f">Div</span>().<span class="f">Relative</span>().<span class="f">SizeFull</span>().<span class="f">Children</span>(page, panel);</code></pre></div>
+
+<p>It blurs everything drawn before the node where it lies, overlays included, and nothing after it, so a frosted popover over a frosted toolbar blurs the toolbar too. The GPU ends its pass there, copies and blurs the region under the node, and goes on, which costs about 0.07 ms of GPU time a panel at 2× on an Apple M5 Pro: a few panels a window, not dozens. A panel that moves, or content that moves under one, is blurred again each frame without a repaint.</p>
 
 <h2 id="overlays">Overlays<a class="anchor" href="#overlays"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
@@ -334,7 +358,9 @@ window.<span class="m">ScrollbarColor</span> = <span class="t">Rgba</span>.<span
       <li><a href="#svg">SVG</a></li>
       <li><a href="#paths-and-canvases">Paths and canvases</a></li>
       <li><a href="#opacity-and-transforms">Opacity and transforms</a></li>
+      <li class="sub"><a href="#pinching">Pinching</a></li>
       <li><a href="#clipping">Clipping</a></li>
+      <li><a href="#frosted-glass">Frosted glass</a></li>
       <li><a href="#overlays">Overlays</a></li>
       <li><a href="#scroll-views">Scroll views</a></li>
       </ul>
