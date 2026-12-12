@@ -424,7 +424,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
     int _pixelWidth, _pixelHeight, _configuredWidth, _configuredHeight;
     float _scale = 1, _toLogical = 1;
     long _frameInterval, _frameStart;
-    bool _frameRequested, _presented, _visible = true, _closing, _textInput, _disposed, _secureKeyboard;
+    bool _frameRequested, _presented, _visible = true, _closing, _textInput, _disposed, _secureKeyboard, _copyable;
     TextInputKind _textKind;
     string _title;
     CursorStyle _cursor;
@@ -840,7 +840,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         {
             Device = Gpu.Device,
             Format = _format,
-            Usage = TextureUsage.RenderAttachment,
+            Usage = _copyable ? TextureUsage.RenderAttachment | TextureUsage.CopySrc : TextureUsage.RenderAttachment,
             Width = (uint)_pixelWidth,
             Height = (uint)_pixelHeight,
             PresentMode = PresentMode.Fifo,
@@ -887,6 +887,12 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         }
 
         var api = Gpu.Api;
+        if (scene.BackdropCount > 0 && !_copyable)
+        {
+            _copyable = true;
+            Configure();
+        }
+
         SurfaceTexture st;
         api.SurfaceGetCurrentTexture(_surface, &st);
         if (st.Status != SurfaceGetCurrentTextureStatus.Success)
@@ -900,7 +906,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             return default;
         }
         var view = api.TextureCreateView(st.Texture, null);
-        var stats = _renderer.Render(scene, view, wait: false);
+        var stats = _renderer.Render(scene, _copyable ? st.Texture : null, view, wait: false);
         api.SurfacePresent(_surface);
         api.TextureViewRelease(view);
         api.TextureRelease(st.Texture);

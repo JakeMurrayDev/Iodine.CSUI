@@ -1554,6 +1554,8 @@ static Iodine.CSUI.NativeMenuItem.Separator() -> Iodine.CSUI.NativeMenuItem!
 static Iodine.CSUI.NativeMenuItem.Standard(Iodine.CSUI.MenuRole role, string? label = null) -> Iodine.CSUI.NativeMenuItem!
 static Iodine.CSUI.Node.operator !=(Iodine.CSUI.Node a, Iodine.CSUI.Node b) -> bool
 static Iodine.CSUI.Node.operator ==(Iodine.CSUI.Node a, Iodine.CSUI.Node b) -> bool
+static Iodine.CSUI.NodeDrawing.BackdropBlur(this Iodine.CSUI.Node n, System.Func<float>! radius) -> Iodine.CSUI.Node
+static Iodine.CSUI.NodeDrawing.BackdropBlur(this Iodine.CSUI.Node n, float radius) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeDrawing.DragScroll(this Iodine.CSUI.Node n, bool on = true) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeDrawing.Fit(this Iodine.CSUI.Node n, Iodine.CSUI.ImageFit fit) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeDrawing.Opacity(this Iodine.CSUI.Node n, System.Func<float>! opacity) -> Iodine.CSUI.Node

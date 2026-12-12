@@ -172,8 +172,13 @@ public record struct GpuFrameStats
 /// storage buffers; when it was only edited in place, it uploads the edits. It then issues one instanced draw per
 /// batch, with an image batch split where its page changes. Glyph atlases and image pages are uploaded as they
 /// change.
+/// <para>
+/// At a backdrop's place in draw order the renderer ends its pass and copies the region under the backdrop out of the
+/// target. It shrinks the copy by a box filter until the blur is a few texels wide, blurs it with a Gaussian across and
+/// then down, and goes on drawing; the backdrop's shape samples the small blur where it draws.
+/// </para>
 /// </remarks>
-public sealed unsafe class SceneRenderer : IDisposable
+public sealed unsafe partial class SceneRenderer : IDisposable
 {
     readonly GpuContext _gpu;
     readonly WebGPU _api;
@@ -269,6 +274,7 @@ public sealed unsafe class SceneRenderer : IDisposable
         _spritePipe = CreatePipeline(device, module, layout, "vs_sprite", "fs_sprite");
         _colorSpritePipe = CreatePipeline(device, module, layout, "vs_color_sprite", "fs_color_sprite");
         _imagePipe = CreatePipeline(device, module, layout, "vs_image", "fs_image");
+        _backdropPipe = CreatePipeline(device, module, layout, "vs_quad", "fs_backdrop");
         if (_subpixel)
         {
             _spriteRed = CreatePipeline(device, module, layout, "vs_sprite", "fs_sprite_r", ColorWriteMask.Red);
@@ -532,14 +538,22 @@ public sealed unsafe class SceneRenderer : IDisposable
     /// <param name="wait"><see langword="true"/> to block until the GPU has finished the frame; <see langword="false"/> to return once it is submitted.</param>
     /// <returns>The frame's timing, draw calls and uploaded bytes.</returns>
     /// <remarks>The scene's in-place edits are marked uploaded, so the next frame of the same scene uploads only what changes after this one.</remarks>
-    public GpuFrameStats Render(Scene scene, TextureView* target, bool wait)
+    public GpuFrameStats Render(Scene scene, TextureView* target, bool wait) => Render(scene, null, target, wait);
+
+    /// <summary>Draws a scene into a target, clearing it to <see cref="ClearColor"/> first, and blurring behind its backdrops.</summary>
+    /// <param name="scene">The finished scene to draw.</param>
+    /// <param name="targetTexture">The texture <paramref name="target"/> views, which backdrop blurs copy from; it needs <see cref="TextureUsage.CopySrc"/>. Without it the scene's backdrops draw nothing.</param>
+    /// <param name="target">The view to draw into.</param>
+    /// <param name="wait"><see langword="true"/> to wait for the GPU to finish, so the stats include its time.</param>
+    /// <returns>What the frame took and drew.</returns>
+    public GpuFrameStats Render(Scene scene, Texture* targetTexture, TextureView* target, bool wait)
     {
         var stats = new GpuFrameStats();
         long t0 = Stopwatch.GetTimestamp();
         UploadAtlas();
         UploadImages();
 
-        bool grew = _quads.Ensure((ulong)(scene.QuadCount * sizeof(QuadPrim)))
+        bool grew = _quads.Ensure((ulong)((scene.QuadCount + scene.BackdropCount) * sizeof(QuadPrim)))
                   | _shadows.Ensure((ulong)(scene.ShadowCount * sizeof(ShadowPrim)))
                   | _sprites.Ensure((ulong)((scene.SpriteCount + scene.ColorSpriteCount + scene.ImageCount) * sizeof(SpritePrim)))
                   | _layers.Ensure((ulong)(scene.LayerCount * sizeof(LayerPrim)))
@@ -666,6 +680,8 @@ public sealed unsafe class SceneRenderer : IDisposable
             }
         }
         scene.ClearEdits();
+        bool blurs = scene.BackdropCount > 0 && targetTexture != null && PrepareBackdrops(scene);
+        int slot = 0;
 
         var enc = _api.DeviceCreateCommandEncoder(_gpu.Device, null);
         var c = ClearColor;
@@ -681,6 +697,34 @@ public sealed unsafe class SceneRenderer : IDisposable
         bool subpixel = _subpixel && ClearColor.A >= 1;
         foreach (var b in scene.Batches)
         {
+            if (b.Kind == PrimitiveKind.Backdrop)
+            {
+                for (int i = b.Start; blurs && i < b.Start + b.Count; i++)
+                {
+                    _api.RenderPassEncoderEnd(pass);
+                    _api.RenderPassEncoderRelease(pass);
+                    var group = EncodeBlur(enc, targetTexture, i, ref slot);
+                    var resume = new RenderPassColorAttachment { View = target, LoadOp = LoadOp.Load, StoreOp = StoreOp.Store };
+                    var resumed = new RenderPassDescriptor { ColorAttachmentCount = 1, ColorAttachments = &resume };
+                    pass = _api.CommandEncoderBeginRenderPass(enc, &resumed);
+                    _api.RenderPassEncoderSetBindGroup(pass, 0, _bindGroup, 0, null);
+                    if (group == null)
+                    {
+                        _api.RenderPassEncoderSetBindGroup(pass, 1, _noImage.BindGroup, 0, null);
+                        continue;
+                    }
+
+                    _api.RenderPassEncoderSetBindGroup(pass, 1, group, 0, null);
+                    _api.RenderPassEncoderSetPipeline(pass, _backdropPipe);
+                    _api.RenderPassEncoderDraw(pass, 4, 1, 0, (uint)(scene.QuadCount + i));
+                    stats.DrawCalls++;
+                }
+
+                current = null;
+                boundGroup = null;
+                continue;
+            }
+
             if (subpixel && b.Kind == PrimitiveKind.Sprite)
             {
                 _api.RenderPassEncoderSetPipeline(pass, _spriteRed);
@@ -735,6 +779,11 @@ public sealed unsafe class SceneRenderer : IDisposable
             }
         }
         _api.RenderPassEncoderEnd(pass);
+        if (blurs)
+        {
+            UploadBlurParams(slot);
+        }
+
         var cb = _api.CommandEncoderFinish(enc, null);
         _api.QueueSubmit(_gpu.Queue, 1, &cb);
         _api.CommandBufferRelease(cb);
@@ -754,6 +803,7 @@ public sealed unsafe class SceneRenderer : IDisposable
     public void Dispose()
     {
         _api.QueueSubmit(_gpu.Queue, 0, null);
+        DisposeBackdrops();
         if (_bindGroup != null)
         {
             _api.BindGroupRelease(_bindGroup);
@@ -843,7 +893,7 @@ public sealed unsafe class OffscreenTarget : IDisposable
     /// <value>The texture, in <see cref="Format"/>.</value>
     public Texture* Texture { get; }
 
-    /// <summary>Gets a view of the texture, to pass to <see cref="SceneRenderer.Render"/>.</summary>
+    /// <summary>Gets a view of the texture, to pass to <see cref="SceneRenderer.Render(Scene, Texture*, TextureView*, bool)"/>.</summary>
     /// <value>The texture's view.</value>
     public TextureView* View { get; }
 

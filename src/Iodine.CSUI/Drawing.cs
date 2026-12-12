@@ -164,6 +164,7 @@ internal struct NodeEffects
     public int LayerStamp;
     public bool Live;
     public Bounds PaintBox;
+    public float Backdrop;
 
     public static NodeEffects New => new() { Opacity = 1 };
 }
@@ -287,6 +288,27 @@ internal sealed partial class UiStore
 
             InvalidatePaint(id);
         }
+    }
+
+    internal void SetBackdrop(Node n, float radius)
+    {
+        int id = Check(n);
+        radius = Math.Max(0, radius);
+        ref var e = ref EffectsOf(id);
+        if (Unsafe.IsNullRef(ref e) ? radius == 0 : e.Backdrop == radius)
+        {
+            return;
+        }
+
+        EffectsRef(id).Backdrop = radius;
+        InvalidatePaint(id);
+    }
+
+    /// <summary>How far the node blurs what is under it, or 0.</summary>
+    internal float BackdropOf(int id)
+    {
+        ref var e = ref EffectsOf(id);
+        return Unsafe.IsNullRef(ref e) ? 0 : e.Backdrop;
     }
 
     internal void SetOverlay(Node n, bool overlay, int priority, bool snap)
@@ -502,6 +524,42 @@ public static class NodeDrawing
     public static Node Transform(this Node n, Transform transform)
     {
         n.Store.SetTransform(n, transform);
+        return n;
+    }
+
+    /// <summary>
+    /// Blurs what is drawn under the node, inside its rounded box, as frosted glass does: the node's own background then
+    /// tints the blur, so a translucent one shows it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// It is CSS's <c>backdrop-filter: blur()</c>: everything drawn before the node where it lies is blurred, the window's
+    /// content under an overlay included, and nothing drawn after it, its own children included. The radius is about
+    /// the standard deviation of a Gaussian blur.
+    /// </para>
+    /// <para>
+    /// The renderer ends its pass at the node's place in draw order, blurs that part of what it has drawn on the GPU,
+    /// and goes on, so each backdrop costs a few small passes. A window on screen and an offscreen host blur; a host
+    /// that draws nothing ignores it.
+    /// </para>
+    /// </remarks>
+    /// <param name="n">The node.</param>
+    /// <param name="radius">How far the blur spreads, in logical pixels; 0 for none.</param>
+    /// <returns><paramref name="n"/>, for chaining.</returns>
+    public static Node BackdropBlur(this Node n, float radius)
+    {
+        n.Store.SetBackdrop(n, radius);
+        return n;
+    }
+
+    /// <summary>Binds how far the node blurs what is drawn under it to a computation.</summary>
+    /// <remarks>A change repaints the window; see <see cref="BackdropBlur(Node, float)"/>.</remarks>
+    /// <param name="n">The node.</param>
+    /// <param name="radius">Computes the radius, in logical pixels, read as a signal.</param>
+    /// <returns><paramref name="n"/>, for chaining.</returns>
+    public static Node BackdropBlur(this Node n, Func<float> radius)
+    {
+        Reactive.Bind(n, radius, static (node, v) => node.Store.SetBackdrop(node, v));
         return n;
     }
 

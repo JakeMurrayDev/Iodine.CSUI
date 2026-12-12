@@ -154,6 +154,26 @@ static unsafe class ShellCheck
         clear.Dispose();
         glass.Dispose();
         Pump(2);
+
+        var frosted = new PlatformWindow(new WindowOptions { Title = "Backdrop", Size = new Size(300, 200) }, text);
+        int drawn = 0;
+        var blurred = SignalWindow.Mount(frosted, () => Div().SizeFull().Bg(Rgba.Hex(0x2060C0)).Children(
+            Div().Absolute().Left(20).Top(20).Size(80).Bg(Rgba.Hex(0xF0A020)),
+            Div().Absolute().Left(40).Top(40).W(200).H(100).Rounded(12).BackdropBlur(12).Bg(Rgba.White.WithAlpha(0.2f))));
+        frosted.Frame += () =>
+        {
+            blurred.Draw();
+            drawn++;
+        };
+        Pump(3);
+        blurred.InvalidatePaint();
+        frosted.RequestFrame();
+        Pump(3);
+        Check("a backdrop blur makes the window's surface one it can copy from, and it goes on drawing",
+            frosted.SurfaceCopyable && drawn >= 2 && blurred.LastStats.DrawCalls >= 3, $"{drawn} frames, {blurred.LastStats.DrawCalls} draw calls");
+        blurred.Dispose();
+        frosted.Dispose();
+        Pump(2);
     }
 
     static void Check(string what, bool ok, string detail = "")

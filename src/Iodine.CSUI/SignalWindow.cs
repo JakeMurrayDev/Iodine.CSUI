@@ -890,7 +890,8 @@ public sealed partial class SignalWindow : IDisposable
         bool own = (ui.Flags & UiFlags.OwnBackground) != 0;
         var background = _store.BackgroundOf(in ui, in st);
         ui.Quad = Painter.PaintBox(_scene, st, background, b, mask, scale, hovered,
-            reserve: own || st.HoverBackground.HasValue || (ui.Flags & UiFlags.StateStyled) != 0);
+            reserve: own || st.HoverBackground.HasValue || (ui.Flags & UiFlags.StateStyled) != 0,
+            backdrop: (ui.Flags & UiFlags.Effects) != 0 ? _store.BackdropOf(id) : 0);
         if ((ui.Flags & UiFlags.Text) != 0)
         {
             _store.PaintText(id, _host.Text, _scene, b.Origin, _store.WithOwnColor(in ui, ts.Refine(st)), mask, scale);

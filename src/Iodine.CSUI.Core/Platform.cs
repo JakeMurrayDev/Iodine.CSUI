@@ -106,7 +106,7 @@ public sealed unsafe class HeadlessHost : IRenderHost, IDisposable
     }
 
     /// <inheritdoc />
-    public GpuFrameStats Present(Scene scene) => _renderer.Render(scene, _target.View, WaitForGpu);
+    public GpuFrameStats Present(Scene scene) => _renderer.Render(scene, _target.Texture, _target.View, WaitForGpu);
 
     /// <summary>Reads the texture's pixels back from the GPU.</summary>
     /// <returns>The pixels, 4 bytes each in RGBA order, row by row from the top.</returns>

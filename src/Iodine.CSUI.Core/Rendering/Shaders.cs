@@ -197,6 +197,21 @@ struct QuadOut {
     return color * (outer_a * layer_alpha(l, i.w, q.mask));
 }
 
+// ---------------------------------------------------------------- backdrops
+// A backdrop's blur inside its rounded box. The renderer writes in the quad's bg the region the blur was made from;
+// the blur is smaller than the region, and filtering scales it back up. Drawn with vs_quad: backdrop shapes follow
+// the quads in their buffer.
+@fragment fn fs_backdrop(i: QuadOut) -> @location(0) vec4<f32> {
+    let q = quads[i.id];
+    let l = layers[q.layer];
+    let half_size = q.bounds.zw * 0.5;
+    let rel = i.p - (q.bounds.xy + half_size);
+    let r = min(pick_radius(rel, q.radii), min(half_size.x, half_size.y));
+    let a = saturate(0.5 - rrect_sdf(rel, half_size, r) * layer_scale(l));
+    let uv = (i.pos.xy - q.bg.xy) / q.bg.zw;
+    return textureSampleLevel(image_tex, atlas_sampler, uv, 0.0) * (a * layer_alpha(l, i.w, q.mask));
+}
+
 // ---------------------------------------------------------------- shadows
 struct ShadowOut {
     @builtin(position) pos: vec4<f32>,

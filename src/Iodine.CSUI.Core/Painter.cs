@@ -31,6 +31,20 @@ public static class Painter
     /// <param name="reserve"><see langword="true"/> to give a box with nothing to draw a transparent quad anyway, so a later color change can restyle it in place.</param>
     /// <returns>The quad's index in the scene, <see cref="NoQuad"/> or <see cref="ClippedQuad"/>.</returns>
     public static int PaintBox(Scene scene, in Style s, Rgba background, in Bounds logical, in Bounds maskDevice, float scale, bool hovered, bool reserve = false)
+        => PaintBox(scene, in s, background, in logical, in maskDevice, scale, hovered, reserve, backdrop: 0);
+
+    /// <summary>Paints a box: its shadow, a backdrop blur, then its background and border as a quad.</summary>
+    /// <param name="scene">The scene to add the primitives to.</param>
+    /// <param name="s">The box's style.</param>
+    /// <param name="background">The color the box is filled with.</param>
+    /// <param name="logical">The box, in logical pixels.</param>
+    /// <param name="maskDevice">The content mask the box is clipped to, in device pixels.</param>
+    /// <param name="scale">The number of device pixels per logical pixel.</param>
+    /// <param name="hovered">Whether the box is hovered, so its hover background shows.</param>
+    /// <param name="reserve">Whether to add a quad even when it would draw nothing, so it can be restyled in place.</param>
+    /// <param name="backdrop">How far to blur what is under the box, in logical pixels; 0 for none.</param>
+    /// <returns>The quad's index in the scene, <see cref="NoQuad"/> or <see cref="ClippedQuad"/>.</returns>
+    public static int PaintBox(Scene scene, in Style s, Rgba background, in Bounds logical, in Bounds maskDevice, float scale, bool hovered, bool reserve, float backdrop)
     {
         var db = logical.Scale(scale);
         if (s.Shadow is BoxShadow sh)
@@ -42,6 +56,15 @@ public static class Painter
                 CornerRadii = s.CornerRadii.Scale(scale),
                 Color = sh.Color,
                 Blur = sh.Blur * scale,
+            });
+        }
+
+        if (backdrop > 0)
+        {
+            scene.InsertBackdrop(new BackdropPrim
+            {
+                Shape = new QuadPrim { Bounds = db, ContentMask = maskDevice, CornerRadii = s.CornerRadii.Scale(scale) },
+                Radius = backdrop * scale,
             });
         }
         if (!reserve && !HasQuad(s, background, hovered))

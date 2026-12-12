@@ -234,6 +234,9 @@ public sealed unsafe partial class PlatformWindow
     /// <summary>Whether a material view lies behind the window's drawing (macOS), for checks.</summary>
     internal bool NativeMaterial => OperatingSystem.IsMacOS() && _metalView != 0 && MacWindow.HasMaterial(_metalView);
 
+    /// <summary>Gets a value indicating whether the window's surface allows copying from it, as a backdrop blur needs.</summary>
+    internal bool SurfaceCopyable => _copyable;
+
     /// <summary>Whether the content runs under the title bar (macOS), for checks.</summary>
     internal bool NativeFullSizeContent => OperatingSystem.IsMacOS() && _nsWindow != 0 && MacWindow.HasFullSizeContent(_nsWindow);
 

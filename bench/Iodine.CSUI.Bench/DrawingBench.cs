@@ -437,6 +437,35 @@ static class DrawingBench
                 w.Dispose();
             }
 
+            foreach (int panels in (ReadOnlySpan<int>)[0, 1, 5])
+            {
+                Node root = default;
+                var w = SignalWindow.Mount(gpuHost, () =>
+                {
+                    root = UI.Div().SizeFull().Flex().FlexWrap().P(10).Gap(6);
+                    for (int i = 0; i < 300; i++)
+                    {
+                        root.Child(UI.Div().W(60).H(40).Rounded(6).Bg(Rgba.Hsl(i * 37 % 360, 0.6f, 0.5f)));
+                    }
+
+                    for (int i = 0; i < panels; i++)
+                    {
+                        root.Child(UI.Div().Absolute().Left(40 + i * 230).Top(80 + i * 90).W(360).H(220).Rounded(16)
+                            .BackdropBlur(20).Bg(Rgba.White.WithAlpha(0.25f)).P(16).Child(UI.Text("Frosted")));
+                    }
+
+                    return root;
+                });
+                w.Draw();
+                var t = Micro.Time(() => { root.InvalidatePaint(); w.Draw(); }, 400, warmup: 40);
+                Add(panels == 0
+                    ? "GPU frame: 300 cards, repainted, no backdrop blur"
+                    : $"GPU frame: the same under {panels} frosted panel{(panels > 1 ? "s" : "")} (blur 20 px)", t,
+                    $"{w.LastStats.DrawCalls} draw calls, GPU {w.LastStats.GpuWaitMs:0.00} ms, {GpuThroughput(gpu, gpuHost, root, w):0.000} ms a frame back to back");
+                w.Dispose();
+            }
+
+
             using var gallery = new SignalsGalleryApp(gpuHost);
             gallery.Draw();
             Directory.CreateDirectory(o.OutDir);
@@ -516,6 +545,32 @@ static class DrawingBench
         }
         g.Add(0x3B);
         return g.ToArray();
+    }
+
+    /// <summary>
+    /// What a repainted frame takes on the GPU when frames are sent back to back and waited for once, in ms: the time
+    /// a waited frame reports includes the GPU waking, which can be more than the work.
+    /// </summary>
+    static double GpuThroughput(GpuContext gpu, HeadlessHost host, Node root, SignalWindow w)
+    {
+        host.WaitForGpu = false;
+        var best = double.MaxValue;
+        for (int round = 0; round < 5; round++)
+        {
+            gpu.WaitIdle();
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            for (int i = 0; i < 100; i++)
+            {
+                root.InvalidatePaint();
+                w.Draw();
+            }
+
+            gpu.WaitIdle();
+            best = Math.Min(best, System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds / 100);
+        }
+
+        host.WaitForGpu = true;
+        return best;
     }
 
     static ImageData Swatch(int n, int seed)

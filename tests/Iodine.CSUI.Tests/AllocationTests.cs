@@ -24,7 +24,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         "text rewrap", "text select",
         "animate colors", "animate widths", "timer text", "frame callback",
         "draw fade", "draw spin", "draw scrollbars", "draw glide", "draw fling", "draw images", "draw svg", "draw colour glyphs", "draw subpixel text",
-        "draw gif kept", "draw gif streamed",
+        "draw gif kept", "draw gif streamed", "draw backdrop", "draw backdrop moving",
         "layout virtual", "layout virtual heights", "layout virtual sideways", "layout grid", "layout grid areas", "layout wrap",
         "services hover styles", "services actions", "services drag", "services theme",
         "services activate", "services provided theme", "services transitions", "services state effects", "services focus ring",
@@ -756,6 +756,25 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                             }
                         }
 
+                        window.Draw();
+                    };
+                }
+            case "draw backdrop":
+            case "draw backdrop moving":
+                {
+                    var x = Iodine.CSUI.UI.Signal(0f);
+                    bool moving = name.EndsWith("moving", StringComparison.Ordinal);
+                    var window = SignalWindow.Mount(host, () => Iodine.CSUI.UI.Div().SizeFull().Children(
+                        Iodine.CSUI.UI.Div().Absolute().Top(40).W(120).H(120).Bg(red).Rounded(12).Transform(() => moving ? Transform.Identity : Transform.Translate(x.Value, 0)),
+                        Iodine.CSUI.UI.Div().Absolute().Left(60).Top(60).W(300).H(160).Rounded(16).BackdropBlur(12).Bg(blue.WithAlpha(0.3f))
+                            .Transform(() => moving ? Transform.Translate(x.Value, 0) : Transform.Identity)
+                            .Child(Iodine.CSUI.UI.Text("Frosted")),
+                        Iodine.CSUI.UI.Div().Absolute().Left(420).Top(60).W(200).H(160).Rounded(16).BackdropBlur(6).Bg(blue.WithAlpha(0.2f))));
+                    app = window;
+                    window.Draw();
+                    return i =>
+                    {
+                        x.Value = i % 40 * 3;
                         window.Draw();
                     };
                 }
