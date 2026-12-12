@@ -22,11 +22,12 @@ public sealed class SelectableList<TKey> : IKeyedSource
     Action<ClickEvent>? _released;
     readonly Signal<int> _focusVersion = new(0);
     readonly Signal<int> _rowsVersion = new(0);
+    readonly Signal<bool> _emphasis = new(false);
     readonly Typeahead _typeahead;
     readonly TabSource _tabSource;
     TKey _focused = default!;
     TKey _tab = default!;
-    bool _hasFocused, _hasTab, _pendingFocus, _following;
+    bool _hasFocused, _hasTab, _pendingFocus, _following, _focusIn, _windowActive = true;
     Effect _followTab;
     Node _root;
     Node _control;
@@ -271,9 +272,11 @@ public sealed class SelectableList<TKey> : IKeyedSource
             node.OnTextInput(t => _typeahead.Text(in t));
         }
 
+        node.OnWindowActive(WindowActive);
         if (UsesVirtualFocus)
         {
             node.ActiveDescendant(ActiveRow);
+            node.OnWindowFocus(FocusMoved);
         }
         else
         {
@@ -464,7 +467,12 @@ public sealed class SelectableList<TKey> : IKeyedSource
         Reactive.OnCleanup(entry, static e => ((RowEntry)e).Removed());
         if (Selection.Mode != SelectionMode.None)
         {
-            Reactive.Bind(node, entry, static (n, e) => NodeExtensions.SetSelected(n, e.List.Selection.IsSelected(e.Key)));
+            Reactive.Bind(node, entry, static (n, e) =>
+            {
+                bool on = e.List.Selection.IsSelected(e.Key);
+                NodeExtensions.SetSelected(n, on);
+                n.Store.SetComponentStates(n, NodeStates.Emphasized, on && e.List._emphasis.Value ? NodeStates.Emphasized : NodeStates.None);
+            });
         }
 
         Reactive.Bind(node, entry, static (n, e) => e.List.Describe(n, e.Key));
@@ -529,10 +537,23 @@ public sealed class SelectableList<TKey> : IKeyedSource
 
     void FocusMoved(Node now)
     {
-        if (TryGetEntry(now, out var entry))
+        _focusIn = now.IsAlive && (_root.IsAlive && _root.Contains(now) || _control.IsAlive && _control == now);
+        if (_focusIn)
+        {
+            _windowActive = now.IsWindowActive();
+        }
+
+        _emphasis.Value = _focusIn && _windowActive;
+        if (!UsesVirtualFocus && TryGetEntry(now, out var entry))
         {
             entry.Focused();
         }
+    }
+
+    void WindowActive(bool active)
+    {
+        _windowActive = active;
+        _emphasis.Value = _focusIn && active;
     }
 
     void ClickedRow(string? value) => HandledRow()?.Clicked(value);

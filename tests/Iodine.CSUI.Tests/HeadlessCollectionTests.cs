@@ -39,6 +39,31 @@ public sealed class HeadlessCollectionTests
     });
 
     [Fact]
+    public void Selected_rows_are_emphasized_while_the_list_has_focus_in_the_active_window() => TestWindow.Run(() =>
+    {
+        var fruit = new ListCollection<Fruit, int>(static () => Fruits, static f => f.Id, static f => f.Name);
+        var box = new ListBox<int>(fruit, new SelectionModel<int>(SelectionMode.Multiple));
+        using var w = new TestWindow(() => Div().FlexCol().Children(
+            box.Root(Div().FlexCol().Label("Fruit").For(() => fruit.Items, f => box.Item(Div().H(20).Child(Text(f.Name)), f.Id))),
+            Div().Focusable().Label("Elsewhere").Role(Role.Button)));
+        w.Click(w.Get(Role.Option, "Apple")).Key(Key.Down, Modifiers.Shift);
+        var rows = w.QueryAll(Role.Option).Select(static o => o.Node).ToArray();
+        NodeStates[] Looks() => rows.Select(static r => r.States & (NodeStates.Selected | NodeStates.Emphasized)).ToArray();
+        const NodeStates Both = NodeStates.Selected | NodeStates.Emphasized;
+        Looks().Should().Equal(Both, Both, NodeStates.None, NodeStates.None);
+        w.Window.Dispatch(new WindowFocusEvent(false));
+        w.Draw();
+        Looks().Should().Equal(NodeStates.Selected, NodeStates.Selected, NodeStates.None, NodeStates.None);
+        w.Window.Dispatch(new WindowFocusEvent(true));
+        w.Draw();
+        Looks().Should().Equal(Both, Both, NodeStates.None, NodeStates.None);
+        w.Click(w.Get(Role.Button, "Elsewhere"));
+        Looks().Should().Equal(NodeStates.Selected, NodeStates.Selected, NodeStates.None, NodeStates.None);
+        w.Click(w.Get(Role.Option, "Date"));
+        Looks().Should().Equal(NodeStates.None, NodeStates.None, NodeStates.None, Both);
+    });
+
+    [Fact]
     public void Right_expands_and_enters_a_branch_and_Left_collapses_it_and_goes_up() => TestWindow.Run(() =>
     {
         var files = new TreeCollection<Entry, string>(() => Files, static e => e.Children, static e => e.Path, static e => e.Name);

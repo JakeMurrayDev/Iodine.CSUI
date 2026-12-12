@@ -69,6 +69,35 @@ public static unsafe class Platform
         }
     }
 
+    /// <summary>Occurs when the user picks another accent color, on the UI thread.</summary>
+    /// <remarks>It is raised on macOS, when AppKit says its system colors changed; elsewhere, never yet.</remarks>
+    public static event Action? AccentColorChanged
+    {
+        add
+        {
+            if (value is not null)
+            {
+                SystemAccent.Add(value);
+            }
+        }
+
+        remove
+        {
+            if (value is not null)
+            {
+                SystemAccent.Remove(value);
+            }
+        }
+    }
+
+    /// <summary>Gets the accent color the user picked for controls, in sRGB.</summary>
+    /// <value>
+    /// The color, as the OS shows it now: AppKit's control accent color on macOS. <see langword="null"/> where the OS
+    /// doesn't say, which is Windows and Linux for now.
+    /// </value>
+    /// <remarks>It is read each time, and needs no window.</remarks>
+    public static Rgba? AccentColor => SystemAccent.Read();
+
     /// <summary>Windows that share a GPU device: the first window's, unless a window was given its own.</summary>
     internal static GpuContext? SharedGpu { get => s_gpu; set => s_gpu = value; }
 
