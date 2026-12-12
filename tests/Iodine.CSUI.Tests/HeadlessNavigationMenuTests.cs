@@ -554,7 +554,7 @@ public class HeadlessNavigationMenuTests
         a.ProductsPanel.Should().Be(products);
     });
 
-[Collection(AllocationBudgets.Name)]
+    [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {
 

@@ -186,61 +186,61 @@ internal static class TestColorFont
                 w.U8(2); w.U16((ushort)s.Palette); w.F2Dot14(s.Alpha);
                 break;
             case Glyph g:
-            {
-                w.U8(10);
-                int child = w.Offset24();
-                w.U16((ushort)g.Id);
-                w.Patch24(child, Write(w, g.Child) - at);
-                break;
-            }
+                {
+                    w.U8(10);
+                    int child = w.Offset24();
+                    w.U16((ushort)g.Id);
+                    w.Patch24(child, Write(w, g.Child) - at);
+                    break;
+                }
             case Layers l:
                 w.U8(1); w.U8((byte)l.Count); w.U32((uint)l.First);
                 break;
             case Linear l:
-            {
-                w.U8(4);
-                int line = w.Offset24();
-                w.I16(l.X0); w.I16(l.Y0); w.I16(l.X1); w.I16(l.Y1); w.I16(l.X2); w.I16(l.Y2);
-                w.Patch24(line, WriteLine(w, l.Line) - at);
-                break;
-            }
+                {
+                    w.U8(4);
+                    int line = w.Offset24();
+                    w.I16(l.X0); w.I16(l.Y0); w.I16(l.X1); w.I16(l.Y1); w.I16(l.X2); w.I16(l.Y2);
+                    w.Patch24(line, WriteLine(w, l.Line) - at);
+                    break;
+                }
             case Radial r:
-            {
-                w.U8(6);
-                int line = w.Offset24();
-                w.I16(r.X0); w.I16(r.Y0); w.U16(r.R0); w.I16(r.X1); w.I16(r.Y1); w.U16(r.R1);
-                w.Patch24(line, WriteLine(w, r.Line) - at);
-                break;
-            }
+                {
+                    w.U8(6);
+                    int line = w.Offset24();
+                    w.I16(r.X0); w.I16(r.Y0); w.U16(r.R0); w.I16(r.X1); w.I16(r.Y1); w.U16(r.R1);
+                    w.Patch24(line, WriteLine(w, r.Line) - at);
+                    break;
+                }
             case Sweep s:
-            {
-                w.U8(8);
-                int line = w.Offset24();
-                // Stored in 180° per 1.0, less 1.0, so that 0° to 360° fits F2Dot14's -2 to 2.
-                w.I16(s.X); w.I16(s.Y); w.F2Dot14(s.StartDegrees / 180 - 1); w.F2Dot14(s.EndDegrees / 180 - 1);
-                w.Patch24(line, WriteLine(w, s.Line) - at);
-                break;
-            }
+                {
+                    w.U8(8);
+                    int line = w.Offset24();
+                    // Stored in 180° per 1.0, less 1.0, so that 0° to 360° fits F2Dot14's -2 to 2.
+                    w.I16(s.X); w.I16(s.Y); w.F2Dot14(s.StartDegrees / 180 - 1); w.F2Dot14(s.EndDegrees / 180 - 1);
+                    w.Patch24(line, WriteLine(w, s.Line) - at);
+                    break;
+                }
             case Composite c:
-            {
-                w.U8(32);
-                int source = w.Offset24();
-                w.U8((byte)c.Mode);
-                int backdrop = w.Offset24();
-                w.Patch24(source, Write(w, c.Source) - at);
-                w.Patch24(backdrop, Write(w, c.Backdrop) - at);
-                break;
-            }
+                {
+                    w.U8(32);
+                    int source = w.Offset24();
+                    w.U8((byte)c.Mode);
+                    int backdrop = w.Offset24();
+                    w.Patch24(source, Write(w, c.Source) - at);
+                    w.Patch24(backdrop, Write(w, c.Backdrop) - at);
+                    break;
+                }
             case Transform t:
-            {
-                w.U8(12);
-                int child = w.Offset24();
-                int affine = w.Offset24();
-                w.Patch24(child, Write(w, t.Child) - at);
-                w.Patch24(affine, w.Length - at);
-                w.Fixed(t.Xx); w.Fixed(t.Yx); w.Fixed(t.Xy); w.Fixed(t.Yy); w.Fixed(t.Dx); w.Fixed(t.Dy);
-                break;
-            }
+                {
+                    w.U8(12);
+                    int child = w.Offset24();
+                    int affine = w.Offset24();
+                    w.Patch24(child, Write(w, t.Child) - at);
+                    w.Patch24(affine, w.Length - at);
+                    w.Fixed(t.Xx); w.Fixed(t.Yx); w.Fixed(t.Xy); w.Fixed(t.Yy); w.Fixed(t.Dx); w.Fixed(t.Dy);
+                    break;
+                }
             default: throw new NotSupportedException(paint.ToString());
         }
         return at;

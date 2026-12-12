@@ -225,7 +225,7 @@ public class HeadlessScrollAreaTests
         a.A.IsHovering.Should().BeFalse();
     });
 
-[Collection(AllocationBudgets.Name)]
+    [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {
 

@@ -140,7 +140,10 @@ static class LayoutPage
                 .Bind(() => (float)width.Value, static (n, w) => n.StyleRef.Width = w)
                 .Bind(() => ratio.Value, static (n, r) => n.StyleRef.AspectRatio = r switch
                 {
-                    Ratio.Square => 1, Ratio.Video => 16f / 9f, Ratio.Photo => 4f / 3f, _ => 3f / 4f,
+                    Ratio.Square => 1,
+                    Ratio.Video => 16f / 9f,
+                    Ratio.Photo => 4f / 3f,
+                    _ => 3f / 4f,
                 }));
         }
         return Kit.Section("Aspect ratios", "A width and a ratio give the height.",

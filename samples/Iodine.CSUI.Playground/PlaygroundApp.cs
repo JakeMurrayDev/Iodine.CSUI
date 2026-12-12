@@ -277,7 +277,9 @@ public sealed class PlaygroundApp : IDisposable
             .OnAction<UseTheme>(a => _mode.Value = a.Mode)
             .OnAction<CycleTheme>(_ => _mode.Value = _mode.Peek() switch
             {
-                ThemeMode.System => ThemeMode.Light, ThemeMode.Light => ThemeMode.Dark, _ => ThemeMode.System,
+                ThemeMode.System => ThemeMode.Light,
+                ThemeMode.Light => ThemeMode.Dark,
+                _ => ThemeMode.System,
             })
             .Children(
                 Div().Flex().Flex1().MinH(0).Children(Sidebar(), Main()),

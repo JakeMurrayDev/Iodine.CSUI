@@ -306,7 +306,9 @@ static class DrawingPage
             c.Stroke(line.ToPath(), new StrokeStyle(2, LineCap.Round, LineJoin.Round), accent);
         }).H(140).WFull();
         var frames = EveryFrame(dt => wave.Value = wave.Peek() + (float)dt.TotalSeconds * 2);
-        Effect(() => { if (running.Value)
+        Effect(() =>
+        {
+            if (running.Value)
             {
                 frames.Resume();
             }

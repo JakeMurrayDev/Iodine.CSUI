@@ -452,7 +452,7 @@ public class ServicesTests
     });
 
     [Fact]
-    public void Keystrokes_parse_and_print() 
+    public void Keystrokes_parse_and_print()
     {
         Keystroke.Parse("ctrl-shift-p").Should().Be(new Keystroke(Key.P, Modifiers.Control | Modifiers.Shift));
         Keystroke.Parse("ctrl--").Should().Be(new Keystroke(Key.Minus, Modifiers.Control));

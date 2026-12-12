@@ -104,7 +104,8 @@ static class LayoutBench
 
             int autoGrid = Tree(new Style
             {
-                Display = Display.Grid, ColumnGap = 12,
+                Display = Display.Grid,
+                ColumnGap = 12,
                 Columns = GridTracks.Of(GridTrack.Auto, GridTrack.Fr(), GridTrack.Auto, GridTrack.Auto),
             }, 1000, i => Node(new Style(), words: 1 + (i * 7) % 5));
             Add("lay out a 250 × 4 table grid, 3 columns sized by content", Full(autoGrid, 1200, 800), "each cell measured narrowest and widest");

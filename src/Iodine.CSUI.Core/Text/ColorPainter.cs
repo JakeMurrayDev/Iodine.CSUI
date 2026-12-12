@@ -141,7 +141,9 @@ internal sealed unsafe class ColorPainter
         _transform++;
     }
 
-    void PopTransform() { if (_transform > 0)
+    void PopTransform()
+    {
+        if (_transform > 0)
         {
             _transform--;
         }
@@ -187,7 +189,9 @@ internal sealed unsafe class ColorPainter
         }
     }
 
-    void PopClip() { if (_clip > 0)
+    void PopClip()
+    {
+        if (_clip > 0)
         {
             _clip--;
         }
@@ -273,23 +277,23 @@ internal sealed unsafe class ColorPainter
 
                         break;
                     default:
-                    {
-                        // Counter-clockwise from +x in font units (y up), from the start angle to the end.
-                        float angle = MathF.Atan2(g.Y - a1, g.X - a0);
-                        if (angle < 0)
+                        {
+                            // Counter-clockwise from +x in font units (y up), from the start angle to the end.
+                            float angle = MathF.Atan2(g.Y - a1, g.X - a0);
+                            if (angle < 0)
                             {
                                 angle += 2 * MathF.PI;
                             }
 
                             float span = a3 - a2;
-                        if (MathF.Abs(span) < 1e-6f)
+                            if (MathF.Abs(span) < 1e-6f)
                             {
                                 continue;
                             }
 
                             t = (angle - a2) / span;
-                        break;
-                    }
+                            break;
+                        }
                 }
                 Over(px, i * 4, Sample(stops, t, lo, hi, extend) * k);
             }

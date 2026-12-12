@@ -92,16 +92,16 @@ public sealed class SignalsGalleryApp : ISignalsPage
         for (int y = 0; y < N; y++)
         {
             for (int x = 0; x < N; x++)
-        {
-            float dx = x - N / 2f, dy = y - N / 2f;
-            float hue = (MathF.Atan2(dy, dx) / MathF.Tau * 360 + seed * 60 + MathF.Sqrt(dx * dx + dy * dy) * 2) % 360;
-            var c = Rgba.Hsl((hue < 0 ? hue + 360 : hue) / 360f, 0.6f, 0.55f);
-            int i = (y * N + x) * 4;
-            px[i] = (byte)(c.R * 255);
-            px[i + 1] = (byte)(c.G * 255);
-            px[i + 2] = (byte)(c.B * 255);
-            px[i + 3] = 255;
-        }
+            {
+                float dx = x - N / 2f, dy = y - N / 2f;
+                float hue = (MathF.Atan2(dy, dx) / MathF.Tau * 360 + seed * 60 + MathF.Sqrt(dx * dx + dy * dy) * 2) % 360;
+                var c = Rgba.Hsl((hue < 0 ? hue + 360 : hue) / 360f, 0.6f, 0.55f);
+                int i = (y * N + x) * 4;
+                px[i] = (byte)(c.R * 255);
+                px[i + 1] = (byte)(c.G * 255);
+                px[i + 2] = (byte)(c.B * 255);
+                px[i + 3] = 255;
+            }
         }
 
         return ImageData.FromRgba(N, N, px, premultiplied: true);

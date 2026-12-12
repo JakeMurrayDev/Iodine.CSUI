@@ -614,13 +614,13 @@ public static class GridLayout
             else
             {
                 PlaceTracks(cols, colCount, colGap, outW - pbW - sumCols, pad.Left + bor.Left, st.JustifyContent switch
-            {
-                Justify.Center => AlignContent.Center,
-                Justify.End => AlignContent.End,
-                Justify.SpaceBetween => AlignContent.SpaceBetween,
-                Justify.SpaceAround => AlignContent.SpaceAround,
-                _ => AlignContent.Start,
-            });
+                {
+                    Justify.Center => AlignContent.Center,
+                    Justify.End => AlignContent.End,
+                    Justify.SpaceBetween => AlignContent.SpaceBetween,
+                    Justify.SpaceAround => AlignContent.SpaceAround,
+                    _ => AlignContent.Start,
+                });
             }
 
             if (subRows)
@@ -1172,27 +1172,27 @@ public static class GridLayout
         content.Clear();
         try
         {
-        if (intrinsic || (anyFr && indefinite))
-        {
-            for (int pass = 0; pass < 2; pass++)   // single-track items, then those spanning several
+            if (intrinsic || (anyFr && indefinite))
             {
-                for (int i = 0; i < ni; i++)
+                for (int pass = 0; pass < 2; pass++)   // single-track items, then those spanning several
                 {
-                    ref var it = ref items[i];
-                    if (!Counts(it, owner, axis))
+                    for (int i = 0; i < ni; i++)
+                    {
+                        ref var it = ref items[i];
+                        if (!Counts(it, owner, axis))
                         {
                             continue;
                         }
 
                         int start = columns ? it.Col : it.Row, span = columns ? it.ColSpan : it.RowSpan;
-                    if ((span == 1) != (pass == 0) || start >= n)
+                        if ((span == 1) != (pass == 0) || start >= n)
                         {
                             continue;
                         }
 
                         span = Math.Min(span, n - start);
-                    bool needed = false;
-                    for (int k = start; k < start + span; k++)
+                        bool needed = false;
+                        for (int k = start; k < start + span; k++)
                         {
                             needed |= tracks[k].MinAuto || tracks[k].MaxAuto || (tracks[k].Fr > 0 && indefinite);
                         }
@@ -1203,39 +1203,39 @@ public static class GridLayout
                         }
 
                         Contributions(t, ref it, columns, colAxis, rowAxis, availOther, out float minC, out float maxC);
-                    if (span == 1)
-                    {
-                        ref var tr = ref tracks[start];
-                        if (tr.MinAuto)
+                        if (span == 1)
+                        {
+                            ref var tr = ref tracks[start];
+                            if (tr.MinAuto)
                             {
                                 tr.Base = MathF.Max(tr.Base, minC);
                             }
 
                             content[start] = MathF.Max(content[start], maxC);
-                        continue;
-                    }
-                    // Spanning: what the spanned tracks lack goes equally to those sized by content.
-                    float have = gap * (span - 1), haveMax = gap * (span - 1);
-                    int autos = 0;
-                    for (int k = start; k < start + span; k++)
-                    {
-                        have += tracks[k].Base;
-                        haveMax += MathF.Max(tracks[k].Base, tracks[k].MaxAuto ? content[k] : float.IsFinite(tracks[k].Limit) ? tracks[k].Limit : 0);
-                        if (tracks[k].MinAuto || tracks[k].MaxAuto)
+                            continue;
+                        }
+                        // Spanning: what the spanned tracks lack goes equally to those sized by content.
+                        float have = gap * (span - 1), haveMax = gap * (span - 1);
+                        int autos = 0;
+                        for (int k = start; k < start + span; k++)
+                        {
+                            have += tracks[k].Base;
+                            haveMax += MathF.Max(tracks[k].Base, tracks[k].MaxAuto ? content[k] : float.IsFinite(tracks[k].Limit) ? tracks[k].Limit : 0);
+                            if (tracks[k].MinAuto || tracks[k].MaxAuto)
                             {
                                 autos++;
                             }
                         }
-                    if (autos == 0)
+                        if (autos == 0)
                         {
                             continue;
                         }
 
                         float addMin = MathF.Max(0, minC - have) / autos, addMax = MathF.Max(0, maxC - haveMax) / autos;
-                    for (int k = start; k < start + span; k++)
-                    {
-                        ref var tr = ref tracks[k];
-                        if (!tr.MinAuto && !tr.MaxAuto)
+                        for (int k = start; k < start + span; k++)
+                        {
+                            ref var tr = ref tracks[k];
+                            if (!tr.MinAuto && !tr.MaxAuto)
                             {
                                 continue;
                             }
@@ -1246,30 +1246,30 @@ public static class GridLayout
                             }
 
                             content[k] = MathF.Max(content[k], MathF.Max(tr.Base, content[k] + addMax));
+                        }
                     }
                 }
             }
-        }
-        for (int k = 0; k < n; k++)
-        {
-            ref var tr = ref tracks[k];
-            if (tr.MaxAuto)
+            for (int k = 0; k < n; k++)
+            {
+                ref var tr = ref tracks[k];
+                if (tr.MaxAuto)
                 {
                     tr.Limit = MathF.Max(tr.Base, content[k]);
                 }
             }
 
-        // Grow non-flexible tracks toward their maximums: all the way when the space is unknown (they take
-        // their natural sizes), else equally while there is room.
-        float used = gap * (n - 1);
-        for (int k = 0; k < n; k++)
+            // Grow non-flexible tracks toward their maximums: all the way when the space is unknown (they take
+            // their natural sizes), else equally while there is room.
+            float used = gap * (n - 1);
+            for (int k = 0; k < n; k++)
             {
                 used += tracks[k].Base;
             }
 
             if (indefinite)
-        {
-            for (int k = 0; k < n; k++)
+            {
+                for (int k = 0; k < n; k++)
                 {
                     if (tracks[k].Fr == 0 && float.IsFinite(tracks[k].Limit))
                     {
@@ -1277,13 +1277,13 @@ public static class GridLayout
                     }
                 }
             }
-        else
-        {
-            float free = space - used;
-            for (int round = 0; round < n && free > 0.001f; round++)
+            else
             {
-                int growing = 0;
-                for (int k = 0; k < n; k++)
+                float free = space - used;
+                for (int round = 0; round < n && free > 0.001f; round++)
+                {
+                    int growing = 0;
+                    for (int k = 0; k < n; k++)
                     {
                         if (tracks[k].Fr == 0 && tracks[k].Limit > tracks[k].Base)
                         {
@@ -1297,30 +1297,30 @@ public static class GridLayout
                     }
 
                     float share = free / growing;
-                for (int k = 0; k < n; k++)
-                {
-                    ref var tr = ref tracks[k];
-                    if (tr.Fr != 0 || tr.Limit <= tr.Base)
+                    for (int k = 0; k < n; k++)
+                    {
+                        ref var tr = ref tracks[k];
+                        if (tr.Fr != 0 || tr.Limit <= tr.Base)
                         {
                             continue;
                         }
 
                         float add = MathF.Min(share, tr.Limit - tr.Base);
-                    tr.Base += add;
-                    free -= add;
+                        tr.Base += add;
+                        free -= add;
+                    }
                 }
             }
-        }
 
-        // Fr tracks share what is left, each never below its minimum; with no space given, each takes the
-        // size that fits its content at the largest share any of them needs.
-        if (anyFr)
-        {
-            float frSize;
-            if (indefinite)
+            // Fr tracks share what is left, each never below its minimum; with no space given, each takes the
+            // size that fits its content at the largest share any of them needs.
+            if (anyFr)
             {
-                frSize = 0;
-                for (int k = 0; k < n; k++)
+                float frSize;
+                if (indefinite)
+                {
+                    frSize = 0;
+                    for (int k = 0; k < n; k++)
                     {
                         if (tracks[k].Fr > 0)
                         {
@@ -1328,12 +1328,12 @@ public static class GridLayout
                         }
                     }
                 }
-            else
-            {
-                float left = space - gap * (n - 1), sumFr = 0;
-                for (int k = 0; k < n; k++)
+                else
                 {
-                    if (tracks[k].Fr > 0)
+                    float left = space - gap * (n - 1), sumFr = 0;
+                    for (int k = 0; k < n; k++)
+                    {
+                        if (tracks[k].Fr > 0)
                         {
                             sumFr += tracks[k].Fr;
                         }
@@ -1342,38 +1342,38 @@ public static class GridLayout
                             left -= tracks[k].Base;
                         }
                     }
-                // A track whose minimum exceeds its share keeps its minimum and drops out of the sharing.
-                if (n > 128)
+                    // A track whose minimum exceeds its share keeps its minimum and drops out of the sharing.
+                    if (n > 128)
                     {
                         rentedFixed = ArrayPool<bool>.Shared.Rent(n);
                     }
 
                     Span<bool> fixedFr = rentedFixed != null ? rentedFixed.AsSpan(0, n) : stackalloc bool[n];
-                fixedFr.Clear();
-                frSize = 0;
-                for (int round = 0; round <= n; round++)
-                {
-                    frSize = sumFr > 0 ? MathF.Max(0, left) / MathF.Max(sumFr, 1) : 0;
-                    bool changed = false;
-                    for (int k = 0; k < n; k++)
+                    fixedFr.Clear();
+                    frSize = 0;
+                    for (int round = 0; round <= n; round++)
                     {
-                        if (tracks[k].Fr == 0 || fixedFr[k] || tracks[k].Base <= tracks[k].Fr * frSize)
+                        frSize = sumFr > 0 ? MathF.Max(0, left) / MathF.Max(sumFr, 1) : 0;
+                        bool changed = false;
+                        for (int k = 0; k < n; k++)
+                        {
+                            if (tracks[k].Fr == 0 || fixedFr[k] || tracks[k].Base <= tracks[k].Fr * frSize)
                             {
                                 continue;
                             }
 
                             fixedFr[k] = true;
-                        sumFr -= tracks[k].Fr;
-                        left -= tracks[k].Base;
-                        changed = true;
-                    }
-                    if (!changed)
+                            sumFr -= tracks[k].Fr;
+                            left -= tracks[k].Base;
+                            changed = true;
+                        }
+                        if (!changed)
                         {
                             break;
                         }
                     }
-            }
-            for (int k = 0; k < n; k++)
+                }
+                for (int k = 0; k < n; k++)
                 {
                     if (tracks[k].Fr > 0)
                     {
@@ -1382,20 +1382,20 @@ public static class GridLayout
                 }
             }
 
-        // Stretch auto tracks into what is still spare.
-        if (stretch && !indefinite)
-        {
-            float total = gap * (n - 1);
-            int autos = 0;
-            for (int k = 0; k < n; k++)
+            // Stretch auto tracks into what is still spare.
+            if (stretch && !indefinite)
             {
-                total += tracks[k].Base;
-                if (tracks[k].MaxAuto)
+                float total = gap * (n - 1);
+                int autos = 0;
+                for (int k = 0; k < n; k++)
+                {
+                    total += tracks[k].Base;
+                    if (tracks[k].MaxAuto)
                     {
                         autos++;
                     }
                 }
-            if (autos > 0 && space > total)
+                if (autos > 0 && space > total)
                 {
                     for (int k = 0; k < n; k++)
                     {

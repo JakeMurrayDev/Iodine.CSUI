@@ -246,8 +246,13 @@ public sealed unsafe class TextSystem : IDisposable
         var p = line.Paragraph;
         var one = new TextLine
         {
-            GlyphStart = 0, GlyphEnd = line.Glyphs.Length, TextStart = 0, TextEnd = line.Text.Length,
-            Width = line.Width, PenStart = 0, PenEnd = line.Width,
+            GlyphStart = 0,
+            GlyphEnd = line.Glyphs.Length,
+            TextStart = 0,
+            TextEnd = line.Text.Length,
+            Width = line.Width,
+            PenStart = 0,
+            PenEnd = line.Width,
         };
         PaintLines(scene, line.Text, line.Glyphs, new ReadOnlySpan<TextLine>(in one),
             new ParagraphPaint(line.FontSize, line.LineHeight, line.Ascent, line.Width, p.BaseLevel, p.PrimaryFont),
@@ -457,7 +462,7 @@ public sealed unsafe class TextSystem : IDisposable
             }
             x += (piece.End < glyphs.Length ? glyphs[piece.End].X : p.ParagraphWidth) - pieceStart;
         }
-        done:
+    done:
         DrawGlyph(scene, new ShapedGlyph { Id = dots, Font = p.PrimaryFont }, end, baselineY, sizePx, scale, color, mask);
         FlushRun(scene);
     }

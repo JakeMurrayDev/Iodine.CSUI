@@ -132,8 +132,13 @@ public static class TextLayout
 
         return new TextLine
         {
-            GlyphStart = 0, GlyphEnd = n, TextStart = 0, TextEnd = text.Length,
-            Width = paragraphWidth - trailing, PenStart = 0, PenEnd = paragraphWidth,
+            GlyphStart = 0,
+            GlyphEnd = n,
+            TextStart = 0,
+            TextEnd = text.Length,
+            Width = paragraphWidth - trailing,
+            PenStart = 0,
+            PenEnd = paragraphWidth,
         };
     }
 
@@ -273,7 +278,9 @@ public static class TextLayout
             }
             // Text that ends in a line break ends on an empty line (where a caret after the break goes);
             // a line limit drops it quietly, since it shows nothing.
-            if (trailingBreak) { if (Count < _maxLines && _endsText)
+            if (trailingBreak)
+            {
+                if (Count < _maxLines && _endsText)
                 {
                     Emit(n);
                 }
@@ -309,10 +316,13 @@ public static class TextLayout
 
                 Lines[Count] = new TextLine
                 {
-                    GlyphStart = start, GlyphEnd = end,
+                    GlyphStart = start,
+                    GlyphEnd = end,
                     TextStart = start < glyphs.Length ? TextStartAt(_text, glyphs, start) : _textEnd,
                     TextEnd = end < glyphs.Length ? TextStartAt(_text, glyphs, end) : _textEnd,
-                    Width = visible, PenStart = penStart, PenEnd = penEnd,
+                    Width = visible,
+                    PenStart = penStart,
+                    PenEnd = penEnd,
                 };
             }
             Widest = MathF.Max(Widest, visible);

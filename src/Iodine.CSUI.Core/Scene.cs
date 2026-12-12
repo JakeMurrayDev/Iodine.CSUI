@@ -333,7 +333,12 @@ public sealed class Scene
         {
             Bounds = bounds,
             Radii = radii,
-            I11 = inv.M11, I12 = inv.M12, I21 = inv.M21, I22 = inv.M22, I31 = inv.M31, I32 = inv.M32,
+            I11 = inv.M11,
+            I12 = inv.M12,
+            I21 = inv.M21,
+            I22 = inv.M22,
+            I31 = inv.M31,
+            I32 = inv.M32,
             Parent = parent.Clip,
             Scale = MathF.Sqrt(MathF.Abs(m.GetDeterminant())),
         };
@@ -356,7 +361,12 @@ public sealed class Scene
         int index = _layerCount++;
         Layers[index] = new LayerPrim
         {
-            M11 = m.M11, M12 = m.M12, M21 = m.M21, M22 = m.M22, M31 = m.M31, M32 = m.M32,
+            M11 = m.M11,
+            M12 = m.M12,
+            M21 = m.M21,
+            M22 = m.M22,
+            M31 = m.M31,
+            M32 = m.M32,
             Opacity = opacity * Layers[_layer].Opacity,
             Clip = clip,
         };

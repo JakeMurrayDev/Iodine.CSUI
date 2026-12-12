@@ -613,8 +613,12 @@ public sealed class AccessNode
 
         _more = new More
         {
-            Description = description, Placeholder = placeholder, Level = level, Current = current,
-            Multiselectable = multiselectable, Range = range,
+            Description = description,
+            Placeholder = placeholder,
+            Level = level,
+            Current = current,
+            Multiselectable = multiselectable,
+            Range = range,
         };
     }
 
@@ -2317,7 +2321,12 @@ internal sealed class AccessRecords(UiStore store, Node root)
             ref readonly var r = ref Records[rec];
             var n = new AccessNode(r.Node, r.Role, parent, r.KidCount)
             {
-                Name = r.Name, Value = r.Value, States = r.States, Popup = r.Popup, Live = r.Live, Bounds = r.Bounds,
+                Name = r.Name,
+                Value = r.Value,
+                States = r.States,
+                Popup = r.Popup,
+                Live = r.Live,
+                Bounds = r.Bounds,
             };
             n.SetRare(r.Description, r.Placeholder, r.Level, r.Current, r.Multiselectable, r.Range);
             if (rec == FocusRecord)

@@ -485,7 +485,7 @@ public class HeadlessSelectTests
         FocusedName(w).Should().Be("Lime");
     });
 
-[Collection(AllocationBudgets.Name)]
+    [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {
 
@@ -517,10 +517,12 @@ public class HeadlessSelectTests
 
             Action<int> step = scenario switch
             {
-                "open" => i => { w.Click(a.Trigger).Advance(Ms(17)); w.Key(Key.Escape).Advance(Ms(17)); },
+                "open" => i => { w.Click(a.Trigger).Advance(Ms(17)); w.Key(Key.Escape).Advance(Ms(17)); }
+                ,
                 "arrows" => i => w.Key((i & 4) == 0 ? Key.Down : Key.Up),
                 "hover" => i => w.Hover((i & 1) == 0 ? a.Options["Apple"] : a.Options["Cherry"]),
-                "choose" => i => { w.Click(a.Trigger).Advance(Ms(500)); w.Click(a.Options[(i & 1) == 0 ? "Banana" : "Date"]).Advance(Ms(17)); },
+                "choose" => i => { w.Click(a.Trigger).Advance(Ms(500)); w.Click(a.Options[(i & 1) == 0 ? "Banana" : "Date"]).Advance(Ms(17)); }
+                ,
                 "type" => i => w.Type((i & 1) == 0 ? "b" : "d").Advance(Ms(800)),
                 _ => i => w.Wheel(a.List, (i & 2) == 0 ? 30 : -30),
             };

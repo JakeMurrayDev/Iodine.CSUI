@@ -70,62 +70,64 @@ public sealed class VectorPath : IEquatable<VectorPath>
                 case PathVerb.Line:
                     last = P(p); Add(last); p += 2; break;
                 case PathVerb.Quad:
-                {
-                    Vector2 c = P(p), e = P(p + 2);
-                    Add(e);
-                    // Where B'(t) = 0 on each axis: t = (p0 - c) / (p0 - 2c + e).
-                    for (int axis = 0; axis < 2; axis++)
                     {
-                        float a0 = last[axis], a1 = c[axis], a2 = e[axis], den = a0 - 2 * a1 + a2;
-                        if (den == 0)
+                        Vector2 c = P(p), e = P(p + 2);
+                        Add(e);
+                        // Where B'(t) = 0 on each axis: t = (p0 - c) / (p0 - 2c + e).
+                        for (int axis = 0; axis < 2; axis++)
+                        {
+                            float a0 = last[axis], a1 = c[axis], a2 = e[axis], den = a0 - 2 * a1 + a2;
+                            if (den == 0)
                             {
                                 continue;
                             }
 
                             float t = (a0 - a1) / den;
-                        if (t > 0 && t < 1)
+                            if (t > 0 && t < 1)
                             {
                                 Add(Vector2.Lerp(Vector2.Lerp(last, c, t), Vector2.Lerp(c, e, t), t));
                             }
                         }
-                    last = e; p += 4; break;
-                }
+                        last = e; p += 4; break;
+                    }
                 case PathVerb.Cubic:
-                {
-                    Vector2 c1 = P(p), c2 = P(p + 2), e = P(p + 4);
-                    Add(e);
-                    // B'(t)/3 = a t² + b t + c on each axis.
-                    for (int axis = 0; axis < 2; axis++)
                     {
-                        float p0 = last[axis], p1 = c1[axis], p2 = c2[axis], p3 = e[axis];
-                        float a = -p0 + 3 * p1 - 3 * p2 + p3, b = 2 * (p0 - 2 * p1 + p2), cc = p1 - p0;
-                        int n = 0;
-                        if (MathF.Abs(a) < 1e-12f) { if (b != 0)
+                        Vector2 c1 = P(p), c2 = P(p + 2), e = P(p + 4);
+                        Add(e);
+                        // B'(t)/3 = a t² + b t + c on each axis.
+                        for (int axis = 0; axis < 2; axis++)
+                        {
+                            float p0 = last[axis], p1 = c1[axis], p2 = c2[axis], p3 = e[axis];
+                            float a = -p0 + 3 * p1 - 3 * p2 + p3, b = 2 * (p0 - 2 * p1 + p2), cc = p1 - p0;
+                            int n = 0;
+                            if (MathF.Abs(a) < 1e-12f)
+                            {
+                                if (b != 0)
                                 {
                                     roots[n++] = -cc / b;
                                 }
                             }
-                        else
-                        {
-                            float disc = b * b - 4 * a * cc;
-                            if (disc >= 0)
+                            else
                             {
-                                float sq = MathF.Sqrt(disc);
-                                roots[n++] = (-b + sq) / (2 * a);
-                                roots[n++] = (-b - sq) / (2 * a);
+                                float disc = b * b - 4 * a * cc;
+                                if (disc >= 0)
+                                {
+                                    float sq = MathF.Sqrt(disc);
+                                    roots[n++] = (-b + sq) / (2 * a);
+                                    roots[n++] = (-b - sq) / (2 * a);
+                                }
                             }
-                        }
-                        for (int k = 0; k < n; k++)
-                        {
-                            float t = roots[k], u = 1 - t;
-                            if (t > 0 && t < 1)
+                            for (int k = 0; k < n; k++)
+                            {
+                                float t = roots[k], u = 1 - t;
+                                if (t > 0 && t < 1)
                                 {
                                     Add(u * u * u * last + 3 * u * u * t * c1 + 3 * u * t * t * c2 + t * t * t * e);
                                 }
                             }
+                        }
+                        last = e; p += 6; break;
                     }
-                    last = e; p += 6; break;
-                }
             }
         }
         return new Bounds(min.X, min.Y, max.X - min.X, max.Y - min.Y);
@@ -376,44 +378,44 @@ public sealed class PathBuilder
                 case 'H': LineTo(ox + Number(d, ref i), _y); break;
                 case 'V': LineTo(_x, oy + Number(d, ref i)); break;
                 case 'C':
-                {
-                    float x1 = ox + Number(d, ref i), y1 = oy + Number(d, ref i);
-                    float x2 = ox + Number(d, ref i), y2 = oy + Number(d, ref i);
-                    CubicTo(x1, y1, x2, y2, ox + Number(d, ref i), oy + Number(d, ref i));
-                    lastCx = x2; lastCy = y2;
-                    break;
-                }
+                    {
+                        float x1 = ox + Number(d, ref i), y1 = oy + Number(d, ref i);
+                        float x2 = ox + Number(d, ref i), y2 = oy + Number(d, ref i);
+                        CubicTo(x1, y1, x2, y2, ox + Number(d, ref i), oy + Number(d, ref i));
+                        lastCx = x2; lastCy = y2;
+                        break;
+                    }
                 case 'S':
-                {
-                    bool smooth = char.ToUpperInvariant(lastCmd) is 'C' or 'S';
-                    float x1 = smooth ? 2 * _x - lastCx : _x, y1 = smooth ? 2 * _y - lastCy : _y;
-                    float x2 = ox + Number(d, ref i), y2 = oy + Number(d, ref i);
-                    CubicTo(x1, y1, x2, y2, ox + Number(d, ref i), oy + Number(d, ref i));
-                    lastCx = x2; lastCy = y2;
-                    break;
-                }
+                    {
+                        bool smooth = char.ToUpperInvariant(lastCmd) is 'C' or 'S';
+                        float x1 = smooth ? 2 * _x - lastCx : _x, y1 = smooth ? 2 * _y - lastCy : _y;
+                        float x2 = ox + Number(d, ref i), y2 = oy + Number(d, ref i);
+                        CubicTo(x1, y1, x2, y2, ox + Number(d, ref i), oy + Number(d, ref i));
+                        lastCx = x2; lastCy = y2;
+                        break;
+                    }
                 case 'Q':
-                {
-                    float x1 = ox + Number(d, ref i), y1 = oy + Number(d, ref i);
-                    QuadTo(x1, y1, ox + Number(d, ref i), oy + Number(d, ref i));
-                    lastCx = x1; lastCy = y1;
-                    break;
-                }
+                    {
+                        float x1 = ox + Number(d, ref i), y1 = oy + Number(d, ref i);
+                        QuadTo(x1, y1, ox + Number(d, ref i), oy + Number(d, ref i));
+                        lastCx = x1; lastCy = y1;
+                        break;
+                    }
                 case 'T':
-                {
-                    bool smooth = char.ToUpperInvariant(lastCmd) is 'Q' or 'T';
-                    float x1 = smooth ? 2 * _x - lastCx : _x, y1 = smooth ? 2 * _y - lastCy : _y;
-                    QuadTo(x1, y1, ox + Number(d, ref i), oy + Number(d, ref i));
-                    lastCx = x1; lastCy = y1;
-                    break;
-                }
+                    {
+                        bool smooth = char.ToUpperInvariant(lastCmd) is 'Q' or 'T';
+                        float x1 = smooth ? 2 * _x - lastCx : _x, y1 = smooth ? 2 * _y - lastCy : _y;
+                        QuadTo(x1, y1, ox + Number(d, ref i), oy + Number(d, ref i));
+                        lastCx = x1; lastCy = y1;
+                        break;
+                    }
                 case 'A':
-                {
-                    float rx = Number(d, ref i), ry = Number(d, ref i), rot = Number(d, ref i);
-                    bool large = Flag(d, ref i), sweep = Flag(d, ref i);
-                    ArcTo(rx, ry, rot, large, sweep, ox + Number(d, ref i), oy + Number(d, ref i));
-                    break;
-                }
+                    {
+                        float rx = Number(d, ref i), ry = Number(d, ref i), rot = Number(d, ref i);
+                        bool large = Flag(d, ref i), sweep = Flag(d, ref i);
+                        ArcTo(rx, ry, rot, large, sweep, ox + Number(d, ref i), oy + Number(d, ref i));
+                        break;
+                    }
                 case 'Z': Close(); break;
                 default: throw new FormatException($"Unknown path command '{cmd}'.");
             }
@@ -608,11 +610,11 @@ public sealed class PathCache
             for (int y = 0; y < h && !emptied; y += Piece)
             {
                 for (int x = 0; x < w && !emptied; x += Piece)
-            {
-                int pw = Math.Min(Piece, w - x), ph = Math.Min(Piece, h - y);
-                var px = _text.Scratch(pw * ph);
-                r.Fill(px, left + x, top + y, pw, ph, rule == FillRule.EvenOdd);
-                if (clip is not null && !IsEmpty(px))
+                {
+                    int pw = Math.Min(Piece, w - x), ph = Math.Min(Piece, h - y);
+                    var px = _text.Scratch(pw * ph);
+                    r.Fill(px, left + x, top + y, pw, ph, rule == FillRule.EvenOdd);
+                    if (clip is not null && !IsEmpty(px))
                     {
                         ApplyClip(clip, m, px, left + x, top + y, pw, ph, current);
                     }
@@ -623,9 +625,9 @@ public sealed class PathCache
                     }
 
                     var tile = _text.AddMono(left + x, top + y, pw, ph, px);
-                // The atlas was emptied to make room, taking this path's earlier pieces with it: start over.
-                emptied = _text.Atlas.Generation != gen;
-                if (!emptied)
+                    // The atlas was emptied to make room, taking this path's earlier pieces with it: start over.
+                    emptied = _text.Atlas.Generation != gen;
+                    if (!emptied)
                     {
                         _pieces.Add(tile);
                     }
@@ -893,12 +895,12 @@ public sealed class PathCache
                 case PathVerb.Line: { var a = At(pts, p, m); r.PathLineTo(a.X, a.Y); p += 2; break; }
                 case PathVerb.Quad: { var c = At(pts, p, m); var a = At(pts, p + 2, m); r.PathQuadTo(c.X, c.Y, a.X, a.Y); p += 4; break; }
                 case PathVerb.Cubic:
-                {
-                    var c1 = At(pts, p, m); var c2 = At(pts, p + 2, m); var a = At(pts, p + 4, m);
-                    r.PathCubicTo(c1.X, c1.Y, c2.X, c2.Y, a.X, a.Y);
-                    p += 6;
-                    break;
-                }
+                    {
+                        var c1 = At(pts, p, m); var c2 = At(pts, p + 2, m); var a = At(pts, p + 4, m);
+                        r.PathCubicTo(c1.X, c1.Y, c2.X, c2.Y, a.X, a.Y);
+                        p += 6;
+                        break;
+                    }
                 default: r.PathClose(); break;
             }
         }
@@ -948,43 +950,43 @@ public sealed class PathCache
                     Add(cur);
                     break;
                 case PathVerb.Quad:
-                {
-                    var c = At(pts, p, m); var a = At(pts, p + 2, m); p += 4;
-                    float dd = (cur - 2 * c + a).Length();
-                    int n = Math.Clamp((int)MathF.Ceiling(MathF.Sqrt(dd / (4 * 0.05f))), 1, 64);
-                    for (int i = 1; i <= n; i++)
                     {
-                        float t = i / (float)n, mt = 1 - t;
-                        Add(mt * mt * cur + 2 * mt * t * c + t * t * a);
+                        var c = At(pts, p, m); var a = At(pts, p + 2, m); p += 4;
+                        float dd = (cur - 2 * c + a).Length();
+                        int n = Math.Clamp((int)MathF.Ceiling(MathF.Sqrt(dd / (4 * 0.05f))), 1, 64);
+                        for (int i = 1; i <= n; i++)
+                        {
+                            float t = i / (float)n, mt = 1 - t;
+                            Add(mt * mt * cur + 2 * mt * t * c + t * t * a);
+                        }
+                        cur = a;
+                        break;
                     }
-                    cur = a;
-                    break;
-                }
                 case PathVerb.Cubic:
-                {
-                    var c1 = At(pts, p, m); var c2 = At(pts, p + 2, m); var a = At(pts, p + 4, m); p += 6;
-                    float dd = MathF.Max((cur - 2 * c1 + c2).Length(), (c1 - 2 * c2 + a).Length());
-                    int n = Math.Clamp((int)MathF.Ceiling(MathF.Sqrt(0.75f * dd / 0.05f)), 1, 64);
-                    for (int i = 1; i <= n; i++)
                     {
-                        float t = i / (float)n, mt = 1 - t;
-                        Add(mt * mt * mt * cur + 3 * mt * mt * t * c1 + 3 * mt * t * t * c2 + t * t * t * a);
+                        var c1 = At(pts, p, m); var c2 = At(pts, p + 2, m); var a = At(pts, p + 4, m); p += 6;
+                        float dd = MathF.Max((cur - 2 * c1 + c2).Length(), (c1 - 2 * c2 + a).Length());
+                        int n = Math.Clamp((int)MathF.Ceiling(MathF.Sqrt(0.75f * dd / 0.05f)), 1, 64);
+                        for (int i = 1; i <= n; i++)
+                        {
+                            float t = i / (float)n, mt = 1 - t;
+                            Add(mt * mt * mt * cur + 3 * mt * mt * t * c1 + 3 * mt * t * t * c2 + t * t * t * a);
+                        }
+                        cur = a;
+                        break;
                     }
-                    cur = a;
-                    break;
-                }
                 default:
-                {
-                    // A closed subpath ends where it began: drop a repeated last point.
-                    if (_flat.Count - start >= 2 && Vector2.DistanceSquared(_flat[^1], _flat[start]) < 1e-8f)
+                    {
+                        // A closed subpath ends where it began: drop a repeated last point.
+                        if (_flat.Count - start >= 2 && Vector2.DistanceSquared(_flat[^1], _flat[start]) < 1e-8f)
                         {
                             _flat.RemoveAt(_flat.Count - 1);
                         }
 
                         End(true);
-                    if (_flat.Count > 0) { cur = _flat[^1]; }
-                    break;
-                }
+                        if (_flat.Count > 0) { cur = _flat[^1]; }
+                        break;
+                    }
             }
         }
         End(false);

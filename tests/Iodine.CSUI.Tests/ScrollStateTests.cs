@@ -110,7 +110,7 @@ public class ScrollStateTests
         (w.Window.Scene.QuadCount > quads).Should().BeTrue();
     });
 
-[Collection(AllocationBudgets.Name)]
+    [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {
 

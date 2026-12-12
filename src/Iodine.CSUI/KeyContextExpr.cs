@@ -80,7 +80,9 @@ internal sealed class KeyContextExpr
         public FormatException Error(string what) =>
             new($"Key context '{text}': {what} at {Pos + 1}.");
 
-        public void SkipSpace() { while (Pos < text.Length && char.IsWhiteSpace(text[Pos]))
+        public void SkipSpace()
+        {
+            while (Pos < text.Length && char.IsWhiteSpace(text[Pos]))
             {
                 Pos++;
             }

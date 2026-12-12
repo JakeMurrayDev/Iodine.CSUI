@@ -986,49 +986,49 @@ public sealed partial class SignalWindow : IDisposable
         switch (c.Kind)
         {
             case ContentKind.Image when c.Image is { } image:
-            {
-                var dest = UiStore.Fit(inner, c.Natural, c.Fit);
-                // Rounded corners, or an image larger than its box, clip to the box.
-                bool clip = !st.CornerRadii.IsZero || !inner.Contains(dest);
-                if (clip)
+                {
+                    var dest = UiStore.Fit(inner, c.Natural, c.Fit);
+                    // Rounded corners, or an image larger than its box, clip to the box.
+                    bool clip = !st.CornerRadii.IsZero || !inner.Contains(dest);
+                    if (clip)
                     {
                         _scene.PushClip(inner.Scale(scale), Painter.InnerRadii(st).Scale(scale));
                     }
 
                     UiStore.PaintImage(_scene, _host.Text, image, dest.Scale(scale), mask, 1);
-                if (clip)
+                    if (clip)
                     {
                         _scene.PopLayer();
                     }
 
                     break;
-            }
+                }
             case ContentKind.Svg when c.Svg is { } svg:
                 svg.Paint(_scene, _host.Text.Paths, UiStore.Fit(inner, c.Natural, c.Fit == ImageFit.Fill ? ImageFit.Contain : c.Fit), scale, ts.Color, mask);
                 break;
             case ContentKind.Canvas when c.Draw is { } draw:
-            {
-                var canvas = _canvas;
-                canvas.Scene = _scene;
-                canvas.Text = _host.Text;
-                canvas.Origin = inner.Origin;
-                canvas.Scale = scale;
-                canvas.Size = inner.Size;
-                if (_scene.InLiveLayer)
                 {
-                    // Clipped to its box exactly, in the layer's space, since the window's mask does not move with it.
-                    canvas.Mask = mask;
-                    _scene.PushClip(inner.Scale(scale), default);
-                    draw.Run(canvas);
-                    _scene.PopLayer();
+                    var canvas = _canvas;
+                    canvas.Scene = _scene;
+                    canvas.Text = _host.Text;
+                    canvas.Origin = inner.Origin;
+                    canvas.Scale = scale;
+                    canvas.Size = inner.Size;
+                    if (_scene.InLiveLayer)
+                    {
+                        // Clipped to its box exactly, in the layer's space, since the window's mask does not move with it.
+                        canvas.Mask = mask;
+                        _scene.PushClip(inner.Scale(scale), default);
+                        draw.Run(canvas);
+                        _scene.PopLayer();
+                    }
+                    else
+                    {
+                        canvas.Mask = _scene.ToWindow(inner.Scale(scale)).Intersect(mask);
+                        draw.Run(canvas);
+                    }
+                    break;
                 }
-                else
-                {
-                    canvas.Mask = _scene.ToWindow(inner.Scale(scale)).Intersect(mask);
-                    draw.Run(canvas);
-                }
-                break;
-            }
         }
     }
 
@@ -1654,51 +1654,51 @@ public sealed partial class SignalWindow : IDisposable
         switch (e)
         {
             case MouseMoveEvent m:
-            {
-                bool took = OnMouseMove(m);
-                if (_store.HasWindowPointers)
+                {
+                    bool took = OnMouseMove(m);
+                    if (_store.HasWindowPointers)
                     {
                         WindowPointer(new WindowPointerEvent(PointerPhase.Move, m.Position, PathTarget(), default, m.Modifiers, m.Pointer) { BlockedBy = Blocked() });
                     }
 
                     return took;
-            }
+                }
             case MouseDownEvent d:
-            {
-                bool bar = false;
-                bool took = OnMouseDown(d, ref bar);
-                if (!bar && _store.HasWindowPointers)
+                {
+                    bool bar = false;
+                    bool took = OnMouseDown(d, ref bar);
+                    if (!bar && _store.HasWindowPointers)
                     {
                         WindowPointer(new WindowPointerEvent(PointerPhase.Down, d.Position, PathTarget(), d.Button, d.Modifiers, d.Pointer) { BlockedBy = Blocked() });
                     }
 
                     return took;
-            }
+                }
             case MouseUpEvent u:
-            {
-                bool took = OnMouseUp(u);
-                if (_store.HasWindowPointers)
+                {
+                    bool took = OnMouseUp(u);
+                    if (_store.HasWindowPointers)
                     {
                         WindowPointer(new WindowPointerEvent(PointerPhase.Up, u.Position, PathTarget(), u.Button, u.Modifiers, u.Pointer) { BlockedBy = Blocked() });
                     }
 
                     return took;
-            }
+                }
             case ScrollWheelEvent s: return OnScroll(s);
             case KeyDownEvent k: return OnKeyDown(k);
             case KeyUpEvent k: return OnKeyUp(k);
             case TextInputEvent t: return OnTextInput(t);
             case CompositionEvent c: return OnComposition(c);
             case PointerLeaveEvent:
-            {
-                bool took = OnPointerLeave();
-                if (_store.HasWindowPointers)
+                {
+                    bool took = OnPointerLeave();
+                    if (_store.HasWindowPointers)
                     {
                         WindowPointer(new WindowPointerEvent(PointerPhase.Leave, new Point(-1, -1), default));
                     }
 
                     return took;
-            }
+                }
             case WindowFocusEvent f: return OnWindowFocus(f);
             case FileDropEvent f: return OnFileDrop(f);
             case TextDropEvent t: return OnTextDrop(t);
@@ -2396,26 +2396,26 @@ public sealed partial class SignalWindow : IDisposable
         else
         {
             for (int id = root; id != 0;)
-        {
-            // Hidden and disabled subtrees are skipped whole; a node focusable when disabled stays a stop itself.
-            var flags = _store.Ui[id].Flags;
-            bool hidden = tree.StyleOf(id).Hidden || _store.IsInert(id, flags);
-            bool disabled = (flags & UiFlags.Disabled) != 0;
-            bool stop = (flags & (UiFlags.Focusable | UiFlags.NotTabStop)) == UiFlags.Focusable
-                && (!disabled || (flags & UiFlags.FocusableDisabled) != 0);
-            if (!hidden && id == current)
+            {
+                // Hidden and disabled subtrees are skipped whole; a node focusable when disabled stays a stop itself.
+                var flags = _store.Ui[id].Flags;
+                bool hidden = tree.StyleOf(id).Hidden || _store.IsInert(id, flags);
+                bool disabled = (flags & UiFlags.Disabled) != 0;
+                bool stop = (flags & (UiFlags.Focusable | UiFlags.NotTabStop)) == UiFlags.Focusable
+                    && (!disabled || (flags & UiFlags.FocusableDisabled) != 0);
+                if (!hidden && id == current)
                 {
                     seen = true;   // where Tab moves from, a stop or not
                 }
                 else if (!hidden && stop)
-            {
-                if (first == 0)
+                {
+                    if (first == 0)
                     {
                         first = id;
                     }
 
                     last = id;
-                if (!seen)
+                    if (!seen)
                     {
                         before = id;
                     }
@@ -2424,19 +2424,19 @@ public sealed partial class SignalWindow : IDisposable
                         after = id;
                     }
                 }
-            int next = hidden || disabled ? 0 : tree.FirstChild(id);
-            if (next == 0)
-            {
-                int n = id;
-                while (n != root && tree.NextSibling(n) == 0)
+                int next = hidden || disabled ? 0 : tree.FirstChild(id);
+                if (next == 0)
+                {
+                    int n = id;
+                    while (n != root && tree.NextSibling(n) == 0)
                     {
                         n = tree.Parent(n);
                     }
 
                     next = n == root ? 0 : tree.NextSibling(n);
+                }
+                id = next;
             }
-            id = next;
-        }
         }
 
         return !seen ? (backward ? last : first)

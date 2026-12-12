@@ -787,8 +787,15 @@ internal sealed unsafe class WordCache : IDisposable
         ref int bucket = ref _buckets.Span[hash & (_buckets.Length - 1)];
         _entries.Span[e] = new Entry
         {
-            Hash = hash, Next = bucket, CharStart = _charTop, CharLength = (ushort)word.Length,
-            GlyphStart = _glyphTop, GlyphCount = (ushort)n, Slot = slot, Script = script, Rtl = rtl,
+            Hash = hash,
+            Next = bucket,
+            CharStart = _charTop,
+            CharLength = (ushort)word.Length,
+            GlyphStart = _glyphTop,
+            GlyphCount = (ushort)n,
+            Slot = slot,
+            Script = script,
+            Rtl = rtl,
         };
         bucket = e + 1;
         _charTop += word.Length;

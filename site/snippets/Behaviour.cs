@@ -87,8 +87,8 @@ static class Behaviour_
     }
 
     static Node Early(Action bold) =>
-        #region press-on-key-down
+    #region press-on-key-down
         Div().P(6).Label("Bold").Child(Text("B")).OnClick(_ => bold()).PressOnKeyDown()
-        #endregion
+    #endregion
         ;
 }

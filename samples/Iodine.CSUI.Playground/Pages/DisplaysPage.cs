@@ -22,7 +22,9 @@ static class DisplaysPage
             double v = value.Peek() + dt.TotalSeconds * 18;
             value.Value = v > 100 ? 0 : v;
         });
-        Effect(() => { if (running.Value)
+        Effect(() =>
+        {
+            if (running.Value)
             {
                 frames.Resume();
             }
@@ -35,7 +37,9 @@ static class DisplaysPage
         var bar = new Progress(() => indeterminate.Value ? null : value.Value);
         var slide = Signal(0f);
         var slider = EveryFrame(dt => slide.Value = (slide.Peek() + (float)dt.TotalSeconds * 0.8f) % 1);
-        Effect(() => { if (indeterminate.Value)
+        Effect(() =>
+        {
+            if (indeterminate.Value)
             {
                 slider.Resume();
             }

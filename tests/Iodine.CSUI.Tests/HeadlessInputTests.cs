@@ -15,12 +15,21 @@ public class HeadlessInputTests
     static readonly NumberFormatInfo UsSymbols = new() { CurrencySymbol = "$", PercentPositivePattern = 1, PercentNegativePattern = 1 };
     static readonly NumberFormatInfo DeSymbols = new()
     {
-        NumberDecimalSeparator = ",", NumberGroupSeparator = ".", CurrencyDecimalSeparator = ",", CurrencyGroupSeparator = ".",
-        PercentDecimalSeparator = ",", PercentGroupSeparator = ".", CurrencySymbol = "\u20AC", CurrencyPositivePattern = 3,
+        NumberDecimalSeparator = ",",
+        NumberGroupSeparator = ".",
+        CurrencyDecimalSeparator = ",",
+        CurrencyGroupSeparator = ".",
+        PercentDecimalSeparator = ",",
+        PercentGroupSeparator = ".",
+        CurrencySymbol = "\u20AC",
+        CurrencyPositivePattern = 3,
     };
     static readonly NumberFormatInfo FrSymbols = new()
     {
-        NumberDecimalSeparator = ",", NumberGroupSeparator = "\u202F", CurrencyDecimalSeparator = ",", CurrencyGroupSeparator = "\u202F",
+        NumberDecimalSeparator = ",",
+        NumberGroupSeparator = "\u202F",
+        CurrencyDecimalSeparator = ",",
+        CurrencyGroupSeparator = "\u202F",
     };
     static readonly NumberFormat Us = new() { Symbols = UsSymbols };
 
@@ -158,7 +167,11 @@ public class HeadlessInputTests
         {
             Number = new NumberField(value)
             {
-                Min = min, Max = max, SnapOnStep = snap, AllowWheelScrub = wheel, Format = format ?? Us,
+                Min = min,
+                Max = max,
+                SnapOnStep = snap,
+                AllowWheelScrub = wheel,
+                Format = format ?? Us,
                 OnChange = (v, ref d) =>
                 {
                     Changes.Add((v, d.Reason, d.Direction));
@@ -507,7 +520,7 @@ public class HeadlessInputTests
         text.Text.Should().Be("20 – 80,5");
     });
 
-[Collection(AllocationBudgets.Name)]
+    [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {
 
@@ -553,7 +566,9 @@ public class HeadlessInputTests
                     break;
                 case "number type":
                     w.Click(f.Input).Key("secondary-a").Key(Key.Backspace);
-                    step = i => { if (i % 2 == 0)
+                    step = i =>
+                    {
+                        if (i % 2 == 0)
                         {
                             w.Type("7");
                         }

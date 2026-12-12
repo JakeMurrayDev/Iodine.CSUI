@@ -419,7 +419,9 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
     }
 
     /// <summary>Minimize the window to the dock or taskbar.</summary>
-    public void Minimize() { if (_window != null)
+    public void Minimize()
+    {
+        if (_window != null)
         {
             SDL_MinimizeWindow(_window);
         }
@@ -755,15 +757,15 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
                 Raise(new KeyUpEvent(SdlInput.MapScancode(e->key.scancode), SdlInput.Mods(e->key.mod)));
                 break;
             case SDL_EventType.SDL_EVENT_TEXT_INPUT:
-            {
-                var utf8 = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(e->text.text);
-                while (SdlInput.NextRune(ref utf8, out var rune))
+                {
+                    var utf8 = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(e->text.text);
+                    while (SdlInput.NextRune(ref utf8, out var rune))
                     {
                         Raise(new TextInputEvent(rune));
                     }
 
                     break;
-            }
+                }
             case SDL_EventType.SDL_EVENT_TEXT_EDITING:
                 Raise(Composition(e->edit.text, e->edit.start, e->edit.length));
                 break;

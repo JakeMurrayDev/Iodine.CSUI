@@ -420,7 +420,7 @@ public class HeadlessDialogTests
         FocusedName(w).Should().Be("Italic");                          // on its own items it still does
     });
 
-[Collection(AllocationBudgets.Name)]
+    [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {
 
@@ -454,9 +454,12 @@ public class HeadlessDialogTests
             var c = ((Target)behind).Point;
             Action<int> step = scenario switch
             {
-                "tab" => i => { w.Tab((i & 1) == 0); w.Advance(Ms(17)); },
-                "blocked" => i => { w.Hover(new Point(c.X + (i & 3), c.Y)); w.Wheel(behind, (i & 1) == 0 ? 20 : -20); w.Advance(Ms(17)); },
-                _ => i => { w.Click(trigger).Advance(Ms(17)); w.Key(Key.Escape).Advance(Ms(17)); },
+                "tab" => i => { w.Tab((i & 1) == 0); w.Advance(Ms(17)); }
+                ,
+                "blocked" => i => { w.Hover(new Point(c.X + (i & 3), c.Y)); w.Wheel(behind, (i & 1) == 0 ? 20 : -20); w.Advance(Ms(17)); }
+                ,
+                _ => i => { w.Click(trigger).Advance(Ms(17)); w.Key(Key.Escape).Advance(Ms(17)); }
+                ,
             };
             long bytes = Allocation.Steady(step, 40, 40);
             (bytes == 0).Should().BeTrue($"{scenario}: {bytes} bytes over 40 steps");

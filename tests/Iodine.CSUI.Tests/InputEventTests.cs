@@ -125,7 +125,7 @@ public class InputEventTests
 #endif
     }
 
-[Collection(AllocationBudgets.Name)]
+    [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {
 

@@ -201,11 +201,11 @@ public sealed class ImageAnimation
                 using (var stream = new UnmanagedMemoryStream(p, gif.Length))
                 {
                     foreach (var f in ImageResult.AnimatedGifFramesFromStream(stream, ColorComponents.RedGreenBlueAlpha))
-                {
-                    // The decoder hands back one buffer, drawn over for each frame: each is copied (premultiplied).
-                    frames.Add(ImageData.FromRgba(f.Width, f.Height, f.Data, premultiplied: false));
-                    delays.Add(f.DelayInMs);
-                }
+                    {
+                        // The decoder hands back one buffer, drawn over for each frame: each is copied (premultiplied).
+                        frames.Add(ImageData.FromRgba(f.Width, f.Height, f.Data, premultiplied: false));
+                        delays.Add(f.DelayInMs);
+                    }
                 }
             }
         }

@@ -326,7 +326,7 @@ public class HeadlessNestedNavigationMenuTests
         nav.Open.Should().BeTrue();
     });
 
-[Collection(AllocationBudgets.Name)]
+    [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {
 

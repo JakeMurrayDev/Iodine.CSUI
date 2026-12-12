@@ -199,12 +199,12 @@ public record struct Style
 static class Opt
 {
     // A float is stored with its bits inverted: zero is then the all-ones NaN, which a value never takes (NaN is stored canonical).
-[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     public static float? Get(int bits) => bits == 0 ? null : BitConverter.Int32BitsToSingle(~bits);
-[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     public static int Set(float? v) => v is { } f ? ~BitConverter.SingleToInt32Bits(float.IsNaN(f) ? float.NaN : f) : 0;
     // A byte-sized enum is stored plus one.
-[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     public static T? Get<T>(byte b) where T : unmanaged, Enum
     {
         if (b == 0)
@@ -215,9 +215,9 @@ static class Opt
         byte v = (byte)(b - 1);
         return System.Runtime.CompilerServices.Unsafe.As<byte, T>(ref v);
     }
-[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     public static byte Set<T>(T? v) where T : unmanaged, Enum =>
-        v is { } e ? (byte)(System.Runtime.CompilerServices.Unsafe.As<T, byte>(ref e) + 1) : (byte)0;
+            v is { } e ? (byte)(System.Runtime.CompilerServices.Unsafe.As<T, byte>(ref e) + 1) : (byte)0;
 }
 
 /// <summary>An optional colour in 16 bytes: alpha's bits are stored inverted, so all zero is "none".</summary>

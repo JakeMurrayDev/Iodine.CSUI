@@ -64,11 +64,11 @@ static class Primitives_
     #endregion
 
     static Node UseButton(Signal<bool> saving) =>
-        #region button
+    #region button
         new Button { Disabled = () => saving.Value, FocusableWhenDisabled = true }
             .Root(Div().P(8).Rounded(6).Child(Text("Save")).OnClick(_ => Save())
                 .Disabled(() => saving.Value, s => s.TextColor(t => t.TextMuted)))
-        #endregion
+    #endregion
         ;
 
     static Node UseComposite(string[] tools)
@@ -82,9 +82,9 @@ static class Primitives_
     }
 
     static Node UseDirection(Func<Node> editor) =>
-        #region direction
+    #region direction
         Provide(ReadingDirection, TextDirection.RightToLeft, editor)
-        #endregion
+    #endregion
         ;
 
     static Node UsePresence(Signal<bool> open)

@@ -15,7 +15,7 @@ internal static unsafe partial class DisplayColor
     [LibraryImport(CG)] private static partial IntPtr CGColorSpaceCreateWithName(IntPtr name);
     [LibraryImport(CG)] private static partial IntPtr CGColorSpaceCopyName(IntPtr space);
     [LibraryImport(CG)] private static partial void CGColorSpaceRelease(IntPtr space);
-    [LibraryImport(CF)] [return: MarshalAs(UnmanagedType.U1)] private static partial bool CFEqual(IntPtr a, IntPtr b);
+    [LibraryImport(CF)][return: MarshalAs(UnmanagedType.U1)] private static partial bool CFEqual(IntPtr a, IntPtr b);
     [LibraryImport(CF)] private static partial void CFRelease(IntPtr cf);
 
     /// <summary>sRGB's colour space name (a CFString the system owns), or 0.</summary>

@@ -234,13 +234,15 @@ public sealed class ScrollArea
             _thumbX = node;
         }
 
-        node.Bind(() => ThumbLength(down), (n, length) => { if (down)
+        node.Bind(() => ThumbLength(down), (n, length) =>
+        {
+            if (down)
             {
                 n.H(length);
-    }
-    else
-    {
-        n.W(length);
+            }
+            else
+            {
+                n.W(length);
             }
         });
         node.Bind(() => ThumbOffset(down), (n, at) => n.Transform(down ? Transform.Translate(0, at) : Transform.Translate(at, 0)));

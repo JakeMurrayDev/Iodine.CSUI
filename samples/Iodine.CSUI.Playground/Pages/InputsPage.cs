@@ -54,18 +54,29 @@ static class InputsPage
                 Kit.Rebuild(() => snap.Value, s => Div().Flex().FlexWrap().Gap(20).Children(
                     Stepper(new NumberField(quantity)
                     {
-                        Min = 1, Max = 99, SnapOnStep = s,
+                        Min = 1,
+                        Max = 99,
+                        SnapOnStep = s,
                         OnCommit = (v, in d) => committed.Value = $"Quantity committed: {v}",
                     }, "Quantity (1–99)"),
                     Stepper(new NumberField(price)
                     {
-                        Min = 0, Step = 50, LargeStep = 500, AllowWheelScrub = true, SnapOnStep = s,
+                        Min = 0,
+                        Step = 50,
+                        LargeStep = 500,
+                        AllowWheelScrub = true,
+                        SnapOnStep = s,
                         Format = new NumberFormat { Style = NumberStyle.Currency, Currency = "€" },
                         OnCommit = (v, in d) => committed.Value = $"Price committed: {v}",
                     }, "Price"),
                     Stepper(new NumberField(share)
                     {
-                        Min = 0, Max = 1, Step = 0.05, SmallStep = 0.01, LargeStep = 0.25, SnapOnStep = s,
+                        Min = 0,
+                        Max = 1,
+                        Step = 0.05,
+                        SmallStep = 0.01,
+                        LargeStep = 0.25,
+                        SnapOnStep = s,
                         Format = new NumberFormat { Style = NumberStyle.Percent, MaximumFractionDigits = 1 },
                         OnCommit = (v, in d) => committed.Value = $"Share committed: {v}",
                     }, "Share"))),

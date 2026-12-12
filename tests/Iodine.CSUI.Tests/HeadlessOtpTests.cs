@@ -273,7 +273,7 @@ public class HeadlessOtpTests
         c.Field.Value.Should().Be("ab");
     });
 
-[Collection(AllocationBudgets.Name)]
+    [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {
 

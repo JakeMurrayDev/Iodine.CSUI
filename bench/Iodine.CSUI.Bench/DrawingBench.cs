@@ -374,11 +374,11 @@ static class DrawingBench
                 var stats = w.LastStats;
                 var t = Micro.Time(() => { root.InvalidatePaint(); w.Draw(); }, 400, warmup: 40);
                 Add(what switch
-                    {
-                        "avatars" => "GPU frame: 100 round avatars (10 images), repainted",
-                        "icons" => "GPU frame: 100 SVG icons, repainted",
-                        _ => "GPU frame: 100 SVG icons with a radial gradient, repainted",
-                    }, t, $"{w.LastStats.DrawCalls} draw calls, GPU {w.LastStats.GpuWaitMs:0.00} ms");
+                {
+                    "avatars" => "GPU frame: 100 round avatars (10 images), repainted",
+                    "icons" => "GPU frame: 100 SVG icons, repainted",
+                    _ => "GPU frame: 100 SVG icons with a radial gradient, repainted",
+                }, t, $"{w.LastStats.DrawCalls} draw calls, GPU {w.LastStats.GpuWaitMs:0.00} ms");
                 w.Dispose();
             }
 

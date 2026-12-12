@@ -161,7 +161,9 @@ static class ToolsPage
             }
         });
         // A frame callback keeps frames coming while it runs, so it is paused while the switch is off.
-        Effect(() => { if (on.Value)
+        Effect(() =>
+        {
+            if (on.Value)
             {
                 frames.Resume();
             }

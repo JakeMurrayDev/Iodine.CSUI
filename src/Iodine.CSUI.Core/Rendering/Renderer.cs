@@ -256,9 +256,14 @@ public sealed unsafe class SceneRenderer : IDisposable
         _colorAtlasView = _api.TextureCreateView(_colorAtlasTex, null);
         var sd = new SamplerDescriptor
         {
-            AddressModeU = AddressMode.ClampToEdge, AddressModeV = AddressMode.ClampToEdge, AddressModeW = AddressMode.ClampToEdge,
-            MagFilter = FilterMode.Linear, MinFilter = FilterMode.Linear, MipmapFilter = MipmapFilterMode.Linear,
-            LodMaxClamp = 32, MaxAnisotropy = 1,
+            AddressModeU = AddressMode.ClampToEdge,
+            AddressModeV = AddressMode.ClampToEdge,
+            AddressModeW = AddressMode.ClampToEdge,
+            MagFilter = FilterMode.Linear,
+            MinFilter = FilterMode.Linear,
+            MipmapFilter = MipmapFilterMode.Linear,
+            LodMaxClamp = 32,
+            MaxAnisotropy = 1,
         };
         _sampler = _api.DeviceCreateSampler(device, &sd);
 

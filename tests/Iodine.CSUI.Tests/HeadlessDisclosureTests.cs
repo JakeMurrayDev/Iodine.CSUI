@@ -607,7 +607,7 @@ public class HeadlessDisclosureTests
 
     static readonly ImmutableArray<int> Opened0 = [0], Opened1 = [1];
 
-[Collection(AllocationBudgets.Name)]
+    [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {
 
@@ -652,9 +652,12 @@ public class HeadlessDisclosureTests
             });
             Action<int> step = scenario switch
             {
-                "collapsible" => _ => { details.Toggle(); w.Advance(TimeSpan.FromMilliseconds(150)); },
-                "accordion" => i => { faq.Value.Value = faq.Value.Value[0] == 0 ? Opened1 : Opened0; w.Advance(TimeSpan.FromMilliseconds(150)); },
-                "tabs" => i => { w.Key(i % 3 == 2 ? Key.Enter : Key.Right); w.Advance(TimeSpan.FromMilliseconds(17)); },
+                "collapsible" => _ => { details.Toggle(); w.Advance(TimeSpan.FromMilliseconds(150)); }
+                ,
+                "accordion" => i => { faq.Value.Value = faq.Value.Value[0] == 0 ? Opened1 : Opened0; w.Advance(TimeSpan.FromMilliseconds(150)); }
+                ,
+                "tabs" => i => { w.Key(i % 3 == 2 ? Key.Enter : Key.Right); w.Advance(TimeSpan.FromMilliseconds(17)); }
+                ,
                 _ => i => w.Key(i % 7 < 4 ? Key.Right : Key.Left),
             };
             if (scenario == "tabs")

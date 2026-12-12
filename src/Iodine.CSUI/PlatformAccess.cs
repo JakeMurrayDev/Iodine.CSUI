@@ -210,7 +210,9 @@ public sealed partial class SignalWindow
             var node = update.Node(n.Role == Role.ComboBox && (window._store.Ui[n.Node.Id].Flags & UiFlags.Editor) != 0
                 ? AccessKit.RoleEditableComboBox : RoleOf(n.Role));
             // AccessKit reads a label node's text from its value, and every other node's name from its label.
-            if (n.Role == Role.Label) { if (n.Name.Length > 0)
+            if (n.Role == Role.Label)
+            {
+                if (n.Name.Length > 0)
                 {
                     node.Value(n.Name);
                 }

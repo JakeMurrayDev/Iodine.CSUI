@@ -364,10 +364,10 @@ public sealed class SvgDocument
                     break;
                 case "clipPath":
                 case "mask":
-                {
-                    if (content is not null) { if (!reader.IsEmptyElement) { skipDepth = reader.Depth; } break; }
-                    var def = new ContentDef(name == "mask");
-                    for (int i = 0; i < reader.AttributeCount; i++)
+                    {
+                        if (content is not null) { if (!reader.IsEmptyElement) { skipDepth = reader.Depth; } break; }
+                        var def = new ContentDef(name == "mask");
+                        for (int i = 0; i < reader.AttributeCount; i++)
                         {
                             def.Attributes[reader.AttributeName(i)] = reader.AttributeValue(i).Trim();
                         }
@@ -383,38 +383,38 @@ public sealed class SvgDocument
                         }
 
                         content = def;
-                    contentDepth = reader.Depth;
-                    // What it holds is in the space of the shape it clips, not where it is defined: only its own transform.
-                    stack.Push(st with { Transform = reader.GetAttribute("transform") is { } t ? ParseTransform(t) : Matrix3x2.Identity, Chain = null });
-                    break;
-                }
+                        contentDepth = reader.Depth;
+                        // What it holds is in the space of the shape it clips, not where it is defined: only its own transform.
+                        stack.Push(st with { Transform = reader.GetAttribute("transform") is { } t ? ParseTransform(t) : Matrix3x2.Identity, Chain = null });
+                        break;
+                    }
                 case "text":
-                {
-                    if ((defsDepth >= 0 && content is null) || reader.IsEmptyElement)
                     {
-                        if (!reader.IsEmptyElement)
+                        if ((defsDepth >= 0 && content is null) || reader.IsEmptyElement)
+                        {
+                            if (!reader.IsEmptyElement)
                             {
                                 skipDepth = reader.Depth;
                             }
 
                             break;
+                        }
+                        var chain = st.Own is { } self ? new ClipChain(self.Clip, self.Mask, -1, st.Chain) : st.Chain;
+                        text = new TextDef(content?.Shapes ?? shapes, chain, content is { Mask: false }, content is null, reader.GetAttribute("space") == "preserve");
+                        textDepth = reader.Depth;
+                        at = Position.Of(reader, viewBox);
+                        stack.Push(st with { Own = null });
+                        reader.WantText = true;
+                        break;
                     }
-                    var chain = st.Own is { } self ? new ClipChain(self.Clip, self.Mask, -1, st.Chain) : st.Chain;
-                    text = new TextDef(content?.Shapes ?? shapes, chain, content is { Mask: false }, content is null, reader.GetAttribute("space") == "preserve");
-                    textDepth = reader.Depth;
-                    at = Position.Of(reader, viewBox);
-                    stack.Push(st with { Own = null });
-                    reader.WantText = true;
-                    break;
-                }
                 case "linearGradient":
                 case "radialGradient":
-                {
-                    var def = new GradientDef(name == "linearGradient" ? GradientKind.Linear : GradientKind.Radial);
-                    for (int i = 0; i < reader.AttributeCount; i++)
                     {
-                        string an = reader.AttributeName(i);
-                        if (an is "xlink:href")
+                        var def = new GradientDef(name == "linearGradient" ? GradientKind.Linear : GradientKind.Radial);
+                        for (int i = 0; i < reader.AttributeCount; i++)
+                        {
+                            string an = reader.AttributeName(i);
+                            if (an is "xlink:href")
                             {
                                 an = "href";
                             }
@@ -425,15 +425,15 @@ public sealed class SvgDocument
                             }
 
                             def.Attributes[an] = reader.AttributeValue(i).Trim();
-                    }
-                    if (reader.GetAttribute("id") is { Length: > 0 } id)
+                        }
+                        if (reader.GetAttribute("id") is { Length: > 0 } id)
                         {
                             (d.Gradients ??= new()).TryAdd(id, def);
                         }
 
                         if (!reader.IsEmptyElement) { gradient = def; gradientDepth = reader.Depth; }
-                    break;
-                }
+                        break;
+                    }
                 case "path":
                 case "rect":
                 case "circle":
@@ -441,22 +441,22 @@ public sealed class SvgDocument
                 case "line":
                 case "polyline":
                 case "polygon":
-                {
-                    if (defsDepth >= 0 && content is null)
+                    {
+                        if (defsDepth >= 0 && content is null)
                         {
                             break;
                         }
 
                         var path = Shape(name, reader);
-                    if (path is null || path.IsEmpty)
+                        if (path is null || path.IsEmpty)
                         {
                             break;
                         }
 
                         var target = content?.Shapes ?? shapes;
-                    // A gradient, clip or mask is found when the whole document is read: it may come after the shape.
-                    var chain = st.Own is { } self ? new ClipChain(self.Clip, self.Mask, -1, st.Chain) : st.Chain;
-                    if (st.FillUrl is not null || (st.StrokeUrl is not null && st.StrokeWidth > 0) || chain is not null)
+                        // A gradient, clip or mask is found when the whole document is read: it may come after the shape.
+                        var chain = st.Own is { } self ? new ClipChain(self.Clip, self.Mask, -1, st.Chain) : st.Chain;
+                        if (st.FillUrl is not null || (st.StrokeUrl is not null && st.StrokeWidth > 0) || chain is not null)
                         {
                             Defer(d, target, target.Count, st, chain, path.GeometryBounds(), drawn: content is null);
                         }
@@ -467,8 +467,8 @@ public sealed class SvgDocument
                         }
 
                         target.Add(Styled(st.Transform.IsIdentity ? path : path.Transformed(st.Transform), st, content is { Mask: false }));
-                    break;
-                }
+                        break;
+                    }
                 default:
                     // Patterns, images, use, symbols and the like: skip them and what they hold.
                     if (!reader.IsEmptyElement)
@@ -1050,7 +1050,9 @@ public sealed class SvgDocument
                     }
                     var drawn = mask.Shapes.Select(s => s with
                     {
-                        Path = s.Path.Transformed(toDoc), Fill = Move(s.Fill), Stroke = Move(s.Stroke),
+                        Path = s.Path.Transformed(toDoc),
+                        Fill = Move(s.Fill),
+                        Stroke = Move(s.Stroke),
                         StrokeStyle = s.StrokeStyle with { Width = s.StrokeStyle.Width * k },
                     }).ToArray();
                     masks.Add((region, drawn));
@@ -1215,8 +1217,15 @@ public sealed class SvgDocument
         static float Number(ReadOnlySpan<char> n) => float.TryParse(n, NumberStyles.Float, CultureInfo.InvariantCulture, out var f) ? f : float.NaN;
         float size = v switch
         {
-            "xx-small" => 9, "x-small" => 10, "small" => 13, "medium" => 16, "large" => 18, "x-large" => 24, "xx-large" => 32,
-            "smaller" => parent / 1.2f, "larger" => parent * 1.2f,
+            "xx-small" => 9,
+            "x-small" => 10,
+            "small" => 13,
+            "medium" => 16,
+            "large" => 18,
+            "x-large" => 24,
+            "xx-large" => 32,
+            "smaller" => parent / 1.2f,
+            "larger" => parent * 1.2f,
             _ when v.EndsWith("rem", StringComparison.Ordinal) => Number(v.AsSpan(0, v.Length - 3)) * 16,
             _ when v.EndsWith("em", StringComparison.Ordinal) => Number(v.AsSpan(0, v.Length - 2)) * parent,
             _ when v.EndsWith('%') => Number(v.AsSpan(0, v.Length - 1)) / 100 * parent,
@@ -1252,65 +1261,65 @@ public sealed class SvgDocument
                 catch (FormatException) { }   // as browsers do, draw what parsed before the error
                 break;
             case "rect":
-            {
-                float x = A("x"), y = A("y"), w = A("width"), h = A("height");
-                if (w <= 0 || h <= 0)
+                {
+                    float x = A("x"), y = A("y"), w = A("width"), h = A("height");
+                    if (w <= 0 || h <= 0)
                     {
                         return null;
                     }
 
                     string? rxs = r.GetAttribute("rx"), rys = r.GetAttribute("ry");
-                float rx = rxs is null ? (rys is null ? 0 : Length(rys)) : Length(rxs);
-                float ry = rys is null ? rx : Length(rys);
-                rx = MathF.Min(rx, w / 2); ry = MathF.Min(ry, h / 2);
-                if (rx <= 0 || ry <= 0)
+                    float rx = rxs is null ? (rys is null ? 0 : Length(rys)) : Length(rxs);
+                    float ry = rys is null ? rx : Length(rys);
+                    rx = MathF.Min(rx, w / 2); ry = MathF.Min(ry, h / 2);
+                    if (rx <= 0 || ry <= 0)
                     {
                         b.AddRect(new Bounds(x, y, w, h));
                     }
                     else
-                {
-                    b.MoveTo(x + rx, y).LineTo(x + w - rx, y).ArcTo(rx, ry, 0, false, true, x + w, y + ry)
-                     .LineTo(x + w, y + h - ry).ArcTo(rx, ry, 0, false, true, x + w - rx, y + h)
-                     .LineTo(x + rx, y + h).ArcTo(rx, ry, 0, false, true, x, y + h - ry)
-                     .LineTo(x, y + ry).ArcTo(rx, ry, 0, false, true, x + rx, y).Close();
+                    {
+                        b.MoveTo(x + rx, y).LineTo(x + w - rx, y).ArcTo(rx, ry, 0, false, true, x + w, y + ry)
+                         .LineTo(x + w, y + h - ry).ArcTo(rx, ry, 0, false, true, x + w - rx, y + h)
+                         .LineTo(x + rx, y + h).ArcTo(rx, ry, 0, false, true, x, y + h - ry)
+                         .LineTo(x, y + ry).ArcTo(rx, ry, 0, false, true, x + rx, y).Close();
+                    }
+                    break;
                 }
-                break;
-            }
             case "circle":
-            {
-                float rr = A("r");
-                if (rr <= 0)
+                {
+                    float rr = A("r");
+                    if (rr <= 0)
                     {
                         return null;
                     }
 
                     b.AddCircle(A("cx"), A("cy"), rr);
-                break;
-            }
+                    break;
+                }
             case "ellipse":
-            {
-                float rx = A("rx"), ry = A("ry");
-                if (rx <= 0 || ry <= 0)
+                {
+                    float rx = A("rx"), ry = A("ry");
+                    if (rx <= 0 || ry <= 0)
                     {
                         return null;
                     }
 
                     b.AddEllipse(A("cx"), A("cy"), rx, ry);
-                break;
-            }
+                    break;
+                }
             case "line":
                 b.MoveTo(A("x1"), A("y1")).LineTo(A("x2"), A("y2"));
                 break;
             default:
-            {
-                var n = Numbers(r.GetAttribute("points") ?? "");
-                if (n.Count < 4)
+                {
+                    var n = Numbers(r.GetAttribute("points") ?? "");
+                    if (n.Count < 4)
                     {
                         return null;
                     }
 
                     b.MoveTo(n[0], n[1]);
-                for (int i = 2; i + 1 < n.Count; i += 2)
+                    for (int i = 2; i + 1 < n.Count; i += 2)
                     {
                         b.LineTo(n[i], n[i + 1]);
                     }
@@ -1321,7 +1330,7 @@ public sealed class SvgDocument
                     }
 
                     break;
-            }
+                }
         }
         return b.ToPath();
     }
@@ -1493,10 +1502,23 @@ public sealed class SvgDocument
         }
         uint? named = v.ToLowerInvariant() switch
         {
-            "black" => 0x000000, "white" => 0xFFFFFF, "red" => 0xFF0000, "green" => 0x008000, "blue" => 0x0000FF,
-            "yellow" => 0xFFFF00, "orange" => 0xFFA500, "purple" => 0x800080, "gray" or "grey" => 0x808080,
-            "silver" => 0xC0C0C0, "lime" => 0x00FF00, "navy" => 0x000080, "teal" => 0x008080, "maroon" => 0x800000,
-            "olive" => 0x808000, "aqua" or "cyan" => 0x00FFFF, "fuchsia" or "magenta" => 0xFF00FF,
+            "black" => 0x000000,
+            "white" => 0xFFFFFF,
+            "red" => 0xFF0000,
+            "green" => 0x008000,
+            "blue" => 0x0000FF,
+            "yellow" => 0xFFFF00,
+            "orange" => 0xFFA500,
+            "purple" => 0x800080,
+            "gray" or "grey" => 0x808080,
+            "silver" => 0xC0C0C0,
+            "lime" => 0x00FF00,
+            "navy" => 0x000080,
+            "teal" => 0x008080,
+            "maroon" => 0x800000,
+            "olive" => 0x808000,
+            "aqua" or "cyan" => 0x00FFFF,
+            "fuchsia" or "magenta" => 0xFF00FF,
             _ => null,
         };
         if (v == "transparent") { c = Rgba.Transparent; return true; }

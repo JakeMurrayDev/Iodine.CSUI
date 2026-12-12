@@ -246,7 +246,9 @@ static class ComponentsBench
             using var w = new TestWindow(() => Div().SizeFull().Child(field = input.Root(TextField().W(200).H(24))));
             w.Click(field);
             int k = 0;
-            Action type = () => { if (k++ % 2 == 0)
+            Action type = () =>
+            {
+                if (k++ % 2 == 0)
                 {
                     w.Type("7");
                 }
@@ -273,7 +275,9 @@ static class ComponentsBench
             Action arrow = () => w.Key(k++ % 2 == 0 ? Key.Up : Key.Down);
             WarmFor(arrow, TimeSpan.FromSeconds(1));
             Add("arrow key steps a number field", Micro.Time(arrow, 4000), "asked, set, formatted into the field in place, committed, frame");
-            Action type = () => { if (k++ % 2 == 0)
+            Action type = () =>
+            {
+                if (k++ % 2 == 0)
                 {
                     w.Type("7");
                 }
@@ -343,7 +347,9 @@ static class ComponentsBench
             });
             w.Click(slots[5]);
             int k = 0;
-            Action type = () => { if (k++ % 2 == 0)
+            Action type = () =>
+            {
+                if (k++ % 2 == 0)
                 {
                     w.Type("6");
                 }
@@ -800,7 +806,9 @@ static class ComponentsBench
 
             input.Focus();
             w.Draw();
-            Action type = () => { if (k++ % 2 == 0)
+            Action type = () =>
+            {
+                if (k++ % 2 == 0)
                 {
                     w.Type("1");
                 }
@@ -875,7 +883,9 @@ static class ComponentsBench
                     keepMounted: true)));
             int k = 0;
             w.Click(trigger).Advance(TimeSpan.FromMilliseconds(300));
-            Action type = () => { if (k++ % 2 == 0)
+            Action type = () =>
+            {
+                if (k++ % 2 == 0)
                 {
                     w.Type("s");
                 }

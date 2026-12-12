@@ -401,12 +401,16 @@ internal sealed unsafe class WindowAccessibility : IDisposable
             new AccessKit.Rect(inner.X, inner.Y, inner.X + inner.Width, inner.Y + inner.Height));
     }
 
-    static void Raise(IntPtr events) { if (events != 0)
+    static void Raise(IntPtr events)
+    {
+        if (events != 0)
         {
             AccessKit.MacRaise(events);
         }
     }
-    static void RaiseWin(IntPtr events) { if (events != 0)
+    static void RaiseWin(IntPtr events)
+    {
+        if (events != 0)
         {
             AccessKit.WinRaise(events);
         }

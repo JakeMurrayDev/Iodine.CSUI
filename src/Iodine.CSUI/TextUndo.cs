@@ -94,9 +94,17 @@ internal sealed class UndoHistory
         ref var e = ref Add(removed.Length + inserted.Length, removedSpans.Length + insertedSpans.Length);
         e = new TextEdit
         {
-            Start = start, Removed = removed.Length, Inserted = inserted.Length, TextAt = _length, SpanAt = _spanLength,
-            SpansRemoved = removedSpans.Length, SpansInserted = insertedSpans.Length,
-            CaretBefore = caretBefore, AnchorBefore = anchorBefore, Kind = kind, RemovedReversed = kind == EditKind.Backspace,
+            Start = start,
+            Removed = removed.Length,
+            Inserted = inserted.Length,
+            TextAt = _length,
+            SpanAt = _spanLength,
+            SpansRemoved = removedSpans.Length,
+            SpansInserted = insertedSpans.Length,
+            CaretBefore = caretBefore,
+            AnchorBefore = anchorBefore,
+            Kind = kind,
+            RemovedReversed = kind == EditKind.Backspace,
         };
         if (e.RemovedReversed)
         {
@@ -123,9 +131,17 @@ internal sealed class UndoHistory
         ref var e = ref Add(0, before.Length + after.Length);
         e = new TextEdit
         {
-            Start = start, Removed = length, Inserted = length, TextAt = _length, SpanAt = _spanLength,
-            SpansRemoved = before.Length, SpansInserted = after.Length,
-            CaretBefore = caretBefore, AnchorBefore = anchorBefore, Kind = EditKind.Other, FormatOnly = true,
+            Start = start,
+            Removed = length,
+            Inserted = length,
+            TextAt = _length,
+            SpanAt = _spanLength,
+            SpansRemoved = before.Length,
+            SpansInserted = after.Length,
+            CaretBefore = caretBefore,
+            AnchorBefore = anchorBefore,
+            Kind = EditKind.Other,
+            FormatOnly = true,
         };
         before.CopyTo(_spans.AsSpan(_spanLength));
         after.CopyTo(_spans.AsSpan(_spanLength + before.Length));

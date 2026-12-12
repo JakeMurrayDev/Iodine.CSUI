@@ -42,11 +42,11 @@ public readonly struct Gradient : IEquatable<Gradient>
         _ => new(Unpack(_c3), _p3),
     };
 
-[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     static uint Pack(Rgba c) =>
-        Byte(c.R) | (uint)Byte(c.G) << 8 | (uint)Byte(c.B) << 16 | (uint)Byte(c.A) << 24;
+            Byte(c.R) | (uint)Byte(c.G) << 8 | (uint)Byte(c.B) << 16 | (uint)Byte(c.A) << 24;
 
-[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     static byte Byte(float v) => (byte)MathF.Round(Math.Clamp(float.IsNaN(v) ? 0 : v, 0, 1) * 255);
 
     static Rgba Unpack(uint c) =>

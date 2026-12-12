@@ -204,7 +204,7 @@ public sealed class Tabs<T>
 
         node.Bind(() => SelectedTabBounds ?? default, vertical
             ? static (n, b) => { n.StyleRef.Height = Length.Px(b.Height); n.Transform(Transform.Translate(0, b.Y)); }
-            : static (n, b) => { n.StyleRef.Width = Length.Px(b.Width); n.Transform(Transform.Translate(b.X, 0)); });
+        : static (n, b) => { n.StyleRef.Width = Length.Px(b.Width); n.Transform(Transform.Translate(b.X, 0)); });
         return node.Hidden(() => SelectedTabBounds is not { Width: > 0, Height: > 0 });
     }
 

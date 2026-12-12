@@ -292,7 +292,7 @@ public class HeadlessMenuFilterTests
         w.Tree.Focus!.Name.Should().Be("Crop");
     });
 
-[Collection(AllocationBudgets.Name)]
+    [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {
 
@@ -312,7 +312,9 @@ public class HeadlessMenuFilterTests
 
             Action<int> step = scenario switch
             {
-                "type" => i => { if ((i & 1) == 0)
+                "type" => i =>
+                {
+                    if ((i & 1) == 0)
                     {
                         w.Type("t");
                     }

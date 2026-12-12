@@ -356,7 +356,7 @@ public class HeadlessTests
         b.IsPropagationAllowed.Should().BeTrue();
     });
 
-[Collection(AllocationBudgets.Name)]
+    [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {
 

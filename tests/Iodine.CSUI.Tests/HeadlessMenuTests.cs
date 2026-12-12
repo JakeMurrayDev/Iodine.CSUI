@@ -872,7 +872,7 @@ public class HeadlessMenuTests
         file.Open.Should().BeTrue();
     });
 
-[Collection(AllocationBudgets.Name)]
+    [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {
 
@@ -893,7 +893,8 @@ public class HeadlessMenuTests
 
             Action<int> step = scenario switch
             {
-                "open" => i => { w.Click(a.Trigger).Advance(Ms(17)); w.Key(Key.Escape).Advance(Ms(17)); },
+                "open" => i => { w.Click(a.Trigger).Advance(Ms(17)); w.Key(Key.Escape).Advance(Ms(17)); }
+                ,
                 "arrows" => i => w.Key((i & 4) == 0 ? Key.Down : Key.Up),
                 _ => i => w.Hover((i & 1) == 0 ? a.Cut : a.Paste),
             };

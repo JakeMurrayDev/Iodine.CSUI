@@ -395,7 +395,7 @@ public class HeadlessDrawerTests
         (a.Indent.States & (NodeStates.Open | NodeStates.Dragging)).Should().Be(NodeStates.None);
     });
 
-[Collection(AllocationBudgets.Name)]
+    [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {
 

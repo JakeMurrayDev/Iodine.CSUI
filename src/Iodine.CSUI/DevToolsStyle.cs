@@ -106,18 +106,33 @@ internal static class StyleEdit
 
     static string ReadDefault(StyleField f, in Style d) => f switch
     {
-        StyleField.Width => Length(d.Width), StyleField.Height => Length(d.Height),
-        StyleField.MinWidth => Length(d.MinWidth), StyleField.MinHeight => Length(d.MinHeight),
-        StyleField.MaxWidth => Length(d.MaxWidth), StyleField.MaxHeight => Length(d.MaxHeight),
-        StyleField.Display => Displays[(int)d.Display], StyleField.Direction => Directions[(int)d.Direction],
-        StyleField.Wrap => Wraps[(int)d.Wrap], StyleField.AlignItems => Aligns[(int)d.AlignItems],
+        StyleField.Width => Length(d.Width),
+        StyleField.Height => Length(d.Height),
+        StyleField.MinWidth => Length(d.MinWidth),
+        StyleField.MinHeight => Length(d.MinHeight),
+        StyleField.MaxWidth => Length(d.MaxWidth),
+        StyleField.MaxHeight => Length(d.MaxHeight),
+        StyleField.Display => Displays[(int)d.Display],
+        StyleField.Direction => Directions[(int)d.Direction],
+        StyleField.Wrap => Wraps[(int)d.Wrap],
+        StyleField.AlignItems => Aligns[(int)d.AlignItems],
         StyleField.Justify => Justifies[(int)d.JustifyContent],
-        StyleField.RowGap => Num(d.RowGap), StyleField.ColumnGap => Num(d.ColumnGap),
-        StyleField.Grow => Num(d.FlexGrow), StyleField.Shrink => Num(d.FlexShrink), StyleField.Basis => Length(d.FlexBasis),
-        StyleField.Padding => Edges(d.Padding), StyleField.Margin => Edges(d.Margin), StyleField.Position => Positions[(int)d.Position],
-        StyleField.BorderWidths => Edges(d.BorderWidths), StyleField.BorderColor => Color(d.BorderColor), StyleField.Radius => Corners(d.CornerRadii),
-        StyleField.FontSize => "inherit", StyleField.Weight => "inherit", StyleField.LineHeight => "inherit",
-        StyleField.Cursor => Cursors[(int)d.Cursor], StyleField.Hidden => "false",
+        StyleField.RowGap => Num(d.RowGap),
+        StyleField.ColumnGap => Num(d.ColumnGap),
+        StyleField.Grow => Num(d.FlexGrow),
+        StyleField.Shrink => Num(d.FlexShrink),
+        StyleField.Basis => Length(d.FlexBasis),
+        StyleField.Padding => Edges(d.Padding),
+        StyleField.Margin => Edges(d.Margin),
+        StyleField.Position => Positions[(int)d.Position],
+        StyleField.BorderWidths => Edges(d.BorderWidths),
+        StyleField.BorderColor => Color(d.BorderColor),
+        StyleField.Radius => Corners(d.CornerRadii),
+        StyleField.FontSize => "inherit",
+        StyleField.Weight => "inherit",
+        StyleField.LineHeight => "inherit",
+        StyleField.Cursor => Cursors[(int)d.Cursor],
+        StyleField.Hidden => "false",
         _ => "",
     };
 
@@ -132,56 +147,56 @@ internal static class StyleEdit
         switch (info.Kind)
         {
             case Kind.Length:
-            {
-                if (!TryLength(text, out var l))
+                {
+                    if (!TryLength(text, out var l))
                     {
                         return false;
                     }
 
                     ref var st = ref node.StyleRef;
-                switch (f)
-                {
-                    case StyleField.Width: st.Width = l; break;
-                    case StyleField.Height: st.Height = l; break;
-                    case StyleField.MinWidth: st.MinWidth = l; break;
-                    case StyleField.MinHeight: st.MinHeight = l; break;
-                    case StyleField.MaxWidth: st.MaxWidth = l; break;
-                    case StyleField.MaxHeight: st.MaxHeight = l; break;
-                    case StyleField.Basis: st.FlexBasis = l; break;
+                    switch (f)
+                    {
+                        case StyleField.Width: st.Width = l; break;
+                        case StyleField.Height: st.Height = l; break;
+                        case StyleField.MinWidth: st.MinWidth = l; break;
+                        case StyleField.MinHeight: st.MinHeight = l; break;
+                        case StyleField.MaxWidth: st.MaxWidth = l; break;
+                        case StyleField.MaxHeight: st.MaxHeight = l; break;
+                        case StyleField.Basis: st.FlexBasis = l; break;
+                    }
+                    return true;
                 }
-                return true;
-            }
             case Kind.Number:
-            {
-                if (!TryNumber(text, out float v))
+                {
+                    if (!TryNumber(text, out float v))
                     {
                         return false;
                     }
 
                     ref var st = ref node.StyleRef;
-                switch (f)
-                {
-                    case StyleField.RowGap: st.RowGap = Math.Max(0, v); break;
-                    case StyleField.ColumnGap: st.ColumnGap = Math.Max(0, v); break;
-                    case StyleField.Grow: st.FlexGrow = Math.Max(0, v); break;
-                    case StyleField.Shrink: st.FlexShrink = Math.Max(0, v); break;
+                    switch (f)
+                    {
+                        case StyleField.RowGap: st.RowGap = Math.Max(0, v); break;
+                        case StyleField.ColumnGap: st.ColumnGap = Math.Max(0, v); break;
+                        case StyleField.Grow: st.FlexGrow = Math.Max(0, v); break;
+                        case StyleField.Shrink: st.FlexShrink = Math.Max(0, v); break;
+                    }
+                    return true;
                 }
-                return true;
-            }
             case Kind.OptionalNumber:
-            {
-                float? v = null;
-                if (!IsInherit(text))
                 {
-                    if (!TryNumber(text, out float n) || n <= 0)
+                    float? v = null;
+                    if (!IsInherit(text))
+                    {
+                        if (!TryNumber(text, out float n) || n <= 0)
                         {
                             return false;
                         }
 
                         v = n;
-                }
-                ref var st = ref node.StyleRef;
-                if (f == StyleField.FontSize)
+                    }
+                    ref var st = ref node.StyleRef;
+                    if (f == StyleField.FontSize)
                     {
                         st.FontSize = v;
                     }
@@ -191,16 +206,16 @@ internal static class StyleEdit
                     }
 
                     return true;
-            }
+                }
             case Kind.Edges:
-            {
-                if (!TryEdges(text, out var e))
+                {
+                    if (!TryEdges(text, out var e))
                     {
                         return false;
                     }
 
                     ref var st = ref node.StyleRef;
-                if (f == StyleField.Padding)
+                    if (f == StyleField.Padding)
                     {
                         st.Padding = e;
                     }
@@ -214,20 +229,20 @@ internal static class StyleEdit
                     }
 
                     return true;
-            }
+                }
             case Kind.Corners:
-            {
-                if (!TryEdges(text, out var e))
+                {
+                    if (!TryEdges(text, out var e))
                     {
                         return false;
                     }
 
                     node.StyleRef.CornerRadii = new Corners(e.Top, e.Right, e.Bottom, e.Left);
-                return true;
-            }
+                    return true;
+                }
             case Kind.Color:
-            {
-                if (!TryColor(text, out var c))
+                {
+                    if (!TryColor(text, out var c))
                     {
                         return false;
                     }
@@ -242,46 +257,46 @@ internal static class StyleEdit
                     }
 
                     return true;
-            }
-            case Kind.OptionalColor:
-            {
-                if (IsInherit(text))
-                {
-                    // Back to the inherited colour: only a style can say so, so a bound one stays bound.
-                    node.StyleRef.TextColor = null;
-                    return true;
                 }
-                if (!TryColor(text, out var c))
+            case Kind.OptionalColor:
+                {
+                    if (IsInherit(text))
+                    {
+                        // Back to the inherited colour: only a style can say so, so a bound one stays bound.
+                        node.StyleRef.TextColor = null;
+                        return true;
+                    }
+                    if (!TryColor(text, out var c))
                     {
                         return false;
                     }
 
                     store.SetTextColor(node, c);
-                return true;
-            }
+                    return true;
+                }
             case Kind.Choice:
-            {
-                int i = ChoiceIndex(info.Choices!, text);
-                if (i < 0)
+                {
+                    int i = ChoiceIndex(info.Choices!, text);
+                    if (i < 0)
                     {
                         return false;
                     }
 
                     ref var st = ref node.StyleRef;
-                switch (f)
-                {
-                    case StyleField.Display: st.Display = (Display)i; break;
-                    case StyleField.Direction: st.Direction = (FlexDirection)i; break;
-                    case StyleField.Wrap: st.Wrap = (FlexWrap)i; break;
-                    case StyleField.AlignItems: st.AlignItems = (Align)i; break;
-                    case StyleField.Justify: st.JustifyContent = (Justify)i; break;
-                    case StyleField.Position: st.Position = (Position)i; break;
-                    case StyleField.Weight: st.FontWeight = i == 0 ? null : (FontWeight)(i * 100); break;
-                    case StyleField.Cursor: st.Cursor = (CursorStyle)i; break;
-                    case StyleField.Hidden: st.Hidden = i == 1; break;
+                    switch (f)
+                    {
+                        case StyleField.Display: st.Display = (Display)i; break;
+                        case StyleField.Direction: st.Direction = (FlexDirection)i; break;
+                        case StyleField.Wrap: st.Wrap = (FlexWrap)i; break;
+                        case StyleField.AlignItems: st.AlignItems = (Align)i; break;
+                        case StyleField.Justify: st.JustifyContent = (Justify)i; break;
+                        case StyleField.Position: st.Position = (Position)i; break;
+                        case StyleField.Weight: st.FontWeight = i == 0 ? null : (FontWeight)(i * 100); break;
+                        case StyleField.Cursor: st.Cursor = (CursorStyle)i; break;
+                        case StyleField.Hidden: st.Hidden = i == 1; break;
+                    }
+                    return true;
                 }
-                return true;
-            }
         }
         return false;
     }
@@ -301,52 +316,52 @@ internal static class StyleEdit
             case Kind.Number:
                 return TryNumber(text, out float v) ? Num(Math.Max(0, v + delta)) : null;
             case Kind.OptionalNumber:
-            {
-                float from = IsInherit(text) ? (f == StyleField.FontSize ? 14 : 1.25f) : TryNumber(text, out float n) ? n : float.NaN;
-                if (float.IsNaN(from))
+                {
+                    float from = IsInherit(text) ? (f == StyleField.FontSize ? 14 : 1.25f) : TryNumber(text, out float n) ? n : float.NaN;
+                    if (float.IsNaN(from))
                     {
                         return null;
                     }
                     // A line height is a multiple of the size: step it by tenths.
                     float step = f == StyleField.LineHeight ? delta / 10 : delta;
-                return Num(Math.Max(f == StyleField.LineHeight ? 0.1f : 1, from + step), 2);
-            }
+                    return Num(Math.Max(f == StyleField.LineHeight ? 0.1f : 1, from + step), 2);
+                }
             case Kind.Length:
-            {
-                if (!TryLength(text, out var l))
+                {
+                    if (!TryLength(text, out var l))
                     {
                         return null;
                     }
 
                     return l.Kind switch
-                {
-                    LengthKind.Px => Num(Math.Max(0, l.Value + delta)),
-                    LengthKind.Percent => Num(Math.Max(0, MathF.Round(l.Value * 100 + delta, 2))) + "%",
-                    _ => Num(Math.Max(0, MathF.Round(auto) + delta)),
-                };
-            }
+                    {
+                        LengthKind.Px => Num(Math.Max(0, l.Value + delta)),
+                        LengthKind.Percent => Num(Math.Max(0, MathF.Round(l.Value * 100 + delta, 2))) + "%",
+                        _ => Num(Math.Max(0, MathF.Round(auto) + delta)),
+                    };
+                }
             case Kind.Edges or Kind.Corners:
-            {
-                if (!TryEdges(text, out var e))
+                {
+                    if (!TryEdges(text, out var e))
                     {
                         return null;
                     }
 
                     static float S(float v, float d) => Math.Max(0, v + d);
-                return Edges(new Edges(S(e.Top, delta), S(e.Right, delta), S(e.Bottom, delta), S(e.Left, delta)));
-            }
+                    return Edges(new Edges(S(e.Top, delta), S(e.Right, delta), S(e.Bottom, delta), S(e.Left, delta)));
+                }
             case Kind.Choice:
-            {
-                var choices = info.Choices!;
-                int i = ChoiceIndex(choices, text);
-                if (i < 0)
+                {
+                    var choices = info.Choices!;
+                    int i = ChoiceIndex(choices, text);
+                    if (i < 0)
                     {
                         return null;
                     }
 
                     int n = choices.Length, by = Math.Sign(delta);
-                return choices[((i + by) % n + n) % n];
-            }
+                    return choices[((i + by) % n + n) % n];
+                }
         }
         return null;
     }
@@ -388,8 +403,8 @@ internal static class StyleEdit
             case StyleField.Shrink: return $".FlexShrink({Float(text)})";
             case StyleField.Position: return text == "absolute" ? ".Absolute()" : ".Relative()";
             case StyleField.Padding:
-            {
-                if (!TryEdges(text, out var e))
+                {
+                    if (!TryEdges(text, out var e))
                     {
                         return "";
                     }
@@ -405,10 +420,10 @@ internal static class StyleEdit
                     }
 
                     return $".Pt({Float(e.Top)}).Pr({Float(e.Right)}).Pb({Float(e.Bottom)}).Pl({Float(e.Left)})";
-            }
+                }
             case StyleField.Margin:
-            {
-                if (!TryEdges(text, out var e))
+                {
+                    if (!TryEdges(text, out var e))
                     {
                         return "";
                     }
@@ -424,10 +439,10 @@ internal static class StyleEdit
                     }
 
                     return $"// margin: new Edges({Float(e.Top)}, {Float(e.Right)}, {Float(e.Bottom)}, {Float(e.Left)})";
-            }
+                }
             case StyleField.BorderWidths:
-            {
-                if (!TryEdges(text, out var e))
+                {
+                    if (!TryEdges(text, out var e))
                     {
                         return "";
                     }
@@ -438,10 +453,10 @@ internal static class StyleEdit
                     }
 
                     return $".BorderT({Float(e.Top)}).BorderR({Float(e.Right)}).BorderB({Float(e.Bottom)}).BorderL({Float(e.Left)})";
-            }
+                }
             case StyleField.Radius:
-            {
-                if (!TryEdges(text, out var e))
+                {
+                    if (!TryEdges(text, out var e))
                     {
                         return "";
                     }
@@ -452,7 +467,7 @@ internal static class StyleEdit
                     }
 
                     return $"// radius: new Corners({Float(e.Top)}, {Float(e.Right)}, {Float(e.Bottom)}, {Float(e.Left)})";
-            }
+                }
             case StyleField.Background: return $".Bg({ColorCode(text)})";
             case StyleField.BorderColor: return $".BorderColor({ColorCode(text)})";
             case StyleField.TextColor: return IsInherit(text) ? "// text colour: inherited" : $".TextColor({ColorCode(text)})";
@@ -461,10 +476,10 @@ internal static class StyleEdit
             case StyleField.Weight:
                 return IsInherit(text) ? "// weight: inherited" : $".Weight(FontWeight.{WeightName(text)})";
             case StyleField.Cursor:
-            {
-                int i = ChoiceIndex(Cursors, text);
-                return i < 0 ? "" : $".Cursor(CursorStyle.{(CursorStyle)i})";
-            }
+                {
+                    int i = ChoiceIndex(Cursors, text);
+                    return i < 0 ? "" : $".Cursor(CursorStyle.{(CursorStyle)i})";
+                }
             case StyleField.Hidden: return text == "true" ? ".Hidden()" : ".Hidden(false)";
         }
         return "";
@@ -562,9 +577,15 @@ internal static class StyleEdit
 
     static string WeightName(FontWeight w) => w switch
     {
-        FontWeight.Thin => "thin", FontWeight.ExtraLight => "extralight", FontWeight.Light => "light",
-        FontWeight.Normal => "normal", FontWeight.Medium => "medium", FontWeight.SemiBold => "semibold",
-        FontWeight.Bold => "bold", FontWeight.ExtraBold => "extrabold", FontWeight.Black => "black",
+        FontWeight.Thin => "thin",
+        FontWeight.ExtraLight => "extralight",
+        FontWeight.Light => "light",
+        FontWeight.Normal => "normal",
+        FontWeight.Medium => "medium",
+        FontWeight.SemiBold => "semibold",
+        FontWeight.Bold => "bold",
+        FontWeight.ExtraBold => "extrabold",
+        FontWeight.Black => "black",
         _ => ((int)w).ToString(CultureInfo.InvariantCulture),
     };
 

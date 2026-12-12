@@ -132,7 +132,9 @@ internal sealed class BidiResolver
                 levels[(whitespace >= 0 ? whitespace : i)..(i + len)].Fill(paragraph);
                 whitespace = -1;
             }
-            else if (IsWhitespaceForL1(t)) { if (whitespace < 0)
+            else if (IsWhitespaceForL1(t))
+            {
+                if (whitespace < 0)
                 {
                     whitespace = i;
                 }
@@ -309,46 +311,46 @@ internal sealed class BidiResolver
             switch (t)
             {
                 case RLE or LRE or RLO or LRO or RLI or LRI or FSI:
-                {
-                    bool isolate = IsIsolateInitiator(t);
-                    bool rtl = t is RLE or RLO or RLI || (t == FSI && FirstStrong(i + 1, _matchPdi[i]) == 1);
-                    if (isolate)
                     {
-                        _levels[i] = top;
-                        if (over != ON)
+                        bool isolate = IsIsolateInitiator(t);
+                        bool rtl = t is RLE or RLO or RLI || (t == FSI && FirstStrong(i + 1, _matchPdi[i]) == 1);
+                        if (isolate)
+                        {
+                            _levels[i] = top;
+                            if (over != ON)
                             {
                                 _types[i] = over;
                             }
                         }
-                    byte level = rtl ? (byte)((top + 1) | 1) : (byte)((top + 2) & ~1);
-                    if (level <= MaxDepth && overflowIsolates == 0 && overflowEmbeddings == 0)
-                    {
-                        if (isolate)
+                        byte level = rtl ? (byte)((top + 1) | 1) : (byte)((top + 2) & ~1);
+                        if (level <= MaxDepth && overflowIsolates == 0 && overflowEmbeddings == 0)
+                        {
+                            if (isolate)
                             {
                                 validIsolates++;
                             }
 
                             Push(level, t == LRO ? L : t == RLO ? R : ON, isolate);
-                        if (!isolate)
+                            if (!isolate)
                             {
                                 _levels[i] = level;
                             }
                         }
-                    else if (isolate)
+                        else if (isolate)
                         {
                             overflowIsolates++;
                         }
                         else
-                    {
-                        if (overflowIsolates == 0)
+                        {
+                            if (overflowIsolates == 0)
                             {
                                 overflowEmbeddings++;
                             }
 
                             _levels[i] = top;
+                        }
+                        break;
                     }
-                    break;
-                }
                 case PDI:
                     if (overflowIsolates > 0)
                     {

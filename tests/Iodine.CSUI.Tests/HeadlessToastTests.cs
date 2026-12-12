@@ -90,7 +90,10 @@ public class HeadlessToastTests
         int closed = 0, removed = 0;
         toasts.Add(new ToastOptions
         {
-            Title = "Saved", Description = "Board.txt is in Documents", OnClose = () => closed++, OnRemove = () => removed++,
+            Title = "Saved",
+            Description = "Board.txt is in Documents",
+            OnClose = () => closed++,
+            OnRemove = () => removed++,
         });
         w.Draw();
         var dialog = w.Get(Role.Dialog, "Saved");
@@ -257,7 +260,9 @@ public class HeadlessToastTests
         var failing = new TaskCompletionSource<int>();
         var failed = toasts.Promise(failing.Task, new ToastPromiseOptions<int>
         {
-            Loading = "Counting…", Success = n => $"{n} cards", Error = e => new ToastOptions { Title = "Failed", Description = e.Message },
+            Loading = "Counting…",
+            Success = n => $"{n} cards",
+            Error = e => new ToastOptions { Title = "Failed", Description = e.Message },
         });
         failing.SetException(new IOException("disk full"));
         w.Advance(Ms(100));
@@ -484,7 +489,7 @@ public class HeadlessToastTests
         toasts.List.Should().ContainSingle();
     });
 
-[Collection(AllocationBudgets.Name)]
+    [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {
 

@@ -151,8 +151,15 @@ internal sealed partial class UiStore
         Ui[box.Id].Flags |= UiFlags.Editor;
         _editors.Add(box.Id, new EditorState
         {
-            Line = line.Id, Placeholder = placeholder, Caret = caret, Anchor = caret, Colors = colors,
-            Multiline = multiline, GoalX = float.NaN, ComposeStart = -1, FollowCaret = true,
+            Line = line.Id,
+            Placeholder = placeholder,
+            Caret = caret,
+            Anchor = caret,
+            Colors = colors,
+            Multiline = multiline,
+            GoalX = float.NaN,
+            ComposeStart = -1,
+            FollowCaret = true,
         });
         // A binding, so a provided theme reaches it as it reaches .Bg(t => …). Its first run finds the colours in place.
         if (followTheme)
@@ -495,22 +502,22 @@ internal sealed partial class UiStore
                     : TextBoundaries.NextGrapheme(text, caret), shift);
                 return true;
             case Key.Up or Key.Down when multi && !m.Has(ModifierKeys.Line):
-            {
-                bool up = k.Key == Key.Up;
-                if (m.Has(ModifierKeys.Word))
                 {
-                    // To the start of this paragraph (or the one before, from its start), or the end of this one (or the next).
-                    int to = up ? ParagraphStart(text, caret > 0 && caret == ParagraphStart(text, caret) ? caret - 1 : caret)
-                                : ParagraphEnd(text, caret < text.Length && caret == ParagraphEnd(text, caret) ? caret + 1 : caret);
-                    MoveCaret(box, to, shift);
-                }
-                else
+                    bool up = k.Key == Key.Up;
+                    if (m.Has(ModifierKeys.Word))
+                    {
+                        // To the start of this paragraph (or the one before, from its start), or the end of this one (or the next).
+                        int to = up ? ParagraphStart(text, caret > 0 && caret == ParagraphStart(text, caret) ? caret - 1 : caret)
+                                    : ParagraphEnd(text, caret < text.Length && caret == ParagraphEnd(text, caret) ? caret + 1 : caret);
+                        MoveCaret(box, to, shift);
+                    }
+                    else
                     {
                         VerticalMove(box, up ? -1 : 1, shift);
                     }
 
                     return true;
-            }
+                }
             case Key.PageUp or Key.PageDown when multi:
                 VerticalMove(box, (k.Key == Key.PageUp ? -1 : 1) * Math.Max(1, VisibleRows(box) - 1), shift);
                 return true;

@@ -596,7 +596,7 @@ public class HeadlessComboboxTests
         ac.Highlighted.IsAlive.Should().BeTrue();                       // no stop between the ends: it wraps
     });
 
-[Collection(AllocationBudgets.Name)]
+    [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {
 
@@ -660,7 +660,9 @@ public class HeadlessComboboxTests
 
             Action<int> step = scenario switch
             {
-                "type" => i => { if ((i & 1) == 0)
+                "type" => i =>
+                {
+                    if ((i & 1) == 0)
                     {
                         w.Type("a");
                     }
@@ -672,7 +674,8 @@ public class HeadlessComboboxTests
                 ,
                 "arrows" => i => w.Key((i & 8) == 0 ? Key.Down : Key.Up),
                 "hover" => i => w.Hover((i & 1) == 0 ? a.Options["Apple"] : a.Options["Cherry"]),
-                _ => i => { w.Key(Key.Down).Advance(Ms(17)); w.Key(Key.Enter).Advance(Ms(300)); },
+                _ => i => { w.Key(Key.Down).Advance(Ms(17)); w.Key(Key.Enter).Advance(Ms(300)); }
+                ,
             };
             // Typing makes the text's one string per edit, as an input does: "a" each time, the shared empty one after.
             long budget = scenario == "type" ? 20 * 24 : 0;

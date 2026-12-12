@@ -434,7 +434,9 @@ public sealed class Popup
 
     bool OpenNow
     {
-        get { using (UntrackScope())
+        get
+        {
+            using (UntrackScope())
             {
                 return Open;
             }
@@ -512,7 +514,9 @@ public sealed class Popup
 
     PopupTrigger? ActiveNow
     {
-        get { using (UntrackScope())
+        get
+        {
+            using (UntrackScope())
             {
                 return ActiveEntry();
             }
@@ -537,7 +541,9 @@ public sealed class Popup
     /// <summary>What last opened or closed it, read without subscribing.</summary>
     public ChangeReason ReasonNow
     {
-        get { using (UntrackScope())
+        get
+        {
+            using (UntrackScope())
             {
                 return _reason.Value;
             }
@@ -808,7 +814,9 @@ public sealed class Popup
 
     bool HoverOpened
     {
-        get { using (UntrackScope())
+        get
+        {
+            using (UntrackScope())
             {
                 return _reason.Value == ChangeReason.TriggerHover;
             }
@@ -1494,27 +1502,27 @@ public sealed class Popup
         {
             case Side.Top:
             case Side.Bottom:
-            {
-                float p1 = wider ? x + Buffer / 2 : fromRight ? x + Buffer * 4 : x - Buffer * 4;
-                float p2 = wider ? x - Buffer / 2 : fromRight ? x + Buffer * 4 : x - Buffer * 4;
-                bool top = side == Side.Top;
-                float py = top ? y + Buffer + 1 : y - Buffer;
-                float near = top ? rect.Bottom - Buffer : rect.Y + Buffer, far = top ? rect.Y : rect.Bottom;
-                return new(new(p1, py), new(p2, py),
-                    new(rect.X, fromRight ? near : wider ? near : far),
-                    new(rect.Right, fromRight ? (wider ? near : far) : near));
-            }
+                {
+                    float p1 = wider ? x + Buffer / 2 : fromRight ? x + Buffer * 4 : x - Buffer * 4;
+                    float p2 = wider ? x - Buffer / 2 : fromRight ? x + Buffer * 4 : x - Buffer * 4;
+                    bool top = side == Side.Top;
+                    float py = top ? y + Buffer + 1 : y - Buffer;
+                    float near = top ? rect.Bottom - Buffer : rect.Y + Buffer, far = top ? rect.Y : rect.Bottom;
+                    return new(new(p1, py), new(p2, py),
+                        new(rect.X, fromRight ? near : wider ? near : far),
+                        new(rect.Right, fromRight ? (wider ? near : far) : near));
+                }
             default:
-            {
-                float p1 = taller ? y + Buffer / 2 : fromBottom ? y + Buffer * 4 : y - Buffer * 4;
-                float p2 = taller ? y - Buffer / 2 : fromBottom ? y + Buffer * 4 : y - Buffer * 4;
-                bool left = side == Side.Left;
-                float px = left ? x + Buffer + 1 : x - Buffer;
-                float near = left ? rect.Right - Buffer : rect.X + Buffer, far = left ? rect.X : rect.Right;
-                var a = new Point(fromBottom ? near : taller ? near : far, rect.Y);
-                var b = new Point(fromBottom ? (taller ? near : far) : near, rect.Bottom);
-                return left ? new(a, b, new(px, p1), new(px, p2)) : new(new(px, p1), new(px, p2), a, b);
-            }
+                {
+                    float p1 = taller ? y + Buffer / 2 : fromBottom ? y + Buffer * 4 : y - Buffer * 4;
+                    float p2 = taller ? y - Buffer / 2 : fromBottom ? y + Buffer * 4 : y - Buffer * 4;
+                    bool left = side == Side.Left;
+                    float px = left ? x + Buffer + 1 : x - Buffer;
+                    float near = left ? rect.Right - Buffer : rect.X + Buffer, far = left ? rect.X : rect.Right;
+                    var a = new Point(fromBottom ? near : taller ? near : far, rect.Y);
+                    var b = new Point(fromBottom ? (taller ? near : far) : near, rect.Bottom);
+                    return left ? new(a, b, new(px, p1), new(px, p2)) : new(new(px, p1), new(px, p2), a, b);
+                }
         }
     }
 
@@ -1928,11 +1936,11 @@ public sealed class Popup
 
     NodeStates CoverStates() => (Open ? NodeStates.Open : 0) | NestStates()
         | (_dragging.Value ? NodeStates.Dragging | NodeStates.Instant : 0) | _presence.Status switch
-    {
-        TransitionStatus.Starting => NodeStates.Starting,
-        TransitionStatus.Ending => NodeStates.Ending,
-        _ => NodeStates.None,
-    };
+        {
+            TransitionStatus.Starting => NodeStates.Starting,
+            TransitionStatus.Ending => NodeStates.Ending,
+            _ => NodeStates.None,
+        };
 
     /// <summary>A part that closes the popup when pressed: counted while it is in the popup (<see cref="CloseParts"/>).</summary>
     public Node Close(Node node)

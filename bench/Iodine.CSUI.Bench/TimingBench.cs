@@ -67,7 +67,9 @@ static class TimingBench
         bool up = false;
         var curve = Micro.Time(() =>
         {
-            if (!curves[0].IsAnimating) { up = !up; foreach (var c in curves)
+            if (!curves[0].IsAnimating)
+            {
+                up = !up; foreach (var c in curves)
                 {
                     c.AnimateTo(up ? 100 : 0, TimeSpan.FromSeconds(1));
                 }
@@ -83,7 +85,9 @@ static class TimingBench
         Add($"tick {Values:N0} values moving along a curve (per value)", (curve.Us / Values, curve.Bytes));
         var spring = Micro.Time(() =>
         {
-            if (!springs[0].IsAnimating) { up = !up; foreach (var s in springs)
+            if (!springs[0].IsAnimating)
+            {
+                up = !up; foreach (var s in springs)
                 {
                     s.SpringTo(up ? 100 : 0, SpringOptions.Gentle);
                 }
@@ -121,7 +125,9 @@ static class TimingBench
         Rgba a = Rgba.Hex(0x223344), b = Rgba.Hex(0x4C8DFF);
         var colorFrame = Micro.Time(() =>
         {
-            if (!colors[0].IsAnimating) { up = !up; foreach (var c in colors)
+            if (!colors[0].IsAnimating)
+            {
+                up = !up; foreach (var c in colors)
                 {
                     c.AnimateTo(up ? b : a, TimeSpan.FromSeconds(1));
                 }
@@ -137,7 +143,9 @@ static class TimingBench
         Add($"frame: {Rows} row backgrounds moving (restyle, no layout)", colorFrame);
         var widthFrame = Micro.Time(() =>
         {
-            if (!widths[0].IsAnimating) { up = !up; foreach (var w in widths)
+            if (!widths[0].IsAnimating)
+            {
+                up = !up; foreach (var w in widths)
                 {
                     w.SpringTo(up ? 300 : 100, SpringOptions.Gentle);
                 }

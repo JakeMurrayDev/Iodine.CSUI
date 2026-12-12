@@ -15,9 +15,11 @@ internal static unsafe partial class ObjC
     [LibraryImport(Runtime, EntryPoint = "objc_getClass")] private static partial IntPtr GetClass(byte* name);
     [LibraryImport(Runtime, EntryPoint = "objc_allocateClassPair")] private static partial IntPtr AllocateClassPair(IntPtr superclass, byte* name, nuint extraBytes);
     [LibraryImport(Runtime, EntryPoint = "objc_registerClassPair")] public static partial void RegisterClassPair(IntPtr cls);
-    [LibraryImport(Runtime, EntryPoint = "class_addMethod")] [return: MarshalAs(UnmanagedType.U1)]
+    [LibraryImport(Runtime, EntryPoint = "class_addMethod")]
+    [return: MarshalAs(UnmanagedType.U1)]
     private static partial bool AddMethod(IntPtr cls, IntPtr selector, IntPtr imp, byte* types);
-    [LibraryImport(Runtime, EntryPoint = "class_addProtocol")] [return: MarshalAs(UnmanagedType.U1)]
+    [LibraryImport(Runtime, EntryPoint = "class_addProtocol")]
+    [return: MarshalAs(UnmanagedType.U1)]
     public static partial bool AddProtocol(IntPtr cls, IntPtr protocol);
     [LibraryImport(Runtime, EntryPoint = "objc_getProtocol")] private static partial IntPtr GetProtocol(byte* name);
 

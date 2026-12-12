@@ -465,7 +465,7 @@ public class HeadlessControlsTests
         part.IsAlive.Should().BeFalse();
     });
 
-[Collection(AllocationBudgets.Name)]
+    [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {
 
@@ -508,7 +508,8 @@ public class HeadlessControlsTests
                 "switch" => i => w.Key(i % 2 == 0 ? Key.Enter : Key.Space),
                 "checkbox" => _ => w.Key(Key.Space),
                 "radios" => i => w.Key(i % 7 < 4 ? Key.Right : Key.Left),
-                _ => i => { value.Value = i % 101; w.Draw(); },
+                _ => i => { value.Value = i % 101; w.Draw(); }
+                ,
             };
             long bytes = Allocation.Steady(step, 200, 300);
             (bytes == 0).Should().BeTrue($"{scenario}: {bytes} bytes over 300 steps");

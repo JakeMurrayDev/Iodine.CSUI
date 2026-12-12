@@ -786,7 +786,9 @@ internal sealed unsafe partial class CoreTextFonts : SystemFonts
                     continue;
                 }
 
-                try { if (RefOf(font) is { } r)
+                try
+                {
+                    if (RefOf(font) is { } r)
                     {
                         into.Add(r);
                     }

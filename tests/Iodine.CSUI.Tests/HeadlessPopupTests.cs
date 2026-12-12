@@ -25,7 +25,11 @@ public class HeadlessPopupTests
         var w = window ?? new Size(800, 600);
         var q = new AnchorRequest(anchor, popup, new Bounds(0, 0, w.Width, w.Height))
         {
-            Side = side, Align = align, SideOffset = sideOffset, Rtl = rtl, Arrow = arrow,
+            Side = side,
+            Align = align,
+            SideOffset = sideOffset,
+            Rtl = rtl,
+            Arrow = arrow,
             AnchorClip = clip ?? Bounds.Infinite,
         };
         return Anchoring.Place(in q);
@@ -624,7 +628,7 @@ public class HeadlessPopupTests
         card.Open.Should().BeFalse();
     });
 
-[Collection(AllocationBudgets.Name)]
+    [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {
 
@@ -658,15 +662,19 @@ public class HeadlessPopupTests
 
             Action<int> step = scenario switch
             {
-                "tooltip" => i => { w.Hover(new Point(c.X + (i & 3), c.Y)).Advance(Ms(650)); w.Hover(far).Advance(Ms(17)); },
+                "tooltip" => i => { w.Hover(new Point(c.X + (i & 3), c.Y)).Advance(Ms(650)); w.Hover(far).Advance(Ms(17)); }
+                ,
                 "corridor" => i =>
                 {
                     w.Hover(new Point(c.X + (i & 1), c.Y)).Advance(Ms(650));
                     w.Hover(new Point(c.X, top - 1)).Hover(new Point(c.X, top - 20)).Advance(Ms(17));
                     w.Hover(far).Advance(Ms(17));
-                },
-                "popover" => i => { w.Click(button).Advance(Ms(17)); w.Key(Key.Escape).Advance(Ms(17)); },
-                _ => i => { w.Wheel(view, (i & 1) == 0 ? 30 : -30); w.Advance(Ms(17)); },
+                }
+                ,
+                "popover" => i => { w.Click(button).Advance(Ms(17)); w.Key(Key.Escape).Advance(Ms(17)); }
+                ,
+                _ => i => { w.Wheel(view, (i & 1) == 0 ? 30 : -30); w.Advance(Ms(17)); }
+                ,
             };
             long bytes = Allocation.Steady(step, 40, 40);
             (bytes == 0).Should().BeTrue($"{scenario}: {bytes} bytes over 40 steps");

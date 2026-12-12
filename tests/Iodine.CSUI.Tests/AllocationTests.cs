@@ -126,10 +126,14 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
 
             Action<int> frame = scenario switch
             {
-                "select" => i => { table.Select(i % 20); table.Draw(); },
-                "hover" => i => { table.Dispatch(new MouseMoveEvent(new Point(500, AppTheme.RowCenterY(3 + i % 10)))); table.Draw(); },
-                "scroll" => i => { table.Dispatch(new ScrollWheelEvent(new Point(500, 400), new Point(0, i % 2 == 0 ? -56 : 56), Precise: true)); table.Draw(); },
-                _ => _ => { table.SwapRows(); table.Draw(); },
+                "select" => i => { table.Select(i % 20); table.Draw(); }
+                ,
+                "hover" => i => { table.Dispatch(new MouseMoveEvent(new Point(500, AppTheme.RowCenterY(3 + i % 10)))); table.Draw(); }
+                ,
+                "scroll" => i => { table.Dispatch(new ScrollWheelEvent(new Point(500, 400), new Point(0, i % 2 == 0 ? -56 : 56), Precise: true)); table.Draw(); }
+                ,
+                _ => _ => { table.SwapRows(); table.Draw(); }
+                ,
             };
             int n = Allocation.WarmUp(i => { frame(i); update(); }, Warmup);
             // Only the updates count, not the frames between them; over budget, measured again as Allocation does.
@@ -193,266 +197,266 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         switch (name)
         {
             case "services hover styles":
-            {
-                var window = SignalWindow.Mount(host, () =>
                 {
-                    var root = U().SizeFull().Flex().FlexWrap().Gap(4).P(8);
-                    for (int i = 0; i < 40; i++)
+                    var window = SignalWindow.Mount(host, () =>
                     {
-                        root.Child(U().W(80).H(30).Bg(Rgba.Hex(0x333333)).Hover(static s => s.Bg(Rgba.Hex(0x4C8DFF)))
-                            .Active(static s => s.Bg(Rgba.Hex(0x2752C4))).Child(Iodine.CSUI.UI.Text("Button")));
-                    }
+                        var root = U().SizeFull().Flex().FlexWrap().Gap(4).P(8);
+                        for (int i = 0; i < 40; i++)
+                        {
+                            root.Child(U().W(80).H(30).Bg(Rgba.Hex(0x333333)).Hover(static s => s.Bg(Rgba.Hex(0x4C8DFF)))
+                                .Active(static s => s.Bg(Rgba.Hex(0x2752C4))).Child(Iodine.CSUI.UI.Text("Button")));
+                        }
 
-                    return root;
-                });
-                app = window;
-                window.Draw();
-                return i =>
-                {
-                    var p = new Point(12 + i * 13 % 700, 12 + i / 50 % 3 * 34);
-                    window.Dispatch(new MouseMoveEvent(p));
-                    if (i % 20 == 0)
-                    {
-                        window.Dispatch(new MouseDownEvent(p, MouseButton.Left));
-                    }
-
-                    if (i % 20 == 5)
-                    {
-                        window.Dispatch(new MouseUpEvent(p, MouseButton.Left));
-                    }
-
+                        return root;
+                    });
+                    app = window;
                     window.Draw();
-                };
-            }
+                    return i =>
+                    {
+                        var p = new Point(12 + i * 13 % 700, 12 + i / 50 % 3 * 34);
+                        window.Dispatch(new MouseMoveEvent(p));
+                        if (i % 20 == 0)
+                        {
+                            window.Dispatch(new MouseDownEvent(p, MouseButton.Left));
+                        }
+
+                        if (i % 20 == 5)
+                        {
+                            window.Dispatch(new MouseUpEvent(p, MouseButton.Left));
+                        }
+
+                        window.Draw();
+                    };
+                }
             case "services focus ring":
-            {
-                // Tab walks forty focusable buttons, each showing its focus ring (restyled in place), every frame.
-                var window = SignalWindow.Mount(host, () =>
                 {
-                    var root = U().SizeFull().Flex().FlexWrap().Gap(4).P(8);
-                    for (int i = 0; i < 40; i++)
+                    // Tab walks forty focusable buttons, each showing its focus ring (restyled in place), every frame.
+                    var window = SignalWindow.Mount(host, () =>
                     {
-                        root.Child(U().W(80).H(30).Bg(Rgba.Hex(0x333333)).Rounded(6).Focusable().Child(Iodine.CSUI.UI.Text("Button")));
-                    }
+                        var root = U().SizeFull().Flex().FlexWrap().Gap(4).P(8);
+                        for (int i = 0; i < 40; i++)
+                        {
+                            root.Child(U().W(80).H(30).Bg(Rgba.Hex(0x333333)).Rounded(6).Focusable().Child(Iodine.CSUI.UI.Text("Button")));
+                        }
 
-                    return root;
-                });
-                app = window;
-                window.Draw();
-                return i =>
-                {
-                    window.Dispatch(new KeyDownEvent(Key.Tab, i % 7 == 6 ? Modifiers.Shift : Modifiers.None));   // now and then back a step
+                        return root;
+                    });
+                    app = window;
                     window.Draw();
-                };
-            }
-            case "services transitions":
-            {
-                // The pointer sweeping forty buttons whose background, border and text colours move on hover and
-                // press (time moves 16 ms a frame): transitions start, turn back half way and settle, every frame.
-                var d = Dispatcher.Current;
-                d.UseManualTime(System.Diagnostics.Stopwatch.GetTimestamp());
-                var window = SignalWindow.Mount(host, () =>
-                {
-                    var root = U().SizeFull().Flex().FlexWrap().Gap(4).P(8);
-                    for (int i = 0; i < 40; i++)
+                    return i =>
                     {
-                        root.Child(U().W(80).H(30).Bg(Rgba.Hex(0x333333)).Border(1).BorderColor(Rgba.Hex(0x444444))
-                            .Hover(static s => s.Bg(Rgba.Hex(0x4C8DFF)).BorderColor(Rgba.Hex(0x7AA7FF)))
-                            .Active(static s => s.Bg(Rgba.Hex(0x2752C4)))
-                            .Transition(StyleProps.Colors, 120)
-                            .Child(Iodine.CSUI.UI.Text("Button")));
-                    }
+                        window.Dispatch(new KeyDownEvent(Key.Tab, i % 7 == 6 ? Modifiers.Shift : Modifiers.None));   // now and then back a step
+                        window.Draw();
+                    };
+                }
+            case "services transitions":
+                {
+                    // The pointer sweeping forty buttons whose background, border and text colours move on hover and
+                    // press (time moves 16 ms a frame): transitions start, turn back half way and settle, every frame.
+                    var d = Dispatcher.Current;
+                    d.UseManualTime(System.Diagnostics.Stopwatch.GetTimestamp());
+                    var window = SignalWindow.Mount(host, () =>
+                    {
+                        var root = U().SizeFull().Flex().FlexWrap().Gap(4).P(8);
+                        for (int i = 0; i < 40; i++)
+                        {
+                            root.Child(U().W(80).H(30).Bg(Rgba.Hex(0x333333)).Border(1).BorderColor(Rgba.Hex(0x444444))
+                                .Hover(static s => s.Bg(Rgba.Hex(0x4C8DFF)).BorderColor(Rgba.Hex(0x7AA7FF)))
+                                .Active(static s => s.Bg(Rgba.Hex(0x2752C4)))
+                                .Transition(StyleProps.Colors, 120)
+                                .Child(Iodine.CSUI.UI.Text("Button")));
+                        }
 
-                    return root;
-                });
-                app = new Timed(window, d);
-                window.Draw();
-                var spots = new List<Point>();
-                foreach (var c in window.Root.ChildNodes)
+                        return root;
+                    });
+                    app = new Timed(window, d);
+                    window.Draw();
+                    var spots = new List<Point>();
+                    foreach (var c in window.Root.ChildNodes)
                     {
                         spots.Add(c.WindowPosition + new Point(10, 10));
                     }
 
                     long step = System.Diagnostics.Stopwatch.Frequency / 1000 * 16;
-                return i =>
-                {
-                    d.UseManualTime(d.Now + step);
-                    var p = spots[i * 7 % spots.Count];   // on a button every frame, a different one each time
-                    window.Dispatch(new MouseMoveEvent(p));
-                    if (i % 20 == 0)
+                    return i =>
                     {
-                        window.Dispatch(new MouseDownEvent(p, MouseButton.Left));
-                    }
+                        d.UseManualTime(d.Now + step);
+                        var p = spots[i * 7 % spots.Count];   // on a button every frame, a different one each time
+                        window.Dispatch(new MouseMoveEvent(p));
+                        if (i % 20 == 0)
+                        {
+                            window.Dispatch(new MouseDownEvent(p, MouseButton.Left));
+                        }
 
-                    if (i % 20 == 5)
-                    {
-                        window.Dispatch(new MouseUpEvent(p, MouseButton.Left));
-                    }
+                        if (i % 20 == 5)
+                        {
+                            window.Dispatch(new MouseUpEvent(p, MouseButton.Left));
+                        }
 
-                    window.Draw();
-                };
-            }
+                        window.Draw();
+                    };
+                }
             case "services actions":
-            {
-                int count = 0;
-                Node field = default;
-                var mode = Iodine.CSUI.UI.Signal("normal");
-                var window = SignalWindow.Mount(host, () => U().SizeFull().KeyContext("Workspace").OnAction<Next>(_ => count++).Child(
-                    U().KeyContext("List").KeyContext("mode", () => mode.Value).Child(field = U().W(100).H(40).Focusable())));
-                window.Keymap = new Keymap().Bind("down", new Next(), "List").Bind("secondary-k down", new Next())
-                    .Bind("up", new Next(), "Workspace > List && (mode == normal || mode == visual) && !Editor");
-                app = window;
-                window.Draw();
-                field.Focus();
-                window.Dispatch(new KeyDownEvent(Key.Down));
-                window.Dispatch(new KeyDownEvent(Key.K, ModifierKeys.Primary));
-                window.Dispatch(new KeyDownEvent(Key.Down));
-                window.Dispatch(new KeyDownEvent(Key.Up));
-                count.Should().Be(3);   // the binding in the List context, the sequence, then the expression
-                return i =>
                 {
-                    if (i % 3 == 0)
-                    {
-                        window.Dispatch(new KeyDownEvent(Key.K, ModifierKeys.Primary));
-                    }
-
-                    if (i % 4 == 0)
-                    {
-                        mode.Value = i % 8 == 0 ? "visual" : "normal";   // a bound context value
-                    }
-
+                    int count = 0;
+                    Node field = default;
+                    var mode = Iodine.CSUI.UI.Signal("normal");
+                    var window = SignalWindow.Mount(host, () => U().SizeFull().KeyContext("Workspace").OnAction<Next>(_ => count++).Child(
+                        U().KeyContext("List").KeyContext("mode", () => mode.Value).Child(field = U().W(100).H(40).Focusable())));
+                    window.Keymap = new Keymap().Bind("down", new Next(), "List").Bind("secondary-k down", new Next())
+                        .Bind("up", new Next(), "Workspace > List && (mode == normal || mode == visual) && !Editor");
+                    app = window;
+                    window.Draw();
+                    field.Focus();
+                    window.Dispatch(new KeyDownEvent(Key.Down));
+                    window.Dispatch(new KeyDownEvent(Key.K, ModifierKeys.Primary));
                     window.Dispatch(new KeyDownEvent(Key.Down));
                     window.Dispatch(new KeyDownEvent(Key.Up));
-                    window.Draw();
-                };
-            }
-            case "services activate":
-            {
-                // A focused button pressed from the keyboard: Enter clicks it, Space presses it and clicks on release.
-                int clicks = 0;
-                Node button = default;
-                var window = SignalWindow.Mount(host, () => U().SizeFull().P(8).Child(
-                    button = U().W(100).H(30).Focusable().Bg(Rgba.Hex(0x333333)).Active(static s => s.Bg(Rgba.Hex(0x2752C4)))
-                        .OnClick(_ => clicks++).Child(Iodine.CSUI.UI.Text("Save"))));
-                app = window;
-                window.Draw();
-                button.Focus();
-                window.Dispatch(new KeyDownEvent(Key.Enter));
-                window.Dispatch(new KeyDownEvent(Key.Space));
-                window.Dispatch(new KeyUpEvent(Key.Space));
-                clicks.Should().Be(2);
-                return i =>
-                {
-                    switch (i % 4)
+                    count.Should().Be(3);   // the binding in the List context, the sequence, then the expression
+                    return i =>
                     {
-                        case 0: window.Dispatch(new KeyDownEvent(Key.Enter)); break;
-                        case 1: window.Dispatch(new KeyDownEvent(Key.Space)); break;
-                        case 2: window.Dispatch(new KeyDownEvent(Key.Space, IsRepeat: true)); break;
-                        default: window.Dispatch(new KeyUpEvent(Key.Space)); break;
-                    }
-                    window.Draw();
-                };
-            }
-            case "services provided theme":
-            {
-                // A provided theme that follows a signal, over rows that bind tokens, a hovered row whose state style
-                // reads the node's theme, a text field following it, and a virtual list binding a token.
-                var dark = new Signal<bool>(false);
-                IReadOnlyList<int> items = [1, 2, 3, 4, 5, 6, 7, 8];
-                Node first = default;
-                var window = SignalWindow.Mount(host, () => U().SizeFull().Bg(static t => t.Background).P(8).Child(
-                    Iodine.CSUI.UI.ProvideTheme(() => dark.Value ? Iodine.CSUI.Theme.Dark : Iodine.CSUI.Theme.Light, () =>
-                    {
-                        var panel = U().FlexCol().Gap(2).Bg(static t => t.Surface);
-                        for (int r = 0; r < 50; r++)
+                        if (i % 3 == 0)
                         {
-                            var row = U().H(6).Bg(static t => t.Surface)
-                                .Hover(static s => s.Bg(static t => t.SurfaceRaised).BorderColor(static t => t.Focus));
-                            if (r == 0)
-                            {
-                                first = row;
-                            }
-
-                            panel.Child(row);
+                            window.Dispatch(new KeyDownEvent(Key.K, ModifierKeys.Primary));
                         }
-                        panel.Child(Iodine.CSUI.UI.TextField("search").W(200));
-                        panel.Child(Iodine.CSUI.UI.VirtualList(() => items, 10, static _ => Iodine.CSUI.UI.Div().H(10))
-                            .H(40).Bg(static t => t.SurfaceRaised));
-                        return panel;
-                    })));
-                app = window;
-                window.Draw();
-                window.Dispatch(new MouseMoveEvent(new Point(first.WindowPosition.X + 2, first.WindowPosition.Y + 2)));
-                window.Draw();
-                first.Style.Background.Should().Be(Iodine.CSUI.Theme.Light.SurfaceRaised);
-                dark.Value = true;
-                window.Draw();
-                first.Style.Background.Should().Be(Iodine.CSUI.Theme.Dark.SurfaceRaised);
-                return i =>
-                {
-                    if (i % 4 == 0)
-                    {
-                        dark.Value = !dark.Peek();
-                    }
 
+                        if (i % 4 == 0)
+                        {
+                            mode.Value = i % 8 == 0 ? "visual" : "normal";   // a bound context value
+                        }
+
+                        window.Dispatch(new KeyDownEvent(Key.Down));
+                        window.Dispatch(new KeyDownEvent(Key.Up));
+                        window.Draw();
+                    };
+                }
+            case "services activate":
+                {
+                    // A focused button pressed from the keyboard: Enter clicks it, Space presses it and clicks on release.
+                    int clicks = 0;
+                    Node button = default;
+                    var window = SignalWindow.Mount(host, () => U().SizeFull().P(8).Child(
+                        button = U().W(100).H(30).Focusable().Bg(Rgba.Hex(0x333333)).Active(static s => s.Bg(Rgba.Hex(0x2752C4)))
+                            .OnClick(_ => clicks++).Child(Iodine.CSUI.UI.Text("Save"))));
+                    app = window;
                     window.Draw();
-                };
-            }
+                    button.Focus();
+                    window.Dispatch(new KeyDownEvent(Key.Enter));
+                    window.Dispatch(new KeyDownEvent(Key.Space));
+                    window.Dispatch(new KeyUpEvent(Key.Space));
+                    clicks.Should().Be(2);
+                    return i =>
+                    {
+                        switch (i % 4)
+                        {
+                            case 0: window.Dispatch(new KeyDownEvent(Key.Enter)); break;
+                            case 1: window.Dispatch(new KeyDownEvent(Key.Space)); break;
+                            case 2: window.Dispatch(new KeyDownEvent(Key.Space, IsRepeat: true)); break;
+                            default: window.Dispatch(new KeyUpEvent(Key.Space)); break;
+                        }
+                        window.Draw();
+                    };
+                }
+            case "services provided theme":
+                {
+                    // A provided theme that follows a signal, over rows that bind tokens, a hovered row whose state style
+                    // reads the node's theme, a text field following it, and a virtual list binding a token.
+                    var dark = new Signal<bool>(false);
+                    IReadOnlyList<int> items = [1, 2, 3, 4, 5, 6, 7, 8];
+                    Node first = default;
+                    var window = SignalWindow.Mount(host, () => U().SizeFull().Bg(static t => t.Background).P(8).Child(
+                        Iodine.CSUI.UI.ProvideTheme(() => dark.Value ? Iodine.CSUI.Theme.Dark : Iodine.CSUI.Theme.Light, () =>
+                        {
+                            var panel = U().FlexCol().Gap(2).Bg(static t => t.Surface);
+                            for (int r = 0; r < 50; r++)
+                            {
+                                var row = U().H(6).Bg(static t => t.Surface)
+                                    .Hover(static s => s.Bg(static t => t.SurfaceRaised).BorderColor(static t => t.Focus));
+                                if (r == 0)
+                                {
+                                    first = row;
+                                }
+
+                                panel.Child(row);
+                            }
+                            panel.Child(Iodine.CSUI.UI.TextField("search").W(200));
+                            panel.Child(Iodine.CSUI.UI.VirtualList(() => items, 10, static _ => Iodine.CSUI.UI.Div().H(10))
+                                .H(40).Bg(static t => t.SurfaceRaised));
+                            return panel;
+                        })));
+                    app = window;
+                    window.Draw();
+                    window.Dispatch(new MouseMoveEvent(new Point(first.WindowPosition.X + 2, first.WindowPosition.Y + 2)));
+                    window.Draw();
+                    first.Style.Background.Should().Be(Iodine.CSUI.Theme.Light.SurfaceRaised);
+                    dark.Value = true;
+                    window.Draw();
+                    first.Style.Background.Should().Be(Iodine.CSUI.Theme.Dark.SurfaceRaised);
+                    return i =>
+                    {
+                        if (i % 4 == 0)
+                        {
+                            dark.Value = !dark.Peek();
+                        }
+
+                        window.Draw();
+                    };
+                }
             case "services drag":
-            {
-                Node source = default;
-                var targets = new Node[6];
-                var window = SignalWindow.Mount(host, () =>
                 {
-                    var root = U().SizeFull().Flex().Gap(8).P(8);
-                    root.Child(source = U().W(80).H(40).Bg(Rgba.Hex(0x333333)).Draggable(static () => "card",
-                        static c => Iodine.CSUI.UI.Div().W(80).H(40).Bg(Rgba.Hex(0x4C8DFF)).Child(Iodine.CSUI.UI.Text(c))));
-                    for (int t = 0; t < targets.Length; t++)
+                    Node source = default;
+                    var targets = new Node[6];
+                    var window = SignalWindow.Mount(host, () =>
                     {
-                        root.Child(targets[t] = U().W(100).H(100).Bg(Rgba.Hex(0x222222)).OnDrop<string>(static (_, _) => { })
-                            .DragOver(static s => s.Bg(Rgba.Hex(0x30A46C))));
-                    }
+                        var root = U().SizeFull().Flex().Gap(8).P(8);
+                        root.Child(source = U().W(80).H(40).Bg(Rgba.Hex(0x333333)).Draggable(static () => "card",
+                            static c => Iodine.CSUI.UI.Div().W(80).H(40).Bg(Rgba.Hex(0x4C8DFF)).Child(Iodine.CSUI.UI.Text(c))));
+                        for (int t = 0; t < targets.Length; t++)
+                        {
+                            root.Child(targets[t] = U().W(100).H(100).Bg(Rgba.Hex(0x222222)).OnDrop<string>(static (_, _) => { })
+                                .DragOver(static s => s.Bg(Rgba.Hex(0x30A46C))));
+                        }
 
-                    return root;
-                });
-                app = window;
-                window.Draw();
-                var start = new Point(source.WindowPosition.X + 10, source.WindowPosition.Y + 10);
-                window.Dispatch(new MouseDownEvent(start, MouseButton.Left));
-                window.Dispatch(new MouseMoveEvent(new Point(start.X + 40, start.Y)));
-                window.Draw();
-                window.IsDragging.Should().BeTrue();
-                return i =>
-                {
-                    window.Dispatch(new MouseMoveEvent(new Point(140 + i * 7 % 640, 50)));
+                        return root;
+                    });
+                    app = window;
                     window.Draw();
-                };
-            }
+                    var start = new Point(source.WindowPosition.X + 10, source.WindowPosition.Y + 10);
+                    window.Dispatch(new MouseDownEvent(start, MouseButton.Left));
+                    window.Dispatch(new MouseMoveEvent(new Point(start.X + 40, start.Y)));
+                    window.Draw();
+                    window.IsDragging.Should().BeTrue();
+                    return i =>
+                    {
+                        window.Dispatch(new MouseMoveEvent(new Point(140 + i * 7 % 640, 50)));
+                        window.Draw();
+                    };
+                }
             default:
-            {
-                var window = SignalWindow.Mount(host, () =>
                 {
-                    var root = U().SizeFull().Bg(static t => t.Background).P(8);
-                    for (int r = 0; r < 100; r++)
+                    var window = SignalWindow.Mount(host, () =>
                     {
-                        root.Child(U().H(6).Bg(static t => t.Surface).BorderColor(static t => t.Border).Border()
-                            .Hover(static s => s.Bg(Themes.App.SurfaceRaised)));
-                    }
+                        var root = U().SizeFull().Bg(static t => t.Background).P(8);
+                        for (int r = 0; r < 100; r++)
+                        {
+                            root.Child(U().H(6).Bg(static t => t.Surface).BorderColor(static t => t.Border).Border()
+                                .Hover(static s => s.Bg(Themes.App.SurfaceRaised)));
+                        }
 
-                    return root;
-                });
-                app = new Restore(window);
-                window.Draw();
-                return i =>
-                {
-                    if (i % 4 == 0)
-                    {
-                        Themes.Mode = Themes.Mode == ThemeMode.Dark ? ThemeMode.Light : ThemeMode.Dark;
-                    }
-
+                        return root;
+                    });
+                    app = new Restore(window);
                     window.Draw();
-                };
-            }
+                    return i =>
+                    {
+                        if (i % 4 == 0)
+                        {
+                            Themes.Mode = Themes.Mode == ThemeMode.Dark ? ThemeMode.Light : ThemeMode.Dark;
+                        }
+
+                        window.Draw();
+                    };
+                }
         }
     }
 
@@ -480,179 +484,179 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         switch (name)
         {
             case "layout virtual" or "layout virtual heights":
-            {
-                var labels = new string[100_000];
-                for (int i = 0; i < labels.Length; i++)
+                {
+                    var labels = new string[100_000];
+                    for (int i = 0; i < labels.Length; i++)
                     {
                         labels[i] = "Row " + i;
                     }
 
                     bool mixed = name == "layout virtual heights";
-                Iodine.CSUI.VirtualList<string> list = null!;
-                var window = SignalWindow.Mount(host, () => Iodine.CSUI.UI.Div().SizeFull().Child(
-                    list = Iodine.CSUI.UI.VirtualList<string>(() => labels, 24, r =>
-                    {
-                        var row = Iodine.CSUI.UI.Div().H(24).Px(8).Child(Iodine.CSUI.UI.Text(() => r.Item));
-                        if (mixed)
+                    Iodine.CSUI.VirtualList<string> list = null!;
+                    var window = SignalWindow.Mount(host, () => Iodine.CSUI.UI.Div().SizeFull().Child(
+                        list = Iodine.CSUI.UI.VirtualList<string>(() => labels, 24, r =>
                         {
-                            Reactive.Bind(row, () => 24f + r.Index % 3 * 12, static (n, h) => n.StyleRef.Height = h);
-                        }
+                            var row = Iodine.CSUI.UI.Div().H(24).Px(8).Child(Iodine.CSUI.UI.Text(() => r.Item));
+                            if (mixed)
+                            {
+                                Reactive.Bind(row, () => 24f + r.Index % 3 * 12, static (n, h) => n.StyleRef.Height = h);
+                            }
 
-                        return row;
-                    }).W(400).H(600)));
-                app = window;
-                window.Draw();
-                var at = new Point(100, 300);
-                // Down far enough to have reused rows and met every height, then back.
-                for (int k = 0; k < 120; k++) { window.Dispatch(new ScrollWheelEvent(at, new Point(0, -7), Precise: true)); window.Draw(); }
-                for (int k = 0; k < 120; k++) { window.Dispatch(new ScrollWheelEvent(at, new Point(0, 7), Precise: true)); window.Draw(); }
-                (list.Rendered.First == 0).Should().BeTrue();
-                return i =>
-                {
-                    window.Dispatch(new ScrollWheelEvent(at, new Point(0, i % 240 < 120 ? -7 : 7), Precise: true));
+                            return row;
+                        }).W(400).H(600)));
+                    app = window;
                     window.Draw();
-                };
-            }
+                    var at = new Point(100, 300);
+                    // Down far enough to have reused rows and met every height, then back.
+                    for (int k = 0; k < 120; k++) { window.Dispatch(new ScrollWheelEvent(at, new Point(0, -7), Precise: true)); window.Draw(); }
+                    for (int k = 0; k < 120; k++) { window.Dispatch(new ScrollWheelEvent(at, new Point(0, 7), Precise: true)); window.Draw(); }
+                    (list.Rendered.First == 0).Should().BeTrue();
+                    return i =>
+                    {
+                        window.Dispatch(new ScrollWheelEvent(at, new Point(0, i % 240 < 120 ? -7 : 7), Precise: true));
+                        window.Draw();
+                    };
+                }
             case "layout virtual sideways":
-            {
-                // A horizontal list whose items keep a per-item value (every fifth open, wider) as items are
-                // reused, scrolled far enough to reuse every item and meet every width, then back and forth.
-                var labels = new string[100_000];
-                for (int i = 0; i < labels.Length; i++)
+                {
+                    // A horizontal list whose items keep a per-item value (every fifth open, wider) as items are
+                    // reused, scrolled far enough to reuse every item and meet every width, then back and forth.
+                    var labels = new string[100_000];
+                    for (int i = 0; i < labels.Length; i++)
                     {
                         labels[i] = "Card " + i;
                     }
 
                     var open = Iodine.CSUI.UI.RowState(false, (string s) => s);
-                for (int i = 0; i < 400; i += 5)
+                    for (int i = 0; i < 400; i += 5)
                     {
                         open[labels[i]] = true;
                     }
 
                     Iodine.CSUI.VirtualList<string> list = null!;
-                var window = SignalWindow.Mount(host, () => Iodine.CSUI.UI.Div().SizeFull().Child(
-                    list = Iodine.CSUI.UI.VirtualList<string>(() => labels, 80, r =>
-                    {
-                        var wide = open.For(r);
-                        var card = Iodine.CSUI.UI.Div().W(80).P(8).Child(Iodine.CSUI.UI.Text(() => r.Item));
-                        Reactive.Bind(card, () => wide.Value, static (n, v) => n.StyleRef.Width = v ? 160 : 80);
-                        return card;
-                    }, orientation: Orientation.Horizontal).W(600).H(100)));
-                app = window;
-                window.Draw();
-                var at = new Point(300, 50);
-                for (int k = 0; k < 120; k++) { window.Dispatch(new ScrollWheelEvent(at, new Point(-60, 0), Precise: true)); window.Draw(); }
-                for (int k = 0; k < 120; k++) { window.Dispatch(new ScrollWheelEvent(at, new Point(60, 0), Precise: true)); window.Draw(); }
-                (list.Rendered.First == 0).Should().BeTrue();
-                return i =>
-                {
-                    window.Dispatch(new ScrollWheelEvent(at, new Point(i % 240 < 120 ? -60 : 60, 0), Precise: true));
+                    var window = SignalWindow.Mount(host, () => Iodine.CSUI.UI.Div().SizeFull().Child(
+                        list = Iodine.CSUI.UI.VirtualList<string>(() => labels, 80, r =>
+                        {
+                            var wide = open.For(r);
+                            var card = Iodine.CSUI.UI.Div().W(80).P(8).Child(Iodine.CSUI.UI.Text(() => r.Item));
+                            Reactive.Bind(card, () => wide.Value, static (n, v) => n.StyleRef.Width = v ? 160 : 80);
+                            return card;
+                        }, orientation: Orientation.Horizontal).W(600).H(100)));
+                    app = window;
                     window.Draw();
-                };
-            }
+                    var at = new Point(300, 50);
+                    for (int k = 0; k < 120; k++) { window.Dispatch(new ScrollWheelEvent(at, new Point(-60, 0), Precise: true)); window.Draw(); }
+                    for (int k = 0; k < 120; k++) { window.Dispatch(new ScrollWheelEvent(at, new Point(60, 0), Precise: true)); window.Draw(); }
+                    (list.Rendered.First == 0).Should().BeTrue();
+                    return i =>
+                    {
+                        window.Dispatch(new ScrollWheelEvent(at, new Point(i % 240 < 120 ? -60 : 60, 0), Precise: true));
+                        window.Draw();
+                    };
+                }
             case "layout grid":
-            {
-                var width = Iodine.CSUI.UI.Animated(600f);
-                var window = SignalWindow.Mount(host, () =>
                 {
-                    var grid = Iodine.CSUI.UI.Div().GridColsFill(120).Gap(8).P(8);
-                    Reactive.Bind(grid, () => width.Value, static (n, w) => n.StyleRef.Width = w);
-                    for (int i = 0; i < 60; i++)
+                    var width = Iodine.CSUI.UI.Animated(600f);
+                    var window = SignalWindow.Mount(host, () =>
                     {
-                        grid.Child(Iodine.CSUI.UI.Div().AspectSquare().Bg(blue).Rounded(6).Child(Iodine.CSUI.UI.Text("Card")));
-                    }
+                        var grid = Iodine.CSUI.UI.Div().GridColsFill(120).Gap(8).P(8);
+                        Reactive.Bind(grid, () => width.Value, static (n, w) => n.StyleRef.Width = w);
+                        for (int i = 0; i < 60; i++)
+                        {
+                            grid.Child(Iodine.CSUI.UI.Div().AspectSquare().Bg(blue).Rounded(6).Child(Iodine.CSUI.UI.Text("Card")));
+                        }
 
-                    return Iodine.CSUI.UI.Div().SizeFull().ItemsStart().Child(grid);
-                });
-                app = window;
-                window.Draw();
-                width.AnimateTo(1000, TimeSpan.FromSeconds(10));
-                window.Draw();
-                Thread.Sleep(2);
-                window.Draw();
-                return i =>
-                {
-                    if (i % 30 == 0)
-                    {
-                        width.AnimateTo(i % 60 == 0 ? 1000 : 400, TimeSpan.FromMilliseconds(40));
-                    }
-
+                        return Iodine.CSUI.UI.Div().SizeFull().ItemsStart().Child(grid);
+                    });
+                    app = window;
                     window.Draw();
-                };
-            }
+                    width.AnimateTo(1000, TimeSpan.FromSeconds(10));
+                    window.Draw();
+                    Thread.Sleep(2);
+                    window.Draw();
+                    return i =>
+                    {
+                        if (i % 30 == 0)
+                        {
+                            width.AnimateTo(i % 60 == 0 ? 1000 : 400, TimeSpan.FromMilliseconds(40));
+                        }
+
+                        window.Draw();
+                    };
+                }
             case "layout grid areas":
-            {
-                // A page of named areas whose main area holds cards sharing their rows with it (subgrids),
-                // and a list of label and value rows sharing its columns, relaid out at a new width.
-                var width = Iodine.CSUI.UI.Animated(600f);
-                var window = SignalWindow.Mount(host, () =>
                 {
-                    var page = Iodine.CSUI.UI.Div().GridAreas("head head", "side main").GridCols(GridTracks.Named("side-line", 160, "main-line", GridTrack.Fr(1))).Gap(8);
-                    Reactive.Bind(page, () => width.Value, static (n, w) => n.StyleRef.Width = w);
-                    page.Child(Iodine.CSUI.UI.Div().GridArea("head").Child(Iodine.CSUI.UI.Text("Title")));
-                    var side = Iodine.CSUI.UI.Div().GridArea("side").GridCols(GridTrack.Auto, GridTrack.Fr(1)).Gap(4);
-                    for (int i = 0; i < 8; i++)
+                    // A page of named areas whose main area holds cards sharing their rows with it (subgrids),
+                    // and a list of label and value rows sharing its columns, relaid out at a new width.
+                    var width = Iodine.CSUI.UI.Animated(600f);
+                    var window = SignalWindow.Mount(host, () =>
                     {
-                        side.Child(Iodine.CSUI.UI.Div().GridCols(GridTracks.Subgrid).ColSpan(2).Children(Iodine.CSUI.UI.Text(i % 2 == 0 ? "Label" : "A longer label"), Iodine.CSUI.UI.Text("Value")));
-                    }
+                        var page = Iodine.CSUI.UI.Div().GridAreas("head head", "side main").GridCols(GridTracks.Named("side-line", 160, "main-line", GridTrack.Fr(1))).Gap(8);
+                        Reactive.Bind(page, () => width.Value, static (n, w) => n.StyleRef.Width = w);
+                        page.Child(Iodine.CSUI.UI.Div().GridArea("head").Child(Iodine.CSUI.UI.Text("Title")));
+                        var side = Iodine.CSUI.UI.Div().GridArea("side").GridCols(GridTrack.Auto, GridTrack.Fr(1)).Gap(4);
+                        for (int i = 0; i < 8; i++)
+                        {
+                            side.Child(Iodine.CSUI.UI.Div().GridCols(GridTracks.Subgrid).ColSpan(2).Children(Iodine.CSUI.UI.Text(i % 2 == 0 ? "Label" : "A longer label"), Iodine.CSUI.UI.Text("Value")));
+                        }
 
-                    var main = Iodine.CSUI.UI.Div().GridArea("main").GridColsFill(140).Gap(8).GridDense();
-                    for (int i = 0; i < 12; i++)
-                    {
-                        main.Child(Iodine.CSUI.UI.Div().GridRows(GridTracks.Subgrid).RowSpan(2).ColSpan(i % 5 == 0 ? 2 : 1).P(6).Bg(blue).Children(
-                            Iodine.CSUI.UI.Text(i % 3 == 0 ? "A card with a longer title" : "Card"), Iodine.CSUI.UI.Text("Its body")));
-                    }
+                        var main = Iodine.CSUI.UI.Div().GridArea("main").GridColsFill(140).Gap(8).GridDense();
+                        for (int i = 0; i < 12; i++)
+                        {
+                            main.Child(Iodine.CSUI.UI.Div().GridRows(GridTracks.Subgrid).RowSpan(2).ColSpan(i % 5 == 0 ? 2 : 1).P(6).Bg(blue).Children(
+                                Iodine.CSUI.UI.Text(i % 3 == 0 ? "A card with a longer title" : "Card"), Iodine.CSUI.UI.Text("Its body")));
+                        }
 
-                    page.Child(side);
-                    page.Child(main);
-                    return Iodine.CSUI.UI.Div().SizeFull().ItemsStart().Child(page);
-                });
-                app = window;
-                window.Draw();
-                width.AnimateTo(1000, TimeSpan.FromSeconds(10));
-                window.Draw();
-                Thread.Sleep(2);
-                window.Draw();
-                return i =>
-                {
-                    if (i % 30 == 0)
-                    {
-                        width.AnimateTo(i % 60 == 0 ? 1000 : 400, TimeSpan.FromMilliseconds(40));
-                    }
-
+                        page.Child(side);
+                        page.Child(main);
+                        return Iodine.CSUI.UI.Div().SizeFull().ItemsStart().Child(page);
+                    });
+                    app = window;
                     window.Draw();
-                };
-            }
+                    width.AnimateTo(1000, TimeSpan.FromSeconds(10));
+                    window.Draw();
+                    Thread.Sleep(2);
+                    window.Draw();
+                    return i =>
+                    {
+                        if (i % 30 == 0)
+                        {
+                            width.AnimateTo(i % 60 == 0 ? 1000 : 400, TimeSpan.FromMilliseconds(40));
+                        }
+
+                        window.Draw();
+                    };
+                }
             default:
-            {
-                var width = Iodine.CSUI.UI.Animated(600f);
-                var window = SignalWindow.Mount(host, () =>
                 {
-                    var tags = Iodine.CSUI.UI.Div().Flex().FlexWrap().Gap(6).P(8);
-                    Reactive.Bind(tags, () => width.Value, static (n, w) => n.StyleRef.Width = w);
-                    for (int i = 0; i < 80; i++)
+                    var width = Iodine.CSUI.UI.Animated(600f);
+                    var window = SignalWindow.Mount(host, () =>
                     {
-                        tags.Child(Iodine.CSUI.UI.Div().Px(8).Py(4).Bg(blue).Rounded(10).Child(Iodine.CSUI.UI.Text(i % 3 == 0 ? "tag" : i % 3 == 1 ? "a longer tag" : "#42")));
-                    }
+                        var tags = Iodine.CSUI.UI.Div().Flex().FlexWrap().Gap(6).P(8);
+                        Reactive.Bind(tags, () => width.Value, static (n, w) => n.StyleRef.Width = w);
+                        for (int i = 0; i < 80; i++)
+                        {
+                            tags.Child(Iodine.CSUI.UI.Div().Px(8).Py(4).Bg(blue).Rounded(10).Child(Iodine.CSUI.UI.Text(i % 3 == 0 ? "tag" : i % 3 == 1 ? "a longer tag" : "#42")));
+                        }
 
-                    return Iodine.CSUI.UI.Div().SizeFull().ItemsStart().Child(tags);
-                });
-                app = window;
-                window.Draw();
-                width.AnimateTo(1000, TimeSpan.FromSeconds(10));
-                window.Draw();
-                Thread.Sleep(2);
-                window.Draw();
-                return i =>
-                {
-                    if (i % 30 == 0)
-                    {
-                        width.AnimateTo(i % 60 == 0 ? 1000 : 300, TimeSpan.FromMilliseconds(40));
-                    }
-
+                        return Iodine.CSUI.UI.Div().SizeFull().ItemsStart().Child(tags);
+                    });
+                    app = window;
                     window.Draw();
-                };
-            }
+                    width.AnimateTo(1000, TimeSpan.FromSeconds(10));
+                    window.Draw();
+                    Thread.Sleep(2);
+                    window.Draw();
+                    return i =>
+                    {
+                        if (i % 30 == 0)
+                        {
+                            width.AnimateTo(i % 60 == 0 ? 1000 : 300, TimeSpan.FromMilliseconds(40));
+                        }
+
+                        window.Draw();
+                    };
+                }
         }
     }
 
@@ -663,271 +667,274 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         switch (name)
         {
             case "draw subpixel text":
-            {
-                // Subpixel text (three coverages a texel, three passes on the GPU) repainted as its colour alternates,
-                // and turned a little each frame by a live transform (grey there).
-                var colour = new Signal<Rgba>(new Rgba(0, 0, 0, 1));
-                var turn = new Signal<Transform>(Transform.Identity);
-                var window = SignalWindow.Mount(host, () => Iodine.CSUI.UI.Div().SizeFull().Bg(Rgba.White).Children(
-                    Iodine.CSUI.UI.Text("Subpixel text, drawn per colour channel: 0123456789").TextSize(13).TextColor(() => colour.Value),
-                    Iodine.CSUI.UI.Div().W(300).Transform(() => turn.Value).Child(Iodine.CSUI.UI.Text("Turned text, in grey").TextSize(13))));
-                app = window;
-                window.Draw();
-                return i =>
                 {
-                    colour.Value = (i & 1) == 0 ? new Rgba(0.1f, 0.1f, 0.1f, 1) : new Rgba(0, 0, 0, 1);
-                    turn.Value = Transform.Rotate(i % 8);
+                    // Subpixel text (three coverages a texel, three passes on the GPU) repainted as its colour alternates,
+                    // and turned a little each frame by a live transform (grey there).
+                    var colour = new Signal<Rgba>(new Rgba(0, 0, 0, 1));
+                    var turn = new Signal<Transform>(Transform.Identity);
+                    var window = SignalWindow.Mount(host, () => Iodine.CSUI.UI.Div().SizeFull().Bg(Rgba.White).Children(
+                        Iodine.CSUI.UI.Text("Subpixel text, drawn per colour channel: 0123456789").TextSize(13).TextColor(() => colour.Value),
+                        Iodine.CSUI.UI.Div().W(300).Transform(() => turn.Value).Child(Iodine.CSUI.UI.Text("Turned text, in grey").TextSize(13))));
+                    app = window;
                     window.Draw();
-                };
-            }
+                    return i =>
+                    {
+                        colour.Value = (i & 1) == 0 ? new Rgba(0.1f, 0.1f, 0.1f, 1) : new Rgba(0, 0, 0, 1);
+                        turn.Value = Transform.Rotate(i % 8);
+                        window.Draw();
+                    };
+                }
             case "draw colour glyphs":
-            {
-                // COLRv1 and COLRv0 glyphs (gradients, composites, glyphs in the text colour) whose text colour
-                // alternates between two colours and two alphas: each frame repaints from cached tiles.
-                var family = host.Text.Fonts.AddFile(TestColorFont.Path, "Iodine Test Color");
-                Rgba[] colours = [new Rgba(0, 0, 0, 1), new Rgba(1, 1, 1, 0.5f), new Rgba(1, 1, 1, 1), new Rgba(0, 0, 0, 0.5f)];
-                var colour = new Signal<Rgba>(colours[0]);
-                var window = SignalWindow.Mount(host, () => Iodine.CSUI.UI.Div().SizeFull().Child(
-                    Iodine.CSUI.UI.Text("ABCDEFGHIJ ABCDEFGHIJ").Font(family).TextSize(32).TextColor(() => colour.Value)));
-                app = window;
-                window.Draw();
-                return i => { colour.Value = colours[i & 3]; window.Draw(); };
-            }
+                {
+                    // COLRv1 and COLRv0 glyphs (gradients, composites, glyphs in the text colour) whose text colour
+                    // alternates between two colours and two alphas: each frame repaints from cached tiles.
+                    var family = host.Text.Fonts.AddFile(TestColorFont.Path, "Iodine Test Color");
+                    Rgba[] colours = [new Rgba(0, 0, 0, 1), new Rgba(1, 1, 1, 0.5f), new Rgba(1, 1, 1, 1), new Rgba(0, 0, 0, 0.5f)];
+                    var colour = new Signal<Rgba>(colours[0]);
+                    var window = SignalWindow.Mount(host, () => Iodine.CSUI.UI.Div().SizeFull().Child(
+                        Iodine.CSUI.UI.Text("ABCDEFGHIJ ABCDEFGHIJ").Font(family).TextSize(32).TextColor(() => colour.Value)));
+                    app = window;
+                    window.Draw();
+                    return i => { colour.Value = colours[i & 3]; window.Draw(); };
+                }
             case "draw fade":
-            {
-                var opacity = new Animated<float>[100];
-                var window = SignalWindow.Mount(host, () =>
                 {
-                    var root = Iodine.CSUI.UI.Div().SizeFull().Flex().P(10).Gap(4);
-                    for (int i = 0; i < opacity.Length; i++)
+                    var opacity = new Animated<float>[100];
+                    var window = SignalWindow.Mount(host, () =>
                     {
-                        var o = opacity[i] = Iodine.CSUI.UI.Animated(1f);
-                        root.Child(Iodine.CSUI.UI.Div().W(40).H(40).Bg(red).Rounded(6).Opacity(() => o.Value)
-                            .Child(Iodine.CSUI.UI.Text("A")));
-                    }
-                    return root;
-                });
-                app = window;
-                window.Draw();
-                int version = window.Scene.Version;
-                opacity[0].AnimateTo(0.2f, TimeSpan.FromSeconds(10));
-                window.Draw();
-                Thread.Sleep(2);
-                window.Draw();
-                opacity[0].Peek().Should().NotBe(1f);
-                window.Scene.Version.Should().Be(version);   // faded in place, never repainted
-                return i =>
-                {
-                    if (i % 20 == 0)
-                    {
-                        foreach (var o in opacity)
+                        var root = Iodine.CSUI.UI.Div().SizeFull().Flex().P(10).Gap(4);
+                        for (int i = 0; i < opacity.Length; i++)
                         {
-                            o.AnimateTo(i % 40 == 0 ? 0.2f : 1f, TimeSpan.FromMilliseconds(30));
+                            var o = opacity[i] = Iodine.CSUI.UI.Animated(1f);
+                            root.Child(Iodine.CSUI.UI.Div().W(40).H(40).Bg(red).Rounded(6).Opacity(() => o.Value)
+                                .Child(Iodine.CSUI.UI.Text("A")));
                         }
-                    }
-
+                        return root;
+                    });
+                    app = window;
                     window.Draw();
-                };
-            }
+                    int version = window.Scene.Version;
+                    opacity[0].AnimateTo(0.2f, TimeSpan.FromSeconds(10));
+                    window.Draw();
+                    Thread.Sleep(2);
+                    window.Draw();
+                    opacity[0].Peek().Should().NotBe(1f);
+                    window.Scene.Version.Should().Be(version);   // faded in place, never repainted
+                    return i =>
+                    {
+                        if (i % 20 == 0)
+                        {
+                            foreach (var o in opacity)
+                            {
+                                o.AnimateTo(i % 40 == 0 ? 0.2f : 1f, TimeSpan.FromMilliseconds(30));
+                            }
+                        }
+
+                        window.Draw();
+                    };
+                }
             case "draw spin":
-            {
-                var angle = Iodine.CSUI.UI.Animated(0f);
-                var window = SignalWindow.Mount(host, () =>
                 {
-                    var root = Iodine.CSUI.UI.Div().SizeFull().Flex().P(20).Gap(20);
-                    for (int i = 0; i < 20; i++)
+                    var angle = Iodine.CSUI.UI.Animated(0f);
+                    var window = SignalWindow.Mount(host, () =>
                     {
-                        root.Child(Iodine.CSUI.UI.Div().W(40).H(40).Bg(blue).Rounded(8).OverflowHidden()
-                            .Transform(() => Transform.Rotate(angle.Value))
-                            .Child(Iodine.CSUI.UI.Div().W(20).H(60).Bg(red)));
-                    }
+                        var root = Iodine.CSUI.UI.Div().SizeFull().Flex().P(20).Gap(20);
+                        for (int i = 0; i < 20; i++)
+                        {
+                            root.Child(Iodine.CSUI.UI.Div().W(40).H(40).Bg(blue).Rounded(8).OverflowHidden()
+                                .Transform(() => Transform.Rotate(angle.Value))
+                                .Child(Iodine.CSUI.UI.Div().W(20).H(60).Bg(red)));
+                        }
 
-                    return root;
-                });
-                app = window;
-                window.Draw();
-                angle.AnimateTo(360, TimeSpan.FromSeconds(10));
-                window.Draw();
-                Thread.Sleep(2);
-                window.Draw();
-                angle.Peek().Should().NotBe(0f);
-                return i =>
-                {
-                    if (i % 20 == 0)
-                    {
-                        angle.AnimateTo(i % 40 == 0 ? 360 : 0, TimeSpan.FromMilliseconds(30));
-                    }
-
+                        return root;
+                    });
+                    app = window;
                     window.Draw();
-                };
-            }
+                    angle.AnimateTo(360, TimeSpan.FromSeconds(10));
+                    window.Draw();
+                    Thread.Sleep(2);
+                    window.Draw();
+                    angle.Peek().Should().NotBe(0f);
+                    return i =>
+                    {
+                        if (i % 20 == 0)
+                        {
+                            angle.AnimateTo(i % 40 == 0 ? 360 : 0, TimeSpan.FromMilliseconds(30));
+                        }
+
+                        window.Draw();
+                    };
+                }
             case "draw scrollbars" or "draw glide" or "draw fling":
-            {
-                Node list = default;
-                var window = SignalWindow.Mount(host, () =>
                 {
-                    list = Iodine.CSUI.UI.Div().W(400).H(600).OverflowYScroll();
-                    if (name == "draw fling")
+                    Node list = default;
+                    var window = SignalWindow.Mount(host, () =>
                     {
-                        list.DragScroll();
-                    }
-
-                    for (int i = 0; i < 200; i++)
-                    {
-                        list.Child(Iodine.CSUI.UI.Div().H(30).FlexNone().Bg(i % 2 == 0 ? red : blue).Child(Iodine.CSUI.UI.Text("row")));
-                    }
-
-                    return Iodine.CSUI.UI.Div().SizeFull().Child(list);
-                });
-                app = window;
-                window.ScrollbarLinger = TimeSpan.Zero;   // fading from the first frame after a scroll
-                window.Draw();
-                var at = new Point(100, 300);
-                window.Dispatch(new ScrollWheelEvent(at, new Point(0, -30), Precise: true));
-                window.Draw();
-                list.ScrollOffset.Y.Should().Be(30);
-                return name switch
-                {
-                    // Every tenth frame a precise scroll (a repaint); between, the thumb fades (restyles).
-                    "draw scrollbars" => i =>
-                    {
-                        if (i % 10 == 0)
+                        list = Iodine.CSUI.UI.Div().W(400).H(600).OverflowYScroll();
+                        if (name == "draw fling")
                         {
-                            window.Dispatch(new ScrollWheelEvent(at, new Point(0, i % 20 == 0 ? -30 : 30), Precise: true));
+                            list.DragScroll();
                         }
 
-                        window.Draw();
-                    },
-                    // Every tenth frame a wheel notch, eased over the frames between.
-                    "draw glide" => i =>
-                    {
-                        if (i % 10 == 0)
+                        for (int i = 0; i < 200; i++)
                         {
-                            window.Dispatch(new ScrollWheelEvent(at, new Point(0, i % 20 == 0 ? -60 : 60)));
+                            list.Child(Iodine.CSUI.UI.Div().H(30).FlexNone().Bg(i % 2 == 0 ? red : blue).Child(Iodine.CSUI.UI.Text("row")));
                         }
 
-                        window.Draw();
-                    },
-                    // Every thirty frames a press, a quick drag and a release; it coasts between.
-                    _ => i =>
+                        return Iodine.CSUI.UI.Div().SizeFull().Child(list);
+                    });
+                    app = window;
+                    window.ScrollbarLinger = TimeSpan.Zero;   // fading from the first frame after a scroll
+                    window.Draw();
+                    var at = new Point(100, 300);
+                    window.Dispatch(new ScrollWheelEvent(at, new Point(0, -30), Precise: true));
+                    window.Draw();
+                    list.ScrollOffset.Y.Should().Be(30);
+                    return name switch
                     {
-                        int k = i % 30;
-                        float dir = i % 60 < 30 ? -1 : 1;
-                        if (k == 0)
+                        // Every tenth frame a precise scroll (a repaint); between, the thumb fades (restyles).
+                        "draw scrollbars" => i =>
                         {
-                            window.Dispatch(new MouseDownEvent(new Point(100, 300), MouseButton.Left));
-                        }
-                        else if (k < 5)
-                        {
-                            window.Dispatch(new MouseMoveEvent(new Point(100, 300 + dir * 25 * k)));
-                        }
-                        else if (k == 5)
-                        {
-                            window.Dispatch(new MouseUpEvent(new Point(100, 300 + dir * 100), MouseButton.Left));
-                        }
+                            if (i % 10 == 0)
+                            {
+                                window.Dispatch(new ScrollWheelEvent(at, new Point(0, i % 20 == 0 ? -30 : 30), Precise: true));
+                            }
 
-                        window.Draw();
-                    },
-                };
-            }
+                            window.Draw();
+                        }
+                        ,
+                        // Every tenth frame a wheel notch, eased over the frames between.
+                        "draw glide" => i =>
+                        {
+                            if (i % 10 == 0)
+                            {
+                                window.Dispatch(new ScrollWheelEvent(at, new Point(0, i % 20 == 0 ? -60 : 60)));
+                            }
+
+                            window.Draw();
+                        }
+                        ,
+                        // Every thirty frames a press, a quick drag and a release; it coasts between.
+                        _ => i =>
+                        {
+                            int k = i % 30;
+                            float dir = i % 60 < 30 ? -1 : 1;
+                            if (k == 0)
+                            {
+                                window.Dispatch(new MouseDownEvent(new Point(100, 300), MouseButton.Left));
+                            }
+                            else if (k < 5)
+                            {
+                                window.Dispatch(new MouseMoveEvent(new Point(100, 300 + dir * 25 * k)));
+                            }
+                            else if (k == 5)
+                            {
+                                window.Dispatch(new MouseUpEvent(new Point(100, 300 + dir * 100), MouseButton.Left));
+                            }
+
+                            window.Draw();
+                        }
+                        ,
+                    };
+                }
             case "draw gif kept":
             case "draw gif streamed":
-            {
-                // Twenty GIFs playing (time moves 40 ms a frame, so most frames show some of them a new frame):
-                // a layer chosen or a frame uploaded, the scene presented again without a repaint.
-                if (name == "draw gif streamed")
+                {
+                    // Twenty GIFs playing (time moves 40 ms a frame, so most frames show some of them a new frame):
+                    // a layer chosen or a frame uploaded, the scene presented again without a repaint.
+                    if (name == "draw gif streamed")
                     {
                         host.Text.Images.ResidentAnimationBytes = 0;
                     }
 
                     var gifs = new ImageData[4];
-                for (int g = 0; g < gifs.Length; g++)
+                    for (int g = 0; g < gifs.Length; g++)
                     {
                         gifs[g] = ImageData.Decode(AnimatedImageTests.Gif(32, 32, 0, Enumerable.Range(0, 6)
                         .Select(f => new AnimatedImageTests.GifFrame(0, 0, 32, 32, Enumerable.Repeat((byte)((f + g) % 4), 32 * 32).ToArray(), 3 + g)).ToArray()));
                     }
 
                     var d = Dispatcher.Current;
-                d.UseManualTime(System.Diagnostics.Stopwatch.GetTimestamp());
-                var window = SignalWindow.Mount(host, () =>
-                {
-                    var root = Iodine.CSUI.UI.Div().SizeFull().Flex().FlexWrap().P(10).Gap(6);
-                    for (int i = 0; i < 20; i++)
+                    d.UseManualTime(System.Diagnostics.Stopwatch.GetTimestamp());
+                    var window = SignalWindow.Mount(host, () =>
                     {
-                        root.Child(Iodine.CSUI.UI.Image(gifs[i % gifs.Length]).W(64).H(64));
-                    }
+                        var root = Iodine.CSUI.UI.Div().SizeFull().Flex().FlexWrap().P(10).Gap(6);
+                        for (int i = 0; i < 20; i++)
+                        {
+                            root.Child(Iodine.CSUI.UI.Image(gifs[i % gifs.Length]).W(64).H(64));
+                        }
 
-                    return root;
-                });
-                app = new Timed(window, d);
-                window.Draw();
-                int version = window.Scene.Version;
-                long step = System.Diagnostics.Stopwatch.Frequency / 25;
-                return i =>
-                {
-                    d.UseManualTime(d.Now + step);
-                    if (window.IsDirty)
+                        return root;
+                    });
+                    app = new Timed(window, d);
+                    window.Draw();
+                    int version = window.Scene.Version;
+                    long step = System.Diagnostics.Stopwatch.Frequency / 25;
+                    return i =>
                     {
-                        window.Draw();
-                    }
+                        d.UseManualTime(d.Now + step);
+                        if (window.IsDirty)
+                        {
+                            window.Draw();
+                        }
 
-                    if (window.Scene.Version != version)
-                    {
-                        throw new InvalidOperationException("A GIF's frame repainted the window.");
-                    }
-                };
-            }
-            case "draw images":
-            {
-                var images = new ImageData[10];
-                for (int i = 0; i < images.Length; i++)
-                {
-                    var px = new byte[64 * 64 * 4];
-                    for (int p = 0; p < px.Length; p += 4) { px[p] = (byte)(i * 25); px[p + 1] = (byte)p; px[p + 3] = 255; }
-                    images[i] = ImageData.FromRgba(64, 64, px, premultiplied: true);
+                        if (window.Scene.Version != version)
+                        {
+                            throw new InvalidOperationException("A GIF's frame repainted the window.");
+                        }
+                    };
                 }
-                var big = ImageData.FromRgba(600, 400, new byte[600 * 400 * 4], premultiplied: true);
-                Node root = default;
-                var window = SignalWindow.Mount(host, () =>
+            case "draw images":
                 {
-                    root = Iodine.CSUI.UI.Div().SizeFull().Flex().P(10).Gap(6);
-                    for (int i = 0; i < 100; i++)
+                    var images = new ImageData[10];
+                    for (int i = 0; i < images.Length; i++)
                     {
-                        root.Child(Iodine.CSUI.UI.Image(images[i % images.Length], ImageFit.Cover).W(48).H(48).Rounded(24));
+                        var px = new byte[64 * 64 * 4];
+                        for (int p = 0; p < px.Length; p += 4) { px[p] = (byte)(i * 25); px[p + 1] = (byte)p; px[p + 3] = 255; }
+                        images[i] = ImageData.FromRgba(64, 64, px, premultiplied: true);
                     }
+                    var big = ImageData.FromRgba(600, 400, new byte[600 * 400 * 4], premultiplied: true);
+                    Node root = default;
+                    var window = SignalWindow.Mount(host, () =>
+                    {
+                        root = Iodine.CSUI.UI.Div().SizeFull().Flex().P(10).Gap(6);
+                        for (int i = 0; i < 100; i++)
+                        {
+                            root.Child(Iodine.CSUI.UI.Image(images[i % images.Length], ImageFit.Cover).W(48).H(48).Rounded(24));
+                        }
 
-                    return root.Child(Iodine.CSUI.UI.Image(big).W(300));
-                });
-                app = window;
-                window.Draw();
-                window.Scene.ImageCount.Should().Be(101);
-                return i => { root.InvalidatePaint(); window.Draw(); };
-            }
+                        return root.Child(Iodine.CSUI.UI.Image(big).W(300));
+                    });
+                    app = window;
+                    window.Draw();
+                    window.Scene.ImageCount.Should().Be(101);
+                    return i => { root.InvalidatePaint(); window.Draw(); };
+                }
             default:
-            {
-                var svg = SvgDocument.Parse("""
+                {
+                    var svg = SvgDocument.Parse("""
                     <svg viewBox="0 0 24 24"><path d="M12 2 L22 12 L12 22 L2 12 Z" fill="currentColor"/>
                     <circle cx="12" cy="12" r="4" fill="none" stroke="url(#g)" stroke-width="2"/>
                     <text x="12" y="23" font-size="5" text-anchor="middle" fill="currentColor" clip-path="url(#c)">Hi</text>
                     <defs><radialGradient id="g" fx="0.3"><stop offset="0" stop-color="currentColor"/><stop offset="1" stop-color="#fff"/></radialGradient>
                     <clipPath id="c"><rect width="24" height="21.5"/></clipPath></defs></svg>
                     """);
-                Node root = default;
-                var window = SignalWindow.Mount(host, () =>
-                {
-                    root = Iodine.CSUI.UI.Div().SizeFull().Flex().P(10).Gap(6);
-                    for (int i = 0; i < 100; i++)
+                    Node root = default;
+                    var window = SignalWindow.Mount(host, () =>
                     {
-                        root.Child(Iodine.CSUI.UI.Svg(svg).W(24).H(24).TextColor(i % 2 == 0 ? red : blue));
-                    }
+                        root = Iodine.CSUI.UI.Div().SizeFull().Flex().P(10).Gap(6);
+                        for (int i = 0; i < 100; i++)
+                        {
+                            root.Child(Iodine.CSUI.UI.Svg(svg).W(24).H(24).TextColor(i % 2 == 0 ? red : blue));
+                        }
 
-                    return root;
-                });
-                app = window;
-                window.Draw();
-                window.Scene.SpriteCount.Should().Be(300);   // the diamond, the ring and the text in each
-                return i => { root.InvalidatePaint(); window.Draw(); };
-            }
+                        return root;
+                    });
+                    app = window;
+                    window.Draw();
+                    window.Scene.SpriteCount.Should().Be(300);   // the diamond, the ring and the text in each
+                    return i => { root.InvalidatePaint(); window.Draw(); };
+                }
         }
     }
 
@@ -959,7 +966,8 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                     InputEvent e = i % 2 == 0 ? new TextInputEvent(new System.Text.Rune('x')) : new KeyDownEvent(Key.Backspace);
                     form.Dispatch(e);
                     form.Draw();
-                },
+                }
+                ,
                 // Back a word, forward a word, select a character, collapse: back where it started.
                 "field caret" => i =>
                 {
@@ -971,14 +979,16 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                         _ => new KeyDownEvent(Key.Right),
                     });
                     form.Draw();
-                },
+                }
+                ,
                 "field drag" => i =>
                 {
                     form.Dispatch(new MouseDownEvent(new Point(at.X + 30, y), MouseButton.Left));
                     form.Dispatch(new MouseMoveEvent(new Point(at.X + 120 + i % 7 * 15, y)));
                     form.Dispatch(new MouseUpEvent(new Point(at.X + 120 + i % 7 * 15, y), MouseButton.Left));
                     form.Draw();
-                },
+                }
+                ,
                 // The caret blinks every frame or so: its quad is restyled, nothing redrawn.
                 "field blink" => SetBlink(form, TimeSpan.FromMilliseconds(1), i => form.Draw()),
                 _ => throw new ArgumentException(name),
@@ -1019,7 +1029,8 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 {
                     form.Dispatch(i % 2 == 0 ? new TextInputEvent(new System.Text.Rune('x')) : new KeyDownEvent(Key.Backspace));
                     form.Draw();
-                },
+                }
+                ,
                 "area undo" => Prime(form, i =>
                 {
                     form.Dispatch(new KeyDownEvent(Key.Z, i % 2 == 0 ? ModifierKeys.Primary : ModifierKeys.Primary | Modifiers.Shift));
@@ -1037,7 +1048,8 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                         _ => new KeyDownEvent(Key.Backspace),
                     });
                     form.Draw();
-                },
+                }
+                ,
                 "area lines" => i =>
                 {
                     form.Dispatch((i % 6) switch
@@ -1050,12 +1062,14 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                         _ => new KeyDownEvent(Key.Up, Modifiers.Shift),
                     });
                     form.Draw();
-                },
+                }
+                ,
                 "area scroll" => i =>
                 {
                     form.Dispatch(new ScrollWheelEvent(new Point(at.X + 40, at.Y + 20), new Point(0, i % 2 == 0 ? 18 : -18), Precise: true));
                     form.Draw();
-                },
+                }
+                ,
                 _ => throw new ArgumentException(name),
             };
         }
@@ -1095,7 +1109,8 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 {
                     window.Dispatch(i % 2 == 0 ? new TextInputEvent(new System.Text.Rune('x')) : new KeyDownEvent(Key.Backspace));
                     window.Draw();
-                },
+                }
+                ,
                 "rich undo" => RichPrime(window, i =>
                 {
                     window.Dispatch(new KeyDownEvent(Key.Z, i % 2 == 0 ? ModifierKeys.Primary : ModifierKeys.Primary | Modifiers.Shift));
@@ -1138,14 +1153,16 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             return name switch
             {
                 // The box narrows and widens: the paragraph breaks into a different number of lines each time.
-                "text rewrap" => i => { box.StyleRef.Width = i % 2 == 0 ? 180 : 260; window.Draw(); },
+                "text rewrap" => i => { box.StyleRef.Width = i % 2 == 0 ? 180 : 260; window.Draw(); }
+                ,
                 "text select" => i =>
                 {
                     window.Dispatch(new MouseDownEvent(new Point(at.X + 5, at.Y + 5), MouseButton.Left));
                     window.Dispatch(new MouseMoveEvent(new Point(at.X + 40 + i % 5 * 30, at.Y + 25 + i % 3 * 18)));
                     window.Dispatch(new MouseUpEvent(new Point(at.X + 40 + i % 5 * 30, at.Y + 25 + i % 3 * 18), MouseButton.Left));
                     window.Draw();
-                },
+                }
+                ,
                 _ => throw new ArgumentException(name),
             };
         }
@@ -1212,7 +1229,8 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                     }
 
                     window.Draw();
-                },
+                }
+                ,
                 "animate widths" => i =>
                 {
                     if (i % 20 == 0)
@@ -1224,13 +1242,15 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                     }
 
                     window.Draw();
-                },
+                }
+                ,
                 "timer text" => i =>
                 {
                     Thread.SpinWait(50);
                     dispatcher.RunDue();
                     window.Draw();
-                },
+                }
+                ,
                 _ => i => window.Draw(),
             };
         }
@@ -1260,9 +1280,12 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             var sets = Enumerable.Range(0, 16).Select(_ => Enumerable.Range(0, 100).Select(_ => rng.Next(all.Length)).Distinct().ToArray()).ToArray();
             return name switch
             {
-                "grid recolor 1 cell" => i => { grid.Recolor(all.AsSpan((int)((long)i * 7919 % all.Length), 1), 0.05f); grid.Draw(); },
-                "grid recolor 1%" => i => { grid.Recolor(sets[i % sets.Length], 0.05f); grid.Draw(); },
-                _ => i => { grid.Recolor(all, 0.01f); grid.Draw(); },
+                "grid recolor 1 cell" => i => { grid.Recolor(all.AsSpan((int)((long)i * 7919 % all.Length), 1), 0.05f); grid.Draw(); }
+                ,
+                "grid recolor 1%" => i => { grid.Recolor(sets[i % sets.Length], 0.05f); grid.Draw(); }
+                ,
+                _ => i => { grid.Recolor(all, 0.01f); grid.Draw(); }
+                ,
             };
         }
 
@@ -1277,17 +1300,22 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         return name switch
         {
             "idle" => _ => table.Draw(),
-            "hover" => i => { table.Dispatch(new MouseMoveEvent(new Point(500, Y(i)))); table.Draw(); },
+            "hover" => i => { table.Dispatch(new MouseMoveEvent(new Point(500, Y(i)))); table.Draw(); }
+            ,
             "click select" => i =>
             {
                 table.Dispatch(new MouseDownEvent(new Point(500, Y(i)), MouseButton.Left));
                 table.Dispatch(new MouseUpEvent(new Point(500, Y(i)), MouseButton.Left));
                 table.Draw();
-            },
-            "select" => i => { table.Select(i % 20); table.Draw(); },
-            "scroll" => i => { table.Dispatch(new ScrollWheelEvent(new Point(500, 400), new Point(0, i % 2 == 0 ? -56 : 56), Precise: true)); table.Draw(); },
+            }
+            ,
+            "select" => i => { table.Select(i % 20); table.Draw(); }
+            ,
+            "scroll" => i => { table.Dispatch(new ScrollWheelEvent(new Point(500, 400), new Point(0, i % 2 == 0 ? -56 : 56), Precise: true)); table.Draw(); }
+            ,
             // The counter text is written by a TextBuilder: formatting, comparing, reshaping, relayout.
-            "counter" => _ => { table.IncrementCounter(); table.Draw(); },
+            "counter" => _ => { table.IncrementCounter(); table.Draw(); }
+            ,
             // Ten labels change length back and forth: their arena runs are freed and taken again.
             "relabel" => i =>
             {
@@ -1300,7 +1328,8 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 }
 
                 table.Draw();
-            },
+            }
+            ,
             _ => throw new ArgumentException(name),
         };
     }

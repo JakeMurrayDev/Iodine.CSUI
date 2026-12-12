@@ -275,12 +275,27 @@ internal static unsafe class MacMenus
             >= Key.A and <= Key.Z => ((char)('a' + (k.Key - Key.A))).ToString(),
             >= Key.D0 and <= Key.D9 => ((char)('0' + (k.Key - Key.D0))).ToString(),
             >= Key.F1 and <= Key.F12 => ((char)(0xF704 + (k.Key - Key.F1))).ToString(),   // NSF1FunctionKey on
-            Key.Up => "", Key.Down => "", Key.Left => "", Key.Right => "",
-            Key.Enter => "\r", Key.Escape => "\u001b", Key.Tab => "\t", Key.Space => " ",
-            Key.Backspace => "\b", Key.Delete => "",
-            Key.Minus => "-", Key.Equal => "=", Key.Comma => ",", Key.Period => ".", Key.Slash => "/",
-            Key.Semicolon => ";", Key.Apostrophe => "'", Key.LeftBracket => "[", Key.RightBracket => "]",
-            Key.Backslash => "\\", Key.Grave => "`",
+            Key.Up => "",
+            Key.Down => "",
+            Key.Left => "",
+            Key.Right => "",
+            Key.Enter => "\r",
+            Key.Escape => "\u001b",
+            Key.Tab => "\t",
+            Key.Space => " ",
+            Key.Backspace => "\b",
+            Key.Delete => "",
+            Key.Minus => "-",
+            Key.Equal => "=",
+            Key.Comma => ",",
+            Key.Period => ".",
+            Key.Slash => "/",
+            Key.Semicolon => ";",
+            Key.Apostrophe => "'",
+            Key.LeftBracket => "[",
+            Key.RightBracket => "]",
+            Key.Backslash => "\\",
+            Key.Grave => "`",
             _ => null,
         };
         if (key == null)
@@ -403,13 +418,15 @@ internal static unsafe partial class WinMenus
 
     [LibraryImport("user32.dll")] private static partial IntPtr CreateMenu();
     [LibraryImport("user32.dll")] private static partial IntPtr CreatePopupMenu();
-    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)] [return: MarshalAs(UnmanagedType.Bool)]
+    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool AppendMenuW(IntPtr menu, uint flags, nuint id, string? item);
-    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)] [return: MarshalAs(UnmanagedType.Bool)]
+    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool ModifyMenuW(IntPtr menu, uint position, uint flags, nuint id, string item);
-    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool SetMenu(IntPtr hwnd, IntPtr menu);
-    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool DrawMenuBar(IntPtr hwnd);
-    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool DestroyMenu(IntPtr menu);
+    [LibraryImport("user32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static partial bool SetMenu(IntPtr hwnd, IntPtr menu);
+    [LibraryImport("user32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static partial bool DrawMenuBar(IntPtr hwnd);
+    [LibraryImport("user32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static partial bool DestroyMenu(IntPtr menu);
     [LibraryImport("user32.dll")] private static partial uint EnableMenuItem(IntPtr menu, uint id, uint flags);
     [LibraryImport("user32.dll")] private static partial uint CheckMenuItem(IntPtr menu, uint id, uint flags);
     [LibraryImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static partial IntPtr SetWindowLongPtr(IntPtr hwnd, int index, IntPtr value);

@@ -431,7 +431,10 @@ public class LayoutTests
         var a = Box(new Style());
         int grid = Box(Grid(GridTracks.Of(GridTrack.Px(40))) with
         {
-            Rows = GridTracks.Of(GridTrack.Px(20)), Height = 100, JustifyContent = Justify.Center, AlignContent = AlignContent.End,
+            Rows = GridTracks.Of(GridTrack.Px(20)),
+            Height = 100,
+            JustifyContent = Justify.Center,
+            AlignContent = AlignContent.End,
         }, a);
         Layout(Box(new Style(), grid), 200, 400);
         At(a).Should().Be(new Bounds(80, 80, 40, 20));
@@ -478,7 +481,8 @@ public class LayoutTests
         var fromLine = Box(new Style { GridColumn = GridPlacement.Lines("content-end") });       // a track on from the line
         var unknown = Box(new Style { GridColumn = GridPlacement.Lines("nowhere") });            // no such line: placed automatically
         int grid = Box(Grid(GridTracks.Named("full-start", 20, "content-start", GridTrack.Fr(1), "content-end", 20, "full-end"))
-            with { AutoRows = GridTrack.Px(10) }, content, full, fromLine, unknown);
+            with
+        { AutoRows = GridTrack.Px(10) }, content, full, fromLine, unknown);
         Layout(Box(new Style(), grid), 200, 400);
         At(content).Should().Be(new Bounds(20, 0, 160, 10));
         At(full).Should().Be(new Bounds(0, 10, 200, 10));

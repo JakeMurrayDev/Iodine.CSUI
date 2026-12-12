@@ -236,7 +236,9 @@ public sealed class Select<T>
 
     bool IsDisabled
     {
-        get { using (UntrackScope())
+        get
+        {
+            using (UntrackScope())
             {
                 return Disabled is { } d && d();
             }
@@ -245,7 +247,9 @@ public sealed class Select<T>
 
     bool IsReadOnly
     {
-        get { using (UntrackScope())
+        get
+        {
+            using (UntrackScope())
             {
                 return ReadOnly is { } r && r();
             }
@@ -254,7 +258,9 @@ public sealed class Select<T>
 
     bool AlignedNow
     {
-        get { using (UntrackScope())
+        get
+        {
+            using (UntrackScope())
             {
                 return _aligned.Value.On;
             }

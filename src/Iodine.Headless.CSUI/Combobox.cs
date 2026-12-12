@@ -164,7 +164,9 @@ public abstract class ComboboxBase<T>
 
     private protected bool IsDisabled
     {
-        get { using (UntrackScope())
+        get
+        {
+            using (UntrackScope())
             {
                 return Disabled is { } d && d();
             }
@@ -173,7 +175,9 @@ public abstract class ComboboxBase<T>
 
     private protected bool IsReadOnly
     {
-        get { using (UntrackScope())
+        get
+        {
+            using (UntrackScope())
             {
                 return ReadOnly is { } r && r();
             }
@@ -1197,7 +1201,9 @@ public sealed class Combobox<T> : ComboboxBase<T>
 
     bool HasValueNow
     {
-        get { using (UntrackScope())
+        get
+        {
+            using (UntrackScope())
             {
                 return HasValue;
             }

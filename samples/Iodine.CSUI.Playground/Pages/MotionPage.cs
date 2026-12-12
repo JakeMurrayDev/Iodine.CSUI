@@ -221,7 +221,9 @@ static class MotionPage
         var running = Signal(false);
         var elapsed = Signal(TimeSpan.Zero);
         var frames = EveryFrame(dt => elapsed.Value = elapsed.Peek() + dt);
-        Effect(() => { if (running.Value)
+        Effect(() =>
+        {
+            if (running.Value)
             {
                 frames.Resume();
             }

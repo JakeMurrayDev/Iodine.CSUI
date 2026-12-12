@@ -222,7 +222,7 @@ internal static unsafe partial class WinDrag
     [LibraryImport("shell32.dll")] private static partial int SHCreateStdEnumFmtEtc(uint count, FORMATETC* formats, IntPtr* enumerator);
     [LibraryImport("kernel32.dll")] private static partial IntPtr GlobalAlloc(uint flags, nuint bytes);
     [LibraryImport("kernel32.dll")] private static partial void* GlobalLock(IntPtr memory);
-    [LibraryImport("kernel32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool GlobalUnlock(IntPtr memory);
+    [LibraryImport("kernel32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static partial bool GlobalUnlock(IntPtr memory);
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct FORMATETC { public ushort Format; public IntPtr Device; public uint Aspect; public int Index; public uint Tymed; }

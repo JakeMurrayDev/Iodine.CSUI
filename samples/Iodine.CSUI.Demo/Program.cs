@@ -442,7 +442,8 @@ void StartLatency()
             Console.WriteLine($"latency  post → present: {Summary(presentMs)}");
             window.Close();
         });
-    }) { IsBackground = true };
+    })
+    { IsBackground = true };
     poster.Start();
 }
 

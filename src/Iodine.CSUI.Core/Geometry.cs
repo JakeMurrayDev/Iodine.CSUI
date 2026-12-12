@@ -119,8 +119,12 @@ public readonly record struct Rgba(float R, float G, float B, float A)
         float x = c * (1 - MathF.Abs(hp % 2 - 1));
         (float r, float g, float b) = (int)hp switch
         {
-            0 => (c, x, 0f), 1 => (x, c, 0f), 2 => (0f, c, x),
-            3 => (0f, x, c), 4 => (x, 0f, c), _ => (c, 0f, x),
+            0 => (c, x, 0f),
+            1 => (x, c, 0f),
+            2 => (0f, c, x),
+            3 => (0f, x, c),
+            4 => (x, 0f, c),
+            _ => (c, 0f, x),
         };
         float m = l - c / 2;
         return new Rgba(r + m, g + m, b + m, a);

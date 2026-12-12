@@ -619,17 +619,17 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             for (int py = 0; py < h; py += P)
             {
                 for (int px = 0; px < w; px += P)
-            {
-                int pw = Math.Min(P, w - px), ph = Math.Min(P, h - py);
-                var piece = new byte[pw * ph];
-                r.Fill(piece, r.Left + px, r.Top + py, pw, ph, evenOdd);
-                for (int y = 0; y < ph; y++)
+                {
+                    int pw = Math.Min(P, w - px), ph = Math.Min(P, h - py);
+                    var piece = new byte[pw * ph];
+                    r.Fill(piece, r.Left + px, r.Top + py, pw, ph, evenOdd);
+                    for (int y = 0; y < ph; y++)
                     {
                         for (int x = 0; x < pw; x++)
-                {
-                    int expected = whole[(py + y) * w + px + x], actual = piece[y * pw + x];
-                    (Math.Abs(expected - actual) <= 1).Should().BeTrue($"evenOdd={evenOdd} at ({px + x},{py + y}): whole {expected}, piece {actual}");
-                }
+                        {
+                            int expected = whole[(py + y) * w + px + x], actual = piece[y * pw + x];
+                            (Math.Abs(expected - actual) <= 1).Should().BeTrue($"evenOdd={evenOdd} at ({px + x},{py + y}): whole {expected}, piece {actual}");
+                        }
                     }
                 }
             }
@@ -663,10 +663,10 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             for (int py = 0; py < r.Height; py += size)
             {
                 for (int px = 0; px < r.Width; px += size)
-            {
-                int pw = Math.Min(size, r.Width - px), ph = Math.Min(size, r.Height - py);
-                r.Fill(piece.AsSpan(0, pw * ph), r.Left + px, r.Top + py, pw, ph, evenOdd: false);
-            }
+                {
+                    int pw = Math.Min(size, r.Width - px), ph = Math.Min(size, r.Height - py);
+                    r.Fill(piece.AsSpan(0, pw * ph), r.Left + px, r.Top + py, pw, ph, evenOdd: false);
+                }
             }
         }
     }
@@ -840,14 +840,14 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             for (int y = 4; y < 200; y += 13)
             {
                 for (int x = 4; x < 200; x += 13)
-            {
-                if (!box.Dilate(-2).Contains(new Point(x, y)))
+                {
+                    if (!box.Dilate(-2).Contains(new Point(x, y)))
                     {
                         continue;
                     }
 
                     Near(f[x, y], Expected(shape.Fill!.Value, x + 0.5f, y + 0.5f), 4);
-            }
+                }
             }
         }
     }
@@ -1051,7 +1051,9 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             var centre = new Vector2(g.Cx, g.Cy);
             float Outside(float s) => Vector2.Distance(q, focus + s * (centre - focus)) - (g.Fr + s * (g.R - g.Fr));
             float lo = 0, hi = 100;
-            for (int i = 0; i < 60; i++) { float mid = (lo + hi) / 2; if (Outside(mid) > 0)
+            for (int i = 0; i < 60; i++)
+            {
+                float mid = (lo + hi) / 2; if (Outside(mid) > 0)
                 {
                     lo = mid;
                 }
