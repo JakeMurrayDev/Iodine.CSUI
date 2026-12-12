@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.Headless.CSUI;
@@ -53,7 +54,10 @@ public partial class Menu
         {
             get
             {
-                using (UntrackScope()) return Disabled is { } d && d();
+                using (UntrackScope())
+                {
+                    return Disabled is { } d && d();
+                }
             }
         }
 
@@ -185,8 +189,16 @@ public partial class Menu
         get => _parent;
         init
         {
-            if (value is null) return;
-            if (_context) throw new InvalidOperationException("A context menu has no parent menu.");
+            if (value is null)
+            {
+                return;
+            }
+
+            if (_context)
+            {
+                throw new InvalidOperationException("A context menu has no parent menu.");
+            }
+
             _parent = value;
             value._submenus.Add(this);
             _store.HoverRest = false;
@@ -205,7 +217,11 @@ public partial class Menu
         get => _bar;
         init
         {
-            if (value is null) return;
+            if (value is null)
+            {
+                return;
+            }
+
             _bar = value;
             _store.PatientClick = false;   // a press on the bar's trigger toggles it, however it opened
             _store.Instants = PopupInstants.MenuInBar;
@@ -249,7 +265,10 @@ public partial class Menu
     {
         get
         {
-            using (UntrackScope()) return Disabled is { } d && d() || _parent is { IsDisabled: true } || _bar is { IsDisabled: true };
+            using (UntrackScope())
+            {
+                return Disabled is { } d && d() || _parent is { IsDisabled: true } || _bar is { IsDisabled: true };
+            }
         }
     }
 
@@ -266,15 +285,27 @@ public partial class Menu
     public Node Trigger(Node node, bool? openOnHover = null, TimeSpan? delay = null, TimeSpan? closeDelay = null,
         Func<bool>? disabled = null)
     {
-        if (_context) return Area(node, disabled);
-        if (_parent is not null) return SubmenuTrigger(node, openOnHover ?? true, delay, closeDelay, disabled);
+        if (_context)
+        {
+            return Area(node, disabled);
+        }
+
+        if (_parent is not null)
+        {
+            return SubmenuTrigger(node, openOnHover ?? true, delay, closeDelay, disabled);
+        }
+
         var t = _store.AddTrigger(node);
         t.OpensOnHover = _bar is null && (openOnHover ?? false);
         t.Delay = delay;
         t.CloseDelay = closeDelay;
         var off = Off(disabled);
         t.Disabled = off;
-        if (!_trigger.IsAlive) _trigger = node;
+        if (!_trigger.IsAlive)
+        {
+            _trigger = node;
+        }
+
         node.Role(_bar is null ? Role.Button : Role.MenuItem).HasPopup(AccessPopup.Menu).Expanded(() => _store.OpenOn(t));
         node.OnMouseDown(d => TriggerDown(t, in d));
         node.OnClick(e => TriggerClick(t, in e));
@@ -297,17 +328,28 @@ public partial class Menu
         var host = _store.Portal(build, keepMounted);
         host.OnWindowPointer(Pointer).OnWindowFocus(FocusMoved);
         if (_parent is { } parent)
+        {
             Effect(() =>
             {
                 // A submenu closes with the menu it was opened from, for the same reason.
-                if (parent._store.Open) return;
+                if (parent._store.Open)
+                {
+                    return;
+                }
+
                 using (UntrackScope())
                 {
-                    if (!_store.IsOpenNow) return;
+                    if (!_store.IsOpenNow)
+                    {
+                        return;
+                    }
+
                     var reason = parent._store.ReasonNow;
                     _store.Request(false, new ChangeDetails(reason == ChangeReason.None ? ChangeReason.SiblingOpen : reason));
                 }
             });
+        }
+
         return host;
     }
 
@@ -318,7 +360,11 @@ public partial class Menu
     /// </summary>
     public Node Positioner(Node node, PositionerOptions? options = null)
     {
-        if (options is null && _context) options = new PositionerOptions { SideOffset = -5, AlignOffset = 2 };
+        if (options is null && _context)
+        {
+            options = new PositionerOptions { SideOffset = -5, AlignOffset = 2 };
+        }
+
         return _store.Positioner(node, options);
     }
 
@@ -346,8 +392,16 @@ public partial class Menu
         node.OnKeyDown(_popupKey ??= PopupKey);
         node.OnKeyUp(_spaceUp ??= SpaceUp);
         node.OnTextInput(_typed ??= Typed);
-        if (_orientation == Iodine.CSUI.Orientation.Horizontal) node.AccessOrientation(Iodine.CSUI.Orientation.Horizontal);
-        if (_trigger.IsAlive) node.LabelledBy(_trigger);
+        if (_orientation == Iodine.CSUI.Orientation.Horizontal)
+        {
+            node.AccessOrientation(Iodine.CSUI.Orientation.Horizontal);
+        }
+
+        if (_trigger.IsAlive)
+        {
+            node.LabelledBy(_trigger);
+        }
+
         return _store.Surface(node, Role.Menu);
     }
 
@@ -397,9 +451,16 @@ public partial class Menu
         e.Choose = d =>
         {
             bool next;
-            using (UntrackScope()) next = !isChecked.Value;
+            using (UntrackScope())
+            {
+                next = !isChecked.Value;
+            }
+
             onChange?.Invoke(next, ref d);
-            if (!d.IsCanceled) isChecked.Value = next;
+            if (!d.IsCanceled)
+            {
+                isChecked.Value = next;
+            }
         };
         return node;
     }
@@ -423,7 +484,11 @@ public partial class Menu
     public Node Group(Node node, Node label = default)
     {
         HidesWhenEmpty(node.Role(Role.Group));
-        if (label.IsAlive) node.LabelledBy(label);
+        if (label.IsAlive)
+        {
+            node.LabelledBy(label);
+        }
+
         return node;
     }
 
@@ -455,7 +520,11 @@ public partial class Menu
             // Filterable: focus stays in the field, and the item shows while it matches.
             nav.Item(node);
             node.Role(role).OnClick(e.Clicked).Focusable(false).KeepsFocus().Hidden(e.Hide);
-            if (e.Disabled is not null) node.Disabled(e.Disabled);
+            if (e.Disabled is not null)
+            {
+                node.Disabled(e.Disabled);
+            }
+
             _itemsVersion!.Set(_itemsVersion.Peek() + 1);
             return e;
         }
@@ -468,7 +537,11 @@ public partial class Menu
     // An item was clicked, pressed with Enter or Space, or let go over after a press on the trigger.
     void Activate(Entry e, in ClickEvent click)
     {
-        if (e.IsDisabledNow) return;
+        if (e.IsDisabledNow)
+        {
+            return;
+        }
+
         if (e.Opens is { } submenu)
         {
             submenu.SubmenuPress(in click);
@@ -487,8 +560,12 @@ public partial class Menu
     void Moving(Node target)
     {
         foreach (var sub in _submenus)
+        {
             if (sub.IsOpenNow && sub._trigger != target)
+            {
                 sub._store.Request(false, new ChangeDetails(ChangeReason.SiblingOpen));
+            }
+        }
     }
 
     // Focus moved somewhere in the window: the highlight follows it onto an item, and lets go when it leaves the menu.
@@ -499,8 +576,15 @@ public partial class Menu
             Highlight(to);
             return;
         }
-        if (to.IsAlive && _popup.IsAlive && to != _popup && _popup.Contains(to)) return;   // in a submenu, say
-        if (_highlight.Peek().IsAlive) Highlight(default);
+        if (to.IsAlive && _popup.IsAlive && to != _popup && _popup.Contains(to))
+        {
+            return;   // in a submenu, say
+        }
+
+        if (_highlight.Peek().IsAlive)
+        {
+            Highlight(default);
+        }
     }
 
     // The highlight moves: its signal, and the Highlighted state of the item it leaves and the one it comes to.
@@ -512,9 +596,21 @@ public partial class Menu
             return;
         }
         var from = _highlight.Peek();
-        if (from == to) return;
-        if (from.IsAlive) from.State(NodeStates.Highlighted, false);
-        if (to.IsAlive) to.State(NodeStates.Highlighted, true);
+        if (from == to)
+        {
+            return;
+        }
+
+        if (from.IsAlive)
+        {
+            from.State(NodeStates.Highlighted, false);
+        }
+
+        if (to.IsAlive)
+        {
+            to.State(NodeStates.Highlighted, true);
+        }
+
         _highlight.Value = to;
     }
 
@@ -528,13 +624,21 @@ public partial class Menu
 
     string? LabelAt(int i)
     {
-        if (_order is not { } o || i >= o.Count || !_items.TryGetValue(o[i], out var e)) return null;
+        if (_order is not { } o || i >= o.Count || !_items.TryGetValue(o[i], out var e))
+        {
+            return null;
+        }
+
         return TextNow(e);
     }
 
     void Match(int i)
     {
-        if (_order is not { } o || i >= o.Count) return;
+        if (_order is not { } o || i >= o.Count)
+        {
+            return;
+        }
+
         var target = o[i];
         Moving(target);
         target.Focus();
@@ -546,22 +650,43 @@ public partial class Menu
     void Changing(bool open, ref ChangeDetails d)
     {
         OnChange?.Invoke(open, ref d);
-        if (d.IsCanceled) return;
+        if (d.IsCanceled)
+        {
+            return;
+        }
+
         if (_nav is not null)
         {
-            if (open) _frozenQuery!.Value = null;
-            else QueryClosing();
+            if (open)
+            {
+                _frozenQuery!.Value = null;
+            }
+            else
+            {
+                QueryClosing();
+            }
         }
-        if (!open || _parent is not { } parent) return;
+        if (!open || _parent is not { } parent)
+        {
+            return;
+        }
         // One submenu of a menu is open at a time.
         foreach (var sibling in parent._submenus)
+        {
             if (sibling != this && sibling.IsOpenNow)
+            {
                 sibling._store.Request(false, new ChangeDetails(ChangeReason.SiblingOpen));
+            }
+        }
     }
 
     void Settled(bool opened)
     {
-        if (opened) return;
+        if (opened)
+        {
+            return;
+        }
+
         _armTimer.Stop();
         _armed = _dragging = _openLast = false;
         _typeahead.Reset();
@@ -569,11 +694,19 @@ public partial class Menu
         // Typing reads the labels afresh next time, and the items removed since the last close go (a dictionary may
         // lose entries as it is walked). A menu built on open removes its items after this: they go at the next close.
         var tree = Root._tree!;
-        if (_nav is not null) _frozenQuery!.Value = null;
+        if (_nav is not null)
+        {
+            _frozenQuery!.Value = null;
+        }
+
         foreach (var (node, e) in _items)
         {
             e.Stale = true;
-            if (node.IsAlive) continue;
+            if (node.IsAlive)
+            {
+                continue;
+            }
+
             _items.Remove(node);
             tree.Remove(node);
         }
@@ -584,16 +717,27 @@ public partial class Menu
     Node InitialFocus(PointerKind? method)
     {
         // A menubar's menu opened as focus moved along the bar leaves focus there, on its trigger.
-        if (_store.ReasonNow == ChangeReason.TriggerFocus) return default;
+        if (_store.ReasonNow == ChangeReason.TriggerFocus)
+        {
+            return default;
+        }
+
         if (_nav is { } nav)
         {
             // Filterable: the field, highlighting the first item (the last, for Up) from the keyboard if the menu
             // highlights as the user types. A touch leaves focus on the trigger, keeping the keyboard down.
             bool last = _openLast;
             _openLast = false;
-            if (method is PointerKind.Touch or PointerKind.Pen) return default;
+            if (method is PointerKind.Touch or PointerKind.Pen)
+            {
+                return default;
+            }
+
             if (method == PointerKind.Keyboard && (_filter!.AutoHighlight || _filter.AlwaysHighlight))
+            {
                 Highlight(nav.Edge(last), PointerKind.Keyboard, reveal: true);
+            }
+
             return _input.IsAlive ? _input : _popup;
         }
         if (method == PointerKind.Keyboard)
@@ -607,9 +751,21 @@ public partial class Menu
 
     ModalMode Layer()
     {
-        if (_context) return ModalMode.Modal;
-        if (_bar is { } bar) return bar.Modal ? ModalMode.BlockPointer : ModalMode.None;
-        if (!Modal || _store.Reason == ChangeReason.TriggerHover) return ModalMode.None;
+        if (_context)
+        {
+            return ModalMode.Modal;
+        }
+
+        if (_bar is { } bar)
+        {
+            return bar.Modal ? ModalMode.BlockPointer : ModalMode.None;
+        }
+
+        if (!Modal || _store.Reason == ChangeReason.TriggerHover)
+        {
+            return ModalMode.None;
+        }
+
         return ModalMode.BlockPointer;
     }
 
@@ -617,7 +773,11 @@ public partial class Menu
 
     internal bool CloseFor(ChangeReason reason)
     {
-        if (!_store.IsOpenNow) return true;
+        if (!_store.IsOpenNow)
+        {
+            return true;
+        }
+
         return _store.Request(false, new ChangeDetails(reason));
     }
 
@@ -632,13 +792,23 @@ public partial class Menu
     // A press on the trigger opens it as the button goes down, or closes it: the click that follows is let be.
     void TriggerDown(PopupTrigger t, in MouseDownEvent d)
     {
-        if (d.Button != MouseButton.Left || d.Pointer == PointerKind.Touch) return;
+        if (d.Button != MouseButton.Left || d.Pointer == PointerKind.Touch)
+        {
+            return;
+        }
         // A menubar's open menu closes on the click instead, so a press on its trigger can't close it on the way to an item.
         _clickCloses = _bar is not null && _store.OpenOnNow(t);
-        if (_clickCloses) return;
+        if (_clickCloses)
+        {
+            return;
+        }
+
         bool wasOpen = _store.IsOpenNow;
         Press(t, new ChangeDetails(ChangeReason.TriggerPress, d.Pointer, d.Modifiers, t.Node));
-        if (wasOpen || !_store.OpenOnNow(t)) return;
+        if (wasOpen || !_store.OpenOnNow(t))
+        {
+            return;
+        }
         // Held down, the pointer can go to an item and choose it by letting go, once it has been held long enough not
         // to be a click.
         _dragging = _dragStart = true;
@@ -651,9 +821,17 @@ public partial class Menu
         if (e.Pointer is PointerKind.Mouse or PointerKind.Pen)
         {
             // The press did it as it went down, but for a menubar's open menu, which closes now.
-            if (!_clickCloses) return;
+            if (!_clickCloses)
+            {
+                return;
+            }
+
             _clickCloses = false;
-            if (_store.OpenOnNow(t)) _store.Request(false, ChangeDetails.From(e, ChangeReason.TriggerPress, t.Node));
+            if (_store.OpenOnNow(t))
+            {
+                _store.Request(false, ChangeDetails.From(e, ChangeReason.TriggerPress, t.Node));
+            }
+
             return;
         }
         _openLast = false;
@@ -662,27 +840,58 @@ public partial class Menu
 
     void Press(PopupTrigger t, ChangeDetails d)
     {
-        if (t.IsDisabled) return;
+        if (t.IsDisabled)
+        {
+            return;
+        }
+
         _store.StopTimers();
         if (_store.OpenOnNow(t))
         {
-            if (_bar is null && _store.Sticky) _store.Request(true, ref d, again: true);   // a hover just opened it: keep it
-            else _store.Request(false, ref d);
+            if (_bar is null && _store.Sticky)
+            {
+                _store.Request(true, ref d, again: true);   // a hover just opened it: keep it
+            }
+            else
+            {
+                _store.Request(false, ref d);
+            }
+
             return;
         }
-        if (_bar is { } bar && !bar.Switching(this)) return;
+        if (_bar is { } bar && !bar.Switching(this))
+        {
+            return;
+        }
+
         _store.Request(true, ref d);
     }
 
     bool TriggerKey(PopupTrigger t, KeyDownEvent k)
     {
-        if (k.Modifiers != Modifiers.None) return false;
+        if (k.Modifiers != Modifiers.None)
+        {
+            return false;
+        }
+
         var (first, last) = OpenKeys();
         if (!_store.OpenOnNow(t))
         {
-            if (k.Key != first && k.Key != last) return false;
-            if (t.IsDisabled) return true;
-            if (_bar is { } bar && !bar.Switching(this)) return true;
+            if (k.Key != first && k.Key != last)
+            {
+                return false;
+            }
+
+            if (t.IsDisabled)
+            {
+                return true;
+            }
+
+            if (_bar is { } bar && !bar.Switching(this))
+            {
+                return true;
+            }
+
             _openLast = k.Key == last;
             _store.StopTimers();
             _store.Request(true, new ChangeDetails(ChangeReason.ListNavigation, PointerKind.Keyboard, k.Modifiers, t.Node));
@@ -691,11 +900,19 @@ public partial class Menu
         // Open, with focus still on the trigger (opened by hover): the arrows go into the list (a filterable menu's field).
         if (_nav is { } nav && _bar is null && (k.Key == Key.Down || k.Key == Key.Up))
         {
-            if (_input.IsAlive && _input.CanFocus) _input.Focus();
+            if (_input.IsAlive && _input.CanFocus)
+            {
+                _input.Focus();
+            }
+
             nav.Move(k.Key == Key.Down);
             return true;
         }
-        if (k.Key == first && _bar is not null) return _list.Move(default, forward: true);
+        if (k.Key == first && _bar is not null)
+        {
+            return _list.Move(default, forward: true);
+        }
+
         if (_bar is null && (_list.IsForward(k.Key) || _list.IsBackward(k.Key)))
         {
             _list.Move(_highlight.Peek(), _list.IsForward(k.Key));
@@ -709,7 +926,10 @@ public partial class Menu
     (Key First, Key Last) OpenKeys()
     {
         if (_bar is { Orientation: Iodine.CSUI.Orientation.Vertical })
+        {
             return (_list.Direction == TextDirection.RightToLeft ? Key.Left : Key.Right, Key.Unknown);
+        }
+
         return (Key.Down, Key.Up);
     }
 
@@ -728,19 +948,39 @@ public partial class Menu
         var e = parent.AddItem(node, Role.MenuItem, off, closeOnClick: false, label: null);
         e.Opens = this;
         // Its item takes no focus in a filterable menu: closing gives focus back to the menu's field.
-        if (parent._nav is not null && _store.FinalFocusTo is null) _store.FinalFocusTo = _ => parent._input;
+        if (parent._nav is not null && _store.FinalFocusTo is null)
+        {
+            _store.FinalFocusTo = _ => parent._input;
+        }
+
         node.HasPopup(AccessPopup.Menu).Expanded(() => _store.OpenOn(t));
         if (!openOnHover)
+        {
             node.OnMouseDown(d =>
             {
                 if (d.Button == MouseButton.Left && d.Pointer != PointerKind.Touch)
+                {
                     Toggle(new ChangeDetails(ChangeReason.TriggerPress, d.Pointer, d.Modifiers, node));
+                }
             });
+        }
+
         node.OnKeyDown(k =>
         {
-            if (k.Modifiers != Modifiers.None || k.Key != parent.SubmenuOpenKey()) return false;
-            if (t.IsDisabled) return true;
-            if (_store.OpenOnNow(t)) _list.Move(default, forward: true);   // open already: into it, at its first item
+            if (k.Modifiers != Modifiers.None || k.Key != parent.SubmenuOpenKey())
+            {
+                return false;
+            }
+
+            if (t.IsDisabled)
+            {
+                return true;
+            }
+
+            if (_store.OpenOnNow(t))
+            {
+                _list.Move(default, forward: true);   // open already: into it, at its first item
+            }
             else
             {
                 _openLast = false;
@@ -757,7 +997,11 @@ public partial class Menu
     void SubmenuPress(in ClickEvent click)
     {
         // A mouse or pen opens it by hovering, or (told not to) with its press as it went down.
-        if (click.Pointer is PointerKind.Mouse or PointerKind.Pen) return;
+        if (click.Pointer is PointerKind.Mouse or PointerKind.Pen)
+        {
+            return;
+        }
+
         var d = ChangeDetails.From(click, ChangeReason.TriggerPress, _trigger);
         if (_store.IsOpenNow && _store.Sticky)
         {
@@ -769,7 +1013,11 @@ public partial class Menu
 
     void Toggle(ChangeDetails d)
     {
-        if (IsDisabled) return;
+        if (IsDisabled)
+        {
+            return;
+        }
+
         _store.StopTimers();
         _openLast = false;
         _store.Request(!_store.IsOpenNow, ref d);
@@ -791,10 +1039,22 @@ public partial class Menu
 
     bool ArrowIn(KeyDownEvent k)
     {
-        if (k.Modifiers != Modifiers.None) return false;
+        if (k.Modifiers != Modifiers.None)
+        {
+            return false;
+        }
+
         bool forward = _list.IsForward(k.Key);
-        if (!forward && !_list.IsBackward(k.Key)) return false;
-        if (!_items.ContainsKey(_popup.FocusedInWindow())) _list.Move(default, forward);
+        if (!forward && !_list.IsBackward(k.Key))
+        {
+            return false;
+        }
+
+        if (!_items.ContainsKey(_popup.FocusedInWindow()))
+        {
+            _list.Move(default, forward);
+        }
+
         return true;
     }
 
@@ -808,10 +1068,22 @@ public partial class Menu
         if (k.Key == Key.Space && k.Modifiers == Modifiers.None)
         {
             // Space is part of a word being typed, or chooses the highlighted item as it goes down.
-            if (_typeahead.IsTyping) return _typeahead.Key(in k);
+            if (_typeahead.IsTyping)
+            {
+                return _typeahead.Key(in k);
+            }
+
             var focused = _popup.FocusedInWindow();
-            if (!_items.ContainsKey(focused)) return false;
-            if (!k.IsRepeat) focused.Click();
+            if (!_items.ContainsKey(focused))
+            {
+                return false;
+            }
+
+            if (!k.IsRepeat)
+            {
+                focused.Click();
+            }
+
             return true;
         }
         if (k.Key == Key.Tab && k.Modifiers == Modifiers.Shift && !_context)
@@ -819,7 +1091,11 @@ public partial class Menu
             // Back out of the menu: it closes, focus on its trigger.
             var trigger = _store.ActiveTriggerNow;
             _store.Request(false, new ChangeDetails(ChangeReason.FocusOut, PointerKind.Keyboard, k.Modifiers));
-            if (trigger.IsAlive) trigger.Focus();
+            if (trigger.IsAlive)
+            {
+                trigger.Focus();
+            }
+
             return true;
         }
         if (k.Key == Key.Tab && k.Modifiers == Modifiers.Shift)
@@ -827,10 +1103,18 @@ public partial class Menu
             // A context menu traps Tab, but Shift+Tab leaves it, focus back where it was.
             var before = _store.FocusBefore;
             _store.Request(false, new ChangeDetails(ChangeReason.FocusOut, PointerKind.Keyboard, k.Modifiers));
-            if (before.IsAlive) before.Focus();
+            if (before.IsAlive)
+            {
+                before.Focus();
+            }
+
             return true;
         }
-        if (k.Modifiers != Modifiers.None) return false;
+        if (k.Modifiers != Modifiers.None)
+        {
+            return false;
+        }
+
         if (_parent is { } parent && k.Key == parent.SubmenuCloseKey())
         {
             _store.Request(false, new ChangeDetails(ChangeReason.ListNavigation, PointerKind.Keyboard));   // focus goes back to its item
@@ -838,7 +1122,10 @@ public partial class Menu
         }
         // In a menubar's menu, or a submenu of one, the bar's arrows its items don't use move to the next menu.
         if (_bar is { } bar && _parent is null && !_list.IsForward(k.Key) && !_list.IsBackward(k.Key) && bar.IsMainKey(k.Key, out bool forward))
+        {
             return bar.Relay(this, forward);
+        }
+
         if (k.Key == Key.Escape && _parent is not null && CloseParentOnEscape && _store.IsOpenNow)
         {
             _store.Request(false, ChangeDetails.From(k, ChangeReason.EscapeKey));
@@ -856,21 +1143,43 @@ public partial class Menu
         {
             case PointerPhase.Down:
                 s_contextTaken = false;
-                if (_dragStart) _dragStart = false;   // the press that opened it: the drag goes on
-                else _dragging = false;
+                if (_dragStart)
+                {
+                    _dragStart = false;   // the press that opened it: the drag goes on
+                }
+                else
+                {
+                    _dragging = false;
+                }
+
                 break;
             case PointerPhase.Move:
                 if (_pressing && (MathF.Abs(e.Position.X - _pressAt.X) > LongPressSlop || MathF.Abs(e.Position.Y - _pressAt.Y) > LongPressSlop))
+                {
                     CancelLongPress();
+                }
+
                 Hover(in e);
-                if (_bar is { } bar && _parent is null) bar.PointerMoved(this, in e);
+                if (_bar is { } bar && _parent is null)
+                {
+                    bar.PointerMoved(this, in e);
+                }
+
                 break;
             case PointerPhase.Up:
                 s_contextTaken = false;
                 CancelLongPress();
                 // The press that opened a context menu is over: a press now is outside, unless a long press opened it.
-                if (_context && !_graceTimer.IsRunning) _store.IgnoreOutsidePress = false;
-                if (_parent is null) Release(in e);
+                if (_context && !_graceTimer.IsRunning)
+                {
+                    _store.IgnoreOutsidePress = false;
+                }
+
+                if (_parent is null)
+                {
+                    Release(in e);
+                }
+
                 break;
         }
     }
@@ -879,11 +1188,25 @@ public partial class Menu
     // highlight go, unless a submenu is open. A move that isn't one (the view moved under a still pointer) does nothing.
     void Hover(in WindowPointerEvent e)
     {
-        if (!HighlightOnHover || e.Pointer == PointerKind.Touch || !_store.IsOpenNow || !_popup.IsAlive) return;
-        if (e.Position == _lastMove) return;
+        if (!HighlightOnHover || e.Pointer == PointerKind.Touch || !_store.IsOpenNow || !_popup.IsAlive)
+        {
+            return;
+        }
+
+        if (e.Position == _lastMove)
+        {
+            return;
+        }
+
         _lastMove = e.Position;
         foreach (var sub in _submenus)
-            if (sub._store.InCorridor) return;   // on its way to a submenu: the items it crosses stay as they are
+        {
+            if (sub._store.InCorridor)
+            {
+                return;   // on its way to a submenu: the items it crosses stay as they are
+            }
+        }
+
         var item = ItemAround(e.Target);
         if (item is not null)
         {
@@ -891,24 +1214,56 @@ public partial class Menu
             if (_highlight.Peek() != item.Node)
             {
                 Moving(item.Node);
-                if (_nav is not null) Highlight(item.Node, e.Pointer);
-                else item.Node.Focus();
+                if (_nav is not null)
+                {
+                    Highlight(item.Node, e.Pointer);
+                }
+                else
+                {
+                    item.Node.Focus();
+                }
             }
             return;
         }
-        if (!_pointerItem.IsAlive) return;
+        if (!_pointerItem.IsAlive)
+        {
+            return;
+        }
+
         _pointerItem = default;
         foreach (var sub in _submenus)
-            if (sub.IsOpenNow) return;
-        if (!_highlight.Peek().IsAlive) return;
-        if (_nav is null) _popup.Focus();
-        else if (!_filter!.AlwaysHighlight) Highlight(default, e.Pointer);
+        {
+            if (sub.IsOpenNow)
+            {
+                return;
+            }
+        }
+
+        if (!_highlight.Peek().IsAlive)
+        {
+            return;
+        }
+
+        if (_nav is null)
+        {
+            _popup.Focus();
+        }
+        else if (!_filter!.AlwaysHighlight)
+        {
+            Highlight(default, e.Pointer);
+        }
     }
 
     Entry? ItemAround(Node target)
     {
         for (var n = target; n.IsAlive && n != _popup; n = n.Parent)
-            if (_items.TryGetValue(n, out var e)) return e;
+        {
+            if (_items.TryGetValue(n, out var e))
+            {
+                return e;
+            }
+        }
+
         return null;
     }
 
@@ -927,20 +1282,39 @@ public partial class Menu
             ContextRelease(in e);
             return;
         }
-        if (!_dragging) return;
+        if (!_dragging)
+        {
+            return;
+        }
+
         _dragging = false;
         _armTimer.Stop();
-        if (!_armed || e.Button != MouseButton.Left || !_store.IsOpenNow) return;
+        if (!_armed || e.Button != MouseButton.Left || !_store.IsOpenNow)
+        {
+            return;
+        }
+
         _armed = false;
         if (TreeItemAround(e.Target) is { } item)
         {
             if (item.Opens is null && !item.IsDisabledNow)
+            {
                 item.Menu.Activate(item, new ClickEvent(e.Position, MouseButton.Left, e.Modifiers, 1, e.Pointer));
+            }
+
             return;
         }
-        if (InTree(e.Target)) return;
+        if (InTree(e.Target))
+        {
+            return;
+        }
+
         var trigger = _store.ActiveTriggerNow;
-        if (trigger.IsAlive && trigger.WindowBounds().Box.Contains(e.Position)) return;
+        if (trigger.IsAlive && trigger.WindowBounds().Box.Contains(e.Position))
+        {
+            return;
+        }
+
         _store.Request(false, new ChangeDetails(ChangeReason.CancelOpen, e.Pointer, e.Modifiers));
     }
 
@@ -948,7 +1322,13 @@ public partial class Menu
     {
         var tree = Root._tree!;
         for (var n = target; n.IsAlive; n = n.Parent)
-            if (tree.TryGetValue(n, out var e)) return e;
+        {
+            if (tree.TryGetValue(n, out var e))
+            {
+                return e;
+            }
+        }
+
         return null;
     }
 
@@ -963,8 +1343,15 @@ public partial class Menu
         node.State(NodeStates.Open, () => _store.Open);
         node.OnMouseDown(d =>
         {
-            if (s_contextTaken) return;
-            if (d.Button == MouseButton.Right && !ContextMenu.OpensOnRelease) s_contextTaken = ContextOpen(d.Position, d.Pointer, d.Modifiers, press: true);
+            if (s_contextTaken)
+            {
+                return;
+            }
+
+            if (d.Button == MouseButton.Right && !ContextMenu.OpensOnRelease)
+            {
+                s_contextTaken = ContextOpen(d.Position, d.Pointer, d.Modifiers, press: true);
+            }
             else if (d.Button == MouseButton.Left && d.Pointer == PointerKind.Touch && !AreaDisabled)
             {
                 s_contextTaken = true;
@@ -975,12 +1362,19 @@ public partial class Menu
         });
         node.OnMouseUp(u =>
         {
-            if (s_contextTaken || u.Button != MouseButton.Right || !ContextMenu.OpensOnRelease) return;
+            if (s_contextTaken || u.Button != MouseButton.Right || !ContextMenu.OpensOnRelease)
+            {
+                return;
+            }
+
             s_contextTaken = ContextOpen(u.Position, u.Pointer, u.Modifiers, press: false);
         });
         node.OnKeyDown(k =>
         {
-            if (!(k.Key == Key.Menu && k.Modifiers == Modifiers.None || k.Key == Key.F10 && k.Modifiers == Modifiers.Shift)) return false;
+            if (!(k.Key == Key.Menu && k.Modifiers == Modifiers.None || k.Key == Key.F10 && k.Modifiers == Modifiers.Shift))
+            {
+                return false;
+            }
             // From the keyboard it opens just under what holds focus (the pointer's offsets taken back).
             var focused = node.FocusedInWindow();
             var box = (focused.IsAlive && node.Contains(focused) ? focused : node).WindowBounds().Box;
@@ -995,20 +1389,31 @@ public partial class Menu
 
     static bool UntrackedCall(Func<bool> f)
     {
-        using (UntrackScope()) return f();
+        using (UntrackScope())
+        {
+            return f();
+        }
     }
 
     /// <summary>A context menu: open it from code at <paramref name="at"/>, in window coordinates.</summary>
     public void ShowAt(Point at)
     {
-        if (!_context) throw new InvalidOperationException("Only a context menu opens at a point.");
+        if (!_context)
+        {
+            throw new InvalidOperationException("Only a context menu opens at a point.");
+        }
+
         ContextOpen(at, PointerKind.Keyboard, Modifiers.None, press: false, reason: ChangeReason.ImperativeAction);
     }
 
     bool ContextOpen(Point at, PointerKind pointer, Modifiers modifiers, bool press, Bounds? box = null,
         ChangeReason reason = ChangeReason.TriggerPress)
     {
-        if (AreaDisabled) return false;
+        if (AreaDisabled)
+        {
+            return false;
+        }
+
         _store.AnchorAt(box ?? new Bounds(at.X, at.Y, 0, 0));
         _at = at;
         _releaseArmed = press;
@@ -1024,9 +1429,16 @@ public partial class Menu
 
     void LongPressed()
     {
-        if (!_pressing) return;
+        if (!_pressing)
+        {
+            return;
+        }
+
         _pressing = false;
-        if (!ContextOpen(_pressAt, PointerKind.Touch, Modifiers.None, press: false, box: new Bounds(_pressAt.X, _pressAt.Y, 10, 10))) return;
+        if (!ContextOpen(_pressAt, PointerKind.Touch, Modifiers.None, press: false, box: new Bounds(_pressAt.X, _pressAt.Y, 10, 10)))
+        {
+            return;
+        }
         // The finger lifting, or a stray touch just after, isn't a press outside.
         _store.IgnoreOutsidePress = true;
         _graceTimer.Start(ReleaseWindow);
@@ -1034,7 +1446,11 @@ public partial class Menu
 
     void CancelLongPress()
     {
-        if (!_pressing) return;
+        if (!_pressing)
+        {
+            return;
+        }
+
         _pressing = false;
         _pressTimer.Stop();
     }
@@ -1043,17 +1459,31 @@ public partial class Menu
     // item; held half a second or more and let go outside, it closes. Any other release just ends that.
     void ContextRelease(in WindowPointerEvent e)
     {
-        if (!_releaseArmed) return;
+        if (!_releaseArmed)
+        {
+            return;
+        }
+
         _releaseArmed = false;
-        if (e.Button != MouseButton.Right || !_store.IsOpenNow) return;
+        if (e.Button != MouseButton.Right || !_store.IsOpenNow)
+        {
+            return;
+        }
+
         if (TreeItemAround(e.Target) is { } item)
         {
             bool moved = MathF.Abs(e.Position.X - _at.X) > ReleaseSlop || MathF.Abs(e.Position.Y - _at.Y) > ReleaseSlop;
             if (moved && item.Opens is null && !item.IsDisabledNow)
+            {
                 item.Menu.Activate(item, new ClickEvent(e.Position, MouseButton.Left, e.Modifiers, 1, e.Pointer));
+            }
+
             return;
         }
-        if (_late && !InTree(e.Target)) _store.Request(false, new ChangeDetails(ChangeReason.CancelOpen, e.Pointer, e.Modifiers));
+        if (_late && !InTree(e.Target))
+        {
+            _store.Request(false, new ChangeDetails(ChangeReason.CancelOpen, e.Pointer, e.Modifiers));
+        }
     }
 
     // ------------------------------------------------------------------ helpers
@@ -1062,8 +1492,16 @@ public partial class Menu
     // nothing. The options that disable the menu are set as it is made, before its parts.
     Func<bool>? Off(Func<bool>? own)
     {
-        if (!CanBeDisabled) return own;
-        if (own is null) return _off ??= () => IsDisabledTracked;
+        if (!CanBeDisabled)
+        {
+            return own;
+        }
+
+        if (own is null)
+        {
+            return _off ??= () => IsDisabledTracked;
+        }
+
         return () => IsDisabledTracked || own();
     }
 
@@ -1134,7 +1572,10 @@ public sealed class MenuRadioGroup<T>
         e.Choose = d =>
         {
             _onChange?.Invoke(value, ref d);
-            if (!d.IsCanceled) Value.Value = value;
+            if (!d.IsCanceled)
+            {
+                Value.Value = value;
+            }
         };
         return node;
     }

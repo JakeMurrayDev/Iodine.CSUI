@@ -1,4 +1,5 @@
 using Iodine.CSUI.Typography;
+
 using StbImageSharp;
 
 namespace Iodine.CSUI;
@@ -110,7 +111,11 @@ public sealed unsafe class TextSystem : IDisposable
     /// </summary>
     internal Span<byte> Scratch(int bytes)
     {
-        if (_scratch.Length < bytes) _scratch = new byte[System.Numerics.BitOperations.RoundUpToPowerOf2((uint)Math.Max(bytes, 4096))];
+        if (_scratch.Length < bytes)
+        {
+            _scratch = new byte[System.Numerics.BitOperations.RoundUpToPowerOf2((uint)Math.Max(bytes, 4096))];
+        }
+
         var s = _scratch.AsSpan(0, bytes);
         s.Clear();
         return s;
@@ -123,9 +128,17 @@ public sealed unsafe class TextSystem : IDisposable
         if (Atlas.BytesPerPixel == 4)
         {
             int n = w * h;
-            if (_wide.Length < n * 4) _wide = new byte[System.Numerics.BitOperations.RoundUpToPowerOf2((uint)Math.Max(n * 4, 4096))];
+            if (_wide.Length < n * 4)
+            {
+                _wide = new byte[System.Numerics.BitOperations.RoundUpToPowerOf2((uint)Math.Max(n * 4, 4096))];
+            }
+
             var wide = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(_wide.AsSpan(0, n * 4));
-            for (int i = 0; i < n; i++) wide[i] = px[i] * 0x01010101u;
+            for (int i = 0; i < n; i++)
+            {
+                wide[i] = px[i] * 0x01010101u;
+            }
+
             return AddCoverage(left, top, w, h, _wide.AsSpan(0, n * 4));
         }
         return AddCoverage(left, top, w, h, px);
@@ -134,7 +147,11 @@ public sealed unsafe class TextSystem : IDisposable
 
     AtlasTile AddCoverage(int left, int top, int w, int h, ReadOnlySpan<byte> px)
     {
-        if (Atlas.TryAdd(left, top, w, h, px, out var tile)) return tile;
+        if (Atlas.TryAdd(left, top, w, h, px, out var tile))
+        {
+            return tile;
+        }
+
         ResetAtlas();
         return Atlas.Add(left, top, w, h, px);
     }
@@ -150,7 +167,11 @@ public sealed unsafe class TextSystem : IDisposable
 
     AtlasTile AddColor(int left, int top, int w, int h, ReadOnlySpan<byte> px)
     {
-        if (ColorAtlas.TryAdd(left, top, w, h, px, out var tile)) return tile;
+        if (ColorAtlas.TryAdd(left, top, w, h, px, out var tile))
+        {
+            return tile;
+        }
+
         ColorAtlas.Reset();
         _colorTiles.Clear();
         _textColorTiles.Clear();
@@ -186,7 +207,11 @@ public sealed unsafe class TextSystem : IDisposable
     public ShapedLine Shape(string text, float fontSize)
     {
         var key = (text, fontSize);
-        if (_current.TryGetValue(key, out var line)) return line;
+        if (_current.TryGetValue(key, out var line))
+        {
+            return line;
+        }
+
         if (_previous.Remove(key, out line))
         {
             _current[key] = line;
@@ -246,7 +271,11 @@ public sealed unsafe class TextSystem : IDisposable
             float overhang = p.FontSize;
             var lineBounds = new Bounds((origin.X - overhang) * scaleFactor, (top - overhang) * scaleFactor,
                 (MathF.Max(p.BoxWidth, line.PenEnd - line.PenStart) + 2 * overhang) * scaleFactor, (p.LineHeight + 2 * overhang) * scaleFactor);
-            if (lineBounds.Intersect(contentMaskDevice).IsEmpty) continue;
+            if (lineBounds.Intersect(contentMaskDevice).IsEmpty)
+            {
+                continue;
+            }
+
             float baselineY = MathF.Round((top + p.Ascent) * scaleFactor);
             float x = origin.X + (p.BoxWidth > 0 ? TextLayout.AlignOffset(line, p.BoxWidth, p.Align, p.BaseLevel) : 0);
             bool last = i == lines.Length - 1;
@@ -263,7 +292,10 @@ public sealed unsafe class TextSystem : IDisposable
                 var piece = _pieces[k];
                 float pieceStart = glyphs[piece.Start].X;
                 for (int g = piece.Start; g < piece.End; g++)
+                {
                     DrawGlyph(scene, glyphs[g], x + glyphs[g].X - pieceStart, baselineY, sizePx, scaleFactor, color, contentMaskDevice);
+                }
+
                 x += (piece.End < glyphs.Length ? glyphs[piece.End].X : p.ParagraphWidth) - pieceStart;
             }
             FlushRun(scene);
@@ -289,7 +321,11 @@ public sealed unsafe class TextSystem : IDisposable
             float overhang = box.Height;
             var lineBounds = new Bounds((origin.X - overhang) * scaleFactor, (top - overhang) * scaleFactor,
                 (MathF.Max(p.BoxWidth, line.PenEnd - line.PenStart) + 2 * overhang) * scaleFactor, (box.Height + 2 * overhang) * scaleFactor);
-            if (lineBounds.Intersect(contentMaskDevice).IsEmpty) continue;
+            if (lineBounds.Intersect(contentMaskDevice).IsEmpty)
+            {
+                continue;
+            }
+
             float baselineY = MathF.Round((top + box.Baseline) * scaleFactor);
             float x = origin.X + (p.BoxWidth > 0 ? TextLayout.AlignOffset(line, p.BoxWidth, p.Align, p.BaseLevel) : 0);
             int count = TextLayout.VisualPieces(text, glyphs, line, p.BaseLevel, ref _pieces);
@@ -311,7 +347,10 @@ public sealed unsafe class TextSystem : IDisposable
                     ref readonly var rp = ref paints[paint];
                     float gx = x + glyphs[g].X - pieceStart;
                     DrawGlyph(scene, glyphs[g], gx, baselineY, rp.Size * scaleFactor, scaleFactor, rp.Color, contentMaskDevice);
-                    if (rp.Underline || rp.Strikethrough) AddBar(paint, gx, gx + TextLayout.Advance(glyphs, g, p.ParagraphWidth));
+                    if (rp.Underline || rp.Strikethrough)
+                    {
+                        AddBar(paint, gx, gx + TextLayout.Advance(glyphs, g, p.ParagraphWidth));
+                    }
                 }
                 x += (piece.End < glyphs.Length ? glyphs[piece.End].X : p.ParagraphWidth) - pieceStart;
             }
@@ -320,8 +359,15 @@ public sealed unsafe class TextSystem : IDisposable
             {
                 var bar = _bars[b];
                 ref readonly var rp = ref paints[bar.Paint];
-                if (rp.Underline) Bar(scene, bar, baselineY, rp.UnderlineOffset, rp.UnderlineThickness, rp.Color, contentMaskDevice, scaleFactor);
-                if (rp.Strikethrough) Bar(scene, bar, baselineY, rp.StrikeOffset, rp.StrikeThickness, rp.Color, contentMaskDevice, scaleFactor);
+                if (rp.Underline)
+                {
+                    Bar(scene, bar, baselineY, rp.UnderlineOffset, rp.UnderlineThickness, rp.Color, contentMaskDevice, scaleFactor);
+                }
+
+                if (rp.Strikethrough)
+                {
+                    Bar(scene, bar, baselineY, rp.StrikeOffset, rp.StrikeThickness, rp.Color, contentMaskDevice, scaleFactor);
+                }
             }
         }
     }
@@ -338,7 +384,11 @@ public sealed unsafe class TextSystem : IDisposable
             ref var last = ref _bars[_barCount - 1];
             if (last.Paint == paint && MathF.Abs(last.Right - left) < 0.01f) { last.Right = right; return; }
         }
-        if (_barCount == _bars.Length) Array.Resize(ref _bars, _bars.Length * 2);
+        if (_barCount == _bars.Length)
+        {
+            Array.Resize(ref _bars, _bars.Length * 2);
+        }
+
         _bars[_barCount++] = new TextBar(paint, left, right);
     }
 
@@ -373,7 +423,11 @@ public sealed unsafe class TextSystem : IDisposable
 
     void FlushRun(Scene scene)
     {
-        if (_runCount == 0) return;
+        if (_runCount == 0)
+        {
+            return;
+        }
+
         scene.InsertSprites(_run.AsSpan(0, _runCount));
         _runCount = 0;
     }
@@ -393,7 +447,11 @@ public sealed unsafe class TextSystem : IDisposable
             {
                 float gx = x + glyphs[g].X - pieceStart;
                 float right = gx + TextLayout.Advance(glyphs, g, p.ParagraphWidth);
-                if (right - left > room) goto done;
+                if (right - left > room)
+                {
+                    goto done;
+                }
+
                 DrawGlyph(scene, glyphs[g], gx, baselineY, sizePx, scale, color, mask);
                 end = right;
             }
@@ -406,7 +464,11 @@ public sealed unsafe class TextSystem : IDisposable
 
     (ushort Glyph, float Advance) Ellipsis(byte font, float size)
     {
-        if (_ellipsis.TryGetValue((font, size), out var e)) return e;
+        if (_ellipsis.TryGetValue((font, size), out var e))
+        {
+            return e;
+        }
+
         var inst = Fonts.Slots[font];
         HB.FontGetNominalGlyph(inst.Font, 0x2026, out uint glyph);
         e = ((ushort)glyph, HB.FontGetGlyphHAdvance(inst.Font, glyph) * inst.Scale(size));
@@ -416,7 +478,11 @@ public sealed unsafe class TextSystem : IDisposable
 
     void DrawGlyph(Scene scene, in ShapedGlyph g, float penX, float baselineY, float sizePx, float scale, Rgba color, in Bounds mask)
     {
-        if (g.Font == FontCollection.NoFont) return;
+        if (g.Font == FontCollection.NoFont)
+        {
+            return;
+        }
+
         float x = (penX + g.Dx / 64f) * scale;
         float y = baselineY + MathF.Round(g.Dy / 64f * scale);
         var inst = Fonts.Slots[g.Font];
@@ -436,13 +502,24 @@ public sealed unsafe class TextSystem : IDisposable
                 });
                 return;
             }
-            if (c.Width == 0) return;
+            if (c.Width == 0)
+            {
+                return;
+            }
         }
         float fx = MathF.Floor(x);
         int variant = (int)((x - fx) * SubpixelVariants);
         var tile = MonoTile(g.Font, inst, g.Id, sizePx, variant);
-        if (tile.Width == 0) return;
-        if (_runCount == _run.Length) Array.Resize(ref _run, _run.Length * 2);
+        if (tile.Width == 0)
+        {
+            return;
+        }
+
+        if (_runCount == _run.Length)
+        {
+            Array.Resize(ref _run, _run.Length * 2);
+        }
+
         _run[_runCount++] = new SpritePrim
         {
             Bounds = new Bounds(fx + tile.OffsetX, y + tile.OffsetY, tile.Width, tile.Height),
@@ -461,12 +538,24 @@ public sealed unsafe class TextSystem : IDisposable
     {
         var key = new GlyphKey(font, glyph, Quantize(sizePx), (byte)variant);
         int slot = (int)(((ulong)font | (ulong)glyph << 8 | (ulong)(byte)variant << 24 | (ulong)(uint)key.SizeQ << 32) * 0x9E3779B97F4A7C15 >> 54);
-        if (_recentKeys[slot] == key && _recentSet[slot]) return _recentTiles[slot];
+        if (_recentKeys[slot] == key && _recentSet[slot])
+        {
+            return _recentTiles[slot];
+        }
+
         if (_tiles.TryGetValue(key, out var t)) { (_recentKeys[slot], _recentTiles[slot], _recentSet[slot]) = (key, t, true); return t; }
-        if (!inst.Face.HasOutlines) t = SystemTile(inst, glyph, sizePx, variant);
-        else if (Subpixel != SubpixelOrder.None) t = LcdTile(inst, glyph, sizePx, variant);
+        if (!inst.Face.HasOutlines)
+        {
+            t = SystemTile(inst, glyph, sizePx, variant);
+        }
+        else if (Subpixel != SubpixelOrder.None)
+        {
+            t = LcdTile(inst, glyph, sizePx, variant);
+        }
         else if (!_raster.Collect(inst.Font, glyph, inst.Scale(sizePx), variant / (float)SubpixelVariants))
+        {
             t = default;
+        }
         else
         {
             var px = Scratch(_raster.Width * _raster.Height);
@@ -500,10 +589,18 @@ public sealed unsafe class TextSystem : IDisposable
     {
         float s = inst.Scale(sizePx);
         float shift = variant / (float)SubpixelVariants;
-        if (!_raster.Collect(inst.Font, glyph, new System.Numerics.Matrix3x2(3 * s, 0, 0, -s, 3 * shift, 0))) return default;
+        if (!_raster.Collect(inst.Font, glyph, new System.Numerics.Matrix3x2(3 * s, 0, 0, -s, 3 * shift, 0)))
+        {
+            return default;
+        }
+
         int left = (int)MathF.Floor((_raster.Left - 2) / 3f), right = (int)MathF.Ceiling((_raster.Left + _raster.Width + 2) / 3f);
         int w = right - left, h = _raster.Height, w3 = w * 3;
-        if (_coverage.Length < w3 * h) _coverage = new byte[System.Numerics.BitOperations.RoundUpToPowerOf2((uint)(w3 * h))];
+        if (_coverage.Length < w3 * h)
+        {
+            _coverage = new byte[System.Numerics.BitOperations.RoundUpToPowerOf2((uint)(w3 * h))];
+        }
+
         var cov = _coverage.AsSpan(0, w3 * h);
         _raster.Fill(cov, left * 3, _raster.Top, w3, h);
         var px = Scratch(w * h * 4);
@@ -521,7 +618,10 @@ public sealed unsafe class TextSystem : IDisposable
                     for (int j = -2; j <= 2; j++)
                     {
                         int at = k + j;
-                        if ((uint)at < (uint)w3) sum += filter[j + 2] * row[at];
+                        if ((uint)at < (uint)w3)
+                        {
+                            sum += filter[j + 2] * row[at];
+                        }
                     }
                     int v = (sum + 128) >> 8;
                     px[o + (c == 1 ? 1 : c == 0 ? red : 2 - red)] = (byte)v;
@@ -544,9 +644,17 @@ public sealed unsafe class TextSystem : IDisposable
     AtlasTile ColorTile(byte font, FontInstance inst, ushort glyph, float sizePx, Rgba color)
     {
         var key = new GlyphKey(font, glyph, Quantize(sizePx), 0);
-        if (_colorTiles.TryGetValue(key, out var t) && t.Width != TextColored) return t;
+        if (_colorTiles.TryGetValue(key, out var t) && t.Width != TextColored)
+        {
+            return t;
+        }
+
         uint rgb = Opaque(color);
-        if (t.Width == TextColored) return _textColorTiles.TryGetValue((key, rgb), out var tc) ? tc : _textColorTiles[(key, rgb)] = Paint(inst, glyph, sizePx, rgb, out _);
+        if (t.Width == TextColored)
+        {
+            return _textColorTiles.TryGetValue((key, rgb), out var tc) ? tc : _textColorTiles[(key, rgb)] = Paint(inst, glyph, sizePx, rgb, out _);
+        }
+
         t = Paint(inst, glyph, sizePx, rgb, out bool textColored);
         if (textColored)
         {
@@ -561,11 +669,26 @@ public sealed unsafe class TextSystem : IDisposable
     {
         textColored = false;
         var t = new AtlasTile(0, 0, -1, 0, 0, 0);   // no colour data: draw the outline
-        if (inst.Face.HasPng) t = PngTile(inst, glyph, sizePx);
-        if (t.Width < 0 && inst.Face.HasPaint) t = PaintTile(inst, glyph, sizePx, rgb, out textColored);
-        if (t.Width < 0 && inst.Face.HasLayers) t = LayerTile(inst, glyph, sizePx, rgb, out textColored);
+        if (inst.Face.HasPng)
+        {
+            t = PngTile(inst, glyph, sizePx);
+        }
+
+        if (t.Width < 0 && inst.Face.HasPaint)
+        {
+            t = PaintTile(inst, glyph, sizePx, rgb, out textColored);
+        }
+
+        if (t.Width < 0 && inst.Face.HasLayers)
+        {
+            t = LayerTile(inst, glyph, sizePx, rgb, out textColored);
+        }
+
         if (t.Width < 0 && Fonts.System.RasterizeColorGlyph(inst.Face, glyph, sizePx, out int left, out int top, out int w, out int h) is { } px)
+        {
             t = AddColor(left, top, w, h, px);
+        }
+
         return t;
     }
 
@@ -578,7 +701,10 @@ public sealed unsafe class TextSystem : IDisposable
     {
         _painter ??= new ColorPainter(_raster);
         if (!_painter.Paint(inst, glyph, sizePx, rgb, out int left, out int top, out int w, out int h, out textColored))
+        {
             return new AtlasTile(0, 0, -1, 0, 0, 0);
+        }
+
         var px = Scratch(w * h * 4);
         _painter.CopyTo(px);
         return AddColor(left, top, w, h, px);
@@ -593,11 +719,22 @@ public sealed unsafe class TextSystem : IDisposable
         {
             blob = HB.OtColorGlyphReferencePng(inst.Font, glyph);
             byte* data = HB.BlobGetData(blob, out uint length);
-            if (length == 0) return new AtlasTile(0, 0, -1, 0, 0, 0);
-            if (HB.FontGetGlyphExtents(inst.Font, glyph, out var ext) == 0) return default;
+            if (length == 0)
+            {
+                return new AtlasTile(0, 0, -1, 0, 0, 0);
+            }
+
+            if (HB.FontGetGlyphExtents(inst.Font, glyph, out var ext) == 0)
+            {
+                return default;
+            }
+
             ImageResult image;
             using (var stream = new UnmanagedMemoryStream(data, length))
+            {
                 image = ImageResult.FromStream(stream, ColorComponents.RedGreenBlueAlpha);
+            }
+
             float s = inst.Scale(sizePx);
             float left = ext.XBearing * s, top = -ext.YBearing * s;
             float w = ext.Width * s, h = -ext.Height * s;
@@ -608,7 +745,11 @@ public sealed unsafe class TextSystem : IDisposable
         }
         finally
         {
-            if (blob != IntPtr.Zero) HB.BlobDestroy(blob);
+            if (blob != IntPtr.Zero)
+            {
+                HB.BlobDestroy(blob);
+            }
+
             HB.FontSetPpem(inst.Font, 0, 0);
         }
     }
@@ -620,37 +761,67 @@ public sealed unsafe class TextSystem : IDisposable
         var face = inst.Face.Face;
         uint count = 0;
         uint total = HB.OtColorGlyphGetLayers(face, glyph, 0, ref count, null);
-        if (total == 0) return new AtlasTile(0, 0, -1, 0, 0, 0);
+        if (total == 0)
+        {
+            return new AtlasTile(0, 0, -1, 0, 0, 0);
+        }
+
         var layers = new HB.ColorLayer[total];
         count = total;
-        fixed (HB.ColorLayer* l = layers) HB.OtColorGlyphGetLayers(face, glyph, 0, ref count, l);
+        fixed (HB.ColorLayer* l = layers)
+        {
+            HB.OtColorGlyphGetLayers(face, glyph, 0, ref count, l);
+        }
+
         uint colorCount = 0;
         uint paletteSize = HB.OtColorPaletteGetColors(face, 0, 0, ref colorCount, null);
         var palette = new uint[paletteSize];
         colorCount = paletteSize;
-        fixed (uint* c = palette) HB.OtColorPaletteGetColors(face, 0, 0, ref colorCount, c);
+        fixed (uint* c = palette)
+        {
+            HB.OtColorPaletteGetColors(face, 0, 0, ref colorCount, c);
+        }
 
         float s = inst.Scale(sizePx);
         int left = int.MaxValue, top = int.MaxValue, right = int.MinValue, bottom = int.MinValue;
         foreach (var layer in layers)
         {
-            if (!_raster.Collect(inst.Font, layer.Glyph, s, 0)) continue;
+            if (!_raster.Collect(inst.Font, layer.Glyph, s, 0))
+            {
+                continue;
+            }
+
             left = Math.Min(left, _raster.Left);
             top = Math.Min(top, _raster.Top);
             right = Math.Max(right, _raster.Left + _raster.Width);
             bottom = Math.Max(bottom, _raster.Top + _raster.Height);
         }
-        if (left >= right || top >= bottom) return default;
+        if (left >= right || top >= bottom)
+        {
+            return default;
+        }
+
         int w = right - left, h = bottom - top;
         var px = Scratch(w * h * 4);
-        if (_coverage.Length < w * h) _coverage = new byte[w * h];
+        if (_coverage.Length < w * h)
+        {
+            _coverage = new byte[w * h];
+        }
+
         foreach (var layer in layers)
         {
-            if (!_raster.Collect(inst.Font, layer.Glyph, s, 0)) continue;
+            if (!_raster.Collect(inst.Font, layer.Glyph, s, 0))
+            {
+                continue;
+            }
+
             _raster.Fill(_coverage, left, top, w, h);
             // hb_color_t is BGRA in its bytes from high to low; 0xFFFF means the text colour.
             uint c;
-            if (layer.ColorIndex < palette.Length) c = palette[layer.ColorIndex];
+            if (layer.ColorIndex < palette.Length)
+            {
+                c = palette[layer.ColorIndex];
+            }
             else
             {
                 textColored = true;
@@ -660,7 +831,11 @@ public sealed unsafe class TextSystem : IDisposable
             for (int i = 0; i < w * h; i++)
             {
                 float a = _coverage[i] / 255f * ca;
-                if (a <= 0) continue;
+                if (a <= 0)
+                {
+                    continue;
+                }
+
                 int o = i * 4;
                 float keep = 1 - a;
                 px[o] = (byte)(cr * a * 255 + px[o] * keep + 0.5f);
@@ -686,11 +861,19 @@ public sealed unsafe class TextSystem : IDisposable
                 for (int iy = (int)sy0; iy < sy1; iy++)
                 {
                     float wy = MathF.Min(iy + 1, sy1) - MathF.Max(iy, sy0);
-                    if (wy <= 0) continue;
+                    if (wy <= 0)
+                    {
+                        continue;
+                    }
+
                     for (int ix = (int)sx0; ix < sx1; ix++)
                     {
                         float wx = MathF.Min(ix + 1, sx1) - MathF.Max(ix, sx0);
-                        if (wx <= 0) continue;
+                        if (wx <= 0)
+                        {
+                            continue;
+                        }
+
                         float wgt = wx * wy;
                         int o = (iy * sw + ix) * 4;
                         float pa = src[o + 3] / 255f;
@@ -702,7 +885,11 @@ public sealed unsafe class TextSystem : IDisposable
                     }
                 }
                 int d = (y * dw + x) * 4;
-                if (area <= 0) continue;
+                if (area <= 0)
+                {
+                    continue;
+                }
+
                 dst[d] = (byte)Math.Clamp(r / area + 0.5f, 0, 255);
                 dst[d + 1] = (byte)Math.Clamp(g / area + 0.5f, 0, 255);
                 dst[d + 2] = (byte)Math.Clamp(b / area + 0.5f, 0, 255);
@@ -769,17 +956,32 @@ public sealed class GlyphAtlas
     public bool TryAdd(int offsetX, int offsetY, int w, int h, ReadOnlySpan<byte> pixels, out AtlasTile tile)
     {
         int bytes = w * h * BytesPerPixel;
-        if (pixels.Length != bytes) throw new ArgumentException($"A {w}x{h} tile takes {bytes} bytes, not {pixels.Length}.", nameof(pixels));
+        if (pixels.Length != bytes)
+        {
+            throw new ArgumentException($"A {w}x{h} tile takes {bytes} bytes, not {pixels.Length}.", nameof(pixels));
+        }
+
         tile = default;
-        if (w + 2 * Pad > Size || h + 2 * Pad > Size) return false;
+        if (w + 2 * Pad > Size || h + 2 * Pad > Size)
+        {
+            return false;
+        }
+
         int shelfX = _shelfX, shelfY = _shelfY, shelfH = _shelfH;
         if (shelfX + w + Pad > Size) { shelfX = Pad; shelfY += shelfH + Pad; shelfH = 0; }
-        if (shelfY + h + Pad > Size) return false;
+        if (shelfY + h + Pad > Size)
+        {
+            return false;
+        }
+
         _shelfX = shelfX + w + Pad;
         _shelfY = shelfY;
         _shelfH = Math.Max(shelfH, h);
         if (_pixelCount + bytes > _pixels.Length)
+        {
             Array.Resize(ref _pixels, (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)Math.Max(16 * 1024, _pixelCount + bytes)));
+        }
+
         pixels.CopyTo(_pixels.AsSpan(_pixelCount));
         _rasterized.Add((shelfX, shelfY, w, h, _pixelCount));
         _pixelCount += bytes;

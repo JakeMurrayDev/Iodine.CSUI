@@ -31,7 +31,11 @@ public static class Reactive
     {
         var g = Graph.Current;
         var memo = g.CreateMemo(fn, eq);
-        if (g.Records) g.NotesNow.Made(memo.Id, memo.Gen, file, line);
+        if (g.Records)
+        {
+            g.NotesNow.Made(memo.Id, memo.Gen, file, line);
+        }
+
         return memo;
     }
 
@@ -40,7 +44,11 @@ public static class Reactive
     {
         var g = Graph.Current;
         var effect = g.CreateEffect(EffectOps.Instance, fn, null, null);
-        if (g.Records && g.IsLive(effect.Id, effect.Gen)) g.NotesNow.Made(effect.Id, effect.Gen, file, line);
+        if (g.Records && g.IsLive(effect.Id, effect.Gen))
+        {
+            g.NotesNow.Made(effect.Id, effect.Gen, file, line);
+        }
+
         return effect;
     }
 
@@ -166,7 +174,10 @@ public static class Reactive
         public void Dispose()
         {
             var g = Graph.Current;
-            if (--g.BatchDepth == 0) g.Flush();
+            if (--g.BatchDepth == 0)
+            {
+                g.Flush();
+            }
         }
     }
 
@@ -174,7 +185,11 @@ public static class Reactive
     internal static void OnCleanup(object state, Action<object> fn)
     {
         var g = Graph.Current;
-        if (g.CurrentOwner == 0) throw new InvalidOperationException("OnCleanup must be called inside a root, memo or effect.");
+        if (g.CurrentOwner == 0)
+        {
+            throw new InvalidOperationException("OnCleanup must be called inside a root, memo or effect.");
+        }
+
         g.AddCleanup(g.CurrentOwner, fn, state);
     }
 
@@ -186,7 +201,11 @@ public static class Reactive
     {
         var g = Graph.Current;
         // Without an owner nothing would ever run the cleanup; that is a bug at the call site.
-        if (g.CurrentOwner == 0) throw new InvalidOperationException("OnCleanup must be called inside a root, memo or effect.");
+        if (g.CurrentOwner == 0)
+        {
+            throw new InvalidOperationException("OnCleanup must be called inside a root, memo or effect.");
+        }
+
         g.AddCleanup(g.CurrentOwner, fn);
     }
 
@@ -224,7 +243,10 @@ public sealed class Signal<T> : IDescribedSource
     {
         _value = initial;
         _eq = eq;
-        if (GraphNotes.Recording && Graph.RecordsHere) GraphNotes.SignalMade(this, file, line);
+        if (GraphNotes.Recording && Graph.RecordsHere)
+        {
+            GraphNotes.SignalMade(this, file, line);
+        }
     }
 
     /// <summary>Give the signal a name for DevTools' graph view. Returns the signal.</summary>
@@ -247,7 +269,11 @@ public sealed class Signal<T> : IDescribedSource
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal T Read(Graph g)
     {
-        if (g.Listener != 0) g.TrackSource(this, ref Node, ref NodeGen);
+        if (g.Listener != 0)
+        {
+            g.TrackSource(this, ref Node, ref NodeGen);
+        }
+
         return _value;
     }
 
@@ -255,7 +281,11 @@ public sealed class Signal<T> : IDescribedSource
 
     public void Set(T value)
     {
-        if (_eq is null ? EqualityComparer<T>.Default.Equals(_value, value) : _eq.Equals(_value, value)) return;
+        if (_eq is null ? EqualityComparer<T>.Default.Equals(_value, value) : _eq.Equals(_value, value))
+        {
+            return;
+        }
+
         _value = value;
         Notify();
     }
@@ -273,7 +303,11 @@ public sealed class Signal<T> : IDescribedSource
     public void Notify()
     {
         var g = Graph.Current;
-        if (g.IsLive(Node, NodeGen)) g.MarkSubscribers(Node, State.Dirty);
+        if (g.IsLive(Node, NodeGen))
+        {
+            g.MarkSubscribers(Node, State.Dirty);
+        }
+
         g.FlushIfIdle();
     }
 }
@@ -305,7 +339,11 @@ public readonly struct Effect : IEquatable<Effect>
     public Effect Named(string name)
     {
         var g = Graph.Current;
-        if (g.IsLive(Id, Gen)) g.NotesNow.Name(Id, Gen, name);
+        if (g.IsLive(Id, Gen))
+        {
+            g.NotesNow.Name(Id, Gen, name);
+        }
+
         return this;
     }
 
@@ -331,7 +369,11 @@ public readonly struct Memo<T> : IEquatable<Memo<T>>
     public Memo<T> Named(string name)
     {
         var g = Graph.Current;
-        if (g.IsLive(Id, Gen)) g.NotesNow.Name(Id, Gen, name);
+        if (g.IsLive(Id, Gen))
+        {
+            g.NotesNow.Name(Id, Gen, name);
+        }
+
         return this;
     }
 
@@ -357,12 +399,20 @@ public sealed class Selector<TKey> : IKeyedSource where TKey : notnull
 
     void Select(TKey v)
     {
-        if (_has && Eq.Equals(v, _current)) return;
+        if (_has && Eq.Equals(v, _current))
+        {
+            return;
+        }
+
         var prev = _current;
         bool hadPrev = _has;
         _current = v;
         _has = true;
-        if (hadPrev) _keys.Mark(prev);
+        if (hadPrev)
+        {
+            _keys.Mark(prev);
+        }
+
         _keys.Mark(v);
     }
 
@@ -391,11 +441,28 @@ public sealed class SetSelector<TKey> : IKeyedSource where TKey : notnull
 
     void Select(ImmutableArray<TKey> next)
     {
-        if (next.IsDefault) next = ImmutableArray<TKey>.Empty;
+        if (next.IsDefault)
+        {
+            next = ImmutableArray<TKey>.Empty;
+        }
+
         var prev = _current;
         _current = next;
-        foreach (var key in prev) if (!Holds(next, key)) _keys.Mark(key);
-        foreach (var key in next) if (!Holds(prev, key)) _keys.Mark(key);
+        foreach (var key in prev)
+        {
+            if (!Holds(next, key))
+            {
+                _keys.Mark(key);
+            }
+        }
+
+        foreach (var key in next)
+        {
+            if (!Holds(prev, key))
+            {
+                _keys.Mark(key);
+            }
+        }
     }
 
     /// <summary>Whether the set holds <paramref name="key"/>; read as a signal of that key alone.</summary>
@@ -407,7 +474,14 @@ public sealed class SetSelector<TKey> : IKeyedSource where TKey : notnull
 
     static bool Holds(ImmutableArray<TKey> set, TKey key)
     {
-        foreach (var k in set) if (Eq.Equals(k, key)) return true;
+        foreach (var k in set)
+        {
+            if (Eq.Equals(k, key))
+            {
+                return true;
+            }
+        }
+
         return false;
     }
 
@@ -429,13 +503,20 @@ internal sealed class KeyedNodes<TKey> where TKey : notnull
     public void Track(IKeyedSource owner, TKey key)
     {
         var g = Graph.Current;
-        if (g.Listener == 0) return;
+        if (g.Listener == 0)
+        {
+            return;
+        }
+
         if (!_nodes.TryGetValue(key, out var node))
         {
             node = g.CreateKeyedSource(owner);
             _nodes[key] = node;
             int slot = _freeSlot;
-            if (slot >= 0) _freeSlot = _nextFree[slot];
+            if (slot >= 0)
+            {
+                _freeSlot = _nextFree[slot];
+            }
             else
             {
                 if (_slots == _keys.Length)
@@ -455,7 +536,10 @@ internal sealed class KeyedNodes<TKey> where TKey : notnull
     /// <summary>Re-run what reads <paramref name="key"/>.</summary>
     public void Mark(TKey key)
     {
-        if (_nodes.TryGetValue(key, out var node)) Graph.Current.MarkSubscribers(node, State.Dirty);
+        if (_nodes.TryGetValue(key, out var node))
+        {
+            Graph.Current.MarkSubscribers(node, State.Dirty);
+        }
     }
 
     public void Release(int slot)
@@ -549,7 +633,11 @@ internal sealed class NodeBindOps<T> : ComputeOps
         g.EffectRuns++;
         ref var n = ref g.Nodes[node];
         var ui = g.Ui!;
-        if (!ui.Tree.IsLive(n.Slot, n.Aux)) return false;   // the node was freed before its binding: nothing left to update
+        if (!ui.Tree.IsLive(n.Slot, n.Aux))
+        {
+            return false;   // the node was freed before its binding: nothing left to update
+        }
+
         var compute = Unsafe.As<Func<T>>(n.Fn)!;
         var apply = Unsafe.As<Action<Node, T>>(n.Target)!;
         apply(new Node(ui, n.Slot, n.Aux), compute());
@@ -567,7 +655,11 @@ internal sealed class NodeTextOps : ComputeOps
         g.EffectRuns++;
         ref var n = ref g.Nodes[node];
         var ui = g.Ui!;
-        if (!ui.Tree.IsLive(n.Slot, n.Aux)) return false;
+        if (!ui.Tree.IsLive(n.Slot, n.Aux))
+        {
+            return false;
+        }
+
         ui.WriteText(new Node(ui, n.Slot, n.Aux), Unsafe.As<Action<TextBuilder>>(n.Fn)!);
         return false;
     }
@@ -583,7 +675,11 @@ internal sealed class NodeBindSignalOps<T> : ComputeOps
         g.EffectRuns++;
         ref var n = ref g.Nodes[node];
         var ui = g.Ui!;
-        if (!ui.Tree.IsLive(n.Slot, n.Aux)) return false;
+        if (!ui.Tree.IsLive(n.Slot, n.Aux))
+        {
+            return false;
+        }
+
         var source = Unsafe.As<Signal<T>>(n.Fn)!;
         var apply = Unsafe.As<Action<Node, T>>(n.Target)!;
         apply(new Node(ui, n.Slot, n.Aux), source.Read(g));
@@ -609,7 +705,10 @@ internal sealed class MemoOps<T> : ComputeOps
         if (g.Nodes[node].HasValue)
         {
             var eq = g.Nodes[node].Target as IEqualityComparer<T>;
-            if (eq is null ? EqualityComparer<T>.Default.Equals(v, current) : eq.Equals(v, current)) return false;
+            if (eq is null ? EqualityComparer<T>.Default.Equals(v, current) : eq.Equals(v, current))
+            {
+                return false;
+            }
         }
         current = v;
         g.Nodes[node].HasValue = true;
@@ -629,15 +728,27 @@ internal sealed class ValueStore<T>
 
     public int Alloc()
     {
-        if (_freeCount > 0) return _free[--_freeCount];
-        if (_count == Values.Length) Array.Resize(ref Values, _count + _count / 2);
+        if (_freeCount > 0)
+        {
+            return _free[--_freeCount];
+        }
+
+        if (_count == Values.Length)
+        {
+            Array.Resize(ref Values, _count + _count / 2);
+        }
+
         return _count++;
     }
 
     public void Free(int slot)
     {
         Values[slot] = default!;
-        if (_freeCount == _free.Length) Array.Resize(ref _free, _freeCount * 2);
+        if (_freeCount == _free.Length)
+        {
+            Array.Resize(ref _free, _freeCount * 2);
+        }
+
         _free[_freeCount++] = slot;
     }
 }
@@ -768,7 +879,11 @@ internal sealed class Graph
         public void Exit()
         {
             var g = Current;
-            if (--g.BatchDepth != 0) return;
+            if (--g.BatchDepth != 0)
+            {
+                return;
+            }
+
             g.Flush();
             // Work that cannot run inside a batch, such as an idle trim, runs once the dispatcher's batch is over.
             if (g.AfterBatch is { } after)
@@ -795,7 +910,11 @@ internal sealed class Graph
         }
         else
         {
-            if (_nodeCount == Nodes.Length) GrowNodes();
+            if (_nodeCount == Nodes.Length)
+            {
+                GrowNodes();
+            }
+
             id = _nodeCount++;
         }
         int gen = Nodes[id].Gen + 1;   // fresh slots start at generation 1, so default handles are never live
@@ -806,7 +925,11 @@ internal sealed class Graph
             // they are disposed in.
             int first = Nodes[parent].FirstChild;
             Nodes[id].NextSibling = first;
-            if (first != 0) Nodes[first].PrevSibling = id;
+            if (first != 0)
+            {
+                Nodes[first].PrevSibling = id;
+            }
+
             Nodes[parent].FirstChild = id;
         }
         LiveNodes++;
@@ -819,9 +942,13 @@ internal sealed class Graph
     {
         int old = Nodes.Length;
         Array.Resize(ref Nodes, old + old / 2);
-        if (_genFloor != 0) for (int i = old; i < Nodes.Length; i++) Nodes[i].Gen = _genFloor;
-
-
+        if (_genFloor != 0)
+        {
+            for (int i = old; i < Nodes.Length; i++)
+            {
+                Nodes[i].Gen = _genFloor;
+            }
+        }
     }
 
     int _genFloor;
@@ -836,33 +963,62 @@ internal sealed class Graph
     internal void TrimExcess()
     {
         if (Listener != 0 || CurrentOwner != 0 || _flushing || BatchDepth != 0)
+        {
             throw new InvalidOperationException("TrimExcess cannot run inside a computation, a batch or a flush.");
+        }
 
         int top = _nodeCount;
-        while (top > 1 && Nodes[top - 1].Kind == NodeKind.Free) top--;
+        while (top > 1 && Nodes[top - 1].Kind == NodeKind.Free)
+        {
+            top--;
+        }
+
         if (top < _nodeCount)
         {
-            for (int i = top; i < _nodeCount; i++) _genFloor = Math.Max(_genFloor, Nodes[i].Gen);
+            for (int i = top; i < _nodeCount; i++)
+            {
+                _genFloor = Math.Max(_genFloor, Nodes[i].Gen);
+            }
+
             int head = 0, tail = 0;
             for (int f = _freeNode; f != 0;)
             {
                 int next = Nodes[f].NextSibling;
                 if (f < top)
                 {
-                    if (tail == 0) head = f; else Nodes[tail].NextSibling = f;
+                    if (tail == 0)
+                    {
+                        head = f;
+                    }
+                    else
+                    {
+                        Nodes[tail].NextSibling = f;
+                    }
+
                     tail = f;
                 }
                 f = next;
             }
-            if (tail != 0) Nodes[tail].NextSibling = 0;
+            if (tail != 0)
+            {
+                Nodes[tail].NextSibling = 0;
+            }
+
             _freeNode = head;
             _nodeCount = top;
         }
         int cap = Math.Max(256, top);
-        if (cap < Nodes.Length) Array.Resize(ref Nodes, cap);
+        if (cap < Nodes.Length)
+        {
+            Array.Resize(ref Nodes, cap);
+        }
 
         int ltop = _linkCount;
-        while (ltop > 1 && Links[ltop - 1].Dep == 0) ltop--;
+        while (ltop > 1 && Links[ltop - 1].Dep == 0)
+        {
+            ltop--;
+        }
+
         if (ltop < _linkCount)
         {
             int head = 0, tail = 0;
@@ -871,17 +1027,32 @@ internal sealed class Graph
                 int next = Links[f].NextDep;
                 if (f < ltop)
                 {
-                    if (tail == 0) head = f; else Links[tail].NextDep = f;
+                    if (tail == 0)
+                    {
+                        head = f;
+                    }
+                    else
+                    {
+                        Links[tail].NextDep = f;
+                    }
+
                     tail = f;
                 }
                 f = next;
             }
-            if (tail != 0) Links[tail].NextDep = 0;
+            if (tail != 0)
+            {
+                Links[tail].NextDep = 0;
+            }
+
             _freeLink = head;
             _linkCount = ltop;
         }
         int lcap = Math.Max(256, ltop);
-        if (lcap < Links.Length) Array.Resize(ref Links, lcap);
+        if (lcap < Links.Length)
+        {
+            Array.Resize(ref Links, lcap);
+        }
 
         _cleanupHeads.TrimExcess();
         _applies.TrimExcess();
@@ -890,7 +1061,11 @@ internal sealed class Graph
     void FreeNode(int id)
     {
         ref var n = ref Nodes[id];
-        if ((n.Side & SideTables.Apply) != 0) _applies.Remove(id);
+        if ((n.Side & SideTables.Apply) != 0)
+        {
+            _applies.Remove(id);
+        }
+
         int gen = n.Gen;
         n = default;
         n.Gen = gen;
@@ -923,7 +1098,13 @@ internal sealed class Graph
     internal ContextFrame? FrameAt(int node)
     {
         for (int n = node; n != 0; n = Nodes[n].Parent)
-            if (Nodes[n].Kind == NodeKind.Owner) return Unsafe.As<ContextFrame>(Nodes[n].Target);
+        {
+            if (Nodes[n].Kind == NodeKind.Owner)
+            {
+                return Unsafe.As<ContextFrame>(Nodes[n].Target);
+            }
+        }
+
         return null;
     }
 
@@ -931,7 +1112,13 @@ internal sealed class Graph
     internal object? FindContext(int key)
     {
         for (var f = FrameAt(CurrentOwner != 0 ? CurrentOwner : Listener); f != null; f = f.Next)
-            if (f.Key == key) return f.Value;
+        {
+            if (f.Key == key)
+            {
+                return f.Value;
+            }
+        }
+
         return null;
     }
 
@@ -942,7 +1129,13 @@ internal sealed class Graph
     bool RouteError(int effect, Exception error)
     {
         for (var f = FrameAt(Nodes[effect].Parent); f != null; f = f.Next)
-            if (f.Key == ContextFrame.ErrorKey && Unsafe.As<IErrorSink>(f.Value).Report(error)) return true;
+        {
+            if (f.Key == ContextFrame.ErrorKey && Unsafe.As<IErrorSink>(f.Value).Report(error))
+            {
+                return true;
+            }
+        }
+
         return false;
     }
 
@@ -963,7 +1156,11 @@ internal sealed class Graph
         catch (Exception error)
         {
             Listener = pl; CurrentOwner = po;
-            if (IsLive(owner.Id, owner.Gen) && RouteErrorFrom(owner.Id, error)) return;
+            if (IsLive(owner.Id, owner.Gen) && RouteErrorFrom(owner.Id, error))
+            {
+                return;
+            }
+
             throw;
         }
         Listener = pl;
@@ -974,7 +1171,13 @@ internal sealed class Graph
     bool RouteErrorFrom(int node, Exception error)
     {
         for (var f = FrameAt(node); f != null; f = f.Next)
-            if (f.Key == ContextFrame.ErrorKey && Unsafe.As<IErrorSink>(f.Value).Report(error)) return true;
+        {
+            if (f.Key == ContextFrame.ErrorKey && Unsafe.As<IErrorSink>(f.Value).Report(error))
+            {
+                return true;
+            }
+        }
+
         return false;
     }
 
@@ -1034,17 +1237,37 @@ internal sealed class Graph
     internal ValueStore<T> Store<T>()
     {
         int key = TypeKey<T>.Id;
-        if (key >= _stores.Length) Array.Resize(ref _stores, Math.Max(key + 1, _stores.Length * 2));
+        if (key >= _stores.Length)
+        {
+            Array.Resize(ref _stores, Math.Max(key + 1, _stores.Length * 2));
+        }
+
         var s = _stores[key];
-        if (s == null) _stores[key] = s = new ValueStore<T>();
+        if (s == null)
+        {
+            _stores[key] = s = new ValueStore<T>();
+        }
+
         return Unsafe.As<ValueStore<T>>(s);
     }
 
     internal T ReadMemo<T>(int id, int gen, bool track)
     {
-        if (!IsLive(id, gen)) throw new ObjectDisposedException(nameof(Memo<T>));
-        if (Nodes[id].State != State.Clean) UpdateIfNecessary(id);
-        if (track && Listener != 0) Track(id);
+        if (!IsLive(id, gen))
+        {
+            throw new ObjectDisposedException(nameof(Memo<T>));
+        }
+
+        if (Nodes[id].State != State.Clean)
+        {
+            UpdateIfNecessary(id);
+        }
+
+        if (track && Listener != 0)
+        {
+            Track(id);
+        }
+
         return Store<T>().Values[Nodes[id].Slot];
     }
 
@@ -1103,7 +1326,11 @@ internal sealed class Graph
     {
         int sub = Listener;
         int prev = Nodes[sub].DepsTail;
-        if (prev != 0 && Links[prev].Dep == dep) return;            // same as the last read
+        if (prev != 0 && Links[prev].Dep == dep)
+        {
+            return;            // same as the last read
+        }
+
         int next = prev != 0 ? Links[prev].NextDep : Nodes[sub].DepsHead;
         if (next != 0 && Links[next].Dep == dep)                    // same as last run: reuse
         {
@@ -1117,14 +1344,34 @@ internal sealed class Graph
         link.Sub = sub;
         link.PrevDep = prev;
         link.NextDep = next;
-        if (prev != 0) Links[prev].NextDep = l; else Nodes[sub].DepsHead = l;
-        if (next != 0) Links[next].PrevDep = l;
+        if (prev != 0)
+        {
+            Links[prev].NextDep = l;
+        }
+        else
+        {
+            Nodes[sub].DepsHead = l;
+        }
+
+        if (next != 0)
+        {
+            Links[next].PrevDep = l;
+        }
+
         Nodes[sub].DepsTail = l;
 
         int tail = Nodes[dep].SubsTail;
         link.PrevSub = tail;
         link.NextSub = 0;
-        if (tail != 0) Links[tail].NextSub = l; else Nodes[dep].SubsHead = l;
+        if (tail != 0)
+        {
+            Links[tail].NextSub = l;
+        }
+        else
+        {
+            Nodes[dep].SubsHead = l;
+        }
+
         Nodes[dep].SubsTail = l;
     }
 
@@ -1138,7 +1385,11 @@ internal sealed class Graph
         }
         else
         {
-            if (_linkCount == Links.Length) Array.Resize(ref Links, _linkCount + _linkCount / 2);
+            if (_linkCount == Links.Length)
+            {
+                Array.Resize(ref Links, _linkCount + _linkCount / 2);
+            }
+
             l = _linkCount++;
         }
         LiveLinks++;
@@ -1158,8 +1409,24 @@ internal sealed class Graph
     {
         ref var link = ref Links[l];
         int dep = link.Dep;
-        if (link.PrevSub != 0) Links[link.PrevSub].NextSub = link.NextSub; else Nodes[dep].SubsHead = link.NextSub;
-        if (link.NextSub != 0) Links[link.NextSub].PrevSub = link.PrevSub; else Nodes[dep].SubsTail = link.PrevSub;
+        if (link.PrevSub != 0)
+        {
+            Links[link.PrevSub].NextSub = link.NextSub;
+        }
+        else
+        {
+            Nodes[dep].SubsHead = link.NextSub;
+        }
+
+        if (link.NextSub != 0)
+        {
+            Links[link.NextSub].PrevSub = link.PrevSub;
+        }
+        else
+        {
+            Nodes[dep].SubsTail = link.PrevSub;
+        }
+
         if (Nodes[dep].SubsHead == 0 && Nodes[dep].Kind == NodeKind.Source)
         {
             (Nodes[dep].Target as IKeyedSource)?.Release(Nodes[dep].Slot);
@@ -1172,9 +1439,24 @@ internal sealed class Graph
     {
         ref var link = ref Links[l];
         int sub = link.Sub;
-        if (link.PrevDep != 0) Links[link.PrevDep].NextDep = link.NextDep; else Nodes[sub].DepsHead = link.NextDep;
-        if (link.NextDep != 0) Links[link.NextDep].PrevDep = link.PrevDep;
-        if (Nodes[sub].DepsTail == l) Nodes[sub].DepsTail = link.PrevDep;
+        if (link.PrevDep != 0)
+        {
+            Links[link.PrevDep].NextDep = link.NextDep;
+        }
+        else
+        {
+            Nodes[sub].DepsHead = link.NextDep;
+        }
+
+        if (link.NextDep != 0)
+        {
+            Links[link.NextDep].PrevDep = link.PrevDep;
+        }
+
+        if (Nodes[sub].DepsTail == l)
+        {
+            Nodes[sub].DepsTail = link.PrevDep;
+        }
     }
 
     /// <summary>Drop the dependencies a run did not read again (everything after the cursor).</summary>
@@ -1182,8 +1464,20 @@ internal sealed class Graph
     {
         int tail = Nodes[c].DepsTail;
         int l = tail != 0 ? Links[tail].NextDep : Nodes[c].DepsHead;
-        if (l == 0) return;
-        if (tail != 0) Links[tail].NextDep = 0; else Nodes[c].DepsHead = 0;
+        if (l == 0)
+        {
+            return;
+        }
+
+        if (tail != 0)
+        {
+            Links[tail].NextDep = 0;
+        }
+        else
+        {
+            Nodes[c].DepsHead = 0;
+        }
+
         while (l != 0)
         {
             int next = Links[l].NextDep;
@@ -1198,32 +1492,56 @@ internal sealed class Graph
     internal void MarkSubscribers(int dep, State state)
     {
         for (int l = Nodes[dep].SubsHead; l != 0; l = Links[l].NextSub)
+        {
             Stale(Links[l].Sub, state);
+        }
     }
 
     void Stale(int c, State s)
     {
         ref var n = ref Nodes[c];
-        if (n.State >= s) return;
-        if (n.State == State.Clean && n.Kind == NodeKind.Effect) Enqueue(c, n.Gen);
+        if (n.State >= s)
+        {
+            return;
+        }
+
+        if (n.State == State.Clean && n.Kind == NodeKind.Effect)
+        {
+            Enqueue(c, n.Gen);
+        }
+
         n.State = s;
-        if (n.Kind == NodeKind.Memo) MarkSubscribers(c, State.Check);
+        if (n.Kind == NodeKind.Memo)
+        {
+            MarkSubscribers(c, State.Check);
+        }
     }
 
     void Enqueue(int id, int gen)
     {
-        if (_queueCount == _queue.Length) Array.Resize(ref _queue, _queueCount * 2);
+        if (_queueCount == _queue.Length)
+        {
+            Array.Resize(ref _queue, _queueCount * 2);
+        }
+
         _queue[_queueCount++] = (id, gen);
     }
 
     internal void FlushIfIdle()
     {
-        if (BatchDepth == 0 && !_flushing) Flush();
+        if (BatchDepth == 0 && !_flushing)
+        {
+            Flush();
+        }
     }
 
     internal void Flush()
     {
-        if (_flushing) return;
+        if (_flushing)
+        {
+            return;
+        }
+
         _flushing = true;
         try
         {
@@ -1232,7 +1550,10 @@ internal sealed class Graph
                 (_queue, _running) = (_running, _queue);
                 int count = _queueCount;
                 _queueCount = 0;
-                for (int i = 0; i < count; i++) RunTop(_running[i].Id, _running[i].Gen);
+                for (int i = 0; i < count; i++)
+                {
+                    RunTop(_running[i].Id, _running[i].Gen);
+                }
             }
         }
         finally { _flushing = false; }
@@ -1241,21 +1562,32 @@ internal sealed class Graph
     /// <summary>Update stale owners top-down so a parent that will dispose this effect runs first.</summary>
     void RunTop(int id, int gen)
     {
-        if (!IsLive(id, gen) || Nodes[id].State == State.Clean) return;
+        if (!IsLive(id, gen) || Nodes[id].State == State.Clean)
+        {
+            return;
+        }
+
         int baseCount = _ancestorCount;
         for (int n = id; n != 0; n = Nodes[n].Parent)
         {
             var k = Nodes[n].Kind;
             if ((k == NodeKind.Effect || k == NodeKind.Memo) && Nodes[n].State != State.Clean)
             {
-                if (_ancestorCount == _ancestors.Length) Array.Resize(ref _ancestors, _ancestorCount * 2);
+                if (_ancestorCount == _ancestors.Length)
+                {
+                    Array.Resize(ref _ancestors, _ancestorCount * 2);
+                }
+
                 _ancestors[_ancestorCount++] = (n, Nodes[n].Gen);
             }
         }
         for (int i = _ancestorCount - 1; i >= baseCount; i--)
         {
             var (c, g) = _ancestors[i];
-            if (IsLive(c, g)) UpdateIfNecessary(c);
+            if (IsLive(c, g))
+            {
+                UpdateIfNecessary(c);
+            }
         }
         _ancestorCount = baseCount;
     }
@@ -1267,19 +1599,36 @@ internal sealed class Graph
             for (int l = Nodes[c].DepsHead; l != 0; l = Links[l].NextDep)
             {
                 int d = Links[l].Dep;
-                if (Nodes[d].Kind != NodeKind.Memo) continue;
+                if (Nodes[d].Kind != NodeKind.Memo)
+                {
+                    continue;
+                }
+
                 UpdateIfNecessary(d);
-                if (Nodes[c].State == State.Dirty) break;
+                if (Nodes[c].State == State.Dirty)
+                {
+                    break;
+                }
             }
         }
-        if (Nodes[c].State == State.Dirty) Update(c);
-        else Nodes[c].State = State.Clean;
+        if (Nodes[c].State == State.Dirty)
+        {
+            Update(c);
+        }
+        else
+        {
+            Nodes[c].State = State.Clean;
+        }
     }
 
     void Update(int c)
     {
         int gen = Nodes[c].Gen;
-        if (Records) NotesNow.Ran(c, gen);
+        if (Records)
+        {
+            NotesNow.Ran(c, gen);
+        }
+
         CleanupOwned(c);
         int pl = Listener, po = CurrentOwner;
         Listener = c;
@@ -1297,29 +1646,47 @@ internal sealed class Graph
             {
                 // Keep every dependency (old and new) so a later change can retry the computation.
                 int t = Nodes[c].DepsTail != 0 ? Nodes[c].DepsTail : Nodes[c].DepsHead;
-                while (t != 0 && Links[t].NextDep != 0) t = Links[t].NextDep;
+                while (t != 0 && Links[t].NextDep != 0)
+                {
+                    t = Links[t].NextDep;
+                }
+
                 Nodes[c].DepsTail = t;
                 Nodes[c].State = State.Clean;
                 // An effect under an error boundary hands it the error; a memo's error goes to whoever read it.
-                if (Nodes[c].Kind == NodeKind.Effect && RouteError(c, error)) return;
+                if (Nodes[c].Kind == NodeKind.Effect && RouteError(c, error))
+                {
+                    return;
+                }
             }
             throw;
         }
         Listener = pl;
         CurrentOwner = po;
-        if (!IsLive(c, gen)) return;   // disposed itself while running
+        if (!IsLive(c, gen))
+        {
+            return;   // disposed itself while running
+        }
+
         EndTracking(c);
         Nodes[c].State = State.Clean;
         if (changed)
+        {
             for (int l = Nodes[c].SubsHead; l != 0; l = Links[l].NextSub)
+            {
                 Nodes[Links[l].Sub].State = State.Dirty;
+            }
+        }
     }
 
     // ------------------------------------------------------------------------------ disposal
 
     internal void Dispose(int id, int gen)
     {
-        if (IsLive(id, gen)) DisposeNode(id, detach: true);
+        if (IsLive(id, gen))
+        {
+            DisposeNode(id, detach: true);
+        }
     }
 
     /// <summary>Dispose everything an owner owns (newest first), then run its cleanups (newest first).</summary>
@@ -1337,18 +1704,29 @@ internal sealed class Graph
                 ref var cn = ref Nodes[child];
                 int next = cn.NextSibling;
                 cn.Parent = 0; cn.PrevSibling = 0; cn.NextSibling = 0;
-                if (_disposeCount == _dispose.Length) Array.Resize(ref _dispose, _disposeCount * 2);
+                if (_disposeCount == _dispose.Length)
+                {
+                    Array.Resize(ref _dispose, _disposeCount * 2);
+                }
+
                 _dispose[_disposeCount++] = (child, cn.Gen);
                 child = next;
             }
             for (int i = baseCount; i < _disposeCount; i++)
             {
                 var (id, gen) = _dispose[i];
-                if (IsLive(id, gen)) DisposeNode(id, detach: false);
+                if (IsLive(id, gen))
+                {
+                    DisposeNode(id, detach: false);
+                }
             }
             _disposeCount = baseCount;
         }
-        if ((Nodes[o].Side & SideTables.Cleanups) == 0) return;
+        if ((Nodes[o].Side & SideTables.Cleanups) == 0)
+        {
+            return;
+        }
+
         Nodes[o].Side &= ~SideTables.Cleanups;
         _cleanupHeads.Remove(o, out int c);
         while (c != 0)
@@ -1361,15 +1739,26 @@ internal sealed class Graph
             _cleanupNext[c] = _freeCleanup;
             _freeCleanup = c;
             LiveCleanups--;
-            if (state is null) ((Action)fn)();
-            else ((Action<object>)fn)(state);
+            if (state is null)
+            {
+                ((Action)fn)();
+            }
+            else
+            {
+                ((Action<object>)fn)(state);
+            }
+
             c = next;
         }
     }
 
     void DisposeNode(int id, bool detach)
     {
-        if (Nodes[id].Kind == NodeKind.Free) return;
+        if (Nodes[id].Kind == NodeKind.Free)
+        {
+            return;
+        }
+
         CleanupOwned(id);
 
         // As a subscriber: leave every source it read.
@@ -1392,9 +1781,19 @@ internal sealed class Graph
         if (detach)
         {
             ref var n = ref Nodes[id];
-            if (n.PrevSibling != 0) Nodes[n.PrevSibling].NextSibling = n.NextSibling;
-            else if (n.Parent != 0) Nodes[n.Parent].FirstChild = n.NextSibling;
-            if (n.NextSibling != 0) Nodes[n.NextSibling].PrevSibling = n.PrevSibling;
+            if (n.PrevSibling != 0)
+            {
+                Nodes[n.PrevSibling].NextSibling = n.NextSibling;
+            }
+            else if (n.Parent != 0)
+            {
+                Nodes[n.Parent].FirstChild = n.NextSibling;
+            }
+
+            if (n.NextSibling != 0)
+            {
+                Nodes[n.NextSibling].PrevSibling = n.PrevSibling;
+            }
         }
         Nodes[id].Ops?.Release(this, id);
         FreeNode(id);

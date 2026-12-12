@@ -32,8 +32,16 @@ internal sealed class Animator
 
     public void Start(IAnimation a)
     {
-        if (a.Slot >= 0) return;
-        if (_count == _active.Length) Array.Resize(ref _active, _count * 2);
+        if (a.Slot >= 0)
+        {
+            return;
+        }
+
+        if (_count == _active.Length)
+        {
+            Array.Resize(ref _active, _count * 2);
+        }
+
         a.Slot = _count;
         _active[_count++] = a;
     }
@@ -41,7 +49,11 @@ internal sealed class Animator
     public void Stop(IAnimation a)
     {
         int i = a.Slot;
-        if (i < 0) return;
+        if (i < 0)
+        {
+            return;
+        }
+
         var last = _active[--_count]!;
         _active[i] = last;
         last.Slot = i;
@@ -52,16 +64,27 @@ internal sealed class Animator
     /// <summary>Advance every running animation to <paramref name="now"/>, once per time: windows drawing in the same pass share a tick.</summary>
     public void Tick(long now)
     {
-        if (_count == 0 || now == _lastTick) return;
+        if (_count == 0 || now == _lastTick)
+        {
+            return;
+        }
+
         _lastTick = now;
         using (Reactive.BatchScope())
         {
             // Backwards, so one that finishes can be replaced by the last without being skipped.
             for (int i = _count - 1; i >= 0; i--)
             {
-                if (i >= _count) continue;   // a tick stopped others
+                if (i >= _count)
+                {
+                    continue;   // a tick stopped others
+                }
+
                 var a = _active[i]!;
-                if (!a.Tick(now) && a.Slot >= 0) Stop(a);
+                if (!a.Tick(now) && a.Slot >= 0)
+                {
+                    Stop(a);
+                }
             }
         }
     }
@@ -109,7 +132,11 @@ public sealed class Animated<T> : IAnimation where T : struct
 
     public Animated(T initial)
     {
-        if (!Vec.Supports) throw new NotSupportedException($"Animated<{typeof(T).Name}>: only float, double, Point, Size, Bounds and Rgba values animate.");
+        if (!Vec.Supports)
+        {
+            throw new NotSupportedException($"Animated<{typeof(T)}>: only float, double, Point, Size, Bounds and Rgba values animate.");
+        }
+
         _value = new Signal<T>(initial);
         _current = _to = Vec.To(initial);
     }
@@ -140,7 +167,11 @@ public sealed class Animated<T> : IAnimation where T : struct
     {
         var to = Vec.To(target);
         if (duration <= TimeSpan.Zero) { Set(target); return; }
-        if (to == _to && _mode == Mode.Curve) return;   // already going there
+        if (to == _to && _mode == Mode.Curve)
+        {
+            return;   // already going there
+        }
+
         _from = _current;
         _to = to;
         _velocity = default;
@@ -157,7 +188,11 @@ public sealed class Animated<T> : IAnimation where T : struct
     {
         _to = Vec.To(target);
         _spring = spring ?? SpringOptions.Default;
-        if (_mode != Mode.Spring) _last = _dispatcher.Now;
+        if (_mode != Mode.Spring)
+        {
+            _last = _dispatcher.Now;
+        }
+
         _mode = Mode.Spring;
         if (_current == _to && _velocity == Vector4.Zero) { Stop(); return; }
         Animator.Current.Start(this);
@@ -203,8 +238,16 @@ public sealed class Animated<T> : IAnimation where T : struct
             _current = done ? _to : x;
             _velocity = done ? default : v;
         }
-        else return false;
-        if (done) _mode = Mode.Still;
+        else
+        {
+            return false;
+        }
+
+        if (done)
+        {
+            _mode = Mode.Still;
+        }
+
         _value.Set(Vec.From(_current));
         return !done;
     }
@@ -224,8 +267,16 @@ public sealed class Animated<T> : IAnimation where T : struct
 
         public static Vector4 To(T value)
         {
-            if (typeof(T) == typeof(float)) return new Vector4(Unsafe.As<T, float>(ref value), 0, 0, 0);
-            if (typeof(T) == typeof(double)) return new Vector4((float)Unsafe.As<T, double>(ref value), 0, 0, 0);
+            if (typeof(T) == typeof(float))
+            {
+                return new Vector4(Unsafe.As<T, float>(ref value), 0, 0, 0);
+            }
+
+            if (typeof(T) == typeof(double))
+            {
+                return new Vector4((float)Unsafe.As<T, double>(ref value), 0, 0, 0);
+            }
+
             if (typeof(T) == typeof(Point)) { var p = Unsafe.As<T, Point>(ref value); return new Vector4(p.X, p.Y, 0, 0); }
             if (typeof(T) == typeof(Size)) { var z = Unsafe.As<T, Size>(ref value); return new Vector4(z.Width, z.Height, 0, 0); }
             if (typeof(T) == typeof(Bounds)) { var b = Unsafe.As<T, Bounds>(ref value); return new Vector4(b.X, b.Y, b.Width, b.Height); }
@@ -275,11 +326,22 @@ public sealed class FrameCallback : IAnimation, IDisposable
 
     bool IAnimation.Tick(long now)
     {
-        if (_disposed) return false;
+        if (_disposed)
+        {
+            return false;
+        }
+
         var elapsed = TimeSpan.FromSeconds((now - _last) / (double)Stopwatch.Frequency);
         _last = now;
-        if (_owner.Id == 0) _callback(elapsed);
-        else Graph.Current.RunAs(_owner, _callback, elapsed);
+        if (_owner.Id == 0)
+        {
+            _callback(elapsed);
+        }
+        else
+        {
+            Graph.Current.RunAs(_owner, _callback, elapsed);
+        }
+
         return !_disposed;
     }
 
@@ -292,7 +354,11 @@ public sealed class FrameCallback : IAnimation, IDisposable
     /// <summary>Call it again from the next frame; the time it is given counts from now.</summary>
     public void Resume()
     {
-        if (_disposed || _slot >= 0) return;
+        if (_disposed || _slot >= 0)
+        {
+            return;
+        }
+
         _last = Dispatcher.Current.Now;
         Animator.Current.Start(this);
     }
@@ -351,8 +417,16 @@ public sealed class Resource<T>
         get
         {
             var state = _state.Value;
-            if (state == ResourceState.Errored) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(_error.Peek()!);
-            if (state == ResourceState.Pending) HoldUp();
+            if (state == ResourceState.Errored)
+            {
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(_error.Peek()!);
+            }
+
+            if (state == ResourceState.Pending)
+            {
+                HoldUp();
+            }
+
             return _value.Value;
         }
     }
@@ -360,9 +434,17 @@ public sealed class Resource<T>
     /// <summary>Hold up the loading boundary nearest the code reading the value, once, until the first load is over.</summary>
     void HoldUp()
     {
-        if (Graph.Current.FindContext(ContextFrame.SuspenseKey) is not SuspenseSegment boundary) return;
+        if (Graph.Current.FindContext(ContextFrame.SuspenseKey) is not SuspenseSegment boundary)
+        {
+            return;
+        }
+
         var holding = _holding ??= new List<SuspenseSegment>(1);
-        if (holding.Contains(boundary)) return;
+        if (holding.Contains(boundary))
+        {
+            return;
+        }
+
         holding.Add(boundary);
         boundary.Wait();
     }
@@ -370,8 +452,16 @@ public sealed class Resource<T>
     /// <summary>The first load is over (landed, failed, cancelled or dropped): let the boundaries it held up go.</summary>
     void LetGo()
     {
-        if (_holding is not { Count: > 0 } holding) return;
-        for (int i = 0; i < holding.Count; i++) holding[i].Done();
+        if (_holding is not { Count: > 0 } holding)
+        {
+            return;
+        }
+
+        for (int i = 0; i < holding.Count; i++)
+        {
+            holding[i].Done();
+        }
+
         holding.Clear();
     }
 
@@ -405,7 +495,11 @@ public sealed class Resource<T>
 
     internal void Load(Func<CancellationToken, Task<T>>? load)
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         _load = load;
         int version = ++_version;
         _cancel?.Cancel();
@@ -435,7 +529,11 @@ public sealed class Resource<T>
 
     void Land(int version, Task<T> task)
     {
-        if (_disposed || version != _version) return;   // overtaken by a newer load
+        if (_disposed || version != _version)
+        {
+            return;   // overtaken by a newer load
+        }
+
         using (Reactive.BatchScope())
         {
             if (task.IsCompletedSuccessfully)
@@ -443,7 +541,10 @@ public sealed class Resource<T>
                 _value.Set(task.Result);
                 _state.Set(ResourceState.Ready);
             }
-            else if (task.IsCanceled) _state.Set(_value.Peek() is null ? ResourceState.Unresolved : ResourceState.Ready);
+            else if (task.IsCanceled)
+            {
+                _state.Set(_value.Peek() is null ? ResourceState.Unresolved : ResourceState.Ready);
+            }
             else
             {
                 _error.Set(task.Exception!.InnerExceptions.Count == 1 ? task.Exception.InnerException : task.Exception);
@@ -481,7 +582,11 @@ public static partial class UI
     {
         var owner = Graph.Current.CurrentOwnerHandle;
         var dispatcher = Dispatcher.Current;
-        if (owner.Id == 0) return repeat ? dispatcher.Every(time, action) : dispatcher.After(time, action);
+        if (owner.Id == 0)
+        {
+            return repeat ? dispatcher.Every(time, action) : dispatcher.After(time, action);
+        }
+
         var timer = new OwnedTimer(owner, action);
         timer.Handle = repeat ? dispatcher.Every(time, timer.Run) : dispatcher.After(time, timer.Run);
         Reactive.OnCleanup(timer, static t => ((OwnedTimer)t).Handle.Cancel());
@@ -496,7 +601,11 @@ public static partial class UI
     public static Ticker Ticker(Action tick)
     {
         var ticker = new Ticker(Graph.Current.CurrentOwnerHandle, tick);
-        if (ticker.Owner.Id != 0) Reactive.OnCleanup(ticker, static t => ((Ticker)t).Dispose());
+        if (ticker.Owner.Id != 0)
+        {
+            Reactive.OnCleanup(ticker, static t => ((Ticker)t).Dispose());
+        }
+
         return ticker;
     }
 
@@ -548,7 +657,10 @@ public static partial class UI
 
     static void Stopped<T>(Animated<T> a) where T : struct
     {
-        if (Graph.Current.CurrentOwner != 0) Reactive.OnCleanup(a, static s => ((Animated<T>)s).Stop());
+        if (Graph.Current.CurrentOwner != 0)
+        {
+            Reactive.OnCleanup(a, static s => ((Animated<T>)s).Stop());
+        }
     }
 
     /// <summary>
@@ -573,7 +685,11 @@ public static partial class UI
     public static FrameCallback EveryFrame(Action<TimeSpan> callback)
     {
         var f = new FrameCallback(callback);
-        if (Graph.Current.CurrentOwner != 0) Reactive.OnCleanup(f, static s => ((FrameCallback)s).Dispose());
+        if (Graph.Current.CurrentOwner != 0)
+        {
+            Reactive.OnCleanup(f, static s => ((FrameCallback)s).Dispose());
+        }
+
         return f;
     }
 
@@ -590,7 +706,11 @@ public static partial class UI
             var s = source();
             Reactive.Untrack(() => r.Load(s is null ? null : ct => fetch(s, ct)));
         });
-        if (Graph.Current.CurrentOwner != 0) Reactive.OnCleanup(r, static s => ((Resource<T>)s).Dispose());
+        if (Graph.Current.CurrentOwner != 0)
+        {
+            Reactive.OnCleanup(r, static s => ((Resource<T>)s).Dispose());
+        }
+
         return r;
     }
 
@@ -599,7 +719,11 @@ public static partial class UI
     {
         var r = new Resource<T>(initial);
         r.Load(fetch);
-        if (Graph.Current.CurrentOwner != 0) Reactive.OnCleanup(r, static s => ((Resource<T>)s).Dispose());
+        if (Graph.Current.CurrentOwner != 0)
+        {
+            Reactive.OnCleanup(r, static s => ((Resource<T>)s).Dispose());
+        }
+
         return r;
     }
 }
@@ -633,7 +757,11 @@ public sealed class Ticker
     public void Start(TimeSpan delay, TimeSpan period = default)
     {
         _handle.Cancel();
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         long ticks = period > TimeSpan.Zero ? Math.Max(1, Dispatcher.Ticks(period)) : 0;
         _handle = _dispatcher.Schedule(_dispatcher.Now + Math.Max(0, Dispatcher.Ticks(delay)), ticks, _run);
     }
@@ -649,7 +777,13 @@ public sealed class Ticker
 
     void Run()
     {
-        if (Owner.Id == 0) _tick();
-        else Graph.Current.RunAs(Owner, static a => a(), _tick);
+        if (Owner.Id == 0)
+        {
+            _tick();
+        }
+        else
+        {
+            Graph.Current.RunAs(Owner, static a => a(), _tick);
+        }
     }
 }

@@ -4,9 +4,13 @@ using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Text;
+
 using Iodine.CSUI.Rendering;
+
 using SDL;
+
 using Silk.NET.WebGPU;
+
 using static SDL.SDL3;
 
 namespace Iodine.CSUI;
@@ -63,20 +67,29 @@ public static unsafe class Platform
         if (s_started)
         {
             if (Environment.CurrentManagedThreadId != s_thread)
+            {
                 throw new InvalidOperationException("The platform runs on one thread: the one that opened the first window. "
                     + "Do work on other threads and send its results to the UI with Platform.Post.");
+            }
+
             return;
         }
         // AppKit makes windows, menus and events on the main thread only; elsewhere it fails deep inside the OS, if
         // it fails at all. Windows and Linux take the first thread to open a window as the UI thread.
         if (OperatingSystem.IsMacOS() && !SDL_IsMainThread())
+        {
             throw new InvalidOperationException("On macOS, windows open on the main thread only: the thread that runs Main. "
                 + "Open them there, do other work on other threads, and send its results to the UI with Platform.Post.");
+        }
         // Trackpad flicks keep scrolling after the fingers lift, as in every other macOS app.
         SetHint(SDL_HINT_MAC_SCROLL_MOMENTUM, "1"u8);
         // A click that activates a window also counts as a click in it.
         SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1"u8);
-        if (!SDL_Init(SDL_InitFlags.SDL_INIT_VIDEO)) throw new InvalidOperationException("SDL_Init failed: " + SDL_GetError());
+        if (!SDL_Init(SDL_InitFlags.SDL_INIT_VIDEO))
+        {
+            throw new InvalidOperationException("SDL_Init failed: " + SDL_GetError());
+        }
+
         s_wakeEvent = SDL_RegisterEvents(1);
         SDL_AddEventWatch(&Watch, IntPtr.Zero);
         s_thread = Environment.CurrentManagedThreadId;
@@ -89,7 +102,10 @@ public static unsafe class Platform
 
     static void SetHint(ReadOnlySpan<byte> name, ReadOnlySpan<byte> value)
     {
-        fixed (byte* n = name) fixed (byte* v = value) SDL_SetHint(n, v);
+        fixed (byte* n = name) fixed (byte* v = value)
+        {
+            SDL_SetHint(n, v);
+        }
     }
 
     internal static void Add(PlatformWindow w) => s_windows.Add(w);
@@ -100,7 +116,10 @@ public static unsafe class Platform
     {
         Start();
         s_quit = false;
-        while (!s_quit && s_windows.Count > 0) RunOnce();
+        while (!s_quit && s_windows.Count > 0)
+        {
+            RunOnce();
+        }
     }
 
     /// <summary>Whether the loop was asked to end (by <see cref="Quit"/> or the OS), for checks that pump it themselves.</summary>
@@ -120,8 +139,15 @@ public static unsafe class Platform
     public static void Post(Action action)
     {
         var dispatcher = s_dispatcher;
-        if (dispatcher != null) dispatcher.Post(action);
-        else s_posted.Enqueue(action);
+        if (dispatcher != null)
+        {
+            dispatcher.Post(action);
+        }
+        else
+        {
+            s_posted.Enqueue(action);
+        }
+
         Wake();
     }
 
@@ -131,7 +157,11 @@ public static unsafe class Platform
     /// <summary>Wake the loop if it is asleep. Safe to call from any thread.</summary>
     public static void Wake()
     {
-        if (!s_started || Interlocked.Exchange(ref s_wakeQueued, 1) == 1) return;
+        if (!s_started || Interlocked.Exchange(ref s_wakeQueued, 1) == 1)
+        {
+            return;
+        }
+
         SDL_Event e = default;
         e.type = s_wakeEvent;
         SDL_PushEvent(&e);
@@ -153,23 +183,41 @@ public static unsafe class Platform
         if (SDL_WaitEventTimeout(&e, timeout))
         {
             Handle(&e);
-            while (SDL_PollEvent(&e)) Handle(&e);
+            while (SDL_PollEvent(&e))
+            {
+                Handle(&e);
+            }
         }
         Rethrow();
         Interlocked.Exchange(ref s_wakeQueued, 0);
-        while (s_posted.TryDequeue(out var action)) action();
+        while (s_posted.TryDequeue(out var action))
+        {
+            action();
+        }
+
         dispatcher.RunDue();
         long now = Clock.Now;
-        while (s_wakes.TryPeek(out _, out long at) && at <= now) s_wakes.Dequeue();
+        while (s_wakes.TryPeek(out _, out long at) && at <= now)
+        {
+            s_wakes.Dequeue();
+        }
 
         s_inFrame = true;
         try
         {
-            for (int i = 0; i < s_windows.Count; i++) s_windows[i].RunFrame();
+            for (int i = 0; i < s_windows.Count; i++)
+            {
+                s_windows[i].RunFrame();
+            }
         }
         finally { s_inFrame = false; }
         for (int i = s_windows.Count - 1; i >= 0; i--)
-            if (s_windows[i].IsClosing) s_windows[i].Destroy();
+        {
+            if (s_windows[i].IsClosing)
+            {
+                s_windows[i].Destroy();
+            }
+        }
     }
 
     /// <summary>How long the loop may sleep: until the next requested frame or wake, or for good (-1).</summary>
@@ -177,18 +225,40 @@ public static unsafe class Platform
     {
         long until = long.MaxValue;
         foreach (var w in s_windows)
-            if (w.WantsFrame) until = Math.Min(until, w.NextFrameAt);
-        if (s_wakes.TryPeek(out _, out long at)) until = Math.Min(until, at);
+        {
+            if (w.WantsFrame)
+            {
+                until = Math.Min(until, w.NextFrameAt);
+            }
+        }
+
+        if (s_wakes.TryPeek(out _, out long at))
+        {
+            until = Math.Min(until, at);
+        }
+
         until = Math.Min(until, s_dispatcher!.NextDue);
-        if (until == long.MaxValue) return -1;
+        if (until == long.MaxValue)
+        {
+            return -1;
+        }
+
         double ms = Clock.Between(now, until);
         return ms <= 0 ? 0 : (int)Math.Min(ms, int.MaxValue);
     }
 
     static void Handle(SDL_Event* e)
     {
-        if (e->type == s_wakeEvent) return;
-        if (Notifications.Handle(e)) return;
+        if (e->type == s_wakeEvent)
+        {
+            return;
+        }
+
+        if (Notifications.Handle(e))
+        {
+            return;
+        }
+
         switch ((SDL_EventType)e->type)
         {
             case SDL_EventType.SDL_EVENT_QUIT:
@@ -205,7 +275,13 @@ public static unsafe class Platform
     static PlatformWindow? Find(SDL_WindowID id)
     {
         foreach (var w in s_windows)
-            if (w.Id == id) return w;
+        {
+            if (w.Id == id)
+            {
+                return w;
+            }
+        }
+
         return null;
     }
 
@@ -244,7 +320,13 @@ public static unsafe class Platform
         SDL_Event* events = stackalloc SDL_Event[Max];
         int n = SDL_PeepEvents(events, Max, SDL_EventAction.SDL_PEEKEVENT, (uint)SDL_EventType.SDL_EVENT_KEY_DOWN, (uint)SDL_EventType.SDL_EVENT_KEY_DOWN);
         for (int i = 0; i < n; i++)
-            if (SdlInput.MapScancode(events[i].key.scancode) == key) return true;
+        {
+            if (SdlInput.MapScancode(events[i].key.scancode) == key)
+            {
+                return true;
+            }
+        }
+
         return false;
     }
 
@@ -306,7 +388,7 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
     internal WindowAccessibility? Accessibility { get; private set; }
     /// <summary>Whether a screen reader or other assistive technology is reading the window.</summary>
     public bool AccessibilityActive => Accessibility?.Active ?? false;
-    IntPtr _nsWindow, _hwnd;
+    readonly IntPtr _nsWindow, _hwnd;
 
     /// <summary>The SDL window, or null once destroyed.</summary>
     internal SDL_Window* SdlWindow => _window;
@@ -323,26 +405,52 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
     /// </summary>
     public bool StartSystemDrag(DragData data)
     {
-        if (OperatingSystem.IsMacOS() && _nsWindow != 0) return MacDrag.Begin(_nsWindow, data);
-        if (OperatingSystem.IsWindows() && _hwnd != 0) return WinDrag.Run(data, out _);
+        if (OperatingSystem.IsMacOS() && _nsWindow != 0)
+        {
+            return MacDrag.Begin(_nsWindow, data);
+        }
+
+        if (OperatingSystem.IsWindows() && _hwnd != 0)
+        {
+            return WinDrag.Run(data, out _);
+        }
+
         return false;
     }
 
     /// <summary>Minimize the window to the dock or taskbar.</summary>
-    public void Minimize() { if (_window != null) SDL_MinimizeWindow(_window); }
+    public void Minimize() { if (_window != null)
+        {
+            SDL_MinimizeWindow(_window);
+        }
+    }
 
     /// <summary>Maximize the window, or restore it if it is maximized.</summary>
     public void ToggleMaximized()
     {
-        if (_window == null) return;
-        if ((SDL_GetWindowFlags(_window) & SDL_WindowFlags.SDL_WINDOW_MAXIMIZED) != 0) SDL_RestoreWindow(_window);
-        else SDL_MaximizeWindow(_window);
+        if (_window == null)
+        {
+            return;
+        }
+
+        if ((SDL_GetWindowFlags(_window) & SDL_WindowFlags.SDL_WINDOW_MAXIMIZED) != 0)
+        {
+            SDL_RestoreWindow(_window);
+        }
+        else
+        {
+            SDL_MaximizeWindow(_window);
+        }
     }
 
     /// <summary>Enter full screen, or leave it.</summary>
     public void ToggleFullScreen()
     {
-        if (_window == null) return;
+        if (_window == null)
+        {
+            return;
+        }
+
         SDL_SetWindowFullscreen(_window, (SDL_GetWindowFlags(_window) & SDL_WindowFlags.SDL_WINDOW_FULLSCREEN) == 0);
     }
 
@@ -391,17 +499,37 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
         Text = text;
         _title = title;
         var flags = SDL_WindowFlags.SDL_WINDOW_RESIZABLE | SDL_WindowFlags.SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WindowFlags.SDL_WINDOW_HIDDEN;
-        if (OperatingSystem.IsMacOS()) flags |= SDL_WindowFlags.SDL_WINDOW_METAL;
+        if (OperatingSystem.IsMacOS())
+        {
+            flags |= SDL_WindowFlags.SDL_WINDOW_METAL;
+        }
+
         var utf8 = Platform.RentUtf8(title);
-        fixed (byte* t = utf8) _window = SDL_CreateWindow(t, width, height, flags);
+        fixed (byte* t = utf8)
+        {
+            _window = SDL_CreateWindow(t, width, height, flags);
+        }
+
         Platform.ReturnUtf8(utf8);
-        if (_window == null) throw new InvalidOperationException("SDL_CreateWindow failed: " + SDL_GetError());
+        if (_window == null)
+        {
+            throw new InvalidOperationException("SDL_CreateWindow failed: " + SDL_GetError());
+        }
+
         Id = SDL_GetWindowID(_window);
 
         Gpu = gpu ?? Platform.SharedGpu ?? new GpuContext();
         _surface = CreateSurface();
-        if (Gpu.Device == null) Gpu.Initialize(_surface);
-        if (gpu == null) Platform.SharedGpu ??= Gpu;
+        if (Gpu.Device == null)
+        {
+            Gpu.Initialize(_surface);
+        }
+
+        if (gpu == null)
+        {
+            Platform.SharedGpu ??= Gpu;
+        }
+
         _renderer = new SceneRenderer(Gpu, _format, Text);
         SyncSize(notify: false);
 
@@ -469,7 +597,11 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
             else
             {
                 long window;
-                fixed (byte* name = SDL_PROP_WINDOW_X11_WINDOW_NUMBER) window = SDL_GetNumberProperty(props, name, 0);
+                fixed (byte* name = SDL_PROP_WINDOW_X11_WINDOW_NUMBER)
+                {
+                    window = SDL_GetNumberProperty(props, name, 0);
+                }
+
                 var x11 = new SurfaceDescriptorFromXlibWindow
                 {
                     Chain = new ChainedStruct { SType = SType.SurfaceDescriptorFromXlibWindow },
@@ -480,13 +612,20 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
                 surface = api.InstanceCreateSurface(Gpu.Instance, &desc);
             }
         }
-        if (surface == null) throw new InvalidOperationException("Could not create a WebGPU surface for the window.");
+        if (surface == null)
+        {
+            throw new InvalidOperationException("Could not create a WebGPU surface for the window.");
+        }
+
         return surface;
     }
 
     static IntPtr Pointer(SDL_PropertiesID props, ReadOnlySpan<byte> name)
     {
-        fixed (byte* n = name) return SDL_GetPointerProperty(props, n, IntPtr.Zero);
+        fixed (byte* n = name)
+        {
+            return SDL_GetPointerProperty(props, n, IntPtr.Zero);
+        }
     }
 
     /// <summary>Read the window's pixel size and scale, and resize the surface to match.</summary>
@@ -495,8 +634,16 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
         int w, h;
         SDL_GetWindowSizeInPixels(_window, &w, &h);
         float density = SDL_GetWindowPixelDensity(_window), scale = SDL_GetWindowDisplayScale(_window);
-        if (density <= 0) density = 1;
-        if (scale <= 0) scale = density;
+        if (density <= 0)
+        {
+            density = 1;
+        }
+
+        if (scale <= 0)
+        {
+            scale = density;
+        }
+
         bool changed = w != _pixelWidth || h != _pixelHeight || scale != _scale;
         _pixelWidth = w;
         _pixelHeight = h;
@@ -506,13 +653,24 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
         var mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(_window));
         float hz = mode != null && mode->refresh_rate > 0 ? mode->refresh_rate : 60;
         _frameInterval = (long)(System.Diagnostics.Stopwatch.Frequency / hz);
-        if (w != _configuredWidth || h != _configuredHeight) Configure();
-        if (changed && notify) Resized?.Invoke();
+        if (w != _configuredWidth || h != _configuredHeight)
+        {
+            Configure();
+        }
+
+        if (changed && notify)
+        {
+            Resized?.Invoke();
+        }
     }
 
     void Configure()
     {
-        if (_surface == null || _pixelWidth <= 0 || _pixelHeight <= 0) return;
+        if (_surface == null || _pixelWidth <= 0 || _pixelHeight <= 0)
+        {
+            return;
+        }
+
         var cfg = new SurfaceConfiguration
         {
             Device = Gpu.Device,
@@ -530,7 +688,11 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
 
     internal void RunFrame()
     {
-        if (_closing || !_visible || _pixelWidth <= 0 || _pixelHeight <= 0) return;
+        if (_closing || !_visible || _pixelWidth <= 0 || _pixelHeight <= 0)
+        {
+            return;
+        }
+
         _frameRequested = false;
         _presented = false;
         _frameStart = Clock.Now;
@@ -539,7 +701,11 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
 
     internal void LiveResize()
     {
-        if (_closing) return;
+        if (_closing)
+        {
+            return;
+        }
+
         SyncSize(notify: true);
         RunFrame();
     }
@@ -549,13 +715,21 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
 
     public GpuFrameStats Present(Scene scene)
     {
-        if (_closing || !_visible || _configuredWidth <= 0) return default;
+        if (_closing || !_visible || _configuredWidth <= 0)
+        {
+            return default;
+        }
+
         var api = Gpu.Api;
         SurfaceTexture st;
         api.SurfaceGetCurrentTexture(_surface, &st);
         if (st.Status != SurfaceGetCurrentTextureStatus.Success)
         {
-            if (st.Texture != null) api.TextureRelease(st.Texture);
+            if (st.Texture != null)
+            {
+                api.TextureRelease(st.Texture);
+            }
+
             Configure();
             return default;
         }
@@ -583,8 +757,12 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
             case SDL_EventType.SDL_EVENT_TEXT_INPUT:
             {
                 var utf8 = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(e->text.text);
-                while (SdlInput.NextRune(ref utf8, out var rune)) Raise(new TextInputEvent(rune));
-                break;
+                while (SdlInput.NextRune(ref utf8, out var rune))
+                    {
+                        Raise(new TextInputEvent(rune));
+                    }
+
+                    break;
             }
             case SDL_EventType.SDL_EVENT_TEXT_EDITING:
                 Raise(Composition(e->edit.text, e->edit.start, e->edit.length));
@@ -658,8 +836,15 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
                 _visible = (SDL_GetWindowFlags(_window) & (SDL_WindowFlags.SDL_WINDOW_MINIMIZED | SDL_WindowFlags.SDL_WINDOW_HIDDEN)) == 0;
                 break;
             case SDL_EventType.SDL_EVENT_WINDOW_CLOSE_REQUESTED:
-                if (CloseRequested != null) CloseRequested();
-                else Close();
+                if (CloseRequested != null)
+                {
+                    CloseRequested();
+                }
+                else
+                {
+                    Close();
+                }
+
                 break;
         }
     }
@@ -669,11 +854,19 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
     /// <summary>AT-SPI can't ask where the window is, so it is told (X11; the other platforms ask the window).</summary>
     void UpdateAccessBounds()
     {
-        if (Accessibility == null || OperatingSystem.IsMacOS() || OperatingSystem.IsWindows()) return;
+        if (Accessibility == null || OperatingSystem.IsMacOS() || OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
         int x, y, w, h, top, left, bottom, right;
         SDL_GetWindowPosition(_window, &x, &y);
         SDL_GetWindowSize(_window, &w, &h);
-        if (!SDL_GetWindowBordersSize(_window, &top, &left, &bottom, &right)) top = left = bottom = right = 0;
+        if (!SDL_GetWindowBordersSize(_window, &top, &left, &bottom, &right))
+        {
+            top = left = bottom = right = 0;
+        }
+
         Accessibility.WindowBounds(new Bounds(x - left, y - top, w + left + right, h + top + bottom), new Bounds(x, y, w, h));
     }
 
@@ -702,17 +895,33 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
 
     public void SetCursor(CursorStyle cursor)
     {
-        if (cursor == CursorStyle.Auto) cursor = CursorStyle.Arrow;
-        if (cursor == _cursor) return;
+        if (cursor == CursorStyle.Auto)
+        {
+            cursor = CursorStyle.Arrow;
+        }
+
+        if (cursor == _cursor)
+        {
+            return;
+        }
+
         _cursor = cursor;
         ref var c = ref s_cursors[(int)cursor];
-        if (c == 0) c = (IntPtr)SDL_CreateSystemCursor(SdlInput.SystemCursor(cursor));
+        if (c == 0)
+        {
+            c = (IntPtr)SDL_CreateSystemCursor(SdlInput.SystemCursor(cursor));
+        }
+
         SDL_SetCursor((SDL_Cursor*)c);
     }
 
     public void StartTextInput(Bounds area, float cursor = 0)
     {
-        if (_closing) return;
+        if (_closing)
+        {
+            return;
+        }
+
         float k = 1 / _toLogical;
         var rect = new SDL_Rect
         {
@@ -722,14 +931,22 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
             h = Math.Max(1, (int)MathF.Ceiling(area.Height * k)),
         };
         SDL_SetTextInputArea(_window, &rect, (int)MathF.Round(cursor * k));
-        if (_textInput) return;
+        if (_textInput)
+        {
+            return;
+        }
+
         SDL_StartTextInput(_window);
         _textInput = true;
     }
 
     public void StopTextInput()
     {
-        if (!_textInput || _closing) return;
+        if (!_textInput || _closing)
+        {
+            return;
+        }
+
         SDL_StopTextInput(_window);
         _textInput = false;
     }
@@ -742,7 +959,11 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
     public void SetText(string text)
     {
         var utf8 = Platform.RentUtf8(text);
-        fixed (byte* t = utf8) SDL_SetClipboardText(t);
+        fixed (byte* t = utf8)
+        {
+            SDL_SetClipboardText(t);
+        }
+
         Platform.ReturnUtf8(utf8);
     }
 
@@ -751,10 +972,18 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
         get => _title;
         set
         {
-            if (value == _title || _closing) return;
+            if (value == _title || _closing)
+            {
+                return;
+            }
+
             _title = value;
             var utf8 = Platform.RentUtf8(value);
-            fixed (byte* t = utf8) SDL_SetWindowTitle(_window, t);
+            fixed (byte* t = utf8)
+            {
+                SDL_SetWindowTitle(_window, t);
+            }
+
             Platform.ReturnUtf8(utf8);
         }
     }
@@ -765,7 +994,11 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
     /// <summary>Close the window at the end of the current pass of the loop.</summary>
     public void Close()
     {
-        if (_closing) return;
+        if (_closing)
+        {
+            return;
+        }
+
         _closing = true;
         SDL_HideWindow(_window);
         Platform.Wake();
@@ -802,7 +1035,11 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
 
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
         Destroy();
         _renderer.Dispose();
@@ -815,11 +1052,26 @@ internal static class SdlInput
     /// <summary>The key at a physical position, named by the US layout, as <see cref="Key"/> is.</summary>
     public static Key MapScancode(SDL_Scancode s)
     {
-        if (s is >= SDL_Scancode.SDL_SCANCODE_A and <= SDL_Scancode.SDL_SCANCODE_Z) return (Key)((int)Key.A + (s - SDL_Scancode.SDL_SCANCODE_A));
+        if (s is >= SDL_Scancode.SDL_SCANCODE_A and <= SDL_Scancode.SDL_SCANCODE_Z)
+        {
+            return (Key)((int)Key.A + (s - SDL_Scancode.SDL_SCANCODE_A));
+        }
         // SDL numbers the digit row as the keys sit: 1 to 9, then 0. The keypad is the same.
-        if (s is >= SDL_Scancode.SDL_SCANCODE_1 and <= SDL_Scancode.SDL_SCANCODE_9) return (Key)((int)Key.D1 + (s - SDL_Scancode.SDL_SCANCODE_1));
-        if (s is >= SDL_Scancode.SDL_SCANCODE_F1 and <= SDL_Scancode.SDL_SCANCODE_F12) return (Key)((int)Key.F1 + (s - SDL_Scancode.SDL_SCANCODE_F1));
-        if (s is >= SDL_Scancode.SDL_SCANCODE_KP_1 and <= SDL_Scancode.SDL_SCANCODE_KP_9) return (Key)((int)Key.Numpad1 + (s - SDL_Scancode.SDL_SCANCODE_KP_1));
+        if (s is >= SDL_Scancode.SDL_SCANCODE_1 and <= SDL_Scancode.SDL_SCANCODE_9)
+        {
+            return (Key)((int)Key.D1 + (s - SDL_Scancode.SDL_SCANCODE_1));
+        }
+
+        if (s is >= SDL_Scancode.SDL_SCANCODE_F1 and <= SDL_Scancode.SDL_SCANCODE_F12)
+        {
+            return (Key)((int)Key.F1 + (s - SDL_Scancode.SDL_SCANCODE_F1));
+        }
+
+        if (s is >= SDL_Scancode.SDL_SCANCODE_KP_1 and <= SDL_Scancode.SDL_SCANCODE_KP_9)
+        {
+            return (Key)((int)Key.Numpad1 + (s - SDL_Scancode.SDL_SCANCODE_KP_1));
+        }
+
         return s switch
         {
             SDL_Scancode.SDL_SCANCODE_0 => Key.D0,
@@ -872,10 +1124,26 @@ internal static class SdlInput
     public static Modifiers Mods(SDL_Keymod m)
     {
         var r = Modifiers.None;
-        if ((m & SDL_Keymod.SDL_KMOD_SHIFT) != 0) r |= Modifiers.Shift;
-        if ((m & SDL_Keymod.SDL_KMOD_CTRL) != 0) r |= Modifiers.Control;
-        if ((m & SDL_Keymod.SDL_KMOD_ALT) != 0) r |= Modifiers.Alt;
-        if ((m & SDL_Keymod.SDL_KMOD_GUI) != 0) r |= Modifiers.Super;
+        if ((m & SDL_Keymod.SDL_KMOD_SHIFT) != 0)
+        {
+            r |= Modifiers.Shift;
+        }
+
+        if ((m & SDL_Keymod.SDL_KMOD_CTRL) != 0)
+        {
+            r |= Modifiers.Control;
+        }
+
+        if ((m & SDL_Keymod.SDL_KMOD_ALT) != 0)
+        {
+            r |= Modifiers.Alt;
+        }
+
+        if ((m & SDL_Keymod.SDL_KMOD_GUI) != 0)
+        {
+            r |= Modifiers.Super;
+        }
+
         return r;
     }
 
@@ -901,7 +1169,10 @@ internal static class SdlInput
         {
             var status = Rune.DecodeFromUtf8(utf8, out rune, out int used);
             utf8 = utf8[Math.Max(1, used)..];
-            if (status == OperationStatus.Done && !Rune.IsControl(rune)) return true;
+            if (status == OperationStatus.Done && !Rune.IsControl(rune))
+            {
+                return true;
+            }
         }
         rune = default;
         return false;
@@ -912,7 +1183,10 @@ internal static class SdlInput
     {
         int i = 0;
         for (long n = 0; n < codePoints && i < s.Length; n++)
+        {
             i += char.IsHighSurrogate(s[i]) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1]) ? 2 : 1;
+        }
+
         return i;
     }
 

@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Tests;
@@ -16,36 +17,40 @@ public class NodeStoreTests
         var window = SignalWindow.Mount(Host, () =>
         {
             var root = Div().FlexCol().Gap(3.25f);
-            for (int i = 0; i < cells.Length; i++) root.Child(cells[i] = Div().H(10.5f).Px(4.25f).Bg(Rgba.Black));
+            for (int i = 0; i < cells.Length; i++)
+            {
+                root.Child(cells[i] = Div().H(10.5f).Px(4.25f).Bg(Rgba.Black));
+            }
+
             return root;
         });
         window.Draw();
-        Assert.Equal(101, LiveCounts.Nodes - before.Nodes);
-        Assert.Equal(2, LiveCounts.Styles - before.Styles);   // the root's, and one shared by all 100 cells
+        (LiveCounts.Nodes - before.Nodes).Should().Be(101);
+        (LiveCounts.Styles - before.Styles).Should().Be(2);   // the root's, and one shared by all 100 cells
 
         var original = cells[8].Style.BorderColor;
         cells[7].SetBorderColor(Rgba.White);
-        Assert.Equal(3, LiveCounts.Styles - before.Styles);   // cell 7 now has its own copy
-        Assert.Equal(Rgba.White, cells[7].Style.BorderColor);
-        Assert.Equal(original, cells[8].Style.BorderColor);
+        (LiveCounts.Styles - before.Styles).Should().Be(3);   // cell 7 now has its own copy
+        cells[7].Style.BorderColor.Should().Be(Rgba.White);
+        cells[8].Style.BorderColor.Should().Be(original);
 
         cells[7].SetBorderColor(original);
-        Assert.Equal(2, LiveCounts.Styles - before.Styles);   // identical again: it rejoins the shared one
+        (LiveCounts.Styles - before.Styles).Should().Be(2);   // identical again: it rejoins the shared one
 
         cells[7].StyleRef.BorderColor = Rgba.White;
         cells[7].StyleRef.BorderColor = original;   // a fluent change: copy-on-write, but no automatic rejoin
-        Assert.Equal(3, LiveCounts.Styles - before.Styles);
+        (LiveCounts.Styles - before.Styles).Should().Be(3);
 
         // A bound background or text colour is the node's own and never copies the style.
         cells[9].SetBackground(Rgba.White);
         cells[9].SetTextColor(Rgba.White);
-        Assert.Equal(3, LiveCounts.Styles - before.Styles);
-        Assert.Equal(Rgba.White, cells[9].Background);
-        Assert.Equal(Rgba.Black, cells[10].Background);
-        Assert.Null(cells[9].Style.TextColor);   // the shared style is untouched
+        (LiveCounts.Styles - before.Styles).Should().Be(3);
+        cells[9].Background.Should().Be(Rgba.White);
+        cells[10].Background.Should().Be(Rgba.Black);
+        cells[9].Style.TextColor.Should().BeNull();   // the shared style is untouched
 
         window.Dispose();
-        Assert.Equal(before, LiveCounts);
+        LiveCounts.Should().Be(before);
     }
 
     [Fact]
@@ -59,24 +64,32 @@ public class NodeStoreTests
         int version = window.Scene.Version;
 
         bare.SetTextColor(Rgba.White);   // nothing under it draws with a text colour
-        Assert.False(window.Draw());
-        Assert.Equal(version, window.Scene.Version);
+        window.Draw().Should().BeFalse();
+        window.Scene.Version.Should().Be(version);
 
         var red = Rgba.Hex(0xE5484D);
         labelled.SetTextColor(red);
-        Assert.True(window.Draw());
-        Assert.Equal(version, window.Scene.Version);   // no repaint: the glyphs took the colour where they are
+        window.Draw().Should().BeTrue();
+        window.Scene.Version.Should().Be(version);   // no repaint: the glyphs took the colour where they are
         var colours = new HashSet<Rgba>();
-        for (int i = 0; i < window.Scene.SpriteCount; i++) colours.Add(window.Scene.SortedSprites[i].Color);
-        Assert.Equal([Rgba.Black, red], colours.OrderBy(c => c.R));   // "kept" sets its own colour; "follows" takes the new one
+        for (int i = 0; i < window.Scene.SpriteCount; i++)
+        {
+            colours.Add(window.Scene.SortedSprites[i].Color);
+        }
+
+        colours.OrderBy(c => c.R).Should().Equal([Rgba.Black, red]);   // "kept" sets its own colour; "follows" takes the new one
 
         // A state style takes the set colour as its base, so a hover colour can win over it.
         labelled.Hover(s => s.TextColor(Rgba.White));
         labelled.SetTextColor(Rgba.Black);
         window.Draw();
         colours.Clear();
-        for (int i = 0; i < window.Scene.SpriteCount; i++) colours.Add(window.Scene.SortedSprites[i].Color);
-        Assert.Equal([Rgba.Black], colours);
+        for (int i = 0; i < window.Scene.SpriteCount; i++)
+        {
+            colours.Add(window.Scene.SortedSprites[i].Color);
+        }
+
+        colours.Should().Equal([Rgba.Black]);
         window.Dispose();
     }
 
@@ -88,18 +101,18 @@ public class NodeStoreTests
         var window = SignalWindow.Mount(Host, () => Div().For(items, i => made[i] = Div().Child(Text($"{i}"))));
         window.Draw();
         var two = made[2];
-        Assert.True(two.IsAlive);
+        two.IsAlive.Should().BeTrue();
         int nodes = LiveCounts.Nodes;
 
         items.Value = [1, 3];
-        Assert.False(two.IsAlive);
-        Assert.Equal(nodes - 2, LiveCounts.Nodes);
-        Assert.Throws<ObjectDisposedException>(() => two.SetBackground(Rgba.White));
+        two.IsAlive.Should().BeFalse();
+        LiveCounts.Nodes.Should().Be(nodes - 2);
+        FluentActions.Invoking(() => two.SetBackground(Rgba.White)).Should().ThrowExactly<ObjectDisposedException>();
 
         // The freed slot is reused by the next node; the old handle still sees its own node as gone.
         items.Value = [1, 3, 4];
-        Assert.False(two.IsAlive);
-        Assert.True(made[4].IsAlive);
+        two.IsAlive.Should().BeFalse();
+        made[4].IsAlive.Should().BeTrue();
         window.Dispose();
     }
 
@@ -112,11 +125,11 @@ public class NodeStoreTests
         var window = SignalWindow.Mount(Host, () => Div().For(items, i => i == 2 ? target = Div() : Div()));
         int runs = 0;
         var binding = Reactive.Bind(target, color, (n, c) => { runs++; n.SetBackground(c); });   // owned by no scope
-        Assert.Equal(1, runs);
+        runs.Should().Be(1);
 
         items.Value = [1];          // frees the target
         color.Value = Rgba.White;   // the effect runs but finds its node gone, and must not throw
-        Assert.Equal(1, runs);
+        runs.Should().Be(1);
         binding.Dispose();
         window.Dispose();
     }
@@ -130,11 +143,11 @@ public class NodeStoreTests
         window.Draw();
         int mounted = LiveCounts.Nodes;
         on.Value = false;
-        Assert.Equal(mounted - 1, LiveCounts.Nodes);   // two nodes replaced by one
+        LiveCounts.Nodes.Should().Be(mounted - 1);   // two nodes replaced by one
         on.Value = true;
-        Assert.Equal(mounted, LiveCounts.Nodes);
+        LiveCounts.Nodes.Should().Be(mounted);
         window.Dispose();
-        Assert.Equal(before, LiveCounts);
+        LiveCounts.Should().Be(before);
     }
 
     [Fact]
@@ -142,7 +155,7 @@ public class NodeStoreTests
     {
         var child = Text("x");
         var window = SignalWindow.Mount(Host, () => Div().Child(child));
-        Assert.Throws<InvalidOperationException>(() => window.Root.Child(child));
+        FluentActions.Invoking(() => window.Root.Child(child)).Should().ThrowExactly<InvalidOperationException>();
         window.Dispose();
     }
 
@@ -152,9 +165,9 @@ public class NodeStoreTests
         var items = Signal<IReadOnlyList<string>>(["b", "c"]);
         var window = SignalWindow.Mount(Host, () => Div().Child(Text("a")).For(items, s => Text(s)).Child(Text("z")));
         window.Draw();
-        Assert.Equal("abcz", Texts(window.Root));
+        Texts(window.Root).Should().Be("abcz");
         items.Value = ["c", "x", "b"];
-        Assert.Equal("acxbz", Texts(window.Root));
+        Texts(window.Root).Should().Be("acxbz");
         window.Dispose();
 
         static string Texts(Node parent) => string.Concat(parent.ChildNodes.Select(c => c.Text));

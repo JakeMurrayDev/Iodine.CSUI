@@ -1,5 +1,6 @@
 #region usings
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 #endregion
 
@@ -17,7 +18,10 @@ static class Program
         window.Input += e =>
         {
             // Esc quits, unless something in the UI took it.
-            if (!ui.Dispatch(e) && e is KeyDownEvent { Key: Key.Escape }) window.Close();
+            if (!ui.Dispatch(e) && e is KeyDownEvent { Key: Key.Escape })
+            {
+                window.Close();
+            }
         };
         window.Frame += () => ui.Draw();
         window.Run();
@@ -30,7 +34,9 @@ static class Program
         window.Input += e =>
         {
             if (!ui.Dispatch(e) && e.TryGetValue(out KeyDownEvent key) && key.Key == Key.Escape)
+            {
                 window.Close();
+            }
         };
         #endregion
     }

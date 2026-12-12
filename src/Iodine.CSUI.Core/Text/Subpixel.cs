@@ -22,8 +22,16 @@ public static partial class SubpixelText
     /// </summary>
     public static SubpixelOrder ForPlatform()
     {
-        if (Parse(Environment.GetEnvironmentVariable("IODINE_SUBPIXEL")) is { } set) return set;
-        if (OperatingSystem.IsWindows()) return Windows();
+        if (Parse(Environment.GetEnvironmentVariable("IODINE_SUBPIXEL")) is { } set)
+        {
+            return set;
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            return Windows();
+        }
+
         return SubpixelOrder.None;
     }
 
@@ -43,8 +51,16 @@ public static partial class SubpixelText
     static unsafe SubpixelOrder Windows()
     {
         uint on = 0, type = 0, orientation = FeFontSmoothingOrientationRgb;
-        if (SystemParametersInfo(SpiGetFontSmoothing, 0, &on, 0) == 0 || on == 0) return SubpixelOrder.None;
-        if (SystemParametersInfo(SpiGetFontSmoothingType, 0, &type, 0) == 0 || type != FeFontSmoothingClearType) return SubpixelOrder.None;
+        if (SystemParametersInfo(SpiGetFontSmoothing, 0, &on, 0) == 0 || on == 0)
+        {
+            return SubpixelOrder.None;
+        }
+
+        if (SystemParametersInfo(SpiGetFontSmoothingType, 0, &type, 0) == 0 || type != FeFontSmoothingClearType)
+        {
+            return SubpixelOrder.None;
+        }
+
         SystemParametersInfo(SpiGetFontSmoothingOrientation, 0, &orientation, 0);
         return orientation == FeFontSmoothingOrientationRgb ? SubpixelOrder.Rgb : SubpixelOrder.Bgr;
     }

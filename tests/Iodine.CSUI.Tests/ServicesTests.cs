@@ -1,5 +1,7 @@
 using System.Runtime.ExceptionServices;
+
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Tests;
@@ -56,7 +58,7 @@ public class ServicesTests
                 }),
                 Div().Child(Text(() => { seen.Add(Name.Value); return "x"; })));
         });
-        Assert.Equal(["none", "outer", "inner", "none"], seen);
+        seen.Should().Equal(["none", "outer", "inner", "none"]);
         w.Dispose();
     });
 
@@ -73,7 +75,7 @@ public class ServicesTests
             seen = (Depth.Value, Scale.Value, Name.Value);
             return Div();
         }))));
-        Assert.Equal((3, 2.5, "n"), seen);
+        seen.Should().Be((3, 2.5, "n"));
         w.Dispose();
     });
 
@@ -88,13 +90,13 @@ public class ServicesTests
             Div()
                 .Show(() => show.Value, () => { seen.Add("show " + Name.Value); return Div(); })
                 .For(items, i => { seen.Add($"row {i} {Name.Value}"); return Div(); })
-                .Bind(() => tick.Value, (n, t) => { if (t > 0) seen.Add($"bind {Name.Value}"); })));
+                .Bind(() => tick.Value, (n, t) => { if (t > 0) { seen.Add($"bind {Name.Value}"); } })));
         w.Draw();
         show.Value = true;
         items.Value = [1, 2];
         tick.Value = 1;
-        Assert.Equal(["show app", "row 1 app", "row 2 app", "bind app"], seen);
-        Assert.False(Name.IsProvided);   // outside the tree
+        seen.Should().Equal(["show app", "row 1 app", "row 2 app", "bind app"]);
+        Name.IsProvided.Should().BeFalse();   // outside the tree
         w.Dispose();
     });
 
@@ -107,8 +109,15 @@ public class ServicesTests
         var parts = new List<string>();
         void Walk(Node x)
         {
-            if ((UiStore.Current.Ui[x.Id].Flags & UiFlags.Text) != 0) parts.Add(x.Text);
-            foreach (var c in x.ChildNodes) Walk(c);
+            if ((UiStore.Current.Ui[x.Id].Flags & UiFlags.Text) != 0)
+            {
+                parts.Add(x.Text);
+            }
+
+            foreach (var c in x.ChildNodes)
+            {
+                Walk(c);
+            }
         }
         Walk(n);
         return string.Join("|", parts);
@@ -128,9 +137,9 @@ public class ServicesTests
             }, Fallback)
             .Child(Text("after")));
         w.Draw();
-        Assert.Equal("before|failed: broken|after", TextIn(root));
+        TextIn(root).Should().Be("before|failed: broken|after");
         w.Dispose();
-        Assert.Equal(before, UI.LiveCounts.Nodes);
+        UI.LiveCounts.Nodes.Should().Be(before);
     });
 
     [Fact]
@@ -143,13 +152,13 @@ public class ServicesTests
             () => Div().Child(Text(() => value.Value < 0 ? throw new ArgumentException("negative") : "value " + value.Value)),
             (e, r) => { retry = r; return Div().Child(Text("failed: " + e.Message)); }));
         w.Draw();
-        Assert.Equal("value 1", TextIn(root));
+        TextIn(root).Should().Be("value 1");
         value.Value = -1;
-        Assert.Equal("failed: negative", TextIn(root));
+        TextIn(root).Should().Be("failed: negative");
         value.Value = 5;     // the content is gone: nothing reads the value now
-        Assert.Equal("failed: negative", TextIn(root));
+        TextIn(root).Should().Be("failed: negative");
         retry();
-        Assert.Equal("value 5", TextIn(root));
+        TextIn(root).Should().Be("value 5");
         w.Draw();
     });
 
@@ -162,8 +171,8 @@ public class ServicesTests
         w.Draw();
         var at = Inside(button);
         w.Dispatch(new MouseDownEvent(at, MouseButton.Left));
-        Assert.True(w.Dispatch(new MouseUpEvent(at, MouseButton.Left)));
-        Assert.Equal("failed: click", TextIn(root));
+        w.Dispatch(new MouseUpEvent(at, MouseButton.Left)).Should().BeTrue();
+        TextIn(root).Should().Be("failed: click");
     });
 
     [Fact]
@@ -171,14 +180,14 @@ public class ServicesTests
     {
         var value = UI.Signal(1);
         var w = SignalWindow.Mount(NewHost(), () => Div().Child(Text(() => value.Value < 0 ? throw new ArgumentException("bare") : "ok")));
-        Assert.Throws<ArgumentException>(() => value.Value = -1);
+        FluentActions.Invoking(() => value.Value = -1).Should().ThrowExactly<ArgumentException>();
         w.Dispose();
 
         Node root = default;
         var w2 = SignalWindow.Mount(NewHost(), () => root = Div().ErrorBoundary(
             () => Div().ErrorBoundary(() => throw new InvalidOperationException("inner"), (e, _) => throw new InvalidOperationException("fallback too")),
             Fallback));
-        Assert.Equal("failed: fallback too", TextIn(root));
+        TextIn(root).Should().Be("failed: fallback too");
         w2.Dispose();
     });
 
@@ -195,18 +204,18 @@ public class ServicesTests
             }, Fallback),
             Div().ErrorBoundary(() =>
             {
-                UI.EveryFrame(_ => { if (++ticks == 2) throw new InvalidOperationException("frame"); });
+                UI.EveryFrame(_ => { if (++ticks == 2) { throw new InvalidOperationException("frame"); } });
                 return Div().Child(Text("ticking"));
             }, Fallback)));
         w.Draw();
-        Assert.Equal("waiting|ticking", TextIn(root));
+        TextIn(root).Should().Be("waiting|ticking");
         d.AdvanceTime(TimeSpan.FromMilliseconds(20));
         d.RunDue();
-        Assert.Equal("failed: timer|ticking", TextIn(root));
+        TextIn(root).Should().Be("failed: timer|ticking");
         w.Draw();
-        Assert.Equal("failed: timer|failed: frame", TextIn(root));
+        TextIn(root).Should().Be("failed: timer|failed: frame");
         w.Draw();
-        Assert.Equal(2, ticks);   // the content went, and its frame callback with it
+        ticks.Should().Be(2);   // the content went, and its frame callback with it
         w.Dispose();
     });
 
@@ -232,12 +241,12 @@ public class ServicesTests
                 local ??= UI.Resource(() => "here", (_, _) => later.Task);
                 return local.State == ResourceState.Errored ? "could not load: " + local.Error!.Message : local.Value ?? "loading";
             }))));
-        Assert.Equal("failed: offline|loading|loading", TextIn(root));
+        TextIn(root).Should().Be("failed: offline|loading|loading");
         later.SetException(new IOException("timed out"));
         // Each failure comes back through the dispatcher, posted from whichever thread the task completes on.
         for (int i = 0; i < 200 && !TextIn(root).EndsWith("timed out"); i++) { d.RunDue(); Thread.Sleep(5); }
-        Assert.Equal("failed: offline|failed: timed out|could not load: timed out", TextIn(root));
-        Assert.Null(local.Latest);   // Latest never throws
+        TextIn(root).Should().Be("failed: offline|failed: timed out|could not load: timed out");
+        local.Latest.Should().BeNull();   // Latest never throws
         w.Dispose();
     });
 
@@ -250,21 +259,21 @@ public class ServicesTests
         var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(
             box = Div().W(100).H(40).Bg(Grey).Hover(s => s.Bg(Blue)).Active(s => s.Bg(Red).P(4))));
         w.Draw();
-        Assert.Equal(Grey, box.Style.Background);
+        box.Style.Background.Should().Be(Grey);
         var at = Inside(box);
         w.Dispatch(new MouseMoveEvent(at));
         w.Draw();
-        Assert.Equal(Blue, box.Style.Background);
-        Assert.Equal(NodeStates.Hover, box.States());
+        box.Style.Background.Should().Be(Blue);
+        box.States().Should().Be(NodeStates.Hover);
         w.Dispatch(new MouseDownEvent(at, MouseButton.Left));
         w.Draw();
-        Assert.Equal(Red, box.Style.Background);
-        Assert.Equal(4, box.Style.Padding.Left);   // a variant can change layout too
+        box.Style.Background.Should().Be(Red);
+        box.Style.Padding.Left.Should().Be(4);   // a variant can change layout too
         w.Dispatch(new MouseUpEvent(at, MouseButton.Left));
         w.Dispatch(new MouseMoveEvent(new Point(600, 600)));
         w.Draw();
-        Assert.Equal(Grey, box.Style.Background);
-        Assert.Equal(0, box.Style.Padding.Left);
+        box.Style.Background.Should().Be(Grey);
+        box.Style.Padding.Left.Should().Be(0);
     });
 
     [Fact]
@@ -275,11 +284,11 @@ public class ServicesTests
             box = Div().W(100).H(40).Hover(s => s.Bg(Blue))));
         w.Draw();
         int quad = UiStoreQuad(box);
-        Assert.True(quad >= 0);   // kept even while transparent, for the hover to restyle
+        (quad >= 0).Should().BeTrue();   // kept even while transparent, for the hover to restyle
         w.Dispatch(new MouseMoveEvent(Inside(box)));
         w.Draw();
-        Assert.Equal(quad, UiStoreQuad(box));
-        Assert.Equal(Blue, box.Style.Background);
+        UiStoreQuad(box).Should().Be(quad);
+        box.Style.Background.Should().Be(Blue);
     });
 
     static int UiStoreQuad(Node n) => UiStore.Current.Ui[n.Id].Quad;
@@ -292,14 +301,14 @@ public class ServicesTests
         var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(
             box = Div().W(100).H(40).Bg(colour).Hover(s => s.Bg(Blue))));
         w.Draw();
-        Assert.Equal(Grey, box.Style.Background);
+        box.Style.Background.Should().Be(Grey);
         w.Dispatch(new MouseMoveEvent(Inside(box)));
         colour.Value = Green;
         w.Draw();
-        Assert.Equal(Blue, box.Style.Background);
+        box.Style.Background.Should().Be(Blue);
         w.Dispatch(new MouseMoveEvent(new Point(600, 600)));
         w.Draw();
-        Assert.Equal(Green, box.Style.Background);
+        box.Style.Background.Should().Be(Green);
     });
 
     [Fact]
@@ -315,13 +324,13 @@ public class ServicesTests
             bound = Div().W(100).H(10).Bg(() => Grey).State(NodeStates.Dragging, () => dragging.Value),
             text = Div().W(100).H(10).TextColor(() => Green).State(NodeStates.Checked, false)));
         w.Draw();
-        Assert.Equal(Themes.Current.BorderStrong, token.Style.Background);
-        Assert.Equal(Grey, bound.Style.Background);
-        Assert.Equal(Green, text.Style.TextColor);
+        token.Style.Background.Should().Be(Themes.Current.BorderStrong);
+        bound.Style.Background.Should().Be(Grey);
+        text.Style.TextColor.Should().Be(Green);
         dragging.Value = true;
         w.Draw();
-        Assert.Equal(Themes.Current.BorderStrong, token.Style.Background);
-        Assert.Equal(Grey, bound.Style.Background);
+        token.Style.Background.Should().Be(Themes.Current.BorderStrong);
+        bound.Style.Background.Should().Be(Grey);
     });
 
     [Fact]
@@ -335,18 +344,18 @@ public class ServicesTests
         w.Draw();
         w.Dispatch(new KeyDownEvent(Key.Tab));
         w.Draw();
-        Assert.True(a.IsFocused);
-        Assert.Equal(NodeStates.Focused | NodeStates.FocusVisible | NodeStates.FocusWithin, a.States());
-        Assert.Equal(Red, a.Style.BorderColor);
-        Assert.Equal(Green, group.Style.BorderColor);
+        a.IsFocused.Should().BeTrue();
+        a.States().Should().Be(NodeStates.Focused | NodeStates.FocusVisible | NodeStates.FocusWithin);
+        a.Style.BorderColor.Should().Be(Red);
+        group.Style.BorderColor.Should().Be(Green);
         Click(w, Inside(b));
         Click(w, Inside(a));
         w.Draw();
-        Assert.Equal(Blue, a.Style.Background);
-        Assert.NotEqual(Red, a.Style.BorderColor);
+        a.Style.Background.Should().Be(Blue);
+        a.Style.BorderColor.Should().NotBe(Red);
         Click(w, new Point(600, 600));
         w.Draw();
-        Assert.NotEqual(Green, group.Style.BorderColor);
+        group.Style.BorderColor.Should().NotBe(Green);
     });
 
     [Fact]
@@ -361,22 +370,22 @@ public class ServicesTests
             other = Div().W(100).H(40).Focusable()));
         w.Draw();
         Click(w, Inside(button));
-        Assert.Equal(1, clicks);
-        Assert.True(button.IsFocused);
+        clicks.Should().Be(1);
+        button.IsFocused.Should().BeTrue();
         off.Value = true;
         w.Draw();
-        Assert.False(button.IsFocused);
-        Assert.Equal(Grey, panel.Style.Background);
+        button.IsFocused.Should().BeFalse();
+        panel.Style.Background.Should().Be(Grey);
         Click(w, Inside(button));
         w.Dispatch(new KeyDownEvent(Key.Tab));
-        Assert.True(other.IsFocused);     // Tab skips what is disabled
+        other.IsFocused.Should().BeTrue();     // Tab skips what is disabled
         w.Dispatch(new KeyDownEvent(Key.Tab));
-        Assert.True(other.IsFocused);
-        Assert.Equal(1, clicks);
-        Assert.Equal(0, keys);
+        other.IsFocused.Should().BeTrue();
+        clicks.Should().Be(1);
+        keys.Should().Be(0);
         off.Value = false;
         Click(w, Inside(button));
-        Assert.Equal(2, clicks);
+        clicks.Should().Be(2);
     });
 
     // ---------------------------------------------------------------- actions and keymaps
@@ -404,16 +413,16 @@ public class ServicesTests
         w.Keymap = Keys();
         w.Draw();
         editor.Focus();
-        Assert.True(w.Dispatch(new KeyDownEvent(Key.S, ModifierKeys.Primary)));
-        Assert.True(w.Dispatch(new KeyDownEvent(Key.G, Modifiers.Control)));
+        w.Dispatch(new KeyDownEvent(Key.S, ModifierKeys.Primary)).Should().BeTrue();
+        w.Dispatch(new KeyDownEvent(Key.G, Modifiers.Control)).Should().BeTrue();
         outside.Focus();
-        Assert.True(w.Dispatch(new KeyDownEvent(Key.S, ModifierKeys.Primary)));
-        Assert.False(w.Dispatch(new KeyDownEvent(Key.G, Modifiers.Control)));   // its context is not on the path
-        Assert.Equal(["editor save", "goto 10", "app save"], log);
-        Assert.True(w.DispatchAction(new GoTo(3)) == false);                    // nobody outside the editor handles it
+        w.Dispatch(new KeyDownEvent(Key.S, ModifierKeys.Primary)).Should().BeTrue();
+        w.Dispatch(new KeyDownEvent(Key.G, Modifiers.Control)).Should().BeFalse();   // its context is not on the path
+        log.Should().Equal(["editor save", "goto 10", "app save"]);
+        (w.DispatchAction(new GoTo(3)) == false).Should().BeTrue();                    // nobody outside the editor handles it
         editor.Focus();
-        Assert.True(w.DispatchAction(new GoTo(3)));
-        Assert.Equal("goto 3", log[^1]);
+        w.DispatchAction(new GoTo(3)).Should().BeTrue();
+        log[^1].Should().Be("goto 3");
     });
 
     [Fact]
@@ -428,32 +437,31 @@ public class ServicesTests
         w.Draw();
         field.Focus();
         // The Dialog binding is nearer, but nothing in the dialog handles Close: the window's binding does.
-        Assert.True(w.Dispatch(new KeyDownEvent(Key.Escape)));
-        Assert.Equal(["close window"], log);
-        Assert.True(w.Dispatch(new KeyDownEvent(Key.K, Modifiers.Super)));
-        Assert.Single(w.PendingKeystrokes);
-        Assert.True(w.Dispatch(new KeyDownEvent(Key.S, Modifiers.Super)));
-        Assert.Equal("goto 99", log[^1]);
-        Assert.Empty(w.PendingKeystrokes);
+        w.Dispatch(new KeyDownEvent(Key.Escape)).Should().BeTrue();
+        log.Should().Equal(["close window"]);
+        w.Dispatch(new KeyDownEvent(Key.K, Modifiers.Super)).Should().BeTrue();
+        w.PendingKeystrokes.Should().ContainSingle();
+        w.Dispatch(new KeyDownEvent(Key.S, Modifiers.Super)).Should().BeTrue();
+        log[^1].Should().Be("goto 99");
+        w.PendingKeystrokes.Should().BeEmpty();
         // A sequence left too long starts again.
         w.Dispatch(new KeyDownEvent(Key.K, Modifiers.Super));
         d.UseManualTime(d.Now + Dispatcher.Ticks(TimeSpan.FromSeconds(2)));
         w.Dispatch(new KeyDownEvent(Key.S, Modifiers.Super));
-        Assert.Equal(1, log.Count(l => l == "goto 99"));   // cmd-s alone binds nothing
+        log.Count(l => l == "goto 99").Should().Be(1);   // cmd-s alone binds nothing
     });
 
     [Fact]
     public void Keystrokes_parse_and_print() 
     {
-        Assert.Equal(new Keystroke(Key.P, Modifiers.Control | Modifiers.Shift), Keystroke.Parse("ctrl-shift-p"));
-        Assert.Equal(new Keystroke(Key.Minus, Modifiers.Control), Keystroke.Parse("ctrl--"));
-        Assert.Equal(new Keystroke(Key.F5), Keystroke.Parse("f5"));
-        Assert.Equal(new Keystroke(Key.S, ModifierKeys.Primary), Keystroke.Parse("secondary-s"));
-        Assert.Throws<FormatException>(() => Keystroke.Parse("hyper-s"));
-        Assert.Equal(OperatingSystem.IsMacOS() ? "⇧⌘P" : "Ctrl+Shift+P",
-            new Keystroke(Key.P, (OperatingSystem.IsMacOS() ? Modifiers.Super : Modifiers.Control) | Modifiers.Shift).ToString());
+        Keystroke.Parse("ctrl-shift-p").Should().Be(new Keystroke(Key.P, Modifiers.Control | Modifiers.Shift));
+        Keystroke.Parse("ctrl--").Should().Be(new Keystroke(Key.Minus, Modifiers.Control));
+        Keystroke.Parse("f5").Should().Be(new Keystroke(Key.F5));
+        Keystroke.Parse("secondary-s").Should().Be(new Keystroke(Key.S, ModifierKeys.Primary));
+        FluentActions.Invoking(() => Keystroke.Parse("hyper-s")).Should().ThrowExactly<FormatException>();
+        new Keystroke(Key.P, (OperatingSystem.IsMacOS() ? Modifiers.Super : Modifiers.Control) | Modifiers.Shift).ToString().Should().Be(OperatingSystem.IsMacOS() ? "⇧⌘P" : "Ctrl+Shift+P");
         var keymap = Keys();
-        Assert.Equal("cmd-k cmd-s".Split(' ').Select(Keystroke.Parse), keymap.BindingsFor<GoTo>().First().Keystrokes);
+        keymap.BindingsFor<GoTo>().First().Keystrokes.Should().Equal("cmd-k cmd-s".Split(' ').Select(Keystroke.Parse));
     }
 
     sealed record Insert;
@@ -481,25 +489,25 @@ public class ServicesTests
             .Bind("ctrl-j", new GoTo(4), "Editor > Workspace");             // the wrong way round: never
         w.Draw();
         field.Focus();
-        Assert.True(w.Dispatch(new KeyDownEvent(Key.I)));
-        Assert.False(w.Dispatch(new KeyDownEvent(Key.Escape)));
+        w.Dispatch(new KeyDownEvent(Key.I)).Should().BeTrue();
+        w.Dispatch(new KeyDownEvent(Key.Escape)).Should().BeFalse();
         mode.Value = "insert";
-        Assert.False(w.Dispatch(new KeyDownEvent(Key.I)));
-        Assert.True(w.Dispatch(new KeyDownEvent(Key.Escape)));
-        Assert.True(w.Dispatch(new KeyDownEvent(Key.G, Modifiers.Control)));
-        Assert.True(w.Dispatch(new KeyDownEvent(Key.H, Modifiers.Control)));
-        Assert.False(w.Dispatch(new KeyDownEvent(Key.J, Modifiers.Control)));
+        w.Dispatch(new KeyDownEvent(Key.I)).Should().BeFalse();
+        w.Dispatch(new KeyDownEvent(Key.Escape)).Should().BeTrue();
+        w.Dispatch(new KeyDownEvent(Key.G, Modifiers.Control)).Should().BeTrue();
+        w.Dispatch(new KeyDownEvent(Key.H, Modifiers.Control)).Should().BeTrue();
+        w.Dispatch(new KeyDownEvent(Key.J, Modifiers.Control)).Should().BeFalse();
         plain.Focus();
-        Assert.True(w.Dispatch(new KeyDownEvent(Key.G, Modifiers.Control)));
-        Assert.Equal(["insert", "close", "goto 1", "goto 3", "goto 2"], log);
+        w.Dispatch(new KeyDownEvent(Key.G, Modifiers.Control)).Should().BeTrue();
+        log.Should().Equal(["insert", "close", "goto 1", "goto 3", "goto 2"]);
 
-        Assert.Equal("expected ')'", Message(() => new Keymap().Bind("a", new Insert(), "(Editor && mode == x")));
-        Assert.Equal("expected a name, found '&'", Message(() => new Keymap().Bind("a", new Insert(), "Editor && && x")));
-        Assert.Equal("unexpected ')'", Message(() => new Keymap().Bind("a", new Insert(), "Editor)")));
+        Message(() => new Keymap().Bind("a", new Insert(), "(Editor && mode == x")).Should().Be("expected ')'");
+        Message(() => new Keymap().Bind("a", new Insert(), "Editor && && x")).Should().Be("expected a name, found '&'");
+        Message(() => new Keymap().Bind("a", new Insert(), "Editor)")).Should().Be("unexpected ')'");
 
         static string Message(Action bind)
         {
-            var e = Assert.Throws<FormatException>(bind);
+            var e = FluentActions.Invoking(bind).Should().ThrowExactly<FormatException>().Which;
             return e.Message[(e.Message.IndexOf(": ", StringComparison.Ordinal) + 2)..e.Message.LastIndexOf(" at ", StringComparison.Ordinal)];
         }
     });
@@ -529,29 +537,29 @@ public class ServicesTests
               { "bindings": { "ctrl-y": "test::Nope", "hyper-q": "test::Save", "ctrl-z": ["test::GoTo", "ten"] }, "colour": 1 }
             ]
             """);
-        Assert.Equal([   // as strings sort: 6:103 before 6:29
+        errors.Select(e => e.ToString()).Order().Should().Equal([   // as strings sort: 6:103 before 6:29
             "5:16: Key context 'Editor &&': expected a name at 10.",
             "6:103: unknown property \"colour\" (a section has \"context\" and \"bindings\")",
             "6:29: unknown action \"test::Nope\" (register it with Keymap.Register)",
             "6:43: Unknown modifier 'hyper' in 'hyper-q'.",
             "6:78: \"test::GoTo\" takes a number",
-        ], errors.Select(e => e.ToString()).Order());
+        ]);
 
         w.Dispatch(new KeyDownEvent(Key.G, Modifiers.Control));             // the file's binding is newer than the code's
         w.Dispatch(new KeyDownEvent(Key.P, Modifiers.Control));
         w.Dispatch(new KeyDownEvent(Key.S, ModifierKeys.Primary));          // taken away in the editor: on to the handler
-        Assert.Equal(["goto 42", "pick left", "key S"], log);
+        log.Should().Equal(["goto 42", "pick left", "key S"]);
 
-        Assert.Single(keymap.Load("[ { \"bindings\": { \"ctrl-g\": "));   // half written: what it bound stays
+        keymap.Load("[ { \"bindings\": { \"ctrl-g\": ").Should().ContainSingle();   // half written: what it bound stays
         log.Clear();
         w.Dispatch(new KeyDownEvent(Key.G, Modifiers.Control));
-        Assert.Equal(["goto 42"], log);
+        log.Should().Equal(["goto 42"]);
 
-        Assert.Empty(keymap.Load("[]"));                                       // emptied: the code's bindings are back
+        keymap.Load("[]").Should().BeEmpty();                                       // emptied: the code's bindings are back
         log.Clear();
         w.Dispatch(new KeyDownEvent(Key.G, Modifiers.Control));
         w.Dispatch(new KeyDownEvent(Key.S, ModifierKeys.Primary));
-        Assert.Equal(["goto 1", "save"], log);
+        log.Should().Equal(["goto 1", "save"]);
     });
 
     [Fact]
@@ -577,8 +585,8 @@ public class ServicesTests
             w.Dispatch(new KeyDownEvent(Key.G, Modifiers.Control));
         }
         dir.Delete(recursive: true);
-        Assert.Equal(["goto 1", "goto 2"], log);
-        Assert.All(heard, n => Assert.Equal(0, n));
+        log.Should().Equal(["goto 1", "goto 2"]);
+        heard.Should().AllSatisfy(n => n.Should().Be(0));
     });
 
     // ---------------------------------------------------------------- drag and drop
@@ -599,21 +607,21 @@ public class ServicesTests
         var start = Inside(source);
         w.Dispatch(new MouseDownEvent(start, MouseButton.Left));
         w.Dispatch(new MouseMoveEvent(new Point(start.X + 2, start.Y)));
-        Assert.False(w.IsDragging);                   // not past the slop yet
+        w.IsDragging.Should().BeFalse();                   // not past the slop yet
         w.Dispatch(new MouseMoveEvent(Inside(target, 20, 20)));
-        Assert.True(w.IsDragging);
-        Assert.Equal(target, w.DropTarget);
+        w.IsDragging.Should().BeTrue();
+        w.DropTarget.Should().Be(target);
         w.Draw();
-        Assert.Equal(Blue, target.Style.Background);
+        target.Style.Background.Should().Be(Blue);
         w.Dispatch(new MouseMoveEvent(Inside(refuses, 20, 20)));
-        Assert.False(w.DropTarget.IsAlive);
+        w.DropTarget.IsAlive.Should().BeFalse();
         w.Dispatch(new MouseMoveEvent(Inside(target, 30, 30)));
         w.Dispatch(new MouseUpEvent(Inside(target, 30, 30), MouseButton.Left));
-        Assert.Equal(["a"], dropped);
-        Assert.Equal(0, clicks);
-        Assert.False(w.IsDragging);
+        dropped.Should().Equal(["a"]);
+        clicks.Should().Be(0);
+        w.IsDragging.Should().BeFalse();
         w.Draw();
-        Assert.NotEqual(Blue, target.Style.Background);
+        target.Style.Background.Should().NotBe(Blue);
     });
 
     [Fact]
@@ -631,16 +639,16 @@ public class ServicesTests
         w.Dispatch(new MouseDownEvent(start, MouseButton.Left));
         w.Dispatch(new MouseMoveEvent(Inside(target, 20, 20)));
         w.Draw();
-        Assert.Equal(mounted + 1, UI.LiveCounts.Nodes);   // the preview
-        Assert.True(w.Dispatch(new KeyDownEvent(Key.Escape)));
+        UI.LiveCounts.Nodes.Should().Be(mounted + 1);   // the preview
+        w.Dispatch(new KeyDownEvent(Key.Escape)).Should().BeTrue();
         w.Dispatch(new MouseUpEvent(Inside(target, 20, 20), MouseButton.Left));
-        Assert.Empty(dropped);
-        Assert.Equal(mounted, UI.LiveCounts.Nodes);
-        Assert.True(w.Dispatch(new FileDropEvent(Inside(target, 10, 10), "/tmp/photo.png")));
-        Assert.False(w.Dispatch(new FileDropEvent(new Point(900, 700), "/tmp/elsewhere.png")));
-        Assert.Equal(["/tmp/photo.png"], dropped);
+        dropped.Should().BeEmpty();
+        UI.LiveCounts.Nodes.Should().Be(mounted);
+        w.Dispatch(new FileDropEvent(Inside(target, 10, 10), "/tmp/photo.png")).Should().BeTrue();
+        w.Dispatch(new FileDropEvent(new Point(900, 700), "/tmp/elsewhere.png")).Should().BeFalse();
+        dropped.Should().Equal(["/tmp/photo.png"]);
         w.Dispose();
-        Assert.Equal(before, UI.LiveCounts.Nodes);
+        UI.LiveCounts.Nodes.Should().Be(before);
     });
 
     [Fact]
@@ -655,30 +663,30 @@ public class ServicesTests
             disabled = Div().W(200).H(80).Disabled(() => true).OnDrop<DroppedText>((t, _) => dropped.Add("disabled"))));
         w.Draw();
 
-        Assert.True(w.Dispatch(new DropHoverEvent(Inside(files))));
-        Assert.True(files.States().HasFlag(NodeStates.DragOver));
-        Assert.Equal(files, w.DropTarget);
-        Assert.True(w.Dispatch(new DropHoverEvent(Inside(text))));   // what it holds is unknown yet: text takers count too
-        Assert.False(files.States().HasFlag(NodeStates.DragOver));
-        Assert.True(text.States().HasFlag(NodeStates.DragOver));
+        w.Dispatch(new DropHoverEvent(Inside(files))).Should().BeTrue();
+        files.States().HasFlag(NodeStates.DragOver).Should().BeTrue();
+        w.DropTarget.Should().Be(files);
+        w.Dispatch(new DropHoverEvent(Inside(text))).Should().BeTrue();   // what it holds is unknown yet: text takers count too
+        files.States().HasFlag(NodeStates.DragOver).Should().BeFalse();
+        text.States().HasFlag(NodeStates.DragOver).Should().BeTrue();
         w.Dispatch(new DropHoverEvent(Inside(plain)));               // nothing there takes it: the ancestor that does
-        Assert.True(outer.States().HasFlag(NodeStates.DragOver));
+        outer.States().HasFlag(NodeStates.DragOver).Should().BeTrue();
         w.Dispatch(new DropHoverEvent(Inside(disabled)));
-        Assert.Equal(outer, w.DropTarget);
+        w.DropTarget.Should().Be(outer);
         w.Dispatch(new DropHoverEvent(default, Ended: true));        // it left
-        Assert.False(outer.States().HasFlag(NodeStates.DragOver));
-        Assert.False(w.DropTarget.IsAlive);
+        outer.States().HasFlag(NodeStates.DragOver).Should().BeFalse();
+        w.DropTarget.IsAlive.Should().BeFalse();
 
         // Dropped: files to file takers (accept decides now), text to text takers.
         w.Dispatch(new DropHoverEvent(Inside(files)));
-        Assert.True(w.Dispatch(new FileDropEvent(Inside(files), "/tmp/a.png")));
-        Assert.True(w.Dispatch(new FileDropEvent(Inside(files), "/tmp/b.txt")));    // not accepted: the outer node takes it
+        w.Dispatch(new FileDropEvent(Inside(files), "/tmp/a.png")).Should().BeTrue();
+        w.Dispatch(new FileDropEvent(Inside(files), "/tmp/b.txt")).Should().BeTrue();    // not accepted: the outer node takes it
         w.Dispatch(new DropHoverEvent(default, Ended: true));
-        Assert.True(w.Dispatch(new TextDropEvent(Inside(text), "hello")));
-        Assert.False(w.Dispatch(new TextDropEvent(Inside(plain), "nobody")));
-        Assert.False(w.Dispatch(new TextDropEvent(Inside(disabled), "nobody")));
-        Assert.Equal(["files /tmp/a.png", "outer /tmp/b.txt", "text hello"], dropped);
-        Assert.Equal(NodeStates.None, files.States() & NodeStates.DragOver);
+        w.Dispatch(new TextDropEvent(Inside(text), "hello")).Should().BeTrue();
+        w.Dispatch(new TextDropEvent(Inside(plain), "nobody")).Should().BeFalse();
+        w.Dispatch(new TextDropEvent(Inside(disabled), "nobody")).Should().BeFalse();
+        dropped.Should().Equal(["files /tmp/a.png", "outer /tmp/b.txt", "text hello"]);
+        (files.States() & NodeStates.DragOver).Should().Be(NodeStates.None);
         w.Dispose();
     });
 
@@ -694,21 +702,21 @@ public class ServicesTests
             ProvideTheme(() => Theme.Dark, () => side = Div().W(100).H(100).Bg(t => t.Surface)),
             button = Div().W(100).H(40).Bg(t => t.Accent).Hover(s => s.Bg(Themes.App.AccentHover))));
         w.Draw();
-        Assert.Equal(Theme.Light.Background, page.Background);
-        Assert.Equal(Theme.Dark.Surface, side.Background);
+        page.Background.Should().Be(Theme.Light.Background);
+        side.Background.Should().Be(Theme.Dark.Surface);
         w.Dispatch(new MouseMoveEvent(Inside(button)));
         w.Draw();
-        Assert.Equal(Theme.Light.AccentHover, button.Style.Background);
+        button.Style.Background.Should().Be(Theme.Light.AccentHover);
         Themes.System = SystemTheme.Dark;
         w.Draw();
-        Assert.Equal(Theme.Dark.Background, page.Background);
-        Assert.Equal(Theme.Dark.AccentHover, button.Style.Background);   // a hover variant reading a token follows too
+        page.Background.Should().Be(Theme.Dark.Background);
+        button.Style.Background.Should().Be(Theme.Dark.AccentHover);   // a hover variant reading a token follows too
         Themes.Mode = ThemeMode.Light;
         w.Draw();
-        Assert.Equal(Theme.Light.Background, page.Background);
-        Assert.Equal(Theme.Dark.Surface, side.Background);
+        page.Background.Should().Be(Theme.Light.Background);
+        side.Background.Should().Be(Theme.Dark.Surface);
         Themes.LightTheme = Theme.Light with { Background = Red };
-        Assert.Equal(Red, page.Background);
+        page.Background.Should().Be(Red);
         Themes.LightTheme = Theme.Light;
         Themes.Mode = ThemeMode.System;
     });
@@ -727,16 +735,16 @@ public class ServicesTests
         void HoverOver(Node n) { w.Dispatch(new MouseMoveEvent(Inside(n))); w.Draw(); }
         w.Draw();
         HoverOver(inside);
-        Assert.Equal(Theme.Dark.AccentHover, inside.Style.Background);
-        Assert.Equal(Theme.Dark.Focus, inside.Style.BorderColor);
+        inside.Style.Background.Should().Be(Theme.Dark.AccentHover);
+        inside.Style.BorderColor.Should().Be(Theme.Dark.Focus);
         HoverOver(current);
-        Assert.Equal(Theme.Dark.Danger, current.Style.TextColor);   // Themes.Current in a state style is the node's theme
+        current.Style.TextColor.Should().Be(Theme.Dark.Danger);   // Themes.Current in a state style is the node's theme
         HoverOver(outside);
-        Assert.Equal(Theme.Light.AccentHover, outside.Style.Background);
+        outside.Style.Background.Should().Be(Theme.Light.AccentHover);
         HoverOver(inside);
         dark.Value = false;
         w.Draw();
-        Assert.Equal(Theme.Light.AccentHover, inside.Style.Background);   // restyled while it stays hovered
+        inside.Style.Background.Should().Be(Theme.Light.AccentHover);   // restyled while it stays hovered
         Themes.Mode = ThemeMode.System;
     });
 
@@ -753,29 +761,29 @@ public class ServicesTests
             given = TextField("c", colors: colours).W(100),
             ownBg = TextField("d").W(100).Bg(Green)));
         w.Draw();
-        Assert.Equal(Theme.Light.SurfaceRaised, app.Background);
-        Assert.Equal(Theme.Light.BorderStrong, app.Style.BorderColor);
-        Assert.Equal(Theme.Light.SurfaceRaised, provided.Background);
-        Assert.Equal(Red, given.Background);
+        app.Background.Should().Be(Theme.Light.SurfaceRaised);
+        app.Style.BorderColor.Should().Be(Theme.Light.BorderStrong);
+        provided.Background.Should().Be(Theme.Light.SurfaceRaised);
+        given.Background.Should().Be(Red);
         Themes.Mode = ThemeMode.Dark;
         w.Draw();
-        Assert.Equal(Theme.Dark.SurfaceRaised, app.Background);
-        Assert.Equal(Theme.Dark.BorderStrong, app.Style.BorderColor);
-        Assert.Equal(Theme.Light.SurfaceRaised, provided.Background);   // its own theme is still light
-        Assert.Equal(Red, given.Background);
-        Assert.Equal(Green, given.Style.BorderColor);
-        Assert.Equal(Green, ownBg.Background);                          // set by the app, so it stays
-        Assert.Equal(Theme.Dark.BorderStrong, ownBg.Style.BorderColor);
+        app.Background.Should().Be(Theme.Dark.SurfaceRaised);
+        app.Style.BorderColor.Should().Be(Theme.Dark.BorderStrong);
+        provided.Background.Should().Be(Theme.Light.SurfaceRaised);   // its own theme is still light
+        given.Background.Should().Be(Red);
+        given.Style.BorderColor.Should().Be(Green);
+        ownBg.Background.Should().Be(Green);                          // set by the app, so it stays
+        ownBg.Style.BorderColor.Should().Be(Theme.Dark.BorderStrong);
         dark.Value = true;
         w.Draw();
-        Assert.Equal(Theme.Dark.SurfaceRaised, provided.Background);
+        provided.Background.Should().Be(Theme.Dark.SurfaceRaised);
         app.Focus();
         w.Draw();
-        Assert.Equal(Theme.Dark.Focus, app.Style.BorderColor);
+        app.Style.BorderColor.Should().Be(Theme.Dark.Focus);
         Themes.Mode = ThemeMode.Light;
         w.Draw();
-        Assert.Equal(Theme.Light.Focus, app.Style.BorderColor);
-        Assert.Equal(Theme.Light.SurfaceRaised, app.Background);
+        app.Style.BorderColor.Should().Be(Theme.Light.Focus);
+        app.Background.Should().Be(Theme.Light.SurfaceRaised);
         Themes.Mode = ThemeMode.System;
     });
 
@@ -789,13 +797,13 @@ public class ServicesTests
             list = VirtualList(() => (IReadOnlyList<int>)[1, 2, 3], 20, r => Text(() => $"{r.Item}"))
                 .W(100).H(100).Bg(t => t.Surface).BorderColor(t => t.Border).Hidden(() => hide.Value)));
         w.Draw();
-        Assert.Equal(Theme.Light.Surface, list.Node.Background);
-        Assert.Equal(Theme.Light.Border, list.Node.Style.BorderColor);
+        list.Node.Background.Should().Be(Theme.Light.Surface);
+        list.Node.Style.BorderColor.Should().Be(Theme.Light.Border);
         Themes.Mode = ThemeMode.Dark;
         hide.Value = true;
         w.Draw();
-        Assert.Equal(Theme.Dark.Surface, list.Node.Background);
-        Assert.True(list.Node.Style.Hidden);
+        list.Node.Background.Should().Be(Theme.Dark.Surface);
+        list.Node.Style.Hidden.Should().BeTrue();
         Themes.Mode = ThemeMode.System;
     });
 }

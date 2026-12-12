@@ -1,5 +1,7 @@
 using System.Text;
+
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Tests;
@@ -12,7 +14,10 @@ public class TextFieldTests
 
     static void Type(SignalWindow w, string s)
     {
-        foreach (var r in s.EnumerateRunes()) Assert.True(w.Dispatch(new TextInputEvent(r)));
+        foreach (var r in s.EnumerateRunes())
+        {
+            w.Dispatch(new TextInputEvent(r)).Should().BeTrue();
+        }
     }
 
     static bool Press(SignalWindow w, Key key, Modifiers m = Modifiers.None) => w.Dispatch(new KeyDownEvent(key, m));
@@ -36,22 +41,26 @@ public class TextFieldTests
         var name = Signal("");
         var window = Mount(() => TextField(name, "Your name"), out var field);
         var placeholder = field.ChildNodes.ElementAt(1);
-        Assert.False(placeholder.Style.Hidden);
+        placeholder.Style.Hidden.Should().BeFalse();
 
         Type(window, "Ada");
-        Assert.Equal("Ada", name.Value);
-        Assert.Equal("Ada", field.Text);
-        Assert.Equal((3, 3), field.Selection);
-        Assert.True(placeholder.Style.Hidden);
+        name.Value.Should().Be("Ada");
+        field.Text.Should().Be("Ada");
+        field.Selection.Should().Be((3, 3));
+        placeholder.Style.Hidden.Should().BeTrue();
 
         name.Value = "Grace Hopper";
-        Assert.Equal("Grace Hopper", field.Text);
-        Assert.Equal((12, 12), field.Selection);
+        field.Text.Should().Be("Grace Hopper");
+        field.Selection.Should().Be((12, 12));
 
-        for (int i = 0; i < 12; i++) Press(window, Key.Backspace);
-        Assert.Equal("", name.Value);
-        Assert.False(placeholder.Style.Hidden);
-        Assert.True(Press(window, Key.Backspace));   // at the start: taken, and nothing happens
+        for (int i = 0; i < 12; i++)
+        {
+            Press(window, Key.Backspace);
+        }
+
+        name.Value.Should().Be("");
+        placeholder.Style.Hidden.Should().BeFalse();
+        Press(window, Key.Backspace).Should().BeTrue();   // at the start: taken, and nothing happens
         window.Dispose();
     }
 
@@ -63,10 +72,10 @@ public class TextFieldTests
         Type(window, "c");
         Press(window, Key.Backspace);
         Press(window, Key.Backspace);
-        Assert.Equal(["abc", "ab", "a"], seen);
+        seen.Should().Equal(["abc", "ab", "a"]);
         field.Text = "set by code";
-        Assert.Equal(["abc", "ab", "a"], seen);
-        Assert.Equal((11, 11), field.Selection);
+        seen.Should().Equal(["abc", "ab", "a"]);
+        field.Selection.Should().Be((11, 11));
         window.Dispose();
     }
 
@@ -75,18 +84,18 @@ public class TextFieldTests
     {
         var window = Mount(() => TextField(), out var field);
         Type(window, "a" + Family + "éb");
-        Assert.Equal("a" + Family + "éb", field.Text);
+        field.Text.Should().Be("a" + Family + "éb");
         Press(window, Key.Left);                     // before b
         Press(window, Key.Left);                     // before é (two chars)
-        Assert.Equal(1 + Family.Length, field.Selection.Caret);
+        field.Selection.Caret.Should().Be(1 + Family.Length);
         Press(window, Key.Backspace);                // the whole family
-        Assert.Equal("aéb", field.Text);
+        field.Text.Should().Be("aéb");
         Press(window, Key.Delete);                   // é, accent and all
-        Assert.Equal("ab", field.Text);
+        field.Text.Should().Be("ab");
         Press(window, Key.Right, Modifiers.Shift);
-        Assert.Equal((1, 2), field.Selection);
+        field.Selection.Should().Be((1, 2));
         field.Select(0, 99);
-        Assert.Equal((0, 2), field.Selection);
+        field.Selection.Should().Be((0, 2));
         window.Dispose();
     }
 
@@ -95,36 +104,36 @@ public class TextFieldTests
     {
         var w = ModifierKeys.Word;
         var window = Mount(() => TextField("hello brave new world").W(400), out var field);
-        Assert.Equal((21, 21), field.Selection);
+        field.Selection.Should().Be((21, 21));
 
         Press(window, Key.Left, w);
-        Assert.Equal((16, 16), field.Selection);
+        field.Selection.Should().Be((16, 16));
         Press(window, Key.Right, w | Modifiers.Shift);
-        Assert.Equal((16, 21), field.Selection);
+        field.Selection.Should().Be((16, 21));
         Type(window, "there");
-        Assert.Equal("hello brave new there", field.Text);
+        field.Text.Should().Be("hello brave new there");
 
         Press(window, Key.Home);
-        Assert.Equal((0, 0), field.Selection);
+        field.Selection.Should().Be((0, 0));
         Press(window, Key.End, Modifiers.Shift);
-        Assert.Equal((0, 21), field.Selection);
+        field.Selection.Should().Be((0, 21));
         Press(window, Key.Left);                     // collapses to the selection's start
-        Assert.Equal((0, 0), field.Selection);
+        field.Selection.Should().Be((0, 0));
         Press(window, Key.Right, w);
         Press(window, Key.Right, w | Modifiers.Shift);
         Press(window, Key.Right);                    // collapses to its end
-        Assert.Equal((11, 11), field.Selection);
+        field.Selection.Should().Be((11, 11));
 
         Press(window, Key.Backspace, w);
-        Assert.Equal("hello  new there", field.Text);
+        field.Text.Should().Be("hello  new there");
         Press(window, Key.Delete, w);
-        Assert.Equal("hello  there", field.Text);
+        field.Text.Should().Be("hello  there");
         if (ModifierKeys.Line != Modifiers.None)
         {
             Press(window, Key.Right, ModifierKeys.Line);
-            Assert.Equal(12, field.Selection.Caret);
+            field.Selection.Caret.Should().Be(12);
             Press(window, Key.Backspace, ModifierKeys.Line);
-            Assert.Equal("", field.Text);
+            field.Text.Should().Be("");
         }
         window.Dispose();
     }
@@ -138,20 +147,20 @@ public class TextFieldTests
         window.Clipboard = clipboard;
 
         Press(window, Key.A, p);
-        Assert.Equal((0, 7), field.Selection);
+        field.Selection.Should().Be((0, 7));
         Press(window, Key.C, p);
-        Assert.Equal("copy me", clipboard.GetText());
+        clipboard.GetText().Should().Be("copy me");
         Press(window, Key.X, p);
-        Assert.Equal("", field.Text);
+        field.Text.Should().Be("");
         Press(window, Key.V, p);
         Press(window, Key.V, p);
-        Assert.Equal("copy mecopy me", field.Text);
+        field.Text.Should().Be("copy mecopy me");
 
         // One line: pasted line breaks and tabs become spaces.
         clipboard.SetText("one\ntwo\r\nthree\tfour");
         Press(window, Key.A, p);
         Press(window, Key.V, p);
-        Assert.Equal("one two three four", field.Text);
+        field.Text.Should().Be("one two three four");
         window.Dispose();
     }
 
@@ -166,15 +175,15 @@ public class TextFieldTests
             .Child(second = TextField("two")));
         window.Draw();
         Press(window, Key.Tab);                      // nothing focused yet: the root hears Tab, then focus moves
-        Assert.Equal(["root Tab"], log);
+        log.Should().Equal(["root Tab"]);
         log.Clear();
-        Assert.True(Press(window, Key.Enter));
-        Assert.False(Press(window, Key.Escape));
-        Assert.True(Press(window, Key.Left));        // the field's own: nobody else hears it
-        Assert.False(Press(window, Key.F5, ModifierKeys.Primary));
-        Assert.Equal(["field Enter", "field Escape", "root Escape", "field F5", "root F5"], log);
+        Press(window, Key.Enter).Should().BeTrue();
+        Press(window, Key.Escape).Should().BeFalse();
+        Press(window, Key.Left).Should().BeTrue();        // the field's own: nobody else hears it
+        Press(window, Key.F5, ModifierKeys.Primary).Should().BeFalse();
+        log.Should().Equal(["field Enter", "field Escape", "root Escape", "field F5", "root F5"]);
         Press(window, Key.Tab);
-        Assert.Equal(second, window.Focused);
+        window.Focused.Should().Be(second);
         window.Dispose();
     }
 
@@ -197,29 +206,29 @@ public class TextFieldTests
         void Up(float x) => window.Dispatch(new MouseUpEvent(new Point(origin.X + x, y), MouseButton.Left));
 
         Down(-3); Up(-3);
-        Assert.Equal(field, window.Focused);
-        Assert.Equal((0, 0), field.Selection);
+        window.Focused.Should().Be(field);
+        field.Selection.Should().Be((0, 0));
         Down(beta + 0.5f); Up(beta + 0.5f);
-        Assert.Equal((6, 6), field.Selection);
+        field.Selection.Should().Be((6, 6));
         Down(beta + 3, clicks: 2); Up(beta + 3);
-        Assert.Equal((6, 10), field.Selection);
+        field.Selection.Should().Be((6, 10));
         Down(beta + 3, clicks: 3); Up(beta + 3);
-        Assert.Equal((0, 16), field.Selection);
+        field.Selection.Should().Be((0, 16));
 
         Down(300); Up(300);                          // past the text
-        Assert.Equal((16, 16), field.Selection);
+        field.Selection.Should().Be((16, 16));
         Down(beta + 0.5f, m: Modifiers.Shift); Up(beta + 0.5f);
-        Assert.Equal((16, 6), field.Selection);
+        field.Selection.Should().Be((16, 6));
 
         // A drag extends from the press, and keeps extending outside the field until release.
         Down(-3);
         window.Dispatch(new MouseMoveEvent(new Point(origin.X + beta + 0.5f, y)));
-        Assert.Equal((0, 6), field.Selection);
+        field.Selection.Should().Be((0, 6));
         window.Dispatch(new MouseMoveEvent(new Point(origin.X + 2000, y + 200)));
-        Assert.Equal((0, 16), field.Selection);
+        field.Selection.Should().Be((0, 16));
         Up(2000);
         window.Dispatch(new MouseMoveEvent(new Point(origin.X - 50, y)));
-        Assert.Equal((0, 16), field.Selection);
+        field.Selection.Should().Be((0, 16));
         window.Dispose();
     }
 
@@ -235,14 +244,14 @@ public class TextFieldTests
         // Scrolled to the end: the field's left edge shows a character far into the line.
         window.Dispatch(new MouseDownEvent(new Point(left, box.Y + 10), MouseButton.Left));
         window.Dispatch(new MouseUpEvent(new Point(left, box.Y + 10), MouseButton.Left));
-        Assert.InRange(field.Selection.Caret, 150, 199);
+        field.Selection.Caret.Should().BeInRange(150, 199);
 
         Press(window, Key.Home);
         window.Draw();
         window.Dispatch(new MouseDownEvent(new Point(left, box.Y + 10), MouseButton.Left));
         window.Dispatch(new MouseUpEvent(new Point(left, box.Y + 10), MouseButton.Left));
-        Assert.Equal(0, field.Selection.Caret);
-        Assert.True(line.Layout.Width > 120);
+        field.Selection.Caret.Should().Be(0);
+        (line.Layout.Width > 120).Should().BeTrue();
         window.Dispose();
     }
 
@@ -257,9 +266,9 @@ public class TextFieldTests
         made[1].Focus();
         Type(window, "y");
         show.Value = [];
-        Assert.False(window.Focused.IsAlive);
-        Assert.False(window.Dispatch(new TextInputEvent(new Rune('z'))));
-        Assert.False(Press(window, Key.Backspace));
+        window.Focused.IsAlive.Should().BeFalse();
+        window.Dispatch(new TextInputEvent(new Rune('z'))).Should().BeFalse();
+        Press(window, Key.Backspace).Should().BeFalse();
         window.Draw();
         window.Dispose();
     }
@@ -272,6 +281,6 @@ public class TextFieldTests
         var window = Mount(() => TextField(name, "placeholder"), out _);
         Type(window, " lovelace");
         window.Dispose();
-        Assert.Equal(before, LiveCounts);
+        LiveCounts.Should().Be(before);
     }
 }

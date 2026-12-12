@@ -1,7 +1,9 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
+
 using Iodine.CSUI;
+
 using Xunit;
 
 namespace Iodine.CSUI.Tests;
@@ -25,10 +27,10 @@ public class ColorTests
         Near((128, 128, 128), (p[4], p[5], p[6]), 1);            // the same white and curve: grey stays grey
         Near((255, 0, 0), (p[8], p[9], p[10]), 1);                // P3's red is past sRGB's: clipped to it
         Near(P3ToSrgb(0, 255, 0), (p[12], p[13], p[14]));
-        Assert.True(p[13] == 255 && p[12] == 0);                  // P3's green, clipped too
+        (p[13] == 255 && p[12] == 0).Should().BeTrue();                  // P3's green, clipped too
         // Not converted, the same file draws P3's values as sRGB.
         var plain = ImageData.Decode(Png(4, 1, 6, px)).Pixels.Span;
-        Assert.Equal((200, 150, 100), (plain[0], plain[1], plain[2]));
+        ((plain[0], plain[1], plain[2])).Should().Be((200, 150, 100));
     }
 
     [Fact]
@@ -44,15 +46,15 @@ public class ColorTests
         jpeg.AddRange([0xFF, 0xDA, 0, 2, 0xFF, 0xD9]);
         var fromJpeg = ColorProfile.Of(jpeg.ToArray());
         var direct = ColorProfile.FromIcc(icc);
-        Assert.NotNull(fromJpeg);
-        Assert.Equal(direct!.Matrix.ToArray(), fromJpeg.Matrix.ToArray());
-        Assert.Equal(direct.Curve(1).ToArray(), fromJpeg.Curve(1).ToArray());
+        fromJpeg.Should().NotBeNull();
+        fromJpeg.Matrix.ToArray().Should().Equal(direct!.Matrix.ToArray());
+        fromJpeg.Curve(1).ToArray().Should().Equal(direct.Curve(1).ToArray());
 
         // A chunk missing: the profile is not used.
         var cut = new List<byte> { 0xFF, 0xD8 };
         Segment(cut, 0xE2, [.. "ICC_PROFILE\0"u8, 2, 2, .. icc[half..]]);
         cut.AddRange([0xFF, 0xDA, 0, 2]);
-        Assert.Null(ColorProfile.Of(cut.ToArray()));
+        ColorProfile.Of(cut.ToArray()).Should().BeNull();
     }
 
     [Fact]
@@ -63,14 +65,14 @@ public class ColorTests
         var linear = ImageData.Decode(Png(2, 1, 6, px, ("gAMA", U32(100000)))).Pixels.Span;
         Near((188, 188, 188), (linear[0], linear[1], linear[2]), 1);
         // sRGB said, or 1/2.2 alone (what encoders write for sRGB): left alone.
-        Assert.Null(ColorProfile.Of(Png(2, 1, 6, px, ("gAMA", U32(100000)), ("sRGB", [0]))));
-        Assert.Null(ColorProfile.Of(Png(2, 1, 6, px, ("gAMA", U32(45455)))));
+        ColorProfile.Of(Png(2, 1, 6, px, ("gAMA", U32(100000)), ("sRGB", [0]))).Should().BeNull();
+        ColorProfile.Of(Png(2, 1, 6, px, ("gAMA", U32(45455)))).Should().BeNull();
         // P3's primaries and white given as xy, with sRGB's curve: as the P3 profile converts.
         var chrm = Png(2, 1, 6, px, ("gAMA", U32(45455)), ("cHRM", [.. U32(31270), .. U32(32900), .. U32(68000), .. U32(32000), .. U32(26500), .. U32(69000), .. U32(15000), .. U32(6000)]));
         var p = ImageData.Decode(chrm).Pixels.Span;
         Near(P3ToSrgb(200, 150, 100), (p[4], p[5], p[6]));
         // A profile wins over sRGB said beside it.
-        Assert.NotNull(ColorProfile.Of(Png(2, 1, 6, px, ("sRGB", [0]), ("iCCP", Iccp(DisplayP3)))));
+        ColorProfile.Of(Png(2, 1, 6, px, ("sRGB", [0]), ("iCCP", Iccp(DisplayP3)))).Should().NotBeNull();
     }
 
     [Fact]
@@ -79,7 +81,7 @@ public class ColorTests
         var gray = Icc("GRAY", "XYZ ", ("kTRC", Gamma(1)));
         var p = ImageData.Decode(Png(2, 1, 0, [128, 255], ("iCCP", Iccp(gray)))).Pixels.Span;
         Near((188, 188, 188), (p[0], p[1], p[2]), 1);
-        Assert.Equal((255, 255, 255), (p[4], p[5], p[6]));
+        ((p[4], p[5], p[6])).Should().Be((255, 255, 255));
     }
 
     [Fact]
@@ -87,16 +89,16 @@ public class ColorTests
     {
         byte[] px = [200, 150, 100, 255];
         // sRGB's own profile (its primaries rounded as profiles store them): nothing to do.
-        Assert.Null(ColorProfile.Of(Png(1, 1, 6, px, ("iCCP", Iccp(RgbProfile(SrgbRed, SrgbGreen, SrgbBlue, SrgbCurve()))))));
+        ColorProfile.Of(Png(1, 1, 6, px, ("iCCP", Iccp(RgbProfile(SrgbRed, SrgbGreen, SrgbBlue, SrgbCurve()))))).Should().BeNull();
         // Lookup tables only, a Lab connection space, CMYK, a damaged profile, a damaged compressed stream.
-        Assert.Null(ColorProfile.Of(Png(1, 1, 6, px, ("iCCP", Iccp(Icc("RGB ", "XYZ ", ("A2B0", new byte[64])))))));
-        Assert.Null(ColorProfile.Of(Png(1, 1, 6, px, ("iCCP", Iccp(Icc("RGB ", "Lab ", ("rXYZ", Xyz(P3Red))))))));
-        Assert.Null(ColorProfile.Of(Png(1, 1, 6, px, ("iCCP", Iccp(Icc("CMYK", "XYZ "))))));
-        Assert.Null(ColorProfile.Of(Png(1, 1, 6, px, ("iCCP", Iccp(DisplayP3[..100])))));
-        Assert.Null(ColorProfile.Of(Png(1, 1, 6, px, ("iCCP", [.. "p3\0"u8, 0, 1, 2, 3, 4]))));
-        Assert.Equal((200, 150, 100), Rgb(ImageData.Decode(Png(1, 1, 6, px, ("iCCP", [.. "p3\0"u8, 0, 1, 2, 3, 4])))));
+        ColorProfile.Of(Png(1, 1, 6, px, ("iCCP", Iccp(Icc("RGB ", "XYZ ", ("A2B0", new byte[64])))))).Should().BeNull();
+        ColorProfile.Of(Png(1, 1, 6, px, ("iCCP", Iccp(Icc("RGB ", "Lab ", ("rXYZ", Xyz(P3Red))))))).Should().BeNull();
+        ColorProfile.Of(Png(1, 1, 6, px, ("iCCP", Iccp(Icc("CMYK", "XYZ "))))).Should().BeNull();
+        ColorProfile.Of(Png(1, 1, 6, px, ("iCCP", Iccp(DisplayP3[..100])))).Should().BeNull();
+        ColorProfile.Of(Png(1, 1, 6, px, ("iCCP", [.. "p3\0"u8, 0, 1, 2, 3, 4]))).Should().BeNull();
+        Rgb(ImageData.Decode(Png(1, 1, 6, px, ("iCCP", [.. "p3\0"u8, 0, 1, 2, 3, 4])))).Should().Be((200, 150, 100));
         // Formats that carry no colour space.
-        Assert.Null(ColorProfile.Of("GIF89a"u8.ToArray()));
+        ColorProfile.Of("GIF89a"u8.ToArray()).Should().BeNull();
     }
 
     [Fact]
@@ -110,8 +112,11 @@ public class ColorTests
         var b = px.ToArray();
         profile.ToSrgbScalar(a);
         profile.ToSrgbVector(b);
-        Assert.Equal(a, b);
-        for (int i = 3; i < px.Length; i += 4) Assert.Equal(px[i], a[i]);   // alpha untouched
+        b.Should().Equal(a);
+        for (int i = 3; i < px.Length; i += 4)
+        {
+            a[i].Should().Be(px[i]);   // alpha untouched
+        }
     }
 
     // ---------------------------------------------------------------- reference
@@ -127,8 +132,8 @@ public class ColorTests
     }
 
     static void Near((int, int, int) expected, (int, int, int) actual, int tolerance = 2) =>
-        Assert.True(Math.Abs(expected.Item1 - actual.Item1) <= tolerance && Math.Abs(expected.Item2 - actual.Item2) <= tolerance
-            && Math.Abs(expected.Item3 - actual.Item3) <= tolerance, $"expected {expected}, got {actual}");
+        (Math.Abs(expected.Item1 - actual.Item1) <= tolerance && Math.Abs(expected.Item2 - actual.Item2) <= tolerance
+            && Math.Abs(expected.Item3 - actual.Item3) <= tolerance).Should().BeTrue($"expected {expected}, got {actual}");
 
     static (int, int, int) Rgb(ImageData image) => (image.Pixels.Span[0], image.Pixels.Span[1], image.Pixels.Span[2]);
 
@@ -157,7 +162,10 @@ public class ColorTests
             table.AddRange(U32((uint)(at + body.Count)));
             table.AddRange(U32((uint)data.Length));
             body.AddRange(data);
-            while (body.Count % 4 != 0) body.Add(0);
+            while (body.Count % 4 != 0)
+            {
+                body.Add(0);
+            }
         }
         var header = new byte[128];
         BinaryPrimitives.WriteUInt32BigEndian(header, (uint)(at + body.Count));
@@ -172,7 +180,11 @@ public class ColorTests
     static byte[] Zlib(byte[] data)
     {
         using var ms = new MemoryStream();
-        using (var z = new ZLibStream(ms, CompressionLevel.Optimal, true)) z.Write(data);
+        using (var z = new ZLibStream(ms, CompressionLevel.Optimal, true))
+        {
+            z.Write(data);
+        }
+
         return ms.ToArray();
     }
 
@@ -184,7 +196,11 @@ public class ColorTests
         int bpp = colorType switch { 0 => 1, 2 => 3, _ => 4 };
         var png = new List<byte> { 137, 80, 78, 71, 13, 10, 26, 10 };
         Chunk(png, "IHDR", [.. U32((uint)w), .. U32((uint)h), 8, colorType, 0, 0, 0]);
-        foreach (var (type, data) in chunks) Chunk(png, type, data);
+        foreach (var (type, data) in chunks)
+        {
+            Chunk(png, type, data);
+        }
+
         var raw = new List<byte>();
         for (int y = 0; y < h; y++) { raw.Add(0); raw.AddRange(pixels.AsSpan(y * w * bpp, w * bpp).ToArray()); }
         Chunk(png, "IDAT", Zlib(raw.ToArray()));
@@ -202,7 +218,10 @@ public class ColorTests
         foreach (var b in t.Concat(data))
         {
             crc ^= b;
-            for (int k = 0; k < 8; k++) crc = (crc & 1) != 0 ? 0xEDB88320 ^ (crc >> 1) : crc >> 1;
+            for (int k = 0; k < 8; k++)
+            {
+                crc = (crc & 1) != 0 ? 0xEDB88320 ^ (crc >> 1) : crc >> 1;
+            }
         }
         png.AddRange(U32(crc ^ 0xFFFFFFFF));
     }

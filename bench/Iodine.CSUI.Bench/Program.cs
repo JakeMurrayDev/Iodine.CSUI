@@ -6,7 +6,10 @@ using Iodine.CSUI.Rendering;
 var cmd = args.Length > 0 ? args[0] : "run";
 var opts = Options.Parse(args.Skip(1).ToArray());
 Cpu.UseInteractiveQos();
-if (cmd == "shell") return ShellCheck.Run(TextSystem.CreateDefault()) ? 0 : 1;   // a real window: before any headless GPU
+if (cmd == "shell")
+{
+    return ShellCheck.Run(TextSystem.CreateDefault()) ? 0 : 1;   // a real window: before any headless GPU
+}
 
 using var gpu = GpuContext.CreateHeadless();
 var text = TextSystem.CreateDefault();

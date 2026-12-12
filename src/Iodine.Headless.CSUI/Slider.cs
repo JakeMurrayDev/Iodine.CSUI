@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.Headless.CSUI;
@@ -69,7 +70,11 @@ public sealed class Slider
     /// </summary>
     public Slider(params Signal<double>[] values)
     {
-        if (values.Length == 0) throw new ArgumentException("A slider needs at least one value.", nameof(values));
+        if (values.Length == 0)
+        {
+            throw new ArgumentException("A slider needs at least one value.", nameof(values));
+        }
+
         _values = values;
         _shown = new double[values.Length];
         _candidate = new double[values.Length];
@@ -88,7 +93,11 @@ public sealed class Slider
     static Signal<double>[] Signals(ReadOnlySpan<double> values)
     {
         var signals = new Signal<double>[values.Length];
-        for (int i = 0; i < values.Length; i++) signals[i] = Signal(values[i]);
+        for (int i = 0; i < values.Length; i++)
+        {
+            signals[i] = Signal(values[i]);
+        }
+
         return signals;
     }
 
@@ -100,7 +109,11 @@ public sealed class Slider
     {
         get
         {
-            foreach (var v in _values) _ = v.Value;   // order depends on them all
+            foreach (var v in _values)
+            {
+                _ = v.Value;   // order depends on them all
+            }
+
             return Shown()[thumb];
         }
     }
@@ -163,7 +176,11 @@ public sealed class Slider
     public Node Root(Node node)
     {
         node.Role(Role.Group);
-        if (_label.IsAlive) node.LabelledBy(_label);
+        if (_label.IsAlive)
+        {
+            node.LabelledBy(_label);
+        }
+
         return Mirror(node);
     }
 
@@ -183,7 +200,11 @@ public sealed class Slider
         var text = Text("").AccessibilityHidden();
         text.Bind(() =>
         {
-            foreach (var v in _values) _ = v.Value;
+            foreach (var v in _values)
+            {
+                _ = v.Value;
+            }
+
             return 0;
         }, (n, _) => WriteValues(n));
         return Mirror(text);
@@ -196,7 +217,11 @@ public sealed class Slider
     public Node Control(Node node)
     {
         _control = node;
-        if (!_track.IsAlive) _frame.Set(node);
+        if (!_track.IsAlive)
+        {
+            _frame.Set(node);
+        }
+
         node.OnMouseDown(e => Press(e));
         node.OnMouseMove(m => Drag(m));
         node.OnMouseUp(_ => Release());
@@ -219,14 +244,31 @@ public sealed class Slider
     {
         ref var st = ref node.StyleRef;
         st.Position = Position.Absolute;
-        if (Vertical) st.Inset.Bottom = 0;
-        else if (Rtl) st.Inset.Right = 0;
-        else st.Inset.Left = 0;
+        if (Vertical)
+        {
+            st.Inset.Bottom = 0;
+        }
+        else if (Rtl)
+        {
+            st.Inset.Right = 0;
+        }
+        else
+        {
+            st.Inset.Left = 0;
+        }
+
         node.Bind(() => IndicatorSpan(), (n, span) =>
         {
             ref var s = ref n.StyleRef;
-            if (Vertical) s.Height = Length.Px(span.Length);
-            else s.Width = Length.Px(span.Length);
+            if (Vertical)
+            {
+                s.Height = Length.Px(span.Length);
+            }
+            else
+            {
+                s.Width = Length.Px(span.Length);
+            }
+
             n.Transform(Vertical ? Transform.Translate(0, -span.Start) : Transform.Translate(Rtl ? -span.Start : span.Start, 0));
         });
         node.Hidden(() => !float.IsFinite(IndicatorSpan().Length));
@@ -242,19 +284,38 @@ public sealed class Slider
     {
         int i = index >= 0 ? index : _thumbCount;
         _thumbCount = Math.Max(_thumbCount, i + 1);
-        if (i >= _values.Length) return node.Hidden(true);   // more thumbs than values: the extras stay out
+        if (i >= _values.Length)
+        {
+            return node.Hidden(true);   // more thumbs than values: the extras stay out
+        }
+
         _thumbs[i] = node;
         _thumbDisabled[i] = disabled;
         ref var st = ref node.StyleRef;
         st.Position = Position.Absolute;
-        if (Vertical) st.Inset.Top = 0;
-        else st.Inset.Left = 0;
+        if (Vertical)
+        {
+            st.Inset.Top = 0;
+        }
+        else
+        {
+            st.Inset.Left = 0;
+        }
+
         node.Role(Role.Slider).Range(() => this[i], Min, Max).Focusable();
-        if (Vertical) node.AccessOrientation(Orientation.Vertical);
-        if (_label.IsAlive) node.LabelledBy(_label);
+        if (Vertical)
+        {
+            node.AccessOrientation(Orientation.Vertical);
+        }
+
+        if (_label.IsAlive)
+        {
+            node.LabelledBy(_label);
+        }
+
         node.OnFocus(focused => _active.Set(focused ? i : -1));
         node.OnKeyDown(k => Key(i, k));
-        node.OnMouseDown(e => { if (e.Button == MouseButton.Left) _pressedThumb = i; });
+        node.OnMouseDown(e => { if (e.Button == MouseButton.Left) { _pressedThumb = i; } });
         node.Bind(() => ThumbCentre(i, node), (n, c) =>
         {
             float size = Vertical ? n.Layout.Height : n.Layout.Width;
@@ -262,14 +323,22 @@ public sealed class Slider
         });
         node.Hidden(() => !float.IsFinite(ThumbCentre(i, node)));
         Mirror(node);
-        if (disabled is not null) node.Disabled(() => disabled() || IsDisabled());
+        if (disabled is not null)
+        {
+            node.Disabled(() => disabled() || IsDisabled());
+        }
+
         return node;
     }
 
     Node Mirror(Node part)
     {
         part.State(NodeStates.Dragging, () => _dragging.Value);
-        if (Disabled is not null) part.Disabled(Disabled);
+        if (Disabled is not null)
+        {
+            part.Disabled(Disabled);
+        }
+
         return part;
     }
 
@@ -277,7 +346,10 @@ public sealed class Slider
 
     bool ThumbDisabled(int i)
     {
-        using (UntrackScope()) return IsDisabled() || (_thumbDisabled[i] is { } d && d());
+        using (UntrackScope())
+        {
+            return IsDisabled() || (_thumbDisabled[i] is { } d && d());
+        }
     }
 
     // ---------------------------------------------------------------- placement
@@ -291,7 +363,11 @@ public sealed class Slider
             double v = _values[i].Peek();
             shown[i] = double.IsNaN(v) ? Min : Math.Clamp(v, Min, Math.Max(Min, Max));
         }
-        if (shown.Length > 1) SortFew(shown);
+        if (shown.Length > 1)
+        {
+            SortFew(shown);
+        }
+
         return shown;
     }
 
@@ -303,7 +379,11 @@ public sealed class Slider
         {
             double v = values[i];
             int j = i - 1;
-            for (; j >= 0 && values[j] > v; j--) values[j + 1] = values[j];
+            for (; j >= 0 && values[j] > v; j--)
+            {
+                values[j + 1] = values[j];
+            }
+
             values[j + 1] = v;
         }
     }
@@ -314,7 +394,11 @@ public sealed class Slider
     float FrameLength()
     {
         var frame = _frame.Value;
-        if (!frame.IsAlive) return float.NaN;
+        if (!frame.IsAlive)
+        {
+            return float.NaN;
+        }
+
         var b = frame.BoundsIn();
         ref readonly var st = ref frame.Style;
         return Vertical ? b.Height - st.BorderWidths.Vertical : b.Width - st.BorderWidths.Horizontal;
@@ -329,7 +413,11 @@ public sealed class Slider
     {
         float length = FrameLength();
         double f = Fraction(this[i]);
-        if (!float.IsFinite(length) || !double.IsFinite(f)) return float.NaN;
+        if (!float.IsFinite(length) || !double.IsFinite(f))
+        {
+            return float.NaN;
+        }
+
         var self = node.BoundsIn(_frame.Value);
         float along = Along(f, length, Vertical ? self.Height : self.Width);
         return Vertical || Rtl ? length - along : along;
@@ -338,16 +426,28 @@ public sealed class Slider
     (float Start, float Length) IndicatorSpan()
     {
         float length = FrameLength();
-        if (!float.IsFinite(length)) return (0, float.NaN);
+        if (!float.IsFinite(length))
+        {
+            return (0, float.NaN);
+        }
+
         double first = Fraction(this[0]), last = Fraction(this[_values.Length - 1]);
-        if (!double.IsFinite(first)) return (0, float.NaN);
+        if (!double.IsFinite(first))
+        {
+            return (0, float.NaN);
+        }
+
         float thumb = 0;
         if (Alignment == ThumbAlignment.Edge && _thumbs[0].IsAlive)
         {
             var self = _thumbs[0].BoundsIn(_frame.Value);
             thumb = Vertical ? self.Height : self.Width;
         }
-        if (_values.Length == 1) return (0, Along(first, length, thumb));
+        if (_values.Length == 1)
+        {
+            return (0, Along(first, length, thumb));
+        }
+
         float start = Along(first, length, thumb);
         return (start, Along(last, length, thumb) - start);
     }
@@ -360,7 +460,10 @@ public sealed class Slider
         for (int i = 0; i < shown.Length && i < 8; i++)
         {
             if (i > 0) { " – ".CopyTo(chars[n..]); n += 3; }
-            if (Format.TryFormat(shown[i], chars[n..], out int w)) n += w;
+            if (Format.TryFormat(shown[i], chars[n..], out int w))
+            {
+                n += w;
+            }
         }
         text.SetText(chars[..n]);
     }
@@ -374,39 +477,79 @@ public sealed class Slider
     bool Propose(ChangeReason reason, int thumb, PointerKind? pointer, Modifiers modifiers)
     {
         var candidate = _candidate.AsSpan();
-        if (candidate.Length > 1) SortFew(candidate);
+        if (candidate.Length > 1)
+        {
+            SortFew(candidate);
+        }
+
         double gap = MinGap;
         for (int i = 0; i < candidate.Length; i++)
         {
-            if (double.IsNaN(candidate[i])) return false;
-            if (i > 0 && candidate[i] - candidate[i - 1] < gap - 1e-9) return false;
+            if (double.IsNaN(candidate[i]))
+            {
+                return false;
+            }
+
+            if (i > 0 && candidate[i] - candidate[i - 1] < gap - 1e-9)
+            {
+                return false;
+            }
         }
         bool same = true;
-        for (int i = 0; i < candidate.Length; i++) same &= candidate[i] == _values[i].Peek();
-        if (same) return false;
+        for (int i = 0; i < candidate.Length; i++)
+        {
+            same &= candidate[i] == _values[i].Peek();
+        }
+
+        if (same)
+        {
+            return false;
+        }
+
         if (OnChange is { } handler)
         {
             var details = new ChangeDetails(reason, pointer, modifiers, thumb >= 0 ? _thumbs[thumb] : default);
             handler(candidate, ref details);
-            if (details.IsCanceled) return false;
+            if (details.IsCanceled)
+            {
+                return false;
+            }
         }
         using (BatchScope())
-            for (int i = 0; i < candidate.Length; i++) _values[i].Set(candidate[i]);
+        {
+            for (int i = 0; i < candidate.Length; i++)
+            {
+                _values[i].Set(candidate[i]);
+            }
+        }
+
         return true;
     }
 
     void Commit(ChangeReason reason, PointerKind? pointer)
     {
-        if (OnCommit is not { } handler) return;
+        if (OnCommit is not { } handler)
+        {
+            return;
+        }
+
         var details = new ChangeDetails(reason, pointer);
         Span<double> values = stackalloc double[_values.Length];
-        for (int i = 0; i < values.Length; i++) values[i] = _values[i].Peek();
+        for (int i = 0; i < values.Length; i++)
+        {
+            values[i] = _values[i].Peek();
+        }
+
         handler(values, in details);
     }
 
     double RoundToStep(double value)
     {
-        if (Step <= 0) return value;
+        if (Step <= 0)
+        {
+            return value;
+        }
+
         double steps = Math.Floor((value - Min) / Step + 0.5);
         return Math.Round(steps * Step + Min, Math.Max(Decimals(Step), Decimals(Min)));
     }
@@ -414,7 +557,11 @@ public sealed class Slider
     // How many decimals a number has as written: 0.05 has 2, 5e-8 has 8.
     static int Decimals(double value)
     {
-        if (value == 0 || !double.IsFinite(value) || Math.Abs(value) > 7.9e27 || Math.Abs(value) < 1e-28) return 0;
+        if (value == 0 || !double.IsFinite(value) || Math.Abs(value) > 7.9e27 || Math.Abs(value) < 1e-28)
+        {
+            return 0;
+        }
+
         decimal d = (decimal)value / 1.000000000000000000000000000000000m;   // drops trailing zeros
         return Math.Min((int)d.Scale, 15);
     }
@@ -423,7 +570,11 @@ public sealed class Slider
 
     bool Key(int i, in KeyDownEvent k)
     {
-        if (ThumbDisabled(i)) return false;
+        if (ThumbDisabled(i))
+        {
+            return false;
+        }
+
         bool shift = (k.Modifiers & Modifiers.Shift) != 0;
         double amount = shift ? LargeStep : Step;
         double? to = k.Key switch
@@ -438,13 +589,21 @@ public sealed class Slider
             Iodine.CSUI.Key.End => i == _values.Length - 1 ? Max : Shown()[i + 1] - MinGap,
             _ => null,
         };
-        if (to is not { } value) return false;
+        if (to is not { } value)
+        {
+            return false;
+        }
+
         var shown = Shown();
         shown.CopyTo(_candidate);
         // Keys never pass a neighbour.
         double low = i > 0 ? shown[i - 1] : double.NegativeInfinity, high = i < shown.Length - 1 ? shown[i + 1] : double.PositiveInfinity;
         _candidate[i] = Math.Clamp(value, low, Math.Max(low, high));
-        if (Propose(ChangeReason.Keyboard, i, PointerKind.Keyboard, k.Modifiers)) Commit(ChangeReason.Keyboard, PointerKind.Keyboard);
+        if (Propose(ChangeReason.Keyboard, i, PointerKind.Keyboard, k.Modifiers))
+        {
+            Commit(ChangeReason.Keyboard, PointerKind.Keyboard);
+        }
+
         return true;
     }
 
@@ -462,7 +621,11 @@ public sealed class Slider
     // The value under a pointer position, snapped to the step and clamped; NaN without a laid-out control.
     double ValueAt(Point position, float thumbSize)
     {
-        if (!_control.IsAlive) return double.NaN;
+        if (!_control.IsAlive)
+        {
+            return double.NaN;
+        }
+
         var origin = _control.WindowPosition;
         var box = _control.Layout;
         ref readonly var st = ref _control.Style;
@@ -480,7 +643,11 @@ public sealed class Slider
             start = origin.X + st.BorderWidths.Left + st.Padding.Left + inset;
             pos = Rtl ? start + size - (position.X - _grab) : position.X - _grab - start;
         }
-        if (size <= 0) return double.NaN;
+        if (size <= 0)
+        {
+            return double.NaN;
+        }
+
         double fraction = Math.Clamp(pos / size, 0, 1);
         return Math.Clamp(RoundToStep((Max - Min) * fraction + Min), Min, Math.Max(Min, Max));
     }
@@ -492,10 +659,22 @@ public sealed class Slider
     float GrabOffset(int i, Point position)
     {
         var frame = _frame.Peek();
-        if (!_thumbs[i].IsAlive || !frame.IsAlive) return 0;
+        if (!_thumbs[i].IsAlive || !frame.IsAlive)
+        {
+            return 0;
+        }
+
         float centre;
-        using (UntrackScope()) centre = ThumbCentre(i, _thumbs[i]);
-        if (!float.IsFinite(centre)) return 0;
+        using (UntrackScope())
+        {
+            centre = ThumbCentre(i, _thumbs[i]);
+        }
+
+        if (!float.IsFinite(centre))
+        {
+            return 0;
+        }
+
         var at = frame.WindowPosition;
         ref readonly var st = ref frame.Style;
         return Vertical ? position.Y - (at.Y + st.BorderWidths.Top + centre) : position.X - (at.X + st.BorderWidths.Left + centre);
@@ -505,7 +684,11 @@ public sealed class Slider
     {
         int onThumb = _pressedThumb;
         _pressedThumb = -1;
-        if (e.Button != MouseButton.Left || IsDisabled()) return;
+        if (e.Button != MouseButton.Left || IsDisabled())
+        {
+            return;
+        }
+
         _grab = 0;
         _changed = false;
         var shown = Shown();
@@ -513,7 +696,14 @@ public sealed class Slider
         if (onThumb >= 0 && !ThumbDisabled(onThumb))
         {
             // Of thumbs stacked at the top, the lowest is taken, so they can be pulled apart.
-            if (shown[onThumb] >= Max) while (onThumb > 0 && shown[onThumb - 1] >= Max && !ThumbDisabled(onThumb - 1)) onThumb--;
+            if (shown[onThumb] >= Max)
+            {
+                while (onThumb > 0 && shown[onThumb - 1] >= Max && !ThumbDisabled(onThumb - 1))
+                {
+                    onThumb--;
+                }
+            }
+
             _pressed = onThumb;
             _grab = GrabOffset(onThumb, e.Position);
             _dragging.Set(true);
@@ -523,34 +713,64 @@ public sealed class Slider
         int nearest = -1;
         double best = double.PositiveInfinity;
         double pressed = ValueAt(e.Position, ThumbSize(0));
-        if (double.IsNaN(pressed)) return;
+        if (double.IsNaN(pressed))
+        {
+            return;
+        }
+
         for (int i = 0; i < shown.Length; i++)
         {
-            if (ThumbDisabled(i)) continue;
+            if (ThumbDisabled(i))
+            {
+                continue;
+            }
+
             double distance = Math.Abs(shown[i] - pressed);
             if (distance <= best) { best = distance; nearest = i; }   // ties go to the later thumb
         }
-        if (nearest < 0) return;
+        if (nearest < 0)
+        {
+            return;
+        }
+
         _pressed = nearest;
         _dragging.Set(true);
-        if (_thumbs[nearest].IsAlive && !_thumbs[nearest].IsFocused) _thumbs[nearest].Focus();
+        if (_thumbs[nearest].IsAlive && !_thumbs[nearest].IsFocused)
+        {
+            _thumbs[nearest].Focus();
+        }
+
         Move(pressed, ChangeReason.TrackPress, e.Pointer, e.Modifiers);
     }
 
     void Drag(in MouseMoveEvent m)
     {
-        if (_pressed < 0) return;
+        if (_pressed < 0)
+        {
+            return;
+        }
+
         if (IsDisabled()) { Drop(); return; }
         double value = ValueAt(m.Position, ThumbSize(_pressed));
-        if (!double.IsNaN(value)) Move(value, ChangeReason.Drag, m.Pointer, m.Modifiers);
+        if (!double.IsNaN(value))
+        {
+            Move(value, ChangeReason.Drag, m.Pointer, m.Modifiers);
+        }
     }
 
     void Release()
     {
-        if (_pressed < 0) return;
+        if (_pressed < 0)
+        {
+            return;
+        }
+
         bool changed = _changed && !IsDisabled();
         Drop();
-        if (changed) Commit(_lastReason, PointerKind.Mouse);
+        if (changed)
+        {
+            Commit(_lastReason, PointerKind.Mouse);
+        }
     }
 
     void Drop()
@@ -565,19 +785,33 @@ public sealed class Slider
     {
         int i = _pressed;
         var shown = Shown();
-        if (i >= shown.Length) return;
+        if (i >= shown.Length)
+        {
+            return;
+        }
+
         shown.CopyTo(_candidate);
         double gap = MinGap;
         int last = shown.Length - 1;
         int moved = i;
-        if (shown.Length == 1) _candidate[0] = value;
+        if (shown.Length == 1)
+        {
+            _candidate[0] = value;
+        }
         else if (Collision == ThumbCollision.Push)
         {
             double v = Math.Clamp(value, Min + i * gap, Math.Max(Min + i * gap, Max - (last - i) * gap));
             _candidate[i] = v;
             // Those ahead are pushed on and those behind back, each returning toward where it was when pressed.
-            for (int j = i + 1; j <= last; j++) _candidate[j] = Math.Round(Math.Min(Math.Max(_baseline[j], _candidate[j - 1] + gap), Max - (last - j) * gap), 12);
-            for (int j = i - 1; j >= 0; j--) _candidate[j] = Math.Round(Math.Max(Math.Min(_baseline[j], _candidate[j + 1] - gap), Min + j * gap), 12);
+            for (int j = i + 1; j <= last; j++)
+            {
+                _candidate[j] = Math.Round(Math.Min(Math.Max(_baseline[j], _candidate[j - 1] + gap), Max - (last - j) * gap), 12);
+            }
+
+            for (int j = i - 1; j >= 0; j--)
+            {
+                _candidate[j] = Math.Round(Math.Max(Math.Min(_baseline[j], _candidate[j + 1] - gap), Min + j * gap), 12);
+            }
         }
         else
         {
@@ -597,15 +831,25 @@ public sealed class Slider
                 _candidate[i - 1] = to;
                 _candidate[i] = Math.Max(shown[i - 1], to + gap);
             }
-            else _candidate[i] = Math.Clamp(value, low, Math.Max(low, high));
+            else
+            {
+                _candidate[i] = Math.Clamp(value, low, Math.Max(low, high));
+            }
         }
-        if (!Propose(reason, moved, pointer, modifiers)) return;
+        if (!Propose(reason, moved, pointer, modifiers))
+        {
+            return;
+        }
+
         _changed = true;
         _lastReason = reason;
         if (moved != i)
         {
             _pressed = moved;
-            if (_thumbs[moved].IsAlive) _thumbs[moved].Focus();
+            if (_thumbs[moved].IsAlive)
+            {
+                _thumbs[moved].Focus();
+            }
         }
     }
 }

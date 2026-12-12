@@ -52,8 +52,16 @@ public readonly record struct Bounds(float X, float Y, float Width, float Height
     /// <summary>The smallest bounds containing both. An empty operand contributes nothing.</summary>
     public Bounds Union(in Bounds o)
     {
-        if (o.IsEmpty) return this;
-        if (IsEmpty) return o;
+        if (o.IsEmpty)
+        {
+            return this;
+        }
+
+        if (IsEmpty)
+        {
+            return o;
+        }
+
         float x0 = MathF.Min(X, o.X), y0 = MathF.Min(Y, o.Y);
         return new Bounds(x0, y0, MathF.Max(Right, o.Right) - x0, MathF.Max(Bottom, o.Bottom) - y0);
     }

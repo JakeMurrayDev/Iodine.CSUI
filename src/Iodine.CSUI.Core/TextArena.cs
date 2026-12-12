@@ -28,7 +28,11 @@ public class SlotArena<T> where T : unmanaged
 
     public SlotArena(int initialSlots = 4096)
     {
-        if (Unsafe.SizeOf<T>() * MinCapacity < sizeof(int)) throw new NotSupportedException("A run must hold a free-list link.");
+        if (Unsafe.SizeOf<T>() * MinCapacity < sizeof(int))
+        {
+            throw new NotSupportedException("A run must hold a free-list link.");
+        }
+
         Items = new T[Math.Max(initialSlots, MinCapacity)];
     }
 
@@ -50,7 +54,11 @@ public class SlotArena<T> where T : unmanaged
     /// <summary>The smallest size class whose runs hold <paramref name="length"/> characters.</summary>
     public static int ClassFor(int length)
     {
-        if (length <= MinCapacity) return 0;
+        if (length <= MinCapacity)
+        {
+            return 0;
+        }
+
         int p = 31 - BitOperations.LeadingZeroCount((uint)length - 1);   // 2^p < length <= 2^(p+1)
         return length <= 3 << (p - 1) ? 2 * p - 3 : 2 * p - 2;
     }
@@ -72,7 +80,11 @@ public class SlotArena<T> where T : unmanaged
         }
         else
         {
-            if (_top + cap > Items.Length) Resize(Math.Max(_top + cap, Items.Length + Items.Length / 2));
+            if (_top + cap > Items.Length)
+            {
+                Resize(Math.Max(_top + cap, Items.Length + Items.Length / 2));
+            }
+
             offset = _top;
             _top += cap;
         }
@@ -103,7 +115,10 @@ public class SlotArena<T> where T : unmanaged
     {
         DropFreeRunsAtTop();
         int n = Math.Max(MinCapacity, _top + headroom);
-        if (n < Items.Length) Resize(n);
+        if (n < Items.Length)
+        {
+            Resize(n);
+        }
     }
 
     /// <summary>Lower the top past free runs that reach it, and rebuild the free lists from what is left.</summary>
@@ -111,15 +126,34 @@ public class SlotArena<T> where T : unmanaged
     {
         int count = 0;
         for (int c = 0; c < _free.Length; c++)
-            for (int f = _free[c]; f != 0; f = Unsafe.ReadUnaligned<int>(ref LinkAt(f - 1))) count++;
-        if (count == 0) return;
+        {
+            for (int f = _free[c]; f != 0; f = Unsafe.ReadUnaligned<int>(ref LinkAt(f - 1)))
+            {
+                count++;
+            }
+        }
+
+        if (count == 0)
+        {
+            return;
+        }
+
         var runs = new (int Offset, int Class)[count];   // a trim is rare: it may allocate
         int k = 0;
         for (int c = 0; c < _free.Length; c++)
-            for (int f = _free[c]; f != 0; f = Unsafe.ReadUnaligned<int>(ref LinkAt(f - 1))) runs[k++] = (f - 1, c);
+        {
+            for (int f = _free[c]; f != 0; f = Unsafe.ReadUnaligned<int>(ref LinkAt(f - 1)))
+            {
+                runs[k++] = (f - 1, c);
+            }
+        }
+
         Array.Sort(runs);
         while (count > 0 && runs[count - 1].Offset + CapacityOf(runs[count - 1].Class) == _top)
+        {
             _top = runs[--count].Offset;
+        }
+
         Array.Clear(_free);
         // Highest first, so each list hands out its lowest run first.
         for (int i = count - 1; i >= 0; i--)

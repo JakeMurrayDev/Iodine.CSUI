@@ -143,8 +143,15 @@ internal static class TestColorFont
         w.Patch32(layerList, layerStart);
         w.U32((uint)layers.Length);
         var layerOffsets = new int[layers.Length];
-        for (int i = 0; i < layers.Length; i++) layerOffsets[i] = w.Offset32();
-        for (int i = 0; i < layers.Length; i++) w.Patch32(layerOffsets[i], Write(w, layers[i]) - layerStart);
+        for (int i = 0; i < layers.Length; i++)
+        {
+            layerOffsets[i] = w.Offset32();
+        }
+
+        for (int i = 0; i < layers.Length; i++)
+        {
+            w.Patch32(layerOffsets[i], Write(w, layers[i]) - layerStart);
+        }
 
         // Clip list: format 1, one clip per clipped glyph, each a format 1 box.
         var clipped = glyphs.Where(g => g.Paint is ClipBox).ToArray();
@@ -273,16 +280,27 @@ internal static class TestColorFont
         for (int id = 0; id < GlyphCount; id++)
         {
             loca.U32((uint)glyf.Length);
-            if (id < 1 || id > Outlines.Length) continue;   // .notdef and colour glyphs: no outline
+            if (id < 1 || id > Outlines.Length)
+            {
+                continue;   // .notdef and colour glyphs: no outline
+            }
+
             var (x0, y0, x1, y1) = Outlines[id - 1];
             glyf.I16(1);
             glyf.I16(x0); glyf.I16(y0); glyf.I16(x1); glyf.I16(y1);
             glyf.U16(3);                 // the one contour ends at point 3
             glyf.U16(0);                 // no instructions
-            for (int i = 0; i < 4; i++) glyf.U8(1);   // on the curve; coordinates are 16-bit deltas
+            for (int i = 0; i < 4; i++)
+            {
+                glyf.U8(1);   // on the curve; coordinates are 16-bit deltas
+            }
+
             glyf.I16(x0); glyf.I16(0); glyf.I16((short)(x1 - x0)); glyf.I16(0);                    // x: x0, x0, x1, x1
             glyf.I16(y0); glyf.I16((short)(y1 - y0)); glyf.I16(0); glyf.I16((short)(y0 - y1));     // y: y0, y1, y1, y0
-            while (glyf.Length % 4 != 0) glyf.U8(0);
+            while (glyf.Length % 4 != 0)
+            {
+                glyf.U8(0);
+            }
         }
         loca.U32((uint)glyf.Length);
         return (glyf.ToArray(), loca.ToArray());
@@ -311,7 +329,11 @@ internal static class TestColorFont
         w.I16(800); w.I16(-200); w.I16(0);
         w.U16(1000); w.I16(0); w.I16(100); w.I16(900);
         w.I16(1); w.I16(0); w.I16(0);
-        for (int i = 0; i < 4; i++) w.I16(0);
+        for (int i = 0; i < 4; i++)
+        {
+            w.I16(0);
+        }
+
         w.I16(0);
         w.U16(GlyphCount);
         return w.ToArray();
@@ -334,7 +356,11 @@ internal static class TestColorFont
         w.U32(0x00010000);
         w.U16(GlyphCount); w.U16(4); w.U16(1); w.U16(0); w.U16(0);
         w.U16(2);
-        for (int i = 0; i < 8; i++) w.U16(0);
+        for (int i = 0; i < 8; i++)
+        {
+            w.U16(0);
+        }
+
         return w.ToArray();
     }
 
@@ -342,10 +368,22 @@ internal static class TestColorFont
     {
         var w = new Writer();
         w.U16(4); w.I16(1000); w.U16(400); w.U16(5); w.U16(0);
-        for (int i = 0; i < 10; i++) w.I16(0);   // sub- and superscript, strikeout
+        for (int i = 0; i < 10; i++)
+        {
+            w.I16(0);   // sub- and superscript, strikeout
+        }
+
         w.I16(0);                                // family class
-        for (int i = 0; i < 10; i++) w.U8(0);    // PANOSE
-        for (int i = 0; i < 4; i++) w.U32(0);    // Unicode ranges
+        for (int i = 0; i < 10; i++)
+        {
+            w.U8(0);    // PANOSE
+        }
+
+        for (int i = 0; i < 4; i++)
+        {
+            w.U32(0);    // Unicode ranges
+        }
+
         w.U8((byte)'N'); w.U8((byte)'O'); w.U8((byte)'N'); w.U8((byte)'E');
         w.U16(0x40);                             // regular
         w.U16('A'); w.U16('A' + GlyphCount - FirstColor - 1);
@@ -383,9 +421,16 @@ internal static class TestColorFont
         {
             var bytes = Encoding.BigEndianUnicode.GetBytes(names[i]);
             w.U16(3); w.U16(1); w.U16(0x409); w.U16(ids[i]); w.U16((ushort)bytes.Length); w.U16((ushort)strings.Length);
-            foreach (var b in bytes) strings.U8(b);
+            foreach (var b in bytes)
+            {
+                strings.U8(b);
+            }
         }
-        foreach (var b in strings.ToArray()) w.U8(b);
+        foreach (var b in strings.ToArray())
+        {
+            w.U8(b);
+        }
+
         return w.ToArray();
     }
 
@@ -393,7 +438,11 @@ internal static class TestColorFont
     {
         var w = new Writer();
         w.U32(0x00030000); w.U32(0); w.I16(-100); w.I16(50);
-        for (int i = 0; i < 5; i++) w.U32(0);
+        for (int i = 0; i < 5; i++)
+        {
+            w.U32(0);
+        }
+
         return w.ToArray();
     }
 
@@ -408,17 +457,32 @@ internal static class TestColorFont
         int headAt = 0;
         foreach (var (tag, data) in tables)
         {
-            foreach (char c in tag) w.U8((byte)c);
+            foreach (char c in tag)
+            {
+                w.U8((byte)c);
+            }
+
             w.U32(Checksum(data));
-            if (tag == "head") headAt = offset;
+            if (tag == "head")
+            {
+                headAt = offset;
+            }
+
             w.U32((uint)offset);
             w.U32((uint)data.Length);
             offset += (data.Length + 3) & ~3;
         }
         foreach (var data in tables.Values)
         {
-            foreach (var b in data) w.U8(b);
-            while (w.Length % 4 != 0) w.U8(0);
+            foreach (var b in data)
+            {
+                w.U8(b);
+            }
+
+            while (w.Length % 4 != 0)
+            {
+                w.U8(0);
+            }
         }
         var font = w.ToArray();
         uint adjust = 0xB1B0AFBA - Checksum(font);
@@ -435,7 +499,11 @@ internal static class TestColorFont
         for (int i = 0; i < data.Length; i += 4)
         {
             uint v = 0;
-            for (int k = 0; k < 4; k++) v = v << 8 | (i + k < data.Length ? data[i + k] : 0u);
+            for (int k = 0; k < 4; k++)
+            {
+                v = v << 8 | (i + k < data.Length ? data[i + k] : 0u);
+            }
+
             sum += v;
         }
         return sum;

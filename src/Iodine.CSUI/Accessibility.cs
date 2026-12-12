@@ -133,11 +133,18 @@ internal sealed partial class UiStore
     {
         ref var ed = ref EditorRef(id);
         var chars = TextChars(ed.Line);
-        if (!ed.Composing) return chars;
+        if (!ed.Composing)
+        {
+            return chars;
+        }
         // The selection it began over, when a filter kept that, is still the field's text.
         var held = ed.Held.AsSpan(0, ed.HeldLength);
         int n = chars.Length - ed.ComposeLength + held.Length;
-        if (scratch.Length < n) scratch = new char[System.Numerics.BitOperations.RoundUpToPowerOf2((uint)n)];
+        if (scratch.Length < n)
+        {
+            scratch = new char[System.Numerics.BitOperations.RoundUpToPowerOf2((uint)n)];
+        }
+
         chars[..ed.ComposeStart].CopyTo(scratch);
         held.CopyTo(scratch.AsSpan(ed.ComposeStart));
         chars[(ed.ComposeStart + ed.ComposeLength)..].CopyTo(scratch.AsSpan(ed.ComposeStart + held.Length));
@@ -156,7 +163,11 @@ internal sealed partial class UiStore
         int id = Check(n);
         AccessVersion++;
         Tree.MarkChanged(id);   // its role, name or states, for the accessibility trees windows keep
-        if ((Ui[id].Flags & UiFlags.Access) != 0) return _access[id];
+        if ((Ui[id].Flags & UiFlags.Access) != 0)
+        {
+            return _access[id];
+        }
+
         Ui[id].Flags |= UiFlags.Access;
         return _access[id] = new AccessInfo();
     }
@@ -213,7 +224,10 @@ internal sealed partial class UiStore
 
     internal void Announce(int id, string message, LiveRegion priority)
     {
-        if (_windows.TryGetValue(RootOf(id), out var window)) window.Announce(message, priority);
+        if (_windows.TryGetValue(RootOf(id), out var window))
+        {
+            window.Announce(message, priority);
+        }
     }
 
     /// <summary>The descendant <paramref name="id"/> has highlighted while it keeps focus, or default.</summary>
@@ -223,17 +237,31 @@ internal sealed partial class UiStore
     internal void SetActiveDescendant(Node node, Node descendant)
     {
         var was = ActiveDescendantOf(node.Id);
-        if (was == descendant) return;
+        if (was == descendant)
+        {
+            return;
+        }
+
         AccessRef(node);    // marks it changed for the trees windows keep; freeing it drops the entry
-        if (descendant.IsAlive) (_activeDescendant ??= new())[node.Id] = descendant;
-        else _activeDescendant?.Remove(node.Id);
+        if (descendant.IsAlive)
+        {
+            (_activeDescendant ??= new())[node.Id] = descendant;
+        }
+        else
+        {
+            _activeDescendant?.Remove(node.Id);
+        }
     }
 
     void FreeAccess(int id)
     {
         _access.Remove(id);
         _activeDescendant?.Remove(id);
-        if (!AnyLabels) return;
+        if (!AnyLabels)
+        {
+            return;
+        }
+
         _labelledBy!.Remove(id);
         _labelFor!.Remove(id);
         _describedBy!.Remove(id);
@@ -243,7 +271,10 @@ internal sealed partial class UiStore
     /// <summary>Let windows drop the accessibility trees they keep, where nothing is reading them (idle trim).</summary>
     void TrimAccess()
     {
-        foreach (var window in _windows.Values) window.TrimAccess();
+        foreach (var window in _windows.Values)
+        {
+            window.TrimAccess();
+        }
     }
 
     /// <summary>Replace all of an editor's text, as one undo step that its bindings hear of.</summary>
@@ -353,11 +384,29 @@ public static partial class NodeExtensions
     {
         var sb = GatherText(node);
         int start = 0, end = sb.Length;
-        while (start < end && char.IsWhiteSpace(sb[start])) start++;
-        while (end > start && char.IsWhiteSpace(sb[end - 1])) end--;
-        if (end - start != text.Length) return false;
+        while (start < end && char.IsWhiteSpace(sb[start]))
+        {
+            start++;
+        }
+
+        while (end > start && char.IsWhiteSpace(sb[end - 1]))
+        {
+            end--;
+        }
+
+        if (end - start != text.Length)
+        {
+            return false;
+        }
+
         for (int i = 0; i < text.Length; i++)
-            if (sb[start + i] != text[i]) return false;
+        {
+            if (sb[start + i] != text[i])
+            {
+                return false;
+            }
+        }
+
         return true;
     }
 
@@ -377,18 +426,32 @@ public static partial class NodeExtensions
             var tree = store.Tree;
             for (int c = tree.FirstChild(n); c != 0; c = tree.NextSibling(c))
             {
-                if (tree.StyleOf(c).Hidden) continue;
+                if (tree.StyleOf(c).Hidden)
+                {
+                    continue;
+                }
+
                 var info = store.AccessOf(c);
-                if (info is { Unheard: true }) continue;
+                if (info is { Unheard: true })
+                {
+                    continue;
+                }
+
                 if (info is { Label: { } label }) { Space(sb); sb.Append(label); }
                 else if ((store.Ui[c].Flags & UiFlags.Text) != 0) { Space(sb); sb.Append(store.TextChars(c)); }
-                else if ((store.Ui[c].Flags & UiFlags.Editor) == 0) Gather(store, c, sb);
+                else if ((store.Ui[c].Flags & UiFlags.Editor) == 0)
+                {
+                    Gather(store, c, sb);
+                }
             }
         }
 
         static void Space(StringBuilder sb)
         {
-            if (sb.Length > 0 && sb[^1] != ' ') sb.Append(' ');
+            if (sb.Length > 0 && sb[^1] != ' ')
+            {
+                sb.Append(' ');
+            }
         }
     }
 
@@ -409,7 +472,11 @@ public static partial class NodeExtensions
     /// <summary>Say that several of a list box's options can be chosen at once, not one.</summary>
     public static Node Multiselectable(this Node node, bool on = true)
     {
-        if (on || node.Store.AccessOf(node.Id) != null) node.Store.AccessRef(node).Multiselectable = on;
+        if (on || node.Store.AccessOf(node.Id) != null)
+        {
+            node.Store.AccessRef(node).Multiselectable = on;
+        }
+
         return node;
     }
 
@@ -484,7 +551,7 @@ public static partial class NodeExtensions
     /// a signal: a toast's close button while the stack is folded, said again once the stack opens or it takes focus.
     /// </summary>
     public static Node AccessibilityHidden(this Node node, Func<bool> hidden) =>
-        node.Bind(hidden, static (n, v) => { if ((n.Store.AccessOf(n.Id)?.Hidden ?? false) != v) n.Store.AccessRef(n).Hidden = v; });
+        node.Bind(hidden, static (n, v) => { if ((n.Store.AccessOf(n.Id)?.Hidden ?? false) != v) { n.Store.AccessRef(n).Hidden = v; } });
 
     /// <summary>
     /// Have a screen reader read <paramref name="message"/> through the node's window, as <see cref="SignalWindow.Announce"/>
@@ -522,7 +589,11 @@ public sealed class AccessNode
         /// <summary>Whether two nodes' rarer fields say the same; nodes with none of them have none, and agree.</summary>
         public static bool Same(More? a, More? b)
         {
-            if (a == b) return true;
+            if (a == b)
+            {
+                return true;
+            }
+
             a ??= Empty;
             b ??= Empty;
             return a.Description == b.Description && a.Placeholder == b.Placeholder && a.Level == b.Level && a.Current == b.Current
@@ -535,7 +606,11 @@ public sealed class AccessNode
     /// <summary>The rarer fields at once, as a record gives them: the side object is made only if one of them is set.</summary>
     internal void SetRare(string? description, string? placeholder, int level, bool current, bool multiselectable, AccessRange? range)
     {
-        if (description is null && placeholder is null && level == 0 && !current && !multiselectable && range is null) return;
+        if (description is null && placeholder is null && level == 0 && !current && !multiselectable && range is null)
+        {
+            return;
+        }
+
         _more = new More
         {
             Description = description, Placeholder = placeholder, Level = level, Current = current,
@@ -548,7 +623,10 @@ public sealed class AccessNode
         Node = node;
         Role = role;
         Parent = parent;
-        if (children > 0) _children = new(children);
+        if (children > 0)
+        {
+            _children = new(children);
+        }
     }
 
     /// <summary>The node it describes.</summary>
@@ -556,23 +634,23 @@ public sealed class AccessNode
     public Role Role { get; }
     /// <summary>What a screen reader calls it; empty when it has no name.</summary>
     public string Name { get; internal set; } = "";
-    public string? Description { get => _more?.Description; internal set { if (value is not null || _more is not null) (_more ??= new()).Description = value; } }
+    public string? Description { get => _more?.Description; internal set { if (value is not null || _more is not null) { (_more ??= new()).Description = value; } } }
     /// <summary>A text field's text, or a value the app set.</summary>
     public string? Value { get; internal set; }
     /// <summary>A text field's placeholder.</summary>
-    public string? Placeholder { get => _more?.Placeholder; internal set { if (value is not null || _more is not null) (_more ??= new()).Placeholder = value; } }
+    public string? Placeholder { get => _more?.Placeholder; internal set { if (value is not null || _more is not null) { (_more ??= new()).Placeholder = value; } } }
     public AccessStates States { get; internal set; }
     /// <summary>A heading's level, else 0.</summary>
-    public int Level { get => _more?.Level ?? 0; internal set { if (value != 0 || _more is not null) (_more ??= new()).Level = value; } }
+    public int Level { get => _more?.Level ?? 0; internal set { if (value != 0 || _more is not null) { (_more ??= new()).Level = value; } } }
     /// <summary>What pressing it opens, if it says.</summary>
     public AccessPopup Popup { get; internal set; }
     /// <summary>Whether it is the current one of its set (the link to the page shown).</summary>
-    public bool Current { get => _more?.Current ?? false; internal set { if (value || _more is not null) (_more ??= new()).Current = value; } }
+    public bool Current { get => _more?.Current ?? false; internal set { if (value || _more is not null) { (_more ??= new()).Current = value; } } }
     /// <summary>Whether several of a list box's options can be chosen at once.</summary>
-    public bool Multiselectable { get => _more?.Multiselectable ?? false; internal set { if (value || _more is not null) (_more ??= new()).Multiselectable = value; } }
+    public bool Multiselectable { get => _more?.Multiselectable ?? false; internal set { if (value || _more is not null) { (_more ??= new()).Multiselectable = value; } } }
     /// <summary>The option it has highlighted while it keeps focus (a combo box's), if it says and that option is in the tree.</summary>
-    public AccessNode? ActiveDescendant { get => _more?.ActiveDescendant; internal set { if (value is not null || _more is not null) (_more ??= new()).ActiveDescendant = value; } }
-    public AccessRange? Range { get => _more?.Range; internal set { if (value is not null || _more is not null) (_more ??= new()).Range = value; } }
+    public AccessNode? ActiveDescendant { get => _more?.ActiveDescendant; internal set { if (value is not null || _more is not null) { (_more ??= new()).ActiveDescendant = value; } } }
+    public AccessRange? Range { get => _more?.Range; internal set { if (value is not null || _more is not null) { (_more ??= new()).Range = value; } } }
     public LiveRegion Live { get; internal set; }
     /// <summary>Where it is in the window, in logical px.</summary>
     public Bounds Bounds { get; internal set; }
@@ -593,11 +671,18 @@ public sealed class AccessNode
     /// <summary>Everything below it, depth first.</summary>
     public IEnumerable<AccessNode> Descendants()
     {
-        if (_children == null) yield break;
+        if (_children == null)
+        {
+            yield break;
+        }
+
         foreach (var c in _children)
         {
             yield return c;
-            foreach (var d in c.Descendants()) yield return d;
+            foreach (var d in c.Descendants())
+            {
+                yield return d;
+            }
         }
     }
 
@@ -606,9 +691,19 @@ public sealed class AccessNode
     {
         if (Node != other.Node || Role != other.Role || Name != other.Name || Value != other.Value || States != other.States
             || Popup != other.Popup || Live != other.Live || Bounds != other.Bounds || Children.Count != other.Children.Count
-            || !More.Same(_more, other._more)) return false;
+            || !More.Same(_more, other._more))
+        {
+            return false;
+        }
+
         for (int i = 0; i < Children.Count; i++)
-            if (Children[i].Node != other.Children[i].Node) return false;
+        {
+            if (Children[i].Node != other.Children[i].Node)
+            {
+                return false;
+            }
+        }
+
         return true;
     }
 
@@ -623,20 +718,73 @@ public sealed class AccessNode
     internal void Describe(StringBuilder sb)
     {
         sb.Append(RoleName(Role));
-        if (Name.Length > 0) sb.Append(" \"").Append(Name).Append('"');
-        if (Level > 0) sb.Append(" level ").Append(Level);
-        if (Popup != AccessPopup.None) sb.Append(" haspopup=").Append(Popup.ToString().ToLowerInvariant());
-        if (Current) sb.Append(" current");
-        if (Multiselectable) sb.Append(" multiselectable");
-        if (ActiveDescendant is { } active) sb.Append(" activedescendant=\"").Append(active.Name).Append('"');
-        if (Value != null) sb.Append(" value=\"").Append(Value).Append('"');
-        if (Placeholder != null) sb.Append(" placeholder=\"").Append(Placeholder).Append('"');
-        if (Range is { } r) sb.Append(" range=").Append(r.Value).Append(" (").Append(r.Min).Append("..").Append(r.Max).Append(')');
-        if (Description != null) sb.Append(" description=\"").Append(Description).Append('"');
+        if (Name.Length > 0)
+        {
+            sb.Append(" \"").Append(Name).Append('"');
+        }
+
+        if (Level > 0)
+        {
+            sb.Append(" level ").Append(Level);
+        }
+
+        if (Popup != AccessPopup.None)
+        {
+            sb.Append(" haspopup=").Append(Popup.ToString().ToLowerInvariant());
+        }
+
+        if (Current)
+        {
+            sb.Append(" current");
+        }
+
+        if (Multiselectable)
+        {
+            sb.Append(" multiselectable");
+        }
+
+        if (ActiveDescendant is { } active)
+        {
+            sb.Append(" activedescendant=\"").Append(active.Name).Append('"');
+        }
+
+        if (Value != null)
+        {
+            sb.Append(" value=\"").Append(Value).Append('"');
+        }
+
+        if (Placeholder != null)
+        {
+            sb.Append(" placeholder=\"").Append(Placeholder).Append('"');
+        }
+
+        if (Range is { } r)
+        {
+            sb.Append(" range=").Append(r.Value).Append(" (").Append(r.Min).Append("..").Append(r.Max).Append(')');
+        }
+
+        if (Description != null)
+        {
+            sb.Append(" description=\"").Append(Description).Append('"');
+        }
+
         for (var s = AccessStates.Focusable; s <= AccessStates.Busy; s = (AccessStates)((int)s << 1))
-            if ((States & s) != 0) sb.Append(' ').Append(StateName(s));
-        if ((States & AccessStates.Modal) != 0) sb.Append(" modal");
-        if (Live != LiveRegion.Off) sb.Append(" live=").Append(Live == LiveRegion.Polite ? "polite" : "assertive");
+        {
+            if ((States & s) != 0)
+            {
+                sb.Append(' ').Append(StateName(s));
+            }
+        }
+
+        if ((States & AccessStates.Modal) != 0)
+        {
+            sb.Append(" modal");
+        }
+
+        if (Live != LiveRegion.Off)
+        {
+            sb.Append(" live=").Append(Live == LiveRegion.Polite ? "polite" : "assertive");
+        }
     }
 
     static string RoleName(Role r) => r switch
@@ -688,7 +836,10 @@ public sealed class AccessTree
             var n = stack.Pop();
             _all.Add(n);
             _byNode[n.Node] = n;
-            for (int i = n.Children.Count - 1; i >= 0; i--) stack.Push(n.Children[i]);
+            for (int i = n.Children.Count - 1; i >= 0; i--)
+            {
+                stack.Push(n.Children[i]);
+            }
         }
     }
 
@@ -723,7 +874,13 @@ public sealed class AccessTree
     {
         var changed = new List<AccessNode>();
         foreach (var n in _all)
-            if (previous?.Find(n.Node) is not { } old || !n.Same(old)) changed.Add(n);
+        {
+            if (previous?.Find(n.Node) is not { } old || !n.Same(old))
+            {
+                changed.Add(n);
+            }
+        }
+
         return changed;
     }
 
@@ -741,7 +898,10 @@ public sealed class AccessTree
             sb.Append(' ', depth * 2);
             n.Describe(sb);
             sb.Append('\n');
-            foreach (var c in n.Children) Write(c, depth + 1);
+            foreach (var c in n.Children)
+            {
+                Write(c, depth + 1);
+            }
         }
     }
 
@@ -752,8 +912,16 @@ public sealed class AccessTree
 
     internal static AccessNode? Single(IReadOnlyList<AccessNode> found, Role role, string? name, bool allowNone, AccessNode within)
     {
-        if (found.Count == 1) return found[0];
-        if (found.Count == 0 && allowNone) return null;
+        if (found.Count == 1)
+        {
+            return found[0];
+        }
+
+        if (found.Count == 0 && allowNone)
+        {
+            return null;
+        }
+
         string what = role == Role.Unknown ? $"text \"{name}\"" : name == null ? role.ToString() : $"{role} \"{name}\"";
         throw new InvalidOperationException(
             $"{(found.Count == 0 ? "No" : found.Count.ToString())} nodes match {what}{(found.Count == 0 ? "" : "; expected one")} within:\n{Dump(within)}");
@@ -803,14 +971,28 @@ public sealed partial class SignalWindow
         // A modal layer that hides the rest came on or went off: the tree is walked afresh, as only it shows now.
         int hide = _store.HasModals ? _store.ModalLayer(_root.Id, ModalMode.HideOthers, out _) : 0;
         int hideGen = hide == 0 ? 0 : _store.Tree.Generation(hide);
-        if (full || access.Pass == 0 || hide != access.Hide || hideGen != access.HideGen) access.Update(Focused, hide, hideGen);
-        else if (_store.Tree.HasChanges(_root.Id) || _store.Tree.HasMoves(_root.Id)) access.Refresh(Focused);
-        else return access;
+        if (full || access.Pass == 0 || hide != access.Hide || hideGen != access.HideGen)
+        {
+            access.Update(Focused, hide, hideGen);
+        }
+        else if (_store.Tree.HasChanges(_root.Id) || _store.Tree.HasMoves(_root.Id))
+        {
+            access.Refresh(Focused);
+        }
+        else
+        {
+            return access;
+        }
+
         if (access.Heard is { Count: > 0 } heard)
         {
             // Taken out first: a handler may ask for the tree again.
             access.Heard = null;
-            foreach (var (text, live) in heard) Announced?.Invoke(text, live);
+            foreach (var (text, live) in heard)
+            {
+                Announced?.Invoke(text, live);
+            }
+
             heard.Clear();
             access.Heard ??= heard;
         }
@@ -828,14 +1010,21 @@ public sealed partial class SignalWindow
         var walked = UpdateAccess(full: true).Snapshot();
         var missed = walked.ChangedSince(kept);
         // A node too many, a record kept for a node that left, or a record redone: the root stands for them.
-        if (missed.Count == 0 && (kept.Count != walked.Count || records != kept.Count || _access.LastChange != last)) return new[] { walked.Root };
+        if (missed.Count == 0 && (kept.Count != walked.Count || records != kept.Count || _access.LastChange != last))
+        {
+            return new[] { walked.Root };
+        }
+
         return missed;
     }
 
     /// <summary>Drop the kept tree if nothing is reading it (idle trim); the next request makes it again.</summary>
     internal void TrimAccess()
     {
-        if (_accessBridge == null) _access = null;
+        if (_accessBridge == null)
+        {
+            _access = null;
+        }
     }
 
     /// <summary>Roles whose children are part of them, not nodes of their own (a button's label, a field's text).</summary>
@@ -862,18 +1051,27 @@ public sealed partial class SignalWindow
     /// </summary>
     public bool DoAccessAction(Node node, AccessAction action, string? value = null)
     {
-        if (!node.IsAlive || _store.IsDisabled(node.Id)) return false;
+        if (!node.IsAlive || _store.IsDisabled(node.Id))
+        {
+            return false;
+        }
+
         int id = node.Id;
         _handlerNode = node;
         try
         {
             if (_store.AccessOf(id)?.Handlers is { } handlers)
+            {
                 foreach (var (a, run) in handlers)
+                {
                     if (a == action)
                     {
                         run(value);
                         return true;
                     }
+                }
+            }
+
             var flags = _store.Ui[id].Flags;
             switch (action)
             {
@@ -890,14 +1088,22 @@ public sealed partial class SignalWindow
                     }
                     return false;
                 case AccessAction.Focus:
-                    if ((flags & UiFlags.Focusable) == 0) return false;
+                    if ((flags & UiFlags.Focusable) == 0)
+                    {
+                        return false;
+                    }
+
                     SetFocus(node);
                     return true;
                 case AccessAction.ScrollIntoView:
                     node.ScrollIntoView();
                     return true;
                 case AccessAction.SetValue:
-                    if ((flags & UiFlags.Editor) == 0 || value == null) return false;
+                    if ((flags & UiFlags.Editor) == 0 || value == null)
+                    {
+                        return false;
+                    }
+
                     _store.ReplaceAll(id, value);
                     return true;
                 default:
@@ -958,7 +1164,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
     int[] _path = new int[32];   // records above the node being looked at
     int[] _chain = new int[16];  // plain boxes between a record and a child, for Move
     int _depth;
-    List<int> _refill = new(), _regroup = new();
+    readonly List<int> _refill = new(), _regroup = new();
     char[] _name = new char[256], _collapsed = new char[256], _field = new char[64];
 
     /// <summary>How many updates there have been; a record's stamps are these.</summary>
@@ -1003,14 +1209,22 @@ internal sealed class AccessRecords(UiStore store, Node root)
         _hideDepth = 0;
         for (int n = hide; n != 0; n = tree.Parent(n))
         {
-            if (_hideDepth == _hidePath.Length) Array.Resize(ref _hidePath, _hideDepth * 2);
+            if (_hideDepth == _hidePath.Length)
+            {
+                Array.Resize(ref _hidePath, _hideDepth * 2);
+            }
+
             _hidePath[_hideDepth++] = n;
         }
         Pass++;
         _full = true;
         (Kids, _oldKids) = (_oldKids, Kids);
         _kidCount = 0;
-        if (_of.Length < tree.Capacity) Array.Resize(ref _of, tree.Capacity);
+        if (_of.Length < tree.Capacity)
+        {
+            Array.Resize(ref _of, tree.Capacity);
+        }
+
         int r = Take(root, -1);
         RootRecord = r;
         ref readonly var box = ref tree.Box(root.Id);
@@ -1034,7 +1248,10 @@ internal sealed class AccessRecords(UiStore store, Node root)
         }
         Relist(rec, start);
         ref readonly var r = ref Records[rec];
-        for (int k = r.Kids, end = r.Kids + r.KidCount; k < end; k++) Build(KidRecord(k));
+        for (int k = r.Kids, end = r.Kids + r.KidCount; k < end; k++)
+        {
+            Build(KidRecord(k));
+        }
     }
 
     /// <summary>Make the span from <paramref name="start"/> the record's children, stamping it if they differ from its last.</summary>
@@ -1042,7 +1259,11 @@ internal sealed class AccessRecords(UiStore store, Node root)
     {
         int count = _kidCount - start;
         ref var r = ref Records[rec];
-        if (r.Changed != Pass && !(_full ? _oldKids : Kids).AsSpan(r.Kids, r.KidCount).SequenceEqual(Kids.AsSpan(start, count))) Change(ref r);
+        if (r.Changed != Pass && !(_full ? _oldKids : Kids).AsSpan(r.Kids, r.KidCount).SequenceEqual(Kids.AsSpan(start, count)))
+        {
+            Change(ref r);
+        }
+
         r.Kids = start;
         r.KidCount = count;
     }
@@ -1051,8 +1272,15 @@ internal sealed class AccessRecords(UiStore store, Node root)
     void Unmark(int id)
     {
         var tree = store.Tree;
-        if ((tree.TakeChanges(id) & ChangeMarks.Below) == 0) return;
-        for (int c = tree.FirstChild(id); c != 0; c = tree.NextSibling(c)) Unmark(c);
+        if ((tree.TakeChanges(id) & ChangeMarks.Below) == 0)
+        {
+            return;
+        }
+
+        for (int c = tree.FirstChild(id); c != 0; c = tree.NextSibling(c))
+        {
+            Unmark(c);
+        }
     }
 
     /// <summary>Free the records of nodes a full update did not find: they left the tree, or were freed.</summary>
@@ -1061,7 +1289,11 @@ internal sealed class AccessRecords(UiStore store, Node root)
         for (int i = 0; i < _count; i++)
         {
             ref var r = ref Records[i];
-            if (r.Seen == Pass || r.Seen == 0) continue;
+            if (r.Seen == Pass || r.Seen == 0)
+            {
+                continue;
+            }
+
             Release(i);
         }
     }
@@ -1076,14 +1308,34 @@ internal sealed class AccessRecords(UiStore store, Node root)
     {
         var tree = store.Tree;
         Pass++;
-        if (_of.Length < tree.Capacity) Array.Resize(ref _of, tree.Capacity);
-        if (_kidCount > 2 * Count + 256) Compact();
+        if (_of.Length < tree.Capacity)
+        {
+            Array.Resize(ref _of, tree.Capacity);
+        }
+
+        if (_kidCount > 2 * Count + 256)
+        {
+            Compact();
+        }
+
         _refill.Clear();
         _regroup.Clear();
         _depth = 0;
-        if (tree.HasChanges(root.Id)) Look(root.Id, all: false);
-        for (int i = 0; i < _refill.Count; i++) Redo(_refill[i]);
-        for (int i = 0; i < _regroup.Count; i++) Regroup(_regroup[i]);
+        if (tree.HasChanges(root.Id))
+        {
+            Look(root.Id, all: false);
+        }
+
+        for (int i = 0; i < _refill.Count; i++)
+        {
+            Redo(_refill[i]);
+        }
+
+        for (int i = 0; i < _regroup.Count; i++)
+        {
+            Regroup(_regroup[i]);
+        }
+
         if (tree.HasMoves(root.Id))
         {
             ref readonly var box = ref tree.Box(root.Id);
@@ -1112,7 +1364,11 @@ internal sealed class AccessRecords(UiStore store, Node root)
         for (int c = tree.FirstChild(id); c != 0; c = tree.NextSibling(c))
         {
             var marks = tree.Moves(c);
-            if (marks == MoveMarks.None) continue;
+            if (marks == MoveMarks.None)
+            {
+                continue;
+            }
+
             ref readonly var b = ref tree.Box(c);
             // Summed in the order Gather sums them, so a position kept and one walked afresh are the same floats.
             // A fixed box is placed in the window, whatever holds it.
@@ -1142,13 +1398,23 @@ internal sealed class AccessRecords(UiStore store, Node root)
         }
         // Not in the tree itself (a plain box): its children may be. Nothing in a hidden one is.
         var tree = store.Tree;
-        if (tree.StyleOf(id).Hidden) return;
+        if (tree.StyleOf(id).Hidden)
+        {
+            return;
+        }
+
         var shift = store.ScrollShift(id);
         for (int c = tree.FirstChild(id); c != 0; c = tree.NextSibling(c))
         {
             ref readonly var b = ref tree.Box(c);
-            if (tree.StyleOf(c).Position == Position.Fixed) Moved(c, b.X, b.Y);
-            else Moved(c, x + b.X - shift.X, y + b.Y - shift.Y);
+            if (tree.StyleOf(c).Position == Position.Fixed)
+            {
+                Moved(c, b.X, b.Y);
+            }
+            else
+            {
+                Moved(c, x + b.X - shift.X, y + b.Y - shift.Y);
+            }
         }
     }
 
@@ -1157,7 +1423,11 @@ internal sealed class AccessRecords(UiStore store, Node root)
     {
         var tree = store.Tree;
         var marks = tree.TakeChanges(id);
-        if ((marks & ChangeMarks.Below) == 0 && !all) return;
+        if ((marks & ChangeMarks.Below) == 0 && !all)
+        {
+            return;
+        }
+
         all |= (marks & ChangeMarks.StatesWithin) != 0;
         int rec = RecordIn(id);
         if ((marks & ChangeMarks.Changed) != 0)
@@ -1171,18 +1441,41 @@ internal sealed class AccessRecords(UiStore store, Node root)
                 Queue(_refill, ref Records[above].Refill, above);
                 Queue(_regroup, ref Records[above].Regroup, above);
                 for (int i = 0; i < _depth - 1; i++)
-                    if (SignalWindow.NamedByContent(Records[_path[i]].Role)) Queue(_refill, ref Records[_path[i]].Refill, _path[i]);
+                {
+                    if (SignalWindow.NamedByContent(Records[_path[i]].Role))
+                    {
+                        Queue(_refill, ref Records[_path[i]].Refill, _path[i]);
+                    }
+                }
             }
-            if (store.AnyLabels) QueueLabelled(id);
+            if (store.AnyLabels)
+            {
+                QueueLabelled(id);
+            }
         }
-        else if (rec >= 0 && (all || (marks & ChangeMarks.States) != 0)) Queue(_refill, ref Records[rec].Refill, rec);
+        else if (rec >= 0 && (all || (marks & ChangeMarks.States) != 0))
+        {
+            Queue(_refill, ref Records[rec].Refill, rec);
+        }
+
         if (rec >= 0)
         {
-            if (_depth == _path.Length) Array.Resize(ref _path, _depth * 2);
+            if (_depth == _path.Length)
+            {
+                Array.Resize(ref _path, _depth * 2);
+            }
+
             _path[_depth++] = rec;
         }
-        for (int c = tree.FirstChild(id); c != 0; c = tree.NextSibling(c)) Look(c, all);
-        if (rec >= 0) _depth--;
+        for (int c = tree.FirstChild(id); c != 0; c = tree.NextSibling(c))
+        {
+            Look(c, all);
+        }
+
+        if (rec >= 0)
+        {
+            _depth--;
+        }
     }
 
     // A change in a label or description, or in what it holds, renames or redescribes the node it is for.
@@ -1194,19 +1487,29 @@ internal sealed class AccessRecords(UiStore store, Node root)
             if (store.LabelForOf(a) is { IsAlive: true } labelled)
             {
                 int rec = RecordIn(labelled.Id);
-                if (rec >= 0) Queue(_refill, ref Records[rec].Refill, rec);
+                if (rec >= 0)
+                {
+                    Queue(_refill, ref Records[rec].Refill, rec);
+                }
             }
             if (store.DescriptionForOf(a) is { IsAlive: true } described)
             {
                 int rec = RecordIn(described.Id);
-                if (rec >= 0) Queue(_refill, ref Records[rec].Refill, rec);
+                if (rec >= 0)
+                {
+                    Queue(_refill, ref Records[rec].Refill, rec);
+                }
             }
         }
     }
 
     void Queue(List<int> list, ref int stamp, int rec)
     {
-        if (stamp == Pass) return;
+        if (stamp == Pass)
+        {
+            return;
+        }
+
         stamp = Pass;
         list.Add(rec);
     }
@@ -1222,26 +1525,47 @@ internal sealed class AccessRecords(UiStore store, Node root)
     void Redo(int rec)
     {
         ref readonly var r = ref Records[rec];
-        if (r.Seen == 0 || !r.Node.IsAlive) return;
+        if (r.Seen == 0 || !r.Node.IsAlive)
+        {
+            return;
+        }
+
         int id = r.Node.Id;
         var info = store.AccessOf(id);
         Role role;
-        if (rec == RootRecord) role = Role.Window;
+        if (rec == RootRecord)
+        {
+            role = Role.Window;
+        }
         else
         {
-            if (store.Tree.StyleOf(id).Hidden || info is { Unheard: true }) return;
+            if (store.Tree.StyleOf(id).Hidden || info is { Unheard: true })
+            {
+                return;
+            }
+
             role = RoleOf(id, info);
-            if (role == Role.Generic) return;
+            if (role == Role.Generic)
+            {
+                return;
+            }
         }
         bool leaf = SignalWindow.Leaf(r.Role), named = SignalWindow.NamedByContent(r.Role);
         Fill(rec, id, role, info, new Point(r.Bounds.X, r.Bounds.Y));
-        if (SignalWindow.Leaf(role) != leaf || SignalWindow.NamedByContent(role) != named) Queue(_regroup, ref Records[rec].Regroup, rec);
+        if (SignalWindow.Leaf(role) != leaf || SignalWindow.NamedByContent(role) != named)
+        {
+            Queue(_regroup, ref Records[rec].Regroup, rec);
+        }
     }
 
     /// <summary>Gather a queued record's children again: new ones are built, ones that left are freed.</summary>
     void Regroup(int rec)
     {
-        if (Records[rec].Seen == 0) return;
+        if (Records[rec].Seen == 0)
+        {
+            return;
+        }
+
         int start = _kidCount;
         if (!SignalWindow.Leaf(Records[rec].Role))
         {
@@ -1253,7 +1577,10 @@ internal sealed class AccessRecords(UiStore store, Node root)
         for (int k = wasAt, end = wasAt + wasCount; k < end; k++)
         {
             int kid = _of[Kids[k].Id] - 1;
-            if (kid >= 0 && Records[kid].Node == Kids[k] && Records[kid].Parent == rec && Records[kid].Kept != Pass) Release(kid);
+            if (kid >= 0 && Records[kid].Node == Kids[k] && Records[kid].Parent == rec && Records[kid].Kept != Pass)
+            {
+                Release(kid);
+            }
         }
         Relist(rec, start);
         ref var r = ref Records[rec];
@@ -1267,7 +1594,10 @@ internal sealed class AccessRecords(UiStore store, Node root)
         for (int k = r.Kids, end = r.Kids + r.KidCount; k < end; k++)
         {
             int kid = KidRecord(k);
-            if (Records[kid].Seen == Pass) Build(kid);   // new to the tree
+            if (Records[kid].Seen == Pass)
+            {
+                Build(kid);   // new to the tree
+            }
         }
     }
 
@@ -1285,7 +1615,11 @@ internal sealed class AccessRecords(UiStore store, Node root)
             r.Bounds = bounds;
             Change(ref r);
         }
-        if (r.KidCount == 0) return;
+        if (r.KidCount == 0)
+        {
+            return;
+        }
+
         var shift = store.ScrollShift(id);
         for (int k = r.Kids, end = r.Kids + r.KidCount; k < end; k++)
         {
@@ -1302,7 +1636,11 @@ internal sealed class AccessRecords(UiStore store, Node root)
                     (cx, cy, depth) = (o.X, o.Y, 0);
                     break;
                 }
-                if (depth == _chain.Length) Array.Resize(ref _chain, depth * 2);
+                if (depth == _chain.Length)
+                {
+                    Array.Resize(ref _chain, depth * 2);
+                }
+
                 _chain[depth++] = n;
             }
             for (int i = depth - 1; i >= 0; i--)
@@ -1322,7 +1660,11 @@ internal sealed class AccessRecords(UiStore store, Node root)
     void Compact()
     {
         (Kids, _oldKids) = (_oldKids, Kids);
-        if (Kids.Length < _oldKids.Length) Kids = new Node[_oldKids.Length];
+        if (Kids.Length < _oldKids.Length)
+        {
+            Kids = new Node[_oldKids.Length];
+        }
+
         _kidCount = 0;
         Copy(RootRecord);
 
@@ -1333,7 +1675,10 @@ internal sealed class AccessRecords(UiStore store, Node root)
             _oldKids.AsSpan(r.Kids, r.KidCount).CopyTo(Kids.AsSpan(start));
             _kidCount += r.KidCount;
             r.Kids = start;
-            for (int k = start, end = start + r.KidCount; k < end; k++) Copy(KidRecord(k));
+            for (int k = start, end = start + r.KidCount; k < end; k++)
+            {
+                Copy(KidRecord(k));
+            }
         }
     }
 
@@ -1354,10 +1699,22 @@ internal sealed class AccessRecords(UiStore store, Node root)
         bool narrow = Hide != 0 && id != Hide && OnHidePath(id);
         for (int c = tree.FirstChild(id); c != 0; c = tree.NextSibling(c))
         {
-            if (narrow && !OnHidePath(c)) continue;
-            if (tree.StyleOf(c).Hidden) continue;
+            if (narrow && !OnHidePath(c))
+            {
+                continue;
+            }
+
+            if (tree.StyleOf(c).Hidden)
+            {
+                continue;
+            }
+
             var info = store.AccessOf(c);
-            if (info is { Unheard: true }) continue;
+            if (info is { Unheard: true })
+            {
+                continue;
+            }
+
             ref readonly var box = ref tree.Box(c);
             // A fixed box is placed in the window, whatever holds it.
             var origin = tree.StyleOf(c).Position == Position.Fixed ? new Point(box.X, box.Y)
@@ -1368,16 +1725,27 @@ internal sealed class AccessRecords(UiStore store, Node root)
                 Gather(rec, c, origin, fill);
                 continue;
             }
-            if (textIsName && IsPlainText(c, role, info)) continue;
+            if (textIsName && IsPlainText(c, role, info))
+            {
+                continue;
+            }
+
             var node = store.NodeOf(c);
             int kid = Take(node, rec);
-            if (fill || Records[kid].Seen == Pass) Fill(kid, c, role, info, origin);
+            if (fill || Records[kid].Seen == Pass)
+            {
+                Fill(kid, c, role, info, origin);
+            }
             else if (Records[kid].Role != role)
             {
                 Fill(kid, c, role, info, origin);
                 Queue(_regroup, ref Records[kid].Regroup, kid);
             }
-            if (_kidCount == Kids.Length) Array.Resize(ref Kids, Math.Max(64, Kids.Length * 2));
+            if (_kidCount == Kids.Length)
+            {
+                Array.Resize(ref Kids, Math.Max(64, Kids.Length * 2));
+            }
+
             Kids[_kidCount++] = node;
         }
     }
@@ -1386,7 +1754,13 @@ internal sealed class AccessRecords(UiStore store, Node root)
     bool OnHidePath(int id)
     {
         for (int i = 0; i < _hideDepth; i++)
-            if (_hidePath[i] == id) return true;
+        {
+            if (_hidePath[i] == id)
+            {
+                return true;
+            }
+        }
+
         return false;
     }
 
@@ -1403,8 +1777,14 @@ internal sealed class AccessRecords(UiStore store, Node root)
         if (i >= 0)
         {
             // The slot's last node is gone. Outside a full update (whose sweep finds them) its record's children go with it.
-            if (!_full) Release(i);
-            else Reset(i);
+            if (!_full)
+            {
+                Release(i);
+            }
+            else
+            {
+                Reset(i);
+            }
         }
         if (i < 0 || !_full)
         {
@@ -1415,7 +1795,11 @@ internal sealed class AccessRecords(UiStore store, Node root)
             }
             else
             {
-                if (_count == Records.Length) Array.Resize(ref Records, Math.Max(64, Records.Length * 2));
+                if (_count == Records.Length)
+                {
+                    Array.Resize(ref Records, Math.Max(64, Records.Length * 2));
+                }
+
                 i = _count++;
             }
             _of[node.Id] = i + 1;
@@ -1444,14 +1828,28 @@ internal sealed class AccessRecords(UiStore store, Node root)
     void Release(int rec)
     {
         ref var r = ref Records[rec];
-        if (r.Seen == 0) return;
+        if (r.Seen == 0)
+        {
+            return;
+        }
+
         if (!_full)
+        {
             for (int k = r.Kids, end = r.Kids + r.KidCount; k < end; k++)
             {
                 int kid = _of[Kids[k].Id] - 1;
-                if (kid >= 0 && Records[kid].Node == Kids[k] && Records[kid].Parent == rec) Release(kid);
+                if (kid >= 0 && Records[kid].Node == Kids[k] && Records[kid].Parent == rec)
+                {
+                    Release(kid);
+                }
             }
-        if (_of[r.Node.Id] == rec + 1) _of[r.Node.Id] = 0;
+        }
+
+        if (_of[r.Node.Id] == rec + 1)
+        {
+            _of[r.Node.Id] = 0;
+        }
+
         r = default;
         _actives?.Remove(rec);
         r.Kids = _free;
@@ -1470,25 +1868,63 @@ internal sealed class AccessRecords(UiStore store, Node root)
     {
         var flags = store.Ui[id].Flags;
         var states = AccessStates.None;
-        if ((flags & UiFlags.Focusable) != 0) states |= AccessStates.Focusable;
-        if ((flags & UiFlags.Focused) != 0) states |= AccessStates.Focused;
-        if (store.IsDisabled(id)) states |= AccessStates.Disabled;
+        if ((flags & UiFlags.Focusable) != 0)
+        {
+            states |= AccessStates.Focusable;
+        }
+
+        if ((flags & UiFlags.Focused) != 0)
+        {
+            states |= AccessStates.Focused;
+        }
+
+        if (store.IsDisabled(id))
+        {
+            states |= AccessStates.Disabled;
+        }
+
         var held = store.StatesNow(id) & UiStore.AccessibleStates;
         if (held != 0)
         {
-            if ((held & NodeStates.ReadOnly) != 0) states |= AccessStates.ReadOnly;
-            if ((held & NodeStates.Required) != 0) states |= AccessStates.Required;
-            if ((held & NodeStates.Invalid) != 0) states |= AccessStates.Invalid;
+            if ((held & NodeStates.ReadOnly) != 0)
+            {
+                states |= AccessStates.ReadOnly;
+            }
+
+            if ((held & NodeStates.Required) != 0)
+            {
+                states |= AccessStates.Required;
+            }
+
+            if ((held & NodeStates.Invalid) != 0)
+            {
+                states |= AccessStates.Invalid;
+            }
         }
         ref var r = ref Records[rec];
-        if (_full) r.Seen = Pass;
+        if (_full)
+        {
+            r.Seen = Pass;
+        }
+
         string? value = null, placeholder = null, description = null;
         if ((flags & UiFlags.Editor) != 0)
         {
             ref var ed = ref store.EditorRef(id);
-            if (ed.Multiline) states |= AccessStates.Multiline;
-            if (info?.Value == null) value = Keep(r.Value, store.FieldChars(id, ref _field));
-            if (ed.Placeholder != 0) placeholder = Keep(r.Placeholder, store.TextChars(ed.Placeholder));
+            if (ed.Multiline)
+            {
+                states |= AccessStates.Multiline;
+            }
+
+            if (info?.Value == null)
+            {
+                value = Keep(r.Value, store.FieldChars(id, ref _field));
+            }
+
+            if (ed.Placeholder != 0)
+            {
+                placeholder = Keep(r.Placeholder, store.TextChars(ed.Placeholder));
+            }
         }
         string name = "";
         int level = 0;
@@ -1499,9 +1935,21 @@ internal sealed class AccessRecords(UiStore store, Node root)
         var live = LiveRegion.Off;
         if (info != null)
         {
-            if (info.Checked >= 0) states |= info.Checked == 1 ? AccessStates.Checked : info.Checked == 2 ? AccessStates.Mixed : 0;
-            if (info.Expanded >= 0) states |= info.Expanded == 1 ? AccessStates.Expanded : AccessStates.Collapsed;
-            if (info.Selected == 1) states |= AccessStates.Selected;
+            if (info.Checked >= 0)
+            {
+                states |= info.Checked == 1 ? AccessStates.Checked : info.Checked == 2 ? AccessStates.Mixed : 0;
+            }
+
+            if (info.Expanded >= 0)
+            {
+                states |= info.Expanded == 1 ? AccessStates.Expanded : AccessStates.Collapsed;
+            }
+
+            if (info.Selected == 1)
+            {
+                states |= AccessStates.Selected;
+            }
+
             name = info.Label ?? "";
             if (store.AnyLabels && store.LabelledByOf(id) is { IsAlive: true } label)
             {
@@ -1509,18 +1957,36 @@ internal sealed class AccessRecords(UiStore store, Node root)
                 int by = label.Id;
                 var named = Name(r.Name, (store.Ui[by].Flags & UiFlags.Text) != 0 ? store.TextChars(by) : TextWithin(by, everything: true));
                 // A label with no text names by its own name: a trigger with only a label names its panel by it.
-                if (named.Length == 0 && store.AccessOf(by)?.Label is { Length: > 0 } own) named = own;
-                if (named.Length > 0) name = named;
+                if (named.Length == 0 && store.AccessOf(by)?.Label is { Length: > 0 } own)
+                {
+                    named = own;
+                }
+
+                if (named.Length > 0)
+                {
+                    name = named;
+                }
             }
-            if (info.Orientation >= 0) states |= info.Orientation == 0 ? AccessStates.Horizontal : AccessStates.Vertical;
-            if (info.Modal) states |= AccessStates.Modal;
+            if (info.Orientation >= 0)
+            {
+                states |= info.Orientation == 0 ? AccessStates.Horizontal : AccessStates.Vertical;
+            }
+
+            if (info.Modal)
+            {
+                states |= AccessStates.Modal;
+            }
+
             description = info.Description;
             if (store.AnyLabels && store.DescribedByOf(id) is { IsAlive: true } describer)
             {
                 // A description's text wins over one the node gives itself, as aria-describedby does over aria-description.
                 int by = describer.Id;
                 var text = Name(r.Description, (store.Ui[by].Flags & UiFlags.Text) != 0 ? store.TextChars(by) : TextWithin(by, everything: true));
-                if (text.Length > 0) description = text;
+                if (text.Length > 0)
+                {
+                    description = text;
+                }
             }
             level = info.Level;
             popup = info.Popup;
@@ -1528,12 +1994,21 @@ internal sealed class AccessRecords(UiStore store, Node root)
             multi = info.Multiselectable;
             range = info.Range;
             live = info.Live;
-            if (info.Value != null) value = info.Value;
+            if (info.Value != null)
+            {
+                value = info.Value;
+            }
         }
         if (name.Length == 0)
         {
-            if ((flags & UiFlags.Text) != 0) name = Name(r.Name, store.TextChars(id));
-            else if (SignalWindow.NamedByContent(role)) name = Name(r.Name, TextWithin(id, everything: SignalWindow.Leaf(role)));
+            if ((flags & UiFlags.Text) != 0)
+            {
+                name = Name(r.Name, store.TextChars(id));
+            }
+            else if (SignalWindow.NamedByContent(role))
+            {
+                name = Name(r.Name, TextWithin(id, everything: SignalWindow.Leaf(role)));
+            }
         }
         ref readonly var box = ref store.Tree.Box(id);
         var bounds = new Bounds(at.X, at.Y, box.Width, box.Height);
@@ -1542,7 +2017,10 @@ internal sealed class AccessRecords(UiStore store, Node root)
             || ((r.States ^ states) & ~AccessStates.Focused) != 0 || r.Level != level || r.Range != range || r.Live != live
             || r.Popup != popup || r.Current != current || r.Multiselectable != multi || r.Bounds != bounds
             || (_actives != null || active.IsAlive) && ActiveOf(rec) != active))
+        {
             Change(ref r);
+        }
+
         r.Role = role;
         r.Name = name;
         r.Value = value;
@@ -1553,16 +2031,30 @@ internal sealed class AccessRecords(UiStore store, Node root)
         r.Popup = popup;
         r.Current = current;
         r.Multiselectable = multi;
-        if (active.IsAlive) (_actives ??= new())[rec] = active;
-        else _actives?.Remove(rec);
+        if (active.IsAlive)
+        {
+            (_actives ??= new())[rec] = active;
+        }
+        else
+        {
+            _actives?.Remove(rec);
+        }
+
         r.Range = range;
         r.Live = live;
         r.Bounds = bounds;
-        if (live == LiveRegion.Off) r.LiveText = null;
+        if (live == LiveRegion.Off)
+        {
+            r.LiveText = null;
+        }
         else if (!r.Listening)
         {
             r.Listening = true;
-            if (_liveCount == _live.Length) Array.Resize(ref _live, Math.Max(4, _live.Length * 2));
+            if (_liveCount == _live.Length)
+            {
+                Array.Resize(ref _live, Math.Max(4, _live.Length * 2));
+            }
+
             _live[_liveCount++] = rec;
         }
     }
@@ -1576,14 +2068,37 @@ internal sealed class AccessRecords(UiStore store, Node root)
     Role Derive(int id, AccessInfo? info)
     {
         var flags = store.Ui[id].Flags;
-        if ((flags & UiFlags.Editor) != 0) return store.EditorRef(id).Multiline ? Role.TextArea : Role.TextField;
-        if ((flags & UiFlags.Text) != 0) return store.TextChars(id).IsWhiteSpace() ? Role.Generic : Role.Label;
-        if ((flags & UiFlags.Content) != 0) return info?.Label != null ? Role.Image : Role.Generic;
-        if (store.Clicks[id] != null) return Role.Button;
-        if ((flags & UiFlags.Scroll) != 0 && LayoutTree.IsScrollContainer(store.Tree.StyleOf(id))) return Role.ScrollView;
+        if ((flags & UiFlags.Editor) != 0)
+        {
+            return store.EditorRef(id).Multiline ? Role.TextArea : Role.TextField;
+        }
+
+        if ((flags & UiFlags.Text) != 0)
+        {
+            return store.TextChars(id).IsWhiteSpace() ? Role.Generic : Role.Label;
+        }
+
+        if ((flags & UiFlags.Content) != 0)
+        {
+            return info?.Label != null ? Role.Image : Role.Generic;
+        }
+
+        if (store.Clicks[id] != null)
+        {
+            return Role.Button;
+        }
+
+        if ((flags & UiFlags.Scroll) != 0 && LayoutTree.IsScrollContainer(store.Tree.StyleOf(id)))
+        {
+            return Role.ScrollView;
+        }
+
         if ((flags & UiFlags.Focusable) != 0 || info is { Label: not null } or { Description: not null } or { Checked: >= 0 }
             or { Expanded: >= 0 } or { Selected: >= 0 } or { Live: not LiveRegion.Off })
+        {
             return Role.Group;
+        }
+
         return Role.Generic;
     }
 
@@ -1604,26 +2119,49 @@ internal sealed class AccessRecords(UiStore store, Node root)
             var tree = store.Tree;
             for (int c = tree.FirstChild(n); c != 0; c = tree.NextSibling(c))
             {
-                if (tree.StyleOf(c).Hidden) continue;
+                if (tree.StyleOf(c).Hidden)
+                {
+                    continue;
+                }
+
                 var info = store.AccessOf(c);
-                if (info is { Unheard: true }) continue;
+                if (info is { Unheard: true })
+                {
+                    continue;
+                }
+
                 var f = store.Ui[c].Flags;
                 if (!everything)
                 {
                     var role = RoleOf(c, info);
                     if (role == Role.Generic) { Gather(c); continue; }
-                    if (SignalWindow.NamedByContent(role) || SignalWindow.Leaf(role) && !IsPlainText(c, role, info)) continue;
+                    if (SignalWindow.NamedByContent(role) || SignalWindow.Leaf(role) && !IsPlainText(c, role, info))
+                    {
+                        continue;
+                    }
                 }
-                if (info is { Label: { } label }) Append(label);
-                else if ((f & UiFlags.Text) != 0) Append(store.TextChars(c));
-                else if ((f & UiFlags.Editor) == 0) Gather(c);
+                if (info is { Label: { } label })
+                {
+                    Append(label);
+                }
+                else if ((f & UiFlags.Text) != 0)
+                {
+                    Append(store.TextChars(c));
+                }
+                else if ((f & UiFlags.Editor) == 0)
+                {
+                    Gather(c);
+                }
             }
         }
 
         void Append(ReadOnlySpan<char> part)
         {
             if (length + 1 + part.Length > _name.Length)
+            {
                 Array.Resize(ref _name, (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)(length + 1 + part.Length)));
+            }
+
             _name[length++] = ' ';
             part.CopyTo(_name.AsSpan(length));
             length += part.Length;
@@ -1634,14 +2172,26 @@ internal sealed class AccessRecords(UiStore store, Node root)
     string Name(string? was, ReadOnlySpan<char> raw)
     {
         var text = raw.Trim();
-        if (text.IsEmpty) return "";
-        if (_collapsed.Length < text.Length) _collapsed = new char[System.Numerics.BitOperations.RoundUpToPowerOf2((uint)text.Length)];
+        if (text.IsEmpty)
+        {
+            return "";
+        }
+
+        if (_collapsed.Length < text.Length)
+        {
+            _collapsed = new char[System.Numerics.BitOperations.RoundUpToPowerOf2((uint)text.Length)];
+        }
+
         int n = 0;
         bool space = false;
         foreach (char c in text)
         {
             if (char.IsWhiteSpace(c)) { space = true; continue; }
-            if (space) _collapsed[n++] = ' ';
+            if (space)
+            {
+                _collapsed[n++] = ' ';
+            }
+
             space = false;
             _collapsed[n++] = c;
         }
@@ -1654,13 +2204,21 @@ internal sealed class AccessRecords(UiStore store, Node root)
     void Finish(Node focused)
     {
         FocusRecord = -1;
-        if (focused.IsAlive && focused.Id < _of.Length && _of[focused.Id] - 1 is var f and >= 0 && Records[f].Node == focused) FocusRecord = f;
+        if (focused.IsAlive && focused.Id < _of.Length && _of[focused.Id] - 1 is var f and >= 0 && Records[f].Node == focused)
+        {
+            FocusRecord = f;
+        }
+
         int kept = 0;
         for (int i = 0; i < _liveCount; i++)
         {
             int rec = _live[i];
             ref var r = ref Records[rec];
-            if (r.Seen == 0 || !r.Listening || r.HeardAt == Pass) continue;   // freed (a record reused adds itself again), or listed twice
+            if (r.Seen == 0 || !r.Listening || r.HeardAt == Pass)
+            {
+                continue;   // freed (a record reused adds itself again), or listed twice
+            }
+
             if (r.Live == LiveRegion.Off)
             {
                 r.Listening = false;
@@ -1684,10 +2242,17 @@ internal sealed class AccessRecords(UiStore store, Node root)
             Within(rec);
             text = _name.AsSpan(0, length);
         }
-        if (r.LiveText != null && text.SequenceEqual(r.LiveText)) return;
+        if (r.LiveText != null && text.SequenceEqual(r.LiveText))
+        {
+            return;
+        }
+
         bool said = r.LiveText != null;
         r.LiveText = text.ToString();
-        if (said) (Heard ??= new()).Add((r.LiveText, r.Live));
+        if (said)
+        {
+            (Heard ??= new()).Add((r.LiveText, r.Live));
+        }
 
         void Within(int at)
         {
@@ -1699,8 +2264,15 @@ internal sealed class AccessRecords(UiStore store, Node root)
                 if (name.Length > 0)
                 {
                     if (length + 1 + name.Length > _name.Length)
+                    {
                         Array.Resize(ref _name, (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)(length + 1 + name.Length)));
-                    if (length > 0) _name[length++] = ' ';
+                    }
+
+                    if (length > 0)
+                    {
+                        _name[length++] = ' ';
+                    }
+
                     name.CopyTo(_name.AsSpan(length));
                     length += name.Length;
                 }
@@ -1721,14 +2293,23 @@ internal sealed class AccessRecords(UiStore store, Node root)
             // Only a tree with an active descendant maps nodes to what was made of them, after making them all.
             made = new();
             Index(top);
-            foreach (var (from, to) in actives) if (made.TryGetValue(to, out var a)) from.ActiveDescendant = a;
+            foreach (var (from, to) in actives)
+            {
+                if (made.TryGetValue(to, out var a))
+                {
+                    from.ActiveDescendant = a;
+                }
+            }
         }
         return new AccessTree(top, focus, Count);
 
         void Index(AccessNode n)
         {
             made![n.Node] = n;
-            foreach (var c in n.Children) Index(c);
+            foreach (var c in n.Children)
+            {
+                Index(c);
+            }
         }
 
         AccessNode Make(int rec, AccessNode? parent)
@@ -1739,9 +2320,21 @@ internal sealed class AccessRecords(UiStore store, Node root)
                 Name = r.Name, Value = r.Value, States = r.States, Popup = r.Popup, Live = r.Live, Bounds = r.Bounds,
             };
             n.SetRare(r.Description, r.Placeholder, r.Level, r.Current, r.Multiselectable, r.Range);
-            if (rec == FocusRecord) focus = n;
-            if (_actives != null && ActiveOf(rec) is { IsAlive: true } to) (actives ??= new()).Add((n, to));
-            for (int k = r.Kids, end = r.Kids + r.KidCount; k < end; k++) n.Add(Make(KidRecord(k), n));
+            if (rec == FocusRecord)
+            {
+                focus = n;
+            }
+
+            if (_actives != null && ActiveOf(rec) is { IsAlive: true } to)
+            {
+                (actives ??= new()).Add((n, to));
+            }
+
+            for (int k = r.Kids, end = r.Kids + r.KidCount; k < end; k++)
+            {
+                n.Add(Make(KidRecord(k), n));
+            }
+
             return n;
         }
     }

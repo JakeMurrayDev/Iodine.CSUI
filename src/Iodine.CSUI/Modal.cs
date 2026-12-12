@@ -36,8 +36,15 @@ public static class ModalLayers
     public static Node Modal(this Node node, Func<ModalMode> mode, Func<Node>? reachable = null)
     {
         node.Store.Check(node);
-        if (reachable is null) node.Bind(mode, static (n, m) => n.Store.SetModal(n, m, default));
-        else node.Bind(() => (mode(), reachable()), static (n, v) => n.Store.SetModal(n, v.Item1, v.Item2));
+        if (reachable is null)
+        {
+            node.Bind(mode, static (n, m) => n.Store.SetModal(n, m, default));
+        }
+        else
+        {
+            node.Bind(() => (mode(), reachable()), static (n, v) => n.Store.SetModal(n, v.Item1, v.Item2));
+        }
+
         return node;
     }
 }
@@ -64,8 +71,16 @@ internal sealed partial class UiStore
         for (int i = 0; i < _modalCount; i++)
         {
             var e = _modals[i];
-            if (!Tree.IsLive(e.Id, e.Gen)) continue;   // freed: off
-            if (e.Id == node.Id && e.Gen == node.Gen) at = kept;
+            if (!Tree.IsLive(e.Id, e.Gen))
+            {
+                continue;   // freed: off
+            }
+
+            if (e.Id == node.Id && e.Gen == node.Gen)
+            {
+                at = kept;
+            }
+
             _modals[kept++] = e;
         }
         Array.Clear(_modals, kept, _modalCount - kept);
@@ -82,11 +97,22 @@ internal sealed partial class UiStore
         }
         else if (mode != ModalMode.None)
         {
-            if (_modalCount == _modals.Length) Array.Resize(ref _modals, Math.Max(4, _modalCount * 2));
+            if (_modalCount == _modals.Length)
+            {
+                Array.Resize(ref _modals, Math.Max(4, _modalCount * 2));
+            }
+
             _modals[_modalCount++] = new ModalEntry { Id = node.Id, Gen = node.Gen, Mode = mode, Reach = reach };
         }
-        else return;
-        foreach (var window in _windows.Values) window.ModalChanged();
+        else
+        {
+            return;
+        }
+
+        foreach (var window in _windows.Values)
+        {
+            window.ModalChanged();
+        }
     }
 
     /// <summary>
@@ -98,7 +124,11 @@ internal sealed partial class UiStore
         for (int i = _modalCount - 1; i >= 0; i--)
         {
             ref readonly var e = ref _modals[i];
-            if ((e.Mode & part) == 0 || !Tree.IsLive(e.Id, e.Gen) || Tree.StyleOf(e.Id).Hidden || RootOf(e.Id) != root) continue;
+            if ((e.Mode & part) == 0 || !Tree.IsLive(e.Id, e.Gen) || Tree.StyleOf(e.Id).Hidden || RootOf(e.Id) != root)
+            {
+                continue;
+            }
+
             reach = e.Reach;
             return e.Id;
         }
@@ -110,7 +140,13 @@ internal sealed partial class UiStore
     internal bool Within(int id, int layer)
     {
         for (int n = id; n != 0; n = Tree.Parent(n))
-            if (n == layer) return true;
+        {
+            if (n == layer)
+            {
+                return true;
+            }
+        }
+
         return false;
     }
 }

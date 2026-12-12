@@ -108,12 +108,19 @@ internal sealed unsafe class GlyphRasterizer
     public void Fill(Span<byte> coverage, int left, int top, int width, int height, bool evenOdd)
     {
         int size = width * height + width + 4;
-        if (_acc.Length < size) _acc = new float[(int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)size)];
+        if (_acc.Length < size)
+        {
+            _acc = new float[(int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)size)];
+        }
+
         var acc = _acc.AsSpan(0, size);
         acc.Clear();
         var lines = _lines;
         for (int i = 0; i < _lineFloats; i += 4)
+        {
             AddLine(acc, width, height, lines[i] - left, lines[i + 1] - top, lines[i + 2] - left, lines[i + 3] - top);
+        }
+
         float sum = 0;
         int n = width * height;
         for (int i = 0; i < n; i++)
@@ -123,9 +130,16 @@ internal sealed unsafe class GlyphRasterizer
             if (evenOdd)
             {
                 a %= 2f;
-                if (a > 1f) a = 2f - a;
+                if (a > 1f)
+                {
+                    a = 2f - a;
+                }
             }
-            else a = MathF.Min(a, 1f);
+            else
+            {
+                a = MathF.Min(a, 1f);
+            }
+
             coverage[i] = (byte)(a * 255f + 0.5f);
         }
     }
@@ -133,7 +147,10 @@ internal sealed unsafe class GlyphRasterizer
     /// <summary>Signed-area coverage of one line (after font-rs): each row it crosses gets its area to the right.</summary>
     static void AddLine(Span<float> acc, int w, int h, float x0, float y0, float x1, float y1)
     {
-        if (MathF.Abs(y0 - y1) <= 1e-6f) return;
+        if (MathF.Abs(y0 - y1) <= 1e-6f)
+        {
+            return;
+        }
         // A window cut from a larger outline (a path drawn in pieces) has lines crossing its sides. Split such a
         // line where it crosses: the part left of the window acts as an edge at x = 0 (every pixel in the window
         // is right of it), the part right of it as one at x = w (it adds to no pixel in the window, and the row's
@@ -156,7 +173,10 @@ internal sealed unsafe class GlyphRasterizer
         x0 = Math.Clamp(x0, 0, w);
         x1 = Math.Clamp(x1, 0, w);
         float dir;
-        if (y0 < y1) dir = 1f;
+        if (y0 < y1)
+        {
+            dir = 1f;
+        }
         else
         {
             dir = -1f;
@@ -193,12 +213,19 @@ internal sealed unsafe class GlyphRasterizer
                 float xbf = xb - xbi + 1;
                 float am = 0.5f * s * xbf * xbf;
                 acc[row + xai] += d * a0;
-                if (xbi == xai + 2) acc[row + xai + 1] += d * (1 - a0 - am);
+                if (xbi == xai + 2)
+                {
+                    acc[row + xai + 1] += d * (1 - a0 - am);
+                }
                 else
                 {
                     float a1 = s * (1.5f - xaf);
                     acc[row + xai + 1] += d * (a1 - a0);
-                    for (int xi = xai + 2; xi < xbi - 1; xi++) acc[row + xi] += d * s;
+                    for (int xi = xai + 2; xi < xbi - 1; xi++)
+                    {
+                        acc[row + xi] += d * s;
+                    }
+
                     float a2 = a1 + (xbi - xai - 3) * s;
                     acc[row + xbi - 1] += d * (1 - a2 - am);
                 }
@@ -281,8 +308,16 @@ internal sealed unsafe class GlyphRasterizer
 
     void ClosePath()
     {
-        if (!_open) return;
-        if (_x != _startX || _y != _startY) AddSegment(_x, _y, _startX, _startY);
+        if (!_open)
+        {
+            return;
+        }
+
+        if (_x != _startX || _y != _startY)
+        {
+            AddSegment(_x, _y, _startX, _startY);
+        }
+
         _x = _startX;
         _y = _startY;
         _open = false;
@@ -290,7 +325,11 @@ internal sealed unsafe class GlyphRasterizer
 
     void AddSegment(float x0, float y0, float x1, float y1)
     {
-        if (_lineFloats + 4 > _lines.Length) Array.Resize(ref _lines, _lines.Length * 2);
+        if (_lineFloats + 4 > _lines.Length)
+        {
+            Array.Resize(ref _lines, _lines.Length * 2);
+        }
+
         var l = _lines;
         l[_lineFloats] = x0;
         l[_lineFloats + 1] = y0;

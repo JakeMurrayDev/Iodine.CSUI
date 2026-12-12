@@ -1,5 +1,7 @@
 using System.Collections.Immutable;
+
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.Headless.CSUI;
@@ -87,8 +89,15 @@ public sealed class Select<T>
     {
         _one = one;
         _many = many;
-        if (one is not null) _oneSelected = new Selector<ValueKey<T>>(() => new ValueKey<T>(one.Value));
-        else _manySelected = new SetSelector<ValueKey<T>>(() => Keys(many!.Value));
+        if (one is not null)
+        {
+            _oneSelected = new Selector<ValueKey<T>>(() => new ValueKey<T>(one.Value));
+        }
+        else
+        {
+            _manySelected = new SetSelector<ValueKey<T>>(() => Keys(many!.Value));
+        }
+
         _rtl = ReadingDirection.Value == TextDirection.RightToLeft;
         _store = new Popup(Signal(false))
         {
@@ -120,9 +129,17 @@ public sealed class Select<T>
 
     static ImmutableArray<ValueKey<T>> Keys(ImmutableArray<T> values)
     {
-        if (values.IsDefaultOrEmpty) return ImmutableArray<ValueKey<T>>.Empty;
+        if (values.IsDefaultOrEmpty)
+        {
+            return ImmutableArray<ValueKey<T>>.Empty;
+        }
+
         var keys = new ValueKey<T>[values.Length];
-        for (int i = 0; i < keys.Length; i++) keys[i] = new ValueKey<T>(values[i]);
+        for (int i = 0; i < keys.Length; i++)
+        {
+            keys[i] = new ValueKey<T>(values[i]);
+        }
+
         return ImmutableArray.Create(keys);
     }
 
@@ -203,25 +220,45 @@ public sealed class Select<T>
     {
         get
         {
-            if (_one is not { } one) return !_many!.Value.IsDefaultOrEmpty;
-            if (one.Value is null) return false;   // a branch on the box, which the JIT removes
+            if (_one is not { } one)
+            {
+                return !_many!.Value.IsDefaultOrEmpty;
+            }
+
+            if (one.Value is null)
+            {
+                return false;   // a branch on the box, which the JIT removes
+            }
+
             return true;
         }
     }
 
     bool IsDisabled
     {
-        get { using (UntrackScope()) return Disabled is { } d && d(); }
+        get { using (UntrackScope())
+            {
+                return Disabled is { } d && d();
+            }
+        }
     }
 
     bool IsReadOnly
     {
-        get { using (UntrackScope()) return ReadOnly is { } r && r(); }
+        get { using (UntrackScope())
+            {
+                return ReadOnly is { } r && r();
+            }
+        }
     }
 
     bool AlignedNow
     {
-        get { using (UntrackScope()) return _aligned.Value.On; }
+        get { using (UntrackScope())
+            {
+                return _aligned.Value.On;
+            }
+        }
     }
 
     // ------------------------------------------------------------------ parts
@@ -250,7 +287,11 @@ public sealed class Select<T>
         t.Disabled = Disabled;
         node.Role(Role.ComboBox).HasPopup(AccessPopup.ListBox).Expanded(() => _store.Open).AccessValue(Shown)
             .State(NodeStates.Filled | NodeStates.ReadOnly | NodeStates.Required, TriggerStates);
-        if (_label.IsAlive) node.LabelledBy(_label);
+        if (_label.IsAlive)
+        {
+            node.LabelledBy(_label);
+        }
+
         node.OnMouseDown(TriggerDown).OnClick(TriggerClick).OnKeyDown(TriggerKey).OnTextInput(TriggerText).OnFocus(TriggerFocus);
         return Parts.Button(node, Disabled, focusableWhenDisabled: false, inGroup: false);
     }
@@ -308,7 +349,11 @@ public sealed class Select<T>
         node.OnKeyUp(_spaceUp ??= SpaceUp);
         node.OnTextInput(_typed ??= Typed);
         bool own = !_scroller.Peek().IsAlive;
-        if (own) ListBox(node);
+        if (own)
+        {
+            ListBox(node);
+        }
+
         return _store.Surface(node, own ? Role.ListBox : Role.Unknown);
     }
 
@@ -321,10 +366,26 @@ public sealed class Select<T>
     Node ListBox(Node node)
     {
         _scroller.Value = node;
-        if (node.Style.OverflowY != Overflow.Scroll) node.OverflowYScroll();
-        if (_label.IsAlive) node.LabelledBy(_label);
-        if (_many is not null) node.Multiselectable();
-        if (ReadOnly is not null) node.State(NodeStates.ReadOnly, ReadOnly);
+        if (node.Style.OverflowY != Overflow.Scroll)
+        {
+            node.OverflowYScroll();
+        }
+
+        if (_label.IsAlive)
+        {
+            node.LabelledBy(_label);
+        }
+
+        if (_many is not null)
+        {
+            node.Multiselectable();
+        }
+
+        if (ReadOnly is not null)
+        {
+            node.State(NodeStates.ReadOnly, ReadOnly);
+        }
+
         node.OnWheel(Wheel);
         node.Bind(() => node.ScrollState(), Scrolled);
         // Over the trigger, the scroll view takes the aligned list's height and offset; elsewhere its own.
@@ -349,7 +410,11 @@ public sealed class Select<T>
     public Node Group(Node node, Node label = default)
     {
         node.Role(Role.Group);
-        if (label.IsAlive) node.LabelledBy(label);
+        if (label.IsAlive)
+        {
+            node.LabelledBy(label);
+        }
+
         return node;
     }
 
@@ -392,34 +457,63 @@ public sealed class Select<T>
 
     bool IsSelectedNow(T value)
     {
-        if (_one is { } one) return Eq.Equals(one.Peek(), value);
-        foreach (var v in _many!.Peek().AsSpan()) if (Eq.Equals(v, value)) return true;
+        if (_one is { } one)
+        {
+            return Eq.Equals(one.Peek(), value);
+        }
+
+        foreach (var v in _many!.Peek().AsSpan())
+        {
+            if (Eq.Equals(v, value))
+            {
+                return true;
+            }
+        }
+
         return false;
     }
 
     internal bool IsDisabledNow(SelectItem<T> item)
     {
-        using (UntrackScope()) return (item.Disabled is { } d && d()) || (Disabled is { } r && r());
+        using (UntrackScope())
+        {
+            return (item.Disabled is { } d && d()) || (Disabled is { } r && r());
+        }
     }
 
     // An option was clicked, pressed with Enter or Space, or let go over after the press that opened the list.
     internal void Activate(SelectItem<T> item, in ClickEvent click)
     {
-        if (IsDisabledNow(item)) return;
+        if (IsDisabledNow(item))
+        {
+            return;
+        }
+
         var d = ChangeDetails.From(click, ChangeReason.ItemPress, item.Node);
         if (_many is { } many)
         {
-            if (IsReadOnly) return;
+            if (IsReadOnly)
+            {
+                return;
+            }
+
             var now = many.Peek();
             var next = IsSelectedNow(item.Value) ? Without(now, item.Value) : now.IsDefault ? [item.Value] : now.Add(item.Value);
             OnValuesChange?.Invoke(next, ref d);
-            if (!d.IsCanceled) many.Value = next;
+            if (!d.IsCanceled)
+            {
+                many.Value = next;
+            }
+
             return;
         }
         if (!IsReadOnly)
         {
             OnChange?.Invoke(item.Value, ref d);
-            if (!d.IsCanceled) _one!.Value = item.Value;
+            if (!d.IsCanceled)
+            {
+                _one!.Value = item.Value;
+            }
         }
         // Chosen or not (refused, read-only), the list closes.
         var close = ChangeDetails.From(click, ChangeReason.ItemPress, item.Node);
@@ -429,14 +523,28 @@ public sealed class Select<T>
     static ImmutableArray<T> Without(ImmutableArray<T> values, T value)
     {
         var b = ImmutableArray.CreateBuilder<T>(values.Length);
-        foreach (var v in values) if (!Eq.Equals(v, value)) b.Add(v);
+        foreach (var v in values)
+        {
+            if (!Eq.Equals(v, value))
+            {
+                b.Add(v);
+            }
+        }
+
         return b.ToImmutable();
     }
 
     // The option a value lies on (the first in tree order), and the text it shows.
     SelectItem<T>? ItemFor(T value)
     {
-        foreach (var e in _items.Values) if (e.Node.IsAlive && Eq.Equals(e.Value, value)) return e;
+        foreach (var e in _items.Values)
+        {
+            if (e.Node.IsAlive && Eq.Equals(e.Value, value))
+            {
+                return e;
+            }
+        }
+
         return null;
     }
 
@@ -451,10 +559,22 @@ public sealed class Select<T>
             return v is null ? _placeholder ?? "" : LabelOf(v);
         }
         var vs = _many!.Value;
-        if (vs.IsDefaultOrEmpty) return _placeholder ?? "";
-        if (vs.Length == 1) return LabelOf(vs[0]);
+        if (vs.IsDefaultOrEmpty)
+        {
+            return _placeholder ?? "";
+        }
+
+        if (vs.Length == 1)
+        {
+            return LabelOf(vs[0]);
+        }
+
         var parts = new string[vs.Length];
-        for (int i = 0; i < parts.Length; i++) parts[i] = LabelOf(vs[i]);
+        for (int i = 0; i < parts.Length; i++)
+        {
+            parts[i] = LabelOf(vs[i]);
+        }
+
         return string.Join(", ", parts);
     }
 
@@ -463,7 +583,13 @@ public sealed class Select<T>
     {
         _order = _list.Ordered();
         foreach (var n in _order)
-            if (_items.TryGetValue(n, out var e) && IsSelectedNow(e.Value)) return n;
+        {
+            if (_items.TryGetValue(n, out var e) && IsSelectedNow(e.Value))
+            {
+                return n;
+            }
+        }
+
         return default;
     }
 
@@ -475,15 +601,30 @@ public sealed class Select<T>
             Highlight(to);
             return;
         }
-        if (_highlight.Peek().IsAlive) Highlight(default);
+        if (_highlight.Peek().IsAlive)
+        {
+            Highlight(default);
+        }
     }
 
     void Highlight(Node to)
     {
         var from = _highlight.Peek();
-        if (from == to) return;
-        if (from.IsAlive) from.State(NodeStates.Highlighted, false);
-        if (to.IsAlive) to.State(NodeStates.Highlighted, true);
+        if (from == to)
+        {
+            return;
+        }
+
+        if (from.IsAlive)
+        {
+            from.State(NodeStates.Highlighted, false);
+        }
+
+        if (to.IsAlive)
+        {
+            to.State(NodeStates.Highlighted, true);
+        }
+
         _highlight.Value = to;
     }
 
@@ -500,16 +641,34 @@ public sealed class Select<T>
 
     int CurrentIndex()
     {
-        if (_order is not { } o) return -1;
-        if (_store.IsOpenNow) return o.IndexOf(_highlight.Peek());
+        if (_order is not { } o)
+        {
+            return -1;
+        }
+
+        if (_store.IsOpenNow)
+        {
+            return o.IndexOf(_highlight.Peek());
+        }
+
         for (int i = 0; i < o.Count; i++)
-            if (_items.TryGetValue(o[i], out var e) && IsSelectedNow(e.Value)) return i;
+        {
+            if (_items.TryGetValue(o[i], out var e) && IsSelectedNow(e.Value))
+            {
+                return i;
+            }
+        }
+
         return -1;
     }
 
     void Match(int i)
     {
-        if (_order is not { } o || i >= o.Count || !_items.TryGetValue(o[i], out var e)) return;
+        if (_order is not { } o || i >= o.Count || !_items.TryGetValue(o[i], out var e))
+        {
+            return;
+        }
+
         if (_store.IsOpenNow)
         {
             Reveal(e.Node);
@@ -520,7 +679,10 @@ public sealed class Select<T>
         // Typed on the closed trigger: the option it matches becomes the value, and the list stays closed.
         var d = new ChangeDetails(ChangeReason.None, PointerKind.Keyboard, trigger: _trigger);
         OnChange?.Invoke(e.Value, ref d);
-        if (!d.IsCanceled) _one!.Value = e.Value;
+        if (!d.IsCanceled)
+        {
+            _one!.Value = e.Value;
+        }
     }
 
     // ------------------------------------------------------------------ opening and closing
@@ -534,13 +696,20 @@ public sealed class Select<T>
         var chosen = ChosenNode();
         if (chosen.IsAlive)
         {
-            if (!AlignedNow) chosen.ScrollIntoView();
+            if (!AlignedNow)
+            {
+                chosen.ScrollIntoView();
+            }
+
             return chosen;
         }
         if (method == PointerKind.Keyboard || (HighlightOnHover && AlignedNow))
         {
             var edge = _list.Edge(last && method == PointerKind.Keyboard);
-            if (edge.IsAlive) return edge;
+            if (edge.IsAlive)
+            {
+                return edge;
+            }
         }
         var list = _scroller.Peek();
         return list.IsAlive ? list : _popup;
@@ -550,7 +719,11 @@ public sealed class Select<T>
 
     void Settled(bool opened)
     {
-        if (opened) return;
+        if (opened)
+        {
+            return;
+        }
+
         _chooseTimer.Stop();
         _arrowTimer.Stop();
         _pressing = _pressStart = _chooseArmed = _dragArmed = _fellBack = _openLast = _aimed = false;
@@ -564,7 +737,10 @@ public sealed class Select<T>
         foreach (var (node, e) in _items)
         {
             e.Forget();
-            if (!node.IsAlive) _items.Remove(node);
+            if (!node.IsAlive)
+            {
+                _items.Remove(node);
+            }
         }
     }
 
@@ -572,7 +748,11 @@ public sealed class Select<T>
 
     void TriggerDown(MouseDownEvent d)
     {
-        if (d.Button != MouseButton.Left || d.Pointer == PointerKind.Touch || IsDisabled) return;
+        if (d.Button != MouseButton.Left || d.Pointer == PointerKind.Touch || IsDisabled)
+        {
+            return;
+        }
+
         _store.StopTimers();
         var details = new ChangeDetails(ChangeReason.TriggerPress, d.Pointer, d.Modifiers, _trigger);
         if (_store.IsOpenNow)
@@ -582,7 +762,10 @@ public sealed class Select<T>
         }
         _openLast = false;
         _store.Request(true, ref details);
-        if (!_store.IsOpenNow) return;
+        if (!_store.IsOpenNow)
+        {
+            return;
+        }
         // Held, the pointer can go to an option and choose it by letting go: after a moment, so the release of a click
         // over an option the list opened under it chooses nothing, or once it has been dragged.
         _pressing = _pressStart = true;
@@ -594,7 +777,11 @@ public sealed class Select<T>
 
     void TriggerClick(ClickEvent e)
     {
-        if (e.Pointer is PointerKind.Mouse or PointerKind.Pen || IsDisabled) return;   // the press did it as it went down
+        if (e.Pointer is PointerKind.Mouse or PointerKind.Pen || IsDisabled)
+        {
+            return;   // the press did it as it went down
+        }
+
         _openLast = false;
         var d = ChangeDetails.From(e, ChangeReason.TriggerPress, _trigger);
         _store.Request(!_store.IsOpenNow, ref d);
@@ -602,8 +789,16 @@ public sealed class Select<T>
 
     bool TriggerKey(KeyDownEvent k)
     {
-        if (k.Modifiers != Modifiers.None || k.Key is not (Key.Down or Key.Up)) return false;
-        if (IsDisabled) return true;
+        if (k.Modifiers != Modifiers.None || k.Key is not (Key.Down or Key.Up))
+        {
+            return false;
+        }
+
+        if (IsDisabled)
+        {
+            return true;
+        }
+
         if (!_store.IsOpenNow)
         {
             _openLast = k.Key == Key.Up;
@@ -618,18 +813,32 @@ public sealed class Select<T>
 
     bool TriggerText(TextInputEvent text)
     {
-        if (IsDisabled) return false;
-        if (!_store.IsOpenNow && (_many is not null || IsReadOnly)) return false;
+        if (IsDisabled)
+        {
+            return false;
+        }
+
+        if (!_store.IsOpenNow && (_many is not null || IsReadOnly))
+        {
+            return false;
+        }
+
         return _typeahead.Text(in text);
     }
 
     void TriggerFocus(bool focused)
     {
-        if (!focused) return;
+        if (!focused)
+        {
+            return;
+        }
         // Build the options now, so typing on the closed trigger finds their text.
         _store.KeepMounted();
         // The list over the trigger hides it: the trigger taking focus closes it.
-        if (_store.IsOpenNow && AlignedNow) _store.Request(false, new ChangeDetails(ChangeReason.None));
+        if (_store.IsOpenNow && AlignedNow)
+        {
+            _store.Request(false, new ChangeDetails(ChangeReason.None));
+        }
     }
 
     // ------------------------------------------------------------------ keys in the list
@@ -641,8 +850,16 @@ public sealed class Select<T>
     // An arrow pressed in the list but on no option goes to the first option, or the last going back.
     bool ArrowIn(KeyDownEvent k)
     {
-        if (k.Modifiers != Modifiers.None || k.Key is not (Key.Down or Key.Up)) return false;
-        if (!_items.ContainsKey(_popup.FocusedInWindow())) _list.Move(default, k.Key == Key.Down);
+        if (k.Modifiers != Modifiers.None || k.Key is not (Key.Down or Key.Up))
+        {
+            return false;
+        }
+
+        if (!_items.ContainsKey(_popup.FocusedInWindow()))
+        {
+            _list.Move(default, k.Key == Key.Down);
+        }
+
         return true;
     }
 
@@ -656,10 +873,22 @@ public sealed class Select<T>
         if (k.Key == Key.Space && k.Modifiers == Modifiers.None)
         {
             // Space is part of a word being typed, or chooses the highlighted option as it goes down.
-            if (_typeahead.IsTyping) return _typeahead.Key(in k);
+            if (_typeahead.IsTyping)
+            {
+                return _typeahead.Key(in k);
+            }
+
             var focused = _popup.FocusedInWindow();
-            if (!_items.ContainsKey(focused)) return false;
-            if (!k.IsRepeat) focused.Click();
+            if (!_items.ContainsKey(focused))
+            {
+                return false;
+            }
+
+            if (!k.IsRepeat)
+            {
+                focused.Click();
+            }
+
             return true;
         }
         if (k.Key == Key.Tab && k.Modifiers == Modifiers.Shift)
@@ -667,7 +896,11 @@ public sealed class Select<T>
             // Back out of the list: it closes, focus on the trigger.
             var trigger = _trigger;
             _store.Request(false, new ChangeDetails(ChangeReason.FocusOut, PointerKind.Keyboard, k.Modifiers));
-            if (trigger.IsAlive) trigger.Focus();
+            if (trigger.IsAlive)
+            {
+                trigger.Focus();
+            }
+
             return true;
         }
         return false;
@@ -680,19 +913,33 @@ public sealed class Select<T>
         switch (e.Phase)
         {
             case PointerPhase.Down:
-                if (_pressStart) _pressStart = false;   // the press that opened it: it is still held
-                else _pressing = false;
+                if (_pressStart)
+                {
+                    _pressStart = false;   // the press that opened it: it is still held
+                }
+                else
+                {
+                    _pressing = false;
+                }
+
                 break;
             case PointerPhase.Move:
                 if (_pressing)
                 {
                     _dragged = MathF.Max(_dragged, MathF.Abs(e.Position.Y - _pressY));
-                    if (_dragged >= DragToChoose) _dragArmed = true;
+                    if (_dragged >= DragToChoose)
+                    {
+                        _dragArmed = true;
+                    }
                 }
                 Hover(in e);
                 break;
             case PointerPhase.Up:
-                if (_pressing) Release(in e);
+                if (_pressing)
+                {
+                    Release(in e);
+                }
+
                 break;
         }
     }
@@ -701,21 +948,42 @@ public sealed class Select<T>
     // highlight go. Not while it closes, nor for a move that isn't one (the view moved under a still pointer).
     void Hover(in WindowPointerEvent e)
     {
-        if (!HighlightOnHover || e.Pointer == PointerKind.Touch || !_store.IsOpenNow || !_popup.IsAlive) return;
-        if (e.Position == _lastMove) return;
+        if (!HighlightOnHover || e.Pointer == PointerKind.Touch || !_store.IsOpenNow || !_popup.IsAlive)
+        {
+            return;
+        }
+
+        if (e.Position == _lastMove)
+        {
+            return;
+        }
+
         _lastMove = e.Position;
         if (ItemAround(e.Target) is { } item)
         {
-            if (_highlight.Peek() != item.Node) item.Node.Focus();
+            if (_highlight.Peek() != item.Node)
+            {
+                item.Node.Focus();
+            }
+
             return;
         }
-        if (_highlight.Peek().IsAlive && _popup.Contains(e.Target)) FocusList();
+        if (_highlight.Peek().IsAlive && _popup.Contains(e.Target))
+        {
+            FocusList();
+        }
     }
 
     SelectItem<T>? ItemAround(Node target)
     {
         for (var n = target; n.IsAlive && n != _popup; n = n.Parent)
-            if (_items.TryGetValue(n, out var e)) return e;
+        {
+            if (_items.TryGetValue(n, out var e))
+            {
+                return e;
+            }
+        }
+
         return null;
     }
 
@@ -725,18 +993,32 @@ public sealed class Select<T>
     {
         _pressing = false;
         _chooseTimer.Stop();
-        if (e.Button != MouseButton.Left || !_store.IsOpenNow) return;
+        if (e.Button != MouseButton.Left || !_store.IsOpenNow)
+        {
+            return;
+        }
+
         if (ItemAround(e.Target) is { } item)
         {
             if (_chooseArmed || (_dragArmed && !IsSelectedNow(item.Value)))
+            {
                 Activate(item, new ClickEvent(e.Position, MouseButton.Left, e.Modifiers, 1, e.Pointer));
+            }
+
             return;
         }
-        if (_positioner.IsAlive && _positioner.Contains(e.Target)) return;
+        if (_positioner.IsAlive && _positioner.Contains(e.Target))
+        {
+            return;
+        }
+
         if (_trigger.IsAlive)
         {
             var b = _trigger.WindowBounds().Box;
-            if (new Bounds(b.X - ReleaseSlop, b.Y - ReleaseSlop, b.Width + 2 * ReleaseSlop, b.Height + 2 * ReleaseSlop).Contains(e.Position)) return;
+            if (new Bounds(b.X - ReleaseSlop, b.Y - ReleaseSlop, b.Width + 2 * ReleaseSlop, b.Height + 2 * ReleaseSlop).Contains(e.Position))
+            {
+                return;
+            }
         }
         _store.Request(false, new ChangeDetails(ChangeReason.CancelOpen, e.Pointer, e.Modifiers));
     }
@@ -750,23 +1032,47 @@ public sealed class Select<T>
     // _grow change; the text it aligns by is the one it found as it opened.
     Overlap Measure()
     {
-        if (!AlignItemWithTrigger || !_store.Mounted || _fellBack || _store.OpenMethod == PointerKind.Touch) return default;
+        if (!AlignItemWithTrigger || !_store.Mounted || _fellBack || _store.OpenMethod == PointerKind.Touch)
+        {
+            return default;
+        }
+
         var trigger = _trigger;
         var positioner = _positioner;
         var scroller = _scroller.Value;
-        if (!trigger.IsAlive || !positioner.IsAlive || !scroller.IsAlive) return default;
+        if (!trigger.IsAlive || !positioner.IsAlive || !scroller.IsAlive)
+        {
+            return default;
+        }
+
         var tb = trigger.WindowBounds();
         var size = positioner.BoundsIn(positioner);
-        if (tb.Box.Width == 0 || size.Width == 0) return default;   // not laid out yet
+        if (tb.Box.Width == 0 || size.Width == 0)
+        {
+            return default;   // not laid out yet
+        }
+
         var t = tb.Box;
         var window = tb.Window;
-        if (t.Y < Clearance || t.Bottom > window.Height - Clearance) return FallBack();
+        if (t.Y < Clearance || t.Bottom > window.Height - Clearance)
+        {
+            return FallBack();
+        }
+
         var v = _value.IsAlive ? _value.WindowBounds().Box : t;
         var inside = scroller.BoundsIn(positioner);
         float content = _content.Value;
-        if (content <= 0) return default;   // the options aren't laid out yet
+        if (content <= 0)
+        {
+            return default;   // the options aren't laid out yet
+        }
+
         float chromeTop = inside.Y, chromeBottom = size.Height - inside.Bottom;
-        if (!_alignTo.IsAlive) _alignTo = AlignText();
+        if (!_alignTo.IsAlive)
+        {
+            _alignTo = AlignText();
+        }
+
         var text = _alignTo;
         float listTop, x, originX;
         if (text.IsAlive)
@@ -786,7 +1092,10 @@ public sealed class Select<T>
         float lim1 = Margin + chromeTop, lim2 = window.Height - Margin - chromeBottom;
         float top0 = MathF.Max(listTop, lim1), bottom0 = MathF.Min(listTop + content, lim2);
         if (bottom0 - top0 + chromeTop + chromeBottom + 1 < MathF.Min(content + chromeTop + chromeBottom, MinListHeight))
+        {
             return FallBack();
+        }
+
         var g = _grow.Value;
         float top = MathF.Max(top0 - g.Up, lim1), bottom = MathF.Min(bottom0 + g.Down, lim2);
         float at = MathF.Min(MathF.Max(listTop - g.Shift, bottom - content), top);   // the options' top
@@ -811,7 +1120,10 @@ public sealed class Select<T>
         if (_one is { } one)
         {
             var v = one.Peek();
-            if (v is not null) return ItemFor(v) is { } chosen ? chosen.TextNow : default;
+            if (v is not null)
+            {
+                return ItemFor(v) is { } chosen ? chosen.TextNow : default;
+            }
         }
         else if (!_many!.Peek().IsDefaultOrEmpty)
         {
@@ -825,7 +1137,11 @@ public sealed class Select<T>
     AnchorPlacement? Place(Node positioner)
     {
         var a = _aligned.Value;
-        if (!a.On) return null;
+        if (!a.On)
+        {
+            return null;
+        }
+
         return AnchorPlacement.Initial(a.Window) with { Position = a.At, TransformOrigin = a.Origin };
     }
 
@@ -850,7 +1166,9 @@ public sealed class Select<T>
                 _aimed = true;
                 using var _ = UntrackScope();
                 if (HighlightOnHover && !_highlight.Peek().IsAlive && !ChosenNode().IsAlive && _list.Edge(false) is { IsAlive: true } first)
+                {
                     first.Focus();
+                }
             }
         }
         else if (_sized)
@@ -868,8 +1186,16 @@ public sealed class Select<T>
     bool Scroll(float dy)
     {
         Overlap a;
-        using (UntrackScope()) a = _aligned.Value;
-        if (!a.On) return false;
+        using (UntrackScope())
+        {
+            a = _aligned.Value;
+        }
+
+        if (!a.On)
+        {
+            return false;
+        }
+
         float top = a.At.Y + a.ChromeTop, bottom = top + a.View, at = top - a.Scroll;
         float lim1 = Margin + a.ChromeTop, lim2 = a.Window.Height - Margin - a.ChromeBottom;
         float n = dy > 0 ? MathF.Max(at - dy, bottom - a.Content) : MathF.Min(at - dy, top);
@@ -884,29 +1210,58 @@ public sealed class Select<T>
     // Something else scrolled the view over the trigger (its bars, a key): the options moved that far.
     void Scrolled(Node view, ScrollState state)
     {
-        if (!state.ByUser) return;
+        if (!state.ByUser)
+        {
+            return;
+        }
+
         Overlap a;
-        using (UntrackScope()) a = _aligned.Value;
-        if (a.On && MathF.Abs(state.Offset.Y - a.Scroll) > 0.5f) Scroll(state.Offset.Y - a.Scroll);
+        using (UntrackScope())
+        {
+            a = _aligned.Value;
+        }
+
+        if (a.On && MathF.Abs(state.Offset.Y - a.Scroll) > 0.5f)
+        {
+            Scroll(state.Offset.Y - a.Scroll);
+        }
     }
 
     // The highlight moves to an option by key or typing: over the trigger, the list grows to show it before it scrolls.
     void Reveal(Node item)
     {
         Overlap a;
-        using (UntrackScope()) a = _aligned.Value;
-        if (!a.On) return;
+        using (UntrackScope())
+        {
+            a = _aligned.Value;
+        }
+
+        if (!a.On)
+        {
+            return;
+        }
+
         Bounds b;
-        using (UntrackScope()) b = item.BoundsIn(_scroller.Peek());
+        using (UntrackScope())
+        {
+            b = item.BoundsIn(_scroller.Peek());
+        }
+
         float dy = b.Bottom > a.Scroll + a.View ? b.Bottom - (a.Scroll + a.View) : b.Y < a.Scroll ? b.Y - a.Scroll : 0;
-        if (dy != 0) Scroll(dy);
+        if (dy != 0)
+        {
+            Scroll(dy);
+        }
     }
 
     // What holds focus while no option is highlighted: the list box.
     void FocusList()
     {
         var list = _scroller.Peek();
-        if (list.IsAlive) list.Focus();
+        if (list.IsAlive)
+        {
+            list.Focus();
+        }
     }
 
     // ------------------------------------------------------------------ scroll arrows
@@ -935,14 +1290,21 @@ public sealed class Select<T>
     bool CanScroll(int way)
     {
         var view = _scroller.Value;
-        if (!view.IsAlive || !_store.Mounted || _store.OpenMethod == PointerKind.Touch) return false;
+        if (!view.IsAlive || !_store.Mounted || _store.OpenMethod == PointerKind.Touch)
+        {
+            return false;
+        }
+
         var s = view.ScrollState();
         return way < 0 ? s.Offset.Y > 1 : s.Offset.Y < s.Range.Height - 1;
     }
 
     bool CanScrollNow(int way)
     {
-        using (UntrackScope()) return CanScroll(way);
+        using (UntrackScope())
+        {
+            return CanScroll(way);
+        }
     }
 
     // The pointer rests on a scroll arrow: the list scrolls an option's height that way, the highlight let go.
@@ -953,16 +1315,27 @@ public sealed class Select<T>
             _arrowTimer.Stop();
             return;
         }
-        if (_highlight.Peek().IsAlive) FocusList();
+        if (_highlight.Peek().IsAlive)
+        {
+            FocusList();
+        }
+
         var view = _scroller.Peek();
         float step = 32;
         using (UntrackScope())
         {
             var order = _list.Ordered();
-            if (order.Count > 0) step = MathF.Max(1, order[0].BoundsIn(view).Height);
+            if (order.Count > 0)
+            {
+                step = MathF.Max(1, order[0].BoundsIn(view).Height);
+            }
         }
         float dy = _arrow * step;
-        if (Scroll(dy)) return;
+        if (Scroll(dy))
+        {
+            return;
+        }
+
         var s = view.ScrollOffset;
         view.ScrollOffset = new Point(s.X, MathF.Max(0, s.Y + dy));
     }
@@ -1037,9 +1410,17 @@ public sealed class SelectItem<T>
     {
         get
         {
-            if (Label is { } label) return label;
+            if (Label is { } label)
+            {
+                return label;
+            }
+
             var from = TextNode.IsAlive ? TextNode : Node;
-            if (_text is null || (_stale && !from.TextContentEquals(_text))) _text = from.TextContent();
+            if (_text is null || (_stale && !from.TextContentEquals(_text)))
+            {
+                _text = from.TextContent();
+            }
+
             _stale = false;
             return _text;
         }

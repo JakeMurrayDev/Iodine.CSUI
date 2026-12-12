@@ -1,6 +1,7 @@
-using Iodine.CSUI.Typography;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+
+using Iodine.CSUI.Typography;
 
 namespace Iodine.CSUI;
 
@@ -154,7 +155,11 @@ internal sealed partial class UiStore
             Multiline = multiline, GoalX = float.NaN, ComposeStart = -1, FollowCaret = true,
         });
         // A binding, so a provided theme reaches it as it reaches .Bg(t => …). Its first run finds the colours in place.
-        if (followTheme) Reactive.Bind(box, static () => Themes.Current, static (n, theme) => n.Store.RethemeField(n.Id, theme));
+        if (followTheme)
+        {
+            Reactive.Bind(box, static () => Themes.Current, static (n, theme) => n.Store.RethemeField(n.Id, theme));
+        }
+
         return box;
     }
 
@@ -167,7 +172,11 @@ internal sealed partial class UiStore
         ref var ed = ref EditorRef(box);
         var was = ed.Colors;
         var next = TextFieldColors.FromTheme(theme);
-        if (was == next) return;
+        if (was == next)
+        {
+            return;
+        }
+
         ed.Colors = next;
         bool focused = (Ui[box].Flags & UiFlags.Focused) != 0;
         int placeholder = ed.Placeholder;
@@ -175,7 +184,10 @@ internal sealed partial class UiStore
         if ((flags & UiFlags.StateStyled) != 0)
         {
             ref var b = ref BaseStyle(box);
-            if (b.Background == was.Background) b.Background = next.Background;
+            if (b.Background == was.Background)
+            {
+                b.Background = next.Background;
+            }
         }
         else if ((flags & UiFlags.OwnBackground) == 0 && Tree.StyleOf(box).Background == was.Background)
         {
@@ -185,28 +197,51 @@ internal sealed partial class UiStore
         }
         var node = NodeOf(box);
         var border = (Ui[box].Flags & UiFlags.StateStyled) != 0 ? _states[box].Base.BorderColor : Tree.StyleOf(box).BorderColor;
-        if (border == (focused ? was.FocusBorder : was.Border)) SetBorderColor(node, focused ? next.FocusBorder : next.Border);
-        if (placeholder != 0) SetTextColor(NodeOf(placeholder), next.Placeholder);
+        if (border == (focused ? was.FocusBorder : was.Border))
+        {
+            SetBorderColor(node, focused ? next.FocusBorder : next.Border);
+        }
+
+        if (placeholder != 0)
+        {
+            SetTextColor(NodeOf(placeholder), next.Placeholder);
+        }
+
         InvalidatePaint(box);   // the selection and the caret
     }
 
     internal void BindField(Node box, Signal<string>? value, Action<ReadOnlySpan<char>>? changed)
     {
         ref var ed = ref FieldOf(box);
-        if (value != null) ed.Value = value;
-        if (changed != null) ed.Changed = changed;
+        if (value != null)
+        {
+            ed.Value = value;
+        }
+
+        if (changed != null)
+        {
+            ed.Changed = changed;
+        }
     }
 
     ref EditorState FieldOf(Node box)
     {
         ref var ed = ref EditorRef(Check(box));
-        if (Unsafe.IsNullRef(ref ed)) throw new InvalidOperationException("Not a text field.");
+        if (Unsafe.IsNullRef(ref ed))
+        {
+            throw new InvalidOperationException("Not a text field.");
+        }
+
         return ref ed;
     }
 
     internal (int Anchor, int Caret) SelectionOf(Node box)
     {
-        if ((Ui[Check(box)].Flags & UiFlags.Selectable) != 0) return TextSelectionOf(box);
+        if ((Ui[Check(box)].Flags & UiFlags.Selectable) != 0)
+        {
+            return TextSelectionOf(box);
+        }
+
         ref var ed = ref FieldOf(box);
         return (ed.Anchor, ed.Caret);
     }
@@ -234,7 +269,11 @@ internal sealed partial class UiStore
     void SetFieldText(int box, ReadOnlySpan<char> value)
     {
         ref var ed = ref EditorRef(box);
-        if (LineChars(ed.Line).SequenceEqual(value) && !ed.Composing) return;
+        if (LineChars(ed.Line).SequenceEqual(value) && !ed.Composing)
+        {
+            return;
+        }
+
         ed.ComposeStart = -1;
         ed.HeldLength = 0;
         ed.History?.Clear();
@@ -247,9 +286,16 @@ internal sealed partial class UiStore
         Placed(ref ed, value.Length, value.Length);
         var signal = ed.Value;
         int placeholder = ed.Placeholder;
-        if (placeholder != 0) SetHidden(NodeOf(placeholder), !value.IsEmpty);
+        if (placeholder != 0)
+        {
+            SetHidden(NodeOf(placeholder), !value.IsEmpty);
+        }
+
         InvalidatePaint(box);
-        if (signal != null && !signal.Peek().AsSpan().SequenceEqual(value)) signal.Set(value.ToString());
+        if (signal != null && !signal.Peek().AsSpan().SequenceEqual(value))
+        {
+            signal.Set(value.ToString());
+        }
     }
 
     /// <summary>
@@ -284,13 +330,23 @@ internal sealed partial class UiStore
     /// <summary>Replace [start, end) with insert, unless the field's filter refuses it. True when the text changed.</summary>
     bool Replace(int box, int start, int end, ReadOnlySpan<char> insert, EditKind kind, EditSource source, ReadOnlySpan<FormatSpan> spans = default)
     {
-        if (start == end && insert.IsEmpty) return false;   // nothing to do: a paste of only control characters
+        if (start == end && insert.IsEmpty)
+        {
+            return false;   // nothing to do: a paste of only control characters
+        }
         // The filter is outside code: it may change the editor table, so the editor is looked up after it.
-        if (EditorRef(box).Filter is { } filter && !filter(LineChars(EditorRef(box).Line), start, end, insert, source)) return false;
+        if (EditorRef(box).Filter is { } filter && !filter(LineChars(EditorRef(box).Line), start, end, insert, source))
+        {
+            return false;
+        }
+
         ref var ed = ref EditorRef(box);
         var history = ed.History ??= new UndoHistory();
         var chars = LineChars(ed.Line);
-        if (ed.Rich is not { } rich) history.Record(start, chars[start..end], insert, ed.Caret, ed.Anchor, kind);
+        if (ed.Rich is not { } rich)
+        {
+            history.Record(start, chars[start..end], insert, ed.Caret, ed.Anchor, kind);
+        }
         else
         {
             int before = rich.Spans(start, end, ref rich.Before);
@@ -326,14 +382,21 @@ internal sealed partial class UiStore
         var changed = ed.Changed;
         int line = ed.Line, placeholder = ed.Placeholder, lineGen = Tree.Generation(line);
         int length = Runs[Tree.Payload(line)].Length;
-        if (placeholder != 0) SetHidden(NodeOf(placeholder), length > 0);
+        if (placeholder != 0)
+        {
+            SetHidden(NodeOf(placeholder), length > 0);
+        }
+
         InvalidatePaint(box);
         // Listeners are outside code: they may add editors (moving the table under any ref) or free this one.
         changed?.Invoke(LineChars(line));
         if (signal != null && Tree.IsLive(line, lineGen))
         {
             var now = LineChars(line);
-            if (!signal.Peek().AsSpan().SequenceEqual(now)) signal.Set(now.ToString());
+            if (!signal.Peek().AsSpan().SequenceEqual(now))
+            {
+                signal.Set(now.ToString());
+            }
         }
     }
 
@@ -344,12 +407,22 @@ internal sealed partial class UiStore
         ForgetTyping(ref ed);
         bool bare = !extend && !ed.HasSelection && ed.ComposeStart < 0;   // no selection before or after: only the caret moves
         ed.Caret = to;
-        if (!extend) ed.Anchor = to;
+        if (!extend)
+        {
+            ed.Anchor = to;
+        }
+
         ed.Upstream = upstream;
         ed.GoalX = goalX;
         ed.FollowCaret = true;
-        if (bare) CaretMoved(box);
-        else InvalidatePaint(box);
+        if (bare)
+        {
+            CaretMoved(box);
+        }
+        else
+        {
+            InvalidatePaint(box);
+        }
     }
 
     /// <summary>
@@ -361,7 +434,11 @@ internal sealed partial class UiStore
     void CaretMoved(int box)
     {
         // One is kept: another editor's move waiting still (in another window) falls back to a repaint.
-        if (MovedCaret.IsAlive && MovedCaret.Id != box) InvalidatePaint(MovedCaret.Id);
+        if (MovedCaret.IsAlive && MovedCaret.Id != box)
+        {
+            InvalidatePaint(MovedCaret.Id);
+        }
+
         MovedCaret = NodeOf(box);
     }
 
@@ -372,12 +449,24 @@ internal sealed partial class UiStore
     {
         ref var ed = ref EditorRef(box);
         // While an input method composes, the keys are its own: they edit what it composes.
-        if (ed.Composing) return true;
+        if (ed.Composing)
+        {
+            return true;
+        }
+
         var text = LineChars(ed.Line);
-        if (ed.Passes is { } passes && passes(k, ed.Anchor, ed.Caret, text.Length)) return false;
+        if (ed.Passes is { } passes && passes(k, ed.Anchor, ed.Caret, text.Length))
+        {
+            return false;
+        }
+
         var m = k.Modifiers;
         bool shift = (m & Modifiers.Shift) != 0, multi = ed.Multiline;
-        if (ed.PassesUpDown && k.Key is Key.Up or Key.Down && (m & ~(Modifiers.Shift | Modifiers.Alt)) == 0) return false;
+        if (ed.PassesUpDown && k.Key is Key.Up or Key.Down && (m & ~(Modifiers.Shift | Modifiers.Alt)) == 0)
+        {
+            return false;
+        }
+
         int caret = ed.Caret, lo = ed.SelectionStart, hi = ed.SelectionEnd;
         switch (k.Key)
         {
@@ -415,8 +504,12 @@ internal sealed partial class UiStore
                                 : ParagraphEnd(text, caret < text.Length && caret == ParagraphEnd(text, caret) ? caret + 1 : caret);
                     MoveCaret(box, to, shift);
                 }
-                else VerticalMove(box, up ? -1 : 1, shift);
-                return true;
+                else
+                    {
+                        VerticalMove(box, up ? -1 : 1, shift);
+                    }
+
+                    return true;
             }
             case Key.PageUp or Key.PageDown when multi:
                 VerticalMove(box, (k.Key == Key.PageUp ? -1 : 1) * Math.Max(1, VisibleRows(box) - 1), shift);
@@ -431,22 +524,38 @@ internal sealed partial class UiStore
                 Replace(box, lo, hi, "\n", EditKind.Typing, EditSource.Typing);
                 return true;
             case Key.Backspace:
-                if (lo != hi) Replace(box, lo, hi, default, EditKind.Other, EditSource.Erasing);
+                if (lo != hi)
+                {
+                    Replace(box, lo, hi, default, EditKind.Other, EditSource.Erasing);
+                }
                 else if (caret > 0)
+                {
                     Replace(box,
                         m.Has(ModifierKeys.Line) ? (multi ? VisualLineOf(box, caret, ed.Upstream).TextStart is var s && s < caret ? s : ParagraphStart(text, caret - 1) : 0)
                         : m.Has(ModifierKeys.Word) ? TextBoundaries.PreviousWordStart(text, caret)
                         : TextBoundaries.PreviousGrapheme(text, caret), caret, default, EditKind.Backspace, EditSource.Erasing);
+                }
+
                 return true;
             case Key.Delete:
-                if (lo != hi) Replace(box, lo, hi, default, EditKind.Other, EditSource.Erasing);
+                if (lo != hi)
+                {
+                    Replace(box, lo, hi, default, EditKind.Other, EditSource.Erasing);
+                }
                 else if (caret < text.Length)
+                {
                     Replace(box, caret,
                         m.Has(ModifierKeys.Word) ? TextBoundaries.NextWordEnd(text, caret)
                         : TextBoundaries.NextGrapheme(text, caret), default, EditKind.Delete, EditSource.Erasing);
+                }
+
                 return true;
         }
-        if (!m.Has(ModifierKeys.Primary)) return false;
+        if (!m.Has(ModifierKeys.Primary))
+        {
+            return false;
+        }
+
         switch (k.Key)
         {
             case Key.Home or Key.Up:
@@ -465,7 +574,11 @@ internal sealed partial class UiStore
                 InvalidatePaint(box);
                 return true;
             case Key.C:
-                if (lo != hi) Copy(box, lo, hi, clipboard);
+                if (lo != hi)
+                {
+                    Copy(box, lo, hi, clipboard);
+                }
+
                 return true;
             case Key.X:
                 if (lo != hi)
@@ -475,7 +588,11 @@ internal sealed partial class UiStore
                 }
                 return true;
             case Key.V:
-                if (clipboard.GetText() is { Length: > 0 } pasted) Insert(box, pasted, EditKind.Other, EditSource.Paste, PastedFormats(box, pasted));
+                if (clipboard.GetText() is { Length: > 0 } pasted)
+                {
+                    Insert(box, pasted, EditKind.Other, EditSource.Paste, PastedFormats(box, pasted));
+                }
+
                 return true;
             case Key.B when ed.Rich != null:
                 ToggleFormat(box, FormatFlags.Bold);
@@ -487,7 +604,15 @@ internal sealed partial class UiStore
                 ToggleFormat(box, FormatFlags.Underline);
                 return true;
             case Key.Z:
-                if (shift) Redo(box); else Undo(box);
+                if (shift)
+                {
+                    Redo(box);
+                }
+                else
+                {
+                    Undo(box);
+                }
+
                 return true;
             case Key.Y when !OperatingSystem.IsMacOS():
                 Redo(box);
@@ -511,10 +636,19 @@ internal sealed partial class UiStore
             char c = s[i];
             if (c == '\r')
             {
-                if (multi && !(i + 1 < s.Length && s[i + 1] == '\n')) _scratch[at + n++] = '\n';
+                if (multi && !(i + 1 < s.Length && s[i + 1] == '\n'))
+                {
+                    _scratch[at + n++] = '\n';
+                }
             }
-            else if (c is '\n' or '\t' or '\u2028' or '\u2029') _scratch[at + n++] = multi ? (c == '\t' ? '\t' : '\n') : ' ';
-            else if (!char.IsControl(c)) _scratch[at + n++] = c;
+            else if (c is '\n' or '\t' or '\u2028' or '\u2029')
+            {
+                _scratch[at + n++] = multi ? (c == '\t' ? '\t' : '\n') : ' ';
+            }
+            else if (!char.IsControl(c))
+            {
+                _scratch[at + n++] = c;
+            }
         }
         _scratchLength += n;
         try
@@ -530,7 +664,10 @@ internal sealed partial class UiStore
     {
         Span<char> buffer = stackalloc char[2];
         int n = t.Text.EncodeToUtf16(buffer);
-        if (char.IsControl(buffer[0])) return false;
+        if (char.IsControl(buffer[0]))
+        {
+            return false;
+        }
         // Text arriving while an input method composes is its result: the text in progress gives way to it.
         EndComposition(box);
         Insert(box, buffer[..n]);
@@ -542,7 +679,11 @@ internal sealed partial class UiStore
     void Undo(int box)
     {
         ref var ed = ref EditorRef(box);
-        if (ed.History is not { CanUndo: true } history) return;
+        if (ed.History is not { CanUndo: true } history)
+        {
+            return;
+        }
+
         var e = history.Undo();
         if (e.FormatOnly)
         {
@@ -575,7 +716,11 @@ internal sealed partial class UiStore
     void Redo(int box)
     {
         ref var ed = ref EditorRef(box);
-        if (ed.History is not { CanRedo: true } history) return;
+        if (ed.History is not { CanRedo: true } history)
+        {
+            return;
+        }
+
         var e = history.Redo();
         if (e.FormatOnly)
         {
@@ -606,7 +751,10 @@ internal sealed partial class UiStore
         var text = c.Text.AsSpan();
         if (!ed.Composing)
         {
-            if (text.IsEmpty) return true;
+            if (text.IsEmpty)
+            {
+                return true;
+            }
             // Composing replaces the selection, as typing would. A filter that refuses keeps it: it is set aside while the
             // text in progress shows in its place, and comes back selected for the result to replace, or if it is dropped.
             if (ed.HasSelection)
@@ -617,7 +765,11 @@ internal sealed partial class UiStore
                 if (!replaced && ed.Rich is null && ed.SelectionStart == from && ed.SelectionEnd == to)
                 {
                     int length = to - from;
-                    if (ed.Held is null || ed.Held.Length < length) ed.Held = new char[Math.Max(length, 8)];
+                    if (ed.Held is null || ed.Held.Length < length)
+                    {
+                        ed.Held = new char[Math.Max(length, 8)];
+                    }
+
                     LineChars(ed.Line)[from..to].CopyTo(ed.Held);
                     (ed.HeldStart, ed.HeldLength) = (from, length);
                     SpliceLine(ed.Line, from, to, default);
@@ -630,7 +782,10 @@ internal sealed partial class UiStore
             ed.ComposeLength = 0;
         }
         int start = ed.ComposeStart;
-        if (text.IsEmpty) EndComposition(box);
+        if (text.IsEmpty)
+        {
+            EndComposition(box);
+        }
         else
         {
             SpliceLine(ed.Line, start, start + ed.ComposeLength, text);
@@ -640,7 +795,11 @@ internal sealed partial class UiStore
             int caret = start + ed.ComposeMarkStart;
             Placed(ref ed, caret, caret);
         }
-        if (ed.Placeholder != 0) SetHidden(NodeOf(ed.Placeholder), Runs[Tree.Payload(ed.Line)].Length > 0);
+        if (ed.Placeholder != 0)
+        {
+            SetHidden(NodeOf(ed.Placeholder), Runs[Tree.Payload(ed.Line)].Length > 0);
+        }
+
         InvalidatePaint(box);
         return true;
     }
@@ -652,7 +811,11 @@ internal sealed partial class UiStore
     void EndComposition(int box)
     {
         ref var ed = ref EditorRef(box);
-        if (!ed.Composing) return;
+        if (!ed.Composing)
+        {
+            return;
+        }
+
         int start = ed.ComposeStart;
         SpliceLine(ed.Line, start, start + ed.ComposeLength, default);
         ed.ComposeStart = -1;
@@ -665,14 +828,21 @@ internal sealed partial class UiStore
             ed = ref EditorRef(box);
             Placed(ref ed, at + length, at);
         }
-        else Placed(ref ed, start, start);
+        else
+        {
+            Placed(ref ed, start, start);
+        }
     }
 
     /// <summary>Losing focus while composing keeps what was composed, as typed text.</summary>
     void CommitComposition(int box)
     {
         ref var ed = ref EditorRef(box);
-        if (!ed.Composing) return;
+        if (!ed.Composing)
+        {
+            return;
+        }
+
         int start = ed.ComposeStart, length = ed.ComposeLength;
         int at = _scratchLength;
         ScratchReserve(length);
@@ -691,7 +861,11 @@ internal sealed partial class UiStore
     /// <summary>A press in the editor: place the caret (or extend the selection), select a word on a double click, the line or paragraph on a triple.</summary>
     internal void EditorPointerDown(int box, Point at, int clickCount, bool extend)
     {
-        if (EditorRef(box).Composing) CommitComposition(box);
+        if (EditorRef(box).Composing)
+        {
+            CommitComposition(box);
+        }
+
         var (i, upstream) = IndexAt(box, at);
         ref var ed = ref EditorRef(box);
         ed.History?.Close();
@@ -702,17 +876,29 @@ internal sealed partial class UiStore
             var (a, c) = ed.Multiline ? (ParagraphStart(text, i), ParagraphEnd(text, i)) : (0, text.Length);
             Placed(ref ed, c, a);
         }
-        else Placed(ref ed, i, extend ? ed.Anchor : i, upstream);
+        else
+        {
+            Placed(ref ed, i, extend ? ed.Anchor : i, upstream);
+        }
+
         ed.Dragging = clickCount == 1;
         InvalidatePaint(box);
     }
 
     internal void EditorPointerMove(int box, Point at)
     {
-        if (!EditorRef(box).Dragging) return;
+        if (!EditorRef(box).Dragging)
+        {
+            return;
+        }
+
         var (i, upstream) = IndexAt(box, at);
         ref var ed = ref EditorRef(box);
-        if (i == ed.Caret && upstream == ed.Upstream) return;
+        if (i == ed.Caret && upstream == ed.Upstream)
+        {
+            return;
+        }
+
         Placed(ref ed, i, ed.Anchor, upstream);
         InvalidatePaint(box);
     }
@@ -722,34 +908,65 @@ internal sealed partial class UiStore
     internal void FocusChanged(int id, bool focused)
     {
         ref var ui = ref Ui[id];
-        if (focused) ui.Flags |= UiFlags.Focused; else ui.Flags &= ~UiFlags.Focused;
+        if (focused)
+        {
+            ui.Flags |= UiFlags.Focused;
+        }
+        else
+        {
+            ui.Flags &= ~UiFlags.Focused;
+        }
+
         if ((ui.Flags & UiFlags.Editor) != 0)
         {
-            if (!focused) CommitComposition(id);
+            if (!focused)
+            {
+                CommitComposition(id);
+            }
+
             ref var ed = ref EditorRef(id);
-            if (!focused) ed.Dragging = false;
+            if (!focused)
+            {
+                ed.Dragging = false;
+            }
+
             ed.History?.Close();
             ed.FollowCaret = true;
             var border = focused ? ed.Colors.FocusBorder : ed.Colors.Border;
             SetBorderColor(NodeOf(id), border);
             InvalidatePaint(id);   // caret and selection show only while focused
         }
-        if ((ui.Flags & UiFlags.Selectable) != 0) SelectableFocusChanged(id, focused);
+        if ((ui.Flags & UiFlags.Selectable) != 0)
+        {
+            SelectableFocusChanged(id, focused);
+        }
+
         ref var h = ref InputOf(id);
-        if (!Unsafe.IsNullRef(ref h)) h.Focus?.Invoke(focused);
+        if (!Unsafe.IsNullRef(ref h))
+        {
+            h.Focus?.Invoke(focused);
+        }
     }
 
     /// <summary>Scroll a text area by a wheel's delta. Returns whether it moved.</summary>
     internal bool EditorScroll(int box, Point delta)
     {
         ref var ed = ref EditorRef(box);
-        if (!ed.Multiline) return false;
+        if (!ed.Multiline)
+        {
+            return false;
+        }
+
         ref var run = ref EditorRun(ed.Line);
         TextLine single = default;
         float content = Paragraph(ref run, ref single).Height(run.LineHeight);
         float max = MathF.Max(0, content - VisibleHeight(box));
         float y = Math.Clamp(ed.ScrollY - delta.Y, 0, max);
-        if (y == ed.ScrollY) return false;
+        if (y == ed.ScrollY)
+        {
+            return false;
+        }
+
         ed.ScrollY = y;
         ed.FollowCaret = false;
         InvalidatePaint(box);
@@ -770,7 +987,11 @@ internal sealed partial class UiStore
     static int CaretLine(ReadOnlySpan<TextLine> lines, int index, bool upstream)
     {
         int i = TextLayout.LineOf(lines, index);
-        if (upstream && i > 0 && index == lines[i].TextStart && lines[i - 1].TextEnd == index) i--;
+        if (upstream && i > 0 && index == lines[i].TextStart && lines[i - 1].TextEnd == index)
+        {
+            i--;
+        }
+
         return i;
     }
 
@@ -790,7 +1011,11 @@ internal sealed partial class UiStore
         var line = VisualLineOf(box, ed.Caret, ed.Upstream);
         int end = line.TextEnd;
         bool hard = end > line.TextStart && TextLayout.IsHardBreak(text[end - 1]);
-        if (hard) end = end >= 2 && text[end - 1] == '\n' && text[end - 2] == '\r' ? end - 2 : end - 1;
+        if (hard)
+        {
+            end = end >= 2 && text[end - 1] == '\n' && text[end - 2] == '\r' ? end - 2 : end - 1;
+        }
+
         MoveCaret(box, end, extend, upstream: !hard && end < text.Length);
     }
 
@@ -831,14 +1056,22 @@ internal sealed partial class UiStore
     static int ParagraphStart(ReadOnlySpan<char> text, int index)
     {
         int i = Math.Clamp(index, 0, text.Length);
-        while (i > 0 && !TextLayout.IsHardBreak(text[i - 1])) i--;
+        while (i > 0 && !TextLayout.IsHardBreak(text[i - 1]))
+        {
+            i--;
+        }
+
         return i;
     }
 
     static int ParagraphEnd(ReadOnlySpan<char> text, int index)
     {
         int i = Math.Clamp(index, 0, text.Length);
-        while (i < text.Length && !TextLayout.IsHardBreak(text[i])) i++;
+        while (i < text.Length && !TextLayout.IsHardBreak(text[i]))
+        {
+            i++;
+        }
+
         return i;
     }
 
@@ -893,8 +1126,15 @@ internal sealed partial class UiStore
             float scroll = ed.ScrollY;
             if (ed.FollowCaret)
             {
-                if (caretY + lineHeight - scroll > visibleHeight) scroll = caretY + lineHeight - visibleHeight;
-                if (caretY - scroll < 0) scroll = caretY;
+                if (caretY + lineHeight - scroll > visibleHeight)
+                {
+                    scroll = caretY + lineHeight - visibleHeight;
+                }
+
+                if (caretY - scroll < 0)
+                {
+                    scroll = caretY;
+                }
             }
             ed.ScrollY = Math.Clamp(scroll, 0, MathF.Max(0, view.Height(run.LineHeight) - visibleHeight));
             ed.ScrollX = 0;
@@ -902,8 +1142,16 @@ internal sealed partial class UiStore
         else
         {
             float scroll = ed.ScrollX;
-            if (caretX - scroll > visibleWidth - caretWidth) scroll = caretX - visibleWidth + caretWidth;
-            if (caretX - scroll < 0) scroll = caretX;
+            if (caretX - scroll > visibleWidth - caretWidth)
+            {
+                scroll = caretX - visibleWidth + caretWidth;
+            }
+
+            if (caretX - scroll < 0)
+            {
+                scroll = caretX;
+            }
+
             ed.ScrollX = Math.Clamp(scroll, 0, MathF.Max(0, run.Width + caretWidth - visibleWidth));
         }
         ed.FollowCaret = false;

@@ -40,7 +40,10 @@ internal sealed partial class UiStore
         for (int i = _ringsShown.Count - 1; i >= 0; i--)
         {
             var (id, gen) = _ringsShown[i];
-            if (!Tree.IsLive(id, gen) || (Ui[id].Flags & UiFlags.RingShown) == 0) _ringsShown.RemoveAt(i);
+            if (!Tree.IsLive(id, gen) || (Ui[id].Flags & UiFlags.RingShown) == 0)
+            {
+                _ringsShown.RemoveAt(i);
+            }
         }
         return _ringsShown;
     }
@@ -48,8 +51,16 @@ internal sealed partial class UiStore
     /// <summary>The outline a node draws now: its own, else its focus ring, clear while focus on it is not visible.</summary>
     internal Outline OutlineOf(int id, UiFlags flags, in Style st)
     {
-        if (!st.Outline.IsNone) return st.Outline;
-        if ((flags & UiFlags.RingShown) == 0) return new Outline(FocusRing.Width, FocusRing.Offset, default);
+        if (!st.Outline.IsNone)
+        {
+            return st.Outline;
+        }
+
+        if ((flags & UiFlags.RingShown) == 0)
+        {
+            return new Outline(FocusRing.Width, FocusRing.Offset, default);
+        }
+
         var theme = _ringThemes.TryGetValue(id, out var m) && !m.IsDisposed ? m.Peek() : Themes.AppNow;
         return new Outline(FocusRing.Width, FocusRing.Offset, theme.Focus);
     }
@@ -58,16 +69,31 @@ internal sealed partial class UiStore
     internal void ShowRing(int id, bool shown)
     {
         ref var ui = ref Ui[id];
-        if (((ui.Flags & UiFlags.RingShown) != 0) == shown) return;
+        if (((ui.Flags & UiFlags.RingShown) != 0) == shown)
+        {
+            return;
+        }
+
         ui.Flags ^= UiFlags.RingShown;
-        if (shown) _ringsShown.Add((id, Tree.Generation(id)));
+        if (shown)
+        {
+            _ringsShown.Add((id, Tree.Generation(id)));
+        }
         else
         {
             int gen = Tree.Generation(id);
             for (int i = _ringsShown.Count - 1; i >= 0; i--)
-                if (_ringsShown[i] == (id, gen)) _ringsShown.RemoveAt(i);
+            {
+                if (_ringsShown[i] == (id, gen))
+                {
+                    _ringsShown.RemoveAt(i);
+                }
+            }
         }
-        if (HasOutline(ui.Flags, Tree.StyleOf(id))) InvalidateBox(id);
+        if (HasOutline(ui.Flags, Tree.StyleOf(id)))
+        {
+            InvalidateBox(id);
+        }
     }
 
     void RestyleRings()
@@ -75,8 +101,14 @@ internal sealed partial class UiStore
         for (int i = _ringsShown.Count - 1; i >= 0; i--)
         {
             var (id, gen) = _ringsShown[i];
-            if (Tree.IsLive(id, gen) && (Ui[id].Flags & UiFlags.RingShown) != 0) InvalidateBox(id);
-            else _ringsShown.RemoveAt(i);
+            if (Tree.IsLive(id, gen) && (Ui[id].Flags & UiFlags.RingShown) != 0)
+            {
+                InvalidateBox(id);
+            }
+            else
+            {
+                _ringsShown.RemoveAt(i);
+            }
         }
     }
 
@@ -84,9 +116,16 @@ internal sealed partial class UiStore
     {
         int id = Check(n);
         ref var ui = ref Ui[id];
-        if (((ui.Flags & UiFlags.NoFocusRing) == 0) == on) return;
+        if (((ui.Flags & UiFlags.NoFocusRing) == 0) == on)
+        {
+            return;
+        }
+
         ui.Flags ^= UiFlags.NoFocusRing;
-        if (ui.PaintStamp != 0) InvalidatePaint(id);   // its ring's quad drawn, or not
+        if (ui.PaintStamp != 0)
+        {
+            InvalidatePaint(id);   // its ring's quad drawn, or not
+        }
     }
 }
 

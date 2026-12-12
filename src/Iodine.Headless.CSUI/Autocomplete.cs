@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.Headless.CSUI;
@@ -90,7 +91,11 @@ public sealed class Autocomplete<T> : ComboboxBase<T>
     // The keyboard (or the list changing) moved the highlight: the field completes with it. The pointer doesn't.
     private protected override void HighlightChanged(Node node, PointerKind? by)
     {
-        if (by is PointerKind.Mouse or PointerKind.Pen or PointerKind.Touch || !Completes) return;
+        if (by is PointerKind.Mouse or PointerKind.Pen or PointerKind.Touch || !Completes)
+        {
+            return;
+        }
+
         _completion.Value = node.IsAlive && _items.TryGetValue(node, out var item) ? ItemText(item) : null;
     }
 
@@ -98,9 +103,17 @@ public sealed class Autocomplete<T> : ComboboxBase<T>
 
     internal override void Activate(ComboboxItem<T> item, in ClickEvent click)
     {
-        if (IsDisabledNow(item) || IsReadOnly) return;
+        if (IsDisabledNow(item) || IsReadOnly)
+        {
+            return;
+        }
+
         _completion.Value = null;
-        if (!SetText(ItemText(item), ChangeReason.ItemPress, click.Pointer)) return;
+        if (!SetText(ItemText(item), ChangeReason.ItemPress, click.Pointer))
+        {
+            return;
+        }
+
         CloseList(ChangeReason.ItemPress, click.Pointer, item.Node);
     }
 
@@ -114,11 +127,18 @@ public sealed class Autocomplete<T> : ComboboxBase<T>
         _ = ItemsNow;
         bool mounted = _store.Mounted;
         var highlighted = _nav.Highlighted;
-        if (!AlwaysHighlight || !mounted || highlighted.IsAlive) return;
+        if (!AlwaysHighlight || !mounted || highlighted.IsAlive)
+        {
+            return;
+        }
+
         using (UntrackScope())
         {
             var first = _nav.Edge(false);
-            if (first.IsAlive) _nav.Highlight(first);
+            if (first.IsAlive)
+            {
+                _nav.Highlight(first);
+            }
         }
     }
 }

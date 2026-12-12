@@ -46,18 +46,28 @@ internal sealed class SuspenseSegment : Segment
     /// <summary>A resource inside began its first load, and its value was read.</summary>
     public void Wait()
     {
-        if (!_closed) _waiting.Set(_waiting.Peek() + 1);
+        if (!_closed)
+        {
+            _waiting.Set(_waiting.Peek() + 1);
+        }
     }
 
     /// <summary>A resource that was waited for has loaded (or failed, or was let go).</summary>
     public void Done()
     {
-        if (!_closed) _waiting.Set(Math.Max(0, _waiting.Peek() - 1));
+        if (!_closed)
+        {
+            _waiting.Set(Math.Max(0, _waiting.Peek() - 1));
+        }
     }
 
     void Switch(bool waiting)
     {
-        if (_closed || (_started && waiting == _showsFallback)) return;
+        if (_closed || (_started && waiting == _showsFallback))
+        {
+            return;
+        }
+
         _started = true;
         _showsFallback = waiting;
         var store = _store;
@@ -71,12 +81,19 @@ internal sealed class SuspenseSegment : Segment
             store.Share(node);
             Nodes.Add((node.Id, node.Gen));
         }
-        else if (store.Tree.IsLive(_shown.Id, _shown.Gen)) Nodes.Add(_shown);
+        else if (store.Tree.IsLive(_shown.Id, _shown.Gen))
+        {
+            Nodes.Add(_shown);
+        }
+
         store.RebuildChildren(_parent);   // the content leaves the tree while it waits, kept as it is
         if (!waiting)
         {
             _fallbackOwner.Dispose();
-            if (old != _shown && store.Tree.IsLive(old.Id, old.Gen)) store.FreeSubtree(old.Id);
+            if (old != _shown && store.Tree.IsLive(old.Id, old.Gen))
+            {
+                store.FreeSubtree(old.Id);
+            }
         }
     }
 
@@ -87,7 +104,9 @@ internal sealed class SuspenseSegment : Segment
         _contentOwner.Dispose();
         // Waiting out of the tree, the content goes with the boundary; shown, it goes with its parent.
         if (_showsFallback && _store.Tree.IsLive(_shown.Id, _shown.Gen) && _store.Tree.Parent(_shown.Id) == 0)
+        {
             _store.FreeSubtree(_shown.Id);
+        }
     }
 }
 

@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.Headless.CSUI;
@@ -110,7 +111,11 @@ public sealed class NavigationMenu
         get => _parent;
         init
         {
-            if (value is null) return;
+            if (value is null)
+            {
+                return;
+            }
+
             _parent = value;
             _store.DefaultCollisionAvoidance = new CollisionAvoidance(FallbackAxisSide: FallbackAxisSide.End);
             Effect(ParentMoved);
@@ -173,14 +178,22 @@ public sealed class NavigationMenu
     public Node List(Node node)
     {
         node.Role(Role.List);
-        if (_parent is null) node.OnKeyDown(StopAtEnds);   // added before the group's handler, so it runs after it
+        if (_parent is null)
+        {
+            node.OnKeyDown(StopAtEnds);   // added before the group's handler, so it runs after it
+        }
+
         return _list.Root(node);
     }
 
     // The arrows along the list are the list's, even past its ends: they don't scroll what holds it.
     bool StopAtEnds(KeyDownEvent k)
     {
-        if (k.Modifiers != 0 || !(_list.IsForward(k.Key) || _list.IsBackward(k.Key))) return false;
+        if (k.Modifiers != 0 || !(_list.IsForward(k.Key) || _list.IsBackward(k.Key)))
+        {
+            return false;
+        }
+
         return _list.Has(_root.IsAlive ? _root.FocusedInWindow() : default);
     }
 
@@ -193,7 +206,11 @@ public sealed class NavigationMenu
     {
         var item = new NavigationMenuItem(this, content, keepMounted);
         _items.Add(item);
-        if (content is not null && _viewport.IsAlive) AddPanel(_viewport, item);
+        if (content is not null && _viewport.IsAlive)
+        {
+            AddPanel(_viewport, item);
+        }
+
         return item;
     }
 
@@ -207,16 +224,31 @@ public sealed class NavigationMenu
     public Node Link(Node node, Action<ClickEvent>? onClick = null, Func<bool>? active = null, bool closeOnClick = false)
     {
         node.Role(Role.Link);
-        if (active is not null) node.Current(active);
+        if (active is not null)
+        {
+            node.Current(active);
+        }
+
         if (closeOnClick)
+        {
             node.OnClick(e =>
             {
                 onClick?.Invoke(e);
                 for (var m = this; m is not null; m = m._parent)   // this menu, then each it is nested in
+                {
                     m.Close(ChangeDetails.From(e, ChangeReason.LinkPress));
+                }
             });
-        else if (onClick is not null) node.OnClick(onClick);   // the app's own handler, nothing wrapped round it
-        else node.Focusable();
+        }
+        else if (onClick is not null)
+        {
+            node.OnClick(onClick);   // the app's own handler, nothing wrapped round it
+        }
+        else
+        {
+            node.Focusable();
+        }
+
         (_building?.Group ?? _list).Item(node);
         return node;
     }
@@ -270,7 +302,7 @@ public sealed class NavigationMenu
         node.StyleRef.FlexShrink = 0;   // held bigger than its positioner, it overflows it rather than shrinking
         node.Bind(() => _popupSize.Value, (n, size) => Size(n, size, width, height));
         node.Bind(() => node.BoundsIn(node), (_, box) => Laid(box));
-        OnCleanup(() => { if (_popup == node) _popup = default; });
+        OnCleanup(() => { if (_popup == node) { _popup = default; } });
         return node;
     }
 
@@ -291,8 +323,14 @@ public sealed class NavigationMenu
             node.Bind(() => _store.ActiveTrigger, static (v, t) => v.TabOrderAfter(t));
         }
         foreach (var item in _items)
-            if (item.Build is not null) AddPanel(node, item);
-        OnCleanup(() => { if (_viewport == node) _viewport = default; });
+        {
+            if (item.Build is not null)
+            {
+                AddPanel(node, item);
+            }
+        }
+
+        OnCleanup(() => { if (_viewport == node) { _viewport = default; } });
         return node;
     }
 
@@ -308,8 +346,14 @@ public sealed class NavigationMenu
     /// <summary>Open it from code on <paramref name="item"/>, or close it with null, as the app's own action.</summary>
     public void Show(NavigationMenuItem? item)
     {
-        if (item is null) Close(new ChangeDetails(ChangeReason.ImperativeAction));
-        else if (item.TriggerNode.IsAlive) _store.Request(true, new ChangeDetails(ChangeReason.ImperativeAction, trigger: item.TriggerNode));
+        if (item is null)
+        {
+            Close(new ChangeDetails(ChangeReason.ImperativeAction));
+        }
+        else if (item.TriggerNode.IsAlive)
+        {
+            _store.Request(true, new ChangeDetails(ChangeReason.ImperativeAction, trigger: item.TriggerNode));
+        }
     }
 
     /// <summary>Close it from code, as the app's own action.</summary>
@@ -340,18 +384,36 @@ public sealed class NavigationMenu
         // Opened from code on this item before its trigger was made, or kept open on it while a parent's panel was away
         // and built again: it opens, or stays open, on this one.
         using (UntrackScope())
-            if (_value.Peek() == item && !_store.OpenOnNow(t)) FollowValue();
+        {
+            if (_value.Peek() == item && !_store.OpenOnNow(t))
+            {
+                FollowValue();
+            }
+        }
+
         return node;
     }
 
     // Down (across) or the arrow toward the reading direction's end (down) opens the trigger's panel; focus stays.
     bool TriggerKey(PopupTrigger t, KeyDownEvent k)
     {
-        if (k.Modifiers != 0 || _parent is not null) return false;   // a nested trigger has no arrow to open it
+        if (k.Modifiers != 0 || _parent is not null)
+        {
+            return false;   // a nested trigger has no arrow to open it
+        }
+
         bool across = Orientation != Iodine.CSUI.Orientation.Vertical;
         bool open = across ? k.Key == Key.Down : k.Key == (Direction == TextDirection.RightToLeft ? Key.Left : Key.Right);
-        if (!open) return false;
-        if (t.IsDisabled) return true;
+        if (!open)
+        {
+            return false;
+        }
+
+        if (t.IsDisabled)
+        {
+            return true;
+        }
+
         if (!_store.OpenOnNow(t))
         {
             var d = ChangeDetails.From(k, ChangeReason.ListNavigation, t.Node);
@@ -362,9 +424,19 @@ public sealed class NavigationMenu
 
     NavigationMenuItem? ItemOf(Node trigger)
     {
-        if (!trigger.IsAlive) return null;
+        if (!trigger.IsAlive)
+        {
+            return null;
+        }
+
         foreach (var item in _items)
-            if (item.TriggerNode == trigger) return item;
+        {
+            if (item.TriggerNode == trigger)
+            {
+                return item;
+            }
+        }
+
         return null;
     }
 
@@ -395,8 +467,14 @@ public sealed class NavigationMenu
             });
             return presence.Part(node);
         }
-        if (item.KeepMounted) viewport.Child(Make().Hidden(() => !presence.Mounted));
-        else viewport.Show(() => presence.Mounted, Make);
+        if (item.KeepMounted)
+        {
+            viewport.Child(Make().Hidden(() => !presence.Mounted));
+        }
+        else
+        {
+            viewport.Show(() => presence.Mounted, Make);
+        }
     }
 
     // ------------------------------------------------------------------ the value
@@ -408,12 +486,24 @@ public sealed class NavigationMenu
     void Changing(bool open, ref ChangeDetails d)
     {
         var item = open ? ItemOf(d.Trigger) : null;
-        if (_syncing) return;
+        if (_syncing)
+        {
+            return;
+        }
+
         using (UntrackScope())
         {
-            if (item == _value.Peek() && open == _store.IsOpenNow) return;   // a press keeping it open: nothing to tell
+            if (item == _value.Peek() && open == _store.IsOpenNow)
+            {
+                return;   // a press keeping it open: nothing to tell
+            }
+
             OnChange?.Invoke(item, ref d);
-            if (d.IsCanceled) return;
+            if (d.IsCanceled)
+            {
+                return;
+            }
+
             Prepare(item, d.Reason);
             _syncing = true;
             try { _value.Value = item; }
@@ -427,10 +517,22 @@ public sealed class NavigationMenu
         var item = _value.Value;
         using (UntrackScope())
         {
-            if (_syncing) return;
+            if (_syncing)
+            {
+                return;
+            }
+
             bool open = _store.IsOpenNow;
-            if (open ? item == ItemOf(_store.ActiveTriggerNow) : item is null) return;
-            if (item is not null && !item.TriggerNode.IsAlive) return;   // its trigger isn't made yet: it opens then
+            if (open ? item == ItemOf(_store.ActiveTriggerNow) : item is null)
+            {
+                return;
+            }
+
+            if (item is not null && !item.TriggerNode.IsAlive)
+            {
+                return;   // its trigger isn't made yet: it opens then
+            }
+
             Prepare(item, ChangeReason.None);
             _syncing = true;
             try
@@ -447,7 +549,12 @@ public sealed class NavigationMenu
     {
         _ = _parent!._value.Value;
         using (UntrackScope())
-            if (_portaled && _store.IsOpenNow) Close(new ChangeDetails(_parent._changing));
+        {
+            if (_portaled && _store.IsOpenNow)
+            {
+                Close(new ChangeDetails(_parent._changing));
+            }
+        }
     }
 
     // Before the change: which way the new trigger lies, and the popup's size, from what shows now.
@@ -462,7 +569,10 @@ public sealed class NavigationMenu
             return;
         }
         _direction.Value = from is null ? ActivationDirection.None : DirectionBetween(from, to);
-        if (_store.Mounted && from != to) StartMeasuring();   // moving, or opening again as it closes
+        if (_store.Mounted && from != to)
+        {
+            StartMeasuring();   // moving, or opening again as it closes
+        }
     }
 
     ActivationDirection DirectionBetween(NavigationMenuItem from, NavigationMenuItem to)
@@ -470,17 +580,28 @@ public sealed class NavigationMenu
         var a = from.TriggerNode;
         var b = to.TriggerNode;
         var now = _direction.Peek();
-        if (!a.IsAlive || !b.IsAlive) return now;
+        if (!a.IsAlive || !b.IsAlive)
+        {
+            return now;
+        }
+
         var pa = a.WindowPosition;
         var pb = b.WindowPosition;
         if (Orientation == Iodine.CSUI.Orientation.Vertical)
+        {
             return pb.Y < pa.Y ? ActivationDirection.Up : pb.Y > pa.Y ? ActivationDirection.Down : now;
+        }
+
         return pb.X < pa.X ? ActivationDirection.Left : pb.X > pa.X ? ActivationDirection.Right : now;
     }
 
     void Settled(bool opened)
     {
-        if (opened) return;
+        if (opened)
+        {
+            return;
+        }
+
         Release();
         _remembered = default;
     }
@@ -503,15 +624,30 @@ public sealed class NavigationMenu
     static void Size(Node n, Size size, bool width, bool height)
     {
         ref var s = ref n.StyleRef;
-        if (width) s.Width = float.IsNaN(size.Width) ? Length.Auto : Length.Px(size.Width);
-        if (height) s.Height = float.IsNaN(size.Height) ? Length.Auto : Length.Px(size.Height);
+        if (width)
+        {
+            s.Width = float.IsNaN(size.Width) ? Length.Auto : Length.Px(size.Width);
+        }
+
+        if (height)
+        {
+            s.Height = float.IsNaN(size.Height) ? Length.Auto : Length.Px(size.Height);
+        }
     }
 
     void StartMeasuring()
     {
-        if (!_popup.IsAlive) return;
+        if (!_popup.IsAlive)
+        {
+            return;
+        }
+
         var box = _popup.Layout;
-        if (box.Width <= 0 || box.Height <= 0) return;   // nothing shown to move from
+        if (box.Width <= 0 || box.Height <= 0)
+        {
+            return;   // nothing shown to move from
+        }
+
         _current = new Size(box.Width, box.Height);
         _sizing = Sizing.Measuring;
         _sizedAt = FramesRun;
@@ -541,12 +677,19 @@ public sealed class NavigationMenu
             }
             return;
         }
-        if (size.Width > 0 && size.Height > 0) _remembered = size;
+        if (size.Width > 0 && size.Height > 0)
+        {
+            _remembered = size;
+        }
     }
 
     void SizeTick()
     {
-        if (FramesRun <= _sizedAt) return;
+        if (FramesRun <= _sizedAt)
+        {
+            return;
+        }
+
         switch (_sizing)
         {
             case Sizing.Held:
@@ -578,14 +721,25 @@ public sealed class NavigationMenu
     {
         _sizing = Sizing.Free;
         _sizeFrame.Pause();
-        if (!_popup.IsAlive) return;
+        if (!_popup.IsAlive)
+        {
+            return;
+        }
+
         var box = _popup.Layout;
         var p = _positioner.IsAlive ? _positioner.Layout : default;
-        if (box.Width <= 0 || box.Height <= 0) return;
+        if (box.Width <= 0 || box.Height <= 0)
+        {
+            return;
+        }
+
         using (BatchScope())
         {
             _popupSize.Value = new Size(box.Width, box.Height);
-            if (p.Width > 0 && p.Height > 0) _positionerSize.Value = new Size(p.Width, p.Height);
+            if (p.Width > 0 && p.Height > 0)
+            {
+                _positionerSize.Value = new Size(p.Width, p.Height);
+            }
         }
     }
 }

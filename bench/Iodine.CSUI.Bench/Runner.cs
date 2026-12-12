@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+
 using Iodine.CSUI.Apps;
 using Iodine.CSUI.Rendering;
 
@@ -76,12 +77,15 @@ static class Runner
         foreach (var sc in scenarios)
         {
             foreach (var model in o.Models)
+            {
                 for (int i = 0; i < o.Warmup; i++)
                 {
                     var state = sc.Setup(host, model);
                     Measure(state, sc, i);
                     (state as IDisposable)?.Dispose();
                 }
+            }
+
             Console.Write('.');
         }
         Console.WriteLine();
@@ -92,6 +96,7 @@ static class Runner
         {
             var samples = o.Models.ToDictionary(m => m, _ => new List<Sample>());
             for (int i = 0; i < o.Iterations; i++)
+            {
                 for (int k = 0; k < o.Models.Length; k++)
                 {
                     var model = o.Models[(i + k) % o.Models.Length];
@@ -99,6 +104,8 @@ static class Runner
                     samples[model].Add(Measure(state, sc, o.Warmup + i));
                     (state as IDisposable)?.Dispose();
                 }
+            }
+
             foreach (var model in o.Models)
             {
                 var r = Summarize(sc, model, samples[model]);
@@ -111,8 +118,10 @@ static class Runner
         Console.WriteLine();
         var memory = MeasureMemory(gpu, text, o);
         foreach (var r in memory)
+        {
             Console.WriteLine($"retained heap with {r.Rows:N0} rows  {Models.Label(r.Model),-12} {r.Open,8:0.0} MB open, {r.Closed,6:0.0} MB closed" +
                 (double.IsNaN(r.Trimmed) ? "" : $", {r.Trimmed:0.0} MB trimmed"));
+        }
 
         Directory.CreateDirectory(o.OutDir);
         var meta = new
@@ -182,8 +191,15 @@ static class Runner
                 json.WriteNumber("rows", x.Rows);
                 json.WriteNumber("mb", x.Open);
                 json.WriteNumber("closedMb", x.Closed);
-                if (double.IsNaN(x.Trimmed)) json.WriteNull("trimmedMb");
-                else json.WriteNumber("trimmedMb", x.Trimmed);
+                if (double.IsNaN(x.Trimmed))
+                {
+                    json.WriteNull("trimmedMb");
+                }
+                else
+                {
+                    json.WriteNumber("trimmedMb", x.Trimmed);
+                }
+
                 json.WriteEndObject();
             }
             json.WriteEndArray();
@@ -255,6 +271,7 @@ static class Runner
         var list = new List<Retained>();
         const double MB = 1024.0 * 1024.0;
         foreach (var rows in new[] { 1000, 10000 })
+        {
             foreach (var m in o.Models)
             {
                 List<double> open = [], closed = [], trimmed = [];
@@ -286,6 +303,8 @@ static class Runner
                 }
                 list.Add(new Retained(m, rows, Median(open), Median(closed), trimmed.Count > 0 ? Median(trimmed) : double.NaN));
             }
+        }
+
         return list;
     }
 
@@ -298,7 +317,10 @@ static class Runner
         var thread = new Thread(() => { try { action(); } catch (Exception e) { error = e; } }, 16 << 20);
         thread.Start();
         thread.Join();
-        if (error != null) throw new InvalidOperationException("Memory measurement failed.", error);
+        if (error != null)
+        {
+            throw new InvalidOperationException("Memory measurement failed.", error);
+        }
     }
 
     /// <summary>

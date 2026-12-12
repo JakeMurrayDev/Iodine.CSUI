@@ -1,6 +1,8 @@
 using System.Buffers;
 using System.Text;
+
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.Headless.CSUI;
@@ -128,8 +130,16 @@ public sealed class OtpField
     {
         _root = node;
         node.Role(Role.Group).State(RootStates, () => States(Value));
-        if (Disabled is not null) node.Disabled(Disabled);
-        if (_label.IsAlive) node.LabelledBy(_label);
+        if (Disabled is not null)
+        {
+            node.Disabled(Disabled);
+        }
+
+        if (_label.IsAlive)
+        {
+            node.LabelledBy(_label);
+        }
+
         return node;
     }
 
@@ -137,8 +147,19 @@ public sealed class OtpField
     public Node Label(Node node)
     {
         _label = node;
-        if (_root.IsAlive) _root.LabelledBy(node);
-        foreach (var slot in _slots) if (slot.IsAlive) slot.LabelledBy(node);
+        if (_root.IsAlive)
+        {
+            _root.LabelledBy(node);
+        }
+
+        foreach (var slot in _slots)
+        {
+            if (slot.IsAlive)
+            {
+                slot.LabelledBy(node);
+            }
+        }
+
         return node;
     }
 
@@ -155,7 +176,10 @@ public sealed class OtpField
         {
             Span<char> chars = stackalloc char[2];
             n.SetText(rune < 0 ? default : chars[..new Rune(rune).EncodeToUtf16(chars)]);
-            if (n.IsFocused) n.Select(0, int.MaxValue);   // the next key typed replaces it
+            if (n.IsFocused)
+            {
+                n.Select(0, int.MaxValue);   // the next key typed replaces it
+            }
         });
         field.State(SlotStates, () =>
         {
@@ -169,9 +193,17 @@ public sealed class OtpField
             k.Key is Key.Left or Key.Right or Key.Up or Key.Down or Key.Home or Key.End or Key.Backspace or Key.Delete);
         field.OnKeyDown(k => KeyDown(i, k));
         field.OnFocus(focused => Focused(i, focused));
-        field.OnMouseDown(e => { if (e.Button == MouseButton.Left) FocusSlot(i); });
-        if (Disabled is not null) field.Disabled(Disabled);
-        if (_label.IsAlive) field.LabelledBy(_label);
+        field.OnMouseDown(e => { if (e.Button == MouseButton.Left) { FocusSlot(i); } });
+        if (Disabled is not null)
+        {
+            field.Disabled(Disabled);
+        }
+
+        if (_label.IsAlive)
+        {
+            field.LabelledBy(_label);
+        }
+
         return field;
     }
 
@@ -190,11 +222,19 @@ public sealed class OtpField
 
     string Shown(string raw)
     {
-        if (ReferenceEquals(raw, _rawSeen)) return _shownSeen;
+        if (ReferenceEquals(raw, _rawSeen))
+        {
+            return _shownSeen;
+        }
+
         string shown = raw;
         Span<char> into = stackalloc char[Length * 2];
         int n = Normalized(raw, into, out bool _);
-        if (!into[..n].SequenceEqual(raw)) shown = into[..n].ToString();
+        if (!into[..n].SequenceEqual(raw))
+        {
+            shown = into[..n].ToString();
+        }
+
         (_rawSeen, _shownSeen) = (raw, shown);
         return shown;
     }
@@ -205,10 +245,18 @@ public sealed class OtpField
     // way to it: the code fills from the start.
     void FocusSlot(int k)
     {
-        if (_slots.Count == 0) return;
+        if (_slots.Count == 0)
+        {
+            return;
+        }
+
         k = Math.Clamp(Math.Min(k, EndSlot(Peek())), 0, _slots.Count - 1);
         var slot = _slots[k];
-        if (!slot.IsAlive) return;
+        if (!slot.IsAlive)
+        {
+            return;
+        }
+
         slot.Focus();
         slot.Select(0, int.MaxValue);
     }
@@ -249,25 +297,42 @@ public sealed class OtpField
                 FocusSlot(EndSlot(Peek()));
                 return true;
         }
-        if (IsReadOnly) return false;   // Backspace and Delete change nothing, and go on to the nodes around
+        if (IsReadOnly)
+        {
+            return false;   // Backspace and Delete change nothing, and go on to the nodes around
+        }
+
         var value = Peek();
         Span<char> next = stackalloc char[Length * 2];
         if (k.Key == Key.Backspace && boundary)
         {
-            if (Request(default, ChangeReason.Keyboard, PointerKind.Keyboard, k.Modifiers)) FocusSlot(0);
+            if (Request(default, ChangeReason.Keyboard, PointerKind.Keyboard, k.Modifiers))
+            {
+                FocusSlot(0);
+            }
         }
         else if (k.Key == Key.Delete)
         {
-            if (Request(next[..Remove(value, i, next)], ChangeReason.Keyboard, PointerKind.Keyboard, k.Modifiers)) FocusSlot(i);
+            if (Request(next[..Remove(value, i, next)], ChangeReason.Keyboard, PointerKind.Keyboard, k.Modifiers))
+            {
+                FocusSlot(i);
+            }
         }
         else if (k.Key == Key.Backspace)
         {
             // From a filled slot, its own character; from an empty one, the one before.
             int target = Math.Max(0, i - 1);
             int erase = RuneAt(value, i) < 0 ? target : i;
-            if (Request(next[..Remove(value, erase, next)], ChangeReason.Keyboard, PointerKind.Keyboard, k.Modifiers)) FocusSlot(target);
+            if (Request(next[..Remove(value, erase, next)], ChangeReason.Keyboard, PointerKind.Keyboard, k.Modifiers))
+            {
+                FocusSlot(target);
+            }
         }
-        else return false;
+        else
+        {
+            return false;
+        }
+
         return true;
     }
 
@@ -275,13 +340,23 @@ public sealed class OtpField
 
     bool Edit(int i, ReadOnlySpan<char> text, int start, int end, ReadOnlySpan<char> insert, EditSource source)
     {
-        if (source is EditSource.Undo or EditSource.Redo || IsReadOnly) return false;
+        if (source is EditSource.Undo or EditSource.Redo || IsReadOnly)
+        {
+            return false;
+        }
         // An input method beginning over the selected character: the slot keeps it, and the result comes as typing.
-        if (source == EditSource.Composition && insert.IsEmpty) return false;
+        if (source == EditSource.Composition && insert.IsEmpty)
+        {
+            return false;
+        }
         // The same character typed over itself: nothing changes, and focus moves on.
         if (source == EditSource.Typing && start == 0 && end == text.Length && text.Length > 0 && insert.SequenceEqual(text))
         {
-            if (i < Length - 1) FocusSlot(i + 1);
+            if (i < Length - 1)
+            {
+                FocusSlot(i + 1);
+            }
+
             return false;
         }
         // What was entered: a paste is the clipboard's text; anything else, the text the slot would hold.
@@ -289,7 +364,10 @@ public sealed class OtpField
         char[]? rented = rawLength > 256 ? ArrayPool<char>.Shared.Rent(rawLength) : null;
         Span<char> raw = rented is not null ? rented : stackalloc char[256];
         raw = raw[..rawLength];
-        if (source == EditSource.Paste) insert.CopyTo(raw);
+        if (source == EditSource.Paste)
+        {
+            insert.CopyTo(raw);
+        }
         else
         {
             text[..start].CopyTo(raw);
@@ -302,7 +380,11 @@ public sealed class OtpField
             var pointer = source == EditSource.Assistive ? (PointerKind?)null : PointerKind.Keyboard;
             Span<char> entered = stackalloc char[Length * 2];
             int count = Normalized(raw, entered, out bool rejected);
-            if (rejected) OnInvalid?.Invoke(raw, new ChangeDetails(reason, pointer));
+            if (rejected)
+            {
+                OnInvalid?.Invoke(raw, new ChangeDetails(reason, pointer));
+            }
+
             var value = Peek();
             Span<char> next = stackalloc char[Length * 2];
             if (count == 0)
@@ -310,17 +392,26 @@ public sealed class OtpField
                 // Emptied (erased, cut, or cleared by assistive technology): the slot's character goes. Text whose every
                 // character was refused, or an empty clipboard, changes nothing; the slot keeps its character, selected.
                 if (raw.IsEmpty && source != EditSource.Paste)
+                {
                     Request(next[..Remove(value, i, next)], ChangeReason.InputClear, pointer, Modifiers.None);
+                }
+
                 return false;
             }
             entered = entered[..count];
             if (Request(next[..Replace(value, i, entered, next)], reason, pointer, Modifiers.None))
+            {
                 FocusSlot(Math.Min(i + Runes(entered), Length - 1));
+            }
+
             return false;
         }
         finally
         {
-            if (rented is not null) ArrayPool<char>.Shared.Return(rented);
+            if (rented is not null)
+            {
+                ArrayPool<char>.Shared.Return(rented);
+            }
         }
     }
 
@@ -328,19 +419,29 @@ public sealed class OtpField
     bool Request(ReadOnlySpan<char> next, ChangeReason reason, PointerKind? pointer, Modifiers modifiers)
     {
         var value = Peek();
-        if (next.SequenceEqual(value)) return false;
+        if (next.SequenceEqual(value))
+        {
+            return false;
+        }
+
         string code = next.ToString();
         var details = new ChangeDetails(reason, pointer, modifiers);
         if (OnChange is { } changed)
         {
             changed(code, ref details);
-            if (details.IsCanceled) return false;
+            if (details.IsCanceled)
+            {
+                return false;
+            }
         }
         bool wasComplete = Runes(value) == Length;
         _value.Set(code);
         if (OnComplete is { } complete && reason is ChangeReason.InputChange or ChangeReason.InputPaste
             && Runes(code) == Length && (!wasComplete || reason == ChangeReason.InputPaste))
+        {
             complete(code, new ChangeDetails(reason, pointer, modifiers));
+        }
+
         return true;
     }
 
@@ -351,7 +452,11 @@ public sealed class OtpField
     // whitespace was dropped, or there were too many.
     int Normalized(ReadOnlySpan<char> text, Span<char> into, out bool rejected)
     {
-        if (Normalize is not { } custom) return Filter(text, Validation, stripSpace: true, into, Length, out rejected);
+        if (Normalize is not { } custom)
+        {
+            return Filter(text, Validation, stripSpace: true, into, Length, out rejected);
+        }
+
         char[] all = ArrayPool<char>.Shared.Rent(Math.Max(1, text.Length));
         int n = Filter(text, Validation, stripSpace: true, all, int.MaxValue, out bool refused);
         string mine = custom(new string(all, 0, n));
@@ -370,7 +475,11 @@ public sealed class OtpField
             Rune.DecodeFromUtf16(text[i..], out var rune, out int used);
             var unit = text.Slice(i, used);
             i += used;
-            if (stripSpace && (Rune.IsWhiteSpace(rune) || rune.Value == 0xFEFF)) continue;
+            if (stripSpace && (Rune.IsWhiteSpace(rune) || rune.Value == 0xFEFF))
+            {
+                continue;
+            }
+
             if (!Takes(kind, rune) || kept == max)
             {
                 rejected = true;
@@ -430,7 +539,10 @@ public sealed class OtpField
     {
         int n = 0;
         for (int i = 0; i < text.Length; n++)
+        {
             i += char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]) ? 2 : 1;
+        }
+
         return n;
     }
 
@@ -438,7 +550,10 @@ public sealed class OtpField
     {
         int i = 0;
         for (int n = 0; n < rune && i < text.Length; n++)
+        {
             i += char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]) ? 2 : 1;
+        }
+
         return i;
     }
 
@@ -446,7 +561,11 @@ public sealed class OtpField
     static int RuneAt(string value, int i)
     {
         int at = UnitOf(value, i);
-        if (at >= value.Length) return -1;
+        if (at >= value.Length)
+        {
+            return -1;
+        }
+
         Rune.DecodeFromUtf16(value.AsSpan(at), out var rune, out _);
         return rune.Value;
     }

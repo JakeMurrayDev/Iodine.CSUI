@@ -62,9 +62,15 @@ public sealed partial class TextFilter
             if (c < 0x80 && ascii)
             {
                 byte f = table[c];
-                if (f != 0) into[n++] = (char)f;
+                if (f != 0)
+                {
+                    into[n++] = (char)f;
+                }
             }
-            else n = Other(c, into, n);
+            else
+            {
+                n = Other(c, into, n);
+            }
         }
         return n;
     }
@@ -75,8 +81,16 @@ public sealed partial class TextFilter
     bool Match(ReadOnlySpan<char> text, ReadOnlySpan<char> query, int how)
     {
         var q = Folded(query);
-        if (q.Length == 0) return true;
-        if (text.Length * MaxExpansion < q.Length) return false;   // folding lengthens a text three times at most
+        if (q.Length == 0)
+        {
+            return true;
+        }
+
+        if (text.Length * MaxExpansion < q.Length)
+        {
+            return false;   // folding lengthens a text three times at most
+        }
+
         int most = text.Length * MaxExpansion;
         char[]? rented = null;
         Span<char> buffer = most <= StackChars ? stackalloc char[StackChars] : rented = ArrayPool<char>.Shared.Rent(most);
@@ -87,14 +101,22 @@ public sealed partial class TextFilter
             2 => t.EndsWith(q),
             _ => t.IndexOf(q) >= 0,
         };
-        if (rented is not null) ArrayPool<char>.Shared.Return(rented);
+        if (rented is not null)
+        {
+            ArrayPool<char>.Shared.Return(rented);
+        }
+
         return found;
     }
 
     // The query as the filter reads it: folded once, then found again while the same query is asked about.
     ReadOnlySpan<char> Folded(ReadOnlySpan<char> query)
     {
-        if (t_by == this && t_raw is { } raw && query.SequenceEqual(raw.AsSpan(0, t_rawLength))) return t_folded.AsSpan(0, t_foldedLength);
+        if (t_by == this && t_raw is { } raw && query.SequenceEqual(raw.AsSpan(0, t_rawLength)))
+        {
+            return t_folded.AsSpan(0, t_foldedLength);
+        }
+
         if (t_raw is null || t_raw.Length < query.Length)
         {
             int size = Math.Max(32, (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)query.Length));
@@ -143,7 +165,11 @@ public sealed partial class TextFilter
         if (c < 0x80)
         {
             byte f = AsciiFolds[c];
-            if (f != 0) into[n++] = (char)f;
+            if (f != 0)
+            {
+                into[n++] = (char)f;
+            }
+
             return n;
         }
         int i = FoldKeys.BinarySearch((ushort)c);

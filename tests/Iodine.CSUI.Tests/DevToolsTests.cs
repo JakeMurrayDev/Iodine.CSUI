@@ -1,5 +1,6 @@
 using Iodine.CSUI;
 using Iodine.CSUI.Testing;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Tests;
@@ -24,7 +25,7 @@ public class DevToolsTests
     public void The_graph_keeps_sites_and_run_counts_only_while_recording_and_names_always() => TestWindow.Run(() =>
     {
         var g = Graph.Current;
-        Assert.False(g.Records);
+        g.Records.Should().BeFalse();
         var before = Signal(1).Named("before");
         var quiet = Memo(() => before.Value + 1);
         int runs = 0;
@@ -34,13 +35,13 @@ public class DevToolsTests
             return o;
         });
         before.Value = 2;
-        Assert.Equal(2, runs);
-        Assert.Null(g.Notes);                         // nothing kept: not a run count, not a site
+        runs.Should().Be(2);
+        g.Notes.Should().BeNull();                         // nothing kept: not a run count, not a site
 
         GraphNotes.Opened(g);
         try
         {
-            Assert.True(g.Records);
+            g.Records.Should().BeTrue();
             Signal<string> name = null!;
             Memo<int> length = default;
             string signalLine = "", memoLine = "", effectLine = "";
@@ -57,57 +58,63 @@ public class DevToolsTests
             // The effect, the memo and the signal, found by following what the effect read.
             var effects = new List<GraphItem>();
             for (int id = 1; id < g.NodeLimit; id++)
-                if (g.Nodes[id].Kind == NodeKind.Effect && GraphQuery.Site(g, id) == effectLine) effects.Add(new(id, g.Nodes[id].Gen));
-            var effect = Assert.Single(effects);
-            Assert.Equal("effect", GraphQuery.Kind(g, effect.Id));
-            Assert.Equal(3, GraphQuery.Runs(g, effect.Id));       // its first run and one for each change
+            {
+                if (g.Nodes[id].Kind == NodeKind.Effect && GraphQuery.Site(g, id) == effectLine)
+                {
+                    effects.Add(new(id, g.Nodes[id].Gen));
+                }
+            }
+
+            var effect = effects.Should().ContainSingle().Which;
+            GraphQuery.Kind(g, effect.Id).Should().Be("effect");
+            GraphQuery.Runs(g, effect.Id).Should().Be(3);       // its first run and one for each change
 
             var reads = new List<GraphItem>();
             GraphQuery.Reads(g, effect.Id, reads);
-            var memo = Assert.Single(reads);
-            Assert.Equal("memo", GraphQuery.Kind(g, memo.Id));
-            Assert.Equal("length", GraphQuery.Name(g, memo.Id));
-            Assert.Equal("length", GraphQuery.Label(g, memo.Id));
-            Assert.Equal(memoLine, GraphQuery.Site(g, memo.Id));
-            Assert.Equal("6", GraphQuery.Value(g, memo.Id));
+            var memo = reads.Should().ContainSingle().Which;
+            GraphQuery.Kind(g, memo.Id).Should().Be("memo");
+            GraphQuery.Name(g, memo.Id).Should().Be("length");
+            GraphQuery.Label(g, memo.Id).Should().Be("length");
+            GraphQuery.Site(g, memo.Id).Should().Be(memoLine);
+            GraphQuery.Value(g, memo.Id).Should().Be("6");
 
             reads.Clear();
             GraphQuery.Reads(g, memo.Id, reads);
-            var source = Assert.Single(reads);
-            Assert.Equal("signal", GraphQuery.Kind(g, source.Id));
-            Assert.Null(GraphQuery.Name(g, source.Id));
-            Assert.Equal(signalLine, GraphQuery.Site(g, source.Id));
-            Assert.Equal(signalLine, GraphQuery.Label(g, source.Id));   // no name: where it was made
-            Assert.Equal("\"Hopper\"", GraphQuery.Value(g, source.Id));
-            Assert.Equal("string", GraphQuery.TypeOf(g, source.Id));
+            var source = reads.Should().ContainSingle().Which;
+            GraphQuery.Kind(g, source.Id).Should().Be("signal");
+            GraphQuery.Name(g, source.Id).Should().BeNull();
+            GraphQuery.Site(g, source.Id).Should().Be(signalLine);
+            GraphQuery.Label(g, source.Id).Should().Be(signalLine);   // no name: where it was made
+            GraphQuery.Value(g, source.Id).Should().Be("\"Hopper\"");
+            GraphQuery.TypeOf(g, source.Id).Should().Be("string");
 
             var readers = new List<GraphItem>();
             GraphQuery.ReadBy(g, source.Id, readers);
-            Assert.Equal(memo, Assert.Single(readers));
+            readers.Should().ContainSingle().Which.Should().Be(memo);
 
             // A signal made before recording has its name, but no site.
             _ = Untrack(() => quiet.Value);
-            Assert.Null(GraphNotes.SignalNoteOf(before)?.File);
-            Assert.Equal("before", GraphNotes.SignalNoteOf(before)?.Name);
+            (GraphNotes.SignalNoteOf(before)?.File).Should().BeNull();
+            (GraphNotes.SignalNoteOf(before)?.Name).Should().Be("before");
         }
         finally { GraphNotes.Closed(g); }
-        Assert.False(g.Records);
+        g.Records.Should().BeFalse();
     });
 
     [Fact]
     public void Values_are_shown_through_their_own_text_cut_short() => TestWindow.Run(() =>
     {
-        Assert.Equal("42", GraphNotes.Format(42));
-        Assert.Equal("false", GraphNotes.Format(false));
-        Assert.Equal("true", GraphNotes.Format<bool?>(true));
-        Assert.Equal("null", GraphNotes.Format<bool?>(null));
-        Assert.Equal("null", GraphNotes.Format<string?>(null));
-        Assert.Equal("\"a\"", GraphNotes.Format("a"));
-        Assert.Equal("3 items", GraphNotes.Format(new List<int> { 1, 2, 3 }));
-        Assert.Equal("one⏎two", GraphNotes.Format("one\ntwo").Trim('"'));
-        Assert.Equal(60, GraphNotes.Format(new string('x', 100)).Length);
-        Assert.Equal("List<int>", GraphNotes.TypeName<List<int>>());
-        Assert.Equal("Dictionary<string, bool>", GraphNotes.TypeName<Dictionary<string, bool>>());
+        GraphNotes.Format(42).Should().Be("42");
+        GraphNotes.Format(false).Should().Be("false");
+        GraphNotes.Format<bool?>(true).Should().Be("true");
+        GraphNotes.Format<bool?>(null).Should().Be("null");
+        GraphNotes.Format<string?>(null).Should().Be("null");
+        GraphNotes.Format("a").Should().Be("\"a\"");
+        GraphNotes.Format(new List<int> { 1, 2, 3 }).Should().Be("3 items");
+        GraphNotes.Format("one\ntwo").Trim('"').Should().Be("one⏎two");
+        GraphNotes.Format(new string('x', 100)).Length.Should().Be(60);
+        GraphNotes.TypeName<List<int>>().Should().Be("List<int>");
+        GraphNotes.TypeName<Dictionary<string, bool>>().Should().Be("Dictionary<string, bool>");
     });
 
     [Fact]
@@ -121,16 +128,16 @@ public class DevToolsTests
         var g = Graph.Current;
         var found = new List<GraphItem>();
         GraphQuery.BindingsOf(g, label.Id, label.Gen, found);
-        var text = Assert.Single(found);
-        Assert.Equal("binding", GraphQuery.Kind(g, text.Id));
-        Assert.Equal((label.Id, label.Gen), GraphQuery.Target(g, text.Id));
+        var text = found.Should().ContainSingle().Which;
+        GraphQuery.Kind(g, text.Id).Should().Be("binding");
+        GraphQuery.Target(g, text.Id).Should().Be((label.Id, label.Gen));
         var reads = new List<GraphItem>();
         GraphQuery.Reads(g, text.Id, reads);
-        Assert.Equal("count", GraphQuery.Name(g, Assert.Single(reads).Id));
+        GraphQuery.Name(g, reads.Should().ContainSingle().Which.Id).Should().Be("count");
 
         found.Clear();
         GraphQuery.BindingsOf(g, box.Id, box.Gen, found);
-        Assert.Equal("binding", GraphQuery.Kind(g, Assert.Single(found).Id));
+        GraphQuery.Kind(g, found.Should().ContainSingle().Which.Id).Should().Be("binding");
     });
 
     [Fact]
@@ -141,39 +148,39 @@ public class DevToolsTests
         using var app = new TestWindow(() => Div().SizeFull().Child(
             list = Div().FlexRow().Gap(4).For(() => items.Value, s => Text(s))));
         using var dev = Open(app, out var tools);
-        Assert.Same(tools, app.Window.DevTools);
-        Assert.True(Graph.Current.Records);
-        Assert.Equal(app.Window.Root, tools.Selected);
+        app.Window.DevTools.Should().BeSameAs(tools);
+        Graph.Current.Records.Should().BeTrue();
+        tools.Selected.Should().Be(app.Window.Root);
 
         IReadOnlyList<AccessNode> Rows() => dev.Get(Role.List, "Elements").QueryAll(Role.ListItem, exact: false);
 
         // Selecting a node opens the rows above it, not its own.
         tools.Select(list);
         dev.Draw();
-        Assert.Contains(Rows(), r => r.Name == "div row" && r.Has(AccessStates.Selected) && !r.Has(AccessStates.Expanded));
-        Assert.DoesNotContain(Rows(), r => r.Name == "text \"one\"");
-        Assert.Contains(dev.Tree.All, n => n.Name == $"div #{list.Id}");
+        Rows().Should().Contain(r => r.Name == "div row" && r.Has(AccessStates.Selected) && !r.Has(AccessStates.Expanded));
+        Rows().Should().NotContain(r => r.Name == "text \"one\"");
+        dev.Tree.All.Should().Contain(n => n.Name == $"div #{list.Id}");
 
         // Arrow keys walk the tree: right opens, down goes to the first text, left back up, and left again closes.
         dev.Click(Rows().First(r => r.Name == "div row"));
         dev.Key(Key.Right);
-        Assert.Contains(Rows(), r => r.Name == "div row" && r.Has(AccessStates.Expanded));
-        Assert.Contains(Rows(), r => r.Name == "text \"one\"");
+        Rows().Should().Contain(r => r.Name == "div row" && r.Has(AccessStates.Expanded));
+        Rows().Should().Contain(r => r.Name == "text \"one\"");
         dev.Key(Key.Right);
-        Assert.Equal("one", tools.Selected.Text);
+        tools.Selected.Text.Should().Be("one");
         dev.Key(Key.Down);
-        Assert.Equal("two", tools.Selected.Text);
+        tools.Selected.Text.Should().Be("two");
         dev.Key(Key.Left);
-        Assert.Equal(list, tools.Selected);
+        tools.Selected.Should().Be(list);
 
         // The app changes; DevTools follows when it draws.
         items.Value = ["one", "two", "three"];
         app.Draw();
         dev.Draw();
-        Assert.Contains(Rows(), r => r.Name == "text \"three\"");
+        Rows().Should().Contain(r => r.Name == "text \"three\"");
 
         dev.Key(Key.Left);
-        Assert.DoesNotContain(Rows(), r => r.Name == "text \"one\"");
+        Rows().Should().NotContain(r => r.Name == "text \"one\"");
     });
 
     [Fact]
@@ -188,71 +195,71 @@ public class DevToolsTests
         var tree = UiStore.Current.Tree;
 
         var width = dev.Get(Role.TextField, "width");
-        Assert.Equal("120", width.Value);
-        Assert.Null(dev.Query(Role.Label, "width edited"));
+        width.Value.Should().Be("120");
+        dev.Query(Role.Label, "width edited").Should().BeNull();
         dev.Click(width).Key("secondary-a").Type("200").Key(Key.Enter);
         app.Draw();
-        Assert.Equal(200, tree.Box(card.Id).Width);
-        Assert.Equal("200", dev.Get(Role.TextField, "width").Value);
-        Assert.Contains(dev.Tree.All, n => n.Name == "width edited");
+        tree.Box(card.Id).Width.Should().Be(200);
+        dev.Get(Role.TextField, "width").Value.Should().Be("200");
+        dev.Tree.All.Should().Contain(n => n.Name == "width edited");
 
         // ↑ steps by 1, Shift+↑ by 10.
         dev.Click(dev.Get(Role.TextField, "height")).Key(Key.Up).Key(Key.Up, Modifiers.Shift);
         app.Draw();
-        Assert.Equal(51, tree.Box(card.Id).Height);
+        tree.Box(card.Id).Height.Should().Be(51);
 
         dev.Click(dev.Get(Role.TextField, "background")).Key("secondary-a").Type("#ff0000").Key(Key.Enter);
         app.Draw();
-        Assert.Equal(Rgba.Hex(0xFF0000), UiStore.Current.BackgroundOf(card.Id));
+        UiStore.Current.BackgroundOf(card.Id).Should().Be(Rgba.Hex(0xFF0000));
 
         dev.Click(dev.Get(Role.TextField, "padding")).Key("secondary-a").Type("4 8").Key(Key.Enter);
         app.Draw();
-        Assert.Equal(new Edges(4, 8, 4, 8), tree.StyleOf(card.Id).Padding);
+        tree.StyleOf(card.Id).Padding.Should().Be(new Edges(4, 8, 4, 8));
 
         dev.Click(dev.Get(Role.Button, "Copy as code"));
-        Assert.Equal(".W(200)\n.H(51)\n.Px(8).Py(4)\n.Bg(Rgba.Hex(0xFF0000))\n", dev.Host.ClipboardText);
+        dev.Host.ClipboardText.Should().Be(".W(200)\n.H(51)\n.Px(8).Py(4)\n.Bg(Rgba.Hex(0xFF0000))\n");
 
         // What doesn't parse is refused, and said so.
         dev.Click(dev.Get(Role.TextField, "width")).Key("secondary-a").Type("wide").Key(Key.Enter);
-        Assert.Equal("200", dev.Get(Role.TextField, "width").Value);
-        Assert.Contains(dev.Tree.All, n => n.Name == "“wide” is not a width");
+        dev.Get(Role.TextField, "width").Value.Should().Be("200");
+        dev.Tree.All.Should().Contain(n => n.Name == "“wide” is not a width");
 
         // Revert puts each edited property back.
         dev.Click(dev.Get(Role.Button, "Revert"));
         app.Draw();
-        Assert.Equal(120, tree.Box(card.Id).Width);
-        Assert.Equal(40, tree.Box(card.Id).Height);
-        Assert.Equal(Rgba.Hex(0x336699), UiStore.Current.BackgroundOf(card.Id));
-        Assert.Equal(default, tree.StyleOf(card.Id).Padding);
-        Assert.DoesNotContain(dev.Tree.All, n => n.Name == "width edited");
+        tree.Box(card.Id).Width.Should().Be(120);
+        tree.Box(card.Id).Height.Should().Be(40);
+        UiStore.Current.BackgroundOf(card.Id).Should().Be(Rgba.Hex(0x336699));
+        tree.StyleOf(card.Id).Padding.Should().Be(default(Edges));
+        dev.Tree.All.Should().NotContain(n => n.Name == "width edited");
 
         // Nothing edited: Copy as code gives every property not at its default.
         dev.Click(dev.Get(Role.Button, "Copy as code"));
-        Assert.Equal(".W(120)\n.H(40)\n.Bg(Rgba.Hex(0x336699))\n", dev.Host.ClipboardText);
+        dev.Host.ClipboardText.Should().Be(".W(120)\n.H(40)\n.Bg(Rgba.Hex(0x336699))\n");
     });
 
     [Fact]
     public void Style_values_parse_step_and_write_out() => TestWindow.Run(() =>
     {
-        Assert.Equal("51", StyleEdit.Step(StyleField.Width, "50", 1));
-        Assert.Equal("60%", StyleEdit.Step(StyleField.Width, "50%", 10));
-        Assert.Equal("121", StyleEdit.Step(StyleField.Width, "auto", 1, auto: 120));
-        Assert.Equal("5 9", StyleEdit.Step(StyleField.Padding, "4 8", 1));
-        Assert.Equal("row", StyleEdit.Step(StyleField.Direction, "column", 1));
-        Assert.Equal("spacearound", StyleEdit.Step(StyleField.Justify, "start", -1));
-        Assert.Equal("1.5", StyleEdit.Step(StyleField.LineHeight, "1.4", 1));
-        Assert.Null(StyleEdit.Step(StyleField.Background, "#fff", 1));
+        StyleEdit.Step(StyleField.Width, "50", 1).Should().Be("51");
+        StyleEdit.Step(StyleField.Width, "50%", 10).Should().Be("60%");
+        StyleEdit.Step(StyleField.Width, "auto", 1, auto: 120).Should().Be("121");
+        StyleEdit.Step(StyleField.Padding, "4 8", 1).Should().Be("5 9");
+        StyleEdit.Step(StyleField.Direction, "column", 1).Should().Be("row");
+        StyleEdit.Step(StyleField.Justify, "start", -1).Should().Be("spacearound");
+        StyleEdit.Step(StyleField.LineHeight, "1.4", 1).Should().Be("1.5");
+        StyleEdit.Step(StyleField.Background, "#fff", 1).Should().BeNull();
 
-        Assert.Equal(".WFull()", StyleEdit.Code(StyleField.Width, "100%"));
-        Assert.Equal(".W(Length.Percent(0.5f))", StyleEdit.Code(StyleField.Width, "50%"));
-        Assert.Equal(".H(Length.Auto)", StyleEdit.Code(StyleField.Height, "auto"));
-        Assert.Equal(".Pt(1).Pr(2).Pb(3).Pl(4)", StyleEdit.Code(StyleField.Padding, "1 2 3 4"));
-        Assert.Equal(".JustifyBetween()", StyleEdit.Code(StyleField.Justify, "space-between"));
-        Assert.Equal(".ItemsCenter()", StyleEdit.Code(StyleField.AlignItems, "center"));
-        Assert.Equal(".Bg(Rgba.Hex(0x112233, 0.502f))", StyleEdit.Code(StyleField.Background, "#11223380"));
-        Assert.Equal(".Weight(FontWeight.SemiBold)", StyleEdit.Code(StyleField.Weight, "semibold"));
-        Assert.Equal(".Cursor(CursorStyle.Pointer)", StyleEdit.Code(StyleField.Cursor, "pointer"));
-        Assert.Equal(".Leading(1.4f)", StyleEdit.Code(StyleField.LineHeight, "1.4"));
+        StyleEdit.Code(StyleField.Width, "100%").Should().Be(".WFull()");
+        StyleEdit.Code(StyleField.Width, "50%").Should().Be(".W(Length.Percent(0.5f))");
+        StyleEdit.Code(StyleField.Height, "auto").Should().Be(".H(Length.Auto)");
+        StyleEdit.Code(StyleField.Padding, "1 2 3 4").Should().Be(".Pt(1).Pr(2).Pb(3).Pl(4)");
+        StyleEdit.Code(StyleField.Justify, "space-between").Should().Be(".JustifyBetween()");
+        StyleEdit.Code(StyleField.AlignItems, "center").Should().Be(".ItemsCenter()");
+        StyleEdit.Code(StyleField.Background, "#11223380").Should().Be(".Bg(Rgba.Hex(0x112233, 0.502f))");
+        StyleEdit.Code(StyleField.Weight, "semibold").Should().Be(".Weight(FontWeight.SemiBold)");
+        StyleEdit.Code(StyleField.Cursor, "pointer").Should().Be(".Cursor(CursorStyle.Pointer)");
+        StyleEdit.Code(StyleField.LineHeight, "1.4").Should().Be(".Leading(1.4f)");
     });
 
     [Fact]
@@ -262,27 +269,27 @@ public class DevToolsTests
         using var app = new TestWindow(() => Div().SizeFull().P(20).Child(card = Div().W(120).H(40).Bg(Rgba.White)));
         using var dev = Open(app, out var tools);
         dev.Click(dev.Get(Role.Button, "Pick"));
-        Assert.True(app.Window.Picking);
-        Assert.NotNull(dev.Query(Role.Button, "Picking…"));
+        app.Window.Picking.Should().BeTrue();
+        dev.Query(Role.Button, "Picking…").Should().NotBeNull();
         var at = card.WindowPosition;
         app.Hover(new Point(at.X + 60, at.Y + 20));
         app.Click(new Point(at.X + 60, at.Y + 20));
-        Assert.False(app.Window.Picking);
-        Assert.Equal(card, tools.Selected);
-        Assert.False(app.Window.InspectorOpen);              // the outline goes with the pick
+        app.Window.Picking.Should().BeFalse();
+        tools.Selected.Should().Be(card);
+        app.Window.InspectorOpen.Should().BeFalse();              // the outline goes with the pick
         dev.Draw();
-        Assert.NotNull(dev.Query(Role.Button, "Pick"));
+        dev.Query(Role.Button, "Pick").Should().NotBeNull();
 
         // With DevTools open, the inspector's shortcut picks, and again stops.
         app.Key("alt-secondary-i");
-        Assert.True(app.Window.Picking);
+        app.Window.Picking.Should().BeTrue();
         app.Key("alt-secondary-i");
-        Assert.False(app.Window.Picking);
+        app.Window.Picking.Should().BeFalse();
 
         // Hovering a row outlines its node in the app.
         var row = dev.Get(Role.List, "Elements").QueryAll(Role.ListItem, exact: false)[0];
         dev.Hover(row);
-        Assert.True(app.Window.InspectorOpen);
+        app.Window.InspectorOpen.Should().BeTrue();
     });
 
     [Fact]
@@ -301,25 +308,25 @@ public class DevToolsTests
         tools.Select(label);
         dev.Click(dev.Get(Role.Tab, "Graph"));
         var boxes = tools.Model.Boxes;
-        Assert.Equal(["node", "binding", "memo", "signal"], boxes.Select(b => b.Kind));
-        Assert.Equal("doubled", boxes[2].Label);
-        Assert.Equal("4", boxes[2].Value);
-        Assert.Equal("2 : int", boxes[3].Value);
-        Assert.Equal([(1, 0), (2, 1), (3, 2)], tools.Model.Edges);
-        Assert.Contains(dev.Tree.All, n => n.Name == "count");
-        Assert.Contains(dev.Tree.All, n => n.Name == "2 : int");
+        boxes.Select(b => b.Kind).Should().Equal(["node", "binding", "memo", "signal"]);
+        boxes[2].Label.Should().Be("doubled");
+        boxes[2].Value.Should().Be("4");
+        boxes[3].Value.Should().Be("2 : int");
+        tools.Model.Edges.Should().Equal([(1, 0), (2, 1), (3, 2)]);
+        dev.Tree.All.Should().Contain(n => n.Name == "count");
+        dev.Tree.All.Should().Contain(n => n.Name == "2 : int");
 
         count.Value = 3;
         app.Draw();                                          // the app draws, DevTools catches up
         boxes = tools.Model.Boxes;
-        Assert.Equal("6", boxes[2].Value);
-        Assert.True(boxes[1].Flash && boxes[2].Flash);
-        Assert.Equal(1, boxes[2].Runs);
+        boxes[2].Value.Should().Be("6");
+        (boxes[1].Flash && boxes[2].Flash).Should().BeTrue();
+        boxes[2].Runs.Should().Be(1);
         dev.Draw();
-        Assert.Contains(dev.Tree.All, n => n.Name == "memo · ran 1×");
+        dev.Tree.All.Should().Contain(n => n.Name == "memo · ran 1×");
 
         dev.Advance(TimeSpan.FromSeconds(1));                // the flash goes out
-        Assert.False(tools.Model.Boxes[2].Flash);
+        tools.Model.Boxes[2].Flash.Should().BeFalse();
     });
 
     [Fact]
@@ -328,18 +335,18 @@ public class DevToolsTests
         var app = new TestWindow(() => Div().SizeFull());
         var dev = Open(app, out var tools);
         int nodes = UI.LiveCounts.Nodes;
-        Assert.True(Graph.Current.Records);
+        Graph.Current.Records.Should().BeTrue();
         tools.Dispose();
-        Assert.Null(app.Window.DevTools);
-        Assert.False(Graph.Current.Records);
-        Assert.True(UI.LiveCounts.Nodes < nodes);            // its tree freed
+        app.Window.DevTools.Should().BeNull();
+        Graph.Current.Records.Should().BeFalse();
+        (UI.LiveCounts.Nodes < nodes).Should().BeTrue();            // its tree freed
         dev.Dispose();
 
         dev = Open(app, out tools);
-        Assert.True(Graph.Current.Records);
+        Graph.Current.Records.Should().BeTrue();
         app.Dispose();
-        Assert.False(Graph.Current.Records);
-        Assert.False(tools.Window.Root.IsAlive);
+        Graph.Current.Records.Should().BeFalse();
+        tools.Window.Root.IsAlive.Should().BeFalse();
         dev.Dispose();
     });
 }

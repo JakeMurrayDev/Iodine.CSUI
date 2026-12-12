@@ -1,5 +1,7 @@
 using System.Diagnostics;
+
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.Headless.CSUI;
@@ -70,7 +72,11 @@ public sealed class ToastOptions
         var o = (ToastOptions)MemberwiseClone();
         o._type = type;
         o._set |= Field.Type;
-        if (timeoutSet) o._set |= Field.Timeout;
+        if (timeoutSet)
+        {
+            o._set |= Field.Timeout;
+        }
+
         return o;
     }
 
@@ -244,9 +250,16 @@ public sealed class Toasts
         get => _limit;
         set
         {
-            if (_limit == value) return;
+            if (_limit == value)
+            {
+                return;
+            }
+
             _limit = value;
-            using (BatchScope()) Derive(_list.Peek(), limits: true);
+            using (BatchScope())
+            {
+                Derive(_list.Peek(), limits: true);
+            }
         }
     }
 
@@ -312,8 +325,15 @@ public sealed class Toasts
     {
         var list = _list.Peek();
         int at = IndexOf(list, id);
-        if (at < 0 || list[at].Ending) return;
-        using (BatchScope()) Apply(list[at], changes, upsert: false);
+        if (at < 0 || list[at].Ending)
+        {
+            return;
+        }
+
+        using (BatchScope())
+        {
+            Apply(list[at], changes, upsert: false);
+        }
     }
 
     /// <summary>
@@ -323,10 +343,21 @@ public sealed class Toasts
     public void Update(string id, Func<Toast, ToastOptions> changes)
     {
         var toast = Find(id);
-        if (toast is null || toast.Ending) return;
+        if (toast is null || toast.Ending)
+        {
+            return;
+        }
+
         var made = changes(toast);
-        if (toast.Ending || IndexOf(_list.Peek(), id) < 0) return;   // closed inside the function: stays closed
-        using (BatchScope()) Apply(toast, made, upsert: false);
+        if (toast.Ending || IndexOf(_list.Peek(), id) < 0)
+        {
+            return;   // closed inside the function: stays closed
+        }
+
+        using (BatchScope())
+        {
+            Apply(toast, made, upsert: false);
+        }
     }
 
     /// <summary>
@@ -342,7 +373,11 @@ public sealed class Toasts
             return;
         }
         int at = IndexOf(list, id);
-        if (at < 0 || list[at].Ending) return;
+        if (at < 0 || list[at].Ending)
+        {
+            return;
+        }
+
         var toast = list[at];
         using (BatchScope())
         {
@@ -350,7 +385,11 @@ public sealed class Toasts
             toast.StatusValue.Value = TransitionStatus.Ending;
             toast.HeightValue.Value = 0;
             Derive(list, limits: true);
-            if (!AnyOpen(list)) ClearInteraction();
+            if (!AnyOpen(list))
+            {
+                ClearInteraction();
+            }
+
             toast.OnClose?.Invoke();
             HandOff(list, at);
         }
@@ -361,7 +400,11 @@ public sealed class Toasts
         using (BatchScope())
         {
             bool focusInside = FocusInside();
-            foreach (var t in list) t.HasTimer = t.Running = false;
+            foreach (var t in list)
+            {
+                t.HasTimer = t.Running = false;
+            }
+
             _paused = false;
             _ticker.Stop();
             Span<bool> was = list.Length <= 64 ? stackalloc bool[list.Length] : new bool[list.Length];
@@ -374,8 +417,17 @@ public sealed class Toasts
             Derive(list, limits: true);
             ClearInteraction();
             for (int i = 0; i < list.Length; i++)
-                if (!was[i]) list[i].OnClose?.Invoke();
-            if (focusInside) ReturnFocus();
+            {
+                if (!was[i])
+                {
+                    list[i].OnClose?.Invoke();
+                }
+            }
+
+            if (focusInside)
+            {
+                ReturnFocus();
+            }
         }
     }
 
@@ -409,20 +461,57 @@ public sealed class Toasts
         bool said = false;
         if (o.Has(ToastOptions.Field.Title)) { said |= t.TitleValue.Peek() != o.Title; t.TitleValue.Value = o.Title; }
         if (o.Has(ToastOptions.Field.Description)) { said |= t.DescriptionValue.Peek() != o.Description; t.DescriptionValue.Value = o.Description; }
-        if (o.Has(ToastOptions.Field.Type)) t.TypeValue.Value = o.Type;
-        if (o.Has(ToastOptions.Field.Timeout)) t.TimeoutValue = o.Timeout;
-        if (o.Has(ToastOptions.Field.Priority)) t.PriorityValue.Value = o.Priority;
-        if (o.Has(ToastOptions.Field.Action)) t.ActionValue.Value = o.Action;
-        if (o.Has(ToastOptions.Field.Data)) t.DataValue.Value = o.Data;
-        if (o.Has(ToastOptions.Field.OnClose)) t.OnClose = o.OnClose;
-        if (o.Has(ToastOptions.Field.OnRemove)) t.OnRemove = o.OnRemove;
+        if (o.Has(ToastOptions.Field.Type))
+        {
+            t.TypeValue.Value = o.Type;
+        }
+
+        if (o.Has(ToastOptions.Field.Timeout))
+        {
+            t.TimeoutValue = o.Timeout;
+        }
+
+        if (o.Has(ToastOptions.Field.Priority))
+        {
+            t.PriorityValue.Value = o.Priority;
+        }
+
+        if (o.Has(ToastOptions.Field.Action))
+        {
+            t.ActionValue.Value = o.Action;
+        }
+
+        if (o.Has(ToastOptions.Field.Data))
+        {
+            t.DataValue.Value = o.Data;
+        }
+
+        if (o.Has(ToastOptions.Field.OnClose))
+        {
+            t.OnClose = o.OnClose;
+        }
+
+        if (o.Has(ToastOptions.Field.OnRemove))
+        {
+            t.OnRemove = o.OnRemove;
+        }
+
         t.UpdateKey++;
         long next = Duration(t);
         bool timed = !t.Ending && t.TypeValue.Peek() != "loading" && next > 0;
         if (timed && (!t.HasTimer || next != duration || o.Has(ToastOptions.Field.Timeout) || type == "loading" || upsert))
+        {
             Schedule(t);
-        else if (!timed && t.HasTimer) StopTimer(t);
-        if (said) Announce(t);
+        }
+        else if (!timed && t.HasTimer)
+        {
+            StopTimer(t);
+        }
+
+        if (said)
+        {
+            Announce(t);
+        }
     }
 
     /// <summary>Its root's exit has run: it leaves the list, and is told.</summary>
@@ -430,18 +519,33 @@ public sealed class Toasts
     {
         var list = _list.Peek();
         int at = Array.IndexOf(list, t);
-        if (at < 0) return;
+        if (at < 0)
+        {
+            return;
+        }
+
         using (BatchScope())
         {
             t.OnRemove?.Invoke();
             list = _list.Peek();
             at = Array.IndexOf(list, t);
-            if (at < 0) return;
+            if (at < 0)
+            {
+                return;
+            }
+
             list = Without(list, at);
             _list.Value = list;
             Derive(list, limits: false);
-            if (list.Length == 0) ClearInteraction();
-            if (_leaveDeferred && !_touch && !AnyEnding(list)) Collapse();
+            if (list.Length == 0)
+            {
+                ClearInteraction();
+            }
+
+            if (_leaveDeferred && !_touch && !AnyEnding(list))
+            {
+                Collapse();
+            }
         }
     }
 
@@ -450,7 +554,13 @@ public sealed class Toasts
     static int IndexOf(Toast[] list, string id)
     {
         for (int i = 0; i < list.Length; i++)
-            if (list[i].Id == id) return i;
+        {
+            if (list[i].Id == id)
+            {
+                return i;
+            }
+        }
+
         return -1;
     }
 
@@ -465,14 +575,26 @@ public sealed class Toasts
     static bool AnyOpen(Toast[] list)
     {
         foreach (var t in list)
-            if (!t.Ending) return true;
+        {
+            if (!t.Ending)
+            {
+                return true;
+            }
+        }
+
         return false;
     }
 
     static bool AnyEnding(Toast[] list)
     {
         foreach (var t in list)
-            if (t.Ending) return true;
+        {
+            if (t.Ending)
+            {
+                return true;
+            }
+        }
+
         return false;
     }
 
@@ -493,7 +615,11 @@ public sealed class Toasts
             offset += t.HeightValue.Peek();
             if (!ending)
             {
-                if (limits) t.LimitedValue.Value = visible >= _limit;
+                if (limits)
+                {
+                    t.LimitedValue.Value = visible >= _limit;
+                }
+
                 visible++;
             }
         }
@@ -503,7 +629,11 @@ public sealed class Toasts
 
     void Measured(Toast t, float height)
     {
-        if (t.Ending || t.HeightValue.Peek() == height) return;
+        if (t.Ending || t.HeightValue.Peek() == height)
+        {
+            return;
+        }
+
         using (BatchScope())
         {
             t.HeightValue.Value = height;
@@ -534,52 +664,88 @@ public sealed class Toasts
             t.Running = false;
             _paused = true;
         }
-        else t.Running = true;
+        else
+        {
+            t.Running = true;
+        }
+
         Rearm();
     }
 
     void StopTimer(Toast t)
     {
-        if (!t.HasTimer) return;
+        if (!t.HasTimer)
+        {
+            return;
+        }
+
         t.HasTimer = t.Running = false;
-        if (!AnyTimer()) _paused = false;
+        if (!AnyTimer())
+        {
+            _paused = false;
+        }
+
         Rearm();
     }
 
     bool AnyTimer()
     {
         foreach (var t in _list.Peek())
-            if (t.HasTimer) return true;
+        {
+            if (t.HasTimer)
+            {
+                return true;
+            }
+        }
+
         return false;
     }
 
     void Pause()
     {
-        if (_paused) return;
+        if (_paused)
+        {
+            return;
+        }
+
         _paused = true;
         long now = Dispatcher.Current.Now;
         foreach (var t in _list.Peek())
+        {
             if (t.HasTimer && t.Running)
             {
                 t.Remaining = Math.Max(t.Remaining - (now - t.Started), 0);
                 t.Running = false;
             }
+        }
+
         _ticker.Stop();
     }
 
     void Resume()
     {
-        if (!_paused) return;
+        if (!_paused)
+        {
+            return;
+        }
+
         _paused = false;
         long now = Dispatcher.Current.Now;
         foreach (var t in _list.Peek())
+        {
             if (t.HasTimer)
             {
                 // Out of time while waiting (a sleeping machine, a clock that jumped): it starts again rather than closing at once.
-                if (t.Remaining <= 0) t.Remaining = t.Delay;
+                if (t.Remaining <= 0)
+                {
+                    t.Remaining = t.Delay;
+                }
+
                 t.Started = now;
                 t.Running = true;
             }
+        }
+
         Rearm();
     }
 
@@ -587,7 +753,13 @@ public sealed class Toasts
     {
         long soonest = long.MaxValue;
         foreach (var t in _list.Peek())
-            if (t.HasTimer && t.Running) soonest = Math.Min(soonest, t.Started + t.Remaining);
+        {
+            if (t.HasTimer && t.Running)
+            {
+                soonest = Math.Min(soonest, t.Started + t.Remaining);
+            }
+        }
+
         if (soonest == long.MaxValue)
         {
             _ticker.Stop();
@@ -604,12 +776,19 @@ public sealed class Toasts
         using (BatchScope())
         {
             foreach (var t in list)
+            {
                 if (t.HasTimer && t.Running && t.Started + t.Remaining <= now)
                 {
                     t.HasTimer = t.Running = false;
                     Close(t.Id);
                 }
-            if (!AnyTimer()) _paused = false;
+            }
+
+            if (!AnyTimer())
+            {
+                _paused = false;
+            }
+
             Rearm();
         }
     }
@@ -638,7 +817,10 @@ public sealed class Toasts
     {
         _leaveDeferred = false;
         _hovering.Value = false;
-        if (!_focused.Peek() && _windowActive) Resume();
+        if (!_focused.Peek() && _windowActive)
+        {
+            Resume();
+        }
     }
 
     void ClearInteraction()
@@ -651,7 +833,11 @@ public sealed class Toasts
 
     bool FocusInside()
     {
-        if (!_viewport.IsAlive) return false;
+        if (!_viewport.IsAlive)
+        {
+            return false;
+        }
+
         var focused = _viewport.FocusedInWindow();
         return focused.IsAlive && _viewport.Contains(focused) && focused.IsFocusVisible();
     }
@@ -660,18 +846,31 @@ public sealed class Toasts
     {
         var to = _previous;
         _previous = default;
-        if (to.IsAlive && to.IsInWindow()) to.Focus();
+        if (to.IsAlive && to.IsInWindow())
+        {
+            to.Focus();
+        }
     }
 
     // The toast at `at` closed: focus from the keyboard in the stack goes to the nearest open toast after it, else
     // before it, else back to where it was before F6.
     void HandOff(Toast[] list, int at)
     {
-        if (!FocusInside()) return;
+        if (!FocusInside())
+        {
+            return;
+        }
+
         for (int i = at + 1; i < list.Length; i++)
+        {
             if (Takes(list[i])) { list[i].Root.Focus(); return; }
+        }
+
         for (int i = at - 1; i >= 0; i--)
+        {
             if (Takes(list[i])) { list[i].Root.Focus(); return; }
+        }
+
         ReturnFocus();
     }
 
@@ -680,16 +879,30 @@ public sealed class Toasts
     Node FirstToast()
     {
         foreach (var t in _list.Peek())
-            if (Takes(t)) return t.Root;
+        {
+            if (Takes(t))
+            {
+                return t.Root;
+            }
+        }
+
         return default;
     }
 
     // F6 from anywhere in the window: focus to the stack, which opens and waits, remembering where focus was.
     bool WindowKey(KeyDownEvent k)
     {
-        if (k.Key != Key.F6 || k.Modifiers != Modifiers.None || _list.Peek().Length == 0 || !_viewport.IsAlive) return false;
+        if (k.Key != Key.F6 || k.Modifiers != Modifiers.None || _list.Peek().Length == 0 || !_viewport.IsAlive)
+        {
+            return false;
+        }
+
         var focused = _viewport.FocusedInWindow();
-        if (focused == _viewport) return false;
+        if (focused == _viewport)
+        {
+            return false;
+        }
+
         _previous = focused;
         Pause();
         _focused.Value = true;
@@ -700,19 +913,38 @@ public sealed class Toasts
     // Tab in the stack: from the viewport into the first toast, and, after F6, out of the stack back to where focus was.
     bool ViewportKey(KeyDownEvent k)
     {
-        if (k.Key != Key.Tab || (k.Modifiers & ~Modifiers.Shift) != 0) return false;
+        if (k.Key != Key.Tab || (k.Modifiers & ~Modifiers.Shift) != 0)
+        {
+            return false;
+        }
+
         bool back = (k.Modifiers & Modifiers.Shift) != 0;
         var focused = _viewport.FocusedInWindow();
         if (focused == _viewport)
         {
             var first = back ? default : FirstToast();
-            if (first.IsAlive) first.Focus();
-            else ReturnFocus();
+            if (first.IsAlive)
+            {
+                first.Focus();
+            }
+            else
+            {
+                ReturnFocus();
+            }
+
             return true;
         }
-        if (!_previous.IsAlive || !focused.IsAlive) return false;
+        if (!_previous.IsAlive || !focused.IsAlive)
+        {
+            return false;
+        }
+
         var next = focused.NextTabStop(back);
-        if (next.IsAlive && next != _viewport && _viewport.Contains(next)) return false;
+        if (next.IsAlive && next != _viewport && _viewport.Contains(next))
+        {
+            return false;
+        }
+
         ReturnFocus();
         return true;
     }
@@ -731,15 +963,24 @@ public sealed class Toasts
         else if (_focused.Peek())
         {
             _focused.Value = false;
-            if (!_hovering.Peek() && _windowActive) Resume();
+            if (!_hovering.Peek() && _windowActive)
+            {
+                Resume();
+            }
         }
     }
 
     void WindowActive(bool active)
     {
         _windowActive = active;
-        if (!active) Pause();
-        else if (!_hovering.Peek() && !_focused.Peek()) Resume();
+        if (!active)
+        {
+            Pause();
+        }
+        else if (!_hovering.Peek() && !_focused.Peek())
+        {
+            Resume();
+        }
     }
 
     // ---------------------------------------------------------------- the pointer, and swiping
@@ -748,9 +989,18 @@ public sealed class Toasts
     {
         if (_swiped is { } swiped)
         {
-            if (e.Phase == PointerPhase.Move) SwipeMove(swiped, e.Position);
-            else if (e.Phase == PointerPhase.Up) SwipeUp(swiped);
-            else if (e.Phase == PointerPhase.Leave) SnapBack(swiped);
+            if (e.Phase == PointerPhase.Move)
+            {
+                SwipeMove(swiped, e.Position);
+            }
+            else if (e.Phase == PointerPhase.Up)
+            {
+                SwipeUp(swiped);
+            }
+            else if (e.Phase == PointerPhase.Leave)
+            {
+                SnapBack(swiped);
+            }
         }
         bool inside = e.Target.IsAlive && _viewport.Contains(e.Target);
         switch (e.Phase)
@@ -758,7 +1008,10 @@ public sealed class Toasts
             case PointerPhase.Down:
                 if (e.Pointer == PointerKind.Touch)
                 {
-                    if (inside) _touch = true;
+                    if (inside)
+                    {
+                        _touch = true;
+                    }
                     else if (_list.Peek().Length > 0)
                     {
                         // A finger down elsewhere: the stack folds and goes on, as a phone's would.
@@ -767,16 +1020,27 @@ public sealed class Toasts
                         Resume();
                     }
                 }
-                if (inside && e.Button == MouseButton.Left) SwipeDown(in e);
+                if (inside && e.Button == MouseButton.Left)
+                {
+                    SwipeDown(in e);
+                }
+
                 break;
             case PointerPhase.Move:
-                if (inside && !_hovering.Peek()) Enter();
+                if (inside && !_hovering.Peek())
+                {
+                    Enter();
+                }
+
                 break;
             case PointerPhase.Up:
                 if (e.Pointer == PointerKind.Touch && _touch)
                 {
                     _touch = false;
-                    if (_leaveDeferred && !AnyEnding(_list.Peek())) Collapse();
+                    if (_leaveDeferred && !AnyEnding(_list.Peek()))
+                    {
+                        Collapse();
+                    }
                 }
                 break;
         }
@@ -786,13 +1050,33 @@ public sealed class Toasts
     {
         Toast? toast = null;
         foreach (var t in _list.Peek())
+        {
             if (t.Root.IsAlive && t.Root.Contains(e.Target)) { toast = t; break; }
-        if (toast is null || toast.Ending) return;
-        if (e.Pointer == PointerKind.Touch) Pause();
-        if (toast.Swipe.Length == 0) return;
+        }
+
+        if (toast is null || toast.Ending)
+        {
+            return;
+        }
+
+        if (e.Pointer == PointerKind.Touch)
+        {
+            Pause();
+        }
+
+        if (toast.Swipe.Length == 0)
+        {
+            return;
+        }
         // A press on what takes presses of its own (a button, a link, a field) is that, not a swipe.
         for (var n = e.Target; n.IsAlive && n != toast.Root; n = n.Parent)
-            if (n.IsInteractive()) return;
+        {
+            if (n.IsInteractive())
+            {
+                return;
+            }
+        }
+
         _swiped = toast;
         _origin = _baseline = _last = e.Position;
         _initial = toast.MovementValue.Peek();
@@ -824,8 +1108,16 @@ public sealed class Toasts
         }
         // Moving back toward the baseline moves it: a turn back is measured from the furthest point reached.
         float mx = p.X - _last.X, my = p.Y - _last.Y;
-        if (my < 0 && p.Y > _baseline.Y || my > 0 && p.Y < _baseline.Y) _baseline = _baseline with { Y = p.Y };
-        if (mx < 0 && p.X > _baseline.X || mx > 0 && p.X < _baseline.X) _baseline = _baseline with { X = p.X };
+        if (my < 0 && p.Y > _baseline.Y || my > 0 && p.Y < _baseline.Y)
+        {
+            _baseline = _baseline with { Y = p.Y };
+        }
+
+        if (mx < 0 && p.X > _baseline.X || mx > 0 && p.X < _baseline.X)
+        {
+            _baseline = _baseline with { X = p.X };
+        }
+
         _last = p;
         float dx = p.X - _origin.X, dy = p.Y - _origin.Y;
         float cx = p.X - _baseline.X, cy = p.Y - _baseline.Y;
@@ -835,7 +1127,10 @@ public sealed class Toasts
         if (!_real && dx * dx + dy * dy >= 1)
         {
             _real = true;
-            if (xAxis && yAxis) _lock = MathF.Abs(dx) > MathF.Abs(dy) ? (byte)1 : (byte)2;
+            if (xAxis && yAxis)
+            {
+                _lock = MathF.Abs(dx) > MathF.Abs(dy) ? (byte)1 : (byte)2;
+            }
         }
         if (_armed is null)
         {
@@ -865,7 +1160,9 @@ public sealed class Toasts
             else if (!(Allows(allowed, SwipeDirection.Left) && Allows(allowed, SwipeDirection.Right))
                 && !(Allows(allowed, SwipeDirection.Up) && Allows(allowed, SwipeDirection.Down))
                 && _armedBy - now >= ReverseCancel)
+            {
                 _cancelled = true;
+            }
         }
         // A way it can't be swiped resists: it moves by the root of how far the pointer went.
         float ox = dx > 0 && !Allows(allowed, SwipeDirection.Right) || dx < 0 && !Allows(allowed, SwipeDirection.Left)
@@ -891,12 +1188,15 @@ public sealed class Toasts
             var moved = t.MovementValue.Peek();
             float dx = moved.X - _initial.X, dy = moved.Y - _initial.Y;
             foreach (var d in t.Swipe)
+            {
                 if (Displacement(d, dx, dy) > SwipeThreshold)
                 {
                     t.SwipeValue.Value = d;
                     Close(t.Id);   // its movement stays where it was let go, for the exit to go on from
                     return;
                 }
+            }
+
             SnapBackNow(t);
         }
     }
@@ -921,11 +1221,18 @@ public sealed class Toasts
 
     void Announce(Toast t)
     {
-        if (!_viewport.IsAlive || !_viewport.IsInWindow()) return;
+        if (!_viewport.IsAlive || !_viewport.IsInWindow())
+        {
+            return;
+        }
+
         string? title = t.TitleValue.Peek(), description = t.DescriptionValue.Peek();
         string message = string.IsNullOrEmpty(title) ? description ?? ""
             : string.IsNullOrEmpty(description) ? title : $"{title}. {description}";
-        if (message.Length == 0) return;
+        if (message.Length == 0)
+        {
+            return;
+        }
         // A high-priority toast interrupts, unless focus is in the stack: then it is read with the rest, politely.
         _viewport.Announce(message, t.PriorityValue.Peek() == ToastPriority.High && !_focused.Peek() ? LiveRegion.Assertive : LiveRegion.Polite);
     }
@@ -945,8 +1252,14 @@ public sealed class Toasts
         node.State(NodeStates.Open, () => Expanded);
         node.OnHover(on =>
         {
-            if (on) Enter();
-            else Leave();
+            if (on)
+            {
+                Enter();
+            }
+            else
+            {
+                Leave();
+            }
         });
         node.OnKeyDown(ViewportKey);
         node.OnWindowKeyDown(WindowKey);
@@ -970,8 +1283,15 @@ public sealed class Toasts
         t.Root = node;
         t.Swipe = t.Anchored ? [] : swipe ?? DefaultSwipe;
         node.Bind(() => t.Priority, static (n, p) => n.Role(p == ToastPriority.High ? Role.AlertDialog : Role.Dialog)).Focusable();
-        if (t.TitleNode.IsAlive) node.LabelledBy(t.TitleNode);
-        if (t.DescriptionNode.IsAlive) node.DescribedBy(t.DescriptionNode);
+        if (t.TitleNode.IsAlive)
+        {
+            node.LabelledBy(t.TitleNode);
+        }
+
+        if (t.DescriptionNode.IsAlive)
+        {
+            node.DescribedBy(t.DescriptionNode);
+        }
         // Past the limit, or on its way out: drawn, and passed by.
         node.Inert(() => t.Limited || t.Status == TransitionStatus.Ending);
         // A high-priority toast was said at once; read in the stack only once focus is there.
@@ -980,20 +1300,26 @@ public sealed class Toasts
             () => (Expanded ? NodeStates.Open : 0) | (t.Swiping ? NodeStates.Dragging | NodeStates.Instant : 0));
         node.OnKeyDown(k =>
         {
-            if (k.Key != Key.Escape || k.Modifiers != Modifiers.None) return false;
+            if (k.Key != Key.Escape || k.Modifiers != Modifiers.None)
+            {
+                return false;
+            }
+
             Close(t.Id);
             return true;
         });
         var presence = new Presence(() => t.StatusValue.Value != TransitionStatus.Ending)
         {
             AnimateInitialOpen = true,
-            Completed = opened => { if (!opened) Remove(t); },
+            Completed = opened => { if (!opened) { Remove(t); } },
         };
         presence.Part(node);
         Effect(() =>
         {
             if (presence.Status != TransitionStatus.Starting && t.StatusValue.Peek() == TransitionStatus.Starting)
+            {
                 t.StatusValue.Value = TransitionStatus.None;
+            }
         });
         node.Bind(() => node.BoundsIn(node).Height, (_, h) => Measured(t, h));
         return node;
@@ -1014,7 +1340,11 @@ public sealed class Toasts
             given.Hidden(() => string.IsNullOrEmpty(t.Title));
         }
         t.TitleNode = given;
-        if (t.Root.IsAlive) t.Root.LabelledBy(given);
+        if (t.Root.IsAlive)
+        {
+            t.Root.LabelledBy(given);
+        }
+
         return given;
     }
 
@@ -1030,7 +1360,11 @@ public sealed class Toasts
             given.Hidden(() => string.IsNullOrEmpty(t.Description));
         }
         t.DescriptionNode = given;
-        if (t.Root.IsAlive) t.Root.DescribedBy(given);
+        if (t.Root.IsAlive)
+        {
+            t.Root.DescribedBy(given);
+        }
+
         return given;
     }
 
@@ -1084,7 +1418,11 @@ public sealed class Toasts
     static AnchorPlacement Place(Toast t, Node positioner, PositionerOptions o, bool rtl)
     {
         var anchor = t.AnchorNode;
-        if (!anchor.IsAlive) return t.PlacementValue.Peek();
+        if (!anchor.IsAlive)
+        {
+            return t.PlacementValue.Peek();
+        }
+
         var at = anchor.WindowBounds();
         var size = positioner.BoundsIn(positioner);
         var arrow = t.ArrowNode.IsAlive ? t.ArrowNode.BoundsIn(t.ArrowNode) : default;
@@ -1105,7 +1443,11 @@ public sealed class Toasts
             ArrowPadding = o.ArrowPadding,
         };
         var placed = Anchoring.Place(in q);
-        using (UntrackScope()) t.PlacementValue.Value = placed;
+        using (UntrackScope())
+        {
+            t.PlacementValue.Value = placed;
+        }
+
         return placed;
     }
 

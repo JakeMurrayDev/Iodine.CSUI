@@ -59,10 +59,18 @@ public static class IdleTrim
     internal static void Touch()
     {
         var s = S;
-        if (s.Delay == Timeout.InfiniteTimeSpan) return;
+        if (s.Delay == Timeout.InfiniteTimeSpan)
+        {
+            return;
+        }
+
         var d = Dispatcher.Current;
         s.Last = d.Now;
-        if (s.Armed) return;
+        if (s.Armed)
+        {
+            return;
+        }
+
         s.Armed = true;
         d.Schedule(s.Last + Dispatcher.Ticks(s.Delay), 0, s.Fire);
     }
@@ -71,7 +79,11 @@ public static class IdleTrim
     {
         var s = S;
         s.Armed = false;
-        if (s.Delay == Timeout.InfiniteTimeSpan) return;
+        if (s.Delay == Timeout.InfiniteTimeSpan)
+        {
+            return;
+        }
+
         var d = Dispatcher.Current;
         long due = s.Last + Dispatcher.Ticks(s.Delay);
         // Something happened since the timer was set: wait out the rest.
@@ -83,17 +95,31 @@ public static class IdleTrim
         }
         // Timers run in the dispatcher's batch, and a trim cannot: trim as the batch ends.
         var g = Graph.Current;
-        if (g.BatchDepth != 0) g.AfterBatch = s.TrimNow;
-        else Trim();
+        if (g.BatchDepth != 0)
+        {
+            g.AfterBatch = s.TrimNow;
+        }
+        else
+        {
+            Trim();
+        }
     }
 
     static void Trim()
     {
         var s = S;
         var g = Graph.Current;
-        if (g.Listener != 0 || g.CurrentOwner != 0 || g.BatchDepth != 0) return;
+        if (g.Listener != 0 || g.CurrentOwner != 0 || g.BatchDepth != 0)
+        {
+            return;
+        }
+
         long before = UI.ReservedBytes;
-        if (before < s.MinBytes || !MostlyEmpty()) return;
+        if (before < s.MinBytes || !MostlyEmpty())
+        {
+            return;
+        }
+
         UI.TrimExcess();
         s.Trims++;
         t_trimmed?.Invoke(before, UI.ReservedBytes);

@@ -1,5 +1,6 @@
 using Iodine.CSUI;
 using Iodine.Headless.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Playground;
@@ -81,9 +82,12 @@ static class InputsPage
             : Div().WFull().H(4).Rounded(2).Bg(static t => t.BorderStrong);
         track = slider.Track(track.Child(slider.Indicator(vertical ? Div().W(4).Rounded(2).Bg(static t => t.Accent) : Div().H(4).Rounded(2).Bg(static t => t.Accent))));
         foreach (var label in thumbs)
+        {
             track.Child(slider.Thumb((vertical ? Div().Left(-6) : Div().Top(-6)).Size(16).Rounded(8).Bg(Rgba.White).Border(1)
                 .BorderColor(static t => t.BorderStrong).ShadowSm().Label(label)
                 .When(NodeStates.Dragging, static s => s.BorderColor(static t => t.Accent).Bg(static t => t.Accent))));
+        }
+
         var control = vertical
             ? Div().W(20).H(180).Flex().JustifyCenter().Cursor(CursorStyle.Pointer)
             : Div().H(20).Flex().ItemsCenter().Cursor(CursorStyle.Pointer);
@@ -141,7 +145,11 @@ static class InputsPage
                     var row = Div().Flex().ItemsCenter().Gap(8);
                     for (int i = 0; i < k.Item2; i++)
                     {
-                        if (i > 0 && i == k.Item2 / 2) row.Child(Separator.Root(Div().W(10).H(2).Bg(static t => t.BorderStrong)));
+                        if (i > 0 && i == k.Item2 / 2)
+                        {
+                            row.Child(Separator.Root(Div().W(10).H(2).Bg(static t => t.BorderStrong)));
+                        }
+
                         row.Child(otp.Input(TextField().W(40).H(48).TextCenter().TextXl().FontMono().Rounded(8).Border(1)
                             .BorderColor(static t => t.Border)
                             .When(NodeStates.Filled, static s => s.BorderColor(static t => t.BorderStrong))
@@ -161,9 +169,12 @@ static class InputsPage
         var area = new ScrollArea();
         var content = Div().FlexCol().Gap(2).W(900);
         for (int i = 0; i < 60; i++)
+        {
             content.Child(Div().H(30).Px(10).Flex().ItemsCenter().Rounded(4).TextSm()
                 .Bg(i % 2 == 0 ? (Func<Theme, Rgba>)(static t => t.Background) : static t => t.Surface)
                 .Child(Text($"Row {i + 1}: wider than the area, so it scrolls both ways — keep reading to the right edge →")));
+        }
+
         Node Bar(Orientation o) => area.Scrollbar(
                 (o == Orientation.Vertical ? Div().Absolute().Top(0).Right(0).Bottom(10).W(10) : Div().Absolute().Left(0).Right(10).Bottom(0).H(10))
                     .P(2).Opacity(() => area.IsScrolling || area.IsHovering ? 1 : 0).Transition(StyleProps.Opacity, 200), o)

@@ -20,20 +20,30 @@ public sealed class VirtualRow<T>
 
     internal void Add(RowTraveler<T> traveler)
     {
-        if (_travelerCount == _travelers.Length) Array.Resize(ref _travelers, Math.Max(2, _travelerCount * 2));
+        if (_travelerCount == _travelers.Length)
+        {
+            Array.Resize(ref _travelers, Math.Max(2, _travelerCount * 2));
+        }
+
         _travelers[_travelerCount++] = traveler;
     }
 
     /// <summary>The row stops showing its item: state for it is saved under the item's key.</summary>
     internal void Leave()
     {
-        for (int k = 0; k < _travelerCount; k++) _travelers[k].Leave(ItemSignal.Peek());
+        for (int k = 0; k < _travelerCount; k++)
+        {
+            _travelers[k].Leave(ItemSignal.Peek());
+        }
     }
 
     /// <summary>The row shows a new item: state saved for it, or the initial value, is loaded.</summary>
     internal void Arrive()
     {
-        for (int k = 0; k < _travelerCount; k++) _travelers[k].Arrive(ItemSignal.Peek());
+        for (int k = 0; k < _travelerCount; k++)
+        {
+            _travelers[k].Arrive(ItemSignal.Peek());
+        }
     }
 }
 
@@ -74,7 +84,11 @@ public sealed class RowState<T, TKey, TValue> where TKey : notnull
 
         public override void Leave(T item)
         {
-            if (!Shown) return;
+            if (!Shown)
+            {
+                return;
+            }
+
             state.Save(Key, Value.Peek());
             Shown = false;
         }
@@ -130,8 +144,14 @@ public sealed class RowState<T, TKey, TValue> where TKey : notnull
         set
         {
             var key = _key(item);
-            if (Showing(key) is { } t) t.Value.Set(value);
-            else Save(key, value);
+            if (Showing(key) is { } t)
+            {
+                t.Value.Set(value);
+            }
+            else
+            {
+                Save(key, value);
+            }
         }
     }
 
@@ -140,20 +160,37 @@ public sealed class RowState<T, TKey, TValue> where TKey : notnull
     {
         _saved.Clear();
         using (Reactive.BatchScope())
-            foreach (var t in _travelers) t.Value.Set(_initial);
+        {
+            foreach (var t in _travelers)
+            {
+                t.Value.Set(_initial);
+            }
+        }
     }
 
     Traveler? Showing(TKey key)
     {
         foreach (var t in _travelers)
-            if (t.Shown && EqualityComparer<TKey>.Default.Equals(t.Key, key)) return t;
+        {
+            if (t.Shown && EqualityComparer<TKey>.Default.Equals(t.Key, key))
+            {
+                return t;
+            }
+        }
+
         return null;
     }
 
     void Save(TKey key, TValue value)
     {
-        if (EqualityComparer<TValue>.Default.Equals(value, _initial)) _saved.Remove(key);
-        else _saved[key] = value;
+        if (EqualityComparer<TValue>.Default.Equals(value, _initial))
+        {
+            _saved.Remove(key);
+        }
+        else
+        {
+            _saved[key] = value;
+        }
     }
 
     TValue Load(TKey key) => _saved.TryGetValue(key, out var v) ? v : _initial;
@@ -221,7 +258,11 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList
 
     VirtualList(float itemSize, int overscan, Orientation orientation, Func<VirtualRow<T>, Node> build)
     {
-        if (!(itemSize > 0)) throw new ArgumentOutOfRangeException(nameof(itemSize), "Rows need a size to assume, above zero.");
+        if (!(itemSize > 0))
+        {
+            throw new ArgumentOutOfRangeException(nameof(itemSize), "Rows need a size to assume, above zero.");
+        }
+
         _estimate = itemSize;
         _overscan = Math.Max(0, overscan);
         _horizontal = orientation == Orientation.Horizontal;
@@ -231,7 +272,11 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList
         ref var st = ref store.MutableStyle(_node);
         st.OverflowX = _horizontal ? Overflow.Scroll : Overflow.Hidden;
         st.OverflowY = _horizontal ? Overflow.Hidden : Overflow.Scroll;
-        if (_horizontal) st.Direction = FlexDirection.Row;
+        if (_horizontal)
+        {
+            st.Direction = FlexDirection.Row;
+        }
+
         st.AlignItems = Align.Stretch;
         _top = UI.Div();
         _bottom = UI.Div();
@@ -286,7 +331,11 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList
     void SetItems(IReadOnlyList<T> items)
     {
         _items = items;
-        if (items.Count != _count) _heights = null;   // positions moved: assume again until measured
+        if (items.Count != _count)
+        {
+            _heights = null;   // positions moved: assume again until measured
+        }
+
         _count = items.Count;
         _stale = true;
         // Rows showing an item still in range show its new value at once.
@@ -295,14 +344,21 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList
             for (int k = 0; k < _active.Count; k++)
             {
                 int i = _first + k;
-                if (i >= _count) continue;
+                if (i >= _count)
+                {
+                    continue;
+                }
+
                 var row = _active[k].Row;
                 row.Leave();   // the item here may be another one now: its state moves with it
                 row.ItemSignal.Set(items[i]);
                 row.Arrive();
             }
         }
-        if (_node.IsAlive) _node.Store.Tree.MarkDirty(_node.Id);
+        if (_node.IsAlive)
+        {
+            _node.Store.Tree.MarkDirty(_node.Id);
+        }
     }
 
     // ---------------------------------------------------------------- heights
@@ -315,7 +371,11 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList
     double Prefix(int i)
     {
         double sum = 0;
-        for (var h = _heights!; i > 0; i -= i & -i) sum += h[i];
+        for (var h = _heights!; i > 0; i -= i & -i)
+        {
+            sum += h[i];
+        }
+
         return sum;
     }
 
@@ -329,19 +389,36 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList
             {
                 h[k] += _estimate;
                 int parent = k + (k & -k);
-                if (parent <= _count) h[parent] += h[k];
+                if (parent <= _count)
+                {
+                    h[parent] += h[k];
+                }
             }
         }
         double delta = height - Height(i);
-        for (int k = i + 1; k <= _count; k += k & -k) _heights[k] += delta;
+        for (int k = i + 1; k <= _count; k += k & -k)
+        {
+            _heights[k] += delta;
+        }
     }
 
     /// <summary>The item at offset <paramref name="y"/> from the top (clamped to the list).</summary>
     int IndexAt(double y)
     {
-        if (_count == 0) return 0;
-        if (y <= 0) return 0;
-        if (_heights == null) return Math.Min(_count - 1, (int)(y / _estimate));
+        if (_count == 0)
+        {
+            return 0;
+        }
+
+        if (y <= 0)
+        {
+            return 0;
+        }
+
+        if (_heights == null)
+        {
+            return Math.Min(_count - 1, (int)(y / _estimate));
+        }
         // Fenwick descent: the largest i whose prefix stays at or below y.
         int pos = 0;
         double left = y;
@@ -376,18 +453,30 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList
     {
         ref var scroll = ref store.ScrollRef(_node.Id);
         var to = _horizontal ? new Point(at, scroll.Y) : new Point(scroll.X, at);
-        if (to == scroll) return;
+        if (to == scroll)
+        {
+            return;
+        }
+
         scroll = to;
         store.Tree.MarkMoved(_node.Id, MoveMarks.Scrolled);
     }
 
     bool IVirtualList.Update()
     {
-        if (!_node.IsAlive) return false;
+        if (!_node.IsAlive)
+        {
+            return false;
+        }
+
         var store = _node.Store;
         // Until layout gives the view a height, make nothing: Measure asks for another pass once it has one.
         float view = Viewport();
-        if (view <= 0) return false;
+        if (view <= 0)
+        {
+            return false;
+        }
+
         double y = Along(store.ScrollOf(_node.Id));
         // A list that got shorter brings the view back within it.
         double max = Math.Max(0, Offset(_count) - view);
@@ -397,7 +486,11 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList
             ScrollAlong(store, (float)max);
         }
         int from = IndexAt(y), to = _count == 0 ? 0 : IndexAt(y + view) + 1;
-        if (!_stale && _first <= from && _first + _active.Count >= to) return false;
+        if (!_stale && _first <= from && _first + _active.Count >= to)
+        {
+            return false;
+        }
+
         _stale = false;
         Assign(Math.Max(0, from - _overscan), Math.Min(_count, to + _overscan));
         return true;
@@ -411,7 +504,11 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList
         for (int k = 0; k < _active.Count; k++)
         {
             int i = oldFirst + k;
-            if (i >= first && i < last) continue;
+            if (i >= first && i < last)
+            {
+                continue;
+            }
+
             _active[k].Row.Leave();
             _spare.Push(_active[k]);
         }
@@ -421,7 +518,10 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList
             for (int i = first; i < last; i++)
             {
                 Slot slot;
-                if (i >= oldFirst && i < oldEnd) slot = _active[i - oldFirst];
+                if (i >= oldFirst && i < oldEnd)
+                {
+                    slot = _active[i - oldFirst];
+                }
                 else if (_spare.Count > 0)
                 {
                     slot = _spare.Pop();
@@ -429,7 +529,11 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList
                     slot.Row.ItemSignal.Set(_items[i]);
                     slot.Row.Arrive();
                 }
-                else slot = Make(i);
+                else
+                {
+                    slot = Make(i);
+                }
+
                 slot.Row.ItemSignal.Set(_items[i]);
                 _next.Add(slot);
             }
@@ -439,7 +543,11 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList
         _next.Clear();
         _first = first;
         _rows.Nodes.Clear();
-        for (int k = 0; k < _active.Count; k++) _rows.Nodes.Add((_active[k].Node.Id, _active[k].Node.Gen));
+        for (int k = 0; k < _active.Count; k++)
+        {
+            _rows.Nodes.Add((_active[k].Node.Id, _active[k].Node.Gen));
+        }
+
         store.RebuildChildren(_node.Id);
         Spacers();
     }
@@ -471,7 +579,11 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList
         {
             ref var st = ref store.MutableStyle(spacer);
             ref var along = ref _horizontal ? ref st.Width : ref st.Height;
-            if (along == Length.Px(size)) return;
+            if (along == Length.Px(size))
+            {
+                return;
+            }
+
             along = size;
             store.Tree.MarkDirty(spacer.Id);
         }
@@ -479,9 +591,21 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList
 
     bool IVirtualList.Measure()
     {
-        if (!_node.IsAlive) return false;
-        if (_stale) return Viewport() > 0;
-        if (_active.Count == 0) return false;
+        if (!_node.IsAlive)
+        {
+            return false;
+        }
+
+        if (_stale)
+        {
+            return Viewport() > 0;
+        }
+
+        if (_active.Count == 0)
+        {
+            return false;
+        }
+
         var store = _node.Store;
         var tree = store.Tree;
         float y = Along(store.ScrollOf(_node.Id));
@@ -495,12 +619,24 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList
             ref readonly var st = ref tree.StyleOf(id);
             double h = _horizontal ? tree.Box(id).Width + st.Margin.Horizontal : tree.Box(id).Height + st.Margin.Vertical;
             int i = _first + k;
-            if (Math.Abs(h - Height(i)) <= 0.01) continue;
+            if (Math.Abs(h - Height(i)) <= 0.01)
+            {
+                continue;
+            }
+
             SetHeight(i, h);
             changed = true;
         }
-        if (!changed) return false;
-        if (y > 0) ScrollAlong(store, (float)Math.Max(0, Offset(anchor) + into));
+        if (!changed)
+        {
+            return false;
+        }
+
+        if (y > 0)
+        {
+            ScrollAlong(store, (float)Math.Max(0, Offset(anchor) + into));
+        }
+
         _stale = true;
         Spacers();
         return true;
@@ -508,7 +644,11 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList
 
     (float Start, float Size, ScrollAlign Align, bool Animate)? IVirtualList.TakeRequest()
     {
-        if (_request is not { } r) return null;
+        if (_request is not { } r)
+        {
+            return null;
+        }
+
         _request = null;
         int i = Math.Clamp(r.Index, 0, Math.Max(0, _count - 1));
         return ((float)Offset(i), _count == 0 ? 0 : (float)Height(i), r.Align, r.Animate);
@@ -518,12 +658,18 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList
     {
         var store = _node.Store;
         store.VirtualLists.Remove(this);
-        foreach (var s in _active) s.Owner.Dispose();
+        foreach (var s in _active)
+        {
+            s.Owner.Dispose();
+        }
         // Rows waiting for reuse are in no tree, so nothing else frees them.
         foreach (var s in _spare)
         {
             s.Owner.Dispose();
-            if (s.Node.IsAlive) store.FreeSubtree(s.Node.Id);
+            if (s.Node.IsAlive)
+            {
+                store.FreeSubtree(s.Node.Id);
+            }
         }
         _active.Clear();
         _spare.Clear();

@@ -1,5 +1,6 @@
 using Iodine.CSUI;
 using Iodine.Headless.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Playground;
@@ -21,12 +22,28 @@ static class DisplaysPage
             double v = value.Peek() + dt.TotalSeconds * 18;
             value.Value = v > 100 ? 0 : v;
         });
-        Effect(() => { if (running.Value) frames.Resume(); else frames.Pause(); });
+        Effect(() => { if (running.Value)
+            {
+                frames.Resume();
+            }
+            else
+            {
+                frames.Pause();
+            }
+        });
 
         var bar = new Progress(() => indeterminate.Value ? null : value.Value);
         var slide = Signal(0f);
         var slider = EveryFrame(dt => slide.Value = (slide.Peek() + (float)dt.TotalSeconds * 0.8f) % 1);
-        Effect(() => { if (indeterminate.Value) slider.Resume(); else slider.Pause(); });
+        Effect(() => { if (indeterminate.Value)
+            {
+                slider.Resume();
+            }
+            else
+            {
+                slider.Pause();
+            }
+        });
 
         return Kit.Section("Progress",
             "A null value makes it indeterminate: its parts hold Indeterminate, and the indicator here slides. At its " +
@@ -49,7 +66,7 @@ static class DisplaysPage
     {
         var storage = Signal(62.0);
         var meter = new Meter(() => storage.Value) { Format = static v => $"{v:0} GB", ValueText = static (text, v) => $"{v:0} of 100 GB used" };
-        Rgba Level(double v) => v > 90 ? Themes.Current.Danger : v > 75 ? Themes.Current.Warning : Themes.Current.Success;
+        static Rgba Level(double v) => v > 90 ? Themes.Current.Danger : v > 75 ? Themes.Current.Warning : Themes.Current.Success;
         return Kit.Section("Meter and Separator",
             "A meter is a value within a known range: storage used, a password's strength. A separator says which " +
             "way it runs.",
@@ -72,13 +89,18 @@ static class DisplaysPage
     /// <summary>The plasma picture written once as a BMP in the temp folder, for an avatar to load from a path.</summary>
     static string Picture()
     {
-        if (s_picture != null && File.Exists(s_picture)) return s_picture;
+        if (s_picture != null && File.Exists(s_picture))
+        {
+            return s_picture;
+        }
+
         const int N = 96;
         var bmp = new byte[54 + N * N * 3];
         void Int(int at, int v) { bmp[at] = (byte)v; bmp[at + 1] = (byte)(v >> 8); bmp[at + 2] = (byte)(v >> 16); bmp[at + 3] = (byte)(v >> 24); }
         bmp[0] = (byte)'B'; bmp[1] = (byte)'M'; Int(2, bmp.Length); Int(10, 54); Int(14, 40); Int(18, N); Int(22, N);
         bmp[26] = 1; bmp[28] = 24; Int(34, N * N * 3);
         for (int y = 0; y < N; y++)
+        {
             for (int x = 0; x < N; x++)
             {
                 float u = x / (float)N, v = 1 - y / (float)N;
@@ -86,6 +108,8 @@ static class DisplaysPage
                 int i = 54 + (y * N + x) * 3;
                 bmp[i] = (byte)(c.B * 255); bmp[i + 1] = (byte)(c.G * 255); bmp[i + 2] = (byte)(c.R * 255);
             }
+        }
+
         var path = Path.Combine(Path.GetTempPath(), "iodine-playground-avatar.bmp");
         File.WriteAllBytes(path, bmp);
         return s_picture = path;

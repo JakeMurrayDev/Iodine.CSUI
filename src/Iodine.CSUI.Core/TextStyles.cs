@@ -21,7 +21,11 @@ public readonly record struct FontFamily(int Id)
     {
         lock (s_names)
         {
-            if (s_ids.TryGetValue(name, out int id)) return new(id);
+            if (s_ids.TryGetValue(name, out int id))
+            {
+                return new(id);
+            }
+
             id = s_names.Count;
             s_names.Add(name);
             s_ids[name] = id;
@@ -29,7 +33,7 @@ public readonly record struct FontFamily(int Id)
         }
     }
 
-    public string Name { get { lock (s_names) return s_names[Id]; } }
+    public string Name { get { lock (s_names) { return s_names[Id]; } } }
     public override string ToString() => Name;
 }
 

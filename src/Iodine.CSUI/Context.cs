@@ -106,7 +106,10 @@ internal sealed class BoundarySegment : Segment, IErrorSink
     void Close()
     {
         _branch.Dispose();
-        if (Nodes.Count > 0) _store.Boundaries.Remove(Nodes[0].Id);
+        if (Nodes.Count > 0)
+        {
+            _store.Boundaries.Remove(Nodes[0].Id);
+        }
     }
 
     void Switch()
@@ -115,7 +118,11 @@ internal sealed class BoundarySegment : Segment, IErrorSink
         _branch.Dispose();
         var old = Nodes.Count > 0 ? Nodes[0] : default;
         Nodes.Clear();
-        if (store.Tree.IsLive(old.Id, old.Gen)) store.Boundaries.Remove(old.Id);
+        if (store.Tree.IsLive(old.Id, old.Gen))
+        {
+            store.Boundaries.Remove(old.Id);
+        }
+
         Node node = default;
         if (_error == null)
         {
@@ -135,7 +142,13 @@ internal sealed class BoundarySegment : Segment, IErrorSink
                 // Half-built content: let its owner go, and free the nodes it made that nothing holds.
                 _branch.Dispose();
                 foreach (var made in log)
-                    if (store.Tree.IsLive(made.Id, made.Gen) && store.Tree.Parent(made.Id) == 0) store.FreeSubtree(made.Id);
+                {
+                    if (store.Tree.IsLive(made.Id, made.Gen) && store.Tree.Parent(made.Id) == 0)
+                    {
+                        store.FreeSubtree(made.Id);
+                    }
+                }
+
                 _error = _pending;
                 _pending = null;
                 node = default;
@@ -150,9 +163,16 @@ internal sealed class BoundarySegment : Segment, IErrorSink
         }
         store.Share(node);
         Nodes.Add((node.Id, node.Gen));
-        if (_error == null) store.Boundaries[node.Id] = this;
+        if (_error == null)
+        {
+            store.Boundaries[node.Id] = this;
+        }
+
         store.RebuildChildren(_parent);
-        if (store.Tree.IsLive(old.Id, old.Gen)) store.FreeSubtree(old.Id);
+        if (store.Tree.IsLive(old.Id, old.Gen))
+        {
+            store.FreeSubtree(old.Id);
+        }
     }
 
     public bool Report(Exception error)
@@ -162,7 +182,11 @@ internal sealed class BoundarySegment : Segment, IErrorSink
             _pending ??= error;
             return true;
         }
-        if (_error != null) return false;
+        if (_error != null)
+        {
+            return false;
+        }
+
         _error = error;
         _version.Set(_version.Peek() + 1);
         return true;
@@ -171,7 +195,11 @@ internal sealed class BoundarySegment : Segment, IErrorSink
     /// <summary>Build the content again (the fallback's retry).</summary>
     void Reset()
     {
-        if (_error == null) return;
+        if (_error == null)
+        {
+            return;
+        }
+
         _error = null;
         _version.Set(_version.Peek() + 1);
     }

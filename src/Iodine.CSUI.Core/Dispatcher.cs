@@ -80,9 +80,16 @@ public sealed class Dispatcher
         {
             while (_due.TryPeek(out var e, out long due))
             {
-                if (IsCurrent(e.Slot, e.Gen)) return due;
+                if (IsCurrent(e.Slot, e.Gen))
+                {
+                    return due;
+                }
+
                 _due.Dequeue();
-                if (_stale > 0) _stale--;
+                if (_stale > 0)
+                {
+                    _stale--;
+                }
             }
             return long.MaxValue;
         }
@@ -136,18 +143,30 @@ public sealed class Dispatcher
     {
         VerifyAccess();
         ArgumentNullException.ThrowIfNull(callback);
-        if (period < 0) throw new ArgumentOutOfRangeException(nameof(period));
+        if (period < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(period));
+        }
+
         int slot;
         if (_freeTimer >= 0) { slot = _freeTimer; _freeTimer = _timers[slot].NextFree; }
         else
         {
-            if (_timerHigh == _timers.Length) Array.Resize(ref _timers, _timers.Length * 2);
+            if (_timerHigh == _timers.Length)
+            {
+                Array.Resize(ref _timers, _timers.Length * 2);
+            }
+
             slot = _timerHigh++;
         }
         // Cancelled timers' entries wait in the heap until they come to its top, which a live timer due sooner holds
         // off: one made again every frame behind it would grow the heap. A full heap at least half of it cancelled
         // entries is rebuilt from the live timers instead (this one isn't live yet), so only live timers grow it.
-        if (_stale > 0 && _due.Count == _due.EnsureCapacity(0) && _stale * 2 >= _due.Count) Rebuild();
+        if (_stale > 0 && _due.Count == _due.EnsureCapacity(0) && _stale * 2 >= _due.Count)
+        {
+            Rebuild();
+        }
+
         ref var t = ref _timers[slot];
         t.Callback = callback;
         t.Due = due;
@@ -176,12 +195,19 @@ public sealed class Dispatcher
 
     internal void Cancel(int slot, int gen)
     {
-        if (!IsCurrent(slot, gen)) return;
+        if (!IsCurrent(slot, gen))
+        {
+            return;
+        }
+
         VerifyAccess();
         Free(slot);
         // Its heap entry stays until it surfaces. A timer cancelled and made again every frame (a caret's
         // blink while typing) would pile them up, so rebuild the heap from the live timers now and then.
-        if (++_stale > 32 && _stale > _liveTimers) Rebuild();
+        if (++_stale > 32 && _stale > _liveTimers)
+        {
+            Rebuild();
+        }
     }
 
     // The heap again from the live timers alone, its cancelled entries dropped. Keeps its capacity.
@@ -189,7 +215,13 @@ public sealed class Dispatcher
     {
         _due.Clear();
         for (int i = 0; i < _timerHigh; i++)
-            if (_timers[i].Live) _due.Enqueue((i, _timers[i].Gen), _timers[i].Due);
+        {
+            if (_timers[i].Live)
+            {
+                _due.Enqueue((i, _timers[i].Gen), _timers[i].Due);
+            }
+        }
+
         _stale = 0;
     }
 
@@ -217,7 +249,11 @@ public sealed class Dispatcher
         long now = Now;
         int pass = _pass++;
         bool posted = !_posted.IsEmpty;
-        if (!posted && NextDue > now) return 0;
+        if (!posted && NextDue > now)
+        {
+            return 0;
+        }
+
         int ran = 0;
         var scope = Scope;
         scope?.Enter();
@@ -226,14 +262,24 @@ public sealed class Dispatcher
             for (int n = _posted.Count; n > 0 && _posted.TryDequeue(out var w); n--)
             {
                 ran++;
-                if (w.Action != null) w.Action();
-                else w.Callback!(w.State);
+                if (w.Action != null)
+                {
+                    w.Action();
+                }
+                else
+                {
+                    w.Callback!(w.State);
+                }
             }
             while (_due.TryPeek(out var e, out long due) && due <= now)
             {
-                if (!IsCurrent(e.Slot, e.Gen)) { _due.Dequeue(); if (_stale > 0) _stale--; continue; }
+                if (!IsCurrent(e.Slot, e.Gen)) { _due.Dequeue(); if (_stale > 0) { _stale--; } continue; }
                 ref var t = ref _timers[e.Slot];
-                if (t.Pass > pass) break;   // made during this pass; the heap holds nothing earlier that is older
+                if (t.Pass > pass)
+                {
+                    break;   // made during this pass; the heap holds nothing earlier that is older
+                }
+
                 _due.Dequeue();
                 var callback = t.Callback!;
                 if (t.Period > 0)
@@ -242,7 +288,11 @@ public sealed class Dispatcher
                     t.Due = due + t.Period * (1 + (now - due) / t.Period);
                     _due.Enqueue((e.Slot, e.Gen), t.Due);
                 }
-                else Free(e.Slot);
+                else
+                {
+                    Free(e.Slot);
+                }
+
                 ran++;
                 callback();
             }
@@ -267,13 +317,20 @@ public sealed class Dispatcher
     /// <summary>Move manual time on by <paramref name="span"/>, running each timer as its time comes, in order.</summary>
     public void AdvanceTime(TimeSpan span)
     {
-        if (!_manual) throw new InvalidOperationException("AdvanceTime needs manual time: call UseManualTime first.");
+        if (!_manual)
+        {
+            throw new InvalidOperationException("AdvanceTime needs manual time: call UseManualTime first.");
+        }
+
         long end = _manualNow + Ticks(span);
         // Step to each due time in turn, so a timer sees the time it was due at.
         for (long next = NextDue; next <= end; next = NextDue)
         {
             _manualNow = Math.Max(_manualNow, next);
-            if (RunDue() == 0) break;
+            if (RunDue() == 0)
+            {
+                break;
+            }
         }
         _manualNow = end;
         RunDue();
@@ -281,7 +338,10 @@ public sealed class Dispatcher
 
     void VerifyAccess()
     {
-        if (!CheckAccess()) throw new InvalidOperationException("This dispatcher belongs to another thread; only Post and InvokeAsync may be called from here.");
+        if (!CheckAccess())
+        {
+            throw new InvalidOperationException("This dispatcher belongs to another thread; only Post and InvokeAsync may be called from here.");
+        }
     }
 
     sealed class DispatcherSynchronizationContext(Dispatcher dispatcher) : SynchronizationContext
@@ -362,7 +422,10 @@ public readonly record struct Easing(float X1, float Y1, float X2, float Y2)
     public static Easing Steps(int count, StepPosition position = StepPosition.JumpEnd)
     {
         if (count < (position == StepPosition.JumpNone ? 2 : 1))
+        {
             throw new ArgumentOutOfRangeException(nameof(count), "steps() needs at least one step, and two with JumpNone.");
+        }
+
         return new Easing(0, 0, 1, 1) { StepCount = count, StepPosition = position };
     }
 
@@ -381,18 +444,41 @@ public readonly record struct Easing(float X1, float Y1, float X2, float Y2)
     /// <summary>The curve's progress at time <paramref name="t"/> (0–1).</summary>
     public float Evaluate(float t)
     {
-        if (StepCount > 0) return Step(Math.Clamp(t, 0, 1));
-        if (t <= 0) return 0;
-        if (t >= 1) return 1;
-        if (X1 == Y1 && X2 == Y2) return t;   // a straight line
+        if (StepCount > 0)
+        {
+            return Step(Math.Clamp(t, 0, 1));
+        }
+
+        if (t <= 0)
+        {
+            return 0;
+        }
+
+        if (t >= 1)
+        {
+            return 1;
+        }
+
+        if (X1 == Y1 && X2 == Y2)
+        {
+            return t;   // a straight line
+        }
         // Find s with x(s) = t: Newton's method from s = t, then bisection if the slope is too flat.
         float s = t;
         for (int i = 0; i < 8; i++)
         {
             float x = Bezier(s, X1, X2) - t;
-            if (MathF.Abs(x) < 1e-6f) return Bezier(s, Y1, Y2);
+            if (MathF.Abs(x) < 1e-6f)
+            {
+                return Bezier(s, Y1, Y2);
+            }
+
             float dx = Slope(s, X1, X2);
-            if (MathF.Abs(dx) < 1e-6f) break;
+            if (MathF.Abs(dx) < 1e-6f)
+            {
+                break;
+            }
+
             s -= x / dx;
         }
         float lo = 0, hi = 1;
@@ -400,8 +486,20 @@ public readonly record struct Easing(float X1, float Y1, float X2, float Y2)
         for (int i = 0; i < 30; i++)
         {
             float x = Bezier(s, X1, X2);
-            if (MathF.Abs(x - t) < 1e-6f) break;
-            if (x < t) lo = s; else hi = s;
+            if (MathF.Abs(x - t) < 1e-6f)
+            {
+                break;
+            }
+
+            if (x < t)
+            {
+                lo = s;
+            }
+            else
+            {
+                hi = s;
+            }
+
             s = (lo + hi) / 2;
         }
         return Bezier(s, Y1, Y2);
@@ -412,14 +510,22 @@ public readonly record struct Easing(float X1, float Y1, float X2, float Y2)
     {
         int n = StepCount;
         int step = (int)MathF.Floor(t * n);
-        if (StepPosition is StepPosition.JumpStart or StepPosition.JumpBoth) step++;
+        if (StepPosition is StepPosition.JumpStart or StepPosition.JumpBoth)
+        {
+            step++;
+        }
+
         int jumps = StepPosition switch
         {
             StepPosition.JumpNone => n - 1,
             StepPosition.JumpBoth => n + 1,
             _ => n,
         };
-        if (step > jumps) step = jumps;   // t = 1 lands on the last level, whatever the position
+        if (step > jumps)
+        {
+            step = jumps;   // t = 1 lands on the last level, whatever the position
+        }
+
         return step / (float)jumps;
     }
 

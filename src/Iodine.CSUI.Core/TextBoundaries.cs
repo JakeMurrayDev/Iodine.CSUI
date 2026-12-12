@@ -12,8 +12,16 @@ public static class TextBoundaries
     /// <summary>The boundary after <paramref name="index"/>: one step right.</summary>
     public static int NextGrapheme(ReadOnlySpan<char> text, int index)
     {
-        if (index >= text.Length) return text.Length;
-        if (index < 0) return 0;
+        if (index >= text.Length)
+        {
+            return text.Length;
+        }
+
+        if (index < 0)
+        {
+            return 0;
+        }
+
         return Typography.Graphemes.Next(text, index);
     }
 
@@ -31,8 +39,16 @@ public static class TextBoundaries
     public static int PreviousWordStart(ReadOnlySpan<char> text, int index)
     {
         int i = Math.Clamp(index, 0, text.Length);
-        while (i > 0 && !IsWordChar(text[i - 1])) i--;
-        while (i > 0 && IsWordChar(text[i - 1])) i--;
+        while (i > 0 && !IsWordChar(text[i - 1]))
+        {
+            i--;
+        }
+
+        while (i > 0 && IsWordChar(text[i - 1]))
+        {
+            i--;
+        }
+
         return i;
     }
 
@@ -40,8 +56,16 @@ public static class TextBoundaries
     public static int NextWordEnd(ReadOnlySpan<char> text, int index)
     {
         int i = Math.Clamp(index, 0, text.Length);
-        while (i < text.Length && !IsWordChar(text[i])) i++;
-        while (i < text.Length && IsWordChar(text[i])) i++;
+        while (i < text.Length && !IsWordChar(text[i]))
+        {
+            i++;
+        }
+
+        while (i < text.Length && IsWordChar(text[i]))
+        {
+            i++;
+        }
+
         return i;
     }
 
@@ -51,20 +75,40 @@ public static class TextBoundaries
     /// </summary>
     public static (int Start, int End) WordAt(ReadOnlySpan<char> text, int index)
     {
-        if (text.IsEmpty) return (0, 0);
+        if (text.IsEmpty)
+        {
+            return (0, 0);
+        }
+
         int i = Math.Clamp(index, 0, text.Length - 1);
         if (IsWordChar(text[i]))
         {
             int s = i, e = i;
-            while (s > 0 && IsWordChar(text[s - 1])) s--;
-            while (e < text.Length && IsWordChar(text[e])) e++;
+            while (s > 0 && IsWordChar(text[s - 1]))
+            {
+                s--;
+            }
+
+            while (e < text.Length && IsWordChar(text[e]))
+            {
+                e++;
+            }
+
             return (s, e);
         }
         if (char.IsWhiteSpace(text[i]))
         {
             int s = i, e = i;
-            while (s > 0 && char.IsWhiteSpace(text[s - 1])) s--;
-            while (e < text.Length && char.IsWhiteSpace(text[e])) e++;
+            while (s > 0 && char.IsWhiteSpace(text[s - 1]))
+            {
+                s--;
+            }
+
+            while (e < text.Length && char.IsWhiteSpace(text[e]))
+            {
+                e++;
+            }
+
             return (s, e);
         }
         int start = Floor(text, i);

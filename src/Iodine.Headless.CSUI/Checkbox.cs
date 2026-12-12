@@ -1,5 +1,7 @@
-using Iodine.CSUI;
 using System.Collections.Immutable;
+
+using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.Headless.CSUI;
@@ -66,9 +68,16 @@ public sealed class Checkbox
         _root = node;
         node.Role(Role.CheckBox).Checked(Shown).ActivateOnEnter(false).OnClick(e => Press(ChangeDetails.From(e)));
         if (ReadOnly is not null || Required is not null)
+        {
             node.State(NodeStates.ReadOnly | NodeStates.Required, () => Parts.Flags(ReadOnly, Required));
+        }
+
         Parts.Button(node, Disabled is null && _group is null ? null : IsDisabled, focusableWhenDisabled: false, inGroup: false);
-        if (_label.IsAlive) node.LabelledBy(_label);
+        if (_label.IsAlive)
+        {
+            node.LabelledBy(_label);
+        }
+
         _group?.Register(this, Disabled);
         return node;
     }
@@ -97,13 +106,27 @@ public sealed class Checkbox
         bool next;
         using (UntrackScope())
         {
-            if (IsDisabled() || (ReadOnly is { } r && r())) return;
+            if (IsDisabled() || (ReadOnly is { } r && r()))
+            {
+                return;
+            }
+
             next = !Checked;
         }
         OnChange?.Invoke(next, ref details);
-        if (details.IsCanceled) return;
-        if (_group is { } g) g.Request(this, next, ref details);
-        else _checked!.Set(next);
+        if (details.IsCanceled)
+        {
+            return;
+        }
+
+        if (_group is { } g)
+        {
+            g.Request(this, next, ref details);
+        }
+        else
+        {
+            _checked!.Set(next);
+        }
     }
 }
 
@@ -166,7 +189,11 @@ public sealed class CheckboxGroup<T> : ICheckboxOwner where T : notnull
     public Node Root(Node node)
     {
         node.Role(Role.Group);
-        if (Disabled is not null) node.Disabled(Disabled);
+        if (Disabled is not null)
+        {
+            node.Disabled(Disabled);
+        }
+
         return node;
     }
 
@@ -191,7 +218,11 @@ public sealed class CheckboxGroup<T> : ICheckboxOwner where T : notnull
 
     bool ICheckboxOwner.IsIndeterminate(Checkbox box)
     {
-        if (box != _parent) return false;
+        if (box != _parent)
+        {
+            return false;
+        }
+
         int length = Value.Value.Length;
         return length > 0 && length != AllValues.Length;
     }
@@ -200,7 +231,11 @@ public sealed class CheckboxGroup<T> : ICheckboxOwner where T : notnull
 
     void ICheckboxOwner.Register(Checkbox box, Func<bool>? disabled)
     {
-        if (box == _parent) return;
+        if (box == _parent)
+        {
+            return;
+        }
+
         var value = _boxes[box];
         _disabled[value] = disabled;
         OnCleanup(() =>
@@ -221,7 +256,11 @@ public sealed class CheckboxGroup<T> : ICheckboxOwner where T : notnull
         var current = Value.Peek();
         var next = @checked ? current.Add(value) : current.Remove(value);
         OnChange?.Invoke(next, ref details);
-        if (details.IsCanceled) return;
+        if (details.IsCanceled)
+        {
+            return;
+        }
+
         Value.Set(next);
         _snapshot = next;
         _step = ParentStep.Mixed;
@@ -233,16 +272,30 @@ public sealed class CheckboxGroup<T> : ICheckboxOwner where T : notnull
     {
         bool anyOff = false;
         foreach (var v in AllValues)
+        {
             if (_disabled.TryGetValue(v, out var d) && d is not null && d()) { anyOff = true; break; }
-        if (!anyOff) return (AllValues, ImmutableArray<T>.Empty);
+        }
+
+        if (!anyOff)
+        {
+            return (AllValues, ImmutableArray<T>.Empty);
+        }
+
         var all = ImmutableArray.CreateBuilder<T>(AllValues.Length);
         var none = ImmutableArray.CreateBuilder<T>();
         foreach (var v in AllValues)
         {
             bool off = _disabled.TryGetValue(v, out var d) && d is not null && d();
             bool was = off && _snapshot.Contains(v);
-            if (!off || was) all.Add(v);
-            if (was) none.Add(v);
+            if (!off || was)
+            {
+                all.Add(v);
+            }
+
+            if (was)
+            {
+                none.Add(v);
+            }
         }
         return (all.ToImmutable(), none.ToImmutable());
     }
@@ -251,13 +304,19 @@ public sealed class CheckboxGroup<T> : ICheckboxOwner where T : notnull
     // it was checked, and in "none" if it was checked.
     void PressParent(ref ChangeDetails details)
     {
-        if (AllValues.IsDefaultOrEmpty) return;
+        if (AllValues.IsDefaultOrEmpty)
+        {
+            return;
+        }
+
         var (all, none) = Extremes();
         var current = Value.Peek();
         ImmutableArray<T> next;
         var step = _step;
         if (_snapshot.Length == all.Length || _snapshot.Length == 0)
+        {
             next = current.Length == all.Length ? none : all;
+        }
         else
         {
             (next, step) = _step switch
@@ -268,7 +327,11 @@ public sealed class CheckboxGroup<T> : ICheckboxOwner where T : notnull
             };
         }
         OnChange?.Invoke(next, ref details);
-        if (details.IsCanceled) return;
+        if (details.IsCanceled)
+        {
+            return;
+        }
+
         _step = step;
         Value.Set(next);
     }

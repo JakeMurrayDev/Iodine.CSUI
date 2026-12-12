@@ -69,19 +69,36 @@ internal sealed class NodeTransitions
     public (long Duration, long Delay, Easing Easing) SpecFor(StyleProps prop)
     {
         for (int i = SpecCount - 1; i >= 0; i--)
-            if ((Specs[i].Props & prop) != 0) return (Specs[i].Duration, Specs[i].Delay, Specs[i].Easing);
+        {
+            if ((Specs[i].Props & prop) != 0)
+            {
+                return (Specs[i].Duration, Specs[i].Delay, Specs[i].Easing);
+            }
+        }
+
         return default;
     }
 
     /// <summary>Ask for <paramref name="props"/> too; returns whether a property was added.</summary>
     public bool Add(StyleProps props, long duration, long delay, Easing easing)
     {
-        if (SpecCount == Specs.Length) Array.Resize(ref Specs, SpecCount * 2);
+        if (SpecCount == Specs.Length)
+        {
+            Array.Resize(ref Specs, SpecCount * 2);
+        }
+
         Specs[SpecCount++] = (props, duration, delay, easing);
         var mask = Mask | props;
-        if (mask == Mask) return false;
+        if (mask == Mask)
+        {
+            return false;
+        }
+
         int need = BitOperations.PopCount((uint)mask);
-        if (States.Length < need) Array.Resize(ref States, need);
+        if (States.Length < need)
+        {
+            Array.Resize(ref States, need);
+        }
         // Slots go in bit order: from the highest down, each kept one moves up to its new slot, and a new one starts empty.
         for (uint bits = (uint)mask; bits != 0;)
         {
@@ -148,14 +165,20 @@ internal sealed partial class UiStore
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     void TransitionWritten(int id, StyleProps props)
     {
-        if ((Ui[id].Flags & UiFlags.Transitions) != 0) MarkWritten(id, props);
+        if ((Ui[id].Flags & UiFlags.Transitions) != 0)
+        {
+            MarkWritten(id, props);
+        }
     }
 
     /// <summary>A transitioned node's style was given anew (by its state styles): every property kept in it may have a new target.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     void TransitionStyleWritten(int id)
     {
-        if ((Ui[id].Flags & UiFlags.Transitions) != 0) MarkWritten(id, InStyle(id));
+        if ((Ui[id].Flags & UiFlags.Transitions) != 0)
+        {
+            MarkWritten(id, InStyle(id));
+        }
     }
 
     void MarkWritten(int id, StyleProps props)
@@ -170,8 +193,16 @@ internal sealed partial class UiStore
     {
         var f = Ui[id].Flags;
         var p = StyleProps.All & ~(StyleProps.Opacity | StyleProps.Transform);
-        if ((f & UiFlags.OwnBackground) != 0) p &= ~StyleProps.Background;
-        if ((f & UiFlags.OwnTextColor) != 0) p &= ~StyleProps.TextColor;
+        if ((f & UiFlags.OwnBackground) != 0)
+        {
+            p &= ~StyleProps.Background;
+        }
+
+        if ((f & UiFlags.OwnTextColor) != 0)
+        {
+            p &= ~StyleProps.TextColor;
+        }
+
         return p;
     }
 
@@ -191,7 +222,10 @@ internal sealed partial class UiStore
             {
                 var prop = (StyleProps)(bits & (uint)-(int)bits);
                 ref var s = ref t.States[Slot(t.Mask, prop)];
-                if (s.Running) Put(ref st, prop, s.To, s.ToAbsent);
+                if (s.Running)
+                {
+                    Put(ref st, prop, s.To, s.ToAbsent);
+                }
             }
         }
         MarkWritten(id, inStyle);
@@ -200,7 +234,11 @@ internal sealed partial class UiStore
     void QueueTransition(int id)
     {
         var t = _transitions[id];
-        if (t.Queued) return;
+        if (t.Queued)
+        {
+            return;
+        }
+
         t.Queued = true;
         _transitionQueue.Add(id);
     }
@@ -214,12 +252,20 @@ internal sealed partial class UiStore
     /// </summary>
     internal bool StartTransitions(long now)
     {
-        if (_transitionQueue.Count == 0) return false;
+        if (_transitionQueue.Count == 0)
+        {
+            return false;
+        }
+
         bool started = false;
         for (int i = 0; i < _transitionQueue.Count; i++)
         {
             int id = _transitionQueue[i];
-            if (!_transitions.TryGetValue(id, out var t) || !Tree.IsLive(id, t.Gen)) continue;
+            if (!_transitions.TryGetValue(id, out var t) || !Tree.IsLive(id, t.Gen))
+            {
+                continue;
+            }
+
             t.Queued = false;
             var props = t.Known ? t.Written : t.Mask;
             t.Written = 0;
@@ -270,11 +316,19 @@ internal sealed partial class UiStore
                 }
                 started = true;
             }
-            if (!t.Known) t.KnownAt = SignalWindow.FramesDrawn;
+            if (!t.Known)
+            {
+                t.KnownAt = SignalWindow.FramesDrawn;
+            }
+
             t.Known = true;
         }
         _transitionQueue.Clear();
-        if (started) Animator.Current.Start(_transitionDriver ??= new TransitionDriver(this));
+        if (started)
+        {
+            Animator.Current.Start(_transitionDriver ??= new TransitionDriver(this));
+        }
+
         return started;
     }
 
@@ -288,7 +342,11 @@ internal sealed partial class UiStore
     /// <summary>Move every running transition to <paramref name="now"/>, once per time. Returns whether any still runs.</summary>
     internal bool TickTransitions(long now)
     {
-        if (now == _transitionTick) return _transitioning.Count > 0;
+        if (now == _transitionTick)
+        {
+            return _transitioning.Count > 0;
+        }
+
         _transitionTick = now;
         for (int i = _transitioning.Count - 1; i >= 0; i--)
         {
@@ -322,7 +380,11 @@ internal sealed partial class UiStore
                 Tree.ReshareStyle(id);   // still again: rejoin the shared style it came from, if the same
             }
         }
-        if (_transitioning.Count == 0 && _transitionDriver is { Slot: >= 0 } driver) Animator.Current.Stop(driver);
+        if (_transitioning.Count == 0 && _transitionDriver is { Slot: >= 0 } driver)
+        {
+            Animator.Current.Stop(driver);
+        }
+
         return _transitioning.Count > 0;
     }
 
@@ -331,7 +393,10 @@ internal sealed partial class UiStore
         int last = _transitioning[^1];
         _transitioning[i] = last;
         _transitioning.RemoveAt(_transitioning.Count - 1);
-        if (i < _transitioning.Count && _transitions.TryGetValue(last, out var moved)) moved.Active = i;
+        if (i < _transitioning.Count && _transitions.TryGetValue(last, out var moved))
+        {
+            moved.Active = i;
+        }
     }
 
     /// <summary>Let go of the kept entries, and the lists' spare room (part of <see cref="TrimExcess"/>).</summary>
@@ -346,8 +411,16 @@ internal sealed partial class UiStore
 
     void FreeTransitions(int id)
     {
-        if (!_transitions.Remove(id, out var t)) return;
-        if (t.Active >= 0) RemoveRunning(t.Active);
+        if (!_transitions.Remove(id, out var t))
+        {
+            return;
+        }
+
+        if (t.Active >= 0)
+        {
+            RemoveRunning(t.Active);
+        }
+
         t.Reset();
         _transitionPool.Push(t);
     }
@@ -365,7 +438,15 @@ internal sealed partial class UiStore
             case StyleProps.Background: Color(BackgroundOf(id), ref v); break;
             case StyleProps.BorderColor: Color(st.BorderColor, ref v); break;
             case StyleProps.TextColor:
-                if (TextColorOf(id) is { } tc) Color(tc, ref v); else absent = true;
+                if (TextColorOf(id) is { } tc)
+                {
+                    Color(tc, ref v);
+                }
+                else
+                {
+                    absent = true;
+                }
+
                 break;
             case StyleProps.Opacity:
                 v[0] = (Ui[id].Flags & UiFlags.Effects) != 0 ? EffectsOf(id).Opacity : 1;
@@ -380,7 +461,11 @@ internal sealed partial class UiStore
                 break;
             case StyleProps.Shadow:
                 if (st.Shadow is { } sh) { Color(sh.Color, ref v); (v[4], v[5], v[6], v[7]) = (sh.Offset.X, sh.Offset.Y, sh.Blur, sh.Spread); }
-                else absent = true;
+                else
+                {
+                    absent = true;
+                }
+
                 break;
             case StyleProps.BorderWidths: Edges(st.BorderWidths, ref v); break;
             case StyleProps.Width: (v[0], v[1]) = (st.Width.Value, (float)st.Width.Kind); break;
@@ -398,13 +483,27 @@ internal sealed partial class UiStore
         switch (prop)
         {
             case StyleProps.Background:
-                if ((ui.Flags & UiFlags.OwnBackground) != 0) _backgrounds[ui.Background] = ToColor(v);
-                else Put(ref Tree.MutableStyle(id), prop, v, absent);
+                if ((ui.Flags & UiFlags.OwnBackground) != 0)
+                {
+                    _backgrounds[ui.Background] = ToColor(v);
+                }
+                else
+                {
+                    Put(ref Tree.MutableStyle(id), prop, v, absent);
+                }
+
                 InvalidateBox(id);
                 break;
             case StyleProps.TextColor:
-                if ((ui.Flags & UiFlags.OwnTextColor) != 0 && !absent) _backgrounds[ui.TextColor] = ToColor(v);
-                else Put(ref Tree.MutableStyle(id), prop, v, absent);
+                if ((ui.Flags & UiFlags.OwnTextColor) != 0 && !absent)
+                {
+                    _backgrounds[ui.TextColor] = ToColor(v);
+                }
+                else
+                {
+                    Put(ref Tree.MutableStyle(id), prop, v, absent);
+                }
+
                 TextColorChanged(id);
                 break;
             case StyleProps.Opacity: ShowOpacity(id, v[0], keepLayer: true); break;
@@ -416,8 +515,15 @@ internal sealed partial class UiStore
             case StyleProps.CornerRadii:
                 Put(ref Tree.MutableStyle(id), prop, v, absent);
                 // Its own quad restyles in place; a clip to its corners is drawn afresh.
-                if (Tree.StyleOf(id).ClipsContent || (ui.Flags & UiFlags.Content) != 0) InvalidatePaint(id);
-                else InvalidateBox(id);
+                if (Tree.StyleOf(id).ClipsContent || (ui.Flags & UiFlags.Content) != 0)
+                {
+                    InvalidatePaint(id);
+                }
+                else
+                {
+                    InvalidateBox(id);
+                }
+
                 break;
             case StyleProps.Shadow:
                 Put(ref Tree.MutableStyle(id), prop, v, absent);
@@ -460,7 +566,14 @@ internal sealed partial class UiStore
             case StyleProps.Height:
                 return a[1] == b[1] && a[1] != (float)LengthKind.Auto;        // px to px, or percent to percent
             case StyleProps.Margin:
-                for (int i = 0; i < 4; i++) if (!float.IsFinite(a[i]) || !float.IsFinite(b[i])) return false;
+                for (int i = 0; i < 4; i++)
+                {
+                    if (!float.IsFinite(a[i]) || !float.IsFinite(b[i]))
+                    {
+                        return false;
+                    }
+                }
+
                 return true;
             default: return true;
         }
@@ -468,14 +581,24 @@ internal sealed partial class UiStore
 
     static bool Same(StyleProps prop, in PropValue a, bool aAbsent, in PropValue b, bool bAbsent)
     {
-        if (aAbsent != bAbsent) return false;
+        if (aAbsent != bAbsent)
+        {
+            return false;
+        }
         // A transform is compared taken apart, which rounds: within a hundred-thousandth is the same.
         float tolerance = prop == StyleProps.Transform ? 1e-5f : 0;
         for (int i = 0; i < 8; i++)
         {
             float x = a[i], y = b[i];
-            if (x == y || (float.IsNaN(x) && float.IsNaN(y))) continue;
-            if (MathF.Abs(x - y) > tolerance * (1 + MathF.Abs(x))) return false;
+            if (x == y || (float.IsNaN(x) && float.IsNaN(y)))
+            {
+                continue;
+            }
+
+            if (MathF.Abs(x - y) > tolerance * (1 + MathF.Abs(x)))
+            {
+                return false;
+            }
         }
         return true;
     }
@@ -490,14 +613,28 @@ internal sealed partial class UiStore
             StyleProps.Transform or StyleProps.Shadow => 8,
             _ => 4,
         };
-        for (int i = 0; i < n; i++) into[i] = a[i] + (b[i] - a[i]) * t;
-        if (prop is StyleProps.Width or StyleProps.Height) into[1] = b[1];
+        for (int i = 0; i < n; i++)
+        {
+            into[i] = a[i] + (b[i] - a[i]) * t;
+        }
+
+        if (prop is StyleProps.Width or StyleProps.Height)
+        {
+            into[1] = b[1];
+        }
         else if (prop == StyleProps.Transform)
         {
             // A turn goes the short way round, as in CSS: 170° to -170° passes 180°, not 0°.
             float turn = b[4] - a[4];
-            if (turn > MathF.PI) turn -= 2 * MathF.PI;
-            else if (turn < -MathF.PI) turn += 2 * MathF.PI;
+            if (turn > MathF.PI)
+            {
+                turn -= 2 * MathF.PI;
+            }
+            else if (turn < -MathF.PI)
+            {
+                turn += 2 * MathF.PI;
+            }
+
             into[4] = a[4] + turn * t;
         }
     }
@@ -529,7 +666,11 @@ internal sealed partial class UiStore
         float along = ux * c + uy * d;                              // the y axis's share along x: skew
         float rx = c - ux * along, ry = d - uy * along;
         float sy = MathF.Sqrt(rx * rx + ry * ry);
-        if (-uy * rx + ux * ry < 0) sy = -sy;
+        if (-uy * rx + ux * ry < 0)
+        {
+            sy = -sy;
+        }
+
         (v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]) = (m.M31, m.M32, sx, sy, angle, sy != 0 ? along / sy : 0, t.OriginX, t.OriginY);
     }
 

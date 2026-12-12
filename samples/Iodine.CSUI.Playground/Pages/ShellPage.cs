@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Playground;
@@ -15,6 +16,7 @@ static class ShellPage
         var rgba = new byte[n * n * 4];
         float r = n / 2f - 1;
         for (int y = 0; y < n; y++)
+        {
             for (int x = 0; x < n; x++)
             {
                 float dx = x + 0.5f - n / 2f, dy = y + 0.5f - n / 2f, d = MathF.Sqrt(dx * dx + dy * dy);
@@ -23,6 +25,8 @@ static class ShellPage
                 int i = (y * n + x) * 4;
                 rgba[i] = (byte)(c.R * 255); rgba[i + 1] = (byte)(c.G * 255); rgba[i + 2] = (byte)(c.B * 255); rgba[i + 3] = (byte)(a * 255);
             }
+        }
+
         return ImageData.FromRgba(n, n, rgba, premultiplied: false);
     }
 
@@ -147,6 +151,7 @@ static class ShellPage
         Effect(() =>
         {
             if (on.Value && tray == null)
+            {
                 tray = Tray.Create(Icon, "Iodine Playground", new NativeMenu("Playground",
                     NativeMenuItem.Run("Count a Click", () => clicks.Value++)
                         .Label(() => $"Count a Click ({clicks.Value} so far)"),
@@ -154,6 +159,7 @@ static class ShellPage
                     NativeMenuItem.For("Next Page", new NextPage()),
                     NativeMenuItem.Separator(),
                     NativeMenuItem.Run("Remove the Icon", () => on.Value = false)), target: app.Window);
+            }
             else if (!on.Value && tray != null)
             {
                 tray.Dispose();

@@ -1,5 +1,6 @@
-using Iodine.CSUI.Typography;
 using Iodine.CSUI;
+using Iodine.CSUI.Typography;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Tests;
@@ -13,7 +14,10 @@ public class RichTextTests
 
     static void Type(SignalWindow w, string s)
     {
-        foreach (var r in s.EnumerateRunes()) Assert.True(w.Dispatch(new TextInputEvent(r)));
+        foreach (var r in s.EnumerateRunes())
+        {
+            w.Dispatch(new TextInputEvent(r)).Should().BeTrue();
+        }
     }
 
     static bool Press(SignalWindow w, Key key, Modifiers m = Modifiers.None) => w.Dispatch(new KeyDownEvent(key, m));
@@ -58,61 +62,61 @@ public class RichTextTests
         window.Dispatch(new MouseDownEvent(at, MouseButton.Left));
         window.Dispatch(new MouseUpEvent(at, MouseButton.Left));
         window.Draw();
-        Assert.Equal("Hello:b| world:", Runs(made));
-        Assert.Equal(made, window.Focused);
-        Assert.Equal((0, 5), made.Selection);
+        Runs(made).Should().Be("Hello:b| world:");
+        window.Focused.Should().Be(made);
+        made.Selection.Should().Be((0, 5));
 
         made.Select(11, 11);                                // nothing selected: the format of what is typed next
         window.Dispatch(new MouseDownEvent(at, MouseButton.Left));
         window.Dispatch(new MouseUpEvent(at, MouseButton.Left));
         Type(window, "!");
-        Assert.Equal("Hello:b| world:|!:b", Runs(made));
+        Runs(made).Should().Be("Hello:b| world:|!:b");
     }
 
     [Fact]
     public void Commands_format_the_selection_and_typed_text_takes_the_format_before_it()
     {
         var window = Mount("Hello world", out var area);
-        Assert.Equal("Hello world:", Runs(area));
+        Runs(area).Should().Be("Hello world:");
 
         area.Select(0, 5);
         area.Formatting.Toggle(FormatFlags.Bold);
-        Assert.Equal("Hello:b| world:", Runs(area));
-        Assert.True(area.Formatting.Has(FormatFlags.Bold));
+        Runs(area).Should().Be("Hello:b| world:");
+        area.Formatting.Has(FormatFlags.Bold).Should().BeTrue();
 
         area.Select(5, 5);
         Type(window, "!");                                  // after bold text: bold
-        Assert.Equal("Hello!:b| world:", Runs(area));
+        Runs(area).Should().Be("Hello!:b| world:");
         Press(window, Key.End, P);
         Type(window, "?");                                  // after plain text: plain
-        Assert.Equal("Hello!:b| world?:", Runs(area));
+        Runs(area).Should().Be("Hello!:b| world?:");
 
         Press(window, Key.B, P);                            // nothing selected: the next text typed is bold
-        Assert.True(area.Formatting.Has(FormatFlags.Bold));
+        area.Formatting.Has(FormatFlags.Bold).Should().BeTrue();
         Type(window, "ab");
-        Assert.Equal("Hello!:b| world?:|ab:b", Runs(area));
+        Runs(area).Should().Be("Hello!:b| world?:|ab:b");
         Press(window, Key.Left);                            // the caret moved: back to the text's own
         Press(window, Key.Right);
         Type(window, "c");
-        Assert.Equal("Hello!:b| world?:|abc:b", Runs(area));
+        Runs(area).Should().Be("Hello!:b| world?:|abc:b");
 
         // A mixed selection is not all bold: toggling makes it all bold, toggling again none of it.
         area.Select(3, 9);
-        Assert.False(area.Formatting.Has(FormatFlags.Bold));
+        area.Formatting.Has(FormatFlags.Bold).Should().BeFalse();
         area.Formatting.Toggle(FormatFlags.Bold);
-        Assert.Equal("Hello! wo:b|rld?:|abc:b", Runs(area));
+        Runs(area).Should().Be("Hello! wo:b|rld?:|abc:b");
         area.Formatting.Toggle(FormatFlags.Bold);
-        Assert.Equal("Hel:b|lo! world?:|abc:b", Runs(area));
+        Runs(area).Should().Be("Hel:b|lo! world?:|abc:b");
 
         area.Select(0, 3);
         Press(window, Key.I, P);
         Press(window, Key.U, P);
         area.Formatting.SetColor(Red);
         area.Formatting.SetSize(20);
-        Assert.Equal("Hel:biu20#red|lo! world?:|abc:b", Runs(area));
-        Assert.Equal(new TextFormat(FormatFlags.Bold | FormatFlags.Italic | FormatFlags.Underline, 20, Red), area.Formatting.At(1));
+        Runs(area).Should().Be("Hel:biu20#red|lo! world?:|abc:b");
+        area.Formatting.At(1).Should().Be(new TextFormat(FormatFlags.Bold | FormatFlags.Italic | FormatFlags.Underline, 20, Red));
         area.Formatting.Clear();
-        Assert.Equal("Hello! world?:|abc:b", Runs(area));
+        Runs(area).Should().Be("Hello! world?:|abc:b");
         window.Dispose();
     }
 
@@ -124,30 +128,34 @@ public class RichTextTests
         area.Formatting.Toggle(FormatFlags.Bold);
         area.Select(4, 7);
         area.Formatting.Toggle(FormatFlags.Italic);
-        Assert.Equal("abc:b| :|def:i", Runs(area));
+        Runs(area).Should().Be("abc:b| :|def:i");
 
         // Typing over a selection takes its first character's format; undo puts back what it replaced.
         area.Select(2, 5);
         Type(window, "Z");
-        Assert.Equal("abZ:b|ef:i", Runs(area));
+        Runs(area).Should().Be("abZ:b|ef:i");
         Press(window, Key.Z, P);
-        Assert.Equal("abc:b| :|def:i", Runs(area));
-        Assert.Equal((2, 5), area.Selection);
+        Runs(area).Should().Be("abc:b| :|def:i");
+        area.Selection.Should().Be((2, 5));
 
         // Erasing backwards over two formats, as one step.
         area.Select(7, 7);
-        for (int i = 0; i < 5; i++) Press(window, Key.Backspace);
-        Assert.Equal("ab:b", Runs(area));
+        for (int i = 0; i < 5; i++)
+        {
+            Press(window, Key.Backspace);
+        }
+
+        Runs(area).Should().Be("ab:b");
         Press(window, Key.Z, P);
-        Assert.Equal("abc:b| :|def:i", Runs(area));
+        Runs(area).Should().Be("abc:b| :|def:i");
 
         Press(window, Key.Z, P);                            // the italic
-        Assert.Equal("abc:b| def:", Runs(area));
+        Runs(area).Should().Be("abc:b| def:");
         Press(window, Key.Z, P);                            // the bold
-        Assert.Equal("abc def:", Runs(area));
+        Runs(area).Should().Be("abc def:");
         Press(window, Key.Z, P | Modifiers.Shift);
         Press(window, Key.Z, P | Modifiers.Shift);
-        Assert.Equal("abc:b| :|def:i", Runs(area));
+        Runs(area).Should().Be("abc:b| :|def:i");
         window.Dispose();
     }
 
@@ -161,14 +169,14 @@ public class RichTextTests
         area.Formatting.Toggle(FormatFlags.Bold);
         area.Select(0, 5);
         Press(window, Key.C, P);
-        Assert.Equal("one t", clipboard.GetText());
+        clipboard.GetText().Should().Be("one t");
         Press(window, Key.End, P);
         Press(window, Key.V, P);
-        Assert.Equal("one:b| two:|one:b| t:", Runs(area));
+        Runs(area).Should().Be("one:b| two:|one:b| t:");
 
         clipboard.SetText("plain");
         Press(window, Key.V, P);
-        Assert.Equal("one:b| two:|one:b| tplain:", Runs(area));
+        Runs(area).Should().Be("one:b| two:|one:b| tplain:");
         window.Dispose();
     }
 
@@ -177,11 +185,11 @@ public class RichTextTests
     {
         var window = Mount("", out var area);
         area.Formatting.SetText("Title body", [new FormatRun(0, 5, new TextFormat(FormatFlags.Bold, 24))]);
-        Assert.Equal("Title:b24| body:", Runs(area));
-        Assert.Equal((10, 10), area.Selection);
-        Assert.False(area.Store.CanUndo(area));
+        Runs(area).Should().Be("Title:b24| body:");
+        area.Selection.Should().Be((10, 10));
+        area.Store.CanUndo(area).Should().BeFalse();
         area.Text = "plain";
-        Assert.Equal("plain:", Runs(area));
+        Runs(area).Should().Be("plain:");
         window.Dispose();
     }
 
@@ -197,12 +205,12 @@ public class RichTextTests
         area.Formatting.Toggle(FormatFlags.Bold);
         window.Draw();
         var rich = line.Store.ShapedGlyphs(line, out float richWidth, out _).ToArray();
-        Assert.Equal(plain.Length, rich.Length);
-        Assert.NotEqual(plain[0].Font, rich[0].Font);       // bold: another instance
-        Assert.True(rich[1].X - rich[0].X > plain[1].X - plain[0].X);
+        rich.Length.Should().Be(plain.Length);
+        rich[0].Font.Should().NotBe(plain[0].Font);       // bold: another instance
+        (rich[1].X - rich[0].X > plain[1].X - plain[0].X).Should().BeTrue();
         // Twice the size, near twice as wide (a font with optical sizes draws large text a little tighter).
         float plainLast = plainWidth - plain[5].X, richLast = richWidth - rich[5].X;
-        Assert.InRange(richLast / plainLast, 1.6f, 2.05f);
+        (richLast / plainLast).Should().BeInRange(1.6f, 2.05f);
         window.Dispose();
     }
 
@@ -218,8 +226,8 @@ public class RichTextTests
         float word = glyphs[^1].X - glyphs[5].X;
         // Room for "aaaa " and most of the long word: it moves down whole, not split at the bold.
         var lines = line.Store.WrappedLines(line, glyphs[5].X + word * 0.9f, out _);
-        Assert.Equal(2, lines.Length);
-        Assert.Equal(5, lines[1].TextStart);
+        lines.Length.Should().Be(2);
+        lines[1].TextStart.Should().Be(5);
         window.Dispose();
     }
 
@@ -235,26 +243,26 @@ public class RichTextTests
 
         area.Select(7, 7);
         var big = store.LayoutEditor(area.Id, 1000, 1000, 1);
-        Assert.Equal(plainLine, big.CaretY, 0.01f);
-        Assert.True(big.LineHeight > 2.5f * plainLine, $"{big.LineHeight} vs {plainLine}");
+        big.CaretY.Should().BeApproximately(plainLine, 0.01f);
+        (big.LineHeight > 2.5f * plainLine).Should().BeTrue($"{big.LineHeight} vs {plainLine}");
         area.Select(12, 12);
         var third = store.LayoutEditor(area.Id, 1000, 1000, 1);
-        Assert.Equal(plainLine + big.LineHeight, third.CaretY, 0.01f);
-        Assert.Equal(plainLine, third.LineHeight, 0.01f);
+        third.CaretY.Should().BeApproximately(plainLine + big.LineHeight, 0.01f);
+        third.LineHeight.Should().BeApproximately(plainLine, 0.01f);
 
         // A click low in the big line lands on it, not on the line a uniform height would put there.
         var origin = area.ChildNodes.First().WindowPosition;
         var at = new Point(origin.X + 1, origin.Y + plainLine + big.LineHeight - 2);
         window.Dispatch(new MouseDownEvent(at, MouseButton.Left));
         window.Dispatch(new MouseUpEvent(at, MouseButton.Left));
-        Assert.Equal((6, 6), area.Selection);
+        area.Selection.Should().Be((6, 6));
 
         // An empty last line takes the format typing would give it.
         Press(window, Key.End, P);
         Press(window, Key.Enter);
         area.Formatting.SetSize(42);
         window.Draw();
-        Assert.Equal(big.LineHeight, store.LayoutEditor(area.Id, 1000, 1000, 1).LineHeight, 0.01f);
+        store.LayoutEditor(area.Id, 1000, 1000, 1).LineHeight.Should().BeApproximately(big.LineHeight, 0.01f);
         window.Dispose();
     }
 
@@ -268,8 +276,15 @@ public class RichTextTests
         window.Draw();
         var scene = window.Scene;
         int red = 0;
-        for (int i = 0; i < scene.SpriteCount; i++) if (scene.SortedSprites[i].Color == Red) red++;
-        Assert.Equal(3, red);
+        for (int i = 0; i < scene.SpriteCount; i++)
+        {
+            if (scene.SortedSprites[i].Color == Red)
+            {
+                red++;
+            }
+        }
+
+        red.Should().Be(3);
         int quads = scene.QuadCount;
 
         area.Select(0, 3);
@@ -278,14 +293,17 @@ public class RichTextTests
         area.Formatting.Toggle(FormatFlags.Strikethrough);
         area.Select(4, 4);
         window.Draw();
-        Assert.Equal(quads + 2, window.Scene.QuadCount);    // one bar under "red", one through "plain"
+        window.Scene.QuadCount.Should().Be(quads + 2);    // one bar under "red", one through "plain"
         int bars = 0;
         for (int i = 0; i < window.Scene.QuadCount; i++)
         {
             var q = window.Scene.SortedQuads[i];
-            if (q.Background == Red && q.Bounds.Height <= 4 && q.Bounds.Width > 10) bars++;
+            if (q.Background == Red && q.Bounds.Height <= 4 && q.Bounds.Width > 10)
+            {
+                bars++;
+            }
         }
-        Assert.Equal(1, bars);
+        bars.Should().Be(1);
         window.Dispose();
     }
 
@@ -300,14 +318,14 @@ public class RichTextTests
         // Two runs in the same font and size: the same glyphs, but no break opportunity where they join.
         var two = shaper.Shape(s, [new FontRun(3, font, 14), new FontRun(s.Length, font, 14)]);
         var b = shaper.Glyphs.AsSpan(0, shaper.GlyphCount).ToArray();
-        Assert.Equal((one.PrimaryFont, one.BaseLevel, one.HasBidi, one.HasHardBreaks), (two.PrimaryFont, two.BaseLevel, two.HasBidi, two.HasHardBreaks));
-        Assert.Equal(one.Width, two.Width, 0.5f);           // no kerning across the join
-        Assert.Equal(a.Length, b.Length);
+        ((two.PrimaryFont, two.BaseLevel, two.HasBidi, two.HasHardBreaks)).Should().Be((one.PrimaryFont, one.BaseLevel, one.HasBidi, one.HasHardBreaks));
+        two.Width.Should().BeApproximately(one.Width, 0.5f);           // no kerning across the join
+        b.Length.Should().Be(a.Length);
         for (int i = 0; i < a.Length; i++)
         {
-            Assert.Equal(a[i].Id, b[i].Id);
-            Assert.Equal(a[i].X, b[i].X, 0.5f);
-            Assert.Equal(i == 3 ? (byte)(a[i].Bits & 0x7F) : a[i].Bits, b[i].Bits);
+            b[i].Id.Should().Be(a[i].Id);
+            b[i].X.Should().BeApproximately(a[i].X, 0.5f);
+            b[i].Bits.Should().Be(i == 3 ? (byte)(a[i].Bits & 0x7F) : a[i].Bits);
         }
     }
 }

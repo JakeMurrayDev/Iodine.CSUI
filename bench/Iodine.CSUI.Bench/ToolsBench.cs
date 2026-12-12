@@ -1,7 +1,7 @@
+using Iodine.CSUI;
 using Iodine.CSUI.Apps;
 using Iodine.CSUI.Apps.Signals;
 using Iodine.CSUI.Rendering;
-using Iodine.CSUI;
 using Iodine.CSUI.Testing;
 
 namespace Iodine.CSUI.Bench;
@@ -124,7 +124,11 @@ static class ToolsBench
             long sink = 0;
             var owner = Reactive.Root(o =>
             {
-                for (int i = 0; i < 1000; i++) Reactive.Effect(() => sink += src.Value);
+                for (int i = 0; i < 1000; i++)
+                {
+                    Reactive.Effect(() => sink += src.Value);
+                }
+
                 return o;
             });
             var closedRuns = Micro.Time(() => src.Value++, 2000, warmup: 100);
@@ -146,7 +150,13 @@ static class ToolsBench
             {
                 flip = !flip;
                 using (Reactive.BatchScope())
-                    foreach (var (l, a, b) in labels) l.Value = flip ? b : a;
+                {
+                    foreach (var (l, a, b) in labels)
+                    {
+                        l.Value = flip ? b : a;
+                    }
+                }
+
                 table.Draw();
             }
             var closed = Micro.Time(Relabel, 400, warmup: 20);
@@ -181,8 +191,15 @@ static class ToolsBench
 
             void Find(int id)
             {
-                if ((store.Ui[id].Flags & UiFlags.Text) != 0 && store.GetText(store.NodeOf(id)) == wanted) label = id;
-                for (int c = store.Tree.FirstChild(id); c != 0 && label == 0; c = store.Tree.NextSibling(c)) Find(c);
+                if ((store.Ui[id].Flags & UiFlags.Text) != 0 && store.GetText(store.NodeOf(id)) == wanted)
+                {
+                    label = id;
+                }
+
+                for (int c = store.Tree.FirstChild(id); c != 0 && label == 0; c = store.Tree.NextSibling(c))
+                {
+                    Find(c);
+                }
             }
         });
 
@@ -270,14 +287,18 @@ static class ToolsBench
         md.AppendLine();
         md.AppendLine("| operation | median µs | allocated per op | note |");
         md.AppendLine("|---|---:|---:|---|");
-        foreach (var r in rows) md.AppendLine($"| {r.Name} | {r.Us:0.000} | {r.Bytes} B | {r.Note} |");
+        foreach (var r in rows)
+        {
+            md.AppendLine($"| {r.Name} | {r.Us:0.000} | {r.Bytes} B | {r.Note} |");
+        }
+
         Console.WriteLine();
         Console.Write(md);
         Directory.CreateDirectory(o.OutDir);
         File.WriteAllText(Path.Combine(o.OutDir, "tools.md"), md.ToString());
         Console.WriteLine($"Wrote {Path.Combine(o.OutDir, "tools.md")}");
 
-        void Add(string name, (double Us, long Bytes) t, string note = "") { lock (rows) rows.Add((name, t.Us, t.Bytes, note)); }
+        void Add(string name, (double Us, long Bytes) t, string note = "") { lock (rows) { rows.Add((name, t.Us, t.Bytes, note)); } }
 
         // Each section on a fresh thread: the store, graph and dispatcher are per thread, so one section's leftovers
         // (grown arrays, a theme, timers) can't slow the next.
@@ -287,7 +308,10 @@ static class ToolsBench
             var t = new Thread(() => { try { section(); } catch (Exception e) { failed = e; } }, 16 << 20);
             t.Start();
             t.Join();
-            if (failed != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failed).Throw();
+            if (failed != null)
+            {
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failed).Throw();
+            }
         }
 
         // The median time and bytes of `measured` alone, each run after an untimed `frame`.

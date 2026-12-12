@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Apps.Signals;
@@ -34,8 +35,16 @@ public sealed class SignalsServicesApp : ISignalsPage
     public SignalsServicesApp(IRenderHost host)
     {
         _host = host;
-        for (int c = 0; c < 3; c++) _columns[c] = new Signal<IReadOnlyList<Card>>(Array.Empty<Card>());
-        for (int i = 0; i < 7; i++) Add(i < 4 ? 0 : i < 6 ? 1 : 2);
+        for (int c = 0; c < 3; c++)
+        {
+            _columns[c] = new Signal<IReadOnlyList<Card>>(Array.Empty<Card>());
+        }
+
+        for (int i = 0; i < 7; i++)
+        {
+            Add(i < 4 ? 0 : i < 6 ? 1 : 2);
+        }
+
         _window = SignalWindow.Mount(host, App);
         _window.Keymap = new Keymap()
             .Bind("secondary-n", new NewCard())
@@ -75,7 +84,10 @@ public sealed class SignalsServicesApp : ISignalsPage
         if (title != null)
         {
             title = title.Trim().Split('\n')[0];
-            if (title.Length > 60) title = title[..60] + "…";
+            if (title.Length > 60)
+            {
+                title = title[..60] + "…";
+            }
         }
         var card = new Card(_next, string.IsNullOrEmpty(title) ? Titles[_next % Titles.Length] : title);
         _next++;
@@ -85,7 +97,13 @@ public sealed class SignalsServicesApp : ISignalsPage
     void Move(Card card, int to)
     {
         for (int c = 0; c < 3; c++)
-            if (_columns[c].Peek().Contains(card)) _columns[c].Value = _columns[c].Peek().Where(x => x != card).ToArray();
+        {
+            if (_columns[c].Peek().Contains(card))
+            {
+                _columns[c].Value = _columns[c].Peek().Where(x => x != card).ToArray();
+            }
+        }
+
         _columns[to].Value = [.. _columns[to].Peek(), card];
     }
 
@@ -94,12 +112,19 @@ public sealed class SignalsServicesApp : ISignalsPage
     {
         var start = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Board.txt");
         var path = await Dialogs.SaveFile([new FileFilter("Text", "txt")], start, _host as PlatformWindow);
-        if (path == null) return;
+        if (path == null)
+        {
+            return;
+        }
+
         var lines = new List<string>();
         for (int c = 0; c < 3; c++)
         {
             lines.Add(_names[c]);
-            foreach (var card in _columns[c].Peek()) lines.Add("  " + card.Title);
+            foreach (var card in _columns[c].Peek())
+            {
+                lines.Add("  " + card.Title);
+            }
         }
         await File.WriteAllLinesAsync(path, lines);
     }
@@ -198,7 +223,14 @@ public sealed class SignalsServicesApp : ISignalsPage
             _window.Dispatch(new KeyDownEvent(Key.K, ModifierKeys.Primary));
             _window.Dispatch(new KeyDownEvent(Key.T, ModifierKeys.Primary));
         }
-        if (tick % 180 == 90) _broken.Value = !_broken.Peek();
-        if (tick % 300 == 150 && _next < 12) _window.Dispatch(new KeyDownEvent(Key.N, ModifierKeys.Primary));
+        if (tick % 180 == 90)
+        {
+            _broken.Value = !_broken.Peek();
+        }
+
+        if (tick % 300 == 150 && _next < 12)
+        {
+            _window.Dispatch(new KeyDownEvent(Key.N, ModifierKeys.Primary));
+        }
     }
 }

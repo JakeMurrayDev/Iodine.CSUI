@@ -134,10 +134,17 @@ public sealed class LayoutTree
     internal int EarlierEntry()
     {
         int e = _earlierFree;
-        if (e >= 0) _earlierFree = EarlierSizes[e].Next;
+        if (e >= 0)
+        {
+            _earlierFree = EarlierSizes[e].Next;
+        }
         else
         {
-            if (_earlierTop == EarlierSizes.Length) Array.Resize(ref EarlierSizes, Math.Max(64, EarlierSizes.Length * 2));
+            if (_earlierTop == EarlierSizes.Length)
+            {
+                Array.Resize(ref EarlierSizes, Math.Max(64, EarlierSizes.Length * 2));
+            }
+
             e = _earlierTop++;
         }
         EarlierSizes[e].Next = -1;
@@ -164,13 +171,21 @@ public sealed class LayoutTree
             _earlierFree = -1;
             return;
         }
-        if (_earlierTop == _earlierLive && EarlierSizes.Length <= Math.Max(64, _earlierLive * 2)) return;
+        if (_earlierTop == _earlierLive && EarlierSizes.Length <= Math.Max(64, _earlierLive * 2))
+        {
+            return;
+        }
+
         var to = new SizeEntry[Math.Max(64, _earlierLive)];
         int top = 0;
         for (int id = 1; id < _top; id++)
         {
             ref var n = ref Nodes[id];
-            if ((n.Flags & (RecordFlags.Live | RecordFlags.Leaf)) != RecordFlags.Live || n.Payload == 0) continue;
+            if ((n.Flags & (RecordFlags.Live | RecordFlags.Leaf)) != RecordFlags.Live || n.Payload == 0)
+            {
+                continue;
+            }
+
             int from = n.Payload - 1;
             n.Payload = top + 1;
             while (true)
@@ -179,7 +194,10 @@ public sealed class LayoutTree
                 from = to[top].Next;
                 to[top].Next = from >= 0 ? top + 1 : -1;
                 top++;
-                if (from < 0) break;
+                if (from < 0)
+                {
+                    break;
+                }
             }
         }
         EarlierSizes = to;
@@ -248,7 +266,11 @@ public sealed class LayoutTree
         if (_freeCount != 0)
         {
             int w = _freeHint;
-            while (_freeBits[w] == 0) w++;
+            while (_freeBits[w] == 0)
+            {
+                w++;
+            }
+
             _freeHint = w;
             ulong bits = _freeBits[w];
             id = (w << 6) | BitOperations.TrailingZeroCount(bits);
@@ -257,7 +279,11 @@ public sealed class LayoutTree
         }
         else
         {
-            if (_top == Nodes.Length) Grow();
+            if (_top == Nodes.Length)
+            {
+                Grow();
+            }
+
             id = _top++;
         }
         ref var n = ref Nodes[id];
@@ -266,7 +292,11 @@ public sealed class LayoutTree
         n.Gen = gen;
         n.Flags = RecordFlags.Live;
         n.Style = StyleTable.DefaultId;
-        if (Ink != null) Ink[id] = default;
+        if (Ink != null)
+        {
+            Ink[id] = default;
+        }
+
         _live++;
         return id;
     }
@@ -275,9 +305,17 @@ public sealed class LayoutTree
     public void Free(int id)
     {
         ref var n = ref Nodes[id];
-        if (_content.Count != 0 && KeepsContent(Styles.Get(n.Style))) _content.Remove(id);
+        if (_content.Count != 0 && KeepsContent(Styles.Get(n.Style)))
+        {
+            _content.Remove(id);
+        }
+
         Styles.Release(n.Style);
-        if ((n.Flags & RecordFlags.Leaf) == 0 && n.Payload != 0) FreeEarlier(n.Payload - 1);
+        if ((n.Flags & RecordFlags.Leaf) == 0 && n.Payload != 0)
+        {
+            FreeEarlier(n.Payload - 1);
+        }
+
         int gen = n.Gen + 1;
         n = default;
         n.Gen = gen;
@@ -295,13 +333,20 @@ public sealed class LayoutTree
         }
         _freeBits[id >> 6] |= 1UL << id;
         _freeCount++;
-        if ((id >> 6) < _freeHint) _freeHint = id >> 6;
+        if ((id >> 6) < _freeHint)
+        {
+            _freeHint = id >> 6;
+        }
     }
 
     /// <summary>Free every node and style at once (for trees rebuilt every frame).</summary>
     public void Clear()
     {
-        if (_freeCount != 0) Array.Clear(_freeBits, 0, (_top + 63) >> 6);
+        if (_freeCount != 0)
+        {
+            Array.Clear(_freeBits, 0, (_top + 63) >> 6);
+        }
+
         _freeCount = 0;
         _freeHint = 0;
         _top = 1;
@@ -321,10 +366,19 @@ public sealed class LayoutTree
         n = (n + 63) & ~63;   // whole words of free bits
         Array.Resize(ref Nodes, n);
         Array.Resize(ref _freeBits, n / 64);
-        if (Ink != null) Array.Resize(ref Ink, n);
+        if (Ink != null)
+        {
+            Array.Resize(ref Ink, n);
+        }
         // Slots made again after a trim start at the highest generation a trimmed slot reached, so a
         // handle to a trimmed slot never matches the node that later takes it.
-        if (_genFloor != 0) for (int i = old; i < n; i++) Nodes[i].Gen = _genFloor;
+        if (_genFloor != 0)
+        {
+            for (int i = old; i < n; i++)
+            {
+                Nodes[i].Gen = _genFloor;
+            }
+        }
     }
 
     int _genFloor;
@@ -339,7 +393,10 @@ public sealed class LayoutTree
     public void TrimExcess(int headroom = 0)
     {
         int top = _top;
-        while (top > 1 && (Nodes[top - 1].Flags & RecordFlags.Live) == 0) top--;
+        while (top > 1 && (Nodes[top - 1].Flags & RecordFlags.Live) == 0)
+        {
+            top--;
+        }
         // Free slots from top up stop being free slots and become never-used ones again.
         for (int id = top; id < _top; id++)
         {
@@ -348,16 +405,31 @@ public sealed class LayoutTree
             if ((word & bit) != 0) { word &= ~bit; _freeCount--; }
         }
         _top = top;
-        if (_freeCount == 0) _freeHint = 0;
+        if (_freeCount == 0)
+        {
+            _freeHint = 0;
+        }
+
         _content.TrimExcess();
         CompactEarlier();
 
         int n = Math.Max(256, (top + headroom + 63) & ~63);
-        if (n >= Nodes.Length) return;
-        for (int id = n; id < Nodes.Length; id++) _genFloor = Math.Max(_genFloor, Nodes[id].Gen);
+        if (n >= Nodes.Length)
+        {
+            return;
+        }
+
+        for (int id = n; id < Nodes.Length; id++)
+        {
+            _genFloor = Math.Max(_genFloor, Nodes[id].Gen);
+        }
+
         Array.Resize(ref Nodes, n);
         Array.Resize(ref _freeBits, n / 64);
-        if (Ink != null) Array.Resize(ref Ink, n);
+        if (Ink != null)
+        {
+            Array.Resize(ref Ink, n);
+        }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -372,8 +444,15 @@ public sealed class LayoutTree
         ref var c = ref Nodes[child];
         c.Parent = parent;
         c.NextSibling = 0;
-        if (p.LastChild != 0) Nodes[p.LastChild].NextSibling = child;
-        else p.FirstChild = child;
+        if (p.LastChild != 0)
+        {
+            Nodes[p.LastChild].NextSibling = child;
+        }
+        else
+        {
+            p.FirstChild = child;
+        }
+
         p.LastChild = child;
         p.ChildCount++;
     }
@@ -395,7 +474,11 @@ public sealed class LayoutTree
     public void SetLeaf(int id, int payload)
     {
         ref var n = ref Nodes[id];
-        if ((n.Flags & RecordFlags.Leaf) == 0 && n.Payload != 0) FreeEarlier(n.Payload - 1);
+        if ((n.Flags & RecordFlags.Leaf) == 0 && n.Payload != 0)
+        {
+            FreeEarlier(n.Payload - 1);
+        }
+
         n.Earlier = 0;
         n.Flags |= RecordFlags.Leaf;
         n.Payload = payload;
@@ -469,7 +552,9 @@ public sealed class LayoutTree
     {
         Nodes[id].Flags |= RecordFlags.Changed;
         for (int n = id; n != 0; n = Nodes[n].Parent)
+        {
             Nodes[n].Flags = Nodes[n].Flags & ~(RecordFlags.SizeValid | RecordFlags.LayoutValid) | RecordFlags.ChangedBelow;
+        }
     }
 
     /// <summary>
@@ -481,7 +566,10 @@ public sealed class LayoutTree
     public void MarkChanged(int id, ChangeMarks how = ChangeMarks.Changed)
     {
         Nodes[id].Flags |= (RecordFlags)((int)(how & ~ChangeMarks.Below) << 4);
-        for (int n = id; n != 0; n = Nodes[n].Parent) Nodes[n].Flags |= RecordFlags.ChangedBelow;
+        for (int n = id; n != 0; n = Nodes[n].Parent)
+        {
+            Nodes[n].Flags |= RecordFlags.ChangedBelow;
+        }
     }
 
     /// <summary>Whether the node or anything below it has a change mark.</summary>
@@ -495,9 +583,17 @@ public sealed class LayoutTree
     /// </summary>
     public void MarkMoved(int id, MoveMarks how = MoveMarks.Moved)
     {
-        if (!TracksMoves) return;
+        if (!TracksMoves)
+        {
+            return;
+        }
+
         ref var m = ref Nodes[id].Moves;
-        if ((m & how) == how) return;   // marked so before: its ancestors have Below already
+        if ((m & how) == how)
+        {
+            return;   // marked so before: its ancestors have Below already
+        }
+
         m |= how;
         MarkBelow(Nodes[id].Parent);
     }
@@ -509,15 +605,29 @@ public sealed class LayoutTree
     /// </summary>
     public void MarkLinked(int child, bool joined)
     {
-        if (!TracksMoves) return;
+        if (!TracksMoves)
+        {
+            return;
+        }
+
         ref var c = ref Nodes[child];
-        if (joined) c.Moves |= MoveMarks.Moved;
-        if (c.Moves != MoveMarks.None) MarkBelow(c.Parent);
+        if (joined)
+        {
+            c.Moves |= MoveMarks.Moved;
+        }
+
+        if (c.Moves != MoveMarks.None)
+        {
+            MarkBelow(c.Parent);
+        }
     }
 
     void MarkBelow(int id)
     {
-        for (int n = id; n != 0 && (Nodes[n].Moves & MoveMarks.Below) == 0; n = Nodes[n].Parent) Nodes[n].Moves |= MoveMarks.Below;
+        for (int n = id; n != 0 && (Nodes[n].Moves & MoveMarks.Below) == 0; n = Nodes[n].Parent)
+        {
+            Nodes[n].Moves |= MoveMarks.Below;
+        }
     }
 
     /// <summary>
@@ -547,9 +657,16 @@ public sealed class LayoutTree
     {
         var key = (id, Nodes[id].Gen);
         var all = _fixed ??= new();
-        if (!all.Add(key)) return;
+        if (!all.Add(key))
+        {
+            return;
+        }
+
         (FixedPlaced ??= new()).Add(key);
-        if (all.Count > 2 * _fixedKept + 16) PruneFixed();
+        if (all.Count > 2 * _fixedKept + 16)
+        {
+            PruneFixed();
+        }
     }
 
     /// <summary>How many fixed boxes the tree keeps track of, freed ones not yet dropped included.</summary>
@@ -569,19 +686,45 @@ public sealed class LayoutTree
     internal void SetViewport(int root, Size size)
     {
         Viewport = size;
-        if (_fixed is null) return;
+        if (_fixed is null)
+        {
+            return;
+        }
+
         var sizes = _viewports ??= new();
         int i = 0;
-        while (i < sizes.Count && sizes[i].Root != root) i++;
-        if (i < sizes.Count && sizes[i].Size == size) return;
-        if (i < sizes.Count) sizes[i] = (root, size);
-        else sizes.Add((root, size));
+        while (i < sizes.Count && sizes[i].Root != root)
+        {
+            i++;
+        }
+
+        if (i < sizes.Count && sizes[i].Size == size)
+        {
+            return;
+        }
+
+        if (i < sizes.Count)
+        {
+            sizes[i] = (root, size);
+        }
+        else
+        {
+            sizes.Add((root, size));
+        }
+
         PruneFixed();
         foreach (var (id, _) in _fixed)
         {
             int top = id;
-            while (Nodes[top].Parent != 0) top = Nodes[top].Parent;
-            if (top == root) MarkDirty(id);
+            while (Nodes[top].Parent != 0)
+            {
+                top = Nodes[top].Parent;
+            }
+
+            if (top == root)
+            {
+                MarkDirty(id);
+            }
         }
     }
 
@@ -608,9 +751,18 @@ public sealed class LayoutTree
     {
         var marks = Nodes[id].Moves;
         Nodes[id].Moves = MoveMarks.None;
-        if ((marks & MoveMarks.Below) == 0) return;   // a view that only scrolled: nothing in it is marked
+        if ((marks & MoveMarks.Below) == 0)
+        {
+            return;   // a view that only scrolled: nothing in it is marked
+        }
+
         for (int c = Nodes[id].FirstChild; c != 0; c = Nodes[c].NextSibling)
-            if (Nodes[c].Moves != MoveMarks.None) ClearMoves(c);
+        {
+            if (Nodes[c].Moves != MoveMarks.None)
+            {
+                ClearMoves(c);
+            }
+        }
     }
 
     /// <summary>The node's change marks, cleared. A reader takes them top down, so it skips a subtree whose top has none.</summary>
@@ -660,7 +812,11 @@ public static class FlexLayout
     internal static void Place(LayoutTree t, LayoutTree.Record[] nodes, int id, float x, float y, float w, float h)
     {
         ref var b = ref nodes[id].Box;
-        if (t.TracksMoves && (b.X != x || b.Y != y || b.Width != w || b.Height != h)) t.MarkMoved(id);
+        if (t.TracksMoves && (b.X != x || b.Y != y || b.Width != w || b.Height != h))
+        {
+            t.MarkMoved(id);
+        }
+
         b.X = x; b.Y = y; b.Width = w; b.Height = h;
     }
 
@@ -669,7 +825,11 @@ public static class FlexLayout
     internal static void Resize(LayoutTree t, LayoutTree.Record[] nodes, int id, float w, float h)
     {
         ref var b = ref nodes[id].Box;
-        if (t.TracksMoves && (b.Width != w || b.Height != h)) t.MarkMoved(id);
+        if (t.TracksMoves && (b.Width != w || b.Height != h))
+        {
+            t.MarkMoved(id);
+        }
+
         b.Width = w; b.Height = h;
     }
 
@@ -678,7 +838,11 @@ public static class FlexLayout
     internal static void Move(LayoutTree t, LayoutTree.Record[] nodes, int id, float x, float y)
     {
         ref var b = ref nodes[id].Box;
-        if (t.TracksMoves && (b.X != x || b.Y != y)) t.MarkMoved(id);
+        if (t.TracksMoves && (b.X != x || b.Y != y))
+        {
+            t.MarkMoved(id);
+        }
+
         b.X = x; b.Y = y;
     }
 
@@ -714,8 +878,16 @@ public static class FlexLayout
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static float Clamp(float v, float min, float max)
     {
-        if (v > max) v = max;
-        if (v < min) v = min;
+        if (v > max)
+        {
+            v = max;
+        }
+
+        if (v < min)
+        {
+            v = min;
+        }
+
         return v;
     }
 
@@ -735,9 +907,16 @@ public static class FlexLayout
         ref var n = ref t.Nodes[id];
         if (perform)
         {
-            if ((n.Flags & LayoutTree.RecordFlags.LayoutValid) != 0 && n.LayoutKey.Matches(kw, kh, aw, ah)) return (n.Box.Width, n.Box.Height);
+            if ((n.Flags & LayoutTree.RecordFlags.LayoutValid) != 0 && n.LayoutKey.Matches(kw, kh, aw, ah))
+            {
+                return (n.Box.Width, n.Box.Height);
+            }
         }
-        else if ((n.Flags & LayoutTree.RecordFlags.SizeValid) != 0 && n.SizeKey.Matches(kw, kh, aw, ah)) return (n.SizeW, n.SizeH);
+        else if ((n.Flags & LayoutTree.RecordFlags.SizeValid) != 0 && n.SizeKey.Matches(kw, kh, aw, ah))
+        {
+            return (n.SizeW, n.SizeH);
+        }
+
         return Work(t, id, kw, kh, aw, ah, perform);
     }
 
@@ -761,11 +940,18 @@ public static class FlexLayout
                 for (int i = n.Earlier, e = n.Payload - 1; i > 0; i--)
                 {
                     ref var x = ref pool[e];
-                    if (x.Key.Matches(kw, kh, aw, ah)) return (x.W, x.H);
+                    if (x.Key.Matches(kw, kh, aw, ah))
+                    {
+                        return (x.W, x.H);
+                    }
+
                     e = x.Next;
                 }
             }
-            if ((n.Flags & LayoutTree.RecordFlags.LayoutValid) != 0 && n.LayoutKey.Matches(kw, kh, aw, ah)) return (n.Box.Width, n.Box.Height);
+            if ((n.Flags & LayoutTree.RecordFlags.LayoutValid) != 0 && n.LayoutKey.Matches(kw, kh, aw, ah))
+            {
+                return (n.Box.Width, n.Box.Height);
+            }
         }
 
         var result = (n.Flags & LayoutTree.RecordFlags.Leaf) != 0 ? LayoutLeaf(t, id, kw, kh, aw, ah, perform)
@@ -784,8 +970,14 @@ public static class FlexLayout
             // (A leaf keeps none: it works out only itself again.)
             if ((n.Flags & LayoutTree.RecordFlags.Leaf) == 0)
             {
-                if ((n.Flags & LayoutTree.RecordFlags.SizeValid) != 0) KeepEarlier(t, ref n);
-                else n.Earlier = 0;
+                if ((n.Flags & LayoutTree.RecordFlags.SizeValid) != 0)
+                {
+                    KeepEarlier(t, ref n);
+                }
+                else
+                {
+                    n.Earlier = 0;
+                }
             }
             n.SizeKey = new LayoutTree.CacheKey(kw, kh, aw, ah);
             n.SizeW = result.Item1; n.SizeH = result.Item2;
@@ -799,7 +991,11 @@ public static class FlexLayout
     static void KeepEarlier(LayoutTree t, ref LayoutTree.Record n)
     {
         int at = Math.Min((int)n.Earlier, LayoutTree.MaxEarlier - 1);
-        if (n.Payload == 0) n.Payload = t.EarlierEntry() + 1;
+        if (n.Payload == 0)
+        {
+            n.Payload = t.EarlierEntry() + 1;
+        }
+
         int e = n.Payload - 1;
         for (int i = 0; i < at; i++)
         {
@@ -820,7 +1016,11 @@ public static class FlexLayout
     internal static Bounds OwnInk(in Style st, float w, float h)
     {
         var own = new Bounds(0, 0, w, h);
-        if (st.Shadow is not BoxShadow sh) return own;
+        if (st.Shadow is not BoxShadow sh)
+        {
+            return own;
+        }
+
         return own.Union(own.Offset(sh.Offset).Dilate(sh.Spread + sh.Blur * 3));
     }
 
@@ -834,8 +1034,14 @@ public static class FlexLayout
         h = float.IsNaN(kh) ? st.Height.Resolve(ah) : kh;
         if (useRatio && st.AspectRatio > 0)
         {
-            if (float.IsNaN(h) && !float.IsNaN(w)) h = w / st.AspectRatio;
-            else if (float.IsNaN(w) && !float.IsNaN(h)) w = h * st.AspectRatio;
+            if (float.IsNaN(h) && !float.IsNaN(w))
+            {
+                h = w / st.AspectRatio;
+            }
+            else if (float.IsNaN(w) && !float.IsNaN(h))
+            {
+                w = h * st.AspectRatio;
+            }
         }
     }
 
@@ -848,15 +1054,25 @@ public static class FlexLayout
         if (float.IsNaN(w) || float.IsNaN(h))
         {
             var m = t.Measurer!.Measure(t, id, t.Nodes[id].Payload, float.IsNaN(w) ? aw - padW : w - padW);
-            if (float.IsNaN(w)) w = m.Width + padW;
-            if (float.IsNaN(h)) h = st.AspectRatio > 0 ? w / st.AspectRatio : m.Height + padH;
+            if (float.IsNaN(w))
+            {
+                w = m.Width + padW;
+            }
+
+            if (float.IsNaN(h))
+            {
+                h = st.AspectRatio > 0 ? w / st.AspectRatio : m.Height + padH;
+            }
         }
         w = Clamp(w, ResolveOr(st.MinWidth, aw, 0), ResolveOr(st.MaxWidth, aw, float.PositiveInfinity));
         h = Clamp(h, ResolveOr(st.MinHeight, ah, 0), ResolveOr(st.MaxHeight, ah, float.PositiveInfinity));
         // Content can draw outside a box its parent sized (text squeezed narrower than its line still
         // draws the whole line), so the leaf's ink comes from its measurer, not from w and h.
         if (perform && t.Ink is { } ink)
+        {
             ink[id] = OwnInk(st, w, h).Union(t.Measurer!.Ink(t, id, t.Nodes[id].Payload, w, h));
+        }
+
         return (w, h);
     }
 
@@ -877,9 +1093,20 @@ public static class FlexLayout
         }
         float minW = ResolveOr(st.MinWidth, aw, 0), maxW = ResolveOr(st.MaxWidth, aw, float.PositiveInfinity);
         float minH = ResolveOr(st.MinHeight, ah, 0), maxH = ResolveOr(st.MaxHeight, ah, float.PositiveInfinity);
-        if (!float.IsNaN(w)) w = Clamp(w, minW, maxW);
-        if (!float.IsNaN(h)) h = Clamp(h, minH, maxH);
-        if (!perform && !float.IsNaN(w) && !float.IsNaN(h)) return (w, h);   // its style or ratio gives both
+        if (!float.IsNaN(w))
+        {
+            w = Clamp(w, minW, maxW);
+        }
+
+        if (!float.IsNaN(h))
+        {
+            h = Clamp(h, minH, maxH);
+        }
+
+        if (!perform && !float.IsNaN(w) && !float.IsNaN(h))
+        {
+            return (w, h);   // its style or ratio gives both
+        }
 
         var pad = st.Padding;
         var bor = st.BorderWidths;
@@ -892,8 +1119,15 @@ public static class FlexLayout
         float availInnerH = !float.IsNaN(innerH) ? innerH : ah - pbH;
         // Items along a scroll axis aren't shrunk to fit; nor are a measured node's (MeasureContent).
         bool scrollMain = (((int)(row ? st.OverflowX : st.OverflowY) | (st.MeasureContent ? 2 : 0)) & 2) != 0;
-        if (st.OverflowX == Overflow.Scroll) availInnerW = float.PositiveInfinity;
-        if (st.OverflowY == Overflow.Scroll) availInnerH = float.PositiveInfinity;
+        if (st.OverflowX == Overflow.Scroll)
+        {
+            availInnerW = float.PositiveInfinity;
+        }
+
+        if (st.OverflowY == Overflow.Scroll)
+        {
+            availInnerH = float.PositiveInfinity;
+        }
 
         float innerMain = row ? innerW : innerH;
         float innerCross = row ? innerH : innerW;
@@ -902,10 +1136,17 @@ public static class FlexLayout
         float mainGap = row ? st.ColumnGap : st.RowGap, crossGap = row ? st.RowGap : st.ColumnGap;
 
         int count = nodes[id].ChildCount;
-        if (count == 0) return LayoutChildless(t, id, st, row, w, h, innerMain, innerCross, minW, maxW, minH, maxH, perform);
+        if (count == 0)
+        {
+            return LayoutChildless(t, id, st, row, w, h, innerMain, innerCross, minW, maxW, minH, maxH, perform);
+        }
+
         int itemTop = t.FlexItemTop;
         if (itemTop + count > t.FlexItems.Length)
+        {
             Array.Resize(ref t.FlexItems, Math.Max(itemTop + count, t.FlexItems.Length * 2));   // ancestors keep the slices they hold
+        }
+
         Span<Item> items = t.FlexItems.AsSpan(itemTop, count);
         t.FlexItemTop = itemTop + count;
         Line[]? rentedLines = null;
@@ -917,7 +1158,11 @@ public static class FlexLayout
             for (int c = nodes[id].FirstChild; c != 0; c = nodes[c].NextSibling)
             {
                 ref readonly var cs = ref t.StyleOf(c);
-                if (cs.Hidden || cs.Position != Position.Relative) continue;
+                if (cs.Hidden || cs.Position != Position.Relative)
+                {
+                    continue;
+                }
+
                 ref var it = ref items[ni++];
                 it.Node = c;
                 var m = cs.Margin;
@@ -940,8 +1185,14 @@ public static class FlexLayout
                 float basisDef = cs.FlexBasis.Resolve(innerMain);
                 bool contentBased = false;
                 float basis;
-                if (!float.IsNaN(basisDef)) basis = basisDef;
-                else if (!float.IsNaN(mainDef)) basis = mainDef;
+                if (!float.IsNaN(basisDef))
+                {
+                    basis = basisDef;
+                }
+                else if (!float.IsNaN(mainDef))
+                {
+                    basis = mainDef;
+                }
                 else
                 {
                     float cAvailW = (row ? availMain : availCross) - (row ? it.MarginMainStart + it.MarginMainEnd : marginCross);
@@ -961,7 +1212,10 @@ public static class FlexLayout
                 it.Shrink = cs.FlexShrink;
                 hypothetical += it.Main + it.MarginMainStart + it.MarginMainEnd;
             }
-            if (ni > 1) hypothetical += mainGap * (ni - 1);
+            if (ni > 1)
+            {
+                hypothetical += mainGap * (ni - 1);
+            }
 
             // Break into lines: where the next item would pass the container's main size (or, while that is
             // unknown, its maximum or the space available). One line unless wrapping.
@@ -986,7 +1240,10 @@ public static class FlexLayout
                         start = i;
                         run = outer;
                     }
-                    else run += (i > start ? mainGap : 0) + outer;
+                    else
+                    {
+                        run += (i > start ? mainGap : 0) + outer;
+                    }
                 }
                 lines[lineCount++] = new Line { Start = start, End = ni };
             }
@@ -996,14 +1253,30 @@ public static class FlexLayout
             if (float.IsNaN(innerMain))
             {
                 float longest = lineCount == 1 ? hypothetical : 0;
-                if (lineCount > 1) for (int l = 0; l < lineCount; l++) longest = MathF.Max(longest, HypotheticalMain(items, lines[l], mainGap));
+                if (lineCount > 1)
+                {
+                    for (int l = 0; l < lineCount; l++)
+                    {
+                        longest = MathF.Max(longest, HypotheticalMain(items, lines[l], mainGap));
+                    }
+                }
+
                 float min = row ? minW - pbW : minH - pbH, max = row ? maxW - pbW : maxH - pbH;
                 innerMain = Clamp(longest, MathF.Max(0, min), max);
             }
 
             // Grow / shrink each line (single pass).
-            if (lineCount == 1) Flex(items, lines[0], innerMain - hypothetical, scrollMain);
-            else for (int l = 0; l < lineCount; l++) Flex(items, lines[l], innerMain - HypotheticalMain(items, lines[l], mainGap), scrollMain);
+            if (lineCount == 1)
+            {
+                Flex(items, lines[0], innerMain - hypothetical, scrollMain);
+            }
+            else
+            {
+                for (int l = 0; l < lineCount; l++)
+                {
+                    Flex(items, lines[l], innerMain - HypotheticalMain(items, lines[l], mainGap), scrollMain);
+                }
+            }
 
             // Cross sizes: lay out items whose constraints are now final; defer stretch items whose line's
             // cross size is still unknown. A line is as tall as its tallest item.
@@ -1021,7 +1294,11 @@ public static class FlexLayout
                     bool final = perform && !it.DeferredStretch;
                     var (cw, ch) = Layout(t, c, row ? it.Main : it.KnownCross, row ? it.KnownCross : it.Main, cAvailW, cAvailH, final);
                     it.Cross = row ? ch : cw;
-                    if (final) Resize(t, nodes, c, cw, ch);
+                    if (final)
+                    {
+                        Resize(t, nodes, c, cw, ch);
+                    }
+
                     maxCross = MathF.Max(maxCross, it.Cross + marginCross);
                 }
                 line.Cross = maxCross;
@@ -1030,7 +1307,11 @@ public static class FlexLayout
             if (float.IsNaN(innerCross))
             {
                 float sum = 0;
-                for (int l = 0; l < lineCount; l++) sum += lines[l].Cross;
+                for (int l = 0; l < lineCount; l++)
+                {
+                    sum += lines[l].Cross;
+                }
+
                 sum += crossGap * (lineCount - 1);
                 float min = row ? minH - pbH : minW - pbW, max = row ? maxH - pbH : maxW - pbW;
                 innerCross = Clamp(sum, MathF.Max(0, min), max);
@@ -1038,22 +1319,46 @@ public static class FlexLayout
 
             float outW = row ? innerMain + pbW : innerCross + pbW;
             float outH = row ? innerCross + pbH : innerMain + pbH;
-            if (!float.IsNaN(w)) outW = w;
-            if (!float.IsNaN(h)) outH = h;
+            if (!float.IsNaN(w))
+            {
+                outW = w;
+            }
 
-            if (!perform) return (outW, outH);
+            if (!float.IsNaN(h))
+            {
+                outH = h;
+            }
+
+            if (!perform)
+            {
+                return (outW, outH);
+            }
 
             // Lines across the cross axis: one line fills the container; several share its spare space.
-            if (!multi) lines[0].Cross = innerCross;
+            if (!multi)
+            {
+                lines[0].Cross = innerCross;
+            }
             else
             {
                 float used = crossGap * (lineCount - 1);
-                for (int l = 0; l < lineCount; l++) used += lines[l].Cross;
+                for (int l = 0; l < lineCount; l++)
+                {
+                    used += lines[l].Cross;
+                }
+
                 float free = innerCross - used, at = 0, extra = 0;
                 switch (st.AlignContent)
                 {
                     case AlignContent.Stretch:
-                        if (free > 0) for (int l = 0; l < lineCount; l++) lines[l].Cross += free / lineCount;
+                        if (free > 0)
+                        {
+                            for (int l = 0; l < lineCount; l++)
+                            {
+                                lines[l].Cross += free / lineCount;
+                            }
+                        }
+
                         break;
                     case AlignContent.Center: at = free / 2; break;
                     case AlignContent.End: at = free; break;
@@ -1066,7 +1371,12 @@ public static class FlexLayout
                     at += lines[l].Cross + crossGap + extra;
                 }
                 if (st.Wrap == FlexWrap.WrapReverse)
-                    for (int l = 0; l < lineCount; l++) lines[l].Offset = innerCross - lines[l].Offset - lines[l].Cross;
+                {
+                    for (int l = 0; l < lineCount; l++)
+                    {
+                        lines[l].Offset = innerCross - lines[l].Offset - lines[l].Cross;
+                    }
+                }
             }
 
             // Deferred stretch items now get their line's cross size.
@@ -1076,7 +1386,11 @@ public static class FlexLayout
                 for (int i = line.Start; i < line.End; i++)
                 {
                     ref var it = ref items[i];
-                    if (!it.DeferredStretch) continue;
+                    if (!it.DeferredStretch)
+                    {
+                        continue;
+                    }
+
                     var c = it.Node;
                     float cross = MathF.Max(0, line.Cross - it.MarginCrossStart - it.MarginCrossEnd);
                     var (cw, ch) = Layout(t, c, row ? it.Main : cross, row ? cross : it.Main, row ? it.Main : cross, row ? cross : it.Main, true);
@@ -1098,7 +1412,11 @@ public static class FlexLayout
                 var line = lines[l];
                 int n = line.End - line.Start;
                 float used = n > 1 ? mainGap * (n - 1) : 0;
-                for (int i = line.Start; i < line.End; i++) used += items[i].Main + items[i].MarginMainStart + items[i].MarginMainEnd;
+                for (int i = line.Start; i < line.End; i++)
+                {
+                    used += items[i].Main + items[i].MarginMainStart + items[i].MarginMainEnd;
+                }
+
                 float remaining = MathF.Max(0, innerMain - used);
                 float offset = 0, extra = 0;
                 switch (st.JustifyContent)
@@ -1121,8 +1439,15 @@ public static class FlexLayout
                         _ => 0,
                     };
                     float cpos = crossStart + line.Offset + it.MarginCrossStart + crossOff;
-                    if (row) Move(t, nodes, it.Node, pos, cpos);
-                    else Move(t, nodes, it.Node, cpos, pos);
+                    if (row)
+                    {
+                        Move(t, nodes, it.Node, pos, cpos);
+                    }
+                    else
+                    {
+                        Move(t, nodes, it.Node, cpos, pos);
+                    }
+
                     if (gather) { ref readonly var ib = ref nodes[it.Node].Box; ink = ink.Union(inks![it.Node].Offset(new Point(ib.X, ib.Y))); }
                     pos += it.Main + it.MarginMainEnd;
                     contentMain = MathF.Max(contentMain, pos);
@@ -1134,18 +1459,27 @@ public static class FlexLayout
             float endMain = row ? pad.Right + bor.Right : pad.Bottom + bor.Bottom;
             float endCross = row ? pad.Bottom + bor.Bottom : pad.Right + bor.Right;
             if (LayoutTree.KeepsContent(st))
+            {
                 t.SetContentSize(id, row
                     ? new Size(contentMain + endMain, contentCross + endCross)
                     : new Size(contentCross + endCross, contentMain + endMain));
+            }
 
             PlaceAbsolute(t, id, st, outW, outH, gather, ref ink);
-            if (inks != null) inks[id] = ink;
+            if (inks != null)
+            {
+                inks[id] = ink;
+            }
+
             return (outW, outH);
         }
         finally
         {
             t.FlexItemTop = itemTop;
-            if (rentedLines != null) ArrayPool<Line>.Shared.Return(rentedLines);
+            if (rentedLines != null)
+            {
+                ArrayPool<Line>.Shared.Return(rentedLines);
+            }
         }
     }
 
@@ -1160,18 +1494,34 @@ public static class FlexLayout
         var pad = st.Padding;
         var bor = st.BorderWidths;
         float pbW = pad.Horizontal + bor.Horizontal, pbH = pad.Vertical + bor.Vertical;
-        if (float.IsNaN(innerMain)) innerMain = Clamp(0, MathF.Max(0, row ? minW - pbW : minH - pbH), row ? maxW - pbW : maxH - pbH);
-        if (float.IsNaN(innerCross)) innerCross = Clamp(0, MathF.Max(0, row ? minH - pbH : minW - pbW), row ? maxH - pbH : maxW - pbW);
+        if (float.IsNaN(innerMain))
+        {
+            innerMain = Clamp(0, MathF.Max(0, row ? minW - pbW : minH - pbH), row ? maxW - pbW : maxH - pbH);
+        }
+
+        if (float.IsNaN(innerCross))
+        {
+            innerCross = Clamp(0, MathF.Max(0, row ? minH - pbH : minW - pbW), row ? maxH - pbH : maxW - pbW);
+        }
+
         float outW = float.IsNaN(w) ? (row ? innerMain : innerCross) + pbW : w;
         float outH = float.IsNaN(h) ? (row ? innerCross : innerMain) + pbH : h;
-        if (!perform) return (outW, outH);
+        if (!perform)
+        {
+            return (outW, outH);
+        }
+
         if (LayoutTree.KeepsContent(st))
         {
             float endMain = row ? pad.Right + bor.Right : pad.Bottom + bor.Bottom;
             float endCross = row ? pad.Bottom + bor.Bottom : pad.Right + bor.Right;
             t.SetContentSize(id, row ? new Size(endMain, endCross) : new Size(endCross, endMain));
         }
-        if (t.Ink is { } inks) inks[id] = OwnInk(st, outW, outH);
+        if (t.Ink is { } inks)
+        {
+            inks[id] = OwnInk(st, outW, outH);
+        }
+
         return (outW, outH);
     }
 
@@ -1179,14 +1529,22 @@ public static class FlexLayout
     static float HypotheticalMain(Span<Item> items, in Line line, float gap)
     {
         float sum = line.End - line.Start > 1 ? gap * (line.End - line.Start - 1) : 0;
-        for (int i = line.Start; i < line.End; i++) sum += items[i].Main + items[i].MarginMainStart + items[i].MarginMainEnd;
+        for (int i = line.Start; i < line.End; i++)
+        {
+            sum += items[i].Main + items[i].MarginMainStart + items[i].MarginMainEnd;
+        }
+
         return sum;
     }
 
     /// <summary>Share a line's free main space (or its overflow) among its items by their grow (or shrink) factors.</summary>
     static void Flex(Span<Item> items, in Line line, float free, bool scrollMain)
     {
-        if (free == 0 || (free < 0 && scrollMain)) return;
+        if (free == 0 || (free < 0 && scrollMain))
+        {
+            return;
+        }
+
         float sumGrow = 0, sumShrinkScaled = 0;
         for (int i = line.Start; i < line.End; i++)
         {
@@ -1198,7 +1556,10 @@ public static class FlexLayout
             for (int i = line.Start; i < line.End; i++)
             {
                 ref var it = ref items[i];
-                if (it.Grow > 0) it.Main = Clamp(it.Main + free * it.Grow / sumGrow, it.Min, it.Max);
+                if (it.Grow > 0)
+                {
+                    it.Main = Clamp(it.Main + free * it.Grow / sumGrow, it.Min, it.Max);
+                }
             }
         }
         else if (free < 0 && sumShrinkScaled > 0)
@@ -1207,7 +1568,10 @@ public static class FlexLayout
             {
                 ref var it = ref items[i];
                 float s = it.Shrink * it.Basis;
-                if (s > 0) it.Main = Clamp(it.Main + free * s / sumShrinkScaled, it.Min, it.Max);
+                if (s > 0)
+                {
+                    it.Main = Clamp(it.Main + free * s / sumShrinkScaled, it.Min, it.Max);
+                }
             }
         }
     }
@@ -1224,24 +1588,43 @@ public static class FlexLayout
         for (int c = nodes[id].FirstChild; c != 0; c = nodes[c].NextSibling)
         {
             ref readonly var cs = ref t.StyleOf(c);
-            if (cs.Hidden || cs.Position == Position.Relative) continue;
+            if (cs.Hidden || cs.Position == Position.Relative)
+            {
+                continue;
+            }
+
             if (cs.Position == Position.Fixed)
             {
                 PlaceFixed(t, c, in cs);
                 // It draws wherever the window places it, so what holds it is never skipped as out of sight.
-                if (gather) ink = Bounds.Infinite;
+                if (gather)
+                {
+                    ink = Bounds.Infinite;
+                }
+
                 continue;
             }
             float pbBoxW = outW - bor.Horizontal, pbBoxH = outH - bor.Vertical;
             var ins = cs.Inset;
             float cw = cs.Width.Resolve(pbBoxW), ch = cs.Height.Resolve(pbBoxH);
-            if (float.IsNaN(cw) && !float.IsNaN(ins.Left) && !float.IsNaN(ins.Right)) cw = MathF.Max(0, pbBoxW - ins.Left - ins.Right);
-            if (float.IsNaN(ch) && !float.IsNaN(ins.Top) && !float.IsNaN(ins.Bottom)) ch = MathF.Max(0, pbBoxH - ins.Top - ins.Bottom);
+            if (float.IsNaN(cw) && !float.IsNaN(ins.Left) && !float.IsNaN(ins.Right))
+            {
+                cw = MathF.Max(0, pbBoxW - ins.Left - ins.Right);
+            }
+
+            if (float.IsNaN(ch) && !float.IsNaN(ins.Top) && !float.IsNaN(ins.Bottom))
+            {
+                ch = MathF.Max(0, pbBoxH - ins.Top - ins.Bottom);
+            }
+
             var (rw, rh) = Layout(t, c, cw, ch, pbBoxW, pbBoxH, true);
             float rx = !float.IsNaN(ins.Left) ? bor.Left + ins.Left : !float.IsNaN(ins.Right) ? outW - bor.Right - ins.Right - rw : bor.Left + pad.Left;
             float ry = !float.IsNaN(ins.Top) ? bor.Top + ins.Top : !float.IsNaN(ins.Bottom) ? outH - bor.Bottom - ins.Bottom - rh : bor.Top + pad.Top;
             Place(t, nodes, c, rx, ry, rw, rh);
-            if (gather && t.Ink is { } inks) ink = ink.Union(inks[c].Offset(new Point(rx, ry)));
+            if (gather && t.Ink is { } inks)
+            {
+                ink = ink.Union(inks[c].Offset(new Point(rx, ry)));
+            }
         }
     }
 
@@ -1253,8 +1636,16 @@ public static class FlexLayout
         float vw = t.Viewport.Width, vh = t.Viewport.Height;
         var ins = cs.Inset;
         float cw = cs.Width.Resolve(vw), ch = cs.Height.Resolve(vh);
-        if (float.IsNaN(cw) && !float.IsNaN(ins.Left) && !float.IsNaN(ins.Right)) cw = MathF.Max(0, vw - ins.Left - ins.Right);
-        if (float.IsNaN(ch) && !float.IsNaN(ins.Top) && !float.IsNaN(ins.Bottom)) ch = MathF.Max(0, vh - ins.Top - ins.Bottom);
+        if (float.IsNaN(cw) && !float.IsNaN(ins.Left) && !float.IsNaN(ins.Right))
+        {
+            cw = MathF.Max(0, vw - ins.Left - ins.Right);
+        }
+
+        if (float.IsNaN(ch) && !float.IsNaN(ins.Top) && !float.IsNaN(ins.Bottom))
+        {
+            ch = MathF.Max(0, vh - ins.Top - ins.Bottom);
+        }
+
         var (rw, rh) = Layout(t, c, cw, ch, vw, vh, true);
         float rx = !float.IsNaN(ins.Left) ? ins.Left : !float.IsNaN(ins.Right) ? vw - ins.Right - rw : 0;
         float ry = !float.IsNaN(ins.Top) ? ins.Top : !float.IsNaN(ins.Bottom) ? vh - ins.Bottom - rh : 0;

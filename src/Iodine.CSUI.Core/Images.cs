@@ -41,13 +41,21 @@ public sealed class ImageData
     /// </summary>
     public static ImageData Decode(ReadOnlySpan<byte> encoded)
     {
-        if (ImageAnimation.DecodeGif(encoded) is { } animated) return animated;
+        if (ImageAnimation.DecodeGif(encoded) is { } animated)
+        {
+            return animated;
+        }
+
         ImageResult r;
         unsafe
         {
             fixed (byte* p = encoded)
-            using (var stream = new UnmanagedMemoryStream(p, encoded.Length))
-                r = ImageResult.FromStream(stream, ColorComponents.RedGreenBlueAlpha);
+            {
+                using (var stream = new UnmanagedMemoryStream(p, encoded.Length))
+                {
+                    r = ImageResult.FromStream(stream, ColorComponents.RedGreenBlueAlpha);
+                }
+            }
         }
         ColorProfile.Of(encoded)?.ToSrgb(r.Data.AsSpan(0, r.Width * r.Height * 4));
         return FromRgba(r.Width, r.Height, r.Data, premultiplied: false);
@@ -70,8 +78,16 @@ public sealed class ImageData
     /// </summary>
     public static ImageData FromRgba(int width, int height, byte[] rgba, bool premultiplied)
     {
-        if (width <= 0 || height <= 0) throw new ArgumentOutOfRangeException(nameof(width), "An image needs pixels.");
-        if (rgba.Length < width * height * 4) throw new ArgumentException("Too few bytes for the size.", nameof(rgba));
+        if (width <= 0 || height <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(width), "An image needs pixels.");
+        }
+
+        if (rgba.Length < width * height * 4)
+        {
+            throw new ArgumentException("Too few bytes for the size.", nameof(rgba));
+        }
+
         if (!premultiplied)
         {
             var p = new byte[width * height * 4];
@@ -236,7 +252,13 @@ public sealed class ImagePages
     {
         int w = image.Width, h = image.Height;
         foreach (var page in _list)
-            if (page._shelves && TryShelf(page, w, h, out int x, out int y)) return Put(page, image, x, y);
+        {
+            if (page._shelves && TryShelf(page, w, h, out int x, out int y))
+            {
+                return Put(page, image, x, y);
+            }
+        }
+
         var p = AddPage(SharedPageSize, SharedPageSize, 1, shelves: true);
         TryShelf(p, w, h, out int px, out int py);
         return Put(p, image, px, py);
@@ -291,8 +313,17 @@ public sealed class ImagePages
         var page = AddPage(w, h, 1, shelves: false, layers: resident ? a.FrameCount : 1);
         page.Animated = image;
         if (resident)
-            for (int i = 0; i < a.FrameCount; i++) page.Uploads.Add((0, i, 0, 0, w, h, a.Frame(i)._pixels));
-        else page.Uploads.Add((0, 0, 0, 0, w, h, image._pixels));
+        {
+            for (int i = 0; i < a.FrameCount; i++)
+            {
+                page.Uploads.Add((0, i, 0, 0, w, h, a.Frame(i)._pixels));
+            }
+        }
+        else
+        {
+            page.Uploads.Add((0, 0, 0, 0, w, h, image._pixels));
+        }
+
         page.Live = 1;
         AnimationCount++;
         return new ImageSlot(page.Id, 0, 0, w, h);
@@ -309,7 +340,11 @@ public sealed class ImagePages
     /// </summary>
     public long Animate(int pageId, long now)
     {
-        if (!_pages.TryGetValue(pageId, out var page) || page.Animated is not { } image) return long.MaxValue;
+        if (!_pages.TryGetValue(pageId, out var page) || page.Animated is not { } image)
+        {
+            return long.MaxValue;
+        }
+
         var a = image.Animation!;
         if (!page.Started) { page.Start = now; page.Started = true; }
         long f = System.Diagnostics.Stopwatch.Frequency;
@@ -317,7 +352,10 @@ public sealed class ImagePages
         if (frame != page.Frame)
         {
             page.Frame = frame;
-            if (page.Layers > 1) page.Layer = frame;
+            if (page.Layers > 1)
+            {
+                page.Layer = frame;
+            }
             else
             {
                 // One layer: the new frame replaces the old, uploaded afresh by every renderer.
@@ -326,7 +364,11 @@ public sealed class ImagePages
                 page.Generation++;
             }
         }
-        if (_placed.TryGetValue(image, out var e)) e.LastFrame = _frame;
+        if (_placed.TryGetValue(image, out var e))
+        {
+            e.LastFrame = _frame;
+        }
+
         return nextMs == long.MaxValue ? long.MaxValue : page.Start + (nextMs * f + 999) / 1000;
     }
 
@@ -344,14 +386,22 @@ public sealed class ImagePages
     /// <summary>Let an image go now: its texels are no longer needed (until it is drawn again).</summary>
     public void Release(ImageData image)
     {
-        if (!_placed.Remove(image, out var e)) return;
+        if (!_placed.Remove(image, out var e))
+        {
+            return;
+        }
+
         Free(e.Slot.Page);
     }
 
     void Free(int pageId)
     {
         var page = _pages[pageId];
-        if (--page.Live > 0) return;
+        if (--page.Live > 0)
+        {
+            return;
+        }
+
         if (page._shelves)
         {
             // Nothing left on it: start it over, keeping the texture.
@@ -361,7 +411,11 @@ public sealed class ImagePages
             page.Generation++;
             return;
         }
-        if (page.Animated is not null) AnimationCount--;
+        if (page.Animated is not null)
+        {
+            AnimationCount--;
+        }
+
         _pages.Remove(pageId);
         _list.Remove(page);
         _bytes -= page.Bytes;
@@ -378,11 +432,21 @@ public sealed class ImagePages
         {
             _scratch.Clear();
             foreach (var (image, e) in _placed)
-                if (e.LastFrame < _frame) _scratch.Add(image);
+            {
+                if (e.LastFrame < _frame)
+                {
+                    _scratch.Add(image);
+                }
+            }
+
             _scratch.Sort(_byLastDrawn ??= (a, b) => _placed[a].LastFrame.CompareTo(_placed[b].LastFrame));
             foreach (var image in _scratch)
             {
-                if (_bytes <= Budget) break;
+                if (_bytes <= Budget)
+                {
+                    break;
+                }
+
                 Release(image);
             }
             _scratch.Clear();

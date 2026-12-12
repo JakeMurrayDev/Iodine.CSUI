@@ -1,5 +1,7 @@
 using System.Runtime.InteropServices;
+
 using SDL;
+
 using static SDL.SDL3;
 
 namespace Iodine.CSUI;
@@ -55,10 +57,13 @@ public static unsafe partial class Notifications
         get
         {
             if (s_supported == 0)
+            {
                 s_supported = NativeLibrary.TryLoad("SDL3", typeof(Notifications).Assembly, null, out var lib)
                     && NativeLibrary.TryGetExport(lib, "SDL_ShowNotificationWithProperties", out _)
                     && NativeLibrary.TryGetExport(lib, "SDL_RemoveNotification", out _)
                     && NativeLibrary.TryGetExport(lib, "SDL_RequestNotificationPermission", out _) ? 1 : -1;
+            }
+
             return s_supported > 0;
         }
     }
@@ -90,7 +95,13 @@ public static unsafe partial class Notifications
         NotificationPriority priority = NotificationPriority.Normal, uint replaces = 0, bool transient = false)
     {
         foreach (var a in actions ?? [])
-            if (a.Id == NotificationResponse.Default) throw new ArgumentException("The action id \"default\" is the notification's own.", nameof(actions));
+        {
+            if (a.Id == NotificationResponse.Default)
+            {
+                throw new ArgumentException("The action id \"default\" is the notification's own.", nameof(actions));
+            }
+        }
+
         Require();
         int n = actions?.Count ?? 0;
         var native = stackalloc NativeAction[Math.Max(n, 1)];
@@ -101,7 +112,11 @@ public static unsafe partial class Notifications
         try
         {
             SetString(props, "SDL.notification.title"u8, title);
-            if (message != null) SetString(props, "SDL.notification.message"u8, message);
+            if (message != null)
+            {
+                SetString(props, "SDL.notification.message"u8, message);
+            }
+
             if (n > 0)
             {
                 for (int i = 0; i < n; i++)
@@ -111,17 +126,47 @@ public static unsafe partial class Notifications
                     native[i].Id = Pin(actions![i].Id);
                     native[i].Label = Pin(actions[i].Label);
                 }
-                fixed (byte* k = "SDL.notification.actions"u8) SDL_SetPointerProperty(props, k, (IntPtr)native);
-                fixed (byte* k = "SDL.notification.action_count"u8) SDL_SetNumberProperty(props, k, n);
+                fixed (byte* k = "SDL.notification.actions"u8)
+                {
+                    SDL_SetPointerProperty(props, k, (IntPtr)native);
+                }
+
+                fixed (byte* k = "SDL.notification.action_count"u8)
+                {
+                    SDL_SetNumberProperty(props, k, n);
+                }
             }
             if (image != null)
             {
                 surface = SdlImages.Surface(image);
-                fixed (byte* k = "SDL.notification.image"u8) SDL_SetPointerProperty(props, k, (IntPtr)surface);
+                fixed (byte* k = "SDL.notification.image"u8)
+                {
+                    SDL_SetPointerProperty(props, k, (IntPtr)surface);
+                }
             }
-            if (priority != NotificationPriority.Normal) fixed (byte* k = "SDL.notification.priority"u8) SDL_SetNumberProperty(props, k, (long)priority);
-            if (replaces != 0) fixed (byte* k = "SDL.notification.replaces"u8) SDL_SetNumberProperty(props, k, replaces);
-            if (transient) fixed (byte* k = "SDL.notification.transient"u8) SDL_SetBooleanProperty(props, k, true);
+            if (priority != NotificationPriority.Normal)
+            {
+                fixed (byte* k = "SDL.notification.priority"u8)
+                {
+                    SDL_SetNumberProperty(props, k, (long)priority);
+                }
+            }
+
+            if (replaces != 0)
+            {
+                fixed (byte* k = "SDL.notification.replaces"u8)
+                {
+                    SDL_SetNumberProperty(props, k, replaces);
+                }
+            }
+
+            if (transient)
+            {
+                fixed (byte* k = "SDL.notification.transient"u8)
+                {
+                    SDL_SetBooleanProperty(props, k, true);
+                }
+            }
 
             uint id = ShowWithProperties(props);   // SDL copies what it keeps before it returns
             LastError = id == 0 ? SDL_GetError() : null;
@@ -130,8 +175,15 @@ public static unsafe partial class Notifications
         finally
         {
             SDL_DestroyProperties(props);
-            if (surface != null) SDL_DestroySurface(surface);
-            foreach (var p in pins) p.Free();
+            if (surface != null)
+            {
+                SDL_DestroySurface(surface);
+            }
+
+            foreach (var p in pins)
+            {
+                p.Free();
+            }
         }
 
         byte* Pin(string s)
@@ -153,22 +205,36 @@ public static unsafe partial class Notifications
 
     static void Require()
     {
-        if (!Supported) throw new PlatformNotSupportedException("The SDL library shipped has no notification functions.");
+        if (!Supported)
+        {
+            throw new PlatformNotSupportedException("The SDL library shipped has no notification functions.");
+        }
+
         Platform.Start();
-        if (!SDL_IsMainThread()) throw new InvalidOperationException("Show notifications from the UI thread: the one the windows run on.");
+        if (!SDL_IsMainThread())
+        {
+            throw new InvalidOperationException("Show notifications from the UI thread: the one the windows run on.");
+        }
     }
 
     static void SetString(SDL_PropertiesID props, ReadOnlySpan<byte> name, string value)
     {
         var utf8 = Platform.RentUtf8(value);
-        fixed (byte* n = name) fixed (byte* v = utf8) SDL_SetStringProperty(props, n, v);
+        fixed (byte* n = name) fixed (byte* v = utf8)
+        {
+            SDL_SetStringProperty(props, n, v);
+        }
+
         Platform.ReturnUtf8(utf8);
     }
 
     /// <summary>The platform loop's handler: whether <paramref name="e"/> was a notification's response.</summary>
     internal static bool Handle(SDL_Event* e)
     {
-        if (e->type != ActionInvokedEvent) return false;
+        if (e->type != ActionInvokedEvent)
+        {
+            return false;
+        }
         // { Uint32 type, reserved; Uint64 timestamp; SDL_NotificationID which; const char *action_id; }
         var raw = (byte*)e;
         uint which = *(uint*)(raw + 16);
@@ -196,7 +262,11 @@ internal static unsafe class SdlImages
     public static SDL_Surface* Surface(ImageData image)
     {
         var surface = SDL_CreateSurface(image.Width, image.Height, SDL_PixelFormat.SDL_PIXELFORMAT_ABGR8888);   // R, G, B, A bytes
-        if (surface == null) throw new InvalidOperationException("SDL_CreateSurface failed: " + SDL_GetError());
+        if (surface == null)
+        {
+            throw new InvalidOperationException("SDL_CreateSurface failed: " + SDL_GetError());
+        }
+
         var src = image._pixels;
         for (int y = 0; y < image.Height; y++)
         {
@@ -206,7 +276,10 @@ internal static unsafe class SdlImages
                 int i = (y * image.Width + x) * 4;
                 byte a = src[i + 3];
                 row[x * 4 + 3] = a;
-                for (int c = 0; c < 3; c++) row[x * 4 + c] = a == 0 ? (byte)0 : (byte)Math.Min(255, (src[i + c] * 255 + a / 2) / a);
+                for (int c = 0; c < 3; c++)
+                {
+                    row[x * 4 + c] = a == 0 ? (byte)0 : (byte)Math.Min(255, (src[i + c] * 255 + a / 2) / a);
+                }
             }
         }
         return surface;

@@ -1,5 +1,7 @@
 using System.Runtime.ExceptionServices;
+
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Tests;
@@ -36,9 +38,20 @@ public class SuspenseTests
         var parts = new List<string>();
         void Walk(Node n)
         {
-            if (n.Style.Hidden) return;
-            if ((n.Store.Ui[n.Id].Flags & UiFlags.Text) != 0 && n.Text.Length > 0) parts.Add(n.Text);
-            foreach (var c in n.ChildNodes) Walk(c);
+            if (n.Style.Hidden)
+            {
+                return;
+            }
+
+            if ((n.Store.Ui[n.Id].Flags & UiFlags.Text) != 0 && n.Text.Length > 0)
+            {
+                parts.Add(n.Text);
+            }
+
+            foreach (var c in n.ChildNodes)
+            {
+                Walk(c);
+            }
         }
         Walk(w.Root);
         return string.Join(" ", parts);
@@ -61,17 +74,17 @@ public class SuspenseTests
                 () => Text("loading"));
         });
         w.Draw();
-        Assert.Equal("loading", Shown(w));
-        Assert.Equal(1, runs);                    // built at once
+        Shown(w).Should().Be("loading");
+        runs.Should().Be(1);                    // built at once
         a.SetResult("A");
         d.RunDue();
         w.Draw();
-        Assert.Equal("loading", Shown(w));        // still waiting on the other
-        Assert.Equal(2, runs);                    // its bindings run while it waits
+        Shown(w).Should().Be("loading");        // still waiting on the other
+        runs.Should().Be(2);                    // its bindings run while it waits
         b.SetResult("B");
         d.RunDue();
         w.Draw();
-        Assert.Equal("A B", Shown(w));
+        Shown(w).Should().Be("A B");
     });
 
     [Fact]
@@ -90,18 +103,18 @@ public class SuspenseTests
                 () => Text("loading"));
         });
         w.Draw();
-        Assert.Equal("loading", Shown(w));
+        Shown(w).Should().Be("loading");
         loads[1].SetResult("one");
         d.RunDue();
         w.Draw();
-        Assert.Equal("one nothing", Shown(w));
+        Shown(w).Should().Be("one nothing");
         id.Value = 2;                             // loads again with a value in hand
         w.Draw();
-        Assert.Equal("one nothing", Shown(w));
+        Shown(w).Should().Be("one nothing");
         loads[2].SetResult("two");
         d.RunDue();
         w.Draw();
-        Assert.Equal("two nothing", Shown(w));
+        Shown(w).Should().Be("two nothing");
     });
 
     [Fact]
@@ -116,11 +129,11 @@ public class SuspenseTests
                 (e, _) => Text("failed: " + e.Message));
         });
         w.Draw();
-        Assert.Equal("loading", Shown(w));
+        Shown(w).Should().Be("loading");
         load.SetException(new InvalidOperationException("offline"));
         d.RunDue();
         w.Draw();
-        Assert.Equal("failed: offline", Shown(w));
+        Shown(w).Should().Be("failed: offline");
     });
 
     [Fact]
@@ -140,19 +153,19 @@ public class SuspenseTests
                 () => Text("outer loading"));
         });
         w.Draw();
-        Assert.Equal("outer loading", Shown(w));
+        Shown(w).Should().Be("outer loading");
         outer.SetResult("O");
         d.RunDue();
         w.Draw();
-        Assert.Equal("outer loading", Shown(w));  // the inner fallback reads a load: that holds up the outer one
+        Shown(w).Should().Be("outer loading");  // the inner fallback reads a load: that holds up the outer one
         hint.SetResult("soon");
         d.RunDue();
         w.Draw();
-        Assert.Equal("O inner loading soon", Shown(w));
+        Shown(w).Should().Be("O inner loading soon");
         inner.SetResult("I");
         d.RunDue();
         w.Draw();
-        Assert.Equal("O I", Shown(w));
+        Shown(w).Should().Be("O I");
     });
 
     [Fact]
@@ -169,10 +182,10 @@ public class SuspenseTests
         int live = UiStore.Current.Tree.LiveCount;
         show.Value = false;
         w.Draw();
-        Assert.True(UiStore.Current.Tree.LiveCount <= live - 6, $"{live} -> {UiStore.Current.Tree.LiveCount}");
+        (UiStore.Current.Tree.LiveCount <= live - 6).Should().BeTrue($"{live} -> {UiStore.Current.Tree.LiveCount}");
         load.SetResult("late");
         d.RunDue();
         w.Draw();
-        Assert.Equal("", Shown(w));
+        Shown(w).Should().Be("");
     });
 }

@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Docs.Services;
@@ -40,7 +41,10 @@ static class Contexts
     static void Checks()
     {
         #region context-provided
-        if (!CurrentUser.IsProvided) Console.WriteLine("no provider above: reading the default");
+        if (!CurrentUser.IsProvided)
+        {
+            Console.WriteLine("no provider above: reading the default");
+        }
         #endregion
     }
 }

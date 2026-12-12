@@ -1,4 +1,5 @@
 using System.Diagnostics;
+
 using Iodine.CSUI;
 using Iodine.CSUI.Typography;
 
@@ -91,7 +92,13 @@ static class TextBench
         var colrGlyphs = new uint[10];
         int colrCount = 0;
         foreach (char ch in "ABCDEFGIJ")
-            if (Typography.HB.FontGetNominalGlyph(colrFont.Font, ch, out uint g) != 0) colrGlyphs[colrCount++] = g;
+        {
+            if (Typography.HB.FontGetNominalGlyph(colrFont.Font, ch, out uint g) != 0)
+            {
+                colrGlyphs[colrCount++] = g;
+            }
+        }
+
         var raster = new GlyphRasterizer();
         var painter = new ColorPainter(raster);
         var tile = new byte[64 * 64 * 4];
@@ -117,7 +124,11 @@ static class TextBench
             .Child(area = Iodine.CSUI.UI.TextArea(doc, rows: 30).W(600)));
         area.Focus();
         window.Draw();
-        for (int k = 0; k < 400; k++) window.Dispatch(new KeyDownEvent(Key.Up));   // into the middle
+        for (int k = 0; k < 400; k++)
+        {
+            window.Dispatch(new KeyDownEvent(Key.Up));   // into the middle
+        }
+
         window.Draw();
         int toggle = 0;
         void Keystroke()
@@ -163,11 +174,23 @@ static class TextBench
         for (int i = 0, para = 0; i < doc.Length; para++)
         {
             int end = doc.IndexOf('\n', i);
-            if (end < 0) end = doc.Length;
+            if (end < 0)
+            {
+                end = doc.Length;
+            }
+
             int len = end - i;
             runs.Add(new FormatRun(i, Math.Min(6, len), new TextFormat(FormatFlags.Bold, para % 5 == 0 ? 20 : 0)));
-            if (len > 40) runs.Add(new FormatRun(i + 12, 10, new TextFormat(FormatFlags.Italic)));
-            if (len > 60) runs.Add(new FormatRun(i + 30, 12, new TextFormat(Color: new Rgba(0.8f, 0.1f, 0.1f, 1))));
+            if (len > 40)
+            {
+                runs.Add(new FormatRun(i + 12, 10, new TextFormat(FormatFlags.Italic)));
+            }
+
+            if (len > 60)
+            {
+                runs.Add(new FormatRun(i + 30, 12, new TextFormat(Color: new Rgba(0.8f, 0.1f, 0.1f, 1))));
+            }
+
             i = end + 1;
         }
         Node rich = default;
@@ -177,8 +200,16 @@ static class TextBench
         rich.Formatting.SetText(doc, runs.ToArray());
         richWindow.Draw();
         int runCount = 0;
-        foreach (var _ in rich.Formatting.Runs) runCount++;
-        for (int k = 0; k < 400; k++) richWindow.Dispatch(new KeyDownEvent(Key.Up));   // into the middle
+        foreach (var _ in rich.Formatting.Runs)
+        {
+            runCount++;
+        }
+
+        for (int k = 0; k < 400; k++)
+        {
+            richWindow.Dispatch(new KeyDownEvent(Key.Up));   // into the middle
+        }
+
         richWindow.Draw();
         void RichKeystroke()
         {
@@ -205,7 +236,11 @@ static class TextBench
         int fr = 0, at = 0;
         foreach (var r in runs)
         {
-            if (r.Start > at) fontRuns[fr++] = new FontRun(r.Start, font, 14);
+            if (r.Start > at)
+            {
+                fontRuns[fr++] = new FontRun(r.Start, font, 14);
+            }
+
             var weight = r.Format.Has(FormatFlags.Bold) ? FontWeight.Bold : FontWeight.Normal;
             fontRuns[fr++] = new FontRun(r.Start + r.Length, font with { Weight = weight, Italic = r.Format.Has(FormatFlags.Italic) }, r.Format.Size > 0 ? r.Format.Size : 14);
             at = r.Start + r.Length;
@@ -237,7 +272,10 @@ static class TextBench
         md.AppendLine("| operation | median µs | per unit | allocated per op |");
         md.AppendLine("|---|---:|---:|---:|");
         foreach (var r in rows)
+        {
             md.AppendLine($"| {r.Name} | {r.Us:0.00} | {(r.PerUnit > 0 ? $"{r.PerUnit:0.000} {r.Unit}" : "")} | {r.Bytes} B |");
+        }
+
         Console.WriteLine();
         Console.Write(md);
         Directory.CreateDirectory(o.OutDir);

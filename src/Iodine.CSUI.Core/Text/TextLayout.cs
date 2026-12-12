@@ -35,13 +35,21 @@ public static class TextLayout
     static int WordEnd(ReadOnlySpan<ShapedGlyph> glyphs, int g)
     {
         int e = g + 1;
-        while (e < glyphs.Length && !glyphs[e].StartsWord) e++;
+        while (e < glyphs.Length && !glyphs[e].StartsWord)
+        {
+            e++;
+        }
+
         return e;
     }
 
     static int WordStart(ReadOnlySpan<ShapedGlyph> glyphs, int g)
     {
-        while (g > 0 && !glyphs[g].StartsWord) g--;
+        while (g > 0 && !glyphs[g].StartsWord)
+        {
+            g--;
+        }
+
         return g;
     }
 
@@ -56,11 +64,22 @@ public static class TextLayout
     /// <summary>The first character of the text the glyphs from <paramref name="g"/> on show.</summary>
     static int TextStartAt(ReadOnlySpan<char> text, ReadOnlySpan<ShapedGlyph> glyphs, int g)
     {
-        if (g >= glyphs.Length) return text.Length;
-        if (!glyphs[g].IsRtl) return glyphs[g].Cluster;
+        if (g >= glyphs.Length)
+        {
+            return text.Length;
+        }
+
+        if (!glyphs[g].IsRtl)
+        {
+            return glyphs[g].Cluster;
+        }
         // An RTL word lists its glyphs right to left: its first character is its last glyph's.
         int min = glyphs[g].Cluster;
-        for (int k = g + 1; k < glyphs.Length && !glyphs[k].StartsWord; k++) min = Math.Min(min, glyphs[k].Cluster);
+        for (int k = g + 1; k < glyphs.Length && !glyphs[k].StartsWord; k++)
+        {
+            min = Math.Min(min, glyphs[k].Cluster);
+        }
+
         return min;
     }
 
@@ -70,20 +89,34 @@ public static class TextLayout
         float w = 0;
         if (start < end && glyphs[start].IsRtl)
         {
-            for (int k = start; k < end && IsHanging(text[glyphs[k].Cluster]); k++) w += Advance(glyphs, k, paragraphWidth);
+            for (int k = start; k < end && IsHanging(text[glyphs[k].Cluster]); k++)
+            {
+                w += Advance(glyphs, k, paragraphWidth);
+            }
         }
         else
         {
-            for (int k = end - 1; k >= start && IsHanging(text[glyphs[k].Cluster]); k--) w += Advance(glyphs, k, paragraphWidth);
+            for (int k = end - 1; k >= start && IsHanging(text[glyphs[k].Cluster]); k--)
+            {
+                w += Advance(glyphs, k, paragraphWidth);
+            }
         }
         return w;
     }
 
     static bool EndsWithHardBreak(ReadOnlySpan<char> text, ReadOnlySpan<ShapedGlyph> glyphs, int start, int end)
     {
-        if (start >= end) return false;
+        if (start >= end)
+        {
+            return false;
+        }
+
         int last = glyphs[start].IsRtl ? glyphs[start].Cluster : glyphs[end - 1].Cluster;
-        for (int k = start; k < end; k++) last = Math.Max(last, glyphs[k].Cluster);
+        for (int k = start; k < end; k++)
+        {
+            last = Math.Max(last, glyphs[k].Cluster);
+        }
+
         return IsHardBreak(text[last]);
     }
 
@@ -92,7 +125,11 @@ public static class TextLayout
     {
         int n = glyphs.Length;
         float trailing = 0;
-        for (int k = n - 1; k >= 0 && !glyphs[k].IsRtl && IsHanging(text[glyphs[k].Cluster]); k--) trailing += Advance(glyphs, k, paragraphWidth);
+        for (int k = n - 1; k >= 0 && !glyphs[k].IsRtl && IsHanging(text[glyphs[k].Cluster]); k--)
+        {
+            trailing += Advance(glyphs, k, paragraphWidth);
+        }
+
         return new TextLine
         {
             GlyphStart = 0, GlyphEnd = n, TextStart = 0, TextEnd = text.Length,
@@ -175,25 +212,49 @@ public static class TextLayout
                 bool hard = EndsWithHardBreak(_text, glyphs, g, we);
                 if (g > _lineStart && _lineWidth + w - ws > maxWidth)
                 {
-                    if (!Emit(g)) return;
+                    if (!Emit(g))
+                    {
+                        return;
+                    }
+
                     continue;   // the word starts the next line
                 }
                 if (g == _lineStart && w - ws > maxWidth && !glyphs[g].IsRtl)
                 {
                     // A word wider than the line: split it between clusters, keeping at least one.
                     int split = g + 1;
-                    while (split < we && glyphs[split].Cluster == glyphs[g].Cluster) split++;
+                    while (split < we && glyphs[split].Cluster == glyphs[g].Cluster)
+                    {
+                        split++;
+                    }
+
                     for (int k = split; k < we; k++)
                     {
-                        if (glyphs[k].Cluster == glyphs[k - 1].Cluster) continue;
-                        if (glyphs[k].X - glyphs[g].X > maxWidth) break;
+                        if (glyphs[k].Cluster == glyphs[k - 1].Cluster)
+                        {
+                            continue;
+                        }
+
+                        if (glyphs[k].X - glyphs[g].X > maxWidth)
+                        {
+                            break;
+                        }
+
                         split = k;
                     }
                     // Keep grapheme clusters whole: move back to a cluster boundary that is a grapheme boundary.
-                    while (split > g + 1 && split < we && Graphemes.Floor(_text, glyphs[split].Cluster) != glyphs[split].Cluster) split--;
+                    while (split > g + 1 && split < we && Graphemes.Floor(_text, glyphs[split].Cluster) != glyphs[split].Cluster)
+                    {
+                        split--;
+                    }
+
                     if (split < we)
                     {
-                        if (!Emit(split)) return;
+                        if (!Emit(split))
+                        {
+                            return;
+                        }
+
                         g = split;
                         continue;
                     }
@@ -202,14 +263,25 @@ public static class TextLayout
                 g = we;
                 if (hard)
                 {
-                    if (!Emit(g)) return;
+                    if (!Emit(g))
+                    {
+                        return;
+                    }
+
                     trailingBreak = g == n;
                 }
             }
             // Text that ends in a line break ends on an empty line (where a caret after the break goes);
             // a line limit drops it quietly, since it shows nothing.
-            if (trailingBreak) { if (Count < _maxLines && _endsText) Emit(n); }
-            else if (_lineStart < n || Count == 0) Emit(n);
+            if (trailingBreak) { if (Count < _maxLines && _endsText)
+                {
+                    Emit(n);
+                }
+            }
+            else if (_lineStart < n || Count == 0)
+            {
+                Emit(n);
+            }
         }
 
         bool Emit(int end)
@@ -230,7 +302,11 @@ public static class TextLayout
             }
             if (Lines != null)
             {
-                if (Count == Lines.Length) Array.Resize(ref Lines, Math.Max(4, Count * 2));
+                if (Count == Lines.Length)
+                {
+                    Array.Resize(ref Lines, Math.Max(4, Count * 2));
+                }
+
                 Lines[Count] = new TextLine
                 {
                     GlyphStart = start, GlyphEnd = end,
@@ -254,9 +330,17 @@ public static class TextLayout
     internal static int VisualPieces(ReadOnlySpan<char> text, ReadOnlySpan<ShapedGlyph> glyphs, in TextLine line, byte baseLevel, ref LinePiece[] pieces)
     {
         int start = line.GlyphStart, end = line.GlyphEnd;
-        if (start >= end) return 0;
+        if (start >= end)
+        {
+            return 0;
+        }
+
         bool simple = baseLevel == 0;
-        for (int g = start; simple && g < end; g++) simple = glyphs[g].Level == 0;
+        for (int g = start; simple && g < end; g++)
+        {
+            simple = glyphs[g].Level == 0;
+        }
+
         if (simple)
         {
             pieces[0] = new LinePiece(start, end, 0);
@@ -266,7 +350,11 @@ public static class TextLayout
         for (int g = start; g < end;)
         {
             int e = Math.Min(WordEnd(glyphs, g), end);
-            if (count == pieces.Length) Array.Resize(ref pieces, count * 2);
+            if (count == pieces.Length)
+            {
+                Array.Resize(ref pieces, count * 2);
+            }
+
             pieces[count++] = new LinePiece(g, e, (byte)glyphs[g].Level);
             g = e;
         }
@@ -274,17 +362,33 @@ public static class TextLayout
         for (int p = count - 1; p >= 0; p--)
         {
             bool blank = true;
-            for (int g = pieces[p].Start; blank && g < pieces[p].End; g++) blank = IsHanging(text[glyphs[g].Cluster]);
-            if (!blank) break;
+            for (int g = pieces[p].Start; blank && g < pieces[p].End; g++)
+            {
+                blank = IsHanging(text[glyphs[g].Cluster]);
+            }
+
+            if (!blank)
+            {
+                break;
+            }
+
             pieces[p].Level = baseLevel;
         }
         Span<byte> levels = count <= 128 ? stackalloc byte[count] : new byte[count];
         Span<int> order = count <= 128 ? stackalloc int[count] : new int[count];
-        for (int p = 0; p < count; p++) levels[p] = pieces[p].Level;
+        for (int p = 0; p < count; p++)
+        {
+            levels[p] = pieces[p].Level;
+        }
+
         BidiResolver.Reorder(levels, order);
         Span<LinePiece> logical = count <= 64 ? stackalloc LinePiece[count] : new LinePiece[count];
         pieces.AsSpan(0, count).CopyTo(logical);
-        for (int p = 0; p < count; p++) pieces[p] = logical[order[p]];
+        for (int p = 0; p < count; p++)
+        {
+            pieces[p] = logical[order[p]];
+        }
+
         return count;
     }
 
@@ -293,7 +397,11 @@ public static class TextLayout
     {
         bool rtl = (baseLevel & 1) != 0;
         float slack = boxWidth - (rtl ? line.PenEnd - line.PenStart : line.Width);
-        if (slack < 0) return rtl ? slack : 0;   // a line too long for its box starts at the start and overflows the end
+        if (slack < 0)
+        {
+            return rtl ? slack : 0;   // a line too long for its box starts at the start and overflows the end
+        }
+
         return align switch
         {
             TextAlign.Left => 0,
@@ -312,7 +420,14 @@ public static class TextLayout
         while (lo < hi)
         {
             int mid = (lo + hi + 1) >>> 1;
-            if (lines[mid].TextStart <= index) lo = mid; else hi = mid - 1;
+            if (lines[mid].TextStart <= index)
+            {
+                lo = mid;
+            }
+            else
+            {
+                hi = mid - 1;
+            }
         }
         return Math.Max(0, lo);
     }
@@ -336,17 +451,32 @@ public static class TextLayout
             bool rtl = (piece.Level & 1) != 0;
             for (int g = piece.Start; g < piece.End; g++)
             {
-                if (glyphs[g].Cluster != index) continue;
+                if (glyphs[g].Cluster != index)
+                {
+                    continue;
+                }
                 // RTL: the cluster's leading edge is its right side, after all of its glyphs.
-                if (!rtl) return x + glyphs[g].X - pieceStart;
+                if (!rtl)
+                {
+                    return x + glyphs[g].X - pieceStart;
+                }
+
                 int last = g;
-                while (last + 1 < piece.End && glyphs[last + 1].Cluster == index) last++;
+                while (last + 1 < piece.End && glyphs[last + 1].Cluster == index)
+                {
+                    last++;
+                }
+
                 return x + PenAt(glyphs, last + 1, paragraphWidth) - pieceStart;
             }
             x += pieceEnd - pieceStart;
         }
         // Past the end, or inside a cluster: the end of the line in its direction.
-        if (index >= line.TextEnd || index >= text.Length) return rtlLine ? 0 : line.Width;
+        if (index >= line.TextEnd || index >= text.Length)
+        {
+            return rtlLine ? 0 : line.Width;
+        }
+
         float best = rtlLine ? 0 : line.Width;
         int bestCluster = -1;
         x = 0;
@@ -382,8 +512,16 @@ public static class TextLayout
         bool rtlLine = (baseLevel & 1) != 0;
         int lineEnd = line.TextEnd;
         // The text end of the line, less a hard break that ends it (the caret goes before the break).
-        while (lineEnd > line.TextStart && lineEnd <= text.Length && IsHardBreak(text[lineEnd - 1])) lineEnd--;
-        if (x <= 0) return rtlLine ? lineEnd : line.TextStart;
+        while (lineEnd > line.TextStart && lineEnd <= text.Length && IsHardBreak(text[lineEnd - 1]))
+        {
+            lineEnd--;
+        }
+
+        if (x <= 0)
+        {
+            return rtlLine ? lineEnd : line.TextStart;
+        }
+
         float left = 0;
         for (int p = 0; p < count; p++)
         {
@@ -394,7 +532,11 @@ public static class TextLayout
             {
                 int c = glyphs[g].Cluster;
                 int last = g;
-                while (last + 1 < piece.End && glyphs[last + 1].Cluster == c) last++;
+                while (last + 1 < piece.End && glyphs[last + 1].Cluster == c)
+                {
+                    last++;
+                }
+
                 float x0 = left + glyphs[g].X - pieceStart;
                 float x1 = left + PenAt(glyphs, last + 1, paragraphWidth) - pieceStart;
                 if (x < x1)

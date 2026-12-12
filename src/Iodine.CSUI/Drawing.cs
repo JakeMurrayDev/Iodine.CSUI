@@ -151,7 +151,11 @@ internal sealed partial class UiStore
     /// <summary>A node's effects, or a null reference when it has none.</summary>
     internal ref NodeEffects EffectsOf(int id)
     {
-        if ((Ui[id].Flags & UiFlags.Effects) == 0) return ref Unsafe.NullRef<NodeEffects>();
+        if ((Ui[id].Flags & UiFlags.Effects) == 0)
+        {
+            return ref Unsafe.NullRef<NodeEffects>();
+        }
+
         return ref CollectionsMarshal.GetValueRefOrNullRef(_effects, id);
     }
 
@@ -159,8 +163,15 @@ internal sealed partial class UiStore
 
     void FreeDrawing(int id, UiFlags f)
     {
-        if ((f & UiFlags.Effects) != 0) _effects.Remove(id);
-        if ((f & UiFlags.Content) != 0 && _contents.Remove(id, out var c)) c.Loading?.Cancel();
+        if ((f & UiFlags.Effects) != 0)
+        {
+            _effects.Remove(id);
+        }
+
+        if ((f & UiFlags.Content) != 0 && _contents.Remove(id, out var c))
+        {
+            c.Loading?.Cancel();
+        }
     }
 
     internal void SetOpacity(Node n, float opacity, bool bound)
@@ -176,13 +187,23 @@ internal sealed partial class UiStore
         opacity = Math.Clamp(opacity, 0, 1);
         ref var e = ref EffectsRef(id);
         bool keep = e.KeepLayer || keepLayer;
-        if (e.Opacity == opacity && e.KeepLayer == keep) return;
+        if (e.Opacity == opacity && e.KeepLayer == keep)
+        {
+            return;
+        }
+
         bool hadLayer = e.Opacity != 1 || e.KeepLayer;
         e.Opacity = opacity;
         e.KeepLayer = keep;
         // Drawn through a layer already: only the layer's opacity changes. Otherwise a repaint adds one.
-        if (hadLayer && e.Layer > 0) InvalidateBox(id);
-        else InvalidatePaint(id);
+        if (hadLayer && e.Layer > 0)
+        {
+            InvalidateBox(id);
+        }
+        else
+        {
+            InvalidatePaint(id);
+        }
     }
 
     internal void SetTransform(Node n, Transform? t)
@@ -196,15 +217,30 @@ internal sealed partial class UiStore
     internal void ShowTransform(int id, Transform? t)
     {
         ref var e = ref EffectsRef(id);
-        if (t is { IsIdentity: true }) t = null;
-        if (e.Transform == t) return;
+        if (t is { IsIdentity: true })
+        {
+            t = null;
+        }
+
+        if (e.Transform == t)
+        {
+            return;
+        }
+
         e.Transform = t;
         // The first change after the node was drawn makes it live: one repaint draws it through a live layer,
         // and from then on a change only moves that layer. A transform set before it is ever drawn costs nothing.
-        if (e.Live && e.Layer > 0) InvalidateBox(id);
+        if (e.Live && e.Layer > 0)
+        {
+            InvalidateBox(id);
+        }
         else
         {
-            if (Ui[id].PaintStamp != 0) e.Live = true;
+            if (Ui[id].PaintStamp != 0)
+            {
+                e.Live = true;
+            }
+
             InvalidatePaint(id);
         }
     }
@@ -222,9 +258,17 @@ internal sealed partial class UiStore
     internal void SetPassThrough(Node n, bool on)
     {
         int id = Check(n);
-        if (!on && !_effects.ContainsKey(id)) return;
+        if (!on && !_effects.ContainsKey(id))
+        {
+            return;
+        }
+
         ref var e = ref EffectsRef(id);
-        if (e.PassThrough == on) return;
+        if (e.PassThrough == on)
+        {
+            return;
+        }
+
         e.PassThrough = on;
         InvalidatePaint(id);
     }
@@ -232,9 +276,17 @@ internal sealed partial class UiStore
     internal void SetInert(Node n, bool on)
     {
         int id = Check(n);
-        if (!on && !_effects.ContainsKey(id)) return;
+        if (!on && !_effects.ContainsKey(id))
+        {
+            return;
+        }
+
         ref var e = ref EffectsRef(id);
-        if (e.Inert == on) return;
+        if (e.Inert == on)
+        {
+            return;
+        }
+
         e.Inert = on;
         InvalidatePaint(id);
         AccessRef(n).Inert = on;
@@ -266,10 +318,18 @@ internal sealed partial class UiStore
     {
         int id = Check(n);
         var c = ContentOf(id) ?? throw new InvalidOperationException("Not an image node.");
-        if (ReferenceEquals(c.Image, image)) return;
+        if (ReferenceEquals(c.Image, image))
+        {
+            return;
+        }
+
         var before = c.Natural;
         c.Image = image;
-        if (c.Natural != before) Tree.MarkDirty(id);
+        if (c.Natural != before)
+        {
+            Tree.MarkDirty(id);
+        }
+
         InvalidatePaint(id);
     }
 
@@ -284,11 +344,18 @@ internal sealed partial class UiStore
         var task = ImageData.LoadAsync(path, cts.Token);
         task.ContinueWith(t =>
         {
-            if (t.IsCompletedSuccessfully) dispatcher.Post(() =>
+            if (t.IsCompletedSuccessfully)
             {
-                if (cts.IsCancellationRequested || !n.IsAlive) return;
+                dispatcher.Post(() =>
+            {
+                if (cts.IsCancellationRequested || !n.IsAlive)
+                {
+                    return;
+                }
+
                 SetImage(n, t.Result);
             });
+            }
         }, TaskScheduler.Default);
     }
 
@@ -296,17 +363,27 @@ internal sealed partial class UiStore
     {
         var c = _contents[id];
         var natural = c.Natural;
-        if (natural.Width <= 0 || natural.Height <= 0) return Size.Zero;
+        if (natural.Width <= 0 || natural.Height <= 0)
+        {
+            return Size.Zero;
+        }
         // As large as it is, unless the box is narrower: then scaled down, keeping its shape.
         if (float.IsFinite(availableWidth) && availableWidth < natural.Width)
+        {
             return new Size(MathF.Max(0, availableWidth), natural.Height * MathF.Max(0, availableWidth) / natural.Width);
+        }
+
         return natural;
     }
 
     /// <summary>Draw an image's texels over <paramref name="device"/> (device px).</summary>
     internal static void PaintImage(Scene scene, TextSystem text, ImageData image, in Bounds device, in Bounds mask, float opacity)
     {
-        if (device.Width <= 0 || device.Height <= 0) return;
+        if (device.Width <= 0 || device.Height <= 0)
+        {
+            return;
+        }
+
         var slot = text.Images.Place(image);
         var s = new SpritePrim
         {
@@ -322,7 +399,11 @@ internal sealed partial class UiStore
     /// <summary>Where an image of <paramref name="natural"/> size goes in <paramref name="box"/> for <paramref name="fit"/>.</summary>
     internal static Bounds Fit(in Bounds box, Size natural, ImageFit fit)
     {
-        if (natural.Width <= 0 || natural.Height <= 0) return box;
+        if (natural.Width <= 0 || natural.Height <= 0)
+        {
+            return box;
+        }
+
         float sx = box.Width / natural.Width, sy = box.Height / natural.Height;
         float k = fit switch
         {
@@ -332,7 +413,11 @@ internal sealed partial class UiStore
             ImageFit.ScaleDown => MathF.Min(1, MathF.Min(sx, sy)),
             _ => float.NaN,
         };
-        if (float.IsNaN(k)) return box;
+        if (float.IsNaN(k))
+        {
+            return box;
+        }
+
         float w = natural.Width * k, h = natural.Height * k;
         return new Bounds(box.X + (box.Width - w) / 2, box.Y + (box.Height - h) / 2, w, h);
     }

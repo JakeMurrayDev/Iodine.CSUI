@@ -1,7 +1,9 @@
 using System.Collections.Immutable;
+
 using Iodine.CSUI;
 using Iodine.CSUI.Testing;
 using Iodine.Headless.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Tests;
@@ -59,13 +61,13 @@ public class HeadlessSelectTests
         var select = new Select<string?>();
         using var w = Window(select, out var a);
         var box = w.Get(Role.ComboBox, "Fruit");
-        Assert.Equal(AccessPopup.ListBox, box.Popup);
-        Assert.True(box.Has(AccessStates.Collapsed));
-        Assert.Equal("Pick a fruit", box.Value);
-        Assert.False(a.Trigger.States.HasFlag(NodeStates.Filled));
+        box.Popup.Should().Be(AccessPopup.ListBox);
+        box.Has(AccessStates.Collapsed).Should().BeTrue();
+        box.Value.Should().Be("Pick a fruit");
+        a.Trigger.States.HasFlag(NodeStates.Filled).Should().BeFalse();
         w.Click(a.Label);                                               // the label focuses the trigger, and opens nothing
-        Assert.Equal(a.Trigger, w.Window.Focused);
-        Assert.False(select.Open);
+        w.Window.Focused.Should().Be(a.Trigger);
+        select.Open.Should().BeFalse();
     });
 
     [Fact]
@@ -73,20 +75,20 @@ public class HeadlessSelectTests
     {
         var select = new Select<string?>("Cherry");
         using var w = Window(select, out var a);
-        Assert.Equal("Cherry", w.Get(Role.ComboBox, "Fruit").Value);
-        Assert.True(a.Trigger.States.HasFlag(NodeStates.Filled));
+        w.Get(Role.ComboBox, "Fruit").Value.Should().Be("Cherry");
+        a.Trigger.States.HasFlag(NodeStates.Filled).Should().BeTrue();
         w.Click(a.Trigger);
-        Assert.True(select.Open);
-        Assert.True(select.Aligned);
-        Assert.Equal(ChangeReason.TriggerPress, select.Reason);
-        Assert.True(w.Get(Role.ComboBox, "Fruit").Has(AccessStates.Expanded));
+        select.Open.Should().BeTrue();
+        select.Aligned.Should().BeTrue();
+        select.Reason.Should().Be(ChangeReason.TriggerPress);
+        w.Get(Role.ComboBox, "Fruit").Has(AccessStates.Expanded).Should().BeTrue();
         var listBox = w.Get(Role.ListBox, "Fruit");
-        Assert.Equal(5, listBox.QueryAll(Role.Option).Count);
-        Assert.True(w.Get(Role.Option, "Cherry").Has(AccessStates.Selected));
-        Assert.Equal("Cherry", FocusedName(w));                         // focus on the chosen option
-        Assert.True(a.Options["Cherry"].States.HasFlag(NodeStates.Highlighted));
-        Assert.InRange(CenterY(a.Texts["Cherry"]) - CenterY(a.Value), -0.5f, 0.5f);
-        Assert.InRange(a.Texts["Cherry"].WindowPosition.X - a.Value.WindowPosition.X, -0.5f, 0.5f);
+        listBox.QueryAll(Role.Option).Count.Should().Be(5);
+        w.Get(Role.Option, "Cherry").Has(AccessStates.Selected).Should().BeTrue();
+        FocusedName(w).Should().Be("Cherry");                         // focus on the chosen option
+        a.Options["Cherry"].States.HasFlag(NodeStates.Highlighted).Should().BeTrue();
+        (CenterY(a.Texts["Cherry"]) - CenterY(a.Value)).Should().BeInRange(-0.5f, 0.5f);
+        (a.Texts["Cherry"].WindowPosition.X - a.Value.WindowPosition.X).Should().BeInRange(-0.5f, 0.5f);
     });
 
     [Fact]
@@ -96,13 +98,13 @@ public class HeadlessSelectTests
         var select = new Select<string?>() { OnChange = (string? v, ref ChangeDetails d) => heard.Add((v, d.Reason)) };
         using var w = Window(select, out var a);
         w.Click(a.Trigger);
-        Assert.Equal("Apple", FocusedName(w));                          // over the trigger, nothing chosen: the first
+        FocusedName(w).Should().Be("Apple");                          // over the trigger, nothing chosen: the first
         w.Click(a.Options["Banana"]);
-        Assert.Equal("Banana", select.Value);
-        Assert.Equal(("Banana", ChangeReason.ItemPress), heard.Single());
-        Assert.False(select.Open);
-        Assert.Equal(a.Trigger, w.Window.Focused);
-        Assert.Equal("Banana", w.Get(Role.ComboBox, "Fruit").Value);
+        select.Value.Should().Be("Banana");
+        heard.Single().Should().Be(("Banana", ChangeReason.ItemPress));
+        select.Open.Should().BeFalse();
+        w.Window.Focused.Should().Be(a.Trigger);
+        w.Get(Role.ComboBox, "Fruit").Value.Should().Be("Banana");
     });
 
     [Fact]
@@ -111,8 +113,8 @@ public class HeadlessSelectTests
         var select = new Select<string?>("Apple") { OnChange = (string? _, ref ChangeDetails d) => d.Cancel() };
         using var w = Window(select, out var a);
         w.Click(a.Trigger).Advance(Ms(500)).Click(a.Options["Date"]);
-        Assert.Equal("Apple", select.Value);
-        Assert.False(select.Open);
+        select.Value.Should().Be("Apple");
+        select.Open.Should().BeFalse();
     });
 
     // ---------------------------------------------------------------- pressing and dragging
@@ -124,18 +126,18 @@ public class HeadlessSelectTests
         using var w = Window(select, out var a);
         // The list opens over the trigger, Apple under the pointer: let go at once, nothing is chosen.
         w.Press(a.Trigger);
-        Assert.True(select.Open);
+        select.Open.Should().BeTrue();
         w.Hover(a.Options["Apple"]).Release();
-        Assert.True(select.Open);
-        Assert.Equal("Apple", select.Value);
+        select.Open.Should().BeTrue();
+        select.Value.Should().Be("Apple");
         w.Key(Key.Escape);
         // Held a moment, then let go over Cherry: chosen.
         w.Press(a.Trigger).Advance(Ms(450)).Hover(a.Options["Cherry"]).Release();
-        Assert.Equal("Cherry", select.Value);
-        Assert.False(select.Open);
+        select.Value.Should().Be("Cherry");
+        select.Open.Should().BeFalse();
         // Dragged at once onto another option: chosen without waiting.
         w.Press(a.Trigger).Hover(a.Options["Elderberry"]).Release();
-        Assert.Equal("Elderberry", select.Value);
+        select.Value.Should().Be("Elderberry");
     });
 
     [Fact]
@@ -144,11 +146,11 @@ public class HeadlessSelectTests
         var select = new Select<string?>() { AlignItemWithTrigger = false };
         using var w = Window(select, out var a);
         w.Press(a.Trigger).Release();
-        Assert.True(select.Open);
+        select.Open.Should().BeTrue();
         w.Key(Key.Escape);
         w.Press(a.Trigger).Hover(new Point(900, 700)).Release();
-        Assert.False(select.Open);
-        Assert.Equal(ChangeReason.CancelOpen, select.Reason);
+        select.Open.Should().BeFalse();
+        select.Reason.Should().Be(ChangeReason.CancelOpen);
     });
 
     // ---------------------------------------------------------------- keys
@@ -160,29 +162,29 @@ public class HeadlessSelectTests
         using var w = Window(select, out var a);
         a.Trigger.Focus();
         w.Key(Key.Down);
-        Assert.True(select.Open);
-        Assert.Equal(ChangeReason.ListNavigation, select.Reason);
-        Assert.Equal("Apple", FocusedName(w));                          // nothing chosen: the first
+        select.Open.Should().BeTrue();
+        select.Reason.Should().Be(ChangeReason.ListNavigation);
+        FocusedName(w).Should().Be("Apple");                          // nothing chosen: the first
         w.Key(Key.Up);
-        Assert.Equal("Apple", FocusedName(w));                          // no wrapping
+        FocusedName(w).Should().Be("Apple");                          // no wrapping
         w.Key(Key.End);
-        Assert.Equal("Elderberry", FocusedName(w));
+        FocusedName(w).Should().Be("Elderberry");
         w.Key(Key.Down);
-        Assert.Equal("Elderberry", FocusedName(w));
+        FocusedName(w).Should().Be("Elderberry");
         w.Key(Key.Up).Key(Key.Enter);
-        Assert.Equal("Date", select.Value);
-        Assert.False(select.Open);
-        Assert.Equal(a.Trigger, w.Window.Focused);
+        select.Value.Should().Be("Date");
+        select.Open.Should().BeFalse();
+        w.Window.Focused.Should().Be(a.Trigger);
         w.Key(Key.Up);                                                  // reopens on the chosen option
-        Assert.Equal("Date", FocusedName(w));
+        FocusedName(w).Should().Be("Date");
         w.Key(Key.Escape);
-        Assert.False(select.Open);
-        Assert.Equal("Date", select.Value);
+        select.Open.Should().BeFalse();
+        select.Value.Should().Be("Date");
         var fresh = new Select<string?>();
         using var w2 = Window(fresh, out var b);
         b.Trigger.Focus();
         w2.Key(Key.Up);
-        Assert.Equal("Elderberry", FocusedName(w2));                    // Up, nothing chosen: the last
+        FocusedName(w2).Should().Be("Elderberry");                    // Up, nothing chosen: the last
     });
 
     [Fact]
@@ -192,14 +194,14 @@ public class HeadlessSelectTests
         using var w = Window(select, out var a);
         a.Trigger.Focus();
         w.Key(Key.Enter);
-        Assert.True(select.Open);
-        Assert.Equal("Banana", FocusedName(w));
+        select.Open.Should().BeTrue();
+        FocusedName(w).Should().Be("Banana");
         w.Key(Key.Down).Key(Key.Space);
-        Assert.Equal("Cherry", select.Value);
-        Assert.False(select.Open);
+        select.Value.Should().Be("Cherry");
+        select.Open.Should().BeFalse();
         w.Key(Key.Space);
-        Assert.True(select.Open);
-        Assert.Equal("Cherry", FocusedName(w));
+        select.Open.Should().BeTrue();
+        FocusedName(w).Should().Be("Cherry");
     });
 
     [Fact]
@@ -208,13 +210,13 @@ public class HeadlessSelectTests
         var select = new Select<string?>();
         using var w = Window(select, out var a);
         w.Tab();                                                        // the trigger takes focus: the options are built
-        Assert.Equal(a.Trigger, w.Window.Focused);
+        w.Window.Focused.Should().Be(a.Trigger);
         w.Type("c");
-        Assert.Equal("Cherry", select.Value);
-        Assert.False(select.Open);
+        select.Value.Should().Be("Cherry");
+        select.Open.Should().BeFalse();
         w.Advance(Ms(800)).Type("b");
-        Assert.Equal("Banana", select.Value);
-        Assert.Equal("Banana", w.Get(Role.ComboBox, "Fruit").Value);
+        select.Value.Should().Be("Banana");
+        w.Get(Role.ComboBox, "Fruit").Value.Should().Be("Banana");
     });
 
     [Fact]
@@ -224,11 +226,11 @@ public class HeadlessSelectTests
         using var w = Window(select, out var a, ["Apple", "Black berry", "Blueberry", "Cherry"]);
         a.Trigger.Focus();
         w.Key(Key.Down).Type("bl");
-        Assert.Equal("Black berry", FocusedName(w));
+        FocusedName(w).Should().Be("Black berry");
         w.Type("u");
-        Assert.Equal("Blueberry", FocusedName(w));
-        Assert.True(select.Open);
-        Assert.Null(select.Value);
+        FocusedName(w).Should().Be("Blueberry");
+        select.Open.Should().BeTrue();
+        select.Value.Should().BeNull();
     });
 
     [Fact]
@@ -238,11 +240,11 @@ public class HeadlessSelectTests
         using var w = Window(select, out var a);
         w.Click(a.Trigger);
         w.Key(Key.Tab, Modifiers.Shift);
-        Assert.False(select.Open);
-        Assert.Equal(a.Trigger, w.Window.Focused);
+        select.Open.Should().BeFalse();
+        w.Window.Focused.Should().Be(a.Trigger);
         w.Click(a.Trigger).Key(Key.Tab);
-        Assert.False(select.Open);
-        Assert.Equal("Apple", select.Value);
+        select.Open.Should().BeFalse();
+        select.Value.Should().Be("Apple");
     });
 
     // ---------------------------------------------------------------- several values, read-only, disabled
@@ -254,15 +256,15 @@ public class HeadlessSelectTests
         var select = new Select<string>(values);
         using var w = Window(select, out var a);
         w.Click(a.Trigger).Advance(Ms(500));
-        Assert.True(w.Get(Role.ListBox, "Fruit").Multiselectable);
+        w.Get(Role.ListBox, "Fruit").Multiselectable.Should().BeTrue();
         w.Click(a.Options["Cherry"]).Click(a.Options["Apple"]);
-        Assert.Equal(["Cherry", "Apple"], values.Value);
-        Assert.True(select.Open);
-        Assert.Equal("Cherry, Apple", w.Get(Role.ComboBox, "Fruit").Value);
+        values.Value.Should().Equal(["Cherry", "Apple"]);
+        select.Open.Should().BeTrue();
+        w.Get(Role.ComboBox, "Fruit").Value.Should().Be("Cherry, Apple");
         w.Click(a.Options["Cherry"]);
-        Assert.Equal(["Apple"], values.Value);
+        values.Value.Should().Equal(["Apple"]);
         w.Key(Key.Escape).Key(Key.Down);
-        Assert.Equal("Apple", FocusedName(w));                          // opens on the first chosen
+        FocusedName(w).Should().Be("Apple");                          // opens on the first chosen
     });
 
     [Fact]
@@ -270,13 +272,13 @@ public class HeadlessSelectTests
     {
         var select = new Select<string?>("Apple") { ReadOnly = () => true };
         using var w = Window(select, out var a);
-        Assert.True(w.Get(Role.ComboBox, "Fruit").Has(AccessStates.ReadOnly));
+        w.Get(Role.ComboBox, "Fruit").Has(AccessStates.ReadOnly).Should().BeTrue();
         a.Trigger.Focus();
         w.Type("c");
-        Assert.Equal("Apple", select.Value);                            // no typing on the closed trigger
+        select.Value.Should().Be("Apple");                            // no typing on the closed trigger
         w.Key(Key.Down).Key(Key.Down).Key(Key.Enter);
-        Assert.Equal("Apple", select.Value);
-        Assert.False(select.Open);                                      // the list still closes
+        select.Value.Should().Be("Apple");
+        select.Open.Should().BeFalse();                                      // the list still closes
     });
 
     [Fact]
@@ -285,19 +287,19 @@ public class HeadlessSelectTests
         var off = Signal(true);
         var select = new Select<string?>() { Disabled = () => off.Value };
         using var w = Window(select, out var a, disabled: n => n == "Banana" ? () => true : null);
-        Assert.True(w.Get(Role.ComboBox, "Fruit").Has(AccessStates.Disabled));
+        w.Get(Role.ComboBox, "Fruit").Has(AccessStates.Disabled).Should().BeTrue();
         w.Click(a.Trigger);
-        Assert.False(select.Open);
+        select.Open.Should().BeFalse();
         off.Value = false;
         w.Click(a.Trigger).Advance(Ms(500));
-        Assert.True(w.Get(Role.Option, "Banana").Has(AccessStates.Disabled));
+        w.Get(Role.Option, "Banana").Has(AccessStates.Disabled).Should().BeTrue();
         w.Click(a.Options["Banana"]);
-        Assert.Null(select.Value);
-        Assert.True(select.Open);
+        select.Value.Should().BeNull();
+        select.Open.Should().BeTrue();
         w.Key(Key.Home).Type("b");                                      // Banana is disabled: no match
-        Assert.Equal("Apple", FocusedName(w));
+        FocusedName(w).Should().Be("Apple");
         w.Key(Key.Home).Key(Key.Down);                                  // the arrows stop on it
-        Assert.Equal("Banana", FocusedName(w));
+        FocusedName(w).Should().Be("Banana");
     });
 
     // ---------------------------------------------------------------- placing
@@ -309,16 +311,16 @@ public class HeadlessSelectTests
         using (var w = Window(low, out var a, top: 715))                 // the trigger under 20 px from the window's bottom
         {
             w.Click(a.Trigger);
-            Assert.True(low.Open);
-            Assert.False(low.Aligned);
-            Assert.True(a.Positioner.WindowPosition.Y + a.Positioner.BoundsIn().Height <= a.Trigger.WindowPosition.Y + 0.5f);
+            low.Open.Should().BeTrue();
+            low.Aligned.Should().BeFalse();
+            (a.Positioner.WindowPosition.Y + a.Positioner.BoundsIn().Height <= a.Trigger.WindowPosition.Y + 0.5f).Should().BeTrue();
         }
         var below = new Select<string?>("Cherry") { AlignItemWithTrigger = false };
         using (var w = Window(below, out var a))
         {
             w.Click(a.Trigger);
-            Assert.False(below.Aligned);
-            Assert.Equal(a.Trigger.WindowPosition.Y + 30, a.Positioner.WindowPosition.Y);
+            below.Aligned.Should().BeFalse();
+            a.Positioner.WindowPosition.Y.Should().Be(a.Trigger.WindowPosition.Y + 30);
         }
     });
 
@@ -329,20 +331,20 @@ public class HeadlessSelectTests
         var select = new Select<string?>("Option 1");
         using var w = Window(select, out var a, names, top: 300);
         w.Click(a.Trigger);
-        Assert.True(select.Aligned);
+        select.Aligned.Should().BeTrue();
         float top0 = a.Positioner.WindowPosition.Y;
-        Assert.Equal(0, a.List.ScrollOffset.Y);
-        Assert.InRange(CenterY(a.Texts["Option 1"]) - CenterY(a.Value), -0.5f, 0.5f);
+        a.List.ScrollOffset.Y.Should().Be(0);
+        (CenterY(a.Texts["Option 1"]) - CenterY(a.Value)).Should().BeInRange(-0.5f, 0.5f);
         float bottom = a.Positioner.WindowPosition.Y + a.Positioner.BoundsIn().Height;
-        Assert.InRange(bottom, 800 - 10 - 0.5f, 800 - 10 + 0.5f);       // down to the window's margin
+        bottom.Should().BeInRange(800 - 10 - 0.5f, 800 - 10 + 0.5f);       // down to the window's margin
         w.Wheel(a.List, 50);
-        Assert.Equal(top0 - 50, a.Positioner.WindowPosition.Y, 0.5f);    // it grew upward, the options moving with it
-        Assert.Equal(0, a.List.ScrollOffset.Y);
+        a.Positioner.WindowPosition.Y.Should().BeApproximately(top0 - 50, 0.5f);    // it grew upward, the options moving with it
+        a.List.ScrollOffset.Y.Should().Be(0);
         w.Wheel(a.List, 1000);
-        Assert.Equal(10, a.Positioner.WindowPosition.Y, 0.5f);            // as tall as the window lets it
-        Assert.True(a.List.ScrollOffset.Y > 0);                          // and what was left scrolled
+        a.Positioner.WindowPosition.Y.Should().BeApproximately(10, 0.5f);            // as tall as the window lets it
+        (a.List.ScrollOffset.Y > 0).Should().BeTrue();                          // and what was left scrolled
         w.Wheel(a.List, 100);
-        Assert.Equal(10, a.Positioner.WindowPosition.Y, 0.5f);
+        a.Positioner.WindowPosition.Y.Should().BeApproximately(10, 0.5f);
     });
 
     [Fact]
@@ -352,12 +354,12 @@ public class HeadlessSelectTests
         var select = new Select<string?>("Option 30");
         using var w = Window(select, out var a, names, top: 380);
         w.Click(a.Trigger);
-        Assert.True(select.Aligned);
-        Assert.Equal(10, a.Positioner.WindowPosition.Y, 0.5f);           // the options above reach past the window
+        select.Aligned.Should().BeTrue();
+        a.Positioner.WindowPosition.Y.Should().BeApproximately(10, 0.5f);           // the options above reach past the window
         w.Key(Key.End);
-        Assert.Equal("Option 60", FocusedName(w));
+        FocusedName(w).Should().Be("Option 60");
         var last = a.Options["Option 60"];
-        Assert.True(last.WindowPosition.Y + 24 <= 800 - 10 + 0.5f);
+        (last.WindowPosition.Y + 24 <= 800 - 10 + 0.5f).Should().BeTrue();
     });
 
     [Fact]
@@ -367,12 +369,12 @@ public class HeadlessSelectTests
         var select = new Select<string?>() { AlignItemWithTrigger = false };
         using var w = Window(select, out var a, names, top: 100);
         w.Click(a.Trigger);
-        Assert.True(a.Up.Style.Hidden);
-        Assert.False(a.Down.Style.Hidden);
+        a.Up.Style.Hidden.Should().BeTrue();
+        a.Down.Style.Hidden.Should().BeFalse();
         w.Hover(a.Down).Advance(Ms(200));
-        Assert.True(a.List.ScrollOffset.Y >= 24 * 4);
-        Assert.False(a.Up.Style.Hidden);
-        Assert.False(select.Highlighted.IsAlive);
+        (a.List.ScrollOffset.Y >= 24 * 4).Should().BeTrue();
+        a.Up.Style.Hidden.Should().BeFalse();
+        select.Highlighted.IsAlive.Should().BeFalse();
     });
 
     [Fact]
@@ -381,16 +383,16 @@ public class HeadlessSelectTests
         var select = new Select<string?>() { AlignItemWithTrigger = false };
         using var w = Window(select, out var a);
         w.Click(a.Trigger);
-        Assert.Equal("Fruit", FocusedName(w));                          // below the trigger, nothing chosen: the list
+        FocusedName(w).Should().Be("Fruit");                          // below the trigger, nothing chosen: the list
         w.Hover(a.Options["Date"]);
-        Assert.Equal(a.Options["Date"], select.Highlighted);
-        Assert.Equal("Date", FocusedName(w));
+        select.Highlighted.Should().Be(a.Options["Date"]);
+        FocusedName(w).Should().Be("Date");
         w.Hover(a.Popup.WindowPosition + new Point(2, 2));               // off the options, onto the list
-        Assert.False(select.Highlighted.IsAlive);
+        select.Highlighted.IsAlive.Should().BeFalse();
         var still = new Select<string?>() { AlignItemWithTrigger = false, HighlightOnHover = false };
         using var w2 = Window(still, out var b);
         w2.Click(b.Trigger).Hover(b.Options["Date"]);
-        Assert.False(still.Highlighted.IsAlive);
+        still.Highlighted.IsAlive.Should().BeFalse();
     });
 
     [Fact]
@@ -398,10 +400,10 @@ public class HeadlessSelectTests
     {
         var size = new Select<int>(12) { ItemLabel = v => $"{v} pt" };
         using var w = Window(size, out var a, ["10", "12", "14"], value: int.Parse);
-        Assert.Equal("12 pt", w.Get(Role.ComboBox, "Fruit").Value);      // before the options are built
+        w.Get(Role.ComboBox, "Fruit").Value.Should().Be("12 pt");      // before the options are built
         w.Click(a.Trigger).Click(a.Options["14"]);
-        Assert.Equal(14, size.Value);
-        Assert.Equal("14 pt", w.Get(Role.ComboBox, "Fruit").Value);
+        size.Value.Should().Be(14);
+        w.Get(Role.ComboBox, "Fruit").Value.Should().Be("14 pt");
     });
 
     [Fact]
@@ -414,12 +416,12 @@ public class HeadlessSelectTests
         w.Window.Dispatch(new MouseDownEvent(p, MouseButton.Left, Pointer: PointerKind.Touch));
         w.Window.Dispatch(new MouseUpEvent(p, MouseButton.Left, Pointer: PointerKind.Touch));
         w.Draw();
-        Assert.True(select.Open);
-        Assert.False(select.Aligned);
-        Assert.Equal(a.Trigger.WindowPosition.Y + 30, a.Positioner.WindowPosition.Y);
-        Assert.True(a.Up.Style.Hidden);
-        Assert.True(a.Down.Style.Hidden);
-        Assert.Equal("Option 30", FocusedName(w));
+        select.Open.Should().BeTrue();
+        select.Aligned.Should().BeFalse();
+        a.Positioner.WindowPosition.Y.Should().Be(a.Trigger.WindowPosition.Y + 30);
+        a.Up.Style.Hidden.Should().BeTrue();
+        a.Down.Style.Hidden.Should().BeTrue();
+        FocusedName(w).Should().Be("Option 30");
     });
 
     [Fact]
@@ -429,11 +431,11 @@ public class HeadlessSelectTests
         var select = new Select<string>(values);
         using var w = Window(select, out var a);
         w.Click(a.Trigger).Advance(Ms(500));
-        Assert.True(select.Aligned);
+        select.Aligned.Should().BeTrue();
         var at = a.Positioner.WindowPosition;
-        Assert.InRange(CenterY(a.Texts["Cherry"]) - CenterY(a.Value), -0.5f, 0.5f);
+        (CenterY(a.Texts["Cherry"]) - CenterY(a.Value)).Should().BeInRange(-0.5f, 0.5f);
         w.Click(a.Options["Apple"]);                                    // now first chosen in tree order
-        Assert.Equal(at, a.Positioner.WindowPosition);
+        a.Positioner.WindowPosition.Should().Be(at);
     });
 
     [Fact]
@@ -455,12 +457,12 @@ public class HeadlessSelectTests
         w.Click(trigger);
         var list = w.Get(Role.ListBox, "Produce");
         var groups = list.QueryAll(Role.Group);
-        Assert.Equal(["Fruit", "Vegetables"], groups.Select(g => g.Name));
-        Assert.Equal(["Kale", "Leek"], groups[1].QueryAll(Role.Option).Select(o => o.Name));
-        Assert.Null(list.Query(Role.Label, "Fruit"));
-        Assert.Equal("Kale", FocusedName(w));
+        groups.Select(g => g.Name).Should().Equal(["Fruit", "Vegetables"]);
+        groups[1].QueryAll(Role.Option).Select(o => o.Name).Should().Equal(["Kale", "Leek"]);
+        list.Query(Role.Label, "Fruit").Should().BeNull();
+        FocusedName(w).Should().Be("Kale");
         w.Key(Key.Home);
-        Assert.Equal("Apple", FocusedName(w));
+        FocusedName(w).Should().Be("Apple");
     });
 
     [Fact]
@@ -476,41 +478,54 @@ public class HeadlessSelectTests
                 Option("a", Text("Apple")), Option("b", Text(name)), Option("c", Text("Cherry"))))))));
         trigger.Focus();
         w.Key(Key.Down).Type("b");
-        Assert.Equal("Banana", FocusedName(w));
+        FocusedName(w).Should().Be("Banana");
         w.Key(Key.Escape);
         name.Value = "Lime";
         w.Advance(Ms(800)).Key(Key.Down).Type("l");
-        Assert.Equal("Lime", FocusedName(w));
+        FocusedName(w).Should().Be("Lime");
     });
 
-    // ---------------------------------------------------------------- allocation
-
-    [Theory]
-    [InlineData("open")]
-    [InlineData("arrows")]
-    [InlineData("hover")]
-    [InlineData("choose")]
-    [InlineData("type")]
-    [InlineData("wheel")]
-    public void Opening_moving_choosing_and_scrolling_allocate_nothing_once_warm(string scenario) => TestWindow.Run(() =>
+[Collection(AllocationBudgets.Name)]
+    public sealed class Budgets
     {
-        var names = Enumerable.Range(1, 60).Select(i => $"Option {i}").ToArray();
-        var select = new Select<string?>("Option 30");
-        using var w = Window(select, out var a, scenario == "wheel" ? names : Fruits.Concat(names.Take(10)), top: 380);
-        a.Trigger.Focus();
-        w.Draw();
-        if (scenario is "arrows" or "hover" or "wheel") w.Click(a.Trigger).Advance(Ms(500));
-        if (scenario == "type") w.Key(Key.Escape);
-        Action<int> step = scenario switch
+
+        // ---------------------------------------------------------------- allocation
+
+        [Theory]
+        [InlineData("open")]
+        [InlineData("arrows")]
+        [InlineData("hover")]
+        [InlineData("choose")]
+        [InlineData("type")]
+        [InlineData("wheel")]
+        public void Opening_moving_choosing_and_scrolling_allocate_nothing_once_warm(string scenario) => TestWindow.Run(() =>
         {
-            "open" => i => { w.Click(a.Trigger).Advance(Ms(17)); w.Key(Key.Escape).Advance(Ms(17)); },
-            "arrows" => i => w.Key((i & 4) == 0 ? Key.Down : Key.Up),
-            "hover" => i => w.Hover((i & 1) == 0 ? a.Options["Apple"] : a.Options["Cherry"]),
-            "choose" => i => { w.Click(a.Trigger).Advance(Ms(500)); w.Click(a.Options[(i & 1) == 0 ? "Banana" : "Date"]).Advance(Ms(17)); },
-            "type" => i => w.Type((i & 1) == 0 ? "b" : "d").Advance(Ms(800)),
-            _ => i => w.Wheel(a.List, (i & 2) == 0 ? 30 : -30),
-        };
-        long bytes = Allocation.Steady(step, 40, 40);
-        Assert.True(bytes == 0, $"{scenario}: {bytes} bytes over 40 steps");
-    });
+            var names = Enumerable.Range(1, 60).Select(i => $"Option {i}").ToArray();
+            var select = new Select<string?>("Option 30");
+            using var w = Window(select, out var a, scenario == "wheel" ? names : Fruits.Concat(names.Take(10)), top: 380);
+            a.Trigger.Focus();
+            w.Draw();
+            if (scenario is "arrows" or "hover" or "wheel")
+            {
+                w.Click(a.Trigger).Advance(Ms(500));
+            }
+
+            if (scenario == "type")
+            {
+                w.Key(Key.Escape);
+            }
+
+            Action<int> step = scenario switch
+            {
+                "open" => i => { w.Click(a.Trigger).Advance(Ms(17)); w.Key(Key.Escape).Advance(Ms(17)); },
+                "arrows" => i => w.Key((i & 4) == 0 ? Key.Down : Key.Up),
+                "hover" => i => w.Hover((i & 1) == 0 ? a.Options["Apple"] : a.Options["Cherry"]),
+                "choose" => i => { w.Click(a.Trigger).Advance(Ms(500)); w.Click(a.Options[(i & 1) == 0 ? "Banana" : "Date"]).Advance(Ms(17)); },
+                "type" => i => w.Type((i & 1) == 0 ? "b" : "d").Advance(Ms(800)),
+                _ => i => w.Wheel(a.List, (i & 2) == 0 ? 30 : -30),
+            };
+            long bytes = Allocation.Steady(step, 40, 40);
+            (bytes == 0).Should().BeTrue($"{scenario}: {bytes} bytes over 40 steps");
+        });
+    }
 }

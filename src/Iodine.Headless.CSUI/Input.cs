@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.Headless.CSUI;
@@ -47,9 +48,17 @@ public sealed class Input
     {
         Control = field;
         field.Bind(() => _value.Value, static (n, s) => n.Text = s);
-        if (OnChange is not null) field.FilterEdits(Ask);
+        if (OnChange is not null)
+        {
+            field.FilterEdits(Ask);
+        }
+
         field.OnTextChange(Edited);
-        if (Disabled is not null) field.Disabled(Disabled);
+        if (Disabled is not null)
+        {
+            field.Disabled(Disabled);
+        }
+
         return field;
     }
 
@@ -60,7 +69,11 @@ public sealed class Input
             next.Length == 0 ? ChangeReason.InputClear : source == EditSource.Paste ? ChangeReason.InputPaste : ChangeReason.InputChange,
             source == EditSource.Assistive ? null : PointerKind.Keyboard);
         OnChange!(next, ref details);
-        if (details.IsCanceled) return false;
+        if (details.IsCanceled)
+        {
+            return false;
+        }
+
         _accepted = next;
         return true;
     }
@@ -69,7 +82,11 @@ public sealed class Input
     {
         var accepted = _accepted;
         _accepted = null;
-        if (text.SequenceEqual(_value.Peek())) return;
+        if (text.SequenceEqual(_value.Peek()))
+        {
+            return;
+        }
+
         _value.Set(accepted is not null && text.SequenceEqual(accepted) ? accepted : text.ToString());
     }
 }

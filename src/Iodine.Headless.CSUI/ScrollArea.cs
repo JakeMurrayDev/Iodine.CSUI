@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.Headless.CSUI;
@@ -64,7 +65,11 @@ public sealed class ScrollArea
     {
         get
         {
-            if (_viewport.IsAlive) return _viewport.ScrollState();
+            if (_viewport.IsAlive)
+            {
+                return _viewport.ScrollState();
+            }
+
             _ = _parts.Value;
             return default;
         }
@@ -126,8 +131,16 @@ public sealed class ScrollArea
     {
         get
         {
-            if (!HasOverflowX || !HasOverflowY) return default;
-            if (!_scrollbarX.IsAlive || !_scrollbarY.IsAlive) _ = _parts.Value;
+            if (!HasOverflowX || !HasOverflowY)
+            {
+                return default;
+            }
+
+            if (!_scrollbarX.IsAlive || !_scrollbarY.IsAlive)
+            {
+                _ = _parts.Value;
+            }
+
             float w = _scrollbarY.IsAlive ? _scrollbarY.BoundsIn().Width : 0;
             float h = _scrollbarX.IsAlive ? _scrollbarX.BoundsIn().Height : 0;
             return new Size(w, h);
@@ -154,7 +167,11 @@ public sealed class ScrollArea
     {
         _viewport = node;
         _parts.Set(_parts.Peek() + 1);
-        if (!LayoutTree.IsScrollContainer(node.Style)) node.OverflowYScroll();
+        if (!LayoutTree.IsScrollContainer(node.Style))
+        {
+            node.OverflowYScroll();
+        }
+
         node.Scrollbars(false);
         _lingerX = Ticker(() => _scrollingX.Set(false));
         _lingerY = Ticker(() => _scrollingY.Set(false));
@@ -176,11 +193,22 @@ public sealed class ScrollArea
     public Node Scrollbar(Node node, Orientation orientation = Orientation.Vertical, bool keepMounted = false)
     {
         bool down = orientation == Orientation.Vertical;
-        if (down) _scrollbarY = node;
-        else _scrollbarX = node;
+        if (down)
+        {
+            _scrollbarY = node;
+        }
+        else
+        {
+            _scrollbarX = node;
+        }
+
         _parts.Set(_parts.Peek() + 1);
         node.AccessibilityHidden().KeepsFocus();
-        if (!keepMounted) node.Hidden(() => down ? !HasOverflowY : !HasOverflowX);
+        if (!keepMounted)
+        {
+            node.Hidden(() => down ? !HasOverflowY : !HasOverflowX);
+        }
+
         node.State(NodeStates.Scrolling, () => down ? IsScrollingY : IsScrollingX);
         node.OnMouseDown(e => TrackPress(e, down));
         node.OnMouseMove(m => DragTo(m.Position));
@@ -197,9 +225,24 @@ public sealed class ScrollArea
     public Node Thumb(Node node, Orientation orientation = Orientation.Vertical)
     {
         bool down = orientation == Orientation.Vertical;
-        if (down) _thumbY = node;
-        else _thumbX = node;
-        node.Bind(() => ThumbLength(down), (n, length) => { if (down) n.H(length); else n.W(length); });
+        if (down)
+        {
+            _thumbY = node;
+        }
+        else
+        {
+            _thumbX = node;
+        }
+
+        node.Bind(() => ThumbLength(down), (n, length) => { if (down)
+            {
+                n.H(length);
+    }
+    else
+    {
+        n.W(length);
+            }
+        });
         node.Bind(() => ThumbOffset(down), (n, at) => n.Transform(down ? Transform.Translate(0, at) : Transform.Translate(at, 0)));
         node.State(NodeStates.Scrolling | NodeStates.Dragging, () =>
             ((down ? IsScrollingY : IsScrollingX) ? NodeStates.Scrolling : 0)
@@ -223,9 +266,20 @@ public sealed class ScrollArea
     {
         var was = _last;
         _last = now;
-        if (!now.ByUser) return;
-        if (now.Offset.X != was.Offset.X) MarkScrolling(down: false);
-        if (now.Offset.Y != was.Offset.Y) MarkScrolling(down: true);
+        if (!now.ByUser)
+        {
+            return;
+        }
+
+        if (now.Offset.X != was.Offset.X)
+        {
+            MarkScrolling(down: false);
+        }
+
+        if (now.Offset.Y != was.Offset.Y)
+        {
+            MarkScrolling(down: true);
+        }
     }
 
     void MarkScrolling(bool down)
@@ -249,20 +303,36 @@ public sealed class ScrollArea
         var range = _viewport.Peek().Range;
         offset = Math.Clamp(offset, 0, down ? range.Height : range.Width);
         var to = down ? new Point(v.X, offset) : new Point(offset, v.Y);
-        if (to == v) return;
+        if (to == v)
+        {
+            return;
+        }
+
         _viewport.ScrollOffset = to;
         MarkScrolling(down);
     }
 
     bool Wheel(ScrollWheelEvent e, bool down)
     {
-        if (!_viewport.IsAlive || (e.Modifiers & Modifiers.Control) != 0) return false;
+        if (!_viewport.IsAlive || (e.Modifiers & Modifiers.Control) != 0)
+        {
+            return false;
+        }
+
         float delta = down ? e.Delta.Y : e.Delta.X;
-        if (delta == 0) return false;
+        if (delta == 0)
+        {
+            return false;
+        }
+
         var view = _viewport.Peek();
         float at = down ? view.Offset.Y : view.Offset.X, max = down ? view.Range.Height : view.Range.Width;
         // At the end it would move past: the wheel goes on to what holds the area.
-        if (delta > 0 ? at <= 0 : at >= max) return false;
+        if (delta > 0 ? at <= 0 : at >= max)
+        {
+            return false;
+        }
+
         ScrollTo(down, at - delta);
         return true;
     }
@@ -271,18 +341,33 @@ public sealed class ScrollArea
 
     void ThumbPress(MouseDownEvent e, bool down)
     {
-        if (e.Button != MouseButton.Left || !_viewport.IsAlive) return;
+        if (e.Button != MouseButton.Left || !_viewport.IsAlive)
+        {
+            return;
+        }
+
         StartDrag(e.Position, down);
     }
 
     void TrackPress(MouseDownEvent e, bool down)
     {
-        if (e.Button != MouseButton.Left || !_viewport.IsAlive || _dragging.Peek() != 0) return;   // a thumb press began a drag
+        if (e.Button != MouseButton.Left || !_viewport.IsAlive || _dragging.Peek() != 0)
+        {
+            return;   // a thumb press began a drag
+        }
+
         var thumb = down ? _thumbY : _thumbX;
         var track = down ? _scrollbarY : _scrollbarX;
-        if (!thumb.IsAlive || !track.IsAlive) return;
+        if (!thumb.IsAlive || !track.IsAlive)
+        {
+            return;
+        }
+
         float maxOffset = MaxThumbOffset(down);
-        if (maxOffset <= 0) return;
+        if (maxOffset <= 0)
+        {
+            return;
+        }
         // Jump so the thumb's middle is under the pointer, then drag on from there.
         var origin = track.WindowPosition;
         ref readonly var st = ref track.Style;
@@ -307,10 +392,18 @@ public sealed class ScrollArea
     void DragTo(Point at)
     {
         byte axis = _dragging.Peek();
-        if (axis == 0 || !_viewport.IsAlive) return;
+        if (axis == 0 || !_viewport.IsAlive)
+        {
+            return;
+        }
+
         bool down = axis == 2;
         float maxOffset = MaxThumbOffset(down);
-        if (maxOffset <= 0) return;   // the thumb fills the track: dragging it moves nothing
+        if (maxOffset <= 0)
+        {
+            return;   // the thumb fills the track: dragging it moves nothing
+        }
+
         var range = _viewport.Peek().Range;
         float delta = down ? at.Y - _dragFrom.Y : at.X - _dragFrom.X;
         ScrollTo(down, (down ? _dragScroll.Y : _dragScroll.X) + delta / maxOffset * (down ? range.Height : range.Width));
@@ -319,7 +412,11 @@ public sealed class ScrollArea
     void EndDrag()
     {
         byte axis = _dragging.Peek();
-        if (axis == 0) return;
+        if (axis == 0)
+        {
+            return;
+        }
+
         _dragging.Set(0);
         // Let go: the scrollbar stops showing as scrolled at once.
         if (axis == 2) { _lingerY?.Stop(); _scrollingY.Set(false); }
@@ -333,7 +430,11 @@ public sealed class ScrollArea
     {
         var bar = down ? _scrollbarY : _scrollbarX;
         var thumb = down ? _thumbY : _thumbX;
-        if (!bar.IsAlive) return 0;
+        if (!bar.IsAlive)
+        {
+            return 0;
+        }
+
         var b = track ? bar.BoundsIn() : bar.Layout.Local;
         ref readonly var st = ref bar.Style;
         float length = down ? b.Height - st.BorderWidths.Vertical - st.Padding.Vertical : b.Width - st.BorderWidths.Horizontal - st.Padding.Horizontal;
@@ -362,11 +463,19 @@ public sealed class ScrollArea
     float ThumbOffset(bool down)
     {
         var v = View;
-        if (!_viewport.IsAlive) return 0;
+        if (!_viewport.IsAlive)
+        {
+            return 0;
+        }
+
         float track = Track(down, track: true);
         float range = down ? v.Range.Height : v.Range.Width;
         float room = track - Length(v, track, down);
-        if (range <= 0 || room <= 0) return 0;
+        if (range <= 0 || room <= 0)
+        {
+            return 0;
+        }
+
         return (down ? v.Offset.Y : v.Offset.X) / range * room;
     }
 
@@ -377,7 +486,11 @@ public sealed class ScrollArea
     // Within a pixel of either end counts as at it.
     static float Snap(float offset, float max)
     {
-        if (max <= 0) return 0;
+        if (max <= 0)
+        {
+            return 0;
+        }
+
         offset = Math.Clamp(offset, 0, max);
         return offset < 1 ? 0 : offset > max - 1 ? max : offset;
     }

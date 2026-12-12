@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.Headless.CSUI;
@@ -46,9 +47,16 @@ public sealed class Switch
         _root = node;
         node.Role(Role.Switch).Checked(() => Checked).OnClick(e => Press(ChangeDetails.From(e)));
         if (ReadOnly is not null || Required is not null)
+        {
             node.State(NodeStates.ReadOnly | NodeStates.Required, () => Parts.Flags(ReadOnly, Required));
+        }
+
         Parts.Button(node, Disabled, focusableWhenDisabled: false, inGroup: false);
-        if (_label.IsAlive) node.LabelledBy(_label);
+        if (_label.IsAlive)
+        {
+            node.LabelledBy(_label);
+        }
+
         return node;
     }
 
@@ -68,10 +76,17 @@ public sealed class Switch
         bool next;
         using (UntrackScope())
         {
-            if ((Disabled is { } d && d()) || (ReadOnly is { } r && r())) return;
+            if ((Disabled is { } d && d()) || (ReadOnly is { } r && r()))
+            {
+                return;
+            }
+
             next = !_checked.Value;
         }
         OnChange?.Invoke(next, ref details);
-        if (!details.IsCanceled) _checked.Set(next);
+        if (!details.IsCanceled)
+        {
+            _checked.Set(next);
+        }
     }
 }

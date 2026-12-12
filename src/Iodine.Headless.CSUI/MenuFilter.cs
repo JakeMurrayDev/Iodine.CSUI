@@ -1,5 +1,7 @@
 using System.Globalization;
+
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.Headless.CSUI;
@@ -77,8 +79,16 @@ public partial class Menu
         get => _filter;
         init
         {
-            if (value is null) return;
-            if (value.Owner is not null) throw new InvalidOperationException("A menu filter serves one menu.");
+            if (value is null)
+            {
+                return;
+            }
+
+            if (value.Owner is not null)
+            {
+                throw new InvalidOperationException("A menu filter serves one menu.");
+            }
+
             value.Owner = this;
             _filter = value;
             _frozenQuery = Signal<string?>(null);
@@ -124,7 +134,11 @@ public partial class Menu
     /// </summary>
     public Node Clear(Node node)
     {
-        if (_filter is not { } f) throw new InvalidOperationException("A menu's clear button needs a menu made with a Filter.");
+        if (_filter is not { } f)
+        {
+            throw new InvalidOperationException("A menu's clear button needs a menu made with a Filter.");
+        }
+
         return node.Role(Role.Button).OnClick(ClearPressed).Focusable(false).KeepsFocus().AccessibilityHidden()
             .Hidden(() => f.Query.Value.Length == 0);
     }
@@ -135,7 +149,11 @@ public partial class Menu
     /// </summary>
     public Node Empty(Node node)
     {
-        if (_filter is null) throw new InvalidOperationException("A menu's empty part needs a menu made with a Filter.");
+        if (_filter is null)
+        {
+            throw new InvalidOperationException("A menu's empty part needs a menu made with a Filter.");
+        }
+
         return node.Role(Role.Status).Live().Hidden(AnyShown);
     }
 
@@ -146,10 +164,18 @@ public partial class Menu
     {
         _queryVersion++;
         var f = _filter!;
-        if (!f.Filters) return "";
+        if (!f.Filters)
+        {
+            return "";
+        }
+
         var raw = _frozenQuery!.Value ?? f.Query.Value;
         var q = raw.AsSpan().Trim();
-        if (q.IsEmpty) return "";
+        if (q.IsEmpty)
+        {
+            return "";
+        }
+
         return q.Length == raw.Length ? raw : q.ToString();
     }
 
@@ -157,29 +183,54 @@ public partial class Menu
     internal bool Shows(Entry e)
     {
         var q = _filterQuery.Value;
-        if (e.At == _queryVersion) return e.Shown;
+        if (e.At == _queryVersion)
+        {
+            return e.Shown;
+        }
+
         e.At = _queryVersion;
-        if (q.Length == 0) return e.Shown = true;
+        if (q.Length == 0)
+        {
+            return e.Shown = true;
+        }
+
         var text = TextNow(e);
         return e.Shown = _filter!.Match is { } match ? match(text, q) : (_matcher ??= new TextFilter(_filter.Culture)).Contains(text, q);
     }
 
     bool ShowsNode(Node node)
     {
-        using (UntrackScope()) return _items.TryGetValue(node, out var e) && Shows(e);
+        using (UntrackScope())
+        {
+            return _items.TryGetValue(node, out var e) && Shows(e);
+        }
     }
 
     bool AnyShown()
     {
         _ = _itemsVersion!.Value;
-        foreach (var (node, e) in _items) if (node.IsAlive && Shows(e)) return true;
+        foreach (var (node, e) in _items)
+        {
+            if (node.IsAlive && Shows(e))
+            {
+                return true;
+            }
+        }
+
         return false;
     }
 
     bool AnyShownIn(Node group)
     {
         _ = _itemsVersion!.Value;
-        foreach (var (node, e) in _items) if (node.IsAlive && group.Contains(node) && Shows(e)) return true;
+        foreach (var (node, e) in _items)
+        {
+            if (node.IsAlive && group.Contains(node) && Shows(e))
+            {
+                return true;
+            }
+        }
+
         return false;
     }
 
@@ -189,8 +240,16 @@ public partial class Menu
     // An item's text: its label, or the text it holds, read again once the menu has closed only if it changed.
     static string TextNow(Entry e)
     {
-        if (e.Label is { } label) return label;
-        if (e.Text is null || (e.Stale && e.Node.IsAlive && !e.Node.TextContentEquals(e.Text))) e.Text = e.Node.IsAlive ? e.Node.TextContent() : "";
+        if (e.Label is { } label)
+        {
+            return label;
+        }
+
+        if (e.Text is null || (e.Stale && e.Node.IsAlive && !e.Node.TextContentEquals(e.Text)))
+        {
+            e.Text = e.Node.IsAlive ? e.Node.TextContent() : "";
+        }
+
         e.Stale = false;
         return e.Text;
     }
@@ -202,12 +261,20 @@ public partial class Menu
     // Asked before an edit the user makes, with the query it would leave.
     bool AskQuery(ReadOnlySpan<char> text, int start, int end, ReadOnlySpan<char> insert, EditSource source)
     {
-        if (_filter!.OnChange is not { } ask) return true;
+        if (_filter!.OnChange is not { } ask)
+        {
+            return true;
+        }
+
         var next = string.Concat(text[..start], insert, text[end..]);
         var d = new ChangeDetails(next.Length == 0 ? ChangeReason.InputClear : ChangeReason.InputChange,
             source == EditSource.Assistive ? null : PointerKind.Keyboard);
         ask(next, ref d);
-        if (d.IsCanceled) return false;
+        if (d.IsCanceled)
+        {
+            return false;
+        }
+
         _acceptedQuery = next;
         return true;
     }
@@ -232,16 +299,26 @@ public partial class Menu
     void ClearPressed(ClickEvent click)
     {
         var f = _filter!;
-        if (f.Query.Peek().Length == 0) return;
+        if (f.Query.Peek().Length == 0)
+        {
+            return;
+        }
+
         if (f.OnChange is { } ask)
         {
             var d = new ChangeDetails(ChangeReason.ClearPress, click.Pointer, click.Modifiers);
             ask("", ref d);
-            if (d.IsCanceled) return;
+            if (d.IsCanceled)
+            {
+                return;
+            }
         }
         f.Query.Value = "";
         HighlightForQuery();
-        if (_input.IsAlive && _input.CanFocus) _input.Focus();
+        if (_input.IsAlive && _input.CanFocus)
+        {
+            _input.Focus();
+        }
     }
 
     // The menu is closing: the query empties (asked, with PopupClose), while the field and the items keep showing it
@@ -250,13 +327,20 @@ public partial class Menu
     {
         var f = _filter!;
         var query = f.Query.Peek();
-        if (query.Length == 0) return;
+        if (query.Length == 0)
+        {
+            return;
+        }
+
         _frozenQuery!.Value = query;
         if (f.OnChange is { } ask)
         {
             var d = new ChangeDetails(ChangeReason.PopupClose);
             ask("", ref d);
-            if (d.IsCanceled) return;
+            if (d.IsCanceled)
+            {
+                return;
+            }
         }
         f.Query.Value = "";
     }
@@ -271,11 +355,18 @@ public partial class Menu
         _ = _filterQuery.Value;
         _ = _itemsVersion!.Value;
         var highlighted = _highlight.Value;
-        if (!_filter!.AlwaysHighlight || !_store.Mounted || highlighted.IsAlive) return;
+        if (!_filter!.AlwaysHighlight || !_store.Mounted || highlighted.IsAlive)
+        {
+            return;
+        }
+
         using (UntrackScope())
         {
             var first = _nav!.Edge(false);
-            if (first.IsAlive) Highlight(first);
+            if (first.IsAlive)
+            {
+                Highlight(first);
+            }
         }
     }
 
@@ -284,15 +375,31 @@ public partial class Menu
     // The keys the field leaves to the menu: the arrows along its items, and the one toward a highlighted submenu's side.
     bool InputPasses(in KeyDownEvent key, int anchor, int caret, int length)
     {
-        if (key.Modifiers != Modifiers.None) return false;
-        if (key.Key is Key.Up or Key.Down) return true;
-        if (_orientation == Iodine.CSUI.Orientation.Horizontal && key.Key is Key.Left or Key.Right && _highlight.Peek().IsAlive) return true;
+        if (key.Modifiers != Modifiers.None)
+        {
+            return false;
+        }
+
+        if (key.Key is Key.Up or Key.Down)
+        {
+            return true;
+        }
+
+        if (_orientation == Iodine.CSUI.Orientation.Horizontal && key.Key is Key.Left or Key.Right && _highlight.Peek().IsAlive)
+        {
+            return true;
+        }
+
         return key.Key == SubmenuOpenKey() && HighlightedEntry()?.Opens is not null;
     }
 
     bool InputKey(KeyDownEvent k)
     {
-        if (k.Modifiers != Modifiers.None || _nav is not { } nav) return false;
+        if (k.Modifiers != Modifiers.None || _nav is not { } nav)
+        {
+            return false;
+        }
+
         var e = HighlightedEntry();
         if (k.Key == SubmenuOpenKey() && e?.Opens is { } submenu)
         {
@@ -308,7 +415,11 @@ public partial class Menu
         }
         if (k.Key == Key.Enter && e is not null)
         {
-            if (!k.IsRepeat) e.Node.Click();
+            if (!k.IsRepeat)
+            {
+                e.Node.Click();
+            }
+
             return true;
         }
         return false;
@@ -317,10 +428,20 @@ public partial class Menu
     // Opened from the filter field of the menu it belongs to, by the arrow toward it: focus to its first item.
     void OpenFromFilter(Node trigger)
     {
-        if (IsDisabled) return;
+        if (IsDisabled)
+        {
+            return;
+        }
+
         _openLast = false;
         _store.StopTimers();
-        if (_store.IsOpenNow) _list.Move(default, forward: true);
-        else _store.Request(true, new ChangeDetails(ChangeReason.ListNavigation, PointerKind.Keyboard, trigger: trigger));
+        if (_store.IsOpenNow)
+        {
+            _list.Move(default, forward: true);
+        }
+        else
+        {
+            _store.Request(true, new ChangeDetails(ChangeReason.ListNavigation, PointerKind.Keyboard, trigger: trigger));
+        }
     }
 }

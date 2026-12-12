@@ -80,9 +80,16 @@ internal sealed class UndoHistory
     public void Record(int start, ReadOnlySpan<char> removed, ReadOnlySpan<char> inserted, int caretBefore, int anchorBefore, EditKind kind,
         ReadOnlySpan<FormatSpan> removedSpans = default, ReadOnlySpan<FormatSpan> insertedSpans = default)
     {
-        if (removed.IsEmpty && inserted.IsEmpty) return;
+        if (removed.IsEmpty && inserted.IsEmpty)
+        {
+            return;
+        }
+
         TruncateRedo();
-        if (_open && _count > 0 && Join(start, removed, inserted, kind, removedSpans, insertedSpans)) return;
+        if (_open && _count > 0 && Join(start, removed, inserted, kind, removedSpans, insertedSpans))
+        {
+            return;
+        }
 
         ref var e = ref Add(removed.Length + inserted.Length, removedSpans.Length + insertedSpans.Length);
         e = new TextEdit
@@ -129,7 +136,10 @@ internal sealed class UndoHistory
 
     void TruncateRedo()
     {
-        if (_done == _count) return;
+        if (_done == _count)
+        {
+            return;
+        }
         // A new edit after undoing: what was undone can no longer be redone.
         _count = _done;
         _length = _count == 0 ? 0 : End(_edits[_count - 1]);
@@ -140,8 +150,16 @@ internal sealed class UndoHistory
     /// <summary>Room for a new step of <paramref name="chars"/> characters and <paramref name="spans"/> spans, dropping the oldest steps over the caps.</summary>
     ref TextEdit Add(int chars, int spans)
     {
-        while (_count > 0 && (_count >= MaxSteps || _length + chars > MaxChars || _spanLength + spans > MaxChars)) DropOldest();
-        if (_count == _edits.Length) Array.Resize(ref _edits, Math.Min(MaxSteps, _edits.Length * 2));
+        while (_count > 0 && (_count >= MaxSteps || _length + chars > MaxChars || _spanLength + spans > MaxChars))
+        {
+            DropOldest();
+        }
+
+        if (_count == _edits.Length)
+        {
+            Array.Resize(ref _edits, Math.Min(MaxSteps, _edits.Length * 2));
+        }
+
         Reserve(chars);
         ReserveSpans(spans);
         return ref _edits[_count++];
@@ -191,12 +209,19 @@ internal sealed class UndoHistory
     /// <summary>Spans that continue the last edit's, which end the buffer: one in the same format as the last lengthens it.</summary>
     void AppendSpans(ref int count, ReadOnlySpan<FormatSpan> spans, bool reversed)
     {
-        if (spans.IsEmpty) return;
+        if (spans.IsEmpty)
+        {
+            return;
+        }
+
         ReserveSpans(spans.Length);
         for (int i = 0; i < spans.Length; i++)
         {
             var s = spans[reversed ? spans.Length - 1 - i : i];
-            if (count > 0 && _spans[_spanLength - 1].Format == s.Format) _spans[_spanLength - 1].Length += s.Length;
+            if (count > 0 && _spans[_spanLength - 1].Format == s.Format)
+            {
+                _spans[_spanLength - 1].Length += s.Length;
+            }
             else { _spans[_spanLength++] = s; count++; }
         }
     }
@@ -232,8 +257,14 @@ internal sealed class UndoHistory
     public void CopyRemoved(in TextEdit e, Span<char> destination)
     {
         ReadOnlySpan<char> removed = _chars.AsSpan(e.TextAt, e.Removed);
-        if (e.RemovedReversed) CopyReversed(removed, destination);
-        else removed.CopyTo(destination);
+        if (e.RemovedReversed)
+        {
+            CopyReversed(removed, destination);
+        }
+        else
+        {
+            removed.CopyTo(destination);
+        }
     }
 
     public ReadOnlySpan<char> InsertedOf(in TextEdit e) => _chars.AsSpan(e.TextAt + e.Removed, e.Inserted);
@@ -241,10 +272,21 @@ internal sealed class UndoHistory
     /// <summary>The formats of what <paramref name="e"/> removed, in text order, into <paramref name="into"/>; returns how many.</summary>
     public int CopyRemovedSpans(in TextEdit e, ref FormatSpan[] into)
     {
-        if (into.Length < e.SpansRemoved) into = new FormatSpan[e.SpansRemoved];
+        if (into.Length < e.SpansRemoved)
+        {
+            into = new FormatSpan[e.SpansRemoved];
+        }
+
         ReadOnlySpan<FormatSpan> removed = _spans.AsSpan(e.SpanAt, e.SpansRemoved);
-        if (e.RemovedReversed) CopyReversed(removed, into);
-        else removed.CopyTo(into);
+        if (e.RemovedReversed)
+        {
+            CopyReversed(removed, into);
+        }
+        else
+        {
+            removed.CopyTo(into);
+        }
+
         return e.SpansRemoved;
     }
 
@@ -255,24 +297,46 @@ internal sealed class UndoHistory
 
     static void CopyReversed<T>(ReadOnlySpan<T> source, Span<T> destination)
     {
-        for (int i = 0; i < source.Length; i++) destination[source.Length - 1 - i] = source[i];
+        for (int i = 0; i < source.Length; i++)
+        {
+            destination[source.Length - 1 - i] = source[i];
+        }
     }
 
     void ReserveSpans(int more)
     {
-        if (_spanLength + more <= _spans.Length) return;
-        while (_count > 1 && _spanLength + more > MaxChars) DropOldest();
+        if (_spanLength + more <= _spans.Length)
+        {
+            return;
+        }
+
+        while (_count > 1 && _spanLength + more > MaxChars)
+        {
+            DropOldest();
+        }
+
         if (_spanLength + more > _spans.Length)
+        {
             Array.Resize(ref _spans, Math.Max(_spanLength + more, Math.Min(MaxChars, Math.Max(8, _spans.Length * 2))));
+        }
     }
 
     void Reserve(int more)
     {
-        if (_length + more <= _chars.Length) return;
+        if (_length + more <= _chars.Length)
+        {
+            return;
+        }
         // Over the cap, the oldest steps make room first (never the open one being extended).
-        while (_count > 1 && _length + more > MaxChars) DropOldest();
+        while (_count > 1 && _length + more > MaxChars)
+        {
+            DropOldest();
+        }
+
         if (_length + more > _chars.Length)
+        {
             Array.Resize(ref _chars, Math.Max(_length + more, Math.Min(MaxChars, _chars.Length * 2)));
+        }
     }
 
     void DropOldest()
@@ -283,7 +347,11 @@ internal sealed class UndoHistory
         _done = Math.Max(0, _done - 1);
         Array.Copy(_chars, shift, _chars, 0, _length - shift);
         _length -= shift;
-        if (spanShift > 0) Array.Copy(_spans, spanShift, _spans, 0, _spanLength - spanShift);
+        if (spanShift > 0)
+        {
+            Array.Copy(_spans, spanShift, _spans, 0, _spanLength - spanShift);
+        }
+
         _spanLength -= spanShift;
         for (int i = 0; i < _count; i++)
         {

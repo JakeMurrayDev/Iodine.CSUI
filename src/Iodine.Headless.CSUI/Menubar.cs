@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.Headless.CSUI;
@@ -60,7 +61,13 @@ public sealed class Menubar
         get
         {
             foreach (var m in _menus)
-                if (m.Open) return true;
+            {
+                if (m.Open)
+                {
+                    return true;
+                }
+            }
+
             return false;
         }
     }
@@ -80,7 +87,10 @@ public sealed class Menubar
     {
         get
         {
-            using (UntrackScope()) return Disabled is { } d && d();
+            using (UntrackScope())
+            {
+                return Disabled is { } d && d();
+            }
         }
     }
 
@@ -96,14 +106,26 @@ public sealed class Menubar
     Menu? OpenMenu()
     {
         foreach (var m in _menus)
-            if (m.IsOpenNow) return m;
+        {
+            if (m.IsOpenNow)
+            {
+                return m;
+            }
+        }
+
         return null;
     }
 
     Menu? MenuOf(Node trigger)
     {
         foreach (var m in _menus)
-            if (m.TriggerNode == trigger) return m;
+        {
+            if (m.TriggerNode == trigger)
+            {
+                return m;
+            }
+        }
+
         return null;
     }
 
@@ -112,13 +134,23 @@ public sealed class Menubar
     internal bool Switching(Menu to)
     {
         foreach (var m in _menus)
-            if (m != to && m.IsOpenNow && !m.CloseFor(ChangeReason.SiblingOpen)) return false;
+        {
+            if (m != to && m.IsOpenNow && !m.CloseFor(ChangeReason.SiblingOpen))
+            {
+                return false;
+            }
+        }
+
         return true;
     }
 
     void SwitchTo(Menu m, ChangeReason reason, PointerKind pointer)
     {
-        if (!Switching(m)) return;
+        if (!Switching(m))
+        {
+            return;
+        }
+
         _list.MakeTabStop(m.TriggerNode);
         m.OpenFor(reason, pointer);
     }
@@ -135,14 +167,26 @@ public sealed class Menubar
     {
         var order = _list.Ordered();
         int i = order.IndexOf(from.TriggerNode), n = order.Count;
-        if (i < 0) return false;
+        if (i < 0)
+        {
+            return false;
+        }
+
         for (int step = 1; step < n; step++)
         {
             int j = forward ? i + step : i - step;
-            if (!Loop && (j < 0 || j >= n)) return true;
+            if (!Loop && (j < 0 || j >= n))
+            {
+                return true;
+            }
+
             j = ((j % n) + n) % n;
             var node = order[j];
-            if (!node.CanFocus || MenuOf(node) is not { } m) continue;
+            if (!node.CanFocus || MenuOf(node) is not { } m)
+            {
+                continue;
+            }
+
             SwitchTo(m, ChangeReason.ListNavigation, PointerKind.Keyboard);
             return true;
         }
@@ -154,8 +198,15 @@ public sealed class Menubar
     internal void PointerMoved(Menu menu, in WindowPointerEvent e)
     {
         var trigger = menu.TriggerNode;
-        if (e.Pointer == PointerKind.Touch || menu.IsOpenNow || !trigger.IsAlive || !e.Target.IsAlive || !trigger.Contains(e.Target)) return;
-        if (OpenMenu() is null || IsDisabled || trigger.IsDisabled || !Switching(menu)) return;
+        if (e.Pointer == PointerKind.Touch || menu.IsOpenNow || !trigger.IsAlive || !e.Target.IsAlive || !trigger.Contains(e.Target))
+        {
+            return;
+        }
+
+        if (OpenMenu() is null || IsDisabled || trigger.IsDisabled || !Switching(menu))
+        {
+            return;
+        }
         // The open one has given way (focus moving first would close it as focus leaving, past its say).
         _list.MakeTabStop(trigger);
         trigger.Focus();
@@ -165,8 +216,16 @@ public sealed class Menubar
     // While one of its menus is open, the keyboard moving focus to another trigger opens that one in its place.
     void Focused(Node to)
     {
-        if (!to.IsAlive || OpenMenu() is not { } open) return;
-        if (MenuOf(to) is not { } m || m == open || !to.IsFocusVisible() || to.IsDisabled) return;
+        if (!to.IsAlive || OpenMenu() is not { } open)
+        {
+            return;
+        }
+
+        if (MenuOf(to) is not { } m || m == open || !to.IsFocusVisible() || to.IsDisabled)
+        {
+            return;
+        }
+
         SwitchTo(m, ChangeReason.TriggerFocus, PointerKind.Keyboard);
     }
 }

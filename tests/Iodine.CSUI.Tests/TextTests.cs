@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Tests;
@@ -12,17 +13,20 @@ public class TextTests
     public void Arena_sizes_runs_two_classes_per_power_of_two_from_four()
     {
         static int Cap(int length) => TextArena.CapacityOf(TextArena.ClassFor(length));
-        Assert.Equal(4, Cap(0));
-        Assert.Equal(4, Cap(4));
-        Assert.Equal(6, Cap(5));
-        Assert.Equal(6, Cap(6));
-        Assert.Equal(8, Cap(7));
-        Assert.Equal(12, Cap(9));
-        Assert.Equal(16, Cap(13));
-        Assert.Equal(768, Cap(700));
-        Assert.Equal(1024, Cap(1000));
+        Cap(0).Should().Be(4);
+        Cap(4).Should().Be(4);
+        Cap(5).Should().Be(6);
+        Cap(6).Should().Be(6);
+        Cap(7).Should().Be(8);
+        Cap(9).Should().Be(12);
+        Cap(13).Should().Be(16);
+        Cap(700).Should().Be(768);
+        Cap(1000).Should().Be(1024);
         // No run is more than a third empty (past the smallest class).
-        for (int n = 5; n <= 5000; n++) Assert.True(Cap(n) >= n && 3 * (Cap(n) - n) < Cap(n), $"length {n}: {Cap(n)}");
+        for (int n = 5; n <= 5000; n++)
+        {
+            (Cap(n) >= n && 3 * (Cap(n) - n) < Cap(n)).Should().BeTrue($"length {n}: {Cap(n)}");
+        }
     }
 
     [Fact]
@@ -33,12 +37,12 @@ public class TextTests
         int b = arena.Alloc(6, out _);
         int big = arena.Alloc(20, out int cbig);
         arena.Free(a, ca);
-        Assert.Equal(a, arena.Alloc(5, out _));    // same size class (6): the freed run comes back
+        arena.Alloc(5, out _).Should().Be(a);    // same size class (6): the freed run comes back
         arena.Free(big, cbig);
-        Assert.NotEqual(big, arena.Alloc(6, out _));   // another size class does not take it
-        Assert.Equal(big, arena.Alloc(17, out _));
-        Assert.Equal(4, arena.LiveRuns);
-        Assert.NotEqual(a, b);
+        arena.Alloc(6, out _).Should().NotBe(big);   // another size class does not take it
+        arena.Alloc(17, out _).Should().Be(big);
+        arena.LiveRuns.Should().Be(4);
+        b.Should().NotBe(a);
     }
 
     [Fact]
@@ -48,14 +52,18 @@ public class TextTests
         int a = arena.Alloc(4, out int ca);
         "abcd".CopyTo(arena.Chars.AsSpan(a));
         var runs = Enumerable.Range(0, 50).Select(_ => (Offset: arena.Alloc(30, out int c), Class: c)).ToList();
-        Assert.True(arena.Capacity >= 4 + 50 * 32);
-        Assert.Equal("abcd", new string(arena.Chars, a, 4));
+        (arena.Capacity >= 4 + 50 * 32).Should().BeTrue();
+        new string(arena.Chars, a, 4).Should().Be("abcd");
 
         arena.Free(a, ca);
-        foreach (var r in runs) arena.Free(r.Offset, r.Class);
-        Assert.Equal(0, arena.LiveRuns);
-        Assert.Equal(0, arena.LiveSlots);
-        Assert.Equal(0, arena.Alloc(100, out _));   // nothing live: allocation starts at the front again
+        foreach (var r in runs)
+        {
+            arena.Free(r.Offset, r.Class);
+        }
+
+        arena.LiveRuns.Should().Be(0);
+        arena.LiveSlots.Should().Be(0);
+        arena.Alloc(100, out _).Should().Be(0);   // nothing live: allocation starts at the front again
     }
 
     [Fact]
@@ -69,9 +77,9 @@ public class TextTests
             node.Text = s;
             window.Draw();
             var expected = Host.Text.ShapeUncached(s, TextStyle.Default.FontSize);
-            Assert.Equal(s, node.Text);
-            Assert.Equal(expected.Width, node.Layout.Width, 3);   // an edit splices shifted glyphs in: equal to rounding
-            Assert.Equal(expected.LineHeight, node.Layout.Height);
+            node.Text.Should().Be(s);
+            node.Layout.Width.Should().BeApproximately(expected.Width, MathF.Pow(10, -3));   // an edit splices shifted glyphs in: equal to rounding
+            node.Layout.Height.Should().Be(expected.LineHeight);
         }
         window.Dispose();
     }
@@ -80,7 +88,7 @@ public class TextTests
     public void Formatted_values_go_straight_into_the_node()
     {
         var window = SignalWindow.Mount(Host, () => Div().Children(Text(42), Text(1234.5, "N1"), Text(-7L), Text('x', null)));
-        Assert.Equal(["42", "1,234.5", "-7", "x"], window.Root.ChildNodes.Select(n => n.Text));
+        window.Root.ChildNodes.Select(n => n.Text).Should().Equal(["42", "1,234.5", "-7", "x"]);
         window.Dispose();
     }
 
@@ -97,20 +105,20 @@ public class TextTests
             t.Append($"{count.Value / 10} ten").Append(count.Value / 10 == 1 ? " " : "s ").Append(unit.Value);
         })));
         window.Draw();
-        Assert.Equal("0 tens item", node.Text);
+        node.Text.Should().Be("0 tens item");
 
         count.Value = 15;
-        Assert.Equal("1 ten item", node.Text);
-        Assert.True(window.IsDirty);
+        node.Text.Should().Be("1 ten item");
+        window.IsDirty.Should().BeTrue();
         window.Draw();
 
         // A new input, the same characters: compared in place, so nothing to lay out again.
         count.Value = 17;
-        Assert.Equal(3, runs);
-        Assert.False(window.IsDirty);
+        runs.Should().Be(3);
+        window.IsDirty.Should().BeFalse();
 
         unit.Value = "row";
-        Assert.Equal("1 ten row", node.Text);
+        node.Text.Should().Be("1 ten row");
         window.Dispose();
     }
 
@@ -132,11 +140,11 @@ public class TextTests
                 echo.Value = count.Value * 2;   // runs the inner text now, or after this one in a flush
                 t.Append($"after {count.Value}");
             })));
-        Assert.Equal("before after 3", outer.Text);
-        Assert.Equal("inner 6", inner.Text);
+        outer.Text.Should().Be("before after 3");
+        inner.Text.Should().Be("inner 6");
         count.Value = 12;
-        Assert.Equal("before after 12", outer.Text);
-        Assert.Equal("inner 24", inner.Text);
+        outer.Text.Should().Be("before after 12");
+        inner.Text.Should().Be("inner 24");
         window.Dispose();
     }
 
@@ -147,11 +155,11 @@ public class TextTests
         var items = Signal<IReadOnlyList<int>>([.. Enumerable.Range(0, 100)]);
         var window = SignalWindow.Mount(Host, () => Div().For(items, i => Div().Children(Text(i), Text(t => t.Append($"row {i} of {items.Value.Count}")))));
         window.Draw();
-        Assert.Equal(200, LiveCounts.TextRuns - before.TextRuns);
+        (LiveCounts.TextRuns - before.TextRuns).Should().Be(200);
         items.Value = [.. Enumerable.Range(0, 100).Where(i => i % 3 != 0)];
-        Assert.Equal(2 * 66, LiveCounts.TextRuns - before.TextRuns);
+        (LiveCounts.TextRuns - before.TextRuns).Should().Be(2 * 66);
         window.Dispose();
-        Assert.Equal(before, LiveCounts);
+        LiveCounts.Should().Be(before);
     }
 
     /// <summary>
@@ -168,19 +176,23 @@ public class TextTests
         var window = SignalWindow.Mount(Host, () => Div().Children(
             a = Div().For(outer, i =>
             {
-                if (i > 3) other.Value = [.. other.Peek().Reverse()];   // reorders the other list mid-diff
+                if (i > 3)
+                {
+                    other.Value = [.. other.Peek().Reverse()];   // reorders the other list mid-diff
+                }
+
                 return Text(i);
             }),
             b = Div().For(other, i => Text(i))));
-        Assert.Equal("123", Texts(a));
-        Assert.Equal("10203040", Texts(b));
+        Texts(a).Should().Be("123");
+        Texts(b).Should().Be("10203040");
 
         outer.Value = [3, 5, 1, 4, 2];   // middle diff: 5 and 4 are new, each reversing the other list
-        Assert.Equal("35142", Texts(a));
-        Assert.Equal("10203040", Texts(b));   // reversed twice
+        Texts(a).Should().Be("35142");
+        Texts(b).Should().Be("10203040");   // reversed twice
         outer.Value = [9, 3, 1];
-        Assert.Equal("931", Texts(a));
-        Assert.Equal("40302010", Texts(b));
+        Texts(a).Should().Be("931");
+        Texts(b).Should().Be("40302010");
         window.Dispose();
 
         static string Texts(Node parent) => string.Concat(parent.ChildNodes.Select(c => c.Text));
@@ -204,17 +216,16 @@ public class TextTests
 
         float small = Height(word), narrow = Width(word);
         outer.TextSize(28);
-        Assert.Equal(2 * small, Height(word), 1f);
+        Height(word).Should().BeApproximately(2 * small, 1f);
         float regular = Width(word);
-        Assert.True(regular > 1.5f * narrow, "larger text is wider");
+        (regular > 1.5f * narrow).Should().BeTrue("larger text is wider");
 
         outer.Bold();
-        Assert.True(Width(word) > regular, "bold text is wider");
+        (Width(word) > regular).Should().BeTrue("bold text is wider");
 
         float plainWidth = Width(hoverWord), plainHeight = Height(hoverWord);
         w.Hover(hovered);
-        Assert.True(Height(hoverWord) > 1.8f * plainHeight && Width(hoverWord) > 1.5f * plainWidth,
-            "a state style's size and weight reach the text");
+        (Height(hoverWord) > 1.8f * plainHeight && Width(hoverWord) > 1.5f * plainWidth).Should().BeTrue("a state style's size and weight reach the text");
 
         // Restyled while detached, then attached again: the text below must not keep its old glyphs.
         var tree = outer.Store.Tree;
@@ -222,6 +233,6 @@ public class TextTests
         inner.TextSize(10).Weight(FontWeight.Normal);
         tree.AppendChild(outer.Id, inner.Id);
         outer.InvalidateLayout();
-        Assert.True(Height(word) < small && Width(word) < narrow, "smaller, regular text after reattaching");
+        (Height(word) < small && Width(word) < narrow).Should().BeTrue("smaller, regular text after reattaching");
     });
 }

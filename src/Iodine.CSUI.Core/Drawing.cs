@@ -54,9 +54,19 @@ public readonly struct Gradient : IEquatable<Gradient>
 
     Gradient(GradientKind kind, float angle, Point center, ReadOnlySpan<ColorStop> stops)
     {
-        if (stops.Length is < 2 or > MaxStops) throw new ArgumentException($"A gradient takes 2 to {MaxStops} stops.", nameof(stops));
+        if (stops.Length is < 2 or > MaxStops)
+        {
+            throw new ArgumentException($"A gradient takes 2 to {MaxStops} stops.", nameof(stops));
+        }
+
         for (int i = 1; i < stops.Length; i++)
-            if (stops[i].Position < stops[i - 1].Position) throw new ArgumentException("Stops must be in order.", nameof(stops));
+        {
+            if (stops[i].Position < stops[i - 1].Position)
+            {
+                throw new ArgumentException("Stops must be in order.", nameof(stops));
+            }
+        }
+
         Kind = kind;
         Angle = angle;
         Center = center;
@@ -85,8 +95,16 @@ public readonly struct Gradient : IEquatable<Gradient>
 
     static ReadOnlySpan<ColorStop> Even(ReadOnlySpan<Rgba> colors, Span<ColorStop> into)
     {
-        if (colors.Length is < 2 or > MaxStops) throw new ArgumentException($"A gradient takes 2 to {MaxStops} colours.", nameof(colors));
-        for (int i = 0; i < colors.Length; i++) into[i] = new ColorStop(colors[i], i / (float)(colors.Length - 1));
+        if (colors.Length is < 2 or > MaxStops)
+        {
+            throw new ArgumentException($"A gradient takes 2 to {MaxStops} colours.", nameof(colors));
+        }
+
+        for (int i = 0; i < colors.Length; i++)
+        {
+            into[i] = new ColorStop(colors[i], i / (float)(colors.Length - 1));
+        }
+
         return into[..colors.Length];
     }
 
@@ -96,8 +114,16 @@ public readonly struct Gradient : IEquatable<Gradient>
         uint index = scene.AddGradient(ToPrim(box), Count, out var stops);
         stops[0] = new GradientStop(Unpack(_c0), _p0);
         stops[1] = new GradientStop(Unpack(_c1), _p1);
-        if (Count > 2) stops[2] = new GradientStop(Unpack(_c2), _p2);
-        if (Count > 3) stops[3] = new GradientStop(Unpack(_c3), _p3);
+        if (Count > 2)
+        {
+            stops[2] = new GradientStop(Unpack(_c2), _p2);
+        }
+
+        if (Count > 3)
+        {
+            stops[3] = new GradientStop(Unpack(_c3), _p3);
+        }
+
         return index;
     }
 

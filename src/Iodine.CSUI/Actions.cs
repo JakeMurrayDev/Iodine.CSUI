@@ -18,6 +18,7 @@ public readonly record struct Keystroke(Key Key, Modifiers Modifiers = Modifiers
         string keyName = parts[last];
         if (keyName.Length == 0 && last > 0 && parts[last - 1].Length == 0) { keyName = "minus"; last--; }
         for (int i = 0; i < last; i++)
+        {
             mods |= parts[i].ToLowerInvariant() switch
             {
                 "cmd" or "command" or "super" or "win" or "meta" => Modifiers.Super,
@@ -28,6 +29,8 @@ public readonly record struct Keystroke(Key Key, Modifiers Modifiers = Modifiers
                 "" => Modifiers.None,
                 var m => throw new FormatException($"Unknown modifier '{m}' in '{text}'."),
             };
+        }
+
         return new Keystroke(ParseKey(keyName, text), mods);
     }
 
@@ -37,8 +40,16 @@ public readonly record struct Keystroke(Key Key, Modifiers Modifiers = Modifiers
         if (n.Length == 1)
         {
             char c = n[0];
-            if (c is >= 'a' and <= 'z') return (Key)((int)Key.A + (c - 'a'));
-            if (c is >= '0' and <= '9') return (Key)((int)Key.D0 + (c - '0'));
+            if (c is >= 'a' and <= 'z')
+            {
+                return (Key)((int)Key.A + (c - 'a'));
+            }
+
+            if (c is >= '0' and <= '9')
+            {
+                return (Key)((int)Key.D0 + (c - '0'));
+            }
+
             switch (c)
             {
                 case '=': return Key.Equal;
@@ -53,7 +64,11 @@ public readonly record struct Keystroke(Key Key, Modifiers Modifiers = Modifiers
                 case '`': return Key.Grave;
             }
         }
-        if (n.Length >= 2 && n[0] == 'f' && int.TryParse(n.AsSpan(1), out int f) && f is >= 1 and <= 12) return (Key)((int)Key.F1 + (f - 1));
+        if (n.Length >= 2 && n[0] == 'f' && int.TryParse(n.AsSpan(1), out int f) && f is >= 1 and <= 12)
+        {
+            return (Key)((int)Key.F1 + (f - 1));
+        }
+
         return n switch
         {
             "space" => Key.Space,
@@ -84,16 +99,48 @@ public readonly record struct Keystroke(Key Key, Modifiers Modifiers = Modifiers
         string key = KeyLabel(Key);
         if (OperatingSystem.IsMacOS())
         {
-            if ((Modifiers & Modifiers.Control) != 0) sb.Append('⌃');
-            if ((Modifiers & Modifiers.Alt) != 0) sb.Append('⌥');
-            if ((Modifiers & Modifiers.Shift) != 0) sb.Append('⇧');
-            if ((Modifiers & Modifiers.Super) != 0) sb.Append('⌘');
+            if ((Modifiers & Modifiers.Control) != 0)
+            {
+                sb.Append('⌃');
+            }
+
+            if ((Modifiers & Modifiers.Alt) != 0)
+            {
+                sb.Append('⌥');
+            }
+
+            if ((Modifiers & Modifiers.Shift) != 0)
+            {
+                sb.Append('⇧');
+            }
+
+            if ((Modifiers & Modifiers.Super) != 0)
+            {
+                sb.Append('⌘');
+            }
+
             return sb.Append(key).ToString();
         }
-        if ((Modifiers & Modifiers.Control) != 0) sb.Append("Ctrl+");
-        if ((Modifiers & Modifiers.Alt) != 0) sb.Append("Alt+");
-        if ((Modifiers & Modifiers.Shift) != 0) sb.Append("Shift+");
-        if ((Modifiers & Modifiers.Super) != 0) sb.Append("Win+");
+        if ((Modifiers & Modifiers.Control) != 0)
+        {
+            sb.Append("Ctrl+");
+        }
+
+        if ((Modifiers & Modifiers.Alt) != 0)
+        {
+            sb.Append("Alt+");
+        }
+
+        if ((Modifiers & Modifiers.Shift) != 0)
+        {
+            sb.Append("Shift+");
+        }
+
+        if ((Modifiers & Modifiers.Super) != 0)
+        {
+            sb.Append("Win+");
+        }
+
         return sb.Append(key).ToString();
     }
 
@@ -155,7 +202,11 @@ internal static class KeyContexts
     {
         lock (s_ids)
         {
-            if (s_ids.TryGetValue(name, out int id)) return id;
+            if (s_ids.TryGetValue(name, out int id))
+            {
+                return id;
+            }
+
             s_ids[name] = id = s_names.Count;
             s_names.Add(name);
             return id;
@@ -164,7 +215,10 @@ internal static class KeyContexts
 
     public static string Name(int id)
     {
-        lock (s_ids) return s_names[id];
+        lock (s_ids)
+        {
+            return s_names[id];
+        }
     }
 }
 
@@ -215,7 +269,11 @@ public sealed partial class Keymap
     internal static Keystroke[] ParseKeys(string keys)
     {
         var strokes = keys.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(Keystroke.Parse).ToArray();
-        if (strokes.Length == 0) throw new ArgumentException("A binding needs at least one keystroke.", nameof(keys));
+        if (strokes.Length == 0)
+        {
+            throw new ArgumentException("A binding needs at least one keystroke.", nameof(keys));
+        }
+
         return strokes;
     }
 
@@ -238,7 +296,12 @@ public sealed partial class Keymap
     public IEnumerable<KeyBinding> BindingsFor<T>() where T : class
     {
         for (int i = _bindings.Count - 1; i >= 0; i--)
-            if (_bindings[i].ActionType == TypeKey<T>.Id) yield return _bindings[i];
+        {
+            if (_bindings[i].ActionType == TypeKey<T>.Id)
+            {
+                yield return _bindings[i];
+            }
+        }
     }
 }
 
@@ -255,7 +318,13 @@ internal sealed class NodeActions
     public bool HasName(int name)
     {
         for (int i = 0; i < _contextCount; i++)
-            if (_context[i].Key == name && _context[i].Value == 0) return true;
+        {
+            if (_context[i].Key == name && _context[i].Value == 0)
+            {
+                return true;
+            }
+        }
+
         return false;
     }
 
@@ -263,19 +332,31 @@ internal sealed class NodeActions
     public int ValueOf(int key)
     {
         for (int i = 0; i < _contextCount; i++)
-            if (_context[i].Key == key && _context[i].Value != 0) return _context[i].Value;
+        {
+            if (_context[i].Key == key && _context[i].Value != 0)
+            {
+                return _context[i].Value;
+            }
+        }
+
         return 0;
     }
 
     public void AddName(int name)
     {
-        if (!HasName(name)) Append(name, 0);
+        if (!HasName(name))
+        {
+            Append(name, 0);
+        }
     }
 
     public void SetValue(int key, int value)
     {
         for (int i = 0; i < _contextCount; i++)
+        {
             if (_context[i].Key == key && _context[i].Value != 0) { _context[i].Value = value; return; }
+        }
+
         Append(key, value);
     }
 
@@ -284,21 +365,34 @@ internal sealed class NodeActions
     {
         var parts = new string[_contextCount];
         for (int i = 0; i < _contextCount; i++)
+        {
             parts[i] = _context[i].Value == 0 ? KeyContexts.Name(_context[i].Key)
                 : KeyContexts.Name(_context[i].Key) + "=" + KeyContexts.Name(_context[i].Value);
+        }
+
         return string.Join(" ", parts);
     }
 
     void Append(int key, int value)
     {
-        if (_contextCount == _context.Length) Array.Resize(ref _context, Math.Max(2, _contextCount * 2));
+        if (_contextCount == _context.Length)
+        {
+            Array.Resize(ref _context, Math.Max(2, _contextCount * 2));
+        }
+
         _context[_contextCount++] = (key, value);
     }
 
     public Action<object>? Find(int type)
     {
         foreach (var (t, invoke) in Handlers)
-            if (t == type) return invoke;
+        {
+            if (t == type)
+            {
+                return invoke;
+            }
+        }
+
         return null;
     }
 }
@@ -310,7 +404,11 @@ internal sealed partial class UiStore
     internal NodeActions ActionsRef(Node n)
     {
         int id = Check(n);
-        if ((Ui[id].Flags & UiFlags.Actions) != 0) return _actions[id];
+        if ((Ui[id].Flags & UiFlags.Actions) != 0)
+        {
+            return _actions[id];
+        }
+
         Ui[id].Flags |= UiFlags.Actions;
         return _actions[id] = new NodeActions();
     }
@@ -406,7 +504,11 @@ public sealed partial class SignalWindow
 
     bool Deliver(int type, object action, Node from)
     {
-        if (FindHandler(type, from, out var node) is not { } invoke) return false;
+        if (FindHandler(type, from, out var node) is not { } invoke)
+        {
+            return false;
+        }
+
         _handlerNode = node;
         invoke(action);
         return true;
@@ -416,10 +518,18 @@ public sealed partial class SignalWindow
     {
         var tree = _store.Tree;
         node = default;
-        if (!from.IsAlive) return null;
+        if (!from.IsAlive)
+        {
+            return null;
+        }
+
         for (int id = from.Id; id != 0; id = id == _root.Id ? 0 : tree.Parent(id))
         {
-            if (_store.ActionsOf(id) is not { } actions || actions.Handlers.Count == 0 || _store.IsDisabled(id)) continue;
+            if (_store.ActionsOf(id) is not { } actions || actions.Handlers.Count == 0 || _store.IsDisabled(id))
+            {
+                continue;
+            }
+
             if (actions.Find(type) is { } invoke)
             {
                 node = _store.NodeOf(id);
@@ -436,19 +546,33 @@ public sealed partial class SignalWindow
     bool MatchBindings(in KeyDownEvent k)
     {
         var bindings = Keymap.List;   // a List, so the loop below makes no enumerator object
-        if (bindings.Count == 0 || k.Key.IsModifier()) return false;
-        if (_pending.Count > 0 && _dispatcher.Now - _pendingAt > Dispatcher.Ticks(SequenceTimeout)) _pending.Clear();
+        if (bindings.Count == 0 || k.Key.IsModifier())
+        {
+            return false;
+        }
+
+        if (_pending.Count > 0 && _dispatcher.Now - _pendingAt > Dispatcher.Ticks(SequenceTimeout))
+        {
+            _pending.Clear();
+        }
 
         // The key contexts on the focus path, innermost first, with their depth from the root.
         _contextPath.Clear();
         var tree = _store.Tree;
         var start = Focused.IsAlive ? Focused : _root;
         int depth = 0;
-        for (int id = start.Id; id != 0; id = id == _root.Id ? 0 : tree.Parent(id)) depth++;
+        for (int id = start.Id; id != 0; id = id == _root.Id ? 0 : tree.Parent(id))
+        {
+            depth++;
+        }
+
         for (int id = start.Id; id != 0; id = id == _root.Id ? 0 : tree.Parent(id))
         {
             depth--;
-            if (_store.ActionsOf(id) is { HasContext: true } a) _contextPath.Add((a, depth));
+            if (_store.ActionsOf(id) is { HasContext: true } a)
+            {
+                _contextPath.Add((a, depth));
+            }
         }
 
         var stroke = new Keystroke(k.Key, k.Modifiers);
@@ -457,25 +581,56 @@ public sealed partial class SignalWindow
         _candidates.Clear();
         foreach (var b in bindings)
         {
-            if (b.Keys.Length < typed) continue;
+            if (b.Keys.Length < typed)
+            {
+                continue;
+            }
+
             bool match = b.Keys[typed - 1] == stroke;
-            for (int i = 0; match && i < _pending.Count; i++) match = b.Keys[i] == _pending[i];
-            if (!match) continue;
+            for (int i = 0; match && i < _pending.Count; i++)
+            {
+                match = b.Keys[i] == _pending[i];
+            }
+
+            if (!match)
+            {
+                continue;
+            }
+
             int at = ContextDepth(b.Context);   // only for bindings whose keys match: the expression is the costly part
-            if (at < -1) continue;
-            if (b.Keys.Length == typed) _candidates.Add((b, at));
-            else prefix = true;
+            if (at < -1)
+            {
+                continue;
+            }
+
+            if (b.Keys.Length == typed)
+            {
+                _candidates.Add((b, at));
+            }
+            else
+            {
+                prefix = true;
+            }
         }
         if (_candidates.Count > 0)
         {
             // Insertion sort: there are seldom more than two, and it allocates nothing.
             for (int i = 1; i < _candidates.Count; i++)
+            {
                 for (int j = i; j > 0 && ByPriority(_candidates[j - 1], _candidates[j]) > 0; j--)
+                {
                     (_candidates[j - 1], _candidates[j]) = (_candidates[j], _candidates[j - 1]);
+                }
+            }
+
             foreach (var (b, _) in _candidates)
             {
                 // A binding that takes the keys away stops the search: the key goes on to the nodes' handlers.
-                if (b.Action is null) break;
+                if (b.Action is null)
+                {
+                    break;
+                }
+
                 if (Deliver(b.ActionType, b.Action, start))
                 {
                     _pending.Clear();
@@ -508,9 +663,19 @@ public sealed partial class SignalWindow
     /// </summary>
     int ContextDepth(KeyContextExpr? context)
     {
-        if (context is null) return -1;
+        if (context is null)
+        {
+            return -1;
+        }
+
         for (int level = 0; level < _contextPath.Count; level++)
-            if (context.MatchesAt(_contextPath, level)) return _contextPath[level].Depth;
+        {
+            if (context.MatchesAt(_contextPath, level))
+            {
+                return _contextPath[level].Depth;
+            }
+        }
+
         return -2;
     }
 }

@@ -1,5 +1,7 @@
 using System.Text;
+
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Playground;
@@ -23,7 +25,11 @@ static class EditingPage
 
         void Add()
         {
-            if (name.Peek().Trim().Length == 0) return;
+            if (name.Peek().Trim().Length == 0)
+            {
+                return;
+            }
+
             contacts.Value = [.. contacts.Peek(), new Contact(next++, name.Peek().Trim(), email.Peek().Trim())];
             name.Value = "";
             email.Value = "";
@@ -31,7 +37,11 @@ static class EditingPage
 
         bool AddOnEnter(KeyDownEvent key)
         {
-            if (key.Key != Key.Enter) return false;
+            if (key.Key != Key.Enter)
+            {
+                return false;
+            }
+
             Add();
             return true;
         }
@@ -58,7 +68,7 @@ static class EditingPage
     {
         var hex = Signal("3B82F6");
         var digits = Signal("");
-        Rgba Parse(string s) => s.Length == 6 && uint.TryParse(s, System.Globalization.NumberStyles.HexNumber, null, out var v)
+        static Rgba Parse(string s) => s.Length == 6 && uint.TryParse(s, System.Globalization.NumberStyles.HexNumber, null, out var v)
             ? Rgba.Hex(v) : Rgba.Transparent;
 
         return Kit.Section("Fields that refuse edits",
@@ -116,7 +126,10 @@ static class EditingPage
         {
             var sb = new StringBuilder();
             foreach (var run in doc.Formatting.Runs)
+            {
                 sb.Append($"{run.Start,4} +{run.Length,-4} {run.Format}\n");
+            }
+
             runs.Value = sb.Length == 0 ? "(plain text: no runs)" : sb.ToString();
         }
 

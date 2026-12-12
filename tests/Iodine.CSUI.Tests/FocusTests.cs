@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Tests;
@@ -33,7 +34,9 @@ public class FocusTests
         void Expect(params Node[] within)
         {
             foreach (var n in new[] { outer, left, right, a, b, c, x })
-                Assert.Equal(within.Contains(n), Within(n));
+            {
+                Within(n).Should().Be(within.Contains(n));
+            }
         }
         a.Focus();
         Expect(outer, left, a);
@@ -62,7 +65,11 @@ public class FocusTests
         static Node Styled(Node n) => n.FocusWithin(s => s.Border(1));
         static Node Chain(int levels, Node leaf, ref Node top)
         {
-            for (int i = 0; i < levels; i++) leaf = Styled(Div()).Child(leaf);
+            for (int i = 0; i < levels; i++)
+            {
+                leaf = Styled(Div()).Child(leaf);
+            }
+
             return top = leaf;
         }
         Node unused = default;
@@ -71,17 +78,17 @@ public class FocusTests
                 Chain(70, deep = Styled(Div().H(20).Focusable()), ref high),
                 Chain(70, other = Styled(Div().H(20).Focusable()), ref unused)))));
         window.Draw();
-        bool Within(Node n) => (n.States() & NodeStates.FocusWithin) != 0;
+        static bool Within(Node n) => (n.States() & NodeStates.FocusWithin) != 0;
         deep.Focus();
-        Assert.True(Within(group) && Within(fork) && Within(high) && Within(deep));
+        (Within(group) && Within(fork) && Within(high) && Within(deep)).Should().BeTrue();
         other.Focus();
-        Assert.True(Within(group) && Within(fork) && Within(unused) && Within(other));
-        Assert.False(Within(deep) || Within(deep.Parent) || Within(high));
+        (Within(group) && Within(fork) && Within(unused) && Within(other)).Should().BeTrue();
+        (Within(deep) || Within(deep.Parent) || Within(high)).Should().BeFalse();
         deep.Focus();
-        Assert.True(Within(group) && Within(fork) && Within(high) && Within(deep));
-        Assert.False(Within(other) || Within(unused));
+        (Within(group) && Within(fork) && Within(high) && Within(deep)).Should().BeTrue();
+        (Within(other) || Within(unused)).Should().BeFalse();
         window.ClearFocus();
-        Assert.False(Within(group) || Within(fork) || Within(high) || Within(deep));
+        (Within(group) || Within(fork) || Within(high) || Within(deep)).Should().BeFalse();
     }
 
     [Fact]
@@ -96,28 +103,28 @@ public class FocusTests
             .Child(Div().H(20))
             .Child(d = Div().H(20).Focusable()));
         window.Draw();
-        Assert.False(window.Focused.IsAlive);
+        window.Focused.IsAlive.Should().BeFalse();
 
-        Assert.True(Press(window, Key.Tab));
-        Assert.Equal(a, window.Focused);
-        Assert.True(a.IsFocused);
+        Press(window, Key.Tab).Should().BeTrue();
+        window.Focused.Should().Be(a);
+        a.IsFocused.Should().BeTrue();
         Press(window, Key.Tab);
-        Assert.Equal(b, window.Focused);
-        Assert.False(a.IsFocused);
+        window.Focused.Should().Be(b);
+        a.IsFocused.Should().BeFalse();
         Press(window, Key.Tab);
-        Assert.Equal(d, window.Focused);   // c is inside a hidden box
+        window.Focused.Should().Be(d);   // c is inside a hidden box
         Press(window, Key.Tab);
-        Assert.Equal(a, window.Focused);   // wraps
+        window.Focused.Should().Be(a);   // wraps
 
         Press(window, Key.Tab, Modifiers.Shift);
-        Assert.Equal(d, window.Focused);
+        window.Focused.Should().Be(d);
         showC.Value = true;
         Press(window, Key.Tab, Modifiers.Shift);
-        Assert.Equal(c, window.Focused);
+        window.Focused.Should().Be(c);
 
         // Tab with another modifier is a shortcut, not focus movement: nothing takes it here.
-        Assert.False(Press(window, Key.Tab, Modifiers.Control));
-        Assert.Equal(c, window.Focused);
+        Press(window, Key.Tab, Modifiers.Control).Should().BeFalse();
+        window.Focused.Should().Be(c);
         window.Dispose();
     }
 
@@ -133,12 +140,12 @@ public class FocusTests
         window.Draw();
 
         Click(window, inner, 10, 10);
-        Assert.Equal(inner, window.Focused);
+        window.Focused.Should().Be(inner);
         Click(window, outer, 5, 5);
-        Assert.Equal(outer, window.Focused);
+        window.Focused.Should().Be(outer);
         Click(window, plain, 5, 5);
-        Assert.False(window.Focused.IsAlive);
-        Assert.Equal(["inner True", "inner False", "outer True", "outer False"], log);
+        window.Focused.IsAlive.Should().BeFalse();
+        log.Should().Equal(["inner True", "inner False", "outer True", "outer False"]);
         window.Dispose();
     }
 
@@ -155,29 +162,29 @@ public class FocusTests
                 .Child(leaf = Div().H(20).Focusable().OnKeyDown(k => { log.Add("leaf"); return k.Key == Key.L; }))));
         leaf.Focus();   // before the window exists: it takes focus when mounted
         window.Draw();
-        Assert.Equal(leaf, window.Focused);
+        window.Focused.Should().Be(leaf);
 
-        Assert.True(Press(window, Key.L));
-        Assert.Equal(["leaf"], log);
+        Press(window, Key.L).Should().BeTrue();
+        log.Should().Equal(["leaf"]);
         log.Clear();
-        Assert.True(Press(window, Key.M));
-        Assert.Equal(["leaf", "mid"], log);
+        Press(window, Key.M).Should().BeTrue();
+        log.Should().Equal(["leaf", "mid"]);
         log.Clear();
-        Assert.True(Press(window, Key.R));
-        Assert.Equal(["leaf", "mid", "root"], log);
+        Press(window, Key.R).Should().BeTrue();
+        log.Should().Equal(["leaf", "mid", "root"]);
         log.Clear();
-        Assert.False(Press(window, Key.X));
-        Assert.Equal(["leaf", "mid", "root"], log);
+        Press(window, Key.X).Should().BeFalse();
+        log.Should().Equal(["leaf", "mid", "root"]);
         log.Clear();
 
-        Assert.True(window.Dispatch(new TextInputEvent(new System.Text.Rune('q'))));
-        Assert.Equal(["root text q"], log);
+        window.Dispatch(new TextInputEvent(new System.Text.Rune('q'))).Should().BeTrue();
+        log.Should().Equal(["root text q"]);
         log.Clear();
 
         // With nothing focused, only the root is asked.
         window.ClearFocus();
-        Assert.False(Press(window, Key.M));
-        Assert.Equal(["root"], log);
+        Press(window, Key.M).Should().BeFalse();
+        log.Should().Equal(["root"]);
         window.Dispose();
     }
 
@@ -195,33 +202,33 @@ public class FocusTests
 
         // Tab reaches the buttons, in tree order, past the two that opted out; Enter and Space click them.
         Press(window, Key.Tab);
-        Assert.Equal(save, window.Focused);
+        window.Focused.Should().Be(save);
         Press(window, Key.Enter);
         Press(window, Key.Tab);
-        Assert.Equal(open, window.Focused);
+        window.Focused.Should().Be(open);
         Press(window, Key.Space);
         window.Dispatch(new KeyUpEvent(Key.Space));
         Press(window, Key.Tab);
-        Assert.Equal(save, window.Focused);                 // and round again
-        Assert.Equal(["save", "open"], clicks);
+        window.Focused.Should().Be(save);                 // and round again
+        clicks.Should().Equal(["save", "open"]);
 
         // The pointer still clicks the ones that opted out, and they take no focus; a button it clicks does.
         Click(window, backdrop);
-        Assert.False(window.Focused.IsAlive);
+        window.Focused.IsAlive.Should().BeFalse();
         Click(window, later);
-        Assert.False(window.Focused.IsAlive);
+        window.Focused.IsAlive.Should().BeFalse();
         int version = window.Scene.Version;
         Click(window, open);
-        Assert.Equal(open, window.Focused);
+        window.Focused.Should().Be(open);
         window.Draw();
-        Assert.Equal(version, window.Scene.Version);        // focus from the pointer shows no ring: nothing to paint
-        Assert.Equal(["save", "open", "backdrop", "later", "open"], clicks);
+        window.Scene.Version.Should().Be(version);        // focus from the pointer shows no ring: nothing to paint
+        clicks.Should().Equal(["save", "open", "backdrop", "later", "open"]);
 
         // Saying it is focusable again lets it back in.
         backdrop.Focusable();
         open.Focus();
         Press(window, Key.Tab, Modifiers.Shift);            // past the one still out
-        Assert.Equal(backdrop, window.Focused);
+        window.Focused.Should().Be(backdrop);
         window.Dispose();
     }
 
@@ -238,59 +245,59 @@ public class FocusTests
             .Child(off = Div().W(80).H(20).Focusable().OnClick(_ => clicks.Add("off")).Disabled(() => disabled.Value))
             .Child(plain = Div().W(80).H(20).Focusable())
             .Child(row = Div().W(80).H(20).Focusable().OnClick(_ => clicks.Add("row selected"))
-                .OnKeyDown(k => { if (k.Key != Key.Enter) return false; clicks.Add("row opened"); return true; }))
+                .OnKeyDown(k => { if (k.Key != Key.Enter) { return false; } clicks.Add("row opened"); return true; }))
             .Child(field = TextField("x").OnClick(_ => clicks.Add("field"))));
         window.Draw();
         button.Focus();
 
         // Handlers hear the key first; nothing took it, so the focused node is clicked.
-        Assert.True(Press(window, Key.Enter));
-        Assert.Equal(["button Left"], clicks);
-        Assert.Equal([Key.Enter], keys);
-        Assert.True(window.Dispatch(new KeyDownEvent(Key.Enter, IsRepeat: true)));   // a held key clicks once
-        Assert.Single(clicks);
+        Press(window, Key.Enter).Should().BeTrue();
+        clicks.Should().Equal(["button Left"]);
+        keys.Should().Equal([Key.Enter]);
+        window.Dispatch(new KeyDownEvent(Key.Enter, IsRepeat: true)).Should().BeTrue();   // a held key clicks once
+        clicks.Should().ContainSingle();
 
         // Space shows the press while it is held and clicks when it comes up.
-        Assert.True(Press(window, Key.Space));
-        Assert.Single(clicks);
-        Assert.Equal(NodeStates.Active, button.States() & NodeStates.Active);
-        Assert.True(window.Dispatch(new KeyDownEvent(Key.Space, IsRepeat: true)));
-        Assert.True(window.Dispatch(new KeyUpEvent(Key.Space)));
-        Assert.Equal(2, clicks.Count);
-        Assert.Equal(NodeStates.None, button.States() & NodeStates.Active);
+        Press(window, Key.Space).Should().BeTrue();
+        clicks.Should().ContainSingle();
+        (button.States() & NodeStates.Active).Should().Be(NodeStates.Active);
+        window.Dispatch(new KeyDownEvent(Key.Space, IsRepeat: true)).Should().BeTrue();
+        window.Dispatch(new KeyUpEvent(Key.Space)).Should().BeTrue();
+        clicks.Count.Should().Be(2);
+        (button.States() & NodeStates.Active).Should().Be(NodeStates.None);
 
         // Focus moving while Space is held cancels the press.
         Press(window, Key.Space);
         plain.Focus();
-        Assert.Equal(NodeStates.None, button.States() & NodeStates.Active);
+        (button.States() & NodeStates.Active).Should().Be(NodeStates.None);
         window.Dispatch(new KeyUpEvent(Key.Space));
-        Assert.Equal(2, clicks.Count);
+        clicks.Count.Should().Be(2);
 
         // So does the node being disabled.
         off.Focus();
         Press(window, Key.Space);
         disabled.Value = true;
         window.Dispatch(new KeyUpEvent(Key.Space));
-        Assert.Equal(2, clicks.Count);
-        Assert.False(window.Focused.IsAlive);
+        clicks.Count.Should().Be(2);
+        window.Focused.IsAlive.Should().BeFalse();
 
         // A node's own handler can give Enter another meaning; Space still clicks it.
         row.Focus();
-        Assert.True(Press(window, Key.Enter));
+        Press(window, Key.Enter).Should().BeTrue();
         Press(window, Key.Space);
         window.Dispatch(new KeyUpEvent(Key.Space));
-        Assert.Equal(["button Left", "button Left", "row opened", "row selected"], clicks);
+        clicks.Should().Equal(["button Left", "button Left", "row opened", "row selected"]);
 
         // Not taken: with a modifier, with no click handler, and in a text field, which leaves Enter to its handlers.
         clicks.Clear();
         button.Focus();
-        Assert.False(Press(window, Key.Enter, Modifiers.Control));
+        Press(window, Key.Enter, Modifiers.Control).Should().BeFalse();
         plain.Focus();
-        Assert.False(Press(window, Key.Enter));
-        Assert.False(Press(window, Key.Space));
+        Press(window, Key.Enter).Should().BeFalse();
+        Press(window, Key.Space).Should().BeFalse();
         field.Focus();
-        Assert.False(Press(window, Key.Enter));
-        Assert.Empty(clicks);
+        Press(window, Key.Enter).Should().BeFalse();
+        clicks.Should().BeEmpty();
         window.Dispose();
     }
 
@@ -302,17 +309,21 @@ public class FocusTests
         var window = SignalWindow.Mount(Host, () => Div().FlexCol().For(items, i =>
             made[i] = Div().H(20).Focusable().OnKeyDown(k =>
             {
-                if (k.Key != Key.Delete) return false;
+                if (k.Key != Key.Delete)
+                {
+                    return false;
+                }
+
                 items.Value = items.Peek().Where(x => x != i).ToArray();
                 return true;
             })));
         window.Draw();
         made[1].Focus();
-        Assert.True(Press(window, Key.Delete));
-        Assert.False(made[1].IsAlive);
-        Assert.False(window.Focused.IsAlive);
+        Press(window, Key.Delete).Should().BeTrue();
+        made[1].IsAlive.Should().BeFalse();
+        window.Focused.IsAlive.Should().BeFalse();
         Press(window, Key.Tab);
-        Assert.Equal(made[2], window.Focused);
+        window.Focused.Should().Be(made[2]);
         window.Dispose();
     }
 
@@ -342,22 +353,22 @@ public class FocusTests
         a.Focus();
         window.Draw();
         Walk(Modifiers.None);
-        Assert.Equal([p1, p2, b, c, a], order);
+        order.Should().Equal([p1, p2, b, c, a]);
         Walk(Modifiers.Shift);
-        Assert.Equal([c, b, p2, p1, a], order);
+        order.Should().Equal([c, b, p2, p1, a]);
 
         popup.TabOrderAfter(b);
         hideB.Value = true;                    // its anchor is in a hidden box: the popup is walked where it sits
         window.Draw();
         Walk(Modifiers.None);
-        Assert.Equal([c, p1, p2, a, c], order);
+        order.Should().Equal([c, p1, p2, a, c]);
 
         hideB.Value = false;
         popup.TabOrderAfter(default);          // back in place
         a.Focus();
         window.Draw();
         Walk(Modifiers.None);
-        Assert.Equal([b, c, p1, p2, a], order);
+        order.Should().Equal([b, c, p1, p2, a]);
         window.Dispose();
     }
 }

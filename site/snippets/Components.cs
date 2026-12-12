@@ -1,6 +1,8 @@
 using System.Collections.Immutable;
+
 using Iodine.CSUI;
 using Iodine.Headless.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Docs.Components;
@@ -29,7 +31,10 @@ static class Primitives_
             Disabled = () => !editing.Value,
             OnChange = (pressed, ref details) =>
             {
-                if (pressed && details.Pointer == PointerKind.Touch) Haptics();
+                if (pressed && details.Pointer == PointerKind.Touch)
+                {
+                    Haptics();
+                }
             },
         };
         #endregion
@@ -47,7 +52,7 @@ static class Primitives_
         var align = new ToggleGroup<Align>(Align.Left)
         {
             // Keep one pressed.
-            OnChange = (value, ref details) => { if (value.IsEmpty) details.Cancel(); },
+            OnChange = (value, ref details) => { if (value.IsEmpty) { details.Cancel(); } },
         };
         Node Item(Align value, string label) => align.Toggle(value).Root(
             Div().P(6).Rounded(4).Label(label).Child(Text(label[..1]))
@@ -109,7 +114,7 @@ static class Primitives_
     {
         #region checkbox-group
         var apples = new CheckboxGroup<string>("gala") { AllValues = ["fuji", "gala", "honeycrisp"] };
-        Node Box(Checkbox box, string label) => Div().FlexRow().Gap(6).Children(
+        static Node Box(Checkbox box, string label) => Div().FlexRow().Gap(6).Children(
             box.Indicator(box.Root(Div().W(16).H(16).Rounded(3).Border(1).BorderColor(t => t.Border)),
                 () => Div().SizeFull().Rounded(3).Bg(t => t.Accent)
                     .When(NodeStates.Indeterminate, s => s.H(2))),  // a dash while mixed
@@ -239,7 +244,10 @@ static class Primitives_
         {
             OnChange = (text, ref details) =>
             {
-                if (text.Length > 40) details.Cancel();    // refused: the edit never happens
+                if (text.Length > 40)
+                {
+                    details.Cancel();    // refused: the edit never happens
+                }
             },
         };
         return input.Root(TextField().W(200).Label("Name"));
@@ -783,7 +791,7 @@ static class Primitives_
         var list = Div().Focusable()
             .OnKeyDown(k => typeahead.Key(k))                // Space while typing continues the prefix
             .OnTextInput(t => typeahead.Text(t))
-            .OnFocus(focused => { if (!focused) typeahead.Clear(); });
+            .OnFocus(focused => { if (!focused) { typeahead.Clear(); } });
         #endregion
     }
 
@@ -793,7 +801,10 @@ static class Primitives_
         ChangeHandler<bool> onOpenChange = (open, ref details) =>
         {
             // Only Escape or Close shut it.
-            if (!open && details.Reason == ChangeReason.OutsidePress) details.Cancel();
+            if (!open && details.Reason == ChangeReason.OutsidePress)
+            {
+                details.Cancel();
+            }
         };
         #endregion
     }

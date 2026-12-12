@@ -121,7 +121,11 @@ public sealed class NativeMenuItem
     /// </summary>
     internal Keystroke[]? ShortcutIn(Keymap keymap)
     {
-        if (ShortcutKeys != null) return ShortcutKeys;
+        if (ShortcutKeys != null)
+        {
+            return ShortcutKeys;
+        }
+
         switch (Kind)
         {
             case ItemKind.Press: return Presses;
@@ -132,8 +136,16 @@ public sealed class NativeMenuItem
                 for (int i = list.Count - 1; i >= 0; i--)
                 {
                     var b = list[i];
-                    if (b.ActionType != ActionType || !Equals(b.Action, ActionValue)) continue;
-                    if (b.Context == null) return b.Keys;   // the newest one valid everywhere
+                    if (b.ActionType != ActionType || !Equals(b.Action, ActionValue))
+                    {
+                        continue;
+                    }
+
+                    if (b.Context == null)
+                    {
+                        return b.Keys;   // the newest one valid everywhere
+                    }
+
                     best ??= b;
                 }
                 return best?.Keys;
@@ -172,14 +184,26 @@ public sealed class NativeMenuItem
         switch (Kind)
         {
             case ItemKind.Action:
-                if (window == null || EnabledWhen != null && !EnabledWhen()) return false;
+                if (window == null || EnabledWhen != null && !EnabledWhen())
+                {
+                    return false;
+                }
+
                 return window.DispatchAction(ActionType, ActionValue!);
             case ItemKind.Run:
-                if (EnabledWhen != null && !EnabledWhen()) return false;
+                if (EnabledWhen != null && !EnabledWhen())
+                {
+                    return false;
+                }
+
                 RunAction!();
                 return true;
             case ItemKind.Press:
-                if (window == null) return false;
+                if (window == null)
+                {
+                    return false;
+                }
+
                 bool taken = false;
                 foreach (var k in Presses!)
                 {
@@ -201,11 +225,19 @@ public sealed class NativeMenuItem
     /// <summary>The label with its shortcut after a tab, as Windows menus show it: <c>Save\tCtrl+S</c>.</summary>
     internal string LabelWithShortcut(string label, Keymap keymap)
     {
-        if (ShortcutIn(keymap) is not { Length: > 0 } keys) return label;
+        if (ShortcutIn(keymap) is not { Length: > 0 } keys)
+        {
+            return label;
+        }
+
         var sb = new StringBuilder(label).Append('\t');
         for (int i = 0; i < keys.Length; i++)
         {
-            if (i > 0) sb.Append(' ');
+            if (i > 0)
+            {
+                sb.Append(' ');
+            }
+
             sb.Append(keys[i].ToString());
         }
         return sb.ToString();
@@ -270,7 +302,11 @@ public sealed class NativeMenuBar(params NativeMenu[] menus)
     internal List<NativeMenuItem> Flatten()
     {
         var all = new List<NativeMenuItem>();
-        foreach (var m in Menus) Add(m);
+        foreach (var m in Menus)
+        {
+            Add(m);
+        }
+
         return all;
 
         void Add(NativeMenu m)
@@ -278,7 +314,10 @@ public sealed class NativeMenuBar(params NativeMenu[] menus)
             foreach (var item in m.Items)
             {
                 all.Add(item);
-                if (item.Submenu != null) Add(item.Submenu);
+                if (item.Submenu != null)
+                {
+                    Add(item.Submenu);
+                }
             }
         }
     }

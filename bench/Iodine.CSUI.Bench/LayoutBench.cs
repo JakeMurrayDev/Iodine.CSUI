@@ -1,6 +1,6 @@
+using Iodine.CSUI;
 using Iodine.CSUI.Apps.Signals;
 using Iodine.CSUI.Rendering;
-using Iodine.CSUI;
 
 namespace Iodine.CSUI.Bench;
 
@@ -38,13 +38,21 @@ static class LayoutBench
             {
                 int id = t.Alloc();
                 t.SetStyle(id, s);
-                if (words > 0) t.SetLeaf(id, words);
+                if (words > 0)
+                {
+                    t.SetLeaf(id, words);
+                }
+
                 return id;
             }
             int Tree(Style root, int count, Func<int, int> child)
             {
                 int r = Node(root);
-                for (int i = 0; i < count; i++) t.AppendChild(r, child(i));
+                for (int i = 0; i < count; i++)
+                {
+                    t.AppendChild(r, child(i));
+                }
+
                 return r;
             }
             (double, long) Full(int root, float w, float h) => Micro.Time(() =>
@@ -57,7 +65,11 @@ static class LayoutBench
             int column = Tree(new Style(), 1000, _ =>
             {
                 int row = Node(new Style { Direction = FlexDirection.Row, Height = 28, AlignItems = Align.Center, ColumnGap = 8, Padding = Edges.All(4) });
-                for (int c = 0; c < 4; c++) t.AppendChild(row, Node(new Style { FlexGrow = c == 1 ? 1 : 0 }, words: 1 + c % 2));
+                for (int c = 0; c < 4; c++)
+                {
+                    t.AppendChild(row, Node(new Style { FlexGrow = c == 1 ? 1 : 0 }, words: 1 + c % 2));
+                }
+
                 t.AppendChild(row, Node(new Style { Width = 16, Height = 16 }));
                 return row;
             });
@@ -150,7 +162,10 @@ static class LayoutBench
                 var tags = UI.Div().Flex().FlexWrap().Gap(6).P(8);
                 Reactive.Bind(tags, () => width.Value, static (n, w) => n.StyleRef.Width = w);
                 for (int i = 0; i < 200; i++)
+                {
                     tags.Child(UI.Div().Px(8).Py(4).Bg(blue).Rounded(10).Child(UI.Text(i % 3 == 0 ? "tag" : i % 3 == 1 ? "a longer tag" : "#42")));
+                }
+
                 return UI.Div().SizeFull().ItemsStart().Child(tags);
             });
             window.Draw();
@@ -169,7 +184,10 @@ static class LayoutBench
                 var grid = UI.Div().GridColsFill(140).Gap(8).P(8);
                 Reactive.Bind(grid, () => width.Value, static (n, w) => n.StyleRef.Width = w);
                 for (int i = 0; i < 120; i++)
+                {
                     grid.Child(UI.Div().AspectVideo().Bg(blue).Rounded(6).P(8).Child(UI.Text("Card " + i)));
+                }
+
                 return UI.Div().SizeFull().ItemsStart().Child(grid);
             });
             window.Draw();
@@ -184,7 +202,11 @@ static class LayoutBench
 
         // ---- virtual lists against a list that makes every row
         var labels = new string[100_000];
-        for (int i = 0; i < labels.Length; i++) labels[i] = "Row " + i;
+        for (int i = 0; i < labels.Length; i++)
+        {
+            labels[i] = "Row " + i;
+        }
+
         Node Row(Func<string> label) => UI.Div().H(24).Px(8).Flex().ItemsCenter().Child(UI.Text(label));
         {
             Add("mount and draw a 100,000-row virtual list", Micro.Time(() =>
@@ -210,7 +232,11 @@ static class LayoutBench
                 list = UI.VirtualList<string>(() => labels, 24, r =>
                 {
                     var row = Row(() => r.Item);
-                    if (mixed) Reactive.Bind(row, () => 24f + r.Index % 3 * 12, static (n, h) => n.StyleRef.Height = h);
+                    if (mixed)
+                    {
+                        Reactive.Bind(row, () => 24f + r.Index % 3 * 12, static (n, h) => n.StyleRef.Height = h);
+                    }
+
                     return row;
                 }).W(400).H(600)));
             window.Draw();
@@ -237,7 +263,11 @@ static class LayoutBench
         {
             // Rows keeping a value per item (every tenth item open), saved and loaded as rows are reused.
             var open = UI.RowState(false, (string s) => s);
-            for (int i = 0; i < labels.Length; i += 10) open[labels[i]] = true;
+            for (int i = 0; i < labels.Length; i += 10)
+            {
+                open[labels[i]] = true;
+            }
+
             var window = SignalWindow.Mount(host, () => UI.Div().SizeFull().Child(
                 UI.VirtualList<string>(() => labels, 24, r =>
                 {
@@ -317,7 +347,11 @@ static class LayoutBench
         md.AppendLine();
         md.AppendLine("| operation | median µs | allocated per op | note |");
         md.AppendLine("|---|---:|---:|---|");
-        foreach (var r in rows) md.AppendLine($"| {r.Name} | {r.Us:0.000} | {r.Bytes} B | {r.Note} |");
+        foreach (var r in rows)
+        {
+            md.AppendLine($"| {r.Name} | {r.Us:0.000} | {r.Bytes} B | {r.Note} |");
+        }
+
         Console.WriteLine();
         Console.Write(md);
         Directory.CreateDirectory(o.OutDir);

@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Playground;
@@ -105,7 +106,10 @@ static class TextPage
         ];
         var grid = Div().GridCols(GridTrack.Px(110), GridTrack.Fr()).GapX(16).GapY(8);
         foreach (var (name, text) in lines)
+        {
             grid.Children(Text(name).TextSm().TextColor(static t => t.TextMuted), Text(text).TextLg().Selectable());
+        }
+
         return Kit.Section("Scripts, directions and emoji",
             "Fallback finds a font for each script the system font lacks, keeping a grapheme cluster in one font. " +
             "Right-to-left runs are reordered per line. Emoji come from the colour atlas. Every line is selectable: " +
@@ -117,9 +121,12 @@ static class TextPage
         string[] names = ["Helvetica Neue", "Avenir Next", "Futura", "Gill Sans", "Georgia", "Baskerville", "Didot", "Menlo", "Courier New", "Zapfino"];
         var grid = Kit.Grid(240);
         foreach (var n in names)
+        {
             grid.Child(Div().FlexCol().Gap(4).P(12).Rounded(6).Bg(static t => t.Background).Children(
                 Text(n).TextXs().TextColor(static t => t.TextMuted),
                 Text("Sphinx of black quartz").TextXl().Font(FontFamily.Named(n))));
+        }
+
         return Kit.Section("Installed families", "Any family the system has, by name. One it lacks falls back to the system font.", grid);
     }
 

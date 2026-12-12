@@ -1,5 +1,5 @@
-using Iodine.CSUI.Apps.Signals;
 using Iodine.CSUI;
+using Iodine.CSUI.Apps.Signals;
 
 namespace Iodine.CSUI.Bench;
 
@@ -19,18 +19,36 @@ static unsafe class ShellCheck
         int sdlKeyDowns = 0;
         window.Input += e =>
         {
-            if (e is KeyDownEvent { Key: Key.N }) sdlKeyDowns++;
+            if (e is KeyDownEvent { Key: Key.N })
+            {
+                sdlKeyDowns++;
+            }
+
             page.Dispatch(e);
         };
         window.Frame += () => page.Draw();
         page.Window.MenuBar = page.Menus("Iodine");
         Pump(5);
 
-        if (OperatingSystem.IsMacOS()) MacDialogs(window);
-        if (OperatingSystem.IsMacOS()) MacMenus(window, page, () => sdlKeyDowns);
-        else Console.WriteLine("menus: checked on macOS only; run the demo's services page to see them");
+        if (OperatingSystem.IsMacOS())
+        {
+            MacDialogs(window);
+        }
+
+        if (OperatingSystem.IsMacOS())
+        {
+            MacMenus(window, page, () => sdlKeyDowns);
+        }
+        else
+        {
+            Console.WriteLine("menus: checked on macOS only; run the demo's services page to see them");
+        }
+
         TrayCheck(page);
-        if (OperatingSystem.IsMacOS()) MacDragParts();
+        if (OperatingSystem.IsMacOS())
+        {
+            MacDragParts();
+        }
 
         page.Dispose();
         window.Dispose();
@@ -41,13 +59,20 @@ static unsafe class ShellCheck
 
     static void Check(string what, bool ok, string detail = "")
     {
-        if (!ok) s_failures++;
+        if (!ok)
+        {
+            s_failures++;
+        }
+
         Console.WriteLine($"{(ok ? "ok  " : "FAIL")}  {what}{(detail.Length > 0 ? ": " + detail : "")}");
     }
 
     static void Pump(int passes)
     {
-        for (int i = 0; i < passes; i++) Platform.RunOnce(wait: false);
+        for (int i = 0; i < passes; i++)
+        {
+            Platform.RunOnce(wait: false);
+        }
     }
 
     /// <summary>Pump the loop until <paramref name="done"/> or about two seconds pass.</summary>
@@ -73,7 +98,11 @@ static unsafe class ShellCheck
             IntPtr sheet = 0;
             bool shown = PumpUntil(() => (sheet = ObjC.Send(window.NativeWindow, Sel("attachedSheet"))) != 0);
             Check("a save dialog opens as a sheet on its window", shown && !save.IsCompleted);
-            if (!shown) return;
+            if (!shown)
+            {
+                return;
+            }
+
             ObjC.SendIntInt(window.NativeWindow, Sel("endSheet:returnCode:"), sheet, 1);   // NSModalResponseOK, as Save does
             PumpUntil(() => save.IsCompleted);
             Check("Save gives the path chosen, on the UI thread's next pass", save.IsCompletedSuccessfully
@@ -84,7 +113,11 @@ static unsafe class ShellCheck
             save = Dialogs.SaveFile(location: folder, owner: window);
             shown = PumpUntil(() => (sheet = ObjC.Send(window.NativeWindow, Sel("attachedSheet"))) != 0);
             string? directory = shown ? ObjC.String(ObjC.Send(ObjC.Send(sheet, Sel("directoryURL")), Sel("path"))) : null;
-            if (shown) ObjC.SendIntInt(window.NativeWindow, Sel("endSheet:returnCode:"), sheet, 0);
+            if (shown)
+            {
+                ObjC.SendIntInt(window.NativeWindow, Sel("endSheet:returnCode:"), sheet, 0);
+            }
+
             PumpUntil(() => save.IsCompleted);
             Check("given a folder, Save starts in it", directory != null && Path.GetFullPath(directory).TrimEnd('/') == Path.GetFullPath(folder).TrimEnd('/')
                 && save.IsCompletedSuccessfully && save.Result == null, directory ?? "no sheet");
@@ -94,7 +127,11 @@ static unsafe class ShellCheck
             var open = Dialogs.OpenFile([new FileFilter("Images", "png;jpg"), new FileFilter("Any file", "*")], folder, many: true, owner: window);
             shown = PumpUntil(() => (sheet = ObjC.Send(window.NativeWindow, Sel("attachedSheet"))) != 0);
             Check("an open dialog opens as a sheet", shown);
-            if (!shown) return;
+            if (!shown)
+            {
+                return;
+            }
+
             nint multiple = ObjC.GetBool(sheet, Sel("allowsMultipleSelection"));
             ObjC.SendIntInt(window.NativeWindow, Sel("endSheet:returnCode:"), sheet, 0);   // NSModalResponseCancel
             PumpUntil(() => open.IsCompleted);
@@ -113,8 +150,13 @@ static unsafe class ShellCheck
     {
         var pixels = new byte[32 * 32 * 4];
         for (int y = 0; y < 32; y++)
+        {
             for (int x = 0; x < 32; x++)
+            {
                 if ((x - 15.5f) * (x - 15.5f) + (y - 15.5f) * (y - 15.5f) < 196) { int i = (y * 32 + x) * 4; pixels[i] = 40; pixels[i + 1] = 120; pixels[i + 2] = 220; pixels[i + 3] = 255; }
+            }
+        }
+
         var icon = ImageData.FromRgba(32, 32, pixels, premultiplied: true);
         int shown = 0;
         var paused = new Signal<bool>(false);
@@ -207,7 +249,10 @@ static unsafe class ShellCheck
         for (int i = 0; i < Count(main); i++)
         {
             var sub = ObjC.Send(Item(main, i), Sel("submenu"));
-            if (sub != 0 && ObjC.String(ObjC.Send(sub, Sel("title"))) == title) return sub;
+            if (sub != 0 && ObjC.String(ObjC.Send(sub, Sel("title"))) == title)
+            {
+                return sub;
+            }
         }
         return 0;
     }
@@ -215,7 +260,13 @@ static unsafe class ShellCheck
     static int IndexOf(IntPtr menu, string title)
     {
         for (int i = 0; i < Count(menu); i++)
-            if (Title(Item(menu, i)) == title) return i;
+        {
+            if (Title(Item(menu, i)) == title)
+            {
+                return i;
+            }
+        }
+
         return -1;
     }
 
@@ -224,7 +275,11 @@ static unsafe class ShellCheck
         var main = ObjC.Send(App, Sel("mainMenu"));
         Check("the window's bar is the application's main menu", main != 0 && main == CSUI.MacMenus.MainMenu);
         var titles = new List<string>();
-        for (int i = 0; i < Count(main); i++) titles.Add(ObjC.String(ObjC.Send(ObjC.Send(Item(main, i), Sel("submenu")), Sel("title"))) ?? "");
+        for (int i = 0; i < Count(main); i++)
+        {
+            titles.Add(ObjC.String(ObjC.Send(ObjC.Send(Item(main, i), Sel("submenu")), Sel("title"))) ?? "");
+        }
+
         Check("its menus", titles.SequenceEqual(["Iodine", "File", "Edit", "View", "Window"]), string.Join(", ", titles));
 
         var file = Submenu("File");

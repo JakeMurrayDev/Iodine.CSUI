@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.Headless.CSUI;
@@ -44,7 +45,11 @@ public sealed class Avatar
 
         void Report(ImageLoadingStatus status)
         {
-            if (_status.Peek() == status) return;
+            if (_status.Peek() == status)
+            {
+                return;
+            }
+
             onStatusChange?.Invoke(status);
             _status.Value = status;
         }
@@ -64,13 +69,20 @@ public sealed class Avatar
             var cancel = loading = new CancellationTokenSource();
             ImageData.LoadAsync(source, cancel.Token).ContinueWith(t => dispatcher.Post(() =>
             {
-                if (at != generation) return;   // a newer path took over
+                if (at != generation)
+                {
+                    return;   // a newer path took over
+                }
+
                 if (t.IsCompletedSuccessfully && t.Result.Width > 0)
                 {
                     image.Value = t.Result;
                     Report(ImageLoadingStatus.Loaded);
                 }
-                else Report(ImageLoadingStatus.Error);
+                else
+                {
+                    Report(ImageLoadingStatus.Error);
+                }
             }), TaskScheduler.Default);
         });
         OnCleanup(() =>
@@ -84,12 +96,22 @@ public sealed class Avatar
         Node Build()
         {
             var node = UI.Image(() => image.Value, fit);
-            if (!string.IsNullOrEmpty(alt)) node.Label(alt);
+            if (!string.IsNullOrEmpty(alt))
+            {
+                node.Label(alt);
+            }
+
             return presence.Part(node);
         }
         if (keepMounted)
+        {
             into.Child(Build().Bind(() => _status.Value != ImageLoadingStatus.Loaded, static (n, hidden) => n.AccessibilityHidden(hidden)));
-        else into.Show(() => presence.Mounted, Build);
+        }
+        else
+        {
+            into.Show(() => presence.Mounted, Build);
+        }
+
         return into;
     }
 
@@ -100,7 +122,11 @@ public sealed class Avatar
     public Node Fallback(Node into, Func<Node> build, TimeSpan delay = default)
     {
         var elapsed = Signal(delay <= TimeSpan.Zero);
-        if (delay > TimeSpan.Zero) After(delay, () => elapsed.Value = true);
+        if (delay > TimeSpan.Zero)
+        {
+            After(delay, () => elapsed.Value = true);
+        }
+
         return into.Show(() => _status.Value != ImageLoadingStatus.Loaded && elapsed.Value, build);
     }
 }

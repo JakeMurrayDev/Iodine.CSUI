@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.Headless.CSUI;
@@ -117,7 +118,10 @@ public sealed class Tabs<T>
         get
         {
             var tab = TabFor(Value.Value);
-            if (tab.IsAlive && _list.IsAlive) return tab.BoundsIn(_list);
+            if (tab.IsAlive && _list.IsAlive)
+            {
+                return tab.BoundsIn(_list);
+            }
             // Not made yet: an indicator nested in the list is made before the list is named, and maybe before its
             // tabs. Naming the list or making a tab moves the version, so a binding reading this runs again then.
             _ = _version.Value;
@@ -134,7 +138,11 @@ public sealed class Tabs<T>
         _list = node;
         _version.Set(_version.Peek() + 1);
         node.Role(Role.TabList);
-        if (Orientation == Iodine.CSUI.Orientation.Vertical) node.AccessOrientation(Iodine.CSUI.Orientation.Vertical);
+        if (Orientation == Iodine.CSUI.Orientation.Vertical)
+        {
+            node.AccessOrientation(Iodine.CSUI.Orientation.Vertical);
+        }
+
         return _composite.Root(node);
     }
 
@@ -151,10 +159,18 @@ public sealed class Tabs<T>
         Func<bool> selected = () => IsSelected(value);
         node.Role(Role.Tab).Selected(selected).State(NodeStates.Selected, selected)
             .OnClick(e => Activate(entry, ChangeDetails.From(e)));
-        if (ActivateOnFocus) node.OnFocus(focused => { if (focused) Activate(entry, new ChangeDetails(ChangeReason.None, PointerKind.Keyboard)); });
+        if (ActivateOnFocus)
+        {
+            node.OnFocus(focused => { if (focused) { Activate(entry, new ChangeDetails(ChangeReason.None, PointerKind.Keyboard)); } });
+        }
+
         Parts.Button(node, disabled, focusableWhenDisabled: true, inGroup: true);
         _composite.Item(node, disabled, focusableWhenDisabled: true, active: selected);
-        if (_panels.TryGetValue(new ValueKey<T>(value), out var panel) && panel.IsAlive) panel.LabelledBy(node);
+        if (_panels.TryGetValue(new ValueKey<T>(value), out var panel) && panel.IsAlive)
+        {
+            panel.LabelledBy(node);
+        }
+
         OnCleanup(() =>
         {
             _tabs.Remove(entry);
@@ -177,8 +193,15 @@ public sealed class Tabs<T>
         ref var st = ref node.StyleRef;
         st.Position = Position.Absolute;
         bool vertical = Orientation == Iodine.CSUI.Orientation.Vertical;
-        if (vertical) st.Inset.Top = 0;
-        else st.Inset.Left = 0;
+        if (vertical)
+        {
+            st.Inset.Top = 0;
+        }
+        else
+        {
+            st.Inset.Left = 0;
+        }
+
         node.Bind(() => SelectedTabBounds ?? default, vertical
             ? static (n, b) => { n.StyleRef.Height = Length.Px(b.Height); n.Transform(Transform.Translate(0, b.Y)); }
             : static (n, b) => { n.StyleRef.Width = Length.Px(b.Width); n.Transform(Transform.Translate(b.X, 0)); });
@@ -199,12 +222,23 @@ public sealed class Tabs<T>
             _panels[new ValueKey<T>(value)] = node;
             node.Role(Role.TabPanel).Focusable();
             var tab = TabFor(value, tracked: false);
-            if (tab.IsAlive) node.LabelledBy(tab);
-            OnCleanup(() => { if (_panels.TryGetValue(new ValueKey<T>(value), out var p) && p == node) _panels.Remove(new ValueKey<T>(value)); });
+            if (tab.IsAlive)
+            {
+                node.LabelledBy(tab);
+            }
+
+            OnCleanup(() => { if (_panels.TryGetValue(new ValueKey<T>(value), out var p) && p == node) { _panels.Remove(new ValueKey<T>(value)); } });
             return presence.Part(node);
         }
-        if (keepMounted) into.Child(Make().Hidden(() => !presence.Mounted));
-        else into.Show(() => presence.Mounted, Make);
+        if (keepMounted)
+        {
+            into.Child(Make().Hidden(() => !presence.Mounted));
+        }
+        else
+        {
+            into.Show(() => presence.Mounted, Make);
+        }
+
         return into;
     }
 
@@ -212,23 +246,44 @@ public sealed class Tabs<T>
     public void Select(T value)
     {
         foreach (var e in _tabs)
+        {
             if (Eq.Equals(e.Value, value)) { Activate(e, new ChangeDetails(ChangeReason.None)); return; }
+        }
     }
 
     Node TabFor(T value, bool tracked = true)
     {
-        if (tracked) _ = _version.Value;
+        if (tracked)
+        {
+            _ = _version.Value;
+        }
+
         foreach (var e in _tabs)
-            if (e.Node.IsAlive && Eq.Equals(e.Value, value)) return e.Node;
+        {
+            if (e.Node.IsAlive && Eq.Equals(e.Value, value))
+            {
+                return e.Node;
+            }
+        }
+
         return default;
     }
 
     void Activate(TabEntry entry, ChangeDetails details)
     {
         using (UntrackScope())
-            if (entry.IsDisabled || Eq.Equals(Value.Value, entry.Value)) return;
+        {
+            if (entry.IsDisabled || Eq.Equals(Value.Value, entry.Value))
+            {
+                return;
+            }
+        }
+
         OnChange?.Invoke(entry.Value, ref details);
-        if (!details.IsCanceled) Value.Set(entry.Value);
+        if (!details.IsCanceled)
+        {
+            Value.Set(entry.Value);
+        }
     }
 
     // As the tabs, the value or a tab's being disabled change, look again at the start of the next frame.
@@ -236,8 +291,18 @@ public sealed class Tabs<T>
     {
         _ = _version.Value;
         _ = Value.Value;
-        foreach (var e in _tabs) _ = e.IsDisabled;
-        using (UntrackScope()) if (!_check.IsRunning) _check.Resume();
+        foreach (var e in _tabs)
+        {
+            _ = e.IsDisabled;
+        }
+
+        using (UntrackScope())
+        {
+            if (!_check.IsRunning)
+            {
+                _check.Resume();
+            }
+        }
     }
 
     // Selecting for itself: the selected tab disabled or gone, or none given. Ends at the first enabled tab, or none.
@@ -246,17 +311,32 @@ public sealed class Tabs<T>
         var value = Value.Peek();
         if (_tabs.Count == 0)
         {
-            if (_hadTabs && value is not null) Commit(default!, ChangeReason.Missing);
+            if (_hadTabs && value is not null)
+            {
+                Commit(default!, ChangeReason.Missing);
+            }
+
             return;
         }
         _hadTabs = true;
         TabEntry? match = null, first = null;
         foreach (var e in _tabs)
         {
-            if (!e.Node.IsAlive) continue;
+            if (!e.Node.IsAlive)
+            {
+                continue;
+            }
+
             bool off = e.IsDisabled;
-            if (match is null && Eq.Equals(e.Value, value)) match = e;
-            if (first is null && !off) first = e;
+            if (match is null && Eq.Equals(e.Value, value))
+            {
+                match = e;
+            }
+
+            if (first is null && !off)
+            {
+                first = e;
+            }
         }
         ChangeReason reason;
         if (match is not null)
@@ -271,19 +351,35 @@ public sealed class Tabs<T>
                 }
                 return;
             }
-            if (_honorInitial) return;
+            if (_honorInitial)
+            {
+                return;
+            }
+
             reason = ChangeReason.Disabled;
         }
         else
         {
-            if (value is null && !_initialPending) return;   // none selected stays so
+            if (value is null && !_initialPending)
+            {
+                return;   // none selected stays so
+            }
+
             _honorInitial = false;
             reason = ChangeReason.Missing;
         }
-        if (_initialPending) reason = ChangeReason.Initial;
+        if (_initialPending)
+        {
+            reason = ChangeReason.Initial;
+        }
+
         _initialPending = false;
         var next = first is null ? default! : first.Value;
-        if (Eq.Equals(next, value)) return;
+        if (Eq.Equals(next, value))
+        {
+            return;
+        }
+
         Commit(next, reason);
     }
 
@@ -309,23 +405,45 @@ public sealed class Tabs<T>
         {
             var was = _previous;
             _previous = value;
-            if (Eq.Equals(was, value)) return;
+            if (Eq.Equals(was, value))
+            {
+                return;
+            }
+
             _direction.Set(_choosing ? ActivationDirection.None : DirectionBetween(was, value));
-            if (!_list.IsAlive || (_list.States & NodeStates.FocusWithin) != 0) return;
+            if (!_list.IsAlive || (_list.States & NodeStates.FocusWithin) != 0)
+            {
+                return;
+            }
+
             var tab = TabFor(value, tracked: false);
-            if (tab.IsAlive && _entries.TryGetValue(tab, out var e) && !e.IsDisabled) _composite.MakeTabStop(tab);
+            if (tab.IsAlive && _entries.TryGetValue(tab, out var e) && !e.IsDisabled)
+            {
+                _composite.MakeTabStop(tab);
+            }
         }
     }
 
     ActivationDirection DirectionBetween(T from, T to)
     {
-        if (from is null || to is null || !_list.IsAlive) return ActivationDirection.None;
+        if (from is null || to is null || !_list.IsAlive)
+        {
+            return ActivationDirection.None;
+        }
+
         Node a = TabFor(from, tracked: false), b = TabFor(to, tracked: false);
-        if (!a.IsAlive || !b.IsAlive) return ActivationDirection.None;
+        if (!a.IsAlive || !b.IsAlive)
+        {
+            return ActivationDirection.None;
+        }
+
         var pa = a.WindowPosition;
         var pb = b.WindowPosition;
         if (Orientation == Iodine.CSUI.Orientation.Vertical)
+        {
             return pb.Y < pa.Y ? ActivationDirection.Up : pb.Y > pa.Y ? ActivationDirection.Down : ActivationDirection.None;
+        }
+
         return pb.X < pa.X ? ActivationDirection.Left : pb.X > pa.X ? ActivationDirection.Right : ActivationDirection.None;
     }
 }

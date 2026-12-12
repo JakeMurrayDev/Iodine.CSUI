@@ -103,12 +103,22 @@ public sealed unsafe class TextShaper : IDisposable
             (_lastFace, _lastFont, _lastSize, _lastSlot) = (primaryFace, font, size, primary);
         }
         GlyphCount = 0;
-        if (n == 0) return new ShapedParagraph(0, primary, direction == TextDirection.RightToLeft ? (byte)1 : (byte)0, false, false);
-        if (_levels.Length < n) GrowScratch(n);
+        if (n == 0)
+        {
+            return new ShapedParagraph(0, primary, direction == TextDirection.RightToLeft ? (byte)1 : (byte)0, false, false);
+        }
+
+        if (_levels.Length < n)
+        {
+            GrowScratch(n);
+        }
 
         // Most labels are printable ASCII in the primary font: that text needs no itemizing and no bidi.
         bool ascii = PrintableAscii(text, primaryFace, out bool letters, out bool plain);
-        if (plain && PlainPath && direction != TextDirection.RightToLeft) return ShapePlain(text, primary, letters, size);
+        if (plain && PlainPath && direction != TextDirection.RightToLeft)
+        {
+            return ShapePlain(text, primary, letters, size);
+        }
 
         bool bidi = direction == TextDirection.RightToLeft || (!ascii && BidiResolver.NeedsResolving(text));
         byte baseLevel = Levels(text, direction, bidi);
@@ -123,7 +133,10 @@ public sealed unsafe class TextShaper : IDisposable
             _scriptOf.AsSpan(0, n).Fill(letters ? s_latin : (byte)UnicodeData.CommonScript);
             hardBreaks = false;
         }
-        else hardBreaks = Itemize(text, primaryFace, primary, (int)font.Weight, size);
+        else
+        {
+            hardBreaks = Itemize(text, primaryFace, primary, (int)font.Weight, size);
+        }
 
         // Shape word by word. A word ends at a break opportunity or where the font, script or level changes.
         float pen = 0;
@@ -132,7 +145,11 @@ public sealed unsafe class TextShaper : IDisposable
         {
             byte slot = _fontOf[w], script = _scriptOf[w], level = _levels[w];
             int end = w + 1;
-            while (end < n && _breaks[end] == LineBreakKind.None && _fontOf[end] == slot && _scriptOf[end] == script && _levels[end] == level) end++;
+            while (end < n && _breaks[end] == LineBreakKind.None && _fontOf[end] == slot && _scriptOf[end] == script && _levels[end] == level)
+            {
+                end++;
+            }
+
             pen = AddWord(text, w, end, slot, script, level, size, pen);
             w = end;
         }
@@ -148,14 +165,30 @@ public sealed unsafe class TextShaper : IDisposable
     /// </summary>
     public ShapedParagraph Shape(ReadOnlySpan<char> text, ReadOnlySpan<FontRun> runs, TextDirection direction = TextDirection.Auto)
     {
-        if (runs.IsEmpty) throw new ArgumentException("At least one run is needed.", nameof(runs));
-        if (runs.Length == 1) return Shape(text, runs[0].Font, runs[0].Size, direction);
+        if (runs.IsEmpty)
+        {
+            throw new ArgumentException("At least one run is needed.", nameof(runs));
+        }
+
+        if (runs.Length == 1)
+        {
+            return Shape(text, runs[0].Font, runs[0].Size, direction);
+        }
+
         int n = text.Length;
         var head = runs[0].Font;
         byte primary = _fonts.SlotFor(_fonts.FaceFor(head.Family, head.Weight, head.Italic), (int)head.Weight, runs[0].Size);
         GlyphCount = 0;
-        if (n == 0) return new ShapedParagraph(0, primary, direction == TextDirection.RightToLeft ? (byte)1 : (byte)0, false, false);
-        if (_levels.Length < n) GrowScratch(n);
+        if (n == 0)
+        {
+            return new ShapedParagraph(0, primary, direction == TextDirection.RightToLeft ? (byte)1 : (byte)0, false, false);
+        }
+
+        if (_levels.Length < n)
+        {
+            GrowScratch(n);
+        }
+
         bool bidi = direction == TextDirection.RightToLeft || BidiResolver.NeedsResolving(text);
         byte baseLevel = Levels(text, direction, bidi);
         LineBreaker.Compute(text, _breaks);
@@ -164,7 +197,11 @@ public sealed unsafe class TextShaper : IDisposable
         for (int r = 0, start = 0; r < runs.Length && start < n; r++)
         {
             int end = r == runs.Length - 1 ? n : Math.Min(runs[r].End, n);
-            if (end <= start) continue;
+            if (end <= start)
+            {
+                continue;
+            }
+
             var f = runs[r].Font;
             var face = _fonts.FaceFor(f.Family, f.Weight, f.Italic);
             Itemize(text, start, end, face, _fonts.SlotFor(face, (int)f.Weight, runs[r].Size), (int)f.Weight, runs[r].Size, ref state);
@@ -175,11 +212,18 @@ public sealed unsafe class TextShaper : IDisposable
         int w = 0, run = 0, runStart = 0;
         while (w < n)
         {
-            while (run < runs.Length - 1 && runs[run].End <= w) runStart = runs[run++].End;
+            while (run < runs.Length - 1 && runs[run].End <= w)
+            {
+                runStart = runs[run++].End;
+            }
+
             int runEnd = run == runs.Length - 1 ? n : runs[run].End;
             byte slot = _fontOf[w], script = _scriptOf[w], level = _levels[w];
             int end = w + 1;
-            while (end < runEnd && _breaks[end] == LineBreakKind.None && _fontOf[end] == slot && _scriptOf[end] == script && _levels[end] == level) end++;
+            while (end < runEnd && _breaks[end] == LineBreakKind.None && _fontOf[end] == slot && _scriptOf[end] == script && _levels[end] == level)
+            {
+                end++;
+            }
             // A word cut only by a run's start goes on: no break opportunity there.
             bool joins = w == runStart && w > 0 && _breaks[w] == LineBreakKind.None && (level & 1) == 0 && _levels[w - 1] == level;
             pen = AddWord(text, w, end, slot, script, level, runs[run].Size, pen, !joins);
@@ -204,15 +248,26 @@ public sealed unsafe class TextShaper : IDisposable
         int start = 0;
         for (int i = 0; i < n; i++)
         {
-            if (!IsParagraphSeparator(text[i]) || (text[i] == '\r' && i + 1 < n && text[i + 1] == '\n')) continue;
+            if (!IsParagraphSeparator(text[i]) || (text[i] == '\r' && i + 1 < n && text[i + 1] == '\n'))
+            {
+                continue;
+            }
+
             byte level = _bidi.Resolve(text[start..(i + 1)], direction, _levels.AsSpan(start));
-            if (start == 0) baseLevel = level;
+            if (start == 0)
+            {
+                baseLevel = level;
+            }
+
             start = i + 1;
         }
         if (start < n)
         {
             byte level = _bidi.Resolve(text[start..], direction, _levels.AsSpan(start));
-            if (start == 0) baseLevel = level;
+            if (start == 0)
+            {
+                baseLevel = level;
+            }
         }
         return baseLevel;
     }
@@ -298,20 +353,33 @@ public sealed unsafe class TextShaper : IDisposable
                 {
                     slot = FontCollection.NoFont;
                     if (UnicodeData.LineBreak(UnicodeData.Props(cp)) is LineBreakClass.BK or LineBreakClass.CR or LineBreakClass.LF or LineBreakClass.NL)
+                    {
                         hardBreaks = true;
+                    }
                 }
-                else slot = FontForCluster(text[i..end], cp, primaryFace, primary, ref fallback, ref fallbackSlot, weight, size);
+                else
+                {
+                    slot = FontForCluster(text[i..end], cp, primaryFace, primary, ref fallback, ref fallbackSlot, weight, size);
+                }
+
                 script = ClusterScript(text[i..end]);
             }
 
             if (script == UnicodeData.CommonScript || script == UnicodeData.InheritedScript)
             {
                 if (lastScript < 0) { pendingCommon = end; script = UnicodeData.CommonScript; }
-                else script = lastScript;
+                else
+                {
+                    script = lastScript;
+                }
             }
             else
             {
-                if (lastScript < 0 && pendingCommon > paragraph) _scriptOf.AsSpan(paragraph, pendingCommon - paragraph).Fill((byte)script);
+                if (lastScript < 0 && pendingCommon > paragraph)
+                {
+                    _scriptOf.AsSpan(paragraph, pendingCommon - paragraph).Fill((byte)script);
+                }
+
                 lastScript = script;
             }
             if (end == i + 1)
@@ -360,7 +428,11 @@ public sealed unsafe class TextShaper : IDisposable
         int w = 0;
         for (int i = 1; i < text.Length; i++)
         {
-            if (text[i - 1] != ' ') continue;
+            if (text[i - 1] != ' ')
+            {
+                continue;
+            }
+
             char c = text[i];
             if (c is not (' ' or '.' or ',' or ':' or ';') || (c != ' ' && i + 1 < text.Length && char.IsAsciiDigit(text[i + 1])))
             {
@@ -378,7 +450,11 @@ public sealed unsafe class TextShaper : IDisposable
         {
             int cp = UnicodeData.CodePointAt(cluster, i, out int len);
             int s = UnicodeData.Script(UnicodeData.Props(cp));
-            if (s != UnicodeData.CommonScript && s != UnicodeData.InheritedScript) return s;
+            if (s != UnicodeData.CommonScript && s != UnicodeData.InheritedScript)
+            {
+                return s;
+            }
+
             i += len;
         }
         return UnicodeData.CommonScript;
@@ -388,14 +464,29 @@ public sealed unsafe class TextShaper : IDisposable
         ref FontFace? fallback, ref byte fallbackSlot, int weight, float size)
     {
         bool emoji = WantsEmoji(cluster, cp);
-        if (emoji && _fonts.Emoji is { } e && e.Covers(cp)) return _fonts.SlotFor(e, weight, size);
-        if (Covers(primaryFace, cluster)) return primary;
-        if (fallback != null && Covers(fallback, cluster)) return fallbackSlot;
+        if (emoji && _fonts.Emoji is { } e && e.Covers(cp))
+        {
+            return _fonts.SlotFor(e, weight, size);
+        }
+
+        if (Covers(primaryFace, cluster))
+        {
+            return primary;
+        }
+
+        if (fallback != null && Covers(fallback, cluster))
+        {
+            return fallbackSlot;
+        }
         // Ask for the first code point the primary lacks: a letter it has with marks it hasn't asks about a mark.
         var face = _fonts.Fallback(primaryFace, cluster, FirstMissing(primaryFace, cluster, cp), emoji, weight);
         // Nothing has it: the primary font's missing-glyph box. A face with the mark but not the letter it sits on
         // would draw the letter as that box, so the primary draws the letter and leaves the mark out.
-        if (face == null || face != _fonts.Emoji && !face.Covers(cp) && primaryFace.Covers(cp)) return primary;
+        if (face == null || face != _fonts.Emoji && !face.Covers(cp) && primaryFace.Covers(cp))
+        {
+            return primary;
+        }
+
         fallback = face;
         fallbackSlot = _fonts.SlotFor(face, weight, size);
         return fallbackSlot;
@@ -406,7 +497,11 @@ public sealed unsafe class TextShaper : IDisposable
         for (int i = 0; i < cluster.Length;)
         {
             int cp = UnicodeData.CodePointAt(cluster, i, out int len);
-            if (!IsIgnorable(cp) && !face.Covers(cp)) return cp;
+            if (!IsIgnorable(cp) && !face.Covers(cp))
+            {
+                return cp;
+            }
+
             i += len;
         }
         return first;
@@ -417,7 +512,11 @@ public sealed unsafe class TextShaper : IDisposable
         for (int i = 0; i < cluster.Length;)
         {
             int cp = UnicodeData.CodePointAt(cluster, i, out int len);
-            if (!IsIgnorable(cp) && !face.Covers(cp)) return false;
+            if (!IsIgnorable(cp) && !face.Covers(cp))
+            {
+                return false;
+            }
+
             i += len;
         }
         return true;
@@ -429,8 +528,15 @@ public sealed unsafe class TextShaper : IDisposable
         bool text = false;
         foreach (char c in cluster)
         {
-            if (c == '️') return true;
-            if (c == '︎') text = true;
+            if (c == '️')
+            {
+                return true;
+            }
+
+            if (c == '︎')
+            {
+                text = true;
+            }
         }
         return !text && UnicodeData.IsEmojiPresentation(UnicodeData.Props(cp));
     }
@@ -439,16 +545,27 @@ public sealed unsafe class TextShaper : IDisposable
 
     float AddWord(ReadOnlySpan<char> text, int start, int end, byte slot, byte script, byte level, float size, float pen, bool startsWord = true)
     {
-        if (slot == FontCollection.NoFont) return AddControls(text, start, end, level, size, pen, startsWord);
+        if (slot == FontCollection.NoFont)
+        {
+            return AddControls(text, start, end, level, size, pen, startsWord);
+        }
+
         var instance = _fonts.Slots[slot];
         var word = text[start..end];
         bool rtl = (level & 1) != 0;
         int entry = _cache.Find(word, slot, script, rtl);
-        if (entry < 0) entry = ShapeWord(word, instance, slot, script, rtl);
+        if (entry < 0)
+        {
+            entry = ShapeWord(word, instance, slot, script, rtl);
+        }
+
         float scale = instance.Scale(size);
         var glyphs = _cache.GlyphsOf(entry);
         if (GlyphCount + glyphs.Length > Glyphs.Length)
+        {
             Array.Resize(ref Glyphs, (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)(GlyphCount + glyphs.Length)));
+        }
+
         int units = 0;
         byte bits = startsWord ? (byte)(level | 0x80) : level;
         float offsetScale = scale * 64f;
@@ -475,7 +592,10 @@ public sealed unsafe class TextShaper : IDisposable
     float AddControls(ReadOnlySpan<char> text, int start, int end, byte level, float size, float pen, bool startsWord = true)
     {
         if (GlyphCount + (end - start) > Glyphs.Length)
+        {
             Array.Resize(ref Glyphs, (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)(GlyphCount + end - start)));
+        }
+
         byte bits = startsWord ? (byte)(level | 0x80) : level;
         for (int i = start; i < end; i++)
         {
@@ -486,7 +606,10 @@ public sealed unsafe class TextShaper : IDisposable
             o.Font = FontCollection.NoFont;
             o.Bits = bits;
             bits = level;
-            if (text[i] == '\t') pen += size * 4 * 0.27f;
+            if (text[i] == '\t')
+            {
+                pen += size * 4 * 0.27f;
+            }
         }
         return pen;
     }
@@ -494,7 +617,11 @@ public sealed unsafe class TextShaper : IDisposable
     int ShapeWord(ReadOnlySpan<char> word, FontInstance instance, byte slot, byte script, bool rtl)
     {
         HB.BufferClearContents(_buffer);
-        fixed (char* p = word) HB.BufferAddUtf16(_buffer, p, word.Length, 0, word.Length);
+        fixed (char* p = word)
+        {
+            HB.BufferAddUtf16(_buffer, p, word.Length, 0, word.Length);
+        }
+
         HB.BufferSetDirection(_buffer, rtl ? HB.DirectionRtl : HB.DirectionLtr);
         HB.BufferSetScript(_buffer, UnicodeData.ScriptTag(script));
         HB.BufferSetLanguage(_buffer, _language);
@@ -579,7 +706,11 @@ internal sealed unsafe class WordCache : IDisposable
 
     public ReadOnlySpan<Glyph> GlyphsOf(int entry)
     {
-        if (entry < 0) return _scratch.AsSpan(0, _scratchCount);
+        if (entry < 0)
+        {
+            return _scratch.AsSpan(0, _scratchCount);
+        }
+
         ref readonly var x = ref _entries.Span[entry];
         return _glyphs.Span.Slice(x.GlyphStart, x.GlyphCount);
     }
@@ -593,16 +724,32 @@ internal sealed unsafe class WordCache : IDisposable
         int n = infos.Length;
         Span<Glyph> dst;
         bool cache = word.Length <= MaxWordLength && n <= ushort.MaxValue;
-        if (cache && (_count == MaxEntries || _charTop + word.Length > MaxChars || _glyphTop + n > MaxGlyphs)) Clear();
+        if (cache && (_count == MaxEntries || _charTop + word.Length > MaxChars || _glyphTop + n > MaxGlyphs))
+        {
+            Clear();
+        }
+
         if (cache)
         {
-            if (_charTop + word.Length > _chars.Length) _chars.Grow(Math.Max(_chars.Length * 2, _charTop + word.Length));
-            if (_glyphTop + n > _glyphs.Length) _glyphs.Grow(Math.Max(_glyphs.Length * 2, _glyphTop + n));
+            if (_charTop + word.Length > _chars.Length)
+            {
+                _chars.Grow(Math.Max(_chars.Length * 2, _charTop + word.Length));
+            }
+
+            if (_glyphTop + n > _glyphs.Length)
+            {
+                _glyphs.Grow(Math.Max(_glyphs.Length * 2, _glyphTop + n));
+            }
+
             dst = _glyphs.Span.Slice(_glyphTop, n);
         }
         else
         {
-            if (_scratch.Length < n) _scratch = new Glyph[(int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)n)];
+            if (_scratch.Length < n)
+            {
+                _scratch = new Glyph[(int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)n)];
+            }
+
             dst = _scratch.AsSpan(0, n);
             _scratchCount = n;
         }
@@ -619,10 +766,21 @@ internal sealed unsafe class WordCache : IDisposable
                 Dy = (short)positions[i].YOffset,
             };
         }
-        if (!cache) return -1;
+        if (!cache)
+        {
+            return -1;
+        }
 
-        if (_count == _entries.Length) _entries.Grow(_count * 2);
-        if (_count * 2 > _buckets.Length) Rehash(_buckets.Length * 2);
+        if (_count == _entries.Length)
+        {
+            _entries.Grow(_count * 2);
+        }
+
+        if (_count * 2 > _buckets.Length)
+        {
+            Rehash(_buckets.Length * 2);
+        }
+
         int hash = HashOf(word, slot, script, rtl);
         int e = _count++;
         word.CopyTo(_chars.Span.Slice(_charTop));
@@ -696,14 +854,22 @@ internal unsafe struct NativeArray<T> where T : unmanaged
     /// <summary>Make room for <paramref name="length"/> values, keeping those there (new ones are undefined).</summary>
     public void Grow(int length)
     {
-        if (length <= Length) return;
+        if (length <= Length)
+        {
+            return;
+        }
+
         _items = (T*)NativeMemory.Realloc(_items, (nuint)length * (nuint)sizeof(T));
         Length = length;
     }
 
     public void Free()
     {
-        if (_items == null) return;
+        if (_items == null)
+        {
+            return;
+        }
+
         NativeMemory.Free(_items);
         _items = null;
         Length = 0;

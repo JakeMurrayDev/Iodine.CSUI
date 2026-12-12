@@ -1,6 +1,7 @@
 using Iodine.CSUI;
 using Iodine.CSUI.Testing;
 using Iodine.Headless.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Tests;
@@ -50,7 +51,11 @@ public class HeadlessToastTests
     static TestWindow Swipe(TestWindow w, Point from, float dx, float dy, int steps = 10, bool release = true,
         PointerKind pointer = PointerKind.Mouse)
     {
-        if (pointer != PointerKind.Touch) w.Hover(from);
+        if (pointer != PointerKind.Touch)
+        {
+            w.Hover(from);
+        }
+
         w.Window.Dispatch(new MouseDownEvent(from, MouseButton.Left, Pointer: pointer));
         w.Window.Dispatch(new MouseMoveEvent(from, Pointer: pointer));   // the first move only sets where the drag starts
         w.Draw();
@@ -89,18 +94,18 @@ public class HeadlessToastTests
         });
         w.Draw();
         var dialog = w.Get(Role.Dialog, "Saved");
-        Assert.Equal("Board.txt is in Documents", dialog.Description);
-        Assert.NotNull(w.Query(Role.Region, "Notifications"));
-        Assert.Equal([("Saved. Board.txt is in Documents", LiveRegion.Polite)], a.Said);
+        dialog.Description.Should().Be("Board.txt is in Documents");
+        w.Query(Role.Region, "Notifications").Should().NotBeNull();
+        a.Said.Should().Equal([("Saved. Board.txt is in Documents", LiveRegion.Polite)]);
         var toast = toasts.List[0];
-        Assert.Equal(TransitionStatus.None, toast.Status);   // Starting for its first frame only
+        toast.Status.Should().Be(TransitionStatus.None);   // Starting for its first frame only
 
         w.Advance(Ms(4900));
-        Assert.NotNull(w.Query(Role.Dialog, "Saved"));
+        w.Query(Role.Dialog, "Saved").Should().NotBeNull();
         w.Advance(Ms(200));
-        Assert.Null(w.Query(Role.Dialog, "Saved"));
-        Assert.Empty(toasts.List);                            // no transitions: gone a frame after closing
-        Assert.Equal((1, 1), (closed, removed));
+        w.Query(Role.Dialog, "Saved").Should().BeNull();
+        toasts.List.Should().BeEmpty();                            // no transitions: gone a frame after closing
+        ((closed, removed)).Should().Be((1, 1));
     });
 
     [Fact]
@@ -112,14 +117,14 @@ public class HeadlessToastTests
         toasts.Add(new ToastOptions { Title = "Stays", Timeout = TimeSpan.Zero });
         toasts.Add(new ToastOptions { Title = "Slow", Timeout = Ms(4000) });
         w.Advance(Ms(2100));
-        Assert.Equal(["Slow", "Stays"], toasts.List.Select(t => t.Title));
+        toasts.List.Select(t => t.Title).Should().Equal(["Slow", "Stays"]);
         w.Advance(Ms(2000));
-        Assert.Equal(["Stays"], toasts.List.Select(t => t.Title));
+        toasts.List.Select(t => t.Title).Should().Equal(["Stays"]);
         w.Advance(Ms(60_000));
-        Assert.Equal(["Stays"], toasts.List.Select(t => t.Title));
+        toasts.List.Select(t => t.Title).Should().Equal(["Stays"]);
         toasts.List[0].Close();
         w.Advance(Ms(50));
-        Assert.Empty(toasts.List);
+        toasts.List.Should().BeEmpty();
     });
 
     // ---------------------------------------------------------------- waiting
@@ -132,16 +137,16 @@ public class HeadlessToastTests
         toasts.Add(new ToastOptions { Title = "Saved" });
         w.Advance(Ms(3000));
         w.Hover(On(0));
-        Assert.True(toasts.Expanded);
+        toasts.Expanded.Should().BeTrue();
         var stack = w.Get(Role.Region, "Notifications");
         w.Advance(Ms(20_000));
-        Assert.Single(toasts.List);
+        toasts.List.Should().ContainSingle();
         w.Hover(new Point(600, 100));
-        Assert.False(toasts.Expanded);
+        toasts.Expanded.Should().BeFalse();
         w.Advance(Ms(1900));
-        Assert.Single(toasts.List);                           // two seconds were left
+        toasts.List.Should().ContainSingle();                           // two seconds were left
         w.Advance(Ms(200));
-        Assert.Empty(toasts.List);
+        toasts.List.Should().BeEmpty();
     });
 
     [Fact]
@@ -154,12 +159,12 @@ public class HeadlessToastTests
         w.Window.Dispatch(new WindowFocusEvent(false));
         toasts.Add(new ToastOptions { Title = "While away" });
         w.Advance(Ms(30_000));
-        Assert.Equal(2, toasts.List.Count);
+        toasts.List.Count.Should().Be(2);
         w.Window.Dispatch(new WindowFocusEvent(true));
         w.Advance(Ms(1100));
-        Assert.Equal(["While away"], toasts.List.Select(t => t.Title));   // a second was left
+        toasts.List.Select(t => t.Title).Should().Equal(["While away"]);   // a second was left
         w.Advance(Ms(4000));
-        Assert.Empty(toasts.List);
+        toasts.List.Should().BeEmpty();
     });
 
     // ---------------------------------------------------------------- the stack
@@ -173,22 +178,22 @@ public class HeadlessToastTests
         toasts.Add(new ToastOptions { Title = "Two", Timeout = TimeSpan.Zero });
         toasts.Add(new ToastOptions { Title = "Three", Timeout = TimeSpan.Zero });
         w.Draw();
-        Assert.Equal(["Three", "Two", "One"], toasts.List.Select(t => t.Title));
-        Assert.Equal([0, 1, 2], toasts.List.Select(t => t.Index));
-        Assert.Equal([false, true, true], toasts.List.Select(t => t.Behind));
-        Assert.Equal([false, false, true], toasts.List.Select(t => t.Limited));
-        Assert.Equal([0f, 60f, 120f], toasts.List.Select(t => t.OffsetY));
-        Assert.Equal(60f, toasts.FrontmostHeight);
-        Assert.Null(w.Query(Role.Dialog, "One"));            // inert: passed by
-        Assert.NotNull(w.Query(Role.Dialog, "Two"));
+        toasts.List.Select(t => t.Title).Should().Equal(["Three", "Two", "One"]);
+        toasts.List.Select(t => t.Index).Should().Equal([0, 1, 2]);
+        toasts.List.Select(t => t.Behind).Should().Equal([false, true, true]);
+        toasts.List.Select(t => t.Limited).Should().Equal([false, false, true]);
+        toasts.List.Select(t => t.OffsetY).Should().Equal([0f, 60f, 120f]);
+        toasts.FrontmostHeight.Should().Be(60f);
+        w.Query(Role.Dialog, "One").Should().BeNull();            // inert: passed by
+        w.Query(Role.Dialog, "Two").Should().NotBeNull();
 
         toasts.Close(toasts.List[0].Id);
         w.Draw();
-        Assert.False(toasts.Find(first)!.Limited);
-        Assert.NotNull(w.Query(Role.Dialog, "One"));
+        toasts.Find(first)!.Limited.Should().BeFalse();
+        w.Query(Role.Dialog, "One").Should().NotBeNull();
         toasts.Close();
         w.Advance(Ms(50));
-        Assert.Empty(toasts.List);
+        toasts.List.Should().BeEmpty();
     });
 
     [Fact]
@@ -198,20 +203,20 @@ public class HeadlessToastTests
         using var w = ToastWindow(toasts, out var a);
         string id = toasts.Add(new ToastOptions { Title = "Uploading", Description = "Board.txt", Type = "loading" });
         w.Advance(Ms(10_000));
-        Assert.Single(toasts.List);                           // loading: it waits
+        toasts.List.Should().ContainSingle();                           // loading: it waits
 
         toasts.Update(id, new ToastOptions { Title = "Uploaded", Type = "success" });
         w.Draw();
         var t = toasts.List[0];
-        Assert.Equal(("Uploaded", "Board.txt", "success"), (t.Title, t.Description, t.Type));
-        Assert.Equal("Uploaded. Board.txt", a.Said[^1].Message);
-        Assert.NotNull(w.Query(Role.Dialog, "Uploaded"));
+        ((t.Title, t.Description, t.Type)).Should().Be(("Uploaded", "Board.txt", "success"));
+        a.Said[^1].Message.Should().Be("Uploaded. Board.txt");
+        w.Query(Role.Dialog, "Uploaded").Should().NotBeNull();
         w.Advance(Ms(5100));                                  // no longer loading: its time starts
-        Assert.Empty(toasts.List);
+        toasts.List.Should().BeEmpty();
 
         toasts.Update(id, new ToastOptions { Title = "Back" });
         toasts.Update(id, _ => throw new InvalidOperationException("not called for a closed toast"));
-        Assert.Empty(toasts.List);
+        toasts.List.Should().BeEmpty();
     });
 
     [Fact]
@@ -223,9 +228,9 @@ public class HeadlessToastTests
         w.Advance(Ms(4000));
         toasts.Add(new ToastOptions { Id = "sync", Title = "Synced" });
         w.Advance(Ms(4000));
-        Assert.Equal(["Synced"], toasts.List.Select(t => t.Title));
+        toasts.List.Select(t => t.Title).Should().Equal(["Synced"]);
         w.Advance(Ms(1100));
-        Assert.Empty(toasts.List);
+        toasts.List.Should().BeEmpty();
     });
 
     [Fact]
@@ -241,13 +246,13 @@ public class HeadlessToastTests
             Error = e => new ToastOptions { Title = "Failed", Description = e.Message },
         });
         w.Advance(Ms(10_000));
-        Assert.Equal(("Counting…", "loading"), (toasts.List[0].Description, toasts.List[0].Type));
+        ((toasts.List[0].Description, toasts.List[0].Type)).Should().Be(("Counting…", "loading"));
         done.SetResult(12);
         w.Advance(Ms(100));
-        Assert.True(shown.IsCompletedSuccessfully);
-        Assert.Equal(("12 cards", "success"), (toasts.List[0].Description, toasts.List[0].Type));
+        shown.IsCompletedSuccessfully.Should().BeTrue();
+        ((toasts.List[0].Description, toasts.List[0].Type)).Should().Be(("12 cards", "success"));
         w.Advance(Ms(5000));
-        Assert.Empty(toasts.List);
+        toasts.List.Should().BeEmpty();
 
         var failing = new TaskCompletionSource<int>();
         var failed = toasts.Promise(failing.Task, new ToastPromiseOptions<int>
@@ -256,8 +261,8 @@ public class HeadlessToastTests
         });
         failing.SetException(new IOException("disk full"));
         w.Advance(Ms(100));
-        Assert.True(failed.IsFaulted);
-        Assert.Equal(("Failed", "disk full", "error"), (toasts.List[0].Title, toasts.List[0].Description, toasts.List[0].Type));
+        failed.IsFaulted.Should().BeTrue();
+        ((toasts.List[0].Title, toasts.List[0].Description, toasts.List[0].Type)).Should().Be(("Failed", "disk full", "error"));
     });
 
     // ---------------------------------------------------------------- the keyboard
@@ -271,22 +276,22 @@ public class HeadlessToastTests
         toasts.Add(new ToastOptions { Title = "Two" });
         w.Click(a.Before);
         w.Key(Key.F6);
-        Assert.Equal("Notifications", FocusedName(w));
-        Assert.True(toasts.Expanded);
+        FocusedName(w).Should().Be("Notifications");
+        toasts.Expanded.Should().BeTrue();
         w.Advance(Ms(30_000));
-        Assert.Equal(2, toasts.List.Count);                   // waiting while focus is there
+        toasts.List.Count.Should().Be(2);                   // waiting while focus is there
 
         w.Tab();
-        Assert.Equal("Two", FocusedName(w));
+        FocusedName(w).Should().Be("Two");
         w.Tab().Tab();
-        Assert.Equal("Close", FocusedName(w));                // Undo, then Close
+        FocusedName(w).Should().Be("Close");                // Undo, then Close
         w.Tab();
-        Assert.Equal("One", FocusedName(w));
+        FocusedName(w).Should().Be("One");
         w.Tab().Tab().Tab();                                  // Undo, Close, and out
-        Assert.Equal("Before", FocusedName(w));
-        Assert.False(toasts.Expanded);
+        FocusedName(w).Should().Be("Before");
+        toasts.Expanded.Should().BeFalse();
         w.Advance(Ms(5100));
-        Assert.Empty(toasts.List);                            // going on again
+        toasts.List.Should().BeEmpty();                            // going on again
     });
 
     [Fact]
@@ -296,11 +301,11 @@ public class HeadlessToastTests
         using var w = ToastWindow(toasts, out var a);
         toasts.Add(new ToastOptions { Title = "One" });
         w.Click(a.Before).Key(Key.F6).Tab(backward: true);
-        Assert.Equal("Before", FocusedName(w));
+        FocusedName(w).Should().Be("Before");
         w.Key(Key.F6).Tab();
-        Assert.Equal("One", FocusedName(w));
+        FocusedName(w).Should().Be("One");
         w.Tab(backward: true);
-        Assert.Equal("Before", FocusedName(w));              // out the top of the stack
+        FocusedName(w).Should().Be("Before");              // out the top of the stack
     });
 
     [Fact]
@@ -311,15 +316,15 @@ public class HeadlessToastTests
         toasts.Add(new ToastOptions { Title = "One" });
         toasts.Add(new ToastOptions { Title = "Two" });
         w.Click(a.Before).Key(Key.F6).Tab();
-        Assert.Equal("Two", FocusedName(w));
+        FocusedName(w).Should().Be("Two");
         w.Key(Key.Escape);
-        Assert.Equal("One", FocusedName(w));
+        FocusedName(w).Should().Be("One");
         w.Advance(Ms(50));
-        Assert.Equal(["One"], toasts.List.Select(t => t.Title));
+        toasts.List.Select(t => t.Title).Should().Equal(["One"]);
         w.Key(Key.Escape);
-        Assert.Equal("Before", FocusedName(w));
+        FocusedName(w).Should().Be("Before");
         w.Advance(Ms(50));
-        Assert.Empty(toasts.List);
+        toasts.List.Should().BeEmpty();
     });
 
     [Fact]
@@ -330,15 +335,15 @@ public class HeadlessToastTests
         bool undone = false;
         toasts.Add(new ToastOptions { Title = "Deleted", Action = new ToastAction("Undo", () => undone = true) });
         w.Draw();
-        Assert.Null(w.Query(Role.Button, "Close"));
+        w.Query(Role.Button, "Close").Should().BeNull();
         w.Hover(On(0));
         var close = w.Get(Role.Button, "Close");
         w.Click(w.Get(Role.Button, "Undo"));
-        Assert.True(undone);
-        Assert.Single(toasts.List);                           // an action doesn't close it
+        undone.Should().BeTrue();
+        toasts.List.Should().ContainSingle();                           // an action doesn't close it
         w.Click(close);
         w.Advance(Ms(50));
-        Assert.Empty(toasts.List);
+        toasts.List.Should().BeEmpty();
     });
 
     // ---------------------------------------------------------------- urgency
@@ -350,12 +355,12 @@ public class HeadlessToastTests
         using var w = ToastWindow(toasts, out var a);
         toasts.Add(new ToastOptions { Title = "Connection lost", Priority = ToastPriority.High });
         w.Draw();
-        Assert.Equal([("Connection lost", LiveRegion.Assertive)], a.Said);
-        Assert.Null(w.Query(Role.AlertDialog, "Connection lost"));   // said already: not read twice
+        a.Said.Should().Equal([("Connection lost", LiveRegion.Assertive)]);
+        w.Query(Role.AlertDialog, "Connection lost").Should().BeNull();   // said already: not read twice
         w.Click(a.Before).Key(Key.F6);
-        Assert.NotNull(w.Query(Role.AlertDialog, "Connection lost"));
+        w.Query(Role.AlertDialog, "Connection lost").Should().NotBeNull();
         toasts.Add(new ToastOptions { Title = "Reconnecting", Priority = ToastPriority.High });
-        Assert.Equal(("Reconnecting", LiveRegion.Polite), a.Said[^1]);  // read with the rest while focus is there
+        a.Said[^1].Should().Be(("Reconnecting", LiveRegion.Polite));  // read with the rest while focus is there
     });
 
     // ---------------------------------------------------------------- swiping
@@ -370,22 +375,22 @@ public class HeadlessToastTests
         var t = toasts.List[0];
 
         Swipe(w, On(0), 0, 30, release: false);
-        Assert.True(t.Swiping);
-        Assert.Equal(new Point(0, 30), t.SwipeMovement);
-        Assert.Equal(SwipeDirection.Down, t.SwipeDirection);
-        Assert.True((a.Roots[t].States & (NodeStates.Dragging | NodeStates.Instant)) == (NodeStates.Dragging | NodeStates.Instant));
+        t.Swiping.Should().BeTrue();
+        t.SwipeMovement.Should().Be(new Point(0, 30));
+        t.SwipeDirection.Should().Be(SwipeDirection.Down);
+        ((a.Roots[t].States & (NodeStates.Dragging | NodeStates.Instant)) == (NodeStates.Dragging | NodeStates.Instant)).Should().BeTrue();
         w.Window.Dispatch(new MouseUpEvent(new Point(1000, 570), MouseButton.Left));
         w.Draw();
-        Assert.False(t.Swiping);
-        Assert.Equal(default, t.SwipeMovement);
-        Assert.Null(t.SwipeDirection);
-        Assert.Single(toasts.List);
+        t.Swiping.Should().BeFalse();
+        t.SwipeMovement.Should().Be(default(Point));
+        t.SwipeDirection.Should().BeNull();
+        toasts.List.Should().ContainSingle();
 
         Swipe(w, On(0), 0, 50);
-        Assert.Equal(SwipeDirection.Down, t.SwipeDirection);
-        Assert.Equal(new Point(0, 50), t.SwipeMovement);      // kept for the exit to go on from
+        t.SwipeDirection.Should().Be(SwipeDirection.Down);
+        t.SwipeMovement.Should().Be(new Point(0, 50));      // kept for the exit to go on from
         w.Advance(Ms(50));
-        Assert.Empty(toasts.List);
+        toasts.List.Should().BeEmpty();
     });
 
     [Fact]
@@ -398,16 +403,16 @@ public class HeadlessToastTests
         var t = toasts.List[0];
 
         Swipe(w, On(0), 0, -36, release: false);              // up isn't allowed: the root of 36
-        Assert.Equal(-6, t.SwipeMovement.Y, 3);
-        Assert.Equal(0, t.SwipeMovement.X);
+        t.SwipeMovement.Y.Should().BeApproximately(-6, MathF.Pow(10, -3));
+        t.SwipeMovement.X.Should().Be(0);
         Drag(w, new Point(1000, 504), 60, 0);                 // locked to the vertical: sideways moves nothing
-        Assert.Equal(0, t.SwipeMovement.X);
-        Assert.Single(toasts.List);
+        t.SwipeMovement.X.Should().Be(0);
+        toasts.List.Should().ContainSingle();
 
         Swipe(w, On(0), 60, 5);                               // sideways first: right, which closes
-        Assert.Equal(SwipeDirection.Right, t.SwipeDirection);
+        t.SwipeDirection.Should().Be(SwipeDirection.Right);
         w.Advance(Ms(50));
-        Assert.Empty(toasts.List);
+        toasts.List.Should().BeEmpty();
     });
 
     [Fact]
@@ -419,11 +424,11 @@ public class HeadlessToastTests
         w.Draw();
         var t = toasts.List[0];
         Swipe(w, On(0), 0, -60, release: false);
-        Assert.Equal(SwipeDirection.Up, t.SwipeDirection);
+        t.SwipeDirection.Should().Be(SwipeDirection.Up);
         Drag(w, new Point(1000, 480), 0, 12, steps: 2);       // a change of mind
-        Assert.Single(toasts.List);
-        Assert.Equal(default, t.SwipeMovement);
-        Assert.False(t.Swiping);
+        toasts.List.Should().ContainSingle();
+        t.SwipeMovement.Should().Be(default(Point));
+        t.Swiping.Should().BeFalse();
     });
 
     [Fact]
@@ -435,8 +440,8 @@ public class HeadlessToastTests
         w.Draw();
         var t = toasts.List[0];
         Swipe(w, new Point(1254, 510), 0, 60, release: false);   // on Close
-        Assert.False(t.Swiping);
-        Assert.Equal(default, t.SwipeMovement);
+        t.Swiping.Should().BeFalse();
+        t.SwipeMovement.Should().Be(default(Point));
     });
 
     [Fact]
@@ -447,15 +452,15 @@ public class HeadlessToastTests
         toasts.Add(new ToastOptions { Title = "Saved" });
         w.Draw();
         Swipe(w, On(0), 0, 10, release: false, pointer: PointerKind.Touch);
-        Assert.True(toasts.Expanded);
+        toasts.Expanded.Should().BeTrue();
         w.Advance(Ms(10_000));
-        Assert.Single(toasts.List);
+        toasts.List.Should().ContainSingle();
         Drag(w, new Point(1000, 550), 0, 0, steps: 1, pointer: PointerKind.Touch);
         w.Window.Dispatch(new MouseDownEvent(new Point(200, 200), MouseButton.Left, Pointer: PointerKind.Touch));
         w.Window.Dispatch(new MouseUpEvent(new Point(200, 200), MouseButton.Left, Pointer: PointerKind.Touch));
-        Assert.False(toasts.Expanded);
+        toasts.Expanded.Should().BeFalse();
         w.Advance(Ms(5100));
-        Assert.Empty(toasts.List);
+        toasts.List.Should().BeEmpty();
     });
 
     // ---------------------------------------------------------------- anchored
@@ -470,47 +475,52 @@ public class HeadlessToastTests
         var t = toasts.List[0];
         var copy = w.Get(Role.Button, "Copy").Bounds;
         var toast = w.Get(Role.Dialog, "Copied").Bounds;
-        Assert.Equal(Side.Top, t.Placement.Side);
-        Assert.Equal(copy.Y - 6, toast.Y + toast.Height, 1);
-        Assert.Equal(5, toast.X, 1);                           // centred on it would pass the window's edge: shifted in
+        t.Placement.Side.Should().Be(Side.Top);
+        (toast.Y + toast.Height).Should().BeApproximately(copy.Y - 6, MathF.Pow(10, -1));
+        toast.X.Should().BeApproximately(5, MathF.Pow(10, -1));                           // centred on it would pass the window's edge: shifted in
         var at = new Point(toast.X + 10, toast.Y + 10);
         Swipe(w, at, 0, 60);
-        Assert.False(t.Swiping);
-        Assert.Single(toasts.List);
+        t.Swiping.Should().BeFalse();
+        toasts.List.Should().ContainSingle();
     });
 
-    // ---------------------------------------------------------------- allocation
-
-    [Fact]
-    public void Hovering_the_stack_the_time_going_on_and_a_swipe_allocate_nothing() => TestWindow.Run(() =>
+[Collection(AllocationBudgets.Name)]
+    public sealed class Budgets
     {
-        var toasts = new Toasts();
-        using var w = ToastWindow(toasts, out _);
-        toasts.Add(new ToastOptions { Title = "Saved", Timeout = TimeSpan.FromHours(1) });
-        toasts.Add(new ToastOptions { Title = "Synced", Timeout = TimeSpan.FromHours(1) });
-        w.Draw();
-        var inside = new MouseMoveEvent(On(0));
-        var outside = new MouseMoveEvent(new Point(600, 100));
-        var down = new MouseDownEvent(On(0), MouseButton.Left);
-        var up = new MouseUpEvent(new Point(1000, 550), MouseButton.Left);
-        void Round()
+
+        // ---------------------------------------------------------------- allocation
+
+        [Fact]
+        public void Hovering_the_stack_the_time_going_on_and_a_swipe_allocate_nothing() => TestWindow.Run(() =>
         {
-            w.Window.Dispatch(inside);
-            w.Window.Draw();
-            w.Window.Dispatch(down);
-            w.Window.Dispatch(inside);
-            for (int i = 1; i <= 10; i++)
+            var toasts = new Toasts();
+            using var w = ToastWindow(toasts, out _);
+            toasts.Add(new ToastOptions { Title = "Saved", Timeout = TimeSpan.FromHours(1) });
+            toasts.Add(new ToastOptions { Title = "Synced", Timeout = TimeSpan.FromHours(1) });
+            w.Draw();
+            var inside = new MouseMoveEvent(On(0));
+            var outside = new MouseMoveEvent(new Point(600, 100));
+            var down = new MouseDownEvent(On(0), MouseButton.Left);
+            var up = new MouseUpEvent(new Point(1000, 550), MouseButton.Left);
+            void Round()
             {
-                w.Window.Dispatch(new MouseMoveEvent(new Point(1000, 540 + i)));
+                w.Window.Dispatch(inside);
                 w.Window.Draw();
+                w.Window.Dispatch(down);
+                w.Window.Dispatch(inside);
+                for (int i = 1; i <= 10; i++)
+                {
+                    w.Window.Dispatch(new MouseMoveEvent(new Point(1000, 540 + i)));
+                    w.Window.Draw();
+                }
+                w.Window.Dispatch(up);
+                w.Window.Draw();
+                w.Window.Dispatch(outside);
+                w.Window.Draw();
+                w.Advance(Ms(17));
             }
-            w.Window.Dispatch(up);
-            w.Window.Draw();
-            w.Window.Dispatch(outside);
-            w.Window.Draw();
-            w.Advance(Ms(17));
-        }
-        Assert.Equal(0, Allocation.Steady(_ => Round(), 40, 100));
-        Assert.Equal(2, toasts.List.Count);
-    });
+            Allocation.Steady(_ => Round(), 40, 100).Should().Be(0);
+            toasts.List.Count.Should().Be(2);
+        });
+    }
 }

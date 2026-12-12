@@ -40,7 +40,11 @@ internal sealed partial class UiStore
         int id = Check(node);
         if (!(_windowWatches ??= new()).TryGetValue(id, out var w) || w.Node != node)
         {
-            if (w is not null) _windowWatchList.Remove(w);
+            if (w is not null)
+            {
+                _windowWatchList.Remove(w);
+            }
+
             w = new WindowWatch(node, WindowBoundsOf(id));
             _windowWatches[id] = w;
             _windowWatchList.Add(w);
@@ -73,8 +77,16 @@ internal sealed partial class UiStore
         var parent = OriginIn(p, ref clip, ref window);
         ref readonly var st = ref Tree.StyleOf(id);
         bool overlay = (Ui[id].Flags & UiFlags.Effects) != 0 && EffectsOf(id).Overlay;
-        if (st.Position == Position.Fixed || overlay) clip = new Bounds(0, 0, window.Width, window.Height);
-        if (st.Position == Position.Fixed) return new Point(box.X, box.Y);
+        if (st.Position == Position.Fixed || overlay)
+        {
+            clip = new Bounds(0, 0, window.Width, window.Height);
+        }
+
+        if (st.Position == Position.Fixed)
+        {
+            return new Point(box.X, box.Y);
+        }
+
         ref readonly var ps = ref Tree.StyleOf(p);
         if (ps.ClipsContent)
         {
@@ -93,12 +105,19 @@ internal sealed partial class UiStore
             var w = _windowWatchList[i];
             if (!w.Node.IsAlive)
             {
-                if (_windowWatches!.TryGetValue(w.Node.Id, out var held) && held == w) _windowWatches.Remove(w.Node.Id);
+                if (_windowWatches!.TryGetValue(w.Node.Id, out var held) && held == w)
+                {
+                    _windowWatches.Remove(w.Node.Id);
+                }
+
                 _windowWatchList.RemoveAt(i);
                 continue;
             }
             var now = WindowBoundsOf(w.Node.Id);
-            if (now != w.Bounds.Peek()) w.Bounds.Value = now;
+            if (now != w.Bounds.Peek())
+            {
+                w.Bounds.Value = now;
+            }
         }
     }
 
@@ -107,7 +126,11 @@ internal sealed partial class UiStore
         int id = Check(node);
         if (!(_scrollWatches ??= new()).TryGetValue(id, out var w) || w.Node != node)
         {
-            if (w is not null) _scrollWatchList.Remove(w);
+            if (w is not null)
+            {
+                _scrollWatchList.Remove(w);
+            }
+
             w = new ScrollWatch(node, ScrollStateOf(id, byUser: false));
             _scrollWatches[id] = w;
             _scrollWatchList.Add(w);
@@ -128,17 +151,35 @@ internal sealed partial class UiStore
     /// <summary>A view's offset was set: tell a binding watching it, now, with who moved it.</summary>
     internal void ScrollMoved(int id, bool byUser)
     {
-        if (_windowWatchList.Count != 0) UpdateWindowWatches();
-        if (_scrollWatches is null || !_scrollWatches.TryGetValue(id, out var w) || !w.Node.IsAlive || w.Node.Id != id) return;
+        if (_windowWatchList.Count != 0)
+        {
+            UpdateWindowWatches();
+        }
+
+        if (_scrollWatches is null || !_scrollWatches.TryGetValue(id, out var w) || !w.Node.IsAlive || w.Node.Id != id)
+        {
+            return;
+        }
+
         var now = ScrollStateOf(id, byUser);
-        if (now.Offset == w.State.Peek().Offset) return;
+        if (now.Offset == w.State.Peek().Offset)
+        {
+            return;
+        }
+
         w.State.Value = now;
     }
 
     internal void SetOwnScrollbars(int id, bool own)
     {
-        if (own) (_ownBars ??= new()).Add(id);
-        else _ownBars?.Remove(id);
+        if (own)
+        {
+            (_ownBars ??= new()).Add(id);
+        }
+        else
+        {
+            _ownBars?.Remove(id);
+        }
     }
 
     internal bool HasOwnScrollbars(int id) => _ownBars is { Count: > 0 } bars && bars.Contains(id);
@@ -167,7 +208,10 @@ internal sealed partial class UiStore
             var b = Tree.Box(n);
             x += b.X;
             y += b.Y;
-            if (Tree.StyleOf(n).Position == Position.Fixed) break;   // placed in the window: the rest is the window's
+            if (Tree.StyleOf(n).Position == Position.Fixed)
+            {
+                break;   // placed in the window: the rest is the window's
+            }
         }
         return new Bounds(x, y, box.Width, box.Height);
     }
@@ -189,7 +233,11 @@ internal sealed partial class UiStore
                 continue;
             }
             var now = BoundsWithin(w.Node.Id, w.Ancestor.IsAlive ? w.Ancestor.Id : 0);
-            if (now == w.Bounds.Peek()) continue;
+            if (now == w.Bounds.Peek())
+            {
+                continue;
+            }
+
             w.Bounds.Value = now;
             changed = true;
         }
@@ -198,12 +246,20 @@ internal sealed partial class UiStore
             var w = _windowWatchList[i];
             if (!w.Node.IsAlive)
             {
-                if (_windowWatches!.TryGetValue(w.Node.Id, out var held) && held == w) _windowWatches.Remove(w.Node.Id);
+                if (_windowWatches!.TryGetValue(w.Node.Id, out var held) && held == w)
+                {
+                    _windowWatches.Remove(w.Node.Id);
+                }
+
                 _windowWatchList.RemoveAt(i);
                 continue;
             }
             var now = WindowBoundsOf(w.Node.Id);
-            if (now == w.Bounds.Peek()) continue;
+            if (now == w.Bounds.Peek())
+            {
+                continue;
+            }
+
             w.Bounds.Value = now;
             changed = true;
         }
@@ -212,14 +268,22 @@ internal sealed partial class UiStore
             var w = _scrollWatchList[i];
             if (!w.Node.IsAlive)
             {
-                if (_scrollWatches!.TryGetValue(w.Node.Id, out var held) && held == w) _scrollWatches.Remove(w.Node.Id);
+                if (_scrollWatches!.TryGetValue(w.Node.Id, out var held) && held == w)
+                {
+                    _scrollWatches.Remove(w.Node.Id);
+                }
+
                 _scrollWatchList.RemoveAt(i);
                 continue;
             }
             // What layout changed (sizes, or an offset clamped to content that shrank) was not the user's doing.
             var now = ScrollStateOf(w.Node.Id, byUser: false);
             var was = w.State.Peek();
-            if (now.Offset == was.Offset && now.Content == was.Content && now.View == was.View) continue;
+            if (now.Offset == was.Offset && now.Content == was.Content && now.View == was.View)
+            {
+                continue;
+            }
+
             w.State.Value = now;
             changed = true;
         }

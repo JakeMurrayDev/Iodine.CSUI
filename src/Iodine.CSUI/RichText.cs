@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+
 using Iodine.CSUI.Typography;
 
 namespace Iodine.CSUI;
@@ -112,12 +113,24 @@ internal sealed class RichText
     /// <summary>The number of <paramref name="format"/>, adding it to the table if it is new.</summary>
     public int Number(in TextFormat format)
     {
-        if (_numbers.TryGetValue(format, out int n)) return n;
+        if (_numbers.TryGetValue(format, out int n))
+        {
+            return n;
+        }
+
         n = _tableCount++;
-        if (n == _table.Length) Grow(n * 2);
+        if (n == _table.Length)
+        {
+            Grow(n * 2);
+        }
+
         _table[n] = format;
         _numbers.Add(format, n);
-        if (_hasStyle) ResolveFrom(n);
+        if (_hasStyle)
+        {
+            ResolveFrom(n);
+        }
+
         return n;
     }
 
@@ -150,23 +163,51 @@ internal sealed class RichText
     /// </summary>
     public int InsertFormat(ReadOnlySpan<char> text, int start, int end)
     {
-        if (Typing >= 0) return Typing;
-        if (Count == 0) return 0;
-        if (end > start) return FormatAt(start);
-        if (start > 0 && !TextLayout.IsHardBreak(text[start - 1])) return FormatAt(start - 1);
-        if (start < Length) return FormatAt(start);
+        if (Typing >= 0)
+        {
+            return Typing;
+        }
+
+        if (Count == 0)
+        {
+            return 0;
+        }
+
+        if (end > start)
+        {
+            return FormatAt(start);
+        }
+
+        if (start > 0 && !TextLayout.IsHardBreak(text[start - 1]))
+        {
+            return FormatAt(start - 1);
+        }
+
+        if (start < Length)
+        {
+            return FormatAt(start);
+        }
+
         return start > 0 ? FormatAt(start - 1) : 0;
     }
 
     /// <summary>The formats of [<paramref name="start"/>, <paramref name="end"/>) into <paramref name="into"/>; returns how many spans.</summary>
     public int Spans(int start, int end, ref FormatSpan[] into)
     {
-        if (end <= start || Count == 0) return 0;
+        if (end <= start || Count == 0)
+        {
+            return 0;
+        }
+
         int n = 0;
         for (int k = RunAt(start); k < Count && Starts[k] < end; k++)
         {
             int a = Math.Max(start, Starts[k]), b = Math.Min(end, End(k));
-            if (n == into.Length) Array.Resize(ref into, n * 2);
+            if (n == into.Length)
+            {
+                Array.Resize(ref into, n * 2);
+            }
+
             into[n++] = new FormatSpan(b - a, Formats[k]);
         }
         return n;
@@ -179,7 +220,11 @@ internal sealed class RichText
     public void Replace(int start, int end, ReadOnlySpan<FormatSpan> spans)
     {
         int inserted = 0;
-        foreach (var s in spans) inserted += s.Length;
+        foreach (var s in spans)
+        {
+            inserted += s.Length;
+        }
+
         int delta = inserted - (end - start);
         int room = Count + spans.Length + 1;
         if (_starts2.Length < room)
@@ -189,11 +234,19 @@ internal sealed class RichText
         }
         int n = 0;
         int k = 0;
-        for (; k < Count && Starts[k] < start; k++) Push(ref n, Starts[k], Formats[k]);
+        for (; k < Count && Starts[k] < start; k++)
+        {
+            Push(ref n, Starts[k], Formats[k]);
+        }
+
         int at = start;
         foreach (var s in spans)
         {
-            if (s.Length <= 0) continue;
+            if (s.Length <= 0)
+            {
+                continue;
+            }
+
             Push(ref n, at, s.Format);
             at += s.Length;
         }
@@ -201,7 +254,10 @@ internal sealed class RichText
         {
             int r = RunAt(end);
             Push(ref n, end + delta, Formats[r]);
-            for (k = r + 1; k < Count; k++) Push(ref n, Starts[k] + delta, Formats[k]);
+            for (k = r + 1; k < Count; k++)
+            {
+                Push(ref n, Starts[k] + delta, Formats[k]);
+            }
         }
         (Starts, _starts2) = (_starts2, Starts);
         (Formats, _formats2) = (_formats2, Formats);
@@ -212,7 +268,11 @@ internal sealed class RichText
 
     void Push(ref int n, int start, int format)
     {
-        if (n > 0 && _formats2[n - 1] == format) return;   // goes on from the run before
+        if (n > 0 && _formats2[n - 1] == format)
+        {
+            return;   // goes on from the run before
+        }
+
         _starts2[n] = start;
         _formats2[n] = format;
         n++;
@@ -226,7 +286,11 @@ internal sealed class RichText
     public (int Before, int After) Apply(int start, int end, in FormatChange change)
     {
         int before = Spans(start, end, ref Before);
-        if (After.Length < before) After = new FormatSpan[Before.Length];
+        if (After.Length < before)
+        {
+            After = new FormatSpan[Before.Length];
+        }
+
         bool changed = false;
         int after = 0;
         for (int i = 0; i < before; i++)
@@ -234,10 +298,20 @@ internal sealed class RichText
             var s = Before[i];
             int to = Number(change.Apply(_table[s.Format]));
             changed |= to != s.Format;
-            if (after > 0 && After[after - 1].Format == to) After[after - 1].Length += s.Length;
-            else After[after++] = new FormatSpan(s.Length, to);
+            if (after > 0 && After[after - 1].Format == to)
+            {
+                After[after - 1].Length += s.Length;
+            }
+            else
+            {
+                After[after++] = new FormatSpan(s.Length, to);
+            }
         }
-        if (!changed) return (0, 0);
+        if (!changed)
+        {
+            return (0, 0);
+        }
+
         Replace(start, end, After.AsSpan(0, after));
         return (before, after);
     }
@@ -252,12 +326,20 @@ internal sealed class RichText
     {
         bool reshape = !_hasStyle || _text != text || style.Family != _style.Family || style.Weight != _style.Weight
             || style.Italic != _style.Italic || style.FontSize != _style.FontSize || style.LineHeight != _style.LineHeight;
-        if (!reshape && _resolved == _tableCount) return false;
+        if (!reshape && _resolved == _tableCount)
+        {
+            return false;
+        }
+
         _style = style;
         _text = text;
         _hasStyle = true;
         if (reshape) { _resolved = 0; MaxSize = 0; }
-        for (int n = _resolved; n < _tableCount; n++) ResolveFrom(n);
+        for (int n = _resolved; n < _tableCount; n++)
+        {
+            ResolveFrom(n);
+        }
+
         return reshape;
     }
 
@@ -300,7 +382,11 @@ internal sealed class RichText
                 _fontRuns[n - 1] = _fontRuns[n - 1] with { End = end };
                 continue;
             }
-            if (n == _fontRuns.Length) Array.Resize(ref _fontRuns, n * 2);
+            if (n == _fontRuns.Length)
+            {
+                Array.Resize(ref _fontRuns, n * 2);
+            }
+
             _fontRuns[n++] = new FontRun(end, _fonts[f], _sizes[f]);
         }
         return _fontRuns.AsSpan(0, n);
@@ -309,7 +395,11 @@ internal sealed class RichText
     /// <summary>Each format's paint, its colour (or <paramref name="color"/>, the editor's) filled in.</summary>
     public ReadOnlySpan<RunPaint> Paints(Rgba color)
     {
-        for (int n = 0; n < _resolved; n++) _paints[n] = _paints[n] with { Color = _table[n].Color ?? color };
+        for (int n = 0; n < _resolved; n++)
+        {
+            _paints[n] = _paints[n] with { Color = _table[n].Color ?? color };
+        }
+
         return _paints.AsSpan(0, _resolved);
     }
 
@@ -322,13 +412,25 @@ internal sealed class RichText
     /// </summary>
     public ReadOnlySpan<LineBox> Boxes(ReadOnlySpan<TextLine> lines, ReadOnlySpan<char> text)
     {
-        if (!BoxesStale && _boxCount == lines.Length) return _boxes.AsSpan(0, _boxCount);
-        if (_boxes.Length < lines.Length) _boxes = new LineBox[Math.Max(lines.Length, _boxes.Length * 2)];
+        if (!BoxesStale && _boxCount == lines.Length)
+        {
+            return _boxes.AsSpan(0, _boxCount);
+        }
+
+        if (_boxes.Length < lines.Length)
+        {
+            _boxes = new LineBox[Math.Max(lines.Length, _boxes.Length * 2)];
+        }
+
         float top = 0;
         for (int i = 0; i < lines.Length; i++)
         {
             int a = lines[i].TextStart, b = lines[i].TextEnd;
-            if (b - a > 1 && TextLayout.IsHardBreak(text[b - 1])) b--;
+            if (b - a > 1 && TextLayout.IsHardBreak(text[b - 1]))
+            {
+                b--;
+            }
+
             float above = 0, below = 0;
             if (b > a && Count > 0)
             {

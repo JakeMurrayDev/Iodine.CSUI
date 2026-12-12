@@ -1,6 +1,6 @@
+using Iodine.CSUI;
 using Iodine.CSUI.Apps;
 using Iodine.CSUI.Rendering;
-using Iodine.CSUI;
 
 namespace Iodine.CSUI.Tests;
 
@@ -9,6 +9,7 @@ namespace Iodine.CSUI.Tests;
 /// click, scroll, selection, recolouring) must allocate nothing at all, CPU side and GPU side.
 /// With no allocation there is nothing for the GC to collect, so there are no GC pauses.
 /// </summary>
+[Collection(AllocationBudgets.Name)]
 public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
 {
     const int Warmup = 120, Frames = 240;
@@ -40,7 +41,11 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     [Theory, MemberData(nameof(SteadyFrames))]
     public void Steady_frames_allocate_nothing_gpu(string scenario)
     {
-        if (gpu.Gpu == null) Assert.Skip($"No GPU adapter: {gpu.Error}");
+        if (gpu.Gpu == null)
+        {
+            throw Xunit.Sdk.SkipException.ForSkip($"No GPU adapter: {gpu.Error}");
+        }
+
         using var host = new HeadlessHost(gpu.Gpu, TextFor(scenario), new Size(1280, 800), 2f);
         AssertZero(scenario, host);
     }
@@ -58,7 +63,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         app.Draw();
         long appListCopy = 32 + 24 + 1000 * IntPtr.Size;   // List object + backing array
         long bytes = Measure(_ => { app.SwapRows(); app.Draw(); }, (appListCopy + 128) * Frames);
-        Assert.InRange(bytes / Frames, appListCopy, appListCopy + 128);
+        (bytes / Frames).Should().BeInRange(appListCopy, appListCopy + 128);
     }
 
     /// <summary>
@@ -89,8 +94,8 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             app.Draw();
             remove = Math.Min(remove, GC.GetAllocatedBytesForCurrentThread() - a0);
         }
-        Assert.InRange(swap, appListCopy, appListCopy + 128);
-        Assert.InRange(remove, appListCopy, appListCopy + 128);
+        swap.Should().BeInRange(appListCopy, appListCopy + 128);
+        remove.Should().BeInRange(appListCopy, appListCopy + 128);
     }
 
     /// <summary>
@@ -110,8 +115,15 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             table.Draw();
             var window = table.Window;
             Action update = AccessKit.Available ? () => window.AccessKitWriteOnly(full: false) : () => window.UpdateAccess(full: false);
-            if (AccessKit.Available) window.AccessKitWriteOnly(full: true);
-            else window.UpdateAccess(full: true);
+            if (AccessKit.Available)
+            {
+                window.AccessKitWriteOnly(full: true);
+            }
+            else
+            {
+                window.UpdateAccess(full: true);
+            }
+
             Action<int> frame = scenario switch
             {
                 "select" => i => { table.Select(i % 20); table.Draw(); },
@@ -134,12 +146,12 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 }
                 bytes = Math.Min(bytes, sum);
             }
-            Assert.True(bytes == 0, $"{scenario}: {bytes} bytes over {Frames} updates ({bytes / (double)Frames:0.#} B/update)");
+            (bytes == 0).Should().BeTrue($"{scenario}: {bytes} bytes over {Frames} updates ({bytes / (double)Frames:0.#} B/update)");
             if (scenario is "scroll" or "swap")
             {
                 // The updates found something to send each time, so the zero is not for want of looking.
                 var kept = window.UpdateAccess(full: false);
-                Assert.Equal(kept.Pass, kept.LastChange);
+                kept.LastChange.Should().Be(kept.Pass);
             }
         }
         finally { table.Dispose(); }
@@ -151,7 +163,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         try
         {
             long bytes = Measure(frame);
-            Assert.True(bytes == 0, $"{scenario}: {bytes} bytes over {Frames} frames ({bytes / (double)Frames:0.#} B/frame)");
+            (bytes == 0).Should().BeTrue($"{scenario}: {bytes} bytes over {Frames} frames ({bytes / (double)Frames:0.#} B/frame)");
         }
         finally { dispose.Dispose(); }
     }
@@ -186,8 +198,11 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 {
                     var root = U().SizeFull().Flex().FlexWrap().Gap(4).P(8);
                     for (int i = 0; i < 40; i++)
+                    {
                         root.Child(U().W(80).H(30).Bg(Rgba.Hex(0x333333)).Hover(static s => s.Bg(Rgba.Hex(0x4C8DFF)))
                             .Active(static s => s.Bg(Rgba.Hex(0x2752C4))).Child(Iodine.CSUI.UI.Text("Button")));
+                    }
+
                     return root;
                 });
                 app = window;
@@ -196,8 +211,16 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 {
                     var p = new Point(12 + i * 13 % 700, 12 + i / 50 % 3 * 34);
                     window.Dispatch(new MouseMoveEvent(p));
-                    if (i % 20 == 0) window.Dispatch(new MouseDownEvent(p, MouseButton.Left));
-                    if (i % 20 == 5) window.Dispatch(new MouseUpEvent(p, MouseButton.Left));
+                    if (i % 20 == 0)
+                    {
+                        window.Dispatch(new MouseDownEvent(p, MouseButton.Left));
+                    }
+
+                    if (i % 20 == 5)
+                    {
+                        window.Dispatch(new MouseUpEvent(p, MouseButton.Left));
+                    }
+
                     window.Draw();
                 };
             }
@@ -207,7 +230,11 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 var window = SignalWindow.Mount(host, () =>
                 {
                     var root = U().SizeFull().Flex().FlexWrap().Gap(4).P(8);
-                    for (int i = 0; i < 40; i++) root.Child(U().W(80).H(30).Bg(Rgba.Hex(0x333333)).Rounded(6).Focusable().Child(Iodine.CSUI.UI.Text("Button")));
+                    for (int i = 0; i < 40; i++)
+                    {
+                        root.Child(U().W(80).H(30).Bg(Rgba.Hex(0x333333)).Rounded(6).Focusable().Child(Iodine.CSUI.UI.Text("Button")));
+                    }
+
                     return root;
                 });
                 app = window;
@@ -228,25 +255,40 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 {
                     var root = U().SizeFull().Flex().FlexWrap().Gap(4).P(8);
                     for (int i = 0; i < 40; i++)
+                    {
                         root.Child(U().W(80).H(30).Bg(Rgba.Hex(0x333333)).Border(1).BorderColor(Rgba.Hex(0x444444))
                             .Hover(static s => s.Bg(Rgba.Hex(0x4C8DFF)).BorderColor(Rgba.Hex(0x7AA7FF)))
                             .Active(static s => s.Bg(Rgba.Hex(0x2752C4)))
                             .Transition(StyleProps.Colors, 120)
                             .Child(Iodine.CSUI.UI.Text("Button")));
+                    }
+
                     return root;
                 });
                 app = new Timed(window, d);
                 window.Draw();
                 var spots = new List<Point>();
-                foreach (var c in window.Root.ChildNodes) spots.Add(c.WindowPosition + new Point(10, 10));
-                long step = System.Diagnostics.Stopwatch.Frequency / 1000 * 16;
+                foreach (var c in window.Root.ChildNodes)
+                    {
+                        spots.Add(c.WindowPosition + new Point(10, 10));
+                    }
+
+                    long step = System.Diagnostics.Stopwatch.Frequency / 1000 * 16;
                 return i =>
                 {
                     d.UseManualTime(d.Now + step);
                     var p = spots[i * 7 % spots.Count];   // on a button every frame, a different one each time
                     window.Dispatch(new MouseMoveEvent(p));
-                    if (i % 20 == 0) window.Dispatch(new MouseDownEvent(p, MouseButton.Left));
-                    if (i % 20 == 5) window.Dispatch(new MouseUpEvent(p, MouseButton.Left));
+                    if (i % 20 == 0)
+                    {
+                        window.Dispatch(new MouseDownEvent(p, MouseButton.Left));
+                    }
+
+                    if (i % 20 == 5)
+                    {
+                        window.Dispatch(new MouseUpEvent(p, MouseButton.Left));
+                    }
+
                     window.Draw();
                 };
             }
@@ -266,11 +308,19 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 window.Dispatch(new KeyDownEvent(Key.K, ModifierKeys.Primary));
                 window.Dispatch(new KeyDownEvent(Key.Down));
                 window.Dispatch(new KeyDownEvent(Key.Up));
-                Assert.Equal(3, count);   // the binding in the List context, the sequence, then the expression
+                count.Should().Be(3);   // the binding in the List context, the sequence, then the expression
                 return i =>
                 {
-                    if (i % 3 == 0) window.Dispatch(new KeyDownEvent(Key.K, ModifierKeys.Primary));
-                    if (i % 4 == 0) mode.Value = i % 8 == 0 ? "visual" : "normal";   // a bound context value
+                    if (i % 3 == 0)
+                    {
+                        window.Dispatch(new KeyDownEvent(Key.K, ModifierKeys.Primary));
+                    }
+
+                    if (i % 4 == 0)
+                    {
+                        mode.Value = i % 8 == 0 ? "visual" : "normal";   // a bound context value
+                    }
+
                     window.Dispatch(new KeyDownEvent(Key.Down));
                     window.Dispatch(new KeyDownEvent(Key.Up));
                     window.Draw();
@@ -290,7 +340,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 window.Dispatch(new KeyDownEvent(Key.Enter));
                 window.Dispatch(new KeyDownEvent(Key.Space));
                 window.Dispatch(new KeyUpEvent(Key.Space));
-                Assert.Equal(2, clicks);
+                clicks.Should().Be(2);
                 return i =>
                 {
                     switch (i % 4)
@@ -318,7 +368,11 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                         {
                             var row = U().H(6).Bg(static t => t.Surface)
                                 .Hover(static s => s.Bg(static t => t.SurfaceRaised).BorderColor(static t => t.Focus));
-                            if (r == 0) first = row;
+                            if (r == 0)
+                            {
+                                first = row;
+                            }
+
                             panel.Child(row);
                         }
                         panel.Child(Iodine.CSUI.UI.TextField("search").W(200));
@@ -330,13 +384,17 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 window.Draw();
                 window.Dispatch(new MouseMoveEvent(new Point(first.WindowPosition.X + 2, first.WindowPosition.Y + 2)));
                 window.Draw();
-                Assert.Equal(Iodine.CSUI.Theme.Light.SurfaceRaised, first.Style.Background);
+                first.Style.Background.Should().Be(Iodine.CSUI.Theme.Light.SurfaceRaised);
                 dark.Value = true;
                 window.Draw();
-                Assert.Equal(Iodine.CSUI.Theme.Dark.SurfaceRaised, first.Style.Background);
+                first.Style.Background.Should().Be(Iodine.CSUI.Theme.Dark.SurfaceRaised);
                 return i =>
                 {
-                    if (i % 4 == 0) dark.Value = !dark.Peek();
+                    if (i % 4 == 0)
+                    {
+                        dark.Value = !dark.Peek();
+                    }
+
                     window.Draw();
                 };
             }
@@ -350,8 +408,11 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                     root.Child(source = U().W(80).H(40).Bg(Rgba.Hex(0x333333)).Draggable(static () => "card",
                         static c => Iodine.CSUI.UI.Div().W(80).H(40).Bg(Rgba.Hex(0x4C8DFF)).Child(Iodine.CSUI.UI.Text(c))));
                     for (int t = 0; t < targets.Length; t++)
+                    {
                         root.Child(targets[t] = U().W(100).H(100).Bg(Rgba.Hex(0x222222)).OnDrop<string>(static (_, _) => { })
                             .DragOver(static s => s.Bg(Rgba.Hex(0x30A46C))));
+                    }
+
                     return root;
                 });
                 app = window;
@@ -360,7 +421,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 window.Dispatch(new MouseDownEvent(start, MouseButton.Left));
                 window.Dispatch(new MouseMoveEvent(new Point(start.X + 40, start.Y)));
                 window.Draw();
-                Assert.True(window.IsDragging);
+                window.IsDragging.Should().BeTrue();
                 return i =>
                 {
                     window.Dispatch(new MouseMoveEvent(new Point(140 + i * 7 % 640, 50)));
@@ -373,15 +434,22 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 {
                     var root = U().SizeFull().Bg(static t => t.Background).P(8);
                     for (int r = 0; r < 100; r++)
+                    {
                         root.Child(U().H(6).Bg(static t => t.Surface).BorderColor(static t => t.Border).Border()
                             .Hover(static s => s.Bg(Themes.App.SurfaceRaised)));
+                    }
+
                     return root;
                 });
                 app = new Restore(window);
                 window.Draw();
                 return i =>
                 {
-                    if (i % 4 == 0) Themes.Mode = Themes.Mode == ThemeMode.Dark ? ThemeMode.Light : ThemeMode.Dark;
+                    if (i % 4 == 0)
+                    {
+                        Themes.Mode = Themes.Mode == ThemeMode.Dark ? ThemeMode.Light : ThemeMode.Dark;
+                    }
+
                     window.Draw();
                 };
             }
@@ -414,14 +482,22 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             case "layout virtual" or "layout virtual heights":
             {
                 var labels = new string[100_000];
-                for (int i = 0; i < labels.Length; i++) labels[i] = "Row " + i;
-                bool mixed = name == "layout virtual heights";
+                for (int i = 0; i < labels.Length; i++)
+                    {
+                        labels[i] = "Row " + i;
+                    }
+
+                    bool mixed = name == "layout virtual heights";
                 Iodine.CSUI.VirtualList<string> list = null!;
                 var window = SignalWindow.Mount(host, () => Iodine.CSUI.UI.Div().SizeFull().Child(
                     list = Iodine.CSUI.UI.VirtualList<string>(() => labels, 24, r =>
                     {
                         var row = Iodine.CSUI.UI.Div().H(24).Px(8).Child(Iodine.CSUI.UI.Text(() => r.Item));
-                        if (mixed) Reactive.Bind(row, () => 24f + r.Index % 3 * 12, static (n, h) => n.StyleRef.Height = h);
+                        if (mixed)
+                        {
+                            Reactive.Bind(row, () => 24f + r.Index % 3 * 12, static (n, h) => n.StyleRef.Height = h);
+                        }
+
                         return row;
                     }).W(400).H(600)));
                 app = window;
@@ -430,7 +506,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 // Down far enough to have reused rows and met every height, then back.
                 for (int k = 0; k < 120; k++) { window.Dispatch(new ScrollWheelEvent(at, new Point(0, -7), Precise: true)); window.Draw(); }
                 for (int k = 0; k < 120; k++) { window.Dispatch(new ScrollWheelEvent(at, new Point(0, 7), Precise: true)); window.Draw(); }
-                Assert.True(list.Rendered.First == 0);
+                (list.Rendered.First == 0).Should().BeTrue();
                 return i =>
                 {
                     window.Dispatch(new ScrollWheelEvent(at, new Point(0, i % 240 < 120 ? -7 : 7), Precise: true));
@@ -442,10 +518,18 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 // A horizontal list whose items keep a per-item value (every fifth open, wider) as items are
                 // reused, scrolled far enough to reuse every item and meet every width, then back and forth.
                 var labels = new string[100_000];
-                for (int i = 0; i < labels.Length; i++) labels[i] = "Card " + i;
-                var open = Iodine.CSUI.UI.RowState(false, (string s) => s);
-                for (int i = 0; i < 400; i += 5) open[labels[i]] = true;
-                Iodine.CSUI.VirtualList<string> list = null!;
+                for (int i = 0; i < labels.Length; i++)
+                    {
+                        labels[i] = "Card " + i;
+                    }
+
+                    var open = Iodine.CSUI.UI.RowState(false, (string s) => s);
+                for (int i = 0; i < 400; i += 5)
+                    {
+                        open[labels[i]] = true;
+                    }
+
+                    Iodine.CSUI.VirtualList<string> list = null!;
                 var window = SignalWindow.Mount(host, () => Iodine.CSUI.UI.Div().SizeFull().Child(
                     list = Iodine.CSUI.UI.VirtualList<string>(() => labels, 80, r =>
                     {
@@ -459,7 +543,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 var at = new Point(300, 50);
                 for (int k = 0; k < 120; k++) { window.Dispatch(new ScrollWheelEvent(at, new Point(-60, 0), Precise: true)); window.Draw(); }
                 for (int k = 0; k < 120; k++) { window.Dispatch(new ScrollWheelEvent(at, new Point(60, 0), Precise: true)); window.Draw(); }
-                Assert.True(list.Rendered.First == 0);
+                (list.Rendered.First == 0).Should().BeTrue();
                 return i =>
                 {
                     window.Dispatch(new ScrollWheelEvent(at, new Point(i % 240 < 120 ? -60 : 60, 0), Precise: true));
@@ -474,7 +558,10 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                     var grid = Iodine.CSUI.UI.Div().GridColsFill(120).Gap(8).P(8);
                     Reactive.Bind(grid, () => width.Value, static (n, w) => n.StyleRef.Width = w);
                     for (int i = 0; i < 60; i++)
+                    {
                         grid.Child(Iodine.CSUI.UI.Div().AspectSquare().Bg(blue).Rounded(6).Child(Iodine.CSUI.UI.Text("Card")));
+                    }
+
                     return Iodine.CSUI.UI.Div().SizeFull().ItemsStart().Child(grid);
                 });
                 app = window;
@@ -485,7 +572,11 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 window.Draw();
                 return i =>
                 {
-                    if (i % 30 == 0) width.AnimateTo(i % 60 == 0 ? 1000 : 400, TimeSpan.FromMilliseconds(40));
+                    if (i % 30 == 0)
+                    {
+                        width.AnimateTo(i % 60 == 0 ? 1000 : 400, TimeSpan.FromMilliseconds(40));
+                    }
+
                     window.Draw();
                 };
             }
@@ -501,11 +592,17 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                     page.Child(Iodine.CSUI.UI.Div().GridArea("head").Child(Iodine.CSUI.UI.Text("Title")));
                     var side = Iodine.CSUI.UI.Div().GridArea("side").GridCols(GridTrack.Auto, GridTrack.Fr(1)).Gap(4);
                     for (int i = 0; i < 8; i++)
+                    {
                         side.Child(Iodine.CSUI.UI.Div().GridCols(GridTracks.Subgrid).ColSpan(2).Children(Iodine.CSUI.UI.Text(i % 2 == 0 ? "Label" : "A longer label"), Iodine.CSUI.UI.Text("Value")));
+                    }
+
                     var main = Iodine.CSUI.UI.Div().GridArea("main").GridColsFill(140).Gap(8).GridDense();
                     for (int i = 0; i < 12; i++)
+                    {
                         main.Child(Iodine.CSUI.UI.Div().GridRows(GridTracks.Subgrid).RowSpan(2).ColSpan(i % 5 == 0 ? 2 : 1).P(6).Bg(blue).Children(
                             Iodine.CSUI.UI.Text(i % 3 == 0 ? "A card with a longer title" : "Card"), Iodine.CSUI.UI.Text("Its body")));
+                    }
+
                     page.Child(side);
                     page.Child(main);
                     return Iodine.CSUI.UI.Div().SizeFull().ItemsStart().Child(page);
@@ -518,7 +615,11 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 window.Draw();
                 return i =>
                 {
-                    if (i % 30 == 0) width.AnimateTo(i % 60 == 0 ? 1000 : 400, TimeSpan.FromMilliseconds(40));
+                    if (i % 30 == 0)
+                    {
+                        width.AnimateTo(i % 60 == 0 ? 1000 : 400, TimeSpan.FromMilliseconds(40));
+                    }
+
                     window.Draw();
                 };
             }
@@ -530,7 +631,10 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                     var tags = Iodine.CSUI.UI.Div().Flex().FlexWrap().Gap(6).P(8);
                     Reactive.Bind(tags, () => width.Value, static (n, w) => n.StyleRef.Width = w);
                     for (int i = 0; i < 80; i++)
+                    {
                         tags.Child(Iodine.CSUI.UI.Div().Px(8).Py(4).Bg(blue).Rounded(10).Child(Iodine.CSUI.UI.Text(i % 3 == 0 ? "tag" : i % 3 == 1 ? "a longer tag" : "#42")));
+                    }
+
                     return Iodine.CSUI.UI.Div().SizeFull().ItemsStart().Child(tags);
                 });
                 app = window;
@@ -541,7 +645,11 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 window.Draw();
                 return i =>
                 {
-                    if (i % 30 == 0) width.AnimateTo(i % 60 == 0 ? 1000 : 300, TimeSpan.FromMilliseconds(40));
+                    if (i % 30 == 0)
+                    {
+                        width.AnimateTo(i % 60 == 0 ? 1000 : 300, TimeSpan.FromMilliseconds(40));
+                    }
+
                     window.Draw();
                 };
             }
@@ -606,11 +714,18 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 window.Draw();
                 Thread.Sleep(2);
                 window.Draw();
-                Assert.NotEqual(1f, opacity[0].Peek());
-                Assert.Equal(version, window.Scene.Version);   // faded in place, never repainted
+                opacity[0].Peek().Should().NotBe(1f);
+                window.Scene.Version.Should().Be(version);   // faded in place, never repainted
                 return i =>
                 {
-                    if (i % 20 == 0) foreach (var o in opacity) o.AnimateTo(i % 40 == 0 ? 0.2f : 1f, TimeSpan.FromMilliseconds(30));
+                    if (i % 20 == 0)
+                    {
+                        foreach (var o in opacity)
+                        {
+                            o.AnimateTo(i % 40 == 0 ? 0.2f : 1f, TimeSpan.FromMilliseconds(30));
+                        }
+                    }
+
                     window.Draw();
                 };
             }
@@ -621,9 +736,12 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 {
                     var root = Iodine.CSUI.UI.Div().SizeFull().Flex().P(20).Gap(20);
                     for (int i = 0; i < 20; i++)
+                    {
                         root.Child(Iodine.CSUI.UI.Div().W(40).H(40).Bg(blue).Rounded(8).OverflowHidden()
                             .Transform(() => Transform.Rotate(angle.Value))
                             .Child(Iodine.CSUI.UI.Div().W(20).H(60).Bg(red)));
+                    }
+
                     return root;
                 });
                 app = window;
@@ -632,10 +750,14 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 window.Draw();
                 Thread.Sleep(2);
                 window.Draw();
-                Assert.NotEqual(0f, angle.Peek());
+                angle.Peek().Should().NotBe(0f);
                 return i =>
                 {
-                    if (i % 20 == 0) angle.AnimateTo(i % 40 == 0 ? 360 : 0, TimeSpan.FromMilliseconds(30));
+                    if (i % 20 == 0)
+                    {
+                        angle.AnimateTo(i % 40 == 0 ? 360 : 0, TimeSpan.FromMilliseconds(30));
+                    }
+
                     window.Draw();
                 };
             }
@@ -645,9 +767,16 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 var window = SignalWindow.Mount(host, () =>
                 {
                     list = Iodine.CSUI.UI.Div().W(400).H(600).OverflowYScroll();
-                    if (name == "draw fling") list.DragScroll();
+                    if (name == "draw fling")
+                    {
+                        list.DragScroll();
+                    }
+
                     for (int i = 0; i < 200; i++)
+                    {
                         list.Child(Iodine.CSUI.UI.Div().H(30).FlexNone().Bg(i % 2 == 0 ? red : blue).Child(Iodine.CSUI.UI.Text("row")));
+                    }
+
                     return Iodine.CSUI.UI.Div().SizeFull().Child(list);
                 });
                 app = window;
@@ -656,19 +785,27 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 var at = new Point(100, 300);
                 window.Dispatch(new ScrollWheelEvent(at, new Point(0, -30), Precise: true));
                 window.Draw();
-                Assert.Equal(30, list.ScrollOffset.Y);
+                list.ScrollOffset.Y.Should().Be(30);
                 return name switch
                 {
                     // Every tenth frame a precise scroll (a repaint); between, the thumb fades (restyles).
                     "draw scrollbars" => i =>
                     {
-                        if (i % 10 == 0) window.Dispatch(new ScrollWheelEvent(at, new Point(0, i % 20 == 0 ? -30 : 30), Precise: true));
+                        if (i % 10 == 0)
+                        {
+                            window.Dispatch(new ScrollWheelEvent(at, new Point(0, i % 20 == 0 ? -30 : 30), Precise: true));
+                        }
+
                         window.Draw();
                     },
                     // Every tenth frame a wheel notch, eased over the frames between.
                     "draw glide" => i =>
                     {
-                        if (i % 10 == 0) window.Dispatch(new ScrollWheelEvent(at, new Point(0, i % 20 == 0 ? -60 : 60)));
+                        if (i % 10 == 0)
+                        {
+                            window.Dispatch(new ScrollWheelEvent(at, new Point(0, i % 20 == 0 ? -60 : 60)));
+                        }
+
                         window.Draw();
                     },
                     // Every thirty frames a press, a quick drag and a release; it coasts between.
@@ -676,9 +813,19 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                     {
                         int k = i % 30;
                         float dir = i % 60 < 30 ? -1 : 1;
-                        if (k == 0) window.Dispatch(new MouseDownEvent(new Point(100, 300), MouseButton.Left));
-                        else if (k < 5) window.Dispatch(new MouseMoveEvent(new Point(100, 300 + dir * 25 * k)));
-                        else if (k == 5) window.Dispatch(new MouseUpEvent(new Point(100, 300 + dir * 100), MouseButton.Left));
+                        if (k == 0)
+                        {
+                            window.Dispatch(new MouseDownEvent(new Point(100, 300), MouseButton.Left));
+                        }
+                        else if (k < 5)
+                        {
+                            window.Dispatch(new MouseMoveEvent(new Point(100, 300 + dir * 25 * k)));
+                        }
+                        else if (k == 5)
+                        {
+                            window.Dispatch(new MouseUpEvent(new Point(100, 300 + dir * 100), MouseButton.Left));
+                        }
+
                         window.Draw();
                     },
                 };
@@ -688,17 +835,28 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             {
                 // Twenty GIFs playing (time moves 40 ms a frame, so most frames show some of them a new frame):
                 // a layer chosen or a frame uploaded, the scene presented again without a repaint.
-                if (name == "draw gif streamed") host.Text.Images.ResidentAnimationBytes = 0;
-                var gifs = new ImageData[4];
+                if (name == "draw gif streamed")
+                    {
+                        host.Text.Images.ResidentAnimationBytes = 0;
+                    }
+
+                    var gifs = new ImageData[4];
                 for (int g = 0; g < gifs.Length; g++)
-                    gifs[g] = ImageData.Decode(AnimatedImageTests.Gif(32, 32, 0, Enumerable.Range(0, 6)
+                    {
+                        gifs[g] = ImageData.Decode(AnimatedImageTests.Gif(32, 32, 0, Enumerable.Range(0, 6)
                         .Select(f => new AnimatedImageTests.GifFrame(0, 0, 32, 32, Enumerable.Repeat((byte)((f + g) % 4), 32 * 32).ToArray(), 3 + g)).ToArray()));
-                var d = Dispatcher.Current;
+                    }
+
+                    var d = Dispatcher.Current;
                 d.UseManualTime(System.Diagnostics.Stopwatch.GetTimestamp());
                 var window = SignalWindow.Mount(host, () =>
                 {
                     var root = Iodine.CSUI.UI.Div().SizeFull().Flex().FlexWrap().P(10).Gap(6);
-                    for (int i = 0; i < 20; i++) root.Child(Iodine.CSUI.UI.Image(gifs[i % gifs.Length]).W(64).H(64));
+                    for (int i = 0; i < 20; i++)
+                    {
+                        root.Child(Iodine.CSUI.UI.Image(gifs[i % gifs.Length]).W(64).H(64));
+                    }
+
                     return root;
                 });
                 app = new Timed(window, d);
@@ -708,8 +866,15 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 return i =>
                 {
                     d.UseManualTime(d.Now + step);
-                    if (window.IsDirty) window.Draw();
-                    if (window.Scene.Version != version) throw new InvalidOperationException("A GIF's frame repainted the window.");
+                    if (window.IsDirty)
+                    {
+                        window.Draw();
+                    }
+
+                    if (window.Scene.Version != version)
+                    {
+                        throw new InvalidOperationException("A GIF's frame repainted the window.");
+                    }
                 };
             }
             case "draw images":
@@ -727,12 +892,15 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 {
                     root = Iodine.CSUI.UI.Div().SizeFull().Flex().P(10).Gap(6);
                     for (int i = 0; i < 100; i++)
+                    {
                         root.Child(Iodine.CSUI.UI.Image(images[i % images.Length], ImageFit.Cover).W(48).H(48).Rounded(24));
+                    }
+
                     return root.Child(Iodine.CSUI.UI.Image(big).W(300));
                 });
                 app = window;
                 window.Draw();
-                Assert.Equal(101, window.Scene.ImageCount);
+                window.Scene.ImageCount.Should().Be(101);
                 return i => { root.InvalidatePaint(); window.Draw(); };
             }
             default:
@@ -748,12 +916,16 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 var window = SignalWindow.Mount(host, () =>
                 {
                     root = Iodine.CSUI.UI.Div().SizeFull().Flex().P(10).Gap(6);
-                    for (int i = 0; i < 100; i++) root.Child(Iodine.CSUI.UI.Svg(svg).W(24).H(24).TextColor(i % 2 == 0 ? red : blue));
+                    for (int i = 0; i < 100; i++)
+                    {
+                        root.Child(Iodine.CSUI.UI.Svg(svg).W(24).H(24).TextColor(i % 2 == 0 ? red : blue));
+                    }
+
                     return root;
                 });
                 app = window;
                 window.Draw();
-                Assert.Equal(300, window.Scene.SpriteCount);   // the diamond, the ring and the text in each
+                window.Scene.SpriteCount.Should().Be(300);   // the diamond, the ring and the text in each
                 return i => { root.InvalidatePaint(); window.Draw(); };
             }
         }
@@ -770,10 +942,13 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             note.Focus();
             // Long enough to scroll: every caret move also re-scrolls the line.
             foreach (var r in "Analytical engine notes, the long version that runs well past the edge".EnumerateRunes())
+            {
                 form.Dispatch(new TextInputEvent(r));
+            }
+
             form.Draw();
-            Assert.True(note.IsFocused);
-            Assert.Equal(70, form.NoteLength);   // the keys reached the field, so a zero below means something
+            note.IsFocused.Should().BeTrue();
+            form.NoteLength.Should().Be(70);   // the keys reached the field, so a zero below means something
             var at = note.WindowPosition;
             float y = at.Y + 12;
             return name switch
@@ -822,11 +997,18 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 + "She was the first to recognise that the machine had applications beyond pure calculation.\n\n"
                 + "Notes: 你好, مرحبا, 😀 and a long tail of words so that the area must scroll to show them all.";
             foreach (var r in bio.EnumerateRunes())
+            {
                 form.Dispatch(r.Value == '\n' ? new KeyDownEvent(Key.Enter) : new TextInputEvent(r));
+            }
+
             form.Draw();
-            Assert.Equal(bio.Length, form.BioLength);   // the keys reached the area
+            form.BioLength.Should().Be(bio.Length);   // the keys reached the area
             // Into the middle of the second paragraph.
-            for (int k = 0; k < 3; k++) form.Dispatch(new KeyDownEvent(Key.Up));
+            for (int k = 0; k < 3; k++)
+            {
+                form.Dispatch(new KeyDownEvent(Key.Up));
+            }
+
             form.Draw();
             var at = area.WindowPosition;
             string[] composing = ["k", "か", "かn", "かな"];
@@ -898,10 +1080,10 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             window.Draw();
             area.Select(52, 62);
             area.Formatting.Toggle(FormatFlags.Bold);
-            Assert.True(area.Formatting.At(55).Has(FormatFlags.Bold));   // the commands reach the text, so a zero below means something
+            area.Formatting.At(55).Has(FormatFlags.Bold).Should().BeTrue();   // the commands reach the text, so a zero below means something
             area.Formatting.Toggle(FormatFlags.Bold);
-            Assert.False(area.Formatting.At(55).Has(FormatFlags.Bold));
-            Assert.Equal(24, area.Formatting.At(3).Size);
+            area.Formatting.At(55).Has(FormatFlags.Bold).Should().BeFalse();
+            area.Formatting.At(3).Size.Should().Be(24);
             area.Select(60, 60);
             window.Draw();
             var red = new Rgba(0.9f, 0.1f, 0.1f, 1);
@@ -949,7 +1131,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             float wide = text.Layout.Height;
             box.StyleRef.Width = 180;
             window.Draw();
-            Assert.True(text.Layout.Height > wide);   // narrower, more lines: the rewrap below is real
+            (text.Layout.Height > wide).Should().BeTrue();   // narrower, more lines: the rewrap below is real
             box.StyleRef.Width = 260;
             window.Draw();
             var at = text.WindowPosition;
@@ -986,7 +1168,11 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                     Reactive.Bind(row, () => w.Value, static (n, v) => n.StyleRef.Width = v);
                     root.Child(row);
                 }
-                if (name == "frame callback") Iodine.CSUI.UI.EveryFrame(_ => count.Value++);
+                if (name == "frame callback")
+                {
+                    Iodine.CSUI.UI.EveryFrame(_ => count.Value++);
+                }
+
                 return root.Child(Iodine.CSUI.UI.Text(t => t.Append("ticks: ").Append(count.Value)));
             });
             window.Draw();
@@ -999,22 +1185,44 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             widths[0].SpringTo(300);
             window.Draw();
             Thread.Sleep(2);
-            if (name == "timer text") dispatcher.RunDue();
+            if (name == "timer text")
+            {
+                dispatcher.RunDue();
+            }
+
             window.Draw();
-            Assert.NotEqual(Rgba.Hex(0x223344), colors[0].Peek());
-            Assert.NotEqual(100f, widths[0].Peek());
-            if (name is "timer text" or "frame callback") Assert.True(count.Peek() > 0);
+            colors[0].Peek().Should().NotBe(Rgba.Hex(0x223344));
+            widths[0].Peek().Should().NotBe(100f);
+            if (name is "timer text" or "frame callback")
+            {
+                (count.Peek() > 0).Should().BeTrue();
+            }
+
             return name switch
             {
                 // Every 20 frames all hundred head the other way, mid-motion as often as not.
                 "animate colors" => i =>
                 {
-                    if (i % 20 == 0) foreach (var c in colors) c.AnimateTo(i % 40 == 0 ? b : a, TimeSpan.FromMilliseconds(30), Easing.EaseInOut);
+                    if (i % 20 == 0)
+                    {
+                        foreach (var c in colors)
+                        {
+                            c.AnimateTo(i % 40 == 0 ? b : a, TimeSpan.FromMilliseconds(30), Easing.EaseInOut);
+                        }
+                    }
+
                     window.Draw();
                 },
                 "animate widths" => i =>
                 {
-                    if (i % 20 == 0) foreach (var w in widths) w.SpringTo(i % 40 == 0 ? 300 : 100, SpringOptions.Stiff);
+                    if (i % 20 == 0)
+                    {
+                        foreach (var w in widths)
+                        {
+                            w.SpringTo(i % 40 == 0 ? 300 : 100, SpringOptions.Stiff);
+                        }
+                    }
+
                     window.Draw();
                 },
                 "timer text" => i =>
@@ -1027,9 +1235,20 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             };
         }
 
-        if (name.StartsWith("draw")) return DrawScenario(name, host, out app);
-        if (name.StartsWith("layout")) return LayoutScenario(name, host, out app);
-        if (name.StartsWith("services")) return ServicesScenario(name, host, out app);
+        if (name.StartsWith("draw"))
+        {
+            return DrawScenario(name, host, out app);
+        }
+
+        if (name.StartsWith("layout"))
+        {
+            return LayoutScenario(name, host, out app);
+        }
+
+        if (name.StartsWith("services"))
+        {
+            return ServicesScenario(name, host, out app);
+        }
 
         if (name.StartsWith("grid"))
         {
@@ -1073,8 +1292,13 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             "relabel" => i =>
             {
                 using (Reactive.BatchScope())
+                {
                     for (int r = 0; r < labels.Length; r++)
+                    {
                         signals.LabelAt(r * 3).Value = i % 2 == 0 ? labels[r].Long : labels[r].Short;
+                    }
+                }
+
                 table.Draw();
             },
             _ => throw new ArgumentException(name),
@@ -1096,7 +1320,11 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     /// </summary>
     static Action<int> FullHistory(Action<int> frame)
     {
-        for (int i = 0; i < Iodine.CSUI.UndoHistory.MaxSteps + 2; i++) frame(i);
+        for (int i = 0; i < Iodine.CSUI.UndoHistory.MaxSteps + 2; i++)
+        {
+            frame(i);
+        }
+
         return frame;
     }
 

@@ -27,7 +27,10 @@ public sealed class Composite
         // Its focus and its removal: methods, so an item costs these two delegates and no closures.
         public void Focused(bool focused)
         {
-            if (focused) Group._focused.Value = Node;
+            if (focused)
+            {
+                Group._focused.Value = Node;
+            }
         }
 
         public void Removed()
@@ -35,8 +38,16 @@ public sealed class Composite
             var g = Group;
             g._items.Remove(this);
             g._entries.Remove(Node);
-            if (Active is not null) g._marked--;
-            if (g._stop == Node) g._stop = default;
+            if (Active is not null)
+            {
+                g._marked--;
+            }
+
+            if (g._stop == Node)
+            {
+                g._stop = default;
+            }
+
             g._version.Set(g._version.Peek() + 1);
         }
     }
@@ -110,8 +121,16 @@ public sealed class Composite
         var entry = new Entry(this, node, disabled, focusableWhenDisabled, active);
         _items.Add(entry);
         _entries[node] = entry;
-        if (active is not null) _marked++;
-        if (_oneTabStop) node.TabStop(false);
+        if (active is not null)
+        {
+            _marked++;
+        }
+
+        if (_oneTabStop)
+        {
+            node.TabStop(false);
+        }
+
         node.OnFocus(entry.Focused);
         OnCleanup(entry.Removed);
         _version.Set(_version.Peek() + 1);
@@ -131,46 +150,97 @@ public sealed class Composite
     // item before the others later: finding it in the tree here would walk the group each time an item is made.
     void PlaceTabStop()
     {
-        if (!_oneTabStop) return;
+        if (!_oneTabStop)
+        {
+            return;
+        }
+
         _ = _version.Value;
         var focused = _focused.Value;
         Node stop = default, first = default, any = default;
-        if (focused.IsAlive && _entries.TryGetValue(focused, out var f) && Reachable(f)) stop = focused;
+        if (focused.IsAlive && _entries.TryGetValue(focused, out var f) && Reachable(f))
+        {
+            stop = focused;
+        }
         else
         {
             foreach (var e in _items)
             {
-                if (!e.Node.IsAlive) continue;
-                if (!any.IsAlive) any = e.Node;
-                if (!Reachable(e)) continue;
+                if (!e.Node.IsAlive)
+                {
+                    continue;
+                }
+
+                if (!any.IsAlive)
+                {
+                    any = e.Node;
+                }
+
+                if (!Reachable(e))
+                {
+                    continue;
+                }
+
                 if (e.Active is { } active && active()) { stop = e.Node; break; }
                 if (!first.IsAlive)
                 {
                     first = e.Node;
-                    if (_marked == 0) break;
+                    if (_marked == 0)
+                    {
+                        break;
+                    }
                 }
             }
-            if (!stop.IsAlive) stop = first.IsAlive ? first : any;
+            if (!stop.IsAlive)
+            {
+                stop = first.IsAlive ? first : any;
+            }
         }
-        if (stop == _stop) return;
-        if (_stop.IsAlive) _stop.TabStop(false);
+        if (stop == _stop)
+        {
+            return;
+        }
+
+        if (_stop.IsAlive)
+        {
+            _stop.TabStop(false);
+        }
+
         _stop = stop;
-        if (stop.IsAlive) stop.TabStop(true);
+        if (stop.IsAlive)
+        {
+            stop.TabStop(true);
+        }
     }
 
     internal bool OnKey(KeyDownEvent k)
     {
-        if ((k.Modifiers & ~_allowedModifiers) != 0 || !_root.IsAlive) return false;
+        if ((k.Modifiers & ~_allowedModifiers) != 0 || !_root.IsAlive)
+        {
+            return false;
+        }
+
         bool home = k.Key == Key.Home, end = k.Key == Key.End;
-        if ((home || end) && !HomeAndEnd) return false;
+        if ((home || end) && !HomeAndEnd)
+        {
+            return false;
+        }
+
         bool forward = IsForward(k.Key), backward = IsBackward(k.Key);
-        if (!forward && !backward && !home && !end) return false;
+        if (!forward && !backward && !home && !end)
+        {
+            return false;
+        }
         // An arrow pressed in something the group holds that isn't one of its items (a field, a dialog opened from an
         // item) isn't for the group: it goes on out, and the window may scroll with it. Tested once the key is one the
         // group moves by, so the keys it never uses (Enter, Space, letters) pay nothing for it. One pressed on the root
         // itself (a menu holding focus with nothing highlighted) enters at the first item, or the last going back.
         var focused = _root.FocusedInWindow();
-        if (focused != _root && !_entries.ContainsKey(focused)) return false;
+        if (focused != _root && !_entries.ContainsKey(focused))
+        {
+            return false;
+        }
+
         var from = focused == _root ? default : _focused.Peek().IsAlive ? _focused.Peek() : _stop;
         return Move(from, forward, home, end);
     }
@@ -198,13 +268,21 @@ public sealed class Composite
         int count = _order.Count;
         int current = from.IsAlive ? _order.IndexOf(from) : -1;
         int min = Step(-1, 1), max = Step(count, -1);
-        if (min >= count) return false;   // nothing can take focus
+        if (min >= count)
+        {
+            return false;   // nothing can take focus
+        }
+
         int next = home ? min
             : end ? max
             : current < 0 ? (forward ? min : max)
             : forward ? (current >= max ? (Loop ? min : current) : Step(current, 1))
             : current <= min ? (Loop ? max : current) : Step(current, -1);
-        if (next == current || next < 0 || next >= count) return false;
+        if (next == current || next < 0 || next >= count)
+        {
+            return false;
+        }
+
         var target = _order[next];
         Moved?.Invoke(target);
         _focused.Value = target;
@@ -220,7 +298,10 @@ public sealed class Composite
         for (int k = 0; k < _order.Count; k++)
         {
             var n = _order[last ? _order.Count - 1 - k : k];
-            if (n.CanFocus && _entries.TryGetValue(n, out var e) && (e.Disabled is not { } d || !d())) return n;
+            if (n.CanFocus && _entries.TryGetValue(n, out var e) && (e.Disabled is not { } d || !d()))
+            {
+                return n;
+            }
         }
         return default;
     }
@@ -239,7 +320,11 @@ public sealed class Composite
     int Step(int from, int by)
     {
         int i = from + by;
-        while (i >= 0 && i < _order.Count && !_order[i].CanFocus) i += by;
+        while (i >= 0 && i < _order.Count && !_order[i].CanFocus)
+        {
+            i += by;
+        }
+
         return i;
     }
 
@@ -252,11 +337,23 @@ public sealed class Composite
         while (n.IsAlive)
         {
             bool hidden = n.Style.Hidden;
-            if (!hidden && _entries.ContainsKey(n)) _order.Add(n);
+            if (!hidden && _entries.ContainsKey(n))
+            {
+                _order.Add(n);
+            }
+
             var down = hidden ? default : n.FirstChild;
             if (down.IsAlive) { n = down; continue; }
-            while (n.IsAlive && n != root && !n.NextSibling.IsAlive) n = n.Parent;
-            if (!n.IsAlive || n == root) break;
+            while (n.IsAlive && n != root && !n.NextSibling.IsAlive)
+            {
+                n = n.Parent;
+            }
+
+            if (!n.IsAlive || n == root)
+            {
+                break;
+            }
+
             n = n.NextSibling;
         }
     }

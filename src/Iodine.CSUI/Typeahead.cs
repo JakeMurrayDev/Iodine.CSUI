@@ -53,7 +53,11 @@ public sealed class Typeahead
     /// </summary>
     public bool Key(in KeyDownEvent key)
     {
-        if (key.Key != Iodine.CSUI.Key.Space || _length == 0 || (key.Modifiers & ~Modifiers.Shift) != 0) return false;
+        if (key.Key != Iodine.CSUI.Key.Space || _length == 0 || (key.Modifiers & ~Modifiers.Shift) != 0)
+        {
+            return false;
+        }
+
         Typing?.Invoke(true);
         Add(' ');
         return true;
@@ -65,12 +69,24 @@ public sealed class Typeahead
     /// </summary>
     public bool Text(in TextInputEvent text)
     {
-        if (text.Text.Utf16SequenceLength != 1) return false;
+        if (text.Text.Utf16SequenceLength != 1)
+        {
+            return false;
+        }
+
         char c = (char)text.Text.Value;
-        if (char.IsControl(c)) return false;
+        if (char.IsControl(c))
+        {
+            return false;
+        }
+
         if (c == ' ')
         {
-            if (_length > 0) return true;   // Key took it already
+            if (_length > 0)
+            {
+                return true;   // Key took it already
+            }
+
             Add(' ');
             return false;
         }
@@ -84,7 +100,11 @@ public sealed class Typeahead
     {
         _timer.Cancel();
         _previous = _match;
-        if (_length == 0) return;
+        if (_length == 0)
+        {
+            return;
+        }
+
         _length = 0;
         Typing?.Invoke(false);
     }
@@ -100,14 +120,21 @@ public sealed class Typeahead
     {
         int count = _count();
         bool fresh = _length == 0;
-        if (fresh) _previous = Current?.Invoke() ?? -1;
+        if (fresh)
+        {
+            _previous = Current?.Invoke() ?? -1;
+        }
         // One letter typed again cycles through the items it starts, unless a label starts with a doubled letter.
         if (_length == 1 && char.ToLowerInvariant(_buffer[0]) == char.ToLowerInvariant(c) && Cycles(count))
         {
             _length = 0;
             _previous = _match;
         }
-        if (_length < _buffer.Length) _buffer[_length++] = c;
+        if (_length < _buffer.Length)
+        {
+            _buffer[_length++] = c;
+        }
+
         _timer.Cancel();
         _timer = Dispatcher.Current.After(ResetAfter, _expire);
         int found = Find(count, _buffer.AsSpan(0, _length), _previous + 1);
@@ -126,19 +153,31 @@ public sealed class Typeahead
     bool Cycles(int count)
     {
         for (int i = 0; i < count; i++)
+        {
             if (_label(i) is { Length: >= 2 } text && Can(i) && char.ToLowerInvariant(text[0]) == char.ToLowerInvariant(text[1]))
+            {
                 return false;
+            }
+        }
+
         return true;
     }
 
     int Find(int count, ReadOnlySpan<char> prefix, int start)
     {
-        if (count == 0) return -1;
+        if (count == 0)
+        {
+            return -1;
+        }
+
         start = ((start % count) + count) % count;
         for (int offset = 0; offset < count; offset++)
         {
             int i = (start + offset) % count;
-            if (_label(i) is { } text && text.AsSpan().StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && Can(i)) return i;
+            if (_label(i) is { } text && text.AsSpan().StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && Can(i))
+            {
+                return i;
+            }
         }
         return -1;
     }
@@ -148,7 +187,11 @@ public sealed class Typeahead
     void Expire()
     {
         _previous = _match;
-        if (_length == 0) return;
+        if (_length == 0)
+        {
+            return;
+        }
+
         _length = 0;
         Typing?.Invoke(false);
     }

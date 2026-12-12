@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.Headless.CSUI;
@@ -86,11 +87,19 @@ public sealed class Toolbar
 
     internal Node AddInput(Node field, Func<bool>? off, bool focusableWhenDisabled)
     {
-        if (off is not null) field.Disabled(off);
-        if (focusableWhenDisabled) field.FocusableWhenDisabled();
+        if (off is not null)
+        {
+            field.Disabled(off);
+        }
+
+        if (focusableWhenDisabled)
+        {
+            field.FocusableWhenDisabled();
+        }
+
         Composite.Item(field, off, focusableWhenDisabled);
         field.PassKeys(PassesFromField);
-        field.OnFocus(focused => { if (focused) field.Select(0, int.MaxValue); });
+        field.OnFocus(focused => { if (focused) { field.Select(0, int.MaxValue); } });
         return field;
     }
 
@@ -104,19 +113,31 @@ public sealed class Toolbar
 
     internal Func<bool>? Cascade(Func<bool>? group, Func<bool>? own)
     {
-        if (Disabled is null && group is null && own is null) return null;
+        if (Disabled is null && group is null && own is null)
+        {
+            return null;
+        }
+
         return () => IsDisabled() || (group is { } g && g()) || (own is { } o && o());
     }
 
     // A field gives up the toolbar's own arrow keys at the end of its text they point past, nothing selected.
     bool PassesFromField(in KeyDownEvent k, int anchor, int caret, int length)
     {
-        if (k.Modifiers != Modifiers.None) return false;
+        if (k.Modifiers != Modifiers.None)
+        {
+            return false;
+        }
+
         bool vertical = Orientation == Iodine.CSUI.Orientation.Vertical, rtl = Direction == TextDirection.RightToLeft;
         var forwardKey = vertical ? Key.Down : rtl ? Key.Left : Key.Right;
         var backwardKey = vertical ? Key.Up : rtl ? Key.Right : Key.Left;
         bool forward = k.Key == forwardKey, backward = k.Key == backwardKey;
-        if (!forward && !backward || anchor != caret) return false;
+        if (!forward && !backward || anchor != caret)
+        {
+            return false;
+        }
+
         return length == 0 || (forward ? caret == length : caret == 0);
     }
 }

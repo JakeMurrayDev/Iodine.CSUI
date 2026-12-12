@@ -1,7 +1,9 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
+
 using SDL;
+
 using static SDL.SDL3;
 
 namespace Iodine.CSUI;
@@ -77,11 +79,18 @@ public static unsafe partial class Dialogs
     static Task<string[]?> Show(Kind kind, IReadOnlyList<FileFilter>? filters, string? location, bool many, PlatformWindow? owner, string? title)
     {
         foreach (var f in filters ?? [])
+        {
             if (f.Pattern.Length == 0 || f.Pattern.Contains('.') && f.Pattern != "*")
+            {
                 throw new ArgumentException($"A filter's pattern lists extensions without dots, separated by semicolons (\"png;jpg\"), or is \"*\": not \"{f.Pattern}\".", nameof(filters));
+            }
+        }
+
         Platform.Start();
         if (!SDL_IsMainThread())
+        {
             throw new InvalidOperationException("Open file dialogs from the UI thread: the one the windows run on.");
+        }
 
         var pending = new Pending();
         var props = SDL_CreateProperties();
@@ -96,19 +105,47 @@ public static unsafe partial class Dialogs
                     pending.Filters[i].Name = Utf8(filters[i].Name);
                     pending.Filters[i].Pattern = Utf8(filters[i].Pattern);
                 }
-                fixed (byte* n = SDL_PROP_FILE_DIALOG_FILTERS_POINTER) SDL_SetPointerProperty(props, n, (IntPtr)pending.Filters);
-                fixed (byte* n = SDL_PROP_FILE_DIALOG_NFILTERS_NUMBER) SDL_SetNumberProperty(props, n, filters.Count);
+                fixed (byte* n = SDL_PROP_FILE_DIALOG_FILTERS_POINTER)
+                {
+                    SDL_SetPointerProperty(props, n, (IntPtr)pending.Filters);
+                }
+
+                fixed (byte* n = SDL_PROP_FILE_DIALOG_NFILTERS_NUMBER)
+                {
+                    SDL_SetNumberProperty(props, n, filters.Count);
+                }
             }
             if (location != null)
             {
                 // SDL reads a location without a trailing separator as a file: the folder it is in, and its name.
-                if (Directory.Exists(location) && !Path.EndsInDirectorySeparator(location)) location += Path.DirectorySeparatorChar;
+                if (Directory.Exists(location) && !Path.EndsInDirectorySeparator(location))
+                {
+                    location += Path.DirectorySeparatorChar;
+                }
+
                 SetString(props, SDL_PROP_FILE_DIALOG_LOCATION_STRING, location);
             }
-            if (title != null) SetString(props, SDL_PROP_FILE_DIALOG_TITLE_STRING, title);
-            if (many) fixed (byte* n = SDL_PROP_FILE_DIALOG_MANY_BOOLEAN) SDL_SetBooleanProperty(props, n, true);
+            if (title != null)
+            {
+                SetString(props, SDL_PROP_FILE_DIALOG_TITLE_STRING, title);
+            }
+
+            if (many)
+            {
+                fixed (byte* n = SDL_PROP_FILE_DIALOG_MANY_BOOLEAN)
+                {
+                    SDL_SetBooleanProperty(props, n, true);
+                }
+            }
+
             var w = owner != null ? owner.SdlWindow : null;
-            if (w != null) fixed (byte* n = SDL_PROP_FILE_DIALOG_WINDOW_POINTER) SDL_SetPointerProperty(props, n, (IntPtr)w);
+            if (w != null)
+            {
+                fixed (byte* n = SDL_PROP_FILE_DIALOG_WINDOW_POINTER)
+                {
+                    SDL_SetPointerProperty(props, n, (IntPtr)w);
+                }
+            }
 
             // SDL copies the strings it is given; the filters it reads until it calls back, so they live until then.
             var handle = GCHandle.Alloc(pending);
@@ -139,12 +176,19 @@ public static unsafe partial class Dialogs
                 return;
             }
             int n = 0;
-            while (files[n] != null) n++;
+            while (files[n] != null)
+            {
+                n++;
+            }
+
             string[]? paths = null;
             if (n > 0)
             {
                 paths = new string[n];
-                for (int i = 0; i < n; i++) paths[i] = Marshal.PtrToStringUTF8((IntPtr)files[i])!;
+                for (int i = 0; i < n; i++)
+                {
+                    paths[i] = Marshal.PtrToStringUTF8((IntPtr)files[i])!;
+                }
             }
             Platform.Post(() => { pending.Free(); pending.Result.TrySetResult(paths); });
         }
@@ -163,7 +207,11 @@ public static unsafe partial class Dialogs
     static void SetString(SDL_PropertiesID props, ReadOnlySpan<byte> name, string value)
     {
         var utf8 = Platform.RentUtf8(value);
-        fixed (byte* n = name) fixed (byte* v = utf8) SDL_SetStringProperty(props, n, v);
+        fixed (byte* n = name) fixed (byte* v = utf8)
+        {
+            SDL_SetStringProperty(props, n, v);
+        }
+
         Platform.ReturnUtf8(utf8);
     }
 }

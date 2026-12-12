@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Playground;
@@ -26,7 +27,9 @@ static class Welcome
         var framework = Kit.Grid(220);
         var components = Kit.Grid(220);
         for (int i = 1; i < PlaygroundApp.Pages.Length; i++)
+        {
             (PlaygroundApp.Pages[i].Group == "Framework" ? framework : components).Child(Card(i));
+        }
 
         return Kit.Page("Iodine Playground",
             "Everything Iodine.CSUI and Iodine.Headless.CSUI can do, in one window, to try by hand. Every page is live: " +

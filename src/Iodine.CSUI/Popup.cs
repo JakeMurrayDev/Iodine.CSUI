@@ -1,4 +1,5 @@
 using System.Diagnostics;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI;
@@ -178,8 +179,15 @@ public sealed class PopupTrigger
     {
         get
         {
-            if (Disabled is null) return false;
-            using (UntrackScope()) return Disabled();
+            if (Disabled is null)
+            {
+                return false;
+            }
+
+            using (UntrackScope())
+            {
+                return Disabled();
+            }
         }
     }
 }
@@ -409,8 +417,15 @@ public sealed class Popup
     {
         get
         {
-            if (Disabled is null) return false;
-            using (UntrackScope()) return Disabled();
+            if (Disabled is null)
+            {
+                return false;
+            }
+
+            using (UntrackScope())
+            {
+                return Disabled();
+            }
         }
     }
 
@@ -419,7 +434,11 @@ public sealed class Popup
 
     bool OpenNow
     {
-        get { using (UntrackScope()) return Open; }
+        get { using (UntrackScope())
+            {
+                return Open;
+            }
+        }
     }
 
     /// <summary>Whether it is open, read without subscribing.</summary>
@@ -483,14 +502,21 @@ public sealed class Popup
     PopupTrigger? ActiveEntry()
     {
         var a = _active.Value;
-        if (a is not null) return a;
+        if (a is not null)
+        {
+            return a;
+        }
         // Opened with no trigger (from code, or open when made): a lone trigger stands for it.
         return _open.Value && _triggers.Count == 1 ? _triggers[0] : null;
     }
 
     PopupTrigger? ActiveNow
     {
-        get { using (UntrackScope()) return ActiveEntry(); }
+        get { using (UntrackScope())
+            {
+                return ActiveEntry();
+            }
+        }
     }
 
     /// <summary>Whether it is open on <paramref name="t"/>. Read as a signal.</summary>
@@ -499,7 +525,10 @@ public sealed class Popup
     /// <summary>Whether it is open on <paramref name="t"/>, read without subscribing.</summary>
     public bool OpenOnNow(PopupTrigger t)
     {
-        using (UntrackScope()) return Open && ActiveEntry() == t;
+        using (UntrackScope())
+        {
+            return Open && ActiveEntry() == t;
+        }
     }
 
     /// <summary>The trigger it is open on, read without subscribing.</summary>
@@ -508,7 +537,11 @@ public sealed class Popup
     /// <summary>What last opened or closed it, read without subscribing.</summary>
     public ChangeReason ReasonNow
     {
-        get { using (UntrackScope()) return _reason.Value; }
+        get { using (UntrackScope())
+            {
+                return _reason.Value;
+            }
+        }
     }
 
     /// <summary>Opened by hover, and a press now would keep it open (within 500 ms of opening).</summary>
@@ -537,10 +570,22 @@ public sealed class Popup
     {
         bool was = OpenNow;
         PopupTrigger? to = open ? Find(details.Trigger) : null;
-        if (open && IsDisabled) return false;
-        if (!again && open == was && (!open || to == ActiveNow)) return false;
+        if (open && IsDisabled)
+        {
+            return false;
+        }
+
+        if (!again && open == was && (!open || to == ActiveNow))
+        {
+            return false;
+        }
+
         OnChange?.Invoke(open, ref details);
-        if (details.IsCanceled) return false;
+        if (details.IsCanceled)
+        {
+            return false;
+        }
+
         Apply(open, to, in details, was);
         return true;
     }
@@ -553,7 +598,11 @@ public sealed class Popup
         _closeTimer.Stop();
         _pending = null;
         ChangeReason openedBy;
-        using (UntrackScope()) openedBy = _reason.Value;
+        using (UntrackScope())
+        {
+            openedBy = _reason.Value;
+        }
+
         if (!open)
         {
             _polygon = false;
@@ -585,7 +634,10 @@ public sealed class Popup
             }
             // Focus moves in now if the popup is built and showing, else once it has been laid out (see Popup).
             if (TakesFocus && d.Reason != ChangeReason.TriggerHover && (!was || openedBy == ChangeReason.TriggerHover))
+            {
                 _focusWanted = !InitialFocus();
+            }
+
             Group?.Opened(this);
         }
         else if (was)
@@ -598,7 +650,11 @@ public sealed class Popup
     PopupInstant NextInstant(bool open, in ChangeDetails d)
     {
         PopupInstant now;
-        using (UntrackScope()) now = _instant.Value;
+        using (UntrackScope())
+        {
+            now = _instant.Value;
+        }
+
         return Instants(open, in d, now);
     }
 
@@ -606,20 +662,36 @@ public sealed class Popup
     internal void CloseForGroup()
     {
         var d = new ChangeDetails(ChangeReason.None);
-        if (!Request(false, ref d)) return;
+        if (!Request(false, ref d))
+        {
+            return;
+        }
+
         _instant.Value = PopupInstant.Delay;
     }
 
     // Disabled while open: close, as the app sees it (it already reads as closed).
     void FollowDisabled()
     {
-        if (Disabled is not { } disabled || !disabled()) return;
+        if (Disabled is not { } disabled || !disabled())
+        {
+            return;
+        }
+
         using (UntrackScope())
         {
-            if (!_open.Value) return;
+            if (!_open.Value)
+            {
+                return;
+            }
+
             var d = new ChangeDetails(ChangeReason.Disabled);
             OnChange?.Invoke(false, ref d);
-            if (d.IsCanceled) return;
+            if (d.IsCanceled)
+            {
+                return;
+            }
+
             _openTimer.Stop();
             _closeTimer.Stop();
             _polygon = false;
@@ -650,7 +722,11 @@ public sealed class Popup
     /// <summary>Open from code on <paramref name="trigger"/> (one of its triggers, or default for none).</summary>
     public void Show(Node trigger)
     {
-        if (trigger != default && Find(trigger) is null) throw new ArgumentException("Not a trigger of this popup.", nameof(trigger));
+        if (trigger != default && Find(trigger) is null)
+        {
+            throw new ArgumentException("Not a trigger of this popup.", nameof(trigger));
+        }
+
         Request(true, new ChangeDetails(ChangeReason.ImperativeAction, trigger: trigger));
     }
 
@@ -658,18 +734,38 @@ public sealed class Popup
 
     PopupTrigger? Find(Node node)
     {
-        if (node == default) return null;
+        if (node == default)
+        {
+            return null;
+        }
+
         foreach (var t in _triggers)
-            if (t.Node == node) return t;
+        {
+            if (t.Node == node)
+            {
+                return t;
+            }
+        }
+
         return null;
     }
 
     // The registered trigger at or around node, if any (a press on a trigger's label is a press on it).
     PopupTrigger? TriggerAround(Node node)
     {
-        if (!node.IsAlive) return null;
+        if (!node.IsAlive)
+        {
+            return null;
+        }
+
         foreach (var t in _triggers)
-            if (t.Node.IsAlive && t.Node.Contains(node)) return t;
+        {
+            if (t.Node.IsAlive && t.Node.Contains(node))
+            {
+                return t;
+            }
+        }
+
         return null;
     }
 
@@ -684,8 +780,14 @@ public sealed class Popup
         _triggers.Add(t);
         node.OnHover(on =>
         {
-            if (on) _hovered = t;
-            else if (_hovered == t) _hovered = null;
+            if (on)
+            {
+                _hovered = t;
+            }
+            else if (_hovered == t)
+            {
+                _hovered = null;
+            }
         });
         node.State(NodeStates.Open, () => OpenOn(t));
         return t;
@@ -706,7 +808,11 @@ public sealed class Popup
 
     bool HoverOpened
     {
-        get { using (UntrackScope()) return _reason.Value == ChangeReason.TriggerHover; }
+        get { using (UntrackScope())
+            {
+                return _reason.Value == ChangeReason.TriggerHover;
+            }
+        }
     }
 
     void StartOpen(PopupTrigger t, TimeSpan delay, ChangeReason reason)
@@ -720,20 +826,37 @@ public sealed class Popup
     {
         var t = _pending;
         _pending = null;
-        if (t is null || !t.Node.IsAlive || t.IsDisabled || OpenNow) return;
-        if (_pendingReason == ChangeReason.TriggerHover ? _seen != t : _focused != t || _focusBlock == t) return;
+        if (t is null || !t.Node.IsAlive || t.IsDisabled || OpenNow)
+        {
+            return;
+        }
+
+        if (_pendingReason == ChangeReason.TriggerHover ? _seen != t : _focused != t || _focusBlock == t)
+        {
+            return;
+        }
+
         Request(true, new ChangeDetails(_pendingReason, _pendingReason == ChangeReason.TriggerHover ? _pointer : PointerKind.Keyboard, trigger: t.Node));
     }
 
     void ScheduleClose(TimeSpan delay)
     {
-        if (delay <= TimeSpan.Zero) CloseTick();
-        else _closeTimer.Start(delay);
+        if (delay <= TimeSpan.Zero)
+        {
+            CloseTick();
+        }
+        else
+        {
+            _closeTimer.Start(delay);
+        }
     }
 
     void CloseTick()
     {
-        if (OpenNow && HoverOpened) Request(false, new ChangeDetails(ChangeReason.TriggerHover, _pointer));
+        if (OpenNow && HoverOpened)
+        {
+            Request(false, new ChangeDetails(ChangeReason.TriggerHover, _pointer));
+        }
     }
 
     // ------------------------------------------------------------------ window input, heard through the portal
@@ -744,7 +867,11 @@ public sealed class Popup
     /// </summary>
     public void Pointer(WindowPointerEvent e)
     {
-        if (e.Phase != PointerPhase.Leave) _pointer = e.Pointer;
+        if (e.Phase != PointerPhase.Leave)
+        {
+            _pointer = e.Pointer;
+        }
+
         switch (e.Phase)
         {
             case PointerPhase.Down: Down(in e); break;
@@ -755,40 +882,76 @@ public sealed class Popup
 
     void Move(in WindowPointerEvent e)
     {
-        if (_hovered is { } h && !h.Node.IsAlive) _hovered = null;
+        if (_hovered is { } h && !h.Node.IsAlive)
+        {
+            _hovered = null;
+        }
+
         var now = e.Phase == PointerPhase.Leave ? null : _hovered;
         bool polygonRan = false;
         if (now != _seen)
         {
             var was = _seen;
             _seen = now;
-            if (was is not null) polygonRan = TriggerLeave(was, in e);
-            if (now is not null) TriggerEnter(now, in e);
+            if (was is not null)
+            {
+                polygonRan = TriggerLeave(was, in e);
+            }
+
+            if (now is not null)
+            {
+                TriggerEnter(now, in e);
+            }
         }
-        else if (now is not null && e.Phase == PointerPhase.Move) TriggerMove(now, in e);
+        else if (now is not null && e.Phase == PointerPhase.Move)
+        {
+            TriggerMove(now, in e);
+        }
+
         bool inPopup = _overPopup && _positioner.IsAlive && e.Phase != PointerPhase.Leave;
         if (inPopup != _popupSeen)
         {
             _popupSeen = inPopup;
-            if (inPopup) _closeTimer.Stop();
-            else if (!_polygon) PopupLeave();
+            if (inPopup)
+            {
+                _closeTimer.Stop();
+            }
+            else if (!_polygon)
+            {
+                PopupLeave();
+            }
         }
-        if (_polygon && !polygonRan) PolygonMove(in e, leave: false);
+        if (_polygon && !polygonRan)
+        {
+            PolygonMove(in e, leave: false);
+        }
+
         _lastMove = e.Position;
     }
 
     void TriggerEnter(PopupTrigger t, in WindowPointerEvent e)
     {
         _moveBlocked = false;
-        if (!t.OpensOnHover || t.IsDisabled || !MouseLike(e.Pointer)) return;
+        if (!t.OpensOnHover || t.IsDisabled || !MouseLike(e.Pointer))
+        {
+            return;
+        }
         // On its way to the popup the pointer may cross the other triggers: they wait for the corridor to decide.
-        if (CrossedTriggersWait && _polygon && OpenNow && ActiveNow != t) return;
+        if (CrossedTriggersWait && _polygon && OpenNow && ActiveNow != t)
+        {
+            return;
+        }
+
         _polygon = false;
         _intentTimer.Stop();
         _closeTimer.Stop();
         if (OpenNow)
         {
-            if (ActiveNow != t) Request(true, new ChangeDetails(ChangeReason.TriggerHover, e.Pointer, e.Modifiers, t.Node));
+            if (ActiveNow != t)
+            {
+                Request(true, new ChangeDetails(ChangeReason.TriggerHover, e.Pointer, e.Modifiers, t.Node));
+            }
+
             return;
         }
         // Back onto a trigger while it closes from the pointer leaving: open again at once.
@@ -798,21 +961,37 @@ public sealed class Popup
             return;
         }
         var delay = OpenDelay(t);
-        if (delay <= TimeSpan.Zero) Request(true, new ChangeDetails(ChangeReason.TriggerHover, e.Pointer, e.Modifiers, t.Node));
-        else StartOpen(t, delay, ChangeReason.TriggerHover);
+        if (delay <= TimeSpan.Zero)
+        {
+            Request(true, new ChangeDetails(ChangeReason.TriggerHover, e.Pointer, e.Modifiers, t.Node));
+        }
+        else
+        {
+            StartOpen(t, delay, ChangeReason.TriggerHover);
+        }
     }
 
     // A move over a closed trigger restarts the rest timer, unless it is a jitter of under 2 px².
     void TriggerMove(PopupTrigger t, in WindowPointerEvent e)
     {
-        if (!HoverRest || _moveBlocked || !t.OpensOnHover || !MouseLike(e.Pointer) || OpenNow || t.IsDisabled) return;
+        if (!HoverRest || _moveBlocked || !t.OpensOnHover || !MouseLike(e.Pointer) || OpenNow || t.IsDisabled)
+        {
+            return;
+        }
+
         if (_openTimer.IsRunning && _pending == t)
         {
             float dx = e.Position.X - _lastMove.X, dy = e.Position.Y - _lastMove.Y;
-            if (dx * dx + dy * dy < 2) return;
+            if (dx * dx + dy * dy < 2)
+            {
+                return;
+            }
         }
         var delay = OpenDelay(t);
-        if (delay > TimeSpan.Zero) StartOpen(t, delay, ChangeReason.TriggerHover);
+        if (delay > TimeSpan.Zero)
+        {
+            StartOpen(t, delay, ChangeReason.TriggerHover);
+        }
     }
 
     // Returns whether the corridor was started (and so already heard this move).
@@ -824,12 +1003,22 @@ public sealed class Popup
             _pending = null;
         }
         _moveBlocked = false;
-        if (_focusBlock == t) _focusBlock = null;
+        if (_focusBlock == t)
+        {
+            _focusBlock = null;
+        }
         // Only a popup the pointer opened closes as it leaves; a closed one only drops what was pending. One that doesn't
         // close that way still has its corridor, where it runs to a target in place.
-        if (!OpenNow || ActiveNow != t || !HoverOpened || !HoverCloses && !CorridorTarget.IsAlive) return false;
+        if (!OpenNow || ActiveNow != t || !HoverOpened || !HoverCloses && !CorridorTarget.IsAlive)
+        {
+            return false;
+        }
         // Handed to another trigger; unless the corridor decides first, as the pointer may be crossing it on the way.
-        if (!CrossedTriggersWait && _hovered is { } next && next != t && next.OpensOnHover && !next.IsDisabled) return false;
+        if (!CrossedTriggersWait && _hovered is { } next && next != t && next.OpensOnHover && !next.IsDisabled)
+        {
+            return false;
+        }
+
         if (Hoverable && CorridorTo.IsAlive && e.Phase == PointerPhase.Move)
         {
             _polygon = true;
@@ -846,8 +1035,16 @@ public sealed class Popup
 
     void PopupLeave()
     {
-        if (!Hoverable || !OpenNow || !HoverOpened || !HoverCloses) return;
-        if (_hovered is { } t && t.OpensOnHover && !t.IsDisabled) return;
+        if (!Hoverable || !OpenNow || !HoverOpened || !HoverCloses)
+        {
+            return;
+        }
+
+        if (_hovered is { } t && t.OpensOnHover && !t.IsDisabled)
+        {
+            return;
+        }
+
         ScheduleClose(PopupCloseDelay());
     }
 
@@ -864,8 +1061,16 @@ public sealed class Popup
             DialogDown(in e);
             return;
         }
-        if (!OpenNow || IgnoreOutsidePress) return;
-        if (_positioner.IsAlive && _positioner.Contains(e.Target)) return;
+        if (!OpenNow || IgnoreOutsidePress)
+        {
+            return;
+        }
+
+        if (_positioner.IsAlive && _positioner.Contains(e.Target))
+        {
+            return;
+        }
+
         if (ClosesOnClickOutside && e.Pointer != PointerKind.Touch)
         {
             _outsideDown = e.Button == MouseButton.Left;   // closes on the release: a click, not a press
@@ -876,10 +1081,22 @@ public sealed class Popup
 
     void Up(in WindowPointerEvent e)
     {
-        if (!_outsideDown) return;
+        if (!_outsideDown)
+        {
+            return;
+        }
+
         _outsideDown = false;
-        if (!OpenNow || e.Button != MouseButton.Left || TriggerAround(e.Target) is not null) return;
-        if (!Anchored ? !DismissedBy(in e) : _positioner.IsAlive && _positioner.Contains(e.Target)) return;
+        if (!OpenNow || e.Button != MouseButton.Left || TriggerAround(e.Target) is not null)
+        {
+            return;
+        }
+
+        if (!Anchored ? !DismissedBy(in e) : _positioner.IsAlive && _positioner.Contains(e.Target))
+        {
+            return;
+        }
+
         Request(false, new ChangeDetails(ChangeReason.OutsidePress, e.Pointer, e.Modifiers));
     }
 
@@ -890,33 +1107,74 @@ public sealed class Popup
     {
         bool under = _childDown;
         _childDown = false;
-        if (!OpenNow) return;
-        if (_parent is { } parent) parent._childDown = true;
-        if (under || e.Button != MouseButton.Left || !DismissedBy(in e)) return;
+        if (!OpenNow)
+        {
+            return;
+        }
+
+        if (_parent is { } parent)
+        {
+            parent._childDown = true;
+        }
+
+        if (under || e.Button != MouseButton.Left || !DismissedBy(in e))
+        {
+            return;
+        }
+
         if (Modality == PopupModal.TrapFocus || e.Pointer == PointerKind.Touch)
+        {
             Request(false, new ChangeDetails(ChangeReason.OutsidePress, e.Pointer, e.Modifiers));
-        else _outsideDown = true;
+        }
+        else
+        {
+            _outsideDown = true;
+        }
     }
 
     // Whether a press closes the dialog: one outside its popup, or for a modal dialog one on its own backdrop only: the
     // sheet its layer lays over the window, its backdrop part, or a box that holds the popup (its viewport).
     bool DismissedBy(in WindowPointerEvent e)
     {
-        if (!PointerDismissal || Alert) return false;
+        if (!PointerDismissal || Alert)
+        {
+            return false;
+        }
+
         var popup = _popupNode.Peek();
-        if (popup.IsAlive && popup.Contains(e.Target)) return false;
-        if (Modality != PopupModal.Modal) return true;
-        if (!e.Target.IsAlive) return e.BlockedBy == _host;
+        if (popup.IsAlive && popup.Contains(e.Target))
+        {
+            return false;
+        }
+
+        if (Modality != PopupModal.Modal)
+        {
+            return true;
+        }
+
+        if (!e.Target.IsAlive)
+        {
+            return e.BlockedBy == _host;
+        }
+
         return _backdrop.IsAlive && _backdrop.Contains(e.Target) || _host.Contains(e.Target) && popup.IsAlive && e.Target.Contains(popup);
     }
 
     // A trigger that says so closes it when pressed (a tooltip's), and a press before it opens cancels the open.
     void TriggerPress(PopupTrigger t)
     {
-        if (!t.ClosesOnPress) return;
+        if (!t.ClosesOnPress)
+        {
+            return;
+        }
+
         if (OpenNow)
         {
-            if (ActiveNow == t) Request(false, new ChangeDetails(ChangeReason.TriggerPress, _pointer, trigger: t.Node));
+            if (ActiveNow == t)
+            {
+                Request(false, new ChangeDetails(ChangeReason.TriggerPress, _pointer, trigger: t.Node));
+            }
+
             return;
         }
         _openTimer.Stop();
@@ -927,11 +1185,19 @@ public sealed class Popup
 
     bool Key(KeyDownEvent k)
     {
-        if (k.Key != Iodine.CSUI.Key.Escape || !OpenNow) return false;
+        if (k.Key != Iodine.CSUI.Key.Escape || !OpenNow)
+        {
+            return false;
+        }
+
         var d = ChangeDetails.From(k, ChangeReason.EscapeKey);
         Request(false, ref d);
         // Escape leaves focus on the trigger: that doesn't open it again.
-        if (!d.IsCanceled && _focused is { } f) _focusBlock = f;
+        if (!d.IsCanceled && _focused is { } f)
+        {
+            _focusBlock = f;
+        }
+
         return !d.IsPropagationAllowed;
     }
 
@@ -940,39 +1206,87 @@ public sealed class Popup
         var prev = _focused;
         var now = Find(focused);
         _focused = now;
-        if (prev is not null && prev != now) TriggerBlur(prev, focused, now);
-        if (now is not null && now != prev) TriggerFocus(now, focused, prev);
-        if (TakesFocus) FocusOut(focused);
+        if (prev is not null && prev != now)
+        {
+            TriggerBlur(prev, focused, now);
+        }
+
+        if (now is not null && now != prev)
+        {
+            TriggerFocus(now, focused, prev);
+        }
+
+        if (TakesFocus)
+        {
+            FocusOut(focused);
+        }
     }
 
     void TriggerBlur(PopupTrigger t, Node to, PopupTrigger? next)
     {
-        if (_focusBlock == t) _focusBlock = null;
+        if (_focusBlock == t)
+        {
+            _focusBlock = null;
+        }
+
         if (_pending == t && _pendingReason == ChangeReason.TriggerFocus)
         {
             _openTimer.Stop();
             _pending = null;
         }
-        if (!OpensOnFocus || !OpenNow || ActiveNow != t) return;
+        if (!OpensOnFocus || !OpenNow || ActiveNow != t)
+        {
+            return;
+        }
         // Focus let go by a press on nothing that takes it: the press itself closes it, as a press outside.
-        if (!to.IsAlive) return;
-        if (_positioner.IsAlive && _positioner.Contains(to)) return;   // into the popup
-        if (next is not null && !next.IsDisabled) return;                           // handed to another trigger
+        if (!to.IsAlive)
+        {
+            return;
+        }
+
+        if (_positioner.IsAlive && _positioner.Contains(to))
+        {
+            return;   // into the popup
+        }
+
+        if (next is not null && !next.IsDisabled)
+        {
+            return;                           // handed to another trigger
+        }
+
         Request(false, new ChangeDetails(ChangeReason.TriggerFocus, PointerKind.Keyboard));
     }
 
     void TriggerFocus(PopupTrigger t, Node node, PopupTrigger? prev)
     {
-        if (!OpensOnFocus || t.IsDisabled || _focusBlock == t) return;
-        if (OpenNow)
+        if (!OpensOnFocus || t.IsDisabled || _focusBlock == t)
         {
-            if (ActiveNow != t && prev is not null) Request(true, new ChangeDetails(ChangeReason.TriggerFocus, PointerKind.Keyboard, trigger: t.Node));
             return;
         }
-        if (!node.IsFocusVisible()) return;   // a press focused it: only the keyboard's focus opens
+
+        if (OpenNow)
+        {
+            if (ActiveNow != t && prev is not null)
+            {
+                Request(true, new ChangeDetails(ChangeReason.TriggerFocus, PointerKind.Keyboard, trigger: t.Node));
+            }
+
+            return;
+        }
+        if (!node.IsFocusVisible())
+        {
+            return;   // a press focused it: only the keyboard's focus opens
+        }
+
         var delay = FocusOpenWaits ? OpenDelay(t) : TimeSpan.Zero;
-        if (delay <= TimeSpan.Zero) Request(true, new ChangeDetails(ChangeReason.TriggerFocus, PointerKind.Keyboard, trigger: t.Node));
-        else StartOpen(t, delay, ChangeReason.TriggerFocus);
+        if (delay <= TimeSpan.Zero)
+        {
+            Request(true, new ChangeDetails(ChangeReason.TriggerFocus, PointerKind.Keyboard, trigger: t.Node));
+        }
+        else
+        {
+            StartOpen(t, delay, ChangeReason.TriggerFocus);
+        }
     }
 
     // A popover that took focus closes when focus moves to something outside it and its triggers, or when the keyboard
@@ -980,11 +1294,31 @@ public sealed class Popup
     void FocusOut(Node to)
     {
         // One opened by hover never took focus, unless it says it closes as focus leaves however it opened.
-        if (!to.IsAlive || !OpenNow || HoverOpened && !FocusOutAlwaysCloses) return;
-        if (Inside is { } inside && inside(to)) return;
-        if (!Anchored && (Modality != PopupModal.None || Alert)) return;   // focus can't leave, or may
-        if (Holder.IsAlive && Holder.Contains(to)) return;
-        if (TriggerAround(to) is { } t && (t == ActiveNow || !to.IsFocusVisible())) return;
+        if (!to.IsAlive || !OpenNow || HoverOpened && !FocusOutAlwaysCloses)
+        {
+            return;
+        }
+
+        if (Inside is { } inside && inside(to))
+        {
+            return;
+        }
+
+        if (!Anchored && (Modality != PopupModal.None || Alert))
+        {
+            return;   // focus can't leave, or may
+        }
+
+        if (Holder.IsAlive && Holder.Contains(to))
+        {
+            return;
+        }
+
+        if (TriggerAround(to) is { } t && (t == ActiveNow || !to.IsFocusVisible()))
+        {
+            return;
+        }
+
         Request(false, new ChangeDetails(ChangeReason.FocusOut));
     }
 
@@ -995,17 +1329,37 @@ public sealed class Popup
     bool InitialFocus()
     {
         var popup = _popupNode.Peek();
-        if (!OpenNow) return true;
-        if (!popup.IsInWindow() || Holder.IsAlive && Holder.Style.Hidden) return false;
+        if (!OpenNow)
+        {
+            return true;
+        }
+
+        if (!popup.IsInWindow() || Holder.IsAlive && Holder.Style.Hidden)
+        {
+            return false;
+        }
+
         var focused = popup.FocusedInWindow();
-        if (focused.IsAlive && popup.Contains(focused)) return true;
+        if (focused.IsAlive && popup.Contains(focused))
+        {
+            return true;
+        }
+
         if (InitialFocusTo is { } pick)
         {
             var to = pick(_openMethod);
-            if (to.IsAlive) to.Focus();
+            if (to.IsAlive)
+            {
+                to.Focus();
+            }
+
             return true;
         }
-        if (_openMethod == PointerKind.Touch || !popup.FocusFirst()) popup.Focus();
+        if (_openMethod == PointerKind.Touch || !popup.FocusFirst())
+        {
+            popup.Focus();
+        }
+
         return true;
     }
 
@@ -1014,25 +1368,50 @@ public sealed class Popup
     void ReturnFocus(ChangeReason openedBy, in ChangeDetails closed)
     {
         _focusWanted = false;
-        if (!TakesFocus || closed.Reason is ChangeReason.FocusOut or ChangeReason.TriggerHover) return;
+        if (!TakesFocus || closed.Reason is ChangeReason.FocusOut or ChangeReason.TriggerHover)
+        {
+            return;
+        }
+
         if (FocusReturn == PopupFocusReturn.UnlessClosedByPointer)
         {
             // A press elsewhere, or a drag let go outside, leaves focus where the pointer put it; a submenu giving way
             // to its sibling leaves it on the sibling. A menu the pointer opened gives focus back only if it took it.
-            if (closed.Reason is ChangeReason.OutsidePress or ChangeReason.CancelOpen or ChangeReason.SiblingOpen) return;
+            if (closed.Reason is ChangeReason.OutsidePress or ChangeReason.CancelOpen or ChangeReason.SiblingOpen)
+            {
+                return;
+            }
         }
-        else if (openedBy == ChangeReason.TriggerHover) return;
+        else if (openedBy == ChangeReason.TriggerHover)
+        {
+            return;
+        }
+
         Node to;
-        if (FinalFocusTo is { } pick) to = pick(closed.Pointer);
+        if (FinalFocusTo is { } pick)
+        {
+            to = pick(closed.Pointer);
+        }
         else
         {
             to = ActiveNow?.Node ?? default;
-            if (!to.IsAlive && FocusBackToPrevious) to = _focusBefore;
+            if (!to.IsAlive && FocusBackToPrevious)
+            {
+                to = _focusBefore;
+            }
         }
         _focusBefore = default;
-        if (!to.IsAlive) return;
+        if (!to.IsAlive)
+        {
+            return;
+        }
+
         var focused = to.FocusedInWindow();
-        if (focused.IsAlive && focused != to && !(Holder.IsAlive && Holder.Contains(focused))) return;
+        if (focused.IsAlive && focused != to && !(Holder.IsAlive && Holder.Contains(focused)))
+        {
+            return;
+        }
+
         to.Focus();
     }
 
@@ -1083,7 +1462,11 @@ public sealed class Popup
             Side.Left => new(new(rect.Right - 1, bottom), new(rect.Right - 1, top), new(refRect.X + 1, top), new(refRect.X + 1, bottom)),
             _ => new(new(refRect.Right - 1, bottom), new(refRect.Right - 1, top), new(rect.X + 1, top), new(rect.X + 1, bottom)),
         };
-        if (trough.Contains(c)) return;
+        if (trough.Contains(c))
+        {
+            return;
+        }
+
         if (_landed && !(c.X >= refRect.X && c.X <= refRect.Right && c.Y >= refRect.Y && c.Y <= refRect.Bottom))
         {
             PolygonClose();
@@ -1094,8 +1477,14 @@ public sealed class Popup
             PolygonClose();
             return;
         }
-        if (!Corridor(side, x, y, fromRight, fromBottom, wider, taller, rect).Contains(c)) PolygonClose();
-        else if (!_landed) _intentTimer.Start(Intent);
+        if (!Corridor(side, x, y, fromRight, fromBottom, wider, taller, rect).Contains(c))
+        {
+            PolygonClose();
+        }
+        else if (!_landed)
+        {
+            _intentTimer.Start(Intent);
+        }
     }
 
     // The quadrilateral from the leave point to the popup's far edge.
@@ -1150,7 +1539,11 @@ public sealed class Popup
     void PolygonClose()
     {
         _intentTimer.Stop();
-        if (!_polygon) return;
+        if (!_polygon)
+        {
+            return;
+        }
+
         _polygon = false;
         // The pointer stopped on another trigger on the way: it moves there, as if just entered.
         if (CrossedTriggersWait && OpenNow && _hovered is { } next && next != ActiveNow && next.OpensOnHover
@@ -1159,14 +1552,21 @@ public sealed class Popup
             Request(true, new ChangeDetails(ChangeReason.TriggerHover, _pointer, trigger: next.Node));
             return;
         }
-        if (OpenNow && HoverOpened && HoverCloses && ActiveNow is { } t) ScheduleClose(CloseDelay(t));
+        if (OpenNow && HoverOpened && HoverCloses && ActiveNow is { } t)
+        {
+            ScheduleClose(CloseDelay(t));
+        }
     }
 
     // The side a target in place lies on from the trigger: the larger of the distances between their centres.
     static Side SideToward(Bounds from, Bounds to)
     {
         float dx = to.X + to.Width / 2 - (from.X + from.Width / 2), dy = to.Y + to.Height / 2 - (from.Y + from.Height / 2);
-        if (MathF.Abs(dx) >= MathF.Abs(dy)) return dx >= 0 ? Side.Right : Side.Left;
+        if (MathF.Abs(dx) >= MathF.Abs(dy))
+        {
+            return dx >= 0 ? Side.Right : Side.Left;
+        }
+
         return dy >= 0 ? Side.Bottom : Side.Top;
     }
 
@@ -1185,7 +1585,10 @@ public sealed class Popup
 
         static void Edge(Point i, Point j, Point p, ref bool inside)
         {
-            if ((i.Y >= p.Y) != (j.Y >= p.Y) && p.X <= (j.X - i.X) * (p.Y - i.Y) / (j.Y - i.Y) + i.X) inside = !inside;
+            if ((i.Y >= p.Y) != (j.Y >= p.Y) && p.X <= (j.X - i.X) * (p.Y - i.Y) / (j.Y - i.Y) + i.X)
+            {
+                inside = !inside;
+            }
         }
     }
 
@@ -1197,22 +1600,41 @@ public sealed class Popup
     /// </summary>
     public void Press(PopupTrigger t, in ClickEvent click)
     {
-        if (t.IsDisabled) return;
+        if (t.IsDisabled)
+        {
+            return;
+        }
+
         var d = ChangeDetails.From(click, ChangeReason.TriggerPress, t.Node);
         bool open = OpenNow;
         _openTimer.Stop();
         _pending = null;
-        if (!open || ActiveNow != t) Request(true, ref d);
-        else if (HoverOpened && _stick) Request(true, ref d, again: true);   // a patient click: keep it, now pressed open
-        else Request(false, ref d);
+        if (!open || ActiveNow != t)
+        {
+            Request(true, ref d);
+        }
+        else if (HoverOpened && _stick)
+        {
+            Request(true, ref d, again: true);   // a patient click: keep it, now pressed open
+        }
+        else
+        {
+            Request(false, ref d);
+        }
     }
 
     /// <summary>A close part was pressed: close, naming the trigger it was open on.</summary>
     public void ClosePress(in ClickEvent click)
     {
         var d = new ChangeDetails(ChangeReason.ClosePress, click.Pointer, click.Modifiers, ActiveNow?.Node ?? default);
-        if (OpenNow) Request(false, ref d);
-        else OnChange?.Invoke(false, ref d);   // closed already: heard, and nothing changes
+        if (OpenNow)
+        {
+            Request(false, ref d);
+        }
+        else
+        {
+            OnChange?.Invoke(false, ref d);   // closed already: heard, and nothing changes
+        }
     }
 
     /// <summary>
@@ -1225,12 +1647,19 @@ public sealed class Popup
         var host = Div().Fixed();
         _host = host;
         host.OnWindowPointer(Pointer).OnWindowKeyDown(Key).OnWindowFocus(Focus);
-        if (Disabled is not null) Effect(FollowDisabled);   // made here, once the init properties are set
+        if (Disabled is not null)
+        {
+            Effect(FollowDisabled);   // made here, once the init properties are set
+        }
+
         if (!Anchored)
         {
             // Built inside another such popup's surface: that one is its parent, and counts it while it is open.
             _parent = ParentDialog.Value;
-            if (_parent is { } parent) Effect(() => parent.NestedOpened(this, Open ? 1 + _nested.Value : 0));
+            if (_parent is { } parent)
+            {
+                Effect(() => parent.NestedOpened(this, Open ? 1 + _nested.Value : 0));
+            }
             // One overlay holds backdrop, viewport and popup, drawn in that order above the window; the pointer passes
             // through all of it as it closes.
             host.Overlay(Layer, snapToWindow: false);
@@ -1240,9 +1669,19 @@ public sealed class Popup
             build = () => Provide(ParentDialog, this, content);
         }
         if (Modality != PopupModal.None || ModalLayer is not null)
+        {
             host.Modal(LayerMode, Reach);
-        if (keepMounted) host.Child(build());
-        else host.Show(() => _presence.Mounted || _kept.Value, build);
+        }
+
+        if (keepMounted)
+        {
+            host.Child(build());
+        }
+        else
+        {
+            host.Show(() => _presence.Mounted || _kept.Value, build);
+        }
+
         return host;
     }
 
@@ -1258,8 +1697,16 @@ public sealed class Popup
     // What its modal layer holds now: nothing while closed.
     ModalMode LayerMode()
     {
-        if (!Open) return ModalMode.None;
-        if (ModalLayer is { } layer) return layer();
+        if (!Open)
+        {
+            return ModalMode.None;
+        }
+
+        if (ModalLayer is { } layer)
+        {
+            return layer();
+        }
+
         return Modality switch
         {
             PopupModal.Modal => ModalMode.Modal,
@@ -1322,7 +1769,11 @@ public sealed class Popup
 
     (AnchorPlacement At, Bounds Anchor) Place(Node positioner, in PositionerOptions o, bool rtl)
     {
-        if (Placing?.Invoke(positioner) is { } placed) return (placed, ActiveEntry()?.Node is { IsAlive: true } t ? t.WindowBounds().Box : _anchor.Peek());
+        if (Placing?.Invoke(positioner) is { } placed)
+        {
+            return (placed, ActiveEntry()?.Node is { IsAlive: true } t ? t.WindowBounds().Box : _anchor.Peek());
+        }
+
         var size = positioner.BoundsIn(positioner);
         WindowBounds anchor;
         if (AnchorsToPoint)
@@ -1333,11 +1784,19 @@ public sealed class Popup
         else
         {
             var trigger = ActiveEntry()?.Node ?? default;
-            if (!trigger.IsAlive) return (_placement.Peek(), _anchor.Peek());   // its trigger is gone: stay where it was
+            if (!trigger.IsAlive)
+            {
+                return (_placement.Peek(), _anchor.Peek());   // its trigger is gone: stay where it was
+            }
+
             anchor = trigger.WindowBounds();
         }
         // Not tracking: the trigger's box as it was when this opened.
-        if (!o.TrackAnchor && _anchor.Peek() is { Width: > 0 } kept) anchor = anchor with { Box = kept };
+        if (!o.TrackAnchor && _anchor.Peek() is { Width: > 0 } kept)
+        {
+            anchor = anchor with { Box = kept };
+        }
+
         var arrow = _arrow.IsAlive ? _arrow.BoundsIn(_arrow) : default;
         var q = new AnchorRequest(anchor.Box, new Size(size.Width, size.Height), new Bounds(0, 0, anchor.Window.Width, anchor.Window.Height))
         {
@@ -1368,23 +1827,47 @@ public sealed class Popup
     {
         _popupNode.Value = node;
         node.Focusable().TabStop(false);
-        if (role != Role.Unknown) node.Role(role);
+        if (role != Role.Unknown)
+        {
+            node.Role(role);
+        }
+
         node.State(NodeStates.Open | NodeStates.Instant, PartStates);
-        if (_title.IsAlive) node.LabelledBy(_title);
-        if (_description.IsAlive) node.DescribedBy(_description);
+        if (_title.IsAlive)
+        {
+            node.LabelledBy(_title);
+        }
+
+        if (_description.IsAlive)
+        {
+            node.DescribedBy(_description);
+        }
+
         if (!Anchored)
         {
             node.State(NodeStates.Nested | NodeStates.NestedOpen | NodeStates.Dragging,
                 () => NestStates() | (_dragging.Value ? NodeStates.Dragging : 0));
             node.AccessibilityModal(() => Modality != PopupModal.None && Open);
-            using (UntrackScope()) if (Open) _focusWanted = true;   // built open: focus moves in once it is laid out
+            using (UntrackScope())
+            {
+                if (Open)
+                {
+                    _focusWanted = true;   // built open: focus moves in once it is laid out
+                }
+            }
         }
         if (TakesFocus)
+        {
             node.Bind(() => node.BoundsIn(node), (_, _) =>
             {
-                if (_focusWanted && InitialFocus()) _focusWanted = false;
+                if (_focusWanted && InitialFocus())
+                {
+                    _focusWanted = false;
+                }
             });
-        OnCleanup(() => { if (_popupNode.Peek() == node) _popupNode.Value = default; });
+        }
+
+        OnCleanup(() => { if (_popupNode.Peek() == node) { _popupNode.Value = default; } });
         return _presence.Part(node);
     }
 
@@ -1413,9 +1896,20 @@ public sealed class Popup
     {
         _backdrop = node;
         node.Fixed().Left(0).Top(0).Right(0).Bottom(0);
-        if (!Anchored) node.Hidden(() => !_presence.Mounted || _parent is not null && !always);
-        else node.Overlay(999).Hidden(() => !_presence.Mounted);
-        if (passThrough is not null) node.PointerPassThrough(passThrough);
+        if (!Anchored)
+        {
+            node.Hidden(() => !_presence.Mounted || _parent is not null && !always);
+        }
+        else
+        {
+            node.Overlay(999).Hidden(() => !_presence.Mounted);
+        }
+
+        if (passThrough is not null)
+        {
+            node.PointerPassThrough(passThrough);
+        }
+
         node.State(CoverMask, CoverStates);
         return node;
     }
@@ -1444,7 +1938,11 @@ public sealed class Popup
     public Node Close(Node node)
     {
         node.OnClick(e => ClosePress(in e));
-        using (UntrackScope()) _closeParts.Value++;
+        using (UntrackScope())
+        {
+            _closeParts.Value++;
+        }
+
         OnCleanup(() => _closeParts.Value--);
         return node;
     }
@@ -1453,7 +1951,11 @@ public sealed class Popup
     public Node Title(Node node)
     {
         _title = node;
-        if (_popupNode.Peek() is { IsAlive: true } popup) popup.LabelledBy(node);
+        if (_popupNode.Peek() is { IsAlive: true } popup)
+        {
+            popup.LabelledBy(node);
+        }
+
         return node;
     }
 
@@ -1461,7 +1963,11 @@ public sealed class Popup
     public Node Description(Node node)
     {
         _description = node;
-        if (_popupNode.Peek() is { IsAlive: true } popup) popup.DescribedBy(node);
+        if (_popupNode.Peek() is { IsAlive: true } popup)
+        {
+            popup.DescribedBy(node);
+        }
+
         return node;
     }
 }
@@ -1498,12 +2004,19 @@ public class PopupGroup
         _warm = false;
         var was = _open;
         _open = store;
-        if (was is not null && was != store) was.CloseForGroup();
+        if (was is not null && was != store)
+        {
+            was.CloseForGroup();
+        }
     }
 
     internal void Closed(Popup store)
     {
-        if (_open != store) return;
+        if (_open != store)
+        {
+            return;
+        }
+
         _open = null;
         _warm = true;
         _timer.Start(Timeout);

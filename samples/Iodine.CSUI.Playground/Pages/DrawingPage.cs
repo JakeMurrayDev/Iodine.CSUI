@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Playground;
@@ -17,6 +18,7 @@ static class DrawingPage
     {
         var rgba = new byte[n * n * 4];
         for (int y = 0; y < n; y++)
+        {
             for (int x = 0; x < n; x++)
             {
                 float u = x / (float)n, v = y / (float)n;
@@ -25,6 +27,8 @@ static class DrawingPage
                 int i = (y * n + x) * 4;
                 rgba[i] = (byte)(c.R * 255); rgba[i + 1] = (byte)(c.G * 255); rgba[i + 2] = (byte)(c.B * 255); rgba[i + 3] = 255;
             }
+        }
+
         return ImageData.FromRgba(n, n, rgba, premultiplied: false);
     }
 
@@ -186,7 +190,7 @@ static class DrawingPage
 
     static Node Images()
     {
-        Node Fit(ImageFit fit, string name) => Div().FlexCol().Gap(6).Children(
+        static Node Fit(ImageFit fit, string name) => Div().FlexCol().Gap(6).Children(
             Div().W(150).H(100).Rounded(8).Border(1).BorderColor(static t => t.Border).OverflowHidden()
                 .Bg(static t => t.Background).Child(Image(Plasma, fit).SizeFull()),
             Text(name).TextXs().TextColor(static t => t.TextMuted));
@@ -236,10 +240,22 @@ static class DrawingPage
                 c.FillRect(new Bounds(0, 0, c.Size.Width, c.Size.Height), Themes.Current.Background, Corners.All(8));
                 foreach (var (points, ink, w) in strokes)
                 {
-                    if (points.Count == 0) continue;
+                    if (points.Count == 0)
+                    {
+                        continue;
+                    }
+
                     var b = new PathBuilder().MoveTo(points[0].X, points[0].Y);
-                    if (points.Count == 1) b.LineTo(points[0].X + 0.1f, points[0].Y);
-                    for (int i = 1; i < points.Count; i++) b.LineTo(points[i].X, points[i].Y);
+                    if (points.Count == 1)
+                    {
+                        b.LineTo(points[0].X + 0.1f, points[0].Y);
+                    }
+
+                    for (int i = 1; i < points.Count; i++)
+                    {
+                        b.LineTo(points[i].X, points[i].Y);
+                    }
+
                     c.Stroke(b.ToPath(), new StrokeStyle(w, LineCap.Round, LineJoin.Round), ink);
                 }
             })
@@ -252,7 +268,11 @@ static class DrawingPage
             })
             .OnMouseMove(e =>
             {
-                if (!drawing) return;
+                if (!drawing)
+                {
+                    return;
+                }
+
                 strokes[^1].Points.Add(Local(e.Position));
                 version.Value++;
             })
@@ -269,7 +289,15 @@ static class DrawingPage
             {
                 float x = i * size.Width / 64, t = i / 64f;
                 float y = size.Height * (0.5f - 0.35f * MathF.Sin(t * 12 + phase) * MathF.Cos(t * 3 - phase * 0.5f));
-                if (i == 0) line.MoveTo(x, y); else line.LineTo(x, y);
+                if (i == 0)
+                {
+                    line.MoveTo(x, y);
+                }
+                else
+                {
+                    line.LineTo(x, y);
+                }
+
                 area.LineTo(x, y);
             }
             area.LineTo(size.Width, size.Height).Close();
@@ -278,7 +306,15 @@ static class DrawingPage
             c.Stroke(line.ToPath(), new StrokeStyle(2, LineCap.Round, LineJoin.Round), accent);
         }).H(140).WFull();
         var frames = EveryFrame(dt => wave.Value = wave.Peek() + (float)dt.TotalSeconds * 2);
-        Effect(() => { if (running.Value) frames.Resume(); else frames.Pause(); });
+        Effect(() => { if (running.Value)
+            {
+                frames.Resume();
+            }
+            else
+            {
+                frames.Pause();
+            }
+        });
 
         return Kit.Section("Canvas",
             "A canvas draws paths, rectangles and images in its box whenever what it reads changes. Draw on the pad " +
@@ -300,7 +336,10 @@ static class DrawingPage
             .Overlay(priority: 1)
             .Hidden(() => !open.Value);
         foreach (var item in new[] { "Drawn above everything", "Outside the clip around it", "Hit before what's under it" })
+        {
             menu.Child(Kit.Item(Div()).Hover(static s => s.Bg(static t => t.Border)).OnClick(_ => open.Value = false).Child(Text(item)));
+        }
+
         return Kit.Section("Overlays",
             "The grey box below clips what it holds to 70 px. The menu is an overlay: drawn after everything else, " +
             "outside its ancestors' clips, and hit first. Popups and menus are made of the same thing.",

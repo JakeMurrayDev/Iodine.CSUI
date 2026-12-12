@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Playground;
@@ -17,9 +18,17 @@ static class ToolsPage
             var s = c.Size;
             c.FillRect(new Bounds(0, 0, s.Width, s.Height), Themes.Current.Background, Corners.All(8));
             int n = app.HistoryCount;
-            if (n == 0) return;
+            if (n == 0)
+            {
+                return;
+            }
+
             float max = 0.5f;
-            for (int i = 0; i < n; i++) max = MathF.Max(max, app.HistoryAt(i));
+            for (int i = 0; i < n; i++)
+            {
+                max = MathF.Max(max, app.HistoryAt(i));
+            }
+
             float barW = s.Width / PlaygroundApp.HistoryLength;
             for (int i = 0; i < n; i++)
             {
@@ -29,7 +38,10 @@ static class ToolsPage
                 c.FillRect(new Bounds(x, s.Height - h, MathF.Max(1, barW - 1), h), color);
             }
             var guide = s.Height - 8.33f / max * (s.Height - 16);
-            if (guide > 0) c.FillRect(new Bounds(0, guide, s.Width, 1), Themes.Current.Danger.WithAlpha(0.5f));
+            if (guide > 0)
+            {
+                c.FillRect(new Bounds(0, guide, s.Width, 1), Themes.Current.Danger.WithAlpha(0.5f));
+            }
         }).H(140).WFull();
 
         return Kit.Section("Frames",
@@ -114,8 +126,11 @@ static class ToolsPage
                         {
                             var rows = Div().FlexCol();
                             for (int i = 0; i < 10_000; i++)
+                            {
                                 rows.Child(Div().H(22).Px(8).Flex().ItemsCenter().Gap(8).Children(
                                     Text(i + 1).TextXs().FontMono().W(48), Text("A row with a label").TextXs()));
+                            }
+
                             return rows;
                         }, () => Div().P(10).Child(Kit.Note("No rows built.")))),
                 Kit.Column(
@@ -132,16 +147,35 @@ static class ToolsPage
         const int Cells = 2500;
         var colors = new Signal<Rgba>[Cells];
         var rng = new Random(3);
-        for (int i = 0; i < Cells; i++) colors[i] = Signal(Rgba.Hsl(rng.NextSingle(), 0.6f, 0.5f));
+        for (int i = 0; i < Cells; i++)
+        {
+            colors[i] = Signal(Rgba.Hsl(rng.NextSingle(), 0.6f, 0.5f));
+        }
+
         var frames = EveryFrame(_ =>
         {
             int n = (int)(Cells * share.Peek() / 100);
-            for (int i = 0; i < n; i++) colors[rng.Next(Cells)].Value = Rgba.Hsl(rng.NextSingle(), 0.6f, 0.5f);
+            for (int i = 0; i < n; i++)
+            {
+                colors[rng.Next(Cells)].Value = Rgba.Hsl(rng.NextSingle(), 0.6f, 0.5f);
+            }
         });
         // A frame callback keeps frames coming while it runs, so it is paused while the switch is off.
-        Effect(() => { if (on.Value) frames.Resume(); else frames.Pause(); });
+        Effect(() => { if (on.Value)
+            {
+                frames.Resume();
+            }
+            else
+            {
+                frames.Pause();
+            }
+        });
         var grid = Div().GridCols(50).Gap(1).W(500);
-        for (int i = 0; i < Cells; i++) grid.Child(Div().H(9).Bg(colors[i]));
+        for (int i = 0; i < Cells; i++)
+        {
+            grid.Child(Div().H(9).Bg(colors[i]));
+        }
+
         return Kit.Section("Stress",
             "2,500 cells, a share of them recoloured every frame. A colour change restyles the cell's quad in place: no " +
             "layout, no repaint. Watch the Frames chart above, then the status bar.",

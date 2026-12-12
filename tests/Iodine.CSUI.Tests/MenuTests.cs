@@ -1,5 +1,7 @@
 using System.Runtime.ExceptionServices;
+
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Tests;
@@ -42,19 +44,19 @@ public class MenuTests
             .Bind("escape", new Close(), context: "Dialog")
             .Bind("secondary-k secondary-w", new Close());
 
-        Assert.Equal(Shown(Keymap.ParseKeys("secondary-shift-s")), Shown(NativeMenuItem.For("Save", new Save()).ShortcutIn(keymap)));
-        Assert.Equal(Shown(Keymap.ParseKeys("secondary-k secondary-w")), Shown(NativeMenuItem.For("Close", new Close()).ShortcutIn(keymap)));
+        Shown(NativeMenuItem.For("Save", new Save()).ShortcutIn(keymap)).Should().Be(Shown(Keymap.ParseKeys("secondary-shift-s")));
+        Shown(NativeMenuItem.For("Close", new Close()).ShortcutIn(keymap)).Should().Be(Shown(Keymap.ParseKeys("secondary-k secondary-w")));
         // Only a binding for an equal action counts; with only contextual ones, the newest of those.
-        Assert.Equal(Shown(Keymap.ParseKeys("ctrl-g")), Shown(NativeMenuItem.For("Go to 10", new GoTo(10)).ShortcutIn(keymap)));
-        Assert.Null(NativeMenuItem.For("Go to 3", new GoTo(3)).ShortcutIn(keymap));
+        Shown(NativeMenuItem.For("Go to 10", new GoTo(10)).ShortcutIn(keymap)).Should().Be(Shown(Keymap.ParseKeys("ctrl-g")));
+        NativeMenuItem.For("Go to 3", new GoTo(3)).ShortcutIn(keymap).Should().BeNull();
         // Set by hand, it wins; a press item shows its own keys.
-        Assert.Equal(Shown(Keymap.ParseKeys("f5")), Shown(NativeMenuItem.For("Save", new Save()).Shortcut("f5").ShortcutIn(keymap)));
-        Assert.Equal(Shown(Keymap.ParseKeys("secondary-c")), Shown(NativeMenuItem.Press("Copy", "secondary-c").ShortcutIn(keymap)));
+        Shown(NativeMenuItem.For("Save", new Save()).Shortcut("f5").ShortcutIn(keymap)).Should().Be(Shown(Keymap.ParseKeys("f5")));
+        Shown(NativeMenuItem.Press("Copy", "secondary-c").ShortcutIn(keymap)).Should().Be(Shown(Keymap.ParseKeys("secondary-c")));
 
         // Windows shows it after a tab.
         var save = NativeMenuItem.For("Save", new Save());
-        Assert.Equal("Save\t" + Shown(Keymap.ParseKeys("secondary-shift-s")), save.LabelWithShortcut("Save", keymap));
-        Assert.Equal("Go to 3", NativeMenuItem.For("Go to 3", new GoTo(3)).LabelWithShortcut("Go to 3", keymap));
+        save.LabelWithShortcut("Save", keymap).Should().Be("Save\t" + Shown(Keymap.ParseKeys("secondary-shift-s")));
+        NativeMenuItem.For("Go to 3", new GoTo(3)).LabelWithShortcut("Go to 3", keymap).Should().Be("Go to 3");
     });
 
     [Fact]
@@ -69,20 +71,20 @@ public class MenuTests
         var save = NativeMenuItem.For("Save", new Save());
 
         outside.Focus();
-        Assert.False(goTo.StateIn(w).Enabled);
-        Assert.True(save.StateIn(w).Enabled);
+        goTo.StateIn(w).Enabled.Should().BeFalse();
+        save.StateIn(w).Enabled.Should().BeTrue();
         editor.Focus();
-        Assert.True(goTo.StateIn(w).Enabled);
-        Assert.False(goTo.StateIn(null).Enabled);   // no window: nothing to act on
+        goTo.StateIn(w).Enabled.Should().BeTrue();
+        goTo.StateIn(null).Enabled.Should().BeFalse();   // no window: nothing to act on
 
         var on = new Signal<bool>(false);
         var count = new Signal<int>(2);
         var item = NativeMenuItem.For("Save", new Save()).Enabled(() => count.Value > 3).Checked(() => on.Value).Label(() => $"Save {count.Value}");
-        Assert.Equal((false, false, "Save 2"), item.StateIn(w));
+        item.StateIn(w).Should().Be((false, false, "Save 2"));
         on.Value = true;
         count.Value = 4;
-        Assert.Equal((true, true, "Save 4"), item.StateIn(w));
-        Assert.Equal((true, false, ""), NativeMenuItem.Separator().StateIn(w));
+        item.StateIn(w).Should().Be((true, true, "Save 4"));
+        NativeMenuItem.Separator().StateIn(w).Should().Be((true, false, ""));
         w.Dispose();
     });
 
@@ -99,23 +101,23 @@ public class MenuTests
         var save = NativeMenuItem.For("Save", new Save());
 
         editor.Focus();
-        Assert.True(save.Invoke(w));
+        save.Invoke(w).Should().BeTrue();
         outside.Focus();
-        Assert.True(save.Invoke(w));
-        Assert.Equal(["editor save", "app save"], log);
+        save.Invoke(w).Should().BeTrue();
+        log.Should().Equal(["editor save", "app save"]);
 
         // Disabled by hand: choosing it (as a key equivalent might) does nothing.
-        Assert.False(NativeMenuItem.For("Save", new Save()).Enabled(() => false).Invoke(w));
+        NativeMenuItem.For("Save", new Save()).Enabled(() => false).Invoke(w).Should().BeFalse();
         // No handler for its action: not taken.
-        Assert.False(NativeMenuItem.For("Go", new GoTo(1)).Invoke(w));
+        NativeMenuItem.For("Go", new GoTo(1)).Invoke(w).Should().BeFalse();
 
         // A press item types its keys: the keymap decides what they do.
         var goToLog = new List<int>();
         var w2 = SignalWindow.Mount(NewHost(), () => Div().SizeFull().OnAction<GoTo>(g => goToLog.Add(g.Line)));
         w2.Keymap = new Keymap().Bind("ctrl-g", new GoTo(7));
         w2.Draw();
-        Assert.True(NativeMenuItem.Press("Go", "ctrl-g").Invoke(w2));
-        Assert.Equal([7], goToLog);
+        NativeMenuItem.Press("Go", "ctrl-g").Invoke(w2).Should().BeTrue();
+        goToLog.Should().Equal([7]);
         w.Dispose();
         w2.Dispose();
     });
@@ -130,27 +132,27 @@ public class MenuTests
             NativeMenuBar.Edit(),
             NativeMenuBar.Window());
         var all = bar.Flatten();
-        Assert.Equal(["a.txt", "b.txt"], all.SkipWhile(i => i.Text != "Recent").Skip(1).Take(2).Select(i => i.Text));
-        Assert.Contains(all, i => i.Text == "Select All");
+        all.SkipWhile(i => i.Text != "Recent").Skip(1).Take(2).Select(i => i.Text).Should().Equal(["a.txt", "b.txt"]);
+        all.Should().Contain(i => i.Text == "Select All");
 
         var app = bar.Menus[0];
-        Assert.Equal("About Demo", app.Items[0].Text);
-        Assert.Equal("Settings", app.Items[2].Text);
+        app.Items[0].Text.Should().Be("About Demo");
+        app.Items[2].Text.Should().Be("Settings");
         var quit = app.Items[^1];
-        Assert.Equal(OperatingSystem.IsMacOS() ? "Quit Demo" : "Exit Demo", quit.Text);
-        Assert.True(quit.OnThisPlatform);
-        Assert.Equal(OperatingSystem.IsMacOS(), app.Items.Single(i => i.Text == "Services").OnThisPlatform);
-        Assert.Equal(OperatingSystem.IsMacOS(), app.Items.Single(i => i.Text == "Hide Demo").OnThisPlatform);
-        Assert.Equal(OperatingSystem.IsMacOS() ? "⌘Q" : "Alt+F4", Shown(quit.ShortcutIn(new Keymap())));
+        quit.Text.Should().Be(OperatingSystem.IsMacOS() ? "Quit Demo" : "Exit Demo");
+        quit.OnThisPlatform.Should().BeTrue();
+        app.Items.Single(i => i.Text == "Services").OnThisPlatform.Should().Be(OperatingSystem.IsMacOS());
+        app.Items.Single(i => i.Text == "Hide Demo").OnThisPlatform.Should().Be(OperatingSystem.IsMacOS());
+        Shown(quit.ShortcutIn(new Keymap())).Should().Be(OperatingSystem.IsMacOS() ? "⌘Q" : "Alt+F4");
     }
 
     [Fact]
     public void A_keystroke_becomes_the_key_equivalent_AppKit_takes()
     {
-        Assert.Equal(("n", (nint)(1 << 20)), MacMenus.Equivalent(new Keystroke(Key.N, Modifiers.Super)));
-        Assert.Equal(("z", (nint)((1 << 20) | (1 << 17))), MacMenus.Equivalent(new Keystroke(Key.Z, Modifiers.Super | Modifiers.Shift)));
-        Assert.Equal(("", (nint)0), MacMenus.Equivalent(new Keystroke(Key.F1, Modifiers.None)));
-        Assert.Equal((",", (nint)(1 << 20)), MacMenus.Equivalent(new Keystroke(Key.Comma, Modifiers.Super)));
-        Assert.Equal(("", (nint)((1 << 18) | (1 << 19))), MacMenus.Equivalent(new Keystroke(Key.Down, Modifiers.Control | Modifiers.Alt)));
+        MacMenus.Equivalent(new Keystroke(Key.N, Modifiers.Super)).Should().Be(("n", (nint)(1 << 20)));
+        MacMenus.Equivalent(new Keystroke(Key.Z, Modifiers.Super | Modifiers.Shift)).Should().Be(("z", (nint)((1 << 20) | (1 << 17))));
+        MacMenus.Equivalent(new Keystroke(Key.F1, Modifiers.None)).Should().Be(("", (nint)0));
+        MacMenus.Equivalent(new Keystroke(Key.Comma, Modifiers.Super)).Should().Be((",", (nint)(1 << 20)));
+        MacMenus.Equivalent(new Keystroke(Key.Down, Modifiers.Control | Modifiers.Alt)).Should().Be(("", (nint)((1 << 18) | (1 << 19))));
     }
 }

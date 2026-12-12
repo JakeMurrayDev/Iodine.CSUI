@@ -37,7 +37,11 @@ static class Micro
         for (int b = 0; b < Batches; b++)
         {
             long t0 = Stopwatch.GetTimestamp();
-            for (int i = 0; i < perBatch; i++) op();
+            for (int i = 0; i < perBatch; i++)
+            {
+                op();
+            }
+
             samples[b] = Stopwatch.GetElapsedTime(t0).TotalMicroseconds / perBatch;
         }
         long total = GC.GetAllocatedBytesForCurrentThread() - a0;
@@ -52,6 +56,9 @@ static class Micro
     public static void WarmUp(Action op, int calls)
     {
         long start = Stopwatch.GetTimestamp();
-        for (int i = 0; i < calls || Stopwatch.GetElapsedTime(start).TotalMilliseconds < 500; i++) op();
+        for (int i = 0; i < calls || Stopwatch.GetElapsedTime(start).TotalMilliseconds < 500; i++)
+        {
+            op();
+        }
     }
 }

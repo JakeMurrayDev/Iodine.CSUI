@@ -19,7 +19,11 @@ internal static partial class UnicodeData
 
     public static uint Props(int cp)
     {
-        if ((uint)cp >= 0x110000) return 0;
+        if ((uint)cp >= 0x110000)
+        {
+            return 0;
+        }
+
         int block = Index[cp >> Shift];
         return Blocks[(block << Shift) | (cp & ((1 << Shift) - 1))];
     }
@@ -58,8 +62,14 @@ internal static partial class UnicodeData
                 opening = data[mid * 3 + 2] == 1;
                 return true;
             }
-            if (c < cp) lo = mid + 1;
-            else hi = mid - 1;
+            if (c < cp)
+            {
+                lo = mid + 1;
+            }
+            else
+            {
+                hi = mid - 1;
+            }
         }
         pair = 0;
         opening = false;

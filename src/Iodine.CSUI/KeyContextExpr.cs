@@ -30,7 +30,11 @@ internal sealed class KeyContextExpr
         var p = new Parser(text);
         int root = p.Or();
         p.SkipSpace();
-        if (p.Pos < text.Length) throw p.Error($"unexpected '{text[p.Pos]}'");
+        if (p.Pos < text.Length)
+        {
+            throw p.Error($"unexpected '{text[p.Pos]}'");
+        }
+
         return new KeyContextExpr(text, p.Terms.ToArray(), root);
     }
 
@@ -49,9 +53,19 @@ internal sealed class KeyContextExpr
             case Op.And: return Eval(term.A, path, level) && Eval(term.B, path, level);
             case Op.Or: return Eval(term.A, path, level) || Eval(term.B, path, level);
             default:
-                if (!Eval(term.B, path, level)) return false;
+                if (!Eval(term.B, path, level))
+                {
+                    return false;
+                }
+
                 for (int outer = level + 1; outer < path.Count; outer++)
-                    if (Eval(term.A, path, outer)) return true;
+                {
+                    if (Eval(term.A, path, outer))
+                    {
+                        return true;
+                    }
+                }
+
                 return false;
         }
     }
@@ -66,14 +80,25 @@ internal sealed class KeyContextExpr
         public FormatException Error(string what) =>
             new($"Key context '{text}': {what} at {Pos + 1}.");
 
-        public void SkipSpace() { while (Pos < text.Length && char.IsWhiteSpace(text[Pos])) Pos++; }
+        public void SkipSpace() { while (Pos < text.Length && char.IsWhiteSpace(text[Pos]))
+            {
+                Pos++;
+            }
+        }
 
         bool Take(string op)
         {
             SkipSpace();
-            if (string.CompareOrdinal(text, Pos, op, 0, op.Length) != 0) return false;
+            if (string.CompareOrdinal(text, Pos, op, 0, op.Length) != 0)
+            {
+                return false;
+            }
             // "!" is not the start of "!=", and ">" never is part of anything longer.
-            if (op == "!" && Pos + 1 < text.Length && text[Pos + 1] == '=') return false;
+            if (op == "!" && Pos + 1 < text.Length && text[Pos + 1] == '=')
+            {
+                return false;
+            }
+
             Pos += op.Length;
             return true;
         }
@@ -81,21 +106,33 @@ internal sealed class KeyContextExpr
         public int Or()
         {
             int left = Within();
-            while (Take("||")) left = Add(Op.Or, left, Within());
+            while (Take("||"))
+            {
+                left = Add(Op.Or, left, Within());
+            }
+
             return left;
         }
 
         int Within()
         {
             int left = And();
-            while (Take(">")) left = Add(Op.Within, left, And());
+            while (Take(">"))
+            {
+                left = Add(Op.Within, left, And());
+            }
+
             return left;
         }
 
         int And()
         {
             int left = Unary();
-            while (Take("&&")) left = Add(Op.And, left, Unary());
+            while (Take("&&"))
+            {
+                left = Add(Op.And, left, Unary());
+            }
+
             return left;
         }
 
@@ -106,12 +143,24 @@ internal sealed class KeyContextExpr
             if (Take("("))
             {
                 int inner = Or();
-                if (!Take(")")) throw Error("expected ')'");
+                if (!Take(")"))
+                {
+                    throw Error("expected ')'");
+                }
+
                 return inner;
             }
             int name = Name();
-            if (Take("==")) return Add(Op.Equal, name, Name());
-            if (Take("!=")) return Add(Op.NotEqual, name, Name());
+            if (Take("=="))
+            {
+                return Add(Op.Equal, name, Name());
+            }
+
+            if (Take("!="))
+            {
+                return Add(Op.NotEqual, name, Name());
+            }
+
             return Add(Op.Name, name);
         }
 
@@ -119,8 +168,16 @@ internal sealed class KeyContextExpr
         {
             SkipSpace();
             int start = Pos;
-            while (Pos < text.Length && (char.IsLetterOrDigit(text[Pos]) || text[Pos] is '_' or '-' or '.' or ':')) Pos++;
-            if (Pos == start) throw Error(Pos < text.Length ? $"expected a name, found '{text[Pos]}'" : "expected a name");
+            while (Pos < text.Length && (char.IsLetterOrDigit(text[Pos]) || text[Pos] is '_' or '-' or '.' or ':'))
+            {
+                Pos++;
+            }
+
+            if (Pos == start)
+            {
+                throw Error(Pos < text.Length ? $"expected a name, found '{text[Pos]}'" : "expected a name");
+            }
+
             return KeyContexts.Id(text.Substring(start, Pos - start));
         }
     }

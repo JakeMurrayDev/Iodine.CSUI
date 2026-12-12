@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Docs.Performance;
@@ -23,7 +24,9 @@ static class Frames
         #region set-text
         Span<char> buffer = stackalloc char[16];
         if (elapsed.TryFormat(buffer, out int written, @"mm\:ss"))
+        {
             clock.SetText(buffer[..written]);   // the same characters again change nothing
+        }
         #endregion
     }
 
@@ -58,7 +61,9 @@ static class Frames
         using (BatchScope())
         {
             for (int i = 0; i < labels.Length; i += 10)
+            {
                 labels[i].Value += " !!!";
+            }
         }
         #endregion
     }

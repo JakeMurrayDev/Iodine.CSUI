@@ -149,7 +149,11 @@ public static class Themes
         get
         {
             var s = S;
-            if (s.Styling is { } scope) return scope.Theme;
+            if (s.Styling is { } scope)
+            {
+                return scope.Theme;
+            }
+
             return Provided.Value is { } provided ? provided.Value : s.App.Value;
         }
     }
@@ -170,7 +174,11 @@ public static class Themes
     public static void FollowSystem()
     {
         var s = S;
-        if (s.Following) return;
+        if (s.Following)
+        {
+            return;
+        }
+
         s.Following = true;
         System = Platform.Theme;
         Platform.ThemeChanged += () => System = Platform.Theme;
@@ -196,8 +204,14 @@ public static partial class UI
         Reactive.Effect(() =>
         {
             _ = provided.Value;
-            if (first) first = false;
-            else UiStore.Current.RequeueStates();
+            if (first)
+            {
+                first = false;
+            }
+            else
+            {
+                UiStore.Current.RequeueStates();
+            }
         });
         return Provide(Themes.Provided, (Memo<Theme>?)provided, content);
     }

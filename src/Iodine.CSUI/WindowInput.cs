@@ -99,10 +99,20 @@ public static class WindowInput
     /// <summary>Whether <paramref name="other"/> is <paramref name="node"/> or inside it in the tree (not where it is drawn).</summary>
     public static bool Contains(this Node node, Node other)
     {
-        if (!node.IsAlive || !other.IsAlive || !ReferenceEquals(node.Store, other.Store)) return false;
+        if (!node.IsAlive || !other.IsAlive || !ReferenceEquals(node.Store, other.Store))
+        {
+            return false;
+        }
+
         var tree = node.Store.Tree;
         for (int n = other.Id; n != 0; n = tree.Parent(n))
-            if (n == node.Id) return true;
+        {
+            if (n == node.Id)
+            {
+                return true;
+            }
+        }
+
         return false;
     }
 
@@ -113,7 +123,11 @@ public static class WindowInput
     public static bool FocusFirst(this Node node)
     {
         int stop = node.Store.FirstTabStop(node.Store.Check(node));
-        if (stop == 0) return false;
+        if (stop == 0)
+        {
+            return false;
+        }
+
         node.Store.RequestFocus(node.Store.NodeOf(stop));
         return true;
     }
@@ -205,10 +219,17 @@ internal sealed partial class UiStore
     {
         for (int i = _windowFocus.Count - 1; i >= 0; i--)
         {
-            if (i >= _windowFocus.Count) continue;
+            if (i >= _windowFocus.Count)
+            {
+                continue;
+            }
+
             var (node, handler) = _windowFocus[i];
             if (!node.IsAlive) { _windowFocus.RemoveAt(i); continue; }
-            if (window.Holds(node.Id)) window.RunWindowFocus(node, handler, now);
+            if (window.Holds(node.Id))
+            {
+                window.RunWindowFocus(node, handler, now);
+            }
         }
     }
 
@@ -227,10 +248,17 @@ internal sealed partial class UiStore
     {
         for (int i = _windowActive.Count - 1; i >= 0; i--)
         {
-            if (i >= _windowActive.Count) continue;
+            if (i >= _windowActive.Count)
+            {
+                continue;
+            }
+
             var (node, handler) = _windowActive[i];
             if (!node.IsAlive) { _windowActive.RemoveAt(i); continue; }
-            if (window.Holds(node.Id)) window.RunWindowActive(node, handler, active);
+            if (window.Holds(node.Id))
+            {
+                window.RunWindowActive(node, handler, active);
+            }
         }
     }
 
@@ -249,10 +277,17 @@ internal sealed partial class UiStore
     {
         for (int i = _windowPointers.Count - 1; i >= 0; i--)
         {
-            if (i >= _windowPointers.Count) continue;
+            if (i >= _windowPointers.Count)
+            {
+                continue;
+            }
+
             var (node, handler) = _windowPointers[i];
             if (!node.IsAlive) { _windowPointers.RemoveAt(i); continue; }
-            if (window.Holds(node.Id)) window.RunWindowHandler(node, handler, e);
+            if (window.Holds(node.Id))
+            {
+                window.RunWindowHandler(node, handler, e);
+            }
         }
     }
 
@@ -261,10 +296,17 @@ internal sealed partial class UiStore
     {
         for (int i = _windowKeys.Count - 1; i >= 0; i--)
         {
-            if (i >= _windowKeys.Count) continue;
+            if (i >= _windowKeys.Count)
+            {
+                continue;
+            }
+
             var (node, handler) = _windowKeys[i];
             if (!node.IsAlive) { _windowKeys.RemoveAt(i); continue; }
-            if (window.Holds(node.Id) && window.RunWindowKey(node, handler, k)) return true;
+            if (window.Holds(node.Id) && window.RunWindowKey(node, handler, k))
+            {
+                return true;
+            }
         }
         return false;
     }
@@ -276,11 +318,24 @@ internal sealed partial class UiStore
 
     internal void SetTabAfter(int id, Node anchor)
     {
-        if (_tabAfter is null && !anchor.IsAlive) return;
+        if (_tabAfter is null && !anchor.IsAlive)
+        {
+            return;
+        }
+
         _tabAfter ??= new();
         for (int i = _tabAfter.Count - 1; i >= 0; i--)
-            if (_tabAfter[i].Id == id || !_tabAfter[i].Node.IsAlive || !_tabAfter[i].Anchor.IsAlive) _tabAfter.RemoveAt(i);
-        if (anchor.IsAlive) _tabAfter.Add((id, NodeOf(id), anchor));
+        {
+            if (_tabAfter[i].Id == id || !_tabAfter[i].Node.IsAlive || !_tabAfter[i].Anchor.IsAlive)
+            {
+                _tabAfter.RemoveAt(i);
+            }
+        }
+
+        if (anchor.IsAlive)
+        {
+            _tabAfter.Add((id, NodeOf(id), anchor));
+        }
     }
 
     // Whether Tab walking from root reaches id's subtree after another node, not where it sits: it was moved, and it and
@@ -288,9 +343,14 @@ internal sealed partial class UiStore
     internal bool TabMoved(int id, int root)
     {
         foreach (var (moved, node, anchor) in _tabAfter!)
+        {
             if (moved == id && node.IsAlive && anchor.IsAlive && Inside(anchor.Id, root) && Inside(id, root)
                 && !Inside(anchor.Id, id) && TabOpenAbove(anchor.Id, root))
+            {
                 return true;
+            }
+        }
+
         return false;
     }
 
@@ -299,7 +359,13 @@ internal sealed partial class UiStore
     internal bool TabOpenAbove(int id, int root)
     {
         for (int n = Tree.Parent(id); n != 0 && n != root; n = Tree.Parent(n))
-            if (Tree.StyleOf(n).Hidden || (Ui[n].Flags & UiFlags.Disabled) != 0 || IsInert(n, Ui[n].Flags)) return false;
+        {
+            if (Tree.StyleOf(n).Hidden || (Ui[n].Flags & UiFlags.Disabled) != 0 || IsInert(n, Ui[n].Flags))
+            {
+                return false;
+            }
+        }
+
         return true;
     }
 
@@ -310,7 +376,10 @@ internal sealed partial class UiStore
         while (from < moves.Count)
         {
             var (id, node, at) = moves[from++];
-            if (at.IsAlive && at.Id == anchor && node.IsAlive) return id;
+            if (at.IsAlive && at.Id == anchor && node.IsAlive)
+            {
+                return id;
+            }
         }
         return 0;
     }
@@ -318,7 +387,13 @@ internal sealed partial class UiStore
     bool Inside(int id, int top)
     {
         for (int n = id; n != 0; n = Tree.Parent(n))
-            if (n == top) return true;
+        {
+            if (n == top)
+            {
+                return true;
+            }
+        }
+
         return false;
     }
 
@@ -332,12 +407,20 @@ internal sealed partial class UiStore
             bool hidden = tree.StyleOf(id).Hidden || IsInert(id, flags);
             bool disabled = (flags & UiFlags.Disabled) != 0;
             if (!hidden && (flags & (UiFlags.Focusable | UiFlags.NotTabStop)) == UiFlags.Focusable
-                && (!disabled || (flags & UiFlags.FocusableDisabled) != 0)) return id;
+                && (!disabled || (flags & UiFlags.FocusableDisabled) != 0))
+            {
+                return id;
+            }
+
             int next = hidden || disabled ? 0 : tree.FirstChild(id);
             if (next == 0)
             {
                 int n = id;
-                while (n != top && tree.NextSibling(n) == 0) n = tree.Parent(n);
+                while (n != top && tree.NextSibling(n) == 0)
+                {
+                    n = tree.Parent(n);
+                }
+
                 next = n == top ? 0 : tree.NextSibling(n);
             }
             id = next;
@@ -351,6 +434,9 @@ internal sealed partial class UiStore
 
     internal void CancelClick(int id)
     {
-        if (_windows.TryGetValue(RootOf(id), out var window)) window.CancelClick();
+        if (_windows.TryGetValue(RootOf(id), out var window))
+        {
+            window.CancelClick();
+        }
     }
 }

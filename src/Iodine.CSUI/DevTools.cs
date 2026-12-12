@@ -1,4 +1,5 @@
 using System.Text;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI;
@@ -100,9 +101,17 @@ public sealed class DevTools : IDisposable
     /// <summary>Show <paramref name="node"/>: its row opens and scrolls into view.</summary>
     public void Select(Node node)
     {
-        if (_disposed || !node.IsAlive) return;
+        if (_disposed || !node.IsAlive)
+        {
+            return;
+        }
+
         var tree = _store.Tree;
-        for (int p = tree.Parent(node.Id); p != 0; p = tree.Parent(p)) _expanded.Add((p, tree.Generation(p)));
+        for (int p = tree.Parent(node.Id); p != 0; p = tree.Parent(p))
+        {
+            _expanded.Add((p, tree.Generation(p)));
+        }
+
         Reactive.Batch(() =>
         {
             _selected.Value = node;
@@ -110,14 +119,21 @@ public sealed class DevTools : IDisposable
             _status.Value = "";
         });
         int index = Flatten().FindIndex(r => r.Id == node.Id && r.Gen == node.Gen);
-        if (index >= 0) _list.ScrollToIndex(index);
+        if (index >= 0)
+        {
+            _list.ScrollToIndex(index);
+        }
+
         _window.RequestFrame();
     }
 
     /// <summary>Pick a node in the target window: the one under the pointer is outlined, and a click shows it here.</summary>
     public void Pick()
     {
-        if (!_disposed) _target.StartPicking();
+        if (!_disposed)
+        {
+            _target.StartPicking();
+        }
     }
 
     /// <summary>Show Elements (0) or Graph (1).</summary>
@@ -126,17 +142,29 @@ public sealed class DevTools : IDisposable
     /// <summary>Catch up with the target now.</summary>
     public void Refresh()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         _refreshQueued = false;
         _refreshTimer.Cancel();
-        if (_selected.Peek() is { IsAlive: false } && _target.Root.IsAlive) _selected.Value = _target.Root;
+        if (_selected.Peek() is { IsAlive: false } && _target.Root.IsAlive)
+        {
+            _selected.Value = _target.Root;
+        }
+
         _tick.Value++;
         _window.RequestFrame();
     }
 
     internal void TargetDrew()
     {
-        if (_refreshQueued || _disposed) return;
+        if (_refreshQueued || _disposed)
+        {
+            return;
+        }
+
         if (RefreshInterval <= TimeSpan.Zero)
         {
             Refresh();
@@ -148,23 +176,40 @@ public sealed class DevTools : IDisposable
 
     internal void PickingChanged(bool picking)
     {
-        if (!_disposed) _picking.Value = picking;
+        if (!_disposed)
+        {
+            _picking.Value = picking;
+        }
     }
 
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
         _refreshTimer.Cancel();
         _flashTimer.Cancel();
         if (_target._devtools == this)
         {
             _target._devtools = null;
-            if (_target.Picking) _target.StopPicking();
-            else _target.Highlight(default);
+            if (_target.Picking)
+            {
+                _target.StopPicking();
+            }
+            else
+            {
+                _target.Highlight(default);
+            }
         }
         GraphNotes.Closed(_graph);
-        if (_targetHost != null) _targetHost.Closed -= Dispose;
+        if (_targetHost != null)
+        {
+            _targetHost.Closed -= Dispose;
+        }
+
         _window.Dispose();
         if (_ownHost is { } host)
         {
@@ -187,8 +232,14 @@ public sealed class DevTools : IDisposable
         Div().FlexRow().ItemsCenter().H(36).Px(8).Gap(6).Bg(Panel).BorderB().BorderColor(Line).Role(Role.Toolbar).Children(
             Button(() => _picking.Value ? "Picking…" : "Pick", () =>
             {
-                if (_target.Picking) _target.StopPicking();
-                else Pick();
+                if (_target.Picking)
+                {
+                    _target.StopPicking();
+                }
+                else
+                {
+                    Pick();
+                }
             }, () => _picking.Value),
             Tab("Elements", 0),
             Tab("Graph", 1),
@@ -208,8 +259,15 @@ public sealed class DevTools : IDisposable
         var b = Div().Px(10).Py(4).Rounded(4).Cursor(CursorStyle.Pointer).Child(Text(label).NoWrap())
             .OnClick(_ => click())
             .Hover(s => s.Bg(HoverBack));
-        if (on != null) b.Bg(() => on() ? SelectedBack : Raised);
-        else b.Bg(Raised);
+        if (on != null)
+        {
+            b.Bg(() => on() ? SelectedBack : Raised);
+        }
+        else
+        {
+            b.Bg(Raised);
+        }
+
         return b;
     }
 
@@ -221,7 +279,11 @@ public sealed class DevTools : IDisposable
     {
         var rows = new List<TreeRow>();
         var root = _target.Root;
-        if (root.IsAlive) Walk(root.Id, 0);
+        if (root.IsAlive)
+        {
+            Walk(root.Id, 0);
+        }
+
         return rows;
 
         void Walk(int id, int depth)
@@ -231,7 +293,12 @@ public sealed class DevTools : IDisposable
             bool has = tree.FirstChild(id) != 0, open = has && _expanded.Contains((id, gen));
             rows.Add(new TreeRow(id, gen, depth, has, open));
             if (open)
-                for (int c = tree.FirstChild(id); c != 0; c = tree.NextSibling(c)) Walk(c, depth + 1);
+            {
+                for (int c = tree.FirstChild(id); c != 0; c = tree.NextSibling(c))
+                {
+                    Walk(c, depth + 1);
+                }
+            }
         }
     }
 
@@ -273,9 +340,16 @@ public sealed class DevTools : IDisposable
             .OnHover(on => _target.Highlight(on && Live(row.Item) ? _store.NodeOf(row.Item.Id) : default))
             .OnClick(e =>
             {
-                if (!Live(row.Item)) return;
+                if (!Live(row.Item))
+                {
+                    return;
+                }
+
                 Select(_store.NodeOf(row.Item.Id));
-                if (e.ClickCount == 2) Toggle(row.Item);
+                if (e.ClickCount == 2)
+                {
+                    Toggle(row.Item);
+                }
             })
             .Focusable(false)
             .Role(Role.ListItem)
@@ -305,12 +379,35 @@ public sealed class DevTools : IDisposable
         }
         ref readonly var st = ref _store.Tree.StyleOf(id);
         var sb = new StringBuilder();
-        if (st.Display == Display.Grid) sb.Append("grid");
-        else if (st.Direction == FlexDirection.Row) sb.Append("row");
-        if (st.Hidden) Add("hidden");
-        if (LayoutTree.IsScrollContainer(st)) Add("scroll");
-        if (_store.Clicks[id] != null) Add("click");
-        if (_store.ActionsOf(id) is { HasContext: true } a) Add(a.Describe());
+        if (st.Display == Display.Grid)
+        {
+            sb.Append("grid");
+        }
+        else if (st.Direction == FlexDirection.Row)
+        {
+            sb.Append("row");
+        }
+
+        if (st.Hidden)
+        {
+            Add("hidden");
+        }
+
+        if (LayoutTree.IsScrollContainer(st))
+        {
+            Add("scroll");
+        }
+
+        if (_store.Clicks[id] != null)
+        {
+            Add("click");
+        }
+
+        if (_store.ActionsOf(id) is { HasContext: true } a)
+        {
+            Add(a.Describe());
+        }
+
         return sb.ToString();
 
         void Add(string s) => (sb.Length > 0 ? sb.Append(" · ") : sb).Append(s);
@@ -318,8 +415,16 @@ public sealed class DevTools : IDisposable
 
     void Toggle(TreeRow r)
     {
-        if (!r.HasChildren) return;
-        if (!_expanded.Remove((r.Id, r.Gen))) _expanded.Add((r.Id, r.Gen));
+        if (!r.HasChildren)
+        {
+            return;
+        }
+
+        if (!_expanded.Remove((r.Id, r.Gen)))
+        {
+            _expanded.Add((r.Id, r.Gen));
+        }
+
         _expandVersion.Value++;
     }
 
@@ -333,20 +438,39 @@ public sealed class DevTools : IDisposable
             case Key.Down when at + 1 < rows.Count: Go(at + 1); return true;
             case Key.Up when at > 0: Go(at - 1); return true;
             case Key.Right when at >= 0:
-                if (rows[at].HasChildren && !rows[at].Expanded) Toggle(rows[at]);
-                else if (at + 1 < rows.Count && rows[at + 1].Depth > rows[at].Depth) Go(at + 1);
+                if (rows[at].HasChildren && !rows[at].Expanded)
+                {
+                    Toggle(rows[at]);
+                }
+                else if (at + 1 < rows.Count && rows[at + 1].Depth > rows[at].Depth)
+                {
+                    Go(at + 1);
+                }
+
                 return true;
             case Key.Left when at >= 0:
-                if (rows[at].Expanded) Toggle(rows[at]);
-                else for (int i = at - 1; i >= 0; i--)
-                    if (rows[i].Depth < rows[at].Depth) { Go(i); break; }
+                if (rows[at].Expanded)
+                {
+                    Toggle(rows[at]);
+                }
+                else
+                {
+                    for (int i = at - 1; i >= 0; i--)
+                    {
+                        if (rows[i].Depth < rows[at].Depth) { Go(i); break; }
+                    }
+                }
+
                 return true;
         }
         return false;
 
         void Go(int i)
         {
-            if (Live(rows[i])) Select(_store.NodeOf(rows[i].Id));
+            if (Live(rows[i]))
+            {
+                Select(_store.NodeOf(rows[i].Id));
+            }
         }
     }
 
@@ -388,7 +512,11 @@ public sealed class DevTools : IDisposable
     {
         var tree = _store.Tree;
         var path = new List<string>();
-        for (int n = id; n != 0 && path.Count < 8; n = tree.Parent(n)) path.Add(n == _target.Root.Id ? "window" : _target.KindOf(n));
+        for (int n = id; n != 0 && path.Count < 8; n = tree.Parent(n))
+        {
+            path.Add(n == _target.Root.Id ? "window" : _target.KindOf(n));
+        }
+
         path.Reverse();
         return string.Join(" › ", path);
     }
@@ -411,7 +539,7 @@ public sealed class DevTools : IDisposable
                     _ = _tick.Value;
                     _ = _editVersion.Value;
                     return _selected.Value is { IsAlive: true } n ? StyleEdit.Read(_store, n.Id, f) : "";
-                }, static (n, v) => { if (!n.IsFocused) n.Text = v; })
+                }, static (n, v) => { if (!n.IsFocused) { n.Text = v; } })
             .OnKeyDown(k =>
             {
                 switch (k.Key)
@@ -420,14 +548,21 @@ public sealed class DevTools : IDisposable
                     case Key.Escape: input.Text = Current(f); return true;
                     case Key.Up or Key.Down:
                         float step = (k.Modifiers & Modifiers.Shift) != 0 ? 10 : (k.Modifiers & Modifiers.Alt) != 0 ? 0.1f : 1;
-                        if (StyleEdit.Step(f, input.Text, k.Key == Key.Up ? step : -step, AutoSize(f)) is { } next) Commit(input, f, next);
+                        if (StyleEdit.Step(f, input.Text, k.Key == Key.Up ? step : -step, AutoSize(f)) is { } next)
+                        {
+                            Commit(input, f, next);
+                        }
+
                         return true;
                 }
                 return false;
             })
             .OnFocus(on =>
             {
-                if (!on && input.IsAlive && input.Text != Current(f)) Commit(input, f, input.Text);
+                if (!on && input.IsAlive && input.Text != Current(f))
+                {
+                    Commit(input, f, input.Text);
+                }
             });
         var label = Text(info.Name).W(96).NoWrap()
             .TextColor(() => IsDefault(f) ? Dim : Ink);
@@ -440,12 +575,23 @@ public sealed class DevTools : IDisposable
                 {
                     if (_drag is not { } drag || drag.Label != label || _window.Captured != label)
                     {
-                        if (_drag?.Label == label) _drag = null;
+                        if (_drag?.Label == label)
+                        {
+                            _drag = null;
+                        }
+
                         return;
                     }
                     float steps = MathF.Round((m.Position.X - drag.X) / 2);
-                    if ((m.Modifiers & Modifiers.Shift) != 0) steps *= 10;
-                    if (StyleEdit.Step(f, drag.From, steps, AutoSize(f)) is { } next && next != input.Text) Commit(input, f, next);
+                    if ((m.Modifiers & Modifiers.Shift) != 0)
+                    {
+                        steps *= 10;
+                    }
+
+                    if (StyleEdit.Step(f, drag.From, steps, AutoSize(f)) is { } next && next != input.Text)
+                    {
+                        Commit(input, f, next);
+                    }
                 });
         }
         var swatch = info.Kind is StyleEdit.Kind.Color or StyleEdit.Kind.OptionalColor
@@ -468,7 +614,11 @@ public sealed class DevTools : IDisposable
     {
         _ = _tick.Value;
         _ = _editVersion.Value;
-        if (_selected.Value is not { IsAlive: true } n) return Rgba.Transparent;
+        if (_selected.Value is not { IsAlive: true } n)
+        {
+            return Rgba.Transparent;
+        }
+
         return f switch
         {
             StyleField.Background => _store.BackgroundOf(n.Id),
@@ -480,7 +630,11 @@ public sealed class DevTools : IDisposable
     /// <summary>Where an automatic width or height starts stepping from: the node's laid-out size.</summary>
     float AutoSize(StyleField f)
     {
-        if (_selected.Peek() is not { IsAlive: true } n) return 0;
+        if (_selected.Peek() is not { IsAlive: true } n)
+        {
+            return 0;
+        }
+
         ref readonly var b = ref _store.Tree.Box(n.Id);
         return f is StyleField.Height or StyleField.MinHeight or StyleField.MaxHeight ? b.Height : b.Width;
     }
@@ -494,7 +648,11 @@ public sealed class DevTools : IDisposable
     /// <summary>Write <paramref name="text"/> to the selected node's property, remembering what it was the first time.</summary>
     void Commit(Node input, StyleField f, string text)
     {
-        if (_selected.Peek() is not { IsAlive: true } node) return;
+        if (_selected.Peek() is not { IsAlive: true } node)
+        {
+            return;
+        }
+
         string before = StyleEdit.Read(_store, node.Id, f);
         if (text.Trim() == before)
         {
@@ -508,10 +666,18 @@ public sealed class DevTools : IDisposable
             return;
         }
         var key = (node.Id, node.Gen);
-        if (!_edits.TryGetValue(key, out var edits)) _edits[key] = edits = new();
+        if (!_edits.TryGetValue(key, out var edits))
+        {
+            _edits[key] = edits = new();
+        }
+
         edits.TryAdd(f, before);
         string now = StyleEdit.Read(_store, node.Id, f);
-        if (now == edits[f]) edits.Remove(f);   // back where it started: no longer an edit
+        if (now == edits[f])
+        {
+            edits.Remove(f);   // back where it started: no longer an edit
+        }
+
         input.Text = now;
         Reactive.Batch(() =>
         {
@@ -524,8 +690,16 @@ public sealed class DevTools : IDisposable
     /// <summary>Put the selected node's edited properties back as they were.</summary>
     void Revert()
     {
-        if (_selected.Peek() is not { IsAlive: true } node || !_edits.Remove((node.Id, node.Gen), out var edits)) return;
-        foreach (var (f, was) in edits) StyleEdit.Write(node, f, was);
+        if (_selected.Peek() is not { IsAlive: true } node || !_edits.Remove((node.Id, node.Gen), out var edits))
+        {
+            return;
+        }
+
+        foreach (var (f, was) in edits)
+        {
+            StyleEdit.Write(node, f, was);
+        }
+
         Reactive.Batch(() =>
         {
             _status.Value = $"Reverted {edits.Count}";
@@ -540,14 +714,25 @@ public sealed class DevTools : IDisposable
     /// </summary>
     internal string StyleCode()
     {
-        if (_selected.Peek() is not { IsAlive: true } node) return "";
+        if (_selected.Peek() is not { IsAlive: true } node)
+        {
+            return "";
+        }
+
         var sb = new StringBuilder();
         bool edited = _edits.TryGetValue((node.Id, node.Gen), out var edits) && edits.Count > 0;
         foreach (var f in Fields)
         {
-            if (edited ? !edits!.ContainsKey(f) : StyleEdit.IsDefault(_store, node.Id, f)) continue;
+            if (edited ? !edits!.ContainsKey(f) : StyleEdit.IsDefault(_store, node.Id, f))
+            {
+                continue;
+            }
+
             string line = StyleEdit.Code(f, StyleEdit.Read(_store, node.Id, f));
-            if (line.Length > 0) sb.Append(line).Append('\n');
+            if (line.Length > 0)
+            {
+                sb.Append(line).Append('\n');
+            }
         }
         return sb.ToString();
     }
@@ -582,7 +767,11 @@ public sealed class DevTools : IDisposable
     GraphModel BuildGraph()
     {
         _ = _tick.Value;
-        if (_tab.Value != 1 || _selected.Value is not { IsAlive: true } ui) return GraphModel.Empty;
+        if (_tab.Value != 1 || _selected.Value is not { IsAlive: true } ui)
+        {
+            return GraphModel.Empty;
+        }
+
         var g = _graph;
         g.Notes?.Prune(g);
 
@@ -593,7 +782,11 @@ public sealed class DevTools : IDisposable
         GraphQuery.BindingsOf(g, ui.Id, ui.Gen, first);
         layers.Add(first);
         int count = first.Count;
-        foreach (var b in first) where[b.Id] = -1;
+        foreach (var b in first)
+        {
+            where[b.Id] = -1;
+        }
+
         for (int l = 1; l < MaxLayers && count < MaxBoxes; l++)
         {
             var next = new List<GraphItem>();
@@ -603,9 +796,18 @@ public sealed class DevTools : IDisposable
                 reads.Clear();
                 GraphQuery.Reads(g, item.Id, reads);
                 foreach (var r in reads)
-                    if (where.TryAdd(r.Id, -1) && count++ < MaxBoxes) next.Add(r);
+                {
+                    if (where.TryAdd(r.Id, -1) && count++ < MaxBoxes)
+                    {
+                        next.Add(r);
+                    }
+                }
             }
-            if (next.Count == 0) break;
+            if (next.Count == 0)
+            {
+                break;
+            }
+
             layers.Add(next);
         }
 
@@ -632,15 +834,27 @@ public sealed class DevTools : IDisposable
                 var key = (item.Id, item.Gen);
                 long until = 0;
                 if (_runsSeen.TryGetValue(key, out var seen))
+                {
                     until = runs > seen.Runs ? now + Dispatcher.Ticks(TimeSpan.FromMilliseconds(700)) : seen.Until;
+                }
+
                 _runsSeen[key] = (runs, until);
                 bool flash = until > now;
-                if (flash) flashUntil = Math.Max(flashUntil, until);
+                if (flash)
+                {
+                    flashUntil = Math.Max(flashUntil, until);
+                }
+
                 var readers = new List<GraphItem>();
                 GraphQuery.ReadBy(g, item.Id, readers);
                 int others = 0;
                 foreach (var r in readers)
-                    if (!where.ContainsKey(r.Id)) others++;
+                {
+                    if (!where.ContainsKey(r.Id))
+                    {
+                        others++;
+                    }
+                }
                 // The name if it has one, with where it was made below; else where it was made. A site is kept for
                 // all made while recording, so one with neither was made before that.
                 string? name = GraphQuery.Name(g, item.Id), site = GraphQuery.Site(g, item.Id);
@@ -655,13 +869,22 @@ public sealed class DevTools : IDisposable
         for (int b = 1; b < boxes.Count; b++)
         {
             var box = boxes[b];
-            if (box.Layer == 1) edges.Add((b, 0));
+            if (box.Layer == 1)
+            {
+                edges.Add((b, 0));
+            }
+
             if (g.Nodes[box.Id].Kind is NodeKind.Effect or NodeKind.Memo)
             {
                 var reads = new List<GraphItem>();
                 GraphQuery.Reads(g, box.Id, reads);
                 foreach (var r in reads)
-                    if (where.TryGetValue(r.Id, out int from) && from > 0) edges.Add((from, b));
+                {
+                    if (where.TryGetValue(r.Id, out int from) && from > 0)
+                    {
+                        edges.Add((from, b));
+                    }
+                }
             }
         }
         if (flashUntil > 0)
@@ -728,7 +951,11 @@ public sealed class DevTools : IDisposable
             Text(b.Runs > 0 ? $"{b.Kind} · ran {b.Runs}×" : b.Kind).TextColor(Dim).TextSize(11).NoWrap().Truncate(),
             Text(b.Label).NoWrap().Truncate().SemiBold(),
             Text(b.Value is { } v ? b.Site is { } s ? $"{v}  ({s})" : v : b.Site ?? "").FontMono().TextSize(11).TextColor(b.Value != null ? ValueInk : Dim).NoWrap().Truncate());
-        if (b.Others > 0) box.Child(Text($"+{b.Others} other reader{(b.Others == 1 ? "" : "s")}").TextColor(Dim).TextSize(11).NoWrap());
+        if (b.Others > 0)
+        {
+            box.Child(Text($"+{b.Others} other reader{(b.Others == 1 ? "" : "s")}").TextColor(Dim).TextSize(11).NoWrap());
+        }
+
         return box;
     }
 }

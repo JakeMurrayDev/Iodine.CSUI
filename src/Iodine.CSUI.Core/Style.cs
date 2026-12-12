@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+
 using Iodine.CSUI.Typography;
 
 namespace Iodine.CSUI;
@@ -206,7 +207,11 @@ static class Opt
 [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     public static T? Get<T>(byte b) where T : unmanaged, Enum
     {
-        if (b == 0) return null;
+        if (b == 0)
+        {
+            return null;
+        }
+
         byte v = (byte)(b - 1);
         return System.Runtime.CompilerServices.Unsafe.As<byte, T>(ref v);
     }
@@ -230,7 +235,10 @@ record struct OptionalRgba
         set
         {
             if (value is { } c) { _r = c.R; _g = c.G; _b = c.B; _a = Opt.Set(c.A); }
-            else this = default;
+            else
+            {
+                this = default;
+            }
         }
     }
 }
@@ -247,7 +255,10 @@ record struct OptionalShadow
         set
         {
             if (value is { } v) { _color.Value = v.Color; _offset = v.Offset; _blur = v.Blur; _spread = v.Spread; }
-            else this = default;
+            else
+            {
+                this = default;
+            }
         }
     }
 }

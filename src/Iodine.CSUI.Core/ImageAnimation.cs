@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Diagnostics;
+
 using StbImageSharp;
 
 namespace Iodine.CSUI;
@@ -55,7 +56,11 @@ public sealed class ImageAnimation
     internal int FrameAt(long ms, out long nextMs)
     {
         long duration = _ends[^1];
-        if (ms < 0) ms = 0;
+        if (ms < 0)
+        {
+            ms = 0;
+        }
+
         long play = ms / duration;
         if (Iterations > 0 && play >= Iterations)
         {
@@ -67,10 +72,21 @@ public sealed class ImageAnimation
         while (lo < hi)
         {
             int mid = (lo + hi) >> 1;
-            if (_ends[mid] > t) hi = mid; else lo = mid + 1;
+            if (_ends[mid] > t)
+            {
+                hi = mid;
+            }
+            else
+            {
+                lo = mid + 1;
+            }
         }
         nextMs = play * duration + _ends[lo];
-        if (Iterations > 0 && lo == _ends.Length - 1 && play == Iterations - 1) nextMs = long.MaxValue;   // the last frame of the last play stays
+        if (Iterations > 0 && lo == _ends.Length - 1 && play == Iterations - 1)
+        {
+            nextMs = long.MaxValue;   // the last frame of the last play stays
+        }
+
         return lo;
     }
 
@@ -85,16 +101,32 @@ public sealed class ImageAnimation
     {
         frames = 0;
         iterations = 1;
-        if (gif.Length < 13 || !gif.StartsWith("GIF8"u8)) return false;
+        if (gif.Length < 13 || !gif.StartsWith("GIF8"u8))
+        {
+            return false;
+        }
+
         int at = 13;
-        if ((gif[10] & 0x80) != 0) at += 3 << ((gif[10] & 7) + 1);
+        if ((gif[10] & 0x80) != 0)
+        {
+            at += 3 << ((gif[10] & 7) + 1);
+        }
+
         while (at < gif.Length)
         {
             byte block = gif[at++];
-            if (block == 0x3B) break;   // trailer
+            if (block == 0x3B)
+            {
+                break;   // trailer
+            }
+
             if (block == 0x21)
             {
-                if (at + 1 >= gif.Length) break;
+                if (at + 1 >= gif.Length)
+                {
+                    break;
+                }
+
                 byte label = gif[at++];
                 if (label == 0xFF && at + 16 <= gif.Length && gif[at] == 11
                     && (gif.Slice(at + 1, 11).SequenceEqual("NETSCAPE2.0"u8) || gif.Slice(at + 1, 11).SequenceEqual("ANIMEXTS1.0"u8))
@@ -103,19 +135,36 @@ public sealed class ImageAnimation
                     int loops = BinaryPrimitives.ReadUInt16LittleEndian(gif[(at + 14)..]);
                     iterations = loops == 0 ? 0 : loops + 1;
                 }
-                if (!SkipSubBlocks(gif, ref at)) break;
+                if (!SkipSubBlocks(gif, ref at))
+                {
+                    break;
+                }
             }
             else if (block == 0x2C)
             {
-                if (at + 9 > gif.Length) break;
+                if (at + 9 > gif.Length)
+                {
+                    break;
+                }
+
                 byte packed = gif[at + 8];
                 at += 9;
-                if ((packed & 0x80) != 0) at += 3 << ((packed & 7) + 1);
+                if ((packed & 0x80) != 0)
+                {
+                    at += 3 << ((packed & 7) + 1);
+                }
+
                 at++;   // LZW minimum code size
                 frames++;
-                if (!SkipSubBlocks(gif, ref at)) break;
+                if (!SkipSubBlocks(gif, ref at))
+                {
+                    break;
+                }
             }
-            else break;
+            else
+            {
+                break;
+            }
         }
         return frames > 0;
     }
@@ -125,7 +174,11 @@ public sealed class ImageAnimation
         while (at < gif.Length)
         {
             int n = gif[at++];
-            if (n == 0) return true;
+            if (n == 0)
+            {
+                return true;
+            }
+
             at += n;
         }
         return false;
@@ -134,21 +187,33 @@ public sealed class ImageAnimation
     /// <summary>Decode every frame of an animated GIF, composed as each shows. Null if it holds one image.</summary>
     internal static ImageData? DecodeGif(ReadOnlySpan<byte> gif)
     {
-        if (!ReadGif(gif, out int count, out int iterations) || count < 2) return null;
+        if (!ReadGif(gif, out int count, out int iterations) || count < 2)
+        {
+            return null;
+        }
+
         var frames = new List<ImageData>(count);
         var delays = new List<int>(count);
         unsafe
         {
             fixed (byte* p = gif)
-            using (var stream = new UnmanagedMemoryStream(p, gif.Length))
-                foreach (var f in ImageResult.AnimatedGifFramesFromStream(stream, ColorComponents.RedGreenBlueAlpha))
+            {
+                using (var stream = new UnmanagedMemoryStream(p, gif.Length))
+                {
+                    foreach (var f in ImageResult.AnimatedGifFramesFromStream(stream, ColorComponents.RedGreenBlueAlpha))
                 {
                     // The decoder hands back one buffer, drawn over for each frame: each is copied (premultiplied).
                     frames.Add(ImageData.FromRgba(f.Width, f.Height, f.Data, premultiplied: false));
                     delays.Add(f.DelayInMs);
                 }
+                }
+            }
         }
-        if (frames.Count < 2) return frames.Count == 1 ? frames[0] : null;
+        if (frames.Count < 2)
+        {
+            return frames.Count == 1 ? frames[0] : null;
+        }
+
         var all = frames.ToArray();
         all[0].Animation = new ImageAnimation(all, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(delays), iterations);
         return all[0];

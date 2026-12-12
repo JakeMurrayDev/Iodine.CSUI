@@ -32,7 +32,11 @@ static class Allocation
     {
         long start = Stopwatch.GetTimestamp();
         int n = 0;
-        while (n < count || Stopwatch.GetElapsedTime(start) < WarmUpTime) step(n++);
+        while (n < count || Stopwatch.GetElapsedTime(start) < WarmUpTime)
+        {
+            step(n++);
+        }
+
         return n;
     }
 
@@ -47,7 +51,11 @@ static class Allocation
         for (int window = 0; window < 3 && least > budget; window++, from += steps)
         {
             long a0 = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = from; i < from + steps; i++) step(i);
+            for (int i = from; i < from + steps; i++)
+            {
+                step(i);
+            }
+
             least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - a0);
         }
         return least;

@@ -1,5 +1,7 @@
 using System.Collections.Immutable;
+
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.Headless.CSUI;
@@ -148,19 +150,34 @@ public abstract class ComboboxBase<T>
         {
             _ = _itemsVersion.Value;
             int n = 0;
-            foreach (var item in _list) if (!item.Gone && Shows(item)) n++;
+            foreach (var item in _list)
+            {
+                if (!item.Gone && Shows(item))
+                {
+                    n++;
+                }
+            }
+
             return n;
         }
     }
 
     private protected bool IsDisabled
     {
-        get { using (UntrackScope()) return Disabled is { } d && d(); }
+        get { using (UntrackScope())
+            {
+                return Disabled is { } d && d();
+            }
+        }
     }
 
     private protected bool IsReadOnly
     {
-        get { using (UntrackScope()) return ReadOnly is { } r && r(); }
+        get { using (UntrackScope())
+            {
+                return ReadOnly is { } r && r();
+            }
+        }
     }
 
     private protected TextFilter Matcher => _matcher ??= new TextFilter(Culture);
@@ -177,9 +194,21 @@ public abstract class ComboboxBase<T>
     public Node Label(Node node)
     {
         _label = Parts.Label(node, () => _inside || !_input.IsAlive ? _trigger : _input, static _ => { });
-        if (_input.IsAlive && !_inside) _input.LabelledBy(node);
-        if (_trigger.IsAlive && !_input.IsAlive) _trigger.LabelledBy(node);
-        if (_listNode.IsAlive) _listNode.LabelledBy(node);
+        if (_input.IsAlive && !_inside)
+        {
+            _input.LabelledBy(node);
+        }
+
+        if (_trigger.IsAlive && !_input.IsAlive)
+        {
+            _trigger.LabelledBy(node);
+        }
+
+        if (_listNode.IsAlive)
+        {
+            _listNode.LabelledBy(node);
+        }
+
         return _label;
     }
 
@@ -209,13 +238,21 @@ public abstract class ComboboxBase<T>
         _nav.Control(field);
         field.Role(Role.ComboBox).HasPopup(AccessPopup.ListBox).Expanded(() => _store.Open)
             .State(NodeStates.ReadOnly | NodeStates.Required, () => Parts.Flags(ReadOnly, Required));
-        if (_label.IsAlive && !_inside) field.LabelledBy(_label);
+        if (_label.IsAlive && !_inside)
+        {
+            field.LabelledBy(_label);
+        }
+
         field.Bind(Displayed, static (n, s) => n.Text = s);
         field.FilterEdits(Ask);
         field.OnTextChange(Edited);
         field.PassKeys(Passes);
         field.OnKeyDown(InputKey);
-        if (Disabled is not null) field.Disabled(Disabled);
+        if (Disabled is not null)
+        {
+            field.Disabled(Disabled);
+        }
+
         InputMade();
         if (_inside)
         {
@@ -227,7 +264,10 @@ public abstract class ComboboxBase<T>
             _store.TakesFocus = false;
             _store.AddTrigger(field).Disabled = Disabled;
             field.OnMouseDown(InputDown);
-            if (_trigger.IsAlive) Outside(_trigger);
+            if (_trigger.IsAlive)
+            {
+                Outside(_trigger);
+            }
         }
         return field;
     }
@@ -243,13 +283,20 @@ public abstract class ComboboxBase<T>
         _store.AddTrigger(node).Disabled = Disabled;
         node.OnMouseDown(TriggerDown).OnClick(TriggerClick).OnKeyDown(TriggerKey);
         Parts.Button(node, Disabled, focusableWhenDisabled: false, inGroup: false);
-        if (_input.IsAlive && !_inside) Outside(node);
+        if (_input.IsAlive && !_inside)
+        {
+            Outside(node);
+        }
         else
         {
             // No field yet: it comes in the popup as it opens, so the trigger is the combo box and the popup takes focus.
             _store.TakesFocus = true;
             node.Role(Role.ComboBox).HasPopup(AccessPopup.ListBox).Expanded(() => _store.Open);
-            if (_label.IsAlive) node.LabelledBy(_label);
+            if (_label.IsAlive)
+            {
+                node.LabelledBy(_label);
+            }
+
             TriggerMade(node);
         }
         return node;
@@ -270,7 +317,11 @@ public abstract class ComboboxBase<T>
         _clear = node;
         node.Role(Role.Button).Focusable(false).KeepsFocus().Hidden(() => !HasSomethingToClear())
             .OnClick(ClearPressed);
-        if (Disabled is not null) node.Disabled(Disabled);
+        if (Disabled is not null)
+        {
+            node.Disabled(Disabled);
+        }
+
         return node;
     }
 
@@ -306,8 +357,16 @@ public abstract class ComboboxBase<T>
         _popup = node;
         ApplyOptions();
         bool own = !_listNode.IsAlive;
-        if (own) ListBox(node);
-        if (!_inside) node.KeepsFocus();
+        if (own)
+        {
+            ListBox(node);
+        }
+
+        if (!_inside)
+        {
+            node.KeepsFocus();
+        }
+
         return _store.Surface(node, own ? Role.ListBox : _inside ? Role.Dialog : Role.Unknown);
     }
 
@@ -325,10 +384,22 @@ public abstract class ComboboxBase<T>
     {
         _listNode = node;
         _nav.Root(node);
-        if (node.Style.OverflowY != Overflow.Scroll) node.OverflowYScroll();
+        if (node.Style.OverflowY != Overflow.Scroll)
+        {
+            node.OverflowYScroll();
+        }
+
         node.Focusable(false).KeepsFocus();
-        if (_label.IsAlive) node.LabelledBy(_label);
-        if (ReadOnly is not null) node.State(NodeStates.ReadOnly, ReadOnly);
+        if (_label.IsAlive)
+        {
+            node.LabelledBy(_label);
+        }
+
+        if (ReadOnly is not null)
+        {
+            node.State(NodeStates.ReadOnly, ReadOnly);
+        }
+
         ListMade(node);
         return node;
     }
@@ -359,7 +430,11 @@ public abstract class ComboboxBase<T>
     public Node Group(Node node, Node label = default)
     {
         node.Role(Role.Group).Hidden(() => !AnyShownIn(node));
-        if (label.IsAlive) node.LabelledBy(label);
+        if (label.IsAlive)
+        {
+            node.LabelledBy(label);
+        }
+
         return node;
     }
 
@@ -395,7 +470,11 @@ public abstract class ComboboxBase<T>
 
     void ApplyOptions()
     {
-        if (_applied) return;
+        if (_applied)
+        {
+            return;
+        }
+
         _applied = true;
         _nav.Loop = Loop;
         _nav.StopsBetweenEnds = StopsBetweenEnds;
@@ -417,7 +496,11 @@ public abstract class ComboboxBase<T>
         node.Role(Role.Option).Focusable(false).Hidden(item.Hide).OnClick(item.Clicked);
         ItemMade(item, node);
         var off = Disabled is null ? item.Disabled : item.Disabled is null ? Disabled : item.Off;
-        if (off is not null) node.Disabled(off);
+        if (off is not null)
+        {
+            node.Disabled(off);
+        }
+
         OnCleanup(item.Removed);
         return node;
     }
@@ -427,7 +510,10 @@ public abstract class ComboboxBase<T>
     internal void RemoveItem(ComboboxItem<T> item)
     {
         item.Gone = true;
-        if (_items.TryGetValue(item.Node, out var e) && e == item) _items.Remove(item.Node);
+        if (_items.TryGetValue(item.Node, out var e) && e == item)
+        {
+            _items.Remove(item.Node);
+        }
         // Marked rather than taken out at once, so removing every option costs a sweep, not a search each.
         if (++_gone > 16 && _gone * 2 > _list.Count)
         {
@@ -439,7 +525,10 @@ public abstract class ComboboxBase<T>
 
     internal bool IsDisabledNow(ComboboxItem<T> item)
     {
-        using (UntrackScope()) return (item.Disabled is { } d && d()) || (Disabled is { } r && r());
+        using (UntrackScope())
+        {
+            return (item.Disabled is { } d && d()) || (Disabled is { } r && r());
+        }
     }
 
     internal virtual bool IsSelected(T value) => false;
@@ -453,10 +542,18 @@ public abstract class ComboboxBase<T>
     string Query()
     {
         QueryVersion++;
-        if (!FiltersNow) return "";
+        if (!FiltersNow)
+        {
+            return "";
+        }
+
         var raw = _frozen.Value ?? _text.Value;
         var q = raw.AsSpan().Trim();
-        if (q.IsEmpty || Bypassed(raw)) return "";
+        if (q.IsEmpty || Bypassed(raw))
+        {
+            return "";
+        }
+
         return q.Length == raw.Length ? raw : q.ToString();
     }
 
@@ -474,27 +571,48 @@ public abstract class ComboboxBase<T>
     internal bool Shows(ComboboxItem<T> item)
     {
         var q = _query.Value;
-        if (item.At == QueryVersion) return item.Shown;
+        if (item.At == QueryVersion)
+        {
+            return item.Shown;
+        }
+
         item.At = QueryVersion;
         return item.Shown = q.Length == 0 || (Filter is { } f ? f(item.Value, q) : Matcher.Contains(item.LabelNow, q));
     }
 
     bool ShowsNode(Node node)
     {
-        using (UntrackScope()) return _items.TryGetValue(node, out var item) && Shows(item);
+        using (UntrackScope())
+        {
+            return _items.TryGetValue(node, out var item) && Shows(item);
+        }
     }
 
     bool AnyShown()
     {
         _ = _itemsVersion.Value;
-        foreach (var item in _list) if (!item.Gone && Shows(item)) return true;
+        foreach (var item in _list)
+        {
+            if (!item.Gone && Shows(item))
+            {
+                return true;
+            }
+        }
+
         return false;
     }
 
     bool AnyShownIn(Node group)
     {
         _ = _itemsVersion.Value;
-        foreach (var item in _list) if (!item.Gone && group.Contains(item.Node) && Shows(item)) return true;
+        foreach (var item in _list)
+        {
+            if (!item.Gone && group.Contains(item.Node) && Shows(item))
+            {
+                return true;
+            }
+        }
+
         return false;
     }
 
@@ -506,13 +624,25 @@ public abstract class ComboboxBase<T>
     // Asked before an edit the user makes: refused while read-only, or when OnInputChange cancels it.
     bool Ask(ReadOnlySpan<char> text, int start, int end, ReadOnlySpan<char> insert, EditSource source)
     {
-        if (IsReadOnly || IsDisabled) return false;
-        if (OnInputChange is null) return true;
+        if (IsReadOnly || IsDisabled)
+        {
+            return false;
+        }
+
+        if (OnInputChange is null)
+        {
+            return true;
+        }
+
         var next = string.Concat(text[..start], insert, text[end..]);
         var d = new ChangeDetails(next.Length == 0 ? ChangeReason.InputClear : ChangeReason.InputChange,
             source == EditSource.Assistive ? null : PointerKind.Keyboard);
         OnInputChange(next, ref d);
-        if (d.IsCanceled) return false;
+        if (d.IsCanceled)
+        {
+            return false;
+        }
+
         _accepted = next;
         return true;
     }
@@ -530,17 +660,42 @@ public abstract class ComboboxBase<T>
         _frozen.Value = null;
         _text.Value = text;
         bool blank = text.AsSpan().Trim().IsEmpty;
-        if (_listNode.IsAlive && _listNode.ScrollOffset != default) _listNode.ScrollOffset = default;
+        if (_listNode.IsAlive && _listNode.ScrollOffset != default)
+        {
+            _listNode.ScrollOffset = default;
+        }
+
         if (!blank && !_store.IsOpenNow && !IsReadOnly && !IsDisabled)
         {
             OpenList(ChangeReason.InputChange, PointerKind.Keyboard);
-            if (AutoHighlightNow && _items.Count == 0) Pend(PendFirst);
+            if (AutoHighlightNow && _items.Count == 0)
+            {
+                Pend(PendFirst);
+            }
         }
-        else if (blank && _store.IsOpenNow && !OpenOnInputClick && !_inside) CloseList(ChangeReason.InputClear, PointerKind.Keyboard);
-        if (!blank) _typed.Value = true;   // after opening, which starts it again
-        if (!_store.IsOpenNow) return;
-        if (AutoHighlightNow && !blank) _nav.Highlight(_nav.Edge(false), null, reveal: true);
-        else if (!HighlightsAlways) _nav.Highlight(default);
+        else if (blank && _store.IsOpenNow && !OpenOnInputClick && !_inside)
+        {
+            CloseList(ChangeReason.InputClear, PointerKind.Keyboard);
+        }
+
+        if (!blank)
+        {
+            _typed.Value = true;   // after opening, which starts it again
+        }
+
+        if (!_store.IsOpenNow)
+        {
+            return;
+        }
+
+        if (AutoHighlightNow && !blank)
+        {
+            _nav.Highlight(_nav.Edge(false), null, reveal: true);
+        }
+        else if (!HighlightsAlways)
+        {
+            _nav.Highlight(default);
+        }
     }
 
     private protected virtual bool AutoHighlightNow => AutoHighlight;
@@ -550,12 +705,19 @@ public abstract class ComboboxBase<T>
     /// <summary>Set the field's text as the component does (a choice filling it, a clear), asking <see cref="OnInputChange"/> first.</summary>
     private protected bool SetText(string text, ChangeReason reason, PointerKind? by = null)
     {
-        if (string.Equals(_text.Peek(), text, StringComparison.Ordinal)) return true;
+        if (string.Equals(_text.Peek(), text, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
         if (OnInputChange is { } ask)
         {
             var d = new ChangeDetails(reason, by);
             ask(text, ref d);
-            if (d.IsCanceled) return false;
+            if (d.IsCanceled)
+            {
+                return false;
+            }
         }
         _text.Value = text;
         return true;
@@ -566,11 +728,22 @@ public abstract class ComboboxBase<T>
     // The clear button: the text and what is chosen, the highlight, and focus back in the field.
     void ClearPressed(ClickEvent click)
     {
-        if (IsDisabled || IsReadOnly) return;
-        if (!SetText("", ChangeReason.ClearPress, click.Pointer)) return;
+        if (IsDisabled || IsReadOnly)
+        {
+            return;
+        }
+
+        if (!SetText("", ChangeReason.ClearPress, click.Pointer))
+        {
+            return;
+        }
+
         ClearChoice(ChangeReason.ClearPress, click.Pointer);
         _nav.Highlight(default, click.Pointer);
-        if (_input.IsAlive && _input.CanFocus) _input.Focus();
+        if (_input.IsAlive && _input.CanFocus)
+        {
+            _input.Focus();
+        }
     }
 
     private protected virtual void ClearChoice(ChangeReason reason, PointerKind? by) { }
@@ -585,22 +758,46 @@ public abstract class ComboboxBase<T>
 
     bool InputKey(KeyDownEvent k)
     {
-        if (IsDisabled) return false;
-        if (ChipKey(in k)) return true;
-        if (k.Modifiers != Modifiers.None) return false;
+        if (IsDisabled)
+        {
+            return false;
+        }
+
+        if (ChipKey(in k))
+        {
+            return true;
+        }
+
+        if (k.Modifiers != Modifiers.None)
+        {
+            return false;
+        }
+
         switch (k.Key)
         {
             case Key.Down or Key.Up:
                 if (!_store.IsOpenNow)
                 {
-                    if (OpenList(ChangeReason.ListNavigation, PointerKind.Keyboard)) Pend(ArrowOpening(k.Key == Key.Up));
+                    if (OpenList(ChangeReason.ListNavigation, PointerKind.Keyboard))
+                    {
+                        Pend(ArrowOpening(k.Key == Key.Up));
+                    }
+
                     return true;
                 }
-                if (!_store.Mounted) return true;
+                if (!_store.Mounted)
+                {
+                    return true;
+                }
+
                 _nav.Move(k.Key == Key.Down);
                 return true;
             case Key.Enter:
-                if (!_store.IsOpenNow) return false;
+                if (!_store.IsOpenNow)
+                {
+                    return false;
+                }
+
                 var highlighted = _nav.Highlighted;
                 if (!highlighted.IsAlive || !_items.TryGetValue(highlighted, out _))
                 {
@@ -608,12 +805,20 @@ public abstract class ComboboxBase<T>
                     CloseList(ChangeReason.None, PointerKind.Keyboard);
                     return false;
                 }
-                if (IsReadOnly) return true;
+                if (IsReadOnly)
+                {
+                    return true;
+                }
+
                 highlighted.Click();
                 return true;
             case Key.Escape:
                 // Open, the popup closes it; closed, Escape clears the text (and what is chosen).
-                if (_store.Mounted) return false;
+                if (_store.Mounted)
+                {
+                    return false;
+                }
+
                 return EscapeClosed(in k);
         }
         return false;
@@ -625,7 +830,11 @@ public abstract class ComboboxBase<T>
 
     private protected virtual bool EscapeClosed(in KeyDownEvent k)
     {
-        if (_text.Peek().Length == 0 || IsReadOnly) return false;
+        if (_text.Peek().Length == 0 || IsReadOnly)
+        {
+            return false;
+        }
+
         return SetText("", ChangeReason.EscapeKey, PointerKind.Keyboard);
     }
 
@@ -633,20 +842,34 @@ public abstract class ComboboxBase<T>
 
     void InputDown(MouseDownEvent d)
     {
-        if (d.Button != MouseButton.Left || !OpenOnInputClick || IsDisabled || _store.IsOpenNow) return;
-        if (OpenList(ChangeReason.InputPress, d.Pointer, d.Modifiers)) Pend(PendRevealChosen);
+        if (d.Button != MouseButton.Left || !OpenOnInputClick || IsDisabled || _store.IsOpenNow)
+        {
+            return;
+        }
+
+        if (OpenList(ChangeReason.InputPress, d.Pointer, d.Modifiers))
+        {
+            Pend(PendRevealChosen);
+        }
     }
 
     void TriggerDown(MouseDownEvent d)
     {
-        if (d.Button != MouseButton.Left || IsDisabled) return;
+        if (d.Button != MouseButton.Left || IsDisabled)
+        {
+            return;
+        }
+
         Toggle(d.Pointer, d.Modifiers);
     }
 
     void TriggerClick(ClickEvent click)
     {
         // A press opens it as the button goes down; Enter and Space on a trigger that is the combo box click it.
-        if (click.Pointer == PointerKind.Keyboard && !IsDisabled) Toggle(PointerKind.Keyboard, click.Modifiers);
+        if (click.Pointer == PointerKind.Keyboard && !IsDisabled)
+        {
+            Toggle(PointerKind.Keyboard, click.Modifiers);
+        }
     }
 
     void Toggle(PointerKind by, Modifiers m)
@@ -656,15 +879,34 @@ public abstract class ComboboxBase<T>
             CloseList(ChangeReason.TriggerPress, by, _trigger);
             return;
         }
-        if (OpenList(ChangeReason.TriggerPress, by, m)) Pend(by == PointerKind.Keyboard ? ArrowOpening(false) : PendRevealChosen);
-        if (!_inside && _input.IsAlive && _input.CanFocus && !_input.FocusedInWindow().IsAlive) _input.Focus();
+        if (OpenList(ChangeReason.TriggerPress, by, m))
+        {
+            Pend(by == PointerKind.Keyboard ? ArrowOpening(false) : PendRevealChosen);
+        }
+
+        if (!_inside && _input.IsAlive && _input.CanFocus && !_input.FocusedInWindow().IsAlive)
+        {
+            _input.Focus();
+        }
     }
 
     bool TriggerKey(KeyDownEvent k)
     {
-        if (IsDisabled || k.Modifiers != Modifiers.None || k.Key is not (Key.Down or Key.Up)) return false;
-        if (!_store.IsOpenNow && OpenList(ChangeReason.ListNavigation, PointerKind.Keyboard)) Pend(ArrowOpening(k.Key == Key.Up));
-        if (!_inside && _input.IsAlive && _input.CanFocus) _input.Focus();
+        if (IsDisabled || k.Modifiers != Modifiers.None || k.Key is not (Key.Down or Key.Up))
+        {
+            return false;
+        }
+
+        if (!_store.IsOpenNow && OpenList(ChangeReason.ListNavigation, PointerKind.Keyboard))
+        {
+            Pend(ArrowOpening(k.Key == Key.Up));
+        }
+
+        if (!_inside && _input.IsAlive && _input.CanFocus)
+        {
+            _input.Focus();
+        }
+
         return true;
     }
 
@@ -672,10 +914,25 @@ public abstract class ComboboxBase<T>
     // the field does.
     void Pointer(WindowPointerEvent e)
     {
-        if (e.Phase != PointerPhase.Down || e.Button != MouseButton.Left || !_group.IsAlive || !_group.Contains(e.Target)) return;
-        if (IsDisabled || OnPart(e.Target)) return;
-        if (_input.IsAlive && !_inside && _input.CanFocus) _input.Focus();
-        if (OpenOnInputClick && !_store.IsOpenNow && OpenList(ChangeReason.InputPress, e.Pointer, e.Modifiers)) Pend(PendRevealChosen);
+        if (e.Phase != PointerPhase.Down || e.Button != MouseButton.Left || !_group.IsAlive || !_group.Contains(e.Target))
+        {
+            return;
+        }
+
+        if (IsDisabled || OnPart(e.Target))
+        {
+            return;
+        }
+
+        if (_input.IsAlive && !_inside && _input.CanFocus)
+        {
+            _input.Focus();
+        }
+
+        if (OpenOnInputClick && !_store.IsOpenNow && OpenList(ChangeReason.InputPress, e.Pointer, e.Modifiers))
+        {
+            Pend(PendRevealChosen);
+        }
     }
 
     bool OnPart(Node target) =>
@@ -685,10 +942,18 @@ public abstract class ComboboxBase<T>
     // Focus moved in the window: leaving the field and the list (to a chip, or anything outside) closes it.
     void FocusMoved(Node to)
     {
-        if (!to.IsAlive || !_store.IsOpenNow || _inside) return;
+        if (!to.IsAlive || !_store.IsOpenNow || _inside)
+        {
+            return;
+        }
+
         if (_chips.IsAlive && _chips.Contains(to)) { CloseList(ChangeReason.FocusOut, null); return; }
         if ((_input.IsAlive && _input.Contains(to)) || (_group.IsAlive && _group.Contains(to))
-            || (_trigger.IsAlive && _trigger.Contains(to)) || (_positioner.IsAlive && _positioner.Contains(to))) return;
+            || (_trigger.IsAlive && _trigger.Contains(to)) || (_positioner.IsAlive && _positioner.Contains(to)))
+        {
+            return;
+        }
+
         CloseList(ChangeReason.FocusOut, null);
     }
 
@@ -696,8 +961,16 @@ public abstract class ComboboxBase<T>
 
     private protected bool OpenList(ChangeReason reason, PointerKind? by, Modifiers m = Modifiers.None)
     {
-        if (_store.IsOpenNow) return true;
-        if (IsDisabled) return false;
+        if (_store.IsOpenNow)
+        {
+            return true;
+        }
+
+        if (IsDisabled)
+        {
+            return false;
+        }
+
         _frozen.Value = null;
         var d = new ChangeDetails(reason, by, m, Anchor);
         _store.Request(true, ref d);
@@ -706,7 +979,11 @@ public abstract class ComboboxBase<T>
 
     private protected void CloseList(ChangeReason reason, PointerKind? by, Node trigger = default)
     {
-        if (!_store.IsOpenNow) return;
+        if (!_store.IsOpenNow)
+        {
+            return;
+        }
+
         var d = new ChangeDetails(reason, by, trigger: trigger);
         _store.Request(false, ref d);
     }
@@ -714,18 +991,29 @@ public abstract class ComboboxBase<T>
     void OpenChanging(bool open, ref ChangeDetails d)
     {
         OnOpenChange?.Invoke(open, ref d);
-        if (open && !d.IsCanceled) _typed.Value = false;
+        if (open && !d.IsCanceled)
+        {
+            _typed.Value = false;
+        }
     }
 
     // Once closed, its transitions run: the highlight goes, the kept query too, and the text is put right.
     void Settled(bool opened)
     {
-        if (opened) return;
+        if (opened)
+        {
+            return;
+        }
+
         _frozen.Value = null;
         _typed.Value = false;
         _pending.Set(PendNone);
         _nav.Highlight(default);
-        foreach (var item in _list) item.Forget();
+        foreach (var item in _list)
+        {
+            item.Forget();
+        }
+
         Closed();
     }
 
@@ -740,19 +1028,34 @@ public abstract class ComboboxBase<T>
     {
         int kind = _pending.Value;
         _ = _itemsVersion.Value;
-        if (kind == PendNone || !_store.Mounted) return;
+        if (kind == PendNone || !_store.Mounted)
+        {
+            return;
+        }
+
         using (UntrackScope())
         {
-            if (_items.Count == 0) return;
+            if (_items.Count == 0)
+            {
+                return;
+            }
+
             _pending.Set(PendNone);
             var chosen = kind is PendFirst ? default : ChosenNode();
             if (kind == PendRevealChosen)
             {
-                if (chosen.IsAlive) chosen.ScrollIntoView();
+                if (chosen.IsAlive)
+                {
+                    chosen.ScrollIntoView();
+                }
+
                 return;
             }
             var to = chosen.IsAlive ? chosen : _nav.Edge(kind == PendChosenLast);
-            if (to.IsAlive) _nav.Highlight(to, kind == PendFirst ? null : PointerKind.Keyboard, reveal: true);
+            if (to.IsAlive)
+            {
+                _nav.Highlight(to, kind == PendFirst ? null : PointerKind.Keyboard, reveal: true);
+            }
         }
     }
 
@@ -762,14 +1065,24 @@ public abstract class ComboboxBase<T>
     void HighlightMoved(Node node, PointerKind? by)
     {
         HighlightChanged(node, by);
-        if (OnItemHighlighted is { } told) told(_items.TryGetValue(node, out var item) ? item : null, by);
+        if (OnItemHighlighted is { } told)
+        {
+            told(_items.TryGetValue(node, out var item) ? item : null, by);
+        }
     }
 
     private protected virtual void HighlightChanged(Node node, PointerKind? by) { }
 
     private protected ComboboxItem<T>? ItemFor(T value)
     {
-        foreach (var item in _list) if (!item.Gone && Eq.Equals(item.Value, value)) return item;
+        foreach (var item in _list)
+        {
+            if (!item.Gone && Eq.Equals(item.Value, value))
+            {
+                return item;
+            }
+        }
+
         return null;
     }
 
@@ -818,16 +1131,34 @@ public sealed class Combobox<T> : ComboboxBase<T>
         _one = one;
         _many = many;
         _rtl = ReadingDirection.Value == TextDirection.RightToLeft;
-        if (one is not null) _oneSelected = new Selector<ValueKey<T>>(() => new ValueKey<T>(one.Value));
-        else _manySelected = new SetSelector<ValueKey<T>>(() => Keys(many!.Value));
-        if (one is not null) Effect(SyncText);
+        if (one is not null)
+        {
+            _oneSelected = new Selector<ValueKey<T>>(() => new ValueKey<T>(one.Value));
+        }
+        else
+        {
+            _manySelected = new SetSelector<ValueKey<T>>(() => Keys(many!.Value));
+        }
+
+        if (one is not null)
+        {
+            Effect(SyncText);
+        }
     }
 
     static ImmutableArray<ValueKey<T>> Keys(ImmutableArray<T> values)
     {
-        if (values.IsDefaultOrEmpty) return ImmutableArray<ValueKey<T>>.Empty;
+        if (values.IsDefaultOrEmpty)
+        {
+            return ImmutableArray<ValueKey<T>>.Empty;
+        }
+
         var keys = new ValueKey<T>[values.Length];
-        for (int i = 0; i < keys.Length; i++) keys[i] = new ValueKey<T>(values[i]);
+        for (int i = 0; i < keys.Length; i++)
+        {
+            keys[i] = new ValueKey<T>(values[i]);
+        }
+
         return ImmutableArray.Create(keys);
     }
 
@@ -850,15 +1181,27 @@ public sealed class Combobox<T> : ComboboxBase<T>
     {
         get
         {
-            if (_one is not { } one) return !_many!.Value.IsDefaultOrEmpty;
-            if (one.Value is null) return false;   // a branch on the box, which the JIT removes
+            if (_one is not { } one)
+            {
+                return !_many!.Value.IsDefaultOrEmpty;
+            }
+
+            if (one.Value is null)
+            {
+                return false;   // a branch on the box, which the JIT removes
+            }
+
             return true;
         }
     }
 
     bool HasValueNow
     {
-        get { using (UntrackScope()) return HasValue; }
+        get { using (UntrackScope())
+            {
+                return HasValue;
+            }
+        }
     }
 
     // ------------------------------------------------------------------ parts of its own
@@ -872,7 +1215,11 @@ public sealed class Combobox<T> : ComboboxBase<T>
     {
         into.State(NodeStates.Filled, () => HasValue);
         _valueText = true;
-        if (_trigger.IsAlive) TriggerShowsValue(_trigger);
+        if (_trigger.IsAlive)
+        {
+            TriggerShowsValue(_trigger);
+        }
+
         return into.Child(Text(() => Shown(placeholder)));
     }
 
@@ -881,7 +1228,10 @@ public sealed class Combobox<T> : ComboboxBase<T>
     // A trigger that is the combo box says what is chosen as its value.
     private protected override void TriggerMade(Node trigger)
     {
-        if (_valueText) TriggerShowsValue(trigger);
+        if (_valueText)
+        {
+            TriggerShowsValue(trigger);
+        }
     }
 
     void TriggerShowsValue(Node trigger) => trigger.AccessValue(() => Shown(null));
@@ -894,10 +1244,22 @@ public sealed class Combobox<T> : ComboboxBase<T>
             return v is null ? placeholder ?? "" : LabelOf(v);
         }
         var vs = _many!.Value;
-        if (vs.IsDefaultOrEmpty) return placeholder ?? "";
-        if (vs.Length == 1) return LabelOf(vs[0]);
+        if (vs.IsDefaultOrEmpty)
+        {
+            return placeholder ?? "";
+        }
+
+        if (vs.Length == 1)
+        {
+            return LabelOf(vs[0]);
+        }
+
         var parts = new string[vs.Length];
-        for (int i = 0; i < parts.Length; i++) parts[i] = LabelOf(vs[i]);
+        for (int i = 0; i < parts.Length; i++)
+        {
+            parts[i] = LabelOf(vs[i]);
+        }
+
         return string.Join(", ", parts);
     }
 
@@ -921,7 +1283,11 @@ public sealed class Combobox<T> : ComboboxBase<T>
         _chipOrder.Add(node);
         OnCleanup(() => _chipOrder.Remove(node));
         node.Focusable().TabStop(false).OnKeyDown(k => ChipKeyDown(node, value, in k));
-        if (Disabled is not null) node.Disabled(Disabled);
+        if (Disabled is not null)
+        {
+            node.Disabled(Disabled);
+        }
+
         return node;
     }
 
@@ -930,11 +1296,22 @@ public sealed class Combobox<T> : ComboboxBase<T>
     {
         node.Role(Role.Button).Focusable(false).KeepsFocus().OnClick(click =>
         {
-            if (IsDisabled || IsReadOnly) return;
+            if (IsDisabled || IsReadOnly)
+            {
+                return;
+            }
+
             Remove(value, ChangeReason.ChipRemovePress, click.Pointer);
-            if (_input.IsAlive && _input.CanFocus) _input.Focus();
+            if (_input.IsAlive && _input.CanFocus)
+            {
+                _input.Focus();
+            }
         });
-        if (Disabled is not null) node.Disabled(Disabled);
+        if (Disabled is not null)
+        {
+            node.Disabled(Disabled);
+        }
+
         return node;
     }
 
@@ -942,7 +1319,10 @@ public sealed class Combobox<T> : ComboboxBase<T>
 
     private protected override void ListMade(Node node)
     {
-        if (_many is not null) node.Multiselectable();
+        if (_many is not null)
+        {
+            node.Multiselectable();
+        }
     }
 
     private protected override void ItemMade(ComboboxItem<T> item, Node node) => node.Selected(item.IsSelected);
@@ -952,79 +1332,153 @@ public sealed class Combobox<T> : ComboboxBase<T>
 
     bool IsSelectedNow(T value)
     {
-        if (_one is { } one) return Eq.Equals(one.Peek(), value);
-        foreach (var v in _many!.Peek().AsSpan()) if (Eq.Equals(v, value)) return true;
+        if (_one is { } one)
+        {
+            return Eq.Equals(one.Peek(), value);
+        }
+
+        foreach (var v in _many!.Peek().AsSpan())
+        {
+            if (Eq.Equals(v, value))
+            {
+                return true;
+            }
+        }
+
         return false;
     }
 
     internal override void Activate(ComboboxItem<T> item, in ClickEvent click)
     {
-        if (IsDisabledNow(item) || IsReadOnly) return;
+        if (IsDisabledNow(item) || IsReadOnly)
+        {
+            return;
+        }
+
         var d = ChangeDetails.From(click, ChangeReason.ItemPress, item.Node);
         if (_many is { } many)
         {
             var now = many.Peek();
             var next = IsSelectedNow(item.Value) ? Without(now, item.Value) : now.IsDefault ? [item.Value] : now.Add(item.Value);
             OnValuesChange?.Invoke(next, ref d);
-            if (d.IsCanceled) return;
+            if (d.IsCanceled)
+            {
+                return;
+            }
+
             many.Value = next;
             bool filtering = _text.Peek().AsSpan().Trim().Length > 0;
             // Filtering in the popup's own field: the query clears, the list stays. Outside it: the list closes.
-            if (filtering && _inside) SetText("", ChangeReason.InputClear, click.Pointer);
-            else if (filtering) CloseList(ChangeReason.ItemPress, click.Pointer, item.Node);
+            if (filtering && _inside)
+            {
+                SetText("", ChangeReason.InputClear, click.Pointer);
+            }
+            else if (filtering)
+            {
+                CloseList(ChangeReason.ItemPress, click.Pointer, item.Node);
+            }
+
             return;
         }
         OnChange?.Invoke(item.Value, ref d);
-        if (d.IsCanceled) return;
+        if (d.IsCanceled)
+        {
+            return;
+        }
         // The list keeps the options it shows while it closes, though the text changes to the chosen one's.
-        if (_typed.Peek()) _frozen.Value = _text.Peek();
+        if (_typed.Peek())
+        {
+            _frozen.Value = _text.Peek();
+        }
+
         _one!.Value = item.Value;
-        if (!_inside) SetText(item.LabelNow, ChangeReason.ItemPress, click.Pointer);
+        if (!_inside)
+        {
+            SetText(item.LabelNow, ChangeReason.ItemPress, click.Pointer);
+        }
+
         CloseList(ChangeReason.ItemPress, click.Pointer, item.Node);
     }
 
     static ImmutableArray<T> Without(ImmutableArray<T> values, T value)
     {
         var b = ImmutableArray.CreateBuilder<T>(values.Length);
-        foreach (var v in values) if (!Eq.Equals(v, value)) b.Add(v);
+        foreach (var v in values)
+        {
+            if (!Eq.Equals(v, value))
+            {
+                b.Add(v);
+            }
+        }
+
         return b.ToImmutable();
     }
 
     // A value taken off: by its chip's button, Backspace on the empty field, or a key on the chip.
     void Remove(T value, ChangeReason reason, PointerKind? by)
     {
-        if (_many is not { } many) return;
+        if (_many is not { } many)
+        {
+            return;
+        }
+
         var next = Without(many.Peek(), value);
         var d = new ChangeDetails(reason, by);
         OnValuesChange?.Invoke(next, ref d);
-        if (d.IsCanceled) return;
+        if (d.IsCanceled)
+        {
+            return;
+        }
+
         if (_nav.Highlighted is { IsAlive: true } h && _items.TryGetValue(h, out var item) && Eq.Equals(item.Value, value))
+        {
             _nav.Highlight(default, by);
+        }
+
         many.Value = next;
     }
 
     private protected override void ClearChoice(ChangeReason reason, PointerKind? by)
     {
-        if (!HasValueNow) return;
+        if (!HasValueNow)
+        {
+            return;
+        }
+
         if (_many is { } many)
         {
             ImmutableArray<T> none = [];
             var d = new ChangeDetails(reason, by);
             OnValuesChange?.Invoke(none, ref d);
-            if (!d.IsCanceled) many.Value = none;
+            if (!d.IsCanceled)
+            {
+                many.Value = none;
+            }
+
             return;
         }
         var e = new ChangeDetails(reason, by);
         OnChange?.Invoke(default!, ref e);
-        if (!e.IsCanceled) _one!.Value = default!;
+        if (!e.IsCanceled)
+        {
+            _one!.Value = default!;
+        }
     }
 
     private protected override bool HasSomethingToClear() => _text.Value.Length > 0 || HasValue;
 
     private protected override bool EscapeClosed(in KeyDownEvent k)
     {
-        if ((_text.Peek().Length == 0 && !HasValueNow) || IsReadOnly) return false;
-        if (!SetText("", ChangeReason.EscapeKey, PointerKind.Keyboard)) return false;
+        if ((_text.Peek().Length == 0 && !HasValueNow) || IsReadOnly)
+        {
+            return false;
+        }
+
+        if (!SetText("", ChangeReason.EscapeKey, PointerKind.Keyboard))
+        {
+            return false;
+        }
+
         ClearChoice(ChangeReason.EscapeKey, PointerKind.Keyboard);
         return true;
     }
@@ -1038,32 +1492,57 @@ public sealed class Combobox<T> : ComboboxBase<T>
         var v = _one!.Value;
         using (UntrackScope())
         {
-            if (_inside || !_input.IsAlive || _store.IsOpenNow) return;
+            if (_inside || !_input.IsAlive || _store.IsOpenNow)
+            {
+                return;
+            }
+
             var label = v is null ? "" : LabelOf(v);
-            if (!string.Equals(label, _text.Peek(), StringComparison.Ordinal)) SetText(label, ChangeReason.None);
+            if (!string.Equals(label, _text.Peek(), StringComparison.Ordinal))
+            {
+                SetText(label, ChangeReason.None);
+            }
         }
     }
 
     // The field starts with the chosen value's text.
     private protected override void InputMade()
     {
-        if (_one is not { } one || _inside) return;
+        if (_one is not { } one || _inside)
+        {
+            return;
+        }
+
         var v = one.Peek();
-        if (v is not null && _text.Peek().Length == 0) _text.Value = LabelOf(v);
+        if (v is not null && _text.Peek().Length == 0)
+        {
+            _text.Value = LabelOf(v);
+        }
     }
 
     private protected override void Typed(string text)
     {
         base.Typed(text);
         // One value, the field outside the list: emptying it chooses nothing.
-        if (_one is not null && !_inside && text.Length == 0 && HasValueNow) ClearChoice(ChangeReason.InputClear, PointerKind.Keyboard);
+        if (_one is not null && !_inside && text.Length == 0 && HasValueNow)
+        {
+            ClearChoice(ChangeReason.InputClear, PointerKind.Keyboard);
+        }
     }
 
     private protected override bool Bypassed(string raw)
     {
-        if (_one is not { } one || _typed.Value) return false;
+        if (_one is not { } one || _typed.Value)
+        {
+            return false;
+        }
+
         var v = one.Value;
-        if (v is null) return false;
+        if (v is null)
+        {
+            return false;
+        }
+
         var label = LabelOf(v);
         var q = raw.AsSpan().Trim();
         return Matcher.Contains(label, q) && Matcher.Contains(q, label);
@@ -1074,7 +1553,11 @@ public sealed class Combobox<T> : ComboboxBase<T>
     {
         if (_many is not null || _inside)
         {
-            if (_text.Peek().Length > 0) SetText("", ChangeReason.InputClear);
+            if (_text.Peek().Length > 0)
+            {
+                SetText("", ChangeReason.InputClear);
+            }
+
             return;
         }
         var v = _one!.Peek();
@@ -1084,9 +1567,19 @@ public sealed class Combobox<T> : ComboboxBase<T>
 
     private protected override Node ChosenNode()
     {
-        if (!HasValueNow) return default;
+        if (!HasValueNow)
+        {
+            return default;
+        }
+
         foreach (var n in _nav.Ordered())
-            if (_items.TryGetValue(n, out var item) && IsSelectedNow(item.Value)) return n;
+        {
+            if (_items.TryGetValue(n, out var item) && IsSelectedNow(item.Value))
+            {
+                return n;
+            }
+        }
+
         return default;
     }
 
@@ -1094,18 +1587,34 @@ public sealed class Combobox<T> : ComboboxBase<T>
 
     private protected override bool ChipPasses(in KeyDownEvent key, int anchor, int caret, int length)
     {
-        if (_many is null || key.Modifiers != Modifiers.None || IsDisabled) return false;
-        if (key.Key == Key.Backspace) return length == 0 && !_many.Peek().IsDefaultOrEmpty;
+        if (_many is null || key.Modifiers != Modifiers.None || IsDisabled)
+        {
+            return false;
+        }
+
+        if (key.Key == Key.Backspace)
+        {
+            return length == 0 && !_many.Peek().IsDefaultOrEmpty;
+        }
+
         bool rtl = _rtl;
         return key.Key == (rtl ? Key.Right : Key.Left) && anchor == 0 && caret == 0 && LastChip().IsAlive;
     }
 
     private protected override bool ChipKey(in KeyDownEvent k)
     {
-        if (_many is not { } many || k.Modifiers != Modifiers.None) return false;
+        if (_many is not { } many || k.Modifiers != Modifiers.None)
+        {
+            return false;
+        }
+
         if (k.Key == Key.Backspace && _text.Peek().Length == 0 && !many.Peek().IsDefaultOrEmpty)
         {
-            if (!IsReadOnly) Remove(many.Peek()[^1], ChangeReason.None, PointerKind.Keyboard);
+            if (!IsReadOnly)
+            {
+                Remove(many.Peek()[^1], ChangeReason.None, PointerKind.Keyboard);
+            }
+
             return true;
         }
         bool rtl = _rtl;
@@ -1119,13 +1628,24 @@ public sealed class Combobox<T> : ComboboxBase<T>
 
     Node LastChip()
     {
-        for (int i = _chipOrder.Count - 1; i >= 0; i--) if (_chipOrder[i].IsAlive) return _chipOrder[i];
+        for (int i = _chipOrder.Count - 1; i >= 0; i--)
+        {
+            if (_chipOrder[i].IsAlive)
+            {
+                return _chipOrder[i];
+            }
+        }
+
         return default;
     }
 
     bool ChipKeyDown(Node chip, T value, in KeyDownEvent k)
     {
-        if (IsDisabled || k.Modifiers != Modifiers.None) return false;
+        if (IsDisabled || k.Modifiers != Modifiers.None)
+        {
+            return false;
+        }
+
         bool rtl = _rtl;
         int at = _chipOrder.IndexOf(chip);
         Key back = rtl ? Key.Right : Key.Left, on = rtl ? Key.Left : Key.Right;
@@ -1141,11 +1661,22 @@ public sealed class Combobox<T> : ComboboxBase<T>
         }
         if (k.Key is Key.Backspace or Key.Delete)
         {
-            if (IsReadOnly) return true;
+            if (IsReadOnly)
+            {
+                return true;
+            }
+
             var next = at > 0 ? _chipOrder[at - 1] : _input;
             Remove(value, ChangeReason.None, PointerKind.Keyboard);
-            if (next.IsAlive && next != chip) next.Focus();
-            else if (_input.IsAlive) _input.Focus();
+            if (next.IsAlive && next != chip)
+            {
+                next.Focus();
+            }
+            else if (_input.IsAlive)
+            {
+                _input.Focus();
+            }
+
             return true;
         }
         return false;
@@ -1218,8 +1749,16 @@ public sealed class ComboboxItem<T>
     {
         get
         {
-            if (Label is { } label) return label;
-            if (_text is null || (_stale && Node.IsAlive && !Node.TextContentEquals(_text))) _text = Node.IsAlive ? Node.TextContent() : "";
+            if (Label is { } label)
+            {
+                return label;
+            }
+
+            if (_text is null || (_stale && Node.IsAlive && !Node.TextContentEquals(_text)))
+            {
+                _text = Node.IsAlive ? Node.TextContent() : "";
+            }
+
             _stale = false;
             return _text;
         }

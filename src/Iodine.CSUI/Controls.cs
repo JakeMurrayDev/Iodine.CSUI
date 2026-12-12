@@ -12,7 +12,11 @@ public static partial class UI
     {
         var store = field.Store;
         int id = store.Check(field);
-        if ((store.Ui[id].Flags & UiFlags.Editor) == 0) throw new ArgumentException("Only a text field or text area passes keys.", nameof(field));
+        if ((store.Ui[id].Flags & UiFlags.Editor) == 0)
+        {
+            throw new ArgumentException("Only a text field or text area passes keys.", nameof(field));
+        }
+
         ref var ed = ref store.EditorRef(id);
         ed.Passes = ed.Passes is { } earlier
             ? (in KeyDownEvent key, int anchor, int caret, int length) => passes(key, anchor, caret, length) || earlier(key, anchor, caret, length)
@@ -31,7 +35,11 @@ public static partial class UI
     {
         var store = field.Store;
         int id = store.Check(field);
-        if ((store.Ui[id].Flags & UiFlags.Editor) == 0) throw new ArgumentException("Only a text field or text area filters edits.", nameof(field));
+        if ((store.Ui[id].Flags & UiFlags.Editor) == 0)
+        {
+            throw new ArgumentException("Only a text field or text area filters edits.", nameof(field));
+        }
+
         ref var ed = ref store.EditorRef(id);
         ed.Filter = ed.Filter is { } earlier
             ? (text, start, end, insert, source) => accepts(text, start, end, insert, source) && earlier(text, start, end, insert, source)
@@ -48,7 +56,11 @@ public static partial class UI
     {
         var store = field.Store;
         int id = store.Check(field);
-        if ((store.Ui[id].Flags & UiFlags.Editor) == 0) throw new ArgumentException("Only a text field or text area changes its text.", nameof(field));
+        if ((store.Ui[id].Flags & UiFlags.Editor) == 0)
+        {
+            throw new ArgumentException("Only a text field or text area changes its text.", nameof(field));
+        }
+
         ref var ed = ref store.EditorRef(id);
         ed.Changed = ed.Changed is { } earlier ? earlier + changed : changed;
         return field;
@@ -86,7 +98,11 @@ public static partial class UI
     {
         var store = UiStore.Current;
         var field = store.NewField(text, placeholder, colors);
-        if (changed != null) store.BindField(field, null, changed);
+        if (changed != null)
+        {
+            store.BindField(field, null, changed);
+        }
+
         return field;
     }
 
@@ -116,7 +132,11 @@ public static partial class UI
     {
         var store = UiStore.Current;
         var area = store.NewTextArea(text, placeholder, colors, rows);
-        if (changed != null) store.BindField(area, null, changed);
+        if (changed != null)
+        {
+            store.BindField(area, null, changed);
+        }
+
         return area;
     }
 
@@ -134,7 +154,11 @@ public static partial class UI
     {
         var store = UiStore.Current;
         var area = store.NewRichTextArea(text, placeholder, colors, rows);
-        if (changed != null) store.BindField(area, null, changed);
+        if (changed != null)
+        {
+            store.BindField(area, null, changed);
+        }
+
         return area;
     }
 }

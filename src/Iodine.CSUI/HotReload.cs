@@ -35,7 +35,12 @@ internal static class HotReload
         lock (s_threads)
         {
             foreach (var (store, dispatcher) in s_threads)
-                if (store.TryGetTarget(out var s)) PostRebuild(s, dispatcher);
+            {
+                if (store.TryGetTarget(out var s))
+                {
+                    PostRebuild(s, dispatcher);
+                }
+            }
         }
     }
 
@@ -43,8 +48,16 @@ internal static class HotReload
     internal static bool Reaches(UiStore store, Dispatcher dispatcher)
     {
         lock (s_threads)
+        {
             foreach (var (s, d) in s_threads)
-                if (d == dispatcher && s.TryGetTarget(out var live) && live == store) return true;
+            {
+                if (d == dispatcher && s.TryGetTarget(out var live) && live == store)
+                {
+                    return true;
+                }
+            }
+        }
+
         return false;
     }
 

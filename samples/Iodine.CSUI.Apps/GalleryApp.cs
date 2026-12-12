@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Apps.Signals;
@@ -30,10 +31,18 @@ public sealed class SignalsGalleryApp : ISignalsPage
 
     public SignalsGalleryApp(IRenderHost host)
     {
-        for (int i = 0; i < _images.Length; i++) _images[i] = MakeImage(i);
+        for (int i = 0; i < _images.Length; i++)
+        {
+            _images[i] = MakeImage(i);
+        }
+
         var rng = new Random(7);
         float v = 0.5f;
-        for (int i = 0; i < _series.Length; i++) _series[i] = v = Math.Clamp(v + (float)(rng.NextDouble() - 0.5) * 0.25f, 0.05f, 0.95f);
+        for (int i = 0; i < _series.Length; i++)
+        {
+            _series[i] = v = Math.Clamp(v + (float)(rng.NextDouble() - 0.5) * 0.25f, 0.05f, 0.95f);
+        }
+
         _window = SignalWindow.Mount(host, App);
     }
 
@@ -55,11 +64,24 @@ public sealed class SignalsGalleryApp : ISignalsPage
         if (g % 40 == 0) { var at = new Point(button.X + 10, button.Y + 10); Dispatch(new MouseDownEvent(at, MouseButton.Left)); Dispatch(new MouseUpEvent(at, MouseButton.Left)); }
         var list = List.WindowPosition;
         var mid = new Point(list.X + 120, list.Y + 110);
-        if (g % 25 == 0) Dispatch(new ScrollWheelEvent(mid, new Point(0, g % 50 == 0 ? -60 : 40)));
+        if (g % 25 == 0)
+        {
+            Dispatch(new ScrollWheelEvent(mid, new Point(0, g % 50 == 0 ? -60 : 40)));
+        }
+
         int k = g % 60;
-        if (k == 30) Dispatch(new MouseDownEvent(mid, MouseButton.Left));
-        else if (k is > 30 and < 35) Dispatch(new MouseMoveEvent(new Point(mid.X, mid.Y - 20 * (k - 30))));
-        else if (k == 35) Dispatch(new MouseUpEvent(new Point(mid.X, mid.Y - 80), MouseButton.Left));
+        if (k == 30)
+        {
+            Dispatch(new MouseDownEvent(mid, MouseButton.Left));
+        }
+        else if (k is > 30 and < 35)
+        {
+            Dispatch(new MouseMoveEvent(new Point(mid.X, mid.Y - 20 * (k - 30))));
+        }
+        else if (k == 35)
+        {
+            Dispatch(new MouseUpEvent(new Point(mid.X, mid.Y - 80), MouseButton.Left));
+        }
     }
 
     /// <summary>A 128 px swirl of colour, premultiplied.</summary>
@@ -68,7 +90,8 @@ public sealed class SignalsGalleryApp : ISignalsPage
         const int N = 128;
         var px = new byte[N * N * 4];
         for (int y = 0; y < N; y++)
-        for (int x = 0; x < N; x++)
+        {
+            for (int x = 0; x < N; x++)
         {
             float dx = x - N / 2f, dy = y - N / 2f;
             float hue = (MathF.Atan2(dy, dx) / MathF.Tau * 360 + seed * 60 + MathF.Sqrt(dx * dx + dy * dy) * 2) % 360;
@@ -79,6 +102,8 @@ public sealed class SignalsGalleryApp : ISignalsPage
             px[i + 2] = (byte)(c.B * 255);
             px[i + 3] = 255;
         }
+        }
+
         return ImageData.FromRgba(N, N, px, premultiplied: true);
     }
 
@@ -109,7 +134,15 @@ public sealed class SignalsGalleryApp : ISignalsPage
         for (int i = 0; i < _series.Length; i++)
         {
             float x = i * size.Width / (_series.Length - 1), y = (1 - _series[i]) * size.Height;
-            if (i == 0) line.MoveTo(x, y); else line.LineTo(x, y);
+            if (i == 0)
+            {
+                line.MoveTo(x, y);
+            }
+            else
+            {
+                line.LineTo(x, y);
+            }
+
             area.LineTo(x, y);
         }
         area.LineTo(size.Width, size.Height).Close();
@@ -126,8 +159,10 @@ public sealed class SignalsGalleryApp : ISignalsPage
             .Border(1).BorderColor(AppTheme.Border).ShadowLg().Overlay(priority: 1)
             .Hidden(() => !_menuOpen.Value);
         foreach (var item in (ReadOnlySpan<string>)["Mentions", "Replies", "Reactions", "Mute for an hour"])
+        {
             menu.Child(Div().H(30).Px(10).Flex().ItemsCenter().Rounded(5).HoverBg(AppTheme.RowHover)
                 .OnClick(_ => _menuOpen.Value = false).Child(Text(item)));
+        }
         // The panel clips what it holds; the menu, an overlay, is drawn above it and everything after it.
         return Div().H(80).OverflowHidden().Child(Div().Relative().Child(_menuButton).Child(menu));
     }
@@ -136,9 +171,11 @@ public sealed class SignalsGalleryApp : ISignalsPage
     {
         _list = Div().W(320).H(220).OverflowYScroll().DragScroll().Rounded(8).Bg(AppTheme.Background);
         for (int i = 0; i < 60; i++)
+        {
             _list.Child(Div().H(36).FlexNone().Flex().ItemsCenter().Gap(10).Px(10).BorderB(1).BorderColor(AppTheme.RowBorder)
                 .Child(Image(_images[i % _images.Length], ImageFit.Cover).W(24).H(24).RoundedFull())
                 .Child(Text($"Item {i + 1}")));
+        }
 
         var gradients = Div().Flex().Gap(12)
             .Child(Card(Gradient.Linear(135, Rgba.Hex(0xFF6B6B), Rgba.Hex(0x845EF7)), "Aa"))

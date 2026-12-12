@@ -22,13 +22,19 @@ public sealed class VirtualFocus
         // Its hover and its removal: methods, so an item costs these two delegates and no closures.
         public void Hovered(bool on)
         {
-            if (on && owner.HighlightOnHover) owner.Highlight(node, PointerKind.Mouse);
+            if (on && owner.HighlightOnHover)
+            {
+                owner.Highlight(node, PointerKind.Mouse);
+            }
         }
 
         public void Removed()
         {
             owner._entries.Remove(node);
-            if (owner._highlight.Peek() == node) owner.Highlight(default, null);
+            if (owner._highlight.Peek() == node)
+            {
+                owner.Highlight(default, null);
+            }
         }
     }
 
@@ -107,11 +113,19 @@ public sealed class VirtualFocus
         int count = _order.Count;
         var from = _highlight.Peek();
         int current = from.IsAlive ? _order.IndexOf(from) : -1;
-        if (count == 0) return false;
+        if (count == 0)
+        {
+            return false;
+        }
+
         int next = current < 0 ? (forward ? 0 : count - 1)
             : forward ? (current < count - 1 ? current + 1 : !Loop ? current : StopsBetweenEnds ? -1 : 0)
             : current > 0 ? current - 1 : !Loop ? current : StopsBetweenEnds ? -1 : count - 1;
-        if (next == current && from.IsAlive) return false;
+        if (next == current && from.IsAlive)
+        {
+            return false;
+        }
+
         Highlight(next < 0 ? default : _order[next], by, reveal: true);
         return true;
     }
@@ -125,13 +139,29 @@ public sealed class VirtualFocus
         var from = _highlight.Peek();
         if (from == item)
         {
-            if (reveal && item.IsAlive) item.ScrollIntoView();
+            if (reveal && item.IsAlive)
+            {
+                item.ScrollIntoView();
+            }
+
             return;
         }
-        if (from.IsAlive) from.State(NodeStates.Highlighted, false);
-        if (item.IsAlive) item.State(NodeStates.Highlighted, true);
+        if (from.IsAlive)
+        {
+            from.State(NodeStates.Highlighted, false);
+        }
+
+        if (item.IsAlive)
+        {
+            item.State(NodeStates.Highlighted, true);
+        }
+
         _highlight.Value = item;
-        if (reveal && item.IsAlive) item.ScrollIntoView();
+        if (reveal && item.IsAlive)
+        {
+            item.ScrollIntoView();
+        }
+
         Moved?.Invoke(item, by);
     }
 
@@ -154,7 +184,10 @@ public sealed class VirtualFocus
 
     void RootHover(bool on)
     {
-        if (!on && !KeepOnPointerLeave && _highlight.Peek().IsAlive) Highlight(default, PointerKind.Mouse);
+        if (!on && !KeepOnPointerLeave && _highlight.Peek().IsAlive)
+        {
+            Highlight(default, PointerKind.Mouse);
+        }
     }
 
     // The items in tree order, passing over hidden subtrees; with Shows, it decides for each item instead, as hidden
@@ -163,17 +196,33 @@ public sealed class VirtualFocus
     {
         _order.Clear();
         var root = _root;
-        if (!root.IsAlive) return;
+        if (!root.IsAlive)
+        {
+            return;
+        }
+
         var shows = Shows;
         var n = root.FirstChild;
         while (n.IsAlive)
         {
             bool hidden = shows is null && n.Style.Hidden;
-            if (!hidden && _entries.ContainsKey(n) && (shows is null || shows(n))) _order.Add(n);
+            if (!hidden && _entries.ContainsKey(n) && (shows is null || shows(n)))
+            {
+                _order.Add(n);
+            }
+
             var down = hidden ? default : n.FirstChild;
             if (down.IsAlive) { n = down; continue; }
-            while (n.IsAlive && n != root && !n.NextSibling.IsAlive) n = n.Parent;
-            if (!n.IsAlive || n == root) break;
+            while (n.IsAlive && n != root && !n.NextSibling.IsAlive)
+            {
+                n = n.Parent;
+            }
+
+            if (!n.IsAlive || n == root)
+            {
+                break;
+            }
+
             n = n.NextSibling;
         }
     }

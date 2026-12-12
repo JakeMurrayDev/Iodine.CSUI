@@ -1,6 +1,8 @@
 using System.Collections.Immutable;
+
 using Iodine.CSUI;
 using Iodine.Headless.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Playground;
@@ -76,7 +78,7 @@ static class ButtonsPage
             {
                 Multiple = many,
                 Orientation = down ? Orientation.Vertical : Orientation.Horizontal,
-                OnChange = (value, ref details) => { if (one && value.IsEmpty) details.Cancel(); },
+                OnChange = (value, ref details) => { if (one && value.IsEmpty) { details.Cancel(); } },
             };
             Node Item(Align a, string glyph) => group.Toggle(a).Root(ToggleLook(Div()).Label(a.ToString()).Child(Text(glyph)));
             var row = Div().Gap(2);

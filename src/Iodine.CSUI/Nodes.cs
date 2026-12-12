@@ -1,6 +1,7 @@
-using Iodine.CSUI.Typography;
-using System.Runtime.InteropServices;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+
+using Iodine.CSUI.Typography;
 
 namespace Iodine.CSUI;
 
@@ -31,7 +32,11 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
         get
         {
             var s = _store;
-            if (s is null) UiStore.ThrowFreed();
+            if (s is null)
+            {
+                UiStore.ThrowFreed();
+            }
+
             return s;
         }
     }
@@ -53,7 +58,11 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     public Node Children(params ReadOnlySpan<Node> children)
     {
         var store = Store;
-        foreach (var c in children) store.AddChild(this, c);
+        foreach (var c in children)
+        {
+            store.AddChild(this, c);
+        }
+
         return this;
     }
 
@@ -162,8 +171,15 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// </summary>
     public Node KeepsFocus(bool keeps = true)
     {
-        if (keeps) Store.GainFlag(this, UiFlags.KeepsFocus);   // a press must find it: it is hit tested from now on
-        else Store.SetFlag(this, UiFlags.KeepsFocus, false);
+        if (keeps)
+        {
+            Store.GainFlag(this, UiFlags.KeepsFocus);   // a press must find it: it is hit tested from now on
+        }
+        else
+        {
+            Store.SetFlag(this, UiFlags.KeepsFocus, false);
+        }
+
         return this;
     }
 
@@ -195,7 +211,11 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// </summary>
     public Node PressOnKeyDown(bool on = true)
     {
-        if (on || (Store.Ui[Store.Check(this)].Flags & UiFlags.Input) != 0) Store.InputRef(this).PressOnKeyDown = on;
+        if (on || (Store.Ui[Store.Check(this)].Flags & UiFlags.Input) != 0)
+        {
+            Store.InputRef(this).PressOnKeyDown = on;
+        }
+
         return this;
     }
 
@@ -297,7 +317,11 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
             var store = Store;
             int id = store.Check(this);
             ref var s = ref store.ScrollRef(id);
-            if (s == value) return;
+            if (s == value)
+            {
+                return;
+            }
+
             s = value;
             store.Tree.MarkMoved(id, MoveMarks.Scrolled);
             store.InvalidatePaint(id);
@@ -459,12 +483,23 @@ internal readonly ref struct ParagraphView(ReadOnlySpan<char> text, ReadOnlySpan
     /// <summary>The line at <paramref name="y"/> down from the first's top, the first or last beyond them.</summary>
     public int LineAt(float y, float lineHeight)
     {
-        if (Boxes.IsEmpty) return lineHeight > 0 ? Math.Clamp((int)MathF.Floor(y / lineHeight), 0, Lines.Length - 1) : 0;
+        if (Boxes.IsEmpty)
+        {
+            return lineHeight > 0 ? Math.Clamp((int)MathF.Floor(y / lineHeight), 0, Lines.Length - 1) : 0;
+        }
+
         int lo = 0, hi = Boxes.Length - 1;
         while (lo < hi)
         {
             int mid = (lo + hi + 1) >>> 1;
-            if (Boxes[mid].Top <= y) lo = mid; else hi = mid - 1;
+            if (Boxes[mid].Top <= y)
+            {
+                lo = mid;
+            }
+            else
+            {
+                hi = mid - 1;
+            }
         }
         return lo;
     }
@@ -561,7 +596,11 @@ internal sealed partial class UiStore : ILeafMeasure
     internal Node NewNode()
     {
         int id = Tree.Alloc();
-        if (id >= Ui.Length) Grow();
+        if (id >= Ui.Length)
+        {
+            Grow();
+        }
+
         var node = new Node(this, id, Tree.Generation(id));
         _creationLog?.Add((id, node.Gen));
         return node;
@@ -599,9 +638,19 @@ internal sealed partial class UiStore : ILeafMeasure
     /// <summary>Hand an event handler's error to the nearest error boundary around <paramref name="from"/>.</summary>
     internal bool RouteHandlerError(Node from, Exception error)
     {
-        if (!from.IsAlive || Boundaries.Count == 0) return false;
+        if (!from.IsAlive || Boundaries.Count == 0)
+        {
+            return false;
+        }
+
         for (int id = from.Id; id != 0; id = Tree.Parent(id))
-            if (Boundaries.TryGetValue(id, out var boundary) && boundary.Report(error)) return true;
+        {
+            if (Boundaries.TryGetValue(id, out var boundary) && boundary.Report(error))
+            {
+                return true;
+            }
+        }
+
         return false;
     }
 
@@ -609,10 +658,17 @@ internal sealed partial class UiStore : ILeafMeasure
     {
         var node = NewNode();
         int r = _freeRun;
-        if (r != 0) _freeRun = Runs[r].Offset;
+        if (r != 0)
+        {
+            _freeRun = Runs[r].Offset;
+        }
         else
         {
-            if (_runTop == Runs.Length) Array.Resize(ref Runs, Runs.Length + Runs.Length / 2);
+            if (_runTop == Runs.Length)
+            {
+                Array.Resize(ref Runs, Runs.Length + Runs.Length / 2);
+            }
+
             r = _runTop++;
         }
         ref var run = ref Runs[r];
@@ -644,10 +700,22 @@ internal sealed partial class UiStore : ILeafMeasure
     void FreeRun(int r)
     {
         ref var run = ref Runs[r];
-        if (run.Rich != 0) _richTexts[run.Rich - 1] = null;
+        if (run.Rich != 0)
+        {
+            _richTexts[run.Rich - 1] = null;
+        }
+
         Arena.Free(run.Offset, run.Class);
-        if (run.GlyphClass != TextRun.NoSlot) Glyphs.Free(run.GlyphOffset, run.GlyphClass);
-        if (run.LineClass != TextRun.NoSlot) Lines.Free(run.LineOffset, run.LineClass);
+        if (run.GlyphClass != TextRun.NoSlot)
+        {
+            Glyphs.Free(run.GlyphOffset, run.GlyphClass);
+        }
+
+        if (run.LineClass != TextRun.NoSlot)
+        {
+            Lines.Free(run.LineOffset, run.LineClass);
+        }
+
         run = default;
         run.Offset = _freeRun;
         run.GlyphCount = FreeRunMark;
@@ -687,7 +755,11 @@ internal sealed partial class UiStore : ILeafMeasure
         }
 
         int top = _runTop;
-        while (top > 1 && Runs[top - 1].GlyphCount == FreeRunMark) top--;
+        while (top > 1 && Runs[top - 1].GlyphCount == FreeRunMark)
+        {
+            top--;
+        }
+
         if (top < _runTop)
         {
             int head = 0, tail = 0;
@@ -696,16 +768,32 @@ internal sealed partial class UiStore : ILeafMeasure
                 int next = Runs[f].Offset;
                 if (f < top)
                 {
-                    if (tail == 0) head = f; else Runs[tail].Offset = f;
+                    if (tail == 0)
+                    {
+                        head = f;
+                    }
+                    else
+                    {
+                        Runs[tail].Offset = f;
+                    }
+
                     tail = f;
                 }
                 f = next;
             }
-            if (tail != 0) Runs[tail].Offset = 0;
+            if (tail != 0)
+            {
+                Runs[tail].Offset = 0;
+            }
+
             _freeRun = head;
             _runTop = top;
         }
-        if (Math.Max(256, top) < Runs.Length) Array.Resize(ref Runs, Math.Max(256, top));
+        if (Math.Max(256, top) < Runs.Length)
+        {
+            Array.Resize(ref Runs, Math.Max(256, top));
+        }
+
         Arena.TrimExcess();
         Glyphs.TrimExcess();
         Lines.TrimExcess();
@@ -717,10 +805,21 @@ internal sealed partial class UiStore : ILeafMeasure
             _freeBackgroundCount--;
             _backgroundTop--;
         }
-        if (Math.Max(64, _backgroundTop) < _backgrounds.Length) Array.Resize(ref _backgrounds, Math.Max(64, _backgroundTop));
-        if (Math.Max(64, _freeBackgroundCount) < _freeBackgrounds.Length) Array.Resize(ref _freeBackgrounds, Math.Max(64, _freeBackgroundCount));
+        if (Math.Max(64, _backgroundTop) < _backgrounds.Length)
+        {
+            Array.Resize(ref _backgrounds, Math.Max(64, _backgroundTop));
+        }
 
-        if (_scratchLength == 0 && _scratch.Length > 256) _scratch = new char[256];
+        if (Math.Max(64, _freeBackgroundCount) < _freeBackgrounds.Length)
+        {
+            Array.Resize(ref _freeBackgrounds, Math.Max(64, _freeBackgroundCount));
+        }
+
+        if (_scratchLength == 0 && _scratch.Length > 256)
+        {
+            _scratch = new char[256];
+        }
+
         _scroll.TrimExcess();
         _mouseDown.TrimExcess();
         _hover.TrimExcess();
@@ -739,33 +838,105 @@ internal sealed partial class UiStore : ILeafMeasure
         {
             int id = stack[^1];
             stack.RemoveAt(stack.Count - 1);
-            for (int c = Tree.FirstChild(id); c != 0; c = Tree.NextSibling(c)) stack.Add(c);
+            for (int c = Tree.FirstChild(id); c != 0; c = Tree.NextSibling(c))
+            {
+                stack.Add(c);
+            }
+
             ref var ui = ref Ui[id];
             var f = ui.Flags;
-            if ((f & UiFlags.Text) != 0) FreeRun(Tree.Payload(id));
-            if ((f & UiFlags.Click) != 0) Clicks[id] = null;
-            if ((f & UiFlags.MouseDown) != 0) _mouseDown.Remove(id);
-            if ((f & UiFlags.Hover) != 0) _hover.Remove(id);
+            if ((f & UiFlags.Text) != 0)
+            {
+                FreeRun(Tree.Payload(id));
+            }
+
+            if ((f & UiFlags.Click) != 0)
+            {
+                Clicks[id] = null;
+            }
+
+            if ((f & UiFlags.MouseDown) != 0)
+            {
+                _mouseDown.Remove(id);
+            }
+
+            if ((f & UiFlags.Hover) != 0)
+            {
+                _hover.Remove(id);
+            }
+
             if ((f & UiFlags.Input) != 0)
             {
                 _input.Remove(id);
                 _mouseUp?.Remove(id);
                 _wheel?.Remove(id);
             }
-            if ((f & UiFlags.Editor) != 0) _editors.Remove(id);
-            if ((f & UiFlags.Selectable) != 0) _selections.Remove(id);
-            if ((f & UiFlags.Plan) != 0) _plans.Remove(id);
-            if ((f & UiFlags.OwnBackground) != 0) FreeBackground(ui.Background);
-            if ((f & UiFlags.OwnTextColor) != 0) FreeBackground(ui.TextColor);
-            if ((f & UiFlags.Scroll) != 0) _scroll.Remove(id);
+            if ((f & UiFlags.Editor) != 0)
+            {
+                _editors.Remove(id);
+            }
+
+            if ((f & UiFlags.Selectable) != 0)
+            {
+                _selections.Remove(id);
+            }
+
+            if ((f & UiFlags.Plan) != 0)
+            {
+                _plans.Remove(id);
+            }
+
+            if ((f & UiFlags.OwnBackground) != 0)
+            {
+                FreeBackground(ui.Background);
+            }
+
+            if ((f & UiFlags.OwnTextColor) != 0)
+            {
+                FreeBackground(ui.TextColor);
+            }
+
+            if ((f & UiFlags.Scroll) != 0)
+            {
+                _scroll.Remove(id);
+            }
+
             ForgetOwnScrollbars(id);
-            if ((f & (UiFlags.Effects | UiFlags.Content)) != 0) FreeDrawing(id, f);
-            if ((f & (UiFlags.StateStyled | UiFlags.Disabled)) != 0) FreeStates(id, f);
-            if ((f & UiFlags.Actions) != 0) FreeActions(id);
-            if ((f & (UiFlags.Draggable | UiFlags.DropTarget)) != 0) FreeDragDrop(id, f);
-            if ((f & UiFlags.Access) != 0) FreeAccess(id);
-            if ((f & UiFlags.Transitions) != 0) FreeTransitions(id);
-            if ((f & UiFlags.Focusable) != 0 && _ringThemes.Count > 0) _ringThemes.Remove(id);
+            if ((f & (UiFlags.Effects | UiFlags.Content)) != 0)
+            {
+                FreeDrawing(id, f);
+            }
+
+            if ((f & (UiFlags.StateStyled | UiFlags.Disabled)) != 0)
+            {
+                FreeStates(id, f);
+            }
+
+            if ((f & UiFlags.Actions) != 0)
+            {
+                FreeActions(id);
+            }
+
+            if ((f & (UiFlags.Draggable | UiFlags.DropTarget)) != 0)
+            {
+                FreeDragDrop(id, f);
+            }
+
+            if ((f & UiFlags.Access) != 0)
+            {
+                FreeAccess(id);
+            }
+
+            if ((f & UiFlags.Transitions) != 0)
+            {
+                FreeTransitions(id);
+            }
+
+            if ((f & UiFlags.Focusable) != 0 && _ringThemes.Count > 0)
+            {
+                _ringThemes.Remove(id);
+            }
+
             ui = default;
             Tree.Free(id);
         }
@@ -777,7 +948,11 @@ internal sealed partial class UiStore : ILeafMeasure
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal int Check(Node n)
     {
-        if (!Tree.IsLive(n.Id, n.Gen)) ThrowFreed();
+        if (!Tree.IsLive(n.Id, n.Gen))
+        {
+            ThrowFreed();
+        }
+
         return n.Id;
     }
 
@@ -789,13 +964,24 @@ internal sealed partial class UiStore : ILeafMeasure
     internal ref Style MutableStyle(Node n)
     {
         int id = Check(n);
-        if ((Ui[id].Flags & UiFlags.StateStyled) != 0) return ref BaseStyle(id);
-        if ((Ui[id].Flags & UiFlags.Transitions) != 0) BeforeStyleWrite(id);
+        if ((Ui[id].Flags & UiFlags.StateStyled) != 0)
+        {
+            return ref BaseStyle(id);
+        }
+
+        if ((Ui[id].Flags & UiFlags.Transitions) != 0)
+        {
+            BeforeStyleWrite(id);
+        }
+
         ref var style = ref Tree.MutableStyle(id);
         // The write comes after this returns, so remember what shaping read before it and compare before layout.
         // A node being built (no parent, no children, not text) has nothing shaped below it yet.
         if (Tree.Parent(id) != 0 || Tree.FirstChild(id) != 0 || (Ui[id].Flags & UiFlags.Text) != 0)
+        {
             _textWrites.Add((id, Tree.Generation(id), style.ShapeKey));
+        }
+
         Tree.MarkDirty(id);
         return ref style;
     }
@@ -806,11 +992,18 @@ internal sealed partial class UiStore : ILeafMeasure
     /// <summary>Shape and measure again the text below every node whose write changed what shaping reads (before layout).</summary>
     internal void FlushTextWrites()
     {
-        if (_textWrites.Count == 0) return;
+        if (_textWrites.Count == 0)
+        {
+            return;
+        }
+
         for (int i = 0; i < _textWrites.Count; i++)
         {
             var (id, gen, was) = _textWrites[i];
-            if (Tree.IsLive(id, gen) && Tree.StyleOf(id).ShapeKey != was) ReshapeBelow(id);
+            if (Tree.IsLive(id, gen) && Tree.StyleOf(id).ShapeKey != was)
+            {
+                ReshapeBelow(id);
+            }
         }
         _textWrites.Clear();
     }
@@ -833,8 +1026,16 @@ internal sealed partial class UiStore : ILeafMeasure
             }
             int c = Tree.FirstChild(n);
             if (c != 0) { n = c; continue; }
-            while (n != top && Tree.NextSibling(n) == 0) n = Tree.Parent(n);
-            if (n == top) return;
+            while (n != top && Tree.NextSibling(n) == 0)
+            {
+                n = Tree.Parent(n);
+            }
+
+            if (n == top)
+            {
+                return;
+            }
+
             n = Tree.NextSibling(n);
         }
     }
@@ -849,7 +1050,11 @@ internal sealed partial class UiStore : ILeafMeasure
         int id = Check(n);
         if ((Ui[id].Flags & UiFlags.StateStyled) != 0) { BaseStyle(id).Background = c; return; }
         TransitionWritten(id, StyleProps.Background);   // before the check: equal to what a moving one shows is still a new target
-        if (BackgroundOf(id) == c) return;
+        if (BackgroundOf(id) == c)
+        {
+            return;
+        }
+
         ref var ui = ref Ui[id];
         if ((ui.Flags & UiFlags.OwnBackground) == 0)
         {
@@ -871,15 +1076,27 @@ internal sealed partial class UiStore : ILeafMeasure
     int AllocBackground()
     {
         _liveBackgrounds++;
-        if (_freeBackgroundCount != 0) return _freeBackgrounds[--_freeBackgroundCount];
-        if (_backgroundTop == _backgrounds.Length) Array.Resize(ref _backgrounds, _backgrounds.Length + _backgrounds.Length / 2);
+        if (_freeBackgroundCount != 0)
+        {
+            return _freeBackgrounds[--_freeBackgroundCount];
+        }
+
+        if (_backgroundTop == _backgrounds.Length)
+        {
+            Array.Resize(ref _backgrounds, _backgrounds.Length + _backgrounds.Length / 2);
+        }
+
         return _backgroundTop++;
     }
 
     void FreeBackground(int slot)
     {
         if (--_liveBackgrounds == 0) { _backgroundTop = 0; _freeBackgroundCount = 0; return; }   // none left: start from the front
-        if (_freeBackgroundCount == _freeBackgrounds.Length) Array.Resize(ref _freeBackgrounds, _freeBackgrounds.Length * 2);
+        if (_freeBackgroundCount == _freeBackgrounds.Length)
+        {
+            Array.Resize(ref _freeBackgrounds, _freeBackgrounds.Length * 2);
+        }
+
         _freeBackgrounds[_freeBackgroundCount++] = slot;
     }
 
@@ -908,11 +1125,18 @@ internal sealed partial class UiStore : ILeafMeasure
         TransitionWritten(id, StyleProps.TextColor);
         if ((ui.Flags & UiFlags.OwnTextColor) != 0)
         {
-            if (_backgrounds[ui.TextColor] == c) return;
+            if (_backgrounds[ui.TextColor] == c)
+            {
+                return;
+            }
         }
         else
         {
-            if (Tree.StyleOf(id).TextColor == c) return;
+            if (Tree.StyleOf(id).TextColor == c)
+            {
+                return;
+            }
+
             ui.TextColor = AllocBackground();
             ui.Flags |= UiFlags.OwnTextColor;
         }
@@ -943,10 +1167,17 @@ internal sealed partial class UiStore : ILeafMeasure
             int x = stack[^1];
             stack.RemoveAt(stack.Count - 1);
             var f = Ui[x].Flags;
-            if (x != id && ((f & UiFlags.OwnTextColor) != 0 || Tree.StyleOf(x).TextColor.HasValue)) continue;
+            if (x != id && ((f & UiFlags.OwnTextColor) != 0 || Tree.StyleOf(x).TextColor.HasValue))
+            {
+                continue;
+            }
+
             if ((f & (UiFlags.Content | UiFlags.Editor)) != 0) { stack.Clear(); InvalidatePaint(id); return; }
             if ((f & UiFlags.Text) != 0) { InvalidateBox(x); continue; }
-            for (int c = Tree.FirstChild(x); c != 0; c = Tree.NextSibling(c)) stack.Add(c);
+            for (int c = Tree.FirstChild(x); c != 0; c = Tree.NextSibling(c))
+            {
+                stack.Add(c);
+            }
         }
     }
     readonly List<int> _walkStack = new();
@@ -956,7 +1187,11 @@ internal sealed partial class UiStore : ILeafMeasure
         int id = Check(n);
         if ((Ui[id].Flags & UiFlags.StateStyled) != 0) { BaseStyle(id).BorderColor = c; return; }
         TransitionWritten(id, StyleProps.BorderColor);
-        if (Tree.StyleOf(id).BorderColor == c) return;
+        if (Tree.StyleOf(id).BorderColor == c)
+        {
+            return;
+        }
+
         Tree.MutableStyle(id).BorderColor = c;
         Tree.ReshareStyle(id);
         InvalidateBox(id);
@@ -966,7 +1201,11 @@ internal sealed partial class UiStore : ILeafMeasure
     {
         int id = Check(n);
         if ((Ui[id].Flags & UiFlags.StateStyled) != 0) { BaseStyle(id).Hidden = hidden; return; }
-        if (Tree.StyleOf(id).Hidden == hidden) return;
+        if (Tree.StyleOf(id).Hidden == hidden)
+        {
+            return;
+        }
+
         Tree.MutableStyle(id).Hidden = hidden;
         Tree.ReshareStyle(id);
         Tree.MarkDirty(id);
@@ -976,7 +1215,11 @@ internal sealed partial class UiStore : ILeafMeasure
     internal void InvalidatePaint(int id)
     {
         int n = id;
-        for (int p = Tree.Parent(n); p != 0; p = Tree.Parent(p)) n = p;
+        for (int p = Tree.Parent(n); p != 0; p = Tree.Parent(p))
+        {
+            n = p;
+        }
+
         Ui[n].Flags |= UiFlags.PaintDirty;
     }
 
@@ -986,15 +1229,26 @@ internal sealed partial class UiStore : ILeafMeasure
     /// </summary>
     internal void InvalidateBox(int id)
     {
-        if ((Ui[id].Flags & UiFlags.BoxQueued) != 0) return;
+        if ((Ui[id].Flags & UiFlags.BoxQueued) != 0)
+        {
+            return;
+        }
+
         int root = id;
-        for (int p = Tree.Parent(root); p != 0; p = Tree.Parent(p)) root = p;
+        for (int p = Tree.Parent(root); p != 0; p = Tree.Parent(p))
+        {
+            root = p;
+        }
+
         if (_windows.ContainsKey(root))
         {
             Ui[id].Flags |= UiFlags.BoxQueued;
             Restyles.Add((id, Tree.Generation(id), root));
         }
-        else Ui[root].Flags |= UiFlags.PaintDirty;
+        else
+        {
+            Ui[root].Flags |= UiFlags.PaintDirty;
+        }
     }
 
     internal void AddWindow(int root, SignalWindow window) => _windows.Add(root, window);
@@ -1002,21 +1256,35 @@ internal sealed partial class UiStore : ILeafMeasure
     /// <summary>Build every window of this store again from its root function (hot reload).</summary>
     internal void RebuildWindows()
     {
-        foreach (var window in _windows.Values.ToArray()) window.Rebuild();
+        foreach (var window in _windows.Values.ToArray())
+        {
+            window.Rebuild();
+        }
     }
     internal void RemoveWindow(int root) => _windows.Remove(root);
 
     int RootOf(int id)
     {
         int n = id;
-        for (int p = Tree.Parent(n); p != 0; p = Tree.Parent(p)) n = p;
+        for (int p = Tree.Parent(n); p != 0; p = Tree.Parent(p))
+        {
+            n = p;
+        }
+
         return n;
     }
 
     /// <summary>Whether a box under <paramref name="root"/> is waiting to be restyled.</summary>
     internal bool HasRestyles(int root)
     {
-        foreach (var (_, _, r) in Restyles) if (r == root) return true;
+        foreach (var (_, _, r) in Restyles)
+        {
+            if (r == root)
+            {
+                return true;
+            }
+        }
+
         return false;
     }
 
@@ -1028,7 +1296,10 @@ internal sealed partial class UiStore : ILeafMeasure
         {
             var entry = Restyles[i];
             if (entry.Root != root) { Restyles[kept++] = entry; continue; }
-            if (Tree.IsLive(entry.Id, entry.Gen)) Ui[entry.Id].Flags &= ~UiFlags.BoxQueued;
+            if (Tree.IsLive(entry.Id, entry.Gen))
+            {
+                Ui[entry.Id].Flags &= ~UiFlags.BoxQueued;
+            }
         }
         Restyles.RemoveRange(kept, Restyles.Count - kept);
     }
@@ -1039,12 +1310,19 @@ internal sealed partial class UiStore : ILeafMeasure
     {
         int node = Check(n);
         int id = TextNodeOf(node);
-        if ((Ui[id].Flags & UiFlags.Text) == 0) ThrowNotText();
+        if ((Ui[id].Flags & UiFlags.Text) == 0)
+        {
+            ThrowNotText();
+        }
+
         ref readonly var run = ref Runs[Tree.Payload(id)];
         var chars = Arena.Chars.AsSpan(run.Offset, run.Length);
         // An input method's text in progress shows in an editor but is not its text yet.
         if (id != node && EditorRef(node) is { Composing: true } ed)
+        {
             return string.Concat(chars[..ed.ComposeStart], ed.Held.AsSpan(0, ed.HeldLength), chars[(ed.ComposeStart + ed.ComposeLength)..]);
+        }
+
         return chars.ToString();
     }
 
@@ -1060,16 +1338,28 @@ internal sealed partial class UiStore : ILeafMeasure
 
     void SetTextOf(int id, ReadOnlySpan<char> value)
     {
-        if ((Ui[id].Flags & UiFlags.Text) == 0) ThrowNotText();
+        if ((Ui[id].Flags & UiFlags.Text) == 0)
+        {
+            ThrowNotText();
+        }
+
         ref var run = ref Runs[Tree.Payload(id)];
         var old = Arena.Chars.AsSpan(run.Offset, run.Length);
-        if (value.SequenceEqual(old)) return;
+        if (value.SequenceEqual(old))
+        {
+            return;
+        }
+
         if (run.GlyphCount >= 0)
         {
             // Note which characters changed, so shaping can redo just the paragraphs they are in.
             int prefix = old.CommonPrefixLength(value);
             int room = Math.Min(old.Length, value.Length) - prefix, suffix = 0;
-            while (suffix < room && old[^(suffix + 1)] == value[^(suffix + 1)]) suffix++;
+            while (suffix < room && old[^(suffix + 1)] == value[^(suffix + 1)])
+            {
+                suffix++;
+            }
+
             NoteEdit(ref run, prefix, old.Length - suffix, value.Length - suffix);
         }
         // Move to another run only when the text outgrows this one or shrinks to a quarter of it,
@@ -1083,7 +1373,11 @@ internal sealed partial class UiStore : ILeafMeasure
         }
         value.CopyTo(Arena.Chars.AsSpan(run.Offset));
         run.Length = value.Length;
-        if ((Ui[id].Flags & UiFlags.Selectable) != 0) ClampSelection(id, value.Length);
+        if ((Ui[id].Flags & UiFlags.Selectable) != 0)
+        {
+            ClampSelection(id, value.Length);
+        }
+
         Tree.MarkDirty(id);
     }
 
@@ -1112,7 +1406,10 @@ internal sealed partial class UiStore : ILeafMeasure
     ref TextRun Shaped(int id, int r)
     {
         ref var run = ref Runs[r];
-        if (run.GlyphCount >= 0 && !run.Edited) return ref run;
+        if (run.GlyphCount >= 0 && !run.Edited)
+        {
+            return ref run;
+        }
 
         var ts = ResolveTextStyle(id);
         var text = Text!;
@@ -1179,14 +1476,22 @@ internal sealed partial class UiStore : ILeafMeasure
         for (int i = Math.Min(run.EditStart, chars.Length) - 2; i >= 0; i--)
         {
             i = chars[..(i + 1)].LastIndexOfAny(ParagraphEnds);
-            if (i < 0) break;
+            if (i < 0)
+            {
+                break;
+            }
+
             if (TextShaper.EndsParagraph(chars, i)) { p0 = i + 1; break; }
         }
         int p1 = chars.Length;
         for (int i = run.EditNewEnd; i < chars.Length; i++)
         {
             int next = chars[i..].IndexOfAny(ParagraphEnds);
-            if (next < 0) break;
+            if (next < 0)
+            {
+                break;
+            }
+
             i += next;
             if (TextShaper.EndsParagraph(chars, i)) { p1 = i + 1; break; }
         }
@@ -1212,11 +1517,22 @@ internal sealed partial class UiStore : ILeafMeasure
         if (move)
         {
             if (n > 0) { to = Glyphs.Alloc(n, out int c); toClass = c; }
-            else toClass = TextRun.NoSlot;
+            else
+            {
+                toClass = TextRun.NoSlot;
+            }
         }
         var items = Glyphs.Items;   // after Alloc, which may have grown it
-        if (after > 0) Array.Copy(items, from + g1, items, to + g0 + m, after);
-        if (move && g0 > 0) Array.Copy(items, from, items, to, g0);
+        if (after > 0)
+        {
+            Array.Copy(items, from + g1, items, to + g0 + m, after);
+        }
+
+        if (move && g0 > 0)
+        {
+            Array.Copy(items, from, items, to, g0);
+        }
+
         for (int g = to + g0 + m, end = to + n; g < end; g++)
         {
             items[g].Cluster += delta;
@@ -1232,13 +1548,21 @@ internal sealed partial class UiStore : ILeafMeasure
         }
         if (move)
         {
-            if (run.GlyphClass != TextRun.NoSlot) Glyphs.Free(from, run.GlyphClass);
+            if (run.GlyphClass != TextRun.NoSlot)
+            {
+                Glyphs.Free(from, run.GlyphClass);
+            }
+
             run.GlyphOffset = to;
             run.GlyphClass = (byte)toClass;
         }
         run.GlyphCount = n;
         run.Width += shift;
-        if (p0 == 0) run.BaseLevel = p.BaseLevel;
+        if (p0 == 0)
+        {
+            run.BaseLevel = p.BaseLevel;
+        }
+
         run.HardBreaks = p.HasHardBreaks
             || (run.HardBreaks && (chars[..p0].IndexOfAny(TextLayout.HardBreaks) >= 0 || chars[p1..].IndexOfAny(TextLayout.HardBreaks) >= 0));
         Rewrap(ref run, chars, p0, p1Old, delta, n - count, shift, lineCount);
@@ -1252,14 +1576,29 @@ internal sealed partial class UiStore : ILeafMeasure
     /// </summary>
     void Rewrap(ref TextRun run, ReadOnlySpan<char> chars, int p0, int p1Old, int delta, int glyphDelta, float shift, int lineCount)
     {
-        if (run.LineClass == TextRun.NoSlot || lineCount < 2 || run.Truncated || run.MaxLines > 0) return;
+        if (run.LineClass == TextRun.NoSlot || lineCount < 2 || run.Truncated || run.MaxLines > 0)
+        {
+            return;
+        }
+
         var old = Lines.Items.AsSpan(run.LineOffset, lineCount);
         // Old line positions before p0 hold for the new text too: nothing before p0 changed.
         int l0 = TextLayout.LineOf(old, p0);
-        while (l0 > 0 && !TextLayout.IsHardBreak(chars[old[l0].TextStart - 1])) l0--;
+        while (l0 > 0 && !TextLayout.IsHardBreak(chars[old[l0].TextStart - 1]))
+        {
+            l0--;
+        }
+
         int l1 = l0 + 1;
-        while (l1 < lineCount && old[l1].TextStart < p1Old) l1++;
-        while (l1 < lineCount && !(old[l1].TextStart + delta > 0 && TextLayout.IsHardBreak(chars[old[l1].TextStart + delta - 1]))) l1++;
+        while (l1 < lineCount && old[l1].TextStart < p1Old)
+        {
+            l1++;
+        }
+
+        while (l1 < lineCount && !(old[l1].TextStart + delta > 0 && TextLayout.IsHardBreak(chars[old[l1].TextStart + delta - 1])))
+        {
+            l1++;
+        }
 
         int w1 = l1 < lineCount ? old[l1].TextStart + delta : chars.Length;
         int gw0 = old[l0].GlyphStart, gw1 = l1 < lineCount ? old[l1].GlyphStart + glyphDelta : run.GlyphCount;
@@ -1268,12 +1607,24 @@ internal sealed partial class UiStore : ILeafMeasure
         int k = TextLayout.WrapPart(chars, glyphs[gw0..gw1], penEnd, w1, l1 == lineCount, run.WrapWidth, ref _lineScratch, out _);
 
         int count = lineCount - (l1 - l0) + k, tail = lineCount - l1;
-        if (count < 2) return;   // one line keeps no record: break it whole
+        if (count < 2)
+        {
+            return;   // one line keeps no record: break it whole
+        }
+
         int from = run.LineOffset, to = from, toClass = run.LineClass;
         if (count > SlotArena<TextLine>.CapacityOf(run.LineClass)) { to = Lines.Alloc(count, out toClass); }
         var items = Lines.Items;   // after Alloc, which may have grown it
-        if (tail > 0) Array.Copy(items, from + l1, items, to + l0 + k, tail);
-        if (to != from && l0 > 0) Array.Copy(items, from, items, to, l0);
+        if (tail > 0)
+        {
+            Array.Copy(items, from + l1, items, to + l0 + k, tail);
+        }
+
+        if (to != from && l0 > 0)
+        {
+            Array.Copy(items, from, items, to, l0);
+        }
+
         for (int i = to + l0 + k, end = to + count; i < end; i++)
         {
             ref var line = ref items[i];
@@ -1298,17 +1649,28 @@ internal sealed partial class UiStore : ILeafMeasure
             run.LineClass = (byte)toClass;
         }
         float widest = 0;
-        foreach (ref readonly var line in items.AsSpan(to, count)) widest = MathF.Max(widest, line.Width);
+        foreach (ref readonly var line in items.AsSpan(to, count))
+        {
+            widest = MathF.Max(widest, line.Width);
+        }
+
         run.LineCount = count;
         run.Widest = widest;
-        if (run.Rich != 0) _richTexts[run.Rich - 1]!.BoxesStale = true;
+        if (run.Rich != 0)
+        {
+            _richTexts[run.Rich - 1]!.BoxesStale = true;
+        }
     }
 
     /// <summary>A text node's lines broken at <paramref name="width"/>, for tests and tools.</summary>
     internal TextLine[] WrappedLines(Node n, float width, out float widest)
     {
         int id = Check(n);
-        if ((Ui[id].Flags & UiFlags.Text) == 0) ThrowNotText();
+        if ((Ui[id].Flags & UiFlags.Text) == 0)
+        {
+            ThrowNotText();
+        }
+
         ref var run = ref Shaped(id, Tree.Payload(id));
         Wrap(ref run, width);
         widest = run.Widest;
@@ -1320,7 +1682,11 @@ internal sealed partial class UiStore : ILeafMeasure
     internal ReadOnlySpan<ShapedGlyph> ShapedGlyphs(Node n, out float width, out byte baseLevel)
     {
         int id = Check(n);
-        if ((Ui[id].Flags & UiFlags.Text) == 0) ThrowNotText();
+        if ((Ui[id].Flags & UiFlags.Text) == 0)
+        {
+            ThrowNotText();
+        }
+
         ref var run = ref Shaped(id, Tree.Payload(id));
         width = run.Width;
         baseLevel = run.BaseLevel;
@@ -1336,7 +1702,14 @@ internal sealed partial class UiStore : ILeafMeasure
         while (lo < hi)
         {
             int mid = (lo + hi) >>> 1;
-            if (glyphs[mid].Cluster < index) lo = mid + 1; else hi = mid;
+            if (glyphs[mid].Cluster < index)
+            {
+                lo = mid + 1;
+            }
+            else
+            {
+                hi = mid;
+            }
         }
         return lo;
     }
@@ -1349,7 +1722,11 @@ internal sealed partial class UiStore : ILeafMeasure
     {
         if (!run.HardBreaks && (run.NoWrap || !(width < run.Width)))
         {
-            if (run.Rich != 0 && run.LineCount != 1) _richTexts[run.Rich - 1]!.BoxesStale = true;
+            if (run.Rich != 0 && run.LineCount != 1)
+            {
+                _richTexts[run.Rich - 1]!.BoxesStale = true;
+            }
+
             FreeLines(ref run);
             run.LineCount = 1;
             run.Widest = run.Width;
@@ -1360,14 +1737,26 @@ internal sealed partial class UiStore : ILeafMeasure
         float max = run.NoWrap ? float.PositiveInfinity : width;
         // Narrowing the box down to the widest line leaves every line as it was: each still fits, and the
         // word that did not fit after it still does not.
-        if (run.LineCount > 0 && (run.LineClass != TextRun.NoSlot || run.Truncated) && max <= run.WrapWidth && max >= run.Widest) return;
-        if (run.Rich != 0) _richTexts[run.Rich - 1]!.BoxesStale = true;
+        if (run.LineCount > 0 && (run.LineClass != TextRun.NoSlot || run.Truncated) && max <= run.WrapWidth && max >= run.Widest)
+        {
+            return;
+        }
+
+        if (run.Rich != 0)
+        {
+            _richTexts[run.Rich - 1]!.BoxesStale = true;
+        }
+
         var chars = Arena.Chars.AsSpan(run.Offset, run.Length);
         var glyphs = Glyphs.Items.AsSpan(run.GlyphOffset, run.GlyphCount);
         int count = TextLayout.Wrap(chars, glyphs, run.Width, max, run.MaxLines, ref _lineScratch, out float widest, out bool truncated);
         if (count > 1 || truncated)
         {
-            if (run.LineClass != TextRun.NoSlot && count > SlotArena<TextLine>.CapacityOf(run.LineClass)) FreeLines(ref run);
+            if (run.LineClass != TextRun.NoSlot && count > SlotArena<TextLine>.CapacityOf(run.LineClass))
+            {
+                FreeLines(ref run);
+            }
+
             if (run.LineClass == TextRun.NoSlot)
             {
                 run.LineOffset = Lines.Alloc(count, out int c);
@@ -1375,7 +1764,11 @@ internal sealed partial class UiStore : ILeafMeasure
             }
             _lineScratch.AsSpan(0, count).CopyTo(Lines.Items.AsSpan(run.LineOffset));
         }
-        else FreeLines(ref run);
+        else
+        {
+            FreeLines(ref run);
+        }
+
         run.LineCount = count;
         run.Widest = widest;
         run.WrapWidth = max;
@@ -1384,7 +1777,11 @@ internal sealed partial class UiStore : ILeafMeasure
 
     void FreeLines(ref TextRun run)
     {
-        if (run.LineClass == TextRun.NoSlot) return;
+        if (run.LineClass == TextRun.NoSlot)
+        {
+            return;
+        }
+
         Lines.Free(run.LineOffset, run.LineClass);
         run.LineClass = TextRun.NoSlot;
     }
@@ -1407,7 +1804,11 @@ internal sealed partial class UiStore : ILeafMeasure
     /// <summary>How tall a text node's wrapped lines stand together.</summary>
     float TextHeight(ref TextRun run)
     {
-        if (run.Rich == 0) return run.LineCount * run.LineHeight;
+        if (run.Rich == 0)
+        {
+            return run.LineCount * run.LineHeight;
+        }
+
         TextLine single = default;
         return Paragraph(ref run, ref single).Height(run.LineHeight);
     }
@@ -1423,7 +1824,11 @@ internal sealed partial class UiStore : ILeafMeasure
         TextLine single = default;
         var view = Paragraph(ref run, ref single);
         var content = new Point(origin.X + st.Padding.Left + st.BorderWidths.Left, origin.Y + st.Padding.Top + st.BorderWidths.Top);
-        if ((Ui[id].Flags & UiFlags.Selectable) != 0) PaintSelection(id, ref run, view, boxWidth, ts.Align, content, scene, mask, scale);
+        if ((Ui[id].Flags & UiFlags.Selectable) != 0)
+        {
+            PaintSelection(id, ref run, view, boxWidth, ts.Align, content, scene, mask, scale);
+        }
+
         int first = scene.SpriteCount, colorFirst = scene.ColorSpriteCount;
         if (run.Rich != 0)
         {
@@ -1453,8 +1858,15 @@ internal sealed partial class UiStore : ILeafMeasure
     {
         for (int n = id; n != 0; n = Tree.Parent(n))
         {
-            if ((Ui[n].Flags & UiFlags.OwnTextColor) != 0) return _backgrounds[Ui[n].TextColor];
-            if (Tree.StyleOf(n).TextColor is { } c) return c;
+            if ((Ui[n].Flags & UiFlags.OwnTextColor) != 0)
+            {
+                return _backgrounds[Ui[n].TextColor];
+            }
+
+            if (Tree.StyleOf(n).TextColor is { } c)
+            {
+                return c;
+            }
         }
         return TextStyle.Default.Color;
     }
@@ -1466,8 +1878,16 @@ internal sealed partial class UiStore : ILeafMeasure
     internal bool RecolorText(int id, Scene scene)
     {
         ref var run = ref Runs[Tree.Payload(id)];
-        if (run.ColorGlyphs) return false;
-        if (run.SpriteCount > 0) scene.RecolorSprites(run.SpriteFirst, run.SpriteCount, PaintedTextColor(id));
+        if (run.ColorGlyphs)
+        {
+            return false;
+        }
+
+        if (run.SpriteCount > 0)
+        {
+            scene.RecolorSprites(run.SpriteFirst, run.SpriteCount, PaintedTextColor(id));
+        }
+
         return true;
     }
 
@@ -1487,7 +1907,11 @@ internal sealed partial class UiStore : ILeafMeasure
 
     internal void ScratchAppend(ReadOnlySpan<char> text)
     {
-        if (_scratchLength + text.Length > _scratch.Length) GrowScratch(_scratchLength + text.Length);
+        if (_scratchLength + text.Length > _scratch.Length)
+        {
+            GrowScratch(_scratchLength + text.Length);
+        }
+
         text.CopyTo(_scratch.AsSpan(_scratchLength));
         _scratchLength += text.Length;
     }
@@ -1496,13 +1920,19 @@ internal sealed partial class UiStore : ILeafMeasure
     {
         int written;
         while (!value.TryFormat(_scratch.AsSpan(_scratchLength), out written, format, null))
+        {
             GrowScratch(_scratch.Length * 2);
+        }
+
         _scratchLength += written;
     }
 
     internal void ScratchReserve(int length)
     {
-        if (_scratchLength + length > _scratch.Length) GrowScratch(_scratchLength + length);
+        if (_scratchLength + length > _scratch.Length)
+        {
+            GrowScratch(_scratchLength + length);
+        }
     }
 
     void GrowScratch(int needed) =>
@@ -1527,9 +1957,17 @@ internal sealed partial class UiStore : ILeafMeasure
 
     TextStyle Inherited(int n)
     {
-        if (n == 0) return TextStyle.Default;
+        if (n == 0)
+        {
+            return TextStyle.Default;
+        }
+
         int slot = n & (InheritedSlots - 1);
-        if (_inheritedNode[slot] == n && _inheritedPass[slot] == _textPass) return _inheritedStyle[slot];
+        if (_inheritedNode[slot] == n && _inheritedPass[slot] == _textPass)
+        {
+            return _inheritedStyle[slot];
+        }
+
         var style = Inherited(Tree.Parent(n)).Refine(in Tree.StyleOf(n));
         _inheritedNode[slot] = n;
         _inheritedPass[slot] = _textPass;
@@ -1558,7 +1996,11 @@ internal sealed partial class UiStore : ILeafMeasure
     /// </summary>
     public Size Measure(LayoutTree tree, int node, int payload, float availableWidth)
     {
-        if ((Ui[node].Flags & UiFlags.Content) != 0) return MeasureContent(node, availableWidth);
+        if ((Ui[node].Flags & UiFlags.Content) != 0)
+        {
+            return MeasureContent(node, availableWidth);
+        }
+
         ref var run = ref Shaped(node, payload);
         Wrap(ref run, availableWidth);
         return new Size(run.LineCount == 1 && !run.Truncated ? run.Width : run.Widest, TextHeight(ref run));
@@ -1571,7 +2013,11 @@ internal sealed partial class UiStore : ILeafMeasure
     /// </summary>
     public Bounds Ink(LayoutTree tree, int node, int payload, float width, float height)
     {
-        if ((Ui[node].Flags & UiFlags.Content) != 0) return new Bounds(0, 0, width, height);
+        if ((Ui[node].Flags & UiFlags.Content) != 0)
+        {
+            return new Bounds(0, 0, width, height);
+        }
+
         ref readonly var st = ref tree.StyleOf(node);
         ref var run = ref Shaped(node, payload);
         Wrap(ref run, width - st.Padding.Horizontal - st.BorderWidths.Horizontal);
@@ -1644,15 +2090,31 @@ internal sealed partial class UiStore : ILeafMeasure
     internal void SetFlag(Node n, UiFlags flag, bool on)
     {
         int id = Check(n);
-        if (on) Ui[id].Flags |= flag;
-        else Ui[id].Flags &= ~flag;
+        if (on)
+        {
+            Ui[id].Flags |= flag;
+        }
+        else
+        {
+            Ui[id].Flags &= ~flag;
+        }
     }
 
     internal bool CanFocus(int id)
     {
-        if ((Ui[id].Flags & UiFlags.Focusable) == 0 || !CanHoldFocus(id)) return false;
+        if ((Ui[id].Flags & UiFlags.Focusable) == 0 || !CanHoldFocus(id))
+        {
+            return false;
+        }
+
         for (int a = id; a != 0; a = Tree.Parent(a))
-            if (Tree.StyleOf(a).Hidden) return false;
+        {
+            if (Tree.StyleOf(a).Hidden)
+            {
+                return false;
+            }
+        }
+
         return true;
     }
 
@@ -1667,29 +2129,52 @@ internal sealed partial class UiStore : ILeafMeasure
             Ui[id].Flags &= ~UiFlags.NotFocusable;
             GainHandler(id, UiFlags.Focusable);
         }
-        else Ui[id].Flags = Ui[id].Flags & ~UiFlags.Focusable | UiFlags.NotFocusable;
+        else
+        {
+            Ui[id].Flags = Ui[id].Flags & ~UiFlags.Focusable | UiFlags.NotFocusable;
+        }
+
         Tree.MarkChanged(id);   // a group now, to assistive technology
     }
 
     internal void RequestScrollIntoView(Node n, ScrollAlign align, bool animate)
     {
         int id = Check(n);
-        if (_windows.TryGetValue(RootOf(id), out var window)) window.RequestScrollIntoView(n, align, animate);
+        if (_windows.TryGetValue(RootOf(id), out var window))
+        {
+            window.RequestScrollIntoView(n, align, animate);
+        }
     }
 
     internal void Click(Node n)
     {
         int id = Check(n);
-        if (Clicks[id] is null || IsDisabled(id)) return;
-        if (_windows.TryGetValue(RootOf(id), out var window)) window.Press(n);
-        else Clicks[id]!(new ClickEvent(default, MouseButton.Left, Pointer: PointerKind.Keyboard));
+        if (Clicks[id] is null || IsDisabled(id))
+        {
+            return;
+        }
+
+        if (_windows.TryGetValue(RootOf(id), out var window))
+        {
+            window.Press(n);
+        }
+        else
+        {
+            Clicks[id]!(new ClickEvent(default, MouseButton.Left, Pointer: PointerKind.Keyboard));
+        }
     }
 
     internal void RequestFocus(Node n)
     {
         int id = Check(n);
-        if (_windows.TryGetValue(RootOf(id), out var window)) window.SetFocus(n);
-        else PendingFocus = n;
+        if (_windows.TryGetValue(RootOf(id), out var window))
+        {
+            window.SetFocus(n);
+        }
+        else
+        {
+            PendingFocus = n;
+        }
     }
 
     /// <summary>Where the last layout put the node's border box in its window, after scrolling, as paint draws it.</summary>
@@ -1700,7 +2185,11 @@ internal sealed partial class UiStore : ILeafMeasure
         {
             ref readonly var box = ref Tree.Box(n);
             x += box.X; y += box.Y;
-            if (Tree.StyleOf(n).Position == Position.Fixed) break;   // placed in the window, whatever holds it
+            if (Tree.StyleOf(n).Position == Position.Fixed)
+            {
+                break;   // placed in the window, whatever holds it
+            }
+
             int p = Tree.Parent(n);
             if (p != 0 && (Ui[p].Flags & UiFlags.Scroll) != 0 && LayoutTree.IsScrollContainer(Tree.StyleOf(p)))
             {
@@ -1716,9 +2205,20 @@ internal sealed partial class UiStore : ILeafMeasure
     void GainHandler(int id, UiFlags handler)
     {
         ref var ui = ref Ui[id];
-        if (ui.PaintStamp != 0 && !IsInteractive(id, Tree.StyleOf(id))) InvalidatePaint(id);
-        else if ((handler & ~ui.Flags & UiFlags.Focusable) != 0 && ui.PaintStamp != 0) InvalidatePaint(id);   // its ring is drawn ready
-        if ((handler & UiFlags.Focusable) != 0 && Themes.Provided.Value is { } theme) _ringThemes[id] = theme;
+        if (ui.PaintStamp != 0 && !IsInteractive(id, Tree.StyleOf(id)))
+        {
+            InvalidatePaint(id);
+        }
+        else if ((handler & ~ui.Flags & UiFlags.Focusable) != 0 && ui.PaintStamp != 0)
+        {
+            InvalidatePaint(id);   // its ring is drawn ready
+        }
+
+        if ((handler & UiFlags.Focusable) != 0 && Themes.Provided.Value is { } theme)
+        {
+            _ringThemes[id] = theme;
+        }
+
         ui.Flags |= handler;
     }
 
@@ -1740,9 +2240,17 @@ internal sealed partial class UiStore : ILeafMeasure
     internal void AddChild(Node parent, Node child)
     {
         int p = Check(parent), c = Check(child);
-        if (Tree.Parent(c) != 0) throw new InvalidOperationException("This node already has a parent.");
+        if (Tree.Parent(c) != 0)
+        {
+            throw new InvalidOperationException("This node already has a parent.");
+        }
+
         Tree.ShareStyle(c);
-        if ((Ui[p].Flags & UiFlags.Plan) != 0) _plans[p].Entries.Add((c, null));
+        if ((Ui[p].Flags & UiFlags.Plan) != 0)
+        {
+            _plans[p].Entries.Add((c, null));
+        }
+
         Tree.AppendChild(p, c);
         Tree.MarkLinked(c, joined: true);
         Tree.MarkDirty(p);
@@ -1755,7 +2263,11 @@ internal sealed partial class UiStore : ILeafMeasure
         {
             // From now on children are rebuilt from a plan; the children added so far become its first entries.
             var plan = new ChildPlan();
-            for (int c = Tree.FirstChild(p); c != 0; c = Tree.NextSibling(c)) plan.Entries.Add((c, null));
+            for (int c = Tree.FirstChild(p); c != 0; c = Tree.NextSibling(c))
+            {
+                plan.Entries.Add((c, null));
+            }
+
             _plans[p] = plan;
             Ui[p].Flags |= UiFlags.Plan;
         }
@@ -1765,7 +2277,9 @@ internal sealed partial class UiStore : ILeafMeasure
     internal IEnumerable<Node> ChildrenOf(Node parent)
     {
         for (int c = Tree.FirstChild(Check(parent)); c != 0; c = Tree.NextSibling(c))
+        {
             yield return new Node(this, c, Tree.Generation(c));
+        }
     }
 
     /// <summary>Relink a node's children from its plan.</summary>
@@ -1785,7 +2299,10 @@ internal sealed partial class UiStore : ILeafMeasure
                 continue;
             }
             var nodes = segment.Nodes;
-            for (int i = 0; i < nodes.Count; i++) Tree.AppendChild(parent, nodes[i].Id);
+            for (int i = 0; i < nodes.Count; i++)
+            {
+                Tree.AppendChild(parent, nodes[i].Id);
+            }
         }
         Tree.MarkDirty(parent);
     }
@@ -1803,7 +2320,10 @@ internal sealed partial class UiStore : ILeafMeasure
                 continue;
             }
             var nodes = segment.Nodes;
-            for (int i = 0; i < nodes.Count; i++) Link(parent, nodes[i].Id);
+            for (int i = 0; i < nodes.Count; i++)
+            {
+                Link(parent, nodes[i].Id);
+            }
         }
         Tree.MarkDirty(parent);
 
@@ -1836,8 +2356,16 @@ internal static class ForScratch
     /// <summary>Forget every spare buffer on this thread; the next list diff of each type makes a new one.</summary>
     internal static void TrimAll()
     {
-        if (t_made == null) return;
-        foreach (var s in t_made) s.Drop();
+        if (t_made == null)
+        {
+            return;
+        }
+
+        foreach (var s in t_made)
+        {
+            s.Drop();
+        }
+
         t_made = null;
     }
 }
@@ -1848,7 +2376,10 @@ internal sealed class ForScratch<T> : ForScratch.IDroppable where T : notnull
 
     public void Drop()
     {
-        if (t_spare == this) t_spare = null;
+        if (t_spare == this)
+        {
+            t_spare = null;
+        }
     }
 
     public readonly List<T> Items = new();
@@ -1862,7 +2393,11 @@ internal sealed class ForScratch<T> : ForScratch.IDroppable where T : notnull
     public static ForScratch<T> Rent()
     {
         var s = t_spare;
-        if (s == null) ForScratch.Made(s = new ForScratch<T>());
+        if (s == null)
+        {
+            ForScratch.Made(s = new ForScratch<T>());
+        }
+
         t_spare = null;
         return s;
     }
@@ -1922,7 +2457,11 @@ internal sealed class ForSegment<T> : Segment where T : notnull
     void DisposeAll()
     {
         var g = _store.Graph;
-        foreach (var o in _owners) g.Dispose(o.Id, o.Gen);
+        foreach (var o in _owners)
+        {
+            g.Dispose(o.Id, o.Gen);
+        }
+
         _owners.Clear();
         _items.Clear();
         Nodes.Clear();
@@ -1943,9 +2482,17 @@ internal sealed class ForSegment<T> : Segment where T : notnull
         int newLen = next.Count, oldLen = _items.Count;
         if (newLen == 0)
         {
-            if (oldLen == 0) return;
+            if (oldLen == 0)
+            {
+                return;
+            }
+
             var g = store.Graph;
-            foreach (var o in _owners) g.Dispose(o.Id, o.Gen);
+            foreach (var o in _owners)
+            {
+                g.Dispose(o.Id, o.Gen);
+            }
+
             _owners.Clear(); _items.Clear();
             // Unlink the old nodes before freeing them, keeping the list of them in scratch meanwhile.
             var s = ForScratch<T>.Rent();
@@ -1954,7 +2501,10 @@ internal sealed class ForSegment<T> : Segment where T : notnull
                 s.Dropped.AddRange(Nodes);
                 Nodes.Clear();
                 store.RebuildChildren(_parent);
-                foreach (var n in s.Dropped) store.FreeSubtree(n.Id);
+                foreach (var n in s.Dropped)
+                {
+                    store.FreeSubtree(n.Id);
+                }
             }
             finally { ForScratch<T>.Return(s); }
             return;
@@ -1973,8 +2523,16 @@ internal sealed class ForSegment<T> : Segment where T : notnull
 
         // Skip the common prefix and suffix, map the middle by key.
         int start = 0, min = Math.Min(oldLen, newLen);
-        while (start < min && Eq.Equals(_items[start], next[start])) start++;
-        if (start == oldLen && start == newLen) return;
+        while (start < min && Eq.Equals(_items[start], next[start]))
+        {
+            start++;
+        }
+
+        if (start == oldLen && start == newLen)
+        {
+            return;
+        }
+
         int endOld = oldLen - 1, endNew = newLen - 1;
         while (endOld >= start && endNew >= start && Eq.Equals(_items[endOld], next[endNew])) { endOld--; endNew--; }
 
@@ -2022,7 +2580,11 @@ internal sealed class ForSegment<T> : Segment where T : notnull
         }
         for (int i = 0; i < midOld; i++)
         {
-            if (s.Used[i]) continue;
+            if (s.Used[i])
+            {
+                continue;
+            }
+
             store.Graph.Dispose(_owners[start + i].Id, _owners[start + i].Gen);
             s.Dropped.Add(Nodes[start + i]);
         }
@@ -2036,7 +2598,10 @@ internal sealed class ForSegment<T> : Segment where T : notnull
         _owners.Clear(); _owners.EnsureCapacity(newLen); _owners.AddRange(owners);
         Nodes.Clear(); Nodes.EnsureCapacity(newLen); Nodes.AddRange(nodes);
         store.RebuildChildren(_parent);
-        foreach (var n in s.Dropped) store.FreeSubtree(n.Id);   // after relinking, so no child list still points at them
+        foreach (var n in s.Dropped)
+        {
+            store.FreeSubtree(n.Id);   // after relinking, so no child list still points at them
+        }
     }
 }
 
@@ -2063,7 +2628,11 @@ internal sealed class ShowSegment : Segment
 
     void Switch(bool cond)
     {
-        if (cond == _last) return;
+        if (cond == _last)
+        {
+            return;
+        }
+
         _last = cond;
         var store = _store;
         store.Graph.Dispose(_branch.Id, _branch.Gen);
@@ -2079,7 +2648,10 @@ internal sealed class ShowSegment : Segment
             Nodes.Add((node.Id, node.Gen));
         }
         store.RebuildChildren(_parent);
-        if (store.Tree.IsLive(old.Id, old.Gen)) store.FreeSubtree(old.Id);
+        if (store.Tree.IsLive(old.Id, old.Gen))
+        {
+            store.FreeSubtree(old.Id);
+        }
     }
 }
 
@@ -2158,7 +2730,10 @@ public static partial class UI
     {
         var g = Graph.Current;
         if (g.Listener != 0 || g.CurrentOwner != 0 || g.BatchDepth != 0)
+        {
             throw new InvalidOperationException("UI.TrimExcess cannot run inside an effect, a computation or a batch.");
+        }
+
         UiStore.Current.TrimExcess();
         g.TrimExcess();
         ForScratch.TrimAll();

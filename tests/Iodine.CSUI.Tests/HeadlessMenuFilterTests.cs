@@ -1,6 +1,7 @@
 using Iodine.CSUI;
 using Iodine.CSUI.Testing;
 using Iodine.Headless.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Tests;
@@ -53,18 +54,18 @@ public class HeadlessMenuFilterTests
         var menu = new Menu { Filter = filter };
         using var w = Window(menu, out var a);
         w.Click(a.Trigger);
-        Assert.True(menu.Open);
-        Assert.Equal(a.Input, w.Window.Focused);
-        Assert.Equal(Role.SearchBox, w.Tree.Focus!.Role);
-        Assert.Equal(Commands, Shown(w));
+        menu.Open.Should().BeTrue();
+        w.Window.Focused.Should().Be(a.Input);
+        w.Tree.Focus!.Role.Should().Be(Role.SearchBox);
+        Shown(w).Should().Equal(Commands);
         w.Type("paste");
-        Assert.Equal("paste", filter.Value);
-        Assert.Equal(["Paste", "Paste and match style"], Shown(w));
-        Assert.Equal(a.Input, w.Window.Focused);
-        Assert.False(menu.Highlighted.IsAlive);                   // no automatic highlight by default
+        filter.Value.Should().Be("paste");
+        Shown(w).Should().Equal(["Paste", "Paste and match style"]);
+        w.Window.Focused.Should().Be(a.Input);
+        menu.Highlighted.IsAlive.Should().BeFalse();                   // no automatic highlight by default
         w.Type("andm");                                            // typing goes to the field, never to typeahead
-        Assert.Equal("pasteandm", filter.Value);
-        Assert.Equal(["Paste and match style"], Shown(w));        // spaces count for nothing
+        filter.Value.Should().Be("pasteandm");
+        Shown(w).Should().Equal(["Paste and match style"]);        // spaces count for nothing
     });
 
     [Fact]
@@ -73,19 +74,19 @@ public class HeadlessMenuFilterTests
         var menu = new Menu { Filter = new MenuFilter() };
         using var w = Window(menu, out var a);
         w.Click(a.Trigger).Type("c");
-        Assert.Equal(["Copy", "Cut", "Paste and match style", "Select all"], Shown(w));
+        Shown(w).Should().Equal(["Copy", "Cut", "Paste and match style", "Select all"]);
         w.Key(Key.Down);
-        Assert.Equal(a.Items["Copy"], menu.Highlighted);
-        Assert.Equal(a.Input, w.Window.Focused);                   // focus stays in the field
-        Assert.Equal("Copy", w.Tree.Focus!.ActiveDescendant?.Name);
-        Assert.True(a.Items["Copy"].States.HasFlag(NodeStates.Highlighted));
+        menu.Highlighted.Should().Be(a.Items["Copy"]);
+        w.Window.Focused.Should().Be(a.Input);                   // focus stays in the field
+        (w.Tree.Focus!.ActiveDescendant?.Name).Should().Be("Copy");
+        a.Items["Copy"].States.HasFlag(NodeStates.Highlighted).Should().BeTrue();
         w.Key(Key.Down).Key(Key.Down);
-        Assert.Equal(a.Items["Paste and match style"], menu.Highlighted);   // Paste, hidden, is passed over
+        menu.Highlighted.Should().Be(a.Items["Paste and match style"]);   // Paste, hidden, is passed over
         w.Key(Key.Enter);
-        Assert.Equal(["Paste and match style"], a.Chosen);
-        Assert.False(menu.Open);
+        a.Chosen.Should().Equal(["Paste and match style"]);
+        menu.Open.Should().BeFalse();
         w.Advance(Ms(300));
-        Assert.Equal(a.Trigger, w.Window.Focused);                // focus back to the trigger
+        w.Window.Focused.Should().Be(a.Trigger);                // focus back to the trigger
     });
 
     [Fact]
@@ -95,11 +96,11 @@ public class HeadlessMenuFilterTests
         using var w = Window(menu, out var a);
         w.Click(a.Trigger).Type("cu");
         w.Key(Key.Down);
-        Assert.Equal(a.Items["Cut"], menu.Highlighted);
+        menu.Highlighted.Should().Be(a.Items["Cut"]);
         w.Key(Key.Down);
-        Assert.False(menu.Highlighted.IsAlive);                    // back to the field
+        menu.Highlighted.IsAlive.Should().BeFalse();                    // back to the field
         w.Key(Key.Down);
-        Assert.Equal(a.Items["Cut"], menu.Highlighted);
+        menu.Highlighted.Should().Be(a.Items["Cut"]);
     });
 
     [Fact]
@@ -108,15 +109,15 @@ public class HeadlessMenuFilterTests
         var menu = new Menu { Filter = new MenuFilter { AutoHighlight = true } };
         using var w = Window(menu, out var a);
         w.Click(a.Trigger);
-        Assert.False(menu.Highlighted.IsAlive);
+        menu.Highlighted.IsAlive.Should().BeFalse();
         w.Type("se");
-        Assert.Equal(a.Items["Select all"], menu.Highlighted);
+        menu.Highlighted.Should().Be(a.Items["Select all"]);
         w.Key(Key.Backspace).Key(Key.Backspace);
-        Assert.False(menu.Highlighted.IsAlive);                    // an empty query: no automatic highlight
+        menu.Highlighted.IsAlive.Should().BeFalse();                    // an empty query: no automatic highlight
         w.Type("d");
-        Assert.Equal(a.Items["Paste and match style"], menu.Highlighted);   // "and" comes before "Delete"
+        menu.Highlighted.Should().Be(a.Items["Paste and match style"]);   // "and" comes before "Delete"
         w.Type("el").Key(Key.Enter);
-        Assert.Equal(["Delete"], a.Chosen);
+        a.Chosen.Should().Equal(["Delete"]);
     });
 
     [Fact]
@@ -127,14 +128,14 @@ public class HeadlessMenuFilterTests
         a.Trigger.Focus();
         w.Draw();
         w.Key(Key.Down);
-        Assert.Equal(a.Input, w.Window.Focused);
-        Assert.Equal(a.Items["Copy"], menu.Highlighted);
+        w.Window.Focused.Should().Be(a.Input);
+        menu.Highlighted.Should().Be(a.Items["Copy"]);
         w.Hover(a.Items["Cut"]).Hover(new Point(900, 700));
-        Assert.Equal(a.Items["Cut"], menu.Highlighted);            // the pointer leaving keeps it
+        menu.Highlighted.Should().Be(a.Items["Cut"]);            // the pointer leaving keeps it
         w.Type("zzz");
-        Assert.False(menu.Highlighted.IsAlive);                    // nothing matches
+        menu.Highlighted.IsAlive.Should().BeFalse();                    // nothing matches
         w.Key(Key.Backspace).Key(Key.Backspace).Key(Key.Backspace);
-        Assert.Equal(a.Items["Copy"], menu.Highlighted);
+        menu.Highlighted.Should().Be(a.Items["Copy"]);
     });
 
     [Fact]
@@ -144,13 +145,13 @@ public class HeadlessMenuFilterTests
         using var w = Window(menu, out var a);
         w.Click(a.Trigger);
         w.Hover(a.Items["Cut"]);
-        Assert.Equal(a.Items["Cut"], menu.Highlighted);
-        Assert.Equal(a.Input, w.Window.Focused);
+        menu.Highlighted.Should().Be(a.Items["Cut"]);
+        w.Window.Focused.Should().Be(a.Input);
         w.Hover(new Point(900, 700));
-        Assert.False(menu.Highlighted.IsAlive);
+        menu.Highlighted.IsAlive.Should().BeFalse();
         w.Click(a.Items["Select all"]);
-        Assert.Equal(["Select all"], a.Chosen);
-        Assert.False(menu.Open);
+        a.Chosen.Should().Equal(["Select all"]);
+        menu.Open.Should().BeFalse();
     });
 
     [Fact]
@@ -159,12 +160,12 @@ public class HeadlessMenuFilterTests
         var menu = new Menu { Filter = new MenuFilter() };
         using var w = Window(menu, out var a);
         w.Click(a.Trigger);
-        Assert.True(a.Empty.Style.Hidden);
+        a.Empty.Style.Hidden.Should().BeTrue();
         w.Type("xyz");
-        Assert.Empty(Shown(w));
-        Assert.False(a.Empty.Style.Hidden);
-        Assert.True(a.Edit.Style.Hidden);
-        Assert.Equal("No commands", w.Get(Role.Status).Children[0].Name);
+        Shown(w).Should().BeEmpty();
+        a.Empty.Style.Hidden.Should().BeFalse();
+        a.Edit.Style.Hidden.Should().BeTrue();
+        w.Get(Role.Status).Children[0].Name.Should().Be("No commands");
     });
 
     [Fact]
@@ -174,15 +175,15 @@ public class HeadlessMenuFilterTests
         var menu = new Menu { Filter = filter };
         using var w = Window(menu, out var a);
         w.Click(a.Trigger);
-        Assert.True(a.Clear.Style.Hidden);
+        a.Clear.Style.Hidden.Should().BeTrue();
         w.Type("cut");
-        Assert.False(a.Clear.Style.Hidden);
-        Assert.Null(w.Tree.Query(Role.Button, "×"));               // hidden from assistive technology
+        a.Clear.Style.Hidden.Should().BeFalse();
+        w.Tree.Query(Role.Button, "×").Should().BeNull();               // hidden from assistive technology
         w.Click(a.Clear);
-        Assert.Equal("", filter.Value);
-        Assert.Equal(Commands, Shown(w));
-        Assert.Equal(a.Input, w.Window.Focused);
-        Assert.True(menu.Open);
+        filter.Value.Should().Be("");
+        Shown(w).Should().Equal(Commands);
+        w.Window.Focused.Should().Be(a.Input);
+        menu.Open.Should().BeTrue();
     });
 
     [Fact]
@@ -193,27 +194,27 @@ public class HeadlessMenuFilterTests
         var menu = new Menu { Filter = filter };
         using var w = Window(menu, out var a);
         w.Click(a.Trigger).Type("cu");
-        Assert.Equal(("cu", ChangeReason.InputChange), reasons[^1]);
+        reasons[^1].Should().Be(("cu", ChangeReason.InputChange));
         w.Key(Key.Escape);
-        Assert.False(menu.Open);
-        Assert.Equal(("", ChangeReason.PopupClose), reasons[^1]);
-        Assert.Equal("", filter.Value);
-        Assert.Equal("cu", a.Input.Text);                          // still showing what it closed with
+        menu.Open.Should().BeFalse();
+        reasons[^1].Should().Be(("", ChangeReason.PopupClose));
+        filter.Value.Should().Be("");
+        a.Input.Text.Should().Be("cu");                          // still showing what it closed with
         w.Advance(Ms(300));
         w.Click(a.Trigger);
-        Assert.Equal("", a.Input.Text);
-        Assert.Equal(Commands, Shown(w));
+        a.Input.Text.Should().Be("");
+        Shown(w).Should().Equal(Commands);
     });
 
     [Fact]
     public void A_refused_query_change_keeps_the_query() => TestWindow.Run(() =>
     {
-        var filter = new MenuFilter { OnChange = (string q, ref ChangeDetails d) => { if (q.Contains('x')) d.Cancel(); } };
+        var filter = new MenuFilter { OnChange = (string q, ref ChangeDetails d) => { if (q.Contains('x')) { d.Cancel(); } } };
         var menu = new Menu { Filter = filter };
         using var w = Window(menu, out var a);
         w.Click(a.Trigger).Type("cxu");
-        Assert.Equal("cu", filter.Value);
-        Assert.Equal("cu", a.Input.Text);
+        filter.Value.Should().Be("cu");
+        a.Input.Text.Should().Be("cu");
     });
 
     [Fact]
@@ -222,7 +223,7 @@ public class HeadlessMenuFilterTests
         var menu = new Menu { Filter = new MenuFilter { Match = (text, q) => text.StartsWith(q, StringComparison.OrdinalIgnoreCase) } };
         using var w = Window(menu, out var a);
         w.Click(a.Trigger).Type("p");
-        Assert.Equal(["Paste", "Paste and match style"], Shown(w));   // "Copy" has a p, but doesn't start with one
+        Shown(w).Should().Equal(["Paste", "Paste and match style"]);   // "Copy" has a p, but doesn't start with one
     });
 
     [Fact]
@@ -232,8 +233,8 @@ public class HeadlessMenuFilterTests
         using var w = Window(menu, out var a);
         w.Click(a.Trigger);
         w.Key("shift-tab");
-        Assert.False(menu.Open);
-        Assert.Equal(a.Trigger, w.Window.Focused);
+        menu.Open.Should().BeFalse();
+        w.Window.Focused.Should().Be(a.Trigger);
     });
 
     [Fact]
@@ -245,8 +246,8 @@ public class HeadlessMenuFilterTests
         w.Window.Dispatch(new MouseDownEvent(at, MouseButton.Left, Pointer: PointerKind.Touch));
         w.Window.Dispatch(new MouseUpEvent(at, MouseButton.Left, Pointer: PointerKind.Touch));
         w.Advance(Ms(50));
-        Assert.True(menu.Open);
-        Assert.NotEqual(a.Input, w.Window.Focused);
+        menu.Open.Should().BeTrue();
+        w.Window.Focused.Should().NotBe(a.Input);
     });
 
     [Fact]
@@ -256,20 +257,20 @@ public class HeadlessMenuFilterTests
         var format = new Menu { Parent = menu };
         using var w = Window(menu, out var a, format);
         w.Click(a.Trigger).Type("for");
-        Assert.Equal(["Format"], Shown(w));
+        Shown(w).Should().Equal(["Format"]);
         w.Key(Key.Down);
-        Assert.Equal(a.Format, menu.Highlighted);
+        menu.Highlighted.Should().Be(a.Format);
         w.Key(Key.Right);
-        Assert.True(format.Open);
+        format.Open.Should().BeTrue();
         w.Advance(Ms(50));
-        Assert.Equal(a.Bold, w.Window.Focused);
+        w.Window.Focused.Should().Be(a.Bold);
         w.Key(Key.Left);
-        Assert.False(format.Open);
+        format.Open.Should().BeFalse();
         w.Advance(Ms(300));
-        Assert.Equal(a.Input, w.Window.Focused);
-        Assert.Equal(a.Format, menu.Highlighted);
+        w.Window.Focused.Should().Be(a.Input);
+        menu.Highlighted.Should().Be(a.Format);
         w.Key(Key.Enter);                                           // Enter on it opens it too
-        Assert.True(format.Open);
+        format.Open.Should().BeTrue();
     });
 
     [Fact]
@@ -284,31 +285,49 @@ public class HeadlessMenuFilterTests
                 menu.Item(Item("Copy")),
                 menu.Item(Div().W(140).H(24).Child(Text(label)))))), keepMounted: true)));
         w.Click(trigger).Type("c");
-        Assert.Equal("Copy", w.Tree.Focus!.Name);
+        w.Tree.Focus!.Name.Should().Be("Copy");
         w.Key(Key.Escape).Advance(Ms(300));
         label.Value = "Crop";                                       // changed while closed: typed for, it is found
         w.Click(trigger).Type("cr");
-        Assert.Equal("Crop", w.Tree.Focus!.Name);
+        w.Tree.Focus!.Name.Should().Be("Crop");
     });
 
-    [Theory]
-    [InlineData("type")]
-    [InlineData("arrows")]
-    [InlineData("hover")]
-    public void Typing_moving_and_hovering_allocate_nothing_once_warm(string scenario) => TestWindow.Run(() =>
+[Collection(AllocationBudgets.Name)]
+    public sealed class Budgets
     {
-        var menu = new Menu { Filter = new MenuFilter() };
-        using var w = Window(menu, out var a, keepMounted: true);
-        w.Click(a.Trigger).Advance(Ms(300));
-        if (scenario is "arrows" or "hover") w.Type("a");
-        Action<int> step = scenario switch
+
+        [Theory]
+        [InlineData("type")]
+        [InlineData("arrows")]
+        [InlineData("hover")]
+        public void Typing_moving_and_hovering_allocate_nothing_once_warm(string scenario) => TestWindow.Run(() =>
         {
-            "type" => i => { if ((i & 1) == 0) w.Type("t"); else w.Key(Key.Backspace); },
-            "arrows" => i => w.Key((i & 8) == 0 ? Key.Down : Key.Up),
-            _ => i => w.Hover((i & 1) == 0 ? a.Items["Paste"] : a.Items["Select all"]),
-        };
-        long budget = scenario == "type" ? 20 * 24 : 0;            // the query's one string per edit
-        long bytes = Allocation.Steady(step, 40, 40, budget);
-        Assert.True(bytes <= budget, $"{scenario}: {bytes} bytes over 40 steps");
-    });
+            var menu = new Menu { Filter = new MenuFilter() };
+            using var w = Window(menu, out var a, keepMounted: true);
+            w.Click(a.Trigger).Advance(Ms(300));
+            if (scenario is "arrows" or "hover")
+            {
+                w.Type("a");
+            }
+
+            Action<int> step = scenario switch
+            {
+                "type" => i => { if ((i & 1) == 0)
+                    {
+                        w.Type("t");
+                    }
+                    else
+                    {
+                        w.Key(Key.Backspace);
+                    }
+                }
+                ,
+                "arrows" => i => w.Key((i & 8) == 0 ? Key.Down : Key.Up),
+                _ => i => w.Hover((i & 1) == 0 ? a.Items["Paste"] : a.Items["Select all"]),
+            };
+            long budget = scenario == "type" ? 20 * 24 : 0;            // the query's one string per edit
+            long bytes = Allocation.Steady(step, 40, 40, budget);
+            (bytes <= budget).Should().BeTrue($"{scenario}: {bytes} bytes over 40 steps");
+        });
+    }
 }

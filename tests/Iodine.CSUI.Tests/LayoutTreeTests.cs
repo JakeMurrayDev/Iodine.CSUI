@@ -8,9 +8,13 @@ public class LayoutTreeTests
     {
         var t = new LayoutTree();
         var ids = Enumerable.Range(0, 300).Select(_ => t.Alloc()).ToArray();
-        Assert.Equal(Enumerable.Range(1, 300), ids);
-        foreach (int id in new[] { 150, 7, 290, 8, 64, 130 }) t.Free(id);
-        Assert.Equal([7, 8, 64, 130, 150, 290, 301], Enumerable.Range(0, 7).Select(_ => t.Alloc()));
+        ids.Should().Equal(Enumerable.Range(1, 300));
+        foreach (int id in new[] { 150, 7, 290, 8, 64, 130 })
+        {
+            t.Free(id);
+        }
+
+        Enumerable.Range(0, 7).Select(_ => t.Alloc()).Should().Equal([7, 8, 64, 130, 150, 290, 301]);
     }
 
     [Fact]
@@ -22,12 +26,12 @@ public class LayoutTreeTests
         t.Free(b);
         t.Free(c);
         t.Free(a);
-        Assert.Equal(0, t.LiveCount);
+        t.LiveCount.Should().Be(0);
         int d = t.Alloc();
-        Assert.Equal(a, d);
-        Assert.False(t.IsLive(a, ga));
-        Assert.True(t.IsLive(d, t.Generation(d)));
-        Assert.Equal(b, t.Alloc());   // not the slot freed last
+        d.Should().Be(a);
+        t.IsLive(a, ga).Should().BeFalse();
+        t.IsLive(d, t.Generation(d)).Should().BeTrue();
+        t.Alloc().Should().Be(b);   // not the slot freed last
     }
 
     [Fact]
@@ -35,10 +39,14 @@ public class LayoutTreeTests
     {
         var t = new LayoutTree();
         var ids = Enumerable.Range(0, 5000).Select(_ => t.Alloc()).ToList();
-        for (int i = 0; i < ids.Count; i += 3) t.Free(ids[i]);
+        for (int i = 0; i < ids.Count; i += 3)
+        {
+            t.Free(ids[i]);
+        }
+
         var again = Enumerable.Range(0, ids.Count / 3 + 1).Select(_ => t.Alloc()).ToList();
-        Assert.Equal(again.OrderBy(x => x), again);
-        Assert.Equal(ids.Count, t.LiveCount);
-        Assert.Equal(ids.Count + 1, t.Alloc());
+        again.Should().Equal(again.OrderBy(x => x));
+        t.LiveCount.Should().Be(ids.Count);
+        t.Alloc().Should().Be(ids.Count + 1);
     }
 }

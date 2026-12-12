@@ -1,5 +1,7 @@
 using System.Diagnostics;
+
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.Headless.CSUI;
@@ -235,7 +237,11 @@ public sealed class Drawer
             float d = offset * Sign;
             n.Transform(Vertical ? Transform.Translate(0, d) : Transform.Translate(d, 0));
         });
-        if (_parent is { } parent) node.Bind(() => Open ? Size() : 0f, (_, size) => parent.FrontOpened(this, size));
+        if (_parent is { } parent)
+        {
+            node.Bind(() => Open ? Size() : 0f, (_, size) => parent.FrontOpened(this, size));
+        }
+
         return part;
     }
 
@@ -286,7 +292,11 @@ public sealed class Drawer
 
     float Size()
     {
-        if (!_popup.IsAlive) return 0;
+        if (!_popup.IsAlive)
+        {
+            return 0;
+        }
+
         var box = _popup.BoundsIn(_popup);
         return Vertical ? box.Height : box.Width;
     }
@@ -298,14 +308,26 @@ public sealed class Drawer
     {
         float size = Size();
         float pulled = _pulled.Value;
-        if (pulled >= 0) return MathF.Max(0, size - pulled);
-        if (!_store.Open || _store.Status is TransitionStatus.Starting or TransitionStatus.Ending) return size;
+        if (pulled >= 0)
+        {
+            return MathF.Max(0, size - pulled);
+        }
+
+        if (!_store.Open || _store.Status is TransitionStatus.Starting or TransitionStatus.Ending)
+        {
+            return size;
+        }
+
         return SnapOffsetFor(size) + _move.Value;
     }
 
     float SnapOffsetFor(float size)
     {
-        if (!Snaps) return 0;
+        if (!Snaps)
+        {
+            return 0;
+        }
+
         float point = _snap.Value ?? _defaultSnap ?? _points[0];
         return OffsetAt(point, size, WindowHeight());
     }
@@ -319,16 +341,32 @@ public sealed class Drawer
     void SetSnap(float point, ChangeDetails details)
     {
         float? now;
-        using (UntrackScope()) now = SnapPoint;
-        if (now == point) return;
+        using (UntrackScope())
+        {
+            now = SnapPoint;
+        }
+
+        if (now == point)
+        {
+            return;
+        }
+
         OnSnapPointChange?.Invoke(point, ref details);
-        if (details.IsCanceled) return;
+        if (details.IsCanceled)
+        {
+            return;
+        }
+
         _snap.Value = point;
     }
 
     void Settled(bool opened)
     {
-        if (opened) return;
+        if (opened)
+        {
+            return;
+        }
+
         using (BatchScope())
         {
             _move.Value = 0;
@@ -369,7 +407,11 @@ public sealed class Drawer
     void Down(in WindowPointerEvent e)
     {
         Cancel();   // a press while one is held (its release missed, or a second finger) ends that swipe first
-        if (e.Button != MouseButton.Left) return;
+        if (e.Button != MouseButton.Left)
+        {
+            return;
+        }
+
         bool open = _store.IsOpenNow;
         if (!open && _swipeArea.IsAlive && _swipeArea.Contains(e.Target))
         {
@@ -377,18 +419,43 @@ public sealed class Drawer
             return;
         }
         // Only the drawer on top swipes, and only from its popup.
-        if (!open || _popup is not { IsAlive: true } popup || !popup.Contains(e.Target)) return;
-        using (UntrackScope()) if (_store.Status == TransitionStatus.Ending || _store.NestedOpen > 0) return;
-        if (e.Pointer != PointerKind.Touch && MouseStaysOff(e.Target)) return;
+        if (!open || _popup is not { IsAlive: true } popup || !popup.Contains(e.Target))
+        {
+            return;
+        }
+
+        using (UntrackScope())
+        {
+            if (_store.Status == TransitionStatus.Ending || _store.NestedOpen > 0)
+            {
+                return;
+            }
+        }
+
+        if (e.Pointer != PointerKind.Touch && MouseStaysOff(e.Target))
+        {
+            return;
+        }
+
         Begin(in e, fromArea: false);
     }
 
     // A mouse or pen pressing what takes presses of its own, or the content, isn't swiping.
     bool MouseStaysOff(Node target)
     {
-        if (_content.IsAlive && _content.Contains(target)) return true;
+        if (_content.IsAlive && _content.Contains(target))
+        {
+            return true;
+        }
+
         for (var n = target; n.IsAlive && n != _popup; n = n.Parent)
-            if (n.IsInteractive()) return true;
+        {
+            if (n.IsInteractive())
+            {
+                return true;
+            }
+        }
+
         return false;
     }
 
@@ -401,7 +468,10 @@ public sealed class Drawer
         _startAt = _lastAt = Dispatcher.Current.Now;
         _lastAlong = _velocity = _maxAlong = 0;
         _reversed = false;
-        using (UntrackScope()) _baseOffset = SnapOffsetFor(Size()) + _move.Value;
+        using (UntrackScope())
+        {
+            _baseOffset = SnapOffsetFor(Size()) + _move.Value;
+        }
     }
 
     // How far the pointer has gone from where it pressed toward closing (positive), and across.
@@ -417,7 +487,11 @@ public sealed class Drawer
         _velocity = (along - _lastAlong) / (float)Math.Max(Ms(now - _lastAt), MinSampleMs);
         _lastAlong = along;
         _lastAt = now;
-        if (!_store.Dragging && !StartSwipe(in e, along)) return;
+        if (!_store.Dragging && !StartSwipe(in e, along))
+        {
+            return;
+        }
+
         if (_fromArea)
         {
             _pulled.Value = MathF.Max(0, -along);
@@ -429,12 +503,18 @@ public sealed class Drawer
         _move.Value = shown - SnapOffsetNow();
         _maxAlong = MathF.Max(_maxAlong, along);
         _reversed = _maxAlong - along >= ReverseCancel;
-        if (_parent is { } parent) parent._nestedSwiping.Value = MathF.Abs(along) >= NestedSwipe;
+        if (_parent is { } parent)
+        {
+            parent._nestedSwiping.Value = MathF.Abs(along) >= NestedSwipe;
+        }
     }
 
     float SnapOffsetNow()
     {
-        using (UntrackScope()) return SnapOffsetFor(Size());
+        using (UntrackScope())
+        {
+            return SnapOffsetFor(Size());
+        }
     }
 
     // Whether the pointer has moved enough, and the right way, to swipe: a finger must go 6 px, mostly along the axis.
@@ -443,17 +523,29 @@ public sealed class Drawer
         float dx = e.Position.X - _start.X, dy = e.Position.Y - _start.Y;
         if (_pointer == PointerKind.Touch)
         {
-            if (dx * dx + dy * dy < Slop * Slop) return false;
+            if (dx * dx + dy * dy < Slop * Slop)
+            {
+                return false;
+            }
+
             if (MathF.Abs(along) + Bias < MathF.Abs(Across(e.Position)))
             {
                 _tracking = false;   // across the axis: not a swipe
                 return false;
             }
         }
-        else if (dx == 0 && dy == 0) return false;
+        else if (dx == 0 && dy == 0)
+        {
+            return false;
+        }
+
         if (_fromArea)
         {
-            if (-along < 1) return false;   // pulled toward opening by a pixel opens it
+            if (-along < 1)
+            {
+                return false;   // pulled toward opening by a pixel opens it
+            }
+
             _pulled.Value = 0;
             if (!_store.Request(true, new ChangeDetails(ChangeReason.Swipe, e.Pointer, e.Modifiers)))
             {
@@ -463,7 +555,11 @@ public sealed class Drawer
             }
             _swipeArea.CancelClick();
         }
-        else _popup.CancelClick();
+        else
+        {
+            _popup.CancelClick();
+        }
+
         _store.Dragging = true;
         return true;
     }
@@ -472,7 +568,11 @@ public sealed class Drawer
     {
         bool swiping = _store.Dragging;
         _tracking = false;
-        if (!swiping) return;
+        if (!swiping)
+        {
+            return;
+        }
+
         float along = Along(e.Position);
         long now = Dispatcher.Current.Now;
         // The last sample's speed, if it is recent; the gesture's own (over 50 ms at least) for a pull.
@@ -482,23 +582,43 @@ public sealed class Drawer
         using (BatchScope())
         {
             _store.Dragging = false;
-            if (_parent is { } parent) parent._nestedSwiping.Value = false;
-            if (_fromArea) Pulled(-along, MathF.Max(-speed, -overall), size, in e);
-            else if (Snaps) Snap(along, speed, size, in e);
-            else Released(along, speed, size, in e);
+            if (_parent is { } parent)
+            {
+                parent._nestedSwiping.Value = false;
+            }
+
+            if (_fromArea)
+            {
+                Pulled(-along, MathF.Max(-speed, -overall), size, in e);
+            }
+            else if (Snaps)
+            {
+                Snap(along, speed, size, in e);
+            }
+            else
+            {
+                Released(along, speed, size, in e);
+            }
         }
     }
 
     float SizeNow()
     {
-        using (UntrackScope()) return Size();
+        using (UntrackScope())
+        {
+            return Size();
+        }
     }
 
     // Let go after a swipe: closed by a flick toward its edge (unless it turned back 10 px) or past half its size.
     void Released(float along, float speed, float size, in WindowPointerEvent e)
     {
         bool close = !_reversed && speed >= FlickSpeed || along > MathF.Max(0.5f * size, 10);
-        if (close && Close(size - along, speed, in e)) return;
+        if (close && Close(size - along, speed, in e))
+        {
+            return;
+        }
+
         _move.Value = 0;
     }
 
@@ -507,14 +627,21 @@ public sealed class Drawer
     {
         _pulled.Value = -1;
         bool keep = pulled >= (size > 0 ? 0.5f * size : PullFallback) || speed >= PullSpeed;
-        if (!keep) _store.Request(false, new ChangeDetails(ChangeReason.Swipe, e.Pointer, e.Modifiers));
+        if (!keep)
+        {
+            _store.Request(false, new ChangeDetails(ChangeReason.Swipe, e.Pointer, e.Modifiers));
+        }
     }
 
     // Let go with snap points: where the swipe was heading, carried on by a flick, picks the nearest point, or closed.
     void Snap(float along, float speed, float size, in WindowPointerEvent e)
     {
         float window;
-        using (UntrackScope()) window = WindowHeight();
+        using (UntrackScope())
+        {
+            window = WindowHeight();
+        }
+
         float at = _baseOffset + along;
         float projected = at + (MathF.Abs(speed) >= FlickSpeed ? Math.Clamp(speed, -MaxProjectedSpeed, MaxProjectedSpeed) * Projection : 0);
         // The points as offsets, nearest to fully open last, one of each within a pixel (the last kept).
@@ -525,40 +652,82 @@ public sealed class Drawer
         {
             float o = OffsetAt(_points[i], size, window);
             int same = -1;
-            for (int j = 0; j < count; j++) if (MathF.Abs(offsets[j] - o) < 1) same = j;
+            for (int j = 0; j < count; j++)
+            {
+                if (MathF.Abs(offsets[j] - o) < 1)
+                {
+                    same = j;
+                }
+            }
+
             if (same >= 0) { offsets[same] = o; which[same] = i; }
             else { offsets[count] = o; which[count++] = i; }
         }
         int current = 0;
-        for (int i = 1; i < count; i++) if (MathF.Abs(offsets[i] - _baseOffset) < MathF.Abs(offsets[current] - _baseOffset)) current = i;
+        for (int i = 1; i < count; i++)
+        {
+            if (MathF.Abs(offsets[i] - _baseOffset) < MathF.Abs(offsets[current] - _baseOffset))
+            {
+                current = i;
+            }
+        }
         // Closed, one step on from the point nearest it, unless the points are taken one at a time from further up.
         int best = -1;
         bool closable = !SnapToSequentialPoints || NearestClosed(offsets, count, current);
         float bestDistance = closable ? MathF.Abs(size - projected) : float.PositiveInfinity;
         for (int i = 0; i < count; i++)
         {
-            if (SnapToSequentialPoints && !Neighbour(offsets, count, current, i)) continue;
+            if (SnapToSequentialPoints && !Neighbour(offsets, count, current, i))
+            {
+                continue;
+            }
+
             float d = MathF.Abs(offsets[i] - projected);
             if (d < bestDistance) { best = i; bestDistance = d; }
         }
-        if (best < 0 && Close(size - at, speed, in e)) return;
-        if (best >= 0) SetSnap(_points[which[best]], new ChangeDetails(ChangeReason.Swipe, e.Pointer, e.Modifiers));
+        if (best < 0 && Close(size - at, speed, in e))
+        {
+            return;
+        }
+
+        if (best >= 0)
+        {
+            SetSnap(_points[which[best]], new ChangeDetails(ChangeReason.Swipe, e.Pointer, e.Modifiers));
+        }
+
         _move.Value = 0;
     }
 
     // Whether point i is the current one or next to it, by offset.
     static bool Neighbour(Span<float> offsets, int count, int current, int i)
     {
-        if (i == current) return true;
+        if (i == current)
+        {
+            return true;
+        }
+
         float c = offsets[current], o = offsets[i];
         for (int j = 0; j < count; j++)
-            if (j != current && j != i && (offsets[j] - c) * (offsets[j] - o) < 0) return false;   // one lies between
+        {
+            if (j != current && j != i && (offsets[j] - c) * (offsets[j] - o) < 0)
+            {
+                return false;   // one lies between
+            }
+        }
+
         return true;
     }
 
     static bool NearestClosed(Span<float> offsets, int count, int current)
     {
-        for (int j = 0; j < count; j++) if (offsets[j] > offsets[current]) return false;
+        for (int j = 0; j < count; j++)
+        {
+            if (offsets[j] > offsets[current])
+            {
+                return false;
+            }
+        }
+
         return true;
     }
 
@@ -567,7 +736,11 @@ public sealed class Drawer
         // How hard it was flicked: the time the rest of the way takes at that speed, 80 to 360 ms, as 0.1 to 1.
         float strength = speed <= 0.2f ? 1 : 0.1f + 0.9f * (Math.Clamp(MathF.Max(remaining, 0) / speed, 80, 360) - 80) / 280;
         _strength.Value = strength;
-        if (_store.Request(false, new ChangeDetails(ChangeReason.Swipe, e.Pointer, e.Modifiers))) return true;
+        if (_store.Request(false, new ChangeDetails(ChangeReason.Swipe, e.Pointer, e.Modifiers)))
+        {
+            return true;
+        }
+
         _strength.Value = 1;
         return false;
     }
@@ -575,11 +748,19 @@ public sealed class Drawer
     void Cancel()
     {
         _tracking = false;
-        if (!_store.Dragging) return;
+        if (!_store.Dragging)
+        {
+            return;
+        }
+
         using (BatchScope())
         {
             _store.Dragging = false;
-            if (_parent is { } parent) parent._nestedSwiping.Value = false;
+            if (_parent is { } parent)
+            {
+                parent._nestedSwiping.Value = false;
+            }
+
             _move.Value = 0;
             if (_fromArea)
             {
@@ -614,15 +795,29 @@ public sealed class DrawerProvider
 
     internal void Add(Drawer drawer)
     {
-        if (_drawers.Contains(drawer)) return;
+        if (_drawers.Contains(drawer))
+        {
+            return;
+        }
+
         _drawers.Add(drawer);
-        using (UntrackScope()) _version.Value++;
+        using (UntrackScope())
+        {
+            _version.Value++;
+        }
     }
 
     internal void Remove(Drawer drawer)
     {
-        if (!_drawers.Remove(drawer)) return;
-        using (UntrackScope()) _version.Value++;
+        if (!_drawers.Remove(drawer))
+        {
+            return;
+        }
+
+        using (UntrackScope())
+        {
+            _version.Value++;
+        }
     }
 
     Drawer? Frontmost()
@@ -630,7 +825,13 @@ public sealed class DrawerProvider
         _ = _version.Value;
         Drawer? open = null;
         foreach (var d in _drawers)
-            if (d.Open && !d.Nested) open = d;
+        {
+            if (d.Open && !d.Nested)
+            {
+                open = d;
+            }
+        }
+
         return open;
     }
 

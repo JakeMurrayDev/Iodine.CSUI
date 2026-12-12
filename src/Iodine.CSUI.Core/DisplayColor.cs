@@ -21,7 +21,11 @@ internal static unsafe partial class DisplayColor
     /// <summary>sRGB's colour space name (a CFString the system owns), or 0.</summary>
     static IntPtr SrgbName()
     {
-        if (!NativeLibrary.TryLoad(CG, out var cg) || !NativeLibrary.TryGetExport(cg, "kCGColorSpaceSRGB", out var symbol)) return 0;
+        if (!NativeLibrary.TryLoad(CG, out var cg) || !NativeLibrary.TryGetExport(cg, "kCGColorSpaceSRGB", out var symbol))
+        {
+            return 0;
+        }
+
         return *(IntPtr*)symbol;
     }
 
@@ -29,9 +33,17 @@ internal static unsafe partial class DisplayColor
     public static bool TagSrgb(IntPtr layer)
     {
         var name = SrgbName();
-        if (layer == 0 || name == 0) return false;
+        if (layer == 0 || name == 0)
+        {
+            return false;
+        }
+
         var space = CGColorSpaceCreateWithName(name);
-        if (space == 0) return false;
+        if (space == 0)
+        {
+            return false;
+        }
+
         ObjC.Send(layer, ObjC.Selector("setColorspace:"), (nuint)space);   // the layer keeps its own reference
         CGColorSpaceRelease(space);
         return true;
@@ -41,11 +53,23 @@ internal static unsafe partial class DisplayColor
     public static bool IsSrgb(IntPtr layer)
     {
         var name = SrgbName();
-        if (layer == 0 || name == 0) return false;
+        if (layer == 0 || name == 0)
+        {
+            return false;
+        }
+
         var space = ObjC.Send(layer, ObjC.Selector("colorspace"));
-        if (space == 0) return false;
+        if (space == 0)
+        {
+            return false;
+        }
+
         var actual = CGColorSpaceCopyName(space);
-        if (actual == 0) return false;
+        if (actual == 0)
+        {
+            return false;
+        }
+
         try { return CFEqual(actual, name); }
         finally { CFRelease(actual); }
     }

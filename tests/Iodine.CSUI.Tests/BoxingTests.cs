@@ -6,6 +6,7 @@ using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
+
 using Iodine.CSUI;
 
 namespace Iodine.CSUI.Tests;
@@ -31,20 +32,26 @@ public partial class BoxingTests
         foreach (var raw in File.ReadAllLines(AllowlistPath()))
         {
             var line = raw.Split('#')[0].Trim();
-            if (line.Length == 0) continue;
+            if (line.Length == 0)
+            {
+                continue;
+            }
             // "net11.0: entry" applies on that runtime only; most entries apply on both.
             var m = TfmPrefix().Match(line);
             if (m.Success)
             {
-                if (m.Groups[1].Value != tfm) continue;
+                if (m.Groups[1].Value != tfm)
+                {
+                    continue;
+                }
+
                 line = line[m.Length..].Trim();
             }
             allowed.Add(line);
         }
         var added = found.Except(allowed).Order().ToList();
         var gone = allowed.Except(found).Order().ToList();
-        Assert.True(added.Count == 0 && gone.Count == 0,
-            $"Boxing watchlist ({tfm}) is out of date: tests/Iodine.CSUI.Tests/BoxingAllowlist.txt.\n" +
+        (added.Count == 0 && gone.Count == 0).Should().BeTrue($"Boxing watchlist ({tfm}) is out of date: tests/Iodine.CSUI.Tests/BoxingAllowlist.txt.\n" +
             (added.Count > 0 ? $"New box instructions (remove them, or add them with the reason they are fine):\n  {string.Join("\n  ", added)}\n" : "") +
             (gone.Count > 0 ? $"Listed but no longer found (strike them off):\n  {string.Join("\n  ", gone)}\n" : ""));
     }
@@ -63,7 +70,7 @@ public partial class BoxingTests
             .Select(t => t.FullName)
             .Order()
             .ToList();
-        Assert.True(missing.Count == 0, "Public structs without IEquatable<T>:\n  " + string.Join("\n  ", missing));
+        (missing.Count == 0).Should().BeTrue("Public structs without IEquatable<T>:\n  " + string.Join("\n  ", missing));
     }
 
     [GeneratedRegex(@"^(net\d+\.\d+):")]
@@ -93,16 +100,32 @@ public partial class BoxingTests
             foreach (var methodHandle in type.GetMethods())
             {
                 var method = md.GetMethodDefinition(methodHandle);
-                if (method.RelativeVirtualAddress == 0) continue;
+                if (method.RelativeVirtualAddress == 0)
+                {
+                    continue;
+                }
+
                 var il = pe.GetMethodBody(method.RelativeVirtualAddress).GetILBytes()!;
                 var ops = Decode(il);
                 for (int i = 0; i < ops.Count; i++)
                 {
-                    if (ops[i].Op != OpCodes.Box) continue;
+                    if (ops[i].Op != OpCodes.Box)
+                    {
+                        continue;
+                    }
+
                     var next = i + 1 < ops.Count ? ops[i + 1].Op : OpCodes.Nop;
                     var after = i + 2 < ops.Count ? ops[i + 2].Op : OpCodes.Nop;
-                    if (IsNullTest(next)) continue;
-                    if (next == OpCodes.Isinst && (IsNullTest(after) || after == OpCodes.Unbox_Any)) continue;
+                    if (IsNullTest(next))
+                    {
+                        continue;
+                    }
+
+                    if (next == OpCodes.Isinst && (IsNullTest(after) || after == OpCodes.Unbox_Any))
+                    {
+                        continue;
+                    }
+
                     var boxed = names.Name(MetadataTokens.EntityHandle(ops[i].Operand));
                     results.Add($"{Stable(names.Name(typeHandle))}::{Stable(md.GetString(method.Name))} box {boxed}");
                 }
@@ -127,7 +150,11 @@ public partial class BoxingTests
         while (at < il.Length)
         {
             short value = il[at++];
-            if (value == 0xFE) value = unchecked((short)(0xFE00 | il[at++]));
+            if (value == 0xFE)
+            {
+                value = unchecked((short)(0xFE00 | il[at++]));
+            }
+
             var op = OpCodesByValue[value];
             int operand = 0;
             switch (op.OperandType)
@@ -158,7 +185,11 @@ public partial class BoxingTests
         {
             var t = md.GetTypeDefinition(h);
             var declaring = t.GetDeclaringType();
-            if (!declaring.IsNil) return Name(declaring) + "+" + md.GetString(t.Name);
+            if (!declaring.IsNil)
+            {
+                return Name(declaring) + "+" + md.GetString(t.Name);
+            }
+
             var ns = md.GetString(t.Namespace);
             return ns.Length == 0 ? md.GetString(t.Name) : ns + "." + md.GetString(t.Name);
         }
@@ -166,7 +197,11 @@ public partial class BoxingTests
         string Name(TypeReferenceHandle h)
         {
             var t = md.GetTypeReference(h);
-            if (t.ResolutionScope.Kind == HandleKind.TypeReference) return Name((TypeReferenceHandle)t.ResolutionScope) + "+" + md.GetString(t.Name);
+            if (t.ResolutionScope.Kind == HandleKind.TypeReference)
+            {
+                return Name((TypeReferenceHandle)t.ResolutionScope) + "+" + md.GetString(t.Name);
+            }
+
             var ns = md.GetString(t.Namespace);
             return ns.Length == 0 ? md.GetString(t.Name) : ns + "." + md.GetString(t.Name);
         }

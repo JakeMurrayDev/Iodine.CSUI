@@ -1,5 +1,6 @@
 using Iodine.CSUI;
 using Iodine.CSUI.Testing;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Tests;
@@ -19,11 +20,11 @@ public class HotReloadTests
         // UpdateApplication(Type[]?), public or not.
         var named = typeof(UI).Assembly.GetCustomAttributes(typeof(System.Reflection.Metadata.MetadataUpdateHandlerAttribute), false)
             .Cast<System.Reflection.Metadata.MetadataUpdateHandlerAttribute>().Select(a => a.HandlerType);
-        var handler = Assert.Single(named);
-        Assert.Equal(typeof(HotReload), handler);
+        var handler = named.Should().ContainSingle().Which;
+        handler.Should().Be(typeof(HotReload));
         var update = handler.GetMethod("UpdateApplication", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic,
             [typeof(Type[])]);
-        Assert.NotNull(update);
+        update.Should().NotBeNull();
     }
 
     [Fact]
@@ -44,32 +45,32 @@ public class HotReloadTests
         });
         int bindings = Keymap.Default.Bindings.Count;
         w.Click(w.Get(Role.Button, "Add"));
-        Assert.Equal(1, local.Peek());
+        local.Peek().Should().Be(1);
         w.Tab();
-        Assert.True(w.Window.Focused.IsAlive);
+        w.Window.Focused.IsAlive.Should().BeTrue();
         var nodes = UI.LiveCounts.Nodes;
         var graph = Reactive.LiveCounts;
-        Assert.Contains(w.Tree.All, n => n.Name == "Count 4");
+        w.Tree.All.Should().Contain(n => n.Name == "Count 4");
 
-        Assert.True(HotReload.Reaches(UiStore.Current, Dispatcher.Current));
+        HotReload.Reaches(UiStore.Current, Dispatcher.Current).Should().BeTrue();
         label = "Total";
         HotReload.PostRebuild(UiStore.Current, Dispatcher.Current);
-        Assert.Equal(1, builds);                   // not yet: it runs on the window's thread, at the next pass
+        builds.Should().Be(1);                   // not yet: it runs on the window's thread, at the next pass
         w.Dispatcher.RunDue();
         w.Draw();
-        Assert.Equal(2, builds);
-        Assert.Contains(w.Tree.All, n => n.Name == "Total 4");   // the app's signal kept its value
-        Assert.Equal(0, local.Peek());                            // the root's own started again
-        Assert.False(w.Window.Focused.IsAlive);
-        Assert.Equal(nodes, UI.LiveCounts.Nodes);                 // the old tree freed, the new one as big
-        Assert.Equal(graph, Reactive.LiveCounts);
-        Assert.Equal(bindings, Keymap.Default.Bindings.Count);    // the root's key binding made again, not twice
-        Assert.Empty(w.Window.AccessMissed());
+        builds.Should().Be(2);
+        w.Tree.All.Should().Contain(n => n.Name == "Total 4");   // the app's signal kept its value
+        local.Peek().Should().Be(0);                            // the root's own started again
+        w.Window.Focused.IsAlive.Should().BeFalse();
+        UI.LiveCounts.Nodes.Should().Be(nodes);                 // the old tree freed, the new one as big
+        Reactive.LiveCounts.Should().Be(graph);
+        Keymap.Default.Bindings.Count.Should().Be(bindings);    // the root's key binding made again, not twice
+        w.Window.AccessMissed().Should().BeEmpty();
 
         w.Click(w.Get(Role.Button, "Add"));
-        Assert.Contains(w.Tree.All, n => n.Name == "Total 5");
+        w.Tree.All.Should().Contain(n => n.Name == "Total 5");
         w.Tab().Key("secondary-b");
-        Assert.Equal(1, bumps);                                   // the action reaches the new tree's handler once
+        bumps.Should().Be(1);                                   // the action reaches the new tree's handler once
     });
 
     [Fact]
@@ -82,14 +83,14 @@ public class HotReloadTests
             keymap.Bind("secondary-p", new Bump());
             return Text("Panel");
         })));
-        Assert.Equal(2, keymap.Bindings.Count);
+        keymap.Bindings.Count.Should().Be(2);
         shown.Value = false;
         w.Draw();
-        Assert.Single(keymap.Bindings);
+        keymap.Bindings.Should().ContainSingle();
         shown.Value = true;
         w.Draw();
-        Assert.Equal(2, keymap.Bindings.Count);
+        keymap.Bindings.Count.Should().Be(2);
         w.Dispose();
-        Assert.Single(keymap.Bindings);
+        keymap.Bindings.Should().ContainSingle();
     });
 }

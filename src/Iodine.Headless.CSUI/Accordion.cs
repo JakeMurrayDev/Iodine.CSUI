@@ -1,5 +1,7 @@
 using System.Collections.Immutable;
+
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.Headless.CSUI;
@@ -81,10 +83,25 @@ public sealed class Accordion<T> where T : notnull
     internal ImmutableArray<T> Next(AccordionItem<T> item, bool open)
     {
         var now = Value.Peek();
-        if (!Multiple) return now.Length > 0 && Eq.Equals(now[0], item.Value) ? ImmutableArray<T>.Empty : item.Alone;
-        if (open) return now.Add(item.Value);
+        if (!Multiple)
+        {
+            return now.Length > 0 && Eq.Equals(now[0], item.Value) ? ImmutableArray<T>.Empty : item.Alone;
+        }
+
+        if (open)
+        {
+            return now.Add(item.Value);
+        }
+
         var b = ImmutableArray.CreateBuilder<T>(now.Length);
-        foreach (var v in now) if (!Eq.Equals(v, item.Value)) b.Add(v);
+        foreach (var v in now)
+        {
+            if (!Eq.Equals(v, item.Value))
+            {
+                b.Add(v);
+            }
+        }
+
         return b.Count == now.Length ? now : b.ToImmutable();
     }
 }
@@ -146,7 +163,11 @@ public sealed class AccordionItem<T> where T : notnull
         node.Role(Role.Button).Expanded(() => Open)
             .State(NodeStates.Open, IsOpen)
             .OnClick(e => Press(ChangeDetails.From(e, ChangeReason.TriggerPress, node), off));
-        if (_panel.IsAlive) _panel.LabelledBy(node);
+        if (_panel.IsAlive)
+        {
+            _panel.LabelledBy(node);
+        }
+
         return Parts.Button(node, off, focusableWhenDisabled: false, inGroup: false);
     }
 
@@ -160,7 +181,11 @@ public sealed class AccordionItem<T> where T : notnull
         {
             var node = build();
             _panel = node;
-            if (_trigger.IsAlive) node.LabelledBy(_trigger);
+            if (_trigger.IsAlive)
+            {
+                node.LabelledBy(_trigger);
+            }
+
             return node;
         }, keepMounted ?? _accordion.KeepMounted, Role.Region);
 
@@ -173,13 +198,24 @@ public sealed class AccordionItem<T> where T : notnull
         ImmutableArray<T> next;
         using (UntrackScope())
         {
-            if (disabled()) return;
+            if (disabled())
+            {
+                return;
+            }
+
             open = !IsOpen();
             next = _accordion.Next(this, open);
         }
         _onOpenChange?.Invoke(open, ref details);
-        if (details.IsCanceled) return;
+        if (details.IsCanceled)
+        {
+            return;
+        }
+
         _accordion.OnChange?.Invoke(next, ref details);
-        if (!details.IsCanceled) _accordion.Value.Set(next);
+        if (!details.IsCanceled)
+        {
+            _accordion.Value.Set(next);
+        }
     }
 }

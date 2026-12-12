@@ -1,5 +1,6 @@
 using Iodine.CSUI;
 using Iodine.Headless.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Playground;
@@ -58,12 +59,15 @@ static class ToastsPage
                         Kit.Labelled("Type", Kit.Segmented(type, ("info", "Info"), ("success", "Success"), ("warning", "Warning"), ("error", "Error"))),
                         Kit.Row(
                             Kit.Primary("Add", () => last = toasts.Add(Options())),
-                            Kit.Button("Add five", () => { for (int i = 1; i <= 5; i++) last = toasts.Add(Options(i)); }),
+                            Kit.Button("Add five", () => { for (int i = 1; i <= 5; i++) { last = toasts.Add(Options(i)); } }),
                             Kit.Button("Update the last", () =>
                             {
-                                if (last != null) toasts.Update(last, new ToastOptions { Description = $"Updated at {DateTime.Now:HH:mm:ss}" });
+                                if (last != null)
+                                {
+                                    toasts.Update(last, new ToastOptions { Description = $"Updated at {DateTime.Now:HH:mm:ss}" });
+                                }
                             }),
-                            Kit.Button("Close the last", () => { if (last != null) toasts.Close(last); }),
+                            Kit.Button("Close the last", () => { if (last != null) { toasts.Close(last); } }),
                             Kit.Button("Close all", () => toasts.Close()))),
                     Kit.Column(
                         Kit.Slider("Timeout (s; 0 stays)", timeout, 0, 15),
@@ -84,7 +88,11 @@ static class ToastsPage
     static async Task<string> Export(int n, int ms, bool fail)
     {
         await Task.Delay(ms);
-        if (fail) throw new InvalidOperationException("The disk was full (pretend).");
+        if (fail)
+        {
+            throw new InvalidOperationException("The disk was full (pretend).");
+        }
+
         return $"Board {n}.txt is in Documents";
     }
 }

@@ -1,5 +1,5 @@
-using System.Runtime.CompilerServices;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Iodine.CSUI;
@@ -21,7 +21,7 @@ public record struct QuadPrim
     public uint Layer;
     /// <summary>0 to fill with <see cref="Background"/>; otherwise the scene gradient that fills it.</summary>
     public uint Gradient;
-    uint _pad0, _pad1;
+    readonly uint _pad0, _pad1;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -34,7 +34,7 @@ public record struct ShadowPrim
     public float Blur;
     /// <summary>The layer it was inserted in (set by the scene).</summary>
     public uint Layer;
-    uint _pad0, _pad1;
+    readonly uint _pad0, _pad1;
 }
 
 /// <summary>
@@ -126,7 +126,7 @@ public record struct GradientPrim
     public uint Kind;
     public uint FirstStop;
     public uint StopCount;
-    uint _pad0, _pad1, _pad2;
+    readonly uint _pad0, _pad1, _pad2;
 
     public const uint Linear = 0, Ellipse = 1, TwoCircles = 2;
 
@@ -141,7 +141,7 @@ public record struct GradientPrim
 [StructLayout(LayoutKind.Sequential)]
 public record struct GradientStop(Rgba Color, float Offset)
 {
-    uint _pad0, _pad1, _pad2;
+    readonly uint _pad0, _pad1, _pad2;
 }
 
 /// <summary>Primitive kinds, in the order the batcher breaks ties at equal draw order.</summary>
@@ -176,11 +176,11 @@ public sealed class Scene
     int _dirtyLo = int.MaxValue, _dirtyHi = -1;
     int _spriteDirtyLo = int.MaxValue, _spriteDirtyHi = -1;
 
-    PrimList<QuadPrim> _quads = new();
-    PrimList<ShadowPrim> _shadows = new();
-    PrimList<SpritePrim> _sprites = new();
-    PrimList<SpritePrim> _colorSprites = new();   // colour glyphs (emoji), sampled from the colour atlas
-    PrimList<SpritePrim> _images = new();         // images, each sampling its page
+    readonly PrimList<QuadPrim> _quads = new();
+    readonly PrimList<ShadowPrim> _shadows = new();
+    readonly PrimList<SpritePrim> _sprites = new();
+    readonly PrimList<SpritePrim> _colorSprites = new();   // colour glyphs (emoji), sampled from the colour atlas
+    readonly PrimList<SpritePrim> _images = new();         // images, each sampling its page
     readonly List<(PrimitiveKind kind, int index)> _ops = new();
 
     // Sorted output (filled by Finish).
@@ -377,7 +377,11 @@ public sealed class Scene
     /// <summary>End the current layer: what is inserted next goes back to the layer it was started in.</summary>
     public void PopLayer()
     {
-        if (_layer == 0) throw new InvalidOperationException("No layer to pop.");
+        if (_layer == 0)
+        {
+            throw new InvalidOperationException("No layer to pop.");
+        }
+
         _layerEnd[_layer] = _layerCount;
         if (_layerLive[_layer])
         {
@@ -401,11 +405,23 @@ public sealed class Scene
     /// </summary>
     public void SetLayerOpacity(int layer, float opacity)
     {
-        if (layer <= 0 || layer >= _layerCount) throw new ArgumentOutOfRangeException(nameof(layer));
-        if (_layerOpacity[layer] == opacity) return;
+        if (layer <= 0 || layer >= _layerCount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(layer));
+        }
+
+        if (_layerOpacity[layer] == opacity)
+        {
+            return;
+        }
+
         _layerOpacity[layer] = opacity;
         int end = Math.Min(_layerEnd[layer], _layerCount);
-        for (int i = layer; i < end; i++) Layers[i].Opacity = _layerOpacity[i] * Layers[_layerParent[i]].Opacity;
+        for (int i = layer; i < end; i++)
+        {
+            Layers[i].Opacity = _layerOpacity[i] * Layers[_layerParent[i]].Opacity;
+        }
+
         _layersEdited = true;
     }
 
@@ -425,8 +441,16 @@ public sealed class Scene
     /// </summary>
     public void SetLayerTransform(int layer, in Matrix3x2 transform)
     {
-        if (layer <= 0 || layer >= _layerCount || !_layerLive[layer]) throw new ArgumentOutOfRangeException(nameof(layer), "Only a live layer's transform can change in place.");
-        if (_layerLocal[layer] == transform) return;
+        if (layer <= 0 || layer >= _layerCount || !_layerLive[layer])
+        {
+            throw new ArgumentOutOfRangeException(nameof(layer), "Only a live layer's transform can change in place.");
+        }
+
+        if (_layerLocal[layer] == transform)
+        {
+            return;
+        }
+
         _layerLocal[layer] = transform;
         int end = LayerEnd(layer);
         for (int i = layer; i < end; i++)
@@ -438,7 +462,11 @@ public sealed class Scene
         for (int c = 1; c < _clipCount; c++)
         {
             int at = _clipLayer[c];
-            if (at < layer || at >= end) continue;
+            if (at < layer || at >= end)
+            {
+                continue;
+            }
+
             var m = Layers[at].Transform;
             Matrix3x2.Invert(m, out var inv);
             ref var clip = ref Clips[c];
@@ -457,16 +485,26 @@ public sealed class Scene
             ref readonly var k = ref Clips[c];
             var p = new Vector2(point.X * k.I11 + point.Y * k.I21 + k.I31, point.X * k.I12 + point.Y * k.I22 + k.I32);
             var b = k.Bounds;
-            if (p.X < b.X || p.Y < b.Y || p.X >= b.Right || p.Y >= b.Bottom) return false;
+            if (p.X < b.X || p.Y < b.Y || p.X >= b.Right || p.Y >= b.Bottom)
+            {
+                return false;
+            }
             // In a corner's square, outside its quarter circle.
             float r = p.X < b.X + b.Width / 2
                 ? (p.Y < b.Y + b.Height / 2 ? k.Radii.TopLeft : k.Radii.BottomLeft)
                 : (p.Y < b.Y + b.Height / 2 ? k.Radii.TopRight : k.Radii.BottomRight);
-            if (r <= 0) continue;
+            if (r <= 0)
+            {
+                continue;
+            }
+
             float cx = p.X < b.X + r ? b.X + r : p.X > b.Right - r ? b.Right - r : p.X;
             float cy = p.Y < b.Y + r ? b.Y + r : p.Y > b.Bottom - r ? b.Bottom - r : p.Y;
             float dx = p.X - cx, dy = p.Y - cy;
-            if (dx * dx + dy * dy > r * r) return false;
+            if (dx * dx + dy * dy > r * r)
+            {
+                return false;
+            }
         }
         return true;
     }
@@ -500,8 +538,16 @@ public sealed class Scene
     /// <summary>Add a gradient whose <paramref name="count"/> stops the caller writes into <paramref name="stops"/>.</summary>
     public uint AddGradient(in GradientPrim g, int count, out Span<GradientStop> stops)
     {
-        if (_gradientCount == Gradients.Length) Array.Resize(ref Gradients, _gradientCount * 2);
-        if (_stopCount + count > GradientStops.Length) Array.Resize(ref GradientStops, Math.Max(GradientStops.Length * 2, _stopCount + count));
+        if (_gradientCount == Gradients.Length)
+        {
+            Array.Resize(ref Gradients, _gradientCount * 2);
+        }
+
+        if (_stopCount + count > GradientStops.Length)
+        {
+            Array.Resize(ref GradientStops, Math.Max(GradientStops.Length * 2, _stopCount + count));
+        }
+
         ref var slot = ref Gradients[_gradientCount];
         slot = g;
         slot.FirstStop = (uint)_stopCount;
@@ -514,7 +560,11 @@ public sealed class Scene
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     bool Visible(in Bounds b, in Bounds mask, out Bounds clipped)
     {
-        if (_liveDepth > 0) return VisibleLive(b, out clipped);
+        if (_liveDepth > 0)
+        {
+            return VisibleLive(b, out clipped);
+        }
+
         clipped = (_transformed ? Transform(b, Layers[_layer].Transform) : b).Intersect(mask);
         return !clipped.IsEmpty;
     }
@@ -533,7 +583,11 @@ public sealed class Scene
     /// <summary>Add a quad. Returns its index for <see cref="RestyleQuad"/>, or -1 if it is clipped away.</summary>
     public int InsertQuad(in QuadPrim q)
     {
-        if (!Visible(q.Bounds, q.ContentMask, out var c)) return -1;
+        if (!Visible(q.Bounds, q.ContentMask, out var c))
+        {
+            return -1;
+        }
+
         uint order = _grid.Insert(c);
         int index = _quads.Count;
         _ops.Add((PrimitiveKind.Quad, index));
@@ -550,7 +604,11 @@ public sealed class Scene
     /// </summary>
     public int InsertMovableQuad(in QuadPrim q, in Bounds area)
     {
-        if (!Visible(q.Bounds, q.ContentMask, out _) || !Visible(area, q.ContentMask, out var c)) return -1;
+        if (!Visible(q.Bounds, q.ContentMask, out _) || !Visible(area, q.ContentMask, out var c))
+        {
+            return -1;
+        }
+
         uint order = _grid.Insert(c);
         int index = _quads.Count;
         _ops.Add((PrimitiveKind.Quad, index));
@@ -566,12 +624,23 @@ public sealed class Scene
     public void MoveQuad(int index, in QuadPrim q)
     {
         ref var item = ref _quads.Items[index];
-        if (q.ContentMask != item.ContentMask || q.Layer != item.Layer) ThrowMoved();
+        if (q.ContentMask != item.ContentMask || q.Layer != item.Layer)
+        {
+            ThrowMoved();
+        }
+
         item = q;
         int at = _quads.SortedIndex(index);
         SortedQuads[at] = q;
-        if (at < _dirtyLo) _dirtyLo = at;
-        if (at > _dirtyHi) _dirtyHi = at;
+        if (at < _dirtyLo)
+        {
+            _dirtyLo = at;
+        }
+
+        if (at > _dirtyHi)
+        {
+            _dirtyHi = at;
+        }
     }
 
     /// <summary>The quad inserted at <paramref name="index"/> in this version.</summary>
@@ -584,12 +653,23 @@ public sealed class Scene
     public void RestyleQuad(int index, in QuadPrim q)
     {
         ref var item = ref _quads.Items[index];
-        if (q.Bounds != item.Bounds || q.ContentMask != item.ContentMask || q.Layer != item.Layer) ThrowMoved();
+        if (q.Bounds != item.Bounds || q.ContentMask != item.ContentMask || q.Layer != item.Layer)
+        {
+            ThrowMoved();
+        }
+
         item = q;
         int at = _quads.SortedIndex(index);
         SortedQuads[at] = q;
-        if (at < _dirtyLo) _dirtyLo = at;
-        if (at > _dirtyHi) _dirtyHi = at;
+        if (at < _dirtyLo)
+        {
+            _dirtyLo = at;
+        }
+
+        if (at > _dirtyHi)
+        {
+            _dirtyHi = at;
+        }
     }
 
     static void ThrowMoved() => throw new InvalidOperationException("RestyleQuad cannot move a quad; repaint the scene instead.");
@@ -608,8 +688,15 @@ public sealed class Scene
             _sprites.Items[i].Color = color;
             int at = _sprites.SortedIndex(i);
             SortedSprites[at].Color = color;
-            if (at < _spriteDirtyLo) _spriteDirtyLo = at;
-            if (at > _spriteDirtyHi) _spriteDirtyHi = at;
+            if (at < _spriteDirtyLo)
+            {
+                _spriteDirtyLo = at;
+            }
+
+            if (at > _spriteDirtyHi)
+            {
+                _spriteDirtyHi = at;
+            }
         }
     }
 
@@ -641,7 +728,11 @@ public sealed class Scene
     public void InsertShadow(in ShadowPrim s)
     {
         var expanded = s.Bounds.Dilate(s.Blur * 3);
-        if (!Visible(expanded, s.ContentMask, out var c)) return;
+        if (!Visible(expanded, s.ContentMask, out var c))
+        {
+            return;
+        }
+
         uint order = _grid.Insert(c);
         int index = _shadows.Count;
         _ops.Add((PrimitiveKind.Shadow, index));
@@ -663,15 +754,27 @@ public sealed class Scene
         bool any = false;
         for (int i = 0; i < run.Length; i++)
         {
-            if (!Visible(run[i].Bounds, run[i].ContentMask, out var c)) continue;
+            if (!Visible(run[i].Bounds, run[i].ContentMask, out var c))
+            {
+                continue;
+            }
+
             all = any ? all.Union(c) : c;
             any = true;
         }
-        if (!any) return;
+        if (!any)
+        {
+            return;
+        }
+
         uint order = _grid.Insert(all);
         for (int i = 0; i < run.Length; i++)
         {
-            if (!Visible(run[i].Bounds, run[i].ContentMask, out _)) continue;
+            if (!Visible(run[i].Bounds, run[i].ContentMask, out _))
+            {
+                continue;
+            }
+
             int index = _sprites.Count;
             _ops.Add((PrimitiveKind.Sprite, index));
             _sprites.Add(run[i], order);
@@ -690,7 +793,11 @@ public sealed class Scene
 
     void Insert(PrimList<SpritePrim> list, PrimitiveKind kind, in SpritePrim s)
     {
-        if (!Visible(s.Bounds, s.ContentMask, out var c)) return;
+        if (!Visible(s.Bounds, s.ContentMask, out var c))
+        {
+            return;
+        }
+
         uint order = _grid.Insert(c);
         int index = list.Count;
         _ops.Add((kind, index));
@@ -719,7 +826,11 @@ public sealed class Scene
     public void Finish()
     {
         // A layer left open ends here, so a fade reaches everything inserted after it.
-        for (int i = _layer; i != 0; i = _layerParent[i]) _layerEnd[i] = _layerCount;
+        for (int i = _layer; i != 0; i = _layerParent[i])
+        {
+            _layerEnd[i] = _layerCount;
+        }
+
         _quads.SortInto(ref SortedQuads);
         _shadows.SortInto(ref SortedShadows);
         _sprites.SortInto(ref SortedSprites);
@@ -738,17 +849,32 @@ public sealed class Scene
             int bestKind = -1;
             for (int k = 0; k < Kinds; k++)
             {
-                if (pos[k] >= cnt[k]) continue;
+                if (pos[k] >= cnt[k])
+                {
+                    continue;
+                }
+
                 uint o = SortedOrdersOf(k)[pos[k]];
                 ulong key = ((ulong)o << 3) | (uint)k;
                 if (key < best) { second = best; best = key; bestKind = k; }
-                else if (key < second) second = key;
+                else if (key < second)
+                {
+                    second = key;
+                }
             }
-            if (bestKind < 0) break;
+            if (bestKind < 0)
+            {
+                break;
+            }
+
             int start = pos[bestKind];
             var orders = SortedOrdersOf(bestKind);
             int i = start + 1;
-            while (i < cnt[bestKind] && (((ulong)orders[i] << 3) | (uint)bestKind) < second) i++;
+            while (i < cnt[bestKind] && (((ulong)orders[i] << 3) | (uint)bestKind) < second)
+            {
+                i++;
+            }
+
             pos[bestKind] = i;
             Batches.Add(new PrimitiveBatch((PrimitiveKind)bestKind, start, i - start));
         }
@@ -806,18 +932,40 @@ public sealed class Scene
             // them again. The counting sort's scratch grows with the rest even when this frame is already in
             // order, so a scene does its growing on its first frame, not on the first frame that needs a sort.
             // An order never exceeds the primitive count, so Count + 2 buckets always suffice.
-            if (dest.Length < Count) dest = new T[Capacity(Count)];
-            if (SortedOrders.Length < Count) SortedOrders = new uint[Capacity(Count)];
-            if (_sortedIndex.Length < Count) _sortedIndex = new int[Capacity(Count)];
-            if (_counts.Length < Count + 2) _counts = new int[Capacity(Count + 2)];
+            if (dest.Length < Count)
+            {
+                dest = new T[Capacity(Count)];
+            }
+
+            if (SortedOrders.Length < Count)
+            {
+                SortedOrders = new uint[Capacity(Count)];
+            }
+
+            if (_sortedIndex.Length < Count)
+            {
+                _sortedIndex = new int[Capacity(Count)];
+            }
+
+            if (_counts.Length < Count + 2)
+            {
+                _counts = new int[Capacity(Count + 2)];
+            }
             // Fast path: already sorted (common when primitives are inserted in order).
             bool sorted = true;
             uint max = 0;
             for (int i = 0; i < Count; i++)
             {
                 uint o = Orders[i];
-                if (o > max) max = o;
-                if (i > 0 && o < Orders[i - 1]) sorted = false;
+                if (o > max)
+                {
+                    max = o;
+                }
+
+                if (i > 0 && o < Orders[i - 1])
+                {
+                    sorted = false;
+                }
             }
             _identity = sorted;
             if (sorted)
@@ -829,8 +977,16 @@ public sealed class Scene
             int buckets = (int)max + 2;
             var counts = _counts;
             Array.Clear(counts, 0, buckets);
-            for (int i = 0; i < Count; i++) counts[Orders[i] + 1]++;
-            for (int b = 1; b < buckets; b++) counts[b] += counts[b - 1];   // counts[o] = first slot for order o
+            for (int i = 0; i < Count; i++)
+            {
+                counts[Orders[i] + 1]++;
+            }
+
+            for (int b = 1; b < buckets; b++)
+            {
+                counts[b] += counts[b - 1];   // counts[o] = first slot for order o
+            }
+
             for (int i = 0; i < Count; i++)
             {
                 uint o = Orders[i];
@@ -888,18 +1044,33 @@ public sealed class Scene
                 for (int c = c0; c <= c1; c++)
                 {
                     int cell = r * _cols + c;
-                    if (_cellMax[cell] <= max) continue;
+                    if (_cellMax[cell] <= max)
+                    {
+                        continue;
+                    }
+
                     for (int l = _head[cell]; l >= 0; l = _linkNext[l])
                     {
                         int e = _linkEntry[l];
-                        if (_eo[e] <= max) continue;
+                        if (_eo[e] <= max)
+                        {
+                            continue;
+                        }
+
                         ref readonly var o = ref _eb[e];
-                        if (o.X < b.Right && b.X < o.Right && o.Y < b.Bottom && b.Y < o.Bottom) max = _eo[e];
+                        if (o.X < b.Right && b.X < o.Right && o.Y < b.Bottom && b.Y < o.Bottom)
+                        {
+                            max = _eo[e];
+                        }
                     }
                 }
             }
             uint order = Math.Max(max + 1, _floor);
-            if (order > _max) _max = order;
+            if (order > _max)
+            {
+                _max = order;
+            }
+
             if (_ec == _eb.Length) { int n = Math.Max(FirstCapacity, _ec * 2); Array.Resize(ref _eb, n); Array.Resize(ref _eo, n); }
             int entry = _ec++;
             _eb[entry] = b; _eo[entry] = order;
@@ -912,7 +1083,10 @@ public sealed class Scene
                     _linkEntry[_lc] = entry;
                     _linkNext[_lc] = _head[cell];
                     _head[cell] = _lc++;
-                    if (order > _cellMax[cell]) _cellMax[cell] = order;
+                    if (order > _cellMax[cell])
+                    {
+                        _cellMax[cell] = order;
+                    }
                 }
             }
             return order;

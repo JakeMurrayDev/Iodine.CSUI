@@ -1,8 +1,9 @@
-
-namespace Iodine.CSUI.Apps.Gpui;
-
+using Iodine.CSUI.Apps;
 using Iodine.CSUI.Gpui;
+
 using static Iodine.CSUI.Gpui.Ui;
+
+namespace Iodine.CSUI.Gpui.Apps;
 
 public sealed record RowData(int Id, string IdText, string Label);
 
@@ -79,7 +80,10 @@ public sealed class TableView : IRender<TableView>
     {
         _cached = cachedRows;
         _label = cachedRows ? "gpui context · cached row views" : "gpui context";
-        if (cachedRows) _counterView = cx.New<CounterView>(_ => new CounterView());
+        if (cachedRows)
+        {
+            _counterView = cx.New<CounterView>(_ => new CounterView());
+        }
     }
 
     public int RowCount => _cached ? _rowViews.Count : _rows.Count;
@@ -93,7 +97,11 @@ public sealed class TableView : IRender<TableView>
     List<RowData> Build(int n)
     {
         var list = new List<RowData>(n);
-        for (int i = 0; i < n; i++) list.Add(NewRow());
+        for (int i = 0; i < n; i++)
+        {
+            list.Add(NewRow());
+        }
+
         return list;
     }
 
@@ -107,7 +115,11 @@ public sealed class TableView : IRender<TableView>
 
     void ReleaseRows(App cx)
     {
-        foreach (var rv in _rowViews) rv.Release(cx);
+        foreach (var rv in _rowViews)
+        {
+            rv.Release(cx);
+        }
+
         _rowViews.Clear();
         _byId.Clear();
     }
@@ -121,15 +133,29 @@ public sealed class TableView : IRender<TableView>
             ReleaseRows(cx);
             _rowViews = Build(n).Select(d => NewRowView(d, cx)).ToList();
         }
-        else _rows = Build(n);
+        else
+        {
+            _rows = Build(n);
+        }
+
         _selectedId = -1;
         cx.Notify();
     }
 
     public void Append(int n, Context<TableView> cx)
     {
-        if (_cached) foreach (var d in Build(n)) _rowViews.Add(NewRowView(d, cx));
-        else _rows.AddRange(Build(n));
+        if (_cached)
+        {
+            foreach (var d in Build(n))
+            {
+                _rowViews.Add(NewRowView(d, cx));
+            }
+        }
+        else
+        {
+            _rows.AddRange(Build(n));
+        }
+
         cx.Notify();
     }
 
@@ -138,21 +164,40 @@ public sealed class TableView : IRender<TableView>
         if (_cached)
         {
             for (int i = 0; i < _rowViews.Count; i += 10)
+            {
                 _rowViews[i].Update(cx, (r, rc) => { r.Data = r.Data with { Label = r.Data.Label + " !!!" }; rc.Notify(); });
+            }
+
             return; // the rows were notified; the table itself did not change
         }
-        for (int i = 0; i < _rows.Count; i += 10) _rows[i] = _rows[i] with { Label = _rows[i].Label + " !!!" };
+        for (int i = 0; i < _rows.Count; i += 10)
+        {
+            _rows[i] = _rows[i] with { Label = _rows[i].Label + " !!!" };
+        }
+
         cx.Notify();
     }
 
     public void SelectId(int id, Context<TableView> cx)
     {
-        if (id == _selectedId) return;
+        if (id == _selectedId)
+        {
+            return;
+        }
+
         if (_cached)
         {
             // Only the previously and newly selected rows are notified.
-            if (_byId.TryGetValue(_selectedId, out var prev)) prev.Update(cx, (r, rc) => { r.Selected = false; rc.Notify(); });
-            if (_byId.TryGetValue(id, out var next)) next.Update(cx, (r, rc) => { r.Selected = true; rc.Notify(); });
+            if (_byId.TryGetValue(_selectedId, out var prev))
+            {
+                prev.Update(cx, (r, rc) => { r.Selected = false; rc.Notify(); });
+            }
+
+            if (_byId.TryGetValue(id, out var next))
+            {
+                next.Update(cx, (r, rc) => { r.Selected = true; rc.Notify(); });
+            }
+
             _selectedId = id;
             return;
         }
@@ -166,9 +211,20 @@ public sealed class TableView : IRender<TableView>
     public void SwapRows(Context<TableView> cx)
     {
         int n = RowCount;
-        if (n < 999) return;
-        if (_cached) (_rowViews[1], _rowViews[998]) = (_rowViews[998], _rowViews[1]);
-        else (_rows[1], _rows[998]) = (_rows[998], _rows[1]);
+        if (n < 999)
+        {
+            return;
+        }
+
+        if (_cached)
+        {
+            (_rowViews[1], _rowViews[998]) = (_rowViews[998], _rowViews[1]);
+        }
+        else
+        {
+            (_rows[1], _rows[998]) = (_rows[998], _rows[1]);
+        }
+
         cx.Notify();
     }
 
@@ -181,25 +237,43 @@ public sealed class TableView : IRender<TableView>
             rv.Release(cx);
             _rowViews.RemoveAt(index);
         }
-        else _rows.RemoveAt(index);
+        else
+        {
+            _rows.RemoveAt(index);
+        }
+
         cx.Notify();
     }
 
     public void RemoveId(int id, Context<TableView> cx)
     {
         int idx = _cached ? (_byId.TryGetValue(id, out var e) ? _rowViews.IndexOf(e) : -1) : _rows.FindIndex(r => r.Id == id);
-        if (idx >= 0) RemoveAt(idx, cx);
+        if (idx >= 0)
+        {
+            RemoveAt(idx, cx);
+        }
     }
 
     public void Clear(Context<TableView> cx)
     {
-        if (_cached) ReleaseRows(cx); else _rows.Clear();
+        if (_cached)
+        {
+            ReleaseRows(cx);
+        }
+        else
+        {
+            _rows.Clear();
+        }
+
         cx.Notify();
     }
 
     public void Increment(Context<TableView> cx)
     {
-        if (_counterView != null) _counterView.Update(cx, (c, cc) => { c.Count++; cc.Notify(); });
+        if (_counterView != null)
+        {
+            _counterView.Update(cx, (c, cc) => { c.Count++; cc.Notify(); });
+        }
         else { _counter++; cx.Notify(); }
     }
 
@@ -214,7 +288,10 @@ public sealed class TableView : IRender<TableView>
         var rowsContainer = Div().Flex1().FlexCol().OverflowYScroll().TrackScroll(_scroll);
         if (_cached)
         {
-            foreach (var rv in _rowViews) rowsContainer.Child(rv.Cached(s => s.WFull().H(AppTheme.RowHeight)));
+            foreach (var rv in _rowViews)
+            {
+                rowsContainer.Child(rv.Cached(s => s.WFull().H(AppTheme.RowHeight)));
+            }
         }
         else
         {
@@ -300,7 +377,11 @@ public sealed class GridView : IRender<GridView>
     {
         Cols = cols; Rows = rows;
         Hues = new float[cols * rows];
-        for (int i = 0; i < Hues.Length; i++) Hues[i] = (i % cols) / (float)cols * 0.6f + (i / cols) / (float)rows * 0.4f;
+        for (int i = 0; i < Hues.Length; i++)
+        {
+            Hues[i] = (i % cols) / (float)cols * 0.6f + (i / cols) / (float)rows * 0.4f;
+        }
+
         if (cached)
         {
             RowViews = new();
@@ -315,7 +396,11 @@ public sealed class GridView : IRender<GridView>
     internal static Div RowElement(float[] hues, int offset, int cols)
     {
         var row = Div().Flex().Flex1().Gap(1);
-        for (int c = 0; c < cols; c++) row.Child(Div().Flex1().Bg(AppTheme.CellColor(hues[offset + c])));
+        for (int c = 0; c < cols; c++)
+        {
+            row.Child(Div().Flex1().Bg(AppTheme.CellColor(hues[offset + c])));
+        }
+
         return row;
     }
 
@@ -323,7 +408,10 @@ public sealed class GridView : IRender<GridView>
     {
         var grid = Div().SizeFull().FlexCol().Gap(1).P(1).Bg(AppTheme.Background);
         for (int r = 0; r < Rows; r++)
+        {
             grid.Child(RowViews != null ? RowViews[r].Cached(s => s.Flex1()) : RowElement(Hues, r * Cols, Cols));
+        }
+
         return grid;
     }
 }
@@ -352,18 +440,33 @@ public sealed class GpuiGridApp : IGridApp
 
     public void Recolor(ReadOnlySpan<int> cells, float hueShift)
     {
-        if (_cells.Length < cells.Length) _cells = new int[cells.Length];
+        if (_cells.Length < cells.Length)
+        {
+            _cells = new int[cells.Length];
+        }
+
         cells.CopyTo(_cells);
         _cellCount = cells.Length;
         _shift = hueShift;
         _grid.Update(_app, (g, cx) =>
         {
-            for (int k = 0; k < _cellCount; k++) g.Hues[_cells[k]] += _shift;
+            for (int k = 0; k < _cellCount; k++)
+            {
+                g.Hues[_cells[k]] += _shift;
+            }
+
             if (g.RowViews == null) { cx.Notify(); return; }
             // Cached variant: only the rows that contain a changed cell are notified.
             _touchedRows.Clear();
-            for (int k = 0; k < _cellCount; k++) _touchedRows.Add(_cells[k] / g.Cols);
-            foreach (var r in _touchedRows) g.RowViews[r].Update(cx, (_, rc) => rc.Notify());
+            for (int k = 0; k < _cellCount; k++)
+            {
+                _touchedRows.Add(_cells[k] / g.Cols);
+            }
+
+            foreach (var r in _touchedRows)
+            {
+                g.RowViews[r].Update(cx, (_, rc) => rc.Notify());
+            }
         });
     }
 

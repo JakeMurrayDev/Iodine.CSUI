@@ -77,7 +77,7 @@ public sealed class Presence
         _node = node;
         node.State(NodeStates.Starting, () => _status.Value == TransitionStatus.Starting);
         node.State(NodeStates.Ending, () => _status.Value == TransitionStatus.Ending);
-        OnCleanup(() => { if (_node == node) _node = default; });
+        OnCleanup(() => { if (_node == node) { _node = default; } });
         return node;
     }
 
@@ -85,7 +85,10 @@ public sealed class Presence
     void Follow()
     {
         bool open = _open();
-        using (UntrackScope()) Change(open);
+        using (UntrackScope())
+        {
+            Change(open);
+        }
     }
 
     void Change(bool open)
@@ -97,7 +100,11 @@ public sealed class Presence
             if (open && !AnimateInitialOpen)
             {
                 _mounted.Set(true);
-                if (IdleState) _status.Set(TransitionStatus.Idle);
+                if (IdleState)
+                {
+                    _status.Set(TransitionStatus.Idle);
+                }
+
                 _opening = true;
                 Arm();
                 return;
@@ -111,7 +118,10 @@ public sealed class Presence
                 _mounted.Set(true);
                 _status.Set(TransitionStatus.Starting);
             }
-            else if (IdleState && status != TransitionStatus.Idle) _status.Set(TransitionStatus.Starting);
+            else if (IdleState && status != TransitionStatus.Idle)
+            {
+                _status.Set(TransitionStatus.Starting);
+            }
             // Starting (or an Ending a reopen cut short) comes off a frame later: to None, or Idle for parts that say so.
             var now = _status.Peek();
             _clearing = IdleState ? now != TransitionStatus.Idle : now != TransitionStatus.None;
@@ -120,11 +130,21 @@ public sealed class Presence
         else
         {
             _clearing = _opening = false;
-            if (!_mounted.Peek()) return;
+            if (!_mounted.Peek())
+            {
+                return;
+            }
+
             if (status != TransitionStatus.Ending)
             {
-                if (DeferEnding) _ending = true;
-                else _status.Set(TransitionStatus.Ending);
+                if (DeferEnding)
+                {
+                    _ending = true;
+                }
+                else
+                {
+                    _status.Set(TransitionStatus.Ending);
+                }
             }
             _closing = true;
         }
@@ -134,14 +154,21 @@ public sealed class Presence
     void Arm()
     {
         _armedAt = FramesRun;
-        if (!_frame.IsRunning) _frame.Resume();
+        if (!_frame.IsRunning)
+        {
+            _frame.Resume();
+        }
     }
 
     // Once a frame has run since the change, which drew it if it showed: take off Starting (or apply a deferred
     // Ending), then wait for the node's transitions, checking a frame later so the ones the change started have begun.
     void Tick()
     {
-        if (FramesRun <= _armedAt) return;
+        if (FramesRun <= _armedAt)
+        {
+            return;
+        }
+
         if (_clearing)
         {
             _clearing = false;
@@ -156,7 +183,11 @@ public sealed class Presence
             _armedAt = FramesRun;
             return;
         }
-        if (_node.IsAlive && _node.IsTransitioning()) return;
+        if (_node.IsAlive && _node.IsTransitioning())
+        {
+            return;
+        }
+
         if (_closing)
         {
             _closing = false;

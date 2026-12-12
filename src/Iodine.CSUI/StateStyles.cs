@@ -124,7 +124,11 @@ internal sealed class StateStyles
     public void Add(NodeStates when, Action<StyleScope> apply)
     {
         int at = Variants.Count;
-        while (at > 0 && Rank(Variants[at - 1].When) > Rank(when)) at--;
+        while (at > 0 && Rank(Variants[at - 1].When) > Rank(when))
+        {
+            at--;
+        }
+
         Variants.Insert(at, (when, apply));
         Probed = false;
     }
@@ -154,7 +158,11 @@ internal sealed partial class UiStore
     StateStyles StatesOf(int id)
     {
         ref var ui = ref Ui[id];
-        if ((ui.Flags & UiFlags.StateStyled) != 0) return _states[id];
+        if ((ui.Flags & UiFlags.StateStyled) != 0)
+        {
+            return _states[id];
+        }
+
         var ss = new StateStyles { Base = Tree.StyleOf(id), Theme = Themes.Provided.Value };
         // A bound background becomes part of the base, so a variant's background can win over it.
         bool moved = (ui.Flags & (UiFlags.OwnBackground | UiFlags.OwnTextColor)) != 0;
@@ -170,13 +178,25 @@ internal sealed partial class UiStore
             FreeBackground(ui.TextColor);
             ui.Flags &= ~UiFlags.OwnTextColor;
         }
-        if ((ui.Flags & UiFlags.Hovered) != 0) ss.On |= NodeStates.Hover;
-        if ((ui.Flags & UiFlags.Focused) != 0) ss.On |= NodeStates.Focused;
+        if ((ui.Flags & UiFlags.Hovered) != 0)
+        {
+            ss.On |= NodeStates.Hover;
+        }
+
+        if ((ui.Flags & UiFlags.Focused) != 0)
+        {
+            ss.On |= NodeStates.Focused;
+        }
+
         _states[id] = ss;
         ui.Flags |= UiFlags.StateStyled;
         // The node no longer holds those colours itself: work its style out again, or it draws without them until
         // a state changes (a component state set to what it already is, as a slider's track starts, changes none).
-        if (moved) QueueState(id, ss);
+        if (moved)
+        {
+            QueueState(id, ss);
+        }
+
         return ss;
     }
 
@@ -190,7 +210,11 @@ internal sealed partial class UiStore
 
     void QueueState(int id, StateStyles ss)
     {
-        if (ss.Queued) return;
+        if (ss.Queued)
+        {
+            return;
+        }
+
         ss.Queued = true;
         _stateQueue.Add((id, Tree.Generation(id)));
     }
@@ -198,10 +222,18 @@ internal sealed partial class UiStore
     /// <summary>Turn states on or off for a node. Only state-styled and disabled nodes keep states.</summary>
     internal void SetState(int id, NodeStates state, bool on)
     {
-        if ((Ui[id].Flags & UiFlags.StateStyled) == 0) return;
+        if ((Ui[id].Flags & UiFlags.StateStyled) == 0)
+        {
+            return;
+        }
+
         var ss = _states[id];
         var next = on ? ss.On | state : ss.On & ~state;
-        if (next == ss.On) return;
+        if (next == ss.On)
+        {
+            return;
+        }
+
         ss.On = next;
         QueueState(id, ss);
     }
@@ -221,7 +253,11 @@ internal sealed partial class UiStore
         int id = Check(n);
         var ss = StatesOf(id);
         var next = ss.On & ~mask | on & mask;
-        if (next == ss.On) return;
+        if (next == ss.On)
+        {
+            return;
+        }
+
         bool accessible = ((next ^ ss.On) & AccessibleStates) != 0;
         ss.On = next;
         QueueState(id, ss);
@@ -240,12 +276,19 @@ internal sealed partial class UiStore
     {
         int id = Check(n);
         ref var ui = ref Ui[id];
-        if (((ui.Flags & UiFlags.Disabled) != 0) == disabled) return;
+        if (((ui.Flags & UiFlags.Disabled) != 0) == disabled)
+        {
+            return;
+        }
+
         if (disabled) { ui.Flags |= UiFlags.Disabled; _disabled++; }
         else { ui.Flags &= ~UiFlags.Disabled; _disabled--; }
         Tree.MarkChanged(id, ChangeMarks.StatesWithin);   // it and what it holds read as disabled, which may not look any different
         SetState(id, NodeStates.Disabled, disabled);
-        if (disabled && FindWindow(id) is { } window) window.Disabled(id);
+        if (disabled && FindWindow(id) is { } window)
+        {
+            window.Disabled(id);
+        }
     }
 
     /// <summary>Whether <paramref name="id"/> or a node holding it is disabled.</summary>
@@ -255,7 +298,13 @@ internal sealed partial class UiStore
     bool DisabledSlow(int id)
     {
         for (int n = id; n != 0; n = Tree.Parent(n))
-            if ((Ui[n].Flags & UiFlags.Disabled) != 0) return true;
+        {
+            if ((Ui[n].Flags & UiFlags.Disabled) != 0)
+            {
+                return true;
+            }
+        }
+
         return false;
     }
 
@@ -264,7 +313,10 @@ internal sealed partial class UiStore
     /// <summary>Work out the style of every node whose states or base changed, before layout.</summary>
     internal void ResolveStates()
     {
-        if (_stateQueue.Count == 0) return;
+        if (_stateQueue.Count == 0)
+        {
+            return;
+        }
         // A variant reading Themes.Current gets its node's theme, as one reading the scope's does.
         Themes.Styling = _scope;
         try
@@ -272,7 +324,11 @@ internal sealed partial class UiStore
             for (int i = 0; i < _stateQueue.Count; i++)
             {
                 var (id, gen) = _stateQueue[i];
-                if (!Tree.IsLive(id, gen) || (Ui[id].Flags & UiFlags.StateStyled) == 0) continue;
+                if (!Tree.IsLive(id, gen) || (Ui[id].Flags & UiFlags.StateStyled) == 0)
+                {
+                    continue;
+                }
+
                 var ss = _states[id];
                 ss.Queued = false;
                 Resolve(id, ss);
@@ -291,7 +347,11 @@ internal sealed partial class UiStore
             ss.Probed = true;
             foreach (var (when, apply) in ss.Variants)
             {
-                if ((when & (NodeStates.Focused | NodeStates.FocusVisible | NodeStates.FocusWithin)) == 0) continue;
+                if ((when & (NodeStates.Focused | NodeStates.FocusVisible | NodeStates.FocusWithin)) == 0)
+                {
+                    continue;
+                }
+
                 scope.Begin(ss.Base, ss.Theme);
                 apply(scope);
                 if (scope.Value.Outline != ss.Base.Outline) { Ui[id].Flags |= UiFlags.NoFocusRing; break; }
@@ -299,33 +359,64 @@ internal sealed partial class UiStore
         }
         scope.Begin(ss.Base, ss.Theme);
         foreach (var (when, apply) in ss.Variants)
-            if ((ss.On & when) == when) apply(scope);
+        {
+            if ((ss.On & when) == when)
+            {
+                apply(scope);
+            }
+        }
+
         ref readonly var current = ref Tree.StyleOf(id);
         // A transitioned property may have a new target, even one equal to what it shows now: it moves there.
         TransitionStyleWritten(id);
         int change = Change(in current, in scope.Value);
-        if (change == 0) return;
+        if (change == 0)
+        {
+            return;
+        }
+
         bool reshape = change == 3 && current.ShapeKey != scope.Value.ShapeKey;
         Tree.MutableStyle(id) = scope.Value;
         Tree.ShareStyle(id);
-        if (change == 1) InvalidateBox(id);
-        else if (change == 2) InvalidatePaint(id);
-        else Tree.MarkDirty(id);
-        if (reshape) ReshapeBelow(id);
+        if (change == 1)
+        {
+            InvalidateBox(id);
+        }
+        else if (change == 2)
+        {
+            InvalidatePaint(id);
+        }
+        else
+        {
+            Tree.MarkDirty(id);
+        }
+
+        if (reshape)
+        {
+            ReshapeBelow(id);
+        }
     }
 
     /// <summary>0: the same; 1: only the box's colours (restyled in place); 2: only what paint reads; 3: layout too.</summary>
     static int Change(in Style a, in Style b)
     {
         // Compared by their bytes, as the style table does: field by field, three comparisons cost more than the restyle.
-        if (Style.SameBytes(in a, in b)) return 0;
+        if (Style.SameBytes(in a, in b))
+        {
+            return 0;
+        }
+
         var t = a;
         t.Background = b.Background;
         t.BackgroundGradient = b.BackgroundGradient;
         t.HoverBackground = b.HoverBackground;
         t.BorderColor = b.BorderColor;
         t.Outline = t.Outline with { Color = b.Outline.Color };
-        if (Style.SameBytes(in t, in b)) return 1;
+        if (Style.SameBytes(in t, in b))
+        {
+            return 1;
+        }
+
         t.Outline = b.Outline;
         t.CornerRadii = b.CornerRadii;
         t.Shadow = b.Shadow;
@@ -337,14 +428,25 @@ internal sealed partial class UiStore
     /// <summary>Work out every state-styled node again (its variants may read the theme, which changed).</summary>
     internal void RequeueStates()
     {
-        foreach (var (id, ss) in _states) QueueState(id, ss);
+        foreach (var (id, ss) in _states)
+        {
+            QueueState(id, ss);
+        }
+
         RestyleRings();   // a ring that shows takes the new theme's focus colour
     }
 
     void FreeStates(int id, UiFlags f)
     {
-        if ((f & UiFlags.StateStyled) != 0) _states.Remove(id);
-        if ((f & UiFlags.Disabled) != 0) _disabled--;
+        if ((f & UiFlags.StateStyled) != 0)
+        {
+            _states.Remove(id);
+        }
+
+        if ((f & UiFlags.Disabled) != 0)
+        {
+            _disabled--;
+        }
     }
 }
 
@@ -385,14 +487,22 @@ public static partial class NodeExtensions
     /// </summary>
     public static Node Disabled(this Node node, Func<bool> disabled, Action<StyleScope>? style = null)
     {
-        if (style != null) node.When(NodeStates.Disabled, style);
+        if (style != null)
+        {
+            node.When(NodeStates.Disabled, style);
+        }
+
         return node.Bind(disabled, static (n, d) => n.Store.SetDisabled(n, d));
     }
 
     /// <summary>Disable the node (see <see cref="Disabled(Node, Func{bool}, Action{StyleScope}?)"/>).</summary>
     public static Node Disabled(this Node node, bool disabled = true, Action<StyleScope>? style = null)
     {
-        if (style != null) node.When(NodeStates.Disabled, style);
+        if (style != null)
+        {
+            node.When(NodeStates.Disabled, style);
+        }
+
         node.Store.SetDisabled(node, disabled);
         return node;
     }
@@ -431,9 +541,11 @@ public static partial class NodeExtensions
     static void CheckComponent(NodeStates states)
     {
         if (states == NodeStates.None || (states & ~UiStore.ComponentStates) != 0)
+        {
             throw new ArgumentException(
                 $"Only component states ({NodeStates.Highlighted} to {NodeStates.NestedOpen}) can be set on a node; the window sets the others.",
                 nameof(states));
+        }
     }
 
     /// <summary>The node's states now, for nodes with state styles or a disabled state.</summary>
@@ -442,7 +554,11 @@ public static partial class NodeExtensions
         var store = node.Store;
         int id = store.Check(node);
         var s = store.StatesNow(id);
-        if ((store.Ui[id].Flags & UiFlags.Disabled) != 0) s |= NodeStates.Disabled;
+        if ((store.Ui[id].Flags & UiFlags.Disabled) != 0)
+        {
+            s |= NodeStates.Disabled;
+        }
+
         return s;
     }
 }

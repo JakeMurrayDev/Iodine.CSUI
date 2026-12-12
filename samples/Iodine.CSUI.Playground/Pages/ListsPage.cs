@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Playground;
@@ -83,7 +84,10 @@ static class ListsPage
                             .FilterEdits(static (text, start, end, insert, source) => insert.IndexOfAnyExcept("0123456789") < 0),
                         Kit.Primary("Go", () =>
                         {
-                            if (int.TryParse(target.Peek(), out int n)) Jump(Math.Clamp(n - 1, 0, inbox.Length - 1), ScrollAlign.Start);
+                            if (int.TryParse(target.Peek(), out int n))
+                            {
+                                Jump(Math.Clamp(n - 1, 0, inbox.Length - 1), ScrollAlign.Start);
+                            }
                         }))),
                     Kit.Switch("Glide", animate),
                     Kit.Button("Collapse and unstar all", () => { expanded.Clear(); starred.Clear(); }),

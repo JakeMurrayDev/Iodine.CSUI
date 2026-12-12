@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.Headless.CSUI;
@@ -78,11 +79,18 @@ public sealed class Collapsible
         bool next;
         using (UntrackScope())
         {
-            if (disabled is { } d && d()) return;
+            if (disabled is { } d && d())
+            {
+                return;
+            }
+
             next = !_open.Value;
         }
         OnChange?.Invoke(next, ref details);
-        if (!details.IsCanceled) _open.Set(next);
+        if (!details.IsCanceled)
+        {
+            _open.Set(next);
+        }
     }
 }
 
@@ -127,10 +135,23 @@ sealed class PanelMotion
         {
             var was = _was;
             _was = status;
-            if (!_panel.IsAlive) return;
-            if (open && was == TransitionStatus.Starting && status != TransitionStatus.Starting) Hold(_panel.ContentSize);
-            else if (open && was == TransitionStatus.Ending) Hold(_panel.ContentSize);
-            else if (open && status == TransitionStatus.None && was == TransitionStatus.None) Hold(new Size(float.NaN, float.NaN));   // a close undone before it began
+            if (!_panel.IsAlive)
+            {
+                return;
+            }
+
+            if (open && was == TransitionStatus.Starting && status != TransitionStatus.Starting)
+            {
+                Hold(_panel.ContentSize);
+            }
+            else if (open && was == TransitionStatus.Ending)
+            {
+                Hold(_panel.ContentSize);
+            }
+            else if (open && status == TransitionStatus.None && was == TransitionStatus.None)
+            {
+                Hold(new Size(float.NaN, float.NaN));   // a close undone before it began
+            }
             else if (!open && status != TransitionStatus.Ending && was != TransitionStatus.Ending && _presence.Mounted)
             {
                 var box = _panel.Layout;
@@ -148,15 +169,28 @@ sealed class PanelMotion
             var node = build();
             _panel = node;
             node.MeasureContent();
-            if (role != Role.Unknown) node.Role(role);
+            if (role != Role.Unknown)
+            {
+                node.Role(role);
+            }
             // Only a panel as high as its content is held: one given a height moves between that and 0 by itself.
             if (node.Style.Height.Kind == LengthKind.Auto)
+            {
                 node.Bind(() => _held.Value.Height, static (n, h) => n.StyleRef.Height = float.IsNaN(h) ? Length.Auto : Length.Px(h));
+            }
+
             node.State(NodeStates.Open, () => _open() ? NodeStates.Open : NodeStates.None);
             return _presence.Part(node);
         }
-        if (keepMounted) into.Child(Make().Hidden(() => !_presence.Mounted));
-        else into.Show(() => _presence.Mounted, Make);
+        if (keepMounted)
+        {
+            into.Child(Make().Hidden(() => !_presence.Mounted));
+        }
+        else
+        {
+            into.Show(() => _presence.Mounted, Make);
+        }
+
         return into;
     }
 }

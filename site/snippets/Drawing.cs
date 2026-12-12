@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Docs.Drawing;
@@ -92,7 +93,15 @@ static class Vectors
         for (int i = 0; i < series.Length; i++)
         {
             float x = i * size.Width / (series.Length - 1), y = (1 - series[i]) * size.Height;
-            if (i == 0) line.MoveTo(x, y); else line.LineTo(x, y);
+            if (i == 0)
+            {
+                line.MoveTo(x, y);
+            }
+            else
+            {
+                line.LineTo(x, y);
+            }
+
             area.LineTo(x, y);
         }
         area.LineTo(size.Width, size.Height).Close();
@@ -197,9 +206,11 @@ static class Layers
             .Overlay(priority: 1)                  // above everything, outside the clips around it
             .Hidden(() => !open.Value);
         foreach (var item in new[] { "Mentions", "Replies", "Mute for an hour" })
+        {
             menu.Child(Div().H(30).Px(10).Flex().ItemsCenter().Rounded(5).HoverBg(Hover)
                 .OnClick(_ => open.Value = false)
                 .Child(Text(item)));
+        }
 
         return Div().H(80).OverflowHidden()        // clips: the menu still draws in full
             .Child(Div().Relative().Child(button).Child(menu));

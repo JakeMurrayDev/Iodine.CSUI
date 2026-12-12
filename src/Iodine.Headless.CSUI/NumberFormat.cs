@@ -60,10 +60,22 @@ public sealed class NumberFormat : IEquatable<NumberFormat>
     NumberFormatInfo Resolve()
     {
         var info = Symbols ?? (Culture ?? CultureInfo.CurrentCulture).NumberFormat;
-        if (Currency is null && Grouping) return Symbols is null ? info : NumberFormatInfo.ReadOnly(info);
+        if (Currency is null && Grouping)
+        {
+            return Symbols is null ? info : NumberFormatInfo.ReadOnly(info);
+        }
+
         info = (NumberFormatInfo)info.Clone();
-        if (Currency is not null) info.CurrencySymbol = Currency;
-        if (!Grouping) info.NumberGroupSeparator = info.CurrencyGroupSeparator = info.PercentGroupSeparator = "";
+        if (Currency is not null)
+        {
+            info.CurrencySymbol = Currency;
+        }
+
+        if (!Grouping)
+        {
+            info.NumberGroupSeparator = info.CurrencyGroupSeparator = info.PercentGroupSeparator = "";
+        }
+
         return info;
     }
 
@@ -86,11 +98,23 @@ public sealed class NumberFormat : IEquatable<NumberFormat>
         if (double.IsFinite(value) && Math.Abs(value) < 7.9e26)
         {
             decimal d = (decimal)value;
-            if (Style == NumberStyle.Percent) d *= 100;
+            if (Style == NumberStyle.Percent)
+            {
+                d *= 100;
+            }
+
             decimal rounded = Math.Round(d, max, MidpointRounding.AwayFromZero);
             int digits = MinFraction;
-            while (digits < max && Math.Round(rounded, digits) != rounded) digits++;
-            if (Style == NumberStyle.Percent) rounded /= 100;
+            while (digits < max && Math.Round(rounded, digits) != rounded)
+            {
+                digits++;
+            }
+
+            if (Style == NumberStyle.Percent)
+            {
+                rounded /= 100;
+            }
+
             return rounded.TryFormat(destination, out written, Digits(format, digits), info);
         }
         return value.TryFormat(destination, out written, Digits(format, max), info);
@@ -125,7 +149,11 @@ public sealed class NumberFormat : IEquatable<NumberFormat>
     {
         value = 0;
         text = text.Trim();
-        if (text.IsEmpty || text.Length > 128) return false;
+        if (text.IsEmpty || text.Length > 128)
+        {
+            return false;
+        }
+
         var info = Info;
         string group = info.NumberGroupSeparator, point = info.NumberDecimalSeparator;
         string currency = Style == NumberStyle.Currency ? info.CurrencySymbol : "";
@@ -139,11 +167,19 @@ public sealed class NumberFormat : IEquatable<NumberFormat>
             char c = text[i];
             if (currency.Length > 0 && text[i..].StartsWith(currency, StringComparison.Ordinal)) { i += currency.Length - 1; continue; }
             if (DigitOf(c) is var digit and >= 0) { buf[n++] = (char)('0' + digit); digits = true; continue; }
-            if (char.GetUnicodeCategory(c) == UnicodeCategory.Format) continue;   // bidirectional marks
+            if (char.GetUnicodeCategory(c) == UnicodeCategory.Format)
+            {
+                continue;   // bidirectional marks
+            }
+
             if (point.Length == 1 && c == point[0] || c is '．' or '٫') { buf[n++] = '.'; continue; }
             if (group.Length == 1 && c == group[0] || c is '，' or '٬'
                 || spaceGroup && char.GetUnicodeCategory(c) == UnicodeCategory.SpaceSeparator
-                || quoteGroup && c is '\'' or '’') continue;
+                || quoteGroup && c is '\'' or '’')
+            {
+                continue;
+            }
+
             if (c == '.') { buf[n++] = '.'; continue; }
             bool exponentSign = n > 0 && buf[n - 1] == 'e';
             if (Minuses.Contains(c) || Pluses.Contains(c))
@@ -151,7 +187,11 @@ public sealed class NumberFormat : IEquatable<NumberFormat>
                 bool minus = Minuses.Contains(c);
                 if (exponentSign) { buf[n++] = minus ? '-' : '+'; continue; }
                 // One sign, at the start or the end.
-                if (++signs > 1 || (n > 0 && !EndsHere(text, i + 1, currency))) return false;
+                if (++signs > 1 || (n > 0 && !EndsHere(text, i + 1, currency)))
+                {
+                    return false;
+                }
+
                 negative = minus;
                 continue;
             }
@@ -160,14 +200,23 @@ public sealed class NumberFormat : IEquatable<NumberFormat>
             if (c is 'e' or 'E' && digits) { buf[n++] = 'e'; continue; }
             return false;
         }
-        if (!digits) return false;
+        if (!digits)
+        {
+            return false;
+        }
         // Only the last decimal point counts: 1.234.567.89 is 1234567.89.
         int last = buf[..n].LastIndexOf('.');
         if (last > 0)
         {
             int kept = 0;
             for (int i = 0; i < n; i++)
-                if (buf[i] != '.' || i == last) buf[kept++] = buf[i];
+            {
+                if (buf[i] != '.' || i == last)
+                {
+                    buf[kept++] = buf[i];
+                }
+            }
+
             n = kept;
         }
         var number = buf[..n];
@@ -175,14 +224,32 @@ public sealed class NumberFormat : IEquatable<NumberFormat>
         if (decimal.TryParse(number, styles, CultureInfo.InvariantCulture, out var exact))
         {
             // The shift is decimal, not binary: 12% is 0.12 exactly.
-            if (permille) exact /= 1000;
-            else if (percent) exact /= 100;
+            if (permille)
+            {
+                exact /= 1000;
+            }
+            else if (percent)
+            {
+                exact /= 100;
+            }
+
             value = (double)(negative ? -exact : exact);
             return true;
         }
-        if (!double.TryParse(number, styles, CultureInfo.InvariantCulture, out var big) || !double.IsFinite(big)) return false;
-        if (permille) big /= 1000;
-        else if (percent) big /= 100;
+        if (!double.TryParse(number, styles, CultureInfo.InvariantCulture, out var big) || !double.IsFinite(big))
+        {
+            return false;
+        }
+
+        if (permille)
+        {
+            big /= 1000;
+        }
+        else if (percent)
+        {
+            big /= 100;
+        }
+
         value = negative ? -big : big;
         return true;
     }
@@ -193,7 +260,11 @@ public sealed class NumberFormat : IEquatable<NumberFormat>
         for (; i < text.Length; i++)
         {
             char c = text[i];
-            if (Percents.Contains(c) || Permilles.Contains(c) || char.IsWhiteSpace(c) || char.GetUnicodeCategory(c) == UnicodeCategory.Format) continue;
+            if (Percents.Contains(c) || Permilles.Contains(c) || char.IsWhiteSpace(c) || char.GetUnicodeCategory(c) == UnicodeCategory.Format)
+            {
+                continue;
+            }
+
             if (currency.Length > 0 && text[i..].StartsWith(currency, StringComparison.Ordinal)) { i += currency.Length - 1; continue; }
             return false;
         }
@@ -203,9 +274,21 @@ public sealed class NumberFormat : IEquatable<NumberFormat>
     /// <summary>The digit <paramref name="c"/> stands for in any script .NET knows (and Han numerals), or -1.</summary>
     internal static int DigitOf(char c)
     {
-        if ((uint)(c - '0') <= 9) return c - '0';
-        if (c < 0x660) return -1;
-        if (char.IsDigit(c)) return (int)char.GetNumericValue(c);
+        if ((uint)(c - '0') <= 9)
+        {
+            return c - '0';
+        }
+
+        if (c < 0x660)
+        {
+            return -1;
+        }
+
+        if (char.IsDigit(c))
+        {
+            return (int)char.GetNumericValue(c);
+        }
+
         return c switch
         {
             '〇' or '零' => 0, '一' => 1, '二' => 2, '三' => 3, '四' => 4,
@@ -224,11 +307,31 @@ public sealed class NumberFormat : IEquatable<NumberFormat>
         chars.Append(info.NumberDecimalSeparator).Append(info.NumberGroupSeparator);
         Span<char> sample = stackalloc char[64];
         if (TryFormat(11111.1, sample, out int n))
+        {
             foreach (char c in sample[..n])
-                if (DigitOf(c) < 0) chars.Append(c);
-        if (info.NumberGroupSeparator is [var g] && char.GetUnicodeCategory(g) == UnicodeCategory.SpaceSeparator) chars.Append(' ');
-        if (Style == NumberStyle.Percent) chars.Append(Percents);
-        if (negatives) chars.Append(Minuses);
+            {
+                if (DigitOf(c) < 0)
+                {
+                    chars.Append(c);
+                }
+            }
+        }
+
+        if (info.NumberGroupSeparator is [var g] && char.GetUnicodeCategory(g) == UnicodeCategory.SpaceSeparator)
+        {
+            chars.Append(' ');
+        }
+
+        if (Style == NumberStyle.Percent)
+        {
+            chars.Append(Percents);
+        }
+
+        if (negatives)
+        {
+            chars.Append(Minuses);
+        }
+
         return chars.ToString();
     }
 

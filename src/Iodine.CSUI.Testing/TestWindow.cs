@@ -1,7 +1,8 @@
 using System.Runtime.ExceptionServices;
 using System.Text;
-using Iodine.CSUI.Rendering;
+
 using Iodine.CSUI;
+using Iodine.CSUI.Rendering;
 
 namespace Iodine.CSUI.Testing;
 
@@ -95,7 +96,11 @@ public sealed class TestWindow : IDisposable
 
     TestWindow(Func<TestHost, SignalWindow> mount, Size? size, float scale, TextSystem? text)
     {
-        if (text is null) text = _borrowed = SpareText.TryTake(out var spare) ? spare : TextSystem.CreateDefault();
+        if (text is null)
+        {
+            text = _borrowed = SpareText.TryTake(out var spare) ? spare : TextSystem.CreateDefault();
+        }
+
         Host = new TestHost(text, size ?? new Size(1280, 800), scale);
         Window = mount(Host);
         Draw();
@@ -289,7 +294,11 @@ public sealed class TestWindow : IDisposable
     /// <summary>Type <paramref name="text"/> into whatever has focus, a character at a time, as from a keyboard.</summary>
     public TestWindow Type(string text)
     {
-        foreach (var rune in text.EnumerateRunes()) Window.Dispatch(new TextInputEvent(rune));
+        foreach (var rune in text.EnumerateRunes())
+        {
+            Window.Dispatch(new TextInputEvent(rune));
+        }
+
         return Draw();
     }
 
@@ -302,7 +311,10 @@ public sealed class TestWindow : IDisposable
     public TestWindow Do(AccessNode node, AccessAction action, string? value = null)
     {
         if (!Window.DoAccessAction(node.Node, action, value))
+        {
             throw new InvalidOperationException($"{node} did nothing for {action}.");
+        }
+
         return Draw();
     }
 

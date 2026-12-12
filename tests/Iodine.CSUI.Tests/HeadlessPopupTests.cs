@@ -1,6 +1,7 @@
 using Iodine.CSUI;
 using Iodine.CSUI.Testing;
 using Iodine.Headless.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Tests;
@@ -32,19 +33,19 @@ public class HeadlessPopupTests
 
     [Fact]
     public void A_popup_below_its_anchor_is_centred_on_it() =>
-        Assert.Equal(new Point(10, 36), Place(new Bounds(0, 0, 72, 36), new Size(52, 24)).Position);
+        Place(new Bounds(0, 0, 72, 36), new Size(52, 24)).Position.Should().Be(new Point(10, 36));
 
     [Fact]
     public void Each_side_and_alignment_puts_the_popup_against_that_edge()
     {
         var anchor = new Bounds(300, 200, 100, 40);
         var popup = new Size(60, 30);
-        Assert.Equal(new Point(320, 170), Place(anchor, popup, Side.Top).Position);
-        Assert.Equal(new Point(240, 205), Place(anchor, popup, Side.Left).Position);
-        Assert.Equal(new Point(400, 205), Place(anchor, popup, Side.Right).Position);
-        Assert.Equal(new Point(300, 240), Place(anchor, popup, align: Alignment.Start).Position);
-        Assert.Equal(new Point(340, 240), Place(anchor, popup, align: Alignment.End).Position);
-        Assert.Equal(new Point(320, 248), Place(anchor, popup, sideOffset: 8).Position);
+        Place(anchor, popup, Side.Top).Position.Should().Be(new Point(320, 170));
+        Place(anchor, popup, Side.Left).Position.Should().Be(new Point(240, 205));
+        Place(anchor, popup, Side.Right).Position.Should().Be(new Point(400, 205));
+        Place(anchor, popup, align: Alignment.Start).Position.Should().Be(new Point(300, 240));
+        Place(anchor, popup, align: Alignment.End).Position.Should().Be(new Point(340, 240));
+        Place(anchor, popup, sideOffset: 8).Position.Should().Be(new Point(320, 248));
     }
 
     [Fact]
@@ -52,41 +53,41 @@ public class HeadlessPopupTests
     {
         var anchor = new Bounds(300, 200, 100, 40);
         var popup = new Size(60, 30);
-        Assert.Equal(new Point(340, 240), Place(anchor, popup, align: Alignment.Start, rtl: true).Position);
+        Place(anchor, popup, align: Alignment.Start, rtl: true).Position.Should().Be(new Point(340, 240));
         var inlineStart = Place(anchor, popup, Side.InlineStart, rtl: true);
-        Assert.Equal(Side.Right, inlineStart.PhysicalSide);
-        Assert.Equal(Side.InlineStart, inlineStart.Side);
-        Assert.Equal(Side.Left, Place(anchor, popup, Side.InlineStart).PhysicalSide);
+        inlineStart.PhysicalSide.Should().Be(Side.Right);
+        inlineStart.Side.Should().Be(Side.InlineStart);
+        Place(anchor, popup, Side.InlineStart).PhysicalSide.Should().Be(Side.Left);
     }
 
     [Fact]
     public void With_no_room_below_it_flips_above_and_with_none_beside_it_shifts_in()
     {
         var flipped = Place(new Bounds(300, 560, 100, 30), new Size(60, 60));
-        Assert.Equal(Side.Top, flipped.Side);
-        Assert.Equal(500, flipped.Position.Y);
+        flipped.Side.Should().Be(Side.Top);
+        flipped.Position.Y.Should().Be(500);
         var shifted = Place(new Bounds(0, 100, 20, 20), new Size(100, 30));
-        Assert.Equal(5, shifted.Position.X);                     // the collision padding from the window's edge
-        Assert.Equal(Side.Bottom, shifted.Side);
+        shifted.Position.X.Should().Be(5);                     // the collision padding from the window's edge
+        shifted.Side.Should().Be(Side.Bottom);
     }
 
     [Fact]
     public void The_arrow_points_at_the_anchor_centre_and_says_when_it_cannot()
     {
         var centred = Place(new Bounds(300, 200, 100, 40), new Size(60, 30), arrow: new Size(10, 5));
-        Assert.Equal(25, centred.ArrowOffset);                    // (60 - 10) / 2
-        Assert.False(centred.ArrowUncentered);
+        centred.ArrowOffset.Should().Be(25);                    // (60 - 10) / 2
+        centred.ArrowUncentered.Should().BeFalse();
         var corner = Place(new Bounds(0, 200, 4, 40), new Size(100, 30), arrow: new Size(10, 5));
-        Assert.True(corner.ArrowUncentered);
-        Assert.Equal(5, corner.ArrowOffset);                      // held off the corner by the arrow padding
+        corner.ArrowUncentered.Should().BeTrue();
+        corner.ArrowOffset.Should().Be(5);                      // held off the corner by the arrow padding
     }
 
     [Fact]
     public void An_anchor_scrolled_out_of_its_clip_is_hidden()
     {
         var anchor = new Bounds(300, 200, 100, 40);
-        Assert.False(Place(anchor, new Size(60, 30), clip: new Bounds(0, 0, 800, 600)).AnchorHidden);
-        Assert.True(Place(anchor, new Size(60, 30), clip: new Bounds(0, 300, 800, 300)).AnchorHidden);
+        Place(anchor, new Size(60, 30), clip: new Bounds(0, 0, 800, 600)).AnchorHidden.Should().BeFalse();
+        Place(anchor, new Size(60, 30), clip: new Bounds(0, 300, 800, 300)).AnchorHidden.Should().BeTrue();
     }
 
     // ---------------------------------------------------------------- tooltip
@@ -116,17 +117,17 @@ public class HeadlessPopupTests
         using var w = TooltipWindow(tip, out var a);
         w.Hover(a.Trigger);
         w.Advance(Ms(500));
-        Assert.False(tip.Open);
+        tip.Open.Should().BeFalse();
         w.Advance(Ms(150));
-        Assert.True(tip.Open);
-        Assert.Equal(a.Trigger, tip.ActiveTrigger);
-        Assert.True((a.Trigger.States & NodeStates.Open) != 0);
-        Assert.True(a.Popup.IsAlive);
+        tip.Open.Should().BeTrue();
+        tip.ActiveTrigger.Should().Be(a.Trigger);
+        ((a.Trigger.States & NodeStates.Open) != 0).Should().BeTrue();
+        a.Popup.IsAlive.Should().BeTrue();
         var trigger = a.Trigger.WindowPosition;
         var at = a.Positioner.WindowPosition;
-        Assert.Equal(Side.Top, tip.Placement.Side);
-        Assert.Equal(trigger.Y - 40, at.Y);                          // just above it
-        Assert.Equal(trigger.X + 40 - 60, at.X);                     // centred on it
+        tip.Placement.Side.Should().Be(Side.Top);
+        at.Y.Should().Be(trigger.Y - 40);                          // just above it
+        at.X.Should().Be(trigger.X + 40 - 60);                     // centred on it
     });
 
     [Fact]
@@ -137,9 +138,9 @@ public class HeadlessPopupTests
         var c = ((Target)a.Trigger).Point;
         w.Hover(c).Advance(Ms(400));
         w.Hover(new Point(c.X + 5, c.Y)).Advance(Ms(400));
-        Assert.False(tip.Open);                                       // moved: 600 ms from the move
+        tip.Open.Should().BeFalse();                                       // moved: 600 ms from the move
         w.Hover(new Point(c.X + 5.5f, c.Y + 0.5f)).Advance(Ms(250));
-        Assert.True(tip.Open);                                        // a jitter under 2 px² didn't restart it
+        tip.Open.Should().BeTrue();                                        // a jitter under 2 px² didn't restart it
     });
 
     [Fact]
@@ -149,8 +150,8 @@ public class HeadlessPopupTests
         var tip = new Tooltip { OnChange = (open, ref d) => heard.Add((open, d.Reason)) };
         using var w = TooltipWindow(tip, out var a);
         w.Hover(a.Trigger).Advance(Ms(300)).Hover(a.Far).Advance(Ms(800));
-        Assert.False(tip.Open);
-        Assert.Empty(heard);
+        tip.Open.Should().BeFalse();
+        heard.Should().BeEmpty();
     });
 
     [Fact]
@@ -160,24 +161,24 @@ public class HeadlessPopupTests
         var tip = new Tooltip { OnChange = (open, ref d) => heard.Add((open, d.Reason)) };
         using var w = TooltipWindow(tip, out var a);
         w.Hover(a.Trigger).Advance(Ms(650));
-        Assert.True(tip.Open);
+        tip.Open.Should().BeTrue();
         var c = ((Target)a.Trigger).Point;
         var box = a.Trigger.Layout;
         w.Hover(new Point(c.X, c.Y + box.Height / 2 + 4));            // out of the bottom, away from the popup above
-        Assert.False(tip.Open);
-        Assert.Equal([(true, ChangeReason.TriggerHover), (false, ChangeReason.TriggerHover)], heard);
+        tip.Open.Should().BeFalse();
+        heard.Should().Equal([(true, ChangeReason.TriggerHover), (false, ChangeReason.TriggerHover)]);
 
         w.Advance(Ms(300)).Hover(a.Trigger).Advance(Ms(650));
-        Assert.True(tip.Open);
+        tip.Open.Should().BeTrue();
         float top = a.Trigger.WindowPosition.Y;
         w.Hover(new Point(c.X, top - 1));                              // out of the top, toward the popup
-        Assert.True(tip.Open);
+        tip.Open.Should().BeTrue();
         w.Hover(new Point(c.X, top - 20));                             // onto it
-        Assert.True(tip.Open);
+        tip.Open.Should().BeTrue();
         w.Advance(Ms(200));
-        Assert.True(tip.Open);
+        tip.Open.Should().BeTrue();
         w.Hover(a.Far);                                                // off it, well away
-        Assert.False(tip.Open);
+        tip.Open.Should().BeFalse();
     });
 
     [Fact]
@@ -190,11 +191,11 @@ public class HeadlessPopupTests
         float top = a.Trigger.WindowPosition.Y;
         w.Hover(new Point(c.X, top - 1));                              // into the trough between them
         w.Advance(Ms(100));
-        Assert.True(tip.Open);                                         // the trough keeps it open however long
+        tip.Open.Should().BeTrue();                                         // the trough keeps it open however long
         w.Hover(new Point(c.X + 50, top - 28));                       // out of the trough, inside the corridor
-        Assert.True(tip.Open);
+        tip.Open.Should().BeTrue();
         w.Advance(Ms(60));
-        Assert.False(tip.Open);                                        // 40 ms without landing
+        tip.Open.Should().BeFalse();                                        // 40 ms without landing
     });
 
     [Fact]
@@ -203,9 +204,9 @@ public class HeadlessPopupTests
         var tip = new Tooltip { HoverablePopup = false };
         using var w = TooltipWindow(tip, out var a);
         w.Hover(a.Trigger).Advance(Ms(650));
-        Assert.True(tip.Open);
+        tip.Open.Should().BeTrue();
         w.Hover(new Point(((Target)a.Trigger).Point.X, a.Trigger.WindowPosition.Y - 1));
-        Assert.False(tip.Open);
+        tip.Open.Should().BeFalse();
     });
 
     [Fact]
@@ -215,12 +216,12 @@ public class HeadlessPopupTests
         using var w = TooltipWindow(tip, out var a);
         w.Click(a.Field);                                              // focus before the trigger
         w.Tab();
-        Assert.Equal("Save", FocusedName(w));
-        Assert.True(tip.Open);
-        Assert.Equal(PopupInstant.Focus, tip.Instant);
+        FocusedName(w).Should().Be("Save");
+        tip.Open.Should().BeTrue();
+        tip.Instant.Should().Be(PopupInstant.Focus);
         w.Tab(backward: true);
-        Assert.False(tip.Open);
-        Assert.Equal(ChangeReason.TriggerFocus, tip.Reason);
+        tip.Open.Should().BeFalse();
+        tip.Reason.Should().Be(ChangeReason.TriggerFocus);
     });
 
     [Fact]
@@ -229,12 +230,12 @@ public class HeadlessPopupTests
         var tip = new Tooltip();
         using var w = TooltipWindow(tip, out var a);
         w.Hover(a.Trigger).Advance(Ms(300)).Click(a.Trigger).Advance(Ms(800));
-        Assert.Equal("Save", FocusedName(w));
-        Assert.False(tip.Open);
+        FocusedName(w).Should().Be("Save");
+        tip.Open.Should().BeFalse();
         w.Hover(new Point(((Target)a.Trigger).Point.X + 4, ((Target)a.Trigger).Point.Y)).Advance(Ms(800));
-        Assert.False(tip.Open);                                        // moves after the press don't open it
+        tip.Open.Should().BeFalse();                                        // moves after the press don't open it
         w.Hover(a.Far).Hover(a.Trigger).Advance(Ms(650));
-        Assert.True(tip.Open);                                         // until the pointer comes back
+        tip.Open.Should().BeTrue();                                         // until the pointer comes back
     });
 
     [Fact]
@@ -243,23 +244,23 @@ public class HeadlessPopupTests
         var tip = new Tooltip();
         using var w = TooltipWindow(tip, out var a);
         w.Click(a.Field).Tab();
-        Assert.True(tip.Open);
+        tip.Open.Should().BeTrue();
         w.Key(Key.Escape);
-        Assert.False(tip.Open);
-        Assert.Equal(PopupInstant.Dismiss, tip.Instant);
-        Assert.Equal("Save", FocusedName(w));                         // focus stays, and doesn't open it again
+        tip.Open.Should().BeFalse();
+        tip.Instant.Should().Be(PopupInstant.Dismiss);
+        FocusedName(w).Should().Be("Save");                         // focus stays, and doesn't open it again
 
         w.Hover(a.Far).Hover(a.Trigger).Advance(Ms(650));
-        Assert.True(tip.Open);
+        tip.Open.Should().BeTrue();
         w.Press(a.Trigger);
-        Assert.False(tip.Open);
-        Assert.Equal(ChangeReason.TriggerPress, tip.Reason);
+        tip.Open.Should().BeFalse();
+        tip.Reason.Should().Be(ChangeReason.TriggerPress);
         w.Release();
 
         tip.Show(a.Trigger);                                           // not by hover, so moving away keeps it
         w.Click(new Point(5, 5));
-        Assert.False(tip.Open);
-        Assert.Equal(ChangeReason.OutsidePress, tip.Reason);
+        tip.Open.Should().BeFalse();
+        tip.Reason.Should().Be(ChangeReason.OutsidePress);
     });
 
     [Fact]
@@ -274,13 +275,13 @@ public class HeadlessPopupTests
             Div().W(300), far = Div().W(40).H(40)));
         w.Hover(trigger).Advance(Ms(650));
         w.Hover(far);
-        Assert.False(tip.Open);
-        Assert.Equal(TransitionStatus.Ending, tip.Status);
-        Assert.True(popup.IsAlive);
+        tip.Open.Should().BeFalse();
+        tip.Status.Should().Be(TransitionStatus.Ending);
+        popup.IsAlive.Should().BeTrue();
         w.Advance(Ms(30)).Hover(trigger);
-        Assert.True(tip.Open);                                         // back on it while it closed: at once
+        tip.Open.Should().BeTrue();                                         // back on it while it closed: at once
         w.Hover(far).Advance(Ms(200));
-        Assert.False(popup.IsAlive);
+        popup.IsAlive.Should().BeFalse();
     });
 
     [Fact]
@@ -293,13 +294,13 @@ public class HeadlessPopupTests
             tip.Portal(() => tip.Positioner(Div()).Child(popup = tip.Popup(Div().W(100).H(30)
                 .When(NodeStates.Ending, s => s.H(0)).Transition(StyleProps.Height, 100, Easing.Linear))))));
         w.Hover(trigger).Advance(Ms(650));
-        Assert.True(tip.Open);
+        tip.Open.Should().BeTrue();
         w.Key(Key.Escape);
-        Assert.Equal(PopupInstant.Dismiss, tip.Instant);
-        Assert.True((popup.States & NodeStates.Instant) != 0);
+        tip.Instant.Should().Be(PopupInstant.Dismiss);
+        ((popup.States & NodeStates.Instant) != 0).Should().BeTrue();
         w.Advance(Ms(34));
-        Assert.False(popup.IsAlive);                                   // two frames, not the 100 ms fade
-        Assert.Equal(TransitionStatus.None, tip.Status);
+        popup.IsAlive.Should().BeFalse();                                   // two frames, not the 100 ms fade
+        tip.Status.Should().Be(TransitionStatus.None);
     });
 
     [Fact]
@@ -310,19 +311,19 @@ public class HeadlessPopupTests
         var second = new Tooltip { Group = group };
         using var w = TooltipWindow(first, out var a, second);
         w.Hover(a.Trigger).Advance(Ms(650));
-        Assert.True(first.Open);
-        Assert.Equal(PopupInstant.None, first.Instant);
+        first.Open.Should().BeTrue();
+        first.Instant.Should().Be(PopupInstant.None);
         w.Hover(a.Other);
-        Assert.True(second.Open);                                      // no wait
-        Assert.Equal(PopupInstant.Delay, second.Instant);
-        Assert.False(first.Open);
-        Assert.Equal(ChangeReason.None, first.Reason);
-        Assert.Equal(PopupInstant.Delay, first.Instant);
+        second.Open.Should().BeTrue();                                      // no wait
+        second.Instant.Should().Be(PopupInstant.Delay);
+        first.Open.Should().BeFalse();
+        first.Reason.Should().Be(ChangeReason.None);
+        first.Instant.Should().Be(PopupInstant.Delay);
 
         w.Hover(a.Far).Advance(Ms(100)).Hover(a.Trigger);
-        Assert.True(first.Open);                                       // within the group's 400 ms
+        first.Open.Should().BeTrue();                                       // within the group's 400 ms
         w.Hover(a.Far).Advance(Ms(500)).Hover(a.Trigger).Advance(Ms(100));
-        Assert.False(first.Open);                                      // past it: the whole delay again
+        first.Open.Should().BeFalse();                                      // past it: the whole delay again
     });
 
     [Fact]
@@ -332,23 +333,23 @@ public class HeadlessPopupTests
         var tip = new Tooltip { Disabled = () => off.Value };
         using var w = TooltipWindow(tip, out var a);
         w.Hover(a.Trigger).Advance(Ms(650));
-        Assert.True(tip.Open);
+        tip.Open.Should().BeTrue();
         off.Set(true);
         w.Draw();
-        Assert.False(tip.Open);
-        Assert.Equal(ChangeReason.Disabled, tip.Reason);
+        tip.Open.Should().BeFalse();
+        tip.Reason.Should().Be(ChangeReason.Disabled);
         w.Hover(a.Far).Hover(a.Trigger).Advance(Ms(650));
-        Assert.False(tip.Open);
+        tip.Open.Should().BeFalse();
     });
 
     [Fact]
     public void A_handler_can_refuse_to_open_it() => TestWindow.Run(() =>
     {
-        var tip = new Tooltip { OnChange = (open, ref d) => { if (open) d.Cancel(); } };
+        var tip = new Tooltip { OnChange = (open, ref d) => { if (open) { d.Cancel(); } } };
         using var w = TooltipWindow(tip, out var a);
         w.Hover(a.Trigger).Advance(Ms(650));
-        Assert.False(tip.Open);
-        Assert.False(a.Popup.IsAlive);
+        tip.Open.Should().BeFalse();
+        a.Popup.IsAlive.Should().BeFalse();
     });
 
     [Fact]
@@ -358,7 +359,7 @@ public class HeadlessPopupTests
         using var w = TooltipWindow(tip, out var a);
         w.Window.Dispatch(new MouseMoveEvent(((Target)a.Trigger).Point, Pointer: PointerKind.Touch));
         w.Advance(Ms(800));
-        Assert.False(tip.Open);
+        tip.Open.Should().BeFalse();
     });
 
     // ---------------------------------------------------------------- popover
@@ -392,18 +393,18 @@ public class HeadlessPopupTests
     {
         var pop = new Popover();
         using var w = PopoverWindow(pop, out var a);
-        Assert.True(w.Get(Role.Button, "Share").Has(AccessStates.Collapsed));
+        w.Get(Role.Button, "Share").Has(AccessStates.Collapsed).Should().BeTrue();
         w.Click(a.Trigger);
-        Assert.True(pop.Open);
-        Assert.True(pop.PressedOpen);
-        Assert.True(w.Get(Role.Button, "Share").Has(AccessStates.Expanded));
-        Assert.True(w.Get(Role.Button, "Send").Has(AccessStates.Collapsed));
+        pop.Open.Should().BeTrue();
+        pop.PressedOpen.Should().BeTrue();
+        w.Get(Role.Button, "Share").Has(AccessStates.Expanded).Should().BeTrue();
+        w.Get(Role.Button, "Send").Has(AccessStates.Collapsed).Should().BeTrue();
         var dialog = w.Get(Role.Dialog, "Share this page");
-        Assert.Equal("Anyone with the link can view it.", dialog.Description);
-        Assert.Equal("Copy", FocusedName(w));                          // its first Tab stop
-        Assert.Equal(a.Trigger.WindowPosition.Y + 30, a.Positioner.WindowPosition.Y);
-        Assert.True((a.Trigger.States & NodeStates.Open) != 0);
-        Assert.False((a.Other.States & NodeStates.Open) != 0);
+        dialog.Description.Should().Be("Anyone with the link can view it.");
+        FocusedName(w).Should().Be("Copy");                          // its first Tab stop
+        a.Positioner.WindowPosition.Y.Should().Be(a.Trigger.WindowPosition.Y + 30);
+        ((a.Trigger.States & NodeStates.Open) != 0).Should().BeTrue();
+        ((a.Other.States & NodeStates.Open) != 0).Should().BeFalse();
     });
 
     [Fact]
@@ -412,18 +413,18 @@ public class HeadlessPopupTests
         var pop = new Popover();
         using var w = PopoverWindow(pop, out var a);
         w.Click(a.Trigger);
-        Assert.Equal("Copy", FocusedName(w));
+        FocusedName(w).Should().Be("Copy");
         w.Key(Key.Escape);
-        Assert.False(pop.Open);
-        Assert.Equal(PopupInstant.Dismiss, pop.Instant);
-        Assert.Equal("Share", FocusedName(w));
+        pop.Open.Should().BeFalse();
+        pop.Instant.Should().Be(PopupInstant.Dismiss);
+        FocusedName(w).Should().Be("Share");
         w.Key(Key.Enter);
-        Assert.True(pop.Open);
-        Assert.Equal(PopupInstant.Click, pop.Instant);                 // from the keyboard
+        pop.Open.Should().BeTrue();
+        pop.Instant.Should().Be(PopupInstant.Click);                 // from the keyboard
         w.Click(a.Trigger);
-        Assert.False(pop.Open);
-        Assert.Equal(ChangeReason.TriggerPress, pop.Reason);
-        Assert.Equal("Share", FocusedName(w));
+        pop.Open.Should().BeFalse();
+        pop.Reason.Should().Be(ChangeReason.TriggerPress);
+        FocusedName(w).Should().Be("Share");
     });
 
     [Fact]
@@ -434,12 +435,12 @@ public class HeadlessPopupTests
         for (int i = 0; i < 100; i++)
         {
             w.Click(a.Trigger);
-            Assert.True(a.Positioner.IsAlive);
+            a.Positioner.IsAlive.Should().BeTrue();
             w.Key(Key.Escape).Advance(Ms(50));
-            Assert.False(a.Positioner.IsAlive);
+            a.Positioner.IsAlive.Should().BeFalse();
         }
         // The layout tree drops the fixed boxes it placed once they are freed: the count stays near what is open.
-        Assert.InRange(a.Trigger.Store.Tree.FixedTracked, 0, 18);
+        a.Trigger.Store.Tree.FixedTracked.Should().BeInRange(0, 18);
     });
 
     [Fact]
@@ -449,17 +450,17 @@ public class HeadlessPopupTests
         using var w = PopoverWindow(pop, out var a);
         w.Click(a.Trigger);
         w.Press(new Point(5, 700));
-        Assert.True(pop.Open);                                         // a click, not a press, closes it
+        pop.Open.Should().BeTrue();                                         // a click, not a press, closes it
         w.Release();
-        Assert.False(pop.Open);
-        Assert.Equal(ChangeReason.OutsidePress, pop.Reason);
-        Assert.Equal("Share", FocusedName(w));
+        pop.Open.Should().BeFalse();
+        pop.Reason.Should().Be(ChangeReason.OutsidePress);
+        FocusedName(w).Should().Be("Share");
 
         w.Click(a.Trigger);
         w.Press(a.First).Hover(new Point(5, 700)).Release();
-        Assert.True(pop.Open);                                         // dragged out from inside
+        pop.Open.Should().BeTrue();                                         // dragged out from inside
         w.Click(a.Popup);
-        Assert.True(pop.Open);
+        pop.Open.Should().BeTrue();
     });
 
     [Fact]
@@ -469,30 +470,30 @@ public class HeadlessPopupTests
         using var w = PopoverWindow(pop, out var a);
         w.Click(a.Trigger);
         w.Tab(backward: true);
-        Assert.Equal("Share", FocusedName(w));
-        Assert.True(pop.Open);                                         // back to its trigger: still open
+        FocusedName(w).Should().Be("Share");
+        pop.Open.Should().BeTrue();                                         // back to its trigger: still open
         w.Tab();
-        Assert.Equal("Copy", FocusedName(w));
+        FocusedName(w).Should().Be("Copy");
         w.Tab();
-        Assert.Equal("Done", FocusedName(w));
+        FocusedName(w).Should().Be("Done");
         w.Tab();
-        Assert.False(pop.Open);
-        Assert.Equal(ChangeReason.FocusOut, pop.Reason);
-        Assert.Equal("Send", FocusedName(w));                         // focus went on, not back
+        pop.Open.Should().BeFalse();
+        pop.Reason.Should().Be(ChangeReason.FocusOut);
+        FocusedName(w).Should().Be("Send");                         // focus went on, not back
     });
 
     [Fact]
     public void The_close_part_closes_it_naming_its_trigger() => TestWindow.Run(() =>
     {
         Node trigger = default;
-        var pop = new Popover { OnChange = (open, ref d) => { if (!open) trigger = d.Trigger; } };
+        var pop = new Popover { OnChange = (open, ref d) => { if (!open) { trigger = d.Trigger; } } };
         using var w = PopoverWindow(pop, out var a);
         w.Click(a.Trigger);
         w.Click(w.Get(Role.Button, "Done"));
-        Assert.False(pop.Open);
-        Assert.Equal(ChangeReason.ClosePress, pop.Reason);
-        Assert.Equal(a.Trigger, trigger);
-        Assert.Equal("Share", FocusedName(w));
+        pop.Open.Should().BeFalse();
+        pop.Reason.Should().Be(ChangeReason.ClosePress);
+        trigger.Should().Be(a.Trigger);
+        FocusedName(w).Should().Be("Share");
     });
 
     [Fact]
@@ -503,13 +504,13 @@ public class HeadlessPopupTests
         using var w = PopoverWindow(pop, out var a);
         w.Click(a.Trigger);
         w.Click(a.Other);
-        Assert.True(pop.Open);
-        Assert.Equal(a.Other, pop.ActiveTrigger);
-        Assert.Equal([true, true], heard);
-        Assert.True(w.Get(Role.Button, "Send").Has(AccessStates.Expanded));
-        Assert.True(w.Get(Role.Button, "Share").Has(AccessStates.Collapsed));
-        Assert.Equal(a.Other.WindowPosition.Y + 30, a.Positioner.WindowPosition.Y);
-        Assert.InRange(a.Positioner.WindowPosition.X, a.Other.WindowPosition.X - 61, a.Other.WindowPosition.X - 59);
+        pop.Open.Should().BeTrue();
+        pop.ActiveTrigger.Should().Be(a.Other);
+        heard.Should().Equal([true, true]);
+        w.Get(Role.Button, "Send").Has(AccessStates.Expanded).Should().BeTrue();
+        w.Get(Role.Button, "Share").Has(AccessStates.Collapsed).Should().BeTrue();
+        a.Positioner.WindowPosition.Y.Should().Be(a.Other.WindowPosition.Y + 30);
+        a.Positioner.WindowPosition.X.Should().BeInRange(a.Other.WindowPosition.X - 61, a.Other.WindowPosition.X - 59);
     });
 
     [Fact]
@@ -519,20 +520,20 @@ public class HeadlessPopupTests
         using var w = PopoverWindow(pop, out var a, openOnHover: true);
         w.Click(a.Before);
         w.Hover(a.Trigger).Advance(Ms(350));
-        Assert.True(pop.Open);
-        Assert.False(pop.PressedOpen);
-        Assert.Equal("Before", FocusedName(w));                       // hover-opened: focus stays
+        pop.Open.Should().BeTrue();
+        pop.PressedOpen.Should().BeFalse();
+        FocusedName(w).Should().Be("Before");                       // hover-opened: focus stays
         w.Advance(Ms(100)).Click(a.Trigger);
-        Assert.True(pop.Open);                                         // within 500 ms of opening: kept, now pressed
-        Assert.True(pop.PressedOpen);
-        Assert.Equal("Copy", FocusedName(w));
+        pop.Open.Should().BeTrue();                                         // within 500 ms of opening: kept, now pressed
+        pop.PressedOpen.Should().BeTrue();
+        FocusedName(w).Should().Be("Copy");
         w.Hover(new Point(5, 700)).Advance(Ms(100));
-        Assert.True(pop.Open);                                         // pressed open: leaving doesn't close it
+        pop.Open.Should().BeTrue();                                         // pressed open: leaving doesn't close it
 
         w.Key(Key.Escape).Hover(a.Before).Hover(a.Trigger).Advance(Ms(350));
-        Assert.True(pop.Open);
+        pop.Open.Should().BeTrue();
         w.Advance(Ms(600)).Click(a.Trigger);
-        Assert.False(pop.Open);                                        // past 500 ms: a click closes it
+        pop.Open.Should().BeFalse();                                        // past 500 ms: a click closes it
     });
 
     [Fact]
@@ -543,17 +544,17 @@ public class HeadlessPopupTests
         using var w = PopoverWindow(pop, out var a, inner: inner);
         w.Click(a.Trigger);
         w.Click(w.Get(Role.Button, "More"));
-        Assert.True(inner.Open);
-        Assert.True(pop.Open);
-        Assert.Equal("Deep", FocusedName(w));
+        inner.Open.Should().BeTrue();
+        pop.Open.Should().BeTrue();
+        FocusedName(w).Should().Be("Deep");
         w.Click(w.Get(Role.Button, "Deep"));
-        Assert.True(pop.Open, $"{pop.Reason}");                        // a press in the inner popup is inside the outer
+        pop.Open.Should().BeTrue($"{pop.Reason}");                        // a press in the inner popup is inside the outer
         w.Key(Key.Escape);
-        Assert.False(inner.Open);
-        Assert.True(pop.Open);
-        Assert.Equal("More", FocusedName(w));
+        inner.Open.Should().BeFalse();
+        pop.Open.Should().BeTrue();
+        FocusedName(w).Should().Be("More");
         w.Key(Key.Escape);
-        Assert.False(pop.Open);
+        pop.Open.Should().BeFalse();
     });
 
     [Fact]
@@ -567,10 +568,10 @@ public class HeadlessPopupTests
                 backdrop = pop.Backdrop(Div()),
                 pop.Positioner(Div()).Child(pop.Popup(Div().W(100).H(50)))))));
         w.Click(trigger);
-        Assert.Equal(1280, backdrop.Layout.Width);
-        Assert.True((backdrop.States & NodeStates.Open) != 0);
+        backdrop.Layout.Width.Should().Be(1280);
+        ((backdrop.States & NodeStates.Open) != 0).Should().BeTrue();
         w.Click(new Point(600, 600));
-        Assert.False(pop.Open);
+        pop.Open.Should().BeFalse();
     });
 
     // ---------------------------------------------------------------- preview card
@@ -585,24 +586,24 @@ public class HeadlessPopupTests
             card.Portal(() => card.Positioner(Div(), new() { SideOffset = 8 }).Child(popup = card.Popup(Div().W(200).H(80)))),
             Div().W(400), far = Div().W(40).H(40)));
         w.Hover(link).Advance(Ms(550));
-        Assert.False(card.Open);
+        card.Open.Should().BeFalse();
         w.Advance(Ms(100));
-        Assert.True(card.Open);
-        Assert.Equal(Side.Bottom, card.Placement.Side);
+        card.Open.Should().BeTrue();
+        card.Placement.Side.Should().Be(Side.Bottom);
         w.Click(link);
-        Assert.True(card.Open);                                        // presses are the link's own
+        card.Open.Should().BeTrue();                                        // presses are the link's own
         w.Hover(far).Advance(Ms(250));
-        Assert.True(card.Open);
+        card.Open.Should().BeTrue();
         w.Advance(Ms(100));
-        Assert.False(card.Open);
+        card.Open.Should().BeFalse();
 
         w.Hover(link).Advance(Ms(650));
         var c = ((Target)link).Point;
         w.Hover(new Point(c.X, link.WindowPosition.Y + link.Layout.Height + 2));   // into the gap toward the card
         w.Hover(popup).Advance(Ms(500));
-        Assert.True(card.Open);                                        // the pointer reached the card
+        card.Open.Should().BeTrue();                                        // the pointer reached the card
         w.Hover(far).Advance(Ms(350));
-        Assert.False(card.Open);
+        card.Open.Should().BeFalse();
     });
 
     [Fact]
@@ -615,51 +616,60 @@ public class HeadlessPopupTests
             card.Trigger(Text("@iodine").Role(Role.Link).OnClick(_ => { })),
             card.Portal(() => card.Positioner(Div()).Child(card.Popup(Div().W(200).H(80))))));
         w.Click(before).Tab().Advance(Ms(300));
-        Assert.False(card.Open);
+        card.Open.Should().BeFalse();
         w.Advance(Ms(350));
-        Assert.True(card.Open);
-        Assert.Equal(PopupInstant.Focus, card.Instant);
+        card.Open.Should().BeTrue();
+        card.Instant.Should().Be(PopupInstant.Focus);
         w.Tab(backward: true);
-        Assert.False(card.Open);
+        card.Open.Should().BeFalse();
     });
 
-    // ---------------------------------------------------------------- allocation
-
-    /// <summary>
-    /// A tooltip opening on rest and closing on leave, the pointer crossing to it and back, a popover pressed open and shut,
-    /// and a view scrolled while it follows its trigger allocate nothing once warm: frames included.
-    /// </summary>
-    [Theory]
-    [InlineData("tooltip"), InlineData("corridor"), InlineData("popover"), InlineData("scroll")]
-    public void Hovering_pressing_and_scrolling_popups_allocates_nothing(string scenario) => TestWindow.Run(() =>
+[Collection(AllocationBudgets.Name)]
+    public sealed class Budgets
     {
-        var tip = new Tooltip();
-        var pop = new Popover();
-        Node trigger = default, far = default, button = default, view = default;
-        using var w = new TestWindow(() => Div().SizeFull().P(200).FlexRow().Gap(40).ItemsStart().Children(
-            trigger = tip.Trigger(Div().W(80).H(30).Label("Save")),
-            tip.Portal(() => tip.Positioner(Div(), new() { SideOffset = 4 }).Child(tip.Popup(Div().W(120).H(40))), keepMounted: true),
-            view = Div().W(200).H(200).OverflowYScroll().Child(Div().H(1000).Pt(100).Children(
-                button = pop.Trigger(Div().W(80).H(30).Label("Share")),
-                pop.Portal(() => pop.Positioner(Div()).Child(pop.Popup(Div().W(150).H(60)
-                    .Child(Div().W(40).H(20).Label("Copy").OnClick(_ => { })))), keepMounted: true))),
-            Div().W(100), far = Div().W(40).H(40)));
-        var c = ((Target)trigger).Point;
-        float top = trigger.WindowPosition.Y;
-        if (scenario == "scroll") w.Click(button);
-        Action<int> step = scenario switch
+
+        // ---------------------------------------------------------------- allocation
+
+        /// <summary>
+        /// A tooltip opening on rest and closing on leave, the pointer crossing to it and back, a popover pressed open and shut,
+        /// and a view scrolled while it follows its trigger allocate nothing once warm: frames included.
+        /// </summary>
+        [Theory]
+        [InlineData("tooltip"), InlineData("corridor"), InlineData("popover"), InlineData("scroll")]
+        public void Hovering_pressing_and_scrolling_popups_allocates_nothing(string scenario) => TestWindow.Run(() =>
         {
-            "tooltip" => i => { w.Hover(new Point(c.X + (i & 3), c.Y)).Advance(Ms(650)); w.Hover(far).Advance(Ms(17)); },
-            "corridor" => i =>
+            var tip = new Tooltip();
+            var pop = new Popover();
+            Node trigger = default, far = default, button = default, view = default;
+            using var w = new TestWindow(() => Div().SizeFull().P(200).FlexRow().Gap(40).ItemsStart().Children(
+                trigger = tip.Trigger(Div().W(80).H(30).Label("Save")),
+                tip.Portal(() => tip.Positioner(Div(), new() { SideOffset = 4 }).Child(tip.Popup(Div().W(120).H(40))), keepMounted: true),
+                view = Div().W(200).H(200).OverflowYScroll().Child(Div().H(1000).Pt(100).Children(
+                    button = pop.Trigger(Div().W(80).H(30).Label("Share")),
+                    pop.Portal(() => pop.Positioner(Div()).Child(pop.Popup(Div().W(150).H(60)
+                        .Child(Div().W(40).H(20).Label("Copy").OnClick(_ => { })))), keepMounted: true))),
+                Div().W(100), far = Div().W(40).H(40)));
+            var c = ((Target)trigger).Point;
+            float top = trigger.WindowPosition.Y;
+            if (scenario == "scroll")
             {
-                w.Hover(new Point(c.X + (i & 1), c.Y)).Advance(Ms(650));
-                w.Hover(new Point(c.X, top - 1)).Hover(new Point(c.X, top - 20)).Advance(Ms(17));
-                w.Hover(far).Advance(Ms(17));
-            },
-            "popover" => i => { w.Click(button).Advance(Ms(17)); w.Key(Key.Escape).Advance(Ms(17)); },
-            _ => i => { w.Wheel(view, (i & 1) == 0 ? 30 : -30); w.Advance(Ms(17)); },
-        };
-        long bytes = Allocation.Steady(step, 40, 40);
-        Assert.True(bytes == 0, $"{scenario}: {bytes} bytes over 40 steps");
-    });
+                w.Click(button);
+            }
+
+            Action<int> step = scenario switch
+            {
+                "tooltip" => i => { w.Hover(new Point(c.X + (i & 3), c.Y)).Advance(Ms(650)); w.Hover(far).Advance(Ms(17)); },
+                "corridor" => i =>
+                {
+                    w.Hover(new Point(c.X + (i & 1), c.Y)).Advance(Ms(650));
+                    w.Hover(new Point(c.X, top - 1)).Hover(new Point(c.X, top - 20)).Advance(Ms(17));
+                    w.Hover(far).Advance(Ms(17));
+                },
+                "popover" => i => { w.Click(button).Advance(Ms(17)); w.Key(Key.Escape).Advance(Ms(17)); },
+                _ => i => { w.Wheel(view, (i & 1) == 0 ? 30 : -30); w.Advance(Ms(17)); },
+            };
+            long bytes = Allocation.Steady(step, 40, 40);
+            (bytes == 0).Should().BeTrue($"{scenario}: {bytes} bytes over 40 steps");
+        });
+    }
 }

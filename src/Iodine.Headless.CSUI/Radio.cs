@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.Headless.CSUI;
@@ -36,7 +37,11 @@ public sealed class Radio
         node.State(NodeStates.ReadOnly | NodeStates.Required, () => Parts.Flags(IsReadOnly, _group.Required));
         Parts.Button(node, IsDisabled, focusableWhenDisabled: false, inGroup: false);
         _group.Register(this, node, IsDisabled);
-        if (_label.IsAlive) node.LabelledBy(_label);
+        if (_label.IsAlive)
+        {
+            node.LabelledBy(_label);
+        }
+
         return node;
     }
 
@@ -57,7 +62,13 @@ public sealed class Radio
     internal void Press(ChangeDetails details)
     {
         using (UntrackScope())
-            if (IsDisabled() || IsReadOnly() || Checked) return;
+        {
+            if (IsDisabled() || IsReadOnly() || Checked)
+            {
+                return;
+            }
+        }
+
         _group.Choose(this, ref details);
     }
 }
@@ -129,9 +140,16 @@ public sealed class RadioGroup<T> : IRadioOwner
     public Node Root(Node node)
     {
         node.Role(Role.RadioGroup);
-        if (Disabled is not null) node.Disabled(Disabled);
+        if (Disabled is not null)
+        {
+            node.Disabled(Disabled);
+        }
+
         if (ReadOnly is not null || Required is not null)
+        {
             node.State(NodeStates.ReadOnly | NodeStates.Required, () => Parts.Flags(ReadOnly, Required));
+        }
+
         return _composite.Root(node);
     }
 
@@ -165,13 +183,18 @@ public sealed class RadioGroup<T> : IRadioOwner
     {
         var value = _radios[radio];
         OnChange?.Invoke(value, ref details);
-        if (!details.IsCanceled) Value.Set(value);
+        if (!details.IsCanceled)
+        {
+            Value.Set(value);
+        }
     }
 
     // An arrow key moved focus to a radio: choose it, as a press would.
     void OnMoved(Node target)
     {
         if (_nodes.TryGetValue(target, out var radio))
+        {
             radio.Press(new ChangeDetails(ChangeReason.None, PointerKind.Keyboard, trigger: target));
+        }
     }
 }

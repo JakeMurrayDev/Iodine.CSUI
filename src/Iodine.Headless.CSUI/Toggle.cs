@@ -1,5 +1,7 @@
-using Iodine.CSUI;
 using System.Collections.Immutable;
+
+using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.Headless.CSUI;
@@ -59,13 +61,27 @@ public sealed class Toggle
         bool next;
         using (UntrackScope())
         {
-            if (IsDisabled()) return;
+            if (IsDisabled())
+            {
+                return;
+            }
+
             next = !Pressed;
         }
         OnChange?.Invoke(next, ref details);
-        if (details.IsCanceled) return;
-        if (_group is { } g) g.Request(this, next, ref details);
-        else _pressed!.Set(next);
+        if (details.IsCanceled)
+        {
+            return;
+        }
+
+        if (_group is { } g)
+        {
+            g.Request(this, next, ref details);
+        }
+        else
+        {
+            _pressed!.Set(next);
+        }
     }
 }
 
@@ -129,18 +145,21 @@ public sealed class ToggleGroup<T> : IToggleOwner where T : notnull
         init
         {
             _toolbar = value;
-            if (value is not null) _composite = value.Composite;
+            if (value is not null)
+            {
+                _composite = value.Composite;
+            }
         }
     }
 
     /// <summary>The axis whose arrow keys move through the toggles. Horizontal by default.</summary>
-    public Orientation Orientation { get => _composite.Orientation!.Value; init { if (_toolbar is null) _composite.Orientation = value; } }
+    public Orientation Orientation { get => _composite.Orientation!.Value; init { if (_toolbar is null) { _composite.Orientation = value; } } }
 
     /// <summary>Whether moving past the last toggle goes to the first, and back. On by default.</summary>
-    public bool Loop { get => _composite.Loop; init { if (_toolbar is null) _composite.Loop = value; } }
+    public bool Loop { get => _composite.Loop; init { if (_toolbar is null) { _composite.Loop = value; } } }
 
     /// <summary>Which way the layout reads; read from <see cref="UI.ReadingDirection"/> where the group is made.</summary>
-    public TextDirection Direction { get => _composite.Direction; init { if (_toolbar is null) _composite.Direction = value; } }
+    public TextDirection Direction { get => _composite.Direction; init { if (_toolbar is null) { _composite.Direction = value; } } }
 
     /// <summary>Asked before the value changes, with the value it would take, after the pressed toggle's own handler. Cancel to keep it.</summary>
     public ChangeHandler<ImmutableArray<T>>? OnChange { get; init; }
@@ -174,6 +193,9 @@ public sealed class ToggleGroup<T> : IToggleOwner where T : notnull
         var next = !Multiple ? (pressed ? alone : ImmutableArray<T>.Empty)
             : pressed ? current.Add(value) : current.Remove(value);
         OnChange?.Invoke(next, ref details);
-        if (!details.IsCanceled) Value.Set(next);
+        if (!details.IsCanceled)
+        {
+            Value.Set(next);
+        }
     }
 }

@@ -172,13 +172,27 @@ public static class Anchoring
         bool shiftFirst = cs == SideCollision.Shift || ca == AlignCollision.Shift || align == NoAlign;
         if (shiftFirst)
         {
-            if (shiftOn) mw[n++] = MwShift;
-            if (cs != SideCollision.None) mw[n++] = MwFlip;
+            if (shiftOn)
+            {
+                mw[n++] = MwShift;
+            }
+
+            if (cs != SideCollision.None)
+            {
+                mw[n++] = MwFlip;
+            }
         }
         else
         {
-            if (cs != SideCollision.None) mw[n++] = MwFlip;
-            if (shiftOn) mw[n++] = MwShift;
+            if (cs != SideCollision.None)
+            {
+                mw[n++] = MwFlip;
+            }
+
+            if (shiftOn)
+            {
+                mw[n++] = MwShift;
+            }
         }
         mw[n++] = MwSize;
         mw[n++] = MwArrow;
@@ -196,7 +210,11 @@ public static class Anchoring
                 resets++;
                 if (reset == ResetPlacement)
                 {
-                    if (next != NoPlacement) s.P = next;
+                    if (next != NoPlacement)
+                    {
+                        s.P = next;
+                    }
+
                     (s.X, s.Y) = Coords(q.Anchor, q.Popup, s.P, rtl);
                 }
                 i = 0;
@@ -244,8 +262,14 @@ public static class Anchoring
         if (align != NoAlign)
         {
             float d = commonAlign * (align == AEnd ? 1 : -1) * (rtl && y ? -1 : 1);
-            if (y) cx += d;
-            else cy += d;
+            if (y)
+            {
+                cx += d;
+            }
+            else
+            {
+                cy += d;
+            }
         }
         return (cx, cy);
     }
@@ -287,7 +311,11 @@ public static class Anchoring
     static void Offset(ref State s, in AnchorRequest q, bool rtl, bool logical)
     {
         // The same placement, already nudged by the arrow: the coordinates have the offset in them.
-        if (s.OffsetHas && s.P == s.OffsetP && s.ArrowAlignmentOffset != 0) return;
+        if (s.OffsetHas && s.P == s.OffsetP && s.ArrowAlignmentOffset != 0)
+        {
+            return;
+        }
+
         byte side = SideOf(s.P), align = AlignOf(s.P);
         bool vertical = IsY(side);
         float mainMulti = side is L or T ? -1 : 1;
@@ -295,7 +323,11 @@ public static class Anchoring
         float main = Num(SideOffsetAt(in q, s.P, logical, rtl));
         float alignAxis = Num(q.AlignOffsetBy is { } f ? f(Info(q, s.P, logical, rtl)) : q.AlignOffset);
         float cross = alignAxis;
-        if (align != NoAlign) cross = align == AEnd ? -alignAxis : alignAxis;
+        if (align != NoAlign)
+        {
+            cross = align == AEnd ? -alignAxis : alignAxis;
+        }
+
         float dx = vertical ? cross * crossMulti : main * mainMulti;
         float dy = vertical ? main * mainMulti : cross * crossMulti;
         s.X += dx;
@@ -311,14 +343,22 @@ public static class Anchoring
         byte align = AlignOf(p);
         bool alignX = IsY(SideOf(p));   // the alignment axis is across the side's
         byte main = alignX ? (align == (rtl ? AEnd : AStart) ? R : L) : (align == AStart ? B : T);
-        if ((alignX ? r.Width : r.Height) > (alignX ? f.Width : f.Height)) main = Opp(main);
+        if ((alignX ? r.Width : r.Height) > (alignX ? f.Width : f.Height))
+        {
+            main = Opp(main);
+        }
+
         return (main, Opp(main));
     }
 
     static int Flip(ref State s, in AnchorRequest q, bool rtl, out byte next)
     {
         next = NoPlacement;
-        if (s.ArrowAlignmentOffset != 0) return ResetNone;
+        if (s.ArrowAlignmentOffset != 0)
+        {
+            return ResetNone;
+        }
+
         var cs = q.Collision.Side;
         var ca = q.Collision.Align;
         var fb = q.Collision.FallbackAxisSide;
@@ -331,7 +371,10 @@ public static class Anchoring
         Span<byte> placements = stackalloc byte[8];
         int count = 0;
         placements[count++] = initial;
-        if (AlignOf(initial) == NoAlign) placements[count++] = OppPlacement(initial);
+        if (AlignOf(initial) == NoAlign)
+        {
+            placements[count++] = OppPlacement(initial);
+        }
         else
         {
             placements[count++] = OppAlign(initial);
@@ -342,8 +385,15 @@ public static class Anchoring
         {
             bool start = fb == FallbackAxisSide.Start;
             byte a, b;
-            if (initialY) (a, b) = rtl ? (start ? (R, L) : (L, R)) : (start ? (L, R) : (R, L));
-            else (a, b) = start ? (T, B) : (B, T);
+            if (initialY)
+            {
+                (a, b) = rtl ? (start ? (R, L) : (L, R)) : (start ? (L, R) : (R, L));
+            }
+            else
+            {
+                (a, b) = start ? (T, B) : (B, T);
+            }
+
             byte al = AlignOf(initial);
             placements[count++] = Pl(a, al);
             placements[count++] = Pl(b, al);
@@ -362,7 +412,11 @@ public static class Anchoring
         var clip = q.Boundary;
         var o = Detect(s.X, s.Y, q.Popup, in clip, in biased);
         var rec = new FlipRecord { P = s.P };
-        if (mainAxis) Add(ref rec, o[SideOf(s.P)]);
+        if (mainAxis)
+        {
+            Add(ref rec, o[SideOf(s.P)]);
+        }
+
         if (crossAlignment)
         {
             var (s0, s1) = AlignmentSides(s.P, q.Anchor, q.Popup, rtl);
@@ -372,12 +426,21 @@ public static class Anchoring
 
         var records = s.FlipHas ? s.Flips : default;
         int recCount = s.FlipHas ? s.FlipCount : 0;
-        if (recCount < 8) records[recCount++] = rec;
+        if (recCount < 8)
+        {
+            records[recCount++] = rec;
+        }
 
         bool fits = true;
         for (int i = 0; i < rec.Count; i++)
+        {
             if (!(rec[i] <= 0)) { fits = false; break; }
-        if (fits) return ResetNone;
+        }
+
+        if (fits)
+        {
+            return ResetNone;
+        }
 
         int nextIndex = (s.FlipHas ? s.FlipIndex : 0) + 1;
         if (nextIndex < count)
@@ -389,7 +452,9 @@ public static class Anchoring
             {
                 // Leave the side's axis only once every placement on it overflowed on its side.
                 for (int i = 0; i < recCount; i++)
+                {
                     if (IsY(SideOf(records[i].P)) == initialY && !(records[i].Count > 0 && records[i][0] > 0)) { leave = false; break; }
+                }
             }
             if (leave)
             {
@@ -408,7 +473,11 @@ public static class Anchoring
         for (int i = 0; i < recCount; i++)
         {
             ref readonly var d = ref records[i];
-            if (!(d.Count > 0 && d[0] <= 0)) continue;
+            if (!(d.Count > 0 && d[0] <= 0))
+            {
+                continue;
+            }
+
             float v = d.Count > 1 ? d[1] : float.NaN;
             if (best < 0 || v < bestValue) { best = i; bestValue = v; }
         }
@@ -417,10 +486,20 @@ public static class Anchoring
             for (int i = 0; i < recCount; i++)
             {
                 ref readonly var d = ref records[i];
-                if (fb != FallbackAxisSide.None && !(IsY(SideOf(d.P)) == initialY || IsY(SideOf(d.P)))) continue;
+                if (fb != FallbackAxisSide.None && !(IsY(SideOf(d.P)) == initialY || IsY(SideOf(d.P))))
+                {
+                    continue;
+                }
+
                 float sum = 0;
                 for (int k = 0; k < d.Count; k++)
-                    if (d[k] > 0) sum += d[k];
+                {
+                    if (d[k] > 0)
+                    {
+                        sum += d[k];
+                    }
+                }
+
                 if (best < 0 || sum < bestValue) { best = i; bestValue = sum; }
             }
         }
@@ -454,12 +533,21 @@ public static class Anchoring
         float mainCoord = crossY ? s.X : s.Y;
         float crossCoord = crossY ? s.Y : s.X;
         if (mainAxis)
+        {
             mainCoord = crossY ? Clamp(mainCoord + o.Left, mainCoord, mainCoord - o.Right) : Clamp(mainCoord + o.Top, mainCoord, mainCoord - o.Bottom);
+        }
+
         if (crossShift)
+        {
             crossCoord = crossY ? Clamp(crossCoord + o.Top, crossCoord, crossCoord - o.Bottom) : Clamp(crossCoord + o.Left, crossCoord, crossCoord - o.Right);
+        }
         // Kept against its anchor, unless it shifts across too (sticky, or a side that shifts rather than flips: a
         // context menu, whose anchor is a point).
-        if (!crossShift) LimitShift(ref mainCoord, ref crossCoord, ref s, in q, crossY);
+        if (!crossShift)
+        {
+            LimitShift(ref mainCoord, ref crossCoord, ref s, in q, crossY);
+        }
+
         float nx = crossY ? mainCoord : crossCoord;
         float ny = crossY ? crossCoord : mainCoord;
         s.ShiftHas = true;
@@ -484,16 +572,24 @@ public static class Anchoring
         }
         // Main (alignment) axis.
         if (crossY)
+        {
             mainCoord = Bound(mainCoord, r.X - f.Width + offset, r.X + r.Width - offset);
+        }
         else
+        {
             mainCoord = Bound(mainCoord, r.Y - f.Height + offset, r.Y + r.Height - offset);
+        }
         // Cross (side) axis: the offset step's gap kept.
         bool origin = SideOf(s.P) is L or T;
         float off = s.OffsetHas ? (crossY ? s.OffsetY : s.OffsetX) : 0;
         if (crossY)
+        {
             crossCoord = Bound(crossCoord, r.Y - f.Height + (origin ? off : 0), r.Y + r.Height + (origin ? 0 : off));
+        }
         else
+        {
             crossCoord = Bound(crossCoord, r.X - f.Width + (origin ? off : 0), r.X + r.Width + (origin ? 0 : off));
+        }
 
         static float Bound(float v, float lo, float hi) => v < lo ? lo : v > hi ? hi : v;
     }
@@ -520,14 +616,28 @@ public static class Anchoring
         float maxClipW = w - o.Left - o.Right;
         float availH = MathF.Min(h - o[heightSide], maxClipH);
         float availW = MathF.Min(w - o[widthSide], maxClipW);
-        if (s.ShiftHas && s.ShiftEnX) availW = maxClipW;
-        if (s.ShiftHas && s.ShiftEnY) availH = maxClipH;
+        if (s.ShiftHas && s.ShiftEnX)
+        {
+            availW = maxClipW;
+        }
+
+        if (s.ShiftHas && s.ShiftEnY)
+        {
+            availH = maxClipH;
+        }
+
         if (!s.ShiftHas && align == NoAlign)
         {
             float xMin = MathF.Max(o.Left, 0), xMax = MathF.Max(o.Right, 0);
             float yMin = MathF.Max(o.Top, 0), yMax = MathF.Max(o.Bottom, 0);
-            if (IsY(side)) availW = w - 2 * (xMin != 0 || xMax != 0 ? xMin + xMax : MathF.Max(o.Left, o.Right));
-            else availH = h - 2 * (yMin != 0 || yMax != 0 ? yMin + yMax : MathF.Max(o.Top, o.Bottom));
+            if (IsY(side))
+            {
+                availW = w - 2 * (xMin != 0 || xMax != 0 ? xMin + xMax : MathF.Max(o.Left, o.Right));
+            }
+            else
+            {
+                availH = h - 2 * (yMin != 0 || yMax != 0 ? yMin + yMax : MathF.Max(o.Top, o.Bottom));
+            }
         }
         s.AvailW = availW;
         s.AvailH = availH;
@@ -560,7 +670,11 @@ public static class Anchoring
         if (axisY) { s.Y = coord + alignmentOffset; s.ArrowY = offset; }
         else { s.X = coord + alignmentOffset; s.ArrowX = offset; }
         s.ArrowCenterOffset = center - offset - alignmentOffset;
-        if (add) s.ArrowAlignmentOffset = alignmentOffset;
+        if (add)
+        {
+            s.ArrowAlignmentOffset = alignmentOffset;
+        }
+
         s.ArrowHas = true;
         return add ? ResetInPlace : ResetNone;
     }
@@ -574,7 +688,9 @@ public static class Anchoring
         float shiftAmount = s.ShiftHas ? (vertical ? s.ShiftX : s.ShiftY) : 0;
         float cross;
         if (!q.Arrow.HasValue && align != NoAlign && MathF.Abs(shiftAmount) <= 1)
+        {
             cross = (align == AStart) == (vertical && rtl) ? (vertical ? f.Width : f.Height) : 0;
+        }
         else
         {
             float arrowAt = vertical ? s.ArrowX : s.ArrowY;
@@ -583,7 +699,10 @@ public static class Anchoring
         }
         float along = side is T or L ? (vertical ? f.Height : f.Width) + sideOffset : -sideOffset;
         if (crossShift && vertical && MathF.Abs(s.ShiftHas ? s.ShiftY : 0) > sideOffset)
+        {
             along = q.Anchor.Y + q.Anchor.Height / 2 - s.Y;   // pushed over its anchor: grow from the anchor's middle
+        }
+
         s.Origin = vertical ? new Point(cross, along) : new Point(along, cross);
     }
 

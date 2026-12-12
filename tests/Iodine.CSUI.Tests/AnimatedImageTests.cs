@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Runtime.ExceptionServices;
+
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Tests;
@@ -21,47 +23,47 @@ public class AnimatedImageTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     {
         var image = ImageData.Decode(ThreeFrames());
         var a = image.Animation!;
-        Assert.Equal(3, a.FrameCount);
-        Assert.Same(image, a.Frame(0));
-        Assert.Equal((255, 0, 0), Rgb(a.Frame(0), 0, 0));
+        a.FrameCount.Should().Be(3);
+        a.Frame(0).Should().BeSameAs(image);
+        Rgb(a.Frame(0), 0, 0).Should().Be((255, 0, 0));
         // The second frame is the first with its square drawn over (disposal: leave in place).
-        Assert.Equal((255, 0, 0), Rgb(a.Frame(1), 0, 0));
-        Assert.Equal((0, 0, 255), Rgb(a.Frame(1), 1, 1));
-        Assert.Equal((0, 255, 0), Rgb(a.Frame(2), 3, 3));
-        Assert.Equal([200, 50, 100], Enumerable.Range(0, 3).Select(i => (int)a.Delay(i).TotalMilliseconds));
-        Assert.Equal(TimeSpan.FromMilliseconds(350), a.Duration);
-        Assert.Equal(4, a.Iterations);   // looped 3 times: played 4
+        Rgb(a.Frame(1), 0, 0).Should().Be((255, 0, 0));
+        Rgb(a.Frame(1), 1, 1).Should().Be((0, 0, 255));
+        Rgb(a.Frame(2), 3, 3).Should().Be((0, 255, 0));
+        Enumerable.Range(0, 3).Select(i => (int)a.Delay(i).TotalMilliseconds).Should().Equal([200, 50, 100]);
+        a.Duration.Should().Be(TimeSpan.FromMilliseconds(350));
+        a.Iterations.Should().Be(4);   // looped 3 times: played 4
 
-        Assert.Equal(0, a.FrameAt(TimeSpan.FromMilliseconds(199)));
-        Assert.Equal(1, a.FrameAt(TimeSpan.FromMilliseconds(200)));
-        Assert.Equal(2, a.FrameAt(TimeSpan.FromMilliseconds(250)));
-        Assert.Equal(0, a.FrameAt(TimeSpan.FromMilliseconds(350)));
-        Assert.Equal(1, a.FrameAt(TimeSpan.FromMilliseconds(3 * 350 + 220)));
-        Assert.Equal(2, a.FrameAt(TimeSpan.FromMilliseconds(4 * 350 + 10)));   // played out: stays on its last frame
+        a.FrameAt(TimeSpan.FromMilliseconds(199)).Should().Be(0);
+        a.FrameAt(TimeSpan.FromMilliseconds(200)).Should().Be(1);
+        a.FrameAt(TimeSpan.FromMilliseconds(250)).Should().Be(2);
+        a.FrameAt(TimeSpan.FromMilliseconds(350)).Should().Be(0);
+        a.FrameAt(TimeSpan.FromMilliseconds(3 * 350 + 220)).Should().Be(1);
+        a.FrameAt(TimeSpan.FromMilliseconds(4 * 350 + 10)).Should().Be(2);   // played out: stays on its last frame
 
-        Assert.Equal(0, ImageData.Decode(ThreeFrames(loops: 0)).Animation!.Iterations);       // loops for ever
-        Assert.Equal(1, ImageData.Decode(ThreeFrames(loops: null)).Animation!.Iterations);    // no loop block: once
+        ImageData.Decode(ThreeFrames(loops: 0)).Animation!.Iterations.Should().Be(0);       // loops for ever
+        ImageData.Decode(ThreeFrames(loops: null)).Animation!.Iterations.Should().Be(1);    // no loop block: once
         // One image: a still.
         var still = ImageData.Decode(Gif(4, 4, 0, new GifFrame(0, 0, 4, 4, Fill(16, Red), 10)));
-        Assert.Null(still.Animation);
-        Assert.Equal((255, 0, 0), Rgb(still, 2, 2));
+        still.Animation.Should().BeNull();
+        Rgb(still, 2, 2).Should().Be((255, 0, 0));
     }
 
     [Fact]
     public void A_frame_shows_until_the_next_is_due_and_a_played_out_animation_is_never_due()
     {
         var a = ImageData.Decode(ThreeFrames(loops: null)).Animation!;
-        Assert.Equal(0, a.FrameAt(0, out long next));
-        Assert.Equal(200, next);
-        Assert.Equal(1, a.FrameAt(200, out next));
-        Assert.Equal(250, next);
-        Assert.Equal(2, a.FrameAt(260, out next));
-        Assert.Equal(long.MaxValue, next);   // the last frame of its only play
-        Assert.Equal(2, a.FrameAt(5000, out next));
-        Assert.Equal(long.MaxValue, next);
+        a.FrameAt(0, out long next).Should().Be(0);
+        next.Should().Be(200);
+        a.FrameAt(200, out next).Should().Be(1);
+        next.Should().Be(250);
+        a.FrameAt(260, out next).Should().Be(2);
+        next.Should().Be(long.MaxValue);   // the last frame of its only play
+        a.FrameAt(5000, out next).Should().Be(2);
+        next.Should().Be(long.MaxValue);
         var forever = ImageData.Decode(ThreeFrames(loops: 0)).Animation!;
-        Assert.Equal(2, forever.FrameAt(260, out next));
-        Assert.Equal(350, next);
+        forever.FrameAt(260, out next).Should().Be(2);
+        next.Should().Be(350);
     }
 
     [Fact]
@@ -73,39 +75,39 @@ public class AnimatedImageTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         var resident = new ImagePages();
         var slot = resident.Place(image);
         var page = resident.PageAt(0);
-        Assert.True(resident.IsAnimated(slot.Page));
-        Assert.Equal(1, resident.AnimationCount);
-        Assert.Equal(3, page.Layers);
-        Assert.Equal([0, 1, 2], page.Uploads.Select(u => u.Layer));
-        Assert.Equal(t0 + 200 * ms, resident.Animate(slot.Page, t0));       // its clock starts now
-        Assert.Equal(0, page.Layer);
-        Assert.Equal(t0 + 250 * ms, resident.Animate(slot.Page, t0 + 210 * ms));
-        Assert.Equal(1, page.Layer);
-        Assert.Equal(3, page.Uploads.Count);                                 // nothing more to upload
+        resident.IsAnimated(slot.Page).Should().BeTrue();
+        resident.AnimationCount.Should().Be(1);
+        page.Layers.Should().Be(3);
+        page.Uploads.Select(u => u.Layer).Should().Equal([0, 1, 2]);
+        resident.Animate(slot.Page, t0).Should().Be(t0 + 200 * ms);       // its clock starts now
+        page.Layer.Should().Be(0);
+        resident.Animate(slot.Page, t0 + 210 * ms).Should().Be(t0 + 250 * ms);
+        page.Layer.Should().Be(1);
+        page.Uploads.Count.Should().Be(3);                                 // nothing more to upload
         resident.Release(image);
-        Assert.Equal(0, resident.AnimationCount);
-        Assert.Equal(long.MaxValue, resident.Animate(slot.Page, t0));
+        resident.AnimationCount.Should().Be(0);
+        resident.Animate(slot.Page, t0).Should().Be(long.MaxValue);
 
         var streamed = new ImagePages { ResidentAnimationBytes = 0 };
         slot = streamed.Place(image);
         page = streamed.PageAt(0);
-        Assert.Equal(1, page.Layers);
-        Assert.Single(page.Uploads);
+        page.Layers.Should().Be(1);
+        page.Uploads.Should().ContainSingle();
         streamed.Animate(slot.Page, t0);
         int generation = page.Generation;
         streamed.Animate(slot.Page, t0 + 100 * ms);                          // the same frame: nothing to do
-        Assert.Equal(generation, page.Generation);
+        page.Generation.Should().Be(generation);
         streamed.Animate(slot.Page, t0 + 260 * ms);
-        Assert.Equal(generation + 1, page.Generation);                      // renderers upload it afresh
-        Assert.Same(image.Animation!.Frame(2)._pixels, page.Uploads[0].Pixels);
-        Assert.Equal(0, page.Layer);
+        page.Generation.Should().Be(generation + 1);                      // renderers upload it afresh
+        page.Uploads[0].Pixels.Should().BeSameAs(image.Animation!.Frame(2)._pixels);
+        page.Layer.Should().Be(0);
 
         // Too many frames to keep as layers: streamed, whatever the budget.
         var many = ImageData.Decode(Gif(2, 2, 0, Enumerable.Range(0, ImagePages.MaxLayers + 1)
             .Select(i => new GifFrame(0, 0, 2, 2, Fill(4, (byte)(i % 4)), 2)).ToArray()));
         var pages = new ImagePages();
         pages.Place(many);
-        Assert.Equal(1, pages.PageAt(0).Layers);
+        pages.PageAt(0).Layers.Should().Be(1);
     }
 
     [Fact]
@@ -118,17 +120,17 @@ public class AnimatedImageTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         w.Draw();
         int version = w.Scene.Version;
         var page = text.Images.PageAt(0);
-        Assert.Equal(0, page.Layer);
-        Assert.False(w.IsDirty);
+        page.Layer.Should().Be(0);
+        w.IsDirty.Should().BeFalse();
 
         d.UseManualTime(d.Now + Stopwatch.Frequency / 1000 * 199);
-        Assert.False(w.IsDirty);
+        w.IsDirty.Should().BeFalse();
         d.UseManualTime(d.Now + Stopwatch.Frequency / 1000 * 2);
-        Assert.True(w.IsDirty);                     // the next frame is due
-        Assert.True(w.Draw());
-        Assert.Equal(1, page.Layer);
-        Assert.Equal(version, w.Scene.Version);     // presented again, not painted again
-        Assert.False(w.IsDirty);
+        w.IsDirty.Should().BeTrue();                     // the next frame is due
+        w.Draw().Should().BeTrue();
+        page.Layer.Should().Be(1);
+        w.Scene.Version.Should().Be(version);     // presented again, not painted again
+        w.IsDirty.Should().BeFalse();
         w.Dispose();
 
         // Out of the window: not in the scene, so never due.
@@ -136,7 +138,7 @@ public class AnimatedImageTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         var culled = SignalWindow.Mount(hidden, () => Div().SizeFull().Child(Image(gif).W(40).H(40).Absolute().Top(5000)));
         culled.Draw();
         d.UseManualTime(d.Now + Stopwatch.Frequency);
-        Assert.False(culled.IsDirty);
+        culled.IsDirty.Should().BeFalse();
         culled.Dispose();
     });
 
@@ -145,12 +147,20 @@ public class AnimatedImageTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     [InlineData(false)]
     public void The_frame_due_is_the_frame_drawn_kept_or_streamed(bool resident)
     {
-        if (gpu.Gpu == null) Assert.Skip($"No GPU adapter: {gpu.Error}");
+        if (gpu.Gpu == null)
+        {
+            throw Xunit.Sdk.SkipException.ForSkip($"No GPU adapter: {gpu.Error}");
+        }
+
         var gif = ImageData.Decode(ThreeFrames(loops: 0));
         Run(d =>
         {
             var text = TextSystem.CreateDefault();
-            if (!resident) text.Images.ResidentAnimationBytes = 0;
+            if (!resident)
+            {
+                text.Images.ResidentAnimationBytes = 0;
+            }
+
             using var host = new HeadlessHost(gpu.Gpu, text, new Size(40, 40), 1f);
             using var w = SignalWindow.Mount(host, () => Div().SizeFull().Child(Image(gif, ImageFit.Fill).W(40).H(40)));
             w.Draw();
@@ -178,8 +188,8 @@ public class AnimatedImageTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     }
 
     static void Near((int, int, int) expected, (int, int, int) actual) =>
-        Assert.True(Math.Abs(expected.Item1 - actual.Item1) <= 3 && Math.Abs(expected.Item2 - actual.Item2) <= 3
-            && Math.Abs(expected.Item3 - actual.Item3) <= 3, $"expected {expected}, got {actual}");
+        (Math.Abs(expected.Item1 - actual.Item1) <= 3 && Math.Abs(expected.Item2 - actual.Item2) <= 3
+            && Math.Abs(expected.Item3 - actual.Item3) <= 3).Should().BeTrue($"expected {expected}, got {actual}");
 
     static (int, int, int) Rgb(ImageData image, int x, int y)
     {
@@ -220,7 +230,11 @@ public class AnimatedImageTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         var g = new List<byte>();
         g.AddRange("GIF89a"u8.ToArray());
         g.AddRange([(byte)w, (byte)(w >> 8), (byte)h, (byte)(h >> 8), 0xF7, 0, 0]);
-        for (int i = 0; i < 256; i++) g.AddRange(i switch { 1 => [255, 0, 0], 2 => [0, 255, 0], 3 => [0, 0, 255], _ => [0, 0, 0] });
+        for (int i = 0; i < 256; i++)
+        {
+            g.AddRange(i switch { 1 => [255, 0, 0], 2 => [0, 255, 0], 3 => [0, 0, 255], _ => [0, 0, 0] });
+        }
+
         if (loops is int n)
         {
             g.AddRange([0x21, 0xFF, 11, .. "NETSCAPE2.0"u8.ToArray(), 3, 1, (byte)n, (byte)(n >> 8), 0]);
@@ -240,11 +254,19 @@ public class AnimatedImageTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             }
             for (int i = 0; i < f.Indices.Length; i++)
             {
-                if (i % 200 == 0) Code(256);
+                if (i % 200 == 0)
+                {
+                    Code(256);
+                }
+
                 Code(f.Indices[i]);
             }
             Code(257);
-            if (bits > 0) data.Add((byte)acc);
+            if (bits > 0)
+            {
+                data.Add((byte)acc);
+            }
+
             for (int i = 0; i < data.Count; i += 255)
             {
                 int len = Math.Min(255, data.Count - i);

@@ -1,7 +1,8 @@
+using Iodine.CSUI;
 using Iodine.CSUI.Apps;
 using Iodine.CSUI.Apps.Signals;
 using Iodine.CSUI.Rendering;
-using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Tests;
@@ -26,10 +27,10 @@ public class RetainedSceneTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         window.InvalidatePaint();
         window.Draw();
         var fresh = Contents(window.Scene);
-        Assert.True(kept.Item1.AsSpan().SequenceEqual(fresh.Item1), $"{step}: quads differ from a repaint");
-        Assert.True(kept.Item2.AsSpan().SequenceEqual(fresh.Item2), $"{step}: sprites differ from a repaint");
-        Assert.True(kept.Item3.AsSpan().SequenceEqual(fresh.Item3), $"{step}: shadows differ from a repaint");
-        Assert.Equal(fresh.Item4, kept.Item4);
+        kept.Item1.AsSpan().SequenceEqual(fresh.Item1).Should().BeTrue($"{step}: quads differ from a repaint");
+        kept.Item2.AsSpan().SequenceEqual(fresh.Item2).Should().BeTrue($"{step}: sprites differ from a repaint");
+        kept.Item3.AsSpan().SequenceEqual(fresh.Item3).Should().BeTrue($"{step}: shadows differ from a repaint");
+        kept.Item4.Should().Equal(fresh.Item4);
     }
 
     [Fact]
@@ -75,7 +76,7 @@ public class RetainedSceneTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         DrawAndCompareWithRepaint(grid.Window, "recolor 3");
         grid.Recolor([.. Enumerable.Range(0, 10_000)], 0.1f);
         grid.Draw();
-        Assert.Equal(version + 1, grid.Scene.Version);   // only the comparison's repaint started a new scene
+        grid.Scene.Version.Should().Be(version + 1);   // only the comparison's repaint started a new scene
         DrawAndCompareWithRepaint(grid.Window, "recolor all");
     }
 
@@ -86,29 +87,33 @@ public class RetainedSceneTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         app.Create(100);
         app.Draw();
         int Repaints(Action op) { int v = app.Scene.Version; op(); app.Draw(); return app.Scene.Version - v; }
-        Assert.Equal(0, Repaints(() => app.Select(2)));
-        Assert.Equal(0, Repaints(() => app.Dispatch(new MouseMoveEvent(new Point(500, AppTheme.RowCenterY(3))))));
-        Assert.Equal(1, Repaints(app.IncrementCounter));
-        Assert.Equal(1, Repaints(() => app.Dispatch(new ScrollWheelEvent(new Point(500, 400), new Point(0, -40), Precise: true))));
+        Repaints(() => app.Select(2)).Should().Be(0);
+        Repaints(() => app.Dispatch(new MouseMoveEvent(new Point(500, AppTheme.RowCenterY(3))))).Should().Be(0);
+        Repaints(app.IncrementCounter).Should().Be(1);
+        Repaints(() => app.Dispatch(new ScrollWheelEvent(new Point(500, 400), new Point(0, -40), Precise: true))).Should().Be(1);
     }
 
     [Fact]
     public void A_restyle_frame_uploads_only_the_quads_it_changed()
     {
-        if (gpu.Gpu == null) Assert.Skip($"No GPU adapter: {gpu.Error}");
+        if (gpu.Gpu == null)
+        {
+            throw Xunit.Sdk.SkipException.ForSkip($"No GPU adapter: {gpu.Error}");
+        }
+
         using var host = new HeadlessHost(gpu.Gpu, TextSystem.CreateDefault(), new Size(1280, 800), 2f);
         using var grid = (SignalsGridApp)Models.CreateGrid(Model.Signals, host, 100, 100);
         grid.Draw();
         long everything = grid.LastStats.UploadedBytes;
-        Assert.True(everything >= 10_000 * System.Runtime.CompilerServices.Unsafe.SizeOf<QuadPrim>());
+        (everything >= 10_000 * System.Runtime.CompilerServices.Unsafe.SizeOf<QuadPrim>()).Should().BeTrue();
 
         grid.Recolor([4321], 0.2f);
         grid.Draw();
-        Assert.Equal(System.Runtime.CompilerServices.Unsafe.SizeOf<QuadPrim>(), grid.LastStats.UploadedBytes);
+        grid.LastStats.UploadedBytes.Should().Be(System.Runtime.CompilerServices.Unsafe.SizeOf<QuadPrim>());
 
         grid.Window.InvalidatePaint();   // a repaint starts a new scene, which is uploaded whole
         grid.Draw();
-        Assert.Equal(everything, grid.LastStats.UploadedBytes);
+        grid.LastStats.UploadedBytes.Should().Be(everything);
     }
 
     [Fact]
@@ -121,8 +126,8 @@ public class RetainedSceneTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         int version = w.Scene.Version;
         box.SetBorderColor(Rgba.White);
         DrawAndCompareWithRepaint(w, "border appears");
-        Assert.True(w.Scene.Version > version);
-        Assert.Equal(quads + 1, w.Scene.QuadCount);
+        (w.Scene.Version > version).Should().BeTrue();
+        w.Scene.QuadCount.Should().Be(quads + 1);
         w.Dispose();
     }
 
@@ -135,8 +140,8 @@ public class RetainedSceneTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             .Child(Div().Absolute().Left(20).Top(-500).W(50).H(50)
                 .Child(Div().Absolute().Left(0).Top(540).W(30).H(30).Bg(Rgba.White))));
         w.Draw();
-        Assert.True(w.Scene.SpriteCount > 0, "overflowing text was culled");
-        Assert.Equal(1, w.Scene.QuadCount);    // the absolutely placed square
+        (w.Scene.SpriteCount > 0).Should().BeTrue("overflowing text was culled");
+        w.Scene.QuadCount.Should().Be(1);    // the absolutely placed square
         w.Dispose();
     }
 
@@ -156,12 +161,12 @@ public class RetainedSceneTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         app.Dispatch(new MouseDownEvent(row2, MouseButton.Left));
         app.Dispatch(new MouseUpEvent(row6, MouseButton.Left));
         app.Draw();
-        Assert.Equal(-1, app.SelectedId);   // nothing selected
+        app.SelectedId.Should().Be(-1);   // nothing selected
 
         app.Dispatch(new MouseDownEvent(row6, MouseButton.Left));
         app.Dispatch(new MouseUpEvent(row6, MouseButton.Left));
         app.Draw();
-        Assert.Equal(app.RowIdAt(6), app.SelectedId);
+        app.SelectedId.Should().Be(app.RowIdAt(6));
 
         // Press on row 2, scroll three rows, release at the same point: row 5 is there now.
         app.Dispatch(new MouseDownEvent(row2, MouseButton.Left));
@@ -169,12 +174,12 @@ public class RetainedSceneTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         app.Draw();
         app.Dispatch(new MouseUpEvent(row2, MouseButton.Left));
         app.Draw();
-        Assert.Equal(app.RowIdAt(6), app.SelectedId);
+        app.SelectedId.Should().Be(app.RowIdAt(6));
 
         app.Dispatch(new MouseDownEvent(row2, MouseButton.Left));
         app.Dispatch(new MouseUpEvent(row2, MouseButton.Left));
         app.Draw();
-        Assert.Equal(app.RowIdAt(5), app.SelectedId);
+        app.SelectedId.Should().Be(app.RowIdAt(5));
     }
 
     /// <summary>Hit testing reads the hitboxes the last repaint left, so they must follow what changes.</summary>
@@ -190,7 +195,7 @@ public class RetainedSceneTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         w.Draw();
         w.Dispatch(new MouseDownEvent(p, MouseButton.Left));
         w.Dispatch(new MouseUpEvent(p, MouseButton.Left));
-        Assert.Equal(1, clicks);
+        clicks.Should().Be(1);
         w.Dispose();
 
         using var app = (SignalsTableApp)Models.CreateTable(Model.Signals, Host);
@@ -201,11 +206,11 @@ public class RetainedSceneTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         var row2 = new Point(500, AppTheme.RowCenterY(2));
         app.Dispatch(new MouseDownEvent(row2, MouseButton.Left));
         app.Dispatch(new MouseUpEvent(row2, MouseButton.Left));
-        Assert.Equal(-1, app.SelectedId);
+        app.SelectedId.Should().Be(-1);
         app.Draw();
         app.Dispatch(new MouseDownEvent(row2, MouseButton.Left));
         app.Dispatch(new MouseUpEvent(row2, MouseButton.Left));
-        Assert.Equal(third, app.SelectedId);
+        app.SelectedId.Should().Be(third);
     }
 
     [Fact]
@@ -215,7 +220,7 @@ public class RetainedSceneTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         app.Create(1000);
         app.Draw();
         // Only on-screen rows are drawn: about one reserved quad per visible row, not 1,000.
-        Assert.InRange(app.Scene.QuadCount, 1, 100);
+        app.Scene.QuadCount.Should().BeInRange(1, 100);
         // Scroll down 40 rows, then back up 20. Rows 49 on were last drawn by the first scroll, so the bounds
         // they keep put row 49 where row 29 is now. A click goes to the last row under the pointer in tree
         // order, which would be the stale row 49: only skipping nodes the last repaint did not draw stops it.
@@ -227,7 +232,7 @@ public class RetainedSceneTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         app.Dispatch(new MouseDownEvent(p, MouseButton.Left));
         app.Dispatch(new MouseUpEvent(p, MouseButton.Left));
         app.Draw();
-        Assert.Equal(app.RowIdAt(29), app.SelectedId);
+        app.SelectedId.Should().Be(app.RowIdAt(29));
     }
 
     [Fact]
@@ -240,11 +245,11 @@ public class RetainedSceneTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         wb.Draw();
         a.SetBackground(Rgba.White);
         b.SetBackground(Rgba.White);
-        Assert.True(wb.Draw());
-        Assert.True(wa.IsDirty);
-        Assert.True(wa.Draw());
-        Assert.Contains(wa.Scene.SortedQuads[..wa.Scene.QuadCount], q => q.Background == Rgba.White);
-        Assert.False(wa.Draw());
+        wb.Draw().Should().BeTrue();
+        wa.IsDirty.Should().BeTrue();
+        wa.Draw().Should().BeTrue();
+        wa.Scene.SortedQuads[..wa.Scene.QuadCount].Should().Contain(q => q.Background == Rgba.White);
+        wa.Draw().Should().BeFalse();
         wa.Dispose();
         wb.Dispose();
     }

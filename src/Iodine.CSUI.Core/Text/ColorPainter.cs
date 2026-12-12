@@ -47,8 +47,16 @@ internal sealed unsafe class ColorPainter
     {
         left = top = width = height = 0;
         usesForeground = false;
-        if (HB.OtColorGlyphHasPaint(inst.Face.Face, glyph) == 0) return false;
-        if (HB.FontGetGlyphExtents(inst.Font, glyph, out var e) == 0 || e.Width == 0 || e.Height == 0) return false;
+        if (HB.OtColorGlyphHasPaint(inst.Face.Face, glyph) == 0)
+        {
+            return false;
+        }
+
+        if (HB.FontGetGlyphExtents(inst.Font, glyph, out var e) == 0 || e.Width == 0 || e.Height == 0)
+        {
+            return false;
+        }
+
         float s = inst.Scale(sizePx);
         float x0 = e.XBearing * s, x1 = (e.XBearing + e.Width) * s;
         float y0 = -e.YBearing * s, y1 = -(e.YBearing + e.Height) * s;
@@ -71,7 +79,10 @@ internal sealed unsafe class ColorPainter
     public void CopyTo(Span<byte> rgba)
     {
         var px = _layers[0];
-        for (int i = 0; i < _n * 4; i++) rgba[i] = (byte)(Math.Clamp(px[i], 0, 1) * 255 + 0.5f);
+        for (int i = 0; i < _n * 4; i++)
+        {
+            rgba[i] = (byte)(Math.Clamp(px[i], 0, 1) * 255 + 0.5f);
+        }
     }
 
     void Begin(int w, int h)
@@ -89,15 +100,31 @@ internal sealed unsafe class ColorPainter
 
     float[] Layer(int i)
     {
-        if (i >= _layers.Length) Array.Resize(ref _layers, Math.Max(4, i * 2));
-        if (_layers[i] is not { } l || l.Length < _n * 4) l = _layers[i] = new float[Math.Max(_n * 4, 4096)];
+        if (i >= _layers.Length)
+        {
+            Array.Resize(ref _layers, Math.Max(4, i * 2));
+        }
+
+        if (_layers[i] is not { } l || l.Length < _n * 4)
+        {
+            l = _layers[i] = new float[Math.Max(_n * 4, 4096)];
+        }
+
         return l;
     }
 
     float[] Clip(int i)
     {
-        if (i >= _clips.Length) Array.Resize(ref _clips, Math.Max(4, i * 2));
-        if (_clips[i] is not { } c || c.Length < _n) c = _clips[i] = new float[Math.Max(_n, 1024)];
+        if (i >= _clips.Length)
+        {
+            Array.Resize(ref _clips, Math.Max(4, i * 2));
+        }
+
+        if (_clips[i] is not { } c || c.Length < _n)
+        {
+            c = _clips[i] = new float[Math.Max(_n, 1024)];
+        }
+
         return c;
     }
 
@@ -105,12 +132,20 @@ internal sealed unsafe class ColorPainter
 
     void PushTransform(Matrix3x2 m)
     {
-        if (_transform + 1 == _transforms.Length) Array.Resize(ref _transforms, _transforms.Length * 2);
+        if (_transform + 1 == _transforms.Length)
+        {
+            Array.Resize(ref _transforms, _transforms.Length * 2);
+        }
+
         _transforms[_transform + 1] = m * _transforms[_transform];   // m first, then what was there
         _transform++;
     }
 
-    void PopTransform() { if (_transform > 0) _transform--; }
+    void PopTransform() { if (_transform > 0)
+        {
+            _transform--;
+        }
+    }
 
     void PushClipGlyph(uint glyph, IntPtr font)
     {
@@ -140,12 +175,23 @@ internal sealed unsafe class ColorPainter
         var clip = Clip(_clip + 1);
         _clip++;
         if (!any) { clip.AsSpan(0, _n).Clear(); return; }
-        if (_coverage.Length < _n) _coverage = new byte[Math.Max(_n, 1024)];
+        if (_coverage.Length < _n)
+        {
+            _coverage = new byte[Math.Max(_n, 1024)];
+        }
+
         _raster.Fill(_coverage, 0, 0, _w, _h);
-        for (int i = 0; i < _n; i++) clip[i] = below[i] * _coverage[i] * (1 / 255f);
+        for (int i = 0; i < _n; i++)
+        {
+            clip[i] = below[i] * _coverage[i] * (1 / 255f);
+        }
     }
 
-    void PopClip() { if (_clip > 0) _clip--; }
+    void PopClip() { if (_clip > 0)
+        {
+            _clip--;
+        }
+    }
 
     // ---------------------------------------------------------------- fills
 
@@ -158,7 +204,11 @@ internal sealed unsafe class ColorPainter
         for (int i = 0; i < _n; i++)
         {
             float k = clip[i];
-            if (k <= 0) continue;
+            if (k <= 0)
+            {
+                continue;
+            }
+
             Over(px, i * 4, c * k);
         }
     }
@@ -168,8 +218,16 @@ internal sealed unsafe class ColorPainter
     void FillGradient(IntPtr line, Kind kind, float a0, float a1, float a2, float a3, float a4, float a5)
     {
         int stops = Stops(line, out int extend);
-        if (stops == 0) return;
-        if (!Matrix3x2.Invert(_transforms[_transform], out var inverse)) return;   // flattened to nothing
+        if (stops == 0)
+        {
+            return;
+        }
+
+        if (!Matrix3x2.Invert(_transforms[_transform], out var inverse))
+        {
+            return;   // flattened to nothing
+        }
+
         float lo = _stops[0].Offset, hi = _stops[stops - 1].Offset;
         // Linear: the colour lines run parallel to p0-p2, so the gradient runs from p0 to p1 moved onto the
         // normal of p0-p2 through p0.
@@ -182,16 +240,24 @@ internal sealed unsafe class ColorPainter
             lx = q1x - k * q2x;
             ly = q1y - k * q2y;
             lsq = lx * lx + ly * ly;
-            if (lsq < 1e-6f) return;
+            if (lsq < 1e-6f)
+            {
+                return;
+            }
         }
         var px = _layers[_layer];
         var clip = _clips[_clip];
         for (int y = 0; y < _h; y++)
+        {
             for (int x = 0; x < _w; x++)
             {
                 int i = y * _w + x;
                 float k = clip[i];
-                if (k <= 0) continue;
+                if (k <= 0)
+                {
+                    continue;
+                }
+
                 var g = Vector2.Transform(new Vector2(x + 0.5f, y + 0.5f), inverse);
                 float t;
                 switch (kind)
@@ -200,21 +266,34 @@ internal sealed unsafe class ColorPainter
                         t = ((g.X - a0) * lx + (g.Y - a1) * ly) / lsq;
                         break;
                     case Kind.Radial:
-                        if (!Conical(g.X, g.Y, a0, a1, a2, a3, a4, a5, out t)) continue;
+                        if (!Conical(g.X, g.Y, a0, a1, a2, a3, a4, a5, out t))
+                        {
+                            continue;
+                        }
+
                         break;
                     default:
                     {
                         // Counter-clockwise from +x in font units (y up), from the start angle to the end.
                         float angle = MathF.Atan2(g.Y - a1, g.X - a0);
-                        if (angle < 0) angle += 2 * MathF.PI;
-                        float span = a3 - a2;
-                        if (MathF.Abs(span) < 1e-6f) continue;
-                        t = (angle - a2) / span;
+                        if (angle < 0)
+                            {
+                                angle += 2 * MathF.PI;
+                            }
+
+                            float span = a3 - a2;
+                        if (MathF.Abs(span) < 1e-6f)
+                            {
+                                continue;
+                            }
+
+                            t = (angle - a2) / span;
                         break;
                     }
                 }
                 Over(px, i * 4, Sample(stops, t, lo, hi, extend) * k);
             }
+        }
     }
 
     /// <summary>
@@ -231,13 +310,21 @@ internal sealed unsafe class ColorPainter
         if (MathF.Abs(a) < 1e-6f)
         {
             t = 0;
-            if (MathF.Abs(b) < 1e-6f) return false;
+            if (MathF.Abs(b) < 1e-6f)
+            {
+                return false;
+            }
+
             t = c / (2 * b);
             return r0 + t * dr >= 0;
         }
         float disc = b * b - a * c;
         t = 0;
-        if (disc < 0) return false;
+        if (disc < 0)
+        {
+            return false;
+        }
+
         float root = MathF.Sqrt(disc);
         float ta = (b + root) / a, tb = (b - root) / a;
         float big = MathF.Max(ta, tb), small = MathF.Min(ta, tb);
@@ -252,10 +339,22 @@ internal sealed unsafe class ColorPainter
         extend = HB.ColorLineGetExtend(line);
         uint count = 0;
         uint total = HB.ColorLineGetColorStops(line, 0, ref count, null);
-        if (total == 0) return 0;
-        if (_stops.Length < total) _stops = new HB.ColorStop[Math.Max((int)total, _stops.Length * 2)];
+        if (total == 0)
+        {
+            return 0;
+        }
+
+        if (_stops.Length < total)
+        {
+            _stops = new HB.ColorStop[Math.Max((int)total, _stops.Length * 2)];
+        }
+
         count = total;
-        fixed (HB.ColorStop* p = _stops) HB.ColorLineGetColorStops(line, 0, ref count, p);
+        fixed (HB.ColorStop* p = _stops)
+        {
+            HB.ColorLineGetColorStops(line, 0, ref count, p);
+        }
+
         int n = (int)count;
         for (int i = 1; i < n; i++)   // insertion sort: a handful of stops
         {
@@ -264,7 +363,11 @@ internal sealed unsafe class ColorPainter
             while (j >= 0 && _stops[j].Offset > s.Offset) { _stops[j + 1] = _stops[j]; j--; }
             _stops[j + 1] = s;
         }
-        for (int i = 0; i < n; i++) _usedForeground |= _stops[i].IsForeground != 0;
+        for (int i = 0; i < n; i++)
+        {
+            _usedForeground |= _stops[i].IsForeground != 0;
+        }
+
         return n;
     }
 
@@ -275,18 +378,36 @@ internal sealed unsafe class ColorPainter
         if (span > 1e-6f && extend != HB.ExtendPad)
         {
             float u = (t - lo) / span;
-            if (extend == HB.ExtendRepeat) u -= MathF.Floor(u);
+            if (extend == HB.ExtendRepeat)
+            {
+                u -= MathF.Floor(u);
+            }
             else
             {
                 u = MathF.Abs(u) % 2;
-                if (u > 1) u = 2 - u;
+                if (u > 1)
+                {
+                    u = 2 - u;
+                }
             }
             t = lo + u * span;
         }
-        if (t <= _stops[0].Offset) return Premultiplied(_stops[0].Color);
-        if (t >= _stops[n - 1].Offset) return Premultiplied(_stops[n - 1].Color);
+        if (t <= _stops[0].Offset)
+        {
+            return Premultiplied(_stops[0].Color);
+        }
+
+        if (t >= _stops[n - 1].Offset)
+        {
+            return Premultiplied(_stops[n - 1].Color);
+        }
+
         int k = 1;
-        while (k < n - 1 && _stops[k].Offset < t) k++;
+        while (k < n - 1 && _stops[k].Offset < t)
+        {
+            k++;
+        }
+
         float a = _stops[k - 1].Offset, b = _stops[k].Offset;
         float f = b - a < 1e-6f ? 1 : (t - a) / (b - a);
         return Vector4.Lerp(Premultiplied(_stops[k - 1].Color), Premultiplied(_stops[k].Color), f);
@@ -320,7 +441,11 @@ internal sealed unsafe class ColorPainter
     /// <summary>Composite the top layer into the one below by <paramref name="mode"/>, within the current clip.</summary>
     void PopGroup(int mode)
     {
-        if (_layer == 0) return;
+        if (_layer == 0)
+        {
+            return;
+        }
+
         var src = _layers[_layer];
         var dst = _layers[_layer - 1];
         var clip = _clips[_clip];
@@ -328,12 +453,20 @@ internal sealed unsafe class ColorPainter
         for (int i = 0; i < _n; i++)
         {
             float k = clip[i];
-            if (k <= 0) continue;
+            if (k <= 0)
+            {
+                continue;
+            }
+
             int o = i * 4;
             var s = new Vector4(src[o], src[o + 1], src[o + 2], src[o + 3]);
             var d = new Vector4(dst[o], dst[o + 1], dst[o + 2], dst[o + 3]);
             var r = Composite(s, d, mode);
-            if (k < 1) r = Vector4.Lerp(d, r, k);
+            if (k < 1)
+            {
+                r = Vector4.Lerp(d, r, k);
+            }
+
             dst[o] = r.X; dst[o + 1] = r.Y; dst[o + 2] = r.Z; dst[o + 3] = r.W;
         }
     }
@@ -366,7 +499,10 @@ internal sealed unsafe class ColorPainter
             case Mode.Xor: return s * (1 - da) + d * (1 - sa);
             case Mode.Plus: return Vector4.Min(s + d, Vector4.One);
         }
-        if (mode > (int)Mode.Luminosity) return s + d * (1 - sa);   // unknown: source over
+        if (mode > (int)Mode.Luminosity)
+        {
+            return s + d * (1 - sa);   // unknown: source over
+        }
         // Blend modes work on straight colours: B(Cs, Cd), then mixed back by coverage.
         var cs = sa > 0 ? new Vector3(s.X, s.Y, s.Z) / sa : Vector3.Zero;
         var cd = da > 0 ? new Vector3(d.X, d.Y, d.Z) / da : Vector3.Zero;
@@ -402,7 +538,11 @@ internal sealed unsafe class ColorPainter
 
     static float SoftLight(float cs, float cd)
     {
-        if (cs <= 0.5f) return cd - (1 - 2 * cs) * cd * (1 - cd);
+        if (cs <= 0.5f)
+        {
+            return cd - (1 - 2 * cs) * cd * (1 - cd);
+        }
+
         float d = cd <= 0.25f ? ((16 * cd - 12) * cd + 4) * cd : MathF.Sqrt(cd);
         return cd + (2 * cs - 1) * (d - cd);
     }
@@ -414,8 +554,16 @@ internal sealed unsafe class ColorPainter
         float d = l - Lum(c);
         c += new Vector3(d);
         float lum = Lum(c), n = MathF.Min(c.X, MathF.Min(c.Y, c.Z)), x = MathF.Max(c.X, MathF.Max(c.Y, c.Z));
-        if (n < 0) c = new Vector3(lum) + (c - new Vector3(lum)) * lum / (lum - n);
-        if (x > 1) c = new Vector3(lum) + (c - new Vector3(lum)) * (1 - lum) / (x - lum);
+        if (n < 0)
+        {
+            c = new Vector3(lum) + (c - new Vector3(lum)) * lum / (lum - n);
+        }
+
+        if (x > 1)
+        {
+            c = new Vector3(lum) + (c - new Vector3(lum)) * (1 - lum) / (x - lum);
+        }
+
         return c;
     }
 
@@ -424,7 +572,11 @@ internal sealed unsafe class ColorPainter
     static Vector3 SetSat(Vector3 c, float s)
     {
         float max = MathF.Max(c.X, MathF.Max(c.Y, c.Z)), min = MathF.Min(c.X, MathF.Min(c.Y, c.Z));
-        if (max <= min) return Vector3.Zero;
+        if (max <= min)
+        {
+            return Vector3.Zero;
+        }
+
         return (c - new Vector3(min)) * s / (max - min);
     }
 

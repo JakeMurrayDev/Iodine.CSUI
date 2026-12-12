@@ -1,5 +1,7 @@
 using System.Runtime.ExceptionServices;
+
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Tests;
@@ -20,7 +22,7 @@ public class SubpixelTextTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     [InlineData("vrgb", null)]
     [InlineData(null, null)]
     public void The_order_setting_reads_rgb_bgr_or_none(string? value, SubpixelOrder? expected) =>
-        Assert.Equal(expected, SubpixelText.Parse(value));
+        SubpixelText.Parse(value).Should().Be(expected);
 
     /// <summary>The coverage atlas's tiles after drawing <paramref name="text"/> at 40 px: each tile's size and texels.</summary>
     static List<(int W, int H, byte[] Px)> Tiles(SubpixelOrder order, string text)
@@ -44,13 +46,13 @@ public class SubpixelTextTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     {
         var grey = Tiles(SubpixelOrder.None, "l");
         var rgb = Tiles(SubpixelOrder.Rgb, "l");
-        Assert.Single(grey);
-        Assert.Single(rgb);
+        grey.Should().ContainSingle();
+        rgb.Should().ContainSingle();
         var (gw, gh, gpx) = grey[0];
         var (w, h, px) = rgb[0];
-        Assert.Equal(gw * gh, gpx.Length);
-        Assert.Equal(w * h * 4, px.Length);
-        Assert.Equal(gh, h);
+        gpx.Length.Should().Be(gw * gh);
+        px.Length.Should().Be(w * h * 4);
+        h.Should().Be(gh);
 
         // Along a row through the stem: coverage rises from red to blue at the left edge (red is the leftmost
         // subpixel) and falls from red to blue at the right one; the fourth byte is the mean of the three.
@@ -61,14 +63,18 @@ public class SubpixelTextTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         {
             int o = (y * w + x) * 4;
             int r = px[o], g = px[o + 1], b = px[o + 2];
-            Assert.InRange(px[o + 3], (r + g + b) / 3 - 1, (r + g + b) / 3 + 1);
+            ((int)px[o + 3]).Should().BeInRange((r + g + b) / 3 - 1, (r + g + b) / 3 + 1);
             rising |= r < g && g < b && b - r > 30;
             falling |= r > g && g > b && r - b > 30;
             subpixel += r + g + b;
         }
-        for (int x = 0; x < gw; x++) flat += 3 * gpx[y * gw + x];
-        Assert.True(rising && falling, "a stem's two edges show opposite fringes");
-        Assert.InRange(subpixel, flat * 97 / 100, flat * 103 / 100);   // the filter keeps the stroke's weight
+        for (int x = 0; x < gw; x++)
+        {
+            flat += 3 * gpx[y * gw + x];
+        }
+
+        (rising && falling).Should().BeTrue("a stem's two edges show opposite fringes");
+        subpixel.Should().BeInRange(flat * 97 / 100, flat * 103 / 100);   // the filter keeps the stroke's weight
     }
 
     [Fact]
@@ -78,16 +84,20 @@ public class SubpixelTextTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         var (_, _, bgr) = Tiles(SubpixelOrder.Bgr, "l")[0];
         for (int i = 0; i < w * h * 4; i += 4)
         {
-            Assert.Equal(rgb[i], bgr[i + 2]);
-            Assert.Equal(rgb[i + 1], bgr[i + 1]);
-            Assert.Equal(rgb[i + 2], bgr[i]);
-            Assert.Equal(rgb[i + 3], bgr[i + 3]);
+            bgr[i + 2].Should().Be(rgb[i]);
+            bgr[i + 1].Should().Be(rgb[i + 1]);
+            bgr[i].Should().Be(rgb[i + 2]);
+            bgr[i + 3].Should().Be(rgb[i + 3]);
         }
     }
 
     byte[] Render(SubpixelOrder order, Func<Node> app, int width = 240, int height = 120)
     {
-        if (gpu.Gpu == null) Assert.Skip($"No GPU adapter: {gpu.Error}");
+        if (gpu.Gpu == null)
+        {
+            throw Xunit.Sdk.SkipException.ForSkip($"No GPU adapter: {gpu.Error}");
+        }
+
         byte[]? pixels = null;
         ExceptionDispatchInfo? error = null;
         var t = new Thread(() =>
@@ -114,7 +124,10 @@ public class SubpixelTextTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         for (int i = 0; i < px.Length; i += 4)
         {
             fringe = Math.Max(fringe, Math.Abs(px[i] - px[i + 2]));
-            if (px[i] < 250 || px[i + 1] < 250 || px[i + 2] < 250) inked++;
+            if (px[i] < 250 || px[i + 1] < 250 || px[i + 2] < 250)
+            {
+                inked++;
+            }
         }
         return (fringe, inked);
     }
@@ -128,10 +141,10 @@ public class SubpixelTextTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         var (greyFringe, greyInk) = Measure(Render(SubpixelOrder.None, () => Page(Transform.Identity)));
         var (fringe, ink) = Measure(Render(SubpixelOrder.Rgb, () => Page(Transform.Identity)));
         var (turnedFringe, turnedInk) = Measure(Render(SubpixelOrder.Rgb, () => Page(Transform.Rotate(20))));
-        Assert.True(greyInk > 100 && ink > 100 && turnedInk > 100);
-        Assert.True(greyFringe <= 1, $"grey text has no colour: {greyFringe}");
-        Assert.True(fringe > 40, $"subpixel text has colour fringes: {fringe}");
-        Assert.True(turnedFringe <= 2, $"turned text falls back to grey: {turnedFringe}");
+        (greyInk > 100 && ink > 100 && turnedInk > 100).Should().BeTrue();
+        (greyFringe <= 1).Should().BeTrue($"grey text has no colour: {greyFringe}");
+        (fringe > 40).Should().BeTrue($"subpixel text has colour fringes: {fringe}");
+        (turnedFringe <= 2).Should().BeTrue($"turned text falls back to grey: {turnedFringe}");
     }
 
     [Fact]
@@ -143,6 +156,6 @@ public class SubpixelTextTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         Node App() => Div().SizeFull().Bg(White).P(10).Gap(8).Flex().Children(
             Div().W(60).H(60).Bg(new Rgba(0.2f, 0.6f, 0.3f, 1)).Rounded(14).Border(3).BorderColor(Black),
             Svg(svg).W(90).H(90));
-        Assert.Equal(Render(SubpixelOrder.None, App), Render(SubpixelOrder.Rgb, App));
+        Render(SubpixelOrder.Rgb, App).Should().Equal(Render(SubpixelOrder.None, App));
     }
 }

@@ -98,20 +98,35 @@ void Build()
     grid = null;
     form = null;
     page = null;
-    if (pageName == "gallery") page = new SignalsGalleryApp(window);
-    else if (pageName == "layout") page = new SignalsLayoutApp(window);
+    if (pageName == "gallery")
+    {
+        page = new SignalsGalleryApp(window);
+    }
+    else if (pageName == "layout")
+    {
+        page = new SignalsLayoutApp(window);
+    }
     else if (pageName == "services")
     {
         var services = new SignalsServicesApp(window);
         services.Window.MenuBar = services.Menus("Iodine Demo");   // the macOS menu bar, or the window's on Windows
         page = services;
     }
-    else if (formMode) form = new SignalsFormApp(window);
-    else if (gridMode) grid = Models.CreateGrid(model, window, 100, 100);
+    else if (formMode)
+    {
+        form = new SignalsFormApp(window);
+    }
+    else if (gridMode)
+    {
+        grid = Models.CreateGrid(model, window, 100, 100);
+    }
     else
     {
         table = Models.CreateTable(model, window);
-        if (initialRows > 0) table.Create(initialRows);
+        if (initialRows > 0)
+        {
+            table.Create(initialRows);
+        }
     }
     stats.Reset();
 }
@@ -126,8 +141,14 @@ window.Input += e =>
         {
             // Esc closes the inspector first, if it is open, then the window.
             var signals = form?.Window ?? page!.Window;
-            if (signals.InspectorOpen) signals.InspectorOpen = false;
-            else window.Close();
+            if (signals.InspectorOpen)
+            {
+                signals.InspectorOpen = false;
+            }
+            else
+            {
+                window.Close();
+            }
         }
         return;
     }
@@ -157,7 +178,10 @@ window.Frame += () =>
     {
         Build();
         started = Clock.Now;
-        if (latencySeconds > 0) StartLatency();
+        if (latencySeconds > 0)
+        {
+            StartLatency();
+        }
     }
     if (smokeSeconds > 0)
     {
@@ -168,14 +192,26 @@ window.Frame += () =>
 
     if (grid != null && animate)
     {
-        for (int i = 0; i < cells.Length; i++) cells[i] = rng.Next(100 * 100);
+        for (int i = 0; i < cells.Length; i++)
+        {
+            cells[i] = rng.Next(100 * 100);
+        }
+
         grid.Recolor(cells, 0.03f);
         window.RequestFrame();
     }
 
     bool drew = table?.Draw() ?? form?.Draw() ?? page?.Draw() ?? grid!.Draw();
-    if (accessCheck) AccessCheck();
-    if (drew) stats.Add(table?.LastStats ?? form?.LastStats ?? page?.LastStats ?? grid!.LastStats);
+    if (accessCheck)
+    {
+        AccessCheck();
+    }
+
+    if (drew)
+    {
+        stats.Add(table?.LastStats ?? form?.LastStats ?? page?.LastStats ?? grid!.LastStats);
+    }
+
     if (drew && pendingPost != 0)
     {
         presentMs.Add(Clock.Ms(pendingPost));
@@ -185,7 +221,10 @@ window.Frame += () =>
     // The title shows stats as of a quarter second ago; after the last frame of a burst, one wake brings it up to date.
     if (Clock.Ms(lastTitle) <= 250)
     {
-        if (drew) Platform.WakeAt(lastTitle + System.Diagnostics.Stopwatch.Frequency / 4 + 1);
+        if (drew)
+        {
+            Platform.WakeAt(lastTitle + System.Diagnostics.Stopwatch.Frequency / 4 + 1);
+        }
     }
     else
     {
@@ -205,8 +244,12 @@ void Smoke()
     double slice = smokeSeconds / (Models.All.Length * 2 + 3);
     int step = (int)(Clock.Ms(started) / 1000 / slice);
     if (step == smokeStep) { Poke(); return; }
-    if (smokeStep >= 0) smokeLog.Add($"{Models.Label(model),-12} {(page != null ? page.Name : gridMode ? "grid " : "table")}  frames {stats.Frames,4}  cpu {stats.Cpu,5:0.00} ms  layout {stats.Layout,5:0.00}  paint {stats.Paint,5:0.00}  gpu-encode {stats.Encode,5:0.00}  " +
+    if (smokeStep >= 0)
+    {
+        smokeLog.Add($"{Models.Label(model),-12} {(page != null ? page.Name : gridMode ? "grid " : "table")}  frames {stats.Frames,4}  cpu {stats.Cpu,5:0.00} ms  layout {stats.Layout,5:0.00}  paint {stats.Paint,5:0.00}  gpu-encode {stats.Encode,5:0.00}  " +
                  $"quads {stats.LastQuads,6:N0}  glyphs {stats.LastSprites,5:N0}  draws {stats.LastDraws}" + (table != null ? $"  rows {table.RowCount}" : ""));
+    }
+
     smokeStep = step;
     if (step > Models.All.Length * 2 + 2)
     {
@@ -227,7 +270,10 @@ void Poke()
         page.Poke((int)(Clock.Ms(started) / 16));
         return;
     }
-    if (table == null) return;
+    if (table == null)
+    {
+        return;
+    }
     // Sweep the pointer down the rows (hover), click "select" on one, scroll a little.
     int t = (int)(Clock.Ms(started) / 16);
     float y = AppTheme.RowCenterY(t % 20);
@@ -237,7 +283,10 @@ void Poke()
         table.Dispatch(new MouseDownEvent(new Point(400, y), MouseButton.Left));
         table.Dispatch(new MouseUpEvent(new Point(400, y), MouseButton.Left));
     }
-    if (t % 45 == 0) table.Dispatch(new ScrollWheelEvent(new Point(400, 400), new Point(0, -28), Precise: true));
+    if (t % 45 == 0)
+    {
+        table.Dispatch(new ScrollWheelEvent(new Point(400, 400), new Point(0, -28), Precise: true));
+    }
 }
 
 // --access-check: read the services page through the OS's accessibility API, as a screen reader would, press a
@@ -253,8 +302,13 @@ bool NotifyCheck()
     Notifications.Responded += responses.Add;
     var pixels = new byte[64 * 64 * 4];
     for (int y = 0; y < 64; y++)
+    {
         for (int x = 0; x < 64; x++)
+        {
             if ((x - 31.5f) * (x - 31.5f) + (y - 31.5f) * (y - 31.5f) < 900) { int i = (y * 64 + x) * 4; pixels[i] = 40; pixels[i + 1] = 120; pixels[i + 2] = 220; pixels[i + 3] = 255; }
+        }
+    }
+
     var image = ImageData.FromRgba(64, 64, pixels, premultiplied: true);
 
     uint id = Notifications.Show("Iodine", "A notification from the demo's check", [new("open", "Open"), new("later", "Later")], image);
@@ -268,7 +322,11 @@ bool NotifyCheck()
         Platform.RunOnce(wait: false);
         Thread.Sleep(20);
     }
-    foreach (var r in responses) Console.WriteLine($"response: notification {r.Notification}, action \"{r.Action}\"");
+    foreach (var r in responses)
+    {
+        Console.WriteLine($"response: notification {r.Notification}, action \"{r.Action}\"");
+    }
+
     bool removed = Notifications.Remove(id) & Notifications.Remove(replaced);
     Console.WriteLine($"removed: {removed}");
     bool ok = replaced != 0 && removed && responses.TrueForAll(r => r.Notification == id);
@@ -297,7 +355,11 @@ void AccessCheck()
     {
         if (Iodine.CSUI.Themes.IsDark != wantDark)
         {
-            if (Clock.Ms(accessAt) < 2000) return;
+            if (Clock.Ms(accessAt) < 2000)
+            {
+                return;
+            }
+
             Console.WriteLine("access-check FAILED: the press never reached the app");
             Environment.ExitCode = 1;
             window.Close();
@@ -315,7 +377,11 @@ void AccessCheck()
         int lines = (window.NativeAccessibilityTree(400) ?? "").Split('\n').Length;
         Console.WriteLine($"after adding a card the OS lists {lines - 1} elements, {lines - accessLines} more than before");
         if (lines <= accessLines) { Console.WriteLine("access-check FAILED: the new card never reached the OS"); Environment.ExitCode = 1; }
-        else Console.WriteLine("access-check passed");
+        else
+        {
+            Console.WriteLine("access-check passed");
+        }
+
         Iodine.CSUI.Themes.Mode = Iodine.CSUI.ThemeMode.System;
         accessStep = 3;
         window.Close();
@@ -325,7 +391,11 @@ void AccessCheck()
 // --exit-after N: sit idle, report the CPU the process used from second 1 to second N, and exit.
 void IdleProbe()
 {
-    if (exitAfter <= 0) return;
+    if (exitAfter <= 0)
+    {
+        return;
+    }
+
     if (idleFrom == 0 && !idleScheduled)
     {
         // Nothing else wakes an idle loop: ask for a pass at each point the probe reads the clock.
@@ -377,7 +447,11 @@ void StartLatency()
 }
 
 window.Run();
-foreach (var line in smokeLog) Console.WriteLine(line);
+foreach (var line in smokeLog)
+{
+    Console.WriteLine(line);
+}
+
 Console.WriteLine($"GPU: {window.Gpu.AdapterName} ({window.Gpu.Backend} via wgpu), presented to a window surface"
     + (colorMatched is { } matched ? matched ? ", tagged sRGB" : ", NOT tagged sRGB" : ""));
 

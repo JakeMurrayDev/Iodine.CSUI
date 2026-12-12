@@ -26,7 +26,11 @@ public sealed partial class SignalWindow
 
     void DetachAccessibility()
     {
-        if (_platformAccess is { } access && access.Source == _accessBridge) access.Source = null;
+        if (_platformAccess is { } access && access.Source == _accessBridge)
+        {
+            access.Source = null;
+        }
+
         _platformAccess = null;
         _accessBridge = null;
     }
@@ -44,7 +48,11 @@ public sealed partial class SignalWindow
         var update = Iodine.CSUI.AccessKitUpdate.Create(0, WindowAccessibility.RootId);
         try
         {
-            if (full) update.SetRoot(WindowAccessibility.RootId);
+            if (full)
+            {
+                update.SetRoot(WindowAccessibility.RootId);
+            }
+
             ((IAccessSource)_accessBridge).Write(update, full);
             return update.Debug();
         }
@@ -56,7 +64,11 @@ public sealed partial class SignalWindow
     {
         _accessBridge ??= new AccessBridge(this);
         var update = Iodine.CSUI.AccessKitUpdate.Create(0, WindowAccessibility.RootId);
-        if (full) update.SetRoot(WindowAccessibility.RootId);
+        if (full)
+        {
+            update.SetRoot(WindowAccessibility.RootId);
+        }
+
         ((IAccessSource)_accessBridge).Write(update, full);
         update.Free();
     }
@@ -104,9 +116,17 @@ public sealed partial class SignalWindow
             var tree = window.UpdateAccess(full);
             float scale = window._host.ScaleFactor;
             var size = window._host.LogicalSize;
-            if (full) _sent = -1;
+            if (full)
+            {
+                _sent = -1;
+            }
+
             bool rootChanged = _sent < 0 || scale != _sentScale || size != _sentSize || _announcementChanged;
-            if (tree.LastChange > _sent || rootChanged) Push(update, tree, tree.RootRecord, scale, size, rootChanged);
+            if (tree.LastChange > _sent || rootChanged)
+            {
+                Push(update, tree, tree.RootRecord, scale, size, rootChanged);
+            }
+
             if (_announcement != null && (full || _announcementChanged))
             {
                 var a = update.Node(AccessKit.RoleLabel);
@@ -126,17 +146,38 @@ public sealed partial class SignalWindow
         {
             ref readonly var r = ref tree.Records[rec];
             bool root = rec == tree.RootRecord;
-            if (r.Changed > _sent || (root && rootChanged)) update.Push(Id(r.Node), Describe(update, tree, rec, root, scale, size));
-            for (int k = r.Kids, end = r.Kids + r.KidCount; k < end; k++) Push(update, tree, tree.KidRecord(k), scale, size, rootChanged);
+            if (r.Changed > _sent || (root && rootChanged))
+            {
+                update.Push(Id(r.Node), Describe(update, tree, rec, root, scale, size));
+            }
+
+            for (int k = r.Kids, end = r.Kids + r.KidCount; k < end; k++)
+            {
+                Push(update, tree, tree.KidRecord(k), scale, size, rootChanged);
+            }
         }
 
         void IAccessSource.Perform(byte action, ulong target, string? text, double? number)
         {
             Node node;
-            if (target == WindowAccessibility.RootId) node = window._root;
-            else if (target >> 63 == 1) node = new Node(window._store, (int)(uint)target, (int)(uint)(target >> 32) & int.MaxValue);
-            else return;
-            if (!node.IsAlive) return;
+            if (target == WindowAccessibility.RootId)
+            {
+                node = window._root;
+            }
+            else if (target >> 63 == 1)
+            {
+                node = new Node(window._store, (int)(uint)target, (int)(uint)(target >> 32) & int.MaxValue);
+            }
+            else
+            {
+                return;
+            }
+
+            if (!node.IsAlive)
+            {
+                return;
+            }
+
             AccessAction? a = action switch
             {
                 AccessKit.ActionClick => AccessAction.Click,
@@ -149,7 +190,11 @@ public sealed partial class SignalWindow
                 AccessKit.ActionCollapse => AccessAction.Collapse,
                 _ => null,
             };
-            if (a == null) return;
+            if (a == null)
+            {
+                return;
+            }
+
             window.DoAccessAction(node, a.Value, text ?? number?.ToString(CultureInfo.InvariantCulture));
             // What it did shows in the next frame, and is sent then; focus may move without anything to draw.
             window._accessDirty = true;
@@ -165,51 +210,174 @@ public sealed partial class SignalWindow
             var node = update.Node(n.Role == Role.ComboBox && (window._store.Ui[n.Node.Id].Flags & UiFlags.Editor) != 0
                 ? AccessKit.RoleEditableComboBox : RoleOf(n.Role));
             // AccessKit reads a label node's text from its value, and every other node's name from its label.
-            if (n.Role == Role.Label) { if (n.Name.Length > 0) node.Value(n.Name); }
-            else if (n.Name.Length > 0) node.Label(n.Name);
-            if (n.Value != null && n.Role != Role.Label) node.Value(n.Value);
-            if (n.Description != null) node.Description(n.Description);
-            if (n.Placeholder != null) node.Placeholder(n.Placeholder);
+            if (n.Role == Role.Label) { if (n.Name.Length > 0)
+                {
+                    node.Value(n.Name);
+                }
+            }
+            else if (n.Name.Length > 0)
+            {
+                node.Label(n.Name);
+            }
+
+            if (n.Value != null && n.Role != Role.Label)
+            {
+                node.Value(n.Value);
+            }
+
+            if (n.Description != null)
+            {
+                node.Description(n.Description);
+            }
+
+            if (n.Placeholder != null)
+            {
+                node.Placeholder(n.Placeholder);
+            }
+
             if (root)
             {
                 // Bounds and children are in logical px; the root's scale takes them to the physical px AccessKit uses.
                 node.Scale(scale);
                 node.Bounds(new Bounds(0, 0, size.Width, size.Height));
-                if (n.Name.Length == 0 && window._host is PlatformWindow platform) node.Label(platform.Title);
+                if (n.Name.Length == 0 && window._host is PlatformWindow platform)
+                {
+                    node.Label(platform.Title);
+                }
             }
-            else node.Bounds(n.Bounds);
+            else
+            {
+                node.Bounds(n.Bounds);
+            }
 
             int count = n.KidCount + (root && _announcement != null ? 1 : 0);
-            if (_ids.Length < count) _ids = new ulong[Math.Max(count, _ids.Length * 2)];
-            for (int i = 0; i < n.KidCount; i++) _ids[i] = Id(tree.Kids[n.Kids + i]);
-            if (count > n.KidCount) _ids[count - 1] = AnnouncementId;
-            if (count > 0) node.Children(_ids.AsSpan(0, count));
+            if (_ids.Length < count)
+            {
+                _ids = new ulong[Math.Max(count, _ids.Length * 2)];
+            }
+
+            for (int i = 0; i < n.KidCount; i++)
+            {
+                _ids[i] = Id(tree.Kids[n.Kids + i]);
+            }
+
+            if (count > n.KidCount)
+            {
+                _ids[count - 1] = AnnouncementId;
+            }
+
+            if (count > 0)
+            {
+                node.Children(_ids.AsSpan(0, count));
+            }
 
             var s = n.States;
-            if ((s & AccessStates.Disabled) != 0) node.Disabled();
-            if ((s & AccessStates.ReadOnly) != 0) node.ReadOnly();
-            if ((s & AccessStates.Required) != 0) node.Required();
-            if ((s & AccessStates.Busy) != 0) node.Busy();
-            if ((s & AccessStates.Invalid) != 0) node.Invalid();
-            if ((s & AccessStates.Mixed) != 0) node.Toggled(AccessKit.ToggledMixed);
-            else if ((s & AccessStates.Checked) != 0) node.Toggled(AccessKit.ToggledTrue);
-            else if (n.Role is Role.CheckBox or Role.Switch or Role.RadioButton or Role.MenuItemCheckBox or Role.MenuItemRadio)
-                node.Toggled(AccessKit.ToggledFalse);
-            if ((s & AccessStates.Expanded) != 0) node.Expanded(true);
-            else if ((s & AccessStates.Collapsed) != 0) node.Expanded(false);
-            if ((s & AccessStates.Selected) != 0) node.Selected(true);
-            if (n.Level > 0) node.Level(n.Level);
-            if (n.Popup != AccessPopup.None) node.HasPopup((byte)(n.Popup - 1));
-            if (n.Current) node.AriaCurrent(AccessKit.AriaCurrentPage);
-            if (n.Multiselectable) node.Multiselectable();
-            if (tree.ActiveOf(rec) is { IsAlive: true } active && tree.Holds(active)) node.ActiveDescendant(Id(active));
-            if (n.Range is { } r) node.Range(r.Value, r.Min, r.Max);
-            if (n.Live != LiveRegion.Off) node.Live((byte)n.Live);
-            if ((s & AccessStates.Horizontal) != 0) node.Orientation(AccessKit.OrientationHorizontal);
-            else if ((s & AccessStates.Vertical) != 0) node.Orientation(AccessKit.OrientationVertical);
-            if ((s & AccessStates.Modal) != 0) node.Modal();
+            if ((s & AccessStates.Disabled) != 0)
+            {
+                node.Disabled();
+            }
 
-            if (!root && (s & AccessStates.Disabled) == 0) Actions(node, n.Node.Id, n.Role, s);
+            if ((s & AccessStates.ReadOnly) != 0)
+            {
+                node.ReadOnly();
+            }
+
+            if ((s & AccessStates.Required) != 0)
+            {
+                node.Required();
+            }
+
+            if ((s & AccessStates.Busy) != 0)
+            {
+                node.Busy();
+            }
+
+            if ((s & AccessStates.Invalid) != 0)
+            {
+                node.Invalid();
+            }
+
+            if ((s & AccessStates.Mixed) != 0)
+            {
+                node.Toggled(AccessKit.ToggledMixed);
+            }
+            else if ((s & AccessStates.Checked) != 0)
+            {
+                node.Toggled(AccessKit.ToggledTrue);
+            }
+            else if (n.Role is Role.CheckBox or Role.Switch or Role.RadioButton or Role.MenuItemCheckBox or Role.MenuItemRadio)
+            {
+                node.Toggled(AccessKit.ToggledFalse);
+            }
+
+            if ((s & AccessStates.Expanded) != 0)
+            {
+                node.Expanded(true);
+            }
+            else if ((s & AccessStates.Collapsed) != 0)
+            {
+                node.Expanded(false);
+            }
+
+            if ((s & AccessStates.Selected) != 0)
+            {
+                node.Selected(true);
+            }
+
+            if (n.Level > 0)
+            {
+                node.Level(n.Level);
+            }
+
+            if (n.Popup != AccessPopup.None)
+            {
+                node.HasPopup((byte)(n.Popup - 1));
+            }
+
+            if (n.Current)
+            {
+                node.AriaCurrent(AccessKit.AriaCurrentPage);
+            }
+
+            if (n.Multiselectable)
+            {
+                node.Multiselectable();
+            }
+
+            if (tree.ActiveOf(rec) is { IsAlive: true } active && tree.Holds(active))
+            {
+                node.ActiveDescendant(Id(active));
+            }
+
+            if (n.Range is { } r)
+            {
+                node.Range(r.Value, r.Min, r.Max);
+            }
+
+            if (n.Live != LiveRegion.Off)
+            {
+                node.Live((byte)n.Live);
+            }
+
+            if ((s & AccessStates.Horizontal) != 0)
+            {
+                node.Orientation(AccessKit.OrientationHorizontal);
+            }
+            else if ((s & AccessStates.Vertical) != 0)
+            {
+                node.Orientation(AccessKit.OrientationVertical);
+            }
+
+            if ((s & AccessStates.Modal) != 0)
+            {
+                node.Modal();
+            }
+
+            if (!root && (s & AccessStates.Disabled) == 0)
+            {
+                Actions(node, n.Node.Id, n.Role, s);
+            }
+
             return node;
         }
 
@@ -220,20 +388,56 @@ public sealed partial class SignalWindow
             var handlers = store.AccessOf(id)?.Handlers;
             bool Has(AccessAction a)
             {
-                if (handlers != null) foreach (var (action, _) in handlers) if (action == a) return true;
+                if (handlers != null)
+                {
+                    foreach (var (action, _) in handlers)
+                    {
+                        if (action == a)
+                        {
+                            return true;
+                        }
+                    }
+                }
+
                 return false;
             }
-            if ((states & AccessStates.Focusable) != 0) node.Action(AccessKit.ActionFocus);
+            if ((states & AccessStates.Focusable) != 0)
+            {
+                node.Action(AccessKit.ActionFocus);
+            }
+
             if (store.Clicks[id] != null || Has(AccessAction.Click)
                 || role is Role.Button or Role.Link or Role.CheckBox or Role.Switch or Role.RadioButton or Role.MenuItem or Role.Tab
                     or Role.MenuItemCheckBox or Role.MenuItemRadio or Role.ComboBox or Role.Option)
+            {
                 node.Action(AccessKit.ActionClick);
+            }
+
             if (((role is Role.TextField or Role.TextArea or Role.SearchBox) && (states & AccessStates.ReadOnly) == 0) || Has(AccessAction.SetValue))
+            {
                 node.Action(AccessKit.ActionSetValue);
-            if (Has(AccessAction.Increment)) node.Action(AccessKit.ActionIncrement);
-            if (Has(AccessAction.Decrement)) node.Action(AccessKit.ActionDecrement);
-            if (Has(AccessAction.Expand)) node.Action(AccessKit.ActionExpand);
-            if (Has(AccessAction.Collapse)) node.Action(AccessKit.ActionCollapse);
+            }
+
+            if (Has(AccessAction.Increment))
+            {
+                node.Action(AccessKit.ActionIncrement);
+            }
+
+            if (Has(AccessAction.Decrement))
+            {
+                node.Action(AccessKit.ActionDecrement);
+            }
+
+            if (Has(AccessAction.Expand))
+            {
+                node.Action(AccessKit.ActionExpand);
+            }
+
+            if (Has(AccessAction.Collapse))
+            {
+                node.Action(AccessKit.ActionCollapse);
+            }
+
             node.Action(AccessKit.ActionScrollIntoView);
         }
 

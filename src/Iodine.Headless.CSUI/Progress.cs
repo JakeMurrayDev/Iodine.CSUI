@@ -1,5 +1,7 @@
-using Iodine.CSUI;
 using System.Globalization;
+
+using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.Headless.CSUI;
@@ -74,7 +76,11 @@ public sealed class Progress
     Reading Read()
     {
         var raw = _value();
-        if (raw is not { } v || !double.IsFinite(v)) return new(ProgressStatus.Indeterminate, Min, 0);
+        if (raw is not { } v || !double.IsFinite(v))
+        {
+            return new(ProgressStatus.Indeterminate, Min, 0);
+        }
+
         double clamped = Math.Max(Min, Math.Min(v, Max));
         return new(clamped == Max ? ProgressStatus.Complete : ProgressStatus.Progressing, clamped, RangeText.Percent(v, Min, Max));
     }
@@ -101,7 +107,11 @@ public sealed class Progress
                     : _reading.Value.Status == ProgressStatus.Indeterminate ? "indeterminate progress" : text;
             })
             .State(Mask, States);
-        if (_label.IsAlive) node.LabelledBy(_label);
+        if (_label.IsAlive)
+        {
+            node.LabelledBy(_label);
+        }
+
         return node;
     }
 
@@ -128,7 +138,11 @@ public sealed class Progress
     {
         _label = node;
         node.State(Mask, States);
-        if (_root.IsAlive) _root.LabelledBy(node);
+        if (_root.IsAlive)
+        {
+            _root.LabelledBy(node);
+        }
+
         return node;
     }
 }
@@ -187,7 +201,11 @@ public sealed class Meter
         _root = node;
         node.Role(Role.Meter).Range(() => _clamped.Value, Min, Max)
             .AccessValue(() => ValueText is { } f ? f(Text, _value()) : Text);
-        if (_label.IsAlive) node.LabelledBy(_label);
+        if (_label.IsAlive)
+        {
+            node.LabelledBy(_label);
+        }
+
         return node;
     }
 
@@ -206,7 +224,11 @@ public sealed class Meter
     public Node Label(Node node)
     {
         _label = node;
-        if (_root.IsAlive) _root.LabelledBy(node);
+        if (_root.IsAlive)
+        {
+            _root.LabelledBy(node);
+        }
+
         return node;
     }
 }
@@ -235,9 +257,17 @@ sealed class RangeText
 
     internal string Of(double clamped, double percent, Func<double, string>? format, CultureInfo? culture)
     {
-        if (format is not null) return format(clamped);
+        if (format is not null)
+        {
+            return format(clamped);
+        }
+
         culture ??= CultureInfo.CurrentCulture;
-        if (!ReferenceEquals(culture, _culture)) (_percents, _culture) = (new string?[101], culture);
+        if (!ReferenceEquals(culture, _culture))
+        {
+            (_percents, _culture) = (new string?[101], culture);
+        }
+
         int whole = (int)Math.Round(percent, MidpointRounding.AwayFromZero);
         // The invariant culture writes "50 %"; with no language to follow, it reads as English does.
         return _percents![whole] ??= culture.Name.Length == 0

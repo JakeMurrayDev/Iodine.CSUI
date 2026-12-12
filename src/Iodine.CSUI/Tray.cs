@@ -1,7 +1,9 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
+
 using SDL;
+
 using static SDL.SDL3;
 
 namespace Iodine.CSUI;
@@ -70,15 +72,27 @@ public sealed unsafe partial class Tray : IDisposable
     public static Tray Create(ImageData icon, string tooltip, NativeMenu menu, SignalWindow? target = null)
     {
         Platform.Start();
-        if (!SDL_IsMainThread()) throw new InvalidOperationException("Create a tray on the UI thread: the one the windows run on.");
+        if (!SDL_IsMainThread())
+        {
+            throw new InvalidOperationException("Create a tray on the UI thread: the one the windows run on.");
+        }
+
         var tray = new Tray(target);
         try
         {
             tray._icon = SdlImages.Surface(icon);
             var utf8 = Platform.RentUtf8(tooltip);
-            fixed (byte* t = utf8) tray._tray = CreateTray(tray._icon, t);
+            fixed (byte* t = utf8)
+            {
+                tray._tray = CreateTray(tray._icon, t);
+            }
+
             Platform.ReturnUtf8(utf8);
-            if (tray._tray == 0) throw new InvalidOperationException("SDL_CreateTray failed: " + SDL_GetError());
+            if (tray._tray == 0)
+            {
+                throw new InvalidOperationException("SDL_CreateTray failed: " + SDL_GetError());
+            }
+
             tray._self = GCHandle.Alloc(tray);
             Reactive.RunWithOwner(tray._owner, () => { tray.Fill(CreateTrayMenu(tray._tray), menu); return 0; });
             return tray;
@@ -95,9 +109,17 @@ public sealed unsafe partial class Tray : IDisposable
     {
         set
         {
-            if (_tray == 0) return;
+            if (_tray == 0)
+            {
+                return;
+            }
+
             var utf8 = Platform.RentUtf8(value);
-            fixed (byte* t = utf8) SetTrayTooltip(_tray, t);
+            fixed (byte* t = utf8)
+            {
+                SetTrayTooltip(_tray, t);
+            }
+
             Platform.ReturnUtf8(utf8);
         }
     }
@@ -105,21 +127,41 @@ public sealed unsafe partial class Tray : IDisposable
     /// <summary>Change the icon, for a badge or a state.</summary>
     public void SetIcon(ImageData icon)
     {
-        if (_tray == 0) return;
+        if (_tray == 0)
+        {
+            return;
+        }
+
         var surface = SdlImages.Surface(icon);
         SetTrayIcon(_tray, surface);
-        if (_icon != null) SDL_DestroySurface(_icon);
+        if (_icon != null)
+        {
+            SDL_DestroySurface(_icon);
+        }
+
         _icon = surface;
     }
 
     public void Dispose()
     {
         _owner.Dispose();
-        if (_tray != 0) DestroyTray(_tray);
+        if (_tray != 0)
+        {
+            DestroyTray(_tray);
+        }
+
         _tray = 0;
-        if (_icon != null) SDL_DestroySurface(_icon);
+        if (_icon != null)
+        {
+            SDL_DestroySurface(_icon);
+        }
+
         _icon = null;
-        if (_self.IsAllocated) _self.Free();
+        if (_self.IsAllocated)
+        {
+            _self.Free();
+        }
+
         _entries.Clear();
     }
 
@@ -127,7 +169,11 @@ public sealed unsafe partial class Tray : IDisposable
     {
         foreach (var item in model.Items)
         {
-            if (item.Kind == NativeMenuItem.ItemKind.Role && item.Role != MenuRole.Quit) continue;  // a tray has no window to act on
+            if (item.Kind == NativeMenuItem.ItemKind.Role && item.Role != MenuRole.Quit)
+            {
+                continue;  // a tray has no window to act on
+            }
+
             if (item.Kind == NativeMenuItem.ItemKind.Separator)
             {
                 InsertTrayEntryAt(menu, -1, null, Button);
@@ -135,13 +181,29 @@ public sealed unsafe partial class Tray : IDisposable
             }
             uint flags = item.Kind == NativeMenuItem.ItemKind.Submenu ? SubmenuFlag : item.CheckedWhen != null ? Checkbox : Button;
             var (enabled, on, label) = State(item);
-            if (!enabled) flags |= Disabled;
-            if (on) flags |= Checked;
+            if (!enabled)
+            {
+                flags |= Disabled;
+            }
+
+            if (on)
+            {
+                flags |= Checked;
+            }
+
             IntPtr entry;
             var utf8 = Platform.RentUtf8(label);
-            fixed (byte* l = utf8) entry = InsertTrayEntryAt(menu, -1, l, flags);
+            fixed (byte* l = utf8)
+            {
+                entry = InsertTrayEntryAt(menu, -1, l, flags);
+            }
+
             Platform.ReturnUtf8(utf8);
-            if (entry == 0) throw new InvalidOperationException("SDL_InsertTrayEntryAt failed: " + SDL_GetError());
+            if (entry == 0)
+            {
+                throw new InvalidOperationException("SDL_InsertTrayEntryAt failed: " + SDL_GetError());
+            }
+
             var e = new Entry(entry, item, flags);
             _entries.Add(e);
             if (item.Kind == NativeMenuItem.ItemKind.Submenu)
@@ -150,7 +212,10 @@ public sealed unsafe partial class Tray : IDisposable
                 continue;
             }
             SetTrayEntryCallback(entry, &Clicked, GCHandle.ToIntPtr(_self));
-            if (item.EnabledWhen != null || item.CheckedWhen != null || item.LabelOf != null) Follow(e);
+            if (item.EnabledWhen != null || item.CheckedWhen != null || item.LabelOf != null)
+            {
+                Follow(e);
+            }
         }
     }
 
@@ -168,20 +233,38 @@ public sealed unsafe partial class Tray : IDisposable
         {
             var (enabled, on, label) = State(item);
             if (first) { first = false; return; }   // set as the entry was made
-            if (_tray == 0) return;
+            if (_tray == 0)
+            {
+                return;
+            }
+
             bool wasEnabled = (entry.Flags & Disabled) == 0;
             if (enabled != wasEnabled)
             {
                 entry.Flags = enabled ? entry.Flags & ~Disabled : entry.Flags | Disabled;
                 // SDL's macOS tray sets enabled only on checkbox entries; any other is made again, in its place.
-                if (OperatingSystem.IsMacOS() && (entry.Flags & Checkbox) == 0) Remake(entry, label);
-                else SetTrayEntryEnabled(entry.Native, enabled ? (byte)1 : (byte)0);
+                if (OperatingSystem.IsMacOS() && (entry.Flags & Checkbox) == 0)
+                {
+                    Remake(entry, label);
+                }
+                else
+                {
+                    SetTrayEntryEnabled(entry.Native, enabled ? (byte)1 : (byte)0);
+                }
             }
-            if (item.CheckedWhen != null) SetTrayEntryChecked(entry.Native, on ? (byte)1 : (byte)0);
+            if (item.CheckedWhen != null)
+            {
+                SetTrayEntryChecked(entry.Native, on ? (byte)1 : (byte)0);
+            }
+
             if (item.LabelOf != null)
             {
                 var utf8 = Platform.RentUtf8(label);
-                fixed (byte* l = utf8) SetTrayEntryLabel(entry.Native, l);
+                fixed (byte* l = utf8)
+                {
+                    SetTrayEntryLabel(entry.Native, l);
+                }
+
                 Platform.ReturnUtf8(utf8);
             }
         });
@@ -194,14 +277,29 @@ public sealed unsafe partial class Tray : IDisposable
         int count, at = -1;
         var list = GetTrayEntries(menu, &count);
         for (int i = 0; i < count; i++)
+        {
             if (list[i] == entry.Native) { at = i; break; }
-        if (at < 0) return;
+        }
+
+        if (at < 0)
+        {
+            return;
+        }
+
         RemoveTrayEntry(entry.Native);
         IntPtr made;
         var utf8 = Platform.RentUtf8(label);
-        fixed (byte* l = utf8) made = InsertTrayEntryAt(menu, at, l, entry.Flags);
+        fixed (byte* l = utf8)
+        {
+            made = InsertTrayEntryAt(menu, at, l, entry.Flags);
+        }
+
         Platform.ReturnUtf8(utf8);
-        if (made == 0) throw new InvalidOperationException("SDL_InsertTrayEntryAt failed: " + SDL_GetError());
+        if (made == 0)
+        {
+            throw new InvalidOperationException("SDL_InsertTrayEntryAt failed: " + SDL_GetError());
+        }
+
         SetTrayEntryCallback(made, &Clicked, GCHandle.ToIntPtr(_self));
         entry.Native = made;
     }
@@ -212,8 +310,14 @@ public sealed unsafe partial class Tray : IDisposable
         try
         {
             var tray = (Tray)GCHandle.FromIntPtr(userdata).Target!;
-            if (SDL_IsMainThread()) tray.Choose(entry);
-            else Platform.Post(() => tray.Choose(entry));
+            if (SDL_IsMainThread())
+            {
+                tray.Choose(entry);
+            }
+            else
+            {
+                Platform.Post(() => tray.Choose(entry));
+            }
         }
         catch (Exception e) { Platform.Fail(e); }
     }
@@ -222,10 +326,21 @@ public sealed unsafe partial class Tray : IDisposable
     {
         foreach (var e in _entries)
         {
-            if (e.Native != entry) continue;
+            if (e.Native != entry)
+            {
+                continue;
+            }
+
             var item = e.Item;
-            if (item.Kind == NativeMenuItem.ItemKind.Role) Platform.Quit();
-            else item.Invoke(_target);
+            if (item.Kind == NativeMenuItem.ItemKind.Role)
+            {
+                Platform.Quit();
+            }
+            else
+            {
+                item.Invoke(_target);
+            }
+
             return;
         }
     }
@@ -240,11 +355,21 @@ public sealed unsafe partial class Tray : IDisposable
     {
         foreach (var e in _entries)
         {
-            if (Marshal.PtrToStringUTF8((IntPtr)GetTrayEntryLabel(e.Native)) != label) continue;
+            if (Marshal.PtrToStringUTF8((IntPtr)GetTrayEntryLabel(e.Native)) != label)
+            {
+                continue;
+            }
+
             int count, at = -1;
             var list = GetTrayEntries(GetTrayEntryParent(e.Native), &count);
             for (int i = 0; i < count; i++)
-                if (list[i] == e.Native) at = i;
+            {
+                if (list[i] == e.Native)
+                {
+                    at = i;
+                }
+            }
+
             bool enabled = OperatingSystem.IsMacOS() && (e.Flags & Checkbox) == 0 ? (e.Flags & Disabled) == 0 : GetTrayEntryEnabled(e.Native) != 0;
             return (true, enabled, GetTrayEntryChecked(e.Native) != 0, at);
         }
@@ -255,7 +380,10 @@ public sealed unsafe partial class Tray : IDisposable
     internal bool Click(string label)
     {
         foreach (var e in _entries)
+        {
             if (Marshal.PtrToStringUTF8((IntPtr)GetTrayEntryLabel(e.Native)) == label) { ClickTrayEntry(e.Native); return true; }
+        }
+
         return false;
     }
 }

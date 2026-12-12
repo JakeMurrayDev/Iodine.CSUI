@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Playground;
@@ -86,7 +87,15 @@ static class MotionPage
                 for (int i = 0; i <= 288; i++)
                 {
                     float px = Pad + w * i / 288f, py = Pad + h - Math.Clamp(pos, -0.2f, 1.3f) * h / 1.3f;
-                    if (i == 0) b.MoveTo(px, py); else b.LineTo(px, py);
+                    if (i == 0)
+                    {
+                        b.MoveTo(px, py);
+                    }
+                    else
+                    {
+                        b.LineTo(px, py);
+                    }
+
                     float force = -spring.Item1 * (pos - 1) - spring.Item2 * vel;
                     vel += force / 240f;
                     pos += vel / 240f;
@@ -101,7 +110,14 @@ static class MotionPage
                 {
                     float t = i / 100f, v = e.Evaluate(t);
                     float px = Pad + w * t, py = Pad + h - v * h / 1.3f;
-                    if (i == 0) b.MoveTo(px, py); else b.LineTo(px, py);
+                    if (i == 0)
+                    {
+                        b.MoveTo(px, py);
+                    }
+                    else
+                    {
+                        b.LineTo(px, py);
+                    }
                 }
                 c.Stroke(b.ToPath(), new StrokeStyle(2, LineCap.Round, LineJoin.Round), Themes.Current.Accent);
             }
@@ -205,7 +221,15 @@ static class MotionPage
         var running = Signal(false);
         var elapsed = Signal(TimeSpan.Zero);
         var frames = EveryFrame(dt => elapsed.Value = elapsed.Peek() + dt);
-        Effect(() => { if (running.Value) frames.Resume(); else frames.Pause(); });
+        Effect(() => { if (running.Value)
+            {
+                frames.Resume();
+            }
+            else
+            {
+                frames.Pause();
+            }
+        });
 
         var remaining = Signal(0);
         TimerHandle countdown = default;
@@ -216,7 +240,10 @@ static class MotionPage
             countdown = Every(TimeSpan.FromSeconds(1), () =>
             {
                 remaining.Value = Math.Max(0, remaining.Peek() - 1);
-                if (remaining.Peek() == 0) countdown.Cancel();
+                if (remaining.Peek() == 0)
+                {
+                    countdown.Cancel();
+                }
             });
         }
 

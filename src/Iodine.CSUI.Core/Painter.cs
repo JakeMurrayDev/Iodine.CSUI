@@ -31,10 +31,18 @@ public static class Painter
                 Blur = sh.Blur * scale,
             });
         }
-        if (!reserve && !HasQuad(s, background, hovered)) return NoQuad;
+        if (!reserve && !HasQuad(s, background, hovered))
+        {
+            return NoQuad;
+        }
+
         var q = new QuadPrim { Bounds = db, ContentMask = maskDevice };
         Fill(ref q, s, background, scale, hovered);
-        if (!s.BackgroundGradient.IsNone && !(hovered && s.HoverBackground.HasValue)) q.Gradient = s.BackgroundGradient.AddTo(scene, db);
+        if (!s.BackgroundGradient.IsNone && !(hovered && s.HoverBackground.HasValue))
+        {
+            q.Gradient = s.BackgroundGradient.AddTo(scene, db);
+        }
+
         int index = scene.InsertQuad(q);
         return index < 0 ? ClippedQuad : index;
     }
@@ -107,7 +115,11 @@ public static class Painter
     /// <summary>The content mask children of a clipping box should use (device px).</summary>
     public static Bounds ChildMask(in Style s, in Bounds logical, in Bounds parentMaskDevice, float scale)
     {
-        if (!s.ClipsContent) return parentMaskDevice;
+        if (!s.ClipsContent)
+        {
+            return parentMaskDevice;
+        }
+
         return Inner(s, logical).Scale(scale).Intersect(parentMaskDevice);
     }
 }

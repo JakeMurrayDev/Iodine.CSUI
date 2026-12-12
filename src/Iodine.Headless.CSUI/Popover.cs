@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.Headless.CSUI;
@@ -53,7 +54,11 @@ public sealed class Popover
         init
         {
             _store.Modality = value;
-            if (value == PopupModal.None) return;
+            if (value == PopupModal.None)
+            {
+                return;
+            }
+
             _store.ModalLayer = Layer;
             _store.Reach = () => _store.ActiveTrigger;   // its trigger stays in the pointer's reach, to be pressed again
         }

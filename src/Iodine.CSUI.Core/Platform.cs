@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.IO.Compression;
+
 using Iodine.CSUI.Rendering;
+
 using Silk.NET.WebGPU;
 
 namespace Iodine.CSUI;
@@ -78,7 +80,10 @@ public static class Png
         Chunk(fs, "IHDR", ihdr);
         using var ms = new MemoryStream();
         using (var z = new ZLibStream(ms, CompressionLevel.Fastest, true))
+        {
             for (int y = 0; y < h; y++) { z.WriteByte(0); z.Write(rgba, y * w * 4, w * 4); }
+        }
+
         Chunk(fs, "IDAT", ms.ToArray());
         Chunk(fs, "IEND", []);
     }
@@ -97,13 +102,21 @@ public static class Png
     static readonly uint[] Table = Enumerable.Range(0, 256).Select(n =>
     {
         uint c = (uint)n;
-        for (int k = 0; k < 8; k++) c = (c & 1) != 0 ? 0xEDB88320 ^ (c >> 1) : c >> 1;
+        for (int k = 0; k < 8; k++)
+        {
+            c = (c & 1) != 0 ? 0xEDB88320 ^ (c >> 1) : c >> 1;
+        }
+
         return c;
     }).ToArray();
 
     static uint Crc(byte[] d, uint c)
     {
-        foreach (var b in d) c = Table[(c ^ b) & 0xFF] ^ (c >> 8);
+        foreach (var b in d)
+        {
+            c = Table[(c ^ b) & 0xFF] ^ (c >> 8);
+        }
+
         return c;
     }
 }

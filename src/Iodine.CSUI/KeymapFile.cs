@@ -38,12 +38,18 @@ public sealed partial class Keymap
 
     static void Name(string name, Named named)
     {
-        lock (s_named) s_named[name] = named;
+        lock (s_named)
+        {
+            s_named[name] = named;
+        }
     }
 
     static Named? Find(string name)
     {
-        lock (s_named) return s_named.GetValueOrDefault(name);
+        lock (s_named)
+        {
+            return s_named.GetValueOrDefault(name);
+        }
     }
 
     int _loads;
@@ -109,7 +115,9 @@ public sealed partial class Keymap
         void Changed()
         {
             if (Interlocked.Exchange(ref queued, 1) == 0)
+            {
                 dispatcher.Post(() => { Volatile.Write(ref queued, 0); Reload(); });
+            }
         }
         watcher.Changed += (_, _) => Changed();
         watcher.Created += (_, _) => Changed();
@@ -147,8 +155,14 @@ public sealed partial class Keymap
                 if (property == "context")
                 {
                     contextAt = reader.TokenStartIndex;
-                    if (reader.TokenType == JsonTokenType.String) context = reader.GetString();
-                    else if (reader.TokenType != JsonTokenType.Null) errors.Add(At(bytes, contextAt, "\"context\" is a string"));
+                    if (reader.TokenType == JsonTokenType.String)
+                    {
+                        context = reader.GetString();
+                    }
+                    else if (reader.TokenType != JsonTokenType.Null)
+                    {
+                        errors.Add(At(bytes, contextAt, "\"context\" is a string"));
+                    }
                 }
                 else if (property == "bindings")
                 {
@@ -165,7 +179,9 @@ public sealed partial class Keymap
                         reader.Read();
                         long actionAt = reader.TokenStartIndex;
                         if (ReadAction(ref reader, bytes, errors, out string? action, out var arg))
+                        {
                             pending.Add((keys, keysAt, action, actionAt, arg));
+                        }
                     }
                 }
                 else
@@ -226,7 +242,11 @@ public sealed partial class Keymap
                 if (reader.TokenType != JsonTokenType.String)
                 {
                     errors.Add(At(bytes, at, "an action with an argument is [\"name\", argument]"));
-                    if (reader.TokenType != JsonTokenType.EndArray) SkipToEndOfArray(ref reader);
+                    if (reader.TokenType != JsonTokenType.EndArray)
+                    {
+                        SkipToEndOfArray(ref reader);
+                    }
+
                     return false;
                 }
                 action = reader.GetString();
@@ -246,7 +266,11 @@ public sealed partial class Keymap
                     SkipToEndOfArray(ref reader);
                     return false;
                 }
-                if (reader.TokenType == JsonTokenType.EndArray) return true;
+                if (reader.TokenType == JsonTokenType.EndArray)
+                {
+                    return true;
+                }
+
                 reader.Read();
                 if (reader.TokenType != JsonTokenType.EndArray)
                 {
@@ -265,17 +289,31 @@ public sealed partial class Keymap
     static void SkipToEndOfArray(ref Utf8JsonReader reader)
     {
         int depth = 1;
-        if (reader.TokenType is JsonTokenType.StartArray or JsonTokenType.StartObject) depth++;
+        if (reader.TokenType is JsonTokenType.StartArray or JsonTokenType.StartObject)
+        {
+            depth++;
+        }
+
         while (depth > 0 && reader.Read())
         {
-            if (reader.TokenType is JsonTokenType.StartArray or JsonTokenType.StartObject) depth++;
-            else if (reader.TokenType is JsonTokenType.EndArray or JsonTokenType.EndObject) depth--;
+            if (reader.TokenType is JsonTokenType.StartArray or JsonTokenType.StartObject)
+            {
+                depth++;
+            }
+            else if (reader.TokenType is JsonTokenType.EndArray or JsonTokenType.EndObject)
+            {
+                depth--;
+            }
         }
     }
 
     static (int Type, object? Made, string? Problem) Make(string name, in Arg arg)
     {
-        if (Find(name) is not { } named) return (0, null, $"unknown action \"{name}\" (register it with Keymap.Register)");
+        if (Find(name) is not { } named)
+        {
+            return (0, null, $"unknown action \"{name}\" (register it with Keymap.Register)");
+        }
+
         switch (arg.Kind)
         {
             case ArgKind.None when named.None != null: return (named.Type, named.None(), null);
@@ -294,7 +332,10 @@ public sealed partial class Keymap
         for (long i = 0; i < index && i < bytes.Length; i++)
         {
             if (bytes[i] == (byte)'\n') { line++; column = 1; }
-            else if ((bytes[i] & 0xC0) != 0x80) column++;   // count characters, not UTF-8 continuation bytes
+            else if ((bytes[i] & 0xC0) != 0x80)
+            {
+                column++;   // count characters, not UTF-8 continuation bytes
+            }
         }
         return new KeymapError(line, column, message);
     }

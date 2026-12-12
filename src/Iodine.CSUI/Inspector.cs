@@ -22,9 +22,17 @@ public sealed partial class SignalWindow
         get => _inspecting;
         set
         {
-            if (value == _inspecting) return;
+            if (value == _inspecting)
+            {
+                return;
+            }
+
             _inspecting = _picking = value;
-            if (!value) _inspected = default;
+            if (!value)
+            {
+                _inspected = default;
+            }
+
             InspectorChanged();
         }
     }
@@ -59,13 +67,26 @@ public sealed partial class SignalWindow
             if (_devtools != null || (_host is PlatformWindow && !_inspecting))
             {
                 var dev = _devtools ?? OpenDevTools();
-                if (_picking) StopPicking();
-                else dev.Pick();
+                if (_picking)
+                {
+                    StopPicking();
+                }
+                else
+                {
+                    dev.Pick();
+                }
+
                 return true;
             }
             // Closed: open and pick. Picking: close. Showing a picked node: pick again.
-            if (!_inspecting) InspectorOpen = true;
-            else if (_picking) InspectorOpen = false;
+            if (!_inspecting)
+            {
+                InspectorOpen = true;
+            }
+            else if (_picking)
+            {
+                InspectorOpen = false;
+            }
             else
             {
                 _picking = true;
@@ -73,11 +94,19 @@ public sealed partial class SignalWindow
             }
             return true;
         }
-        if (!_inspecting) return false;
+        if (!_inspecting)
+        {
+            return false;
+        }
+
         _repaint = true;    // the panel shows live values: draw it again after whatever this does
         if (!_picking)
         {
-            if (_inspected.IsAlive) return false;
+            if (_inspected.IsAlive)
+            {
+                return false;
+            }
+
             _inspected = default;
             return false;
         }
@@ -113,17 +142,32 @@ public sealed partial class SignalWindow
                 case Key.Right: next = tree.NextSibling(at); break;
                 case Key.Left:
                     int p = tree.Parent(at);
-                    for (int c = p == 0 ? 0 : tree.FirstChild(p); c != 0 && c != at; c = tree.NextSibling(c)) next = c;
+                    for (int c = p == 0 ? 0 : tree.FirstChild(p); c != 0 && c != at; c = tree.NextSibling(c))
+                    {
+                        next = c;
+                    }
+
                     break;
                 case Key.Enter or Key.Escape:
                     _picking = false;
-                    if (k.Key == Key.Enter) Picked();
-                    else if (_devtools != null) StopPicking();
+                    if (k.Key == Key.Enter)
+                    {
+                        Picked();
+                    }
+                    else if (_devtools != null)
+                    {
+                        StopPicking();
+                    }
+
                     InspectorChanged();
                     return true;
                 default: return false;
             }
-            if (next != 0) _inspected = _store.NodeOf(next);
+            if (next != 0)
+            {
+                _inspected = _store.NodeOf(next);
+            }
+
             InspectorChanged();
             return true;
         }
@@ -140,14 +184,28 @@ public sealed partial class SignalWindow
         {
             var tree = _store.Tree;
             ref readonly var st = ref tree.StyleOf(id);
-            if (st.Hidden) return 0;
+            if (st.Hidden)
+            {
+                return 0;
+            }
+
             var at = _store.WindowOrigin(id);
             ref readonly var box = ref tree.Box(id);
             bool inside = p.X >= at.X && p.Y >= at.Y && p.X < at.X + box.Width && p.Y < at.Y + box.Height;
-            if (!inside && st.ClipsContent) return 0;
+            if (!inside && st.ClipsContent)
+            {
+                return 0;
+            }
+
             int found = 0;
             for (int c = tree.FirstChild(id); c != 0; c = tree.NextSibling(c))
-                if (Find(c) is var f and not 0) found = f;   // the last child drawn is on top
+            {
+                if (Find(c) is var f and not 0)
+                {
+                    found = f;   // the last child drawn is on top
+                }
+            }
+
             return found != 0 ? found : inside ? id : 0;
         }
     }
@@ -163,12 +221,23 @@ public sealed partial class SignalWindow
 
     void PaintInspector(Bounds window, float scale)
     {
-        if (!_inspecting) return;
+        if (!_inspecting)
+        {
+            return;
+        }
+
         _noHits = true;
         _scene.PushLayer(System.Numerics.Matrix3x2.Identity, 1);
-        if (_inspected.IsAlive) PaintBoxModel(_inspected.Id, window, scale);
+        if (_inspected.IsAlive)
+        {
+            PaintBoxModel(_inspected.Id, window, scale);
+        }
         // With DevTools open, what the panel would say is in its window.
-        if (_devtools == null) PaintPanel(window, scale);
+        if (_devtools == null)
+        {
+            PaintPanel(window, scale);
+        }
+
         _scene.PopLayer();
         _noHits = false;
     }
@@ -208,7 +277,11 @@ public sealed partial class SignalWindow
 
         void Fill(Bounds r, Rgba c, float radius)
         {
-            if (r.Width <= 0 || r.Height <= 0) return;
+            if (r.Width <= 0 || r.Height <= 0)
+            {
+                return;
+            }
+
             Painter.PaintBox(_scene, new Style { Background = c, CornerRadii = Corners.All(radius) }, r, window, scale, false);
         }
     }
@@ -222,8 +295,16 @@ public sealed partial class SignalWindow
         var mask = new Bounds(panel.X * scale, 0, panel.Width * scale, window.Height);
         foreach (var (text, kind) in PanelLines())
         {
-            if (y > vh - LineHeight) break;
-            if (kind == 2) y += 6;
+            if (y > vh - LineHeight)
+            {
+                break;
+            }
+
+            if (kind == 2)
+            {
+                y += 6;
+            }
+
             var line = _host.Text.Shape(text, FontSize);
             _host.Text.Paint(_scene, line, new Point(x, y), kind == 1 ? Dim : kind == 2 ? Heading : Ink, mask, scale);
             y += LineHeight;
@@ -248,7 +329,11 @@ public sealed partial class SignalWindow
             var at = _store.WindowOrigin(id);
 
             var path = new List<string>();
-            for (int n = id; n != 0 && path.Count < 7; n = tree.Parent(n)) path.Add(n == _root.Id ? "window" : KindOf(n));
+            for (int n = id; n != 0 && path.Count < 7; n = tree.Parent(n))
+            {
+                path.Add(n == _root.Id ? "window" : KindOf(n));
+            }
+
             path.Reverse();
             lines.Add((string.Join(" › ", path), 1));
             lines.Add(($"{KindOf(id)} #{id}", 2));
@@ -264,9 +349,20 @@ public sealed partial class SignalWindow
             // Bound colours live beside the style; show what the node paints with.
             var shown = st;
             shown.Background = _store.BackgroundOf(id);
-            if (_store.TextColorOf(id) is { } tc) shown.TextColor = tc;
-            foreach (var s in StyleLines(shown)) lines.Add((s, 0));
-            if (lines.Count == before) lines.Add(("defaults", 1));
+            if (_store.TextColorOf(id) is { } tc)
+            {
+                shown.TextColor = tc;
+            }
+
+            foreach (var s in StyleLines(shown))
+            {
+                lines.Add((s, 0));
+            }
+
+            if (lines.Count == before)
+            {
+                lines.Add(("defaults", 1));
+            }
 
             lines.Add(("State", 2));
             string states = StatesText(id);
@@ -291,11 +387,27 @@ public sealed partial class SignalWindow
     {
         var flags = _store.Ui[id].Flags;
         var states = new List<string>();
-        if ((flags & UiFlags.Hovered) != 0) states.Add("hovered");
-        if ((flags & UiFlags.Focused) != 0) states.Add("focused");
-        if (_store.IsDisabled(id)) states.Add("disabled");
+        if ((flags & UiFlags.Hovered) != 0)
+        {
+            states.Add("hovered");
+        }
+
+        if ((flags & UiFlags.Focused) != 0)
+        {
+            states.Add("focused");
+        }
+
+        if (_store.IsDisabled(id))
+        {
+            states.Add("disabled");
+        }
+
         var on = _store.StatesNow(id);
-        if (on != NodeStates.None) states.Add("styled as " + on.ToString().ToLowerInvariant().Replace(",", " +"));
+        if (on != NodeStates.None)
+        {
+            states.Add("styled as " + on.ToString().ToLowerInvariant().Replace(",", " +"));
+        }
+
         if ((flags & UiFlags.Scroll) != 0 && LayoutTree.IsScrollContainer(_store.Tree.StyleOf(id))) { var s = _store.ScrollOf(id); states.Add($"scrolled {Num(s.X)}, {Num(s.Y)}"); }
         return string.Join(", ", states);
     }
@@ -305,34 +417,85 @@ public sealed partial class SignalWindow
     {
         var flags = _store.Ui[id].Flags;
         var handlers = new List<string>();
-        if (_store.Clicks[id] != null) handlers.Add("click");
-        if ((flags & UiFlags.MouseDown) != 0) handlers.Add("mouse down");
-        if ((flags & UiFlags.Hover) != 0) handlers.Add("hover");
-        if ((flags & UiFlags.Input) != 0) handlers.Add("keys/focus");
-        if ((flags & UiFlags.Focusable) != 0) handlers.Add("focusable");
-        if ((flags & UiFlags.Draggable) != 0) handlers.Add("draggable");
-        if ((flags & UiFlags.DropTarget) != 0) handlers.Add("drop target");
+        if (_store.Clicks[id] != null)
+        {
+            handlers.Add("click");
+        }
+
+        if ((flags & UiFlags.MouseDown) != 0)
+        {
+            handlers.Add("mouse down");
+        }
+
+        if ((flags & UiFlags.Hover) != 0)
+        {
+            handlers.Add("hover");
+        }
+
+        if ((flags & UiFlags.Input) != 0)
+        {
+            handlers.Add("keys/focus");
+        }
+
+        if ((flags & UiFlags.Focusable) != 0)
+        {
+            handlers.Add("focusable");
+        }
+
+        if ((flags & UiFlags.Draggable) != 0)
+        {
+            handlers.Add("draggable");
+        }
+
+        if ((flags & UiFlags.DropTarget) != 0)
+        {
+            handlers.Add("drop target");
+        }
+
         if (_store.ActionsOf(id) is { } actions)
         {
-            if (actions.HasContext) handlers.Add($"key context {actions.Describe()}");
-            if (actions.Handlers.Count > 0) handlers.Add($"{actions.Handlers.Count} action{(actions.Handlers.Count == 1 ? "" : "s")}");
+            if (actions.HasContext)
+            {
+                handlers.Add($"key context {actions.Describe()}");
+            }
+
+            if (actions.Handlers.Count > 0)
+            {
+                handlers.Add($"{actions.Handlers.Count} action{(actions.Handlers.Count == 1 ? "" : "s")}");
+            }
         }
-        if ((flags & UiFlags.StateStyled) != 0) handlers.Add("state styles");
-        if (_store.AccessOf(id) is { Role: not Role.Unknown } info) handlers.Add($"role {info.Role}");
+        if ((flags & UiFlags.StateStyled) != 0)
+        {
+            handlers.Add("state styles");
+        }
+
+        if (_store.AccessOf(id) is { Role: not Role.Unknown } info)
+        {
+            handlers.Add($"role {info.Role}");
+        }
+
         return string.Join(", ", handlers);
     }
 
     /// <summary>How many nodes this window's tree holds (not other windows', DevTools' among them).</summary>
     internal int NodeCount()
     {
-        if (!_root.IsAlive) return 0;
+        if (!_root.IsAlive)
+        {
+            return 0;
+        }
+
         var tree = _store.Tree;
         return Count(_root.Id);
 
         int Count(int id)
         {
             int n = 1;
-            for (int c = tree.FirstChild(id); c != 0; c = tree.NextSibling(c)) n += Count(c);
+            for (int c = tree.FirstChild(id); c != 0; c = tree.NextSibling(c))
+            {
+                n += Count(c);
+            }
+
             return n;
         }
     }
@@ -351,9 +514,16 @@ public sealed partial class SignalWindow
     /// </summary>
     public DevTools OpenDevTools()
     {
-        if (_devtools != null) return _devtools;
+        if (_devtools != null)
+        {
+            return _devtools;
+        }
+
         if (_host is not PlatformWindow platform)
+        {
             throw new InvalidOperationException("This window is not on the platform: open DevTools with a host of its own, OpenDevTools(host).");
+        }
+
         return CSUI.DevTools.InPlatformWindow(this, platform);
     }
 
@@ -388,20 +558,35 @@ public sealed partial class SignalWindow
     /// <summary>A node picked while DevTools is open goes to it, and the outline goes until DevTools asks for one.</summary>
     void Picked()
     {
-        if (_devtools is not { } dev) return;
+        if (_devtools is not { } dev)
+        {
+            return;
+        }
+
         var node = _inspected;
         _inspecting = false;
         _inspected = default;
         dev.PickingChanged(false);
-        if (node.IsAlive) dev.Select(node);
+        if (node.IsAlive)
+        {
+            dev.Select(node);
+        }
     }
 
     /// <summary>Outline <paramref name="node"/> for DevTools (a row hovered in its tree), or nothing for none.</summary>
     internal void Highlight(Node node)
     {
-        if (_picking) return;
+        if (_picking)
+        {
+            return;
+        }
+
         bool show = node.IsAlive;
-        if (!show && !_inspecting) return;
+        if (!show && !_inspecting)
+        {
+            return;
+        }
+
         _inspecting = show;
         _inspected = node;
         InspectorChanged();
@@ -410,39 +595,124 @@ public sealed partial class SignalWindow
     static IEnumerable<string> StyleLines(Style st)
     {
         var d = Style.Default;
-        if (st.Display == Display.Grid) yield return "grid";
+        if (st.Display == Display.Grid)
+        {
+            yield return "grid";
+        }
         else if (st.Direction != d.Direction || st.Wrap != d.Wrap)
+        {
             yield return $"flex {st.Direction.ToString().ToLowerInvariant()}{(st.Wrap != FlexWrap.NoWrap ? " " + st.Wrap.ToString().ToLowerInvariant() : "")}";
-        if (st.Position != d.Position) yield return $"position {st.Position.ToString().ToLowerInvariant()}";
-        if (st.Width != d.Width || st.Height != d.Height) yield return $"size {Len(st.Width)} × {Len(st.Height)}";
-        if (st.MinWidth != d.MinWidth || st.MinHeight != d.MinHeight) yield return $"min {Len(st.MinWidth)} × {Len(st.MinHeight)}";
-        if (st.MaxWidth != d.MaxWidth || st.MaxHeight != d.MaxHeight) yield return $"max {Len(st.MaxWidth)} × {Len(st.MaxHeight)}";
+        }
+
+        if (st.Position != d.Position)
+        {
+            yield return $"position {st.Position.ToString().ToLowerInvariant()}";
+        }
+
+        if (st.Width != d.Width || st.Height != d.Height)
+        {
+            yield return $"size {Len(st.Width)} × {Len(st.Height)}";
+        }
+
+        if (st.MinWidth != d.MinWidth || st.MinHeight != d.MinHeight)
+        {
+            yield return $"min {Len(st.MinWidth)} × {Len(st.MinHeight)}";
+        }
+
+        if (st.MaxWidth != d.MaxWidth || st.MaxHeight != d.MaxHeight)
+        {
+            yield return $"max {Len(st.MaxWidth)} × {Len(st.MaxHeight)}";
+        }
+
         if (st.FlexGrow != d.FlexGrow || st.FlexShrink != d.FlexShrink || st.FlexBasis != d.FlexBasis)
+        {
             yield return $"grow {Num(st.FlexGrow)}  shrink {Num(st.FlexShrink)}  basis {Len(st.FlexBasis)}";
-        if (st.AspectRatio != 0) yield return $"aspect {Num(st.AspectRatio, 3)}";
-        if (st.Padding != d.Padding) yield return $"padding {EdgesText(st.Padding)}";
-        if (st.Margin != d.Margin) yield return $"margin {EdgesText(st.Margin)}";
-        if (st.RowGap != 0 || st.ColumnGap != 0) yield return $"gap {Num(st.RowGap)} rows, {Num(st.ColumnGap)} columns";
+        }
+
+        if (st.AspectRatio != 0)
+        {
+            yield return $"aspect {Num(st.AspectRatio, 3)}";
+        }
+
+        if (st.Padding != d.Padding)
+        {
+            yield return $"padding {EdgesText(st.Padding)}";
+        }
+
+        if (st.Margin != d.Margin)
+        {
+            yield return $"margin {EdgesText(st.Margin)}";
+        }
+
+        if (st.RowGap != 0 || st.ColumnGap != 0)
+        {
+            yield return $"gap {Num(st.RowGap)} rows, {Num(st.ColumnGap)} columns";
+        }
+
         if (st.AlignItems != d.AlignItems || st.JustifyContent != d.JustifyContent)
+        {
             yield return $"align {st.AlignItems.ToString().ToLowerInvariant()}  justify {st.JustifyContent.ToString().ToLowerInvariant()}";
+        }
+
         if (st.OverflowX != Overflow.Visible || st.OverflowY != Overflow.Visible)
+        {
             yield return $"overflow {st.OverflowX.ToString().ToLowerInvariant()} {st.OverflowY.ToString().ToLowerInvariant()}";
-        if (!st.Background.IsTransparent) yield return $"background {Hex(st.Background)}";
-        if (!st.BackgroundGradient.IsNone) yield return "background gradient";
-        if (!st.BorderWidths.IsZero) yield return $"border {EdgesText(st.BorderWidths)} {Hex(st.BorderColor)}";
-        if (st.CornerRadii != d.CornerRadii) yield return $"radius {Num(st.CornerRadii.TopLeft)} {Num(st.CornerRadii.TopRight)} {Num(st.CornerRadii.BottomRight)} {Num(st.CornerRadii.BottomLeft)}";
-        if (st.TextColor is { } tc) yield return $"text {Hex(tc)}";
+        }
+
+        if (!st.Background.IsTransparent)
+        {
+            yield return $"background {Hex(st.Background)}";
+        }
+
+        if (!st.BackgroundGradient.IsNone)
+        {
+            yield return "background gradient";
+        }
+
+        if (!st.BorderWidths.IsZero)
+        {
+            yield return $"border {EdgesText(st.BorderWidths)} {Hex(st.BorderColor)}";
+        }
+
+        if (st.CornerRadii != d.CornerRadii)
+        {
+            yield return $"radius {Num(st.CornerRadii.TopLeft)} {Num(st.CornerRadii.TopRight)} {Num(st.CornerRadii.BottomRight)} {Num(st.CornerRadii.BottomLeft)}";
+        }
+
+        if (st.TextColor is { } tc)
+        {
+            yield return $"text {Hex(tc)}";
+        }
+
         if (st.FontSize is { } fs || st.FontWeight is not null)
+        {
             yield return $"font {(st.FontSize is { } size ? Num(size) + " px" : "inherited")} {st.FontWeight?.ToString().ToLowerInvariant()}";
-        if (st.Cursor != d.Cursor) yield return $"cursor {st.Cursor.ToString().ToLowerInvariant()}";
+        }
+
+        if (st.Cursor != d.Cursor)
+        {
+            yield return $"cursor {st.Cursor.ToString().ToLowerInvariant()}";
+        }
     }
 
     internal string KindOf(int id)
     {
         var flags = _store.Ui[id].Flags;
-        if ((flags & UiFlags.Editor) != 0) return _store.EditorRef(id).Multiline ? "textarea" : "textfield";
-        if ((flags & UiFlags.Text) != 0) return "text";
-        if (_store.ContentOf(id) is { } content) return content.Kind.ToString().ToLowerInvariant();
+        if ((flags & UiFlags.Editor) != 0)
+        {
+            return _store.EditorRef(id).Multiline ? "textarea" : "textfield";
+        }
+
+        if ((flags & UiFlags.Text) != 0)
+        {
+            return "text";
+        }
+
+        if (_store.ContentOf(id) is { } content)
+        {
+            return content.Kind.ToString().ToLowerInvariant();
+        }
+
         return "div";
     }
 
@@ -456,8 +726,16 @@ public sealed partial class SignalWindow
     internal static string Hex(Rgba c)
     {
         var sb = new StringBuilder("#");
-        foreach (var v in (ReadOnlySpan<float>)[c.R, c.G, c.B]) sb.Append(((int)MathF.Round(Math.Clamp(v, 0, 1) * 255)).ToString("X2", CultureInfo.InvariantCulture));
-        if (c.A < 1) sb.Append(' ').Append(Num(c.A, 2));
+        foreach (var v in (ReadOnlySpan<float>)[c.R, c.G, c.B])
+        {
+            sb.Append(((int)MathF.Round(Math.Clamp(v, 0, 1) * 255)).ToString("X2", CultureInfo.InvariantCulture));
+        }
+
+        if (c.A < 1)
+        {
+            sb.Append(' ').Append(Num(c.A, 2));
+        }
+
         return sb.ToString();
     }
 }

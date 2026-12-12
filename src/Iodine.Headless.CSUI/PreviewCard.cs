@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.Headless.CSUI;
@@ -95,7 +96,11 @@ public sealed class PreviewCard
     /// <summary>Open it from code on <paramref name="trigger"/>, one of its triggers: a card always opens on one.</summary>
     public void Show(Node trigger)
     {
-        if (trigger == default) throw new ArgumentException("A preview card opens on one of its triggers.", nameof(trigger));
+        if (trigger == default)
+        {
+            throw new ArgumentException("A preview card opens on one of its triggers.", nameof(trigger));
+        }
+
         _store.Show(trigger);
     }
 

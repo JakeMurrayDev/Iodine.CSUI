@@ -148,17 +148,32 @@ internal static unsafe partial class HB
     {
         uint size = 0;
         uint length = OtNameGetUtf16(face, nameId, IntPtr.Zero, ref size, null);
-        if (length == 0) return null;
+        if (length == 0)
+        {
+            return null;
+        }
+
         var chars = new char[length + 1];
         size = (uint)chars.Length;
-        fixed (char* p = chars) OtNameGetUtf16(face, nameId, IntPtr.Zero, ref size, p);
+        fixed (char* p = chars)
+        {
+            OtNameGetUtf16(face, nameId, IntPtr.Zero, ref size, p);
+        }
+
         return new string(chars, 0, (int)size);
     }
 
     public static IntPtr Language(string tag)
     {
         Span<byte> bytes = stackalloc byte[tag.Length];
-        for (int i = 0; i < tag.Length; i++) bytes[i] = (byte)tag[i];
-        fixed (byte* p = bytes) return LanguageFromString(p, bytes.Length);
+        for (int i = 0; i < tag.Length; i++)
+        {
+            bytes[i] = (byte)tag[i];
+        }
+
+        fixed (byte* p = bytes)
+        {
+            return LanguageFromString(p, bytes.Length);
+        }
     }
 }

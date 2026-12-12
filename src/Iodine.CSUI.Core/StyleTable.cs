@@ -65,15 +65,30 @@ public sealed class StyleTable
 
     public void AddRef(int id)
     {
-        if (id != DefaultId) _meta[id].Refs++;
+        if (id != DefaultId)
+        {
+            _meta[id].Refs++;
+        }
     }
 
     public void Release(int id)
     {
-        if (id == DefaultId) return;
+        if (id == DefaultId)
+        {
+            return;
+        }
+
         ref var m = ref _meta[id];
-        if (--m.Refs > 0) return;
-        if (m.Interned) Unlink(id);
+        if (--m.Refs > 0)
+        {
+            return;
+        }
+
+        if (m.Interned)
+        {
+            Unlink(id);
+        }
+
         m = default;
         m.Next = _free;
         _free = id;
@@ -101,11 +116,19 @@ public sealed class StyleTable
     public int Intern(int id)
     {
         ref var m = ref _meta[id];
-        if (m.Interned) return id;
+        if (m.Interned)
+        {
+            return id;
+        }
+
         int hash = Hash(in _styles[id]);
         for (int e = _buckets[hash & (_buckets.Length - 1)]; e != 0; e = _meta[e].Next)
         {
-            if (_meta[e].Hash != hash || !Same(e, id)) continue;
+            if (_meta[e].Hash != hash || !Same(e, id))
+            {
+                continue;
+            }
+
             _meta[e].Refs++;
             Release(id);
             return e;
@@ -120,9 +143,17 @@ public sealed class StyleTable
     public int Reshare(int id)
     {
         int origin = _meta[id].Origin;
-        if (origin == 0 || _meta[id].Interned) return id;
+        if (origin == 0 || _meta[id].Interned)
+        {
+            return id;
+        }
+
         ref var o = ref _meta[origin];
-        if (o.Refs == 0 || !o.Interned || !Same(origin, id)) return id;
+        if (o.Refs == 0 || !o.Interned || !Same(origin, id))
+        {
+            return id;
+        }
+
         o.Refs++;
         Release(id);
         return origin;
@@ -131,7 +162,11 @@ public sealed class StyleTable
     /// <summary>Free everything except the default style (for trees rebuilt every frame).</summary>
     public void Clear()
     {
-        if (_interned > 1) Array.Clear(_buckets);
+        if (_interned > 1)
+        {
+            Array.Clear(_buckets);
+        }
+
         Array.Clear(_meta, DefaultId + 1, _top - DefaultId - 1);
         _top = DefaultId + 1;
         _free = 0;
@@ -169,7 +204,11 @@ public sealed class StyleTable
 
     void Link(int id, int hash)
     {
-        if (_interned + 1 > _buckets.Length * 3 / 4) Rehash();
+        if (_interned + 1 > _buckets.Length * 3 / 4)
+        {
+            Rehash();
+        }
+
         ref var m = ref _meta[id];
         m.Hash = hash;
         m.Interned = true;
@@ -183,7 +222,11 @@ public sealed class StyleTable
     {
         ref var m = ref _meta[id];
         ref int at = ref _buckets[m.Hash & (_buckets.Length - 1)];
-        while (at != id) at = ref _meta[at].Next;
+        while (at != id)
+        {
+            at = ref _meta[at].Next;
+        }
+
         at = m.Next;
         m.Next = 0;
         m.Interned = false;
@@ -196,7 +239,11 @@ public sealed class StyleTable
         for (int id = 1; id < _top; id++)
         {
             ref var m = ref _meta[id];
-            if (m.Refs == 0 || !m.Interned) continue;
+            if (m.Refs == 0 || !m.Interned)
+            {
+                continue;
+            }
+
             ref int head = ref buckets[m.Hash & (buckets.Length - 1)];
             m.Next = head;
             head = id;
@@ -224,8 +271,16 @@ public sealed class StyleTable
             h2 = (h2 ^ words[i + 2]) * P;
             h3 = (h3 ^ words[i + 3]) * P;
         }
-        for (; i < words.Length; i++) h0 = (h0 ^ words[i]) * P;
-        for (int b = words.Length * 8; b < bytes.Length; b++) h1 = (h1 ^ bytes[b]) * P;
+        for (; i < words.Length; i++)
+        {
+            h0 = (h0 ^ words[i]) * P;
+        }
+
+        for (int b = words.Length * 8; b < bytes.Length; b++)
+        {
+            h1 = (h1 ^ bytes[b]) * P;
+        }
+
         ulong h = h0 ^ BitOperations.RotateLeft(h1, 17) ^ BitOperations.RotateLeft(h2, 31) ^ BitOperations.RotateLeft(h3, 47);
         h ^= h >> 29;
         h *= 0xBF58476D1CE4E5B9;

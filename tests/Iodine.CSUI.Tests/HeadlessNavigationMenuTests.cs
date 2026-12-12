@@ -1,6 +1,7 @@
 using Iodine.CSUI;
 using Iodine.CSUI.Testing;
 using Iodine.Headless.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Tests;
@@ -85,14 +86,14 @@ public class HeadlessNavigationMenuTests
         using var w = NavWindow(nav, out var a);
         w.Get(Role.Navigation);
         var list = w.Get(Role.List);
-        Assert.Equal(4, list.Children.Count);
-        Assert.All(list.Children, item => Assert.Equal(Role.ListItem, item.Role));
+        list.Children.Count.Should().Be(4);
+        list.Children.Should().AllSatisfy(item => item.Role.Should().Be(Role.ListItem));
         var products = w.Get(Role.Button, "Products");
-        Assert.True(products.Has(AccessStates.Collapsed));
-        Assert.True(w.Get(Role.Button, "Account").Has(AccessStates.Disabled));
-        Assert.True(w.Get(Role.Link, "Blog").Current);           // the page the app is on
-        Assert.Null(w.Query(Role.Link, "Phones"));               // the panels build as they show
-        Assert.Equal(0, a.ProductsBuilt);
+        products.Has(AccessStates.Collapsed).Should().BeTrue();
+        w.Get(Role.Button, "Account").Has(AccessStates.Disabled).Should().BeTrue();
+        w.Get(Role.Link, "Blog").Current.Should().BeTrue();           // the page the app is on
+        w.Query(Role.Link, "Phones").Should().BeNull();               // the panels build as they show
+        a.ProductsBuilt.Should().Be(0);
     });
 
     // ---------------------------------------------------------------- the pointer
@@ -104,21 +105,21 @@ public class HeadlessNavigationMenuTests
         using var w = NavWindow(nav, out var a);
         a.Before.Focus();
         w.Draw().Hover(a.Products).Advance(Ms(30));
-        Assert.False(nav.Open);
+        nav.Open.Should().BeFalse();
         w.Advance(Ms(30));
-        Assert.True(nav.Open);
-        Assert.Same(a.ProductsItem, nav.Value);
-        Assert.True(a.ProductsItem.IsActive);
-        Assert.Equal(ChangeReason.TriggerHover, nav.Reason);
-        Assert.Equal(ActivationDirection.None, nav.ActivationDirection);
-        Assert.Equal("Before", FocusedName(w));                  // opening never moves focus
-        Assert.True(w.Get(Role.Button, "Products").Has(AccessStates.Expanded));
-        Assert.True((a.Icon.States & NodeStates.Open) != 0);
-        Assert.Equal(2, w.QueryAll(Role.Navigation).Count);      // the popup is one too
+        nav.Open.Should().BeTrue();
+        nav.Value.Should().BeSameAs(a.ProductsItem);
+        a.ProductsItem.IsActive.Should().BeTrue();
+        nav.Reason.Should().Be(ChangeReason.TriggerHover);
+        nav.ActivationDirection.Should().Be(ActivationDirection.None);
+        FocusedName(w).Should().Be("Before");                  // opening never moves focus
+        w.Get(Role.Button, "Products").Has(AccessStates.Expanded).Should().BeTrue();
+        ((a.Icon.States & NodeStates.Open) != 0).Should().BeTrue();
+        w.QueryAll(Role.Navigation).Count.Should().Be(2);      // the popup is one too
         w.Get(Role.Link, "Phones");
-        Assert.Equal(a.Products.WindowPosition.Y + 30 + 8, a.Positioner.WindowPosition.Y);
-        Assert.Equal(300, a.Popup.Layout.Width);                  // no size moving as it opens
-        Assert.Equal(120, a.Popup.Layout.Height);
+        a.Positioner.WindowPosition.Y.Should().Be(a.Products.WindowPosition.Y + 30 + 8);
+        a.Popup.Layout.Width.Should().Be(300);                  // no size moving as it opens
+        a.Popup.Layout.Height.Should().Be(120);
     });
 
     [Fact]
@@ -128,12 +129,12 @@ public class HeadlessNavigationMenuTests
         using var w = NavWindow(nav, out var a);
         w.Window.Dispatch(new MouseMoveEvent(((Target)a.Products).Point, Pointer: PointerKind.Touch));
         w.Advance(Ms(200));
-        Assert.False(nav.Open);
+        nav.Open.Should().BeFalse();
         Tap(w, a.Products);
-        Assert.Same(a.ProductsItem, nav.Value);
-        Assert.Equal(ChangeReason.TriggerPress, nav.Reason);
+        nav.Value.Should().BeSameAs(a.ProductsItem);
+        nav.Reason.Should().Be(ChangeReason.TriggerPress);
         Tap(w, a.Docs);                                          // another trigger: it moves, never closes
-        Assert.Same(a.DocsItem, nav.Value);
+        nav.Value.Should().BeSameAs(a.DocsItem);
     });
 
     [Fact]
@@ -142,17 +143,17 @@ public class HeadlessNavigationMenuTests
         var nav = new NavigationMenu();
         using var w = NavWindow(nav, out var a);
         w.Click(a.Products);
-        Assert.Equal(ChangeReason.TriggerPress, nav.Reason);
+        nav.Reason.Should().Be(ChangeReason.TriggerPress);
         w.Hover(a.Docs);                                         // pressed open: leaving the trigger holds nothing back
-        Assert.Same(a.DocsItem, nav.Value);
-        Assert.Equal(ChangeReason.TriggerHover, nav.Reason);     // and now the pointer has it
-        Assert.Equal(ActivationDirection.Right, nav.ActivationDirection);
+        nav.Value.Should().BeSameAs(a.DocsItem);
+        nav.Reason.Should().Be(ChangeReason.TriggerHover);     // and now the pointer has it
+        nav.ActivationDirection.Should().Be(ActivationDirection.Right);
         w.Hover(a.Products).Advance(Ms(50));
-        Assert.Same(a.ProductsItem, nav.Value);
-        Assert.Equal(ActivationDirection.Left, nav.ActivationDirection);
+        nav.Value.Should().BeSameAs(a.ProductsItem);
+        nav.ActivationDirection.Should().Be(ActivationDirection.Left);
         w.Click(a.Docs);                                         // a click on another trigger moves it, never closes
-        Assert.Same(a.DocsItem, nav.Value);
-        Assert.Equal(ChangeReason.TriggerPress, nav.Reason);
+        nav.Value.Should().BeSameAs(a.DocsItem);
+        nav.Reason.Should().Be(ChangeReason.TriggerPress);
     });
 
     [Fact]
@@ -163,22 +164,22 @@ public class HeadlessNavigationMenuTests
         w.Hover(a.Products).Advance(Ms(60));
         var p = a.Products.WindowPosition;
         w.Hover(new Point(p.X + 102, p.Y + 28));                 // onto Docs, heading down to the popup
-        Assert.Same(a.ProductsItem, nav.Value);
+        nav.Value.Should().BeSameAs(a.ProductsItem);
         w.Hover(new Point(p.X + 106, p.Y + 31));                 // between the row and the popup
-        Assert.Same(a.ProductsItem, nav.Value);
+        nav.Value.Should().BeSameAs(a.ProductsItem);
         w.Hover(a.Phones).Advance(Ms(100));                      // there
-        Assert.Same(a.ProductsItem, nav.Value);
+        nav.Value.Should().BeSameAs(a.ProductsItem);
         w.Hover(a.Docs);                                         // from the popup to a trigger: at once
-        Assert.Same(a.DocsItem, nav.Value);
+        nav.Value.Should().BeSameAs(a.DocsItem);
 
         // Stopping on the other trigger on the way moves it there, once the corridor gives up on the popup.
         w.Hover(a.Products).Advance(Ms(50));
-        Assert.Same(a.ProductsItem, nav.Value);
+        nav.Value.Should().BeSameAs(a.ProductsItem);
         w.Hover(new Point(p.X + 102, p.Y + 28));
-        Assert.Same(a.ProductsItem, nav.Value);
+        nav.Value.Should().BeSameAs(a.ProductsItem);
         w.Advance(Ms(50));
-        Assert.Same(a.DocsItem, nav.Value);
-        Assert.Equal(ChangeReason.TriggerHover, nav.Reason);
+        nav.Value.Should().BeSameAs(a.DocsItem);
+        nav.Reason.Should().Be(ChangeReason.TriggerHover);
     });
 
     [Fact]
@@ -189,17 +190,17 @@ public class HeadlessNavigationMenuTests
         a.Before.Focus();
         w.Draw().Hover(a.Products).Advance(Ms(60));
         w.Hover(new Point(700, 500)).Advance(Ms(30));
-        Assert.True(nav.Open);
+        nav.Open.Should().BeTrue();
         w.Advance(Ms(30));
-        Assert.False(nav.Open);
-        Assert.Equal(ChangeReason.TriggerHover, nav.Reason);
-        Assert.Equal("Before", FocusedName(w));
+        nav.Open.Should().BeFalse();
+        nav.Reason.Should().Be(ChangeReason.TriggerHover);
+        FocusedName(w).Should().Be("Before");
         w.Advance(Ms(200));
 
         w.Click(a.Products).Hover(new Point(700, 500)).Advance(Ms(200));
-        Assert.True(nav.Open);
+        nav.Open.Should().BeTrue();
         w.Hover(a.Phones).Hover(new Point(700, 500)).Advance(Ms(200));
-        Assert.True(nav.Open);
+        nav.Open.Should().BeTrue();
     });
 
     [Fact]
@@ -209,19 +210,19 @@ public class HeadlessNavigationMenuTests
         var nav = new NavigationMenu { OnChange = (NavigationMenuItem? _, ref ChangeDetails _) => heard++ };
         using var w = NavWindow(nav, out var a);
         w.Hover(a.Products).Advance(Ms(60));
-        Assert.Equal(1, heard);
+        heard.Should().Be(1);
         w.Click(a.Products);                                      // within 500 ms: it stays, pressed open now
-        Assert.True(nav.Open);
-        Assert.Equal(1, heard);
-        Assert.Equal(ChangeReason.TriggerPress, nav.Reason);
+        nav.Open.Should().BeTrue();
+        heard.Should().Be(1);
+        nav.Reason.Should().Be(ChangeReason.TriggerPress);
         w.Click(a.Products);
-        Assert.False(nav.Open);
-        Assert.Equal(2, heard);
+        nav.Open.Should().BeFalse();
+        heard.Should().Be(2);
 
         w.Advance(Ms(200)).Hover(new Point(700, 500)).Hover(a.Products).Advance(Ms(600));
-        Assert.True(nav.Open);
+        nav.Open.Should().BeTrue();
         w.Click(a.Products);                                      // after 500 ms: it closes
-        Assert.False(nav.Open);
+        nav.Open.Should().BeFalse();
     });
 
     [Fact]
@@ -231,11 +232,11 @@ public class HeadlessNavigationMenuTests
         using var w = NavWindow(nav, out var a);
         w.Click(a.Products);
         w.Press(new Point(700, 500));
-        Assert.True(nav.Open);                                    // focus let go to nothing doesn't close it
+        nav.Open.Should().BeTrue();                                    // focus let go to nothing doesn't close it
         w.Release();
-        Assert.False(nav.Open);
-        Assert.Equal(ChangeReason.OutsidePress, nav.Reason);
-        Assert.Equal("", FocusedName(w));                         // focus stays where the press put it
+        nav.Open.Should().BeFalse();
+        nav.Reason.Should().Be(ChangeReason.OutsidePress);
+        FocusedName(w).Should().Be("");                         // focus stays where the press put it
     });
 
     [Fact]
@@ -246,13 +247,13 @@ public class HeadlessNavigationMenuTests
         using var w = NavWindow(nav, out var a);
         w.Hover(a.Account).Advance(Ms(200)).Click(a.Account);
         Tap(w, a.Account);
-        Assert.False(nav.Open);
-        Assert.Equal("Account", FocusedName(w));
+        nav.Open.Should().BeFalse();
+        FocusedName(w).Should().Be("Account");
         w.Key(Key.Down).Key(Key.Enter).Key(Key.Space);
-        Assert.False(nav.Open);
-        Assert.Equal(0, heard);
+        nav.Open.Should().BeFalse();
+        heard.Should().Be(0);
         w.Click(a.Products).Hover(a.Account).Advance(Ms(100)).Click(a.Account);
-        Assert.Same(a.ProductsItem, nav.Value);                  // nor moves it there
+        nav.Value.Should().BeSameAs(a.ProductsItem);                  // nor moves it there
     });
 
     // ---------------------------------------------------------------- keys
@@ -264,19 +265,19 @@ public class HeadlessNavigationMenuTests
         using var w = NavWindow(nav, out var a);
         a.Products.Focus();
         w.Draw().Key(Key.Down);
-        Assert.Same(a.ProductsItem, nav.Value);
-        Assert.Equal(ChangeReason.ListNavigation, nav.Reason);
-        Assert.Equal("Products", FocusedName(w));
+        nav.Value.Should().BeSameAs(a.ProductsItem);
+        nav.Reason.Should().Be(ChangeReason.ListNavigation);
+        FocusedName(w).Should().Be("Products");
         w.Key(Key.Down);
-        Assert.True(nav.Open);
+        nav.Open.Should().BeTrue();
         w.Key(Key.Right).Key(Key.Enter);                         // the next trigger: Enter moves it there
-        Assert.Same(a.DocsItem, nav.Value);
-        Assert.Equal(ChangeReason.TriggerPress, nav.Reason);
-        Assert.Equal(PopupInstant.Click, nav.Instant);
-        Assert.Equal("Docs", FocusedName(w));
+        nav.Value.Should().BeSameAs(a.DocsItem);
+        nav.Reason.Should().Be(ChangeReason.TriggerPress);
+        nav.Instant.Should().Be(PopupInstant.Click);
+        FocusedName(w).Should().Be("Docs");
         w.Key(Key.Space);                                         // Space on the open trigger closes it
-        Assert.False(nav.Open);
-        Assert.Equal("Docs", FocusedName(w));
+        nav.Open.Should().BeFalse();
+        FocusedName(w).Should().Be("Docs");
     });
 
     [Fact]
@@ -286,18 +287,18 @@ public class HeadlessNavigationMenuTests
         using var w = NavWindow(nav, out var a);
         a.Products.Focus();
         w.Draw();
-        Assert.True(w.Window.Dispatch(new KeyDownEvent(Key.Left, Modifiers.None)));   // held at the start
-        Assert.Equal("Products", FocusedName(w));
+        w.Window.Dispatch(new KeyDownEvent(Key.Left, Modifiers.None)).Should().BeTrue();   // held at the start
+        FocusedName(w).Should().Be("Products");
         w.Key(Key.Right).Key(Key.Right);
-        Assert.Equal("Account", FocusedName(w));                  // disabled, and reached
+        FocusedName(w).Should().Be("Account");                  // disabled, and reached
         w.Key(Key.Right);
-        Assert.Equal("Blog", FocusedName(w));
-        Assert.True(w.Window.Dispatch(new KeyDownEvent(Key.Right, Modifiers.None)));  // held at the end, no wrapping
-        Assert.Equal("Blog", FocusedName(w));
-        Assert.False(w.Window.Dispatch(new KeyDownEvent(Key.Up, Modifiers.None)));    // across the list: not its
+        FocusedName(w).Should().Be("Blog");
+        w.Window.Dispatch(new KeyDownEvent(Key.Right, Modifiers.None)).Should().BeTrue();  // held at the end, no wrapping
+        FocusedName(w).Should().Be("Blog");
+        w.Window.Dispatch(new KeyDownEvent(Key.Up, Modifiers.None)).Should().BeFalse();    // across the list: not its
         w.Key(Key.Home);
-        Assert.Equal("Blog", FocusedName(w));
-        Assert.False(nav.Open);
+        FocusedName(w).Should().Be("Blog");
+        nav.Open.Should().BeFalse();
     });
 
     [Theory]
@@ -313,16 +314,16 @@ public class HeadlessNavigationMenuTests
         using var w = NavWindow(nav, out var a, vertical: true);
         a.Products.Focus();
         w.Draw().Key(Key.Down);
-        Assert.Equal("Docs", FocusedName(w));
-        Assert.False(nav.Open);
+        FocusedName(w).Should().Be("Docs");
+        nav.Open.Should().BeFalse();
         w.Key(Key.Up).Key(rtl ? Key.Right : Key.Left);
-        Assert.False(nav.Open);
+        nav.Open.Should().BeFalse();
         w.Key(rtl ? Key.Left : Key.Right);
-        Assert.Same(a.ProductsItem, nav.Value);
-        Assert.Equal(ChangeReason.ListNavigation, nav.Reason);
-        Assert.Equal("Products", FocusedName(w));
+        nav.Value.Should().BeSameAs(a.ProductsItem);
+        nav.Reason.Should().Be(ChangeReason.ListNavigation);
+        FocusedName(w).Should().Be("Products");
         w.Key(Key.Down).Key(Key.Enter);
-        Assert.Equal(ActivationDirection.Down, nav.ActivationDirection);
+        nav.ActivationDirection.Should().Be(ActivationDirection.Down);
     });
 
     [Fact]
@@ -332,29 +333,29 @@ public class HeadlessNavigationMenuTests
         using var w = NavWindow(nav, out var a);
         a.Before.Focus();
         w.Draw().Tab();
-        Assert.Equal("Products", FocusedName(w));
+        FocusedName(w).Should().Be("Products");
         w.Key(Key.Down).Tab();
-        Assert.Equal("Phones", FocusedName(w));
+        FocusedName(w).Should().Be("Phones");
         w.Tab().Tab().Tab();
-        Assert.Equal("Docs", FocusedName(w));                     // still in the menu: it stays open
-        Assert.Same(a.ProductsItem, nav.Value);
+        FocusedName(w).Should().Be("Docs");                     // still in the menu: it stays open
+        nav.Value.Should().BeSameAs(a.ProductsItem);
         w.Tab(backward: true);
-        Assert.Equal("Tablets", FocusedName(w));
+        FocusedName(w).Should().Be("Tablets");
         w.Tab(backward: true).Tab(backward: true).Tab(backward: true);
-        Assert.Equal("Products", FocusedName(w));
+        FocusedName(w).Should().Be("Products");
         w.Tab(backward: true);                                    // out of the menu: it closes
-        Assert.Equal("Before", FocusedName(w));
-        Assert.False(nav.Open);
-        Assert.Equal(ChangeReason.FocusOut, nav.Reason);
-        Assert.Equal(PopupInstant.Focus, nav.Instant);
+        FocusedName(w).Should().Be("Before");
+        nav.Open.Should().BeFalse();
+        nav.Reason.Should().Be(ChangeReason.FocusOut);
+        nav.Instant.Should().Be(PopupInstant.Focus);
 
         w.Tab().Key(Key.Right).Key(Key.Down).Tab();               // Docs open: its panel comes after it
-        Assert.Equal("Guides", FocusedName(w));
+        FocusedName(w).Should().Be("Guides");
         w.Tab().Tab();
-        Assert.Equal("Account", FocusedName(w));
+        FocusedName(w).Should().Be("Account");
         w.Tab().Tab();
-        Assert.Equal("After", FocusedName(w));
-        Assert.False(nav.Open);
+        FocusedName(w).Should().Be("After");
+        nav.Open.Should().BeFalse();
     });
 
     [Fact]
@@ -365,14 +366,14 @@ public class HeadlessNavigationMenuTests
         a.Products.Focus();
         w.Draw().Key(Key.Down).Tab();
         w.Key(Key.Down).Key(Key.Down);
-        Assert.Equal("Tablets", FocusedName(w));
+        FocusedName(w).Should().Be("Tablets");
         w.Key(Key.Down);
-        Assert.Equal("Phones", FocusedName(w));
+        FocusedName(w).Should().Be("Phones");
         w.Key(Key.Left);
-        Assert.Equal("Tablets", FocusedName(w));
+        FocusedName(w).Should().Be("Tablets");
         w.Key(Key.Right).Key(Key.Up);
-        Assert.Equal("Tablets", FocusedName(w));
-        Assert.Same(a.ProductsItem, nav.Value);
+        FocusedName(w).Should().Be("Tablets");
+        nav.Value.Should().BeSameAs(a.ProductsItem);
     });
 
     [Fact]
@@ -382,14 +383,14 @@ public class HeadlessNavigationMenuTests
         using var w = NavWindow(nav, out var a);
         a.Products.Focus();
         w.Draw().Key(Key.Down).Tab().Tab();
-        Assert.Equal("Laptops", FocusedName(w));
+        FocusedName(w).Should().Be("Laptops");
         w.Key(Key.Escape);
-        Assert.False(nav.Open);
-        Assert.Equal(ChangeReason.EscapeKey, nav.Reason);
-        Assert.Equal(PopupInstant.Dismiss, nav.Instant);
-        Assert.Equal("Products", FocusedName(w));
+        nav.Open.Should().BeFalse();
+        nav.Reason.Should().Be(ChangeReason.EscapeKey);
+        nav.Instant.Should().Be(PopupInstant.Dismiss);
+        FocusedName(w).Should().Be("Products");
         w.Key(Key.Down).Key(Key.Escape);
-        Assert.Equal("Products", FocusedName(w));
+        FocusedName(w).Should().Be("Products");
     });
 
     // ---------------------------------------------------------------- links
@@ -400,15 +401,15 @@ public class HeadlessNavigationMenuTests
         var nav = new NavigationMenu();
         using var w = NavWindow(nav, out var a);
         w.Click(a.Products).Click(a.Phones);
-        Assert.Equal(["Phones"], a.Followed);
-        Assert.True(nav.Open);
+        a.Followed.Should().Equal(["Phones"]);
+        nav.Open.Should().BeTrue();
         w.Key(Key.Enter);
-        Assert.Equal(["Phones", "Phones"], a.Followed);
+        a.Followed.Should().Equal(["Phones", "Phones"]);
         w.Click(a.Laptops);
-        Assert.False(nav.Open);
-        Assert.Equal(ChangeReason.LinkPress, nav.Reason);
+        nav.Open.Should().BeFalse();
+        nav.Reason.Should().Be(ChangeReason.LinkPress);
         w.Click(a.Blog);
-        Assert.Equal(["Phones", "Phones", "Laptops", "Blog"], a.Followed);
+        a.Followed.Should().Equal(["Phones", "Phones", "Laptops", "Blog"]);
     });
 
     // ---------------------------------------------------------------- the value
@@ -427,39 +428,42 @@ public class HeadlessNavigationMenuTests
             OnChange = (NavigationMenuItem? item, ref ChangeDetails d) =>
             {
                 log.Add($"{Name(item)} {d.Reason}");
-                if (refuse) d.Cancel();
+                if (refuse)
+                {
+                    d.Cancel();
+                }
             },
             OnChangeComplete = complete.Add,
         };
         using var w = NavWindow(nav, out a);
         refuse = true;
         w.Click(a.Products);
-        Assert.False(nav.Open);
-        Assert.Null(value.Value);
+        nav.Open.Should().BeFalse();
+        value.Value.Should().BeNull();
         refuse = false;
         w.Click(a.Products).Advance(Ms(50));
-        Assert.Same(a.ProductsItem, value.Value);
-        Assert.Equal([true], complete);
+        value.Value.Should().BeSameAs(a.ProductsItem);
+        complete.Should().Equal([true]);
         w.Click(a.Products).Advance(Ms(50));
-        Assert.Null(value.Value);
-        Assert.Equal([true, false], complete);
+        value.Value.Should().BeNull();
+        complete.Should().Equal([true, false]);
         a.Products.Focus();
         w.Draw().Key(Key.Down).Key(Key.Down);                     // once
-        Assert.Equal(["Products TriggerPress", "Products TriggerPress", "none TriggerPress", "Products ListNavigation"], log);
+        log.Should().Equal(["Products TriggerPress", "Products TriggerPress", "none TriggerPress", "Products ListNavigation"]);
 
         value.Value = a.DocsItem;                                 // the app's own: nothing is asked
         w.Draw();
-        Assert.True(a.DocsItem.IsActive);
-        Assert.Equal(ActivationDirection.Right, nav.ActivationDirection);
+        a.DocsItem.IsActive.Should().BeTrue();
+        nav.ActivationDirection.Should().Be(ActivationDirection.Right);
         value.Value = null;
         w.Draw();
-        Assert.False(nav.Open);
-        Assert.Equal(ActivationDirection.None, nav.ActivationDirection);
-        Assert.Equal(4, log.Count);
+        nav.Open.Should().BeFalse();
+        nav.ActivationDirection.Should().Be(ActivationDirection.None);
+        log.Count.Should().Be(4);
         value.Value = a.ProductsItem;
         w.Draw();
-        Assert.Same(a.ProductsItem, nav.Value);
-        Assert.True(nav.Open);
+        nav.Value.Should().BeSameAs(a.ProductsItem);
+        nav.Open.Should().BeTrue();
     });
 
     [Fact]
@@ -468,13 +472,13 @@ public class HeadlessNavigationMenuTests
         var nav = new NavigationMenu { Delay = Ms(200), CloseDelay = Ms(300) };
         using var w = NavWindow(nav, out var a);
         w.Hover(a.Products).Advance(Ms(150));
-        Assert.False(nav.Open);
+        nav.Open.Should().BeFalse();
         w.Advance(Ms(60));
-        Assert.True(nav.Open);
+        nav.Open.Should().BeTrue();
         w.Hover(new Point(700, 500)).Advance(Ms(250));
-        Assert.True(nav.Open);
+        nav.Open.Should().BeTrue();
         w.Advance(Ms(60));
-        Assert.False(nav.Open);
+        nav.Open.Should().BeFalse();
     });
 
     // ---------------------------------------------------------------- panels and size
@@ -485,24 +489,24 @@ public class HeadlessNavigationMenuTests
         var nav = new NavigationMenu();
         using var w = NavWindow(nav, out var a);
         w.Click(a.Products).Advance(Ms(20));
-        Assert.Equal(300, a.Popup.Layout.Width);
+        a.Popup.Layout.Width.Should().Be(300);
         w.Click(a.Docs);
-        Assert.Equal(300, a.Popup.Layout.Width);                  // held where it was
-        Assert.Equal(120, a.Popup.Layout.Height);
-        Assert.Equal(200, a.Positioner.Layout.Width);             // placed for where it is going
-        Assert.Equal(80, a.Positioner.Layout.Height);
+        a.Popup.Layout.Width.Should().Be(300);                  // held where it was
+        a.Popup.Layout.Height.Should().Be(120);
+        a.Positioner.Layout.Width.Should().Be(200);             // placed for where it is going
+        a.Positioner.Layout.Height.Should().Be(80);
         var docs = a.Docs.WindowPosition;
-        Assert.Equal(docs.X + 50 - 100, a.Positioner.WindowPosition.X);
-        Assert.Equal(a.Positioner.WindowPosition.X, a.Popup.WindowPosition.X);   // growing from its start edge
+        a.Positioner.WindowPosition.X.Should().Be(docs.X + 50 - 100);
+        a.Popup.WindowPosition.X.Should().Be(a.Positioner.WindowPosition.X);   // growing from its start edge
         w.Advance(Ms(67));
-        Assert.InRange(a.Popup.Layout.Width, 201, 299);
-        Assert.InRange(a.Popup.Layout.Height, 81, 119);
+        a.Popup.Layout.Width.Should().BeInRange(201, 299);
+        a.Popup.Layout.Height.Should().BeInRange(81, 119);
         w.Advance(Ms(100));
-        Assert.Equal(200, a.Popup.Layout.Width);
-        Assert.Equal(80, a.Popup.Layout.Height);
-        Assert.Equal(LengthKind.Auto, a.Popup.Style.Width.Kind); // its content's size again
-        Assert.Equal(LengthKind.Auto, a.Positioner.Style.Width.Kind);
-        Assert.False(a.ProductsPanel.IsAlive);
+        a.Popup.Layout.Width.Should().Be(200);
+        a.Popup.Layout.Height.Should().Be(80);
+        a.Popup.Style.Width.Kind.Should().Be(LengthKind.Auto); // its content's size again
+        a.Positioner.Style.Width.Kind.Should().Be(LengthKind.Auto);
+        a.ProductsPanel.IsAlive.Should().BeFalse();
     });
 
     [Fact]
@@ -511,24 +515,24 @@ public class HeadlessNavigationMenuTests
         var nav = new NavigationMenu();
         using var w = NavWindow(nav, out var a, fade: true);
         w.Click(a.Products).Advance(Ms(20)).Click(a.Docs).Advance(Ms(30));
-        Assert.Equal(TransitionStatus.Ending, a.ProductsItem.Status);
-        Assert.Equal(Position.Absolute, a.ProductsPanel.Style.Position);
-        Assert.Equal(a.Viewport.WindowPosition, a.ProductsPanel.WindowPosition);
-        Assert.Equal(Position.Relative, a.DocsPanel.Style.Position);
-        Assert.Null(w.Query(Role.Link, "Phones"));                // gone for assistive technology
+        a.ProductsItem.Status.Should().Be(TransitionStatus.Ending);
+        a.ProductsPanel.Style.Position.Should().Be(Position.Absolute);
+        a.ProductsPanel.WindowPosition.Should().Be(a.Viewport.WindowPosition);
+        a.DocsPanel.Style.Position.Should().Be(Position.Relative);
+        w.Query(Role.Link, "Phones").Should().BeNull();                // gone for assistive technology
         w.Advance(Ms(150));
-        Assert.False(a.ProductsPanel.IsAlive);
+        a.ProductsPanel.IsAlive.Should().BeFalse();
 
         w.Click(new Point(700, 500)).Advance(Ms(30));             // closing: the panel leaves, the popup holds
-        Assert.Equal(TransitionStatus.Ending, nav.Status);
-        Assert.Equal(200, a.Popup.Layout.Width);
-        Assert.Equal(80, a.Popup.Layout.Height);
+        nav.Status.Should().Be(TransitionStatus.Ending);
+        a.Popup.Layout.Width.Should().Be(200);
+        a.Popup.Layout.Height.Should().Be(80);
         w.Advance(Ms(150));
-        Assert.False(a.Popup.IsAlive);
+        a.Popup.IsAlive.Should().BeFalse();
 
         w.Click(a.Products).Advance(Ms(20));                      // and opens at its content's size again
-        Assert.Equal(300, a.Popup.Layout.Width);
-        Assert.Equal(LengthKind.Auto, a.Popup.Style.Width.Kind);
+        a.Popup.Layout.Width.Should().Be(300);
+        a.Popup.Style.Width.Kind.Should().Be(LengthKind.Auto);
     });
 
     [Fact]
@@ -536,53 +540,58 @@ public class HeadlessNavigationMenuTests
     {
         var nav = new NavigationMenu();
         using var w = NavWindow(nav, out var a, keepMounted: true);
-        Assert.Equal(1, a.ProductsBuilt);
+        a.ProductsBuilt.Should().Be(1);
         var products = a.ProductsPanel;
-        Assert.True(products.Style.Hidden);
+        products.Style.Hidden.Should().BeTrue();
         w.Click(a.Products).Advance(Ms(20));
-        Assert.False(products.Style.Hidden);
-        Assert.Equal(300, a.Popup.Layout.Width);
+        products.Style.Hidden.Should().BeFalse();
+        a.Popup.Layout.Width.Should().Be(300);
         w.Click(a.Docs).Advance(Ms(200));
-        Assert.True(products.Style.Hidden);
-        Assert.Equal(200, a.Popup.Layout.Width);
+        products.Style.Hidden.Should().BeTrue();
+        a.Popup.Layout.Width.Should().Be(200);
         w.Click(a.Products).Advance(Ms(200)).Key(Key.Escape).Advance(Ms(200));
-        Assert.Equal(1, a.ProductsBuilt);
-        Assert.Equal(products, a.ProductsPanel);
+        a.ProductsBuilt.Should().Be(1);
+        a.ProductsPanel.Should().Be(products);
     });
 
-    // ---------------------------------------------------------------- allocation
-
-    [Theory]
-    [InlineData("hover")]
-    [InlineData("keys")]
-    [InlineData("tab")]
-    [InlineData("open")]
-    public void Moving_tabbing_opening_and_closing_allocate_nothing_once_warm(string scenario) => TestWindow.Run(() =>
+[Collection(AllocationBudgets.Name)]
+    public sealed class Budgets
     {
-        var nav = new NavigationMenu();
-        using var w = NavWindow(nav, out var a, keepMounted: true);
-        Action<int> step;
-        switch (scenario)
+
+        // ---------------------------------------------------------------- allocation
+
+        [Theory]
+        [InlineData("hover")]
+        [InlineData("keys")]
+        [InlineData("tab")]
+        [InlineData("open")]
+        public void Moving_tabbing_opening_and_closing_allocate_nothing_once_warm(string scenario) => TestWindow.Run(() =>
         {
-            case "hover":
-                w.Click(a.Products);
-                step = i => w.Hover((i & 1) == 0 ? a.Docs : a.Products).Advance(Ms(50));
-                break;
-            case "keys":
-                a.Products.Focus();
-                w.Draw().Key(Key.Down);
-                step = i => w.Key((i & 1) == 0 ? Key.Right : Key.Left).Key(Key.Enter).Advance(Ms(17));
-                break;
-            case "tab":
-                a.Products.Focus();
-                w.Draw().Key(Key.Down);
-                step = i => w.Tab(backward: (i & 2) != 0);
-                break;
-            default:
-                step = i => { w.Click(a.Products).Advance(Ms(17)); w.Key(Key.Escape).Advance(Ms(17)); };
-                break;
-        }
-        long bytes = Allocation.Steady(step, 40, 40);
-        Assert.True(bytes == 0, $"{scenario}: {bytes} bytes over 40 steps");
-    });
+            var nav = new NavigationMenu();
+            using var w = NavWindow(nav, out var a, keepMounted: true);
+            Action<int> step;
+            switch (scenario)
+            {
+                case "hover":
+                    w.Click(a.Products);
+                    step = i => w.Hover((i & 1) == 0 ? a.Docs : a.Products).Advance(Ms(50));
+                    break;
+                case "keys":
+                    a.Products.Focus();
+                    w.Draw().Key(Key.Down);
+                    step = i => w.Key((i & 1) == 0 ? Key.Right : Key.Left).Key(Key.Enter).Advance(Ms(17));
+                    break;
+                case "tab":
+                    a.Products.Focus();
+                    w.Draw().Key(Key.Down);
+                    step = i => w.Tab(backward: (i & 2) != 0);
+                    break;
+                default:
+                    step = i => { w.Click(a.Products).Advance(Ms(17)); w.Key(Key.Escape).Advance(Ms(17)); };
+                    break;
+            }
+            long bytes = Allocation.Steady(step, 40, 40);
+            (bytes == 0).Should().BeTrue($"{scenario}: {bytes} bytes over 40 steps");
+        });
+    }
 }

@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.Headless.CSUI;
@@ -130,15 +131,23 @@ public sealed class NumberField
     {
         _input = field;
         _symbols = Format.TypableSymbols(negatives: Min is not { } min || min < 0 || AllowOutOfRange);
-        field.Bind(() => _value.Value, (_, v) => { if (!_textDirty) WriteText(v); });
+        field.Bind(() => _value.Value, (_, v) => { if (!_textDirty) { WriteText(v); } });
         field.FilterEdits(Accepts);
         field.OnTextChange(Typed);
         field.PassKeys((in KeyDownEvent k, int _, int _, int _) =>
             k.Key is Key.Up or Key.Down || (k.Key == Key.Home && Min is not null) || (k.Key == Key.End && Max is not null));
         field.OnKeyDown(KeyDown);
-        field.OnFocus(focused => { if (!focused) Left(); });
-        if (AllowWheelScrub) field.OnWheel(Wheel);
-        if (Disabled is not null) field.Disabled(Disabled);
+        field.OnFocus(focused => { if (!focused) { Left(); } });
+        if (AllowWheelScrub)
+        {
+            field.OnWheel(Wheel);
+        }
+
+        if (Disabled is not null)
+        {
+            field.Disabled(Disabled);
+        }
+
         return Mirror(field);
     }
 
@@ -176,8 +185,15 @@ public sealed class NumberField
     Node Mirror(Node part)
     {
         if (ReadOnly is not null || Required is not null)
+        {
             part.State(NodeStates.ReadOnly | NodeStates.Required, () => Parts.Flags(ReadOnly, Required));
-        if (Disabled is not null && part != _input) part.Disabled(Disabled);
+        }
+
+        if (Disabled is not null && part != _input)
+        {
+            part.Disabled(Disabled);
+        }
+
         return part;
     }
 
@@ -186,7 +202,10 @@ public sealed class NumberField
     // Typing, steps and scrubs all stop: disabled, or read-only.
     bool Inert()
     {
-        using (UntrackScope()) return IsDisabled() || (ReadOnly is { } r && r());
+        using (UntrackScope())
+        {
+            return IsDisabled() || (ReadOnly is { } r && r());
+        }
     }
 
     // ---------------------------------------------------------------- value
@@ -197,12 +216,19 @@ public sealed class NumberField
         double? current = _value.Peek();
         double? next = requested is { } r ? Validate(r, clamp: !(typed && AllowOutOfRange)) : null;
         // A typed value is said even when it comes to the value there, as 1000 typed into a field held at its maximum.
-        if (next == current && !(typed && (requested != current || wasDirty))) return Outcome.Unchanged;
+        if (next == current && !(typed && (requested != current || wasDirty)))
+        {
+            return Outcome.Unchanged;
+        }
+
         if (OnChange is { } handler)
         {
             var details = new ChangeDetails(reason, pointer, modifiers, direction: direction);
             handler(next, ref details);
-            if (details.IsCanceled) return Outcome.Canceled;
+            if (details.IsCanceled)
+            {
+                return Outcome.Canceled;
+            }
         }
         _pending = true;
         _lastChanged = next;
@@ -213,14 +239,22 @@ public sealed class NumberField
     void Commit(ChangeReason reason, double? value, PointerKind? pointer)
     {
         _pending = false;
-        if (OnCommit is not { } handler) return;
+        if (OnCommit is not { } handler)
+        {
+            return;
+        }
+
         var details = new ChangeDetails(reason, pointer);
         handler(value, in details);
     }
 
     double Validate(double value, bool clamp)
     {
-        if (clamp) value = Clamp(value);
+        if (clamp)
+        {
+            value = Clamp(value);
+        }
+
         value = Format.Rounds ? Round(value) : Clean(value);
         return clamp ? Clamp(value) : value;
     }
@@ -238,7 +272,11 @@ public sealed class NumberField
     static double Clean(double value)
     {
         Span<char> text = stackalloc char[32];
-        if (!double.IsFinite(value) || !value.TryFormat(text, out int n, "G15", System.Globalization.CultureInfo.InvariantCulture)) return value;
+        if (!double.IsFinite(value) || !value.TryFormat(text, out int n, "G15", System.Globalization.CultureInfo.InvariantCulture))
+        {
+            return value;
+        }
+
         double near = double.Parse(text[..n], System.Globalization.CultureInfo.InvariantCulture);
         return Math.Abs(near - value) <= Math.Min(2.220446049250313e-16 * Math.Max(1, Math.Abs(value)), 1e-10) ? near : value;
     }
@@ -262,35 +300,68 @@ public sealed class NumberField
         bool wasDirty = _textDirty;
         _textDirty = false;   // a step shows the value again
         Outcome outcome;
-        if (from is not { } start) outcome = Request(Clamp(0), reason, pointer, modifiers);
+        if (from is not { } start)
+        {
+            outcome = Request(Clamp(0), reason, pointer, modifiers);
+        }
         else
         {
             int sign = Math.Sign(direction);
             double next = start + direction * amount;
-            if (SnapOnStep && amount != 0) next = Snap(next, amount, sign);
+            if (SnapOnStep && amount != 0)
+            {
+                next = Snap(next, amount, sign);
+            }
+
             outcome = Request(next, reason, pointer, modifiers, sign);
         }
-        if (outcome == Outcome.Canceled) _textDirty = wasDirty;
-        else if (outcome == Outcome.Unchanged && wasDirty) WriteText(_value.Peek());
+        if (outcome == Outcome.Canceled)
+        {
+            _textDirty = wasDirty;
+        }
+        else if (outcome == Outcome.Unchanged && wasDirty)
+        {
+            WriteText(_value.Peek());
+        }
+
         return outcome;
     }
 
     void WriteText(double? value)
     {
-        if (!_input.IsAlive) return;
+        if (!_input.IsAlive)
+        {
+            return;
+        }
+
         if (value is not { } v) { _input.SetText(default); return; }
         Span<char> text = stackalloc char[64];
-        if (Format.TryFormat(v, text, out int n)) _input.SetText(text[..n]);
+        if (Format.TryFormat(v, text, out int n))
+        {
+            _input.SetText(text[..n]);
+        }
     }
 
     // ---------------------------------------------------------------- typing
 
     bool Accepts(ReadOnlySpan<char> text, int start, int end, ReadOnlySpan<char> insert, EditSource source)
     {
-        if (Inert()) return false;
+        if (Inert())
+        {
+            return false;
+        }
+
         int length = text.Length - (end - start) + insert.Length;
-        if (length > 128) return false;
-        if (source is EditSource.Typing or EditSource.Composition && !Typable(text, start, end, insert)) return false;
+        if (length > 128)
+        {
+            return false;
+        }
+
+        if (source is EditSource.Typing or EditSource.Composition && !Typable(text, start, end, insert))
+        {
+            return false;
+        }
+
         Span<char> next = stackalloc char[length];
         text[..start].CopyTo(next);
         insert.CopyTo(next[start..]);
@@ -298,13 +369,29 @@ public sealed class NumberField
         bool wasDirty = _textDirty;
         _textDirty = true;   // the field shows the user's text now: the value it sets does not rewrite it
         Outcome outcome;
-        if (next.Trim().IsEmpty) outcome = Request(null, ChangeReason.InputClear, PointerKind.Keyboard, typed: true, wasDirty: wasDirty);
+        if (next.Trim().IsEmpty)
+        {
+            outcome = Request(null, ChangeReason.InputClear, PointerKind.Keyboard, typed: true, wasDirty: wasDirty);
+        }
         else if (Format.TryParse(next, out var number))
+        {
             outcome = Request(number, source == EditSource.Paste ? ChangeReason.InputPaste : ChangeReason.InputChange,
                 source == EditSource.Assistive ? null : PointerKind.Keyboard, typed: true, wasDirty: wasDirty);
-        else if (source is EditSource.Paste or EditSource.Assistive) outcome = Outcome.Canceled;   // pasted text that is no number
-        else return true;   // a number on its way: "-", "1."
-        if (outcome != Outcome.Canceled) return true;
+        }
+        else if (source is EditSource.Paste or EditSource.Assistive)
+        {
+            outcome = Outcome.Canceled;   // pasted text that is no number
+        }
+        else
+        {
+            return true;   // a number on its way: "-", "1."
+        }
+
+        if (outcome != Outcome.Canceled)
+        {
+            return true;
+        }
+
         _textDirty = wasDirty;
         return false;
     }
@@ -315,12 +402,37 @@ public sealed class NumberField
     {
         foreach (char c in insert)
         {
-            if (NumberFormat.DigitOf(c) >= 0) continue;
-            if (!_symbols.Contains(c)) return false;
+            if (NumberFormat.DigitOf(c) >= 0)
+            {
+                continue;
+            }
+
+            if (!_symbols.Contains(c))
+            {
+                return false;
+            }
+
             int kind = Kind(c);
-            if (kind == 0) continue;
-            foreach (char k in text[..start]) if (Kind(k) == kind) return false;
-            foreach (char k in text[end..]) if (Kind(k) == kind) return false;
+            if (kind == 0)
+            {
+                continue;
+            }
+
+            foreach (char k in text[..start])
+            {
+                if (Kind(k) == kind)
+                {
+                    return false;
+                }
+            }
+
+            foreach (char k in text[end..])
+            {
+                if (Kind(k) == kind)
+                {
+                    return false;
+                }
+            }
         }
         return true;
     }
@@ -329,10 +441,26 @@ public sealed class NumberField
     int Kind(char c)
     {
         var info = Format.Info;
-        if (c is '-' or '+' or '−' or '－' or '‒' or '–' or '—' or '﹣' or '＋' or '﹢') return 1;
-        if (info.NumberDecimalSeparator is [var point] && c == point || c is '．' or '٫') return 2;
-        if (c is '%' or '٪' or '％' or '﹪') return 3;
-        if (Format.Style == NumberStyle.Currency && info.CurrencySymbol.Contains(c)) return 4;
+        if (c is '-' or '+' or '−' or '－' or '‒' or '–' or '—' or '﹣' or '＋' or '﹢')
+        {
+            return 1;
+        }
+
+        if (info.NumberDecimalSeparator is [var point] && c == point || c is '．' or '٫')
+        {
+            return 2;
+        }
+
+        if (c is '%' or '٪' or '％' or '﹪')
+        {
+            return 3;
+        }
+
+        if (Format.Style == NumberStyle.Currency && info.CurrencySymbol.Contains(c))
+        {
+            return 4;
+        }
+
         return 0;
     }
 
@@ -345,12 +473,19 @@ public sealed class NumberField
 
     bool KeyDown(KeyDownEvent k)
     {
-        if (Inert()) return false;
+        if (Inert())
+        {
+            return false;
+        }
+
         switch (k.Key)
         {
             case Key.Up or Key.Down:
                 if (StepBy(k.Key == Key.Up ? 1 : -1, k.Modifiers, ChangeReason.Keyboard, PointerKind.Keyboard) == Outcome.Applied)
+                {
                     Commit(ChangeReason.Keyboard, _value.Peek(), PointerKind.Keyboard);
+                }
+
                 return true;
             case Key.Home when Min is { } min:
                 ToEnd(min, k);
@@ -367,27 +502,64 @@ public sealed class NumberField
         bool wasDirty = _textDirty;
         _textDirty = false;
         var outcome = Request(end, ChangeReason.Keyboard, PointerKind.Keyboard, k.Modifiers);
-        if (outcome == Outcome.Applied) Commit(ChangeReason.Keyboard, _value.Peek(), PointerKind.Keyboard);
-        else if (outcome == Outcome.Canceled) _textDirty = wasDirty;
-        else if (wasDirty) WriteText(_value.Peek());
+        if (outcome == Outcome.Applied)
+        {
+            Commit(ChangeReason.Keyboard, _value.Peek(), PointerKind.Keyboard);
+        }
+        else if (outcome == Outcome.Canceled)
+        {
+            _textDirty = wasDirty;
+        }
+        else if (wasDirty)
+        {
+            WriteText(_value.Peek());
+        }
     }
 
     // Leaving the field takes what was typed (rounded, if the format rounds), commits, and shows the value formatted.
     void Left()
     {
-        if (Inert()) return;
+        if (Inert())
+        {
+            return;
+        }
+
         bool edited = _textDirty;
-        if (!edited && !_pending) return;
+        if (!edited && !_pending)
+        {
+            return;
+        }
+
         double? current = _value.Peek();
         Outcome outcome;
-        if (edited && _typedEmpty) outcome = Request(null, ChangeReason.InputClear, null);
-        else if (edited && !_typedReads) return;   // no number: the text stays, and nothing is said
-        else if (edited || Format.Rounds) outcome = Request(edited ? _typed : current, ChangeReason.InputBlur, null);
-        else outcome = Outcome.Unchanged;
-        if (outcome == Outcome.Canceled) return;
+        if (edited && _typedEmpty)
+        {
+            outcome = Request(null, ChangeReason.InputClear, null);
+        }
+        else if (edited && !_typedReads)
+        {
+            return;   // no number: the text stays, and nothing is said
+        }
+        else if (edited || Format.Rounds)
+        {
+            outcome = Request(edited ? _typed : current, ChangeReason.InputBlur, null);
+        }
+        else
+        {
+            outcome = Outcome.Unchanged;
+        }
+
+        if (outcome == Outcome.Canceled)
+        {
+            return;
+        }
+
         _textDirty = false;
         if (edited || outcome == Outcome.Applied || _pending)
+        {
             Commit(edited && _typedEmpty ? ChangeReason.InputClear : ChangeReason.InputBlur, _value.Peek(), null);
+        }
+
         WriteText(_value.Peek());
     }
 
@@ -395,20 +567,35 @@ public sealed class NumberField
 
     bool Wheel(ScrollWheelEvent e)
     {
-        if (!_input.IsAlive || !_input.IsFocused || Inert() || (e.Modifiers & Modifiers.Control) != 0) return false;
+        if (!_input.IsAlive || !_input.IsFocused || Inert() || (e.Modifiers & Modifiers.Control) != 0)
+        {
+            return false;
+        }
+
         bool sideways = (e.Modifiers & Modifiers.Shift) != 0 && Math.Abs(e.Delta.X) > Math.Abs(e.Delta.Y);
         double delta = sideways ? e.Delta.X : e.Delta.Y;
-        if (delta == 0 || (!sideways && Math.Abs(e.Delta.X) > Math.Abs(e.Delta.Y))) return false;
+        if (delta == 0 || (!sideways && Math.Abs(e.Delta.X) > Math.Abs(e.Delta.Y)))
+        {
+            return false;
+        }
+
         if (e.Precise)
         {
             // A trackpad sends many small moves: one step for each line's worth of them.
             _wheeled += delta;
-            if (Math.Abs(_wheeled) < 16) return true;
+            if (Math.Abs(_wheeled) < 16)
+            {
+                return true;
+            }
+
             delta = _wheeled;
             _wheeled = 0;
         }
         if (StepBy(Math.Sign(delta), e.Modifiers, ChangeReason.Wheel, PointerKind.Mouse) == Outcome.Applied)
+        {
             Commit(ChangeReason.Wheel, _value.Peek(), PointerKind.Mouse);
+        }
+
         return true;
     }
 
@@ -424,7 +611,10 @@ public sealed class NumberField
         node.OnMouseUp(_ => HoldEnd());
         node.OnHover(over => HoldOver(node, over));
         if (ReadOnly is not null || Required is not null)
+        {
             node.State(NodeStates.ReadOnly | NodeStates.Required, () => Parts.Flags(ReadOnly, Required));
+        }
+
         return node;
     }
 
@@ -438,29 +628,51 @@ public sealed class NumberField
     {
         bool pressed = _pressed;
         _pressed = false;
-        if (pressed && _holdTicked) return;   // the hold stepped already
+        if (pressed && _holdTicked)
+        {
+            return;   // the hold stepped already
+        }
+
         Click(direction, e.Modifiers, e.Pointer);
     }
 
     void Click(int direction, Modifiers modifiers, PointerKind? pointer)
     {
-        if (Inert()) return;
+        if (Inert())
+        {
+            return;
+        }
+
         var reason = PressReason(direction);
         TakeTyped(reason, pointer);
-        if (StepBy(direction, modifiers, reason, pointer) == Outcome.Applied) Commit(reason, _value.Peek(), pointer);
+        if (StepBy(direction, modifiers, reason, pointer) == Outcome.Applied)
+        {
+            Commit(reason, _value.Peek(), pointer);
+        }
     }
 
     // Before a button steps, what was typed becomes the value (clamped, not snapped), so the step starts from it.
     void TakeTyped(ChangeReason reason, PointerKind? pointer)
     {
-        if (!_textDirty) return;
+        if (!_textDirty)
+        {
+            return;
+        }
+
         _textDirty = false;
-        if ((_typedReads ? Request(_typed, reason, pointer) : Outcome.Unchanged) != Outcome.Applied) WriteText(_value.Peek());
+        if ((_typedReads ? Request(_typed, reason, pointer) : Outcome.Unchanged) != Outcome.Applied)
+        {
+            WriteText(_value.Peek());
+        }
     }
 
     void HoldStart(Node button, int direction, in MouseDownEvent e)
     {
-        if (e.Button != MouseButton.Left || Inert()) return;
+        if (e.Button != MouseButton.Left || Inert())
+        {
+            return;
+        }
+
         _pressed = true;
         _holdTicked = false;
         var reason = PressReason(direction);
@@ -477,17 +689,28 @@ public sealed class NumberField
             // The caret goes to the field, at the end, as a mouse steps; a finger leaves the keyboard down.
             if (_input.IsAlive && _input.CanFocus)
             {
-                if (!_input.IsFocused) _input.Focus();
+                if (!_input.IsFocused)
+                {
+                    _input.Focus();
+                }
+
                 _input.Select(int.MaxValue, int.MaxValue);
             }
             HoldTick();
         }
-        else _hold.Start(TouchSettle);   // a finger settles first: a tap is a click, not a hold
+        else
+        {
+            _hold.Start(TouchSettle);   // a finger settles first: a tap is a click, not a hold
+        }
     }
 
     void HoldTick()
     {
-        if (!_holding) return;
+        if (!_holding)
+        {
+            return;
+        }
+
         bool first = !_holdTicked;
         _holdTicked = true;
         if (StepBy(_holdDirection, _holdModifiers, PressReason(_holdDirection), _holdPointer) != Outcome.Applied)
@@ -495,33 +718,61 @@ public sealed class NumberField
             _hold?.Stop();   // at an end, or refused: the hold stops stepping, and still commits when let go
             return;
         }
-        if (first) _hold!.Start(HoldDelay, HoldPeriod);
+        if (first)
+        {
+            _hold!.Start(HoldDelay, HoldPeriod);
+        }
     }
 
     void HoldEnd()
     {
-        if (!_holding) return;
+        if (!_holding)
+        {
+            return;
+        }
+
         _holding = false;
         _hold?.Stop();
-        if (_holdTicked) Commit(PressReason(_holdDirection), _lastChanged ?? _value.Peek(), _holdPointer);
+        if (_holdTicked)
+        {
+            Commit(PressReason(_holdDirection), _lastChanged ?? _value.Peek(), _holdPointer);
+        }
     }
 
     // Leaving the button pauses a hold; coming back resumes it.
     void HoldOver(Node button, bool over)
     {
-        if (!_holding || !_holdTicked || button != _holdButton) return;
-        if (!over) _hold?.Stop();
-        else _hold?.Start(HoldDelay, HoldPeriod);
+        if (!_holding || !_holdTicked || button != _holdButton)
+        {
+            return;
+        }
+
+        if (!over)
+        {
+            _hold?.Stop();
+        }
+        else
+        {
+            _hold?.Start(HoldDelay, HoldPeriod);
+        }
     }
 
     // ---------------------------------------------------------------- scrubbing
 
     void ScrubStart(in MouseDownEvent e)
     {
-        if (e.Button != MouseButton.Left || Inert()) return;
+        if (e.Button != MouseButton.Left || Inert())
+        {
+            return;
+        }
+
         if (e.Pointer == PointerKind.Mouse && _input.IsAlive && _input.CanFocus)
         {
-            if (!_input.IsFocused) _input.Focus();
+            if (!_input.IsFocused)
+            {
+                _input.Focus();
+            }
+
             _input.Select(int.MaxValue, int.MaxValue);
         }
         _scrubAt = e.Position;
@@ -532,12 +783,19 @@ public sealed class NumberField
 
     void ScrubMove(in MouseMoveEvent m, bool vertical, float sensitivity)
     {
-        if (!_scrubbing.Peek()) return;
+        if (!_scrubbing.Peek())
+        {
+            return;
+        }
         // Up counts as more on a vertical area.
         float moved = vertical ? _scrubAt.Y - m.Position.Y : m.Position.X - _scrubAt.X;
         _scrubAt = m.Position;
         _scrubbed += moved;
-        if (Math.Abs(_scrubbed) < Math.Max(sensitivity, 0.001f) || Inert()) return;
+        if (Math.Abs(_scrubbed) < Math.Max(sensitivity, 0.001f) || Inert())
+        {
+            return;
+        }
+
         double steps = _scrubbed;
         _scrubbed = 0;
         StepBy(steps, m.Modifiers, ChangeReason.Scrub, m.Pointer);
@@ -545,7 +803,11 @@ public sealed class NumberField
 
     void ScrubEnd()
     {
-        if (!_scrubbing.Peek()) return;
+        if (!_scrubbing.Peek())
+        {
+            return;
+        }
+
         _scrubbing.Set(false);
         Commit(ChangeReason.Scrub, _lastChanged ?? _value.Peek(), PointerKind.Mouse);
     }
