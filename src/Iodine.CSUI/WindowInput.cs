@@ -507,6 +507,10 @@ internal sealed partial class UiStore
 
     internal Node FocusedIn(int id) => _windows.TryGetValue(RootOf(id), out var window) ? window.Focused : default;
 
+    internal Node HandlerNodeIn(int id) => _windows.TryGetValue(RootOf(id), out var window) ? window.HandlerNode : default;
+
+    internal Node PressTargetIn(int id) => _windows.TryGetValue(RootOf(id), out var window) ? window.PressTarget : default;
+
     internal void CancelClick(int id)
     {
         if (_windows.TryGetValue(RootOf(id), out var window))

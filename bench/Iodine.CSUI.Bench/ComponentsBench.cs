@@ -666,7 +666,7 @@ static class ComponentsBench
             Action toggle = () => w.Key(i++ % 2 == 0 ? Key.Right : Key.Left);
             WarmFor(toggle, TimeSpan.FromSeconds(1));
             Add("Right expands a tree row of 20 children, Left collapses it", Micro.Time(toggle, 1000),
-                "the rows flattened again, 20 rows made or freed, frame", budget: 17_500);
+                "the rows flattened again, 20 rows made or freed, frame", budget: 8_500);
         });
 
         TestWindow.Run(() =>
