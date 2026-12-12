@@ -66,9 +66,14 @@ public sealed unsafe partial class Tray : IDisposable
     }
 
     /// <summary>
-    /// Put <paramref name="icon"/> in the tray with <paramref name="tooltip"/> and <paramref name="menu"/>. Action and
-    /// press items act on <paramref name="target"/>. Dispose the tray to take it away.
+    /// Puts <paramref name="icon"/> in the tray with <paramref name="tooltip"/> and <paramref name="menu"/>.
     /// </summary>
+    /// <param name="icon">The icon.</param>
+    /// <param name="tooltip">The text shown over the icon.</param>
+    /// <param name="menu">The menu the icon opens.</param>
+    /// <param name="target">The window whose focused node action and press items act on, or <see langword="null"/> for
+    /// none.</param>
+    /// <returns>The tray. Dispose it to take it away.</returns>
     public static Tray Create(ImageData icon, string tooltip, NativeMenu menu, SignalWindow? target = null)
     {
         Platform.Start();
@@ -104,7 +109,8 @@ public sealed unsafe partial class Tray : IDisposable
         }
     }
 
-    /// <summary>The text shown over the icon.</summary>
+    /// <summary>Sets the text shown over the icon.</summary>
+    /// <value>The tooltip text.</value>
     public string Tooltip
     {
         set
@@ -124,7 +130,8 @@ public sealed unsafe partial class Tray : IDisposable
         }
     }
 
-    /// <summary>Change the icon, for a badge or a state.</summary>
+    /// <summary>Changes the icon, for a badge or a state.</summary>
+    /// <param name="icon">The new icon.</param>
     public void SetIcon(ImageData icon)
     {
         if (_tray == 0)
@@ -142,6 +149,8 @@ public sealed unsafe partial class Tray : IDisposable
         _icon = surface;
     }
 
+    /// <inheritdoc />
+    /// <remarks>Disposing the tray takes its icon and menu away.</remarks>
     public void Dispose()
     {
         _owner.Dispose();
@@ -171,7 +180,7 @@ public sealed unsafe partial class Tray : IDisposable
         {
             if (item.Kind == NativeMenuItem.ItemKind.Role && item.Role != MenuRole.Quit)
             {
-                continue;  // a tray has no window to act on
+                continue;
             }
 
             if (item.Kind == NativeMenuItem.ItemKind.Separator)
@@ -232,7 +241,7 @@ public sealed unsafe partial class Tray : IDisposable
         Reactive.Effect(() =>
         {
             var (enabled, on, label) = State(item);
-            if (first) { first = false; return; }   // set as the entry was made
+            if (first) { first = false; return; }
             if (_tray == 0)
             {
                 return;
@@ -242,7 +251,6 @@ public sealed unsafe partial class Tray : IDisposable
             if (enabled != wasEnabled)
             {
                 entry.Flags = enabled ? entry.Flags & ~Disabled : entry.Flags | Disabled;
-                // SDL's macOS tray sets enabled only on checkbox entries; any other is made again, in its place.
                 if (OperatingSystem.IsMacOS() && (entry.Flags & Checkbox) == 0)
                 {
                     Remake(entry, label);
@@ -344,8 +352,6 @@ public sealed unsafe partial class Tray : IDisposable
             return;
         }
     }
-
-    // ---------------------------------------------------------------- for the shell's checks
 
     /// <summary>
     /// The entry with this label: whether it is enabled and checked, and its place in its menu, as SDL has them.

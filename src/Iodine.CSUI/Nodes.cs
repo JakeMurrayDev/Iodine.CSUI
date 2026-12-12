@@ -5,19 +5,17 @@ using Iodine.CSUI.Typography;
 
 namespace Iodine.CSUI;
 
-/// <summary>
-/// A retained UI node: a handle (an index and a generation) into the thread's node store, the same
-/// way <see cref="Effect"/> and <see cref="Memo{T}"/> are handles into the reactive graph.
-/// <para>Components are plain functions that run once and return a tree of these. Afterwards only the
-/// effects bound to individual properties re-run, and they write straight into the store, marking
-/// just the layout or just the paint as stale.</para>
-/// <para>A node is freed when <c>For</c> or <c>Show</c> drops it, or when its window is disposed.
-/// A handle to a freed node reports <see cref="IsAlive"/> as false, and using it throws.</para>
-/// </summary>
+/// <summary>Represents a retained UI node: a handle, an index and a generation, into the thread's node store.</summary>
+/// <remarks>
+/// <para>A node is a handle the way <see cref="Effect"/> and <see cref="Memo{T}"/> are handles into the reactive graph.
+/// Components are plain functions that run once and return a tree of these. Afterwards only the effects bound to
+/// individual properties run again, and they write straight into the store, marking just the layout or just the paint
+/// as stale.</para>
+/// <para>A node is freed when <c>For</c> or <c>Show</c> drops it, or when its window is disposed. A handle to a freed
+/// node reports <see cref="IsAlive"/> as <see langword="false"/>, and using it throws.</para>
+/// </remarks>
 public readonly struct Node : IStyledNode, IEquatable<Node>
 {
-    // The store the node lives in, so the handle's methods reach it with a field load instead of the
-    // thread-static UiStore.Current (a call under Native AOT). Null in a default handle.
     readonly UiStore? _store;
     internal readonly int Id, Gen;
 
@@ -41,20 +39,35 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
         }
     }
 
+    /// <summary>Gets a value indicating whether the node still exists.</summary>
+    /// <value><see langword="true"/> if the handle names a live node; otherwise, <see langword="false"/>, as for a
+    /// freed node or a default handle.</value>
     public bool IsAlive => _store is { } s && s.Tree.IsLive(Id, Gen);
 
-    /// <summary>Fluent style access. A shared style is copied for this node first, and its layout is invalidated.</summary>
+    /// <inheritdoc />
+    /// <remarks>
+    /// A style shared with other nodes is copied for this node first, and the node's layout is invalidated.
+    /// </remarks>
     public ref Style StyleRef => ref Store.MutableStyle(this);
 
-    /// <summary>The node's current style (shared with identical nodes; read-only).</summary>
+    /// <summary>Gets the node's current style.</summary>
+    /// <value>The style, shared with identical nodes; read-only.</value>
     public ref readonly Style Style => ref Store.Tree.StyleOf(Store.Check(this));
 
+    /// <summary>Adds <paramref name="child"/> after the node's other children.</summary>
+    /// <param name="child">The node to add. It must not have a parent yet.</param>
+    /// <returns>The node.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="child"/> already has a parent.</exception>
     public Node Child(Node child)
     {
         Store.AddChild(this, child);
         return this;
     }
 
+    /// <summary>Adds <paramref name="children"/>, in order, after the node's other children.</summary>
+    /// <param name="children">The nodes to add. None may have a parent yet.</param>
+    /// <returns>The node.</returns>
+    /// <exception cref="InvalidOperationException">One of <paramref name="children"/> already has a parent.</exception>
     public Node Children(params ReadOnlySpan<Node> children)
     {
         var store = Store;
@@ -66,56 +79,89 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
         return this;
     }
 
-    /// <summary>The node's current children, in order. Allocates an iterator: for tools and tests, not frames.</summary>
+    /// <summary>Gets the node's current children, in order.</summary>
+    /// <value>The children.</value>
+    /// <remarks>
+    /// Reading it allocates an iterator: it is for tools and tests, not frames. <see cref="FirstChild"/> and
+    /// <see cref="NextSibling"/> walk the tree without allocating.
+    /// </remarks>
     public IEnumerable<Node> ChildNodes => Store.ChildrenOf(this);
 
-    /// <summary>The node holding this one, or <c>default</c> (not alive) for a root or a node not yet added.</summary>
+    /// <summary>Gets the node holding this one.</summary>
+    /// <value>The parent, or <c>default</c> (not alive) for a root or a node not yet added.</value>
     public Node Parent => Link(Store.Tree.Parent(Store.Check(this)));
 
-    /// <summary>The node's first child, or <c>default</c> if it has none. With <see cref="NextSibling"/>, walks the tree without allocating.</summary>
+    /// <summary>Gets the node's first child.</summary>
+    /// <value>The first child, or <c>default</c> if the node has none.</value>
+    /// <remarks>With <see cref="NextSibling"/>, it walks the tree without allocating.</remarks>
     public Node FirstChild => Link(Store.Tree.FirstChild(Store.Check(this)));
 
-    /// <summary>The next child of this node's parent, or <c>default</c> after the last.</summary>
+    /// <summary>Gets the next child of this node's parent.</summary>
+    /// <value>The next sibling, or <c>default</c> after the last.</value>
     public Node NextSibling => Link(Store.Tree.NextSibling(Store.Check(this)));
 
     Node Link(int id) => id == 0 ? default : _store!.NodeOf(id);
 
-    // Handlers add up: one added to a node that has one already runs first, and a key handler that returns true stops
-    // the ones added before it. So a control built from parts keeps its own behaviour when the app adds a handler of
-    // its own, and the app's runs first and can take a key the control would otherwise handle.
-
     /// <summary>
-    /// Called when the node is clicked: the primary button pressed and let go over it. The node is a button: it
-    /// becomes <see cref="Focusable"/>, a stop for Tab, and while it has focus Enter clicks it too, and so does
-    /// Space when let go, as with a native button. Key handlers hear those keys first, so one can give Enter another
-    /// meaning. A surface only the pointer should use (a backdrop that closes a popup) says <c>Focusable(false)</c>.
-    /// A node can have several click handlers: the one added last runs first.
+    /// Adds a handler called when the node is clicked: the primary button pressed and let go over it.
     /// </summary>
+    /// <param name="handler">The handler, given the click.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// The node becomes a button: it becomes <see cref="Focusable"/>, a stop for Tab, and while it has focus Enter
+    /// clicks it too, and so does Space when let go, as with a native button. Key handlers hear those keys first, so
+    /// one can give Enter another meaning. A surface only the pointer should use, such as a backdrop that closes a
+    /// popup, says <c>Focusable(false)</c>. A node can have several click handlers: the one added last runs first.
+    /// </remarks>
     public Node OnClick(Action<ClickEvent> handler) { Store.SetClick(this, handler); return this; }
-    /// <summary>Called when a mouse button, finger or pen presses the node. Handlers add up, the last added running first.</summary>
+
+    /// <summary>Adds a handler called when a mouse button, finger or pen presses the node.</summary>
+    /// <param name="handler">The handler, given the press.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>Handlers add up, the one added last running first.</remarks>
     public Node OnMouseDown(Action<MouseDownEvent> handler) { Store.SetMouseDown(this, handler); return this; }
-    /// <summary>Called with true when the pointer comes over the node, false when it leaves. Handlers add up, the last added running first.</summary>
+
+    /// <summary>Adds a handler called when the pointer comes over the node or leaves it.</summary>
+    /// <param name="handler">The handler, given <see langword="true"/> as the pointer comes over the node and
+    /// <see langword="false"/> as it leaves.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>Handlers add up, the one added last running first.</remarks>
     public Node OnHover(Action<bool> handler) { Store.SetHover(this, handler); return this; }
 
     /// <summary>
-    /// Called when the button that pressed the node, or a node inside it, comes up, wherever the pointer is then:
-    /// the end of a press or a drag that began here (see <see cref="OnMouseMove"/>). Pressed nodes hear it
-    /// innermost first, before any click. Handlers add up, the last added running first.
+    /// Adds a handler called when the button that pressed the node, or a node inside it, comes up, wherever the pointer
+    /// is then.
     /// </summary>
+    /// <param name="handler">The handler, given the release.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// It ends a press or a drag that began here (see <see cref="OnMouseMove"/>). Pressed nodes hear it innermost
+    /// first, before any click. Handlers add up, the one added last running first.
+    /// </remarks>
     public Node OnMouseUp(Action<MouseUpEvent> handler) { Store.SetMouseUp(this, handler); return this; }
 
     /// <summary>
-    /// Called for the wheel or trackpad over the node, innermost first and before the node scrolls (if it is a scroll
-    /// view). Return true to take it; false lets it go on to the node's own scrolling and the nodes around it. Handlers
-    /// add up: the one added last hears it first, and returning true stops the others.
+    /// Adds a handler called for the wheel or trackpad over the node, innermost first and before the node scrolls.
     /// </summary>
+    /// <param name="handler">The handler, given the wheel event. It returns <see langword="true"/> to take the event,
+    /// or <see langword="false"/> to let it go on to the node's own scrolling and the nodes around it.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// Handlers add up: the one added last hears the event first, and returning <see langword="true"/> stops the
+    /// others.
+    /// </remarks>
     public Node OnWheel(Func<ScrollWheelEvent, bool> handler) { Store.SetWheel(this, handler); return this; }
 
     /// <summary>
-    /// Called when the pointer moves over the node, and wherever it moves while a press that began on the
-    /// node is held (the node captures the pointer until the button is released). Handlers add up, the last
-    /// added running first.
+    /// Adds a handler called when the pointer moves over the node, and wherever it moves while a press that began on
+    /// the node is held.
     /// </summary>
+    /// <param name="handler">The handler, given the move.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// A press on the node captures the pointer until the button is released. Handlers add up, the one added last
+    /// running first.
+    /// </remarks>
     public Node OnMouseMove(Action<MouseMoveEvent> handler)
     {
         ref var h = ref Store.InputRef(this);
@@ -124,31 +170,55 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     }
 
     /// <summary>
-    /// Called for a key pressed while this node or one inside it has focus, innermost first. Return true
-    /// when handled, to stop it going further up. Keys no node handles fall to the window: Tab moves focus.
-    /// A node can have several: the one added last hears the key first, and returning true stops the others.
+    /// Adds a handler called for a key pressed while this node or one inside it has focus, innermost first.
     /// </summary>
+    /// <param name="handler">The handler, given the key. It returns <see langword="true"/> when it handled the key, to
+    /// stop it going further up.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// Keys no node handles fall to the window: Tab moves focus. A node can have several handlers: the one added last
+    /// hears the key first, and returning <see langword="true"/> stops the others.
+    /// </remarks>
     public Node OnKeyDown(Func<KeyDownEvent, bool> handler)
     {
         ref var h = ref Store.InputRef(this);
         h.KeyDown = Before(handler, h.KeyDown);
         return this;
     }
-    /// <summary>As <see cref="OnKeyDown"/>, for a key released.</summary>
+
+    /// <summary>
+    /// Adds a handler called for a key released while this node or one inside it has focus, as <see cref="OnKeyDown"/>
+    /// is for a key pressed.
+    /// </summary>
+    /// <param name="handler">The handler, given the key. It returns <see langword="true"/> when it handled the key, to
+    /// stop it going further up.</param>
+    /// <returns>The node.</returns>
     public Node OnKeyUp(Func<KeyUpEvent, bool> handler)
     {
         ref var h = ref Store.InputRef(this);
         h.KeyUp = Before(handler, h.KeyUp);
         return this;
     }
-    /// <summary>As <see cref="OnKeyDown"/>, for text typed: what the keys produced, after layout and dead keys.</summary>
+
+    /// <summary>
+    /// Adds a handler called for text typed while this node or one inside it has focus, as <see cref="OnKeyDown"/> is
+    /// for keys.
+    /// </summary>
+    /// <param name="handler">The handler, given what the keys produced, after the keyboard layout and dead keys. It
+    /// returns <see langword="true"/> when it handled the text, to stop it going further up.</param>
+    /// <returns>The node.</returns>
     public Node OnTextInput(Func<TextInputEvent, bool> handler)
     {
         ref var h = ref Store.InputRef(this);
         h.TextInput = Before(handler, h.TextInput);
         return this;
     }
-    /// <summary>Called with true when the node gains focus, false when it loses it. Handlers add up, the last added running first.</summary>
+
+    /// <summary>Adds a handler called when the node gains focus or loses it.</summary>
+    /// <param name="handler">The handler, given <see langword="true"/> as the node gains focus and
+    /// <see langword="false"/> as it loses it.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>Handlers add up, the one added last running first.</remarks>
     public Node OnFocus(Action<bool> handler)
     {
         ref var h = ref Store.InputRef(this);
@@ -159,21 +229,25 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     internal static Func<T, bool> Before<T>(Func<T, bool> later, Func<T, bool>? earlier) =>
         earlier is null ? later : e => later(e) || earlier(e);
 
-    /// <summary>
-    /// Make the node take focus when clicked, and a stop for Tab and Shift+Tab, in tree order. A node with a click
-    /// handler is focusable already; false keeps it out of focus and Tab, whenever its handler comes.
-    /// </summary>
+    /// <summary>Makes the node take focus when pressed, and a stop for Tab and Shift+Tab, in tree order.</summary>
+    /// <param name="focusable"><see langword="true"/> to make the node focusable; <see langword="false"/> to keep it
+    /// out of focus and Tab, even once it has a click handler.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>A node with a click handler is focusable already.</remarks>
     public Node Focusable(bool focusable = true) { Store.SetFocusable(this, focusable); return this; }
 
     /// <summary>
-    /// Have a press on the node, or on a node inside it that cannot take focus, leave focus where it is, instead of
-    /// moving it to nothing: a number field's stepper buttons keep the caret in their field.
+    /// Makes a press on the node, or on a node inside it that cannot take focus, leave focus where it is instead of
+    /// moving it to nothing.
     /// </summary>
+    /// <param name="keeps"><see langword="true"/> to leave focus where it is; <see langword="false"/> to stop.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>A number field's stepper buttons keep the caret in their field this way.</remarks>
     public Node KeepsFocus(bool keeps = true)
     {
         if (keeps)
         {
-            Store.GainFlag(this, UiFlags.KeepsFocus);   // a press must find it: it is hit tested from now on
+            Store.GainFlag(this, UiFlags.KeepsFocus);
         }
         else
         {
@@ -184,31 +258,51 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     }
 
     /// <summary>
-    /// Whether Tab and Shift+Tab stop at the node (they do at every focusable node unless told otherwise). An item of
-    /// a group that moves focus with the arrow keys says false for all but the group's current item, so Tab enters the
-    /// group at that item and leaves from it. The node can still take focus by press, by key or from <see cref="Focus"/>.
+    /// Sets whether Tab and Shift+Tab stop at the node, as they do at every focusable node unless told otherwise.
     /// </summary>
+    /// <param name="stop"><see langword="true"/> to make the node a Tab stop; <see langword="false"/> to have Tab pass
+    /// it by.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// An item of a group that moves focus with the arrow keys says <see langword="false"/> for all but the group's
+    /// current item, so Tab enters the group at that item and leaves from it. The node can still take focus by press,
+    /// by key or from <see cref="Focus"/>.
+    /// </remarks>
     public Node TabStop(bool stop = true) { Store.SetFlag(this, UiFlags.NotTabStop, !stop); return this; }
 
     /// <summary>
-    /// Keep the node focusable while it is disabled: it stays a Tab stop and can take focus, and keeps focus when it
-    /// becomes disabled, but takes no clicks, presses or keys, which go on to its ancestors (so the arrow keys still move
-    /// through a group past a disabled item). For controls a person should still find, such as a disabled tab or toolbar
-    /// button, or one that disables itself while it works.
+    /// Keeps the node focusable while it is disabled: it stays a Tab stop, can take focus, and keeps focus when it
+    /// becomes disabled.
     /// </summary>
+    /// <param name="focusable"><see langword="true"/> to keep the node focusable while disabled;
+    /// <see langword="false"/> to stop.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// While disabled the node takes no clicks, presses or keys, which go on to its ancestors, so the arrow keys still
+    /// move through a group past a disabled item. It is for controls a person should still find, such as a disabled tab
+    /// or toolbar button, or one that disables itself while it works.
+    /// </remarks>
     public Node FocusableWhenDisabled(bool focusable = true) { Store.SetFlag(this, UiFlags.FocusableDisabled, focusable); return this; }
 
-    /// <summary>
-    /// Whether Enter clicks the node while it has focus, as it does a button (Space still does). A check box or a
-    /// radio button says false: Enter is left to the nodes around it, so a form or a dialog can take it.
-    /// </summary>
+    /// <summary>Sets whether Enter clicks the node while it has focus, as it does a button; Space still does.</summary>
+    /// <param name="on"><see langword="true"/> to have Enter click the node; <see langword="false"/> to leave Enter to
+    /// the nodes around it.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// A check box or a radio button says <see langword="false"/>, so a form or a dialog can take Enter.
+    /// </remarks>
     public Node ActivateOnEnter(bool on = true) { Store.SetFlag(this, UiFlags.NoEnterActivation, !on); return this; }
 
     /// <summary>
-    /// Whether Space clicks the node as it goes down rather than as it comes up, its release then doing nothing, as a
-    /// native toolbar's buttons do. For the buttons of a group the arrow keys move through: a toolbar, a toggle group,
-    /// a tab list, a menubar.
+    /// Sets whether Space clicks the node as it goes down rather than as it comes up, its release then doing nothing,
+    /// as a native toolbar's buttons do.
     /// </summary>
+    /// <param name="on"><see langword="true"/> to click as Space goes down; <see langword="false"/> to click as it
+    /// comes up.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// It is for the buttons of a group the arrow keys move through: a toolbar, a toggle group, a tab list, a menubar.
+    /// </remarks>
     public Node PressOnKeyDown(bool on = true)
     {
         if (on || (Store.Ui[Store.Check(this)].Flags & UiFlags.Input) != 0)
@@ -261,92 +355,142 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
         return this;
     }
 
-    /// <summary>
-    /// Let the reader select this text node's text: drag to select, double-press for a word, triple-press for a
-    /// paragraph, and copy with ⌘C (Ctrl+C elsewhere). The node takes focus when pressed.
-    /// </summary>
+    /// <summary>Lets the reader select this text node's text and copy it.</summary>
+    /// <param name="highlight">The selection's colour, or <see langword="null"/> for the default.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// Drag to select, double-press for a word, triple-press for a paragraph, and copy with ⌘C (Ctrl+C elsewhere). The
+    /// node takes focus when pressed.
+    /// </remarks>
     public Node Selectable(Rgba? highlight = null) { Store.MakeSelectable(this, highlight ?? UiStore.DefaultSelectionColor); return this; }
 
-    /// <summary>Give the node focus in its window. Before the node is in a window, it takes focus when it is mounted.</summary>
+    /// <summary>Gives the node focus in its window.</summary>
+    /// <remarks>Before the node is in a window, it takes focus when it is mounted.</remarks>
     public void Focus() => Store.RequestFocus(this);
 
     /// <summary>
-    /// Click the node as a key press does: its click handlers run with the primary button at its centre and
-    /// <see cref="PointerKind.Keyboard"/>. Nothing happens when it has no click handler or is disabled.
+    /// Clicks the node as a key press does: its click handlers run with the primary button at its centre and
+    /// <see cref="PointerKind.Keyboard"/>.
     /// </summary>
+    /// <remarks>Nothing happens when the node has no click handler or is disabled.</remarks>
     public void Click() => Store.Click(this);
+
+    /// <summary>Gets a value indicating whether the node has focus in its window.</summary>
+    /// <value><see langword="true"/> if the node is focused; otherwise, <see langword="false"/>.</value>
     public bool IsFocused => (Store.Ui[Store.Check(this)].Flags & UiFlags.Focused) != 0;
 
-    /// <summary>The states the node is in now (hovered, focused, checked, open…), as its styles see them.</summary>
+    /// <summary>Gets the states the node is in now, as its styles see them.</summary>
+    /// <value>The states, such as hovered, focused, checked or open.</value>
     public NodeStates States => Store.StatesNow(Store.Check(this));
 
-    /// <summary>Whether the node, or a node holding it, is disabled.</summary>
+    /// <summary>Gets a value indicating whether the node, or a node holding it, is disabled.</summary>
+    /// <value><see langword="true"/> if the node or an ancestor is disabled; otherwise,
+    /// <see langword="false"/>.</value>
     public bool IsDisabled => Store.IsDisabled(Store.Check(this));
 
-    /// <summary>
-    /// Whether the node could take focus now: it is focusable, neither it nor a node holding it is hidden, and it is not
-    /// disabled (or is focusable when disabled). A group moving focus with the arrow keys passes over the others.
-    /// </summary>
+    /// <summary>Gets a value indicating whether the node could take focus now.</summary>
+    /// <value><see langword="true"/> if the node is focusable, neither it nor a node holding it is hidden, and it is
+    /// not disabled (or is focusable when disabled); otherwise, <see langword="false"/>.</value>
+    /// <remarks>A group moving focus with the arrow keys passes over the nodes that cannot.</remarks>
     public bool CanFocus => Store.CanFocus(Store.Check(this));
 
-    /// <summary>
-    /// A text field's or selectable text's selection, as UTF-16 offsets into its text: <c>Anchor</c> where it
-    /// began, <c>Caret</c> where it ends (and a field's caret blinks). Equal when nothing is selected.
-    /// </summary>
+    /// <summary>Gets a text field's or selectable text's selection, as UTF-16 offsets into its text.</summary>
+    /// <value><c>Anchor</c> where the selection began and <c>Caret</c> where it ends, where a field's caret blinks.
+    /// They are equal when nothing is selected.</value>
     public (int Anchor, int Caret) Selection => Store.SelectionOf(this);
 
     /// <summary>
-    /// Select from <paramref name="anchor"/> to <paramref name="caret"/> in a text field or selectable text
-    /// (clamped, and moved off the middle of a character). Selectable text shows it while it has focus.
+    /// Selects the text from <paramref name="anchor"/> to <paramref name="caret"/> in a text field or selectable text.
     /// </summary>
+    /// <param name="anchor">The UTF-16 offset where the selection begins.</param>
+    /// <param name="caret">The UTF-16 offset where it ends, where the caret goes.</param>
+    /// <remarks>
+    /// The offsets are clamped to the text and moved off the middle of a character. Selectable text shows the selection
+    /// while it has focus.
+    /// </remarks>
     public void Select(int anchor, int caret) => Store.SetSelection(this, anchor, caret);
 
-    /// <summary>A rich text area's formatting commands (see <see cref="UI.RichTextArea"/>).</summary>
+    /// <summary>Gets a rich text area's formatting commands.</summary>
+    /// <value>The commands for this node, a rich text area made by <c>UI.RichTextArea</c>.</value>
     public TextFormatting Formatting => new(this);
 
-    /// <summary>The node's border-box origin in its window (logical px), from the last layout and the current scroll offsets.</summary>
+    /// <summary>
+    /// Gets the node's border-box origin in its window, from the last layout and the current scroll offsets.
+    /// </summary>
+    /// <value>The origin, in logical pixels.</value>
     public Point WindowPosition => Store.WindowOrigin(Store.Check(this));
 
-    /// <summary>
-    /// The text of a text node or a text field. Setting it copies the characters into the node's own
-    /// storage, and if they differ, reshapes the line and re-lays out. Reading it makes a string: for
-    /// tools and tests, not frames.
-    /// </summary>
+    /// <summary>Gets or sets the text of a text node or a text field.</summary>
+    /// <value>The text.</value>
+    /// <remarks>
+    /// Setting it copies the characters into the node's own storage and, if they differ, reshapes the line and lays out
+    /// again. Reading it makes a string: it is for tools and tests, not frames.
+    /// </remarks>
     public string Text
     {
         get => Store.GetText(this);
         set => Store.SetText(this, value);
     }
 
-    /// <summary>Set a text node's characters from any span, such as a stack buffer: no string needed.</summary>
+    /// <summary>Sets a text node's characters from any span, such as a stack buffer, with no string needed.</summary>
+    /// <param name="text">The new text.</param>
     public void SetText(ReadOnlySpan<char> text) => Store.SetText(this, text);
 
-    // ---------------------------------------------------------------- paint-only setters
-
-    /// <summary>The background this node paints: its own, if it has one, otherwise its style's.</summary>
+    /// <summary>Gets the background this node paints: its own, if it has one, otherwise its style's.</summary>
+    /// <value>The background colour.</value>
     public Rgba Background => Store.BackgroundOf(Store.Check(this));
 
-    /// <summary>Give this node its own background. Bindings such as <c>.Bg(() => …)</c> use this: a bound
-    /// background lives on the node, so changing it never copies a shared style.</summary>
+    /// <summary>Gives the node its own background, which wins over its style's.</summary>
+    /// <param name="c">The background colour.</param>
+    /// <remarks>
+    /// Bindings such as <c>.Bg(() => …)</c> use this: a bound background lives on the node, so changing it never copies
+    /// a shared style.
+    /// </remarks>
     public void SetBackground(Rgba c) => Store.SetBackground(this, c);
+
+    /// <summary>
+    /// Gives the node its own text colour, which wins over its style's and passes down to the text it holds.
+    /// </summary>
+    /// <param name="c">The text colour.</param>
+    /// <remarks>
+    /// The colour is kept beside the style, as a bound background is, so a theme switch touches neither the style table
+    /// nor its sharing. Text under the node is recoloured in place; a subtree that draws nothing with the colour costs
+    /// nothing.
+    /// </remarks>
     public void SetTextColor(Rgba c) => Store.SetTextColor(this, c);
+
+    /// <summary>Sets the colour of the node's border.</summary>
+    /// <param name="c">The border colour.</param>
+    /// <remarks>Only the node's box is restyled; nothing is laid out again.</remarks>
     public void SetBorderColor(Rgba c) => Store.SetBorderColor(this, c);
+
+    /// <summary>
+    /// Hides or shows the node: a hidden node takes no space, paints nothing, takes no events and is left out of the
+    /// accessibility tree.
+    /// </summary>
+    /// <param name="hidden"><see langword="true"/> to hide the node; <see langword="false"/> to show it.</param>
     public void SetHidden(bool hidden) => Store.SetHidden(this, hidden);
 
+    /// <summary>Marks the node's layout as stale, so that its window lays it out again at the next frame.</summary>
     public void InvalidateLayout() => Store.Tree.MarkDirty(Store.Check(this));
+
+    /// <summary>Marks the window holding the node for a repaint at the next frame.</summary>
     public void InvalidatePaint() => Store.InvalidatePaint(Store.Check(this));
 
-    /// <summary>Last frame's layout result, relative to the parent.</summary>
+    /// <summary>Gets the last frame's layout of the node.</summary>
+    /// <value>The node's box, relative to its parent.</value>
     public LayoutBox Layout => Store.Tree.Box(Store.Check(this));
 
     /// <summary>
-    /// How far the node's in-flow content reached at the last layout, from its border box's corner, padding included:
-    /// what a scroll container scrolls over, or what a node whose style has <see cref="Style.MeasureContent"/> holds. Any other node
-    /// gives its own size.
+    /// Gets how far the node's in-flow content reached at the last layout, from its border box's corner, padding
+    /// included.
     /// </summary>
+    /// <value>The size a scroll container scrolls over, or what a node whose style has
+    /// <see cref="Style.MeasureContent"/> holds. Any other node gives its own size.</value>
     public Size ContentSize => Store.Tree.ContentSize(Store.Check(this));
 
-    /// <summary>How far a scroll container's content is scrolled (clamped to the content at the next paint).</summary>
+    /// <summary>Gets or sets how far a scroll container's content is scrolled.</summary>
+    /// <value>The offset, clamped to the content at the next paint.</value>
     public Point ScrollOffset
     {
         get
@@ -372,9 +516,11 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     }
 
     /// <summary>
-    /// Whether the window draws its overlay scrollbars over this scroll view (it does by default). A view with
-    /// scrollbars of its own, such as a scroll area's, says false.
+    /// Sets whether the window draws its overlay scrollbars over this scroll view, as it does by default.
     /// </summary>
+    /// <param name="shown"><see langword="true"/> to draw the window's scrollbars; <see langword="false"/> for a view
+    /// with scrollbars of its own, such as a scroll area's.</param>
+    /// <returns>The node.</returns>
     public Node Scrollbars(bool shown)
     {
         var store = Store;
@@ -383,18 +529,37 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
         return this;
     }
 
-    /// <summary>
-    /// Scroll every scroll view around the node so it shows, by <paramref name="align"/>; eased when
-    /// <paramref name="animate"/>. It happens at the window's next frame, after layout, so a node just added can
-    /// be scrolled to at once. Moving focus with Tab does this for the node it reaches.
-    /// </summary>
+    /// <summary>Scrolls every scroll view around the node so that it shows.</summary>
+    /// <param name="align">Where the node lands in each view.</param>
+    /// <param name="animate"><see langword="true"/> to ease the scroll; <see langword="false"/> to jump.</param>
+    /// <remarks>
+    /// It happens at the window's next frame, after layout, so a node just added can be scrolled to at once. Moving
+    /// focus with Tab does this for the node it reaches.
+    /// </remarks>
     public void ScrollIntoView(ScrollAlign align = ScrollAlign.Nearest, bool animate = false) =>
         Store.RequestScrollIntoView(this, align, animate);
 
+    /// <inheritdoc />
     public bool Equals(Node o) => Id == o.Id && Gen == o.Gen && ReferenceEquals(_store, o._store);
+
+    /// <inheritdoc />
     public override bool Equals(object? obj) => obj is Node o && Equals(o);
+
+    /// <inheritdoc />
     public override int GetHashCode() => HashCode.Combine(Id, Gen);
+
+    /// <summary>Returns whether two handles name the same node.</summary>
+    /// <param name="a">The first handle.</param>
+    /// <param name="b">The second handle.</param>
+    /// <returns><see langword="true"/> if both name the same node in the same store; otherwise,
+    /// <see langword="false"/>.</returns>
     public static bool operator ==(Node a, Node b) => a.Equals(b);
+
+    /// <summary>Returns whether two handles name different nodes.</summary>
+    /// <param name="a">The first handle.</param>
+    /// <param name="b">The second handle.</param>
+    /// <returns><see langword="true"/> if the handles name different nodes; otherwise,
+    /// <see langword="false"/>.</returns>
     public static bool operator !=(Node a, Node b) => !a.Equals(b);
 }
 
@@ -405,7 +570,8 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
 /// </summary>
 public interface IStyledNode : IStyled
 {
-    /// <summary>The node in the tree that bindings write to.</summary>
+    /// <summary>Gets the node in the tree that bindings write to.</summary>
+    /// <value>The node.</value>
     Node Node { get; }
 }
 
@@ -416,35 +582,35 @@ internal enum UiFlags : uint
     Text = 1,
     Click = 2,
     MouseDown = 4,
-    Hover = 8,          // has a hover handler
-    Plan = 16,          // children come from a plan of static nodes and For/Show segments
+    Hover = 8,
+    Plan = 16,
     Hovered = 32,
-    PaintDirty = 64,    // on a root: something below needs repainting
+    PaintDirty = 64,
     OwnBackground = 128,
-    BoxQueued = 256,    // waiting in its window's restyle queue
-    Scroll = 512,       // has an entry in the store's scroll table
-    Input = 1024,       // has an entry in the input table: key, text, focus or pointer-move handlers
+    BoxQueued = 256,
+    Scroll = 512,
+    Input = 1024,
     Focusable = 2048,
     Focused = 4096,
-    Editor = 8192,      // a text field: has an entry in the editor table
-    Selectable = 16384, // selectable text: has an entry in the selection table
-    Effects = 32768,    // has an entry in the effects table: opacity, a transform, an overlay, drag-scrolling
-    Content = 65536,    // an image, SVG or canvas leaf: has an entry in the content table
-    StateStyled = 1 << 17,  // restyled by its states: has an entry in the state table, its own writes go to a base style
-    Disabled = 1 << 18,     // it and what it holds take no events
-    Actions = 1 << 19,      // a key context or action handlers: has an entry in the action table
-    Draggable = 1 << 20,    // has an entry in the drag-source table
-    DropTarget = 1 << 21,   // has an entry in the drop-target table
-    Access = 1 << 22,       // the app said something about it for assistive technology: has an entry in the access table
-    OwnTextColor = 1 << 23, // a set text colour: a slot in the colour table, which wins over the style's
-    Transitions = 1 << 24,  // moves style properties to new values over time: has an entry in the transition table
-    RingShown = 1 << 25,    // focused from the keyboard (focus-visible): its focus ring shows
-    NoFocusRing = 1 << 26,  // focusable, but draws no focus ring of its own
-    NotFocusable = 1 << 27, // said Focusable(false): a click handler does not make it focusable
-    NotTabStop = 1 << 28,   // focusable, but Tab passes it by (an item of a group the arrow keys move through)
-    FocusableDisabled = 1 << 29, // keeps focus and its Tab stop while disabled, taking no clicks or keys
-    NoEnterActivation = 1 << 30, // Space clicks it, Enter does not (a check box, a radio button)
-    KeepsFocus = 1u << 31,  // pressing it leaves focus where it is (a number field's stepper buttons)
+    Editor = 8192,
+    Selectable = 16384,
+    Effects = 32768,
+    Content = 65536,
+    StateStyled = 1 << 17,
+    Disabled = 1 << 18,
+    Actions = 1 << 19,
+    Draggable = 1 << 20,
+    DropTarget = 1 << 21,
+    Access = 1 << 22,
+    OwnTextColor = 1 << 23,
+    Transitions = 1 << 24,
+    RingShown = 1 << 25,
+    NoFocusRing = 1 << 26,
+    NotFocusable = 1 << 27,
+    NotTabStop = 1 << 28,
+    FocusableDisabled = 1 << 29,
+    NoEnterActivation = 1 << 30,
+    KeepsFocus = 1u << 31,
     Handlers = Click | MouseDown | Hover | Input | Draggable | DropTarget,
 }
 
@@ -456,7 +622,7 @@ internal struct InputHandlers
     public Func<TextInputEvent, bool>? TextInput;
     public Action<bool>? Focus;
     public Action<MouseMoveEvent>? MouseMove;
-    public bool PressOnKeyDown;   // Space clicks it as it goes down, and its release does nothing
+    public bool PressOnKeyDown;
     public DialogButtonRole DialogRole;
     public char AccessKey;
 }
@@ -478,12 +644,12 @@ internal enum DialogButtonRole : byte
 /// </summary>
 internal struct UiRecord
 {
-    public int PaintStamp;        // the window paint that last drew this node (0: never)
-    public int Quad;              // that paint's quad for the node's box: a scene index, Painter.NoQuad or Painter.ClippedQuad
-    public int Background;        // with OwnBackground: slot in the background table, which wins over the style's
-    public int TextColor;         // with OwnTextColor: slot in the same table, which wins over the style's
+    public int PaintStamp;
+    public int Quad;
+    public int Background;
+    public int TextColor;
     public UiFlags Flags;
-    public int Outline;           // that paint's outline or focus ring quad: scene index + 1, 0 for none, -1 if clipped away
+    public int Outline;
 }
 
 
@@ -493,25 +659,25 @@ internal struct UiRecord
 /// </summary>
 internal struct TextRun
 {
-    public int Offset;          // character slot; on a free record, the next free record
-    public int Length;          // characters
-    public int GlyphOffset;     // glyph slot, when GlyphClass is not NoSlot
-    public int GlyphCount;      // glyphs held; -1 until first shaped
-    public int EditStart, EditOldEnd, EditNewEnd;  // when Edited: characters [EditStart, EditOldEnd) of the shaped text are now [EditStart, EditNewEnd)
-    public int LineOffset;      // line slot, when the paragraph shows more than one line (or is cut short)
-    public int LineCount;       // lines at the last wrap; 0 until wrapped
-    public int MaxLines;        // from the style when shaped; 0 for no limit
-    public int SpriteFirst, SpriteCount;   // the glyph sprites the last paint put in its window's scene (insertion order)
-    public int Rich;            // a rich text editor's line: 1 + its formats' place in the store's table; 0 for plain text
-    public float FontSize, LineHeight, Ascent;   // from the style and font when shaped (logical px)
-    public float Width;         // the paragraph's advance on one line
-    public float WrapWidth;     // the width the lines were broken for
-    public float Widest;        // the widest line at the last wrap, without trailing whitespace
-    public byte Class, GlyphClass, LineClass;    // arena size classes; NoSlot when no slot is held
+    public int Offset;
+    public int Length;
+    public int GlyphOffset;
+    public int GlyphCount;
+    public int EditStart, EditOldEnd, EditNewEnd;
+    public int LineOffset;
+    public int LineCount;
+    public int MaxLines;
+    public int SpriteFirst, SpriteCount;
+    public int Rich;
+    public float FontSize, LineHeight, Ascent;
+    public float Width;
+    public float WrapWidth;
+    public float Widest;
+    public byte Class, GlyphClass, LineClass;
     public byte PrimaryFont, BaseLevel;
     public bool HardBreaks, NoWrap, Truncated;
-    public bool Edited;         // the characters changed since the glyphs were shaped
-    public bool ColorGlyphs;    // the last paint drew colour glyphs too (tiles that may hold the text colour)
+    public bool Edited;
+    public bool ColorGlyphs;
 
     public const byte NoSlot = 0xFF;
 }
@@ -585,43 +751,39 @@ internal sealed partial class UiStore : ILeafMeasure
     public static UiStore Current => t_current ??= new UiStore();
 
     public readonly LayoutTree Tree = new();
+
     /// <summary>The reactive graph of the store's thread, so code holding a node reaches it without a thread-static read.</summary>
     internal readonly Graph Graph;
     internal UiRecord[] Ui;
 
-    // Bound backgrounds, for the nodes that have one: a slot each, reused through a free list.
     Rgba[] _backgrounds = new Rgba[64];
     int[] _freeBackgrounds = new int[64];
     int _backgroundTop, _freeBackgroundCount, _liveBackgrounds;
 
-    readonly Dictionary<int, Point> _scroll = new();   // scroll offsets of nodes that have one
+    readonly Dictionary<int, Point> _scroll = new();
     internal Action<ClickEvent>?[] Clicks;
 
-    // Text lives in an arena rather than in a string and a shaped-line object per node: a text node's
-    // layout payload indexes a run record, and the record points into the arena.
     internal readonly TextArena Arena = new();
     internal readonly SlotArena<ShapedGlyph> Glyphs = new(1024);
     internal readonly SlotArena<TextLine> Lines = new(64);
     TextLine[]? _lineScratch = new TextLine[16];
     internal TextRun[] Runs = new TextRun[256];
-    int _runTop = 1, _freeRun, _liveRuns;   // record 0 is never used
-    // Text being written by a TextBuilder, before it is compared with the node's and copied in.
+    int _runTop = 1, _freeRun, _liveRuns;
     char[] _scratch = new char[256];
     int _scratchLength;
     readonly Dictionary<int, Action<MouseDownEvent>> _mouseDown = new();
-    // Few nodes listen for the release or the wheel: tables made with the first, kept under the Input flag.
     Dictionary<int, Action<MouseUpEvent>>? _mouseUp;
     Dictionary<int, Func<ScrollWheelEvent, bool>>? _wheel;
     readonly Dictionary<int, Action<bool>> _hover = new();
     readonly Dictionary<int, InputHandlers> _input = new();
     readonly Dictionary<int, ChildPlan> _plans = new();
     readonly List<int> _freeStack = new();
-    // Boxes whose colours changed, with the root of the window that will restyle them. One queue per
-    // thread rather than per window, so it grows once, not again for every window that is opened.
     internal readonly List<(int Id, int Gen, int Root)> Restyles = new();
+
     /// <summary>Virtual lists on this thread; each window updates those in its tree every frame.</summary>
     internal readonly List<IVirtualList> VirtualLists = new();
-    readonly Dictionary<int, SignalWindow> _windows = new();   // by root id
+    readonly Dictionary<int, SignalWindow> _windows = new();
+
     /// <summary>A node asked for focus before it was in a window; the window that mounts it gives it focus.</summary>
     internal Node PendingFocus;
 
@@ -634,7 +796,7 @@ internal sealed partial class UiStore : ILeafMeasure
         Graph.Ui = this;
         HotReload.Register(this);
         Tree.Measurer = this;
-        Tree.TrackInk = true;   // the window skips subtrees outside the clip
+        Tree.TrackInk = true;
         int n = Tree.Capacity;
         Ui = new UiRecord[n];
         Clicks = new Action<ClickEvent>?[n];
@@ -642,8 +804,6 @@ internal sealed partial class UiStore : ILeafMeasure
 
     public (int Nodes, int Styles, int TextRuns, int Backgrounds) LiveCounts =>
         (Tree.LiveCount, Tree.Styles.LiveCount, _liveRuns, _liveBackgrounds);
-
-    // ---------------------------------------------------------------- lifetime
 
     internal Node NewNode()
     {
@@ -657,8 +817,6 @@ internal sealed partial class UiStore : ILeafMeasure
         _creationLog?.Add((id, node.Gen));
         return node;
     }
-
-    // ---------------------------------------------------------------- error boundaries
 
     /// <summary>Error boundaries by the root node of the content they show, for errors from event handlers.</summary>
     internal readonly Dictionary<int, BoundarySegment> Boundaries = new();
@@ -677,7 +835,6 @@ internal sealed partial class UiStore : ILeafMeasure
 
     internal void EndCreationLog(List<(int Id, int Gen)>? outer)
     {
-        // A failed inner build's nodes are freed by it; a successful one's hang under nodes the outer log has.
         _creationLog = outer;
     }
 
@@ -772,10 +929,10 @@ internal sealed partial class UiStore : ILeafMeasure
         run.Offset = _freeRun;
         run.GlyphCount = FreeRunMark;
         _freeRun = r;
-        if (--_liveRuns == 0) { _runTop = 1; _freeRun = 0; }   // all text gone: start the records again from the front
+        if (--_liveRuns == 0) { _runTop = 1; _freeRun = 0; }
     }
 
-    const int FreeRunMark = int.MinValue;   // GlyphCount of a free run record
+    const int FreeRunMark = int.MinValue;
 
     internal long ReservedBytes =>
         Tree.ReservedBytes + Arena.ReservedBytes + Glyphs.ReservedBytes + Lines.ReservedBytes
@@ -850,7 +1007,6 @@ internal sealed partial class UiStore : ILeafMeasure
         Glyphs.TrimExcess();
         Lines.TrimExcess();
 
-        // Background slots: drop free ones from the top down, then shrink both arrays.
         Array.Sort(_freeBackgrounds, 0, _freeBackgroundCount);
         while (_freeBackgroundCount > 0 && _freeBackgrounds[_freeBackgroundCount - 1] == _backgroundTop - 1)
         {
@@ -1011,8 +1167,6 @@ internal sealed partial class UiStore : ILeafMeasure
     [System.Diagnostics.CodeAnalysis.DoesNotReturn]
     internal static void ThrowFreed() => throw new ObjectDisposedException(nameof(Node), "This node has been freed.");
 
-    // ---------------------------------------------------------------- style
-
     internal ref Style MutableStyle(Node n)
     {
         int id = Check(n);
@@ -1027,8 +1181,6 @@ internal sealed partial class UiStore : ILeafMeasure
         }
 
         ref var style = ref Tree.MutableStyle(id);
-        // The write comes after this returns, so remember what shaping read before it and compare before layout.
-        // A node being built (no parent, no children, not text) has nothing shaped below it yet.
         if (Tree.Parent(id) != 0 || Tree.FirstChild(id) != 0 || (Ui[id].Flags & UiFlags.Text) != 0)
         {
             _textWrites.Add((id, Tree.Generation(id), style.ShapeKey));
@@ -1038,7 +1190,6 @@ internal sealed partial class UiStore : ILeafMeasure
         return ref style;
     }
 
-    // Style writes that may have changed what text below them is shaped with: node, generation, and its key before.
     readonly List<(int Id, int Gen, TextShapeKey Was)> _textWrites = new(16);
 
     /// <summary>Shape and measure again the text below every node whose write changed what shaping reads (before layout).</summary>
@@ -1070,7 +1221,7 @@ internal sealed partial class UiStore : ILeafMeasure
                 ref var run = ref Runs[Tree.Payload(n)];
                 if (run.GlyphCount >= 0)
                 {
-                    run.GlyphCount = -1;   // shape afresh, in the glyph slot it holds if the glyphs still fit
+                    run.GlyphCount = -1;
                     run.Edited = false;
                     run.LineCount = 0;
                     Tree.MarkDirty(n);
@@ -1095,13 +1246,11 @@ internal sealed partial class UiStore : ILeafMeasure
     /// <summary>Deduplicate a finished node's style (called when it is attached).</summary>
     internal void Share(Node n) => Tree.ShareStyle(Check(n));
 
-    // A bound background is per-node state: rows change it on selection, a heat map on every update.
-    // Keeping it on the node means such changes touch neither the style table nor its sharing.
     internal void SetBackground(Node n, Rgba c)
     {
         int id = Check(n);
         if ((Ui[id].Flags & UiFlags.StateStyled) != 0) { BaseStyle(id).Background = c; return; }
-        TransitionWritten(id, StyleProps.Background);   // before the check: equal to what a moving one shows is still a new target
+        TransitionWritten(id, StyleProps.Background);
         if (BackgroundOf(id) == c)
         {
             return;
@@ -1143,7 +1292,7 @@ internal sealed partial class UiStore : ILeafMeasure
 
     void FreeBackground(int slot)
     {
-        if (--_liveBackgrounds == 0) { _backgroundTop = 0; _freeBackgroundCount = 0; return; }   // none left: start from the front
+        if (--_liveBackgrounds == 0) { _backgroundTop = 0; _freeBackgroundCount = 0; return; }
         if (_freeBackgroundCount == _freeBackgrounds.Length)
         {
             Array.Resize(ref _freeBackgrounds, _freeBackgrounds.Length * 2);
@@ -1162,13 +1311,11 @@ internal sealed partial class UiStore : ILeafMeasure
         if ((ui.Flags & UiFlags.Scroll) == 0)
         {
             ui.Flags |= UiFlags.Scroll;
-            Tree.MarkChanged(id);   // a scroll view now, to assistive technology
+            Tree.MarkChanged(id);
         }
         return ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(_scroll, id, out _);
     }
 
-    // A set text colour is kept beside the style, as a bound background is: a theme switch then touches
-    // neither the style table nor its sharing, and repaints only if something under the node draws with it.
     internal void SetTextColor(Node n, Rgba c)
     {
         int id = Check(n);
@@ -1356,8 +1503,6 @@ internal sealed partial class UiStore : ILeafMeasure
         Restyles.RemoveRange(kept, Restyles.Count - kept);
     }
 
-    // ---------------------------------------------------------------- text
-
     internal string GetText(Node n)
     {
         int node = Check(n);
@@ -1369,7 +1514,6 @@ internal sealed partial class UiStore : ILeafMeasure
 
         ref readonly var run = ref Runs[Tree.Payload(id)];
         var chars = Arena.Chars.AsSpan(run.Offset, run.Length);
-        // An input method's text in progress shows in an editor but is not its text yet.
         if (id != node && EditorRef(node) is { Composing: true } ed)
         {
             return string.Concat(chars[..ed.ComposeStart], ed.Held.AsSpan(0, ed.HeldLength), chars[(ed.ComposeStart + ed.ComposeLength)..]);
@@ -1404,7 +1548,6 @@ internal sealed partial class UiStore : ILeafMeasure
 
         if (run.GlyphCount >= 0)
         {
-            // Note which characters changed, so shaping can redo just the paragraphs they are in.
             int prefix = old.CommonPrefixLength(value);
             int room = Math.Min(old.Length, value.Length) - prefix, suffix = 0;
             while (suffix < room && old[^(suffix + 1)] == value[^(suffix + 1)])
@@ -1414,8 +1557,6 @@ internal sealed partial class UiStore : ILeafMeasure
 
             NoteEdit(ref run, prefix, old.Length - suffix, value.Length - suffix);
         }
-        // Move to another run only when the text outgrows this one or shrinks to a quarter of it,
-        // so text whose length wobbles keeps its run.
         int cap = TextArena.CapacityOf(run.Class);
         if (value.Length > cap || (cap > TextArena.MinCapacity && value.Length <= cap / 4))
         {
@@ -1447,8 +1588,8 @@ internal sealed partial class UiStore : ILeafMeasure
             (run.EditStart, run.EditOldEnd, run.EditNewEnd) = (start, oldEnd, newEnd);
             return;
         }
-        int b = run.EditOldEnd, c = run.EditNewEnd;   // the first edit's end, before and after it
-        int end = Math.Max(c, oldEnd);                // the changed range's end, between the two edits
+        int b = run.EditOldEnd, c = run.EditNewEnd;
+        int end = Math.Max(c, oldEnd);
         run.EditStart = Math.Min(run.EditStart, start);
         run.EditOldEnd = end == c ? b : oldEnd - c + b;
         run.EditNewEnd = end + (newEnd - oldEnd);
@@ -1465,7 +1606,6 @@ internal sealed partial class UiStore : ILeafMeasure
 
         var ts = ResolveTextStyle(id);
         var text = Text!;
-        // A rich text's formats follow its style: one that shapes differently means shaping all of it again.
         var rich = run.Rich != 0 ? _richTexts[run.Rich - 1] : null;
         bool restyled = rich != null && rich.Resolve(ts, text);
         if (run.Edited && run.GlyphCount >= 0 && run.FontSize == ts.FontSize && !restyled)
@@ -1521,9 +1661,6 @@ internal sealed partial class UiStore : ILeafMeasure
         var chars = Arena.Chars.AsSpan(run.Offset, run.Length);
         int delta = run.EditNewEnd - run.EditOldEnd;
 
-        // From the start of the paragraph before the edit's first character (a CR there may pair with an LF
-        // the edit inserted), to the end of the paragraph holding the first character after it (which may be
-        // one the edit made, or joined).
         int p0 = 0;
         for (int i = Math.Min(run.EditStart, chars.Length) - 2; i >= 0; i--)
         {
@@ -1549,8 +1686,6 @@ internal sealed partial class UiStore : ILeafMeasure
         }
         int p1Old = p1 - delta;
 
-        // The old glyphs before p0 and from p1Old on stay. Glyphs come paragraph by paragraph, so a binary
-        // search on the cluster finds where each paragraph's glyphs begin.
         var old = Glyphs.Items.AsSpan(run.GlyphOffset, run.GlyphCount);
         int g0 = FirstGlyphFrom(old, p0), g1 = FirstGlyphFrom(old, p1Old);
         float startPen = g0 < old.Length ? old[g0].X : run.Width;
@@ -1574,7 +1709,7 @@ internal sealed partial class UiStore : ILeafMeasure
                 toClass = TextRun.NoSlot;
             }
         }
-        var items = Glyphs.Items;   // after Alloc, which may have grown it
+        var items = Glyphs.Items;
         if (after > 0)
         {
             Array.Copy(items, from + g1, items, to + g0 + m, after);
@@ -1634,7 +1769,6 @@ internal sealed partial class UiStore : ILeafMeasure
         }
 
         var old = Lines.Items.AsSpan(run.LineOffset, lineCount);
-        // Old line positions before p0 hold for the new text too: nothing before p0 changed.
         int l0 = TextLayout.LineOf(old, p0);
         while (l0 > 0 && !TextLayout.IsHardBreak(chars[old[l0].TextStart - 1]))
         {
@@ -1661,12 +1795,12 @@ internal sealed partial class UiStore : ILeafMeasure
         int count = lineCount - (l1 - l0) + k, tail = lineCount - l1;
         if (count < 2)
         {
-            return;   // one line keeps no record: break it whole
+            return;
         }
 
         int from = run.LineOffset, to = from, toClass = run.LineClass;
         if (count > SlotArena<TextLine>.CapacityOf(run.LineClass)) { to = Lines.Alloc(count, out toClass); }
-        var items = Lines.Items;   // after Alloc, which may have grown it
+        var items = Lines.Items;
         if (tail > 0)
         {
             Array.Copy(items, from + l1, items, to + l0 + k, tail);
@@ -1787,8 +1921,6 @@ internal sealed partial class UiStore : ILeafMeasure
             return;
         }
         float max = run.NoWrap ? float.PositiveInfinity : width;
-        // Narrowing the box down to the widest line leaves every line as it was: each still fits, and the
-        // word that did not fit after it still does not.
         if (run.LineCount > 0 && (run.LineClass != TextRun.NoSlot || run.Truncated) && max <= run.WrapWidth && max >= run.Widest)
         {
             return;
@@ -1891,7 +2023,7 @@ internal sealed partial class UiStore : ILeafMeasure
                 rich.Formats.AsSpan(0, rich.Count), rich.Paints(ts.Color), rp, content, mask, scale);
             run.SpriteFirst = first;
             run.SpriteCount = scene.SpriteCount - first;
-            run.ColorGlyphs = true;   // many colours: a new text colour paints it again
+            run.ColorGlyphs = true;
             return;
         }
         var p = new ParagraphPaint(run.FontSize, run.LineHeight, run.Ascent, run.Width, run.BaseLevel, run.PrimaryFont,
@@ -1943,12 +2075,10 @@ internal sealed partial class UiStore : ILeafMeasure
         return true;
     }
 
-    // ---------------------------------------------------------------- text builder
-
     /// <summary>Run <paramref name="write"/> into the scratch buffer, then set the node's text from it.</summary>
     internal void WriteText(Node n, Action<TextBuilder> write)
     {
-        int start = _scratchLength;   // a write that sets another node's text on the way nests above this one
+        int start = _scratchLength;
         try
         {
             write(new TextBuilder(this));
@@ -1991,8 +2121,6 @@ internal sealed partial class UiStore : ILeafMeasure
         Array.Resize(ref _scratch, (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)Math.Max(needed, _scratch.Length * 2)));
 
     /// <summary>The text style a node inherits: each property from the nearest node (itself first) that sets it.</summary>
-    // Text styles that nodes pass down, remembered for one frame's layout and paint in a small direct-mapped
-    // table: siblings share a parent and rows share their list, so most lookups stop one level up.
     const int InheritedSlots = 64;
     readonly int[] _inheritedNode = new int[InheritedSlots];
     readonly int[] _inheritedPass = new int[InheritedSlots];
@@ -2080,15 +2208,12 @@ internal sealed partial class UiStore : ILeafMeasure
         return new Bounds(left, top, w + 2 * fs, TextHeight(ref run) + 2 * fs);
     }
 
-    // ---------------------------------------------------------------- events
-
     internal void SetClick(Node n, Action<ClickEvent> handler)
     {
         int id = Check(n);
         Clicks[id] = Clicks[id] is { } earlier ? handler + earlier : handler;
-        // A button takes focus, so the keyboard reaches it, unless the app said it should not.
         GainHandler(id, (Ui[id].Flags & UiFlags.NotFocusable) != 0 ? UiFlags.Click : UiFlags.Click | UiFlags.Focusable);
-        Tree.MarkChanged(id);   // a button now, to assistive technology
+        Tree.MarkChanged(id);
     }
 
     internal void SetMouseDown(Node n, Action<MouseDownEvent> handler)
@@ -2226,7 +2351,7 @@ internal sealed partial class UiStore : ILeafMeasure
             Ui[id].Flags = Ui[id].Flags & ~UiFlags.Focusable | UiFlags.NotFocusable;
         }
 
-        Tree.MarkChanged(id);   // a group now, to assistive technology
+        Tree.MarkChanged(id);
     }
 
     internal void RequestScrollIntoView(Node n, ScrollAlign align, bool animate)
@@ -2279,7 +2404,7 @@ internal sealed partial class UiStore : ILeafMeasure
             x += box.X; y += box.Y;
             if (Tree.StyleOf(n).Position == Position.Fixed)
             {
-                break;   // placed in the window, whatever holds it
+                break;
             }
 
             int p = Tree.Parent(n);
@@ -2293,7 +2418,6 @@ internal sealed partial class UiStore : ILeafMeasure
         return new Point(x, y);
     }
 
-    // A node on screen that was not interactive left no hitbox, so it needs a repaint to be hit.
     void GainHandler(int id, UiFlags handler)
     {
         ref var ui = ref Ui[id];
@@ -2303,7 +2427,7 @@ internal sealed partial class UiStore : ILeafMeasure
         }
         else if ((handler & ~ui.Flags & UiFlags.Focusable) != 0 && ui.PaintStamp != 0)
         {
-            InvalidatePaint(id);   // its ring is drawn ready
+            InvalidatePaint(id);
         }
 
         if ((handler & UiFlags.Focusable) != 0 && Themes.Provided.Value is { } theme)
@@ -2326,8 +2450,6 @@ internal sealed partial class UiStore : ILeafMeasure
         || (Ui[id].Flags & UiFlags.StateStyled) != 0
         || st.HoverBackground.HasValue || st.OverflowY == Overflow.Scroll || st.OverflowX == Overflow.Scroll
         || st.Cursor != CursorStyle.Auto;
-
-    // ---------------------------------------------------------------- children
 
     internal void AddChild(Node parent, Node child)
     {
@@ -2353,7 +2475,6 @@ internal sealed partial class UiStore : ILeafMeasure
         int p = Check(parent);
         if ((Ui[p].Flags & UiFlags.Plan) == 0)
         {
-            // From now on children are rebuilt from a plan; the children added so far become its first entries.
             var plan = new ChildPlan();
             for (int c = Tree.FirstChild(p); c != 0; c = Tree.NextSibling(c))
             {
@@ -2421,7 +2542,7 @@ internal sealed partial class UiStore : ILeafMeasure
 
         void Link(int parent, int child)
         {
-            bool joined = Tree.Parent(child) != parent;   // a reorder keeps the parent it had
+            bool joined = Tree.Parent(child) != parent;
             Tree.AppendChild(parent, child);
             Tree.MarkLinked(child, joined);
         }
@@ -2496,7 +2617,7 @@ internal sealed class ForScratch<T> : ForScratch.IDroppable where T : notnull
 
     public static void Return(ForScratch<T> s)
     {
-        s.Items.Clear();    // drops references to the app's items
+        s.Items.Clear();
         s.Owners.Clear();
         s.Nodes.Clear();
         s.Dropped.Clear();
@@ -2586,7 +2707,6 @@ internal sealed class ForSegment<T> : Segment where T : notnull
             }
 
             _owners.Clear(); _items.Clear();
-            // Unlink the old nodes before freeing them, keeping the list of them in scratch meanwhile.
             var s = ForScratch<T>.Rent();
             try
             {
@@ -2613,7 +2733,6 @@ internal sealed class ForSegment<T> : Segment where T : notnull
             return;
         }
 
-        // Skip the common prefix and suffix, map the middle by key.
         int start = 0, min = Math.Min(oldLen, newLen);
         while (start < min && Eq.Equals(_items[start], next[start]))
         {
@@ -2637,11 +2756,9 @@ internal sealed class ForSegment<T> : Segment where T : notnull
     {
         int newLen = next.Count, oldLen = _items.Count;
         var items = s.Items; var nodes = s.Nodes; var owners = s.Owners;
-        // Size the scratch once to the needed length rather than growing it by doubling.
         items.EnsureCapacity(newLen); nodes.EnsureCapacity(newLen); owners.EnsureCapacity(newLen);
         for (int i = 0; i < start; i++) { items.Add(_items[i]); nodes.Add(Nodes[i]); owners.Add(_owners[i]); }
 
-        // Old middle: key -> chain of indices (duplicates allowed).
         int midOld = endOld - start + 1;
         var head = s.Head;
         if (midOld > 0)
@@ -2685,14 +2802,13 @@ internal sealed class ForSegment<T> : Segment where T : notnull
             items.Add(_items[i]); nodes.Add(Nodes[i]); owners.Add(_owners[i]);
         }
 
-        // Copy the result into this list's own storage, which grows only when the list does.
         _items.Clear(); _items.EnsureCapacity(newLen); _items.AddRange(items);
         _owners.Clear(); _owners.EnsureCapacity(newLen); _owners.AddRange(owners);
         Nodes.Clear(); Nodes.EnsureCapacity(newLen); Nodes.AddRange(nodes);
         store.RebuildChildren(_parent);
         foreach (var n in s.Dropped)
         {
-            store.FreeSubtree(n.Id);   // after relinking, so no child list still points at them
+            store.FreeSubtree(n.Id);
         }
     }
 }
@@ -2735,7 +2851,7 @@ internal sealed class ShowSegment : Segment
         {
             var g = store.Graph;
             _branch = g.CreateOwner(parent: 0);
-            var node = g.RunWithOwner(_branch, build);   // untracked: RunWithOwner clears the listener
+            var node = g.RunWithOwner(_branch, build);
             store.Share(node);
             Nodes.Add((node.Id, node.Gen));
         }
@@ -2747,20 +2863,42 @@ internal sealed class ShowSegment : Segment
     }
 }
 
-/// <summary>Factories and reactive bindings: <c>using static Iodine.CSUI.UI;</c></summary>
+/// <summary>Provides the factories for nodes and controls, and the reactive helpers components use.</summary>
+/// <remarks>
+/// Import it with <c>using static Iodine.CSUI.UI;</c>. It repeats what components use from <see cref="Reactive"/>, which
+/// has the rest.
+/// </remarks>
 public static partial class UI
 {
+    /// <summary>Creates a box node with the default style and no children.</summary>
+    /// <returns>The new node.</returns>
     public static Node Div() => UiStore.Current.NewNode();
+
+    /// <summary>Creates a text node showing <paramref name="text"/>.</summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The new node.</returns>
     public static Node Text(string text) => UiStore.Current.NewText(text);
 
-    /// <summary>Text showing <paramref name="value"/>, formatted straight into the node: <c>Text(row.Id)</c> makes no string.</summary>
+    /// <summary>
+    /// Creates a text node showing <paramref name="value"/>, formatted straight into the node: <c>Text(row.Id)</c>
+    /// makes no string.
+    /// </summary>
+    /// <typeparam name="T">The type of the value.</typeparam>
+    /// <param name="value">The value to show.</param>
+    /// <param name="format">The format, or <see langword="null"/> for the value's default.</param>
+    /// <returns>The new node.</returns>
     public static Node Text<T>(T value, string? format = null) where T : ISpanFormattable => UiStore.Current.NewText(value, format);
 
     /// <summary>
-    /// Text written by <paramref name="write"/>, now and whenever anything it reads changes:
-    /// <c>Text(t => t.Append($"Clicks: {count.Value}"))</c>. The characters go straight into the node's
-    /// storage, so a change makes no string, and text that comes out the same changes nothing.
+    /// Creates a text node written by <paramref name="write"/>, now and whenever anything it reads changes:
+    /// <c>Text(t => t.Append($"Clicks: {count.Value}"))</c>.
     /// </summary>
+    /// <param name="write">Writes the text into the builder it is given.</param>
+    /// <returns>The new node.</returns>
+    /// <remarks>
+    /// The characters go straight into the node's storage, so a change makes no string, and text that comes out the
+    /// same changes nothing.
+    /// </remarks>
     public static Node Text(Action<TextBuilder> write)
     {
         var node = UiStore.Current.NewText("");
@@ -2768,7 +2906,11 @@ public static partial class UI
         return node;
     }
 
-    /// <summary>Text bound to a reactive expression.</summary>
+    /// <summary>
+    /// Creates a text node bound to <paramref name="text"/>, now and whenever anything it reads changes.
+    /// </summary>
+    /// <param name="text">Computes the text.</param>
+    /// <returns>The new node.</returns>
     public static Node Text(Func<string> text)
     {
         var node = UiStore.Current.NewText("");
@@ -2776,48 +2918,60 @@ public static partial class UI
         return node;
     }
 
-    /// <summary>Text bound to a signal (no closure).</summary>
+    /// <summary>Creates a text node bound to a signal, with no closure.</summary>
+    /// <param name="text">The signal holding the text.</param>
+    /// <returns>The new node.</returns>
     public static Node Text(Signal<string> text)
     {
-        // Start with the current value, so the binding's first run finds it in place and changes nothing.
         var node = UiStore.Current.NewText(text.Peek());
         Reactive.Bind(node, text, static (n, s) => n.Text = s);
         return node;
     }
 
-    // What components use from Reactive, for `using static Iodine.CSUI.UI`. Reactive has the rest.
+    /// <inheritdoc cref="Reactive.Signal{T}(T, IEqualityComparer{T}, string, int)"/>
     public static Signal<T> Signal<T>(T initial, IEqualityComparer<T>? eq = null,
         [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) => new(initial, eq, file, line);
+    /// <inheritdoc cref="Reactive.Memo{T}(Func{T}, IEqualityComparer{T}, string, int)"/>
     public static Memo<T> Memo<T>(Func<T> fn, IEqualityComparer<T>? eq = null,
         [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) => Reactive.Memo(fn, eq, file, line);
+    /// <inheritdoc cref="Reactive.Effect(Action, string, int)"/>
     public static Effect Effect(Action fn, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) =>
         Reactive.Effect(fn, file, line);
     /// <inheritdoc cref="Reactive.Batch"/>
     public static void Batch(Action fn) => Reactive.Batch(fn);
+
     /// <inheritdoc cref="Reactive.BatchScope"/>
     public static Reactive.BatchHandle BatchScope() => Reactive.BatchScope();
+
     /// <inheritdoc cref="Reactive.UntrackScope"/>
     public static Reactive.UntrackHandle UntrackScope() => Reactive.UntrackScope();
+
     /// <inheritdoc cref="Reactive.Untrack{T}(Func{T})"/>
     public static T Untrack<T>(Func<T> fn) => Reactive.Untrack(fn);
+
     /// <inheritdoc cref="Reactive.Untrack(Action)"/>
     public static void Untrack(Action fn) => Reactive.Untrack(fn);
+
     /// <inheritdoc cref="Reactive.OnCleanup(Action)"/>
     public static void OnCleanup(Action fn) => Reactive.OnCleanup(fn);
+
     /// <inheritdoc cref="Reactive.Root{T}(Func{Owner, T})"/>
     public static T Root<T>(Func<Owner, T> fn) => Reactive.Root(fn);
 
     /// <summary>
-    /// Give back the memory this thread keeps for UI it no longer has: node, text and binding records
-    /// above the highest live one, and the arena past the last text in use. After the last window on a
-    /// thread closes, that is all of it. Live nodes and bindings keep their slots, so their handles stay
-    /// valid, and handles to slots given back stay stale.
-    /// <para>Closing a window does not do this by itself. The arrays for a window of any size are on
-    /// the large object heap; giving them back and growing them again when a similar window opens costs
-    /// gen-2 collections, which is exactly what keeping them avoids. Call it when the UI has shrunk for
-    /// good: after closing a large window that will not come back soon, or when the app goes idle.</para>
-    /// <para>Call it between updates on the UI thread, not inside an effect or a batch.</para>
+    /// Gives back the memory this thread keeps for UI it no longer has: node, text and binding records above the
+    /// highest live one, and the arena past the last text in use.
     /// </summary>
+    /// <remarks>
+    /// <para>After the last window on a thread closes, that is all of it. Live nodes and bindings keep their slots, so
+    /// their handles stay valid, and handles to slots given back stay stale.</para>
+    /// <para>Closing a window does not do this by itself. The arrays for a window of any size are on the large object
+    /// heap; giving them back and growing them again when a similar window opens costs gen-2 collections, which is
+    /// exactly what keeping them avoids. Call it when the UI has shrunk for good: after closing a large window that
+    /// will not come back soon, or when the app goes idle.</para>
+    /// <para>Call it between updates on the UI thread, not inside an effect or a batch.</para>
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">It is called inside an effect, a computation or a batch.</exception>
     public static void TrimExcess()
     {
         var g = Graph.Current;
@@ -2831,77 +2985,133 @@ public static partial class UI
         ForScratch.TrimAll();
     }
 
-    /// <summary>
-    /// Bytes in this thread's UI and reactive graph arrays, used or not: what the thread keeps for its
-    /// windows, not counting the objects (handlers, closures, signals) those arrays point to.
-    /// </summary>
+    /// <summary>Gets the bytes in this thread's UI and reactive graph arrays, used or not.</summary>
+    /// <value>What the thread keeps for its windows, not counting the objects (handlers, closures, signals) those
+    /// arrays point to.</value>
     public static long ReservedBytes => UiStore.Current.ReservedBytes + Graph.Current.ReservedBytes;
 
-    /// <summary>Live UI nodes, style entries, text runs and bound backgrounds on this thread (for leak checks).</summary>
+    /// <summary>Gets the live UI nodes, style entries, text runs and bound backgrounds on this thread.</summary>
+    /// <value>The counts, for leak checks.</value>
     public static (int Nodes, int Styles, int TextRuns, int Backgrounds) LiveCounts => UiStore.Current.LiveCounts;
 }
 
 public static partial class NodeExtensions
 {
     /// <summary>
-    /// Bind any property: <paramref name="apply"/> runs now and whenever <paramref name="compute"/>'s
-    /// inputs change. Make <paramref name="apply"/> a <c>static</c> lambda; the node is passed to it.
+    /// Binds any property: <paramref name="apply"/> runs now and whenever <paramref name="compute"/>'s inputs change.
     /// </summary>
+    /// <typeparam name="T">The type of the computed value.</typeparam>
+    /// <param name="node">The node the value is applied to.</param>
+    /// <param name="compute">Computes the value; what it reads is tracked.</param>
+    /// <param name="apply">Applies the value to the node it is given. Make it a <c>static</c> lambda.</param>
+    /// <returns>The node.</returns>
     public static Node Bind<T>(this Node node, Func<T> compute, Action<Node, T> apply)
     {
         Reactive.Bind(node, compute, apply);
         return node;
     }
 
-    /// <summary>Bind a property straight to a signal.</summary>
+    /// <summary>
+    /// Binds a property straight to a signal: <paramref name="apply"/> runs now and whenever the signal changes.
+    /// </summary>
+    /// <typeparam name="T">The type of the signal's value.</typeparam>
+    /// <param name="node">The node the value is applied to.</param>
+    /// <param name="source">The signal to follow.</param>
+    /// <param name="apply">Applies the value to the node it is given. Make it a <c>static</c> lambda.</param>
+    /// <returns>The node.</returns>
     public static Node Bind<T>(this Node node, Signal<T> source, Action<Node, T> apply)
     {
         Reactive.Bind(node, source, apply);
         return node;
     }
 
-    // The binding twins of the style methods that take a value (see IStyledNode): a value sets the style once,
-    // a function or a signal binds it. A bound colour lives on the node, so changing it never copies a shared style.
-
-    /// <summary>A background bound to <paramref name="color"/>: <c>.Bg(() => selected.Value ? accent : surface)</c>.</summary>
+    /// <summary>
+    /// Binds the node's background to <paramref name="color"/>: <c>.Bg(() => selected.Value ? accent : surface)</c>.
+    /// </summary>
+    /// <typeparam name="T">The type of the styled node.</typeparam>
+    /// <param name="node">The node to style.</param>
+    /// <param name="color">Computes the background colour.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>A bound background lives on the node, so changing it never copies a shared style.</remarks>
     public static T Bg<T>(this T node, Func<Rgba> color) where T : IStyledNode
     {
         node.Node.Bind(color, static (n, c) => n.SetBackground(c));
         return node;
     }
 
+    /// <summary>Binds the node's background to a signal.</summary>
+    /// <typeparam name="T">The type of the styled node.</typeparam>
+    /// <param name="node">The node to style.</param>
+    /// <param name="color">The signal holding the background colour.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>A bound background lives on the node, so changing it never copies a shared style.</remarks>
     public static T Bg<T>(this T node, Signal<Rgba> color) where T : IStyledNode
     {
         node.Node.Bind(color, static (n, c) => n.SetBackground(c));
         return node;
     }
 
+    /// <summary>Binds the node's text colour to <paramref name="color"/>.</summary>
+    /// <typeparam name="T">The type of the styled node.</typeparam>
+    /// <param name="node">The node to style.</param>
+    /// <param name="color">Computes the text colour, which the text under the node draws with.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>A bound text colour lives on the node, so changing it never copies a shared style.</remarks>
     public static T TextColor<T>(this T node, Func<Rgba> color) where T : IStyledNode
     {
         node.Node.Bind(color, static (n, c) => n.SetTextColor(c));
         return node;
     }
 
+    /// <summary>Binds the node's border colour to <paramref name="color"/>.</summary>
+    /// <typeparam name="T">The type of the styled node.</typeparam>
+    /// <param name="node">The node to style.</param>
+    /// <param name="color">Computes the border colour.</param>
+    /// <returns>The node.</returns>
     public static T BorderColor<T>(this T node, Func<Rgba> color) where T : IStyledNode
     {
         node.Node.Bind(color, static (n, c) => n.SetBorderColor(c));
         return node;
     }
 
-    /// <summary>Hidden while <paramref name="hidden"/> is true: no space, no paint, no events, and out of the accessibility tree.</summary>
+    /// <summary>
+    /// Hides the node while <paramref name="hidden"/> is <see langword="true"/>: no space, no paint, no events, and out
+    /// of the accessibility tree.
+    /// </summary>
+    /// <typeparam name="T">The type of the styled node.</typeparam>
+    /// <param name="node">The node to hide.</param>
+    /// <param name="hidden">Computes whether the node is hidden.</param>
+    /// <returns>The node.</returns>
     public static T Hidden<T>(this T node, Func<bool> hidden) where T : IStyledNode
     {
         node.Node.Bind(hidden, static (n, h) => n.SetHidden(h));
         return node;
     }
 
+    /// <summary>
+    /// Hides the node while a signal holds <see langword="true"/>: no space, no paint, no events, and out of the
+    /// accessibility tree.
+    /// </summary>
+    /// <typeparam name="T">The type of the styled node.</typeparam>
+    /// <param name="node">The node to hide.</param>
+    /// <param name="hidden">The signal holding whether the node is hidden.</param>
+    /// <returns>The node.</returns>
     public static T Hidden<T>(this T node, Signal<bool> hidden) where T : IStyledNode
     {
         node.Node.Bind(hidden, static (n, h) => n.SetHidden(h));
         return node;
     }
 
-    /// <summary>Keyed list: one child per item, created once per item and moved/disposed as the list changes.</summary>
+    /// <summary>
+    /// Gives the node one child per item of a keyed list, made once per item and moved or freed as the list changes.
+    /// </summary>
+    /// <typeparam name="T">The type of the items, each its own key.</typeparam>
+    /// <param name="node">The node holding the children.</param>
+    /// <param name="each">Computes the list; the children follow it as it changes.</param>
+    /// <param name="map">Builds an item's child. It runs once per item, under an owner of its own that is disposed when
+    /// the item leaves.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>Children added before or after keep their place around the list's.</remarks>
     public static Node For<T>(this Node node, Func<IReadOnlyList<T>> each, Func<T, Node> map) where T : notnull
     {
         var seg = new ForSegment<T>(node, map);
@@ -2910,7 +3120,16 @@ public static partial class NodeExtensions
         return node;
     }
 
-    /// <summary>Keyed list driven directly by a signal holding the list.</summary>
+    /// <summary>
+    /// Gives the node one child per item of a keyed list held in a signal, made once per item and moved or freed as the
+    /// list changes.
+    /// </summary>
+    /// <typeparam name="T">The type of the items, each its own key.</typeparam>
+    /// <param name="node">The node holding the children.</param>
+    /// <param name="each">The signal holding the list.</param>
+    /// <param name="map">Builds an item's child. It runs once per item, under an owner of its own that is disposed when
+    /// the item leaves.</param>
+    /// <returns>The node.</returns>
     public static Node For<T>(this Node node, Signal<IReadOnlyList<T>> each, Func<T, Node> map) where T : notnull
     {
         var seg = new ForSegment<T>(node, map);
@@ -2919,6 +3138,20 @@ public static partial class NodeExtensions
         return node;
     }
 
+    /// <summary>
+    /// Gives the node a child built by <paramref name="then"/> while <paramref name="when"/> is <see langword="true"/>,
+    /// and one built by <paramref name="otherwise"/> while it is <see langword="false"/>.
+    /// </summary>
+    /// <param name="node">The node holding the child.</param>
+    /// <param name="when">Computes which branch shows.</param>
+    /// <param name="then">Builds the branch shown while <paramref name="when"/> is <see langword="true"/>.</param>
+    /// <param name="otherwise">Builds the branch shown while it is <see langword="false"/>, or <see langword="null"/>
+    /// for none.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// Each time the condition changes, the branch shown is built again under an owner of its own, and the one it
+    /// replaces is disposed and freed.
+    /// </remarks>
     public static Node Show(this Node node, Func<bool> when, Func<Node> then, Func<Node>? otherwise = null)
     {
         var seg = new ShowSegment(node, then, otherwise);

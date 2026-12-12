@@ -36,31 +36,42 @@ public sealed class SelectionModel<TKey>
     public SelectionModel(SelectionMode mode = SelectionMode.Single) => Mode = mode;
 
     /// <summary>Gets how many items can be selected.</summary>
+    /// <value>The selection mode.</value>
     public SelectionMode Mode { get; }
 
     /// <summary>
-    /// Gets or initializes how a plain press selects: replacing the selection, or turning one item on or off. When not
-    /// given, the platform's conventions say, as <see cref="PlatformConventions.ListSelection"/> reads when the press
-    /// comes.
+    /// Gets or initializes how a plain press selects: replacing the selection, or turning one item on or off.
     /// </summary>
+    /// <value>The behaviour, or <see langword="null"/> to follow the platform's conventions, as
+    /// <see cref="PlatformConventions.ListSelection"/> reads when the press comes.</value>
     public SelectionBehavior? Behavior { get; init; }
 
     /// <summary>Gets or initializes a value indicating whether the last selected item can't be deselected.</summary>
+    /// <value><see langword="true"/> to keep at least one item selected; otherwise, <see langword="false"/>.</value>
     public bool DisallowEmpty { get; init; }
 
-    /// <summary>Gets or initializes the handler asked before each change, with the keys the selection would hold.</summary>
+    /// <summary>
+    /// Gets or initializes the handler asked before each change, with the keys the selection would hold.
+    /// </summary>
+    /// <value>The handler, which cancels the details to refuse the change; or <see langword="null"/>.</value>
     public ChangeHandler<ReadOnlySpan<TKey>>? OnChange { get; init; }
 
     /// <summary>Gets the selected keys, in the order they were selected.</summary>
+    /// <value>The selected keys.</value>
     public KeySet<TKey> Keys => _keys;
 
-    /// <summary>Gets the number of selected items. Read in a binding, it follows the selection.</summary>
+    /// <summary>Gets the number of selected items.</summary>
+    /// <value>The number of selected items. Read in a binding, it follows the selection.</value>
     public int Count => _keys.Count;
 
-    /// <summary>Gets a value indicating whether nothing is selected. Read in a binding, it follows the selection.</summary>
+    /// <summary>Gets a value indicating whether nothing is selected.</summary>
+    /// <value><see langword="true"/> if no item is selected; otherwise, <see langword="false"/>. Read in a binding, it
+    /// follows the selection.</value>
     public bool IsEmpty => _keys.IsEmpty;
 
     /// <summary>Gets the behaviour a plain press selects with now.</summary>
+    /// <value><see cref="SelectionBehavior.Replace"/> for a single selection; else <see cref="Behavior"/>, or the
+    /// platform's.</value>
     public SelectionBehavior EffectiveBehavior =>
         Mode == SelectionMode.Single ? SelectionBehavior.Replace : Behavior ?? PlatformConventions.Current.ListSelection;
 

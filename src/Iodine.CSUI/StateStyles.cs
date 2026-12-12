@@ -4,105 +4,150 @@ using System.Runtime.CompilerServices;
 namespace Iodine.CSUI;
 
 /// <summary>
-/// States a node can be in, each of which can restyle it (see <see cref="NodeExtensions.When"/>). The window sets the
-/// interaction states (<see cref="Hover"/> to <see cref="DragOver"/>) as the pointer, keys and focus move, and
-/// <see cref="NodeExtensions.Disabled(Node, bool, Action{StyleScope}?)"/> sets <see cref="Disabled"/>. The component
-/// states, from <see cref="Highlighted"/> to <see cref="Invalid"/>, say what a control holds or shows; a component
-/// sets them with <see cref="NodeExtensions.State(Node, NodeStates, Func{bool})"/>, or through the accessibility
-/// setters that mean the same (<c>Checked</c>, <c>Expanded</c>, <c>Selected</c>).
-/// <para>Variants apply in the order of these values, so a later state's style wins where two set the same
-/// property: a component state over an interaction state, a transition's starting or ending style over the state it
-/// moves from, and disabled over everything.</para>
+/// Specifies the states a node can be in, each of which can restyle it (see <see cref="NodeExtensions.When"/>).
 /// </summary>
+/// <remarks>
+/// <para>The window sets the interaction states (<see cref="Hover"/> to <see cref="DragOver"/>) as the pointer, keys
+/// and focus move, and <see cref="NodeExtensions.Disabled(Node, bool, Action{StyleScope}?)"/> sets
+/// <see cref="Disabled"/>. The component states, from <see cref="Highlighted"/> to <see cref="NestedOpen"/>, say what a
+/// control holds or shows; a component sets them with <see cref="NodeExtensions.State(Node, NodeStates, Func{bool})"/>,
+/// or through the accessibility setters that mean the same (<c>Checked</c>, <c>Expanded</c>, <c>Selected</c>).</para>
+/// <para>Variants apply in the order of these values, so a later state's style wins where two set the same property: a
+/// component state over an interaction state, a transition's starting or ending style over the state it moves from, and
+/// disabled over everything.</para>
+/// </remarks>
 [Flags]
 public enum NodeStates : uint
 {
+    /// <summary>Specifies no state.</summary>
     None = 0,
-    /// <summary>The pointer is over the node, and nothing drawn above it.</summary>
+    /// <summary>Specifies that the pointer is over the node, and nothing drawn above it.</summary>
     Hover = 1,
-    /// <summary>The node or something inside it has focus.</summary>
+    /// <summary>Specifies that the node or something inside it has focus.</summary>
     FocusWithin = 2,
-    /// <summary>The node has focus.</summary>
+    /// <summary>Specifies that the node has focus.</summary>
     Focused = 4,
-    /// <summary>The node has focus from the keyboard (or is a text field): where a focus ring belongs.</summary>
+    /// <summary>
+    /// Specifies that the node has focus from the keyboard, or is a text field with focus: where a focus ring belongs.
+    /// </summary>
     FocusVisible = 8,
-    /// <summary>The node is pressed: the primary button went down on it and is still held, or Space while it has focus.</summary>
+    /// <summary>
+    /// Specifies that the node is pressed: the primary button went down on it and is still held, or Space while it has
+    /// focus.
+    /// </summary>
     Active = 16,
-    /// <summary>Something that can be dropped on the node is dragged over it.</summary>
+    /// <summary>Specifies that something that can be dropped on the node is dragged over it.</summary>
     DragOver = 32,
 
-    /// <summary>The item a list, menu or group is on, from the arrow keys or the pointer, whether or not it has focus.</summary>
+    /// <summary>
+    /// Specifies the item a list, menu or group is on, from the arrow keys or the pointer, whether or not it has focus.
+    /// </summary>
     Highlighted = 1 << 6,
-    /// <summary>What the node opens is open (a trigger), or the node itself is open (a popup, a panel, a disclosure).</summary>
+    /// <summary>
+    /// Specifies that what the node opens is open (a trigger), or that the node itself is open (a popup, a panel, a
+    /// disclosure).
+    /// </summary>
     Open = 1 << 7,
-    /// <summary>Switched on: a check box, switch, radio button, toggle or checkable menu item.</summary>
+    /// <summary>
+    /// Specifies a node switched on: a check box, switch, radio button, toggle or checkable menu item.
+    /// </summary>
     Checked = 1 << 8,
-    /// <summary>Neither on nor off: a check box standing for a group that is partly checked, or a progress bar with no value.</summary>
+    /// <summary>
+    /// Specifies a node neither on nor off: a check box standing for a group that is partly checked, or a progress bar
+    /// with no value.
+    /// </summary>
     Indeterminate = 1 << 9,
-    /// <summary>The chosen one in its list or group: a tab, an option, a toggle group's pressed item.</summary>
+    /// <summary>
+    /// Specifies the chosen one in its list or group: a tab, an option, a toggle group's pressed item.
+    /// </summary>
     Selected = 1 << 10,
-    /// <summary>Just mounted or opened: for one frame, so a style transition can move from what this sets.</summary>
+    /// <summary>
+    /// Specifies a node just mounted or opened, for one frame, so that a style transition can move from what this state
+    /// sets.
+    /// </summary>
     Starting = 1 << 11,
-    /// <summary>Closing: until the node's transitions end and it leaves the tree, so a transition can move to what this sets.</summary>
+    /// <summary>
+    /// Specifies a node closing, until its transitions end and it leaves the tree, so that a transition can move to
+    /// what this state sets.
+    /// </summary>
     Ending = 1 << 12,
-    /// <summary>Its value can be read and focused but not changed.</summary>
+    /// <summary>Specifies a node whose value can be read and focused but not changed.</summary>
     ReadOnly = 1 << 13,
-    /// <summary>A value must be given before its form is sent.</summary>
+    /// <summary>Specifies a node whose value must be given before its form is sent.</summary>
     Required = 1 << 14,
-    /// <summary>Its value is not empty.</summary>
+    /// <summary>Specifies a node whose value is not empty.</summary>
     Filled = 1 << 15,
-    /// <summary>Its value was changed since it was shown.</summary>
+    /// <summary>Specifies a node whose value was changed since it was shown.</summary>
     Dirty = 1 << 16,
-    /// <summary>It had focus and lost it.</summary>
+    /// <summary>Specifies a node that had focus and lost it.</summary>
     Touched = 1 << 17,
-    /// <summary>Its value was checked and passed.</summary>
+    /// <summary>Specifies a node whose value was checked and passed.</summary>
     Valid = 1 << 18,
-    /// <summary>Its value was checked and failed.</summary>
+    /// <summary>Specifies a node whose value was checked and failed.</summary>
     Invalid = 1 << 19,
-    /// <summary>What it tracks has finished: a progress bar at its maximum.</summary>
+    /// <summary>Specifies a node whose task has finished: a progress bar at its maximum.</summary>
     Complete = 1 << 20,
-    /// <summary>Being dragged: a slider's thumb, a number field's scrub area while it scrubs.</summary>
+    /// <summary>
+    /// Specifies a node being dragged: a slider's thumb, a number field's scrub area while it scrubs.
+    /// </summary>
     Dragging = 1 << 21,
-    /// <summary>Its scroll view is moving because its user scrolled it, and for a moment after: a scroll area's parts, a scrollbar for its own axis.</summary>
+    /// <summary>
+    /// Specifies a node whose scroll view is moving because its user scrolled it, and for a moment after: a scroll
+    /// area's parts, a scrollbar for its own axis.
+    /// </summary>
     Scrolling = 1 << 22,
     /// <summary>
-    /// It opens, closes or changes without its transition, as the app or its user would expect it to (a tooltip opening
-    /// at once beside one just shown, a popup dismissed with Escape): a transition set on a node that holds this jumps to
-    /// its end instead of moving there.
+    /// Specifies a node that opens, closes or changes without its transition, as the app or its user would expect.
     /// </summary>
+    /// <remarks>
+    /// A tooltip opening at once beside one just shown, or a popup dismissed with Escape, holds it. A transition set on
+    /// a node that holds this state jumps to its end instead of moving there.
+    /// </remarks>
     Instant = 1 << 23,
-    /// <summary>It is inside another of its kind: a dialog opened from a dialog, a drawer from a drawer.</summary>
+    /// <summary>
+    /// Specifies a node inside another of its kind: a dialog opened from a dialog, a drawer from a drawer.
+    /// </summary>
     Nested = 1 << 24,
-    /// <summary>Another of its kind opened from it is open: a dialog under a dialog opened from it.</summary>
+    /// <summary>
+    /// Specifies a node from which another of its kind is open: a dialog under a dialog opened from it.
+    /// </summary>
     NestedOpen = 1 << 25,
 
-    /// <summary>The node is disabled: it and what it holds take no pointer, key or focus events.</summary>
+    /// <summary>Specifies a disabled node: it and what it holds take no pointer, key or focus events.</summary>
     Disabled = 1u << 31,
 }
 
 /// <summary>
-/// The style a state's variant writes to: the fluent style methods work on it as on a node, and what they set
-/// wins over the node's own style while the state lasts. One per thread, reused.
+/// Represents the style a state's variant writes to: the fluent style methods work on it as on a node, and what they
+/// set wins over the node's own style while the state lasts.
 /// </summary>
+/// <remarks>There is one per thread, reused for every variant.</remarks>
 public sealed class StyleScope : IStyled
 {
     internal Style Value;
     Memo<Theme>? _provided;
     Theme? _theme;
 
+    /// <summary>Initializes a new instance of the <see cref="StyleScope"/> class.</summary>
+    /// <remarks>The window makes the scopes state styles write to; a scope made here styles no node.</remarks>
+    public StyleScope()
+    {
+    }
+
+    /// <inheritdoc />
     public ref Style StyleRef => ref Value;
 
     /// <summary>
-    /// The theme of the node being styled: the one provided above where it was built, else the app's. Reading
-    /// <see cref="Themes.Current"/> in a state style gives the same.
+    /// Gets the theme of the node being styled: the one provided above where it was built, else the app's.
     /// </summary>
+    /// <value>The node's theme. Reading <see cref="Themes.Current"/> in a state style gives the same.</value>
     public Theme Theme => _theme ??= _provided is { } m && !m.IsDisposed ? m.Peek() : Themes.AppNow;
 
     internal void Begin(in Style style, Memo<Theme>? provided)
     {
         Value = style;
         _provided = provided;
-        _theme = null;   // looked up when a variant asks
+        _theme = null;
     }
 }
 
@@ -116,7 +161,8 @@ internal sealed class StateStyles
     public Style Base;
     public NodeStates On;
     public bool Queued;
-    public bool Probed;   // its focus variants looked at for an outline of its own (see Resolve)
+    public bool Probed;
+
     /// <summary>The theme provided where the node was built, or null for the app's.</summary>
     public Memo<Theme>? Theme;
     public readonly List<(NodeStates When, Action<StyleScope> Apply)> Variants = new(2);
@@ -141,7 +187,7 @@ internal sealed partial class UiStore
     readonly Dictionary<int, StateStyles> _states = new();
     readonly List<(int Id, int Gen)> _stateQueue = new();
     readonly StyleScope _scope = new();
-    int _disabled;   // nodes disabled now: while none are, events skip looking for one
+    int _disabled;
 
     internal bool StatesQueued => _stateQueue.Count > 0;
     internal bool AnyDisabled => _disabled > 0;
@@ -164,7 +210,6 @@ internal sealed partial class UiStore
         }
 
         var ss = new StateStyles { Base = Tree.StyleOf(id), Theme = Themes.Provided.Value };
-        // A bound background becomes part of the base, so a variant's background can win over it.
         bool moved = (ui.Flags & (UiFlags.OwnBackground | UiFlags.OwnTextColor)) != 0;
         if ((ui.Flags & UiFlags.OwnBackground) != 0)
         {
@@ -190,8 +235,6 @@ internal sealed partial class UiStore
 
         _states[id] = ss;
         ui.Flags |= UiFlags.StateStyled;
-        // The node no longer holds those colours itself: work its style out again, or it draws without them until
-        // a state changes (a component state set to what it already is, as a slider's track starts, changes none).
         if (moved)
         {
             QueueState(id, ss);
@@ -283,7 +326,7 @@ internal sealed partial class UiStore
 
         if (disabled) { ui.Flags |= UiFlags.Disabled; _disabled++; }
         else { ui.Flags &= ~UiFlags.Disabled; _disabled--; }
-        Tree.MarkChanged(id, ChangeMarks.StatesWithin);   // it and what it holds read as disabled, which may not look any different
+        Tree.MarkChanged(id, ChangeMarks.StatesWithin);
         SetState(id, NodeStates.Disabled, disabled);
         if (disabled && FindWindow(id) is { } window)
         {
@@ -317,7 +360,6 @@ internal sealed partial class UiStore
         {
             return;
         }
-        // A variant reading Themes.Current gets its node's theme, as one reading the scope's does.
         Themes.Styling = _scope;
         try
         {
@@ -343,7 +385,6 @@ internal sealed partial class UiStore
         var scope = _scope;
         if (!ss.Probed)
         {
-            // A focus style that draws an outline is the node's own focus ring: it holds no default one ready.
             ss.Probed = true;
             foreach (var (when, apply) in ss.Variants)
             {
@@ -367,7 +408,6 @@ internal sealed partial class UiStore
         }
 
         ref readonly var current = ref Tree.StyleOf(id);
-        // A transitioned property may have a new target, even one equal to what it shows now: it moves there.
         TransitionStyleWritten(id);
         int change = Change(in current, in scope.Value);
         if (change == 0)
@@ -400,7 +440,6 @@ internal sealed partial class UiStore
     /// <summary>0: the same; 1: only the box's colours (restyled in place); 2: only what paint reads; 3: layout too.</summary>
     static int Change(in Style a, in Style b)
     {
-        // Compared by their bytes, as the style table does: field by field, three comparisons cost more than the restyle.
         if (Style.SameBytes(in a, in b))
         {
             return 0;
@@ -433,7 +472,7 @@ internal sealed partial class UiStore
             QueueState(id, ss);
         }
 
-        RestyleRings();   // a ring that shows takes the new theme's focus colour
+        RestyleRings();
     }
 
     void FreeStates(int id, UiFlags f)
@@ -453,38 +492,76 @@ internal sealed partial class UiStore
 public static partial class NodeExtensions
 {
     /// <summary>
-    /// Restyle the node while all of <paramref name="states"/> are on: <c>.When(NodeStates.Hover | NodeStates.Focused, s => s.Bg(c))</c>.
-    /// What <paramref name="style"/> sets wins over the node's own style, bound values included, until a state goes off.
-    /// Variants apply in the order of <see cref="NodeStates"/>, so a pressed style wins over a hovered one.
+    /// Restyles the node while all of <paramref name="states"/> are on:
+    /// <c>.When(NodeStates.Hover | NodeStates.Focused, s => s.Bg(c))</c>.
     /// </summary>
+    /// <param name="node">The node to restyle.</param>
+    /// <param name="states">The states that must all be on.</param>
+    /// <param name="style">Writes the variant's style. What it sets wins over the node's own style, bound values
+    /// included, until a state goes off.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// Variants apply in the order of <see cref="NodeStates"/>, so a pressed style wins over a hovered one; variants
+    /// for the same states apply in the order written. The function is not a binding: it runs each time the node's
+    /// style is worked out, and a signal it reads does not by itself restyle the node.
+    /// </remarks>
     public static Node When(this Node node, NodeStates states, Action<StyleScope> style)
     {
         node.Store.AddVariant(node, states, style);
         return node;
     }
 
-    /// <summary>Restyle while the pointer is over the node: <c>.Hover(s => s.Bg(accent).TextColor(white))</c>.</summary>
+    /// <summary>
+    /// Restyles the node while the pointer is over it: <c>.Hover(s => s.Bg(accent).TextColor(white))</c>.
+    /// </summary>
+    /// <param name="node">The node to restyle.</param>
+    /// <param name="style">Writes the variant's style.</param>
+    /// <returns>The node.</returns>
     public static Node Hover(this Node node, Action<StyleScope> style) => node.When(NodeStates.Hover, style);
 
-    /// <summary>Restyle while the node is pressed.</summary>
+    /// <summary>Restyles the node while it is pressed.</summary>
+    /// <param name="node">The node to restyle.</param>
+    /// <param name="style">Writes the variant's style.</param>
+    /// <returns>The node.</returns>
     public static Node Active(this Node node, Action<StyleScope> style) => node.When(NodeStates.Active, style);
 
-    /// <summary>Restyle while the node has focus.</summary>
+    /// <summary>Restyles the node while it has focus.</summary>
+    /// <param name="node">The node to restyle.</param>
+    /// <param name="style">Writes the variant's style.</param>
+    /// <returns>The node.</returns>
     public static Node Focused(this Node node, Action<StyleScope> style) => node.When(NodeStates.Focused, style);
 
-    /// <summary>Restyle while the node has focus from the keyboard: a focus ring that a click does not show.</summary>
+    /// <summary>
+    /// Restyles the node while it has focus from the keyboard: a focus ring that a click does not show.
+    /// </summary>
+    /// <param name="node">The node to restyle.</param>
+    /// <param name="style">Writes the variant's style.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// A focus style that sets an outline is the node's own focus ring, drawn in place of the default one.
+    /// </remarks>
     public static Node FocusVisible(this Node node, Action<StyleScope> style) => node.When(NodeStates.FocusVisible, style);
 
-    /// <summary>Restyle while the node or something inside it has focus.</summary>
+    /// <summary>Restyles the node while it or something inside it has focus.</summary>
+    /// <param name="node">The node to restyle.</param>
+    /// <param name="style">Writes the variant's style.</param>
+    /// <returns>The node.</returns>
     public static Node FocusWithin(this Node node, Action<StyleScope> style) => node.When(NodeStates.FocusWithin, style);
 
-    /// <summary>Restyle while something that can be dropped on the node is dragged over it.</summary>
+    /// <summary>Restyles the node while something that can be dropped on it is dragged over it.</summary>
+    /// <param name="node">The node to restyle.</param>
+    /// <param name="style">Writes the variant's style.</param>
+    /// <returns>The node.</returns>
     public static Node DragOver(this Node node, Action<StyleScope> style) => node.When(NodeStates.DragOver, style);
 
     /// <summary>
-    /// Disable the node while <paramref name="disabled"/> is true: it and what it holds take no clicks, presses,
-    /// pointer moves, keys, focus, actions or drags, and focus leaves it. <paramref name="style"/> restyles it meanwhile.
+    /// Disables the node while <paramref name="disabled"/> is <see langword="true"/>: it and what it holds take no
+    /// clicks, presses, pointer moves, keys, focus, actions or drags, and focus leaves it.
     /// </summary>
+    /// <param name="node">The node to disable.</param>
+    /// <param name="disabled">Computes whether the node is disabled.</param>
+    /// <param name="style">Restyles the node while it is disabled, or <see langword="null"/> for no change.</param>
+    /// <returns>The node.</returns>
     public static Node Disabled(this Node node, Func<bool> disabled, Action<StyleScope>? style = null)
     {
         if (style != null)
@@ -495,7 +572,13 @@ public static partial class NodeExtensions
         return node.Bind(disabled, static (n, d) => n.Store.SetDisabled(n, d));
     }
 
-    /// <summary>Disable the node (see <see cref="Disabled(Node, Func{bool}, Action{StyleScope}?)"/>).</summary>
+    /// <summary>
+    /// Disables the node, as <see cref="Disabled(Node, Func{bool}, Action{StyleScope}?)"/> does, from a fixed value.
+    /// </summary>
+    /// <param name="node">The node to disable.</param>
+    /// <param name="disabled"><see langword="true"/> to disable the node; <see langword="false"/> to enable it.</param>
+    /// <param name="style">Restyles the node while it is disabled, or <see langword="null"/> for no change.</param>
+    /// <returns>The node.</returns>
     public static Node Disabled(this Node node, bool disabled = true, Action<StyleScope>? style = null)
     {
         if (style != null)
@@ -507,12 +590,19 @@ public static partial class NodeExtensions
         return node;
     }
 
-    /// <summary>
-    /// Turn component states on or off: <c>.State(NodeStates.Open, true)</c>. A control sets these for what it holds
-    /// (checked, selected, open, invalid…) so its styles can follow with <see cref="When"/>; ReadOnly, Required and
-    /// Invalid are also reported to assistive technology. The interaction states and Disabled belong to the window and
-    /// <see cref="Disabled(Node, bool, Action{StyleScope}?)"/>, and are refused here.
-    /// </summary>
+    /// <summary>Turns component states on or off: <c>.State(NodeStates.Open, true)</c>.</summary>
+    /// <param name="node">The node.</param>
+    /// <param name="states">The component states to set.</param>
+    /// <param name="on"><see langword="true"/> to turn them on; <see langword="false"/> to turn them off.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// A control sets these for what it holds (checked, selected, open, invalid…) so that its styles can follow with
+    /// <see cref="When"/>. <see cref="NodeStates.ReadOnly"/>, <see cref="NodeStates.Required"/> and
+    /// <see cref="NodeStates.Invalid"/> are also reported to assistive technology.
+    /// </remarks>
+    /// <exception cref="ArgumentException"><paramref name="states"/> is empty or holds an interaction state or
+    /// <see cref="NodeStates.Disabled"/>, which belong to the window and to
+    /// <see cref="Disabled(Node, bool, Action{StyleScope}?)"/>.</exception>
     public static Node State(this Node node, NodeStates states, bool on = true)
     {
         CheckComponent(states);
@@ -520,7 +610,15 @@ public static partial class NodeExtensions
         return node;
     }
 
-    /// <summary>Component states that follow signals: on while <paramref name="on"/> returns true.</summary>
+    /// <summary>
+    /// Binds component states: they are on while <paramref name="on"/> returns <see langword="true"/>.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="states">The component states to set.</param>
+    /// <param name="on">Computes whether the states are on.</param>
+    /// <returns>The node.</returns>
+    /// <exception cref="ArgumentException"><paramref name="states"/> is empty or holds a state that is not a component
+    /// state.</exception>
     public static Node State(this Node node, NodeStates states, Func<bool> on)
     {
         CheckComponent(states);
@@ -528,10 +626,18 @@ public static partial class NodeExtensions
     }
 
     /// <summary>
-    /// Several component states from one binding: those of <paramref name="mask"/> that <paramref name="states"/>
-    /// returns are on, the rest of <paramref name="mask"/> off. A part that mirrors its control's states (an
-    /// indicator, a thumb) binds them all at once.
+    /// Binds several component states with one computation: those of <paramref name="mask"/> that
+    /// <paramref name="states"/> returns are on, the rest of <paramref name="mask"/> off.
     /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="mask">The component states the binding sets.</param>
+    /// <param name="states">Computes which of them are on.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// A part that mirrors its control's states, such as an indicator or a thumb, binds them all at once.
+    /// </remarks>
+    /// <exception cref="ArgumentException"><paramref name="mask"/> is empty or holds a state that is not a component
+    /// state.</exception>
     public static Node State(this Node node, NodeStates mask, Func<NodeStates> states)
     {
         CheckComponent(mask);
@@ -548,7 +654,10 @@ public static partial class NodeExtensions
         }
     }
 
-    /// <summary>The node's states now, for nodes with state styles or a disabled state.</summary>
+    /// <summary>Returns the node's states now, for nodes with state styles or a disabled state.</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The states the node is in, <see cref="NodeStates.Disabled"/> included when the node itself is
+    /// disabled.</returns>
     public static NodeStates States(this Node node)
     {
         var store = node.Store;

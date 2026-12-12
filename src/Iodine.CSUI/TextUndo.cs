@@ -22,12 +22,12 @@ internal struct TextEdit
 {
     public int Start;
     public int Removed, Inserted;
-    public int TextAt;               // in the history's buffer: the removed characters, then the inserted ones
-    public int SpanAt;               // in its span buffer: the removed text's formats, then the inserted text's
+    public int TextAt;
+    public int SpanAt;
     public int SpansRemoved, SpansInserted;
     public int CaretBefore, AnchorBefore;
     public EditKind Kind;
-    public bool RemovedReversed;     // erasing backwards stores what it erased (and its formats) last first
+    public bool RemovedReversed;
     public bool FormatOnly;
 
     public readonly int Chars => FormatOnly ? 0 : Removed + Inserted;
@@ -53,11 +53,11 @@ internal sealed class UndoHistory
     TextEdit[] _edits = new TextEdit[8];
     char[] _chars = new char[64];
     FormatSpan[] _spans = [];
-    int _count;       // edits held
-    int _done;        // edits applied: those from here to _count can be redone
-    int _length;      // characters held
-    int _spanLength;  // format spans held
-    bool _open;       // the last edit may still grow
+    int _count;
+    int _done;
+    int _length;
+    int _spanLength;
+    bool _open;
 
     public bool CanUndo => _done > 0;
     public bool CanRedo => _done < _count;
@@ -156,7 +156,6 @@ internal sealed class UndoHistory
         {
             return;
         }
-        // A new edit after undoing: what was undone can no longer be redone.
         _count = _done;
         _length = _count == 0 ? 0 : End(_edits[_count - 1]);
         _spanLength = _count == 0 ? 0 : SpanEnd(_edits[_count - 1]);
@@ -197,7 +196,6 @@ internal sealed class UndoHistory
                 return true;
             case EditKind.Backspace when last.Kind == EditKind.Typing && inserted.IsEmpty
                                          && start >= last.Start && start + removed.Length == last.Start + last.Inserted:
-                // Erasing what was just typed: it was never there.
                 last.Inserted -= removed.Length;
                 _length -= removed.Length;
                 TrimSpans(ref last.SpansInserted, removed.Length);
@@ -343,7 +341,6 @@ internal sealed class UndoHistory
         {
             return;
         }
-        // Over the cap, the oldest steps make room first (never the open one being extended).
         while (_count > 1 && _length + more > MaxChars)
         {
             DropOldest();

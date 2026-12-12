@@ -62,8 +62,8 @@ internal static unsafe class MacMenus
     static IntPtr s_target;
     static IntPtr s_main;
     static SignalWindow? s_window;
-    static readonly List<NativeMenuItem> s_items = new();    // tag - 1 → item
-    static readonly List<Keystroke?> s_equivalents = new();  // tag - 1 → the key equivalent it was given
+    static readonly List<NativeMenuItem> s_items = new();
+    static readonly List<Keystroke?> s_equivalents = new();
 
     const nint ShiftMask = 1 << 17, ControlMask = 1 << 18, OptionMask = 1 << 19, CommandMask = 1 << 20;
     const nuint KeyDownType = 10;
@@ -73,6 +73,7 @@ internal static unsafe class MacMenus
 
     /// <summary>The window whose bar is shown, for the shell's checks.</summary>
     internal static SignalWindow? Window => s_window;
+
     /// <summary>The NSMenu shown, for the shell's checks.</summary>
     internal static IntPtr MainMenu => s_main;
 
@@ -83,7 +84,6 @@ internal static unsafe class MacMenus
             if (s_window == window) { s_window = null; }
             return;
         }
-        // Shown now if no bar is, if this window's was, or if this window is the active one.
         if (s_window == null || s_window == window || platform.HasKeyboardFocus)
         {
             Show(window, platform, bar);
@@ -129,7 +129,7 @@ internal static unsafe class MacMenus
                 ObjC.Send(App, Sel("setServicesMenu:"), servicesMenu);
             }
 
-            ObjC.Release(s_main);   // the application holds the menu it shows
+            ObjC.Release(s_main);
             s_main = main;
             s_window = window;
         }
@@ -152,7 +152,7 @@ internal static unsafe class MacMenus
             {
                 if (lastSeparator)
                 {
-                    continue;   // none first, none twice
+                    continue;
                 }
 
                 ObjC.Send(ns, Sel("addItem:"), ObjC.Send(ObjC.Class("NSMenuItem"), Sel("separatorItem")));
@@ -210,14 +210,14 @@ internal static unsafe class MacMenus
         ObjC.Send(mi, Sel("setSubmenu:"), submenu);
         ObjC.Send(menu, Sel("addItem:"), mi);
         ObjC.Release(mi);
-        ObjC.Release(submenu);   // the item holds it
+        ObjC.Release(submenu);
         ObjC.Release(t);
         ObjC.Release(empty);
     }
 
     static void AddItem(IntPtr menu, NativeMenuItem item, IntPtr action, Keymap keymap, IntPtr target, int tag)
     {
-        Keystroke? equivalent = item.ShortcutIn(keymap) is [var only] ? only : null;   // a sequence can't be one
+        Keystroke? equivalent = item.ShortcutIn(keymap) is [var only] ? only : null;
         var (key, mask) = equivalent is { } k && Equivalent(k) is { } e ? e : ("", 0);
         if (key.Length == 0)
         {
@@ -274,7 +274,7 @@ internal static unsafe class MacMenus
         {
             >= Key.A and <= Key.Z => ((char)('a' + (k.Key - Key.A))).ToString(),
             >= Key.D0 and <= Key.D9 => ((char)('0' + (k.Key - Key.D0))).ToString(),
-            >= Key.F1 and <= Key.F12 => ((char)(0xF704 + (k.Key - Key.F1))).ToString(),   // NSF1FunctionKey on
+            >= Key.F1 and <= Key.F12 => ((char)(0xF704 + (k.Key - Key.F1))).ToString(),
             Key.Up => "",
             Key.Down => "",
             Key.Left => "",
@@ -354,11 +354,8 @@ internal static unsafe class MacMenus
             }
 
             var current = ObjC.Send(App, Sel("currentEvent"));
-            // A key equivalent the keymap owns: the press goes to the window as a key.
             if (current != 0 && (nuint)ObjC.GetInt(current, Sel("type")) == KeyDownType && s_equivalents[tag - 1] is { } pressed)
             {
-                // A key equivalent: the press goes to the window as a key, unless SDL has it queued for the window
-                // already. Either way the keymap sees it once, with its contexts and sequences.
                 if (Platform.KeyDownQueued(pressed.Key))
                 {
                     return;
@@ -438,8 +435,8 @@ internal static unsafe partial class WinMenus
         public readonly PlatformWindow Platform = platform;
         public IntPtr Menu = hmenu;
         public IntPtr PreviousProc;
-        public readonly List<NativeMenuItem> Items = new();                 // id - FirstId → item
-        public readonly Dictionary<IntPtr, List<int>> Popups = new();       // each popup's item ids
+        public readonly List<NativeMenuItem> Items = new();
+        public readonly Dictionary<IntPtr, List<int>> Popups = new();
     }
 
     static readonly Dictionary<IntPtr, Bar> s_bars = new();
@@ -459,7 +456,7 @@ internal static unsafe partial class WinMenus
         if (bar != null)
         {
             SetMenu(hwnd, 0);
-            DestroyMenu(bar.Menu);   // and the popups in it
+            DestroyMenu(bar.Menu);
             bar.Menu = 0;
             bar.Items.Clear();
             bar.Popups.Clear();
@@ -546,7 +543,6 @@ internal static unsafe partial class WinMenus
             switch (msg)
             {
                 case WM_INITMENUPOPUP when bar.Popups.TryGetValue((IntPtr)wParam, out var ids):
-                    // As the menu opens: each item's state, label and shortcut now.
                     foreach (int id in ids)
                     {
                         var item = bar.Items[id - FirstId];
@@ -557,7 +553,6 @@ internal static unsafe partial class WinMenus
                     }
                     break;
                 case WM_COMMAND when (wParam >> 16) == 0 && lParam == 0:
-                    // From a menu (not a control or an accelerator).
                     int index = (int)(wParam & 0xFFFF) - FirstId;
                     if (index < 0 || index >= bar.Items.Count)
                     {

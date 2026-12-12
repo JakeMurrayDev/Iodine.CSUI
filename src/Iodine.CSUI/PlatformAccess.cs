@@ -2,19 +2,17 @@ using System.Globalization;
 
 namespace Iodine.CSUI;
 
-/// <summary>
-/// The accessibility tree, handed to the OS. A window on the platform has an AccessKit adapter (made by
-/// <see cref="PlatformWindow"/>); this window describes itself to it. Nothing happens until an assistive technology
-/// connects. Then the whole tree goes across once, and after each frame only the nodes that changed, with the focus.
-/// Requests from the screen reader come back as <see cref="AccessAction"/>s, on the UI thread.
-/// </summary>
 public sealed partial class SignalWindow
 {
     WindowAccessibility? _platformAccess;
     AccessBridge? _accessBridge;
     bool _accessDirty;
 
-    /// <summary>Whether a screen reader or other assistive technology is reading this window.</summary>
+    /// <summary>
+    /// Gets a value indicating whether a screen reader or other assistive technology is reading this window.
+    /// </summary>
+    /// <value><see langword="true"/> if an assistive technology is connected; otherwise,
+    /// <see langword="false"/>.</value>
     public bool AccessibilityActive => _platformAccess?.Active ?? false;
 
     void AttachAccessibility(WindowAccessibility access)
@@ -88,7 +86,7 @@ public sealed partial class SignalWindow
     {
         const ulong AnnouncementId = 2;
 
-        int _sent = -1;              // the kept tree's update the adapter has; -1 before the whole tree went
+        int _sent = -1;
         float _sentScale;
         Size _sentSize;
         string? _announcement;
@@ -101,7 +99,6 @@ public sealed partial class SignalWindow
 
         public void Announce(string message, LiveRegion priority)
         {
-            // A live node of its own under the window: AccessKit announces a live node's text when it changes.
             _announcement = message;
             _announcementPriority = priority == LiveRegion.Off ? LiveRegion.Polite : priority;
             _announcementChanged = true;
@@ -111,8 +108,6 @@ public sealed partial class SignalWindow
 
         void IAccessSource.Write(AccessKitUpdate update, bool full)
         {
-            // The kept tree, brought up to date if a frame or a setter may have changed it; every record it changed
-            // since the adapter's copy is stamped later than that copy.
             var tree = window.UpdateAccess(full);
             float scale = window._host.ScaleFactor;
             var size = window._host.LogicalSize;
@@ -196,7 +191,6 @@ public sealed partial class SignalWindow
             }
 
             window.DoAccessAction(node, a.Value, text ?? number?.ToString(CultureInfo.InvariantCulture));
-            // What it did shows in the next frame, and is sent then; focus may move without anything to draw.
             window._accessDirty = true;
             window._windowHost?.RequestFrame();
         }
@@ -206,10 +200,8 @@ public sealed partial class SignalWindow
         AccessKitNode Describe(AccessKitUpdate update, AccessRecords tree, int rec, bool root, float scale, Size size)
         {
             ref readonly var n = ref tree.Records[rec];
-            // A combo box the user types into is an editable one: a screen reader reads its text as it would a field's.
             var node = update.Node(n.Role == Role.ComboBox && (window._store.Ui[n.Node.Id].Flags & UiFlags.Editor) != 0
                 ? AccessKit.RoleEditableComboBox : RoleOf(n.Role));
-            // AccessKit reads a label node's text from its value, and every other node's name from its label.
             if (n.Role == Role.Label)
             {
                 if (n.Name.Length > 0)
@@ -239,7 +231,6 @@ public sealed partial class SignalWindow
 
             if (root)
             {
-                // Bounds and children are in logical px; the root's scale takes them to the physical px AccessKit uses.
                 node.Scale(scale);
                 node.Bounds(new Bounds(0, 0, size.Width, size.Height));
                 if (n.Name.Length == 0 && window._host is PlatformWindow platform)
