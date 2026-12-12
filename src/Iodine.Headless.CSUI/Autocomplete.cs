@@ -22,36 +22,40 @@ public enum AutocompleteMode : byte
 
 /// <summary>
 /// A text field with suggestions: the text is the value, whatever it is, and the list below offers options that fill it.
-/// Nothing is remembered as chosen, and closing the list never changes the text.
+/// Nothing is remembered as chosen, and closing the list never changes the text. The options come from data, by key.
 /// <code>
-/// var search = new Autocomplete&lt;string&gt;();
+/// var words = new ListCollection&lt;string, string&gt;(() =&gt; all.Value, w =&gt; w, w =&gt; w);
+/// var search = new Autocomplete&lt;string&gt;(words);
 /// Div().Children(
 ///     search.Input(TextField()),
-///     search.Portal(() => search.Positioner(Div()).Child(search.Popup(Div().Child(
-///         search.List(Div().Children(Suggestion("Apple"), Suggestion("Apricot"))))))));
-/// Node Suggestion(string text) =&gt; search.Item(text).Root(Div().Child(Text(text)));
+///     search.Popover(() =&gt; Div().For(() =&gt; words.Items, w =&gt; search.Item(Div().Child(Text(w)), w))));
 /// </code>
 /// </summary>
 /// <remarks>
 /// <para>Typing narrows the list and opens it; Up and Down move the highlight, and Enter or a press writes the option's
 /// text into the field and closes the list. Escape on the closed field clears it. Pressing the field doesn't open the
-/// list (<see cref="ComboboxBase{T}.OpenOnInputClick"/>).</para>
+/// list (<see cref="ComboboxBase{TKey}.OpenOnInputClick"/>).</para>
 /// <para>In <see cref="AutocompleteMode.Both"/> and <see cref="AutocompleteMode.Inline"/> the field shows the text of the
 /// option the keyboard highlights, until the user types on (editing that text) or moves back off the list.</para>
 /// </remarks>
-/// <typeparam name="T">The type of the options' values.</typeparam>
-public sealed class Autocomplete<T> : ComboboxBase<T>
+/// <typeparam name="TKey">The type of the options' keys.</typeparam>
+public sealed class Autocomplete<TKey> : ComboboxBase<TKey>
+    where TKey : notnull
 {
     readonly Signal<string?> _completion = Signal<string?>(null);
 
-    /// <summary>Initializes a new instance of the <see cref="Autocomplete{T}"/> class.</summary>
+    /// <summary>Initializes a new instance of the <see cref="Autocomplete{TKey}"/> class.</summary>
+    /// <param name="items">The options: their keys, their text (what typing matches and fills the field) and which are
+    /// disabled.</param>
     /// <param name="text">The text it starts with.</param>
     /// <remarks>The autocomplete keeps its text itself.</remarks>
-    public Autocomplete(string text = "") : this(Signal(text)) { }
+    public Autocomplete(IKeyedCollection<TKey> items, string text = "") : this(items, Signal(text)) { }
 
-    /// <summary>Initializes a new instance of the <see cref="Autocomplete{T}"/> class.</summary>
+    /// <summary>Initializes a new instance of the <see cref="Autocomplete{TKey}"/> class.</summary>
+    /// <param name="items">The options.</param>
     /// <param name="text">The signal holding the text, which the autocomplete reads and sets.</param>
-    public Autocomplete(Signal<string> text) : base(text) => Effect(HighlightAlways);
+    public Autocomplete(IKeyedCollection<TKey> items, Signal<string> text)
+        : base(items, new SelectionModel<TKey>(SelectionMode.None), text) => Effect(HighlightAlways);
 
     /// <summary>
     /// Gets or initializes what the list does as the user types: whether it narrows, and whether the field completes with
@@ -62,7 +66,7 @@ public sealed class Autocomplete<T> : ComboboxBase<T>
 
     /// <summary>
     /// Gets or initializes a value indicating whether the first option is highlighted whenever the list is open with none
-    /// highlighted, not only as the user types (<see cref="ComboboxBase{T}.AutoHighlight"/>).
+    /// highlighted, not only as the user types (<see cref="ComboboxBase{TKey}.AutoHighlight"/>).
     /// </summary>
     /// <value><see langword="true"/> if the first option is always highlighted; otherwise, <see langword="false"/>.</value>
     /// <remarks>Enter then always fills the first match.</remarks>
@@ -110,32 +114,33 @@ public sealed class Autocomplete<T> : ComboboxBase<T>
         base.Typed(text);
     }
 
-    private protected override void HighlightChanged(Node node, PointerKind? by)
+    private protected override void HighlightChanged(PointerKind? by)
     {
         if (by is PointerKind.Mouse or PointerKind.Pen or PointerKind.Touch || !Completes)
         {
             return;
         }
 
-        _completion.Value = node.IsAlive && _items.TryGetValue(node, out var item) ? ItemText(item) : null;
+        using (UntrackScope())
+        {
+            _completion.Value = _list.FocusedIndex >= 0 && _list.TryGetFocused(out var key) ? TextOf(key) : null;
+        }
     }
 
-    string ItemText(ComboboxItem<T> item) => ItemLabel?.Invoke(item.Value) ?? item.LabelNow;
-
-    internal override void Activate(ComboboxItem<T> item, in ClickEvent click)
+    private protected override void Activate(TKey key, ChangeDetails d)
     {
-        if (IsDisabledNow(item) || IsReadOnly)
+        if (IsReadOnly)
         {
             return;
         }
 
         _completion.Value = null;
-        if (!SetText(ItemText(item), ChangeReason.ItemPress, click.Pointer))
+        if (!SetText(TextOf(key), ChangeReason.ItemPress, d.Pointer))
         {
             return;
         }
 
-        CloseList(ChangeReason.ItemPress, click.Pointer, item.Node);
+        CloseList(ChangeReason.ItemPress, d.Pointer, d.Trigger);
     }
 
     private protected override void Closed() => _completion.Value = null;
@@ -143,21 +148,16 @@ public sealed class Autocomplete<T> : ComboboxBase<T>
     void HighlightAlways()
     {
         _ = QueryNow;
-        _ = ItemsNow;
         bool mounted = _store.Mounted;
-        var highlighted = _nav.Highlighted;
-        if (!AlwaysHighlight || !mounted || highlighted.IsAlive)
+        bool highlighted = _list.FocusedIndex >= 0;
+        if (!AlwaysHighlight || !mounted || highlighted)
         {
             return;
         }
 
         using (UntrackScope())
         {
-            var first = _nav.Edge(false);
-            if (first.IsAlive)
-            {
-                _nav.Highlight(first);
-            }
+            HighlightIndex(Edge(last: false), null, reveal: false);
         }
     }
 }

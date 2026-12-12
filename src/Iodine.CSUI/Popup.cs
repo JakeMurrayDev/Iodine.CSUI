@@ -2037,7 +2037,25 @@ public sealed class Popup
     /// <see cref="NodeStates.Starting"/> and <see cref="NodeStates.Ending"/> as it opens and closes, and leaves the
     /// tree once its transitions have run.
     /// </remarks>
-    public Node Surface(Node node, Role role)
+    public Node Surface(Node node, Role role) => MakeSurface(node, role, states: true);
+
+    /// <summary>
+    /// Makes <paramref name="node"/> the popup's one positioned box: placed beside the trigger as
+    /// <see cref="Positioner"/> places it, and what the popup shows, as <see cref="Surface(Node, Role)"/> is.
+    /// </summary>
+    /// <param name="node">The popover's node.</param>
+    /// <param name="role">The role said to assistive technology, or <see cref="Role.Unknown"/> for none.</param>
+    /// <param name="options">Where it goes against the trigger, or <see langword="null"/> for the popup's
+    /// defaults.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>Put it in the <see cref="Portal"/>: a picker's or a menu's popup needs no other box.</remarks>
+    public Node Popover(Node node, Role role, PositionerOptions? options = null)
+    {
+        Positioner(node, options);
+        return MakeSurface(node, role, states: false);
+    }
+
+    Node MakeSurface(Node node, Role role, bool states)
     {
         _popupNode.Value = node;
         node.Focusable().TabStop(false);
@@ -2046,7 +2064,11 @@ public sealed class Popup
             node.Role(role);
         }
 
-        node.State(NodeStates.Open | NodeStates.Instant, PartStates);
+        if (states)
+        {
+            node.State(NodeStates.Open | NodeStates.Instant, PartStates);
+        }
+
         if (_title.IsAlive)
         {
             node.LabelledBy(_title);

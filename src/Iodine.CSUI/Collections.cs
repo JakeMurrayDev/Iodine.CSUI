@@ -1,4 +1,6 @@
+using System.Collections;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Runtime.InteropServices;
 
 namespace Iodine.CSUI;
@@ -126,6 +128,174 @@ public sealed class ListCollection<T, TKey> : IKeyedCollection<TKey>
         for (int i = 0; i < items.Count; i++)
         {
             _index.TryAdd(_key(items[i]), i);
+        }
+
+        return ++_built;
+    }
+}
+
+/// <summary>
+/// Represents the items of another collection that match a query, in the order they come there: a combo box's options
+/// as its field is typed in, or a menu's under its filter field.
+/// </summary>
+/// <remarks>
+/// <para>An item matches when its text holds the query, as <see cref="TextFilter"/> reads them (case, accents, width,
+/// spaces and punctuation ignored), or as <see cref="Match"/> says. An empty query, or one of spaces, matches every item
+/// and passes the source straight through.</para>
+/// <para>The matches are found once for each new query or new items, when something next reads them, into a list kept
+/// from one query to the next: typing allocates nothing. It is a list of the keys too, for a
+/// <see cref="VirtualList{T}"/> to show.</para>
+/// </remarks>
+/// <typeparam name="TKey">The type of the keys.</typeparam>
+public sealed class FilteredCollection<TKey> : IKeyedCollection<TKey>, IReadOnlyList<TKey>
+    where TKey : notnull
+{
+    readonly Func<string?> _query;
+    readonly List<int> _matches = new();
+    readonly Memo<int> _version;
+    TextFilter? _filter;
+    bool _all = true;
+    int _built;
+
+    /// <summary>Initializes a new instance of the <see cref="FilteredCollection{TKey}"/> class.</summary>
+    /// <param name="source">The items to filter.</param>
+    /// <param name="query">The text to look for, read as a signal; <see langword="null"/> or empty for every item.</param>
+    public FilteredCollection(IKeyedCollection<TKey> source, Func<string?> query)
+    {
+        Source = source;
+        _query = query;
+        _version = Reactive.Memo(Build);
+    }
+
+    /// <summary>Gets the items filtered.</summary>
+    /// <value>The collection the matches come from.</value>
+    public IKeyedCollection<TKey> Source { get; }
+
+    /// <summary>Gets or initializes how an item is matched against the query, in place of its text.</summary>
+    /// <value>The match, given the item's key and the query with its outer spaces trimmed, or <see langword="null"/>
+    /// to match the item's text with <see cref="TextFilter.Contains"/>.</value>
+    public Func<TKey, string, bool>? Match { get; init; }
+
+    /// <summary>Gets or initializes the culture whose rules lower case the letters when text is matched.</summary>
+    /// <value>The culture, or <see langword="null"/> for the current culture.</value>
+    public CultureInfo? Culture { get; init; }
+
+    /// <summary>Gets a value indicating whether the query is empty, so that every item matches.</summary>
+    /// <remarks>Read in a binding, it follows the query.</remarks>
+    /// <value><see langword="true"/> if every item passes through; otherwise, <see langword="false"/>.</value>
+    public bool IsUnfiltered
+    {
+        get
+        {
+            _ = _version.Value;
+            return _all;
+        }
+    }
+
+    /// <inheritdoc cref="IKeyedCollection{TKey}.Count" />
+    public int Count
+    {
+        get
+        {
+            _ = _version.Value;
+            return _all ? Source.Count : _matches.Count;
+        }
+    }
+
+    /// <summary>Gets the key of a match.</summary>
+    /// <param name="index">The match's index.</param>
+    /// <value>Its key.</value>
+    public TKey this[int index] => KeyAt(index);
+
+    /// <summary>Gets the keys of the matches, for a <see cref="VirtualList{T}"/> to show.</summary>
+    /// <remarks>Read in a binding, it follows the query and the items, so a virtual list's items function given
+    /// <c>() =&gt; filtered.Keys</c> runs again as the user types.</remarks>
+    /// <value>This collection, as a list of keys.</value>
+    public IReadOnlyList<TKey> Keys
+    {
+        get
+        {
+            _ = _version.Value;
+            return this;
+        }
+    }
+
+    /// <summary>Returns the index in <see cref="Source"/> of a match.</summary>
+    /// <param name="index">The match's index.</param>
+    /// <returns>The item's index in the source.</returns>
+    public int SourceIndex(int index)
+    {
+        _ = _version.Value;
+        return _all ? index : _matches[index];
+    }
+
+    /// <inheritdoc />
+    public TKey KeyAt(int index) => Source.KeyAt(SourceIndex(index));
+
+    /// <inheritdoc />
+    public int IndexOf(TKey key)
+    {
+        _ = _version.Value;
+        int i = Source.IndexOf(key);
+        if (_all || i < 0)
+        {
+            return i;
+        }
+
+        int at = _matches.BinarySearch(i);
+        return at >= 0 ? at : -1;
+    }
+
+    /// <inheritdoc />
+    public string? TextAt(int index) => Source.TextAt(SourceIndex(index));
+
+    /// <inheritdoc />
+    public bool IsDisabled(int index) => Source.IsDisabled(SourceIndex(index));
+
+    /// <summary>Returns the keys of the matches, in order.</summary>
+    /// <returns>The keys.</returns>
+    public IEnumerator<TKey> GetEnumerator()
+    {
+        for (int i = 0, n = Count; i < n; i++)
+        {
+            yield return KeyAt(i);
+        }
+    }
+
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+    int Build()
+    {
+        var raw = _query() ?? "";
+        var q = raw.AsSpan().Trim();
+        var source = Source;
+        int count = source.Count;
+        _matches.Clear();
+        _all = q.IsEmpty;
+        if (!_all)
+        {
+            if (Match is { } match)
+            {
+                var query = q.Length == raw.Length ? raw : q.ToString();
+                for (int i = 0; i < count; i++)
+                {
+                    if (match(source.KeyAt(i), query))
+                    {
+                        _matches.Add(i);
+                    }
+                }
+            }
+            else
+            {
+                var filter = _filter ??= new TextFilter(Culture);
+                for (int i = 0; i < count; i++)
+                {
+                    if (source.TextAt(i) is { } text && filter.Contains(text, q))
+                    {
+                        _matches.Add(i);
+                    }
+                }
+            }
         }
 
         return ++_built;
