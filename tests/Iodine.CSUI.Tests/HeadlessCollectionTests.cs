@@ -108,4 +108,120 @@ public sealed class HeadlessCollectionTests
         w.Get(Role.Grid, "Fruit table").Should().NotBeNull();
         w.QueryAll(Role.RowHeader).Should().HaveCount(4);
     });
+
+    sealed record Produce(int Id, string Name, string Color);
+
+    static readonly Produce[] Basket =
+        [new(1, "Apple", "Red"), new(2, "Banana", "Yellow"), new(3, "Cherry", "Crimson"), new(4, "Date", "Brown")];
+
+    sealed class TableApp
+    {
+        public readonly Dictionary<string, Node> Cells = new();
+        public readonly Dictionary<int, Node> Rows = new();
+        public Node After;
+    }
+
+    static Table<int> ProduceTable() =>
+        new(new ListCollection<Produce, int>(() => Basket, static p => p.Id, static p => p.Name));
+
+    static Node ProduceGrid(Table<int> table, TableApp a) => Div().FlexCol().Children(
+        table.Root(Div().FlexCol().Label("Produce").Children(
+            table.Header(Div().FlexRow().Children(
+                table.Column(Div().W(40).Child(Text("Id")), "id"),
+                table.Column(Div().W(100).Child(Text("Name")), "name"),
+                table.Column(Div().W(100).Child(Text("Color")), "color"))),
+            Div().FlexCol().For(() => Basket, p => a.Rows[p.Id] = table.Row(Div().H(20).FlexRow().Children(
+                a.Cells[p.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)] = table.RowHeader(Div().W(40).Child(Text(p.Id))),
+                a.Cells[p.Name] = table.Cell(Div().W(100).Child(Text(p.Name))),
+                Div().W(100).Child(a.Cells[p.Color] = table.Cell(Div().Child(Text(p.Color))))), p.Id)))),
+        a.After = Div().W(60).H(20).Focusable().Label("After"));
+
+    static (Role Role, string Name) Focus(TestWindow w) => (w.Tree.Focus?.Role ?? Role.Unknown, w.Tree.Focus?.Name ?? "");
+
+    [Fact]
+    public void A_tables_rows_go_into_their_cells_Right_to_the_first_and_Left_to_the_last() => TestWindow.Run(() =>
+    {
+        var table = ProduceTable();
+        var a = new TableApp();
+        using var w = new TestWindow(() => ProduceGrid(table, a));
+        w.Click(a.Rows[1]);
+        w.Window.Focused.Should().Be(a.Rows[1]);
+        w.Key(Key.Right);
+        Focus(w).Should().Be((Role.RowHeader, "1"));
+        w.Key(Key.Right);
+        Focus(w).Should().Be((Role.Cell, "Apple"));
+        w.Key(Key.Right);
+        Focus(w).Should().Be((Role.Cell, "Red"));
+        w.Key(Key.Right);
+        w.Window.Focused.Should().Be(a.Rows[1]);
+        w.Key(Key.Left);
+        Focus(w).Should().Be((Role.Cell, "Red"));
+        w.Key(Key.Left).Key(Key.Left);
+        Focus(w).Should().Be((Role.RowHeader, "1"));
+        w.Key(Key.Left);
+        w.Window.Focused.Should().Be(a.Rows[1]);
+        table.Selection.ToImmutableArray().Should().Equal(1);
+    });
+
+    [Fact]
+    public void In_a_cell_Home_and_End_go_to_the_rows_ends_and_the_rows_keys_keep_the_column() => TestWindow.Run(() =>
+    {
+        var table = ProduceTable();
+        var a = new TableApp();
+        using var w = new TestWindow(() => ProduceGrid(table, a));
+        w.Click(a.Rows[1]).Key(Key.Right).Key(Key.Right);
+        Focus(w).Should().Be((Role.Cell, "Apple"));
+        w.Key(Key.Down);
+        Focus(w).Should().Be((Role.Cell, "Banana"));
+        table.Selection.ToImmutableArray().Should().Equal(2);
+        w.Key(Key.Down).Key(Key.Up);
+        Focus(w).Should().Be((Role.Cell, "Banana"));
+        w.Key(Key.End);
+        Focus(w).Should().Be((Role.Cell, "Yellow"));
+        w.Key(Key.Down);
+        Focus(w).Should().Be((Role.Cell, "Crimson"));
+        w.Key(Key.Home);
+        Focus(w).Should().Be((Role.RowHeader, "3"));
+        w.Key(Key.PageDown);
+        Focus(w).Should().Be((Role.RowHeader, "4"));
+        w.Key(Key.PageUp);
+        Focus(w).Should().Be((Role.RowHeader, "1"));
+        table.Selection.ToImmutableArray().Should().Equal(1);
+    });
+
+    [Fact]
+    public void Right_to_left_a_tables_Left_and_Right_trade_places() => TestWindow.Run(() =>
+    {
+        var table = ProduceTable();
+        var a = new TableApp();
+        using var w = new TestWindow(() => Provide(ReadingDirection, TextDirection.RightToLeft, () => ProduceGrid(table, a)));
+        w.Click(a.Rows[2]).Key(Key.Left);
+        Focus(w).Should().Be((Role.RowHeader, "2"));
+        w.Key(Key.Left);
+        Focus(w).Should().Be((Role.Cell, "Banana"));
+        w.Key(Key.Right).Key(Key.Right);
+        w.Window.Focused.Should().Be(a.Rows[2]);
+        w.Key(Key.Right);
+        Focus(w).Should().Be((Role.Cell, "Yellow"));
+    });
+
+    [Fact]
+    public void A_press_on_a_cell_focuses_its_row_and_Tab_leaves_the_table_from_a_cell() => TestWindow.Run(() =>
+    {
+        var table = ProduceTable();
+        var a = new TableApp();
+        using var w = new TestWindow(() => ProduceGrid(table, a));
+        w.Click(a.Cells["Cherry"]);
+        w.Window.Focused.Should().Be(a.Rows[3]);
+        table.Selection.ToImmutableArray().Should().Equal(3);
+        w.Key(Key.Left);
+        Focus(w).Should().Be((Role.Cell, "Crimson"));
+        w.Click(a.Cells["Date"]);
+        w.Window.Focused.Should().Be(a.Rows[4]);
+        a.Cells["Crimson"].CanFocus.Should().BeFalse();
+        w.Key(Key.Right).Tab();
+        w.Window.Focused.Should().Be(a.After);
+        w.Tab(backward: true);
+        w.Window.Focused.Should().Be(a.Rows[4]);
+    });
 }

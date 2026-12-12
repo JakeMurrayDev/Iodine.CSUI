@@ -315,6 +315,140 @@ public sealed class BuildingBlocksTests
     });
 
     [Fact]
+    public void Choosing_comes_as_the_press_lets_go_and_on_Enter_Space_and_an_assistive_click_but_never_for_a_disabled_row() => TestWindow.Run(() =>
+    {
+        var items = Items(Fruits);
+        items[2] = items[2] with { Off = true };
+        var chosen = new List<(int Key, ChangeReason Reason, PointerKind? Pointer)>();
+        var list = new SelectableList<int>(Collection(items))
+        {
+            SelectOnFocus = false,
+            OnChoose = (key, d) => chosen.Add((key, d.Reason, d.Pointer)),
+        };
+        using var w = new TestWindow(() => ListApp(list, items));
+        w.Press(w.Get(Role.Option, "Banana"));
+        w.Focused.Should().Be(w.Get(Role.Option, "Banana").Node);
+        chosen.Should().BeEmpty();
+        w.Release();
+        chosen.Should().Equal((2, ChangeReason.ItemPress, PointerKind.Mouse));
+        w.Key(Key.Down);
+        w.Focused.Should().Be(w.Get(Role.Option, "Date").Node);
+        w.Key(Key.Enter).Key(Key.Space);
+        chosen.Skip(1).Should().Equal((4, ChangeReason.ItemPress, PointerKind.Keyboard), (4, ChangeReason.ItemPress, PointerKind.Keyboard));
+        w.Click(w.Get(Role.Option, "Cherry"));
+        chosen.Should().HaveCount(3);
+        w.Do(w.Get(Role.Option, "Fig"), AccessAction.Click);
+        chosen[^1].Key.Should().Be(6);
+        list.Selection.IsEmpty.Should().BeTrue();
+    });
+
+    [Fact]
+    public void A_node_inside_a_row_finds_the_rows_key() => TestWindow.Run(() =>
+    {
+        var items = Items(Fruits);
+        var list = new SelectableList<int>(Collection(items));
+        Node inner = default, outside = default;
+        using var w = new TestWindow(() => Div().FlexCol().Children(
+            list.Root(Div().FlexCol().Label("Fruit").Children(
+                list.Row(Div().H(20).Child(inner = Div().Child(Text("Apple"))), 1),
+                list.Row(Div().H(20).Child(Text("Banana")), 2))),
+            outside = Div().H(20).Child(Text("Elsewhere"))));
+        list.TryGetKey(inner, out var key).Should().BeTrue();
+        key.Should().Be(1);
+        list.TryGetKey(list.RowOf(2), out key).Should().BeTrue();
+        key.Should().Be(2);
+        list.TryGetKey(outside, out _).Should().BeFalse();
+    });
+
+    [Fact]
+    public void A_container_holding_focus_keeps_it_and_the_arrows_go_to_the_first_row_or_the_last() => TestWindow.Run(() =>
+    {
+        var items = Items(Fruits);
+        var list = new SelectableList<int>(Collection(items)) { RootHoldsFocus = true, SelectOnFocus = false };
+        using var w = new TestWindow(() => ListApp(list, items));
+        var box = w.Get(Role.ListBox, "Fruit").Node;
+        box.Focus();
+        w.Draw();
+        w.Focused.Should().Be(box);
+        list.FocusedIndex.Should().Be(-1);
+        w.Key(Key.Down);
+        w.Focused.Should().Be(w.Get(Role.Option, "Apple").Node);
+        box.Focus();
+        list.ClearFocus();
+        w.Draw().Key(Key.Up);
+        w.Focused.Should().Be(w.Get(Role.Option, "Grape").Node);
+
+        var plain = new SelectableList<int>(Collection(items));
+        using var w2 = new TestWindow(() => ListApp(plain, items));
+        w2.Get(Role.ListBox, "Fruit").Node.Focus();
+        w2.Draw();
+        w2.Focused.Should().Be(w2.Get(Role.Option, "Apple").Node);
+    });
+
+    [Fact]
+    public void Typing_passed_in_from_another_node_moves_the_lists_focus_and_leaves_real_focus_there() => TestWindow.Run(() =>
+    {
+        var items = Items(Fruits);
+        var list = new SelectableList<int>(Collection(items)) { SelectOnFocus = false };
+        var quiet = new SelectableList<int>(Collection(items)) { TypeToSelect = false };
+        Node field = default;
+        using var w = new TestWindow(() => ListApp(list, items,
+            before: field = Div().H(20).Focusable().Label("Field").OnTextInput(t => list.HandleText(in t))));
+        field.Focus();
+        w.Draw().Type("ch");
+        list.TryGetFocused(out var key).Should().BeTrue();
+        key.Should().Be(3);
+        w.Focused.Should().Be(field);
+        quiet.HandleText(new TextInputEvent(new System.Text.Rune('a'))).Should().BeFalse();
+    });
+
+    [Fact]
+    public void A_horizontal_list_reads_Left_and_Right_by_its_direction() => TestWindow.Run(() =>
+    {
+        var items = Items("Apple", "Banana", "Cherry");
+        Node Strip(SelectableList<int> l, string label) => l.Root(Div().FlexRow().Label(label).Children(
+            items.Select(f => l.Row(Div().W(60).H(20).Child(Text(f.Name)), f.Id)).ToArray()));
+        var ltr = new SelectableList<int>(Collection(items)) { Orientation = Orientation.Horizontal };
+        var rtl = new SelectableList<int>(Collection(items)) { Orientation = Orientation.Horizontal, Direction = TextDirection.RightToLeft };
+        SelectableList<int>? provided = null;
+        using var w = new TestWindow(() => Div().FlexCol().Children(
+            Strip(ltr, "Left to right"),
+            Strip(rtl, "Right to left"),
+            Provide(ReadingDirection, TextDirection.RightToLeft, () =>
+                Strip(provided = new SelectableList<int>(Collection(items)) { Orientation = Orientation.Horizontal }, "Provided"))));
+        rtl.Direction.Should().Be(TextDirection.RightToLeft);
+        provided!.Direction.Should().Be(TextDirection.RightToLeft);
+        ltr.Direction.Should().Be(TextDirection.LeftToRight);
+
+        w.Click(ltr.RowOf(1)).Key(Key.Right);
+        ltr.FocusedIndex.Should().Be(1);
+        w.Key(Key.Down);
+        ltr.FocusedIndex.Should().Be(1);
+        w.Click(rtl.RowOf(1)).Key(Key.Left);
+        rtl.FocusedIndex.Should().Be(1);
+        w.Key(Key.Right);
+        rtl.FocusedIndex.Should().Be(0);
+    });
+
+    [Fact]
+    public void Focusing_a_key_without_revealing_it_leaves_the_scroll_where_it_is() => TestWindow.Run(() =>
+    {
+        var items = Enumerable.Range(1, 30).Select(i => new Fruit(i, $"Item {i}")).ToList();
+        var list = new SelectableList<int>(Collection(items));
+        using var w = new TestWindow(() => ListApp(list, items));
+        var box = w.Get(Role.ListBox, "Fruit").Node;
+        w.Click(w.Get(Role.Option, "Item 1"));
+        list.FocusKey(25, reveal: false);
+        w.Draw();
+        list.FocusedIndex.Should().Be(24);
+        w.Focused.Should().Be(list.RowOf(25));
+        box.ScrollOffset.Y.Should().Be(0);
+        list.FocusKey(25);
+        w.Draw();
+        box.ScrollOffset.Y.Should().BeGreaterThan(0);
+    });
+
+    [Fact]
     public void A_tree_shows_the_children_of_expanded_items() => TestWindow.Run(() =>
     {
         var tree = new Dictionary<string, string[]>

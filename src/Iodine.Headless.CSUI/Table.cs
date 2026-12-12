@@ -211,7 +211,8 @@ public sealed class Table<TKey>
 
         if (mods == Modifiers.None && (k.Key == forward || k.Key == back))
         {
-            var next = CellAt(row, column + (k.Key == forward ? 1 : -1));
+            int to = column + (k.Key == forward ? 1 : -1);
+            var next = to >= 0 ? CellAt(row, to) : default;
             if (next.IsAlive)
             {
                 FocusCell(next);

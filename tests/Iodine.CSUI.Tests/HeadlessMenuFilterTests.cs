@@ -17,32 +17,42 @@ public class HeadlessMenuFilterTests
 
     static readonly string[] Commands = ["Copy", "Cut", "Paste", "Paste and match style", "Select all", "Delete"];
 
+    static readonly string[] WithFormat = [.. Commands, "Format"];
+
     sealed class App
     {
-        public Node Trigger, Input, Clear, Empty, Popup, Edit, Format, Bold;
+        public Node Trigger, Input, Clear, Empty, Popup, List, Edit, Format, Bold;
         public readonly Dictionary<string, Node> Items = new();
         public readonly List<string> Chosen = new();
+
+        public void Act(string key, ChangeDetails details) => Chosen.Add(key);
     }
+
+    static ListCollection<string, string> Keys(params string[] names) => new(() => names, n => n, n => n);
+
+    static string? Highlighted(MenuBase<string> menu) => menu.TryGetHighlighted(out var key) ? key : null;
 
     static Node Item(string text) => Div().W(180).H(24).Child(Text(text));
 
-    static TestWindow Window(Menu menu, out App app, Menu? format = null, bool keepMounted = false)
+    static Menu<string> Commanding(App a, MenuFilter filter, bool format = false) =>
+        new(Keys(format ? WithFormat : Commands)) { Filter = filter, OnAction = a.Act };
+
+    static TestWindow Window(Menu<string> menu, App a, Menu<string>? format = null, bool keepMounted = false)
     {
-        var a = app = new App();
-        Node Command(string name) => a.Items[name] = menu.Item(Item(name), _ => a.Chosen.Add(name));
+        Node Command(string name) => a.Items[name] = menu.Item(Item(name), name);
         return new TestWindow(() => Div().SizeFull().P(60).FlexCol().Gap(20).ItemsStart().Children(
             menu.Trigger(a.Trigger = Div().W(80).H(30).Label("Commands")),
-            menu.Portal(() => menu.Positioner(Div()).Child(
-                a.Popup = menu.Popup(Div().W(220).P(6).FlexCol().Children(
-                    Div().FlexRow().Children(
-                        a.Input = menu.Input(TextField()).Flex1().H(24).Label("Search commands"),
-                        a.Clear = menu.Clear(Div().W(20).H(20).Child(Text("×")))),
-                    a.Empty = menu.Empty(Div().H(24).Child(Text("No commands"))),
+            menu.Popover(() => a.Popup = Div().W(220).P(6).FlexCol().Children(
+                Div().FlexRow().Children(
+                    a.Input = menu.Input(TextField()).Flex1().H(24).Label("Search commands"),
+                    a.Clear = menu.Clear(Div().W(20).H(20).Child(Text("×")))),
+                a.Empty = menu.Empty(Div().H(24).Child(Text("No commands"))),
+                a.List = menu.List(Div().FlexCol().Children(
                     a.Edit = menu.Group(Div().FlexCol().Children(Commands.Select(Command).ToArray())),
-                    format is null ? Div() : (a.Format = format.Trigger(Item("Format"))),
-                    format is null ? Div() : format.Portal(() => format.Positioner(Div()).Child(format.Popup(Div().W(140).P(6)
-                        .FlexCol().Child(a.Bold = format.Item(Item("Bold"), _ => a.Chosen.Add("Bold"))))))))),
-                keepMounted)));
+                    format is null ? Div() : (a.Format = format.Trigger(menu.Item(Item("Format"), "Format"))),
+                    format is null ? Div() : format.Popover(() => Div().W(140).P(6).FlexCol().Child(
+                        a.Bold = format.Item(Item("Bold"), "Bold")))))),
+                keepMounted: keepMounted)));
     }
 
     static string[] Shown(TestWindow w) => w.Get(Role.Menu).QueryAll(Role.MenuItem).Select(i => i.Name).ToArray();
@@ -51,8 +61,9 @@ public class HeadlessMenuFilterTests
     public void Opening_focuses_the_field_a_search_box_and_typing_narrows_the_items() => TestWindow.Run(() =>
     {
         var filter = new MenuFilter();
-        var menu = new Menu { Filter = filter };
-        using var w = Window(menu, out var a);
+        var a = new App();
+        var menu = Commanding(a, filter);
+        using var w = Window(menu, a);
         w.Click(a.Trigger);
         menu.Open.Should().BeTrue();
         w.Window.Focused.Should().Be(a.Input);
@@ -62,7 +73,7 @@ public class HeadlessMenuFilterTests
         filter.Value.Should().Be("paste");
         Shown(w).Should().Equal(["Paste", "Paste and match style"]);
         w.Window.Focused.Should().Be(a.Input);
-        menu.Highlighted.IsAlive.Should().BeFalse();
+        Highlighted(menu).Should().BeNull();
         w.Type("andm");
         filter.Value.Should().Be("pasteandm");
         Shown(w).Should().Equal(["Paste and match style"]);
@@ -71,17 +82,18 @@ public class HeadlessMenuFilterTests
     [Fact]
     public void The_arrows_move_a_highlight_the_field_announces_and_Enter_chooses_it() => TestWindow.Run(() =>
     {
-        var menu = new Menu { Filter = new MenuFilter() };
-        using var w = Window(menu, out var a);
+        var a = new App();
+        var menu = Commanding(a, new MenuFilter());
+        using var w = Window(menu, a);
         w.Click(a.Trigger).Type("c");
         Shown(w).Should().Equal(["Copy", "Cut", "Paste and match style", "Select all"]);
         w.Key(Key.Down);
-        menu.Highlighted.Should().Be(a.Items["Copy"]);
+        Highlighted(menu).Should().Be("Copy");
         w.Window.Focused.Should().Be(a.Input);
         (w.Tree.Focus!.ActiveDescendant?.Name).Should().Be("Copy");
         a.Items["Copy"].States.HasFlag(NodeStates.Highlighted).Should().BeTrue();
         w.Key(Key.Down).Key(Key.Down);
-        menu.Highlighted.Should().Be(a.Items["Paste and match style"]);
+        Highlighted(menu).Should().Be("Paste and match style");
         w.Key(Key.Enter);
         a.Chosen.Should().Equal(["Paste and match style"]);
         menu.Open.Should().BeFalse();
@@ -92,30 +104,32 @@ public class HeadlessMenuFilterTests
     [Fact]
     public void Without_auto_highlight_the_arrows_pass_through_no_highlight_between_the_ends() => TestWindow.Run(() =>
     {
-        var menu = new Menu { Filter = new MenuFilter() };
-        using var w = Window(menu, out var a);
+        var a = new App();
+        var menu = Commanding(a, new MenuFilter());
+        using var w = Window(menu, a);
         w.Click(a.Trigger).Type("cu");
         w.Key(Key.Down);
-        menu.Highlighted.Should().Be(a.Items["Cut"]);
+        Highlighted(menu).Should().Be("Cut");
         w.Key(Key.Down);
-        menu.Highlighted.IsAlive.Should().BeFalse();
+        Highlighted(menu).Should().BeNull();
         w.Key(Key.Down);
-        menu.Highlighted.Should().Be(a.Items["Cut"]);
+        Highlighted(menu).Should().Be("Cut");
     });
 
     [Fact]
     public void Auto_highlight_highlights_the_first_match_as_the_user_types() => TestWindow.Run(() =>
     {
-        var menu = new Menu { Filter = new MenuFilter { AutoHighlight = true } };
-        using var w = Window(menu, out var a);
+        var a = new App();
+        var menu = Commanding(a, new MenuFilter { AutoHighlight = true });
+        using var w = Window(menu, a);
         w.Click(a.Trigger);
-        menu.Highlighted.IsAlive.Should().BeFalse();
+        Highlighted(menu).Should().BeNull();
         w.Type("se");
-        menu.Highlighted.Should().Be(a.Items["Select all"]);
+        Highlighted(menu).Should().Be("Select all");
         w.Key(Key.Backspace).Key(Key.Backspace);
-        menu.Highlighted.IsAlive.Should().BeFalse();
+        Highlighted(menu).Should().BeNull();
         w.Type("d");
-        menu.Highlighted.Should().Be(a.Items["Paste and match style"]);
+        Highlighted(menu).Should().Be("Paste and match style");
         w.Type("el").Key(Key.Enter);
         a.Chosen.Should().Equal(["Delete"]);
     });
@@ -123,32 +137,34 @@ public class HeadlessMenuFilterTests
     [Fact]
     public void Always_highlighted_the_first_item_is_highlighted_as_the_menu_opens_from_the_keyboard() => TestWindow.Run(() =>
     {
-        var menu = new Menu { Filter = new MenuFilter { AlwaysHighlight = true } };
-        using var w = Window(menu, out var a);
+        var a = new App();
+        var menu = Commanding(a, new MenuFilter { AlwaysHighlight = true });
+        using var w = Window(menu, a);
         a.Trigger.Focus();
         w.Draw();
         w.Key(Key.Down);
         w.Window.Focused.Should().Be(a.Input);
-        menu.Highlighted.Should().Be(a.Items["Copy"]);
+        Highlighted(menu).Should().Be("Copy");
         w.Hover(a.Items["Cut"]).Hover(new Point(900, 700));
-        menu.Highlighted.Should().Be(a.Items["Cut"]);
+        Highlighted(menu).Should().Be("Cut");
         w.Type("zzz");
-        menu.Highlighted.IsAlive.Should().BeFalse();
+        Highlighted(menu).Should().BeNull();
         w.Key(Key.Backspace).Key(Key.Backspace).Key(Key.Backspace);
-        menu.Highlighted.Should().Be(a.Items["Copy"]);
+        Highlighted(menu).Should().Be("Copy");
     });
 
     [Fact]
     public void The_pointer_highlights_items_without_taking_focus_and_a_press_chooses() => TestWindow.Run(() =>
     {
-        var menu = new Menu { Filter = new MenuFilter() };
-        using var w = Window(menu, out var a);
+        var a = new App();
+        var menu = Commanding(a, new MenuFilter());
+        using var w = Window(menu, a);
         w.Click(a.Trigger);
         w.Hover(a.Items["Cut"]);
-        menu.Highlighted.Should().Be(a.Items["Cut"]);
+        Highlighted(menu).Should().Be("Cut");
         w.Window.Focused.Should().Be(a.Input);
         w.Hover(new Point(900, 700));
-        menu.Highlighted.IsAlive.Should().BeFalse();
+        Highlighted(menu).Should().BeNull();
         w.Click(a.Items["Select all"]);
         a.Chosen.Should().Equal(["Select all"]);
         menu.Open.Should().BeFalse();
@@ -157,8 +173,9 @@ public class HeadlessMenuFilterTests
     [Fact]
     public void The_empty_part_shows_while_nothing_matches_and_groups_hide_with_their_items() => TestWindow.Run(() =>
     {
-        var menu = new Menu { Filter = new MenuFilter() };
-        using var w = Window(menu, out var a);
+        var a = new App();
+        var menu = Commanding(a, new MenuFilter());
+        using var w = Window(menu, a);
         w.Click(a.Trigger);
         a.Empty.Style.Hidden.Should().BeTrue();
         w.Type("xyz");
@@ -172,8 +189,9 @@ public class HeadlessMenuFilterTests
     public void The_clear_button_shows_with_a_query_and_empties_it_focus_staying_in_the_field() => TestWindow.Run(() =>
     {
         var filter = new MenuFilter();
-        var menu = new Menu { Filter = filter };
-        using var w = Window(menu, out var a);
+        var a = new App();
+        var menu = Commanding(a, filter);
+        using var w = Window(menu, a);
         w.Click(a.Trigger);
         a.Clear.Style.Hidden.Should().BeTrue();
         w.Type("cut");
@@ -191,8 +209,9 @@ public class HeadlessMenuFilterTests
     {
         var reasons = new List<(string, ChangeReason)>();
         var filter = new MenuFilter { OnChange = (string q, ref ChangeDetails d) => reasons.Add((q, d.Reason)) };
-        var menu = new Menu { Filter = filter };
-        using var w = Window(menu, out var a);
+        var a = new App();
+        var menu = Commanding(a, filter);
+        using var w = Window(menu, a);
         w.Click(a.Trigger).Type("cu");
         reasons[^1].Should().Be(("cu", ChangeReason.InputChange));
         w.Key(Key.Escape);
@@ -210,27 +229,44 @@ public class HeadlessMenuFilterTests
     public void A_refused_query_change_keeps_the_query() => TestWindow.Run(() =>
     {
         var filter = new MenuFilter { OnChange = (string q, ref ChangeDetails d) => { if (q.Contains('x')) { d.Cancel(); } } };
-        var menu = new Menu { Filter = filter };
-        using var w = Window(menu, out var a);
+        var a = new App();
+        var menu = Commanding(a, filter);
+        using var w = Window(menu, a);
         w.Click(a.Trigger).Type("cxu");
         filter.Value.Should().Be("cu");
         a.Input.Text.Should().Be("cu");
     });
 
     [Fact]
-    public void A_custom_match_and_labels_decide_what_shows() => TestWindow.Run(() =>
+    public void A_custom_match_decides_what_shows_given_the_collections_text() => TestWindow.Run(() =>
     {
-        var menu = new Menu { Filter = new MenuFilter { Match = (text, q) => text.StartsWith(q, StringComparison.OrdinalIgnoreCase) } };
-        using var w = Window(menu, out var a);
+        var a = new App();
+        var menu = Commanding(a, new MenuFilter { Match = (text, q) => text.StartsWith(q, StringComparison.OrdinalIgnoreCase) });
+        using var w = Window(menu, a);
         w.Click(a.Trigger).Type("p");
         Shown(w).Should().Equal(["Paste", "Paste and match style"]);
+        menu.Shown.Count.Should().Be(2);
+    });
+
+    [Fact]
+    public void The_filter_reads_the_collections_text_not_the_items_nodes() => TestWindow.Run(() =>
+    {
+        var a = new App();
+        var keys = new ListCollection<string, string>(() => Commands, n => n, n => n == "Cut" ? "Scissors" : n);
+        var menu = new Menu<string>(keys) { Filter = new MenuFilter(), OnAction = a.Act };
+        using var w = Window(menu, a);
+        w.Click(a.Trigger).Type("sciss");
+        Shown(w).Should().Equal(["Cut"]);
+        w.Key(Key.Down).Key(Key.Enter);
+        a.Chosen.Should().Equal(["Cut"]);
     });
 
     [Fact]
     public void Shift_Tab_in_the_field_closes_the_menu_back_on_its_trigger() => TestWindow.Run(() =>
     {
-        var menu = new Menu { Filter = new MenuFilter() };
-        using var w = Window(menu, out var a);
+        var a = new App();
+        var menu = Commanding(a, new MenuFilter());
+        using var w = Window(menu, a);
         w.Click(a.Trigger);
         w.Key("shift-tab");
         menu.Open.Should().BeFalse();
@@ -240,8 +276,9 @@ public class HeadlessMenuFilterTests
     [Fact]
     public void A_touch_opens_it_without_focusing_the_field() => TestWindow.Run(() =>
     {
-        var menu = new Menu { Filter = new MenuFilter() };
-        using var w = Window(menu, out var a);
+        var a = new App();
+        var menu = Commanding(a, new MenuFilter());
+        using var w = Window(menu, a);
         var at = new Point(a.Trigger.WindowPosition.X + 10, a.Trigger.WindowPosition.Y + 10);
         w.Window.Dispatch(new MouseDownEvent(at, MouseButton.Left, Pointer: PointerKind.Touch));
         w.Window.Dispatch(new MouseUpEvent(at, MouseButton.Left, Pointer: PointerKind.Touch));
@@ -253,13 +290,14 @@ public class HeadlessMenuFilterTests
     [Fact]
     public void The_arrow_toward_a_highlighted_submenu_opens_it_and_the_other_comes_back_to_the_field() => TestWindow.Run(() =>
     {
-        var menu = new Menu { Filter = new MenuFilter() };
-        var format = new Menu { Parent = menu };
-        using var w = Window(menu, out var a, format);
+        var a = new App();
+        var menu = Commanding(a, new MenuFilter(), format: true);
+        var format = new Menu<string>(Keys("Bold")) { Parent = menu, OnAction = a.Act };
+        using var w = Window(menu, a, format);
         w.Click(a.Trigger).Type("for");
         Shown(w).Should().Equal(["Format"]);
         w.Key(Key.Down);
-        menu.Highlighted.Should().Be(a.Format);
+        Highlighted(menu).Should().Be("Format");
         w.Key(Key.Right);
         format.Open.Should().BeTrue();
         w.Advance(Ms(50));
@@ -268,25 +306,26 @@ public class HeadlessMenuFilterTests
         format.Open.Should().BeFalse();
         w.Advance(Ms(300));
         w.Window.Focused.Should().Be(a.Input);
-        menu.Highlighted.Should().Be(a.Format);
+        Highlighted(menu).Should().Be("Format");
         w.Key(Key.Enter);
         format.Open.Should().BeTrue();
     });
 
     [Fact]
-    public void A_plain_menu_reads_its_labels_again_only_when_they_change() => TestWindow.Run(() =>
+    public void A_plain_menu_types_to_the_collections_text_as_it_changes() => TestWindow.Run(() =>
     {
-        var menu = new Menu();
         var label = Signal("Cut");
-        Node trigger = default, popup = default;
+        var keys = new ListCollection<string, string>(() => ["copy", "second"], k => k, k => k == "copy" ? "Copy" : label.Value);
+        var menu = new Menu<string>(keys);
+        Node trigger = default;
         using var w = new TestWindow(() => Div().P(40).Children(
             trigger = menu.Trigger(Div().W(80).H(30).Label("Edit")),
-            menu.Portal(() => menu.Positioner(Div()).Child(popup = menu.Popup(Div().W(140).FlexCol().Children(
-                menu.Item(Item("Copy")),
-                menu.Item(Div().W(140).H(24).Child(Text(label)))))), keepMounted: true)));
+            menu.Popover(() => Div().W(140).FlexCol().Children(
+                menu.Item(Item("Copy"), "copy"),
+                menu.Item(Div().W(140).H(24).Child(Text(label)), "second")), keepMounted: true)));
         w.Click(trigger).Type("c");
         w.Tree.Focus!.Name.Should().Be("Copy");
-        w.Key(Key.Escape).Advance(Ms(300));
+        w.Key(Key.Escape).Advance(Ms(1100));
         label.Value = "Crop";
         w.Click(trigger).Type("cr");
         w.Tree.Focus!.Name.Should().Be("Crop");
@@ -301,8 +340,9 @@ public class HeadlessMenuFilterTests
         [InlineData("hover")]
         public void Typing_moving_and_hovering_allocate_nothing_once_warm(string scenario) => TestWindow.Run(() =>
         {
-            var menu = new Menu { Filter = new MenuFilter() };
-            using var w = Window(menu, out var a, keepMounted: true);
+            var a = new App();
+            var menu = Commanding(a, new MenuFilter());
+            using var w = Window(menu, a, keepMounted: true);
             w.Click(a.Trigger).Advance(Ms(300));
             if (scenario is "arrows" or "hover")
             {
