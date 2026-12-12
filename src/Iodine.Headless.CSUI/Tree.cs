@@ -80,13 +80,13 @@ public sealed class Tree<T, TKey>
     /// <param name="node">The row.</param>
     /// <param name="key">The item's key.</param>
     /// <returns>The node.</returns>
-    public Node Item(Node node, TKey key) => Wire(List.Row(node, key), () => key);
+    public Node Item(Node node, TKey key) => List.Row(node, key);
 
     /// <summary>Makes a node the row a virtual list gives one item and then another.</summary>
     /// <param name="node">The row.</param>
     /// <param name="row">The virtual list's row.</param>
     /// <returns>The node.</returns>
-    public Node Item(Node node, VirtualRow<T> row) => Wire(List.Row(node, row, Items.KeyOf), () => Items.KeyOf(row.Item));
+    public Node Item(Node node, VirtualRow<T> row) => List.Row(node, row, Items.KeyOf);
 
     /// <summary>
     /// Makes a node the button that expands and collapses an item: pressing it leaves focus where it is, and it shows
@@ -110,10 +110,6 @@ public sealed class Tree<T, TKey>
     /// <summary>Collapses an item.</summary>
     /// <param name="key">The item's key.</param>
     public void Collapse(TKey key) => Items.Expanded.Remove(key);
-
-    Node Wire(Node node, Func<TKey> key) => node
-        .Expandable(() => Items.IndexOf(key()) is var i && i >= 0 && Items.HasChildrenAt(i) ? Items.IsExpanded(key()) : null)
-        .AccessLevel(() => Items.IndexOf(key()) is var i && i >= 0 ? Items.LevelAt(i) + 1 : 0);
 
     bool Keys(KeyDownEvent k)
     {

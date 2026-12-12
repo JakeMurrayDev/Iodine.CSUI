@@ -116,7 +116,7 @@ static class CollectionsPage
             Div().W(width).Px(8).Py(6).TextSm().SemiBold().Cursor(sortable ? CursorStyle.Pointer : CursorStyle.Arrow)
                 .Child(Text(() => label + (table.DirectionOf(id) switch { SortDirection.Ascending => " ▲", SortDirection.Descending => " ▼", _ => "" }))),
             id, sortable);
-        return Kit.Section("Tables", "Press Name or Commits to sort; the app sorts its data by the descriptor. Rows select as a list does.",
+        return Kit.Section("Tables", "Press Name or Commits to sort; the app sorts its data by the descriptor. Rows select as a list does; Right and Left move into a row's cells, and Up and Down keep the column.",
             table.Root(Div().W(440).FlexCol().Rounded(8).Border(1).BorderColor(static t => t.Border).Label("Contributors").Children(
                 table.Header(Div().FlexRow().BorderB(1).BorderColor(static t => t.Border).Children(
                     Header("Name", "name", true, 160), Header("Team", "team", false, 140), Header("Commits", "commits", true, 120))),

@@ -292,6 +292,23 @@ Iodine.CSUI.FallbackAxisSide.None = 2 -> Iodine.CSUI.FallbackAxisSide
 Iodine.CSUI.FallbackAxisSide.Start = 1 -> Iodine.CSUI.FallbackAxisSide
 Iodine.CSUI.FieldEditFilter
 Iodine.CSUI.FieldKeyFilter
+Iodine.CSUI.FilteredCollection<TKey>
+Iodine.CSUI.FilteredCollection<TKey>.Count.get -> int
+Iodine.CSUI.FilteredCollection<TKey>.Culture.get -> System.Globalization.CultureInfo?
+Iodine.CSUI.FilteredCollection<TKey>.Culture.init -> void
+Iodine.CSUI.FilteredCollection<TKey>.FilteredCollection(Iodine.CSUI.IKeyedCollection<TKey>! source, System.Func<string?>! query) -> void
+Iodine.CSUI.FilteredCollection<TKey>.GetEnumerator() -> System.Collections.Generic.IEnumerator<TKey>!
+Iodine.CSUI.FilteredCollection<TKey>.IndexOf(TKey key) -> int
+Iodine.CSUI.FilteredCollection<TKey>.IsDisabled(int index) -> bool
+Iodine.CSUI.FilteredCollection<TKey>.IsUnfiltered.get -> bool
+Iodine.CSUI.FilteredCollection<TKey>.KeyAt(int index) -> TKey
+Iodine.CSUI.FilteredCollection<TKey>.Keys.get -> System.Collections.Generic.IReadOnlyList<TKey>!
+Iodine.CSUI.FilteredCollection<TKey>.Match.get -> System.Func<TKey, string!, bool>?
+Iodine.CSUI.FilteredCollection<TKey>.Match.init -> void
+Iodine.CSUI.FilteredCollection<TKey>.Source.get -> Iodine.CSUI.IKeyedCollection<TKey>!
+Iodine.CSUI.FilteredCollection<TKey>.SourceIndex(int index) -> int
+Iodine.CSUI.FilteredCollection<TKey>.TextAt(int index) -> string?
+Iodine.CSUI.FilteredCollection<TKey>.this[int index].get -> TKey
 Iodine.CSUI.FocusRing
 Iodine.CSUI.Form
 Iodine.CSUI.Form.AddValidator(Iodine.CSUI.IFormValidator! validator) -> System.IDisposable!
@@ -728,6 +745,7 @@ Iodine.CSUI.Popup.Placing.set -> void
 Iodine.CSUI.Popup.Pointer(Iodine.CSUI.WindowPointerEvent e) -> void
 Iodine.CSUI.Popup.PointerDismissal.get -> bool
 Iodine.CSUI.Popup.PointerDismissal.set -> void
+Iodine.CSUI.Popup.Popover(Iodine.CSUI.Node node, Iodine.CSUI.Role role, Iodine.CSUI.PositionerOptions? options = null) -> Iodine.CSUI.Node
 Iodine.CSUI.Popup.Popup(Iodine.CSUI.Signal<bool>! open) -> void
 Iodine.CSUI.Popup.Portal(System.Func<Iodine.CSUI.Node>! build, bool keepMounted = false) -> Iodine.CSUI.Node
 Iodine.CSUI.Popup.Positioner(Iodine.CSUI.Node node, Iodine.CSUI.PositionerOptions? options = null) -> Iodine.CSUI.Node
@@ -930,11 +948,14 @@ Iodine.CSUI.SelectableList<TKey>
 Iodine.CSUI.SelectableList<TKey>.ClearFocus() -> void
 Iodine.CSUI.SelectableList<TKey>.Collection.get -> Iodine.CSUI.IKeyedCollection<TKey>!
 Iodine.CSUI.SelectableList<TKey>.Control(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.CSUI.SelectableList<TKey>.Direction.get -> Iodine.CSUI.TextDirection
+Iodine.CSUI.SelectableList<TKey>.Direction.init -> void
 Iodine.CSUI.SelectableList<TKey>.EscapeClears.get -> bool
 Iodine.CSUI.SelectableList<TKey>.EscapeClears.init -> void
-Iodine.CSUI.SelectableList<TKey>.FocusKey(TKey key) -> void
+Iodine.CSUI.SelectableList<TKey>.FocusKey(TKey key, bool reveal = true) -> void
 Iodine.CSUI.SelectableList<TKey>.FocusedIndex.get -> int
 Iodine.CSUI.SelectableList<TKey>.HandleKey(Iodine.CSUI.KeyDownEvent k) -> bool
+Iodine.CSUI.SelectableList<TKey>.HandleText(in Iodine.CSUI.TextInputEvent text) -> bool
 Iodine.CSUI.SelectableList<TKey>.HighlightOnHover.get -> bool
 Iodine.CSUI.SelectableList<TKey>.HighlightOnHover.init -> void
 Iodine.CSUI.SelectableList<TKey>.IsFocused(TKey key) -> bool
@@ -945,11 +966,15 @@ Iodine.CSUI.SelectableList<TKey>.Loop.init -> void
 Iodine.CSUI.SelectableList<TKey>.MoveFocus(int index, Iodine.CSUI.Modifiers modifiers = Iodine.CSUI.Modifiers.None) -> void
 Iodine.CSUI.SelectableList<TKey>.OnAction.get -> System.Action<TKey>?
 Iodine.CSUI.SelectableList<TKey>.OnAction.init -> void
+Iodine.CSUI.SelectableList<TKey>.OnChoose.get -> System.Action<TKey, Iodine.CSUI.ChangeDetails>?
+Iodine.CSUI.SelectableList<TKey>.OnChoose.init -> void
 Iodine.CSUI.SelectableList<TKey>.Orientation.get -> Iodine.CSUI.Orientation
 Iodine.CSUI.SelectableList<TKey>.Orientation.init -> void
 Iodine.CSUI.SelectableList<TKey>.Role.get -> Iodine.CSUI.Role
 Iodine.CSUI.SelectableList<TKey>.Role.init -> void
 Iodine.CSUI.SelectableList<TKey>.Root(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.CSUI.SelectableList<TKey>.RootHoldsFocus.get -> bool
+Iodine.CSUI.SelectableList<TKey>.RootHoldsFocus.init -> void
 Iodine.CSUI.SelectableList<TKey>.Row(Iodine.CSUI.Node node, System.Func<TKey>! key) -> Iodine.CSUI.Node
 Iodine.CSUI.SelectableList<TKey>.Row(Iodine.CSUI.Node node, TKey key) -> Iodine.CSUI.Node
 Iodine.CSUI.SelectableList<TKey>.Row<T>(Iodine.CSUI.Node node, Iodine.CSUI.VirtualRow<T>! row, System.Func<T, TKey>! key) -> Iodine.CSUI.Node
@@ -959,6 +984,7 @@ Iodine.CSUI.SelectableList<TKey>.SelectOnFocus.init -> void
 Iodine.CSUI.SelectableList<TKey>.SelectableList(Iodine.CSUI.IKeyedCollection<TKey>! collection, Iodine.CSUI.SelectionModel<TKey>? selection = null) -> void
 Iodine.CSUI.SelectableList<TKey>.Selection.get -> Iodine.CSUI.SelectionModel<TKey>!
 Iodine.CSUI.SelectableList<TKey>.TryGetFocused(out TKey key) -> bool
+Iodine.CSUI.SelectableList<TKey>.TryGetKey(Iodine.CSUI.Node node, out TKey key) -> bool
 Iodine.CSUI.SelectableList<TKey>.TypeToSelect.get -> bool
 Iodine.CSUI.SelectableList<TKey>.TypeToSelect.init -> void
 Iodine.CSUI.SelectableList<TKey>.UsesVirtualFocus.get -> bool
@@ -1546,6 +1572,7 @@ static Iodine.CSUI.Reactive.Batch(System.Action! fn) -> void
 static Iodine.CSUI.Reactive.BatchScope() -> Iodine.CSUI.Reactive.BatchHandle
 static Iodine.CSUI.Reactive.Bind<T>(Iodine.CSUI.Node target, Iodine.CSUI.Signal<T>! source, System.Action<Iodine.CSUI.Node, T>! apply) -> Iodine.CSUI.Effect
 static Iodine.CSUI.Reactive.Bind<T>(Iodine.CSUI.Node target, System.Func<T>! compute, System.Action<Iodine.CSUI.Node, T>! apply) -> Iodine.CSUI.Effect
+static Iodine.CSUI.Reactive.Bind<TState>(Iodine.CSUI.Node target, TState! state, System.Action<Iodine.CSUI.Node, TState!>! apply) -> Iodine.CSUI.Effect
 static Iodine.CSUI.Reactive.Bind<TTarget, T>(TTarget! target, Iodine.CSUI.Signal<T>! source, System.Action<TTarget!, T>! apply) -> Iodine.CSUI.Effect
 static Iodine.CSUI.Reactive.Bind<TTarget, T>(TTarget! target, System.Func<T>! compute, System.Action<TTarget!, T>! apply) -> Iodine.CSUI.Effect
 static Iodine.CSUI.Reactive.CreateOwner() -> Iodine.CSUI.Owner
@@ -1717,3 +1744,4 @@ virtual Iodine.CSUI.PopupInstantRule.Invoke(bool open, in Iodine.CSUI.ChangeDeta
 ~override Iodine.CSUI.WindowBounds.ToString() -> string
 ~override Iodine.CSUI.WindowPointerEvent.Equals(object obj) -> bool
 ~override Iodine.CSUI.WindowPointerEvent.ToString() -> string
+Iodine.CSUI.FilteredCollection<TKey>.Matches(TKey key) -> bool

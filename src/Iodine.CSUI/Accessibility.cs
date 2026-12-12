@@ -831,11 +831,7 @@ public static partial class NodeExtensions
     /// The node's <see cref="NodeStates.Open"/> state follows, for its styles.
     /// </remarks>
     public static Node Expandable(this Node node, Func<bool?> isExpanded) =>
-        node.Bind(isExpanded, static (n, v) =>
-        {
-            n.Store.AccessRef(n).Expanded = (sbyte)(v is null ? -1 : v.Value ? 1 : 0);
-            n.Store.SetComponentStates(n, NodeStates.Open, v == true ? NodeStates.Open : NodeStates.None);
-        });
+        node.Bind(isExpanded, static (n, v) => SetExpanded(n, v));
 
     /// <summary>
     /// Sets whether the node is selected in its list, table, tab list or group.
@@ -847,11 +843,7 @@ public static partial class NodeExtensions
     /// The node's <see cref="NodeStates.Selected"/> state follows, for its styles.
     /// </remarks>
     public static Node Selected(this Node node, Func<bool> isSelected) =>
-        node.Bind(isSelected, static (n, v) =>
-        {
-            n.Store.AccessRef(n).Selected = (sbyte)(v ? 1 : 0);
-            n.Store.SetComponentStates(n, NodeStates.Selected, v ? NodeStates.Selected : NodeStates.None);
-        });
+        node.Bind(isSelected, static (n, v) => SetSelected(n, v));
 
     /// <summary>
     /// Gives the node a value in a range, for sliders, progress bars and meters.
@@ -875,6 +867,18 @@ public static partial class NodeExtensions
     /// <returns><paramref name="node"/>, for chaining.</returns>
     public static Node AccessLevel(this Node node, Func<int> level) =>
         node.Bind(level, static (n, v) => n.Store.AccessRef(n).Level = v);
+
+    internal static void SetExpanded(Node n, bool? v)
+    {
+        n.Store.AccessRef(n).Expanded = (sbyte)(v is null ? -1 : v.Value ? 1 : 0);
+        n.Store.SetComponentStates(n, NodeStates.Open, v == true ? NodeStates.Open : NodeStates.None);
+    }
+
+    internal static void SetSelected(Node n, bool v)
+    {
+        n.Store.AccessRef(n).Selected = (sbyte)(v ? 1 : 0);
+        n.Store.SetComponentStates(n, NodeStates.Selected, v ? NodeStates.Selected : NodeStates.None);
+    }
 
     /// <summary>
     /// Sets the value a screen reader reads, for a node whose value is not its text.

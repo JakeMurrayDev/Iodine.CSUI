@@ -16,16 +16,20 @@ public sealed class SelectableList<TKey> : IKeyedSource
     readonly KeyedNodes<TKey> _focusKeys = new();
     readonly KeyedNodes<TKey> _tabKeys = new();
     readonly Dictionary<TKey, Node> _rows = new();
+    readonly Dictionary<Node, RowEntry> _entries = new();
+    Action<string?>? _clicked;
+    Action<bool>? _hovered;
+    Action<ClickEvent>? _released;
     readonly Signal<int> _focusVersion = new(0);
     readonly Signal<int> _rowsVersion = new(0);
     readonly Typeahead _typeahead;
     readonly TabSource _tabSource;
     TKey _focused = default!;
     TKey _tab = default!;
-    bool _hasFocused, _hasTab, _pendingFocus;
+    bool _hasFocused, _hasTab, _pendingFocus, _following;
+    Effect _followTab;
     Node _root;
     Node _control;
-    readonly TextDirection _direction;
 
     /// <summary>Initializes a new instance of the <see cref="SelectableList{TKey}"/> class.</summary>
     /// <param name="collection">The items.</param>
@@ -35,7 +39,7 @@ public sealed class SelectableList<TKey> : IKeyedSource
         Collection = collection;
         Selection = selection ?? new SelectionModel<TKey>(SelectionMode.Single);
         _tabSource = new TabSource(_tabKeys);
-        _direction = UI.ReadingDirection.Value;
+        Direction = UI.ReadingDirection.Value;
         _typeahead = new Typeahead(() => Collection.Count, i => Collection.TextAt(i))
         {
             Available = i => !Collection.IsDisabled(i),
@@ -43,7 +47,6 @@ public sealed class SelectableList<TKey> : IKeyedSource
             Matched = i => Move(i, Modifiers.None, ChangeReason.Keyboard),
             ResetAfter = PlatformConventions.Current.TypeaheadTimeout,
         };
-        Reactive.Effect(FollowTabKey);
     }
 
     /// <summary>Gets the items.</summary>
@@ -56,11 +59,19 @@ public sealed class SelectableList<TKey> : IKeyedSource
 
     /// <summary>Gets or initializes the container's role; its rows take the matching item role.</summary>
     /// <value>The role; <see cref="Role.ListBox"/> by default.</value>
+    /// <remarks>
+    /// The rows of a <see cref="Role.Tree"/> over a <see cref="TreeCollection{T, TKey}"/> also say their level and whether
+    /// they are expanded.
+    /// </remarks>
     public Role Role { get; init; } = Role.ListBox;
 
     /// <summary>Gets or initializes which way the list runs, and so which arrow keys move through it.</summary>
     /// <value>The orientation; <see cref="Orientation.Vertical"/> by default.</value>
     public Orientation Orientation { get; init; } = Orientation.Vertical;
+
+    /// <summary>Gets or initializes which way the layout reads, for the arrow keys across a horizontal list.</summary>
+    /// <value>The reading direction; by default <see cref="UI.ReadingDirection"/> where the list is made.</value>
+    public TextDirection Direction { get; init; }
 
     /// <summary>
     /// Gets or initializes a value indicating whether moving past either end comes round to the other.
@@ -112,6 +123,23 @@ public sealed class SelectableList<TKey> : IKeyedSource
     public Action<TKey>? OnAction { get; init; }
 
     /// <summary>
+    /// Gets or initializes what choosing an item does in place of selecting it, as a menu's items act and a picker's
+    /// options choose and close: a press, as the pointer comes up; Enter; Space; or assistive technology's press.
+    /// </summary>
+    /// <value>The handler, given the item's key and what chose it, or <see langword="null"/> to select as the list
+    /// does.</value>
+    /// <remarks>A disabled item chooses nothing. A press that went down on the item still moves focus to it.</remarks>
+    public Action<TKey, ChangeDetails>? OnChoose { get; init; }
+
+    /// <summary>
+    /// Gets or initializes a value indicating whether the container keeps focus it is given, with no item focused, as a
+    /// menu does while nothing is highlighted; the keys then move to the first item or the last.
+    /// </summary>
+    /// <value><see langword="true"/> if the container keeps focus; otherwise, <see langword="false"/>, the default, and
+    /// focus given to it goes on to the item Tab would reach.</value>
+    public bool RootHoldsFocus { get; init; }
+
+    /// <summary>
     /// Gets or sets where the items lie, for Page Up and Page Down and for bringing an item into view before its row is
     /// made: a <see cref="VirtualList{T}"/>.
     /// </summary>
@@ -153,15 +181,39 @@ public sealed class SelectableList<TKey> : IKeyedSource
     /// <returns>The row.</returns>
     public Node RowOf(TKey key) => _rows.TryGetValue(key, out var row) && row.IsAlive ? row : default;
 
-    /// <summary>Moves focus to an item, bringing it into view.</summary>
+    /// <summary>Moves focus to an item, bringing it into view unless told not to.</summary>
     /// <param name="key">The item's key.</param>
-    public void FocusKey(TKey key)
+    /// <param name="reveal">Whether to bring the item into view, scrolling a virtual list to it before its row is made.</param>
+    public void FocusKey(TKey key, bool reveal = true)
     {
         int i = Collection.IndexOf(key);
         if (i >= 0)
         {
-            Focus(key, i, reveal: true);
+            Focus(key, i, reveal);
         }
+    }
+
+    /// <summary>Returns the key of the item whose row is a node or holds it.</summary>
+    /// <param name="node">The node: a row, or a node inside one.</param>
+    /// <param name="key">The item's key.</param>
+    /// <returns><see langword="true"/> when the node is a row or inside one.</returns>
+    public bool TryGetKey(Node node, out TKey key)
+    {
+        for (var n = node; n.IsAlive; n = n.Parent)
+        {
+            if (_entries.TryGetValue(n, out var entry) && entry.TryGetKey(out key))
+            {
+                return true;
+            }
+
+            if (n.Equals(_root))
+            {
+                break;
+            }
+        }
+
+        key = default!;
+        return false;
     }
 
     /// <summary>
@@ -198,6 +250,10 @@ public sealed class SelectableList<TKey> : IKeyedSource
     /// <summary>Makes a node the list's container: its role, its keys and typing, and its focus.</summary>
     /// <param name="node">The container, often the scroll view the rows are in.</param>
     /// <returns>The node.</returns>
+    /// <remarks>
+    /// The rows go inside it: a press on a row and focus coming to one reach the list through its container. Under real
+    /// focus, which item is the Tab stop is followed from here, for as long as the container's owner lives.
+    /// </remarks>
     public Node Root(Node node)
     {
         _root = node;
@@ -209,9 +265,10 @@ public sealed class SelectableList<TKey> : IKeyedSource
 
         node.Focusable();
         node.OnKeyDown(HandleKey);
+        node.OnMouseDown(PressedIn);
         if (TypeToSelect)
         {
-            node.OnTextInput(t => _typeahead.Text(t));
+            node.OnTextInput(t => _typeahead.Text(in t));
         }
 
         if (UsesVirtualFocus)
@@ -220,13 +277,24 @@ public sealed class SelectableList<TKey> : IKeyedSource
         }
         else
         {
-            node.OnFocus(f =>
+            if (!_following || _followTab.IsDisposed)
             {
-                if (f)
+                _following = true;
+                _followTab = Reactive.Effect(FollowTabKey);
+            }
+
+            if (!RootHoldsFocus)
+            {
+                node.OnFocus(f =>
                 {
-                    FocusIn();
-                }
-            });
+                    if (f)
+                    {
+                        FocusIn();
+                    }
+                });
+            }
+
+            node.OnWindowFocus(FocusMoved);
             node.TabStop(!_hasTab || !RowOf(_tab).IsAlive);
         }
 
@@ -249,7 +317,7 @@ public sealed class SelectableList<TKey> : IKeyedSource
     /// <param name="node">The row.</param>
     /// <param name="key">The item's key.</param>
     /// <returns>The node.</returns>
-    public Node Row(Node node, TKey key) => Row(node, () => key);
+    public Node Row(Node node, TKey key) => Wire(node, new RowEntry(this, node, key));
 
     /// <summary>Makes a node the row a virtual list gives one item and then another, keyed by its item.</summary>
     /// <typeparam name="T">The type of the items.</typeparam>
@@ -263,35 +331,8 @@ public sealed class SelectableList<TKey> : IKeyedSource
     /// <param name="node">The row.</param>
     /// <param name="key">The key of the item it shows, read as a signal.</param>
     /// <returns>The node.</returns>
-    public Node Row(Node node, Func<TKey> key)
-    {
-        node.Role(ItemRole(Role));
-        var entry = new RowEntry(this, node, key);
-        Reactive.Bind(entry, key, static (e, k) => e.Rekey(k));
-        UI.OnCleanup(entry.Removed);
-        if (Selection.Mode != SelectionMode.None)
-        {
-            node.Selected(() => Selection.IsSelected(key()));
-        }
-
-        node.Disabled(() => KeyDisabled(key()));
-        if (UsesVirtualFocus)
-        {
-            node.Focusable(false).KeepsFocus();
-            node.State(NodeStates.Highlighted, () => IsFocused(key()));
-            node.OnHover(entry.Hovered);
-        }
-        else
-        {
-            node.Focusable();
-            Reactive.Bind(node, () => IsTabKey(key()), static (n, v) => n.TabStop(v));
-            node.OnFocus(entry.Focused);
-        }
-
-        node.OnMouseDown(entry.Pressed);
-        node.OnAccessAction(AccessAction.Click, entry.Clicked);
-        return node;
-    }
+    /// <remarks>A row the collection says is disabled takes no focus: a press on it leaves focus where it was.</remarks>
+    public Node Row(Node node, Func<TKey> key) => Wire(node, new RowEntry(this, node, key));
 
     /// <summary>
     /// Handles a key for the list, as its container does for keys that reach it: a field that keeps focus under
@@ -317,7 +358,7 @@ public sealed class SelectableList<TKey> : IKeyedSource
 
         int current = FocusedIndex;
         bool vertical = Orientation == Orientation.Vertical;
-        bool rtl = _direction == TextDirection.RightToLeft;
+        bool rtl = Direction == TextDirection.RightToLeft;
         int target = k.Key switch
         {
             Key.Down when vertical => Step(current, 1),
@@ -348,10 +389,20 @@ public sealed class SelectableList<TKey> : IKeyedSource
         switch (k.Key)
         {
             case Key.Space when mods is Modifiers.None or Modifiers.Shift || (mods & toggleMod) != 0:
-            case Key.Enter when OnAction is null && mods == Modifiers.None:
+            case Key.Enter when (OnAction is null || OnChoose is not null) && mods == Modifiers.None:
                 if (current < 0)
                 {
                     return false;
+                }
+
+                if (OnChoose is { } choose)
+                {
+                    if (!k.IsRepeat && !c.IsDisabled(current))
+                    {
+                        choose(c.KeyAt(current), new ChangeDetails(ChangeReason.ItemPress, PointerKind.Keyboard, mods, RowOf(c.KeyAt(current))));
+                    }
+
+                    return true;
                 }
 
                 Choose(c.KeyAt(current), mods, PointerKind.Keyboard, ChangeReason.Keyboard, default);
@@ -378,6 +429,14 @@ public sealed class SelectableList<TKey> : IKeyedSource
         }
     }
 
+    /// <summary>
+    /// Handles typing for the list, as its container does: focus goes to the item whose text starts with what was typed.
+    /// A trigger that keeps focus while its list shows passes its typing here.
+    /// </summary>
+    /// <param name="text">The text typed.</param>
+    /// <returns><see langword="true"/> when the list took it.</returns>
+    public bool HandleText(in TextInputEvent text) => TypeToSelect && _typeahead.Text(in text);
+
     void IKeyedSource.Release(int slot) => _focusKeys.Release(slot);
 
     static Role ItemRole(Role role) => role switch
@@ -388,6 +447,117 @@ public sealed class SelectableList<TKey> : IKeyedSource
         Role.Menu => Role.MenuItem,
         _ => Role.Option,
     };
+
+    Node Wire(Node node, RowEntry entry)
+    {
+        node.Role(ItemRole(Role));
+        if (entry.Source is { } source)
+        {
+            Reactive.Bind(entry, source, static (e, k) => e.Rekey(k));
+        }
+        else
+        {
+            entry.Rekey(entry.Key);
+        }
+
+        _entries[node] = entry;
+        Reactive.OnCleanup(entry, static e => ((RowEntry)e).Removed());
+        if (Selection.Mode != SelectionMode.None)
+        {
+            Reactive.Bind(node, entry, static (n, e) => NodeExtensions.SetSelected(n, e.List.Selection.IsSelected(e.Key)));
+        }
+
+        Reactive.Bind(node, entry, static (n, e) => e.List.Describe(n, e.Key));
+        if (UsesVirtualFocus)
+        {
+            node.Focusable(false).KeepsFocus();
+            Reactive.Bind(node, entry, static (n, e) =>
+                n.Store.SetComponentStates(n, NodeStates.Highlighted, e.List.IsFocused(e.Key) ? NodeStates.Highlighted : NodeStates.None));
+            if (HighlightOnHover)
+            {
+                node.OnHover(_hovered ??= HoveredRow);
+            }
+        }
+        else
+        {
+            Reactive.Bind(node, entry, static (n, e) => n.TabStop(e.List.IsTabKey(e.Key)));
+        }
+
+        if (OnChoose is not null)
+        {
+            node.OnClick(_released ??= ReleasedRow);
+        }
+
+        node.OnAccessAction(AccessAction.Click, _clicked ??= ClickedRow);
+        return node;
+    }
+
+    bool TryGetEntry(Node node, out RowEntry entry)
+    {
+        if (node.IsAlive && _entries.TryGetValue(node, out entry!))
+        {
+            return true;
+        }
+
+        entry = null!;
+        return false;
+    }
+
+    RowEntry? HandledRow() => _root.IsAlive && TryGetEntry(_root.Store.HandlerNodeIn(_root.Id), out var e) ? e : null;
+
+    void PressedIn(MouseDownEvent e)
+    {
+        if (e.Button != MouseButton.Left || !_root.IsAlive)
+        {
+            return;
+        }
+
+        var store = _root.Store;
+        for (var n = store.PressTargetIn(_root.Id); n.IsAlive && n != _root; n = n.Parent)
+        {
+            if (TryGetEntry(n, out var entry))
+            {
+                if (!store.IsDisabled(n.Id))
+                {
+                    entry.Pressed(e);
+                }
+
+                return;
+            }
+        }
+    }
+
+    void FocusMoved(Node now)
+    {
+        if (TryGetEntry(now, out var entry))
+        {
+            entry.Focused();
+        }
+    }
+
+    void ClickedRow(string? value) => HandledRow()?.Clicked(value);
+
+    void ReleasedRow(ClickEvent e) => HandledRow()?.Released(e);
+
+    void HoveredRow(bool on) => HandledRow()?.Hovered(on);
+
+    void Describe(Node node, TKey key)
+    {
+        var c = Collection is FilteredCollection<TKey> filtered ? filtered.Source : Collection;
+        int i = c.IndexOf(key);
+        bool off = i >= 0 && c.IsDisabled(i);
+        node.Store.SetDisabled(node, off);
+        if (!UsesVirtualFocus)
+        {
+            node.Focusable(!off).KeepsFocus(off);
+        }
+
+        if (Role == Role.Tree && c is ITreeRows<TKey> tree)
+        {
+            NodeExtensions.SetExpanded(node, i >= 0 && tree.HasChildrenAt(i) ? tree.IsExpanded(key) : null);
+            node.Store.AccessRef(node).Level = i >= 0 ? tree.LevelAt(i) + 1 : 0;
+        }
+    }
 
     bool KeyDisabled(TKey key)
     {
@@ -727,46 +897,60 @@ public sealed class SelectableList<TKey> : IKeyedSource
         public void Release(int slot) => keys.Release(slot);
     }
 
-    sealed class RowEntry(SelectableList<TKey> list, Node node, Func<TKey> key)
+    sealed class RowEntry
     {
-        TKey _key = default!;
+        public readonly SelectableList<TKey> List;
+        public readonly Func<TKey>? Source;
+        readonly Node _node;
+        TKey _key;
         bool _has;
+
+        public RowEntry(SelectableList<TKey> list, Node node, TKey key) => (List, _node, _key) = (list, node, key);
+
+        public RowEntry(SelectableList<TKey> list, Node node, Func<TKey> source) =>
+            (List, _node, Source, _key) = (list, node, source, default!);
+
+        public TKey Key => Source is null ? _key : Source();
+
+        public bool TryGetKey(out TKey key)
+        {
+            key = _key;
+            return _has;
+        }
 
         public void Rekey(TKey key)
         {
-            list.Rekey(node, _has, _key, key);
+            List.Rekey(_node, _has, _key, key);
             (_key, _has) = (key, true);
         }
 
         public void Removed()
         {
+            List._entries.Remove(_node);
             if (_has)
             {
-                list.Unregister(node, _key);
+                List.Unregister(_node, _key);
             }
         }
 
         public void Hovered(bool on)
         {
-            if (on && list.HighlightOnHover)
+            if (on && List.HighlightOnHover)
             {
-                int i = list.Collection.IndexOf(key());
-                if (i >= 0 && !list.Collection.IsDisabled(i))
+                int i = List.Collection.IndexOf(Key);
+                if (i >= 0 && !List.Collection.IsDisabled(i))
                 {
-                    list.Focus(key(), i, reveal: false);
+                    List.Focus(Key, i, reveal: false);
                 }
             }
         }
 
-        public void Focused(bool on)
+        public void Focused()
         {
-            if (on)
+            int i = List.Collection.IndexOf(Key);
+            if (i >= 0)
             {
-                int i = list.Collection.IndexOf(key());
-                if (i >= 0)
-                {
-                    list.Focus(key(), i, reveal: false);
-                }
+                List.Focus(Key, i, reveal: false);
             }
         }
 
@@ -777,38 +961,70 @@ public sealed class SelectableList<TKey> : IKeyedSource
                 return;
             }
 
-            var k = key();
-            int i = list.Collection.IndexOf(k);
-            if (i < 0 || list.Collection.IsDisabled(i))
+            var k = Key;
+            int i = List.Collection.IndexOf(k);
+            if (i < 0 || List.Collection.IsDisabled(i))
             {
                 return;
             }
 
-            list.Focus(k, i, reveal: false);
-            if (list.UsesVirtualFocus)
+            List.Focus(k, i, reveal: false);
+            if (List.UsesVirtualFocus)
             {
-                list.HoldFocus();
+                List.HoldFocus();
             }
 
-            if (e.ClickCount >= 2 && list.OnAction is { } action && PlatformConventions.Current.ActivateOnDoubleClick
-                && list.Selection.EffectiveBehavior == SelectionBehavior.Replace)
+            if (List.OnChoose is not null)
+            {
+                return;
+            }
+
+            if (e.ClickCount >= 2 && List.OnAction is { } action && PlatformConventions.Current.ActivateOnDoubleClick
+                && List.Selection.EffectiveBehavior == SelectionBehavior.Replace)
             {
                 action(k);
                 return;
             }
 
-            list.Choose(k, e.Modifiers, e.Pointer, ChangeReason.ItemPress, node);
+            List.Choose(k, e.Modifiers, e.Pointer, ChangeReason.ItemPress, _node);
+        }
+
+        public void Released(ClickEvent e)
+        {
+            if (e.Button != MouseButton.Left || List.OnChoose is not { } choose)
+            {
+                return;
+            }
+
+            var k = Key;
+            int i = List.Collection.IndexOf(k);
+            if (i >= 0 && !List.Collection.IsDisabled(i))
+            {
+                choose(k, ChangeDetails.From(e, ChangeReason.ItemPress, _node));
+            }
         }
 
         public void Clicked(string? value)
         {
-            var k = key();
-            int i = list.Collection.IndexOf(k);
-            if (i >= 0)
+            var k = Key;
+            int i = List.Collection.IndexOf(k);
+            if (i < 0)
             {
-                list.Focus(k, i, reveal: false);
-                list.Choose(k, Modifiers.None, PointerKind.Keyboard, ChangeReason.ItemPress, node);
+                return;
             }
+
+            List.Focus(k, i, reveal: false);
+            if (List.OnChoose is { } choose)
+            {
+                if (!List.Collection.IsDisabled(i))
+                {
+                    choose(k, new ChangeDetails(ChangeReason.ItemPress, trigger: _node));
+                }
+
+                return;
+            }
+
+            List.Choose(k, Modifiers.None, PointerKind.Keyboard, ChangeReason.ItemPress, _node);
         }
     }
 }

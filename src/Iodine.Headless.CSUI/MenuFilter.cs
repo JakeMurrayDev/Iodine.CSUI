@@ -7,11 +7,13 @@ using static Iodine.CSUI.UI;
 namespace Iodine.Headless.CSUI;
 
 /// <summary>
-/// What makes a <see cref="Menu"/> filterable: a query typed into its <see cref="Menu.Input"/> field narrows its items
-/// to those whose text matches (<see cref="TextFilter"/>: case, accents, spaces and punctuation ignored).
+/// What makes a <see cref="Menu{TKey}"/> filterable: a query typed into its <see cref="MenuBase{TKey}.Input"/> field narrows
+/// its items to those whose text (the collection's) matches (<see cref="TextFilter"/>: case, accents, spaces and
+/// punctuation ignored).
 /// </summary>
 /// <remarks>
-/// Give it to the menu as it is made, <c>new Menu { Filter = new MenuFilter() }</c>; one filter serves one menu.
+/// Give it to the menu as it is made, <c>new Menu&lt;string&gt;(items) { Filter = new MenuFilter() }</c>; one filter
+/// serves one menu.
 /// </remarks>
 public sealed class MenuFilter
 {
@@ -53,8 +55,8 @@ public sealed class MenuFilter
     /// <summary>Gets or initializes a value indicating whether the query narrows the items.</summary>
     /// <value><see langword="true"/> if the query narrows the items; otherwise, <see langword="false"/>. The default is <see langword="true"/>.</value>
     /// <remarks>
-    /// Off, every item shows, for a menu that builds only the matching items itself, while the query, the highlight and
-    /// the empty part work as before.
+    /// Off, every item shows, for a menu whose collection does its own matching, while the query, the highlight and the
+    /// empty part work as before.
     /// </remarks>
     public bool Filters { get; init; } = true;
 
@@ -75,17 +77,16 @@ public sealed class MenuFilter
     public CultureInfo? Culture { get; init; }
 }
 
-public partial class Menu
+public abstract partial class MenuBase<TKey>
 {
     MenuFilter? _filter;
-    VirtualFocus? _nav;
-    Memo<string> _filterQuery;
+    FilteredCollection<TKey>? _filtered;
     Signal<string?>? _frozenQuery;
-    Signal<int>? _itemsVersion;
+    readonly Signal<int> _itemsVersion = Signal(0);
     Node _input;
-    int _queryVersion;
-    TextFilter? _matcher;
     string? _acceptedQuery;
+    Effect _highlightAlways;
+    bool _highlighting;
 
     /// <summary>Gets or initializes the filter that makes the menu filterable.</summary>
     /// <value>The filter, or <see langword="null"/> for a menu that isn't filterable.</value>
@@ -113,17 +114,6 @@ public partial class Menu
             value.Owner = this;
             _filter = value;
             _frozenQuery = Signal<string?>(null);
-            _itemsVersion = Signal(0);
-            _nav = new VirtualFocus
-            {
-                HighlightOnHover = false,
-                KeepOnPointerLeave = true,
-                StopsBetweenEnds = !(value.AutoHighlight || value.AlwaysHighlight),
-                Shows = ShowsNode,
-                Moved = NavMoved,
-            };
-            _filterQuery = Memo(FilterQuery);
-            Effect(HighlightAlways);
         }
     }
 
@@ -135,14 +125,18 @@ public partial class Menu
     /// <returns>The field.</returns>
     /// <remarks>
     /// Up and Down move the highlight, Enter chooses the highlighted item, the arrow toward a submenu opens the highlighted
-    /// one, and Escape closes the menu.
+    /// one, and Escape closes the menu. Put it in the popover's surface, beside the menu's <see cref="List"/>.
     /// </remarks>
     /// <exception cref="InvalidOperationException">The menu was made without a <see cref="Filter"/>.</exception>
     public Node Input(Node field)
     {
-        var nav = _nav ?? throw new InvalidOperationException("Iodine: A menu's filter field needs a menu made with a Filter.");
+        if (_filter is null)
+        {
+            throw new InvalidOperationException("Iodine: A menu's filter field needs a menu made with a Filter.");
+        }
+
         _input = field;
-        nav.Control(field);
+        Nav.Control(field);
         field.Role(Role.SearchBox);
         field.Bind(ShownQuery, static (n, s) => n.Text = s);
         field.FilterEdits(AskQuery);
@@ -185,98 +179,86 @@ public partial class Menu
             throw new InvalidOperationException("Iodine: A menu's empty part needs a menu made with a Filter.");
         }
 
-        return node.Role(Role.Status).Live().Hidden(AnyShown);
+        var shown = Nav.Collection;
+        return node.Role(Role.Status).Live().Hidden(() => shown.Count > 0);
     }
 
-    string FilterQuery()
+    private protected override bool Filtered => _filter is not null;
+
+    private protected override Node FilterField => _input;
+
+    private protected override void Opening(bool open)
     {
-        _queryVersion++;
+        if (_frozenQuery is null)
+        {
+            return;
+        }
+
+        if (open)
+        {
+            _frozenQuery.Value = null;
+        }
+        else
+        {
+            QueryClosing();
+        }
+    }
+
+    void FilterCleared()
+    {
+        if (_frozenQuery is { } frozen)
+        {
+            frozen.Value = null;
+        }
+    }
+
+    void StartFilter()
+    {
+        if (_filter is not { AlwaysHighlight: true } || (_highlighting && !_highlightAlways.IsDisposed))
+        {
+            return;
+        }
+
+        _highlighting = true;
+        _highlightAlways = Reactive.Effect(HighlightAlways);
+    }
+
+    void ItemMade()
+    {
+        if (_filter is not null)
+        {
+            _itemsVersion.Set(_itemsVersion.Peek() + 1);
+        }
+    }
+
+    string? FilterQuery()
+    {
         var f = _filter!;
         if (!f.Filters)
         {
             return "";
         }
 
-        var raw = _frozenQuery!.Value ?? f.Query.Value;
-        var q = raw.AsSpan().Trim();
-        if (q.IsEmpty)
-        {
-            return "";
-        }
-
-        return q.Length == raw.Length ? raw : q.ToString();
+        return _frozenQuery!.Value ?? f.Query.Value;
     }
 
-    internal bool Shows(Entry e)
-    {
-        var q = _filterQuery.Value;
-        if (e.At == _queryVersion)
-        {
-            return e.Shown;
-        }
-
-        e.At = _queryVersion;
-        if (q.Length == 0)
-        {
-            return e.Shown = true;
-        }
-
-        var text = TextNow(e);
-        return e.Shown = _filter!.Match is { } match ? match(text, q) : (_matcher ??= new TextFilter(_filter.Culture)).Contains(text, q);
-    }
-
-    bool ShowsNode(Node node)
-    {
-        using (UntrackScope())
-        {
-            return _items.TryGetValue(node, out var e) && Shows(e);
-        }
-    }
-
-    bool AnyShown()
-    {
-        _ = _itemsVersion!.Value;
-        foreach (var (node, e) in _items)
-        {
-            if (node.IsAlive && Shows(e))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+    bool MatchKey(TKey key, string query) => _filter!.Match!(Items.TextAt(Items.IndexOf(key)) ?? "", query);
 
     bool AnyShownIn(Node group)
     {
-        _ = _itemsVersion!.Value;
-        foreach (var (node, e) in _items)
+        _ = _itemsVersion.Value;
+        var list = Nav;
+        var c = list.Collection;
+        for (int i = 0, n = c.Count; i < n; i++)
         {
-            if (node.IsAlive && group.Contains(node) && Shows(e))
+            var row = list.RowOf(c.KeyAt(i));
+            if (row.IsAlive && group.Contains(row))
             {
                 return true;
             }
         }
 
         return false;
-    }
-
-    internal Node HidesWhenEmpty(Node group) => _nav is null ? group : group.Hidden(() => !AnyShownIn(group));
-
-    static string TextNow(Entry e)
-    {
-        if (e.Label is { } label)
-        {
-            return label;
-        }
-
-        if (e.Text is null || (e.Stale && e.Node.IsAlive && !e.Node.TextContentEquals(e.Text)))
-        {
-            e.Text = e.Node.IsAlive ? e.Node.TextContent() : "";
-        }
-
-        e.Stale = false;
-        return e.Text;
     }
 
     string ShownQuery() => _frozenQuery!.Value ?? _filter!.Query.Value;
@@ -314,7 +296,10 @@ public partial class Menu
     {
         var f = _filter!;
         bool first = f.AlwaysHighlight || (f.AutoHighlight && !f.Query.Peek().AsSpan().Trim().IsEmpty);
-        Highlight(first ? _nav!.Edge(false) : default, null, reveal: true);
+        if (!first || !FocusEdge(last: false))
+        {
+            Nav.ClearFocus();
+        }
     }
 
     void ClearPressed(ClickEvent click)
@@ -364,29 +349,39 @@ public partial class Menu
         f.Query.Value = "";
     }
 
-    void NavMoved(Node node, PointerKind? by) => _highlight.Value = node;
-
     void HighlightAlways()
     {
-        _ = _filterQuery.Value;
-        _ = _itemsVersion!.Value;
-        var highlighted = _highlight.Value;
-        if (!_filter!.AlwaysHighlight || !_store.Mounted || highlighted.IsAlive)
+        var list = Nav;
+        _ = _itemsVersion.Value;
+        bool highlighted = list.FocusedIndex >= 0;
+        if (!_store.Mounted || highlighted)
         {
             return;
         }
 
         using (UntrackScope())
         {
-            var first = _nav!.Edge(false);
-            if (first.IsAlive)
+            int i = EdgeIndex(last: false);
+            if (i >= 0)
             {
-                Highlight(first);
+                list.FocusKey(list.Collection.KeyAt(i), reveal: false);
             }
         }
     }
 
-    Entry? HighlightedEntry() => _highlight.Peek() is { IsAlive: true } h && _items.TryGetValue(h, out var e) ? e : null;
+    bool HighlightedKey(out TKey key)
+    {
+        var list = Nav;
+        int at = list.FocusedIndex;
+        if (at < 0)
+        {
+            key = default!;
+            return false;
+        }
+
+        key = list.Collection.KeyAt(at);
+        return true;
+    }
 
     bool InputPasses(in KeyDownEvent key, int anchor, int caret, int length)
     {
@@ -400,61 +395,98 @@ public partial class Menu
             return true;
         }
 
-        if (_orientation == Iodine.CSUI.Orientation.Horizontal && key.Key is Key.Left or Key.Right && _highlight.Peek().IsAlive)
+        bool has = HighlightedKey(out var at);
+        if (Orientation == Iodine.CSUI.Orientation.Horizontal && key.Key is Key.Left or Key.Right && has)
         {
             return true;
         }
 
-        return key.Key == SubmenuOpenKey() && HighlightedEntry()?.Opens is not null;
+        return key.Key == SubmenuOpenKey() && has && _opens.ContainsKey(at);
     }
 
     bool InputKey(KeyDownEvent k)
     {
-        if (k.Modifiers != Modifiers.None || _nav is not { } nav)
+        if (k.Modifiers != Modifiers.None)
         {
             return false;
         }
 
-        var e = HighlightedEntry();
-        if (k.Key == SubmenuOpenKey() && e?.Opens is { } submenu)
+        var list = Nav;
+        bool has = HighlightedKey(out var key);
+        if (k.Key == SubmenuOpenKey() && has && _opens.TryGetValue(key, out var submenu))
         {
-            submenu.OpenFromFilter(e.Node);
+            submenu.OpenFromFilter(list.RowOf(key));
             return true;
         }
-        bool horizontal = _orientation == Iodine.CSUI.Orientation.Horizontal;
-        if (_list.IsForward(k.Key) || _list.IsBackward(k.Key) || (horizontal && k.Key is Key.Up or Key.Down))
+
+        bool horizontal = Orientation == Iodine.CSUI.Orientation.Horizontal;
+        bool across = horizontal && k.Key is Key.Up or Key.Down;
+        if (IsForward(k.Key) || IsBackward(k.Key) || across)
         {
-            nav.Move(horizontal && k.Key is Key.Up or Key.Down ? k.Key == Key.Down : _list.IsForward(k.Key));
+            MoveVirtual(across ? k.Key == Key.Down : IsForward(k.Key));
             return true;
         }
-        if (k.Key == Key.Enter && e is not null)
+
+        if (k.Key == Key.Enter && has)
         {
-            if (!k.IsRepeat)
+            if (!k.IsRepeat && !IsDisabledAt(list.Collection, key))
             {
-                e.Node.Click();
+                Choose(key, new ChangeDetails(ChangeReason.ItemPress, PointerKind.Keyboard, k.Modifiers, list.RowOf(key)));
             }
 
             return true;
         }
+
         return false;
     }
 
-    void OpenFromFilter(Node trigger)
+    void MoveVirtual(bool down)
     {
-        if (IsDisabled)
+        var list = Nav;
+        var c = list.Collection;
+        if (c.Count == 0)
         {
             return;
         }
 
-        _openLast = false;
-        _store.StopTimers();
-        if (_store.IsOpenNow)
+        int current = list.FocusedIndex;
+        int next;
+        if (current < 0)
         {
-            _list.Move(default, forward: true);
+            next = EdgeIndex(last: !down);
         }
         else
         {
-            _store.Request(true, new ChangeDetails(ChangeReason.ListNavigation, PointerKind.Keyboard, trigger: trigger));
+            next = -1;
+            for (int i = current + (down ? 1 : -1); i >= 0 && i < c.Count; i += down ? 1 : -1)
+            {
+                if (!c.IsDisabled(i))
+                {
+                    next = i;
+                    break;
+                }
+            }
+
+            if (next < 0)
+            {
+                if (!Loop)
+                {
+                    return;
+                }
+
+                if (_filter is { AutoHighlight: false, AlwaysHighlight: false })
+                {
+                    list.ClearFocus();
+                    return;
+                }
+
+                next = EdgeIndex(last: !down);
+            }
+        }
+
+        if (next >= 0)
+        {
+            list.FocusKey(c.KeyAt(next));
         }
     }
 }

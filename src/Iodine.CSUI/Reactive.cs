@@ -136,6 +136,22 @@ public static class Reactive
         target.Store.Graph.CreateEffect(NodeBindSignalOps<T>.Instance, source, apply, null, target.Id, target.Gen);
 
     /// <summary>
+    /// Calls <c>apply(target, state)</c> now and whenever what it reads changes.
+    /// </summary>
+    /// <typeparam name="TState">The type of the state.</typeparam>
+    /// <param name="target">The node the binding writes to.</param>
+    /// <param name="state">The object <paramref name="apply"/> reads from, such as the record of a list's row.</param>
+    /// <param name="apply">Reads what the node shows and writes it to the node; what it reads is tracked.</param>
+    /// <returns>The binding's effect.</returns>
+    /// <remarks>
+    /// Pass a <c>static</c> lambda for <paramref name="apply"/>: the state travels as data and the node handle is kept in
+    /// the effect's record, so the binding allocates nothing. Many bindings can share one state, as a row's do. Once the
+    /// node is freed, the binding stops applying.
+    /// </remarks>
+    public static Effect Bind<TState>(Node target, TState state, Action<Node, TState> apply) where TState : class =>
+        target.Store.Graph.CreateEffect(NodeStateBindOps<TState>.Instance, apply, state, null, target.Id, target.Gen);
+
+    /// <summary>
     /// Run <paramref name="write"/> into <paramref name="target"/>'s text now and whenever what it reads
     /// changes. The node handle is kept in the effect's record, as for <see cref="Bind{T}(Node, Func{T}, Action{Node, T})"/>.
     /// </summary>
@@ -862,6 +878,28 @@ internal sealed class NodeBindOps<T> : ComputeOps
         var compute = Unsafe.As<Func<T>>(n.Fn)!;
         var apply = Unsafe.As<Action<Node, T>>(n.Target)!;
         apply(new Node(ui, n.Slot, n.Aux), compute());
+        return false;
+    }
+}
+
+/// <summary>A binding whose target is a UI node handle and whose function takes a state, kept in the record's Target.</summary>
+internal sealed class NodeStateBindOps<TState> : ComputeOps where TState : class
+{
+    public static readonly NodeStateBindOps<TState> Instance = new();
+    public override string Kind => "binding";
+    public override bool BindsNode => true;
+    public override bool Execute(Graph g, int node)
+    {
+        g.EffectRuns++;
+        ref var n = ref g.Nodes[node];
+        var ui = g.Ui!;
+        if (!ui.Tree.IsLive(n.Slot, n.Aux))
+        {
+            return false;
+        }
+
+        var apply = Unsafe.As<Action<Node, TState>>(n.Fn)!;
+        apply(new Node(ui, n.Slot, n.Aux), Unsafe.As<TState>(n.Target)!);
         return false;
     }
 }

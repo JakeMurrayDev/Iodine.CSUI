@@ -1,5 +1,3 @@
-using System.Collections.Immutable;
-
 using Iodine.CSUI;
 
 using static Iodine.CSUI.UI;
@@ -7,33 +5,33 @@ using static Iodine.CSUI.UI;
 namespace Iodine.Headless.CSUI;
 
 /// <summary>
-/// A button showing a value chosen from a list it opens: a form's country, a toolbar's font size.
+/// A button showing a value chosen from a list it opens: a form's country, a toolbar's font size. The options come from
+/// data, by key, as a <see cref="ListBox{TKey}"/>'s do, and can lie in a <see cref="Iodine.CSUI.VirtualList{T}"/>.
 /// <code>
-/// var fruit = new Select&lt;string?&gt;(null);
+/// var fruits = new ListCollection&lt;Fruit, int&gt;(() =&gt; all.Value, f =&gt; f.Id, f =&gt; f.Name);
+/// var fruit = new Select&lt;int&gt;(fruits);
 /// Div().Children(
 ///     fruit.Trigger(Div().Children(fruit.ValueText(Div(), placeholder: "Fruit"), Text("▾"))),
-///     fruit.Portal(() => fruit.Positioner(Div()).Child(
-///         fruit.Popup(Div().Child(fruit.List(Div().Children(
-///             Option("apple", "Apple"), Option("banana", "Banana"))))))));
-/// Node Option(string value, string text) =&gt; fruit.Item(value).Root(Div().Child(Text(text)));
+///     fruit.Popover(() =&gt; Div().For(() =&gt; fruits.Items, f =&gt; fruit.Item(Div().Child(Text(f.Name)), f.Id))));
 /// </code>
 /// </summary>
-/// <typeparam name="T">The type of the values the options hold.</typeparam>
+/// <typeparam name="TKey">The type of the options' keys.</typeparam>
 /// <remarks>
 /// <para>Pressing the trigger opens the list; the pointer held from the trigger and let go over an option chooses it in
-/// one gesture. The arrow keys move the highlight (the highlighted option holds focus), Home and End go to the ends,
-/// typing jumps to an option by its text, and Enter and Space choose. Typing on the closed trigger chooses the option it
-/// matches without opening the list.</para>
+/// one gesture. The arrow keys move the highlight (the highlighted option holds focus) past disabled options, Home and
+/// End go to the ends, Page Up and Page Down by a page, typing jumps to an option by its text, and Enter and Space
+/// choose. Typing on the closed trigger chooses the option it matches without opening the list.</para>
 /// <para>The list opens over the trigger, the chosen option's text where the trigger's value text is, as a native
 /// select's does (<see cref="AlignItemWithTrigger"/>); where there isn't room, or for a touch, it opens below the trigger
 /// as a popover would. Lying over the trigger, it grows as its list is scrolled, up to the window's edges, before it
 /// scrolls.</para>
-/// <para>Several values are chosen with the constructor taking an <see cref="ImmutableArray{T}"/>: choosing an option
-/// turns it on or off, and the list stays open.</para>
+/// <para>Several values are chosen with a <see cref="SelectionModel{TKey}"/> of <see cref="SelectionMode.Multiple"/>:
+/// choosing an option turns it on or off, and the list stays open. The selection's
+/// <see cref="SelectionModel{TKey}.OnChange"/> can refuse a choice.</para>
 /// </remarks>
-public sealed class Select<T>
+public sealed class Select<TKey>
+    where TKey : notnull
 {
-    static readonly EqualityComparer<T> Eq = EqualityComparer<T>.Default;
     static readonly TimeSpan ChooseAfter = TimeSpan.FromMilliseconds(400), ArrowStep = TimeSpan.FromMilliseconds(40);
     const float Margin = 10, Padding = 5, Clearance = 20, MinListHeight = 100, DragToChoose = 8, ReleaseSlop = 5;
 
@@ -42,24 +40,19 @@ public sealed class Select<T>
 
     readonly record struct Grown(float Shift, float Up, float Down);
 
-    readonly Signal<T>? _one;
-    readonly Signal<ImmutableArray<T>>? _many;
-    readonly Selector<ValueKey<T>>? _oneSelected;
-    readonly SetSelector<ValueKey<T>>? _manySelected;
     readonly Popup _store;
-    readonly Composite _list;
+    readonly SelectableList<TKey> _list;
+    readonly FocusHighlight<TKey> _highlight;
     readonly Typeahead _typeahead;
     readonly Memo<Overlap> _aligned;
     readonly Memo<float> _content;
     readonly Signal<Grown> _grow = Signal(default(Grown));
-    readonly Signal<Node> _highlight = Signal<Node>(default), _scroller = Signal<Node>(default);
-    readonly Signal<int> _version = Signal(0);
-    readonly Dictionary<Node, SelectItem<T>> _items = new();
+    readonly Signal<Node> _scroller = Signal<Node>(default);
+    readonly List<Node> _texts = new();
     readonly Ticker _chooseTimer, _arrowTimer;
     readonly bool _rtl;
-    Node _trigger, _value, _label, _popup, _positioner;
+    Node _trigger, _value, _label, _popup;
     string? _placeholder;
-    List<Node>? _order;
     bool _openLast;
     bool _pressing, _pressStart;
     bool _chooseArmed, _dragArmed;
@@ -71,35 +64,16 @@ public sealed class Select<T>
     Point _lastMove;
     int _arrow;
     Length _height, _maxHeight;
+    Func<bool>? _upHidden, _downHidden;
 
-    /// <summary>Initializes a new instance of the <see cref="Select{T}"/> class.</summary>
-    /// <param name="value">The value it starts with; <see langword="null"/> chooses none.</param>
-    /// <remarks>The select chooses one value and keeps it itself.</remarks>
-    public Select(T value = default!) : this(Signal(value)) { }
-
-    /// <summary>Initializes a new instance of the <see cref="Select{T}"/> class.</summary>
-    /// <param name="value">The signal holding the value, which the select reads and sets; <see langword="null"/> is none chosen.</param>
-    /// <remarks>The select chooses one value.</remarks>
-    public Select(Signal<T> value) : this(value, null) { }
-
-    /// <summary>Initializes a new instance of the <see cref="Select{T}"/> class.</summary>
-    /// <param name="values">The signal holding the values chosen, in the order they were chosen, which the select reads and sets.</param>
-    /// <remarks>The select chooses several values: choosing an option turns it on or off, and the list stays open.</remarks>
-    public Select(Signal<ImmutableArray<T>> values) : this(null, values) { }
-
-    Select(Signal<T>? one, Signal<ImmutableArray<T>>? many)
+    /// <summary>Initializes a new instance of the <see cref="Select{TKey}"/> class.</summary>
+    /// <param name="items">The options: their keys, their text (what typing matches and the value part shows) and
+    /// which are disabled.</param>
+    /// <param name="selection">The keys chosen, or <see langword="null"/> for a single choice of its own.</param>
+    public Select(IKeyedCollection<TKey> items, SelectionModel<TKey>? selection = null)
     {
-        _one = one;
-        _many = many;
-        if (one is not null)
-        {
-            _oneSelected = new Selector<ValueKey<T>>(() => new ValueKey<T>(one.Value));
-        }
-        else
-        {
-            _manySelected = new SetSelector<ValueKey<T>>(() => Keys(many!.Value));
-        }
-
+        Items = items;
+        Selection = selection ?? new SelectionModel<TKey>(SelectionMode.Single);
         _rtl = ReadingDirection.Value == TextDirection.RightToLeft;
         _store = new Popup(Signal(false))
         {
@@ -114,14 +88,20 @@ public sealed class Select<T>
             Placing = Place,
             DefaultCollisionAvoidance = new CollisionAvoidance(SideCollision.Flip, AlignCollision.Shift, FallbackAxisSide.None),
         };
-        _list = new Composite { HomeAndEnd = true, Moved = Reveal };
-        _list.Orientation = Iodine.CSUI.Orientation.Vertical;
-        _list.Loop = false;
-        _typeahead = new Typeahead(Count, LabelAt)
+        _list = new SelectableList<TKey>(items, Selection)
         {
-            Available = i => _order is { } o && i < o.Count && _items.TryGetValue(o[i], out var e) && !e.IsDisabledNow,
-            Current = CurrentIndex,
-            Matched = Match,
+            SelectOnFocus = false,
+            EscapeClears = false,
+            RootHoldsFocus = true,
+            OnChoose = Choose,
+        };
+        _highlight = new FocusHighlight<TKey>(_list);
+        _typeahead = new Typeahead(() => Items.Count, i => Items.TextAt(i))
+        {
+            Available = i => !Items.IsDisabled(i),
+            Current = ChosenIndex,
+            Matched = TriggerMatched,
+            ResetAfter = PlatformConventions.Current.TypeaheadTimeout,
         };
         _chooseTimer = Ticker(() => _chooseArmed = true);
         _arrowTimer = Ticker(ArrowTick);
@@ -129,31 +109,13 @@ public sealed class Select<T>
         _aligned = Memo(Measure);
     }
 
-    static ImmutableArray<ValueKey<T>> Keys(ImmutableArray<T> values)
-    {
-        if (values.IsDefaultOrEmpty)
-        {
-            return ImmutableArray<ValueKey<T>>.Empty;
-        }
+    /// <summary>Gets the options.</summary>
+    /// <value>The options, by key.</value>
+    public IKeyedCollection<TKey> Items { get; }
 
-        var keys = new ValueKey<T>[values.Length];
-        for (int i = 0; i < keys.Length; i++)
-        {
-            keys[i] = new ValueKey<T>(values[i]);
-        }
-
-        return ImmutableArray.Create(keys);
-    }
-
-    /// <summary>Gets or initializes the handler asked before an option chosen becomes the value.</summary>
-    /// <value>The handler, or <see langword="null"/> for none.</value>
-    /// <remarks><see cref="ChangeDetails.Cancel"/> refuses the option.</remarks>
-    public ChangeHandler<T>? OnChange { get; init; }
-
-    /// <summary>Gets or initializes the handler asked, in a select of several values, with the values an option chosen would leave.</summary>
-    /// <value>The handler, or <see langword="null"/> for none.</value>
-    /// <remarks><see cref="ChangeDetails.Cancel"/> keeps the values as they are.</remarks>
-    public ChangeHandler<ImmutableArray<T>>? OnValuesChange { get; init; }
+    /// <summary>Gets the keys chosen.</summary>
+    /// <value>The selection; several keys when its mode is <see cref="SelectionMode.Multiple"/>.</value>
+    public SelectionModel<TKey> Selection { get; }
 
     /// <summary>Gets or initializes the handler asked before the list opens or closes, with why.</summary>
     /// <value>The handler, or <see langword="null"/> for none.</value>
@@ -194,35 +156,25 @@ public sealed class Select<T>
     /// <remarks>Where the list doesn't fit over the trigger, or when a touch opens it, it opens below the trigger instead.</remarks>
     public bool AlignItemWithTrigger { get; init; } = true;
 
-    /// <summary>Gets or initializes a function giving the text the value part shows for a value, when it isn't the text of the option with that value.</summary>
-    /// <value>The function, or <see langword="null"/> for the option's text (or the value's own text before the options are built).</value>
-    /// <remarks>The options aren't built until the trigger first takes focus, so until then the value part has no option text to show.</remarks>
-    public Func<T, string>? ItemLabel { get; init; }
-
-    /// <summary>Gets the value chosen, in a select of one value.</summary>
-    /// <value>The value chosen; <see langword="null"/> while none is.</value>
-    /// <remarks>It is read as a signal.</remarks>
-    /// <exception cref="InvalidOperationException">The select holds several values; read <see cref="Values"/>.</exception>
-    public T Value => _one is { } one ? one.Value : throw new InvalidOperationException("Iodine: This select holds several values: read Values.");
-
-    /// <summary>Gets the values chosen, in the order they were chosen.</summary>
-    /// <value>The values chosen; in a select of one value, the value chosen alone, or none.</value>
-    /// <remarks>It is read as a signal.</remarks>
-    public ImmutableArray<T> Values => _many is { } many ? many.Value : _one is { } one && one.Value is { } v ? [v] : [];
+    /// <summary>
+    /// Gets or sets where the options lie, for Page Up and Page Down and for bringing an option into view before its row
+    /// is made: the <see cref="Iodine.CSUI.VirtualList{T}"/> they are in.
+    /// </summary>
+    /// <value>The layout, or <see langword="null"/> to measure the rows as they lie.</value>
+    public IListLayout? Layout
+    {
+        get => _list.Layout;
+        set => _list.Layout = value;
+    }
 
     /// <summary>Gets a value indicating whether the select chooses several values.</summary>
     /// <value><see langword="true"/> if it chooses several values; otherwise, <see langword="false"/>.</value>
-    public bool Multiple => _many is not null;
+    public bool Multiple => Selection.Mode == SelectionMode.Multiple;
 
     /// <summary>Gets a value indicating whether the list is open.</summary>
     /// <value><see langword="true"/> if the list is open; otherwise, <see langword="false"/>.</value>
     /// <remarks>It is read as a signal.</remarks>
     public bool Open => _store.Open;
-
-    /// <summary>Gets the option highlighted, which holds focus.</summary>
-    /// <value>The highlighted option's node, or <see langword="default"/> for none.</value>
-    /// <remarks>It is read as a signal.</remarks>
-    public Node Highlighted => _highlight.Value;
 
     /// <summary>Gets where the list is in its opening or closing transition.</summary>
     /// <value>The transition's status.</value>
@@ -243,24 +195,6 @@ public sealed class Select<T>
     /// <value>The reason.</value>
     /// <remarks>It is read as a signal.</remarks>
     public ChangeReason Reason => _store.Reason;
-
-    bool HasValue
-    {
-        get
-        {
-            if (_one is not { } one)
-            {
-                return !_many!.Value.IsDefaultOrEmpty;
-            }
-
-            if (one.Value is null)
-            {
-                return false;
-            }
-
-            return true;
-        }
-    }
 
     bool IsDisabled
     {
@@ -294,6 +228,16 @@ public sealed class Select<T>
             }
         }
     }
+
+    /// <summary>Returns a value indicating whether an option is highlighted, holding focus. Read in a binding, it follows that key alone.</summary>
+    /// <param name="key">The option's key.</param>
+    /// <returns><see langword="true"/> when it is highlighted.</returns>
+    public bool IsHighlighted(TKey key) => _list.IsFocused(key);
+
+    /// <summary>Returns the key of the option highlighted, when one is. Read in a binding, it follows the highlight.</summary>
+    /// <param name="key">The key.</param>
+    /// <returns><see langword="true"/> when an option is highlighted.</returns>
+    public bool TryGetHighlighted(out TKey key) => _list.TryGetFocused(out key);
 
     /// <summary>Makes a node the select's label: its text names the trigger and the list.</summary>
     /// <param name="node">The label.</param>
@@ -331,7 +275,7 @@ public sealed class Select<T>
         return Parts.Button(node, Disabled, focusableWhenDisabled: false, inGroup: false);
     }
 
-    NodeStates TriggerStates() => (HasValue ? NodeStates.Filled : 0) | Parts.Flags(ReadOnly, Required);
+    NodeStates TriggerStates() => (!Selection.IsEmpty ? NodeStates.Filled : 0) | Parts.Flags(ReadOnly, Required);
 
     /// <summary>
     /// Makes a node show the value: the chosen option's text (several, joined by commas), or a placeholder while none is
@@ -346,7 +290,7 @@ public sealed class Select<T>
     {
         _value = into;
         _placeholder = placeholder;
-        into.State(NodeStates.Filled, () => HasValue);
+        into.State(NodeStates.Filled, () => !Selection.IsEmpty);
         return into.Child(Text(Shown));
     }
 
@@ -356,62 +300,49 @@ public sealed class Select<T>
     /// <remarks>It holds <see cref="NodeStates.Open"/> while the list is open.</remarks>
     public Node Icon(Node node) => node.AccessibilityHidden().State(NodeStates.Open, () => _store.Open);
 
-    /// <summary>Makes the node where the list lives in the tree: a node taking no space that holds what a function builds.</summary>
-    /// <param name="build">The function that builds the list's positioner and what it holds.</param>
+    /// <summary>
+    /// Makes the list's one box, placed over the trigger or beside it: what a function builds, held where the select is
+    /// in the tree, taking no space there.
+    /// </summary>
+    /// <param name="build">The function that builds the box and the options in it.</param>
+    /// <param name="options">How it is placed below the trigger, or <see langword="null"/> for the defaults.</param>
     /// <param name="keepMounted">Whether to build the list at once and keep it, rather than when the trigger first takes focus.</param>
-    /// <returns>The portal's node.</returns>
-    /// <remarks>Place it just after the trigger. The list is built as the trigger first takes focus, so typing on the
-    /// closed trigger finds the options, and kept from then on, hidden while closed.</remarks>
-    public Node Portal(Func<Node> build, bool keepMounted = false)
+    /// <returns>The node holding the box.</returns>
+    /// <remarks>
+    /// <para>Place it just after the trigger. The box holds <see cref="NodeStates.Open"/>,
+    /// <see cref="NodeStates.Starting"/> and <see cref="NodeStates.Ending"/>, and without a <see cref="List"/> part it is
+    /// the list box itself, and scrolls. It lies over the trigger while the list fits there, and else below it, centered,
+    /// flipping above to stay in the window (or as <paramref name="options"/> say).</para>
+    /// <para>It is built as the trigger first takes focus, and kept from then on, hidden while closed.</para>
+    /// </remarks>
+    public Node Popover(Func<Node> build, PositionerOptions? options = null, bool keepMounted = false)
     {
-        var host = _store.Portal(build, keepMounted);
+        var host = _store.Portal(() => MakePopover(build(), options), keepMounted);
         host.OnWindowPointer(Pointer).OnWindowFocus(FocusMoved);
         return host;
     }
 
-    /// <summary>Makes a node the box the list is placed by.</summary>
-    /// <param name="node">The positioner.</param>
-    /// <param name="options">How it is placed below the trigger, or <see langword="null"/> for the defaults.</param>
-    /// <returns>The node.</returns>
-    /// <remarks>It lies over the trigger while the list fits there, and else below it, centered, flipping above to stay in
-    /// the window (or as <paramref name="options"/> say).</remarks>
-    public Node Positioner(Node node, PositionerOptions? options = null)
-    {
-        _positioner = node;
-        return _store.Positioner(node, options);
-    }
-
-    /// <summary>
-    /// Makes a node the list's surface, holding <see cref="NodeStates.Open"/>, <see cref="NodeStates.Starting"/> and
-    /// <see cref="NodeStates.Ending"/>.
-    /// </summary>
-    /// <param name="node">The surface.</param>
-    /// <returns>The node.</returns>
-    /// <remarks>Without a <see cref="List"/> part it is the list box itself, and scrolls. It holds focus while no option is
-    /// highlighted.</remarks>
-    public Node Popup(Node node)
+    Node MakePopover(Node node, PositionerOptions? options)
     {
         _popup = node;
-        node.OnKeyDown(_arrowIn ??= ArrowIn);
-        _list.Root(node);
-        node.OnKeyDown(_popupKey ??= PopupKey);
-        node.OnKeyUp(_spaceUp ??= SpaceUp);
-        node.OnTextInput(_typed ??= Typed);
         bool own = !_scroller.Peek().IsAlive;
         if (own)
         {
             ListBox(node);
         }
 
-        return _store.Surface(node, own ? Role.ListBox : Role.Unknown);
+        _highlight.Follow();
+
+        return _store.Popover(node, own ? Role.ListBox : Role.Unknown, options);
     }
 
     /// <summary>Makes a node the list box holding the options, the part that scrolls.</summary>
     /// <param name="node">The list box.</param>
     /// <returns>The node.</returns>
-    /// <remarks>It is a list box to assistive technology, named by the label. The part is optional: without it, the popup
-    /// is the list box.</remarks>
-    public Node List(Node node) => ListBox(node.Role(Role.ListBox).Focusable().TabStop(false));
+    /// <remarks>It is a list box to assistive technology, named by the label. The part is optional: without it, the
+    /// popover is the list box. For a <see cref="Iodine.CSUI.VirtualList{T}"/>, give it the list's node, and the list to
+    /// <see cref="Layout"/>.</remarks>
+    public Node List(Node node) => ListBox(node);
 
     Node ListBox(Node node)
     {
@@ -421,14 +352,11 @@ public sealed class Select<T>
             node.OverflowYScroll();
         }
 
+        _list.Root(node).TabStop(false);
+        node.OnKeyDown(ListKey);
         if (_label.IsAlive)
         {
             node.LabelledBy(_label);
-        }
-
-        if (_many is not null)
-        {
-            node.Multiselectable();
         }
 
         if (ReadOnly is not null)
@@ -447,18 +375,63 @@ public sealed class Select<T>
     /// <returns>The node.</returns>
     public Node Arrow(Node node) => _store.Arrow(node).Hidden(() => _aligned.Value.On);
 
-    /// <summary>Makes a node a backdrop that covers the window under the list while it shows.</summary>
-    /// <param name="node">The backdrop.</param>
+    /// <summary>Makes a node the option with a key.</summary>
+    /// <param name="node">The option.</param>
+    /// <param name="key">The option's key.</param>
     /// <returns>The node.</returns>
-    public Node Backdrop(Node node) => _store.Backdrop(node);
+    /// <remarks>It holds <see cref="NodeStates.Selected"/> while chosen, <see cref="NodeStates.Highlighted"/> while
+    /// highlighted and <see cref="NodeStates.Disabled"/> while the collection says it is disabled.</remarks>
+    public Node Item(Node node, TKey key)
+    {
+        _list.Row(node, key);
+        _highlight.Made(node, key);
+        return node;
+    }
 
-    /// <summary>Makes an option holding a value; give its <see cref="SelectItem{T}.Root"/> a node.</summary>
-    /// <param name="value">The value the option holds.</param>
-    /// <param name="disabled">A function, read as a signal, that says whether the option is disabled, or <see langword="null"/> if it never is.</param>
-    /// <param name="label">The text typing matches and the value part shows, or <see langword="null"/> for the option's own text.</param>
-    /// <returns>The option.</returns>
-    /// <remarks>A disabled option can still be highlighted, and chooses nothing.</remarks>
-    public SelectItem<T> Item(T value, Func<bool>? disabled = null, string? label = null) => new(this, value, disabled, label);
+    /// <summary>Makes a node the option a virtual list's row shows, one item and then another.</summary>
+    /// <typeparam name="T">The type of the virtual list's items.</typeparam>
+    /// <param name="node">The option.</param>
+    /// <param name="row">The virtual list's row.</param>
+    /// <param name="key">The key of an item.</param>
+    /// <returns>The node.</returns>
+    public Node Item<T>(Node node, VirtualRow<T> row, Func<T, TKey> key)
+    {
+        _list.Row(node, row, key);
+        return node.State(NodeStates.Highlighted, () => _list.IsFocused(key(row.Item)));
+    }
+
+    /// <summary>Makes a node an option's text, which the value text lines up with when the list opens over the trigger.</summary>
+    /// <param name="node">The node holding the text.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>Without it, the option's whole box is lined up.</remarks>
+    public Node ItemText(Node node)
+    {
+        _texts.Add(node);
+        return node;
+    }
+
+    /// <summary>Makes a node hold a mark while an option is chosen.</summary>
+    /// <param name="into">The node to hold the mark.</param>
+    /// <param name="key">The option's key.</param>
+    /// <param name="build">The function that builds the mark.</param>
+    /// <param name="keepMounted">Whether the mark is built once and kept, only its states changing, rather than built each time it shows.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>The mark holds <see cref="NodeStates.Starting"/> as it comes and <see cref="NodeStates.Ending"/> as it goes.
+    /// It is hidden from assistive technology, which hears the option's state.</remarks>
+    public Node ItemIndicator(Node into, TKey key, Func<Node> build, bool keepMounted = false) =>
+        ItemIndicator(into, () => key, build, keepMounted);
+
+    /// <summary>Makes a node hold a mark while the option a function names is chosen, as in a virtual list's row.</summary>
+    /// <param name="into">The node to hold the mark.</param>
+    /// <param name="key">The option's key, read as a signal.</param>
+    /// <param name="build">The function that builds the mark.</param>
+    /// <param name="keepMounted">Whether the mark is built once and kept, only its states changing, rather than built each time it shows.</param>
+    /// <returns>The node.</returns>
+    public Node ItemIndicator(Node into, Func<TKey> key, Func<Node> build, bool keepMounted = false)
+    {
+        Func<bool> on = () => Selection.IsSelected(key());
+        return Parts.Indicator(into.AccessibilityHidden(), on, build, keepMounted, () => on() ? NodeStates.Checked : 0, null);
+    }
 
     /// <summary>Makes a node a group of options, named by a label when one is given.</summary>
     /// <param name="node">The group.</param>
@@ -503,266 +476,170 @@ public sealed class Select<T>
     /// <summary>Closes the list from code.</summary>
     public void Hide() => _store.Hide();
 
-    internal Node AddItem(SelectItem<T> item, Node node)
-    {
-        item.Node = node;
-        _items[node] = item;
-        _version.Value = _version.Peek() + 1;
-        var off = Disabled is null ? item.Disabled : item.Disabled is null ? Disabled : item.Off;
-        _list.Item(node, off, focusableWhenDisabled: true);
-        node.Role(Role.Option).Selected(item.IsSelected).OnClick(item.Clicked);
-        return Parts.Button(node, off, focusableWhenDisabled: true, inGroup: false);
-    }
-
-    internal bool IsSelected(T value) =>
-        _oneSelected is { } one ? one.IsSelected(new ValueKey<T>(value)) : _manySelected!.Contains(new ValueKey<T>(value));
-
-    bool IsSelectedNow(T value)
-    {
-        if (_one is { } one)
-        {
-            return Eq.Equals(one.Peek(), value);
-        }
-
-        foreach (var v in _many!.Peek().AsSpan())
-        {
-            if (Eq.Equals(v, value))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    internal bool IsDisabledNow(SelectItem<T> item)
+    bool IsSelectedNow(TKey key)
     {
         using (UntrackScope())
         {
-            return (item.Disabled is { } d && d()) || (Disabled is { } r && r());
+            return Selection.IsSelected(key);
         }
     }
 
-    internal void Activate(SelectItem<T> item, in ClickEvent click)
+    void Choose(TKey key, ChangeDetails d)
     {
-        if (IsDisabledNow(item))
+        if (IsDisabled)
         {
             return;
         }
 
-        var d = ChangeDetails.From(click, ChangeReason.ItemPress, item.Node);
-        if (_many is { } many)
+        int i = Items.IndexOf(key);
+        if (i < 0 || Items.IsDisabled(i))
         {
-            if (IsReadOnly)
-            {
-                return;
-            }
+            return;
+        }
 
-            var now = many.Peek();
-            var next = IsSelectedNow(item.Value) ? Without(now, item.Value) : now.IsDefault ? [item.Value] : now.Add(item.Value);
-            OnValuesChange?.Invoke(next, ref d);
-            if (!d.IsCanceled)
+        if (Multiple)
+        {
+            if (!IsReadOnly)
             {
-                many.Value = next;
+                Selection.Toggle(key, ref d);
             }
 
             return;
         }
+
         if (!IsReadOnly)
         {
-            OnChange?.Invoke(item.Value, ref d);
-            if (!d.IsCanceled)
-            {
-                _one!.Value = item.Value;
-            }
+            Selection.Replace(key, ref d);
         }
-        var close = ChangeDetails.From(click, ChangeReason.ItemPress, item.Node);
+
+        var close = new ChangeDetails(ChangeReason.ItemPress, d.Pointer, d.Modifiers, d.Trigger);
         _store.Request(false, ref close);
     }
 
-    static ImmutableArray<T> Without(ImmutableArray<T> values, T value)
+    string TextOf(TKey key)
     {
-        var b = ImmutableArray.CreateBuilder<T>(values.Length);
-        foreach (var v in values)
-        {
-            if (!Eq.Equals(v, value))
-            {
-                b.Add(v);
-            }
-        }
-
-        return b.ToImmutable();
+        int i = Items.IndexOf(key);
+        return (i >= 0 ? Items.TextAt(i) : null) ?? key.ToString() ?? "";
     }
-
-    SelectItem<T>? ItemFor(T value)
-    {
-        foreach (var e in _items.Values)
-        {
-            if (e.Node.IsAlive && Eq.Equals(e.Value, value))
-            {
-                return e;
-            }
-        }
-
-        return null;
-    }
-
-    string LabelOf(T value) => ItemLabel?.Invoke(value) ?? ItemFor(value)?.LabelNow ?? value?.ToString() ?? "";
 
     string Shown()
     {
-        _ = _version.Value;
-        if (_one is { } one)
-        {
-            var v = one.Value;
-            return v is null ? _placeholder ?? "" : LabelOf(v);
-        }
-        var vs = _many!.Value;
-        if (vs.IsDefaultOrEmpty)
+        int count = Selection.Count;
+        if (count == 0)
         {
             return _placeholder ?? "";
         }
 
-        if (vs.Length == 1)
+        if (count == 1)
         {
-            return LabelOf(vs[0]);
+            return TextOf(Selection.Keys.KeyAt(0));
         }
 
-        var parts = new string[vs.Length];
-        for (int i = 0; i < parts.Length; i++)
+        var parts = new string[count];
+        for (int i = 0; i < count; i++)
         {
-            parts[i] = LabelOf(vs[i]);
+            parts[i] = TextOf(Selection.Keys.KeyAt(i));
         }
 
         return string.Join(", ", parts);
     }
 
-    Node ChosenNode()
+    int ChosenIndex()
     {
-        _order = _list.Ordered();
-        foreach (var n in _order)
+        using (UntrackScope())
         {
-            if (_items.TryGetValue(n, out var e) && IsSelectedNow(e.Value))
+            if (!Multiple)
             {
-                return n;
+                return Selection.TryGetFirst(out var key) ? Items.IndexOf(key) : -1;
             }
-        }
 
-        return default;
+            if (Selection.IsEmpty)
+            {
+                return -1;
+            }
+
+            for (int i = 0, n = Items.Count; i < n; i++)
+            {
+                if (Selection.IsSelected(Items.KeyAt(i)))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+    }
+
+    int EdgeIndex(bool last)
+    {
+        using (UntrackScope())
+        {
+            int n = Items.Count;
+            for (int k = 0; k < n; k++)
+            {
+                int i = last ? n - 1 - k : k;
+                if (!Items.IsDisabled(i))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
     }
 
     void FocusMoved(Node to)
     {
-        if (_items.ContainsKey(to))
+        if (to.IsAlive && _popup.IsAlive && _popup.Contains(to) && _list.TryGetKey(to, out _))
         {
-            Highlight(to);
-            return;
-        }
-        if (_highlight.Peek().IsAlive)
-        {
-            Highlight(default);
-        }
-    }
-
-    void Highlight(Node to)
-    {
-        var from = _highlight.Peek();
-        if (from == to)
-        {
+            Reveal(to);
             return;
         }
 
-        if (from.IsAlive)
-        {
-            from.State(NodeStates.Highlighted, false);
-        }
-
-        if (to.IsAlive)
-        {
-            to.State(NodeStates.Highlighted, true);
-        }
-
-        _highlight.Value = to;
+        _list.ClearFocus();
     }
 
-    int Count()
+    void TriggerMatched(int i)
     {
-        _order = _list.Ordered();
-        return _order.Count;
-    }
-
-    string? LabelAt(int i) =>
-        _order is { } o && i < o.Count && _items.TryGetValue(o[i], out var e) ? e.LabelNow : null;
-
-    int CurrentIndex()
-    {
-        if (_order is not { } o)
-        {
-            return -1;
-        }
-
+        var key = Items.KeyAt(i);
         if (_store.IsOpenNow)
         {
-            return o.IndexOf(_highlight.Peek());
-        }
-
-        for (int i = 0; i < o.Count; i++)
-        {
-            if (_items.TryGetValue(o[i], out var e) && IsSelectedNow(e.Value))
-            {
-                return i;
-            }
-        }
-
-        return -1;
-    }
-
-    void Match(int i)
-    {
-        if (_order is not { } o || i >= o.Count || !_items.TryGetValue(o[i], out var e))
-        {
+            _list.FocusKey(key);
             return;
         }
 
-        if (_store.IsOpenNow)
-        {
-            Reveal(e.Node);
-            e.Node.Focus();
-            e.Node.ScrollIntoView();
-            return;
-        }
         var d = new ChangeDetails(ChangeReason.None, PointerKind.Keyboard, trigger: _trigger);
-        OnChange?.Invoke(e.Value, ref d);
-        if (!d.IsCanceled)
-        {
-            _one!.Value = e.Value;
-        }
+        Selection.Replace(key, ref d);
     }
 
     Node InitialFocus(PointerKind? method)
     {
         bool last = _openLast;
         _openLast = false;
-        var chosen = ChosenNode();
-        if (chosen.IsAlive)
+        var root = _scroller.Peek();
+        if (!root.IsAlive)
         {
-            if (!AlignedNow)
-            {
-                chosen.ScrollIntoView();
-            }
-
-            return chosen;
+            return _popup;
         }
+
+        root.Focus();
+        int chosen = ChosenIndex();
+        if (chosen >= 0)
+        {
+            _list.FocusKey(Items.KeyAt(chosen), reveal: !AlignedNow);
+            return default;
+        }
+
         if (method == PointerKind.Keyboard || (HighlightOnHover && AlignedNow))
         {
-            var edge = _list.Edge(last && method == PointerKind.Keyboard);
-            if (edge.IsAlive)
+            int edge = EdgeIndex(last && method == PointerKind.Keyboard);
+            if (edge >= 0)
             {
-                return edge;
+                _list.FocusKey(Items.KeyAt(edge));
             }
         }
-        var list = _scroller.Peek();
-        return list.IsAlive ? list : _popup;
+
+        return default;
     }
 
     ModalMode Layer() => Modal || _aligned.Value.On ? ModalMode.BlockPointer : ModalMode.None;
@@ -781,15 +658,8 @@ public sealed class Select<T>
         _grow.Value = default;
         _arrow = 0;
         _typeahead.Reset();
-        Highlight(default);
-        foreach (var (node, e) in _items)
-        {
-            e.Forget();
-            if (!node.IsAlive)
-            {
-                _items.Remove(node);
-            }
-        }
+        _list.ClearFocus();
+        _texts.RemoveAll(static n => !n.IsAlive);
     }
 
     void TriggerDown(MouseDownEvent d)
@@ -806,12 +676,14 @@ public sealed class Select<T>
             _store.Request(false, ref details);
             return;
         }
+
         _openLast = false;
         _store.Request(true, ref details);
         if (!_store.IsOpenNow)
         {
             return;
         }
+
         _pressing = _pressStart = true;
         _chooseArmed = _dragArmed = false;
         _pressY = d.Position.Y;
@@ -849,8 +721,13 @@ public sealed class Select<T>
             _store.Request(true, new ChangeDetails(ChangeReason.ListNavigation, PointerKind.Keyboard, k.Modifiers, _trigger));
             return true;
         }
-        var from = _highlight.Peek();
-        _list.Move(from.IsAlive ? from : ChosenNode(), k.Key == Key.Down);
+
+        _list.HandleKey(k);
+        if (_list.TryGetFocused(out var key) && _list.RowOf(key) is { IsAlive: true } row)
+        {
+            row.Focus();
+        }
+
         return true;
     }
 
@@ -861,7 +738,7 @@ public sealed class Select<T>
             return false;
         }
 
-        if (!_store.IsOpenNow && (_many is not null || IsReadOnly))
+        if (!_store.IsOpenNow && (Multiple || IsReadOnly))
         {
             return false;
         }
@@ -875,6 +752,7 @@ public sealed class Select<T>
         {
             return;
         }
+
         _store.KeepMounted();
         if (_store.IsOpenNow && AlignedNow)
         {
@@ -882,51 +760,8 @@ public sealed class Select<T>
         }
     }
 
-    Func<KeyDownEvent, bool>? _arrowIn, _popupKey;
-    Func<KeyUpEvent, bool>? _spaceUp;
-    Func<TextInputEvent, bool>? _typed;
-
-    bool ArrowIn(KeyDownEvent k)
+    bool ListKey(KeyDownEvent k)
     {
-        if (k.Modifiers != Modifiers.None || k.Key is not (Key.Down or Key.Up))
-        {
-            return false;
-        }
-
-        if (!_items.ContainsKey(_popup.FocusedInWindow()))
-        {
-            _list.Move(default, k.Key == Key.Down);
-        }
-
-        return true;
-    }
-
-    bool SpaceUp(KeyUpEvent k) => k.Key == Key.Space && k.Modifiers == Modifiers.None && _items.ContainsKey(_popup.FocusedInWindow());
-
-    bool Typed(TextInputEvent text) => _typeahead.Text(in text);
-
-    bool PopupKey(KeyDownEvent k)
-    {
-        if (k.Key == Key.Space && k.Modifiers == Modifiers.None)
-        {
-            if (_typeahead.IsTyping)
-            {
-                return _typeahead.Key(in k);
-            }
-
-            var focused = _popup.FocusedInWindow();
-            if (!_items.ContainsKey(focused))
-            {
-                return false;
-            }
-
-            if (!k.IsRepeat)
-            {
-                focused.Click();
-            }
-
-            return true;
-        }
         if (k.Key == Key.Tab && k.Modifiers == Modifiers.Shift)
         {
             var trigger = _trigger;
@@ -938,6 +773,14 @@ public sealed class Select<T>
 
             return true;
         }
+
+        if (k.Modifiers != Modifiers.None && IsReadOnly && Multiple)
+        {
+            return k.Key is Key.A
+                || (k.Key is Key.Up or Key.Down or Key.Home or Key.End or Key.PageUp or Key.PageDown or Key.Space
+                    && _list.HandleKey(k with { Modifiers = Modifiers.None }));
+        }
+
         return false;
     }
 
@@ -965,6 +808,7 @@ public sealed class Select<T>
                         _dragArmed = true;
                     }
                 }
+
                 Hover(in e);
                 break;
             case PointerPhase.Up:
@@ -975,6 +819,21 @@ public sealed class Select<T>
 
                 break;
         }
+    }
+
+    bool OptionAt(Node target, out TKey key)
+    {
+        if (_popup.IsAlive && target.IsAlive && _popup.Contains(target) && _list.TryGetKey(target, out key))
+        {
+            int i = Items.IndexOf(key);
+            if (i >= 0 && !Items.IsDisabled(i))
+            {
+                return true;
+            }
+        }
+
+        key = default!;
+        return false;
     }
 
     void Hover(in WindowPointerEvent e)
@@ -990,32 +849,20 @@ public sealed class Select<T>
         }
 
         _lastMove = e.Position;
-        if (ItemAround(e.Target) is { } item)
+        if (OptionAt(e.Target, out var key))
         {
-            if (_highlight.Peek() != item.Node)
+            if (!_list.IsFocused(key) && _list.RowOf(key) is { IsAlive: true } row)
             {
-                item.Node.Focus();
+                row.Focus();
             }
 
             return;
         }
-        if (_highlight.Peek().IsAlive && _popup.Contains(e.Target))
+
+        if (_list.TryGetFocused(out _) && _popup.Contains(e.Target))
         {
             FocusList();
         }
-    }
-
-    SelectItem<T>? ItemAround(Node target)
-    {
-        for (var n = target; n.IsAlive && n != _popup; n = n.Parent)
-        {
-            if (_items.TryGetValue(n, out var e))
-            {
-                return e;
-            }
-        }
-
-        return null;
     }
 
     void Release(in WindowPointerEvent e)
@@ -1027,16 +874,17 @@ public sealed class Select<T>
             return;
         }
 
-        if (ItemAround(e.Target) is { } item)
+        if (_popup.IsAlive && _popup.Contains(e.Target) && _list.TryGetKey(e.Target, out var key))
         {
-            if (_chooseArmed || (_dragArmed && !IsSelectedNow(item.Value)))
+            if (_chooseArmed || (_dragArmed && !IsSelectedNow(key)))
             {
-                Activate(item, new ClickEvent(e.Position, MouseButton.Left, e.Modifiers, 1, e.Pointer));
+                Choose(key, new ChangeDetails(ChangeReason.ItemPress, e.Pointer, e.Modifiers, _list.RowOf(key)));
             }
 
             return;
         }
-        if (_positioner.IsAlive && _positioner.Contains(e.Target))
+
+        if (_popup.IsAlive && _popup.Contains(e.Target))
         {
             return;
         }
@@ -1049,6 +897,7 @@ public sealed class Select<T>
                 return;
             }
         }
+
         _store.Request(false, new ChangeDetails(ChangeReason.CancelOpen, e.Pointer, e.Modifiers));
     }
 
@@ -1060,7 +909,7 @@ public sealed class Select<T>
         }
 
         var trigger = _trigger;
-        var positioner = _positioner;
+        var positioner = _popup;
         var scroller = _scroller.Value;
         if (!trigger.IsAlive || !positioner.IsAlive || !scroller.IsAlive)
         {
@@ -1110,6 +959,7 @@ public sealed class Select<T>
             x = _rtl ? t.Right - size.Width : t.X;
             originX = _rtl ? size.Width : 0;
         }
+
         float lim1 = Margin + chromeTop, lim2 = window.Height - Margin - chromeBottom;
         float top0 = MathF.Max(listTop, lim1), bottom0 = MathF.Min(listTop + content, lim2);
         if (bottom0 - top0 + chromeTop + chromeBottom + 1 < MathF.Min(content + chromeTop + chromeBottom, MinListHeight))
@@ -1134,23 +984,28 @@ public sealed class Select<T>
 
     Node AlignText()
     {
-        _ = _version.Value;
         using var _u = UntrackScope();
-        if (_one is { } one)
+        int i = ChosenIndex();
+        if (i < 0)
         {
-            var v = one.Peek();
-            if (v is not null)
+            i = Items.Count > 0 ? 0 : -1;
+        }
+
+        var row = i >= 0 ? _list.RowOf(Items.KeyAt(i)) : default;
+        if (!row.IsAlive)
+        {
+            return default;
+        }
+
+        foreach (var text in _texts)
+        {
+            if (text.IsAlive && row.Contains(text))
             {
-                return ItemFor(v) is { } chosen ? chosen.TextNow : default;
+                return text;
             }
         }
-        else if (!_many!.Peek().IsDefaultOrEmpty)
-        {
-            var n = ChosenNode();
-            return n.IsAlive ? _items[n].TextNow : default;
-        }
-        var first = _list.Ordered();
-        return first.Count > 0 && _items.TryGetValue(first[0], out var e) ? e.TextNow : default;
+
+        return row;
     }
 
     AnchorPlacement? Place(Node positioner)
@@ -1174,6 +1029,7 @@ public sealed class Select<T>
                 _maxHeight = view.Style.MaxHeight;
                 _sized = true;
             }
+
             ref var s = ref view.StyleRef;
             s.Height = Length.Px(a.View);
             s.MaxHeight = Length.Auto;
@@ -1181,10 +1037,10 @@ public sealed class Select<T>
             if (!_aimed)
             {
                 _aimed = true;
-                using var _ = UntrackScope();
-                if (HighlightOnHover && !_highlight.Peek().IsAlive && !ChosenNode().IsAlive && _list.Edge(false) is { IsAlive: true } first)
+                using var untracked = UntrackScope();
+                if (HighlightOnHover && !_list.TryGetFocused(out _) && ChosenIndex() < 0 && EdgeIndex(last: false) is >= 0 and var first)
                 {
-                    first.Focus();
+                    _list.FocusKey(Items.KeyAt(first), reveal: false);
                 }
             }
         }
@@ -1268,6 +1124,7 @@ public sealed class Select<T>
 
     void FocusList()
     {
+        _list.ClearFocus();
         var list = _scroller.Peek();
         if (list.IsAlive)
         {
@@ -1293,8 +1150,6 @@ public sealed class Select<T>
         });
         return node;
     }
-
-    Func<bool>? _upHidden, _downHidden;
 
     bool CanScroll(int way)
     {
@@ -1323,7 +1178,8 @@ public sealed class Select<T>
             _arrowTimer.Stop();
             return;
         }
-        if (_highlight.Peek().IsAlive)
+
+        if (_list.TryGetFocused(out _))
         {
             FocusList();
         }
@@ -1332,12 +1188,12 @@ public sealed class Select<T>
         float step = 32;
         using (UntrackScope())
         {
-            var order = _list.Ordered();
-            if (order.Count > 0)
+            if (Items.Count > 0 && _list.RowOf(Items.KeyAt(0)) is { IsAlive: true } first)
             {
-                step = MathF.Max(1, order[0].BoundsIn(view).Height);
+                step = MathF.Max(1, first.BoundsIn(view).Height);
             }
         }
+
         float dy = _arrow * step;
         if (Scroll(dy))
         {
@@ -1347,103 +1203,4 @@ public sealed class Select<T>
         var s = view.ScrollOffset;
         view.ScrollOffset = new Point(s.X, MathF.Max(0, s.Y + dy));
     }
-}
-
-/// <summary>An option of a <see cref="Select{T}"/>, holding a value.</summary>
-/// <typeparam name="T">The type of the select's values.</typeparam>
-/// <remarks>Give <see cref="Root"/> its node, and optionally the node holding its text (<see cref="Text"/>) and a mark
-/// shown while it is chosen (<see cref="Indicator"/>).</remarks>
-public sealed class SelectItem<T>
-{
-    readonly Select<T> _select;
-    string? _text;
-    bool _stale;
-    Func<bool>? _off;
-    internal readonly Func<bool>? Disabled;
-    internal readonly string? Label;
-    internal Node Node, TextNode;
-
-    internal SelectItem(Select<T> select, T value, Func<bool>? disabled, string? label)
-    {
-        _select = select;
-        Value = value;
-        Disabled = disabled;
-        Label = label;
-    }
-
-    /// <summary>Gets the value the option holds.</summary>
-    /// <value>The value.</value>
-    public T Value { get; }
-
-    /// <summary>Makes a node the option, an option to assistive technology.</summary>
-    /// <param name="node">The option.</param>
-    /// <returns>The node.</returns>
-    /// <remarks>It holds <see cref="NodeStates.Selected"/> while chosen and <see cref="NodeStates.Highlighted"/> while
-    /// highlighted.</remarks>
-    public Node Root(Node node) => _select.AddItem(this, node);
-
-    /// <summary>Makes a node the option's text: what typing matches and the value part shows.</summary>
-    /// <param name="node">The node holding the text.</param>
-    /// <returns>The node.</returns>
-    /// <remarks>When the list opens over the trigger, it lines this text up with the value text. Without it, the option's
-    /// whole text is used.</remarks>
-    public Node Text(Node node)
-    {
-        TextNode = node;
-        return node;
-    }
-
-    /// <summary>Makes a node hold a mark while the option is chosen.</summary>
-    /// <param name="into">The node to hold the mark.</param>
-    /// <param name="build">The function that builds the mark.</param>
-    /// <param name="keepMounted">Whether the mark is built once and kept, only its states changing, rather than built each time it shows.</param>
-    /// <returns>The node.</returns>
-    /// <remarks>The mark holds <see cref="NodeStates.Starting"/> as it comes and <see cref="NodeStates.Ending"/> as it goes.
-    /// It is hidden from assistive technology, which hears the option's state.</remarks>
-    public Node Indicator(Node into, Func<Node> build, bool keepMounted = false) =>
-        Parts.Indicator(into.AccessibilityHidden(), IsSelected, build, keepMounted, Checked, null);
-
-    NodeStates Checked() => IsSelected() ? NodeStates.Checked : 0;
-
-    /// <summary>Gets a value indicating whether the option is chosen.</summary>
-    /// <value><see langword="true"/> if the option is chosen; otherwise, <see langword="false"/>.</value>
-    /// <remarks>It is read as a signal.</remarks>
-    public bool Selected => _select.IsSelected(Value);
-
-    /// <summary>Gets a value indicating whether the option is highlighted.</summary>
-    /// <value><see langword="true"/> if the option is highlighted; otherwise, <see langword="false"/>.</value>
-    /// <remarks>It is read as a signal.</remarks>
-    public bool Highlighted => _select.Highlighted == Node && Node.IsAlive;
-
-    internal bool IsSelected() => _select.IsSelected(Value);
-
-    internal void Clicked(ClickEvent click) => _select.Activate(this, in click);
-
-    internal bool IsDisabledNow => _select.IsDisabledNow(this);
-
-    internal Func<bool> Off => _off ??= () => IsDisabledNow;
-
-    internal string LabelNow
-    {
-        get
-        {
-            if (Label is { } label)
-            {
-                return label;
-            }
-
-            var from = TextNode.IsAlive ? TextNode : Node;
-            if (_text is null || (_stale && !from.TextContentEquals(_text)))
-            {
-                _text = from.TextContent();
-            }
-
-            _stale = false;
-            return _text;
-        }
-    }
-
-    internal Node TextNow => TextNode.IsAlive ? TextNode : Node;
-
-    internal void Forget() => _stale = true;
 }

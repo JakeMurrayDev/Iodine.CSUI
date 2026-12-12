@@ -29,3 +29,7 @@ Iodine.CSUI.NativeMenuItem::For box !!0
 
 # Node.ChildNodes is an iterator for tools and tests; only the non-generic IEnumerator.Current boxes.
 Iodine.CSUI.UiStore+<ChildrenOf>d__*::System.Collections.IEnumerator.get_Current box Iodine.CSUI.Node
+
+# FilteredCollection is a list of keys for a virtual list, which indexes it; a foreach over it uses the generic
+# enumerator. Only the non-generic IEnumerator.Current boxes, and only a value-type key.
+Iodine.CSUI.FilteredCollection`*+<GetEnumerator>d__*::System.Collections.IEnumerator.get_Current box !0
