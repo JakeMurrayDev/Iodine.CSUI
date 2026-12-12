@@ -147,10 +147,14 @@ public sealed class Autocomplete<TKey> : ComboboxBase<TKey>
 
     void HighlightAlways()
     {
+        if (!_store.Mounted)
+        {
+            return;
+        }
+
         _ = QueryNow;
-        bool mounted = _store.Mounted;
         bool highlighted = _list.FocusedIndex >= 0;
-        if (!AlwaysHighlight || !mounted || highlighted)
+        if (!AlwaysHighlight || highlighted)
         {
             return;
         }
