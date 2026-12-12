@@ -49,6 +49,7 @@ public sealed class PlaygroundApp : IDisposable
         new("Components", "Menus", "Menu, Context Menu, Menubar, Navigation Menu", Playground.MenusPage.Build),
         new("Components", "Pickers", "Select, Combobox, Autocomplete, filtered menus", Playground.PickersPage.Build),
         new("Components", "Toasts", "Toasts: timing, stacking, swiping, promises", Playground.ToastsPage.Build),
+        new("Skins", "Mac", "macOS's look: AppKit's controls, light and dark", Playground.MacPage.Build),
     ];
 
     readonly PlatformWindow? _platform;
@@ -166,12 +167,17 @@ public sealed class PlaygroundApp : IDisposable
     /// <c>--shots dir</c>. Each page gets a few frames, with posted work and due timers run between them, so
     /// what it loads off the UI thread and its first transitions have landed.
     /// </summary>
-    public int Shots(HeadlessHost host, string dir)
+    public int Shots(HeadlessHost host, string dir, string? only = null)
     {
         Directory.CreateDirectory(dir);
         var dispatcher = Dispatcher.Current;
         for (int i = 0; i < Pages.Length; i++)
         {
+            if (only is not null && !Pages[i].Title.Equals(only, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
             Go(i);
             for (int f = 0; f < 30; f++)
             {

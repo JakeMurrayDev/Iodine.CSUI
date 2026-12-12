@@ -11,6 +11,7 @@ public sealed class ProjectPolicyTests
         ["Iodine.CSUI.Testing"] = ["Iodine.CSUI"],
         ["Iodine.Headless.CSUI"] = ["Iodine.CSUI"],
         ["Iodine.Validation.CSUI"] = ["Iodine.CSUI", "Iodine.Validation"],
+        ["Iodine.CSUI.Skins.Mac"] = ["Iodine.Headless.CSUI"],
     };
 
     static readonly string[] BannedTestPackages =

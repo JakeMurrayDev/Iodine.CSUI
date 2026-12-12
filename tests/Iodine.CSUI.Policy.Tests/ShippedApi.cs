@@ -6,7 +6,7 @@ namespace Iodine.CSUI.Policy.Tests;
 internal static class ShippedApi
 {
     public static readonly string[] Assemblies =
-        ["Iodine.CSUI.Core", "Iodine.CSUI", "Iodine.CSUI.Testing", "Iodine.Headless.CSUI", "Iodine.Validation.CSUI"];
+        ["Iodine.CSUI.Core", "Iodine.CSUI", "Iodine.CSUI.Testing", "Iodine.Headless.CSUI", "Iodine.Validation.CSUI", "Iodine.CSUI.Skins.Mac"];
 
     static readonly Lazy<IReadOnlyList<INamedTypeSymbol>> s_types = new(LoadTypes);
 

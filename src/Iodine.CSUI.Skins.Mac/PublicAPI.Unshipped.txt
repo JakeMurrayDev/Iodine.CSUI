@@ -1,0 +1,21 @@
+#nullable enable
+Iodine.CSUI.Skins.Mac.Mac
+Iodine.CSUI.Skins.Mac.MacButtonRole
+Iodine.CSUI.Skins.Mac.MacButtonRole.Cancel = 2 -> Iodine.CSUI.Skins.Mac.MacButtonRole
+Iodine.CSUI.Skins.Mac.MacButtonRole.Default = 1 -> Iodine.CSUI.Skins.Mac.MacButtonRole
+Iodine.CSUI.Skins.Mac.MacButtonRole.Destructive = 3 -> Iodine.CSUI.Skins.Mac.MacButtonRole
+Iodine.CSUI.Skins.Mac.MacButtonRole.Normal = 0 -> Iodine.CSUI.Skins.Mac.MacButtonRole
+Iodine.CSUI.Skins.Mac.MacControlSize
+Iodine.CSUI.Skins.Mac.MacControlSize.Large = 3 -> Iodine.CSUI.Skins.Mac.MacControlSize
+Iodine.CSUI.Skins.Mac.MacControlSize.Mini = 0 -> Iodine.CSUI.Skins.Mac.MacControlSize
+Iodine.CSUI.Skins.Mac.MacControlSize.Regular = 2 -> Iodine.CSUI.Skins.Mac.MacControlSize
+Iodine.CSUI.Skins.Mac.MacControlSize.Small = 1 -> Iodine.CSUI.Skins.Mac.MacControlSize
+static Iodine.CSUI.Skins.Mac.Mac.Button(Iodine.CSUI.Node content, Iodine.CSUI.Skins.Mac.MacButtonRole role = Iodine.CSUI.Skins.Mac.MacButtonRole.Normal, Iodine.CSUI.Skins.Mac.MacControlSize size = Iodine.CSUI.Skins.Mac.MacControlSize.Regular, System.Func<bool>? disabled = null, bool bordered = true) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Mac.Mac.Button(string! title, Iodine.CSUI.Skins.Mac.MacButtonRole role = Iodine.CSUI.Skins.Mac.MacButtonRole.Normal, Iodine.CSUI.Skins.Mac.MacControlSize size = Iodine.CSUI.Skins.Mac.MacControlSize.Regular, System.Func<bool>? disabled = null, bool bordered = true) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Mac.Mac.Checkbox(string! title, Iodine.CSUI.Signal<bool>! value, System.Func<bool>? indeterminate = null, Iodine.CSUI.Skins.Mac.MacControlSize size = Iodine.CSUI.Skins.Mac.MacControlSize.Regular, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Mac.Mac.Dark.get -> Iodine.CSUI.Theme!
+static Iodine.CSUI.Skins.Mac.Mac.Light.get -> Iodine.CSUI.Theme!
+static Iodine.CSUI.Skins.Mac.Mac.RadioGroup<T>(Iodine.CSUI.Signal<T>! value, System.ReadOnlySpan<(T Value, string! Title)> choices, Iodine.CSUI.Orientation orientation = Iodine.CSUI.Orientation.Vertical, Iodine.CSUI.Skins.Mac.MacControlSize size = Iodine.CSUI.Skins.Mac.MacControlSize.Regular, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Mac.Mac.Root(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Mac.Mac.Switch(Iodine.CSUI.Signal<bool>! value, string? title = null, Iodine.CSUI.Skins.Mac.MacControlSize size = Iodine.CSUI.Skins.Mac.MacControlSize.Regular, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Mac.Mac.UseThemes() -> void
