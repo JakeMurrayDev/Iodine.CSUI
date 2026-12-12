@@ -34,6 +34,10 @@ public sealed partial class XmlDocConventionTests
 
         var doc = XElement.Parse(xml);
         string? summary = Text(doc.Element("summary"));
+        if (doc.Elements("summary").Skip(1).Any())
+        {
+            violations.Add(id, "has more than one <summary>: document a partial type on one of its parts.");
+        }
         if (InternalReference().IsMatch(xml))
         {
             violations.Add(id, "refers to an internal document (a decision record, a § mark or a docs/ path).");
@@ -50,6 +54,11 @@ public sealed partial class XmlDocConventionTests
         }
 
         if (doc.Element("inheritdoc") is not null)
+        {
+            return;
+        }
+
+        if (IsRecordProperty(member))
         {
             return;
         }
@@ -89,7 +98,7 @@ public sealed partial class XmlDocConventionTests
         switch (member)
         {
             case IMethodSymbol { MethodKind: MethodKind.Constructor } constructor:
-                if (!IsConstructorSummary(summary, constructor.ContainingType))
+                if (!IsPrimaryConstructor(constructor, xml) && !IsConstructorSummary(summary, constructor.ContainingType))
                 {
                     violations.Add(id, "summary must read \"Initializes a new instance of the <see cref=\"...\"/> " + KindWord(constructor.ContainingType) + ".\"");
                 }
@@ -135,13 +144,30 @@ public sealed partial class XmlDocConventionTests
         IMethodSymbol m => m.Parameters,
         IPropertySymbol p => p.Parameters,
         INamedTypeSymbol { TypeKind: TypeKind.Delegate } d => d.DelegateInvokeMethod?.Parameters ?? [],
-        INamedTypeSymbol { IsRecord: true } r => r.InstanceConstructors.FirstOrDefault(c => c.Parameters.Length > 0 && !c.IsImplicitlyDeclared && c.Parameters.All(p => r.GetMembers(p.Name).OfType<IPropertySymbol>().Any()))?.Parameters ?? [],
+        INamedTypeSymbol type => PrimaryConstructorOf(type)?.Parameters ?? [],
         _ => [],
     };
 
+    static IMethodSymbol? PrimaryConstructorOf(INamedTypeSymbol type)
+    {
+        string? typeDoc = type.GetDocumentationCommentXml();
+        return string.IsNullOrWhiteSpace(typeDoc)
+            ? null
+            : type.InstanceConstructors.FirstOrDefault(c => c.Parameters.Length > 0 && IsPrimaryConstructor(c, c.GetDocumentationCommentXml()));
+    }
+
+    static bool IsPrimaryConstructor(IMethodSymbol constructor, string? xml) =>
+        !string.IsNullOrWhiteSpace(xml)
+        && Normalize(xml) == Normalize(constructor.ContainingType.GetDocumentationCommentXml())
+        && (!ShippedApi.IsRecord(constructor.ContainingType) || constructor.Parameters.All(p => constructor.ContainingType.GetMembers(p.Name).OfType<IPropertySymbol>().Any()));
+
+    static string Normalize(string? xml) => xml is null ? "" : Whitespace().Replace(Regex.Replace(xml, "<member name=\"[^\"]*\">", ""), " ").Trim();
+
     static bool IsRecordProperty(ISymbol member) =>
-        member is IPropertySymbol { ContainingType.IsRecord: true } p
-        && p.ContainingType.InstanceConstructors.Any(c => c.Parameters.Any(x => x.Name == p.Name));
+        member is IPropertySymbol { ContainingType: { } type } p
+        && ShippedApi.IsRecord(type)
+        && PrimaryConstructorOf(type) is { } primary
+        && primary.Parameters.Any(x => x.Name == p.Name);
 
     static string? ExpectedPropertyPrefix(IPropertySymbol property)
     {
@@ -165,7 +191,7 @@ public sealed partial class XmlDocConventionTests
 
     static string KindWord(INamedTypeSymbol type) => type switch
     {
-        { IsRecord: true } => "record",
+        _ when ShippedApi.IsRecord(type) => "record",
         { TypeKind: TypeKind.Struct } => "structure",
         _ => "class",
     };

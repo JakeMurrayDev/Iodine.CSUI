@@ -28,8 +28,16 @@ internal static class ShippedApi
         return true;
     }
 
+    public static bool IsRecord(INamedTypeSymbol type) =>
+        type.IsRecord || type.GetMembers("PrintMembers").Any(m => m is IMethodSymbol { Parameters: [{ Type.Name: "StringBuilder" }] });
+
+    public static bool IsCompilerGenerated(ISymbol symbol) =>
+        symbol.GetAttributes().Any(a => a.AttributeClass is { Name: "CompilerGeneratedAttribute" });
+
     static bool IsDeclared(ISymbol s) =>
         !s.IsImplicitlyDeclared
+        && !IsCompilerGenerated(s)
+        && s.ContainingType is not { TypeKind: TypeKind.Delegate }
         && s is not IMethodSymbol { MethodKind: MethodKind.PropertyGet or MethodKind.PropertySet or MethodKind.EventAdd or MethodKind.EventRemove or MethodKind.EventRaise }
         && s is not IMethodSymbol { Name: "PrintMembers" or "<Clone>$" or "Deconstruct" }
         && s is not IPropertySymbol { Name: "EqualityContract" }
@@ -69,7 +77,10 @@ internal static class ShippedApi
         IEnumerable<MetadataReference> platform = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
             .Split(Path.PathSeparator)
             .Select(p => MetadataReference.CreateFromFile(p));
-        var compilation = CSharpCompilation.Create("PolicyProbe", references: platform.Concat(dependencies).Concat(shipped));
+        var compilation = CSharpCompilation.Create(
+            "PolicyProbe",
+            references: platform.Concat(dependencies).Concat(shipped),
+            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, metadataImportOptions: MetadataImportOptions.All));
         var selected = Selected().ToHashSet(StringComparer.Ordinal);
         return shipped
             .Zip(all)
