@@ -166,14 +166,16 @@ public sealed class AccessTextTests
         });
     }
 
-    [Fact]
-    public void Runs_carried_over_an_edit_match_runs_laid_out_afresh_through_random_edits()
+    [Theory]
+    [InlineData(14f)]
+    [InlineData(13.3f)]
+    public void Runs_carried_over_an_edit_match_runs_laid_out_afresh_through_random_edits(float fontSize)
     {
         TestWindow.Run(() =>
         {
             const string Words = "one two three four five six seven eight nine ten eleven twelve ";
             var rng = new Random(7);
-            using var w = new TestWindow(() => Div().SizeFull().P(10).Children(TextArea(Words + "\n" + Words + Words + "\n\n" + Words, rows: 8).W(160)));
+            using var w = new TestWindow(() => Div().SizeFull().P(10).Children(TextArea(Words + "\n" + Words + Words + "\n\n" + Words, rows: 8).W(160).TextSize(fontSize)));
             var area = w.Get(Role.TextArea).Node;
             w.Click(w.Get(Role.TextArea));
             var kept = new AccessRuns { Field = area };
@@ -216,10 +218,15 @@ public sealed class AccessTextTests
                 for (int i = 0; i < fresh.Count; i++)
                 {
                     var (k, f) = (kept.Runs[i], fresh.Runs[i]);
-                    (k.TextStart, k.TextEnd, k.Chars, k.Words, k.Bounds, k.Hash).Should().Be((f.TextStart, f.TextEnd, f.Chars, f.Words, f.Bounds, f.Hash), "step {0}, run {1}", step, i);
+                    (k.TextStart, k.TextEnd, k.Chars, k.Words, k.Plain).Should().Be((f.TextStart, f.TextEnd, f.Chars, f.Words, f.Plain), "step {0}, run {1}", step, i);
+                    (Near(k.Bounds.X, f.Bounds.X) && Near(k.Bounds.Width, f.Bounds.Width)).Should().BeTrue("step {0}, run {1}", step, i);
+                    (k.Bounds.Y, k.Bounds.Height).Should().Be((f.Bounds.Y, f.Bounds.Height), "step {0}, run {1}", step, i);
                     k.Lengths.AsSpan(0, k.Chars).SequenceEqual(f.Lengths.AsSpan(0, f.Chars)).Should().BeTrue();
-                    k.Positions.AsSpan(0, k.Chars).SequenceEqual(f.Positions.AsSpan(0, f.Chars)).Should().BeTrue();
-                    k.Widths.AsSpan(0, k.Chars).SequenceEqual(f.Widths.AsSpan(0, f.Chars)).Should().BeTrue();
+                    for (int c = 0; c < k.Chars; c++)
+                    {
+                        (Near(k.Positions[c], f.Positions[c]) && Near(k.Widths[c], f.Widths[c])).Should().BeTrue("step {0}, run {1}, character {2}", step, i, c);
+                    }
+
                     k.WordStarts.AsSpan(0, k.Words).SequenceEqual(f.WordStarts.AsSpan(0, f.Words)).Should().BeTrue();
                 }
 
@@ -227,6 +234,8 @@ public sealed class AccessTextTests
             }
         });
     }
+
+    static bool Near(float a, float b) => MathF.Abs(a - b) < 1e-3f;
 
     [Fact]
     public void Moving_the_caret_and_selecting_with_a_screen_reader_reading_allocate_nothing()

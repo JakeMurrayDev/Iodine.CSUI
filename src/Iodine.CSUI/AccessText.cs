@@ -18,6 +18,7 @@ internal struct AccessRun
     public float[] Positions, Widths;
     public Bounds Bounds;
     public ulong Content, Hash;
+    public bool Plain;
 }
 
 /// <summary>
@@ -299,20 +300,22 @@ internal sealed partial class UiStore
         var text = view.Text;
         var glyphs = view.Glyphs;
         into.RightToLeft = (run.BaseLevel & 1) != 0;
+        var (editFrom, editTo) = EditedParagraphs(text, dirtyStart, dirtyEnd);
         for (int i = 0; i < view.Lines.Length; i++)
         {
             var line = view.Lines[i];
             float x0 = origin.X + (multiline ? TextLayout.AlignOffset(line, run.WrapWidth, TextAlign.Start, run.BaseLevel) : 0);
             float y0 = origin.Y + view.LineTop(i, run.LineHeight), height = view.LineHeightOf(i, run.LineHeight);
-            if (Carry(into, line, dx, y0, height, dirtyStart, dirtyEnd, delta))
+            bool edited = line.TextStart < editTo && line.TextEnd > editFrom;
+            bool plain = edited && Plain(glyphs, line, run.BaseLevel);
+            if (Carry(into, line, dx, y0, height, dirtyStart, dirtyEnd, delta, edited, plain))
             {
                 continue;
             }
 
-            bool plain = (run.BaseLevel & 1) == 0;
-            for (int g = line.GlyphStart; plain && g < line.GlyphEnd; g++)
+            if (!edited)
             {
-                plain = (glyphs[g].Level & 1) == 0;
+                plain = Plain(glyphs, line, run.BaseLevel);
             }
 
             int g0 = line.GlyphStart;
@@ -387,6 +390,7 @@ internal sealed partial class UiStore
                 }
 
                 r.TextEnd = pos;
+                r.Plain = plain;
                 r.Content = hash ^ (ulong)r.Chars << 56;
                 r.Bounds = new Bounds(x0 + left, y0, MathF.Max(0, right - left), height);
                 r.Hash = AccessRuns.Mix(r.Content, r.Bounds);
@@ -395,14 +399,83 @@ internal sealed partial class UiStore
         }
     }
 
+    /// <summary>Whether every glyph of a line runs left to right, in a paragraph that does.</summary>
+    static bool Plain(ReadOnlySpan<ShapedGlyph> glyphs, in TextLine line, byte baseLevel)
+    {
+        bool plain = (baseLevel & 1) == 0;
+        for (int g = line.GlyphStart; plain && g < line.GlyphEnd; g++)
+        {
+            plain = (glyphs[g].Level & 1) == 0;
+        }
+
+        return plain;
+    }
+
+    /// <summary>
+    /// The text of the paragraphs an edit touched, as the reshaping that followed it took them: from the start of the
+    /// paragraph before <paramref name="dirtyStart"/> to the end of the paragraph after <paramref name="dirtyEnd"/>.
+    /// Empty when nothing was edited.
+    /// </summary>
+    static (int From, int To) EditedParagraphs(ReadOnlySpan<char> text, int dirtyStart, int dirtyEnd)
+    {
+        if (dirtyStart < 0 || dirtyStart == int.MaxValue)
+        {
+            return (0, 0);
+        }
+
+        int from = 0;
+        for (int i = Math.Min(dirtyStart, text.Length) - 2; i >= 0; i--)
+        {
+            i = text[..(i + 1)].LastIndexOfAny(ParagraphEnds);
+            if (i < 0)
+            {
+                break;
+            }
+
+            if (TextShaper.EndsParagraph(text, i))
+            {
+                from = i + 1;
+                break;
+            }
+        }
+
+        int to = text.Length;
+        for (int i = Math.Min(dirtyEnd, text.Length); i < text.Length; i++)
+        {
+            int next = text[i..].IndexOfAny(ParagraphEnds);
+            if (next < 0)
+            {
+                break;
+            }
+
+            i += next;
+            if (TextShaper.EndsParagraph(text, i))
+            {
+                to = i + 1;
+                break;
+            }
+        }
+
+        return (from, to);
+    }
+
     /// <summary>
     /// Take over the old runs of a line the edit did not touch: one wholly before the range it touched, at the same
     /// place in the text, or wholly after, shifted by the change in length, if the old runs hold exactly its text.
     /// With nothing edited, <paramref name="dirtyStart"/> is <see cref="int.MaxValue"/> and every line is before; with
     /// nothing to carry, it is -1 and none is. The runs move by <paramref name="dx"/> and to the line's top.
+    /// A line in a paragraph the edit touched (<paramref name="edited"/>) is taken over only if it ran left to right
+    /// before and still does (<paramref name="plain"/>): a space or a digit takes its direction from the strong
+    /// characters around it, which may be on another line, so a line holding right-to-left text can be laid out
+    /// differently after an edit that left its own text as it was.
     /// </summary>
-    static bool Carry(AccessRuns into, in TextLine line, float dx, float y, float height, int dirtyStart, int dirtyEnd, int delta)
+    static bool Carry(AccessRuns into, in TextLine line, float dx, float y, float height, int dirtyStart, int dirtyEnd, int delta, bool edited, bool plain)
     {
+        if (edited && !plain)
+        {
+            return false;
+        }
+
         int shift;
         if (line.TextEnd <= dirtyStart && line.TextStart < dirtyStart)
         {
@@ -436,7 +509,7 @@ internal sealed partial class UiStore
 
         for (int j = k; j <= m; j++)
         {
-            if (into.Old[j].Lengths == null)
+            if (into.Old[j].Lengths == null || (edited && !into.Old[j].Plain))
             {
                 return false;
             }
