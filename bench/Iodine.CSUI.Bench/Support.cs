@@ -5,7 +5,7 @@ namespace Iodine.CSUI.Bench;
 
 public sealed class Options
 {
-    public int Iterations = 25;
+    public int Iterations = 100;
     public int Warmup = 8;
     public string? Filter;
     public Model[] Models = Iodine.CSUI.Apps.Models.All;

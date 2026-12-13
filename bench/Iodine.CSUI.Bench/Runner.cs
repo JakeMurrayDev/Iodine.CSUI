@@ -15,7 +15,8 @@ public record struct Sample(
     public readonly double Gpu => GpuEncode + GpuWait;
 }
 
-public sealed record ScenarioResult(string Scenario, string Group, string Model, Sample Median, double TotalP90, double TotalMin, double CpuMedian, double CpuP90, long AllocMedian, int GcTotal, int Iterations);
+public sealed record ScenarioResult(string Scenario, string Group, string Model, Sample Median, double TotalP90, double TotalP99, double TotalMin, double TotalMax,
+    double CpuMedian, double CpuP90, double CpuP99, double CpuMax, long AllocMedian, int GcTotal, int Iterations);
 
 /// <summary>A scenario: build state (untimed), then apply one operation and draw a frame (timed).</summary>
 sealed record Scenario(string Name, string Group, Func<HeadlessHost, Model, object> Setup, Action<object, int> Act)
@@ -34,11 +35,11 @@ static class Runner
     static Scenario[] Scenarios()
     {
         var all = Enumerable.Range(0, 100 * 100).ToArray();
-        int[] Random(int seed, int n)
+        var picks = Enumerable.Range(0, 512).Select(seed =>
         {
             var r = new Random(seed);
-            return Enumerable.Range(0, n).Select(_ => r.Next(all.Length)).Distinct().ToArray();
-        }
+            return Enumerable.Range(0, 100).Select(_ => r.Next(all.Length)).Distinct().ToArray();
+        }).ToArray();
         return
         [
             Scenario.Table("create 1,000 rows", _ => { }, (a, _) => a.Create(1000)),
@@ -55,7 +56,7 @@ static class Runner
                 (a, _) => a.Dispatch(new MouseMoveEvent(new Point(500, AppTheme.RowCenterY(4))))),
             Scenario.Table("scroll 2 rows (1,000 rows)", a => a.Create(1000), (a, _) => a.Dispatch(new ScrollWheelEvent(new Point(500, 400), new Point(0, -56), Precise: true))),
             Scenario.Grid("grid 100×100: recolor all cells", (g, i) => g.Recolor(all, 0.01f)),
-            Scenario.Grid("grid 100×100: recolor 1% of cells", (g, i) => g.Recolor(Random(i, 100), 0.05f)),
+            Scenario.Grid("grid 100×100: recolor 1% of cells", (g, i) => g.Recolor(picks[i % picks.Length], 0.05f)),
             Scenario.Grid("grid 100×100: recolor 1 cell", (g, i) => g.Recolor(new[] { (i * 7919) % all.Length }, 0.05f)),
         ];
     }
@@ -155,9 +156,13 @@ static class Runner
                 json.WriteNumber("GcTotal", r.GcTotal);
                 json.WriteNumber("AllocMedian", r.AllocMedian);
                 json.WriteNumber("TotalP90", r.TotalP90);
+                json.WriteNumber("TotalP99", r.TotalP99);
                 json.WriteNumber("TotalMin", r.TotalMin);
+                json.WriteNumber("TotalMax", r.TotalMax);
                 json.WriteNumber("CpuMedian", r.CpuMedian);
                 json.WriteNumber("CpuP90", r.CpuP90);
+                json.WriteNumber("CpuP99", r.CpuP99);
+                json.WriteNumber("CpuMax", r.CpuMax);
                 var m = r.Median;
                 json.WriteStartObject("median");
                 json.WriteNumber("Total", m.Total);
@@ -235,7 +240,15 @@ static class Runner
     static double Percentile(IEnumerable<double> xs, double p)
     {
         var a = xs.OrderBy(x => x).ToArray();
-        return a.Length == 0 ? 0 : a[Math.Min(a.Length - 1, (int)Math.Ceiling(p * a.Length) - 1)];
+        if (a.Length == 0)
+        {
+            return 0;
+        }
+
+        double at = p * (a.Length - 1);
+        int lo = (int)Math.Floor(at);
+        int hi = Math.Min(a.Length - 1, lo + 1);
+        return a[lo] + (a[hi] - a[lo]) * (at - lo);
     }
 
     static ScenarioResult Summarize(Scenario sc, Model model, List<Sample> s)
@@ -246,7 +259,8 @@ static class Runner
             Median(s.Select(x => x.Total)), (long)Median(s.Select(x => (double)x.AllocBytes)),
             0, 0, 0, s[0].Quads, s[0].Sprites, s[0].Draws);
         return new ScenarioResult(sc.Name, sc.Group, Models.Label(model), med,
-            Percentile(s.Select(x => x.Total), 0.9), s.Min(x => x.Total), Median(s.Select(x => x.Cpu)), Percentile(s.Select(x => x.Cpu), 0.9),
+            Percentile(s.Select(x => x.Total), 0.9), Percentile(s.Select(x => x.Total), 0.99), s.Min(x => x.Total), s.Max(x => x.Total),
+            Median(s.Select(x => x.Cpu)), Percentile(s.Select(x => x.Cpu), 0.9), Percentile(s.Select(x => x.Cpu), 0.99), s.Max(x => x.Cpu),
             med.AllocBytes, s.Sum(x => x.Gen0 + x.Gen1 + x.Gen2), s.Count);
     }
 
@@ -359,8 +373,8 @@ static class Runner
                       "**gpu** = encode + submit + wait for the GPU to finish; every model draws a pixel-identical frame, so differences in that column are GPU clock/power-state noise, not model cost. " +
                       "**alloc** = managed bytes allocated by the update and the frame.");
         sb.AppendLine();
-        sb.AppendLine("| scenario | model | cpu | update | render | layout | paint | gpu | total | alloc | cpu p90 |");
-        sb.AppendLine("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
+        sb.AppendLine("| scenario | model | cpu | update | render | layout | paint | gpu | total | alloc | cpu p90 | cpu p99 | cpu max | total p99 | total max |");
+        sb.AppendLine("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
         foreach (var g in results.GroupBy(r => r.Scenario))
         {
             double best = g.Min(r => r.CpuMedian);
@@ -368,12 +382,56 @@ static class Runner
             {
                 var m = r.Median;
                 string cpu = Math.Abs(r.CpuMedian - best) < 1e-9 ? $"**{r.CpuMedian:0.00}**" : $"{r.CpuMedian:0.00}";
-                sb.AppendLine($"| {r.Scenario} | {r.Model} | {cpu} | {m.Update:0.00} | {m.Render:0.00} | {m.Layout:0.00} | {m.Paint:0.00} | {m.Gpu:0.00} | {m.Total:0.00} | {Kb(r.AllocMedian)} | {r.CpuP90:0.00} |");
+                sb.AppendLine($"| {r.Scenario} | {r.Model} | {cpu} | {m.Update:0.00} | {m.Render:0.00} | {m.Layout:0.00} | {m.Paint:0.00} | {m.Gpu:0.00} | {m.Total:0.00} | {Kb(r.AllocMedian)} | {r.CpuP90:0.00} | {r.CpuP99:0.00} | {r.CpuMax:0.00} | {r.TotalP99:0.00} | {r.TotalMax:0.00} |");
             }
         }
         sb.AppendLine();
-        sb.AppendLine("| retained managed heap | " + string.Join(" | ", o.Models.Select(Models.Label)) + " |");
-        sb.AppendLine("|---|" + string.Concat(o.Models.Select(_ => "---:|")));
+        string labels = string.Join(" | ", o.Models.Select(Models.Label));
+        string right = string.Concat(o.Models.Select(_ => "---:|"));
+
+        sb.AppendLine("CPU ms per operation (median; best in bold) and managed bytes the operation and its frame allocate. The docs copy this table.");
+        sb.AppendLine();
+        sb.AppendLine("<!-- table: cpu -->");
+        sb.AppendLine($"| scenario | {labels} | allocated ({string.Join(" / ", o.Models.Select(Models.Label))}) |");
+        sb.AppendLine($"|---|{right}---|");
+        foreach (var g in results.GroupBy(r => r.Scenario))
+        {
+            string best = $"{g.Min(r => r.CpuMedian):0.00}";
+            sb.AppendLine($"| {g.Key} | " + string.Join(" | ", g.Select(r => $"{r.CpuMedian:0.00}" == best ? $"**{r.CpuMedian:0.00}**" : $"{r.CpuMedian:0.00}")) +
+                " | " + string.Join(" / ", g.Select(r => Bytes(r.AllocMedian))) + " |");
+        }
+        sb.AppendLine("<!-- /table -->");
+        sb.AppendLine();
+
+        sb.AppendLine("The slowest samples: CPU ms at the 99th percentile and the worst of the runs.");
+        sb.AppendLine();
+        sb.AppendLine("<!-- table: tails -->");
+        sb.AppendLine($"| scenario | {string.Join(" | ", o.Models.Select(m => Models.Label(m) + " p99 / max"))} |");
+        sb.AppendLine($"|---|{right}");
+        foreach (var g in results.GroupBy(r => r.Scenario))
+        {
+            sb.AppendLine($"| {g.Key} | " + string.Join(" | ", g.Select(r => $"{r.CpuP99:0.00} / {r.CpuMax:0.00}")) + " |");
+        }
+        sb.AppendLine("<!-- /table -->");
+        sb.AppendLine();
+
+        sb.AppendLine("The whole frame, CPU and GPU: ms from the operation to the GPU finishing, median and 99th percentile.");
+        sb.AppendLine();
+        sb.AppendLine("<!-- table: frame -->");
+        sb.AppendLine($"| scenario | {string.Join(" | ", o.Models.Select(m => Models.Label(m) + " median / p99"))} |");
+        sb.AppendLine($"|---|{right}");
+        foreach (var g in results.GroupBy(r => r.Scenario))
+        {
+            sb.AppendLine($"| {g.Key} | " + string.Join(" | ", g.Select(r => $"{r.Median.Total:0.00} / {r.TotalP99:0.00}")) + " |");
+        }
+        sb.AppendLine("<!-- /table -->");
+        sb.AppendLine();
+
+        sb.AppendLine("Managed memory a window keeps: the live heap after a full, compacting collection, less the live heap before it was built.");
+        sb.AppendLine();
+        sb.AppendLine("<!-- table: memory -->");
+        sb.AppendLine($"| retained managed heap | {labels} |");
+        sb.AppendLine($"|---|{right}");
         foreach (var g in memory.GroupBy(x => x.Rows))
         {
             sb.AppendLine($"| {g.Key:N0} rows | " + string.Join(" | ", g.Select(x => $"{x.Open:0.0} MB")) + " |");
@@ -381,6 +439,9 @@ static class Runner
             sb.AppendLine($"| {g.Key:N0} rows, after closing and `UI.TrimExcess` | " +
                 string.Join(" | ", g.Select(x => double.IsNaN(x.Trimmed) ? "—" : $"{x.Trimmed:0.0} MB")) + " |");
         }
+        sb.AppendLine("<!-- /table -->");
         return sb.ToString();
     }
+
+    static string Bytes(long bytes) => bytes < 1024 * 1024 ? $"{bytes / 1024.0:0} KB" : $"{bytes / (1024.0 * 1024):0.0} MB";
 }

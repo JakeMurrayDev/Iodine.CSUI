@@ -1,6 +1,6 @@
 # Iodine.CSUI
 
-A C# UI framework for desktop apps: drawn on the GPU, updated through fine-grained signals, compiled with Native AOT, and allocating nothing on interaction frames.
+A C# UI framework for desktop apps: drawn on the GPU, updated through fine-grained signals, compiled with Native AOT, and allocating nothing on the frames of steady interaction, such as hovering, scrolling and typing.
 
 [![CI](https://github.com/JakeMurrayDev/Iodine.CSUI/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/JakeMurrayDev/Iodine.CSUI/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -98,8 +98,8 @@ dotnet publish Counter -c Release -r osx-arm64 -p:PublishAot=true -o out
 
 ## What's in it
 
-- **Updates touch only what changed.** The UI is built once and patched in place. A changed signal re-runs only the bindings that read it, and a colour change edits last frame's GPU scene directly: selecting a row in a 1,000-row table takes about 0.01 ms.
-- **No garbage on interaction frames.** Typing, hovering, scrolling, animating, dragging and switching themes allocate nothing, and tests fail on a single byte. Building and removing UI does allocate, a fraction of what a per-frame tree does.
+- **Updates touch only what changed.** The UI is built once and patched in place. A changed signal re-runs only the bindings that read it, and a colour change edits last frame's GPU scene directly: selecting a row in a 1,000-row table takes under 0.01 ms of CPU, and the whole frame, with the GPU redrawing the window, about 3.1 ms ([the committed run](bench-results/results.md)).
+- **No garbage on steady interaction frames.** Hovering, scrolling, typing into a field, animating, dragging and switching themes allocate nothing: about 60 such frames are tests that fail on a single byte, on the CPU path and the GPU path. Other frames do allocate. A field bound to a `Signal<string>` makes a string per edit, a popup or menu builds its content as it opens, a screen reader's update makes strings for the text it sends, and building or removing UI allocates, a fraction of what a per-frame tree does ([what each costs](docs/design/components-costs.md)).
 - **Native AOT.** No reflection and no code generated at run time. The demo publishes to a 5 MB executable plus four native libraries, and an idle window uses no CPU.
 - **Layout.** Flexbox with wrapping, grids with named areas and subgrids, sticky boxes, and virtual lists of 100,000 rows.
 - **Text.** HarfBuzz shaping, system font fallback, colour emoji, bidirectional text and Unicode 17 line breaking; text fields, text areas and rich text, with undo and input methods.
@@ -111,7 +111,7 @@ dotnet publish Counter -c Release -r osx-arm64 -p:PublishAot=true -o out
 Not yet:
 
 - Windows and Linux on real machines, and screen readers there. Mobile is further off.
-- NuGet packages, releases and a stable API.
+- Packages on nuget.org, releases and a stable API. The libraries pack as 0.1.0 previews (`eng/pack.sh`), and CI builds an app from those packages on each OS, but nothing is published.
 - VoiceOver by hand: the macOS adapter is checked through AppKit's accessibility API.
 
 [docs/limitations.md](docs/limitations.md) lists everything known not to work.

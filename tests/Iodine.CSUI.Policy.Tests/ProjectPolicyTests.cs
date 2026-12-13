@@ -80,6 +80,65 @@ public sealed class ProjectPolicyTests
         violations.AssertNone("Test libraries");
     }
 
+    static readonly string[] NotPacked = ["Iodine.Validation.CSUI"];
+
+    [Fact]
+    public void Every_shipped_library_packs_as_a_preview_with_its_notices()
+    {
+        var violations = new Violations();
+        string propsPath = Path.Combine(Repository.Root, "src", "Directory.Build.props");
+        var props = XDocument.Load(propsPath);
+        string Property(string name) => props.Descendants(name).Select(e => e.Value).FirstOrDefault() ?? "";
+        if (Property("IsPackable") != "true")
+        {
+            violations.Add("src/Directory.Build.props", "must make the libraries packable.");
+        }
+
+        if (!Property("VersionPrefix").StartsWith("0.", StringComparison.Ordinal) || Property("VersionSuffix").Length == 0)
+        {
+            violations.Add("src/Directory.Build.props", "must version the packages 0.x with a prerelease suffix until the API is shipped.");
+        }
+
+        var packed = props.Descendants("None").Where(e => (string?)e.Attribute("Pack") == "true").Select(e => (string)e.Attribute("Include")!).ToArray();
+        foreach (string notice in new[] { "LICENSE", "THIRD-PARTY-NOTICES.md" })
+        {
+            if (!packed.Any(p => p.EndsWith("../" + notice, StringComparison.Ordinal)))
+            {
+                violations.Add("src/Directory.Build.props", "must pack " + notice + " into every package.");
+            }
+        }
+
+        foreach (string project in Repository.Projects("src"))
+        {
+            string name = Path.GetFileNameWithoutExtension(project);
+            string? packable = XDocument.Load(project).Descendants("IsPackable").Select(e => e.Value).FirstOrDefault();
+            if (NotPacked.Contains(name, StringComparer.Ordinal) != (packable == "false"))
+            {
+                violations.Add(Repository.Relative(project), packable == "false"
+                    ? "turns packing off; only " + string.Join(", ", NotPacked) + " may."
+                    : "must turn packing off, as the policy lists it as not packed.");
+            }
+        }
+
+        string core = Path.Combine(Repository.Root, "src", "Iodine.CSUI.Core", "Iodine.CSUI.Core.csproj");
+        var natives = XDocument.Load(core).Descendants("None").Where(e => (string?)e.Attribute("Pack") == "true")
+            .ToDictionary(e => (string)e.Attribute("Include")!, e => (string?)e.Attribute("PackagePath") ?? "");
+        foreach (string rid in Directory.EnumerateDirectories(Path.Combine(Path.GetDirectoryName(core)!, "native", "accesskit")).Select(d => Path.GetFileName(d)))
+        {
+            if (!natives.TryGetValue("native/accesskit/" + rid + "/*", out string? target) || target != "runtimes/" + rid + "/native/")
+            {
+                violations.Add("src/Iodine.CSUI.Core/Iodine.CSUI.Core.csproj", "must pack native/accesskit/" + rid + " into runtimes/" + rid + "/native/.");
+            }
+        }
+
+        if (!natives.TryGetValue("native/accesskit/LICENSE*", out string? licences) || licences != "licenses/accesskit/")
+        {
+            violations.Add("src/Iodine.CSUI.Core/Iodine.CSUI.Core.csproj", "must pack AccessKit's licences into licenses/accesskit/.");
+        }
+
+        violations.AssertNone("Packages");
+    }
+
     [Fact]
     public void Packages_are_managed_centrally_and_pinned()
     {

@@ -189,7 +189,7 @@ public sealed record Theme
 /// </remarks>
 public static class Themes
 {
-    sealed class State
+    sealed class State : ITrimmable
     {
         public readonly Signal<ThemeMode> Mode = new(ThemeMode.System);
         public readonly Signal<SystemTheme> System = new(SystemTheme.Unknown);
@@ -200,14 +200,55 @@ public static class Themes
         /// <summary>While state styles are worked out: the scope they write to, which knows its node's theme.</summary>
         public StyleScope? Styling;
         Memo<Theme>? _app;
+        Owner _appRoot;
+        bool _kept;
 
         bool Dark_ => Mode.Value == ThemeMode.Dark || (Mode.Value == ThemeMode.System && System.Value == SystemTheme.Dark);
 
         /// <summary>
-        /// The app's theme as one memo, owned by nothing for the thread's life: a token binding depends on it
-        /// alone, not on the mode, the OS and both themes, and runs again only when the theme it shows changes.
+        /// The app's theme as one memo, owned by nothing: a token binding depends on it alone, not on the mode, the
+        /// OS and both themes, and runs again only when the theme it shows changes. It lasts until a trim finds
+        /// nothing reading it, and is made again by the next read.
         /// </summary>
-        public Memo<Theme> App => _app ??= Reactive.Root(_ => Reactive.Memo<Theme>(() => Dark_ ? Dark.Value : Light.Value, global::System.Collections.Generic.ReferenceEqualityComparer.Instance));
+        public Memo<Theme> App => _app ??= MakeApp();
+
+        public long ReservedBytes => 0;
+
+        Memo<Theme> MakeApp()
+        {
+            if (!_kept)
+            {
+                _kept = true;
+                Graph.Current.Keep(this);
+            }
+
+            return Reactive.Root(root =>
+            {
+                _appRoot = root;
+                return Reactive.Memo<Theme>(() => Dark_ ? Dark.Value : Light.Value, global::System.Collections.Generic.ReferenceEqualityComparer.Instance);
+            });
+        }
+
+        /// <summary>
+        /// Lets the memo go when nothing reads it. It is made the first time a token is read, which may be after a
+        /// large window's nodes, and a node that stays live keeps the graph's arrays from shrinking below it.
+        /// </summary>
+        public void TrimExcess()
+        {
+            if (_app is not { } app)
+            {
+                return;
+            }
+
+            var g = Graph.Current;
+            if (g.IsLive(app.Id, app.Gen) && g.Nodes[app.Id].SubsHead != 0)
+            {
+                return;
+            }
+
+            _app = null;
+            _appRoot.Dispose();
+        }
     }
 
 

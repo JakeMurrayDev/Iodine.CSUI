@@ -1454,8 +1454,8 @@ internal sealed class Graph
     }
 
     /// <summary>
-    /// Give back node and link slots above the highest live one (all of them once nothing is live) and
-    /// shrink the side tables. Live records keep their slots, so every live handle stays valid; a handle
+    /// Let the kept tables give back what they can first, which may free nodes, then give back node and link slots
+    /// above the highest live one (all of them once nothing is live) and shrink the side tables. Live records keep their slots, so every live handle stays valid; a handle
     /// to a slot given back stays stale, because a slot made again starts above its generation.
     /// </summary>
     internal void TrimExcess()
@@ -1463,6 +1463,15 @@ internal sealed class Graph
         if (Listener != 0 || CurrentOwner != 0 || _flushing || BatchDepth != 0)
         {
             throw new InvalidOperationException("Iodine: TrimExcess cannot run inside a computation, a batch or a flush.");
+        }
+
+        _kept.RemoveAll(static weak => !weak.TryGetTarget(out _));
+        for (int i = 0; i < _kept.Count; i++)
+        {
+            if (_kept[i].TryGetTarget(out var t))
+            {
+                t.TrimExcess();
+            }
         }
 
         int top = _nodeCount;
@@ -1562,15 +1571,6 @@ internal sealed class Graph
         foreach (var store in _stores)
         {
             (store as ITrimmable)?.TrimExcess();
-        }
-
-        _kept.RemoveAll(static weak => !weak.TryGetTarget(out _));
-        foreach (var weak in _kept)
-        {
-            if (weak.TryGetTarget(out var t))
-            {
-                t.TrimExcess();
-            }
         }
 
         Notes?.TrimExcess(_nodeCount);
