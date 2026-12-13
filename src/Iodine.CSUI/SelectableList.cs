@@ -30,6 +30,7 @@ public sealed class SelectableList<TKey> : IKeyedSource
     TKey _focused = default!;
     TKey _tab = default!;
     bool _hasFocused, _hasTab, _pendingFocus, _following, _focusIn, _windowActive = true;
+    int _focusedAt = -1;
     Effect _followTab;
     Node _root;
     Node _control;
@@ -268,6 +269,7 @@ public sealed class SelectableList<TKey> : IKeyedSource
             _focusKeys.Mark(_focused);
             _hasFocused = false;
             _focused = default!;
+            _focusedAt = -1;
             _focusVersion.Value++;
             _tabVersion.Value++;
         }
@@ -638,9 +640,17 @@ public sealed class SelectableList<TKey> : IKeyedSource
         int count = c.Count;
         TKey next = default!;
         bool has = false;
-        if (_hasFocused && c.IndexOf(_focused) >= 0)
+        int at = _hasFocused ? c.IndexOf(_focused) : -1;
+        if (at >= 0)
         {
+            _focusedAt = at;
             (next, has) = (_focused, true);
+        }
+        else if (_hasFocused && Nearby(c, _focusedAt) is var near and >= 0)
+        {
+            (next, has) = (c.KeyAt(near), true);
+            var held = _root.IsAlive ? _root.FocusedInWindow() : default;
+            Focus(next, near, reveal: held.IsAlive && _root.Contains(held));
         }
         else
         {
@@ -833,8 +843,40 @@ public sealed class SelectableList<TKey> : IKeyedSource
         }
     }
 
+    /// <summary>
+    /// The item to focus when the focused one has left the list: the first enabled one from where it was, else the
+    /// nearest enabled one before, as a list does when its focused row is deleted.
+    /// </summary>
+    static int Nearby(IKeyedCollection<TKey> c, int at)
+    {
+        int count = c.Count;
+        if (at < 0 || count == 0)
+        {
+            return -1;
+        }
+
+        for (int i = Math.Min(at, count - 1); i < count; i++)
+        {
+            if (!c.IsDisabled(i))
+            {
+                return i;
+            }
+        }
+
+        for (int i = Math.Min(at, count) - 1; i >= 0; i--)
+        {
+            if (!c.IsDisabled(i))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
     void Focus(TKey key, int index, bool reveal, bool focusRow = true)
     {
+        _focusedAt = index;
         bool moved = !_hasFocused || !Eq.Equals(_focused, key);
         if (moved)
         {

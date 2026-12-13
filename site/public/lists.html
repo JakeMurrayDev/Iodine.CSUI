@@ -184,6 +184,8 @@ contacts.<span class="m">Value</span> = list;                                   
 
 <p>The row function receives a <code>VirtualRow&lt;T&gt;</code>, not an item. Its <code>Item</code> and <code>Index</code> are tracked: when the row scrolls out at one end and is given the item coming in at the other, the bindings that read them run, and nothing is built. So read <code>row.Item</code> inside bindings, as above, never once while building.</p>
 
+<p>A row holding focus is the exception: when it scrolls out of view it is kept, drawn nowhere, until focus leaves it. A field being typed in goes on editing its own item, and the arrow keys step on from it.</p>
+
 <p>The number is an estimate of a row's height. Each row is laid out at its real height once it has been shown, and the list keeps the scroll position steady as estimates are corrected, so rows may differ in height.</p>
 
 <h3 id="placing-and-moving-the-list">Placing and moving the list<a class="anchor" href="#placing-and-moving-the-list"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>

@@ -545,7 +545,11 @@ internal interface ITreeRows<TKey>
 /// Represents a tree of items from data, read as the list of the rows that show: each root, and the children of each
 /// expanded item under it, in order.
 /// </summary>
-/// <remarks>Expanding or collapsing an item, or new data, flattens the tree again when something next reads it.</remarks>
+/// <remarks>
+/// Expanding or collapsing an item, or new data, flattens the tree again when something next reads it. Each key shows
+/// once, where it is first met: an item met again, under another parent or under itself in data that loops, is left
+/// out, so a cycle ends rather than recursing without end.
+/// </remarks>
 /// <typeparam name="T">The type of the items.</typeparam>
 /// <typeparam name="TKey">The type of the keys.</typeparam>
 public sealed class TreeCollection<T, TKey> : IKeyedCollection<TKey>, ITreeRows<TKey>
@@ -685,8 +689,12 @@ public sealed class TreeCollection<T, TKey> : IKeyedCollection<TKey>, ITreeRows<
             var children = _children(item);
             var key = _key(item);
             int at = _rows.Count;
+            if (!_index.TryAdd(key, at))
+            {
+                continue;
+            }
+
             _rows.Add(new TreeRow(item, level, parent, children is { Count: > 0 }));
-            _index.TryAdd(key, at);
             if (children is { Count: > 0 } && Expanded.HoldsUntracked(key))
             {
                 Add(children, level + 1, at);

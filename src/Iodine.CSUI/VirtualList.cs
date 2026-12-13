@@ -291,6 +291,9 @@ internal interface IVirtualList
 /// not used; space rows with their own padding or margins.</para>
 /// <para>A <see cref="Orientation.Horizontal"/> list runs its items left to right and scrolls sideways; all of the
 /// above holds with widths for heights.</para>
+/// <para>A row with focus on it or inside it is kept when it scrolls out of view, where its item lies, and drawn
+/// nowhere. Typing goes on reaching its item, assistive technology keeps its place, and the arrow keys step on from it.
+/// Once focus has left it, the next scroll reuses it. If its item leaves the list, focus moves out of it first.</para>
 /// <para>A row's own signals stay with the row, not the item. State that should follow an item as rows are reused
 /// (expanded, checked) belongs in a <see cref="RowState{T, TKey, TValue}"/>.</para>
 /// </remarks>
@@ -309,10 +312,12 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     readonly float _estimate;
     readonly int _overscan;
     readonly bool _horizontal;
-    readonly Node _node, _top, _bottom;
+    readonly Node _node, _top, _bottom, _gap;
     readonly Rows _rows = new();
     readonly List<Slot> _active = new(), _next = new();
     readonly Stack<Slot> _spare = new();
+    Slot? _kept;
+    int _keptAt;
 
     IReadOnlyList<T> _items = Array.Empty<T>();
     int _count, _first;
@@ -344,8 +349,10 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         st.AlignItems = Align.Stretch;
         _top = UI.Div();
         _bottom = UI.Div();
+        _gap = UI.Div();
         store.MutableStyle(_top).FlexShrink = 0;
         store.MutableStyle(_bottom).FlexShrink = 0;
+        store.MutableStyle(_gap).FlexShrink = 0;
         store.AddChild(_node, _top);
         store.AddSegment(_node, _rows);
         store.AddChild(_node, _bottom);
@@ -388,7 +395,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
 
     /// <summary>Gets the number of rows made so far, in view or kept for reuse.</summary>
     /// <value>The number of rows.</value>
-    public int RowCount => _active.Count + _spare.Count;
+    public int RowCount => _active.Count + _spare.Count + (_kept is null ? 0 : 1);
 
     /// <summary>Gets which way the list runs.</summary>
     /// <value>The list's orientation.</value>
@@ -440,6 +447,24 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         _stale = true;
         using (Reactive.BatchScope())
         {
+            if (_kept is { } kept)
+            {
+                var item = kept.Row.ItemSignal.Peek();
+                int at = _keptAt < _count && EqualityComparer<T>.Default.Equals(items[_keptAt], item) ? _keptAt : IndexOf(items, item);
+                if (at >= 0)
+                {
+                    _keptAt = at;
+                    kept.Row.IndexSignal.Set(at);
+                }
+                else
+                {
+                    LetGoOfFocus(kept);
+                    kept.Row.Leave();
+                    _spare.Push(kept);
+                    _kept = null;
+                }
+            }
+
             for (int k = 0; k < _active.Count; k++)
             {
                 var row = _active[k];
@@ -603,6 +628,14 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     {
         var store = _node.Store;
         int oldFirst = _first, oldEnd = _first + _active.Count;
+        int holding = RowHoldingFocus();
+        if (_kept is { } was && !Holds(was, holding))
+        {
+            was.Row.Leave();
+            _spare.Push(was);
+            _kept = null;
+        }
+
         for (int k = 0; k < _active.Count; k++)
         {
             int i = oldFirst + k;
@@ -611,9 +644,16 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
                 continue;
             }
 
-            LetGoOfFocus(_active[k]);
-            _active[k].Row.Leave();
-            _spare.Push(_active[k]);
+            var leaving = _active[k];
+            if (_kept is null && Holds(leaving, holding))
+            {
+                (_kept, _keptAt) = (leaving, i);
+                continue;
+            }
+
+            LetGoOfFocus(leaving);
+            leaving.Row.Leave();
+            _spare.Push(leaving);
         }
         _next.Clear();
         using (Reactive.BatchScope())
@@ -624,6 +664,11 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
                 if (i >= oldFirst && i < oldEnd)
                 {
                     slot = _active[i - oldFirst];
+                }
+                else if (_kept is { } kept && i == _keptAt)
+                {
+                    slot = kept;
+                    _kept = null;
                 }
                 else if (_spare.Count > 0)
                 {
@@ -646,9 +691,22 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
             _next.Clear();
             _first = first;
             _rows.Nodes.Clear();
+            bool keptAbove = _kept is not null && _keptAt < first;
+            if (keptAbove)
+            {
+                _rows.Nodes.Add((_kept!.Node.Id, _kept.Node.Gen));
+                _rows.Nodes.Add((_gap.Id, _gap.Gen));
+            }
+
             for (int k = 0; k < _active.Count; k++)
             {
                 _rows.Nodes.Add((_active[k].Node.Id, _active[k].Node.Gen));
+            }
+
+            if (_kept is not null && !keptAbove)
+            {
+                _rows.Nodes.Add((_gap.Id, _gap.Gen));
+                _rows.Nodes.Add((_kept.Node.Id, _kept.Node.Gen));
             }
 
             store.RebuildChildren(_node.Id);
@@ -660,8 +718,50 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
                 }
             }
 
+            if (_kept is null && _gap.IsAlive && store.Tree.Parent(_gap.Id) == _node.Id)
+            {
+                store.Tree.Unlink(_gap.Id);
+            }
+
             Spacers();
         }
+    }
+
+    /// <summary>The row that focus is on or inside, as the list's child, or 0: one walk up from the focused node.</summary>
+    int RowHoldingFocus()
+    {
+        var store = _node.Store;
+        var held = store.FocusedIn(_node.Id);
+        if (!held.IsAlive)
+        {
+            return 0;
+        }
+
+        var tree = store.Tree;
+        for (int a = held.Id; a != 0; a = tree.Parent(a))
+        {
+            if (tree.Parent(a) == _node.Id)
+            {
+                return a;
+            }
+        }
+
+        return 0;
+    }
+
+    static bool Holds(Slot slot, int row) => row != 0 && slot.Node.IsAlive && slot.Node.Id == row;
+
+    static int IndexOf(IReadOnlyList<T> items, T item)
+    {
+        for (int i = 0; i < items.Count; i++)
+        {
+            if (EqualityComparer<T>.Default.Equals(items[i], item))
+            {
+                return i;
+            }
+        }
+
+        return -1;
     }
 
     /// <summary>A row is about to stop showing its item: focus inside it moves out first, so typing never reaches the next item it shows.</summary>
@@ -687,12 +787,30 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         return slot;
     }
 
-    /// <summary>Size the space above and below the rows to the items they stand for.</summary>
+    /// <summary>
+    /// Size the space above and below the rows to the items they stand for, and, with a row kept for focus out of view,
+    /// the space between it and the rows.
+    /// </summary>
     void Spacers()
     {
         var store = _node.Store;
+        int end = _first + _active.Count;
         float above = (float)Offset(_first);
-        float below = (float)(Offset(_count) - Offset(_first + _active.Count));
+        float below = (float)(Offset(_count) - Offset(end));
+        if (_kept is not null)
+        {
+            if (_keptAt < _first)
+            {
+                above = (float)Offset(_keptAt);
+                Size(store, _gap, (float)(Offset(_first) - Offset(_keptAt + 1)));
+            }
+            else
+            {
+                below = (float)(Offset(_count) - Offset(_keptAt + 1));
+                Size(store, _gap, (float)(Offset(_keptAt) - Offset(end)));
+            }
+        }
+
         Size(store, _top, above);
         Size(store, _bottom, below);
 
@@ -784,6 +902,14 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         {
             s.Owner.Dispose();
         }
+
+        _kept?.Owner.Dispose();
+        _kept = null;
+        if (_gap.IsAlive && store.Tree.Parent(_gap.Id) == 0)
+        {
+            store.FreeSubtree(_gap.Id);
+        }
+
         foreach (var s in _spare)
         {
             s.Owner.Dispose();

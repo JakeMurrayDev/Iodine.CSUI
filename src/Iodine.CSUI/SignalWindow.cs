@@ -2508,6 +2508,11 @@ public sealed partial class SignalWindow : IDisposable
             }
             return;
         }
+        if (old.IsAlive)
+        {
+            Remember(old);
+        }
+
         _focused = n;
         _focusVisible = visible;
         if (_spaceHeld != default)
@@ -2573,6 +2578,46 @@ public sealed partial class SignalWindow : IDisposable
 
     readonly int[] _withinIds = new int[WithinPath], _withinGens = new int[WithinPath];
     int _withinCount;
+
+    const int Recent = 16;
+    readonly int[] _recentIds = new int[Recent], _recentGens = new int[Recent];
+    int _recentNext, _recentCount;
+
+    /// <summary>Notes a node that is losing focus, newest last, keeping the last <see cref="Recent"/>.</summary>
+    void Remember(Node n)
+    {
+        _recentIds[_recentNext] = n.Id;
+        _recentGens[_recentNext] = n.Gen;
+        _recentNext = (_recentNext + 1) % Recent;
+        _recentCount = Math.Min(_recentCount + 1, Recent);
+    }
+
+    /// <summary>
+    /// Returns the node that most recently had focus and still can take it: alive, in the window, not disabled, not
+    /// the focused node and not inside <paramref name="outside"/>. A popup returns focus here when its trigger is gone.
+    /// </summary>
+    internal Node RecentFocus(Node outside)
+    {
+        var tree = _store.Tree;
+        for (int k = 1; k <= _recentCount; k++)
+        {
+            int at = (_recentNext - k + Recent) % Recent;
+            int id = _recentIds[at];
+            if (id == _focused.Id || !tree.IsLive(id, _recentGens[at]) || !Contains(id) || !_store.CanFocus(id))
+            {
+                continue;
+            }
+
+            if (outside.IsAlive && _store.Within(id, outside.Id))
+            {
+                continue;
+            }
+
+            return new Node(_store, id, _recentGens[at]);
+        }
+
+        return default;
+    }
 
     /// <summary>
     /// The focused node was freed, or left the window: take focus off it and give it to the nearest node it was inside
