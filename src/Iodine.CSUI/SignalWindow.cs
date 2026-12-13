@@ -447,7 +447,7 @@ public sealed partial class SignalWindow : IDisposable
             _store.TickTransitions(_dispatcher.Now);
         }
 
-        if (!Changed)
+        if (!Changed && !_host.NeedsPresent)
         {
             return false;
         }

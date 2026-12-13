@@ -64,7 +64,18 @@ public sealed unsafe class GpuContext : IDisposable
     nint _id;
     int _errors;
     volatile bool _lost;
-    bool _disposed;
+    bool _disposed, _fallback;
+    int _generation, _failures, _quickLosses;
+    long _retryAt, _recoveredAt;
+    readonly Lock _holdLock = new();
+    readonly Dictionary<int, int> _holders = [];
+    readonly Dictionary<int, (nint Queue, nint Device, nint Adapter)> _retired = [];
+
+    /// <summary>How long a recovered device must last for a loss after it to count as a fresh one, in milliseconds.</summary>
+    const long QuickLossMs = 10_000;
+
+    /// <summary>The longest wait between attempts to get a device again, in milliseconds.</summary>
+    const long LongestWaitMs = 30_000;
 
     /// <summary>Occurs when the device reports an error that nothing captured, or a renderer refuses a frame the device
     /// can't hold.</summary>
@@ -74,19 +85,39 @@ public sealed unsafe class GpuContext : IDisposable
     /// </remarks>
     public event Action<GpuError>? Error;
 
-    /// <summary>Occurs once, when the device is lost: its driver crashed or reset, the GPU was removed, or the device
-    /// was destroyed.</summary>
+    /// <summary>Occurs when the device is lost: its driver crashed or reset, the GPU was removed, or the device was
+    /// destroyed.</summary>
     /// <remarks>
-    /// <para>From then on renderers and windows drawing with this context draw nothing and make no WebGPU calls, and
-    /// <see cref="IsLost"/> is <see langword="true"/>. To draw again, make a new context and new windows on it.</para>
-    /// <para>It is raised on whichever thread WebGPU tells the loss on, usually the one polling or drawing. It is not
-    /// raised for disposing the context. The loss is also posted to <see cref="Diagnostics.Message"/>.</para>
+    /// <para>Until the context has a device again, renderers and windows drawing with it draw nothing and make no WebGPU
+    /// calls, and <see cref="IsLost"/> is <see langword="true"/>. The next frame a window or <see cref="HeadlessHost"/>
+    /// draws asks for a new adapter and device; once it has one, <see cref="Recovered"/> is raised, and every window
+    /// and host on the context makes its renderer again and draws all of its scene, so the app need do nothing.</para>
+    /// <para>It is raised once for each device lost, on whichever thread WebGPU tells the loss on, usually the one
+    /// polling or drawing. It is not raised for disposing the context. The loss is also posted to
+    /// <see cref="Diagnostics.Message"/>.</para>
     /// </remarks>
     public event Action<GpuDeviceLoss>? DeviceLost;
 
-    /// <summary>Gets a value indicating whether the device has been lost.</summary>
-    /// <value><see langword="true"/> once <see cref="DeviceLost"/> has been raised; otherwise, <see langword="false"/>.</value>
+    /// <summary>Occurs when the context has a device again after <see cref="DeviceLost"/>.</summary>
+    /// <remarks>
+    /// <para>It is raised on the thread that drew the frame which got the new device. Windows and hosts on the context
+    /// make their renderers again as they next draw; glyphs, paths and images are uploaded again from what the text
+    /// system keeps, so nothing has to be loaded twice.</para>
+    /// <para>When no device can be had, as when the GPU was removed and no other is there, each later frame waits
+    /// longer before asking again: half a second, then twice as long each time, up to 30 seconds. A device lost again
+    /// within 10 seconds of being recovered waits the same way, so a GPU that keeps failing isn't asked every frame.
+    /// The recovery is also posted to <see cref="Diagnostics.Message"/>.</para>
+    /// </remarks>
+    public event Action? Recovered;
+
+    /// <summary>Gets a value indicating whether the device has been lost and not yet recovered.</summary>
+    /// <value><see langword="true"/> from <see cref="DeviceLost"/> until <see cref="Recovered"/>; otherwise,
+    /// <see langword="false"/>.</value>
     public bool IsLost => _lost;
+
+    /// <summary>Gets which device the context is on: 0 for the first, and one more each time it recovers.</summary>
+    /// <value>The count of recoveries. A renderer made on one device draws nothing once the context is on another.</value>
+    internal int Generation => Volatile.Read(ref _generation);
 
     /// <summary>Gets how many errors <see cref="Error"/> has reported for this context.</summary>
     /// <value>The count since the context was made.</value>
@@ -146,7 +177,7 @@ public sealed unsafe class GpuContext : IDisposable
     /// <exception cref="InvalidOperationException">No adapter or device is available.</exception>
     internal static GpuContext CreateOffscreen(bool forceFallbackAdapter)
     {
-        var g = new GpuContext();
+        var g = new GpuContext { _fallback = forceFallbackAdapter };
         try
         {
             g.Request(null, forceFallbackAdapter);
@@ -269,6 +300,170 @@ public sealed unsafe class GpuContext : IDisposable
         AdapterType = props.AdapterType.ToString();
     }
 
+    /// <summary>
+    /// Gets a device again after a loss, if it is time to ask: on the thread that draws, before it draws.
+    /// </summary>
+    /// <param name="compatibleSurface">A surface the new adapter must be able to present to, or <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> when the context has a device that isn't lost; otherwise, <see langword="false"/>,
+    /// and the frame should draw nothing.</returns>
+    /// <remarks>
+    /// The lost device's callbacks are cut off before it is released, so its own end isn't taken for a loss of the new
+    /// one. What the old device made is released by its owners as they make their renderers again: WebGPU keeps a
+    /// released device alive until the last thing it made is released.
+    /// </remarks>
+    internal bool TryRecover(Surface* compatibleSurface)
+    {
+        if (!_lost)
+        {
+            return true;
+        }
+
+        long now = Environment.TickCount64;
+        if (_disposed || now < _retryAt)
+        {
+            return false;
+        }
+
+        lock (s_lock)
+        {
+            s_contexts.Remove(_id);
+        }
+
+        Retire(_generation, ((nint)Queue, (nint)Device, (nint)Adapter));
+        Queue = null;
+        Device = null;
+        Adapter = null;
+        try
+        {
+            Request(compatibleSurface, _fallback);
+        }
+        catch (InvalidOperationException e)
+        {
+            _failures++;
+            _retryAt = now + Wait(_failures);
+            Diagnostics.Report(DiagnosticOrigin.Gpu, "Getting a GPU device again failed, attempt " + _failures + ": " + e.Message, e);
+            return false;
+        }
+
+        _failures = 0;
+        _recoveredAt = now;
+        _lost = false;
+        Interlocked.Increment(ref _generation);
+        Diagnostics.Report(DiagnosticOrigin.Gpu, "The GPU device was recovered on " + AdapterName + " (" + Backend + ").");
+        if (Recovered is { } handlers)
+        {
+            try
+            {
+                handlers();
+            }
+            catch (Exception e)
+            {
+                Diagnostics.Report(DiagnosticOrigin.Gpu, "A GpuContext.Recovered handler threw: " + e.Message, e);
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Counts a renderer or target made on a device, which keeps that device's handles until it is disposed.</summary>
+    /// <param name="generation">The device's <see cref="Generation"/>.</param>
+    internal void Hold(int generation)
+    {
+        lock (_holdLock)
+        {
+            _holders[generation] = _holders.GetValueOrDefault(generation) + 1;
+        }
+    }
+
+    /// <summary>Lets go of a renderer or target made on a device; the last one on a lost device releases its handles.</summary>
+    /// <param name="generation">The device's <see cref="Generation"/>.</param>
+    internal void Let(int generation)
+    {
+        (nint Queue, nint Device, nint Adapter) handles = default;
+        lock (_holdLock)
+        {
+            if (!_holders.TryGetValue(generation, out int held))
+            {
+                return;
+            }
+
+            if (held > 1)
+            {
+                _holders[generation] = held - 1;
+                return;
+            }
+
+            _holders.Remove(generation);
+            if (!_retired.Remove(generation, out handles))
+            {
+                return;
+            }
+        }
+
+        Release(handles);
+    }
+
+    /// <summary>Gets how many devices the context has replaced and not yet released, for checks that a recovery lets
+    /// go of the old device once nothing made on it is left.</summary>
+    /// <value>The count of lost devices whose handles are still held.</value>
+    internal int RetiredDevices
+    {
+        get
+        {
+            lock (_holdLock)
+            {
+                return _retired.Count;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Puts a lost device's handles aside until the last renderer and target made on it is disposed, or releases them
+    /// now if there are none.
+    /// </summary>
+    /// <param name="generation">The lost device's <see cref="Generation"/>.</param>
+    /// <param name="handles">Its queue, device and adapter.</param>
+    /// <remarks>
+    /// wgpu-native, as shipped, breaks the next device's submissions if a device's queue and device handles are both
+    /// released while things it made are still alive, so a recovered context holds them until those are gone.
+    /// </remarks>
+    void Retire(int generation, (nint Queue, nint Device, nint Adapter) handles)
+    {
+        lock (_holdLock)
+        {
+            if (_holders.GetValueOrDefault(generation) > 0)
+            {
+                _retired[generation] = handles;
+                return;
+            }
+        }
+
+        Release(handles);
+    }
+
+    void Release((nint Queue, nint Device, nint Adapter) handles)
+    {
+        if (handles.Queue != 0)
+        {
+            Api.QueueRelease((Queue*)handles.Queue);
+        }
+
+        if (handles.Device != 0)
+        {
+            Api.DeviceRelease((Device*)handles.Device);
+        }
+
+        if (handles.Adapter != 0)
+        {
+            Api.AdapterRelease((Adapter*)handles.Adapter);
+        }
+    }
+
+    /// <summary>Gets how long to wait before asking for a device again: half a second, doubling, up to 30 seconds.</summary>
+    /// <param name="attempts">How many attempts in a row have failed, or losses come quickly; at least 1.</param>
+    /// <returns>The wait, in milliseconds.</returns>
+    internal static long Wait(int attempts) => Math.Min(LongestWaitMs, 500L << Math.Clamp(attempts - 1, 0, 6));
+
     /// <summary>Blocks until all submitted GPU work has completed.</summary>
     /// <remarks>On a lost device it returns at once.</remarks>
     public void WaitIdle()
@@ -313,6 +508,18 @@ public sealed unsafe class GpuContext : IDisposable
         }
 
         _lost = true;
+        long now = Environment.TickCount64;
+        if (_generation > 0 && now - _recoveredAt < QuickLossMs)
+        {
+            _quickLosses++;
+            _retryAt = now + Wait(_quickLosses);
+        }
+        else
+        {
+            _quickLosses = 0;
+            _retryAt = 0;
+        }
+
         Diagnostics.Report(DiagnosticOrigin.Gpu, "The GPU device was lost (" + reason + "): " + message);
         var handlers = DeviceLost;
         if (handlers is null)
@@ -350,6 +557,18 @@ public sealed unsafe class GpuContext : IDisposable
         lock (s_lock)
         {
             s_contexts.Remove(_id);
+        }
+
+        (nint, nint, nint)[] retired;
+        lock (_holdLock)
+        {
+            retired = [.. _retired.Values];
+            _retired.Clear();
+        }
+
+        foreach (var handles in retired)
+        {
+            Release(handles);
         }
 
         if (Queue != null)
@@ -572,6 +791,7 @@ internal record struct GpuFrameStats
 internal sealed unsafe partial class SceneRenderer : IDisposable
 {
     readonly GpuContext _gpu;
+    readonly int _generation;
     readonly WebGPU _api;
     readonly GlyphAtlas _atlas, _colorAtlas;
     readonly ImagePages _images;
@@ -608,6 +828,11 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
     /// <summary>How many renderers have been made and not disposed, for checks that closing a window frees its own.</summary>
     internal static int Live => Volatile.Read(ref s_live);
 
+    /// <summary>Gets a value indicating whether the renderer can't draw: its device is lost, or the context has
+    /// recovered onto another device, and what it made belongs to the old one.</summary>
+    /// <value><see langword="true"/> when its owner should make a new renderer, or wait for the device.</value>
+    internal bool Stale => _gpu.IsLost || _gpu.Generation != _generation;
+
     /// <summary>Gets the texture format of the targets the renderer draws into.</summary>
     /// <value>The format its pipelines were made for.</value>
     public TextureFormat Format { get; }
@@ -623,6 +848,8 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
     public SceneRenderer(GpuContext gpu, TextureFormat format, TextSystem text)
     {
         _gpu = gpu;
+        _generation = gpu.Generation;
+        gpu.Hold(_generation);
         _api = gpu.Api;
         _atlas = text.Atlas;
         _colorAtlas = text.ColorAtlas;
@@ -954,7 +1181,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         var stats = new GpuFrameStats();
-        if (_gpu.IsLost)
+        if (Stale)
         {
             return stats;
         }
@@ -1276,7 +1503,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
 
         _disposed = true;
         Interlocked.Decrement(ref s_live);
-        if (!_gpu.IsLost)
+        if (!Stale)
         {
             _api.QueueSubmit(_gpu.Queue, 0, null);
         }
@@ -1318,6 +1545,8 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
             _api.RenderPipelineRelease(_spriteGreen);
             _api.RenderPipelineRelease(_spriteBlue);
         }
+
+        _gpu.Let(_generation);
     }
 
     struct GrowBuffer : IDisposable
@@ -1404,7 +1633,12 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
 internal sealed unsafe class OffscreenTarget : IDisposable
 {
     readonly GpuContext _gpu;
+    readonly int _generation;
     bool _disposed;
+
+    /// <summary>Gets a value indicating whether the texture belongs to a device the context no longer draws with.</summary>
+    /// <value><see langword="true"/> while the device is lost and after the context recovers onto another.</value>
+    internal bool Stale => _gpu.IsLost || _gpu.Generation != _generation;
 
     /// <summary>Gets the texture rendered into.</summary>
     /// <value>The texture, in <see cref="Format"/>.</value>
@@ -1432,6 +1666,8 @@ internal sealed unsafe class OffscreenTarget : IDisposable
     public OffscreenTarget(GpuContext gpu, uint width, uint height)
     {
         _gpu = gpu;
+        _generation = gpu.Generation;
+        gpu.Hold(_generation);
         Width = width; Height = height;
         var td = new TextureDescriptor
         {
@@ -1453,7 +1689,7 @@ internal sealed unsafe class OffscreenTarget : IDisposable
     public byte[] ReadPixels()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_gpu.IsLost)
+        if (Stale)
         {
             throw new InvalidOperationException("Iodine: The GPU device was lost, so the texture has no pixels to read.");
         }
@@ -1510,6 +1746,7 @@ internal sealed unsafe class OffscreenTarget : IDisposable
         _gpu.Api.TextureViewRelease(View);
         GpuBytes.Releasing(_gpu.Api, Texture);
         _gpu.Api.TextureRelease(Texture);
+        _gpu.Let(_generation);
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]

@@ -1,1 +1,2 @@
 #nullable enable
+Iodine.CSUI.Rendering.GpuContext.Recovered -> System.Action?

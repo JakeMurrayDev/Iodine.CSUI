@@ -409,6 +409,53 @@ static unsafe class ShellCheck
         blurred.Dispose();
         frosted.Dispose();
         Pump(2);
+        DeviceLossCheck(text);
+    }
+
+    /// <summary>Two windows on one context lose its device: the next frames get a new one, and both draw again on it.</summary>
+    static void DeviceLossCheck(TextSystem text)
+    {
+        var one = new PlatformWindow(new WindowOptions { Title = "Device lost", Size = new Size(300, 200) }, text);
+        var two = new PlatformWindow(new WindowOptions { Title = "Same device", Size = new Size(300, 200), Background = WindowBackground.Transparent }, text);
+        var first = SignalWindow.Mount(one, () => Div().SizeFull().Bg(Rgba.Hex(0x2060C0)).P(20).Child(Text("One")));
+        var second = SignalWindow.Mount(two, () => Div().SizeFull().Bg(Rgba.Hex(0xC06020).WithAlpha(0.8f)).P(20).Child(Text("Two")));
+        int recovered = 0, losses = 0, drewOne = 0, drewTwo = 0;
+        one.Frame += () =>
+        {
+            if (first.Draw() && recovered > 0 && first.LastStats.DrawCalls > 0)
+            {
+                drewOne++;
+            }
+        };
+        two.Frame += () =>
+        {
+            if (second.Draw() && recovered > 0 && second.LastStats.DrawCalls > 0)
+            {
+                drewTwo++;
+            }
+        };
+        Pump(3);
+        var gpu = one.Gpu;
+        gpu.DeviceLost += _ => losses++;
+        gpu.Recovered += () => recovered++;
+        var message = "Device lost for the shell check"u8;
+        fixed (byte* bytes = message)
+        {
+            GpuContext.LostEntry(Silk.NET.WebGPU.DeviceLostReason.Unknown, bytes, (void*)gpu.CallbackId);
+        }
+
+        one.RequestFrame();
+        two.RequestFrame();
+        PumpUntil(() => drewOne > 0 && drewTwo > 0);
+        Check("a lost device is replaced at the next frame, and both windows on it draw again with nothing asked of the app",
+            two.Gpu == gpu && losses == 1 && recovered == 1 && !gpu.IsLost && drewOne > 0 && drewTwo > 0,
+            $"{losses} lost, {recovered} recovered, frames drawn after: {drewOne} and {drewTwo}");
+        Check("once both have made their renderers again, the old device is released", gpu.RetiredDevices == 0, $"{gpu.RetiredDevices} held");
+        first.Dispose();
+        second.Dispose();
+        one.Dispose();
+        two.Dispose();
+        Pump(2);
     }
 
     static void Check(string what, bool ok, string detail = "")

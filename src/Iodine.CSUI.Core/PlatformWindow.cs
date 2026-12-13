@@ -524,7 +524,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
     SDL_Window* _window;
     IntPtr _metalView;
     Surface* _surface;
-    readonly SceneRenderer _renderer;
+    SceneRenderer _renderer;
     readonly TextureFormat _format = TextureFormat.Bgra8Unorm;
     int _pixelWidth, _pixelHeight, _configuredWidth, _configuredHeight;
     float _scale = 1, _toLogical = 1;
@@ -1035,12 +1035,26 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
     GpuFrameStats IRenderHost.Present(Scene scene) => Present(scene);
 
+    bool IRenderHost.NeedsPresent => _renderer.Stale;
+
     /// <summary>Renders a scene on the GPU and shows it.</summary>
     /// <param name="scene">The scene to render.</param>
     /// <returns>The GPU's timings for the frame.</returns>
     internal GpuFrameStats Present(Scene scene)
     {
-        if (_closing || !_visible || _configuredWidth <= 0 || Gpu.IsLost)
+        if (_closing || !_visible)
+        {
+            return default;
+        }
+
+        if (_renderer.Stale && !Renew())
+        {
+            _unpresented = scene;
+            _frameRequested = true;
+            return default;
+        }
+
+        if (_configuredWidth <= 0)
         {
             return default;
         }
@@ -1085,6 +1099,31 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             api.TextureViewRelease(view);
             api.TextureRelease(st.Texture);
         }
+    }
+
+    /// <summary>
+    /// Makes the renderer again on the context's new device after a loss, and configures the surface for it: the
+    /// scene is then drawn whole, glyphs and images uploaded again.
+    /// </summary>
+    /// <returns><see langword="true"/> when the window can draw; <see langword="false"/> while there is no device.</returns>
+    bool Renew()
+    {
+        if (!Gpu.TryRecover(_surface))
+        {
+            return false;
+        }
+
+        var renderer = new SceneRenderer(Gpu, _format, Text) { ClearColor = _renderer.ClearColor };
+        _renderer.Dispose();
+        _renderer = renderer;
+        if (_background != WindowBackground.Opaque)
+        {
+            _alpha = TransparentAlpha();
+        }
+
+        _configuredWidth = _configuredHeight = 0;
+        Configure();
+        return true;
     }
 
     internal void Handle(SDL_Event* e)
