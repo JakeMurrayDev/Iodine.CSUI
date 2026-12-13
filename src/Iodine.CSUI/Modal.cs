@@ -84,6 +84,13 @@ internal sealed partial class UiStore
 
     ModalEntry[] _modals = [];
     int _modalCount;
+    ModalWatch? _modalWatch;
+
+    /// <summary>Takes a modal layer off when its node is freed, so no window goes on treating the rest as outside it.</summary>
+    sealed class ModalWatch(UiStore store) : IFreeWatcher
+    {
+        public void Freed(Node node) => store.SetModal(node, ModalMode.None, default);
+    }
 
     internal bool HasModals => _modalCount != 0;
 
@@ -103,28 +110,22 @@ internal sealed partial class UiStore
     /// <summary>Put a layer on (newest, or as it was if it is on already with another mode), or take it off.</summary>
     internal void SetModal(Node node, ModalMode mode, Node reach)
     {
-        int at = -1, kept = 0;
+        int at = -1;
         for (int i = 0; i < _modalCount; i++)
         {
-            var e = _modals[i];
-            if (!Tree.IsLive(e.Id, e.Gen))
+            if (_modals[i].Id == node.Id && _modals[i].Gen == node.Gen)
             {
-                continue;
+                at = i;
+                break;
             }
-
-            if (e.Id == node.Id && e.Gen == node.Gen)
-            {
-                at = kept;
-            }
-
-            _modals[kept++] = e;
         }
-        Array.Clear(_modals, kept, _modalCount - kept);
-        _modalCount = kept;
+
+        _modalWatch ??= new ModalWatch(this);
         if (at >= 0 && mode == ModalMode.None)
         {
             Array.Copy(_modals, at + 1, _modals, at, _modalCount - at - 1);
             _modals[--_modalCount] = default;
+            Unwatch(node, _modalWatch);
         }
         else if (at >= 0)
         {
@@ -139,6 +140,7 @@ internal sealed partial class UiStore
             }
 
             _modals[_modalCount++] = new ModalEntry { Id = node.Id, Gen = node.Gen, Mode = mode, Reach = reach };
+            Watch(node, _modalWatch);
         }
         else
         {
@@ -160,7 +162,7 @@ internal sealed partial class UiStore
         for (int i = _modalCount - 1; i >= 0; i--)
         {
             ref readonly var e = ref _modals[i];
-            if ((e.Mode & part) == 0 || !Tree.IsLive(e.Id, e.Gen) || Tree.StyleOf(e.Id).Hidden || RootOf(e.Id) != root)
+            if ((e.Mode & part) == 0 || Tree.StyleOf(e.Id).Hidden || RootOf(e.Id) != root)
             {
                 continue;
             }

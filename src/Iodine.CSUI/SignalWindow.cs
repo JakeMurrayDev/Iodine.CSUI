@@ -67,7 +67,7 @@ public sealed partial class SignalWindow : IDisposable
     int _downClicks;
     MouseButton _downButton = NoButton;
     const MouseButton NoButton = (MouseButton)byte.MaxValue;
-    Node _focused;
+    readonly FocusManager _focus;
     Node _capture;
 
     Hitbox[] _hits = new Hitbox[64];
@@ -109,7 +109,7 @@ public sealed partial class SignalWindow : IDisposable
 
     /// <summary>Gets the node with focus.</summary>
     /// <value>The focused node, or <see langword="default"/> when none has focus.</value>
-    public Node Focused => _focused.IsAlive ? _focused : default;
+    public Node Focused => _focus.Focused;
 
     NativeMenuBar? _menuBar;
 
@@ -191,6 +191,7 @@ public sealed partial class SignalWindow : IDisposable
         _host = host;
         _windowHost = host as IWindowHost;
         _store = UiStore.Current;
+        _focus = new FocusManager(this, _store);
         _app = app;
         if (host is PlatformWindow)
         {
@@ -256,9 +257,8 @@ public sealed partial class SignalWindow : IDisposable
         try { _owner.Dispose(); }
         catch (Exception e) { error = e; }
         _store.RemoveWindow(_root.Id);
-        _focused = _capture = default;
-        _withinCount = 0;
-        _leaving = 0;
+        _capture = default;
+        _focus.Reset();
         _motion.StopAll();
         _store.ClearRestyles(_root.Id);
         if (_root.IsAlive)
@@ -299,7 +299,7 @@ public sealed partial class SignalWindow : IDisposable
         }
     }
 
-    bool Contains(int id)
+    internal bool Contains(int id)
     {
         var tree = _store.Tree;
         int n = id;
@@ -327,7 +327,7 @@ public sealed partial class SignalWindow : IDisposable
     {
         _store.Graph.Validate();
         _store.Validate();
-        var held = _focused;
+        var held = _focus.Held;
         if (_disposed || held == default)
         {
             return;
@@ -466,7 +466,7 @@ public sealed partial class SignalWindow : IDisposable
             }
         }
 
-        if (SettleFocus() && _store.StatesQueued)
+        if (_focus.Settle() && _store.StatesQueued)
         {
             ResolveQueued();
         }
@@ -1865,7 +1865,7 @@ public sealed partial class SignalWindow : IDisposable
         using var _ = Reactive.BatchScope();
         _handlerNode = default;
         IdleTrim.Touch();
-        SettleFocus();
+        _focus.Settle();
 
         try { return DispatchEvent(e); }
         catch (Exception error)
@@ -2081,7 +2081,7 @@ public sealed partial class SignalWindow : IDisposable
     bool OnMouseDown(in MouseDownEvent d, ref bool bar)
     {
         _mouse = d.Position;
-        _keyboardFocus = false;
+        _focus.FromKeyboard = false;
         if (BarMouseDown(d)) { bar = true; return true; }
         HitTest(d.Position, _path);
         _downPath.Clear();
@@ -2236,7 +2236,7 @@ public sealed partial class SignalWindow : IDisposable
     {
         if (!k.Key.IsModifier())
         {
-            _keyboardFocus = true;
+            _focus.FromKeyboard = true;
         }
         else if (k.Key is Key.AltLeft or Key.AltRight)
         {
@@ -2297,7 +2297,7 @@ public sealed partial class SignalWindow : IDisposable
         }
         if (k.Key == Key.Tab && (k.Modifiers & ~Modifiers.Shift) == 0)
         {
-            MoveFocus(backward: (k.Modifiers & Modifiers.Shift) != 0);
+            _focus.MoveByTab(backward: (k.Modifiers & Modifiers.Shift) != 0);
             return true;
         }
 
@@ -2487,313 +2487,43 @@ public sealed partial class SignalWindow : IDisposable
     /// Move focus to <paramref name="n"/> (or nowhere, for <c>default</c>), telling both nodes. Focus shows as
     /// visible when it came from the keyboard, or lands on a text field.
     /// </summary>
-    internal void SetFocus(Node n)
-    {
-        _leaving = 0;
-        if (!n.IsAlive || !Contains(n.Id) || !_store.CanHoldFocus(n.Id))
-        {
-            n = default;
-        }
-
-        var old = Focused;
-        bool visible = n.IsAlive && (_keyboardFocus || (_store.Ui[n.Id].Flags & UiFlags.Editor) != 0);
-        if (n == old)
-        {
-            _focused = n;
-            _focusVisible = visible;
-            if (n.IsAlive)
-            {
-                _store.SetState(n.Id, NodeStates.FocusVisible, visible);
-                _store.ShowRing(n.Id, visible);
-            }
-            return;
-        }
-        if (old.IsAlive)
-        {
-            Remember(old);
-        }
-
-        _focused = n;
-        _focusVisible = visible;
-        if (_spaceHeld != default)
-        {
-            ReleaseSpace();
-        }
-
-        using (Reactive.BatchScope())
-        {
-            Span<int> path = stackalloc int[WithinPath];
-            int count = 0;
-            if (n.IsAlive)
-            {
-                count = FocusStatesOn(n, visible, path);
-            }
-
-            var tree = _store.Tree;
-            for (int i = 0; i < count; i++)
-            {
-                _withinIds[i] = path[i];
-                _withinGens[i] = tree.Generation(path[i]);
-            }
-
-            _withinCount = count;
-
-            if (old.IsAlive)
-            {
-                FocusStatesOff(old, path[..count], count == WithinPath ? n.Id : 0);
-            }
-
-            if (old.IsAlive)
-            {
-                _store.FocusChanged(old.Id, focused: false);
-            }
-
-            if (n.IsAlive && n == _focused)
-            {
-                _store.FocusChanged(n.Id, focused: true);
-            }
-
-            if (n == _focused)
-            {
-                _store.WindowFocus(this, n);
-            }
-        }
-        ResetBlink();
-        UpdateTextInput();
-        if (old.IsAlive)
-        {
-            _store.Tree.MarkChanged(old.Id, ChangeMarks.States);
-        }
-
-        if (n.IsAlive)
-        {
-            _store.Tree.MarkChanged(n.Id, ChangeMarks.States);
-        }
-
-        _accessDirty = true;
-    }
+    internal void SetFocus(Node n) => _focus.Set(n);
 
     /// <summary>Takes focus away from whatever has it.</summary>
     public void ClearFocus() => SetFocus(default);
 
-    readonly int[] _withinIds = new int[WithinPath], _withinGens = new int[WithinPath];
-    int _withinCount;
-
-    const int Recent = 16;
-    readonly int[] _recentIds = new int[Recent], _recentGens = new int[Recent];
-    int _recentNext, _recentCount;
-
-    /// <summary>Notes a node that is losing focus, newest last, keeping the last <see cref="Recent"/>.</summary>
-    void Remember(Node n)
-    {
-        _recentIds[_recentNext] = n.Id;
-        _recentGens[_recentNext] = n.Gen;
-        _recentNext = (_recentNext + 1) % Recent;
-        _recentCount = Math.Min(_recentCount + 1, Recent);
-    }
-
     /// <summary>
-    /// Returns the node that most recently had focus and still can take it: alive, in the window, not disabled, not
-    /// the focused node and not inside <paramref name="outside"/>. A popup returns focus here when its trigger is gone.
+    /// Returns the node that most recently had focus and still can take it, outside <paramref name="outside"/>. A popup
+    /// returns focus here when its trigger is gone.
     /// </summary>
-    internal Node RecentFocus(Node outside)
+    internal Node RecentFocus(Node outside) => _focus.RecentFocus(outside);
+
+    /// <summary><paramref name="id"/> is about to leave the window or show something else: focus inside it lets go.</summary>
+    internal void Leaving(int id) => _focus.Leaving(id);
+
+    internal bool FocusVisible => _focus.Visible;
+
+    /// <summary>Focus is about to move: a key held down on the node losing it lets go without pressing it.</summary>
+    internal void FocusLeaving()
     {
-        var tree = _store.Tree;
-        for (int k = 1; k <= _recentCount; k++)
+        if (_spaceHeld != default)
         {
-            int at = (_recentNext - k + Recent) % Recent;
-            int id = _recentIds[at];
-            if (id == _focused.Id || !tree.IsLive(id, _recentGens[at]) || !Contains(id) || !_store.CanFocus(id))
-            {
-                continue;
-            }
-
-            if (outside.IsAlive && _store.Within(id, outside.Id))
-            {
-                continue;
-            }
-
-            return new Node(_store, id, _recentGens[at]);
-        }
-
-        return default;
-    }
-
-    /// <summary>
-    /// The focused node was freed, or left the window: take focus off it and give it to the nearest node it was inside
-    /// that can hold it, or to none. Keys and text would otherwise go to a node no one sees. Returns whether focus moved.
-    /// </summary>
-    bool KeepFocusAttached()
-    {
-        var held = _focused;
-        if (held.IsAlive && Contains(held.Id))
-        {
-            return false;
-        }
-
-        MoveFocusOut(held, 0);
-        return true;
-    }
-
-    /// <summary>
-    /// <paramref name="id"/> is about to leave the window or show something else (a virtual list's row put aside or
-    /// given another item): if focus is inside it, focus lets go of it once the lists are settled, unless something
-    /// asks for focus first, as a list does to follow its focused item into the row now showing it. Otherwise keys and
-    /// text would go on to a node a reused row shows another item in.
-    /// </summary>
-    internal void Leaving(int id)
-    {
-        var held = _focused;
-        if (!held.IsAlive)
-        {
-            return;
-        }
-
-        var tree = _store.Tree;
-        for (int a = held.Id; a != 0; a = tree.Parent(a))
-        {
-            if (a == id)
-            {
-                _leaving = id;
-                _windowHost?.RequestFrame();
-                return;
-            }
+            ReleaseSpace();
         }
     }
 
-    /// <summary>
-    /// Lets go of focus a row left (see <see cref="Leaving"/>) and of focus on a node no longer in the window. Returns
-    /// whether focus moved.
-    /// </summary>
-    bool SettleFocus()
+    /// <summary>Focus moved: the caret blinks from the start, and text input and the accessibility tree follow.</summary>
+    internal void FocusMoved()
     {
-        int leaving = _leaving;
-        _leaving = 0;
-        var held = _focused;
-        if (leaving != 0 && held.IsAlive)
-        {
-            var tree = _store.Tree;
-            for (int a = held.Id; a != 0; a = tree.Parent(a))
-            {
-                if (a == leaving)
-                {
-                    MoveFocusOut(held, leaving);
-                    return true;
-                }
-            }
-        }
-
-        return held != default && KeepFocusAttached();
-    }
-
-    void MoveFocusOut(Node held, int leaving)
-    {
-        var tree = _store.Tree;
-        Node next = default;
-        int i = 0;
-        if (leaving != 0)
-        {
-            while (i < _withinCount && _withinIds[i] != leaving)
-            {
-                i++;
-            }
-
-            i++;
-        }
-
-        for (; i < _withinCount; i++)
-        {
-            int id = _withinIds[i];
-            if (id != held.Id && tree.IsLive(id, _withinGens[i]) && Contains(id) && _store.CanFocus(id))
-            {
-                next = new Node(_store, id, _withinGens[i]);
-                break;
-            }
-        }
-
-        using (Reactive.BatchScope())
-        {
-            for (int k = 0; k < _withinCount; k++)
-            {
-                if (tree.IsLive(_withinIds[k], _withinGens[k]))
-                {
-                    _store.SetState(_withinIds[k], NodeStates.FocusWithin, false);
-                }
-            }
-
-            _withinCount = 0;
-            _focused = default;
-            _focusVisible = false;
-            if (_spaceHeld != default)
-            {
-                ReleaseSpace();
-            }
-
-            if (held.IsAlive)
-            {
-                _store.SetState(held.Id, NodeStates.Focused, false);
-                _store.SetState(held.Id, NodeStates.FocusVisible, false);
-                _store.ShowRing(held.Id, false);
-                _store.FocusChanged(held.Id, focused: false);
-                tree.MarkChanged(held.Id, ChangeMarks.States);
-            }
-
-            _store.WindowFocus(this, default);
-        }
-
         ResetBlink();
         UpdateTextInput();
         _accessDirty = true;
-        if (next.IsAlive)
-        {
-            SetFocus(next);
-        }
     }
 
-    bool _focusVisible;
-    int _leaving;
+    /// <summary>Gets the id of the window's root, where the focus states stop.</summary>
+    internal int RootId => _root.Id;
 
-    internal bool FocusVisible => _focusVisible && _focused.IsAlive;
-
-    bool _keyboardFocus;
     readonly List<(int Id, int Gen)> _pressed = new();
-
-    const int WithinPath = 64;
-
-    int FocusStatesOn(Node n, bool visible, Span<int> path)
-    {
-        _store.SetState(n.Id, NodeStates.Focused, true);
-        _store.SetState(n.Id, NodeStates.FocusVisible, visible);
-        _store.ShowRing(n.Id, visible);
-        var tree = _store.Tree;
-        int count = 0;
-        for (int a = n.Id; a != 0; a = a == _root.Id ? 0 : tree.Parent(a))
-        {
-            _store.SetState(a, NodeStates.FocusWithin, true);
-            if (count < path.Length)
-            {
-                path[count++] = a;
-            }
-        }
-        return count;
-    }
-
-    void FocusStatesOff(Node n, ReadOnlySpan<int> path, int deep)
-    {
-        _store.SetState(n.Id, NodeStates.Focused, false);
-        _store.SetState(n.Id, NodeStates.FocusVisible, false);
-        _store.ShowRing(n.Id, false);
-        var tree = _store.Tree;
-        for (int a = n.Id; a != 0; a = a == _root.Id ? 0 : tree.Parent(a))
-        {
-            if (path.Contains(a) || deep != 0 && _store.Within(deep, a))
-            {
-                return;
-            }
-
-            _store.SetState(a, NodeStates.FocusWithin, false);
-        }
-    }
 
     void ClearPressed()
     {
@@ -2854,181 +2584,10 @@ public sealed partial class SignalWindow : IDisposable
     }
 
     /// <summary>
-    /// Tab and Shift+Tab: the next or previous focusable node in tree order, skipping hidden subtrees,
-    /// wrapping at either end. Walks the whole tree, which a key press can afford.
+    /// The stop Tab (or Shift+Tab) goes to from <paramref name="current"/> (0 for none), within the modal layer that
+    /// keeps Tab to itself; 0 when there is none.
     /// </summary>
-    void MoveFocus(bool backward) => FocusTabStop(TabTarget(Focused.IsAlive ? Focused.Id : 0, backward));
-
-    /// <summary>
-    /// The stop Tab (or Shift+Tab) goes to from <paramref name="current"/> (0 for none): the next or previous in Tab
-    /// order, round past either end, within the modal layer that keeps Tab to itself; 0 when there is none.
-    /// </summary>
-    internal int TabTarget(int current, bool backward)
-    {
-        var tree = _store.Tree;
-        int first = 0, last = 0, before = 0, after = 0;
-        bool seen = false;
-        int root = _store.HasModals && _store.ModalLayer(_root.Id, ModalMode.TrapFocus, out _) is var layer and not 0 ? layer : _root.Id;
-        bool allControls = PlatformConventions.Current.KeyboardReach == KeyboardReach.AllControls;
-        if (_store.HasTabMoves)
-        {
-            var scan = new TabScan { Current = current, AllControls = allControls };
-            ScanTabOrder(root, root, ref scan);
-            (first, last, before, after, seen) = (scan.First, scan.Last, scan.Before, scan.After, scan.Seen);
-        }
-        else
-        {
-            var walk = new TabScan { Current = current };
-            if (allControls)
-            {
-                WalkTabOrder<EveryControl>(root, ref walk);
-            }
-            else
-            {
-                WalkTabOrder<TextAndLists>(root, ref walk);
-            }
-
-            (first, last, before, after, seen) = (walk.First, walk.Last, walk.Before, walk.After, walk.Seen);
-        }
-
-        return !seen ? (backward ? last : first)
-            : backward ? (before != 0 ? before : last)
-            : (after != 0 ? after : first);
-    }
-
-    void WalkTabOrder<TReach>(int root, ref TabScan s)
-        where TReach : struct, ITabReach
-    {
-        var tree = _store.Tree;
-        for (int id = root; id != 0;)
-        {
-            var flags = _store.Ui[id].Flags;
-            bool hidden = tree.StyleOf(id).Hidden || _store.IsInert(id, flags);
-            bool disabled = (flags & UiFlags.Disabled) != 0;
-            bool stop = (flags & (UiFlags.Focusable | UiFlags.NotTabStop)) == UiFlags.Focusable
-                && (!disabled || (flags & UiFlags.FocusableDisabled) != 0)
-                && TReach.Reaches(this, id, flags);
-            if (!hidden && id == s.Current)
-            {
-                s.Seen = true;
-            }
-            else if (!hidden && stop)
-            {
-                if (s.First == 0)
-                {
-                    s.First = id;
-                }
-
-                s.Last = id;
-                if (!s.Seen)
-                {
-                    s.Before = id;
-                }
-                else if (s.After == 0)
-                {
-                    s.After = id;
-                }
-            }
-            int next = hidden || disabled ? 0 : tree.FirstChild(id);
-            if (next == 0)
-            {
-                int n = id;
-                while (n != root && tree.NextSibling(n) == 0)
-                {
-                    n = tree.Parent(n);
-                }
-
-                next = n == root ? 0 : tree.NextSibling(n);
-            }
-            id = next;
-        }
-    }
-
-    interface ITabReach
-    {
-        static abstract bool Reaches(SignalWindow window, int id, UiFlags flags);
-    }
-
-    struct EveryControl : ITabReach
-    {
-        public static bool Reaches(SignalWindow window, int id, UiFlags flags) => true;
-    }
-
-    struct TextAndLists : ITabReach
-    {
-        public static bool Reaches(SignalWindow window, int id, UiFlags flags) => window.ReachedInTextAndLists(id, flags);
-    }
-
-    struct TabScan
-    {
-        public int Current, First, Last, Before, After;
-        public bool Seen, AllControls;
-    }
-
-    bool ReachedInTextAndLists(int id, UiFlags flags) =>
-        (flags & UiFlags.Editor) != 0
-        || _store.AccessOf(id)?.Role is Role.TextField or Role.TextArea or Role.SearchBox or Role.PasswordField or Role.ComboBox
-            or Role.List or Role.ListBox or Role.Tree or Role.Table or Role.Grid;
-
-    void ScanTabOrder(int id, int root, ref TabScan s)
-    {
-        var tree = _store.Tree;
-        var flags = _store.Ui[id].Flags;
-        bool hidden = tree.StyleOf(id).Hidden || _store.IsInert(id, flags);
-        bool disabled = (flags & UiFlags.Disabled) != 0;
-        bool stop = (flags & (UiFlags.Focusable | UiFlags.NotTabStop)) == UiFlags.Focusable
-            && (!disabled || (flags & UiFlags.FocusableDisabled) != 0)
-            && (s.AllControls || ReachedInTextAndLists(id, flags));
-        if (!hidden && id == s.Current)
-        {
-            s.Seen = true;
-        }
-        else if (!hidden && stop)
-        {
-            if (s.First == 0)
-            {
-                s.First = id;
-            }
-
-            s.Last = id;
-            if (!s.Seen)
-            {
-                s.Before = id;
-            }
-            else if (s.After == 0)
-            {
-                s.After = id;
-            }
-        }
-        if (!hidden && !disabled)
-        {
-            for (int c = tree.FirstChild(id); c != 0; c = tree.NextSibling(c))
-            {
-                if (!_store.TabMoved(c, root))
-                {
-                    ScanTabOrder(c, root, ref s);
-                }
-            }
-        }
-
-        for (int from = 0, moved; (moved = _store.TabMovedAfter(id, ref from)) != 0;)
-        {
-            if (_store.TabMoved(moved, root) && _store.TabOpenAbove(moved, root))
-            {
-                ScanTabOrder(moved, root, ref s);
-            }
-        }
-    }
-
-    void FocusTabStop(int target)
-    {
-        if (target != 0)
-        {
-            var node = _store.NodeOf(target);
-            SetFocus(node);
-            RequestScrollIntoView(node, ScrollAlign.Nearest, animate: false, byUser: true);
-        }
-    }
+    internal int TabTarget(int current, bool backward) => _focus.TabTarget(current, backward);
 
     /// <inheritdoc />
     /// <remarks>
@@ -3061,9 +2620,8 @@ public sealed partial class SignalWindow : IDisposable
         finally
         {
             _store.RemoveWindow(_root.Id);
-            _focused = _capture = default;
-            _withinCount = 0;
-            _leaving = 0;
+            _capture = default;
+            _focus.Reset();
             _blinkTimer.Cancel();
             _animationTimer.Cancel();
             _barTimer.Cancel();
