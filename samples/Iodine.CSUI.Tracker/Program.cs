@@ -87,13 +87,7 @@ sealed class IssueWindow : IIssueWindow
 
     public SignalWindow Window => _window;
 
-    public void Focus()
-    {
-        if (_platform.State == WindowState.Minimized)
-        {
-            _platform.State = WindowState.Normal;
-        }
-    }
+    public void Focus() => _platform.Activate();
 
     public void Close() => _platform.Close();
 }

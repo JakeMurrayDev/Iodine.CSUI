@@ -13,8 +13,11 @@ namespace Iodine.CSUI;
 /// so text that changes length a little reuses a run of its own size, and the arrays grow (by half)
 /// only when no freed run of the needed class is left. Runs never move, so an offset stays valid until
 /// its run is freed. Once every run has been freed, the arena starts again from the front.</para>
-/// <para>Freed runs of one class are not merged into larger ones. Text whose lengths drift far over a
-/// long session can leave free runs of sizes nothing asks for any more.</para>
+/// <para>Freed runs of one class are not merged into larger ones. Text that only gets longer, as a label appended to
+/// on every change, leaves each run it outgrows unused, so the arrays grow to a few times what the text needs; what
+/// that allocates follows how far the text grew (a test holds a label grown to 2,005 characters under 512 bytes a
+/// character). Text whose lengths drift far over a long session can leave free runs of sizes nothing asks for any
+/// more.</para>
 /// </remarks>
 /// <typeparam name="T">The type of the values the runs hold.</typeparam>
 internal class SlotArena<T> where T : unmanaged

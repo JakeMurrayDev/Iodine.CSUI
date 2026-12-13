@@ -194,9 +194,9 @@ static unsafe class AppBench
         var mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window.SdlWindow));
         double hz = mode != null && mode->refresh_rate > 0 ? mode->refresh_rate : 60;
         double period = 1000.0 / hz;
-        var pending = new List<long>();
-        var latencies = new List<double>();
-        var presents = new List<long>();
+        var pending = new List<long>(64);
+        var latencies = new List<double>(o.Seconds * 40);
+        var presents = new List<long>((int)(o.Seconds * hz * 1.25) + 1024);
         int unchanged = 0;
         bool running = true;
         window.Frame += () =>
@@ -248,7 +248,7 @@ static unsafe class AppBench
                     }
                     else if (kind < 85)
                     {
-                        app.UpdateEvery10th();
+                        app.ToggleEvery10th();
                     }
                     else
                     {
@@ -257,6 +257,7 @@ static unsafe class AppBench
                 });
             }
         }) { IsBackground = true };
+        ShellCheck.WarmUp(app);
         var warm = Stopwatch.StartNew();
         while (warm.Elapsed < TimeSpan.FromSeconds(2))
         {
@@ -266,11 +267,11 @@ static unsafe class AppBench
         presents.Clear();
         latencies.Clear();
         unchanged = 0;
+        poster.Start();
+        long start = Stopwatch.GetTimestamp();
         long gcBefore = GC.CollectionCount(0);
         long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
-        poster.Start();
-        var clock = Stopwatch.StartNew();
-        while (clock.Elapsed < TimeSpan.FromSeconds(o.Seconds))
+        while (Stopwatch.GetElapsedTime(start) < TimeSpan.FromSeconds(o.Seconds))
         {
             Platform.RunOnce(wait: true);
         }
@@ -300,7 +301,7 @@ static unsafe class AppBench
         var sorted = latencies.Order().ToList();
         md.AppendLine(CultureInfo.InvariantCulture, $"## Input to present, and missed frames ({o.Seconds} s in a real window)");
         md.AppendLine();
-        md.AppendLine(CultureInfo.InvariantCulture, $"The table of 1,000 rows in a 960 × 640 window on a {hz:F0} Hz display, presenting with Fifo (vsync). A thread posts an input to the loop every 30–70 ms: a wheel scroll (40%), a click selecting a row (30%), every tenth label changed (15%) or the counter (15%). The counter also moves every frame, so each refresh should bring a frame. Latency runs from posting the input to the end of the present that shows it, so it includes waiting for the loop and for the display; the OS's own input queue comes before it and isn't counted.");
+        md.AppendLine(CultureInfo.InvariantCulture, $"The table of 1,000 rows in a 960 × 640 window on a {hz:F0} Hz display, presenting with Fifo (vsync). A thread posts an input to the loop every 30–70 ms: a wheel scroll (40%), a click selecting a row (30%), every tenth label changed (15%: \" !!!\" added, or taken off again, so labels keep their length) or the counter (15%). Before it, every row is selected once, the labels changed both ways and the table scrolled to its end and back, so what is measured is the app in use, not the first time each thing happens. The counter also moves every frame, so each refresh should bring a frame. Latency runs from posting the input to the end of the present that shows it, so it includes waiting for the loop and for the display; the OS's own input queue comes before it and isn't counted.");
         md.AppendLine();
         md.AppendLine("<!-- table: latency -->");
         md.AppendLine("| inputs | p50 ms | p95 ms | p99 ms | max ms | inputs that changed nothing |");

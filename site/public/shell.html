@@ -86,6 +86,7 @@
 window.<span class="m">Closed</span> += () =&gt; <span class="f">Save</span>(window.<span class="m">Placement</span>);</code></pre></div>
 
 <ul>
+  <li><strong>Bringing a window forward.</strong> <code>Activate()</code> puts a window in front of the app's others and gives it the keyboard, showing it again if it was minimized: for the document a second launch opens, or the window a notification belongs to. <code>IsActive</code> says whether it has the keyboard. Taking the keyboard from another app is the OS's call: macOS allows it, Windows flashes the taskbar button instead unless your app is in front.</li>
   <li><strong>Title bars.</strong> <code>Standard</code> is the OS's own. <code>Hidden</code> runs the content under it: on macOS the window's own buttons stay over its top-left corner, and <code>WindowControls</code> says where, so the content can leave room; elsewhere the window has no title bar and resizes from its edges. <code>None</code> is a window with no frame.</li>
   <li><strong>Backgrounds.</strong> <code>Opaque</code>; <code>Transparent</code>, where what is behind the window shows wherever the content draws nothing; and <code>Material</code>, the OS's blurred window material behind the content (vibrancy on macOS, Mica on Windows 11).</li>
 </ul>

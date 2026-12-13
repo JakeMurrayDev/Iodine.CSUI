@@ -194,6 +194,43 @@ public sealed unsafe partial class PlatformWindow
         }
     }
 
+    /// <summary>Gets a value indicating whether the window has the keyboard: it is the key window of the app in front.</summary>
+    /// <value><see langword="true"/> while keys come to this window; <see langword="false"/> while another window or app has them.</value>
+    public bool IsActive => _window != null && !_closing && (SDL_GetWindowFlags(_window) & SDL_WindowFlags.SDL_WINDOW_INPUT_FOCUS) != 0;
+
+    /// <summary>
+    /// Brings the window in front of the app's other windows and gives it the keyboard, showing it again first if it is
+    /// minimized.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// For a window that should come forward when asked: the document a second launch opens, the window a notification
+    /// belongs to, one chosen from a list of the app's windows. It asks the OS, which may finish after the call returns:
+    /// the window's <see cref="Input"/> then gets a <see cref="WindowFocusEvent"/>, and <see cref="IsActive"/> is true.
+    /// </para>
+    /// <para>
+    /// Between the app's own windows it always works. Whether an app in the background may take the keyboard from the
+    /// one in front is the OS's to decide. macOS makes the app active unless the person is busy in another one. Windows
+    /// lets only the app in front, or one it hands the foreground to, take it; otherwise the window's taskbar button
+    /// flashes. On Wayland the compositor decides, and may only mark the window as wanting attention. A full-screen
+    /// window stays full screen.
+    /// </para>
+    /// </remarks>
+    public void Activate()
+    {
+        if (_window == null || _closing)
+        {
+            return;
+        }
+
+        if ((SDL_GetWindowFlags(_window) & SDL_WindowFlags.SDL_WINDOW_MINIMIZED) != 0)
+        {
+            SDL_RestoreWindow(_window);
+        }
+
+        SDL_RaiseWindow(_window);
+    }
+
     /// <summary>Gets where the window is, its size and its state, to save and open it there again with <see cref="WindowOptions.At(WindowPlacement)"/>.</summary>
     /// <value>The placement: the position and size the window last had while neither minimized, maximized nor full screen, and its state now.</value>
     public WindowPlacement Placement => new(_normalPosition, _normalSize, State == WindowState.Minimized ? WindowState.Normal : State);

@@ -21,7 +21,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         "field type", "field caret", "field drag", "field blink",
         "area type", "area undo", "area compose", "area lines", "area scroll",
         "rich type", "rich undo", "rich format", "rich colour",
-        "text rewrap", "text select",
+        "text rewrap", "text select", "text long bidi line",
         "animate colors", "animate widths", "timer text", "frame callback",
         "draw fade", "draw spin", "draw scrollbars", "draw glide", "draw fling", "draw images", "draw svg", "draw colour glyphs", "draw subpixel text",
         "draw gif kept", "draw gif streamed", "draw backdrop", "draw backdrop moving", "draw stretch", "draw pinch",
@@ -64,6 +64,40 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         long appListCopy = 32 + 24 + 1000 * IntPtr.Size;
         long bytes = Measure(_ => { app.SwapRows(); app.Draw(); }, (appListCopy + 128) * Frames);
         (bytes / Frames).Should().BeInRange(appListCopy, appListCopy + 128);
+    }
+
+    /// <summary>
+    /// A label that grows a little each frame, as one appended to does. The stores its text lives in grow by half when
+    /// full, so what the frames allocate is in proportion to how far the text grew: under 512 bytes for each character
+    /// the label ends with (it measured 388, 778 KB for 2,005 characters). A store grown only to the length it needs
+    /// costs the whole length again on every frame whose text is longer: the line breaker's scratch did, and this label
+    /// then allocated 8.8 MB. The app bench's session had grown its labels so, and that was most of what its window
+    /// allocated.
+    /// </summary>
+    [Fact]
+    public void A_label_that_grows_each_frame_allocates_in_proportion_to_how_far_it_grew()
+    {
+        const int Steps = 500;
+        var label = new Signal<string>("Grows");
+        var next = new string[Steps];
+        for (int i = 0; i < Steps; i++)
+        {
+            next[i] = (i == 0 ? label.Peek() : next[i - 1]) + " !!!";
+        }
+
+        var window = SignalWindow.Mount(new CpuHost(TextSystem.CreateDefault()), () => Iodine.CSUI.UI.Div().SizeFull()
+            .Child(Iodine.CSUI.UI.Text(() => label.Value).NoWrap()));
+        window.Draw();
+        long a0 = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < Steps; i++)
+        {
+            label.Value = next[i];
+            window.Draw();
+        }
+
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - a0;
+        window.Dispose();
+        allocated.Should().BeLessThan(512L * next[^1].Length);
     }
 
     /// <summary>
@@ -1260,6 +1294,11 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
 
         if (name.StartsWith("text"))
         {
+            if (name == "text long bidi line")
+            {
+                return LongBidiLine(host, out app);
+            }
+
             const string paragraph = "Wrapped text keeps its glyphs, and breaking it into lines again for a new width "
                 + "reuses the line records it already holds: nothing here should need the garbage collector. مرحبا 你好 😀";
             Node box = default, text = default;
@@ -1448,6 +1487,35 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             }
             ,
             _ => throw new ArgumentException(name),
+        };
+    }
+
+    /// <summary>
+    /// One line of 200 words, Arabic and English in turn, with a selection dragged across it each frame. Finding the
+    /// character under the pointer, and painting the line, put its words in visual order; up to 128 words that is done
+    /// on the stack, and past that it once took three new arrays every time.
+    /// </summary>
+    static Action<int> LongBidiLine(IRenderHost host, out IDisposable app)
+    {
+        var words = new System.Text.StringBuilder();
+        for (int w = 0; w < 100; w++)
+        {
+            words.Append("word مرحبا ");
+        }
+
+        Node text = default;
+        var window = SignalWindow.Mount(host, () => Iodine.CSUI.UI.Div().SizeFull().P(10)
+            .Child(text = Iodine.CSUI.UI.Text(words.ToString()).NoWrap().Selectable()));
+        window.Draw();
+        app = window;
+        text.Layout.Height.Should().BeLessThan(40, "the 200 words are one line");
+        var at = text.WindowPosition;
+        return i =>
+        {
+            window.Dispatch(new MouseDownEvent(new Point(at.X + 5, at.Y + 8), MouseButton.Left));
+            window.Dispatch(new MouseMoveEvent(new Point(at.X + 100 + i % 7 * 90, at.Y + 8)));
+            window.Dispatch(new MouseUpEvent(new Point(at.X + 100 + i % 7 * 90, at.Y + 8), MouseButton.Left));
+            window.Draw();
         };
     }
 

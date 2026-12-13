@@ -414,15 +414,15 @@ internal static class TextLayout
 
             pieces[p].Level = baseLevel;
         }
-        Span<byte> levels = count <= 128 ? stackalloc byte[count] : new byte[count];
-        Span<int> order = count <= 128 ? stackalloc int[count] : new int[count];
+        Span<byte> levels = count <= 128 ? stackalloc byte[count] : ReorderScratch.Levels(count);
+        Span<int> order = count <= 128 ? stackalloc int[count] : ReorderScratch.Order(count);
         for (int p = 0; p < count; p++)
         {
             levels[p] = pieces[p].Level;
         }
 
         BidiResolver.Reorder(levels, order);
-        Span<LinePiece> logical = count <= 64 ? stackalloc LinePiece[count] : new LinePiece[count];
+        Span<LinePiece> logical = count <= 64 ? stackalloc LinePiece[count] : ReorderScratch.Logical(count);
         pieces.AsSpan(0, count).CopyTo(logical);
         for (int p = 0; p < count; p++)
         {
@@ -430,6 +430,33 @@ internal static class TextLayout
         }
 
         return count;
+    }
+
+    /// <summary>
+    /// The thread's room for reordering a line too long for the stack: a mixed-direction line of over 128 words. Each
+    /// array is kept and grows to twice its size or more, so painting such a line again allocates nothing.
+    /// </summary>
+    static class ReorderScratch
+    {
+        [ThreadStatic] static byte[]? t_levels;
+        [ThreadStatic] static int[]? t_order;
+        [ThreadStatic] static LinePiece[]? t_logical;
+
+        public static Span<byte> Levels(int count) => Room(ref t_levels, count);
+
+        public static Span<int> Order(int count) => Room(ref t_order, count);
+
+        public static Span<LinePiece> Logical(int count) => Room(ref t_logical, count);
+
+        static Span<T> Room<T>(ref T[]? array, int count)
+        {
+            if (array == null || array.Length < count)
+            {
+                array = new T[Math.Max(count, (array?.Length ?? 0) * 2)];
+            }
+
+            return array.AsSpan(0, count);
+        }
     }
 
     /// <summary>Returns where a line starts, from its box's left edge, for an alignment.</summary>
