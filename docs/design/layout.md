@@ -61,7 +61,7 @@ UI.VirtualList<Message>(() => inbox.Value, 56, row =>
       return Div().OnClick(_ => open.Value = !open.Value).Children(…);
   })
   ```
-  When a row stops showing an item, its value is saved under the item's key, and the value for the next item it shows is loaded. A new list of items moves the values with their keys, so a reordered or filtered list keeps them. Only values other than the initial one are kept. `expanded[item]` reads or writes any item's value, shown or not; `Clear()` resets them all. The state outlives the list, and one state can serve several lists of the same items.
+  When a row stops showing an item, its value is saved under the item's key, and the value for the next item it shows is loaded. A new list of items moves the values with their keys, so a reordered or filtered list keeps them. Only values other than the initial one are kept. A row that scrolls out of the list or is given another item lets go of focus before the next key, so a field focused in it never edits the next item it shows; a list that follows its focused item to the row now showing it, as a listbox does, keeps focus on that item. A row put aside is no item's row: `RowOf` never returns it. `expanded[item]` reads or writes any item's value, shown or not; `Clear()` resets them all. The state outlives the list, and one state can serve several lists of the same items.
 
 **What it costs**, measured by `bench layout` on one thread after warm-up (Apple M5 Pro, .NET 10, two runs each). The first thirteen lay out a bare layout tree whose leaves have fixed sizes; frames run through a window with real text on a host with no GPU, except the last:
 

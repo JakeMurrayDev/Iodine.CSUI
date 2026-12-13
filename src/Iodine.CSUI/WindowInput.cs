@@ -505,6 +505,15 @@ internal sealed partial class UiStore
 
     internal bool InWindow(int id) => _windows.ContainsKey(RootOf(id));
 
+    /// <summary><paramref name="id"/> is about to leave its window or show something else: focus inside it moves out first.</summary>
+    internal void Leaving(int id)
+    {
+        if (_windows.Count > 0 && _windows.TryGetValue(RootOf(id), out var window))
+        {
+            window.Leaving(id);
+        }
+    }
+
     internal Node FocusedIn(int id) => _windows.TryGetValue(RootOf(id), out var window) ? window.Focused : default;
 
     internal Node HandlerNodeIn(int id) => _windows.TryGetValue(RootOf(id), out var window) ? window.HandlerNode : default;
