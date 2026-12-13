@@ -436,14 +436,24 @@ internal sealed partial class UiStore
             if (t.IsCompletedSuccessfully)
             {
                 dispatcher.Post(() =>
-            {
-                if (cts.IsCancellationRequested || !n.IsAlive)
                 {
-                    return;
-                }
+                    if (cts.IsCancellationRequested || !n.IsAlive)
+                    {
+                        return;
+                    }
 
-                SetImage(n, t.Result);
-            });
+                    SetImage(n, t.Result);
+                });
+            }
+            else if (t.Exception?.InnerException is { } error)
+            {
+                dispatcher.Post(() =>
+                {
+                    if (!cts.IsCancellationRequested && n.IsAlive)
+                    {
+                        Diagnostics.Report(DiagnosticOrigin.Image, "The image " + path + " could not be loaded: " + error.Message, error);
+                    }
+                });
             }
         }, TaskScheduler.Default);
     }
@@ -720,7 +730,10 @@ public static partial class UI
         UiStore.Current.NewContent(new NodeContent { Kind = ContentKind.Image, Image = image, Fit = fit, PixelScale = pixelScale });
 
     /// <summary>Makes a node that shows an image read and decoded from a file on the thread pool.</summary>
-    /// <remarks>Until the image arrives, the box is empty and sized by its style.</remarks>
+    /// <remarks>
+    /// Until the image arrives, the box is empty and sized by its style. One that cannot be read or decoded leaves the
+    /// box empty and says why through <see cref="Diagnostics.Message"/>.
+    /// </remarks>
     /// <param name="path">The image file's path.</param>
     /// <param name="fit">How the image fills its box.</param>
     /// <param name="pixelScale">The image pixels to a logical pixel: 2 for an image made for 2× displays.</param>

@@ -14,6 +14,9 @@ namespace Iodine.CSUI;
 /// (<see cref="AdvanceTime"/>), so timers and animations run the same way every time.</item>
 /// </list>
 /// <para>Each thread has its own (<see cref="Current"/>), and everything but posting belongs to that thread.</para>
+/// <para>Once its thread has ended, or <see cref="Shutdown"/> was called, it takes no more work: a post is dropped,
+/// and <see cref="InvokeAsync{T}(Func{T})"/> gives a cancelled task, as do calls still waiting at shutdown, so nothing
+/// awaits it for ever.</para>
 /// </remarks>
 public sealed class Dispatcher
 {
@@ -24,7 +27,9 @@ public sealed class Dispatcher
     public static Dispatcher Current => t_current ??= new Dispatcher();
 
     readonly int _thread = Environment.CurrentManagedThreadId;
+    readonly Thread _owner = Thread.CurrentThread;
     readonly ConcurrentQueue<WorkItem> _posted = new();
+    volatile bool _shutDown;
 
     TimerSlot[] _timers = new TimerSlot[8];
     int _timerHigh, _freeTimer = -1, _liveTimers, _stale;
@@ -112,6 +117,11 @@ public sealed class Dispatcher
     /// <param name="action">The action to run.</param>
     public void Post(Action action)
     {
+        if (_shutDown)
+        {
+            return;
+        }
+
         _posted.Enqueue(new WorkItem { Action = action });
         WakeHook?.Invoke();
     }
@@ -122,6 +132,11 @@ public sealed class Dispatcher
     /// <param name="state">The state to pass to <paramref name="callback"/>.</param>
     public void Post(SendOrPostCallback callback, object? state)
     {
+        if (_shutDown)
+        {
+            return;
+        }
+
         _posted.Enqueue(new WorkItem { Callback = callback, State = state });
         WakeHook?.Invoke();
     }
@@ -130,16 +145,65 @@ public sealed class Dispatcher
     /// <remarks>It is safe to call from any thread.</remarks>
     /// <typeparam name="T">The type of the function's result.</typeparam>
     /// <param name="fn">The function to run.</param>
-    /// <returns>A task that completes with the function's result, or with the exception it threw.</returns>
+    /// <returns>A task that completes with the function's result, or with the exception it threw; cancelled if the
+    /// dispatcher has shut down or its thread has ended, or shuts down before running it.</returns>
     public Task<T> InvokeAsync<T>(Func<T> fn)
     {
-        var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        Post(() =>
+        if (_shutDown || !_owner.IsAlive)
         {
-            try { done.SetResult(fn()); }
-            catch (Exception e) { done.SetException(e); }
-        });
-        return done.Task;
+            return Task.FromCanceled<T>(new CancellationToken(true));
+        }
+
+        var call = new Invocation<T>(fn);
+        _posted.Enqueue(new WorkItem { Callback = Invocation<T>.Run, State = call });
+        if (_shutDown)
+        {
+            CancelWaiting();
+        }
+
+        WakeHook?.Invoke();
+        return call.Done.Task;
+    }
+
+    /// <summary>
+    /// Stops taking work: calls to <see cref="InvokeAsync{T}(Func{T})"/> still waiting are cancelled, work posted and not
+    /// yet run is dropped, and later posts are dropped too.
+    /// </summary>
+    /// <remarks>It is safe to call from any thread, and more than once. Call it when a UI thread is done with its loop
+    /// and other threads may still be posting to it; timers already scheduled still run if the thread runs its loop.</remarks>
+    public void Shutdown()
+    {
+        _shutDown = true;
+        CancelWaiting();
+    }
+
+    void CancelWaiting()
+    {
+        while (_posted.TryDequeue(out var w))
+        {
+            (w.State as IWaiting)?.Cancel();
+        }
+    }
+
+    interface IWaiting
+    {
+        void Cancel();
+    }
+
+    sealed class Invocation<T>(Func<T> fn) : IWaiting
+    {
+        public readonly TaskCompletionSource<T> Done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public static readonly SendOrPostCallback Run = static state =>
+        {
+            var call = (Invocation<T>)state!;
+            try { call.Done.TrySetResult(call._fn()); }
+            catch (Exception e) { call.Done.TrySetException(e); }
+        };
+
+        readonly Func<T> _fn = fn;
+
+        public void Cancel() => Done.TrySetCanceled();
     }
 
     /// <summary>Runs an action on this dispatcher's thread.</summary>
@@ -285,14 +349,18 @@ public sealed class Dispatcher
             for (int n = _posted.Count; n > 0 && _posted.TryDequeue(out var w); n--)
             {
                 ran++;
-                if (w.Action != null)
+                try
                 {
-                    w.Action();
+                    if (w.Action != null)
+                    {
+                        w.Action();
+                    }
+                    else
+                    {
+                        w.Callback!(w.State);
+                    }
                 }
-                else
-                {
-                    w.Callback!(w.State);
-                }
+                catch (Exception error) when (Diagnostics.Handled(error)) { }
             }
             while (_due.TryPeek(out var e, out long due) && due <= now)
             {
@@ -316,7 +384,8 @@ public sealed class Dispatcher
                 }
 
                 ran++;
-                callback();
+                try { callback(); }
+                catch (Exception error) when (Diagnostics.Handled(error)) { }
             }
         }
         finally { scope?.Exit(); }

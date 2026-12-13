@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 
 using Iodine.CSUI;
@@ -135,6 +136,46 @@ public class TrimTests
     }
 
     [Fact]
+    public void A_trim_gives_back_memo_values_cleanups_and_selector_keys_and_counts_them()
+    {
+        OnFreshThread(() =>
+        {
+            var s = Signal(1.0);
+            var selected = Signal(0);
+            long fresh = UI.ReservedBytes;
+            var root = Reactive.CreateOwner();
+            var selector = Reactive.RunWithOwner(root, () =>
+            {
+                var sel = new Selector<int>(selected);
+                for (int i = 0; i < 100_000; i++)
+                {
+                    int k = i;
+                    var m = Reactive.Memo(() => s.Value * k);
+                    Reactive.Effect(() =>
+                    {
+                        _ = m.Value;
+                        _ = sel.IsSelected(k);
+                    });
+                    Reactive.OnCleanup(() => { });
+                }
+                return sel;
+            });
+            long peak = UI.ReservedBytes;
+            var g = Graph.Current;
+            long Beyond() => g.ReservedBytes - (long)g.Nodes.Length * Unsafe.SizeOf<Graph.NodeData>() - (long)g.Links.Length * Unsafe.SizeOf<Graph.Link>();
+            Beyond().Should().BeGreaterThan(100_000L * (sizeof(double) + 2 * IntPtr.Size + 3 * sizeof(int)));
+            root.Dispose();
+            UI.ReservedBytes.Should().BeGreaterThanOrEqualTo(peak);
+            Reactive.TrimExcess();
+            long trimmed = UI.ReservedBytes;
+            (peak - fresh).Should().BeGreaterThan(100_000L * (8 + 4 + 8));
+            trimmed.Should().BeLessThan(fresh + 64 * 1024);
+            Beyond().Should().BeLessThan(16 * 1024);
+            GC.KeepAlive(selector);
+        });
+    }
+
+    [Fact]
     public void A_trim_inside_an_effect_is_refused()
     {
         OnFreshThread(() =>
@@ -185,12 +226,14 @@ public class TrimTests
             d.AdvanceTime(TimeSpan.FromSeconds(15));
             d.RunDue();
             IdleTrim.Count.Should().Be(0);
+            long held = UI.ReservedBytes;
+            held.Should().BeGreaterThanOrEqualTo(open);
             d.AdvanceTime(TimeSpan.FromSeconds(16));
             d.RunDue();
             IdleTrim.Count.Should().Be(1);
             d.TimerCount.Should().Be(0);
             told.Should().ContainSingle();
-            told[0].Item1.Should().Be(open);
+            told[0].Item1.Should().Be(held);
             (told[0].Item2 < open / 4).Should().BeTrue($"{told[0].Item2:N0} B after, {open:N0} B before");
             small.Select(3);
             small.Draw().Should().BeTrue();

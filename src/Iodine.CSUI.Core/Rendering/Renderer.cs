@@ -252,7 +252,7 @@ public sealed unsafe class GpuContext : IDisposable
         Interlocked.Increment(ref s_uncaptured);
         try
         {
-            Console.Error.WriteLine("[wgpu] " + type + ": " + Marshal.PtrToStringUTF8((nint)message));
+            Diagnostics.Report(DiagnosticOrigin.Gpu, "wgpu " + type + ": " + Marshal.PtrToStringUTF8((nint)message));
         }
         catch (Exception e)
         {

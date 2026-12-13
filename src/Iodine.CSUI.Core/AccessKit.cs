@@ -551,7 +551,7 @@ internal sealed unsafe class WindowAccessibility : IDisposable
         catch (Exception e) { Report(e); }
     }
 
-    static void Report(Exception e) => Console.Error.WriteLine("Accessibility adapter: " + e);
+    static void Report(Exception e) => Diagnostics.Report(DiagnosticOrigin.Accessibility, "The accessibility adapter failed: " + e.Message, e);
 
     static string? s_forwarded;
     static void AddFocusForwarder(IntPtr nsWindow)

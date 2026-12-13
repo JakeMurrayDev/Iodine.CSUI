@@ -175,6 +175,16 @@ Iodine.CSUI.CursorStyle.ResizeNS = 10 -> Iodine.CSUI.CursorStyle
 Iodine.CSUI.CursorStyle.ResizeNWSE = 11 -> Iodine.CSUI.CursorStyle
 Iodine.CSUI.CursorStyle.Text = 2 -> Iodine.CSUI.CursorStyle
 Iodine.CSUI.CursorStyle.Wait = 7 -> Iodine.CSUI.CursorStyle
+Iodine.CSUI.DiagnosticMessage
+Iodine.CSUI.DiagnosticMessage.Error.get -> System.Exception?
+Iodine.CSUI.DiagnosticMessage.Origin.get -> Iodine.CSUI.DiagnosticOrigin
+Iodine.CSUI.DiagnosticMessage.Text.get -> string!
+Iodine.CSUI.DiagnosticOrigin
+Iodine.CSUI.DiagnosticOrigin.Accessibility = 1 -> Iodine.CSUI.DiagnosticOrigin
+Iodine.CSUI.DiagnosticOrigin.Gpu = 0 -> Iodine.CSUI.DiagnosticOrigin
+Iodine.CSUI.DiagnosticOrigin.Image = 3 -> Iodine.CSUI.DiagnosticOrigin
+Iodine.CSUI.DiagnosticOrigin.Platform = 2 -> Iodine.CSUI.DiagnosticOrigin
+Iodine.CSUI.Diagnostics
 Iodine.CSUI.Dialogs
 Iodine.CSUI.Dispatcher
 Iodine.CSUI.Dispatcher.AdvanceTime(System.TimeSpan span) -> void
@@ -192,6 +202,7 @@ Iodine.CSUI.Dispatcher.RunDue() -> int
 Iodine.CSUI.Dispatcher.Schedule(long due, long period, System.Action! callback) -> Iodine.CSUI.TimerHandle
 Iodine.CSUI.Dispatcher.Scope.get -> Iodine.CSUI.IDispatchScope?
 Iodine.CSUI.Dispatcher.Scope.set -> void
+Iodine.CSUI.Dispatcher.Shutdown() -> void
 Iodine.CSUI.Dispatcher.SynchronizationContext.get -> System.Threading.SynchronizationContext!
 Iodine.CSUI.Dispatcher.TimerCount.get -> int
 Iodine.CSUI.Dispatcher.UseManualTime(long? start = null) -> void
@@ -1671,6 +1682,10 @@ Iodine.CSUI.Typography.TextShaper.Glyphs -> Iodine.CSUI.Typography.ShapedGlyph[]
 Iodine.CSUI.Typography.TextShaper.Shape(System.ReadOnlySpan<char> text, System.ReadOnlySpan<Iodine.CSUI.Typography.FontRun> runs, Iodine.CSUI.TextDirection direction) -> Iodine.CSUI.Typography.ShapedParagraph
 Iodine.CSUI.Typography.TextShaper.Shape(System.ReadOnlySpan<char> text, in Iodine.CSUI.Typography.TextFont font, float size, Iodine.CSUI.TextDirection direction = Iodine.CSUI.TextDirection.Auto) -> Iodine.CSUI.Typography.ShapedParagraph
 Iodine.CSUI.Typography.TextShaper.TextShaper(Iodine.CSUI.Typography.FontCollection! fonts) -> void
+Iodine.CSUI.UnhandledErrorEventArgs
+Iodine.CSUI.UnhandledErrorEventArgs.Error.get -> System.Exception!
+Iodine.CSUI.UnhandledErrorEventArgs.Handled.get -> bool
+Iodine.CSUI.UnhandledErrorEventArgs.Handled.set -> void
 Iodine.CSUI.VectorPath
 Iodine.CSUI.VectorPath.Bounds.get -> Iodine.CSUI.Bounds
 Iodine.CSUI.VectorPath.Equals(Iodine.CSUI.VectorPath? other) -> bool
@@ -1763,6 +1778,7 @@ override Iodine.CSUI.ClipboardItem.GetHashCode() -> int
 override Iodine.CSUI.ColorStop.GetHashCode() -> int
 override Iodine.CSUI.CompositionEvent.GetHashCode() -> int
 override Iodine.CSUI.Corners.GetHashCode() -> int
+override Iodine.CSUI.DiagnosticMessage.ToString() -> string!
 override Iodine.CSUI.DropHoverEvent.GetHashCode() -> int
 override Iodine.CSUI.Easing.GetHashCode() -> int
 override Iodine.CSUI.Edges.GetHashCode() -> int
@@ -1880,6 +1896,8 @@ static Iodine.CSUI.CompositionEvent.operator ==(Iodine.CSUI.CompositionEvent lef
 static Iodine.CSUI.Corners.All(float v) -> Iodine.CSUI.Corners
 static Iodine.CSUI.Corners.operator !=(Iodine.CSUI.Corners left, Iodine.CSUI.Corners right) -> bool
 static Iodine.CSUI.Corners.operator ==(Iodine.CSUI.Corners left, Iodine.CSUI.Corners right) -> bool
+static Iodine.CSUI.Diagnostics.Message -> System.Action<Iodine.CSUI.DiagnosticMessage!>?
+static Iodine.CSUI.Diagnostics.UnhandledError -> System.EventHandler<Iodine.CSUI.UnhandledErrorEventArgs!>?
 static Iodine.CSUI.Dialogs.OpenFile(System.Collections.Generic.IReadOnlyList<Iodine.CSUI.FileFilter>? filters = null, string? location = null, bool many = false, Iodine.CSUI.PlatformWindow? owner = null, string? title = null) -> System.Threading.Tasks.Task<string![]?>!
 static Iodine.CSUI.Dialogs.OpenFolder(string? location = null, bool many = false, Iodine.CSUI.PlatformWindow? owner = null, string? title = null) -> System.Threading.Tasks.Task<string![]?>!
 static Iodine.CSUI.Dialogs.SaveFile(System.Collections.Generic.IReadOnlyList<Iodine.CSUI.FileFilter>? filters = null, string? location = null, Iodine.CSUI.PlatformWindow? owner = null, string? title = null) -> System.Threading.Tasks.Task<string?>!
