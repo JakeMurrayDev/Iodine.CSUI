@@ -74,6 +74,7 @@ This is a prototype.
 - **Native shell:**
   - **Windows and Linux are untried.** The Windows menu bar, dialogs, tray, notifications, drag out and clipboard by MIME type are written but haven't run; nor has anything on Linux, where tray icons need a StatusNotifier host and dialogs a portal or zenity.
   - **Linux has no menu bar,** which waits for an in-window one among the components.
+  - **Raising a window.** There is no call to bring a window in front of the others: an app can restore a minimized one, but the tracker's "Show its window" leaves a window that is behind another where it is.
   - **Notifications on macOS** need an app bundle, so they don't show under `dotnet run`. Pressing a notification's action has been checked through SDL's event layout, not yet by hand.
   - **Menus** are per window and built whole when set: a changed list of items means setting the bar again. Only a single keystroke can be a macOS key equivalent; a sequence shows no shortcut there.
   - **Windows.** A transparent window or the material needs a surface that keeps alpha: on Windows, wgpu's surface on a window handle doesn't, so both are untried there and may draw opaque. A double click on a drag region hasn't been checked automatically on macOS: AppKit only delivers a posted click to the active app, and a check run from a terminal can't make itself active. Full screen isn't checked automatically either, as it moves the screen to a Space of its own. Linux does nothing on a double click.

@@ -145,7 +145,7 @@ GPUI's grid frames allocate about 12 MB partly because GPUI keeps two scenes and
 - ➕ Zero allocation for the steady interaction frames the gate drives (about 60: hover, scroll, typing into a field, animation, drags, theme switches), enforced by tests on the CPU and the GPU path, on .NET 10 and .NET 11 without dynamic code. Frames that build UI, open a popup, or hand a screen reader new text do allocate; [the component costs](components-costs.md) list them.
 - ➖ Reactivity is implicit. `Text(_label.Value)` compiles and renders, but never updates; `Text(() => _label.Value)` and `Text(_label)` do. Every binding forces a choice between a value and a thunk. Overloads that take a `Signal<T>` make the common case hard to get wrong; an analyzer would cover the rest.
 - ➖ Graph records and UI nodes are slots, not objects, so the GC cannot reclaim one that is forgotten.
-  - An effect created outside any owner lives until it is disposed (Solid has the same rule).
+  - An effect created outside any owner lives until it is disposed (Solid has the same rule). The framework's own parts made outside an owner start late, under the first window that reads them (`LateStart`), so this holds only for an app's own effects.
   - A node is freed with the subtree it belongs to. A node that is created but never attached stays until its thread's store goes away.
   - The leak tests are what keep the books honest.
 - ➖ The per-thread arrays outlive the window. A thread that showed 10,000 rows keeps about 29 MB after the window closes, until the app calls `UI.TrimExcess()`, and deciding when is the app's job. Rows allocate no objects, but each one still costs about 3.1 KB of records.

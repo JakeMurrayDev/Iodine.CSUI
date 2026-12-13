@@ -37,7 +37,8 @@ public enum ProgressStatus : byte
 public sealed class Progress
 {
     readonly Func<double?> _value;
-    readonly Memo<Reading> _reading;
+    readonly LateStart _start;
+    Memo<Reading> _reading;
     readonly RangeText _text = new();
     Node _root, _label;
 
@@ -48,7 +49,16 @@ public sealed class Progress
     public Progress(Func<double?> value)
     {
         _value = value;
-        _reading = Memo(Read);
+        _start = new LateStart(() => _reading = Memo(Read));
+    }
+
+    Memo<Reading> Readings
+    {
+        get
+        {
+            _start.Ensure();
+            return _reading;
+        }
     }
 
     /// <summary>Gets or initializes the value at nothing done.</summary>
@@ -76,11 +86,11 @@ public sealed class Progress
 
     /// <summary>Gets where the task is, read as a signal.</summary>
     /// <value>The progress status.</value>
-    public ProgressStatus Status => _reading.Value.Status;
+    public ProgressStatus Status => Readings.Value.Status;
 
     /// <summary>Gets the share done, read as a signal.</summary>
     /// <value>The share done, 0 to 100, or <see langword="null"/> while indeterminate.</value>
-    public double? Percent => _reading.Value is { Status: not ProgressStatus.Indeterminate } r ? r.Percent : null;
+    public double? Percent => Readings.Value is { Status: not ProgressStatus.Indeterminate } r ? r.Percent : null;
 
     /// <summary>Gets the value as text, read as a signal.</summary>
     /// <value>The value as text, or empty while indeterminate.</value>
@@ -88,7 +98,7 @@ public sealed class Progress
     {
         get
         {
-            var r = _reading.Value;
+            var r = Readings.Value;
             return r.Status == ProgressStatus.Indeterminate ? "" : _text.Of(r.Clamped, r.Percent, Format, Culture);
         }
     }
@@ -105,7 +115,7 @@ public sealed class Progress
         return new(clamped == Max ? ProgressStatus.Complete : ProgressStatus.Progressing, clamped, RangeText.Percent(v, Min, Max));
     }
 
-    NodeStates States() => _reading.Value.Status switch
+    NodeStates States() => Readings.Value.Status switch
     {
         ProgressStatus.Indeterminate => NodeStates.Indeterminate,
         ProgressStatus.Complete => NodeStates.Complete,
@@ -121,12 +131,12 @@ public sealed class Progress
     {
         _root = node;
         node.Role(Role.ProgressBar)
-            .Range(() => _reading.Value is { Status: not ProgressStatus.Indeterminate } r ? r.Clamped : double.NaN, Min, Max)
+            .Range(() => Readings.Value is { Status: not ProgressStatus.Indeterminate } r ? r.Clamped : double.NaN, Min, Max)
             .AccessValue(() =>
             {
                 var text = Text;
                 return ValueText is { } f ? f(text, Raw())
-                    : _reading.Value.Status == ProgressStatus.Indeterminate ? "indeterminate progress" : text;
+                    : Readings.Value.Status == ProgressStatus.Indeterminate ? "indeterminate progress" : text;
             })
             .State(Mask, States);
         if (_label.IsAlive)
@@ -157,7 +167,7 @@ public sealed class Progress
     /// <returns>The text node.</returns>
     /// <remarks>Screen readers skip it: the bar says the value.</remarks>
     public Node Value(Func<string, double?, string>? render = null) =>
-        UI.Text(render is null ? () => Text : () => render(_reading.Value.Status == ProgressStatus.Indeterminate ? "indeterminate" : Text, Raw()))
+        UI.Text(render is null ? () => Text : () => render(Readings.Value.Status == ProgressStatus.Indeterminate ? "indeterminate" : Text, Raw()))
             .AccessibilityHidden().State(Mask, States);
 
     /// <summary>Makes a node the bar's label: its text names the bar.</summary>
@@ -189,7 +199,8 @@ public sealed class Progress
 public sealed class Meter
 {
     readonly Func<double> _value;
-    readonly Memo<double> _clamped;
+    readonly LateStart _start;
+    Memo<double> _clamped;
     readonly RangeText _text = new();
     Node _root, _label;
 
@@ -198,11 +209,20 @@ public sealed class Meter
     public Meter(Func<double> value)
     {
         _value = value;
-        _clamped = Memo(() =>
+        _start = new LateStart(() => _clamped = Memo(() =>
         {
             double v = _value();
             return Math.Max(Min, Math.Min(double.IsNaN(v) ? Min : v, Max));
-        });
+        }));
+    }
+
+    Memo<double> Clamped
+    {
+        get
+        {
+            _start.Ensure();
+            return _clamped;
+        }
     }
 
     /// <summary>Gets or initializes the lowest value.</summary>
@@ -233,7 +253,7 @@ public sealed class Meter
 
     /// <summary>Gets the value as text, read as a signal.</summary>
     /// <value>The value as text.</value>
-    public string Text => _text.Of(_clamped.Value, Percent, Format, Culture);
+    public string Text => _text.Of(Clamped.Value, Percent, Format, Culture);
 
     /// <summary>Makes a node the meter a screen reader reads.</summary>
     /// <param name="node">The node.</param>
@@ -241,7 +261,7 @@ public sealed class Meter
     public Node Root(Node node)
     {
         _root = node;
-        node.Role(Role.Meter).Range(() => _clamped.Value, Min, Max)
+        node.Role(Role.Meter).Range(() => Clamped.Value, Min, Max)
             .AccessValue(() => ValueText is { } f ? f(Text, _value()) : Text);
         if (_label.IsAlive)
         {

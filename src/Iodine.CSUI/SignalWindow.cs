@@ -3075,6 +3075,7 @@ public sealed partial class SignalWindow : IDisposable
                 _store.FreeSubtree(_root.Id);
             }
 
+            _store.SweepWindowHandlers();
             IdleTrim.Touch();
         }
     }

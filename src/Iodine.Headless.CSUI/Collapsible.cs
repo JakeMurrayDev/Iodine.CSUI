@@ -119,6 +119,7 @@ sealed class PanelMotion
     readonly Func<bool> _open;
     readonly Presence _presence;
     readonly Signal<Size> _held = Signal(new Size(float.NaN, float.NaN));
+    readonly LateStart _start;
     Node _panel;
     TransitionStatus _was;
 
@@ -126,15 +127,34 @@ sealed class PanelMotion
     {
         _open = open;
         _presence = new Presence(open) { DeferEnding = true, Completed = _ => _held.Value = new Size(float.NaN, float.NaN) };
-        _was = _presence.Status;
-        Effect(Follow);
+        _start = new LateStart(() =>
+        {
+            _was = _presence.Status;
+            Effect(Follow);
+        });
     }
 
-    public TransitionStatus Status => _presence.Status;
-    public bool Mounted => _presence.Mounted;
+    public TransitionStatus Status
+    {
+        get
+        {
+            _start.Ensure();
+            return _presence.Status;
+        }
+    }
+
+    public bool Mounted
+    {
+        get
+        {
+            _start.Ensure();
+            return _presence.Mounted;
+        }
+    }
+
     public Size Held => _held.Value;
 
-    public NodeStates States(bool open) => (open ? NodeStates.Open : 0) | _presence.Status switch
+    public NodeStates States(bool open) => (open ? NodeStates.Open : 0) | Status switch
     {
         TransitionStatus.Starting => NodeStates.Starting,
         TransitionStatus.Ending => NodeStates.Ending,
@@ -178,6 +198,7 @@ sealed class PanelMotion
 
     public Node Panel(Node into, Func<Node> build, bool keepMounted, Role role)
     {
+        _start.Ensure();
         Node Make()
         {
             var node = build();

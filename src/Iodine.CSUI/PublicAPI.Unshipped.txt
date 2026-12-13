@@ -1,1 +1,4 @@
 #nullable enable
+Iodine.CSUI.LateStart
+Iodine.CSUI.LateStart.Ensure() -> void
+Iodine.CSUI.LateStart.LateStart(System.Action! start) -> void

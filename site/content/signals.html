@@ -87,6 +87,7 @@
 
 <div class="note">
   <p>An effect made outside any owner, in static code for instance, lives until it is disposed. Graph records are slots in arrays, not objects, so the garbage collector cannot free one that is forgotten. <code>OnCleanup</code> outside an owner throws, rather than registering something that would never run.</p>
+  <p>The framework's own parts, such as a dialog or a collection made in a constructor, wait instead: they start what they follow at their first read inside a window, under that window's root, and go when it closes. A part of your own can do the same with <code>LateStart</code>.</p>
 </div>
 
 <h2>Reading without subscribing</h2>

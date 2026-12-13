@@ -37,13 +37,17 @@ public enum TransitionStatus : byte
 /// unmounts it when its transitions have finished, a frame later when it has none. Reopening while it animates out
 /// keeps it and turns the animation back. A part that is open when made shows open, with no enter animation, unless
 /// <see cref="AnimateInitialOpen"/>. Nothing here knows about time: styles say how long things take.</para>
+/// <para>Made where an owner runs, it follows from then on and goes with that owner. Made outside every owner, as a
+/// popup kept in an app's own fields is, it starts following when a window first reads it and goes when that window
+/// goes; a later read starts it again (see <see cref="LateStart"/>).</para>
 /// </remarks>
 public sealed class Presence
 {
     readonly Func<bool> _open;
     readonly Signal<bool> _mounted;
     readonly Signal<TransitionStatus> _status;
-    readonly FrameCallback _frame;
+    readonly LateStart _start;
+    FrameCallback _frame = null!;
     Node _node;
     bool _clearing, _ending, _closing, _opening, _started;
     long _armedAt;
@@ -56,10 +60,17 @@ public sealed class Presence
         _open = open;
         _mounted = Signal(false);
         _status = Signal(TransitionStatus.None);
+        _start = new LateStart(Start);
+    }
+
+    void Start()
+    {
         _frame = EveryFrame(_ => Tick());
         _frame.Pause();
         Effect(Follow);
     }
+
+    void Follows() => _start.Ensure();
 
     /// <summary>
     /// Gets or initializes a value indicating whether the status is <see cref="TransitionStatus.Idle"/> when open and
@@ -92,11 +103,25 @@ public sealed class Presence
     /// </summary>
     /// <value><see langword="true"/> while the part should be mounted; otherwise, <see langword="false"/>. Reading it
     /// inside a computation subscribes the computation.</value>
-    public bool Mounted => _mounted.Value;
+    public bool Mounted
+    {
+        get
+        {
+            Follows();
+            return _mounted.Value;
+        }
+    }
 
     /// <summary>Gets where the part is in its enter or exit.</summary>
     /// <value>The status. Reading it inside a computation subscribes the computation.</value>
-    public TransitionStatus Status => _status.Value;
+    public TransitionStatus Status
+    {
+        get
+        {
+            Follows();
+            return _status.Value;
+        }
+    }
 
     /// <summary>
     /// Gives <paramref name="node"/> the part's states, <see cref="NodeStates.Starting"/> and
@@ -106,6 +131,7 @@ public sealed class Presence
     /// <returns>The node.</returns>
     public Node Part(Node node)
     {
+        Follows();
         _node = node;
         node.State(NodeStates.Starting, () => _status.Value == TransitionStatus.Starting);
         node.State(NodeStates.Ending, () => _status.Value == TransitionStatus.Ending);
