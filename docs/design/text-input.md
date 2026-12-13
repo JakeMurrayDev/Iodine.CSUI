@@ -1,0 +1,126 @@
+# Input
+
+## Input events: a union that does not box
+
+C# 15 (.NET 11) adds unions. A `union Pet(Cat, Dog);` declaration lowers to a struct with one `object` field, so a struct case is boxed every time a union value is made: 24 bytes per event, measured. An event stream that must not allocate cannot use that form.
+
+The language also accepts a hand-written union, and `InputEvent` is one:
+- It is a struct marked `[Union]` that implements `IUnion`. It has a constructor per case and a `TryGetValue(out T)` per case.
+- The cases' fields share one flat layout (positions, key, button, modifiers, a click count or a code point, a kind byte, and one string for the two cases that carry text: an input method's composition and a dropped file's path), so an `InputEvent` is 40 bytes. The string is a reference, not a box: no case is boxed to store it.
+- The compiler's union patterns call `TryGetValue`. `switch (e) { case KeyDownEvent { Key: Key.Enter }: … }` matches without boxing and is checked for exhaustiveness like any union. `IUnion.Value` exists for the interface and does box; nothing in the framework calls it.
+- On .NET 11 it implements the runtime's own `IUnion`. On .NET 10, where the language feature works but the types are missing, `src/Shared/UnionPolyfill.cs` supplies internal copies, so both builds compile the same patterns.
+- It implements `IEquatable<InputEvent>`, so comparisons and collections never fall back to `object.Equals`.
+
+The cases are the pointer (move, down, up, wheel, and a trackpad's pinch), keys (down, up), text (typed, and `CompositionEvent` while an input method composes), and the window (`PointerLeaveEvent`, `WindowFocusEvent`, `FileDropEvent`). `SignalWindow.Dispatch(InputEvent)` is one such switch over them. It returns whether anything took the event, so an app can give keys nobody took to its own shortcuts.
+
+## Keyboard, focus, text fields and text areas
+
+**Focus.** A window has at most one focused node.
+- `.Focusable()` makes a node a Tab stop that takes focus when pressed. So does a click handler: a node with `.OnClick` is a button, which Tab reaches and Enter and Space click. `.Focusable(false)` takes that back, for a surface only the pointer uses, such as the backdrop behind a dialog. Pressing focuses the innermost focusable node under the pointer; pressing anywhere else clears focus.
+- **Tab** and **Shift+Tab** walk focusable nodes in tree order, skip hidden subtrees and wrap at either end. They move focus only when no handler took the key. Which nodes they reach follows the [platform's conventions](building-blocks.md#building-blocks-platform-conventions-collections-selection-and-forms): every control on Windows and Linux, and on macOS only text fields and lists unless Keyboard Navigation is on in System Settings.
+- `node.Focus()` focuses a node. Called while the tree is still being built, it takes effect when the window mounts.
+- `.OnFocus(focused => …)` hears gaining and losing it. A focused node that is removed simply stops being focused.
+
+**Key routing.** A key goes to the focused node's `.OnKeyDown` first, then to each ancestor's, until a handler returns true. With nothing focused, only the root is asked. Text typed (`.OnTextInput`) follows the same path. A text field handles its own keys before its handlers see them, and passes on the ones it does not use: **Enter**, **Escape**, **Tab** and unknown shortcuts. A text area keeps **Enter** for a new line.
+
+**Activation.** A focused node with a click handler is clicked by **Enter** and **Space** that no binding or key handler took, as a native button is: Enter clicks it, and Space clicks it when let go, in its `Active` style while held. A held key clicks once. Focus moving away, or the node being disabled, while Space is down cancels the click. Like Tab, this is the window's default for a key nobody wanted, so a node's own `.OnKeyDown` can give Enter another meaning (a row that selects on click and opens on Enter). Neither key clicks with a modifier, in a text field, or on a disabled node. A button needs only `.OnClick(…)`.
+
+**Pinches.** `.OnPinch(p => …)` hears two fingers pinching or spreading on a trackpad. The innermost node under the pointer whose handler takes the pinch as it begins hears the rest of it, wherever the pointer goes, until the fingers lift; each event's `Scale` is the factor since the last, so their product is the zoom. A pinch's `PinchEvent` and a scroll's `Phase` (fingers, or the momentum after they lift, where the platform says) ride in fields the union already has, so it is still 40 bytes.
+
+**Pointer capture.** A press on a text field, or on a node with `.OnMouseMove`, captures the pointer until release, so a drag keeps reaching it outside its bounds.
+
+**Text fields.** `TextField(signal, placeholder)` is a single-line field bound both ways to a `Signal<string>`. `TextField(text, placeholder, changed: span => …)` reports each edit as a span of the field's own characters, so typing makes no string.
+- The caret moves by grapheme cluster, so an accent and its letter, a surrogate pair or a joined emoji family is one step and one deletion (`TextBoundaries`, from the runtime's grapheme data).
+- Word moves and deletes: **⌥** on macOS, **Ctrl** elsewhere. Line moves: **⌘←/⌘→** on macOS, **Home/End** everywhere.
+- Selection by **Shift** with any move, by dragging, a double click (word) or a triple click (line). `node.Selection` reads it, `node.Select(anchor, caret)` sets it.
+- Cut, copy, paste and select all with **⌘** on macOS, **Ctrl** elsewhere, through the host's clipboard (or the window's own, `SignalWindow.Clipboard`). Pasted line breaks and tabs become spaces.
+- Undo with **⌘Z**, redo with **⌘⇧Z** (**Ctrl+Z**, **Ctrl+Shift+Z** and **Ctrl+Y** elsewhere).
+- The field is a focusable box holding a text node, so it is styled like any node: `TextField(name).W(280).Bg(…)`. Its colours come from its theme (`TextFieldColors.FromTheme`) and follow it when the theme changes, a theme provided to its subtree included; a background or border the app sets on the field stays. Pass `colors:` to fix them instead.
+- Its characters live in the text arena like any text node's. An edit composes the new line in the store's scratch buffer and copies it into the node's run. The caret and selection are drawn as two quads during the field's paint, under and over its glyphs. A line wider than the field scrolls to keep the caret in view.
+
+Typing, moving the caret and drag-selecting allocate nothing, enforced by the zero-allocation gate. A field bound to a `Signal<string>` makes one string per edit for its signal, by design.
+
+**Read-only fields and a limit.** `.ReadOnly()` or `.ReadOnly(() => …)` on a field or area keeps its caret, selection and copy, and refuses every edit; it holds the `ReadOnly` state and says so to assistive technology, and while it is read-only no input method opens over it. `.MaxLength(n)` counts graphemes of the text an edit would make: typing past it is refused, a paste is cut to fit, and a joiner typed at the limit, which makes no new grapheme, is let in.
+
+**Password fields.** `SecureField(signal, placeholder)` and `SecureField(text, placeholder, changed: span => …)` are fields whose text is never drawn:
+
+```csharp
+var password = Signal("");
+var shown = Signal(false);
+Div().FlexRow().Gap(6).Children(
+    SecureField(password, "Password").W(220).Revealed(() => shown.Value),
+    Div().OnClick(_ => shown.Value = !shown.Value).Child(Text(() => shown.Value ? "Hide" : "Show")))
+```
+
+- **A mask a grapheme.** The field shows the platform's mask character (`PlatformConventions.MaskCharacter`: • on macOS, ● elsewhere) for each grapheme, and its own characters are never shaped. `.Revealed(…)` shows them while it holds, for a show-password button, with the caret where it was; shaped then, they are kept out of the word cache, and cleared where they lay once hidden, as are the field's characters when it is freed.
+- **Nothing leaves it.** Copy and cut are refused, and no undo history is kept. Its listeners and its signal hear the text, as a plain field's do.
+- **The OS's password input.** It asks the host for password input (`TextInputKind.Password`): no input method or suggestions, and on macOS secure keyboard entry while it has focus, so other apps can't read the keys.
+- **To assistive technology** it is a password field whose value is the mask, never the text.
+
+**Edit commands as actions.** `Edit.Cut`, `Copy`, `Paste`, `SelectAll`, `Undo`, `Redo` and `Delete` are [actions](services.md#framework-services-context-error-and-loading-boundaries-state-styles-transitions-focus-rings-actions-drag-and-drop-themes) that the focused field, area or selectable text handles itself, and a selectable list handles select all and copy. So `window.CanDispatch<Edit.Undo>()` says whether undo applies where focus is, and `NativeMenuBar.Edit()` enables each item by it. The keys still do what they did; a keymap file names them `edit::Cut`, `edit::SelectAll` and so on.
+
+**Text areas.** `TextArea(signal, placeholder, rows)` and `TextArea(text, placeholder, rows, changed: span => …)` work like the fields but hold many lines. Text wraps at the area's width, and the area scrolls: with the wheel, and to keep the caret in view after a key or an edit. `rows` sets the height in lines, and `.H(…)` overrides it.
+- **Enter** starts a new line. Pasted line breaks of any kind become line feeds, and tabs stay.
+- **Up** and **Down** move by visual line and keep the caret's column across shorter lines. **Page Up** and **Page Down** move by the visible height.
+- **Home** and **End** go to the ends of the visual line, **⌘↑/⌘↓** (Ctrl+Home/End elsewhere) to the ends of the text. **⌥↑/⌥↓** move by paragraph.
+- **Caret affinity.** Where a line wraps, the end of one line and the start of the next are the same index. The caret remembers which one it is at, so **End** leaves it at the end of the line it was on and a click past a line's end puts it there.
+- A triple click selects a paragraph. Text that ends in a line break ends on an empty line, where the caret goes after it.
+
+**Undo.** Each field and area keeps its own history, made at its first edit.
+- **Grouping.** A run of typing is one step, as on macOS. Backspacing over what was just typed shrinks the step instead of starting another. Consecutive Backspaces join, and so do consecutive Deletes. Moving the caret, clicking, cut, paste and focus changes end a step.
+- **Undoing** puts back the text and the selection as they were before the step. Redo is lost at the next edit.
+- **Limits.** The newest 200 steps and 64K characters are kept, oldest dropped first. Steady typing allocates nothing.
+- Setting the text from outside (code or the bound signal) starts the history over.
+
+**Input methods.** While an input method composes (Japanese, Chinese, Korean, or an accent from a dead key), its text in progress shows in place of the selection, underlined thinly, with the part it is converting underlined thickly.
+- **Not text yet.** The text in progress is not the editor's text: `node.Text`, the bound signal and `changed` don't see it, and undo skips it. The keys are the input method's while it composes.
+- **Committing.** The result arrives as typed text, which replaces the text in progress and is one undo step. Losing focus while composing keeps what was composed. An empty composition cancels.
+- **Placement.** The input method's candidate window opens under the caret's line, at the caret, and follows it across lines.
+
+**The caret** blinks every 530 ms (`SignalWindow.CaretBlinkInterval`; zero keeps it solid), shows solid again after any key, click or edit, and shows only while the window is active.
+- **Blinking redraws one quad.** The caret is a quad in the kept scene, and a blink restyles it in place, so the GPU receives 96 bytes and nothing is walked or laid out.
+- **Moving it moves that quad.** A move with nothing selected, no text in progress and no scroll of the field rewrites the quad's bounds in place. Its draw order was taken when the field was painted as if it covered the field's whole inside, so it lands over the text and under nothing it shouldn't wherever it goes. A move that selects, composes or scrolls the field repaints.
+- **Waking.** The window sets one dispatcher timer for the next change, moved only when that time moves, so an idle window with a focused field wakes twice a second and otherwise sleeps.
+
+**Editing long text.** An edit reshapes only the paragraphs it touches and splices their glyphs in, shifting those after it. Then it breaks into lines again only from the hard break before them to the one after, and shifts the lines after that. A property test makes 3,000 random edits (two at a time on some steps) over mixed scripts, right-to-left text, emoji sequences, combining marks and every kind of line break. After each, it compares glyphs and lines with shaping and breaking the whole text afresh. `bench text` measures each operation through a window, frame included, in a 600 px area holding 200 paragraphs (98,599 characters, 1,235 lines):
+
+| operation | JIT µs | AOT µs | allocated |
+|---|---:|---:|---:|
+| keystroke in the text area, frame included | 97 | 119 | 0 B |
+| &nbsp;&nbsp;shaping all of that text, for comparison | 1,449 | 2,063 | 0 B |
+| &nbsp;&nbsp;breaking all of it into lines, for comparison | 142 | 211 | 0 B |
+| caret up or down a line, frame included | 0.30 | 0.32 | 0 B |
+| undo or redo a typed character, frame included | 97 | 119 | 0 B |
+| an input method's text in progress changes, frame included | 96 | 117 | 0 B |
+| keystroke mid-way along a 525-character field, frame included | 9.0 | 11.4 | 0 B |
+
+About half of a keystroke is the frame's repaint of the visible lines. A caret move repaints nothing: its quad moves in place (see [the caret](#keyboard-focus-text-fields-and-text-areas)), where the repaint took 46 µs (67 under AOT). Before these changes an edit reshaped and re-broke everything, about 1.8 ms here.
+
+**Timing under Native AOT.** An AOT executable's timings can move by a third or more with where its code and stack happen to land, which shifts with the program's size and even with the size of the environment it starts in. One build timed a caret move here, when it still repainted, at 101 µs with one environment and 67 µs with two others, with no code reading the difference. So the AOT columns in these tables are medians of runs started with three environment sizes, and two AOT builds are compared at a dozen or more sizes, pair by pair.
+
+**Rich text areas.** `RichTextArea(text, placeholder, rows, changed)` is a text area whose text carries formats: bold, italic, underline, strikethrough, a colour, a size and a font family, on any stretch of it.
+```csharp
+var doc = RichTextArea(rows: 12);
+doc.Formatting.SetText("Notes\nPlain, then bold.", [new FormatRun(0, 5, new TextFormat(FormatFlags.Bold, Size: 24))]);
+doc.Formatting.Toggle(FormatFlags.Italic);     // the selection, or what is typed next at the caret
+doc.Formatting.SetColor(Rgba.Hex(0xC0392B));   // null puts back the area's own colour
+foreach (var run in doc.Formatting.Runs) Save(run.Start, run.Length, run.Format);
+```
+- **Formats are differences.** A `TextFormat` holds only what a stretch changes from the area's text style: flags, and a size, colour and family that are unset by default. Text with none follows the area's style and theme as plain text does.
+- **Typing** takes the format of the character before the caret; at the start of a paragraph, of the paragraph's first. A command with nothing selected sets the format of what is typed next, until the caret moves. Typing over a selection takes its first character's format.
+- **Commands.** `Toggle`, `Set`, `SetSize`, `SetColor`, `SetFamily` and `Clear` act on the selection; **Primary+B**, **I** and **U** toggle bold, italic and underline. `Has(flags)` says whether all of the selection has them, for a toolbar's state. Pressing a toolbar button takes focus from the area, but the area keeps its selection, so the button applies its command and calls `Focus()` on the area to give focus back.
+- **Undo.** A command is one step. An edit's step keeps the formats of what it removed, so undoing a deletion puts the text back as it was.
+- **Copy and paste** within the app keep formats. A copy also puts HTML on the clipboard, each run a styled `span` and each paragraph a `p`, so a word processor, mail or a browser pastes it formatted. Text from other apps comes in plain, in the format typing would take.
+- **Lines** are as tall as their largest text needs above and below the baseline, and the caret, clicks, selections and scrolling follow each line's own height. A word whose format changes partway is shaped in parts in each part's font, but a line still breaks only where the text allows.
+- **Storage.** The formats are two arrays beside the characters: where each run starts, and its format's number in a table the area keeps. An edit rewrites a few numbers and makes no objects. Shaping goes run by run, and an edit or a command that changes the font or size reshapes only the paragraphs it touches, as in a plain area; one that changes only colours or lines repaints.
+
+`bench text` measures the same 200 paragraphs with each opening in bold, every fifth at a larger size, and an italic and a coloured stretch in most (1,200 runs):
+
+| operation | JIT µs | AOT µs | allocated |
+|---|---:|---:|---:|
+| keystroke in the plain text area, frame included, for comparison | 97 | 119 | 0 B |
+| keystroke in the same text with formats, frame included | 114 | 138 | 0 B |
+| bold on a selected word, then off, frame included | 90 | 114 | 0 B |
+| a colour on a selected word, then none, frame included | 70 | 93 | 0 B |
+| copy all of the formatted text, as text and HTML | 157–163 | 289–301 | 420 KB |
+| &nbsp;&nbsp;shaping all of the formatted text in its runs, for comparison | 1,480 | 2,122 | 0 B |
