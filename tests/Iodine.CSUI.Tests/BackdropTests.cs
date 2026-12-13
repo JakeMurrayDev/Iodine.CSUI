@@ -12,7 +12,7 @@ public class BackdropTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     {
         if (gpu.Gpu == null)
         {
-            throw Xunit.Sdk.SkipException.ForSkip($"No GPU adapter: {gpu.Error}");
+            throw gpu.Missing();
         }
 
         byte[]? pixels = null;

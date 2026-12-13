@@ -1079,7 +1079,7 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     {
         if (gpu.Gpu == null)
         {
-            throw Xunit.Sdk.SkipException.ForSkip($"No GPU adapter: {gpu.Error}");
+            throw gpu.Missing();
         }
 
         Run(_ =>
@@ -1097,7 +1097,7 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     {
         if (gpu.Gpu == null)
         {
-            throw Xunit.Sdk.SkipException.ForSkip($"No GPU adapter: {gpu.Error}");
+            throw gpu.Missing();
         }
 
         Frame? frame = null;
@@ -1122,7 +1122,7 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     {
         if (gpu.Gpu == null)
         {
-            throw Xunit.Sdk.SkipException.ForSkip($"No GPU adapter: {gpu.Error}");
+            throw gpu.Missing();
         }
 
         Run(_ =>
