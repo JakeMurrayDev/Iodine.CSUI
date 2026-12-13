@@ -1,5 +1,21 @@
 # Architecture
 
+## Two prototypes, one renderer
+
+It began as two prototypes sharing one WebGPU renderer, one flexbox layout engine, one text system and one styling API. The signals model was chosen and is now the framework. The GPUI port stays under `bench/`, frozen, as the baseline every benchmark and pixel check compares against. The two differ only in how a state change reaches the screen:
+
+| | **Iodine.CSUI.Gpui** | **Iodine.CSUI** |
+|---|---|---|
+| Model | GPUI's context model (Zed's Rust UI framework), ported | Fine-grained signals in the style of SolidJS |
+| Where state lives | Entities owned by `App`, changed through `entity.Update(cx, (state, cx) => …)` | `Signal<T>` cells, read inside tracking scopes |
+| What a change triggers | `cx.Notify()` marks the view and its ancestors dirty | Only the effects that read that signal re-run |
+| UI tree | Rebuilt by `Render()` on every frame where the view is dirty (immediate-mode elements) | Built once, then patched in place (retained nodes) |
+| How work is skipped | Opt-in: `view.Cached(...)` replays last frame's output when the view wasn't notified and didn't move | Built in: only bound properties are touched |
+
+Both draw through WebGPU via wgpu-native: Metal on macOS, and Vulkan/D3D12 elsewhere (untested). Driven through the same 13 interactions, all three variants (the two models plus GPUI with cached views) produce **pixel-identical frames**.
+
+![table](../table-signals.png)
+
 ## Shared foundation
 
 **Rendering** follows GPUI's design.
