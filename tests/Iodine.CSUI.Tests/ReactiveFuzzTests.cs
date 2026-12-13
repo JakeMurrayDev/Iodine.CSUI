@@ -50,9 +50,14 @@ public class ReactiveFuzzTests
     public void Throwing_memos_and_effects_and_effects_that_dispose_themselves_leave_a_consistent_graph() => TestWindow.Run(() =>
     {
         var tally = new Tally();
-        for (int seed = 1; seed <= 50; seed++)
+        foreach (int seed in FuzzSeeds.Each(50))
         {
             RunSeed(seed, tally);
+        }
+
+        if (FuzzSeeds.Only != 0)
+        {
+            return;
         }
 
         tally.Routed.Should().BePositive("some effects' errors went to a boundary");
@@ -157,7 +162,7 @@ public class ReactiveFuzzTests
             return o;
         });
 
-        for (int step = 0; step < 200; step++)
+        for (int step = 0; step < FuzzSeeds.Steps(200); step++)
         {
             try
             {

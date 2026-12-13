@@ -12,16 +12,7 @@ namespace Iodine.CSUI.Tests;
 /// </summary>
 public class SegmentFuzzTests
 {
-    public static TheoryData<int> Seeds()
-    {
-        var seeds = new TheoryData<int>();
-        for (int i = 1; i <= 25; i++)
-        {
-            seeds.Add(i);
-        }
-
-        return seeds;
-    }
+    public static TheoryData<int> Seeds() => FuzzSeeds.Range(25);
 
     [Theory]
     [MemberData(nameof(Seeds))]
@@ -61,7 +52,7 @@ public class SegmentFuzzTests
                 (e, r) => { reset = r; return Text("fallback"); }))
             .Child(Div().For(loose, Row)));
 
-        for (int step = 0; step < 150; step++)
+        for (int step = 0; step < FuzzSeeds.Steps(150); step++)
         {
             try
             {
@@ -139,7 +130,7 @@ public class SegmentFuzzTests
                     () => Text(() => { _ = version.Value; return store[selected.Value!.Value]; }));
         });
 
-        for (int step = 0; step < 100; step++)
+        for (int step = 0; step < FuzzSeeds.Steps(100); step++)
         {
             var now = ids.Peek().ToList();
             var gone = now.Where(_ => rng.Next(4) == 0).ToList();

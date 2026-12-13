@@ -1,0 +1,147 @@
+# Every night, on macOS and on Linux (Mesa's software Vulkan): the randomized suites on seeds no run has tried, ten
+# times as many and five times as long as in CI, and a soak that opens, uses and closes windows for half an hour and
+# fails unless memory, GPU memory and the live counts stay flat. A failure files an issue naming the night's seed base,
+# each failing test with its seed, and the command that replays it. Not a required check: it runs on main, not on
+# pull requests.
+name: nightly
+
+on:
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+    inputs:
+      scale:
+        description: How many times as many seeds as CI runs
+        default: "10"
+      length:
+        description: How many times as long each walk is
+        default: "5"
+      minutes:
+        description: How long the soak runs
+        default: "30"
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  randomized:
+    name: randomized (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+      IODINE_GPU_TESTS: "on"
+      IODINE_FUZZ_SCALE: ${{ inputs.scale || '10' }}
+      IODINE_FUZZ_LENGTH: ${{ inputs.length || '5' }}
+      SOAK_MINUTES: ${{ inputs.minutes || '30' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+          dotnet-version: 10.0.x
+
+      - name: Fonts and software Vulkan (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-dejavu-core fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji mesa-vulkan-drivers libvulkan1 vulkan-tools
+
+      - name: AccessKit library (Linux)
+        if: runner.os == 'Linux'
+        uses: ./.github/actions/accesskit-linux
+        with:
+          token: ${{ github.token }}
+
+      # Days since 1970 times a thousand: each night's seeds are new, and no suite runs a thousand of them.
+      - name: Seed base
+        shell: bash
+        run: echo "IODINE_FUZZ_SEED=$(( $(date -u +%s) / 86400 * 1000 ))" >> "$GITHUB_ENV"
+
+      - name: Build
+        id: build
+        run: dotnet build Iodine.CSUI.slnx -c Release
+
+      - name: Randomized suites
+        id: suites
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -o pipefail
+          dotnet tests/Iodine.CSUI.Tests/bin/Release/net10.0/Iodine.CSUI.Tests.dll -noColor -longRunning 120 \
+            -class Iodine.CSUI.Tests.OwnershipModelTests \
+            -class Iodine.CSUI.Tests.VirtualListPropertyTests \
+            -class Iodine.CSUI.Tests.ReactiveFuzzTests \
+            -class Iodine.CSUI.Tests.TextEditingFuzzTests \
+            -class Iodine.CSUI.Tests.SegmentFuzzTests \
+            -class Iodine.CSUI.Tests.AbortClassTests 2>&1 | tee suites.log
+
+      - name: Soak
+        id: soak
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -o pipefail
+          dotnet bench/Iodine.CSUI.Bench/bin/Release/net10.0/Iodine.CSUI.Bench.dll app --soak-only --minutes "$SOAK_MINUTES" --out soak 2>&1 | tee soak.log
+
+      - name: File an issue with the seeds
+        if: failure()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OS: ${{ matrix.os }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "The nightly run on \`$OS\` failed: $RUN"
+            echo
+            echo "Seed base \`IODINE_FUZZ_SEED=$IODINE_FUZZ_SEED\`, \`IODINE_FUZZ_SCALE=$IODINE_FUZZ_SCALE\`, \`IODINE_FUZZ_LENGTH=$IODINE_FUZZ_LENGTH\`."
+            if [ -f suites.log ] && grep -q '\[FAIL\]' suites.log; then
+              echo
+              echo "## Failing tests"
+              echo
+              echo "Replay one with the line under it, after \`dotnet build Iodine.CSUI.slnx -c Release\`:"
+              echo
+              sed -nE 's/^ *(Iodine\.CSUI\.Tests\.[^ (]+)(\((seed|name): ([^)]+)\))? \[FAIL\].*/\1 \4/p' suites.log | sort -u | head -40 | while read -r test seed; do
+                echo "- \`$test\` ${seed:+seed $seed}"
+                if [ -n "$seed" ] && [[ "$seed" =~ ^[0-9]+$ ]]; then
+                  echo "  \`IODINE_FUZZ_ONLY=$seed IODINE_FUZZ_LENGTH=$IODINE_FUZZ_LENGTH dotnet tests/Iodine.CSUI.Tests/bin/Release/net10.0/Iodine.CSUI.Tests.dll -method $test\`"
+                else
+                  echo "  \`IODINE_FUZZ_SEED=$IODINE_FUZZ_SEED IODINE_FUZZ_SCALE=$IODINE_FUZZ_SCALE IODINE_FUZZ_LENGTH=$IODINE_FUZZ_LENGTH dotnet tests/Iodine.CSUI.Tests/bin/Release/net10.0/Iodine.CSUI.Tests.dll -method $test\`"
+                fi
+              done
+              echo
+              echo '```'
+              grep -A3 '\[FAIL\]' suites.log | head -60
+              echo '```'
+            fi
+            if [ -f soak.log ] && ! grep -q 'app check passed' soak.log; then
+              echo
+              echo "## Soak"
+              echo
+              echo '```'
+              tail -30 soak.log
+              echo '```'
+            fi
+          } > issue.md
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "Nightly failed on $OS ($(date -u +%Y-%m-%d), seed base $IODINE_FUZZ_SEED)" --body-file issue.md
+
+      - name: Logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-${{ matrix.os }}
+          path: |
+            suites.log
+            soak.log
+            soak/*.md
+          if-no-files-found: ignore
