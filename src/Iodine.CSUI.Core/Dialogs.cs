@@ -19,8 +19,13 @@ public readonly record struct FileFilter(string Name, string Pattern);
 /// <summary>Provides the OS's own file dialogs.</summary>
 /// <remarks>
 /// <para>
-/// Each returns at once, and completes its task when the person chooses: with the paths chosen, or with
-/// <see langword="null"/> if they cancelled. With an <c>owner</c>, the dialog belongs to that window, as a sheet on macOS.
+/// Each completes its task when the person chooses: with the paths chosen, or with <see langword="null"/> if they
+/// cancelled. With an <c>owner</c>, the dialog belongs to that window, as a sheet on macOS, and the call returns at once.
+/// </para>
+/// <para>
+/// Without an owner, macOS shows the dialog app-modal: the call returns only once it has closed, and meanwhile the loop
+/// doesn't run, so windows don't draw and timers and posted work wait. Pass the window the dialog is for to keep them
+/// going.
 /// </para>
 /// Open a dialog from the UI thread. The task completes on the UI thread, so code after <c>await</c> can touch the
 /// UI. Where the OS runs the dialog on a thread of its own (Windows), the paths are copied there and handed over
@@ -179,11 +184,11 @@ public static unsafe partial class Dialogs
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static void Done(IntPtr userdata, byte** files, int filter)
     {
-        var handle = GCHandle.FromIntPtr(userdata);
-        var pending = (Pending)handle.Target!;
-        handle.Free();
         try
         {
+            var handle = GCHandle.FromIntPtr(userdata);
+            var pending = (Pending)handle.Target!;
+            handle.Free();
             if (files == null)
             {
                 var error = new InvalidOperationException("The file dialog failed: " + SDL_GetError());

@@ -6,7 +6,7 @@ A C# UI framework for desktop apps: drawn on the GPU, updated through fine-grain
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![.NET 10 and 11](https://img.shields.io/badge/.NET-10%20%7C%2011-512BD4)
 
-> **Early and unreleased.** It runs on macOS. Its Windows and Linux code builds and passes its tests in CI but hasn't run on real hardware yet. There is no NuGet package, and any commit can change the API.
+> **Early and unreleased.** It runs on macOS. Its Windows and Linux code builds and passes its tests in CI but hasn't run on real hardware yet. Nothing is on nuget.org, and any commit can change the API.
 
 ![A board app in the dark theme, with a card being dragged between columns](docs/services-signals.png)
 
@@ -59,42 +59,37 @@ window.Run();
 
 You need the .NET 11 SDK and a Mac. Apps target `net10.0` or `net11.0`; the newer compiler is what matches input events with patterns, as above.
 
-There is no package yet, so an app references the framework's project from a clone:
+The packages aren't on nuget.org yet, so pack them from a clone into a folder, with the project template beside them (`--this-os` packs this Mac's native libraries alone):
 
 ```bash
-git clone https://github.com/JakeMurrayDev/Iodine.CSUI.git
-```
-
-```bash
-dotnet new console -o Counter
-```
-
-Replace `Counter/Counter.csproj` with this, then put the code above in `Counter/Program.cs`:
-
-```xml
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <LangVersion>latest</LangVersion>
-  </PropertyGroup>
-  <ItemGroup>
-    <ProjectReference Include="../Iodine.CSUI/src/Iodine.CSUI/Iodine.CSUI.csproj" />
-  </ItemGroup>
-</Project>
+git clone --recurse-submodules https://github.com/JakeMurrayDev/Iodine.CSUI.git
 ```
 
 ```bash
-dotnet run -c Release --project Counter
+bash Iodine.CSUI/eng/pack.sh ~/iodine-packages --this-os
 ```
-
-The native libraries (SDL3, wgpu-native, HarfBuzz and AccessKit) come with the project reference. To ship one executable, publish with Native AOT:
 
 ```bash
-dotnet publish Counter -c Release -r osx-arm64 -p:PublishAot=true -o out
+dotnet new install ~/iodine-packages/Iodine.CSUI.Templates.0.1.0-preview.1.nupkg
 ```
+
+Then make an app from the template. It holds the counter above, a test that clicks it without a GPU, and a `NuGet.config` that lists the folder:
+
+```bash
+dotnet new iodine-app -n Counter --feed ~/iodine-packages
+```
+
+```bash
+dotnet run -c Release --project Counter/src/Counter
+```
+
+The native libraries (SDL3, wgpu-native, HarfBuzz and AccessKit) come inside the packages. The app is set up for Native AOT, so publishing makes one executable:
+
+```bash
+dotnet publish Counter/src/Counter -c Release -r osx-arm64 -o out
+```
+
+An app can also reference `src/Iodine.CSUI/Iodine.CSUI.csproj` in the clone instead of the package, to pick up changes to the framework without packing. The guide's getting-started page (`site/content/getting-started.html`) goes through the template step by step.
 
 ## What's in it
 
@@ -111,7 +106,7 @@ dotnet publish Counter -c Release -r osx-arm64 -p:PublishAot=true -o out
 Not yet:
 
 - Windows and Linux on real machines, and screen readers there. Mobile is further off.
-- Packages on nuget.org, releases and a stable API. The libraries pack as 0.1.0 previews (`eng/pack.sh`), and CI builds an app from those packages on each OS, but nothing is published.
+- Packages on nuget.org, releases and a stable API. The libraries and the `dotnet new` template pack as 0.1.0 previews (`eng/pack.sh`), and CI builds apps from those packages on each OS, but nothing is published.
 - VoiceOver by hand: the macOS adapter is checked through AppKit's accessibility API.
 
 [docs/limitations.md](docs/limitations.md) lists everything known not to work.

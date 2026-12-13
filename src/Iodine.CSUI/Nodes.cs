@@ -1246,6 +1246,8 @@ internal sealed partial class UiStore : ILeafMeasure
             ui = default;
             Tree.Free(id);
         }
+
+        TellFreed();
     }
 
     /// <summary>A handle to the live node <paramref name="id"/>.</summary>
@@ -1558,6 +1560,7 @@ internal sealed partial class UiStore : ILeafMeasure
     {
         Tree.Validate();
         ValidateEditors();
+        ValidateWatches();
         foreach (var list in VirtualLists)
         {
             if (list.ParkedInTree() is { IsAlive: true } parked)
@@ -2703,7 +2706,7 @@ internal sealed partial class UiStore : ILeafMeasure
 
         void Link(int parent, int child)
         {
-            bool joined = Tree.Parent(child) != parent;
+            bool joined = !Tree.WasChild(child);
             Tree.AppendChild(parent, child);
             Tree.MarkLinked(child, joined);
         }

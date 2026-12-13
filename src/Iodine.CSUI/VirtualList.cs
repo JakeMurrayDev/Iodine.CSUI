@@ -13,6 +13,9 @@ public sealed class VirtualRow<T>
     RowTraveler<T>[] _travelers = [];
     int _travelerCount;
 
+    /// <summary>The list that made the row, or <see langword="null"/> for a row made by hand.</summary>
+    internal object? List;
+
     /// <summary>Whether the list has put the row aside: it shows no item until it is given one again.</summary>
     internal bool Parked { get; private set; }
 
@@ -88,7 +91,8 @@ internal abstract class RowTraveler<T>
 /// <para>A row reads and writes the value for the item it shows through <see cref="For"/>; when the row moves on to
 /// another item, the value is saved under the old item's key and the new item's is loaded. Only values other than the
 /// initial one are kept, and a new list of items moves the values with their keys. One state may serve several lists of
-/// the same items, and it outlives them.</para>
+/// the same items, and it outlives them. Rows in two lists showing the same item at once share its value: a write in
+/// one shows in the other.</para>
 /// <code>
 /// var expanded = UI.RowState(false, (Mail m) => m.Id);
 /// UI.VirtualList(() => mails, 32, row => { var open = expanded.For(row); return Div().OnClick(_ => open.Value = !open.Value)…; });
@@ -96,11 +100,12 @@ internal abstract class RowTraveler<T>
 /// </remarks>
 public sealed class RowState<T, TKey, TValue> where TKey : notnull
 {
-    sealed class Traveler(RowState<T, TKey, TValue> state, TValue value) : RowTraveler<T>
+    sealed class Traveler(RowState<T, TKey, TValue> state, TValue value, Owner row) : RowTraveler<T>
     {
         public readonly Signal<TValue> Value = new(value);
         public TKey Key = default!;
         public bool Shown;
+        bool _shares;
 
         public override void Leave(T item)
         {
@@ -117,7 +122,48 @@ public sealed class RowState<T, TKey, TValue> where TKey : notnull
         {
             Key = state._key(item);
             Shown = true;
-            Value.Set(state.Load(Key));
+            var other = state._lists.Count > 1 ? state.Showing(Key, this) : null;
+            if (other is null)
+            {
+                Value.Set(state.Load(Key));
+                return;
+            }
+
+            Value.Set(other.Value.Peek());
+            Share();
+            other.Share();
+        }
+
+        /// <summary>
+        /// From now on, what is written to this row's value goes to every other row showing the same item. Only a row
+        /// that has shown an item another list showed at the same time pays for it.
+        /// </summary>
+        void Share()
+        {
+            if (_shares)
+            {
+                return;
+            }
+
+            _shares = true;
+            Reactive.RunWithOwner(row, this, static t => Reactive.Bind(t, t.Value, static (t, v) => t.Spread(v)));
+        }
+
+        void Spread(TValue value)
+        {
+            if (!Shown)
+            {
+                return;
+            }
+
+            foreach (var t in state._travelers)
+            {
+                if (t != this && t.Shown && EqualityComparer<TKey>.Default.Equals(t.Key, Key)
+                    && !EqualityComparer<TValue>.Default.Equals(t.Value.Peek(), value))
+                {
+                    t.Value.Set(value);
+                }
+            }
         }
 
         /// <summary>The row is gone: what it held is saved, as when it moves on.</summary>
@@ -132,6 +178,7 @@ public sealed class RowState<T, TKey, TValue> where TKey : notnull
     readonly Func<T, TKey> _key;
     readonly Dictionary<TKey, TValue> _saved = new();
     readonly List<Traveler> _travelers = new();
+    readonly List<object?> _lists = new();
 
     internal RowState(TValue initial, Func<T, TKey> key)
     {
@@ -147,7 +194,12 @@ public sealed class RowState<T, TKey, TValue> where TKey : notnull
     /// <remarks>Call it once while building the row.</remarks>
     public Signal<TValue> For(VirtualRow<T> row)
     {
-        var traveler = new Traveler(this, _initial);
+        if (!_lists.Contains(row.List))
+        {
+            _lists.Add(row.List);
+        }
+
+        var traveler = new Traveler(this, _initial, Graph.Current.CurrentOwnerHandle);
         traveler.Arrive(row.ItemSignal.Peek());
         row.Add(traveler);
         _travelers.Add(traveler);
@@ -192,11 +244,11 @@ public sealed class RowState<T, TKey, TValue> where TKey : notnull
         }
     }
 
-    Traveler? Showing(TKey key)
+    Traveler? Showing(TKey key, Traveler? besides = null)
     {
         foreach (var t in _travelers)
         {
-            if (t.Shown && EqualityComparer<TKey>.Default.Equals(t.Key, key))
+            if (t != besides && t.Shown && EqualityComparer<TKey>.Default.Equals(t.Key, key))
             {
                 return t;
             }
@@ -719,19 +771,6 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
             }
 
             store.RebuildChildren(_node.Id);
-            foreach (var spare in _spare)
-            {
-                if (spare.Node.IsAlive && store.Tree.Parent(spare.Node.Id) == _node.Id)
-                {
-                    store.Tree.Unlink(spare.Node.Id);
-                }
-            }
-
-            if (_kept is null && _gap.IsAlive && store.Tree.Parent(_gap.Id) == _node.Id)
-            {
-                store.Tree.Unlink(_gap.Id);
-            }
-
             Spacers();
         }
     }
@@ -786,6 +825,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     Slot Make(int i)
     {
         var slot = new Slot();
+        slot.Row.List = this;
         slot.Row.IndexSignal.Set(i);
         slot.Row.ItemSignal.Set(_items[i]);
         slot.Owner = Reactive.CreateOwner();

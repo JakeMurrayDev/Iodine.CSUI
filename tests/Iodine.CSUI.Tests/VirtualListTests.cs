@@ -739,4 +739,51 @@ public class VirtualListTests
         w.Scene.Quad(ui.Quad).Background.Should().Be(red);
         w.Dispose();
     });
+
+    [Fact]
+    public void Two_lists_sharing_row_state_show_one_value_for_an_item_both_show() => Run(_ =>
+    {
+        var items = Labels(100);
+        var open = RowState(false, (string s) => s);
+        var rows = new List<(int List, VirtualRow<string> Row, Signal<bool> Open)>();
+        VirtualList<string> left = null!, right = null!;
+        Node Row(int list, VirtualRow<string> r)
+        {
+            rows.Add((list, r, open.For(r)));
+            return Div().H(20).Child(Text(() => r.Item));
+        }
+
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().FlexRow().Children(
+            left = UI.VirtualList<string>(() => items, 20, r => Row(0, r)).W(200).H(200),
+            right = UI.VirtualList<string>(() => items, 20, r => Row(1, r)).W(200).H(200)));
+        w.Draw();
+        Signal<bool> In(int list, string item) =>
+            rows.First(x => x.List == list && !x.Row.Parked && x.Row.ItemSignal.Peek() == item).Open;
+
+        In(0, "Item 3").Value = true;
+        w.Draw();
+        In(1, "Item 3").Peek().Should().BeTrue("a write in one list shows in the other");
+        In(1, "Item 3").Value = false;
+        w.Draw();
+        In(0, "Item 3").Peek().Should().BeFalse();
+
+        In(0, "Item 4").Value = true;
+        left.ScrollToIndex(90, ScrollAlign.Start);
+        w.Draw();
+        In(1, "Item 4").Peek().Should().BeTrue();
+        In(1, "Item 4").Value = false;
+        right.ScrollToIndex(90, ScrollAlign.Start);
+        w.Draw();
+        open["Item 4"].Should().BeFalse("the row that moved on last saved the value both shared");
+
+        In(1, "Item 95").Value = true;
+        w.Draw();
+        In(0, "Item 95").Peek().Should().BeTrue();
+        left.ScrollToIndex(0, ScrollAlign.Start);
+        w.Draw();
+        In(0, "Item 3").Value = true;
+        right.ScrollToIndex(0, ScrollAlign.Start);
+        w.Draw();
+        In(1, "Item 3").Peek().Should().BeTrue("a row arriving at an item another list shows takes the value shown, not the one saved");
+    });
 }

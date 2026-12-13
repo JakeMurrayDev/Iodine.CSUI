@@ -140,6 +140,60 @@ public sealed class ProjectPolicyTests
     }
 
     [Fact]
+    public void The_app_template_references_the_packed_version_and_quotes_the_guide()
+    {
+        var violations = new Violations();
+        var props = XDocument.Load(Path.Combine(Repository.Root, "src", "Directory.Build.props"));
+        string version = props.Descendants("VersionPrefix").Single().Value + "-" + props.Descendants("VersionSuffix").Single().Value;
+        string packageProject = Path.Combine(Repository.Root, "templates", "Iodine.CSUI.Templates", "Iodine.CSUI.Templates.csproj");
+        var package = XDocument.Load(packageProject);
+        string packed = package.Descendants("VersionPrefix").Single().Value + "-" + package.Descendants("VersionSuffix").Single().Value;
+        if (packed != version)
+        {
+            violations.Add(Repository.Relative(packageProject), "packs " + packed + ", not the libraries' " + version + ".");
+        }
+
+        string app = Repository.TemplateContent("iodine-app");
+        string config = File.ReadAllText(Path.Combine(app, ".template.config", "template.json"));
+        if (!config.Contains("\"defaultValue\": \"" + version + "\"", StringComparison.Ordinal) || !config.Contains("\"replaces\": \"" + version + "\"", StringComparison.Ordinal))
+        {
+            violations.Add("iodine-app/.template.config/template.json", "must default IodineVersion to " + version + " and replace that version in the content.");
+        }
+
+        var pinned = XDocument.Load(Path.Combine(Repository.Root, "Directory.Packages.props")).Descendants("PackageVersion")
+            .ToDictionary(e => (string)e.Attribute("Include")!, e => (string)e.Attribute("Version")!, StringComparer.Ordinal);
+        foreach (string project in Directory.EnumerateFiles(app, "*.csproj", SearchOption.AllDirectories))
+        {
+            foreach (var reference in XDocument.Load(project).Descendants("PackageReference"))
+            {
+                string id = (string)reference.Attribute("Include")!;
+                string wanted = id.StartsWith("Iodine.", StringComparison.Ordinal) ? version : pinned.GetValueOrDefault(id, "a version the repository pins");
+                if ((string?)reference.Attribute("Version") != wanted)
+                {
+                    violations.Add(Path.GetRelativePath(app, project), id + " must be " + wanted + ", as the repository builds and tests against.");
+                }
+            }
+        }
+
+        var regions = ReadmePolicyTests.Regions();
+        string[] counter = regions["counter"].Split('\n');
+        string[] template = File.ReadAllLines(Path.Combine(app, "src", "IodineApp", "Counter.cs"));
+        int start = Array.IndexOf(template, "    public " + counter[0]);
+        if (start < 0 || !template.Skip(start + 1).Take(counter.Length - 1).Select(l => l.Length >= 4 ? l[4..] : l).SequenceEqual(counter.Skip(1)))
+        {
+            violations.Add("iodine-app/src/IodineApp/Counter.cs", "must hold the guide's counter region, made public.");
+        }
+
+        string program = File.ReadAllText(Path.Combine(app, "src", "IodineApp", "Program.cs")).Replace("\r\n", "\n", StringComparison.Ordinal);
+        if (!program.Contains(regions["program"].Replace("\"Counter\"", "\"IodineApp\"", StringComparison.Ordinal), StringComparison.Ordinal))
+        {
+            violations.Add("iodine-app/src/IodineApp/Program.cs", "must hold the guide's program region, with the app's name as the window's title.");
+        }
+
+        violations.AssertNone("The app template");
+    }
+
+    [Fact]
     public void Packages_are_managed_centrally_and_pinned()
     {
         var violations = new Violations();

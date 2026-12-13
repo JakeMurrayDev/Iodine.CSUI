@@ -68,14 +68,23 @@ public interface IRenderHost
     /// <param name="scene">The scene to render.</param>
     /// <returns>The GPU's timings for the frame.</returns>
     internal GpuFrameStats Present(Scene scene);
+
+    /// <summary>Gets a value indicating whether what the host showed is gone, as when its GPU device was lost, so the next
+    /// frame must present even if nothing in the window changed.</summary>
+    /// <value><see langword="true"/> until a frame is presented on a working device; otherwise, <see langword="false"/>.</value>
+    internal bool NeedsPresent => false;
 }
 
 /// <summary>Represents an offscreen host that renders to a texture.</summary>
-/// <remarks>It can wait for the GPU after each frame, so timings are real.</remarks>
+/// <remarks>
+/// <para>It can wait for the GPU after each frame, so timings are real.</para>
+/// <para>When its context loses its device, frames draw nothing until the context has one again; the first frame after
+/// that makes the texture and renderer again and draws the whole scene.</para>
+/// </remarks>
 public sealed unsafe class HeadlessHost : IRenderHost, IDisposable
 {
-    readonly OffscreenTarget _target;
-    readonly SceneRenderer _renderer;
+    OffscreenTarget _target;
+    SceneRenderer _renderer;
     bool _disposed;
 
     /// <summary>Gets the GPU the host renders with.</summary>
@@ -119,9 +128,46 @@ public sealed unsafe class HeadlessHost : IRenderHost, IDisposable
     }
 
     /// <inheritdoc />
-    internal GpuFrameStats Present(Scene scene) => _renderer.Render(scene, _target.Texture, _target.View, WaitForGpu);
+    internal GpuFrameStats Present(Scene scene)
+    {
+        if (_renderer.Stale && !Renew())
+        {
+            return default;
+        }
+
+        return _renderer.Render(scene, _target.Texture, _target.View, WaitForGpu);
+    }
+
+    /// <summary>Makes the texture and renderer again on the context's new device, once it has one.</summary>
+    /// <returns><see langword="true"/> when the host can draw; <see langword="false"/> while there is no device.</returns>
+    bool Renew()
+    {
+        if (!Gpu.TryRecover(null))
+        {
+            return false;
+        }
+
+        var target = new OffscreenTarget(Gpu, _target.Width, _target.Height);
+        SceneRenderer renderer;
+        try
+        {
+            renderer = new SceneRenderer(Gpu, OffscreenTarget.Format, Text);
+        }
+        catch
+        {
+            target.Dispose();
+            throw;
+        }
+
+        _renderer.Dispose();
+        _target.Dispose();
+        (_target, _renderer) = (target, renderer);
+        return true;
+    }
 
     GpuFrameStats IRenderHost.Present(Scene scene) => Present(scene);
+
+    bool IRenderHost.NeedsPresent => _renderer.Stale;
 
     /// <summary>Reads the texture's pixels back from the GPU.</summary>
     /// <returns>The pixels, 4 bytes each in RGBA order, row by row from the top.</returns>

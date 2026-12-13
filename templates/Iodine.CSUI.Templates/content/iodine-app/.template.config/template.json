@@ -1,0 +1,60 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "Iodine.CSUI contributors",
+  "classifications": ["Desktop", "GUI"],
+  "identity": "Iodine.CSUI.App",
+  "groupIdentity": "Iodine.CSUI.App",
+  "name": "Iodine.CSUI app",
+  "shortName": "iodine-app",
+  "description": "A window with a counter drawn by Iodine.CSUI, and a test that clicks it without a GPU.",
+  "tags": {
+    "language": "C#",
+    "type": "solution"
+  },
+  "sourceName": "IodineApp",
+  "preferNameDirectory": true,
+  "symbols": {
+    "IodineVersion": {
+      "type": "parameter",
+      "datatype": "string",
+      "defaultValue": "0.1.0-preview.1",
+      "replaces": "0.1.0-preview.1",
+      "description": "The version of the Iodine.CSUI packages to reference."
+    },
+    "feed": {
+      "type": "parameter",
+      "datatype": "string",
+      "defaultValue": "",
+      "replaces": "IODINE_FEED",
+      "description": "A folder of Iodine.CSUI packages, as eng/pack.sh makes, to restore them from. A NuGet.config beside the solution lists it."
+    },
+    "HasFeed": {
+      "type": "computed",
+      "value": "(feed != \"\")"
+    },
+    "tests": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "true",
+      "description": "Add a test project that clicks the counter in a window with no GPU."
+    }
+  },
+  "sources": [
+    {
+      "modifiers": [
+        {
+          "condition": "(!HasFeed)",
+          "exclude": ["NuGet.config"]
+        },
+        {
+          "condition": "(!tests)",
+          "exclude": ["tests/**", "global.json"]
+        }
+      ]
+    }
+  ],
+  "primaryOutputs": [
+    { "path": "IodineApp.slnx" }
+  ],
+  "postActions": []
+}

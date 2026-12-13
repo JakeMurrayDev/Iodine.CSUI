@@ -112,17 +112,21 @@ internal static unsafe partial class ClipboardData
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static void* Provide(nint userdata, byte* mimeType, nuint* size)
     {
-        var block = (byte*)userdata;
-        var entries = (nint*)(block + sizeof(nint));
-        var wanted = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(mimeType);
-        for (nint i = 0, n = *(nint*)block; i < n; i++)
+        try
         {
-            if (MemoryMarshal.CreateReadOnlySpanFromNullTerminated((byte*)entries[i * 3]).SequenceEqual(wanted))
+            var block = (byte*)userdata;
+            var entries = (nint*)(block + sizeof(nint));
+            var wanted = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(mimeType);
+            for (nint i = 0, n = *(nint*)block; i < n; i++)
             {
-                *size = (nuint)entries[i * 3 + 2];
-                return (void*)entries[i * 3 + 1];
+                if (MemoryMarshal.CreateReadOnlySpanFromNullTerminated((byte*)entries[i * 3]).SequenceEqual(wanted))
+                {
+                    *size = (nuint)entries[i * 3 + 2];
+                    return (void*)entries[i * 3 + 1];
+                }
             }
         }
+        catch (Exception e) { Platform.Fail(e); }
 
         *size = 0;
         return null;

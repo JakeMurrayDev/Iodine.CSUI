@@ -21,8 +21,9 @@ In a clone made without it, run `git submodule update --init`.
 | Policy checks (comments, suppressions, docs, boundaries, packages, README examples) | `dotnet test tests/Iodine.CSUI.Policy.Tests -c Release` |
 | Record public API added or removed in a project's `PublicAPI.Unshipped.txt` | `bash eng/update-public-api.sh src/Iodine.CSUI` (the project's folder) |
 | Native AOT check (exactly six Silk.NET warnings) | `dotnet publish samples/Iodine.CSUI.Demo -c Release -r osx-arm64 -p:PublishAot=true -o out/demo` |
-| Pack every library, with every OS's native libraries, into a folder | `bash eng/pack.sh out/feed` (`--this-os` packs this machine's natives alone, for a quick local check) |
+| Pack every library, with every OS's native libraries, and the `dotnet new` template into a folder | `bash eng/pack.sh out/feed` (`--this-os` packs this machine's natives alone, for a quick local check) |
 | An app made from the packages alone: Native AOT for a RID, run | `bash eng/consumer/run.sh out/feed osx-arm64` |
+| Apps made from the template package: built, tested, published with Native AOT | `bash eng/template/run.sh out/feed osx-arm64` (a third argument replaces nuget.org as the source of everything else) |
 | Pixel check across the models | `dotnet run -c Release --project bench/Iodine.CSUI.Bench -- verify` |
 | Every playground page, by pointer and Tab (exits 1 on any error; `--check-fails` must) | `dotnet run -c Release --project samples/Iodine.CSUI.Playground -- --check` |
 | Benchmarks | `dotnet run -c Release --project bench/Iodine.CSUI.Bench -- run` (and `text`, `layout`, `services`, `tools`, `components`, …) |
@@ -60,7 +61,8 @@ The build and the policy tests enforce the conventions of the Iodine projects ([
 | `samples/Iodine.CSUI.Tracker` | The reference app: an issue tracker over 100,000 issues kept in a local journal, with drafts, a board, a second window and a form that checks titles against the store |
 | `.github/workflows` | CI: build, tests and Native AOT on macOS, Linux and Windows; the policy tests and the guide on Linux; windows closing and quitting, in real windows, on macOS |
 | `external/Iodine.Validation` | Iodine.Validation, a git submodule on its `master` branch, which the adapter builds against until it is on NuGet |
-| `eng` | `update-public-api.sh`, `pack.sh`, the consumer app CI builds from the packages (`consumer`), and the allow-list of suppressions with their reasons |
+| `eng` | `update-public-api.sh`, `pack.sh`, the consumer app CI builds from the packages (`consumer`), the check that makes apps from the template (`template`), and the allow-list of suppressions with their reasons |
+| `templates/Iodine.CSUI.Templates` | The `dotnet new` template package: `iodine-app`, a window with the counter and a test project. Its content is built outside the repository by `eng/template/run.sh`, so the repository's build files and policies skip it; a policy test keeps its versions and its counter the same as the libraries' and the guide's |
 | `tests/Iodine.CSUI.Policy.Tests` | The repository's rules as tests: no comments, no suppressions, the documentation wording, project boundaries, packages, and exception messages |
 | `tests/Iodine.CSUI.Tests` | Unicode conformance, typography, reactive-core, node store, text, retained-scene, trim, focus, text-field, rich text, colour font, sub-pixel text, drawing, layout, virtual-list, services, accessibility, testing-package and headless-primitive tests, the zero-allocation gate, leak checks, and the boxing watchlist |
 | `bench/Iodine.CSUI.Gpui` | Frozen: the GPUI port (`App`, `Entity<T>`, `Context<T>`, the `Window` frame pipeline, elements, view caching), kept as the benchmark baseline |

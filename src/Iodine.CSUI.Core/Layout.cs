@@ -508,28 +508,74 @@ internal sealed class LayoutTree
         p.ChildCount++;
     }
 
-    /// <summary>Marks a node that its parent's rebuilt child list left out as having no parent.</summary>
+    /// <summary>Empties a node's child list, and marks each child it held as having no parent.</summary>
     /// <remarks>
-    /// <see cref="RemoveAllChildren"/> leaves the children's links as they were, so a node kept aside rather than linked
-    /// again or freed still names its old parent until this is called.
+    /// <para>A child linked again names its parent again; one kept aside, as a virtual list keeps a spare row, names none,
+    /// so nothing walking up from it takes it for being in the tree.</para>
+    /// <para>The walk stops at a child that no longer names this parent: one linked elsewhere since, or freed before its
+    /// parent's list was rebuilt. Every caller rebuilds the list before freeing what it dropped, so that doesn't happen;
+    /// <see cref="Validate"/> would report a child left naming a parent that no longer lists it.</para>
+    /// <para>While the tree keeps move marks, each child is stamped too, so <see cref="WasChild"/> can say which children
+    /// linked again were there before.</para>
     /// </remarks>
-    /// <param name="id">The node's id.</param>
-    internal void Unlink(int id)
-    {
-        ref var n = ref Nodes[id];
-        n.Parent = 0;
-        n.NextSibling = 0;
-    }
-
-    /// <summary>Empties a node's child list.</summary>
-    /// <remarks>The children themselves are left as they are, ready to be linked again or freed.</remarks>
     /// <param name="parent">The parent's id.</param>
     public void RemoveAllChildren(int parent)
     {
         ref var p = ref Nodes[parent];
+        int stamp = 0;
+        if (TracksMoves)
+        {
+            stamp = NextRelink();
+            if (_wasChild.Length < Nodes.Length)
+            {
+                Array.Resize(ref _wasChild, Nodes.Length);
+            }
+        }
+
+        for (int c = p.FirstChild, left = p.ChildCount; c != 0 && left > 0; left--)
+        {
+            ref var n = ref Nodes[c];
+            if (n.Parent != parent)
+            {
+                break;
+            }
+
+            int next = n.NextSibling;
+            n.Parent = 0;
+            n.NextSibling = 0;
+            if (stamp != 0)
+            {
+                _wasChild[c] = stamp;
+            }
+
+            c = next;
+        }
+
         p.FirstChild = p.LastChild = 0;
         p.ChildCount = 0;
     }
+
+    /// <summary>
+    /// Whether a node was in the child list the last <see cref="RemoveAllChildren"/> emptied, while the tree keeps move
+    /// marks: a child linked again that wasn't has joined, and so is somewhere new.
+    /// </summary>
+    /// <param name="id">The node's id.</param>
+    /// <returns><see langword="true"/> if it was in that list; otherwise, <see langword="false"/>.</returns>
+    internal bool WasChild(int id) => _relink != 0 && id < _wasChild.Length && _wasChild[id] == _relink;
+
+    int NextRelink()
+    {
+        if (++_relink == 0)
+        {
+            Array.Clear(_wasChild);
+            _relink = 1;
+        }
+
+        return _relink;
+    }
+
+    int[] _wasChild = [];
+    int _relink;
 
     /// <summary>
     /// Check the tree's bookkeeping, and throw naming the first thing found wrong: each slot in use is live or free and

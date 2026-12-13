@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The dotnet new templates, packed as a template package. Nothing here is compiled: the content is copied as it is,
+       and eng/template/run.sh makes an app from the packed template, outside the repository, to prove it builds. -->
+  <PropertyGroup>
+    <PackageId>Iodine.CSUI.Templates</PackageId>
+    <PackageType>Template</PackageType>
+    <Description>dotnet new templates for Iodine.CSUI. iodine-app makes a window with a counter, and a test that clicks it without a GPU.</Description>
+    <PackageTags>dotnet-new;templates;iodine;ui</PackageTags>
+    <IsPackable>true</IsPackable>
+    <VersionPrefix>0.1.0</VersionPrefix>
+    <VersionSuffix>preview.1</VersionSuffix>
+    <RepositoryUrl>https://github.com/JakeMurrayDev/Iodine.CSUI</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <NoDefaultExcludes>true</NoDefaultExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="content/**/*" Exclude="content/**/bin/**;content/**/obj/**" Pack="true" PackagePath="content" />
+    <None Include="../../LICENSE" Pack="true" PackagePath="" Visible="false" />
+  </ItemGroup>
+</Project>

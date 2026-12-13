@@ -37,8 +37,14 @@ internal static class Repository
         string relative = Relative(path);
         return relative.StartsWith('.')
             || relative.StartsWith("external/", StringComparison.Ordinal)
-            || relative.StartsWith("out/", StringComparison.Ordinal);
+            || relative.StartsWith("out/", StringComparison.Ordinal)
+            || IsTemplateContent(relative);
     }
+
+    public static bool IsTemplateContent(string relative) =>
+        relative.StartsWith("templates/", StringComparison.Ordinal) && relative.Contains("/content/", StringComparison.Ordinal);
+
+    public static string TemplateContent(string template) => Path.Combine(Root, "templates", "Iodine.CSUI.Templates", "content", template);
 
     static string FindRoot()
     {

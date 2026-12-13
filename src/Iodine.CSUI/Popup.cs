@@ -274,7 +274,7 @@ public sealed class PopupTrigger
 /// <see cref="Arrow"/>, <see cref="Backdrop"/>, <see cref="Title"/>, <see cref="Description"/> and <see cref="Close"/>.
 /// It hears the window's input through the portal node, which lives as long as the popup is in the tree.</para>
 /// </remarks>
-public sealed class Popup
+public sealed class Popup : IFreeWatcher
 {
     static readonly TimeSpan PatientTime = TimeSpan.FromMilliseconds(500), Intent = TimeSpan.FromMilliseconds(40);
     const float SlowSpeed = 0.1f, Buffer = 0.5f;
@@ -909,6 +909,20 @@ public sealed class Popup
         }
 
         return Instants(open, in d, now);
+    }
+
+    void IFreeWatcher.Freed(Node node)
+    {
+        bool open;
+        using (UntrackScope())
+        {
+            open = _open.Value;
+        }
+
+        if (open)
+        {
+            Group?.Closed(this);
+        }
     }
 
     internal void CloseForGroup()
@@ -2112,6 +2126,7 @@ public sealed class Popup
     Node MakeSurface(Node node, Role role, bool states)
     {
         _popupNode.Value = node;
+        node.Store.Watch(node, this);
         node.Focusable().TabStop(false);
         if (role != Role.Unknown)
         {

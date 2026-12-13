@@ -192,6 +192,11 @@ public sealed class CodePolicyTests
                 }
             }
 
+            var imports = root.DescendantNodes().OfType<MethodDeclarationSyntax>()
+                .Where(m => m.Modifiers.Any(SyntaxKind.ExternKeyword)
+                    || m.AttributeLists.SelectMany(list => list.Attributes).Any(a => a.Name.ToString() is "LibraryImport" or "DllImport"))
+                .Select(m => m.Identifier.ValueText)
+                .ToHashSet(StringComparer.Ordinal);
             foreach (var method in root.DescendantNodes().OfType<MethodDeclarationSyntax>())
             {
                 if (!method.AttributeLists.SelectMany(list => list.Attributes).Any(a => a.Name.ToString() is "UnmanagedCallersOnly" or "UnmanagedCallersOnlyAttribute"))
@@ -205,6 +210,15 @@ public sealed class CodePolicyTests
                     {
                         violations.Add(Location(path, thrown.GetLocation()),
                             "throw that reaches native code from an [UnmanagedCallersOnly] method, which ends the process. Catch every exception in the callback and report it after the native call returns.");
+                    }
+                }
+
+                foreach (var call in method.DescendantNodes().Where(n => n is InvocationExpressionSyntax or BaseObjectCreationExpressionSyntax))
+                {
+                    if (EscapesToNativeCode(call, method) && !call.Ancestors().Any(a => a is CatchClauseSyntax) && !CannotThrow(call, imports))
+                    {
+                        violations.Add(Location(path, call.GetLocation()),
+                            "call outside a try with a catch-all in an [UnmanagedCallersOnly] method: whatever it throws reaches native code and ends the process. Wrap the body in try with catch (Exception), keep the exception (NativeCallback.Keep, or Platform.Fail for a callback the OS makes), and throw it once the native call returns.");
                     }
                 }
             }
@@ -230,6 +244,13 @@ public sealed class CodePolicyTests
 
         return true;
     }
+
+    static bool CannotThrow(SyntaxNode call, HashSet<string> imports) => call is InvocationExpressionSyntax invocation && invocation.Expression switch
+    {
+        MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.ValueText: "Interlocked" or "NativeMemory" } } => true,
+        IdentifierNameSyntax name => imports.Contains(name.Identifier.ValueText),
+        _ => false,
+    };
 
     static bool CatchesEverything(CatchClauseSyntax clause) =>
         clause.Filter == null && (clause.Declaration == null || clause.Declaration.Type.ToString() is "Exception" or "System.Exception");

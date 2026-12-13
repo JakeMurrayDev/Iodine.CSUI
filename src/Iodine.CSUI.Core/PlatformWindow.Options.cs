@@ -19,7 +19,7 @@ public sealed unsafe partial class PlatformWindow
 
     readonly TitleBarStyle _titleBar;
     readonly WindowBackground _background;
-    readonly CompositeAlphaMode _alpha = CompositeAlphaMode.Auto;
+    CompositeAlphaMode _alpha = CompositeAlphaMode.Auto;
     Func<Point, WindowRegion>? _hitTest;
     bool _hitTestOn;
     Size? _minimumSize, _maximumSize;

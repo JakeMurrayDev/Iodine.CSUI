@@ -127,13 +127,31 @@ public sealed class CounterView : IRender<CounterView>
   - It disposes the owner of each removed row.
   - Its diff works in scratch buffers shared by every list of that item type on the thread, then copies the result into the list's own storage. A reorder or removal allocates nothing beyond the list the app hands it, even in a window that has never reordered before.
 - **`Show(when, then)`** renders content conditionally.
+- **Freed nodes are announced, not polled.**
+  - What holds on to a node it doesn't own watches it (`UiStore.Watch`): a window's focus, each modal layer, and each popup's surface.
+  - `FreeSubtree` frees the subtree, then drops the watches on nodes it freed and tells their watchers, so a watcher sees the whole subtree gone.
+    - The focus manager lets go of the node at the next frame or input.
+    - A modal layer is taken off.
+    - A popup group whose open popup's surface went cools down, as if that popup had closed.
+  - Checking is per freed subtree and costs the number of watches, a handful, not the number of nodes.
+  - Before, focus checked at every frame that its node was alive and in the window, modal layers skipped dead entries as they read them, and a popup group stayed warm until its next popup opened.
+- **A rebuilt child list leaves no stale links.**
+  - `RemoveAllChildren` clears each child's parent link as it empties the list. A child linked again names its parent again; one kept aside names none, so walking up from it never takes it for being in the window.
+    - Examples of children kept aside: a virtual list's spare row, or a loading boundary's content behind its fallback.
+  - Whether a relinked child is new to its parent, which the accessibility tree needs to place it, is read from a stamp `RemoveAllChildren` leaves on each child it held. The stamp is left only while move marks are kept.
+  - Before, the links were left. A virtual list cleared its spares' links by hand. A loading boundary whose content went back to its fallback left the content naming its parent:
+    - the checker failed;
+    - the content was not freed when the boundary closed;
+    - focus inside it stayed on a node no one saw.
+
+    That boundary now also tells focus its content is leaving.
 
 **The graph is stored as data, not objects** (`Graph` in `Reactive.cs`):
 - `Memo<T>`, `Effect` and `Owner` are `readonly struct` handles (an index and a generation) into per-thread arrays. Disposing frees the slot and bumps its generation, so a stale handle is detected rather than silently pointing at whatever reused the slot.
 - Each dependency edge is a record in a `Link[]` array, on two intrusive doubly-linked lists: the subscriber's dependencies and the source's subscribers. Subscribing and unsubscribing are O(1).
 - While a computation runs, a cursor walks last run's dependency list (the scheme alien-signals uses). A read that matches the next link just advances the cursor, so a computation that reads the same things in the same order touches no allocator; links left after the cursor are dropped.
 - Memo values live in typed arrays, one per value type, so a `Memo<float>` never boxes.
-- `Graph.Validate()` checks the records against each other: every list is doubly linked both ways, no freed record is still linked, every dirty effect is queued, side-table marks match their tables, and the live counts add up. `UiStore.Validate()` does the same for the layout tree (every node's parent lists it) and for parked virtual-list rows. `SignalWindow.CheckInvariants()` runs both and checks that focus is on a live node inside the window; it runs after every `Draw` in Debug builds, and `TestWindow` runs it after every step.
+- `Graph.Validate()` checks the records against each other: every list is doubly linked both ways, no freed record is still linked, every dirty effect is queued, side-table marks match their tables, and the live counts add up. `UiStore.Validate()` does the same for the layout tree (every node's parent lists it), for parked virtual-list rows, and for watches: no node a watch or a modal layer names was freed without its watcher being told. `SignalWindow.CheckInvariants()` runs both and checks that focus is on a live node inside the window; it runs after every `Draw` in Debug builds, and `TestWindow` runs it after every step.
 - Owner trees, cleanup lists and the effect queue are integer-linked too. Creating or disposing a computation allocates no object of its own, and the collector sees a few large arrays instead of thousands of small objects.
 - A graph record is 72 bytes. What few nodes have lives in side tables: cleanups, which only the owners of a `For` or `Show` register, and the apply function of a binding to an object (a list, a branch, a selector). A binding to a UI node keeps its apply function in the record's target field, which it does not otherwise use.
 - `Signal<T>` is the one exception: it stays a small GC object. Data-model signals, such as a row's label, outlive any UI scope, and a pure handle would leak unless something freed it. A signal joins the graph only while something observes it and leaves with its last observer.
