@@ -100,6 +100,8 @@ static unsafe class ShellCheck
     {
         Check("no window is open before the lifecycle checks", Platform.WindowCount == 0, $"{Platform.WindowCount} open");
         WakeFromAnotherThread();
+        RealWindowFrames(text);
+        ActivateChecks(text);
         int renderers = SceneRenderer.Live;
         var closes = Small("Closes", 0, text);
         Pump(2);
@@ -212,6 +214,218 @@ static unsafe class ShellCheck
         SDL_Event e = default;
         e.type = (uint)SDL_EventType.SDL_EVENT_QUIT;
         SDL_PushEvent(&e);
+    }
+
+    /// <summary>
+    /// A real window's frames, with input posted from another thread as an app's would come: a wheel scroll, a row
+    /// selected, every tenth label changed back and forth, or the counter, and the counter moving every frame. Once warm,
+    /// nothing on the UI thread may allocate: not the loop, the input, the frame, nor taking a drawable and presenting it.
+    /// The allocation gate drives its frames offscreen, so this is the part of the path it doesn't cover. Measured a
+    /// second at a time, up to three times, keeping the least, as the gate does: another thread's large arrays are now
+    /// and then counted on this one.
+    /// </summary>
+    static void RealWindowFrames(TextSystem text)
+    {
+        var window = new PlatformWindow(new WindowOptions { Title = "Iodine real-window frames", Size = new Size(960, 640) }, text);
+        var app = new SignalsTableApp(window);
+        app.Create(1000);
+        int frames = 0;
+        window.Frame += () =>
+        {
+            app.IncrementCounter();
+            if (app.Draw())
+            {
+                frames++;
+            }
+
+            window.RequestFrame();
+        };
+        window.Input += app.Dispatch;
+        window.RequestFrame();
+        WarmUp(app);
+        bool running = true;
+        var poster = new Thread(() =>
+        {
+            var script = new Random(11);
+            while (Volatile.Read(ref running))
+            {
+                Thread.Sleep(10 + script.Next(21));
+                int kind = script.Next(4);
+                int row = script.Next(20);
+                float dy = script.Next(2) == 0 ? 120 : -120;
+                Platform.Post(() =>
+                {
+                    switch (kind)
+                    {
+                        case 0: app.Dispatch(new ScrollWheelEvent(new Point(480, 400), new Point(0, dy), Precise: true)); break;
+                        case 1: app.Select(row); break;
+                        case 2: app.ToggleEvery10th(); break;
+                        default: app.IncrementCounter(); break;
+                    }
+                });
+            }
+        }) { IsBackground = true };
+        poster.Start();
+        RunFor(TimeSpan.FromSeconds(1));
+        long least = long.MaxValue;
+        int counted = 0;
+        for (int w = 0; w < 3 && least > 0; w++)
+        {
+            int from = frames;
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            RunFor(TimeSpan.FromSeconds(1));
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            if (bytes < least)
+            {
+                least = bytes;
+                counted = frames - from;
+            }
+        }
+
+        Volatile.Write(ref running, false);
+        poster.Join();
+        Pump(2);
+        app.Dispose();
+        window.Dispose();
+        Pump(2);
+        Check("a real window's frames, with input posted from another thread, allocate nothing on the UI thread",
+            least == 0 && counted >= 30, $"{least} B over {counted} frames");
+    }
+
+    /// <summary>
+    /// Do once what the input will do: select every row, change the labels both ways, and scroll to the end and back,
+    /// drawing each step. The first time a row comes into view its glyphs go into the atlas and its words into the cache,
+    /// which may grow; that is the first time, not the app in use.
+    /// </summary>
+    public static void WarmUp(SignalsTableApp app)
+    {
+        for (int r = 0; r < app.RowCount; r++)
+        {
+            app.Select(r);
+            app.Draw();
+        }
+
+        app.ToggleEvery10th();
+        app.Draw();
+        app.ToggleEvery10th();
+        app.Draw();
+        for (int dir = -1; dir <= 1; dir += 2)
+        {
+            for (int i = 0; i < app.RowCount; i++)
+            {
+                app.Dispatch(new ScrollWheelEvent(new Point(480, 400), new Point(0, dir * 120), Precise: true));
+                app.Draw();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Two windows. Opening a window doesn't take the keyboard from another app (run from a terminal, the check starts
+    /// in the background), so the one opened last is activated first, and must get it. Activating the other then brings
+    /// it in front and gives it the keyboard: as the OS holds it (the window with input focus, and on macOS AppKit's key
+    /// window and the order of the app's windows) and as each window hears it (a focus event). A minimized window
+    /// activated is shown again and takes the keyboard too.
+    /// </summary>
+    /// <remarks>
+    /// macOS may keep another app in front while someone is using it: the app then never becomes active, and no window
+    /// of it can have the keyboard. That is the OS's call, not a fault, so the check says so and checks what doesn't
+    /// need the keyboard: the order of the app's windows, and a minimized window coming back. An active app whose
+    /// activated window didn't get the keyboard is a fault. CI's runner has no one using it.
+    /// </remarks>
+    static void ActivateChecks(TextSystem text)
+    {
+        var back = Small("Back", 0, text);
+        var front = Small("Front", 1, text);
+        var heard = new List<string>();
+        back.Input += e =>
+        {
+            if (e is WindowFocusEvent f)
+            {
+                heard.Add("back " + (f.Focused ? "took it" : "lost it"));
+            }
+        };
+        front.Input += e =>
+        {
+            if (e is WindowFocusEvent f)
+            {
+                heard.Add("front " + (f.Focused ? "took it" : "lost it"));
+            }
+        };
+        Pump(3);
+        front.Activate();
+        bool first = PumpUntil(() => front.IsActive && !back.IsActive);
+        bool keyboard = first || !OperatingSystem.IsMacOS() || ObjC.GetBool(App, Sel("isActive")) == 1;
+        if (keyboard)
+        {
+            Check("Activate gives a window the keyboard, from an app in the background too", first, $"front {front.IsActive}, back {back.IsActive}");
+        }
+        else
+        {
+            Console.WriteLine("note  macOS kept another app in front, as it may while someone uses it, so no window here can have the keyboard; the window order and a minimized window's return are still checked");
+        }
+
+        heard.Clear();
+        back.Activate();
+        bool took = !keyboard || PumpUntil(() => back.IsActive && !front.IsActive);
+        string order = "";
+        if (OperatingSystem.IsMacOS())
+        {
+            PumpUntil(() => MacOrder(back, front).Contains("back in front", StringComparison.Ordinal));
+            order = MacOrder(back, front);
+        }
+
+        Check(keyboard ? "Activate brings the window behind to the front and gives it the keyboard" : "Activate brings the window behind to the front",
+            took && (!OperatingSystem.IsMacOS() || order == (keyboard ? "key back, back in front of front" : "key neither, back in front of front")),
+            $"back {back.IsActive}, front {front.IsActive} {order}");
+        if (keyboard)
+        {
+            bool told = PumpUntil(() => heard.Contains("front lost it") && heard.Contains("back took it"));
+            Check("the window that lost the keyboard hears it, and so does the one that took it", told, string.Join(", ", heard));
+        }
+
+        back.Minimize();
+        bool minimized = PumpUntil(() => back.State == WindowState.Minimized);
+        back.Activate();
+        bool shown = PumpUntil(() => back.State == WindowState.Normal && (!keyboard || back.IsActive));
+        Check(keyboard ? "Activate shows a minimized window again and gives it the keyboard" : "Activate shows a minimized window again",
+            minimized && shown, $"minimized {minimized}, then {back.State}, active {back.IsActive}");
+        back.Dispose();
+        front.Dispose();
+        Pump(2);
+    }
+
+    /// <summary>Which window AppKit holds as key, and which of the two is nearer the front in the app's window order.</summary>
+    static string MacOrder(PlatformWindow back, PlatformWindow front)
+    {
+        var key = ObjC.Send(App, Sel("keyWindow"));
+        var windows = ObjC.Send(App, Sel("orderedWindows"));
+        int backAt = -1, frontAt = -1;
+        for (nint i = 0, n = ObjC.GetInt(windows, Sel("count")); i < n; i++)
+        {
+            var w = ObjC.Send(windows, Sel("objectAtIndex:"), i);
+            if (w == back.NativeWindow && backAt < 0)
+            {
+                backAt = (int)i;
+            }
+            else if (w == front.NativeWindow && frontAt < 0)
+            {
+                frontAt = (int)i;
+            }
+        }
+
+        string keyName = key == back.NativeWindow ? "back" : key == front.NativeWindow ? "front" : "neither";
+        string nearer = backAt >= 0 && (frontAt < 0 || backAt < frontAt) ? "back in front of front" : "front in front of back";
+        return $"key {keyName}, {nearer}";
+    }
+
+    /// <summary>Run the loop for a time, allocating nothing itself: a <see cref="System.Diagnostics.Stopwatch"/> is an object.</summary>
+    static void RunFor(TimeSpan time)
+    {
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        while (System.Diagnostics.Stopwatch.GetElapsedTime(start) < time)
+        {
+            Platform.RunOnce(wait: true);
+        }
     }
 
     /// <summary>

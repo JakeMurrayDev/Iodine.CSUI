@@ -71,12 +71,7 @@ internal static class LineBreaker
             }
             return;
         }
-        var units = t_units;
-        if (units == null || units.Length < text.Length)
-        {
-            t_units = units = new Unit[Math.Max(text.Length, 64)];
-        }
-
+        var units = Units(text.Length);
         int n = BuildUnits(text, units);
         for (int u = 1; u < n; u++)
         {
@@ -107,17 +102,27 @@ internal static class LineBreaker
             return;
         }
 
-        var units = t_units;
-        if (units == null || units.Length < text.Length)
-        {
-            t_units = units = new Unit[Math.Max(text.Length, 64)];
-        }
-
+        var units = Units(text.Length);
         int n = BuildUnits(text, units);
         for (int u = 1; u < n; u++)
         {
             breaks[units[u].Start] = Rule(units, n, u);
         }
+    }
+
+    /// <summary>
+    /// The thread's scratch units, at least <paramref name="length"/> long. It grows to twice its size or more, so text
+    /// that gets longer a little at a time (a label appended to) reallocates a logarithmic number of times, not each time.
+    /// </summary>
+    static Unit[] Units(int length)
+    {
+        var units = t_units;
+        if (units == null || units.Length < length)
+        {
+            t_units = units = new Unit[Math.Max(Math.Max(length, 64), (units?.Length ?? 0) * 2)];
+        }
+
+        return units;
     }
 
     static int BuildUnits(ReadOnlySpan<char> text, Unit[] units)

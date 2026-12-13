@@ -1,2 +1,4 @@
 #nullable enable
+Iodine.CSUI.PlatformWindow.Activate() -> void
+Iodine.CSUI.PlatformWindow.IsActive.get -> bool
 Iodine.CSUI.Rendering.GpuContext.Recovered -> System.Action?

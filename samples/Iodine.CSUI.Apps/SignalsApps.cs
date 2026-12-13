@@ -9,6 +9,13 @@ public sealed class Row(int id, string label)
 {
     public readonly int Id = id;
     public readonly Signal<string> Label = new(label);
+    string? _marked;
+
+    /// <summary>The label the row was made with.</summary>
+    public string Plain { get; } = label;
+
+    /// <summary>The first label with " !!!" after it, made the first time it's asked for.</summary>
+    public string Marked => _marked ??= Plain + " !!!";
 }
 
 /// <summary>
@@ -116,6 +123,22 @@ public sealed class SignalsTableApp : ITableApp
         for (int i = 0; i < rows.Count; i += 10)
         {
             rows[i].Label.Value += " !!!";
+        }
+    }
+
+    /// <summary>
+    /// Changes every tenth label as <see cref="UpdateEvery10th"/> does, but back and forth: each one alternates between
+    /// the label it was made with and that label with " !!!" after it. Done for minutes, labels keep their length
+    /// rather than grow without end, and once both strings exist (one call each way) a change makes no new string.
+    /// </summary>
+    public void ToggleEvery10th()
+    {
+        using var _ = Reactive.BatchScope();
+        var rows = _rows.Peek();
+        for (int i = 0; i < rows.Count; i += 10)
+        {
+            var row = rows[i];
+            row.Label.Value = ReferenceEquals(row.Label.Peek(), row.Marked) ? row.Plain : row.Marked;
         }
     }
 

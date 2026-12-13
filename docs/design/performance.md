@@ -155,39 +155,39 @@ GPUI's grid frames allocate about 12 MB partly because GPUI keeps two scenes and
 
 ## App metrics
 
-The tables above time one operation in an offscreen frame. `bench app` measures what a person using an app would notice, on the same 1,000-row table: how long a new process takes to show its first frame, how long an input takes to reach the screen in a real window, how many refreshes go by without a frame, and whether memory stays flat while windows open and close for half an hour. [Running the samples](../running.md) has the command and its flags; [`app.md`](../../bench-results/app.md) and [`app-aot.md`](../../bench-results/app-aot.md) have each run in full, with its method. Both ran on 2026-12-13 on an Apple M5 Pro with a 120 Hz display, the first with the JIT and the second published with Native AOT.
+The tables above time one operation in an offscreen frame. `bench app` measures what a person using an app would notice, on the same 1,000-row table: how long a new process takes to show its first frame, how long an input takes to reach the screen in a real window, how many refreshes go by without a frame, and whether memory stays flat while windows open and close for half an hour. [Running the samples](../running.md) has the command and its flags; [`app.md`](../../bench-results/app.md) and [`app-aot.md`](../../bench-results/app-aot.md) have each run in full, with its method. Both ran on the night of 2026-12-13 on an Apple M5 Pro with a 120 Hz display, the first with the JIT and the second published with Native AOT.
 
 **Cold start to the first frame**, ten new processes each, with the JIT and then with Native AOT:
 
 <!-- from bench-results/app.md#cold -->
 | measure | first launch ms | median ms | min ms | max ms |
 |---|---:|---:|---:|---:|
-| wall time, parent's clock | 275.6 | 253.1 | 245.3 | 275.6 |
-| since process start, child's clock | 261.1 | 246.3 | 238.7 | 261.1 |
+| wall time, parent's clock | 225.9 | 216.2 | 215.3 | 225.9 |
+| since process start, child's clock | 211.4 | 209.8 | 208.9 | 212.2 |
 <!-- /from -->
 
 <!-- from bench-results/app-aot.md#cold -->
 | measure | first launch ms | median ms | min ms | max ms |
 |---|---:|---:|---:|---:|
-| wall time, parent's clock | 1673.5 | 144.0 | 136.2 | 1673.5 |
-| since process start, child's clock | 1667.0 | 138.6 | 130.7 | 1667.0 |
+| wall time, parent's clock | 1333.0 | 124.7 | 123.0 | 1333.0 |
+| since process start, child's clock | 1323.5 | 119.8 | 118.1 | 1323.5 |
 <!-- /from -->
 
-- With Native AOT the median launch takes 144 ms to its first frame, against 253 ms with the JIT, which compiles the startup path first.
-- The first launch of the newly published AOT binary took 1.67 s. The likely cause is macOS checking a new executable the first time it runs, which this bench doesn't separate out; the median launch of the same binary takes 144 ms.
+- With Native AOT the median launch takes 125 ms to its first frame, against 216 ms with the JIT, which compiles the startup path first.
+- The first launch of the newly published AOT binary took 1.33 s. The likely cause is macOS checking a new executable the first time it runs, which this bench doesn't separate out; the median launch of the same binary takes 125 ms.
 
 **Input to present** over 60 s, an input posted every 30–70 ms, with the JIT and then with Native AOT:
 
 <!-- from bench-results/app.md#latency -->
 | inputs | p50 ms | p95 ms | p99 ms | max ms | inputs that changed nothing |
 |---:|---:|---:|---:|---:|---:|
-| 1189 | 12.47 | 16.50 | 18.06 | 20.76 | 0 |
+| 1175 | 12.36 | 16.15 | 16.90 | 17.21 | 0 |
 <!-- /from -->
 
 <!-- from bench-results/app-aot.md#latency -->
 | inputs | p50 ms | p95 ms | p99 ms | max ms | inputs that changed nothing |
 |---:|---:|---:|---:|---:|---:|
-| 1128 | 12.92 | 16.29 | 17.83 | 31.47 | 0 |
+| 1092 | 12.22 | 16.06 | 16.80 | 17.21 | 0 |
 <!-- /from -->
 
 - Latency runs from posting an input to the end of the present that shows it, under vsync at 120 Hz, so it includes waiting for the loop and for the next refresh: the median input reaches the screen in about one and a half refreshes.
@@ -198,16 +198,25 @@ The tables above time one operation in an offscreen frame. `bench app` measures 
 <!-- from bench-results/app.md#frames -->
 | frames presented | refreshes in the session | late presents (gap over 1.5 refreshes) | refreshes missed | longest gap ms | allocated on the UI thread | gen-0 GCs |
 |---:|---:|---:|---:|---:|---:|---:|
-| 7177 | 7200 | 12 | 12 | 13.75 | 29807.4 KB | 3 |
+| 7200 | 7200 | 0 | 0 | 9.75 | 0.0 KB | 0 |
 <!-- /from -->
 
 <!-- from bench-results/app-aot.md#frames -->
 | frames presented | refreshes in the session | late presents (gap over 1.5 refreshes) | refreshes missed | longest gap ms | allocated on the UI thread | gen-0 GCs |
 |---:|---:|---:|---:|---:|---:|---:|
-| 7195 | 7200 | 15 | 17 | 22.92 | 28509.8 KB | 3 |
+| 7200 | 7200 | 0 | 0 | 9.64 | 0.0 KB | 0 |
 <!-- /from -->
 
-- 12 of 7,200 refreshes went without a frame with the JIT and 17 with Native AOT, a fifth of a percent. The longest gap was two refreshes.
-- **The real window allocates where the offscreen frame doesn't.** The same frames, offscreen, allocate nothing (the counter row in the first table: 0 KB). In the window, the UI thread allocated 28–30 MB over the 60 s, about 4 KB a frame, and collected gen 0 three times. The bench's own lists of times account for well under a megabyte of that. The rest comes from the window's path (the platform's event loop, taking a drawable and presenting it), which hasn't been broken down yet; the allocation gate drives frames offscreen and doesn't cover it.
+- Every one of the 7,200 refreshes brought a frame, with the JIT and with Native AOT; the longest gap was 9.8 ms, under 1.2 refreshes. The run before, whose labels grew to about 750 characters (below), went without a frame on 12 and 17 refreshes.
+- **Nothing allocated in the window.** Over the 60 s the UI thread allocated 0.0 KB and collected nothing, with the JIT and with Native AOT: the loop, the input, the frames, taking a drawable and presenting it.
+- **What the earlier 4 KB a frame was.** The run before reported 28–30 MB, about 4 KB a frame, and three gen-0 collections. Measured piece by piece, none of it was the window's path:
+  - Its "every tenth label changed" appended " !!!" about 180 times, so 100 labels grew from 28 to about 750 characters. The app's own strings were 7,864 + 800·n bytes on the n-th change.
+  - The framework's text stores grew by half as that text grew.
+  - The line breaker's scratch grew only to the length it needed, so every longer text cost a new array as long as itself. It now grows to twice its size or more.
+- **What changed in the session.**
+  - The session changes the labels back and forth instead, as a person using the app would. It warms up first: every row selected, the labels changed both ways, and the table scrolled to its end and back.
+  - Its own clock and thread start are no longer inside what it measures.
+- **What holds it now.** `bench shell lifecycle`, which CI runs on macOS, holds a real window's frames, with input posted from another thread, to 0 bytes.
+- **Text that only grows still allocates as it grows** ([limitations](../limitations.md)): a test holds a label grown to 2,005 characters under 512 bytes a character.
 
-**Soak.** Each cycle opens a window offscreen with a text field and a virtual list of 10,000 items, types, scrolls, replaces the items, runs a timer and closes the window, for 30 minutes: 30,793 cycles with the JIT and 27,115 with Native AOT after the first sample. Between cycles, with no window open, the UI and graph nodes and the GPU bytes the renderer holds came back to 0 every time, the managed heap moved by 0.01 MB, Metal's figure for the process didn't move, and resident memory fell by 57–62 MB as the system took back pages. [`app.md`](../../bench-results/app.md#soak-windows-opened-used-and-closed-for-30-minutes-offscreen) has the samples. The nightly workflow repeats the soak for half an hour on macOS and Linux; [continuous integration](tools.md) says how.
+**Soak.** Each cycle opens a window offscreen with a text field and a virtual list of 10,000 items, types, scrolls, replaces the items, runs a timer and closes the window, for 30 minutes: 30,128 cycles with the JIT and 26,151 with Native AOT after the first sample. Between cycles, with no window open, the UI and graph nodes and the GPU bytes the renderer holds came back to 0 every time, the managed heap moved by 0.01 MB or less, Metal's figure for the process didn't move, and resident memory rose by 3.3–5.2 MB, within the 64 MB the check allows. [`app.md`](../../bench-results/app.md#soak-windows-opened-used-and-closed-for-30-minutes-offscreen) has the samples. The nightly workflow repeats the soak for half an hour on macOS and Linux; [continuous integration](tools.md) says how.
