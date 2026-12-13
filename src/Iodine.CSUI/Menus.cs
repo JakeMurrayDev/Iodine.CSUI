@@ -17,7 +17,7 @@ public enum MenuRole : byte
     ShowAll,
     /// <summary>Specifies the Services submenu, filled by the system (macOS).</summary>
     Services,
-    /// <summary>Specifies Quit, which sends the platform loop a quit request (⌘Q on macOS, Alt+F4 shown elsewhere).</summary>
+    /// <summary>Specifies Quit, which asks to quit (⌘Q on macOS, Alt+F4 shown elsewhere): see <see cref="Platform.QuitRequested"/>.</summary>
     Quit,
     /// <summary>Specifies Minimize, which minimizes the window (⌘M on macOS).</summary>
     Minimize,

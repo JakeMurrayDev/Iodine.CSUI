@@ -3,8 +3,8 @@
 # The CPU suite runs everywhere: layout, text, signals, the zero-allocation and boxing gates, accessibility and
 # the testing package. Tests that need a GPU run on macOS and on Linux, which gets Mesa's software Vulkan
 # (lavapipe); IODINE_GPU_TESTS=on makes them fail there rather than skip if the adapter goes missing. Linux also
-# runs the policy tests, and a job of its own builds the guide into an empty output. Pixel `verify` needs a real
-# GPU and stays a local step.
+# runs the policy tests, macOS opens real windows to check them closing and the app quitting, and a job of its own
+# builds the guide into an empty output. Pixel `verify` needs a real GPU and stays a local step.
 name: ci
 
 on:
@@ -120,6 +120,13 @@ jobs:
           mkdir -p tests/Iodine.CSUI.Tests/TestResults
           dotnet tests/Iodine.CSUI.Tests/bin/Release/net11.0/Iodine.CSUI.Tests.dll -reporter verbose -noAutoReporters -noColor -longRunning 60 \
             -trx tests/Iodine.CSUI.Tests/TestResults/net11.trx 2>&1 | tee test-net11.log
+
+      # Real windows: a closed window frees its renderer and secure keyboard entry, Closed and Frame handlers dispose
+      # other windows, and the last window's close button and a quit ask the windows first. Linux runners have no
+      # display, and Windows' only adapter can't draw, so it runs on macOS.
+      - name: Window lifecycle (macOS)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && runner.os == 'macOS' }}
+        run: dotnet bench/Iodine.CSUI.Bench/bin/Release/net10.0/Iodine.CSUI.Bench.dll shell lifecycle
 
       - name: Tests that never finished
         if: failure()

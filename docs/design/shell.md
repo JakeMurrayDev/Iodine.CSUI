@@ -26,6 +26,13 @@ It then delivers the input and raises `Frame` on each visible window, where the 
 
 Several windows can be open at once; they share one loop and one GPU device (the first window's). Each window keeps its own surface and renderer.
 
+**Closing and quitting.** A window's close button raises its `CloseRequested`: without a handler the window closes, and with one the handler decides, so an unsaved-changes prompt can keep it open. That holds for the last window too: SDL's quit when the last window closes is turned off, and `Platform.Run` returns once no window is left.
+- **Quitting asks.** The user's ways to quit raise `Platform.QuitRequested`: ⌘Q and the app menu's Quit, the Dock's Quit, the tray's Quit, the Exit item on Windows, and logging out. Without a handler, every window is asked as its close button would ask it, and the app ends when the last one has closed. With one, the handler decides, and `Platform.Quit()` ends the app at once, asking no one.
+- **A closed window lets go.** At the end of the pass in which it closes, a window releases everything it holds: text input and macOS's secure keyboard entry, its renderer, its surface and its native window, whether or not the app disposes it. Before, each closed window kept its renderer, about 33 MB with a large image drawn, and one closed with a password field focused left secure entry on for the whole process.
+- **Handlers can open and close windows.** The loop runs `Frame` and closes windows over a copy of the window list, kept between passes, so a `Closed` or `Frame` handler can dispose another window (an owner closing its palettes) without the loop skipping a window or running past the list.
+
+`bench shell lifecycle` checks each of these in real windows, and CI runs it on macOS.
+
 Measured on an Apple M5 Pro with a 120 Hz display, with `--exit-after 6` and `--latency 10`:
 
 | | GLFW loop (Silk.NET) | SDL3 loop | SDL3 loop, Native AOT |
@@ -137,5 +144,9 @@ table.Rows.Value = rows;                           // back on the UI thread
 > - *Kept: the OS's own icon as a dragged item's image.* It is what Finder and Explorer show, and rendering the in-app preview to an image would need a GPU readback for each drag.
 >   - *Not checked automatically: a real drag session.* It follows the real pointer and drops wherever that is, maybe into another app. `bench shell` checks what AppKit is given (the items, their URL or string, the icons, the source's methods) and stops there.
 > - *Kept: dialog paths copied on the OS's thread and posted.* The list is SDL's only until the callback returns, and posting brings the result to the UI thread on every platform.
+> - *Chosen: quitting asks, as closing does.* `Platform.QuitRequested` follows `CloseRequested`'s rule (no handler, the default; a handler, its call), and its default asks each window, so an app that handles only `CloseRequested` keeps its unsaved work through ⌘Q too. `Platform.Quit()` stays the way for code to end the app.
+>   - *Rejected: asking the windows with no app-level event.* An app couldn't show one prompt for all its windows, or hold the quit until background work finishes.
+>   - *Rejected: an event with no default.* ⌘Q would still end an app at once unless it handled one more event.
+>   - *Kept: a framework item's Quit asks, and no public method to ask.* As a window has no public way to raise its own `CloseRequested`, code that wants to ask runs its own handler.
 > - *Kept: a rich text area's HTML written into a pooled buffer and encoded once.* Copying the text section's 98,599 characters in 1,200 runs takes 157–160 µs under the JIT and 287–288 under Native AOT, and allocates 420 KB: the copied string, its UTF-8 and the HTML's.
 >   - *Rejected: the HTML built in a `StringBuilder`, made a string and then encoded:* 168 µs and 338–342 under AOT, and 1.08 MB.

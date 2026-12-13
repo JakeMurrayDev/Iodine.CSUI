@@ -98,6 +98,44 @@ window.<span class="m">Closed</span> += () =&gt; <span class="f">Save</span>(win
     <span class="f">Div</span>().<span class="f">Flex1</span>(),
     <span class="f">Div</span>().<span class="f">Px</span>(<span class="n">8</span>).<span class="f">Py</span>(<span class="n">2</span>).<span class="f">Rounded</span>(<span class="n">6</span>).<span class="f">OnClick</span>(_ =&gt; { }).<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Share"</span>)));   <span class="c">// keeps its presses</span></code></pre></div>
 
+<h3 id="closing-and-quitting">Closing and quitting<a class="anchor" href="#closing-and-quitting"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p>A window's close button raises its <code>CloseRequested</code>. Without a handler the window closes; with one, the handler decides, so a window with unsaved work can stay open while it asks. That holds for the last window too, and the app ends when no window is left.</p>
+
+<ul>
+  <li><strong>Quitting asks too.</strong> ⌘Q, the Dock's Quit, a tray's Quit, the Exit item on Windows and logging out raise <code>Platform.QuitRequested</code>. Without a handler, every window is asked as its close button would ask it, so an app that handles only <code>CloseRequested</code> keeps its work through ⌘Q. With one, the handler decides, and <code>Platform.Quit()</code> ends the app at once.</li>
+  <li><strong>A closed window lets go of what it holds:</strong> its renderer, its surface and the OS's window, and secure keyboard entry if a password field had focus. Disposing it as well does no harm.</li>
+  <li><strong>Handlers can open and close other windows.</strong> A document's <code>Closed</code> can dispose its palettes.</li>
+</ul>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">foreach</span> (<span class="k">var</span> window <span class="k">in</span> documents)
+{
+    window.<span class="m">CloseRequested</span> += () =&gt;
+    {
+        <span class="k">if</span> (<span class="f">HasChanges</span>(window))
+        {
+            <span class="f">AskToSave</span>(window);                 <span class="c">// it stays open; Close() once saved or discarded</span>
+        }
+        <span class="k">else</span>
+        {
+            window.<span class="f">Close</span>();
+        }
+    };
+}
+
+<span class="t">Platform</span>.<span class="m">QuitRequested</span> += () =&gt;                <span class="c">// ⌘Q, the Dock, the tray's Quit, logging out</span>
+{
+    <span class="k">var</span> unsaved = documents.<span class="f">Where</span>(<span class="t">HasChanges</span>).<span class="f">ToList</span>();
+    <span class="k">if</span> (unsaved.<span class="m">Count</span> == <span class="n">0</span>)
+    {
+        <span class="t">Platform</span>.<span class="f">Quit</span>();
+    }
+    <span class="k">else</span>
+    {
+        <span class="f">ReviewChanges</span>(unsaved);                <span class="c">// one prompt for all of them, then Quit()</span>
+    }
+};</code></pre></div>
+
 <h2 id="menus">Menus<a class="anchor" href="#menus"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
 <p>A <code>NativeMenu</code> is a title and a list of items, and a window's <code>NativeMenuBar</code> is a list of menus. On macOS the active window's bar is the one across the top of the screen; on Windows each window shows its own. These are the system's menus; menus drawn in the window are the headless <code>Menu</code>, <code>ContextMenu</code> and <code>Menubar</code> (<a href="components.html">Components</a>).</p>
@@ -261,6 +299,7 @@ rows.<span class="m">Value</span> = lines;                                      
       <p class="toc-title" id="toc-title">On this page</p>
       <ul>
       <li><a href="#windows">Windows</a></li>
+      <li class="sub"><a href="#closing-and-quitting">Closing and quitting</a></li>
       <li><a href="#menus">Menus</a></li>
       <li><a href="#file-dialogs">File dialogs</a></li>
       <li><a href="#the-clipboard">The clipboard</a></li>

@@ -1,25 +1,37 @@
 using Iodine.CSUI;
 using Iodine.CSUI.Apps.Signals;
+using Iodine.CSUI.Rendering;
+using SDL;
 
 using static Iodine.CSUI.UI;
+using static SDL.SDL3;
 
 namespace Iodine.CSUI.Bench;
 
 /// <summary>
 /// The native app shell, checked from end to end in a real window: the menu bar as the OS holds it, chosen by the
-/// OS's own calls and by a key press posted as the OS would, and quitting through it. Run on the main thread.
+/// OS's own calls and by a key press posted as the OS would, quitting through it, and windows closing. Run on the main
+/// thread.
 /// </summary>
 static unsafe class ShellCheck
 {
     static int s_failures;
 
-    public static bool Run(TextSystem text, bool windowsOnly = false)
+    public static bool Run(TextSystem text, string? only = null)
     {
         s_failures = 0;
-        if (windowsOnly)
+        if (only is "windows" or "lifecycle")
         {
-            WindowOptionChecks(text);
-            Console.WriteLine(s_failures == 0 ? "window check passed" : $"window check: {s_failures} failed");
+            if (only == "windows")
+            {
+                WindowOptionChecks(text);
+            }
+            else
+            {
+                LifecycleChecks(text);
+            }
+
+            Console.WriteLine(s_failures == 0 ? $"{only} check passed" : $"{only} check: {s_failures} failed");
             return s_failures == 0;
         }
 
@@ -64,11 +76,158 @@ static unsafe class ShellCheck
         window.Dispose();
         Pump(2);
         WindowOptionChecks(text);
+        LifecycleChecks(text);
         Console.WriteLine(s_failures == 0 ? "shell check passed" : $"shell check: {s_failures} failed");
         return s_failures == 0;
     }
 
     static bool Near(float a, float b) => MathF.Abs(a - b) <= 1;
+
+    /// <summary>
+    /// Windows closing and the app quitting: a closed window frees its renderer and turns secure entry off with no
+    /// Dispose, handlers that dispose other windows leave the loop running, the last window's close button asks it
+    /// first, and quitting asks every window, or the app's own handler.
+    /// </summary>
+    static void LifecycleChecks(TextSystem text)
+    {
+        Check("no window is open before the lifecycle checks", Platform.WindowCount == 0, $"{Platform.WindowCount} open");
+        int renderers = SceneRenderer.Live;
+        var closes = Small("Closes", 0, text);
+        Pump(2);
+        Check("a window has a renderer of its own", SceneRenderer.Live == renderers + 1, $"{renderers} → {SceneRenderer.Live}");
+        closes.StartTextInput(new Bounds(10, 10, 120, 20), 0, TextInputKind.Password);
+        int secure = PlatformWindow.SecureKeyboards;
+        closes.Close();
+        Pump(2);
+        Check("closing a window frees its renderer, with no Dispose", SceneRenderer.Live == renderers, $"{SceneRenderer.Live} live, {renderers} before");
+        if (OperatingSystem.IsMacOS())
+        {
+            Check("closing a window whose password field had the keyboard turns secure entry off",
+                secure == 1 && PlatformWindow.SecureKeyboards == 0, $"{secure} → {PlatformWindow.SecureKeyboards}");
+        }
+
+        var palette = Small("Palette", 0, text);
+        var document = Small("Document", 1, text);
+        document.Closed += palette.Dispose;
+        Pump(2);
+        document.Close();
+        string thrown = Pumped(2);
+        Check("a Closed handler that disposes another window leaves the loop running", thrown.Length == 0 && Platform.WindowCount == 0, thrown);
+
+        var first = Small("First", 0, text);
+        var second = Small("Second", 1, text);
+        var third = Small("Third", 2, text);
+        Pump(3);
+        int thirdFrames = 0;
+        second.Frame += first.Dispose;
+        third.Frame += () => thirdFrames++;
+        thrown = Pumped(1);
+        Check("a window disposed in another's Frame doesn't cost a third its frame", thrown.Length == 0 && thirdFrames == 1, $"{thirdFrames} frames {thrown}");
+        second.Dispose();
+        third.Dispose();
+        Pump(2);
+
+        int asked = 0;
+        var keeper = Small("Unsaved", 0, text);
+        keeper.CloseRequested += () => asked++;
+        Pump(3);
+        if (OperatingSystem.IsMacOS())
+        {
+            ObjC.Send(keeper.NativeWindow, Sel("performClose:"), (IntPtr)0);
+            bool running = StillRunningAfterASecond(keeper.Close);
+            Check("the last window's close button asks its handler, and the app runs on while it says no",
+                running && asked == 1, $"asked {asked}×, {(running ? "still running" : "Run returned")}");
+            asked = 0;
+            keeper = Small("Unsaved", 0, text);
+            keeper.CloseRequested += () => asked++;
+        }
+
+        var saved = Small("Saved", 1, text);
+        Pump(3);
+        AskToQuit();
+        int open = -1;
+        bool kept = StillRunningAfterASecond(() =>
+        {
+            open = Platform.WindowCount;
+            keeper.Close();
+        });
+        Check("quitting asks every window: one that says no keeps the app running, and the others close",
+            kept && asked == 1 && open == 1 && !Platform.Quitting, $"asked {asked}×, {open} open, {(kept ? "still running" : "Run returned")}");
+
+        int handled = 0, windowAsked = 0;
+        Action handler = () =>
+        {
+            handled++;
+            Platform.Quit();
+        };
+        Platform.QuitRequested += handler;
+        var any = Small("Handled", 0, text);
+        any.CloseRequested += () => windowAsked++;
+        Pump(2);
+        AskToQuit();
+        Pump(3);
+        Platform.QuitRequested -= handler;
+        Check("with a QuitRequested handler, the handler decides and no window is asked",
+            handled == 1 && windowAsked == 0 && Platform.Quitting && !any.IsClosing, $"handler {handled}×, window asked {windowAsked}×");
+        any.Dispose();
+        Pump(2);
+        Check("every renderer the checks made is freed", SceneRenderer.Live == renderers, $"{SceneRenderer.Live} live, {renderers} before");
+    }
+
+    static PlatformWindow Small(string title, int slot, TextSystem text) =>
+        new(new WindowOptions { Title = title, Size = new Size(240, 160), Position = new Point(60 + slot * 260, 120) }, text);
+
+    /// <summary>Pump the loop, and say what it threw, if anything.</summary>
+    static string Pumped(int passes)
+    {
+        try
+        {
+            Pump(passes);
+            return "";
+        }
+        catch (Exception e)
+        {
+            return e.GetType().Name + ": " + e.Message;
+        }
+    }
+
+    /// <summary>Ask to quit as the user does: the app menu's Quit on macOS, which AppKit sends SDL, or SDL's quit event elsewhere.</summary>
+    static unsafe void AskToQuit()
+    {
+        if (OperatingSystem.IsMacOS())
+        {
+            ObjC.Send(App, Sel("terminate:"), (IntPtr)0);
+            return;
+        }
+
+        SDL_Event e = default;
+        e.type = (uint)SDL_EventType.SDL_EVENT_QUIT;
+        SDL_PushEvent(&e);
+    }
+
+    /// <summary>
+    /// Run the loop as an app's Main does, and a second later note that it is still running and do <paramref name="then"/>,
+    /// which should end it. False if <see cref="Platform.Run"/> returned before then.
+    /// </summary>
+    static bool StillRunningAfterASecond(Action then)
+    {
+        bool reached = false;
+        var timer = new Thread(() =>
+        {
+            Thread.Sleep(1000);
+            Platform.Post(() =>
+            {
+                reached = true;
+                then();
+            });
+        }) { IsBackground = true };
+        timer.Start();
+        Platform.Run();
+        bool still = reached;
+        timer.Join();
+        Pump(2);
+        return still;
+    }
 
     static void MacClipboard(PlatformWindow window)
     {
@@ -516,9 +675,13 @@ static unsafe class ShellCheck
         Check("⌘N pressed adds one card, not two", page.CardCount == before + 1,
             $"{before} → {page.CardCount}; SDL delivered the press {sdlKeyDowns() - keysBefore}×");
 
+        int quits = 0;
+        Action quit = () => quits++;
+        Platform.QuitRequested += quit;
         ObjC.SendInt(app, Sel("performActionForItemAtIndex:"), IndexOf(app, "Quit Iodine"));
         Pump(3);
-        Check("Quit asks the loop to end", Platform.QuitRequested);
+        Platform.QuitRequested -= quit;
+        Check("Quit asks the app's QuitRequested handler, and the window stays", quits == 1 && !window.IsClosing && !Platform.Quitting, $"{quits}×");
     }
 
     const nuint KeyDown = 10, KeyUp = 11, FlagsChanged = 12, CommandFlag = 1 << 20;
