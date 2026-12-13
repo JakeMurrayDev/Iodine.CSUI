@@ -98,7 +98,7 @@
 <ul>
   <li><code>src/Counter</code>, the app. It references the <code>Iodine.CSUI</code> package, which brings <code>Iodine.CSUI.Core</code>: the platform layer, the renderer, layout and text. <code>LangVersion</code> <code>latest</code> lets the compiler match input events with patterns, as the next section does, and <code>PublishAot</code> is on, since the framework uses no reflection and generates no code at run time.</li>
   <li><code>tests/Counter.Tests</code>, a test that clicks the button twice in a window with no GPU and checks the text. <code>--tests false</code> leaves it out.</li>
-  <li><code>NuGet.config</code>, written because of <code>--feed</code>, lists the folder as a package source. The packages the framework depends on come from nuget.org as usual. <code>--iodine-version</code> picks another version from the folder.</li>
+  <li><code>NuGet.config</code>, written because of <code>--feed</code>, lists the folder as a package source and maps the Iodine.CSUI packages to it alone, so a package of the same name elsewhere can't stand in for them. The packages the framework depends on come from nuget.org. <code>--iodine-version</code> picks another version from the folder.</li>
 </ul>
 
 <p>An app can instead reference the framework's project in a copy of the repository, with <code>&lt;ProjectReference Include="../Iodine.CSUI/src/Iodine.CSUI/Iodine.CSUI.csproj" /&gt;</code> in place of the package. A change to the framework then shows up at the next build, with no packing.</p>

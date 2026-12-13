@@ -23,6 +23,16 @@ cat > "$work/NuGet.config" <<XML
     <add key="iodine" value="$feed" />
     <add key="dependencies" value="$extra" />
   </packageSources>
+  <packageSourceMapping>
+    <packageSource key="iodine">
+      <package pattern="Iodine.CSUI" />
+      <package pattern="Iodine.CSUI.*" />
+      <package pattern="Iodine.Headless.CSUI" />
+    </packageSource>
+    <packageSource key="dependencies">
+      <package pattern="*" />
+    </packageSource>
+  </packageSourceMapping>
 </configuration>
 XML
 echo "Iodine.CSUI $version for $rid"
