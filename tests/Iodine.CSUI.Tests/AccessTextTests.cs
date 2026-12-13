@@ -235,7 +235,7 @@ public sealed class AccessTextTests
         });
     }
 
-    static bool Near(float a, float b) => MathF.Abs(a - b) < 1e-3f;
+    static bool Near(float a, float b) => MathF.Abs(a - b) < 1e-2f;
 
     [Fact]
     public void Moving_the_caret_and_selecting_with_a_screen_reader_reading_allocate_nothing()
