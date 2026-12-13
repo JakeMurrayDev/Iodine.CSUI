@@ -31,6 +31,8 @@ Both draw through WebGPU via wgpu-native: Metal on macOS, and Vulkan/D3D12 elsew
 - Each primitive gets a draw order one higher than the highest-ordered earlier primitive it overlaps. A grid of 128 px cells replaces GPUI's bounds tree.
 - Primitives of each kind are sorted by draw order. The sorted lists are cut into the longest runs that don't interleave with another kind.
 - Each run is one instanced draw of a 4-vertex strip. The vertex shader reads its instance from a storage buffer.
+- Each kind's buffer doubles to fit a frame, but never past the largest buffer the device binds; the device is asked for the adapter's own limits, not WebGPU's 128 MiB default. After 120 frames in a row that needed a quarter of it or less, it shrinks to twice what they need. A frame with more of one kind than the largest buffer holds is not drawn, and `GpuContext.Error` says so (see [Tools](tools.md)). Before this, one frame over 128 MiB doubled a buffer past what the device would bind, and since buffers never shrank the window stayed blank.
+- A primitive's draw order is one above the highest order of the earlier primitives it overlaps, found through a grid of 128-pixel cells that each keep their highest order. The search in a cell stops once it reaches that order, so primitives stacked on one spot cost the same each, not more as the stack grows.
 - The result: the 1,000-row table takes 2 draw calls, and the 10,000-cell grid takes 1.
 - A finished scene can be edited. `RestyleQuad` changes a quad's colours, borders and corners in place, both in the list and in the sorted copy the GPU reads, as long as its bounds and clip stay the same. The renderer then uploads only the edited range, if its buffers already hold that scene.
 

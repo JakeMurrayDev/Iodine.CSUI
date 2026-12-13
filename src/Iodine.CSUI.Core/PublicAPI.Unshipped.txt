@@ -1129,20 +1129,52 @@ Iodine.CSUI.Rendering.GpuContext.AdapterType.get -> string!
 Iodine.CSUI.Rendering.GpuContext.Api.get -> Silk.NET.WebGPU.WebGPU!
 Iodine.CSUI.Rendering.GpuContext.Backend.get -> string!
 Iodine.CSUI.Rendering.GpuContext.Device.get -> Silk.NET.WebGPU.Device*
+Iodine.CSUI.Rendering.GpuContext.DeviceLost -> System.Action<Iodine.CSUI.Rendering.GpuDeviceLoss>?
 Iodine.CSUI.Rendering.GpuContext.Dispose() -> void
+Iodine.CSUI.Rendering.GpuContext.Error -> System.Action<Iodine.CSUI.Rendering.GpuError>?
+Iodine.CSUI.Rendering.GpuContext.ErrorCount.get -> int
 Iodine.CSUI.Rendering.GpuContext.Ext.get -> Silk.NET.WebGPU.Extensions.WGPU.Wgpu!
 Iodine.CSUI.Rendering.GpuContext.GpuContext() -> void
 Iodine.CSUI.Rendering.GpuContext.Initialize(Silk.NET.WebGPU.Surface* compatibleSurface) -> void
 Iodine.CSUI.Rendering.GpuContext.Instance.get -> Silk.NET.WebGPU.Instance*
+Iodine.CSUI.Rendering.GpuContext.IsLost.get -> bool
 Iodine.CSUI.Rendering.GpuContext.Queue.get -> Silk.NET.WebGPU.Queue*
 Iodine.CSUI.Rendering.GpuContext.WaitIdle() -> void
+Iodine.CSUI.Rendering.GpuDeviceLoss
+Iodine.CSUI.Rendering.GpuDeviceLoss.Deconstruct(out Iodine.CSUI.Rendering.GpuLossReason Reason, out string! Message) -> void
+Iodine.CSUI.Rendering.GpuDeviceLoss.Equals(Iodine.CSUI.Rendering.GpuDeviceLoss other) -> bool
+Iodine.CSUI.Rendering.GpuDeviceLoss.GpuDeviceLoss() -> void
+Iodine.CSUI.Rendering.GpuDeviceLoss.GpuDeviceLoss(Iodine.CSUI.Rendering.GpuLossReason Reason, string! Message) -> void
+Iodine.CSUI.Rendering.GpuDeviceLoss.Message.get -> string!
+Iodine.CSUI.Rendering.GpuDeviceLoss.Message.init -> void
+Iodine.CSUI.Rendering.GpuDeviceLoss.Reason.get -> Iodine.CSUI.Rendering.GpuLossReason
+Iodine.CSUI.Rendering.GpuDeviceLoss.Reason.init -> void
+Iodine.CSUI.Rendering.GpuError
+Iodine.CSUI.Rendering.GpuError.Deconstruct(out Iodine.CSUI.Rendering.GpuErrorKind Kind, out string! Message) -> void
+Iodine.CSUI.Rendering.GpuError.Equals(Iodine.CSUI.Rendering.GpuError other) -> bool
+Iodine.CSUI.Rendering.GpuError.GpuError() -> void
+Iodine.CSUI.Rendering.GpuError.GpuError(Iodine.CSUI.Rendering.GpuErrorKind Kind, string! Message) -> void
+Iodine.CSUI.Rendering.GpuError.Kind.get -> Iodine.CSUI.Rendering.GpuErrorKind
+Iodine.CSUI.Rendering.GpuError.Kind.init -> void
+Iodine.CSUI.Rendering.GpuError.Message.get -> string!
+Iodine.CSUI.Rendering.GpuError.Message.init -> void
+Iodine.CSUI.Rendering.GpuErrorKind
+Iodine.CSUI.Rendering.GpuErrorKind.Internal = 2 -> Iodine.CSUI.Rendering.GpuErrorKind
+Iodine.CSUI.Rendering.GpuErrorKind.OutOfMemory = 1 -> Iodine.CSUI.Rendering.GpuErrorKind
+Iodine.CSUI.Rendering.GpuErrorKind.SceneTooLarge = 4 -> Iodine.CSUI.Rendering.GpuErrorKind
+Iodine.CSUI.Rendering.GpuErrorKind.Unknown = 3 -> Iodine.CSUI.Rendering.GpuErrorKind
+Iodine.CSUI.Rendering.GpuErrorKind.Validation = 0 -> Iodine.CSUI.Rendering.GpuErrorKind
 Iodine.CSUI.Rendering.GpuFrameStats
 Iodine.CSUI.Rendering.GpuFrameStats.DrawCalls -> int
 Iodine.CSUI.Rendering.GpuFrameStats.EncodeMs -> double
 Iodine.CSUI.Rendering.GpuFrameStats.Equals(Iodine.CSUI.Rendering.GpuFrameStats other) -> bool
+Iodine.CSUI.Rendering.GpuFrameStats.Errors -> int
 Iodine.CSUI.Rendering.GpuFrameStats.GpuFrameStats() -> void
 Iodine.CSUI.Rendering.GpuFrameStats.GpuWaitMs -> double
 Iodine.CSUI.Rendering.GpuFrameStats.UploadedBytes -> long
+Iodine.CSUI.Rendering.GpuLossReason
+Iodine.CSUI.Rendering.GpuLossReason.Destroyed = 1 -> Iodine.CSUI.Rendering.GpuLossReason
+Iodine.CSUI.Rendering.GpuLossReason.Unknown = 0 -> Iodine.CSUI.Rendering.GpuLossReason
 Iodine.CSUI.Rendering.OffscreenTarget
 Iodine.CSUI.Rendering.OffscreenTarget.Dispose() -> void
 Iodine.CSUI.Rendering.OffscreenTarget.Height.get -> uint
@@ -1824,6 +1856,8 @@ override Iodine.CSUI.Point.ToString() -> string!
 override Iodine.CSUI.PointerLeaveEvent.GetHashCode() -> int
 override Iodine.CSUI.PrimitiveBatch.GetHashCode() -> int
 override Iodine.CSUI.QuadPrim.GetHashCode() -> int
+override Iodine.CSUI.Rendering.GpuDeviceLoss.GetHashCode() -> int
+override Iodine.CSUI.Rendering.GpuError.GetHashCode() -> int
 override Iodine.CSUI.Rendering.GpuFrameStats.GetHashCode() -> int
 override Iodine.CSUI.Rgba.GetHashCode() -> int
 override Iodine.CSUI.ScrollWheelEvent.GetHashCode() -> int
@@ -2082,6 +2116,10 @@ static Iodine.CSUI.PrimitiveBatch.operator ==(Iodine.CSUI.PrimitiveBatch left, I
 static Iodine.CSUI.QuadPrim.operator !=(Iodine.CSUI.QuadPrim left, Iodine.CSUI.QuadPrim right) -> bool
 static Iodine.CSUI.QuadPrim.operator ==(Iodine.CSUI.QuadPrim left, Iodine.CSUI.QuadPrim right) -> bool
 static Iodine.CSUI.Rendering.GpuContext.CreateHeadless() -> Iodine.CSUI.Rendering.GpuContext!
+static Iodine.CSUI.Rendering.GpuDeviceLoss.operator !=(Iodine.CSUI.Rendering.GpuDeviceLoss left, Iodine.CSUI.Rendering.GpuDeviceLoss right) -> bool
+static Iodine.CSUI.Rendering.GpuDeviceLoss.operator ==(Iodine.CSUI.Rendering.GpuDeviceLoss left, Iodine.CSUI.Rendering.GpuDeviceLoss right) -> bool
+static Iodine.CSUI.Rendering.GpuError.operator !=(Iodine.CSUI.Rendering.GpuError left, Iodine.CSUI.Rendering.GpuError right) -> bool
+static Iodine.CSUI.Rendering.GpuError.operator ==(Iodine.CSUI.Rendering.GpuError left, Iodine.CSUI.Rendering.GpuError right) -> bool
 static Iodine.CSUI.Rendering.GpuFrameStats.operator !=(Iodine.CSUI.Rendering.GpuFrameStats left, Iodine.CSUI.Rendering.GpuFrameStats right) -> bool
 static Iodine.CSUI.Rendering.GpuFrameStats.operator ==(Iodine.CSUI.Rendering.GpuFrameStats left, Iodine.CSUI.Rendering.GpuFrameStats right) -> bool
 static Iodine.CSUI.Rgba.Hex(uint rgb, float alpha = 1) -> Iodine.CSUI.Rgba
@@ -2399,6 +2437,10 @@ static readonly Iodine.CSUI.Typography.TextLayout.HardBreaks -> System.Buffers.S
 ~override Iodine.CSUI.PrimitiveBatch.ToString() -> string
 ~override Iodine.CSUI.QuadPrim.Equals(object obj) -> bool
 ~override Iodine.CSUI.QuadPrim.ToString() -> string
+~override Iodine.CSUI.Rendering.GpuDeviceLoss.Equals(object obj) -> bool
+~override Iodine.CSUI.Rendering.GpuDeviceLoss.ToString() -> string
+~override Iodine.CSUI.Rendering.GpuError.Equals(object obj) -> bool
+~override Iodine.CSUI.Rendering.GpuError.ToString() -> string
 ~override Iodine.CSUI.Rendering.GpuFrameStats.Equals(object obj) -> bool
 ~override Iodine.CSUI.Rendering.GpuFrameStats.ToString() -> string
 ~override Iodine.CSUI.Rgba.Equals(object obj) -> bool

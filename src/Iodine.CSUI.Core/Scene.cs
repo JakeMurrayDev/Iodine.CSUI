@@ -1319,7 +1319,7 @@ public sealed class Scene
     /// the primitives touching them. A primitive's order is 1 + the max order of primitives that
     /// truly intersect it; each cell also keeps its max order so most cells are skipped.
     /// </summary>
-    sealed class OrderGrid
+    internal sealed class OrderGrid
     {
         const float CellSize = 128f;
         int[] _head = Array.Empty<int>();
@@ -1377,6 +1377,10 @@ public sealed class Scene
                         if (o.X < b.Right && b.X < o.Right && o.Y < b.Bottom && b.Y < o.Bottom)
                         {
                             max = _eo[e];
+                            if (max >= _cellMax[cell])
+                            {
+                                break;
+                            }
                         }
                     }
                 }
