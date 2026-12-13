@@ -135,6 +135,16 @@ public sealed class CounterView : IRender<CounterView>
     - A popup group whose open popup's surface went cools down, as if that popup had closed.
   - Checking is per freed subtree and costs the number of watches, a handful, not the number of nodes.
   - Before, focus checked at every frame that its node was alive and in the window, modal layers skipped dead entries as they read them, and a popup group stayed warm until its next popup opened.
+- **A rebuilt child list leaves no stale links.**
+  - `RemoveAllChildren` clears each child's parent link as it empties the list. A child linked again names its parent again; one kept aside names none, so walking up from it never takes it for being in the window.
+    - Examples of children kept aside: a virtual list's spare row, or a loading boundary's content behind its fallback.
+  - Whether a relinked child is new to its parent, which the accessibility tree needs to place it, is read from a stamp `RemoveAllChildren` leaves on each child it held. The stamp is left only while move marks are kept.
+  - Before, the links were left. A virtual list cleared its spares' links by hand. A loading boundary whose content went back to its fallback left the content naming its parent:
+    - the checker failed;
+    - the content was not freed when the boundary closed;
+    - focus inside it stayed on a node no one saw.
+
+    That boundary now also tells focus its content is leaving.
 
 **The graph is stored as data, not objects** (`Graph` in `Reactive.cs`):
 - `Memo<T>`, `Effect` and `Owner` are `readonly struct` handles (an index and a generation) into per-thread arrays. Disposing frees the slot and bumps its generation, so a stale handle is detected rather than silently pointing at whatever reused the slot.

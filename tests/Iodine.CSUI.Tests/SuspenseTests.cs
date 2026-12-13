@@ -188,4 +188,51 @@ public class SuspenseTests
         w.Draw();
         Shown(w).Should().Be("");
     });
+
+    [Fact]
+    public void Closing_a_boundary_that_went_back_to_its_fallback_frees_the_content_it_had_shown() => Run(d =>
+    {
+        var show = Signal(true);
+        var source = Signal<int?>(null);
+        var load = new TaskCompletionSource<string>();
+        var w = SignalWindow.Mount(Host, () => Div().Show(() => show.Value, () =>
+        {
+            var r = Resource(() => source.Value, (int? _, CancellationToken _) => load.Task);
+            return Div().Suspense(() => Div().Children(Text(() => r.Value ?? "-"), Div(), Div()), () => Text("loading"));
+        }));
+        w.Draw();
+        Shown(w).Should().Be("-");
+        source.Value = 1;
+        w.Draw();
+        Shown(w).Should().Be("loading");
+        int live = UiStore.Current.Tree.LiveCount;
+        show.Value = false;
+        w.Draw();
+        (UiStore.Current.Tree.LiveCount <= live - 6).Should().BeTrue(
+            $"the content set aside for the fallback goes with the boundary: {live} -> {UiStore.Current.Tree.LiveCount}");
+        UiStore.Current.Validate();
+    });
+
+    [Fact]
+    public void Focus_inside_content_that_goes_back_to_its_fallback_moves_out() => Run(d =>
+    {
+        var source = Signal<int?>(null);
+        var load = new TaskCompletionSource<string>();
+        Node panel = default, field = default;
+        var w = SignalWindow.Mount(Host, () =>
+        {
+            var r = Resource(() => source.Value, (int? _, CancellationToken _) => load.Task);
+            return panel = Div().Label("Panel").Focusable().Suspense(
+                () => Div().Children(Text(() => r.Value ?? "-"), field = Div().Label("Field").Focusable()),
+                () => Text("loading"));
+        });
+        w.Draw();
+        w.SetFocus(field);
+        w.Focused.Should().Be(field);
+        source.Value = 1;
+        w.Draw();
+        Shown(w).Should().Be("loading");
+        w.Focused.Should().Be(panel, "the field went with the content, out of the window, though it lives on");
+        w.CheckInvariants();
+    });
 }

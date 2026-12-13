@@ -2706,7 +2706,7 @@ internal sealed partial class UiStore : ILeafMeasure
 
         void Link(int parent, int child)
         {
-            bool joined = Tree.Parent(child) != parent;
+            bool joined = !Tree.WasChild(child);
             Tree.AppendChild(parent, child);
             Tree.MarkLinked(child, joined);
         }
