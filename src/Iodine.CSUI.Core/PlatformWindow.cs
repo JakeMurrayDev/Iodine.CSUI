@@ -974,7 +974,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
     void Configure()
     {
-        if (_surface == null || _pixelWidth <= 0 || _pixelHeight <= 0)
+        if (_surface == null || _pixelWidth <= 0 || _pixelHeight <= 0 || Gpu.IsLost)
         {
             return;
         }
@@ -1034,7 +1034,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
     /// <inheritdoc />
     public GpuFrameStats Present(Scene scene)
     {
-        if (_closing || !_visible || _configuredWidth <= 0)
+        if (_closing || !_visible || _configuredWidth <= 0 || Gpu.IsLost)
         {
             return default;
         }

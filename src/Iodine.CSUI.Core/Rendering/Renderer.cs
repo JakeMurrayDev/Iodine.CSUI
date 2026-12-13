@@ -57,8 +57,45 @@ public sealed unsafe class GpuContext : IDisposable
     const int MessageBytes = 512;
 
     static int s_uncaptured;
+    static readonly Lock s_lock = new();
+    static readonly Dictionary<nint, WeakReference<GpuContext>> s_contexts = [];
+    static nint s_nextId;
 
+    nint _id;
+    int _errors;
+    volatile bool _lost;
     bool _disposed;
+
+    /// <summary>Occurs when the device reports an error that nothing captured, or a renderer refuses a frame the device
+    /// can't hold.</summary>
+    /// <remarks>
+    /// It is raised on the thread whose call found the error, which for drawing is the UI thread. The error is also
+    /// posted to <see cref="Diagnostics.Message"/>. A handler that throws has its error reported there in turn.
+    /// </remarks>
+    public event Action<GpuError>? Error;
+
+    /// <summary>Occurs once, when the device is lost: its driver crashed or reset, the GPU was removed, or the device
+    /// was destroyed.</summary>
+    /// <remarks>
+    /// <para>From then on renderers and windows drawing with this context draw nothing and make no WebGPU calls, and
+    /// <see cref="IsLost"/> is <see langword="true"/>. To draw again, make a new context and new windows on it.</para>
+    /// <para>It is raised on whichever thread WebGPU tells the loss on, usually the one polling or drawing. It is not
+    /// raised for disposing the context. The loss is also posted to <see cref="Diagnostics.Message"/>.</para>
+    /// </remarks>
+    public event Action<GpuDeviceLoss>? DeviceLost;
+
+    /// <summary>Gets a value indicating whether the device has been lost.</summary>
+    /// <value><see langword="true"/> once <see cref="DeviceLost"/> has been raised; otherwise, <see langword="false"/>.</value>
+    public bool IsLost => _lost;
+
+    /// <summary>Gets how many errors <see cref="Error"/> has reported for this context.</summary>
+    /// <value>The count since the context was made.</value>
+    public int ErrorCount => Volatile.Read(ref _errors);
+
+    /// <summary>Gets the largest storage buffer the device can bind, which bounds how many primitives of a kind one
+    /// frame can draw.</summary>
+    /// <value>Bytes; WebGPU's default of 128 MiB before <see cref="Initialize"/>.</value>
+    internal ulong MaxStorageBytes { get; private set; } = 128UL << 20;
 
     /// <summary>Gets the widest or tallest texture the device can make, which a window's surface can't exceed.</summary>
     /// <value>The side in pixels; WebGPU's default of 8192 before <see cref="Initialize"/>.</value>
@@ -127,8 +164,11 @@ public sealed unsafe class GpuContext : IDisposable
     /// <exception cref="InvalidOperationException">No adapter or device is available, or the context already has a device.</exception>
     /// <exception cref="ObjectDisposedException">The context is disposed.</exception>
     /// <remarks>
-    /// When the request fails, the context holds no adapter or device and can be disposed as usual. Errors the device
-    /// reports later that nothing captured are written to the standard error stream.
+    /// <para>The device is asked for the adapter's own limits rather than WebGPU's defaults, so a frame can use storage
+    /// buffers as large as the hardware binds.</para>
+    /// <para>When the request fails, the context holds no adapter or device and can be disposed as usual. Errors the
+    /// device reports later that nothing captured raise <see cref="Error"/>, and a lost device raises
+    /// <see cref="DeviceLost"/>.</para>
     /// </remarks>
     public void Initialize(Surface* compatibleSurface) => Request(compatibleSurface, forceFallbackAdapter: false);
 
@@ -164,7 +204,26 @@ public sealed unsafe class GpuContext : IDisposable
         string name = Marshal.PtrToStringUTF8((nint)props.Name) ?? "?";
 
         answer = default;
-        var dd = new DeviceDescriptor();
+        lock (s_lock)
+        {
+            _id = ++s_nextId;
+            s_contexts[_id] = new WeakReference<GpuContext>(this);
+        }
+
+        SupportedLimits offered = default;
+        var required = new RequiredLimits();
+        bool limited = Api.AdapterGetLimits(adapter, &offered);
+        if (limited)
+        {
+            required.Limits = offered.Limits;
+        }
+
+        var dd = new DeviceDescriptor
+        {
+            RequiredLimits = limited ? &required : null,
+            DeviceLostCallback = new PfnDeviceLostCallback(&Lost),
+            DeviceLostUserdata = (void*)_id,
+        };
         Api.AdapterRequestDevice(adapter, &dd, new PfnRequestDeviceCallback(&DeviceAnswered), &answer);
         var device = (Device*)answer.Result;
         if (!answer.Answered || answer.Status != (int)RequestDeviceStatus.Success || device == null)
@@ -186,11 +245,20 @@ public sealed unsafe class GpuContext : IDisposable
             throw new InvalidOperationException("Iodine: The WebGPU device from " + name + " has no queue.");
         }
 
-        Api.DeviceSetUncapturedErrorCallback(device, new PfnErrorCallback(&Uncaptured), null);
+        Api.DeviceSetUncapturedErrorCallback(device, new PfnErrorCallback(&Uncaptured), (void*)_id);
         SupportedLimits limits = default;
-        if (Api.DeviceGetLimits(device, &limits) && limits.Limits.MaxTextureDimension2D > 0)
+        if (Api.DeviceGetLimits(device, &limits))
         {
-            MaxTextureSide = limits.Limits.MaxTextureDimension2D;
+            if (limits.Limits.MaxTextureDimension2D > 0)
+            {
+                MaxTextureSide = limits.Limits.MaxTextureDimension2D;
+            }
+
+            ulong binding = Math.Min(limits.Limits.MaxStorageBufferBindingSize, limits.Limits.MaxBufferSize);
+            if (binding > 0)
+            {
+                MaxStorageBytes = binding;
+            }
         }
 
         Adapter = adapter;
@@ -202,7 +270,73 @@ public sealed unsafe class GpuContext : IDisposable
     }
 
     /// <summary>Blocks until all submitted GPU work has completed.</summary>
-    public void WaitIdle() => Ext.DevicePoll(Device, true, null);
+    /// <remarks>On a lost device it returns at once.</remarks>
+    public void WaitIdle()
+    {
+        if (!_lost && Device != null)
+        {
+            Ext.DevicePoll(Device, true, null);
+        }
+    }
+
+    /// <summary>Reports an error the renderer found itself, as <see cref="Error"/> does the device's.</summary>
+    /// <param name="kind">What went wrong.</param>
+    /// <param name="message">What happened, for a developer.</param>
+    internal void Report(GpuErrorKind kind, string message)
+    {
+        Interlocked.Increment(ref _errors);
+        Diagnostics.Report(DiagnosticOrigin.Gpu, message);
+        var handlers = Error;
+        if (handlers is null)
+        {
+            return;
+        }
+
+        try
+        {
+            handlers(new GpuError(kind, message));
+        }
+        catch (Exception e)
+        {
+            Diagnostics.Report(DiagnosticOrigin.Gpu, "A GpuContext.Error handler threw: " + e.Message, e);
+        }
+    }
+
+    /// <summary>Marks the device lost and tells <see cref="DeviceLost"/>, once; nothing after a dispose.</summary>
+    /// <param name="reason">Why, as WebGPU tells it.</param>
+    /// <param name="message">WebGPU's message.</param>
+    internal void Lose(GpuLossReason reason, string message)
+    {
+        if (_disposed || _lost)
+        {
+            return;
+        }
+
+        _lost = true;
+        Diagnostics.Report(DiagnosticOrigin.Gpu, "The GPU device was lost (" + reason + "): " + message);
+        var handlers = DeviceLost;
+        if (handlers is null)
+        {
+            return;
+        }
+
+        try
+        {
+            handlers(new GpuDeviceLoss(reason, message));
+        }
+        catch (Exception e)
+        {
+            Diagnostics.Report(DiagnosticOrigin.Gpu, "A GpuContext.DeviceLost handler threw: " + e.Message, e);
+        }
+    }
+
+    static GpuContext? Find(void* id)
+    {
+        lock (s_lock)
+        {
+            return s_contexts.TryGetValue((nint)id, out var weak) && weak.TryGetTarget(out var gpu) ? gpu : null;
+        }
+    }
 
     /// <inheritdoc />
     public void Dispose()
@@ -213,6 +347,11 @@ public sealed unsafe class GpuContext : IDisposable
         }
 
         _disposed = true;
+        lock (s_lock)
+        {
+            s_contexts.Remove(_id);
+        }
+
         if (Queue != null)
         {
             Api.QueueRelease(Queue);
@@ -252,7 +391,45 @@ public sealed unsafe class GpuContext : IDisposable
         Interlocked.Increment(ref s_uncaptured);
         try
         {
-            Diagnostics.Report(DiagnosticOrigin.Gpu, "wgpu " + type + ": " + Marshal.PtrToStringUTF8((nint)message));
+            string text = "wgpu " + type + ": " + Marshal.PtrToStringUTF8((nint)message);
+            if (type == ErrorType.DeviceLost && Find(userdata) is { } lost)
+            {
+                lost.Lose(GpuLossReason.Unknown, text);
+            }
+            else if (Find(userdata) is { } gpu)
+            {
+                gpu.Report(type switch
+                {
+                    ErrorType.Validation => GpuErrorKind.Validation,
+                    ErrorType.OutOfMemory => GpuErrorKind.OutOfMemory,
+                    ErrorType.Internal => GpuErrorKind.Internal,
+                    _ => GpuErrorKind.Unknown,
+                }, text);
+            }
+            else
+            {
+                Diagnostics.Report(DiagnosticOrigin.Gpu, text);
+            }
+        }
+        catch (Exception e)
+        {
+            Debug.WriteLine(e);
+        }
+    }
+
+    /// <summary>The entry WebGPU calls when the device is lost, for tests to call as it would.</summary>
+    internal static delegate* unmanaged[Cdecl]<DeviceLostReason, byte*, void*, void> LostEntry => &Lost;
+
+    /// <summary>The value WebGPU passes back to this context's callbacks.</summary>
+    internal nint CallbackId => _id;
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static void Lost(DeviceLostReason reason, byte* message, void* userdata)
+    {
+        try
+        {
+            Find(userdata)?.Lose(reason == DeviceLostReason.Destroyed ? GpuLossReason.Destroyed : GpuLossReason.Unknown,
+                Marshal.PtrToStringUTF8((nint)message) ?? "");
         }
         catch (Exception e)
         {
@@ -313,6 +490,46 @@ public sealed unsafe class GpuContext : IDisposable
     }
 }
 
+/// <summary>Specifies what kind of error a GPU context reported.</summary>
+public enum GpuErrorKind
+{
+    /// <summary>Represents a call WebGPU rejected as invalid.</summary>
+    Validation,
+
+    /// <summary>Represents the device running out of memory.</summary>
+    OutOfMemory,
+
+    /// <summary>Represents an error inside the WebGPU implementation or the driver.</summary>
+    Internal,
+
+    /// <summary>Represents an error WebGPU did not classify.</summary>
+    Unknown,
+
+    /// <summary>Represents a frame with more primitives of one kind than the device's largest storage buffer holds,
+    /// which the renderer did not draw.</summary>
+    SceneTooLarge,
+}
+
+/// <summary>Represents an error a GPU context reported through <see cref="GpuContext.Error"/>.</summary>
+/// <param name="Kind">What kind of error it is.</param>
+/// <param name="Message">What happened, for a developer.</param>
+public readonly record struct GpuError(GpuErrorKind Kind, string Message);
+
+/// <summary>Specifies why a GPU device was lost.</summary>
+public enum GpuLossReason
+{
+    /// <summary>Represents a loss WebGPU gave no reason for: a driver crash or reset, or the GPU going away.</summary>
+    Unknown,
+
+    /// <summary>Represents the device having been destroyed.</summary>
+    Destroyed,
+}
+
+/// <summary>Represents a lost GPU device, as <see cref="GpuContext.DeviceLost"/> tells it.</summary>
+/// <param name="Reason">Why the device was lost.</param>
+/// <param name="Message">WebGPU's message.</param>
+public readonly record struct GpuDeviceLoss(GpuLossReason Reason, string Message);
+
 /// <summary>Represents the timing and the work of the GPU part of a frame.</summary>
 public record struct GpuFrameStats
 {
@@ -327,6 +544,10 @@ public record struct GpuFrameStats
 
     /// <summary>Represents how many bytes of primitives were written to the GPU: everything after a repaint, only the edits otherwise.</summary>
     public long UploadedBytes;
+
+    /// <summary>Represents how many errors the frame caused, as <see cref="GpuContext.Error"/> reported them: errors the device
+    /// raised that nothing captured, and a scene too large to draw.</summary>
+    public int Errors;
 }
 
 /// <summary>Draws a <see cref="Scene"/> into a texture view.</summary>
@@ -339,6 +560,13 @@ public record struct GpuFrameStats
 /// At a backdrop's place in draw order the renderer ends its pass and copies the region under the backdrop out of the
 /// target. It shrinks the copy by a box filter until the blur is a few texels wide, blurs it with a Gaussian across and
 /// then down, and goes on drawing; the backdrop's shape samples the small blur where it draws.
+/// </para>
+/// <para>
+/// Each kind of primitive has one storage buffer. It doubles to fit a frame, but never past the largest buffer the
+/// device binds, and after 120 frames in a row that needed a quarter of it or less it shrinks to twice what they need.
+/// A frame with more of one kind than that largest buffer holds is not drawn: it only clears the target, and
+/// <see cref="GpuContext.Error"/> reports it, once until a frame fits again. Once the context's device is lost, the
+/// renderer draws nothing and makes no WebGPU calls.
 /// </para>
 /// </remarks>
 public sealed unsafe partial class SceneRenderer : IDisposable
@@ -484,6 +712,7 @@ public sealed unsafe partial class SceneRenderer : IDisposable
 
         var gd = new BufferDescriptor { Size = 16, Usage = BufferUsage.Uniform | BufferUsage.CopyDst };
         _globals = _api.DeviceCreateBuffer(device, &gd);
+        StorageLimit = gpu.MaxStorageBytes;
         _quads = new GrowBuffer(_api, device, 1024 * (ulong)sizeof(QuadPrim));
         _shadows = new GrowBuffer(_api, device, 64 * (ulong)sizeof(ShadowPrim));
         _sprites = new GrowBuffer(_api, device, 8192 * (ulong)sizeof(SpritePrim));
@@ -718,22 +947,45 @@ public sealed unsafe partial class SceneRenderer : IDisposable
     /// <param name="targetTexture">The texture <paramref name="target"/> views, which backdrop blurs copy from; it needs <see cref="TextureUsage.CopySrc"/>. Without it the scene's backdrops draw nothing.</param>
     /// <param name="target">The view to draw into.</param>
     /// <param name="wait"><see langword="true"/> to wait for the GPU to finish, so the stats include its time.</param>
-    /// <returns>What the frame took and drew.</returns>
+    /// <returns>What the frame took and drew, with the errors it caused; all zero, without drawing, once the device is
+    /// lost.</returns>
     public GpuFrameStats Render(Scene scene, Texture* targetTexture, TextureView* target, bool wait)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         var stats = new GpuFrameStats();
+        if (_gpu.IsLost)
+        {
+            return stats;
+        }
+
+        int errors = _gpu.ErrorCount;
         long t0 = Stopwatch.GetTimestamp();
         UploadAtlas();
         UploadImages();
 
-        bool grew = _quads.Ensure((ulong)((scene.QuadCount + scene.BackdropCount) * sizeof(QuadPrim)))
-                  | _shadows.Ensure((ulong)(scene.ShadowCount * sizeof(ShadowPrim)))
-                  | _sprites.Ensure((ulong)((scene.SpriteCount + scene.ColorSpriteCount + scene.ImageCount) * sizeof(SpritePrim)))
-                  | _layers.Ensure((ulong)(scene.LayerCount * sizeof(LayerPrim)))
-                  | _clips.Ensure((ulong)(scene.ClipCount * sizeof(ClipPrim)))
-                  | _gradients.Ensure((ulong)(scene.GradientCount * sizeof(GradientPrim)))
-                  | _stops.Ensure((ulong)(scene.GradientStopCount * sizeof(GradientStop)));
+        ulong quads = (ulong)(scene.QuadCount + scene.BackdropCount) * (ulong)sizeof(QuadPrim);
+        ulong shadows = (ulong)scene.ShadowCount * (ulong)sizeof(ShadowPrim);
+        ulong sprites = (ulong)(scene.SpriteCount + scene.ColorSpriteCount + scene.ImageCount) * (ulong)sizeof(SpritePrim);
+        ulong layers = (ulong)scene.LayerCount * (ulong)sizeof(LayerPrim);
+        ulong clips = (ulong)scene.ClipCount * (ulong)sizeof(ClipPrim);
+        ulong gradients = (ulong)scene.GradientCount * (ulong)sizeof(GradientPrim);
+        ulong stops = (ulong)scene.GradientStopCount * (ulong)sizeof(GradientStop);
+        ulong limit = StorageLimit & ~15UL;
+        bool draw = quads <= limit && shadows <= limit && sprites <= limit && layers <= limit && clips <= limit
+            && gradients <= limit && stops <= limit;
+        bool grew = false;
+        if (draw)
+        {
+            _tooLarge = false;
+            grew = _quads.Fit(quads, limit) | _shadows.Fit(shadows, limit) | _sprites.Fit(sprites, limit)
+                | _layers.Fit(layers, limit) | _clips.Fit(clips, limit) | _gradients.Fit(gradients, limit)
+                | _stops.Fit(stops, limit);
+        }
+        else
+        {
+            RefuseTooLarge(scene, limit);
+        }
+
         if (grew)
         {
             RebuildBindGroup();
@@ -742,7 +994,11 @@ public sealed unsafe partial class SceneRenderer : IDisposable
         var vp = scene.ViewportDevice;
         var globals = stackalloc float[4] { vp.Width, vp.Height, 0, 0 };
         _api.QueueWriteBuffer(_gpu.Queue, _globals, 0, globals, 16);
-        if (grew || scene.Id != _heldScene || scene.Version != _heldVersion)
+        if (!draw)
+        {
+            _heldVersion = -1;
+        }
+        else if (grew || scene.Id != _heldScene || scene.Version != _heldVersion)
         {
             if (scene.QuadCount > 0)
             {
@@ -854,7 +1110,7 @@ public sealed unsafe partial class SceneRenderer : IDisposable
             }
         }
         scene.ClearEdits();
-        bool blurs = scene.BackdropCount > 0 && targetTexture != null && PrepareBackdrops(scene);
+        bool blurs = draw && scene.BackdropCount > 0 && targetTexture != null && PrepareBackdrops(scene);
         int slot = 0;
 
         var enc = _api.DeviceCreateCommandEncoder(_gpu.Device, null);
@@ -869,7 +1125,7 @@ public sealed unsafe partial class SceneRenderer : IDisposable
         BindGroup* boundGroup = null;
         uint colorBase = (uint)scene.SpriteCount, imageBase = (uint)(scene.SpriteCount + scene.ColorSpriteCount);
         bool subpixel = _subpixel && ClearColor.A >= 1;
-        foreach (var b in scene.Batches)
+        foreach (var b in draw ? scene.Batches : s_noBatches)
         {
             if (b.Kind == PrimitiveKind.Backdrop)
             {
@@ -960,6 +1216,7 @@ public sealed unsafe partial class SceneRenderer : IDisposable
 
         var cb = _api.CommandEncoderFinish(enc, null);
         _api.QueueSubmit(_gpu.Queue, 1, &cb);
+        Submissions++;
         _api.CommandBufferRelease(cb);
         _api.RenderPassEncoderRelease(pass);
         _api.CommandEncoderRelease(enc);
@@ -970,7 +1227,42 @@ public sealed unsafe partial class SceneRenderer : IDisposable
             _gpu.WaitIdle();
             stats.GpuWaitMs = Stopwatch.GetElapsedTime(t1).TotalMilliseconds;
         }
+
+        stats.Errors = _gpu.ErrorCount - errors;
         return stats;
+    }
+
+    static readonly List<PrimitiveBatch> s_noBatches = [];
+
+    bool _tooLarge;
+
+    /// <summary>Gets or sets the largest storage buffer the renderer makes, which is the device's limit unless a
+    /// test lowers it.</summary>
+    /// <value>Bytes.</value>
+    internal ulong StorageLimit { get; set; }
+
+    /// <summary>Gets how many frames the renderer has submitted, for tests that check a lost device gets none.</summary>
+    /// <value>The count since the renderer was made.</value>
+    internal int Submissions { get; private set; }
+
+    /// <summary>Gets the size of the quad buffer, for tests of its growing and shrinking.</summary>
+    /// <value>Bytes.</value>
+    internal ulong QuadBufferBytes => _quads.Size;
+
+    void RefuseTooLarge(Scene scene, ulong limit)
+    {
+        if (_tooLarge)
+        {
+            return;
+        }
+
+        _tooLarge = true;
+        _gpu.Report(GpuErrorKind.SceneTooLarge,
+            "The scene has more primitives of one kind than the GPU's largest storage buffer, " + limit
+            + " bytes, holds (" + scene.QuadCount + " quads, " + scene.ShadowCount + " shadows, "
+            + (scene.SpriteCount + scene.ColorSpriteCount + scene.ImageCount) + " glyphs and images, " + scene.LayerCount
+            + " layers, " + scene.ClipCount + " clips, " + scene.GradientStopCount + " gradient stops), so it was not "
+            + "drawn. Frames are drawn again once one fits; this is reported once until then.");
     }
 
     /// <inheritdoc />
@@ -983,7 +1275,11 @@ public sealed unsafe partial class SceneRenderer : IDisposable
 
         _disposed = true;
         Interlocked.Decrement(ref s_live);
-        _api.QueueSubmit(_gpu.Queue, 0, null);
+        if (!_gpu.IsLost)
+        {
+            _api.QueueSubmit(_gpu.Queue, 0, null);
+        }
+
         DisposeBackdrops();
         if (_bindGroup != null)
         {
@@ -1022,14 +1318,18 @@ public sealed unsafe partial class SceneRenderer : IDisposable
 
     struct GrowBuffer : IDisposable
     {
+        const int ShrinkAfter = 120;
+
         readonly WebGPU _api;
         readonly Device* _device;
+        readonly ulong _initial;
         public WgpuBuffer* Buffer;
         public ulong Size;
+        int _small;
 
         public GrowBuffer(WebGPU api, Device* device, ulong size)
         {
-            _api = api; _device = device; Size = 0; Buffer = null;
+            _api = api; _device = device; Size = 0; Buffer = null; _initial = size; _small = 0;
             Allocate(size);
         }
 
@@ -1041,21 +1341,51 @@ public sealed unsafe partial class SceneRenderer : IDisposable
             Size = size;
         }
 
-        /// <summary>Grow to fit <paramref name="needed"/> bytes; returns true if reallocated.</summary>
-        public bool Ensure(ulong needed)
+        /// <summary>
+        /// Fit <paramref name="needed"/> bytes, which the caller has checked is within <paramref name="limit"/>:
+        /// grow by doubling but never past the limit, and after <see cref="ShrinkAfter"/> frames in a row that needed
+        /// a quarter of the buffer or less, shrink to twice what the last one needed. Returns true if reallocated,
+        /// which loses the contents.
+        /// </summary>
+        public bool Fit(ulong needed, ulong limit)
         {
-            if (needed <= Size)
+            if (needed > Size)
+            {
+                ulong s = Size;
+                while (s < needed)
+                {
+                    s *= 2;
+                }
+
+                _small = 0;
+                Allocate(Math.Max(needed, Math.Min(s, limit)));
+                return true;
+            }
+
+            if (Size <= _initial || needed > Size / 4)
+            {
+                _small = 0;
+                return false;
+            }
+
+            if (++_small < ShrinkAfter)
             {
                 return false;
             }
 
-            ulong s = Size;
-            while (s < needed)
+            _small = 0;
+            ulong to = _initial;
+            while (to < needed * 2)
             {
-                s *= 2;
+                to *= 2;
             }
 
-            Allocate(s);
+            if (to >= Size)
+            {
+                return false;
+            }
+
+            Allocate(to);
             return true;
         }
 
@@ -1114,11 +1444,16 @@ public sealed unsafe class OffscreenTarget : IDisposable
 
     /// <summary>Copies the texture back to the CPU, waiting for the GPU to finish.</summary>
     /// <returns>The pixels as tightly packed 8-bit RGBA, rows top to bottom.</returns>
-    /// <exception cref="InvalidOperationException">The GPU could not map the copy for reading.</exception>
+    /// <exception cref="InvalidOperationException">The GPU could not map the copy for reading, or its device is lost.</exception>
     /// <exception cref="ObjectDisposedException">The target is disposed.</exception>
     public byte[] ReadPixels()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_gpu.IsLost)
+        {
+            throw new InvalidOperationException("Iodine: The GPU device was lost, so the texture has no pixels to read.");
+        }
+
         var api = _gpu.Api;
         uint row = (Width * 4 + 255) / 256 * 256;
         var bd = new BufferDescriptor { Size = row * Height, Usage = BufferUsage.MapRead | BufferUsage.CopyDst };
