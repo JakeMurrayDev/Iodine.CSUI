@@ -117,13 +117,21 @@
 
 <p>For menus and popovers that must draw above everything and escape their parent's clipping, mark the box as an <a href="drawing.html#overlays">overlay</a>.</p>
 
+<h3>Sticky boxes</h3>
+
+<p>A sticky box keeps its distance from the edges of the view that scrolls it while the box holding it is in view, as CSS's <code>position: sticky</code> does: a table's header row, a list's section headings, a column of row names. It never leaves the box holding it, so a section's heading is pushed away by the end of its section, and it draws over the rows it sits on.</p>
+
+<snippet name="sticky"/>
+
+<p>It is worked out as the window paints, so scrolling lays nothing out. Without a view that scrolls it, the window's edges count.</p>
+
 <h2>Scrolling</h2>
 
 <p>A box that scrolls needs a size smaller than its content: a fixed height, or a share of a flex line. Its content then moves inside it, by wheel, trackpad or scrollbar.</p>
 
 <snippet name="scroll"/>
 
-<p>Scroll views draw overlay scrollbars that fade after scrolling stops. A mouse wheel's notches ease; a trackpad's deltas move the view at once. Code can read or set the offset:</p>
+<p>Scroll views draw overlay scrollbars that fade after scrolling stops. A mouse wheel's notches ease; a trackpad's deltas move the view at once. On macOS, as in its own apps, a trackpad scrolled past an end stretches the view, less the further it goes, and it springs back once let go; momentum reaching an end bounces it. <code>PlatformConventions.ElasticScroll</code> turns this on or off. Code can read or set the offset:</p>
 
 <snippet name="scroll-offset"/>
 

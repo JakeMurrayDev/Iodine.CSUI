@@ -152,6 +152,17 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// </remarks>
     public Node OnWheel(Func<ScrollWheelEvent, bool> handler) { Store.SetWheel(this, handler); return this; }
 
+    /// <summary>Adds a handler called as two fingers pinch or spread over the node, on a trackpad or a touch screen.</summary>
+    /// <param name="handler">The handler, given the pinch. It returns <see langword="true"/> to take it, or
+    /// <see langword="false"/> to let it go on to the nodes around it.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// The innermost node under the pointer whose handler takes the pinch as it begins hears the rest of it, wherever the
+    /// pointer goes, until it ends. Multiply each event's <see cref="PinchEvent.Scale"/> for the scale since it began.
+    /// Handlers add up: the one added last hears the event first, and returning <see langword="true"/> stops the others.
+    /// </remarks>
+    public Node OnPinch(Func<PinchEvent, bool> handler) { Store.SetPinch(this, handler); return this; }
+
     /// <summary>
     /// Adds a handler called when the pointer moves over the node, and wherever it moves while a press that began on
     /// the node is held.
@@ -308,6 +319,30 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
         if (on || (Store.Ui[Store.Check(this)].Flags & UiFlags.Input) != 0)
         {
             Store.InputRef(this).PressOnKeyDown = on;
+        }
+
+        return this;
+    }
+
+    /// <summary>
+    /// Makes the node a place that moves its window when dragged, as a title bar does: a press on it, or on what it holds
+    /// that takes no press of its own, drags the window through the OS, and a double click there does what one on the
+    /// platform's title bars does (on macOS by the choice in System Settings, on Windows maximize or restore).
+    /// </summary>
+    /// <param name="on"><see langword="true"/> to drag the window from the node; <see langword="false"/> to stop.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// A press that drags the window never reaches the window's content. A button, a field or anything else that takes
+    /// presses inside the node keeps its own, and so does an overlay drawn over it. It works in a window on screen; a
+    /// host that can't move its window ignores it. A custom title bar, in a window opened with
+    /// <see cref="TitleBarStyle.Hidden"/> or <see cref="TitleBarStyle.None"/>, is made this way.
+    /// </remarks>
+    public Node WindowDrag(bool on = true)
+    {
+        if (on || (Store.Ui[Store.Check(this)].Flags & UiFlags.Input) != 0)
+        {
+            Store.InputRef(this).WindowDrag = on;
+            Store.HasWindowDrag |= on;
         }
 
         return this;
@@ -623,6 +658,7 @@ internal struct InputHandlers
     public Action<bool>? Focus;
     public Action<MouseMoveEvent>? MouseMove;
     public bool PressOnKeyDown;
+    public bool WindowDrag;
     public DialogButtonRole DialogRole;
     public char AccessKey;
 }
@@ -678,6 +714,8 @@ internal struct TextRun
     public bool HardBreaks, NoWrap, Truncated;
     public bool Edited;
     public bool ColorGlyphs;
+    /// <summary>Whether some of its glyphs come from a fallback font that stands taller above or below the baseline than its own, so a line holding them grows.</summary>
+    public bool Tall;
 
     public const byte NoSlot = 0xFF;
 }
@@ -774,6 +812,7 @@ internal sealed partial class UiStore : ILeafMeasure
     readonly Dictionary<int, Action<MouseDownEvent>> _mouseDown = new();
     Dictionary<int, Action<MouseUpEvent>>? _mouseUp;
     Dictionary<int, Func<ScrollWheelEvent, bool>>? _wheel;
+    Dictionary<int, Func<PinchEvent, bool>>? _pinch;
     readonly Dictionary<int, Action<bool>> _hover = new();
     readonly Dictionary<int, InputHandlers> _input = new();
     readonly Dictionary<int, ChildPlan> _plans = new();
@@ -909,6 +948,11 @@ internal sealed partial class UiStore : ILeafMeasure
     void FreeRun(int r)
     {
         ref var run = ref Runs[r];
+        if (run.Tall)
+        {
+            _tall?.Remove(run.GlyphOffset);
+        }
+
         if (run.Rich != 0)
         {
             _richTexts[run.Rich - 1] = null;
@@ -1078,10 +1122,12 @@ internal sealed partial class UiStore : ILeafMeasure
                 _input.Remove(id);
                 _mouseUp?.Remove(id);
                 _wheel?.Remove(id);
+                _pinch?.Remove(id);
             }
-            if ((f & UiFlags.Editor) != 0)
+            if ((f & UiFlags.Editor) != 0 && _editors.Remove(id, out var editor))
             {
-                _editors.Remove(id);
+                ForgetSecretLine(editor.Line);
+                editor.Secret?.Clear();
             }
 
             if ((f & UiFlags.Selectable) != 0)
@@ -1546,7 +1592,8 @@ internal sealed partial class UiStore : ILeafMeasure
             return;
         }
 
-        if (run.GlyphCount >= 0)
+        bool editorLine = IsEditorLine(id);
+        if (run.GlyphCount >= 0 || editorLine)
         {
             int prefix = old.CommonPrefixLength(value);
             int room = Math.Min(old.Length, value.Length) - prefix, suffix = 0;
@@ -1555,7 +1602,15 @@ internal sealed partial class UiStore : ILeafMeasure
                 suffix++;
             }
 
-            NoteEdit(ref run, prefix, old.Length - suffix, value.Length - suffix);
+            if (run.GlyphCount >= 0)
+            {
+                NoteEdit(ref run, prefix, old.Length - suffix, value.Length - suffix);
+            }
+
+            if (editorLine)
+            {
+                EditorTextChanged(id, prefix, old.Length - suffix, value.Length - suffix);
+            }
         }
         int cap = TextArena.CapacityOf(run.Class);
         if (value.Length > cap || (cap > TextArena.MinCapacity && value.Length <= cap / 4))
@@ -1608,20 +1663,28 @@ internal sealed partial class UiStore : ILeafMeasure
         var text = Text!;
         var rich = run.Rich != 0 ? _richTexts[run.Rich - 1] : null;
         bool restyled = rich != null && rich.Resolve(ts, text);
-        if (run.Edited && run.GlyphCount >= 0 && run.FontSize == ts.FontSize && !restyled)
+        bool secret = IsPrivateLine(id);
+        if (run.Edited && run.GlyphCount >= 0 && run.FontSize == ts.FontSize && !restyled && !secret)
         {
             Reshape(ref run, ts);
             return ref run;
         }
         run.Edited = false;
         var chars = Arena.Chars.AsSpan(run.Offset, run.Length);
+        text.Shaper.Private = secret;
         var p = rich != null ? text.Shaper.Shape(chars, rich.FontRuns(0, run.Length), TextDirection.Auto) : text.Shaper.Shape(chars, ts.Font, ts.FontSize);
+        text.Shaper.Private = false;
         int n = text.Shaper.GlyphCount;
         if (run.GlyphClass != TextRun.NoSlot)
         {
             int cap = SlotArena<ShapedGlyph>.CapacityOf(run.GlyphClass);
             if (n > cap || (cap > SlotArena<ShapedGlyph>.MinCapacity && n <= cap / 4))
             {
+                if (run.Tall)
+                {
+                    _tall?.Remove(run.GlyphOffset);
+                }
+
                 Glyphs.Free(run.GlyphOffset, run.GlyphClass);
                 run.GlyphClass = TextRun.NoSlot;
             }
@@ -1632,6 +1695,10 @@ internal sealed partial class UiStore : ILeafMeasure
             run.GlyphClass = (byte)c;
         }
         text.Shaper.Glyphs.AsSpan(0, n).CopyTo(Glyphs.Items.AsSpan(run.GlyphOffset));
+        if (secret)
+        {
+            text.Shaper.ForgetPrivate();
+        }
         run.GlyphCount = n;
         run.FontSize = ts.FontSize;
         run.LineHeight = ts.LineBoxHeight;
@@ -1639,6 +1706,7 @@ internal sealed partial class UiStore : ILeafMeasure
         run.Width = p.Width;
         run.PrimaryFont = p.PrimaryFont;
         run.BaseLevel = p.BaseLevel;
+        run.Tall = rich == null && TallFallback(Glyphs.Items.AsSpan(run.GlyphOffset, n), p.PrimaryFont, ts.FontSize, run.LineHeight);
         run.HardBreaks = p.HasHardBreaks;
         run.NoWrap = ts.Wrap == TextWrap.NoWrap;
         run.MaxLines = ts.MaxLines;
@@ -1726,6 +1794,11 @@ internal sealed partial class UiStore : ILeafMeasure
             items[g].X += shift;
         }
         var made = shaper.Glyphs.AsSpan(0, m);
+        if (run.Rich == 0 && !run.Tall)
+        {
+            run.Tall = TallFallback(made, run.PrimaryFont, run.FontSize, run.LineHeight);
+        }
+
         for (int g = 0; g < m; g++)
         {
             ref var o = ref items[to + g0 + g];
@@ -1735,6 +1808,11 @@ internal sealed partial class UiStore : ILeafMeasure
         }
         if (move)
         {
+            if (run.Tall)
+            {
+                _tall?.Remove(from);
+            }
+
             if (run.GlyphClass != TextRun.NoSlot)
             {
                 Glyphs.Free(from, run.GlyphClass);
@@ -1978,17 +2056,17 @@ internal sealed partial class UiStore : ILeafMeasure
         if (run.LineClass != TextRun.NoSlot)
         {
             var lines = Lines.Items.AsSpan(run.LineOffset, run.LineCount);
-            return new(chars, glyphs, lines, run.Rich == 0 ? default : _richTexts[run.Rich - 1]!.Boxes(lines, chars));
+            return new(chars, glyphs, lines, run.Rich != 0 ? _richTexts[run.Rich - 1]!.Boxes(lines, chars) : run.Tall ? TallBoxes(ref run, lines, glyphs) : default);
         }
         single = TextLayout.SingleLine(chars, glyphs, run.Width);
-        return new(chars, glyphs, new ReadOnlySpan<TextLine>(in single),
-            run.Rich == 0 ? default : _richTexts[run.Rich - 1]!.Boxes(new ReadOnlySpan<TextLine>(in single), chars));
+        var one = new ReadOnlySpan<TextLine>(in single);
+        return new(chars, glyphs, one, run.Rich != 0 ? _richTexts[run.Rich - 1]!.Boxes(one, chars) : run.Tall ? TallBoxes(ref run, one, glyphs) : default);
     }
 
     /// <summary>How tall a text node's wrapped lines stand together.</summary>
     float TextHeight(ref TextRun run)
     {
-        if (run.Rich == 0)
+        if (run.Rich == 0 && !run.Tall)
         {
             return run.LineCount * run.LineHeight;
         }
@@ -2028,7 +2106,7 @@ internal sealed partial class UiStore : ILeafMeasure
         }
         var p = new ParagraphPaint(run.FontSize, run.LineHeight, run.Ascent, run.Width, run.BaseLevel, run.PrimaryFont,
             ts.Align, boxWidth, ts.Overflow == TextOverflow.Ellipsis, run.Truncated);
-        text.PaintLines(scene, view.Text, view.Glyphs, view.Lines, p, content, ts.Color, mask, scale);
+        text.PaintLines(scene, view.Text, view.Glyphs, view.Lines, view.Boxes, p, content, ts.Color, mask, scale);
         run.SpriteFirst = first;
         run.SpriteCount = scene.SpriteCount - first;
         run.ColorGlyphs = scene.ColorSpriteCount != colorFirst;
@@ -2244,6 +2322,17 @@ internal sealed partial class UiStore : ILeafMeasure
 
     internal Func<ScrollWheelEvent, bool>? WheelHandler(int id) =>
         _wheel is { Count: > 0 } table && (Ui[id].Flags & UiFlags.Input) != 0 && table.TryGetValue(id, out var h) ? h : null;
+
+    internal void SetPinch(Node n, Func<PinchEvent, bool> handler)
+    {
+        int id = Check(n);
+        var table = _pinch ??= new();
+        table[id] = table.TryGetValue(id, out var earlier) ? Node.Before(handler, earlier) : handler;
+        GainHandler(id, UiFlags.Input);
+    }
+
+    internal Func<PinchEvent, bool>? PinchHandler(int id) =>
+        _pinch is { Count: > 0 } table && (Ui[id].Flags & UiFlags.Input) != 0 && table.TryGetValue(id, out var h) ? h : null;
 
     internal void SetHover(Node n, Action<bool> handler)
     {

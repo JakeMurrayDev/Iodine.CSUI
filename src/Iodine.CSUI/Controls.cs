@@ -87,6 +87,153 @@ public static partial class UI
         return field;
     }
 
+    /// <summary>Makes a text field or text area read-only: its text can be selected and copied, not changed.</summary>
+    /// <remarks>
+    /// Focus, the caret, selection, copy and select all keep working; typing, erasing, cut, paste, undo, an input method
+    /// and assistive technology change nothing, and no input method opens. The node holds
+    /// <see cref="NodeStates.ReadOnly"/>, which assistive technology hears.
+    /// </remarks>
+    /// <param name="field">The text field or text area.</param>
+    /// <param name="readOnly"><see langword="true"/> to make it read-only; <see langword="false"/> to make it editable.</param>
+    /// <returns><paramref name="field"/>, for chaining.</returns>
+    /// <exception cref="ArgumentException"><paramref name="field"/> is not a text field or text area.</exception>
+    public static Node ReadOnly(this Node field, bool readOnly = true)
+    {
+        var store = field.Store;
+        store.SetReadOnly(EditorId(field, "is read-only"), readOnly);
+        return field;
+    }
+
+    /// <summary>Binds whether a text field or text area is read-only.</summary>
+    /// <remarks>See <see cref="ReadOnly(Node, bool)"/>.</remarks>
+    /// <param name="field">The text field or text area.</param>
+    /// <param name="readOnly">Returns whether it is read-only; it runs again when the signals it reads change.</param>
+    /// <returns><paramref name="field"/>, for chaining.</returns>
+    /// <exception cref="ArgumentException"><paramref name="field"/> is not a text field or text area.</exception>
+    public static Node ReadOnly(this Node field, Func<bool> readOnly)
+    {
+        EditorId(field, "is read-only");
+        Reactive.Bind(field, readOnly, static (n, v) => n.Store.SetReadOnly(n.Id, v));
+        return field;
+    }
+
+    /// <summary>Limits how much a text field or text area holds, counted in graphemes: what a person sees as characters.</summary>
+    /// <remarks>
+    /// Typing past the limit is refused, and a paste is cut to what fits. Text set from code is kept whole.
+    /// </remarks>
+    /// <param name="field">The text field or text area.</param>
+    /// <param name="graphemes">The most graphemes it holds, or 0 for no limit.</param>
+    /// <returns><paramref name="field"/>, for chaining.</returns>
+    /// <exception cref="ArgumentException"><paramref name="field"/> is not a text field or text area.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="graphemes"/> is negative.</exception>
+    public static Node MaxLength(this Node field, int graphemes)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(graphemes);
+        field.Store.EditorRef(EditorId(field, "has a length limit")).MaxLength = graphemes;
+        return field;
+    }
+
+    /// <summary>Shows a password field's text as it is, or masks it again.</summary>
+    /// <remarks>The caret and selection stay where they were in the text. Copy and cut stay refused either way.</remarks>
+    /// <param name="field">The password field.</param>
+    /// <param name="revealed"><see langword="true"/> to show the text; <see langword="false"/> to mask it.</param>
+    /// <returns><paramref name="field"/>, for chaining.</returns>
+    /// <exception cref="ArgumentException"><paramref name="field"/> is not a password field.</exception>
+    public static Node Revealed(this Node field, bool revealed)
+    {
+        field.Store.RevealSecret(SecretId(field), revealed);
+        return field;
+    }
+
+    /// <summary>Binds whether a password field shows its text, for a button that shows the password.</summary>
+    /// <remarks>See <see cref="Revealed(Node, bool)"/>.</remarks>
+    /// <param name="field">The password field.</param>
+    /// <param name="revealed">Returns whether the text shows; it runs again when the signals it reads change.</param>
+    /// <returns><paramref name="field"/>, for chaining.</returns>
+    /// <exception cref="ArgumentException"><paramref name="field"/> is not a password field.</exception>
+    public static Node Revealed(this Node field, Func<bool> revealed)
+    {
+        SecretId(field);
+        Reactive.Bind(field, revealed, static (n, v) => n.Store.RevealSecret(n.Id, v));
+        return field;
+    }
+
+    /// <summary>
+    /// Makes a password field bound both ways to a signal: it shows a mask character for each character typed.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The field shows the platform's mask (<see cref="PlatformConventions.MaskCharacter"/>) for each grapheme, and
+    /// the caret, selection and pointer move over the mask. Copy and cut are refused, input methods and the OS's
+    /// suggestions stay off while it has focus, and on macOS secure keyboard entry keeps other processes from reading
+    /// the keys. Assistive technology hears a password field, with the mask as its value. It keeps no undo.
+    /// </para>
+    /// <para>
+    /// Each edit makes one string for the signal; use
+    /// <see cref="SecureField(string, string?, Action{ReadOnlySpan{char}}?, TextFieldColors?)"/> to read the
+    /// characters in place instead. <see cref="Revealed(Node, Func{bool})"/> shows the text.
+    /// </para>
+    /// </remarks>
+    /// <param name="value">The signal holding the password.</param>
+    /// <param name="placeholder">The text shown while the field is empty, or <see langword="null"/> for none.</param>
+    /// <param name="colors">Fixed colors, or <see langword="null"/> to follow the theme.</param>
+    /// <returns>The new field.</returns>
+    public static Node SecureField(Signal<string> value, string? placeholder = null, TextFieldColors? colors = null)
+    {
+        var store = UiStore.Current;
+        var field = store.NewSecureField(value.Peek(), placeholder, colors);
+        store.BindField(field, value, null);
+        Reactive.Bind(field, value, static (n, s) => n.Text = s);
+        return field;
+    }
+
+    /// <summary>Makes a password field starting with a text.</summary>
+    /// <remarks>
+    /// <paramref name="changed"/> is told of every edit with the password's characters in place, so typing makes no
+    /// string; the span is valid only during the call. See
+    /// <see cref="SecureField(Signal{string}, string?, TextFieldColors?)"/> for what the field does.
+    /// </remarks>
+    /// <param name="text">The password the field starts with.</param>
+    /// <param name="placeholder">The text shown while the field is empty, or <see langword="null"/> for none.</param>
+    /// <param name="changed">Gets the password's characters after each edit, or <see langword="null"/> for no handler.</param>
+    /// <param name="colors">Fixed colors, or <see langword="null"/> to follow the theme.</param>
+    /// <returns>The new field.</returns>
+    public static Node SecureField(string text = "", string? placeholder = null, Action<ReadOnlySpan<char>>? changed = null, TextFieldColors? colors = null)
+    {
+        var store = UiStore.Current;
+        var field = store.NewSecureField(text, placeholder, colors);
+        if (changed != null)
+        {
+            store.BindField(field, null, changed);
+        }
+
+        return field;
+    }
+
+    static int EditorId(Node field, string what)
+    {
+        var store = field.Store;
+        int id = store.Check(field);
+        if ((store.Ui[id].Flags & UiFlags.Editor) == 0)
+        {
+            throw new ArgumentException($"Iodine: Only a text field or text area {what}.", nameof(field));
+        }
+
+        return id;
+    }
+
+    static int SecretId(Node field)
+    {
+        var store = field.Store;
+        int id = store.Check(field);
+        if ((store.Ui[id].Flags & UiFlags.Editor) == 0 || store.EditorRef(id).Secret == null)
+        {
+            throw new ArgumentException("Iodine: Only a password field shows or masks its text.", nameof(field));
+        }
+
+        return id;
+    }
+
     /// <summary>
     /// Makes a single-line text field bound both ways to a signal: typing sets the signal, and setting the signal
     /// replaces the text.

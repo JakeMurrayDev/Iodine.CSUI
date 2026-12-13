@@ -7,15 +7,18 @@ Iodine.CSUI.Testing.Target.Point.init -> void
 Iodine.CSUI.Testing.Target.Target() -> void
 Iodine.CSUI.Testing.Target.Target(Iodine.CSUI.Point Point) -> void
 Iodine.CSUI.Testing.TestHost
+Iodine.CSUI.Testing.TestHost.ClipboardItems.get -> System.Collections.Generic.IReadOnlyList<Iodine.CSUI.ClipboardItem>!
 Iodine.CSUI.Testing.TestHost.ClipboardText.get -> string?
 Iodine.CSUI.Testing.TestHost.ClipboardText.set -> void
 Iodine.CSUI.Testing.TestHost.Cursor.get -> Iodine.CSUI.CursorStyle
 Iodine.CSUI.Testing.TestHost.FramesRequested.get -> int
+Iodine.CSUI.Testing.TestHost.HitTest.get -> System.Func<Iodine.CSUI.Point, Iodine.CSUI.WindowRegion>?
 Iodine.CSUI.Testing.TestHost.LogicalSize.get -> Iodine.CSUI.Size
 Iodine.CSUI.Testing.TestHost.Present(Iodine.CSUI.Scene! scene) -> Iodine.CSUI.Rendering.GpuFrameStats
 Iodine.CSUI.Testing.TestHost.RequestFrame() -> void
 Iodine.CSUI.Testing.TestHost.ScaleFactor.get -> float
 Iodine.CSUI.Testing.TestHost.SetCursor(Iodine.CSUI.CursorStyle cursor) -> void
+Iodine.CSUI.Testing.TestHost.SetHitTest(System.Func<Iodine.CSUI.Point, Iodine.CSUI.WindowRegion>? test) -> void
 Iodine.CSUI.Testing.TestHost.StartTextInput(Iodine.CSUI.Bounds area, float cursor = 0) -> void
 Iodine.CSUI.Testing.TestHost.StopTextInput() -> void
 Iodine.CSUI.Testing.TestHost.TestHost(Iodine.CSUI.TextSystem! text, Iodine.CSUI.Size size, float scale) -> void
@@ -41,6 +44,7 @@ Iodine.CSUI.Testing.TestWindow.Hover(Iodine.CSUI.Testing.Target target, Iodine.C
 Iodine.CSUI.Testing.TestWindow.Key(Iodine.CSUI.Key key, Iodine.CSUI.Modifiers modifiers = Iodine.CSUI.Modifiers.None) -> Iodine.CSUI.Testing.TestWindow!
 Iodine.CSUI.Testing.TestWindow.Key(string! keys) -> Iodine.CSUI.Testing.TestWindow!
 Iodine.CSUI.Testing.TestWindow.LeaveDrop() -> Iodine.CSUI.Testing.TestWindow!
+Iodine.CSUI.Testing.TestWindow.Pinch(Iodine.CSUI.Testing.Target target, params System.ReadOnlySpan<float> scales) -> Iodine.CSUI.Testing.TestWindow!
 Iodine.CSUI.Testing.TestWindow.Pointer.get -> Iodine.CSUI.Point
 Iodine.CSUI.Testing.TestWindow.Press(Iodine.CSUI.Testing.Target target, Iodine.CSUI.MouseButton button = Iodine.CSUI.MouseButton.Left, Iodine.CSUI.Modifiers modifiers = Iodine.CSUI.Modifiers.None) -> Iodine.CSUI.Testing.TestWindow!
 Iodine.CSUI.Testing.TestWindow.Query(Iodine.CSUI.Role role, string? name = null, bool exact = true) -> Iodine.CSUI.AccessNode?

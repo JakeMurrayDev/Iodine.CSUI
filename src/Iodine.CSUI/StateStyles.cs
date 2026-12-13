@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace Iodine.CSUI;
 
@@ -130,6 +131,8 @@ public enum NodeStates : uint
 public sealed class StyleScope : IStyled
 {
     internal Style Value;
+    internal float? OpacityValue;
+    internal Transform? TransformValue;
     Memo<Theme>? _provided;
     Theme? _theme;
 
@@ -148,12 +151,54 @@ public sealed class StyleScope : IStyled
     /// <value>The node's theme. Reading <see cref="Themes.Current"/> in a state style gives the same.</value>
     public Theme Theme => _theme ??= _provided is { } m && !m.IsDisposed ? m.Peek() : Themes.AppNow;
 
+    /// <summary>Draws the node and what it holds at an opacity while the state lasts, through its layer.</summary>
+    /// <param name="opacity">The opacity, from 0 (invisible) to 1.</param>
+    /// <returns>The scope.</returns>
+    /// <remarks>
+    /// The node's own opacity, set or bound with <see cref="NodeDrawing.Opacity(Node, float)"/>, shows again once the state
+    /// ends. A <see cref="StyleProps.Opacity"/> transition on the node moves between the two in place, rewriting its layer.
+    /// </remarks>
+    public StyleScope Opacity(float opacity)
+    {
+        OpacityValue = opacity;
+        return this;
+    }
+
+    /// <summary>Draws the node and what it holds through a transform while the state lasts: where it is drawn and hit, not its layout.</summary>
+    /// <param name="transform">The transform.</param>
+    /// <returns>The scope.</returns>
+    /// <remarks>
+    /// The node's own transform, set or bound with <see cref="NodeDrawing.Transform(Node, Iodine.CSUI.Transform)"/>, shows
+    /// again once the state ends. A <see cref="StyleProps.Transform"/> transition on the node moves between the two in
+    /// place, moving its live layer.
+    /// </remarks>
+    public StyleScope Transform(Transform transform)
+    {
+        TransformValue = transform;
+        return this;
+    }
+
+    /// <summary>Draws the node and what it holds scaled about its centre while the state lasts, as a pressed button shrinks.</summary>
+    /// <param name="scale">The scale: 1 is the node's own size.</param>
+    /// <returns>The scope.</returns>
+    public StyleScope Scale(float scale) => Transform(Iodine.CSUI.Transform.Scale(scale));
+
     internal void Begin(in Style style, Memo<Theme>? provided)
     {
         Value = style;
+        OpacityValue = null;
+        TransformValue = null;
         _provided = provided;
         _theme = null;
     }
+}
+
+/// <summary>The opacity and transform a state-styled node shows when no state sets them, kept once a variant does.</summary>
+internal struct StateEffects
+{
+    public float BaseOpacity;
+    public Transform? BaseTransform;
+    public bool OpacityHeld, TransformHeld;
 }
 
 /// <summary>
@@ -167,6 +212,7 @@ internal sealed class StateStyles
     public NodeStates On;
     public bool Queued;
     public bool Probed;
+    public bool Effects;
 
     /// <summary>The theme provided where the node was built, or null for the app's.</summary>
     public Memo<Theme>? Theme;
@@ -190,6 +236,7 @@ internal sealed class StateStyles
 internal sealed partial class UiStore
 {
     readonly Dictionary<int, StateStyles> _states = new();
+    Dictionary<int, StateEffects>? _stateEffects;
     readonly List<(int Id, int Gen)> _stateQueue = new();
     readonly StyleScope _scope = new();
     int _disabled;
@@ -412,6 +459,11 @@ internal sealed partial class UiStore
             }
         }
 
+        if (ss.Effects || scope.OpacityValue != null || scope.TransformValue != null)
+        {
+            ResolveEffects(id, ss, scope);
+        }
+
         ref readonly var current = ref Tree.StyleOf(id);
         TransitionStyleWritten(id);
         int change = Change(in current, in scope.Value);
@@ -445,6 +497,71 @@ internal sealed partial class UiStore
         {
             ReshapeBelow(id);
         }
+    }
+
+    /// <summary>
+    /// Show the opacity and transform the node's states set, or its own where none does. Its own are kept the first time
+    /// a variant sets either, from what it shows then.
+    /// </summary>
+    void ResolveEffects(int id, StateStyles ss, StyleScope scope)
+    {
+        _stateEffects ??= new();
+        ref var se = ref CollectionsMarshal.GetValueRefOrAddDefault(_stateEffects, id, out bool kept);
+        if (!kept)
+        {
+            ref var now = ref EffectsOf(id);
+            bool has = !Unsafe.IsNullRef(ref now);
+            se.BaseOpacity = has ? now.Opacity : 1;
+            se.BaseTransform = has ? now.Transform : null;
+            ss.Effects = true;
+        }
+
+        float opacity = scope.OpacityValue ?? se.BaseOpacity;
+        var transform = scope.TransformValue ?? se.BaseTransform;
+        se.OpacityHeld = scope.OpacityValue != null;
+        se.TransformHeld = scope.TransformValue != null;
+        ref var e = ref EffectsOf(id);
+        bool none = Unsafe.IsNullRef(ref e);
+        if ((none ? 1 : e.Opacity) != opacity || (!none && !e.KeepLayer))
+        {
+            ShowOpacity(id, opacity, keepLayer: true);
+            TransitionWritten(id, StyleProps.Opacity);
+        }
+
+        e = ref EffectsOf(id);
+        var shown = Unsafe.IsNullRef(ref e) ? null : e.Transform;
+        if (shown != (transform is { IsIdentity: true } ? null : transform))
+        {
+            ShowTransform(id, transform);
+            TransitionWritten(id, StyleProps.Transform);
+        }
+    }
+
+    /// <summary>
+    /// A write to the opacity or transform of a node whose states set them: kept as its own, and shown unless a state
+    /// holds its value now. Returns whether to show it.
+    /// </summary>
+    internal bool OwnEffectWritten(int id, float? opacity, Transform? transform, bool isTransform)
+    {
+        if ((Ui[id].Flags & UiFlags.StateStyled) == 0 || _stateEffects == null)
+        {
+            return true;
+        }
+
+        ref var se = ref CollectionsMarshal.GetValueRefOrNullRef(_stateEffects, id);
+        if (Unsafe.IsNullRef(ref se))
+        {
+            return true;
+        }
+
+        if (isTransform)
+        {
+            se.BaseTransform = transform;
+            return !se.TransformHeld;
+        }
+
+        se.BaseOpacity = opacity ?? 1;
+        return !se.OpacityHeld;
     }
 
     /// <summary>
@@ -495,9 +612,9 @@ internal sealed partial class UiStore
 
     void FreeStates(int id, UiFlags f)
     {
-        if ((f & UiFlags.StateStyled) != 0)
+        if ((f & UiFlags.StateStyled) != 0 && _states.Remove(id, out var ss) && ss.Effects)
         {
-            _states.Remove(id);
+            _stateEffects!.Remove(id);
         }
 
         if ((f & UiFlags.Disabled) != 0)

@@ -107,7 +107,12 @@
 
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">Text</span>(<span class="s">"Chapter One"</span>).<span class="f">Font</span>(<span class="t">FontFamily</span>.<span class="f">Named</span>(<span class="s">"Avenir Next"</span>)).<span class="f">TextSize</span>(<span class="n">28</span>);</code></pre></div>
 
-<p>Characters the font cannot draw fall back to a font that can, so emoji and other scripts appear without setting anything. On macOS the system picks that font; on Windows and Linux a list of common fonts is tried. Right-to-left and mixed-direction text is reordered line by line, and line breaking, grapheme clusters and bidirectional order follow the Unicode rules.</p>
+<p>A font that ships with the app is registered once, from a file or from bytes in memory. Its faces are then found by their family's name, and fallback tries them before the system's fonts, so a font of icons or of a script the system lacks fills in where it is needed.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> added = <span class="t">Iodine</span>.<span class="m">CSUI</span>.<span class="m">Fonts</span>.<span class="f">Register</span>(<span class="t">Path</span>.<span class="f">Combine</span>(appFolder, <span class="s">"Fonts"</span>, <span class="s">"Inter.ttf"</span>));
+<span class="k">var</span> heading = <span class="f">Text</span>(<span class="s">"Welcome"</span>).<span class="f">Font</span>(<span class="t">FontFamily</span>.<span class="f">Named</span>(<span class="s">"Inter"</span>)).<span class="f">TextSize</span>(<span class="n">28</span>);</code></pre></div>
+
+<p>Characters the font cannot draw fall back to a font that can, so emoji and other scripts appear without setting anything. On macOS the system picks that font; on Windows and Linux a list of common fonts is tried. A line holding fallback glyphs that stand well above or below the font's own grows to fit them, as a browser's line box does; emoji, drawn within the em, never make a line grow. Right-to-left and mixed-direction text is reordered line by line, and line breaking, grapheme clusters and bidirectional order follow the Unicode rules.</p>
 
 <p>Colour fonts draw in colour on every platform: bitmap emoji, layered (COLR version 0) glyphs, and COLR version 1 glyphs with their gradients, clips and blend modes. Parts a colour glyph paints in the text colour follow the text's colour.</p>
 
@@ -177,6 +182,26 @@
 <span class="k">var</span> (anchor, caret) = field.<span class="m">Selection</span>;     <span class="c">// UTF-16 offsets; equal when nothing is selected</span>
 <span class="t">Console</span>.<span class="f">WriteLine</span>(<span class="s">$"</span><span class="si">{</span>anchor<span class="si">}</span><span class="s">..</span><span class="si">{</span>caret<span class="si">}</span><span class="s">"</span>);</code></pre></div>
 
+<h3 id="read-only-fields-and-a-limit">Read-only fields and a limit<a class="anchor" href="#read-only-fields-and-a-limit"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p>A read-only field or area keeps its caret, its selection and copying, and refuses every edit; no input method opens over it, and a screen reader is told it can't be changed. A limit counts graphemes, what a person sees as one character: typing past it is refused, and a paste is cut to fit.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">Div</span>().<span class="f">Gap</span>(<span class="n">8</span>).<span class="f">Children</span>(
+    <span class="f">TextField</span>(id).<span class="f">W</span>(<span class="n">280</span>).<span class="f">ReadOnly</span>(),                <span class="c">// selectable and copyable, never edited</span>
+    <span class="f">TextField</span>(handle, <span class="s">"Handle"</span>).<span class="f">W</span>(<span class="n">280</span>)
+        .<span class="f">ReadOnly</span>(() =&gt; locked.<span class="m">Value</span>)               <span class="c">// follows a signal</span>
+        .<span class="f">MaxLength</span>(<span class="n">15</span>));                            <span class="c">// 15 graphemes: an emoji counts once</span></code></pre></div>
+
+<h3 id="password-fields">Password fields<a class="anchor" href="#password-fields"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p><code>SecureField</code> is a field whose text is never drawn. It shows a mask character a grapheme, the platform's (• on macOS, ● elsewhere), and while hidden its own characters are never shaped; they are never cached or kept for undo. Copy and cut are refused. While it has focus it asks the OS for password input: no input method or suggestions, and on macOS secure keyboard entry, so other apps can't read the keys. A screen reader hears a password field and the mask. <code>Revealed</code> shows the text while it holds, for a show-password button:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">var</span> shown = <span class="f">Signal</span>(<span class="k">false</span>);
+<span class="k">return</span> <span class="f">Div</span>().<span class="f">Flex</span>().<span class="f">ItemsCenter</span>().<span class="f">Gap</span>(<span class="n">6</span>).<span class="f">Children</span>(
+    <span class="f">SecureField</span>(password, <span class="s">"Password"</span>).<span class="f">W</span>(<span class="n">220</span>).<span class="f">Revealed</span>(() =&gt; shown.<span class="m">Value</span>),
+    <span class="f">Div</span>().<span class="f">Px</span>(<span class="n">8</span>).<span class="f">Py</span>(<span class="n">4</span>).<span class="f">Rounded</span>(<span class="n">6</span>).<span class="f">Border</span>().<span class="f">OnClick</span>(_ =&gt; shown.<span class="m">Value</span> = !shown.<span class="m">Value</span>)
+        .<span class="f">Child</span>(<span class="f">Text</span>(() =&gt; shown.<span class="m">Value</span> ? <span class="s">"Hide"</span> : <span class="s">"Show"</span>)));</code></pre></div>
+
 <h3 id="rich-text">Rich text<a class="anchor" href="#rich-text"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
 
 <p><code>RichTextArea</code> is a text area whose text carries formats: bold, italic, underline, strikethrough, a colour, a size and a font family, on any stretch of it. <code>node.Formatting</code> sets them. A command acts on the selection; with nothing selected, it sets the format of what is typed next. <kbd>⌘B</kbd>, <kbd>⌘I</kbd> and <kbd>⌘U</kbd> (<kbd>Ctrl</kbd> elsewhere) toggle bold, italic and underline.</p>
@@ -201,7 +226,7 @@ doc.<span class="m">Formatting</span>.<span class="f">SetText</span>(<span class
   <li><strong>Formats are differences.</strong> A <code>TextFormat</code> holds only what a stretch changes from the area's text style. Text with none follows the area's style and theme, as plain text does.</li>
   <li><strong>Typing</strong> takes the format of the character before the caret, or at the start of a paragraph of its first character. Typing over a selection takes the format of its first character.</li>
   <li><strong>Undo</strong> covers formats: a command is one step, and undoing a deletion puts its formats back too.</li>
-  <li><strong>Copy and paste</strong> keep formats within the app. Text from other apps comes in plain.</li>
+  <li><strong>Copy and paste</strong> keep formats within the app. A copy also puts HTML on the clipboard, so a word processor, mail or a browser pastes it formatted. Text from other apps comes in plain.</li>
   <li><strong>Lines</strong> are as tall as the largest text on them needs, and the caret, clicks and selections follow each line's height.</li>
 </ul>
 
@@ -312,6 +337,14 @@ doc.<span class="m">Formatting</span>.<span class="f">SetText</span>(<span class
     <span class="t">Console</span>.<span class="f">WriteLine</span>(binding);   <span class="c">// "⌘S", or "Ctrl+S" elsewhere</span>
 }</code></pre></div>
 
+<h3 id="edit-commands">Edit commands<a class="anchor" href="#edit-commands"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p>Cut, copy, paste, select all, undo, redo and delete are actions too, under <code>Edit</code>: the focused field, area or selectable text handles them itself, and a list handles select all and copy. So whether undo applies where focus is can be asked, and an Edit menu enables its items by it, as <code>NativeMenuBar.Edit()</code> does. The keys do what they did.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">bool</span> canUndo = window.<span class="f">CanDispatch</span>&lt;<span class="t">Edit</span>.<span class="m">Undo</span>&gt;();      <span class="c">// does undo apply where focus is?</span>
+window.<span class="f">DispatchAction</span>(<span class="k">new</span> <span class="t">Edit</span>.<span class="f">SelectAll</span>());         <span class="c">// what ⌘A does there</span>
+keymap.<span class="f">Bind</span>(<span class="s">"f2"</span>, <span class="k">new</span> <span class="t">Edit</span>.<span class="f">SelectAll</span>());             <span class="c">// or bind them like any action</span></code></pre></div>
+
 <h3 id="context-expressions">Context expressions<a class="anchor" href="#context-expressions"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
 
 <p>A node can carry several context names, and values: a fixed one, or one that follows a signal.</p>
@@ -416,11 +449,14 @@ doc.<span class="m">Formatting</span>.<span class="f">SetText</span>(<span class
       <li class="sub"><a href="#asking-before-an-edit">Asking before an edit</a></li>
       <li class="sub"><a href="#colours">Colours</a></li>
       <li class="sub"><a href="#selection">Selection</a></li>
+      <li class="sub"><a href="#read-only-fields-and-a-limit">Read-only fields and a limit</a></li>
+      <li class="sub"><a href="#password-fields">Password fields</a></li>
       <li class="sub"><a href="#rich-text">Rich text</a></li>
       <li><a href="#focus-and-keys">Focus and keys</a></li>
       <li class="sub"><a href="#your-own-focusable-nodes">Your own focusable nodes</a></li>
       <li class="sub"><a href="#input-from-anywhere-in-the-window">Input from anywhere in the window</a></li>
       <li><a href="#actions-and-keymaps">Actions and keymaps</a></li>
+      <li class="sub"><a href="#edit-commands">Edit commands</a></li>
       <li class="sub"><a href="#context-expressions">Context expressions</a></li>
       <li class="sub"><a href="#keymap-files">Keymap files</a></li>
       <li><a href="#drag-and-drop">Drag and drop</a></li>

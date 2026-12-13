@@ -74,6 +74,10 @@ public sealed class NativeMenuItem
     /// <returns>The item.</returns>
     public static NativeMenuItem Press(string label, string keys) => new(ItemKind.Press, label, presses: Keymap.ParseKeys(keys));
 
+    /// <summary>An item that presses keys, enabled while an action of type <typeparamref name="T"/> would find a handler: the Edit menu's.</summary>
+    internal static NativeMenuItem PressFor<T>(string label, string keys) where T : class =>
+        new(ItemKind.Press, label, actionType: TypeKey<T>.Id, presses: Keymap.ParseKeys(keys));
+
     /// <summary>Makes an item that runs <paramref name="run"/>, for what belongs to no window, such as a tray's Show and Quit.</summary>
     /// <param name="label">The item's label.</param>
     /// <param name="run">The function to run.</param>
@@ -193,7 +197,7 @@ public sealed class NativeMenuItem
         bool enabled = EnabledWhen != null ? EnabledWhen() : Kind switch
         {
             ItemKind.Action => window != null && window.CanDispatch(ActionType),
-            ItemKind.Press => window != null,
+            ItemKind.Press => window != null && (ActionType == 0 || window.CanDispatch(ActionType)),
             _ => true,
         };
         return (enabled, CheckedWhen?.Invoke() ?? false, LabelOf?.Invoke() ?? Text);
@@ -323,13 +327,13 @@ public sealed class NativeMenuBar(params NativeMenu[] menus)
     /// <param name="title">The menu's title.</param>
     /// <returns>The menu.</returns>
     public static NativeMenu Edit(string title = "Edit") => new(title,
-        NativeMenuItem.Press("Undo", "secondary-z"),
-        NativeMenuItem.Press("Redo", OperatingSystem.IsMacOS() ? "secondary-shift-z" : "secondary-y"),
+        NativeMenuItem.PressFor<CSUI.Edit.Undo>("Undo", "secondary-z"),
+        NativeMenuItem.PressFor<CSUI.Edit.Redo>("Redo", OperatingSystem.IsMacOS() ? "secondary-shift-z" : "secondary-y"),
         NativeMenuItem.Separator(),
-        NativeMenuItem.Press("Cut", "secondary-x"),
-        NativeMenuItem.Press("Copy", "secondary-c"),
-        NativeMenuItem.Press("Paste", "secondary-v"),
-        NativeMenuItem.Press("Select All", "secondary-a"));
+        NativeMenuItem.PressFor<CSUI.Edit.Cut>("Cut", "secondary-x"),
+        NativeMenuItem.PressFor<CSUI.Edit.Copy>("Copy", "secondary-c"),
+        NativeMenuItem.PressFor<CSUI.Edit.Paste>("Paste", "secondary-v"),
+        NativeMenuItem.PressFor<CSUI.Edit.SelectAll>("Select All", "secondary-a"));
 
     /// <summary>Makes a Window menu: Minimize, Zoom and Full Screen, and on macOS the list of the app's windows.</summary>
     /// <param name="title">The menu's title.</param>

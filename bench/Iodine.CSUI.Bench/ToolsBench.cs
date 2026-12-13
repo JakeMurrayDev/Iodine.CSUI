@@ -61,6 +61,37 @@ static class ToolsBench
             }
             table.Dispose();
         });
+        if (AccessKit.Available)
+        {
+            Isolated(() =>
+            {
+                var doc = string.Join("\n", Enumerable.Range(0, 200).Select(i => TextBench.Lorem[(i * 37 % 300)..]));
+                Node area = default;
+                var window = SignalWindow.Mount(host, () => UI.Div().SizeFull().P(20).Child(area = UI.TextArea(doc, rows: 30).W(600)));
+                area.Focus();
+                window.Draw();
+                for (int k = 0; k < 400; k++)
+                {
+                    window.Dispatch(new KeyDownEvent(Key.Up));
+                }
+
+                window.Draw();
+                Add("adapter: a 200-paragraph text area sent as a screen reader connects", Micro.Time(() => window.AccessKitWriteOnly(full: true), 50, warmup: 5),
+                    "every visual line a text run");
+                window.AccessKitWriteOnly(full: true);
+                int step = 0;
+                Add("adapter: what changed sent, after a caret move in the area", AfterFrame(() => { window.Dispatch(new KeyDownEvent((step++ & 1) == 0 ? Key.Down : Key.Up)); window.Draw(); }, () => window.AccessKitWriteOnly(full: false), 400),
+                    "the selection only: the runs are kept");
+                int toggle = 0;
+                Add("adapter: what changed sent, after a keystroke in the area", AfterFrame(() =>
+                {
+                    window.Dispatch((toggle++ & 1) == 0 ? new TextInputEvent(new System.Text.Rune('x')) : new KeyDownEvent(Key.Backspace));
+                    window.Draw();
+                }, () => window.AccessKitWriteOnly(full: false), 200), "every run laid out again, the one that changed pushed");
+                window.Dispose();
+            });
+        }
+
         Isolated(() =>
         {
             using var page = new SignalsServicesApp(host);

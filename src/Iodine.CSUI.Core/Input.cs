@@ -426,7 +426,50 @@ public readonly record struct MouseUpEvent(Point Position, MouseButton Button, M
 /// <param name="Delta">How far content moves, in logical pixels.</param>
 /// <param name="Modifiers">The modifier keys held.</param>
 /// <param name="Precise"><see langword="true"/> for a pixel-precise delta from a trackpad; <see langword="false"/> for a mouse wheel's notch.</param>
-public readonly record struct ScrollWheelEvent(Point Position, Point Delta, Modifiers Modifiers = Modifiers.None, bool Precise = false);
+public readonly record struct ScrollWheelEvent(Point Position, Point Delta, Modifiers Modifiers = Modifiers.None, bool Precise = false)
+{
+    /// <summary>Gets or initializes where in a trackpad gesture the scroll comes, where the platform says.</summary>
+    /// <value>The phase: fingers on the trackpad, the momentum after they lift, or <see cref="ScrollPhase.None"/> where the platform doesn't say.</value>
+    public ScrollPhase Phase { get; init; }
+}
+
+/// <summary>Specifies where in a trackpad gesture a scroll comes.</summary>
+/// <remarks>macOS says; elsewhere scrolls come with <see cref="None"/>.</remarks>
+public enum ScrollPhase : byte
+{
+    /// <summary>Specifies a scroll the platform says nothing about: a wheel, or a trackpad elsewhere.</summary>
+    None,
+
+    /// <summary>Specifies the first scroll of fingers on the trackpad.</summary>
+    Began,
+
+    /// <summary>Specifies fingers moving on the trackpad.</summary>
+    Changed,
+
+    /// <summary>Specifies the momentum the system adds once the fingers lift.</summary>
+    Momentum,
+}
+
+/// <summary>Represents two fingers pinching or spreading on a trackpad or a touch screen.</summary>
+/// <remarks>Each update scales by the factor since the one before; multiply them for the scale since the pinch began.</remarks>
+/// <param name="Position">The pointer's position, in logical pixels.</param>
+/// <param name="Scale">The factor since the last event: above 1 as the fingers spread, below 1 as they pinch; 1 as the pinch begins and ends.</param>
+/// <param name="Phase">Whether the pinch begins, goes on or ends.</param>
+/// <param name="Modifiers">The modifier keys held.</param>
+public readonly record struct PinchEvent(Point Position, float Scale, PinchPhase Phase, Modifiers Modifiers = Modifiers.None);
+
+/// <summary>Specifies where in a pinch an event comes.</summary>
+public enum PinchPhase : byte
+{
+    /// <summary>Specifies the fingers touching to pinch.</summary>
+    Began,
+
+    /// <summary>Specifies the fingers moving.</summary>
+    Changed,
+
+    /// <summary>Specifies the fingers lifting.</summary>
+    Ended,
+}
 
 /// <summary>Represents a key pressed.</summary>
 /// <param name="Key">The key, by its position in the US layout.</param>
@@ -534,6 +577,9 @@ public enum InputKind : byte
 
     /// <summary>Specifies a <see cref="DropHoverEvent"/>.</summary>
     DropHover,
+
+    /// <summary>Specifies a <see cref="PinchEvent"/>.</summary>
+    Pinch,
 }
 
 /// <summary>Represents any platform input event: a union of the event types, written out by hand.</summary>
@@ -586,7 +632,7 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
 
     /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
     /// <param name="e">The event it holds: a scroll.</param>
-    public InputEvent(ScrollWheelEvent e) : this(InputKind.ScrollWheel, e.Position, e.Modifiers, delta: e.Delta, repeat: e.Precise) { }
+    public InputEvent(ScrollWheelEvent e) : this(InputKind.ScrollWheel, e.Position, e.Modifiers, delta: e.Delta, repeat: e.Precise, value: (int)e.Phase) { }
 
     /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
     /// <param name="e">The event it holds: a key press.</param>
@@ -624,6 +670,10 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
     /// <param name="e">The event it holds: a drag held over the window.</param>
     public InputEvent(DropHoverEvent e) : this(InputKind.DropHover, e.Position, Modifiers.None, value: e.Ended ? 1 : 0) { }
 
+    /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
+    /// <param name="e">The event it holds: a pinch.</param>
+    public InputEvent(PinchEvent e) : this(InputKind.Pinch, e.Position, e.Modifiers, delta: new Point(e.Scale, 0), value: (int)e.Phase) { }
+
     /// <summary>Converts a mouse move to an input event.</summary>
     /// <remarks>C# 15 converts each case to the union through its constructor; this operator does the same for older compilers.</remarks>
     /// <param name="e">The event.</param>
@@ -647,6 +697,12 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
     /// <param name="e">The event.</param>
     /// <returns>The input event holding <paramref name="e"/>.</returns>
     public static implicit operator InputEvent(ScrollWheelEvent e) => new(e);
+
+    /// <summary>Converts a pinch to an input event.</summary>
+    /// <remarks>C# 15 converts each case to the union through its constructor; this operator does the same for older compilers.</remarks>
+    /// <param name="e">The event.</param>
+    /// <returns>The input event holding <paramref name="e"/>.</returns>
+    public static implicit operator InputEvent(PinchEvent e) => new(e);
 
     /// <summary>Converts a key press to an input event.</summary>
     /// <remarks>C# 15 converts each case to the union through its constructor; this operator does the same for older compilers.</remarks>
@@ -716,8 +772,8 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
     public Modifiers Modifiers => _modifiers;
 
     /// <summary>Gets a value indicating whether the event comes from the pointer.</summary>
-    /// <value><see langword="true"/> for a move, a press, a release or a scroll; otherwise, <see langword="false"/>.</value>
-    public bool IsPointer => _kind is InputKind.MouseMove or InputKind.MouseDown or InputKind.MouseUp or InputKind.ScrollWheel;
+    /// <value><see langword="true"/> for a move, a press, a release, a scroll or a pinch; otherwise, <see langword="false"/>.</value>
+    public bool IsPointer => _kind is InputKind.MouseMove or InputKind.MouseDown or InputKind.MouseUp or InputKind.ScrollWheel or InputKind.Pinch;
 
     /// <summary>Gets the pointer's position, in logical pixels.</summary>
     /// <value>The position, or zero for key, text and focus events.</value>
@@ -745,7 +801,12 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
     /// <summary>Gets the event as a scroll, if that is the case it holds.</summary>
     /// <param name="e">When this method returns, the event as a scroll, if it is one.</param>
     /// <returns><see langword="true"/> if the event holds a scroll; otherwise, <see langword="false"/>.</returns>
-    public bool TryGetValue(out ScrollWheelEvent e) { e = new(_position, _delta, _modifiers, _repeat); return _kind == InputKind.ScrollWheel; }
+    public bool TryGetValue(out ScrollWheelEvent e) { e = new(_position, _delta, _modifiers, _repeat) { Phase = (ScrollPhase)_value }; return _kind == InputKind.ScrollWheel; }
+
+    /// <summary>Gets the event as a pinch, if that is the case it holds.</summary>
+    /// <param name="e">When this method returns, the event as a pinch, if it is one.</param>
+    /// <returns><see langword="true"/> if the event holds a pinch; otherwise, <see langword="false"/>.</returns>
+    public bool TryGetValue(out PinchEvent e) { e = new(_position, _delta.X, (PinchPhase)_value, _modifiers); return _kind == InputKind.Pinch; }
 
     /// <summary>Gets the event as a key press, if that is the case it holds.</summary>
     /// <param name="e">When this method returns, the event as a key press, if it is one.</param>
@@ -834,6 +895,7 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
         InputKind.FileDrop => TryGetValue(out FileDropEvent fd) ? fd : null,
         InputKind.TextDrop => TryGetValue(out TextDropEvent td) ? td : null,
         InputKind.DropHover => TryGetValue(out DropHoverEvent dh) ? dh : null,
+        InputKind.Pinch => TryGetValue(out PinchEvent p) ? p : null,
         _ => null,
     };
 
@@ -928,6 +990,16 @@ public enum SystemTheme : byte
     Dark,
 }
 
+/// <summary>Specifies what text a window takes, which decides how the OS helps with typing it.</summary>
+public enum TextInputKind : byte
+{
+    /// <summary>Specifies plain text: input methods, suggestions and corrections as the OS offers them.</summary>
+    Text,
+
+    /// <summary>Specifies a password: no input method, suggestion or correction, and on macOS secure keyboard entry.</summary>
+    Password,
+}
+
 /// <summary>Defines what a window on screen offers a framework window beyond drawing.</summary>
 /// <remarks>A host without these, offscreen or in tests, doesn't implement it.</remarks>
 public interface IWindowHost
@@ -941,6 +1013,16 @@ public interface IWindowHost
     /// <param name="cursor">The caret's x, from the left edge of <paramref name="area"/>.</param>
     void StartTextInput(Bounds area, float cursor = 0);
 
+    /// <summary>
+    /// Starts delivering typed text of a kind, or moves the input method's candidate window: a password's text comes
+    /// with input methods and the OS's text suggestions off.
+    /// </summary>
+    /// <remarks>A host that tells kinds of text apart implements it; the default starts plain text input.</remarks>
+    /// <param name="area">The line being edited, in logical pixels, which places the candidate window.</param>
+    /// <param name="cursor">The caret's x, from the left edge of <paramref name="area"/>.</param>
+    /// <param name="kind">What the text is.</param>
+    void StartTextInput(Bounds area, float cursor, TextInputKind kind) => StartTextInput(area, cursor);
+
     /// <summary>Stops text input.</summary>
     /// <remarks>Keys still arrive, but no text, and no input method pops up.</remarks>
     void StopTextInput();
@@ -953,10 +1035,34 @@ public interface IWindowHost
     /// <param name="data">What the drag carries to the app it is dropped on.</param>
     /// <returns><see langword="true"/> if the OS took the drag; <see langword="false"/> if it didn't, and the drag stays in the app.</returns>
     bool StartSystemDrag(DragData data) => false;
+
+    /// <summary>
+    /// Sets what the window asks about a point the pointer presses or moves over in the window: whether a press there
+    /// drags the window, as on a title bar, or goes to the content.
+    /// </summary>
+    /// <remarks>
+    /// The OS asks, through the host, before the press reaches the content: a press on a region that drags moves the
+    /// window and never reaches it. A host that can't move its window keeps the default, which does nothing.
+    /// </remarks>
+    /// <param name="test">What to ask, or <see langword="null"/> to stop asking, every press going to the content.</param>
+    void SetHitTest(Func<Point, WindowRegion>? test) { }
 }
 
-/// <summary>Defines the system clipboard, as text.</summary>
-/// <remarks>A host that has a clipboard implements it.</remarks>
+/// <summary>Specifies what a press at a point of a window does.</summary>
+public enum WindowRegion : byte
+{
+    /// <summary>Specifies a press that goes to the window's content.</summary>
+    Client,
+
+    /// <summary>Specifies a press that drags the window, as a title bar does, and a double click that zooms or minimizes it as the platform's title bars do.</summary>
+    Drag,
+}
+
+/// <summary>Defines the system clipboard: text, and data of other kinds by MIME type.</summary>
+/// <remarks>
+/// A host that has a clipboard implements it. One that keeps only text implements <see cref="GetText"/> and
+/// <see cref="SetText"/>, and the other members keep a text item and give it back.
+/// </remarks>
 public interface IClipboard
 {
     /// <summary>Gets the text on the clipboard.</summary>
@@ -966,20 +1072,125 @@ public interface IClipboard
     /// <summary>Puts text on the clipboard.</summary>
     /// <param name="text">The text.</param>
     void SetText(string text);
+
+    /// <summary>Puts several kinds of one thing on the clipboard at once, replacing what it held: an app pasting takes the kind it reads best.</summary>
+    /// <param name="items">The kinds, by MIME type; text, then richer kinds, is the usual order.</param>
+    void Set(params ReadOnlySpan<ClipboardItem> items)
+    {
+        foreach (var item in items)
+        {
+            if (ClipboardItem.IsText(item.MimeType))
+            {
+                SetText(item.GetString());
+                return;
+            }
+        }
+    }
+
+    /// <summary>Gets what the clipboard holds of one kind.</summary>
+    /// <param name="mimeType">The MIME type, such as <c>text/html</c> or <c>image/png</c>.</param>
+    /// <returns>The data, or <see langword="null"/> if the clipboard holds nothing of that kind.</returns>
+    byte[]? Get(string mimeType) => ClipboardItem.IsText(mimeType) && GetText() is { } text ? System.Text.Encoding.UTF8.GetBytes(text) : null;
+
+    /// <summary>Gets the kinds the clipboard holds.</summary>
+    /// <value>Their MIME types, as the platform gives them.</value>
+    IReadOnlyList<string> Formats => GetText() is null ? [] : ClipboardItem.TextOnly;
+}
+
+/// <summary>Represents one kind of what is on the clipboard: data and its MIME type.</summary>
+/// <param name="MimeType">The MIME type, such as <c>text/html</c>, <c>image/png</c> or one of the app's own.</param>
+/// <param name="Data">The data.</param>
+public readonly record struct ClipboardItem(string MimeType, ReadOnlyMemory<byte> Data)
+{
+    /// <summary>Gets the MIME type of plain text, as the platform's clipboard names it.</summary>
+    /// <value><c>text/plain;charset=utf-8</c>.</value>
+    public static string TextType => "text/plain;charset=utf-8";
+
+    internal static readonly System.Collections.ObjectModel.ReadOnlyCollection<string> TextOnly = new([TextType]);
+
+    /// <summary>Makes plain text.</summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The text, in UTF-8.</returns>
+    public static ClipboardItem Text(string text) => new(TextType, System.Text.Encoding.UTF8.GetBytes(text));
+
+    /// <summary>Makes HTML, which word processors, mail and browsers paste with its formatting.</summary>
+    /// <param name="html">The HTML: a fragment, or a whole document.</param>
+    /// <returns>The HTML, in UTF-8.</returns>
+    public static ClipboardItem Html(string html) => new("text/html", System.Text.Encoding.UTF8.GetBytes(html));
+
+    /// <summary>Makes an image from a PNG file's bytes.</summary>
+    /// <param name="png">The PNG.</param>
+    /// <returns>The image.</returns>
+    public static ClipboardItem Png(ReadOnlyMemory<byte> png) => new("image/png", png);
+
+    /// <summary>Makes a list of files, as a <c>text/uri-list</c> of <c>file://</c> URLs.</summary>
+    /// <param name="paths">The files' full paths.</param>
+    /// <returns>The list.</returns>
+    public static ClipboardItem Files(params ReadOnlySpan<string> paths)
+    {
+        var list = new System.Text.StringBuilder();
+        foreach (var path in paths)
+        {
+            list.Append(new Uri(Path.GetFullPath(path)).AbsoluteUri).Append("\r\n");
+        }
+
+        return new("text/uri-list", System.Text.Encoding.UTF8.GetBytes(list.ToString()));
+    }
+
+    /// <summary>Reads the data as UTF-8 text.</summary>
+    /// <returns>The text.</returns>
+    public string GetString() => System.Text.Encoding.UTF8.GetString(Data.Span);
+
+    /// <summary>Determines whether a MIME type names plain text.</summary>
+    /// <param name="mimeType">The MIME type.</param>
+    /// <returns><see langword="true"/> for <c>text/plain</c>, with or without a charset; otherwise, <see langword="false"/>.</returns>
+    public static bool IsText(string mimeType) =>
+        mimeType.StartsWith("text/plain", StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>Represents a clipboard private to the process, for hosts without a system one.</summary>
 public sealed class LocalClipboard : IClipboard
 {
-    string? _text;
+    ClipboardItem[] _items = [];
 
     /// <summary>Initializes a new instance of the <see cref="LocalClipboard"/> class.</summary>
     /// <remarks>The new clipboard is empty.</remarks>
     public LocalClipboard() { }
 
     /// <inheritdoc />
-    public string? GetText() => _text;
+    public string? GetText()
+    {
+        foreach (var item in _items)
+        {
+            if (ClipboardItem.IsText(item.MimeType))
+            {
+                return item.GetString();
+            }
+        }
+
+        return null;
+    }
 
     /// <inheritdoc />
-    public void SetText(string text) => _text = text;
+    public void SetText(string text) => _items = [ClipboardItem.Text(text)];
+
+    /// <inheritdoc />
+    public void Set(params ReadOnlySpan<ClipboardItem> items) => _items = items.ToArray();
+
+    /// <inheritdoc />
+    public byte[]? Get(string mimeType)
+    {
+        foreach (var item in _items)
+        {
+            if (string.Equals(item.MimeType, mimeType, StringComparison.OrdinalIgnoreCase) || (ClipboardItem.IsText(mimeType) && ClipboardItem.IsText(item.MimeType)))
+            {
+                return item.Data.ToArray();
+            }
+        }
+
+        return null;
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<string> Formats => Array.ConvertAll(_items, static i => i.MimeType);
 }

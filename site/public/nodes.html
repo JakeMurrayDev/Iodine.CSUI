@@ -211,7 +211,13 @@
   <p>A state's style function is not a binding. It runs when the node's style is worked out, so a signal it reads does not restyle the node by itself; bind the condition instead, as <code>Disabled(() => …)</code> does. Theme tokens are the exception: a theme switch works every state style out again. Read them through the scope, as above: <code>s.Bg(t => t.Border)</code> takes the node's own theme, a provided one included.</p>
 </div>
 
-<p>A state style that changes only box colours restyles in place, like a bound background. One that changes padding, size or border width lays the window out again. State styles set style properties only, not opacity or transforms. To ease between a state's style and the node's own, give the node a <a href="animation.html#transitions">transition</a>.</p>
+<p>A state style that changes only box colours restyles in place, like a bound background. One that changes padding, size or border width lays the window out again. Opacity, scale and transforms draw the node through its layer while the state lasts, and the node's own come back when it ends. To ease between a state's style and the node's own, give the node a <a href="animation.html#transitions">transition</a>; opacity and transforms then move in place, with nothing painted again:</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">Div</span>().<span class="f">Px</span>(<span class="n">12</span>).<span class="f">Py</span>(<span class="n">6</span>).<span class="f">Rounded</span>(<span class="n">8</span>).<span class="f">Bg</span>(t =&gt; t.<span class="m">Accent</span>).<span class="f">OnClick</span>(_ =&gt; { })
+    .<span class="f">Hover</span>(s =&gt; s.<span class="f">Opacity</span>(<span class="n">0.85f</span>))
+    .<span class="f">Active</span>(s =&gt; s.<span class="f">Scale</span>(<span class="n">0.96f</span>))
+    .<span class="f">Transition</span>(<span class="t">StyleProps</span>.<span class="m">Opacity</span> | <span class="t">StyleProps</span>.<span class="m">Transform</span>, <span class="n">120</span>)
+    .<span class="f">Child</span>(<span class="f">Text</span>(label).<span class="f">TextColor</span>(t =&gt; t.<span class="m">TextOnAccent</span>));</code></pre></div>
 
 <h2 id="focus-rings">Focus rings<a class="anchor" href="#focus-rings"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 

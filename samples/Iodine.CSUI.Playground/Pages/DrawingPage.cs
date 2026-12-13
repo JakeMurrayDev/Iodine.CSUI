@@ -71,7 +71,7 @@ static class DrawingPage
     public static Node Build(PlaygroundApp app) => Kit.Page("Drawing",
         "Everything is drawn through one WebGPU renderer as quads, shadows, glyphs and images, in as few draw calls as " +
         "the overlaps allow. Fades and turns rewrite one entry in a table the GPU reads: nothing is laid out again.",
-        Gradients(), Transforms(), Boxes(), Images(), Vectors(), Paint(), Overlays());
+        Gradients(), Transforms(), Backdrops(), Boxes(), Images(), Vectors(), Paint(), Overlays());
 
     static Node Gradients()
     {
@@ -154,6 +154,43 @@ static class DrawingPage
                         using var _ = BatchScope();
                         rotate.Value = 0; scale.Value = 1; skew.Value = 0; shift.Value = 0; opacity.Value = 1;
                     }))));
+    }
+
+    static Node Backdrops()
+    {
+        var radius = Signal(16.0);
+        var tint = Signal(0.25);
+        var shift = Signal(0.0);
+        var dark = Signal(false);
+
+        var panel = Div().Absolute().Left(60).Top(70).W(280).H(160).Rounded(20).P(18).FlexCol().Gap(6)
+            .BackdropBlur(() => (float)radius.Value)
+            .Bg(() => (dark.Value ? Rgba.Hex(0x101014) : Rgba.White).WithAlpha((float)tint.Value))
+            .Border(1).BorderColor(Rgba.White.WithAlpha(0.35f))
+            .Transform(() => Transform.Translate((float)shift.Value, 0))
+            .Children(
+                Text("Frosted").TextXl().Bold().TextColor(() => dark.Value ? Rgba.White : Rgba.Black),
+                Text("What lies under the panel is blurred; its own text is drawn after, sharp.").TextSm()
+                    .TextColor(() => dark.Value ? Rgba.White : Rgba.Black));
+
+        var scenery = Div().H(300).Rounded(8).OverflowHidden().Relative().Bg(static t => t.Background).Children(
+            Div().Absolute().Left(40).Top(40).Size(140).RoundedFull().Bg(Kit.Palette[0]),
+            Div().Absolute().Left(220).Top(120).Size(160).RoundedFull().Bg(Kit.Palette[2]),
+            Div().Absolute().Left(420).Top(30).Size(120).RoundedFull().Bg(Kit.Palette[4]),
+            Div().Absolute().Left(500).Top(170).Size(100).Rounded(16).Bg(Kit.Palette[6]),
+            Div().Absolute().Left(30).Top(150).Child(Text("Iodine.CSUI · Iodine.CSUI · Iodine.CSUI").TextSize(30).Bold()),
+            panel);
+
+        return Kit.Section("Backdrop blur",
+            "A frosted panel: what is drawn under it is blurred inside its rounded box, and its own background, " +
+            "translucent here, tints the blur. The renderer pauses at the panel's place in draw order, blurs that part " +
+            "of what it has drawn on the GPU, and goes on.",
+            Kit.Split(scenery,
+                Kit.Column(
+                    Kit.Slider("Blur (px)", radius, 0, 60),
+                    Kit.Slider("Tint", tint, 0, 1, 0.05, "0.00"),
+                    Kit.Slider("Move (px)", shift, -40, 300),
+                    Kit.Switch("Dark tint", dark))));
     }
 
     static Node Boxes()

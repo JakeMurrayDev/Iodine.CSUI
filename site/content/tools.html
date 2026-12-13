@@ -49,8 +49,10 @@
 
 <p>On a window on screen, the tree reaches screen readers through AccessKit: VoiceOver on macOS through its accessibility API, Narrator and NVDA through UI Automation on Windows, Orca through AT-SPI on Linux. Nothing is built or sent while no screen reader is running. When one connects, the whole tree is sent once; after that, each frame sends only the nodes that changed.</p>
 
+<p>A text field's or area's text goes across as runs, one per visual line, with where each character and word lies and where the selection falls. That is what lets a screen reader read by character, word and line, follow the caret, and select text in the field. An edit sends only the lines it touched; a password field sends its mask.</p>
+
 <div class="note caution">
-  <p>The macOS adapter has been checked through AppKit's accessibility API, in process, but not yet with VoiceOver speaking. The Windows and Linux adapters are written but untried, and Linux's AccessKit library is not shipped yet. Text is exposed per node, not as text a reader can move through character by character.</p>
+  <p>The macOS adapter has been checked through AppKit's accessibility API, in process, but not yet with VoiceOver speaking. The Windows and Linux adapters are written but untried, and Linux's AccessKit library is not shipped yet. Text outside fields is read per node, not as text a reader can move through character by character.</p>
 </div>
 
 <h2>Testing</h2>

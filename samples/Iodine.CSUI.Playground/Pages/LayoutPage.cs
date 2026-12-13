@@ -11,7 +11,7 @@ static class LayoutPage
     public static Node Build(PlaygroundApp app) => Kit.Page("Layout",
         "One flexbox and grid engine, its nodes 92-byte records in one array. Each control writes one field of a " +
         "container's style through a binding, and the next frame lays out only what that change reaches.",
-        Flex(), Grid(), Areas(), Subgrid(), Ratios());
+        Flex(), Grid(), Areas(), Subgrid(), Ratios(), Scrolling());
 
     static Rgba Hue(int i) => Rgba.Hsl(i * 0.083f % 1, 0.55f, 0.55f);
 
@@ -150,5 +150,48 @@ static class LayoutPage
             Kit.Split(cards, Kit.Column(
                 Kit.Segmented(ratio, (Ratio.Square, "1:1"), (Ratio.Video, "16:9"), (Ratio.Photo, "4:3"), (Ratio.Portrait, "3:4")),
                 Kit.Slider("Width", width, 60, 300))));
+    }
+
+    static Node Scrolling()
+    {
+        var sticky = Signal(true);
+        var elastic = Signal(PlatformConventions.Current.ElasticScroll);
+        var zoom = Signal(1f);
+        var list = Div().H(280).Rounded(8).OverflowYScroll().Bg(static t => t.Background);
+        string[] letters = ["A", "B", "C", "D", "E", "F", "G", "H"];
+        foreach (var letter in letters)
+        {
+            var section = Div().FlexNone().FlexCol();
+            var heading = Div().H(28).FlexNone().Px(12).Flex().ItemsCenter().Bg(static t => t.SurfaceRaised).BorderB(1)
+                .BorderColor(static t => t.Border).Child(Text(letter).SemiBold());
+            heading.Bind(() => sticky.Value, static (n, on) => { if (on) { n.Sticky(top: 0); } else { n.Sticky(); } });
+            section.Child(heading);
+            for (int i = 1; i <= 6; i++)
+            {
+                section.Child(Div().H(32).FlexNone().Px(12).Flex().ItemsCenter().Child(Text($"{letter}{i} · a row of section {letter}").TextSm()));
+            }
+
+            list.Child(section);
+        }
+
+        var map = Div().H(200).Rounded(8).OverflowHidden().Bg(static t => t.Background).Flex().ItemsCenter().JustifyCenter().Child(
+            Div().Size(120).Rounded(16).Bg(Gradient.Linear(135, Hue(1), Hue(4))).Flex().ItemsCenter().JustifyCenter()
+                .Transform(() => Transform.Scale(zoom.Value))
+                .Child(Text(() => $"{zoom.Value * 100:0}%").SemiBold().TextColor(Rgba.White)))
+            .OnPinch(p =>
+            {
+                zoom.Value = Math.Clamp(zoom.Value * p.Scale, 0.25f, 4f);
+                return true;
+            });
+
+        return Kit.Section("Sticky headings, elastic ends and pinching",
+            "Each section's heading sticks to the top of the list while its section is in view, and the next section's " +
+            "end pushes it away. Scrolled past an end with a trackpad, the list stretches and springs back where the " +
+            "platform does. Pinch over the square to zoom it.",
+            Kit.Split(Div().FlexCol().Gap(12).Children(list, map), Kit.Column(
+                Kit.Switch("Sticky headings", sticky),
+                Kit.Switch("Elastic ends", elastic).Bind(() => elastic.Value, static (_, on) =>
+                    PlatformConventions.Current = PlatformConventions.Current with { ElasticScroll = on }),
+                Kit.Button("Reset zoom", () => zoom.Value = 1))));
     }
 }

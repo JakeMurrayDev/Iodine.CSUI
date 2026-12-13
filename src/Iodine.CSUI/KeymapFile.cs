@@ -25,7 +25,16 @@ public sealed partial class Keymap
         public readonly Func<bool, object>? Flag = flag;
     }
 
-    static readonly Dictionary<string, Named> s_named = new(StringComparer.Ordinal);
+    static readonly Dictionary<string, Named> s_named = new(StringComparer.Ordinal)
+    {
+        ["edit::Cut"] = new(TypeKey<Edit.Cut>.Id, static () => new Edit.Cut(), null, null, null),
+        ["edit::Copy"] = new(TypeKey<Edit.Copy>.Id, static () => new Edit.Copy(), null, null, null),
+        ["edit::Paste"] = new(TypeKey<Edit.Paste>.Id, static () => new Edit.Paste(), null, null, null),
+        ["edit::SelectAll"] = new(TypeKey<Edit.SelectAll>.Id, static () => new Edit.SelectAll(), null, null, null),
+        ["edit::Undo"] = new(TypeKey<Edit.Undo>.Id, static () => new Edit.Undo(), null, null, null),
+        ["edit::Redo"] = new(TypeKey<Edit.Redo>.Id, static () => new Edit.Redo(), null, null, null),
+        ["edit::Delete"] = new(TypeKey<Edit.Delete>.Id, static () => new Edit.Delete(), null, null, null),
+    };
 
     /// <summary>Lets keymap files name an action that takes nothing: <c>Keymap.Register("file::Save", () =&gt; new Save())</c>.</summary>
     /// <remarks>Names are app-wide; registering a name again replaces what it made.</remarks>

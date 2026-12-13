@@ -26,7 +26,9 @@ public class WindowHostTests
         public float TextCursor;
         public int FramesRequested;
         public void SetCursor(CursorStyle c) => Cursor = c;
+        public TextInputKind TextKind;
         public void StartTextInput(Bounds area, float cursor) { TextInput = true; TextArea = area; TextCursor = cursor; }
+        public void StartTextInput(Bounds area, float cursor, TextInputKind kind) { StartTextInput(area, cursor); TextKind = kind; }
         public void StopTextInput() => TextInput = false;
         public void RequestFrame() => FramesRequested++;
         public readonly List<DragData> SystemDrags = new();

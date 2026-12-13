@@ -13,7 +13,7 @@ namespace Iodine.CSUI.Bench;
 /// </summary>
 static class TextBench
 {
-    const string Lorem =
+    internal const string Lorem =
         "Text in an interface is mostly short: labels, numbers, a sentence of help. But a paragraph still has to wrap, " +
         "and a long one should not cost more than its words. This one has about a hundred words, enough to break into " +
         "a dozen lines in a narrow column and to show what shaping costs when every word is already known. Words are " +
@@ -219,6 +219,14 @@ static class TextBench
             richWindow.Draw();
         }
         Add("a colour on a selected word, then none, frame included", Micro.Time(RichColour, 2000), 0, "");
+        richWindow.Clipboard = new LocalClipboard();
+        void RichCopy()
+        {
+            rich.Select(0, doc.Length);
+            richWindow.Dispatch(new KeyDownEvent(Key.C, ModifierKeys.Primary));
+        }
+        Add("copy all of the formatted text, as text and HTML", Micro.Time(RichCopy, 200, warmup: 20), 0, "");
+        rich.Select(caret, caret);
         var fontRuns = new FontRun[runs.Count * 2 + 1];
         int fr = 0, at = 0;
         foreach (var r in runs)

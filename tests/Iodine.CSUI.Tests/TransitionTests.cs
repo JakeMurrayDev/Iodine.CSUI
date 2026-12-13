@@ -243,6 +243,81 @@ public class TransitionTests
         box.Style.CornerRadii.TopLeft.Should().Be(20);
     });
 
+    static float OpacityOf(Node n)
+    {
+        ref var e = ref n.Store.EffectsOf(n.Id);
+        return System.Runtime.CompilerServices.Unsafe.IsNullRef(ref e) ? 1 : e.Opacity;
+    }
+
+    static Transform? TransformOf(Node n)
+    {
+        ref var e = ref n.Store.EffectsOf(n.Id);
+        return System.Runtime.CompilerServices.Unsafe.IsNullRef(ref e) ? null : e.Transform;
+    }
+
+    [Fact]
+    public void A_state_fades_and_scales_a_node_and_its_own_opacity_and_transform_come_back_after() => Run(d =>
+    {
+        Node card = default;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(
+            card = Div().W(200).H(100).Bg(White).Opacity(0.8f).OnClick(_ => { })
+                .Hover(s => s.Opacity(0.4f)).Active(s => s.Scale(0.9f))));
+        w.Draw();
+        OpacityOf(card).Should().Be(0.8f);
+        w.Dispatch(new MouseMoveEvent(new Point(50, 30)));
+        w.Draw();
+        OpacityOf(card).Should().Be(0.4f);
+        TransformOf(card).Should().BeNull();
+
+        w.Dispatch(new MouseDownEvent(new Point(50, 30), MouseButton.Left));
+        w.Draw();
+        TransformOf(card).Should().Be(Transform.Scale(0.9f));
+        card.Opacity(0.6f);
+        w.Draw();
+        OpacityOf(card).Should().Be(0.4f, "the hovered state holds its opacity while it lasts");
+
+        w.Dispatch(new MouseUpEvent(new Point(50, 30), MouseButton.Left));
+        w.Draw();
+        TransformOf(card).Should().BeNull();
+        w.Dispatch(new MouseMoveEvent(new Point(500, 500)));
+        w.Draw();
+        OpacityOf(card).Should().Be(0.6f, "the node's own opacity, written while hovered, shows once the state ends");
+        w.Dispose();
+    });
+
+    [Fact]
+    public void A_bound_opacity_is_the_base_a_state_overrides_and_a_transition_moves_between_them_in_place() => Run(d =>
+    {
+        var fade = Signal(1f);
+        Node card = default;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(
+            card = Div().W(200).H(100).Bg(White).Opacity(() => fade.Value)
+                .Hover(s => s.Opacity(0.2f)).Transition(StyleProps.Opacity, 100, Easing.Linear)
+                .Child(Div().W(50).H(20).Bg(Red))));
+        w.Draw();
+        w.Dispatch(new MouseMoveEvent(new Point(50, 30)));
+        w.Draw();
+        Advance(d, 50);
+        int version = w.Scene.Version;
+        w.Draw();
+        w.Scene.Version.Should().Be(version, "the fade rewrites the layer, it doesn't repaint");
+        int layer = (int)w.Scene.Quad(w.Scene.QuadCount - 1).Layer;
+        w.Scene.LayerOpacity(layer).Should().BeApproximately(0.6f, MathF.Pow(10, -3));
+        fade.Value = 0.5f;
+        Advance(d, 60);
+        w.Draw();
+        w.Scene.LayerOpacity(layer).Should().BeApproximately(0.2f, MathF.Pow(10, -5));
+
+        w.Dispatch(new MouseMoveEvent(new Point(500, 500)));
+        w.Draw();
+        Advance(d, 200);
+        w.Draw();
+        w.Scene.LayerOpacity(layer).Should().BeApproximately(0.5f, MathF.Pow(10, -5));
+        w.Draw();
+        w.IsDirty.Should().BeFalse();
+        w.Dispose();
+    });
+
     [Fact]
     public void Opacity_and_a_turn_move_their_layers_in_place() => Run(d =>
     {

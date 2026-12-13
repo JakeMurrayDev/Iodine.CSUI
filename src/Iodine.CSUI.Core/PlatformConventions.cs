@@ -116,6 +116,14 @@ public sealed record PlatformConventions
     /// <value>The time typing waits for the next character.</value>
     public TimeSpan TypeaheadTimeout { get; init; }
 
+    /// <summary>Gets or initializes the character a password field shows for each character of its text.</summary>
+    /// <value>The mask: a bullet (U+2022) on Apple's platforms and Android, a black circle (U+25CF) on Windows and Linux.</value>
+    public char MaskCharacter { get; init; } = '\u25CF';
+
+    /// <summary>Gets or initializes a value indicating whether a trackpad scrolled past a view's end stretches it and springs back.</summary>
+    /// <value><see langword="true"/> on Apple's platforms; otherwise, <see langword="false"/>.</value>
+    public bool ElasticScroll { get; init; }
+
     /// <summary>Gets the conventions of macOS, with its keyboard navigation setting off, as it ships.</summary>
     /// <value>The macOS preset.</value>
     public static PlatformConventions MacOS { get; } = new()
@@ -131,6 +139,8 @@ public sealed record PlatformConventions
         TooltipDelay = TimeSpan.FromMilliseconds(1000),
         SubmenuDelay = TimeSpan.FromMilliseconds(100),
         TypeaheadTimeout = TimeSpan.FromMilliseconds(1000),
+        MaskCharacter = '\u2022',
+        ElasticScroll = true,
     };
 
     /// <summary>Gets the conventions of Windows.</summary>
@@ -186,6 +196,8 @@ public sealed record PlatformConventions
         AccessKeys = false,
         ListSelection = SelectionBehavior.Toggle,
         ActivateOnDoubleClick = false,
+        MaskCharacter = '\u2022',
+        ElasticScroll = false,
     };
 
     /// <summary>Gets or sets the conventions of the platform the app runs on, read once from the platform's settings where they say more than its preset.</summary>

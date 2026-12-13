@@ -256,3 +256,30 @@ static class Scrolling
         #endregion
     }
 }
+
+static class Glass
+{
+    static Node Frosted(Node page)
+    {
+        #region backdrop
+        var panel = Div().Absolute().Top(24).Left(24).W(320).Rounded(16).P(16)
+            .BackdropBlur(20)                                  // what lies under it, blurred
+            .Bg(Rgba.White.WithAlpha(0.25f))                   // a translucent tint over the blur
+            .Child(Text("Frosted").SemiBold());               // drawn sharp over both
+        return Div().Relative().SizeFull().Children(page, panel);
+        #endregion
+    }
+
+    static Node Zoomable(Node map)
+    {
+        #region pinch
+        var zoom = Signal(1f);
+        return Div().SizeFull().OverflowHidden().Child(map.Transform(() => Transform.Scale(zoom.Value)))
+            .OnPinch(p =>
+            {
+                zoom.Value = Math.Clamp(zoom.Value * p.Scale, 0.25f, 4f);   // the factor since the last
+                return true;                                               // hear the rest of it
+            });
+        #endregion
+    }
+}

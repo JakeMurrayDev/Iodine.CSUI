@@ -87,6 +87,19 @@ internal sealed partial class UiStore
 
     internal bool HasModals => _modalCount != 0;
 
+    /// <summary>Whether a node on this store's thread was ever made a place that drags its window, so windows answer their host's hit test.</summary>
+    internal bool HasWindowDrag;
+
+    /// <summary>Whether a node of this store was ever made sticky, so painting looks for sticky nodes.</summary>
+    internal bool HasSticky;
+
+    /// <summary>Whether the node drags its window.</summary>
+    internal bool IsWindowDrag(int id)
+    {
+        ref var input = ref InputOf(id);
+        return !System.Runtime.CompilerServices.Unsafe.IsNullRef(ref input) && input.WindowDrag;
+    }
+
     /// <summary>Put a layer on (newest, or as it was if it is on already with another mode), or take it off.</summary>
     internal void SetModal(Node node, ModalMode mode, Node reach)
     {

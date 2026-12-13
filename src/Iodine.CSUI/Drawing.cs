@@ -164,6 +164,9 @@ internal struct NodeEffects
     public int LayerStamp;
     public bool Live;
     public Bounds PaintBox;
+    public float Backdrop;
+    public bool Sticky;
+    public Edges StickTo;
 
     public static NodeEffects New => new() { Opacity = 1 };
 }
@@ -214,6 +217,11 @@ internal sealed partial class UiStore
     internal void SetOpacity(Node n, float opacity, bool bound)
     {
         int id = Check(n);
+        if (!OwnEffectWritten(id, opacity, null, isTransform: false))
+        {
+            return;
+        }
+
         ShowOpacity(id, opacity, bound);
         TransitionWritten(id, StyleProps.Opacity);
     }
@@ -245,6 +253,11 @@ internal sealed partial class UiStore
     internal void SetTransform(Node n, Transform? t)
     {
         int id = Check(n);
+        if (!OwnEffectWritten(id, null, t, isTransform: true))
+        {
+            return;
+        }
+
         ShowTransform(id, t);
         TransitionWritten(id, StyleProps.Transform);
     }
@@ -277,6 +290,51 @@ internal sealed partial class UiStore
 
             InvalidatePaint(id);
         }
+    }
+
+    internal void SetSticky(Node n, Edges edges)
+    {
+        int id = Check(n);
+        bool on = !(float.IsNaN(edges.Top) && float.IsNaN(edges.Right) && float.IsNaN(edges.Bottom) && float.IsNaN(edges.Left));
+        ref var e = ref EffectsOf(id);
+        if (Unsafe.IsNullRef(ref e) ? !on : e.Sticky == on && e.StickTo.Equals(edges))
+        {
+            return;
+        }
+
+        ref var fx = ref EffectsRef(id);
+        fx.Sticky = on;
+        fx.StickTo = edges;
+        HasSticky |= on;
+        InvalidatePaint(id);
+    }
+
+    /// <summary>Whether a node with effects sticks to its scroll view's edges.</summary>
+    internal bool IsSticky(int id)
+    {
+        ref var e = ref EffectsOf(id);
+        return !Unsafe.IsNullRef(ref e) && e.Sticky;
+    }
+
+    internal void SetBackdrop(Node n, float radius)
+    {
+        int id = Check(n);
+        radius = Math.Max(0, radius);
+        ref var e = ref EffectsOf(id);
+        if (Unsafe.IsNullRef(ref e) ? radius == 0 : e.Backdrop == radius)
+        {
+            return;
+        }
+
+        EffectsRef(id).Backdrop = radius;
+        InvalidatePaint(id);
+    }
+
+    /// <summary>How far the node blurs what is under it, or 0.</summary>
+    internal float BackdropOf(int id)
+    {
+        ref var e = ref EffectsOf(id);
+        return Unsafe.IsNullRef(ref e) ? 0 : e.Backdrop;
     }
 
     internal void SetOverlay(Node n, bool overlay, int priority, bool snap)
@@ -492,6 +550,69 @@ public static class NodeDrawing
     public static Node Transform(this Node n, Transform transform)
     {
         n.Store.SetTransform(n, transform);
+        return n;
+    }
+
+    /// <summary>
+    /// Keeps the node inside the view that scrolls it, the given distance from that view's edges, while the box that
+    /// holds it is in view: a table's header row, or the heading of a list's section.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// It is CSS's <c>position: sticky</c>. The node is laid out where it is; while scrolling would carry it past an
+    /// edge given, it is drawn and hit at that edge instead, but never outside the box that holds it, so a section's
+    /// heading is pushed away by the next section's. Without a view that scrolls it, the window's edges count.
+    /// </para>
+    /// <para>
+    /// It is worked out as the window paints, so a scroll lays nothing out. A sticky node draws after the nodes beside
+    /// it, as CSS draws positioned boxes after the others, so the rows it holds still over stay under it.
+    /// </para>
+    /// </remarks>
+    /// <param name="n">The node.</param>
+    /// <param name="top">The distance to keep from the view's top edge, or <see langword="null"/> not to stick to it.</param>
+    /// <param name="right">The distance to keep from the view's right edge, or <see langword="null"/> not to stick to it.</param>
+    /// <param name="bottom">The distance to keep from the view's bottom edge, or <see langword="null"/> not to stick to it.</param>
+    /// <param name="left">The distance to keep from the view's left edge, or <see langword="null"/> not to stick to it.</param>
+    /// <returns><paramref name="n"/>, for chaining.</returns>
+    public static Node Sticky(this Node n, float? top = null, float? right = null, float? bottom = null, float? left = null)
+    {
+        n.Store.SetSticky(n, new Edges(top ?? float.NaN, right ?? float.NaN, bottom ?? float.NaN, left ?? float.NaN));
+        return n;
+    }
+
+    /// <summary>
+    /// Blurs what is drawn under the node, inside its rounded box, as frosted glass does: the node's own background then
+    /// tints the blur, so a translucent one shows it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// It is CSS's <c>backdrop-filter: blur()</c>: everything drawn before the node where it lies is blurred, the window's
+    /// content under an overlay included, and nothing drawn after it, its own children included. The radius is about
+    /// the standard deviation of a Gaussian blur.
+    /// </para>
+    /// <para>
+    /// The renderer ends its pass at the node's place in draw order, blurs that part of what it has drawn on the GPU,
+    /// and goes on, so each backdrop costs a few small passes. A window on screen and an offscreen host blur; a host
+    /// that draws nothing ignores it.
+    /// </para>
+    /// </remarks>
+    /// <param name="n">The node.</param>
+    /// <param name="radius">How far the blur spreads, in logical pixels; 0 for none.</param>
+    /// <returns><paramref name="n"/>, for chaining.</returns>
+    public static Node BackdropBlur(this Node n, float radius)
+    {
+        n.Store.SetBackdrop(n, radius);
+        return n;
+    }
+
+    /// <summary>Binds how far the node blurs what is drawn under it to a computation.</summary>
+    /// <remarks>A change repaints the window; see <see cref="BackdropBlur(Node, float)"/>.</remarks>
+    /// <param name="n">The node.</param>
+    /// <param name="radius">Computes the radius, in logical pixels, read as a signal.</param>
+    /// <returns><paramref name="n"/>, for chaining.</returns>
+    public static Node BackdropBlur(this Node n, Func<float> radius)
+    {
+        Reactive.Bind(n, radius, static (node, v) => node.Store.SetBackdrop(node, v));
         return n;
     }
 

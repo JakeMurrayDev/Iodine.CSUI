@@ -273,6 +273,16 @@
 
 <p>For menus and popovers that must draw above everything and escape their parent's clipping, mark the box as an <a href="drawing.html#overlays">overlay</a>.</p>
 
+<h3 id="sticky-boxes">Sticky boxes<a class="anchor" href="#sticky-boxes"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
+
+<p>A sticky box keeps its distance from the edges of the view that scrolls it while the box holding it is in view, as CSS's <code>position: sticky</code> does: a table's header row, a list's section headings, a column of row names. It never leaves the box holding it, so a section's heading is pushed away by the end of its section, and it draws over the rows it sits on.</p>
+
+<div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="k">return</span> <span class="f">Div</span>().<span class="f">H</span>(<span class="n">400</span>).<span class="f">OverflowYScroll</span>().<span class="f">For</span>(sections, s =&gt; <span class="f">Div</span>().<span class="f">FlexNone</span>().<span class="f">Children</span>(
+    <span class="f">Div</span>().<span class="f">H</span>(<span class="n">28</span>).<span class="f">Px</span>(<span class="n">12</span>).<span class="f">Bg</span>(t =&gt; t.<span class="m">SurfaceRaised</span>).<span class="f">Sticky</span>(top: <span class="n">0</span>).<span class="f">Child</span>(<span class="f">Text</span>(s.<span class="m">Title</span>).<span class="f">SemiBold</span>()),
+    <span class="f">Div</span>().<span class="f">FlexCol</span>().<span class="f">Children</span>(s.<span class="m">Rows</span>.<span class="f">Select</span>(r =&gt; <span class="f">Div</span>().<span class="f">H</span>(<span class="n">32</span>).<span class="f">Px</span>(<span class="n">12</span>).<span class="f">Child</span>(<span class="f">Text</span>(r))).<span class="f">ToArray</span>())));</code></pre></div>
+
+<p>It is worked out as the window paints, so scrolling lays nothing out. Without a view that scrolls it, the window's edges count.</p>
+
 <h2 id="scrolling">Scrolling<a class="anchor" href="#scrolling"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
 <p>A box that scrolls needs a size smaller than its content: a fixed height, or a share of a flex line. Its content then moves inside it, by wheel, trackpad or scrollbar.</p>
@@ -280,7 +290,7 @@
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp"><span class="c">// Scrolls down. OverflowXScroll() scrolls sideways.</span>
 <span class="k">return</span> <span class="f">Div</span>().<span class="f">H</span>(<span class="n">300</span>).<span class="f">OverflowYScroll</span>().<span class="f">Children</span>(rows);</code></pre></div>
 
-<p>Scroll views draw overlay scrollbars that fade after scrolling stops. A mouse wheel's notches ease; a trackpad's deltas move the view at once. Code can read or set the offset:</p>
+<p>Scroll views draw overlay scrollbars that fade after scrolling stops. A mouse wheel's notches ease; a trackpad's deltas move the view at once. On macOS, as in its own apps, a trackpad scrolled past an end stretches the view, less the further it goes, and it springs back once let go; momentum reaching an end bounces it. <code>PlatformConventions.ElasticScroll</code> turns this on or off. Code can read or set the offset:</p>
 
 <div class="code"><button class="copy" type="button" hidden>Copy</button><pre tabindex="0"><code class="lang-csharp">list.<span class="m">ScrollOffset</span> = <span class="k">new</span> <span class="t">Point</span>(<span class="n">0</span>, <span class="n">0</span>);                           <span class="c">// back to the top</span>
 <span class="t">Console</span>.<span class="f">WriteLine</span>(list.<span class="m">ScrollOffset</span>.<span class="m">Y</span>);                         <span class="c">// how far it is scrolled</span></code></pre></div>
@@ -318,6 +328,7 @@
       <li class="sub"><a href="#subgrids">Subgrids</a></li>
       <li><a href="#aspect-ratio">Aspect ratio</a></li>
       <li><a href="#positioning">Positioning</a></li>
+      <li class="sub"><a href="#sticky-boxes">Sticky boxes</a></li>
       <li><a href="#scrolling">Scrolling</a></li>
       <li><a href="#reading-layout">Reading layout</a></li>
       </ul>

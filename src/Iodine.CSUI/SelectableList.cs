@@ -25,6 +25,7 @@ public sealed class SelectableList<TKey> : IKeyedSource
     readonly Signal<bool> _emphasis = new(false);
     Action<bool>? _onWindowActive;
     Action<Node>? _onFocusMoved;
+    Action<Edit.SelectAll>? _selectAll;
     readonly Typeahead _typeahead;
     TKey _focused = default!;
     TKey _tab = default!;
@@ -286,6 +287,7 @@ public sealed class SelectableList<TKey> : IKeyedSource
         node.Role(Role);
         if (Selection.Mode == SelectionMode.Multiple)
         {
+            node.OnAction<Edit.SelectAll>(_selectAll ??= SelectAllAction);
             node.Multiselectable();
         }
 
@@ -577,6 +579,12 @@ public sealed class SelectableList<TKey> : IKeyedSource
 
         _focusIn = focusIn;
         _emphasis.Value = focusIn && _windowActive;
+    }
+
+    void SelectAllAction(Edit.SelectAll _)
+    {
+        var all = new ChangeDetails(ChangeReason.Keyboard, PointerKind.Keyboard, Modifiers.None);
+        Selection.SelectAll(Collection, ref all);
     }
 
     void WindowActive(bool active)

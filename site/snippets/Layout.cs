@@ -265,3 +265,17 @@ static class Boxes
         #endregion
     }
 }
+
+static class Sticking
+{
+    sealed record Section(string Title, string[] Rows);
+
+    static Node Sections(Func<IReadOnlyList<Section>> sections)
+    {
+        #region sticky
+        return Div().H(400).OverflowYScroll().For(sections, s => Div().FlexNone().Children(
+            Div().H(28).Px(12).Bg(t => t.SurfaceRaised).Sticky(top: 0).Child(Text(s.Title).SemiBold()),
+            Div().FlexCol().Children(s.Rows.Select(r => Div().H(32).Px(12).Child(Text(r))).ToArray())));
+        #endregion
+    }
+}

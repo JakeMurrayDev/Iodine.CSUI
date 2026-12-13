@@ -271,6 +271,35 @@ Iodine.CSUI.DroppedText.DroppedText(string! Text) -> void
 Iodine.CSUI.DroppedText.Equals(Iodine.CSUI.DroppedText? other) -> bool
 Iodine.CSUI.DroppedText.Text.get -> string!
 Iodine.CSUI.DroppedText.Text.init -> void
+Iodine.CSUI.Edit
+Iodine.CSUI.Edit.Copy
+Iodine.CSUI.Edit.Copy.<Clone>$() -> Iodine.CSUI.Edit.Copy!
+Iodine.CSUI.Edit.Copy.Copy() -> void
+Iodine.CSUI.Edit.Copy.Equals(Iodine.CSUI.Edit.Copy? other) -> bool
+Iodine.CSUI.Edit.Cut
+Iodine.CSUI.Edit.Cut.<Clone>$() -> Iodine.CSUI.Edit.Cut!
+Iodine.CSUI.Edit.Cut.Cut() -> void
+Iodine.CSUI.Edit.Cut.Equals(Iodine.CSUI.Edit.Cut? other) -> bool
+Iodine.CSUI.Edit.Delete
+Iodine.CSUI.Edit.Delete.<Clone>$() -> Iodine.CSUI.Edit.Delete!
+Iodine.CSUI.Edit.Delete.Delete() -> void
+Iodine.CSUI.Edit.Delete.Equals(Iodine.CSUI.Edit.Delete? other) -> bool
+Iodine.CSUI.Edit.Paste
+Iodine.CSUI.Edit.Paste.<Clone>$() -> Iodine.CSUI.Edit.Paste!
+Iodine.CSUI.Edit.Paste.Equals(Iodine.CSUI.Edit.Paste? other) -> bool
+Iodine.CSUI.Edit.Paste.Paste() -> void
+Iodine.CSUI.Edit.Redo
+Iodine.CSUI.Edit.Redo.<Clone>$() -> Iodine.CSUI.Edit.Redo!
+Iodine.CSUI.Edit.Redo.Equals(Iodine.CSUI.Edit.Redo? other) -> bool
+Iodine.CSUI.Edit.Redo.Redo() -> void
+Iodine.CSUI.Edit.SelectAll
+Iodine.CSUI.Edit.SelectAll.<Clone>$() -> Iodine.CSUI.Edit.SelectAll!
+Iodine.CSUI.Edit.SelectAll.Equals(Iodine.CSUI.Edit.SelectAll? other) -> bool
+Iodine.CSUI.Edit.SelectAll.SelectAll() -> void
+Iodine.CSUI.Edit.Undo
+Iodine.CSUI.Edit.Undo.<Clone>$() -> Iodine.CSUI.Edit.Undo!
+Iodine.CSUI.Edit.Undo.Equals(Iodine.CSUI.Edit.Undo? other) -> bool
+Iodine.CSUI.Edit.Undo.Undo() -> void
 Iodine.CSUI.EditSource
 Iodine.CSUI.EditSource.Assistive = 5 -> Iodine.CSUI.EditSource
 Iodine.CSUI.EditSource.Composition = 4 -> Iodine.CSUI.EditSource
@@ -563,6 +592,7 @@ Iodine.CSUI.Node.OnKeyUp(System.Func<Iodine.CSUI.KeyUpEvent, bool>! handler) -> 
 Iodine.CSUI.Node.OnMouseDown(System.Action<Iodine.CSUI.MouseDownEvent>! handler) -> Iodine.CSUI.Node
 Iodine.CSUI.Node.OnMouseMove(System.Action<Iodine.CSUI.MouseMoveEvent>! handler) -> Iodine.CSUI.Node
 Iodine.CSUI.Node.OnMouseUp(System.Action<Iodine.CSUI.MouseUpEvent>! handler) -> Iodine.CSUI.Node
+Iodine.CSUI.Node.OnPinch(System.Func<Iodine.CSUI.PinchEvent, bool>! handler) -> Iodine.CSUI.Node
 Iodine.CSUI.Node.OnTextInput(System.Func<Iodine.CSUI.TextInputEvent, bool>! handler) -> Iodine.CSUI.Node
 Iodine.CSUI.Node.OnWheel(System.Func<Iodine.CSUI.ScrollWheelEvent, bool>! handler) -> Iodine.CSUI.Node
 Iodine.CSUI.Node.Parent.get -> Iodine.CSUI.Node
@@ -585,6 +615,7 @@ Iodine.CSUI.Node.StyleRef.get -> Iodine.CSUI.Style
 Iodine.CSUI.Node.TabStop(bool stop = true) -> Iodine.CSUI.Node
 Iodine.CSUI.Node.Text.get -> string!
 Iodine.CSUI.Node.Text.set -> void
+Iodine.CSUI.Node.WindowDrag(bool on = true) -> Iodine.CSUI.Node
 Iodine.CSUI.Node.WindowPosition.get -> Iodine.CSUI.Point
 Iodine.CSUI.NodeDrawing
 Iodine.CSUI.NodeExtensions
@@ -897,6 +928,7 @@ Iodine.CSUI.Role.MenuItemRadio = 41 -> Iodine.CSUI.Role
 Iodine.CSUI.Role.Meter = 36 -> Iodine.CSUI.Role
 Iodine.CSUI.Role.Navigation = 42 -> Iodine.CSUI.Role
 Iodine.CSUI.Role.Option = 45 -> Iodine.CSUI.Role
+Iodine.CSUI.Role.PasswordField = 52 -> Iodine.CSUI.Role
 Iodine.CSUI.Role.ProgressBar = 25 -> Iodine.CSUI.Role
 Iodine.CSUI.Role.RadioButton = 16 -> Iodine.CSUI.Role
 Iodine.CSUI.Role.RadioGroup = 37 -> Iodine.CSUI.Role
@@ -1092,6 +1124,7 @@ Iodine.CSUI.SignalWindow.MenuBar.set -> void
 Iodine.CSUI.SignalWindow.OpenDevTools() -> Iodine.CSUI.DevTools!
 Iodine.CSUI.SignalWindow.OpenDevTools(Iodine.CSUI.IRenderHost! host) -> Iodine.CSUI.DevTools!
 Iodine.CSUI.SignalWindow.PendingKeystrokes.get -> System.Collections.Generic.IReadOnlyList<Iodine.CSUI.Keystroke>!
+Iodine.CSUI.SignalWindow.RegionAt(Iodine.CSUI.Point point) -> Iodine.CSUI.WindowRegion
 Iodine.CSUI.SignalWindow.Root.get -> Iodine.CSUI.Node
 Iodine.CSUI.SignalWindow.Scene.get -> Iodine.CSUI.Scene!
 Iodine.CSUI.SignalWindow.ScrollbarColor.get -> Iodine.CSUI.Rgba
@@ -1138,9 +1171,12 @@ Iodine.CSUI.StyleProps.TextColor = 4 -> Iodine.CSUI.StyleProps
 Iodine.CSUI.StyleProps.Transform = 16 -> Iodine.CSUI.StyleProps
 Iodine.CSUI.StyleProps.Width = 256 -> Iodine.CSUI.StyleProps
 Iodine.CSUI.StyleScope
+Iodine.CSUI.StyleScope.Opacity(float opacity) -> Iodine.CSUI.StyleScope!
+Iodine.CSUI.StyleScope.Scale(float scale) -> Iodine.CSUI.StyleScope!
 Iodine.CSUI.StyleScope.StyleRef.get -> Iodine.CSUI.Style
 Iodine.CSUI.StyleScope.StyleScope() -> void
 Iodine.CSUI.StyleScope.Theme.get -> Iodine.CSUI.Theme!
+Iodine.CSUI.StyleScope.Transform(Iodine.CSUI.Transform transform) -> Iodine.CSUI.StyleScope!
 Iodine.CSUI.TextBuilder
 Iodine.CSUI.TextBuilder.Append(System.ReadOnlySpan<char> text) -> Iodine.CSUI.TextBuilder
 Iodine.CSUI.TextBuilder.Append(char c) -> Iodine.CSUI.TextBuilder
@@ -1403,6 +1439,27 @@ override Iodine.CSUI.DroppedFile.ToString() -> string!
 override Iodine.CSUI.DroppedText.Equals(object? obj) -> bool
 override Iodine.CSUI.DroppedText.GetHashCode() -> int
 override Iodine.CSUI.DroppedText.ToString() -> string!
+override Iodine.CSUI.Edit.Copy.Equals(object? obj) -> bool
+override Iodine.CSUI.Edit.Copy.GetHashCode() -> int
+override Iodine.CSUI.Edit.Copy.ToString() -> string!
+override Iodine.CSUI.Edit.Cut.Equals(object? obj) -> bool
+override Iodine.CSUI.Edit.Cut.GetHashCode() -> int
+override Iodine.CSUI.Edit.Cut.ToString() -> string!
+override Iodine.CSUI.Edit.Delete.Equals(object? obj) -> bool
+override Iodine.CSUI.Edit.Delete.GetHashCode() -> int
+override Iodine.CSUI.Edit.Delete.ToString() -> string!
+override Iodine.CSUI.Edit.Paste.Equals(object? obj) -> bool
+override Iodine.CSUI.Edit.Paste.GetHashCode() -> int
+override Iodine.CSUI.Edit.Paste.ToString() -> string!
+override Iodine.CSUI.Edit.Redo.Equals(object? obj) -> bool
+override Iodine.CSUI.Edit.Redo.GetHashCode() -> int
+override Iodine.CSUI.Edit.Redo.ToString() -> string!
+override Iodine.CSUI.Edit.SelectAll.Equals(object? obj) -> bool
+override Iodine.CSUI.Edit.SelectAll.GetHashCode() -> int
+override Iodine.CSUI.Edit.SelectAll.ToString() -> string!
+override Iodine.CSUI.Edit.Undo.Equals(object? obj) -> bool
+override Iodine.CSUI.Edit.Undo.GetHashCode() -> int
+override Iodine.CSUI.Edit.Undo.ToString() -> string!
 override Iodine.CSUI.Effect.Equals(object? obj) -> bool
 override Iodine.CSUI.Effect.GetHashCode() -> int
 override Iodine.CSUI.FormMessage.GetHashCode() -> int
@@ -1450,6 +1507,20 @@ static Iodine.CSUI.DroppedFile.operator !=(Iodine.CSUI.DroppedFile? left, Iodine
 static Iodine.CSUI.DroppedFile.operator ==(Iodine.CSUI.DroppedFile? left, Iodine.CSUI.DroppedFile? right) -> bool
 static Iodine.CSUI.DroppedText.operator !=(Iodine.CSUI.DroppedText? left, Iodine.CSUI.DroppedText? right) -> bool
 static Iodine.CSUI.DroppedText.operator ==(Iodine.CSUI.DroppedText? left, Iodine.CSUI.DroppedText? right) -> bool
+static Iodine.CSUI.Edit.Copy.operator !=(Iodine.CSUI.Edit.Copy? left, Iodine.CSUI.Edit.Copy? right) -> bool
+static Iodine.CSUI.Edit.Copy.operator ==(Iodine.CSUI.Edit.Copy? left, Iodine.CSUI.Edit.Copy? right) -> bool
+static Iodine.CSUI.Edit.Cut.operator !=(Iodine.CSUI.Edit.Cut? left, Iodine.CSUI.Edit.Cut? right) -> bool
+static Iodine.CSUI.Edit.Cut.operator ==(Iodine.CSUI.Edit.Cut? left, Iodine.CSUI.Edit.Cut? right) -> bool
+static Iodine.CSUI.Edit.Delete.operator !=(Iodine.CSUI.Edit.Delete? left, Iodine.CSUI.Edit.Delete? right) -> bool
+static Iodine.CSUI.Edit.Delete.operator ==(Iodine.CSUI.Edit.Delete? left, Iodine.CSUI.Edit.Delete? right) -> bool
+static Iodine.CSUI.Edit.Paste.operator !=(Iodine.CSUI.Edit.Paste? left, Iodine.CSUI.Edit.Paste? right) -> bool
+static Iodine.CSUI.Edit.Paste.operator ==(Iodine.CSUI.Edit.Paste? left, Iodine.CSUI.Edit.Paste? right) -> bool
+static Iodine.CSUI.Edit.Redo.operator !=(Iodine.CSUI.Edit.Redo? left, Iodine.CSUI.Edit.Redo? right) -> bool
+static Iodine.CSUI.Edit.Redo.operator ==(Iodine.CSUI.Edit.Redo? left, Iodine.CSUI.Edit.Redo? right) -> bool
+static Iodine.CSUI.Edit.SelectAll.operator !=(Iodine.CSUI.Edit.SelectAll? left, Iodine.CSUI.Edit.SelectAll? right) -> bool
+static Iodine.CSUI.Edit.SelectAll.operator ==(Iodine.CSUI.Edit.SelectAll? left, Iodine.CSUI.Edit.SelectAll? right) -> bool
+static Iodine.CSUI.Edit.Undo.operator !=(Iodine.CSUI.Edit.Undo? left, Iodine.CSUI.Edit.Undo? right) -> bool
+static Iodine.CSUI.Edit.Undo.operator ==(Iodine.CSUI.Edit.Undo? left, Iodine.CSUI.Edit.Undo? right) -> bool
 static Iodine.CSUI.Form.Current.get -> Iodine.CSUI.Form?
 static Iodine.CSUI.FormMessage.operator !=(Iodine.CSUI.FormMessage left, Iodine.CSUI.FormMessage right) -> bool
 static Iodine.CSUI.FormMessage.operator ==(Iodine.CSUI.FormMessage left, Iodine.CSUI.FormMessage right) -> bool
@@ -1484,6 +1555,8 @@ static Iodine.CSUI.NativeMenuItem.Separator() -> Iodine.CSUI.NativeMenuItem!
 static Iodine.CSUI.NativeMenuItem.Standard(Iodine.CSUI.MenuRole role, string? label = null) -> Iodine.CSUI.NativeMenuItem!
 static Iodine.CSUI.Node.operator !=(Iodine.CSUI.Node a, Iodine.CSUI.Node b) -> bool
 static Iodine.CSUI.Node.operator ==(Iodine.CSUI.Node a, Iodine.CSUI.Node b) -> bool
+static Iodine.CSUI.NodeDrawing.BackdropBlur(this Iodine.CSUI.Node n, System.Func<float>! radius) -> Iodine.CSUI.Node
+static Iodine.CSUI.NodeDrawing.BackdropBlur(this Iodine.CSUI.Node n, float radius) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeDrawing.DragScroll(this Iodine.CSUI.Node n, bool on = true) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeDrawing.Fit(this Iodine.CSUI.Node n, Iodine.CSUI.ImageFit fit) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeDrawing.Opacity(this Iodine.CSUI.Node n, System.Func<float>! opacity) -> Iodine.CSUI.Node
@@ -1491,6 +1564,7 @@ static Iodine.CSUI.NodeDrawing.Opacity(this Iodine.CSUI.Node n, float opacity) -
 static Iodine.CSUI.NodeDrawing.Overlay(this Iodine.CSUI.Node n, int priority = 0, bool snapToWindow = true) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeDrawing.PointerPassThrough(this Iodine.CSUI.Node n, System.Func<bool>! on) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeDrawing.PointerPassThrough(this Iodine.CSUI.Node n, bool on = true) -> Iodine.CSUI.Node
+static Iodine.CSUI.NodeDrawing.Sticky(this Iodine.CSUI.Node n, float? top = null, float? right = null, float? bottom = null, float? left = null) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeDrawing.Transform(this Iodine.CSUI.Node n, Iodine.CSUI.Transform transform) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeDrawing.Transform(this Iodine.CSUI.Node n, System.Func<Iodine.CSUI.Transform>! transform) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.AccessLevel(this Iodine.CSUI.Node node, System.Func<int>! level) -> Iodine.CSUI.Node
@@ -1647,18 +1721,25 @@ static Iodine.CSUI.UI.Image(Iodine.CSUI.ImageData! image, Iodine.CSUI.ImageFit f
 static Iodine.CSUI.UI.Image(System.Func<Iodine.CSUI.ImageData?>! image, Iodine.CSUI.ImageFit fit = Iodine.CSUI.ImageFit.Contain, float pixelScale = 1) -> Iodine.CSUI.Node
 static Iodine.CSUI.UI.Image(string! path, Iodine.CSUI.ImageFit fit = Iodine.CSUI.ImageFit.Contain, float pixelScale = 1) -> Iodine.CSUI.Node
 static Iodine.CSUI.UI.LiveCounts.get -> (int Nodes, int Styles, int TextRuns, int Backgrounds)
+static Iodine.CSUI.UI.MaxLength(this Iodine.CSUI.Node field, int graphemes) -> Iodine.CSUI.Node
 static Iodine.CSUI.UI.Memo<T>(System.Func<T>! fn, System.Collections.Generic.IEqualityComparer<T>? eq = null, string! file = "", int line = 0) -> Iodine.CSUI.Memo<T>
 static Iodine.CSUI.UI.OnCleanup(System.Action! fn) -> void
 static Iodine.CSUI.UI.OnTextChange(this Iodine.CSUI.Node field, System.Action<System.ReadOnlySpan<char>>! changed) -> Iodine.CSUI.Node
 static Iodine.CSUI.UI.PassKeys(this Iodine.CSUI.Node field, Iodine.CSUI.FieldKeyFilter! passes) -> Iodine.CSUI.Node
 static Iodine.CSUI.UI.Provide<T>(Iodine.CSUI.Context<T>! context, T value, System.Func<Iodine.CSUI.Node>! content) -> Iodine.CSUI.Node
 static Iodine.CSUI.UI.ProvideTheme(System.Func<Iodine.CSUI.Theme!>! theme, System.Func<Iodine.CSUI.Node>! content) -> Iodine.CSUI.Node
+static Iodine.CSUI.UI.ReadOnly(this Iodine.CSUI.Node field, System.Func<bool>! readOnly) -> Iodine.CSUI.Node
+static Iodine.CSUI.UI.ReadOnly(this Iodine.CSUI.Node field, bool readOnly = true) -> Iodine.CSUI.Node
 static Iodine.CSUI.UI.ReservedBytes.get -> long
 static Iodine.CSUI.UI.Resource<T>(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<T>!>! fetch, T? initial = default(T?)) -> Iodine.CSUI.Resource<T>!
 static Iodine.CSUI.UI.Resource<TSource, T>(System.Func<TSource?>! source, System.Func<TSource, System.Threading.CancellationToken, System.Threading.Tasks.Task<T>!>! fetch, T? initial = default(T?)) -> Iodine.CSUI.Resource<T>!
+static Iodine.CSUI.UI.Revealed(this Iodine.CSUI.Node field, System.Func<bool>! revealed) -> Iodine.CSUI.Node
+static Iodine.CSUI.UI.Revealed(this Iodine.CSUI.Node field, bool revealed) -> Iodine.CSUI.Node
 static Iodine.CSUI.UI.RichTextArea(string! text = "", string? placeholder = null, int rows = 6, System.Action<System.ReadOnlySpan<char>>? changed = null, Iodine.CSUI.TextFieldColors? colors = null) -> Iodine.CSUI.Node
 static Iodine.CSUI.UI.Root<T>(System.Func<Iodine.CSUI.Owner, T>! fn) -> T
 static Iodine.CSUI.UI.RowState<T, TKey, TValue>(TValue initial, System.Func<T, TKey>! key) -> Iodine.CSUI.RowState<T, TKey, TValue>!
+static Iodine.CSUI.UI.SecureField(Iodine.CSUI.Signal<string!>! value, string? placeholder = null, Iodine.CSUI.TextFieldColors? colors = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.UI.SecureField(string! text = "", string? placeholder = null, System.Action<System.ReadOnlySpan<char>>? changed = null, Iodine.CSUI.TextFieldColors? colors = null) -> Iodine.CSUI.Node
 static Iodine.CSUI.UI.Signal<T>(T initial, System.Collections.Generic.IEqualityComparer<T>? eq = null, string! file = "", int line = 0) -> Iodine.CSUI.Signal<T>!
 static Iodine.CSUI.UI.Spring<T>(System.Func<T>! target, Iodine.CSUI.SpringOptions? spring = null) -> Iodine.CSUI.Animated<T>!
 static Iodine.CSUI.UI.Svg(Iodine.CSUI.SvgDocument! svg) -> Iodine.CSUI.Node

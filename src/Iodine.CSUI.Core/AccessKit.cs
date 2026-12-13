@@ -19,9 +19,9 @@ internal static unsafe partial class AccessKit
     [StructLayout(LayoutKind.Sequential)]
     public struct Affine { public double A, B, C, D, E, F; }
 
-    public const byte RoleUnknown = 0, RoleCell = 2, RoleLabel = 3, RoleImage = 4, RoleLink = 5, RoleRow = 6, RoleListItem = 7,
+    public const byte RoleUnknown = 0, RoleTextRun = 1, RoleCell = 2, RoleLabel = 3, RoleImage = 4, RoleLink = 5, RoleRow = 6, RoleListItem = 7,
         RoleMenuItem = 11, RoleGenericContainer = 14, RoleCheckBox = 15, RoleRadioButton = 16, RoleTextInput = 17, RoleButton = 18,
-        RoleColumnHeader = 22, RoleList = 24, RoleTable = 25, RoleSwitch = 29, RoleMenu = 30, RoleMultilineTextInput = 31, RoleSearchInput = 32,
+        RoleColumnHeader = 22, RoleList = 24, RoleTable = 25, RoleSwitch = 29, RoleMenu = 30, RoleMultilineTextInput = 31, RoleSearchInput = 32, RolePasswordInput = 40,
         RoleAlert = 44, RoleAlertDialog = 45, RoleDialog = 66, RoleGroup = 78, RoleHeading = 80, RoleProgressIndicator = 101, RoleRegion = 103,
         RoleScrollView = 108, RoleSlider = 113, RoleSplitter = 115, RoleStatus = 116, RoleTab = 120, RoleTabList = 121,
         RoleTabPanel = 122, RoleToolbar = 127, RoleTooltip = 128, RoleWindow = 133,
@@ -33,7 +33,14 @@ internal static unsafe partial class AccessKit
     public const byte OrientationHorizontal = 0, OrientationVertical = 1;
 
     public const byte ActionClick = 0, ActionFocus = 1, ActionCollapse = 3, ActionExpand = 4, ActionDecrement = 6,
-        ActionIncrement = 7, ActionScrollIntoView = 15, ActionSetValue = 20;
+        ActionIncrement = 7, ActionScrollIntoView = 15, ActionSetTextSelection = 18, ActionSetValue = 20;
+    public const byte TextDirectionLeftToRight = 0, TextDirectionRightToLeft = 1;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct TextPosition { public ulong Node; public nuint CharacterIndex; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct TextSelection { public TextPosition Anchor, Focus; }
 
     public const byte ToggledFalse = 0, ToggledTrue = 1, ToggledMixed = 2;
     public const byte InvalidTrue = 0;
@@ -66,6 +73,12 @@ internal static unsafe partial class AccessKit
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_has_popup")] public static partial void NodeSetHasPopup(IntPtr node, byte value);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_aria_current")] public static partial void NodeSetAriaCurrent(IntPtr node, byte value);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_orientation")] public static partial void NodeSetOrientation(IntPtr node, byte value);
+    [LibraryImport(Lib, EntryPoint = "accesskit_node_set_character_lengths")] public static partial void NodeSetCharacterLengths(IntPtr node, nuint length, byte* values);
+    [LibraryImport(Lib, EntryPoint = "accesskit_node_set_character_positions")] public static partial void NodeSetCharacterPositions(IntPtr node, nuint length, float* values);
+    [LibraryImport(Lib, EntryPoint = "accesskit_node_set_character_widths")] public static partial void NodeSetCharacterWidths(IntPtr node, nuint length, float* values);
+    [LibraryImport(Lib, EntryPoint = "accesskit_node_set_word_starts")] public static partial void NodeSetWordStarts(IntPtr node, nuint length, byte* values);
+    [LibraryImport(Lib, EntryPoint = "accesskit_node_set_text_direction")] public static partial void NodeSetTextDirection(IntPtr node, byte value);
+    [LibraryImport(Lib, EntryPoint = "accesskit_node_set_text_selection")] public static partial void NodeSetTextSelection(IntPtr node, TextSelection value);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_free")] public static partial void NodeFree(IntPtr node);
 
     [LibraryImport(Lib, EntryPoint = "accesskit_tree_info_new")] public static partial IntPtr TreeInfoNew(ulong root);
@@ -153,6 +166,13 @@ internal static unsafe partial class AccessKit
         }
         return (action, target, text, number);
     }
+
+    /// <summary>The selection a set-text-selection request asks for: the run and character of each end.</summary>
+    public static TextSelection ReadSelection(IntPtr request)
+    {
+        byte* r = (byte*)request;
+        return r[32] != 0 ? *(TextSelection*)(r + 48) : default;
+    }
 }
 
 /// <summary>
@@ -230,6 +250,17 @@ internal readonly unsafe struct AccessKitNode
         }
     }
     public void Action(byte action) => AccessKit.NodeAddAction(Handle, action);
+    public void CharacterLengths(ReadOnlySpan<byte> values) { fixed (byte* p = values) { AccessKit.NodeSetCharacterLengths(Handle, (nuint)values.Length, p); } }
+    public void CharacterPositions(ReadOnlySpan<float> values) { fixed (float* p = values) { AccessKit.NodeSetCharacterPositions(Handle, (nuint)values.Length, p); } }
+    public void CharacterWidths(ReadOnlySpan<float> values) { fixed (float* p = values) { AccessKit.NodeSetCharacterWidths(Handle, (nuint)values.Length, p); } }
+    public void WordStarts(ReadOnlySpan<byte> values) { fixed (byte* p = values) { AccessKit.NodeSetWordStarts(Handle, (nuint)values.Length, p); } }
+    public void TextDirection(byte direction) => AccessKit.NodeSetTextDirection(Handle, direction);
+    public void TextSelection(ulong anchorNode, int anchorIndex, ulong focusNode, int focusIndex) =>
+        AccessKit.NodeSetTextSelection(Handle, new AccessKit.TextSelection
+        {
+            Anchor = new AccessKit.TextPosition { Node = anchorNode, CharacterIndex = (nuint)anchorIndex },
+            Focus = new AccessKit.TextPosition { Node = focusNode, CharacterIndex = (nuint)focusIndex },
+        });
     public void Toggled(byte value) => AccessKit.NodeSetToggled(Handle, value);
     public void Disabled() => AccessKit.NodeSetDisabled(Handle);
     public void ReadOnly() => AccessKit.NodeSetReadOnly(Handle);
@@ -267,6 +298,9 @@ internal interface IAccessSource
 
     /// <summary>An assistive technology asks for <paramref name="action"/> on a node. Called on the UI thread.</summary>
     void Perform(byte action, ulong target, string? text, double? number);
+
+    /// <summary>An assistive technology asks to select text in a field, from a character of one text run to one of another. Called on the UI thread.</summary>
+    void SelectText(ulong target, ulong anchorRun, int anchorIndex, ulong focusRun, int focusIndex);
 }
 
 /// <summary>
@@ -480,11 +514,25 @@ internal sealed unsafe class WindowAccessibility : IDisposable
         try
         {
             var (action, target, text, number) = AccessKit.ReadRequest(request);
+            var selection = action == AccessKit.ActionSetTextSelection ? AccessKit.ReadSelection(request) : default;
             AccessKit.ActionRequestFree(request);
             if (GCHandle.FromIntPtr(data).Target is not WindowAccessibility a)
             {
                 return;
             }
+
+            if (action == AccessKit.ActionSetTextSelection)
+            {
+                Platform.Post(() =>
+                {
+                    if (!a._disposed)
+                    {
+                        a._source?.SelectText(target, selection.Anchor.Node, (int)selection.Anchor.CharacterIndex, selection.Focus.Node, (int)selection.Focus.CharacterIndex);
+                    }
+                });
+                return;
+            }
+
             Platform.Post(() => { if (!a._disposed) { a._source?.Perform(action, target, text, number); } });
         }
         catch (Exception e) { Report(e); }
@@ -558,6 +606,21 @@ internal static unsafe partial class ObjC
     [LibraryImport(Lib, EntryPoint = "sel_registerName")] public static partial IntPtr Selector(byte* name);
     [LibraryImport(Lib, EntryPoint = "objc_msgSend")] public static partial IntPtr Send(IntPtr receiver, IntPtr selector);
     [LibraryImport(Lib, EntryPoint = "objc_msgSend")] public static partial IntPtr Send(IntPtr receiver, IntPtr selector, nuint arg);
+    [LibraryImport(Lib, EntryPoint = "objc_msgSend")] public static partial IntPtr Send(IntPtr receiver, IntPtr selector, NSRange arg);
+    [LibraryImport(Lib, EntryPoint = "objc_msgSend")] public static partial NSRange SendRange(IntPtr receiver, IntPtr selector);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct NSRange { public nuint Location, Length; }
+
+    /// <summary>An autoreleased NSString holding <paramref name="s"/>.</summary>
+    public static IntPtr NSString(string s)
+    {
+        var utf8 = Encoding.UTF8.GetBytes(s + "\0");
+        fixed (byte* p = utf8)
+        {
+            return SendUtf8(Class("NSString"), Selector("stringWithUTF8String:"), p);
+        }
+    }
     [LibraryImport(Lib, EntryPoint = "objc_autoreleasePoolPush")] public static partial IntPtr PoolPush();
     [LibraryImport(Lib, EntryPoint = "objc_autoreleasePoolPop")] public static partial void PoolPop(IntPtr pool);
 
@@ -629,6 +692,78 @@ internal static class NativeAccessibility
                 Walk(ObjC.Send(children, ObjC.Selector("objectAtIndex:"), i), depth + 1);
             }
         }
+    }
+
+    /// <summary>The first text field, or text area: its value, the selected range, and the text in that range, as VoiceOver reads them. Null if there is none.</summary>
+    public static string? FieldText(IntPtr nsWindow, bool multiline)
+    {
+        var pool = ObjC.PoolPush();
+        try
+        {
+            var field = FindField(ObjC.Send(nsWindow, "contentView"), multiline ? "AXTextArea" : "AXTextField");
+            if (field == 0)
+            {
+                return null;
+            }
+
+            var value = ObjC.String(ObjC.Send(field, "accessibilityValue")) ?? "";
+            var range = ObjC.SendRange(field, ObjC.Selector("accessibilitySelectedTextRange"));
+            var selected = ObjC.String(ObjC.Send(field, ObjC.Selector("accessibilityStringForRange:"), range)) ?? "";
+            nuint count = (nuint)ObjC.Send(field, "accessibilityNumberOfCharacters");
+            return $"value=\"{value}\" characters={count} selected=({range.Location},{range.Length}) \"{selected}\"";
+        }
+        finally { ObjC.PoolPop(pool); }
+    }
+
+    /// <summary>Set the first text field's value (unless null), then select a range of it, as VoiceOver does. False if there is no field.</summary>
+    public static bool EditField(IntPtr nsWindow, bool multiline, string? value, int start, int length)
+    {
+        var pool = ObjC.PoolPush();
+        try
+        {
+            var field = FindField(ObjC.Send(nsWindow, "contentView"), multiline ? "AXTextArea" : "AXTextField");
+            if (field == 0)
+            {
+                return false;
+            }
+
+            if (value != null)
+            {
+                ObjC.Send(field, ObjC.Selector("setAccessibilityValue:"), ObjC.NSString(value));
+            }
+            else
+            {
+                ObjC.Send(field, ObjC.Selector("setAccessibilitySelectedTextRange:"), new ObjC.NSRange { Location = (nuint)start, Length = (nuint)length });
+            }
+
+            return true;
+        }
+        finally { ObjC.PoolPop(pool); }
+    }
+
+    static IntPtr FindField(IntPtr element, string role)
+    {
+        if (ObjC.String(ObjC.Send(element, "accessibilityRole")) == role)
+        {
+            return element;
+        }
+
+        var children = ObjC.Send(element, "accessibilityChildren");
+        if (children == 0)
+        {
+            return 0;
+        }
+
+        nuint n = (nuint)ObjC.Send(children, "count");
+        for (nuint i = 0; i < n; i++)
+        {
+            if (FindField(ObjC.Send(children, ObjC.Selector("objectAtIndex:"), i), role) is var f && f != 0)
+            {
+                return f;
+            }
+        }
+
+        return 0;
     }
 
     /// <summary>Press the first element titled or labelled <paramref name="name"/>, as VoiceOver does. False if none would.</summary>

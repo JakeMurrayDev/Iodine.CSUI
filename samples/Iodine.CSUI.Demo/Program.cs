@@ -34,7 +34,7 @@ bool gridMode = false, formMode = false;
 string? pageName = null;   // "gallery", "layout" or "services"
 int initialRows = 1000;
 double smokeSeconds = 0, exitAfter = 0, latencySeconds = 0;
-bool accessCheck = false;
+bool accessCheck = false, accessTextCheck = false;
 int accessStep = 0, accessLines = 0;
 long accessAt = 0;
 bool wantDark = false;
@@ -51,6 +51,7 @@ for (int i = 0; i < args.Length; i++)
         case "--layout": pageName = "layout"; break;
         case "--services": pageName = "services"; break;
         case "--access-check": pageName = "services"; accessCheck = true; break;
+        case "--access-text-check": formMode = true; accessTextCheck = true; break;
         case "--notify-check": notifyCheck = true; break;
         case "--notify-wait": notifyCheck = true; notifyWait = double.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture); break;
         case "--rows": initialRows = int.Parse(args[++i]); break;
@@ -205,6 +206,11 @@ window.Frame += () =>
     if (accessCheck)
     {
         AccessCheck();
+    }
+
+    if (accessTextCheck)
+    {
+        AccessTextCheck();
     }
 
     if (drew)
@@ -384,6 +390,66 @@ void AccessCheck()
 
         Iodine.CSUI.Themes.Mode = Iodine.CSUI.ThemeMode.System;
         accessStep = 3;
+        window.Close();
+    }
+}
+
+// --access-text-check: on the form page, set the name field's value through the OS's accessibility API, read back its
+// value, selected range and the text in it as VoiceOver would, then select part of it the same way and check the
+// selection reaches the app and comes back; then the same with the About box, a text area that is not focused (macOS).
+void AccessTextCheck()
+{
+    window.RequestFrame();
+    bool area = accessStep >= 3;
+    string kind = area ? "About box" : "name field";
+    if (accessStep == 0 && window.NativeAccessibilityTree(400) == null)
+    {
+        Console.WriteLine("access-text-check: no accessibility adapter on this platform");
+        Environment.ExitCode = 1;
+        window.Close();
+        return;
+    }
+
+    if (accessStep is 0 or 3)
+    {
+        Console.WriteLine($"set the {kind}'s value through the accessibility API: {window.NativeAccessibilityEditField(area, "Ada Lovelace")}");
+        accessStep++;
+        accessAt = Clock.Now;
+        return;
+    }
+
+    if (accessStep is 1 or 4 && Clock.Ms(accessAt) > 200)
+    {
+        var read = window.NativeAccessibilityFieldText(area);
+        Console.WriteLine($"the OS reads the {kind}: {read}");
+        if (read == null || !read.Contains("value=\"Ada Lovelace\"") || !read.Contains("characters=12")) { Fail($"the {kind}'s value never came back"); return; }
+        Console.WriteLine($"select \"Love\" through the accessibility API: {window.NativeAccessibilityEditField(area, null, 4, 4)}");
+        accessStep++;
+        accessAt = Clock.Now;
+        return;
+    }
+
+    if (accessStep is 2 or 5 && Clock.Ms(accessAt) > 200)
+    {
+        var read = window.NativeAccessibilityFieldText(area);
+        Console.WriteLine($"the OS reads the {kind}: {read}");
+        if (read == null || !read.Contains("selected=(4,4) \"Love\"")) { Fail($"the {kind}'s selection never came back"); return; }
+        if (accessStep == 2)
+        {
+            accessStep = 3;
+            return;
+        }
+
+        Console.WriteLine("access-text-check passed");
+        accessStep = 6;
+        window.Close();
+    }
+
+    void Fail(string why)
+    {
+        Console.WriteLine("access-text-check FAILED: " + why);
+        Environment.ExitCode = 1;
+        accessStep = 6;
         window.Close();
     }
 }

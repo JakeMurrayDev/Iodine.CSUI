@@ -168,6 +168,9 @@ public enum Role : byte
 
     /// <summary>Specifies a form.</summary>
     Form,
+
+    /// <summary>Specifies a text field for a password, whose value is its mask, never its text.</summary>
+    PasswordField,
 }
 
 /// <summary>
@@ -349,6 +352,18 @@ internal sealed partial class UiStore
     internal ReadOnlySpan<char> FieldChars(int id, ref char[] scratch)
     {
         ref var ed = ref EditorRef(id);
+        if (ed.Secret is { Revealed: true } secret)
+        {
+            int count = SecretText.Graphemes(secret.Text);
+            if (scratch.Length < count)
+            {
+                scratch = new char[System.Numerics.BitOperations.RoundUpToPowerOf2((uint)count)];
+            }
+
+            scratch.AsSpan(0, count).Fill(secret.Mask);
+            return scratch.AsSpan(0, count);
+        }
+
         var chars = TextChars(ed.Line);
         if (!ed.Composing)
         {
@@ -1326,6 +1341,7 @@ public sealed class AccessNode
         Role.MenuItemRadio => "menuitemradio",
         Role.TextField => "textbox",
         Role.TextArea => "textbox multiline",
+        Role.PasswordField => "password",
         Role.ListItem => "listitem",
         Role.TabList => "tablist",
         Role.TabPanel => "tabpanel",
@@ -1649,7 +1665,7 @@ public sealed partial class SignalWindow
         or CSUI.Role.Tab or CSUI.Role.MenuItem or CSUI.Role.MenuItemCheckBox or CSUI.Role.MenuItemRadio or CSUI.Role.Image
         or CSUI.Role.ProgressBar or CSUI.Role.Meter or CSUI.Role.Slider
         or CSUI.Role.SpinButton or CSUI.Role.Separator or CSUI.Role.TextField or CSUI.Role.TextArea or CSUI.Role.Label or CSUI.Role.Link
-        or CSUI.Role.ComboBox or CSUI.Role.Option or CSUI.Role.SearchBox;
+        or CSUI.Role.ComboBox or CSUI.Role.Option or CSUI.Role.SearchBox or CSUI.Role.PasswordField;
 
     /// <summary>
     /// Roles named by the text inside them when the app gave no label. Their plain text is their name, so it is
@@ -1812,6 +1828,25 @@ internal sealed class AccessRecords(UiStore store, Node root)
 
     /// <summary>The option record <paramref name="rec"/>'s node has highlighted while it keeps focus, or default.</summary>
     internal Node ActiveOf(int rec) => _actives is { } a && a.TryGetValue(rec, out var n) ? n : default;
+
+    Dictionary<int, AccessRuns>? _fields;
+
+    /// <summary>The text runs kept for an editor's record, made the first time they are asked for.</summary>
+    internal AccessRuns FieldRuns(int rec)
+    {
+        var field = Records[rec].Node;
+        if ((_fields ??= new()).TryGetValue(rec, out var runs) && runs.Field == field)
+        {
+            return runs;
+        }
+
+        runs = new AccessRuns { Field = field };
+        _fields[rec] = runs;
+        return runs;
+    }
+
+    /// <summary>The record of a node in the tree now, or -1.</summary>
+    internal int RecordOf(Node n) => Holds(n) ? _of[n.Id] - 1 : -1;
 
     /// <summary>Whether <paramref name="n"/> is in the tree now, as the node it is (not a later one in its slot).</summary>
     internal bool Holds(Node n) => n.IsAlive && n.Id < _of.Length && _of[n.Id] > 0 && Records[_of[n.Id] - 1].Node == n;
@@ -2455,6 +2490,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
 
         r = default;
         _actives?.Remove(rec);
+        _fields?.Remove(rec);
         r.Kids = _free;
         _free = rec;
         Count--;
@@ -2669,7 +2705,8 @@ internal sealed class AccessRecords(UiStore store, Node root)
         var flags = store.Ui[id].Flags;
         if ((flags & UiFlags.Editor) != 0)
         {
-            return store.EditorRef(id).Multiline ? Role.TextArea : Role.TextField;
+            ref var editor = ref store.EditorRef(id);
+            return editor.Multiline ? Role.TextArea : editor.Secret != null ? Role.PasswordField : Role.TextField;
         }
 
         if ((flags & UiFlags.Text) != 0)

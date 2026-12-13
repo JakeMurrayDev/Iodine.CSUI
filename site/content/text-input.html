@@ -27,7 +27,11 @@
 
 <snippet name="font-named"/>
 
-<p>Characters the font cannot draw fall back to a font that can, so emoji and other scripts appear without setting anything. On macOS the system picks that font; on Windows and Linux a list of common fonts is tried. Right-to-left and mixed-direction text is reordered line by line, and line breaking, grapheme clusters and bidirectional order follow the Unicode rules.</p>
+<p>A font that ships with the app is registered once, from a file or from bytes in memory. Its faces are then found by their family's name, and fallback tries them before the system's fonts, so a font of icons or of a script the system lacks fills in where it is needed.</p>
+
+<snippet name="font-register"/>
+
+<p>Characters the font cannot draw fall back to a font that can, so emoji and other scripts appear without setting anything. On macOS the system picks that font; on Windows and Linux a list of common fonts is tried. A line holding fallback glyphs that stand well above or below the font's own grows to fit them, as a browser's line box does; emoji, drawn within the em, never make a line grow. Right-to-left and mixed-direction text is reordered line by line, and line breaking, grapheme clusters and bidirectional order follow the Unicode rules.</p>
 
 <p>Colour fonts draw in colour on every platform: bitmap emoji, layered (COLR version 0) glyphs, and COLR version 1 glyphs with their gradients, clips and blend modes. Parts a colour glyph paints in the text colour follow the text's colour.</p>
 
@@ -79,6 +83,18 @@
 
 <snippet name="field-selection"/>
 
+<h3>Read-only fields and a limit</h3>
+
+<p>A read-only field or area keeps its caret, its selection and copying, and refuses every edit; no input method opens over it, and a screen reader is told it can't be changed. A limit counts graphemes, what a person sees as one character: typing past it is refused, and a paste is cut to fit.</p>
+
+<snippet name="field-readonly"/>
+
+<h3>Password fields</h3>
+
+<p><code>SecureField</code> is a field whose text is never drawn. It shows a mask character a grapheme, the platform's (• on macOS, ● elsewhere), and while hidden its own characters are never shaped; they are never cached or kept for undo. Copy and cut are refused. While it has focus it asks the OS for password input: no input method or suggestions, and on macOS secure keyboard entry, so other apps can't read the keys. A screen reader hears a password field and the mask. <code>Revealed</code> shows the text while it holds, for a show-password button:</p>
+
+<snippet name="field-secure"/>
+
 <h3>Rich text</h3>
 
 <p><code>RichTextArea</code> is a text area whose text carries formats: bold, italic, underline, strikethrough, a colour, a size and a font family, on any stretch of it. <code>node.Formatting</code> sets them. A command acts on the selection; with nothing selected, it sets the format of what is typed next. <kbd>⌘B</kbd>, <kbd>⌘I</kbd> and <kbd>⌘U</kbd> (<kbd>Ctrl</kbd> elsewhere) toggle bold, italic and underline.</p>
@@ -89,7 +105,7 @@
   <li><strong>Formats are differences.</strong> A <code>TextFormat</code> holds only what a stretch changes from the area's text style. Text with none follows the area's style and theme, as plain text does.</li>
   <li><strong>Typing</strong> takes the format of the character before the caret, or at the start of a paragraph of its first character. Typing over a selection takes the format of its first character.</li>
   <li><strong>Undo</strong> covers formats: a command is one step, and undoing a deletion puts its formats back too.</li>
-  <li><strong>Copy and paste</strong> keep formats within the app. Text from other apps comes in plain.</li>
+  <li><strong>Copy and paste</strong> keep formats within the app. A copy also puts HTML on the clipboard, so a word processor, mail or a browser pastes it formatted. Text from other apps comes in plain.</li>
   <li><strong>Lines</strong> are as tall as the largest text on them needs, and the caret, clicks and selections follow each line's height.</li>
 </ul>
 
@@ -151,6 +167,12 @@
 <p>A menu or a button can dispatch the same action, and show its shortcut:</p>
 
 <snippet name="dispatch"/>
+
+<h3>Edit commands</h3>
+
+<p>Cut, copy, paste, select all, undo, redo and delete are actions too, under <code>Edit</code>: the focused field, area or selectable text handles them itself, and a list handles select all and copy. So whether undo applies where focus is can be asked, and an Edit menu enables its items by it, as <code>NativeMenuBar.Edit()</code> does. The keys do what they did.</p>
+
+<snippet name="edit-actions"/>
 
 <h3>Context expressions</h3>
 

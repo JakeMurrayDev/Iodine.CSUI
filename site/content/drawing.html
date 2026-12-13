@@ -100,11 +100,25 @@
 
 <p>A live layer is drawn as a block. Everything in it draws above what came before it and below what comes after, wherever it moves, and what it holds is laid out in its own space, so moving it in place draws exactly what a repaint would. Nothing in it is skipped for lying outside the window, since it may move into view: keep what turns or slides small.</p>
 
+<h3>Pinching</h3>
+
+<p>Two fingers pinching or spreading on a trackpad reach <code>OnPinch</code>. The innermost node under the pointer that takes the pinch as it begins hears the rest of it, until the fingers lift, wherever the pointer goes; each event's <code>Scale</code> is the factor since the last. Scaling through a transform, as here, moves a live layer, so a frame of pinching paints nothing again.</p>
+
+<snippet name="pinch"/>
+
 <h2>Clipping</h2>
 
 <p><code>OverflowHidden()</code> clips what a box holds to the box. With rounded corners, the clip is rounded too, and exact under any transform.</p>
 
 <snippet name="clip"/>
+
+<h2>Frosted glass</h2>
+
+<p><code>BackdropBlur(radius)</code> blurs what is drawn under a node, inside its rounded box, as CSS's <code>backdrop-filter: blur()</code> does. The node's own translucent background tints the blur, and what it holds draws over it, sharp. The radius can be bound.</p>
+
+<snippet name="backdrop"/>
+
+<p>It blurs everything drawn before the node where it lies, overlays included, and nothing after it, so a frosted popover over a frosted toolbar blurs the toolbar too. The GPU ends its pass there, copies and blurs the region under the node, and goes on, which costs about 0.07 ms of GPU time a panel at 2× on an Apple M5 Pro: a few panels a window, not dozens. A panel that moves, or content that moves under one, is blurred again each frame without a repaint.</p>
 
 <h2>Overlays</h2>
 

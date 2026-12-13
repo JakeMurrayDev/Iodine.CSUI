@@ -323,3 +323,45 @@ static class DragAndDrop
         #endregion
     }
 }
+
+static class FieldOptions
+{
+    static Node ReadOnlyAndLimit(Signal<string> id, Signal<string> handle, Signal<bool> locked)
+    {
+        #region field-readonly
+        return Div().Gap(8).Children(
+            TextField(id).W(280).ReadOnly(),                // selectable and copyable, never edited
+            TextField(handle, "Handle").W(280)
+                .ReadOnly(() => locked.Value)               // follows a signal
+                .MaxLength(15));                            // 15 graphemes: an emoji counts once
+        #endregion
+    }
+
+    static Node Password(Signal<string> password)
+    {
+        #region field-secure
+        var shown = Signal(false);
+        return Div().Flex().ItemsCenter().Gap(6).Children(
+            SecureField(password, "Password").W(220).Revealed(() => shown.Value),
+            Div().Px(8).Py(4).Rounded(6).Border().OnClick(_ => shown.Value = !shown.Value)
+                .Child(Text(() => shown.Value ? "Hide" : "Show")));
+        #endregion
+    }
+
+    static void Fonts(string appFolder)
+    {
+        #region font-register
+        var added = Iodine.CSUI.Fonts.Register(Path.Combine(appFolder, "Fonts", "Inter.ttf"));
+        var heading = Text("Welcome").Font(FontFamily.Named("Inter")).TextSize(28);
+        #endregion
+    }
+
+    static void EditActions(SignalWindow window, Keymap keymap)
+    {
+        #region edit-actions
+        bool canUndo = window.CanDispatch<Edit.Undo>();      // does undo apply where focus is?
+        window.DispatchAction(new Edit.SelectAll());         // what ⌘A does there
+        keymap.Bind("f2", new Edit.SelectAll());             // or bind them like any action
+        #endregion
+    }
+}

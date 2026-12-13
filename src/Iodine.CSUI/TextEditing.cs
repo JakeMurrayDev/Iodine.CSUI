@@ -37,6 +37,9 @@ public readonly record struct TextFieldColors(Rgba Background, Rgba Border, Rgba
 internal struct EditorState
 {
     public int Line;
+    public int TextVersion;
+    public int AccessDirtyStart, AccessDirtyEnd, AccessDelta;
+    public bool AccessDirty;
     public int Placeholder;
     public int Caret, Anchor;
     public float ScrollX, ScrollY;
@@ -58,6 +61,9 @@ internal struct EditorState
     public Action<ReadOnlySpan<char>>? Changed;
     public UndoHistory? History;
     public RichText? Rich;
+    public bool ReadOnly;
+    public int MaxLength;
+    public SecretText? Secret;
 
     public readonly int SelectionStart => Math.Min(Caret, Anchor);
     public readonly int SelectionEnd => Math.Max(Caret, Anchor);
@@ -142,6 +148,15 @@ internal sealed partial class UiStore
             ph = p.Id;
         }
         return Editor(box, line, ph, text.Length, colors, multiline: false, followTheme: given == null);
+    }
+
+    internal Node NewSecureField(ReadOnlySpan<char> text, string? placeholder, TextFieldColors? given)
+    {
+        var box = NewField(default, placeholder, given);
+        var secret = new SecretText(PlatformConventions.Current.MaskCharacter);
+        EditorRef(box.Id).Secret = secret;
+        SetSecretText(box.Id, secret, text);
+        return box;
     }
 
     internal Node NewTextArea(ReadOnlySpan<char> text, string? placeholder, TextFieldColors? given, int rows)
@@ -284,7 +299,7 @@ internal sealed partial class UiStore
     internal bool CanUndo(Node box) => FieldOf(box).History is { CanUndo: true };
     internal bool CanRedo(Node box) => FieldOf(box).History is { CanRedo: true };
 
-    ReadOnlySpan<char> LineChars(int line)
+    internal ReadOnlySpan<char> LineChars(int line)
     {
         ref readonly var run = ref Runs[Tree.Payload(line)];
         return Arena.Chars.AsSpan(run.Offset, run.Length);
@@ -294,6 +309,12 @@ internal sealed partial class UiStore
     void SetFieldText(int box, ReadOnlySpan<char> value)
     {
         ref var ed = ref EditorRef(box);
+        if (ed.Secret is { } secret)
+        {
+            SetSecretText(box, secret, value);
+            return;
+        }
+
         if (LineChars(ed.Line).SequenceEqual(value) && !ed.Composing)
         {
             return;
@@ -358,7 +379,34 @@ internal sealed partial class UiStore
         {
             return false;
         }
-        if (EditorRef(box).Filter is { } filter && !filter(LineChars(EditorRef(box).Line), start, end, insert, source))
+
+        ref var field = ref EditorRef(box);
+        if (field.ReadOnly)
+        {
+            return false;
+        }
+
+        if (field.Secret is { } secret)
+        {
+            return ReplaceSecret(box, secret, start, end, insert, source);
+        }
+
+        if (field.MaxLength > 0 && !insert.IsEmpty)
+        {
+            int given = insert.Length;
+            insert = Fit(LineChars(field.Line), start, end, insert, field.MaxLength);
+            if (start == end && insert.IsEmpty)
+            {
+                return false;
+            }
+
+            if (insert.Length != given)
+            {
+                spans = default;
+            }
+        }
+
+        if (field.Filter is { } filter && !filter(LineChars(field.Line), start, end, insert, source))
         {
             return false;
         }
@@ -410,11 +458,12 @@ internal sealed partial class UiStore
             SetHidden(NodeOf(placeholder), length > 0);
         }
 
+        var secret = ed.Secret;
         InvalidatePaint(box);
-        changed?.Invoke(LineChars(line));
+        changed?.Invoke(secret != null ? secret.Text : LineChars(line));
         if (signal != null && Tree.IsLive(line, lineGen))
         {
-            var now = LineChars(line);
+            var now = secret != null ? secret.Text : LineChars(line);
             if (!signal.Peek().AsSpan().SequenceEqual(now))
             {
                 signal.Set(now.ToString());
@@ -582,34 +631,16 @@ internal sealed partial class UiStore
                 MoveCaret(box, text.Length, shift);
                 return true;
             case Key.A:
-                ed.History?.Close();
-                ForgetTyping(ref ed);
-                ed.Anchor = 0;
-                ed.Caret = text.Length;
-                ed.Upstream = false;
-                ed.GoalX = float.NaN;
-                InvalidatePaint(box);
+                EditorCommand(box, EditCommand.SelectAll, clipboard, run: true);
                 return true;
             case Key.C:
-                if (lo != hi)
-                {
-                    Copy(box, lo, hi, clipboard);
-                }
-
+                EditorCommand(box, EditCommand.Copy, clipboard, run: true);
                 return true;
             case Key.X:
-                if (lo != hi)
-                {
-                    Copy(box, lo, hi, clipboard);
-                    Replace(box, lo, hi, default, EditKind.Other, EditSource.Cut);
-                }
+                EditorCommand(box, EditCommand.Cut, clipboard, run: true);
                 return true;
             case Key.V:
-                if (clipboard.GetText() is { Length: > 0 } pasted)
-                {
-                    Insert(box, pasted, EditKind.Other, EditSource.Paste, PastedFormats(box, pasted));
-                }
-
+                EditorCommand(box, EditCommand.Paste, clipboard, run: true);
                 return true;
             case Key.B when ed.Rich != null:
                 ToggleFormat(box, FormatFlags.Bold);
@@ -621,22 +652,310 @@ internal sealed partial class UiStore
                 ToggleFormat(box, FormatFlags.Underline);
                 return true;
             case Key.Z:
-                if (shift)
+                EditorCommand(box, shift ? EditCommand.Redo : EditCommand.Undo, clipboard, run: true);
+                return true;
+            case Key.Y when !OperatingSystem.IsMacOS():
+                EditorCommand(box, EditCommand.Redo, clipboard, run: true);
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Whether an edit command applies to an editor now, and with <paramref name="run"/>, does it: what a menu's Cut,
+    /// Copy and Paste ask, and what the keys do. A password field copies and cuts nothing, and a read-only one changes
+    /// nothing.
+    /// </summary>
+    internal bool EditorCommand(int box, EditCommand command, IClipboard clipboard, bool run)
+    {
+        ref var ed = ref EditorRef(box);
+        if (ed.Composing)
+        {
+            return false;
+        }
+
+        int lo = ed.SelectionStart, hi = ed.SelectionEnd;
+        bool selected = lo != hi, open = !ed.ReadOnly, secret = ed.Secret != null;
+        switch (command)
+        {
+            case EditCommand.SelectAll:
                 {
-                    Redo(box);
+                    int length = LineChars(ed.Line).Length;
+                    if (length == 0 || !run)
+                    {
+                        return length > 0;
+                    }
+
+                    ed.History?.Close();
+                    ForgetTyping(ref ed);
+                    ed.Anchor = 0;
+                    ed.Caret = length;
+                    ed.Upstream = false;
+                    ed.GoalX = float.NaN;
+                    InvalidatePaint(box);
+                    return true;
                 }
-                else
+            case EditCommand.Copy:
+                if (!selected || secret)
+                {
+                    return false;
+                }
+
+                if (run)
+                {
+                    Copy(box, lo, hi, clipboard);
+                }
+
+                return true;
+            case EditCommand.Cut:
+                if (!selected || secret || !open)
+                {
+                    return false;
+                }
+
+                if (run)
+                {
+                    Copy(box, lo, hi, clipboard);
+                    Replace(box, lo, hi, default, EditKind.Other, EditSource.Cut);
+                }
+
+                return true;
+            case EditCommand.Delete:
+                if (!selected || !open)
+                {
+                    return false;
+                }
+
+                if (run)
+                {
+                    Replace(box, lo, hi, default, EditKind.Other, EditSource.Erasing);
+                }
+
+                return true;
+            case EditCommand.Paste:
+                {
+                    if (!open || clipboard.GetText() is not { Length: > 0 } pasted)
+                    {
+                        return false;
+                    }
+
+                    if (run)
+                    {
+                        Insert(box, pasted, EditKind.Other, EditSource.Paste, PastedFormats(box, pasted));
+                    }
+
+                    return true;
+                }
+            case EditCommand.Undo:
+                if (!open || ed.History is not { CanUndo: true })
+                {
+                    return false;
+                }
+
+                if (run)
                 {
                     Undo(box);
                 }
 
                 return true;
-            case Key.Y when !OperatingSystem.IsMacOS():
-                Redo(box);
+            case EditCommand.Redo:
+                if (!open || ed.History is not { CanRedo: true })
+                {
+                    return false;
+                }
+
+                if (run)
+                {
+                    Redo(box);
+                }
+
                 return true;
         }
         return false;
     }
+
+    /// <summary>
+    /// The part of <paramref name="insert"/> that fits a field of at most <paramref name="max"/> graphemes in place of
+    /// [<paramref name="start"/>, <paramref name="end"/>) of <paramref name="text"/>: whole graphemes of it, dropped
+    /// from its end until the text it would make fits. A mark or joiner typed on the last grapheme adds none.
+    /// </summary>
+    ReadOnlySpan<char> Fit(ReadOnlySpan<char> text, int start, int end, ReadOnlySpan<char> insert, int max)
+    {
+        int keep = insert.Length;
+        while (keep > 0 && GraphemesAfter(text, start, end, insert[..keep]) > max)
+        {
+            keep = TextBoundaries.PreviousGrapheme(insert, keep);
+        }
+
+        return insert[..keep];
+    }
+
+    /// <summary>How many graphemes <paramref name="text"/> has with [<paramref name="start"/>, <paramref name="end"/>) replaced by <paramref name="insert"/>.</summary>
+    int GraphemesAfter(ReadOnlySpan<char> text, int start, int end, ReadOnlySpan<char> insert)
+    {
+        int length = start + insert.Length + (text.Length - end);
+        int at = _scratchLength;
+        ScratchReserve(length);
+        var joined = _scratch.AsSpan(at, length);
+        text[..start].CopyTo(joined);
+        insert.CopyTo(joined[start..]);
+        text[end..].CopyTo(joined[(start + insert.Length)..]);
+        int count = SecretText.Graphemes(joined);
+        joined.Clear();
+        return count;
+    }
+
+    /// <summary>
+    /// An edit to a password field: [<paramref name="start"/>, <paramref name="end"/>) of what its line shows, made
+    /// to its text, which the line then shows again. Its filter and listeners are told the text, and no undo is kept.
+    /// </summary>
+    bool ReplaceSecret(int box, SecretText secret, int start, int end, ReadOnlySpan<char> insert, EditSource source)
+    {
+        ref var ed = ref EditorRef(box);
+        int from = secret.Offset(start), to = secret.Offset(end);
+        if (ed.MaxLength > 0 && !insert.IsEmpty)
+        {
+            insert = Fit(secret.Text, from, to, insert, ed.MaxLength);
+            if (from == to && insert.IsEmpty)
+            {
+                return false;
+            }
+        }
+
+        if (ed.Filter is { } filter && !filter(secret.Text, from, to, insert, source))
+        {
+            return false;
+        }
+
+        secret.Replace(from, to, insert);
+        ShowSecret(box, secret);
+        int caret = secret.Index(from + insert.Length);
+        ed = ref EditorRef(box);
+        Placed(ref ed, caret, caret);
+        Edited(box);
+        return true;
+    }
+
+    /// <summary>Puts on a password field's line what it shows of its text: a mask character a grapheme, or the text.</summary>
+    void ShowSecret(int box, SecretText secret)
+    {
+        int line = EditorRef(box).Line;
+        if (_privateLines != null && _privateLines.Contains(line))
+        {
+            WipeRun(line);
+        }
+
+        if (secret.Revealed)
+        {
+            (_privateLines ??= new()).Add(line);
+            SetTextOf(line, secret.Text);
+            return;
+        }
+
+        _privateLines?.Remove(line);
+        int n = SecretText.Graphemes(secret.Text);
+        int at = _scratchLength;
+        ScratchReserve(n);
+        var mask = _scratch.AsSpan(at, n);
+        mask.Fill(secret.Mask);
+        _scratchLength += n;
+        try { SetTextOf(line, mask); }
+        finally { _scratchLength = at; }
+    }
+
+    /// <summary>Text nodes showing a revealed password: shaped without the word cache, and cleared before their text is replaced or freed.</summary>
+    HashSet<int>? _privateLines;
+
+    /// <summary>Clear a text node's characters and glyphs where they lie, to their runs' whole capacity, before they are replaced or freed.</summary>
+    void WipeRun(int id)
+    {
+        ref var run = ref Runs[Tree.Payload(id)];
+        Arena.Chars.AsSpan(run.Offset, TextArena.CapacityOf(run.Class)).Clear();
+        if (run.GlyphClass != TextRun.NoSlot)
+        {
+            Glyphs.Items.AsSpan(run.GlyphOffset, SlotArena<ShapedGlyph>.CapacityOf(run.GlyphClass)).Clear();
+        }
+    }
+
+    /// <summary>The editor's line node is about to be freed: clear it if it shows a revealed password.</summary>
+    void ForgetSecretLine(int line)
+    {
+        if (_privateLines != null && _privateLines.Remove(line))
+        {
+            WipeRun(line);
+        }
+    }
+
+    /// <summary>Whether a text node shows a revealed password.</summary>
+    internal bool IsPrivateLine(int id) => _privateLines != null && _privateLines.Contains(id);
+
+    void SetSecretText(int box, SecretText secret, ReadOnlySpan<char> value)
+    {
+        ref var ed = ref EditorRef(box);
+        if (secret.Text.SequenceEqual(value))
+        {
+            return;
+        }
+
+        secret.Set(value);
+        ShowSecret(box, secret);
+        ed = ref EditorRef(box);
+        int end = secret.LineLength;
+        Placed(ref ed, end, end);
+        var signal = ed.Value;
+        if (ed.Placeholder != 0)
+        {
+            SetHidden(NodeOf(ed.Placeholder), !value.IsEmpty);
+        }
+
+        InvalidatePaint(box);
+        if (signal != null && !signal.Peek().AsSpan().SequenceEqual(value))
+        {
+            signal.Set(value.ToString());
+        }
+    }
+
+    /// <summary>Shows a password field's text, or masks it again, keeping the caret and selection where they were in it.</summary>
+    internal void RevealSecret(int box, bool revealed)
+    {
+        ref var ed = ref EditorRef(box);
+        if (ed.Secret is not { } secret || secret.Revealed == revealed)
+        {
+            return;
+        }
+
+        int caret = secret.Offset(ed.Caret), anchor = secret.Offset(ed.Anchor);
+        secret.Revealed = revealed;
+        ShowSecret(box, secret);
+        ed = ref EditorRef(box);
+        Placed(ref ed, secret.Index(caret), secret.Index(anchor));
+        InvalidatePaint(box);
+    }
+
+    /// <summary>Makes an editor read-only or editable again: its caret, selection and copy stay; its edits go.</summary>
+    internal void SetReadOnly(int box, bool readOnly)
+    {
+        ref var ed = ref EditorRef(box);
+        if (ed.ReadOnly == readOnly)
+        {
+            return;
+        }
+
+        if (readOnly)
+        {
+            CommitComposition(box);
+            ed = ref EditorRef(box);
+            ed.History?.Close();
+        }
+
+        ed.ReadOnly = readOnly;
+        SetComponentStates(NodeOf(box), NodeStates.ReadOnly, readOnly ? NodeStates.ReadOnly : NodeStates.None);
+        TextInputVersion++;
+        InvalidatePaint(box);
+    }
+
+    /// <summary>Moves when what a focused editor takes changes (made read-only or not), so its window starts or stops text input.</summary>
+    internal int TextInputVersion;
 
     /// <summary>
     /// Type text over the selection. A field is one line: line breaks and tabs become spaces. A text area
@@ -692,7 +1011,7 @@ internal sealed partial class UiStore
     void Undo(int box)
     {
         ref var ed = ref EditorRef(box);
-        if (ed.History is not { CanUndo: true } history)
+        if (ed.ReadOnly || ed.History is not { CanUndo: true } history)
         {
             return;
         }
@@ -729,7 +1048,7 @@ internal sealed partial class UiStore
     void Redo(int box)
     {
         ref var ed = ref EditorRef(box);
-        if (ed.History is not { CanRedo: true } history)
+        if (ed.ReadOnly || ed.History is not { CanRedo: true } history)
         {
             return;
         }
@@ -759,6 +1078,11 @@ internal sealed partial class UiStore
     internal bool EditorComposition(int box, in CompositionEvent c)
     {
         ref var ed = ref EditorRef(box);
+        if (ed.ReadOnly || ed.Secret != null)
+        {
+            return true;
+        }
+
         var text = c.Text.AsSpan();
         if (!ed.Composing)
         {

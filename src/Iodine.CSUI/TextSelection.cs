@@ -92,12 +92,12 @@ internal sealed partial class UiStore
             return 0;
         }
 
-        if (y >= view.Lines.Length * run.LineHeight)
+        if (y >= view.Height(run.LineHeight))
         {
             return run.Length;
         }
 
-        var line = view.Lines[Math.Min(view.Lines.Length - 1, (int)(y / run.LineHeight))];
+        var line = view.Lines[view.LineAt(y, run.LineHeight)];
         x -= TextLayout.AlignOffset(line, boxWidth, ResolveTextStyle(id).Align, run.BaseLevel);
         return TextLayout.HitTest(view.Text, view.Glyphs, run.Width, line, run.BaseLevel, x);
     }
@@ -173,19 +173,38 @@ internal sealed partial class UiStore
             return false;
         }
 
-        ref var s = ref SelectionRef(id);
-        ref readonly var run = ref Runs[Tree.Payload(id)];
         switch (k.Key)
         {
             case Key.A:
-                s.Anchor = 0;
-                s.Caret = run.Length;
-                InvalidatePaint(id);
+                SelectableCommand(id, EditCommand.SelectAll, clipboard, run: true);
                 return true;
             case Key.C:
-                if (s.Start != s.End)
+                SelectableCommand(id, EditCommand.Copy, clipboard, run: true);
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>Select all and copy, for selectable text: whether they apply now, and with <paramref name="run"/>, done.</summary>
+    internal bool SelectableCommand(int id, EditCommand command, IClipboard clipboard, bool run)
+    {
+        ref var s = ref SelectionRef(id);
+        ref readonly var text = ref Runs[Tree.Payload(id)];
+        switch (command)
+        {
+            case EditCommand.SelectAll when text.Length > 0:
+                if (run)
                 {
-                    clipboard.SetText(new string(Arena.Chars, run.Offset + s.Start, s.End - s.Start));
+                    s.Anchor = 0;
+                    s.Caret = text.Length;
+                    InvalidatePaint(id);
+                }
+
+                return true;
+            case EditCommand.Copy when s.Start != s.End:
+                if (run)
+                {
+                    clipboard.SetText(new string(Arena.Chars, text.Offset + s.Start, s.End - s.Start));
                 }
 
                 return true;

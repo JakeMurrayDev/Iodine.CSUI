@@ -316,10 +316,11 @@ public static unsafe class Platform
                 ThemeChanged?.Invoke();
                 return;
         }
-        Find(e->window.windowID)?.Handle(e);
+        bool pinch = e->type is (uint)SDL_EventType.SDL_EVENT_PINCH_BEGIN or (uint)SDL_EventType.SDL_EVENT_PINCH_UPDATE or (uint)SDL_EventType.SDL_EVENT_PINCH_END;
+        Find(pinch ? e->pinch.windowID : e->window.windowID)?.Handle(e);
     }
 
-    static PlatformWindow? Find(SDL_WindowID id)
+    internal static PlatformWindow? Find(SDL_WindowID id)
     {
         foreach (var w in s_windows)
         {
@@ -342,7 +343,12 @@ public static unsafe class Platform
     {
         try
         {
-            if (e->type == (uint)SDL_EventType.SDL_EVENT_WINDOW_EXPOSED && e->window.data1 == 1 && !s_inFrame)
+            if (e->type == (uint)SDL_EventType.SDL_EVENT_MOUSE_WHEEL && OperatingSystem.IsMacOS())
+            {
+                var phase = MacWindow.ScrollPhaseNow(out bool precise);
+                s_scrolls[s_scrollNext++ & (ScrollRing - 1)] = (e->wheel.timestamp, phase, precise);
+            }
+            else if (e->type == (uint)SDL_EventType.SDL_EVENT_WINDOW_EXPOSED && e->window.data1 == 1 && !s_inFrame)
             {
                 s_inFrame = true;
                 try { Find(e->window.windowID)?.LiveResize(); }
@@ -354,6 +360,31 @@ public static unsafe class Platform
             s_watchError ??= ExceptionDispatchInfo.Capture(ex);
         }
         return true;
+    }
+
+    const int ScrollRing = 64;
+
+    /// <summary>
+    /// What AppKit said about each scroll as SDL queued it, by the event's timestamp: SDL's wheel event doesn't carry the
+    /// gesture's phase, and by the time it is handed to a window AppKit is handling another event.
+    /// </summary>
+    static readonly (ulong Timestamp, ScrollPhase Phase, bool Precise)[] s_scrolls = new (ulong, ScrollPhase, bool)[ScrollRing];
+    static int s_scrollNext;
+
+    internal static bool ScrollNoted(ulong timestamp, out ScrollPhase phase, out bool precise)
+    {
+        for (int i = 1; i <= ScrollRing; i++)
+        {
+            ref readonly var s = ref s_scrolls[(s_scrollNext - i) & (ScrollRing - 1)];
+            if (s.Timestamp == timestamp)
+            {
+                (phase, precise) = (s.Phase, s.Precise);
+                return true;
+            }
+        }
+
+        (phase, precise) = (ScrollPhase.None, false);
+        return false;
     }
 
     /// <summary>
@@ -411,7 +442,7 @@ public static unsafe class Platform
 /// an assistive technology connects.
 /// </para>
 /// </remarks>
-public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost, IDisposable
+public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWindowHost, IDisposable
 {
     /// <summary>Logical px one wheel notch (or ten trackpad points) scrolls.</summary>
     const float WheelStep = 20;
@@ -424,7 +455,8 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
     int _pixelWidth, _pixelHeight, _configuredWidth, _configuredHeight;
     float _scale = 1, _toLogical = 1;
     long _frameInterval, _frameStart;
-    bool _frameRequested, _presented, _visible = true, _closing, _textInput, _disposed;
+    bool _frameRequested, _presented, _visible = true, _closing, _textInput, _disposed, _secureKeyboard, _copyable;
+    TextInputKind _textKind;
     string _title;
     CursorStyle _cursor;
     static readonly IntPtr[] s_cursors = new IntPtr[(int)CursorStyle.Grabbing + 1];
@@ -530,6 +562,23 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
     public string? NativeAccessibilityTree(int maxElements = 200) =>
         OperatingSystem.IsMacOS() && Accessibility != null && _nsWindow != 0 ? NativeAccessibility.Describe(_nsWindow, maxElements) : null;
 
+    /// <summary>Reads the window's first text field, or text area, through the OS's accessibility API, as VoiceOver does: its value, the selected range, and the text in that range.</summary>
+    /// <remarks>It works on macOS only, and makes the window's accessibility adapter active.</remarks>
+    /// <param name="multiline"><see langword="true"/> to read the first text area; <see langword="false"/> to read the first single-line field.</param>
+    /// <returns>A line describing the field, or <see langword="null"/> if there is none or the platform isn't macOS.</returns>
+    public string? NativeAccessibilityFieldText(bool multiline = false) =>
+        OperatingSystem.IsMacOS() && Accessibility != null && _nsWindow != 0 ? NativeAccessibility.FieldText(_nsWindow, multiline) : null;
+
+    /// <summary>Edits the window's first text field, or text area, through the OS's accessibility API, as VoiceOver does: sets its value, or selects a range of it.</summary>
+    /// <remarks>It works on macOS only.</remarks>
+    /// <param name="multiline"><see langword="true"/> to edit the first text area; <see langword="false"/> to edit the first single-line field.</param>
+    /// <param name="value">The value to set, or <see langword="null"/> to select a range instead.</param>
+    /// <param name="start">Where the range to select starts, in characters.</param>
+    /// <param name="length">How many characters the range holds.</param>
+    /// <returns><see langword="true"/> if there was a field to edit; otherwise, <see langword="false"/>.</returns>
+    public bool NativeAccessibilityEditField(bool multiline, string? value, int start = 0, int length = 0) =>
+        OperatingSystem.IsMacOS() && Accessibility != null && _nsWindow != 0 && NativeAccessibility.EditField(_nsWindow, multiline, value, start, length);
+
     /// <summary>Presses an element through the OS's accessibility API, as VoiceOver does.</summary>
     /// <remarks>It works on macOS only.</remarks>
     /// <param name="name">The title or label of the element to press; the first that has it is pressed.</param>
@@ -586,7 +635,7 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
     /// <summary>Initializes a new instance of the <see cref="PlatformWindow"/> class.</summary>
     /// <remarks>
     /// The window opens on the platform's thread: the first window's, which on macOS must be the main thread. Text
-    /// input stays off until <see cref="StartTextInput"/>.
+    /// input stays off until <see cref="StartTextInput(Bounds, float)"/>.
     /// </remarks>
     /// <param name="title">The window's title.</param>
     /// <param name="width">The window's width, in logical pixels.</param>
@@ -597,20 +646,60 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
     /// The caller isn't the platform's thread, or on macOS isn't the main thread, or SDL or WebGPU couldn't make the window.
     /// </exception>
     public PlatformWindow(string title, int width, int height, TextSystem text, GpuContext? gpu = null)
+        : this(new WindowOptions { Title = title, Size = new Size(width, height) }, text, gpu)
     {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="PlatformWindow"/> class.</summary>
+    /// <remarks>
+    /// The window opens as the options say, on the platform's thread: the first window's, which on macOS must be the main thread. Text
+    /// input stays off until <see cref="StartTextInput(Bounds, float)"/>.
+    /// </remarks>
+    /// <param name="options">The window's title, size and place, the limits on its size, and how it looks.</param>
+    /// <param name="text">The text system that shapes and rasterizes the window's text.</param>
+    /// <param name="gpu">The GPU to present with, or <see langword="null"/> for the first window's.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The caller isn't the platform's thread, or on macOS isn't the main thread, or SDL or WebGPU couldn't make the window.
+    /// </exception>
+    public PlatformWindow(WindowOptions options, TextSystem text, GpuContext? gpu = null)
+    {
+        ArgumentNullException.ThrowIfNull(options);
         Platform.Start();
         Text = text;
-        _title = title;
-        var flags = SDL_WindowFlags.SDL_WINDOW_RESIZABLE | SDL_WindowFlags.SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WindowFlags.SDL_WINDOW_HIDDEN;
+        _title = options.Title;
+        _titleBar = options.TitleBar;
+        _background = options.Background;
+        var flags = SDL_WindowFlags.SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WindowFlags.SDL_WINDOW_HIDDEN;
+        if (options.Resizable)
+        {
+            flags |= SDL_WindowFlags.SDL_WINDOW_RESIZABLE;
+        }
+
+        if (options.AlwaysOnTop)
+        {
+            flags |= SDL_WindowFlags.SDL_WINDOW_ALWAYS_ON_TOP;
+        }
+
+        if (options.TitleBar == TitleBarStyle.None || (options.TitleBar == TitleBarStyle.Hidden && !OperatingSystem.IsMacOS()))
+        {
+            flags |= SDL_WindowFlags.SDL_WINDOW_BORDERLESS;
+        }
+
+        if (options.Background != WindowBackground.Opaque)
+        {
+            flags |= SDL_WindowFlags.SDL_WINDOW_TRANSPARENT;
+        }
+
         if (OperatingSystem.IsMacOS())
         {
             flags |= SDL_WindowFlags.SDL_WINDOW_METAL;
         }
 
-        var utf8 = Platform.RentUtf8(title);
+        var utf8 = Platform.RentUtf8(options.Title);
         fixed (byte* t = utf8)
         {
-            _window = SDL_CreateWindow(t, width, height, flags);
+            _window = SDL_CreateWindow(t, Math.Max(1, (int)MathF.Round(options.Size.Width)), Math.Max(1, (int)MathF.Round(options.Size.Height)), flags);
         }
 
         Platform.ReturnUtf8(utf8);
@@ -620,6 +709,10 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
         }
 
         Id = SDL_GetWindowID(_window);
+        var props = SDL_GetWindowProperties(_window);
+        _nsWindow = Pointer(props, SDL_PROP_WINDOW_COCOA_WINDOW_POINTER);
+        _hwnd = Pointer(props, SDL_PROP_WINDOW_WIN32_HWND_POINTER);
+        Place(options);
 
         Gpu = gpu ?? Platform.SharedGpu ?? new GpuContext();
         _surface = CreateSurface();
@@ -634,19 +727,24 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
         }
 
         _renderer = new SceneRenderer(Gpu, _format, Text);
-        SyncSize(notify: false);
+        if (_background != WindowBackground.Opaque)
+        {
+            _alpha = TransparentAlpha();
+            _renderer.ClearColor = Rgba.Transparent;
+            AddMaterial();
+        }
 
+        SyncSize(notify: false);
         SDL_StartTextInput(_window);
         _textInput = true;
         try
         {
-            var props = SDL_GetWindowProperties(_window);
-            _nsWindow = Pointer(props, SDL_PROP_WINDOW_COCOA_WINDOW_POINTER);
-            _hwnd = Pointer(props, SDL_PROP_WINDOW_WIN32_HWND_POINTER);
             Accessibility = WindowAccessibility.TryCreate(_nsWindow, _hwnd, () => _title, () => _scale);
         }
         catch (Exception e) { Console.Error.WriteLine("No accessibility adapter: " + e.Message); }
         SDL_ShowWindow(_window);
+        State = options.State;
+        RememberPlacement();
         UpdateAccessBounds();
         Platform.Add(this);
     }
@@ -773,11 +871,11 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
         {
             Device = Gpu.Device,
             Format = _format,
-            Usage = TextureUsage.RenderAttachment,
+            Usage = _copyable ? TextureUsage.RenderAttachment | TextureUsage.CopySrc : TextureUsage.RenderAttachment,
             Width = (uint)_pixelWidth,
             Height = (uint)_pixelHeight,
             PresentMode = PresentMode.Fifo,
-            AlphaMode = CompositeAlphaMode.Auto,
+            AlphaMode = _alpha,
         };
         Gpu.Api.SurfaceConfigure(_surface, &cfg);
         _configuredWidth = _pixelWidth;
@@ -820,6 +918,12 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
         }
 
         var api = Gpu.Api;
+        if (scene.BackdropCount > 0 && !_copyable)
+        {
+            _copyable = true;
+            Configure();
+        }
+
         SurfaceTexture st;
         api.SurfaceGetCurrentTexture(_surface, &st);
         if (st.Status != SurfaceGetCurrentTextureStatus.Success)
@@ -833,7 +937,7 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
             return default;
         }
         var view = api.TextureCreateView(st.Texture, null);
-        var stats = _renderer.Render(scene, view, wait: false);
+        var stats = _renderer.Render(scene, _copyable ? st.Texture : null, view, wait: false);
         api.SurfacePresent(_surface);
         api.TextureViewRelease(view);
         api.TextureRelease(st.Texture);
@@ -874,10 +978,33 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
                 Raise(new MouseUpEvent(ToLogical(e->button.x, e->button.y), SdlInput.Button(e->button.button), SdlInput.Mods(SDL_GetModState()), SdlInput.Pointer(e->button.which)));
                 break;
             case SDL_EventType.SDL_EVENT_MOUSE_WHEEL:
-                Raise(new ScrollWheelEvent(ToLogical(e->wheel.mouse_x, e->wheel.mouse_y),
-                    new Point(-e->wheel.x * WheelStep, e->wheel.y * WheelStep), SdlInput.Mods(SDL_GetModState()),
-                    Precise: e->wheel.x != MathF.Round(e->wheel.x) || e->wheel.y != MathF.Round(e->wheel.y)));
-                break;
+                {
+                    bool precise = e->wheel.x != MathF.Round(e->wheel.x) || e->wheel.y != MathF.Round(e->wheel.y);
+                    var phase = ScrollPhase.None;
+                    if (Platform.ScrollNoted(e->wheel.timestamp, out var noted, out bool appKitPrecise))
+                    {
+                        (phase, precise) = (noted, appKitPrecise);
+                    }
+
+                    Raise(new ScrollWheelEvent(ToLogical(e->wheel.mouse_x, e->wheel.mouse_y),
+                        new Point(-e->wheel.x * WheelStep, e->wheel.y * WheelStep), SdlInput.Mods(SDL_GetModState()), precise) { Phase = phase });
+                    break;
+                }
+            case SDL_EventType.SDL_EVENT_PINCH_BEGIN:
+            case SDL_EventType.SDL_EVENT_PINCH_UPDATE:
+            case SDL_EventType.SDL_EVENT_PINCH_END:
+                {
+                    float mx, my;
+                    SDL_GetMouseState(&mx, &my);
+                    var pinch = (SDL_EventType)e->type switch
+                    {
+                        SDL_EventType.SDL_EVENT_PINCH_BEGIN => PinchPhase.Began,
+                        SDL_EventType.SDL_EVENT_PINCH_END => PinchPhase.Ended,
+                        _ => PinchPhase.Changed,
+                    };
+                    Raise(new PinchEvent(ToLogical(mx, my), pinch == PinchPhase.Changed ? e->pinch.scale : 1f, pinch, SdlInput.Mods(SDL_GetModState())));
+                    break;
+                }
             case SDL_EventType.SDL_EVENT_DROP_FILE:
                 Raise(new FileDropEvent(ToLogical(e->drop.x, e->drop.y),
                     Marshal.PtrToStringUTF8((IntPtr)e->drop.data) ?? ""));
@@ -898,6 +1025,7 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
             case SDL_EventType.SDL_EVENT_WINDOW_DISPLAY_CHANGED:
                 SyncSize(notify: true);
                 UpdateAccessBounds();
+                RememberPlacement();
                 break;
             case SDL_EventType.SDL_EVENT_WINDOW_MOUSE_LEAVE:
                 Raise(new PointerLeaveEvent());
@@ -912,16 +1040,35 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
                 break;
             case SDL_EventType.SDL_EVENT_WINDOW_MOVED:
                 UpdateAccessBounds();
+                RememberPlacement();
+                Moved?.Invoke();
                 break;
             case SDL_EventType.SDL_EVENT_WINDOW_MINIMIZED:
+                _visible = false;
+                StateChanged?.Invoke();
+                break;
             case SDL_EventType.SDL_EVENT_WINDOW_HIDDEN:
             case SDL_EventType.SDL_EVENT_WINDOW_OCCLUDED:
                 _visible = false;
                 break;
             case SDL_EventType.SDL_EVENT_WINDOW_RESTORED:
+            case SDL_EventType.SDL_EVENT_WINDOW_MAXIMIZED:
+                _visible = (SDL_GetWindowFlags(_window) & (SDL_WindowFlags.SDL_WINDOW_MINIMIZED | SDL_WindowFlags.SDL_WINDOW_HIDDEN)) == 0;
+                StateChanged?.Invoke();
+                break;
+            case SDL_EventType.SDL_EVENT_WINDOW_ENTER_FULLSCREEN:
+                StateChanged?.Invoke();
+                break;
+            case SDL_EventType.SDL_EVENT_WINDOW_LEAVE_FULLSCREEN:
+                if (OperatingSystem.IsMacOS() && _titleBar == TitleBarStyle.Hidden && _nsWindow != 0 && !MacWindow.HasFullSizeContent(_nsWindow))
+                {
+                    MacWindow.HideTitleBar(_nsWindow, null);
+                }
+
+                StateChanged?.Invoke();
+                break;
             case SDL_EventType.SDL_EVENT_WINDOW_SHOWN:
             case SDL_EventType.SDL_EVENT_WINDOW_EXPOSED:
-            case SDL_EventType.SDL_EVENT_WINDOW_MAXIMIZED:
                 _visible = (SDL_GetWindowFlags(_window) & (SDL_WindowFlags.SDL_WINDOW_MINIMIZED | SDL_WindowFlags.SDL_WINDOW_HIDDEN)) == 0;
                 break;
             case SDL_EventType.SDL_EVENT_WINDOW_CLOSE_REQUESTED:
@@ -1004,7 +1151,10 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
     }
 
     /// <inheritdoc />
-    public void StartTextInput(Bounds area, float cursor = 0)
+    public void StartTextInput(Bounds area, float cursor = 0) => StartTextInput(area, cursor, TextInputKind.Text);
+
+    /// <inheritdoc />
+    public void StartTextInput(Bounds area, float cursor, TextInputKind kind)
     {
         if (_closing)
         {
@@ -1020,13 +1170,43 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
             h = Math.Max(1, (int)MathF.Ceiling(area.Height * k)),
         };
         SDL_SetTextInputArea(_window, &rect, (int)MathF.Round(cursor * k));
-        if (_textInput)
+        if (_textInput && _textKind == kind)
         {
             return;
         }
 
-        SDL_StartTextInput(_window);
+        if (_textInput)
+        {
+            SDL_StopTextInput(_window);
+        }
+
+        if (kind == TextInputKind.Password)
+        {
+            var props = SDL_CreateProperties();
+            try
+            {
+                fixed (byte* n = SDL_PROP_TEXTINPUT_TYPE_NUMBER)
+                {
+                    SDL_SetNumberProperty(props, n, (long)SDL_TextInputType.SDL_TEXTINPUT_TYPE_TEXT_PASSWORD_HIDDEN);
+                }
+
+                fixed (byte* n = SDL_PROP_TEXTINPUT_AUTOCORRECT_BOOLEAN)
+                {
+                    SDL_SetBooleanProperty(props, n, false);
+                }
+
+                SDL_StartTextInputWithProperties(_window, props);
+            }
+            finally { SDL_DestroyProperties(props); }
+        }
+        else
+        {
+            SDL_StartTextInput(_window);
+        }
+
         _textInput = true;
+        _textKind = kind;
+        SecureKeyboard(kind == TextInputKind.Password);
     }
 
     /// <inheritdoc />
@@ -1039,10 +1219,33 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
 
         SDL_StopTextInput(_window);
         _textInput = false;
+        SecureKeyboard(false);
+    }
+
+    /// <summary>
+    /// Turns macOS's secure keyboard entry on while a password is typed, so no other process can read the keys, and off
+    /// again. The OS counts the calls, so each on is matched by one off.
+    /// </summary>
+    void SecureKeyboard(bool on)
+    {
+        if (on == _secureKeyboard || !OperatingSystem.IsMacOS())
+        {
+            return;
+        }
+
+        _secureKeyboard = on;
+        if (on)
+        {
+            _ = SecureEventInput.Enable();
+        }
+        else
+        {
+            _ = SecureEventInput.Disable();
+        }
     }
 
     /// <summary>Gets a value indicating whether typed text and input method composition are being delivered.</summary>
-    /// <value><see langword="true"/> between <see cref="StartTextInput"/> and <see cref="StopTextInput"/>; otherwise, <see langword="false"/>.</value>
+    /// <value><see langword="true"/> between <see cref="StartTextInput(Bounds, float)"/> and <see cref="StopTextInput"/>; otherwise, <see langword="false"/>.</value>
     public bool IsTextInputActive => _textInput;
 
     /// <inheritdoc />
@@ -1059,6 +1262,16 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
 
         Platform.ReturnUtf8(utf8);
     }
+
+    /// <inheritdoc />
+    /// <remarks>On macOS, HTML and PNG reach other apps as AppKit's own types for them.</remarks>
+    public void Set(params ReadOnlySpan<ClipboardItem> items) => ClipboardData.Set(items);
+
+    /// <inheritdoc />
+    public byte[]? Get(string mimeType) => ClipboardData.Get(mimeType);
+
+    /// <inheritdoc />
+    public IReadOnlyList<string> Formats => ClipboardData.Formats();
 
     /// <summary>Gets or sets the window's title.</summary>
     /// <value>The title. Setting it on a closing window does nothing.</value>
@@ -1138,6 +1351,7 @@ public sealed unsafe class PlatformWindow : IRenderHost, IClipboard, IWindowHost
         }
 
         _disposed = true;
+        SecureKeyboard(false);
         Destroy();
         _renderer.Dispose();
     }
@@ -1302,4 +1516,16 @@ internal static class SdlInput
         CursorStyle.Grabbing => SDL_SystemCursor.SDL_SYSTEM_CURSOR_GRABBING,
         _ => SDL_SystemCursor.SDL_SYSTEM_CURSOR_DEFAULT,
     };
+}
+
+/// <summary>macOS's secure keyboard entry, from the Carbon framework's HIToolbox.</summary>
+internal static partial class SecureEventInput
+{
+    const string Carbon = "/System/Library/Frameworks/Carbon.framework/Carbon";
+
+    [LibraryImport(Carbon, EntryPoint = "EnableSecureEventInput")]
+    public static partial int Enable();
+
+    [LibraryImport(Carbon, EntryPoint = "DisableSecureEventInput")]
+    public static partial int Disable();
 }

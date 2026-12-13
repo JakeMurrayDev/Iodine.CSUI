@@ -40,6 +40,21 @@ public record struct QuadPrim
     readonly uint _pad0, _pad1;
 }
 
+/// <summary>
+/// Represents a backdrop blur: what was drawn under a rounded rectangle before it, blurred, drawn back inside it. The
+/// node's own background then draws over it as a tint, as CSS's <c>backdrop-filter: blur()</c> does.
+/// </summary>
+/// <remarks>The GPU reads its shape as a quad; the renderer reads the radius as it blurs.</remarks>
+[StructLayout(LayoutKind.Sequential)]
+public record struct BackdropPrim
+{
+    /// <summary>Represents the rounded rectangle the blur shows in: its bounds, content mask, corner radii and layer.</summary>
+    public QuadPrim Shape;
+
+    /// <summary>Represents how far the blur spreads, in device pixels: about the standard deviation of a Gaussian blur.</summary>
+    public float Radius;
+}
+
 /// <summary>Represents a blurred rounded rectangle as the GPU reads it: a box's shadow.</summary>
 /// <remarks>
 /// Its layout mirrors the shader's. Its bounds and corners are in device pixels in the space of its layer; its content
@@ -262,6 +277,9 @@ public enum PrimitiveKind : byte
 
     /// <summary>Specifies a <see cref="SpritePrim"/> drawn from an image page.</summary>
     Image = 4,
+
+    /// <summary>Specifies a <see cref="BackdropPrim"/>: the renderer ends its pass, blurs what is under it, and goes on.</summary>
+    Backdrop = 5,
 }
 
 /// <summary>Represents a run of primitives of one kind, drawn with one instanced draw call.</summary>
@@ -306,6 +324,7 @@ public sealed class Scene
     readonly PrimList<SpritePrim> _sprites = new();
     readonly PrimList<SpritePrim> _colorSprites = new();
     readonly PrimList<SpritePrim> _images = new();
+    readonly PrimList<BackdropPrim> _backdrops = new();
     readonly List<(PrimitiveKind kind, int index)> _ops = new();
 
     /// <summary>Represents the quads in draw order, as <see cref="Finish"/> sorted them.</summary>
@@ -327,6 +346,10 @@ public sealed class Scene
     /// <summary>Represents the images in draw order, as <see cref="Finish"/> sorted them.</summary>
     /// <remarks>Only the first <see cref="ImageCount"/> entries are the scene's.</remarks>
     public SpritePrim[] SortedImages = [];
+
+    /// <summary>Represents the backdrop blurs in draw order, as <see cref="Finish"/> sorted them.</summary>
+    /// <remarks>Only the first <see cref="BackdropCount"/> entries are the scene's.</remarks>
+    public BackdropPrim[] SortedBackdrops = [];
 
     /// <summary>
     /// The size a primitive buffer takes when first used. Buffers start empty, so a kind a window never draws
@@ -396,6 +419,10 @@ public sealed class Scene
     /// <value>The number of images inserted since <see cref="Begin"/>.</value>
     public int ImageCount => _images.Count;
 
+    /// <summary>Gets the number of backdrop blurs in the scene.</summary>
+    /// <value>The number of backdrop blurs inserted since <see cref="Begin"/>.</value>
+    public int BackdropCount => _backdrops.Count;
+
     /// <summary>Gets the number of primitives the scene recorded in the order they were inserted, for <see cref="Replay"/>.</summary>
     /// <value>The number of primitives of every kind inserted since <see cref="Begin"/>.</value>
     public int OpCount => _ops.Count;
@@ -428,7 +455,7 @@ public sealed class Scene
         Version++;
         ClearEdits();
         ViewportDevice = viewportDevice;
-        _quads.Clear(); _shadows.Clear(); _sprites.Clear(); _colorSprites.Clear(); _images.Clear(); _ops.Clear();
+        _quads.Clear(); _shadows.Clear(); _sprites.Clear(); _colorSprites.Clear(); _images.Clear(); _backdrops.Clear(); _ops.Clear();
         Batches.Clear();
         _grid.Reset(viewportDevice);
         Layers[0] = new LayerPrim { M11 = 1, M22 = 1, Opacity = 1 };
@@ -996,6 +1023,27 @@ public sealed class Scene
         _shadows.Items[index].Layer = (uint)_layer;
     }
 
+    /// <summary>Adds a backdrop blur to the current layer: what was drawn under its shape is blurred inside it.</summary>
+    /// <param name="b">The blur. The scene sets its shape's <see cref="QuadPrim.Layer"/>.</param>
+    /// <remarks>
+    /// It takes its draw order from what lies under it and within three radii of it, where the blur reads from, so
+    /// all of that is drawn, and blurred, before it; what is inserted after it there draws above it, a node's
+    /// background among them.
+    /// </remarks>
+    public void InsertBackdrop(in BackdropPrim b)
+    {
+        if (b.Radius <= 0 || !Visible(b.Shape.Bounds, b.Shape.ContentMask, out var c))
+        {
+            return;
+        }
+
+        uint order = _grid.Insert(c.Dilate(3 * b.Radius));
+        int index = _backdrops.Count;
+        _ops.Add((PrimitiveKind.Backdrop, index));
+        _backdrops.Add(b, order);
+        _backdrops.Items[index].Shape.Layer = (uint)_layer;
+    }
+
     /// <summary>Adds a monochrome sprite to the current layer: a glyph or a path's coverage.</summary>
     /// <param name="s">The sprite. The scene sets its <see cref="SpritePrim.Layer"/>.</param>
     /// <remarks>A sprite clipped away is dropped.</remarks>
@@ -1081,6 +1129,7 @@ public sealed class Scene
                 case PrimitiveKind.Shadow: InsertShadow(previous._shadows.Items[idx]); break;
                 case PrimitiveKind.ColorSprite: InsertColorSprite(previous._colorSprites.Items[idx]); break;
                 case PrimitiveKind.Image: InsertImage(previous._images.Items[idx]); break;
+                case PrimitiveKind.Backdrop: InsertBackdrop(previous._backdrops.Items[idx]); break;
                 default: InsertSprite(previous._sprites.Items[idx]); break;
             }
         }
@@ -1100,11 +1149,13 @@ public sealed class Scene
         _sprites.SortInto(ref SortedSprites);
         _colorSprites.SortInto(ref SortedColorSprites);
         _images.SortInto(ref SortedImages);
+        _backdrops.SortInto(ref SortedBackdrops);
 
-        const int Kinds = 5;
+        const int Kinds = 6;
         Span<int> pos = stackalloc int[Kinds];
         Span<int> cnt = stackalloc int[Kinds];
         cnt[0] = _shadows.Count; cnt[1] = _quads.Count; cnt[2] = _sprites.Count; cnt[3] = _colorSprites.Count; cnt[4] = _images.Count;
+        cnt[5] = _backdrops.Count;
         while (true)
         {
             ulong best = ulong.MaxValue, second = ulong.MaxValue;
@@ -1148,7 +1199,8 @@ public sealed class Scene
         1 => _quads.SortedOrders,
         2 => _sprites.SortedOrders,
         3 => _colorSprites.SortedOrders,
-        _ => _images.SortedOrders,
+        4 => _images.SortedOrders,
+        _ => _backdrops.SortedOrders,
     };
 
     sealed class PrimList<T> where T : struct
@@ -1190,6 +1242,12 @@ public sealed class Scene
         /// </summary>
         public void SortInto(ref T[] dest)
         {
+            if (Count == 0)
+            {
+                _identity = true;
+                return;
+            }
+
             if (dest.Length < Count)
             {
                 dest = new T[Capacity(Count)];

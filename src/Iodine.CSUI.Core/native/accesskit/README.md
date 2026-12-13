@@ -12,6 +12,9 @@ The shared libraries of [accesskit-c](https://github.com/AccessKit/accesskit-c) 
 | `win-arm64` | `lib/windows/arm64/msvc/shared/accesskit.dll` |
 
 Linux is not here yet: the release's `libaccesskit.so` is built with debug information (23.6 MB) and needs
-stripping on a Linux machine first. Without it a window runs with no accessibility adapter.
+stripping on a Linux machine first. Without it a window runs with no accessibility adapter. CI's Linux job downloads
+the same release, checks the hash above, strips `lib/linux/x86_64/shared/libaccesskit.so` with `strip --strip-unneeded`
+into `linux-x64` here for its own run, and uploads it as the `accesskit-linux` artifact, which is what would be
+committed. The release has no 64-bit Arm build for Linux, so `linux-arm64` stays without an adapter.
 
 AccessKit is licensed under MIT or Apache-2.0, with parts derived from Chromium (`LICENSE.chromium`).

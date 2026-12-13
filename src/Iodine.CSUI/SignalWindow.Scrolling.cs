@@ -483,7 +483,30 @@ public sealed partial class SignalWindow
     bool OnScroll(in ScrollWheelEvent e)
     {
         _mouse = e.Position;
+        bool elastic = e.Precise && PlatformConventions.Current.ElasticScroll;
+        if (elastic)
+        {
+            if (e.Phase != ScrollPhase.Momentum)
+            {
+                if (_gestures != null)
+                {
+                    _gestures.MomentumSpent = false;
+                }
+            }
+            else if (_gestures is { MomentumSpent: true })
+            {
+                return true;
+            }
+
+            if (_gestures is { Stretches.Count: > 0 } && ScrollStretched(e))
+            {
+                return true;
+            }
+        }
+
         HitTest(e.Position, _path);
+        Node atEnd = default;
+        Point beyond = default;
         for (int i = _path.Count - 1; i >= 0; i--)
         {
             var n = At(_path, i);
@@ -517,11 +540,17 @@ public sealed partial class SignalWindow
             }
 
             var from = e.Precise ? _store.ScrollOf(n.Id) : _motion.TargetOf(n.Id) ?? _store.ScrollOf(n.Id);
-            var to = Clamp(n.Id, new Point(
+            var unclamped = new Point(
                 st.OverflowX == Overflow.Scroll ? from.X - e.Delta.X : from.X,
-                st.OverflowY == Overflow.Scroll ? from.Y - e.Delta.Y : from.Y));
+                st.OverflowY == Overflow.Scroll ? from.Y - e.Delta.Y : from.Y);
+            var to = Clamp(n.Id, unclamped);
             if (to == from && _motion.TargetOf(n.Id) is null)
             {
+                if (elastic && !atEnd.IsAlive && unclamped != to)
+                {
+                    (atEnd, beyond) = (n, unclamped - to);
+                }
+
                 continue;
             }
 
@@ -529,6 +558,10 @@ public sealed partial class SignalWindow
             {
                 _motion.Stop(n.Id);
                 SetScroll(n.Id, to);
+                if (elastic && unclamped != to)
+                {
+                    StretchBy(n, unclamped - to, e.Phase == ScrollPhase.Momentum);
+                }
             }
             else
             {
@@ -537,6 +570,13 @@ public sealed partial class SignalWindow
             }
             return true;
         }
+
+        if (atEnd.IsAlive)
+        {
+            StretchBy(atEnd, beyond, e.Phase == ScrollPhase.Momentum);
+            return true;
+        }
+
         return false;
     }
 

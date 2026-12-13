@@ -29,6 +29,8 @@ public sealed partial class SignalWindow : IDisposable
     readonly IWindowHost? _windowHost;
     CursorStyle _cursor;
     bool _textInputSynced;
+    int _textInputVersion;
+    TextInputKind _textInputKind;
     int _textInputTarget;
     Bounds _imeArea;
     float _imeCursor;
@@ -59,6 +61,7 @@ public sealed partial class SignalWindow : IDisposable
     int _stamp;
     bool _repaint = true;
     bool _disposed;
+    bool _answersHitTest;
     readonly List<(int Id, int Gen)> _path = new();
     readonly List<(int Id, int Gen)> _downPath = new();
     int _downClicks;
@@ -306,6 +309,12 @@ public sealed partial class SignalWindow : IDisposable
     /// <remarks>A screen reader, if one is reading the window, hears of what changed.</remarks>
     public bool Draw()
     {
+        if (_store.HasWindowDrag && !_answersHitTest && _windowHost != null)
+        {
+            _answersHitTest = true;
+            _windowHost.SetHitTest(RegionAt);
+        }
+
         bool drew = DrawFrame();
         if (drew)
         {
@@ -527,7 +536,7 @@ public sealed partial class SignalWindow : IDisposable
         {
             UpdateCursor();
         }
-        if (!_textInputSynced)
+        if (!_textInputSynced || _textInputVersion != _store.TextInputVersion)
         {
             UpdateTextInput();
         }
@@ -573,6 +582,11 @@ public sealed partial class SignalWindow : IDisposable
 
             placed.Clear();
         }
+        if (_store.HasSticky)
+        {
+            (_sticky ??= new()).Port = new Bounds(0, 0, vp.Width, vp.Height);
+        }
+
         PaintNode(_root.Id, Point.Zero, window, TextStyle.Default, scale);
         PaintOverlays(window, scale);
         PaintPreview(window, scale);
@@ -734,6 +748,14 @@ public sealed partial class SignalWindow : IDisposable
         {
             at = new Point(box.X, box.Y);
         }
+        else if (_store.HasSticky)
+        {
+            ref var fx = ref _store.EffectsOf(id);
+            if (fx.Sticky)
+            {
+                at = Stuck(id, fx.StickTo, parentOrigin, in box, at);
+            }
+        }
 
         var b = new Bounds(at.X, at.Y, box.Width, box.Height);
         bool noHits = _noHits;
@@ -881,7 +903,8 @@ public sealed partial class SignalWindow : IDisposable
         bool own = (ui.Flags & UiFlags.OwnBackground) != 0;
         var background = _store.BackgroundOf(in ui, in st);
         ui.Quad = Painter.PaintBox(_scene, st, background, b, mask, scale, hovered,
-            reserve: own || st.HoverBackground.HasValue || (ui.Flags & UiFlags.StateStyled) != 0);
+            reserve: own || st.HoverBackground.HasValue || (ui.Flags & UiFlags.StateStyled) != 0,
+            backdrop: (ui.Flags & UiFlags.Effects) != 0 ? _store.BackdropOf(id) : 0);
         if ((ui.Flags & UiFlags.Text) != 0)
         {
             _store.PaintText(id, _host.Text, _scene, b.Origin, _store.WithOwnColor(in ui, ts.Refine(st)), mask, scale);
@@ -940,10 +963,22 @@ public sealed partial class SignalWindow : IDisposable
                     tree.MarkMoved(id, MoveMarks.Scrolled);
                 }
                 origin -= s;
+                if (_gestures is { Stretches.Count: > 0 })
+                {
+                    origin -= StretchOf(id);
+                }
             }
-            for (int c = first; c != 0; c = tree.NextSibling(c))
+
+            if (_store.HasSticky)
             {
-                PaintNode(c, origin, cmask, cts, scale);
+                PaintChildrenSticky(in st, b, first, origin, cmask, cts, scale);
+            }
+            else
+            {
+                for (int c = first; c != 0; c = tree.NextSibling(c))
+                {
+                    PaintNode(c, origin, cmask, cts, scale);
+                }
             }
 
             if (scroller)
@@ -963,6 +998,108 @@ public sealed partial class SignalWindow : IDisposable
     }
 
     readonly Stack<Bounds> _cullStack = new();
+
+    /// <summary>What painting sticky nodes needs, made with the window's first one: a window with none keeps only this reference.</summary>
+    sealed class StickyPaint
+    {
+        /// <summary>The inside of the view that scrolls what is being painted, where sticky nodes stick, in paint space.</summary>
+        public Bounds Port;
+
+        /// <summary>Sticky children waiting for their siblings to paint, a stack shared by every level of the walk.</summary>
+        public readonly List<int> Later = [];
+    }
+
+    StickyPaint? _sticky;
+
+    /// <summary>
+    /// A node's children, in a store that holds sticky nodes: in order, the sticky ones after the rest, as CSS paints
+    /// positioned boxes after the boxes in flow, and with the node's inside as where they stick if it scrolls them.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    void PaintChildrenSticky(in Style st, Bounds b, int first, Point origin, Bounds cmask, TextStyle cts, float scale)
+    {
+        var sticky = _sticky ??= new();
+        var port = sticky.Port;
+        if (LayoutTree.IsScrollContainer(st))
+        {
+            sticky.Port = Painter.Inner(st, b);
+        }
+
+        var tree = _store.Tree;
+        var waiting = sticky.Later;
+        int later = waiting.Count;
+        for (int c = first; c != 0; c = tree.NextSibling(c))
+        {
+            if ((_store.Ui[c].Flags & UiFlags.Effects) != 0 && _store.IsSticky(c))
+            {
+                waiting.Add(c);
+                continue;
+            }
+
+            PaintNode(c, origin, cmask, cts, scale);
+        }
+
+        for (int i = later; i < waiting.Count; i++)
+        {
+            PaintNode(waiting[i], origin, cmask, cts, scale);
+        }
+
+        waiting.RemoveRange(later, waiting.Count - later);
+        sticky.Port = port;
+    }
+
+    /// <summary>
+    /// Where a sticky node is drawn: where layout put it, moved to stay the distances it asks from the edges of the view
+    /// that scrolls it, but never out of the box that holds it, nor past where layout put it away from that edge.
+    /// </summary>
+    Point Stuck(int id, Edges edges, Point parentOrigin, in LayoutBox box, Point at)
+    {
+        var tree = _store.Tree;
+        int parent = tree.Parent(id);
+        Bounds holder;
+        var port = _sticky!.Port;
+        if (parent == 0)
+        {
+            holder = port;
+        }
+        else
+        {
+            ref readonly var pst = ref tree.StyleOf(parent);
+            ref readonly var pbox = ref tree.Box(parent);
+            if (LayoutTree.IsScrollContainer(pst))
+            {
+                var content = tree.ContentSize(parent);
+                holder = new Bounds(parentOrigin.X, parentOrigin.Y, MathF.Max(content.Width, pbox.Width), MathF.Max(content.Height, pbox.Height));
+            }
+            else
+            {
+                holder = Painter.Inner(pst, new Bounds(parentOrigin.X, parentOrigin.Y, pbox.Width, pbox.Height));
+                var p = pst.Padding;
+                holder = new Bounds(holder.X + p.Left, holder.Y + p.Top, MathF.Max(0, holder.Width - p.Horizontal), MathF.Max(0, holder.Height - p.Vertical));
+            }
+        }
+
+        float x = at.X, y = at.Y;
+        if (!float.IsNaN(edges.Top) && y < port.Y + edges.Top)
+        {
+            y = MathF.Max(at.Y, MathF.Min(port.Y + edges.Top, holder.Bottom - box.Height));
+        }
+        else if (!float.IsNaN(edges.Bottom) && y + box.Height > port.Bottom - edges.Bottom)
+        {
+            y = MathF.Min(at.Y, MathF.Max(port.Bottom - edges.Bottom - box.Height, holder.Y));
+        }
+
+        if (!float.IsNaN(edges.Left) && x < port.X + edges.Left)
+        {
+            x = MathF.Max(at.X, MathF.Min(port.X + edges.Left, holder.Right - box.Width));
+        }
+        else if (!float.IsNaN(edges.Right) && x + box.Width > port.Right - edges.Right)
+        {
+            x = MathF.Min(at.X, MathF.Max(port.Right - edges.Right - box.Width, holder.X));
+        }
+
+        return new Point(x, y);
+    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     void LiveClip(in Bounds inner)
@@ -1293,7 +1430,7 @@ public sealed partial class SignalWindow : IDisposable
         {
             _imeArea = area;
             _imeCursor = cursor;
-            _windowHost.StartTextInput(area, cursor);
+            _windowHost.StartTextInput(area, cursor, _textInputKind);
         }
     }
 
@@ -1338,6 +1475,35 @@ public sealed partial class SignalWindow : IDisposable
     /// can free nodes further along the path.
     /// </summary>
     void HitTest(Point p, List<(int Id, int Gen)> path) => HitTest(p, path, _lastScale);
+
+    /// <summary>Gets what a press at a point does: drag the window, where the topmost node there was made with <see cref="Node.WindowDrag(bool)"/>, or go to the content.</summary>
+    /// <param name="point">The point, in logical pixels from the window's top-left corner.</param>
+    /// <returns><see cref="WindowRegion.Drag"/> if a press there drags the window; otherwise, <see cref="WindowRegion.Client"/>.</returns>
+    /// <remarks>
+    /// It reads what the last frame drew, as the pointer does: the topmost node the frame left a hitbox for decides, so a
+    /// button inside a title bar, or an overlay over it, keeps its presses. The window answers its host's hit test with
+    /// it once a node drags the window.
+    /// </remarks>
+    public WindowRegion RegionAt(Point point)
+    {
+        if (!_store.HasWindowDrag || _disposed)
+        {
+            return WindowRegion.Client;
+        }
+
+        var hits = _hits;
+        for (int i = _hitCount - 1; i >= 0; i--)
+        {
+            if (Hit(hits[i], point, _lastScale))
+            {
+                int id = hits[i].Id;
+                return _store.Tree.IsLive(id, hits[i].Gen) && _store.IsWindowDrag(id) && !_store.IsDisabled(id)
+                    ? WindowRegion.Drag : WindowRegion.Client;
+            }
+        }
+
+        return WindowRegion.Client;
+    }
 
     Node At(List<(int Id, int Gen)> list, int i) { var (id, gen) = list[i]; return new Node(_store, id, gen); }
 
@@ -1562,12 +1728,13 @@ public sealed partial class SignalWindow : IDisposable
             return;
         }
 
+        _textInputVersion = _store.TextInputVersion;
         var tree = _store.Tree;
         int target = 0;
         var focused = Focused;
         if (focused.IsAlive && (_store.Ui[focused.Id].Flags & UiFlags.Editor) != 0)
         {
-            target = focused.Id;
+            target = _store.EditorRef(focused.Id).ReadOnly ? 0 : focused.Id;
         }
         else
         {
@@ -1588,7 +1755,8 @@ public sealed partial class SignalWindow : IDisposable
         var box = tree.Box(target);
         _imeArea = new Bounds(at.X, at.Y, box.Width, box.Height);
         _imeCursor = 0;
-        _windowHost.StartTextInput(_imeArea, 0);
+        _textInputKind = (_store.Ui[target].Flags & UiFlags.Editor) != 0 && _store.EditorRef(target).Secret != null ? TextInputKind.Password : TextInputKind.Text;
+        _windowHost.StartTextInput(_imeArea, 0, _textInputKind);
         if ((_store.Ui[target].Flags & UiFlags.Editor) != 0)
         {
             _repaint = true;
@@ -1671,6 +1839,7 @@ public sealed partial class SignalWindow : IDisposable
                     return took;
                 }
             case ScrollWheelEvent s: return OnScroll(s);
+            case PinchEvent p: return OnPinch(p);
             case KeyDownEvent k: return OnKeyDown(k);
             case KeyUpEvent k: return OnKeyUp(k);
             case TextInputEvent t: return OnTextInput(t);
@@ -2517,7 +2686,7 @@ public sealed partial class SignalWindow : IDisposable
 
     bool ReachedInTextAndLists(int id, UiFlags flags) =>
         (flags & UiFlags.Editor) != 0
-        || _store.AccessOf(id)?.Role is Role.TextField or Role.TextArea or Role.SearchBox or Role.ComboBox
+        || _store.AccessOf(id)?.Role is Role.TextField or Role.TextArea or Role.SearchBox or Role.PasswordField or Role.ComboBox
             or Role.List or Role.ListBox or Role.Tree or Role.Table or Role.Grid;
 
     void ScanTabOrder(int id, int root, ref TabScan s)
@@ -2593,6 +2762,11 @@ public sealed partial class SignalWindow : IDisposable
         }
 
         _disposed = true;
+        if (_answersHitTest)
+        {
+            _windowHost?.SetHitTest(null);
+        }
+
         if (_menuBar != null)
         {
             NativeMenus.Closed(this);

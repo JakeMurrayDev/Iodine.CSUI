@@ -68,22 +68,29 @@ internal static class TestColorFont
     const int V0Glyph = FirstColor + 7;
     const int GlyphCount = FirstColor + 10;
 
-    /// <summary>The font's bytes.</summary>
-    public static byte[] Bytes()
+    /// <summary>
+    /// The font's bytes: by default the family "Iodine Test Color" from A, else another family from another code point;
+    /// without <paramref name="color"/>, its outlines alone.
+    /// </summary>
+    public static byte[] Bytes(string family = "Iodine Test Color", char first = 'A', short ascender = 800, bool color = true)
     {
         var tables = new SortedDictionary<string, byte[]>(StringComparer.Ordinal)
         {
-            ["COLR"] = Colr(),
-            ["CPAL"] = Cpal(),
             ["OS/2"] = Os2(),
-            ["cmap"] = Cmap(),
+            ["cmap"] = Cmap(first),
             ["head"] = Head(),
-            ["hhea"] = Hhea(),
+            ["hhea"] = Hhea(ascender),
             ["hmtx"] = Hmtx(),
             ["maxp"] = Maxp(),
-            ["name"] = Name(),
+            ["name"] = Name(family),
             ["post"] = Post(),
         };
+        if (color)
+        {
+            tables["COLR"] = Colr();
+            tables["CPAL"] = Cpal();
+        }
+
         var (glyf, loca) = GlyfLoca();
         tables["glyf"] = glyf;
         tables["loca"] = loca;
@@ -317,11 +324,11 @@ internal static class TestColorFont
         return w.ToArray();
     }
 
-    static byte[] Hhea()
+    static byte[] Hhea(short ascender)
     {
         var w = new Writer();
         w.U32(0x00010000);
-        w.I16(800); w.I16(-200); w.I16(0);
+        w.I16(ascender); w.I16(-200); w.I16(0);
         w.U16(1000); w.I16(0); w.I16(100); w.I16(900);
         w.I16(1); w.I16(0); w.I16(0);
         for (int i = 0; i < 4; i++)
@@ -388,12 +395,12 @@ internal static class TestColorFont
         return w.ToArray();
     }
 
-    static byte[] Cmap()
+    static byte[] Cmap(ushort first)
     {
         var w = new Writer();
         w.U16(0); w.U16(1);
         w.U16(3); w.U16(1); w.U32(12);
-        ushort first = 'A', last = (ushort)('A' + GlyphCount - FirstColor - 1);
+        ushort last = (ushort)(first + GlyphCount - FirstColor - 1);
         w.U16(4); w.U16(32); w.U16(0);
         w.U16(4); w.U16(4); w.U16(1); w.U16(0);
         w.U16(last); w.U16(0xFFFF);
@@ -404,9 +411,9 @@ internal static class TestColorFont
         return w.ToArray();
     }
 
-    static byte[] Name()
+    static byte[] Name(string family)
     {
-        string[] names = ["Iodine Test Color", "Regular", "Iodine Test Color Regular", "IodineTestColor-Regular"];
+        string[] names = [family, "Regular", family + " Regular", family.Replace(" ", "") + "-Regular"];
         ushort[] ids = [1, 2, 4, 6];
         var w = new Writer();
         w.U16(0); w.U16((ushort)names.Length); w.U16((ushort)(6 + 12 * names.Length));
