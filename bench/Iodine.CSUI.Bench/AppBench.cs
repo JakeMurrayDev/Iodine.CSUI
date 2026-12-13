@@ -142,10 +142,12 @@ static unsafe class AppBench
         md.AppendLine();
         md.AppendLine("A new process opens a 960 × 640 window holding a table of 1,000 rows and runs until its first frame has been presented. Wall time is the parent's clock from starting the process to reading the child's line; the child's own figure counts from the start time the OS gives the process.");
         md.AppendLine();
+        md.AppendLine("<!-- table: cold -->");
         md.AppendLine("| measure | first launch ms | median ms | min ms | max ms |");
         md.AppendLine("|---|---:|---:|---:|---:|");
         Row(md, "wall time, parent's clock", wall);
         Row(md, "since process start, child's clock", self);
+        md.AppendLine("<!-- /table -->");
         md.AppendLine();
         if (wall.Count < o.Launches)
         {
@@ -300,14 +302,18 @@ static unsafe class AppBench
         md.AppendLine();
         md.AppendLine(CultureInfo.InvariantCulture, $"The table of 1,000 rows in a 960 × 640 window on a {hz:F0} Hz display, presenting with Fifo (vsync). A thread posts an input to the loop every 30–70 ms: a wheel scroll (40%), a click selecting a row (30%), every tenth label changed (15%) or the counter (15%). The counter also moves every frame, so each refresh should bring a frame. Latency runs from posting the input to the end of the present that shows it, so it includes waiting for the loop and for the display; the OS's own input queue comes before it and isn't counted.");
         md.AppendLine();
+        md.AppendLine("<!-- table: latency -->");
         md.AppendLine("| inputs | p50 ms | p95 ms | p99 ms | max ms | inputs that changed nothing |");
         md.AppendLine("|---:|---:|---:|---:|---:|---:|");
         md.AppendLine(CultureInfo.InvariantCulture, $"| {latencies.Count} | {Percentile(sorted, 0.5):F2} | {Percentile(sorted, 0.95):F2} | {Percentile(sorted, 0.99):F2} | {(sorted.Count > 0 ? sorted[^1] : double.NaN):F2} | {unchanged} |");
+        md.AppendLine("<!-- /table -->");
         md.AppendLine();
         double expected = o.Seconds * hz;
+        md.AppendLine("<!-- table: frames -->");
         md.AppendLine("| frames presented | refreshes in the session | late presents (gap over 1.5 refreshes) | refreshes missed | longest gap ms | allocated on the UI thread | gen-0 GCs |");
         md.AppendLine("|---:|---:|---:|---:|---:|---:|---:|");
         md.AppendLine(CultureInfo.InvariantCulture, $"| {presents.Count} | {expected:F0} | {late} | {missed} | {worstGap:F2} | {allocated / 1024.0:F1} KB | {gcs} |");
+        md.AppendLine("<!-- /table -->");
         md.AppendLine();
         return presents.Count > 0;
     }
@@ -382,6 +388,7 @@ static unsafe class AppBench
             return false;
         }
 
+        md.AppendLine("<!-- table: soak -->");
         md.AppendLine("| minute | cycles | managed MB | resident MB | GPU bytes held | driver MB | UI nodes | graph nodes | reserved KB | renderers | timers |");
         md.AppendLine("|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
         int step = Math.Max(1, samples.Count / 10);
@@ -394,6 +401,7 @@ static unsafe class AppBench
             }
         }
 
+        md.AppendLine("<!-- /table -->");
         md.AppendLine();
         var first = samples[1];
         var last = samples[^1];
