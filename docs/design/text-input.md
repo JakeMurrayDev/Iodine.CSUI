@@ -69,12 +69,13 @@ Div().FlexRow().Gap(6).Children(
 **Undo.** Each field and area keeps its own history, made at its first edit.
 - **Grouping.** A run of typing is one step, as on macOS. Backspacing over what was just typed shrinks the step instead of starting another. Consecutive Backspaces join, and so do consecutive Deletes. Moving the caret, clicking, cut, paste and focus changes end a step.
 - **Undoing** puts back the text and the selection as they were before the step. Redo is lost at the next edit.
-- **Limits.** The newest 200 steps and 64K characters are kept, oldest dropped first. Steady typing allocates nothing.
+- **Limits.** The newest 200 steps and 64K characters are kept, oldest dropped first. Steady typing allocates nothing. A run of typing or erasing that reaches the limit drops older steps and keeps growing: it once wrote the next character into the step the limit had just moved, so undoing lost it.
 - Setting the text from outside (code or the bound signal) starts the history over.
 
 **Input methods.** While an input method composes (Japanese, Chinese, Korean, or an accent from a dead key), its text in progress shows in place of the selection, underlined thinly, with the part it is converting underlined thickly.
 - **Not text yet.** The text in progress is not the editor's text: `node.Text`, the bound signal and `changed` don't see it, and undo skips it. The keys are the input method's while it composes.
 - **Committing.** The result arrives as typed text, which replaces the text in progress and is one undo step. Losing focus while composing keeps what was composed. An empty composition cancels.
+- **A value set from outside cancels it.** A screen reader, Voice Control or an autofill tool setting the value through accessibility ends the composition first, as typed text does, so the new value replaces the text without it. Before, the editor kept offsets into the longer text, and reading the text, the next accessibility update and blurring all threw.
 - **Placement.** The input method's candidate window opens under the caret's line, at the caret, and follows it across lines.
 
 **The caret** blinks every 530 ms (`SignalWindow.CaretBlinkInterval`; zero keeps it solid), shows solid again after any key, click or edit, and shows only while the window is active.
