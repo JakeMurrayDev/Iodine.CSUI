@@ -55,7 +55,7 @@ public sealed class Autocomplete<TKey> : ComboboxBase<TKey>
     /// <param name="items">The options.</param>
     /// <param name="text">The signal holding the text, which the autocomplete reads and sets.</param>
     public Autocomplete(IKeyedCollection<TKey> items, Signal<string> text)
-        : base(items, new SelectionModel<TKey>(SelectionMode.None), text) => Effect(HighlightAlways);
+        : base(items, new SelectionModel<TKey>(SelectionMode.None), text) => _more = new LateStart(() => Effect(HighlightAlways));
 
     /// <summary>
     /// Gets or initializes what the list does as the user types: whether it narrows, and whether the field completes with

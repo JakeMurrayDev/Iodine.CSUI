@@ -55,7 +55,7 @@ public sealed class ListCollection<T, TKey> : IKeyedCollection<TKey>
     readonly Func<T, string?>? _text;
     readonly Func<T, bool>? _disabled;
     readonly Dictionary<TKey, int> _index = new();
-    readonly Memo<int> _version;
+    readonly LateMemo<int> _version;
     IReadOnlyList<T> _current = [];
     int _built;
 
@@ -70,7 +70,7 @@ public sealed class ListCollection<T, TKey> : IKeyedCollection<TKey>
         _key = key;
         _text = text;
         _disabled = disabled;
-        _version = Reactive.Memo(Index);
+        _version = new LateMemo<int>(Index);
     }
 
     /// <summary>Gets the items.</summary>
@@ -157,7 +157,7 @@ public sealed class FilteredCollection<TKey> : IKeyedCollection<TKey>, IReadOnly
 {
     readonly Func<string?> _query;
     readonly List<int> _matches = new();
-    readonly Memo<int> _version;
+    readonly LateMemo<int> _version;
     bool[] _matched = [];
     TextFilter? _filter;
     bool _all = true;
@@ -170,7 +170,7 @@ public sealed class FilteredCollection<TKey> : IKeyedCollection<TKey>, IReadOnly
     {
         Source = source;
         _query = query;
-        _version = Reactive.Memo(Build);
+        _version = new LateMemo<int>(Build);
     }
 
     /// <summary>Gets the items filtered.</summary>
@@ -562,7 +562,7 @@ public sealed class TreeCollection<T, TKey> : IKeyedCollection<TKey>, ITreeRows<
     readonly Func<T, bool>? _disabled;
     readonly Dictionary<TKey, int> _index = new();
     readonly List<TreeRow> _rows = new();
-    readonly Memo<int> _version;
+    readonly LateMemo<int> _version;
     List<T> _items = new();
     int _built;
 
@@ -580,7 +580,7 @@ public sealed class TreeCollection<T, TKey> : IKeyedCollection<TKey>, ITreeRows<
         _key = key;
         _text = text;
         _disabled = disabled;
-        _version = Reactive.Memo(Flatten);
+        _version = new LateMemo<int>(Flatten);
     }
 
     /// <summary>Gets the keys of the expanded items.</summary>

@@ -69,7 +69,7 @@ public sealed class Tabs<T>
     readonly Selector<ValueKey<T>> _selected;
     readonly Signal<int> _version = Signal(0);
     readonly Signal<ActivationDirection> _direction = Signal(ActivationDirection.None);
-    readonly FrameCallback _check;
+    FrameCallback _check = null!;
     Node _list;
     T _previous;
     bool _initialPending, _honorInitial, _hadTabs, _choosing;
@@ -96,10 +96,15 @@ public sealed class Tabs<T>
         _selected = new Selector<ValueKey<T>>(() => new ValueKey<T>(Value.Value));
         _composite = new Composite { HomeAndEnd = true };
         _composite.Orientation = Iodine.CSUI.Orientation.Horizontal;
-        _check = EveryFrame(_ => { _check!.Pause(); Choose(); });
-        Effect(Watch);
-        Effect(Follow);
+        _start = new LateStart(() =>
+        {
+            _check = EveryFrame(_ => { _check.Pause(); Choose(); });
+            Effect(Watch);
+            Effect(Follow);
+        });
     }
+
+    readonly LateStart _start;
 
     /// <summary>Gets the signal that holds the selected tab's value.</summary>
     /// <value>The selected tab's value, or <c>default</c> (<see langword="null"/>) when none is.</value>
@@ -160,13 +165,18 @@ public sealed class Tabs<T>
     /// <summary>Makes a node the tabs' root: it holds the list and the panels.</summary>
     /// <param name="node">The node.</param>
     /// <returns>The node.</returns>
-    public Node Root(Node node) => node;
+    public Node Root(Node node)
+    {
+        _start.Ensure();
+        return node;
+    }
 
     /// <summary>Makes a node the tab list: a tab list to assistive technology, whose arrow keys move between its tabs.</summary>
     /// <param name="node">The list.</param>
     /// <returns>The node.</returns>
     public Node List(Node node)
     {
+        _start.Ensure();
         _list = node;
         _version.Set(_version.Peek() + 1);
         node.Role(Role.TabList);
@@ -188,6 +198,7 @@ public sealed class Tabs<T>
     /// <returns>The node.</returns>
     public Node Tab(Node node, T value, Func<bool>? disabled = null)
     {
+        _start.Ensure();
         var entry = new TabEntry(node, value, disabled);
         _tabs.Add(entry);
         _entries[node] = entry;
@@ -227,6 +238,7 @@ public sealed class Tabs<T>
     /// </remarks>
     public Node Indicator(Node node)
     {
+        _start.Ensure();
         ref var st = ref node.StyleRef;
         st.Position = Position.Absolute;
         bool vertical = Orientation == Iodine.CSUI.Orientation.Vertical;
@@ -257,6 +269,7 @@ public sealed class Tabs<T>
     /// </remarks>
     public Node Panel(Node into, T value, Func<Node> build, bool keepMounted = false)
     {
+        _start.Ensure();
         var presence = new Presence(() => IsSelected(value));
         Node Make()
         {

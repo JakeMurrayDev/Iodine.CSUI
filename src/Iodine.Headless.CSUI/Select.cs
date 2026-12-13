@@ -43,8 +43,27 @@ public sealed class Select<TKey>
     readonly Popup _store;
     readonly SelectableList<TKey> _list;
     readonly Typeahead _typeahead;
-    readonly Memo<Overlap> _aligned;
-    readonly Memo<float> _content;
+    readonly LateStart _start;
+    Memo<Overlap> _aligned;
+    Memo<float> _content;
+
+    Memo<Overlap> Aligns
+    {
+        get
+        {
+            _start.Ensure();
+            return _aligned;
+        }
+    }
+
+    Memo<float> ContentHeight
+    {
+        get
+        {
+            _start.Ensure();
+            return _content;
+        }
+    }
     readonly Signal<Grown> _grow = Signal(default(Grown));
     readonly Signal<Node> _scroller = Signal<Node>(default);
     readonly List<Node> _texts = new();
@@ -104,8 +123,11 @@ public sealed class Select<TKey>
         };
         _chooseTimer = Ticker(() => _chooseArmed = true);
         _arrowTimer = Ticker(ArrowTick);
-        _content = Memo(() => _scroller.Value is { IsAlive: true } view ? view.ScrollState().Content.Height : 0f);
-        _aligned = Memo(Measure);
+        _start = new LateStart(() =>
+        {
+            _content = Memo(() => _scroller.Value is { IsAlive: true } view ? view.ScrollState().Content.Height : 0f);
+            _aligned = Memo(Measure);
+        });
     }
 
     /// <summary>Gets the options.</summary>
@@ -188,7 +210,7 @@ public sealed class Select<TKey>
     /// <summary>Gets a value indicating whether the open list lies over the trigger, not below it.</summary>
     /// <value><see langword="true"/> if the list lies over the trigger; otherwise, <see langword="false"/>.</value>
     /// <remarks>It is read as a signal.</remarks>
-    public bool Aligned => _aligned.Value.On;
+    public bool Aligned => Aligns.Value.On;
 
     /// <summary>Gets why the list last opened or closed.</summary>
     /// <value>The reason.</value>
@@ -223,7 +245,7 @@ public sealed class Select<TKey>
         {
             using (UntrackScope())
             {
-                return _aligned.Value.On;
+                return Aligns.Value.On;
             }
         }
     }
@@ -363,14 +385,14 @@ public sealed class Select<TKey>
 
         node.OnWheel(Wheel);
         node.Bind(() => node.ScrollState(), Scrolled);
-        node.Bind(() => _aligned.Value, (n, a) => Size(n, in a));
+        node.Bind(() => Aligns.Value, (n, a) => Size(n, in a));
         return node;
     }
 
     /// <summary>Makes a node an arrow pointing at the trigger, shown while the list is below it.</summary>
     /// <param name="node">The arrow.</param>
     /// <returns>The node.</returns>
-    public Node Arrow(Node node) => _store.Arrow(node).Hidden(() => _aligned.Value.On);
+    public Node Arrow(Node node) => _store.Arrow(node).Hidden(() => Aligns.Value.On);
 
     /// <summary>Makes a node the option with a key.</summary>
     /// <param name="node">The option.</param>
@@ -630,7 +652,7 @@ public sealed class Select<TKey>
         return default;
     }
 
-    ModalMode Layer() => Modal || _aligned.Value.On ? ModalMode.BlockPointer : ModalMode.None;
+    ModalMode Layer() => Modal || Aligns.Value.On ? ModalMode.BlockPointer : ModalMode.None;
 
     void Settled(bool opened)
     {
@@ -920,7 +942,7 @@ public sealed class Select<TKey>
 
         var v = _value.IsAlive ? _value.WindowBounds().Box : t;
         var inside = scroller.BoundsIn(positioner);
-        float content = _content.Value;
+        float content = ContentHeight.Value;
         if (content <= 0)
         {
             return default;
@@ -998,7 +1020,7 @@ public sealed class Select<TKey>
 
     AnchorPlacement? Place(Node positioner)
     {
-        var a = _aligned.Value;
+        var a = Aligns.Value;
         if (!a.On)
         {
             return null;
@@ -1046,7 +1068,7 @@ public sealed class Select<TKey>
         Overlap a;
         using (UntrackScope())
         {
-            a = _aligned.Value;
+            a = Aligns.Value;
         }
 
         if (!a.On)
@@ -1075,7 +1097,7 @@ public sealed class Select<TKey>
         Overlap a;
         using (UntrackScope())
         {
-            a = _aligned.Value;
+            a = Aligns.Value;
         }
 
         if (a.On && MathF.Abs(state.Offset.Y - a.Scroll) > 0.5f)
@@ -1089,7 +1111,7 @@ public sealed class Select<TKey>
         Overlap a;
         using (UntrackScope())
         {
-            a = _aligned.Value;
+            a = Aligns.Value;
         }
 
         if (!a.On)

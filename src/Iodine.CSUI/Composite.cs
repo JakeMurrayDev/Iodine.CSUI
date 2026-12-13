@@ -71,8 +71,10 @@ public sealed class Composite
     public Composite()
     {
         _direction = ReadingDirection.Value;
-        Effect(PlaceTabStop);
+        _start = new LateStart(() => Effect(PlaceTabStop));
     }
+
+    readonly LateStart _start;
 
     Orientation? _orientation;
     bool _loop = true, _homeAndEnd, _oneTabStop = true;
@@ -124,6 +126,7 @@ public sealed class Composite
     /// <returns><paramref name="node"/>, for chaining.</returns>
     public Node Root(Node node)
     {
+        _start.Ensure();
         _root = node;
         node.OnKeyDown(_onKey ??= OnKey);
         return node;
@@ -150,6 +153,7 @@ public sealed class Composite
     /// <returns><paramref name="node"/>, for chaining.</returns>
     public Node Item(Node node, Func<bool>? disabled = null, bool focusableWhenDisabled = false, Func<bool>? active = null)
     {
+        _start.Ensure();
         var entry = new Entry(this, node, disabled, focusableWhenDisabled, active);
         _items.Add(entry);
         _entries[node] = entry;

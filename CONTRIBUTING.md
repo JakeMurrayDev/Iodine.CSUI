@@ -57,6 +57,7 @@ The build and the policy tests enforce the conventions of the Iodine projects ([
 | `samples/Iodine.CSUI.Apps` | The table app and colour grid for each model, the signals contact form, the drawing gallery, the layout page and the services page |
 | `samples/Iodine.CSUI.Demo` | Interactive window |
 | `samples/Iodine.CSUI.Playground` | Every feature and headless family on a page of its own, to try by hand |
+| `samples/Iodine.CSUI.Tracker` | The reference app: an issue tracker over 100,000 issues kept in a local journal, with drafts, a board, a second window and a form that checks titles against the store |
 | `.github/workflows` | CI: build, tests and Native AOT on macOS, Linux and Windows; the policy tests and the guide on Linux; windows closing and quitting, in real windows, on macOS |
 | `external/Iodine.Validation` | Iodine.Validation, a git submodule on its `master` branch, which the adapter builds against until it is on NuGet |
 | `eng` | `update-public-api.sh`, `pack.sh`, the consumer app CI builds from the packages (`consumer`), and the allow-list of suppressions with their reasons |

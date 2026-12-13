@@ -54,6 +54,26 @@ dotnet run -c Release --project samples/Iodine.CSUI.Playground
 
 The playground is a window of its own for trying everything by hand: each feature of the framework, and every headless family, on 25 pages with controls that change what they show (signals, text, editing, drawing, layout, lists, drag and drop, collections, forms, motion, services, the native shell, accessibility and tools; then buttons, choices, displays, disclosure, inputs, popups, menus, pickers and toasts; then the [Mac skin](design/skins.md#skins-iodinecsuiskinsmac), every control in light and dark side by side). **⌥1** to **⌥9** jump between pages, **F6** takes focus to the toasts, and **⌥⌘I** opens DevTools on whatever is showing. `--check` visits every page with the pointer and Tab, prints anything that threw and quits, with exit code 1 if anything did (or if the window closed first), and `--check-fails` makes one error on purpose to show the check fails; `--shots DIR` draws every page off screen, whole, into PNGs (`--light` for the light theme). A macOS publish (`dotnet publish samples/Iodine.CSUI.Playground -c Release -r osx-arm64 -p:PublishAot=true -o out/playground`) also makes `Iodine Playground.app`, from which notifications show.
 
+```bash
+dotnet run -c Release --project samples/Iodine.CSUI.Tracker
+```
+
+The tracker is the reference app: an issue tracker over 100,000 issues, built the way an app outside this repository would be.
+- **The inbox** sorts and filters every issue and picks them by keys or pointer: **Shift** and **⌘** pick several, **F2** renames a row in place, **⌘C** and **⌘V** copy issues out as text and HTML and paste each line in as a new one, and **⌘⌫** deletes after asking.
+- **An issue's editor** has its title, status, priority, labels from a combobox, and a description with formats.
+  - Every change is a draft until saved (**⌘S**). A draft outlives sorting, filtering and scrolling, and Revert puts it back.
+  - A save takes the store's simulated latency, 300 ms, and can be cancelled while under way.
+  - **⌘⇧O** opens the issue in a window of its own. Its draft is the same one, edited there until that window closes.
+- **⌘2** shows a board of the cycle, where cards drag between columns and before one another.
+- **⌘N** opens a new issue, whose title is checked against the store as it is typed.
+- **Closing over unsaved drafts** asks first: save them, discard them, or cancel and keep working.
+
+What was saved is kept as a journal of changes over a seeded store, in the user's local app data under `Iodine Tracker`.
+- `--data DIR` keeps it elsewhere.
+- `--issues N` and `--seed N` choose the store a new journal starts from.
+- `--smoke` drives the app in a real window through the same input a person gives, checks what it should and quits with 0 if everything held. On macOS it also checks what VoiceOver is given.
+- `--soak MINUTES` opens, uses and closes it offscreen until the time is up, and fails unless managed memory, the live counts of graph records and nodes, and GPU memory stay flat.
+
 The demo also publishes as a Native AOT executable (about 5 MB, plus `libSDL3`, `libwgpu_native`, `libHarfBuzzSharp` and `libaccesskit`). On macOS the publish also makes `Iodine Demo.app`, which notifications need; `--notify-check`, run from inside it (`"out/demo/Iodine Demo.app/Contents/MacOS/Iodine.CSUI.Demo" --notify-check`), shows, replaces and removes notifications. Iodine's own assemblies and the SDL bindings produce no trim or AOT warnings. The six remaining warnings come from Silk.NET's native-library path probing for WebGPU and are harmless when the libraries sit next to the executable.
 
 Three demo flags measure the event loop: `--exit-after N` sits idle and reports the CPU used from second 1 to second N; `--latency N` has another thread post a pointer move every 50 ms and reports the time to wake and to present; `--smoke N` drives every model through the real window, then the gallery, the layout page and the services page, and exits.

@@ -360,6 +360,146 @@ public static class Reactive
     }
 }
 
+/// <summary>
+/// A memo a model object keeps, such as a collection's index. Made where an owner runs, it belongs to that owner, as any
+/// memo does. Made outside every owner, as a model kept in an app's own fields is, it waits for its first read and
+/// joins the outermost owner around that, the window's root, so it goes when that window goes, and is made again if
+/// read again later. Read first where no owner is around, it is made outside every owner and lives on, as a memo made
+/// outside one does.
+/// </summary>
+internal sealed class LateMemo<T>
+{
+    readonly Func<T> _fn;
+    Memo<T> _memo;
+    bool _late;
+
+    internal LateMemo(Func<T> fn)
+    {
+        _fn = fn;
+        if (Graph.Current.CurrentOwner != 0)
+        {
+            _memo = Reactive.Memo(fn);
+        }
+        else
+        {
+            _late = true;
+        }
+    }
+
+    internal T Value
+    {
+        get
+        {
+            if (_late && _memo.IsDisposed)
+            {
+                Make();
+            }
+
+            return _memo.Value;
+        }
+    }
+
+    internal T Peek()
+    {
+        if (_late && _memo.IsDisposed)
+        {
+            Make();
+        }
+
+        return _memo.Peek();
+    }
+
+    void Make()
+    {
+        var g = Graph.Current;
+        var owner = g.LastingOwner();
+        if (owner.Id == 0)
+        {
+            _late = false;
+        }
+
+        g.RunAs(owner, static late => late._memo = Reactive.Memo(late._fn), this);
+    }
+}
+
+/// <summary>
+/// Starts the effects, memos and frame callbacks a reusable part runs for the window that shows it, such as a group
+/// keeping its Tab stop, so that a part an app keeps in a field doesn't keep them, and the app, alive for good.
+/// </summary>
+/// <remarks>
+/// <para>Made where an owner runs (inside a window's build, an effect or <see cref="Reactive.Root{T}"/>), it starts
+/// at once, and what it makes belongs to that owner, as anything made there does.</para>
+/// <para>Made outside every owner, as a part kept in an app's own field is, it waits. The first <see cref="Ensure"/>
+/// starts it under the outermost owner around that call, through any list rows and branches: the window's root, or a
+/// root the app made. What it made goes when that window goes, and an <see cref="Ensure"/> after that starts it again.
+/// Call <see cref="Ensure"/> from each method that builds a node of the part, and before reading a memo it made. Where
+/// no owner is around even then, it starts outside every owner and lives on, as an effect made outside one does. A
+/// part shown in two windows at once runs under the first; once that window closes, it starts again the next time the
+/// other builds a node of it.</para>
+/// <para>The function runs untracked, and runs again each time it starts: it should only make computations and keep
+/// their handles, holding its state elsewhere.</para>
+/// <example>
+/// <code>
+/// public Tabs()
+/// {
+///     _start = new LateStart(() => Effect(Follow));
+/// }
+///
+/// public Node List(Node node)
+/// {
+///     _start.Ensure();
+///     return node.Role(Role.TabList);
+/// }
+/// </code>
+/// </example>
+/// <para>Use it on the UI thread, as every handle.</para>
+/// </remarks>
+public sealed class LateStart
+{
+    readonly Action _start;
+    Owner _under;
+    bool _late;
+
+    /// <summary>Initializes a new instance of the <see cref="LateStart"/> class, and starts it at once if an owner
+    /// runs.</summary>
+    /// <param name="start">Makes the part's effects, memos and frame callbacks.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="start"/> is <see langword="null"/>.</exception>
+    public LateStart(Action start)
+    {
+        ArgumentNullException.ThrowIfNull(start);
+        _start = start;
+        if (Graph.Current.CurrentOwner != 0)
+        {
+            start();
+        }
+        else
+        {
+            _late = true;
+        }
+    }
+
+    /// <summary>
+    /// Starts it, if it was made outside every owner and has not started, or what it started has gone with its
+    /// window.
+    /// </summary>
+    public void Ensure()
+    {
+        if (!_late || !_under.IsDisposed)
+        {
+            return;
+        }
+
+        var g = Graph.Current;
+        _under = g.LastingOwner();
+        if (_under.Id == 0)
+        {
+            _late = false;
+        }
+
+        g.RunAs(_under, static start => start(), _start);
+    }
+}
+
 /// <summary>Specifies how up to date a computation is.</summary>
 public enum State : byte
 {
@@ -689,22 +829,25 @@ public readonly struct Memo<T> : IEquatable<Memo<T>>
 /// <typeparam name="TKey">The type of the keys.</typeparam>
 /// <remarks>
 /// Changing the selection runs again only the computations that read the old key and the new one, instead of every
-/// row's. Each observed key is one graph record, with no object per key, released with its last observer.
+/// row's. Each observed key is one graph record, with no object per key, released with its last observer. Made outside
+/// every owner, as one kept in an app's field is, it starts following its source at its first read in a window and stops
+/// when that window goes (see <see cref="LateStart"/>).
 /// </remarks>
 public sealed class Selector<TKey> : IKeyedSource where TKey : notnull
 {
     readonly KeyedNodes<TKey> _keys = new();
     static readonly EqualityComparer<TKey> Eq = EqualityComparer<TKey>.Default;
+    readonly LateStart _start;
     TKey _current = default!;
     bool _has;
 
     /// <summary>Initializes a new instance of the <see cref="Selector{TKey}"/> class.</summary>
     /// <param name="source">Gives the selected key; the selector follows it as it changes.</param>
-    public Selector(Func<TKey> source) => Reactive.Bind(this, source, static (s, v) => s.Select(v));
+    public Selector(Func<TKey> source) => _start = new LateStart(() => Reactive.Bind(this, source, static (s, v) => s.Select(v)));
 
     /// <summary>Initializes a new instance of the <see cref="Selector{TKey}"/> class.</summary>
     /// <param name="source">The signal holding the selected key.</param>
-    public Selector(Signal<TKey> source) => Reactive.Bind(this, source, static (s, v) => s.Select(v));
+    public Selector(Signal<TKey> source) => _start = new LateStart(() => Reactive.Bind(this, source, static (s, v) => s.Select(v)));
 
     void Select(TKey v)
     {
@@ -734,6 +877,7 @@ public sealed class Selector<TKey> : IKeyedSource where TKey : notnull
     /// <see langword="false"/>.</returns>
     public bool IsSelected(TKey key)
     {
+        _start.Ensure();
         _keys.Track(this, key);
         return _has && Eq.Equals(key, _current);
     }
@@ -749,21 +893,24 @@ public sealed class Selector<TKey> : IKeyedSource where TKey : notnull
 /// <remarks>
 /// A change to the set runs again only the computations for the keys that came into it or left it. For a toggle group,
 /// whose pressed values are a set, pressing one restyles the toggles that changed, not every toggle.
+/// Made outside every owner, it starts following its source at its first read in a window and stops when that window
+/// goes (see <see cref="LateStart"/>).
 /// </remarks>
 public sealed class SetSelector<TKey> : IKeyedSource where TKey : notnull
 {
     readonly KeyedNodes<TKey> _keys = new();
     static readonly EqualityComparer<TKey> Eq = EqualityComparer<TKey>.Default;
+    readonly LateStart _start;
     ImmutableArray<TKey> _current = ImmutableArray<TKey>.Empty;
 
     /// <summary>Initializes a new instance of the <see cref="SetSelector{TKey}"/> class.</summary>
     /// <param name="source">Gives the set; the selector follows it as it changes. A default array counts as
     /// empty.</param>
-    public SetSelector(Func<ImmutableArray<TKey>> source) => Reactive.Bind(this, source, static (s, v) => s.Select(v));
+    public SetSelector(Func<ImmutableArray<TKey>> source) => _start = new LateStart(() => Reactive.Bind(this, source, static (s, v) => s.Select(v)));
 
     /// <summary>Initializes a new instance of the <see cref="SetSelector{TKey}"/> class.</summary>
     /// <param name="source">The signal holding the set. A default array counts as empty.</param>
-    public SetSelector(Signal<ImmutableArray<TKey>> source) => Reactive.Bind(this, source, static (s, v) => s.Select(v));
+    public SetSelector(Signal<ImmutableArray<TKey>> source) => _start = new LateStart(() => Reactive.Bind(this, source, static (s, v) => s.Select(v)));
 
     void Select(ImmutableArray<TKey> next)
     {
@@ -799,6 +946,7 @@ public sealed class SetSelector<TKey> : IKeyedSource where TKey : notnull
     /// <see langword="false"/>.</returns>
     public bool Contains(TKey key)
     {
+        _start.Ensure();
         _keys.Track(this, key);
         return Holds(_current, key);
     }
@@ -1722,6 +1870,25 @@ internal sealed class Graph
 
     /// <summary>The owner new nodes would belong to now, as a handle that knows when it is gone; default when none.</summary>
     internal Owner CurrentOwnerHandle => CurrentOwner == 0 ? default : new Owner(CurrentOwner, Nodes[CurrentOwner].Gen);
+
+    /// <summary>
+    /// The outermost owner around what runs now, following list rows and branches up through the computations that
+    /// made them: a window's root, or a root the app made. What a model object starts late joins it, so it lasts as
+    /// long as the window using the model, not one row or branch of it.
+    /// </summary>
+    internal Owner LastingOwner()
+    {
+        int found = 0;
+        for (int id = CurrentOwner; id != 0; id = Above(id))
+        {
+            if (Nodes[id].Kind == NodeKind.Owner)
+            {
+                found = id;
+            }
+        }
+
+        return found == 0 ? default : new Owner(found, Nodes[found].Gen);
+    }
 
     /// <summary>
     /// Run code that <paramref name="owner"/> made but the frame loop calls (a timer, a frame callback) as if

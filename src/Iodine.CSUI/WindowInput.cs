@@ -274,17 +274,63 @@ internal sealed partial class UiStore
 {
     readonly List<(Node Node, Action<WindowPointerEvent> Handler)> _windowPointers = new();
     readonly List<(Node Node, Func<KeyDownEvent, bool> Handler)> _windowKeys = new();
+    int _pointersSweepAt = SweepFloor, _keysSweepAt = SweepFloor, _focusSweepAt = SweepFloor, _activeSweepAt = SweepFloor;
+
+    /// <summary>
+    /// The window-wide handlers of nodes that have gone are dropped as events go past them, but a kind of event that
+    /// never comes again would leave them, and with them all their handlers hold, such as a closed window's model. So
+    /// adding one also drops the gone ones once a list has doubled since it last did, and closing a window or trimming
+    /// drops them all: a list holds at most about twice the handlers of the nodes alive.
+    /// </summary>
+    const int SweepFloor = 16;
+
+    static void Add<T>(List<(Node Node, T Handler)> list, ref int sweepAt, Node node, T handler)
+    {
+        if (list.Count >= sweepAt)
+        {
+            Sweep(list, ref sweepAt);
+        }
+
+        list.Add((node, handler));
+    }
+
+    static void Sweep<T>(List<(Node Node, T Handler)> list, ref int sweepAt)
+    {
+        int kept = 0;
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (list[i].Node.IsAlive)
+            {
+                list[kept++] = list[i];
+            }
+        }
+
+        list.RemoveRange(kept, list.Count - kept);
+        sweepAt = Math.Max(SweepFloor, kept * 2);
+    }
+
+    /// <summary>How many window-wide handlers are held, of every kind, gone nodes' included.</summary>
+    internal int WindowHandlerCount => _windowPointers.Count + _windowKeys.Count + _windowFocus.Count + _windowActive.Count;
+
+    /// <summary>Drop the window-wide handlers of every node that has gone.</summary>
+    internal void SweepWindowHandlers()
+    {
+        Sweep(_windowPointers, ref _pointersSweepAt);
+        Sweep(_windowKeys, ref _keysSweepAt);
+        Sweep(_windowFocus, ref _focusSweepAt);
+        Sweep(_windowActive, ref _activeSweepAt);
+    }
 
     internal void AddWindowPointer(Node node, Action<WindowPointerEvent> handler)
     {
         Check(node);
-        _windowPointers.Add((node, handler));
+        Add(_windowPointers, ref _pointersSweepAt, node, handler);
     }
 
     internal void AddWindowKey(Node node, Func<KeyDownEvent, bool> handler)
     {
         Check(node);
-        _windowKeys.Add((node, handler));
+        Add(_windowKeys, ref _keysSweepAt, node, handler);
     }
 
     readonly List<(Node Node, Action<Node> Handler)> _windowFocus = new();
@@ -292,7 +338,7 @@ internal sealed partial class UiStore
     internal void AddWindowFocus(Node node, Action<Node> handler)
     {
         Check(node);
-        _windowFocus.Add((node, handler));
+        Add(_windowFocus, ref _focusSweepAt, node, handler);
     }
 
     /// <summary>Focus moved in <paramref name="window"/> to <paramref name="now"/>: tell its focus handlers, newest first.</summary>
@@ -321,7 +367,7 @@ internal sealed partial class UiStore
     internal void AddWindowActive(Node node, Action<bool> handler)
     {
         Check(node);
-        _windowActive.Add((node, handler));
+        Add(_windowActive, ref _activeSweepAt, node, handler);
     }
 
     /// <summary><paramref name="window"/> became the active window, or stopped being it: tell its handlers, newest first.</summary>

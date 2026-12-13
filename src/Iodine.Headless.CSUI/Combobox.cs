@@ -37,7 +37,9 @@ public abstract class ComboboxBase<TKey>
     private protected readonly Signal<string?> _frozen = Signal<string?>(null);
     readonly Signal<int> _itemsVersion = Signal(0);
     readonly Signal<int> _pending = Signal(PendNone);
-    readonly Memo<string> _query;
+    readonly LateStart _start;
+    private protected LateStart? _more;
+    Memo<string> _query;
     TextFilter? _matcher;
     private protected Node _input, _trigger, _group, _listNode, _popup, _label, _chips, _clear;
     private protected bool _inside;
@@ -60,8 +62,12 @@ public abstract class ComboboxBase<TKey>
             Reach = () => Anchor,
             DefaultCollisionAvoidance = new CollisionAvoidance(SideCollision.Flip, AlignCollision.Shift, FallbackAxisSide.None),
         };
-        _query = Memo(Query);
-        _filtered = new FilteredCollection<TKey>(items, () => _query.Value) { Match = MatchKey };
+        _start = new LateStart(() =>
+        {
+            _query = Memo(Query);
+            Effect(ApplyPending);
+        });
+        _filtered = new FilteredCollection<TKey>(items, () => QueryMemo.Value) { Match = MatchKey };
         _list = new SelectableList<TKey>(_filtered, selection)
         {
             UsesVirtualFocus = true,
@@ -71,7 +77,21 @@ public abstract class ComboboxBase<TKey>
             HighlightOnHover = false,
             OnChoose = Choose,
         };
-        Effect(ApplyPending);
+    }
+
+    Memo<string> QueryMemo
+    {
+        get
+        {
+            EnsureStarted();
+            return _query;
+        }
+    }
+
+    private protected void EnsureStarted()
+    {
+        _start.Ensure();
+        _more?.Ensure();
     }
 
     /// <summary>Gets the options.</summary>
@@ -250,6 +270,7 @@ public abstract class ComboboxBase<TKey>
     /// <returns>The node.</returns>
     public Node Label(Node node)
     {
+        EnsureStarted();
         _label = Parts.Label(node, () => _inside || !_input.IsAlive ? _trigger : _input, static _ => { });
         if (_input.IsAlive && !_inside)
         {
@@ -281,6 +302,7 @@ public abstract class ComboboxBase<TKey>
     /// </remarks>
     public Node InputGroup(Node node)
     {
+        EnsureStarted();
         _group = node;
         _store.AddTrigger(node).Disabled = Disabled;
         return node.Role(Role.Group).KeepsFocus().State(NodeStates.Open, () => _store.Open);
@@ -298,6 +320,7 @@ public abstract class ComboboxBase<TKey>
     /// </remarks>
     public Node Input(Node field)
     {
+        EnsureStarted();
         _input = field;
         _inside = _building;
         _list.Control(field);
@@ -347,6 +370,7 @@ public abstract class ComboboxBase<TKey>
     /// </remarks>
     public Node Trigger(Node node)
     {
+        EnsureStarted();
         _trigger = node;
         _store.AddTrigger(node).Disabled = Disabled;
         node.OnMouseDown(TriggerDown).OnClick(TriggerClick).OnKeyDown(TriggerKey);
@@ -386,6 +410,7 @@ public abstract class ComboboxBase<TKey>
     /// <remarks>It is no Tab stop and leaves focus in the field.</remarks>
     public Node Clear(Node node)
     {
+        EnsureStarted();
         _clear = node;
         node.Role(Role.Button).Focusable(false).KeepsFocus().Hidden(() => !HasSomethingToClear())
             .OnClick(ClearPressed);
@@ -413,6 +438,7 @@ public abstract class ComboboxBase<TKey>
     /// </remarks>
     public Node Popover(Func<Node> build, PositionerOptions? options = null, bool keepMounted = false)
     {
+        EnsureStarted();
         var host = _store.Portal(() =>
         {
             _building = true;
@@ -452,6 +478,7 @@ public abstract class ComboboxBase<TKey>
 
     Node ListBox(Node node)
     {
+        EnsureStarted();
         _listNode = node;
         _list.Root(node);
         if (node.Style.OverflowY != Overflow.Scroll)
@@ -494,6 +521,7 @@ public abstract class ComboboxBase<TKey>
     /// </remarks>
     public Node Item(Node node, TKey key)
     {
+        EnsureStarted();
         _list.Row(node, key);
         node.Hidden(() => !_filtered.Matches(key));
         _itemsVersion.Set(_itemsVersion.Peek() + 1);
@@ -637,7 +665,7 @@ public abstract class ComboboxBase<TKey>
 
     private protected virtual bool FiltersNow => Filters;
 
-    private protected string QueryNow => _query.Value;
+    private protected string QueryNow => QueryMemo.Value;
 
     private protected virtual bool Bypassed(string raw) => false;
 
@@ -1295,7 +1323,7 @@ public sealed class Combobox<TKey> : ComboboxBase<TKey>
         _rtl = ReadingDirection.Value == TextDirection.RightToLeft;
         if (!Multiple)
         {
-            Effect(SyncText);
+            _more = new LateStart(() => Effect(SyncText));
         }
     }
 
@@ -1324,6 +1352,7 @@ public sealed class Combobox<TKey> : ComboboxBase<TKey>
     /// <remarks>It holds <see cref="NodeStates.Filled"/> while something is chosen.</remarks>
     public Node ValueText(Node into, string? placeholder = null)
     {
+        EnsureStarted();
         into.State(NodeStates.Filled, () => !Selection.IsEmpty);
         _valueText = true;
         if (_trigger.IsAlive)
@@ -1372,6 +1401,7 @@ public sealed class Combobox<TKey> : ComboboxBase<TKey>
     /// <remarks>Build a <see cref="Chip"/> in it for each key, with <c>For(() =&gt; combo.Selection.ToImmutableArray(), …)</c>.</remarks>
     public Node Chips(Node node)
     {
+        EnsureStarted();
         _chips = node;
         return node.Role(Role.Toolbar);
     }
@@ -1386,6 +1416,7 @@ public sealed class Combobox<TKey> : ComboboxBase<TKey>
     /// </remarks>
     public Node Chip(Node node, TKey key)
     {
+        EnsureStarted();
         _chipOrder.Add(node);
         OnCleanup(() => _chipOrder.Remove(node));
         node.Focusable().TabStop(false).OnKeyDown(k => ChipKeyDown(node, key, in k));

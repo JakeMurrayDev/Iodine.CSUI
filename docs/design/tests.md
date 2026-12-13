@@ -27,6 +27,16 @@ dotnet test tests/Iodine.CSUI.Policy.Tests -c Release
   - The same holds after disposing a window.
   - Each row costs exactly 5 graph records (owner, 2 effects, selector key, label signal), 2 links, 7 UI nodes and 3 text runs, and adds no styles. It takes a bound-background slot only once its colour differs from its style's, that is, once it is selected.
   - Selecting 100 rows one after another, or recolouring all 10,000 grid cells, adds no styles.
+  - Every part that can be made outside an owner (49 of them: each headless family, the behaviour parts, forms and the collections) is made in a constructor, read in a window and closed with it four times, and leaves no graph record behind. Dialogs and a selectable list over a collection do the same through open and close.
+  - A closed window's pointer, key, focus and activation handlers let go of what they captured with no event after; handlers of nodes that come and go stay bounded with no event of their kind.
+- **The reference app.** The tracker, seeded with 2,000 issues in a temporary folder, driven as a person would:
+  - the acceptance script: a rename kept as a draft; typing, an input method's composition, undo and redo and a format in the description; sorting, filtering and scrolling away and back; the same draft edited in a second window and back in the first; a save cancelled while under way; a close vetoed with Escape, then a save, a change discarded at the close; and the store reopened to check exactly what was kept;
+  - rows named for a screen reader, with unsaved ones saying so; Shift and the arrows selecting several; a filter by key;
+  - a new issue's title checked against the store as it is typed, and closing the dialog cancelling its save;
+  - cards dragged to another column and before another card, each move saved;
+  - copy as text and HTML, paste making an issue of each line, and deleting asking first;
+  - labels picked from a combobox into the draft;
+  - a seeded store of 100,000 the same every time, and the inbox building only the rows on screen.
 - **Node store.** Covers style sharing, copy-on-write and rejoining, node-level backgrounds, freed handles and slot reuse, a binding that outlives its node, `Show` freeing the branch it replaces, and static children keeping their place around a `For` list.
 - **Retained scene.** After each of 13 table operations (create, select, hover, click, update, swap, scroll, remove, counter, clear and more) and after grid recolours, the kept scene is compared with a fresh repaint of the same state, primitive by primitive and batch by batch. Further tests check that:
   - colour changes start no new scene, while text changes and scrolling do;

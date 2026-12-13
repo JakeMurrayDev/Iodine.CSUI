@@ -76,10 +76,15 @@ public sealed class NavigationMenu
         };
         _list = new Composite { OneTabStop = false, Loop = false };
         _list.Orientation = Iodine.CSUI.Orientation.Horizontal;
-        _sizeFrame = EveryFrame(_ => SizeTick());
-        _sizeFrame.Pause();
-        Effect(FollowValue);
+        _start = new LateStart(() =>
+        {
+            _sizeFrame = EveryFrame(_ => SizeTick());
+            _sizeFrame.Pause();
+            Effect(FollowValue);
+        });
     }
+
+    readonly LateStart _start;
 
     /// <summary>
     /// Gets or initializes the handler asked before the menu opens, moves to another item or closes, with the item it
@@ -204,6 +209,7 @@ public sealed class NavigationMenu
     /// </remarks>
     public Node Root(Node node)
     {
+        _start.Ensure();
         _root = node;
         node.State(NodeStates.Open, () => _store.Open);
         return _parent is null ? node.Role(Role.Navigation) : node.State(NodeStates.Nested);
@@ -219,6 +225,7 @@ public sealed class NavigationMenu
     /// </remarks>
     public Node List(Node node)
     {
+        _start.Ensure();
         node.Role(Role.List);
         if (_parent is null)
         {
@@ -317,6 +324,7 @@ public sealed class NavigationMenu
     /// </remarks>
     public Node Portal(Func<Node> build, bool keepMounted = false)
     {
+        _start.Ensure();
         _portaled = true;
         var host = _store.Portal(build, keepMounted);
         _host = host;
@@ -360,6 +368,7 @@ public sealed class NavigationMenu
     /// </remarks>
     public Node Popup(Node node)
     {
+        _start.Ensure();
         _popup = node;
         bool width = node.Style.Width.Kind == LengthKind.Auto, height = node.Style.Height.Kind == LengthKind.Auto;
         _store.Surface(node, Role.Navigation);
@@ -382,6 +391,7 @@ public sealed class NavigationMenu
     /// </remarks>
     public Node Viewport(Node node)
     {
+        _start.Ensure();
         _viewport = node;
         if (!_portaled)
         {
@@ -441,6 +451,7 @@ public sealed class NavigationMenu
 
     internal Node Trigger(NavigationMenuItem item, Node node, Func<bool>? disabled)
     {
+        _start.Ensure();
         var t = _store.AddTrigger(node);
         t.OpensOnHover = true;
         t.Disabled = disabled;
@@ -668,7 +679,7 @@ public sealed class NavigationMenu
 
     static readonly Size AutoSize = new(float.NaN, float.NaN);
     readonly Signal<Size> _popupSize = Signal(AutoSize), _positionerSize = Signal(AutoSize);
-    readonly FrameCallback _sizeFrame;
+    FrameCallback _sizeFrame = null!;
     Sizing _sizing;
     Size _current, _measured, _held, _remembered;
     long _sizedAt;

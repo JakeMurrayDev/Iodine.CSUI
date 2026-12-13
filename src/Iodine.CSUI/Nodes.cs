@@ -1049,6 +1049,7 @@ internal sealed partial class UiStore : ILeafMeasure
     /// </summary>
     internal void TrimExcess()
     {
+        SweepWindowHandlers();
         Tree.TrimExcess();
         TrimAccess();
         TrimTransitions();
