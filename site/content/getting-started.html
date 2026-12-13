@@ -1,43 +1,50 @@
 <h1>Getting started</h1>
 
-<p class="lead">This page makes a project, opens a window and builds a counter: a line of text and a button that adds one to it. It is the shortest complete app, and every later page builds on what it shows.</p>
+<p class="lead">This page makes an app from the framework's packages, opens a window and builds a counter: a line of text and a button that adds one to it. It is the shortest complete app, and every later page builds on what it shows.</p>
 
 <h2>What you need</h2>
 <ul>
   <li>The .NET 11 SDK. Apps target <code>net10.0</code> or <code>net11.0</code>; the newer compiler is needed for the event patterns below.</li>
   <li>macOS. It is the only platform the framework has run on so far. The Windows and Linux paths are written but untried.</li>
-  <li>A copy of the Iodine.CSUI repository. The packages aren't on nuget.org yet, so an app references the framework's project, or packages packed from the copy with <code>bash eng/pack.sh</code> into a folder it lists as a package source.</li>
+  <li>A copy of the Iodine.CSUI repository. The packages aren't on nuget.org yet, so you pack them from it into a folder.</li>
 </ul>
-<p>The native libraries (SDL3, wgpu-native, HarfBuzz and AccessKit) come with the framework's package references and project files. There is nothing else to install.</p>
+
+<p>The native libraries (SDL3, wgpu-native, HarfBuzz and AccessKit) come inside the packages. There is nothing else to install.</p>
 
 <h2>A project</h2>
 
-<p>Make a console project next to the repository and reference <code>Iodine.CSUI</code>. It brings <code>Iodine.CSUI.Core</code>, which holds the platform layer, the renderer, layout and text.</p>
+<p>From the repository, pack the libraries and the project template into a folder, then install the template from it. <code>--this-os</code> packs this machine's native libraries alone; without it the packages carry every OS's, which means fetching HarfBuzz for the other two.</p>
 
-<codeblock lang="xml" title="Counter.csproj">
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <LangVersion>latest</LangVersion>
-  </PropertyGroup>
-  <ItemGroup>
-    <ProjectReference Include="../Iodine.CSUI/src/Iodine.CSUI/Iodine.CSUI.csproj" />
-  </ItemGroup>
-</Project>
+<codeblock lang="shell">
+bash eng/pack.sh ~/iodine-packages --this-os
+dotnet new install ~/iodine-packages/Iodine.CSUI.Templates.0.1.0-preview.1.nupkg
 </codeblock>
 
-<p><code>LangVersion</code> <code>latest</code> lets the compiler match input events with patterns, as the next section does. <code>PublishAot</code> can be added at any time: the framework uses no reflection and generates no code at run time.</p>
+<p>Then, wherever you keep your projects, make an app from the template and run it:</p>
+
+<codeblock lang="shell">
+dotnet new iodine-app -n Counter --feed ~/iodine-packages
+cd Counter
+dotnet run --project src/Counter -c Release
+dotnet test
+</codeblock>
+
+<p>The template makes a solution of two projects:</p>
+<ul>
+  <li><code>src/Counter</code>, the app. It references the <code>Iodine.CSUI</code> package, which brings <code>Iodine.CSUI.Core</code>: the platform layer, the renderer, layout and text. <code>LangVersion</code> <code>latest</code> lets the compiler match input events with patterns, as the next section does, and <code>PublishAot</code> is on, since the framework uses no reflection and generates no code at run time.</li>
+  <li><code>tests/Counter.Tests</code>, a test that clicks the button twice in a window with no GPU and checks the text. <code>--tests false</code> leaves it out.</li>
+  <li><code>NuGet.config</code>, written because of <code>--feed</code>, lists the folder as a package source. The packages the framework depends on come from nuget.org as usual. <code>--iodine-version</code> picks another version from the folder.</li>
+</ul>
+
+<p>An app can instead reference the framework's project in a copy of the repository, with <code>&lt;ProjectReference Include="../Iodine.CSUI/src/Iodine.CSUI/Iodine.CSUI.csproj" /&gt;</code> in place of the package. A change to the framework then shows up at the next build, with no packing.</p>
 
 <h2>A window and a counter</h2>
 
-<p>This is the whole program.</p>
+<p>The template's <code>Program.cs</code> opens the window, and <code>Counter.cs</code> holds the view. Written as one file, the whole program is this:</p>
 
 <snippet name="usings program counter" title="Program.cs"/>
 
-<p>Run it with <code>dotnet run -c Release</code>. The window shows “Clicked 0 times” and a button. Each click adds one, and only the text changes.</p>
+<p>The window shows “Clicked 0 times” and a button. Each click adds one, and only the text changes.</p>
 
 <h3>Opening the window</h3>
 <ul>
@@ -67,6 +74,10 @@
   <p><code>Counter</code> runs once. It is not called again when the count changes, so a plain local variable in it would never update the screen. What changes is the signal, and what follows it are the functions that read it. The <a href="signals.html">next page</a> is about exactly this.</p>
 </div>
 
+<h3>The test</h3>
+
+<p>The test project's <code>CounterTests.cs</code> mounts the same <code>Counter</code> in a <code>TestWindow</code>, which lays it out and shapes its text for real but draws nothing and opens no window. It finds the button by its text, clicks it twice through the same hit testing a window uses, and reads “Clicked 2 times” back from the accessibility tree. The <a href="tools.html#testing">testing section</a> covers the rest: keys, time, roles and snapshots.</p>
+
 <h2>The samples</h2>
 
 <p>The repository's demo opens the sample pages. Each is a short file in <code>samples/Iodine.CSUI.Apps</code> worth reading next to these pages.</p>
@@ -87,5 +98,5 @@ dotnet run -c Release -- --services     # drag and drop, themes, shortcuts
 <p>A Native AOT build makes one executable. The demo's is about 5 MB, with SDL3, wgpu-native, HarfBuzz and AccessKit as libraries beside it.</p>
 
 <codeblock lang="shell">
-dotnet publish -c Release -r osx-arm64 -p:PublishAot=true -o out
+dotnet publish src/Counter -c Release -r osx-arm64 -o out
 </codeblock>

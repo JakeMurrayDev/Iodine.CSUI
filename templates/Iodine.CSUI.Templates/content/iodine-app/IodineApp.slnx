@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="src/IodineApp/IodineApp.csproj" />
+<!--#if (tests) -->
+  <Project Path="tests/IodineApp.Tests/IodineApp.Tests.csproj" />
+<!--#endif -->
+</Solution>

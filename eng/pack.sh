@@ -15,4 +15,5 @@ mkdir -p "$feed"
 for project in Iodine.CSUI.Core Iodine.CSUI Iodine.CSUI.Testing Iodine.Headless.CSUI Iodine.CSUI.Skins.Mac; do
   dotnet pack "$root/src/$project" -c Release -o "$feed" "${natives[@]}"
 done
+dotnet pack "$root/templates/Iodine.CSUI.Templates" -c Release -o "$feed"
 ls -la "$feed"

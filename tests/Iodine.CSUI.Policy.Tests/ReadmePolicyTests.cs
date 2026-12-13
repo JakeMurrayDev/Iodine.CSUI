@@ -63,7 +63,7 @@ public sealed partial class ReadmePolicyTests
         blocks.Should().BePositive();
     }
 
-    static Dictionary<string, string> Regions()
+    internal static Dictionary<string, string> Regions()
     {
         var regions = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (string source in RegionSources)

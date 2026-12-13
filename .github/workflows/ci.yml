@@ -181,13 +181,15 @@ jobs:
           token: ${{ github.token }}
       # The packages, with every OS's native libraries, and an app outside the repository that knows the framework only
       # through them: published with Native AOT for this OS, it must find SDL3, wgpu, HarfBuzz and AccessKit beside it,
-      # load them, and build, shape, click and read back a window headless.
-      - name: Pack, and publish an app from the packages
+      # load them, and build, shape, click and read back a window headless. Then apps made from the dotnet new template
+      # in the same folder: one runs its test and publishes with Native AOT, one made without tests builds.
+      - name: Pack, and publish apps from the packages and the template
         shell: bash
         run: |
           case "$RUNNER_OS" in macOS) rid=osx-arm64 ;; Linux) rid=linux-x64 ;; Windows) rid=win-x64 ;; esac
           bash eng/pack.sh "$RUNNER_TEMP/feed"
           bash eng/consumer/run.sh "$RUNNER_TEMP/feed" "$rid"
+          bash eng/template/run.sh "$RUNNER_TEMP/feed" "$rid"
 
   site:
     name: guide
