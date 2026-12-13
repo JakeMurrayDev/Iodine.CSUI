@@ -1,0 +1,115 @@
+# Layout: wrapping, grids, aspect ratios and virtual lists
+
+**Wrapping.** `.FlexWrap()` lets a flex container break its items onto several lines; `.FlexWrapReverse()` stacks the lines the other way.
+- **Breaking.** Items go on a line until the next would pass the container's inner size (its own if set, else the most it may be). Each line then grows and shrinks its own items, and aligns them with `JustifyContent`.
+- **Lines across.** A line is as tall as its tallest item. A single line fills the container. Several share whatever space is left by `AlignContent`: `Stretch` (the default, as in CSS), `Start`, `Center`, `End`, `SpaceBetween`, `SpaceAround`. `AlignItems` and `AlignSelf` then place items within their line.
+- **Gaps.** `.Gap(n)` sets both gaps. `.GapX(n)` is the gap between columns and `.GapY(n)` the gap between rows, so in a wrapping row `GapX` separates items and `GapY` separates lines.
+
+**Aspect ratio.** `.Aspect(w / h)`, `.AspectSquare()`, `.AspectVideo()` (16:9). The ratio is of the border box. When one side is known, from the style, a stretch or a grid cell, it gives the other. When neither is known, the box takes its content's width and its height follows. A flex item with a ratio may shrink below its content, so a row of square cards narrows rather than overflows.
+
+**Grids.** `.Grid()` with `.GridCols(…)` and `.GridRows(…)`, or the shorthands `.GridCols(3)` (three equal columns) and `.GridColsFill(160)` (as many columns at least 160 px wide as fit):
+
+```csharp
+Div().GridColsFill(200).Gap(12).Children(cards)                                    // cards reflow with the width
+Div().GridCols(GridTrack.Auto, GridTrack.Fr(), GridTrack.Px(80)).GapX(16)          // label, value, fixed column
+Div().GridCols(4).Children(Div().ColSpan(2).RowSpan(2), Div().ColStart(4), …)      // spans and fixed places
+Div().GridAreas("head head", "side main").GridCols(200, GridTrack.Fr())             // named areas
+    .Children(Div().GridArea("head"), Div().GridArea("side"), Div().GridArea("main"))
+Div().GridCols(GridTracks.Named("full-start", 16, "content-start", GridTrack.Fr(), "content-end", 16, "full-end"))
+    .Children(Div().GridColumn("content"), Div().GridColumn("full"))                // named lines
+Div().GridCols(GridTrack.Auto, GridTrack.Fr()).GapX(12).Children(                  // rows whose labels line up
+    Div().GridCols(GridTracks.Subgrid).ColSpan(2).Children(Text("Name"), name),
+    Div().GridCols(GridTracks.Subgrid).ColSpan(2).Children(Text("Email address"), email))
+```
+
+- **Tracks.** `Px`, `Percent`, `Fr`, `Auto`, and `MinMax(min, max)` of those. `Fr(n)` is `minmax(0, n fr)`, as Tailwind's `grid-cols-*` uses: columns stay equal however wide their content, which wraps or overflows instead. `MinMax(Auto, Fr())` is CSS's plain `1fr`, which content can widen.
+- **Sizing.** Auto tracks take what their items need: at least their narrowest (laid out with no room, so text wraps at every chance), at most their natural width. Items that span several tracks widen the auto tracks they cross. Fixed tracks grow towards their maximum while there is room, and fr tracks share what is left. When the grid's own size is unknown, an fr track takes its items' natural size per share. A list of tracks is stored once per process and the style holds a number naming it, so styles stay free of references and are still shared by content.
+- **Placement.** `ColStart`, `ColSpan`, `RowStart` and `RowSpan` fix an item's lines. The rest are placed in reading order into the first free cells that fit them after the last one placed (CSS's sparse `grid-auto-flow: row`), after the items whose row is fixed. `.GridDense()` places each from the top instead, filling holes that wider items left (`row dense`). Rows past those listed take `.AutoRows(track)` (auto by default).
+- **Names.** `GridTracks.Named(…)` mixes line names (strings, several to a line separated by spaces) between the tracks. `.GridAreas("head head", "side main")` draws areas as rows of cells, `.` for an empty one; each area must be a rectangle and each row the same length, or it throws. An area's edges are lines named `name-start` and `name-end`, and the areas make the grid at least as many columns and rows as they draw. An item names its lines with `.GridColumn("a", "b")` and `.GridRow(…)`, or its area with `.GridArea("main")`. A name `x` looks first for `x-start` (or `x-end`, for the end), then for `x`, so `.GridColumn("content")` spans `content-start` to `content-end`. Names are interned to numbers once per process when the style is set, so layout compares numbers, never strings. A name the grid has no line for leaves that end to automatic placement.
+- **Subgrids.** A grid item that is a grid with `GridTracks.Subgrid` columns or rows takes those tracks from its parent. Its items are placed in its own cells and then size the parent's tracks they land in, as the parent's own items do, so the labels of every row decide one label column. The subgrid's margin, border and padding push in the items at its edges. Each axis is shared or not on its own: cards with `GridRows(GridTracks.Subgrid).RowSpan(3)` line up their titles, bodies and footers across a row of cards while keeping their own columns. Subgrids nest. A subgrid uses its parent's gaps.
+- **Alignment.** Items stretch to their cells unless `JustifyItems`/`JustifySelf` (across) or `AlignItems`/`AlignSelf` (down) say otherwise. `JustifyContent` places the columns in spare width, and `AlignContent` the rows in spare height, where `Stretch` grows auto rows to fill it.
+
+**Virtual lists.** `UI.VirtualList(items, itemSize, row => …)` scrolls through any number of items and makes rows only for those in view, plus `overscan` (4) either side:
+
+```csharp
+UI.VirtualList<Message>(() => inbox.Value, 56, row =>
+    Div().Px(12).Py(8).Children(
+        Text(() => row.Item.From).SemiBold(),
+        Text(() => row.Item.Body)))
+  .Flex1()
+```
+
+- **Rows are reused.** A row leaving one end of the view is given the item coming in at the other: its `Index` and `Item` signals change, and the bindings that read them run. A scroll frame makes no nodes and allocates nothing. Rows are built with their item already set, so a binding never sees an empty row.
+- **Heights.** Every row is assumed `itemSize` tall until it has been laid out; from then its own height is kept. Heights live in a Fenwick tree made only once a row measures differently from the estimate, so a list whose rows all match keeps none, and finding the row at an offset or the offset of a row is a logarithmic walk. Spacers above and below the rows keep the scroll range the list's full height.
+- **Anchoring.** When rows above the view turn out taller or shorter than assumed, the view moves by the difference, so the row at its top stays where it was. A window lays out again (up to three times a frame) until the rows in view have their heights.
+- **Jumping.** `list.ScrollToIndex(i, ScrollAlign.Start | Center | End | Nearest, animate)` scrolls to an item that may not exist yet, by its offset, gliding if asked. `OffsetOf(i)`, `Count` and `Rendered` report where things are.
+- **When rows change.** A new list of items rebinds the rows in view in place. A list of a different length forgets measured heights; the same length keeps them. A shorter list pulls the view back within range.
+- **Its view.** The list's own node is the scroll view: give it a height or let flex size it. Rows are made only once the view has a size, so the first frame makes just what fits. Its gap is not used; space rows with their own padding or margins.
+- **Sideways.** `orientation: Orientation.Horizontal` runs items left to right and scrolls sideways: a strip of cards or a timeline. Everything above holds with widths for heights, `ScrollToIndex` included.
+- **Sticky boxes.** `.Sticky(top: 0)` keeps a box the given distance from the edges of the view that scrolls it while the box holding it is in view, as CSS's `position: sticky` does: a table's header row, a list's section headings, a column of row names. It never leaves the box holding it, so a section's heading is pushed away by the end of its section, and it is drawn after the boxes beside it, so the rows it sits over stay under it. Without a view that scrolls it, the window's edges count. It is worked out as the window paints, so a scroll lays nothing out.
+  ```csharp
+  UI.Div().H(600).OverflowYScroll().For(() => sections, s => Div().FlexNone().Children(
+      Div().H(28).Bg(t => t.Surface).Sticky(top: 0).Child(Text(s.Title)),
+      Rows(s)))
+  ```
+- **State that follows items.** A row's own signals stay with the row as it moves from item to item. A value that should stay with the item, such as whether it is expanded or checked, goes in a `RowState`:
+  ```csharp
+  var expanded = UI.RowState(false, (Message m) => m.Id);
+  UI.VirtualList<Message>(() => inbox.Value, 56, row =>
+  {
+      var open = expanded.For(row);   // the value for whichever message the row shows
+      return Div().OnClick(_ => open.Value = !open.Value).Children(…);
+  })
+  ```
+  When a row stops showing an item, its value is saved under the item's key, and the value for the next item it shows is loaded. A new list of items moves the values with their keys, so a reordered or filtered list keeps them. Only values other than the initial one are kept. `expanded[item]` reads or writes any item's value, shown or not; `Clear()` resets them all. The state outlives the list, and one state can serve several lists of the same items.
+
+**What it costs**, measured by `bench layout` on one thread after warm-up (Apple M5 Pro, .NET 10, two runs each). The first thirteen lay out a bare layout tree whose leaves have fixed sizes; frames run through a window with real text on a host with no GPU, except the last:
+
+| operation | JIT µs | AOT µs | allocated | note |
+|---|---:|---:|---:|---|
+| lay out a column of 1,000 rows of 5 (single-line flex) | 165–168 | 218 | 0 B | 6,001 nodes, for comparison |
+| lay out 16 boxes nested in each other, each sized by what it holds | 4.6–5.0 | 4.9–5.4 | 0 B | 18 nodes, rows and columns in turn |
+| lay out a wrapping row of 1,000 tags | 39 | 47 | 0 B | about 30 lines |
+| lay out a grid of 1,000 cards in 6 fr columns | 41–42 | 44–45 | 0 B | rows sized by content |
+| lay out a grid of 1,000 square cards, columns to fill | 47–48 | 51–52 | 0 B | 7 columns |
+| lay out a 250 × 4 table grid, 3 columns sized by content | 55 | 68 | 0 B | each cell measured narrowest and widest |
+| lay out a 500 × 2 label and value grid, cells in the grid | 52–53 | 63–64 | 0 B | the label column sized by content |
+| lay out the same, each row a subgrid of its two cells | 165 | 185–188 | 0 B | rows line up with the grid's columns |
+| lay out the same, each row a grid of its own two columns | 162–164 | 193–196 | 0 B | rows do not line up |
+| lay out 1,000 cards of mixed spans in 6 columns, in order | 50 | 53–54 | 0 B | holes left where a wide card does not fit |
+| lay out the same, packed densely (`GridDense`) | 58 | 64–65 | 0 B | holes filled |
+| lay out 1,000 items in 4 columns, placed by named lines | 58–59 | 65–66 | 0 B | names found per item |
+| lay out the same, placed by number | 50–51 | 51–52 | 0 B |  |
+| frame: 200 tags rewrap as their width changes | 81–84 | 96–97 | 0 B | layout and repaint |
+| frame: 120 cards regrid as their width changes | 28 | 32 | 0 B | 16:9 cards, columns to fill |
+| mount and draw a 100,000-row virtual list | 16 | 19–20 | 80 KB | 64 nodes |
+| mount and draw 10,000 rows made with `For` | 2,880–2,889 | 3,184–3,218 | 1.14 MB | 20,002 nodes |
+| frame: virtual list scrolls 7 px | 5.7–6.0 | 7.2–7.3 | 0 B | rows reused every 3 or 4 frames |
+| frame: virtual list of three row heights scrolls 7 px | 3.7–4.0 | 4.7 | 0 B | as above |
+| frame: the same as the first, each row keeping a value per item (`RowState`) | 6.3–6.6 | 7.6–7.8 | 0 B | saved and loaded as rows are reused |
+| frame: horizontal virtual list scrolls 7 px | 1.8–1.9 | 2.2–2.3 | 0 B | items 80 px wide, reused every 11 or 12 frames |
+| frame: virtual list jumps to an index (`ScrollToIndex`) | 35 | 38 | 0 B | every row rebound |
+| frame: 10,000 rows made with `For` scroll 7 px | 34–35 | 38–39 | 0 B | a repaint, no layout |
+| frame: 1,000 rows in 50 sections scroll 7 px | 4.7–5.0 | 5.4 | 0 B | for comparison |
+| frame: the same, each section's heading sticky | 5.2–5.3 | 5.9 | 0 B | the heading in view moved as it paints |
+| frame: a list pulled past its top stretches further and back | 4.0 | 4.4 | 0 B | a repaint, no layout |
+| frame: a pinch scales a map of 100 boxes | 0.13 | 0.17 | 0 B | its layer moved in place |
+| GPU frame: the layout page, its message list wheeled and jumping | 1,666 |  | 0 B | most of it the GPU's, which varies from run to run (1,676 in the other run) |
+
+A virtual list of 100,000 rows mounts about 170 times faster than 10,000 rows made with `For`, keeps 64 nodes instead of 20,002, and scrolls five to six times cheaper under JIT and AOT, because it lays out only the rows in view. (Under AOT the ratio was ten until C3a made culling the rows out of view cheaper: see its decisions.) Wrapping and grids allocate nothing: a container's item records come from a stack the layout tree keeps, as do a grid's tracks, and line records from the stack, or from a shared pool past 128.
+
+> **Decisions for named lines, dense packing, subgrids and lists (phase 5d)**
+> - *Kept: dense placement starts each search where the last one of the same width ended.* Cells only fill up, so rows with no free run of a width never gain one. Searching from the top for every card took 557 µs for 1,000 cards of mixed spans, against 51 in order; now it takes 55. A test checks it against a plain search from the top on random mixes of spans, row spans and fixed columns.
+> - *Kept: a grid's items, tracks and cells come from stacks the layout tree keeps, not the shared pool.* A grid inside a grid takes more on top. Rows that are grids of their own went from 182 to 156–162 µs on JIT. A subgrid row costs the same as a nested grid row: lining up adds nothing over the extra containers.
+> - *Kept: the item count from the node's child count, and every subgrid pass skipped when there is no subgrid.* The first version counted items by walking the children and reading each style before anything else, and ran four passes for subgrids whatever the grid held. Grids that used none of the new features took 20% longer than before; now they take 4–8% longer (2–4 µs per 1,000 items). The rest is spread over a larger item record and the checks each pass makes. Inlining name lookups and the track filter changed nothing measurable, and neither did the shared pool in place of the stacks. Flex rows and window frames are unchanged.
+> - *Kept: a subgrid gets its parent's tracks through a frame the parent pushes before laying it out.* The frame holds the sizes, positions and gap of the tracks it spans, and how far its edges push in. Its layout cache is dropped first, because its layout depends on those tracks and the cache keys only its own constraints.
+> - *Changed from the plan: `UI.RowState(initial, key)` is made apart from the list, not as `list.RowState(initial)`.* The row function is given when the list is made, so a state made from the list could only be named inside it through a variable declared ahead. Made apart, it takes the key itself, needs nothing of the list, outlives it, and can serve several lists. Each row costs 16 bytes more for its slots, which is the 480 bytes more the 100,000-row list mounts with.
+
+> **Decisions for the layout cache (L1)**
+> - *Found: nested boxes sized by what they hold doubled their layout time with each level.* A test drawing 80 levels didn't finish; 16 took 25 ms and 18 took 94. A box asks the box it holds for its size under a few constraints a pass: its basis with its main size unknown, its cross size once that is known, and each again under every constraint it is asked under itself. Each node kept one size answer, so each answer put out the one before, and the box held worked out everything it holds again for each.
+> - *Kept: a size asked with both sizes given is answered at once and not kept.* A box asked that way answers them, held to its minimum and maximum: the flex, grid and leaf paths all came to that, after laying out their content. A box whose style or aspect ratio gives both sizes answers the same way. Not keeping it leaves the entry for a constraint that cost something.
+> - *Kept: a box holding others keeps up to seven earlier size answers, in a chain from a pool the tree shares; a leaf keeps none.* Logging every query on chains that turn between rows and columns found at most eight constraints per box: each axis known, unknown with the room the window gives, or unknown with the room its content takes. Counting the work on chains of 4, 8 and 16 boxes in one direction, turning every level and turning every third: with one or two earlier answers, chains in one direction were linear but those that turn still doubled every two levels; with three or four, the work grew as a power of the depth; with six or eight, it grew with the boxes in every shape. Seven and the latest cover the eight. A leaf works out only itself again, one measure, so it keeps none. A box's chain grows only when it is asked under a new constraint and is kept from pass to pass, so a steady layout allocates nothing. A freed box gives its entries back, `TrimExcess` packs the pool, and frees it when no box holds any. A list whose rows are asked their size once holds none: `run`'s retained heap is unchanged at 10,000 rows.
+> - *Rejected: one earlier answer for every node, in an array as long as the tree's.* It made chains in one direction linear and cost 2 MB more retained heap at 10,000 rows (34.8–35.3 MB open against 32.5–33.0, 30.9 closed against 28.6), for rows asked once.
+> - *Rejected: one earlier answer per box holding others, in a pooled slot.* Chains in one direction were linear, but 16 boxes turning between rows and columns still took 4.3 ms under JIT.
+> - *Rejected: Taffy's looser matching.* Taffy takes a cached answer when a known size equals the answer's, and ignores the available space on an axis whose size is known. That isn't exact here for percent sizes, which resolve as auto when the size is unknown, for stretched children with an aspect ratio, and for custom measurers.
+> - *Kept: the layout call checks only the latest answer for the mode asked, inlined into its callers, and hands every miss to one method.* With the known-size answer, the earlier lookup and the keep in the layout call itself, flat layouts that never reach them, such as a wrapping row of 1,000 leaf tags, were 5–12% slower under AOT. Bisected over AOT builds with a harness of three trees: moving the three into methods of their own changed nothing, and removing any one of them changed little, but a build with none of them matched the base. The calls written into the function every query goes through cost on every query, even on branches not taken. With the miss path in a method of its own, each miss made one call more and the column of rows was 7% slower; with the hit check inlined into its callers, the column matched the base. What is left is about 1 ns a leaf's cache miss: under AOT the wrapping row took 47 µs against 44, and under JIT the grids 2–4% longer (fr columns 41–42 against 39). Several grids and frames are 3–8% faster, as fewer queries reach work: under AOT, cards regridding as their width changes took 32 µs against 35–36.

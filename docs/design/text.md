@@ -1,0 +1,82 @@
+# Text: shaping, fonts and paragraphs
+
+**Styling.** Text styles inherit down the tree, and the nearest setting wins, including the text node's own:
+- `.TextSize(px)`, `.TextColor(c)`
+- `.FontMono()`, `.FontSerif()`, `.Font(FontFamily.Named("…"))`
+- `.Weight(w)`, `.Medium()`, `.SemiBold()`, `.Bold()`, `.Italic()`
+- `.Leading(1.5f)` (line height as a multiple of the size)
+- `.TextAlign(…)`, `.TextCenter()`, `.TextEnd()`
+- `.NoWrap()`, `.LineClamp(n)` (n lines, then "…"), `.Truncate()` (one line ending in "…")
+
+A change to a box's size, line height, family, weight, italics, wrapping or line clamp, set directly, bound or from a state style, shapes and measures the texts under it again. Colour and alignment are applied when painting, so changing them reshapes nothing.
+
+**Shaping.** HarfBuzz 15, called through `LibraryImport`; its calls are blittable, so Native AOT needs nothing generated at run time.
+- **Words.** Text is cut into words at line-break opportunities and wherever the font, script or direction changes. Each word is shaped once, at the font's design size, and cached by its characters, font, script and direction. A paragraph of known words costs a hash lookup and a copy per word.
+- **The cache lives in native memory.** It is a hash table of a few large blocks. Growing it frees the old blocks at once, so it leaves the GC nothing to collect and an interaction frame that meets a new number allocates nothing.
+- **Fonts are scaled per use.** San Francisco is variable: weights come from its `wght` axis, and optical size follows the font size (`opsz`, clamped to 17–96).
+
+**Fonts and fallback.**
+- **Families.** The system UI font, monospace and serif (SF, SF Mono and New York on macOS), or any installed family by name. `Fonts.Register(path)` and `Fonts.Register(data)` add a font file's faces, which a style finds by their family's name and fallback tries before the system's fonts; it returns the families added, and refuses what is not a font.
+- **Fallback.** A grapheme cluster the font cannot draw goes, whole, to the font the system picks for it (CoreText on macOS), so an emoji sequence or a base letter with its marks stays in one font. Windows and Linux try a fixed list of common fonts.
+  - The system is asked about the first character the font lacks, so a letter it has with marks it hasn't finds a font with the marks. A font with the marks but not the letter leaves the cluster with the primary, which draws the letter.
+  - A mark no font has draws nothing, rather than a missing-glyph box over its letter.
+  - A face whose outlines HarfBuzz can't read is drawn by the platform. On macOS 26 CoreText's choice for Chinese is PingFang UI, which keeps its outlines only in Apple's `hvgl` table; HarfBuzz 15 reads glyf, CFF and CFF2. CoreText draws its glyphs from the font it picked, as grey coverage into the atlas, in the sub-pixel atlas too. A face neither can draw is passed over for the next in the system's cascade.
+- **Colour glyphs.** Emoji and other colour glyphs come, in this order, from PNG bitmaps (Apple Color Emoji's `sbix`), from COLR version 1 paint graphs, from COLR version 0 layers, then on macOS from CoreText (the composite family sequences, for one), and last from the plain outline. They are drawn from a second, RGBA atlas.
+- **COLR version 1** is painted on the CPU, on every platform, by HarfBuzz's paint callbacks: solid fills, linear, radial and sweep gradients with their pad, repeat and reflect modes, transforms, clips by glyph outline and by box, and groups composited in all of the format's blend modes. Layers are kept as premultiplied floats until the tile is written. It matches Chrome's drawing of the same test font within one or two levels per channel. A glyph is painted once per size and colour, then drawn from the atlas like any other.
+- **Glyphs in the text colour.** A colour glyph can paint parts of itself in the text colour (palette entry 0xFFFF): an outlined emoji, or a layer of a colour icon font. Those parts take the text's own colour, where they used to be black. Such a glyph gets a tile for each opaque text colour it is drawn in; the colour's alpha is applied when it is drawn, so fading text makes no new tiles. Text holding such glyphs repaints on a colour change instead of being recoloured in place.
+
+**Unicode 17.**
+- **Conformance.** Line breaking (UAX #14), grapheme clusters (UAX #29) and bidi (UAX #9, through reordering) run from generated property tables. They pass every case in Unicode's own test files: 19,338 line-break cases, 766 grapheme cases and 91,707 bidi cases.
+- **Plain-text shortcut.** Text of only ASCII letters, digits, spaces and `. , : ;`, which is most interface text, breaks by a shortcut. A test checks it against the full rules on 200,000 random strings.
+- **Plain text in one pass.** In a font that has every printable ASCII character, such text also skips itemizing, the bidi check and the line breaker: one pass cuts its words by the shortcut's rule and looks each up in the word cache. A test checks the glyphs and paragraph it gives against the full path on 310 strings at two sizes.
+
+**Paragraphs.**
+- **Breaking.** Lines break at word boundaries, and spaces at a line's end hang past the edge. Hard breaks are kept, and `LineClamp` and `Truncate` cut to a line limit with an ellipsis.
+- **Long words.** A word longer than the line breaks between grapheme clusters. CSS would let it overflow instead.
+- **Overflow.** A line still too wide for its box starts at the box's start edge and overflows the end.
+- **Bidi.** Each line is reordered on its own: mixed Arabic, Hebrew and Latin read correctly, and carets and hit tests follow the visual order.
+- **Re-wrapping.** Narrowing a box towards its widest line keeps the lines it has, so dragging a window's edge re-breaks a paragraph only when a line's last word stops fitting.
+- **A trailing line break** ends the text on an empty line, as in native text views and editors, so text that ends in `\n` is a line taller than it was.
+- **Measuring.** A wrapped text is as wide as its widest line.
+
+**Rendering.**
+- **Rasterizing.** HarfBuzz walks each glyph's outline with the font's variations applied, and a rasterizer accumulates exact area coverage.
+- **Sub-pixel positions.** Each glyph is rasterized at 4 horizontal sub-pixel positions as it is first drawn, so glyphs sit where shaping put them, not on whole pixels.
+- **Gamma.** Coverage gets a gamma of 1.6 in proportion to the text colour's luminance. Light text on a dark background thickens, as it does on macOS, and dark text is left as it is.
+- **A line takes one draw order.** A line's glyphs go into the scene together, ordered once from what lies under the whole line, where each glyph used to look under itself. Glyphs of a line keep their order among themselves, and anything added later over the text still draws above it. A colour glyph, drawn from the other atlas, ends the run before it.
+- **Tile lookups.** The last tile found in each of 1,024 slots sits in front of the tile dictionary, so a glyph drawn again costs a hash and a compare.
+- **LCD sub-pixel antialiasing.** Where the system smooths text for an LCD's stripes, glyphs are rasterized at three times their width and filtered (FreeType's five-tap filter), giving each of a pixel's red, green and blue stripes its own coverage. That follows Windows' ClearType setting and its stripe order. macOS has drawn greyscale text since 10.14, and Linux has no one setting to read, so both stay grey; `IODINE_SUBPIXEL=rgb`, `bgr` or `none` overrides the choice anywhere, and `new TextSystem(subpixel: …)` sets it in code. Text under a turn or a skew, and text over a window that clears to a translucent colour, falls back to grey, since the stripes no longer line up or have nothing to blend against.
+
+**Selectable text.**
+- **Selecting.** `.Selectable()` lets the user drag a selection across a text's lines. A double click selects a word and a triple click the paragraph.
+- **Keys.** ⌘C (Ctrl+C elsewhere) copies and ⌘A selects all.
+- **State.** The selection is read and set with `node.Selection` and `node.Select(anchor, caret)`, as for text fields, and clears when the node loses focus.
+
+**What it costs**, measured by `bench text` on one thread after warm-up (Apple M5 Pro, .NET 10). Medians, with the managed bytes each operation allocates:
+
+| operation | median µs | per unit | allocated |
+|---|---:|---:|---:|
+| shape 100-word paragraph, words cached | 2.53 | 0.021 µs/word | 0 B |
+| shape 100-word paragraph, every word new | 98.48 | 0.985 µs/word | 0 B |
+| shape "Clicks: N", N new each time | 0.06 |  | 0 B |
+| shape mixed-script line, words cached | 6.98–23.12 | 0.036 µs/char | 0 B |
+| wrap 100-word paragraph at 300 px (15 lines) | 1.02 | 0.009 µs/word | 0 B |
+| wrap at a new width each time (150–450 px) | 1.17 |  | 0 B |
+| caret x of an index on a line | 0.03 |  | 0 B |
+| hit test a point on a line | 0.05–0.06 |  | 0 B |
+| paint the paragraph wrapped at 300 px (641 glyphs, @2x) | 8.64 | 0.013 µs/glyph | 0 B |
+| paint a COLR version 1 glyph at 32 px, first sight (9 kinds in turn) | 6.5–7.7 | | 0 B |
+| &nbsp;&nbsp;rasterize an outline glyph at 32 px, for comparison | 1.7–1.8 | | 0 B |
+
+Under the JIT, shaping the mixed-script line now measures 7–19 µs from run to run, mostly 7–9, against about 7 before. Plain text no longer runs through itemizing and the line breaker, so those methods are compiled with a different profile by the time the mixed line is timed. Shaped alone, or with tiered compilation off, the line takes the same time as before, and Native AOT does not tier.
+
+The table benchmark's rows exercise the same paths. Creating 10,000 rows shapes 30,000 labels: layout, shaping included, takes 4.9 ms in signals and 4.8–5.2 ms in GPUI, which share the shaper. The two ranges in the table are two runs: those operations take tens of nanoseconds, and the median moves by a step of the timer.
+
+> **Decisions for colour fonts, LCD text and rich text (phase 5e)**
+> - *Kept: COLR version 1 painted on the CPU into the colour atlas.* A glyph is painted once per size and colour, as a PNG emoji is decoded once, so the GPU path stays one sprite per glyph. Painting one of the test font's glyphs at 32 px takes 6.5–7.7 µs (7.2 under Native AOT), against 1.7–1.8 (1.9) to rasterize an outline glyph, and nothing is allocated. Painting on the GPU would have meant a gradient and clip pipeline for text alone, for a cost met once per glyph.
+> - *Kept: a glyph that paints in the text colour has a tile per opaque text colour.* Keying by the colour with its alpha would make a tile for every step of a fade; the alpha is applied when the sprite is drawn instead.
+> - *Kept: three passes for LCD text, each writing one colour channel.* The usual way blends each channel with its own coverage in one pass, through dual-source blending, but the wgpu-native that Silk.NET 2.23 ships has no such feature to request: it ignores the request, and its shader compiler rejects the second output. Two passes (alpha, then colour) were rejected: where glyphs overlap, as joined scripts' do, the second pass brightens what the first already covered. Each pass is a plain blend, and batching is unchanged, so a page of 3,349 glyphs draws in 4 calls instead of 2 and its frame costs the same within noise (2,035 against 2,010 µs, GPU 1.55 against 1.54 ms; under AOT 2,149 against 2,139).
+> - *Kept: LCD text only where the system asks for it.* macOS has drawn greyscale text since 10.14, so it stays grey there. Windows follows ClearType's setting and stripe order. Linux has no single setting to read, so it is grey unless `IODINE_SUBPIXEL` says otherwise.
+> - *Kept: rich text as runs beside the characters, not spans of objects.* An edit shifts the run starts after it and merges runs that meet in one format; nothing is made per edit. A keystroke in 1,200 runs costs 17 µs more than in plain text under the JIT, and 19 µs more under AOT.
+> - *Kept: a run boundary inside a word is no break opportunity.* The shaper starts a new word where a run starts, so a bold letter mid-word first opened a break there. The second part now joins the first, except in right-to-left text, where parts are reordered as words and must stay separate.
+> - *Changed after measuring: itemizing stores a one-character cluster directly.* Itemizing works out each character's font and script. Shaping by runs made it work on a range of the text, and an A/B against phase 5d found plain shaping of the editor's 98,599 characters about 10% slower under the JIT: itemizing alone went from 449 to 609 µs. The range had cost the JIT its proof that reads stay inside the text, and every character also went through two `Span.Fill` calls to store one byte each. Now the range is a slice of the text, a one-character cluster is stored directly, and an ASCII letter takes the Latin script without a table lookup. Itemizing takes 257 µs, and shaping the text 1,420–1,449 µs against 5d's 1,610–1,640 under the JIT, and 2,063–2,078 against 2,319 under AOT. A keystroke in the area and in the field, and a caret move, are within about 1% of 5d's, measured across 8 memory layouts under the JIT and 12 under AOT.

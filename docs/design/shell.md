@@ -1,0 +1,141 @@
+# Platform and the native app shell
+
+## Platform: windows and the event loop
+
+Windows, input, the clipboard and cursors come from SDL3, through ppy's SDL3-CS bindings. These are the raw C API: blittable pointers and structs, no marshalling stubs, so they compile under Native AOT without warnings. SDL3 replaced GLFW (through Silk.NET.Windowing and Silk.NET.Input). Rendering still uses Silk.NET's WebGPU bindings. From SDL the framework takes:
+- key events that carry their modifiers and the OS's own key repeat, and click counts from the system's double-click time and distance, so the window no longer emulates any of them;
+- typed text as UTF-8, decoded into whole code points (a typed 😀 is one `TextInputEvent`), and an input method's text in progress as `CompositionEvent`, its selection converted from code points to UTF-16 offsets;
+- system cursors, the clipboard, files and text dragged in from other apps, window focus, the pointer leaving the window, scale changes when a window moves between displays, and light or dark mode (`Platform.Theme`, `Platform.ThemeChanged`);
+- trackpad pinches (`PinchEvent`), and, from AppKit as SDL queues each scroll on macOS, whether it is the fingers or the momentum after them and whether its deltas are precise, which SDL's wheel event doesn't carry;
+- and, from AppKit itself on macOS, the accent colour chosen in System Settings (`Platform.AccentColor`, `Platform.AccentColorChanged`), null elsewhere for now;
+- the native handle for the WebGPU surface: a CAMetalLayer on macOS, the HWND on Windows, and the X11 window or Wayland surface on Linux.
+
+**The loop sleeps.** Silk.NET's loop polled for events and called the app on every pass; measured idle, it kept a whole core busy while drawing nothing. `Platform.Run()` waits in `SDL_WaitEventTimeout` until one of these arrives:
+- input from the OS;
+- an action posted from any thread (`Platform.Post`, or the thread's `Dispatcher`);
+- a timer falling due, or a wake asked for at a time (`Platform.WakeAt`, `Platform.WakeAfter`);
+- a frame asked for (`window.RequestFrame()`, for animation).
+
+It then delivers the input and raises `Frame` on each visible window, where the app draws if anything changed (`SignalWindow.Draw` returns at once when nothing did). A window that asked for a frame and presented one doesn't sleep at all: its present waits for the display (`Fifo`), which paces animation to the refresh rate. One that asked but drew nothing waits a refresh interval, so a stray request cannot spin the loop. Hidden, minimized and fully covered windows don't draw, because on macOS presenting to a covered window can block for up to a second. While the user drags a window's edge, macOS and Windows run a loop of their own; SDL sends a live-resize expose for each step, and an event watch draws it, so the content follows the edge.
+
+**Text input follows focus.** A signal window turns text input on only while what has focus takes text: a text field, or a node in the focus path with `.OnTextInput`. Elsewhere keys arrive as keys alone, so an input method doesn't open over shortcuts such as the demo's **M**. The input method's candidate window opens under the caret's line, at the caret.
+
+**Cursors.** `.Cursor(CursorStyle.Pointer)` sets the pointer's shape over a node and what it holds, unless something inside sets its own. Text fields show an I-beam. While a press is held, the node that took it keeps its cursor, so dragging a selection out of a field keeps the I-beam until release.
+
+**Window events.** The pointer leaving the window ends hover. A window that stops being the active one ends any drag in progress, since the release will go elsewhere. `SignalWindow.IsWindowFocused` reports which.
+
+Several windows can be open at once; they share one loop and one GPU device (the first window's). Each window keeps its own surface and renderer.
+
+Measured on an Apple M5 Pro with a 120 Hz display, with `--exit-after 6` and `--latency 10`:
+
+| | GLFW loop (Silk.NET) | SDL3 loop | SDL3 loop, Native AOT |
+|---|---|---|---|
+| CPU while idle (form or table, nothing changing) | 100.4% of a core | 0.0% (2 ms over 5 s) | 0.0% (2 ms over 5 s) |
+| Animated grid (10,000 cells, 1% recoloured per frame) | not measured | 120 fps, 12.5% of a core | 120 fps, 13.7% of a core |
+| Posted from another thread → loop awake | not measured | median 0.17 ms, p95 0.25 ms | median 0.15 ms, p95 0.23 ms |
+| Posted → frame presented (hover restyle, 1,000 rows) | not measured | median 0.52 ms, p95 0.74 ms | median 0.41 ms, p95 0.59 ms |
+
+The old loop was replaced before its animation and latency were measured. It used a whole core even idle, so its animation could cost no less. Rendering is unchanged: `verify` still finds identical frames across the models.
+
+## Native app shell: windows, menus, dialogs, the tray, notifications and drags between apps
+
+What an app does with the OS around its windows. Windows, menus, dialogs, the tray and notifications go through the OS's own controls, so they look and behave as the platform's do. On macOS all of it is checked in a real window by `bench shell` and the demo's `--notify-check`; on Windows and Linux it is written but untried (see [Limitations](../../README.md#limitations)).
+
+**Windows.** A `WindowOptions` record says how a window opens, and `WindowPlacement` is what to save to open it there again:
+
+```csharp
+var window = new PlatformWindow(new WindowOptions
+{
+    Title = "Notes", Size = new Size(900, 600), MinimumSize = new Size(480, 320),
+    TitleBar = TitleBarStyle.Hidden, Background = WindowBackground.Material,
+}.At(saved), text);                                          // saved: a WindowPlacement from last time
+window.Closed += () => Save(window.Placement);
+
+Div().H(38).Pl(window.WindowControls?.Right + 12 ?? 12).WindowDrag().Children(Text("Notes"), …)   // the title bar
+```
+
+- **Size and place.** A size, a minimum and a maximum, a position or centred on the screen, resizable or not, above other apps' windows or not, and the state it opens in (normal, minimized, maximized, full screen). Each can be changed later through the window's properties; `Moved`, `Resized` and `StateChanged` say when the OS changed them. `Placement` is the position and size the window last had while normal, with its state now.
+- **Title bars.** `Standard` is the OS's own. `Hidden` runs the content under it: on macOS the window's own buttons stay, over the content's top-left corner, and `WindowControls` says where, so the content's title bar can leave room; elsewhere the window has no title bar and resizes from its edges. `None` is a window with no frame.
+- **Backgrounds.** `Opaque`; `Transparent`, where what is behind the window shows wherever the content draws nothing or draws translucently; and `Material`, the OS's blurred window material behind the content (vibrancy on macOS, Mica on Windows 11), transparent where there is none.
+- **Drag regions.** `.WindowDrag()` makes a node a place a press drags the window from, as a title bar is. The window answers the OS's hit test from the hitboxes its last frame drew, so a button or a field in the title bar, or an overlay over it, keeps its presses. A double click there does what one on a title bar does: on macOS the choice in System Settings (Fill and Zoom both zoom the window to fill the screen, or it minimizes, or nothing), on Windows maximize or restore.
+
+**Menus.** A `NativeMenu` is a title and a list of `NativeMenuItem`s, and a window's `NativeMenuBar` is a list of menus. These are the OS's own menus; menus drawn in the window are the headless `Menu`, `ContextMenu` and `Menubar` ([below](components.md#headless-primitives-iodineheadlesscsui)).
+
+```csharp
+window.MenuBar = new NativeMenuBar(
+    NativeMenuBar.App("Board"),                                   // About, Services, Hide, Quit…
+    new NativeMenu("File", NativeMenuItem.For("New Card", new NewCard()), NativeMenuItem.Separator(), NativeMenuItem.For("Export…", new Export())),
+    NativeMenuBar.Edit(),                                         // Undo, Redo, Cut, Copy, Paste, Select All
+    new NativeMenu("View", NativeMenuItem.For("Dark", new UseTheme(ThemeMode.Dark)).Checked(() => Themes.Mode == ThemeMode.Dark)),
+    NativeMenuBar.Window());                                      // Minimize, Zoom, Full Screen
+```
+
+- `NativeMenuItem.For(label, action)` dispatches a typed [action](services.md#framework-services-context-error-and-loading-boundaries-state-styles-transitions-focus-rings-actions-drag-and-drop-themes) from the focused node, as its key binding would. It shows the keymap's binding for an equal action, so the menu always says what the keys do, and it is enabled while the action would find a handler.
+- `NativeMenuItem.Press(label, "secondary-c")` presses keys in the window: the Edit menu works this way, so Copy does whatever ⌘C does where focus is.
+- `NativeMenuItem.Run(label, () => …)` runs a function, for what belongs to no window.
+- `.Enabled(…)`, `.Checked(…)` and `.Label(…)` are read as the menu opens. `NativeMenuItem.Standard(role)` is an item the OS provides, left out where it has none.
+- **macOS** builds an `NSMenu`, whose items call one target object of a class of our own (`objc_allocateClassPair`, with `[UnmanagedCallersOnly]` methods). The bar shown is the active window's; the Window menu lists the app's windows, and Services is filled by the system. A key equivalent that fires reaches the window as the key press it is, so the keymap acts on it once. If SDL already queued the same press, the menu stands aside.
+- **Windows** gives each window an `HMENU`, its window procedure wrapped so that `WM_INITMENUPOPUP` (the menu opening) and `WM_COMMAND` (an item chosen) reach the model. Shortcuts show after a tab; the keys themselves still go through SDL to the keymap, with no accelerator table.
+- **Linux** keeps the bar but shows none: an in-window menu bar is a component, for the components phase.
+
+**File dialogs.** `Dialogs.OpenFile`, `SaveFile` and `OpenFolder` show the OS's dialogs and return a task: the paths chosen, or null if cancelled.
+
+```csharp
+var documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+var path = await Dialogs.SaveFile([new FileFilter("Text", "txt")], Path.Combine(documents, "Board.txt"), owner: platformWindow);
+if (path != null) await File.WriteAllLinesAsync(path, lines);
+```
+
+With an owner, the dialog belongs to the window (a sheet on macOS). The task completes on the UI thread, so code after `await` can touch the UI. Where the OS calls back on a thread of its own (Windows), the paths are copied there and sent over with `Platform.Post`. A filter lists extensions without dots (`"png;jpg"`), or `"*"`. A location is a full path: a folder to start in, or for Save a file whose folder opens with its name offered.
+
+**Clipboard.** Besides text, the clipboard holds data by MIME type, several kinds of one thing at once, so an app pasting takes the kind it reads best:
+
+```csharp
+window.Clipboard.Set(ClipboardItem.Text(card.Title), ClipboardItem.Html(card.Html), new ClipboardItem("application/x-board-card", card.Bytes));
+if (window.Clipboard.Get("application/x-board-card") is { } bytes) Paste(Card.Read(bytes));
+else if (window.Clipboard.GetText() is { } text) Paste(new Card(text));
+```
+
+`ClipboardItem` makes text, HTML, a PNG and a list of files (a `text/uri-list` of `file://` URLs); `Formats` lists the kinds there now. The items are copied into one native block that the OS reads from only as another app pastes, and frees when the clipboard changes. On macOS text, HTML and PNG reach other apps as AppKit's own types for them, and a type of the app's own as one of AppKit's dynamic types, which another app reading the same MIME type finds. On Linux text is also offered under the names X11 apps ask for. A clipboard that keeps only text (`IClipboard` with `GetText` and `SetText`) takes the text of what is set.
+
+**Tray.** `Tray.Create(icon, tooltip, menu, target)` puts an icon in the menu bar's status area or the taskbar's notification area, with a menu of the same items. A tray's menu opens without telling the app, so its items' `.Enabled`, `.Checked` and `.Label` functions run in effects that update each entry when a signal they read changes. `Tooltip` and `SetIcon` change it, and disposing it takes it away.
+
+**Notifications.**
+
+```csharp
+uint id = Notifications.Show("Export finished", "Board.txt is in Documents", [new("open", "Open")], image: icon);
+Notifications.Responded += r => { if (r.Notification == id && r.Action == "open") Open(path); };
+```
+
+They go to Notification Center on macOS, toasts on Windows 10 and later, and the freedesktop service on Linux. `replaces` updates one in place, `Remove` takes it away, and `RequestPermission` asks the person on macOS. Pressing an action, or the notification itself (`"default"`), arrives as `Responded` on the UI thread. macOS shows notifications only from an app bundle, so a macOS publish of the demo also makes `Iodine Demo.app`: the executable and its libraries under `Contents/MacOS`, an `Info.plist`, signed ad hoc. These functions are newer than the rest of SDL's API used here, and the C# bindings lack them, so they are imported directly and `Notifications.Supported` checks the library has them.
+
+**Drags from other apps.** A file or text held over the window puts the innermost node that takes `DroppedFile` or `DroppedText` in `DragOver`. A drop delivers it there as `OnDrop<DroppedFile>` or `OnDrop<DroppedText>`. The OS says what a drag holds only as it drops, so while it hovers, a node taking either kind lights up, whatever its `accept` function would say. The demo's board columns take both, as new cards.
+
+**Drags to other apps.** `DragOut` lets an in-app drag leave the app:
+
+```csharp
+Div().Draggable(() => card, preview).DragOut((Card c) => DragData.Text(c.Title))
+```
+
+Inside the window it is the app's own drag, with its preview and typed drops. When the pointer leaves the window with the button held, it passes to the OS carrying the files (`DragData.Files(paths)`) or text, and any app that takes them can be dropped on. On macOS it is a dragging session with a source class of our own, shown as the system's icon for the file or for text. On Windows it is OLE's `DoDragDrop` with a data object (`CF_HDROP`, `CF_UNICODETEXT`) and a drop source, COM objects made by source-generated `ComWrappers`, which needs no reflection. Linux has no drag out yet. Drag a card from the demo's board into TextEdit to see its title arrive.
+
+**Every window on the UI thread.** AppKit, and SDL's windows and event pump, work on one thread, and on macOS it must be the main thread. Opening a window anywhere else now fails with an error that says so. Work that would hold the UI goes to another thread, and its result comes back with `Platform.Post`, or with `await`, whose continuation the loop's synchronization context runs on the UI thread:
+
+```csharp
+var rows = await Task.Run(() => LoadRows(path));   // read on the thread pool
+table.Rows.Value = rows;                           // back on the UI thread
+```
+
+> **Decisions for the native app shell (phase 3)**
+> - *Kept: one menu model for the bar and the tray, with items that carry the framework's actions.* A menu item and a key binding for the same action dispatch the same way, from focus, so the menu's shortcut text comes from the keymap and its enabled state from whether a handler would take the action.
+> - *Kept: a key equivalent is delivered as a key press.* On macOS the same ⌘N reaches both SDL and the menu. Choosing a side once (the keymap, with its contexts and sequences) keeps one behaviour for one press. The menu stands aside when SDL has the press queued, and sends it to the window itself when SDL won't see it. A shortcut set on an item by hand is the menu's own, so the menu runs that item. `bench shell` posts ⌘N as the OS does and counts one card added.
+>   - *Rejected: Windows accelerator tables.* They would act on keys SDL also delivers, which is the double firing this avoids.
+> - *Kept: menu state read as the menu opens* (`validateMenuItem:` on macOS, `WM_INITMENUPOPUP` on Windows), so nothing runs while menus are closed. A tray menu opens without telling the app, so its state follows signals through effects instead.
+> - *Kept: SDL's dialogs, tray and notifications, imported where the bindings stop.* The calls take function pointers and plain handles, so they need no delegates and work under Native AOT.
+> - *Worked around: SDL's macOS tray changes enabled only on checkbox entries* (`SDL_SetTrayEntryEnabled` returns early otherwise). An entry whose enabled state changes is made again in its place, through SDL's own remove and insert. Other platforms use the setter.
+> - *Changed after checking: a Save location that is a folder gets a trailing separator.* SDL reads a location without one as a file to offer: the check's first Save offered the folder's own name, with `.txt` added.
+> - *Kept: the OS's own icon as a dragged item's image.* It is what Finder and Explorer show, and rendering the in-app preview to an image would need a GPU readback for each drag.
+>   - *Not checked automatically: a real drag session.* It follows the real pointer and drops wherever that is, maybe into another app. `bench shell` checks what AppKit is given (the items, their URL or string, the icons, the source's methods) and stops there.
+> - *Kept: dialog paths copied on the OS's thread and posted.* The list is SDL's only until the callback returns, and posting brings the result to the UI thread on every platform.
+> - *Kept: a rich text area's HTML written into a pooled buffer and encoded once.* Copying the text section's 98,599 characters in 1,200 runs takes 157–160 µs under the JIT and 287–288 under Native AOT, and allocates 420 KB: the copied string, its UTF-8 and the HTML's.
+>   - *Rejected: the HTML built in a `StringBuilder`, made a string and then encoded:* 168 µs and 338–342 under AOT, and 1.08 MB.

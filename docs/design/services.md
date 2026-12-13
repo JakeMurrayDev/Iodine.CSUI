@@ -1,0 +1,208 @@
+# Framework services: context, error and loading boundaries, state styles, transitions, focus rings, actions, drag and drop, themes
+
+**Context.** A `Context<T>` names a value that one part of the tree provides and anything built inside it can read, without passing it through every function in between:
+
+```csharp
+static readonly Context<Signal<User>> CurrentUser = new(Guest);
+
+UI.Provide(CurrentUser, signedIn, () => Shell())       // everything Shell builds can read signedIn
+Text(() => CurrentUser.Value.Value.Name)                // the nearest value provided above, or the default
+```
+
+- **How it is found.** Each owner points at the chain of values provided above where it was made, set once when it is created: a provider adds a link, and every other owner shares its parent's chain. A read walks up from the running code to the nearest owner, then along that chain. So the branches of `Show`, the rows of `For` and `VirtualList`, bindings and effects all see what was provided above where they were made, even when they run much later.
+- **Change.** The value itself is fixed for the subtree. Provide a signal, or a `Func<T>`, when it should change; bindings that read through it follow it.
+- **Cost.** A binding that reads a context provided ten owners up re-runs as fast as one that reads none: the walk is a few pointer hops.
+
+**Error boundaries.** `.ErrorBoundary(content, (error, retry) => fallback)` builds `content`, and shows the fallback in its place if anything in it throws:
+
+```csharp
+Div().ErrorBoundary(
+    () => Chart(data),
+    (error, retry) => Div().Children(Text(error.Message), Button("Retry", retry)))
+```
+
+- **What it catches.** An exception while the content is built; one from a binding or effect inside it when that runs later; one from an event handler (click, key, action, drop) on a node inside it; and one from a timer or frame callback made inside it, which runs later with no node of its own. A failed `Resource` load is caught where its `Value` is read. An exception in a memo goes to whatever read it, so it is caught where it is used.
+- **Nothing leaks.** When the content fails part way through being built, everything it had made is freed: nodes, bindings and owners. The tests count them.
+- **Retrying.** `retry` builds the content again from scratch. An exception in the fallback itself goes to the next boundary out, so a broken fallback cannot loop.
+- **Without one.** An exception with no boundary above it comes out of `Dispatch` or `Draw`, or out of the dispatcher for a timer, as before.
+
+**Loading boundaries.** `.Suspense(content, fallback)` shows the fallback until every resource the content reads has loaded for the first time:
+
+```csharp
+var user = UI.Resource(() => userId.Value, (id, ct) => LoadUser(id, ct));
+Div().ErrorBoundary(
+    () => Div().Suspense(() => Profile(user), () => Spinner()),   // Profile reads user.Value
+    (error, retry) => Text("Could not load: " + error.Message))
+```
+
+- **What holds it up.** Reading a resource's `Value` while it is `Pending` (loading, with nothing loaded yet) holds up the nearest boundary above where it is read, once per resource, until that load ends: it lands, fails, is replaced by `Mutate`, or the resource goes. The boundary provides itself as a context value, so the read finds it the way a binding finds a provided value. Reads in the fallback hold up the next boundary out, not their own.
+- **The content keeps running.** It is built at once and kept while it waits, out of the tree: its bindings run and its loads go on, so it shows the moment the last one lands, with nothing left to build. Detached rather than hidden in place, it takes no layout, paint, hit test, Tab stop or accessibility node, and none of those paths needs a check to skip it.
+- **What does not.** Loading again with a value in hand (`Refreshing`) keeps the content, so a list being refreshed does not flash a spinner; read `Loading` to show that. A resource with no source yet (`Unresolved`) holds nothing up: nothing is loading, and a detail pane with nothing selected would otherwise show its spinner for ever. A failed load lets the content show, and its `Value` throws to the nearest error boundary, so an `ErrorBoundary` around the `Suspense` puts the error where the spinner was.
+- **Later reads.** Something built inside later, a `Show` branch or a list row, that reads a resource still on its first load brings the fallback back until it lands.
+- **Cost.** A boundary costs about 0.19 µs to mount and close, close to an error boundary's 0.2 µs; landing one load under 100 boundaries, each swapping its fallback for its row, is part of the 101 µs row below.
+
+**State styles.** A node can change its style while it is hovered, pressed, focused, dragged over or disabled:
+
+```csharp
+Div().Bg(t => t.Surface).Border().Focusable()
+    .Hover(s => s.Bg(t => t.SurfaceRaised))
+    .Active(s => s.Bg(t => t.Border))
+    .FocusVisible(s => s.BorderColor(t => t.Focus))
+    .Disabled(() => done.Value.Count == 0, s => s.TextColor(t => t.TextMuted))
+```
+
+- **States.** `Hover`; `Active`, pressed with the left button until it is let go anywhere, or with Space while focused; `Focused`; `FocusVisible`, focused from the keyboard rather than by a click; `FocusWithin`, it or something inside it focused; `DragOver`, a drag it would take is over it; and `Disabled`. `.When(states, style)` styles a combination.
+- **Component states.** What a control holds or shows: `Highlighted`, `Open`, `Checked`, `Indeterminate`, `Selected`, `Starting` and `Ending` (a transition's first frame and its exit), `ReadOnly`, `Required`, `Filled`, `Dirty`, `Touched`, `Valid`, `Invalid`, `Complete` (a progress bar at its maximum) and `Emphasized` (a selected row while its list holds focus in the active window). A control sets them with `.State(NodeStates.Open, () => open.Value)`, several at once with `.State(mask, () => states)`, or through the accessibility setters that mean the same: `.Checked(…)` sets `Checked` or `Indeterminate`, `.Expanded(…)` sets `Open`, `.Selected(…)` sets `Selected`. `ReadOnly`, `Required` and `Invalid` also reach assistive technology. `node.States` reads what holds now.
+- **Which wins.** When several states hold, their styles apply in a fixed order: Hover, FocusWithin, Focused, FocusVisible, Active, DragOver, then the component states in the order above, then Disabled. So a pressed button looks pressed while hovered, a checked one looks checked while pressed, a closing popup takes its exit style whatever else holds, and a disabled control looks disabled. Styles for one state apply in the order written.
+- **Base and effective style.** What the node is given directly, by the fluent API or a binding, is its base. Before layout, the window works out the effective style of only those nodes whose state changed. A change to box colours alone restyles the quad in place, and one that also changes the text colour restyles the quad and recolours the text under the node where it lies, as a bound text colour does. Anything else, such as padding, size or border width, lays out again.
+- **Disabled.** A disabled node and everything in it take no pointer, key, action or drop events, lose focus if they had it, and are skipped by Tab.
+- **Opacity and transforms.** `s.Opacity(…)`, `s.Scale(…)` and `s.Transform(…)` draw the node through its layer while the state lasts: `.Hover(s => s.Opacity(0.8f)).Active(s => s.Scale(0.96f))` fades a button on hover and shrinks it while pressed. The node's own opacity and transform, set or bound, are kept as its base and show again when the state ends; one written while a state holds its value waits until then. With a transition they move in place, as a bound opacity or transform does: the layer's opacity or matrix rewritten, nothing repainted. Fading and scaling 40 buttons under the pointer is in the zero-allocation gate.
+- **When the functions run.** A style function runs each time its node's style is worked out. It is not a binding, so a signal it reads does not by itself restyle the node; bind the state instead (`Disabled(() => …)`). Theme tokens are the exception. `s.Bg(t => …)`, `s.TextColor(t => …)` and `s.BorderColor(t => …)` read the node's own theme, the one provided to its subtree or else the app's, as does `Themes.Current` inside a style function. A switch of the app's theme, or of a provided one, works out every state style again.
+
+**Transitions.** `.Transition(props, duration, easing, delay)` makes the listed style properties move to a new value instead of jumping, whatever gives the value: a state style, a binding, a theme switch or a setter:
+
+```csharp
+Div().Bg(t => t.Surface).P(8)
+    .Hover(s => s.Bg(t => t.SurfaceRaised).P(10))
+    .Transition(StyleProps.Colors, 120)                                         // ms, on CSS's ease
+    .Transition(StyleProps.Padding, TimeSpan.FromMilliseconds(200), Easing.EaseOut, delay: TimeSpan.FromMilliseconds(50))
+```
+
+- **Properties.** Colours (`Background`, `BorderColor`, `TextColor`; `Colors` for the three), `Opacity`, `Transform`, `CornerRadii`, `Shadow` and `BorderWidths` move without layout: colours, opacity and transforms by the in-place paths (a quad restyled, a layer's opacity or matrix rewritten), corners by a restyle too unless the node clips or holds text, and shadows by a repaint. `Width`, `Height`, `Padding`, `Margin` and `Gap` lay out again each frame. Calls add up, and a property given two timings takes the last.
+- **As in CSS.** A move starts from what shows, so a new value mid-way turns from where the property is. Going back to where it came from before it arrives takes as long as it has come (CSS's reversing shortening), so a pointer that only crosses a button gets a quick fade back. Nothing moves before the node is first drawn, and a value that goes back during the delay never starts moving.
+- **How things move.** Colours move premultiplied, as animated values do. A transform moves taken apart into translation, scale, turn and skew, so a turning card keeps its size half way, where moving the matrix would shrink it, and a turn goes the short way round. A size moves between two lengths of one kind, pixels or percent; auto, or a change of kind, jumps, as do auto margins and a text colour inherited at either end.
+- **What the app reads.** The style holds where a property is going, not where it is: `node.Style.Background` mid-way reads the target, and a write sets a new one.
+- **The frame.** Setters mark a transitioned property as written before their own "unchanged" check, since a value equal to what a moving property shows is still a new target. After state styles are worked out and before layout, the window takes up new targets, then moves everything running, so a move never writes over a value just given. A value given on the frame a transition ends starts the next one (the test fails if the two steps swap).
+
+> **Decision: one table per thread over a tween per property.** Each transitioned node has an entry in its store's table, from a pool: per property where it started, where it is going and where it is now (eight floats each), and its timing. One driver keeps frames coming while any run. The other candidate gave each property an `Animated` value bound to the style, as an app writes by hand today. Measured by `bench services` (Apple M5 Pro, .NET 10; JIT / Native AOT):
+>
+> | | transition table | a tween per button |
+> |---|---:|---:|
+> | frame: 40 hover colours moving together | 1.41–1.47 / 1.83 µs | 1.74 / 2.20–2.33 µs |
+> | frame: the pointer on each button for 4 frames | 0.28 / 0.33 µs | 0.24 / 0.31 µs |
+> | mount and close 40 buttons | 22.2–22.3 / 26.7–27.5 µs | 23.8–24.0 / 28.6–28.9 µs |
+> | allocated by that mount (JIT) | 160,472 B | 164,632 B |
+>
+> The table takes about a fifth less time with every button moving, allocates nothing per frame either way, and its mount allocates what 40 buttons whose hover colour jumps do, for 1.8 µs more. The tween wins the dwell row, which mostly times a hover handler against a state style. Only the table follows state styles, themes and layout properties without the app's help, and only it can shorten a reversal, since it keeps where each move began.
+
+**Focus rings.** Every focusable node draws a ring while focus on it is visible, that is, from the keyboard and not a click: as wide, and as far outside its box, as its theme says (`FocusRingWidth` and `FocusRingOffset`, 2 px and 2 px unless changed: `FocusRing.Width` and `FocusRing.Offset`), its corners following the box's, in the theme's `Focus` colour, the theme provided to its subtree or else the app's.
+
+```csharp
+Div().Rounded(6).Focusable()                                        // the default ring
+Div().Rounded(6).Focusable().FocusRing(false)                       // none: it shows focus some other way
+Div().Rounded(6).Focusable().FocusVisible(s => s.Outline(3, 1, t => t.Accent))   // its own
+Div().Outline(1, 4, Rgba.Hex(0x3D8BFD))                             // an outline on any box
+```
+
+- **Outline** is a style of its own on any box, as in CSS: it takes no room in layout, draws over the node's children, and is clipped by the node's ancestors but not by its own clip. A colour change restyles it in place; a new width or offset repaints.
+- **A node's own ring.** A node whose focus styles set an outline draws that instead of the default; this is found once, the first time its states are worked out. Text fields and areas draw none: their border shows focus.
+- **Tab restyles.** While a ring shows in a window, each focusable node there keeps its ring's quad in the scene, clear until shown, so Tab rewrites two quads with no repaint: 0.48 µs (JIT) / 0.51 µs (AOT) among 40 buttons. A theme switch recolours the rings showing; one to a theme whose ring is another size repaints them.
+- **No ring quads until one shows.** A window used with the pointer alone draws none, so clickable rows, buttons all, cost no more than plain boxes. The Tab that shows the first ring repaints to add them, and the click that hides the last one repaints to drop them.
+- **A fix on the way.** Tab used to repaint the whole window, ring or not, because scrolling the focused node into view asked for a repaint even when it was in view: the same row read 9.3 / 11.7 µs before phase 5c. A scroll request now just asks for a frame.
+
+**Actions and keymaps.** A shortcut names an action, and the nearest node on the path from the focused node to the root that handles that action carries it out:
+
+```csharp
+sealed record Save;
+sealed record GoToLine(int Line);
+
+window.Keymap = new Keymap()
+    .Bind("secondary-s", new Save())                         // ⌘S on macOS, Ctrl+S elsewhere
+    .Bind("ctrl-g", new GoToLine(1), context: "Editor")
+    .Bind("secondary-k secondary-s", new ShowShortcuts());   // a sequence of two keystrokes
+
+Div().KeyContext("Editor").OnAction<Save>(_ => document.Save())
+```
+
+- **Actions** are plain classes. A binding holds an instance, which can carry data, and handlers are found by its type.
+- **Keystrokes.** Modifiers are `cmd`, `ctrl`, `alt`, `shift`, and `secondary` (or `mod`) for the platform's main modifier. Keys are letters, digits, punctuation, `f1`–`f12` and named keys; `ctrl--` is Ctrl and minus. A keystroke prints in the platform's own style (⇧⌘P, Ctrl+Shift+P), and `keymap.BindingsFor<Save>()` lists an action's shortcuts for menus and tooltips.
+- **Contexts.** `.KeyContext("Editor")` gives a node a name; a node can have several, and values too: `.KeyContext("mode", "insert")`, or `.KeyContext("mode", () => mode.Value)` to follow a signal. A binding's context is an expression over the focus path, and the binding applies only while it holds:
+  - `Editor` holds where a node on the path has that name, and `mode == insert` or `mode != insert` where one has that value;
+  - `!`, `&&`, `||` and parentheses combine them on one node;
+  - `Workspace > Editor` holds where an `Editor` is inside a `Workspace`. It binds looser than `&&`, so `Pane > Editor && mode == insert` is an editor in insert mode inside a pane.
+
+  A binding whose context holds deeper on the path, nearer the focused node, beats one that holds further out or has none, and among equals the newest wins. If the winning binding's action has no handler on the path, the next binding for those keys is tried, so an Escape bound for a dialog falls through to the window's Escape when nothing in the dialog closes it. A malformed expression throws from `Bind`, saying where.
+- **Speed.** Expressions are parsed once, when bound, into a flat list of terms over interned names. A key press checks only the bindings for that key against the path, with nothing allocated: 0.28 µs against 101 bindings with expressions, 0.23 µs with plain names. Matching the keys before the contexts also took the plain case under Native AOT from 0.38 to 0.28 µs.
+- **Sequences.** A keystroke that begins a longer binding waits for the next (`PendingKeystrokes` shows what is waiting). After a second (`SequenceTimeout`) the sequence lapses, and a key that breaks one is tried on its own.
+- **Order.** A focused text field or selectable text takes keys first, so typing never fires a one-letter binding. Then come bindings, then `OnKeyDown` handlers bubbling up, then the window's defaults: Enter and Space click a focused node with a click handler, and Tab moves focus.
+- **From code.** `window.DispatchAction(new Save())` runs an action from a menu or a button by the same path, and `CanDispatch<Save>()` says whether anything would handle it now.
+
+**Keymap files.** Users can rebind keys in a JSON file, which layers over the bindings made in code:
+
+```csharp
+Keymap.Register("file::Save", () => new Save());                                   // names a file may use
+Keymap.Register("editor::GoToLine", (double line) => new GoToLine((int)line));
+using var watch = window.Keymap.Watch("keymap.json", errors => ShowProblems(errors));
+```
+
+```jsonc
+[
+  { "bindings": { "secondary-s": "file::Save" } },
+  {
+    "context": "Editor && mode == normal",
+    "bindings": { "ctrl-g": ["editor::GoToLine", 1], "secondary-s": null },   // null: no binding here
+  }
+]
+```
+
+- **Actions** are named app-wide with `Keymap.Register`, taking nothing, a string, a number, or true or false; the file gives the argument as `["name", argument]`.
+- **Layering.** A file's bindings count as newer than those made before it loads, so they win among equals. `null` takes the keys away where its section applies, so they go on to `OnKeyDown`. Loading again replaces what the last load bound and leaves the code's bindings alone.
+- **Mistakes.** `Load(json)` returns each problem as a `KeymapError` with its line and column: an unknown action, a wrong argument, a bad keystroke or context. Only the binding or section at fault is left out. A file that is not JSON at all changes nothing, so a half-saved edit keeps the keys working.
+- **Watching.** `Watch(path)` loads now and again when the file changes, on the UI thread, once for each burst of writes an editor makes when saving.
+- **No reflection.** The file is read with `Utf8JsonReader`, with comments and trailing commas allowed, so it works under Native AOT.
+
+**Drag and drop.**
+
+```csharp
+CardView(card).Draggable(() => card, c => Div().W(220).Bg(t => t.Accent).Child(Text(c.Title)))
+
+Column(n).OnDrop<Card>((card, at) => Move(card, n), accept: card => card.Column != n)
+         .DragOver(s => s.BorderColor(t => t.Accent))
+
+Div().OnDrop<DroppedFile>((file, at) => Import(file.Path))     // files dropped from the system
+```
+
+- **Starting.** A press on a draggable node that then moves 4 px picks up its payload. The press is then not a click, and not a drag-scroll of the list it began in.
+- **Targets.** While dragging, the drop target is the innermost node under the pointer that takes the payload's type and accepts it. It is in the `DragOver` state, and letting go drops there. Escape, or the window losing focus, cancels.
+- **The preview** is a node built for the drag, laid out at its own size and drawn under the pointer where it was grabbed, above everything, at 85 % opacity (`SignalWindow.DragPreviewOpacity`). It is never hit, and it is freed when the drag ends.
+- **Files** dropped from the system arrive as `DroppedFile`, through the same `OnDrop`.
+
+**Themes.** A `Theme` is a record of tokens named for what they are for: `Background`, `Surface`, `SurfaceRaised`, `Overlay`, `Text`, `TextMuted`, `TextOnAccent`, `Border`, `BorderStrong`, `Accent`, `AccentHover`, `AccentPressed`, `Focus`, `Selection`, `Danger`, `Warning`, `Success`, three radii, and the focus ring's width and offset. `Theme.Light` and `Theme.Dark` are built in; derive others with `with`.
+
+```csharp
+Div().Bg(t => t.Surface).TextColor(t => t.Text).BorderColor(t => t.Border)
+
+Themes.Mode = ThemeMode.System;                              // follow the OS (the default), or Light or Dark
+Themes.DarkTheme = Theme.Dark with { Accent = Rgba.Hex(0x8E4EC6) };
+UI.ProvideTheme(() => Theme.Dark, () => Sidebar())           // a dark sidebar in a light app
+```
+
+- **Bindings.** `.Bg(t => …)`, `.TextColor(t => …)` and `.BorderColor(t => …)` are bindings, on any styled node: when the theme changes, they alone run again. `Themes.Current` reads the theme inside any other binding.
+- **Provided themes.** Inside `ProvideTheme`, token bindings, state styles and text fields read the provided theme, and follow it when the function given returns another (`ProvideTheme(() => dark.Value ? Theme.Dark : Theme.Light, …)`). `Themes.App` is always the app's theme, wherever it is read.
+- **Following the OS.** A window on the platform reads the OS's mode when it opens and listens for it to change. Headless hosts and tests set `Themes.System` themselves.
+- **One dependency.** The app's theme is a single memo of the mode, the OS's mode and the two themes, so each token binding depends on that one value. A switch under 1,000 rows went from 1.58 to 1.24 ms when bindings stopped depending on all four.
+
+**What it costs**, measured by `bench services` on one thread after warm-up (Apple M5 Pro, .NET 10). Frames run through a window with real text on a host with no GPU, except the last:
+
+| operation | median µs | allocated | note |
+|---|---:|---:|---|
+| re-run a binding that reads a context ten owners up | 0.020 | 0 B | the same reading none |
+| mount and close 100 error boundaries around a row each | 26–27 | 41 KB | 6 µs for the 100 rows alone |
+| a binding throws: show the fallback, then retry | 3.5–3.6 | 392 B | two frames and an exception |
+| mount and close 100 loading boundaries around a row each, its data loaded | 29–30 | 43 KB | 11 µs for the 100 rows alone |
+| mount 100 loading boundaries waiting on one load, land it, draw, close | 101 | 163 KB | each boundary swaps its fallback for its row |
+| frame: the pointer moves to the next of 40 buttons with a hover style | 0.31 | 0 B | two quads restyled, no repaint; 0.17 µs with `HoverBg` |
+| frame: as above, the hover style padding the button | 10.0–10.3 | 0 B | layout and repaint |
+| frame: 40 hover colours moving together (transitions) | 1.41–1.47 | 0 B | restyled in place |
+| frame: Tab moves focus to the next of 40 buttons | 0.48 | 0 B | two focus rings restyled, no repaint |
+| a key press matched against 101 bindings, handled 11 nodes up | 0.22–0.24 | 0 B | no frame |
+| the same with context expressions, five contexts on the path | 0.28–0.29 | 0 B | no frame |
+| frame: a card dragged with a preview over 30 drop targets | 2.3–2.5 | 0 B | a repaint: the preview moves |
+| frame: light ↔ dark under 1,000 rows binding a background token | 40–41 | 0 B | backgrounds restyle in place |
+| frame: as above, the rows also binding a text colour | 68–69 | 0 B | nothing under the rows draws text, so nothing repaints |
+| frame: as above, each row also holding a label | 87–88 | 0 B | the labels on screen take the new colour in place |
+| GPU frame: the services page, hovered, dragged and re-themed | 1,762–1,870 | 0 B | p95 1.9–4.7 ms; most of it the GPU's |
+
+An error boundary costs about 0.2 µs and 0.3 KB to mount: an owner, a segment and its bookkeeping. A theme switch costs what its bindings do. A bound text colour is kept beside the style, as a bound background is, so it never copies a style: rows that draw no text under it don't repaint, and text under it takes the new colour where it lies in the scene. That puts text colours at about twice what backgrounds alone cost. Hover, actions, drags and theme switches are all in the zero-allocation gate, and so are transitions and Tab with focus rings.
+
+The hover rows were wrong until now. They pointed at fixed spots, but the buttons' wrapped lines stretch to fill the window, so 32 of every 40 frames hovered nothing. They now point at each button where it lies, and read 0.31 and 10 µs where they read 0.15 and 2.4. Outlines made `Style` 24 bytes larger, and a hovered button's restyle, which compares up to three styles field by field to tell how much changed, went from 0.35–0.36 to 0.38–0.41 µs. It now compares their bytes, as the style table does, and reads 0.31 µs (AOT: 0.46 at the last commit, 0.38–0.40 now).
