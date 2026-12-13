@@ -145,7 +145,7 @@ public class AnimatedImageTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     {
         if (gpu.Gpu == null)
         {
-            throw Xunit.Sdk.SkipException.ForSkip($"No GPU adapter: {gpu.Error}");
+            throw gpu.Missing();
         }
 
         var gif = ImageData.Decode(ThreeFrames(loops: 0));

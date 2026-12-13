@@ -17,6 +17,9 @@ This is a prototype.
   - **Selection.** A selection across a direction change in a text area highlights one span per line, as in selectable text.
   - **Caret moves** repaint the visible lines (about 110 µs at 30 lines) where moving the caret's quad would do.
   - **Undo.** Undo is per editor, with no window-wide history.
+- **Signals:**
+  - **A cleanup that throws** stops the teardown it is part of: the cleanups and computations after it are never disposed, and those go on running. The graph's checker reports the unfinished disposal.
+  - **A `For` map or `Show` builder that throws** part way through leaves what it had made: inside a boundary, the rows it made keep their bindings running behind the fallback, and their nodes and graph records stay allocated after the window closes.
 - **Services:**
   - **State styles.** Their functions are not bindings (see [state styles](design/services.md)): a signal one reads does not restyle the node, though a theme switch, the app's or a provided one, works them out again.
   - **Keymaps** are one per window, set by the app. A keymap file can only name actions registered in code.

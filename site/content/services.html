@@ -36,14 +36,15 @@
 
 <snippet name="error-boundary"/>
 
-<p>A boundary catches an exception thrown while its content is built, from a binding or effect inside it when that runs later, from an event handler (click, key, action, drop) on a node inside it, and from a timer or frame callback made inside it, which runs later with no node of its own. A failed resource load is caught where its <code>Value</code> is read. An exception in a memo goes to whatever read the memo, and is caught there.</p>
+<p>A boundary catches an exception thrown while its content is built, from a binding or effect inside it when that runs later, from an event handler (click, key, action, drop) on a node inside it, and from a timer or frame callback made inside it, which runs later with no node of its own. A failed resource load is caught where its <code>Value</code> is read. An exception in a memo goes to whatever read the memo, and is caught there; the memo throws it again to every reader until what it reads changes.</p>
 
 <snippet name="error-later"/>
 
 <ul>
   <li>When the content fails part-way through being built, everything it had made is freed: nodes, bindings, owners.</li>
+  <li>When several bindings inside it throw in the same write, the boundary shows its fallback once, for the first.</li>
   <li><code>retry</code> builds the content from scratch. An exception in the fallback itself goes to the next boundary out, so a broken fallback cannot loop.</li>
-  <li>With no boundary above it, an exception comes out of <code>Dispatch</code> or <code>Draw</code>, or out of the dispatcher for a timer.</li>
+  <li>With no boundary above it, an exception comes out of <code>Dispatch</code> or <code>Draw</code>, or out of the dispatcher for a timer, once the other effects that write set off have run. Several come out together as an <code>AggregateException</code>.</li>
 </ul>
 
 <h2>Themes</h2>

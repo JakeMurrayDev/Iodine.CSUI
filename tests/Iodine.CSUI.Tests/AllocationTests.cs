@@ -43,7 +43,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     {
         if (gpu.Gpu == null)
         {
-            throw Xunit.Sdk.SkipException.ForSkip($"No GPU adapter: {gpu.Error}");
+            throw gpu.Missing();
         }
 
         using var host = new HeadlessHost(gpu.Gpu, TextFor(scenario), new Size(1280, 800), 2f);

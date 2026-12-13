@@ -22,7 +22,7 @@ In a clone made without it, run `git submodule update --init`.
 | Record new public API in a project's `PublicAPI.Unshipped.txt` | `bash eng/update-public-api.sh src/Iodine.CSUI` (the project's folder) |
 | Native AOT check (exactly six Silk.NET warnings) | `dotnet publish samples/Iodine.CSUI.Demo -c Release -r osx-arm64 -p:PublishAot=true -o out/demo` |
 | Pixel check across the models | `dotnet run -c Release --project bench/Iodine.CSUI.Bench -- verify` |
-| Every playground page, by pointer and Tab | `dotnet run -c Release --project samples/Iodine.CSUI.Playground -- --check` |
+| Every playground page, by pointer and Tab (exits 1 on any error; `--check-fails` must) | `dotnet run -c Release --project samples/Iodine.CSUI.Playground -- --check` |
 | Benchmarks | `dotnet run -c Release --project bench/Iodine.CSUI.Bench -- run` (and `text`, `layout`, `services`, `tools`, `components`, …) |
 | The guide | `python3 -I site/build.py`, into `site/public` |
 
@@ -55,7 +55,7 @@ The build and the policy tests enforce the conventions of the Iodine projects ([
 | `samples/Iodine.CSUI.Apps` | The table app and colour grid for each model, the signals contact form, the drawing gallery, the layout page and the services page |
 | `samples/Iodine.CSUI.Demo` | Interactive window |
 | `samples/Iodine.CSUI.Playground` | Every feature and headless family on a page of its own, to try by hand |
-| `.github/workflows` | CI: build, tests and Native AOT on macOS, Linux and Windows |
+| `.github/workflows` | CI: build, tests and Native AOT on macOS, Linux and Windows; the policy tests and the guide on Linux |
 | `external/Iodine.Validation` | Iodine.Validation, a git submodule on its `master` branch, which the adapter builds against until it is on NuGet |
 | `eng` | `update-public-api.sh`, and the allow-list of suppressions with their reasons |
 | `tests/Iodine.CSUI.Policy.Tests` | The repository's rules as tests: no comments, no suppressions, the documentation wording, project boundaries, packages, and exception messages |

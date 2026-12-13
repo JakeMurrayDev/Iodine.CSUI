@@ -129,7 +129,7 @@ public class RetainedSceneTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     {
         if (gpu.Gpu == null)
         {
-            throw Xunit.Sdk.SkipException.ForSkip($"No GPU adapter: {gpu.Error}");
+            throw gpu.Missing();
         }
 
         using var host = new HeadlessHost(gpu.Gpu, TextSystem.CreateDefault(), new Size(1280, 800), 2f);

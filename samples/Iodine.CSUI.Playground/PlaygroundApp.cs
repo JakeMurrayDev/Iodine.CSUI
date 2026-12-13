@@ -108,13 +108,18 @@ public sealed class PlaygroundApp : IDisposable
     internal static readonly List<string> Errors = [];
     bool _checking;
 
+    /// <summary>What the process returns: 0, unless <see cref="Check"/> started and found errors or never finished.</summary>
+    public int CheckResult { get; private set; }
+
     /// <summary>
     /// Visits every page, moves the pointer across it and presses Tab, then prints what went wrong and closes the
-    /// window: <c>--check</c>. Nothing is clicked, so no OS dialog opens.
+    /// window: <c>--check</c>. Nothing is clicked, so no OS dialog opens. With <paramref name="failOnPurpose"/>
+    /// (<c>--check-fails</c>) the first page's first step throws, to show that an error makes the check fail.
     /// </summary>
-    public void Check()
+    public void Check(bool failOnPurpose = false)
     {
         _checking = true;
+        CheckResult = 1;
         int page = 0, step = 0;
         var size = _host.LogicalSize;
         TimerHandle timer = default;
@@ -133,11 +138,15 @@ public sealed class PlaygroundApp : IDisposable
                             Console.WriteLine(e);
                         }
 
-                        Environment.ExitCode = Errors.Count == 0 ? 0 : 1;
+                        CheckResult = Errors.Count == 0 ? 0 : 1;
                         _platform?.Close();
                         return;
                     }
                     Go(page);
+                    if (failOnPurpose && page == 0)
+                    {
+                        throw new InvalidOperationException("Iodine: an error made on purpose by --check-fails.");
+                    }
                 }
                 else if (step <= 12)
                 {

@@ -271,6 +271,9 @@ internal interface IVirtualList
     /// <summary>Whether it scrolls sideways, so offsets are along x.</summary>
     bool Horizontal { get; }
     void Dispose();
+
+    /// <summary>For <see cref="SignalWindow.CheckInvariants"/>: a row kept for reuse that is still linked into the tree, or default.</summary>
+    Node ParkedInTree();
 }
 
 /// <summary>
@@ -391,6 +394,19 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     /// <value>The list's orientation.</value>
     public Orientation Orientation => _horizontal ? Orientation.Horizontal : Orientation.Vertical;
     bool IVirtualList.Horizontal => _horizontal;
+
+    Node IVirtualList.ParkedInTree()
+    {
+        foreach (var s in _spare)
+        {
+            if (s.Node.IsAlive && s.Node.Store.Tree.Parent(s.Node.Id) != 0)
+            {
+                return s.Node;
+            }
+        }
+
+        return default;
+    }
 
     /// <inheritdoc />
     /// <remarks>The list scrolls on the next frame, to an item that may have no row yet.</remarks>

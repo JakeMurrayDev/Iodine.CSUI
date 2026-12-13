@@ -5,7 +5,8 @@
 //
 // ⌥⌘I (Ctrl+Alt+I elsewhere) opens DevTools, F6 takes focus to the toasts, ⌥1…⌥9 jump between pages.
 //
-//   --check        visits every page with the pointer and Tab, prints what threw, and quits
+//   --check        visits every page with the pointer and Tab, prints what threw, and quits: 0 if nothing did
+//   --check-fails  the same, with one error made on purpose, so it must quit with 1
 //   --shots DIR    draws every page off-screen, whole, into DIR as PNGs (--light for the light theme,
 //                  --only NAME for one page, --scale N for N pixels a point)
 
@@ -30,10 +31,10 @@ using var window = new PlatformWindow("Iodine Playground", 1360, 880, text);
 using var app = new PlaygroundApp(window);
 window.Input += e => app.Window.Dispatch(e);
 window.Frame += app.Frame;
-if (args.Contains("--check"))
+if (args.Contains("--check") || args.Contains("--check-fails"))
 {
-    app.Check();
+    app.Check(failOnPurpose: args.Contains("--check-fails"));
 }
 
 window.Run();
-return 0;
+return app.CheckResult;

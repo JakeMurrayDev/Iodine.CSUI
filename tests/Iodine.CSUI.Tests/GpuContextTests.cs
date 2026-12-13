@@ -6,7 +6,7 @@ namespace Iodine.CSUI.Tests;
 
 public unsafe class GpuContextTests(GpuFixture gpu) : IClassFixture<GpuFixture>
 {
-    GpuContext Gpu => gpu.Gpu ?? throw Xunit.Sdk.SkipException.ForSkip($"No GPU adapter: {gpu.Error}");
+    GpuContext Gpu => gpu.Gpu ?? throw gpu.Missing();
 
     [Fact]
     public void Asking_for_an_adapter_the_machine_lacks_throws_instead_of_ending_the_process()

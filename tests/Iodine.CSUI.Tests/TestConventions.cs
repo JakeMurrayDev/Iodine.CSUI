@@ -15,5 +15,6 @@ internal static class TestConventions
             SubmenuDelay = TimeSpan.FromMilliseconds(100),
         };
         PlatformConventions.Default = TestWindow.Conventions;
+        SignalWindow.ChecksEachDraw = true;
     }
 }

@@ -83,6 +83,8 @@ SCREENSHOTS = {
     "services-signals": 1600,
     "form-signals": 1440,
     "inspector-signals": 1600,
+    "devtools-signals": 1350,
+    "devtools-graph-signals": 1350,
     "mac-skin": 1600,
     "mac-menus": 1600,
 }
@@ -620,6 +622,8 @@ def check_output() -> None:
 
     for page in pages:
         text = markup(page)
+        for name in sorted(set(re.findall(r'assets/([\w-]+)\.png', text)) - set(SCREENSHOTS)):
+            fail(f"{page.name}: assets/{name}.png is not in SCREENSHOTS, so a build into an empty public/ can't make it")
         for attr, url in re.findall(r'\s(href|src)="([^"]*)"', text):
             if re.match(r"[a-z][a-z0-9+.-]*:", url):
                 if attr == "src" or url.startswith(("http:", "https:", "//")):

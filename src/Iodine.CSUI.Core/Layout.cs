@@ -531,6 +531,124 @@ public sealed class LayoutTree
         p.ChildCount = 0;
     }
 
+    /// <summary>
+    /// Check the tree's bookkeeping, and throw naming the first thing found wrong: each slot in use is live or free and
+    /// not both, as the counts say; every child list is well formed, its children live and naming it, its count and
+    /// last child right; no node is its own ancestor; and every node that names a parent is in that parent's list, so a
+    /// node taken out of one is not taken for still being there. It reads every record: for tests and Debug builds.
+    /// Its count of children by parent is kept between calls, so a check inside a measured frame allocates nothing.
+    /// </summary>
+    internal void Validate()
+    {
+        if (_named.Length < _top)
+        {
+            _named = new int[Nodes.Length];
+        }
+
+        var named = _named;
+        Array.Clear(named, 0, _top);
+        int live = 0, free = 0;
+        for (int id = 1; id < _top; id++)
+        {
+            ref var n = ref Nodes[id];
+            bool isFree = (_freeBits[id >> 6] & (1UL << id)) != 0;
+            if ((n.Flags & RecordFlags.Live) == 0)
+            {
+                if (!isFree)
+                {
+                    Fail($"node {id} is neither live nor free");
+                }
+
+                free++;
+                continue;
+            }
+            if (isFree)
+            {
+                Fail($"node {id} is live and free");
+            }
+
+            live++;
+            if (n.Parent != 0)
+            {
+                if ((uint)n.Parent >= (uint)_top || (Nodes[n.Parent].Flags & RecordFlags.Live) == 0)
+                {
+                    Fail($"node {id} names node {n.Parent}, which is not live, as its parent");
+                }
+
+                named[n.Parent]++;
+            }
+            for (int a = n.Parent, steps = 0; a != 0; a = Nodes[a].Parent)
+            {
+                if (a == id || ++steps > _top)
+                {
+                    Fail($"node {id} is its own ancestor");
+                }
+            }
+
+            int count = 0, last = 0;
+            for (int c = n.FirstChild; c != 0; last = c, c = Nodes[c].NextSibling)
+            {
+                if (++count > _top)
+                {
+                    Fail($"the children of node {id} cycle");
+                }
+
+                if ((Nodes[c].Flags & RecordFlags.Live) == 0 || Nodes[c].Parent != id)
+                {
+                    Fail($"node {c}, a child of node {id}, is not live or names another parent");
+                }
+            }
+            if (count != n.ChildCount || last != n.LastChild)
+            {
+                Fail($"node {id} has {count} children ending at node {last}, but counts {n.ChildCount} ending at node {n.LastChild}");
+            }
+        }
+        for (int id = 1; id < _top; id++)
+        {
+            if ((Nodes[id].Flags & RecordFlags.Live) != 0 && named[id] != Nodes[id].ChildCount)
+            {
+                Fail($"{named[id]} nodes name node {id} as their parent, but it has {Nodes[id].ChildCount} children: one taken out of its list still names it");
+            }
+        }
+        if (live != _live || free != _freeCount)
+        {
+            Fail($"{_live} nodes are counted live and {_freeCount} free, but {live} are live and {free} free");
+        }
+    }
+
+    int[] _named = [];
+
+    /// <summary>Whether <paramref name="id"/> is in <paramref name="root"/>'s tree by the child lists, not only by its parent links.</summary>
+    internal bool Reaches(int id, int root)
+    {
+        for (int n = id, steps = 0; n != root; steps++)
+        {
+            int p = Nodes[n].Parent;
+            if (p == 0 || steps > _top)
+            {
+                return false;
+            }
+
+            int c = Nodes[p].FirstChild;
+            while (c != 0 && c != n)
+            {
+                c = Nodes[c].NextSibling;
+            }
+
+            if (c == 0)
+            {
+                return false;
+            }
+
+            n = p;
+        }
+
+        return true;
+    }
+
+    [System.Diagnostics.CodeAnalysis.DoesNotReturn]
+    static void Fail(string what) => throw new InvalidOperationException("Iodine: the layout tree is inconsistent: " + what + ".");
+
     /// <summary>Gets a node's parent.</summary>
     /// <param name="id">The node's id.</param>
     /// <returns>The parent's id, or 0 for none.</returns>

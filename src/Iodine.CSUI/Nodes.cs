@@ -1498,6 +1498,19 @@ internal sealed partial class UiStore : ILeafMeasure
 
     internal void AddWindow(int root, SignalWindow window) => _windows.Add(root, window);
 
+    /// <summary>For <see cref="SignalWindow.CheckInvariants"/>: the tree, and the rows virtual lists keep for reuse.</summary>
+    internal void Validate()
+    {
+        Tree.Validate();
+        foreach (var list in VirtualLists)
+        {
+            if (list.ParkedInTree() is { IsAlive: true } parked)
+            {
+                throw new InvalidOperationException($"Iodine: a virtual list's row kept for reuse, node {parked.Id}, is still in the tree.");
+            }
+        }
+    }
+
     /// <summary>Build every window of this store again from its root function (hot reload).</summary>
     internal void RebuildWindows()
     {
@@ -2160,7 +2173,10 @@ internal sealed partial class UiStore : ILeafMeasure
         try
         {
             write(new TextBuilder(this));
-            SetText(n, _scratch.AsSpan(start, _scratchLength - start));
+            if (Tree.IsLive(n.Id, n.Gen))
+            {
+                SetText(n, _scratch.AsSpan(start, _scratchLength - start));
+            }
         }
         finally { _scratchLength = start; }
     }

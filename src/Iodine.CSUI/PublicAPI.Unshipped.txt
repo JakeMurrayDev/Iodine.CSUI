@@ -1092,6 +1092,7 @@ Iodine.CSUI.SignalWindow.CanDispatch<T>() -> bool
 Iodine.CSUI.SignalWindow.CancelDrag() -> void
 Iodine.CSUI.SignalWindow.CaretBlinkInterval.get -> System.TimeSpan
 Iodine.CSUI.SignalWindow.CaretBlinkInterval.set -> void
+Iodine.CSUI.SignalWindow.CheckInvariants() -> void
 Iodine.CSUI.SignalWindow.ClearFocus() -> void
 Iodine.CSUI.SignalWindow.Clipboard.get -> Iodine.CSUI.IClipboard!
 Iodine.CSUI.SignalWindow.Clipboard.set -> void

@@ -286,6 +286,39 @@ public sealed partial class SignalWindow : IDisposable
         return n == _root.Id;
     }
 
+    /// <summary>
+    /// Checks the framework's own bookkeeping, and throws naming the first thing found wrong: the reactive graph's links,
+    /// free lists and ownership on this thread, the node tree's child lists, the rows virtual lists keep for reuse, and
+    /// that focus is on nothing or on a live node in this window.
+    /// </summary>
+    /// <remarks>
+    /// <para>Nothing an app does should make it throw: it finds defects in the framework. <c>TestWindow</c> calls it
+    /// after each step, and a Debug build of the library after each frame.</para>
+    /// <para>It reads every record, so it costs time in proportion to the thread's nodes. Call it after the window has
+    /// drawn: focus leaves a node taken out of the window when the next frame starts.</para>
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">Something is inconsistent.</exception>
+    public void CheckInvariants()
+    {
+        _store.Graph.Validate();
+        _store.Validate();
+        var held = _focused;
+        if (_disposed || held == default)
+        {
+            return;
+        }
+
+        if (!held.IsAlive)
+        {
+            throw new InvalidOperationException($"Iodine: focus is on node {held.Id}, which was freed.");
+        }
+
+        if (!_store.Tree.Reaches(held.Id, _root.Id))
+        {
+            throw new InvalidOperationException($"Iodine: focus is on node {held.Id}, which is not in its window.");
+        }
+    }
+
     /// <summary>Repaints the whole window on the next frame instead of restyling what changed.</summary>
     public void InvalidatePaint() => _repaint = true;
 
@@ -334,8 +367,20 @@ public sealed partial class SignalWindow : IDisposable
             _devtools.TargetDrew();
         }
 
+        if (ChecksEachDraw)
+        {
+            CheckInvariants();
+        }
+
         return drew;
     }
+
+    /// <summary>Whether every <see cref="Draw"/> ends with <see cref="CheckInvariants"/>: in Debug builds, and in the framework's own tests.</summary>
+#if DEBUG
+    internal static bool ChecksEachDraw { get; set; } = true;
+#else
+    internal static bool ChecksEachDraw { get; set; }
+#endif
 
     /// <summary>Nodes whose states or base style changed get their style, so layout and paint see it.</summary>
     void ResolveQueued()

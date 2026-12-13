@@ -146,6 +146,31 @@ public sealed class CodePolicyTests
     }
 
     [Fact]
+    public void Tests_skip_for_a_missing_GPU_only_through_the_fixture_that_fails_when_one_is_required()
+    {
+        var violations = new Violations();
+        foreach ((string path, SyntaxNode root) in ParseCodeFiles())
+        {
+            if (Repository.Relative(path) == "tests/Iodine.CSUI.Tests/TestHosts.cs")
+            {
+                continue;
+            }
+
+            foreach (var call in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
+            {
+                if (call.Expression.ToString().EndsWith("SkipException.ForSkip", StringComparison.Ordinal)
+                    && call.ArgumentList.ToString().Contains("GPU", StringComparison.OrdinalIgnoreCase))
+                {
+                    violations.Add(Location(path, call.GetLocation()),
+                        "skips a test for a missing GPU itself. Throw GpuFixture.Missing(), which fails instead when IODINE_GPU_TESTS=on.");
+                }
+            }
+        }
+
+        violations.AssertNone("GPU tests skip only through GpuFixture");
+    }
+
+    [Fact]
     public void Native_callbacks_are_static_functions_that_throw_nothing_back_into_native_code()
     {
         var violations = new Violations();
