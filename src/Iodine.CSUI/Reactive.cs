@@ -460,9 +460,9 @@ public sealed class LateStart
     Owner _under;
     bool _late;
 
-    /// <summary>Initializes a new instance of the <see cref="LateStart"/> class, and starts it at once if an owner
-    /// runs.</summary>
+    /// <summary>Initializes a new instance of the <see cref="LateStart"/> class.</summary>
     /// <param name="start">Makes the part's effects, memos and frame callbacks.</param>
+    /// <remarks>It starts at once if an owner runs; otherwise at the first <see cref="Ensure"/> inside a window.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="start"/> is <see langword="null"/>.</exception>
     public LateStart(Action start)
     {
