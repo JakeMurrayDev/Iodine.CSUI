@@ -358,4 +358,46 @@ public class FocusTests
         order.Should().Equal([b, c, p1, p2, a]);
         window.Dispose();
     }
+
+    [Fact]
+    public void Freeing_the_focused_node_moves_focus_to_the_nearest_node_holding_it_and_stops_text_input() => Iodine.CSUI.Testing.TestWindow.Run(() =>
+    {
+        var shown = Signal(true);
+        var password = Signal("");
+        Node panel = default, field = default;
+        static Node Group(Node n) => n.FocusWithin(s => s.Border(1));
+        using var w = new Iodine.CSUI.Testing.TestWindow(() => Div().FlexCol().Child(
+            panel = Group(Div().Focusable()).Show(() => shown.Value, () => Group(Div()).Child(field = SecureField(password, "Password")))));
+        w.Click(field);
+        w.Focused.Should().Be(field);
+        w.Host.TextInput.Should().BeTrue();
+
+        shown.Value = false;
+        w.Draw();
+        field.IsAlive.Should().BeFalse();
+        w.Focused.Should().Be(panel);
+        (panel.States() & NodeStates.FocusWithin).Should().Be(NodeStates.FocusWithin);
+        w.Host.TextInput.Should().BeFalse();
+        w.Type("a");
+        password.Value.Should().BeEmpty();
+    });
+
+    [Fact]
+    public void Freeing_the_focused_node_with_nothing_focusable_around_it_leaves_focus_nowhere_and_clears_focus_within() => Iodine.CSUI.Testing.TestWindow.Run(() =>
+    {
+        var shown = Signal(true);
+        var text = Signal("");
+        Node outer = default, field = default;
+        using var w = new Iodine.CSUI.Testing.TestWindow(() => Div().FlexCol().Child(
+            outer = Div().FocusWithin(s => s.Border(1)).Show(() => shown.Value, () => field = TextField(text, "Name"))));
+        w.Click(field);
+        (outer.States() & NodeStates.FocusWithin).Should().Be(NodeStates.FocusWithin);
+
+        shown.Value = false;
+        w.Type("x");
+        w.Focused.IsAlive.Should().BeFalse();
+        (outer.States() & NodeStates.FocusWithin).Should().Be(NodeStates.None);
+        w.Host.TextInput.Should().BeFalse();
+        text.Value.Should().BeEmpty();
+    });
 }

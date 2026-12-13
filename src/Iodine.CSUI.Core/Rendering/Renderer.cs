@@ -24,8 +24,8 @@ public sealed unsafe class GpuContext : IDisposable
     public Wgpu Ext { get; }
 
     /// <summary>Gets the WebGPU instance.</summary>
-    /// <value>The instance, made when the context is.</value>
-    public Instance* Instance { get; }
+    /// <value>The instance, made when the context is, or <see langword="null"/> once the context is disposed.</value>
+    public Instance* Instance { get; private set; }
 
     /// <summary>Gets the adapter the device was requested from.</summary>
     /// <value>The adapter, or <see langword="null"/> before <see cref="Initialize"/>.</value>
@@ -54,6 +54,20 @@ public sealed unsafe class GpuContext : IDisposable
     /// </value>
     public string AdapterType { get; private set; } = "";
 
+    const int MessageBytes = 512;
+
+    static int s_uncaptured;
+
+    bool _disposed;
+
+    /// <summary>Gets the widest or tallest texture the device can make, which a window's surface can't exceed.</summary>
+    /// <value>The side in pixels; WebGPU's default of 8192 before <see cref="Initialize"/>.</value>
+    internal uint MaxTextureSide { get; private set; } = 8192;
+
+    /// <summary>Gets how many errors devices have reported that nothing captured, since the process started.</summary>
+    /// <value>The count, across every context.</value>
+    internal static int UncapturedErrors => Volatile.Read(ref s_uncaptured);
+
     static GpuContext()
     {
         if (PathResolver.Default is DefaultPathResolver d)
@@ -71,63 +85,120 @@ public sealed unsafe class GpuContext : IDisposable
 
     /// <summary>Initializes a new instance of the <see cref="GpuContext"/> class.</summary>
     /// <remarks>This makes the WebGPU instance only. Call <see cref="Initialize"/> to get an adapter and a device.</remarks>
+    /// <exception cref="InvalidOperationException">WebGPU could not make an instance.</exception>
     public GpuContext()
     {
         Api = WebGPU.GetApi();
         Ext = new Wgpu(Api.Context);
         var desc = new InstanceDescriptor();
         Instance = Api.CreateInstance(&desc);
+        if (Instance == null)
+        {
+            throw new InvalidOperationException("Iodine: WebGPU could not make an instance.");
+        }
     }
 
     /// <summary>Creates a context for rendering offscreen, with no surface to present to.</summary>
     /// <returns>A context with its adapter and device ready.</returns>
-    public static GpuContext CreateHeadless()
+    /// <exception cref="InvalidOperationException">No adapter or device is available.</exception>
+    public static GpuContext CreateHeadless() => CreateOffscreen(forceFallbackAdapter: false);
+
+    /// <summary>Creates a context for rendering offscreen, accepting only a fallback (software) adapter if <paramref name="forceFallbackAdapter"/> is set.</summary>
+    /// <param name="forceFallbackAdapter"><see langword="true"/> to accept only a fallback adapter.</param>
+    /// <returns>A context with its adapter and device ready.</returns>
+    /// <exception cref="InvalidOperationException">No adapter or device is available.</exception>
+    internal static GpuContext CreateOffscreen(bool forceFallbackAdapter)
     {
         var g = new GpuContext();
-        g.Initialize(null);
-        return g;
+        try
+        {
+            g.Request(null, forceFallbackAdapter);
+            return g;
+        }
+        catch
+        {
+            g.Dispose();
+            throw;
+        }
     }
 
     /// <summary>Requests a high-performance adapter and a device from it.</summary>
     /// <param name="compatibleSurface">A surface the adapter must be able to present to, or <see langword="null"/> for offscreen rendering.</param>
-    /// <exception cref="InvalidOperationException">No adapter or device is available.</exception>
-    /// <remarks>Errors the device reports later that nothing captured are written to the standard error stream.</remarks>
-    public void Initialize(Surface* compatibleSurface)
+    /// <exception cref="InvalidOperationException">No adapter or device is available, or the context already has a device.</exception>
+    /// <exception cref="ObjectDisposedException">The context is disposed.</exception>
+    /// <remarks>
+    /// When the request fails, the context holds no adapter or device and can be disposed as usual. Errors the device
+    /// reports later that nothing captured are written to the standard error stream.
+    /// </remarks>
+    public void Initialize(Surface* compatibleSurface) => Request(compatibleSurface, forceFallbackAdapter: false);
+
+    void Request(Surface* compatibleSurface, bool forceFallbackAdapter)
     {
-        Adapter* adapter = null;
-        var opts = new RequestAdapterOptions { CompatibleSurface = compatibleSurface, PowerPreference = PowerPreference.HighPerformance };
-        Api.InstanceRequestAdapter(Instance, &opts, new PfnRequestAdapterCallback((s, a, m, _) =>
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (Device != null)
         {
-            if (s != RequestAdapterStatus.Success)
+            throw new InvalidOperationException("Iodine: The GPU context already has a device.");
+        }
+
+        Answer answer = default;
+        var opts = new RequestAdapterOptions
+        {
+            CompatibleSurface = compatibleSurface,
+            PowerPreference = PowerPreference.HighPerformance,
+            ForceFallbackAdapter = forceFallbackAdapter,
+        };
+        Api.InstanceRequestAdapter(Instance, &opts, new PfnRequestAdapterCallback(&AdapterAnswered), &answer);
+        var adapter = (Adapter*)answer.Result;
+        if (!answer.Answered || answer.Status != (int)RequestAdapterStatus.Success || adapter == null)
+        {
+            if (adapter != null)
             {
-                throw new InvalidOperationException("Iodine: No WebGPU adapter: " + Marshal.PtrToStringAnsi((nint)m));
+                Api.AdapterRelease(adapter);
             }
 
-            adapter = a;
-        }), null);
-        Adapter = adapter;
+            throw new InvalidOperationException("Iodine: No WebGPU adapter: " + answer.Describe());
+        }
 
         AdapterProperties props = default;
         Api.AdapterGetProperties(adapter, &props);
-        AdapterName = Marshal.PtrToStringAnsi((nint)props.Name) ?? "?";
-        Backend = props.BackendType.ToString();
-        AdapterType = props.AdapterType.ToString();
+        string name = Marshal.PtrToStringUTF8((nint)props.Name) ?? "?";
 
-        Device* device = null;
+        answer = default;
         var dd = new DeviceDescriptor();
-        Api.AdapterRequestDevice(adapter, &dd, new PfnRequestDeviceCallback((s, d, m, _) =>
+        Api.AdapterRequestDevice(adapter, &dd, new PfnRequestDeviceCallback(&DeviceAnswered), &answer);
+        var device = (Device*)answer.Result;
+        if (!answer.Answered || answer.Status != (int)RequestDeviceStatus.Success || device == null)
         {
-            if (s != RequestDeviceStatus.Success)
+            if (device != null)
             {
-                throw new InvalidOperationException("Iodine: No WebGPU device: " + Marshal.PtrToStringAnsi((nint)m));
+                Api.DeviceRelease(device);
             }
 
-            device = d;
-        }), null);
+            Api.AdapterRelease(adapter);
+            throw new InvalidOperationException("Iodine: No WebGPU device from " + name + ": " + answer.Describe());
+        }
+
+        var queue = Api.DeviceGetQueue(device);
+        if (queue == null)
+        {
+            Api.DeviceRelease(device);
+            Api.AdapterRelease(adapter);
+            throw new InvalidOperationException("Iodine: The WebGPU device from " + name + " has no queue.");
+        }
+
+        Api.DeviceSetUncapturedErrorCallback(device, new PfnErrorCallback(&Uncaptured), null);
+        SupportedLimits limits = default;
+        if (Api.DeviceGetLimits(device, &limits) && limits.Limits.MaxTextureDimension2D > 0)
+        {
+            MaxTextureSide = limits.Limits.MaxTextureDimension2D;
+        }
+
+        Adapter = adapter;
         Device = device;
-        Api.DeviceSetUncapturedErrorCallback(device, new PfnErrorCallback((type, msg, _) =>
-            Console.Error.WriteLine($"[wgpu] {type}: {Marshal.PtrToStringAnsi((nint)msg)}")), null);
-        Queue = Api.DeviceGetQueue(device);
+        Queue = queue;
+        AdapterName = name;
+        Backend = props.BackendType.ToString();
+        AdapterType = props.AdapterType.ToString();
     }
 
     /// <summary>Blocks until all submitted GPU work has completed.</summary>
@@ -136,17 +207,109 @@ public sealed unsafe class GpuContext : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        if (Queue != null)
+        {
+            Api.QueueRelease(Queue);
+            Queue = null;
+        }
+
         if (Device != null)
         {
             Api.DeviceRelease(Device);
+            Device = null;
         }
 
         if (Adapter != null)
         {
             Api.AdapterRelease(Adapter);
+            Adapter = null;
         }
 
-        Api.InstanceRelease(Instance);
+        if (Instance != null)
+        {
+            Api.InstanceRelease(Instance);
+            Instance = null;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static void AdapterAnswered(RequestAdapterStatus status, Adapter* adapter, byte* message, void* answer) =>
+        ((Answer*)answer)->Take((int)status, adapter, message);
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static void DeviceAnswered(RequestDeviceStatus status, Device* device, byte* message, void* answer) =>
+        ((Answer*)answer)->Take((int)status, device, message);
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static void Uncaptured(ErrorType type, byte* message, void* userdata)
+    {
+        Interlocked.Increment(ref s_uncaptured);
+        try
+        {
+            Console.Error.WriteLine("[wgpu] " + type + ": " + Marshal.PtrToStringUTF8((nint)message));
+        }
+        catch (Exception e)
+        {
+            Debug.WriteLine(e);
+        }
+    }
+
+    struct Answer
+    {
+        public bool Answered;
+        public int Status;
+        public void* Result;
+        public int Length;
+        public fixed byte Message[MessageBytes];
+
+        public void Take(int status, void* result, byte* message)
+        {
+            Answered = true;
+            Status = status;
+            Result = result;
+            Length = 0;
+            if (message == null)
+            {
+                return;
+            }
+
+            int length = 0;
+            while (length < MessageBytes && message[length] != 0)
+            {
+                length++;
+            }
+
+            fixed (byte* into = Message)
+            {
+                Unsafe.CopyBlockUnaligned(into, message, (uint)length);
+            }
+
+            Length = length;
+        }
+
+        public readonly string Describe()
+        {
+            if (!Answered)
+            {
+                return "WebGPU never answered the request.";
+            }
+
+            if (Length == 0)
+            {
+                return "status " + Status + ".";
+            }
+
+            fixed (byte* text = Message)
+            {
+                return System.Text.Encoding.UTF8.GetString(text, Length);
+            }
+        }
     }
 }
 
@@ -194,6 +357,7 @@ public sealed unsafe partial class SceneRenderer : IDisposable
     readonly WgpuBuffer* _globals;
     GrowBuffer _quads, _shadows, _sprites, _layers, _clips, _gradients, _stops;
     BindGroup* _bindGroup;
+    bool _disposed;
 
     sealed class PageTexture
     {
@@ -281,6 +445,9 @@ public sealed unsafe partial class SceneRenderer : IDisposable
             _spriteGreen = CreatePipeline(device, module, layout, "vs_sprite", "fs_sprite_g", ColorWriteMask.Green);
             _spriteBlue = CreatePipeline(device, module, layout, "vs_sprite", "fs_sprite_b", ColorWriteMask.Blue | ColorWriteMask.Alpha);
         }
+
+        _api.PipelineLayoutRelease(layout);
+        _api.ShaderModuleRelease(module);
 
         var td = new TextureDescriptor
         {
@@ -548,6 +715,7 @@ public sealed unsafe partial class SceneRenderer : IDisposable
     /// <returns>What the frame took and drew.</returns>
     public GpuFrameStats Render(Scene scene, Texture* targetTexture, TextureView* target, bool wait)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         var stats = new GpuFrameStats();
         long t0 = Stopwatch.GetTimestamp();
         UploadAtlas();
@@ -802,6 +970,12 @@ public sealed unsafe partial class SceneRenderer : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
         _api.QueueSubmit(_gpu.Queue, 0, null);
         DisposeBackdrops();
         if (_bindGroup != null)
@@ -819,6 +993,7 @@ public sealed unsafe partial class SceneRenderer : IDisposable
         _pages.Clear();
         ReleasePageTexture(_noImage);
         _api.BindGroupLayoutRelease(_imageBgl);
+        _api.BindGroupLayoutRelease(_bgl);
         _api.BufferRelease(_globals);
         _api.TextureViewRelease(_atlasView);
         _api.TextureRelease(_atlasTex);
@@ -888,6 +1063,7 @@ public sealed unsafe partial class SceneRenderer : IDisposable
 public sealed unsafe class OffscreenTarget : IDisposable
 {
     readonly GpuContext _gpu;
+    bool _disposed;
 
     /// <summary>Gets the texture rendered into.</summary>
     /// <value>The texture, in <see cref="Format"/>.</value>
@@ -931,8 +1107,11 @@ public sealed unsafe class OffscreenTarget : IDisposable
 
     /// <summary>Copies the texture back to the CPU, waiting for the GPU to finish.</summary>
     /// <returns>The pixels as tightly packed 8-bit RGBA, rows top to bottom.</returns>
+    /// <exception cref="InvalidOperationException">The GPU could not map the copy for reading.</exception>
+    /// <exception cref="ObjectDisposedException">The target is disposed.</exception>
     public byte[] ReadPixels()
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         var api = _gpu.Api;
         uint row = (Width * 4 + 255) / 256 * 256;
         var bd = new BufferDescriptor { Size = row * Height, Usage = BufferUsage.MapRead | BufferUsage.CopyDst };
@@ -944,11 +1123,18 @@ public sealed unsafe class OffscreenTarget : IDisposable
         api.CommandEncoderCopyTextureToBuffer(enc, &src, &dst, &ext);
         var cb = api.CommandEncoderFinish(enc, null);
         api.QueueSubmit(_gpu.Queue, 1, &cb);
-        bool done = false;
-        api.BufferMapAsync(buf, MapMode.Read, 0, row * Height, new PfnBufferMapCallback((_, _) => done = true), null);
-        while (!done)
+        int answer = 0;
+        api.BufferMapAsync(buf, MapMode.Read, 0, row * Height, new PfnBufferMapCallback(&Mapped), &answer);
+        while (answer == 0)
         {
             _gpu.WaitIdle();
+        }
+
+        if (answer != 1 + (int)BufferMapAsyncStatus.Success)
+        {
+            api.BufferDestroy(buf);
+            api.BufferRelease(buf);
+            throw new InvalidOperationException("Iodine: The GPU could not map the pixels for reading: " + (BufferMapAsyncStatus)(answer - 1) + ".");
         }
 
         var mapped = (byte*)api.BufferGetConstMappedRange(buf, 0, row * Height);
@@ -967,7 +1153,16 @@ public sealed unsafe class OffscreenTarget : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
         _gpu.Api.TextureViewRelease(View);
         _gpu.Api.TextureRelease(Texture);
     }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static void Mapped(BufferMapAsyncStatus status, void* answer) => *(int*)answer = 1 + (int)status;
 }

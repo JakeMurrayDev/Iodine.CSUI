@@ -508,6 +508,19 @@ public sealed class LayoutTree
         p.ChildCount++;
     }
 
+    /// <summary>Marks a node that its parent's rebuilt child list left out as having no parent.</summary>
+    /// <remarks>
+    /// <see cref="RemoveAllChildren"/> leaves the children's links as they were, so a node kept aside rather than linked
+    /// again or freed still names its old parent until this is called.
+    /// </remarks>
+    /// <param name="id">The node's id.</param>
+    internal void Unlink(int id)
+    {
+        ref var n = ref Nodes[id];
+        n.Parent = 0;
+        n.NextSibling = 0;
+    }
+
     /// <summary>Empties a node's child list.</summary>
     /// <remarks>The children themselves are left as they are, ready to be linked again or freed.</remarks>
     /// <param name="parent">The parent's id.</param>

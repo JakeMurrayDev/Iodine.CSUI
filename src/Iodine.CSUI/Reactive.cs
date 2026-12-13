@@ -1413,6 +1413,13 @@ internal sealed class Graph
         CurrentOwner = po;
     }
 
+    /// <summary>
+    /// Hand an error from work <paramref name="owner"/> started but that ended later (an await) to the nearest error
+    /// boundary above the owner. Returns false when the owner is gone or no boundary takes it.
+    /// </summary>
+    internal bool TryRouteError(Owner owner, Exception error) =>
+        owner.Id != 0 && IsLive(owner.Id, owner.Gen) && RouteErrorFrom(owner.Id, error);
+
     /// <summary>As <see cref="RouteError"/>, for code run under <paramref name="node"/>: the nearest boundary at or above it.</summary>
     bool RouteErrorFrom(int node, Exception error)
     {

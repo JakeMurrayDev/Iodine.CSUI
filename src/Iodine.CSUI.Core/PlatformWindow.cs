@@ -456,6 +456,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
     float _scale = 1, _toLogical = 1;
     long _frameInterval, _frameStart;
     bool _frameRequested, _presented, _visible = true, _closing, _textInput, _disposed, _secureKeyboard, _copyable;
+    Scene? _unpresented;
     TextInputKind _textKind;
     string _title;
     CursorStyle _cursor;
@@ -714,11 +715,22 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         _hwnd = Pointer(props, SDL_PROP_WINDOW_WIN32_HWND_POINTER);
         Place(options);
 
-        Gpu = gpu ?? Platform.SharedGpu ?? new GpuContext();
-        _surface = CreateSurface();
-        if (Gpu.Device == null)
+        bool made = gpu == null && Platform.SharedGpu == null;
+        try
         {
-            Gpu.Initialize(_surface);
+            Gpu = gpu ?? Platform.SharedGpu ?? new GpuContext();
+            _surface = CreateSurface();
+            if (Gpu.Device == null)
+            {
+                Gpu.Initialize(_surface);
+            }
+
+            _renderer = new SceneRenderer(Gpu, _format, Text);
+        }
+        catch
+        {
+            Unwind(made);
+            throw;
         }
 
         if (gpu == null)
@@ -726,7 +738,6 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             Platform.SharedGpu ??= Gpu;
         }
 
-        _renderer = new SceneRenderer(Gpu, _format, Text);
         if (_background != WindowBackground.Opaque)
         {
             _alpha = TransparentAlpha();
@@ -747,6 +758,29 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         RememberPlacement();
         UpdateAccessBounds();
         Platform.Add(this);
+    }
+
+    void Unwind(bool madeGpu)
+    {
+        if (_surface != null)
+        {
+            Gpu.Api.SurfaceRelease(_surface);
+            _surface = null;
+        }
+
+        if (_metalView != 0)
+        {
+            SDL_Metal_DestroyView(_metalView);
+            _metalView = 0;
+        }
+
+        if (madeGpu)
+        {
+            Gpu?.Dispose();
+        }
+
+        SDL_DestroyWindow(_window);
+        _window = null;
     }
 
     Surface* CreateSurface()
@@ -872,8 +906,8 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             Device = Gpu.Device,
             Format = _format,
             Usage = _copyable ? TextureUsage.RenderAttachment | TextureUsage.CopySrc : TextureUsage.RenderAttachment,
-            Width = (uint)_pixelWidth,
-            Height = (uint)_pixelHeight,
+            Width = SurfaceSide(_pixelWidth, Gpu.MaxTextureSide),
+            Height = SurfaceSide(_pixelHeight, Gpu.MaxTextureSide),
             PresentMode = PresentMode.Fifo,
             AlphaMode = _alpha,
         };
@@ -881,6 +915,12 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         _configuredWidth = _pixelWidth;
         _configuredHeight = _pixelHeight;
     }
+
+    /// <summary>Gets the side of a window's surface for a side in device pixels, no larger than the device allows.</summary>
+    /// <param name="pixels">The window's side in device pixels.</param>
+    /// <param name="max">The largest texture side the device can make.</param>
+    /// <returns>The side to configure the surface with; the compositor stretches a smaller surface over the window.</returns>
+    internal static uint SurfaceSide(int pixels, uint max) => (uint)Math.Clamp(pixels, 1, (int)Math.Min(max, int.MaxValue));
 
     internal void RunFrame()
     {
@@ -893,6 +933,10 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         _presented = false;
         _frameStart = Clock.Now;
         Frame?.Invoke();
+        if (!_presented && _unpresented is { } scene)
+        {
+            Present(scene);
+        }
     }
 
     internal void LiveResize()
@@ -933,16 +977,30 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
                 api.TextureRelease(st.Texture);
             }
 
-            Configure();
+            if (st.Status is SurfaceGetCurrentTextureStatus.Outdated or SurfaceGetCurrentTextureStatus.Lost)
+            {
+                Configure();
+            }
+
+            _unpresented = scene;
+            _frameRequested = true;
             return default;
         }
+
+        _unpresented = null;
         var view = api.TextureCreateView(st.Texture, null);
-        var stats = _renderer.Render(scene, _copyable ? st.Texture : null, view, wait: false);
-        api.SurfacePresent(_surface);
-        api.TextureViewRelease(view);
-        api.TextureRelease(st.Texture);
-        _presented = true;
-        return stats;
+        try
+        {
+            var stats = _renderer.Render(scene, _copyable ? st.Texture : null, view, wait: false);
+            api.SurfacePresent(_surface);
+            _presented = true;
+            return stats;
+        }
+        finally
+        {
+            api.TextureViewRelease(view);
+            api.TextureRelease(st.Texture);
+        }
     }
 
     internal void Handle(SDL_Event* e)
