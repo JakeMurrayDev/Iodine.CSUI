@@ -1,14 +1,24 @@
 using Iodine.CSUI;
+using Iodine.CSUI.Testing;
 
 using static Iodine.CSUI.Reactive;
 
 namespace Iodine.CSUI.Tests;
 
-/// <summary>Behaviour of the reactive graph: propagation, ownership and handle lifetimes.</summary>
+/// <summary>
+/// Behaviour of the reactive graph: propagation, ownership and handle lifetimes. Each test runs on a graph of its own
+/// and ends by checking the graph's bookkeeping.
+/// </summary>
 public class ReactiveTests
 {
+    static void Checked(Action test) => TestWindow.Run(() =>
+    {
+        test();
+        Graph.Current.Validate();
+    });
+
     [Fact]
-    public void Effect_reruns_on_change_and_ignores_equal_writes()
+    public void Effect_reruns_on_change_and_ignores_equal_writes() => Checked(() =>
     {
         Root(owner =>
         {
@@ -22,10 +32,10 @@ public class ReactiveTests
             owner.Dispose();
             return 0;
         });
-    }
+    });
 
     [Fact]
-    public void Diamond_updates_once_and_never_sees_a_half_updated_graph()
+    public void Diamond_updates_once_and_never_sees_a_half_updated_graph() => Checked(() =>
     {
         Root(owner =>
         {
@@ -39,10 +49,10 @@ public class ReactiveTests
             owner.Dispose();
             return 0;
         });
-    }
+    });
 
     [Fact]
-    public void Memo_with_unchanged_value_does_not_rerun_its_readers()
+    public void Memo_with_unchanged_value_does_not_rerun_its_readers() => Checked(() =>
     {
         Root(owner =>
         {
@@ -59,10 +69,10 @@ public class ReactiveTests
             owner.Dispose();
             return 0;
         });
-    }
+    });
 
     [Fact]
-    public void Memo_is_lazy_and_peek_does_not_subscribe()
+    public void Memo_is_lazy_and_peek_does_not_subscribe() => Checked(() =>
     {
         Root(owner =>
         {
@@ -80,10 +90,10 @@ public class ReactiveTests
             owner.Dispose();
             return 0;
         });
-    }
+    });
 
     [Fact]
-    public void Dependencies_follow_what_the_last_run_read()
+    public void Dependencies_follow_what_the_last_run_read() => Checked(() =>
     {
         Root(owner =>
         {
@@ -103,10 +113,10 @@ public class ReactiveTests
             owner.Dispose();
             return 0;
         });
-    }
+    });
 
     [Fact]
-    public void Rerun_disposes_what_the_previous_run_created_and_runs_its_cleanups()
+    public void Rerun_disposes_what_the_previous_run_created_and_runs_its_cleanups() => Checked(() =>
     {
         var baseline = LiveCounts;
         Root(owner =>
@@ -134,10 +144,10 @@ public class ReactiveTests
             return 0;
         });
         LiveCounts.Should().Be(baseline);
-    }
+    });
 
     [Fact]
-    public void Batch_runs_each_effect_once()
+    public void Batch_runs_each_effect_once() => Checked(() =>
     {
         Root(owner =>
         {
@@ -155,10 +165,10 @@ public class ReactiveTests
             owner.Dispose();
             return 0;
         });
-    }
+    });
 
     [Fact]
-    public void Selector_reruns_only_the_old_and_new_key()
+    public void Selector_reruns_only_the_old_and_new_key() => Checked(() =>
     {
         Root(owner =>
         {
@@ -178,10 +188,10 @@ public class ReactiveTests
             owner.Dispose();
             return 0;
         });
-    }
+    });
 
     [Fact]
-    public void Set_selector_reruns_only_the_keys_that_came_or_went()
+    public void Set_selector_reruns_only_the_keys_that_came_or_went() => Checked(() =>
     {
         Root(owner =>
         {
@@ -208,10 +218,10 @@ public class ReactiveTests
             owner.Dispose();
             return 0;
         });
-    }
+    });
 
     [Fact]
-    public void Disposed_handles_are_detected_after_their_slot_is_reused()
+    public void Disposed_handles_are_detected_after_their_slot_is_reused() => Checked(() =>
     {
         Root(owner =>
         {
@@ -233,10 +243,10 @@ public class ReactiveTests
             owner.Dispose();
             return 0;
         });
-    }
+    });
 
     [Fact]
-    public void Disposing_a_memo_that_is_still_read_detaches_its_readers()
+    public void Disposing_a_memo_that_is_still_read_detaches_its_readers() => Checked(() =>
     {
         Root(owner =>
         {
@@ -250,10 +260,10 @@ public class ReactiveTests
             owner.Dispose();
             return 0;
         });
-    }
+    });
 
     [Fact]
-    public void A_throwing_effect_leaves_the_graph_usable()
+    public void A_throwing_effect_leaves_the_graph_usable() => Checked(() =>
     {
         var baseline = LiveCounts;
         Root(owner =>
@@ -275,10 +285,10 @@ public class ReactiveTests
             return 0;
         });
         LiveCounts.Should().Be(baseline);
-    }
+    });
 
     [Fact]
-    public void Signals_leave_the_graph_with_their_last_observer()
+    public void Signals_leave_the_graph_with_their_last_observer() => Checked(() =>
     {
         var baseline = LiveCounts;
         var signals = Enumerable.Range(0, 100).Select(i => Signal(i)).ToArray();
@@ -295,11 +305,11 @@ public class ReactiveTests
         LiveCounts.Links.Should().Be(baseline.Links + 100);
         owner.Dispose();
         LiveCounts.Should().Be(baseline);
-    }
+    });
 
     [Fact]
-    public void OnCleanup_outside_an_owner_throws()
+    public void OnCleanup_outside_an_owner_throws() => Checked(() =>
     {
         FluentActions.Invoking(() => OnCleanup(() => { })).Should().ThrowExactly<InvalidOperationException>();
-    }
+    });
 }

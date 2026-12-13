@@ -21,10 +21,11 @@ Div().ErrorBoundary(
     (error, retry) => Div().Children(Text(error.Message), Button("Retry", retry)))
 ```
 
-- **What it catches.** An exception while the content is built; one from a binding or effect inside it when that runs later; one from an event handler (click, key, action, drop) on a node inside it; and one from a timer or frame callback made inside it, which runs later with no node of its own. A failed `Resource` load is caught where its `Value` is read. An exception in a memo goes to whatever read it, so it is caught where it is used.
+- **What it catches.** An exception while the content is built; one from a binding or effect inside it when that runs later; one from an event handler (click, key, action, drop) on a node inside it; and one from a timer or frame callback made inside it, which runs later with no node of its own. A failed `Resource` load is caught where its `Value` is read. An exception in a memo goes to whatever read it, so it is caught where it is used, and to everything that reads it until its sources change.
 - **Nothing leaks.** When the content fails part way through being built, everything it had made is freed: nodes, bindings and owners. The tests count them.
+- **Several at once.** When bindings inside it throw in the same write, the boundary shows its fallback once, for the first, and keeps the rest from going further out.
 - **Retrying.** `retry` builds the content again from scratch. An exception in the fallback itself goes to the next boundary out, so a broken fallback cannot loop.
-- **Without one.** An exception with no boundary above it comes out of `Dispatch` or `Draw`, or out of the dispatcher for a timer, as before.
+- **Without one.** An exception with no boundary above it comes out of `Dispatch` or `Draw`, or out of the dispatcher for a timer. The effects queued after the one that threw still run first; several exceptions come out together as an `AggregateException`.
 
 **Loading boundaries.** `.Suspense(content, fallback)` shows the fallback until every resource the content reads has loaded for the first time:
 

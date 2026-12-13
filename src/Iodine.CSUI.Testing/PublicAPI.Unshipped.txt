@@ -64,6 +64,8 @@ static Iodine.CSUI.Testing.Target.implicit operator Iodine.CSUI.Testing.Target(I
 static Iodine.CSUI.Testing.Target.operator !=(Iodine.CSUI.Testing.Target left, Iodine.CSUI.Testing.Target right) -> bool
 static Iodine.CSUI.Testing.Target.operator ==(Iodine.CSUI.Testing.Target left, Iodine.CSUI.Testing.Target right) -> bool
 static Iodine.CSUI.Testing.TestWindow.Attach(System.Func<Iodine.CSUI.IRenderHost!, Iodine.CSUI.SignalWindow!>! mount, Iodine.CSUI.Size? size = null, float scale = 2, Iodine.CSUI.TextSystem? text = null) -> Iodine.CSUI.Testing.TestWindow!
+static Iodine.CSUI.Testing.TestWindow.ChecksInvariants.get -> bool
+static Iodine.CSUI.Testing.TestWindow.ChecksInvariants.set -> void
 static Iodine.CSUI.Testing.TestWindow.Conventions.get -> Iodine.CSUI.PlatformConventions!
 static Iodine.CSUI.Testing.TestWindow.Conventions.set -> void
 static Iodine.CSUI.Testing.TestWindow.Run(System.Action! test) -> void

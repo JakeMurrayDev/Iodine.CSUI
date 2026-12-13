@@ -88,7 +88,7 @@ internal sealed class BoundarySegment : Segment, IErrorSink
     Action? _reset;
     Owner _branch;
     Exception? _error, _pending;
-    bool _building;
+    bool _building, _showingFallback;
 
     public BoundarySegment(Node parent, Func<Node> content, Func<Exception, Action, Node> fallback)
     {
@@ -131,6 +131,7 @@ internal sealed class BoundarySegment : Segment, IErrorSink
         }
 
         Node node = default;
+        _showingFallback = false;
         if (_error == null)
         {
             _branch = Reactive.CreateOwner();
@@ -163,6 +164,7 @@ internal sealed class BoundarySegment : Segment, IErrorSink
         }
         if (_error != null)
         {
+            _showingFallback = true;
             _branch = Reactive.CreateOwner();
             node = Reactive.RunWithOwner(_branch, this, static s => s._fallback(s._error!, s._reset ??= s.Reset));
         }
@@ -180,6 +182,11 @@ internal sealed class BoundarySegment : Segment, IErrorSink
         }
     }
 
+    /// <summary>
+    /// Take an error from the content: the first switches to the fallback, and any more before the switch, from other
+    /// parts of the content running in the same pass, are taken too. An error once the fallback shows is the
+    /// fallback's, and goes to the next boundary out.
+    /// </summary>
     public bool Report(Exception error)
     {
         if (_building)
@@ -189,7 +196,7 @@ internal sealed class BoundarySegment : Segment, IErrorSink
         }
         if (_error != null)
         {
-            return false;
+            return !_showingFallback;
         }
 
         _error = error;

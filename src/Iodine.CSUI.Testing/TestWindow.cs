@@ -254,7 +254,24 @@ public sealed class TestWindow : IDisposable
     public TestWindow Draw()
     {
         Window.Draw();
+        Check();
         return this;
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether each step ends by checking the framework's own bookkeeping, as
+    /// <see cref="SignalWindow.CheckInvariants"/> does.
+    /// </summary>
+    /// <value><see langword="true"/>, the default, to check after every frame a step draws; <see langword="false"/> for a
+    /// benchmark, where the check, which reads every record, would be most of what is timed.</value>
+    public static bool ChecksInvariants { get; set; } = true;
+
+    void Check()
+    {
+        if (ChecksInvariants)
+        {
+            Window.CheckInvariants();
+        }
     }
 
     /// <summary>Moves time on in frames of 1/60 s: due timers run, animations step, and each frame is drawn, as on a display.</summary>
@@ -269,6 +286,7 @@ public sealed class TestWindow : IDisposable
             d.UseManualTime(Math.Min(end, d.Now + frame));
             d.RunDue();
             Window.Draw();
+            Check();
         }
         return this;
     }
@@ -281,6 +299,7 @@ public sealed class TestWindow : IDisposable
         get
         {
             Window.Draw();
+            Check();
             return Window.Accessibility();
         }
     }

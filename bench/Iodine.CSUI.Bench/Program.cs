@@ -11,6 +11,7 @@ Iodine.CSUI.Testing.TestWindow.Conventions = PlatformConventions.Linux with
     SubmenuDelay = TimeSpan.FromMilliseconds(100),
 };
 PlatformConventions.Default = Iodine.CSUI.Testing.TestWindow.Conventions;
+Iodine.CSUI.Testing.TestWindow.ChecksInvariants = false;
 var opts = Options.Parse(args.Skip(1).ToArray());
 Cpu.UseInteractiveQos();
 if (cmd == "shell")
