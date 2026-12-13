@@ -1948,12 +1948,13 @@ internal sealed class Graph
         int pl = Listener, po = CurrentOwner;
         Listener = c;
         CurrentOwner = c;
-        Nodes[c].DepsTail = 0;
-        Nodes[c].Marks |= NodeMarks.Running;
+        ref var starting = ref Nodes[c];
+        starting.DepsTail = 0;
+        starting.Marks |= NodeMarks.Running;
         bool changed;
         try
         {
-            changed = Nodes[c].Ops!.Execute(this, c);
+            changed = starting.Ops!.Execute(this, c);
         }
         catch (Exception error)
         {
@@ -1984,19 +1985,20 @@ internal sealed class Graph
         }
         Listener = pl;
         CurrentOwner = po;
-        Nodes[c].Marks &= ~NodeMarks.Running;
-        if (Nodes[c].Gen != gen)
+        ref var ran = ref Nodes[c];
+        ran.Marks &= ~NodeMarks.Running;
+        if (ran.Gen != gen)
         {
             FinishDisposal(c);
             return;
         }
 
         EndTracking(c);
-        Nodes[c].State = State.Clean;
-        if ((Nodes[c].Marks & NodeMarks.Error) != 0)
+        ran.State = State.Clean;
+        if ((ran.Marks & NodeMarks.Error) != 0)
         {
             _errors.Remove(c);
-            Nodes[c].Marks &= ~NodeMarks.Error;
+            ran.Marks &= ~NodeMarks.Error;
             changed = true;
         }
 
