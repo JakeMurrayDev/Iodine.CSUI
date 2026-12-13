@@ -19,7 +19,7 @@ public class WindowHostTests
         public Size LogicalSize => new(1280, 800);
         public float ScaleFactor => 2f;
         public TextSystem Text => text;
-        public GpuFrameStats Present(Scene scene) => default;
+        GpuFrameStats IRenderHost.Present(Scene scene) => default;
         public CursorStyle Cursor = CursorStyle.Auto;
         public bool TextInput = true;
         public Bounds TextArea;

@@ -204,6 +204,6 @@ dotnet run -c Release --project samples/Iodine.CSUI.Demo -- --services
 
 ## Versioning and license
 
-Nothing is released yet, and until 1.0 any commit may change the public API. Each project records its public API in `PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt`, and the build fails on a change that isn't recorded there.
+Nothing is released yet, and until 1.0 any commit may change the public API. Each project's `PublicAPI.Shipped.txt` holds the API as of December 2026, the baseline later changes are measured against: an addition goes in `PublicAPI.Unshipped.txt`, a removal is marked there with `*REMOVED*`, and the build fails on a change that isn't recorded, or on a second overload with optional parameters.
 
 Iodine.CSUI is under the [MIT license](LICENSE). [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) has the notices of the code it ports and the libraries it ships.

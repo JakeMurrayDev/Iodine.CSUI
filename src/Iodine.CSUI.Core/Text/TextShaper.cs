@@ -19,7 +19,7 @@ public readonly record struct TextFont(FontFamily Family, FontWeight Weight = Fo
 /// <param name="End">The text index where the run ends.</param>
 /// <param name="Font">The font the run is shaped in.</param>
 /// <param name="Size">The font size in logical pixels.</param>
-public readonly record struct FontRun(int End, TextFont Font, float Size);
+internal readonly record struct FontRun(int End, TextFont Font, float Size);
 
 /// <summary>Represents a glyph of a shaped paragraph.</summary>
 /// <remarks>
@@ -29,7 +29,7 @@ public readonly record struct FontRun(int End, TextFont Font, float Size);
 /// which is what wrapping measures; painting rearranges words by line.
 /// </remarks>
 [StructLayout(LayoutKind.Sequential)]
-public record struct ShapedGlyph
+internal record struct ShapedGlyph
 {
     /// <summary>Represents the pen position from the paragraph's start, in logical pixels, before the glyph's own offset.</summary>
     public float X;
@@ -64,7 +64,7 @@ public record struct ShapedGlyph
 /// <param name="BaseLevel">The base bidi level of the text's first paragraph: 0 for left to right, 1 for right to left.</param>
 /// <param name="HasBidi"><see langword="true"/> if bidi levels were resolved, because the text may hold right-to-left characters or was shaped right to left; otherwise, <see langword="false"/>, and every glyph is left to right.</param>
 /// <param name="HasHardBreaks"><see langword="true"/> if the text holds a hard line break; otherwise, <see langword="false"/>.</param>
-public readonly record struct ShapedParagraph(float Width, byte PrimaryFont, byte BaseLevel, bool HasBidi, bool HasHardBreaks);
+internal readonly record struct ShapedParagraph(float Width, byte PrimaryFont, byte BaseLevel, bool HasBidi, bool HasHardBreaks);
 
 /// <summary>Turns a paragraph into positioned glyphs.</summary>
 /// <remarks>
@@ -78,7 +78,7 @@ public readonly record struct ShapedParagraph(float Width, byte PrimaryFont, byt
 /// it is typed, reshapes only what is new. A shaper belongs to one thread.
 /// </para>
 /// </remarks>
-public sealed unsafe class TextShaper : IDisposable
+internal sealed unsafe class TextShaper : IDisposable
 {
     readonly FontCollection _fonts;
     readonly IntPtr _buffer = HB.BufferCreate();

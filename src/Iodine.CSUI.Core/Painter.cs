@@ -2,7 +2,7 @@ namespace Iodine.CSUI;
 
 /// <summary>Provides methods that turn a styled box into scene primitives.</summary>
 /// <remarks>Every UI model paints through these methods, so the same box paints the same pixels in each.</remarks>
-public static class Painter
+internal static class Painter
 {
     /// <summary>Represents the result of a paint that drew no quad, because the box had nothing to fill or stroke.</summary>
     public const int NoQuad = -1;

@@ -356,7 +356,7 @@ public sealed class GpuiTableApp : ITableApp
     public void Dispatch(InputEvent e) => _window.Dispatch(e);
     public bool Draw() => _window.Draw();
     public FrameStats LastStats => _window.LastStats;
-    public Scene Scene => _window.Scene;
+    internal Scene Scene => _window.Scene;
     public void Dispose() { }
 }
 
@@ -472,6 +472,6 @@ public sealed class GpuiGridApp : IGridApp
 
     public bool Draw() => _window.Draw();
     public FrameStats LastStats => _window.LastStats;
-    public Scene Scene => _window.Scene;
+    internal Scene Scene => _window.Scene;
     public void Dispose() { }
 }

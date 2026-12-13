@@ -9,14 +9,14 @@ namespace Iodine.CSUI;
 /// <param name="Width">The line's width.</param>
 /// <param name="Ascent">The baseline's distance from the line's top.</param>
 /// <param name="LineHeight">The line's height.</param>
-public readonly record struct LineMetrics(float FontSize, float Width, float Ascent, float LineHeight);
+internal readonly record struct LineMetrics(float FontSize, float Width, float Ascent, float LineHeight);
 
 /// <summary>A single line of shaped text, kept as an object.</summary>
 /// <remarks>
 /// <see cref="TextSystem.Shape(string, float)"/> returns these, cached for a frame, as the GPUI port's line cache
 /// needs. Text nodes keep their glyphs in arenas instead, with no object per line.
 /// </remarks>
-public sealed class ShapedLine
+internal sealed class ShapedLine
 {
     /// <summary>Represents the text that was shaped.</summary>
     public required string Text;
@@ -74,7 +74,7 @@ internal readonly record struct RunPaint(float Size, Rgba Color, bool Underline,
 /// <param name="BoxWidth">The width of the box lines are aligned in, in logical pixels, or 0 to start each line at the origin.</param>
 /// <param name="Ellipsis">A value indicating whether the last line ends in "…" when the text was cut short or doesn't fit the box.</param>
 /// <param name="Truncated">A value indicating whether the text was cut short at a line limit, so that more follows the last line.</param>
-public readonly record struct ParagraphPaint(
+internal readonly record struct ParagraphPaint(
     float FontSize, float LineHeight, float Ascent, float ParagraphWidth, byte BaseLevel, byte PrimaryFont,
     TextAlign Align = TextAlign.Start, float BoxWidth = 0, bool Ellipsis = false, bool Truncated = false);
 
@@ -94,7 +94,7 @@ public sealed unsafe class TextSystem : IDisposable
 
     /// <summary>Gets the shaper that turns text into glyphs.</summary>
     /// <value>The shaper, which works in <see cref="Fonts"/>.</value>
-    public TextShaper Shaper { get; }
+    internal TextShaper Shaper { get; }
 
     /// <summary>Gets the atlas of coverage tiles for glyphs and paths.</summary>
     /// <value>The coverage atlas: one byte a texel, or four with subpixel text.</value>
@@ -102,7 +102,7 @@ public sealed unsafe class TextSystem : IDisposable
     /// With subpixel text each texel holds three coverages, red, green and blue, and their mean in the fourth byte.
     /// Paths and other grayscale coverage put the same value in all three.
     /// </remarks>
-    public GlyphAtlas Atlas { get; }
+    internal GlyphAtlas Atlas { get; }
 
     /// <summary>Gets how glyph edges are antialiased: in grayscale, or per color subpixel in this order.</summary>
     /// <value>The subpixel order, or <see cref="SubpixelOrder.None"/> for grayscale.</value>
@@ -114,15 +114,15 @@ public sealed unsafe class TextSystem : IDisposable
 
     /// <summary>Gets the atlas of color glyph tiles, such as emoji.</summary>
     /// <value>The color atlas: four bytes a texel, premultiplied.</value>
-    public GlyphAtlas ColorAtlas { get; }
+    internal GlyphAtlas ColorAtlas { get; }
 
     /// <summary>Gets the GPU pages images are drawn from.</summary>
     /// <value>The image pages, shared by the windows that share this text system.</value>
-    public ImagePages Images { get; } = new();
+    internal ImagePages Images { get; } = new();
 
     /// <summary>Gets the cache of vector paths rasterized into <see cref="Atlas"/> for drawing.</summary>
     /// <value>The path cache.</value>
-    public PathCache Paths { get; }
+    internal PathCache Paths { get; }
     readonly GlyphRasterizer _raster = new();
     readonly Dictionary<GlyphKey, AtlasTile> _tiles = new();
     readonly Dictionary<GlyphKey, AtlasTile> _colorTiles = new();
@@ -138,10 +138,10 @@ public sealed unsafe class TextSystem : IDisposable
     byte[] _coverage = new byte[4096];
 
     /// <summary>Represents the default line height as a multiple of the font size.</summary>
-    public const float LineHeightFactor = 1.3f;
+    internal const float LineHeightFactor = 1.3f;
 
     /// <summary>Represents the number of horizontal subpixel positions a glyph is rasterized at.</summary>
-    public const int SubpixelVariants = 4;
+    internal const int SubpixelVariants = 4;
 
     Dictionary<(string, float), ShapedLine> _current = new();
     Dictionary<(string, float), ShapedLine> _previous = new();
@@ -162,7 +162,7 @@ public sealed unsafe class TextSystem : IDisposable
     /// <summary>Gets a number that moves on whenever an atlas is emptied.</summary>
     /// <value>The sum of both atlases' generations.</value>
     /// <remarks>A scene painted under an older value must be painted again.</remarks>
-    public int AtlasGeneration => Atlas.Generation + ColorAtlas.Generation;
+    internal int AtlasGeneration => Atlas.Generation + ColorAtlas.Generation;
 
     /// <summary>
     /// A buffer of <paramref name="bytes"/> zeros to rasterize a tile into before it is added (which copies it).
@@ -243,7 +243,7 @@ public sealed unsafe class TextSystem : IDisposable
 
     /// <summary>Gets the file of the default interface font.</summary>
     /// <value>The path of the font file <see cref="FontFamily.SystemUI"/> draws with at normal weight.</value>
-    public string PrimaryFontPath => Fonts.FaceFor(FontFamily.SystemUI, FontWeight.Normal, false).Path;
+    internal string PrimaryFontPath => Fonts.FaceFor(FontFamily.SystemUI, FontWeight.Normal, false).Path;
 
     /// <summary>Returns the default line height for a font size.</summary>
     /// <param name="fontSize">The font size, in logical pixels.</param>
@@ -254,7 +254,7 @@ public sealed unsafe class TextSystem : IDisposable
     /// <param name="fontSize">The font size, in logical pixels.</param>
     /// <param name="width">The line's width, in logical pixels.</param>
     /// <returns>The line's size and baseline.</returns>
-    public LineMetrics Metrics(float fontSize, float width) =>
+    internal LineMetrics Metrics(float fontSize, float width) =>
         Metrics(Fonts.Resolve(FontFamily.SystemUI, FontWeight.Normal, false, fontSize), fontSize, width);
 
     /// <summary>Returns the metrics of a line in a font slot, at the default line height.</summary>
@@ -263,7 +263,7 @@ public sealed unsafe class TextSystem : IDisposable
     /// <param name="fontSize">The font size, in logical pixels.</param>
     /// <param name="width">The line's width, in logical pixels.</param>
     /// <returns>The line's size and baseline.</returns>
-    public LineMetrics Metrics(byte font, float fontSize, float width) => Metrics(font, fontSize, width, LineHeight(fontSize));
+    internal LineMetrics Metrics(byte font, float fontSize, float width) => Metrics(font, fontSize, width, LineHeight(fontSize));
 
     /// <summary>Returns the metrics of a line of a given height in a font slot.</summary>
     /// <remarks>The font's ascent and descent are centered in the line box, and the baseline is rounded to a whole pixel.</remarks>
@@ -272,7 +272,7 @@ public sealed unsafe class TextSystem : IDisposable
     /// <param name="width">The line's width, in logical pixels.</param>
     /// <param name="lh">The line's height, in logical pixels.</param>
     /// <returns>The line's size and baseline.</returns>
-    public LineMetrics Metrics(byte font, float fontSize, float width, float lh)
+    internal LineMetrics Metrics(byte font, float fontSize, float width, float lh)
     {
         var inst = Fonts.Slots[font];
         float s = inst.Scale(fontSize);
@@ -289,7 +289,7 @@ public sealed unsafe class TextSystem : IDisposable
     /// <param name="text">The text, shaped on one line.</param>
     /// <param name="fontSize">The font size, in logical pixels.</param>
     /// <returns>The shaped line.</returns>
-    public ShapedLine Shape(string text, float fontSize)
+    internal ShapedLine Shape(string text, float fontSize)
     {
         var key = (text, fontSize);
         if (_current.TryGetValue(key, out var line))
@@ -311,7 +311,7 @@ public sealed unsafe class TextSystem : IDisposable
     /// <param name="text">The text, shaped on one line.</param>
     /// <param name="fontSize">The font size, in logical pixels.</param>
     /// <returns>A new shaped line.</returns>
-    public ShapedLine ShapeUncached(string text, float fontSize)
+    internal ShapedLine ShapeUncached(string text, float fontSize)
     {
         var p = Shaper.Shape(text, TextFont.Default, fontSize);
         var glyphs = Shaper.Glyphs.AsSpan(0, Shaper.GlyphCount).ToArray();
@@ -324,7 +324,7 @@ public sealed unsafe class TextSystem : IDisposable
     /// Lines that <see cref="Shape(string, float)"/> was not asked for in the frame that ends are dropped, and
     /// <see cref="Images"/> lets go of the images drawn longest ago if it is over its budget.
     /// </remarks>
-    public void EndFrame()
+    internal void EndFrame()
     {
         (_previous, _current) = (_current, _previous);
         _current.Clear();
@@ -338,7 +338,7 @@ public sealed unsafe class TextSystem : IDisposable
     /// <param name="color">The text color.</param>
     /// <param name="contentMaskDevice">The rectangle the glyphs are clipped to, in device pixels.</param>
     /// <param name="scaleFactor">The number of device pixels in a logical pixel.</param>
-    public void Paint(Scene scene, ShapedLine line, Point origin, Rgba color, in Bounds contentMaskDevice, float scaleFactor)
+    internal void Paint(Scene scene, ShapedLine line, Point origin, Rgba color, in Bounds contentMaskDevice, float scaleFactor)
     {
         var p = line.Paragraph;
         var one = new TextLine
@@ -371,7 +371,7 @@ public sealed unsafe class TextSystem : IDisposable
     /// <param name="color">The text color.</param>
     /// <param name="contentMaskDevice">The rectangle the glyphs are clipped to, in device pixels.</param>
     /// <param name="scaleFactor">The number of device pixels in a logical pixel.</param>
-    public void PaintLines(Scene scene, ReadOnlySpan<char> text, ReadOnlySpan<ShapedGlyph> glyphs, ReadOnlySpan<TextLine> lines,
+    internal void PaintLines(Scene scene, ReadOnlySpan<char> text, ReadOnlySpan<ShapedGlyph> glyphs, ReadOnlySpan<TextLine> lines,
         in ParagraphPaint p, Point origin, Rgba color, in Bounds contentMaskDevice, float scaleFactor) =>
         PaintLines(scene, text, glyphs, lines, default, p, origin, color, contentMaskDevice, scaleFactor);
 
@@ -1025,7 +1025,7 @@ internal readonly record struct GlyphKey(byte Font, ushort Glyph, int SizeQ, byt
 /// <param name="Height">The tile's height, in texels.</param>
 /// <param name="X">The left of the tile's texels in the atlas.</param>
 /// <param name="Y">The top of the tile's texels in the atlas.</param>
-public readonly record struct AtlasTile(float OffsetX, float OffsetY, float Width, float Height, int X, int Y)
+internal readonly record struct AtlasTile(float OffsetX, float OffsetY, float Width, float Height, int X, int Y)
 {
     /// <summary>Gets the top-left of the tile's texels, packed as <see cref="SpritePrim.UvOrigin"/> wants it.</summary>
     /// <value><see cref="X"/> in the low 16 bits and <see cref="Y"/> in the high 16 bits.</value>
@@ -1042,7 +1042,7 @@ public readonly record struct AtlasTile(float OffsetX, float OffsetY, float Widt
 /// renderers upload the tiles added since they last looked before drawing. The texels of every tile share one
 /// buffer, so adding a tile allocates nothing once the buffer has grown.
 /// </remarks>
-public sealed class GlyphAtlas
+internal sealed class GlyphAtlas
 {
     /// <summary>Gets the atlas's width and height, in texels.</summary>
     /// <value>The side of the square atlas.</value>

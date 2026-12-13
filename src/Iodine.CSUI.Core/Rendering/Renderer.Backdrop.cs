@@ -7,7 +7,7 @@ using WgpuBuffer = Silk.NET.WebGPU.Buffer;
 
 namespace Iodine.CSUI.Rendering;
 
-public sealed unsafe partial class SceneRenderer
+internal sealed unsafe partial class SceneRenderer
 {
     /// <summary>The bytes between two blur passes' parameters: WebGPU's alignment for dynamic uniform offsets.</summary>
     const int ParamStride = 256;

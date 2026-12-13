@@ -17,7 +17,7 @@ namespace Iodine.CSUI;
 /// long session can leave free runs of sizes nothing asks for any more.</para>
 /// </remarks>
 /// <typeparam name="T">The type of the values the runs hold.</typeparam>
-public class SlotArena<T> where T : unmanaged
+internal class SlotArena<T> where T : unmanaged
 {
     /// <summary>Represents the capacity of the smallest size class, in slots.</summary>
     public const int MinCapacity = 4;
@@ -206,7 +206,7 @@ public class SlotArena<T> where T : unmanaged
 
 /// <summary>Holds the characters of text nodes: a <see cref="SlotArena{T}"/> of characters.</summary>
 /// <param name="initialSlots">The array's first length; at least <see cref="SlotArena{T}.MinCapacity"/>.</param>
-public sealed class TextArena(int initialSlots = 4096) : SlotArena<char>(initialSlots)
+internal sealed class TextArena(int initialSlots = 4096) : SlotArena<char>(initialSlots)
 {
     /// <summary>Gets the array of characters that every run is a slice of.</summary>
     /// <value>The same array as <see cref="SlotArena{T}.Items"/>.</value>

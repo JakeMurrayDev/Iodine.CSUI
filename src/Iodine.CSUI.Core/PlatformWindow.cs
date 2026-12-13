@@ -569,12 +569,14 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
     /// <summary>Whether the window has the keyboard: it is the active window.</summary>
     internal bool HasKeyboardFocus => _window != null && SDL_GetKeyboardFocus() == _window;
 
-    /// <inheritdoc />
+    bool IWindowHost.StartSystemDrag(DragData data) => StartSystemDrag(data);
+
+    /// <inheritdoc cref="IWindowHost.StartSystemDrag"/>
     /// <remarks>
     /// It works on macOS and Windows. On macOS the session runs on in AppKit's loop; on Windows this returns once the drag
     /// has dropped or been cancelled.
     /// </remarks>
-    public bool StartSystemDrag(DragData data)
+    internal bool StartSystemDrag(DragData data)
     {
         if (OperatingSystem.IsMacOS() && _nsWindow != 0)
         {
@@ -1031,8 +1033,12 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
     /// <inheritdoc />
     public void RequestFrame() => _frameRequested = true;
 
-    /// <inheritdoc />
-    public GpuFrameStats Present(Scene scene)
+    GpuFrameStats IRenderHost.Present(Scene scene) => Present(scene);
+
+    /// <summary>Renders a scene on the GPU and shows it.</summary>
+    /// <param name="scene">The scene to render.</param>
+    /// <returns>The GPU's timings for the frame.</returns>
+    internal GpuFrameStats Present(Scene scene)
     {
         if (_closing || !_visible || _configuredWidth <= 0 || Gpu.IsLost)
         {
@@ -1255,8 +1261,10 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         return new CompositionEvent(s, from, to - from);
     }
 
-    /// <inheritdoc />
-    public void SetCursor(CursorStyle cursor)
+    void IWindowHost.SetCursor(CursorStyle cursor) => SetCursor(cursor);
+
+    /// <inheritdoc cref="IWindowHost.SetCursor"/>
+    internal void SetCursor(CursorStyle cursor)
     {
         if (cursor == CursorStyle.Auto)
         {
@@ -1278,11 +1286,15 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         SDL_SetCursor((SDL_Cursor*)c);
     }
 
-    /// <inheritdoc />
-    public void StartTextInput(Bounds area, float cursor = 0) => StartTextInput(area, cursor, TextInputKind.Text);
+    void IWindowHost.StartTextInput(Bounds area, float cursor) => StartTextInput(area, cursor, TextInputKind.Text);
 
-    /// <inheritdoc />
-    public void StartTextInput(Bounds area, float cursor, TextInputKind kind)
+    void IWindowHost.StartTextInput(Bounds area, float cursor, TextInputKind kind) => StartTextInput(area, cursor, kind);
+
+    /// <inheritdoc cref="IWindowHost.StartTextInput(Bounds, float)"/>
+    internal void StartTextInput(Bounds area, float cursor = 0) => StartTextInput(area, cursor, TextInputKind.Text);
+
+    /// <inheritdoc cref="IWindowHost.StartTextInput(Bounds, float, TextInputKind)"/>
+    internal void StartTextInput(Bounds area, float cursor, TextInputKind kind)
     {
         if (_closing)
         {
@@ -1337,8 +1349,10 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         SecureKeyboard(kind == TextInputKind.Password);
     }
 
-    /// <inheritdoc />
-    public void StopTextInput()
+    void IWindowHost.StopTextInput() => StopTextInput();
+
+    /// <inheritdoc cref="IWindowHost.StopTextInput"/>
+    internal void StopTextInput()
     {
         if (!_textInput)
         {
@@ -1385,7 +1399,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
     /// <summary>Gets a value indicating whether typed text and input method composition are being delivered.</summary>
     /// <value><see langword="true"/> between <see cref="StartTextInput(Bounds, float)"/> and <see cref="StopTextInput"/>; otherwise, <see langword="false"/>.</value>
-    public bool IsTextInputActive => _textInput;
+    internal bool IsTextInputActive => _textInput;
 
     /// <inheritdoc />
     public string? GetText() => SDL_HasClipboardText() ? SDL_GetClipboardText() : null;

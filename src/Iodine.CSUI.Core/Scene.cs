@@ -10,7 +10,7 @@ namespace Iodine.CSUI;
 /// layer's transform; its content mask is in the window's device pixels, after it.
 /// </remarks>
 [StructLayout(LayoutKind.Sequential)]
-public record struct QuadPrim
+internal record struct QuadPrim
 {
     /// <summary>Represents the rectangle, in device pixels in its layer's space.</summary>
     public Bounds Bounds;
@@ -46,7 +46,7 @@ public record struct QuadPrim
 /// </summary>
 /// <remarks>The GPU reads its shape as a quad; the renderer reads the radius as it blurs.</remarks>
 [StructLayout(LayoutKind.Sequential)]
-public record struct BackdropPrim
+internal record struct BackdropPrim
 {
     /// <summary>Represents the rounded rectangle the blur shows in: its bounds, content mask, corner radii and layer.</summary>
     public QuadPrim Shape;
@@ -61,7 +61,7 @@ public record struct BackdropPrim
 /// mask is in the window's device pixels.
 /// </remarks>
 [StructLayout(LayoutKind.Sequential)]
-public record struct ShadowPrim
+internal record struct ShadowPrim
 {
     /// <summary>Represents the shadow's rectangle before it is blurred, in device pixels in its layer's space.</summary>
     public Bounds Bounds;
@@ -91,7 +91,7 @@ public record struct ShadowPrim
 /// sprite's texture, packed two 16-bit numbers to a field.
 /// </remarks>
 [StructLayout(LayoutKind.Sequential)]
-public record struct SpritePrim
+internal record struct SpritePrim
 {
     /// <summary>Represents the rectangle the texels are drawn into, in device pixels in its layer's space.</summary>
     public Bounds Bounds;
@@ -145,7 +145,7 @@ public record struct SpritePrim
 /// Layer 0 is the identity.
 /// </remarks>
 [StructLayout(LayoutKind.Sequential)]
-public record struct LayerPrim
+internal record struct LayerPrim
 {
     /// <summary>Represents an element of the layer's transform, from its space to the window's, as in <see cref="Matrix3x2"/>.</summary>
     public float M11, M12, M21, M22, M31, M32;
@@ -167,7 +167,7 @@ public record struct LayerPrim
 /// antialiased, then does the same for the clip's parent, so nested rounded or rotated clips are exact.
 /// </remarks>
 [StructLayout(LayoutKind.Sequential)]
-public record struct ClipPrim
+internal record struct ClipPrim
 {
     /// <summary>Represents the clip's rectangle, in its layer's space.</summary>
     public Bounds Bounds;
@@ -206,7 +206,7 @@ public enum GradientSpread : byte
 /// <see cref="Scene.AddGradient(in GradientPrim, ReadOnlySpan{GradientStop})"/> sets where.
 /// </remarks>
 [StructLayout(LayoutKind.Sequential)]
-public record struct GradientPrim
+internal record struct GradientPrim
 {
     /// <summary>
     /// Represents the gradient's geometry: for <see cref="Linear"/>, its start (X0, Y0) and end (X1, Y1); for
@@ -254,14 +254,14 @@ public record struct GradientPrim
 /// <param name="Color">The color at the stop, straight rather than premultiplied.</param>
 /// <param name="Offset">Where the stop lies along the gradient, from 0 to 1.</param>
 [StructLayout(LayoutKind.Sequential)]
-public record struct GradientStop(Rgba Color, float Offset)
+internal record struct GradientStop(Rgba Color, float Offset)
 {
     readonly uint _pad0, _pad1, _pad2;
 }
 
 /// <summary>Specifies a kind of primitive in a <see cref="Scene"/>.</summary>
 /// <remarks>The kinds are in the order the batcher breaks ties at equal draw order.</remarks>
-public enum PrimitiveKind : byte
+internal enum PrimitiveKind : byte
 {
     /// <summary>Specifies a <see cref="ShadowPrim"/>.</summary>
     Shadow = 0,
@@ -286,7 +286,7 @@ public enum PrimitiveKind : byte
 /// <param name="Kind">The kind of primitive the batch draws.</param>
 /// <param name="Start">The index of the batch's first primitive in the scene's sorted list of that kind.</param>
 /// <param name="Count">The number of primitives in the batch.</param>
-public readonly record struct PrimitiveBatch(PrimitiveKind Kind, int Start, int Count);
+internal readonly record struct PrimitiveBatch(PrimitiveKind Kind, int Start, int Count);
 
 /// <summary>Represents the output of a frame: flat lists of GPU primitives, sorted into draw order and cut into batches.</summary>
 /// <remarks>
@@ -305,7 +305,7 @@ public readonly record struct PrimitiveBatch(PrimitiveKind Kind, int Start, int 
 /// <para>All coordinates are device pixels: a primitive's own bounds, corners and gradient geometry in the space of
 /// its layer, before the layer's transform; its content mask in the window's, after it.</para>
 /// </remarks>
-public sealed class Scene
+internal sealed class Scene
 {
     static int s_nextId;
 

@@ -8,7 +8,7 @@ public sealed class CpuHost(TextSystem text) : IRenderHost
     public Size LogicalSize => new(1280, 800);
     public float ScaleFactor => 2f;
     public TextSystem Text => text;
-    public GpuFrameStats Present(Scene scene) => default;
+    GpuFrameStats IRenderHost.Present(Scene scene) => default;
 }
 
 /// <summary>

@@ -1,1 +1,1130 @@
 #nullable enable
+Iodine.Headless.CSUI.Accordion<T>
+Iodine.Headless.CSUI.Accordion<T>.Accordion(Iodine.CSUI.Signal<System.Collections.Immutable.ImmutableArray<T>>! value) -> void
+Iodine.Headless.CSUI.Accordion<T>.Accordion(params System.ReadOnlySpan<T> open) -> void
+Iodine.Headless.CSUI.Accordion<T>.Disabled.get -> System.Func<bool>?
+Iodine.Headless.CSUI.Accordion<T>.Disabled.init -> void
+Iodine.Headless.CSUI.Accordion<T>.Item(T value, System.Func<bool>? disabled = null, Iodine.CSUI.ChangeHandler<bool>? onOpenChange = null) -> Iodine.Headless.CSUI.AccordionItem<T>!
+Iodine.Headless.CSUI.Accordion<T>.KeepMounted.get -> bool
+Iodine.Headless.CSUI.Accordion<T>.KeepMounted.init -> void
+Iodine.Headless.CSUI.Accordion<T>.Multiple.get -> bool
+Iodine.Headless.CSUI.Accordion<T>.Multiple.init -> void
+Iodine.Headless.CSUI.Accordion<T>.OnChange.get -> Iodine.CSUI.ChangeHandler<System.Collections.Immutable.ImmutableArray<T>>?
+Iodine.Headless.CSUI.Accordion<T>.OnChange.init -> void
+Iodine.Headless.CSUI.Accordion<T>.Orientation.get -> Iodine.CSUI.Orientation
+Iodine.Headless.CSUI.Accordion<T>.Orientation.init -> void
+Iodine.Headless.CSUI.Accordion<T>.Root(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Accordion<T>.Value.get -> Iodine.CSUI.Signal<System.Collections.Immutable.ImmutableArray<T>>!
+Iodine.Headless.CSUI.AccordionItem<T>
+Iodine.Headless.CSUI.AccordionItem<T>.Disabled.get -> bool
+Iodine.Headless.CSUI.AccordionItem<T>.Header(Iodine.CSUI.Node node, int level = 3) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.AccordionItem<T>.Open.get -> bool
+Iodine.Headless.CSUI.AccordionItem<T>.Panel(Iodine.CSUI.Node into, System.Func<Iodine.CSUI.Node>! build, bool? keepMounted = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.AccordionItem<T>.PanelSize.get -> Iodine.CSUI.Size
+Iodine.Headless.CSUI.AccordionItem<T>.Root(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.AccordionItem<T>.Status.get -> Iodine.CSUI.TransitionStatus
+Iodine.Headless.CSUI.AccordionItem<T>.Toggle() -> void
+Iodine.Headless.CSUI.AccordionItem<T>.Trigger(Iodine.CSUI.Node node, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.AccordionItem<T>.Value.get -> T
+Iodine.Headless.CSUI.ActivationDirection
+Iodine.Headless.CSUI.ActivationDirection.Down = 4 -> Iodine.Headless.CSUI.ActivationDirection
+Iodine.Headless.CSUI.ActivationDirection.Left = 1 -> Iodine.Headless.CSUI.ActivationDirection
+Iodine.Headless.CSUI.ActivationDirection.None = 0 -> Iodine.Headless.CSUI.ActivationDirection
+Iodine.Headless.CSUI.ActivationDirection.Right = 2 -> Iodine.Headless.CSUI.ActivationDirection
+Iodine.Headless.CSUI.ActivationDirection.Up = 3 -> Iodine.Headless.CSUI.ActivationDirection
+Iodine.Headless.CSUI.AlertDialog
+Iodine.Headless.CSUI.AlertDialog.ActiveTrigger.get -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.AlertDialog.AlertDialog(Iodine.CSUI.Signal<bool>! open) -> void
+Iodine.Headless.CSUI.AlertDialog.AlertDialog(bool open = false) -> void
+Iodine.Headless.CSUI.AlertDialog.Backdrop(Iodine.CSUI.Node node, bool forceRender = false) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.AlertDialog.Close(Iodine.CSUI.Node node, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.AlertDialog.Description(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.AlertDialog.FinalFocus.get -> System.Func<Iodine.CSUI.PointerKind?, Iodine.CSUI.Node>?
+Iodine.Headless.CSUI.AlertDialog.FinalFocus.init -> void
+Iodine.Headless.CSUI.AlertDialog.Hide() -> void
+Iodine.Headless.CSUI.AlertDialog.InitialFocus.get -> System.Func<Iodine.CSUI.PointerKind?, Iodine.CSUI.Node>?
+Iodine.Headless.CSUI.AlertDialog.InitialFocus.init -> void
+Iodine.Headless.CSUI.AlertDialog.Layer.get -> int
+Iodine.Headless.CSUI.AlertDialog.Layer.init -> void
+Iodine.Headless.CSUI.AlertDialog.Nested.get -> bool
+Iodine.Headless.CSUI.AlertDialog.NestedOpen.get -> int
+Iodine.Headless.CSUI.AlertDialog.OnChange.get -> Iodine.CSUI.ChangeHandler<bool>?
+Iodine.Headless.CSUI.AlertDialog.OnChange.init -> void
+Iodine.Headless.CSUI.AlertDialog.OnChangeComplete.get -> System.Action<bool>?
+Iodine.Headless.CSUI.AlertDialog.OnChangeComplete.init -> void
+Iodine.Headless.CSUI.AlertDialog.Open.get -> bool
+Iodine.Headless.CSUI.AlertDialog.Popup(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.AlertDialog.Portal(System.Func<Iodine.CSUI.Node>! build, bool keepMounted = false) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.AlertDialog.Reason.get -> Iodine.CSUI.ChangeReason
+Iodine.Headless.CSUI.AlertDialog.Show(Iodine.CSUI.Node trigger = default(Iodine.CSUI.Node)) -> void
+Iodine.Headless.CSUI.AlertDialog.Status.get -> Iodine.CSUI.TransitionStatus
+Iodine.Headless.CSUI.AlertDialog.Title(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.AlertDialog.Trigger(Iodine.CSUI.Node node, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.AlertDialog.Viewport(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Autocomplete<TKey>
+Iodine.Headless.CSUI.Autocomplete<TKey>.AlwaysHighlight.get -> bool
+Iodine.Headless.CSUI.Autocomplete<TKey>.AlwaysHighlight.init -> void
+Iodine.Headless.CSUI.Autocomplete<TKey>.Autocomplete(Iodine.CSUI.IKeyedCollection<TKey>! items, Iodine.CSUI.Signal<string!>! text) -> void
+Iodine.Headless.CSUI.Autocomplete<TKey>.Autocomplete(Iodine.CSUI.IKeyedCollection<TKey>! items, string! text = "") -> void
+Iodine.Headless.CSUI.Autocomplete<TKey>.KeepHighlight.get -> bool
+Iodine.Headless.CSUI.Autocomplete<TKey>.KeepHighlight.init -> void
+Iodine.Headless.CSUI.Autocomplete<TKey>.Mode.get -> Iodine.Headless.CSUI.AutocompleteMode
+Iodine.Headless.CSUI.Autocomplete<TKey>.Mode.init -> void
+Iodine.Headless.CSUI.Autocomplete<TKey>.Shown.get -> string!
+Iodine.Headless.CSUI.Autocomplete<TKey>.Value.get -> string!
+Iodine.Headless.CSUI.AutocompleteMode
+Iodine.Headless.CSUI.AutocompleteMode.Both = 1 -> Iodine.Headless.CSUI.AutocompleteMode
+Iodine.Headless.CSUI.AutocompleteMode.Inline = 2 -> Iodine.Headless.CSUI.AutocompleteMode
+Iodine.Headless.CSUI.AutocompleteMode.List = 0 -> Iodine.Headless.CSUI.AutocompleteMode
+Iodine.Headless.CSUI.AutocompleteMode.None = 3 -> Iodine.Headless.CSUI.AutocompleteMode
+Iodine.Headless.CSUI.Avatar
+Iodine.Headless.CSUI.Avatar.Avatar() -> void
+Iodine.Headless.CSUI.Avatar.Fallback(Iodine.CSUI.Node into, System.Func<Iodine.CSUI.Node>! build, System.TimeSpan delay = default(System.TimeSpan)) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Avatar.Image(Iodine.CSUI.Node into, System.Func<string?>! path, string? alt = null, Iodine.CSUI.ImageFit fit = Iodine.CSUI.ImageFit.Cover, bool keepMounted = false, System.Action<Iodine.Headless.CSUI.ImageLoadingStatus>? onStatusChange = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Avatar.Root(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Avatar.Status.get -> Iodine.Headless.CSUI.ImageLoadingStatus
+Iodine.Headless.CSUI.Button
+Iodine.Headless.CSUI.Button.Button() -> void
+Iodine.Headless.CSUI.Button.Disabled.get -> System.Func<bool>?
+Iodine.Headless.CSUI.Button.Disabled.init -> void
+Iodine.Headless.CSUI.Button.FocusableWhenDisabled.get -> bool
+Iodine.Headless.CSUI.Button.FocusableWhenDisabled.init -> void
+Iodine.Headless.CSUI.Button.Root(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Checkbox
+Iodine.Headless.CSUI.Checkbox.Checkbox(Iodine.CSUI.Signal<bool>! checked) -> void
+Iodine.Headless.CSUI.Checkbox.Checkbox(bool checked = false) -> void
+Iodine.Headless.CSUI.Checkbox.Checked.get -> bool
+Iodine.Headless.CSUI.Checkbox.Disabled.get -> System.Func<bool>?
+Iodine.Headless.CSUI.Checkbox.Disabled.init -> void
+Iodine.Headless.CSUI.Checkbox.Indeterminate.get -> System.Func<bool>?
+Iodine.Headless.CSUI.Checkbox.Indeterminate.init -> void
+Iodine.Headless.CSUI.Checkbox.Indicator(Iodine.CSUI.Node into, System.Func<Iodine.CSUI.Node>! build, bool keepMounted = false) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Checkbox.Label(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Checkbox.OnChange.get -> Iodine.CSUI.ChangeHandler<bool>?
+Iodine.Headless.CSUI.Checkbox.OnChange.init -> void
+Iodine.Headless.CSUI.Checkbox.ReadOnly.get -> System.Func<bool>?
+Iodine.Headless.CSUI.Checkbox.ReadOnly.init -> void
+Iodine.Headless.CSUI.Checkbox.Required.get -> System.Func<bool>?
+Iodine.Headless.CSUI.Checkbox.Required.init -> void
+Iodine.Headless.CSUI.Checkbox.Root(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Checkbox.Toggle() -> void
+Iodine.Headless.CSUI.CheckboxGroup<T>
+Iodine.Headless.CSUI.CheckboxGroup<T>.AllValues.get -> System.Collections.Immutable.ImmutableArray<T>
+Iodine.Headless.CSUI.CheckboxGroup<T>.AllValues.init -> void
+Iodine.Headless.CSUI.CheckboxGroup<T>.Checkbox(T value, System.Func<bool>? disabled = null, System.Func<bool>? readOnly = null, Iodine.CSUI.ChangeHandler<bool>? onChange = null) -> Iodine.Headless.CSUI.Checkbox!
+Iodine.Headless.CSUI.CheckboxGroup<T>.CheckboxGroup(Iodine.CSUI.Signal<System.Collections.Immutable.ImmutableArray<T>>! value) -> void
+Iodine.Headless.CSUI.CheckboxGroup<T>.CheckboxGroup(params System.ReadOnlySpan<T> checked) -> void
+Iodine.Headless.CSUI.CheckboxGroup<T>.Disabled.get -> System.Func<bool>?
+Iodine.Headless.CSUI.CheckboxGroup<T>.Disabled.init -> void
+Iodine.Headless.CSUI.CheckboxGroup<T>.OnChange.get -> Iodine.CSUI.ChangeHandler<System.Collections.Immutable.ImmutableArray<T>>?
+Iodine.Headless.CSUI.CheckboxGroup<T>.OnChange.init -> void
+Iodine.Headless.CSUI.CheckboxGroup<T>.Parent(Iodine.CSUI.ChangeHandler<bool>? onChange = null) -> Iodine.Headless.CSUI.Checkbox!
+Iodine.Headless.CSUI.CheckboxGroup<T>.Root(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.CheckboxGroup<T>.Value.get -> Iodine.CSUI.Signal<System.Collections.Immutable.ImmutableArray<T>>!
+Iodine.Headless.CSUI.Collapsible
+Iodine.Headless.CSUI.Collapsible.Collapsible(Iodine.CSUI.Signal<bool>! open) -> void
+Iodine.Headless.CSUI.Collapsible.Collapsible(bool open = false) -> void
+Iodine.Headless.CSUI.Collapsible.Disabled.get -> System.Func<bool>?
+Iodine.Headless.CSUI.Collapsible.Disabled.init -> void
+Iodine.Headless.CSUI.Collapsible.OnChange.get -> Iodine.CSUI.ChangeHandler<bool>?
+Iodine.Headless.CSUI.Collapsible.OnChange.init -> void
+Iodine.Headless.CSUI.Collapsible.Open.get -> bool
+Iodine.Headless.CSUI.Collapsible.Panel(Iodine.CSUI.Node into, System.Func<Iodine.CSUI.Node>! build, bool keepMounted = false) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Collapsible.PanelSize.get -> Iodine.CSUI.Size
+Iodine.Headless.CSUI.Collapsible.Root(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Collapsible.Status.get -> Iodine.CSUI.TransitionStatus
+Iodine.Headless.CSUI.Collapsible.Toggle() -> void
+Iodine.Headless.CSUI.Collapsible.Trigger(Iodine.CSUI.Node node, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Combobox<TKey>
+Iodine.Headless.CSUI.Combobox<TKey>.Chip(Iodine.CSUI.Node node, TKey key) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Combobox<TKey>.ChipRemove(Iodine.CSUI.Node node, TKey key) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Combobox<TKey>.Chips(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Combobox<TKey>.Combobox(Iodine.CSUI.IKeyedCollection<TKey>! items, Iodine.CSUI.SelectionModel<TKey>? selection = null) -> void
+Iodine.Headless.CSUI.Combobox<TKey>.Multiple.get -> bool
+Iodine.Headless.CSUI.Combobox<TKey>.ValueText(Iodine.CSUI.Node into, string? placeholder = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ComboboxBase<TKey>
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Arrow(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ComboboxBase<TKey>.AutoHighlight.get -> bool
+Iodine.Headless.CSUI.ComboboxBase<TKey>.AutoHighlight.init -> void
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Clear(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Culture.get -> System.Globalization.CultureInfo?
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Culture.init -> void
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Disabled.get -> System.Func<bool>?
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Disabled.init -> void
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Empty(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Filter.get -> System.Func<TKey, string!, bool>?
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Filter.init -> void
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Filtered.get -> Iodine.CSUI.FilteredCollection<TKey>!
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Filters.get -> bool
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Filters.init -> void
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Group(Iodine.CSUI.Node node, Iodine.CSUI.Node label = default(Iodine.CSUI.Node)) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ComboboxBase<TKey>.GroupLabel(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Hide() -> void
+Iodine.Headless.CSUI.ComboboxBase<TKey>.HighlightOnHover.get -> bool
+Iodine.Headless.CSUI.ComboboxBase<TKey>.HighlightOnHover.init -> void
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Icon(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Input(Iodine.CSUI.Node field) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ComboboxBase<TKey>.InputGroup(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ComboboxBase<TKey>.InputValue.get -> string!
+Iodine.Headless.CSUI.ComboboxBase<TKey>.IsHighlighted(TKey key) -> bool
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Item(Iodine.CSUI.Node node, TKey key) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Item<T>(Iodine.CSUI.Node node, Iodine.CSUI.VirtualRow<T>! row, System.Func<T, TKey>! key) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ComboboxBase<TKey>.ItemIndicator(Iodine.CSUI.Node into, System.Func<TKey>! key, System.Func<Iodine.CSUI.Node>! build, bool keepMounted = false) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Items.get -> Iodine.CSUI.IKeyedCollection<TKey>!
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Label(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Layout.get -> Iodine.CSUI.IListLayout?
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Layout.set -> void
+Iodine.Headless.CSUI.ComboboxBase<TKey>.List(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Loop.get -> bool
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Loop.init -> void
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Matches.get -> int
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Modal.get -> bool
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Modal.init -> void
+Iodine.Headless.CSUI.ComboboxBase<TKey>.OnHighlightChange.get -> System.Action<Iodine.CSUI.PointerKind?>?
+Iodine.Headless.CSUI.ComboboxBase<TKey>.OnHighlightChange.init -> void
+Iodine.Headless.CSUI.ComboboxBase<TKey>.OnInputChange.get -> Iodine.CSUI.ChangeHandler<string!>?
+Iodine.Headless.CSUI.ComboboxBase<TKey>.OnInputChange.init -> void
+Iodine.Headless.CSUI.ComboboxBase<TKey>.OnOpenChange.get -> Iodine.CSUI.ChangeHandler<bool>?
+Iodine.Headless.CSUI.ComboboxBase<TKey>.OnOpenChange.init -> void
+Iodine.Headless.CSUI.ComboboxBase<TKey>.OnOpenChangeComplete.get -> System.Action<bool>?
+Iodine.Headless.CSUI.ComboboxBase<TKey>.OnOpenChangeComplete.init -> void
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Open.get -> bool
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Placement.get -> Iodine.CSUI.AnchorPlacement
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Popover(System.Func<Iodine.CSUI.Node>! build, Iodine.CSUI.PositionerOptions? options = null, bool keepMounted = false) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ComboboxBase<TKey>.ReadOnly.get -> System.Func<bool>?
+Iodine.Headless.CSUI.ComboboxBase<TKey>.ReadOnly.init -> void
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Reason.get -> Iodine.CSUI.ChangeReason
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Required.get -> System.Func<bool>?
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Required.init -> void
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Selection.get -> Iodine.CSUI.SelectionModel<TKey>!
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Separator(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Show() -> void
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Status(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ComboboxBase<TKey>.TransitionStatus.get -> Iodine.CSUI.TransitionStatus
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Trigger(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ComboboxBase<TKey>.TryGetHighlighted(out TKey key) -> bool
+Iodine.Headless.CSUI.ContextMenu<TKey>
+Iodine.Headless.CSUI.ContextMenu<TKey>.ContextMenu(Iodine.CSUI.IKeyedCollection<TKey>! items, Iodine.CSUI.Signal<bool>! open) -> void
+Iodine.Headless.CSUI.ContextMenu<TKey>.ContextMenu(Iodine.CSUI.IKeyedCollection<TKey>! items, bool open = false) -> void
+Iodine.Headless.CSUI.Dialog
+Iodine.Headless.CSUI.Dialog.ActiveTrigger.get -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Dialog.Backdrop(Iodine.CSUI.Node node, bool forceRender = false) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Dialog.Close(Iodine.CSUI.Node node, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Dialog.Description(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Dialog.Dialog(Iodine.CSUI.Signal<bool>! open) -> void
+Iodine.Headless.CSUI.Dialog.Dialog(bool open = false) -> void
+Iodine.Headless.CSUI.Dialog.DisablePointerDismissal.get -> bool
+Iodine.Headless.CSUI.Dialog.DisablePointerDismissal.init -> void
+Iodine.Headless.CSUI.Dialog.FinalFocus.get -> System.Func<Iodine.CSUI.PointerKind?, Iodine.CSUI.Node>?
+Iodine.Headless.CSUI.Dialog.FinalFocus.init -> void
+Iodine.Headless.CSUI.Dialog.Hide() -> void
+Iodine.Headless.CSUI.Dialog.InitialFocus.get -> System.Func<Iodine.CSUI.PointerKind?, Iodine.CSUI.Node>?
+Iodine.Headless.CSUI.Dialog.InitialFocus.init -> void
+Iodine.Headless.CSUI.Dialog.Layer.get -> int
+Iodine.Headless.CSUI.Dialog.Layer.init -> void
+Iodine.Headless.CSUI.Dialog.Modal.get -> Iodine.CSUI.PopupModal
+Iodine.Headless.CSUI.Dialog.Modal.init -> void
+Iodine.Headless.CSUI.Dialog.Nested.get -> bool
+Iodine.Headless.CSUI.Dialog.NestedOpen.get -> int
+Iodine.Headless.CSUI.Dialog.OnChange.get -> Iodine.CSUI.ChangeHandler<bool>?
+Iodine.Headless.CSUI.Dialog.OnChange.init -> void
+Iodine.Headless.CSUI.Dialog.OnChangeComplete.get -> System.Action<bool>?
+Iodine.Headless.CSUI.Dialog.OnChangeComplete.init -> void
+Iodine.Headless.CSUI.Dialog.Open.get -> bool
+Iodine.Headless.CSUI.Dialog.Popup(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Dialog.Portal(System.Func<Iodine.CSUI.Node>! build, bool keepMounted = false) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Dialog.Reason.get -> Iodine.CSUI.ChangeReason
+Iodine.Headless.CSUI.Dialog.Show(Iodine.CSUI.Node trigger = default(Iodine.CSUI.Node)) -> void
+Iodine.Headless.CSUI.Dialog.Status.get -> Iodine.CSUI.TransitionStatus
+Iodine.Headless.CSUI.Dialog.Title(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Dialog.Trigger(Iodine.CSUI.Node node, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Dialog.Viewport(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Drawer
+Iodine.Headless.CSUI.Drawer.ActiveTrigger.get -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Drawer.Backdrop(Iodine.CSUI.Node node, bool forceRender = false) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Drawer.Close(Iodine.CSUI.Node node, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Drawer.Content(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Drawer.DefaultSnapPoint.get -> float?
+Iodine.Headless.CSUI.Drawer.DefaultSnapPoint.init -> void
+Iodine.Headless.CSUI.Drawer.Description(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Drawer.DisablePointerDismissal.get -> bool
+Iodine.Headless.CSUI.Drawer.DisablePointerDismissal.init -> void
+Iodine.Headless.CSUI.Drawer.Drawer(Iodine.CSUI.Signal<bool>! open) -> void
+Iodine.Headless.CSUI.Drawer.Drawer(bool open = false) -> void
+Iodine.Headless.CSUI.Drawer.FinalFocus.get -> System.Func<Iodine.CSUI.PointerKind?, Iodine.CSUI.Node>?
+Iodine.Headless.CSUI.Drawer.FinalFocus.init -> void
+Iodine.Headless.CSUI.Drawer.FrontmostHeight.get -> float
+Iodine.Headless.CSUI.Drawer.Height.get -> float
+Iodine.Headless.CSUI.Drawer.Hide() -> void
+Iodine.Headless.CSUI.Drawer.InitialFocus.get -> System.Func<Iodine.CSUI.PointerKind?, Iodine.CSUI.Node>?
+Iodine.Headless.CSUI.Drawer.InitialFocus.init -> void
+Iodine.Headless.CSUI.Drawer.Layer.get -> int
+Iodine.Headless.CSUI.Drawer.Layer.init -> void
+Iodine.Headless.CSUI.Drawer.Modal.get -> Iodine.CSUI.PopupModal
+Iodine.Headless.CSUI.Drawer.Modal.init -> void
+Iodine.Headless.CSUI.Drawer.Nested.get -> bool
+Iodine.Headless.CSUI.Drawer.NestedOpen.get -> int
+Iodine.Headless.CSUI.Drawer.NestedSwiping.get -> bool
+Iodine.Headless.CSUI.Drawer.OnChange.get -> Iodine.CSUI.ChangeHandler<bool>?
+Iodine.Headless.CSUI.Drawer.OnChange.init -> void
+Iodine.Headless.CSUI.Drawer.OnChangeComplete.get -> System.Action<bool>?
+Iodine.Headless.CSUI.Drawer.OnChangeComplete.init -> void
+Iodine.Headless.CSUI.Drawer.OnSnapPointChange.get -> Iodine.CSUI.ChangeHandler<float>?
+Iodine.Headless.CSUI.Drawer.OnSnapPointChange.init -> void
+Iodine.Headless.CSUI.Drawer.Open.get -> bool
+Iodine.Headless.CSUI.Drawer.Popup(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Drawer.Portal(System.Func<Iodine.CSUI.Node>! build, bool keepMounted = false) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Drawer.Progress.get -> float
+Iodine.Headless.CSUI.Drawer.Reason.get -> Iodine.CSUI.ChangeReason
+Iodine.Headless.CSUI.Drawer.Show(Iodine.CSUI.Node trigger = default(Iodine.CSUI.Node)) -> void
+Iodine.Headless.CSUI.Drawer.SnapOffset.get -> float
+Iodine.Headless.CSUI.Drawer.SnapPoint.get -> float?
+Iodine.Headless.CSUI.Drawer.SnapPoints.get -> System.Collections.Generic.IReadOnlyList<float>?
+Iodine.Headless.CSUI.Drawer.SnapPoints.init -> void
+Iodine.Headless.CSUI.Drawer.SnapTo(float point) -> void
+Iodine.Headless.CSUI.Drawer.SnapToSequentialPoints.get -> bool
+Iodine.Headless.CSUI.Drawer.SnapToSequentialPoints.init -> void
+Iodine.Headless.CSUI.Drawer.Status.get -> Iodine.CSUI.TransitionStatus
+Iodine.Headless.CSUI.Drawer.SwipeArea(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Drawer.SwipeDirection.get -> Iodine.Headless.CSUI.SwipeDirection
+Iodine.Headless.CSUI.Drawer.SwipeDirection.init -> void
+Iodine.Headless.CSUI.Drawer.SwipeMovement.get -> Iodine.CSUI.Point
+Iodine.Headless.CSUI.Drawer.SwipeStrength.get -> float
+Iodine.Headless.CSUI.Drawer.Swiping.get -> bool
+Iodine.Headless.CSUI.Drawer.Title(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Drawer.Trigger(Iodine.CSUI.Node node, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Drawer.Viewport(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.DrawerProvider
+Iodine.Headless.CSUI.DrawerProvider.DrawerProvider() -> void
+Iodine.Headless.CSUI.DrawerProvider.Indent(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.DrawerProvider.IndentBackground(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.DrawerProvider.Open.get -> bool
+Iodine.Headless.CSUI.DrawerProvider.Progress.get -> float
+Iodine.Headless.CSUI.DrawerProvider.Root(System.Func<Iodine.CSUI.Node>! content) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.DrawerProvider.Swiping.get -> bool
+Iodine.Headless.CSUI.ImageLoadingStatus
+Iodine.Headless.CSUI.ImageLoadingStatus.Error = 3 -> Iodine.Headless.CSUI.ImageLoadingStatus
+Iodine.Headless.CSUI.ImageLoadingStatus.Idle = 0 -> Iodine.Headless.CSUI.ImageLoadingStatus
+Iodine.Headless.CSUI.ImageLoadingStatus.Loaded = 2 -> Iodine.Headless.CSUI.ImageLoadingStatus
+Iodine.Headless.CSUI.ImageLoadingStatus.Loading = 1 -> Iodine.Headless.CSUI.ImageLoadingStatus
+Iodine.Headless.CSUI.Input
+Iodine.Headless.CSUI.Input.Control.get -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Input.Disabled.get -> System.Func<bool>?
+Iodine.Headless.CSUI.Input.Disabled.init -> void
+Iodine.Headless.CSUI.Input.Input(Iodine.CSUI.Signal<string!>! value) -> void
+Iodine.Headless.CSUI.Input.Input(string! defaultValue = "") -> void
+Iodine.Headless.CSUI.Input.OnChange.get -> Iodine.CSUI.ChangeHandler<string!>?
+Iodine.Headless.CSUI.Input.OnChange.init -> void
+Iodine.Headless.CSUI.Input.Root(Iodine.CSUI.Node field) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Input.Value.get -> string!
+Iodine.Headless.CSUI.ListBox<TKey>
+Iodine.Headless.CSUI.ListBox<TKey>.Empty(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ListBox<TKey>.Item(Iodine.CSUI.Node node, TKey key) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ListBox<TKey>.Item<T>(Iodine.CSUI.Node node, Iodine.CSUI.VirtualRow<T>! row, System.Func<T, TKey>! key) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ListBox<TKey>.Items.get -> Iodine.CSUI.IKeyedCollection<TKey>!
+Iodine.Headless.CSUI.ListBox<TKey>.Label(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ListBox<TKey>.Layout.get -> Iodine.CSUI.IListLayout?
+Iodine.Headless.CSUI.ListBox<TKey>.Layout.set -> void
+Iodine.Headless.CSUI.ListBox<TKey>.List.get -> Iodine.CSUI.SelectableList<TKey>!
+Iodine.Headless.CSUI.ListBox<TKey>.ListBox(Iodine.CSUI.IKeyedCollection<TKey>! items, Iodine.CSUI.SelectionModel<TKey>? selection = null) -> void
+Iodine.Headless.CSUI.ListBox<TKey>.Loop.get -> bool
+Iodine.Headless.CSUI.ListBox<TKey>.Loop.init -> void
+Iodine.Headless.CSUI.ListBox<TKey>.OnAction.get -> System.Action<TKey>?
+Iodine.Headless.CSUI.ListBox<TKey>.OnAction.init -> void
+Iodine.Headless.CSUI.ListBox<TKey>.Orientation.get -> Iodine.CSUI.Orientation
+Iodine.Headless.CSUI.ListBox<TKey>.Orientation.init -> void
+Iodine.Headless.CSUI.ListBox<TKey>.Root(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ListBox<TKey>.Section(Iodine.CSUI.Node node, Iodine.CSUI.Node header) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ListBox<TKey>.SelectOnFocus.get -> bool?
+Iodine.Headless.CSUI.ListBox<TKey>.SelectOnFocus.init -> void
+Iodine.Headless.CSUI.ListBox<TKey>.Selection.get -> Iodine.CSUI.SelectionModel<TKey>!
+Iodine.Headless.CSUI.ListBox<TKey>.UsesVirtualFocus.get -> bool
+Iodine.Headless.CSUI.ListBox<TKey>.UsesVirtualFocus.init -> void
+Iodine.Headless.CSUI.Menu
+Iodine.Headless.CSUI.Menu.ActiveTrigger.get -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Menu.Arrow(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Menu.Bar.get -> Iodine.Headless.CSUI.Menubar?
+Iodine.Headless.CSUI.Menu.Bar.init -> void
+Iodine.Headless.CSUI.Menu.CloseParentOnEscape.get -> bool
+Iodine.Headless.CSUI.Menu.CloseParentOnEscape.init -> void
+Iodine.Headless.CSUI.Menu.Direction.get -> Iodine.CSUI.TextDirection
+Iodine.Headless.CSUI.Menu.Direction.init -> void
+Iodine.Headless.CSUI.Menu.Disabled.get -> System.Func<bool>?
+Iodine.Headless.CSUI.Menu.Disabled.init -> void
+Iodine.Headless.CSUI.Menu.FinalFocus.get -> System.Func<Iodine.CSUI.PointerKind?, Iodine.CSUI.Node>?
+Iodine.Headless.CSUI.Menu.FinalFocus.init -> void
+Iodine.Headless.CSUI.Menu.GroupLabel(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Menu.Hide() -> void
+Iodine.Headless.CSUI.Menu.HighlightOnHover.get -> bool
+Iodine.Headless.CSUI.Menu.HighlightOnHover.init -> void
+Iodine.Headless.CSUI.Menu.Indicator(Iodine.CSUI.Node into, System.Func<bool>! shown, System.Func<Iodine.CSUI.Node>! build, bool keepMounted = false) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Menu.Instant.get -> Iodine.CSUI.PopupInstant
+Iodine.Headless.CSUI.Menu.Loop.get -> bool
+Iodine.Headless.CSUI.Menu.Loop.init -> void
+Iodine.Headless.CSUI.Menu.Modal.get -> bool
+Iodine.Headless.CSUI.Menu.Modal.init -> void
+Iodine.Headless.CSUI.Menu.Nested.get -> bool
+Iodine.Headless.CSUI.Menu.OnChange.get -> Iodine.CSUI.ChangeHandler<bool>?
+Iodine.Headless.CSUI.Menu.OnChange.init -> void
+Iodine.Headless.CSUI.Menu.OnChangeComplete.get -> System.Action<bool>?
+Iodine.Headless.CSUI.Menu.OnChangeComplete.init -> void
+Iodine.Headless.CSUI.Menu.Open.get -> bool
+Iodine.Headless.CSUI.Menu.Orientation.get -> Iodine.CSUI.Orientation
+Iodine.Headless.CSUI.Menu.Orientation.init -> void
+Iodine.Headless.CSUI.Menu.Parent.get -> Iodine.Headless.CSUI.Menu?
+Iodine.Headless.CSUI.Menu.Parent.init -> void
+Iodine.Headless.CSUI.Menu.Placement.get -> Iodine.CSUI.AnchorPlacement
+Iodine.Headless.CSUI.Menu.Popover(System.Func<Iodine.CSUI.Node>! build, Iodine.CSUI.PositionerOptions? options = null, bool keepMounted = false) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Menu.Reason.get -> Iodine.CSUI.ChangeReason
+Iodine.Headless.CSUI.Menu.Separator(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Menu.Show(Iodine.CSUI.Node trigger = default(Iodine.CSUI.Node)) -> void
+Iodine.Headless.CSUI.Menu.ShowAt(Iodine.CSUI.Point at) -> void
+Iodine.Headless.CSUI.Menu.Status.get -> Iodine.CSUI.TransitionStatus
+Iodine.Headless.CSUI.Menu.Trigger(Iodine.CSUI.Node node, bool? openOnHover = null, System.TimeSpan? delay = null, System.TimeSpan? closeDelay = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Menu<TKey>
+Iodine.Headless.CSUI.Menu<TKey>.Menu(Iodine.CSUI.IKeyedCollection<TKey>! items, Iodine.CSUI.Signal<bool>! open) -> void
+Iodine.Headless.CSUI.Menu<TKey>.Menu(Iodine.CSUI.IKeyedCollection<TKey>! items, bool open = false) -> void
+Iodine.Headless.CSUI.MenuBase<TKey>
+Iodine.Headless.CSUI.MenuBase<TKey>.CheckboxItem(Iodine.CSUI.Node node, TKey key, Iodine.CSUI.Signal<bool>! isChecked, Iodine.CSUI.ChangeHandler<bool>? onChange = null, bool closeOnClick = false) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.MenuBase<TKey>.Clear(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.MenuBase<TKey>.Empty(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.MenuBase<TKey>.Filter.get -> Iodine.Headless.CSUI.MenuFilter?
+Iodine.Headless.CSUI.MenuBase<TKey>.Filter.init -> void
+Iodine.Headless.CSUI.MenuBase<TKey>.Group(Iodine.CSUI.Node node, Iodine.CSUI.Node label = default(Iodine.CSUI.Node)) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.MenuBase<TKey>.Input(Iodine.CSUI.Node field) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.MenuBase<TKey>.IsHighlighted(TKey key) -> bool
+Iodine.Headless.CSUI.MenuBase<TKey>.Item(Iodine.CSUI.Node node, TKey key, bool closeOnClick = true) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.MenuBase<TKey>.Item<T>(Iodine.CSUI.Node node, Iodine.CSUI.VirtualRow<T>! row, System.Func<T, TKey>! key) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.MenuBase<TKey>.Items.get -> Iodine.CSUI.IKeyedCollection<TKey>!
+Iodine.Headless.CSUI.MenuBase<TKey>.Layout.get -> Iodine.CSUI.IListLayout?
+Iodine.Headless.CSUI.MenuBase<TKey>.Layout.set -> void
+Iodine.Headless.CSUI.MenuBase<TKey>.LinkItem(Iodine.CSUI.Node node, TKey key, bool closeOnClick = false) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.MenuBase<TKey>.List(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.MenuBase<TKey>.OnAction.get -> System.Action<TKey, Iodine.CSUI.ChangeDetails>?
+Iodine.Headless.CSUI.MenuBase<TKey>.OnAction.init -> void
+Iodine.Headless.CSUI.MenuBase<TKey>.RadioGroup<T>(Iodine.CSUI.Signal<T>! value, Iodine.CSUI.ChangeHandler<T>? onChange = null) -> Iodine.Headless.CSUI.MenuRadioGroup<TKey, T>!
+Iodine.Headless.CSUI.MenuBase<TKey>.Shown.get -> Iodine.CSUI.IKeyedCollection<TKey>!
+Iodine.Headless.CSUI.MenuBase<TKey>.TryGetHighlighted(out TKey key) -> bool
+Iodine.Headless.CSUI.MenuFilter
+Iodine.Headless.CSUI.MenuFilter.AlwaysHighlight.get -> bool
+Iodine.Headless.CSUI.MenuFilter.AlwaysHighlight.init -> void
+Iodine.Headless.CSUI.MenuFilter.AutoHighlight.get -> bool
+Iodine.Headless.CSUI.MenuFilter.AutoHighlight.init -> void
+Iodine.Headless.CSUI.MenuFilter.Culture.get -> System.Globalization.CultureInfo?
+Iodine.Headless.CSUI.MenuFilter.Culture.init -> void
+Iodine.Headless.CSUI.MenuFilter.Filters.get -> bool
+Iodine.Headless.CSUI.MenuFilter.Filters.init -> void
+Iodine.Headless.CSUI.MenuFilter.Match.get -> System.Func<string!, string!, bool>?
+Iodine.Headless.CSUI.MenuFilter.Match.init -> void
+Iodine.Headless.CSUI.MenuFilter.MenuFilter(Iodine.CSUI.Signal<string!>! query) -> void
+Iodine.Headless.CSUI.MenuFilter.MenuFilter(string! query = "") -> void
+Iodine.Headless.CSUI.MenuFilter.OnChange.get -> Iodine.CSUI.ChangeHandler<string!>?
+Iodine.Headless.CSUI.MenuFilter.OnChange.init -> void
+Iodine.Headless.CSUI.MenuFilter.Value.get -> string!
+Iodine.Headless.CSUI.MenuRadioGroup<TKey, T>
+Iodine.Headless.CSUI.MenuRadioGroup<TKey, T>.IsChosen(T value) -> bool
+Iodine.Headless.CSUI.MenuRadioGroup<TKey, T>.Item(Iodine.CSUI.Node node, TKey key, T value, bool closeOnClick = false) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.MenuRadioGroup<TKey, T>.Root(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.MenuRadioGroup<TKey, T>.Value.get -> Iodine.CSUI.Signal<T>!
+Iodine.Headless.CSUI.Menubar
+Iodine.Headless.CSUI.Menubar.Direction.get -> Iodine.CSUI.TextDirection
+Iodine.Headless.CSUI.Menubar.Direction.init -> void
+Iodine.Headless.CSUI.Menubar.Disabled.get -> System.Func<bool>?
+Iodine.Headless.CSUI.Menubar.Disabled.init -> void
+Iodine.Headless.CSUI.Menubar.HasOpenMenu.get -> bool
+Iodine.Headless.CSUI.Menubar.Loop.get -> bool
+Iodine.Headless.CSUI.Menubar.Loop.init -> void
+Iodine.Headless.CSUI.Menubar.Menubar() -> void
+Iodine.Headless.CSUI.Menubar.Modal.get -> bool
+Iodine.Headless.CSUI.Menubar.Modal.init -> void
+Iodine.Headless.CSUI.Menubar.Orientation.get -> Iodine.CSUI.Orientation
+Iodine.Headless.CSUI.Menubar.Orientation.init -> void
+Iodine.Headless.CSUI.Menubar.Root(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Meter
+Iodine.Headless.CSUI.Meter.Culture.get -> System.Globalization.CultureInfo?
+Iodine.Headless.CSUI.Meter.Culture.init -> void
+Iodine.Headless.CSUI.Meter.Format.get -> System.Func<double, string!>?
+Iodine.Headless.CSUI.Meter.Format.init -> void
+Iodine.Headless.CSUI.Meter.Indicator(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Meter.Label(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Meter.Max.get -> double
+Iodine.Headless.CSUI.Meter.Max.init -> void
+Iodine.Headless.CSUI.Meter.Meter(System.Func<double>! value) -> void
+Iodine.Headless.CSUI.Meter.Min.get -> double
+Iodine.Headless.CSUI.Meter.Min.init -> void
+Iodine.Headless.CSUI.Meter.Percent.get -> double
+Iodine.Headless.CSUI.Meter.Root(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Meter.Text.get -> string!
+Iodine.Headless.CSUI.Meter.Track(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Meter.Value(System.Func<string!, double, string!>? render = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Meter.ValueText.get -> System.Func<string!, double, string!>?
+Iodine.Headless.CSUI.Meter.ValueText.init -> void
+Iodine.Headless.CSUI.NavigationMenu
+Iodine.Headless.CSUI.NavigationMenu.ActivationDirection.get -> Iodine.Headless.CSUI.ActivationDirection
+Iodine.Headless.CSUI.NavigationMenu.ActiveTrigger.get -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.NavigationMenu.AnchorBounds.get -> Iodine.CSUI.Bounds
+Iodine.Headless.CSUI.NavigationMenu.Arrow(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.NavigationMenu.Backdrop(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.NavigationMenu.Close() -> void
+Iodine.Headless.CSUI.NavigationMenu.CloseDelay.get -> System.TimeSpan
+Iodine.Headless.CSUI.NavigationMenu.CloseDelay.init -> void
+Iodine.Headless.CSUI.NavigationMenu.Delay.get -> System.TimeSpan
+Iodine.Headless.CSUI.NavigationMenu.Delay.init -> void
+Iodine.Headless.CSUI.NavigationMenu.Direction.get -> Iodine.CSUI.TextDirection
+Iodine.Headless.CSUI.NavigationMenu.Direction.init -> void
+Iodine.Headless.CSUI.NavigationMenu.Instant.get -> Iodine.CSUI.PopupInstant
+Iodine.Headless.CSUI.NavigationMenu.Item(System.Func<Iodine.CSUI.Node>? content = null, bool keepMounted = false) -> Iodine.Headless.CSUI.NavigationMenuItem!
+Iodine.Headless.CSUI.NavigationMenu.Link(Iodine.CSUI.Node node, System.Action<Iodine.CSUI.ClickEvent>? onClick = null, System.Func<bool>? active = null, bool closeOnClick = false) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.NavigationMenu.List(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.NavigationMenu.NavigationMenu() -> void
+Iodine.Headless.CSUI.NavigationMenu.NavigationMenu(Iodine.CSUI.Signal<Iodine.Headless.CSUI.NavigationMenuItem?>! value) -> void
+Iodine.Headless.CSUI.NavigationMenu.Nested.get -> bool
+Iodine.Headless.CSUI.NavigationMenu.OnChange.get -> Iodine.CSUI.ChangeHandler<Iodine.Headless.CSUI.NavigationMenuItem?>?
+Iodine.Headless.CSUI.NavigationMenu.OnChange.init -> void
+Iodine.Headless.CSUI.NavigationMenu.OnChangeComplete.get -> System.Action<bool>?
+Iodine.Headless.CSUI.NavigationMenu.OnChangeComplete.init -> void
+Iodine.Headless.CSUI.NavigationMenu.Open.get -> bool
+Iodine.Headless.CSUI.NavigationMenu.Orientation.get -> Iodine.CSUI.Orientation
+Iodine.Headless.CSUI.NavigationMenu.Orientation.init -> void
+Iodine.Headless.CSUI.NavigationMenu.Parent.get -> Iodine.Headless.CSUI.NavigationMenu?
+Iodine.Headless.CSUI.NavigationMenu.Parent.init -> void
+Iodine.Headless.CSUI.NavigationMenu.Placement.get -> Iodine.CSUI.AnchorPlacement
+Iodine.Headless.CSUI.NavigationMenu.Popup(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.NavigationMenu.Portal(System.Func<Iodine.CSUI.Node>! build, bool keepMounted = false) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.NavigationMenu.Positioner(Iodine.CSUI.Node node, Iodine.CSUI.PositionerOptions? options = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.NavigationMenu.Reason.get -> Iodine.CSUI.ChangeReason
+Iodine.Headless.CSUI.NavigationMenu.Root(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.NavigationMenu.Show(Iodine.Headless.CSUI.NavigationMenuItem? item) -> void
+Iodine.Headless.CSUI.NavigationMenu.Status.get -> Iodine.CSUI.TransitionStatus
+Iodine.Headless.CSUI.NavigationMenu.Value.get -> Iodine.Headless.CSUI.NavigationMenuItem?
+Iodine.Headless.CSUI.NavigationMenu.Viewport(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.NavigationMenuItem
+Iodine.Headless.CSUI.NavigationMenuItem.Icon(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.NavigationMenuItem.IsActive.get -> bool
+Iodine.Headless.CSUI.NavigationMenuItem.Root(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.NavigationMenuItem.Status.get -> Iodine.CSUI.TransitionStatus
+Iodine.Headless.CSUI.NavigationMenuItem.Trigger(Iodine.CSUI.Node node, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.NumberField
+Iodine.Headless.CSUI.NumberField.AllowOutOfRange.get -> bool
+Iodine.Headless.CSUI.NumberField.AllowOutOfRange.init -> void
+Iodine.Headless.CSUI.NumberField.AllowWheelScrub.get -> bool
+Iodine.Headless.CSUI.NumberField.AllowWheelScrub.init -> void
+Iodine.Headless.CSUI.NumberField.Decrease(Iodine.CSUI.Modifiers modifiers = Iodine.CSUI.Modifiers.None) -> void
+Iodine.Headless.CSUI.NumberField.Decrement(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.NumberField.Disabled.get -> System.Func<bool>?
+Iodine.Headless.CSUI.NumberField.Disabled.init -> void
+Iodine.Headless.CSUI.NumberField.Format.get -> Iodine.Headless.CSUI.NumberFormat!
+Iodine.Headless.CSUI.NumberField.Format.init -> void
+Iodine.Headless.CSUI.NumberField.Group(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.NumberField.Increase(Iodine.CSUI.Modifiers modifiers = Iodine.CSUI.Modifiers.None) -> void
+Iodine.Headless.CSUI.NumberField.Increment(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.NumberField.Input(Iodine.CSUI.Node field) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.NumberField.LargeStep.get -> double
+Iodine.Headless.CSUI.NumberField.LargeStep.init -> void
+Iodine.Headless.CSUI.NumberField.Max.get -> double?
+Iodine.Headless.CSUI.NumberField.Max.init -> void
+Iodine.Headless.CSUI.NumberField.Min.get -> double?
+Iodine.Headless.CSUI.NumberField.Min.init -> void
+Iodine.Headless.CSUI.NumberField.NumberField(Iodine.CSUI.Signal<double?>! value) -> void
+Iodine.Headless.CSUI.NumberField.NumberField(double? defaultValue = null) -> void
+Iodine.Headless.CSUI.NumberField.OnChange.get -> Iodine.CSUI.ChangeHandler<double?>?
+Iodine.Headless.CSUI.NumberField.OnChange.init -> void
+Iodine.Headless.CSUI.NumberField.OnCommit.get -> Iodine.CSUI.CommitHandler<double?>?
+Iodine.Headless.CSUI.NumberField.OnCommit.init -> void
+Iodine.Headless.CSUI.NumberField.ReadOnly.get -> System.Func<bool>?
+Iodine.Headless.CSUI.NumberField.ReadOnly.init -> void
+Iodine.Headless.CSUI.NumberField.Required.get -> System.Func<bool>?
+Iodine.Headless.CSUI.NumberField.Required.init -> void
+Iodine.Headless.CSUI.NumberField.Root(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.NumberField.ScrubArea(Iodine.CSUI.Node node, Iodine.CSUI.Orientation direction = Iodine.CSUI.Orientation.Horizontal, float pixelSensitivity = 2) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.NumberField.Scrubbing.get -> bool
+Iodine.Headless.CSUI.NumberField.SmallStep.get -> double
+Iodine.Headless.CSUI.NumberField.SmallStep.init -> void
+Iodine.Headless.CSUI.NumberField.SnapOnStep.get -> bool
+Iodine.Headless.CSUI.NumberField.SnapOnStep.init -> void
+Iodine.Headless.CSUI.NumberField.Step.get -> double
+Iodine.Headless.CSUI.NumberField.Step.init -> void
+Iodine.Headless.CSUI.NumberField.Value.get -> double?
+Iodine.Headless.CSUI.NumberFormat
+Iodine.Headless.CSUI.NumberFormat.Culture.get -> System.Globalization.CultureInfo?
+Iodine.Headless.CSUI.NumberFormat.Culture.init -> void
+Iodine.Headless.CSUI.NumberFormat.Currency.get -> string?
+Iodine.Headless.CSUI.NumberFormat.Currency.init -> void
+Iodine.Headless.CSUI.NumberFormat.Equals(Iodine.Headless.CSUI.NumberFormat? other) -> bool
+Iodine.Headless.CSUI.NumberFormat.Grouping.get -> bool
+Iodine.Headless.CSUI.NumberFormat.Grouping.init -> void
+Iodine.Headless.CSUI.NumberFormat.MaximumFractionDigits.get -> int?
+Iodine.Headless.CSUI.NumberFormat.MaximumFractionDigits.init -> void
+Iodine.Headless.CSUI.NumberFormat.MinimumFractionDigits.get -> int?
+Iodine.Headless.CSUI.NumberFormat.MinimumFractionDigits.init -> void
+Iodine.Headless.CSUI.NumberFormat.NumberFormat() -> void
+Iodine.Headless.CSUI.NumberFormat.Rounds.get -> bool
+Iodine.Headless.CSUI.NumberFormat.Style.get -> Iodine.Headless.CSUI.NumberStyle
+Iodine.Headless.CSUI.NumberFormat.Style.init -> void
+Iodine.Headless.CSUI.NumberFormat.Symbols.get -> System.Globalization.NumberFormatInfo?
+Iodine.Headless.CSUI.NumberFormat.Symbols.init -> void
+Iodine.Headless.CSUI.NumberFormat.TryFormat(double value, System.Span<char> destination, out int written) -> bool
+Iodine.Headless.CSUI.NumberFormat.TryParse(System.ReadOnlySpan<char> text, out double value) -> bool
+Iodine.Headless.CSUI.NumberStyle
+Iodine.Headless.CSUI.NumberStyle.Currency = 2 -> Iodine.Headless.CSUI.NumberStyle
+Iodine.Headless.CSUI.NumberStyle.Decimal = 0 -> Iodine.Headless.CSUI.NumberStyle
+Iodine.Headless.CSUI.NumberStyle.Percent = 1 -> Iodine.Headless.CSUI.NumberStyle
+Iodine.Headless.CSUI.OtpField
+Iodine.Headless.CSUI.OtpField.Direction.get -> Iodine.CSUI.TextDirection
+Iodine.Headless.CSUI.OtpField.Direction.init -> void
+Iodine.Headless.CSUI.OtpField.Disabled.get -> System.Func<bool>?
+Iodine.Headless.CSUI.OtpField.Disabled.init -> void
+Iodine.Headless.CSUI.OtpField.Input(Iodine.CSUI.Node field) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.OtpField.IsComplete.get -> bool
+Iodine.Headless.CSUI.OtpField.Label(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.OtpField.Length.get -> int
+Iodine.Headless.CSUI.OtpField.Normalize.get -> System.Func<string!, string!>?
+Iodine.Headless.CSUI.OtpField.Normalize.init -> void
+Iodine.Headless.CSUI.OtpField.OnChange.get -> Iodine.CSUI.ChangeHandler<string!>?
+Iodine.Headless.CSUI.OtpField.OnChange.init -> void
+Iodine.Headless.CSUI.OtpField.OnComplete.get -> Iodine.CSUI.CommitHandler<string!>?
+Iodine.Headless.CSUI.OtpField.OnComplete.init -> void
+Iodine.Headless.CSUI.OtpField.OnInvalid.get -> Iodine.CSUI.CommitHandler<System.ReadOnlySpan<char>>?
+Iodine.Headless.CSUI.OtpField.OnInvalid.init -> void
+Iodine.Headless.CSUI.OtpField.OtpField(int length, Iodine.CSUI.Signal<string!>! value) -> void
+Iodine.Headless.CSUI.OtpField.OtpField(int length, string! defaultValue = "") -> void
+Iodine.Headless.CSUI.OtpField.ReadOnly.get -> System.Func<bool>?
+Iodine.Headless.CSUI.OtpField.ReadOnly.init -> void
+Iodine.Headless.CSUI.OtpField.Required.get -> System.Func<bool>?
+Iodine.Headless.CSUI.OtpField.Required.init -> void
+Iodine.Headless.CSUI.OtpField.Root(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.OtpField.Slots.get -> System.Collections.Generic.IReadOnlyList<Iodine.CSUI.Node>!
+Iodine.Headless.CSUI.OtpField.Validation.get -> Iodine.Headless.CSUI.OtpValidation
+Iodine.Headless.CSUI.OtpField.Validation.init -> void
+Iodine.Headless.CSUI.OtpField.Value.get -> string!
+Iodine.Headless.CSUI.OtpValidation
+Iodine.Headless.CSUI.OtpValidation.Alpha = 1 -> Iodine.Headless.CSUI.OtpValidation
+Iodine.Headless.CSUI.OtpValidation.Alphanumeric = 2 -> Iodine.Headless.CSUI.OtpValidation
+Iodine.Headless.CSUI.OtpValidation.None = 3 -> Iodine.Headless.CSUI.OtpValidation
+Iodine.Headless.CSUI.OtpValidation.Numeric = 0 -> Iodine.Headless.CSUI.OtpValidation
+Iodine.Headless.CSUI.Popover
+Iodine.Headless.CSUI.Popover.ActiveTrigger.get -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Popover.AnchorBounds.get -> Iodine.CSUI.Bounds
+Iodine.Headless.CSUI.Popover.Arrow(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Popover.Backdrop(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Popover.Close(Iodine.CSUI.Node node, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Popover.Description(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Popover.Hide() -> void
+Iodine.Headless.CSUI.Popover.Instant.get -> Iodine.CSUI.PopupInstant
+Iodine.Headless.CSUI.Popover.Modal.get -> Iodine.CSUI.PopupModal
+Iodine.Headless.CSUI.Popover.Modal.init -> void
+Iodine.Headless.CSUI.Popover.OnChange.get -> Iodine.CSUI.ChangeHandler<bool>?
+Iodine.Headless.CSUI.Popover.OnChange.init -> void
+Iodine.Headless.CSUI.Popover.OnChangeComplete.get -> System.Action<bool>?
+Iodine.Headless.CSUI.Popover.OnChangeComplete.init -> void
+Iodine.Headless.CSUI.Popover.Open.get -> bool
+Iodine.Headless.CSUI.Popover.Placement.get -> Iodine.CSUI.AnchorPlacement
+Iodine.Headless.CSUI.Popover.Popover(Iodine.CSUI.Signal<bool>! open) -> void
+Iodine.Headless.CSUI.Popover.Popover(bool open = false) -> void
+Iodine.Headless.CSUI.Popover.Popup(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Popover.Portal(System.Func<Iodine.CSUI.Node>! build, bool keepMounted = false) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Popover.Positioner(Iodine.CSUI.Node node, Iodine.CSUI.PositionerOptions? options = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Popover.PressedOpen.get -> bool
+Iodine.Headless.CSUI.Popover.Reason.get -> Iodine.CSUI.ChangeReason
+Iodine.Headless.CSUI.Popover.Show(Iodine.CSUI.Node trigger = default(Iodine.CSUI.Node)) -> void
+Iodine.Headless.CSUI.Popover.Status.get -> Iodine.CSUI.TransitionStatus
+Iodine.Headless.CSUI.Popover.Title(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Popover.Trigger(Iodine.CSUI.Node node, bool openOnHover = false, System.TimeSpan? delay = null, System.TimeSpan? closeDelay = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.PreviewCard
+Iodine.Headless.CSUI.PreviewCard.ActiveTrigger.get -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.PreviewCard.AnchorBounds.get -> Iodine.CSUI.Bounds
+Iodine.Headless.CSUI.PreviewCard.Arrow(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.PreviewCard.Backdrop(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.PreviewCard.Hide() -> void
+Iodine.Headless.CSUI.PreviewCard.Instant.get -> Iodine.CSUI.PopupInstant
+Iodine.Headless.CSUI.PreviewCard.OnChange.get -> Iodine.CSUI.ChangeHandler<bool>?
+Iodine.Headless.CSUI.PreviewCard.OnChange.init -> void
+Iodine.Headless.CSUI.PreviewCard.OnChangeComplete.get -> System.Action<bool>?
+Iodine.Headless.CSUI.PreviewCard.OnChangeComplete.init -> void
+Iodine.Headless.CSUI.PreviewCard.Open.get -> bool
+Iodine.Headless.CSUI.PreviewCard.Placement.get -> Iodine.CSUI.AnchorPlacement
+Iodine.Headless.CSUI.PreviewCard.Popup(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.PreviewCard.Portal(System.Func<Iodine.CSUI.Node>! build, bool keepMounted = false) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.PreviewCard.Positioner(Iodine.CSUI.Node node, Iodine.CSUI.PositionerOptions? options = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.PreviewCard.PreviewCard(Iodine.CSUI.Signal<bool>! open) -> void
+Iodine.Headless.CSUI.PreviewCard.PreviewCard(bool open = false) -> void
+Iodine.Headless.CSUI.PreviewCard.Reason.get -> Iodine.CSUI.ChangeReason
+Iodine.Headless.CSUI.PreviewCard.Show(Iodine.CSUI.Node trigger) -> void
+Iodine.Headless.CSUI.PreviewCard.Status.get -> Iodine.CSUI.TransitionStatus
+Iodine.Headless.CSUI.PreviewCard.Trigger(Iodine.CSUI.Node node, System.TimeSpan? delay = null, System.TimeSpan? closeDelay = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Progress
+Iodine.Headless.CSUI.Progress.Culture.get -> System.Globalization.CultureInfo?
+Iodine.Headless.CSUI.Progress.Culture.init -> void
+Iodine.Headless.CSUI.Progress.Format.get -> System.Func<double, string!>?
+Iodine.Headless.CSUI.Progress.Format.init -> void
+Iodine.Headless.CSUI.Progress.Indicator(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Progress.Label(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Progress.Max.get -> double
+Iodine.Headless.CSUI.Progress.Max.init -> void
+Iodine.Headless.CSUI.Progress.Min.get -> double
+Iodine.Headless.CSUI.Progress.Min.init -> void
+Iodine.Headless.CSUI.Progress.Percent.get -> double?
+Iodine.Headless.CSUI.Progress.Progress(System.Func<double?>! value) -> void
+Iodine.Headless.CSUI.Progress.Root(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Progress.Status.get -> Iodine.Headless.CSUI.ProgressStatus
+Iodine.Headless.CSUI.Progress.Text.get -> string!
+Iodine.Headless.CSUI.Progress.Track(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Progress.Value(System.Func<string!, double?, string!>? render = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Progress.ValueText.get -> System.Func<string!, double?, string!>?
+Iodine.Headless.CSUI.Progress.ValueText.init -> void
+Iodine.Headless.CSUI.ProgressStatus
+Iodine.Headless.CSUI.ProgressStatus.Complete = 2 -> Iodine.Headless.CSUI.ProgressStatus
+Iodine.Headless.CSUI.ProgressStatus.Indeterminate = 0 -> Iodine.Headless.CSUI.ProgressStatus
+Iodine.Headless.CSUI.ProgressStatus.Progressing = 1 -> Iodine.Headless.CSUI.ProgressStatus
+Iodine.Headless.CSUI.Radio
+Iodine.Headless.CSUI.Radio.Checked.get -> bool
+Iodine.Headless.CSUI.Radio.Disabled.get -> System.Func<bool>?
+Iodine.Headless.CSUI.Radio.Disabled.init -> void
+Iodine.Headless.CSUI.Radio.Indicator(Iodine.CSUI.Node into, System.Func<Iodine.CSUI.Node>! build, bool keepMounted = false) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Radio.Label(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Radio.ReadOnly.get -> System.Func<bool>?
+Iodine.Headless.CSUI.Radio.ReadOnly.init -> void
+Iodine.Headless.CSUI.Radio.Root(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.RadioGroup<T>
+Iodine.Headless.CSUI.RadioGroup<T>.Direction.get -> Iodine.CSUI.TextDirection
+Iodine.Headless.CSUI.RadioGroup<T>.Direction.init -> void
+Iodine.Headless.CSUI.RadioGroup<T>.Disabled.get -> System.Func<bool>?
+Iodine.Headless.CSUI.RadioGroup<T>.Disabled.init -> void
+Iodine.Headless.CSUI.RadioGroup<T>.OnChange.get -> Iodine.CSUI.ChangeHandler<T>?
+Iodine.Headless.CSUI.RadioGroup<T>.OnChange.init -> void
+Iodine.Headless.CSUI.RadioGroup<T>.Orientation.get -> Iodine.CSUI.Orientation?
+Iodine.Headless.CSUI.RadioGroup<T>.Orientation.init -> void
+Iodine.Headless.CSUI.RadioGroup<T>.Radio(T value, System.Func<bool>? disabled = null, System.Func<bool>? readOnly = null) -> Iodine.Headless.CSUI.Radio!
+Iodine.Headless.CSUI.RadioGroup<T>.RadioGroup(Iodine.CSUI.Signal<T>! value) -> void
+Iodine.Headless.CSUI.RadioGroup<T>.RadioGroup(T value = default(T)) -> void
+Iodine.Headless.CSUI.RadioGroup<T>.ReadOnly.get -> System.Func<bool>?
+Iodine.Headless.CSUI.RadioGroup<T>.ReadOnly.init -> void
+Iodine.Headless.CSUI.RadioGroup<T>.Required.get -> System.Func<bool>?
+Iodine.Headless.CSUI.RadioGroup<T>.Required.init -> void
+Iodine.Headless.CSUI.RadioGroup<T>.Root(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.RadioGroup<T>.Value.get -> Iodine.CSUI.Signal<T>!
+Iodine.Headless.CSUI.ScrollArea
+Iodine.Headless.CSUI.ScrollArea.Content(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ScrollArea.Corner(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ScrollArea.CornerSize.get -> Iodine.CSUI.Size
+Iodine.Headless.CSUI.ScrollArea.Direction.get -> Iodine.CSUI.TextDirection
+Iodine.Headless.CSUI.ScrollArea.Direction.init -> void
+Iodine.Headless.CSUI.ScrollArea.EdgeThreshold.get -> Iodine.Headless.CSUI.ScrollEdges
+Iodine.Headless.CSUI.ScrollArea.EdgeThreshold.init -> void
+Iodine.Headless.CSUI.ScrollArea.HasOverflowX.get -> bool
+Iodine.Headless.CSUI.ScrollArea.HasOverflowY.get -> bool
+Iodine.Headless.CSUI.ScrollArea.IsAwayFrom(Iodine.Headless.CSUI.ScrollEdge edge) -> bool
+Iodine.Headless.CSUI.ScrollArea.IsHovering.get -> bool
+Iodine.Headless.CSUI.ScrollArea.IsScrolling.get -> bool
+Iodine.Headless.CSUI.ScrollArea.IsScrollingX.get -> bool
+Iodine.Headless.CSUI.ScrollArea.IsScrollingY.get -> bool
+Iodine.Headless.CSUI.ScrollArea.Overflow.get -> Iodine.Headless.CSUI.ScrollEdges
+Iodine.Headless.CSUI.ScrollArea.Root(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ScrollArea.ScrollArea() -> void
+Iodine.Headless.CSUI.ScrollArea.Scrollbar(Iodine.CSUI.Node node, Iodine.CSUI.Orientation orientation = Iodine.CSUI.Orientation.Vertical, bool keepMounted = false) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ScrollArea.Thumb(Iodine.CSUI.Node node, Iodine.CSUI.Orientation orientation = Iodine.CSUI.Orientation.Vertical) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ScrollArea.View.get -> Iodine.CSUI.ScrollState
+Iodine.Headless.CSUI.ScrollArea.Viewport(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ScrollEdge
+Iodine.Headless.CSUI.ScrollEdge.XEnd = 1 -> Iodine.Headless.CSUI.ScrollEdge
+Iodine.Headless.CSUI.ScrollEdge.XStart = 0 -> Iodine.Headless.CSUI.ScrollEdge
+Iodine.Headless.CSUI.ScrollEdge.YEnd = 3 -> Iodine.Headless.CSUI.ScrollEdge
+Iodine.Headless.CSUI.ScrollEdge.YStart = 2 -> Iodine.Headless.CSUI.ScrollEdge
+Iodine.Headless.CSUI.ScrollEdges
+Iodine.Headless.CSUI.ScrollEdges.Deconstruct(out float XStart, out float XEnd, out float YStart, out float YEnd) -> void
+Iodine.Headless.CSUI.ScrollEdges.Equals(Iodine.Headless.CSUI.ScrollEdges other) -> bool
+Iodine.Headless.CSUI.ScrollEdges.ScrollEdges() -> void
+Iodine.Headless.CSUI.ScrollEdges.ScrollEdges(float XStart, float XEnd, float YStart, float YEnd) -> void
+Iodine.Headless.CSUI.ScrollEdges.XEnd.get -> float
+Iodine.Headless.CSUI.ScrollEdges.XEnd.init -> void
+Iodine.Headless.CSUI.ScrollEdges.XStart.get -> float
+Iodine.Headless.CSUI.ScrollEdges.XStart.init -> void
+Iodine.Headless.CSUI.ScrollEdges.YEnd.get -> float
+Iodine.Headless.CSUI.ScrollEdges.YEnd.init -> void
+Iodine.Headless.CSUI.ScrollEdges.YStart.get -> float
+Iodine.Headless.CSUI.ScrollEdges.YStart.init -> void
+Iodine.Headless.CSUI.Select<TKey>
+Iodine.Headless.CSUI.Select<TKey>.AlignItemWithTrigger.get -> bool
+Iodine.Headless.CSUI.Select<TKey>.AlignItemWithTrigger.init -> void
+Iodine.Headless.CSUI.Select<TKey>.Aligned.get -> bool
+Iodine.Headless.CSUI.Select<TKey>.Arrow(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Select<TKey>.Disabled.get -> System.Func<bool>?
+Iodine.Headless.CSUI.Select<TKey>.Disabled.init -> void
+Iodine.Headless.CSUI.Select<TKey>.Group(Iodine.CSUI.Node node, Iodine.CSUI.Node label = default(Iodine.CSUI.Node)) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Select<TKey>.GroupLabel(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Select<TKey>.Hide() -> void
+Iodine.Headless.CSUI.Select<TKey>.HighlightOnHover.get -> bool
+Iodine.Headless.CSUI.Select<TKey>.HighlightOnHover.init -> void
+Iodine.Headless.CSUI.Select<TKey>.Icon(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Select<TKey>.IsHighlighted(TKey key) -> bool
+Iodine.Headless.CSUI.Select<TKey>.Item(Iodine.CSUI.Node node, TKey key) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Select<TKey>.Item<T>(Iodine.CSUI.Node node, Iodine.CSUI.VirtualRow<T>! row, System.Func<T, TKey>! key) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Select<TKey>.ItemIndicator(Iodine.CSUI.Node into, System.Func<TKey>! key, System.Func<Iodine.CSUI.Node>! build, bool keepMounted = false) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Select<TKey>.ItemIndicator(Iodine.CSUI.Node into, TKey key, System.Func<Iodine.CSUI.Node>! build, bool keepMounted = false) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Select<TKey>.ItemText(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Select<TKey>.Items.get -> Iodine.CSUI.IKeyedCollection<TKey>!
+Iodine.Headless.CSUI.Select<TKey>.Label(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Select<TKey>.Layout.get -> Iodine.CSUI.IListLayout?
+Iodine.Headless.CSUI.Select<TKey>.Layout.set -> void
+Iodine.Headless.CSUI.Select<TKey>.List(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Select<TKey>.Modal.get -> bool
+Iodine.Headless.CSUI.Select<TKey>.Modal.init -> void
+Iodine.Headless.CSUI.Select<TKey>.Multiple.get -> bool
+Iodine.Headless.CSUI.Select<TKey>.OnOpenChange.get -> Iodine.CSUI.ChangeHandler<bool>?
+Iodine.Headless.CSUI.Select<TKey>.OnOpenChange.init -> void
+Iodine.Headless.CSUI.Select<TKey>.OnOpenChangeComplete.get -> System.Action<bool>?
+Iodine.Headless.CSUI.Select<TKey>.OnOpenChangeComplete.init -> void
+Iodine.Headless.CSUI.Select<TKey>.Open.get -> bool
+Iodine.Headless.CSUI.Select<TKey>.Placement.get -> Iodine.CSUI.AnchorPlacement
+Iodine.Headless.CSUI.Select<TKey>.Popover(System.Func<Iodine.CSUI.Node>! build, Iodine.CSUI.PositionerOptions? options = null, bool keepMounted = false) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Select<TKey>.ReadOnly.get -> System.Func<bool>?
+Iodine.Headless.CSUI.Select<TKey>.ReadOnly.init -> void
+Iodine.Headless.CSUI.Select<TKey>.Reason.get -> Iodine.CSUI.ChangeReason
+Iodine.Headless.CSUI.Select<TKey>.Required.get -> System.Func<bool>?
+Iodine.Headless.CSUI.Select<TKey>.Required.init -> void
+Iodine.Headless.CSUI.Select<TKey>.ScrollDownArrow(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Select<TKey>.ScrollUpArrow(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Select<TKey>.Select(Iodine.CSUI.IKeyedCollection<TKey>! items, Iodine.CSUI.SelectionModel<TKey>? selection = null) -> void
+Iodine.Headless.CSUI.Select<TKey>.Selection.get -> Iodine.CSUI.SelectionModel<TKey>!
+Iodine.Headless.CSUI.Select<TKey>.Separator(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Select<TKey>.Show() -> void
+Iodine.Headless.CSUI.Select<TKey>.Status.get -> Iodine.CSUI.TransitionStatus
+Iodine.Headless.CSUI.Select<TKey>.Trigger(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Select<TKey>.TryGetHighlighted(out TKey key) -> bool
+Iodine.Headless.CSUI.Select<TKey>.ValueText(Iodine.CSUI.Node into, string? placeholder = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Separator
+Iodine.Headless.CSUI.Slider
+Iodine.Headless.CSUI.Slider.ActiveThumb.get -> int
+Iodine.Headless.CSUI.Slider.Alignment.get -> Iodine.Headless.CSUI.ThumbAlignment
+Iodine.Headless.CSUI.Slider.Alignment.init -> void
+Iodine.Headless.CSUI.Slider.Collision.get -> Iodine.Headless.CSUI.ThumbCollision
+Iodine.Headless.CSUI.Slider.Collision.init -> void
+Iodine.Headless.CSUI.Slider.Control(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Slider.Count.get -> int
+Iodine.Headless.CSUI.Slider.Disabled.get -> System.Func<bool>?
+Iodine.Headless.CSUI.Slider.Disabled.init -> void
+Iodine.Headless.CSUI.Slider.Dragging.get -> bool
+Iodine.Headless.CSUI.Slider.Format.get -> Iodine.Headless.CSUI.NumberFormat!
+Iodine.Headless.CSUI.Slider.Format.init -> void
+Iodine.Headless.CSUI.Slider.Indicator(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Slider.Label(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Slider.LargeStep.get -> double
+Iodine.Headless.CSUI.Slider.LargeStep.init -> void
+Iodine.Headless.CSUI.Slider.Max.get -> double
+Iodine.Headless.CSUI.Slider.Max.init -> void
+Iodine.Headless.CSUI.Slider.Min.get -> double
+Iodine.Headless.CSUI.Slider.Min.init -> void
+Iodine.Headless.CSUI.Slider.MinStepsBetweenValues.get -> int
+Iodine.Headless.CSUI.Slider.MinStepsBetweenValues.init -> void
+Iodine.Headless.CSUI.Slider.OnChange.get -> Iodine.CSUI.ChangeHandler<System.ReadOnlySpan<double>>?
+Iodine.Headless.CSUI.Slider.OnChange.init -> void
+Iodine.Headless.CSUI.Slider.OnCommit.get -> Iodine.CSUI.CommitHandler<System.ReadOnlySpan<double>>?
+Iodine.Headless.CSUI.Slider.OnCommit.init -> void
+Iodine.Headless.CSUI.Slider.Orientation.get -> Iodine.CSUI.Orientation
+Iodine.Headless.CSUI.Slider.Orientation.init -> void
+Iodine.Headless.CSUI.Slider.Root(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Slider.Slider(double value = 0) -> void
+Iodine.Headless.CSUI.Slider.Slider(params Iodine.CSUI.Signal<double>![]! values) -> void
+Iodine.Headless.CSUI.Slider.Slider(params System.ReadOnlySpan<double> values) -> void
+Iodine.Headless.CSUI.Slider.Step.get -> double
+Iodine.Headless.CSUI.Slider.Step.init -> void
+Iodine.Headless.CSUI.Slider.Thumb(Iodine.CSUI.Node node, int index = -1, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Slider.Track(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Slider.Value.get -> double
+Iodine.Headless.CSUI.Slider.ValueText() -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Slider.this[int thumb].get -> double
+Iodine.Headless.CSUI.SortDescriptor
+Iodine.Headless.CSUI.SortDescriptor.Column.get -> string!
+Iodine.Headless.CSUI.SortDescriptor.Column.init -> void
+Iodine.Headless.CSUI.SortDescriptor.Deconstruct(out string! Column, out Iodine.Headless.CSUI.SortDirection Direction) -> void
+Iodine.Headless.CSUI.SortDescriptor.Direction.get -> Iodine.Headless.CSUI.SortDirection
+Iodine.Headless.CSUI.SortDescriptor.Direction.init -> void
+Iodine.Headless.CSUI.SortDescriptor.Equals(Iodine.Headless.CSUI.SortDescriptor other) -> bool
+Iodine.Headless.CSUI.SortDescriptor.SortDescriptor() -> void
+Iodine.Headless.CSUI.SortDescriptor.SortDescriptor(string! Column, Iodine.Headless.CSUI.SortDirection Direction) -> void
+Iodine.Headless.CSUI.SortDirection
+Iodine.Headless.CSUI.SortDirection.Ascending = 0 -> Iodine.Headless.CSUI.SortDirection
+Iodine.Headless.CSUI.SortDirection.Descending = 1 -> Iodine.Headless.CSUI.SortDirection
+Iodine.Headless.CSUI.SwipeDirection
+Iodine.Headless.CSUI.SwipeDirection.Down = 0 -> Iodine.Headless.CSUI.SwipeDirection
+Iodine.Headless.CSUI.SwipeDirection.Left = 2 -> Iodine.Headless.CSUI.SwipeDirection
+Iodine.Headless.CSUI.SwipeDirection.Right = 3 -> Iodine.Headless.CSUI.SwipeDirection
+Iodine.Headless.CSUI.SwipeDirection.Up = 1 -> Iodine.Headless.CSUI.SwipeDirection
+Iodine.Headless.CSUI.Switch
+Iodine.Headless.CSUI.Switch.Checked.get -> bool
+Iodine.Headless.CSUI.Switch.Disabled.get -> System.Func<bool>?
+Iodine.Headless.CSUI.Switch.Disabled.init -> void
+Iodine.Headless.CSUI.Switch.Label(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Switch.OnChange.get -> Iodine.CSUI.ChangeHandler<bool>?
+Iodine.Headless.CSUI.Switch.OnChange.init -> void
+Iodine.Headless.CSUI.Switch.ReadOnly.get -> System.Func<bool>?
+Iodine.Headless.CSUI.Switch.ReadOnly.init -> void
+Iodine.Headless.CSUI.Switch.Required.get -> System.Func<bool>?
+Iodine.Headless.CSUI.Switch.Required.init -> void
+Iodine.Headless.CSUI.Switch.Root(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Switch.Switch(Iodine.CSUI.Signal<bool>! checked) -> void
+Iodine.Headless.CSUI.Switch.Switch(bool checked = false) -> void
+Iodine.Headless.CSUI.Switch.Thumb(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Switch.Toggle() -> void
+Iodine.Headless.CSUI.Table<TKey>
+Iodine.Headless.CSUI.Table<TKey>.Cell(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Table<TKey>.Column(Iodine.CSUI.Node node, string! id, bool sortable = false) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Table<TKey>.DirectionOf(string! id) -> Iodine.Headless.CSUI.SortDirection?
+Iodine.Headless.CSUI.Table<TKey>.Header(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Table<TKey>.Layout.get -> Iodine.CSUI.IListLayout?
+Iodine.Headless.CSUI.Table<TKey>.Layout.set -> void
+Iodine.Headless.CSUI.Table<TKey>.List.get -> Iodine.CSUI.SelectableList<TKey>!
+Iodine.Headless.CSUI.Table<TKey>.OnAction.get -> System.Action<TKey>?
+Iodine.Headless.CSUI.Table<TKey>.OnAction.init -> void
+Iodine.Headless.CSUI.Table<TKey>.OnSortChange.get -> Iodine.CSUI.ChangeHandler<Iodine.Headless.CSUI.SortDescriptor>?
+Iodine.Headless.CSUI.Table<TKey>.OnSortChange.init -> void
+Iodine.Headless.CSUI.Table<TKey>.Root(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Table<TKey>.Row(Iodine.CSUI.Node node, TKey key) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Table<TKey>.Row<T>(Iodine.CSUI.Node node, Iodine.CSUI.VirtualRow<T>! row, System.Func<T, TKey>! key) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Table<TKey>.RowHeader(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Table<TKey>.Rows.get -> Iodine.CSUI.IKeyedCollection<TKey>!
+Iodine.Headless.CSUI.Table<TKey>.Selection.get -> Iodine.CSUI.SelectionModel<TKey>!
+Iodine.Headless.CSUI.Table<TKey>.Sort.get -> Iodine.CSUI.Signal<Iodine.Headless.CSUI.SortDescriptor?>!
+Iodine.Headless.CSUI.Table<TKey>.Table(Iodine.CSUI.IKeyedCollection<TKey>! rows, Iodine.CSUI.SelectionModel<TKey>? selection = null, Iodine.CSUI.Signal<Iodine.Headless.CSUI.SortDescriptor?>? sort = null) -> void
+Iodine.Headless.CSUI.Tabs<T>
+Iodine.Headless.CSUI.Tabs<T>.ActivateOnFocus.get -> bool
+Iodine.Headless.CSUI.Tabs<T>.ActivateOnFocus.init -> void
+Iodine.Headless.CSUI.Tabs<T>.ActivationDirection.get -> Iodine.Headless.CSUI.ActivationDirection
+Iodine.Headless.CSUI.Tabs<T>.Direction.get -> Iodine.CSUI.TextDirection
+Iodine.Headless.CSUI.Tabs<T>.Direction.init -> void
+Iodine.Headless.CSUI.Tabs<T>.Indicator(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Tabs<T>.IsSelected(T value) -> bool
+Iodine.Headless.CSUI.Tabs<T>.List(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Tabs<T>.Loop.get -> bool
+Iodine.Headless.CSUI.Tabs<T>.Loop.init -> void
+Iodine.Headless.CSUI.Tabs<T>.OnChange.get -> Iodine.CSUI.ChangeHandler<T>?
+Iodine.Headless.CSUI.Tabs<T>.OnChange.init -> void
+Iodine.Headless.CSUI.Tabs<T>.Orientation.get -> Iodine.CSUI.Orientation
+Iodine.Headless.CSUI.Tabs<T>.Orientation.init -> void
+Iodine.Headless.CSUI.Tabs<T>.Panel(Iodine.CSUI.Node into, T value, System.Func<Iodine.CSUI.Node>! build, bool keepMounted = false) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Tabs<T>.Root(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Tabs<T>.Select(T value) -> void
+Iodine.Headless.CSUI.Tabs<T>.SelectedTabBounds.get -> Iodine.CSUI.Bounds?
+Iodine.Headless.CSUI.Tabs<T>.Tab(Iodine.CSUI.Node node, T value, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Tabs<T>.Tabs() -> void
+Iodine.Headless.CSUI.Tabs<T>.Tabs(Iodine.CSUI.Signal<T>! value) -> void
+Iodine.Headless.CSUI.Tabs<T>.Tabs(T value) -> void
+Iodine.Headless.CSUI.Tabs<T>.Value.get -> Iodine.CSUI.Signal<T>!
+Iodine.Headless.CSUI.ThumbAlignment
+Iodine.Headless.CSUI.ThumbAlignment.Center = 0 -> Iodine.Headless.CSUI.ThumbAlignment
+Iodine.Headless.CSUI.ThumbAlignment.Edge = 1 -> Iodine.Headless.CSUI.ThumbAlignment
+Iodine.Headless.CSUI.ThumbCollision
+Iodine.Headless.CSUI.ThumbCollision.None = 2 -> Iodine.Headless.CSUI.ThumbCollision
+Iodine.Headless.CSUI.ThumbCollision.Push = 0 -> Iodine.Headless.CSUI.ThumbCollision
+Iodine.Headless.CSUI.ThumbCollision.Swap = 1 -> Iodine.Headless.CSUI.ThumbCollision
+Iodine.Headless.CSUI.Toast
+Iodine.Headless.CSUI.Toast.Action.get -> Iodine.Headless.CSUI.ToastAction?
+Iodine.Headless.CSUI.Toast.Anchor.get -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Toast.Behind.get -> bool
+Iodine.Headless.CSUI.Toast.Close() -> void
+Iodine.Headless.CSUI.Toast.Data.get -> object?
+Iodine.Headless.CSUI.Toast.Description.get -> string?
+Iodine.Headless.CSUI.Toast.Height.get -> float
+Iodine.Headless.CSUI.Toast.Id.get -> string!
+Iodine.Headless.CSUI.Toast.Index.get -> int
+Iodine.Headless.CSUI.Toast.Limited.get -> bool
+Iodine.Headless.CSUI.Toast.OffsetY.get -> float
+Iodine.Headless.CSUI.Toast.Placement.get -> Iodine.CSUI.AnchorPlacement
+Iodine.Headless.CSUI.Toast.Priority.get -> Iodine.Headless.CSUI.ToastPriority
+Iodine.Headless.CSUI.Toast.Status.get -> Iodine.CSUI.TransitionStatus
+Iodine.Headless.CSUI.Toast.SwipeDirection.get -> Iodine.Headless.CSUI.SwipeDirection?
+Iodine.Headless.CSUI.Toast.SwipeMovement.get -> Iodine.CSUI.Point
+Iodine.Headless.CSUI.Toast.Swiping.get -> bool
+Iodine.Headless.CSUI.Toast.Title.get -> string?
+Iodine.Headless.CSUI.Toast.Type.get -> string?
+Iodine.Headless.CSUI.ToastAction
+Iodine.Headless.CSUI.ToastAction.<Clone>$() -> Iodine.Headless.CSUI.ToastAction!
+Iodine.Headless.CSUI.ToastAction.Deconstruct(out string! Label, out System.Action! OnClick) -> void
+Iodine.Headless.CSUI.ToastAction.Equals(Iodine.Headless.CSUI.ToastAction? other) -> bool
+Iodine.Headless.CSUI.ToastAction.Label.get -> string!
+Iodine.Headless.CSUI.ToastAction.Label.init -> void
+Iodine.Headless.CSUI.ToastAction.OnClick.get -> System.Action!
+Iodine.Headless.CSUI.ToastAction.OnClick.init -> void
+Iodine.Headless.CSUI.ToastAction.ToastAction(string! Label, System.Action! OnClick) -> void
+Iodine.Headless.CSUI.ToastOptions
+Iodine.Headless.CSUI.ToastOptions.Action.get -> Iodine.Headless.CSUI.ToastAction?
+Iodine.Headless.CSUI.ToastOptions.Action.init -> void
+Iodine.Headless.CSUI.ToastOptions.Anchor.get -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ToastOptions.Anchor.init -> void
+Iodine.Headless.CSUI.ToastOptions.Data.get -> object?
+Iodine.Headless.CSUI.ToastOptions.Data.init -> void
+Iodine.Headless.CSUI.ToastOptions.Description.get -> string?
+Iodine.Headless.CSUI.ToastOptions.Description.init -> void
+Iodine.Headless.CSUI.ToastOptions.Id.get -> string?
+Iodine.Headless.CSUI.ToastOptions.Id.init -> void
+Iodine.Headless.CSUI.ToastOptions.OnClose.get -> System.Action?
+Iodine.Headless.CSUI.ToastOptions.OnClose.init -> void
+Iodine.Headless.CSUI.ToastOptions.OnRemove.get -> System.Action?
+Iodine.Headless.CSUI.ToastOptions.OnRemove.init -> void
+Iodine.Headless.CSUI.ToastOptions.Priority.get -> Iodine.Headless.CSUI.ToastPriority
+Iodine.Headless.CSUI.ToastOptions.Priority.init -> void
+Iodine.Headless.CSUI.ToastOptions.Timeout.get -> System.TimeSpan?
+Iodine.Headless.CSUI.ToastOptions.Timeout.init -> void
+Iodine.Headless.CSUI.ToastOptions.Title.get -> string?
+Iodine.Headless.CSUI.ToastOptions.Title.init -> void
+Iodine.Headless.CSUI.ToastOptions.ToastOptions() -> void
+Iodine.Headless.CSUI.ToastOptions.Type.get -> string?
+Iodine.Headless.CSUI.ToastOptions.Type.init -> void
+Iodine.Headless.CSUI.ToastPriority
+Iodine.Headless.CSUI.ToastPriority.High = 1 -> Iodine.Headless.CSUI.ToastPriority
+Iodine.Headless.CSUI.ToastPriority.Low = 0 -> Iodine.Headless.CSUI.ToastPriority
+Iodine.Headless.CSUI.ToastPromiseOptions<T>
+Iodine.Headless.CSUI.ToastPromiseOptions<T>.Error.get -> System.Func<System.Exception!, Iodine.Headless.CSUI.ToastOptions!>!
+Iodine.Headless.CSUI.ToastPromiseOptions<T>.Error.init -> void
+Iodine.Headless.CSUI.ToastPromiseOptions<T>.Loading.get -> Iodine.Headless.CSUI.ToastOptions!
+Iodine.Headless.CSUI.ToastPromiseOptions<T>.Loading.init -> void
+Iodine.Headless.CSUI.ToastPromiseOptions<T>.Success.get -> System.Func<T, Iodine.Headless.CSUI.ToastOptions!>!
+Iodine.Headless.CSUI.ToastPromiseOptions<T>.Success.init -> void
+Iodine.Headless.CSUI.ToastPromiseOptions<T>.ToastPromiseOptions() -> void
+Iodine.Headless.CSUI.Toasts
+Iodine.Headless.CSUI.Toasts.Action(Iodine.Headless.CSUI.Toast! t, Iodine.CSUI.Node? node = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Toasts.Add(Iodine.Headless.CSUI.ToastOptions! options) -> string!
+Iodine.Headless.CSUI.Toasts.Arrow(Iodine.Headless.CSUI.Toast! t, Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Toasts.Close(Iodine.Headless.CSUI.Toast! t, Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Toasts.Close(string? id = null) -> void
+Iodine.Headless.CSUI.Toasts.Content(Iodine.Headless.CSUI.Toast! t, Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Toasts.Description(Iodine.Headless.CSUI.Toast! t, Iodine.CSUI.Node? node = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Toasts.Expanded.get -> bool
+Iodine.Headless.CSUI.Toasts.Find(string! id) -> Iodine.Headless.CSUI.Toast?
+Iodine.Headless.CSUI.Toasts.FrontmostHeight.get -> float
+Iodine.Headless.CSUI.Toasts.Limit.get -> int
+Iodine.Headless.CSUI.Toasts.Limit.set -> void
+Iodine.Headless.CSUI.Toasts.List.get -> System.Collections.Generic.IReadOnlyList<Iodine.Headless.CSUI.Toast!>!
+Iodine.Headless.CSUI.Toasts.Positioner(Iodine.Headless.CSUI.Toast! t, Iodine.CSUI.Node node, Iodine.CSUI.PositionerOptions? options = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Toasts.Promise<T>(System.Threading.Tasks.Task<T>! task, Iodine.Headless.CSUI.ToastPromiseOptions<T>! options) -> System.Threading.Tasks.Task<T>!
+Iodine.Headless.CSUI.Toasts.Root(Iodine.Headless.CSUI.Toast! t, Iodine.CSUI.Node node, Iodine.Headless.CSUI.SwipeDirection[]? swipe = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Toasts.Timeout.get -> System.TimeSpan
+Iodine.Headless.CSUI.Toasts.Timeout.set -> void
+Iodine.Headless.CSUI.Toasts.Title(Iodine.Headless.CSUI.Toast! t, Iodine.CSUI.Node? node = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Toasts.Toasts() -> void
+Iodine.Headless.CSUI.Toasts.Update(string! id, Iodine.Headless.CSUI.ToastOptions! changes) -> void
+Iodine.Headless.CSUI.Toasts.Update(string! id, System.Func<Iodine.Headless.CSUI.Toast!, Iodine.Headless.CSUI.ToastOptions!>! changes) -> void
+Iodine.Headless.CSUI.Toasts.Viewport(Iodine.CSUI.Node node, System.Func<Iodine.Headless.CSUI.Toast!, Iodine.CSUI.Node>! toast) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Toggle
+Iodine.Headless.CSUI.Toggle.Disabled.get -> System.Func<bool>?
+Iodine.Headless.CSUI.Toggle.Disabled.init -> void
+Iodine.Headless.CSUI.Toggle.OnChange.get -> Iodine.CSUI.ChangeHandler<bool>?
+Iodine.Headless.CSUI.Toggle.OnChange.init -> void
+Iodine.Headless.CSUI.Toggle.Press() -> void
+Iodine.Headless.CSUI.Toggle.Pressed.get -> bool
+Iodine.Headless.CSUI.Toggle.Root(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Toggle.Toggle(Iodine.CSUI.Signal<bool>! pressed) -> void
+Iodine.Headless.CSUI.Toggle.Toggle(bool pressed = false) -> void
+Iodine.Headless.CSUI.ToggleGroup<T>
+Iodine.Headless.CSUI.ToggleGroup<T>.Direction.get -> Iodine.CSUI.TextDirection
+Iodine.Headless.CSUI.ToggleGroup<T>.Direction.init -> void
+Iodine.Headless.CSUI.ToggleGroup<T>.Disabled.get -> System.Func<bool>?
+Iodine.Headless.CSUI.ToggleGroup<T>.Disabled.init -> void
+Iodine.Headless.CSUI.ToggleGroup<T>.Loop.get -> bool
+Iodine.Headless.CSUI.ToggleGroup<T>.Loop.init -> void
+Iodine.Headless.CSUI.ToggleGroup<T>.Multiple.get -> bool
+Iodine.Headless.CSUI.ToggleGroup<T>.Multiple.init -> void
+Iodine.Headless.CSUI.ToggleGroup<T>.OnChange.get -> Iodine.CSUI.ChangeHandler<System.Collections.Immutable.ImmutableArray<T>>?
+Iodine.Headless.CSUI.ToggleGroup<T>.OnChange.init -> void
+Iodine.Headless.CSUI.ToggleGroup<T>.Orientation.get -> Iodine.CSUI.Orientation
+Iodine.Headless.CSUI.ToggleGroup<T>.Orientation.init -> void
+Iodine.Headless.CSUI.ToggleGroup<T>.Root(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ToggleGroup<T>.Toggle(T value, System.Func<bool>? disabled = null, Iodine.CSUI.ChangeHandler<bool>? onChange = null) -> Iodine.Headless.CSUI.Toggle!
+Iodine.Headless.CSUI.ToggleGroup<T>.ToggleGroup(Iodine.CSUI.Signal<System.Collections.Immutable.ImmutableArray<T>>! value) -> void
+Iodine.Headless.CSUI.ToggleGroup<T>.ToggleGroup(params System.ReadOnlySpan<T> pressed) -> void
+Iodine.Headless.CSUI.ToggleGroup<T>.Toolbar.get -> Iodine.Headless.CSUI.Toolbar?
+Iodine.Headless.CSUI.ToggleGroup<T>.Toolbar.init -> void
+Iodine.Headless.CSUI.ToggleGroup<T>.Value.get -> Iodine.CSUI.Signal<System.Collections.Immutable.ImmutableArray<T>>!
+Iodine.Headless.CSUI.Toolbar
+Iodine.Headless.CSUI.Toolbar.Button(Iodine.CSUI.Node node, System.Func<bool>? disabled = null, bool focusableWhenDisabled = true) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Toolbar.Direction.get -> Iodine.CSUI.TextDirection
+Iodine.Headless.CSUI.Toolbar.Direction.init -> void
+Iodine.Headless.CSUI.Toolbar.Disabled.get -> System.Func<bool>?
+Iodine.Headless.CSUI.Toolbar.Disabled.init -> void
+Iodine.Headless.CSUI.Toolbar.Group(System.Func<bool>? disabled = null) -> Iodine.Headless.CSUI.ToolbarGroup!
+Iodine.Headless.CSUI.Toolbar.Input(Iodine.CSUI.Node field, System.Func<bool>? disabled = null, bool focusableWhenDisabled = true) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Toolbar.Link(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Toolbar.Loop.get -> bool
+Iodine.Headless.CSUI.Toolbar.Loop.init -> void
+Iodine.Headless.CSUI.Toolbar.Orientation.get -> Iodine.CSUI.Orientation
+Iodine.Headless.CSUI.Toolbar.Orientation.init -> void
+Iodine.Headless.CSUI.Toolbar.Root(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Toolbar.Separator(Iodine.CSUI.Node node, Iodine.CSUI.Orientation? orientation = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Toolbar.Toolbar() -> void
+Iodine.Headless.CSUI.ToolbarGroup
+Iodine.Headless.CSUI.ToolbarGroup.Button(Iodine.CSUI.Node node, System.Func<bool>? disabled = null, bool focusableWhenDisabled = true) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ToolbarGroup.Disabled.get -> System.Func<bool>?
+Iodine.Headless.CSUI.ToolbarGroup.Input(Iodine.CSUI.Node field, System.Func<bool>? disabled = null, bool focusableWhenDisabled = true) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ToolbarGroup.Root(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Tooltip
+Iodine.Headless.CSUI.Tooltip.ActiveTrigger.get -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Tooltip.AnchorBounds.get -> Iodine.CSUI.Bounds
+Iodine.Headless.CSUI.Tooltip.Arrow(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Tooltip.Disabled.get -> System.Func<bool>?
+Iodine.Headless.CSUI.Tooltip.Disabled.init -> void
+Iodine.Headless.CSUI.Tooltip.Group.get -> Iodine.Headless.CSUI.TooltipGroup?
+Iodine.Headless.CSUI.Tooltip.Group.init -> void
+Iodine.Headless.CSUI.Tooltip.Hide() -> void
+Iodine.Headless.CSUI.Tooltip.HoverablePopup.get -> bool
+Iodine.Headless.CSUI.Tooltip.HoverablePopup.init -> void
+Iodine.Headless.CSUI.Tooltip.Instant.get -> Iodine.CSUI.PopupInstant
+Iodine.Headless.CSUI.Tooltip.OnChange.get -> Iodine.CSUI.ChangeHandler<bool>?
+Iodine.Headless.CSUI.Tooltip.OnChange.init -> void
+Iodine.Headless.CSUI.Tooltip.OnChangeComplete.get -> System.Action<bool>?
+Iodine.Headless.CSUI.Tooltip.OnChangeComplete.init -> void
+Iodine.Headless.CSUI.Tooltip.Open.get -> bool
+Iodine.Headless.CSUI.Tooltip.Placement.get -> Iodine.CSUI.AnchorPlacement
+Iodine.Headless.CSUI.Tooltip.Popup(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Tooltip.Portal(System.Func<Iodine.CSUI.Node>! build, bool keepMounted = false) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Tooltip.Positioner(Iodine.CSUI.Node node, Iodine.CSUI.PositionerOptions? options = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Tooltip.Reason.get -> Iodine.CSUI.ChangeReason
+Iodine.Headless.CSUI.Tooltip.Show(Iodine.CSUI.Node trigger = default(Iodine.CSUI.Node)) -> void
+Iodine.Headless.CSUI.Tooltip.Status.get -> Iodine.CSUI.TransitionStatus
+Iodine.Headless.CSUI.Tooltip.Tooltip(Iodine.CSUI.Signal<bool>! open) -> void
+Iodine.Headless.CSUI.Tooltip.Tooltip(bool open = false) -> void
+Iodine.Headless.CSUI.Tooltip.Trigger(Iodine.CSUI.Node node, System.TimeSpan? delay = null, System.TimeSpan? closeDelay = null, bool closeOnClick = true, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.TooltipGroup
+Iodine.Headless.CSUI.TooltipGroup.TooltipGroup() -> void
+Iodine.Headless.CSUI.Tree<T, TKey>
+Iodine.Headless.CSUI.Tree<T, TKey>.Collapse(TKey key) -> void
+Iodine.Headless.CSUI.Tree<T, TKey>.Expand(TKey key) -> void
+Iodine.Headless.CSUI.Tree<T, TKey>.Item(Iodine.CSUI.Node node, Iodine.CSUI.VirtualRow<T>! row) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Tree<T, TKey>.Item(Iodine.CSUI.Node node, TKey key) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Tree<T, TKey>.Items.get -> Iodine.CSUI.TreeCollection<T, TKey>!
+Iodine.Headless.CSUI.Tree<T, TKey>.Layout.get -> Iodine.CSUI.IListLayout?
+Iodine.Headless.CSUI.Tree<T, TKey>.Layout.set -> void
+Iodine.Headless.CSUI.Tree<T, TKey>.List.get -> Iodine.CSUI.SelectableList<TKey>!
+Iodine.Headless.CSUI.Tree<T, TKey>.OnAction.get -> System.Action<TKey>?
+Iodine.Headless.CSUI.Tree<T, TKey>.OnAction.init -> void
+Iodine.Headless.CSUI.Tree<T, TKey>.Root(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Tree<T, TKey>.Selection.get -> Iodine.CSUI.SelectionModel<TKey>!
+Iodine.Headless.CSUI.Tree<T, TKey>.Toggle(Iodine.CSUI.Node node, TKey key) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Tree<T, TKey>.Tree(Iodine.CSUI.TreeCollection<T, TKey>! items, Iodine.CSUI.SelectionModel<TKey>? selection = null) -> void
+Iodine.Headless.CSUI.Tree<T, TKey>.UsesVirtualFocus.get -> bool
+Iodine.Headless.CSUI.Tree<T, TKey>.UsesVirtualFocus.init -> void
+const Iodine.Headless.CSUI.ScrollArea.MinThumb = 16 -> float
+override Iodine.Headless.CSUI.Autocomplete<TKey>.OpenOnInputClick.get -> bool
+override Iodine.Headless.CSUI.Autocomplete<TKey>.OpenOnInputClick.init -> void
+override Iodine.Headless.CSUI.NumberFormat.Equals(object? obj) -> bool
+override Iodine.Headless.CSUI.NumberFormat.GetHashCode() -> int
+override Iodine.Headless.CSUI.ScrollEdges.GetHashCode() -> int
+override Iodine.Headless.CSUI.SortDescriptor.GetHashCode() -> int
+override Iodine.Headless.CSUI.ToastAction.Equals(object? obj) -> bool
+override Iodine.Headless.CSUI.ToastAction.GetHashCode() -> int
+override Iodine.Headless.CSUI.ToastAction.ToString() -> string!
+static Iodine.Headless.CSUI.ScrollEdges.All(float distance) -> Iodine.Headless.CSUI.ScrollEdges
+static Iodine.Headless.CSUI.ScrollEdges.operator !=(Iodine.Headless.CSUI.ScrollEdges left, Iodine.Headless.CSUI.ScrollEdges right) -> bool
+static Iodine.Headless.CSUI.ScrollEdges.operator ==(Iodine.Headless.CSUI.ScrollEdges left, Iodine.Headless.CSUI.ScrollEdges right) -> bool
+static Iodine.Headless.CSUI.Separator.Root(Iodine.CSUI.Node node, Iodine.CSUI.Orientation orientation = Iodine.CSUI.Orientation.Horizontal) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.SortDescriptor.operator !=(Iodine.Headless.CSUI.SortDescriptor left, Iodine.Headless.CSUI.SortDescriptor right) -> bool
+static Iodine.Headless.CSUI.SortDescriptor.operator ==(Iodine.Headless.CSUI.SortDescriptor left, Iodine.Headless.CSUI.SortDescriptor right) -> bool
+static Iodine.Headless.CSUI.ToastAction.operator !=(Iodine.Headless.CSUI.ToastAction? left, Iodine.Headless.CSUI.ToastAction? right) -> bool
+static Iodine.Headless.CSUI.ToastAction.operator ==(Iodine.Headless.CSUI.ToastAction? left, Iodine.Headless.CSUI.ToastAction? right) -> bool
+static Iodine.Headless.CSUI.ToastOptions.implicit operator Iodine.Headless.CSUI.ToastOptions!(string! description) -> Iodine.Headless.CSUI.ToastOptions!
+static readonly Iodine.Headless.CSUI.NumberFormat.Decimal -> Iodine.Headless.CSUI.NumberFormat!
+virtual Iodine.Headless.CSUI.ComboboxBase<TKey>.OpenOnInputClick.get -> bool
+virtual Iodine.Headless.CSUI.ComboboxBase<TKey>.OpenOnInputClick.init -> void
+~override Iodine.Headless.CSUI.ScrollEdges.Equals(object obj) -> bool
+~override Iodine.Headless.CSUI.ScrollEdges.ToString() -> string
+~override Iodine.Headless.CSUI.SortDescriptor.Equals(object obj) -> bool
+~override Iodine.Headless.CSUI.SortDescriptor.ToString() -> string

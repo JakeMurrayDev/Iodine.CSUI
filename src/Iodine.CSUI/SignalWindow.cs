@@ -101,7 +101,7 @@ public sealed partial class SignalWindow : IDisposable
 
     /// <summary>Gets the scene the window last painted.</summary>
     /// <value>The kept scene, which restyles edit in place.</value>
-    public Scene Scene => _scene;
+    internal Scene Scene => _scene;
 
     /// <summary>Gets the root of the window's tree.</summary>
     /// <value>The node the component function built.</value>

@@ -598,7 +598,7 @@ public sealed class PathBuilder
 /// by the nonzero rule, they union. When the atlas fills it is emptied, and whatever is still drawn is rasterized
 /// again. A path covering more than half the atlas is not drawn.
 /// </remarks>
-public sealed class PathCache
+internal sealed class PathCache
 {
     const int Variants = 4;
 

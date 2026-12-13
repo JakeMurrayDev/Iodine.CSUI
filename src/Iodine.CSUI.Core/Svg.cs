@@ -18,7 +18,7 @@ namespace Iodine.CSUI;
 /// The map from the gradient's space to the document's user space for the shape it paints: its units, its
 /// <c>gradientTransform</c> and the shape's transforms.
 /// </param>
-public readonly record struct SvgPaint(Rgba Color, bool Current = false, SvgGradient? Gradient = null, Matrix3x2 Space = default)
+internal readonly record struct SvgPaint(Rgba Color, bool Current = false, SvgGradient? Gradient = null, Matrix3x2 Space = default)
 {
     /// <summary>Works out the color the paint stands for, given the color <c>currentColor</c> stands for.</summary>
     /// <param name="current">The color <c>currentColor</c> stands for.</param>
@@ -32,7 +32,7 @@ public readonly record struct SvgPaint(Rgba Color, bool Current = false, SvgGrad
 /// <summary>Represents one stop of an SVG gradient.</summary>
 /// <param name="Offset">Where the stop is along the gradient, from 0 to 1.</param>
 /// <param name="Color">The stop's color and opacity, which may be <c>currentColor</c>.</param>
-public readonly record struct SvgStop(float Offset, SvgPaint Color);
+internal readonly record struct SvgStop(float Offset, SvgPaint Color);
 
 /// <summary>
 /// Represents an SVG <c>linearGradient</c> or <c>radialGradient</c>, with what it takes from the gradients its
@@ -45,7 +45,7 @@ public readonly record struct SvgStop(float Offset, SvgPaint Color);
 /// <see cref="Fy"/>, <see cref="Fr"/>) to its end circle (<see cref="Cx"/>, <see cref="Cy"/>, <see cref="R"/>). A
 /// focal circle reaching outside the end circle is moved in, as SVG 1.1 does.
 /// </remarks>
-public sealed class SvgGradient
+internal sealed class SvgGradient
 {
     /// <summary>Gets whether the gradient is linear or radial.</summary>
     /// <value>The gradient's kind.</value>
@@ -182,7 +182,7 @@ public sealed class SvgGradient
     /// The gradient's index in the scene, to pass to <see cref="PathCache.Paint"/>; or 0 when it can't be drawn, because
     /// <paramref name="toDevice"/> squashes it flat.
     /// </returns>
-    public uint AddTo(Scene scene, in Matrix3x2 toDevice, Rgba current)
+    internal uint AddTo(Scene scene, in Matrix3x2 toDevice, Rgba current)
     {
         if (!Matrix3x2.Invert(toDevice, out var inverse))
         {
@@ -208,7 +208,7 @@ public sealed class SvgGradient
 /// <param name="Stroke">The shape's stroke, or <see langword="null"/> if it isn't stroked.</param>
 /// <param name="StrokeStyle">How the shape is stroked, its width in the document's user units.</param>
 /// <param name="Clip">The clip paths and masks the shape is drawn through, its own and its groups', or <see langword="null"/>.</param>
-public sealed record SvgShape(VectorPath Path, SvgPaint? Fill, FillRule Rule, SvgPaint? Stroke, StrokeStyle StrokeStyle, SvgClip? Clip = null);
+internal sealed record SvgShape(VectorPath Path, SvgPaint? Fill, FillRule Rule, SvgPaint? Stroke, StrokeStyle StrokeStyle, SvgClip? Clip = null);
 
 /// <summary>
 /// Represents what an SVG shape is drawn through, in the document's user units: clip paths, each the union of its
@@ -219,7 +219,7 @@ public sealed record SvgShape(VectorPath Path, SvgPaint? Fill, FillRule Rule, Sv
 /// A group's clip or mask applies to each shape in it, which differs from clipping the group drawn whole only where
 /// its shapes overlap at the clip's antialiased edge.
 /// </remarks>
-public sealed class SvgClip
+internal sealed class SvgClip
 {
     internal readonly SvgShape[][] Clips;
     internal readonly (VectorPath Region, SvgShape[] Content)[] Masks;
@@ -270,7 +270,7 @@ public sealed class SvgDocument
 
     /// <summary>Gets the shapes the drawing is made of, in the order they are drawn.</summary>
     /// <value>The shapes; text shows here with empty outlines until <see cref="LayOutText"/> has run.</value>
-    public IReadOnlyList<SvgShape> Shapes => _shapes;
+    internal IReadOnlyList<SvgShape> Shapes => _shapes;
     SvgShape[] _shapes;
     Draft? _draft;
     readonly bool _hasText;
@@ -588,7 +588,7 @@ public sealed class SvgDocument
     /// <see langword="true"/> if the drawing has text, which is shaped with the fonts of whatever draws it before it is
     /// first drawn; otherwise, <see langword="false"/>.
     /// </value>
-    public bool HasText => _hasText;
+    internal bool HasText => _hasText;
 
     /// <summary>Shapes the drawing's text into outlines in <see cref="Shapes"/>.</summary>
     /// <param name="text">The text system whose fonts shape the text.</param>
@@ -597,7 +597,7 @@ public sealed class SvgDocument
     /// with the drawing window's text system; until then the text is in <see cref="Shapes"/> with empty outlines. Later
     /// calls do nothing.
     /// </remarks>
-    public void LayOutText(TextSystem text)
+    internal void LayOutText(TextSystem text)
     {
         if (_draft is not { } d)
         {
@@ -617,7 +617,7 @@ public sealed class SvgDocument
     /// <param name="scale">The device pixels per logical pixel.</param>
     /// <param name="current">The color <c>currentColor</c> stands for.</param>
     /// <param name="mask">The content mask, in device pixels.</param>
-    public void Paint(Scene scene, PathCache cache, in Bounds box, float scale, Rgba current, in Bounds mask)
+    internal void Paint(Scene scene, PathCache cache, in Bounds box, float scale, Rgba current, in Bounds mask)
     {
         if (ViewBox.Width <= 0 || ViewBox.Height <= 0)
         {
