@@ -493,6 +493,11 @@ public sealed class Popup
     /// <summary>Gets or sets where focus goes as the popup closes.</summary>
     /// <value>A function given how the popup was closed (<see langword="null"/> from code) that returns the node to
     /// focus, or <see langword="null"/> for its trigger.</value>
+    /// <remarks>
+    /// When that node is gone or can't take focus, a deleted row's trigger or a disabled one, focus goes to the node
+    /// that had it most recently and still can, outside the popup; failing that, to the popup's nearest ancestor that
+    /// can. The window remembers the last 16 nodes that had focus.
+    /// </remarks>
     public Func<PointerKind?, Node>? FinalFocusTo { get; set; }
 
     /// <summary>Gets or sets which closings give focus back.</summary>
@@ -938,6 +943,7 @@ public sealed class Popup
                 return;
             }
 
+            var openedBy = _reason.Value;
             _openTimer.Stop();
             _closeTimer.Stop();
             _polygon = false;
@@ -946,6 +952,7 @@ public sealed class Popup
                 _reason.Value = ChangeReason.Disabled;
                 _open.Value = false;
             }
+            ReturnFocus(openedBy, in d);
             Group?.Closed(this);
         }
     }
@@ -1618,12 +1625,17 @@ public sealed class Popup
         else
         {
             to = ActiveNow?.Node ?? default;
-            if (!to.IsAlive && FocusBackToPrevious)
+            if (!CanTakeFocus(to) && FocusBackToPrevious)
             {
                 to = _focusBefore;
             }
         }
         _focusBefore = default;
+        if (!CanTakeFocus(to))
+        {
+            to = FocusAfterTriggerGone();
+        }
+
         if (!to.IsAlive)
         {
             return;
@@ -1636,6 +1648,38 @@ public sealed class Popup
         }
 
         to.Focus();
+    }
+
+    static bool CanTakeFocus(Node n) => n.IsAlive && n.Store.InWindow(n.Id) && n.Store.CanFocus(n.Id);
+
+    /// <summary>
+    /// Where focus goes when the node it would return to is gone or can't take it: the node that had focus most
+    /// recently and still can, outside the popup, else the popup's nearest ancestor that can.
+    /// </summary>
+    Node FocusAfterTriggerGone()
+    {
+        var holder = Holder;
+        var near = holder.IsAlive ? holder : _host;
+        if (!near.IsAlive)
+        {
+            return default;
+        }
+
+        var recent = near.Store.RecentFocusIn(near.Id, holder);
+        if (recent.IsAlive)
+        {
+            return recent;
+        }
+
+        for (var n = near.Parent; n.IsAlive; n = n.Parent)
+        {
+            if (n.Store.CanFocus(n.Id))
+            {
+                return n;
+            }
+        }
+
+        return default;
     }
 
     void PolygonMove(in WindowPointerEvent e, bool leave)

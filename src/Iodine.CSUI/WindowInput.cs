@@ -516,6 +516,10 @@ internal sealed partial class UiStore
 
     internal Node FocusedIn(int id) => _windows.TryGetValue(RootOf(id), out var window) ? window.Focused : default;
 
+    /// <summary>The node that most recently had focus in <paramref name="id"/>'s window and still can, outside <paramref name="outside"/>.</summary>
+    internal Node RecentFocusIn(int id, Node outside) =>
+        _windows.TryGetValue(RootOf(id), out var window) ? window.RecentFocus(outside) : default;
+
     internal Node HandlerNodeIn(int id) => _windows.TryGetValue(RootOf(id), out var window) ? window.HandlerNode : default;
 
     internal Node PressTargetIn(int id) => _windows.TryGetValue(RootOf(id), out var window) ? window.PressTarget : default;

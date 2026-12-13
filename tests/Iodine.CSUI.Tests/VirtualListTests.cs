@@ -625,7 +625,7 @@ public class VirtualListTests
     });
 
     [Fact]
-    public void A_field_in_a_row_that_scrolls_out_of_the_list_loses_focus_and_typing_edits_no_other_item() => Iodine.CSUI.Testing.TestWindow.Run(() =>
+    public void A_field_in_a_row_that_scrolls_out_of_the_list_keeps_focus_and_typing_edits_its_own_item_only() => Iodine.CSUI.Testing.TestWindow.Run(() =>
     {
         var items = Labels(200);
         var drafts = RowState("", (string s) => s);
@@ -648,14 +648,18 @@ public class VirtualListTests
 
         w.Wheel(new Point(100, 100), 3000);
         w.Draw();
+        w.Focused.Should().Be(first, "the row holding focus is kept out of view");
         w.Type("b");
-        drafts["Item 0"].Should().Be("a");
+        drafts["Item 0"].Should().Be("ab");
         foreach (var item in items.Skip(1))
         {
             drafts[item].Should().BeEmpty(because: "typing after {0} scrolled away went to {1}", "Item 0", item);
         }
 
-        w.Focused.IsAlive.Should().BeFalse("the focused row went out of the list");
+        w.Wheel(new Point(100, 100), -3000);
+        w.Draw();
+        w.Focused.Should().Be(first, "scrolling back finds the same row, still focused");
+        drafts["Item 0"].Should().Be("ab");
     });
 
     [Fact]
