@@ -72,6 +72,7 @@ public sealed unsafe class HeadlessHost : IRenderHost, IDisposable
 {
     readonly OffscreenTarget _target;
     readonly SceneRenderer _renderer;
+    bool _disposed;
 
     /// <summary>Gets the GPU the host renders with.</summary>
     /// <value>The GPU context.</value>
@@ -102,7 +103,15 @@ public sealed unsafe class HeadlessHost : IRenderHost, IDisposable
         LogicalSize = logicalSize;
         ScaleFactor = scaleFactor;
         _target = new OffscreenTarget(gpu, (uint)(logicalSize.Width * scaleFactor), (uint)(logicalSize.Height * scaleFactor));
-        _renderer = new SceneRenderer(gpu, OffscreenTarget.Format, text);
+        try
+        {
+            _renderer = new SceneRenderer(gpu, OffscreenTarget.Format, text);
+        }
+        catch
+        {
+            _target.Dispose();
+            throw;
+        }
     }
 
     /// <inheritdoc />
@@ -119,6 +128,12 @@ public sealed unsafe class HeadlessHost : IRenderHost, IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
         _renderer.Dispose();
         _target.Dispose();
     }
