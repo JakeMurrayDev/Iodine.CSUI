@@ -70,6 +70,7 @@ internal sealed unsafe class ColorPainter
         t_current = this;
         try { HB.FontPaintGlyph(inst.Font, glyph, s_funcs, null, 0, fg); }
         finally { t_current = null; }
+        NativeCallback.Rethrow();
         usesForeground = _usedForeground;
         return true;
     }
@@ -592,40 +593,112 @@ internal sealed unsafe class ColorPainter
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    static void OnPushTransform(IntPtr funcs, void* data, float xx, float yx, float xy, float yy, float dx, float dy, void* user) =>
-        t_current!.PushTransform(new Matrix3x2(xx, yx, xy, yy, dx, dy));
+    static void OnPushTransform(IntPtr funcs, void* data, float xx, float yx, float xy, float yy, float dx, float dy, void* user)
+    {
+        try
+        {
+            t_current!.PushTransform(new Matrix3x2(xx, yx, xy, yy, dx, dy));
+        }
+        catch (Exception e) { NativeCallback.Keep(e); }
+    }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    static void OnPopTransform(IntPtr funcs, void* data, void* user) => t_current!.PopTransform();
+    static void OnPopTransform(IntPtr funcs, void* data, void* user)
+    {
+        try
+        {
+            t_current!.PopTransform();
+        }
+        catch (Exception e) { NativeCallback.Keep(e); }
+    }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    static void OnPushClipGlyph(IntPtr funcs, void* data, uint glyph, IntPtr font, void* user) => t_current!.PushClipGlyph(glyph, font);
+    static void OnPushClipGlyph(IntPtr funcs, void* data, uint glyph, IntPtr font, void* user)
+    {
+        try
+        {
+            t_current!.PushClipGlyph(glyph, font);
+        }
+        catch (Exception e) { NativeCallback.Keep(e); }
+    }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    static void OnPushClipRectangle(IntPtr funcs, void* data, float xmin, float ymin, float xmax, float ymax, void* user) =>
-        t_current!.PushClipRectangle(xmin, ymin, xmax, ymax);
+    static void OnPushClipRectangle(IntPtr funcs, void* data, float xmin, float ymin, float xmax, float ymax, void* user)
+    {
+        try
+        {
+            t_current!.PushClipRectangle(xmin, ymin, xmax, ymax);
+        }
+        catch (Exception e) { NativeCallback.Keep(e); }
+    }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    static void OnPopClip(IntPtr funcs, void* data, void* user) => t_current!.PopClip();
+    static void OnPopClip(IntPtr funcs, void* data, void* user)
+    {
+        try
+        {
+            t_current!.PopClip();
+        }
+        catch (Exception e) { NativeCallback.Keep(e); }
+    }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    static void OnColor(IntPtr funcs, void* data, int isForeground, uint color, void* user) => t_current!.FillColor(isForeground != 0, color);
+    static void OnColor(IntPtr funcs, void* data, int isForeground, uint color, void* user)
+    {
+        try
+        {
+            t_current!.FillColor(isForeground != 0, color);
+        }
+        catch (Exception e) { NativeCallback.Keep(e); }
+    }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    static void OnLinear(IntPtr funcs, void* data, IntPtr line, float x0, float y0, float x1, float y1, float x2, float y2, void* user) =>
-        t_current!.FillGradient(line, Kind.Linear, x0, y0, x1, y1, x2, y2);
+    static void OnLinear(IntPtr funcs, void* data, IntPtr line, float x0, float y0, float x1, float y1, float x2, float y2, void* user)
+    {
+        try
+        {
+            t_current!.FillGradient(line, Kind.Linear, x0, y0, x1, y1, x2, y2);
+        }
+        catch (Exception e) { NativeCallback.Keep(e); }
+    }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    static void OnRadial(IntPtr funcs, void* data, IntPtr line, float x0, float y0, float r0, float x1, float y1, float r1, void* user) =>
-        t_current!.FillGradient(line, Kind.Radial, x0, y0, r0, x1, y1, r1);
+    static void OnRadial(IntPtr funcs, void* data, IntPtr line, float x0, float y0, float r0, float x1, float y1, float r1, void* user)
+    {
+        try
+        {
+            t_current!.FillGradient(line, Kind.Radial, x0, y0, r0, x1, y1, r1);
+        }
+        catch (Exception e) { NativeCallback.Keep(e); }
+    }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    static void OnSweep(IntPtr funcs, void* data, IntPtr line, float cx, float cy, float start, float end, void* user) =>
-        t_current!.FillGradient(line, Kind.Sweep, cx, cy, start, end, 0, 0);
+    static void OnSweep(IntPtr funcs, void* data, IntPtr line, float cx, float cy, float start, float end, void* user)
+    {
+        try
+        {
+            t_current!.FillGradient(line, Kind.Sweep, cx, cy, start, end, 0, 0);
+        }
+        catch (Exception e) { NativeCallback.Keep(e); }
+    }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    static void OnPushGroup(IntPtr funcs, void* data, void* user) => t_current!.PushGroup();
+    static void OnPushGroup(IntPtr funcs, void* data, void* user)
+    {
+        try
+        {
+            t_current!.PushGroup();
+        }
+        catch (Exception e) { NativeCallback.Keep(e); }
+    }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    static void OnPopGroup(IntPtr funcs, void* data, int mode, void* user) => t_current!.PopGroup(mode);
+    static void OnPopGroup(IntPtr funcs, void* data, int mode, void* user)
+    {
+        try
+        {
+            t_current!.PopGroup(mode);
+        }
+        catch (Exception e) { NativeCallback.Keep(e); }
+    }
 }

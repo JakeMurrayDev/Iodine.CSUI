@@ -179,11 +179,11 @@ public static unsafe partial class Dialogs
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static void Done(IntPtr userdata, byte** files, int filter)
     {
-        var handle = GCHandle.FromIntPtr(userdata);
-        var pending = (Pending)handle.Target!;
-        handle.Free();
         try
         {
+            var handle = GCHandle.FromIntPtr(userdata);
+            var pending = (Pending)handle.Target!;
+            handle.Free();
             if (files == null)
             {
                 var error = new InvalidOperationException("The file dialog failed: " + SDL_GetError());

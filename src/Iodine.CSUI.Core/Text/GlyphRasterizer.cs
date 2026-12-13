@@ -50,6 +50,7 @@ internal sealed unsafe class GlyphRasterizer
         try
         {
             HB.FontDrawGlyph(font, glyph, s_funcs, null);
+            NativeCallback.Rethrow();
             ClosePath();
         }
         finally { t_current = null; }
@@ -346,18 +347,52 @@ internal sealed unsafe class GlyphRasterizer
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    static void OnMoveTo(IntPtr funcs, void* data, void* state, float x, float y, void* user) => t_current!.MoveTo(x, y);
+    static void OnMoveTo(IntPtr funcs, void* data, void* state, float x, float y, void* user)
+    {
+        try
+        {
+            t_current!.MoveTo(x, y);
+        }
+        catch (Exception e) { NativeCallback.Keep(e); }
+    }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    static void OnLineTo(IntPtr funcs, void* data, void* state, float x, float y, void* user) => t_current!.LineTo(x, y);
+    static void OnLineTo(IntPtr funcs, void* data, void* state, float x, float y, void* user)
+    {
+        try
+        {
+            t_current!.LineTo(x, y);
+        }
+        catch (Exception e) { NativeCallback.Keep(e); }
+    }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    static void OnQuadTo(IntPtr funcs, void* data, void* state, float cx, float cy, float x, float y, void* user) => t_current!.QuadTo(cx, cy, x, y);
+    static void OnQuadTo(IntPtr funcs, void* data, void* state, float cx, float cy, float x, float y, void* user)
+    {
+        try
+        {
+            t_current!.QuadTo(cx, cy, x, y);
+        }
+        catch (Exception e) { NativeCallback.Keep(e); }
+    }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    static void OnCubicTo(IntPtr funcs, void* data, void* state, float c1x, float c1y, float c2x, float c2y, float x, float y, void* user) =>
-        t_current!.CubicTo(c1x, c1y, c2x, c2y, x, y);
+    static void OnCubicTo(IntPtr funcs, void* data, void* state, float c1x, float c1y, float c2x, float c2y, float x, float y, void* user)
+    {
+        try
+        {
+            t_current!.CubicTo(c1x, c1y, c2x, c2y, x, y);
+        }
+        catch (Exception e) { NativeCallback.Keep(e); }
+    }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    static void OnClose(IntPtr funcs, void* data, void* state, void* user) => t_current!.ClosePath();
+    static void OnClose(IntPtr funcs, void* data, void* state, void* user)
+    {
+        try
+        {
+            t_current!.ClosePath();
+        }
+        catch (Exception e) { NativeCallback.Keep(e); }
+    }
 }

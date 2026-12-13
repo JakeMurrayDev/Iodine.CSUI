@@ -147,6 +147,13 @@
 > - *Chosen: ASCII folded from a 128-entry table.* Folding ASCII labels by a switch over the ranges took 44–49 ns a label (one process, side by side); the table takes 16, and labels with accents 49 against 72–75.
 > - *Chosen: one string per edit*, the text a signal holds, as `Input` makes. A combo box's text and a menu's query are strings an app reads; a keystroke makes the one it is asked about and keeps it.
 > - *Changed: a menu reads its items' text again only if it changed.* It read every item's text again after each close, a string an item, for typeahead; now it keeps the text and checks it with `TextContentEquals` as a select does, so a filtered menu reopened makes no strings. Plain menus gain it too.
+> - *Chosen: menus, combo boxes and selects stay apart, each in one file.* The review held off splitting them until a clone detector had measured the navigation and typeahead code they repeat, and set about 300 duplicated lines as the point where sharing pays.
+>   - A token-based finder looked for windows of 50 tokens found twice (the usual minimum) across `Menu.cs`, `Combobox.cs`, `Select.cs`, `MenuFilter.cs` and `ListBox.cs`: 5,000 lines in all.
+>     - Exact repeats flagged 98 lines, counting both copies.
+>     - With names and literals blanked, 243.
+>     - The largest overlap is 64 lines of `Combobox.cs` that look like `Select.cs`.
+>   - That is under the bar with both copies counted, so nothing was shared out.
+>   - What they share already lives in the framework: the highlight in `VirtualFocus`, the items in an `IKeyedCollection` (`FilteredCollection` when they filter), typeahead in `Typeahead`, and opening and placing in `Popup`.
 > - *Chosen: the menu's filter a `MenuFilter` given to the menu as it is made.* Base UI's `FilterProvider` is a part that renders nothing around the menu it makes filterable; a property says the same thing plainly. One filter serves one menu.
 > - *Chosen: the menu's field a search box*, a new role sent as AccessKit's search input, as Base UI's is; and a combo box that is a text field is AccessKit's editable combo box, so a screen reader says it can be typed in.
 > - *Deferred:* filterable submenus (Base UI hands focus from the parent's field to the submenu's); keys typed on a trigger a hover opened, relayed into the menu's field (the arrows are relayed); a limit on how many matches show, options in a virtual list, and Base UI's `items` table; the field and form parts, with C4; and `aria-controls`.

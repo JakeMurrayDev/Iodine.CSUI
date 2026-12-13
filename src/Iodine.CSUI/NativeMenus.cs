@@ -532,14 +532,15 @@ internal static unsafe partial class WinMenus
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     static nint Proc(IntPtr hwnd, uint msg, nuint wParam, nint lParam)
     {
-        if (!s_bars.TryGetValue(hwnd, out var bar))
-        {
-            return 0;
-        }
-
-        var previous = bar.PreviousProc;
+        IntPtr previous = IntPtr.Zero;
         try
         {
+            if (!s_bars.TryGetValue(hwnd, out var bar))
+            {
+                return 0;
+            }
+
+            previous = bar.PreviousProc;
             switch (msg)
             {
                 case WM_INITMENUPOPUP when bar.Popups.TryGetValue((IntPtr)wParam, out var ids):
@@ -577,7 +578,7 @@ internal static unsafe partial class WinMenus
             }
         }
         catch (Exception e) { Platform.Fail(e); }
-        return CallWindowProc(previous, hwnd, msg, wParam, lParam);
+        return previous == IntPtr.Zero ? 0 : CallWindowProc(previous, hwnd, msg, wParam, lParam);
     }
 
     static void DoRole(Bar bar, MenuRole role)

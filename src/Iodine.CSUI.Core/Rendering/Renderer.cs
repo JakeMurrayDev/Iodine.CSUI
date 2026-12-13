@@ -219,6 +219,7 @@ public sealed unsafe class GpuContext : IDisposable
             ForceFallbackAdapter = forceFallbackAdapter,
         };
         Api.InstanceRequestAdapter(Instance, &opts, new PfnRequestAdapterCallback(&AdapterAnswered), &answer);
+        NativeCallback.Rethrow();
         var adapter = (Adapter*)answer.Result;
         if (!answer.Answered || answer.Status != (int)RequestAdapterStatus.Success || adapter == null)
         {
@@ -256,6 +257,7 @@ public sealed unsafe class GpuContext : IDisposable
             DeviceLostUserdata = (void*)_id,
         };
         Api.AdapterRequestDevice(adapter, &dd, new PfnRequestDeviceCallback(&DeviceAnswered), &answer);
+        NativeCallback.Rethrow();
         var device = (Device*)answer.Result;
         if (!answer.Answered || answer.Status != (int)RequestDeviceStatus.Success || device == null)
         {
@@ -597,12 +599,24 @@ public sealed unsafe class GpuContext : IDisposable
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    static void AdapterAnswered(RequestAdapterStatus status, Adapter* adapter, byte* message, void* answer) =>
-        ((Answer*)answer)->Take((int)status, adapter, message);
+    static void AdapterAnswered(RequestAdapterStatus status, Adapter* adapter, byte* message, void* answer)
+    {
+        try
+        {
+            ((Answer*)answer)->Take((int)status, adapter, message);
+        }
+        catch (Exception e) { NativeCallback.Keep(e); }
+    }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    static void DeviceAnswered(RequestDeviceStatus status, Device* device, byte* message, void* answer) =>
-        ((Answer*)answer)->Take((int)status, device, message);
+    static void DeviceAnswered(RequestDeviceStatus status, Device* device, byte* message, void* answer)
+    {
+        try
+        {
+            ((Answer*)answer)->Take((int)status, device, message);
+        }
+        catch (Exception e) { NativeCallback.Keep(e); }
+    }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static void Uncaptured(ErrorType type, byte* message, void* userdata)

@@ -22,6 +22,7 @@ internal static unsafe class GlyphOutline
         t_m = m;
         try { HB.FontDrawGlyph(font, glyph, s_funcs, null); }
         finally { t_into = null; }
+        NativeCallback.Rethrow();
     }
 
     static Vector2 At(float x, float y) => Vector2.Transform(new Vector2(x, y), t_m);
@@ -41,34 +42,57 @@ internal static unsafe class GlyphOutline
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static void OnMoveTo(IntPtr funcs, void* data, void* state, float x, float y, void* user)
     {
-        var a = At(x, y);
-        t_into!.MoveTo(a.X, a.Y);
+        try
+        {
+            var a = At(x, y);
+            t_into!.MoveTo(a.X, a.Y);
+        }
+        catch (Exception e) { NativeCallback.Keep(e); }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static void OnLineTo(IntPtr funcs, void* data, void* state, float x, float y, void* user)
     {
-        var a = At(x, y);
-        t_into!.LineTo(a.X, a.Y);
+        try
+        {
+            var a = At(x, y);
+            t_into!.LineTo(a.X, a.Y);
+        }
+        catch (Exception e) { NativeCallback.Keep(e); }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static void OnQuadTo(IntPtr funcs, void* data, void* state, float cx, float cy, float x, float y, void* user)
     {
-        var c = At(cx, cy);
-        var a = At(x, y);
-        t_into!.QuadTo(c.X, c.Y, a.X, a.Y);
+        try
+        {
+            var c = At(cx, cy);
+            var a = At(x, y);
+            t_into!.QuadTo(c.X, c.Y, a.X, a.Y);
+        }
+        catch (Exception e) { NativeCallback.Keep(e); }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static void OnCubicTo(IntPtr funcs, void* data, void* state, float c1x, float c1y, float c2x, float c2y, float x, float y, void* user)
     {
-        var c1 = At(c1x, c1y);
-        var c2 = At(c2x, c2y);
-        var a = At(x, y);
-        t_into!.CubicTo(c1.X, c1.Y, c2.X, c2.Y, a.X, a.Y);
+        try
+        {
+            var c1 = At(c1x, c1y);
+            var c2 = At(c2x, c2y);
+            var a = At(x, y);
+            t_into!.CubicTo(c1.X, c1.Y, c2.X, c2.Y, a.X, a.Y);
+        }
+        catch (Exception e) { NativeCallback.Keep(e); }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    static void OnClose(IntPtr funcs, void* data, void* state, void* user) => t_into!.Close();
+    static void OnClose(IntPtr funcs, void* data, void* state, void* user)
+    {
+        try
+        {
+            t_into!.Close();
+        }
+        catch (Exception e) { NativeCallback.Keep(e); }
+    }
 }

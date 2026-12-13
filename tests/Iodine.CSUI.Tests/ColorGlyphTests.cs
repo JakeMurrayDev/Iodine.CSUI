@@ -168,4 +168,18 @@ public class ColorGlyphTests
         Host.Text.ColorAtlas.TileCount.Should().Be(tiles + 2);
         w.Dispose();
     }
+
+    [Fact]
+    public void An_exception_in_a_glyph_callback_comes_out_of_the_call_that_drew_the_glyph()
+    {
+        var fonts = Host.Text.Fonts;
+        var inst = fonts.Slots[fonts.Resolve(FontFamily.SystemUI, FontWeight.Normal, false, Size)];
+        HB.FontGetNominalGlyph(inst.Font, 'A', out uint glyph);
+        var outline = new PathBuilder();
+        GlyphOutline.Append(inst.Font, glyph, System.Numerics.Matrix3x2.Identity, outline);
+        outline.ToPath().IsEmpty.Should().BeFalse("the glyph has an outline, so drawing it calls back");
+        var draw = () => GlyphOutline.Append(inst.Font, glyph, System.Numerics.Matrix3x2.Identity, null!);
+        draw.Should().Throw<NullReferenceException>("the callback keeps it, and the call that drew the glyph throws it once HarfBuzz returns");
+        Paint('A').Width.Should().BeGreaterThan(0, "nothing kept from the failed call is thrown by the next");
+    }
 }
