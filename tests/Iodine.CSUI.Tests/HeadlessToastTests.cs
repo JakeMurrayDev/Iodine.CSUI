@@ -321,6 +321,29 @@ public class HeadlessToastTests
     });
 
     [Fact]
+    public void F6_again_from_inside_the_stack_keeps_where_focus_goes_back_to_and_closing_them_all_sends_it_there() => TestWindow.Run(() =>
+    {
+        var toasts = new Toasts();
+        using var w = ToastWindow(toasts, out var a);
+        toasts.Add(new ToastOptions { Title = "One" });
+        toasts.Add(new ToastOptions { Title = "Two" });
+        w.Click(a.Before).Key(Key.F6).Tab().Tab().Tab();
+        FocusedName(w).Should().Be("Close");
+        w.Key(Key.F6);
+        FocusedName(w).Should().Be("Notifications");
+        w.Tab().Tab().Tab();
+        FocusedName(w).Should().Be("Close");
+        toasts.Close();
+        w.Advance(Ms(50)).Advance(Ms(50));
+        toasts.List.Should().BeEmpty();
+        FocusedName(w).Should().Be("Before");
+        toasts.Expanded.Should().BeFalse();
+        toasts.Add(new ToastOptions { Title = "Three", Timeout = TimeSpan.FromSeconds(1) });
+        w.Advance(Ms(16)).Advance(Ms(1100)).Advance(Ms(50));
+        toasts.List.Should().BeEmpty();
+    });
+
+    [Fact]
     public void The_close_button_is_heard_only_once_the_stack_opens_and_closes_its_toast() => TestWindow.Run(() =>
     {
         var toasts = new Toasts();

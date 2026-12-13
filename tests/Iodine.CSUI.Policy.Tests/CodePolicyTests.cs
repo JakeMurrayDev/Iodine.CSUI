@@ -145,6 +145,70 @@ public sealed class CodePolicyTests
         violations.AssertNone("Exception messages start with \"Iodine: \"");
     }
 
+    [Fact]
+    public void Native_callbacks_are_static_functions_that_throw_nothing_back_into_native_code()
+    {
+        var violations = new Violations();
+        foreach ((string path, SyntaxNode root) in ParseCodeFiles())
+        {
+            if (!Repository.Relative(path).StartsWith("src/", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            foreach (var creation in root.DescendantNodes().OfType<ObjectCreationExpressionSyntax>())
+            {
+                if (creation.Type.ToString().Split('.')[^1].StartsWith("Pfn", StringComparison.Ordinal)
+                    && creation.ArgumentList is { Arguments: [var argument] }
+                    && !argument.Expression.IsKind(SyntaxKind.AddressOfExpression))
+                {
+                    violations.Add(Location(path, creation.GetLocation()),
+                        "native callback made from a delegate. It stays pinned for good, and an exception thrown in it ends the process. Pass &Method, a static [UnmanagedCallersOnly] method.");
+                }
+            }
+
+            foreach (var method in root.DescendantNodes().OfType<MethodDeclarationSyntax>())
+            {
+                if (!method.AttributeLists.SelectMany(list => list.Attributes).Any(a => a.Name.ToString() is "UnmanagedCallersOnly" or "UnmanagedCallersOnlyAttribute"))
+                {
+                    continue;
+                }
+
+                foreach (var thrown in method.DescendantNodes().Where(n => n is ThrowStatementSyntax or ThrowExpressionSyntax))
+                {
+                    if (EscapesToNativeCode(thrown, method))
+                    {
+                        violations.Add(Location(path, thrown.GetLocation()),
+                            "throw that reaches native code from an [UnmanagedCallersOnly] method, which ends the process. Catch every exception in the callback and report it after the native call returns.");
+                    }
+                }
+            }
+        }
+
+        violations.AssertNone("Native callbacks throw nothing back into native code");
+    }
+
+    static bool EscapesToNativeCode(SyntaxNode thrown, SyntaxNode method)
+    {
+        for (var node = thrown.Parent; node != null && node != method; node = node.Parent)
+        {
+            if (node is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax)
+            {
+                return false;
+            }
+
+            if (node is BlockSyntax block && block.Parent is TryStatementSyntax attempt && attempt.Block == block && attempt.Catches.Any(CatchesEverything))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    static bool CatchesEverything(CatchClauseSyntax clause) =>
+        clause.Filter == null && (clause.Declaration == null || clause.Declaration.Type.ToString() is "Exception" or "System.Exception");
+
     static ExpressionSyntax? MessageOf(BaseObjectCreationExpressionSyntax creation)
     {
         if (creation.ArgumentList is not { Arguments: { Count: > 0 } arguments })

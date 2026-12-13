@@ -242,6 +242,8 @@ public sealed partial class SignalWindow : IDisposable
         _owner.Dispose();
         _store.RemoveWindow(_root.Id);
         _focused = _capture = default;
+        _withinCount = 0;
+        _leaving = 0;
         _motion.StopAll();
         _store.ClearRestyles(_root.Id);
         if (_root.IsAlive)
@@ -387,6 +389,12 @@ public sealed partial class SignalWindow : IDisposable
                 ResolveQueued();
             }
         }
+
+        if (SettleFocus() && _store.StatesQueued)
+        {
+            ResolveQueued();
+        }
+
         bool repaint = NeedsRepaint || NeedsLayout || vp != _lastViewport || scale != _lastScale || AtlasStale || _ringsReserved != RingShowsHere();
         long t0 = Clock.Now, t1;
         _store.BeginTextPass();
@@ -1776,6 +1784,8 @@ public sealed partial class SignalWindow : IDisposable
         using var _ = Reactive.BatchScope();
         _handlerNode = default;
         IdleTrim.Touch();
+        SettleFocus();
+
         try { return DispatchEvent(e); }
         catch (Exception error)
         {
@@ -2398,6 +2408,7 @@ public sealed partial class SignalWindow : IDisposable
     /// </summary>
     internal void SetFocus(Node n)
     {
+        _leaving = 0;
         if (!n.IsAlive || !Contains(n.Id) || !_store.CanHoldFocus(n.Id))
         {
             n = default;
@@ -2431,6 +2442,15 @@ public sealed partial class SignalWindow : IDisposable
             {
                 count = FocusStatesOn(n, visible, path);
             }
+
+            var tree = _store.Tree;
+            for (int i = 0; i < count; i++)
+            {
+                _withinIds[i] = path[i];
+                _withinGens[i] = tree.Generation(path[i]);
+            }
+
+            _withinCount = count;
 
             if (old.IsAlive)
             {
@@ -2470,7 +2490,142 @@ public sealed partial class SignalWindow : IDisposable
     /// <summary>Takes focus away from whatever has it.</summary>
     public void ClearFocus() => SetFocus(default);
 
+    readonly int[] _withinIds = new int[WithinPath], _withinGens = new int[WithinPath];
+    int _withinCount;
+
+    /// <summary>
+    /// The focused node was freed, or left the window: take focus off it and give it to the nearest node it was inside
+    /// that can hold it, or to none. Keys and text would otherwise go to a node no one sees. Returns whether focus moved.
+    /// </summary>
+    bool KeepFocusAttached()
+    {
+        var held = _focused;
+        if (held.IsAlive && Contains(held.Id))
+        {
+            return false;
+        }
+
+        MoveFocusOut(held, 0);
+        return true;
+    }
+
+    /// <summary>
+    /// <paramref name="id"/> is about to leave the window or show something else (a virtual list's row put aside or
+    /// given another item): if focus is inside it, focus lets go of it once the lists are settled, unless something
+    /// asks for focus first, as a list does to follow its focused item into the row now showing it. Otherwise keys and
+    /// text would go on to a node a reused row shows another item in.
+    /// </summary>
+    internal void Leaving(int id)
+    {
+        var held = _focused;
+        if (!held.IsAlive)
+        {
+            return;
+        }
+
+        var tree = _store.Tree;
+        for (int a = held.Id; a != 0; a = tree.Parent(a))
+        {
+            if (a == id)
+            {
+                _leaving = id;
+                _windowHost?.RequestFrame();
+                return;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Lets go of focus a row left (see <see cref="Leaving"/>) and of focus on a node no longer in the window. Returns
+    /// whether focus moved.
+    /// </summary>
+    bool SettleFocus()
+    {
+        int leaving = _leaving;
+        _leaving = 0;
+        var held = _focused;
+        if (leaving != 0 && held.IsAlive)
+        {
+            var tree = _store.Tree;
+            for (int a = held.Id; a != 0; a = tree.Parent(a))
+            {
+                if (a == leaving)
+                {
+                    MoveFocusOut(held, leaving);
+                    return true;
+                }
+            }
+        }
+
+        return held != default && KeepFocusAttached();
+    }
+
+    void MoveFocusOut(Node held, int leaving)
+    {
+        var tree = _store.Tree;
+        Node next = default;
+        int i = 0;
+        if (leaving != 0)
+        {
+            while (i < _withinCount && _withinIds[i] != leaving)
+            {
+                i++;
+            }
+
+            i++;
+        }
+
+        for (; i < _withinCount; i++)
+        {
+            int id = _withinIds[i];
+            if (id != held.Id && tree.IsLive(id, _withinGens[i]) && Contains(id) && _store.CanFocus(id))
+            {
+                next = new Node(_store, id, _withinGens[i]);
+                break;
+            }
+        }
+
+        using (Reactive.BatchScope())
+        {
+            for (int k = 0; k < _withinCount; k++)
+            {
+                if (tree.IsLive(_withinIds[k], _withinGens[k]))
+                {
+                    _store.SetState(_withinIds[k], NodeStates.FocusWithin, false);
+                }
+            }
+
+            _withinCount = 0;
+            _focused = default;
+            _focusVisible = false;
+            if (_spaceHeld != default)
+            {
+                ReleaseSpace();
+            }
+
+            if (held.IsAlive)
+            {
+                _store.SetState(held.Id, NodeStates.Focused, false);
+                _store.SetState(held.Id, NodeStates.FocusVisible, false);
+                _store.ShowRing(held.Id, false);
+                _store.FocusChanged(held.Id, focused: false);
+                tree.MarkChanged(held.Id, ChangeMarks.States);
+            }
+
+            _store.WindowFocus(this, default);
+        }
+
+        ResetBlink();
+        UpdateTextInput();
+        _accessDirty = true;
+        if (next.IsAlive)
+        {
+            SetFocus(next);
+        }
+    }
+
     bool _focusVisible;
+    int _leaving;
 
     internal bool FocusVisible => _focusVisible && _focused.IsAlive;
 
@@ -2776,6 +2931,8 @@ public sealed partial class SignalWindow : IDisposable
         _owner.Dispose();
         _store.RemoveWindow(_root.Id);
         _focused = _capture = default;
+        _withinCount = 0;
+        _leaving = 0;
         _blinkTimer.Cancel();
         _animationTimer.Cancel();
         _barTimer.Cancel();

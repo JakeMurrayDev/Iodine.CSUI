@@ -13,6 +13,9 @@ public sealed class VirtualRow<T>
     RowTraveler<T>[] _travelers = [];
     int _travelerCount;
 
+    /// <summary>Whether the list has put the row aside: it shows no item until it is given one again.</summary>
+    internal bool Parked { get; private set; }
+
     /// <summary>Initializes a new instance of the <see cref="VirtualRow{T}"/> class.</summary>
     /// <remarks>A <see cref="VirtualList{T}"/> makes its own rows; a row made here shows no item.</remarks>
     public VirtualRow()
@@ -40,6 +43,7 @@ public sealed class VirtualRow<T>
     /// <summary>The row stops showing its item: state for it is saved under the item's key.</summary>
     internal void Leave()
     {
+        Parked = true;
         for (int k = 0; k < _travelerCount; k++)
         {
             _travelers[k].Leave(ItemSignal.Peek());
@@ -49,6 +53,7 @@ public sealed class VirtualRow<T>
     /// <summary>The row shows a new item: state saved for it, or the initial value, is loaded.</summary>
     internal void Arrive()
     {
+        Parked = false;
         for (int k = 0; k < _travelerCount; k++)
         {
             _travelers[k].Arrive(ItemSignal.Peek());
@@ -421,6 +426,18 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         {
             for (int k = 0; k < _active.Count; k++)
             {
+                var row = _active[k];
+                int i = _first + k;
+                if (i >= _count || !EqualityComparer<T>.Default.Equals(row.Row.ItemSignal.Peek(), items[i]))
+                {
+                    LetGoOfFocus(row);
+                }
+
+                row.Row.Leave();
+            }
+
+            for (int k = 0; k < _active.Count; k++)
+            {
                 int i = _first + k;
                 if (i >= _count)
                 {
@@ -428,7 +445,6 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
                 }
 
                 var row = _active[k].Row;
-                row.Leave();
                 row.ItemSignal.Set(items[i]);
                 row.Arrive();
             }
@@ -579,6 +595,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
                 continue;
             }
 
+            LetGoOfFocus(_active[k]);
             _active[k].Row.Leave();
             _spare.Push(_active[k]);
         }
@@ -607,19 +624,37 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
                 slot.Row.ItemSignal.Set(_items[i]);
                 _next.Add(slot);
             }
-        }
-        _active.Clear();
-        _active.AddRange(_next);
-        _next.Clear();
-        _first = first;
-        _rows.Nodes.Clear();
-        for (int k = 0; k < _active.Count; k++)
-        {
-            _rows.Nodes.Add((_active[k].Node.Id, _active[k].Node.Gen));
-        }
 
-        store.RebuildChildren(_node.Id);
-        Spacers();
+            _active.Clear();
+            _active.AddRange(_next);
+            _next.Clear();
+            _first = first;
+            _rows.Nodes.Clear();
+            for (int k = 0; k < _active.Count; k++)
+            {
+                _rows.Nodes.Add((_active[k].Node.Id, _active[k].Node.Gen));
+            }
+
+            store.RebuildChildren(_node.Id);
+            foreach (var spare in _spare)
+            {
+                if (spare.Node.IsAlive && store.Tree.Parent(spare.Node.Id) == _node.Id)
+                {
+                    store.Tree.Unlink(spare.Node.Id);
+                }
+            }
+
+            Spacers();
+        }
+    }
+
+    /// <summary>A row is about to stop showing its item: focus inside it moves out first, so typing never reaches the next item it shows.</summary>
+    void LetGoOfFocus(Slot slot)
+    {
+        if (slot.Node.IsAlive)
+        {
+            _node.Store.Leaving(slot.Node.Id);
+        }
     }
 
     /// <summary>A new row, given item <paramref name="i"/> before it is built so its bindings never see an empty one.</summary>

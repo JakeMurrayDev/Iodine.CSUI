@@ -429,6 +429,268 @@ public class VirtualListTests
         open[visibleItem].Should().BeFalse();
     });
 
+    sealed class Drafts
+    {
+        public readonly Signal<IReadOnlyList<string>> Items;
+        public readonly RowState<string, string, string> State = RowState("", (string s) => s);
+        public readonly List<(VirtualRow<string> Row, Signal<string> Draft, Node Node)> Rows = new();
+        public readonly SignalWindow Window;
+        public VirtualList<string> List = null!;
+
+        public Drafts(IReadOnlyList<string> items)
+        {
+            Items = Signal(items);
+            Window = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(
+                List = UI.VirtualList(Items, 20, r =>
+                {
+                    var draft = State.For(r);
+                    var n = Div().H(20).Child(Text(() => r.Item + ": " + draft.Value));
+                    Rows.Add((r, draft, n));
+                    return n;
+                }, overscan: 2).W(400).H(200)));
+            Window.Draw();
+        }
+
+        public IEnumerable<(string Item, Signal<string> Draft)> Shown()
+        {
+            var tree = UiStore.Current.Tree;
+            var children = new HashSet<int>();
+            for (int child = tree.FirstChild(List.Node.Id); child != 0; child = tree.NextSibling(child))
+            {
+                children.Add(child);
+            }
+
+            return Rows.Where(x => x.Node.IsAlive && children.Contains(x.Node.Id)).Select(x => (x.Row.ItemSignal.Peek(), x.Draft));
+        }
+
+        public Signal<string> DraftOf(string item)
+        {
+            var showing = Shown().Where(x => x.Item == item).ToArray();
+            showing.Should().ContainSingle("{0} shows once among {1}", item, string.Join(", ", Shown().Select(x => x.Item)));
+            return showing[0].Draft;
+        }
+
+        public void Set(IReadOnlyList<string> items)
+        {
+            Items.Value = items;
+            Window.Draw();
+        }
+    }
+
+    [Fact]
+    public void Swapping_two_shown_rows_keeps_each_items_draft() => Run(_ =>
+    {
+        var d = new Drafts(["A", "B", "C"]);
+        d.DraftOf("B").Value = "draft for B";
+        d.Window.Draw();
+
+        d.Set(["B", "A", "C"]);
+        d.State["B"].Should().Be("draft for B");
+        d.State["A"].Should().BeEmpty();
+        d.DraftOf("B").Peek().Should().Be("draft for B");
+        d.DraftOf("A").Peek().Should().BeEmpty();
+    });
+
+    [Fact]
+    public void Turning_the_shown_rows_round_keeps_every_items_draft() => Run(_ =>
+    {
+        var d = new Drafts(["A", "B", "C", "D", "E"]);
+        foreach (var item in new[] { "A", "B", "C", "D", "E" })
+        {
+            d.DraftOf(item).Value = "draft for " + item;
+        }
+
+        d.Set(["E", "D", "C", "B", "A"]);
+        d.Set(["C", "A", "E", "B", "D"]);
+        foreach (var item in new[] { "A", "B", "C", "D", "E" })
+        {
+            d.State[item].Should().Be("draft for " + item);
+            d.DraftOf(item).Peek().Should().Be("draft for " + item);
+        }
+    });
+
+    [Fact]
+    public void Filtering_moves_a_draft_from_a_row_past_the_new_end_to_the_row_now_showing_its_item() => Run(_ =>
+    {
+        var d = new Drafts(["A", "B", "C", "D"]);
+        d.DraftOf("D").Value = "draft for D";
+        d.DraftOf("A").Value = "draft for A";
+
+        d.Set(["D"]);
+        d.State["D"].Should().Be("draft for D");
+        d.DraftOf("D").Peek().Should().Be("draft for D");
+        d.State["A"].Should().Be("draft for A");
+
+        d.Set(["A", "B", "C", "D"]);
+        d.DraftOf("A").Peek().Should().Be("draft for A");
+        d.DraftOf("D").Peek().Should().Be("draft for D");
+    });
+
+    [Fact]
+    public void Inserting_removing_and_replacing_items_keep_drafts_with_their_items() => Run(_ =>
+    {
+        var d = new Drafts(["A", "B", "C"]);
+        d.DraftOf("B").Value = "b";
+        d.DraftOf("C").Value = "c";
+
+        d.Set(["X", "A", "B", "C"]);
+        d.DraftOf("B").Peek().Should().Be("b");
+        d.DraftOf("C").Peek().Should().Be("c");
+        d.DraftOf("X").Peek().Should().BeEmpty();
+
+        d.Set(["X", "C"]);
+        d.DraftOf("C").Peek().Should().Be("c");
+        d.State["B"].Should().Be("b");
+
+        d.Set(["Y", "C"]);
+        d.DraftOf("Y").Peek().Should().BeEmpty();
+        d.DraftOf("C").Peek().Should().Be("c");
+    });
+
+    [Fact]
+    public void Drafts_follow_their_items_through_random_edits_scrolls_and_list_changes() => Run(_ =>
+    {
+        var random = new Random(20261213);
+        var all = Enumerable.Range(0, 60).Select(i => "K" + i).ToArray();
+        var model = new Dictionary<string, string>();
+        var d = new Drafts(all.Take(30).ToArray());
+        string Expected(string item) => model.GetValueOrDefault(item, "");
+        for (int step = 0; step < 3000; step++)
+        {
+            var current = d.Items.Peek();
+            switch (random.Next(7))
+            {
+                case 0 or 1:
+                {
+                    var shown = d.Shown().ToArray();
+                    if (shown.Length > 0)
+                    {
+                        var (item, draft) = shown[random.Next(shown.Length)];
+                        string value = random.Next(4) == 0 ? "" : "v" + step;
+                        draft.Value = value;
+                        model[item] = value;
+                    }
+
+                    break;
+                }
+                case 2:
+                {
+                    var item = all[random.Next(all.Length)];
+                    string value = random.Next(4) == 0 ? "" : "w" + step;
+                    d.State[item] = value;
+                    model[item] = value;
+                    break;
+                }
+                case 3:
+                    d.Set(current.OrderBy(_ => random.Next()).ToArray());
+                    break;
+                case 4:
+                    d.Set(all.Where(_ => random.Next(3) != 0).OrderBy(_ => random.Next()).Take(random.Next(0, 40)).ToArray());
+                    break;
+                case 5:
+                {
+                    var swapped = current.ToArray();
+                    if (swapped.Length > 1)
+                    {
+                        int i = random.Next(swapped.Length), j = random.Next(swapped.Length);
+                        (swapped[i], swapped[j]) = (swapped[j], swapped[i]);
+                    }
+
+                    d.Set(swapped);
+                    break;
+                }
+                default:
+                    d.List.ScrollToIndex(random.Next(Math.Max(1, current.Count)), ScrollAlign.Start);
+                    d.Window.Draw();
+                    break;
+            }
+
+            d.Window.Draw();
+            foreach (var (item, draft) in d.Shown())
+            {
+                draft.Peek().Should().Be(Expected(item), "step {0} shows {1}", step, item);
+            }
+
+            foreach (var item in all)
+            {
+                d.State[item].Should().Be(Expected(item), "step {0} keeps {1}", step, item);
+            }
+        }
+
+        d.Window.Dispose();
+        foreach (var item in all)
+        {
+            d.State[item].Should().Be(Expected(item));
+        }
+    });
+
+    [Fact]
+    public void A_field_in_a_row_that_scrolls_out_of_the_list_loses_focus_and_typing_edits_no_other_item() => Iodine.CSUI.Testing.TestWindow.Run(() =>
+    {
+        var items = Labels(200);
+        var drafts = RowState("", (string s) => s);
+        Node first = default;
+        using var w = new Iodine.CSUI.Testing.TestWindow(() => Div().SizeFull().Child(
+            UI.VirtualList<string>(() => items, 20, r =>
+            {
+                var field = TextField(drafts.For(r), "Draft").H(20);
+                if (r.IndexSignal.Peek() == 0)
+                {
+                    first = field;
+                }
+
+                return field;
+            }, overscan: 1).W(400).H(200)));
+        w.Click(first);
+        w.Type("a");
+        drafts["Item 0"].Should().Be("a");
+        w.Focused.Should().Be(first);
+
+        w.Wheel(new Point(100, 100), 3000);
+        w.Draw();
+        w.Type("b");
+        drafts["Item 0"].Should().Be("a");
+        foreach (var item in items.Skip(1))
+        {
+            drafts[item].Should().BeEmpty(because: "typing after {0} scrolled away went to {1}", "Item 0", item);
+        }
+
+        w.Focused.IsAlive.Should().BeFalse("the focused row went out of the list");
+    });
+
+    [Fact]
+    public void A_field_whose_row_is_given_another_item_by_a_reorder_loses_focus_and_typing_edits_neither_item() => Iodine.CSUI.Testing.TestWindow.Run(() =>
+    {
+        var items = Signal<IReadOnlyList<string>>(["A", "B", "C"]);
+        var drafts = RowState("", (string s) => s);
+        var fields = new List<(VirtualRow<string> Row, Node Field)>();
+        using var w = new Iodine.CSUI.Testing.TestWindow(() => Div().SizeFull().Child(
+            UI.VirtualList(items, 20, r =>
+            {
+                var field = TextField(drafts.For(r), "Draft").H(20);
+                fields.Add((r, field));
+                return field;
+            }).W(400).H(200)));
+        var b = fields.Single(f => f.Row.ItemSignal.Peek() == "B").Field;
+        w.Click(b);
+        w.Type("b");
+        drafts["B"].Should().Be("b");
+
+        items.Value = ["B", "A", "C"];
+        w.Draw();
+        w.Type("x");
+        drafts["A"].Should().BeEmpty();
+        drafts["B"].Should().Be("b");
+        w.Focused.Should().NotBe(b);
+
+        items.Value = ["B", "A", "C"];
+        var a = fields.Single(f => f.Row.ItemSignal.Peek() == "A").Field;
+        w.Click(a);
+        items.Value = ["B", "A", "C", "D"];
+        w.Draw();
+        w.Focused.Should().Be(a, "a row whose item stays the same keeps focus");
+    });
+
     [Fact]
     public void Row_state_outlives_its_list() => Run(_ =>
     {

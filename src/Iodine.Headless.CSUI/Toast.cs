@@ -982,7 +982,11 @@ public sealed class Toasts
             return false;
         }
 
-        _previous = focused;
+        if (!(focused.IsAlive && _viewport.Contains(focused)))
+        {
+            _previous = focused;
+        }
+
         Pause();
         _focused.Value = true;
         _viewport.Focus();

@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Runtime.ExceptionServices;
 
 namespace Iodine.CSUI;
 
@@ -153,7 +154,9 @@ public sealed class Form : IFormValidationHost
     readonly Signal<ImmutableArray<FormMessage>> _formMessages = new(ImmutableArray<FormMessage>.Empty);
     readonly Signal<bool> _submitting = new(false);
     readonly Signal<bool> _submitted = new(false);
-    CancellationTokenSource? _running;
+    CancellationTokenSource? _whole, _submit;
+    bool _callingSubmit;
+    int _sequence, _wholeLatest, _edits;
 
     /// <summary>Initializes a new instance of the <see cref="Form"/> class.</summary>
     /// <remarks>The form starts with no fields and no validators.</remarks>
@@ -233,9 +236,12 @@ public sealed class Form : IFormValidationHost
     /// <summary>Makes a node the form's submit button: Enter presses it, and pressing it submits.</summary>
     /// <param name="node">The node.</param>
     /// <returns><paramref name="node"/>, for chaining.</returns>
-    public Node SubmitButton(Node node) => node.DefaultButton().OnClick(_ => Submit());
-
-    void Submit() => _ = SubmitAsync().AsTask();
+    /// <remarks>An error the submit ends with goes to the nearest error boundary around the button.</remarks>
+    public Node SubmitButton(Node node)
+    {
+        var owner = Graph.Current.CurrentOwnerHandle;
+        return node.DefaultButton().OnClick(_ => Observe(SubmitAsync(), owner));
+    }
 
     /// <inheritdoc />
     public IDisposable AddValidator(IFormValidator validator)
@@ -247,8 +253,13 @@ public sealed class Form : IFormValidationHost
 
     /// <summary>Submits the form, running <see cref="OnSubmit"/> once no validator reports an error.</summary>
     /// <remarks>
-    /// Every field is touched, and every validator is asked about the whole form. When an error is reported, focus moves
-    /// to the first invalid field. A call while a submit is running does nothing and returns <see langword="false"/>.
+    /// <para>Every field is touched, and every validator is asked about the whole form. When an error is reported, focus
+    /// moves to the first invalid field. A call while a submit is running does nothing and returns
+    /// <see langword="false"/>.</para>
+    /// <para>The form is submitted only on a validation of what it holds now: when a field's value changes while the
+    /// validators are asked, or another validation of the whole form overtakes the submit's, they are asked again.
+    /// <see cref="Reset"/> ends the submit at once, even when a validator ignores its token, and nothing is submitted;
+    /// once <see cref="OnSubmit"/> runs, a reset cancels the token it was given.</para>
     /// </remarks>
     /// <returns><see langword="true"/> if the form was valid and submitted; otherwise, <see langword="false"/>.</returns>
     public async ValueTask<bool> SubmitAsync()
@@ -258,6 +269,8 @@ public sealed class Form : IFormValidationHost
             return false;
         }
 
+        var source = new CancellationTokenSource();
+        _submit = source;
         using (Reactive.BatchScope())
         {
             _submitted.Value = true;
@@ -265,37 +278,90 @@ public sealed class Form : IFormValidationHost
             {
                 field.Touch();
             }
+
+            _submitting.Value = true;
         }
 
-        _submitting.Value = true;
         try
         {
-            await ValidateAsync(FormValidationTrigger.Submit, null);
-            if (!IsValid)
+            while (true)
             {
-                FocusFirstInvalid();
-                return false;
+                int edits = _edits;
+                var (current, errors) = await Run(FormValidationTrigger.Submit, null);
+                if (source.IsCancellationRequested)
+                {
+                    return false;
+                }
+
+                if (!current || edits != _edits)
+                {
+                    continue;
+                }
+
+                if (errors || !IsValid)
+                {
+                    FocusFirstInvalid();
+                    return false;
+                }
+
+                break;
             }
 
             if (OnSubmit is { } submit)
             {
-                await submit(CancellationToken.None);
+                _callingSubmit = true;
+                try
+                {
+                    await submit(source.Token);
+                }
+                catch (OperationCanceledException) when (source.IsCancellationRequested)
+                {
+                    return false;
+                }
+                finally
+                {
+                    _callingSubmit = false;
+                }
             }
 
             return true;
         }
         finally
         {
-            _submitting.Value = false;
+            if (ReferenceEquals(_submit, source))
+            {
+                _submit = null;
+                _submitting.Value = false;
+            }
+
+            source.Dispose();
         }
     }
 
     /// <summary>Makes every field clean and untouched, clears every message, and runs <see cref="OnReset"/>.</summary>
+    /// <remarks>
+    /// Every validation under way is cancelled and its result dropped. A submit still validating ends at once without
+    /// submitting; one whose <see cref="OnSubmit"/> runs has its token cancelled.
+    /// </remarks>
     public void Reset()
     {
-        _running?.Cancel();
+        var submit = _submit;
+        bool abandoned = submit is not null && !_callingSubmit;
+        if (abandoned)
+        {
+            _submit = null;
+        }
+
+        var stale = Supersede(++_sequence);
+        submit?.Cancel();
+        Cancel(stale);
         using (Reactive.BatchScope())
         {
+            if (abandoned)
+            {
+                _submitting.Value = false;
+            }
+
             _submitted.Value = false;
             _formMessages.Value = ImmutableArray<FormMessage>.Empty;
             foreach (var field in _fields.Values)
@@ -312,35 +378,193 @@ public sealed class Form : IFormValidationHost
     }
 
     /// <summary>Asks every validator about the whole form, or about one field.</summary>
-    /// <remarks>A validation of the whole form cancels the one before it, whose result is then dropped.</remarks>
+    /// <remarks>
+    /// Results land in the order validations were asked for, whichever answers first. A validation of the whole form
+    /// cancels the one before it and the field validations under way, and a field's cancels the field's before it; the
+    /// result of a cancelled one is dropped, even when its validator ignores the token. A field's newer result is kept
+    /// over an older validation of the whole form, and a reset drops them all. A field validation is not asked for a
+    /// name no field of the form has.
+    /// </remarks>
     /// <param name="trigger">What asks.</param>
     /// <param name="fieldName">The field, or <see langword="null"/> for the whole form.</param>
-    /// <returns>A task that ends once every validator has answered.</returns>
-    public async ValueTask ValidateAsync(FormValidationTrigger trigger, string? fieldName)
+    /// <returns>A task that ends once every validator has answered, or the validation has been overtaken.</returns>
+    public async ValueTask ValidateAsync(FormValidationTrigger trigger, string? fieldName) => await Run(trigger, fieldName);
+
+    async ValueTask<(bool Current, bool Errors)> Run(FormValidationTrigger trigger, string? fieldName)
     {
-        CancellationTokenSource? source = null;
+        int sequence = ++_sequence;
+        FormField? field = null;
+        CancellationTokenSource source;
         if (fieldName is null)
         {
-            _running?.Cancel();
-            _running = source = new CancellationTokenSource();
+            var stale = Supersede(sequence);
+            _whole = source = new CancellationTokenSource();
+            Cancel(stale);
+        }
+        else if (_fields.TryGetValue(fieldName, out field))
+        {
+            source = field.Begin(sequence, out var before);
+            before?.Cancel();
+        }
+        else
+        {
+            return (false, false);
         }
 
-        var token = source?.Token ?? CancellationToken.None;
-        var request = new FormValidationRequest(trigger, fieldName);
-        var found = new List<FormMessage>();
-        foreach (var validator in _validators.ToArray())
+        List<FormMessage>? found = null;
+        try
         {
-            var result = await validator.ValidateAsync(request, token);
-            if (token.IsCancellationRequested)
+            if (!IsCurrent(sequence, field))
             {
-                return;
+                return (false, false);
             }
 
-            found.AddRange(result.Messages);
+            var request = new FormValidationRequest(trigger, fieldName);
+            var token = source.Token;
+            foreach (var validator in _validators.ToArray())
+            {
+                FormValidationResult result;
+                try
+                {
+                    result = await validator.ValidateAsync(request, token);
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
+                {
+                    return (false, false);
+                }
+
+                if (!IsCurrent(sequence, field))
+                {
+                    return (false, false);
+                }
+
+                if (result.Messages.Count > 0)
+                {
+                    (found ??= []).AddRange(result.Messages);
+                }
+            }
+        }
+        finally
+        {
+            if (field is null)
+            {
+                if (ReferenceEquals(_whole, source))
+                {
+                    _whole = null;
+                }
+            }
+            else
+            {
+                field.End(source);
+            }
         }
 
-        Apply(fieldName, found);
+        Apply(sequence, field, found);
+        return (true, HasError(found));
     }
+
+    bool IsCurrent(int sequence, FormField? field) => field is null
+        ? _wholeLatest == sequence
+        : field.Latest == sequence && _fields.TryGetValue(field.Name, out var held) && ReferenceEquals(held, field);
+
+    /// <summary>
+    /// Mark every validation asked for before <paramref name="sequence"/>, the whole form's and each field's, as
+    /// overtaken, and return their tokens' sources to cancel once the form's own state is settled: a cancellation can
+    /// run a validator's code, which may ask for a validation of its own.
+    /// </summary>
+    List<CancellationTokenSource>? Supersede(int sequence)
+    {
+        List<CancellationTokenSource>? stale = null;
+        if (sequence > _wholeLatest)
+        {
+            _wholeLatest = sequence;
+            if (_whole is { } whole)
+            {
+                _whole = null;
+                (stale ??= []).Add(whole);
+            }
+        }
+
+        foreach (var field in _fields.Values)
+        {
+            if (field.Supersede(sequence) is { } pending)
+            {
+                (stale ??= []).Add(pending);
+            }
+        }
+
+        return stale;
+    }
+
+    static void Cancel(List<CancellationTokenSource>? stale)
+    {
+        if (stale is null)
+        {
+            return;
+        }
+
+        foreach (var source in stale)
+        {
+            source.Cancel();
+        }
+    }
+
+    static bool HasError(List<FormMessage>? found)
+    {
+        if (found is not null)
+        {
+            foreach (var m in found)
+            {
+                if (m.Severity == MessageSeverity.Error)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Watch work a handler started without waiting for it: what it ends with goes to the error boundary above <paramref name="owner"/>.</summary>
+    internal static void Observe(ValueTask task, Owner owner)
+    {
+        if (task.IsCompletedSuccessfully)
+        {
+            task.GetAwaiter().GetResult();
+            return;
+        }
+
+        _ = Watch(task.AsTask(), owner);
+    }
+
+    static void Observe(ValueTask<bool> task, Owner owner)
+    {
+        if (task.IsCompletedSuccessfully)
+        {
+            task.GetAwaiter().GetResult();
+            return;
+        }
+
+        _ = Watch(task.AsTask(), owner);
+    }
+
+    static async Task Watch(Task task, Owner owner)
+    {
+        try
+        {
+            await task;
+        }
+        catch (Exception error)
+        {
+            if (!Graph.Current.TryRouteError(owner, error))
+            {
+                var held = ExceptionDispatchInfo.Capture(error);
+                Dispatcher.Current.Post(held.Throw);
+            }
+        }
+    }
+
+    internal void Edited() => _edits++;
 
     internal void Join(FormField field) => _fields[field.Name] = field;
 
@@ -359,33 +583,32 @@ public sealed class Form : IFormValidationHost
         _ => trigger == FormValidationTrigger.Change && _submitted.Value,
     };
 
-    void Apply(string? fieldName, List<FormMessage> found)
+    void Apply(int sequence, FormField? field, List<FormMessage>? found)
     {
         using (Reactive.BatchScope())
         {
-            if (fieldName is not null)
+            if (field is not null)
             {
-                if (_fields.TryGetValue(fieldName, out var only))
-                {
-                    only.SetMessages(found, fieldName);
-                }
-
+                field.SetMessages(found, reported: true);
                 return;
             }
 
             var rest = ImmutableArray.CreateBuilder<FormMessage>();
-            foreach (var m in found)
+            if (found is not null)
             {
-                if (m.FieldName is null || !_fields.ContainsKey(m.FieldName))
+                foreach (var m in found)
                 {
-                    rest.Add(m);
+                    if (m.FieldName is null || !_fields.ContainsKey(m.FieldName))
+                    {
+                        rest.Add(m);
+                    }
                 }
             }
 
-            _formMessages.Value = rest.ToImmutable();
-            foreach (var (name, field) in _fields)
+            _formMessages.Value = rest.Count == 0 ? ImmutableArray<FormMessage>.Empty : rest.ToImmutable();
+            foreach (var f in _fields.Values)
             {
-                field.SetMessages(found, name);
+                f.SetMessages(found, reported: f.Latest <= sequence);
             }
         }
     }
@@ -421,7 +644,9 @@ public sealed class FormField
     readonly Signal<bool> _filled = new(false);
     readonly Signal<ImmutableArray<FormMessage>> _messages = new(ImmutableArray<FormMessage>.Empty);
     readonly Signal<string?> _own = new(null);
+    readonly Owner _owner;
     Action? _rebase;
+    CancellationTokenSource? _pending;
 
     /// <summary>Initializes a new instance of the <see cref="FormField"/> class.</summary>
     /// <remarks>
@@ -436,8 +661,9 @@ public sealed class FormField
         ArgumentException.ThrowIfNullOrEmpty(name);
         Name = name;
         _form = Form.Current;
+        _owner = Graph.Current.CurrentOwnerHandle;
         _form?.Join(this);
-        UI.OnCleanup(() => _form?.Leave(this));
+        UI.OnCleanup(Leave);
     }
 
     /// <summary>Gets the field's name.</summary>
@@ -527,6 +753,9 @@ public sealed class FormField
 
     internal Node ControlNode { get; private set; }
 
+    /// <summary>Gets the sequence number of the newest validation asked for that covers the field.</summary>
+    internal int Latest { get; private set; }
+
     /// <summary>Makes a node the field's control, following the value it edits.</summary>
     /// <remarks>
     /// The value's changes make the field dirty and filled and validate it as the form's timing says, and focus leaving
@@ -553,6 +782,7 @@ public sealed class FormField
                     : !EqualityComparer<T>.Default.Equals(now, default!);
                 if (started)
                 {
+                    _form?.Edited();
                     Changed(FormValidationTrigger.Change);
                 }
 
@@ -623,19 +853,65 @@ public sealed class FormField
 
     internal void Rebase() => _rebase?.Invoke();
 
-    internal void SetMessages(List<FormMessage> found, string name)
+    internal void SetMessages(List<FormMessage>? found, bool reported)
     {
-        var mine = ImmutableArray.CreateBuilder<FormMessage>();
-        foreach (var m in found)
+        if (reported)
         {
-            if (m.FieldName == name)
+            ImmutableArray<FormMessage>.Builder? mine = null;
+            if (found is not null)
             {
-                mine.Add(m);
+                foreach (var m in found)
+                {
+                    if (m.FieldName == Name)
+                    {
+                        (mine ??= ImmutableArray.CreateBuilder<FormMessage>()).Add(m);
+                    }
+                }
             }
+
+            _messages.Value = mine is null ? ImmutableArray<FormMessage>.Empty : mine.ToImmutable();
         }
 
-        _messages.Value = mine.Count == 0 ? ImmutableArray<FormMessage>.Empty : mine.ToImmutable();
         _own.Value = Validate?.Invoke();
+    }
+
+    /// <summary>A validation of the field alone starts: it overtakes the one before, whose source is handed back to cancel.</summary>
+    internal CancellationTokenSource Begin(int sequence, out CancellationTokenSource? before)
+    {
+        Latest = sequence;
+        before = _pending;
+        return _pending = new CancellationTokenSource();
+    }
+
+    /// <summary>A validation that covers the field ended.</summary>
+    internal void End(CancellationTokenSource source)
+    {
+        if (ReferenceEquals(_pending, source))
+        {
+            _pending = null;
+        }
+    }
+
+    /// <summary>Validation <paramref name="sequence"/> of the whole form, or a reset, overtakes the field's own: hand back its source to cancel.</summary>
+    internal CancellationTokenSource? Supersede(int sequence)
+    {
+        if (sequence <= Latest)
+        {
+            return null;
+        }
+
+        Latest = sequence;
+        var pending = _pending;
+        _pending = null;
+        return pending;
+    }
+
+    void Leave()
+    {
+        _form?.Leave(this);
+        var pending = _pending;
+        _pending = null;
+        pending?.Cancel();
     }
 
     NodeStates States()
@@ -685,7 +961,7 @@ public sealed class FormField
         if (_form.ValidatesOn(trigger, this))
         {
             _own.Value = Validate?.Invoke();
-            _ = _form.ValidateAsync(trigger, Name);
+            Form.Observe(_form.ValidateAsync(trigger, Name), _owner);
         }
     }
 }

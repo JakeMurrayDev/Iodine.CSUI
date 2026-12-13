@@ -196,8 +196,9 @@ public sealed class SelectableList<TKey> : IKeyedSource
 
     /// <summary>Returns the row showing an item now, or <see langword="default"/> when none does.</summary>
     /// <param name="key">The item's key.</param>
-    /// <returns>The row.</returns>
-    public Node RowOf(TKey key) => _rows.TryGetValue(key, out var row) && row.IsAlive ? row : default;
+    /// <returns>The row: never one a virtual list has put aside, which shows no item.</returns>
+    public Node RowOf(TKey key) =>
+        _rows.TryGetValue(key, out var row) && row.IsAlive && !(_entries.TryGetValue(row, out var entry) && entry.Parked) ? row : default;
 
     /// <summary>Moves focus to an item, bringing it into view unless told not to.</summary>
     /// <param name="key">The item's key.</param>
@@ -355,7 +356,8 @@ public sealed class SelectableList<TKey> : IKeyedSource
     /// <param name="row">The virtual list's row.</param>
     /// <param name="key">The key of an item.</param>
     /// <returns>The node.</returns>
-    public Node Row<T>(Node node, VirtualRow<T> row, Func<T, TKey> key) => Row(node, () => key(row.Item));
+    public Node Row<T>(Node node, VirtualRow<T> row, Func<T, TKey> key) =>
+        Wire(node, new RowEntry(this, node, () => key(row.Item), () => row.Parked));
 
     /// <summary>Makes a node the row of the item a function names, following it as it changes.</summary>
     /// <param name="node">The row.</param>
@@ -1007,14 +1009,17 @@ public sealed class SelectableList<TKey> : IKeyedSource
     {
         public readonly SelectableList<TKey> List;
         public readonly Func<TKey>? Source;
+        readonly Func<bool>? _parked;
         readonly Node _node;
         TKey _key;
         bool _has;
 
         public RowEntry(SelectableList<TKey> list, Node node, TKey key) => (List, _node, _key) = (list, node, key);
 
-        public RowEntry(SelectableList<TKey> list, Node node, Func<TKey> source) =>
-            (List, _node, Source, _key) = (list, node, source, default!);
+        public RowEntry(SelectableList<TKey> list, Node node, Func<TKey> source, Func<bool>? parked = null) =>
+            (List, _node, Source, _parked, _key) = (list, node, source, parked, default!);
+
+        public bool Parked => _parked?.Invoke() == true;
 
         public TKey Key => Source is null ? _key : Source();
 
