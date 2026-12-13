@@ -165,6 +165,8 @@ public static class Reactive
     /// <param name="fn">The function to run, given the new owner. What it makes lives until that owner is
     /// disposed.</param>
     /// <returns>What <paramref name="fn"/> returns.</returns>
+    /// <remarks>If <paramref name="fn"/> throws, the owner is disposed, with what it made so far, before the error goes
+    /// on.</remarks>
     public static T Root<T>(Func<Owner, T> fn)
     {
         var g = Graph.Current;
@@ -173,6 +175,14 @@ public static class Reactive
         g.Listener = 0;
         g.CurrentOwner = root.Id;
         try { return fn(root); }
+        catch (Exception error)
+        {
+            g.Listener = pl;
+            g.CurrentOwner = po;
+            try { g.Dispose(root.Id, root.Gen); }
+            catch (Exception undone) { throw new AggregateException("Iodine: a root function failed, and a cleanup threw while undoing it.", error, undone); }
+            throw;
+        }
         finally { g.Listener = pl; g.CurrentOwner = po; }
     }
 
@@ -375,6 +385,7 @@ public sealed class Signal<T> : IDescribedSource
 {
     T _value;
     readonly IEqualityComparer<T>? _eq;
+    Graph? _graph;
     internal int Node, NodeGen;
 
     /// <summary>Initializes a new instance of the <see cref="Signal{T}"/> class.</summary>
@@ -409,9 +420,18 @@ public sealed class Signal<T> : IDescribedSource
     /// <summary>Gets or sets the value.</summary>
     /// <value>The value. Reading it inside a computation subscribes the computation; setting it does what
     /// <see cref="Set"/> does.</value>
+    /// <remarks>
+    /// A signal belongs to the thread whose computations first read it, the UI thread. Writing it on another thread,
+    /// or reading it in a computation there, throws <see cref="InvalidOperationException"/>: post the write to the UI
+    /// thread with <see cref="Dispatcher.Post(Action)"/>. Reading it outside a computation works on any thread.
+    /// </remarks>
     public T Value
     {
-        get => Read(Graph.Current);
+        get
+        {
+            var g = Graph.Existing;
+            return g is null ? _value : Read(g);
+        }
         set => Set(value);
     }
 
@@ -421,11 +441,40 @@ public sealed class Signal<T> : IDescribedSource
     {
         if (g.Listener != 0)
         {
+            if (_graph != g)
+            {
+                Join(g);
+            }
+
             g.TrackSource(this, ref Node, ref NodeGen);
         }
 
         return _value;
     }
+
+    void Join(Graph g)
+    {
+        if (_graph != null)
+        {
+            throw OtherThread();
+        }
+
+        _graph = g;
+    }
+
+    /// <summary>Throws when the signal belongs to another thread's computations than this one's.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    void CheckThread()
+    {
+        var g = _graph;
+        if (g != null && g != Graph.Existing)
+        {
+            throw OtherThread();
+        }
+    }
+
+    static InvalidOperationException OtherThread() => new(
+        $"Iodine: a Signal<{GraphNotes.TypeName<T>()}> was used on a thread other than the one whose UI reads it. Write it on that thread: Dispatcher.Post, or await InvokeAsync, from the thread doing the work.");
 
     /// <summary>Reads the value without subscribing the running computation.</summary>
     /// <returns>The value.</returns>
@@ -435,8 +484,10 @@ public sealed class Signal<T> : IDescribedSource
     /// Sets the value, and notifies the signal's observers if it differs from the current one by the signal's comparer.
     /// </summary>
     /// <param name="value">The new value.</param>
+    /// <exception cref="InvalidOperationException">The signal belongs to another thread's UI.</exception>
     public void Set(T value)
     {
+        CheckThread();
         if (_eq is null ? EqualityComparer<T>.Default.Equals(_value, value) : _eq.Equals(_value, value))
         {
             return;
@@ -457,17 +508,31 @@ public sealed class Signal<T> : IDescribedSource
     /// Changes the held value in place, such as a list, and notifies the signal's observers whether or not it changed.
     /// </summary>
     /// <param name="f">Changes the value.</param>
+    /// <exception cref="InvalidOperationException">The signal belongs to another thread's UI.</exception>
     public void Mutate(Action<T> f)
     {
+        CheckThread();
         f(_value);
         Notify();
     }
 
     /// <summary>Tells the signal's observers that its value changed.</summary>
-    /// <remarks>For a value changed in place without <see cref="Mutate"/>.</remarks>
+    /// <remarks>For a value changed in place without <see cref="Mutate"/>. A signal no computation has read yet has no
+    /// one to tell.</remarks>
+    /// <exception cref="InvalidOperationException">The signal belongs to another thread's UI.</exception>
     public void Notify()
     {
-        var g = Graph.Current;
+        var g = _graph;
+        if (g is null)
+        {
+            return;
+        }
+
+        if (g != Graph.Existing)
+        {
+            throw OtherThread();
+        }
+
         if (g.IsLive(Node, NodeGen))
         {
             g.MarkSubscribers(Node, State.Dirty);
@@ -488,11 +553,20 @@ public readonly struct Owner : IEquatable<Owner>
 
     /// <summary>Gets a value indicating whether the owner has been disposed.</summary>
     /// <value><see langword="true"/> if the owner is gone; otherwise, <see langword="false"/>.</value>
-    public bool IsDisposed => !Graph.Current.IsLive(Id, Gen);
+    /// <exception cref="InvalidOperationException">Asked on a thread with no UI.</exception>
+    public bool IsDisposed => Id == 0 || !Graph.ForHandle.IsLive(Id, Gen);
 
     /// <summary>Disposes the owner, with everything it made, and runs its cleanups.</summary>
-    /// <remarks>Disposing it again does nothing.</remarks>
-    public void Dispose() => Graph.Current.Dispose(Id, Gen);
+    /// <remarks>Disposing it again does nothing. Each cleanup runs even if one before it throws; the error is thrown
+    /// once all have run, or an <see cref="AggregateException"/> when more than one threw.</remarks>
+    /// <exception cref="InvalidOperationException">Called on a thread with no UI.</exception>
+    public void Dispose()
+    {
+        if (Id != 0)
+        {
+            Graph.ForHandle.Dispose(Id, Gen);
+        }
+    }
 
     /// <inheritdoc />
     public bool Equals(Owner o) => Id == o.Id && Gen == o.Gen;
@@ -513,11 +587,19 @@ public readonly struct Effect : IEquatable<Effect>
 
     /// <summary>Gets a value indicating whether the effect has been disposed.</summary>
     /// <value><see langword="true"/> if the effect is gone; otherwise, <see langword="false"/>.</value>
-    public bool IsDisposed => !Graph.Current.IsLive(Id, Gen);
+    /// <exception cref="InvalidOperationException">Asked on a thread with no UI.</exception>
+    public bool IsDisposed => Id == 0 || !Graph.ForHandle.IsLive(Id, Gen);
 
     /// <summary>Disposes the effect, so that it never runs again, with what it made.</summary>
     /// <remarks>Disposing it again does nothing.</remarks>
-    public void Dispose() => Graph.Current.Dispose(Id, Gen);
+    /// <exception cref="InvalidOperationException">Called on a thread with no UI.</exception>
+    public void Dispose()
+    {
+        if (Id != 0)
+        {
+            Graph.ForHandle.Dispose(Id, Gen);
+        }
+    }
 
     /// <summary>Gives the effect a name for DevTools' graph view.</summary>
     /// <param name="name">The name.</param>
@@ -553,19 +635,29 @@ public readonly struct Memo<T> : IEquatable<Memo<T>>
 
     /// <summary>Gets the memo's value, computing it first if an input changed.</summary>
     /// <value>The value. Reading it inside a computation subscribes the computation.</value>
-    public T Value => Graph.Current.ReadMemo<T>(Id, Gen, track: true);
+    /// <exception cref="InvalidOperationException">Read on a thread with no UI.</exception>
+    public T Value => Graph.ForHandle.ReadMemo<T>(Id, Gen, track: true);
 
     /// <summary>Reads the memo's value without subscribing the running computation.</summary>
     /// <returns>The value, brought up to date first if an input changed.</returns>
-    public T Peek() => Graph.Current.ReadMemo<T>(Id, Gen, track: false);
+    /// <exception cref="InvalidOperationException">Read on a thread with no UI.</exception>
+    public T Peek() => Graph.ForHandle.ReadMemo<T>(Id, Gen, track: false);
 
     /// <summary>Gets a value indicating whether the memo has been disposed.</summary>
     /// <value><see langword="true"/> if the memo is gone; otherwise, <see langword="false"/>.</value>
-    public bool IsDisposed => !Graph.Current.IsLive(Id, Gen);
+    /// <exception cref="InvalidOperationException">Asked on a thread with no UI.</exception>
+    public bool IsDisposed => Id == 0 || !Graph.ForHandle.IsLive(Id, Gen);
 
     /// <summary>Disposes the memo.</summary>
     /// <remarks>Disposing it again does nothing.</remarks>
-    public void Dispose() => Graph.Current.Dispose(Id, Gen);
+    /// <exception cref="InvalidOperationException">Called on a thread with no UI.</exception>
+    public void Dispose()
+    {
+        if (Id != 0)
+        {
+            Graph.ForHandle.Dispose(Id, Gen);
+        }
+    }
 
     /// <summary>Gives the memo a name for DevTools' graph view.</summary>
     /// <param name="name">The name.</param>
@@ -731,12 +823,51 @@ public sealed class SetSelector<TKey> : IKeyedSource where TKey : notnull
 /// The graph records of a keyed source, one per observed key. A key's graph node keeps the key's slot here (in its
 /// Slot), so releasing a node finds its key without a second dictionary. Freed slots chain through a free list.
 /// </summary>
-internal sealed class KeyedNodes<TKey> where TKey : notnull
+internal sealed class KeyedNodes<TKey> : ITrimmable where TKey : notnull
 {
     readonly Dictionary<TKey, int> _nodes = new();
     TKey[] _keys = [];
     int[] _nextFree = [];
     int _slots, _freeSlot = -1;
+    bool _kept;
+
+    public long ReservedBytes =>
+        (long)_keys.Length * (Unsafe.SizeOf<TKey>() + sizeof(int)) + (long)_nodes.EnsureCapacity(0) * (Unsafe.SizeOf<TKey>() + 4 * sizeof(int));
+
+    /// <summary>Give back the key slots above the highest one in use, and the map's spare room.</summary>
+    public void TrimExcess()
+    {
+        var free = new bool[_slots];
+        for (int f = _freeSlot; f >= 0; f = _nextFree[f])
+        {
+            free[f] = true;
+        }
+
+        int top = _slots;
+        while (top > 0 && free[top - 1])
+        {
+            top--;
+        }
+
+        _freeSlot = -1;
+        for (int f = top - 1; f >= 0; f--)
+        {
+            if (free[f])
+            {
+                _nextFree[f] = _freeSlot;
+                _freeSlot = f;
+            }
+        }
+
+        _slots = top;
+        if (top < _keys.Length)
+        {
+            Array.Resize(ref _keys, top);
+            Array.Resize(ref _nextFree, top);
+        }
+
+        _nodes.TrimExcess();
+    }
 
     /// <summary>Subscribe the running computation to <paramref name="key"/>, if one is running.</summary>
     public void Track(IKeyedSource owner, TKey key)
@@ -760,6 +891,12 @@ internal sealed class KeyedNodes<TKey> where TKey : notnull
             {
                 if (_slots == _keys.Length)
                 {
+                    if (!_kept)
+                    {
+                        _kept = true;
+                        g.Keep(this);
+                    }
+
                     int n = Math.Max(16, _slots * 2);
                     Array.Resize(ref _keys, n);
                     Array.Resize(ref _nextFree, n);
@@ -788,6 +925,16 @@ internal sealed class KeyedNodes<TKey> where TKey : notnull
         _nextFree[slot] = _freeSlot;
         _freeSlot = slot;
     }
+}
+
+/// <summary>Storage the graph trims and counts along with its own arrays.</summary>
+internal interface ITrimmable
+{
+    /// <summary>The bytes its arrays hold, used or not.</summary>
+    long ReservedBytes { get; }
+
+    /// <summary>Give back what lies above what is in use.</summary>
+    void TrimExcess();
 }
 
 /// <summary>A source made of several graph records (one per key) that must forget a key when it is released.</summary>
@@ -985,12 +1132,51 @@ internal sealed class MemoOps<T> : ComputeOps
 }
 
 /// <summary>Values of one type, indexed by slot; freed slots are reused.</summary>
-internal sealed class ValueStore<T>
+internal sealed class ValueStore<T> : ITrimmable
 {
     public T[] Values = new T[64];
     int _count = 1;
     int[] _free = new int[16];
     int _freeCount;
+
+    public long ReservedBytes => (long)Values.Length * Unsafe.SizeOf<T>() + (long)_free.Length * sizeof(int);
+
+    /// <summary>Give back the slots above the highest one in use, and the free list's spare room.</summary>
+    public void TrimExcess()
+    {
+        var free = new bool[_count];
+        for (int i = 0; i < _freeCount; i++)
+        {
+            free[_free[i]] = true;
+        }
+
+        int top = _count;
+        while (top > 1 && free[top - 1])
+        {
+            top--;
+        }
+
+        int kept = 0;
+        for (int i = 0; i < _freeCount; i++)
+        {
+            if (_free[i] < top)
+            {
+                _free[kept++] = _free[i];
+            }
+        }
+
+        _freeCount = kept;
+        _count = top;
+        if (Math.Max(64, top) < Values.Length)
+        {
+            Array.Resize(ref Values, Math.Max(64, top));
+        }
+
+        if (Math.Max(16, kept) < _free.Length)
+        {
+            Array.Resize(ref _free, Math.Max(16, kept));
+        }
+    }
 
     public int Alloc()
     {
@@ -1044,6 +1230,20 @@ internal sealed class Graph
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get => t_current ??= new Graph();
     }
+
+    /// <summary>This thread's graph, or null when nothing reactive has run on it.</summary>
+    internal static Graph? Existing
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => t_current;
+    }
+
+    /// <summary>
+    /// The graph a handle (an owner, effect or memo) is used in: this thread's. A thread with none, such as a pool
+    /// thread an await resumed on, made no handle, so using one there is a mistake.
+    /// </summary>
+    internal static Graph ForHandle => t_current ?? throw new InvalidOperationException(
+        "Iodine: an owner, effect or memo was used on a thread with no UI. Use it on the UI thread: Dispatcher.Post, or await InvokeAsync, from the thread doing the work.");
 
     /// <summary>
     /// Everything about one node in one record (72 bytes), so running an effect touches one or two
@@ -1220,7 +1420,38 @@ internal sealed class Graph
 
     int _genFloor;
 
-    internal long ReservedBytes => (long)Nodes.Length * Unsafe.SizeOf<NodeData>() + (long)Links.Length * Unsafe.SizeOf<Link>();
+    readonly List<WeakReference<ITrimmable>> _kept = new();
+
+    /// <summary>Trim and count <paramref name="storage"/> with the graph for as long as something else keeps it.</summary>
+    internal void Keep(ITrimmable storage) => _kept.Add(new WeakReference<ITrimmable>(storage));
+
+    internal long ReservedBytes
+    {
+        get
+        {
+            long bytes = (long)Nodes.Length * Unsafe.SizeOf<NodeData>() + (long)Links.Length * Unsafe.SizeOf<Link>()
+                + (long)_cleanupFn.Length * (2 * IntPtr.Size + sizeof(int))
+                + (long)(_queue.Length + _running.Length + _ancestors.Length + _dispose.Length) * 2 * sizeof(int)
+                + (Notes?.ReservedBytes ?? 0);
+            foreach (var store in _stores)
+            {
+                if (store is ITrimmable t)
+                {
+                    bytes += t.ReservedBytes;
+                }
+            }
+
+            foreach (var weak in _kept)
+            {
+                if (weak.TryGetTarget(out var t))
+                {
+                    bytes += t.ReservedBytes;
+                }
+            }
+
+            return bytes;
+        }
+    }
 
     /// <summary>
     /// Give back node and link slots above the highest live one (all of them once nothing is live) and
@@ -1323,6 +1554,81 @@ internal sealed class Graph
 
         _cleanupHeads.TrimExcess();
         _applies.TrimExcess();
+        TrimCleanups();
+        TrimStack(ref _queue, _queueCount, 64);
+        TrimStack(ref _running, 0, 64);
+        TrimStack(ref _ancestors, _ancestorCount, 32);
+        TrimStack(ref _dispose, _disposeCount, 64);
+        foreach (var store in _stores)
+        {
+            (store as ITrimmable)?.TrimExcess();
+        }
+
+        _kept.RemoveAll(static weak => !weak.TryGetTarget(out _));
+        foreach (var weak in _kept)
+        {
+            if (weak.TryGetTarget(out var t))
+            {
+                t.TrimExcess();
+            }
+        }
+
+        Notes?.TrimExcess(_nodeCount);
+    }
+
+    static void TrimStack(ref (int Id, int Gen)[] stack, int count, int floor)
+    {
+        if (Math.Max(floor, count) < stack.Length)
+        {
+            Array.Resize(ref stack, Math.Max(floor, count));
+        }
+    }
+
+    void TrimCleanups()
+    {
+        int top = _cleanupCount;
+        while (top > 1 && _cleanupFn[top - 1] is null)
+        {
+            top--;
+        }
+
+        if (top < _cleanupCount)
+        {
+            int head = 0, tail = 0;
+            for (int f = _freeCleanup; f != 0;)
+            {
+                int next = _cleanupNext[f];
+                if (f < top)
+                {
+                    if (tail == 0)
+                    {
+                        head = f;
+                    }
+                    else
+                    {
+                        _cleanupNext[tail] = f;
+                    }
+
+                    tail = f;
+                }
+                f = next;
+            }
+            if (tail != 0)
+            {
+                _cleanupNext[tail] = 0;
+            }
+
+            _freeCleanup = head;
+            _cleanupCount = top;
+        }
+
+        int cap = Math.Max(64, top);
+        if (cap < _cleanupFn.Length)
+        {
+            Array.Resize(ref _cleanupFn, cap);
+            Array.Resize(ref _cleanupState, cap);
+            Array.Resize(ref _cleanupNext, cap);
+        }
     }
 
     void FreeNode(int id)
@@ -1345,7 +1651,9 @@ internal sealed class Graph
     /// <summary>
     /// A new owner. It sees the context values the code creating it sees: those of its parent, or for a
     /// detached owner (a list row, a branch) those of the owner running now. An owner's record keeps them in
-    /// <see cref="NodeData.Target"/>, which owners do not otherwise use.
+    /// <see cref="NodeData.Target"/>, which owners do not otherwise use. A detached owner made while a computation
+    /// runs keeps that computation in <see cref="NodeData.Slot"/> and <see cref="NodeData.Aux"/>, also unused by
+    /// owners, so that <see cref="RunTop"/> brings it up to date before anything the owner holds.
     /// </summary>
     internal Owner CreateOwner(int parent, ContextFrame? provide = null)
     {
@@ -1356,8 +1664,15 @@ internal sealed class Graph
             frame = provide;
         }
         int id = AllocNode(NodeKind.Owner, parent);
-        Nodes[id].Target = frame;
-        return new Owner(id, Nodes[id].Gen);
+        ref var n = ref Nodes[id];
+        n.Target = frame;
+        if (parent == 0 && CurrentOwner != 0)
+        {
+            n.Slot = CurrentOwner;
+            n.Aux = Nodes[CurrentOwner].Gen;
+        }
+
+        return new Owner(id, n.Gen);
     }
 
     /// <summary>The context values seen from <paramref name="node"/>: those of the nearest owner at or above it.</summary>
@@ -1411,10 +1726,16 @@ internal sealed class Graph
     /// <summary>
     /// Run code that <paramref name="owner"/> made but the frame loop calls (a timer, a frame callback) as if
     /// inside it: what it makes belongs to the owner, context reads see the owner's, nothing is tracked, and an
-    /// error goes to the nearest error boundary above the owner, or on up as before when there is none.
+    /// error goes to the nearest error boundary above the owner, or on up as before when there is none. Once the owner
+    /// is gone the code doesn't run: its cleanup should have stopped it, and what it made would belong to nothing.
     /// </summary>
     internal void RunAs<TArg>(Owner owner, Action<TArg> action, TArg arg)
     {
+        if (owner.Id != 0 && !IsLive(owner.Id, owner.Gen))
+        {
+            return;
+        }
+
         var (pl, po) = (Listener, CurrentOwner);
         Listener = 0;
         CurrentOwner = owner.Id;
@@ -1468,6 +1789,7 @@ internal sealed class Graph
         n.Slot = slot; n.Aux = aux;
         int gen = n.Gen;
         Update(id);
+        FlushQueued();
         return new Effect(id, gen);
     }
 
@@ -1534,6 +1856,7 @@ internal sealed class Graph
         if (Nodes[id].State != State.Clean)
         {
             UpdateIfNecessary(id);
+            FlushQueued();
             if (!IsLive(id, gen))
             {
                 throw new ObjectDisposedException(nameof(Memo<T>));
@@ -1811,6 +2134,18 @@ internal sealed class Graph
         }
     }
 
+    /// <summary>
+    /// Run what a computation's writes queued, once no computation is running: a run is a batch, so what it writes
+    /// takes effect after it ends, and a computation that changes what it read runs again then.
+    /// </summary>
+    void FlushQueued()
+    {
+        if (_queueCount != 0 && BatchDepth == 0 && !_flushing)
+        {
+            Flush();
+        }
+    }
+
     internal void Flush()
     {
         if (_flushing)
@@ -1819,13 +2154,28 @@ internal sealed class Graph
         }
 
         _flushing = true;
-        int ancestors = _ancestorCount, disposals = _disposeCount;
+        int ancestors = _ancestorCount, disposals = _disposeCount, rounds = 0;
         ExceptionDispatchInfo? first = null;
         List<Exception>? errors = null;
         try
         {
             while (_queueCount > 0)
             {
+                if (++rounds > MaxRounds)
+                {
+                    for (int i = 0; i < _queueCount; i++)
+                    {
+                        var (id, gen) = _queue[i];
+                        if (IsLive(id, gen))
+                        {
+                            Nodes[id].State = State.Clean;
+                        }
+                    }
+
+                    _queueCount = 0;
+                    throw new InvalidOperationException($"Iodine: effects went on changing what they read for {MaxRounds} rounds after one write; one probably writes a value it reads every time it runs.");
+                }
+
                 (_queue, _running) = (_running, _queue);
                 int count = _queueCount;
                 _queueCount = 0;
@@ -1869,7 +2219,14 @@ internal sealed class Graph
         first?.Throw();
     }
 
-    /// <summary>Update stale owners top-down so a parent that will dispose this effect runs first.</summary>
+    /// <summary>The most rounds of effects one write may run, each round the effects the one before made stale.</summary>
+    internal const int MaxRounds = 100_000;
+
+    /// <summary>
+    /// Update stale owners top-down so a parent that will dispose this effect runs first. A detached owner, such as a
+    /// list row's or a branch's, counts the computation that made it as its parent here, so the list or the branch
+    /// is brought up to date before anything in a row or branch it is removing.
+    /// </summary>
     void RunTop(int id, int gen)
     {
         if (!IsLive(id, gen) || Nodes[id].State == State.Clean)
@@ -1878,7 +2235,7 @@ internal sealed class Graph
         }
 
         int baseCount = _ancestorCount;
-        for (int n = id; n != 0; n = Nodes[n].Parent)
+        for (int n = id; n != 0; n = Above(n))
         {
             var k = Nodes[n].Kind;
             if ((k == NodeKind.Effect || k == NodeKind.Memo) && Nodes[n].State != State.Clean)
@@ -1900,6 +2257,18 @@ internal sealed class Graph
             }
         }
         _ancestorCount = baseCount;
+    }
+
+    /// <summary>The node <paramref name="n"/> belongs to, or for a detached owner the computation that made it, while that lives.</summary>
+    int Above(int n)
+    {
+        ref var node = ref Nodes[n];
+        if (node.Parent != 0)
+        {
+            return node.Parent;
+        }
+
+        return node.Kind == NodeKind.Owner && node.Slot != 0 && IsLive(node.Slot, node.Aux) ? node.Slot : 0;
     }
 
     internal void UpdateIfNecessary(int c)
@@ -1939,9 +2308,29 @@ internal sealed class Graph
             NotesNow.Ran(c, gen);
         }
 
-        CleanupOwned(c);
+        ExceptionDispatchInfo? cleanupError = null;
+        try { CleanupOwned(c); }
+        catch (Exception error) { cleanupError = ExceptionDispatchInfo.Capture(error); }
         if (Nodes[c].Gen != gen)
         {
+            cleanupError?.Throw();
+            return;
+        }
+
+        if (cleanupError != null)
+        {
+            Nodes[c].State = State.Clean;
+            if (Nodes[c].Kind == NodeKind.Memo)
+            {
+                KeepError(c, cleanupError);
+                return;
+            }
+
+            if (!RouteError(c, cleanupError.SourceException))
+            {
+                cleanupError.Throw();
+            }
+
             return;
         }
 
@@ -1951,6 +2340,8 @@ internal sealed class Graph
         ref var starting = ref Nodes[c];
         starting.DepsTail = 0;
         starting.Marks |= NodeMarks.Running;
+        starting.State = State.Clean;
+        BatchDepth++;
         bool changed;
         try
         {
@@ -1958,6 +2349,7 @@ internal sealed class Graph
         }
         catch (Exception error)
         {
+            BatchDepth--;
             Listener = pl; CurrentOwner = po;
             Nodes[c].Marks &= ~NodeMarks.Running;
             if (Nodes[c].Gen != gen)
@@ -1970,9 +2362,7 @@ internal sealed class Graph
             Nodes[c].State = State.Clean;
             if (Nodes[c].Kind == NodeKind.Memo)
             {
-                _errors[c] = ExceptionDispatchInfo.Capture(error);
-                Nodes[c].Marks |= NodeMarks.Error;
-                MarkReadersDirty(c);
+                KeepError(c, ExceptionDispatchInfo.Capture(error));
                 return;
             }
 
@@ -1983,6 +2373,7 @@ internal sealed class Graph
 
             throw;
         }
+        BatchDepth--;
         Listener = pl;
         CurrentOwner = po;
         ref var ran = ref Nodes[c];
@@ -1994,7 +2385,6 @@ internal sealed class Graph
         }
 
         EndTracking(c);
-        ran.State = State.Clean;
         if ((ran.Marks & NodeMarks.Error) != 0)
         {
             _errors.Remove(c);
@@ -2008,11 +2398,29 @@ internal sealed class Graph
         }
     }
 
+    /// <summary>A memo's run, or the cleanup before it, threw: it keeps the error, and its readers get it when they read.</summary>
+    void KeepError(int c, ExceptionDispatchInfo error)
+    {
+        _errors[c] = error;
+        Nodes[c].Marks |= NodeMarks.Error;
+        MarkReadersDirty(c);
+    }
+
+    /// <summary>
+    /// A memo's value changed: its readers must run again. A reader running now that is still clean is the one whose
+    /// read brought the memo up to date, or runs inside it, and gets the new value in this run.
+    /// </summary>
     void MarkReadersDirty(int c)
     {
         for (int l = Nodes[c].SubsHead; l != 0; l = Links[l].NextSub)
         {
-            Nodes[Links[l].Sub].State = State.Dirty;
+            ref var reader = ref Nodes[Links[l].Sub];
+            if ((reader.Marks & NodeMarks.Running) != 0 && reader.State == State.Clean)
+            {
+                continue;
+            }
+
+            reader.State = State.Dirty;
         }
     }
 
@@ -2024,9 +2432,15 @@ internal sealed class Graph
         }
     }
 
-    /// <summary>Dispose everything an owner owns (newest first), then run its cleanups (newest first).</summary>
+    /// <summary>
+    /// Dispose everything an owner owns (newest first), then run its cleanups (newest first). One that throws doesn't
+    /// stop the rest: the whole teardown runs, then the error is thrown, or an <see cref="AggregateException"/> when
+    /// more than one threw.
+    /// </summary>
     void CleanupOwned(int o)
     {
+        ExceptionDispatchInfo? first = null;
+        List<Exception>? errors = null;
         int child = Nodes[o].FirstChild;
         if (child != 0)
         {
@@ -2050,13 +2464,15 @@ internal sealed class Graph
                 var (id, gen) = _dispose[i];
                 if (IsLive(id, gen))
                 {
-                    DisposeNode(id, detach: false);
+                    try { DisposeNode(id, detach: false); }
+                    catch (Exception error) { Collect(error, ref first, ref errors); }
                 }
             }
             _disposeCount = baseCount;
         }
         if ((Nodes[o].Marks & NodeMarks.Cleanups) == 0)
         {
+            ThrowCollected(first, errors);
             return;
         }
 
@@ -2072,17 +2488,44 @@ internal sealed class Graph
             _cleanupNext[c] = _freeCleanup;
             _freeCleanup = c;
             LiveCleanups--;
-            if (state is null)
+            try
             {
-                ((Action)fn)();
+                if (state is null)
+                {
+                    ((Action)fn)();
+                }
+                else
+                {
+                    ((Action<object>)fn)(state);
+                }
             }
-            else
-            {
-                ((Action<object>)fn)(state);
-            }
+            catch (Exception error) { Collect(error, ref first, ref errors); }
 
             c = next;
         }
+        ThrowCollected(first, errors);
+    }
+
+    static void Collect(Exception error, ref ExceptionDispatchInfo? first, ref List<Exception>? errors)
+    {
+        if (first is null)
+        {
+            first = ExceptionDispatchInfo.Capture(error);
+        }
+        else
+        {
+            (errors ??= [first.SourceException]).Add(error);
+        }
+    }
+
+    static void ThrowCollected(ExceptionDispatchInfo? first, List<Exception>? errors)
+    {
+        if (errors is not null)
+        {
+            throw new AggregateException("Iodine: more than one cleanup threw while disposing.", errors).Flatten();
+        }
+
+        first?.Throw();
     }
 
     /// <summary>
@@ -2098,7 +2541,19 @@ internal sealed class Graph
         }
 
         Nodes[id].Gen++;
-        CleanupOwned(id);
+        try { CleanupOwned(id); }
+        catch
+        {
+            Unlink(id, detach);
+            throw;
+        }
+
+        Unlink(id, detach);
+    }
+
+    /// <summary>The rest of disposing a node once what it owns and its cleanups are done.</summary>
+    void Unlink(int id, bool detach)
+    {
         DetachLinks(id);
         if (detach)
         {
@@ -2142,10 +2597,13 @@ internal sealed class Graph
     /// </summary>
     void FinishDisposal(int id)
     {
-        CleanupOwned(id);
-        DetachLinks(id);
-        Nodes[id].Ops?.Release(this, id);
-        FreeNode(id);
+        try { CleanupOwned(id); }
+        finally
+        {
+            DetachLinks(id);
+            Nodes[id].Ops?.Release(this, id);
+            FreeNode(id);
+        }
     }
 
     void DetachLinks(int id)

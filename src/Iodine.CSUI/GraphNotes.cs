@@ -89,6 +89,18 @@ internal sealed class GraphNotes
         r.Runs++;
     }
 
+    internal long ReservedBytes => (long)_runs.Length * 2 * sizeof(int);
+
+    /// <summary>Give back the run counts kept for records at or above <paramref name="top"/>, which no longer exist.</summary>
+    internal void TrimExcess(int top)
+    {
+        int cap = top <= 1 ? 0 : Math.Max(256, top);
+        if (cap < _runs.Length)
+        {
+            Array.Resize(ref _runs, cap);
+        }
+    }
+
     internal int Runs(int id, int gen) => id < _runs.Length && _runs[id].Gen == gen ? _runs[id].Runs : 0;
 
     internal void Made(int id, int gen, string file, int line)

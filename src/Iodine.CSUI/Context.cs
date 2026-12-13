@@ -138,7 +138,7 @@ internal sealed class BoundarySegment : Segment, IErrorSink
             var log = store.BeginCreationLog(out var outer);
             _building = true;
             _pending = null;
-            try { node = Reactive.RunWithOwner(_branch, _content); }
+            try { node = store.Build(_branch, _content, static c => c()); }
             catch (Exception ex) { _pending ??= ex; }
             finally
             {
@@ -147,19 +147,13 @@ internal sealed class BoundarySegment : Segment, IErrorSink
             }
             if (_pending != null)
             {
-                _branch.Dispose();
-                foreach (var made in log)
-                {
-                    if (store.Tree.IsLive(made.Id, made.Gen) && store.Tree.Parent(made.Id) == 0)
-                    {
-                        store.FreeSubtree(made.Id);
-                    }
-                }
-
-                _error = _pending;
+                var undone = store.RollBack(_branch, log);
+                _error = undone == null ? _pending : new AggregateException(_pending, undone);
                 _pending = null;
                 node = default;
             }
+
+            outer?.AddRange(log);
             store.ReturnCreationLog(log);
         }
         if (_error != null)

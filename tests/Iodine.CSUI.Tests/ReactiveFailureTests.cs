@@ -310,4 +310,337 @@ public class ReactiveFailureTests
         owner.Dispose();
         Reactive.LiveCounts.Should().Be(before);
     });
+
+    [Fact]
+    public void A_cleanup_that_throws_lets_the_rest_of_the_teardown_run_then_throws() => InGraph(before =>
+    {
+        var s = Signal(0);
+        int older = 0, newer = 0, runs = 0;
+        var owner = Root(o =>
+        {
+            OnCleanup(() => older++);
+            Effect(() => { _ = s.Value; runs++; });
+            Effect(() => OnCleanup(() => throw new InvalidOperationException("cleanup")));
+            OnCleanup(() => newer++);
+            return o;
+        });
+        var dispose = () => owner.Dispose();
+        dispose.Should().Throw<InvalidOperationException>().WithMessage("cleanup");
+        owner.IsDisposed.Should().BeTrue();
+        (older, newer).Should().Be((1, 1));
+        s.Value = 1;
+        runs.Should().Be(1);
+        dispose.Should().NotThrow();
+        Reactive.LiveCounts.Should().Be(before);
+    });
+
+    [Fact]
+    public void Cleanups_that_throw_come_out_together_once_the_whole_teardown_ran() => InGraph(before =>
+    {
+        int ran = 0;
+        var owner = Root(o =>
+        {
+            OnCleanup(() => { ran++; throw new InvalidOperationException("one"); });
+            Effect(() => OnCleanup(() => { ran++; throw new ArgumentException("two"); }));
+            OnCleanup(() => ran++);
+            return o;
+        });
+        var dispose = () => owner.Dispose();
+        dispose.Should().Throw<AggregateException>().Which.InnerExceptions.Select(e => e.Message).Should().BeEquivalentTo("one", "two");
+        ran.Should().Be(3);
+        Reactive.LiveCounts.Should().Be(before);
+    });
+
+    [Fact]
+    public void A_cleanup_that_throws_before_its_effect_runs_again_comes_out_of_the_write_and_the_effect_runs_on_the_next() => InGraph(before =>
+    {
+        var s = Signal(0);
+        int runs = 0;
+        var owner = Root(o =>
+        {
+            Effect(() =>
+            {
+                int v = s.Value;
+                runs++;
+                OnCleanup(() =>
+                {
+                    if (v == 0)
+                    {
+                        throw new InvalidOperationException("old run");
+                    }
+                });
+            });
+            return o;
+        });
+        var write = () => s.Value = 1;
+        write.Should().Throw<InvalidOperationException>().WithMessage("old run");
+        runs.Should().Be(1);
+        Graph.Current.Validate();
+        s.Value = 2;
+        runs.Should().Be(2);
+        owner.Dispose();
+        Reactive.LiveCounts.Should().Be(before);
+    });
+
+    [Fact]
+    public void An_effect_that_writes_what_it_read_runs_again_after_its_run_not_inside_it() => InGraph(before =>
+    {
+        var s = Signal(0);
+        int depth = 0, deepest = 0, runs = 0, seen = -1;
+        var owner = Root(o =>
+        {
+            Effect(() =>
+            {
+                depth++;
+                deepest = Math.Max(deepest, depth);
+                runs++;
+                int v = s.Value;
+                Effect(() => { });
+                if (v < 1)
+                {
+                    s.Value = v + 1;
+                }
+
+                seen = v;
+                depth--;
+            });
+            return o;
+        });
+        (deepest, runs, s.Peek(), seen).Should().Be((1, 2, 1, 1));
+        runs = 0;
+        s.Value = -5;
+        (runs, s.Peek(), seen, deepest).Should().Be((7, 1, 1, 1));
+        owner.Dispose();
+        Reactive.LiveCounts.Should().Be(before);
+    });
+
+    [Fact]
+    public void Effects_that_change_what_they_read_every_time_are_stopped_with_an_error() => InGraph(before =>
+    {
+        var s = Signal(0);
+        var build = () => Root(o =>
+        {
+            Effect(() => s.Value = s.Value + 1);
+            return o;
+        });
+        build.Should().Throw<InvalidOperationException>().WithMessage("Iodine: effects went on changing what they read*");
+        s.Peek().Should().BeGreaterThan(Graph.MaxRounds);
+        Reactive.LiveCounts.Should().Be(before);
+
+        var on = Signal(false);
+        int runs = 0;
+        var owner = Root(o =>
+        {
+            Effect(() =>
+            {
+                runs++;
+                if (on.Value)
+                {
+                    s.Value = s.Value + 1;
+                }
+            });
+            return o;
+        });
+        var write = () => on.Value = true;
+        write.Should().Throw<InvalidOperationException>().WithMessage("Iodine: effects went on changing what they read*");
+        Graph.Current.Validate();
+        runs = 0;
+        on.Value = false;
+        runs.Should().Be(1);
+        owner.Dispose();
+        Reactive.LiveCounts.Should().Be(before);
+    });
+
+    [Fact]
+    public void A_root_function_that_throws_leaves_nothing_behind() => InGraph(before =>
+    {
+        var s = Signal(0);
+        int runs = 0;
+        var build = () => Root<int>(o =>
+        {
+            Effect(() => { _ = s.Value; runs++; });
+            throw new InvalidOperationException("root");
+        });
+        build.Should().Throw<InvalidOperationException>().WithMessage("root");
+        s.Value = 1;
+        runs.Should().Be(1);
+        Reactive.LiveCounts.Should().Be(before);
+    });
+
+    [Fact]
+    public void Code_run_for_an_owner_that_is_gone_does_not_run() => InGraph(before =>
+    {
+        var owner = Root(o => o);
+        owner.Dispose();
+        int ran = 0;
+        Graph.Current.RunAs(owner, static (Action a) => a(), () => ran++);
+        ran.Should().Be(0);
+        Reactive.LiveCounts.Should().Be(before);
+    });
+
+    [Fact]
+    public void A_signal_written_on_another_thread_throws_and_keeps_its_value() => InGraph(before =>
+    {
+        var s = Signal(0);
+        int seen = -1;
+        var owner = Root(o =>
+        {
+            Effect(() => seen = s.Value);
+            return o;
+        });
+        OnFreshThread(() => s.Value = 42).Should().BeOfType<InvalidOperationException>()
+            .Which.Message.Should().StartWith("Iodine: a Signal<int> was used on a thread other than");
+        OnFreshThread(() => s.Mutate(_ => { })).Should().BeOfType<InvalidOperationException>();
+        OnFreshThread(() => s.Notify()).Should().BeOfType<InvalidOperationException>();
+        (s.Peek(), seen).Should().Be((0, 0));
+        s.Value = 1;
+        seen.Should().Be(1);
+        owner.Dispose();
+        Reactive.LiveCounts.Should().Be(before);
+    });
+
+    [Fact]
+    public void A_signal_read_outside_computations_on_another_thread_gives_its_value_and_makes_no_graph_there() => InGraph(before =>
+    {
+        var s = Signal(5);
+        var owner = Root(o =>
+        {
+            Effect(() => _ = s.Value);
+            return o;
+        });
+        (int Value, bool NoGraph) read = default;
+        OnFreshThread(() => read = (s.Value, Graph.Existing is null)).Should().BeNull();
+        read.Should().Be((5, true));
+        owner.Dispose();
+    });
+
+    [Fact]
+    public void A_signal_no_computation_has_read_can_be_written_on_any_thread() => InGraph(before =>
+    {
+        var s = Signal(0);
+        OnFreshThread(() => s.Value = 3).Should().BeNull();
+        int seen = -1;
+        var owner = Root(o =>
+        {
+            Effect(() => seen = s.Value);
+            return o;
+        });
+        seen.Should().Be(3);
+        owner.Dispose();
+    });
+
+    [Fact]
+    public void A_signal_one_UI_thread_reads_cannot_be_used_by_another_threads_UI()
+    {
+        Signal<int> a = null!;
+        TestWindow.Run(() =>
+        {
+            a = Signal(0);
+            Root(o =>
+            {
+                Effect(() => _ = a.Value);
+                return 0;
+            });
+        });
+        TestWindow.Run(() =>
+        {
+            var before = Reactive.LiveCounts;
+            var b = Signal(0);
+            int runs = 0;
+            var owner = Root(o =>
+            {
+                Effect(() => { _ = b.Value; runs++; });
+                return o;
+            });
+            var write = () => a.Value = 99;
+            write.Should().Throw<InvalidOperationException>().WithMessage("Iodine: *");
+            runs.Should().Be(1);
+            var read = () => Root(o =>
+            {
+                Effect(() => _ = a.Value);
+                return 0;
+            });
+            read.Should().Throw<InvalidOperationException>().WithMessage("Iodine: *");
+            owner.Dispose();
+            Graph.Current.Validate();
+            Reactive.LiveCounts.Should().Be(before);
+        });
+    }
+
+    [Fact]
+    public void An_owner_effect_or_memo_used_on_a_thread_with_no_UI_throws() => InGraph(before =>
+    {
+        Effect effect = default;
+        Memo<int> memo = default;
+        var owner = Root(o =>
+        {
+            effect = Effect(() => { });
+            memo = Memo(() => 1);
+            return o;
+        });
+        foreach (var use in new Action[] { () => owner.Dispose(), () => effect.Dispose(), () => _ = memo.Value, () => _ = owner.IsDisposed })
+        {
+            OnFreshThread(use).Should().BeOfType<InvalidOperationException>().Which.Message.Should().StartWith("Iodine: an owner, effect or memo");
+        }
+
+        OnFreshThread(() => default(Owner).Dispose()).Should().BeNull();
+        owner.IsDisposed.Should().BeFalse();
+        owner.Dispose();
+        Reactive.LiveCounts.Should().Be(before);
+    });
+
+    [Fact]
+    public void A_dispatcher_whose_thread_ended_cancels_work_instead_of_keeping_it_for_ever()
+    {
+        Dispatcher d = null!;
+        var thread = new Thread(() => d = Dispatcher.Current);
+        thread.Start();
+        thread.Join();
+        d.InvokeAsync(() => 1).IsCanceled.Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_dispatcher_that_shuts_down_cancels_calls_still_waiting_and_drops_later_work() => TestWindow.Run(() =>
+    {
+        var d = Dispatcher.Current;
+        Task<int> waiting = null!;
+        OnFreshThread(() => waiting = d.InvokeAsync(() => 1)).Should().BeNull();
+        waiting.IsCompleted.Should().BeFalse();
+        d.Shutdown();
+        waiting.IsCanceled.Should().BeTrue();
+        int ran = 0;
+        d.Post(() => ran++);
+        d.RunDue();
+        ran.Should().Be(0);
+        d.InvokeAsync(() => 2).IsCanceled.Should().BeTrue();
+        OnFreshThread(() => d.SynchronizationContext.Send(_ => ran++, null)).Should().BeAssignableTo<OperationCanceledException>();
+        ran.Should().Be(0);
+    });
+
+    [Fact]
+    public void A_load_its_own_task_cancels_is_an_error_not_a_load() => TestWindow.Run(() =>
+    {
+        Root(o =>
+        {
+            var r = Resource(static _ => Task.FromCanceled<IReadOnlyList<int>>(new CancellationToken(true)), initial: Array.Empty<int>());
+            Dispatcher.Current.RunDue();
+            r.State.Should().Be(ResourceState.Errored);
+            r.Error.Should().BeOfType<TaskCanceledException>();
+            return 0;
+        });
+    });
+
+    /// <summary>Runs <paramref name="action"/> on a new thread, which has no UI, and returns what it threw, if anything.</summary>
+    static Exception? OnFreshThread(Action action)
+    {
+        Exception? thrown = null;
+        var thread = new Thread(() =>
+        {
+            try { action(); }
+            catch (Exception e) { thrown = e; }
+        });
+        thread.Start();
+        thread.Join();
+        return thrown;
+    }
 }

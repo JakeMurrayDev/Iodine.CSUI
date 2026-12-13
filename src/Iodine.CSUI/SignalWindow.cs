@@ -160,7 +160,7 @@ public sealed partial class SignalWindow : IDisposable
     /// <summary>Gets a value indicating whether <see cref="Draw"/> has anything to do.</summary>
     /// <value><see langword="true"/> if something changed, the caret blinks, or something animates; otherwise,
     /// <see langword="false"/>.</value>
-    public bool IsDirty => Changed || Animator.Current.HasActive;
+    public bool IsDirty => !_disposed && (Changed || Animator.Current.HasActive);
 
     bool CaretMovedHere => _store.MovedCaret.IsAlive && Contains(_store.MovedCaret.Id);
 
@@ -205,15 +205,28 @@ public sealed partial class SignalWindow : IDisposable
         }
     }
 
-    /// <summary>Run the root function under a new owner and make what it returns this window's tree.</summary>
+    /// <summary>
+    /// Run the root function under a new owner and make what it returns this window's tree. A root function that throws
+    /// leaves nothing behind: what it made is disposed and freed, and the error goes on.
+    /// </summary>
     void Build()
     {
-        Node root = default;
-        _owner = Reactive.Root(owner =>
-        {
-            root = _app();
-            return owner;
-        });
+        var owner = Reactive.CreateOwner();
+        Install(owner, _store.Build(owner, _app, static app => app()));
+    }
+
+    /// <summary>Show a failed rebuild's error in the window, so the window stays whole until the next rebuild.</summary>
+    void BuildFailed(Exception error)
+    {
+        var owner = Reactive.CreateOwner();
+        Install(owner, _store.Build(owner, error, static e => UI.Div().SizeFull().P(16).Bg(new Rgba(0.35f, 0.05f, 0.05f, 1))
+            .Child(UI.Text("The window's root function threw while hot reload rebuilt it:\n" + e.Message)
+                .TextColor(Rgba.White))));
+    }
+
+    void Install(Owner owner, Node root)
+    {
+        _owner = owner;
         _store.Share(root);
         _root = root;
         _store.Tree.MarkDirty(root.Id);
@@ -239,7 +252,9 @@ public sealed partial class SignalWindow : IDisposable
             return;
         }
 
-        _owner.Dispose();
+        Exception? error = null;
+        try { _owner.Dispose(); }
+        catch (Exception e) { error = e; }
         _store.RemoveWindow(_root.Id);
         _focused = _capture = default;
         _withinCount = 0;
@@ -257,7 +272,13 @@ public sealed partial class SignalWindow : IDisposable
         _scrollRequests.Clear();
         _inspected = default;
         _picking = _inspecting;
-        Build();
+        try { Build(); }
+        catch (Exception e)
+        {
+            error = error == null ? e : new AggregateException(error, e);
+            BuildFailed(error);
+        }
+
         _hoverStale = true;
         _repaint = true;
         _lastViewport = default;
@@ -272,6 +293,10 @@ public sealed partial class SignalWindow : IDisposable
             _accessDirty = true;
         }
         _windowHost?.RequestFrame();
+        if (error != null)
+        {
+            _ = Diagnostics.Handled(error);
+        }
     }
 
     bool Contains(int id)
@@ -340,10 +365,16 @@ public sealed partial class SignalWindow : IDisposable
     /// <summary>
     /// Brings the window up to date: runs animations, lays out and paints or restyles what changed, and presents.
     /// </summary>
-    /// <returns><see langword="true"/> if anything was drawn; <see langword="false"/> if nothing had changed.</returns>
+    /// <returns><see langword="true"/> if anything was drawn; <see langword="false"/> if nothing had changed, or the
+    /// window is disposed.</returns>
     /// <remarks>A screen reader, if one is reading the window, hears of what changed.</remarks>
     public bool Draw()
     {
+        if (_disposed)
+        {
+            return false;
+        }
+
         if (_store.HasWindowDrag && !_answersHitTest && _windowHost != null)
         {
             _answersHitTest = true;
@@ -1826,6 +1857,11 @@ public sealed partial class SignalWindow : IDisposable
     /// </remarks>
     public bool Dispatch(InputEvent e)
     {
+        if (_disposed)
+        {
+            return false;
+        }
+
         using var _ = Reactive.BatchScope();
         _handlerNode = default;
         IdleTrim.Touch();
@@ -2972,23 +3008,29 @@ public sealed partial class SignalWindow : IDisposable
             NativeMenus.Closed(this);
         }
 
-        _devtools?.Dispose();
-        _owner.Dispose();
-        _store.RemoveWindow(_root.Id);
-        _focused = _capture = default;
-        _withinCount = 0;
-        _leaving = 0;
-        _blinkTimer.Cancel();
-        _animationTimer.Cancel();
-        _barTimer.Cancel();
-        _motion.StopAll();
-        _store.ClearRestyles(_root.Id);
-        DetachAccessibility();
-        if (_root.IsAlive)
+        try
         {
-            _store.FreeSubtree(_root.Id);
+            _devtools?.Dispose();
+            _owner.Dispose();
         }
+        finally
+        {
+            _store.RemoveWindow(_root.Id);
+            _focused = _capture = default;
+            _withinCount = 0;
+            _leaving = 0;
+            _blinkTimer.Cancel();
+            _animationTimer.Cancel();
+            _barTimer.Cancel();
+            _motion.StopAll();
+            _store.ClearRestyles(_root.Id);
+            DetachAccessibility();
+            if (_root.IsAlive)
+            {
+                _store.FreeSubtree(_root.Id);
+            }
 
-        IdleTrim.Touch();
+            IdleTrim.Touch();
+        }
     }
 }

@@ -16,14 +16,14 @@ namespace Iodine.CSUI;
 /// </remarks>
 internal static class HotReload
 {
-    static readonly List<(WeakReference<UiStore> Store, Dispatcher Dispatcher)> s_threads = new();
+    static readonly List<(WeakReference<UiStore> Store, WeakReference<Dispatcher> Dispatcher)> s_threads = new();
 
     internal static void Register(UiStore store)
     {
-        var entry = (new WeakReference<UiStore>(store), Dispatcher.Current);
+        var entry = (new WeakReference<UiStore>(store), new WeakReference<Dispatcher>(Dispatcher.Current));
         lock (s_threads)
         {
-            s_threads.RemoveAll(static t => !t.Store.TryGetTarget(out _));
+            s_threads.RemoveAll(static t => !t.Store.TryGetTarget(out _) || !t.Dispatcher.TryGetTarget(out _));
             s_threads.Add(entry);
         }
     }
@@ -35,9 +35,9 @@ internal static class HotReload
         {
             foreach (var (store, dispatcher) in s_threads)
             {
-                if (store.TryGetTarget(out var s))
+                if (store.TryGetTarget(out var s) && dispatcher.TryGetTarget(out var d))
                 {
-                    PostRebuild(s, dispatcher);
+                    PostRebuild(s, d);
                 }
             }
         }
@@ -50,7 +50,7 @@ internal static class HotReload
         {
             foreach (var (s, d) in s_threads)
             {
-                if (d == dispatcher && s.TryGetTarget(out var live) && live == store)
+                if (d.TryGetTarget(out var held) && held == dispatcher && s.TryGetTarget(out var live) && live == store)
                 {
                     return true;
                 }

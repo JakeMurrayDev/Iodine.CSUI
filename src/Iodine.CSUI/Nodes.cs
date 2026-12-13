@@ -883,6 +883,57 @@ internal sealed partial class UiStore : ILeafMeasure
         _spareLogs.Push(log);
     }
 
+    /// <summary>
+    /// Build part of a tree as one step: <paramref name="build"/> runs under <paramref name="owner"/>, and if it throws,
+    /// the owner is disposed with everything made under it, the nodes made that ended up in no tree are freed, and the
+    /// error goes on. A list's rows, a branch, a boundary's content, a suspense's content and a window's tree are all
+    /// built this way, so a builder that fails part way leaves nothing behind.
+    /// </summary>
+    internal Node Build<TState>(Owner owner, TState state, Func<TState, Node> build)
+    {
+        var log = BeginCreationLog(out var outer);
+        Node node;
+        try { node = Graph.RunWithOwner(owner, state, build); }
+        catch (Exception error)
+        {
+            EndCreationLog(outer);
+            var undone = RollBack(owner, log);
+            outer?.AddRange(log);
+            ReturnCreationLog(log);
+            if (undone != null)
+            {
+                throw new AggregateException("Iodine: a build failed, and a cleanup threw while undoing it.", error, undone);
+            }
+
+            throw;
+        }
+
+        EndCreationLog(outer);
+        outer?.AddRange(log);
+        ReturnCreationLog(log);
+        return node;
+    }
+
+    /// <summary>
+    /// Undo a build that failed: dispose its owner, then free each node it made that is in no tree. Returns what a
+    /// cleanup threw while the owner was disposed, if anything did; the undoing finishes either way.
+    /// </summary>
+    internal Exception? RollBack(Owner owner, List<(int Id, int Gen)> log)
+    {
+        Exception? undone = null;
+        try { Graph.Dispose(owner.Id, owner.Gen); }
+        catch (Exception error) { undone = error; }
+        foreach (var made in log)
+        {
+            if (Tree.IsLive(made.Id, made.Gen) && Tree.Parent(made.Id) == 0)
+            {
+                FreeSubtree(made.Id);
+            }
+        }
+
+        return undone;
+    }
+
     /// <summary>Hand an event handler's error to the nearest error boundary around <paramref name="from"/>.</summary>
     internal bool RouteHandlerError(Node from, Exception error)
     {
@@ -1497,6 +1548,9 @@ internal sealed partial class UiStore : ILeafMeasure
     }
 
     internal void AddWindow(int root, SignalWindow window) => _windows.Add(root, window);
+
+    /// <summary>How many windows this thread's store has, for leak checks.</summary>
+    internal int WindowCount => _windows.Count;
 
     /// <summary>For <see cref="SignalWindow.CheckInvariants"/>: the tree, and the rows virtual lists keep for reuse.</summary>
     internal void Validate()
@@ -2705,6 +2759,8 @@ internal sealed class ForScratch<T> : ForScratch.IDroppable where T : notnull
     public readonly List<Owner> Owners = new();
     public readonly List<(int Id, int Gen)> Nodes = new();
     public readonly List<(int Id, int Gen)> Dropped = new();
+    public readonly List<Owner> Made = new();
+    public readonly List<(int Id, int Gen)> MadeNodes = new();
     public readonly Dictionary<T, int> Head = new(EqualityComparer<T>.Default);
     public int[] Chain = [];
     public bool[] Used = [];
@@ -2727,6 +2783,8 @@ internal sealed class ForScratch<T> : ForScratch.IDroppable where T : notnull
         s.Owners.Clear();
         s.Nodes.Clear();
         s.Dropped.Clear();
+        s.Made.Clear();
+        s.MadeNodes.Clear();
         s.Head.Clear();
         t_spare = s;
     }
@@ -2788,11 +2846,25 @@ internal sealed class ForSegment<T> : Segment where T : notnull
 
     (Node, Owner) Create(T item)
     {
-        var g = _store.Graph;
-        var owner = g.CreateOwner(parent: 0);
-        var node = g.RunWithOwner(owner, (this, item), static s => s.Item1._map(s.Item2));
+        var owner = _store.Graph.CreateOwner(parent: 0);
+        var node = _store.Build(owner, (this, item), static s => s.Item1._map(s.Item2));
         _store.Share(node);
         return (node, owner);
+    }
+
+    /// <summary>A map threw part way through a pass: undo the rows this pass made, which nothing else holds.</summary>
+    void Undo(List<Owner> owners, List<(int Id, int Gen)> nodes, int from)
+    {
+        var store = _store;
+        for (int i = from; i < owners.Count; i++)
+        {
+            store.Graph.Dispose(owners[i].Id, owners[i].Gen);
+            var (id, gen) = nodes[i];
+            if (store.Tree.IsLive(id, gen) && store.Tree.Parent(id) == 0)
+            {
+                store.FreeSubtree(id);
+            }
+        }
     }
 
     void Reconcile(IReadOnlyList<T> next)
@@ -2830,11 +2902,21 @@ internal sealed class ForSegment<T> : Segment where T : notnull
         if (oldLen == 0)
         {
             _items.EnsureCapacity(newLen); Nodes.EnsureCapacity(newLen); _owners.EnsureCapacity(newLen);
-            for (int i = 0; i < newLen; i++)
+            try
             {
-                var (n, o) = Create(next[i]);
-                _items.Add(next[i]); Nodes.Add((n.Id, n.Gen)); _owners.Add(o);
+                for (int i = 0; i < newLen; i++)
+                {
+                    var (n, o) = Create(next[i]);
+                    _items.Add(next[i]); Nodes.Add((n.Id, n.Gen)); _owners.Add(o);
+                }
             }
+            catch
+            {
+                Undo(_owners, Nodes, 0);
+                _items.Clear(); _owners.Clear(); Nodes.Clear();
+                throw;
+            }
+
             store.RebuildChildren(_parent);
             return;
         }
@@ -2878,20 +2960,30 @@ internal sealed class ForSegment<T> : Segment where T : notnull
                 head[_items[i]] = i;
             }
         }
-        for (int j = start; j <= endNew; j++)
+        var made = s.Made; var madeNodes = s.MadeNodes;
+        try
         {
-            var item = next[j];
-            if (midOld > 0 && head.TryGetValue(item, out var i) && i >= 0)
+            for (int j = start; j <= endNew; j++)
             {
-                head[item] = s.Chain[i - start];
-                s.Used[i - start] = true;
-                items.Add(item); nodes.Add(Nodes[i]); owners.Add(_owners[i]);
+                var item = next[j];
+                if (midOld > 0 && head.TryGetValue(item, out var i) && i >= 0)
+                {
+                    head[item] = s.Chain[i - start];
+                    s.Used[i - start] = true;
+                    items.Add(item); nodes.Add(Nodes[i]); owners.Add(_owners[i]);
+                }
+                else
+                {
+                    var (n, o) = Create(item);
+                    items.Add(item); nodes.Add((n.Id, n.Gen)); owners.Add(o);
+                    made.Add(o); madeNodes.Add((n.Id, n.Gen));
+                }
             }
-            else
-            {
-                var (n, o) = Create(item);
-                items.Add(item); nodes.Add((n.Id, n.Gen)); owners.Add(o);
-            }
+        }
+        catch
+        {
+            Undo(made, madeNodes, 0);
+            throw;
         }
         for (int i = 0; i < midOld; i++)
         {
@@ -2940,6 +3032,10 @@ internal sealed class ShowSegment : Segment
         Reactive.Bind(this, when, static (seg, cond) => seg.Switch(cond));
     }
 
+    /// <summary>
+    /// Show the branch for <paramref name="cond"/>: the old branch goes, then the new one is built. A builder that throws
+    /// leaves nothing shown, and the next run builds again, even for the same condition.
+    /// </summary>
     void Switch(bool cond)
     {
         if (cond == _last)
@@ -2947,24 +3043,31 @@ internal sealed class ShowSegment : Segment
             return;
         }
 
-        _last = cond;
+        _last = null;
         var store = _store;
         store.Graph.Dispose(_branch.Id, _branch.Gen);
         var old = Nodes.Count > 0 ? Nodes[0] : default;
         Nodes.Clear();
-        var build = cond ? _then : _otherwise;
-        if (build != null)
+        try
         {
-            var g = store.Graph;
-            _branch = g.CreateOwner(parent: 0);
-            var node = g.RunWithOwner(_branch, build);
-            store.Share(node);
-            Nodes.Add((node.Id, node.Gen));
+            var build = cond ? _then : _otherwise;
+            if (build != null)
+            {
+                _branch = store.Graph.CreateOwner(parent: 0);
+                var node = store.Build(_branch, build, static b => b());
+                store.Share(node);
+                Nodes.Add((node.Id, node.Gen));
+            }
+
+            _last = cond;
         }
-        store.RebuildChildren(_parent);
-        if (store.Tree.IsLive(old.Id, old.Gen))
+        finally
         {
-            store.FreeSubtree(old.Id);
+            store.RebuildChildren(_parent);
+            if (store.Tree.IsLive(old.Id, old.Gen))
+            {
+                store.FreeSubtree(old.Id);
+            }
         }
     }
 }

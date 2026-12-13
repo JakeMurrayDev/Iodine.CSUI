@@ -289,17 +289,19 @@ public static unsafe class Platform
         int timeout = wait && s_posted.IsEmpty && !dispatcher.HasPosted ? Timeout(Clock.Now) : 0;
         if (SDL_WaitEventTimeout(&e, timeout))
         {
-            Handle(&e);
+            Guarded(&e);
             while (SDL_PollEvent(&e))
             {
-                Handle(&e);
+                Guarded(&e);
             }
         }
-        Rethrow();
+        try { Rethrow(); }
+        catch (Exception error) when (Diagnostics.Handled(error)) { }
         Interlocked.Exchange(ref s_wakeQueued, 0);
         while (s_posted.TryDequeue(out var action))
         {
-            action();
+            try { action(); }
+            catch (Exception error) when (Diagnostics.Handled(error)) { }
         }
 
         dispatcher.RunDue();
@@ -317,7 +319,8 @@ public static unsafe class Platform
             {
                 for (int i = 0; i < count; i++)
                 {
-                    pass[i]!.RunFrame();
+                    try { pass[i]!.RunFrame(); }
+                    catch (Exception error) when (Diagnostics.Handled(error)) { }
                 }
             }
             finally { s_inFrame = false; }
@@ -357,6 +360,13 @@ public static unsafe class Platform
 
         double ms = Clock.Between(now, until);
         return ms <= 0 ? 0 : (int)Math.Min(ms, int.MaxValue);
+    }
+
+    /// <summary>Handle an event; an error from the app's handlers that a <see cref="Diagnostics.UnhandledError"/> handler handles ends there.</summary>
+    static void Guarded(SDL_Event* e)
+    {
+        try { Handle(e); }
+        catch (Exception error) when (Diagnostics.Handled(error)) { }
     }
 
     static void Handle(SDL_Event* e)
@@ -815,8 +825,12 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         try
         {
             Accessibility = WindowAccessibility.TryCreate(_nsWindow, _hwnd, () => _title, () => _scale);
+            if (Accessibility is null)
+            {
+                Diagnostics.Report(DiagnosticOrigin.Accessibility, "No accessibility adapter: the AccessKit library isn't there or didn't start, so screen readers can't read this window.");
+            }
         }
-        catch (Exception e) { Console.Error.WriteLine("No accessibility adapter: " + e.Message); }
+        catch (Exception e) { Diagnostics.Report(DiagnosticOrigin.Accessibility, "No accessibility adapter: " + e.Message, e); }
         SDL_ShowWindow(_window);
         State = options.State;
         RememberPlacement();

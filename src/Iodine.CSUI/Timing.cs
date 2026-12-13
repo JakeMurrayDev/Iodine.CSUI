@@ -420,7 +420,8 @@ public enum ResourceState : byte
 /// <remarks>
 /// It loads when made and again whenever its source changes, cancelling a load still under way, and a load that was
 /// overtaken never lands. The result is applied on the UI thread whatever thread the task finishes on. Disposing the
-/// owner it was made in cancels it.
+/// owner it was made in cancels it. A load whose task is cancelled from inside, such as by its own timeout, ends
+/// <see cref="ResourceState.Errored"/> with a <see cref="TaskCanceledException"/>: nothing loaded.
 /// </remarks>
 public sealed class Resource<T>
 {
@@ -581,13 +582,10 @@ public sealed class Resource<T>
                 _value.Set(task.Result);
                 _state.Set(ResourceState.Ready);
             }
-            else if (task.IsCanceled)
-            {
-                _state.Set(_value.Peek() is null ? ResourceState.Unresolved : ResourceState.Ready);
-            }
             else
             {
-                _error.Set(task.Exception!.InnerExceptions.Count == 1 ? task.Exception.InnerException : task.Exception);
+                _error.Set(task.IsCanceled ? new TaskCanceledException(task)
+                    : task.Exception!.InnerExceptions.Count == 1 ? task.Exception.InnerException : task.Exception);
                 _state.Set(ResourceState.Errored);
             }
             LetGo();

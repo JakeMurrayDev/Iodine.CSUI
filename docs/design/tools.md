@@ -88,6 +88,11 @@ SignalWindow.Mount(host, () => Board(model));         // the root function: run 
 
 Key bindings made while a component is built now belong to it: `keymap.Bind` inside an owner (a root function, a `Show` branch, a `For` row) removes the binding when that owner is disposed, so a rebuild doesn't bind them twice and a closed panel's shortcuts go with it. Bindings made outside any owner stay until removed.
 
+**Errors and messages.** `Diagnostics` in `Iodine.CSUI.Core` is where what the app's own code does not catch goes.
+- **`Diagnostics.UnhandledError`** is raised, on the UI thread, for an exception from a handler, a posted action, a timer, a frame or a hot-reload rebuild that nothing else caught. Setting `Handled` keeps the loop running; otherwise the exception goes on up and out of `Run`, as before. A rebuild whose root function throws shows a red view naming the error in place of the window's content and raises the event even when no handler takes it, since a hot reload should not end the app.
+- **`Diagnostics.Message`** gets what the framework has to say about things outside the app: wgpu's validation errors, a missing or failing accessibility adapter, an image file that could not be read. Each says where it came from (`DiagnosticOrigin.Gpu`, `Accessibility`, `Platform`, `Image`). With no handler, a message goes to `System.Diagnostics.Trace`, never to stderr: a library has no console of its own, and the banned-API list holds `System.Console` out of every package.
+- A handler that throws is caught and traced, so a broken logger cannot end the loop.
+
 **Idle trim.** [An explicit trim](../history/optimizations.md#per-row-memory-smaller-records-less-headroom-explicit-trim) gives memory back when the app calls `UI.TrimExcess()`. A UI thread now also does it by itself once it has been quiet: no frames, no input and no windows opening or closing for `IdleTrim.Delay` (30 s by default).
 
 - **Only when it is worth it.** It trims if the thread holds at least `IdleTrim.MinBytes` (4 MB) and its arrays are mostly empty: more than twice the live nodes or graph records, plus a margin. A thread showing a large window it still uses holds what it needs, and is left alone.

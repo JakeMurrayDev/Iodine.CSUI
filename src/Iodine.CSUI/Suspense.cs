@@ -34,7 +34,7 @@ internal sealed class SuspenseSegment : Segment
         {
             Reactive.OnCleanup(seg, static s => ((SuspenseSegment)s).Close());
             seg._contentOwner = Reactive.CreateOwner();
-            var node = Reactive.RunWithOwner(seg._contentOwner, seg._content);
+            var node = seg._store.Build(seg._contentOwner, seg._content, static c => c());
             seg._store.Share(node);
             seg._shown = (node.Id, node.Gen);
             Reactive.Bind(seg, seg._waiting, static (s, waiting) => s.Switch(waiting > 0));
@@ -72,19 +72,22 @@ internal sealed class SuspenseSegment : Segment
         var store = _store;
         var old = Nodes.Count > 0 ? Nodes[0] : default;
         Nodes.Clear();
-        if (waiting)
+        try
         {
-            _fallbackOwner = Graph.Current.CreateOwner(_outer);
-            var node = Reactive.RunWithOwner(_fallbackOwner, _fallback);
-            store.Share(node);
-            Nodes.Add((node.Id, node.Gen));
+            if (waiting)
+            {
+                _fallbackOwner = Graph.Current.CreateOwner(_outer);
+                var node = store.Build(_fallbackOwner, _fallback, static f => f());
+                store.Share(node);
+                Nodes.Add((node.Id, node.Gen));
+            }
+            else if (store.Tree.IsLive(_shown.Id, _shown.Gen))
+            {
+                Nodes.Add(_shown);
+            }
         }
-        else if (store.Tree.IsLive(_shown.Id, _shown.Gen))
-        {
-            Nodes.Add(_shown);
-        }
+        finally { store.RebuildChildren(_parent); }
 
-        store.RebuildChildren(_parent);
         if (!waiting)
         {
             _fallbackOwner.Dispose();
