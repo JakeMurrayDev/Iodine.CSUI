@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>Iodine.Headless.CSUI</RootNamespace>
-    <IsPackable>true</IsPackable>
     <PackageId>Iodine.Headless.CSUI</PackageId>
     <Description>Headless primitives for Iodine.CSUI: behaviour, keyboard, focus and accessibility, with no look of their own. A port of Base UI's components.</Description>
   </PropertyGroup>

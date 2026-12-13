@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>Iodine.CSUI</RootNamespace>
+    <Description>The engine under Iodine.CSUI: windows through SDL3, a GPU renderer on wgpu, HarfBuzz text, layout, AccessKit accessibility, and the native libraries for each platform.</Description>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Silk.NET.WebGPU" />
@@ -18,7 +19,8 @@
     <PackageReference Include="StbImageSharp" />
   </ItemGroup>
   <!-- AccessKit's native library (see native/accesskit/README.md): the build machine's, or the publish target's,
-       next to the app. Packed for every platform it ships for. -->
+       next to the app. Packed for every platform it ships for, with its licences. Linux's is packed when present:
+       CI downloads and strips it, and it isn't committed yet. -->
   <PropertyGroup>
     <_AccessKitArch>$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant())</_AccessKitArch>
     <_AccessKitRid Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</_AccessKitRid>
@@ -28,7 +30,12 @@
   </PropertyGroup>
   <ItemGroup>
     <None Include="native/accesskit/$(_AccessKitRid)/*" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" Pack="false" />
-    <None Include="native/accesskit/**/*" Exclude="native/accesskit/*" Pack="true" PackagePath="runtimes/%(RecursiveDir)native" Visible="false" />
+    <None Include="native/accesskit/osx-arm64/*" Pack="true" PackagePath="runtimes/osx-arm64/native/" Visible="false" />
+    <None Include="native/accesskit/osx-x64/*" Pack="true" PackagePath="runtimes/osx-x64/native/" Visible="false" />
+    <None Include="native/accesskit/win-arm64/*" Pack="true" PackagePath="runtimes/win-arm64/native/" Visible="false" />
+    <None Include="native/accesskit/win-x64/*" Pack="true" PackagePath="runtimes/win-x64/native/" Visible="false" />
+    <None Include="native/accesskit/linux-x64/*" Pack="true" PackagePath="runtimes/linux-x64/native/" Visible="false" />
+    <None Include="native/accesskit/LICENSE*" Pack="true" PackagePath="licenses/accesskit/" Visible="false" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Shared/UnionPolyfill.cs" Link="UnionPolyfill.cs" />

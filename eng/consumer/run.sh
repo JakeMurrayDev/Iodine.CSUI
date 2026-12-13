@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Builds an app from the packages alone, as someone outside the repository would:
+# eng/consumer/run.sh <feed folder> <rid> [extra source]
+#
+# The app is copied out of the repository so none of its build files apply, restores Iodine.CSUI from the feed
+# (and its dependencies from nuget.org, or the extra source), publishes with Native AOT for the RID, and runs.
+# On Windows (Git Bash) the feed's path is written as Windows spells it, since NuGet reads it from the config.
+set -euo pipefail
+feed="$(cd "${1:?usage: run.sh <feed> <rid> [extra source]}" && { pwd -W 2>/dev/null || pwd; })"
+rid="${2:?usage: run.sh <feed> <rid> [extra source]}"
+extra="${3:-https://api.nuget.org/v3/index.json}"
+here="$(cd "$(dirname "$0")" && pwd)"
+version="$(ls "$feed" | sed -nE 's/^Iodine\.CSUI\.([0-9].*)\.nupkg$/\1/p' | head -1)"
+test -n "$version" || { echo "no Iodine.CSUI package in $feed"; exit 1; }
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+sed "s/@VERSION@/$version/" "$here/Consumer.csproj.in" > "$work/Consumer.csproj"
+cp "$here/Program.cs" "$work/"
+cat > "$work/NuGet.config" <<XML
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="iodine" value="$feed" />
+    <add key="dependencies" value="$extra" />
+  </packageSources>
+</configuration>
+XML
+echo "Iodine.CSUI $version for $rid"
+dotnet publish "$work/Consumer.csproj" -c Release -r "$rid" -o "$work/out" 2>&1 | tee "$work/publish.log"
+ls -la "$work/out"
+app="$work/out/Consumer"
+[ -f "$app" ] || app="$work/out/Consumer.exe"
+"$app"

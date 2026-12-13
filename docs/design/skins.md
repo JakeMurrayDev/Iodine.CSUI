@@ -55,7 +55,7 @@ Div().FlexRow().Gap(8).Children(
 > - *Measured: a Mac pull-down of five built on open allocates 7,944 B, a plainly styled headless menu 4,336.* Each row has state styles, for its highlight and for being disabled, and a node with state styles keeps a copy of its style to apply them over, about 500 B; a row's shortcut adds four nodes. Push buttons pay the same for their state styles.
 > - *Deferred:* a menu item's shortcut told to assistive technology (AccessKit has a keyboard-shortcut property, which would grow every kept record); menus fading in and out; glass.
 
-**What it costs**, measured by `bench skins` on one thread after warm-up (Apple M5 Pro, .NET 10; JIT / Native AOT), on the test host, which lays out and builds the scene but draws no pixels. Every row includes the frame it causes, and each Mac row follows the same interaction on the bare headless control:
+**What it costs**, measured by `bench skins` on one thread after warm-up (Apple M5 Pro, .NET 10; JIT / Native AOT), on the test host, which lays out and builds the scene but draws no pixels. Every row includes the frame it causes, and each Mac row follows the same interaction on the bare headless control. The latest run's own output is committed, [under JIT](../../bench-results/skins.md) and [under Native AOT](../../bench-results/skins-aot.md):
 
 | operation | JIT µs | AOT µs | allocated per op (JIT / AOT) |
 |---|---:|---:|---:|

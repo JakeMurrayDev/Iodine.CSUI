@@ -176,6 +176,50 @@ public class TrimTests
     }
 
     [Fact]
+    public void The_theme_read_first_after_a_large_build_does_not_hold_the_arrays_through_a_trim()
+    {
+        OnFreshThread(() =>
+        {
+            long fresh = UI.ReservedBytes;
+            var tick = new Signal<int>(0);
+            var build = Reactive.Root(owner =>
+            {
+                for (int i = 0; i < 10_000; i++)
+                {
+                    Reactive.Effect(() => _ = tick.Value);
+                }
+
+                return owner;
+            });
+            Theme? seen = null;
+            var reader = Reactive.Root(owner =>
+            {
+                Reactive.Effect(() => seen = Themes.App);
+                return owner;
+            });
+            seen.Should().BeSameAs(Themes.LightTheme);
+
+            build.Dispose();
+            UI.TrimExcess();
+            Themes.Mode = ThemeMode.Dark;
+            seen.Should().BeSameAs(Themes.DarkTheme, "a trim keeps the theme while something reads it");
+
+            reader.Dispose();
+            UI.TrimExcess();
+            (UI.ReservedBytes <= fresh).Should().BeTrue($"{UI.ReservedBytes:N0} B after the trim, {fresh:N0} B fresh");
+
+            Reactive.Root(owner =>
+            {
+                Reactive.Effect(() => seen = Themes.App);
+                return owner;
+            });
+            seen.Should().BeSameAs(Themes.DarkTheme);
+            Themes.Mode = ThemeMode.Light;
+            seen.Should().BeSameAs(Themes.LightTheme, "the theme made again after a trim still follows a switch");
+        });
+    }
+
+    [Fact]
     public void A_trim_inside_an_effect_is_refused()
     {
         OnFreshThread(() =>

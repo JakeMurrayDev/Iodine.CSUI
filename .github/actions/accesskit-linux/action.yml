@@ -1,0 +1,26 @@
+# accesskit-c ships its Linux library with debug information (23.6 MB), so it isn't in the repository yet. This
+# downloads the pinned release, checks it against the hash recorded in src/Iodine.CSUI.Core/native/accesskit/README.md,
+# and strips the library into native/accesskit/linux-x64, where builds copy it and packs carry it.
+# Its tag has no "v", and it has no 64-bit Arm build for Linux.
+name: AccessKit library (Linux)
+description: Downloads, checks and strips accesskit-c's Linux library into src/Iodine.CSUI.Core/native/accesskit/linux-x64.
+inputs:
+  token:
+    description: A token for gh to download the release with.
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+      run: |
+        set -euo pipefail
+        work="$RUNNER_TEMP/accesskit"
+        native=src/Iodine.CSUI.Core/native/accesskit
+        mkdir -p "$work/x" "$native/linux-x64"
+        gh release download 0.24.0 --repo AccessKit/accesskit-c --pattern 'accesskit-c-0.24.0.zip' --dir "$work"
+        echo "648da01c966ad94aef91d15b3af3ffb1f988c137368608b441e3ca4e949cc186  $work/accesskit-c-0.24.0.zip" | sha256sum -c -
+        unzip -q "$work/accesskit-c-0.24.0.zip" 'accesskit-c-0.24.0/lib/linux/x86_64/shared/libaccesskit.so' -d "$work/x"
+        strip --strip-unneeded -o "$native/linux-x64/libaccesskit.so" "$work/x/accesskit-c-0.24.0/lib/linux/x86_64/shared/libaccesskit.so"
+        ls -la "$native/linux-x64/"

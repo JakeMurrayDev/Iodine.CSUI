@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>Iodine.CSUI</RootNamespace>
+    <Description>A UI framework drawn on the GPU: fine-grained signals, flexbox and grids, text editing, accessibility, Native AOT, and no allocation on steady interaction frames.</Description>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Iodine.CSUI.Core/Iodine.CSUI.Core.csproj" />
