@@ -11,7 +11,8 @@ namespace Iodine.CSUI;
 /// <summary>
 /// An icon in the menu bar's status area (macOS) or the taskbar's notification area (Windows, Linux), with a menu.
 /// The menu is a <see cref="NativeMenu"/> like a window's: action items dispatch to <c>target</c>'s focused node, press
-/// items press keys there, <see cref="NativeMenuItem.Run"/> items run their function, and a Quit item ends the loop.
+/// items press keys there, <see cref="NativeMenuItem.Run"/> items run their function, and a Quit item asks to quit, as
+/// the app menu's does (<see cref="Platform.QuitRequested"/>).
 /// </summary>
 /// <remarks>
 /// A tray's menu opens without telling the app, so it can't read item state as it opens, as the menu bar does.
@@ -342,7 +343,7 @@ public sealed unsafe partial class Tray : IDisposable
             var item = e.Item;
             if (item.Kind == NativeMenuItem.ItemKind.Role)
             {
-                Platform.Quit();
+                Platform.AskToQuit();
             }
             else
             {

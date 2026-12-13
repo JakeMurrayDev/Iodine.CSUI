@@ -506,6 +506,7 @@ internal sealed partial class UiStore
     /// <summary>Replace all of an editor's text, as one undo step that its bindings hear of.</summary>
     internal void ReplaceAll(int box, ReadOnlySpan<char> text)
     {
+        EndComposition(box);
         ref var ed = ref EditorRef(box);
         Replace(box, 0, LineChars(ed.Line).Length, text, EditKind.Other, EditSource.Assistive);
     }

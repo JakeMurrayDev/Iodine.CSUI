@@ -584,7 +584,7 @@ internal static unsafe partial class WinMenus
     {
         switch (role)
         {
-            case MenuRole.Quit: Platform.Quit(); break;
+            case MenuRole.Quit: Platform.AskToQuit(); break;
             case MenuRole.Minimize: bar.Platform.Minimize(); break;
             case MenuRole.Zoom: bar.Platform.ToggleMaximized(); break;
             case MenuRole.FullScreen: bar.Platform.ToggleFullScreen(); break;

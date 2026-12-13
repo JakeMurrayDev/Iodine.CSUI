@@ -154,6 +154,61 @@ public class TextInputTests
         h.InsertedOf(h.Undo()).Length.Should().Be(UndoHistory.MaxChars + 10);
     }
 
+    [Theory]
+    [InlineData(nameof(EditKind.Typing))]
+    [InlineData(nameof(EditKind.Backspace))]
+    [InlineData(nameof(EditKind.Delete))]
+    public void A_run_that_reaches_the_cap_drops_older_steps_and_keeps_all_of_itself(string name)
+    {
+        var kind = Enum.Parse<EditKind>(name);
+        var h = new UndoHistory();
+        int first = UndoHistory.MaxChars - 6;
+        h.Record(0, default, new string('a', first), 0, 0, EditKind.Other);
+        const string run = "bcdefghijklm";
+        for (int i = 0; i < run.Length; i++)
+        {
+            string c = run[i].ToString();
+            switch (kind)
+            {
+                case EditKind.Typing: h.Record(first + i, default, c, first + i, first + i, kind); break;
+                case EditKind.Backspace: h.Record(run.Length - 1 - i, run.AsSpan(run.Length - 1 - i, 1), default, run.Length - i, run.Length - i, kind); break;
+                default: h.Record(0, c, default, 0, 0, kind); break;
+            }
+        }
+
+        h.Steps.Should().Be(1);
+        var e = h.Undo();
+        h.CanUndo.Should().BeFalse();
+        if (kind == EditKind.Typing)
+        {
+            e.Start.Should().Be(first);
+            h.InsertedOf(e).ToString().Should().Be(run);
+        }
+        else
+        {
+            e.Start.Should().Be(0);
+            var removed = new char[e.Removed];
+            h.CopyRemoved(e, removed);
+            new string(removed).Should().Be(run);
+        }
+    }
+
+    [Fact]
+    public void Typing_as_the_history_fills_up_undoes_back_to_the_oldest_text_it_keeps()
+    {
+        var w = Mount(() => TextArea(), out var area);
+        string start = new('a', UndoHistory.MaxChars - 6);
+        w.DoAccessAction(area, AccessAction.SetValue, start).Should().BeTrue();
+        Type(w, "bcdefghijklm");
+        area.Text.Should().Be(start + "bcdefghijklm");
+        Undo(w);
+        Undo(w);
+        area.Text.Should().Be(start);
+        Redo(w);
+        area.Text.Should().Be(start + "bcdefghijklm");
+        w.Dispose();
+    }
+
     [Fact]
     public void Composing_shows_in_place_but_is_not_the_text_until_the_input_method_commits()
     {
@@ -189,6 +244,25 @@ public class TextInputTests
         w.Dispatch(new CompositionEvent(""));
         field.Text.Should().Be("");
         LineText(field).Should().Be("");
+        Undo(w);
+        field.Text.Should().Be("hello");
+        w.Dispose();
+    }
+
+    [Fact]
+    public void A_value_set_through_accessibility_while_composing_ends_the_composition_first()
+    {
+        var w = Mount(() => TextField("hello"), out var field);
+        w.Dispatch(new CompositionEvent("かなかな", 4, 0));
+        LineText(field).Should().Be("helloかなかな");
+        w.DoAccessAction(field, AccessAction.SetValue, "x").Should().BeTrue();
+        field.Text.Should().Be("x");
+        LineText(field).Should().Be("x");
+        w.Accessibility().Get(Role.TextField).Value.Should().Be("x");
+        w.Draw();
+        w.ClearFocus();
+        field.Text.Should().Be("x");
+        field.Focus();
         Undo(w);
         field.Text.Should().Be("hello");
         w.Dispose();

@@ -2030,6 +2030,7 @@ static Iodine.CSUI.Platform.AccentColorChanged -> System.Action?
 static Iodine.CSUI.Platform.Dispatcher.get -> Iodine.CSUI.Dispatcher?
 static Iodine.CSUI.Platform.Post(System.Action! action) -> void
 static Iodine.CSUI.Platform.Quit() -> void
+static Iodine.CSUI.Platform.QuitRequested -> System.Action?
 static Iodine.CSUI.Platform.Run() -> void
 static Iodine.CSUI.Platform.RunOnce(bool wait = true) -> void
 static Iodine.CSUI.Platform.Theme.get -> Iodine.CSUI.SystemTheme

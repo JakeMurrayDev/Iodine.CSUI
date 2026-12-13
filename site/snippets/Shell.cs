@@ -148,6 +148,45 @@ static class Windows
         #endregion
     }
 
+    static bool HasChanges(PlatformWindow window) => false;
+
+    static void AskToSave(PlatformWindow window) { }
+
+    static void ReviewChanges(IReadOnlyList<PlatformWindow> windows) { }
+
+    static void Closing(List<PlatformWindow> documents)
+    {
+        #region quit-requested
+        foreach (var window in documents)
+        {
+            window.CloseRequested += () =>
+            {
+                if (HasChanges(window))
+                {
+                    AskToSave(window);                 // it stays open; Close() once saved or discarded
+                }
+                else
+                {
+                    window.Close();
+                }
+            };
+        }
+
+        Platform.QuitRequested += () =>                // ⌘Q, the Dock, the tray's Quit, logging out
+        {
+            var unsaved = documents.Where(HasChanges).ToList();
+            if (unsaved.Count == 0)
+            {
+                Platform.Quit();
+            }
+            else
+            {
+                ReviewChanges(unsaved);                // one prompt for all of them, then Quit()
+            }
+        };
+        #endregion
+    }
+
     static Node TitleBar(PlatformWindow window)
     {
         #region window-drag

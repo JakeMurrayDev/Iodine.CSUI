@@ -188,7 +188,7 @@ internal sealed class UndoHistory
         switch (kind)
         {
             case EditKind.Typing when last.Kind == EditKind.Typing && removed.IsEmpty && start == last.Start + last.Inserted:
-                Reserve(inserted.Length);
+                last = ref Grow(inserted.Length, insertedSpans.Length);
                 inserted.CopyTo(_chars.AsSpan(_length));
                 last.Inserted += inserted.Length;
                 _length += inserted.Length;
@@ -202,7 +202,7 @@ internal sealed class UndoHistory
                 if (last.Inserted == 0 && last.Removed == 0) { _count--; _done = _count; _open = false; }
                 return true;
             case EditKind.Backspace when last.Kind == EditKind.Backspace && inserted.IsEmpty && start + removed.Length == last.Start:
-                Reserve(removed.Length);
+                last = ref Grow(removed.Length, removedSpans.Length);
                 CopyReversed(removed, _chars.AsSpan(_length));
                 last.Removed += removed.Length;
                 last.Start = start;
@@ -210,7 +210,7 @@ internal sealed class UndoHistory
                 AppendSpans(ref last.SpansRemoved, removedSpans, reversed: true);
                 return true;
             case EditKind.Delete when last.Kind == EditKind.Delete && inserted.IsEmpty && start == last.Start:
-                Reserve(removed.Length);
+                last = ref Grow(removed.Length, removedSpans.Length);
                 removed.CopyTo(_chars.AsSpan(_length));
                 last.Removed += removed.Length;
                 _length += removed.Length;
@@ -218,6 +218,17 @@ internal sealed class UndoHistory
                 return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// Room for the last edit to take <paramref name="chars"/> more characters and <paramref name="spans"/> more spans,
+    /// then the last edit: making room can drop older steps, which moves it.
+    /// </summary>
+    ref TextEdit Grow(int chars, int spans)
+    {
+        Reserve(chars);
+        ReserveSpans(spans);
+        return ref _edits[_count - 1];
     }
 
     /// <summary>Spans that continue the last edit's, which end the buffer: one in the same format as the last lengthens it.</summary>

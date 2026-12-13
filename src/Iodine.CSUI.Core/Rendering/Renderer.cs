@@ -375,6 +375,11 @@ public sealed unsafe partial class SceneRenderer : IDisposable
     int _pagesVersion = -1;
     readonly PageTexture _noImage;
 
+    static int s_live;
+
+    /// <summary>How many renderers have been made and not disposed, for checks that closing a window frees its own.</summary>
+    internal static int Live => Volatile.Read(ref s_live);
+
     /// <summary>Gets the texture format of the targets the renderer draws into.</summary>
     /// <value>The format its pipelines were made for.</value>
     public TextureFormat Format { get; }
@@ -490,6 +495,7 @@ public sealed unsafe partial class SceneRenderer : IDisposable
         _noImage = CreatePageTexture(1, 1, 1, 1);
         var clear = stackalloc byte[4];
         WriteTexels(_noImage.Texture, 0, 0, 0, 1, 1, clear, 4);
+        Interlocked.Increment(ref s_live);
     }
 
     PageTexture CreatePageTexture(int w, int h, int levels, int layers)
@@ -976,6 +982,7 @@ public sealed unsafe partial class SceneRenderer : IDisposable
         }
 
         _disposed = true;
+        Interlocked.Decrement(ref s_live);
         _api.QueueSubmit(_gpu.Queue, 0, null);
         DisposeBackdrops();
         if (_bindGroup != null)

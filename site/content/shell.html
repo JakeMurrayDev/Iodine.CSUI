@@ -17,6 +17,18 @@
 
 <snippet name="window-drag"/>
 
+<h3 id="closing-and-quitting">Closing and quitting</h3>
+
+<p>A window's close button raises its <code>CloseRequested</code>. Without a handler the window closes; with one, the handler decides, so a window with unsaved work can stay open while it asks. That holds for the last window too, and the app ends when no window is left.</p>
+
+<ul>
+  <li><strong>Quitting asks too.</strong> ⌘Q, the Dock's Quit, a tray's Quit, the Exit item on Windows and logging out raise <code>Platform.QuitRequested</code>. Without a handler, every window is asked as its close button would ask it, so an app that handles only <code>CloseRequested</code> keeps its work through ⌘Q. With one, the handler decides, and <code>Platform.Quit()</code> ends the app at once.</li>
+  <li><strong>A closed window lets go of what it holds:</strong> its renderer, its surface and the OS's window, and secure keyboard entry if a password field had focus. Disposing it as well does no harm.</li>
+  <li><strong>Handlers can open and close other windows.</strong> A document's <code>Closed</code> can dispose its palettes.</li>
+</ul>
+
+<snippet name="quit-requested"/>
+
 <h2>Menus</h2>
 
 <p>A <code>NativeMenu</code> is a title and a list of items, and a window's <code>NativeMenuBar</code> is a list of menus. On macOS the active window's bar is the one across the top of the screen; on Windows each window shows its own. These are the system's menus; menus drawn in the window are the headless <code>Menu</code>, <code>ContextMenu</code> and <code>Menubar</code> (<a href="components.html">Components</a>).</p>

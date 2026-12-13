@@ -44,6 +44,7 @@ public static unsafe class Platform
     static uint s_wakeEvent;
     static int s_wakeQueued;
     static readonly List<PlatformWindow> s_windows = new();
+    static PlatformWindow?[]? s_spare = new PlatformWindow[4];
     static readonly ConcurrentQueue<Action> s_posted = new();
     static Dispatcher? s_dispatcher;
     static readonly PriorityQueue<byte, long> s_wakes = new();
@@ -120,6 +121,7 @@ public static unsafe class Platform
         }
         SetHint(SDL_HINT_MAC_SCROLL_MOMENTUM, "1"u8);
         SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1"u8);
+        SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0"u8);
         if (!SDL_Init(SDL_InitFlags.SDL_INIT_VIDEO))
         {
             throw new InvalidOperationException("Iodine: SDL_Init failed: " + SDL_GetError());
@@ -142,6 +144,9 @@ public static unsafe class Platform
         }
     }
 
+    /// <summary>How many windows are open, for checks that pump the loop themselves.</summary>
+    internal static int WindowCount => s_windows.Count;
+
     internal static void Add(PlatformWindow w) => s_windows.Add(w);
     internal static void Remove(PlatformWindow w) => s_windows.Remove(w);
 
@@ -159,14 +164,68 @@ public static unsafe class Platform
         }
     }
 
-    /// <summary>Whether the loop was asked to end (by <see cref="Quit"/> or the OS), for checks that pump it themselves.</summary>
-    internal static bool QuitRequested => s_quit;
+    /// <summary>Whether <see cref="Quit"/> was called, for checks that pump the loop themselves.</summary>
+    internal static bool Quitting => s_quit;
 
     /// <summary>Makes <see cref="Run"/> return after the current pass.</summary>
+    /// <remarks>It ends the app at once, asking no one: the user's own ways to quit raise <see cref="QuitRequested"/> instead.</remarks>
     public static void Quit()
     {
         s_quit = true;
         Wake();
+    }
+
+    /// <summary>Occurs when the user asks to quit the app: from the app menu, the Dock or the tray, by its key, or as the OS logs out.</summary>
+    /// <remarks>
+    /// Without a handler every window is asked to close, as its close button does: one whose
+    /// <see cref="PlatformWindow.CloseRequested"/> handler keeps it open keeps the app running, and the app ends when the
+    /// last window has closed. With a handler, the handler decides, and calls <see cref="Quit"/> to end the app.
+    /// </remarks>
+    public static event Action? QuitRequested;
+
+    /// <summary>The user asked to quit: their handler decides, or every window is asked to close.</summary>
+    internal static void AskToQuit()
+    {
+        if (QuitRequested is { } handler)
+        {
+            handler();
+            return;
+        }
+
+        if (s_windows.Count == 0)
+        {
+            Quit();
+            return;
+        }
+
+        var pass = TakePass(out int count);
+        try
+        {
+            for (int i = 0; i < count; i++)
+            {
+                pass[i]!.AskToClose();
+            }
+        }
+        finally { GiveBack(pass, count); }
+    }
+
+    /// <summary>The open windows as they are now, in an array of their own, so a pass over them can open and close windows.</summary>
+    static PlatformWindow?[] TakePass(out int count)
+    {
+        count = s_windows.Count;
+        var pass = s_spare is { } spare && spare.Length >= count ? spare : new PlatformWindow[Math.Max(4, count * 2)];
+        s_spare = null;
+        s_windows.CopyTo(pass!);
+        return pass;
+    }
+
+    static void GiveBack(PlatformWindow?[] pass, int count)
+    {
+        Array.Clear(pass, 0, count);
+        if (s_spare is null || s_spare.Length < pass.Length)
+        {
+            s_spare = pass;
+        }
     }
 
     /// <summary>Runs an action on the platform thread at the next pass of the loop, waking the loop if it is asleep.</summary>
@@ -250,22 +309,27 @@ public static unsafe class Platform
             s_wakes.Dequeue();
         }
 
-        s_inFrame = true;
+        var pass = TakePass(out int count);
         try
         {
-            for (int i = 0; i < s_windows.Count; i++)
+            s_inFrame = true;
+            try
             {
-                s_windows[i].RunFrame();
+                for (int i = 0; i < count; i++)
+                {
+                    pass[i]!.RunFrame();
+                }
+            }
+            finally { s_inFrame = false; }
+            for (int i = 0; i < count; i++)
+            {
+                if (pass[i]!.IsClosing)
+                {
+                    pass[i]!.Destroy();
+                }
             }
         }
-        finally { s_inFrame = false; }
-        for (int i = s_windows.Count - 1; i >= 0; i--)
-        {
-            if (s_windows[i].IsClosing)
-            {
-                s_windows[i].Destroy();
-            }
-        }
+        finally { GiveBack(pass, count); }
     }
 
     /// <summary>How long the loop may sleep: until the next requested frame or wake, or for good (-1).</summary>
@@ -310,7 +374,7 @@ public static unsafe class Platform
         switch ((SDL_EventType)e->type)
         {
             case SDL_EventType.SDL_EVENT_QUIT:
-                s_quit = true;
+                AskToQuit();
                 return;
             case SDL_EventType.SDL_EVENT_SYSTEM_THEME_CHANGED:
                 ThemeChanged?.Invoke();
@@ -1130,15 +1194,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
                 _visible = (SDL_GetWindowFlags(_window) & (SDL_WindowFlags.SDL_WINDOW_MINIMIZED | SDL_WindowFlags.SDL_WINDOW_HIDDEN)) == 0;
                 break;
             case SDL_EventType.SDL_EVENT_WINDOW_CLOSE_REQUESTED:
-                if (CloseRequested != null)
-                {
-                    CloseRequested();
-                }
-                else
-                {
-                    Close();
-                }
-
+                AskToClose();
                 break;
         }
     }
@@ -1270,13 +1326,17 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
     /// <inheritdoc />
     public void StopTextInput()
     {
-        if (!_textInput || _closing)
+        if (!_textInput)
         {
             return;
         }
 
-        SDL_StopTextInput(_window);
         _textInput = false;
+        if (_window != null)
+        {
+            SDL_StopTextInput(_window);
+        }
+
         SecureKeyboard(false);
     }
 
@@ -1294,13 +1354,20 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         _secureKeyboard = on;
         if (on)
         {
+            s_secureKeyboards++;
             _ = SecureEventInput.Enable();
         }
         else
         {
+            s_secureKeyboards--;
             _ = SecureEventInput.Disable();
         }
     }
+
+    static int s_secureKeyboards;
+
+    /// <summary>How many windows have macOS's secure keyboard entry on: 0 once no password field has focus.</summary>
+    internal static int SecureKeyboards => s_secureKeyboards;
 
     /// <summary>Gets a value indicating whether typed text and input method composition are being delivered.</summary>
     /// <value><see langword="true"/> between <see cref="StartTextInput(Bounds, float)"/> and <see cref="StopTextInput"/>; otherwise, <see langword="false"/>.</value>
@@ -1358,6 +1425,24 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
     /// <remarks>It is <see cref="Platform.Run"/>.</remarks>
     public void Run() => Platform.Run();
 
+    /// <summary>The user asked to close the window: its handler decides, or it closes.</summary>
+    internal void AskToClose()
+    {
+        if (_closing)
+        {
+            return;
+        }
+
+        if (CloseRequested is { } handler)
+        {
+            handler();
+        }
+        else
+        {
+            Close();
+        }
+    }
+
     /// <summary>Closes the window at the end of the current pass of the loop.</summary>
     public void Close()
     {
@@ -1371,7 +1456,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         Platform.Wake();
     }
 
-    /// <summary>Release the surface and the native window, and leave the loop.</summary>
+    /// <summary>Leave the loop and release everything the window holds: text input and secure entry, its renderer, the surface and the native window.</summary>
     internal void Destroy()
     {
         _closing = true;
@@ -1381,6 +1466,9 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             Closed = null;
             closed();
         }
+        StopTextInput();
+        SecureKeyboard(false);
+        _renderer.Dispose();
         Accessibility?.Dispose();
         Accessibility = null;
         if (_surface != null)
@@ -1409,9 +1497,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         }
 
         _disposed = true;
-        SecureKeyboard(false);
         Destroy();
-        _renderer.Dispose();
     }
 }
 

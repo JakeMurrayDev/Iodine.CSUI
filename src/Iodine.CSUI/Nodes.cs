@@ -1502,6 +1502,7 @@ internal sealed partial class UiStore : ILeafMeasure
     internal void Validate()
     {
         Tree.Validate();
+        ValidateEditors();
         foreach (var list in VirtualLists)
         {
             if (list.ParkedInTree() is { IsAlive: true } parked)

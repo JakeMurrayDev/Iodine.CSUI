@@ -132,6 +132,24 @@ internal sealed partial class UiStore
 
     internal ref EditorState EditorRef(int id) => ref CollectionsMarshal.GetValueRefOrNullRef(_editors, id);
 
+    /// <summary>Throw if an editor's caret, selection or text in progress reaches past its text.</summary>
+    void ValidateEditors()
+    {
+        foreach (var (id, ed) in _editors)
+        {
+            int length = Runs[Tree.Payload(ed.Line)].Length;
+            if ((uint)ed.Caret > (uint)length || (uint)ed.Anchor > (uint)length)
+            {
+                throw new InvalidOperationException($"Iodine: text field {id} has its caret at {ed.Caret} and anchor at {ed.Anchor}, past its {length} characters.");
+            }
+
+            if (ed.Composing && (ed.ComposeLength < 0 || ed.ComposeStart + ed.ComposeLength > length))
+            {
+                throw new InvalidOperationException($"Iodine: text field {id} is composing {ed.ComposeLength} characters at {ed.ComposeStart}, past its {length} characters.");
+            }
+        }
+    }
+
     internal Node NewField(ReadOnlySpan<char> text, string? placeholder, TextFieldColors? given)
     {
         var colors = given ?? ThemeFieldColors();
