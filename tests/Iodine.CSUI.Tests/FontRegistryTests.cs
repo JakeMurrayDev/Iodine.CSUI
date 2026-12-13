@@ -64,9 +64,28 @@ public sealed class FontRegistryTests
     }
 
     [Fact]
+    public void A_line_holding_glyphs_from_a_colour_font_that_stands_far_off_keeps_its_height()
+    {
+        Fonts.Register(TestColorFont.Bytes("Iodine Registered Tall Color", '\uE500', ascender: 1600));
+        TestWindow.Run(() =>
+        {
+            Node plain = default, emoji = default;
+            using var w = new TestWindow(() => Div().SizeFull().P(10).FlexCol().ItemsStart().Children(
+                plain = Text("Line"),
+                emoji = Text("Line \uE500")));
+            var store = plain.Store;
+            float lh = store.Runs[store.Tree.Payload(plain.Id)].LineHeight;
+            var run = store.Runs[store.Tree.Payload(emoji.Id)];
+            w.Window.Host.Text.Fonts.Slots[store.Glyphs.Items[run.GlyphOffset + run.GlyphCount - 1].Font].Face.IsColor.Should().BeTrue();
+            run.Tall.Should().BeFalse();
+            store.Tree.Box(emoji.Id).Height.Should().Be(lh);
+        });
+    }
+
+    [Fact]
     public void A_line_holding_glyphs_from_a_taller_fallback_font_grows_and_the_lines_below_move_down()
     {
-        Fonts.Register(TestColorFont.Bytes("Iodine Registered Tall", '\uE400', ascender: 1600));
+        Fonts.Register(TestColorFont.Bytes("Iodine Registered Tall", '\uE400', ascender: 1600, color: false));
         TestWindow.Run(() =>
         {
             Node plain = default, tall = default, para = default;

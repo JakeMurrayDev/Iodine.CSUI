@@ -31,9 +31,17 @@ internal sealed partial class UiStore
     }
 
     /// <summary>
-    /// Whether any of <paramref name="glyphs"/> comes from a fallback font that stands a tenth of an em or more above or
-    /// below the primary font in its line box. Emoji and CJK fonts stand a few hundredths off, and their lines keep
-    /// the paragraph's height; fonts for tall scripts (Myanmar, Tibetan, Nastaliq) stand far more and need the room.
+    /// Whether a font's glyphs can make a line grow: a colour font's cannot. Emoji are drawn at the em size on the
+    /// baseline, and an emoji font's extents describe no ink outside the line: Segoe UI Emoji stands 0.15 em off Windows'
+    /// UI font, and its lines would otherwise jump there.
+    /// </summary>
+    bool Grows(byte slot) => !Text!.Fonts.Slots[slot].Face.IsColor;
+
+    /// <summary>
+    /// Whether any of <paramref name="glyphs"/> comes from a fallback outline font that stands a tenth of an em or more
+    /// above or below the primary font in its line box. CJK fonts stand a few hundredths off on macOS and Linux, and
+    /// their lines keep the paragraph's height; fonts for tall scripts (Myanmar, Tibetan, Nastaliq) stand far more and
+    /// need the room. Colour fonts never make a line grow (<see cref="Grows"/>).
     /// </summary>
     bool TallFallback(ReadOnlySpan<ShapedGlyph> glyphs, byte primary, float fontSize, float lineHeight)
     {
@@ -47,6 +55,11 @@ internal sealed partial class UiStore
             }
 
             last = g.Font;
+            if (!Grows(g.Font))
+            {
+                continue;
+            }
+
             if (float.IsNaN(above))
             {
                 above = AboveIn(primary, fontSize, lineHeight);
@@ -63,8 +76,8 @@ internal sealed partial class UiStore
 
     /// <summary>
     /// The boxes of a paragraph's lines when some hold taller fallback glyphs: each line as tall as its line height
-    /// and as much more as its tallest fallback font stands above or below the primary font, as CSS line boxes grow,
-    /// when that is at least <see cref="MinGrowth"/>.
+    /// and as much more as its tallest fallback outline font stands above or below the primary font, as CSS line boxes
+    /// grow, when that is at least <see cref="MinGrowth"/>.
     /// Worked out again only when the paragraph's text, wrapping or size changed.
     /// </summary>
     ReadOnlySpan<LineBox> TallBoxes(ref TextRun run, ReadOnlySpan<TextLine> lines, ReadOnlySpan<ShapedGlyph> glyphs)
@@ -99,6 +112,11 @@ internal sealed partial class UiStore
                 }
 
                 last = font;
+                if (font != run.PrimaryFont && !Grows(font))
+                {
+                    continue;
+                }
+
                 float a = font == run.PrimaryFont ? above : AboveIn(font, run.FontSize, lh);
                 up = MathF.Max(up, a - above);
                 down = MathF.Max(down, above - a);

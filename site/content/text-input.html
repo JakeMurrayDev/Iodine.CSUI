@@ -31,7 +31,7 @@
 
 <snippet name="font-register"/>
 
-<p>Characters the font cannot draw fall back to a font that can, so emoji and other scripts appear without setting anything. On macOS the system picks that font; on Windows and Linux a list of common fonts is tried. A line holding fallback glyphs that stand well above or below the font's own grows to fit them, as a browser's line box does. Right-to-left and mixed-direction text is reordered line by line, and line breaking, grapheme clusters and bidirectional order follow the Unicode rules.</p>
+<p>Characters the font cannot draw fall back to a font that can, so emoji and other scripts appear without setting anything. On macOS the system picks that font; on Windows and Linux a list of common fonts is tried. A line holding fallback glyphs that stand well above or below the font's own grows to fit them, as a browser's line box does; emoji, drawn within the em, never make a line grow. Right-to-left and mixed-direction text is reordered line by line, and line breaking, grapheme clusters and bidirectional order follow the Unicode rules.</p>
 
 <p>Colour fonts draw in colour on every platform: bitmap emoji, layered (COLR version 0) glyphs, and COLR version 1 glyphs with their gradients, clips and blend modes. Parts a colour glyph paints in the text colour follow the text's colour.</p>
 

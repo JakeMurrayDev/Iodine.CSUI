@@ -68,13 +68,14 @@ internal static class TestColorFont
     const int V0Glyph = FirstColor + 7;
     const int GlyphCount = FirstColor + 10;
 
-    /// <summary>The font's bytes: by default the family "Iodine Test Color" from A, else another family from another code point.</summary>
-    public static byte[] Bytes(string family = "Iodine Test Color", char first = 'A', short ascender = 800)
+    /// <summary>
+    /// The font's bytes: by default the family "Iodine Test Color" from A, else another family from another code point;
+    /// without <paramref name="color"/>, its outlines alone.
+    /// </summary>
+    public static byte[] Bytes(string family = "Iodine Test Color", char first = 'A', short ascender = 800, bool color = true)
     {
         var tables = new SortedDictionary<string, byte[]>(StringComparer.Ordinal)
         {
-            ["COLR"] = Colr(),
-            ["CPAL"] = Cpal(),
             ["OS/2"] = Os2(),
             ["cmap"] = Cmap(first),
             ["head"] = Head(),
@@ -84,6 +85,12 @@ internal static class TestColorFont
             ["name"] = Name(family),
             ["post"] = Post(),
         };
+        if (color)
+        {
+            tables["COLR"] = Colr();
+            tables["CPAL"] = Cpal();
+        }
+
         var (glyf, loca) = GlyfLoca();
         tables["glyf"] = glyf;
         tables["loca"] = loca;
