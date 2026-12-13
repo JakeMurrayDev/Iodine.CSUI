@@ -1,6 +1,6 @@
 # Headless primitives: what they cost
 
-**What it costs**, measured by `bench components` on one thread after warm-up (Apple M5 Pro, .NET 10; JIT / Native AOT, two runs each, or four for the rows the A/B *Against main, for the list's highlight and Tab stop* found faster), on the test host, which lays out and builds the scene but draws no pixels. Every row includes the frame it causes.
+**What it costs**, measured by `bench components` on one thread after warm-up (Apple M5 Pro, .NET 10; JIT / Native AOT, two runs each, or four for the rows the A/B *Against main, for the list's highlight and Tab stop* found faster), on the test host, which lays out and builds the scene but draws no pixels. Every row includes the frame it causes. The ranges are from the runs named; the latest run's own output is committed beside the main benchmark's, [under JIT](../../bench-results/components.md) and [under Native AOT](../../bench-results/components-aot.md), to compare row by row.
 
 | operation | JIT µs | AOT µs | allocated per op (JIT / AOT) |
 |---|---:|---:|---:|
