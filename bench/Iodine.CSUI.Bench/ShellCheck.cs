@@ -326,6 +326,12 @@ static unsafe class ShellCheck
     /// window and the order of the app's windows) and as each window hears it (a focus event). A minimized window
     /// activated is shown again and takes the keyboard too.
     /// </summary>
+    /// <remarks>
+    /// macOS may keep another app in front while someone is using it: the app then never becomes active, and no window
+    /// of it can have the keyboard. That is the OS's call, not a fault, so the check says so and checks what doesn't
+    /// need the keyboard: the order of the app's windows, and a minimized window coming back. An active app whose
+    /// activated window didn't get the keyboard is a fault. CI's runner has no one using it.
+    /// </remarks>
     static void ActivateChecks(TextSystem text)
     {
         var back = Small("Back", 0, text);
@@ -348,22 +354,41 @@ static unsafe class ShellCheck
         Pump(3);
         front.Activate();
         bool first = PumpUntil(() => front.IsActive && !back.IsActive);
-        Check("Activate gives a window the keyboard, from an app in the background too", first, $"front {front.IsActive}, back {back.IsActive}");
+        bool keyboard = first || !OperatingSystem.IsMacOS() || ObjC.GetBool(App, Sel("isActive")) == 1;
+        if (keyboard)
+        {
+            Check("Activate gives a window the keyboard, from an app in the background too", first, $"front {front.IsActive}, back {back.IsActive}");
+        }
+        else
+        {
+            Console.WriteLine("note  macOS kept another app in front, as it may while someone uses it, so no window here can have the keyboard; the window order and a minimized window's return are still checked");
+        }
+
         heard.Clear();
         back.Activate();
-        bool took = PumpUntil(() => back.IsActive && !front.IsActive);
-        string order = OperatingSystem.IsMacOS() ? MacOrder(back, front) : "";
-        Check("Activate brings the window behind to the front and gives it the keyboard",
-            took && (!OperatingSystem.IsMacOS() || order == "key back, back in front of front"), $"back {back.IsActive}, front {front.IsActive} {order}");
-        bool told = PumpUntil(() => heard.Contains("front lost it") && heard.Contains("back took it"));
-        Check("the window that lost the keyboard hears it, and so does the one that took it", told, string.Join(", ", heard));
+        bool took = !keyboard || PumpUntil(() => back.IsActive && !front.IsActive);
+        string order = "";
+        if (OperatingSystem.IsMacOS())
+        {
+            PumpUntil(() => MacOrder(back, front).Contains("back in front", StringComparison.Ordinal));
+            order = MacOrder(back, front);
+        }
+
+        Check(keyboard ? "Activate brings the window behind to the front and gives it the keyboard" : "Activate brings the window behind to the front",
+            took && (!OperatingSystem.IsMacOS() || order == (keyboard ? "key back, back in front of front" : "key neither, back in front of front")),
+            $"back {back.IsActive}, front {front.IsActive} {order}");
+        if (keyboard)
+        {
+            bool told = PumpUntil(() => heard.Contains("front lost it") && heard.Contains("back took it"));
+            Check("the window that lost the keyboard hears it, and so does the one that took it", told, string.Join(", ", heard));
+        }
 
         back.Minimize();
         bool minimized = PumpUntil(() => back.State == WindowState.Minimized);
         back.Activate();
-        bool shown = PumpUntil(() => back.State == WindowState.Normal && back.IsActive);
-        Check("Activate shows a minimized window again and gives it the keyboard", minimized && shown,
-            $"minimized {minimized}, then {back.State}, active {back.IsActive}");
+        bool shown = PumpUntil(() => back.State == WindowState.Normal && (!keyboard || back.IsActive));
+        Check(keyboard ? "Activate shows a minimized window again and gives it the keyboard" : "Activate shows a minimized window again",
+            minimized && shown, $"minimized {minimized}, then {back.State}, active {back.IsActive}");
         back.Dispose();
         front.Dispose();
         Pump(2);
