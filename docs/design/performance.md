@@ -58,3 +58,48 @@ GPUI's grid frames allocate about 12 MB partly because GPUI keeps two scenes and
 [`bench-results/results.md`](../../bench-results/results.md) has the full breakdown: update, render, layout and paint, GPU time, total, and CPU p90. The GPU column is not used for ranking. Every model submits the same frame, and the measured GPU time comes out at one of two levels per frame regardless of model: about 1.3–1.6 ms or 2.6–3.2 ms, varying from run to run. That split comes from the GPU's clock and power state, not from the models.
 
 **The other benchmarks** (`bench text`, `timing`, `drawing`, `layout`, `services`, `tools` and `components`, behind the tables in each section) time one operation at a time. Their warm-up runs at least a given number of calls and at least half a second. Until phase 8 it counted calls only, and a quick operation was timed before tiered compilation had optimized it: the runtime waits for 100 ms without new unoptimized code before it starts counting calls. Each section's table read 1.1–10× too slow, the cheapest frames worst: a theme switch under 1,000 rows measured 335 µs and takes 41. All of them were rerun with the fix, twice, and the two runs agree within a few percent. After the gaps were closed they were run twice again; where those two runs differ by more than 10%, a table shows both.
+
+## What the numbers say
+
+1. **Building UI costs about the same in time, not in garbage.** Creating 1,000 rows takes 0.99–1.40 ms in all three, 29–52% of it layout. Beyond layout, signals spends its time in *update*, constructing nodes and effects, while GPUI spends it in *render*. At 10,000 rows signals is 27–40% faster. It allocates 676 KB for 1,000 rows against 9.9–14.6 MB for GPUI.
+2. **For small changes, uncached GPUI pays for the whole view.** Selecting one row re-renders and re-lays-out the entire table: about 1.0 ms and 3.8 MB of garbage per frame at 1,000 rows. Signals does the same change in about 0.01 ms with zero allocation: two effects re-run, and two quads in last frame's scene change colour. Cached GPUI takes 0.30 ms. It still re-renders the parent table view, because `Notify` dirties ancestors, and so allocates 1.7 MB: the 1,000 lightweight cached-view wrappers.
+3. **GPUI's cache key includes position, and that is where caching breaks down.**
+   - Removing row 5, or scrolling by 2 rows, moves every row below. Each moved row misses the cache and re-renders, and gpui-cached ends up *slower* than uncached (1.07–1.20 vs 0.87–1.00 ms) because it also pays the cache bookkeeping.
+   - Real GPUI has the same key (bounds, content mask, text style). For long lists it uses `uniform_list`, which renders only the visible rows.
+   - Signals doesn't have this problem (0.11 ms to remove a row, 0.08–0.10 ms to scroll, 0.15–0.17 ms in some runs). Position is an output of layout, not something anything subscribes to.
+4. **Signals repaints only when a frame's structure changes.**
+   - A change that only recolours (a bound background, a border colour, hover, a text colour) edits those quads or glyphs in last frame's scene. Selecting a row, hovering, or recolouring one grid cell costs about 0.01 ms, and the GPU receives only the edited quads. Cached GPUI replays primitive ranges instead, which still costs 0.56 ms for one grid cell.
+   - Text changes, layout changes and scrolling still repaint. Those repaints now skip every subtree that cannot reach the visible area, so painting the 1,000-row table fell from about 0.17 to 0.06–0.08 ms when that landed.
+   - [Scene: from repainting to restyling](../history/optimizations.md#scene-from-repainting-to-restyling) has the details.
+5. **The real cost of the per-frame tree is allocation.** Uncached GPUI allocates 3.8 MB per table frame and about 12 MB per grid frame.
+   - No GC ran during these single-frame measurements.
+   - At 120 fps, though, that is about 0.5–1.4 GB/s of gen-0 churn.
+   - Signals allocates nothing for changes that only restyle or repaint, nor for text changes: the counter's text is written straight into its node.
+6. **Signals keeps a little over half of GPUI's memory while a window is open, and more after it closes.** For 10,000 rows it keeps 32.4 MB, about 3.2 KB per row, against 53–59 MB for GPUI; for 1,000 rows 3.5 MB against 5.2–6.1 MB.
+   - Signals' rows allocate no objects, but every node is a set of fixed-size records: 132 bytes across the layout tree, the UI record, ink and click arrays, seven nodes a row. Each row also holds five 72-byte graph records, two links and three text runs.
+   - The arrays grow by half, so up to a third of each can be empty. The table's 70,000 nodes sit in 102,272 slots.
+   - GPUI uses the same 92-byte layout records, builds them every frame, and gives each node a private 372-byte style.
+   - GPUI's arrays belong to the window, so closing it gives them back. Signals' belong to the thread and stay for the next window: 28.1 MB after closing the 10,000-row table, 1.2 MB after `UI.TrimExcess()`. [Per-row memory](../history/optimizations.md#per-row-memory-smaller-records-less-headroom-explicit-trim) has the details.
+   - Earlier versions of this README reported signals keeping a tenth of GPUI's memory. That measurement left out the per-thread arrays; [Retained memory, measured again](../history/optimizations.md#retained-memory-measured-again) has the details.
+
+## Trade-offs met while building them
+
+**GPUI context model**
+- ➕ Views are plain classes, and `Render` is ordinary code over plain fields. There are no subscriptions to get wrong: a view re-renders when it is notified.
+- ➕ Each frame's tree, hitboxes and listeners are fresh, so a whole class of stale-node bugs can't happen.
+- ➖ Performance depends on where you draw view boundaries and which entities you notify. Uncached is 3–4× the CPU for local changes. Making rows cheap meant turning each row into an entity and having `SelectId` notify exactly the old and new row.
+- ➖ The lease rule produced a real bug during verification. A row's click listener leased the row entity and then updated the table, which reads every row, so the update threw "entity is being updated". The fix was a listener that captures the row id instead of leasing the row, which is the same discipline GPUI code follows.
+- ➖ The per-frame allocation described in finding 5.
+
+**Signals**
+- ➕ Fast by default. No tuning was needed, and work is proportional to what changed.
+- ➕ Zero allocation for every interaction frame, enforced by tests on the CPU and the GPU path, on .NET 10 and .NET 11 without dynamic code.
+- ➖ Reactivity is implicit. `Text(_label.Value)` compiles and renders, but never updates; `Text(() => _label.Value)` and `Text(_label)` do. Every binding forces a choice between a value and a thunk. Overloads that take a `Signal<T>` make the common case hard to get wrong; an analyzer would cover the rest.
+- ➖ Graph records and UI nodes are slots, not objects, so the GC cannot reclaim one that is forgotten.
+  - An effect created outside any owner lives until it is disposed (Solid has the same rule).
+  - A node is freed with the subtree it belongs to. A node that is created but never attached stays until its thread's store goes away.
+  - The leak tests are what keep the books honest.
+- ➖ The per-thread arrays outlive the window. A thread that showed 10,000 rows keeps about 27 MB after the window closes, until the app calls `UI.TrimExcess()`, and deciding when is the app's job. Rows allocate no objects, but each one still costs about 3.1 KB of records.
+- ➖ Lifetimes come from the owner tree, and the ordering is subtle. Each `For` row needs its own detached owner, disposed when the row leaves. `For`/`Show` had to delay creating their effect until their segment was attached to its node.
+- ➖ "Why did this update?" is a question about the dependency graph, and stack traces don't answer it.
+- ➖ Frames come from two paths, a repaint and an in-place restyle, and they must agree. The tests compare every restyled scene with a fresh repaint, primitive by primitive.

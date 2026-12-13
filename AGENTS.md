@@ -4,17 +4,7 @@ Iodine.CSUI: a UI framework drawn on the GPU with fine-grained signals, Native A
 
 ## Commands
 
-| Task | Command |
-|---|---|
-| Clone with the validation library | `git clone --recurse-submodules …`, or `git submodule update --init` in a clone |
-| Build | `dotnet build Iodine.CSUI.slnx -c Release` |
-| Test (Release: the allocation gate needs it) | `dotnet test tests/Iodine.CSUI.Tests -c Release` |
-| Policy checks (comments, suppressions, docs, boundaries, packages) | `dotnet test tests/Iodine.CSUI.Policy.Tests -c Release` |
-| Record new public API in `PublicAPI.Unshipped.txt` | `eng/update-public-api.sh` |
-| Native AOT check (exactly six Silk.NET warnings) | `dotnet publish samples/Iodine.CSUI.Demo -c Release -r osx-arm64 -p:PublishAot=true -o out/demo` |
-| Pixel check across the models | `dotnet run -c Release --project bench/Iodine.CSUI.Bench -- verify` |
-| Every playground page, by pointer and Tab | `dotnet run -c Release --project samples/Iodine.CSUI.Playground -- --check` |
-| Benchmarks | `dotnet run -c Release --project bench/Iodine.CSUI.Bench -- run` (and `text`, `layout`, `services`, `tools`, `components`, …) |
+Build, test, the policy checks, the public API script and the gates: [CONTRIBUTING.md](CONTRIBUTING.md#commands).
 
 ## Where each area is documented
 
@@ -39,7 +29,9 @@ Each file holds how its area works, the decisions behind it and what it costs.
 | The benchmark's method and tables | [docs/design/performance.md](docs/design/performance.md) |
 | What an optimization tried, kept and rejected | [docs/history/optimizations.md](docs/history/optimizations.md) |
 | A/B runs against earlier commits | [docs/history/ab-runs.md](docs/history/ab-runs.md) |
-| Running the demos, the repository's layout, limitations | [README.md](README.md) |
+| Running the samples, every demo flag and benchmark mode | [docs/running.md](docs/running.md) |
+| The repository's layout, packages and names; its rules | [CONTRIBUTING.md](CONTRIBUTING.md) |
+| What doesn't work yet | [docs/limitations.md](docs/limitations.md) |
 | The user guide | `site/content/*.html`, built by `python3 -I site/build.py` |
 
 ## The one rule

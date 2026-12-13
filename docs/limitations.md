@@ -1,0 +1,80 @@
+# Limitations
+
+This is a prototype.
+- **Text:**
+  - **Colour fonts.** COLR version 1 clips are coverage masks multiplied together, so where two clip edges fall on the same pixel the edge comes out lighter than exact: on the test font at 37 px, one pixel per edge by up to 28 levels of 255. (Chrome is lighter still there.) Painted glyphs larger than 2,048 px are cut to that size.
+  - **Font files.** A registered font file is tried in fallback before the system's fonts, but a family named in a style must be one of its faces' names: a registered face isn't matched by its PostScript name or a family's localized names.
+  - **Fonts.** Font tracking tables (`trak`) are not applied.
+  - **Windows and Linux** font lookup and fallback are written but untried.
+  - **Faces drawn by the platform** (PingFang UI on macOS 26) are grey coverage only, and bold through CoreText's bold trait rather than the exact weight asked for. Elsewhere such a face is passed over.
+  - **Wrapping.** A long word in right-to-left text overflows rather than splitting.
+  - **Line height.** A line holding glyphs from a fallback outline font that stands a tenth of an em or more above or below the primary font grows to fit them, as a browser's line box does; one that stands less keeps the paragraph's height. A colour font never grows a line, as emoji are drawn within the em on the baseline, so an emoji line doesn't jump: on Windows, Segoe UI Emoji stands 0.15 em off the UI font. Other fallback faces there may stand as far off and grow their lines; Windows is untried. Rich text sizes its lines by its own runs, not by fallback fonts.
+  - **Selection.** A selection across a direction change highlights one span per line, from its leftmost to its rightmost edge.
+  - **LCD antialiasing** takes three draws where one would do with dual-source blending, which the bundled wgpu lacks. It is off on Linux unless `IODINE_SUBPIXEL` turns it on, and it has been checked on Windows only through its tests, not by eye yet.
+- **Text input:**
+  - **Rich text** has character formats only: no paragraph formats (alignment, lists, indents), links or images. Text pasted from other apps comes in plain, HTML or not, though a copy gives them HTML. A format change inside a right-to-left word allows a line break there. `RichTextArea` takes no bound signal: read formats from `Formatting.Runs`. Page Up and Page Down move by rows of the area's own text size, whatever sizes the lines hold.
+  - **Input methods.** A real input method has not been tried by hand, only through composition events. The caret's affinity is not kept through the input method's own cursor moves.
+  - **Selection.** A selection across a direction change in a text area highlights one span per line, as in selectable text.
+  - **Caret moves** repaint the visible lines (about 110 µs at 30 lines) where moving the caret's quad would do.
+  - **Undo.** Undo is per editor, with no window-wide history.
+- **Services:**
+  - **State styles.** Their functions are not bindings (see [state styles](design/services.md)): a signal one reads does not restyle the node, though a theme switch, the app's or a provided one, works them out again.
+  - **Keymaps** are one per window, set by the app. A keymap file can only name actions registered in code.
+  - **Drag and drop.** A drag held over the window from another app lights a node that takes files or text whatever its filter says, since the OS says what it holds only as it drops. Dragging out works on macOS and Windows, not on Linux, and has been tried on macOS only by its parts (see [the decisions](design/shell.md)); the dragged image is the system's icon, not the app's preview.
+- **Timing:**
+  - **Frame time.** Animations read the time `Draw` starts, not the display's predicted present time, so motion can show up to a frame of jitter when frames are uneven.
+  - **Transitions** move between matrices, so a full turn is the same as none: spin with an `Animated<float>` or a frame callback. Sizes move only between two lengths of one kind.
+  - **Loading boundaries** wait only for `Resource`s: a task awaited in a handler holds none up.
+  - **Frame callbacks** are per thread, not per window: one keeps every window on that thread drawing.
+- **Drawing:**
+  - **Transforms.** The first change after a node is drawn repaints once, to give it a live layer. Nothing inside a live layer is culled, so a large subtree that turns draws all of it every frame, in view or not.
+  - **Paths** are rasterized on the CPU into the shared atlas. One covering more than half the atlas (about 1,450 px square at 2048²) is not drawn, and a large path under a turn or scale can show faint seams between its pieces. A path whose size changes every frame rasterizes every frame and fills the atlas, which is then emptied.
+  - **SVG** is a subset: no patterns, markers, images, `use`, `textPath`, filters or CSS selectors, and no clip or mask inside a clip path or mask. A group's opacity, clip or mask applies to each shape in it rather than to the group composited as one; they differ only where its shapes overlap. Text takes the first of a list of positions, not one per character, and lays out left to right (right-to-left runs are ordered within themselves). A colour glyph (an emoji) draws only the outline its font has, often none.
+  - **Images.** Colour profiles made of lookup tables are not read, and their pixels are taken as sRGB. Wide-gamut colour is clipped to sRGB, the space everything is drawn in. An animated GIF decodes all its frames when it is loaded, so a long, large one takes their memory (width × height × 4 bytes a frame). Animated PNG and WebP are not read.
+  - **Scrollbars** under a transformed node draw but cannot be dragged.
+  - **Overlays** report their layout position from `WindowPosition`, not where snapping moved them.
+  - **Backdrop blur** ends the render pass at each backdrop and blurs what is under it, about 0.07–0.09 ms of GPU time a backdrop at 2× on an M5 Pro, so dozens in one window cost a frame's budget. It blurs only what the window drew: under a transparent window or the material, the desktop behind isn't blurred, and a blur that reaches the window's edge repeats its last pixels. A layer that turns or skews it blurs the box around it, clipped to its shape.
+- **Layout:**
+  - **Grid** is a subset: no `grid-auto-columns` (columns past the list are auto), no column-major flow, and no negative line numbers, `span name` or `name n`. Auto tracks share spare space equally rather than by how far each is from its limit, and `JustifyContent: Stretch` does not stretch auto columns. A subgrid uses its parent's gaps and does not see its parent's line names; a subgrid that shares rows but has its own fill columns sizes them as if one fits; a subgrid nested in a subgrid's own (unshared) axis is sized approximately.
+  - **Flex.** An item's automatic minimum is its content's narrowest size only in the simple cases; `min-content` of nested flex rows is approximated by laying them out with no room.
+  - **Sticky boxes** are placed as the window paints, so the accessibility tree and `WindowBounds` give where layout put them, not where they stick, and a virtual list's rows can't hold a section's heading for the rows after them. A sticky box takes the path nodes with effects take: a list's scroll frame took 5.9 µs under Native AOT with its section headings sticky against 5.4 without, and 5.2–5.3 against 4.7–5.0 under the JIT.
+  - **Elastic ends** follow a trackpad's precise scrolling, not a drag on a `.DragScroll()` view or the keys, and only macOS says which scrolls are momentum: elsewhere a stretched view springs back 80 ms after the last scroll, and momentum stretches it like fingers do. Pinches come from SDL, which reports them on macOS; elsewhere they are untried.
+  - **Virtual lists.** Rows are reused, so state a row keeps of its own (a text field's text, a hover) travels to the next item it shows: keep it in the items or a `RowState`. Tab reaches only rows that exist. A list of a new length forgets measured heights. The list needs a bounded height (or width, sideways), and its gap is ignored. `RowState` keeps a value for every item set away from the initial one until it is reset, including items no longer in the list.
+- **Accessibility:**
+  - **Tried with AppKit, not with a voice.** The macOS adapter is checked through AppKit's accessibility API in process (`--access-check`), but VoiceOver itself hasn't been run against it by hand.
+  - **Windows and Linux.** The UI Automation and AT-SPI adapters are written but untried. Linux's `libaccesskit.so` isn't shipped: the release's is a 23.6 MB debug build. CI strips it for its own run, where the adapter's tests use it, but until the stripped library is committed a Linux app runs with no adapter. The release has no 64-bit Arm build for Linux at all.
+  - **A value read only by accessibility.** A value an accessibility function reads that changes without anything being drawn (a checked state whose box looks the same) is sent with the next frame that draws.
+  - **A scroll container reads as a plain group** until it is first scrolled: the store marks a node as one only when it keeps a scroll offset for it.
+  - **Text outside fields** is named per node: a label or a paragraph is read whole, not as runs a screen reader can move through by character. Fields and areas send runs.
+- **DevTools:**
+  - **Edits are the live node's.** A binding or state style that writes the same property later writes over an edit. On a node with state styles, an edit changes its base style, so a hover style still shows while hovered. A property not in the list (a grid's tracks, a shadow, an outline, a gradient) shows only in the inspector's panel, read-only. Colours don't step.
+  - **Copy as code** writes a margin or radius with four different sides as a comment, since no builder sets them in one call.
+  - **The graph view** goes back at most six columns and shows at most 60 boxes; a computation reading something already shown points back to it. A selector key shows as one, with no value. Sites and run counts start when recording starts, so a signal made before shows only its name, if it has one.
+  - **One thread.** DevTools looks at a window on its own thread. Run counts are per thread's graph.
+  - **The tree** is read again in full on each catch-up, which is fine for thousands of rows open but not for a hundred thousand.
+- **Popups:**
+  - **Inside the window.** A popup is placed and kept within its window, never past its edges: a menu near the bottom of a small window flips or shifts rather than hanging below it, as a native popup window could.
+  - **Transforms.** A trigger's place is read without the transforms around it, so a popup beside a turned or scaled trigger sits where the trigger would be unturned.
+  - **Tried through tests.** Tooltips, popovers, preview cards and toasts are driven by pointer, keys and focus in the test window; they haven't been used by hand in a running app yet.
+  - **Toasts reach the stack by F6.** Tab in page order passes over the viewport, which Base UI's guards would stop at.
+  - **Filterable submenus.** Only a menu at the top can have a filter field; a submenu of a filtered menu is a plain one.
+- **Building blocks:**
+  - **Conventions.** The Windows and Linux presets are written from those platforms' guidelines and untried there. iOS and Android are presets for touch, for later. macOS's Keyboard Navigation setting is read once, at start.
+  - **Forms** have no fieldset or form-wide error summary part yet, and a field joins the form it is built in, so a field moved to another form keeps the first.
+- **The Mac skin:**
+  - **Not every control yet.** There is no Mac secure text field yet, though the framework now has `SecureField`, nor a menu bar drawn in the window, which a Mac app gets from the OS (`NativeMenuBar`).
+  - **Glass and materials.** Menus are drawn flat in AppKit's fallback colours, without the glass macOS 27 draws them with, and the sidebar's translucent materials aren't drawn. Menus open and close at once, without AppKit's fade.
+  - **The accent** is read on macOS only; elsewhere it is AppKit's blue unless the app picks one.
+  - **A menu's highlight** wasn't compared with AppKit's, which couldn't be photographed (see [the decisions](design/skins.md)).
+  - **Shortcuts** show in a menu but aren't told to assistive technology.
+  - **Compared by eye.** The skin was matched against AppKit's renders side by side, at the same scale, in both modes; no test compares their pixels.
+- **Native shell:**
+  - **Windows and Linux are untried.** The Windows menu bar, dialogs, tray, notifications, drag out and clipboard by MIME type are written but haven't run; nor has anything on Linux, where tray icons need a StatusNotifier host and dialogs a portal or zenity.
+  - **Linux has no menu bar,** which waits for an in-window one among the components.
+  - **Notifications on macOS** need an app bundle, so they don't show under `dotnet run`. Pressing a notification's action has been checked through SDL's event layout, not yet by hand.
+  - **Menus** are per window and built whole when set: a changed list of items means setting the bar again. Only a single keystroke can be a macOS key equivalent; a sequence shows no shortcut there.
+  - **Windows.** A transparent window or the material needs a surface that keeps alpha: on Windows, wgpu's surface on a window handle doesn't, so both are untried there and may draw opaque. A double click on a drag region hasn't been checked automatically on macOS: AppKit only delivers a posted click to the active app, and a check run from a terminal can't make itself active. Full screen isn't checked automatically either, as it moves the screen to a Space of its own. Linux does nothing on a double click.
+- **Hot reload:** a rebuild starts the root function's own state again, so what an app wants kept goes outside it. An edit to code that ran only before the window was built (the app's startup, a model's constructor) takes effect at the next start, not at the rebuild. Edits the runtime can't apply in place (a new field on an existing class, a changed signature) need a restart, as for any .NET app.
+- **Platform:** every window runs on one thread (on macOS, the main thread, which opening a window elsewhere now says). Only macOS has run: the Windows (HWND) and Linux (X11, Wayland) surface paths are written but untried. A CI workflow builds and tests on all three, with GPU tests off on Windows runners (see [Continuous integration](design/tools.md#tools-accessibility-testing-the-inspector-and-idle-memory)). Live resize, a real input method and trackpad scrolling haven't been tried by hand. Per SDL's source, trackpad deltas arrive at the scale GLFW used, so scrolling should feel unchanged. Keys are named by position (`Key.Z` is the key there on a US layout), as before, so shortcuts on other layouts follow position, not label.
+- **Memory:** the signals store's arrays shrink when the app calls `UI.TrimExcess()` or the thread has been idle for a while, and only down to the highest live slot. A small window still open after a large one closes can hold more than it needs: graph records and text runs are reused last-freed-first, so its records sit in high slots. In the idle-trim test, a small window kept 4.1 MB of a 27.5 MB thread.
+- **Testing:** benchmarked only on macOS/Metal. Unit tests cover the signals model; the GPUI model is checked end to end by `verify`.

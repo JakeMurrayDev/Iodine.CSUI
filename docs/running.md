@@ -1,0 +1,129 @@
+# Running the samples, checks and benchmarks
+
+The demo opens the table app and each sample page on its own, the playground has a page for every feature and control, and the bench times, checks and draws them.
+
+```bash
+dotnet run -c Release --project samples/Iodine.CSUI.Demo -- --model signals
+```
+
+```bash
+dotnet run -c Release --project samples/Iodine.CSUI.Demo -- --model gpui --grid
+```
+
+In the demo, **M** cycles the model (gpui → gpui-cached → signals), **G** switches between the table and a 100×100 animated grid, **Space** pauses the grid, and **Esc** quits. The title bar shows smoothed CPU frame time, drawn fps, primitive counts and draw calls. Buttons, row selection, the remove (×) buttons, hover and scrolling all work.
+
+```bash
+dotnet run -c Release --project samples/Iodine.CSUI.Demo -- --form
+```
+
+`--form` opens a small contact form built with the framework's text fields (signals only). The name field has focus from the start. **Tab** and **Shift+Tab** move between fields, **Enter** adds the contact, and **Esc** quits once no field wants it. The note field counts its characters as you type without making a string. The About box is a text area: it wraps, scrolls, and starts a new line on **Enter**.
+
+![form](form-signals.png)
+
+```bash
+dotnet run -c Release --project samples/Iodine.CSUI.Demo -- --gallery
+```
+
+`--gallery` shows the drawing features (signals only): gradient cards that fade and turn while hovered, SVG icons tinted by their text colour, images clipped round, a canvas chart, a menu drawn as an overlay above a clipped panel, and a list that scrolls by wheel, by its scrollbar, or by dragging and flinging.
+
+![gallery](gallery-signals.png)
+
+```bash
+dotnet run -c Release --project samples/Iodine.CSUI.Demo -- --layout
+```
+
+`--layout` shows the layout features (signals only): tags that wrap onto new lines and toggle when clicked, a grid of 16:9 cards with as many columns as fit (resize the window), a table grid whose label column is as wide as its widest label, and a virtual list of 20,000 messages whose rows differ in height, with buttons that jump to its top, middle and end.
+
+![layout](layout-signals.png)
+
+```bash
+dotnet run -c Release --project samples/Iodine.CSUI.Demo -- --services
+```
+
+`--access-check` opens the services page and reads it back through the OS's accessibility API, as a screen reader would, then presses buttons through it and checks the app saw the presses (macOS; see [the platform adapter](design/tools.md#tools-accessibility-testing-the-inspector-and-idle-memory)).
+
+`--services` shows the framework services (signals only): a board whose cards drag between columns, with a preview under the pointer and the column beneath lit up; colours from theme tokens that follow the OS, or the System, Light and Dark buttons; buttons styled by hover, press and keyboard focus; shortcuts from a keymap (**⌘N** adds a card, **⌘K** then **⌘T** switches the theme); a Clear done button disabled while Done is empty; and a panel inside an error boundary that can be broken and retried. **Esc** cancels a drag, and otherwise quits. Its [menus](design/shell.md#native-app-shell-windows-menus-dialogs-the-tray-notifications-and-drags-between-apps) dispatch the same actions, with File > Export Board… saving the board through the OS's save dialog. Text or files dragged in from other apps become cards, and a card dragged out of the window carries its title to any app that takes text.
+
+![services](services-signals.png)
+
+On every signals page and the signals table, **⌥⌘I** (Ctrl+Alt+I elsewhere) opens [DevTools](design/tools.md#tools-accessibility-testing-the-inspector-and-idle-memory) in a window of its own and picks a node in the page; **Esc** stops picking before it quits. Run the demo with `IODINE_DEVTOOLS=1` to have the reactive graph keep where each signal was made and how often each computation runs from the start, not only from when DevTools opens. Run it with `dotnet watch run --project samples/Iodine.CSUI.Demo -- --services` to have each saved edit rebuild the page in place ([hot reload](design/tools.md#tools-accessibility-testing-the-inspector-and-idle-memory)).
+
+```bash
+dotnet run -c Release --project samples/Iodine.CSUI.Playground
+```
+
+The playground is a window of its own for trying everything by hand: each feature of the framework, and every headless family, on 25 pages with controls that change what they show (signals, text, editing, drawing, layout, lists, drag and drop, collections, forms, motion, services, the native shell, accessibility and tools; then buttons, choices, displays, disclosure, inputs, popups, menus, pickers and toasts; then the [Mac skin](design/skins.md#skins-iodinecsuiskinsmac), every control in light and dark side by side). **⌥1** to **⌥9** jump between pages, **F6** takes focus to the toasts, and **⌥⌘I** opens DevTools on whatever is showing. `--check` visits every page with the pointer and Tab, prints anything that threw and quits; `--shots DIR` draws every page off screen, whole, into PNGs (`--light` for the light theme). A macOS publish (`dotnet publish samples/Iodine.CSUI.Playground -c Release -r osx-arm64 -p:PublishAot=true -o out/playground`) also makes `Iodine Playground.app`, from which notifications show.
+
+The demo also publishes as a Native AOT executable (about 5 MB, plus `libSDL3`, `libwgpu_native`, `libHarfBuzzSharp` and `libaccesskit`). On macOS the publish also makes `Iodine Demo.app`, which notifications need; `--notify-check`, run from inside it (`"out/demo/Iodine Demo.app/Contents/MacOS/Iodine.CSUI.Demo" --notify-check`), shows, replaces and removes notifications. Iodine's own assemblies and the SDL bindings produce no trim or AOT warnings. The six remaining warnings come from Silk.NET's native-library path probing for WebGPU and are harmless when the libraries sit next to the executable.
+
+Three demo flags measure the event loop: `--exit-after N` sits idle and reports the CPU used from second 1 to second N; `--latency N` has another thread post a pointer move every 50 ms and reports the time to wake and to present; `--smoke N` drives every model through the real window, then the gallery, the layout page and the services page, and exits.
+
+```bash
+dotnet publish samples/Iodine.CSUI.Demo -c Release -r osx-arm64 -p:PublishAot=true -o out/demo
+```
+
+```bash
+dotnet test tests/Iodine.CSUI.Tests -c Release
+```
+
+```bash
+dotnet run -c Release --project bench/Iodine.CSUI.Bench -- run
+```
+
+```bash
+dotnet run -c Release --project bench/Iodine.CSUI.Bench -- verify
+```
+
+```bash
+dotnet run -c Release --project bench/Iodine.CSUI.Bench -- screenshot --out docs
+```
+
+```bash
+dotnet run -c Release --project bench/Iodine.CSUI.Bench -- text
+```
+
+```bash
+dotnet run -c Release --project bench/Iodine.CSUI.Bench -- timing
+```
+
+```bash
+dotnet run -c Release --project bench/Iodine.CSUI.Bench -- drawing
+```
+
+```bash
+dotnet run -c Release --project bench/Iodine.CSUI.Bench -- layout
+```
+
+```bash
+dotnet run -c Release --project bench/Iodine.CSUI.Bench -- services
+```
+
+```bash
+dotnet run -c Release --project bench/Iodine.CSUI.Bench -- tools
+```
+
+```bash
+dotnet run -c Release --project bench/Iodine.CSUI.Bench -- components
+```
+
+```bash
+dotnet run -c Release --project bench/Iodine.CSUI.Bench -- skins
+```
+
+```bash
+dotnet run -c Release --project bench/Iodine.CSUI.Bench -- shell
+```
+
+- `run` executes the full benchmark and writes `bench-results/results.{md,json}`. It accepts `--iterations N --warmup N --filter text --models gpui,signals --out dir`.
+- `verify` drives every model through the same 13 interactions, including real clicks and hover routed through hit testing, then compares GPU readbacks pixel by pixel.
+- `screenshot` renders the table and grid for each model to PNG.
+- `text` times the text system on its own (shaping, wrapping, caret queries, paint) and editing through a window, and writes `bench-results/text.md`.
+- `timing` times timers, posted work and animation, and writes `bench-results/timing.md`.
+- `drawing` times paths, SVG, images, fades, transforms, clips and scrolling, writes `bench-results/drawing.md`, and renders the gallery to `bench-results/gallery.png`.
+- `layout` times wrapping, grids and virtual lists, writes `bench-results/layout.md`, and renders the layout page to `bench-results/layout.png`.
+- `services` times contexts, error and loading boundaries, state styles, transitions, Tab with focus rings, key bindings, a drag and a theme switch, writes `bench-results/services.md`, and renders the services page mid-drag in both themes to `bench-results/services-{light,dark}.png`.
+- `shell` opens a real window and checks the native shell through the OS: the menu bar as AppKit holds it, items chosen by AppKit's own calls and by a ⌘N posted as the OS would, save and open sheets, the clipboard holding text, HTML and a type of the app's own at once (as AppKit holds them, then put back as it was), a tray's entries clicked through SDL and following signals, what a drag out of the app hands AppKit, and windows opened with options: placed, held to their limits, moved, maximized and restored, a hidden title bar with its buttons and drag region, a transparent window, the material, and a backdrop blur's surface. `shell windows` runs only the windows. It runs before the bench's headless GPU starts.
+- `tools` times the accessibility tree and its diff, test steps, an idle trim, the inspector and DevTools, writes `bench-results/tools.md`, and renders the inspector over the services page to `bench-results/inspector.png` and DevTools on it to `bench-results/devtools.png` and `devtools-graph.png`.
+- `components` times the headless primitives (building toggle and radio groups, the arrow keys, presses of toggles, switches and check boxes, a parent check box, a moving progress bar and meter, a part opening and closing, typeahead), each with the frame it causes, and writes `bench-results/components.md`.
+- `skins` times the Mac skin's controls, each beside the same interaction on the bare headless control under it, so the difference is what the look costs, and writes `bench-results/skins.md`. Like `components`, it takes `--alloc-check`.
+- `dotnet test -c Release` runs the reactive-core tests, the zero-allocation gate and the leak checks (see [Tests](design/tests.md#tests)). The gate needs Release: a Debug build turns off the JIT optimizations it measures, and steady frames that change text then allocate.
