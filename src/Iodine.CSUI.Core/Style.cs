@@ -474,6 +474,10 @@ public record struct Style
     /// <value><see langword="true"/> if either axis's overflow is not <see cref="Overflow.Visible"/>; otherwise, <see langword="false"/>.</value>
     public readonly bool ClipsContent => OverflowX != Overflow.Visible || OverflowY != Overflow.Visible;
 
+    /// <summary>Gets a value indicating whether the node scrolls on either axis.</summary>
+    /// <value><see langword="true"/> if either overflow is <see cref="Overflow.Scroll"/>; otherwise, <see langword="false"/>.</value>
+    public readonly bool Scrolls => OverflowX == Overflow.Scroll || OverflowY == Overflow.Scroll;
+
     /// <summary>Gets a value indicating whether the box draws anything of its own.</summary>
     /// <value>
     /// <see langword="true"/> if it has a background color, a gradient, a hover color, a visible border or a shadow;

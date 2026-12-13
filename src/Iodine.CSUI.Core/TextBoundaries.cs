@@ -9,7 +9,7 @@ namespace Iodine.CSUI;
 /// Indices are UTF-16 offsets. A caret stops only between grapheme clusters (what a reader sees as one character:
 /// a letter with its accents, an emoji, a surrogate pair), so moving and deleting never split one.
 /// </remarks>
-public static class TextBoundaries
+internal static class TextBoundaries
 {
     /// <summary>Finds the caret stop after an index: one step right.</summary>
     /// <param name="text">The text.</param>

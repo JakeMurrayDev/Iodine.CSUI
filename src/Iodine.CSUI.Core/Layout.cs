@@ -5,7 +5,7 @@ using System.Runtime.CompilerServices;
 namespace Iodine.CSUI;
 
 /// <summary>Defines leaf content, such as text, that can size itself.</summary>
-public interface IMeasurable
+internal interface IMeasurable
 {
     /// <summary>Measures the content, given the width available for it.</summary>
     /// <param name="availableWidth">The width available, which may be <see cref="float.PositiveInfinity"/>.</param>
@@ -15,7 +15,7 @@ public interface IMeasurable
 
 /// <summary>Defines what measures the leaves of a <see cref="LayoutTree"/>.</summary>
 /// <remarks>A tree has one measurer.</remarks>
-public interface ILeafMeasure
+internal interface ILeafMeasure
 {
     /// <summary>Measures a leaf's content, given the width available to it.</summary>
     /// <remarks>
@@ -70,7 +70,7 @@ public record struct LayoutBox
 /// <summary>Specifies what a change mark on a <see cref="LayoutTree"/> node says.</summary>
 /// <remarks><see cref="LayoutTree.MarkChanged"/> leaves the marks.</remarks>
 [Flags]
-public enum ChangeMarks : byte
+internal enum ChangeMarks : byte
 {
     /// <summary>Specifies no mark.</summary>
     None = 0,
@@ -91,7 +91,7 @@ public enum ChangeMarks : byte
 /// <summary>Specifies where a node's window position may have changed since a reader last took the marks.</summary>
 /// <remarks><see cref="LayoutTree.MarkMoved"/> leaves the marks.</remarks>
 [Flags]
-public enum MoveMarks : byte
+internal enum MoveMarks : byte
 {
     /// <summary>Specifies no mark.</summary>
     None = 0,
@@ -122,7 +122,7 @@ public enum MoveMarks : byte
 /// placed again.
 /// </para>
 /// </remarks>
-public sealed class LayoutTree
+internal sealed class LayoutTree
 {
     [Flags]
     internal enum RecordFlags : byte
@@ -769,7 +769,7 @@ public sealed class LayoutTree
     /// <summary>Determines whether a style makes its node scroll on either axis.</summary>
     /// <param name="st">The style.</param>
     /// <returns><see langword="true"/> if either overflow is <see cref="Overflow.Scroll"/>; otherwise, <see langword="false"/>.</returns>
-    public static bool IsScrollContainer(in Style st) => st.OverflowX == Overflow.Scroll || st.OverflowY == Overflow.Scroll;
+    public static bool IsScrollContainer(in Style st) => st.Scrolls;
 
     /// <summary>Invalidates the cached layout of a node and every ancestor, and leaves the node a <see cref="ChangeMarks.Changed"/> mark.</summary>
     /// <param name="id">The node's id.</param>
@@ -1050,7 +1050,7 @@ public sealed class LayoutTree
 /// items again.
 /// </para>
 /// </remarks>
-public static class FlexLayout
+internal static class FlexLayout
 {
     /// <summary>Lays out a tree whose root exactly fills a size.</summary>
     /// <param name="tree">The tree.</param>

@@ -67,7 +67,7 @@ public sealed class Dispatcher
 
     /// <summary>Gets or sets code to run around each pass of due work, for instance to batch the reactive updates it makes.</summary>
     /// <value>The scope, or <see langword="null"/> for none.</value>
-    public IDispatchScope? Scope { get; set; }
+    internal IDispatchScope? Scope { get; set; }
 
     /// <summary>Determines whether the caller is on this dispatcher's thread.</summary>
     /// <returns><see langword="true"/> if the caller is on the dispatcher's thread; otherwise, <see langword="false"/>.</returns>
@@ -452,7 +452,7 @@ public sealed class Dispatcher
 }
 
 /// <summary>Defines code to run around each pass of a dispatcher's due work.</summary>
-public interface IDispatchScope
+internal interface IDispatchScope
 {
     /// <summary>Runs before a pass of due work.</summary>
     void Enter();

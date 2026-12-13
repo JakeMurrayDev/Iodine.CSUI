@@ -18,6 +18,13 @@ Both draw through WebGPU via wgpu-native: Metal on macOS, and Vulkan/D3D12 elsew
 
 ## Shared foundation
 
+**What is public.** An app sees geometry, styles, input events, windows, the dispatcher, images, SVG documents and fonts. The engine underneath is internal: the `Scene` and its primitives, the `LayoutTree`, the style table and arenas, the atlases and image pages, the shaper and its glyph runs, the renderer and the WebGPU bindings.
+- Silk.NET's types appear in no public signature, so a Silk.NET release can't break an app.
+- The framework, the tests, the testing package, the benchmarks and the frozen GPUI baseline reach the engine through `InternalsVisibleTo`.
+- A host is a `PlatformWindow`, a `HeadlessHost` or the testing package's `TestHost`. Presenting a frame is internal, so no other type can be one.
+- Policy tests hold these lines; the `PublicAPI.Shipped.txt` files are the baseline later changes are reviewed against.
+- Cost: an app can't draw into the scene itself or wrap the renderer. An extension surface for that comes when an app needs one.
+
 **Rendering** follows GPUI's design.
 
 - Painting produces a `Scene`: flat lists of primitives in device pixels. There are six kinds:

@@ -46,6 +46,10 @@ public record struct FrameStats
 }
 
 /// <summary>Defines what a framework window renders into: a real OS window or an offscreen texture.</summary>
+/// <remarks>
+/// <see cref="PlatformWindow"/>, <see cref="HeadlessHost"/> and the testing package's <c>TestHost</c> are the hosts.
+/// Presenting a frame is internal to the framework, so other types can't implement this interface.
+/// </remarks>
 public interface IRenderHost
 {
     /// <summary>Gets the size of what is drawn into, in logical pixels.</summary>
@@ -63,7 +67,7 @@ public interface IRenderHost
     /// <summary>Renders a scene on the GPU and shows it.</summary>
     /// <param name="scene">The scene to render.</param>
     /// <returns>The GPU's timings for the frame.</returns>
-    GpuFrameStats Present(Scene scene);
+    internal GpuFrameStats Present(Scene scene);
 }
 
 /// <summary>Represents an offscreen host that renders to a texture.</summary>
@@ -115,7 +119,9 @@ public sealed unsafe class HeadlessHost : IRenderHost, IDisposable
     }
 
     /// <inheritdoc />
-    public GpuFrameStats Present(Scene scene) => _renderer.Render(scene, _target.Texture, _target.View, WaitForGpu);
+    internal GpuFrameStats Present(Scene scene) => _renderer.Render(scene, _target.Texture, _target.View, WaitForGpu);
+
+    GpuFrameStats IRenderHost.Present(Scene scene) => Present(scene);
 
     /// <summary>Reads the texture's pixels back from the GPU.</summary>
     /// <returns>The pixels, 4 bytes each in RGBA order, row by row from the top.</returns>

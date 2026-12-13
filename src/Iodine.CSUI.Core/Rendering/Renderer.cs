@@ -17,40 +17,40 @@ public sealed unsafe class GpuContext : IDisposable
 {
     /// <summary>Gets the WebGPU API the context calls.</summary>
     /// <value>Silk.NET's WebGPU bindings.</value>
-    public WebGPU Api { get; }
+    internal WebGPU Api { get; }
 
     /// <summary>Gets wgpu-native's extensions to the WebGPU API.</summary>
     /// <value>Silk.NET's bindings to wgpu-native's extensions, such as polling the device.</value>
-    public Wgpu Ext { get; }
+    internal Wgpu Ext { get; }
 
     /// <summary>Gets the WebGPU instance.</summary>
     /// <value>The instance, made when the context is, or <see langword="null"/> once the context is disposed.</value>
-    public Instance* Instance { get; private set; }
+    internal Instance* Instance { get; private set; }
 
     /// <summary>Gets the adapter the device was requested from.</summary>
     /// <value>The adapter, or <see langword="null"/> before <see cref="Initialize"/>.</value>
-    public Adapter* Adapter { get; private set; }
+    internal Adapter* Adapter { get; private set; }
 
     /// <summary>Gets the device everything is drawn with.</summary>
     /// <value>The device, or <see langword="null"/> before <see cref="Initialize"/>.</value>
-    public Device* Device { get; private set; }
+    internal Device* Device { get; private set; }
 
     /// <summary>Gets the device's queue, which work is submitted to.</summary>
     /// <value>The queue, or <see langword="null"/> before <see cref="Initialize"/>.</value>
-    public Queue* Queue { get; private set; }
+    internal Queue* Queue { get; private set; }
 
     /// <summary>Gets the adapter's name, as its driver reports it.</summary>
-    /// <value>The name, or an empty string before <see cref="Initialize"/>.</value>
+    /// <value>The name, or an empty string before the context has a device.</value>
     public string AdapterName { get; private set; } = "";
 
     /// <summary>Gets the graphics API the adapter runs on.</summary>
-    /// <value>The backend's name, such as <c>Metal</c> or <c>Vulkan</c>, or an empty string before <see cref="Initialize"/>.</value>
+    /// <value>The backend's name, such as <c>Metal</c> or <c>Vulkan</c>, or an empty string before the context has a device.</value>
     public string Backend { get; private set; } = "";
 
     /// <summary>Gets what kind of device the adapter is.</summary>
     /// <value>
     /// A discrete or integrated GPU, or a CPU (a software rasterizer such as WARP or lavapipe), by name; or an empty
-    /// string before <see cref="Initialize"/>.
+    /// string before the context has a device.
     /// </value>
     public string AdapterType { get; private set; } = "";
 
@@ -123,7 +123,7 @@ public sealed unsafe class GpuContext : IDisposable
     /// <summary>Initializes a new instance of the <see cref="GpuContext"/> class.</summary>
     /// <remarks>This makes the WebGPU instance only. Call <see cref="Initialize"/> to get an adapter and a device.</remarks>
     /// <exception cref="InvalidOperationException">WebGPU could not make an instance.</exception>
-    public GpuContext()
+    internal GpuContext()
     {
         Api = WebGPU.GetApi();
         Ext = new Wgpu(Api.Context);
@@ -170,7 +170,7 @@ public sealed unsafe class GpuContext : IDisposable
     /// device reports later that nothing captured raise <see cref="Error"/>, and a lost device raises
     /// <see cref="DeviceLost"/>.</para>
     /// </remarks>
-    public void Initialize(Surface* compatibleSurface) => Request(compatibleSurface, forceFallbackAdapter: false);
+    internal void Initialize(Surface* compatibleSurface) => Request(compatibleSurface, forceFallbackAdapter: false);
 
     void Request(Surface* compatibleSurface, bool forceFallbackAdapter)
     {
@@ -531,7 +531,7 @@ public enum GpuLossReason
 public readonly record struct GpuDeviceLoss(GpuLossReason Reason, string Message);
 
 /// <summary>Represents the timing and the work of the GPU part of a frame.</summary>
-public record struct GpuFrameStats
+internal record struct GpuFrameStats
 {
     /// <summary>Represents the CPU time, in milliseconds, taken to upload the frame's data, encode its commands and submit them.</summary>
     public double EncodeMs;
@@ -569,7 +569,7 @@ public record struct GpuFrameStats
 /// renderer draws nothing and makes no WebGPU calls.
 /// </para>
 /// </remarks>
-public sealed unsafe partial class SceneRenderer : IDisposable
+internal sealed unsafe partial class SceneRenderer : IDisposable
 {
     readonly GpuContext _gpu;
     readonly WebGPU _api;
@@ -1397,7 +1397,7 @@ public sealed unsafe partial class SceneRenderer : IDisposable
 }
 
 /// <summary>Represents a texture to render into offscreen and read back to the CPU, for benchmarks, tests and screenshots.</summary>
-public sealed unsafe class OffscreenTarget : IDisposable
+internal sealed unsafe class OffscreenTarget : IDisposable
 {
     readonly GpuContext _gpu;
     bool _disposed;

@@ -63,7 +63,6 @@ public interface ITableApp : IDisposable
     /// <summary>Run the frame pipeline and present on the GPU. False if nothing changed.</summary>
     bool Draw();
     FrameStats LastStats { get; }
-    Scene Scene { get; }
 }
 
 public interface IGridApp : IDisposable
@@ -73,7 +72,6 @@ public interface IGridApp : IDisposable
     void Recolor(ReadOnlySpan<int> cells, float hueShift);
     bool Draw();
     FrameStats LastStats { get; }
-    Scene Scene { get; }
 }
 
 public enum Model { Gpui, GpuiCached, Signals }

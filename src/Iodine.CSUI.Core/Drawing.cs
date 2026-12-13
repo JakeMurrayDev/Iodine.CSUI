@@ -156,7 +156,7 @@ public readonly struct Gradient : IEquatable<Gradient>
     /// <param name="scene">The scene to add the gradient and its stops to.</param>
     /// <param name="box">The box the gradient fills, in device pixels.</param>
     /// <returns>The gradient's index in the scene, for <see cref="QuadPrim.Gradient"/>.</returns>
-    public uint AddTo(Scene scene, in Bounds box)
+    internal uint AddTo(Scene scene, in Bounds box)
     {
         uint index = scene.AddGradient(ToPrim(box), Count, out var stops);
         stops[0] = new GradientStop(Unpack(_c0), _p0);

@@ -1,1 +1,1738 @@
 #nullable enable
+Iodine.CSUI.Align
+Iodine.CSUI.Align.Center = 2 -> Iodine.CSUI.Align
+Iodine.CSUI.Align.End = 3 -> Iodine.CSUI.Align
+Iodine.CSUI.Align.Start = 1 -> Iodine.CSUI.Align
+Iodine.CSUI.Align.Stretch = 0 -> Iodine.CSUI.Align
+Iodine.CSUI.AlignContent
+Iodine.CSUI.AlignContent.Center = 2 -> Iodine.CSUI.AlignContent
+Iodine.CSUI.AlignContent.End = 3 -> Iodine.CSUI.AlignContent
+Iodine.CSUI.AlignContent.SpaceAround = 5 -> Iodine.CSUI.AlignContent
+Iodine.CSUI.AlignContent.SpaceBetween = 4 -> Iodine.CSUI.AlignContent
+Iodine.CSUI.AlignContent.Start = 1 -> Iodine.CSUI.AlignContent
+Iodine.CSUI.AlignContent.Stretch = 0 -> Iodine.CSUI.AlignContent
+Iodine.CSUI.Bounds
+Iodine.CSUI.Bounds.Bottom.get -> float
+Iodine.CSUI.Bounds.Bounds() -> void
+Iodine.CSUI.Bounds.Bounds(Iodine.CSUI.Point origin, Iodine.CSUI.Size size) -> void
+Iodine.CSUI.Bounds.Bounds(float X, float Y, float Width, float Height) -> void
+Iodine.CSUI.Bounds.Contains(Iodine.CSUI.Point p) -> bool
+Iodine.CSUI.Bounds.Contains(in Iodine.CSUI.Bounds o) -> bool
+Iodine.CSUI.Bounds.Deconstruct(out float X, out float Y, out float Width, out float Height) -> void
+Iodine.CSUI.Bounds.Dilate(float d) -> Iodine.CSUI.Bounds
+Iodine.CSUI.Bounds.Equals(Iodine.CSUI.Bounds other) -> bool
+Iodine.CSUI.Bounds.Height.get -> float
+Iodine.CSUI.Bounds.Height.init -> void
+Iodine.CSUI.Bounds.Inset(float d) -> Iodine.CSUI.Bounds
+Iodine.CSUI.Bounds.Intersect(in Iodine.CSUI.Bounds o) -> Iodine.CSUI.Bounds
+Iodine.CSUI.Bounds.Intersects(in Iodine.CSUI.Bounds o) -> bool
+Iodine.CSUI.Bounds.IsEmpty.get -> bool
+Iodine.CSUI.Bounds.Offset(Iodine.CSUI.Point d) -> Iodine.CSUI.Bounds
+Iodine.CSUI.Bounds.Origin.get -> Iodine.CSUI.Point
+Iodine.CSUI.Bounds.Right.get -> float
+Iodine.CSUI.Bounds.Scale(float s) -> Iodine.CSUI.Bounds
+Iodine.CSUI.Bounds.Size.get -> Iodine.CSUI.Size
+Iodine.CSUI.Bounds.Union(in Iodine.CSUI.Bounds o) -> Iodine.CSUI.Bounds
+Iodine.CSUI.Bounds.Width.get -> float
+Iodine.CSUI.Bounds.Width.init -> void
+Iodine.CSUI.Bounds.X.get -> float
+Iodine.CSUI.Bounds.X.init -> void
+Iodine.CSUI.Bounds.Y.get -> float
+Iodine.CSUI.Bounds.Y.init -> void
+Iodine.CSUI.BoxShadow
+Iodine.CSUI.BoxShadow.Blur.get -> float
+Iodine.CSUI.BoxShadow.Blur.init -> void
+Iodine.CSUI.BoxShadow.BoxShadow() -> void
+Iodine.CSUI.BoxShadow.BoxShadow(Iodine.CSUI.Rgba Color, Iodine.CSUI.Point Offset, float Blur, float Spread) -> void
+Iodine.CSUI.BoxShadow.Color.get -> Iodine.CSUI.Rgba
+Iodine.CSUI.BoxShadow.Color.init -> void
+Iodine.CSUI.BoxShadow.Deconstruct(out Iodine.CSUI.Rgba Color, out Iodine.CSUI.Point Offset, out float Blur, out float Spread) -> void
+Iodine.CSUI.BoxShadow.Equals(Iodine.CSUI.BoxShadow other) -> bool
+Iodine.CSUI.BoxShadow.Offset.get -> Iodine.CSUI.Point
+Iodine.CSUI.BoxShadow.Offset.init -> void
+Iodine.CSUI.BoxShadow.Spread.get -> float
+Iodine.CSUI.BoxShadow.Spread.init -> void
+Iodine.CSUI.ButtonOrder
+Iodine.CSUI.ButtonOrder.AffirmativeFirst = 1 -> Iodine.CSUI.ButtonOrder
+Iodine.CSUI.ButtonOrder.AffirmativeLast = 0 -> Iodine.CSUI.ButtonOrder
+Iodine.CSUI.ClickEvent
+Iodine.CSUI.ClickEvent.Button.get -> Iodine.CSUI.MouseButton
+Iodine.CSUI.ClickEvent.Button.init -> void
+Iodine.CSUI.ClickEvent.ClickCount.get -> int
+Iodine.CSUI.ClickEvent.ClickCount.init -> void
+Iodine.CSUI.ClickEvent.ClickEvent() -> void
+Iodine.CSUI.ClickEvent.ClickEvent(Iodine.CSUI.Point Position, Iodine.CSUI.MouseButton Button, Iodine.CSUI.Modifiers Modifiers = Iodine.CSUI.Modifiers.None, int ClickCount = 1, Iodine.CSUI.PointerKind Pointer = Iodine.CSUI.PointerKind.Mouse) -> void
+Iodine.CSUI.ClickEvent.Deconstruct(out Iodine.CSUI.Point Position, out Iodine.CSUI.MouseButton Button, out Iodine.CSUI.Modifiers Modifiers, out int ClickCount, out Iodine.CSUI.PointerKind Pointer) -> void
+Iodine.CSUI.ClickEvent.Equals(Iodine.CSUI.ClickEvent other) -> bool
+Iodine.CSUI.ClickEvent.Modifiers.get -> Iodine.CSUI.Modifiers
+Iodine.CSUI.ClickEvent.Modifiers.init -> void
+Iodine.CSUI.ClickEvent.Pointer.get -> Iodine.CSUI.PointerKind
+Iodine.CSUI.ClickEvent.Pointer.init -> void
+Iodine.CSUI.ClickEvent.Position.get -> Iodine.CSUI.Point
+Iodine.CSUI.ClickEvent.Position.init -> void
+Iodine.CSUI.ClipboardItem
+Iodine.CSUI.ClipboardItem.ClipboardItem() -> void
+Iodine.CSUI.ClipboardItem.ClipboardItem(string! MimeType, System.ReadOnlyMemory<byte> Data) -> void
+Iodine.CSUI.ClipboardItem.Data.get -> System.ReadOnlyMemory<byte>
+Iodine.CSUI.ClipboardItem.Data.init -> void
+Iodine.CSUI.ClipboardItem.Deconstruct(out string! MimeType, out System.ReadOnlyMemory<byte> Data) -> void
+Iodine.CSUI.ClipboardItem.Equals(Iodine.CSUI.ClipboardItem other) -> bool
+Iodine.CSUI.ClipboardItem.GetString() -> string!
+Iodine.CSUI.ClipboardItem.MimeType.get -> string!
+Iodine.CSUI.ClipboardItem.MimeType.init -> void
+Iodine.CSUI.Clock
+Iodine.CSUI.ColorStop
+Iodine.CSUI.ColorStop.Color.get -> Iodine.CSUI.Rgba
+Iodine.CSUI.ColorStop.Color.init -> void
+Iodine.CSUI.ColorStop.ColorStop() -> void
+Iodine.CSUI.ColorStop.ColorStop(Iodine.CSUI.Rgba Color, float Position) -> void
+Iodine.CSUI.ColorStop.Deconstruct(out Iodine.CSUI.Rgba Color, out float Position) -> void
+Iodine.CSUI.ColorStop.Equals(Iodine.CSUI.ColorStop other) -> bool
+Iodine.CSUI.ColorStop.Position.get -> float
+Iodine.CSUI.ColorStop.Position.init -> void
+Iodine.CSUI.CompositionEvent
+Iodine.CSUI.CompositionEvent.CompositionEvent() -> void
+Iodine.CSUI.CompositionEvent.CompositionEvent(string! Text, int SelectionStart = 0, int SelectionLength = 0) -> void
+Iodine.CSUI.CompositionEvent.Deconstruct(out string! Text, out int SelectionStart, out int SelectionLength) -> void
+Iodine.CSUI.CompositionEvent.Equals(Iodine.CSUI.CompositionEvent other) -> bool
+Iodine.CSUI.CompositionEvent.SelectionLength.get -> int
+Iodine.CSUI.CompositionEvent.SelectionLength.init -> void
+Iodine.CSUI.CompositionEvent.SelectionStart.get -> int
+Iodine.CSUI.CompositionEvent.SelectionStart.init -> void
+Iodine.CSUI.CompositionEvent.Text.get -> string!
+Iodine.CSUI.CompositionEvent.Text.init -> void
+Iodine.CSUI.Corners
+Iodine.CSUI.Corners.BottomLeft.get -> float
+Iodine.CSUI.Corners.BottomLeft.set -> void
+Iodine.CSUI.Corners.BottomRight.get -> float
+Iodine.CSUI.Corners.BottomRight.set -> void
+Iodine.CSUI.Corners.Corners() -> void
+Iodine.CSUI.Corners.Corners(float TopLeft, float TopRight, float BottomRight, float BottomLeft) -> void
+Iodine.CSUI.Corners.Deconstruct(out float TopLeft, out float TopRight, out float BottomRight, out float BottomLeft) -> void
+Iodine.CSUI.Corners.Equals(Iodine.CSUI.Corners other) -> bool
+Iodine.CSUI.Corners.IsZero.get -> bool
+Iodine.CSUI.Corners.Scale(float s) -> Iodine.CSUI.Corners
+Iodine.CSUI.Corners.TopLeft.get -> float
+Iodine.CSUI.Corners.TopLeft.set -> void
+Iodine.CSUI.Corners.TopRight.get -> float
+Iodine.CSUI.Corners.TopRight.set -> void
+Iodine.CSUI.CursorStyle
+Iodine.CSUI.CursorStyle.Arrow = 1 -> Iodine.CSUI.CursorStyle
+Iodine.CSUI.CursorStyle.Auto = 0 -> Iodine.CSUI.CursorStyle
+Iodine.CSUI.CursorStyle.Crosshair = 4 -> Iodine.CSUI.CursorStyle
+Iodine.CSUI.CursorStyle.Grab = 13 -> Iodine.CSUI.CursorStyle
+Iodine.CSUI.CursorStyle.Grabbing = 14 -> Iodine.CSUI.CursorStyle
+Iodine.CSUI.CursorStyle.Move = 5 -> Iodine.CSUI.CursorStyle
+Iodine.CSUI.CursorStyle.NotAllowed = 6 -> Iodine.CSUI.CursorStyle
+Iodine.CSUI.CursorStyle.Pointer = 3 -> Iodine.CSUI.CursorStyle
+Iodine.CSUI.CursorStyle.Progress = 8 -> Iodine.CSUI.CursorStyle
+Iodine.CSUI.CursorStyle.ResizeEW = 9 -> Iodine.CSUI.CursorStyle
+Iodine.CSUI.CursorStyle.ResizeNESW = 12 -> Iodine.CSUI.CursorStyle
+Iodine.CSUI.CursorStyle.ResizeNS = 10 -> Iodine.CSUI.CursorStyle
+Iodine.CSUI.CursorStyle.ResizeNWSE = 11 -> Iodine.CSUI.CursorStyle
+Iodine.CSUI.CursorStyle.Text = 2 -> Iodine.CSUI.CursorStyle
+Iodine.CSUI.CursorStyle.Wait = 7 -> Iodine.CSUI.CursorStyle
+Iodine.CSUI.DiagnosticMessage
+Iodine.CSUI.DiagnosticMessage.Error.get -> System.Exception?
+Iodine.CSUI.DiagnosticMessage.Origin.get -> Iodine.CSUI.DiagnosticOrigin
+Iodine.CSUI.DiagnosticMessage.Text.get -> string!
+Iodine.CSUI.DiagnosticOrigin
+Iodine.CSUI.DiagnosticOrigin.Accessibility = 1 -> Iodine.CSUI.DiagnosticOrigin
+Iodine.CSUI.DiagnosticOrigin.Gpu = 0 -> Iodine.CSUI.DiagnosticOrigin
+Iodine.CSUI.DiagnosticOrigin.Image = 3 -> Iodine.CSUI.DiagnosticOrigin
+Iodine.CSUI.DiagnosticOrigin.Platform = 2 -> Iodine.CSUI.DiagnosticOrigin
+Iodine.CSUI.Diagnostics
+Iodine.CSUI.Dialogs
+Iodine.CSUI.Dispatcher
+Iodine.CSUI.Dispatcher.AdvanceTime(System.TimeSpan span) -> void
+Iodine.CSUI.Dispatcher.After(System.TimeSpan delay, System.Action! callback) -> Iodine.CSUI.TimerHandle
+Iodine.CSUI.Dispatcher.CheckAccess() -> bool
+Iodine.CSUI.Dispatcher.Every(System.TimeSpan period, System.Action! callback) -> Iodine.CSUI.TimerHandle
+Iodine.CSUI.Dispatcher.HasPosted.get -> bool
+Iodine.CSUI.Dispatcher.InvokeAsync(System.Action! action) -> System.Threading.Tasks.Task!
+Iodine.CSUI.Dispatcher.InvokeAsync<T>(System.Func<T>! fn) -> System.Threading.Tasks.Task<T>!
+Iodine.CSUI.Dispatcher.NextDue.get -> long
+Iodine.CSUI.Dispatcher.Now.get -> long
+Iodine.CSUI.Dispatcher.Post(System.Action! action) -> void
+Iodine.CSUI.Dispatcher.Post(System.Threading.SendOrPostCallback! callback, object? state) -> void
+Iodine.CSUI.Dispatcher.RunDue() -> int
+Iodine.CSUI.Dispatcher.Schedule(long due, long period, System.Action! callback) -> Iodine.CSUI.TimerHandle
+Iodine.CSUI.Dispatcher.Shutdown() -> void
+Iodine.CSUI.Dispatcher.SynchronizationContext.get -> System.Threading.SynchronizationContext!
+Iodine.CSUI.Dispatcher.TimerCount.get -> int
+Iodine.CSUI.Dispatcher.UseManualTime(long? start = null) -> void
+Iodine.CSUI.Dispatcher.UseRealTime() -> void
+Iodine.CSUI.Dispatcher.WakeHook.get -> System.Action?
+Iodine.CSUI.Dispatcher.WakeHook.set -> void
+Iodine.CSUI.Display
+Iodine.CSUI.Display.Flex = 0 -> Iodine.CSUI.Display
+Iodine.CSUI.Display.Grid = 1 -> Iodine.CSUI.Display
+Iodine.CSUI.DragData
+Iodine.CSUI.DragData.FilePaths.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Iodine.CSUI.DragData.PlainText.get -> string?
+Iodine.CSUI.DropHoverEvent
+Iodine.CSUI.DropHoverEvent.Deconstruct(out Iodine.CSUI.Point Position, out bool Ended) -> void
+Iodine.CSUI.DropHoverEvent.DropHoverEvent() -> void
+Iodine.CSUI.DropHoverEvent.DropHoverEvent(Iodine.CSUI.Point Position, bool Ended = false) -> void
+Iodine.CSUI.DropHoverEvent.Ended.get -> bool
+Iodine.CSUI.DropHoverEvent.Ended.init -> void
+Iodine.CSUI.DropHoverEvent.Equals(Iodine.CSUI.DropHoverEvent other) -> bool
+Iodine.CSUI.DropHoverEvent.Position.get -> Iodine.CSUI.Point
+Iodine.CSUI.DropHoverEvent.Position.init -> void
+Iodine.CSUI.Easing
+Iodine.CSUI.Easing.Deconstruct(out float X1, out float Y1, out float X2, out float Y2) -> void
+Iodine.CSUI.Easing.Easing() -> void
+Iodine.CSUI.Easing.Easing(float X1, float Y1, float X2, float Y2) -> void
+Iodine.CSUI.Easing.Equals(Iodine.CSUI.Easing other) -> bool
+Iodine.CSUI.Easing.Evaluate(float t) -> float
+Iodine.CSUI.Easing.StepCount.get -> int
+Iodine.CSUI.Easing.StepPosition.get -> Iodine.CSUI.StepPosition
+Iodine.CSUI.Easing.X1.get -> float
+Iodine.CSUI.Easing.X1.init -> void
+Iodine.CSUI.Easing.X2.get -> float
+Iodine.CSUI.Easing.X2.init -> void
+Iodine.CSUI.Easing.Y1.get -> float
+Iodine.CSUI.Easing.Y1.init -> void
+Iodine.CSUI.Easing.Y2.get -> float
+Iodine.CSUI.Easing.Y2.init -> void
+Iodine.CSUI.Edges
+Iodine.CSUI.Edges.Bottom.get -> float
+Iodine.CSUI.Edges.Bottom.set -> void
+Iodine.CSUI.Edges.Deconstruct(out float Top, out float Right, out float Bottom, out float Left) -> void
+Iodine.CSUI.Edges.Edges() -> void
+Iodine.CSUI.Edges.Edges(float Top, float Right, float Bottom, float Left) -> void
+Iodine.CSUI.Edges.Equals(Iodine.CSUI.Edges other) -> bool
+Iodine.CSUI.Edges.Horizontal.get -> float
+Iodine.CSUI.Edges.IsZero.get -> bool
+Iodine.CSUI.Edges.Left.get -> float
+Iodine.CSUI.Edges.Left.set -> void
+Iodine.CSUI.Edges.Right.get -> float
+Iodine.CSUI.Edges.Right.set -> void
+Iodine.CSUI.Edges.Scale(float s) -> Iodine.CSUI.Edges
+Iodine.CSUI.Edges.Top.get -> float
+Iodine.CSUI.Edges.Top.set -> void
+Iodine.CSUI.Edges.Vertical.get -> float
+Iodine.CSUI.FileDropEvent
+Iodine.CSUI.FileDropEvent.Deconstruct(out Iodine.CSUI.Point Position, out string! Path) -> void
+Iodine.CSUI.FileDropEvent.Equals(Iodine.CSUI.FileDropEvent other) -> bool
+Iodine.CSUI.FileDropEvent.FileDropEvent() -> void
+Iodine.CSUI.FileDropEvent.FileDropEvent(Iodine.CSUI.Point Position, string! Path) -> void
+Iodine.CSUI.FileDropEvent.Path.get -> string!
+Iodine.CSUI.FileDropEvent.Path.init -> void
+Iodine.CSUI.FileDropEvent.Position.get -> Iodine.CSUI.Point
+Iodine.CSUI.FileDropEvent.Position.init -> void
+Iodine.CSUI.FileFilter
+Iodine.CSUI.FileFilter.Deconstruct(out string! Name, out string! Pattern) -> void
+Iodine.CSUI.FileFilter.Equals(Iodine.CSUI.FileFilter other) -> bool
+Iodine.CSUI.FileFilter.FileFilter() -> void
+Iodine.CSUI.FileFilter.FileFilter(string! Name, string! Pattern) -> void
+Iodine.CSUI.FileFilter.Name.get -> string!
+Iodine.CSUI.FileFilter.Name.init -> void
+Iodine.CSUI.FileFilter.Pattern.get -> string!
+Iodine.CSUI.FileFilter.Pattern.init -> void
+Iodine.CSUI.FillRule
+Iodine.CSUI.FillRule.EvenOdd = 1 -> Iodine.CSUI.FillRule
+Iodine.CSUI.FillRule.NonZero = 0 -> Iodine.CSUI.FillRule
+Iodine.CSUI.FlexDirection
+Iodine.CSUI.FlexDirection.Column = 0 -> Iodine.CSUI.FlexDirection
+Iodine.CSUI.FlexDirection.Row = 1 -> Iodine.CSUI.FlexDirection
+Iodine.CSUI.FlexWrap
+Iodine.CSUI.FlexWrap.NoWrap = 0 -> Iodine.CSUI.FlexWrap
+Iodine.CSUI.FlexWrap.Wrap = 1 -> Iodine.CSUI.FlexWrap
+Iodine.CSUI.FlexWrap.WrapReverse = 2 -> Iodine.CSUI.FlexWrap
+Iodine.CSUI.FontFamily
+Iodine.CSUI.FontFamily.Deconstruct(out int Id) -> void
+Iodine.CSUI.FontFamily.Equals(Iodine.CSUI.FontFamily other) -> bool
+Iodine.CSUI.FontFamily.FontFamily() -> void
+Iodine.CSUI.FontFamily.FontFamily(int Id) -> void
+Iodine.CSUI.FontFamily.Id.get -> int
+Iodine.CSUI.FontFamily.Id.init -> void
+Iodine.CSUI.FontFamily.Name.get -> string!
+Iodine.CSUI.FontWeight
+Iodine.CSUI.FontWeight.Black = 900 -> Iodine.CSUI.FontWeight
+Iodine.CSUI.FontWeight.Bold = 700 -> Iodine.CSUI.FontWeight
+Iodine.CSUI.FontWeight.ExtraBold = 800 -> Iodine.CSUI.FontWeight
+Iodine.CSUI.FontWeight.ExtraLight = 200 -> Iodine.CSUI.FontWeight
+Iodine.CSUI.FontWeight.Light = 300 -> Iodine.CSUI.FontWeight
+Iodine.CSUI.FontWeight.Medium = 500 -> Iodine.CSUI.FontWeight
+Iodine.CSUI.FontWeight.Normal = 400 -> Iodine.CSUI.FontWeight
+Iodine.CSUI.FontWeight.SemiBold = 600 -> Iodine.CSUI.FontWeight
+Iodine.CSUI.FontWeight.Thin = 100 -> Iodine.CSUI.FontWeight
+Iodine.CSUI.Fonts
+Iodine.CSUI.FrameStats
+Iodine.CSUI.FrameStats.CpuMs.get -> double
+Iodine.CSUI.FrameStats.DrawCalls -> int
+Iodine.CSUI.FrameStats.Equals(Iodine.CSUI.FrameStats other) -> bool
+Iodine.CSUI.FrameStats.FrameStats() -> void
+Iodine.CSUI.FrameStats.GpuEncodeMs -> double
+Iodine.CSUI.FrameStats.GpuWaitMs -> double
+Iodine.CSUI.FrameStats.LayoutMs -> double
+Iodine.CSUI.FrameStats.PaintMs -> double
+Iodine.CSUI.FrameStats.Quads -> int
+Iodine.CSUI.FrameStats.RenderMs -> double
+Iodine.CSUI.FrameStats.Shadows -> int
+Iodine.CSUI.FrameStats.Sprites -> int
+Iodine.CSUI.FrameStats.UploadedBytes -> long
+Iodine.CSUI.Gradient
+Iodine.CSUI.Gradient.Angle.get -> float
+Iodine.CSUI.Gradient.Center.get -> Iodine.CSUI.Point
+Iodine.CSUI.Gradient.Count.get -> int
+Iodine.CSUI.Gradient.Equals(Iodine.CSUI.Gradient o) -> bool
+Iodine.CSUI.Gradient.Gradient() -> void
+Iodine.CSUI.Gradient.IsNone.get -> bool
+Iodine.CSUI.Gradient.Kind.get -> Iodine.CSUI.GradientKind
+Iodine.CSUI.Gradient.this[int i].get -> Iodine.CSUI.ColorStop
+Iodine.CSUI.GradientKind
+Iodine.CSUI.GradientKind.Linear = 0 -> Iodine.CSUI.GradientKind
+Iodine.CSUI.GradientKind.Radial = 1 -> Iodine.CSUI.GradientKind
+Iodine.CSUI.GradientSpread
+Iodine.CSUI.GradientSpread.Pad = 0 -> Iodine.CSUI.GradientSpread
+Iodine.CSUI.GradientSpread.Reflect = 1 -> Iodine.CSUI.GradientSpread
+Iodine.CSUI.GradientSpread.Repeat = 2 -> Iodine.CSUI.GradientSpread
+Iodine.CSUI.GridAreas
+Iodine.CSUI.GridAreas.Columns.get -> int
+Iodine.CSUI.GridAreas.Equals(Iodine.CSUI.GridAreas other) -> bool
+Iodine.CSUI.GridAreas.GridAreas() -> void
+Iodine.CSUI.GridAreas.IsNone.get -> bool
+Iodine.CSUI.GridAreas.Rows.get -> int
+Iodine.CSUI.GridAreas.Template.get -> System.ReadOnlySpan<string!>
+Iodine.CSUI.GridAutoFlow
+Iodine.CSUI.GridAutoFlow.Row = 0 -> Iodine.CSUI.GridAutoFlow
+Iodine.CSUI.GridAutoFlow.RowDense = 1 -> Iodine.CSUI.GridAutoFlow
+Iodine.CSUI.GridLayout
+Iodine.CSUI.GridListItem
+Iodine.CSUI.GridListItem.Equals(Iodine.CSUI.GridListItem other) -> bool
+Iodine.CSUI.GridListItem.GridListItem() -> void
+Iodine.CSUI.GridPlacement
+Iodine.CSUI.GridPlacement.Deconstruct(out short Start, out short Span) -> void
+Iodine.CSUI.GridPlacement.EndLine.get -> string?
+Iodine.CSUI.GridPlacement.Equals(Iodine.CSUI.GridPlacement other) -> bool
+Iodine.CSUI.GridPlacement.GridPlacement() -> void
+Iodine.CSUI.GridPlacement.GridPlacement(short Start, short Span) -> void
+Iodine.CSUI.GridPlacement.Span.get -> short
+Iodine.CSUI.GridPlacement.Span.init -> void
+Iodine.CSUI.GridPlacement.Start.get -> short
+Iodine.CSUI.GridPlacement.Start.init -> void
+Iodine.CSUI.GridPlacement.StartLine.get -> string?
+Iodine.CSUI.GridTrack
+Iodine.CSUI.GridTrack.Deconstruct(out Iodine.CSUI.TrackSizing MinKind, out float Min, out Iodine.CSUI.TrackSizing MaxKind, out float Max) -> void
+Iodine.CSUI.GridTrack.Equals(Iodine.CSUI.GridTrack other) -> bool
+Iodine.CSUI.GridTrack.GridTrack() -> void
+Iodine.CSUI.GridTrack.GridTrack(Iodine.CSUI.TrackSizing MinKind, float Min, Iodine.CSUI.TrackSizing MaxKind, float Max) -> void
+Iodine.CSUI.GridTrack.Max.get -> float
+Iodine.CSUI.GridTrack.Max.init -> void
+Iodine.CSUI.GridTrack.MaxKind.get -> Iodine.CSUI.TrackSizing
+Iodine.CSUI.GridTrack.MaxKind.init -> void
+Iodine.CSUI.GridTrack.Min.get -> float
+Iodine.CSUI.GridTrack.Min.init -> void
+Iodine.CSUI.GridTrack.MinKind.get -> Iodine.CSUI.TrackSizing
+Iodine.CSUI.GridTrack.MinKind.init -> void
+Iodine.CSUI.GridTracks
+Iodine.CSUI.GridTracks.Equals(Iodine.CSUI.GridTracks other) -> bool
+Iodine.CSUI.GridTracks.GridTracks() -> void
+Iodine.CSUI.GridTracks.IsFill.get -> bool
+Iodine.CSUI.GridTracks.IsNone.get -> bool
+Iodine.CSUI.GridTracks.IsSubgrid.get -> bool
+Iodine.CSUI.GridTracks.Tracks.get -> System.ReadOnlySpan<Iodine.CSUI.GridTrack>
+Iodine.CSUI.HeadlessHost
+Iodine.CSUI.HeadlessHost.Dispose() -> void
+Iodine.CSUI.HeadlessHost.Gpu.get -> Iodine.CSUI.Rendering.GpuContext!
+Iodine.CSUI.HeadlessHost.HeadlessHost(Iodine.CSUI.Rendering.GpuContext! gpu, Iodine.CSUI.TextSystem! text, Iodine.CSUI.Size logicalSize, float scaleFactor) -> void
+Iodine.CSUI.HeadlessHost.LogicalSize.get -> Iodine.CSUI.Size
+Iodine.CSUI.HeadlessHost.ReadPixels() -> byte[]!
+Iodine.CSUI.HeadlessHost.SavePng(string! path) -> void
+Iodine.CSUI.HeadlessHost.ScaleFactor.get -> float
+Iodine.CSUI.HeadlessHost.Text.get -> Iodine.CSUI.TextSystem!
+Iodine.CSUI.HeadlessHost.WaitForGpu.get -> bool
+Iodine.CSUI.HeadlessHost.WaitForGpu.set -> void
+Iodine.CSUI.IClipboard
+Iodine.CSUI.IClipboard.Formats.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Iodine.CSUI.IClipboard.Get(string! mimeType) -> byte[]?
+Iodine.CSUI.IClipboard.GetText() -> string?
+Iodine.CSUI.IClipboard.Set(params System.ReadOnlySpan<Iodine.CSUI.ClipboardItem> items) -> void
+Iodine.CSUI.IClipboard.SetText(string! text) -> void
+Iodine.CSUI.IRenderHost
+Iodine.CSUI.IRenderHost.LogicalSize.get -> Iodine.CSUI.Size
+Iodine.CSUI.IRenderHost.ScaleFactor.get -> float
+Iodine.CSUI.IRenderHost.Text.get -> Iodine.CSUI.TextSystem!
+Iodine.CSUI.IStyled
+Iodine.CSUI.IStyled.StyleRef.get -> Iodine.CSUI.Style
+Iodine.CSUI.ImageAnimation
+Iodine.CSUI.ImageAnimation.Delay(int index) -> System.TimeSpan
+Iodine.CSUI.ImageAnimation.Duration.get -> System.TimeSpan
+Iodine.CSUI.ImageAnimation.Frame(int index) -> Iodine.CSUI.ImageData!
+Iodine.CSUI.ImageAnimation.FrameAt(System.TimeSpan elapsed) -> int
+Iodine.CSUI.ImageAnimation.FrameCount.get -> int
+Iodine.CSUI.ImageAnimation.Iterations.get -> int
+Iodine.CSUI.ImageData
+Iodine.CSUI.ImageData.Animation.get -> Iodine.CSUI.ImageAnimation?
+Iodine.CSUI.ImageData.Height.get -> int
+Iodine.CSUI.ImageData.Pixels.get -> System.ReadOnlyMemory<byte>
+Iodine.CSUI.ImageData.Size.get -> Iodine.CSUI.Size
+Iodine.CSUI.ImageData.Width.get -> int
+Iodine.CSUI.InputEvent
+Iodine.CSUI.InputEvent.Equals(Iodine.CSUI.InputEvent o) -> bool
+Iodine.CSUI.InputEvent.HasValue.get -> bool
+Iodine.CSUI.InputEvent.InputEvent() -> void
+Iodine.CSUI.InputEvent.InputEvent(Iodine.CSUI.CompositionEvent e) -> void
+Iodine.CSUI.InputEvent.InputEvent(Iodine.CSUI.DropHoverEvent e) -> void
+Iodine.CSUI.InputEvent.InputEvent(Iodine.CSUI.FileDropEvent e) -> void
+Iodine.CSUI.InputEvent.InputEvent(Iodine.CSUI.KeyDownEvent e) -> void
+Iodine.CSUI.InputEvent.InputEvent(Iodine.CSUI.KeyUpEvent e) -> void
+Iodine.CSUI.InputEvent.InputEvent(Iodine.CSUI.MouseDownEvent e) -> void
+Iodine.CSUI.InputEvent.InputEvent(Iodine.CSUI.MouseMoveEvent e) -> void
+Iodine.CSUI.InputEvent.InputEvent(Iodine.CSUI.MouseUpEvent e) -> void
+Iodine.CSUI.InputEvent.InputEvent(Iodine.CSUI.PinchEvent e) -> void
+Iodine.CSUI.InputEvent.InputEvent(Iodine.CSUI.PointerLeaveEvent e) -> void
+Iodine.CSUI.InputEvent.InputEvent(Iodine.CSUI.ScrollWheelEvent e) -> void
+Iodine.CSUI.InputEvent.InputEvent(Iodine.CSUI.TextDropEvent e) -> void
+Iodine.CSUI.InputEvent.InputEvent(Iodine.CSUI.TextInputEvent e) -> void
+Iodine.CSUI.InputEvent.InputEvent(Iodine.CSUI.WindowFocusEvent e) -> void
+Iodine.CSUI.InputEvent.IsPointer.get -> bool
+Iodine.CSUI.InputEvent.Kind.get -> Iodine.CSUI.InputKind
+Iodine.CSUI.InputEvent.Modifiers.get -> Iodine.CSUI.Modifiers
+Iodine.CSUI.InputEvent.Pointer.get -> Iodine.CSUI.PointerKind
+Iodine.CSUI.InputEvent.Position.get -> Iodine.CSUI.Point
+Iodine.CSUI.InputEvent.TryGetValue(out Iodine.CSUI.CompositionEvent e) -> bool
+Iodine.CSUI.InputEvent.TryGetValue(out Iodine.CSUI.DropHoverEvent e) -> bool
+Iodine.CSUI.InputEvent.TryGetValue(out Iodine.CSUI.FileDropEvent e) -> bool
+Iodine.CSUI.InputEvent.TryGetValue(out Iodine.CSUI.KeyDownEvent e) -> bool
+Iodine.CSUI.InputEvent.TryGetValue(out Iodine.CSUI.KeyUpEvent e) -> bool
+Iodine.CSUI.InputEvent.TryGetValue(out Iodine.CSUI.MouseDownEvent e) -> bool
+Iodine.CSUI.InputEvent.TryGetValue(out Iodine.CSUI.MouseMoveEvent e) -> bool
+Iodine.CSUI.InputEvent.TryGetValue(out Iodine.CSUI.MouseUpEvent e) -> bool
+Iodine.CSUI.InputEvent.TryGetValue(out Iodine.CSUI.PinchEvent e) -> bool
+Iodine.CSUI.InputEvent.TryGetValue(out Iodine.CSUI.PointerLeaveEvent e) -> bool
+Iodine.CSUI.InputEvent.TryGetValue(out Iodine.CSUI.ScrollWheelEvent e) -> bool
+Iodine.CSUI.InputEvent.TryGetValue(out Iodine.CSUI.TextDropEvent e) -> bool
+Iodine.CSUI.InputEvent.TryGetValue(out Iodine.CSUI.TextInputEvent e) -> bool
+Iodine.CSUI.InputEvent.TryGetValue(out Iodine.CSUI.WindowFocusEvent e) -> bool
+Iodine.CSUI.InputEvent.Value.get -> object?
+Iodine.CSUI.InputKind
+Iodine.CSUI.InputKind.Composition = 8 -> Iodine.CSUI.InputKind
+Iodine.CSUI.InputKind.DropHover = 13 -> Iodine.CSUI.InputKind
+Iodine.CSUI.InputKind.FileDrop = 11 -> Iodine.CSUI.InputKind
+Iodine.CSUI.InputKind.KeyDown = 5 -> Iodine.CSUI.InputKind
+Iodine.CSUI.InputKind.KeyUp = 6 -> Iodine.CSUI.InputKind
+Iodine.CSUI.InputKind.MouseDown = 2 -> Iodine.CSUI.InputKind
+Iodine.CSUI.InputKind.MouseMove = 1 -> Iodine.CSUI.InputKind
+Iodine.CSUI.InputKind.MouseUp = 3 -> Iodine.CSUI.InputKind
+Iodine.CSUI.InputKind.None = 0 -> Iodine.CSUI.InputKind
+Iodine.CSUI.InputKind.Pinch = 14 -> Iodine.CSUI.InputKind
+Iodine.CSUI.InputKind.PointerLeave = 9 -> Iodine.CSUI.InputKind
+Iodine.CSUI.InputKind.ScrollWheel = 4 -> Iodine.CSUI.InputKind
+Iodine.CSUI.InputKind.TextDrop = 12 -> Iodine.CSUI.InputKind
+Iodine.CSUI.InputKind.TextInput = 7 -> Iodine.CSUI.InputKind
+Iodine.CSUI.InputKind.WindowFocus = 10 -> Iodine.CSUI.InputKind
+Iodine.CSUI.Justify
+Iodine.CSUI.Justify.Center = 1 -> Iodine.CSUI.Justify
+Iodine.CSUI.Justify.End = 2 -> Iodine.CSUI.Justify
+Iodine.CSUI.Justify.SpaceAround = 4 -> Iodine.CSUI.Justify
+Iodine.CSUI.Justify.SpaceBetween = 3 -> Iodine.CSUI.Justify
+Iodine.CSUI.Justify.Start = 0 -> Iodine.CSUI.Justify
+Iodine.CSUI.Key
+Iodine.CSUI.Key.A = 1 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.AltLeft = 79 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.AltRight = 80 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.Apostrophe = 58 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.B = 2 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.Backslash = 56 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.Backspace = 41 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.C = 3 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.CapsLock = 83 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.Comma = 59 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.ControlLeft = 77 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.ControlRight = 78 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.D = 4 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.D0 = 27 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.D1 = 28 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.D2 = 29 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.D3 = 30 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.D4 = 31 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.D5 = 32 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.D6 = 33 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.D7 = 34 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.D8 = 35 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.D9 = 36 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.Delete = 42 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.Down = 47 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.E = 5 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.End = 49 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.Enter = 38 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.Equal = 53 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.Escape = 39 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.F = 6 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.F1 = 63 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.F10 = 72 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.F11 = 73 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.F12 = 74 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.F2 = 64 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.F3 = 65 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.F4 = 66 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.F5 = 67 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.F6 = 68 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.F7 = 69 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.F8 = 70 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.F9 = 71 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.G = 7 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.Grave = 62 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.H = 8 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.Home = 48 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.I = 9 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.Insert = 43 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.J = 10 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.K = 11 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.L = 12 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.Left = 44 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.LeftBracket = 54 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.M = 13 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.Menu = 84 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.Minus = 52 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.N = 14 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.Numpad0 = 85 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.Numpad1 = 86 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.Numpad2 = 87 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.Numpad3 = 88 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.Numpad4 = 89 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.Numpad5 = 90 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.Numpad6 = 91 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.Numpad7 = 92 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.Numpad8 = 93 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.Numpad9 = 94 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.NumpadAdd = 99 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.NumpadDecimal = 95 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.NumpadDivide = 96 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.NumpadMultiply = 97 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.NumpadSubtract = 98 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.O = 15 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.P = 16 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.PageDown = 51 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.PageUp = 50 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.Period = 60 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.Q = 17 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.R = 18 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.Right = 45 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.RightBracket = 55 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.S = 19 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.Semicolon = 57 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.ShiftLeft = 75 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.ShiftRight = 76 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.Slash = 61 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.Space = 37 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.SuperLeft = 81 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.SuperRight = 82 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.T = 20 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.Tab = 40 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.U = 21 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.Unknown = 0 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.Up = 46 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.V = 22 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.W = 23 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.X = 24 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.Y = 25 -> Iodine.CSUI.Key
+Iodine.CSUI.Key.Z = 26 -> Iodine.CSUI.Key
+Iodine.CSUI.KeyDownEvent
+Iodine.CSUI.KeyDownEvent.Deconstruct(out Iodine.CSUI.Key Key, out Iodine.CSUI.Modifiers Modifiers, out bool IsRepeat) -> void
+Iodine.CSUI.KeyDownEvent.Equals(Iodine.CSUI.KeyDownEvent other) -> bool
+Iodine.CSUI.KeyDownEvent.IsRepeat.get -> bool
+Iodine.CSUI.KeyDownEvent.IsRepeat.init -> void
+Iodine.CSUI.KeyDownEvent.Key.get -> Iodine.CSUI.Key
+Iodine.CSUI.KeyDownEvent.Key.init -> void
+Iodine.CSUI.KeyDownEvent.KeyDownEvent() -> void
+Iodine.CSUI.KeyDownEvent.KeyDownEvent(Iodine.CSUI.Key Key, Iodine.CSUI.Modifiers Modifiers = Iodine.CSUI.Modifiers.None, bool IsRepeat = false) -> void
+Iodine.CSUI.KeyDownEvent.Modifiers.get -> Iodine.CSUI.Modifiers
+Iodine.CSUI.KeyDownEvent.Modifiers.init -> void
+Iodine.CSUI.KeyExtensions
+Iodine.CSUI.KeyUpEvent
+Iodine.CSUI.KeyUpEvent.Deconstruct(out Iodine.CSUI.Key Key, out Iodine.CSUI.Modifiers Modifiers) -> void
+Iodine.CSUI.KeyUpEvent.Equals(Iodine.CSUI.KeyUpEvent other) -> bool
+Iodine.CSUI.KeyUpEvent.Key.get -> Iodine.CSUI.Key
+Iodine.CSUI.KeyUpEvent.Key.init -> void
+Iodine.CSUI.KeyUpEvent.KeyUpEvent() -> void
+Iodine.CSUI.KeyUpEvent.KeyUpEvent(Iodine.CSUI.Key Key, Iodine.CSUI.Modifiers Modifiers = Iodine.CSUI.Modifiers.None) -> void
+Iodine.CSUI.KeyUpEvent.Modifiers.get -> Iodine.CSUI.Modifiers
+Iodine.CSUI.KeyUpEvent.Modifiers.init -> void
+Iodine.CSUI.KeyboardReach
+Iodine.CSUI.KeyboardReach.AllControls = 0 -> Iodine.CSUI.KeyboardReach
+Iodine.CSUI.KeyboardReach.TextAndLists = 1 -> Iodine.CSUI.KeyboardReach
+Iodine.CSUI.LayoutBox
+Iodine.CSUI.LayoutBox.Equals(Iodine.CSUI.LayoutBox other) -> bool
+Iodine.CSUI.LayoutBox.Height -> float
+Iodine.CSUI.LayoutBox.LayoutBox() -> void
+Iodine.CSUI.LayoutBox.Local.get -> Iodine.CSUI.Bounds
+Iodine.CSUI.LayoutBox.Width -> float
+Iodine.CSUI.LayoutBox.X -> float
+Iodine.CSUI.LayoutBox.Y -> float
+Iodine.CSUI.Length
+Iodine.CSUI.Length.Deconstruct(out Iodine.CSUI.LengthKind Kind, out float Value) -> void
+Iodine.CSUI.Length.Equals(Iodine.CSUI.Length other) -> bool
+Iodine.CSUI.Length.IsAuto.get -> bool
+Iodine.CSUI.Length.Kind.get -> Iodine.CSUI.LengthKind
+Iodine.CSUI.Length.Kind.init -> void
+Iodine.CSUI.Length.Length() -> void
+Iodine.CSUI.Length.Length(Iodine.CSUI.LengthKind Kind, float Value) -> void
+Iodine.CSUI.Length.Resolve(float parent) -> float
+Iodine.CSUI.Length.Value.get -> float
+Iodine.CSUI.Length.Value.init -> void
+Iodine.CSUI.LengthKind
+Iodine.CSUI.LengthKind.Auto = 0 -> Iodine.CSUI.LengthKind
+Iodine.CSUI.LengthKind.Percent = 2 -> Iodine.CSUI.LengthKind
+Iodine.CSUI.LengthKind.Px = 1 -> Iodine.CSUI.LengthKind
+Iodine.CSUI.LineCap
+Iodine.CSUI.LineCap.Butt = 0 -> Iodine.CSUI.LineCap
+Iodine.CSUI.LineCap.Round = 1 -> Iodine.CSUI.LineCap
+Iodine.CSUI.LineCap.Square = 2 -> Iodine.CSUI.LineCap
+Iodine.CSUI.LineJoin
+Iodine.CSUI.LineJoin.Bevel = 2 -> Iodine.CSUI.LineJoin
+Iodine.CSUI.LineJoin.Miter = 0 -> Iodine.CSUI.LineJoin
+Iodine.CSUI.LineJoin.Round = 1 -> Iodine.CSUI.LineJoin
+Iodine.CSUI.LocalClipboard
+Iodine.CSUI.LocalClipboard.Formats.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Iodine.CSUI.LocalClipboard.Get(string! mimeType) -> byte[]?
+Iodine.CSUI.LocalClipboard.GetText() -> string?
+Iodine.CSUI.LocalClipboard.LocalClipboard() -> void
+Iodine.CSUI.LocalClipboard.Set(params System.ReadOnlySpan<Iodine.CSUI.ClipboardItem> items) -> void
+Iodine.CSUI.LocalClipboard.SetText(string! text) -> void
+Iodine.CSUI.ModifierKeys
+Iodine.CSUI.Modifiers
+Iodine.CSUI.Modifiers.Alt = 4 -> Iodine.CSUI.Modifiers
+Iodine.CSUI.Modifiers.Control = 2 -> Iodine.CSUI.Modifiers
+Iodine.CSUI.Modifiers.None = 0 -> Iodine.CSUI.Modifiers
+Iodine.CSUI.Modifiers.Shift = 1 -> Iodine.CSUI.Modifiers
+Iodine.CSUI.Modifiers.Super = 8 -> Iodine.CSUI.Modifiers
+Iodine.CSUI.MouseButton
+Iodine.CSUI.MouseButton.Left = 0 -> Iodine.CSUI.MouseButton
+Iodine.CSUI.MouseButton.Middle = 2 -> Iodine.CSUI.MouseButton
+Iodine.CSUI.MouseButton.Right = 1 -> Iodine.CSUI.MouseButton
+Iodine.CSUI.MouseDownEvent
+Iodine.CSUI.MouseDownEvent.Button.get -> Iodine.CSUI.MouseButton
+Iodine.CSUI.MouseDownEvent.Button.init -> void
+Iodine.CSUI.MouseDownEvent.ClickCount.get -> int
+Iodine.CSUI.MouseDownEvent.ClickCount.init -> void
+Iodine.CSUI.MouseDownEvent.Deconstruct(out Iodine.CSUI.Point Position, out Iodine.CSUI.MouseButton Button, out Iodine.CSUI.Modifiers Modifiers, out int ClickCount, out Iodine.CSUI.PointerKind Pointer) -> void
+Iodine.CSUI.MouseDownEvent.Equals(Iodine.CSUI.MouseDownEvent other) -> bool
+Iodine.CSUI.MouseDownEvent.Modifiers.get -> Iodine.CSUI.Modifiers
+Iodine.CSUI.MouseDownEvent.Modifiers.init -> void
+Iodine.CSUI.MouseDownEvent.MouseDownEvent() -> void
+Iodine.CSUI.MouseDownEvent.MouseDownEvent(Iodine.CSUI.Point Position, Iodine.CSUI.MouseButton Button, Iodine.CSUI.Modifiers Modifiers = Iodine.CSUI.Modifiers.None, int ClickCount = 1, Iodine.CSUI.PointerKind Pointer = Iodine.CSUI.PointerKind.Mouse) -> void
+Iodine.CSUI.MouseDownEvent.Pointer.get -> Iodine.CSUI.PointerKind
+Iodine.CSUI.MouseDownEvent.Pointer.init -> void
+Iodine.CSUI.MouseDownEvent.Position.get -> Iodine.CSUI.Point
+Iodine.CSUI.MouseDownEvent.Position.init -> void
+Iodine.CSUI.MouseMoveEvent
+Iodine.CSUI.MouseMoveEvent.Deconstruct(out Iodine.CSUI.Point Position, out Iodine.CSUI.Modifiers Modifiers, out Iodine.CSUI.PointerKind Pointer) -> void
+Iodine.CSUI.MouseMoveEvent.Equals(Iodine.CSUI.MouseMoveEvent other) -> bool
+Iodine.CSUI.MouseMoveEvent.Modifiers.get -> Iodine.CSUI.Modifiers
+Iodine.CSUI.MouseMoveEvent.Modifiers.init -> void
+Iodine.CSUI.MouseMoveEvent.MouseMoveEvent() -> void
+Iodine.CSUI.MouseMoveEvent.MouseMoveEvent(Iodine.CSUI.Point Position, Iodine.CSUI.Modifiers Modifiers = Iodine.CSUI.Modifiers.None, Iodine.CSUI.PointerKind Pointer = Iodine.CSUI.PointerKind.Mouse) -> void
+Iodine.CSUI.MouseMoveEvent.Pointer.get -> Iodine.CSUI.PointerKind
+Iodine.CSUI.MouseMoveEvent.Pointer.init -> void
+Iodine.CSUI.MouseMoveEvent.Position.get -> Iodine.CSUI.Point
+Iodine.CSUI.MouseMoveEvent.Position.init -> void
+Iodine.CSUI.MouseUpEvent
+Iodine.CSUI.MouseUpEvent.Button.get -> Iodine.CSUI.MouseButton
+Iodine.CSUI.MouseUpEvent.Button.init -> void
+Iodine.CSUI.MouseUpEvent.Deconstruct(out Iodine.CSUI.Point Position, out Iodine.CSUI.MouseButton Button, out Iodine.CSUI.Modifiers Modifiers, out Iodine.CSUI.PointerKind Pointer) -> void
+Iodine.CSUI.MouseUpEvent.Equals(Iodine.CSUI.MouseUpEvent other) -> bool
+Iodine.CSUI.MouseUpEvent.Modifiers.get -> Iodine.CSUI.Modifiers
+Iodine.CSUI.MouseUpEvent.Modifiers.init -> void
+Iodine.CSUI.MouseUpEvent.MouseUpEvent() -> void
+Iodine.CSUI.MouseUpEvent.MouseUpEvent(Iodine.CSUI.Point Position, Iodine.CSUI.MouseButton Button, Iodine.CSUI.Modifiers Modifiers = Iodine.CSUI.Modifiers.None, Iodine.CSUI.PointerKind Pointer = Iodine.CSUI.PointerKind.Mouse) -> void
+Iodine.CSUI.MouseUpEvent.Pointer.get -> Iodine.CSUI.PointerKind
+Iodine.CSUI.MouseUpEvent.Pointer.init -> void
+Iodine.CSUI.MouseUpEvent.Position.get -> Iodine.CSUI.Point
+Iodine.CSUI.MouseUpEvent.Position.init -> void
+Iodine.CSUI.NotificationAction
+Iodine.CSUI.NotificationAction.Deconstruct(out string! Id, out string! Label) -> void
+Iodine.CSUI.NotificationAction.Equals(Iodine.CSUI.NotificationAction other) -> bool
+Iodine.CSUI.NotificationAction.Id.get -> string!
+Iodine.CSUI.NotificationAction.Id.init -> void
+Iodine.CSUI.NotificationAction.Label.get -> string!
+Iodine.CSUI.NotificationAction.Label.init -> void
+Iodine.CSUI.NotificationAction.NotificationAction() -> void
+Iodine.CSUI.NotificationAction.NotificationAction(string! Id, string! Label) -> void
+Iodine.CSUI.NotificationPriority
+Iodine.CSUI.NotificationPriority.Critical = 2 -> Iodine.CSUI.NotificationPriority
+Iodine.CSUI.NotificationPriority.High = 1 -> Iodine.CSUI.NotificationPriority
+Iodine.CSUI.NotificationPriority.Low = -1 -> Iodine.CSUI.NotificationPriority
+Iodine.CSUI.NotificationPriority.Normal = 0 -> Iodine.CSUI.NotificationPriority
+Iodine.CSUI.NotificationResponse
+Iodine.CSUI.NotificationResponse.Action.get -> string!
+Iodine.CSUI.NotificationResponse.Action.init -> void
+Iodine.CSUI.NotificationResponse.Deconstruct(out uint Notification, out string! Action) -> void
+Iodine.CSUI.NotificationResponse.Equals(Iodine.CSUI.NotificationResponse other) -> bool
+Iodine.CSUI.NotificationResponse.Notification.get -> uint
+Iodine.CSUI.NotificationResponse.Notification.init -> void
+Iodine.CSUI.NotificationResponse.NotificationResponse() -> void
+Iodine.CSUI.NotificationResponse.NotificationResponse(uint Notification, string! Action) -> void
+Iodine.CSUI.Notifications
+Iodine.CSUI.Outline
+Iodine.CSUI.Outline.Color.get -> Iodine.CSUI.Rgba
+Iodine.CSUI.Outline.Color.init -> void
+Iodine.CSUI.Outline.Deconstruct(out float Width, out float Offset, out Iodine.CSUI.Rgba Color) -> void
+Iodine.CSUI.Outline.Equals(Iodine.CSUI.Outline other) -> bool
+Iodine.CSUI.Outline.IsNone.get -> bool
+Iodine.CSUI.Outline.Offset.get -> float
+Iodine.CSUI.Outline.Offset.init -> void
+Iodine.CSUI.Outline.Outline() -> void
+Iodine.CSUI.Outline.Outline(float Width, float Offset, Iodine.CSUI.Rgba Color) -> void
+Iodine.CSUI.Outline.Width.get -> float
+Iodine.CSUI.Outline.Width.init -> void
+Iodine.CSUI.Overflow
+Iodine.CSUI.Overflow.Hidden = 1 -> Iodine.CSUI.Overflow
+Iodine.CSUI.Overflow.Scroll = 2 -> Iodine.CSUI.Overflow
+Iodine.CSUI.Overflow.Visible = 0 -> Iodine.CSUI.Overflow
+Iodine.CSUI.PathBuilder
+Iodine.CSUI.PathBuilder.AddCircle(float cx, float cy, float r) -> Iodine.CSUI.PathBuilder!
+Iodine.CSUI.PathBuilder.AddEllipse(float cx, float cy, float rx, float ry) -> Iodine.CSUI.PathBuilder!
+Iodine.CSUI.PathBuilder.AddRect(Iodine.CSUI.Bounds r) -> Iodine.CSUI.PathBuilder!
+Iodine.CSUI.PathBuilder.AddRoundedRect(Iodine.CSUI.Bounds r, Iodine.CSUI.Corners radii) -> Iodine.CSUI.PathBuilder!
+Iodine.CSUI.PathBuilder.AppendSvg(System.ReadOnlySpan<char> d) -> Iodine.CSUI.PathBuilder!
+Iodine.CSUI.PathBuilder.ArcTo(float rx, float ry, float rotation, bool largeArc, bool sweep, float x, float y) -> Iodine.CSUI.PathBuilder!
+Iodine.CSUI.PathBuilder.Close() -> Iodine.CSUI.PathBuilder!
+Iodine.CSUI.PathBuilder.CubicTo(float c1x, float c1y, float c2x, float c2y, float x, float y) -> Iodine.CSUI.PathBuilder!
+Iodine.CSUI.PathBuilder.LineTo(float x, float y) -> Iodine.CSUI.PathBuilder!
+Iodine.CSUI.PathBuilder.MoveTo(float x, float y) -> Iodine.CSUI.PathBuilder!
+Iodine.CSUI.PathBuilder.PathBuilder() -> void
+Iodine.CSUI.PathBuilder.QuadTo(float cx, float cy, float x, float y) -> Iodine.CSUI.PathBuilder!
+Iodine.CSUI.PathBuilder.ToPath() -> Iodine.CSUI.VectorPath!
+Iodine.CSUI.PinchEvent
+Iodine.CSUI.PinchEvent.Deconstruct(out Iodine.CSUI.Point Position, out float Scale, out Iodine.CSUI.PinchPhase Phase, out Iodine.CSUI.Modifiers Modifiers) -> void
+Iodine.CSUI.PinchEvent.Equals(Iodine.CSUI.PinchEvent other) -> bool
+Iodine.CSUI.PinchEvent.Modifiers.get -> Iodine.CSUI.Modifiers
+Iodine.CSUI.PinchEvent.Modifiers.init -> void
+Iodine.CSUI.PinchEvent.Phase.get -> Iodine.CSUI.PinchPhase
+Iodine.CSUI.PinchEvent.Phase.init -> void
+Iodine.CSUI.PinchEvent.PinchEvent() -> void
+Iodine.CSUI.PinchEvent.PinchEvent(Iodine.CSUI.Point Position, float Scale, Iodine.CSUI.PinchPhase Phase, Iodine.CSUI.Modifiers Modifiers = Iodine.CSUI.Modifiers.None) -> void
+Iodine.CSUI.PinchEvent.Position.get -> Iodine.CSUI.Point
+Iodine.CSUI.PinchEvent.Position.init -> void
+Iodine.CSUI.PinchEvent.Scale.get -> float
+Iodine.CSUI.PinchEvent.Scale.init -> void
+Iodine.CSUI.PinchPhase
+Iodine.CSUI.PinchPhase.Began = 0 -> Iodine.CSUI.PinchPhase
+Iodine.CSUI.PinchPhase.Changed = 1 -> Iodine.CSUI.PinchPhase
+Iodine.CSUI.PinchPhase.Ended = 2 -> Iodine.CSUI.PinchPhase
+Iodine.CSUI.Platform
+Iodine.CSUI.PlatformConventions
+Iodine.CSUI.PlatformConventions.<Clone>$() -> Iodine.CSUI.PlatformConventions!
+Iodine.CSUI.PlatformConventions.AccessKeys.get -> bool
+Iodine.CSUI.PlatformConventions.AccessKeys.init -> void
+Iodine.CSUI.PlatformConventions.ActivateOnDoubleClick.get -> bool
+Iodine.CSUI.PlatformConventions.ActivateOnDoubleClick.init -> void
+Iodine.CSUI.PlatformConventions.ButtonOrder.get -> Iodine.CSUI.ButtonOrder
+Iodine.CSUI.PlatformConventions.ButtonOrder.init -> void
+Iodine.CSUI.PlatformConventions.ContextMenuOnRelease.get -> bool
+Iodine.CSUI.PlatformConventions.ContextMenuOnRelease.init -> void
+Iodine.CSUI.PlatformConventions.ElasticScroll.get -> bool
+Iodine.CSUI.PlatformConventions.ElasticScroll.init -> void
+Iodine.CSUI.PlatformConventions.Equals(Iodine.CSUI.PlatformConventions? other) -> bool
+Iodine.CSUI.PlatformConventions.KeyboardReach.get -> Iodine.CSUI.KeyboardReach
+Iodine.CSUI.PlatformConventions.KeyboardReach.init -> void
+Iodine.CSUI.PlatformConventions.ListSelection.get -> Iodine.CSUI.SelectionBehavior
+Iodine.CSUI.PlatformConventions.ListSelection.init -> void
+Iodine.CSUI.PlatformConventions.MaskCharacter.get -> char
+Iodine.CSUI.PlatformConventions.MaskCharacter.init -> void
+Iodine.CSUI.PlatformConventions.Platform.get -> Iodine.CSUI.PlatformKind
+Iodine.CSUI.PlatformConventions.Platform.init -> void
+Iodine.CSUI.PlatformConventions.PlatformConventions() -> void
+Iodine.CSUI.PlatformConventions.SubmenuDelay.get -> System.TimeSpan
+Iodine.CSUI.PlatformConventions.SubmenuDelay.init -> void
+Iodine.CSUI.PlatformConventions.ToggleModifier.get -> Iodine.CSUI.Modifiers
+Iodine.CSUI.PlatformConventions.ToggleModifier.init -> void
+Iodine.CSUI.PlatformConventions.TooltipDelay.get -> System.TimeSpan
+Iodine.CSUI.PlatformConventions.TooltipDelay.init -> void
+Iodine.CSUI.PlatformConventions.TypeaheadTimeout.get -> System.TimeSpan
+Iodine.CSUI.PlatformConventions.TypeaheadTimeout.init -> void
+Iodine.CSUI.PlatformKind
+Iodine.CSUI.PlatformKind.Android = 4 -> Iodine.CSUI.PlatformKind
+Iodine.CSUI.PlatformKind.IOS = 3 -> Iodine.CSUI.PlatformKind
+Iodine.CSUI.PlatformKind.Linux = 2 -> Iodine.CSUI.PlatformKind
+Iodine.CSUI.PlatformKind.MacOS = 0 -> Iodine.CSUI.PlatformKind
+Iodine.CSUI.PlatformKind.Windows = 1 -> Iodine.CSUI.PlatformKind
+Iodine.CSUI.PlatformWindow
+Iodine.CSUI.PlatformWindow.AccessibilityActive.get -> bool
+Iodine.CSUI.PlatformWindow.AlwaysOnTop.get -> bool
+Iodine.CSUI.PlatformWindow.AlwaysOnTop.set -> void
+Iodine.CSUI.PlatformWindow.Background.get -> Iodine.CSUI.WindowBackground
+Iodine.CSUI.PlatformWindow.Center() -> void
+Iodine.CSUI.PlatformWindow.Close() -> void
+Iodine.CSUI.PlatformWindow.CloseRequested -> System.Action?
+Iodine.CSUI.PlatformWindow.Closed -> System.Action?
+Iodine.CSUI.PlatformWindow.ColorMatched.get -> bool?
+Iodine.CSUI.PlatformWindow.Dispose() -> void
+Iodine.CSUI.PlatformWindow.Formats.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Iodine.CSUI.PlatformWindow.Frame -> System.Action?
+Iodine.CSUI.PlatformWindow.Get(string! mimeType) -> byte[]?
+Iodine.CSUI.PlatformWindow.GetText() -> string?
+Iodine.CSUI.PlatformWindow.Gpu.get -> Iodine.CSUI.Rendering.GpuContext!
+Iodine.CSUI.PlatformWindow.Input -> System.Action<Iodine.CSUI.InputEvent>?
+Iodine.CSUI.PlatformWindow.LogicalSize.get -> Iodine.CSUI.Size
+Iodine.CSUI.PlatformWindow.MaximumSize.get -> Iodine.CSUI.Size?
+Iodine.CSUI.PlatformWindow.MaximumSize.set -> void
+Iodine.CSUI.PlatformWindow.Minimize() -> void
+Iodine.CSUI.PlatformWindow.MinimumSize.get -> Iodine.CSUI.Size?
+Iodine.CSUI.PlatformWindow.MinimumSize.set -> void
+Iodine.CSUI.PlatformWindow.Moved -> System.Action?
+Iodine.CSUI.PlatformWindow.NativeAccessibilityEditField(bool multiline, string? value, int start = 0, int length = 0) -> bool
+Iodine.CSUI.PlatformWindow.NativeAccessibilityFieldText(bool multiline = false) -> string?
+Iodine.CSUI.PlatformWindow.NativeAccessibilityPress(string! name) -> bool
+Iodine.CSUI.PlatformWindow.NativeAccessibilityTree(int maxElements = 200) -> string?
+Iodine.CSUI.PlatformWindow.Placement.get -> Iodine.CSUI.WindowPlacement
+Iodine.CSUI.PlatformWindow.PlatformWindow(Iodine.CSUI.WindowOptions! options, Iodine.CSUI.TextSystem! text, Iodine.CSUI.Rendering.GpuContext? gpu = null) -> void
+Iodine.CSUI.PlatformWindow.PlatformWindow(string! title, int width, int height, Iodine.CSUI.TextSystem! text, Iodine.CSUI.Rendering.GpuContext? gpu = null) -> void
+Iodine.CSUI.PlatformWindow.Position.get -> Iodine.CSUI.Point
+Iodine.CSUI.PlatformWindow.Position.set -> void
+Iodine.CSUI.PlatformWindow.RequestFrame() -> void
+Iodine.CSUI.PlatformWindow.Resizable.get -> bool
+Iodine.CSUI.PlatformWindow.Resizable.set -> void
+Iodine.CSUI.PlatformWindow.Resized -> System.Action?
+Iodine.CSUI.PlatformWindow.Run() -> void
+Iodine.CSUI.PlatformWindow.ScaleFactor.get -> float
+Iodine.CSUI.PlatformWindow.Set(params System.ReadOnlySpan<Iodine.CSUI.ClipboardItem> items) -> void
+Iodine.CSUI.PlatformWindow.SetHitTest(System.Func<Iodine.CSUI.Point, Iodine.CSUI.WindowRegion>? test) -> void
+Iodine.CSUI.PlatformWindow.SetText(string! text) -> void
+Iodine.CSUI.PlatformWindow.Size.get -> Iodine.CSUI.Size
+Iodine.CSUI.PlatformWindow.Size.set -> void
+Iodine.CSUI.PlatformWindow.State.get -> Iodine.CSUI.WindowState
+Iodine.CSUI.PlatformWindow.State.set -> void
+Iodine.CSUI.PlatformWindow.StateChanged -> System.Action?
+Iodine.CSUI.PlatformWindow.Text.get -> Iodine.CSUI.TextSystem!
+Iodine.CSUI.PlatformWindow.Title.get -> string!
+Iodine.CSUI.PlatformWindow.Title.set -> void
+Iodine.CSUI.PlatformWindow.TitleBar.get -> Iodine.CSUI.TitleBarStyle
+Iodine.CSUI.PlatformWindow.ToggleFullScreen() -> void
+Iodine.CSUI.PlatformWindow.ToggleMaximized() -> void
+Iodine.CSUI.PlatformWindow.WindowControls.get -> Iodine.CSUI.Bounds?
+Iodine.CSUI.Png
+Iodine.CSUI.Point
+Iodine.CSUI.Point.Deconstruct(out float X, out float Y) -> void
+Iodine.CSUI.Point.Equals(Iodine.CSUI.Point other) -> bool
+Iodine.CSUI.Point.Point() -> void
+Iodine.CSUI.Point.Point(float X, float Y) -> void
+Iodine.CSUI.Point.X.get -> float
+Iodine.CSUI.Point.X.init -> void
+Iodine.CSUI.Point.Y.get -> float
+Iodine.CSUI.Point.Y.init -> void
+Iodine.CSUI.PointerKind
+Iodine.CSUI.PointerKind.Keyboard = 3 -> Iodine.CSUI.PointerKind
+Iodine.CSUI.PointerKind.Mouse = 0 -> Iodine.CSUI.PointerKind
+Iodine.CSUI.PointerKind.Pen = 2 -> Iodine.CSUI.PointerKind
+Iodine.CSUI.PointerKind.Touch = 1 -> Iodine.CSUI.PointerKind
+Iodine.CSUI.PointerLeaveEvent
+Iodine.CSUI.PointerLeaveEvent.Equals(Iodine.CSUI.PointerLeaveEvent other) -> bool
+Iodine.CSUI.PointerLeaveEvent.PointerLeaveEvent() -> void
+Iodine.CSUI.Position
+Iodine.CSUI.Position.Absolute = 1 -> Iodine.CSUI.Position
+Iodine.CSUI.Position.Fixed = 2 -> Iodine.CSUI.Position
+Iodine.CSUI.Position.Relative = 0 -> Iodine.CSUI.Position
+Iodine.CSUI.Rendering.GpuContext
+Iodine.CSUI.Rendering.GpuContext.AdapterName.get -> string!
+Iodine.CSUI.Rendering.GpuContext.AdapterType.get -> string!
+Iodine.CSUI.Rendering.GpuContext.Backend.get -> string!
+Iodine.CSUI.Rendering.GpuContext.DeviceLost -> System.Action<Iodine.CSUI.Rendering.GpuDeviceLoss>?
+Iodine.CSUI.Rendering.GpuContext.Dispose() -> void
+Iodine.CSUI.Rendering.GpuContext.Error -> System.Action<Iodine.CSUI.Rendering.GpuError>?
+Iodine.CSUI.Rendering.GpuContext.ErrorCount.get -> int
+Iodine.CSUI.Rendering.GpuContext.IsLost.get -> bool
+Iodine.CSUI.Rendering.GpuContext.WaitIdle() -> void
+Iodine.CSUI.Rendering.GpuDeviceLoss
+Iodine.CSUI.Rendering.GpuDeviceLoss.Deconstruct(out Iodine.CSUI.Rendering.GpuLossReason Reason, out string! Message) -> void
+Iodine.CSUI.Rendering.GpuDeviceLoss.Equals(Iodine.CSUI.Rendering.GpuDeviceLoss other) -> bool
+Iodine.CSUI.Rendering.GpuDeviceLoss.GpuDeviceLoss() -> void
+Iodine.CSUI.Rendering.GpuDeviceLoss.GpuDeviceLoss(Iodine.CSUI.Rendering.GpuLossReason Reason, string! Message) -> void
+Iodine.CSUI.Rendering.GpuDeviceLoss.Message.get -> string!
+Iodine.CSUI.Rendering.GpuDeviceLoss.Message.init -> void
+Iodine.CSUI.Rendering.GpuDeviceLoss.Reason.get -> Iodine.CSUI.Rendering.GpuLossReason
+Iodine.CSUI.Rendering.GpuDeviceLoss.Reason.init -> void
+Iodine.CSUI.Rendering.GpuError
+Iodine.CSUI.Rendering.GpuError.Deconstruct(out Iodine.CSUI.Rendering.GpuErrorKind Kind, out string! Message) -> void
+Iodine.CSUI.Rendering.GpuError.Equals(Iodine.CSUI.Rendering.GpuError other) -> bool
+Iodine.CSUI.Rendering.GpuError.GpuError() -> void
+Iodine.CSUI.Rendering.GpuError.GpuError(Iodine.CSUI.Rendering.GpuErrorKind Kind, string! Message) -> void
+Iodine.CSUI.Rendering.GpuError.Kind.get -> Iodine.CSUI.Rendering.GpuErrorKind
+Iodine.CSUI.Rendering.GpuError.Kind.init -> void
+Iodine.CSUI.Rendering.GpuError.Message.get -> string!
+Iodine.CSUI.Rendering.GpuError.Message.init -> void
+Iodine.CSUI.Rendering.GpuErrorKind
+Iodine.CSUI.Rendering.GpuErrorKind.Internal = 2 -> Iodine.CSUI.Rendering.GpuErrorKind
+Iodine.CSUI.Rendering.GpuErrorKind.OutOfMemory = 1 -> Iodine.CSUI.Rendering.GpuErrorKind
+Iodine.CSUI.Rendering.GpuErrorKind.SceneTooLarge = 4 -> Iodine.CSUI.Rendering.GpuErrorKind
+Iodine.CSUI.Rendering.GpuErrorKind.Unknown = 3 -> Iodine.CSUI.Rendering.GpuErrorKind
+Iodine.CSUI.Rendering.GpuErrorKind.Validation = 0 -> Iodine.CSUI.Rendering.GpuErrorKind
+Iodine.CSUI.Rendering.GpuLossReason
+Iodine.CSUI.Rendering.GpuLossReason.Destroyed = 1 -> Iodine.CSUI.Rendering.GpuLossReason
+Iodine.CSUI.Rendering.GpuLossReason.Unknown = 0 -> Iodine.CSUI.Rendering.GpuLossReason
+Iodine.CSUI.Rgba
+Iodine.CSUI.Rgba.A.get -> float
+Iodine.CSUI.Rgba.A.init -> void
+Iodine.CSUI.Rgba.B.get -> float
+Iodine.CSUI.Rgba.B.init -> void
+Iodine.CSUI.Rgba.Deconstruct(out float R, out float G, out float B, out float A) -> void
+Iodine.CSUI.Rgba.Equals(Iodine.CSUI.Rgba other) -> bool
+Iodine.CSUI.Rgba.G.get -> float
+Iodine.CSUI.Rgba.G.init -> void
+Iodine.CSUI.Rgba.IsTransparent.get -> bool
+Iodine.CSUI.Rgba.R.get -> float
+Iodine.CSUI.Rgba.R.init -> void
+Iodine.CSUI.Rgba.Rgba() -> void
+Iodine.CSUI.Rgba.Rgba(float R, float G, float B, float A) -> void
+Iodine.CSUI.Rgba.WithAlpha(float a) -> Iodine.CSUI.Rgba
+Iodine.CSUI.ScrollPhase
+Iodine.CSUI.ScrollPhase.Began = 1 -> Iodine.CSUI.ScrollPhase
+Iodine.CSUI.ScrollPhase.Changed = 2 -> Iodine.CSUI.ScrollPhase
+Iodine.CSUI.ScrollPhase.Momentum = 3 -> Iodine.CSUI.ScrollPhase
+Iodine.CSUI.ScrollPhase.None = 0 -> Iodine.CSUI.ScrollPhase
+Iodine.CSUI.ScrollWheelEvent
+Iodine.CSUI.ScrollWheelEvent.Deconstruct(out Iodine.CSUI.Point Position, out Iodine.CSUI.Point Delta, out Iodine.CSUI.Modifiers Modifiers, out bool Precise) -> void
+Iodine.CSUI.ScrollWheelEvent.Delta.get -> Iodine.CSUI.Point
+Iodine.CSUI.ScrollWheelEvent.Delta.init -> void
+Iodine.CSUI.ScrollWheelEvent.Equals(Iodine.CSUI.ScrollWheelEvent other) -> bool
+Iodine.CSUI.ScrollWheelEvent.Modifiers.get -> Iodine.CSUI.Modifiers
+Iodine.CSUI.ScrollWheelEvent.Modifiers.init -> void
+Iodine.CSUI.ScrollWheelEvent.Phase.get -> Iodine.CSUI.ScrollPhase
+Iodine.CSUI.ScrollWheelEvent.Phase.init -> void
+Iodine.CSUI.ScrollWheelEvent.Position.get -> Iodine.CSUI.Point
+Iodine.CSUI.ScrollWheelEvent.Position.init -> void
+Iodine.CSUI.ScrollWheelEvent.Precise.get -> bool
+Iodine.CSUI.ScrollWheelEvent.Precise.init -> void
+Iodine.CSUI.ScrollWheelEvent.ScrollWheelEvent() -> void
+Iodine.CSUI.ScrollWheelEvent.ScrollWheelEvent(Iodine.CSUI.Point Position, Iodine.CSUI.Point Delta, Iodine.CSUI.Modifiers Modifiers = Iodine.CSUI.Modifiers.None, bool Precise = false) -> void
+Iodine.CSUI.SelectionBehavior
+Iodine.CSUI.SelectionBehavior.Replace = 0 -> Iodine.CSUI.SelectionBehavior
+Iodine.CSUI.SelectionBehavior.Toggle = 1 -> Iodine.CSUI.SelectionBehavior
+Iodine.CSUI.Size
+Iodine.CSUI.Size.Deconstruct(out float Width, out float Height) -> void
+Iodine.CSUI.Size.Equals(Iodine.CSUI.Size other) -> bool
+Iodine.CSUI.Size.Height.get -> float
+Iodine.CSUI.Size.Height.init -> void
+Iodine.CSUI.Size.Size() -> void
+Iodine.CSUI.Size.Size(float Width, float Height) -> void
+Iodine.CSUI.Size.Width.get -> float
+Iodine.CSUI.Size.Width.init -> void
+Iodine.CSUI.StepPosition
+Iodine.CSUI.StepPosition.JumpBoth = 3 -> Iodine.CSUI.StepPosition
+Iodine.CSUI.StepPosition.JumpEnd = 0 -> Iodine.CSUI.StepPosition
+Iodine.CSUI.StepPosition.JumpNone = 2 -> Iodine.CSUI.StepPosition
+Iodine.CSUI.StepPosition.JumpStart = 1 -> Iodine.CSUI.StepPosition
+Iodine.CSUI.StrokeStyle
+Iodine.CSUI.StrokeStyle.Cap.get -> Iodine.CSUI.LineCap
+Iodine.CSUI.StrokeStyle.Cap.init -> void
+Iodine.CSUI.StrokeStyle.Deconstruct(out float Width, out Iodine.CSUI.LineCap Cap, out Iodine.CSUI.LineJoin Join, out float MiterLimit) -> void
+Iodine.CSUI.StrokeStyle.Equals(Iodine.CSUI.StrokeStyle other) -> bool
+Iodine.CSUI.StrokeStyle.Join.get -> Iodine.CSUI.LineJoin
+Iodine.CSUI.StrokeStyle.Join.init -> void
+Iodine.CSUI.StrokeStyle.MiterLimit.get -> float
+Iodine.CSUI.StrokeStyle.MiterLimit.init -> void
+Iodine.CSUI.StrokeStyle.StrokeStyle() -> void
+Iodine.CSUI.StrokeStyle.StrokeStyle(float Width, Iodine.CSUI.LineCap Cap = Iodine.CSUI.LineCap.Butt, Iodine.CSUI.LineJoin Join = Iodine.CSUI.LineJoin.Miter, float MiterLimit = 4) -> void
+Iodine.CSUI.StrokeStyle.Width.get -> float
+Iodine.CSUI.StrokeStyle.Width.init -> void
+Iodine.CSUI.Style
+Iodine.CSUI.Style.AlignContent -> Iodine.CSUI.AlignContent
+Iodine.CSUI.Style.AlignItems -> Iodine.CSUI.Align
+Iodine.CSUI.Style.AlignSelf.get -> Iodine.CSUI.Align?
+Iodine.CSUI.Style.AlignSelf.set -> void
+Iodine.CSUI.Style.Areas -> Iodine.CSUI.GridAreas
+Iodine.CSUI.Style.AspectRatio -> float
+Iodine.CSUI.Style.AutoFlow -> Iodine.CSUI.GridAutoFlow
+Iodine.CSUI.Style.AutoRows -> Iodine.CSUI.GridTrack
+Iodine.CSUI.Style.Background -> Iodine.CSUI.Rgba
+Iodine.CSUI.Style.BackgroundGradient -> Iodine.CSUI.Gradient
+Iodine.CSUI.Style.BorderColor -> Iodine.CSUI.Rgba
+Iodine.CSUI.Style.BorderWidths -> Iodine.CSUI.Edges
+Iodine.CSUI.Style.ClipsContent.get -> bool
+Iodine.CSUI.Style.ColumnGap -> float
+Iodine.CSUI.Style.Columns -> Iodine.CSUI.GridTracks
+Iodine.CSUI.Style.CornerRadii -> Iodine.CSUI.Corners
+Iodine.CSUI.Style.Cursor -> Iodine.CSUI.CursorStyle
+Iodine.CSUI.Style.Direction -> Iodine.CSUI.FlexDirection
+Iodine.CSUI.Style.Display -> Iodine.CSUI.Display
+Iodine.CSUI.Style.Equals(Iodine.CSUI.Style other) -> bool
+Iodine.CSUI.Style.FlexBasis -> Iodine.CSUI.Length
+Iodine.CSUI.Style.FlexGrow -> float
+Iodine.CSUI.Style.FlexShrink -> float
+Iodine.CSUI.Style.FontFamily.get -> Iodine.CSUI.FontFamily?
+Iodine.CSUI.Style.FontFamily.set -> void
+Iodine.CSUI.Style.FontSize.get -> float?
+Iodine.CSUI.Style.FontSize.set -> void
+Iodine.CSUI.Style.FontWeight.get -> Iodine.CSUI.FontWeight?
+Iodine.CSUI.Style.FontWeight.set -> void
+Iodine.CSUI.Style.GridColumn -> Iodine.CSUI.GridPlacement
+Iodine.CSUI.Style.GridRow -> Iodine.CSUI.GridPlacement
+Iodine.CSUI.Style.HasPaint.get -> bool
+Iodine.CSUI.Style.Height -> Iodine.CSUI.Length
+Iodine.CSUI.Style.Hidden -> bool
+Iodine.CSUI.Style.HoverBackground.get -> Iodine.CSUI.Rgba?
+Iodine.CSUI.Style.HoverBackground.set -> void
+Iodine.CSUI.Style.Inset -> Iodine.CSUI.Edges
+Iodine.CSUI.Style.Italic.get -> bool?
+Iodine.CSUI.Style.Italic.set -> void
+Iodine.CSUI.Style.JustifyContent -> Iodine.CSUI.Justify
+Iodine.CSUI.Style.JustifyItems -> Iodine.CSUI.Align
+Iodine.CSUI.Style.JustifySelf.get -> Iodine.CSUI.Align?
+Iodine.CSUI.Style.JustifySelf.set -> void
+Iodine.CSUI.Style.LineHeight.get -> float?
+Iodine.CSUI.Style.LineHeight.set -> void
+Iodine.CSUI.Style.Margin -> Iodine.CSUI.Edges
+Iodine.CSUI.Style.MaxHeight -> Iodine.CSUI.Length
+Iodine.CSUI.Style.MaxLines.get -> int?
+Iodine.CSUI.Style.MaxLines.set -> void
+Iodine.CSUI.Style.MaxWidth -> Iodine.CSUI.Length
+Iodine.CSUI.Style.MeasureContent -> bool
+Iodine.CSUI.Style.MinHeight -> Iodine.CSUI.Length
+Iodine.CSUI.Style.MinWidth -> Iodine.CSUI.Length
+Iodine.CSUI.Style.Outline -> Iodine.CSUI.Outline
+Iodine.CSUI.Style.OverflowX -> Iodine.CSUI.Overflow
+Iodine.CSUI.Style.OverflowY -> Iodine.CSUI.Overflow
+Iodine.CSUI.Style.Padding -> Iodine.CSUI.Edges
+Iodine.CSUI.Style.Position -> Iodine.CSUI.Position
+Iodine.CSUI.Style.RowGap -> float
+Iodine.CSUI.Style.Rows -> Iodine.CSUI.GridTracks
+Iodine.CSUI.Style.Scrolls.get -> bool
+Iodine.CSUI.Style.Shadow.get -> Iodine.CSUI.BoxShadow?
+Iodine.CSUI.Style.Shadow.set -> void
+Iodine.CSUI.Style.Style() -> void
+Iodine.CSUI.Style.TextAlign.get -> Iodine.CSUI.TextAlign?
+Iodine.CSUI.Style.TextAlign.set -> void
+Iodine.CSUI.Style.TextColor.get -> Iodine.CSUI.Rgba?
+Iodine.CSUI.Style.TextColor.set -> void
+Iodine.CSUI.Style.TextOverflow.get -> Iodine.CSUI.TextOverflow?
+Iodine.CSUI.Style.TextOverflow.set -> void
+Iodine.CSUI.Style.TextWrap.get -> Iodine.CSUI.TextWrap?
+Iodine.CSUI.Style.TextWrap.set -> void
+Iodine.CSUI.Style.Width -> Iodine.CSUI.Length
+Iodine.CSUI.Style.Wrap -> Iodine.CSUI.FlexWrap
+Iodine.CSUI.StyledExtensions
+Iodine.CSUI.SubpixelOrder
+Iodine.CSUI.SubpixelOrder.Bgr = 2 -> Iodine.CSUI.SubpixelOrder
+Iodine.CSUI.SubpixelOrder.None = 0 -> Iodine.CSUI.SubpixelOrder
+Iodine.CSUI.SubpixelOrder.Rgb = 1 -> Iodine.CSUI.SubpixelOrder
+Iodine.CSUI.SubpixelText
+Iodine.CSUI.SvgDocument
+Iodine.CSUI.SvgDocument.Size.get -> Iodine.CSUI.Size
+Iodine.CSUI.SvgDocument.ViewBox.get -> Iodine.CSUI.Bounds
+Iodine.CSUI.SystemTheme
+Iodine.CSUI.SystemTheme.Dark = 2 -> Iodine.CSUI.SystemTheme
+Iodine.CSUI.SystemTheme.Light = 1 -> Iodine.CSUI.SystemTheme
+Iodine.CSUI.SystemTheme.Unknown = 0 -> Iodine.CSUI.SystemTheme
+Iodine.CSUI.TextAlign
+Iodine.CSUI.TextAlign.Center = 4 -> Iodine.CSUI.TextAlign
+Iodine.CSUI.TextAlign.End = 1 -> Iodine.CSUI.TextAlign
+Iodine.CSUI.TextAlign.Left = 2 -> Iodine.CSUI.TextAlign
+Iodine.CSUI.TextAlign.Right = 3 -> Iodine.CSUI.TextAlign
+Iodine.CSUI.TextAlign.Start = 0 -> Iodine.CSUI.TextAlign
+Iodine.CSUI.TextDirection
+Iodine.CSUI.TextDirection.Auto = 0 -> Iodine.CSUI.TextDirection
+Iodine.CSUI.TextDirection.LeftToRight = 1 -> Iodine.CSUI.TextDirection
+Iodine.CSUI.TextDirection.RightToLeft = 2 -> Iodine.CSUI.TextDirection
+Iodine.CSUI.TextDropEvent
+Iodine.CSUI.TextDropEvent.Deconstruct(out Iodine.CSUI.Point Position, out string! Text) -> void
+Iodine.CSUI.TextDropEvent.Equals(Iodine.CSUI.TextDropEvent other) -> bool
+Iodine.CSUI.TextDropEvent.Position.get -> Iodine.CSUI.Point
+Iodine.CSUI.TextDropEvent.Position.init -> void
+Iodine.CSUI.TextDropEvent.Text.get -> string!
+Iodine.CSUI.TextDropEvent.Text.init -> void
+Iodine.CSUI.TextDropEvent.TextDropEvent() -> void
+Iodine.CSUI.TextDropEvent.TextDropEvent(Iodine.CSUI.Point Position, string! Text) -> void
+Iodine.CSUI.TextInputEvent
+Iodine.CSUI.TextInputEvent.Deconstruct(out System.Text.Rune Text) -> void
+Iodine.CSUI.TextInputEvent.Equals(Iodine.CSUI.TextInputEvent other) -> bool
+Iodine.CSUI.TextInputEvent.Text.get -> System.Text.Rune
+Iodine.CSUI.TextInputEvent.Text.init -> void
+Iodine.CSUI.TextInputEvent.TextInputEvent() -> void
+Iodine.CSUI.TextInputEvent.TextInputEvent(System.Text.Rune Text) -> void
+Iodine.CSUI.TextInputKind
+Iodine.CSUI.TextInputKind.Password = 1 -> Iodine.CSUI.TextInputKind
+Iodine.CSUI.TextInputKind.Text = 0 -> Iodine.CSUI.TextInputKind
+Iodine.CSUI.TextOverflow
+Iodine.CSUI.TextOverflow.Clip = 0 -> Iodine.CSUI.TextOverflow
+Iodine.CSUI.TextOverflow.Ellipsis = 1 -> Iodine.CSUI.TextOverflow
+Iodine.CSUI.TextStyle
+Iodine.CSUI.TextStyle.Align.get -> Iodine.CSUI.TextAlign
+Iodine.CSUI.TextStyle.Align.init -> void
+Iodine.CSUI.TextStyle.Color.get -> Iodine.CSUI.Rgba
+Iodine.CSUI.TextStyle.Color.init -> void
+Iodine.CSUI.TextStyle.Deconstruct(out Iodine.CSUI.Rgba Color, out float FontSize, out Iodine.CSUI.FontFamily Family, out Iodine.CSUI.FontWeight Weight, out bool Italic, out float LineHeight, out Iodine.CSUI.TextAlign Align, out Iodine.CSUI.TextWrap Wrap, out int MaxLines, out Iodine.CSUI.TextOverflow Overflow) -> void
+Iodine.CSUI.TextStyle.Equals(Iodine.CSUI.TextStyle other) -> bool
+Iodine.CSUI.TextStyle.Family.get -> Iodine.CSUI.FontFamily
+Iodine.CSUI.TextStyle.Family.init -> void
+Iodine.CSUI.TextStyle.Font.get -> Iodine.CSUI.Typography.TextFont
+Iodine.CSUI.TextStyle.FontSize.get -> float
+Iodine.CSUI.TextStyle.FontSize.init -> void
+Iodine.CSUI.TextStyle.Italic.get -> bool
+Iodine.CSUI.TextStyle.Italic.init -> void
+Iodine.CSUI.TextStyle.LineBoxHeight.get -> float
+Iodine.CSUI.TextStyle.LineHeight.get -> float
+Iodine.CSUI.TextStyle.LineHeight.init -> void
+Iodine.CSUI.TextStyle.MaxLines.get -> int
+Iodine.CSUI.TextStyle.MaxLines.init -> void
+Iodine.CSUI.TextStyle.Overflow.get -> Iodine.CSUI.TextOverflow
+Iodine.CSUI.TextStyle.Overflow.init -> void
+Iodine.CSUI.TextStyle.Refine(in Iodine.CSUI.Style s) -> Iodine.CSUI.TextStyle
+Iodine.CSUI.TextStyle.SameLayout(in Iodine.CSUI.TextStyle other) -> bool
+Iodine.CSUI.TextStyle.TextStyle() -> void
+Iodine.CSUI.TextStyle.TextStyle(Iodine.CSUI.Rgba Color, float FontSize, Iodine.CSUI.FontFamily Family = default(Iodine.CSUI.FontFamily), Iodine.CSUI.FontWeight Weight = Iodine.CSUI.FontWeight.Normal, bool Italic = false, float LineHeight = 1.3, Iodine.CSUI.TextAlign Align = Iodine.CSUI.TextAlign.Start, Iodine.CSUI.TextWrap Wrap = Iodine.CSUI.TextWrap.Wrap, int MaxLines = 0, Iodine.CSUI.TextOverflow Overflow = Iodine.CSUI.TextOverflow.Clip) -> void
+Iodine.CSUI.TextStyle.Weight.get -> Iodine.CSUI.FontWeight
+Iodine.CSUI.TextStyle.Weight.init -> void
+Iodine.CSUI.TextStyle.Wrap.get -> Iodine.CSUI.TextWrap
+Iodine.CSUI.TextStyle.Wrap.init -> void
+Iodine.CSUI.TextSystem
+Iodine.CSUI.TextSystem.Dispose() -> void
+Iodine.CSUI.TextSystem.Fonts.get -> Iodine.CSUI.Typography.FontCollection!
+Iodine.CSUI.TextSystem.LineHeight(float fontSize) -> float
+Iodine.CSUI.TextSystem.Subpixel.get -> Iodine.CSUI.SubpixelOrder
+Iodine.CSUI.TextSystem.TextSystem(int atlasSize = 2048, Iodine.CSUI.SubpixelOrder? subpixel = null) -> void
+Iodine.CSUI.TextWrap
+Iodine.CSUI.TextWrap.NoWrap = 1 -> Iodine.CSUI.TextWrap
+Iodine.CSUI.TextWrap.Wrap = 0 -> Iodine.CSUI.TextWrap
+Iodine.CSUI.TimerHandle
+Iodine.CSUI.TimerHandle.Cancel() -> void
+Iodine.CSUI.TimerHandle.Equals(Iodine.CSUI.TimerHandle other) -> bool
+Iodine.CSUI.TimerHandle.IsActive.get -> bool
+Iodine.CSUI.TimerHandle.TimerHandle() -> void
+Iodine.CSUI.TitleBarStyle
+Iodine.CSUI.TitleBarStyle.Hidden = 1 -> Iodine.CSUI.TitleBarStyle
+Iodine.CSUI.TitleBarStyle.None = 2 -> Iodine.CSUI.TitleBarStyle
+Iodine.CSUI.TitleBarStyle.Standard = 0 -> Iodine.CSUI.TitleBarStyle
+Iodine.CSUI.TrackSizing
+Iodine.CSUI.TrackSizing.Auto = 0 -> Iodine.CSUI.TrackSizing
+Iodine.CSUI.TrackSizing.Fr = 3 -> Iodine.CSUI.TrackSizing
+Iodine.CSUI.TrackSizing.Percent = 2 -> Iodine.CSUI.TrackSizing
+Iodine.CSUI.TrackSizing.Px = 1 -> Iodine.CSUI.TrackSizing
+Iodine.CSUI.Transform
+Iodine.CSUI.Transform.About(float originX, float originY) -> Iodine.CSUI.Transform
+Iodine.CSUI.Transform.Deconstruct(out System.Numerics.Matrix3x2 Matrix, out float OriginX, out float OriginY) -> void
+Iodine.CSUI.Transform.Equals(Iodine.CSUI.Transform other) -> bool
+Iodine.CSUI.Transform.IsIdentity.get -> bool
+Iodine.CSUI.Transform.Matrix.get -> System.Numerics.Matrix3x2
+Iodine.CSUI.Transform.Matrix.init -> void
+Iodine.CSUI.Transform.OriginX.get -> float
+Iodine.CSUI.Transform.OriginX.init -> void
+Iodine.CSUI.Transform.OriginY.get -> float
+Iodine.CSUI.Transform.OriginY.init -> void
+Iodine.CSUI.Transform.Then(Iodine.CSUI.Transform next) -> Iodine.CSUI.Transform
+Iodine.CSUI.Transform.ToDevice(in Iodine.CSUI.Bounds box, float scale) -> System.Numerics.Matrix3x2
+Iodine.CSUI.Transform.Transform() -> void
+Iodine.CSUI.Transform.Transform(System.Numerics.Matrix3x2 Matrix, float OriginX = 0.5, float OriginY = 0.5) -> void
+Iodine.CSUI.Typography.FontCollection
+Iodine.CSUI.Typography.FontCollection.Dispose() -> void
+Iodine.CSUI.Typography.FontCollection.FontCollection() -> void
+Iodine.CSUI.Typography.LineBreakKind
+Iodine.CSUI.Typography.LineBreakKind.Allowed = 1 -> Iodine.CSUI.Typography.LineBreakKind
+Iodine.CSUI.Typography.LineBreakKind.Mandatory = 2 -> Iodine.CSUI.Typography.LineBreakKind
+Iodine.CSUI.Typography.LineBreakKind.None = 0 -> Iodine.CSUI.Typography.LineBreakKind
+Iodine.CSUI.Typography.TextFont
+Iodine.CSUI.Typography.TextFont.Deconstruct(out Iodine.CSUI.FontFamily Family, out Iodine.CSUI.FontWeight Weight, out bool Italic) -> void
+Iodine.CSUI.Typography.TextFont.Equals(Iodine.CSUI.Typography.TextFont other) -> bool
+Iodine.CSUI.Typography.TextFont.Family.get -> Iodine.CSUI.FontFamily
+Iodine.CSUI.Typography.TextFont.Family.init -> void
+Iodine.CSUI.Typography.TextFont.Italic.get -> bool
+Iodine.CSUI.Typography.TextFont.Italic.init -> void
+Iodine.CSUI.Typography.TextFont.TextFont() -> void
+Iodine.CSUI.Typography.TextFont.TextFont(Iodine.CSUI.FontFamily Family, Iodine.CSUI.FontWeight Weight = Iodine.CSUI.FontWeight.Normal, bool Italic = false) -> void
+Iodine.CSUI.Typography.TextFont.Weight.get -> Iodine.CSUI.FontWeight
+Iodine.CSUI.Typography.TextFont.Weight.init -> void
+Iodine.CSUI.UnhandledErrorEventArgs
+Iodine.CSUI.UnhandledErrorEventArgs.Error.get -> System.Exception!
+Iodine.CSUI.UnhandledErrorEventArgs.Handled.get -> bool
+Iodine.CSUI.UnhandledErrorEventArgs.Handled.set -> void
+Iodine.CSUI.VectorPath
+Iodine.CSUI.VectorPath.Bounds.get -> Iodine.CSUI.Bounds
+Iodine.CSUI.VectorPath.Equals(Iodine.CSUI.VectorPath? other) -> bool
+Iodine.CSUI.VectorPath.GeometryBounds() -> Iodine.CSUI.Bounds
+Iodine.CSUI.VectorPath.IsEmpty.get -> bool
+Iodine.CSUI.VectorPath.Transformed(in System.Numerics.Matrix3x2 m) -> Iodine.CSUI.VectorPath!
+Iodine.CSUI.WindowBackground
+Iodine.CSUI.WindowBackground.Material = 2 -> Iodine.CSUI.WindowBackground
+Iodine.CSUI.WindowBackground.Opaque = 0 -> Iodine.CSUI.WindowBackground
+Iodine.CSUI.WindowBackground.Transparent = 1 -> Iodine.CSUI.WindowBackground
+Iodine.CSUI.WindowFocusEvent
+Iodine.CSUI.WindowFocusEvent.Deconstruct(out bool Focused) -> void
+Iodine.CSUI.WindowFocusEvent.Equals(Iodine.CSUI.WindowFocusEvent other) -> bool
+Iodine.CSUI.WindowFocusEvent.Focused.get -> bool
+Iodine.CSUI.WindowFocusEvent.Focused.init -> void
+Iodine.CSUI.WindowFocusEvent.WindowFocusEvent() -> void
+Iodine.CSUI.WindowFocusEvent.WindowFocusEvent(bool Focused) -> void
+Iodine.CSUI.WindowOptions
+Iodine.CSUI.WindowOptions.<Clone>$() -> Iodine.CSUI.WindowOptions!
+Iodine.CSUI.WindowOptions.AlwaysOnTop.get -> bool
+Iodine.CSUI.WindowOptions.AlwaysOnTop.init -> void
+Iodine.CSUI.WindowOptions.At(Iodine.CSUI.WindowPlacement placement) -> Iodine.CSUI.WindowOptions!
+Iodine.CSUI.WindowOptions.Background.get -> Iodine.CSUI.WindowBackground
+Iodine.CSUI.WindowOptions.Background.init -> void
+Iodine.CSUI.WindowOptions.Equals(Iodine.CSUI.WindowOptions? other) -> bool
+Iodine.CSUI.WindowOptions.MaximumSize.get -> Iodine.CSUI.Size?
+Iodine.CSUI.WindowOptions.MaximumSize.init -> void
+Iodine.CSUI.WindowOptions.MinimumSize.get -> Iodine.CSUI.Size?
+Iodine.CSUI.WindowOptions.MinimumSize.init -> void
+Iodine.CSUI.WindowOptions.Position.get -> Iodine.CSUI.Point?
+Iodine.CSUI.WindowOptions.Position.init -> void
+Iodine.CSUI.WindowOptions.Resizable.get -> bool
+Iodine.CSUI.WindowOptions.Resizable.init -> void
+Iodine.CSUI.WindowOptions.Size.get -> Iodine.CSUI.Size
+Iodine.CSUI.WindowOptions.Size.init -> void
+Iodine.CSUI.WindowOptions.State.get -> Iodine.CSUI.WindowState
+Iodine.CSUI.WindowOptions.State.init -> void
+Iodine.CSUI.WindowOptions.Title.get -> string!
+Iodine.CSUI.WindowOptions.Title.init -> void
+Iodine.CSUI.WindowOptions.TitleBar.get -> Iodine.CSUI.TitleBarStyle
+Iodine.CSUI.WindowOptions.TitleBar.init -> void
+Iodine.CSUI.WindowOptions.WindowOptions() -> void
+Iodine.CSUI.WindowPlacement
+Iodine.CSUI.WindowPlacement.Deconstruct(out Iodine.CSUI.Point Position, out Iodine.CSUI.Size Size, out Iodine.CSUI.WindowState State) -> void
+Iodine.CSUI.WindowPlacement.Equals(Iodine.CSUI.WindowPlacement other) -> bool
+Iodine.CSUI.WindowPlacement.Position.get -> Iodine.CSUI.Point
+Iodine.CSUI.WindowPlacement.Position.init -> void
+Iodine.CSUI.WindowPlacement.Size.get -> Iodine.CSUI.Size
+Iodine.CSUI.WindowPlacement.Size.init -> void
+Iodine.CSUI.WindowPlacement.State.get -> Iodine.CSUI.WindowState
+Iodine.CSUI.WindowPlacement.State.init -> void
+Iodine.CSUI.WindowPlacement.WindowPlacement() -> void
+Iodine.CSUI.WindowPlacement.WindowPlacement(Iodine.CSUI.Point Position, Iodine.CSUI.Size Size, Iodine.CSUI.WindowState State) -> void
+Iodine.CSUI.WindowRegion
+Iodine.CSUI.WindowRegion.Client = 0 -> Iodine.CSUI.WindowRegion
+Iodine.CSUI.WindowRegion.Drag = 1 -> Iodine.CSUI.WindowRegion
+Iodine.CSUI.WindowState
+Iodine.CSUI.WindowState.FullScreen = 3 -> Iodine.CSUI.WindowState
+Iodine.CSUI.WindowState.Maximized = 2 -> Iodine.CSUI.WindowState
+Iodine.CSUI.WindowState.Minimized = 1 -> Iodine.CSUI.WindowState
+Iodine.CSUI.WindowState.Normal = 0 -> Iodine.CSUI.WindowState
+const Iodine.CSUI.Gradient.MaxStops = 4 -> int
+const Iodine.CSUI.ImageData.MaxSide = 8192 -> int
+const Iodine.CSUI.NotificationResponse.Default = "default" -> string!
+const Iodine.CSUI.TextStyle.DefaultLineHeight = 1.3 -> float
+const Iodine.CSUI.Typography.FontCollection.NoFont = 255 -> byte
+override Iodine.CSUI.Bounds.GetHashCode() -> int
+override Iodine.CSUI.Bounds.ToString() -> string!
+override Iodine.CSUI.BoxShadow.GetHashCode() -> int
+override Iodine.CSUI.ClickEvent.GetHashCode() -> int
+override Iodine.CSUI.ClipboardItem.GetHashCode() -> int
+override Iodine.CSUI.ColorStop.GetHashCode() -> int
+override Iodine.CSUI.CompositionEvent.GetHashCode() -> int
+override Iodine.CSUI.Corners.GetHashCode() -> int
+override Iodine.CSUI.DiagnosticMessage.ToString() -> string!
+override Iodine.CSUI.DropHoverEvent.GetHashCode() -> int
+override Iodine.CSUI.Easing.GetHashCode() -> int
+override Iodine.CSUI.Edges.GetHashCode() -> int
+override Iodine.CSUI.FileDropEvent.GetHashCode() -> int
+override Iodine.CSUI.FileFilter.GetHashCode() -> int
+override Iodine.CSUI.FontFamily.GetHashCode() -> int
+override Iodine.CSUI.FontFamily.ToString() -> string!
+override Iodine.CSUI.FrameStats.GetHashCode() -> int
+override Iodine.CSUI.Gradient.Equals(object? obj) -> bool
+override Iodine.CSUI.Gradient.GetHashCode() -> int
+override Iodine.CSUI.GridAreas.Equals(object? obj) -> bool
+override Iodine.CSUI.GridAreas.GetHashCode() -> int
+override Iodine.CSUI.GridListItem.GetHashCode() -> int
+override Iodine.CSUI.GridPlacement.GetHashCode() -> int
+override Iodine.CSUI.GridTrack.GetHashCode() -> int
+override Iodine.CSUI.GridTracks.Equals(object? obj) -> bool
+override Iodine.CSUI.GridTracks.GetHashCode() -> int
+override Iodine.CSUI.InputEvent.Equals(object? obj) -> bool
+override Iodine.CSUI.InputEvent.GetHashCode() -> int
+override Iodine.CSUI.InputEvent.ToString() -> string!
+override Iodine.CSUI.KeyDownEvent.GetHashCode() -> int
+override Iodine.CSUI.KeyUpEvent.GetHashCode() -> int
+override Iodine.CSUI.LayoutBox.GetHashCode() -> int
+override Iodine.CSUI.Length.GetHashCode() -> int
+override Iodine.CSUI.MouseDownEvent.GetHashCode() -> int
+override Iodine.CSUI.MouseMoveEvent.GetHashCode() -> int
+override Iodine.CSUI.MouseUpEvent.GetHashCode() -> int
+override Iodine.CSUI.NotificationAction.GetHashCode() -> int
+override Iodine.CSUI.NotificationResponse.GetHashCode() -> int
+override Iodine.CSUI.Outline.GetHashCode() -> int
+override Iodine.CSUI.PinchEvent.GetHashCode() -> int
+override Iodine.CSUI.PlatformConventions.Equals(object? obj) -> bool
+override Iodine.CSUI.PlatformConventions.GetHashCode() -> int
+override Iodine.CSUI.PlatformConventions.ToString() -> string!
+override Iodine.CSUI.Point.GetHashCode() -> int
+override Iodine.CSUI.Point.ToString() -> string!
+override Iodine.CSUI.PointerLeaveEvent.GetHashCode() -> int
+override Iodine.CSUI.Rendering.GpuDeviceLoss.GetHashCode() -> int
+override Iodine.CSUI.Rendering.GpuError.GetHashCode() -> int
+override Iodine.CSUI.Rgba.GetHashCode() -> int
+override Iodine.CSUI.ScrollWheelEvent.GetHashCode() -> int
+override Iodine.CSUI.Size.GetHashCode() -> int
+override Iodine.CSUI.Size.ToString() -> string!
+override Iodine.CSUI.StrokeStyle.GetHashCode() -> int
+override Iodine.CSUI.Style.GetHashCode() -> int
+override Iodine.CSUI.TextDropEvent.GetHashCode() -> int
+override Iodine.CSUI.TextInputEvent.GetHashCode() -> int
+override Iodine.CSUI.TextStyle.GetHashCode() -> int
+override Iodine.CSUI.TimerHandle.Equals(object? obj) -> bool
+override Iodine.CSUI.TimerHandle.GetHashCode() -> int
+override Iodine.CSUI.Transform.GetHashCode() -> int
+override Iodine.CSUI.Typography.TextFont.GetHashCode() -> int
+override Iodine.CSUI.VectorPath.Equals(object? obj) -> bool
+override Iodine.CSUI.VectorPath.GetHashCode() -> int
+override Iodine.CSUI.WindowFocusEvent.GetHashCode() -> int
+override Iodine.CSUI.WindowOptions.Equals(object? obj) -> bool
+override Iodine.CSUI.WindowOptions.GetHashCode() -> int
+override Iodine.CSUI.WindowOptions.ToString() -> string!
+override Iodine.CSUI.WindowPlacement.GetHashCode() -> int
+static Iodine.CSUI.Bounds.operator !=(Iodine.CSUI.Bounds left, Iodine.CSUI.Bounds right) -> bool
+static Iodine.CSUI.Bounds.operator ==(Iodine.CSUI.Bounds left, Iodine.CSUI.Bounds right) -> bool
+static Iodine.CSUI.BoxShadow.operator !=(Iodine.CSUI.BoxShadow left, Iodine.CSUI.BoxShadow right) -> bool
+static Iodine.CSUI.BoxShadow.operator ==(Iodine.CSUI.BoxShadow left, Iodine.CSUI.BoxShadow right) -> bool
+static Iodine.CSUI.ClickEvent.operator !=(Iodine.CSUI.ClickEvent left, Iodine.CSUI.ClickEvent right) -> bool
+static Iodine.CSUI.ClickEvent.operator ==(Iodine.CSUI.ClickEvent left, Iodine.CSUI.ClickEvent right) -> bool
+static Iodine.CSUI.ClipboardItem.Files(params System.ReadOnlySpan<string!> paths) -> Iodine.CSUI.ClipboardItem
+static Iodine.CSUI.ClipboardItem.Html(string! html) -> Iodine.CSUI.ClipboardItem
+static Iodine.CSUI.ClipboardItem.IsText(string! mimeType) -> bool
+static Iodine.CSUI.ClipboardItem.Png(System.ReadOnlyMemory<byte> png) -> Iodine.CSUI.ClipboardItem
+static Iodine.CSUI.ClipboardItem.Text(string! text) -> Iodine.CSUI.ClipboardItem
+static Iodine.CSUI.ClipboardItem.TextType.get -> string!
+static Iodine.CSUI.ClipboardItem.operator !=(Iodine.CSUI.ClipboardItem left, Iodine.CSUI.ClipboardItem right) -> bool
+static Iodine.CSUI.ClipboardItem.operator ==(Iodine.CSUI.ClipboardItem left, Iodine.CSUI.ClipboardItem right) -> bool
+static Iodine.CSUI.Clock.Between(long start, long end) -> double
+static Iodine.CSUI.Clock.Ms(long since) -> double
+static Iodine.CSUI.Clock.Now.get -> long
+static Iodine.CSUI.ColorStop.operator !=(Iodine.CSUI.ColorStop left, Iodine.CSUI.ColorStop right) -> bool
+static Iodine.CSUI.ColorStop.operator ==(Iodine.CSUI.ColorStop left, Iodine.CSUI.ColorStop right) -> bool
+static Iodine.CSUI.CompositionEvent.operator !=(Iodine.CSUI.CompositionEvent left, Iodine.CSUI.CompositionEvent right) -> bool
+static Iodine.CSUI.CompositionEvent.operator ==(Iodine.CSUI.CompositionEvent left, Iodine.CSUI.CompositionEvent right) -> bool
+static Iodine.CSUI.Corners.All(float v) -> Iodine.CSUI.Corners
+static Iodine.CSUI.Corners.operator !=(Iodine.CSUI.Corners left, Iodine.CSUI.Corners right) -> bool
+static Iodine.CSUI.Corners.operator ==(Iodine.CSUI.Corners left, Iodine.CSUI.Corners right) -> bool
+static Iodine.CSUI.Diagnostics.Message -> System.Action<Iodine.CSUI.DiagnosticMessage!>?
+static Iodine.CSUI.Diagnostics.UnhandledError -> System.EventHandler<Iodine.CSUI.UnhandledErrorEventArgs!>?
+static Iodine.CSUI.Dialogs.OpenFile(System.Collections.Generic.IReadOnlyList<Iodine.CSUI.FileFilter>? filters = null, string? location = null, bool many = false, Iodine.CSUI.PlatformWindow? owner = null, string? title = null) -> System.Threading.Tasks.Task<string![]?>!
+static Iodine.CSUI.Dialogs.OpenFolder(string? location = null, bool many = false, Iodine.CSUI.PlatformWindow? owner = null, string? title = null) -> System.Threading.Tasks.Task<string![]?>!
+static Iodine.CSUI.Dialogs.SaveFile(System.Collections.Generic.IReadOnlyList<Iodine.CSUI.FileFilter>? filters = null, string? location = null, Iodine.CSUI.PlatformWindow? owner = null, string? title = null) -> System.Threading.Tasks.Task<string?>!
+static Iodine.CSUI.Dispatcher.Current.get -> Iodine.CSUI.Dispatcher!
+static Iodine.CSUI.Dispatcher.Ticks(System.TimeSpan span) -> long
+static Iodine.CSUI.DragData.Files(params string![]! paths) -> Iodine.CSUI.DragData!
+static Iodine.CSUI.DragData.Text(string! text) -> Iodine.CSUI.DragData!
+static Iodine.CSUI.DropHoverEvent.operator !=(Iodine.CSUI.DropHoverEvent left, Iodine.CSUI.DropHoverEvent right) -> bool
+static Iodine.CSUI.DropHoverEvent.operator ==(Iodine.CSUI.DropHoverEvent left, Iodine.CSUI.DropHoverEvent right) -> bool
+static Iodine.CSUI.Easing.Steps(int count, Iodine.CSUI.StepPosition position = Iodine.CSUI.StepPosition.JumpEnd) -> Iodine.CSUI.Easing
+static Iodine.CSUI.Easing.operator !=(Iodine.CSUI.Easing left, Iodine.CSUI.Easing right) -> bool
+static Iodine.CSUI.Easing.operator ==(Iodine.CSUI.Easing left, Iodine.CSUI.Easing right) -> bool
+static Iodine.CSUI.Edges.All(float v) -> Iodine.CSUI.Edges
+static Iodine.CSUI.Edges.Symmetric(float vertical, float horizontal) -> Iodine.CSUI.Edges
+static Iodine.CSUI.Edges.operator !=(Iodine.CSUI.Edges left, Iodine.CSUI.Edges right) -> bool
+static Iodine.CSUI.Edges.operator ==(Iodine.CSUI.Edges left, Iodine.CSUI.Edges right) -> bool
+static Iodine.CSUI.FileDropEvent.operator !=(Iodine.CSUI.FileDropEvent left, Iodine.CSUI.FileDropEvent right) -> bool
+static Iodine.CSUI.FileDropEvent.operator ==(Iodine.CSUI.FileDropEvent left, Iodine.CSUI.FileDropEvent right) -> bool
+static Iodine.CSUI.FileFilter.operator !=(Iodine.CSUI.FileFilter left, Iodine.CSUI.FileFilter right) -> bool
+static Iodine.CSUI.FileFilter.operator ==(Iodine.CSUI.FileFilter left, Iodine.CSUI.FileFilter right) -> bool
+static Iodine.CSUI.FontFamily.Monospace.get -> Iodine.CSUI.FontFamily
+static Iodine.CSUI.FontFamily.Named(string! name) -> Iodine.CSUI.FontFamily
+static Iodine.CSUI.FontFamily.Serif.get -> Iodine.CSUI.FontFamily
+static Iodine.CSUI.FontFamily.SystemUI.get -> Iodine.CSUI.FontFamily
+static Iodine.CSUI.FontFamily.operator !=(Iodine.CSUI.FontFamily left, Iodine.CSUI.FontFamily right) -> bool
+static Iodine.CSUI.FontFamily.operator ==(Iodine.CSUI.FontFamily left, Iodine.CSUI.FontFamily right) -> bool
+static Iodine.CSUI.Fonts.Register(System.ReadOnlyMemory<byte> data) -> System.Collections.Immutable.ImmutableArray<Iodine.CSUI.FontFamily>
+static Iodine.CSUI.Fonts.Register(string! path) -> System.Collections.Immutable.ImmutableArray<Iodine.CSUI.FontFamily>
+static Iodine.CSUI.FrameStats.operator !=(Iodine.CSUI.FrameStats left, Iodine.CSUI.FrameStats right) -> bool
+static Iodine.CSUI.FrameStats.operator ==(Iodine.CSUI.FrameStats left, Iodine.CSUI.FrameStats right) -> bool
+static Iodine.CSUI.Gradient.Linear(float angle, params System.ReadOnlySpan<Iodine.CSUI.ColorStop> stops) -> Iodine.CSUI.Gradient
+static Iodine.CSUI.Gradient.Linear(float angle, params System.ReadOnlySpan<Iodine.CSUI.Rgba> colors) -> Iodine.CSUI.Gradient
+static Iodine.CSUI.Gradient.Radial(Iodine.CSUI.Point center, params System.ReadOnlySpan<Iodine.CSUI.ColorStop> stops) -> Iodine.CSUI.Gradient
+static Iodine.CSUI.Gradient.Radial(params System.ReadOnlySpan<Iodine.CSUI.Rgba> colors) -> Iodine.CSUI.Gradient
+static Iodine.CSUI.Gradient.operator !=(Iodine.CSUI.Gradient a, Iodine.CSUI.Gradient b) -> bool
+static Iodine.CSUI.Gradient.operator ==(Iodine.CSUI.Gradient a, Iodine.CSUI.Gradient b) -> bool
+static Iodine.CSUI.GridAreas.None.get -> Iodine.CSUI.GridAreas
+static Iodine.CSUI.GridAreas.Of(params System.ReadOnlySpan<string!> rows) -> Iodine.CSUI.GridAreas
+static Iodine.CSUI.GridAreas.operator !=(Iodine.CSUI.GridAreas a, Iodine.CSUI.GridAreas b) -> bool
+static Iodine.CSUI.GridAreas.operator ==(Iodine.CSUI.GridAreas a, Iodine.CSUI.GridAreas b) -> bool
+static Iodine.CSUI.GridListItem.implicit operator Iodine.CSUI.GridListItem(Iodine.CSUI.GridTrack track) -> Iodine.CSUI.GridListItem
+static Iodine.CSUI.GridListItem.implicit operator Iodine.CSUI.GridListItem(float px) -> Iodine.CSUI.GridListItem
+static Iodine.CSUI.GridListItem.implicit operator Iodine.CSUI.GridListItem(string! names) -> Iodine.CSUI.GridListItem
+static Iodine.CSUI.GridListItem.operator !=(Iodine.CSUI.GridListItem left, Iodine.CSUI.GridListItem right) -> bool
+static Iodine.CSUI.GridListItem.operator ==(Iodine.CSUI.GridListItem left, Iodine.CSUI.GridListItem right) -> bool
+static Iodine.CSUI.GridPlacement.Area(string! name) -> Iodine.CSUI.GridPlacement
+static Iodine.CSUI.GridPlacement.Auto.get -> Iodine.CSUI.GridPlacement
+static Iodine.CSUI.GridPlacement.Lines(string! start, string? end = null, int span = 0) -> Iodine.CSUI.GridPlacement
+static Iodine.CSUI.GridPlacement.operator !=(Iodine.CSUI.GridPlacement left, Iodine.CSUI.GridPlacement right) -> bool
+static Iodine.CSUI.GridPlacement.operator ==(Iodine.CSUI.GridPlacement left, Iodine.CSUI.GridPlacement right) -> bool
+static Iodine.CSUI.GridTrack.Auto.get -> Iodine.CSUI.GridTrack
+static Iodine.CSUI.GridTrack.Fr(float fr = 1) -> Iodine.CSUI.GridTrack
+static Iodine.CSUI.GridTrack.MinMax(Iodine.CSUI.GridTrack min, Iodine.CSUI.GridTrack max) -> Iodine.CSUI.GridTrack
+static Iodine.CSUI.GridTrack.Percent(float fraction) -> Iodine.CSUI.GridTrack
+static Iodine.CSUI.GridTrack.Px(float px) -> Iodine.CSUI.GridTrack
+static Iodine.CSUI.GridTrack.implicit operator Iodine.CSUI.GridTrack(float px) -> Iodine.CSUI.GridTrack
+static Iodine.CSUI.GridTrack.operator !=(Iodine.CSUI.GridTrack left, Iodine.CSUI.GridTrack right) -> bool
+static Iodine.CSUI.GridTrack.operator ==(Iodine.CSUI.GridTrack left, Iodine.CSUI.GridTrack right) -> bool
+static Iodine.CSUI.GridTracks.Fill(Iodine.CSUI.GridTrack track) -> Iodine.CSUI.GridTracks
+static Iodine.CSUI.GridTracks.Fill(float minPx) -> Iodine.CSUI.GridTracks
+static Iodine.CSUI.GridTracks.Named(params System.ReadOnlySpan<Iodine.CSUI.GridListItem> items) -> Iodine.CSUI.GridTracks
+static Iodine.CSUI.GridTracks.None.get -> Iodine.CSUI.GridTracks
+static Iodine.CSUI.GridTracks.Of(params System.ReadOnlySpan<Iodine.CSUI.GridTrack> tracks) -> Iodine.CSUI.GridTracks
+static Iodine.CSUI.GridTracks.Repeat(int count, Iodine.CSUI.GridTrack track) -> Iodine.CSUI.GridTracks
+static Iodine.CSUI.GridTracks.Subgrid.get -> Iodine.CSUI.GridTracks
+static Iodine.CSUI.GridTracks.operator !=(Iodine.CSUI.GridTracks a, Iodine.CSUI.GridTracks b) -> bool
+static Iodine.CSUI.GridTracks.operator ==(Iodine.CSUI.GridTracks a, Iodine.CSUI.GridTracks b) -> bool
+static Iodine.CSUI.ImageData.Decode(System.ReadOnlySpan<byte> encoded) -> Iodine.CSUI.ImageData!
+static Iodine.CSUI.ImageData.FromRgba(int width, int height, byte[]! rgba, bool premultiplied) -> Iodine.CSUI.ImageData!
+static Iodine.CSUI.ImageData.Load(string! path) -> Iodine.CSUI.ImageData!
+static Iodine.CSUI.ImageData.LoadAsync(string! path, System.Threading.CancellationToken cancel = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Iodine.CSUI.ImageData!>!
+static Iodine.CSUI.InputEvent.implicit operator Iodine.CSUI.InputEvent(Iodine.CSUI.CompositionEvent e) -> Iodine.CSUI.InputEvent
+static Iodine.CSUI.InputEvent.implicit operator Iodine.CSUI.InputEvent(Iodine.CSUI.DropHoverEvent e) -> Iodine.CSUI.InputEvent
+static Iodine.CSUI.InputEvent.implicit operator Iodine.CSUI.InputEvent(Iodine.CSUI.FileDropEvent e) -> Iodine.CSUI.InputEvent
+static Iodine.CSUI.InputEvent.implicit operator Iodine.CSUI.InputEvent(Iodine.CSUI.KeyDownEvent e) -> Iodine.CSUI.InputEvent
+static Iodine.CSUI.InputEvent.implicit operator Iodine.CSUI.InputEvent(Iodine.CSUI.KeyUpEvent e) -> Iodine.CSUI.InputEvent
+static Iodine.CSUI.InputEvent.implicit operator Iodine.CSUI.InputEvent(Iodine.CSUI.MouseDownEvent e) -> Iodine.CSUI.InputEvent
+static Iodine.CSUI.InputEvent.implicit operator Iodine.CSUI.InputEvent(Iodine.CSUI.MouseMoveEvent e) -> Iodine.CSUI.InputEvent
+static Iodine.CSUI.InputEvent.implicit operator Iodine.CSUI.InputEvent(Iodine.CSUI.MouseUpEvent e) -> Iodine.CSUI.InputEvent
+static Iodine.CSUI.InputEvent.implicit operator Iodine.CSUI.InputEvent(Iodine.CSUI.PinchEvent e) -> Iodine.CSUI.InputEvent
+static Iodine.CSUI.InputEvent.implicit operator Iodine.CSUI.InputEvent(Iodine.CSUI.PointerLeaveEvent e) -> Iodine.CSUI.InputEvent
+static Iodine.CSUI.InputEvent.implicit operator Iodine.CSUI.InputEvent(Iodine.CSUI.ScrollWheelEvent e) -> Iodine.CSUI.InputEvent
+static Iodine.CSUI.InputEvent.implicit operator Iodine.CSUI.InputEvent(Iodine.CSUI.TextDropEvent e) -> Iodine.CSUI.InputEvent
+static Iodine.CSUI.InputEvent.implicit operator Iodine.CSUI.InputEvent(Iodine.CSUI.TextInputEvent e) -> Iodine.CSUI.InputEvent
+static Iodine.CSUI.InputEvent.implicit operator Iodine.CSUI.InputEvent(Iodine.CSUI.WindowFocusEvent e) -> Iodine.CSUI.InputEvent
+static Iodine.CSUI.InputEvent.operator !=(Iodine.CSUI.InputEvent a, Iodine.CSUI.InputEvent b) -> bool
+static Iodine.CSUI.InputEvent.operator ==(Iodine.CSUI.InputEvent a, Iodine.CSUI.InputEvent b) -> bool
+static Iodine.CSUI.KeyDownEvent.operator !=(Iodine.CSUI.KeyDownEvent left, Iodine.CSUI.KeyDownEvent right) -> bool
+static Iodine.CSUI.KeyDownEvent.operator ==(Iodine.CSUI.KeyDownEvent left, Iodine.CSUI.KeyDownEvent right) -> bool
+static Iodine.CSUI.KeyExtensions.IsModifier(this Iodine.CSUI.Key k) -> bool
+static Iodine.CSUI.KeyUpEvent.operator !=(Iodine.CSUI.KeyUpEvent left, Iodine.CSUI.KeyUpEvent right) -> bool
+static Iodine.CSUI.KeyUpEvent.operator ==(Iodine.CSUI.KeyUpEvent left, Iodine.CSUI.KeyUpEvent right) -> bool
+static Iodine.CSUI.LayoutBox.operator !=(Iodine.CSUI.LayoutBox left, Iodine.CSUI.LayoutBox right) -> bool
+static Iodine.CSUI.LayoutBox.operator ==(Iodine.CSUI.LayoutBox left, Iodine.CSUI.LayoutBox right) -> bool
+static Iodine.CSUI.Length.Percent(float fraction) -> Iodine.CSUI.Length
+static Iodine.CSUI.Length.Px(float v) -> Iodine.CSUI.Length
+static Iodine.CSUI.Length.implicit operator Iodine.CSUI.Length(float px) -> Iodine.CSUI.Length
+static Iodine.CSUI.Length.operator !=(Iodine.CSUI.Length left, Iodine.CSUI.Length right) -> bool
+static Iodine.CSUI.Length.operator ==(Iodine.CSUI.Length left, Iodine.CSUI.Length right) -> bool
+static Iodine.CSUI.ModifierKeys.Has(this Iodine.CSUI.Modifiers m, Iodine.CSUI.Modifiers required) -> bool
+static Iodine.CSUI.MouseDownEvent.operator !=(Iodine.CSUI.MouseDownEvent left, Iodine.CSUI.MouseDownEvent right) -> bool
+static Iodine.CSUI.MouseDownEvent.operator ==(Iodine.CSUI.MouseDownEvent left, Iodine.CSUI.MouseDownEvent right) -> bool
+static Iodine.CSUI.MouseMoveEvent.operator !=(Iodine.CSUI.MouseMoveEvent left, Iodine.CSUI.MouseMoveEvent right) -> bool
+static Iodine.CSUI.MouseMoveEvent.operator ==(Iodine.CSUI.MouseMoveEvent left, Iodine.CSUI.MouseMoveEvent right) -> bool
+static Iodine.CSUI.MouseUpEvent.operator !=(Iodine.CSUI.MouseUpEvent left, Iodine.CSUI.MouseUpEvent right) -> bool
+static Iodine.CSUI.MouseUpEvent.operator ==(Iodine.CSUI.MouseUpEvent left, Iodine.CSUI.MouseUpEvent right) -> bool
+static Iodine.CSUI.NotificationAction.operator !=(Iodine.CSUI.NotificationAction left, Iodine.CSUI.NotificationAction right) -> bool
+static Iodine.CSUI.NotificationAction.operator ==(Iodine.CSUI.NotificationAction left, Iodine.CSUI.NotificationAction right) -> bool
+static Iodine.CSUI.NotificationResponse.operator !=(Iodine.CSUI.NotificationResponse left, Iodine.CSUI.NotificationResponse right) -> bool
+static Iodine.CSUI.NotificationResponse.operator ==(Iodine.CSUI.NotificationResponse left, Iodine.CSUI.NotificationResponse right) -> bool
+static Iodine.CSUI.Notifications.LastError.get -> string?
+static Iodine.CSUI.Notifications.Remove(uint id) -> bool
+static Iodine.CSUI.Notifications.RequestPermission() -> bool
+static Iodine.CSUI.Notifications.Responded -> System.Action<Iodine.CSUI.NotificationResponse>?
+static Iodine.CSUI.Notifications.Show(string! title, string? message = null, System.Collections.Generic.IReadOnlyList<Iodine.CSUI.NotificationAction>? actions = null, Iodine.CSUI.ImageData? image = null, Iodine.CSUI.NotificationPriority priority = Iodine.CSUI.NotificationPriority.Normal, uint replaces = 0, bool transient = false) -> uint
+static Iodine.CSUI.Notifications.Supported.get -> bool
+static Iodine.CSUI.Outline.operator !=(Iodine.CSUI.Outline left, Iodine.CSUI.Outline right) -> bool
+static Iodine.CSUI.Outline.operator ==(Iodine.CSUI.Outline left, Iodine.CSUI.Outline right) -> bool
+static Iodine.CSUI.PinchEvent.operator !=(Iodine.CSUI.PinchEvent left, Iodine.CSUI.PinchEvent right) -> bool
+static Iodine.CSUI.PinchEvent.operator ==(Iodine.CSUI.PinchEvent left, Iodine.CSUI.PinchEvent right) -> bool
+static Iodine.CSUI.Platform.AccentColor.get -> Iodine.CSUI.Rgba?
+static Iodine.CSUI.Platform.AccentColorChanged -> System.Action?
+static Iodine.CSUI.Platform.Dispatcher.get -> Iodine.CSUI.Dispatcher?
+static Iodine.CSUI.Platform.Post(System.Action! action) -> void
+static Iodine.CSUI.Platform.Quit() -> void
+static Iodine.CSUI.Platform.QuitRequested -> System.Action?
+static Iodine.CSUI.Platform.Run() -> void
+static Iodine.CSUI.Platform.RunOnce(bool wait = true) -> void
+static Iodine.CSUI.Platform.Theme.get -> Iodine.CSUI.SystemTheme
+static Iodine.CSUI.Platform.ThemeChanged -> System.Action?
+static Iodine.CSUI.Platform.Wake() -> void
+static Iodine.CSUI.Platform.WakeAfter(System.TimeSpan delay) -> void
+static Iodine.CSUI.Platform.WakeAt(long timestamp) -> void
+static Iodine.CSUI.PlatformConventions.Android.get -> Iodine.CSUI.PlatformConventions!
+static Iodine.CSUI.PlatformConventions.Current.get -> Iodine.CSUI.PlatformConventions!
+static Iodine.CSUI.PlatformConventions.Current.set -> void
+static Iodine.CSUI.PlatformConventions.Default.get -> Iodine.CSUI.PlatformConventions!
+static Iodine.CSUI.PlatformConventions.Default.set -> void
+static Iodine.CSUI.PlatformConventions.For(Iodine.CSUI.PlatformKind platform) -> Iodine.CSUI.PlatformConventions!
+static Iodine.CSUI.PlatformConventions.IOS.get -> Iodine.CSUI.PlatformConventions!
+static Iodine.CSUI.PlatformConventions.Linux.get -> Iodine.CSUI.PlatformConventions!
+static Iodine.CSUI.PlatformConventions.MacOS.get -> Iodine.CSUI.PlatformConventions!
+static Iodine.CSUI.PlatformConventions.RunningPlatform.get -> Iodine.CSUI.PlatformKind
+static Iodine.CSUI.PlatformConventions.Windows.get -> Iodine.CSUI.PlatformConventions!
+static Iodine.CSUI.PlatformConventions.operator !=(Iodine.CSUI.PlatformConventions? left, Iodine.CSUI.PlatformConventions? right) -> bool
+static Iodine.CSUI.PlatformConventions.operator ==(Iodine.CSUI.PlatformConventions? left, Iodine.CSUI.PlatformConventions? right) -> bool
+static Iodine.CSUI.Png.Write(string! path, int w, int h, byte[]! rgba) -> void
+static Iodine.CSUI.Point.operator !=(Iodine.CSUI.Point left, Iodine.CSUI.Point right) -> bool
+static Iodine.CSUI.Point.operator *(Iodine.CSUI.Point a, float s) -> Iodine.CSUI.Point
+static Iodine.CSUI.Point.operator +(Iodine.CSUI.Point a, Iodine.CSUI.Point b) -> Iodine.CSUI.Point
+static Iodine.CSUI.Point.operator -(Iodine.CSUI.Point a, Iodine.CSUI.Point b) -> Iodine.CSUI.Point
+static Iodine.CSUI.Point.operator ==(Iodine.CSUI.Point left, Iodine.CSUI.Point right) -> bool
+static Iodine.CSUI.PointerLeaveEvent.operator !=(Iodine.CSUI.PointerLeaveEvent left, Iodine.CSUI.PointerLeaveEvent right) -> bool
+static Iodine.CSUI.PointerLeaveEvent.operator ==(Iodine.CSUI.PointerLeaveEvent left, Iodine.CSUI.PointerLeaveEvent right) -> bool
+static Iodine.CSUI.Rendering.GpuContext.CreateHeadless() -> Iodine.CSUI.Rendering.GpuContext!
+static Iodine.CSUI.Rendering.GpuDeviceLoss.operator !=(Iodine.CSUI.Rendering.GpuDeviceLoss left, Iodine.CSUI.Rendering.GpuDeviceLoss right) -> bool
+static Iodine.CSUI.Rendering.GpuDeviceLoss.operator ==(Iodine.CSUI.Rendering.GpuDeviceLoss left, Iodine.CSUI.Rendering.GpuDeviceLoss right) -> bool
+static Iodine.CSUI.Rendering.GpuError.operator !=(Iodine.CSUI.Rendering.GpuError left, Iodine.CSUI.Rendering.GpuError right) -> bool
+static Iodine.CSUI.Rendering.GpuError.operator ==(Iodine.CSUI.Rendering.GpuError left, Iodine.CSUI.Rendering.GpuError right) -> bool
+static Iodine.CSUI.Rgba.Hex(uint rgb, float alpha = 1) -> Iodine.CSUI.Rgba
+static Iodine.CSUI.Rgba.Hsl(float h, float s, float l, float a = 1) -> Iodine.CSUI.Rgba
+static Iodine.CSUI.Rgba.operator !=(Iodine.CSUI.Rgba left, Iodine.CSUI.Rgba right) -> bool
+static Iodine.CSUI.Rgba.operator ==(Iodine.CSUI.Rgba left, Iodine.CSUI.Rgba right) -> bool
+static Iodine.CSUI.ScrollWheelEvent.operator !=(Iodine.CSUI.ScrollWheelEvent left, Iodine.CSUI.ScrollWheelEvent right) -> bool
+static Iodine.CSUI.ScrollWheelEvent.operator ==(Iodine.CSUI.ScrollWheelEvent left, Iodine.CSUI.ScrollWheelEvent right) -> bool
+static Iodine.CSUI.Size.operator !=(Iodine.CSUI.Size left, Iodine.CSUI.Size right) -> bool
+static Iodine.CSUI.Size.operator *(Iodine.CSUI.Size a, float s) -> Iodine.CSUI.Size
+static Iodine.CSUI.Size.operator ==(Iodine.CSUI.Size left, Iodine.CSUI.Size right) -> bool
+static Iodine.CSUI.StrokeStyle.operator !=(Iodine.CSUI.StrokeStyle left, Iodine.CSUI.StrokeStyle right) -> bool
+static Iodine.CSUI.StrokeStyle.operator ==(Iodine.CSUI.StrokeStyle left, Iodine.CSUI.StrokeStyle right) -> bool
+static Iodine.CSUI.Style.Default.get -> Iodine.CSUI.Style
+static Iodine.CSUI.Style.operator !=(Iodine.CSUI.Style left, Iodine.CSUI.Style right) -> bool
+static Iodine.CSUI.Style.operator ==(Iodine.CSUI.Style left, Iodine.CSUI.Style right) -> bool
+static Iodine.CSUI.StyledExtensions.Absolute<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.Aspect<T>(this T e, float ratio) -> T
+static Iodine.CSUI.StyledExtensions.AspectSquare<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.AspectVideo<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.AutoRows<T>(this T e, Iodine.CSUI.GridTrack size) -> T
+static Iodine.CSUI.StyledExtensions.Bg<T>(this T e, Iodine.CSUI.Gradient g) -> T
+static Iodine.CSUI.StyledExtensions.Bg<T>(this T e, Iodine.CSUI.Rgba c) -> T
+static Iodine.CSUI.StyledExtensions.Bold<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.Border<T>(this T e, float w = 1) -> T
+static Iodine.CSUI.StyledExtensions.BorderB<T>(this T e, float w = 1) -> T
+static Iodine.CSUI.StyledExtensions.BorderColor<T>(this T e, Iodine.CSUI.Rgba c) -> T
+static Iodine.CSUI.StyledExtensions.BorderL<T>(this T e, float w = 1) -> T
+static Iodine.CSUI.StyledExtensions.BorderR<T>(this T e, float w = 1) -> T
+static Iodine.CSUI.StyledExtensions.BorderT<T>(this T e, float w = 1) -> T
+static Iodine.CSUI.StyledExtensions.Bottom<T>(this T e, float v) -> T
+static Iodine.CSUI.StyledExtensions.ColSpan<T>(this T e, int span) -> T
+static Iodine.CSUI.StyledExtensions.ColStart<T>(this T e, int line) -> T
+static Iodine.CSUI.StyledExtensions.Content<T>(this T e, Iodine.CSUI.AlignContent align) -> T
+static Iodine.CSUI.StyledExtensions.ContentAround<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.ContentBetween<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.ContentCenter<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.ContentEnd<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.ContentStart<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.Cursor<T>(this T e, Iodine.CSUI.CursorStyle c) -> T
+static Iodine.CSUI.StyledExtensions.Fixed<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.Flex1<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.Flex<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.FlexBasis<T>(this T e, Iodine.CSUI.Length basis) -> T
+static Iodine.CSUI.StyledExtensions.FlexCol<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.FlexGrow<T>(this T e, float grow = 1) -> T
+static Iodine.CSUI.StyledExtensions.FlexNoWrap<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.FlexNone<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.FlexRow<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.FlexShrink<T>(this T e, float shrink = 1) -> T
+static Iodine.CSUI.StyledExtensions.FlexWrap<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.FlexWrapReverse<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.Font<T>(this T e, Iodine.CSUI.FontFamily family) -> T
+static Iodine.CSUI.StyledExtensions.FontMono<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.FontSerif<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.Gap<T>(this T e, float gap) -> T
+static Iodine.CSUI.StyledExtensions.GapX<T>(this T e, float gap) -> T
+static Iodine.CSUI.StyledExtensions.GapY<T>(this T e, float gap) -> T
+static Iodine.CSUI.StyledExtensions.Grid<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.GridArea<T>(this T e, string! name) -> T
+static Iodine.CSUI.StyledExtensions.GridAreas<T>(this T e, params System.ReadOnlySpan<string!> rows) -> T
+static Iodine.CSUI.StyledExtensions.GridCols<T>(this T e, Iodine.CSUI.GridTracks columns) -> T
+static Iodine.CSUI.StyledExtensions.GridCols<T>(this T e, int count) -> T
+static Iodine.CSUI.StyledExtensions.GridCols<T>(this T e, params System.ReadOnlySpan<Iodine.CSUI.GridTrack> columns) -> T
+static Iodine.CSUI.StyledExtensions.GridColsFill<T>(this T e, float minWidth) -> T
+static Iodine.CSUI.StyledExtensions.GridColumn<T>(this T e, string! start, string? end = null) -> T
+static Iodine.CSUI.StyledExtensions.GridDense<T>(this T e, bool dense = true) -> T
+static Iodine.CSUI.StyledExtensions.GridRow<T>(this T e, string! start, string? end = null) -> T
+static Iodine.CSUI.StyledExtensions.GridRows<T>(this T e, Iodine.CSUI.GridTracks rows) -> T
+static Iodine.CSUI.StyledExtensions.GridRows<T>(this T e, int count) -> T
+static Iodine.CSUI.StyledExtensions.GridRows<T>(this T e, params System.ReadOnlySpan<Iodine.CSUI.GridTrack> rows) -> T
+static Iodine.CSUI.StyledExtensions.H<T>(this T e, Iodine.CSUI.Length h) -> T
+static Iodine.CSUI.StyledExtensions.HFull<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.Hidden<T>(this T e, bool hidden = true) -> T
+static Iodine.CSUI.StyledExtensions.HoverBg<T>(this T e, Iodine.CSUI.Rgba c) -> T
+static Iodine.CSUI.StyledExtensions.Italic<T>(this T e, bool italic = true) -> T
+static Iodine.CSUI.StyledExtensions.ItemsCenter<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.ItemsEnd<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.ItemsStart<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.ItemsStretch<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.JustifyAround<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.JustifyBetween<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.JustifyCenter<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.JustifyEnd<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.JustifyItems<T>(this T e, Iodine.CSUI.Align align) -> T
+static Iodine.CSUI.StyledExtensions.JustifySelf<T>(this T e, Iodine.CSUI.Align align) -> T
+static Iodine.CSUI.StyledExtensions.JustifyStart<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.Leading<T>(this T e, float lineHeight) -> T
+static Iodine.CSUI.StyledExtensions.Left<T>(this T e, float v) -> T
+static Iodine.CSUI.StyledExtensions.LineClamp<T>(this T e, int lines) -> T
+static Iodine.CSUI.StyledExtensions.M<T>(this T e, float v) -> T
+static Iodine.CSUI.StyledExtensions.MaxH<T>(this T e, Iodine.CSUI.Length v) -> T
+static Iodine.CSUI.StyledExtensions.MaxW<T>(this T e, Iodine.CSUI.Length v) -> T
+static Iodine.CSUI.StyledExtensions.MeasureContent<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.Medium<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.MinH<T>(this T e, Iodine.CSUI.Length v) -> T
+static Iodine.CSUI.StyledExtensions.MinW<T>(this T e, Iodine.CSUI.Length v) -> T
+static Iodine.CSUI.StyledExtensions.Mx<T>(this T e, float v) -> T
+static Iodine.CSUI.StyledExtensions.My<T>(this T e, float v) -> T
+static Iodine.CSUI.StyledExtensions.NoWrap<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.Outline<T>(this T e, float width, float offset, Iodine.CSUI.Rgba color) -> T
+static Iodine.CSUI.StyledExtensions.OverflowHidden<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.OverflowScroll<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.OverflowXScroll<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.OverflowYScroll<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.P<T>(this T e, float v) -> T
+static Iodine.CSUI.StyledExtensions.Pb<T>(this T e, float v) -> T
+static Iodine.CSUI.StyledExtensions.Pl<T>(this T e, float v) -> T
+static Iodine.CSUI.StyledExtensions.PlaceItemsCenter<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.Pr<T>(this T e, float v) -> T
+static Iodine.CSUI.StyledExtensions.Pt<T>(this T e, float v) -> T
+static Iodine.CSUI.StyledExtensions.Px<T>(this T e, float v) -> T
+static Iodine.CSUI.StyledExtensions.Py<T>(this T e, float v) -> T
+static Iodine.CSUI.StyledExtensions.Relative<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.Right<T>(this T e, float v) -> T
+static Iodine.CSUI.StyledExtensions.Rounded<T>(this T e, float r) -> T
+static Iodine.CSUI.StyledExtensions.RoundedFull<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.RowSpan<T>(this T e, int span) -> T
+static Iodine.CSUI.StyledExtensions.RowStart<T>(this T e, int line) -> T
+static Iodine.CSUI.StyledExtensions.SelfCenter<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.SelfEnd<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.SelfStart<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.SelfStretch<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.SemiBold<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.Shadow<T>(this T e, Iodine.CSUI.BoxShadow s) -> T
+static Iodine.CSUI.StyledExtensions.ShadowLg<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.ShadowMd<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.ShadowSm<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.Size<T>(this T e, Iodine.CSUI.Length s) -> T
+static Iodine.CSUI.StyledExtensions.SizeFull<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.TextAlign<T>(this T e, Iodine.CSUI.TextAlign align) -> T
+static Iodine.CSUI.StyledExtensions.TextCenter<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.TextColor<T>(this T e, Iodine.CSUI.Rgba c) -> T
+static Iodine.CSUI.StyledExtensions.TextEnd<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.TextLg<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.TextSize<T>(this T e, float px) -> T
+static Iodine.CSUI.StyledExtensions.TextSm<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.TextXl<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.TextXs<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.Top<T>(this T e, float v) -> T
+static Iodine.CSUI.StyledExtensions.Truncate<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.W<T>(this T e, Iodine.CSUI.Length w) -> T
+static Iodine.CSUI.StyledExtensions.WFull<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.Weight<T>(this T e, Iodine.CSUI.FontWeight weight) -> T
+static Iodine.CSUI.SubpixelText.ForPlatform() -> Iodine.CSUI.SubpixelOrder
+static Iodine.CSUI.SubpixelText.Parse(string? value) -> Iodine.CSUI.SubpixelOrder?
+static Iodine.CSUI.SvgDocument.Load(string! path) -> Iodine.CSUI.SvgDocument!
+static Iodine.CSUI.SvgDocument.Parse(string! xml) -> Iodine.CSUI.SvgDocument!
+static Iodine.CSUI.TextDropEvent.operator !=(Iodine.CSUI.TextDropEvent left, Iodine.CSUI.TextDropEvent right) -> bool
+static Iodine.CSUI.TextDropEvent.operator ==(Iodine.CSUI.TextDropEvent left, Iodine.CSUI.TextDropEvent right) -> bool
+static Iodine.CSUI.TextInputEvent.operator !=(Iodine.CSUI.TextInputEvent left, Iodine.CSUI.TextInputEvent right) -> bool
+static Iodine.CSUI.TextInputEvent.operator ==(Iodine.CSUI.TextInputEvent left, Iodine.CSUI.TextInputEvent right) -> bool
+static Iodine.CSUI.TextStyle.operator !=(Iodine.CSUI.TextStyle left, Iodine.CSUI.TextStyle right) -> bool
+static Iodine.CSUI.TextStyle.operator ==(Iodine.CSUI.TextStyle left, Iodine.CSUI.TextStyle right) -> bool
+static Iodine.CSUI.TextSystem.CreateDefault() -> Iodine.CSUI.TextSystem!
+static Iodine.CSUI.TimerHandle.operator !=(Iodine.CSUI.TimerHandle a, Iodine.CSUI.TimerHandle b) -> bool
+static Iodine.CSUI.TimerHandle.operator ==(Iodine.CSUI.TimerHandle a, Iodine.CSUI.TimerHandle b) -> bool
+static Iodine.CSUI.Transform.Rotate(float degrees) -> Iodine.CSUI.Transform
+static Iodine.CSUI.Transform.Scale(float s) -> Iodine.CSUI.Transform
+static Iodine.CSUI.Transform.Scale(float x, float y) -> Iodine.CSUI.Transform
+static Iodine.CSUI.Transform.Skew(float xDegrees, float yDegrees) -> Iodine.CSUI.Transform
+static Iodine.CSUI.Transform.Translate(float x, float y) -> Iodine.CSUI.Transform
+static Iodine.CSUI.Transform.operator !=(Iodine.CSUI.Transform left, Iodine.CSUI.Transform right) -> bool
+static Iodine.CSUI.Transform.operator ==(Iodine.CSUI.Transform left, Iodine.CSUI.Transform right) -> bool
+static Iodine.CSUI.Typography.TextFont.Default.get -> Iodine.CSUI.Typography.TextFont
+static Iodine.CSUI.Typography.TextFont.operator !=(Iodine.CSUI.Typography.TextFont left, Iodine.CSUI.Typography.TextFont right) -> bool
+static Iodine.CSUI.Typography.TextFont.operator ==(Iodine.CSUI.Typography.TextFont left, Iodine.CSUI.Typography.TextFont right) -> bool
+static Iodine.CSUI.VectorPath.Parse(string! data) -> Iodine.CSUI.VectorPath!
+static Iodine.CSUI.WindowFocusEvent.operator !=(Iodine.CSUI.WindowFocusEvent left, Iodine.CSUI.WindowFocusEvent right) -> bool
+static Iodine.CSUI.WindowFocusEvent.operator ==(Iodine.CSUI.WindowFocusEvent left, Iodine.CSUI.WindowFocusEvent right) -> bool
+static Iodine.CSUI.WindowOptions.operator !=(Iodine.CSUI.WindowOptions? left, Iodine.CSUI.WindowOptions? right) -> bool
+static Iodine.CSUI.WindowOptions.operator ==(Iodine.CSUI.WindowOptions? left, Iodine.CSUI.WindowOptions? right) -> bool
+static Iodine.CSUI.WindowPlacement.operator !=(Iodine.CSUI.WindowPlacement left, Iodine.CSUI.WindowPlacement right) -> bool
+static Iodine.CSUI.WindowPlacement.operator ==(Iodine.CSUI.WindowPlacement left, Iodine.CSUI.WindowPlacement right) -> bool
+static readonly Iodine.CSUI.Bounds.Empty -> Iodine.CSUI.Bounds
+static readonly Iodine.CSUI.Bounds.Infinite -> Iodine.CSUI.Bounds
+static readonly Iodine.CSUI.Easing.Ease -> Iodine.CSUI.Easing
+static readonly Iodine.CSUI.Easing.EaseIn -> Iodine.CSUI.Easing
+static readonly Iodine.CSUI.Easing.EaseInOut -> Iodine.CSUI.Easing
+static readonly Iodine.CSUI.Easing.EaseOut -> Iodine.CSUI.Easing
+static readonly Iodine.CSUI.Easing.Linear -> Iodine.CSUI.Easing
+static readonly Iodine.CSUI.Easing.StepEnd -> Iodine.CSUI.Easing
+static readonly Iodine.CSUI.Easing.StepStart -> Iodine.CSUI.Easing
+static readonly Iodine.CSUI.Edges.Zero -> Iodine.CSUI.Edges
+static readonly Iodine.CSUI.ImageAnimation.ShortestDelay -> System.TimeSpan
+static readonly Iodine.CSUI.Length.Auto -> Iodine.CSUI.Length
+static readonly Iodine.CSUI.Length.Full -> Iodine.CSUI.Length
+static readonly Iodine.CSUI.ModifierKeys.Line -> Iodine.CSUI.Modifiers
+static readonly Iodine.CSUI.ModifierKeys.Primary -> Iodine.CSUI.Modifiers
+static readonly Iodine.CSUI.ModifierKeys.Word -> Iodine.CSUI.Modifiers
+static readonly Iodine.CSUI.Point.Zero -> Iodine.CSUI.Point
+static readonly Iodine.CSUI.Rgba.Black -> Iodine.CSUI.Rgba
+static readonly Iodine.CSUI.Rgba.Transparent -> Iodine.CSUI.Rgba
+static readonly Iodine.CSUI.Rgba.White -> Iodine.CSUI.Rgba
+static readonly Iodine.CSUI.Size.Zero -> Iodine.CSUI.Size
+static readonly Iodine.CSUI.TextStyle.Default -> Iodine.CSUI.TextStyle
+static readonly Iodine.CSUI.Transform.Identity -> Iodine.CSUI.Transform
+~override Iodine.CSUI.Bounds.Equals(object obj) -> bool
+~override Iodine.CSUI.BoxShadow.Equals(object obj) -> bool
+~override Iodine.CSUI.BoxShadow.ToString() -> string
+~override Iodine.CSUI.ClickEvent.Equals(object obj) -> bool
+~override Iodine.CSUI.ClickEvent.ToString() -> string
+~override Iodine.CSUI.ClipboardItem.Equals(object obj) -> bool
+~override Iodine.CSUI.ClipboardItem.ToString() -> string
+~override Iodine.CSUI.ColorStop.Equals(object obj) -> bool
+~override Iodine.CSUI.ColorStop.ToString() -> string
+~override Iodine.CSUI.CompositionEvent.Equals(object obj) -> bool
+~override Iodine.CSUI.CompositionEvent.ToString() -> string
+~override Iodine.CSUI.Corners.Equals(object obj) -> bool
+~override Iodine.CSUI.Corners.ToString() -> string
+~override Iodine.CSUI.DropHoverEvent.Equals(object obj) -> bool
+~override Iodine.CSUI.DropHoverEvent.ToString() -> string
+~override Iodine.CSUI.Easing.Equals(object obj) -> bool
+~override Iodine.CSUI.Easing.ToString() -> string
+~override Iodine.CSUI.Edges.Equals(object obj) -> bool
+~override Iodine.CSUI.Edges.ToString() -> string
+~override Iodine.CSUI.FileDropEvent.Equals(object obj) -> bool
+~override Iodine.CSUI.FileDropEvent.ToString() -> string
+~override Iodine.CSUI.FileFilter.Equals(object obj) -> bool
+~override Iodine.CSUI.FileFilter.ToString() -> string
+~override Iodine.CSUI.FontFamily.Equals(object obj) -> bool
+~override Iodine.CSUI.FrameStats.Equals(object obj) -> bool
+~override Iodine.CSUI.FrameStats.ToString() -> string
+~override Iodine.CSUI.GridListItem.Equals(object obj) -> bool
+~override Iodine.CSUI.GridListItem.ToString() -> string
+~override Iodine.CSUI.GridPlacement.Equals(object obj) -> bool
+~override Iodine.CSUI.GridPlacement.ToString() -> string
+~override Iodine.CSUI.GridTrack.Equals(object obj) -> bool
+~override Iodine.CSUI.GridTrack.ToString() -> string
+~override Iodine.CSUI.KeyDownEvent.Equals(object obj) -> bool
+~override Iodine.CSUI.KeyDownEvent.ToString() -> string
+~override Iodine.CSUI.KeyUpEvent.Equals(object obj) -> bool
+~override Iodine.CSUI.KeyUpEvent.ToString() -> string
+~override Iodine.CSUI.LayoutBox.Equals(object obj) -> bool
+~override Iodine.CSUI.LayoutBox.ToString() -> string
+~override Iodine.CSUI.Length.Equals(object obj) -> bool
+~override Iodine.CSUI.Length.ToString() -> string
+~override Iodine.CSUI.MouseDownEvent.Equals(object obj) -> bool
+~override Iodine.CSUI.MouseDownEvent.ToString() -> string
+~override Iodine.CSUI.MouseMoveEvent.Equals(object obj) -> bool
+~override Iodine.CSUI.MouseMoveEvent.ToString() -> string
+~override Iodine.CSUI.MouseUpEvent.Equals(object obj) -> bool
+~override Iodine.CSUI.MouseUpEvent.ToString() -> string
+~override Iodine.CSUI.NotificationAction.Equals(object obj) -> bool
+~override Iodine.CSUI.NotificationAction.ToString() -> string
+~override Iodine.CSUI.NotificationResponse.Equals(object obj) -> bool
+~override Iodine.CSUI.NotificationResponse.ToString() -> string
+~override Iodine.CSUI.Outline.Equals(object obj) -> bool
+~override Iodine.CSUI.Outline.ToString() -> string
+~override Iodine.CSUI.PinchEvent.Equals(object obj) -> bool
+~override Iodine.CSUI.PinchEvent.ToString() -> string
+~override Iodine.CSUI.Point.Equals(object obj) -> bool
+~override Iodine.CSUI.PointerLeaveEvent.Equals(object obj) -> bool
+~override Iodine.CSUI.PointerLeaveEvent.ToString() -> string
+~override Iodine.CSUI.Rendering.GpuDeviceLoss.Equals(object obj) -> bool
+~override Iodine.CSUI.Rendering.GpuDeviceLoss.ToString() -> string
+~override Iodine.CSUI.Rendering.GpuError.Equals(object obj) -> bool
+~override Iodine.CSUI.Rendering.GpuError.ToString() -> string
+~override Iodine.CSUI.Rgba.Equals(object obj) -> bool
+~override Iodine.CSUI.Rgba.ToString() -> string
+~override Iodine.CSUI.ScrollWheelEvent.Equals(object obj) -> bool
+~override Iodine.CSUI.ScrollWheelEvent.ToString() -> string
+~override Iodine.CSUI.Size.Equals(object obj) -> bool
+~override Iodine.CSUI.StrokeStyle.Equals(object obj) -> bool
+~override Iodine.CSUI.StrokeStyle.ToString() -> string
+~override Iodine.CSUI.Style.Equals(object obj) -> bool
+~override Iodine.CSUI.Style.ToString() -> string
+~override Iodine.CSUI.TextDropEvent.Equals(object obj) -> bool
+~override Iodine.CSUI.TextDropEvent.ToString() -> string
+~override Iodine.CSUI.TextInputEvent.Equals(object obj) -> bool
+~override Iodine.CSUI.TextInputEvent.ToString() -> string
+~override Iodine.CSUI.TextStyle.Equals(object obj) -> bool
+~override Iodine.CSUI.TextStyle.ToString() -> string
+~override Iodine.CSUI.Transform.Equals(object obj) -> bool
+~override Iodine.CSUI.Transform.ToString() -> string
+~override Iodine.CSUI.Typography.TextFont.Equals(object obj) -> bool
+~override Iodine.CSUI.Typography.TextFont.ToString() -> string
+~override Iodine.CSUI.WindowFocusEvent.Equals(object obj) -> bool
+~override Iodine.CSUI.WindowFocusEvent.ToString() -> string
+~override Iodine.CSUI.WindowPlacement.Equals(object obj) -> bool
+~override Iodine.CSUI.WindowPlacement.ToString() -> string

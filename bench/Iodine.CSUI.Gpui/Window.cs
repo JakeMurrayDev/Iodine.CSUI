@@ -74,7 +74,7 @@ public sealed class Window
     public App App => _app;
     public FrameStats LastStats { get; private set; }
     public bool IsDirty => _dirty;
-    public Scene Scene => _renderedScene;
+    internal Scene Scene => _renderedScene;
     internal Scene NextScene => _nextScene;
     internal Scene PreviousScene => _renderedScene;
     internal LayoutTree Layout => _layout;

@@ -18,7 +18,7 @@ namespace Iodine.CSUI;
 /// but not identical, such as -0 and +0, stays unshared.
 /// </para>
 /// </remarks>
-public sealed class StyleTable
+internal sealed class StyleTable
 {
     /// <summary>Represents the id of the default style, which is interned and never freed.</summary>
     public const int DefaultId = 1;

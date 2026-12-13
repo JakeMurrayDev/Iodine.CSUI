@@ -6,7 +6,7 @@ namespace Iodine.CSUI.Typography;
 /// The glyph range is in storage order, where words are in logical order. <see cref="Width"/> leaves out
 /// whitespace at the line's end, which hangs past the edge.
 /// </remarks>
-public record struct TextLine
+internal record struct TextLine
 {
     /// <summary>Represents the line's glyph range: <see cref="GlyphStart"/> is its first glyph and <see cref="GlyphEnd"/> the glyph after its last.</summary>
     public int GlyphStart, GlyphEnd;
@@ -28,7 +28,7 @@ internal record struct LinePiece(int Start, int End, byte Level);
 /// bidirectional algorithm's rule L2 gives. Positions on a line are measured from the line's start, before
 /// alignment (see <see cref="AlignOffset(in TextLine, float, TextAlign, byte)"/>).
 /// </remarks>
-public static class TextLayout
+internal static class TextLayout
 {
     /// <summary>Returns the advance of glyph <paramref name="g"/> of a shaped paragraph.</summary>
     /// <remarks>Pen positions only grow through the glyph array, so the advance is the distance to the next glyph's pen position, or to the paragraph's end for the last glyph.</remarks>

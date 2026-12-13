@@ -179,7 +179,7 @@ public sealed class ImageData
 /// <param name="Y">The top of the image in the page, in texels.</param>
 /// <param name="Width">The image's width, in texels.</param>
 /// <param name="Height">The image's height, in texels.</param>
-public readonly record struct ImageSlot(int Page, int X, int Y, int Width, int Height);
+internal readonly record struct ImageSlot(int Page, int X, int Y, int Width, int Height);
 
 /// <summary>Represents the GPU pages images are placed in for drawing.</summary>
 /// <remarks>
@@ -195,7 +195,7 @@ public readonly record struct ImageSlot(int Page, int X, int Y, int Width, int H
 /// a new frame is only a different layer drawn. A larger one keeps one frame on the GPU and uploads the next as it
 /// comes.</para>
 /// </remarks>
-public sealed class ImagePages
+internal sealed class ImagePages
 {
     /// <summary>Represents the longest side, in pixels, of an image that shares a page with others.</summary>
     public const int SmallSide = 256;

@@ -1002,7 +1002,7 @@ public enum TextInputKind : byte
 
 /// <summary>Defines what a window on screen offers a framework window beyond drawing.</summary>
 /// <remarks>A host without these, offscreen or in tests, doesn't implement it.</remarks>
-public interface IWindowHost
+internal interface IWindowHost
 {
     /// <summary>Sets the pointer's shape while it is over the window.</summary>
     /// <param name="cursor">The shape.</param>

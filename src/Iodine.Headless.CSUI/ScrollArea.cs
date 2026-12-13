@@ -198,7 +198,7 @@ public sealed class ScrollArea
     {
         _viewport = node;
         _parts.Set(_parts.Peek() + 1);
-        if (!LayoutTree.IsScrollContainer(node.Style))
+        if (!node.Style.Scrolls)
         {
             node.OverflowYScroll();
         }

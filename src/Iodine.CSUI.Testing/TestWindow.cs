@@ -26,7 +26,9 @@ public sealed class TestHost(TextSystem text, Size size, float scale) : IRenderH
 
     /// <inheritdoc />
     /// <remarks>Nothing is drawn: the frame was laid out and painted into the scene on the CPU.</remarks>
-    public GpuFrameStats Present(Scene scene) => default;
+    internal GpuFrameStats Present(Scene scene) => default;
+
+    GpuFrameStats IRenderHost.Present(Scene scene) => default;
 
     /// <summary>Gets the pointer's shape the window last asked for.</summary>
     /// <value>The cursor. The default is <see cref="CursorStyle.Auto"/>.</value>

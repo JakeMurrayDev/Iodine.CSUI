@@ -19,7 +19,7 @@ In a clone made without it, run `git submodule update --init`.
 | Build | `dotnet build Iodine.CSUI.slnx -c Release` |
 | Test (Release: the allocation gate needs it) | `dotnet test tests/Iodine.CSUI.Tests -c Release` |
 | Policy checks (comments, suppressions, docs, boundaries, packages, README examples) | `dotnet test tests/Iodine.CSUI.Policy.Tests -c Release` |
-| Record new public API in a project's `PublicAPI.Unshipped.txt` | `bash eng/update-public-api.sh src/Iodine.CSUI` (the project's folder) |
+| Record public API added or removed in a project's `PublicAPI.Unshipped.txt` | `bash eng/update-public-api.sh src/Iodine.CSUI` (the project's folder) |
 | Native AOT check (exactly six Silk.NET warnings) | `dotnet publish samples/Iodine.CSUI.Demo -c Release -r osx-arm64 -p:PublishAot=true -o out/demo` |
 | Pack every library, with every OS's native libraries, into a folder | `bash eng/pack.sh out/feed` (`--this-os` packs this machine's natives alone, for a quick local check) |
 | An app made from the packages alone: Native AOT for a RID, run | `bash eng/consumer/run.sh out/feed osx-arm64` |
@@ -37,7 +37,7 @@ The build and the policy tests enforce the conventions of the Iodine projects ([
 - **Warnings are errors**, and suppressions are allowed only where [eng/policy](eng/policy) lists them with a reason.
 - **No comments** in C# under `src`, `tests` and `bench`. Every public member has XML documentation in the family's wording.
 - **Exception messages** start with `Iodine: `.
-- **Public API changes** are recorded in `PublicAPI.Unshipped.txt`; the build fails on one that isn't.
+- **Public API changes** are recorded in `PublicAPI.Unshipped.txt` against the baseline in `PublicAPI.Shipped.txt`, removals with `*REMOVED*`; the build fails on one that isn't. No public signature names a Silk.NET type, no public field holds an array, and the engine (the scene, the layout tree, the atlases, the shaper and the renderer) stays internal: the framework, the tests, the testing package and the benchmarks reach it through `InternalsVisibleTo`.
 - **Tests** use xUnit and AwesomeAssertions, and packages are pinned centrally.
 - **Steady interaction frames allocate nothing.** The allocation gate measures it in Release, and the components and skins benchmarks check it under Native AOT with `--alloc-check`.
 - **A defect gets a guard.** Whatever went wrong gets a test, an analyzer rule or a banned API that would have caught it.
