@@ -7,24 +7,24 @@ A new process opens a 960 × 640 window holding a table of 1,000 rows and runs u
 <!-- table: cold -->
 | measure | first launch ms | median ms | min ms | max ms |
 |---|---:|---:|---:|---:|
-| wall time, parent's clock | 275.6 | 253.1 | 245.3 | 275.6 |
-| since process start, child's clock | 261.1 | 246.3 | 238.7 | 261.1 |
+| wall time, parent's clock | 225.9 | 216.2 | 215.3 | 225.9 |
+| since process start, child's clock | 211.4 | 209.8 | 208.9 | 212.2 |
 <!-- /table -->
 
 ## Input to present, and missed frames (60 s in a real window)
 
-The table of 1,000 rows in a 960 × 640 window on a 120 Hz display, presenting with Fifo (vsync). A thread posts an input to the loop every 30–70 ms: a wheel scroll (40%), a click selecting a row (30%), every tenth label changed (15%) or the counter (15%). The counter also moves every frame, so each refresh should bring a frame. Latency runs from posting the input to the end of the present that shows it, so it includes waiting for the loop and for the display; the OS's own input queue comes before it and isn't counted.
+The table of 1,000 rows in a 960 × 640 window on a 120 Hz display, presenting with Fifo (vsync). A thread posts an input to the loop every 30–70 ms: a wheel scroll (40%), a click selecting a row (30%), every tenth label changed (15%: " !!!" added, or taken off again, so labels keep their length) or the counter (15%). Before it, every row is selected once, the labels changed both ways and the table scrolled to its end and back, so what is measured is the app in use, not the first time each thing happens. The counter also moves every frame, so each refresh should bring a frame. Latency runs from posting the input to the end of the present that shows it, so it includes waiting for the loop and for the display; the OS's own input queue comes before it and isn't counted.
 
 <!-- table: latency -->
 | inputs | p50 ms | p95 ms | p99 ms | max ms | inputs that changed nothing |
 |---:|---:|---:|---:|---:|---:|
-| 1189 | 12.47 | 16.50 | 18.06 | 20.76 | 0 |
+| 1175 | 12.36 | 16.15 | 16.90 | 17.21 | 0 |
 <!-- /table -->
 
 <!-- table: frames -->
 | frames presented | refreshes in the session | late presents (gap over 1.5 refreshes) | refreshes missed | longest gap ms | allocated on the UI thread | gen-0 GCs |
 |---:|---:|---:|---:|---:|---:|---:|
-| 7177 | 7200 | 12 | 12 | 13.75 | 29807.4 KB | 3 |
+| 7200 | 7200 | 0 | 0 | 9.75 | 0.0 KB | 0 |
 <!-- /table -->
 
 ## Soak: windows opened, used and closed for 30 minutes (offscreen)
@@ -34,18 +34,18 @@ Each cycle mounts a 960 × 640 window on an offscreen GPU target with a text fie
 <!-- table: soak -->
 | minute | cycles | managed MB | resident MB | GPU bytes held | driver MB | UI nodes | graph nodes | reserved KB | renderers | timers |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 0.0 | 1 | 11.06 | 186.5 | 0 | 65.9 | 0 | 0 | 86.0 | 0 | 1 |
-| 3.0 | 3470 | 11.06 | 189.3 | 0 | 65.9 | 0 | 0 | 86.0 | 0 | 1 |
-| 6.0 | 6902 | 11.06 | 189.4 | 0 | 65.9 | 0 | 0 | 86.0 | 0 | 1 |
-| 9.0 | 10177 | 11.06 | 189.4 | 0 | 65.9 | 0 | 0 | 86.0 | 0 | 1 |
-| 12.0 | 13288 | 11.06 | 190.2 | 0 | 65.9 | 0 | 0 | 86.0 | 0 | 1 |
-| 15.0 | 16412 | 11.06 | 190.2 | 0 | 65.9 | 0 | 0 | 86.0 | 0 | 1 |
-| 18.0 | 19550 | 11.06 | 190.2 | 0 | 65.9 | 0 | 0 | 86.0 | 0 | 1 |
-| 21.0 | 22943 | 11.07 | 119.1 | 0 | 65.9 | 0 | 0 | 86.0 | 0 | 1 |
-| 24.0 | 26050 | 11.07 | 125.8 | 0 | 65.9 | 0 | 0 | 86.0 | 0 | 1 |
-| 27.0 | 29313 | 11.07 | 127.9 | 0 | 65.9 | 0 | 0 | 86.0 | 0 | 1 |
-| 29.3 | 31652 | 11.07 | 128.0 | 0 | 65.9 | 0 | 0 | 86.0 | 0 | 1 |
+| 0.0 | 1 | 6.25 | 167.0 | 0 | 56.4 | 0 | 0 | 86.0 | 0 | 1 |
+| 3.0 | 3175 | 6.18 | 176.8 | 0 | 56.4 | 0 | 0 | 86.0 | 0 | 1 |
+| 6.0 | 6351 | 6.18 | 177.2 | 0 | 56.4 | 0 | 0 | 86.0 | 0 | 1 |
+| 9.0 | 9521 | 6.18 | 177.6 | 0 | 56.4 | 0 | 0 | 86.0 | 0 | 1 |
+| 12.0 | 12688 | 6.19 | 178.8 | 0 | 56.4 | 0 | 0 | 86.0 | 0 | 1 |
+| 15.0 | 15864 | 6.19 | 179.0 | 0 | 56.4 | 0 | 0 | 86.0 | 0 | 1 |
+| 18.0 | 19033 | 6.19 | 179.0 | 0 | 56.4 | 0 | 0 | 86.0 | 0 | 1 |
+| 21.0 | 22202 | 6.19 | 179.2 | 0 | 56.4 | 0 | 0 | 86.0 | 0 | 1 |
+| 24.0 | 25375 | 6.19 | 180.2 | 0 | 56.4 | 0 | 0 | 86.0 | 0 | 1 |
+| 27.0 | 28543 | 6.19 | 180.2 | 0 | 56.4 | 0 | 0 | 86.0 | 0 | 1 |
+| 29.3 | 30921 | 6.19 | 180.2 | 0 | 56.4 | 0 | 0 | 86.0 | 0 | 1 |
 <!-- /table -->
 
-From the second sample to the last (30793 cycles): managed +0.01 MB, resident -61.6 MB, driver +0.0 MB; UI nodes, graph nodes, renderers, timers and GPU bytes held back where they were. **Flat**: live counts and GPU bytes must match exactly, managed memory may move by under 2 MB, resident memory by under 64 MB and the driver's figure by under 16 MB.
+From the second sample to the last (30128 cycles): managed +0.01 MB, resident +3.3 MB, driver +0.0 MB; UI nodes, graph nodes, renderers, timers and GPU bytes held back where they were. **Flat**: live counts and GPU bytes must match exactly, managed memory may move by under 2 MB, resident memory by under 64 MB and the driver's figure by under 16 MB.
 

@@ -168,6 +168,12 @@ static unsafe class AppBench
         md.AppendLine(CultureInfo.InvariantCulture, $"| {name} | {samples[0]:F1} | {Percentile(sorted, 0.5):F1} | {sorted[0]:F1} | {sorted[^1]:F1} |");
     }
 
+    /// <summary>
+    /// A value rounded as it will be printed, a negative one that rounds to zero made zero: .NET formats -0.001 with
+    /// "+0.00;-0.00" as "-+0.00".
+    /// </summary>
+    static double Rounded(double value, int digits) => Math.Round(value, digits) + 0.0;
+
     static double Percentile(List<double> sorted, double p)
     {
         if (sorted.Count == 0)
@@ -411,7 +417,7 @@ static unsafe class AppBench
         double residentGrowth = (last.Resident - first.Resident) / 1048576.0;
         double deviceGrowth = first.GpuDevice < 0 ? 0 : (last.GpuDevice - first.GpuDevice) / 1048576.0;
         bool flat = counts && managedGrowth < 2 && residentGrowth < 64 && deviceGrowth < 16;
-        md.AppendLine(CultureInfo.InvariantCulture, $"From the second sample to the last ({last.Cycles - first.Cycles} cycles): managed {managedGrowth:+0.00;-0.00} MB, resident {residentGrowth:+0.0;-0.0} MB, driver {deviceGrowth:+0.0;-0.0} MB; UI nodes, graph nodes, renderers, timers and GPU bytes held {(counts ? "back where they were" : "changed")}. **{(flat ? "Flat" : "Not flat")}**: live counts and GPU bytes must match exactly, managed memory may move by under 2 MB, resident memory by under 64 MB and the driver's figure by under 16 MB.");
+        md.AppendLine(CultureInfo.InvariantCulture, $"From the second sample to the last ({last.Cycles - first.Cycles} cycles): managed {Rounded(managedGrowth, 2):+0.00;-0.00} MB, resident {Rounded(residentGrowth, 1):+0.0;-0.0} MB, driver {Rounded(deviceGrowth, 1):+0.0;-0.0} MB; UI nodes, graph nodes, renderers, timers and GPU bytes held {(counts ? "back where they were" : "changed")}. **{(flat ? "Flat" : "Not flat")}**: live counts and GPU bytes must match exactly, managed memory may move by under 2 MB, resident memory by under 64 MB and the driver's figure by under 16 MB.");
         md.AppendLine();
         return flat;
     }
