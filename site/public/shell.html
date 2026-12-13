@@ -193,6 +193,7 @@ window.<span class="m">Closed</span> += () =&gt; <span class="f">Save</span>(win
 
 <ul>
   <li>With an <code>owner</code>, the dialog belongs to that window: a sheet on macOS.</li>
+  <li>Without one, macOS shows it over the whole app, and the call returns only once it closes; until then windows don't draw and timers wait. Pass the window the dialog is for.</li>
   <li>The task completes on the UI thread, so the code after <code>await</code> can touch signals and nodes.</li>
   <li>A filter lists extensions without dots, separated by semicolons, or is <code>"*"</code>.</li>
   <li>A location is a full path: a folder to start in, or for a save, a file whose folder opens with its name offered.</li>

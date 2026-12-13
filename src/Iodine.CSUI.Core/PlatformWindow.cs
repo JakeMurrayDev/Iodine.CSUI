@@ -266,10 +266,24 @@ public static unsafe class Platform
     }
 
     /// <summary>Runs a pass of the loop at a time, even if nothing else happens.</summary>
+    /// <remarks>
+    /// It is safe to call from any thread, before the loop starts too: from a thread other than the loop's, the wake is
+    /// handed over with <see cref="Post"/>, which wakes the loop to take it.
+    /// </remarks>
     /// <param name="timestamp">When to run, as a <see cref="Clock.Now"/> value.</param>
-    public static void WakeAt(long timestamp) => s_wakes.Enqueue(0, timestamp);
+    public static void WakeAt(long timestamp)
+    {
+        if (!s_started || Environment.CurrentManagedThreadId != s_thread)
+        {
+            Post(() => s_wakes.Enqueue(0, timestamp));
+            return;
+        }
+
+        s_wakes.Enqueue(0, timestamp);
+    }
 
     /// <summary>Runs a pass of the loop after a delay, even if nothing else happens.</summary>
+    /// <remarks>It is safe to call from any thread, as <see cref="WakeAt"/> is.</remarks>
     /// <param name="delay">How long to wait.</param>
     public static void WakeAfter(TimeSpan delay) => WakeAt(Clock.Now + (long)(delay.TotalSeconds * System.Diagnostics.Stopwatch.Frequency));
 

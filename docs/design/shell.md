@@ -31,6 +31,8 @@ Several windows can be open at once; they share one loop and one GPU device (the
 - **A closed window lets go.** At the end of the pass in which it closes, a window releases everything it holds: text input and macOS's secure keyboard entry, its renderer, its surface and its native window, whether or not the app disposes it. Before, each closed window kept its renderer, about 33 MB with a large image drawn, and one closed with a password field focused left secure entry on for the whole process.
 - **Handlers can open and close windows.** The loop runs `Frame` and closes windows over a copy of the window list, kept between passes, so a `Closed` or `Frame` handler can dispose another window (an owner closing its palettes) without the loop skipping a window or running past the list.
 
+- **A wake from another thread.** `Platform.WakeAt` and `WakeAfter` may be called from any thread: from another, the wake goes through `Post`, which wakes the loop to take it. Before, it went into the loop's queue directly. The queue isn't safe across threads, and a loop already asleep slept on: in the check, 2.5 s past the wake, until something else woke it.
+
 `bench shell lifecycle` checks each of these in real windows, and CI runs it on macOS.
 
 Measured on an Apple M5 Pro with a 120 Hz display, with `--exit-after 6` and `--latency 10`:
@@ -93,7 +95,7 @@ var path = await Dialogs.SaveFile([new FileFilter("Text", "txt")], Path.Combine(
 if (path != null) await File.WriteAllLinesAsync(path, lines);
 ```
 
-With an owner, the dialog belongs to the window (a sheet on macOS). The task completes on the UI thread, so code after `await` can touch the UI. Where the OS calls back on a thread of its own (Windows), the paths are copied there and sent over with `Platform.Post`. A filter lists extensions without dots (`"png;jpg"`), or `"*"`. A location is a full path: a folder to start in, or for Save a file whose folder opens with its name offered.
+With an owner, the dialog belongs to the window (a sheet on macOS), and the call returns at once. Without one, macOS shows it app-modal (SDL runs `runModal`): the call returns once it closes, and meanwhile the loop doesn't run, so windows don't draw and timers and posted work wait. `bench shell dialogs` measures this, ending the modal loop from another thread after a second and a half. The task completes on the UI thread, so code after `await` can touch the UI. Where the OS calls back on a thread of its own (Windows), the paths are copied there and sent over with `Platform.Post`. A filter lists extensions without dots (`"png;jpg"`), or `"*"`. A location is a full path: a folder to start in, or for Save a file whose folder opens with its name offered.
 
 **Clipboard.** Besides text, the clipboard holds data by MIME type, several kinds of one thing at once, so an app pasting takes the kind it reads best:
 

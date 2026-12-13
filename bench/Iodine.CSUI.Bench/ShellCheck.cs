@@ -20,15 +20,23 @@ static unsafe class ShellCheck
     public static bool Run(TextSystem text, string? only = null)
     {
         s_failures = 0;
-        if (only is "windows" or "lifecycle")
+        if (only is "windows" or "lifecycle" or "dialogs")
         {
             if (only == "windows")
             {
                 WindowOptionChecks(text);
             }
-            else
+            else if (only == "lifecycle")
             {
                 LifecycleChecks(text);
+            }
+            else if (OperatingSystem.IsMacOS())
+            {
+                var shown = new PlatformWindow("Iodine dialog check", 600, 400, text);
+                Pump(5);
+                MacDialogs(shown);
+                shown.Dispose();
+                Pump(2);
             }
 
             Console.WriteLine(s_failures == 0 ? $"{only} check passed" : $"{only} check: {s_failures} failed");
@@ -91,6 +99,7 @@ static unsafe class ShellCheck
     static void LifecycleChecks(TextSystem text)
     {
         Check("no window is open before the lifecycle checks", Platform.WindowCount == 0, $"{Platform.WindowCount} open");
+        WakeFromAnotherThread();
         int renderers = SceneRenderer.Live;
         var closes = Small("Closes", 0, text);
         Pump(2);
@@ -203,6 +212,43 @@ static unsafe class ShellCheck
         SDL_Event e = default;
         e.type = (uint)SDL_EventType.SDL_EVENT_QUIT;
         SDL_PushEvent(&e);
+    }
+
+    /// <summary>
+    /// With nothing to do, the loop sleeps for good. A wake asked for from another thread while it sleeps must reach it:
+    /// the loop wakes by the time asked, not when something else happens to wake it (here a post three seconds on).
+    /// </summary>
+    static void WakeFromAnotherThread()
+    {
+        Pump(2);
+        long asked = 0, due = 0;
+        var asker = new Thread(() =>
+        {
+            Thread.Sleep(200);
+            asked = Clock.Now;
+            due = asked + System.Diagnostics.Stopwatch.Frequency * 3 / 10;
+            Platform.WakeAt(due);
+        }) { IsBackground = true };
+        var backstop = new Thread(() =>
+        {
+            Thread.Sleep(3000);
+            Platform.Post(static () => { });
+        }) { IsBackground = true };
+        asker.Start();
+        backstop.Start();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while ((due == 0 || Clock.Now < due) && clock.ElapsedMilliseconds < 2900)
+        {
+            Platform.RunOnce(wait: true);
+        }
+
+        long woke = Clock.Now;
+        asker.Join();
+        double late = due == 0 ? double.NaN : (woke - due) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+        Check("a wake asked for from another thread wakes the sleeping loop at its time", due != 0 && late >= -1 && late < 1000,
+            $"{late:F0} ms after it was due");
+        backstop.Join();
+        Pump(2);
     }
 
     /// <summary>
@@ -487,6 +533,57 @@ static unsafe class ShellCheck
         return done();
     }
 
+    /// <summary>
+    /// A dialog given no owner: whether the call returns before the person chooses. Another thread ends AppKit's modal
+    /// loop after a second and a half if the call is still in it, so the check can't hang.
+    /// </summary>
+    static void OwnerlessDialog(string folder)
+    {
+        int returned = 0;
+        var app = App;
+        var ender = new Thread(() =>
+        {
+            Thread.Sleep(1500);
+            if (Volatile.Read(ref returned) == 0)
+            {
+                ObjC.Send(app, Sel("performSelectorOnMainThread:withObject:waitUntilDone:"), Sel("abortModal"), 0, 0);
+            }
+        }) { IsBackground = true };
+        var backstop = new Thread(() =>
+        {
+            Thread.Sleep(10_000);
+            if (Volatile.Read(ref returned) == 0)
+            {
+                Console.WriteLine("FAIL  a dialog with no owner: its modal loop didn't end");
+                Environment.Exit(1);
+            }
+        }) { IsBackground = true };
+        ender.Start();
+        backstop.Start();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var lone = Dialogs.OpenFile(location: folder);
+        long took = clock.ElapsedMilliseconds;
+        Volatile.Write(ref returned, 1);
+        ender.Join();
+        if (!lone.IsCompleted)
+        {
+            var windows = ObjC.Send(app, Sel("windows"));
+            for (nint i = 0, n = ObjC.GetInt(windows, Sel("count")); i < n; i++)
+            {
+                var w = ObjC.Send(windows, Sel("objectAtIndex:"), i);
+                if ((byte)ObjC.GetInt(w, Sel("isKindOfClass:"), ObjC.Class("NSSavePanel")) == 1)
+                {
+                    ObjC.Send(w, Sel("cancel:"), 0);
+                }
+            }
+        }
+
+        PumpUntil(() => lone.IsCompleted);
+        Console.WriteLine($"note  a dialog with no owner returned after {took} ms, {(took >= 1000 ? "once its modal loop was ended" : "before anyone chose")}");
+        Check("a dialog with no owner runs app-modal: the call returns once it closes, as the docs say", took >= 1000 && lone.IsCompletedSuccessfully && lone.Result == null,
+            $"{took} ms, {lone.Status}");
+    }
+
     static void MacDialogs(PlatformWindow window)
     {
         var folder = Path.Combine(Path.GetTempPath(), "iodine-shell-check-" + Environment.ProcessId);
@@ -540,6 +637,8 @@ static unsafe class ShellCheck
             try { Dialogs.OpenFile([new FileFilter("Images", ".png")]); }
             catch (ArgumentException) { threw = true; }
             Check("a pattern with dots is refused before anything opens", threw);
+
+            OwnerlessDialog(folder);
         }
         finally { Directory.Delete(folder, recursive: true); }
     }
