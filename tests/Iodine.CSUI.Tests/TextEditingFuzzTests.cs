@@ -20,15 +20,12 @@ public class TextEditingFuzzTests
     static readonly string[] Composed = ["か", "かな", "かなn", "ka", "漢字", "x"];
     static readonly string[] Values = ["", "x", "hello", "かな", "a😀b", "one two three"];
 
+    public static TheoryData<int> FieldSeeds() => FuzzSeeds.Range(8);
+
+    public static TheoryData<int> HistorySeeds() => FuzzSeeds.Range(5);
+
     [Theory]
-    [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(3)]
-    [InlineData(4)]
-    [InlineData(5)]
-    [InlineData(6)]
-    [InlineData(7)]
-    [InlineData(8)]
+    [MemberData(nameof(FieldSeeds))]
     public void Random_editing_keeps_the_field_consistent_and_undo_returns_to_texts_it_had(int seed)
     {
         bool multiline = seed % 2 == 0;
@@ -43,7 +40,7 @@ public class TextEditingFuzzTests
         var rng = new Random(seed);
         bool focused = true;
         int undone = 0, composedSteps = 0, setValues = 0;
-        for (int step = 0; step < 600; step++)
+        for (int step = 0; step < FuzzSeeds.Steps(600); step++)
         {
             string at = $"seed {seed}, step {step}";
             bool undoOrRedo = false;
@@ -134,11 +131,7 @@ public class TextEditingFuzzTests
     }
 
     [Theory]
-    [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(3)]
-    [InlineData(4)]
-    [InlineData(5)]
+    [MemberData(nameof(HistorySeeds))]
     public void Random_edits_past_the_history_cap_undo_and_redo_through_texts_the_model_had(int seed)
     {
         var rng = new Random(seed);
@@ -147,7 +140,7 @@ public class TextEditingFuzzTests
         int caret = 0;
         var seen = new HashSet<int> { text.GetHashCode() };
         long recorded = 0;
-        for (int step = 0; step < 2000; step++)
+        for (int step = 0; step < FuzzSeeds.Steps(2000); step++)
         {
             string at = $"seed {seed}, step {step}";
             int roll = rng.Next(20);

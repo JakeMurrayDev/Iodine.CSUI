@@ -128,6 +128,7 @@ fn at(uv: vec2<f32>) -> vec4<f32> { return textureSampleLevel(src, samp, uv, 0.0
         ReleaseAllScratch();
         if (_blurParams != null)
         {
+            GpuBytes.Releasing(_api, _blurParams);
             _api.BufferDestroy(_blurParams);
             _api.BufferRelease(_blurParams);
             NativeMemory.Free(_paramData);
@@ -135,7 +136,7 @@ fn at(uv: vec2<f32>) -> vec4<f32> { return textureSampleLevel(src, samp, uv, 0.0
 
         _paramSlots = Math.Max(64, (int)BitOperations.RoundUpToPowerOf2((uint)slots));
         var bd = new BufferDescriptor { Size = (ulong)(_paramSlots * ParamStride), Usage = BufferUsage.Uniform | BufferUsage.CopyDst };
-        _blurParams = _api.DeviceCreateBuffer(device, &bd);
+        _blurParams = GpuBytes.Create(_api, device, &bd);
         _paramData = (byte*)NativeMemory.AllocZeroed((nuint)(_paramSlots * ParamStride));
     }
 
@@ -174,7 +175,7 @@ fn at(uv: vec2<f32>) -> vec4<f32> { return textureSampleLevel(src, samp, uv, 0.0
                 MipLevelCount = 1,
                 SampleCount = 1,
             };
-            s.Texture = _api.DeviceCreateTexture(_gpu.Device, &td);
+            s.Texture = GpuBytes.Create(_api, _gpu.Device, &td);
             s.View = _api.TextureCreateView(s.Texture, null);
             var e = stackalloc BindGroupEntry[3];
             e[0] = new BindGroupEntry { Binding = 0, TextureView = s.View };
@@ -222,6 +223,7 @@ fn at(uv: vec2<f32>) -> vec4<f32> { return textureSampleLevel(src, samp, uv, 0.0
         _api.BindGroupRelease(s.BlurGroup);
         _api.BindGroupRelease(s.ImageGroup);
         _api.TextureViewRelease(s.View);
+        GpuBytes.Releasing(_api, s.Texture);
         _api.TextureDestroy(s.Texture);
         _api.TextureRelease(s.Texture);
     }
@@ -252,6 +254,7 @@ fn at(uv: vec2<f32>) -> vec4<f32> { return textureSampleLevel(src, samp, uv, 0.0
 
         if (_blurParams != null)
         {
+            GpuBytes.Releasing(_api, _blurParams);
             _api.BufferDestroy(_blurParams);
             _api.BufferRelease(_blurParams);
             NativeMemory.Free(_paramData);

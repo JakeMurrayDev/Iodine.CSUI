@@ -451,10 +451,19 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
             {
                 var item = kept.Row.ItemSignal.Peek();
                 int at = _keptAt < _count && EqualityComparer<T>.Default.Equals(items[_keptAt], item) ? _keptAt : IndexOf(items, item);
-                if (at >= 0)
+                if (at >= 0 && Holds(kept, RowHoldingFocus()))
                 {
                     _keptAt = at;
                     kept.Row.IndexSignal.Set(at);
+                    int k = at - _first;
+                    if (k >= 0 && k < _active.Count)
+                    {
+                        var displaced = _active[k];
+                        displaced.Row.Leave();
+                        _spare.Push(displaced);
+                        _active[k] = kept;
+                        _kept = null;
+                    }
                 }
                 else
                 {
@@ -645,7 +654,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
             }
 
             var leaving = _active[k];
-            if (_kept is null && Holds(leaving, holding))
+            if (_kept is null && Holds(leaving, holding) && i < _count && EqualityComparer<T>.Default.Equals(leaving.Row.ItemSignal.Peek(), _items[i]))
             {
                 (_kept, _keptAt) = (leaving, i);
                 continue;

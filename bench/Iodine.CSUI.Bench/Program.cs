@@ -19,6 +19,16 @@ if (cmd == "shell")
     return ShellCheck.Run(TextSystem.CreateDefault(), args.Length > 1 ? args[1] : null) ? 0 : 1;
 }
 
+if (cmd == "app-child")
+{
+    return AppBench.Child(TextSystem.CreateDefault());
+}
+
+if (cmd == "app")
+{
+    return AppBench.Run(TextSystem.CreateDefault(), args.Skip(1).ToArray());
+}
+
 using var gpu = GpuContext.CreateHeadless();
 var text = TextSystem.CreateDefault();
 Console.WriteLine($"GPU: {gpu.AdapterName} ({gpu.Backend} via wgpu, {gpu.AdapterType}) · font {Path.GetFileName(text.PrimaryFontPath)} · .NET {Environment.Version}");
@@ -59,7 +69,7 @@ switch (cmd)
     case "skins":
         return SkinsBench.Run(opts) ? 0 : 1;
     default:
-        Console.WriteLine("usage: Iodine.CSUI.Bench [run|verify|screenshot|text|timing|drawing|layout|services|tools|components|skins|shell] [--iterations N] [--warmup N] [--filter text] [--models gpui,gpui-cached,signals] [--out dir] [--alloc-check]");
+        Console.WriteLine("usage: Iodine.CSUI.Bench [run|verify|screenshot|text|timing|drawing|layout|services|tools|components|skins|app|shell] [--iterations N] [--warmup N] [--filter text] [--models gpui,gpui-cached,signals] [--out dir] [--alloc-check]");
         return 2;
 }
 return 0;

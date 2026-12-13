@@ -691,11 +691,11 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
             MipLevelCount = 1,
             SampleCount = 1,
         };
-        _atlasTex = _api.DeviceCreateTexture(device, &td);
+        _atlasTex = GpuBytes.Create(_api, device, &td);
         _atlasView = _api.TextureCreateView(_atlasTex, null);
         td.Size = new Extent3D((uint)_colorAtlas.Size, (uint)_colorAtlas.Size, 1);
         td.Format = TextureFormat.Rgba8Unorm;
-        _colorAtlasTex = _api.DeviceCreateTexture(device, &td);
+        _colorAtlasTex = GpuBytes.Create(_api, device, &td);
         _colorAtlasView = _api.TextureCreateView(_colorAtlasTex, null);
         var sd = new SamplerDescriptor
         {
@@ -711,7 +711,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         _sampler = _api.DeviceCreateSampler(device, &sd);
 
         var gd = new BufferDescriptor { Size = 16, Usage = BufferUsage.Uniform | BufferUsage.CopyDst };
-        _globals = _api.DeviceCreateBuffer(device, &gd);
+        _globals = GpuBytes.Create(_api, device, &gd);
         StorageLimit = gpu.MaxStorageBytes;
         _quads = new GrowBuffer(_api, device, 1024 * (ulong)sizeof(QuadPrim));
         _shadows = new GrowBuffer(_api, device, 64 * (ulong)sizeof(ShadowPrim));
@@ -738,7 +738,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
             MipLevelCount = (uint)levels,
             SampleCount = 1,
         };
-        var t = new PageTexture { Texture = _api.DeviceCreateTexture(_gpu.Device, &td) };
+        var t = new PageTexture { Texture = GpuBytes.Create(_api, _gpu.Device, &td) };
         if (layers == 1)
         {
             t.View = _api.TextureCreateView(t.Texture, null);
@@ -790,6 +790,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
             _api.BindGroupRelease(t.BindGroup);
             _api.TextureViewRelease(t.View);
         }
+        GpuBytes.Releasing(_api, t.Texture);
         _api.TextureDestroy(t.Texture);
         _api.TextureRelease(t.Texture);
     }
@@ -1297,10 +1298,13 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         ReleasePageTexture(_noImage);
         _api.BindGroupLayoutRelease(_imageBgl);
         _api.BindGroupLayoutRelease(_bgl);
+        GpuBytes.Releasing(_api, _globals);
         _api.BufferRelease(_globals);
         _api.TextureViewRelease(_atlasView);
+        GpuBytes.Releasing(_api, _atlasTex);
         _api.TextureRelease(_atlasTex);
         _api.TextureViewRelease(_colorAtlasView);
+        GpuBytes.Releasing(_api, _colorAtlasTex);
         _api.TextureRelease(_colorAtlasTex);
         _api.SamplerRelease(_sampler);
         _api.RenderPipelineRelease(_quadPipe);
@@ -1335,9 +1339,9 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
 
         void Allocate(ulong size)
         {
-            if (Buffer != null) { _api.BufferDestroy(Buffer); _api.BufferRelease(Buffer); }
+            if (Buffer != null) { GpuBytes.Releasing(_api, Buffer); _api.BufferDestroy(Buffer); _api.BufferRelease(Buffer); }
             var d = new BufferDescriptor { Size = size, Usage = BufferUsage.Storage | BufferUsage.CopyDst };
-            Buffer = _api.DeviceCreateBuffer(_device, &d);
+            Buffer = GpuBytes.Create(_api, _device, &d);
             Size = size;
         }
 
@@ -1391,7 +1395,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
 
         public void Dispose()
         {
-            if (Buffer != null) { _api.BufferDestroy(Buffer); _api.BufferRelease(Buffer); Buffer = null; }
+            if (Buffer != null) { GpuBytes.Releasing(_api, Buffer); _api.BufferDestroy(Buffer); _api.BufferRelease(Buffer); Buffer = null; }
         }
     }
 }
@@ -1438,7 +1442,7 @@ internal sealed unsafe class OffscreenTarget : IDisposable
             MipLevelCount = 1,
             SampleCount = 1,
         };
-        Texture = gpu.Api.DeviceCreateTexture(gpu.Device, &td);
+        Texture = GpuBytes.Create(gpu.Api, gpu.Device, &td);
         View = gpu.Api.TextureCreateView(Texture, null);
     }
 
@@ -1457,7 +1461,7 @@ internal sealed unsafe class OffscreenTarget : IDisposable
         var api = _gpu.Api;
         uint row = (Width * 4 + 255) / 256 * 256;
         var bd = new BufferDescriptor { Size = row * Height, Usage = BufferUsage.MapRead | BufferUsage.CopyDst };
-        var buf = api.DeviceCreateBuffer(_gpu.Device, &bd);
+        var buf = GpuBytes.Create(api, _gpu.Device, &bd);
         var enc = api.DeviceCreateCommandEncoder(_gpu.Device, null);
         var src = new ImageCopyTexture { Texture = Texture, Aspect = TextureAspect.All };
         var dst = new ImageCopyBuffer { Buffer = buf, Layout = new TextureDataLayout { BytesPerRow = row, RowsPerImage = Height } };
@@ -1474,6 +1478,7 @@ internal sealed unsafe class OffscreenTarget : IDisposable
 
         if (answer != 1 + (int)BufferMapAsyncStatus.Success)
         {
+            GpuBytes.Releasing(api, buf);
             api.BufferDestroy(buf);
             api.BufferRelease(buf);
             throw new InvalidOperationException("Iodine: The GPU could not map the pixels for reading: " + (BufferMapAsyncStatus)(answer - 1) + ".");
@@ -1487,6 +1492,7 @@ internal sealed unsafe class OffscreenTarget : IDisposable
         }
 
         api.BufferUnmap(buf);
+        GpuBytes.Releasing(api, buf);
         api.BufferDestroy(buf);
         api.BufferRelease(buf);
         return pixels;
@@ -1502,6 +1508,7 @@ internal sealed unsafe class OffscreenTarget : IDisposable
 
         _disposed = true;
         _gpu.Api.TextureViewRelease(View);
+        GpuBytes.Releasing(_gpu.Api, Texture);
         _gpu.Api.TextureRelease(Texture);
     }
 

@@ -114,6 +114,10 @@ dotnet run -c Release --project bench/Iodine.CSUI.Bench -- skins
 dotnet run -c Release --project bench/Iodine.CSUI.Bench -- shell
 ```
 
+```bash
+dotnet run -c Release --project bench/Iodine.CSUI.Bench -- app --launches 10 --seconds 60 --minutes 30
+```
+
 - `run` executes the full benchmark and writes `bench-results/results.{md,json}`. It accepts `--iterations N --warmup N --filter text --models gpui,signals --out dir`.
 - `verify` drives every model through the same 13 interactions, including real clicks and hover routed through hit testing, then compares GPU readbacks pixel by pixel.
 - `screenshot` renders the table and grid for each model to PNG.
@@ -125,5 +129,6 @@ dotnet run -c Release --project bench/Iodine.CSUI.Bench -- shell
 - `shell` opens a real window and checks the native shell through the OS: the menu bar as AppKit holds it, items chosen by AppKit's own calls and by a ⌘N posted as the OS would, save and open sheets, the clipboard holding text, HTML and a type of the app's own at once (as AppKit holds them, then put back as it was), a tray's entries clicked through SDL and following signals, what a drag out of the app hands AppKit, and windows opened with options: placed, held to their limits, moved, maximized and restored, a hidden title bar with its buttons and drag region, a transparent window, the material, and a backdrop blur's surface. `shell windows` runs only the windows, and `shell lifecycle` only windows closing and the app quitting: a closed window frees its renderer and secure keyboard entry with no `Dispose`, `Closed` and `Frame` handlers dispose other windows, and the last window's close button and a quit ask the windows first (or the app's `QuitRequested` handler), with `Platform.Run` still running a second later. It runs before the bench's headless GPU starts.
 - `tools` times the accessibility tree and its diff, test steps, an idle trim, the inspector and DevTools, writes `bench-results/tools.md`, and renders the inspector over the services page to `bench-results/inspector.png` and DevTools on it to `bench-results/devtools.png` and `devtools-graph.png`.
 - `components` times the headless primitives (building toggle and radio groups, the arrow keys, presses of toggles, switches and check boxes, a parent check box, a moving progress bar and meter, a part opening and closing, typeahead), each with the frame it causes, and writes `bench-results/components.md`.
+- `app` measures what a person using an app would notice and writes `bench-results/app.md` (`app-aot.md` when published with Native AOT): cold start to the first frame over `--launches` new processes, input-to-present latency and missed frames over `--seconds` in a real window, and a soak that opens, uses and closes windows offscreen for `--minutes` (or `--cycles` times) and fails unless memory, GPU memory and the live counts stay flat. `--soak-only` skips the two that open windows, for a machine with no display. See [the app metrics](design/performance.md#app-metrics).
 - `skins` times the Mac skin's controls, each beside the same interaction on the bare headless control under it, so the difference is what the look costs, and writes `bench-results/skins.md`. Like `components`, it takes `--alloc-check`.
 - `dotnet test -c Release` runs the reactive-core tests, the zero-allocation gate and the leak checks (see [Tests](design/tests.md#tests)). The gate needs Release: a Debug build turns off the JIT optimizations it measures, and steady frames that change text then allocate.
