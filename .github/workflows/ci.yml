@@ -35,8 +35,6 @@ jobs:
       IODINE_GPU_TESTS: ${{ matrix.os == 'windows-latest' && 'off' || 'on' }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: true
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -148,8 +146,6 @@ jobs:
         os: [macos-latest, ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: true
       # The SDK global.json names (the one a local publish uses), and .NET 10, which the demo targets.
       - uses: actions/setup-dotnet@v4
         with:

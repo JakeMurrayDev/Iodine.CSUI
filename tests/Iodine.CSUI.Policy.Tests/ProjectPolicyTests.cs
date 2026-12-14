@@ -10,9 +10,35 @@ public sealed class ProjectPolicyTests
         ["Iodine.CSUI"] = ["Iodine.CSUI.Core"],
         ["Iodine.CSUI.Testing"] = ["Iodine.CSUI"],
         ["Iodine.Headless.CSUI"] = ["Iodine.CSUI"],
-        ["Iodine.Validation.CSUI"] = ["Iodine.CSUI", "Iodine.Validation"],
+        ["Iodine.Validation.CSUI"] = ["Iodine.CSUI"],
         ["Iodine.CSUI.Skins.Mac"] = ["Iodine.Headless.CSUI"],
     };
+
+    [Fact]
+    public void A_clone_without_submodules_has_everything_the_build_needs()
+    {
+        var violations = new Violations();
+        if (File.Exists(Path.Combine(Repository.Root, ".gitmodules")))
+        {
+            violations.Add(".gitmodules", "lists a submodule, which a plain clone doesn't fetch. Take the dependency as a package.");
+        }
+
+        foreach (string file in Repository.BuildFiles())
+        {
+            foreach (var reference in XDocument.Load(file).Descendants("ProjectReference"))
+            {
+                string include = ((string)reference.Attribute("Include")!).Replace('\\', '/');
+                string target = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!, include));
+                string relative = Repository.Relative(target);
+                if (relative.StartsWith("../", StringComparison.Ordinal) || relative.StartsWith("external/", StringComparison.Ordinal) || !File.Exists(target))
+                {
+                    violations.Add(Repository.Relative(file), "references " + include + ", which isn't a project in this repository.");
+                }
+            }
+        }
+
+        violations.AssertNone("A plain clone builds");
+    }
 
     static readonly string[] BannedTestPackages =
         ["Moq", "FakeItEasy", "JustMock", "Shouldly", "NFluent", "FluentAssertions", "xunit.assert"];
@@ -80,7 +106,7 @@ public sealed class ProjectPolicyTests
         violations.AssertNone("Test libraries");
     }
 
-    static readonly string[] NotPacked = ["Iodine.Validation.CSUI"];
+    static readonly string[] NotPacked = [];
 
     [Fact]
     public void Every_shipped_library_packs_as_a_preview_with_its_notices()

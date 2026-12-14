@@ -28,6 +28,7 @@ cat > "$work/NuGet.config" <<XML
       <package pattern="Iodine.CSUI" />
       <package pattern="Iodine.CSUI.*" />
       <package pattern="Iodine.Headless.CSUI" />
+      <package pattern="Iodine.Validation.CSUI" />
     </packageSource>
     <packageSource key="dependencies">
       <package pattern="*" />
