@@ -1,5 +1,7 @@
 # Optimization history
 
+These are historical experiments. The GPUI comparisons describe the retired prototype. See [the current benchmark](../design/performance.md) for CSUI measurements.
+
 ## Rounds of fixes after phase 8
 
 > **Rerun on a quiet machine at the end of phase 8, then fixed in two rounds.** The quiet rerun found the table benchmark 1.4–1.7× slower, for every model, than the run before the text system. An earlier version of this note blamed another process loading the machine. That was wrong: three quiet runs, one with a warm-up of 60 passes instead of 8, agreed within 5%. Measured since, the time had three causes:
@@ -58,7 +60,7 @@
 
 ## Signals core: from objects to handles
 
-The signals graph started as one GC object per effect, memo and owner, each with its own growable arrays of sources and observers. It now lives in per-thread arrays: one record per graph node, one per dependency link, and typed value stores, all addressed by index-and-generation handles (see [Prototype B](../design/architecture.md#prototype-b-signals)). The app code and the machine are the same; each column is one full benchmark run. Paint and layout vary by about 15% between separate runs, so the table compares the update phase and allocation, which the graph controls.
+The signals graph started as one GC object per effect, memo and owner, each with its own growable arrays of sources and observers. It now lives in per-thread arrays: one record per graph node, one per dependency link, and typed value stores, all addressed by index-and-generation handles (see [Signals](../design/architecture.md#signals)). The app code and the machine are the same; each column is one full benchmark run. Paint and layout vary by about 15% between separate runs, so the table compares the update phase and allocation, which the graph controls.
 
 | signals | objects | handles | change |
 |---|---:|---:|---:|
@@ -173,7 +175,7 @@ After restyling, what signals still allocated came from text and lists:
 - A formatted text such as the counter made a new string on every change.
 - Each `For` list kept a second copy of its diff buffers, grown on its first reorder. A new window's first swap allocated 67 KB.
 
-Text now lives in a per-thread arena and is written by a builder, and lists share one set of diff buffers per thread ([Prototype B](../design/architecture.md#prototype-b-signals) describes both). Before is the step-4 run behind the scene section; after is the run behind the [benchmark tables](../design/performance.md#benchmark).
+Text now lives in a per-thread arena and is written by a builder, and lists share one set of diff buffers per thread ([Signals](../design/architecture.md#signals) describes both). Before is the step-4 run behind the scene section; after is the run behind the [benchmark tables](../design/performance.md#benchmark).
 
 | signals | before | after | change |
 |---|---:|---:|---:|

@@ -20,7 +20,7 @@ The cases are the pointer (move, down, up, wheel, and a trackpad's pinch), keys 
 - **Tab** and **Shift+Tab** walk focusable nodes in tree order, skip hidden subtrees and wrap at either end. They move focus only when no handler took the key. Which nodes they reach follows the [platform's conventions](building-blocks.md#building-blocks-platform-conventions-collections-selection-and-forms): every control on Windows and Linux, and on macOS only text fields and lists unless Keyboard Navigation is on in System Settings.
 - `node.Focus()` focuses a node. Called while the tree is still being built, it takes effect when the window mounts.
 - `.OnFocus(focused => …)` hears gaining and losing it.
-- A focused node that is freed, or that is inside a list row put aside, gives focus to the nearest node it was within that can hold it, or to none. That happens at the next frame or input: the node store tells the window when the focused node is freed ([freed nodes](architecture.md#prototype-b-signals)), so nothing is checked on frames where focus stays put.
+- A focused node that is freed, or that is inside a list row put aside, gives focus to the nearest node it was within that can hold it, or to none. That happens at the next frame or input: the node store tells the window when the focused node is freed ([freed nodes](architecture.md#signals)), so nothing is checked on frames where focus stays put.
 - **The focus manager.** A window's focus lives in `FocusManager`, apart from the rest of `SignalWindow`. It holds:
   - the focused node and the nodes it is within, which carry the focus states;
   - the last 16 nodes that lost focus, where a popup gives focus back when its own target is gone;

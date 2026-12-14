@@ -70,7 +70,7 @@ A change to a box's size, line height, family, weight, italics, wrapping or line
 
 Under the JIT, shaping the mixed-script line now measures 7–19 µs from run to run, mostly 7–9, against about 7 before. Plain text no longer runs through itemizing and the line breaker, so those methods are compiled with a different profile by the time the mixed line is timed. Shaped alone, or with tiered compilation off, the line takes the same time as before, and Native AOT does not tier.
 
-The table benchmark's rows exercise the same paths. Creating 10,000 rows shapes 30,000 labels: layout, shaping included, takes 4.9 ms in signals and 4.8–5.2 ms in GPUI, which share the shaper. The two ranges in the table are two runs: those operations take tens of nanoseconds, and the median moves by a step of the timer.
+The table benchmark's rows exercise the same paths. Creating 10,000 rows shapes 30,000 labels during layout. The two ranges in the table are two runs: those operations take tens of nanoseconds, and the median moves by a step of the timer.
 
 > **Decisions for colour fonts, LCD text and rich text (phase 5e)**
 > - *Kept: COLR version 1 painted on the CPU into the colour atlas.* A glyph is painted once per size and colour, as a PNG emoji is decoded once, so the GPU path stays one sprite per glyph. Painting one of the test font's glyphs at 32 px takes 6.5–7.7 µs (7.2 under Native AOT), against 1.7–1.8 (1.9) to rasterize an outline glyph, and nothing is allocated. Painting on the GPU would have meant a gradient and clip pipeline for text alone, for a cost met once per glyph.

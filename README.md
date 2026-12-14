@@ -93,7 +93,7 @@ An app can also reference `src/Iodine.CSUI/Iodine.CSUI.csproj` in the clone inst
 
 ## What's in it
 
-- **Updates touch only what changed.** The UI is built once and patched in place. A changed signal re-runs only the bindings that read it, and a colour change edits last frame's GPU scene directly: selecting a row in a 1,000-row table takes under 0.01 ms of CPU, and the whole frame, with the GPU redrawing the window, about 3.1 ms ([the committed run](bench-results/results.md)).
+- **Updates touch only what changed.** The UI is built once and patched in place. A changed signal re-runs only the bindings that read it, and a colour change edits last frame's GPU scene directly: selecting a row in a 1,000-row table takes under 0.01 ms of CPU, and the whole frame, with the GPU redrawing the window, about 1.4 ms ([the committed run](bench-results/results.md)).
 - **No garbage on steady interaction frames.** Hovering, scrolling, typing into a field, animating, dragging and switching themes allocate nothing: about 60 such frames are tests that fail on a single byte, on the CPU path and the GPU path, and a check in a real window with input posted from another thread holds the event loop and presenting to the same. Other frames do allocate. A field bound to a `Signal<string>` makes a string per edit, a popup or menu builds its content as it opens, a screen reader's update makes strings for the text it sends, text growing longer than anything it has been grows the stores it lives in, and building or removing UI allocates, a fraction of what a per-frame tree does ([what each costs](docs/design/components-costs.md)).
 - **Native AOT.** No reflection and no code generated at run time. The demo publishes to a 5 MB executable plus four native libraries, and an idle window uses no CPU.
 - **Layout.** Flexbox with wrapping, grids with named areas and subgrids, sticky boxes, and virtual lists of 100,000 rows.
@@ -190,7 +190,7 @@ dotnet run -c Release --project samples/Iodine.CSUI.Demo -- --services
 
 - **The guide**, a page per area from getting started to the Mac skin, is in [site/content](site/content). `python3 -I site/build.py` builds it into `site/public`.
 - **How each part works**, the decisions behind it and what it costs, is in [docs/design](docs/design). [AGENTS.md](AGENTS.md) says which file covers what.
-- **Performance**: [docs/design/performance.md](docs/design/performance.md) has the benchmark against a frozen port of GPUI, its method and every table.
+- **Performance**: [docs/design/performance.md](docs/design/performance.md) describes the table and grid benchmarks, their method and the recorded results.
 - **Terms**: [docs/CONTEXT.md](docs/CONTEXT.md).
 
 ## Contributing
