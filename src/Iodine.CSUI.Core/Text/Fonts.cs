@@ -274,6 +274,8 @@ internal sealed class FontInstance
 public sealed class FontCollection : IDisposable
 {
     internal const int MaxSlots = 255;
+    const int MaxClusterLength = 256;
+    const int MaxClustersPerStyle = 1024;
 
     /// <summary>Represents the font slot that draws nothing, which shaping gives control characters.</summary>
     public const byte NoFont = 255;
@@ -283,7 +285,8 @@ public sealed class FontCollection : IDisposable
     readonly Dictionary<(string, int, string?), FontFace?> _faces = new();
     readonly Dictionary<(FontFace, int, int), byte> _slots = new();
     readonly Dictionary<(int Family, int Weight, bool Italic), FontFace> _families = new();
-    readonly Dictionary<(int Cp, bool Emoji, int Weight), FontFace?> _fallbacks = new();
+    readonly Dictionary<(FontFace Primary, int Cp, bool Emoji, int Weight), FontFace?> _fallbacks = new();
+    readonly Dictionary<(FontFace Primary, bool Emoji, int Weight), Dictionary<string, FontFace?>> _clusterFallbacks = new();
     readonly SystemFonts _system = SystemFonts.Create();
 
     /// <summary>Initializes a new instance of the <see cref="FontCollection"/> class.</summary>
@@ -362,6 +365,7 @@ public sealed class FontCollection : IDisposable
 
         _families.Clear();
         _fallbacks.Clear();
+        _clusterFallbacks.Clear();
     }
 
     /// <summary>The registered face of <paramref name="family"/> that best fits a weight and style: the right style first, then the nearest weight; a variable face fits every weight on its axis.</summary>
@@ -461,19 +465,53 @@ public sealed class FontCollection : IDisposable
     }
 
     /// <summary>
-    /// A face for a grapheme cluster that the primary face lacks: asks the system font manager (the cluster's
-    /// text, so it can weigh every code point), and caches the answer by the cluster's first code point.
+    /// The platform chooses a fallback for the whole cluster relative to the primary face. A mark on its own
+    /// and the same mark attached to a letter can need different faces, even when both lack only the mark.
     /// </summary>
-    internal FontFace? Fallback(FontFace primary, ReadOnlySpan<char> cluster, int cp, bool emoji, int weight)
+    internal FontFace? Fallback(FontFace primary, ReadOnlySpan<char> cluster, int cp, bool emoji, int weight, bool privateText)
     {
         SyncRegistry();
-        var key = (cp, emoji, weight);
-        if (_fallbacks.TryGetValue(key, out var face))
+        if (privateText || cluster.Length > MaxClusterLength)
         {
+            return FindFallback(primary, cluster, cp, emoji, weight);
+        }
+
+        if (cluster.Length == (cp > char.MaxValue ? 2 : 1))
+        {
+            var key = (primary, cp, emoji, weight);
+            if (!_fallbacks.TryGetValue(key, out var face))
+            {
+                face = FindFallback(primary, cluster, cp, emoji, weight);
+                _fallbacks[key] = face;
+            }
+
             return face;
         }
 
-        face = _registered.Count > 0 ? RegisteredCovering(cp, emoji) : null;
+        var style = (primary, emoji, weight);
+        if (!_clusterFallbacks.TryGetValue(style, out var clusters))
+        {
+            _clusterFallbacks[style] = clusters = new(StringComparer.Ordinal);
+        }
+
+        var lookup = clusters.GetAlternateLookup<ReadOnlySpan<char>>();
+        if (!lookup.TryGetValue(cluster, out var fallback))
+        {
+            if (clusters.Count == MaxClustersPerStyle)
+            {
+                clusters.Clear();
+            }
+
+            fallback = FindFallback(primary, cluster, cp, emoji, weight);
+            lookup[cluster] = fallback;
+        }
+
+        return fallback;
+    }
+
+    FontFace? FindFallback(FontFace primary, ReadOnlySpan<char> cluster, int cp, bool emoji, int weight)
+    {
+        var face = _registered.Count > 0 ? RegisteredCovering(cp, emoji) : null;
         if (face == null)
         {
             if (emoji && Emoji is { } e && e.Covers(cp))
@@ -504,7 +542,6 @@ public sealed class FontCollection : IDisposable
                 }
             }
         }
-        _fallbacks[key] = face;
         return face;
     }
 

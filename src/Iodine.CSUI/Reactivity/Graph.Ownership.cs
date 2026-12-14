@@ -1,0 +1,282 @@
+using System.Runtime.CompilerServices;
+
+namespace Iodine.CSUI;
+
+internal sealed partial class Graph
+{
+    /// <summary>
+    /// A new owner. It sees the context values the code creating it sees: those of its parent, or for a
+    /// detached owner (a list row, a branch) those of the owner running now. An owner's record keeps them in
+    /// <see cref="NodeData.Target"/>, which owners do not otherwise use. A detached owner made while a computation
+    /// runs keeps that computation in <see cref="NodeData.Slot"/> and <see cref="NodeData.Aux"/>, also unused by
+    /// owners, so that <see cref="RunTop"/> brings it up to date before anything the owner holds.
+    /// </summary>
+    internal Owner CreateOwner(int parent, ContextFrame? provide = null)
+    {
+        var frame = FrameAt(parent != 0 ? parent : CurrentOwner);
+        if (provide != null)
+        {
+            provide.Next = frame;
+            frame = provide;
+        }
+        int id = AllocNode(NodeKind.Owner, parent);
+        ref var n = ref Nodes[id];
+        n.Target = frame;
+        if (parent == 0 && CurrentOwner != 0)
+        {
+            n.Slot = CurrentOwner;
+            n.Aux = Nodes[CurrentOwner].Gen;
+        }
+
+        return new Owner(id, n.Gen);
+    }
+
+    /// <summary>The context values seen from <paramref name="node"/>: those of the nearest owner at or above it.</summary>
+    internal ContextFrame? FrameAt(int node)
+    {
+        for (int n = node; n != 0; n = Nodes[n].Parent)
+        {
+            if (Nodes[n].Kind == NodeKind.Owner)
+            {
+                return Unsafe.As<ContextFrame>(Nodes[n].Target);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The value provided for <paramref name="key"/> nearest the code running now, or null.</summary>
+    internal object? FindContext(int key)
+    {
+        for (var f = FrameAt(CurrentOwner != 0 ? CurrentOwner : Listener); f != null; f = f.Next)
+        {
+            if (f.Key == key)
+            {
+                return f.Value;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// An effect threw: hand the error to the nearest error boundary above it. Returns false when there is
+    /// none (or the boundary is itself failing), and the error goes on up as before.
+    /// </summary>
+    bool RouteError(int effect, Exception error)
+    {
+        for (var f = FrameAt(Nodes[effect].Parent); f != null; f = f.Next)
+        {
+            if (f.Key == ContextFrame.ErrorKey && Unsafe.As<IErrorSink>(f.Value).Report(error))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>The owner new nodes would belong to now, as a handle that knows when it is gone; default when none.</summary>
+    internal Owner CurrentOwnerHandle => CurrentOwner == 0 ? default : new Owner(CurrentOwner, Nodes[CurrentOwner].Gen);
+
+    /// <summary>
+    /// The outermost owner around what runs now, following list rows and branches up through the computations that
+    /// made them: a window's root, or a root the app made. What a model object starts late joins it, so it lasts as
+    /// long as the window using the model, not one row or branch of it.
+    /// </summary>
+    internal Owner LastingOwner()
+    {
+        int found = 0;
+        for (int id = CurrentOwner; id != 0; id = Above(id))
+        {
+            if (Nodes[id].Kind == NodeKind.Owner)
+            {
+                found = id;
+            }
+        }
+
+        return found == 0 ? default : new Owner(found, Nodes[found].Gen);
+    }
+
+    /// <summary>
+    /// Run code that <paramref name="owner"/> made but the frame loop calls (a timer, a frame callback) as if
+    /// inside it: what it makes belongs to the owner, context reads see the owner's, nothing is tracked, and an
+    /// error goes to the nearest error boundary above the owner, or on up as before when there is none. Once the owner
+    /// is gone the code doesn't run: its cleanup should have stopped it, and what it made would belong to nothing.
+    /// </summary>
+    internal void RunAs<TArg>(Owner owner, Action<TArg> action, TArg arg)
+    {
+        if (owner.Id != 0 && !IsLive(owner.Id, owner.Gen))
+        {
+            return;
+        }
+
+        var (pl, po) = (Listener, CurrentOwner);
+        Listener = 0;
+        CurrentOwner = owner.Id;
+        try { action(arg); }
+        catch (Exception error)
+        {
+            Listener = pl; CurrentOwner = po;
+            if (IsLive(owner.Id, owner.Gen) && RouteErrorFrom(owner.Id, error))
+            {
+                return;
+            }
+
+            throw;
+        }
+        Listener = pl;
+        CurrentOwner = po;
+    }
+
+    /// <summary>
+    /// Hand an error from work <paramref name="owner"/> started but that ended later (an await) to the nearest error
+    /// boundary above the owner. Returns false when the owner is gone or no boundary takes it.
+    /// </summary>
+    internal bool TryRouteError(Owner owner, Exception error) =>
+        owner.Id != 0 && IsLive(owner.Id, owner.Gen) && RouteErrorFrom(owner.Id, error);
+
+    /// <summary>As <see cref="RouteError"/>, for code run under <paramref name="node"/>: the nearest boundary at or above it.</summary>
+    bool RouteErrorFrom(int node, Exception error)
+    {
+        for (var f = FrameAt(node); f != null; f = f.Next)
+        {
+            if (f.Key == ContextFrame.ErrorKey && Unsafe.As<IErrorSink>(f.Value).Report(error))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Creates an effect. <paramref name="apply"/> is only for a binding to an object (<paramref name="target"/>); it goes in the side table.</summary>
+    internal Effect CreateEffect(ComputeOps ops, object fn, object? target, object? apply, int slot = 0, int aux = 0)
+    {
+        int id = AllocNode(NodeKind.Effect, CurrentOwner);
+        ref var n = ref Nodes[id];
+        n.Ops = ops; n.Fn = fn; n.Target = target;
+        if (apply != null)
+        {
+            _applies[id] = apply;
+            n.Marks |= NodeMarks.Apply;
+        }
+        n.Slot = slot; n.Aux = aux;
+        int gen = n.Gen;
+        Update(id);
+        FlushQueued();
+        return new Effect(id, gen);
+    }
+
+    internal Memo<T> CreateMemo<T>(Func<T> fn, IEqualityComparer<T>? eq)
+    {
+        int id = AllocNode(NodeKind.Memo, CurrentOwner);
+        int slot = Store<T>().Alloc();
+        ref var n = ref Nodes[id];
+        n.Ops = MemoOps<T>.Instance; n.Fn = fn; n.Target = eq;
+        n.Slot = slot;
+        n.State = State.Dirty;
+        return new Memo<T>(id, n.Gen);
+    }
+
+    internal int CreateKeyedSource(IKeyedSource owner)
+    {
+        int id = AllocNode(NodeKind.Source, parent: 0);
+        Nodes[id].Target = owner;
+        return id;
+    }
+
+    internal T RunWithOwner<T>(Owner owner, Func<T> fn)
+    {
+        var (pl, po) = (Listener, CurrentOwner);
+        Listener = 0;
+        CurrentOwner = owner.Id;
+        try { return fn(); }
+        finally { Listener = pl; CurrentOwner = po; }
+    }
+
+    internal TResult RunWithOwner<TState, TResult>(Owner owner, TState state, Func<TState, TResult> fn)
+    {
+        var (pl, po) = (Listener, CurrentOwner);
+        Listener = 0;
+        CurrentOwner = owner.Id;
+        try { return fn(state); }
+        finally { Listener = pl; CurrentOwner = po; }
+    }
+
+    internal ValueStore<T> Store<T>()
+    {
+        int key = TypeKey<T>.Id;
+        if (key >= _stores.Length)
+        {
+            Array.Resize(ref _stores, Math.Max(key + 1, _stores.Length * 2));
+        }
+
+        var s = _stores[key];
+        if (s == null)
+        {
+            _stores[key] = s = new ValueStore<T>();
+        }
+
+        return Unsafe.As<ValueStore<T>>(s);
+    }
+
+    internal T ReadMemo<T>(int id, int gen, bool track)
+    {
+        if (!IsLive(id, gen))
+        {
+            throw new ObjectDisposedException(nameof(Memo<T>));
+        }
+
+        if (Nodes[id].State != State.Clean)
+        {
+            UpdateIfNecessary(id);
+            FlushQueued();
+            if (!IsLive(id, gen))
+            {
+                throw new ObjectDisposedException(nameof(Memo<T>));
+            }
+        }
+
+        if (track && Listener != 0)
+        {
+            Track(id);
+        }
+
+        if ((Nodes[id].Marks & NodeMarks.Error) != 0)
+        {
+            _errors[id].Throw();
+        }
+
+        return Store<T>().Values[Nodes[id].Slot];
+    }
+
+    internal void AddCleanup(int owner, Action fn) => AddCleanup(owner, fn, null);
+
+    internal void AddCleanup(int owner, Delegate fn, object? state)
+    {
+        int c;
+        if (_freeCleanup != 0)
+        {
+            c = _freeCleanup;
+            _freeCleanup = _cleanupNext[c];
+        }
+        else
+        {
+            if (_cleanupCount == _cleanupFn.Length)
+            {
+                Array.Resize(ref _cleanupFn, _cleanupCount * 2);
+                Array.Resize(ref _cleanupState, _cleanupCount * 2);
+                Array.Resize(ref _cleanupNext, _cleanupCount * 2);
+            }
+            c = _cleanupCount++;
+        }
+        _cleanupFn[c] = fn;
+        _cleanupState[c] = state;
+        ref var o = ref Nodes[owner];
+        _cleanupNext[c] = (o.Marks & NodeMarks.Cleanups) != 0 ? _cleanupHeads[owner] : 0;
+        _cleanupHeads[owner] = c;
+        o.Marks |= NodeMarks.Cleanups;
+        LiveCleanups++;
+    }
+}

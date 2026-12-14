@@ -1,7 +1,7 @@
 using System.Numerics;
 
 using Iodine.CSUI;
-using Iodine.CSUI.Apps.Signals;
+using Iodine.CSUI.Examples;
 using Iodine.CSUI.Rendering;
 
 namespace Iodine.CSUI.Bench;

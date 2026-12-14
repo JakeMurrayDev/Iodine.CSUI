@@ -7,11 +7,11 @@
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
-    <!-- The test suite's colour font, written in code: colour glyph painting is timed with it. -->
-    <Compile Include="../../tests/Iodine.CSUI.Tests/TestColorFont.cs" Link="TestColorFont.cs" />
+    <Compile Include="../Fixtures/*.cs" Link="Fixtures/%(Filename)%(Extension)" />
+    <Compile Include="../../samples/Iodine.CSUI.Playground/Examples/*.cs" Link="Examples/%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../../samples/Iodine.CSUI.Apps/Iodine.CSUI.Apps.csproj" />
+    <ProjectReference Include="../../src/Iodine.CSUI/Iodine.CSUI.csproj" />
     <ProjectReference Include="../../src/Iodine.CSUI.Testing/Iodine.CSUI.Testing.csproj" />
     <ProjectReference Include="../../src/Iodine.Headless.CSUI/Iodine.Headless.CSUI.csproj" />
     <ProjectReference Include="../../src/Iodine.CSUI.Skins.Mac/Iodine.CSUI.Skins.Mac.csproj" />

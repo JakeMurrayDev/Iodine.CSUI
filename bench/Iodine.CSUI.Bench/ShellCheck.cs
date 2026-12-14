@@ -1,5 +1,5 @@
 using Iodine.CSUI;
-using Iodine.CSUI.Apps.Signals;
+using Iodine.CSUI.Examples;
 using Iodine.CSUI.Rendering;
 using SDL;
 
@@ -71,7 +71,7 @@ static unsafe class ShellCheck
         }
         else
         {
-            Console.WriteLine("menus: checked on macOS only; run the demo's services page to see them");
+            Console.WriteLine("menus: checked on macOS only; run Playground's services page to see them");
         }
 
         TrayCheck(page);
@@ -930,7 +930,7 @@ static unsafe class ShellCheck
 
     /// <summary>
     /// What a drag out of the app hands AppKit, short of starting it: a real session follows the real pointer and
-    /// would drop wherever it is, so the drag itself is tried by hand (a card from the demo's board to TextEdit).
+    /// would drop wherever it is, so the drag itself is tried by hand (a card from the services board to TextEdit).
     /// </summary>
     static void MacDragParts()
     {

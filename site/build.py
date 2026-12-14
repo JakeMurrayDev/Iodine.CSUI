@@ -14,7 +14,7 @@ A page fragment shows code with placeholders:
     <codeblock lang="xml" title="Counter.csproj">...</codeblock>   code that is not C# (xml, shell)
 
 C# is highlighted here, at build time, into spans; the pages need no script to show it. Headings get ids and
-the "on this page" list; screenshots are copied from docs/ and scaled down with macOS's sips. At the end the
+the "on this page" list; screenshots are copied from docs/assets/ and scaled down with macOS's sips. At the end the
 output is checked: every internal link and anchor resolves, every asset exists, nothing is fetched from
 elsewhere. The build fails on any problem.
 """
@@ -75,7 +75,7 @@ PAGES = [
      "How interaction frames stay free of allocation, and what the benchmark measures."),
 ]
 
-# Screenshots copied from docs/, by name, with the longest side they are scaled to.
+# Screenshots copied from docs/assets/, by name, with the longest side they are scaled to.
 SCREENSHOTS = {
     "table-signals": 1600,
     "gallery-signals": 1600,
@@ -584,13 +584,10 @@ def copy_assets() -> None:
 
     sips = shutil.which("sips")
     for name, longest in SCREENSHOTS.items():
-        source = DOCS / f"{name}.png"
+        source = DOCS / "assets" / f"{name}.png"
         target = ASSETS / f"{name}.png"
         if not source.exists():
-            if target.exists():
-                warn(f"docs/{name}.png is missing; keeping the copy already in public/assets")
-            else:
-                fail(f"docs/{name}.png is missing")
+            fail(f"docs/assets/{name}.png is missing")
             continue
         if target.exists() and target.stat().st_mtime >= source.stat().st_mtime:
             continue
@@ -598,9 +595,9 @@ def copy_assets() -> None:
             done = subprocess.run(["sips", "-Z", str(longest), str(source), "--out", str(target)],
                                   stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
             if done.returncode != 0:
-                fail(f"sips could not scale docs/{name}.png: {done.stderr.strip()}")
+                fail(f"sips could not scale docs/assets/{name}.png: {done.stderr.strip()}")
         else:
-            warn(f"sips is not available (it comes with macOS): copying docs/{name}.png at full size")
+            warn(f"sips is not available (it comes with macOS): copying docs/assets/{name}.png at full size")
             shutil.copyfile(source, target)
 
 

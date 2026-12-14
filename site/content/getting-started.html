@@ -81,11 +81,11 @@ dotnet test
 
 <h2>The samples</h2>
 
-<p>The repository's demo opens the sample pages. Each is a short file in <code>samples/Iodine.CSUI.Apps</code> worth reading next to these pages.</p>
+<p>Playground opens each example in its own window. Each is a short file in <code>samples/Iodine.CSUI.Playground/Examples</code> worth reading next to these pages.</p>
 
 <codeblock lang="shell">
-cd samples/Iodine.CSUI.Demo
-dotnet run -c Release                   # the table of 1,000 rows
+cd samples/Iodine.CSUI.Playground
+dotnet run -c Release -- --table        # the table of 1,000 rows
 dotnet run -c Release -- --form         # text fields and a text area
 dotnet run -c Release -- --gallery      # drawing
 dotnet run -c Release -- --layout       # wrapping, grids, a virtual list
@@ -96,7 +96,7 @@ dotnet run -c Release -- --services     # drag and drop, themes, shortcuts
 
 <h3>Publishing</h3>
 
-<p>A Native AOT build makes one executable. The demo's is about 5 MB, with SDL3, wgpu-native, HarfBuzz and AccessKit as libraries beside it.</p>
+<p>A Native AOT build makes one executable. Playground's is about 8.5 MB on macOS arm64, with SDL3, wgpu-native, HarfBuzz and AccessKit as libraries beside it.</p>
 
 <codeblock lang="shell">
 dotnet publish src/Counter -c Release -r osx-arm64 -o out

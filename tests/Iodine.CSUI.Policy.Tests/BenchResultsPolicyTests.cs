@@ -4,7 +4,7 @@ namespace Iodine.CSUI.Policy.Tests;
 
 /// <summary>
 /// The numbers the documentation quotes come from committed benchmark results: a table copied from a result file
-/// stays identical to it, and every link into <c>bench-results</c> names a file that is there.
+/// stays identical to it, and every link into <c>docs/performance</c> names a file that is there.
 /// </summary>
 public sealed partial class BenchResultsPolicyTests
 {
@@ -58,11 +58,6 @@ public sealed partial class BenchResultsPolicyTests
             {
                 string target = link.Groups["path"].Value;
                 string full = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(path)!, target));
-                if (!full.StartsWith(Path.Combine(Repository.Root, "bench-results"), StringComparison.Ordinal))
-                {
-                    full = Path.Combine(Repository.Root, "bench-results", Path.GetFileName(target));
-                }
-
                 if (!File.Exists(full))
                 {
                     violations.Add(Repository.Relative(path), "links to " + target + ", which is not committed");
@@ -94,12 +89,12 @@ public sealed partial class BenchResultsPolicyTests
         return blocks;
     }
 
-    [GeneratedRegex(@"<!-- from (?<file>bench-results/[\w.-]+)#(?<name>[\w-]+) -->\n(?<body>.*?)\n<!-- /from -->", RegexOptions.Singleline)]
+    [GeneratedRegex(@"<!-- from (?<file>docs/performance/[\w.-]+)#(?<name>[\w-]+) -->\n(?<body>.*?)\n<!-- /from -->", RegexOptions.Singleline)]
     private static partial Regex Block();
 
     [GeneratedRegex(@"<!-- table: (?<name>[\w-]+) -->\n(?<body>.*?)\n<!-- /table -->", RegexOptions.Singleline)]
     private static partial Regex Source();
 
-    [GeneratedRegex(@"\((?<path>(?:\.\./)*bench-results/[\w.-]+\.(?:md|json))(?:#[\w-]*)?\)|href=""(?<path>[^""]*bench-results/[\w.-]+\.(?:md|json))""")]
+    [GeneratedRegex(@"\((?<path>(?:\.\./)*(?:docs/)?performance/[\w.-]+\.(?:md|json))(?:#[\w-]*)?\)|href=""(?<path>[^""]*docs/performance/[\w.-]+\.(?:md|json))""")]
     private static partial Regex Link();
 }

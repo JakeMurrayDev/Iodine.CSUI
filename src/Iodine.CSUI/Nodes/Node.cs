@@ -1,0 +1,608 @@
+using System.Runtime.CompilerServices;
+
+namespace Iodine.CSUI;
+
+/// <summary>Represents a retained UI node: a handle, an index and a generation, into the thread's node store.</summary>
+/// <remarks>
+/// <para>A node is a handle the way <see cref="Effect"/> and <see cref="Memo{T}"/> are handles into the reactive graph.
+/// Components are plain functions that run once and return a tree of these. Afterwards only the effects bound to
+/// individual properties run again, and they write straight into the store, marking just the layout or just the paint
+/// as stale.</para>
+/// <para>A node is freed when <c>For</c> or <c>Show</c> drops it, or when its window is disposed. A handle to a freed
+/// node reports <see cref="IsAlive"/> as <see langword="false"/>, and using it throws.</para>
+/// </remarks>
+public readonly struct Node : IStyledNode, IEquatable<Node>
+{
+    readonly UiStore? _store;
+    internal readonly int Id, Gen;
+
+    internal Node(UiStore store, int id, int gen) { _store = store; Id = id; Gen = gen; }
+
+    Node IStyledNode.Node => this;
+
+    /// <summary>The store the node lives in. A default handle has none, and using it throws as a freed one does.</summary>
+    internal UiStore Store
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get
+        {
+            var s = _store;
+            if (s is null)
+            {
+                UiStore.ThrowFreed();
+            }
+
+            return s;
+        }
+    }
+
+    /// <summary>Gets a value indicating whether the node still exists.</summary>
+    /// <value><see langword="true"/> if the handle names a live node; otherwise, <see langword="false"/>, as for a
+    /// freed node or a default handle.</value>
+    public bool IsAlive => _store is { } s && s.Tree.IsLive(Id, Gen);
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// A style shared with other nodes is copied for this node first, and the node's layout is invalidated.
+    /// </remarks>
+    public ref Style StyleRef => ref Store.MutableStyle(this);
+
+    /// <summary>Gets the node's current style.</summary>
+    /// <value>The style, shared with identical nodes; read-only.</value>
+    public ref readonly Style Style => ref Store.Tree.StyleOf(Store.Check(this));
+
+    /// <summary>Adds <paramref name="child"/> after the node's other children.</summary>
+    /// <param name="child">The node to add. It must not have a parent yet.</param>
+    /// <returns>The node.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="child"/> already has a parent.</exception>
+    public Node Child(Node child)
+    {
+        Store.AddChild(this, child);
+        return this;
+    }
+
+    /// <summary>Adds <paramref name="children"/>, in order, after the node's other children.</summary>
+    /// <param name="children">The nodes to add. None may have a parent yet.</param>
+    /// <returns>The node.</returns>
+    /// <exception cref="InvalidOperationException">One of <paramref name="children"/> already has a parent.</exception>
+    public Node Children(params ReadOnlySpan<Node> children)
+    {
+        var store = Store;
+        foreach (var c in children)
+        {
+            store.AddChild(this, c);
+        }
+
+        return this;
+    }
+
+    /// <summary>Gets the node's current children, in order.</summary>
+    /// <value>The children.</value>
+    /// <remarks>
+    /// Reading it allocates an iterator: it is for tools and tests, not frames. <see cref="FirstChild"/> and
+    /// <see cref="NextSibling"/> walk the tree without allocating.
+    /// </remarks>
+    public IEnumerable<Node> ChildNodes => Store.ChildrenOf(this);
+
+    /// <summary>Gets the node holding this one.</summary>
+    /// <value>The parent, or <c>default</c> (not alive) for a root or a node not yet added.</value>
+    public Node Parent => Link(Store.Tree.Parent(Store.Check(this)));
+
+    /// <summary>Gets the node's first child.</summary>
+    /// <value>The first child, or <c>default</c> if the node has none.</value>
+    /// <remarks>With <see cref="NextSibling"/>, it walks the tree without allocating.</remarks>
+    public Node FirstChild => Link(Store.Tree.FirstChild(Store.Check(this)));
+
+    /// <summary>Gets the next child of this node's parent.</summary>
+    /// <value>The next sibling, or <c>default</c> after the last.</value>
+    public Node NextSibling => Link(Store.Tree.NextSibling(Store.Check(this)));
+
+    Node Link(int id) => id == 0 ? default : _store!.NodeOf(id);
+
+    /// <summary>
+    /// Adds a handler called when the node is clicked: the primary button pressed and let go over it.
+    /// </summary>
+    /// <param name="handler">The handler, given the click.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// The node becomes a button: it becomes <see cref="Focusable"/>, a stop for Tab, and while it has focus Enter
+    /// clicks it too, and so does Space when let go, as with a native button. Key handlers hear those keys first, so
+    /// one can give Enter another meaning. A surface only the pointer should use, such as a backdrop that closes a
+    /// popup, says <c>Focusable(false)</c>. A node can have several click handlers: the one added last runs first.
+    /// </remarks>
+    public Node OnClick(Action<ClickEvent> handler) { Store.SetClick(this, handler); return this; }
+
+    /// <summary>Adds a handler called when a mouse button, finger or pen presses the node.</summary>
+    /// <param name="handler">The handler, given the press.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>Handlers add up, the one added last running first.</remarks>
+    public Node OnMouseDown(Action<MouseDownEvent> handler) { Store.SetMouseDown(this, handler); return this; }
+
+    /// <summary>Adds a handler called when the pointer comes over the node or leaves it.</summary>
+    /// <param name="handler">The handler, given <see langword="true"/> as the pointer comes over the node and
+    /// <see langword="false"/> as it leaves.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>Handlers add up, the one added last running first.</remarks>
+    public Node OnHover(Action<bool> handler) { Store.SetHover(this, handler); return this; }
+
+    /// <summary>
+    /// Adds a handler called when the button that pressed the node, or a node inside it, comes up, wherever the pointer
+    /// is then.
+    /// </summary>
+    /// <param name="handler">The handler, given the release.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// It ends a press or a drag that began here (see <see cref="OnMouseMove"/>). Pressed nodes hear it innermost
+    /// first, before any click. Handlers add up, the one added last running first.
+    /// </remarks>
+    public Node OnMouseUp(Action<MouseUpEvent> handler) { Store.SetMouseUp(this, handler); return this; }
+
+    /// <summary>
+    /// Adds a handler called for the wheel or trackpad over the node, innermost first and before the node scrolls.
+    /// </summary>
+    /// <param name="handler">The handler, given the wheel event. It returns <see langword="true"/> to take the event,
+    /// or <see langword="false"/> to let it go on to the node's own scrolling and the nodes around it.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// Handlers add up: the one added last hears the event first, and returning <see langword="true"/> stops the
+    /// others.
+    /// </remarks>
+    public Node OnWheel(Func<ScrollWheelEvent, bool> handler) { Store.SetWheel(this, handler); return this; }
+
+    /// <summary>Adds a handler called as two fingers pinch or spread over the node, on a trackpad or a touch screen.</summary>
+    /// <param name="handler">The handler, given the pinch. It returns <see langword="true"/> to take it, or
+    /// <see langword="false"/> to let it go on to the nodes around it.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// The innermost node under the pointer whose handler takes the pinch as it begins hears the rest of it, wherever the
+    /// pointer goes, until it ends. Multiply each event's <see cref="PinchEvent.Scale"/> for the scale since it began.
+    /// Handlers add up: the one added last hears the event first, and returning <see langword="true"/> stops the others.
+    /// </remarks>
+    public Node OnPinch(Func<PinchEvent, bool> handler) { Store.SetPinch(this, handler); return this; }
+
+    /// <summary>
+    /// Adds a handler called when the pointer moves over the node, and wherever it moves while a press that began on
+    /// the node is held.
+    /// </summary>
+    /// <param name="handler">The handler, given the move.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// A press on the node captures the pointer until the button is released. Handlers add up, the one added last
+    /// running first.
+    /// </remarks>
+    public Node OnMouseMove(Action<MouseMoveEvent> handler)
+    {
+        ref var h = ref Store.InputRef(this);
+        h.MouseMove = h.MouseMove is { } earlier ? handler + earlier : handler;
+        return this;
+    }
+
+    /// <summary>
+    /// Adds a handler called for a key pressed while this node or one inside it has focus, innermost first.
+    /// </summary>
+    /// <param name="handler">The handler, given the key. It returns <see langword="true"/> when it handled the key, to
+    /// stop it going further up.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// Keys no node handles fall to the window: Tab moves focus. A node can have several handlers: the one added last
+    /// hears the key first, and returning <see langword="true"/> stops the others.
+    /// </remarks>
+    public Node OnKeyDown(Func<KeyDownEvent, bool> handler)
+    {
+        ref var h = ref Store.InputRef(this);
+        h.KeyDown = Before(handler, h.KeyDown);
+        return this;
+    }
+
+    /// <summary>
+    /// Adds a handler called for a key released while this node or one inside it has focus, as <see cref="OnKeyDown"/>
+    /// is for a key pressed.
+    /// </summary>
+    /// <param name="handler">The handler, given the key. It returns <see langword="true"/> when it handled the key, to
+    /// stop it going further up.</param>
+    /// <returns>The node.</returns>
+    public Node OnKeyUp(Func<KeyUpEvent, bool> handler)
+    {
+        ref var h = ref Store.InputRef(this);
+        h.KeyUp = Before(handler, h.KeyUp);
+        return this;
+    }
+
+    /// <summary>
+    /// Adds a handler called for text typed while this node or one inside it has focus, as <see cref="OnKeyDown"/> is
+    /// for keys.
+    /// </summary>
+    /// <param name="handler">The handler, given what the keys produced, after the keyboard layout and dead keys. It
+    /// returns <see langword="true"/> when it handled the text, to stop it going further up.</param>
+    /// <returns>The node.</returns>
+    public Node OnTextInput(Func<TextInputEvent, bool> handler)
+    {
+        ref var h = ref Store.InputRef(this);
+        h.TextInput = Before(handler, h.TextInput);
+        return this;
+    }
+
+    /// <summary>Adds a handler called when the node gains focus or loses it.</summary>
+    /// <param name="handler">The handler, given <see langword="true"/> as the node gains focus and
+    /// <see langword="false"/> as it loses it.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>Handlers add up, the one added last running first.</remarks>
+    public Node OnFocus(Action<bool> handler)
+    {
+        ref var h = ref Store.InputRef(this);
+        h.Focus = h.Focus is { } earlier ? handler + earlier : handler;
+        return this;
+    }
+
+    internal static Func<T, bool> Before<T>(Func<T, bool> later, Func<T, bool>? earlier) =>
+        earlier is null ? later : e => later(e) || earlier(e);
+
+    /// <summary>Makes the node take focus when pressed, and a stop for Tab and Shift+Tab, in tree order.</summary>
+    /// <param name="focusable"><see langword="true"/> to make the node focusable; <see langword="false"/> to keep it
+    /// out of focus and Tab, even once it has a click handler.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>A node with a click handler is focusable already.</remarks>
+    public Node Focusable(bool focusable = true) { Store.SetFocusable(this, focusable); return this; }
+
+    /// <summary>
+    /// Makes a press on the node, or on a node inside it that cannot take focus, leave focus where it is instead of
+    /// moving it to nothing.
+    /// </summary>
+    /// <param name="keeps"><see langword="true"/> to leave focus where it is; <see langword="false"/> to stop.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>A number field's stepper buttons keep the caret in their field this way.</remarks>
+    public Node KeepsFocus(bool keeps = true)
+    {
+        if (keeps)
+        {
+            Store.GainFlag(this, UiFlags.KeepsFocus);
+        }
+        else
+        {
+            Store.SetFlag(this, UiFlags.KeepsFocus, false);
+        }
+
+        return this;
+    }
+
+    /// <summary>
+    /// Sets whether Tab and Shift+Tab stop at the node, as they do at every focusable node unless told otherwise.
+    /// </summary>
+    /// <param name="stop"><see langword="true"/> to make the node a Tab stop; <see langword="false"/> to have Tab pass
+    /// it by.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// An item of a group that moves focus with the arrow keys says <see langword="false"/> for all but the group's
+    /// current item, so Tab enters the group at that item and leaves from it. The node can still take focus by press,
+    /// by key or from <see cref="Focus"/>.
+    /// </remarks>
+    public Node TabStop(bool stop = true) { Store.SetFlag(this, UiFlags.NotTabStop, !stop); return this; }
+
+    /// <summary>
+    /// Keeps the node focusable while it is disabled: it stays a Tab stop, can take focus, and keeps focus when it
+    /// becomes disabled.
+    /// </summary>
+    /// <param name="focusable"><see langword="true"/> to keep the node focusable while disabled;
+    /// <see langword="false"/> to stop.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// While disabled the node takes no clicks, presses or keys, which go on to its ancestors, so the arrow keys still
+    /// move through a group past a disabled item. It is for controls a person should still find, such as a disabled tab
+    /// or toolbar button, or one that disables itself while it works.
+    /// </remarks>
+    public Node FocusableWhenDisabled(bool focusable = true) { Store.SetFlag(this, UiFlags.FocusableDisabled, focusable); return this; }
+
+    /// <summary>Sets whether Enter clicks the node while it has focus, as it does a button; Space still does.</summary>
+    /// <param name="on"><see langword="true"/> to have Enter click the node; <see langword="false"/> to leave Enter to
+    /// the nodes around it.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// A check box or a radio button says <see langword="false"/>, so a form or a dialog can take Enter.
+    /// </remarks>
+    public Node ActivateOnEnter(bool on = true) { Store.SetFlag(this, UiFlags.NoEnterActivation, !on); return this; }
+
+    /// <summary>
+    /// Sets whether Space clicks the node as it goes down rather than as it comes up, its release then doing nothing,
+    /// as a native toolbar's buttons do.
+    /// </summary>
+    /// <param name="on"><see langword="true"/> to click as Space goes down; <see langword="false"/> to click as it
+    /// comes up.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// It is for the buttons of a group the arrow keys move through: a toolbar, a toggle group, a tab list, a menubar.
+    /// </remarks>
+    public Node PressOnKeyDown(bool on = true)
+    {
+        if (on || (Store.Ui[Store.Check(this)].Flags & UiFlags.Input) != 0)
+        {
+            Store.InputRef(this).PressOnKeyDown = on;
+        }
+
+        return this;
+    }
+
+    /// <summary>
+    /// Makes the node a place that moves its window when dragged, as a title bar does: a press on it, or on what it holds
+    /// that takes no press of its own, drags the window through the OS, and a double click there does what one on the
+    /// platform's title bars does (on macOS by the choice in System Settings, on Windows maximize or restore).
+    /// </summary>
+    /// <param name="on"><see langword="true"/> to drag the window from the node; <see langword="false"/> to stop.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// A press that drags the window never reaches the window's content. A button, a field or anything else that takes
+    /// presses inside the node keeps its own, and so does an overlay drawn over it. It works in a window on screen; a
+    /// host that can't move its window ignores it. A custom title bar, in a window opened with
+    /// <see cref="TitleBarStyle.Hidden"/> or <see cref="TitleBarStyle.None"/>, is made this way.
+    /// </remarks>
+    public Node WindowDrag(bool on = true)
+    {
+        if (on || (Store.Ui[Store.Check(this)].Flags & UiFlags.Input) != 0)
+        {
+            Store.InputRef(this).WindowDrag = on;
+            Store.HasWindowDrag |= on;
+        }
+
+        return this;
+    }
+
+    /// <summary>
+    /// Makes the node the default button of the dialog or window around it: Enter presses it when nothing that has focus
+    /// takes Enter, as when focus is in a text field.
+    /// </summary>
+    /// <param name="on"><see langword="true"/> to make it the default button; <see langword="false"/> to stop.</param>
+    /// <returns>The node.</returns>
+    public Node DefaultButton(bool on = true) => DialogButton(on ? DialogButtonRole.Default : DialogButtonRole.None);
+
+    /// <summary>
+    /// Makes the node the cancel button of the dialog or window around it: Escape presses it when nothing else takes
+    /// Escape.
+    /// </summary>
+    /// <param name="on"><see langword="true"/> to make it the cancel button; <see langword="false"/> to stop.</param>
+    /// <returns>The node.</returns>
+    public Node CancelButton(bool on = true) => DialogButton(on ? DialogButtonRole.Cancel : DialogButtonRole.None);
+
+    /// <summary>
+    /// Gives the node an access key: where the platform uses them, Alt with <paramref name="key"/> presses the node, or
+    /// focuses it if it takes text, from anywhere in its dialog or window.
+    /// </summary>
+    /// <param name="key">The letter or digit, matched without regard to case; <c>'\0'</c> to take the key away.</param>
+    /// <returns>The node.</returns>
+    public Node AccessKey(char key)
+    {
+        if (key != '\0' || (Store.Ui[Store.Check(this)].Flags & UiFlags.Input) != 0)
+        {
+            Store.InputRef(this).AccessKey = char.ToUpperInvariant(key);
+        }
+
+        return this;
+    }
+
+    Node DialogButton(DialogButtonRole role)
+    {
+        if (role != DialogButtonRole.None || (Store.Ui[Store.Check(this)].Flags & UiFlags.Input) != 0)
+        {
+            Store.InputRef(this).DialogRole = role;
+        }
+
+        return this;
+    }
+
+    /// <summary>Lets the reader select this text node's text and copy it.</summary>
+    /// <param name="highlight">The selection's colour, or <see langword="null"/> for the default.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// Drag to select, double-press for a word, triple-press for a paragraph, and copy with ⌘C (Ctrl+C elsewhere). The
+    /// node takes focus when pressed.
+    /// </remarks>
+    public Node Selectable(Rgba? highlight = null) { Store.MakeSelectable(this, highlight ?? UiStore.DefaultSelectionColor); return this; }
+
+    /// <summary>Gives the node focus in its window.</summary>
+    /// <remarks>Before the node is in a window, it takes focus when it is mounted.</remarks>
+    public void Focus() => Store.RequestFocus(this);
+
+    /// <summary>
+    /// Clicks the node as a key press does: its click handlers run with the primary button at its centre and
+    /// <see cref="PointerKind.Keyboard"/>.
+    /// </summary>
+    /// <remarks>Nothing happens when the node has no click handler or is disabled.</remarks>
+    public void Click() => Store.Click(this);
+
+    /// <summary>Gets a value indicating whether the node has focus in its window.</summary>
+    /// <value><see langword="true"/> if the node is focused; otherwise, <see langword="false"/>.</value>
+    public bool IsFocused => (Store.Ui[Store.Check(this)].Flags & UiFlags.Focused) != 0;
+
+    /// <summary>Gets the states the node is in now, as its styles see them.</summary>
+    /// <value>The states, such as hovered, focused, checked or open.</value>
+    public NodeStates States => Store.StatesNow(Store.Check(this));
+
+    /// <summary>Gets a value indicating whether the node, or a node holding it, is disabled.</summary>
+    /// <value><see langword="true"/> if the node or an ancestor is disabled; otherwise,
+    /// <see langword="false"/>.</value>
+    public bool IsDisabled => Store.IsDisabled(Store.Check(this));
+
+    /// <summary>Gets a value indicating whether the node could take focus now.</summary>
+    /// <value><see langword="true"/> if the node is focusable, neither it nor a node holding it is hidden, and it is
+    /// not disabled (or is focusable when disabled); otherwise, <see langword="false"/>.</value>
+    /// <remarks>A group moving focus with the arrow keys passes over the nodes that cannot.</remarks>
+    public bool CanFocus => Store.CanFocus(Store.Check(this));
+
+    /// <summary>Gets a text field's or selectable text's selection, as UTF-16 offsets into its text.</summary>
+    /// <value><c>Anchor</c> where the selection began and <c>Caret</c> where it ends, where a field's caret blinks.
+    /// They are equal when nothing is selected.</value>
+    public (int Anchor, int Caret) Selection => Store.SelectionOf(this);
+
+    /// <summary>
+    /// Selects the text from <paramref name="anchor"/> to <paramref name="caret"/> in a text field or selectable text.
+    /// </summary>
+    /// <param name="anchor">The UTF-16 offset where the selection begins.</param>
+    /// <param name="caret">The UTF-16 offset where it ends, where the caret goes.</param>
+    /// <remarks>
+    /// The offsets are clamped to the text and moved off the middle of a character. Selectable text shows the selection
+    /// while it has focus.
+    /// </remarks>
+    public void Select(int anchor, int caret) => Store.SetSelection(this, anchor, caret);
+
+    /// <summary>Gets a rich text area's formatting commands.</summary>
+    /// <value>The commands for this node, a rich text area made by <c>UI.RichTextArea</c>.</value>
+    public TextFormatting Formatting => new(this);
+
+    /// <summary>
+    /// Gets the node's border-box origin in its window, from the last layout and the current scroll offsets.
+    /// </summary>
+    /// <value>The origin, in logical pixels.</value>
+    public Point WindowPosition => Store.WindowOrigin(Store.Check(this));
+
+    /// <summary>Gets or sets the text of a text node or a text field.</summary>
+    /// <value>The text.</value>
+    /// <remarks>
+    /// Setting it copies the characters into the node's own storage and, if they differ, reshapes the line and lays out
+    /// again. Reading it makes a string: it is for tools and tests, not frames.
+    /// </remarks>
+    public string Text
+    {
+        get => Store.GetText(this);
+        set => Store.SetText(this, value);
+    }
+
+    /// <summary>Sets a text node's characters from any span, such as a stack buffer, with no string needed.</summary>
+    /// <param name="text">The new text.</param>
+    public void SetText(ReadOnlySpan<char> text) => Store.SetText(this, text);
+
+    /// <summary>Gets the background this node paints: its own, if it has one, otherwise its style's.</summary>
+    /// <value>The background colour.</value>
+    public Rgba Background => Store.BackgroundOf(Store.Check(this));
+
+    /// <summary>Gives the node its own background, which wins over its style's.</summary>
+    /// <param name="c">The background colour.</param>
+    /// <remarks>
+    /// Bindings such as <c>.Bg(() => …)</c> use this: a bound background lives on the node, so changing it never copies
+    /// a shared style.
+    /// </remarks>
+    public void SetBackground(Rgba c) => Store.SetBackground(this, c);
+
+    /// <summary>
+    /// Gives the node its own text colour, which wins over its style's and passes down to the text it holds.
+    /// </summary>
+    /// <param name="c">The text colour.</param>
+    /// <remarks>
+    /// The colour is kept beside the style, as a bound background is, so a theme switch touches neither the style table
+    /// nor its sharing. Text under the node is recoloured in place; a subtree that draws nothing with the colour costs
+    /// nothing.
+    /// </remarks>
+    public void SetTextColor(Rgba c) => Store.SetTextColor(this, c);
+
+    /// <summary>Sets the colour of the node's border.</summary>
+    /// <param name="c">The border colour.</param>
+    /// <remarks>Only the node's box is restyled; nothing is laid out again.</remarks>
+    public void SetBorderColor(Rgba c) => Store.SetBorderColor(this, c);
+
+    /// <summary>
+    /// Hides or shows the node: a hidden node takes no space, paints nothing, takes no events and is left out of the
+    /// accessibility tree.
+    /// </summary>
+    /// <param name="hidden"><see langword="true"/> to hide the node; <see langword="false"/> to show it.</param>
+    public void SetHidden(bool hidden) => Store.SetHidden(this, hidden);
+
+    /// <summary>Marks the node's layout as stale, so that its window lays it out again at the next frame.</summary>
+    public void InvalidateLayout() => Store.Tree.MarkDirty(Store.Check(this));
+
+    /// <summary>Marks the window holding the node for a repaint at the next frame.</summary>
+    public void InvalidatePaint() => Store.InvalidatePaint(Store.Check(this));
+
+    /// <summary>Gets the last frame's layout of the node.</summary>
+    /// <value>The node's box, relative to its parent.</value>
+    public LayoutBox Layout => Store.Tree.Box(Store.Check(this));
+
+    /// <summary>
+    /// Gets how far the node's in-flow content reached at the last layout, from its border box's corner, padding
+    /// included.
+    /// </summary>
+    /// <value>The size a scroll container scrolls over, or what a node whose style has
+    /// <see cref="Style.MeasureContent"/> holds. Any other node gives its own size.</value>
+    public Size ContentSize => Store.Tree.ContentSize(Store.Check(this));
+
+    /// <summary>Gets or sets how far a scroll container's content is scrolled.</summary>
+    /// <value>The offset, clamped to the content at the next paint.</value>
+    public Point ScrollOffset
+    {
+        get
+        {
+            var store = Store;
+            return store.ScrollOf(store.Check(this));
+        }
+        set
+        {
+            var store = Store;
+            int id = store.Check(this);
+            ref var s = ref store.ScrollRef(id);
+            if (s == value)
+            {
+                return;
+            }
+
+            s = value;
+            store.Tree.MarkMoved(id, MoveMarks.Scrolled);
+            store.InvalidatePaint(id);
+            store.ScrollMoved(id, byUser: false);
+        }
+    }
+
+    /// <summary>
+    /// Sets whether the window draws its overlay scrollbars over this scroll view, as it does by default.
+    /// </summary>
+    /// <param name="shown"><see langword="true"/> to draw the window's scrollbars; <see langword="false"/> for a view
+    /// with scrollbars of its own, such as a scroll area's.</param>
+    /// <returns>The node.</returns>
+    public Node Scrollbars(bool shown)
+    {
+        var store = Store;
+        store.SetOwnScrollbars(store.Check(this), !shown);
+        store.InvalidatePaint(Id);
+        return this;
+    }
+
+    /// <summary>Scrolls every scroll view around the node so that it shows.</summary>
+    /// <param name="align">Where the node lands in each view.</param>
+    /// <param name="animate"><see langword="true"/> to ease the scroll; <see langword="false"/> to jump.</param>
+    /// <remarks>
+    /// It happens at the window's next frame, after layout, so a node just added can be scrolled to at once. Moving
+    /// focus with Tab does this for the node it reaches.
+    /// </remarks>
+    public void ScrollIntoView(ScrollAlign align = ScrollAlign.Nearest, bool animate = false) =>
+        Store.RequestScrollIntoView(this, align, animate);
+
+    /// <inheritdoc />
+    public bool Equals(Node o) => Id == o.Id && Gen == o.Gen && ReferenceEquals(_store, o._store);
+
+    /// <inheritdoc />
+    public override bool Equals(object? obj) => obj is Node o && Equals(o);
+
+    /// <inheritdoc />
+    public override int GetHashCode() => HashCode.Combine(Id, Gen);
+
+    /// <summary>Returns whether two handles name the same node.</summary>
+    /// <param name="a">The first handle.</param>
+    /// <param name="b">The second handle.</param>
+    /// <returns><see langword="true"/> if both name the same node in the same store; otherwise,
+    /// <see langword="false"/>.</returns>
+    public static bool operator ==(Node a, Node b) => a.Equals(b);
+
+    /// <summary>Returns whether two handles name different nodes.</summary>
+    /// <param name="a">The first handle.</param>
+    /// <param name="b">The second handle.</param>
+    /// <returns><see langword="true"/> if the handles name different nodes; otherwise,
+    /// <see langword="false"/>.</returns>
+    public static bool operator !=(Node a, Node b) => !a.Equals(b);
+}
+
+/// <summary>
+/// Something styled that is one node in the tree: a <see cref="CSUI.Node"/>, or a control built on one, such as a
+/// <see cref="VirtualList{T}"/>. A style method that takes a value sets the style once; its twin that takes a function
+/// or a signal binds it, and works on any of these: <c>.Bg(Rgba.Red)</c>, <c>.Bg(() => …)</c>, <c>.Bg(t => t.Surface)</c>.
+/// </summary>
+public interface IStyledNode : IStyled
+{
+    /// <summary>Gets the node in the tree that bindings write to.</summary>
+    /// <value>The node.</value>
+    Node Node { get; }
+}

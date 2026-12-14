@@ -19,6 +19,14 @@ static class Program
     [STAThread]
     static int Main(string[] args)
     {
+        if (args.Length > 0 && args[0] is "--table" or "--grid" or "--form" or "--gallery" or "--layout" or "--services"
+            or "--access-check" or "--access-text-check" or "--notify-check" or "--notify-wait"
+            or "--rows" or "--smoke" or "--exit-after" or "--latency")
+        {
+            Standalone.Run(args);
+            return Environment.ExitCode;
+        }
+
         var text = TextSystem.CreateDefault();
         int shots = Array.IndexOf(args, "--shots");
         if (shots >= 0 && shots + 1 < args.Length)

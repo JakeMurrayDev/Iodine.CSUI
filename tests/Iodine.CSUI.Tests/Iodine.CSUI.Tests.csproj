@@ -22,7 +22,6 @@
     <PackageReference Include="AwesomeAssertions" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../../samples/Iodine.CSUI.Apps/Iodine.CSUI.Apps.csproj" />
     <ProjectReference Include="../../samples/Iodine.CSUI.Tracker/Iodine.CSUI.Tracker.csproj" />
     <ProjectReference Include="../../samples/Iodine.CSUI.Playground/Iodine.CSUI.Playground.csproj" />
     <ProjectReference Include="../../src/Iodine.CSUI.Testing/Iodine.CSUI.Testing.csproj" />
@@ -32,7 +31,7 @@
     <PackageReference Include="Iodine.Validation" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="../../bench/Iodine.CSUI.Bench/TableVerification.cs" Link="TableVerification.cs" />
+    <Compile Include="../../bench/Fixtures/*.cs" Link="Fixtures/%(Filename)%(Extension)" />
     <!-- Unicode conformance data (Unicode 17), gzipped. -->
     <None Include="data/*.gz" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

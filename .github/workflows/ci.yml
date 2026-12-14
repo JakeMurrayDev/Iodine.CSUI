@@ -73,7 +73,7 @@ jobs:
         if: runner.os == 'Linux'
         continue-on-error: true
         run: |
-          native=tests/Iodine.CSUI.Tests/bin/Release/net10.0/runtimes/linux-x64/native
+          native=out/bin/Iodine.CSUI.Tests/Release/net10.0/runtimes/linux-x64/native
           ls -la "$native"
           python3 -I -c "import ctypes, sys; ctypes.CDLL(sys.argv[1]); print('libwgpu_native.so loads')" "$native/libwgpu_native.so"
           vulkaninfo --summary 2>&1 | head -40
@@ -82,12 +82,12 @@ jobs:
       # tests. They read the source and the Release build above; the rules don't depend on the OS.
       - name: Policy tests
         if: runner.os == 'Linux'
-        run: dotnet tests/Iodine.CSUI.Policy.Tests/bin/Release/net10.0/Iodine.CSUI.Policy.Tests.dll -noColor
+        run: dotnet out/bin/Iodine.CSUI.Policy.Tests/Release/net10.0/Iodine.CSUI.Policy.Tests.dll -noColor
 
       # Which adapter wgpu picks: a software one on hosted runners (WARP on Windows, lavapipe on Linux).
       - name: GPU adapter
         continue-on-error: true
-        run: dotnet bench/Iodine.CSUI.Bench/bin/Release/net10.0/Iodine.CSUI.Bench.dll gpu
+        run: dotnet out/bin/Iodine.CSUI.Bench/Release/net10.0/Iodine.CSUI.Bench.dll gpu
 
       # The test executable runs directly, so a crash names the tests that were running: each test prints
       # STARTING and FINISHED, and the step after a failure lists those that never finished.
@@ -95,17 +95,17 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: bash
         run: |
-          mkdir -p tests/Iodine.CSUI.Tests/TestResults
-          dotnet tests/Iodine.CSUI.Tests/bin/Release/net10.0/Iodine.CSUI.Tests.dll -reporter verbose -noAutoReporters -noColor -longRunning 60 \
-            -trx tests/Iodine.CSUI.Tests/TestResults/net10.trx 2>&1 | tee test-net10.log
+          mkdir -p out/TestResults
+          dotnet out/bin/Iodine.CSUI.Tests/Release/net10.0/Iodine.CSUI.Tests.dll -reporter verbose -noAutoReporters -noColor -longRunning 60 \
+            -trx out/TestResults/net10.trx 2>&1 | tee test-net10.log
 
       - name: Test (.NET 11)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: bash
         run: |
-          mkdir -p tests/Iodine.CSUI.Tests/TestResults
-          dotnet tests/Iodine.CSUI.Tests/bin/Release/net11.0/Iodine.CSUI.Tests.dll -reporter verbose -noAutoReporters -noColor -longRunning 60 \
-            -trx tests/Iodine.CSUI.Tests/TestResults/net11.trx 2>&1 | tee test-net11.log
+          mkdir -p out/TestResults
+          dotnet out/bin/Iodine.CSUI.Tests/Release/net11.0/Iodine.CSUI.Tests.dll -reporter verbose -noAutoReporters -noColor -longRunning 60 \
+            -trx out/TestResults/net11.trx 2>&1 | tee test-net11.log
 
       # Real windows: frames with input posted from another thread allocate nothing, Activate brings a window forward
       # with the keyboard, a closed window frees its renderer and secure keyboard entry, Closed and Frame handlers
@@ -113,7 +113,7 @@ jobs:
       # display, and Windows' only adapter can't draw, so it runs on macOS.
       - name: Window lifecycle (macOS)
         if: ${{ !cancelled() && steps.build.outcome == 'success' && runner.os == 'macOS' }}
-        run: dotnet bench/Iodine.CSUI.Bench/bin/Release/net10.0/Iodine.CSUI.Bench.dll shell lifecycle
+        run: dotnet out/bin/Iodine.CSUI.Bench/Release/net10.0/Iodine.CSUI.Bench.dll shell lifecycle
 
       - name: Tests that never finished
         if: failure()
@@ -133,7 +133,7 @@ jobs:
         with:
           name: test-results-${{ matrix.os }}
           path: |
-            tests/Iodine.CSUI.Tests/TestResults/*.trx
+            out/TestResults/*.trx
             test-net*.log
           if-no-files-found: ignore
 
@@ -146,7 +146,7 @@ jobs:
         os: [macos-latest, ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
-      # The SDK global.json names (the one a local publish uses), and .NET 10, which the demo targets.
+      # The SDK global.json names (the one a local publish uses), and .NET 10, which Playground targets.
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
@@ -154,11 +154,11 @@ jobs:
       - run: dotnet --version
       # Only Silk.NET's native library loader may warn: six trim/AOT warnings, one of them in the
       # DependencyModel package it calls. The same count is the local gate; anything else fails.
-      - name: Publish the demo
+      - name: Publish Playground
         shell: bash
         run: |
-          dotnet publish samples/Iodine.CSUI.Demo -c Release -p:PublishAot=true -o out/aot 2>&1 | tee publish.log
-          test -f out/aot/Iodine.CSUI.Demo || test -f out/aot/Iodine.CSUI.Demo.exe
+          dotnet publish samples/Iodine.CSUI.Playground -c Release -p:PublishAot=true -o out/aot 2>&1 | tee publish.log
+          test -f out/aot/Iodine.CSUI.Playground || test -f out/aot/Iodine.CSUI.Playground.exe
           warnings=$(grep -E 'warning IL[0-9]+' publish.log | tr -d '\r' | sed -E 's/ \[[^]]*\]$//' | sort -u || true)
           outside=$(printf '%s\n' "$warnings" | grep -v -e 'Silk\.NET\.Core\.Loader' -e 'Microsoft\.Extensions\.DependencyModel\.DependencyContext' | grep . || true)
           count=$(printf '%s\n' "$warnings" | grep -c . || true)
@@ -199,3 +199,14 @@ jobs:
         run: |
           rm -rf site/public
           python3 -I site/build.py
+
+      # Keep the repository-relative links in the guide usable after extraction.
+      - name: Upload the guide and linked documents
+        uses: actions/upload-artifact@v4
+        with:
+          name: csui-guide
+          path: |
+            site/public/
+            docs/
+            README.md
+          if-no-files-found: error

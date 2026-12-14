@@ -1,0 +1,408 @@
+using System.Numerics;
+
+namespace Iodine.CSUI;
+
+/// <summary>
+/// Represents a window that hosts a retained node tree, built once by a component function and patched in place as
+/// signals change.
+/// </summary>
+/// <remarks>
+/// <para>A frame happens only when an effect marked something stale. Layout runs incrementally, clean subtrees hitting
+/// their layout cache, and only when something changed size, position, text or visibility. A repaint walks the tree
+/// into a fresh scene, skipping subtrees whose ink misses the clip. When only box colours changed (a bound background,
+/// a border colour, hover), the window keeps last frame's scene and restyles those quads in place: no walk, no
+/// ordering, no sort, and the GPU receives just the edited quads.</para>
+/// <para>Scroll views draw overlay scrollbars that show while a view scrolls and fade after, and can be dragged and
+/// clicked; a mouse wheel's notches ease into a glide; content that drags to scroll can be pressed and flung; and a
+/// node can be scrolled into view.</para>
+/// <para>On a window on the platform, the accessibility tree is handed to the OS through an AccessKit adapter. Nothing
+/// happens until an assistive technology connects; then the whole tree goes across once, and after each frame only the
+/// nodes that changed, with the focus. Requests from the screen reader come back as <see cref="AccessAction"/>s, on the
+/// UI thread.</para>
+/// </remarks>
+public sealed partial class SignalWindow : IDisposable
+{
+    static int s_nextStamp;
+
+    readonly IRenderHost _host;
+    readonly IWindowHost? _windowHost;
+    CursorStyle _cursor;
+    bool _textInputSynced;
+    int _textInputVersion;
+    TextInputKind _textInputKind;
+    int _textInputTarget;
+    Bounds _imeArea;
+    float _imeCursor;
+
+    readonly Dispatcher _dispatcher = Dispatcher.Current;
+
+    int _caretQuad = -1;
+    Rgba _caretColor;
+    bool _caretShown;
+    Node _caretEditor;
+    Point _caretText;
+    float _caretScrollX, _caretScrollY, _caretVisibleWidth, _caretVisibleHeight, _caretFieldX, _caretFieldWidth;
+    long _blinkFrom;
+    long _blinkAt;
+    TimerHandle _blinkTimer;
+    static readonly Action s_wake = static () => { };
+
+    readonly List<int> _animated = new();
+    long _animationDue = long.MaxValue, _animationAt;
+    TimerHandle _animationTimer;
+    readonly UiStore _store;
+    readonly Func<Node> _app;
+    Owner _owner;
+    Node _root;
+    readonly Scene _scene = new();
+    Size _lastViewport;
+    float _lastScale;
+    int _stamp;
+    bool _repaint = true;
+    bool _disposed;
+    bool _answersHitTest;
+    readonly List<(int Id, int Gen)> _path = new();
+    readonly List<(int Id, int Gen)> _downPath = new();
+    int _downClicks;
+    MouseButton _downButton = NoButton;
+    const MouseButton NoButton = (MouseButton)byte.MaxValue;
+    readonly FocusManager _focus;
+    Node _capture;
+
+    Hitbox[] _hits = new Hitbox[64];
+    int _hitCount;
+
+    struct Hitbox
+    {
+        public int Id, Gen;
+        public Bounds Bounds;
+        public Bounds Mask;
+        public Matrix3x2 Inverse;
+        public bool Transformed;
+        public int Layer;
+        public uint Clip;
+    }
+
+    readonly List<(int Id, Point Origin, TextStyle Style, int Priority, bool NoHits)> _deferred = new();
+    int _overlayNow;
+    readonly Canvas _canvas = new();
+    List<(int Id, int Gen)> _hovered = new(), _hoveredSpare = new(), _paintHovered = new();
+    Point _mouse = new(-1, -1);
+    Point _hoverMouse = new(-1, -1);
+
+    /// <summary>Gets the text system the window shapes and draws text with.</summary>
+    /// <value>The host's text system.</value>
+    public TextSystem Text => _host.Text;
+
+    /// <summary>Gets the times and counts of the last frame.</summary>
+    /// <value>The last frame's statistics.</value>
+    public FrameStats LastStats { get; private set; }
+
+    /// <summary>Gets the scene the window last painted.</summary>
+    /// <value>The kept scene, which restyles edit in place.</value>
+    internal Scene Scene => _scene;
+
+    /// <summary>Gets the root of the window's tree.</summary>
+    /// <value>The node the component function built.</value>
+    public Node Root => _root;
+
+    /// <summary>Gets the node with focus.</summary>
+    /// <value>The focused node, or <see langword="default"/> when none has focus.</value>
+    public Node Focused => _focus.Focused;
+
+    NativeMenuBar? _menuBar;
+
+    /// <summary>Gets or sets the menus of this window.</summary>
+    /// <value>The menu bar, or <see langword="null"/> for none.</value>
+    /// <remarks>
+    /// The bar shows across the top of the screen on macOS while the window is active (or until another window with
+    /// menus is), and at the top of the window on Windows. Items act on this window. On Linux, and on hosts that are
+    /// not an OS window, the bar is kept but not shown.
+    /// </remarks>
+    public NativeMenuBar? MenuBar
+    {
+        get => _menuBar;
+        set
+        {
+            if (ReferenceEquals(value, _menuBar))
+            {
+                return;
+            }
+
+            _menuBar = value;
+            NativeMenus.Set(this, value);
+        }
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the OS window is the active one, as last told by a
+    /// <see cref="WindowFocusEvent"/>.
+    /// </summary>
+    /// <value><see langword="true"/> if the window is active; otherwise, <see langword="false"/>.</value>
+    public bool IsWindowFocused { get; private set; } = true;
+
+    /// <summary>Gets or sets where cut, copy and paste go.</summary>
+    /// <value>The host's clipboard if it has one, else one of the window's own.</value>
+    public IClipboard Clipboard { get; set; }
+
+    /// <summary>Gets or sets how long a text caret shows, then hides.</summary>
+    /// <value>The blink's half period; 530 milliseconds by default. Zero keeps the caret solid.</value>
+    /// <remarks>
+    /// The caret shows solid again after any key, click or edit. A blink restyles one quad, and the GPU receives just
+    /// that quad.
+    /// </remarks>
+    public TimeSpan CaretBlinkInterval { get; set; } = TimeSpan.FromMilliseconds(530);
+
+    bool NeedsLayout => !_store.Tree.IsLayoutValid(_root.Id);
+    bool NeedsRepaint => _repaint || (_store.Ui[_root.Id].Flags & UiFlags.PaintDirty) != 0;
+
+    /// <summary>Gets a value indicating whether <see cref="Draw"/> has anything to do.</summary>
+    /// <value><see langword="true"/> if something changed, the caret blinks, or something animates; otherwise,
+    /// <see langword="false"/>.</value>
+    public bool IsDirty => !_disposed && (Changed || Animator.Current.HasActive);
+
+    bool CaretMovedHere => _store.MovedCaret.IsAlive && Contains(_store.MovedCaret.Id);
+
+    bool Changed => CaretMovedHere || NeedsLayout || NeedsRepaint || _host.LogicalSize != _lastViewport || _host.ScaleFactor != _lastScale || _store.HasRestyles(_root.Id) || BlinkDue || BarsDue || AtlasStale || _store.StatesQueued || _hoverStale || AnimationDue || _scrollRequests.Count > 0;
+
+    int _atlasGeneration = -1;
+    bool AtlasStale => _host.Text.AtlasGeneration != _atlasGeneration;
+
+    bool BlinkDue => _caretQuad >= 0 && CaretShows(_dispatcher.Now) != _caretShown;
+
+    bool AnimationDue => _animationDue != long.MaxValue && _dispatcher.Now >= _animationDue;
+
+    /// <summary>Whether the caret is in a showing half of its blink at <paramref name="now"/>.</summary>
+    bool CaretShows(long now)
+    {
+        long period = BlinkTicks;
+        return period <= 0 || (now - _blinkFrom) / period % 2 == 0;
+    }
+
+    long BlinkTicks => (long)(CaretBlinkInterval.TotalSeconds * System.Diagnostics.Stopwatch.Frequency);
+
+    /// <summary>The caret shows solid from now: something just happened in the focused editor.</summary>
+    void ResetBlink() => _blinkFrom = _dispatcher.Now;
+
+    SignalWindow(IRenderHost host, Func<Node> app)
+    {
+        _blinkFrom = _dispatcher.Now;
+        _host = host;
+        _windowHost = host as IWindowHost;
+        _store = UiStore.Current;
+        _focus = new FocusManager(this, _store);
+        _app = app;
+        if (host is PlatformWindow)
+        {
+            Themes.FollowSystem();
+        }
+
+        Clipboard = host as IClipboard ?? new LocalClipboard();
+        Build();
+        if (host is PlatformWindow { Accessibility: { } access })
+        {
+            AttachAccessibility(access);
+        }
+    }
+
+    /// <summary>
+    /// Run the root function under a new owner and make what it returns this window's tree. A root function that throws
+    /// leaves nothing behind: what it made is disposed and freed, and the error goes on.
+    /// </summary>
+    void Build()
+    {
+        var owner = Reactive.CreateOwner();
+        Install(owner, _store.Build(owner, _app, static app => app()));
+    }
+
+    /// <summary>Show a failed rebuild's error in the window, so the window stays whole until the next rebuild.</summary>
+    void BuildFailed(Exception error)
+    {
+        var owner = Reactive.CreateOwner();
+        Install(owner, _store.Build(owner, error, static e => UI.Div().SizeFull().P(16).Bg(new Rgba(0.35f, 0.05f, 0.05f, 1))
+            .Child(UI.Text("The window's root function threw while hot reload rebuilt it:\n" + e.Message)
+                .TextColor(Rgba.White))));
+    }
+
+    void Install(Owner owner, Node root)
+    {
+        _owner = owner;
+        _store.Share(root);
+        _root = root;
+        _store.Tree.MarkDirty(root.Id);
+        _store.AddWindow(root.Id, this);
+        var pending = _store.PendingFocus;
+        if (pending.IsAlive && Contains(pending.Id))
+        {
+            _store.PendingFocus = default;
+            SetFocus(pending);
+        }
+    }
+
+    /// <summary>
+    /// Build the tree again from the root function, as hot reload does once new code is in: everything the old tree
+    /// made is disposed, as on closing, and the new tree is laid out and painted afresh. State the app keeps outside
+    /// the root function (signals in its model, the window's keymap) carries over; focus, hover, scroll offsets and
+    /// anything made inside start again. A screen reader is sent the whole new tree.
+    /// </summary>
+    internal void Rebuild()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        Exception? error = null;
+        try { _owner.Dispose(); }
+        catch (Exception e) { error = e; }
+        _store.RemoveWindow(_root.Id);
+        _capture = default;
+        _focus.Reset();
+        _motion.StopAll();
+        _store.ClearRestyles(_root.Id);
+        if (_root.IsAlive)
+        {
+            _store.FreeSubtree(_root.Id);
+        }
+
+        _path.Clear();
+        _downPath.Clear();
+        _hovered.Clear();
+        _scrollRequests.Clear();
+        _inspected = default;
+        _picking = _inspecting;
+        try { Build(); }
+        catch (Exception e)
+        {
+            error = error == null ? e : new AggregateException(error, e);
+            BuildFailed(error);
+        }
+
+        _hoverStale = true;
+        _repaint = true;
+        _lastViewport = default;
+        if (_access != null)
+        {
+            _access = null;
+        }
+
+        if (_accessBridge != null)
+        {
+            _accessBridge.SendAll();
+            _accessDirty = true;
+        }
+        _windowHost?.RequestFrame();
+        if (error != null)
+        {
+            _ = Diagnostics.Handled(error);
+        }
+    }
+
+    internal bool Contains(int id)
+    {
+        var tree = _store.Tree;
+        int n = id;
+        for (int p = tree.Parent(n); p != 0; p = tree.Parent(p))
+        {
+            n = p;
+        }
+
+        return n == _root.Id;
+    }
+
+    /// <summary>
+    /// Checks the framework's own bookkeeping, and throws naming the first thing found wrong: the reactive graph's links,
+    /// free lists and ownership on this thread, the node tree's child lists, the rows virtual lists keep for reuse, and
+    /// that focus is on nothing or on a live node in this window.
+    /// </summary>
+    /// <remarks>
+    /// <para>Nothing an app does should make it throw: it finds defects in the framework. <c>TestWindow</c> calls it
+    /// after each step, and a Debug build of the library after each frame.</para>
+    /// <para>It reads every record, so it costs time in proportion to the thread's nodes. Call it after the window has
+    /// drawn: focus leaves a node taken out of the window when the next frame starts.</para>
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">Something is inconsistent.</exception>
+    public void CheckInvariants()
+    {
+        _store.Graph.Validate();
+        _store.Validate();
+        var held = _focus.Held;
+        if (_disposed || held == default)
+        {
+            return;
+        }
+
+        if (!held.IsAlive)
+        {
+            throw new InvalidOperationException($"Iodine: focus is on node {held.Id}, which was freed.");
+        }
+
+        if (!_store.Tree.Reaches(held.Id, _root.Id))
+        {
+            throw new InvalidOperationException($"Iodine: focus is on node {held.Id}, which is not in its window.");
+        }
+    }
+
+    /// <summary>Repaints the whole window on the next frame instead of restyling what changed.</summary>
+    public void InvalidatePaint() => _repaint = true;
+
+    /// <summary>Runs the component function once and mounts its tree in a new window.</summary>
+    /// <param name="host">Where the window draws and gets its input: an OS window, or a host with no GPU for
+    /// tests.</param>
+    /// <param name="app">The component function that builds the tree.</param>
+    /// <returns>The window.</returns>
+    /// <remarks>
+    /// Under hot reload, each window builds its tree again from this function once new code is in, so state the app
+    /// keeps outside it keeps its values.
+    /// </remarks>
+    public static SignalWindow Mount(IRenderHost host, Func<Node> app) => new(host, app);
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Disposing the window disposes what its component function made (nodes, bindings, effects, timers and key
+    /// bindings made inside it) and frees its tree.
+    /// </remarks>
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        if (_answersHitTest)
+        {
+            _windowHost?.SetHitTest(null);
+        }
+
+        if (_menuBar != null)
+        {
+            NativeMenus.Closed(this);
+        }
+
+        try
+        {
+            _devtools?.Dispose();
+            _owner.Dispose();
+        }
+        finally
+        {
+            _store.RemoveWindow(_root.Id);
+            _capture = default;
+            _focus.Reset();
+            _blinkTimer.Cancel();
+            _animationTimer.Cancel();
+            _barTimer.Cancel();
+            _motion.StopAll();
+            _store.ClearRestyles(_root.Id);
+            DetachAccessibility();
+            if (_root.IsAlive)
+            {
+                _store.FreeSubtree(_root.Id);
+            }
+
+            _store.SweepWindowHandlers();
+            IdleTrim.Touch();
+        }
+    }
+}

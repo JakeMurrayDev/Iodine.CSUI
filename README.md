@@ -8,7 +8,7 @@ A C# UI framework for desktop apps: drawn on the GPU, updated through fine-grain
 
 > **Early and unreleased.** It runs on macOS. Its Windows and Linux code builds and passes its tests in CI but hasn't run on real hardware yet. Nothing is on nuget.org, and any commit can change the API.
 
-![A board app in the dark theme, with a card being dragged between columns](docs/services-signals.png)
+![A board app in the dark theme, with a card being dragged between columns](docs/assets/services-signals.png)
 
 ## A counter
 
@@ -93,9 +93,9 @@ An app can also reference `src/Iodine.CSUI/Iodine.CSUI.csproj` in the clone inst
 
 ## What's in it
 
-- **Updates touch only what changed.** The UI is built once and patched in place. A changed signal re-runs only the bindings that read it, and a colour change edits last frame's GPU scene directly: selecting a row in a 1,000-row table takes under 0.01 ms of CPU, and the whole frame, with the GPU redrawing the window, about 1.4 ms ([the committed run](bench-results/results.md)).
+- **Updates touch only what changed.** The UI is built once and patched in place. A changed signal re-runs only the bindings that read it, and a colour change edits last frame's GPU scene directly: selecting a row in a 1,000-row table takes under 0.01 ms of CPU, and the whole frame, with the GPU redrawing the window, about 1.4 ms ([the committed run](docs/performance/results.md)).
 - **No garbage on steady interaction frames.** Hovering, scrolling, typing into a field, animating, dragging and switching themes allocate nothing: about 60 such frames are tests that fail on a single byte, on the CPU path and the GPU path, and a check in a real window with input posted from another thread holds the event loop and presenting to the same. Other frames do allocate. A field bound to a `Signal<string>` makes a string per edit, a popup or menu builds its content as it opens, a screen reader's update makes strings for the text it sends, text growing longer than anything it has been grows the stores it lives in, and building or removing UI allocates, a fraction of what a per-frame tree does ([what each costs](docs/design/components-costs.md)).
-- **Native AOT.** No reflection and no code generated at run time. The demo publishes to a 5 MB executable plus four native libraries, and an idle window uses no CPU.
+- **Native AOT.** No reflection and no code generated at run time. Playground publishes to an 8.5 MB executable on macOS arm64 plus four native libraries, and an idle window uses no CPU.
 - **Layout.** Flexbox with wrapping, grids with named areas and subgrids, sticky boxes, and virtual lists of 100,000 rows.
 - **Text.** HarfBuzz shaping, system font fallback, colour emoji, bidirectional text and Unicode 17 line breaking; text fields, text areas and rich text, with undo and input methods.
 - **Drawing.** Gradients, rounded clips, shadows, images with colour profiles and animated GIFs, SVG, a canvas and backdrop blur.
@@ -170,7 +170,7 @@ public void Filtering_hides_the_issues_that_do_not_match() => TestWindow.Run(() 
 });
 ```
 
-`Iodine.CSUI.Testing` runs a real window on a host with no GPU. Input goes through the same hit testing, focus and key handling as in an app, and time only moves when the test moves it. These recipes are tests in [ReadmeTests.cs](tests/Iodine.CSUI.Tests/ReadmeTests.cs), and a policy test fails if a C# block here stops matching the code it quotes.
+`Iodine.CSUI.Testing` runs a real window on a host with no GPU. Input goes through the same hit testing, focus and key handling as in an app, and time only moves when the test moves it. These recipes are tests in [ReadmeTests.cs](tests/Iodine.CSUI.Tests/Samples/ReadmeTests.cs), and a policy test fails if a C# block here stops matching the code it quotes.
 
 ## Samples
 
@@ -178,10 +178,10 @@ public void Filtering_hides_the_issues_that_do_not_match() => TestWindow.Run(() 
 dotnet run -c Release --project samples/Iodine.CSUI.Playground
 ```
 
-The playground has a page for every feature and control: **⌥1** to **⌥9** move between pages, and **⌥⌘I** opens DevTools on the one showing. The demo opens single pages: `--services` (the board above), `--gallery`, `--layout` and `--form`.
+The playground has a page for every feature and control: **⌥1** to **⌥9** move between pages, and **⌥⌘I** opens DevTools on the one showing. Use a flag to open a single example, such as `--table`, `--grid`, `--services` (the board above), `--gallery`, `--layout` and `--form`.
 
 ```bash
-dotnet run -c Release --project samples/Iodine.CSUI.Demo -- --services
+dotnet run -c Release --project samples/Iodine.CSUI.Playground -- --services
 ```
 
 [docs/running.md](docs/running.md) has every flag, the checks and the benchmarks.
@@ -189,7 +189,7 @@ dotnet run -c Release --project samples/Iodine.CSUI.Demo -- --services
 ## Documentation
 
 - **The guide**, a page per area from getting started to the Mac skin, is in [site/content](site/content). `python3 -I site/build.py` builds it into `site/public`.
-- **How each part works**, the decisions behind it and what it costs, is in [docs/design](docs/design). [AGENTS.md](AGENTS.md) says which file covers what.
+- [The repository map](docs/README.md) links the source, design notes, decisions and benchmark results.
 - **Performance**: [docs/design/performance.md](docs/design/performance.md) describes the table and grid benchmarks, their method and the recorded results.
 - **Terms**: [docs/CONTEXT.md](docs/CONTEXT.md).
 

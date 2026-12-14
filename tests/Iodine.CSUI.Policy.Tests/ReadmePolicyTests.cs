@@ -4,7 +4,7 @@ namespace Iodine.CSUI.Policy.Tests;
 
 public sealed partial class ReadmePolicyTests
 {
-    static readonly string[] RegionSources = ["site/snippets", "tests/Iodine.CSUI.Tests/ReadmeTests.cs"];
+    static readonly string[] RegionSources = ["site/snippets", "tests/Iodine.CSUI.Tests/Samples/ReadmeTests.cs"];
 
     [Fact]
     public void Every_csharp_block_in_the_readme_quotes_compiled_code_exactly()

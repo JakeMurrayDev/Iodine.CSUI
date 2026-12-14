@@ -1,0 +1,301 @@
+using System.Runtime.CompilerServices;
+
+namespace Iodine.CSUI;
+
+public sealed partial class SignalWindow
+{
+    /// <summary>
+    /// All interactive nodes under the point, outermost first, where the last repaint drew them: the
+    /// hitboxes it left. Rows scrolled out of view, or drawn by an earlier repaint only, left none.
+    /// A node freed since is still listed; callers check each node as they reach it, since a handler
+    /// can free nodes further along the path.
+    /// </summary>
+    void HitTest(Point p, List<(int Id, int Gen)> path) => HitTest(p, path, _lastScale);
+
+    /// <summary>Gets what a press at a point does: drag the window, where the topmost node there was made with <see cref="Node.WindowDrag(bool)"/>, or go to the content.</summary>
+    /// <param name="point">The point, in logical pixels from the window's top-left corner.</param>
+    /// <returns><see cref="WindowRegion.Drag"/> if a press there drags the window; otherwise, <see cref="WindowRegion.Client"/>.</returns>
+    /// <remarks>
+    /// It reads what the last frame drew, as the pointer does: the topmost node the frame left a hitbox for decides, so a
+    /// button inside a title bar, or an overlay over it, keeps its presses. The window answers its host's hit test with
+    /// it once a node drags the window.
+    /// </remarks>
+    public WindowRegion RegionAt(Point point)
+    {
+        if (!_store.HasWindowDrag || _disposed)
+        {
+            return WindowRegion.Client;
+        }
+
+        var hits = _hits;
+        for (int i = _hitCount - 1; i >= 0; i--)
+        {
+            if (Hit(hits[i], point, _lastScale))
+            {
+                int id = hits[i].Id;
+                return _store.Tree.IsLive(id, hits[i].Gen) && _store.IsWindowDrag(id) && !_store.IsDisabled(id)
+                    ? WindowRegion.Drag : WindowRegion.Client;
+            }
+        }
+
+        return WindowRegion.Client;
+    }
+
+    Node At(List<(int Id, int Gen)> list, int i) { var (id, gen) = list[i]; return new Node(_store, id, gen); }
+
+    /// <summary>
+    /// The path is the topmost hitbox under the point (the last painted) and those of its ancestors under it: a
+    /// sibling or an overlay drawn over a node keeps the pointer from it.
+    /// </summary>
+    void HitTest(Point p, List<(int Id, int Gen)> path, float scale)
+    {
+        path.Clear();
+        var hits = _hits;
+        int layer = 0;
+        Node reach = default;
+        if (_store.HasModals)
+        {
+            layer = _store.ModalLayer(_root.Id, ModalMode.BlockPointer, out reach);
+        }
+
+        int top = -1;
+        for (int i = _hitCount - 1; i >= 0; i--)
+        {
+            if (Hit(hits[i], p, scale) && (layer == 0 || Reaches(in hits[i], layer, reach) != 0)) { top = i; break; }
+        }
+
+        if (top < 0)
+        {
+            return;
+        }
+
+        var tree = _store.Tree;
+        int topId = hits[top].Id;
+        bool alive = tree.IsLive(topId, hits[top].Gen);
+        int stop = layer == 0 ? 0 : Reaches(in hits[top], layer, reach);
+        for (int i = 0; i < top; i++)
+        {
+            if (!Hit(hits[i], p, scale))
+            {
+                continue;
+            }
+
+            var (id, gen) = (hits[i].Id, hits[i].Gen);
+            if (!alive) { if (layer == 0 || Reaches(in hits[i], layer, reach) != 0) { path.Add((id, gen)); } continue; }
+            if (!tree.IsLive(id, gen))
+            {
+                continue;
+            }
+
+            for (int a = topId == stop ? 0 : tree.Parent(topId); a != 0; a = a == stop ? 0 : tree.Parent(a))
+            {
+                if (a == id) { path.Add((id, gen)); break; }
+            }
+        }
+        path.Add((topId, hits[top].Gen));
+    }
+
+    /// <summary>
+    /// The modal layer that kept the last hit test from what is under the pointer, if one did: the test hit nothing
+    /// (a window is covered by its root, so only a layer leaves it empty) and a layer holds the pointer. Worked out
+    /// when asked rather than kept, so the window stays the size it was.
+    /// </summary>
+    Node Blocked() => _path.Count == 0 && _store.HasModals
+        && _store.ModalLayer(_root.Id, ModalMode.BlockPointer, out _) is var layer and not 0 ? _store.NodeOf(layer) : default;
+
+    /// <summary>
+    /// The press going on became something else (a swipe): letting go clicks nothing. Its click count goes to 0, which
+    /// no real press has, rather than a flag of its own, so the window stays the size it was.
+    /// </summary>
+    internal void CancelClick()
+    {
+        _downClicks = 0;
+        ClearPressed();
+    }
+
+    int Reaches(in Hitbox h, int layer, Node reach)
+    {
+        if (!_store.Tree.IsLive(h.Id, h.Gen))
+        {
+            return 0;
+        }
+
+        if (_store.Within(h.Id, layer))
+        {
+            return layer;
+        }
+
+        return reach.IsAlive && _store.Within(h.Id, reach.Id) ? reach.Id : 0;
+    }
+
+    /// <summary>A modal layer came on or went off: what the pointer is over is worked out again.</summary>
+    internal void ModalChanged()
+    {
+        _hoverStale = true;
+        _windowHost?.RequestFrame();
+    }
+
+    void UpdateHover(bool fireHandlers)
+    {
+        HitTest(_mouse, _path);
+        _hoverMouse = _mouse;
+        var tree = _store.Tree;
+        for (int i = 0; i < _path.Count; i++)
+        {
+            var n = At(_path, i);
+            if (!n.IsAlive)
+            {
+                continue;
+            }
+
+            if ((_store.Ui[n.Id].Flags & UiFlags.Hovered) != 0)
+            {
+                continue;
+            }
+
+            _store.Ui[n.Id].Flags |= UiFlags.Hovered;
+            _store.SetState(n.Id, NodeStates.Hover, true);
+            if (tree.StyleOf(n.Id).HoverBackground.HasValue)
+            {
+                _store.InvalidateBox(n.Id);
+            }
+
+            if (fireHandlers && _store.HoverHandler(n.Id) is { } enter && !_store.IsDisabled(n.Id)) { _handlerNode = n; enter(true); }
+        }
+        for (int i = 0; i < _hovered.Count; i++)
+        {
+            var n = At(_hovered, i);
+            if (!n.IsAlive)
+            {
+                continue;
+            }
+            if ((_store.Ui[n.Id].Flags & UiFlags.Hovered) == 0 || _path.Contains((n.Id, n.Gen)))
+            {
+                continue;
+            }
+
+            _store.Ui[n.Id].Flags &= ~UiFlags.Hovered;
+            _store.SetState(n.Id, NodeStates.Hover, false);
+            if (tree.StyleOf(n.Id).HoverBackground.HasValue)
+            {
+                _store.InvalidateBox(n.Id);
+            }
+
+            if (fireHandlers && _store.HoverHandler(n.Id) is { } leave && !_store.IsDisabled(n.Id)) { _handlerNode = n; leave(false); }
+        }
+        (_hovered, _hoveredSpare) = (_hoveredSpare, _hovered);
+        _hovered.Clear();
+        _hovered.AddRange(_path);
+        UpdateCursor();
+    }
+
+    /// <summary>
+    /// The pointer's shape: from the node holding the pointer while a press is held (so dragging a selection
+    /// out of a field keeps the I-beam), else from the innermost node under it. The first node, going outward,
+    /// that sets a cursor or is a text field decides; with none, the arrow.
+    /// </summary>
+    void UpdateCursor()
+    {
+        if (_windowHost == null)
+        {
+            return;
+        }
+
+        var cursor = _dndActive ? CursorStyle.Grabbing : CursorStyle.Auto;
+        if (_dndActive) { }
+        else if (_capture.IsAlive)
+        {
+            var tree = _store.Tree;
+            for (int id = _capture.Id; id != 0 && cursor == CursorStyle.Auto; id = id == _root.Id ? 0 : tree.Parent(id))
+            {
+                cursor = CursorOf(id);
+            }
+        }
+        else
+        {
+            for (int i = _hovered.Count - 1; i >= 0 && cursor == CursorStyle.Auto; i--)
+            {
+                if (_store.Tree.IsLive(_hovered[i].Id, _hovered[i].Gen))
+                {
+                    cursor = CursorOf(_hovered[i].Id);
+                }
+            }
+        }
+
+        if (cursor == CursorStyle.Auto)
+        {
+            cursor = CursorStyle.Arrow;
+        }
+
+        if (cursor == _cursor)
+        {
+            return;
+        }
+
+        _cursor = cursor;
+        _windowHost.SetCursor(cursor);
+    }
+
+    CursorStyle CursorOf(int id)
+    {
+        var c = _store.Tree.StyleOf(id).Cursor;
+        if (c != CursorStyle.Auto)
+        {
+            return c;
+        }
+
+        return (_store.Ui[id].Flags & (UiFlags.Editor | UiFlags.Selectable)) != 0 ? CursorStyle.Text : CursorStyle.Auto;
+    }
+
+    /// <summary>
+    /// Text input (and an input method's composition window) is on only while what has focus takes text: a
+    /// field, or a node in the focus path with a text handler. Elsewhere keys arrive as keys alone, so an
+    /// input method doesn't open over shortcuts.
+    /// </summary>
+    void UpdateTextInput()
+    {
+        if (_windowHost == null)
+        {
+            return;
+        }
+        _textInputSynced = !NeedsLayout;
+        if (!_textInputSynced)
+        {
+            return;
+        }
+
+        _textInputVersion = _store.TextInputVersion;
+        var tree = _store.Tree;
+        int target = 0;
+        var focused = Focused;
+        if (focused.IsAlive && (_store.Ui[focused.Id].Flags & UiFlags.Editor) != 0)
+        {
+            target = _store.EditorRef(focused.Id).ReadOnly ? 0 : focused.Id;
+        }
+        else
+        {
+            for (int id = focused.IsAlive ? focused.Id : _root.Id; id != 0; id = id == _root.Id ? 0 : tree.Parent(id))
+            {
+                ref var h = ref _store.InputOf(id);
+                if (!Unsafe.IsNullRef(ref h) && h.TextInput != null) { target = id; break; }
+            }
+        }
+
+        _textInputTarget = target;
+        if (target == 0)
+        {
+            _windowHost.StopTextInput();
+            return;
+        }
+        var at = _store.WindowOrigin(target);
+        var box = tree.Box(target);
+        _imeArea = new Bounds(at.X, at.Y, box.Width, box.Height);
+        _imeCursor = 0;
+        _textInputKind = (_store.Ui[target].Flags & UiFlags.Editor) != 0 && _store.EditorRef(target).Secret != null ? TextInputKind.Password : TextInputKind.Text;
+        _windowHost.StartTextInput(_imeArea, 0, _textInputKind);
+        if ((_store.Ui[target].Flags & UiFlags.Editor) != 0)
+        {
+            _repaint = true;
+        }
+    }
+}

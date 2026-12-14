@@ -1,58 +1,72 @@
 # Running the samples, checks and benchmarks
 
-The demo opens the table app and each sample page on its own, the playground has a page for every feature and control, and the bench times, checks and draws them.
+Run Playground without arguments to browse every feature and control. Use a flag to open one example in its own window. Tracker is the standalone reference app.
+
+## Standalone examples
 
 ```bash
-dotnet run -c Release --project samples/Iodine.CSUI.Demo
+dotnet run -c Release --project samples/Iodine.CSUI.Playground -- --table
 ```
 
 ```bash
-dotnet run -c Release --project samples/Iodine.CSUI.Demo -- --grid
+dotnet run -c Release --project samples/Iodine.CSUI.Playground -- --grid
 ```
 
-In the demo, **G** switches between the table and a 100×100 animated grid, **Space** pauses the grid, and **Esc** quits. The title bar shows smoothed CPU frame time, drawn fps, primitive counts and draw calls. Buttons, row selection, the remove (×) buttons, hover and scrolling all work.
+In the table and grid, **G** switches between the table and a 100×100 animated grid, **Space** pauses the grid, and **Esc** quits. The title bar shows smoothed CPU frame time, drawn fps, primitive counts and draw calls. Buttons, row selection, the remove (×) buttons, hover and scrolling all work.
 
 ```bash
-dotnet run -c Release --project samples/Iodine.CSUI.Demo -- --form
+dotnet run -c Release --project samples/Iodine.CSUI.Playground -- --form
 ```
 
 `--form` opens a small contact form built with the framework's text fields. The name field has focus from the start. **Tab** and **Shift+Tab** move between fields, **Enter** adds the contact, and **Esc** quits once no field wants it. The note field counts its characters as you type without making a string. The About box is a text area: it wraps, scrolls, and starts a new line on **Enter**.
 
-![form](form-signals.png)
+![form](assets/form-signals.png)
 
 ```bash
-dotnet run -c Release --project samples/Iodine.CSUI.Demo -- --gallery
+dotnet run -c Release --project samples/Iodine.CSUI.Playground -- --gallery
 ```
 
 `--gallery` shows the drawing features: gradient cards that fade and turn while hovered, SVG icons tinted by their text colour, images clipped round, a canvas chart, a menu drawn as an overlay above a clipped panel, and a list that scrolls by wheel, by its scrollbar, or by dragging and flinging.
 
-![gallery](gallery-signals.png)
+![gallery](assets/gallery-signals.png)
 
 ```bash
-dotnet run -c Release --project samples/Iodine.CSUI.Demo -- --layout
+dotnet run -c Release --project samples/Iodine.CSUI.Playground -- --layout
 ```
 
 `--layout` shows the layout features: tags that wrap onto new lines and toggle when clicked, a grid of 16:9 cards with as many columns as fit (resize the window), a table grid whose label column is as wide as its widest label, and a virtual list of 20,000 messages whose rows differ in height, with buttons that jump to its top, middle and end.
 
-![layout](layout-signals.png)
+![layout](assets/layout-signals.png)
 
 ```bash
-dotnet run -c Release --project samples/Iodine.CSUI.Demo -- --services
+dotnet run -c Release --project samples/Iodine.CSUI.Playground -- --services
 ```
 
 `--access-check` opens the services page and reads it back through the OS's accessibility API, as a screen reader would, then presses buttons through it and checks the app saw the presses (macOS; see [the platform adapter](design/tools.md#tools-accessibility-testing-the-inspector-and-idle-memory)).
 
 `--services` shows the framework services: a board whose cards drag between columns, with a preview under the pointer and the column beneath lit up; colours from theme tokens that follow the OS, or the System, Light and Dark buttons; buttons styled by hover, press and keyboard focus; shortcuts from a keymap (**⌘N** adds a card, **⌘K** then **⌘T** switches the theme); a Clear done button disabled while Done is empty; and a panel inside an error boundary that can be broken and retried. **Esc** cancels a drag, and otherwise quits. Its [menus](design/shell.md#native-app-shell-windows-menus-dialogs-the-tray-notifications-and-drags-between-apps) dispatch the same actions, with File > Export Board… saving the board through the OS's save dialog. Text or files dragged in from other apps become cards, and a card dragged out of the window carries its title to any app that takes text.
 
-![services](services-signals.png)
+![services](assets/services-signals.png)
 
-On the sample pages and table, **⌥⌘I** (Ctrl+Alt+I elsewhere) opens [DevTools](design/tools.md#tools-accessibility-testing-the-inspector-and-idle-memory) in a window of its own and picks a node in the page; **Esc** stops picking before it quits. Run the demo with `IODINE_DEVTOOLS=1` to have the reactive graph keep where each signal was made and how often each computation runs from the start, not only from when DevTools opens. Run it with `dotnet watch run --project samples/Iodine.CSUI.Demo -- --services` to have each saved edit rebuild the page in place ([hot reload](design/tools.md#tools-accessibility-testing-the-inspector-and-idle-memory)).
+On the sample pages and table, **⌥⌘I** (Ctrl+Alt+I elsewhere) opens [DevTools](design/tools.md#tools-accessibility-testing-the-inspector-and-idle-memory) in a window of its own and picks a node in the page; **Esc** stops picking before it quits. Run Playground with `IODINE_DEVTOOLS=1` to have the reactive graph keep where each signal was made and how often each computation runs from the start, not only from when DevTools opens. Run it with `dotnet watch run --project samples/Iodine.CSUI.Playground -- --services` to have each saved edit rebuild the page in place ([hot reload](design/tools.md#tools-accessibility-testing-the-inspector-and-idle-memory)).
+
+## Playground
 
 ```bash
 dotnet run -c Release --project samples/Iodine.CSUI.Playground
 ```
 
 The playground is a window of its own for trying everything by hand: each feature of the framework, and every headless family, on 25 pages with controls that change what they show (signals, text, editing, drawing, layout, lists, drag and drop, collections, forms, motion, services, the native shell, accessibility and tools; then buttons, choices, displays, disclosure, inputs, popups, menus, pickers and toasts; then the [Mac skin](design/skins.md#skins-iodinecsuiskinsmac), every control in light and dark side by side). **⌥1** to **⌥9** jump between pages, **F6** takes focus to the toasts, and **⌥⌘I** opens DevTools on whatever is showing. `--check` visits every page with the pointer and Tab, prints anything that threw and quits, with exit code 1 if anything did (or if the window closed first), and `--check-fails` makes one error on purpose to show the check fails; `--shots DIR` draws every page off screen, whole, into PNGs (`--light` for the light theme). A macOS publish (`dotnet publish samples/Iodine.CSUI.Playground -c Release -r osx-arm64 -p:PublishAot=true -o out/playground`) also makes `Iodine Playground.app`, from which notifications show.
+
+Playground also publishes as a Native AOT executable (about 8.5 MB on macOS arm64, plus `libSDL3`, `libwgpu_native`, `libHarfBuzzSharp` and `libaccesskit`). On macOS the publish also makes `Iodine Playground.app`, which notifications need; `--notify-check`, run from inside it (`"out/aot/Iodine Playground.app/Contents/MacOS/Iodine.CSUI.Playground" --notify-check`), shows, replaces and removes notifications. Iodine's own assemblies and the SDL bindings produce no trim or AOT warnings. The six remaining warnings come from Silk.NET's native-library path probing for WebGPU and are harmless when the libraries sit next to the executable.
+
+Three Playground flags measure the event loop: `--exit-after N` sits idle and reports the CPU used from second 1 to second N; `--latency N` has another thread post a pointer move every 50 ms and reports the time to wake and to present; `--smoke N` drives the table and grid in a real window, then the gallery, the layout page and the services page, and exits.
+
+```bash
+dotnet publish samples/Iodine.CSUI.Playground -c Release -r osx-arm64 -p:PublishAot=true -o out/aot
+```
+
+## Tracker
 
 ```bash
 dotnet run -c Release --project samples/Iodine.CSUI.Tracker
@@ -74,16 +88,10 @@ What was saved is kept as a journal of changes over a seeded store, in the user'
 - `--smoke` drives the app in a real window through the same input a person gives, checks what it should and quits with 0 if everything held. On macOS it also checks what VoiceOver is given.
 - `--soak MINUTES` opens, uses and closes it offscreen until the time is up, and fails unless managed memory, the live counts of graph records and nodes, and GPU memory stay flat.
 
-The demo also publishes as a Native AOT executable (about 5 MB, plus `libSDL3`, `libwgpu_native`, `libHarfBuzzSharp` and `libaccesskit`). On macOS the publish also makes `Iodine Demo.app`, which notifications need; `--notify-check`, run from inside it (`"out/demo/Iodine Demo.app/Contents/MacOS/Iodine.CSUI.Demo" --notify-check`), shows, replaces and removes notifications. Iodine's own assemblies and the SDL bindings produce no trim or AOT warnings. The six remaining warnings come from Silk.NET's native-library path probing for WebGPU and are harmless when the libraries sit next to the executable.
-
-Three demo flags measure the event loop: `--exit-after N` sits idle and reports the CPU used from second 1 to second N; `--latency N` has another thread post a pointer move every 50 ms and reports the time to wake and to present; `--smoke N` drives the table and grid in a real window, then the gallery, the layout page and the services page, and exits.
+## Checks and benchmarks
 
 ```bash
-dotnet publish samples/Iodine.CSUI.Demo -c Release -r osx-arm64 -p:PublishAot=true -o out/demo
-```
-
-```bash
-dotnet test tests/Iodine.CSUI.Tests -c Release
+dotnet test --project tests/Iodine.CSUI.Tests -c Release
 ```
 
 ```bash
@@ -95,7 +103,7 @@ dotnet run -c Release --project bench/Iodine.CSUI.Bench -- verify
 ```
 
 ```bash
-dotnet run -c Release --project bench/Iodine.CSUI.Bench -- screenshot --out docs
+dotnet run -c Release --project bench/Iodine.CSUI.Bench -- screenshot --out docs/assets
 ```
 
 ```bash

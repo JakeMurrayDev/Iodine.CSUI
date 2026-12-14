@@ -151,7 +151,7 @@ public sealed class CodePolicyTests
         var violations = new Violations();
         foreach ((string path, SyntaxNode root) in ParseCodeFiles())
         {
-            if (Repository.Relative(path) == "tests/Iodine.CSUI.Tests/TestHosts.cs")
+            if (Repository.Relative(path) == "tests/Iodine.CSUI.Tests/Infrastructure/TestHosts.cs")
             {
                 continue;
             }

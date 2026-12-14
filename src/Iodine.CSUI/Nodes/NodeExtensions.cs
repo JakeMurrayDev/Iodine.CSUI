@@ -1,0 +1,167 @@
+namespace Iodine.CSUI;
+
+public static partial class NodeExtensions
+{
+    /// <summary>
+    /// Binds any property: <paramref name="apply"/> runs now and whenever <paramref name="compute"/>'s inputs change.
+    /// </summary>
+    /// <typeparam name="T">The type of the computed value.</typeparam>
+    /// <param name="node">The node the value is applied to.</param>
+    /// <param name="compute">Computes the value; what it reads is tracked.</param>
+    /// <param name="apply">Applies the value to the node it is given. Make it a <c>static</c> lambda.</param>
+    /// <returns>The node.</returns>
+    public static Node Bind<T>(this Node node, Func<T> compute, Action<Node, T> apply)
+    {
+        Reactive.Bind(node, compute, apply);
+        return node;
+    }
+
+    /// <summary>
+    /// Binds a property straight to a signal: <paramref name="apply"/> runs now and whenever the signal changes.
+    /// </summary>
+    /// <typeparam name="T">The type of the signal's value.</typeparam>
+    /// <param name="node">The node the value is applied to.</param>
+    /// <param name="source">The signal to follow.</param>
+    /// <param name="apply">Applies the value to the node it is given. Make it a <c>static</c> lambda.</param>
+    /// <returns>The node.</returns>
+    public static Node Bind<T>(this Node node, Signal<T> source, Action<Node, T> apply)
+    {
+        Reactive.Bind(node, source, apply);
+        return node;
+    }
+
+    /// <summary>
+    /// Binds the node's background to <paramref name="color"/>: <c>.Bg(() => selected.Value ? accent : surface)</c>.
+    /// </summary>
+    /// <typeparam name="T">The type of the styled node.</typeparam>
+    /// <param name="node">The node to style.</param>
+    /// <param name="color">Computes the background colour.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>A bound background lives on the node, so changing it never copies a shared style.</remarks>
+    public static T Bg<T>(this T node, Func<Rgba> color) where T : IStyledNode
+    {
+        node.Node.Bind(color, static (n, c) => n.SetBackground(c));
+        return node;
+    }
+
+    /// <summary>Binds the node's background to a signal.</summary>
+    /// <typeparam name="T">The type of the styled node.</typeparam>
+    /// <param name="node">The node to style.</param>
+    /// <param name="color">The signal holding the background colour.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>A bound background lives on the node, so changing it never copies a shared style.</remarks>
+    public static T Bg<T>(this T node, Signal<Rgba> color) where T : IStyledNode
+    {
+        node.Node.Bind(color, static (n, c) => n.SetBackground(c));
+        return node;
+    }
+
+    /// <summary>Binds the node's text colour to <paramref name="color"/>.</summary>
+    /// <typeparam name="T">The type of the styled node.</typeparam>
+    /// <param name="node">The node to style.</param>
+    /// <param name="color">Computes the text colour, which the text under the node draws with.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>A bound text colour lives on the node, so changing it never copies a shared style.</remarks>
+    public static T TextColor<T>(this T node, Func<Rgba> color) where T : IStyledNode
+    {
+        node.Node.Bind(color, static (n, c) => n.SetTextColor(c));
+        return node;
+    }
+
+    /// <summary>Binds the node's border colour to <paramref name="color"/>.</summary>
+    /// <typeparam name="T">The type of the styled node.</typeparam>
+    /// <param name="node">The node to style.</param>
+    /// <param name="color">Computes the border colour.</param>
+    /// <returns>The node.</returns>
+    public static T BorderColor<T>(this T node, Func<Rgba> color) where T : IStyledNode
+    {
+        node.Node.Bind(color, static (n, c) => n.SetBorderColor(c));
+        return node;
+    }
+
+    /// <summary>
+    /// Hides the node while <paramref name="hidden"/> is <see langword="true"/>: no space, no paint, no events, and out
+    /// of the accessibility tree.
+    /// </summary>
+    /// <typeparam name="T">The type of the styled node.</typeparam>
+    /// <param name="node">The node to hide.</param>
+    /// <param name="hidden">Computes whether the node is hidden.</param>
+    /// <returns>The node.</returns>
+    public static T Hidden<T>(this T node, Func<bool> hidden) where T : IStyledNode
+    {
+        node.Node.Bind(hidden, static (n, h) => n.SetHidden(h));
+        return node;
+    }
+
+    /// <summary>
+    /// Hides the node while a signal holds <see langword="true"/>: no space, no paint, no events, and out of the
+    /// accessibility tree.
+    /// </summary>
+    /// <typeparam name="T">The type of the styled node.</typeparam>
+    /// <param name="node">The node to hide.</param>
+    /// <param name="hidden">The signal holding whether the node is hidden.</param>
+    /// <returns>The node.</returns>
+    public static T Hidden<T>(this T node, Signal<bool> hidden) where T : IStyledNode
+    {
+        node.Node.Bind(hidden, static (n, h) => n.SetHidden(h));
+        return node;
+    }
+
+    /// <summary>
+    /// Gives the node one child per item of a keyed list, made once per item and moved or freed as the list changes.
+    /// </summary>
+    /// <typeparam name="T">The type of the items, each its own key.</typeparam>
+    /// <param name="node">The node holding the children.</param>
+    /// <param name="each">Computes the list; the children follow it as it changes.</param>
+    /// <param name="map">Builds an item's child. It runs once per item, under an owner of its own that is disposed when
+    /// the item leaves.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>Children added before or after keep their place around the list's.</remarks>
+    public static Node For<T>(this Node node, Func<IReadOnlyList<T>> each, Func<T, Node> map) where T : notnull
+    {
+        var seg = new ForSegment<T>(node, map);
+        node.Store.AddSegment(node, seg);
+        seg.Start(each);
+        return node;
+    }
+
+    /// <summary>
+    /// Gives the node one child per item of a keyed list held in a signal, made once per item and moved or freed as the
+    /// list changes.
+    /// </summary>
+    /// <typeparam name="T">The type of the items, each its own key.</typeparam>
+    /// <param name="node">The node holding the children.</param>
+    /// <param name="each">The signal holding the list.</param>
+    /// <param name="map">Builds an item's child. It runs once per item, under an owner of its own that is disposed when
+    /// the item leaves.</param>
+    /// <returns>The node.</returns>
+    public static Node For<T>(this Node node, Signal<IReadOnlyList<T>> each, Func<T, Node> map) where T : notnull
+    {
+        var seg = new ForSegment<T>(node, map);
+        node.Store.AddSegment(node, seg);
+        seg.Start(each);
+        return node;
+    }
+
+    /// <summary>
+    /// Gives the node a child built by <paramref name="then"/> while <paramref name="when"/> is <see langword="true"/>,
+    /// and one built by <paramref name="otherwise"/> while it is <see langword="false"/>.
+    /// </summary>
+    /// <param name="node">The node holding the child.</param>
+    /// <param name="when">Computes which branch shows.</param>
+    /// <param name="then">Builds the branch shown while <paramref name="when"/> is <see langword="true"/>.</param>
+    /// <param name="otherwise">Builds the branch shown while it is <see langword="false"/>, or <see langword="null"/>
+    /// for none.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// Each time the condition changes, the branch shown is built again under an owner of its own, and the one it
+    /// replaces is disposed and freed.
+    /// </remarks>
+    public static Node Show(this Node node, Func<bool> when, Func<Node> then, Func<Node>? otherwise = null)
+    {
+        var seg = new ShowSegment(node, then, otherwise);
+        node.Store.AddSegment(node, seg);
+        seg.Start(when);
+        return node;
+    }
+}

@@ -15,7 +15,7 @@ SignalWindow.Mount(host, () => Mac.Root(Div().FlexCol().Gap(12).P(20).Children(
         Mac.Button("Save", MacButtonRole.Default).OnClick(_ => Save())))));
 ```
 
-![The Mac skin's push buttons, check boxes, radio buttons and switches, in light and dark](../mac-skin.png)
+![The Mac skin's push buttons, check boxes, radio buttons and switches, in light and dark](../assets/mac-skin.png)
 
 - **What it is made of.** Each method takes what the app holds (a signal, a title, a collection), makes the headless control, styles its parts, and returns the node, which the app styles further or chains handlers on as on any node. Behaviour, keys, roles and states are the headless family's; the skin adds only the look and what AppKit does differently.
 - **The controls.** Push buttons (default, cancel, destructive, borderless, at AppKit's four sizes), check boxes, radio groups, switches, text fields and areas, search fields, number fields with a stepper, sliders with tick marks, progress bars and spinners, segmented controls, tab views, disclosures, lists and tables on the [building blocks](building-blocks.md#building-blocks-platform-conventions-collections-selection-and-forms), tooltips, popovers and alerts. Pop-up buttons, pull-down buttons, context menus and combo boxes, on the keyed `Select`, `Menu`, `ContextMenu` and `Autocomplete`, with menu items that show their shortcuts in AppKit's glyphs, check boxes and radio groups in a menu, separators, sections and submenus.
@@ -38,7 +38,7 @@ Div().FlexRow().Gap(8).Children(
     Mac.ComboBox(cities, city, "City"));                             // a collection and a Signal<string>
 ```
 
-![A Mac pull-down menu with shortcuts, a check mark, a section and an open submenu, beside a pop-up button and a combo box, in light and dark](../mac-menus.png)
+![A Mac pull-down menu with shortcuts, a check mark, a section and an open submenu, beside a pop-up button and a combo box, in light and dark](../assets/mac-menus.png)
 
 > **Decisions for the Mac skin**
 > - *Chosen: a library per platform, a static class of methods.* `Mac.Button(…)` returns the headless button's node, styled. A shared skin interface would make every control take the options of every platform; methods named for AppKit's controls take AppKit's options and no others.
@@ -55,7 +55,7 @@ Div().FlexRow().Gap(8).Children(
 > - *Measured: a Mac pull-down of five built on open allocates 7,944 B, a plainly styled headless menu 4,336.* Each row has state styles, for its highlight and for being disabled, and a node with state styles keeps a copy of its style to apply them over, about 500 B; a row's shortcut adds four nodes. Push buttons pay the same for their state styles.
 > - *Deferred:* a menu item's shortcut told to assistive technology (AccessKit has a keyboard-shortcut property, which would grow every kept record); menus fading in and out; glass.
 
-**What it costs**, measured by `bench skins` on one thread after warm-up (Apple M5 Pro, .NET 10; JIT / Native AOT), on the test host, which lays out and builds the scene but draws no pixels. Every row includes the frame it causes, and each Mac row follows the same interaction on the bare headless control. The latest run's own output is committed, [under JIT](../../bench-results/skins.md) and [under Native AOT](../../bench-results/skins-aot.md):
+**What it costs**, measured by `bench skins` on one thread after warm-up (Apple M5 Pro, .NET 10; JIT / Native AOT), on the test host, which lays out and builds the scene but draws no pixels. Every row includes the frame it causes, and each Mac row follows the same interaction on the bare headless control. The latest run's own output is committed, [under JIT](../performance/skins.md) and [under Native AOT](../performance/skins-aot.md):
 
 | operation | JIT µs | AOT µs | allocated per op (JIT / AOT) |
 |---|---:|---:|---:|
@@ -90,4 +90,4 @@ Div().FlexRow().Gap(8).Children(
 - **Animation stays off the main path.** The switch's knob and the progress bar's sweep move their layers in place, and the spinner turns on a timer every 125 ms rather than every frame.
 - **Menus cost their rows' state styles.** A Mac pull-down of five built on open allocates 7.9 KB against 4.3 KB for a plainly styled headless menu, and takes 8.5 µs longer under JIT: each row has state styles, and a node with state styles keeps a copy of its style (see the decisions), and each shortcut is four nodes. Moving the highlight costs 0.3 µs more: two rows restyled to and from the accent, their text recoloured in place. A pop-up button opens over its trigger in 1.1–1.5 µs more than a plainly styled select, and a combo box takes 2.5 µs more a keystroke than a plain autocomplete, as its list opens and its rows are drawn.
 
-A/B runs against earlier commits are in [docs/history/ab-runs.md](../history/ab-runs.md).
+A/B runs against earlier commits are in [docs/archive/ab-runs.md](../archive/ab-runs.md).

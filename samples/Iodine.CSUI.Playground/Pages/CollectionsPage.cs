@@ -78,9 +78,18 @@ static class CollectionsPage
     {
         Entry[] files =
         [
-            new("/src", "src", [new("/src/Iodine.CSUI", "Iodine.CSUI", [new("/src/Iodine.CSUI/Nodes.cs", "Nodes.cs"), new("/src/Iodine.CSUI/Selection.cs", "Selection.cs")]),
-                new("/src/Iodine.CSUI.Core", "Iodine.CSUI.Core", [new("/src/Iodine.CSUI.Core/Layout.cs", "Layout.cs")])]),
-            new("/tests", "tests", [new("/tests/Iodine.CSUI.Tests", "Iodine.CSUI.Tests", [new("/tests/Iodine.CSUI.Tests/FormTests.cs", "FormTests.cs")])]),
+            new("/src", "src", [
+                new("/src/Iodine.CSUI", "Iodine.CSUI", [
+                    new("/src/Iodine.CSUI/Nodes", "Nodes", [new("/src/Iodine.CSUI/Nodes/Node.cs", "Node.cs")]),
+                    new("/src/Iodine.CSUI/Collections", "Collections", [new("/src/Iodine.CSUI/Collections/Selection.cs", "Selection.cs")]),
+                ]),
+                new("/src/Iodine.CSUI.Core", "Iodine.CSUI.Core", [new("/src/Iodine.CSUI.Core/Layout.cs", "Layout.cs")]),
+            ]),
+            new("/tests", "tests", [
+                new("/tests/Iodine.CSUI.Tests", "Iodine.CSUI.Tests", [
+                    new("/tests/Iodine.CSUI.Tests/Forms", "Forms", [new("/tests/Iodine.CSUI.Tests/Forms/FormTests.cs", "FormTests.cs")]),
+                ]),
+            ]),
             new("/README.md", "README.md"),
         ];
         var items = new TreeCollection<Entry, string>(() => files, static e => e.Children, static e => e.Path, static e => e.Name);

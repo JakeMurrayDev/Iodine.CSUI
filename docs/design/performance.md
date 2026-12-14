@@ -2,13 +2,13 @@
 
 **Workload.** The table from js-framework-benchmark: rows with an id and a random three-word label, select on click, and a remove button. Three further UI scenarios run on that table: a header counter, hover and scroll. Finally, a 100×100 grid of coloured cells.
 
-**Method.** The [recorded run](../../bench-results/results.md) used an Apple M5 Pro with Metal and .NET 10 on 2026-12-14. The renderer draws into a 1280×800 offscreen surface at 2×. The UI thread runs at user-interactive priority.
+**Method.** The [recorded run](../performance/results.md) used an Apple M5 Pro with Metal and .NET 10 on 2026-12-14. The renderer draws into a 1280×800 offscreen surface at 2×. The UI thread runs at user-interactive priority.
 
-Each scenario warms up eight times before the timed runs. Each of the 100 samples starts with a fresh app in the required state. Timing starts just before the operation and ends when the GPU finishes the frame. For a comparison between revisions, use the [same settings and machine](../running.md) and compare the same scenario in [the JSON results](../../bench-results/results.json). The policy tests check the tables below against the committed report.
+Each scenario warms up eight times before the timed runs. Each of the 100 samples starts with a fresh app in the required state. Timing starts just before the operation and ends when the GPU finishes the frame. For a comparison between revisions, use the [same settings and machine](../running.md) and compare the same scenario in [the JSON results](../performance/results.json). The policy tests check the tables below against the committed report.
 
 **CPU time and allocation.** CPU time includes the update, rendering, layout and painting. Times round to the nearest 0.01 ms. The table reports allocations for one operation in a fresh window. Hovering and scrolling here allocated 56 B and 472 B respectively. The [allocation tests](tests.md) measure repeated interactions in an already warmed window.
 
-<!-- from bench-results/results.md#cpu -->
+<!-- from docs/performance/results.md#cpu -->
 | scenario | median CPU (ms) | allocated |
 |---|---:|---:|
 | create 1,000 rows | 1.09 | 685 KB |
@@ -30,7 +30,7 @@ Each scenario warms up eight times before the timed runs. Each of the 100 sample
 
 **Slow samples.** The 99th percentile and maximum expose delays that the median hides.
 
-<!-- from bench-results/results.md#tails -->
+<!-- from docs/performance/results.md#tails -->
 | scenario | CPU p99 (ms) | CPU max (ms) |
 |---|---:|---:|
 | create 1,000 rows | 1.82 | 2.99 |
@@ -52,7 +52,7 @@ Each scenario warms up eight times before the timed runs. Each of the 100 sample
 
 **Whole frame.** Selecting a row changes its colours in place. The GPU still redraws the window, so the median frame took 1.42 ms in this run.
 
-<!-- from bench-results/results.md#frame -->
+<!-- from docs/performance/results.md#frame -->
 | scenario | median frame (ms) | frame p99 (ms) |
 |---|---:|---:|
 | create 1,000 rows | 3.08 | 6.24 |
@@ -72,9 +72,9 @@ Each scenario warms up eight times before the timed runs. Each of the 100 sample
 | grid 100×100: recolor 1 cell | 1.31 | 2.64 |
 <!-- /from -->
 
-**Retained memory.** A full compacting collection measures the live heap before mounting, with the table open, after closing it and after `UI.TrimExcess()`. Each window gets a new thread so the measurement includes its [per-thread buffers](../history/optimizations.md#retained-memory-measured-again). The figures below subtract the initial live heap.
+**Retained memory.** A full compacting collection measures the live heap before mounting, with the table open, after closing it and after `UI.TrimExcess()`. Each window gets a new thread so the measurement includes its [per-thread buffers](../archive/optimizations.md#retained-memory-measured-again). The figures below subtract the initial live heap.
 
-<!-- from bench-results/results.md#memory -->
+<!-- from docs/performance/results.md#memory -->
 | rows | open | closed | after trim |
 |---:|---:|---:|---:|
 | 1,000 | 3.6 MB | 2.9 MB | 0.2 MB |
@@ -98,18 +98,18 @@ Each scenario warms up eight times before the timed runs. Each of the 100 sample
 
 ## App metrics
 
-The tables above time one operation in an offscreen frame. `bench app` measures what a person using an app would notice, on the same 1,000-row table: how long a new process takes to show its first frame, how long an input takes to reach the screen in a real window, how many refreshes go by without a frame, and whether memory stays flat while windows open and close for half an hour. [Running the samples](../running.md) has the command and its flags; [`app.md`](../../bench-results/app.md) and [`app-aot.md`](../../bench-results/app-aot.md) have each run in full, with its method. Both ran on the night of 2026-12-13 on an Apple M5 Pro with a 120 Hz display, the first with the JIT and the second published with Native AOT.
+The tables above time one operation in an offscreen frame. `bench app` measures what a person using an app would notice, on the same 1,000-row table: how long a new process takes to show its first frame, how long an input takes to reach the screen in a real window, how many refreshes go by without a frame, and whether memory stays flat while windows open and close for half an hour. [Running the samples](../running.md) has the command and its flags; [`app.md`](../performance/app.md) and [`app-aot.md`](../performance/app-aot.md) have each run in full, with its method. Both ran on the night of 2026-12-13 on an Apple M5 Pro with a 120 Hz display, the first with the JIT and the second published with Native AOT.
 
 **Cold start to the first frame**, ten new processes each, with the JIT and then with Native AOT:
 
-<!-- from bench-results/app.md#cold -->
+<!-- from docs/performance/app.md#cold -->
 | measure | first launch ms | median ms | min ms | max ms |
 |---|---:|---:|---:|---:|
 | wall time, parent's clock | 225.9 | 216.2 | 215.3 | 225.9 |
 | since process start, child's clock | 211.4 | 209.8 | 208.9 | 212.2 |
 <!-- /from -->
 
-<!-- from bench-results/app-aot.md#cold -->
+<!-- from docs/performance/app-aot.md#cold -->
 | measure | first launch ms | median ms | min ms | max ms |
 |---|---:|---:|---:|---:|
 | wall time, parent's clock | 1333.0 | 124.7 | 123.0 | 1333.0 |
@@ -121,13 +121,13 @@ The tables above time one operation in an offscreen frame. `bench app` measures 
 
 **Input to present** over 60 s, an input posted every 30–70 ms, with the JIT and then with Native AOT:
 
-<!-- from bench-results/app.md#latency -->
+<!-- from docs/performance/app.md#latency -->
 | inputs | p50 ms | p95 ms | p99 ms | max ms | inputs that changed nothing |
 |---:|---:|---:|---:|---:|---:|
 | 1175 | 12.36 | 16.15 | 16.90 | 17.21 | 0 |
 <!-- /from -->
 
-<!-- from bench-results/app-aot.md#latency -->
+<!-- from docs/performance/app-aot.md#latency -->
 | inputs | p50 ms | p95 ms | p99 ms | max ms | inputs that changed nothing |
 |---:|---:|---:|---:|---:|---:|
 | 1092 | 12.22 | 16.06 | 16.80 | 17.21 | 0 |
@@ -138,13 +138,13 @@ The tables above time one operation in an offscreen frame. `bench app` measures 
 
 **Missed frames.** The counter moves every frame, so every refresh should bring one:
 
-<!-- from bench-results/app.md#frames -->
+<!-- from docs/performance/app.md#frames -->
 | frames presented | refreshes in the session | late presents (gap over 1.5 refreshes) | refreshes missed | longest gap ms | allocated on the UI thread | gen-0 GCs |
 |---:|---:|---:|---:|---:|---:|---:|
 | 7200 | 7200 | 0 | 0 | 9.75 | 0.0 KB | 0 |
 <!-- /from -->
 
-<!-- from bench-results/app-aot.md#frames -->
+<!-- from docs/performance/app-aot.md#frames -->
 | frames presented | refreshes in the session | late presents (gap over 1.5 refreshes) | refreshes missed | longest gap ms | allocated on the UI thread | gen-0 GCs |
 |---:|---:|---:|---:|---:|---:|---:|
 | 7200 | 7200 | 0 | 0 | 9.64 | 0.0 KB | 0 |
@@ -162,4 +162,4 @@ The tables above time one operation in an offscreen frame. `bench app` measures 
 - **What holds it now.** `bench shell lifecycle`, which CI runs on macOS, holds a real window's frames, with input posted from another thread, to 0 bytes.
 - **Text that only grows still allocates as it grows** ([limitations](../limitations.md)): a test holds a label grown to 2,005 characters under 512 bytes a character.
 
-**Soak.** Each cycle opens a window offscreen with a text field and a virtual list of 10,000 items, types, scrolls, replaces the items, runs a timer and closes the window, for 30 minutes: 30,128 cycles with the JIT and 26,151 with Native AOT after the first sample. Between cycles, with no window open, the UI and graph nodes and the GPU bytes the renderer holds came back to 0 every time, the managed heap moved by 0.01 MB or less, Metal's figure for the process didn't move, and resident memory rose by 3.3–5.2 MB, within the 64 MB the check allows. [`app.md`](../../bench-results/app.md#soak-windows-opened-used-and-closed-for-30-minutes-offscreen) has the samples. The nightly workflow repeats the soak for half an hour on macOS and Linux; [continuous integration](tools.md) says how.
+**Soak.** Each cycle opens a window offscreen with a text field and a virtual list of 10,000 items, types, scrolls, replaces the items, runs a timer and closes the window, for 30 minutes: 30,128 cycles with the JIT and 26,151 with Native AOT after the first sample. Between cycles, with no window open, the UI and graph nodes and the GPU bytes the renderer holds came back to 0 every time, the managed heap moved by 0.01 MB or less, Metal's figure for the process didn't move, and resident memory rose by 3.3–5.2 MB, within the 64 MB the check allows. [`app.md`](../performance/app.md#soak-windows-opened-used-and-closed-for-30-minutes-offscreen) has the samples. The nightly workflow repeats the soak for half an hour on macOS and Linux; [continuous integration](tools.md) says how.

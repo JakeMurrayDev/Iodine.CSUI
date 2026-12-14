@@ -1,0 +1,41 @@
+# Working in CSUI
+
+Start with [a signal update through one frame](design/architecture.md#from-a-signal-to-a-frame).
+For an application, follow the [guide](../site/content) or [run Playground and Tracker](running.md).
+[Contributing](../CONTRIBUTING.md) covers the build, checks and package commands.
+
+## Projects
+
+| Project | Responsibilities |
+| --- | --- |
+| [Iodine.CSUI.Core](../src/Iodine.CSUI.Core) | [Layout](design/layout.md), [text shaping](design/text.md), rendering, platform bindings and the [desktop shell](design/shell.md) |
+| [Iodine.CSUI](../src/Iodine.CSUI) | Reactive state, retained nodes, windows, input and the services below |
+| [Iodine.Headless.CSUI](../src/Iodine.Headless.CSUI) | [Component behavior](design/components.md), focus and accessibility |
+| [Iodine.CSUI.Skins.Mac](../src/Iodine.CSUI.Skins.Mac) | [Mac appearance](design/skins.md) over the headless components |
+| [Iodine.Validation.CSUI](../src/Iodine.Validation.CSUI) | Forms adapter. Once CSUI has a public preview, move the adapter and its tests to Iodine.Validation and reference CSUI as a package. |
+| [Iodine.CSUI.Testing](../src/Iodine.CSUI.Testing) | [TestWindow](design/tools.md) and simulated input for application tests |
+
+[Package names and namespaces](decisions/namespaces.md) explain the assembly boundaries.
+The [shared union polyfill](../src/Shared/UnionPolyfill.cs) supports .NET 10.
+
+## Finding framework code
+
+The [framework](../src/Iodine.CSUI) and [its tests](../tests/Iodine.CSUI.Tests) use feature folders.
+The public namespace stays `Iodine.CSUI` across those folders.
+
+| Area | Entry point | Further reading |
+| --- | --- | --- |
+| State and updates | [Reactivity/Graph.cs](../src/Iodine.CSUI/Reactivity/Graph.cs) | [Signals](design/architecture.md#signals), [timers and resources](design/animation.md) |
+| Tree and painting | [Nodes/UiStore.cs](../src/Iodine.CSUI/Nodes/UiStore.cs), [Windows/SignalWindow.Frame.cs](../src/Iodine.CSUI/Windows/SignalWindow.Frame.cs) | [Drawing and scrolling](design/drawing.md) |
+| Input and editing | [Input/FocusManager.cs](../src/Iodine.CSUI/Input/FocusManager.cs), [Text/TextEditing.cs](../src/Iodine.CSUI/Text/TextEditing.cs) | [Keyboard and text input](design/text-input.md) |
+| Appearance | [Styling/StateStyles.cs](../src/Iodine.CSUI/Styling/StateStyles.cs) | [State styles, themes and transitions](design/services.md) |
+| Controls | [Popups/Popup.cs](../src/Iodine.CSUI/Popups/Popup.cs), [Collections/Selection.cs](../src/Iodine.CSUI/Collections/Selection.cs), [Forms/Forms.cs](../src/Iodine.CSUI/Forms/Forms.cs) | [Popup behavior](design/behavior.md), [building blocks](design/building-blocks.md), [component decisions](decisions/components.md) |
+| Accessibility and inspection | [Accessibility/AccessTree.cs](../src/Iodine.CSUI/Accessibility/AccessTree.cs), [Diagnostics/DevTools.cs](../src/Iodine.CSUI/Diagnostics/DevTools.cs) | [Accessibility, inspection and hot reload](design/tools.md) |
+
+## Examples and verification
+
+- [Playground examples](../samples/Iodine.CSUI.Playground/Examples) also compile into the [benchmark](../bench/Iodine.CSUI.Bench). The benchmark and tests share [fixtures](../bench/Fixtures).
+- [Tracker](../samples/Iodine.CSUI.Tracker) shows how an application uses the packages. The [project template](../templates/Iodine.CSUI.Templates) starts a new app.
+- [Test coverage and allocation gates](design/tests.md) complement the [repository policy checks](../tests/Iodine.CSUI.Policy.Tests). The [engineering scripts](../eng) handle packaging, consumer checks and Unicode generation.
+- [Benchmark methodology](design/performance.md) and [component costs](design/components-costs.md) refer to [reviewed measurements](performance). Local runs go to `out/bench`.
+- [Optimization history](archive/optimizations.md) and [comparisons with earlier commits](archive/ab-runs.md) record earlier experiments. See [limitations](limitations.md) for current gaps and the [glossary](CONTEXT.md) for terminology.

@@ -75,7 +75,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          dotnet tests/Iodine.CSUI.Tests/bin/Release/net10.0/Iodine.CSUI.Tests.dll -noColor -longRunning 120 \
+          dotnet out/bin/Iodine.CSUI.Tests/Release/net10.0/Iodine.CSUI.Tests.dll -noColor -longRunning 120 \
             -class Iodine.CSUI.Tests.OwnershipModelTests \
             -class Iodine.CSUI.Tests.VirtualListPropertyTests \
             -class Iodine.CSUI.Tests.ReactiveFuzzTests \
@@ -89,7 +89,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          dotnet bench/Iodine.CSUI.Bench/bin/Release/net10.0/Iodine.CSUI.Bench.dll app --soak-only --minutes "$SOAK_MINUTES" --out soak 2>&1 | tee soak.log
+          dotnet out/bin/Iodine.CSUI.Bench/Release/net10.0/Iodine.CSUI.Bench.dll app --soak-only --minutes "$SOAK_MINUTES" --out soak 2>&1 | tee soak.log
 
       - name: File an issue with the seeds
         if: failure()
@@ -112,9 +112,9 @@ jobs:
               sed -nE 's/^ *(Iodine\.CSUI\.Tests\.[^ (]+)(\((seed|name): ([^)]+)\))? \[FAIL\].*/\1 \4/p' suites.log | sort -u | head -40 | while read -r test seed; do
                 echo "- \`$test\` ${seed:+seed $seed}"
                 if [ -n "$seed" ] && [[ "$seed" =~ ^[0-9]+$ ]]; then
-                  echo "  \`IODINE_FUZZ_ONLY=$seed IODINE_FUZZ_LENGTH=$IODINE_FUZZ_LENGTH dotnet tests/Iodine.CSUI.Tests/bin/Release/net10.0/Iodine.CSUI.Tests.dll -method $test\`"
+                  echo "  \`IODINE_FUZZ_ONLY=$seed IODINE_FUZZ_LENGTH=$IODINE_FUZZ_LENGTH dotnet out/bin/Iodine.CSUI.Tests/Release/net10.0/Iodine.CSUI.Tests.dll -method $test\`"
                 else
-                  echo "  \`IODINE_FUZZ_SEED=$IODINE_FUZZ_SEED IODINE_FUZZ_SCALE=$IODINE_FUZZ_SCALE IODINE_FUZZ_LENGTH=$IODINE_FUZZ_LENGTH dotnet tests/Iodine.CSUI.Tests/bin/Release/net10.0/Iodine.CSUI.Tests.dll -method $test\`"
+                  echo "  \`IODINE_FUZZ_SEED=$IODINE_FUZZ_SEED IODINE_FUZZ_SCALE=$IODINE_FUZZ_SCALE IODINE_FUZZ_LENGTH=$IODINE_FUZZ_LENGTH dotnet out/bin/Iodine.CSUI.Tests/Release/net10.0/Iodine.CSUI.Tests.dll -method $test\`"
                 fi
               done
               echo

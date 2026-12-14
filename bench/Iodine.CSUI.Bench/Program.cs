@@ -1,5 +1,5 @@
 using Iodine.CSUI;
-using Iodine.CSUI.Apps;
+using Iodine.CSUI.Examples;
 using Iodine.CSUI.Bench;
 using Iodine.CSUI.Rendering;
 
