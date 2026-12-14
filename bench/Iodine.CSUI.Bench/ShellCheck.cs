@@ -1,5 +1,5 @@
 using Iodine.CSUI;
-using Iodine.CSUI.Apps.Signals;
+using Iodine.CSUI.Examples;
 using Iodine.CSUI.Rendering;
 using SDL;
 

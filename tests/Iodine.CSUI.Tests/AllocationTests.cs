@@ -1,6 +1,5 @@
 using Iodine.CSUI;
-using Iodine.CSUI.Apps;
-using Iodine.CSUI.Apps.Signals;
+using Iodine.CSUI.Examples;
 using Iodine.CSUI.Rendering;
 
 namespace Iodine.CSUI.Tests;
@@ -1114,7 +1113,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     {
         if (name.StartsWith("field"))
         {
-            var form = new Iodine.CSUI.Apps.Signals.SignalsFormApp(host);
+            var form = new Iodine.CSUI.Examples.SignalsFormApp(host);
             app = form;
             var note = form.NoteField;
             note.Focus();
@@ -1164,7 +1163,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
 
         if (name.StartsWith("area"))
         {
-            var form = new Iodine.CSUI.Apps.Signals.SignalsFormApp(host);
+            var form = new Iodine.CSUI.Examples.SignalsFormApp(host);
             app = form;
             var area = form.BioField;
             area.Focus();
@@ -1520,7 +1519,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     }
 
     /// <summary>Type a character first, so undo and redo have a step to move over.</summary>
-    static Action<int> Prime(Iodine.CSUI.Apps.Signals.SignalsFormApp form, Action<int> frame)
+    static Action<int> Prime(Iodine.CSUI.Examples.SignalsFormApp form, Action<int> frame)
     {
         form.Dispatch(new TextInputEvent(new System.Text.Rune('x')));
         form.Draw();
@@ -1549,7 +1548,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         return frame;
     }
 
-    static Action<int> SetBlink(Iodine.CSUI.Apps.Signals.SignalsFormApp form, TimeSpan interval, Action<int> frame)
+    static Action<int> SetBlink(Iodine.CSUI.Examples.SignalsFormApp form, TimeSpan interval, Action<int> frame)
     {
         form.Window.CaretBlinkInterval = interval;
         return frame;

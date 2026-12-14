@@ -2,7 +2,7 @@ using Iodine.CSUI;
 
 using static Iodine.CSUI.UI;
 
-namespace Iodine.CSUI.Apps.Signals;
+namespace Iodine.CSUI.Examples;
 
 /// <summary>
 /// The framework services in one window: a board whose cards drag between columns, colours from theme tokens

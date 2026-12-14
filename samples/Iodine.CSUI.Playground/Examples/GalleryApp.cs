@@ -2,7 +2,7 @@ using Iodine.CSUI;
 
 using static Iodine.CSUI.UI;
 
-namespace Iodine.CSUI.Apps.Signals;
+namespace Iodine.CSUI.Examples;
 
 /// <summary>
 /// The drawing features in one window: gradients, cards that fade and turn on hover, SVG icons tinted by

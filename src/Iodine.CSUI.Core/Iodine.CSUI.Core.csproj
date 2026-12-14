@@ -43,6 +43,6 @@
     <InternalsVisibleTo Include="Iodine.CSUI" />
     <InternalsVisibleTo Include="Iodine.CSUI.Bench" />
     <InternalsVisibleTo Include="Iodine.CSUI.Testing" />
-    <InternalsVisibleTo Include="Iodine.CSUI.Apps" />
+    <InternalsVisibleTo Include="Iodine.CSUI.Playground" />
   </ItemGroup>
 </Project>

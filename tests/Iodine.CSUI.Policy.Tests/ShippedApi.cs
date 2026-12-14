@@ -53,7 +53,7 @@ internal static class ShippedApi
     {
         foreach (string configuration in new[] { "Release", "Debug" })
         {
-            string path = Path.Combine(Repository.Root, "src", name, "bin", configuration, "net10.0", name + ".dll");
+            string path = Path.Combine(Repository.Root, "out", "bin", name, configuration, "net10.0", name + ".dll");
             if (File.Exists(path))
             {
                 return path;
@@ -65,7 +65,7 @@ internal static class ShippedApi
 
     static IReadOnlyList<INamedTypeSymbol> LoadTypes()
     {
-        var all = Assemblies.Where(name => Selected().Contains(name) || File.Exists(Path.Combine(Repository.Root, "src", name, "bin", "Release", "net10.0", name + ".dll")))
+        var all = Assemblies.Where(name => Selected().Contains(name) || File.Exists(Path.Combine(Repository.Root, "out", "bin", name, "Release", "net10.0", name + ".dll")))
             .Select(name => (name, path: PathOf(name)))
             .ToList();
         var shipped = all.Select(a => MetadataReference.CreateFromFile(a.path, documentation: new XmlFileDocumentationProvider(Path.ChangeExtension(a.path, ".xml")))).ToList();

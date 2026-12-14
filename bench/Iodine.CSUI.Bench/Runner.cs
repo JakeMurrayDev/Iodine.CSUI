@@ -1,8 +1,7 @@
 using System.Text;
 using System.Text.Json;
 
-using Iodine.CSUI.Apps;
-using Iodine.CSUI.Apps.Signals;
+using Iodine.CSUI.Examples;
 using Iodine.CSUI.Rendering;
 
 namespace Iodine.CSUI.Bench;

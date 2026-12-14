@@ -1,6 +1,5 @@
 using Iodine.CSUI;
-using Iodine.CSUI.Apps;
-using Iodine.CSUI.Apps.Signals;
+using Iodine.CSUI.Examples;
 
 namespace Iodine.CSUI.Tests;
 

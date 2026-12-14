@@ -2,7 +2,7 @@ using Iodine.CSUI;
 
 using static Iodine.CSUI.UI;
 
-namespace Iodine.CSUI.Apps.Signals;
+namespace Iodine.CSUI.Examples;
 
 /// <summary>
 /// A small form for the framework's keyboard side: two fields bound to signals, a third read in place,

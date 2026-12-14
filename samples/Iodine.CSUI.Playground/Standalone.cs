@@ -1,11 +1,11 @@
 using Iodine.CSUI;
-using Iodine.CSUI.Apps;
-using Iodine.CSUI.Apps.Signals;
+using Iodine.CSUI.Examples;
 
-static class Program
+namespace Iodine.CSUI.Playground;
+
+internal static class Standalone
 {
-    [STAThread]
-    static void Main(string[] args)
+    internal static void Run(string[] args)
     {
         bool gridMode = false, formMode = false;
         string? pageName = null;   // "gallery", "layout" or "services"
@@ -266,8 +266,8 @@ static class Program
 
         // --access-check: read the services page through the OS's accessibility API, as a screen reader would, press a
         // theme button through it, check the app saw the press and the OS sees the result, and exit (macOS).
-        // --notify-check: show notifications through the OS (from the app bundle on macOS: "out/demo/Iodine Demo.app/
-        // Contents/MacOS/Iodine.CSUI.Demo --notify-check"), replace one in place and take them away. --notify-wait N keeps the
+        // --notify-check: show notifications through the OS (from the app bundle on macOS: "out/demo/Iodine Playground.app/
+        // Contents/MacOS/Iodine.CSUI.Playground --notify-check"), replace one in place and take them away. --notify-wait N keeps the
         // first up for N seconds and prints what is pressed on it.
         bool NotifyCheck()
         {

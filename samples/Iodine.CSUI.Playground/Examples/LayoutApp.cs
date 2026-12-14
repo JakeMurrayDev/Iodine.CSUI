@@ -2,7 +2,7 @@ using Iodine.CSUI;
 
 using static Iodine.CSUI.UI;
 
-namespace Iodine.CSUI.Apps.Signals;
+namespace Iodine.CSUI.Examples;
 
 /// <summary>A signals page the demo can open, drive and measure.</summary>
 public interface ISignalsPage : IDisposable

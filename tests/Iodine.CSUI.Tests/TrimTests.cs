@@ -2,7 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 
 using Iodine.CSUI;
-using Iodine.CSUI.Apps.Signals;
+using Iodine.CSUI.Examples;
 
 using static Iodine.CSUI.UI;
 

@@ -1,4 +1,4 @@
-namespace Iodine.CSUI.Apps;
+namespace Iodine.CSUI.Examples;
 
 /// <summary>Visual constants for the sample apps and their benchmarks.</summary>
 public static class AppTheme

@@ -1,5 +1,5 @@
 using Iodine.CSUI;
-using Iodine.CSUI.Apps.Signals;
+using Iodine.CSUI.Examples;
 using Iodine.CSUI.Testing;
 
 using static Iodine.CSUI.UI;

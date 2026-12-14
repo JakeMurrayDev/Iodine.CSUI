@@ -14,7 +14,12 @@ public sealed partial class ProjectPolicyTests
             .Append(Path.Combine(Repository.TemplateContent("iodine-app"), "src", "IodineApp", "Program.cs"))
             .Where(f => !Repository.Relative(f).Contains("/bin/", StringComparison.Ordinal) && !Repository.Relative(f).Contains("/obj/", StringComparison.Ordinal))
             .ToList();
-        programs.Should().HaveCountGreaterThan(4);
+        programs.Select(Repository.Relative).Should().Contain([
+            "samples/Iodine.CSUI.Playground/Program.cs",
+            "samples/Iodine.CSUI.Tracker/Program.cs",
+            "bench/Iodine.CSUI.Bench/Program.cs",
+            Repository.Relative(Path.Combine(Repository.TemplateContent("iodine-app"), "src", "IodineApp", "Program.cs")),
+        ]);
         foreach (string file in programs)
         {
             if (!StaMain().IsMatch(File.ReadAllText(file)))
