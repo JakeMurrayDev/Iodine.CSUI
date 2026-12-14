@@ -202,6 +202,40 @@ public class TypographyTests
         w.Dispose();
     }
 
+    [Theory]
+    [InlineData("\u0E31", " \u0E31")]
+    [InlineData("\u0E35", " \u0E35")]
+    [InlineData(" \u0E31", "\u0E31")]
+    [InlineData(" \u0E35", "\u0E35")]
+    [InlineData("\u0E31\u0E35", " \u0E31")]
+    public void Fallback_for_a_cluster_is_independent_of_other_clusters_with_the_same_mark(string other, string cluster)
+    {
+        using var fresh = TextSystem.CreateDefault();
+        using var warm = TextSystem.CreateDefault();
+        warm.Shaper.Shape(other, TextFont.Default, 14);
+
+        var expected = fresh.Shaper.Shape(cluster, TextFont.Default, 14);
+        var actual = warm.Shaper.Shape(cluster, TextFont.Default, 14);
+        actual.Width.Should().Be(expected.Width);
+        warm.Shaper.GlyphCount.Should().Be(fresh.Shaper.GlyphCount);
+        for (int i = 0; i < fresh.Shaper.GlyphCount; i++)
+        {
+            var x = fresh.Shaper.Glyphs[i];
+            var y = warm.Shaper.Glyphs[i];
+            warm.Fonts.Slots[y.Font].Face.PostScriptName.Should().Be(fresh.Fonts.Slots[x.Font].Face.PostScriptName);
+            y.Id.Should().Be(x.Id);
+        }
+    }
+
+    [Fact]
+    public void Repeated_fallback_for_single_and_combined_marks_allocates_nothing()
+    {
+        using var text = TextSystem.CreateDefault();
+        long bytes = Allocation.Steady(i =>
+            text.Shaper.Shape(i % 2 == 0 ? "\u0E31" : " \u0E31", TextFont.Default, 14), 100, 500);
+        bytes.Should().Be(0);
+    }
+
     [Fact]
     public void Marks_the_primary_font_lacks_come_from_a_face_that_has_them_or_draw_nothing()
     {

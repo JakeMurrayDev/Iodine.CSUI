@@ -542,7 +542,7 @@ internal sealed unsafe class TextShaper : IDisposable
         {
             return fallbackSlot;
         }
-        var face = _fonts.Fallback(primaryFace, cluster, FirstMissing(primaryFace, cluster, cp), emoji, weight);
+        var face = _fonts.Fallback(primaryFace, cluster, FirstMissing(primaryFace, cluster, cp), emoji, weight, Private);
         if (face == null || face != _fonts.Emoji && !face.Covers(cp) && primaryFace.Covers(cp))
         {
             return primary;
