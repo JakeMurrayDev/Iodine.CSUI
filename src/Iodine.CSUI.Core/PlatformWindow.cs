@@ -1117,7 +1117,9 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
     /// <summary>
     /// Makes the renderer again on the context's new device after a loss, and configures the surface for it: the
-    /// scene is then drawn whole, glyphs and images uploaded again.
+    /// scene is then drawn whole, glyphs and images uploaded again. Where the surface is Vulkan's (Windows, Linux) it
+    /// is made again rather than configured for the new device, as a swapchain can't pass from one device to another.
+    /// The old renderer goes last: it may hold the old device's last reference, which must outlive the old surface.
     /// </summary>
     /// <returns><see langword="true"/> when the window can draw; <see langword="false"/> while there is no device.</returns>
     bool Renew()
@@ -1128,8 +1130,14 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         }
 
         var renderer = new SceneRenderer(Gpu, _format, Text) { ClearColor = _renderer.ClearColor };
-        _renderer.Dispose();
-        _renderer = renderer;
+        if (!OperatingSystem.IsMacOS() && _surface != null)
+        {
+            Gpu.Api.SurfaceRelease(_surface);
+            _surface = null;
+            _surface = CreateSurface();
+            SurfacesMade++;
+        }
+
         if (_background != WindowBackground.Opaque)
         {
             _alpha = TransparentAlpha();
@@ -1137,8 +1145,14 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
         _configuredWidth = _configuredHeight = 0;
         Configure();
+        _renderer.Dispose();
+        _renderer = renderer;
         return true;
     }
+
+    /// <summary>Gets how many times the window has made its surface again for a new device, for checks.</summary>
+    /// <value>The count since the window opened.</value>
+    internal int SurfacesMade { get; private set; }
 
     internal void Handle(SDL_Event* e)
     {

@@ -711,11 +711,18 @@ static unsafe class ShellCheck
             two.Gpu == gpu && losses == 1 && recovered == 1 && !gpu.IsLost && drewOne > 0 && drewTwo > 0,
             $"{losses} lost, {recovered} recovered, frames drawn after: {drewOne} and {drewTwo}");
         Check("once both have made their renderers again, the old device is released", gpu.RetiredDevices == 0, $"{gpu.RetiredDevices} held");
+        if (!OperatingSystem.IsMacOS())
+        {
+            Check("on Vulkan each window makes its surface again for the new device rather than moving its swapchain",
+                one.SurfacesMade == 1 && two.SurfacesMade == 1, $"{one.SurfacesMade} and {two.SurfacesMade}");
+        }
+
         first.Dispose();
         second.Dispose();
         one.Dispose();
         two.Dispose();
         Pump(2);
+        Check("both windows close after the recovery", Platform.WindowCount == 0, $"{Platform.WindowCount} open");
     }
 
     static void Check(string what, bool ok, string detail = "")
