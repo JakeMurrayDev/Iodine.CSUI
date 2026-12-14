@@ -4,7 +4,7 @@
 
 A window builds its tree of nodes once. A binding reads one or more signals and subscribes to their changes. Changing a signal reruns the bindings that read it. A colour change can update part of the retained scene in place. A change to the size of a box can require layout and a repaint. Both paths draw through WebGPU using wgpu-native.
 
-![table](../table-signals.png)
+![table](../assets/table-signals.png)
 
 ## Shared foundation
 
@@ -100,7 +100,7 @@ A window builds its tree of nodes once. A binding reads one or more signals and 
 
     That boundary now also tells focus its content is leaving.
 
-**The graph is stored as data, not objects** (`Graph` in `Reactive.cs`):
+**The graph is stored as data, not objects** (`Graph` in `Reactivity/Graph.cs`):
 - `Memo<T>`, `Effect` and `Owner` are `readonly struct` handles (an index and a generation) into per-thread arrays. Disposing frees the slot and bumps its generation, so a stale handle is detected rather than silently pointing at whatever reused the slot.
 - Each dependency edge is a record in a `Link[]` array, on two intrusive doubly-linked lists: the subscriber's dependencies and the source's subscribers. Subscribing and unsubscribing are O(1).
 - While a computation runs, a cursor walks last run's dependency list (the scheme alien-signals uses). A read that matches the next link just advances the cursor, so a computation that reads the same things in the same order touches no allocator; links left after the cursor are dropped.
@@ -110,12 +110,12 @@ A window builds its tree of nodes once. A binding reads one or more signals and 
 - A graph record is 72 bytes. What few nodes have lives in side tables: cleanups, which only the owners of a `For` or `Show` register, and the apply function of a binding to an object (a list, a branch, a selector). A binding to a UI node keeps its apply function in the record's target field, which it does not otherwise use.
 - `Signal<T>` is the one exception: it stays a small GC object. Data-model signals, such as a row's label, outlive any UI scope, and a pure handle would leak unless something freed it. A signal joins the graph only while something observes it and leaves with its last observer.
 
-The UI function runs once and builds retained nodes. **The nodes are stored as data too** (`UiStore` in `Nodes.cs`):
+The UI function runs once and builds retained nodes. **The nodes are stored as data too** (`UiStore` in `Nodes/UiStore.cs`):
 - `Node` is a `readonly struct` handle into the thread's node store, like `Effect`, and it carries the store, so its methods reach it without a thread-static lookup. The framework's own lists of nodes (the restyle queue, list items, the window's pointer paths) keep only the index and generation. A node's links, style id and layout results are a record in the shared `LayoutTree`. What only signals needs sits in arrays indexed by the same id: a 16-byte record (flags, the repaint that last drew the node, and its quad in that repaint's scene), and click handlers in their own array. Data few nodes have lives in side tables: bound backgrounds, scroll offsets, mouse-down and hover handlers, and the child plans of nodes that host `For` or `Show`.
 - No node keeps its bounds. A repaint leaves a hitbox, the node and its bounds clipped as drawn, for each interactive node it draws, and input is tested against those. Rows scrolled out of view leave none, so a hit test reads only what is on screen. A click needs its node under the pointer at both press and release.
 - Creating a row allocates no node objects. The store fills 7 records, and the row's styles are the shared ones.
 - `For` frees a removed item's subtree, `Show` frees the branch it replaces, and disposing the window frees the rest. A handle to a freed node reports `IsAlive` as false and throws if used. A binding whose node has been freed stops applying.
-- The arrays belong to the thread. They grow by half when full and keep their size when a window closes, so the next window on the thread reuses them. `UI.TrimExcess()` gives back what lies above the highest live slot in each, all of it once the thread's windows are closed, and `UI.ReservedBytes` reports what the thread holds. [Per-row memory](../history/optimizations.md#per-row-memory-smaller-records-less-headroom-explicit-trim) explains why closing a window does not trim.
+- The arrays belong to the thread. They grow by half when full and keep their size when a window closes, so the next window on the thread reuses them. `UI.TrimExcess()` gives back what lies above the highest live slot in each, all of it once the thread's windows are closed, and `UI.ReservedBytes` reports what the thread holds. [Per-row memory](../archive/optimizations.md#per-row-memory-smaller-records-less-headroom-explicit-trim) explains why closing a window does not trim.
 
 **Text is stored as data too** (`TextArena`, and the text part of `UiStore`):
 - A text node's characters, its shaped glyphs and, once it wraps, its lines sit in three large arrays (`SlotArena<char>`, `SlotArena<ShapedGlyph>`, `SlotArena<TextLine>`). There is no string and no shaped-line object per node.

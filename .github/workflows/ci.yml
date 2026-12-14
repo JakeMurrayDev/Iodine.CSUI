@@ -199,3 +199,14 @@ jobs:
         run: |
           rm -rf site/public
           python3 -I site/build.py
+
+      # Keep the repository-relative links in the guide usable after extraction.
+      - name: Upload the guide and linked documents
+        uses: actions/upload-artifact@v4
+        with:
+          name: csui-guide
+          path: |
+            site/public/
+            docs/
+            README.md
+          if-no-files-found: error

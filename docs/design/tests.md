@@ -1,11 +1,11 @@
 # Tests
 
 ```bash
-dotnet test tests/Iodine.CSUI.Tests -c Release
+dotnet test --project tests/Iodine.CSUI.Tests -c Release
 ```
 
 ```bash
-dotnet test tests/Iodine.CSUI.Policy.Tests -c Release
+dotnet test --project tests/Iodine.CSUI.Policy.Tests -c Release
 ```
 
 - **Policy tests.** The repository's rules, as tests that read its files and its built assemblies, adapted from Iodine.Validation's: no comments in code under `src`, `tests` and `bench`; no `#pragma`, `[SuppressMessage]`, `NoWarn` or lowered severity outside the reviewed allow-list in `eng/policy`; every public member documented in the family's wording (a summary that is a sentence, every parameter, return value and property value, "Gets or initializes" for an init property, "Initializes a new instance" for a constructor, `<inheritdoc />` on overrides, no references to internal documents); each project referencing only what it may; the approved test libraries and central package versions; exception messages starting with `Iodine: `; and native callbacks that are static `[UnmanagedCallersOnly]` functions, never a WebGPU `Pfn…` made from a delegate (which Silk.NET pins for good, and whose exception ends the process), with no `throw` and no call outside a try with a catch-all, so nothing can reach native code (the callback keeps what it caught in `NativeCallback`, and the code that made the native call throws it once that returns, or `Platform.Fail` hands it to the event loop for a callback the OS makes); and a public surface that names no Silk.NET type, holds no array in a public field and keeps the engine types (the scene, the layout tree, the atlases, the shaper, the renderer) internal. The build adds the rest: warnings are errors, a public member without documentation or a broken `cref` fails it, and the public API analyzers fail a build whose API differs from `PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt` until `eng/update-public-api.sh` records the change (a removal as `*REMOVED*`), or that adds a second overload with optional parameters (RS0026, RS0027).

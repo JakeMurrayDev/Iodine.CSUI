@@ -18,7 +18,7 @@
 - **Types.** It animates `float`, `double`, `Point`, `Size`, `Bounds` and `Rgba`, as up to four floats, with no boxing. Colours move with premultiplied alpha, so a fade in from transparent stays the colour it fades to and does not pass through grey.
 - **Per-frame callbacks.** `UI.EveryFrame(dt => …)` runs at the start of every frame until disposed or until its owner is. An exception in one goes to the error boundary around where it was made.
 
-**Frames.** A window moves every running animation at the start of `Draw`, in one batch, then draws if anything changed. While any still moves, it asks the host for another frame; once all stop, it goes back to drawing only on change, and the loop sleeps. A colour animation reaches the screen through the restyle path: each frame rewrites the quads whose colour moved, with nothing walked, laid out or sorted. The form demo's button eases to its hover colour this way.
+**Frames.** A window moves every running animation at the start of `Draw`, in one batch, then draws if anything changed. While any still moves, it asks the host for another frame; once all stop, it goes back to drawing only on change, and the loop sleeps. A colour animation reaches the screen through the restyle path: each frame rewrites the quads whose colour moved, with nothing walked, laid out or sorted. The form example's button eases to its hover colour this way.
 
 **Resources.** `UI.Resource(() => source, (source, ct) => fetchAsync(…))` loads data asynchronously as signals: `Value`, `Latest`, `Loading`, `Error` and `State` (`Unresolved`, `Pending`, `Ready`, `Refreshing`, `Errored`).
 - **Reloading.** It loads when made and again whenever the source changes. A `null` source waits.

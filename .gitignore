@@ -1,8 +1,9 @@
 bin/
 obj/
 *.png
-!docs/*.png
-bench-results/*.tmp
+!docs/assets/*.png
+TestResults/
+docs/performance/*.tmp
 .DS_Store
 out/
 .idea/

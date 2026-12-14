@@ -12,7 +12,7 @@ Inputs, all of the same Unicode version (checked):
     Indic_Conjunct_Break, Extended_Pictographic, Emoji_Presentation, Script;
   - HarfBuzz's Bidi_Mirroring_Glyph data for bracket pairs, from the libHarfBuzzSharp the build uses.
 
-    python3 tools/unicode/gen_unicode.py <LineBreak.txt> <libHarfBuzzSharp> [libicu] > src/Iodine.CSUI.Core/Text/UnicodeData.g.cs
+    python3 eng/unicode/gen_unicode.py <LineBreak.txt> <libHarfBuzzSharp> [libicu] > src/Iodine.CSUI.Core/Text/UnicodeData.g.cs
 """
 import ctypes, sys, unicodedata
 

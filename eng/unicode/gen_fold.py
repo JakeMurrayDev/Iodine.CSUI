@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Generates src/Iodine.CSUI/TextFilter.g.cs: for each character of the Basic Multilingual Plane outside ASCII that a
+Generates src/Iodine.CSUI/Collections/TextFilter.g.cs: for each character of the Basic Multilingual Plane outside ASCII that a
 search ignoring case, accents, width and kana type should read differently, what it reads as, in lower case.
 
 - A letter with accents reads as its base letter ("é" as "e"), a full-width or circled letter or digit as the plain
@@ -17,7 +17,7 @@ its length. No character reads as one in that range, which is for private use.
 The output carries no comments, as the repository's code holds none: this script is where its format is explained.
 It holds Unicode data, covered by the Unicode License v3: https://www.unicode.org/license.txt
 
-    python3 -I tools/unicode/gen_fold.py > src/Iodine.CSUI/TextFilter.g.cs
+    python3 -I eng/unicode/gen_fold.py > src/Iodine.CSUI/Collections/TextFilter.g.cs
 """
 import unicodedata
 

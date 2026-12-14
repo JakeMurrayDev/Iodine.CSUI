@@ -55,7 +55,7 @@
 
 <p>The benchmark measures table operations on up to 10,000 rows and colour changes in a 100 × 100 grid. Each sample starts with a fresh window. The first hover and scroll can allocate even when repeating them in a warmed window costs zero bytes.</p>
 
-<p>Each figure is the median CPU time of one operation and the frame that shows it (update, layout, paint), over 100 timed runs after 8 untimed ones, headless at 1280 × 800 at 2× on an Apple M5 Pro with Metal and .NET 10. The memory column is managed memory allocated by the operation and its frame. The figures are from the committed run, <a href="../../bench-results/results.md">bench-results/results.md</a>, which also has each row's 99th percentile, its worst sample and the whole frame with the GPU.</p>
+<p>Each figure is the median CPU time of one operation and the frame that shows it (update, layout, paint), over 100 timed runs after 8 untimed ones, headless at 1280 × 800 at 2× on an Apple M5 Pro with Metal and .NET 10. The memory column is managed memory allocated by the operation and its frame. The figures are from the committed run, <a href="../../docs/performance/results.md">docs/performance/results.md</a>, which also has each row's 99th percentile, its worst sample and the whole frame with the GPU.</p>
 
 <div class="table-wrap" tabindex="0" role="region" aria-label="Benchmark: time per operation">
 <table>
@@ -173,4 +173,4 @@
 
 <p>A stack of toasts keeps one timer for all of them, set for the soonest, so pausing while the pointer is over the stack and starting again as it leaves allocate nothing. A swipe writes a toast's movement, which its transform binding reads and its layer takes in place, so a swipe lays nothing out. A toast added costs its nodes, about 4.5 KB, and the string it is read out with.</p>
 
-<p>The full tables and the method are in the repository's <a href="../../docs/design/performance.md">docs/design/performance.md</a>, what they say in its <a href="../../README.md">README</a>, and the per-phase breakdowns and the history of each optimisation in <a href="../../docs/history/optimizations.md">docs/history/optimizations.md</a>. They are measured on one machine, on macOS only.</p>
+<p>The full tables and the method are in the repository's <a href="../../docs/design/performance.md">docs/design/performance.md</a>, what they say in its <a href="../../README.md">README</a>, and the per-phase breakdowns and the history of each optimisation in <a href="../../docs/archive/optimizations.md">docs/archive/optimizations.md</a>. They are measured on one machine, on macOS only.</p>
