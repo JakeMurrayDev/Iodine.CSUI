@@ -295,8 +295,11 @@ public sealed unsafe partial class PlatformWindow
     /// <summary>The surface's alpha mode, for checks.</summary>
     internal CompositeAlphaMode AlphaMode => _alpha;
 
-    /// <summary>What the window's hit test answers at a point given in SDL's window coordinates, for checks.</summary>
-    internal int HitTestAt(int x, int y) => RegionAt(x, y);
+    /// <summary>
+    /// What the window's hit test answers at a point in logical pixels, for checks: the point is turned into SDL's window
+    /// coordinates, as the OS would give it, which are pixels on Windows and points on macOS.
+    /// </summary>
+    internal int HitTestAt(Point logical) => RegionAt(ToWindow(logical.X), ToWindow(logical.Y));
 
     /// <summary>The factor from SDL's window coordinates to logical pixels: 1 where the OS works in points, as macOS does.</summary>
     float WindowToLogical()

@@ -628,9 +628,10 @@ static unsafe class ShellCheck
         }
 
         var b = button.WindowPosition;
+        Point onBar = new(300, 30), onButton = new(b.X + 10, b.Y + 10), below = new(300, 200);
         Check("a press on the title bar drags the window, one on its button and one below it don't",
-            hidden.HitTestAt(300, 30) == 1 && hidden.HitTestAt((int)b.X + 10, (int)b.Y + 10) == 0 && hidden.HitTestAt(300, 200) == 0,
-            $"{hidden.HitTestAt(300, 30)} {hidden.HitTestAt((int)b.X + 10, (int)b.Y + 10)} {hidden.HitTestAt(300, 200)}");
+            hidden.HitTestAt(onBar) == 1 && hidden.HitTestAt(onButton) == 0 && hidden.HitTestAt(below) == 0,
+            $"{hidden.HitTestAt(onBar)} {hidden.HitTestAt(onButton)} {hidden.HitTestAt(below)} at {hidden.ScaleFactor}×");
         page.Dispose();
         hidden.Dispose();
         Pump(2);

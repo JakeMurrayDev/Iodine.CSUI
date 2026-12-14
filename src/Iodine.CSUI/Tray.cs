@@ -356,7 +356,8 @@ public sealed unsafe partial class Tray : IDisposable
 
     /// <summary>
     /// The entry with this label: whether it is enabled and checked, and its place in its menu, as SDL has them.
-    /// (SDL's macOS tray reports enabled only for checkbox entries; for others, the flags it was made with.)
+    /// (SDL's macOS tray reports enabled only for checkbox entries, and its Windows tray reports none enabled, as it
+    /// tests the menu item's state for <c>MFS_ENABLED</c>, which is 0; for those, the flags it was last given.)
     /// </summary>
     internal (bool Found, bool Enabled, bool Checked, int Index) EntryState(string label)
     {
@@ -377,7 +378,7 @@ public sealed unsafe partial class Tray : IDisposable
                 }
             }
 
-            bool enabled = OperatingSystem.IsMacOS() && (e.Flags & Checkbox) == 0 ? (e.Flags & Disabled) == 0 : GetTrayEntryEnabled(e.Native) != 0;
+            bool enabled = OperatingSystem.IsWindows() || (OperatingSystem.IsMacOS() && (e.Flags & Checkbox) == 0) ? (e.Flags & Disabled) == 0 : GetTrayEntryEnabled(e.Native) != 0;
             return (true, enabled, GetTrayEntryChecked(e.Native) != 0, at);
         }
         return default;
