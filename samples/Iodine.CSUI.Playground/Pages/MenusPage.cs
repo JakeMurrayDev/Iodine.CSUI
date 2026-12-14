@@ -44,7 +44,7 @@ static class MenusPage
         var zoom = Signal(100);
         int[] sizes = [75, 100, 150, 200];
         var edit = Entries(e => e.Key == "paste" && clipboardEmpty.Value,
-            [new("cut", "Cut", "⌘X"), new("copy", "Copy", "⌘C"), new("paste", "Paste", "⌘V"), new("wrap", "Word wrap"),
+            [new("cut", "Cut", Kit.Keys("secondary-x")), new("copy", "Copy", Kit.Keys("secondary-c")), new("paste", "Paste", Kit.Keys("secondary-v")), new("wrap", "Word wrap"),
                 new("ruler", "Show ruler"), .. sizes.Select(static z => new Entry($"zoom{z}", $"{z}%")), new("share", "Share", "›")]);
         var shareTo = Entries(null, new("email", "Email"), new("messages", "Messages"), new("link", "Copy link"));
 
@@ -67,9 +67,9 @@ static class MenusPage
                     return Div().Children(
                         menu.Trigger(Kit.ButtonBox(Div()).SelfStart().Children(Text("Edit"), Text("▾").TextXs()), openOnHover: h),
                         menu.Popover(() => Panel(menu,
-                            menu.Item(Row("Cut", "⌘X"), "cut"),
-                            menu.Item(Row("Copy", "⌘C"), "copy"),
-                            menu.Item(Row("Paste", "⌘V"), "paste"),
+                            menu.Item(Row("Cut", Kit.Keys("secondary-x")), "cut"),
+                            menu.Item(Row("Copy", Kit.Keys("secondary-c")), "copy"),
+                            menu.Item(Row("Paste", Kit.Keys("secondary-v")), "paste"),
                             Line(menu),
                             Check("wrap", "Word wrap", wrap),
                             Check("ruler", "Show ruler", ruler),
@@ -90,7 +90,7 @@ static class MenusPage
 
     static Node Contexts(PlaygroundApp app)
     {
-        var board = Entries(null, new("new", "New card", "⌘N"), new("paste", "Paste"), new("all", "Select all", "⌘A"));
+        var board = Entries(null, new("new", "New card", Kit.Keys("secondary-n")), new("paste", "Paste"), new("all", "Select all", Kit.Keys("secondary-a")));
         var last = Signal("Right-click, press and hold with a finger, or focus the area and press Shift+F10.");
         var menu = new ContextMenu<string>(board) { OnAction = (k, _) => last.Value = LabelOf(board, k) + " chosen." };
         return Kit.Section("Context Menu",
@@ -102,10 +102,10 @@ static class MenusPage
                     .When(NodeStates.Open, static s => s.BorderColor(static t => t.Accent))
                     .Child(Text(last).TextSm().TextColor(static t => t.TextMuted))),
                 menu.Popover(() => Panel(menu,
-                    menu.Item(Row("New card", "⌘N"), "new"),
+                    menu.Item(Row("New card", Kit.Keys("secondary-n")), "new"),
                     menu.Item(Row("Paste"), "paste"),
                     Line(menu),
-                    menu.Item(Row("Select all", "⌘A"), "all")))));
+                    menu.Item(Row("Select all", Kit.Keys("secondary-a")), "all")))));
     }
 
     static Node Bars(PlaygroundApp app)
@@ -127,9 +127,9 @@ static class MenusPage
             "One Tab stop whose arrows move between the menus' titles. While one menu is open, the pointer onto " +
             "another title, or Left and Right inside a menu, switches to it at once.",
             bar.Root(Div().Flex().Gap(2).P(4).Rounded(8).Bg(static t => t.Background).Children(
-                Title("File", ("New", "⌘N"), ("Open…", "⌘O"), ("-", null), ("Save", "⌘S"), ("Save As…", "⇧⌘S")),
-                Title("Edit", ("Undo", "⌘Z"), ("Redo", "⇧⌘Z"), ("-", null), ("Find…", "⌘F")),
-                Title("View", ("Zoom In", "⌘+"), ("Zoom Out", "⌘−"), ("-", null), ("Full Screen", "⌃⌘F")),
+                Title("File", ("New", Kit.Keys("secondary-n")), ("Open…", Kit.Keys("secondary-o")), ("-", null), ("Save", Kit.Keys("secondary-s")), ("Save As…", Kit.Keys("secondary-shift-s"))),
+                Title("Edit", ("Undo", Kit.Keys("secondary-z")), ("Redo", Kit.Keys("secondary-shift-z")), ("-", null), ("Find…", Kit.Keys("secondary-f"))),
+                Title("View", ("Zoom In", Kit.Keys("secondary-=")), ("Zoom Out", Kit.Keys("secondary--")), ("-", null), ("Full Screen", Kit.Keys(OperatingSystem.IsMacOS() ? "ctrl-secondary-f" : "f11"))),
                 Title("Help", ("Search", null), ("Keyboard Shortcuts", null)))));
     }
 

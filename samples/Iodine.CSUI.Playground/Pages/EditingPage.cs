@@ -12,7 +12,8 @@ static class EditingPage
 
     public static Node Build(PlaygroundApp app) => Kit.Page("Editing",
         "Text fields and areas edit text kept in the same arenas as labels: typing, moving the caret and selecting " +
-        "allocate nothing. Undo with ⌘Z, redo with ⇧⌘Z; ⌥ moves by word, ⌘ by line.",
+        $"allocate nothing. Undo with {Kit.Keys("secondary-z")}, redo with {Kit.Keys(OperatingSystem.IsMacOS() ? "secondary-shift-z" : "secondary-y")}; " +
+        (OperatingSystem.IsMacOS() ? "⌥ moves by word, ⌘ by line." : "Ctrl moves by word, Home and End by line."),
         Fields(), Filtered(), Options(), Area(), Rich());
 
     static Node Fields()
@@ -46,6 +47,7 @@ static class EditingPage
             return true;
         }
 
+        var note = Kit.Field(TextField(placeholder: "Type anything", changed: chars => length.Value = chars.Length)).W(300);
         return Kit.Section("Fields",
             "Two fields bound both ways to signals, and Enter in either adds a contact. Tab moves between them. The " +
             "third field reports each edit as a span of its own characters, so counting them makes no string.",
@@ -55,8 +57,8 @@ static class EditingPage
                     Kit.Labelled("Email", Kit.Field(TextField(email, "ada@example.com")).W(300).OnKeyDown(AddOnEnter)),
                     Text(() => name.Value.Length == 0 ? "Hello, whoever you are." : $"Hello, {name.Value}.").TextSm(),
                     Kit.Labelled("A note (counted from spans)", Div().Flex().ItemsCenter().Gap(10).Children(
-                        Kit.Field(TextField(placeholder: "Type anything", changed: chars => length.Value = chars.Length)).W(300),
-                        Text(t => t.Append($"{length.Value} characters")).TextSm().TextColor(static t => t.TextMuted)))),
+                        note,
+                        Text(t => t.Append($"{length.Value} characters")).TextSm().TextColor(static t => t.TextMuted)), note)),
                 Kit.Column(
                     Kit.Primary("Add contact", Add, () => name.Value.Trim().Length == 0),
                     Div().FlexCol().Gap(4).For(contacts, c => Div().FlexCol().P(8).Rounded(6).Bg(static t => t.Surface).Children(
@@ -71,17 +73,18 @@ static class EditingPage
         static Rgba Parse(string s) => s.Length == 6 && uint.TryParse(s, System.Globalization.NumberStyles.HexNumber, null, out var v)
             ? Rgba.Hex(v) : Rgba.Transparent;
 
+        var hexField = Kit.Field(TextField(hex)).W(120).FontMono()
+            .FilterEdits(static (text, start, end, insert, source) =>
+                insert.IndexOfAnyExcept("0123456789abcdefABCDEF") < 0
+                && text.Length - (end - start) + insert.Length <= 6);
         return Kit.Section("Fields that refuse edits",
             "An edit filter is asked before each edit, with the text, the range and what would go in. A refused edit " +
             "never happens: the field never shows what its filter would not take, not even for a frame, and undo has " +
             "nothing to take back. Paste is asked too.",
             Kit.Row(
                 Kit.Labelled("Hex colour (six hex digits)", Div().Flex().ItemsCenter().Gap(10).Children(
-                    Kit.Field(TextField(hex)).W(120).FontMono()
-                        .FilterEdits(static (text, start, end, insert, source) =>
-                            insert.IndexOfAnyExcept("0123456789abcdefABCDEF") < 0
-                            && text.Length - (end - start) + insert.Length <= 6),
-                    Div().Size(32).Rounded(6).Border(1).BorderColor(static t => t.Border).Bg(() => Parse(hex.Value)))),
+                    hexField,
+                    Div().Size(32).Rounded(6).Border(1).BorderColor(static t => t.Border).Bg(() => Parse(hex.Value))), hexField),
                 Kit.Labelled("Digits only, at most 8", Kit.Field(TextField(digits, "12345678")).W(160).FontMono()
                     .FilterEdits(static (text, start, end, insert, source) =>
                         insert.IndexOfAnyExcept("0123456789") < 0 && text.Length - (end - start) + insert.Length <= 8))));
@@ -100,18 +103,19 @@ static class EditingPage
             Kit.Split(Kit.Row(
                 Kit.Labelled("Handle, at most 12", Kit.Field(TextField(handle)).W(200).MaxLength(12).ReadOnly(() => locked.Value)),
                 Kit.Labelled("Password", Kit.Field(SecureField(password, "Password")).W(200).Revealed(() => shown.Value)),
-                Kit.Labelled("Typed", Text(() => $"{password.Value.Length} characters").TextColor(static t => t.TextMuted))),
+                Kit.Captioned("Typed", Text(() => $"{password.Value.Length} characters").TextColor(static t => t.TextMuted))),
                 Kit.Column(Kit.Switch("Handle read-only", locked), Kit.Switch("Show the password", shown))));
     }
 
     static Node Area()
     {
         var body = Signal("A text area wraps at its width and scrolls.\n\nEnter starts a new line. Up and Down keep " +
-            "the caret's column across shorter lines; Page Up and Page Down move by what shows; ⌥↑ and ⌥↓ move by " +
+            "the caret's column across shorter lines; Page Up and Page Down move by what shows; " +
+            $"{new Keystroke(Key.Up, ModifierKeys.Word)} and {new Keystroke(Key.Down, ModifierKeys.Word)} move by " +
             "paragraph. A triple click selects a paragraph.\n\nEdits reshape only the paragraphs they touch.");
         return Kit.Section("Text areas", null,
             Kit.Split(
-                Kit.Field(TextArea(body, "Write something long", rows: 9)).H(220).Py(8).WFull(),
+                Kit.Field(TextArea(body, "Write something long", rows: 9)).H(220).Py(8).WFull().Label("Text area"),
                 Kit.Column(
                     Kit.Stat("characters", t => t.Append(body.Value.Length)),
                     Kit.Stat("words", t => t.Append(body.Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length)),
@@ -121,8 +125,10 @@ static class EditingPage
     static Node Rich()
     {
         var doc = RichTextArea(rows: 12);
-        const string sample =
-            "Rich text\nSelect some words and press the buttons, or ⌘B, ⌘I and ⌘U. With nothing selected, a " +
+        doc.Label("Rich text");
+        string bold = Kit.Keys("secondary-b"), italic = Kit.Keys("secondary-i"), underline = Kit.Keys("secondary-u");
+        string sample =
+            $"Rich text\nSelect some words and press the buttons, or {bold}, {italic} and {underline}. With nothing selected, a " +
             "command sets what is typed next. Typed text takes the format of the text before it.\n" +
             "Undo puts formats back with the text. Copy and paste within the app keeps them.";
         FormatRun At(string part, TextFormat format) => new(sample.IndexOf(part, StringComparison.Ordinal), part.Length, format);
@@ -130,9 +136,9 @@ static class EditingPage
             [
                 At("Rich text", new TextFormat(FormatFlags.Bold, Size: 26)),
                 At("some words", new TextFormat(FormatFlags.Italic, Color: Rgba.Hex(0x8B5CF6))),
-                At("⌘B", new TextFormat(FormatFlags.Bold)),
-                At("⌘I", new TextFormat(FormatFlags.Italic)),
-                At("⌘U", new TextFormat(FormatFlags.Underline)),
+                At(bold, new TextFormat(FormatFlags.Bold)),
+                At(italic, new TextFormat(FormatFlags.Italic)),
+                At(underline, new TextFormat(FormatFlags.Underline)),
             ]);
         var runs = Signal("");
 

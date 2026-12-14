@@ -67,12 +67,12 @@ static class ToolsPage
         var results = Memo(() => Words.Where(w => w.Contains(query.Value, StringComparison.OrdinalIgnoreCase)).ToArray()).Named("results");
         Node target = default;
         target = Div().P(14).Rounded(8).Border(1).BorderColor(static t => t.Accent).FlexCol().Gap(8).Children(
-            Kit.Field(TextField(query, "Filter the words")).W(260),
+            Kit.Field(TextField(query, "Filter the words")).W(260).Label("Filter the words"),
             Text(t => t.Append($"{results.Value.Length} of {Words.Length} words match")).TextSm().SemiBold(),
             Text(() => string.Join(", ", results.Value)).TextSm().TextColor(static t => t.TextMuted));
 
         return Kit.Section("DevTools and the inspector",
-            "DevTools (⌥⌘I) shows the window's tree, the picked node's style as fields you can edit and copy as code, " +
+            $"DevTools ({Kit.Keys("secondary-alt-i")}) shows the window's tree, the picked node's style as fields you can edit and copy as code, " +
             "and the graph of signals, memos and bindings that write to it. Pick the line of matches below, open the " +
             "Graph tab, and type in the field: the boxes for query and results flash as they run. The inspector " +
             "draws the same box model over the page itself.",

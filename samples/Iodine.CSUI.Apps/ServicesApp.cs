@@ -131,6 +131,10 @@ public sealed class SignalsServicesApp : ISignalsPage
 
     static void CycleTheme() => Themes.Mode = Themes.IsDark ? ThemeMode.Light : ThemeMode.Dark;
 
+    /// <summary>Keys in the keymap's notation as this platform writes them: <c>secondary-n</c> is ⌘N on macOS and Ctrl+N elsewhere.</summary>
+    static string Keys(string keys) =>
+        string.Join(" ", keys.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(static k => Keystroke.Parse(k).ToString()));
+
     Node App() =>
         Div().SizeFull().Bg(t => t.Background).TextColor(t => t.Text).TextSm().P(16).Gap(14)
             .OnAction<NewCard>(_ => Add(0)).OnAction<ToggleTheme>(_ => CycleTheme()).OnAction<UseTheme>(a => Themes.Mode = a.Mode)
@@ -139,7 +143,8 @@ public sealed class SignalsServicesApp : ISignalsPage
                 Div().Flex().ItemsCenter().Gap(8).Children(
                     Div().Flex1().Gap(2).Children(
                         Text("Board").TextLg().SemiBold().Heading(1),
-                        Text("Drag cards between columns · ⌘N adds one · ⌘K ⌘T switches the theme").TextXs().TextColor(t => t.TextMuted)),
+                        Text($"Drag cards between columns · {Keys("secondary-n")} adds one · {Keys("secondary-k secondary-t")} switches the theme")
+                            .TextXs().TextColor(t => t.TextMuted)),
                     ModeButton("System", ThemeMode.System),
                     ModeButton("Light", ThemeMode.Light),
                     ModeButton("Dark", ThemeMode.Dark)),

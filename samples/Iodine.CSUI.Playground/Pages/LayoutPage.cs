@@ -115,7 +115,7 @@ static class LayoutPage
     {
         static Node Row(string label, Node field) =>
             Div().GridCols(GridTracks.Subgrid).ColSpan(2).Py(6).BorderB(1).BorderColor(static t => t.Border).ItemsCenter()
-                .Children(Text(label).TextSm().TextColor(static t => t.TextMuted), field);
+                .Children(Text(label).TextSm().TextColor(static t => t.TextMuted), field.Label(label));
         var longest = Signal("Email address");
         return Kit.Section("Subgrid",
             "Each row is a grid of its own, sharing its parent's columns: the label column is as wide as the widest " +
@@ -125,7 +125,7 @@ static class LayoutPage
                 Row("Role", Kit.Field(TextField("Analyst"))),
                 Div().GridCols(GridTracks.Subgrid).ColSpan(2).Py(6).ItemsCenter().Children(
                     Text(longest).TextSm().TextColor(static t => t.TextMuted),
-                    Kit.Field(TextField(longest)))));
+                    Kit.Field(TextField(longest)).Label(() => longest.Value))));
     }
 
     static Node Ratios()
