@@ -2,7 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 
 using Iodine.CSUI;
-using Iodine.CSUI.Apps;
+using Iodine.CSUI.Apps.Signals;
 
 using static Iodine.CSUI.UI;
 
@@ -35,7 +35,7 @@ public class TrimTests
         {
             var host = new CpuHost(TextSystem.CreateDefault());
             long fresh = UI.ReservedBytes;
-            var app = Models.CreateTable(Model.Signals, host);
+            var app = new SignalsTableApp(host);
             app.Create(10_000);
             app.Select(4);
             app.Draw();
@@ -48,7 +48,7 @@ public class TrimTests
             UI.TrimExcess();
             (UI.ReservedBytes <= fresh).Should().BeTrue($"{UI.ReservedBytes:N0} B after the trim, {fresh:N0} B fresh");
 
-            var again = Models.CreateTable(Model.Signals, host);
+            var again = new SignalsTableApp(host);
             again.Create(2_000);
             again.Draw();
             again.Select(3);
@@ -251,7 +251,7 @@ public class TrimTests
             var told = new List<(long, long)>();
             IdleTrim.Trimmed += (a, b) => told.Add((a, b));
 
-            var app = Models.CreateTable(Model.Signals, host);
+            var app = new SignalsTableApp(host);
             app.Create(10_000);
             app.Draw();
             long open = UI.ReservedBytes;
@@ -264,7 +264,7 @@ public class TrimTests
             d.TimerCount.Should().Be(1);
             d.AdvanceTime(TimeSpan.FromSeconds(20));
             d.RunDue();
-            var small = Models.CreateTable(Model.Signals, host);
+            var small = new SignalsTableApp(host);
             small.Create(10);
             small.Draw();
             d.AdvanceTime(TimeSpan.FromSeconds(15));
@@ -294,14 +294,14 @@ public class TrimTests
             d.UseManualTime();
             var host = new CpuHost(TextSystem.CreateDefault());
             IdleTrim.Delay = Timeout.InfiniteTimeSpan;
-            var app = Models.CreateTable(Model.Signals, host);
+            var app = new SignalsTableApp(host);
             app.Create(10_000);
             app.Draw();
             app.Dispose();
             d.TimerCount.Should().Be(0);
             IdleTrim.Delay = TimeSpan.FromSeconds(5);
             IdleTrim.MinBytes = long.MaxValue;
-            var again = Models.CreateTable(Model.Signals, host);
+            var again = new SignalsTableApp(host);
             again.Draw();
             again.Dispose();
             d.AdvanceTime(TimeSpan.FromSeconds(6));

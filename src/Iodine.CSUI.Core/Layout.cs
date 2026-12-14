@@ -112,11 +112,10 @@ internal enum MoveMarks : byte
 /// Children are an intrusive linked list, a node's style is an id into the shared <see cref="StyleTable"/>, and the
 /// records hold no references, so a tree of any size is a handful of objects for the GC.
 /// </para>
-/// <list type="bullet">
-/// <item>The GPUI prototype rebuilds its tree every frame: it calls <see cref="Clear"/> and allocates afresh.</item>
-/// <item>The signals prototype keeps one tree and frees subtrees as they leave; freed ids are reused, and a
-/// generation number per record lets handles detect that their node is gone.</item>
-/// </list>
+/// <para>
+/// The window keeps one tree and frees subtrees as they leave. Freed ids are reused, and a generation number
+/// per record lets handles detect that their node is gone.
+/// </para>
 /// <para>
 /// Results are stored relative to the parent, so a subtree whose inputs did not change can be skipped and simply
 /// placed again.
@@ -270,7 +269,7 @@ internal sealed class LayoutTree
     /// <remarks>
     /// Ink is the node's own box and shadow, the ink of children it doesn't clip, and for a leaf what its measurer's
     /// <see cref="ILeafMeasure.Ink"/> reports. A painter may skip a subtree whose ink misses the clip. It is
-    /// <see langword="null"/> unless <see cref="TrackInk"/> is set: a tree rebuilt every frame has nothing to skip ahead of.
+    /// <see langword="null"/> unless <see cref="TrackInk"/> is set.
     /// </remarks>
     public Bounds[]? Ink;
 
@@ -380,26 +379,6 @@ internal sealed class LayoutTree
         {
             _freeHint = id >> 6;
         }
-    }
-
-    /// <summary>Frees every node and style at once.</summary>
-    /// <remarks>It is for trees rebuilt every frame.</remarks>
-    public void Clear()
-    {
-        if (_freeCount != 0)
-        {
-            Array.Clear(_freeBits, 0, (_top + 63) >> 6);
-        }
-
-        _freeCount = 0;
-        _freeHint = 0;
-        _top = 1;
-        _live = 0;
-        _earlierTop = 0;
-        _earlierFree = -1;
-        _earlierLive = 0;
-        _content.Clear();
-        Styles.Clear();
     }
 
     /// <summary>Grow the arrays by half: a tree that stops growing leaves at most a third of its slots empty, not half.</summary>
@@ -759,7 +738,6 @@ internal sealed class LayoutTree
     }
 
     /// <summary>Gives a node a private copy of a style.</summary>
-    /// <remarks>The copy isn't shared. It is for trees rebuilt every frame.</remarks>
     /// <param name="id">The node's id.</param>
     /// <param name="style">The style to copy.</param>
     public void SetStyle(int id, in Style style)

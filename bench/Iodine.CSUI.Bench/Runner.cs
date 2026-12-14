@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 
 using Iodine.CSUI.Apps;
+using Iodine.CSUI.Apps.Signals;
 using Iodine.CSUI.Rendering;
 
 namespace Iodine.CSUI.Bench;
@@ -15,19 +16,19 @@ public record struct Sample(
     public readonly double Gpu => GpuEncode + GpuWait;
 }
 
-public sealed record ScenarioResult(string Scenario, string Group, string Model, Sample Median, double TotalP90, double TotalP99, double TotalMin, double TotalMax,
+public sealed record ScenarioResult(string Scenario, string Group, Sample Median, double TotalP90, double TotalP99, double TotalMin, double TotalMax,
     double CpuMedian, double CpuP90, double CpuP99, double CpuMax, long AllocMedian, int GcTotal, int Iterations);
 
 /// <summary>A scenario: build state (untimed), then apply one operation and draw a frame (timed).</summary>
-sealed record Scenario(string Name, string Group, Func<HeadlessHost, Model, object> Setup, Action<object, int> Act)
+sealed record Scenario(string Name, string Group, Func<HeadlessHost, IDisposable> Setup, Action<object, int> Act)
 {
-    public static Scenario Table(string name, Action<ITableApp> setup, Action<ITableApp, int> act) =>
-        new(name, "table", (h, m) => { var a = Models.CreateTable(m, h); a.Draw(); setup(a); a.Draw(); return a; },
-            (o, i) => act((ITableApp)o, i));
+    public static Scenario Table(string name, Action<SignalsTableApp> setup, Action<SignalsTableApp, int> act) =>
+        new(name, "table", h => { var a = new SignalsTableApp(h); a.Draw(); setup(a); a.Draw(); return a; },
+            (o, i) => act((SignalsTableApp)o, i));
 
-    public static Scenario Grid(string name, Action<IGridApp, int> act) =>
-        new(name, "grid", (h, m) => { var g = Models.CreateGrid(m, h, 100, 100); g.Draw(); return g; },
-            (o, i) => act((IGridApp)o, i));
+    public static Scenario Grid(string name, Action<SignalsGridApp, int> act) =>
+        new(name, "grid", h => { var g = new SignalsGridApp(h, 100, 100); g.Draw(); return g; },
+            (o, i) => act((SignalsGridApp)o, i));
 }
 
 static class Runner
@@ -57,7 +58,7 @@ static class Runner
             Scenario.Table("scroll 2 rows (1,000 rows)", a => a.Create(1000), (a, _) => a.Dispatch(new ScrollWheelEvent(new Point(500, 400), new Point(0, -56), Precise: true))),
             Scenario.Grid("grid 100×100: recolor all cells", (g, i) => g.Recolor(all, 0.01f)),
             Scenario.Grid("grid 100×100: recolor 1% of cells", (g, i) => g.Recolor(picks[i % picks.Length], 0.05f)),
-            Scenario.Grid("grid 100×100: recolor 1 cell", (g, i) => g.Recolor(new[] { (i * 7919) % all.Length }, 0.05f)),
+            Scenario.Grid("grid 100×100: recolor 1 cell", (g, i) => g.Recolor(all.AsSpan((int)((long)i * 7919 % all.Length), 1), 0.05f)),
         ];
     }
 
@@ -65,23 +66,19 @@ static class Runner
     {
         var scenarios = Scenarios().Where(s => o.Filter == null || s.Name.Contains(o.Filter, StringComparison.OrdinalIgnoreCase)).ToArray();
         var results = new List<ScenarioResult>();
-        Console.WriteLine($"Viewport {o.Viewport} @{o.Scale}x · {o.Warmup} warm-up + {o.Iterations} interleaved timed iterations per scenario/model · GPU wait included");
+        Console.WriteLine($"Viewport {o.Viewport} @{o.Scale}x · {o.Warmup} warm-up + {o.Iterations} timed iterations per scenario · GPU wait included");
         Console.WriteLine();
-        Console.WriteLine($"{"scenario",-36} {"model",-12} {"total",8} {"cpu",8} {"update",8} {"render",8} {"layout",8} {"paint",8} {"gpu",7} {"alloc",9} {"gc",3}");
+        Console.WriteLine($"{"scenario",-36} {"total",8} {"cpu",8} {"update",8} {"render",8} {"layout",8} {"paint",8} {"gpu",7} {"alloc",9} {"gc",3}");
 
         using var host = new HeadlessHost(gpu, text, o.Viewport, o.Scale);
 
         Console.Write("warming up ");
         foreach (var sc in scenarios)
         {
-            foreach (var model in o.Models)
+            for (int i = 0; i < o.Warmup; i++)
             {
-                for (int i = 0; i < o.Warmup; i++)
-                {
-                    var state = sc.Setup(host, model);
-                    Measure(state, sc, i);
-                    (state as IDisposable)?.Dispose();
-                }
+                using var state = sc.Setup(host);
+                Measure(state, sc, i);
             }
 
             Console.Write('.');
@@ -90,33 +87,24 @@ static class Runner
 
         foreach (var sc in scenarios)
         {
-            var samples = o.Models.ToDictionary(m => m, _ => new List<Sample>());
+            var samples = new List<Sample>(o.Iterations);
             for (int i = 0; i < o.Iterations; i++)
             {
-                for (int k = 0; k < o.Models.Length; k++)
-                {
-                    var model = o.Models[(i + k) % o.Models.Length];
-                    var state = sc.Setup(host, model);
-                    samples[model].Add(Measure(state, sc, o.Warmup + i));
-                    (state as IDisposable)?.Dispose();
-                }
+                using var state = sc.Setup(host);
+                samples.Add(Measure(state, sc, o.Warmup + i));
             }
 
-            foreach (var model in o.Models)
-            {
-                var r = Summarize(sc, model, samples[model]);
-                results.Add(r);
-                var m = r.Median;
-                Console.WriteLine($"{sc.Name,-36} {Models.Label(model),-12} {m.Total,8:0.00} {r.CpuMedian,8:0.00} {m.Update,8:0.00} {m.Render,8:0.00} {m.Layout,8:0.00} {m.Paint,8:0.00} {m.Gpu,7:0.00} {Kb(r.AllocMedian),9} {r.GcTotal,3}");
-            }
+            var r = Summarize(sc, samples);
+            results.Add(r);
+            var m = r.Median;
+            Console.WriteLine($"{sc.Name,-36} {m.Total,8:0.00} {r.CpuMedian,8:0.00} {m.Update,8:0.00} {m.Render,8:0.00} {m.Layout,8:0.00} {m.Paint,8:0.00} {m.Gpu,7:0.00} {Bytes(r.AllocMedian),9} {r.GcTotal,3}");
         }
 
         Console.WriteLine();
-        var memory = MeasureMemory(gpu, text, o);
+        var memory = MeasureMemory(gpu, o);
         foreach (var r in memory)
         {
-            Console.WriteLine($"retained heap with {r.Rows:N0} rows  {Models.Label(r.Model),-12} {r.Open,8:0.0} MB open, {r.Closed,6:0.0} MB closed" +
-                (double.IsNaN(r.Trimmed) ? "" : $", {r.Trimmed:0.0} MB trimmed"));
+            Console.WriteLine($"retained heap with {r.Rows:N0} rows  {r.Open,8:0.0} MB open, {r.Closed,6:0.0} MB closed, {r.Trimmed:0.0} MB trimmed");
         }
 
         Directory.CreateDirectory(o.OutDir);
@@ -151,7 +139,6 @@ static class Runner
                 json.WriteStartObject();
                 json.WriteString("Scenario", r.Scenario);
                 json.WriteString("Group", r.Group);
-                json.WriteString("Model", r.Model);
                 json.WriteNumber("Iterations", r.Iterations);
                 json.WriteNumber("GcTotal", r.GcTotal);
                 json.WriteNumber("AllocMedian", r.AllocMedian);
@@ -185,19 +172,10 @@ static class Runner
             foreach (var x in memory)
             {
                 json.WriteStartObject();
-                json.WriteString("model", Models.Label(x.Model));
                 json.WriteNumber("rows", x.Rows);
                 json.WriteNumber("mb", x.Open);
                 json.WriteNumber("closedMb", x.Closed);
-                if (double.IsNaN(x.Trimmed))
-                {
-                    json.WriteNull("trimmedMb");
-                }
-                else
-                {
-                    json.WriteNumber("trimmedMb", x.Trimmed);
-                }
-
+                json.WriteNumber("trimmedMb", x.Trimmed);
                 json.WriteEndObject();
             }
             json.WriteEndArray();
@@ -218,10 +196,10 @@ static class Runner
         long t0 = Clock.Now;
         sc.Act(state, iteration);
         long t1 = Clock.Now;
-        bool drew = state is ITableApp ta ? ta.Draw() : ((IGridApp)state).Draw();
+        bool drew = state is SignalsTableApp ta ? ta.Draw() : ((SignalsGridApp)state).Draw();
         long t2 = Clock.Now;
         long a1 = GC.GetAllocatedBytesForCurrentThread();
-        var f = drew ? (state is ITableApp t ? t.LastStats : ((IGridApp)state).LastStats) : default;
+        var f = drew ? (state is SignalsTableApp t ? t.LastStats : ((SignalsGridApp)state).LastStats) : default;
         return new Sample(
             Update: Clock.Between(t0, t1),
             Render: f.RenderMs, Layout: f.LayoutMs, Paint: f.PaintMs, GpuEncode: f.GpuEncodeMs, GpuWait: f.GpuWaitMs,
@@ -251,14 +229,14 @@ static class Runner
         return a[lo] + (a[hi] - a[lo]) * (at - lo);
     }
 
-    static ScenarioResult Summarize(Scenario sc, Model model, List<Sample> s)
+    static ScenarioResult Summarize(Scenario sc, List<Sample> s)
     {
         var med = new Sample(
             Median(s.Select(x => x.Update)), Median(s.Select(x => x.Render)), Median(s.Select(x => x.Layout)),
             Median(s.Select(x => x.Paint)), Median(s.Select(x => x.GpuEncode)), Median(s.Select(x => x.GpuWait)),
             Median(s.Select(x => x.Total)), (long)Median(s.Select(x => (double)x.AllocBytes)),
             0, 0, 0, s[0].Quads, s[0].Sprites, s[0].Draws);
-        return new ScenarioResult(sc.Name, sc.Group, Models.Label(model), med,
+        return new ScenarioResult(sc.Name, sc.Group, med,
             Percentile(s.Select(x => x.Total), 0.9), Percentile(s.Select(x => x.Total), 0.99), s.Min(x => x.Total), s.Max(x => x.Total),
             Median(s.Select(x => x.Cpu)), Percentile(s.Select(x => x.Cpu), 0.9), Percentile(s.Select(x => x.Cpu), 0.99), s.Max(x => x.Cpu),
             med.AllocBytes, s.Sum(x => x.Gen0 + x.Gen1 + x.Gen2), s.Count);
@@ -266,56 +244,50 @@ static class Runner
 
     /// <summary>
     /// Managed memory a window keeps alive: the live heap with it mounted, less the live heap just before.
-    /// Then the same after it closes, and for signals after <c>UI.TrimExcess</c> as well.
-    /// <para>Each window is built on a thread of its own. Signals keeps its graph, node store and text
+    /// Then the same after it closes, and after <c>UI.TrimExcess</c> as well.
+    /// <para>Each window is built on a thread of its own. CSUI keeps its graph, node store and text
     /// arena per thread, and they keep their capacity after a window closes, so a before-and-after-unmount
     /// measurement on a shared thread would leave them out. A fresh thread counts them, as the window
     /// that made them grow. An identical window built first on another thread warms the text system, so
-    /// the glyph atlas, which both models share, is not counted.</para>
+    /// the glyph atlas is excluded.</para>
     /// </summary>
-    static List<Retained> MeasureMemory(GpuContext gpu, TextSystem _, Options o)
+    static List<Retained> MeasureMemory(GpuContext gpu, Options o)
     {
         var list = new List<Retained>();
         const double MB = 1024.0 * 1024.0;
         foreach (var rows in new[] { 1000, 10000 })
         {
-            foreach (var m in o.Models)
+            List<double> open = [], closed = [], trimmed = [];
+            for (int rep = 0; rep < 3; rep++)
             {
-                List<double> open = [], closed = [], trimmed = [];
-                for (int rep = 0; rep < 3; rep++)
+                var text = TextSystem.CreateDefault();
+                OnThread(() =>
                 {
-                    var text = TextSystem.CreateDefault();
-                    OnThread(() =>
-                    {
-                        using var host = new HeadlessHost(gpu, text, o.Viewport, o.Scale);
-                        Unmount(Mount(m, host, rows));
-                    });
-                    OnThread(() =>
-                    {
-                        using var host = new HeadlessHost(gpu, text, o.Viewport, o.Scale);
-                        long before = FullHeap();
-                        var handle = Mount(m, host, rows);
-                        open.Add((FullHeap() - before) / MB);
-                        Unmount(handle);
-                        long afterClose = FullHeap();
-                        closed.Add((afterClose - before) / MB);
-                        if (m == Model.Signals)
-                        {
-                            Iodine.CSUI.UI.TrimExcess();
-                            trimmed.Add((FullHeap() - before) / MB);
-                        }
-                    });
-                    GC.KeepAlive(text);
-                }
-                list.Add(new Retained(m, rows, Median(open), Median(closed), trimmed.Count > 0 ? Median(trimmed) : double.NaN));
+                    using var host = new HeadlessHost(gpu, text, o.Viewport, o.Scale);
+                    Unmount(Mount(host, rows));
+                });
+                OnThread(() =>
+                {
+                    using var host = new HeadlessHost(gpu, text, o.Viewport, o.Scale);
+                    long before = FullHeap();
+                    var handle = Mount(host, rows);
+                    open.Add((FullHeap() - before) / MB);
+                    Unmount(handle);
+                    long afterClose = FullHeap();
+                    closed.Add((afterClose - before) / MB);
+                    UI.TrimExcess();
+                    trimmed.Add((FullHeap() - before) / MB);
+                });
+                GC.KeepAlive(text);
             }
+            list.Add(new Retained(rows, Median(open), Median(closed), Median(trimmed)));
         }
 
         return list;
     }
 
-    /// <summary>Managed heap kept with the window open, after it closes, and after a trim (signals only; NaN otherwise).</summary>
-    internal readonly record struct Retained(Model Model, int Rows, double Open, double Closed, double Trimmed);
+    /// <summary>Managed heap kept with the window open, after it closes, and after a trim.</summary>
+    internal readonly record struct Retained(int Rows, double Open, double Closed, double Trimmed);
 
     static void OnThread(Action action)
     {
@@ -342,12 +314,12 @@ static class Runner
         return GC.GetGCMemoryInfo(GCKind.FullBlocking).PromotedBytes;
     }
 
-    sealed class Handle { public ITableApp? App; }
+    sealed class Handle { public SignalsTableApp? App; }
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    static Handle Mount(Model m, HeadlessHost host, int rows)
+    static Handle Mount(HeadlessHost host, int rows)
     {
-        var app = Models.CreateTable(m, host);
+        var app = new SignalsTableApp(host);
         app.Create(rows);
         app.Draw();
         app.Select(3);
@@ -362,86 +334,51 @@ static class Runner
         h.App = null;
     }
 
-    static string Kb(long bytes) => bytes < 1024 * 1024 ? $"{bytes / 1024.0:0}K" : $"{bytes / (1024.0 * 1024):0.0}M";
-
     static string Markdown(List<ScenarioResult> results, List<Retained> memory, string gpu, string viewport, Options o)
     {
         var sb = new StringBuilder();
-        sb.AppendLine($"Median of {o.Iterations} interleaved runs after a global warm-up of {o.Warmup} runs per scenario and model · {gpu} · {viewport} · .NET {Environment.Version}");
+        sb.AppendLine($"Median of {o.Iterations} runs after {o.Warmup} warm-up runs per scenario · {gpu} · {viewport} · .NET {Environment.Version}");
         sb.AppendLine();
-        sb.AppendLine("Times in ms. **cpu** = state update + render + layout + paint (best per scenario in bold). " +
-                      "**gpu** = encode + submit + wait for the GPU to finish; every model draws a pixel-identical frame, so differences in that column are GPU clock/power-state noise, not model cost. " +
+        sb.AppendLine("Times in ms. **cpu** = state update + render + layout + paint. " +
+                      "**gpu** = encode + submit + wait for the GPU to finish. " +
                       "**alloc** = managed bytes allocated by the update and the frame.");
         sb.AppendLine();
-        sb.AppendLine("| scenario | model | cpu | update | render | layout | paint | gpu | total | alloc | cpu p90 | cpu p99 | cpu max | total p99 | total max |");
-        sb.AppendLine("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
-        foreach (var g in results.GroupBy(r => r.Scenario))
+        sb.AppendLine("| scenario | cpu | update | render | layout | paint | gpu | total | alloc | cpu p90 | cpu p99 | cpu max | total p99 | total max |");
+        sb.AppendLine("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
+        foreach (var r in results)
         {
-            double best = g.Min(r => r.CpuMedian);
-            foreach (var r in g)
+            var m = r.Median;
+            sb.AppendLine($"| {r.Scenario} | {r.CpuMedian:0.00} | {m.Update:0.00} | {m.Render:0.00} | {m.Layout:0.00} | {m.Paint:0.00} | {m.Gpu:0.00} | {m.Total:0.00} | {Bytes(r.AllocMedian)} | {r.CpuP90:0.00} | {r.CpuP99:0.00} | {r.CpuMax:0.00} | {r.TotalP99:0.00} | {r.TotalMax:0.00} |");
+        }
+
+        void Table(string name, string header, Func<ScenarioResult, string> cells)
+        {
+            sb.AppendLine();
+            sb.AppendLine($"<!-- table: {name} -->");
+            sb.AppendLine($"| scenario | {header} |");
+            sb.AppendLine("|---|---:|---:|");
+            foreach (var r in results)
             {
-                var m = r.Median;
-                string cpu = Math.Abs(r.CpuMedian - best) < 1e-9 ? $"**{r.CpuMedian:0.00}**" : $"{r.CpuMedian:0.00}";
-                sb.AppendLine($"| {r.Scenario} | {r.Model} | {cpu} | {m.Update:0.00} | {m.Render:0.00} | {m.Layout:0.00} | {m.Paint:0.00} | {m.Gpu:0.00} | {m.Total:0.00} | {Kb(r.AllocMedian)} | {r.CpuP90:0.00} | {r.CpuP99:0.00} | {r.CpuMax:0.00} | {r.TotalP99:0.00} | {r.TotalMax:0.00} |");
+                sb.AppendLine($"| {r.Scenario} | {cells(r)} |");
             }
+            sb.AppendLine("<!-- /table -->");
         }
-        sb.AppendLine();
-        string labels = string.Join(" | ", o.Models.Select(Models.Label));
-        string right = string.Concat(o.Models.Select(_ => "---:|"));
 
-        sb.AppendLine("CPU ms per operation (median; best in bold) and managed bytes the operation and its frame allocate. The docs copy this table.");
-        sb.AppendLine();
-        sb.AppendLine("<!-- table: cpu -->");
-        sb.AppendLine($"| scenario | {labels} | allocated ({string.Join(" / ", o.Models.Select(Models.Label))}) |");
-        sb.AppendLine($"|---|{right}---|");
-        foreach (var g in results.GroupBy(r => r.Scenario))
-        {
-            string best = $"{g.Min(r => r.CpuMedian):0.00}";
-            sb.AppendLine($"| {g.Key} | " + string.Join(" | ", g.Select(r => $"{r.CpuMedian:0.00}" == best ? $"**{r.CpuMedian:0.00}**" : $"{r.CpuMedian:0.00}")) +
-                " | " + string.Join(" / ", g.Select(r => Bytes(r.AllocMedian))) + " |");
-        }
-        sb.AppendLine("<!-- /table -->");
-        sb.AppendLine();
+        Table("cpu", "median CPU (ms) | allocated", r => $"{r.CpuMedian:0.00} | {Bytes(r.AllocMedian)}");
+        Table("tails", "CPU p99 (ms) | CPU max (ms)", r => $"{r.CpuP99:0.00} | {r.CpuMax:0.00}");
+        Table("frame", "median frame (ms) | frame p99 (ms)", r => $"{r.Median.Total:0.00} | {r.TotalP99:0.00}");
 
-        sb.AppendLine("The slowest samples: CPU ms at the 99th percentile and the worst of the runs.");
-        sb.AppendLine();
-        sb.AppendLine("<!-- table: tails -->");
-        sb.AppendLine($"| scenario | {string.Join(" | ", o.Models.Select(m => Models.Label(m) + " p99 / max"))} |");
-        sb.AppendLine($"|---|{right}");
-        foreach (var g in results.GroupBy(r => r.Scenario))
-        {
-            sb.AppendLine($"| {g.Key} | " + string.Join(" | ", g.Select(r => $"{r.CpuP99:0.00} / {r.CpuMax:0.00}")) + " |");
-        }
-        sb.AppendLine("<!-- /table -->");
-        sb.AppendLine();
-
-        sb.AppendLine("The whole frame, CPU and GPU: ms from the operation to the GPU finishing, median and 99th percentile.");
-        sb.AppendLine();
-        sb.AppendLine("<!-- table: frame -->");
-        sb.AppendLine($"| scenario | {string.Join(" | ", o.Models.Select(m => Models.Label(m) + " median / p99"))} |");
-        sb.AppendLine($"|---|{right}");
-        foreach (var g in results.GroupBy(r => r.Scenario))
-        {
-            sb.AppendLine($"| {g.Key} | " + string.Join(" | ", g.Select(r => $"{r.Median.Total:0.00} / {r.TotalP99:0.00}")) + " |");
-        }
-        sb.AppendLine("<!-- /table -->");
-        sb.AppendLine();
-
-        sb.AppendLine("Managed memory a window keeps: the live heap after a full, compacting collection, less the live heap before it was built.");
         sb.AppendLine();
         sb.AppendLine("<!-- table: memory -->");
-        sb.AppendLine($"| retained managed heap | {labels} |");
-        sb.AppendLine($"|---|{right}");
-        foreach (var g in memory.GroupBy(x => x.Rows))
+        sb.AppendLine("| rows | open | closed | after trim |");
+        sb.AppendLine("|---:|---:|---:|---:|");
+        foreach (var x in memory)
         {
-            sb.AppendLine($"| {g.Key:N0} rows | " + string.Join(" | ", g.Select(x => $"{x.Open:0.0} MB")) + " |");
-            sb.AppendLine($"| {g.Key:N0} rows, after closing | " + string.Join(" | ", g.Select(x => $"{x.Closed:0.0} MB")) + " |");
-            sb.AppendLine($"| {g.Key:N0} rows, after closing and `UI.TrimExcess` | " +
-                string.Join(" | ", g.Select(x => double.IsNaN(x.Trimmed) ? "—" : $"{x.Trimmed:0.0} MB")) + " |");
+            sb.AppendLine($"| {x.Rows:N0} | {x.Open:0.0} MB | {x.Closed:0.0} MB | {x.Trimmed:0.0} MB |");
         }
         sb.AppendLine("<!-- /table -->");
         return sb.ToString();
     }
 
-    static string Bytes(long bytes) => bytes < 1024 * 1024 ? $"{bytes / 1024.0:0} KB" : $"{bytes / (1024.0 * 1024):0.0} MB";
+    static string Bytes(long bytes) => bytes < 1024 ? $"{bytes} B" : bytes < 1024 * 1024 ? $"{bytes / 1024.0:0} KB" : $"{bytes / (1024.0 * 1024):0.0} MB";
 }

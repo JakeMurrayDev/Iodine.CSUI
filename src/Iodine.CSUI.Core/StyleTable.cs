@@ -194,26 +194,6 @@ internal sealed class StyleTable
         return origin;
     }
 
-    /// <summary>Frees every entry except the default style.</summary>
-    /// <remarks>It is for trees rebuilt every frame.</remarks>
-    public void Clear()
-    {
-        if (_interned > 1)
-        {
-            Array.Clear(_buckets);
-        }
-
-        Array.Clear(_meta, DefaultId + 1, _top - DefaultId - 1);
-        _top = DefaultId + 1;
-        _free = 0;
-        _live = 1;
-        if (_interned > 1)
-        {
-            _interned = 0;
-            Link(DefaultId, _meta[DefaultId].Hash);
-        }
-    }
-
     int AllocEntry()
     {
         int id;

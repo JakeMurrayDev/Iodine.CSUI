@@ -32,6 +32,7 @@
     <PackageReference Include="Iodine.Validation" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="../../bench/Iodine.CSUI.Bench/TableVerification.cs" Link="TableVerification.cs" />
     <!-- Unicode conformance data (Unicode 17), gzipped. -->
     <None Include="data/*.gz" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

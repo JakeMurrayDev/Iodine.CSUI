@@ -23,7 +23,7 @@ public sealed class Row(int id, string label)
 /// change re-runs only the effects that read the changed signal (a label text, one row's
 /// background, the keyed list) and they patch the retained nodes directly.
 /// </summary>
-public sealed class SignalsTableApp : ITableApp
+public sealed class SignalsTableApp : IDisposable
 {
     readonly DataGen _gen = new();
     readonly Signal<IReadOnlyList<Row>> _rows = new(Array.Empty<Row>());
@@ -39,7 +39,6 @@ public sealed class SignalsTableApp : ITableApp
         _window = SignalWindow.Mount(host, App);
     }
 
-    public string Name => "signals";
     public int RowCount => _rows.Peek().Count;
     public int RowIdAt(int index) => _rows.Peek()[index].Id;
     public Signal<string> LabelAt(int index) => _rows.Peek()[index].Label;
@@ -182,7 +181,7 @@ public sealed class SignalsTableApp : ITableApp
     public void Dispose() => _window.Dispose();
 }
 
-public sealed class SignalsGridApp : IGridApp
+public sealed class SignalsGridApp : IDisposable
 {
     readonly Signal<float>[] _hues;
     readonly int _cols, _rows;
@@ -216,7 +215,6 @@ public sealed class SignalsGridApp : IGridApp
         return grid;
     }
 
-    public string Name => "signals";
     public SignalWindow Window => _window;
 
     public void Recolor(ReadOnlySpan<int> cells, float hueShift)

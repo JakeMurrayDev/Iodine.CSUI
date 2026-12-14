@@ -158,24 +158,24 @@
 
 <h2 id="numbers">Numbers<a class="anchor" href="#numbers"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
-<p>The repository's benchmark drives the table and a 100 × 100 grid of coloured cells on an Apple M5 Pro with Metal and .NET 10. Each figure is the median CPU time of one operation and the frame that shows it, and the managed memory they allocated. The text area figure comes from the text benchmark, which times one keystroke the same way.</p>
+<p>The repository's benchmark drives the table and a 100 × 100 grid of coloured cells on an Apple M5 Pro with Metal and .NET 10. Each table or grid sample starts with a fresh window. Each figure is the median CPU time of one operation and the frame that shows it, and the managed memory they allocated. The text area figure comes from the text benchmark, which times one keystroke the same way.</p>
 
 <div class="table-wrap" tabindex="0" role="region" aria-label="Timings from the benchmark">
 <table>
   <thead><tr><th>Operation</th><th class="num">CPU time</th><th class="num">Allocated</th></tr></thead>
   <tbody>
-    <tr><td>Select a row (1,000 rows)</td><td class="num">&lt;0.01 ms</td><td class="num">0</td></tr>
-    <tr><td>Move the pointer to the next row</td><td class="num">&lt;0.01 ms</td><td class="num">0</td></tr>
-    <tr><td>Scroll by two rows</td><td class="num">0.06 ms</td><td class="num">0</td></tr>
-    <tr><td>Recolour every cell of the grid</td><td class="num">0.47 ms</td><td class="num">0</td></tr>
-    <tr><td>Create 1,000 rows</td><td class="num">1.01 ms</td><td class="num">684 KB</td></tr>
-    <tr><td>Create 10,000 rows</td><td class="num">9.52 ms</td><td class="num">4.9 MB</td></tr>
+    <tr><td>Select a row (1,000 rows)</td><td class="num">&lt;0.01 ms</td><td class="num">0 B</td></tr>
+    <tr><td>Move the pointer to the next row</td><td class="num">&lt;0.01 ms</td><td class="num">56 B</td></tr>
+    <tr><td>Scroll by two rows</td><td class="num">0.06 ms</td><td class="num">472 B</td></tr>
+    <tr><td>Recolour every cell of the grid</td><td class="num">0.47 ms</td><td class="num">0 B</td></tr>
+    <tr><td>Create 1,000 rows</td><td class="num">1.09 ms</td><td class="num">685 KB</td></tr>
+    <tr><td>Create 10,000 rows</td><td class="num">9.92 ms</td><td class="num">5.0 MB</td></tr>
     <tr><td>Type a character in a 98,599-character text area</td><td class="num">0.16 ms</td><td class="num">0</td></tr>
   </tbody>
 </table>
 </div>
 
-<p>These are CPU times from <a href="../../bench-results/results.md">the committed run</a>; the whole frame, with the GPU redrawing the window, is about 3 ms on this machine for each of the small changes. Typing is timed by the text benchmark (<a href="../../docs/design/text-input.md">text-input.md</a>). An idle window sleeps: 2 ms of CPU over five seconds. A Native AOT build of the demo is about 5 MB, plus four native libraries. <a href="performance.html">Performance</a> explains how frames stay free of allocation and compares these numbers with the baseline.</p>
+<p>The <a href="../../bench-results/results.md">committed run</a> also measures the time until the GPU finishes drawing each frame. Typing is timed by the text benchmark (<a href="../../docs/design/text-input.md">text-input.md</a>). An idle window sleeps: 2 ms of CPU over five seconds. A Native AOT build of the demo is about 5 MB, plus four native libraries. <a href="performance.html">Performance</a> explains why the first hover and scroll can allocate even when repeated interactions allocate nothing.</p>
 
 <h2 id="where-it-stands">Where it stands<a class="anchor" href="#where-it-stands"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h2>
 
@@ -185,7 +185,6 @@
   <li>SVG is a subset: no patterns, markers, images, <code>use</code>, filters or CSS selectors.</li>
   <li>The accessibility adapter has been checked through AppKit's API, not yet with VoiceOver speaking.</li>
 </ul>
-<p>The repository also holds a port of the GPUI model under <code>bench/</code>, frozen. It is the baseline the benchmark and the pixel checks compare against, not a way to build apps.</p>
 
 <p>Start with <a href="getting-started.html">Getting started</a>, then <a href="signals.html">Signals</a>.</p>
     </article>

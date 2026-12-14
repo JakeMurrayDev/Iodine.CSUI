@@ -293,8 +293,7 @@ internal readonly record struct PrimitiveBatch(PrimitiveKind Kind, int Start, in
 /// <para>Ordering follows GPUI's approach: each primitive gets a draw order one higher than anything it overlaps,
 /// tracked with a coarse grid rather than a bounding-volume tree. <see cref="Finish"/> then sorts primitives by
 /// order and cuts them into the longest batches of one kind, so content that doesn't overlap, such as every row
-/// background of a table, collapses into one draw call. The scene keeps the order primitives were inserted in, so a
-/// later frame can replay a range of them with <see cref="Replay"/>.</para>
+/// background of a table, collapses into one draw call.</para>
 /// <para>A finished scene can be kept and edited: <see cref="RestyleQuad"/> changes a quad's colors in place,
 /// without moving it, so draw orders and batches stay valid. The scene remembers which sorted range it touched, so a
 /// renderer that already holds this <see cref="Version"/> uploads only that range. <see cref="SetLayerOpacity"/>
@@ -325,7 +324,6 @@ internal sealed class Scene
     readonly PrimList<SpritePrim> _colorSprites = new();
     readonly PrimList<SpritePrim> _images = new();
     readonly PrimList<BackdropPrim> _backdrops = new();
-    readonly List<(PrimitiveKind kind, int index)> _ops = new();
 
     /// <summary>Represents the quads in draw order, as <see cref="Finish"/> sorted them.</summary>
     /// <remarks>Only the first <see cref="QuadCount"/> entries are the scene's; the array is reused from frame to frame.</remarks>
@@ -423,10 +421,6 @@ internal sealed class Scene
     /// <value>The number of backdrop blurs inserted since <see cref="Begin"/>.</value>
     public int BackdropCount => _backdrops.Count;
 
-    /// <summary>Gets the number of primitives the scene recorded in the order they were inserted, for <see cref="Replay"/>.</summary>
-    /// <value>The number of primitives of every kind inserted since <see cref="Begin"/>.</value>
-    public int OpCount => _ops.Count;
-
     /// <summary>Gets the number of layers in the layer table.</summary>
     /// <value>The number of layers, the identity at index 0 included.</value>
     public int LayerCount => _layerCount;
@@ -455,7 +449,7 @@ internal sealed class Scene
         Version++;
         ClearEdits();
         ViewportDevice = viewportDevice;
-        _quads.Clear(); _shadows.Clear(); _sprites.Clear(); _colorSprites.Clear(); _images.Clear(); _backdrops.Clear(); _ops.Clear();
+        _quads.Clear(); _shadows.Clear(); _sprites.Clear(); _colorSprites.Clear(); _images.Clear(); _backdrops.Clear();
         Batches.Clear();
         _grid.Reset(viewportDevice);
         Layers[0] = new LayerPrim { M11 = 1, M22 = 1, Opacity = 1 };
@@ -853,7 +847,6 @@ internal sealed class Scene
 
         uint order = _grid.Insert(c);
         int index = _quads.Count;
-        _ops.Add((PrimitiveKind.Quad, index));
         _quads.Add(q, order);
         _quads.Items[index].Layer = (uint)_layer;
         return index;
@@ -876,7 +869,6 @@ internal sealed class Scene
 
         uint order = _grid.Insert(c);
         int index = _quads.Count;
-        _ops.Add((PrimitiveKind.Quad, index));
         _quads.Add(q, order);
         _quads.Items[index].Layer = (uint)_layer;
         return index;
@@ -1018,7 +1010,6 @@ internal sealed class Scene
 
         uint order = _grid.Insert(c);
         int index = _shadows.Count;
-        _ops.Add((PrimitiveKind.Shadow, index));
         _shadows.Add(s, order);
         _shadows.Items[index].Layer = (uint)_layer;
     }
@@ -1039,7 +1030,6 @@ internal sealed class Scene
 
         uint order = _grid.Insert(c.Dilate(3 * b.Radius));
         int index = _backdrops.Count;
-        _ops.Add((PrimitiveKind.Backdrop, index));
         _backdrops.Add(b, order);
         _backdrops.Items[index].Shape.Layer = (uint)_layer;
     }
@@ -1047,7 +1037,7 @@ internal sealed class Scene
     /// <summary>Adds a monochrome sprite to the current layer: a glyph or a path's coverage.</summary>
     /// <param name="s">The sprite. The scene sets its <see cref="SpritePrim.Layer"/>.</param>
     /// <remarks>A sprite clipped away is dropped.</remarks>
-    public void InsertSprite(in SpritePrim s) => Insert(_sprites, PrimitiveKind.Sprite, s);
+    public void InsertSprite(in SpritePrim s) => Insert(_sprites, s);
 
     /// <summary>Adds a run of glyph sprites drawn one after another, as a line's are.</summary>
     /// <param name="run">The sprites, in the order they are drawn. The scene sets their <see cref="SpritePrim.Layer"/>.</param>
@@ -1084,7 +1074,6 @@ internal sealed class Scene
             }
 
             int index = _sprites.Count;
-            _ops.Add((PrimitiveKind.Sprite, index));
             _sprites.Add(run[i], order);
             _sprites.Items[index].Layer = (uint)_layer;
         }
@@ -1092,14 +1081,14 @@ internal sealed class Scene
 
     /// <summary>Adds a color glyph, such as an emoji, to the current layer.</summary>
     /// <param name="s">The sprite; its color's alpha scales the glyph's own premultiplied colors. The scene sets its <see cref="SpritePrim.Layer"/>.</param>
-    public void InsertColorSprite(in SpritePrim s) => Insert(_colorSprites, PrimitiveKind.ColorSprite, s);
+    public void InsertColorSprite(in SpritePrim s) => Insert(_colorSprites, s);
 
     /// <summary>Adds an image to the current layer.</summary>
     /// <param name="s">The sprite, sampling premultiplied texels of image page <see cref="SpritePrim.Texture"/>; its color's alpha scales theirs. The scene sets its <see cref="SpritePrim.Layer"/>.</param>
     /// <remarks>Its edges are antialiased when its layer turns it.</remarks>
-    public void InsertImage(in SpritePrim s) => Insert(_images, PrimitiveKind.Image, s);
+    public void InsertImage(in SpritePrim s) => Insert(_images, s);
 
-    void Insert(PrimList<SpritePrim> list, PrimitiveKind kind, in SpritePrim s)
+    void Insert(PrimList<SpritePrim> list, in SpritePrim s)
     {
         if (!Visible(s.Bounds, s.ContentMask, out var c))
         {
@@ -1108,31 +1097,8 @@ internal sealed class Scene
 
         uint order = _grid.Insert(c);
         int index = list.Count;
-        _ops.Add((kind, index));
         list.Add(s, order);
         list.Items[index].Layer = (uint)_layer;
-    }
-
-    /// <summary>Inserts again the primitives another scene recorded in a range of its insertion order.</summary>
-    /// <param name="previous">The scene that recorded the primitives, such as the last frame's.</param>
-    /// <param name="start">The first primitive of the range, in <paramref name="previous"/>'s insertion order.</param>
-    /// <param name="end">The index after the last primitive of the range.</param>
-    /// <remarks>This replays a cached view's output from the frame before.</remarks>
-    public void Replay(Scene previous, int start, int end)
-    {
-        for (int i = start; i < end; i++)
-        {
-            var (kind, idx) = previous._ops[i];
-            switch (kind)
-            {
-                case PrimitiveKind.Quad: InsertQuad(previous._quads.Items[idx]); break;
-                case PrimitiveKind.Shadow: InsertShadow(previous._shadows.Items[idx]); break;
-                case PrimitiveKind.ColorSprite: InsertColorSprite(previous._colorSprites.Items[idx]); break;
-                case PrimitiveKind.Image: InsertImage(previous._images.Items[idx]); break;
-                case PrimitiveKind.Backdrop: InsertBackdrop(previous._backdrops.Items[idx]); break;
-                default: InsertSprite(previous._sprites.Items[idx]); break;
-            }
-        }
     }
 
     /// <summary>Sorts the primitives into draw order and cuts them into <see cref="Batches"/>.</summary>
@@ -1315,7 +1281,7 @@ internal sealed class Scene
     }
 
     /// <summary>
-    /// Exact overlap tracker (stand-in for GPUI's BoundsTree): a uniform grid whose cells link to
+    /// Exact overlap tracker: a uniform grid whose cells link to
     /// the primitives touching them. A primitive's order is 1 + the max order of primitives that
     /// truly intersect it; each cell also keeps its max order so most cells are skipped.
     /// </summary>

@@ -13,8 +13,8 @@ internal readonly record struct LineMetrics(float FontSize, float Width, float A
 
 /// <summary>A single line of shaped text, kept as an object.</summary>
 /// <remarks>
-/// <see cref="TextSystem.Shape(string, float)"/> returns these, cached for a frame, as the GPUI port's line cache
-/// needs. Text nodes keep their glyphs in arenas instead, with no object per line.
+/// <see cref="TextSystem.Shape(string, float)"/> caches these for the inspector. Text nodes keep their
+/// glyphs in arenas with no object per line.
 /// </remarks>
 internal sealed class ShapedLine
 {

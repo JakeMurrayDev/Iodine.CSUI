@@ -47,7 +47,16 @@ static class Program
                 Screens.Capture(gpu, text, opts);
                 break;
             case "verify":
-                return Verify.Run(gpu, text, opts) ? 0 : 1;
+                try
+                {
+                    TableVerification.Run(gpu, text, opts.Viewport, opts.Scale, opts.OutDir);
+                    return 0;
+                }
+                catch (InvalidOperationException e)
+                {
+                    Console.Error.WriteLine(e.Message);
+                    return 1;
+                }
             case "run":
                 Runner.Run(gpu, text, opts);
                 break;
@@ -74,7 +83,7 @@ static class Program
             case "skins":
                 return SkinsBench.Run(opts) ? 0 : 1;
             default:
-                Console.WriteLine("usage: Iodine.CSUI.Bench [run|verify|screenshot|text|timing|drawing|layout|services|tools|components|skins|app|shell] [--iterations N] [--warmup N] [--filter text] [--models gpui,gpui-cached,signals] [--out dir] [--alloc-check]");
+                Console.WriteLine("usage: Iodine.CSUI.Bench [run|verify|screenshot|text|timing|drawing|layout|services|tools|components|skins|app|shell] [--iterations N] [--warmup N] [--filter text] [--out dir] [--alloc-check]");
                 return 2;
         }
         return 0;

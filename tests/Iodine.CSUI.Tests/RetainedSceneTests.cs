@@ -65,9 +65,20 @@ public class RetainedSceneTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     }
 
     [Fact]
+    public void Incremental_table_frames_match_full_repaints_pixel_for_pixel()
+    {
+        if (gpu.Gpu == null)
+        {
+            throw gpu.Missing();
+        }
+
+        Bench.TableVerification.Run(gpu.Gpu, TextSystem.CreateDefault(), new Size(1280, 800), 1);
+    }
+
+    [Fact]
     public void Every_table_operation_leaves_the_same_scene_as_a_repaint()
     {
-        using var app = (SignalsTableApp)Models.CreateTable(Model.Signals, Host);
+        using var app = new SignalsTableApp(Host);
         var w = app.Window;
         var steps = new (string, Action)[]
         {
@@ -100,7 +111,7 @@ public class RetainedSceneTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     [Fact]
     public void Grid_recolours_are_restyled_in_place()
     {
-        using var grid = (SignalsGridApp)Models.CreateGrid(Model.Signals, Host, 100, 100);
+        using var grid = new SignalsGridApp(Host, 100, 100);
         grid.Draw();
         int version = grid.Scene.Version;
         grid.Recolor([0, 5000, 9999], 0.2f);
@@ -114,7 +125,7 @@ public class RetainedSceneTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     [Fact]
     public void Only_layout_scroll_and_new_quads_start_a_new_scene()
     {
-        using var app = (SignalsTableApp)Models.CreateTable(Model.Signals, Host);
+        using var app = new SignalsTableApp(Host);
         app.Create(100);
         app.Draw();
         int Repaints(Action op) { int v = app.Scene.Version; op(); app.Draw(); return app.Scene.Version - v; }
@@ -133,7 +144,7 @@ public class RetainedSceneTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         }
 
         using var host = new HeadlessHost(gpu.Gpu, TextSystem.CreateDefault(), new Size(1280, 800), 2f);
-        using var grid = (SignalsGridApp)Models.CreateGrid(Model.Signals, host, 100, 100);
+        using var grid = new SignalsGridApp(host, 100, 100);
         grid.Draw();
         long everything = grid.LastStats.UploadedBytes;
         (everything >= 10_000 * System.Runtime.CompilerServices.Unsafe.SizeOf<QuadPrim>()).Should().BeTrue();
@@ -182,7 +193,7 @@ public class RetainedSceneTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     [Fact]
     public void A_click_is_a_press_and_a_release_on_the_same_row()
     {
-        using var app = (SignalsTableApp)Models.CreateTable(Model.Signals, Host);
+        using var app = new SignalsTableApp(Host);
         app.Create(100);
         app.Draw();
         var row2 = new Point(500, AppTheme.RowCenterY(2));
@@ -227,7 +238,7 @@ public class RetainedSceneTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         clicks.Should().Be(1);
         w.Dispose();
 
-        using var app = (SignalsTableApp)Models.CreateTable(Model.Signals, Host);
+        using var app = new SignalsTableApp(Host);
         app.Create(100);
         app.Draw();
         int third = app.RowIdAt(3);
@@ -245,7 +256,7 @@ public class RetainedSceneTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     [Fact]
     public void Rows_scrolled_out_of_view_are_skipped_and_cannot_be_hit()
     {
-        using var app = (SignalsTableApp)Models.CreateTable(Model.Signals, Host);
+        using var app = new SignalsTableApp(Host);
         app.Create(1000);
         app.Draw();
         app.Scene.QuadCount.Should().BeInRange(1, 100);

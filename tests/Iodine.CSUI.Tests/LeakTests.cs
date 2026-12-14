@@ -1,5 +1,6 @@
 using Iodine.CSUI;
 using Iodine.CSUI.Apps;
+using Iodine.CSUI.Apps.Signals;
 
 namespace Iodine.CSUI.Tests;
 
@@ -10,7 +11,7 @@ namespace Iodine.CSUI.Tests;
 /// </summary>
 public class LeakTests
 {
-    static ITableApp Mount() => Models.CreateTable(Model.Signals, new CpuHost(TextSystem.CreateDefault()));
+    static SignalsTableApp Mount() => new SignalsTableApp(new CpuHost(TextSystem.CreateDefault()));
 
     /// <summary>Everything that lives in a slot: graph nodes, links, cleanups, UI nodes and style entries.</summary>
     static ((int, int, int), (int, int, int, int)) Books => (Reactive.LiveCounts, UI.LiveCounts);
@@ -52,7 +53,7 @@ public class LeakTests
         app.Dispose();
         Books.Should().Be(baseline);
 
-        var grid = Models.CreateGrid(Model.Signals, new CpuHost(TextSystem.CreateDefault()), 50, 50);
+        var grid = new SignalsGridApp(new CpuHost(TextSystem.CreateDefault()), 50, 50);
         grid.Draw();
         grid.Recolor([0, 1, 2, 3], 0.1f);
         grid.Draw();
@@ -103,7 +104,7 @@ public class LeakTests
         }
         UI.LiveCounts.Styles.Should().Be(before);
 
-        using var grid = Models.CreateGrid(Model.Signals, new CpuHost(TextSystem.CreateDefault()), 100, 100);
+        using var grid = new SignalsGridApp(new CpuHost(TextSystem.CreateDefault()), 100, 100);
         grid.Draw();
         int gridStyles = UI.LiveCounts.Styles;
         int[] all = [.. Enumerable.Range(0, 10_000)];
