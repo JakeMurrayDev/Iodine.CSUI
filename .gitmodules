@@ -1,4 +1,0 @@
-[submodule "external/Iodine.Validation"]
-	path = external/Iodine.Validation
-	url = https://github.com/JakeMurrayDev/Iodine.Validation.git
-	branch = master

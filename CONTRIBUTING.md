@@ -4,13 +4,11 @@
 
 - **SDKs:** .NET 10 and .NET 11, as CI installs. Every library builds for both, and the tests run on both.
 - **A Mac** for anything that opens a window or needs the GPU: the samples, pixel verification and the native shell checks. CI builds and tests on macOS, Linux and Windows.
-- **The validation library** is a submodule. Clone with it:
+- **A clone** is all it takes; everything else comes from NuGet, including the validation library:
 
 ```bash
-git clone --recurse-submodules https://github.com/JakeMurrayDev/Iodine.CSUI.git
+git clone https://github.com/JakeMurrayDev/Iodine.CSUI.git
 ```
-
-In a clone made without it, run `git submodule update --init`.
 
 ## Commands
 
@@ -60,7 +58,6 @@ The build and the policy tests enforce the conventions of the Iodine projects ([
 | `samples/Iodine.CSUI.Playground` | Every feature and headless family on a page of its own, to try by hand |
 | `samples/Iodine.CSUI.Tracker` | The reference app: an issue tracker over 100,000 issues kept in a local journal, with drafts, a board, a second window and a form that checks titles against the store |
 | `.github/workflows` | CI: build, tests and Native AOT on macOS, Linux and Windows; the policy tests and the guide on Linux; windows closing and quitting, in real windows, on macOS |
-| `external/Iodine.Validation` | Iodine.Validation, a git submodule on its `master` branch, which the adapter builds against until it is on NuGet |
 | `eng` | `update-public-api.sh`, `pack.sh`, the consumer app CI builds from the packages (`consumer`), the check that makes apps from the template (`template`), and the allow-list of suppressions with their reasons |
 | `templates/Iodine.CSUI.Templates` | The `dotnet new` template package: `iodine-app`, a window with the counter and a test project. Its content is built outside the repository by `eng/template/run.sh`, so the repository's build files and policies skip it; a policy test keeps its versions and its counter the same as the libraries' and the guide's |
 | `tests/Iodine.CSUI.Policy.Tests` | The repository's rules as tests: no comments, no suppressions, the documentation wording, project boundaries, packages, and exception messages |

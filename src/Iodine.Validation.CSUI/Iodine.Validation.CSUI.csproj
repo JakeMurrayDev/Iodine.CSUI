@@ -3,13 +3,11 @@
   <PropertyGroup>
     <RootNamespace>Iodine.Validation.CSUI</RootNamespace>
     <Description>Iodine.Validation for Iodine.CSUI forms: a model's validator as a form's validator.</Description>
-    <!-- Not packed until Iodine.Validation, which it builds against from the submodule, is a package. -->
-    <IsPackable>false</IsPackable>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Iodine.CSUI\Iodine.CSUI.csproj" />
-    <ProjectReference Include="..\..\external\Iodine.Validation\src\Iodine.Validation\Iodine.Validation.csproj" />
+    <PackageReference Include="Iodine.Validation" />
   </ItemGroup>
 
 </Project>

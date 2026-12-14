@@ -62,7 +62,7 @@ You need the .NET 11 SDK and a Mac. Apps target `net10.0` or `net11.0`; the newe
 The packages aren't on nuget.org yet, so pack them from a clone into a folder, with the project template beside them (`--this-os` packs this Mac's native libraries alone):
 
 ```bash
-git clone --recurse-submodules https://github.com/JakeMurrayDev/Iodine.CSUI.git
+git clone https://github.com/JakeMurrayDev/Iodine.CSUI.git
 ```
 
 ```bash

@@ -42,8 +42,6 @@ jobs:
       SOAK_MINUTES: ${{ inputs.minutes || '30' }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: true
 
       - uses: actions/setup-dotnet@v4
         with:

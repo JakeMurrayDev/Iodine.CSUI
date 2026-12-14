@@ -13,6 +13,9 @@
     <PackageVersion Include="HarfBuzzSharp.NativeAssets.Win32" Version="15.0.0.100" />
     <PackageVersion Include="StbImageSharp" Version="2.30.16" />
   </ItemGroup>
+  <ItemGroup Label="The Iodine family">
+    <PackageVersion Include="Iodine.Validation" Version="1.0.0-rc.2" />
+  </ItemGroup>
   <ItemGroup Label="Build">
     <PackageVersion Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="5.0.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.0.0" />
