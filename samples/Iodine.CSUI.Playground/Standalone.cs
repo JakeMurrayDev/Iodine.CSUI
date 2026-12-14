@@ -86,7 +86,7 @@ internal static class Standalone
             else if (pageName == "services")
             {
                 var services = new SignalsServicesApp(window);
-                services.Window.MenuBar = services.Menus("Iodine Demo");   // the macOS menu bar, or the window's on Windows
+                services.Window.MenuBar = services.Menus("Iodine Playground");   // the macOS menu bar, or the window's on Windows
                 page = services;
             }
             else if (formMode)
@@ -112,7 +112,7 @@ internal static class Standalone
         {
             if (form != null || page != null)
             {
-                // The form's fields take keys first; only what nothing took reaches the demo's own shortcut.
+                // The form's fields take keys first; only what nothing took reaches Playground's own shortcut.
                 bool taken = form?.Dispatch(e) ?? page!.Dispatch(e);
                 if (!taken && e is KeyDownEvent { Key: Key.Escape })
                 {
@@ -266,7 +266,7 @@ internal static class Standalone
 
         // --access-check: read the services page through the OS's accessibility API, as a screen reader would, press a
         // theme button through it, check the app saw the press and the OS sees the result, and exit (macOS).
-        // --notify-check: show notifications through the OS (from the app bundle on macOS: "out/demo/Iodine Playground.app/
+        // --notify-check: show notifications through the OS (from the app bundle on macOS: "out/aot/Iodine Playground.app/
         // Contents/MacOS/Iodine.CSUI.Playground --notify-check"), replace one in place and take them away. --notify-wait N keeps the
         // first up for N seconds and prints what is pressed on it.
         bool NotifyCheck()
@@ -286,7 +286,7 @@ internal static class Standalone
 
             var image = ImageData.FromRgba(64, 64, pixels, premultiplied: true);
 
-            uint id = Notifications.Show("Iodine", "A notification from the demo's check", [new("open", "Open"), new("later", "Later")], image);
+            uint id = Notifications.Show("Iodine", "A notification from Playground's check", [new("open", "Open"), new("later", "Later")], image);
             if (id == 0) { Console.WriteLine("notify-check FAILED: not shown: " + Notifications.LastError); return false; }
             Console.WriteLine($"shown with two actions and an image: id {id}");
             uint second = Notifications.Show("Iodine", "This one is replaced in place", transient: true, priority: NotificationPriority.Low);

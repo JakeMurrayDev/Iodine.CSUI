@@ -7,7 +7,7 @@ namespace Iodine.CSUI.Tests;
 /// <summary>
 /// The native shell's parts that need no person at the OS: the SDL library has the functions they call, responses
 /// are read as SDL lays them out, and arguments are checked before anything opens. Menus, dialogs, the tray and
-/// notifications themselves are checked in real windows by <c>bench shell</c> and the demo's <c>--notify-check</c>.
+/// notifications themselves are checked in real windows by <c>bench shell</c> and Playground's <c>--notify-check</c>.
 /// </summary>
 public unsafe class ShellTests
 {

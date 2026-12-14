@@ -1,0 +1,380 @@
+namespace Iodine.CSUI;
+
+/// <summary>A run of children that is rebuilt as a unit (a For list or a Show branch).</summary>
+internal abstract class Segment
+{
+    /// <summary>
+    /// The segment's nodes, as slot and generation. They live in the parent's store, so the list keeps no
+    /// store reference per row: half the bytes of a list of handles.
+    /// </summary>
+    public List<(int Id, int Gen)> Nodes = new();
+}
+
+/// <summary>The order of a node's children when some of them come from segments.</summary>
+internal sealed class ChildPlan
+{
+    public readonly List<(int Static, Segment? Segment)> Entries = new();
+}
+
+/// <summary>
+/// Scratch space for keyed-list diffs: one set per thread and item type, shared by every list of that
+/// type. A diff rents it and gives it back, so a thread keeps one set however many lists it shows, and a
+/// new window's first reorder finds it already grown.
+/// <para>A diff runs inside an effect, and the graph runs effects one at a time (a write from a map
+/// function is queued until the running effect ends), so two diffs never overlap today. Renting keeps
+/// that from mattering if one ever does: a second diff would find no spare and make its own.</para>
+/// </summary>
+/// <summary>The thread's list-diff buffers of every item type, so a trim can let them all go.</summary>
+internal static class ForScratch
+{
+    [ThreadStatic] static List<IDroppable>? t_made;
+
+    internal interface IDroppable { void Drop(); }
+
+    internal static void Made(IDroppable s) => (t_made ??= new()).Add(s);
+
+    /// <summary>Forget every spare buffer on this thread; the next list diff of each type makes a new one.</summary>
+    internal static void TrimAll()
+    {
+        if (t_made == null)
+        {
+            return;
+        }
+
+        foreach (var s in t_made)
+        {
+            s.Drop();
+        }
+
+        t_made = null;
+    }
+}
+
+internal sealed class ForScratch<T> : ForScratch.IDroppable where T : notnull
+{
+    [ThreadStatic] static ForScratch<T>? t_spare;
+
+    public void Drop()
+    {
+        if (t_spare == this)
+        {
+            t_spare = null;
+        }
+    }
+
+    public readonly List<T> Items = new();
+    public readonly List<Owner> Owners = new();
+    public readonly List<(int Id, int Gen)> Nodes = new();
+    public readonly List<(int Id, int Gen)> Dropped = new();
+    public readonly List<Owner> Made = new();
+    public readonly List<(int Id, int Gen)> MadeNodes = new();
+    public readonly Dictionary<T, int> Head = new(EqualityComparer<T>.Default);
+    public int[] Chain = [];
+    public bool[] Used = [];
+
+    public static ForScratch<T> Rent()
+    {
+        var s = t_spare;
+        if (s == null)
+        {
+            ForScratch.Made(s = new ForScratch<T>());
+        }
+
+        t_spare = null;
+        return s;
+    }
+
+    public static void Return(ForScratch<T> s)
+    {
+        s.Items.Clear();
+        s.Owners.Clear();
+        s.Nodes.Clear();
+        s.Dropped.Clear();
+        s.Made.Clear();
+        s.MadeNodes.Clear();
+        s.Head.Clear();
+        t_spare = s;
+    }
+}
+
+/// <summary>
+/// Keyed list rendering (Solid's <c>&lt;For&gt;</c> / <c>mapArray</c>): one owner per item, created once
+/// per item and moved or disposed as the list changes. A diff works in the thread's shared
+/// <see cref="ForScratch{T}"/> and copies the result back, so a list keeps only its current items, and
+/// reordering or removing rows allocates nothing once that scratch has grown.
+/// The segment owns the nodes its map function returns: a removed item's subtree is freed.
+/// </summary>
+internal sealed class ForSegment<T> : Segment where T : notnull
+{
+    readonly UiStore _store;
+    readonly int _parent;
+    readonly Func<T, Node> _map;
+    static readonly EqualityComparer<T> Eq = EqualityComparer<T>.Default;
+
+    readonly List<T> _items = new();
+    readonly List<Owner> _owners = new();
+
+    public ForSegment(Node parent, Func<T, Node> map)
+    {
+        _store = parent.Store;
+        _parent = parent.Id;
+        _map = map;
+    }
+
+    /// <summary>Start tracking once the segment is attached to its parent.</summary>
+    public void Start(Func<IReadOnlyList<T>> each)
+    {
+        Reactive.OnCleanup(this, static s => ((ForSegment<T>)s).DisposeAll());
+        Reactive.Bind(this, each, static (seg, list) => seg.ReconcileUntracked(list));
+    }
+
+    public void Start(Signal<IReadOnlyList<T>> each)
+    {
+        Reactive.OnCleanup(this, static s => ((ForSegment<T>)s).DisposeAll());
+        Reactive.Bind(this, each, static (seg, list) => seg.ReconcileUntracked(list));
+    }
+
+    void ReconcileUntracked(IReadOnlyList<T> list) =>
+        Reactive.Untrack((this, list), static s => s.Item1.Reconcile(s.Item2));
+
+    /// <summary>Teardown: the parent is going away and frees its subtree, rows included.</summary>
+    void DisposeAll()
+    {
+        var g = _store.Graph;
+        foreach (var o in _owners)
+        {
+            g.Dispose(o.Id, o.Gen);
+        }
+
+        _owners.Clear();
+        _items.Clear();
+        Nodes.Clear();
+    }
+
+    (Node, Owner) Create(T item)
+    {
+        var owner = _store.Graph.CreateOwner(parent: 0);
+        var node = _store.Build(owner, (this, item), static s => s.Item1._map(s.Item2));
+        _store.Share(node);
+        return (node, owner);
+    }
+
+    /// <summary>A map threw part way through a pass: undo the rows this pass made, which nothing else holds.</summary>
+    void Undo(List<Owner> owners, List<(int Id, int Gen)> nodes, int from)
+    {
+        var store = _store;
+        for (int i = from; i < owners.Count; i++)
+        {
+            store.Graph.Dispose(owners[i].Id, owners[i].Gen);
+            var (id, gen) = nodes[i];
+            if (store.Tree.IsLive(id, gen) && store.Tree.Parent(id) == 0)
+            {
+                store.FreeSubtree(id);
+            }
+        }
+    }
+
+    void Reconcile(IReadOnlyList<T> next)
+    {
+        var store = _store;
+        int newLen = next.Count, oldLen = _items.Count;
+        if (newLen == 0)
+        {
+            if (oldLen == 0)
+            {
+                return;
+            }
+
+            var g = store.Graph;
+            foreach (var o in _owners)
+            {
+                g.Dispose(o.Id, o.Gen);
+            }
+
+            _owners.Clear(); _items.Clear();
+            var s = ForScratch<T>.Rent();
+            try
+            {
+                s.Dropped.AddRange(Nodes);
+                Nodes.Clear();
+                store.RebuildChildren(_parent);
+                foreach (var n in s.Dropped)
+                {
+                    store.FreeSubtree(n.Id);
+                }
+            }
+            finally { ForScratch<T>.Return(s); }
+            return;
+        }
+        if (oldLen == 0)
+        {
+            _items.EnsureCapacity(newLen); Nodes.EnsureCapacity(newLen); _owners.EnsureCapacity(newLen);
+            try
+            {
+                for (int i = 0; i < newLen; i++)
+                {
+                    var (n, o) = Create(next[i]);
+                    _items.Add(next[i]); Nodes.Add((n.Id, n.Gen)); _owners.Add(o);
+                }
+            }
+            catch
+            {
+                Undo(_owners, Nodes, 0);
+                _items.Clear(); _owners.Clear(); Nodes.Clear();
+                throw;
+            }
+
+            store.RebuildChildren(_parent);
+            return;
+        }
+
+        int start = 0, min = Math.Min(oldLen, newLen);
+        while (start < min && Eq.Equals(_items[start], next[start]))
+        {
+            start++;
+        }
+
+        if (start == oldLen && start == newLen)
+        {
+            return;
+        }
+
+        int endOld = oldLen - 1, endNew = newLen - 1;
+        while (endOld >= start && endNew >= start && Eq.Equals(_items[endOld], next[endNew])) { endOld--; endNew--; }
+
+        var scratch = ForScratch<T>.Rent();
+        try { Diff(store, next, scratch, start, endOld, endNew); }
+        finally { ForScratch<T>.Return(scratch); }
+    }
+
+    void Diff(UiStore store, IReadOnlyList<T> next, ForScratch<T> s, int start, int endOld, int endNew)
+    {
+        int newLen = next.Count, oldLen = _items.Count;
+        var items = s.Items; var nodes = s.Nodes; var owners = s.Owners;
+        items.EnsureCapacity(newLen); nodes.EnsureCapacity(newLen); owners.EnsureCapacity(newLen);
+        for (int i = 0; i < start; i++) { items.Add(_items[i]); nodes.Add(Nodes[i]); owners.Add(_owners[i]); }
+
+        int midOld = endOld - start + 1;
+        var head = s.Head;
+        if (midOld > 0)
+        {
+            head.EnsureCapacity(midOld);
+            if (s.Chain.Length < midOld) { s.Chain = new int[Math.Max(midOld, s.Chain.Length * 2)]; s.Used = new bool[s.Chain.Length]; }
+            Array.Clear(s.Used, 0, midOld);
+            for (int i = endOld; i >= start; i--)
+            {
+                s.Chain[i - start] = head.TryGetValue(_items[i], out var h) ? h : -1;
+                head[_items[i]] = i;
+            }
+        }
+        var made = s.Made; var madeNodes = s.MadeNodes;
+        try
+        {
+            for (int j = start; j <= endNew; j++)
+            {
+                var item = next[j];
+                if (midOld > 0 && head.TryGetValue(item, out var i) && i >= 0)
+                {
+                    head[item] = s.Chain[i - start];
+                    s.Used[i - start] = true;
+                    items.Add(item); nodes.Add(Nodes[i]); owners.Add(_owners[i]);
+                }
+                else
+                {
+                    var (n, o) = Create(item);
+                    items.Add(item); nodes.Add((n.Id, n.Gen)); owners.Add(o);
+                    made.Add(o); madeNodes.Add((n.Id, n.Gen));
+                }
+            }
+        }
+        catch
+        {
+            Undo(made, madeNodes, 0);
+            throw;
+        }
+        for (int i = 0; i < midOld; i++)
+        {
+            if (s.Used[i])
+            {
+                continue;
+            }
+
+            store.Graph.Dispose(_owners[start + i].Id, _owners[start + i].Gen);
+            s.Dropped.Add(Nodes[start + i]);
+        }
+        for (int i = endOld + 1; i < oldLen; i++)
+        {
+            items.Add(_items[i]); nodes.Add(Nodes[i]); owners.Add(_owners[i]);
+        }
+
+        _items.Clear(); _items.EnsureCapacity(newLen); _items.AddRange(items);
+        _owners.Clear(); _owners.EnsureCapacity(newLen); _owners.AddRange(owners);
+        Nodes.Clear(); Nodes.EnsureCapacity(newLen); Nodes.AddRange(nodes);
+        store.RebuildChildren(_parent);
+        foreach (var n in s.Dropped)
+        {
+            store.FreeSubtree(n.Id);
+        }
+    }
+}
+
+/// <summary>Conditional rendering (Solid's <c>&lt;Show&gt;</c>). The segment owns the branch's nodes.</summary>
+internal sealed class ShowSegment : Segment
+{
+    Owner _branch;
+    readonly UiStore _store;
+    readonly int _parent;
+    readonly Func<Node> _then;
+    readonly Func<Node>? _otherwise;
+    bool? _last;
+
+    public ShowSegment(Node parent, Func<Node> then, Func<Node>? otherwise)
+    {
+        (_store, _parent, _then, _otherwise) = (parent.Store, parent.Id, then, otherwise);
+    }
+
+    public void Start(Func<bool> when)
+    {
+        Reactive.OnCleanup(this, static s => { var seg = (ShowSegment)s; seg._store.Graph.Dispose(seg._branch.Id, seg._branch.Gen); });
+        Reactive.Bind(this, when, static (seg, cond) => seg.Switch(cond));
+    }
+
+    /// <summary>
+    /// Show the branch for <paramref name="cond"/>: the old branch goes, then the new one is built. A builder that throws
+    /// leaves nothing shown, and the next run builds again, even for the same condition.
+    /// </summary>
+    void Switch(bool cond)
+    {
+        if (cond == _last)
+        {
+            return;
+        }
+
+        _last = null;
+        var store = _store;
+        store.Graph.Dispose(_branch.Id, _branch.Gen);
+        var old = Nodes.Count > 0 ? Nodes[0] : default;
+        Nodes.Clear();
+        try
+        {
+            var build = cond ? _then : _otherwise;
+            if (build != null)
+            {
+                _branch = store.Graph.CreateOwner(parent: 0);
+                var node = store.Build(_branch, build, static b => b());
+                store.Share(node);
+                Nodes.Add((node.Id, node.Gen));
+            }
+
+            _last = cond;
+        }
+        finally
+        {
+            store.RebuildChildren(_parent);
+            if (store.Tree.IsLive(old.Id, old.Gen))
+            {
+                store.FreeSubtree(old.Id);
+            }
+        }
+    }
+}

@@ -251,6 +251,25 @@ public class DevToolsTests
     });
 
     [Fact]
+    public void Weight_choices_round_trip_through_the_style_and_builder() => TestWindow.Run(() =>
+    {
+        Node card = default;
+        using var app = new TestWindow(() => card = Div());
+        foreach (var weight in Enum.GetValues<FontWeight>())
+        {
+            string name = weight.ToString().ToLowerInvariant();
+            StyleEdit.Write(card, StyleField.Weight, name).Should().BeTrue();
+            card.StyleRef.FontWeight.Should().Be(weight);
+            StyleEdit.Read(UiStore.Current, card.Id, StyleField.Weight).Should().Be(name);
+            StyleEdit.Code(StyleField.Weight, name).Should().Be($".Weight(FontWeight.{weight})");
+        }
+
+        StyleEdit.Write(card, StyleField.Weight, "inherit").Should().BeTrue();
+        card.StyleRef.FontWeight.Should().BeNull();
+        StyleEdit.IsDefault(UiStore.Current, card.Id, StyleField.Weight).Should().BeTrue();
+    });
+
+    [Fact]
     public void Style_values_parse_step_and_write_out() => TestWindow.Run(() =>
     {
         StyleEdit.Step(StyleField.Width, "50", 1).Should().Be("51");

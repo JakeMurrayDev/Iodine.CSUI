@@ -4,7 +4,7 @@ using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Examples;
 
-/// <summary>A signals page the demo can open, drive and measure.</summary>
+/// <summary>A signals page Playground can open, drive and measure.</summary>
 public interface ISignalsPage : IDisposable
 {
     string Name { get; }

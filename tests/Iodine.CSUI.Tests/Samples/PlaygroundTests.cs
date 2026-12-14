@@ -6,7 +6,7 @@ using Iodine.CSUI.Testing;
 namespace Iodine.CSUI.Tests;
 
 /// <summary>
-/// The playground's pages and the demo's board as a screen reader and a Windows or Linux user meet them: every field
+/// The playground's pages and the services board as a screen reader and a Windows or Linux user meet them: every field
 /// is named by its caption, and keys are named as the platform names them.
 /// </summary>
 public class PlaygroundTests
@@ -75,7 +75,7 @@ public class PlaygroundTests
         {
             using var w = TestWindow.Attach(h => new SignalsServicesApp(h).Window);
             w.Draw();
-            found.AddRange(GlyphLines(w.Snapshot()).Select(l => "the demo's board: " + l));
+            found.AddRange(GlyphLines(w.Snapshot()).Select(l => "the services board: " + l));
         });
         string.Join("\n", found).Should().BeEmpty("⌘, ⌥, ⇧ and ⌃ are Mac keys; elsewhere a shortcut reads as Ctrl+K");
     }

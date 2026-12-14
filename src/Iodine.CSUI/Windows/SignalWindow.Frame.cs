@@ -1,0 +1,274 @@
+namespace Iodine.CSUI;
+
+public sealed partial class SignalWindow
+{
+    [ThreadStatic] static long t_framesDrawn, t_framesRun;
+    internal static long FramesDrawn => t_framesDrawn;
+    internal static long FramesRun => t_framesRun;
+
+    /// <summary>
+    /// Brings the window up to date: runs animations, lays out and paints or restyles what changed, and presents.
+    /// </summary>
+    /// <returns><see langword="true"/> if anything was drawn; <see langword="false"/> if nothing had changed, or the
+    /// window is disposed.</returns>
+    /// <remarks>A screen reader, if one is reading the window, hears of what changed.</remarks>
+    public bool Draw()
+    {
+        if (_disposed)
+        {
+            return false;
+        }
+
+        if (_store.HasWindowDrag && !_answersHitTest && _windowHost != null)
+        {
+            _answersHitTest = true;
+            _windowHost.SetHitTest(RegionAt);
+        }
+
+        bool drew = DrawFrame();
+        if (drew)
+        {
+            t_framesDrawn++;
+        }
+
+        t_framesRun++;
+        if (_platformAccess != null && (drew || _accessDirty || AccessTitleChanged))
+        {
+            UpdatePlatformAccess();
+        }
+
+        if (drew && _devtools != null)
+        {
+            _devtools.TargetDrew();
+        }
+
+        if (ChecksEachDraw)
+        {
+            CheckInvariants();
+        }
+
+        return drew;
+    }
+
+    /// <summary>Whether every <see cref="Draw"/> ends with <see cref="CheckInvariants"/>: in Debug builds, and in the framework's own tests.</summary>
+#if DEBUG
+    internal static bool ChecksEachDraw { get; set; } = true;
+#else
+    internal static bool ChecksEachDraw { get; set; }
+#endif
+
+    /// <summary>Nodes whose states or base style changed get their style, so layout and paint see it.</summary>
+    void ResolveQueued()
+    {
+        if (_store.StatesQueued)
+        {
+            _store.ResolveStates();
+        }
+
+        _store.FlushTextWrites();
+        if (_store.TransitionsQueued && _store.StartTransitions(_dispatcher.Now))
+        {
+            _windowHost?.RequestFrame();
+        }
+    }
+
+    bool DrawFrame()
+    {
+        IdleTrim.Touch();
+        var animator = Animator.Current;
+        if (animator.HasActive)
+        {
+            animator.Tick(_dispatcher.Now);
+            if (animator.HasActive)
+            {
+                _windowHost?.RequestFrame();
+            }
+        }
+        var vp = _host.LogicalSize;
+        ResolveQueued();
+        if (_store.TransitionsRunning > 0)
+        {
+            _store.TickTransitions(_dispatcher.Now);
+        }
+
+        if (!Changed && !_host.NeedsPresent)
+        {
+            return false;
+        }
+
+        var tree = _store.Tree;
+        _store.Text = _host.Text;
+        var stats = new FrameStats();
+        float scale = _host.ScaleFactor;
+        bool virtualLists = _store.VirtualLists.Count > 0;
+        if (virtualLists)
+        {
+            UpdateVirtualLists(vp);
+            if (_store.StatesQueued)
+            {
+                ResolveQueued();
+            }
+        }
+
+        if (_focus.Settle() && _store.StatesQueued)
+        {
+            ResolveQueued();
+        }
+
+        bool repaint = NeedsRepaint || NeedsLayout || vp != _lastViewport || scale != _lastScale || AtlasStale || _ringsReserved != RingShowsHere();
+        long t0 = Clock.Now, t1;
+        _store.BeginTextPass();
+        try
+        {
+            if (NeedsLayout || vp != _lastViewport)
+            {
+                if (vp != _lastViewport)
+                {
+                    tree.MarkDirty(_root.Id);
+                }
+
+                _store.FlushTextWrites();
+                FlexLayout.Compute(tree, _root.Id, vp);
+                for (int pass = 0; virtualLists && pass < 3 && MeasureVirtualLists(); pass++)
+                {
+                    _store.BeginTextPass();
+                    UpdateVirtualLists(vp);
+                    ResolveQueued();
+                    FlexLayout.Compute(tree, _root.Id, vp);
+                }
+                for (int pass = 0; _store.HasLayoutWatches && pass < 3 && _store.UpdateLayoutWatches(); pass++)
+                {
+                    ResolveQueued();
+                    if (virtualLists)
+                    {
+                        UpdateVirtualLists(vp);
+                        ResolveQueued();
+                    }
+
+                    if (!NeedsLayout)
+                    {
+                        break;
+                    }
+
+                    FlexLayout.Compute(tree, _root.Id, vp);
+                }
+                _lastViewport = vp;
+            }
+            t1 = Clock.Now;
+            if (!repaint && (_mouse != _hoverMouse || _hoverStale))
+            {
+                _hoverStale = false;
+                UpdateHover(fireHandlers: false);
+                if (_store.StatesQueued)
+                {
+                    _store.ResolveStates();
+                    _store.FlushTextWrites();
+                    if (_store.TransitionsQueued && _store.StartTransitions(_dispatcher.Now))
+                    {
+                        _windowHost?.RequestFrame();
+                    }
+
+                    if (NeedsLayout)
+                    {
+                        FlexLayout.Compute(tree, _root.Id, vp);
+                    }
+                }
+                repaint = NeedsRepaint || NeedsLayout;
+            }
+            if (_scrollRequests.Count > 0 && ScrollRequested())
+            {
+                repaint = true;
+            }
+
+            if (_dndPreview.IsAlive && !tree.IsLayoutValid(_dndPreview.Id)) { LayoutPreview(vp); repaint = true; }
+            if (!repaint)
+            {
+                repaint = !Restyle(scale);
+            }
+
+            if (!repaint)
+            {
+                UpdateBars();
+            }
+
+            if (CaretMovedHere)
+            {
+                int moved = _store.MovedCaret.Id;
+                _store.MovedCaret = default;
+                if (!repaint && !MoveCaretInPlace(moved, scale))
+                {
+                    repaint = true;
+                }
+            }
+            if (!repaint && _caretQuad >= 0)
+            {
+                bool show = CaretShows(_dispatcher.Now);
+                if (show != _caretShown)
+                {
+                    var q = _scene.Quad(_caretQuad);
+                    q.Background = show ? _caretColor : default;
+                    _scene.RestyleQuad(_caretQuad, q);
+                    _caretShown = show;
+                }
+            }
+            if (repaint)
+            {
+                _lastScale = scale;
+                for (int pass = 0; ; pass++)
+                {
+                    int generation = _host.Text.AtlasGeneration;
+                    Paint(vp, scale);
+                    if (_host.Text.AtlasGeneration == generation)
+                    {
+                        _atlasGeneration = generation;
+                        break;
+                    }
+                    if (pass == 1)
+                    {
+                        throw new InvalidOperationException("Iodine: One frame's glyphs and paths do not fit in the atlas.");
+                    }
+                }
+                (_hovered, _paintHovered) = (_paintHovered, _hovered);
+                _hoverMouse = _mouse;
+                _hoverStale = false;
+                SettleHover(scale);
+                FindAnimations();
+            }
+            if (_animated.Count > 0 && (repaint || AnimationDue))
+            {
+                Animate();
+            }
+
+            _store.ClearRestyles(_root.Id);
+        }
+        finally { _store.EndTextPass(); }
+        long t2 = Clock.Now;
+        _repaint = false;
+        _store.Ui[_root.Id].Flags &= ~UiFlags.PaintDirty;
+        _host.Text.EndFrame();
+        AskForNextBlink();
+        AskForNextAnimationFrame();
+
+        stats.LayoutMs = Clock.Between(t0, t1);
+        stats.PaintMs = Clock.Between(t1, t2);
+        var gpu = _host.Present(_scene);
+        stats.GpuEncodeMs = gpu.EncodeMs;
+        stats.GpuWaitMs = gpu.GpuWaitMs;
+        stats.DrawCalls = gpu.DrawCalls;
+        stats.UploadedBytes = gpu.UploadedBytes;
+        stats.Quads = _scene.QuadCount;
+        stats.Sprites = _scene.SpriteCount;
+        stats.Shadows = _scene.ShadowCount;
+        LastStats = stats;
+        if (repaint)
+        {
+            UpdateCursor();
+        }
+        if (!_textInputSynced || _textInputVersion != _store.TextInputVersion)
+        {
+            UpdateTextInput();
+        }
+
+        return true;
+    }
+}

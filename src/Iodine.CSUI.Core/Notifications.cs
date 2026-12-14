@@ -43,7 +43,7 @@ public enum NotificationPriority : sbyte
 /// </summary>
 /// <remarks>
 /// macOS shows notifications only from an app bundle (a <c>.app</c>, which has the bundle identifier the OS keeps
-/// its permission under); run from <c>dotnet run</c>, <see cref="Show"/> returns 0. The demo's AOT publish makes a
+/// its permission under); run from <c>dotnet run</c>, <see cref="Show"/> returns 0. Playground's AOT publish makes a
 /// bundle. Show and remove them from the UI thread; responses arrive there through <see cref="Responded"/>.
 /// </remarks>
 public static unsafe partial class Notifications

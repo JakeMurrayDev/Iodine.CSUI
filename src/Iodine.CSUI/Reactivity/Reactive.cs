@@ -1,0 +1,358 @@
+using System.Runtime.CompilerServices;
+
+namespace Iodine.CSUI;
+
+/// <summary>
+/// Provides fine-grained reactivity in the style of SolidJS: signals hold values, and memos and effects are
+/// computations that run again when something they read changes.
+/// </summary>
+/// <remarks>
+/// <para>Propagation is push-pull with three-colour marking (<see cref="State.Clean"/>, <see cref="State.Check"/>,
+/// <see cref="State.Dirty"/>): a write marks direct observers dirty and everything further downstream for a check;
+/// effects then pull, running again only the computations whose inputs really changed. No computation sees a
+/// half-updated graph, and a memo whose value comes out unchanged stops the propagation.</para>
+/// <para>Computations also form an ownership tree: anything created while a computation runs is owned by it and
+/// disposed before it runs again, so UI built inside an effect cleans up after itself.</para>
+/// <para>Memos, effects and owners are struct handles into per-thread arrays, so creating or disposing one allocates no
+/// object of its own. The graph is single-threaded, like the UI thread it serves.</para>
+/// </remarks>
+public static class Reactive
+{
+    /// <summary>Creates a signal holding <paramref name="initial"/>.</summary>
+    /// <typeparam name="T">The type of the value.</typeparam>
+    /// <param name="initial">The first value.</param>
+    /// <param name="eq">Decides whether a new value equals the current one, so that writing an equal value notifies
+    /// nobody; <see langword="null"/> for the default comparer.</param>
+    /// <param name="file">The caller's source file, filled in by the compiler.</param>
+    /// <param name="line">The caller's line, filled in by the compiler.</param>
+    /// <returns>The new signal.</returns>
+    /// <remarks>The caller's file and line are kept only while <see cref="DevTools"/> records.</remarks>
+    public static Signal<T> Signal<T>(T initial, IEqualityComparer<T>? eq = null,
+        [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) => new(initial, eq, file, line);
+
+    /// <summary>Creates a cached derived value, computed on first read and owned by the current owner.</summary>
+    /// <typeparam name="T">The type of the value.</typeparam>
+    /// <param name="fn">Computes the value. It runs again, when the memo is next read, after something it read
+    /// changes.</param>
+    /// <param name="eq">Decides whether a new value equals the last one, so that observers of an unchanged value do not
+    /// run; <see langword="null"/> for the default comparer.</param>
+    /// <param name="file">The caller's source file, filled in by the compiler.</param>
+    /// <param name="line">The caller's line, filled in by the compiler.</param>
+    /// <returns>The memo.</returns>
+    /// <remarks>
+    /// An exception <paramref name="fn"/> throws goes to whatever reads the memo. The caller's file and line are kept
+    /// only while <see cref="DevTools"/> records.
+    /// </remarks>
+    public static Memo<T> Memo<T>(Func<T> fn, IEqualityComparer<T>? eq = null,
+        [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
+    {
+        var g = Graph.Current;
+        var memo = g.CreateMemo(fn, eq);
+        if (g.Records)
+        {
+            g.NotesNow.Made(memo.Id, memo.Gen, file, line);
+        }
+
+        return memo;
+    }
+
+    /// <summary>Runs <paramref name="fn"/> now and again whenever anything it read changes.</summary>
+    /// <param name="fn">The side effect.</param>
+    /// <param name="file">The caller's source file, filled in by the compiler.</param>
+    /// <param name="line">The caller's line, filled in by the compiler.</param>
+    /// <returns>The effect, owned by the current owner.</returns>
+    /// <remarks>
+    /// An exception <paramref name="fn"/> throws goes to the nearest error boundary around where the effect was made.
+    /// The caller's file and line are kept only while <see cref="DevTools"/> records.
+    /// </remarks>
+    public static Effect Effect(Action fn, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
+    {
+        var g = Graph.Current;
+        var effect = g.CreateEffect(EffectOps.Instance, fn, null, null);
+        if (g.Records && g.IsLive(effect.Id, effect.Gen))
+        {
+            g.NotesNow.Made(effect.Id, effect.Gen, file, line);
+        }
+
+        return effect;
+    }
+
+    /// <summary>
+    /// Calls <c>apply(target, compute())</c> now and whenever <paramref name="compute"/>'s inputs change.
+    /// </summary>
+    /// <typeparam name="TTarget">The type of the target.</typeparam>
+    /// <typeparam name="T">The type of the computed value.</typeparam>
+    /// <param name="target">The object the value is applied to.</param>
+    /// <param name="compute">Computes the value; what it reads is tracked.</param>
+    /// <param name="apply">Applies the value to the target.</param>
+    /// <returns>The binding's effect.</returns>
+    /// <remarks>
+    /// Pass a <c>static</c> lambda for <paramref name="apply"/>: the target travels as data, so the binding allocates
+    /// nothing beyond <paramref name="compute"/>.
+    /// </remarks>
+    public static Effect Bind<TTarget, T>(TTarget target, Func<T> compute, Action<TTarget, T> apply) where TTarget : class =>
+        Graph.Current.CreateEffect(BindOps<TTarget, T>.Instance, compute, target, apply);
+
+    /// <summary>Calls <c>apply(target, source.Value)</c> now and whenever the signal changes.</summary>
+    /// <typeparam name="TTarget">The type of the target.</typeparam>
+    /// <typeparam name="T">The type of the signal's value.</typeparam>
+    /// <param name="target">The object the value is applied to.</param>
+    /// <param name="source">The signal to follow.</param>
+    /// <param name="apply">Applies the value to the target.</param>
+    /// <returns>The binding's effect.</returns>
+    /// <remarks>
+    /// With a <c>static</c> lambda for <paramref name="apply"/>, the binding needs no closure at all.
+    /// </remarks>
+    public static Effect Bind<TTarget, T>(TTarget target, Signal<T> source, Action<TTarget, T> apply) where TTarget : class =>
+        Graph.Current.CreateEffect(BindSignalOps<TTarget, T>.Instance, source, target, apply);
+
+    /// <summary>
+    /// Calls <c>apply(target, compute())</c> now and whenever <paramref name="compute"/>'s inputs change.
+    /// </summary>
+    /// <typeparam name="T">The type of the computed value.</typeparam>
+    /// <param name="target">The node the value is applied to.</param>
+    /// <param name="compute">Computes the value; what it reads is tracked.</param>
+    /// <param name="apply">Applies the value to the node.</param>
+    /// <returns>The binding's effect.</returns>
+    /// <remarks>
+    /// The node handle is kept in the effect's record, so this allocates nothing beyond <paramref name="compute"/>.
+    /// Once the node is freed, the binding stops applying.
+    /// </remarks>
+    public static Effect Bind<T>(Node target, Func<T> compute, Action<Node, T> apply) =>
+        target.Store.Graph.CreateEffect(NodeBindOps<T>.Instance, compute, apply, null, target.Id, target.Gen);
+
+    /// <summary>Calls <c>apply(target, source.Value)</c> now and whenever the signal changes.</summary>
+    /// <typeparam name="T">The type of the signal's value.</typeparam>
+    /// <param name="target">The node the value is applied to.</param>
+    /// <param name="source">The signal to follow.</param>
+    /// <param name="apply">Applies the value to the node.</param>
+    /// <returns>The binding's effect.</returns>
+    /// <remarks>
+    /// With a <c>static</c> lambda for <paramref name="apply"/>, the binding needs no closure at all. Once the node is
+    /// freed, the binding stops applying.
+    /// </remarks>
+    public static Effect Bind<T>(Node target, Signal<T> source, Action<Node, T> apply) =>
+        target.Store.Graph.CreateEffect(NodeBindSignalOps<T>.Instance, source, apply, null, target.Id, target.Gen);
+
+    /// <summary>
+    /// Calls <c>apply(target, state)</c> now and whenever what it reads changes.
+    /// </summary>
+    /// <typeparam name="TState">The type of the state.</typeparam>
+    /// <param name="target">The node the binding writes to.</param>
+    /// <param name="state">The object <paramref name="apply"/> reads from, such as the record of a list's row.</param>
+    /// <param name="apply">Reads what the node shows and writes it to the node; what it reads is tracked.</param>
+    /// <returns>The binding's effect.</returns>
+    /// <remarks>
+    /// Pass a <c>static</c> lambda for <paramref name="apply"/>: the state travels as data and the node handle is kept in
+    /// the effect's record, so the binding allocates nothing. Many bindings can share one state, as a row's do. Once the
+    /// node is freed, the binding stops applying.
+    /// </remarks>
+    public static Effect Bind<TState>(Node target, TState state, Action<Node, TState> apply) where TState : class =>
+        target.Store.Graph.CreateEffect(NodeStateBindOps<TState>.Instance, apply, state, null, target.Id, target.Gen);
+
+    /// <summary>
+    /// Run <paramref name="write"/> into <paramref name="target"/>'s text now and whenever what it reads
+    /// changes. The node handle is kept in the effect's record, as for <see cref="Bind{T}(Node, Func{T}, Action{Node, T})"/>.
+    /// </summary>
+    internal static Effect BindText(Node target, Action<TextBuilder> write) =>
+        target.Store.Graph.CreateEffect(NodeTextOps.Instance, write, null, null, target.Id, target.Gen);
+
+    /// <summary>Runs <paramref name="fn"/>, untracked, under a new owner that belongs to nothing.</summary>
+    /// <typeparam name="T">The type of the result.</typeparam>
+    /// <param name="fn">The function to run, given the new owner. What it makes lives until that owner is
+    /// disposed.</param>
+    /// <returns>What <paramref name="fn"/> returns.</returns>
+    /// <remarks>If <paramref name="fn"/> throws, the owner is disposed, with what it made so far, before the error goes
+    /// on.</remarks>
+    public static T Root<T>(Func<Owner, T> fn)
+    {
+        var g = Graph.Current;
+        var root = g.CreateOwner(parent: 0);
+        var (pl, po) = (g.Listener, g.CurrentOwner);
+        g.Listener = 0;
+        g.CurrentOwner = root.Id;
+        try { return fn(root); }
+        catch (Exception error)
+        {
+            g.Listener = pl;
+            g.CurrentOwner = po;
+            try { g.Dispose(root.Id, root.Gen); }
+            catch (Exception undone) { throw new AggregateException("Iodine: a root function failed, and a cleanup threw while undoing it.", error, undone); }
+            throw;
+        }
+        finally { g.Listener = pl; g.CurrentOwner = po; }
+    }
+
+    /// <summary>
+    /// Creates an owner that belongs to nothing and is disposed only explicitly, such as one per row of a keyed list.
+    /// </summary>
+    /// <returns>The new owner.</returns>
+    public static Owner CreateOwner() => Graph.Current.CreateOwner(parent: 0);
+
+    /// <summary>Runs <paramref name="fn"/> under <paramref name="owner"/>, untracked.</summary>
+    /// <typeparam name="T">The type of the result.</typeparam>
+    /// <param name="owner">The owner of what <paramref name="fn"/> makes.</param>
+    /// <param name="fn">The function to run.</param>
+    /// <returns>What <paramref name="fn"/> returns.</returns>
+    public static T RunWithOwner<T>(Owner owner, Func<T> fn) => Graph.Current.RunWithOwner(owner, fn);
+
+    /// <summary>
+    /// Runs <paramref name="fn"/> under <paramref name="owner"/>, untracked, passing <paramref name="state"/> so that a
+    /// <c>static</c> lambda needs no closure.
+    /// </summary>
+    /// <typeparam name="TState">The type of the state.</typeparam>
+    /// <typeparam name="TResult">The type of the result.</typeparam>
+    /// <param name="owner">The owner of what <paramref name="fn"/> makes.</param>
+    /// <param name="state">The state passed to <paramref name="fn"/>.</param>
+    /// <param name="fn">The function to run.</param>
+    /// <returns>What <paramref name="fn"/> returns.</returns>
+    public static TResult RunWithOwner<TState, TResult>(Owner owner, TState state, Func<TState, TResult> fn) =>
+        Graph.Current.RunWithOwner(owner, state, fn);
+
+    /// <summary>Runs <paramref name="fn"/> without subscribing to the signals and memos it reads.</summary>
+    /// <typeparam name="T">The type of the result.</typeparam>
+    /// <param name="fn">The function to run.</param>
+    /// <returns>What <paramref name="fn"/> returns.</returns>
+    public static T Untrack<T>(Func<T> fn)
+    {
+        var g = Graph.Current;
+        int pl = g.Listener;
+        g.Listener = 0;
+        try { return fn(); }
+        finally { g.Listener = pl; }
+    }
+
+    /// <summary>Runs <paramref name="fn"/> without subscribing to the signals and memos it reads.</summary>
+    /// <param name="fn">The action to run.</param>
+    public static void Untrack(Action fn)
+    {
+        var g = Graph.Current;
+        int pl = g.Listener;
+        g.Listener = 0;
+        try { fn(); }
+        finally { g.Listener = pl; }
+    }
+
+    /// <summary>
+    /// Runs <paramref name="fn"/> without subscribing to what it reads, passing <paramref name="state"/> so that a
+    /// <c>static</c> lambda needs no closure.
+    /// </summary>
+    /// <typeparam name="TState">The type of the state.</typeparam>
+    /// <param name="state">The state passed to <paramref name="fn"/>.</param>
+    /// <param name="fn">The action to run.</param>
+    public static void Untrack<TState>(TState state, Action<TState> fn)
+    {
+        var g = Graph.Current;
+        int pl = g.Listener;
+        g.Listener = 0;
+        try { fn(state); }
+        finally { g.Listener = pl; }
+    }
+
+    /// <summary>
+    /// Starts a scope in which reads subscribe to nothing, as <see cref="Untrack(Action)"/> does without a closure.
+    /// </summary>
+    /// <returns>The scope; disposing it ends the scope.</returns>
+    /// <remarks>Use it as <c>using (Reactive.UntrackScope()) { ... }</c>.</remarks>
+    public static UntrackHandle UntrackScope()
+    {
+        var g = Graph.Current;
+        var handle = new UntrackHandle(g.Listener);
+        g.Listener = 0;
+        return handle;
+    }
+
+    /// <summary>Represents a scope started by <see cref="UntrackScope"/>; disposing it ends the scope.</summary>
+    public readonly ref struct UntrackHandle : IDisposable
+    {
+        readonly int _listener;
+        internal UntrackHandle(int listener) => _listener = listener;
+
+        /// <inheritdoc />
+        public void Dispose() => Graph.Current.Listener = _listener;
+    }
+
+    /// <summary>
+    /// Groups the writes <paramref name="fn"/> makes, so that effects run once when the outermost batch ends.
+    /// </summary>
+    /// <param name="fn">The action making the writes.</param>
+    public static void Batch(Action fn)
+    {
+        using var _ = BatchScope();
+        fn();
+    }
+
+    /// <summary>Starts a batch, as <see cref="Batch"/> does without a closure.</summary>
+    /// <returns>The batch; disposing it ends the batch, and effects run once the outermost batch ends.</returns>
+    /// <remarks>Use it as <c>using (Reactive.BatchScope()) { ... }</c>.</remarks>
+    public static BatchHandle BatchScope()
+    {
+        Graph.Current.BatchDepth++;
+        return default;
+    }
+
+    /// <summary>Represents a batch started by <see cref="BatchScope"/>; disposing it ends the batch.</summary>
+    public readonly ref struct BatchHandle : IDisposable
+    {
+        /// <inheritdoc />
+        public void Dispose()
+        {
+            var g = Graph.Current;
+            if (--g.BatchDepth == 0)
+            {
+                g.Flush();
+            }
+        }
+    }
+
+    /// <summary>Register a cleanup that takes <paramref name="state"/>; with a static lambda it allocates nothing.</summary>
+    internal static void OnCleanup(object state, Action<object> fn)
+    {
+        var g = Graph.Current;
+        if (g.CurrentOwner == 0)
+        {
+            throw new InvalidOperationException("Iodine: OnCleanup must be called inside a root, memo or effect.");
+        }
+
+        g.AddCleanup(g.CurrentOwner, fn, state);
+    }
+
+    /// <summary>
+    /// Runs <paramref name="fn"/> when the current owner goes: before its computation runs again, or when it is
+    /// disposed.
+    /// </summary>
+    /// <param name="fn">The cleanup. An owner goes when, for example, its row is removed, its branch switched or its
+    /// window closed.</param>
+    /// <remarks>An owner's cleanups run newest first.</remarks>
+    /// <exception cref="InvalidOperationException">No owner is running: there is no root, memo or effect around the
+    /// call.</exception>
+    public static void OnCleanup(Action fn)
+    {
+        var g = Graph.Current;
+        if (g.CurrentOwner == 0)
+        {
+            throw new InvalidOperationException("Iodine: OnCleanup must be called inside a root, memo or effect.");
+        }
+
+        g.AddCleanup(g.CurrentOwner, fn);
+    }
+
+    /// <summary>Gets the number of effect runs on this thread since it started.</summary>
+    /// <value>The count, for diagnostics and benchmarks.</value>
+    public static long EffectRuns => Graph.Current.EffectRuns;
+
+    /// <summary>
+    /// Gives back this thread's unused graph capacity: the slots above the highest live node and link.
+    /// </summary>
+    /// <remarks>After closing a window, call <see cref="UI.TrimExcess"/>, which also trims the UI store.</remarks>
+    public static void TrimExcess() => Graph.Current.TrimExcess();
+
+    /// <summary>
+    /// Gets the live graph records on this thread: owners, computations and observed sources, links, and cleanups.
+    /// </summary>
+    /// <value>The counts, for leak checks.</value>
+    public static (int Nodes, int Links, int Cleanups) LiveCounts
+    {
+        get { var g = Graph.Current; return (g.LiveNodes, g.LiveLinks, g.LiveCleanups); }
+    }
+}

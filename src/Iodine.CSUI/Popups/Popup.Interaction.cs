@@ -1,0 +1,812 @@
+using System.Diagnostics;
+
+using static Iodine.CSUI.UI;
+
+namespace Iodine.CSUI;
+
+public sealed partial class Popup
+{
+    TimeSpan OpenDelay(PopupTrigger t) =>
+        Group is { InstantPhase: true } || OpensAtOnceWhileShown && _presence.Mounted ? TimeSpan.Zero
+            : t.Delay ?? Group?.Delay ?? HoverDelay;
+
+    TimeSpan CloseDelay(PopupTrigger t) => _pointer == PointerKind.Touch ? TimeSpan.Zero
+        : t.CloseDelay ?? Group?.CloseDelay ?? HoverCloseDelay;
+
+    TimeSpan PopupCloseDelay() => _pointer == PointerKind.Touch ? TimeSpan.Zero : ActiveNow?.CloseDelay ?? HoverCloseDelay;
+
+    static bool MouseLike(PointerKind k) => k is PointerKind.Mouse or PointerKind.Pen;
+
+    bool HoverOpened
+    {
+        get
+        {
+            using (UntrackScope())
+            {
+                return _reason.Value == ChangeReason.TriggerHover;
+            }
+        }
+    }
+
+    void StartOpen(PopupTrigger t, TimeSpan delay, ChangeReason reason)
+    {
+        _pending = t;
+        _pendingReason = reason;
+        _openTimer.Start(delay);
+    }
+
+    void OpenTick()
+    {
+        var t = _pending;
+        _pending = null;
+        if (t is null || !t.Node.IsAlive || t.IsDisabled || OpenNow)
+        {
+            return;
+        }
+
+        if (_pendingReason == ChangeReason.TriggerHover ? _seen != t : _focused != t || _focusBlock == t)
+        {
+            return;
+        }
+
+        Request(true, new ChangeDetails(_pendingReason, _pendingReason == ChangeReason.TriggerHover ? _pointer : PointerKind.Keyboard, trigger: t.Node));
+    }
+
+    void ScheduleClose(TimeSpan delay)
+    {
+        if (delay <= TimeSpan.Zero)
+        {
+            CloseTick();
+        }
+        else
+        {
+            _closeTimer.Start(delay);
+        }
+    }
+
+    void CloseTick()
+    {
+        if (OpenNow && HoverOpened)
+        {
+            Request(false, new ChangeDetails(ChangeReason.TriggerHover, _pointer));
+        }
+    }
+
+    /// <summary>Gives the popup what the pointer does anywhere in the window, as the portal hears it.</summary>
+    /// <param name="e">The pointer event.</param>
+    /// <remarks>
+    /// Another node that hears for the popup calls this when the popup has no portal of its own, such as a navigation
+    /// menu's viewport in place.
+    /// </remarks>
+    public void Pointer(WindowPointerEvent e)
+    {
+        if (e.Phase != PointerPhase.Leave)
+        {
+            _pointer = e.Pointer;
+        }
+
+        switch (e.Phase)
+        {
+            case PointerPhase.Down: Down(in e); break;
+            case PointerPhase.Up: Up(in e); break;
+            default: Move(in e); break;
+        }
+    }
+
+    void Move(in WindowPointerEvent e)
+    {
+        if (_hovered is { } h && !h.Node.IsAlive)
+        {
+            _hovered = null;
+        }
+
+        var now = e.Phase == PointerPhase.Leave ? null : _hovered;
+        bool polygonRan = false;
+        if (now != _seen)
+        {
+            var was = _seen;
+            _seen = now;
+            if (was is not null)
+            {
+                polygonRan = TriggerLeave(was, in e);
+            }
+
+            if (now is not null)
+            {
+                TriggerEnter(now, in e);
+            }
+        }
+        else if (now is not null && e.Phase == PointerPhase.Move)
+        {
+            TriggerMove(now, in e);
+        }
+
+        bool inPopup = _overPopup && _positioner.IsAlive && e.Phase != PointerPhase.Leave;
+        if (inPopup != _popupSeen)
+        {
+            _popupSeen = inPopup;
+            if (inPopup)
+            {
+                _closeTimer.Stop();
+            }
+            else if (!_polygon)
+            {
+                PopupLeave();
+            }
+        }
+        if (_polygon && !polygonRan)
+        {
+            PolygonMove(in e, leave: false);
+        }
+
+        _lastMove = e.Position;
+    }
+
+    void TriggerEnter(PopupTrigger t, in WindowPointerEvent e)
+    {
+        _moveBlocked = false;
+        if (!t.OpensOnHover || t.IsDisabled || !MouseLike(e.Pointer))
+        {
+            return;
+        }
+        if (CrossedTriggersWait && _polygon && OpenNow && ActiveNow != t)
+        {
+            return;
+        }
+
+        _polygon = false;
+        _intentTimer.Stop();
+        _closeTimer.Stop();
+        if (OpenNow)
+        {
+            if (ActiveNow != t)
+            {
+                Request(true, new ChangeDetails(ChangeReason.TriggerHover, e.Pointer, e.Modifiers, t.Node));
+            }
+
+            return;
+        }
+        if (_presence.Status == TransitionStatus.Ending && HoverOpened)
+        {
+            Request(true, new ChangeDetails(ChangeReason.TriggerHover, e.Pointer, e.Modifiers, t.Node));
+            return;
+        }
+        var delay = OpenDelay(t);
+        if (delay <= TimeSpan.Zero)
+        {
+            Request(true, new ChangeDetails(ChangeReason.TriggerHover, e.Pointer, e.Modifiers, t.Node));
+        }
+        else
+        {
+            StartOpen(t, delay, ChangeReason.TriggerHover);
+        }
+    }
+
+    void TriggerMove(PopupTrigger t, in WindowPointerEvent e)
+    {
+        if (!HoverRest || _moveBlocked || !t.OpensOnHover || !MouseLike(e.Pointer) || OpenNow || t.IsDisabled)
+        {
+            return;
+        }
+
+        if (_openTimer.IsRunning && _pending == t)
+        {
+            float dx = e.Position.X - _lastMove.X, dy = e.Position.Y - _lastMove.Y;
+            if (dx * dx + dy * dy < 2)
+            {
+                return;
+            }
+        }
+        var delay = OpenDelay(t);
+        if (delay > TimeSpan.Zero)
+        {
+            StartOpen(t, delay, ChangeReason.TriggerHover);
+        }
+    }
+
+    bool TriggerLeave(PopupTrigger t, in WindowPointerEvent e)
+    {
+        if (_pending == t && _pendingReason == ChangeReason.TriggerHover)
+        {
+            _openTimer.Stop();
+            _pending = null;
+        }
+        _moveBlocked = false;
+        if (_focusBlock == t)
+        {
+            _focusBlock = null;
+        }
+        if (!OpenNow || ActiveNow != t || !HoverOpened || !HoverCloses && !CorridorTarget.IsAlive)
+        {
+            return false;
+        }
+        if (!CrossedTriggersWait && _hovered is { } next && next != t && next.OpensOnHover && !next.IsDisabled)
+        {
+            return false;
+        }
+
+        if (Hoverable && CorridorTo.IsAlive && e.Phase == PointerPhase.Move)
+        {
+            _polygon = true;
+            _landed = false;
+            _hasLast = false;
+            _leave = e.Position;
+            _intentTimer.Stop();
+            PolygonMove(in e, leave: true);
+            return true;
+        }
+        ScheduleClose(CloseDelay(t));
+        return false;
+    }
+
+    void PopupLeave()
+    {
+        if (!Hoverable || !OpenNow || !HoverOpened || !HoverCloses)
+        {
+            return;
+        }
+
+        if (_hovered is { } t && t.OpensOnHover && !t.IsDisabled)
+        {
+            return;
+        }
+
+        ScheduleClose(PopupCloseDelay());
+    }
+
+    void Down(in WindowPointerEvent e)
+    {
+        _outsideDown = false;
+        if (TriggerAround(e.Target) is { } t)
+        {
+            TriggerPress(t);
+            return;
+        }
+        if (!Anchored)
+        {
+            DialogDown(in e);
+            return;
+        }
+        if (!OpenNow || IgnoreOutsidePress)
+        {
+            return;
+        }
+
+        if (_positioner.IsAlive && _positioner.Contains(e.Target))
+        {
+            return;
+        }
+
+        if (ClosesOnClickOutside && e.Pointer != PointerKind.Touch)
+        {
+            _outsideDown = e.Button == MouseButton.Left;
+            return;
+        }
+        Request(false, new ChangeDetails(ChangeReason.OutsidePress, e.Pointer, e.Modifiers));
+    }
+
+    void Up(in WindowPointerEvent e)
+    {
+        if (!_outsideDown)
+        {
+            return;
+        }
+
+        _outsideDown = false;
+        if (!OpenNow || e.Button != MouseButton.Left || TriggerAround(e.Target) is not null)
+        {
+            return;
+        }
+
+        if (!Anchored ? !DismissedBy(in e) : _positioner.IsAlive && _positioner.Contains(e.Target))
+        {
+            return;
+        }
+
+        Request(false, new ChangeDetails(ChangeReason.OutsidePress, e.Pointer, e.Modifiers));
+    }
+
+    void DialogDown(in WindowPointerEvent e)
+    {
+        bool under = _childDown;
+        _childDown = false;
+        if (!OpenNow)
+        {
+            return;
+        }
+
+        if (_parent is { } parent)
+        {
+            parent._childDown = true;
+        }
+
+        if (under || e.Button != MouseButton.Left || !DismissedBy(in e))
+        {
+            return;
+        }
+
+        if (Modality == PopupModal.TrapFocus || e.Pointer == PointerKind.Touch)
+        {
+            Request(false, new ChangeDetails(ChangeReason.OutsidePress, e.Pointer, e.Modifiers));
+        }
+        else
+        {
+            _outsideDown = true;
+        }
+    }
+
+    bool DismissedBy(in WindowPointerEvent e)
+    {
+        if (!PointerDismissal || Alert)
+        {
+            return false;
+        }
+
+        var popup = _popupNode.Peek();
+        if (popup.IsAlive && popup.Contains(e.Target))
+        {
+            return false;
+        }
+
+        if (Modality != PopupModal.Modal)
+        {
+            return true;
+        }
+
+        if (!e.Target.IsAlive)
+        {
+            return e.BlockedBy == _host;
+        }
+
+        return _backdrop.IsAlive && _backdrop.Contains(e.Target) || _host.Contains(e.Target) && popup.IsAlive && e.Target.Contains(popup);
+    }
+
+    void TriggerPress(PopupTrigger t)
+    {
+        if (!t.ClosesOnPress)
+        {
+            return;
+        }
+
+        if (OpenNow)
+        {
+            if (ActiveNow == t)
+            {
+                Request(false, new ChangeDetails(ChangeReason.TriggerPress, _pointer, trigger: t.Node));
+            }
+
+            return;
+        }
+        _openTimer.Stop();
+        _pending = null;
+        _moveBlocked = true;
+        _focusBlock = t;
+    }
+
+    bool Key(KeyDownEvent k)
+    {
+        if (k.Key != Iodine.CSUI.Key.Escape || !OpenNow)
+        {
+            return false;
+        }
+
+        var d = ChangeDetails.From(k, ChangeReason.EscapeKey);
+        Request(false, ref d);
+        if (!d.IsCanceled && _focused is { } f)
+        {
+            _focusBlock = f;
+        }
+
+        return !d.IsPropagationAllowed;
+    }
+
+    void Focus(Node focused)
+    {
+        var prev = _focused;
+        var now = Find(focused);
+        _focused = now;
+        if (prev is not null && prev != now)
+        {
+            TriggerBlur(prev, focused, now);
+        }
+
+        if (now is not null && now != prev)
+        {
+            TriggerFocus(now, focused, prev);
+        }
+
+        if (TakesFocus)
+        {
+            FocusOut(focused);
+        }
+    }
+
+    void TriggerBlur(PopupTrigger t, Node to, PopupTrigger? next)
+    {
+        if (_focusBlock == t)
+        {
+            _focusBlock = null;
+        }
+
+        if (_pending == t && _pendingReason == ChangeReason.TriggerFocus)
+        {
+            _openTimer.Stop();
+            _pending = null;
+        }
+        if (!OpensOnFocus || !OpenNow || ActiveNow != t)
+        {
+            return;
+        }
+        if (!to.IsAlive)
+        {
+            return;
+        }
+
+        if (_positioner.IsAlive && _positioner.Contains(to))
+        {
+            return;
+        }
+
+        if (next is not null && !next.IsDisabled)
+        {
+            return;
+        }
+
+        Request(false, new ChangeDetails(ChangeReason.TriggerFocus, PointerKind.Keyboard));
+    }
+
+    void TriggerFocus(PopupTrigger t, Node node, PopupTrigger? prev)
+    {
+        if (!OpensOnFocus || t.IsDisabled || _focusBlock == t)
+        {
+            return;
+        }
+
+        if (OpenNow)
+        {
+            if (ActiveNow != t && prev is not null)
+            {
+                Request(true, new ChangeDetails(ChangeReason.TriggerFocus, PointerKind.Keyboard, trigger: t.Node));
+            }
+
+            return;
+        }
+        if (!node.IsFocusVisible())
+        {
+            return;
+        }
+
+        var delay = FocusOpenWaits ? OpenDelay(t) : TimeSpan.Zero;
+        if (delay <= TimeSpan.Zero)
+        {
+            Request(true, new ChangeDetails(ChangeReason.TriggerFocus, PointerKind.Keyboard, trigger: t.Node));
+        }
+        else
+        {
+            StartOpen(t, delay, ChangeReason.TriggerFocus);
+        }
+    }
+
+    void FocusOut(Node to)
+    {
+        if (!to.IsAlive || !OpenNow || HoverOpened && !FocusOutAlwaysCloses)
+        {
+            return;
+        }
+
+        if (Inside is { } inside && inside(to))
+        {
+            return;
+        }
+
+        if (!Anchored && (Modality != PopupModal.None || Alert))
+        {
+            return;
+        }
+
+        if (Holder.IsAlive && Holder.Contains(to))
+        {
+            return;
+        }
+
+        if (TriggerAround(to) is { } t && (t == ActiveNow || !to.IsFocusVisible()))
+        {
+            return;
+        }
+
+        Request(false, new ChangeDetails(ChangeReason.FocusOut));
+    }
+
+    Node Holder => Anchored ? _positioner : _host;
+
+    bool InitialFocus()
+    {
+        var popup = _popupNode.Peek();
+        if (!OpenNow)
+        {
+            return true;
+        }
+
+        if (!popup.IsInWindow() || Holder.IsAlive && Holder.Style.Hidden)
+        {
+            return false;
+        }
+
+        var focused = popup.FocusedInWindow();
+        if (focused.IsAlive && popup.Contains(focused))
+        {
+            return true;
+        }
+
+        if (InitialFocusTo is { } pick)
+        {
+            var to = pick(_openMethod);
+            if (to.IsAlive)
+            {
+                to.Focus();
+            }
+
+            return true;
+        }
+        if (_openMethod == PointerKind.Touch || !popup.FocusFirst())
+        {
+            popup.Focus();
+        }
+
+        return true;
+    }
+
+    void ReturnFocus(ChangeReason openedBy, in ChangeDetails closed)
+    {
+        _focusWanted = false;
+        if (!TakesFocus || closed.Reason is ChangeReason.FocusOut or ChangeReason.TriggerHover)
+        {
+            return;
+        }
+
+        if (FocusReturn == PopupFocusReturn.UnlessClosedByPointer)
+        {
+            if (closed.Reason is ChangeReason.OutsidePress or ChangeReason.CancelOpen or ChangeReason.SiblingOpen)
+            {
+                return;
+            }
+        }
+        else if (openedBy == ChangeReason.TriggerHover)
+        {
+            return;
+        }
+
+        Node to;
+        if (FinalFocusTo is { } pick)
+        {
+            to = pick(closed.Pointer);
+        }
+        else
+        {
+            to = ActiveNow?.Node ?? default;
+            if (!CanTakeFocus(to) && FocusBackToPrevious)
+            {
+                to = _focusBefore;
+            }
+        }
+        _focusBefore = default;
+        if (!CanTakeFocus(to))
+        {
+            to = FocusAfterTriggerGone();
+        }
+
+        if (!to.IsAlive)
+        {
+            return;
+        }
+
+        var focused = to.FocusedInWindow();
+        if (focused.IsAlive && focused != to && !(Holder.IsAlive && Holder.Contains(focused)))
+        {
+            return;
+        }
+
+        to.Focus();
+    }
+
+    static bool CanTakeFocus(Node n) => n.IsAlive && n.Store.InWindow(n.Id) && n.Store.CanFocus(n.Id);
+
+    /// <summary>
+    /// Where focus goes when the node it would return to is gone or can't take it: the node that had focus most
+    /// recently and still can, outside the popup, else the popup's nearest ancestor that can.
+    /// </summary>
+    Node FocusAfterTriggerGone()
+    {
+        var holder = Holder;
+        var near = holder.IsAlive ? holder : _host;
+        if (!near.IsAlive)
+        {
+            return default;
+        }
+
+        var recent = near.Store.RecentFocusIn(near.Id, holder);
+        if (recent.IsAlive)
+        {
+            return recent;
+        }
+
+        for (var n = near.Parent; n.IsAlive; n = n.Parent)
+        {
+            if (n.Store.CanFocus(n.Id))
+            {
+                return n;
+            }
+        }
+
+        return default;
+    }
+
+    void PolygonMove(in WindowPointerEvent e, bool leave)
+    {
+        _intentTimer.Stop();
+        var trigger = ActiveNow?.Node ?? default;
+        var to = CorridorTo;
+        if (!to.IsAlive || !trigger.IsAlive)
+        {
+            _polygon = false;
+            return;
+        }
+        var c = e.Position;
+        if (to.Contains(e.Target))
+        {
+            _landed = true;
+            return;
+        }
+        if (e.Phase == PointerPhase.Leave)
+        {
+            PolygonClose();
+            return;
+        }
+        var refRect = trigger.WindowBounds().Box;
+        var rect = to.WindowBounds().Box;
+        var side = _positioner.IsAlive ? _placement.Peek().PhysicalSide : SideToward(refRect, rect);
+        float x = _leave.X, y = _leave.Y;
+        bool fromRight = x > rect.Right - rect.Width / 2, fromBottom = y > rect.Bottom - rect.Height / 2;
+        bool wider = rect.Width > refRect.Width, taller = rect.Height > refRect.Height;
+        var narrow = wider ? refRect : rect;
+        var shorter = taller ? refRect : rect;
+        float left = narrow.X, right = narrow.Right, top = shorter.Y, bottom = shorter.Bottom;
+        if ((side == Side.Top && y >= refRect.Bottom - 1) || (side == Side.Bottom && y <= refRect.Y + 1)
+            || (side == Side.Left && x >= refRect.Right - 1) || (side == Side.Right && x <= refRect.X + 1))
+        {
+            PolygonClose();
+            return;
+        }
+        Quad trough = side switch
+        {
+            Side.Top => new(new(left, refRect.Y + 1), new(left, rect.Bottom - 1), new(right, rect.Bottom - 1), new(right, refRect.Y + 1)),
+            Side.Bottom => new(new(left, rect.Y + 1), new(left, refRect.Bottom - 1), new(right, refRect.Bottom - 1), new(right, rect.Y + 1)),
+            Side.Left => new(new(rect.Right - 1, bottom), new(rect.Right - 1, top), new(refRect.X + 1, top), new(refRect.X + 1, bottom)),
+            _ => new(new(refRect.Right - 1, bottom), new(refRect.Right - 1, top), new(rect.X + 1, top), new(rect.X + 1, bottom)),
+        };
+        if (trough.Contains(c))
+        {
+            return;
+        }
+
+        if (_landed && !(c.X >= refRect.X && c.X <= refRect.Right && c.Y >= refRect.Y && c.Y <= refRect.Bottom))
+        {
+            PolygonClose();
+            return;
+        }
+        if (!leave && MovingSlowly(c))
+        {
+            PolygonClose();
+            return;
+        }
+        if (!Corridor(side, x, y, fromRight, fromBottom, wider, taller, rect).Contains(c))
+        {
+            PolygonClose();
+        }
+        else if (!_landed)
+        {
+            _intentTimer.Start(Intent);
+        }
+    }
+
+    static Quad Corridor(Side side, float x, float y, bool fromRight, bool fromBottom, bool wider, bool taller, Bounds rect)
+    {
+        switch (side)
+        {
+            case Side.Top:
+            case Side.Bottom:
+                {
+                    float p1 = wider ? x + Buffer / 2 : fromRight ? x + Buffer * 4 : x - Buffer * 4;
+                    float p2 = wider ? x - Buffer / 2 : fromRight ? x + Buffer * 4 : x - Buffer * 4;
+                    bool top = side == Side.Top;
+                    float py = top ? y + Buffer + 1 : y - Buffer;
+                    float near = top ? rect.Bottom - Buffer : rect.Y + Buffer, far = top ? rect.Y : rect.Bottom;
+                    return new(new(p1, py), new(p2, py),
+                        new(rect.X, fromRight ? near : wider ? near : far),
+                        new(rect.Right, fromRight ? (wider ? near : far) : near));
+                }
+            default:
+                {
+                    float p1 = taller ? y + Buffer / 2 : fromBottom ? y + Buffer * 4 : y - Buffer * 4;
+                    float p2 = taller ? y - Buffer / 2 : fromBottom ? y + Buffer * 4 : y - Buffer * 4;
+                    bool left = side == Side.Left;
+                    float px = left ? x + Buffer + 1 : x - Buffer;
+                    float near = left ? rect.Right - Buffer : rect.X + Buffer, far = left ? rect.X : rect.Right;
+                    var a = new Point(fromBottom ? near : taller ? near : far, rect.Y);
+                    var b = new Point(fromBottom ? (taller ? near : far) : near, rect.Bottom);
+                    return left ? new(a, b, new(px, p1), new(px, p2)) : new(new(px, p1), new(px, p2), a, b);
+                }
+        }
+    }
+
+    bool MovingSlowly(Point c)
+    {
+        long now = Dispatcher.Current.Now;
+        double ms = (now - _lastAt) * 1000.0 / Stopwatch.Frequency;
+        if (!_hasLast || ms <= 0)
+        {
+            _hasLast = true;
+            _last = c;
+            _lastAt = now;
+            return false;
+        }
+        float dx = c.X - _last.X, dy = c.Y - _last.Y;
+        _last = c;
+        _lastAt = now;
+        double limit = ms * SlowSpeed;
+        return dx * dx + dy * dy < limit * limit;
+    }
+
+    void PolygonClose()
+    {
+        _intentTimer.Stop();
+        if (!_polygon)
+        {
+            return;
+        }
+
+        _polygon = false;
+        if (CrossedTriggersWait && OpenNow && _hovered is { } next && next != ActiveNow && next.OpensOnHover
+            && !next.IsDisabled && next.Node.IsAlive)
+        {
+            Request(true, new ChangeDetails(ChangeReason.TriggerHover, _pointer, trigger: next.Node));
+            return;
+        }
+        if (OpenNow && HoverOpened && HoverCloses && ActiveNow is { } t)
+        {
+            ScheduleClose(CloseDelay(t));
+        }
+    }
+
+    static Side SideToward(Bounds from, Bounds to)
+    {
+        float dx = to.X + to.Width / 2 - (from.X + from.Width / 2), dy = to.Y + to.Height / 2 - (from.Y + from.Height / 2);
+        if (MathF.Abs(dx) >= MathF.Abs(dy))
+        {
+            return dx >= 0 ? Side.Right : Side.Left;
+        }
+
+        return dy >= 0 ? Side.Bottom : Side.Top;
+    }
+
+    readonly record struct Quad(Point A, Point B, Point C, Point D)
+    {
+        public bool Contains(Point p)
+        {
+            bool inside = false;
+            Edge(A, D, p, ref inside);
+            Edge(B, A, p, ref inside);
+            Edge(C, B, p, ref inside);
+            Edge(D, C, p, ref inside);
+            return inside;
+        }
+
+        static void Edge(Point i, Point j, Point p, ref bool inside)
+        {
+            if ((i.Y >= p.Y) != (j.Y >= p.Y) && p.X <= (j.X - i.X) * (p.Y - i.Y) / (j.Y - i.Y) + i.X)
+            {
+                inside = !inside;
+            }
+        }
+    }
+}

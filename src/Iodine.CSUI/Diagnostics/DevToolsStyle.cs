@@ -29,10 +29,11 @@ internal static class StyleEdit
     static string[] Choices<T>() where T : struct, Enum =>
         Array.ConvertAll(Enum.GetNames<T>(), static name => name.ToLowerInvariant());
 
+    static readonly FontWeight[] WeightValues = Enum.GetValues<FontWeight>();
     static readonly string[] Displays = Choices<Display>(), Directions = Choices<FlexDirection>(), Wraps = Choices<FlexWrap>(),
         Aligns = Choices<Align>(), Justifies = Choices<Justify>(), Positions = Choices<Position>(), Cursors = Choices<CursorStyle>(),
         Booleans = ["false", "true"],
-        Weights = ["inherit", "thin", "extralight", "light", "normal", "medium", "semibold", "bold", "extrabold", "black"];
+        Weights = ["inherit", .. Choices<FontWeight>()];
 
     internal static readonly Info[] Fields =
     [
@@ -255,7 +256,7 @@ internal static class StyleEdit
                         case StyleField.AlignItems: st.AlignItems = (Align)i; break;
                         case StyleField.Justify: st.JustifyContent = (Justify)i; break;
                         case StyleField.Position: st.Position = (Position)i; break;
-                        case StyleField.Weight: st.FontWeight = i == 0 ? null : (FontWeight)(i * 100); break;
+                        case StyleField.Weight: st.FontWeight = i == 0 ? null : WeightValues[i - 1]; break;
                         case StyleField.Cursor: st.Cursor = (CursorStyle)i; break;
                         case StyleField.Hidden: st.Hidden = i == 1; break;
                     }
@@ -533,24 +534,16 @@ internal static class StyleEdit
         return sb.ToString();
     }
 
-    static string WeightName(FontWeight w) => w switch
+    static string WeightName(FontWeight w)
     {
-        FontWeight.Thin => "thin",
-        FontWeight.ExtraLight => "extralight",
-        FontWeight.Light => "light",
-        FontWeight.Normal => "normal",
-        FontWeight.Medium => "medium",
-        FontWeight.SemiBold => "semibold",
-        FontWeight.Bold => "bold",
-        FontWeight.ExtraBold => "extrabold",
-        FontWeight.Black => "black",
-        _ => ((int)w).ToString(CultureInfo.InvariantCulture),
-    };
+        int i = Array.IndexOf(WeightValues, w);
+        return i < 0 ? ((int)w).ToString(CultureInfo.InvariantCulture) : Weights[i + 1];
+    }
 
     static string WeightName(string text)
     {
         int i = ChoiceIndex(Weights, text);
-        return i <= 0 ? "Normal" : ((FontWeight)(i * 100)).ToString();
+        return i <= 0 ? "Normal" : WeightValues[i - 1].ToString();
     }
 
     static string Title(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
