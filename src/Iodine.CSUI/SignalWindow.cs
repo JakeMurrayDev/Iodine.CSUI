@@ -388,7 +388,7 @@ public sealed partial class SignalWindow : IDisposable
         }
 
         t_framesRun++;
-        if (_platformAccess != null && (drew || _accessDirty))
+        if (_platformAccess != null && (drew || _accessDirty || AccessTitleChanged))
         {
             UpdatePlatformAccess();
         }

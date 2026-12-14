@@ -1046,6 +1046,11 @@ internal interface IWindowHost
     /// </remarks>
     /// <param name="test">What to ask, or <see langword="null"/> to stop asking, every press going to the content.</param>
     void SetHitTest(Func<Point, WindowRegion>? test) { }
+
+    /// <summary>Gets the window's title, which a screen reader reads as the window's name.</summary>
+    /// <remarks>A host with no title keeps the default, an empty one.</remarks>
+    /// <value>The title as it is now.</value>
+    string Title => "";
 }
 
 /// <summary>Specifies what a press at a point of a window does.</summary>

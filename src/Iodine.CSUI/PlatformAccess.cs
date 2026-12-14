@@ -33,6 +33,9 @@ public sealed partial class SignalWindow
         _accessBridge = null;
     }
 
+    /// <summary>Whether the host's title has changed since the adapter was last sent the window's name.</summary>
+    internal bool AccessTitleChanged => _accessBridge?.TitleChanged ?? false;
+
     void UpdatePlatformAccess()
     {
         _accessDirty = false;
@@ -100,6 +103,7 @@ public sealed partial class SignalWindow
         int _sent = -1;
         float _sentScale;
         Size _sentSize;
+        string _sentTitle = "";
         string? _announcement;
         LiveRegion _announcementPriority;
         bool _announcementChanged;
@@ -109,6 +113,11 @@ public sealed partial class SignalWindow
 
         /// <summary>Send the whole tree with the next update: the window's tree was made again.</summary>
         public void SendAll() => _sent = -1;
+
+        /// <summary>Gets whether the host's title differs from the window's name the adapter was last sent.</summary>
+        public bool TitleChanged => _sent >= 0 && Title != _sentTitle;
+
+        string Title => window._windowHost?.Title ?? "";
 
         public void Announce(string message, LiveRegion priority)
         {
@@ -130,7 +139,8 @@ public sealed partial class SignalWindow
                 _sent = -1;
             }
 
-            bool rootChanged = _sent < 0 || scale != _sentScale || size != _sentSize || _announcementChanged;
+            string title = Title;
+            bool rootChanged = _sent < 0 || scale != _sentScale || size != _sentSize || _announcementChanged || title != _sentTitle;
             if (tree.LastChange > _sent || rootChanged)
             {
                 Push(update, tree, tree.RootRecord, scale, size, rootChanged);
@@ -159,6 +169,7 @@ public sealed partial class SignalWindow
             _sent = tree.Pass;
             _sentScale = scale;
             _sentSize = size;
+            _sentTitle = title;
             _announcementChanged = false;
         }
 
@@ -300,9 +311,9 @@ public sealed partial class SignalWindow
             {
                 node.Scale(scale);
                 node.Bounds(new Bounds(0, 0, size.Width, size.Height));
-                if (n.Name.Length == 0 && window._host is PlatformWindow platform)
+                if (n.Name.Length == 0 && Title is { Length: > 0 } title)
                 {
-                    node.Label(platform.Title);
+                    node.Label(title);
                 }
             }
             else
