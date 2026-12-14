@@ -35,6 +35,23 @@ public class MenuTests
     static string Shown(Keystroke[]? keys) => keys == null ? "" : string.Join(" ", keys.Select(k => k.ToString()));
 
     [Fact]
+    public void A_Windows_menu_shows_a_separator_only_between_two_items_it_shows() => Run(() =>
+    {
+        var standard = new NativeMenuBar(NativeMenuBar.App("Demo", NativeMenuItem.Run("Settings", () => { })), NativeMenuBar.Edit(), NativeMenuBar.Window(),
+            new NativeMenu("Odd", NativeMenuItem.Separator(), NativeMenuItem.Run("One", () => { }), NativeMenuItem.Separator(), NativeMenuItem.Separator(),
+                NativeMenuItem.Run("Two", () => { }), NativeMenuItem.Separator(), NativeMenuItem.Standard(MenuRole.Services)));
+        foreach (var menu in standard.Menus)
+        {
+            var shown = WinMenus.Shown(menu);
+            string kinds = string.Join(",", shown.Select(i => i.Kind == NativeMenuItem.ItemKind.Separator ? "|" : i.Text));
+            shown.Should().NotBeEmpty(menu.Title);
+            shown[0].Kind.Should().NotBe(NativeMenuItem.ItemKind.Separator, kinds);
+            shown[^1].Kind.Should().NotBe(NativeMenuItem.ItemKind.Separator, $"{menu.Title} ends {kinds}");
+            shown.Zip(shown.Skip(1)).Should().NotContain(p => p.First.Kind == NativeMenuItem.ItemKind.Separator && p.Second.Kind == NativeMenuItem.ItemKind.Separator, kinds);
+        }
+    });
+
+    [Fact]
     public void An_item_shows_the_keymap_binding_for_its_action_one_valid_everywhere_first_then_the_newest() => Run(() =>
     {
         var keymap = new Keymap()

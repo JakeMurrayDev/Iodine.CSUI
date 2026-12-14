@@ -485,11 +485,11 @@ internal static unsafe partial class WinMenus
         DrawMenuBar(hwnd);
     }
 
-    static IntPtr Build(Bar bar, NativeMenu menu, Keymap keymap)
+    /// <summary>The items of a menu as Windows shows them, in order: those for this platform, with no separator first, twice in a row or last.</summary>
+    internal static List<NativeMenuItem> Shown(NativeMenu menu)
     {
-        var popup = CreatePopupMenu();
-        var ids = new List<int>();
-        bool any = false, lastSeparator = true;
+        var shown = new List<NativeMenuItem>();
+        NativeMenuItem? separator = null;
         foreach (var item in menu.Items)
         {
             if (!item.OnThisPlatform)
@@ -499,16 +499,36 @@ internal static unsafe partial class WinMenus
 
             if (item.Kind == NativeMenuItem.ItemKind.Separator)
             {
-                if (!lastSeparator)
-                {
-                    AppendMenuW(popup, MF_SEPARATOR, 0, null);
-                }
-
-                lastSeparator = true;
+                separator = shown.Count > 0 ? item : null;
                 continue;
             }
+
+            if (separator != null)
+            {
+                shown.Add(separator);
+                separator = null;
+            }
+
+            shown.Add(item);
+        }
+
+        return shown;
+    }
+
+    static IntPtr Build(Bar bar, NativeMenu menu, Keymap keymap)
+    {
+        var popup = CreatePopupMenu();
+        var ids = new List<int>();
+        bool any = false;
+        foreach (var item in Shown(menu))
+        {
+            if (item.Kind == NativeMenuItem.ItemKind.Separator)
+            {
+                AppendMenuW(popup, MF_SEPARATOR, 0, null);
+                continue;
+            }
+
             any = true;
-            lastSeparator = false;
             if (item.Kind == NativeMenuItem.ItemKind.Submenu)
             {
                 var sub = Build(bar, item.Submenu!, keymap);
