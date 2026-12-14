@@ -693,8 +693,12 @@ def main() -> int:
         if stale.name not in written:
             stale.unlink()
 
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    for quoted in re.findall(r"^<!-- region: ([\w\- ]+) -->$", readme, re.MULTILINE):
+        used.update(quoted.split())
+
     for name in sorted(set(snippets) - used):
-        warn(f"region '{name}' in {snippets[name][1]} is not shown on any page")
+        warn(f"region '{name}' in {snippets[name][1]} is not shown on any page or in the README")
 
     check_output()
 

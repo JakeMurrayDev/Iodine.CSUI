@@ -13,55 +13,62 @@
 using Iodine.CSUI;
 using Iodine.CSUI.Tracker;
 
-string? Arg(string name)
+static class Program
 {
-    int i = Array.IndexOf(args, name);
-    return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
-}
-
-int issues = int.TryParse(Arg("--issues"), out int n) ? n : 100_000;
-int seed = int.TryParse(Arg("--seed"), out int s) ? s : 1;
-var text = TextSystem.CreateDefault();
-
-if (Arg("--soak") is { } minutes)
-{
-    return Checks.Soak(text, double.Parse(minutes, System.Globalization.CultureInfo.InvariantCulture), issues);
-}
-
-bool smoke = args.Contains("--smoke");
-string data = Arg("--data") ?? (smoke
-    ? Path.Combine(Path.GetTempPath(), "iodine-tracker-smoke-" + Environment.ProcessId)
-    : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Iodine Tracker"));
-
-int result;
-using (var store = IssueStore.Open(data, issues, seed))
-{
-    using var window = new PlatformWindow("Tracker", 1320, 860, text);
-    TrackerApp? app = null;
-    app = new TrackerApp(window, store,
-        close: () =>
+    [STAThread]
+    static int Main(string[] args)
+    {
+        string? Arg(string name)
         {
-            window.Close();
-            Platform.Quit();
-        },
-        openWindow: (a, id) => new IssueWindow(a, id, text, window));
-    window.Input += e => app.Window.Dispatch(e);
-    window.Frame += () => app.Window.Draw();
-    window.CloseRequested += app.RequestClose;
-    Platform.QuitRequested += app.RequestClose;
-    var check = smoke ? new Checks(app, window) : null;
-    check?.Start();
-    window.Run();
-    result = check?.Result ?? 0;
-    app.Dispose();
-}
+            int i = Array.IndexOf(args, name);
+            return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
+        }
 
-if (smoke && Arg("--data") is null)
-{
-    Directory.Delete(data, recursive: true);
-}
+        int issues = int.TryParse(Arg("--issues"), out int n) ? n : 100_000;
+        int seed = int.TryParse(Arg("--seed"), out int s) ? s : 1;
+        var text = TextSystem.CreateDefault();
 
-return result;
+        if (Arg("--soak") is { } minutes)
+        {
+            return Checks.Soak(text, double.Parse(minutes, System.Globalization.CultureInfo.InvariantCulture), issues);
+        }
+
+        bool smoke = args.Contains("--smoke");
+        string data = Arg("--data") ?? (smoke
+            ? Path.Combine(Path.GetTempPath(), "iodine-tracker-smoke-" + Environment.ProcessId)
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Iodine Tracker"));
+
+        int result;
+        using (var store = IssueStore.Open(data, issues, seed))
+        {
+            using var window = new PlatformWindow("Tracker", 1320, 860, text);
+            TrackerApp? app = null;
+            app = new TrackerApp(window, store,
+                close: () =>
+                {
+                    window.Close();
+                    Platform.Quit();
+                },
+                openWindow: (a, id) => new IssueWindow(a, id, text, window));
+            window.Input += e => app.Window.Dispatch(e);
+            window.Frame += () => app.Window.Draw();
+            window.CloseRequested += app.RequestClose;
+            Platform.QuitRequested += app.RequestClose;
+            var check = smoke ? new Checks(app, window) : null;
+            check?.Start();
+            window.Run();
+            result = check?.Result ?? 0;
+            app.Dispose();
+        }
+
+        if (smoke && Arg("--data") is null)
+        {
+            Directory.Delete(data, recursive: true);
+        }
+
+        return result;
+    }
+}
 
 /// <summary>An issue open in a platform window of its own.</summary>
 sealed class IssueWindow : IIssueWindow

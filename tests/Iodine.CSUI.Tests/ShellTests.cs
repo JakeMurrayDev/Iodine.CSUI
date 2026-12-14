@@ -52,6 +52,34 @@ public unsafe class ShellTests
     }
 
     [Fact]
+    public void A_UI_thread_on_Windows_is_told_to_declare_STAThread_unless_it_did()
+    {
+        static string? AdviceOn(ApartmentState state)
+        {
+            string? advice = null;
+            var thread = new Thread(() => advice = Platform.ApartmentAdvice());
+            if (OperatingSystem.IsWindows())
+            {
+                thread.SetApartmentState(state);
+            }
+
+            thread.Start();
+            thread.Join();
+            return advice;
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            AdviceOn(ApartmentState.MTA).Should().Contain("[STAThread]", "drag and drop and input methods need a single-threaded apartment");
+            AdviceOn(ApartmentState.STA).Should().BeNull();
+        }
+        else
+        {
+            AdviceOn(ApartmentState.MTA).Should().BeNull("only Windows needs one");
+        }
+    }
+
+    [Fact]
     public void Arguments_are_checked_before_anything_opens()
     {
         FluentActions.Invoking(() => { _ = Dialogs.OpenFile([new FileFilter("Images", ".png")]); }).Should().ThrowExactly<ArgumentException>();

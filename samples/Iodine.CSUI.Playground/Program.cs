@@ -14,27 +14,34 @@ using Iodine.CSUI;
 using Iodine.CSUI.Playground;
 using Iodine.CSUI.Rendering;
 
-var text = TextSystem.CreateDefault();
-int shots = Array.IndexOf(args, "--shots");
-if (shots >= 0 && shots + 1 < args.Length)
+static class Program
 {
-    Themes.System = args.Contains("--light") ? SystemTheme.Light : SystemTheme.Dark;
-    using var gpu = GpuContext.CreateHeadless();
-    int only = Array.IndexOf(args, "--only");
-    int scale = Array.IndexOf(args, "--scale");
-    float pixels = scale >= 0 && scale + 1 < args.Length ? float.Parse(args[scale + 1], System.Globalization.CultureInfo.InvariantCulture) : 1f;
-    using var host = new HeadlessHost(gpu, text, new Size(1360, MathF.Min(4400, 8192 / pixels)), pixels);
-    using var offscreen = new PlaygroundApp(host);
-    return offscreen.Shots(host, args[shots + 1], only >= 0 && only + 1 < args.Length ? args[only + 1] : null);
-}
-using var window = new PlatformWindow("Iodine Playground", 1360, 880, text);
-using var app = new PlaygroundApp(window);
-window.Input += e => app.Window.Dispatch(e);
-window.Frame += app.Frame;
-if (args.Contains("--check") || args.Contains("--check-fails"))
-{
-    app.Check(failOnPurpose: args.Contains("--check-fails"));
-}
+    [STAThread]
+    static int Main(string[] args)
+    {
+        var text = TextSystem.CreateDefault();
+        int shots = Array.IndexOf(args, "--shots");
+        if (shots >= 0 && shots + 1 < args.Length)
+        {
+            Themes.System = args.Contains("--light") ? SystemTheme.Light : SystemTheme.Dark;
+            using var gpu = GpuContext.CreateHeadless();
+            int only = Array.IndexOf(args, "--only");
+            int scale = Array.IndexOf(args, "--scale");
+            float pixels = scale >= 0 && scale + 1 < args.Length ? float.Parse(args[scale + 1], System.Globalization.CultureInfo.InvariantCulture) : 1f;
+            using var host = new HeadlessHost(gpu, text, new Size(1360, MathF.Min(4400, 8192 / pixels)), pixels);
+            using var offscreen = new PlaygroundApp(host);
+            return offscreen.Shots(host, args[shots + 1], only >= 0 && only + 1 < args.Length ? args[only + 1] : null);
+        }
+        using var window = new PlatformWindow("Iodine Playground", 1360, 880, text);
+        using var app = new PlaygroundApp(window);
+        window.Input += e => app.Window.Dispatch(e);
+        window.Frame += app.Frame;
+        if (args.Contains("--check") || args.Contains("--check-fails"))
+        {
+            app.Check(failOnPurpose: args.Contains("--check-fails"));
+        }
 
-window.Run();
-return app.CheckResult;
+        window.Run();
+        return app.CheckResult;
+    }
+}

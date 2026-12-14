@@ -127,6 +127,11 @@ public static unsafe class Platform
             throw new InvalidOperationException("Iodine: SDL_Init failed: " + SDL_GetError());
         }
 
+        if (ApartmentAdvice() is { } advice)
+        {
+            Diagnostics.Report(DiagnosticOrigin.Platform, advice);
+        }
+
         s_wakeEvent = SDL_RegisterEvents(1);
         SDL_AddEventWatch(&Watch, IntPtr.Zero);
         s_thread = Environment.CurrentManagedThreadId;
@@ -135,6 +140,17 @@ public static unsafe class Platform
         SynchronizationContext.SetSynchronizationContext(s_dispatcher.SynchronizationContext);
         s_started = true;
     }
+
+    /// <summary>
+    /// What an app whose UI thread can't use OLE on Windows is told, or null where nothing is wrong: drag and drop
+    /// between apps and input methods need a single-threaded apartment, and a Main without <c>[STAThread]</c>, as
+    /// statements at the top of a file are, runs in a multithreaded one, which can't be changed once it runs.
+    /// </summary>
+    internal static string? ApartmentAdvice() =>
+        OperatingSystem.IsWindows() && Thread.CurrentThread.GetApartmentState() != ApartmentState.STA
+            ? "The UI thread is in a multithreaded apartment, where Windows' drag and drop between apps and its input methods "
+                + "don't work: declare Main with [STAThread], which statements at the top of a file can't do."
+            : null;
 
     static void SetHint(ReadOnlySpan<byte> name, ReadOnlySpan<byte> value)
     {

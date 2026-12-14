@@ -2,7 +2,7 @@ using Iodine.CSUI;
 
 using static Iodine.CSUI.UI;
 
-// Public, and on Program, so the statements in Program.cs and the tests can both mount it.
+// Public, and on Program, so Main in Program.cs and the tests can both mount it.
 public partial class Program
 {
     public static Node Counter()

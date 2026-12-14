@@ -6,11 +6,13 @@ using static Iodine.CSUI.UI;
 
 namespace Docs.GettingStarted;
 
+#region app
 static class Program
 {
-    public static void Start()
+    #region main
+    [STAThread]
+    static void Main()
     {
-        #region program
         var text = TextSystem.CreateDefault();
         using var window = new PlatformWindow("Counter", 480, 320, text);
         using var ui = SignalWindow.Mount(window, Counter);
@@ -25,21 +27,8 @@ static class Program
         };
         window.Frame += () => ui.Draw();
         window.Run();
-        #endregion
     }
-
-    static void OlderCompilers(PlatformWindow window, SignalWindow ui)
-    {
-        #region program-trygetvalue
-        window.Input += e =>
-        {
-            if (!ui.Dispatch(e) && e.TryGetValue(out KeyDownEvent key) && key.Key == Key.Escape)
-            {
-                window.Close();
-            }
-        };
-        #endregion
-    }
+    #endregion
 
     #region counter
     static Node Counter()
@@ -56,4 +45,21 @@ static class Program
                 .Child(Text("Add one")));
     }
     #endregion
+}
+#endregion
+
+static class OlderCompilers
+{
+    static void Escape(PlatformWindow window, SignalWindow ui)
+    {
+        #region program-trygetvalue
+        window.Input += e =>
+        {
+            if (!ui.Dispatch(e) && e.TryGetValue(out KeyDownEvent key) && key.Key == Key.Escape)
+            {
+                window.Close();
+            }
+        };
+        #endregion
+    }
 }
