@@ -179,6 +179,27 @@ public class DevToolsTests
     });
 
     [Fact]
+    public void Fixed_position_can_be_inspected_edited_reverted_and_copied() => TestWindow.Run(() =>
+    {
+        Node card = default;
+        using var app = new TestWindow(() => Div().SizeFull().Child(card = Div().Fixed().W(120).H(40)));
+        using var dev = Open(app, out var tools);
+        tools.Select(card);
+        dev.Draw();
+
+        var position = dev.Get(Role.TextField, "position");
+        position.Value.Should().Be("fixed");
+        dev.Click(position).Key(Key.Down);
+        app.Draw();
+        UiStore.Current.Tree.StyleOf(card.Id).Position.Should().Be(Position.Absolute);
+        dev.Click(dev.Get(Role.Button, "Revert"));
+        app.Draw();
+        UiStore.Current.Tree.StyleOf(card.Id).Position.Should().Be(Position.Fixed);
+        dev.Click(dev.Get(Role.Button, "Copy as code"));
+        dev.Host.ClipboardText.Should().Contain(".Fixed()");
+    });
+
+    [Fact]
     public void Style_edits_go_to_the_live_node_are_marked_and_copy_as_builder_calls() => TestWindow.Run(() =>
     {
         Node card = default;

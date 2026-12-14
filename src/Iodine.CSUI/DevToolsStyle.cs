@@ -26,12 +26,13 @@ internal static class StyleEdit
 
     internal readonly record struct Info(string Name, Kind Kind, string[]? Choices = null);
 
-    static readonly string[] Displays = ["flex", "grid"], Directions = ["column", "row"], Wraps = ["nowrap", "wrap", "wrapreverse"],
-        Aligns = ["stretch", "start", "center", "end"], Justifies = ["start", "center", "end", "spacebetween", "spacearound"],
-        Positions = ["relative", "absolute"], Booleans = ["false", "true"],
-        Weights = ["inherit", "thin", "extralight", "light", "normal", "medium", "semibold", "bold", "extrabold", "black"],
-        Cursors = ["auto", "arrow", "text", "pointer", "crosshair", "move", "notallowed", "wait", "progress",
-                   "resizeew", "resizens", "resizenwse", "resizenesw", "grab", "grabbing"];
+    static string[] Choices<T>() where T : struct, Enum =>
+        Array.ConvertAll(Enum.GetNames<T>(), static name => name.ToLowerInvariant());
+
+    static readonly string[] Displays = Choices<Display>(), Directions = Choices<FlexDirection>(), Wraps = Choices<FlexWrap>(),
+        Aligns = Choices<Align>(), Justifies = Choices<Justify>(), Positions = Choices<Position>(), Cursors = Choices<CursorStyle>(),
+        Booleans = ["false", "true"],
+        Weights = ["inherit", "thin", "extralight", "light", "normal", "medium", "semibold", "bold", "extrabold", "black"];
 
     internal static readonly Info[] Fields =
     [
@@ -51,43 +52,12 @@ internal static class StyleEdit
     internal static int Count => Fields.Length;
 
     /// <summary>The property's value on node <paramref name="id"/>, as the pane shows it: what the node draws with, bound colours included.</summary>
-    internal static string Read(UiStore store, int id, StyleField f)
+    internal static string Read(UiStore store, int id, StyleField f) => f switch
     {
-        ref readonly var st = ref store.Tree.StyleOf(id);
-        return f switch
-        {
-            StyleField.Width => Length(st.Width),
-            StyleField.Height => Length(st.Height),
-            StyleField.MinWidth => Length(st.MinWidth),
-            StyleField.MinHeight => Length(st.MinHeight),
-            StyleField.MaxWidth => Length(st.MaxWidth),
-            StyleField.MaxHeight => Length(st.MaxHeight),
-            StyleField.Display => Displays[(int)st.Display],
-            StyleField.Direction => Directions[(int)st.Direction],
-            StyleField.Wrap => Wraps[(int)st.Wrap],
-            StyleField.AlignItems => Aligns[(int)st.AlignItems],
-            StyleField.Justify => Justifies[(int)st.JustifyContent],
-            StyleField.RowGap => Num(st.RowGap),
-            StyleField.ColumnGap => Num(st.ColumnGap),
-            StyleField.Grow => Num(st.FlexGrow),
-            StyleField.Shrink => Num(st.FlexShrink),
-            StyleField.Basis => Length(st.FlexBasis),
-            StyleField.Padding => Edges(st.Padding),
-            StyleField.Margin => Edges(st.Margin),
-            StyleField.Position => Positions[(int)st.Position],
-            StyleField.Background => Color(store.BackgroundOf(id)),
-            StyleField.BorderWidths => Edges(st.BorderWidths),
-            StyleField.BorderColor => Color(st.BorderColor),
-            StyleField.Radius => Corners(st.CornerRadii),
-            StyleField.TextColor => store.TextColorOf(id) is { } tc ? Color(tc) : "inherit",
-            StyleField.FontSize => st.FontSize is { } fs ? Num(fs) : "inherit",
-            StyleField.Weight => st.FontWeight is { } w ? WeightName(w) : "inherit",
-            StyleField.LineHeight => st.LineHeight is { } lh ? Num(lh) : "inherit",
-            StyleField.Cursor => (int)st.Cursor < Cursors.Length ? Cursors[(int)st.Cursor] : st.Cursor.ToString().ToLowerInvariant(),
-            StyleField.Hidden => st.Hidden ? "true" : "false",
-            _ => "",
-        };
-    }
+        StyleField.Background => Color(store.BackgroundOf(id)),
+        StyleField.TextColor => store.TextColorOf(id) is { } tc ? Color(tc) : "inherit",
+        _ => Format(f, store.Tree.StyleOf(id)),
+    };
 
     /// <summary>Whether the property is as a new node has it.</summary>
     internal static bool IsDefault(UiStore store, int id, StyleField f)
@@ -97,39 +67,39 @@ internal static class StyleEdit
         {
             StyleField.Background => store.BackgroundOf(id).IsTransparent,
             StyleField.TextColor => store.TextColorOf(id) is null,
-            _ => Read(store, id, f) == ReadDefault(f, d),
+            _ => Read(store, id, f) == Format(f, d),
         };
     }
 
-    static string ReadDefault(StyleField f, in Style d) => f switch
+    static string Format(StyleField f, in Style st) => f switch
     {
-        StyleField.Width => Length(d.Width),
-        StyleField.Height => Length(d.Height),
-        StyleField.MinWidth => Length(d.MinWidth),
-        StyleField.MinHeight => Length(d.MinHeight),
-        StyleField.MaxWidth => Length(d.MaxWidth),
-        StyleField.MaxHeight => Length(d.MaxHeight),
-        StyleField.Display => Displays[(int)d.Display],
-        StyleField.Direction => Directions[(int)d.Direction],
-        StyleField.Wrap => Wraps[(int)d.Wrap],
-        StyleField.AlignItems => Aligns[(int)d.AlignItems],
-        StyleField.Justify => Justifies[(int)d.JustifyContent],
-        StyleField.RowGap => Num(d.RowGap),
-        StyleField.ColumnGap => Num(d.ColumnGap),
-        StyleField.Grow => Num(d.FlexGrow),
-        StyleField.Shrink => Num(d.FlexShrink),
-        StyleField.Basis => Length(d.FlexBasis),
-        StyleField.Padding => Edges(d.Padding),
-        StyleField.Margin => Edges(d.Margin),
-        StyleField.Position => Positions[(int)d.Position],
-        StyleField.BorderWidths => Edges(d.BorderWidths),
-        StyleField.BorderColor => Color(d.BorderColor),
-        StyleField.Radius => Corners(d.CornerRadii),
-        StyleField.FontSize => "inherit",
-        StyleField.Weight => "inherit",
-        StyleField.LineHeight => "inherit",
-        StyleField.Cursor => Cursors[(int)d.Cursor],
-        StyleField.Hidden => "false",
+        StyleField.Width => Length(st.Width),
+        StyleField.Height => Length(st.Height),
+        StyleField.MinWidth => Length(st.MinWidth),
+        StyleField.MinHeight => Length(st.MinHeight),
+        StyleField.MaxWidth => Length(st.MaxWidth),
+        StyleField.MaxHeight => Length(st.MaxHeight),
+        StyleField.Display => Displays[(int)st.Display],
+        StyleField.Direction => Directions[(int)st.Direction],
+        StyleField.Wrap => Wraps[(int)st.Wrap],
+        StyleField.AlignItems => Aligns[(int)st.AlignItems],
+        StyleField.Justify => Justifies[(int)st.JustifyContent],
+        StyleField.RowGap => Num(st.RowGap),
+        StyleField.ColumnGap => Num(st.ColumnGap),
+        StyleField.Grow => Num(st.FlexGrow),
+        StyleField.Shrink => Num(st.FlexShrink),
+        StyleField.Basis => Length(st.FlexBasis),
+        StyleField.Padding => Edges(st.Padding),
+        StyleField.Margin => Edges(st.Margin),
+        StyleField.Position => Positions[(int)st.Position],
+        StyleField.BorderWidths => Edges(st.BorderWidths),
+        StyleField.BorderColor => Color(st.BorderColor),
+        StyleField.Radius => Corners(st.CornerRadii),
+        StyleField.FontSize => st.FontSize is { } fs ? Num(fs) : "inherit",
+        StyleField.Weight => st.FontWeight is { } w ? WeightName(w) : "inherit",
+        StyleField.LineHeight => st.LineHeight is { } lh ? Num(lh) : "inherit",
+        StyleField.Cursor => (int)st.Cursor < Cursors.Length ? Cursors[(int)st.Cursor] : st.Cursor.ToString().ToLowerInvariant(),
+        StyleField.Hidden => st.Hidden ? "true" : "false",
         _ => "",
     };
 
@@ -391,7 +361,7 @@ internal static class StyleEdit
             case StyleField.ColumnGap: return $".GapX({Float(text)})";
             case StyleField.Grow: return $".FlexGrow({Float(text)})";
             case StyleField.Shrink: return $".FlexShrink({Float(text)})";
-            case StyleField.Position: return text == "absolute" ? ".Absolute()" : ".Relative()";
+            case StyleField.Position: return $".{Title(text)}()";
             case StyleField.Padding:
                 {
                     if (!TryEdges(text, out var e))
