@@ -4,7 +4,6 @@
     <TargetFrameworks>$(LibraryTargetFrameworks)</TargetFrameworks>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../bench/Iodine.CSUI.Gpui/Iodine.CSUI.Gpui.csproj" />
     <ProjectReference Include="../../src/Iodine.CSUI/Iodine.CSUI.csproj" />
   </ItemGroup>
   <ItemGroup>

@@ -2,8 +2,7 @@ namespace Iodine.CSUI;
 
 /// <summary>Defines an element that has a <see cref="Iodine.CSUI.Style"/>.</summary>
 /// <remarks>
-/// Both prototypes' elements implement it, so they share one styling vocabulary: the methods of
-/// <see cref="StyledExtensions"/>, whose names follow GPUI's Tailwind-like methods in C# casing.
+/// The fluent methods in <see cref="StyledExtensions"/> update this style and return the element.
 /// </remarks>
 public interface IStyled
 {

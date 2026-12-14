@@ -30,7 +30,7 @@ static unsafe class AppBench
         int seconds = 60;
         double minutes = 2;
         int cycles = 0;
-        string outDir = "bench-results";
+        string outDir = Path.Combine("out", "bench");
         bool skipWindows = false;
         for (int i = 0; i < args.Length; i++)
         {

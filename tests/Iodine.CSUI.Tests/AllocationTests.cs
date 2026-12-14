@@ -1,5 +1,6 @@
 using Iodine.CSUI;
 using Iodine.CSUI.Apps;
+using Iodine.CSUI.Apps.Signals;
 using Iodine.CSUI.Rendering;
 
 namespace Iodine.CSUI.Tests;
@@ -58,7 +59,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     [Fact]
     public void Keyed_list_reorder_allocates_only_the_apps_new_list()
     {
-        using var app = Models.CreateTable(Model.Signals, new CpuHost(TextSystem.CreateDefault()));
+        using var app = new SignalsTableApp(new CpuHost(TextSystem.CreateDefault()));
         app.Create(1000);
         app.Draw();
         long appListCopy = 32 + 24 + 1000 * IntPtr.Size;
@@ -109,12 +110,12 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     {
         var host = new CpuHost(TextSystem.CreateDefault());
         long appListCopy = 32 + 24 + 1000 * IntPtr.Size;
-        using (var first = Models.CreateTable(Model.Signals, host)) { first.Create(1000); first.Draw(); first.SwapRows(); first.Remove(5); first.Draw(); }
+        using (var first = new SignalsTableApp(host)) { first.Create(1000); first.Draw(); first.SwapRows(); first.Remove(5); first.Draw(); }
 
         long swap = long.MaxValue, remove = long.MaxValue;
         for (int window = 0; window < 3 && (swap > appListCopy + 128 || remove > appListCopy + 128); window++)
         {
-            using var app = Models.CreateTable(Model.Signals, host);
+            using var app = new SignalsTableApp(host);
             app.Create(1000);
             app.Draw();
             long a0 = GC.GetAllocatedBytesForCurrentThread();
@@ -140,7 +141,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     [InlineData("select"), InlineData("hover"), InlineData("scroll"), InlineData("swap")]
     public void A_screen_readers_update_after_a_frame_allocates_nothing(string scenario)
     {
-        var table = new Iodine.CSUI.Apps.Signals.SignalsTableApp(new CpuHost(TextSystem.CreateDefault()));
+        var table = new SignalsTableApp(new CpuHost(TextSystem.CreateDefault()));
         try
         {
             table.Create(1000);
@@ -1431,7 +1432,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
 
         if (name.StartsWith("grid"))
         {
-            var grid = Models.CreateGrid(Model.Signals, host, 100, 100);
+            var grid = new SignalsGridApp(host, 100, 100);
             grid.Draw();
             app = grid;
             var all = Enumerable.Range(0, 100 * 100).ToArray();
@@ -1448,12 +1449,11 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             };
         }
 
-        var table = Models.CreateTable(Model.Signals, host);
+        var table = new SignalsTableApp(host);
         table.Create(1000);
         table.Draw();
         app = table;
         var labels = Enumerable.Range(0, 10).Select(i => (Short: $"row {i}", Long: $"row {i} with a much longer label than before")).ToArray();
-        var signals = (table as Iodine.CSUI.Apps.Signals.SignalsTableApp)!;
         static float Y(int i) => AppTheme.RowCenterY(3 + i % 10);
         return name switch
         {
@@ -1479,7 +1479,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 {
                     for (int r = 0; r < labels.Length; r++)
                     {
-                        signals.LabelAt(r * 3).Value = i % 2 == 0 ? labels[r].Long : labels[r].Short;
+                        table.LabelAt(r * 3).Value = i % 2 == 0 ? labels[r].Long : labels[r].Short;
                     }
                 }
 

@@ -1,30 +1,3 @@
-// Interactive, GPU-rendered (wgpu → Metal/Vulkan/D3D12) window running either model.
-//
-//   dotnet run -c Release --project samples/Iodine.CSUI.Demo -- [--model gpui|gpui-cached|signals] [--grid] [--rows N]
-//   dotnet run -c Release --project samples/Iodine.CSUI.Demo -- --form
-//   dotnet run -c Release --project samples/Iodine.CSUI.Demo -- --gallery
-//   dotnet run -c Release --project samples/Iodine.CSUI.Demo -- --layout
-//   dotnet run -c Release --project samples/Iodine.CSUI.Demo -- --services
-//
-// Keys:  M  cycle model     G  table ↔ grid     Space  pause/resume grid animation     Esc  quit
-// --form opens a form with text fields (signals only): keys go to the focused field first, and Esc quits.
-// --gallery opens the drawing gallery (signals only): gradients, opacity, transforms, SVG, images, a canvas,
-//            an overlay menu and a list that scrolls by wheel, scrollbar or drag. Esc quits.
-// --layout opens the layout page (signals only): wrapping tags, a grid of 16:9 cards whose columns fill the
-//            width, a table grid, and a virtual list of 20,000 messages of different heights. Esc quits.
-// --services opens the framework-services page (signals only): a board whose cards drag between columns,
-//            theme tokens that follow the OS (or a chosen mode), hover/press/focus styles, shortcuts from a
-//            keymap (⌘N, ⌘K ⌘T), a disabled button and an error boundary. Esc cancels a drag, then quits.
-// On any signals page (and the signals table), ⌥⌘I (Ctrl+Alt+I elsewhere) opens the inspector: point at
-//            anything to see its box, style, states and handlers; click to keep it, arrows walk the tree.
-// The title bar shows the model, rolling CPU frame time (render + layout + paint) and drawn FPS.
-// --smoke N  runs N seconds of synthetic input (clicks, hover, scroll, grid animation) and exits,
-//            printing per-model stats; used to check the windowed path end to end.
-// --exit-after N  sits idle and reports the CPU the process used from second 1 to second N.
-// --latency N  for N seconds another thread moves the pointer between rows every 50 ms, posting to the
-//            loop as OS input arrives; reports the time from posting to waking and to the frame presented.
-// The loop sleeps until input arrives or a frame is asked for: the grid animation asks every frame.
-
 using Iodine.CSUI;
 using Iodine.CSUI.Apps;
 using Iodine.CSUI.Apps.Signals;
@@ -34,7 +7,6 @@ static class Program
     [STAThread]
     static void Main(string[] args)
     {
-        var model = Model.Signals;
         bool gridMode = false, formMode = false;
         string? pageName = null;   // "gallery", "layout" or "services"
         int initialRows = 1000;
@@ -49,7 +21,6 @@ static class Program
         {
             switch (args[i])
             {
-                case "--model": model = Models.Parse(args[++i]); break;
                 case "--grid": gridMode = true; break;
                 case "--form": formMode = true; break;
                 case "--gallery": pageName = "gallery"; break;
@@ -75,8 +46,8 @@ static class Program
             return;
         }
 
-        ITableApp? table = null;
-        IGridApp? grid = null;
+        SignalsTableApp? table = null;
+        SignalsGridApp? grid = null;
         SignalsFormApp? form = null;
         ISignalsPage? page = null;
         bool animate = true;
@@ -124,11 +95,11 @@ static class Program
             }
             else if (gridMode)
             {
-                grid = Models.CreateGrid(model, window, 100, 100);
+                grid = new SignalsGridApp(window, 100, 100);
             }
             else
             {
-                table = Models.CreateTable(model, window);
+                table = new SignalsTableApp(window);
                 if (initialRows > 0)
                 {
                     table.Create(initialRows);
@@ -160,10 +131,6 @@ static class Program
             }
             switch (e)
             {
-                case KeyDownEvent { Key: Key.M }:
-                    model = Models.All[(Array.IndexOf(Models.All, model) + 1) % Models.All.Length];
-                    Build();
-                    return;
                 case KeyDownEvent { Key: Key.G }:
                     gridMode = !gridMode;
                     Build();
@@ -242,35 +209,32 @@ static class Program
                 lastTitle = Clock.Now;
                 string what = page != null ? page.Name : form != null ? $"form, {form.Contacts.Count} contacts"
                     : table != null ? $"{table.RowCount:N0} rows" : "grid 100×100" + (animate ? ", 1% recolored/frame" : " (paused)");
-                window.Title = $"Iodine · {(form != null || page != null ? "signals" : Models.Label(model))} · {what} · cpu {stats.Cpu:0.00} ms (layout {stats.Layout:0.00}, paint {stats.Paint:0.00}) · " +
-                               $"{stats.Fps:0} fps drawn · {stats.LastQuads:N0} quads, {stats.LastSprites:N0} glyphs, {stats.LastDraws} draw calls · M model, G grid, Space pause";
+                window.Title = $"Iodine · {what} · cpu {stats.Cpu:0.00} ms (layout {stats.Layout:0.00}, paint {stats.Paint:0.00}) · " +
+                               $"{stats.Fps:0} fps drawn · {stats.LastQuads:N0} quads, {stats.LastSprites:N0} glyphs, {stats.LastDraws} draw calls · G grid, Space pause";
             }
         };
 
         // Synthetic input script: exercises real window input routing, hit-testing and GPU presentation
-        // for each model, then exits. Each step runs for a fixed slice of the smoke duration.
+        // for the table, grid, gallery, layout and services pages in turn.
         void Smoke()
         {
-            // Each model's table and grid, then the gallery, the layout page and the services page.
-            double slice = smokeSeconds / (Models.All.Length * 2 + 3);
+            double slice = smokeSeconds / 5;
             int step = (int)(Clock.Ms(started) / 1000 / slice);
             if (step == smokeStep) { Poke(); return; }
             if (smokeStep >= 0)
             {
-                smokeLog.Add($"{Models.Label(model),-12} {(page != null ? page.Name : gridMode ? "grid " : "table")}  frames {stats.Frames,4}  cpu {stats.Cpu,5:0.00} ms  layout {stats.Layout,5:0.00}  paint {stats.Paint,5:0.00}  gpu-encode {stats.Encode,5:0.00}  " +
+                smokeLog.Add($"{(page != null ? page.Name : gridMode ? "grid " : "table")}  frames {stats.Frames,4}  cpu {stats.Cpu,5:0.00} ms  layout {stats.Layout,5:0.00}  paint {stats.Paint,5:0.00}  gpu-encode {stats.Encode,5:0.00}  " +
                          $"quads {stats.LastQuads,6:N0}  glyphs {stats.LastSprites,5:N0}  draws {stats.LastDraws}" + (table != null ? $"  rows {table.RowCount}" : ""));
             }
 
             smokeStep = step;
-            if (step > Models.All.Length * 2 + 2)
+            if (step >= 5)
             {
                 window.Close();
                 return;
             }
-            int pageStep = step - Models.All.Length * 2;
-            pageName = pageStep switch { 0 => "gallery", 1 => "layout", 2 => "services", _ => null };
-            model = pageName != null ? Model.Signals : Models.All[step / 2];
-            gridMode = pageName == null && step % 2 == 1;
+            pageName = step switch { 2 => "gallery", 3 => "layout", 4 => "services", _ => null };
+            gridMode = step == 1;
             Build();
         }
 
