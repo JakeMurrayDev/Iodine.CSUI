@@ -8,8 +8,9 @@ static class AccessibilityPage
 {
     public static Node Build(PlaygroundApp app) => Kit.Page("Accessibility",
         "The window keeps a tree a screen reader reads, made mostly from what nodes already are: a text field is a " +
-        "textbox, a node with a click handler a button named by its text. It reaches VoiceOver through AccessKit; turn " +
-        "VoiceOver on with ⌘F5 to hear this page.",
+        "textbox, a node with a click handler a button named by its text. It reaches the screen reader through AccessKit: " +
+        (OperatingSystem.IsMacOS() ? "turn VoiceOver on with ⌘F5" : OperatingSystem.IsWindows() ? "turn Narrator on with Ctrl+Win+Enter, or run NVDA," : "turn Orca on") +
+        " to hear this page.",
         Said(app), Tree(app));
 
     static Node Said(PlaygroundApp app)
@@ -66,7 +67,7 @@ static class AccessibilityPage
                     Div().Role(Role.Status).Live().Child(Text(status).TextSm())),
                 Kit.Column(
                     Kit.Button("Press Save as a screen reader would", () => app.Window.DoAccessAction(save, AccessAction.Click)),
-                    Kit.Field(TextField(message)).WFull(),
+                    Kit.Field(TextField(message)).WFull().Label("Message to announce"),
                     Kit.Row(
                         Kit.Button("Announce", () => app.Window.Announce(message.Peek())),
                         Kit.Button("Announce assertively", () => app.Window.Announce(message.Peek(), LiveRegion.Assertive))),

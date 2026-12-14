@@ -70,7 +70,7 @@ public sealed partial class TrackerApp
             Div().W(480).FlexNone().BorderL(1).BorderColor(static t => t.Border).OverflowHidden()
                 .Child(Kit.Rebuild(() => (Shown, Selection.Count, _elsewhere.Value.Contains(Shown)), k => k switch
                 {
-                    (0, 0, _) => Look.Muted(Text("Select an issue to see it here. Shift and ⌘ pick several.")).P(24),
+                    (0, 0, _) => Look.Muted(Text($"Select an issue to see it here. Shift and {(OperatingSystem.IsMacOS() ? "⌘" : "Ctrl")} pick several.")).P(24),
                     (0, _, _) => Several(),
                     (_, _, true) => OpenElsewhere(k.Item1),
                     _ => IssueEditor.Build(this, k.Item1, standalone: false),

@@ -195,9 +195,10 @@ static class PickersPage
     {
         (string Name, string Keys)[] commands =
         [
-            ("New file", "⌘N"), ("Open file…", "⌘O"), ("Save", "⌘S"), ("Save as…", "⇧⌘S"), ("Close tab", "⌘W"),
-            ("Find", "⌘F"), ("Replace", "⌥⌘F"), ("Go to line…", "⌃G"), ("Toggle sidebar", "⌘B"), ("Zoom in", "⌘+"),
-            ("Zoom out", "⌘−"), ("Reload window", "⌘R"),
+            ("New file", Kit.Keys("secondary-n")), ("Open file…", Kit.Keys("secondary-o")), ("Save", Kit.Keys("secondary-s")),
+            ("Save as…", Kit.Keys("secondary-shift-s")), ("Close tab", Kit.Keys("secondary-w")), ("Find", Kit.Keys("secondary-f")),
+            ("Replace", Kit.Keys("secondary-alt-f")), ("Go to line…", Kit.Keys("ctrl-g")), ("Toggle sidebar", Kit.Keys("secondary-b")),
+            ("Zoom in", Kit.Keys("secondary-=")), ("Zoom out", Kit.Keys("secondary--")), ("Reload window", Kit.Keys("secondary-r")),
         ];
         var items = new ListCollection<(string Name, string Keys), string>(() => commands, static c => c.Name, static c => c.Name);
         var menu = new Menu<string>(items)
@@ -207,7 +208,7 @@ static class PickersPage
         };
         return Kit.Section("A menu with a filter field",
             "A menu whose field narrows its items as you type; focus stays in the field and the arrows move the " +
-            "highlight. The ⌘K page palette in the sidebar is one of these.",
+            $"highlight. The {Kit.Keys("secondary-k")} page palette in the sidebar is one of these.",
             Div().Children(
                 menu.Trigger(Kit.ButtonBox(Div()).SelfStart().Children(Text("Commands"), Text("▾").TextXs())),
                 menu.Popover(() => Kit.Surface(Div()).W(300).Gap(1).Children(

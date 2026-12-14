@@ -65,7 +65,7 @@ static class TextPage
             "whose last word stops fitting.",
             Kit.Split(
                 Div().FlexCol().Gap(12).Children(
-                    Kit.Field(TextField(text)).WFull(),
+                    Kit.Field(TextField(text)).WFull().Label("Text to set"),
                     Div().MinH(220).OverflowHidden().Child(box)),
                 Kit.Column(
                     Kit.Slider("Size", size, 9, 64),
@@ -131,7 +131,7 @@ static class TextPage
     }
 
     static Node Selecting() => Kit.Section("Selectable text",
-        "Drag to select across lines, double-click a word, triple-click the paragraph, then ⌘C. ⌘A selects all of it " +
+        $"Drag to select across lines, double-click a word, triple-click the paragraph, then {Kit.Keys("secondary-c")}. {Kit.Keys("secondary-a")} selects all of it " +
         "while it has focus.",
         Text("Selection is drawn under the glyphs as quads, one per line it touches, and follows bidi runs: the " +
             "caret and hit tests go in visual order. A selection clears when the text loses focus. Text that is not " +

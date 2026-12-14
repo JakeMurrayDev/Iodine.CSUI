@@ -22,13 +22,13 @@ static partial class MacPage
             "only digits and steps with Up, Down and its stepper. The bar sweeps while Busy is on; the spinner turns on a " +
             "timer, waking the window eight times a second.",
             Both(() => Div().FlexCol().Gap(18).Children(
-                Row(Mac.TextField(name), Mac.TextField(empty, "Placeholder").W(160), Mac.SearchField(search)),
+                Row(Mac.TextField(name).Label("Name"), Mac.TextField(empty, "Placeholder").W(160).Label("Empty"), Mac.SearchField(search)),
                 Row(
-                    Mac.TextField(Signal("Small"), size: MacControlSize.Small).W(120),
-                    Mac.TextField(Signal("Mini"), size: MacControlSize.Mini).W(100),
-                    Mac.TextField(Signal("Disabled"), disabled: static () => true).W(120),
-                    Mac.NumberField(count, 0, 99)),
-                Mac.TextArea(notes, rows: 3),
+                    Mac.TextField(Signal("Small"), size: MacControlSize.Small).W(120).Label("Small"),
+                    Mac.TextField(Signal("Mini"), size: MacControlSize.Mini).W(100).Label("Mini"),
+                    Mac.TextField(Signal("Disabled"), disabled: static () => true).W(120).Label("Disabled"),
+                    Mac.NumberField(count, 0, 99).Label("Count")),
+                Mac.TextArea(notes, rows: 3).Label("Notes"),
                 Row(
                     Mac.Slider(volume),
                     Mac.Slider(steps, 0, 4, 1, tickMarks: 5),

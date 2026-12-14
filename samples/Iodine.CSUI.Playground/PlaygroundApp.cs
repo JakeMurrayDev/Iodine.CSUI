@@ -102,6 +102,9 @@ public sealed class PlaygroundApp : IDisposable
     }
 
     public int PageIndex => _page.Peek();
+    public string PageTitle => Pages[_page.Peek()].Title;
+
+    static readonly string KeysHint = $"{Kit.Keys("secondary-k")} pages · {Kit.Keys("secondary-alt-i")} DevTools · F6 toasts";
     public void Go(int index) => _page.Value = (index % Pages.Length + Pages.Length) % Pages.Length;
 
     /// <summary>What went wrong while <see cref="Check"/> ran: errors caught by a page's boundary or thrown from a frame.</summary>
@@ -356,9 +359,9 @@ public sealed class PlaygroundApp : IDisposable
         var menu = new Menu<int>(pages, _palette) { Filter = new MenuFilter { AutoHighlight = true }, OnAction = (i, _) => Go(i) };
         return Div().Children(
             menu.Trigger(Kit.ButtonBox(Div()).WFull().JustifyBetween().Children(
-                Text("Go to…").TextColor(static t => t.TextMuted), Kit.Kbd("⌘K"))),
+                Text("Go to…").TextColor(static t => t.TextMuted), Kit.Kbd(Kit.Keys("secondary-k")))),
             menu.Popover(() => Kit.Surface(Div()).W(300).MaxH(420).Gap(2).Children(
-                menu.Input(Kit.Field(TextField(placeholder: "Go to a page…"))),
+                menu.Input(Kit.Field(TextField(placeholder: "Go to a page…")).Label("Go to a page")),
                 menu.Empty(Div().P(10).Child(Kit.Note("No page matches"))),
                 menu.List(Div().FlexCol().Gap(2).Flex1().MinH(0).OverflowYScroll().Children(indices.Select(i => menu.Item(
                     Kit.Item(Div()).FlexCol().Gap(1).Children(Text(Pages[i].Title).Medium(), Text(Pages[i].Hint).TextXs().Opacity(0.7f)),
@@ -405,7 +408,7 @@ public sealed class PlaygroundApp : IDisposable
                 Item(t => t.Append($"{LastFrame.Value.UploadedBytes:N0} B uploaded")),
                 Div().Flex1(),
                 Item(t => t.Append($"{FramesDrawn.Value:N0} frames · {Reserved.Value / 1048576.0:0.0} MB reserved")),
-                Item(static t => t.Append("⌘K pages · ⌥⌘I DevTools · F6 toasts")));
+                Item(static t => t.Append(KeysHint)));
     }
 
     Node Toaster()

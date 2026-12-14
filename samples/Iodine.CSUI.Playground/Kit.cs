@@ -169,9 +169,24 @@ static class Kit
         return group.Root(row);
     }
 
-    /// <summary>A label above a control.</summary>
-    public static Node Labelled(string label, Node control) =>
-        Div().FlexCol().Gap(6).Children(Text(label).TextSm().TextColor(static t => t.TextMuted), control);
+    /// <summary>A control under its caption, which names it for a screen reader.</summary>
+    public static Node Labelled(string label, Node control) => Labelled(label, control, control);
+
+    /// <summary>Keys in the keymap's notation, written as this platform writes them: <c>secondary-k</c> is ⌘K on macOS and Ctrl+K elsewhere; a space separates the keystrokes of a sequence.</summary>
+    public static string Keys(string keys) =>
+        string.Join(" ", keys.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(static k => Keystroke.Parse(k).ToString()));
+
+    /// <summary>A control under its caption, which names <paramref name="named"/> for a screen reader: the field in a row of more than the field.</summary>
+    public static Node Labelled(string label, Node control, Node named)
+    {
+        var caption = Text(label).TextSm().TextColor(static t => t.TextMuted);
+        named.LabelledBy(caption);
+        return Div().FlexCol().Gap(6).Children(caption, control);
+    }
+
+    /// <summary>A value under its caption, which stays the value's own: a readout, not a control.</summary>
+    public static Node Captioned(string label, Node value) =>
+        Div().FlexCol().Gap(6).Children(Text(label).TextSm().TextColor(static t => t.TextMuted), value);
 
     /// <summary>A named value that follows what it reads.</summary>
     public static Node Stat(string label, Action<TextBuilder> value) =>

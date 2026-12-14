@@ -24,6 +24,7 @@
   <ItemGroup>
     <ProjectReference Include="../../samples/Iodine.CSUI.Apps/Iodine.CSUI.Apps.csproj" />
     <ProjectReference Include="../../samples/Iodine.CSUI.Tracker/Iodine.CSUI.Tracker.csproj" />
+    <ProjectReference Include="../../samples/Iodine.CSUI.Playground/Iodine.CSUI.Playground.csproj" />
     <ProjectReference Include="../../src/Iodine.CSUI.Testing/Iodine.CSUI.Testing.csproj" />
     <ProjectReference Include="../../src/Iodine.Headless.CSUI/Iodine.Headless.CSUI.csproj" />
     <ProjectReference Include="../../src/Iodine.CSUI.Skins.Mac/Iodine.CSUI.Skins.Mac.csproj" />

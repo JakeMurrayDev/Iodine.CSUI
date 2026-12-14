@@ -127,6 +127,11 @@ public static unsafe class Platform
             throw new InvalidOperationException("Iodine: SDL_Init failed: " + SDL_GetError());
         }
 
+        if (ApartmentAdvice() is { } advice)
+        {
+            Diagnostics.Report(DiagnosticOrigin.Platform, advice);
+        }
+
         s_wakeEvent = SDL_RegisterEvents(1);
         SDL_AddEventWatch(&Watch, IntPtr.Zero);
         s_thread = Environment.CurrentManagedThreadId;
@@ -135,6 +140,17 @@ public static unsafe class Platform
         SynchronizationContext.SetSynchronizationContext(s_dispatcher.SynchronizationContext);
         s_started = true;
     }
+
+    /// <summary>
+    /// What an app whose UI thread can't use OLE on Windows is told, or null where nothing is wrong: drag and drop
+    /// between apps and input methods need a single-threaded apartment, and a Main without <c>[STAThread]</c>, as
+    /// statements at the top of a file are, runs in a multithreaded one, which can't be changed once it runs.
+    /// </summary>
+    internal static string? ApartmentAdvice() =>
+        OperatingSystem.IsWindows() && Thread.CurrentThread.GetApartmentState() != ApartmentState.STA
+            ? "The UI thread is in a multithreaded apartment, where Windows' drag and drop between apps and its input methods "
+                + "don't work: declare Main with [STAThread], which statements at the top of a file can't do."
+            : null;
 
     static void SetHint(ReadOnlySpan<byte> name, ReadOnlySpan<byte> value)
     {
@@ -1117,7 +1133,9 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
     /// <summary>
     /// Makes the renderer again on the context's new device after a loss, and configures the surface for it: the
-    /// scene is then drawn whole, glyphs and images uploaded again.
+    /// scene is then drawn whole, glyphs and images uploaded again. Where the surface is Vulkan's (Windows, Linux) it
+    /// is made again rather than configured for the new device, as a swapchain can't pass from one device to another.
+    /// The old renderer goes last: it may hold the old device's last reference, which must outlive the old surface.
     /// </summary>
     /// <returns><see langword="true"/> when the window can draw; <see langword="false"/> while there is no device.</returns>
     bool Renew()
@@ -1128,8 +1146,14 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         }
 
         var renderer = new SceneRenderer(Gpu, _format, Text) { ClearColor = _renderer.ClearColor };
-        _renderer.Dispose();
-        _renderer = renderer;
+        if (!OperatingSystem.IsMacOS() && _surface != null)
+        {
+            Gpu.Api.SurfaceRelease(_surface);
+            _surface = null;
+            _surface = CreateSurface();
+            SurfacesMade++;
+        }
+
         if (_background != WindowBackground.Opaque)
         {
             _alpha = TransparentAlpha();
@@ -1137,8 +1161,14 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
         _configuredWidth = _configuredHeight = 0;
         Configure();
+        _renderer.Dispose();
+        _renderer = renderer;
         return true;
     }
+
+    /// <summary>Gets how many times the window has made its surface again for a new device, for checks.</summary>
+    /// <value>The count since the window opened.</value>
+    internal int SurfacesMade { get; private set; }
 
     internal void Handle(SDL_Event* e)
     {

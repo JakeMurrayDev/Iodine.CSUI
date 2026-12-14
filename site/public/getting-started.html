@@ -111,39 +111,47 @@
 
 <span class="k">using</span> <span class="k">static</span> Iodine.CSUI.UI;
 
-<span class="k">var</span> text = <span class="t">TextSystem</span>.<span class="f">CreateDefault</span>();
-<span class="k">using</span> <span class="k">var</span> window = <span class="k">new</span> <span class="t">PlatformWindow</span>(<span class="s">"Counter"</span>, <span class="n">480</span>, <span class="n">320</span>, text);
-<span class="k">using</span> <span class="k">var</span> ui = <span class="t">SignalWindow</span>.<span class="f">Mount</span>(window, <span class="t">Counter</span>);
-
-window.<span class="m">Input</span> += e =&gt;
+<span class="k">static</span> <span class="k">class</span> <span class="t">Program</span>
 {
-    <span class="c">// Esc quits, unless something in the UI took it.</span>
-    <span class="k">if</span> (!ui.<span class="f">Dispatch</span>(e) &amp;&amp; e <span class="k">is</span> <span class="t">KeyDownEvent</span> { <span class="m">Key</span>: <span class="t">Key</span>.<span class="m">Escape</span> })
+    [<span class="t">STAThread</span>]
+    <span class="k">static</span> <span class="k">void</span> <span class="f">Main</span>()
     {
-        window.<span class="f">Close</span>();
+        <span class="k">var</span> text = <span class="t">TextSystem</span>.<span class="f">CreateDefault</span>();
+        <span class="k">using</span> <span class="k">var</span> window = <span class="k">new</span> <span class="t">PlatformWindow</span>(<span class="s">"Counter"</span>, <span class="n">480</span>, <span class="n">320</span>, text);
+        <span class="k">using</span> <span class="k">var</span> ui = <span class="t">SignalWindow</span>.<span class="f">Mount</span>(window, <span class="t">Counter</span>);
+
+        window.<span class="m">Input</span> += e =&gt;
+        {
+            <span class="c">// Esc quits, unless something in the UI took it.</span>
+            <span class="k">if</span> (!ui.<span class="f">Dispatch</span>(e) &amp;&amp; e <span class="k">is</span> <span class="t">KeyDownEvent</span> { <span class="m">Key</span>: <span class="t">Key</span>.<span class="m">Escape</span> })
+            {
+                window.<span class="f">Close</span>();
+            }
+        };
+        window.<span class="m">Frame</span> += () =&gt; ui.<span class="f">Draw</span>();
+        window.<span class="f">Run</span>();
     }
-};
-window.<span class="m">Frame</span> += () =&gt; ui.<span class="f">Draw</span>();
-window.<span class="f">Run</span>();
 
-<span class="k">static</span> <span class="t">Node</span> <span class="f">Counter</span>()
-{
-    <span class="k">var</span> count = <span class="f">Signal</span>(<span class="n">0</span>);
+    <span class="k">static</span> <span class="t">Node</span> <span class="f">Counter</span>()
+    {
+        <span class="k">var</span> count = <span class="f">Signal</span>(<span class="n">0</span>);
 
-    <span class="k">return</span> <span class="f">Div</span>().<span class="f">SizeFull</span>().<span class="f">Flex</span>().<span class="f">ItemsCenter</span>().<span class="f">JustifyCenter</span>().<span class="f">Gap</span>(<span class="n">12</span>)
-        .<span class="f">Bg</span>(t =&gt; t.<span class="m">Background</span>).<span class="f">TextColor</span>(t =&gt; t.<span class="m">Text</span>).<span class="f">TextLg</span>()
-        .<span class="f">Child</span>(<span class="f">Text</span>(t =&gt; t.<span class="f">Append</span>(<span class="s">$"Clicked </span><span class="si">{</span>count.<span class="m">Value</span><span class="si">}</span><span class="s"> times"</span>)))
-        .<span class="f">Child</span>(<span class="f">Div</span>().<span class="f">Px</span>(<span class="n">14</span>).<span class="f">Py</span>(<span class="n">6</span>).<span class="f">Rounded</span>(<span class="n">6</span>).<span class="f">Cursor</span>(<span class="t">CursorStyle</span>.<span class="m">Pointer</span>)
-            .<span class="f">Bg</span>(t =&gt; t.<span class="m">Accent</span>).<span class="f">TextColor</span>(t =&gt; t.<span class="m">TextOnAccent</span>)
-            .<span class="f">Hover</span>(s =&gt; s.<span class="f">Bg</span>(t =&gt; t.<span class="m">AccentHover</span>))
-            .<span class="f">OnClick</span>(_ =&gt; count.<span class="m">Value</span>++)
-            .<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Add one"</span>)));
+        <span class="k">return</span> <span class="f">Div</span>().<span class="f">SizeFull</span>().<span class="f">Flex</span>().<span class="f">ItemsCenter</span>().<span class="f">JustifyCenter</span>().<span class="f">Gap</span>(<span class="n">12</span>)
+            .<span class="f">Bg</span>(t =&gt; t.<span class="m">Background</span>).<span class="f">TextColor</span>(t =&gt; t.<span class="m">Text</span>).<span class="f">TextLg</span>()
+            .<span class="f">Child</span>(<span class="f">Text</span>(t =&gt; t.<span class="f">Append</span>(<span class="s">$"Clicked </span><span class="si">{</span>count.<span class="m">Value</span><span class="si">}</span><span class="s"> times"</span>)))
+            .<span class="f">Child</span>(<span class="f">Div</span>().<span class="f">Px</span>(<span class="n">14</span>).<span class="f">Py</span>(<span class="n">6</span>).<span class="f">Rounded</span>(<span class="n">6</span>).<span class="f">Cursor</span>(<span class="t">CursorStyle</span>.<span class="m">Pointer</span>)
+                .<span class="f">Bg</span>(t =&gt; t.<span class="m">Accent</span>).<span class="f">TextColor</span>(t =&gt; t.<span class="m">TextOnAccent</span>)
+                .<span class="f">Hover</span>(s =&gt; s.<span class="f">Bg</span>(t =&gt; t.<span class="m">AccentHover</span>))
+                .<span class="f">OnClick</span>(_ =&gt; count.<span class="m">Value</span>++)
+                .<span class="f">Child</span>(<span class="f">Text</span>(<span class="s">"Add one"</span>)));
+    }
 }</code></pre></div>
 
 <p>The window shows “Clicked 0 times” and a button. Each click adds one, and only the text changes.</p>
 
 <h3 id="opening-the-window">Opening the window<a class="anchor" href="#opening-the-window"><span aria-hidden="true">#</span><span class="visually-hidden">Link to this section</span></a></h3>
 <ul>
+  <li><code>[STAThread]</code> puts the thread that runs <code>Main</code>, the UI thread, in a single-threaded apartment. Windows needs one for drag and drop between apps and for input methods, and statements at the top of a file run in a multithreaded one, which can't be changed once they run; so the program declares its <code>Main</code>. Elsewhere it does nothing.</li>
   <li><code>TextSystem.CreateDefault()</code> loads the system's fonts and the shaper. Every window on the thread can share it.</li>
   <li><code>new PlatformWindow(…)</code> opens an operating-system window with a GPU surface.</li>
   <li><code>SignalWindow.Mount(window, Counter)</code> calls <code>Counter</code> once and keeps the tree it returns. From here on, the window updates that tree in place.</li>

@@ -47,7 +47,7 @@ static class ServicesPage
                 Text("A provided theme").SemiBold(),
                 Kit.Note("Token bindings, state styles and fields inside read the provided theme."),
                 Kit.Row(Kit.Primary("Primary", () => { }), Kit.Button("Plain", () => { })),
-                Kit.Field(TextField(placeholder: "A field")).W(200));
+                Kit.Field(TextField(placeholder: "A field")).W(200).Label("A field"));
 
         return Kit.Section("Themes",
             "Colours come from named tokens, bound with .Bg(t => t.Surface). A switch of theme re-runs those bindings " +
@@ -91,7 +91,7 @@ static class ServicesPage
                 Div().P(10).Rounded(8).Border(2).BorderColor(static t => t.Border).FlexCol().Gap(6)
                     .FocusWithin(static s => s.BorderColor(static t => t.Accent))
                     .Transition(StyleProps.BorderColor, 150)
-                    .Children(Text("Focus within").TextXs().TextColor(static t => t.TextMuted), Kit.Field(TextField(placeholder: "Click me")).W(180)),
+                    .Children(Text("Focus within").TextXs().TextColor(static t => t.TextMuted), Kit.Field(TextField(placeholder: "Click me")).W(180).Label("Click me")),
                 Kit.Switch("Disable the box", disabled)));
     }
 
@@ -130,8 +130,8 @@ static class ServicesPage
               {
                 // Comments and trailing commas are fine.
                 "bindings": {
-                  "secondary-g secondary-w": ["playground::GoToPage", 1],   // a sequence: ⌘G then ⌘W
-                  "secondary-[": null,                                       // ⌘[ unbound here
+                  "secondary-g secondary-w": ["playground::GoToPage", 1],   // a sequence of two keystrokes
+                  "secondary-[": null,                                       // unbound here
                 },
               },
             ]
@@ -167,7 +167,7 @@ static class ServicesPage
             "JSON keymap layers over the bindings made in code: edit it and press Load. Each mistake comes back with its " +
             "line and column, and only the binding at fault is left out.",
             Kit.Split(
-                    Kit.Field(TextArea(json, rows: 12)).H(250).Py(8).FontMono().TextSize(12).WFull(),
+                    Kit.Field(TextArea(json, rows: 12)).H(250).Py(8).FontMono().TextSize(12).WFull().Label("JSON keymap"),
                     Kit.Column(
                         Kit.Row(Kit.Primary("Load", () => Load(json.Peek())), Kit.Button("Unload", () => Load("[]"))),
                         Text(errors).TextXs().FontMono().TextColor(static t => t.TextMuted),

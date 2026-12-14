@@ -1,9 +1,39 @@
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 namespace Iodine.CSUI.Policy.Tests;
 
-public sealed class ProjectPolicyTests
+public sealed partial class ProjectPolicyTests
 {
+    [Fact]
+    public void Every_program_runs_its_windows_on_a_thread_where_Windows_can_drag_and_compose_text()
+    {
+        var violations = new Violations();
+        var programs = new[] { "samples", "bench" }
+            .SelectMany(d => Directory.EnumerateFiles(Path.Combine(Repository.Root, d), "Program.cs", SearchOption.AllDirectories))
+            .Append(Path.Combine(Repository.TemplateContent("iodine-app"), "src", "IodineApp", "Program.cs"))
+            .Where(f => !Repository.Relative(f).Contains("/bin/", StringComparison.Ordinal) && !Repository.Relative(f).Contains("/obj/", StringComparison.Ordinal))
+            .ToList();
+        programs.Should().HaveCountGreaterThan(4);
+        foreach (string file in programs)
+        {
+            if (!StaMain().IsMatch(File.ReadAllText(file)))
+            {
+                violations.Add(Repository.Relative(file), "must declare Main with [STAThread]: on Windows, OLE drag and drop and input methods need the UI thread in a single-threaded apartment, and statements at the top of a file run in a multithreaded one.");
+            }
+        }
+
+        if (!ReadmePolicyTests.Regions().TryGetValue("main", out string? main) || !StaMain().IsMatch(main))
+        {
+            violations.Add("site/snippets", "the guide's main region must be the program's Main, declared with [STAThread].");
+        }
+
+        violations.AssertNone("Programs run their windows on an STA thread");
+    }
+
+    [GeneratedRegex(@"\[STAThread\]\s*(?:(?:public|internal|private)\s+)?static\s+(?:void|int)\s+Main\(")]
+    private static partial Regex StaMain();
+
     static readonly Dictionary<string, string[]> AllowedReferences = new(StringComparer.Ordinal)
     {
         ["Iodine.CSUI.Core"] = [],
@@ -211,9 +241,11 @@ public sealed class ProjectPolicyTests
         }
 
         string program = File.ReadAllText(Path.Combine(app, "src", "IodineApp", "Program.cs")).Replace("\r\n", "\n", StringComparison.Ordinal);
-        if (!program.Contains(regions["program"].Replace("\"Counter\"", "\"IodineApp\"", StringComparison.Ordinal), StringComparison.Ordinal))
+        string main = string.Join("\n", regions["main"].Replace("\"Counter\"", "\"IodineApp\"", StringComparison.Ordinal)
+            .Split('\n').Select(l => l.Length > 0 ? "    " + l : l));
+        if (!program.Contains(main, StringComparison.Ordinal))
         {
-            violations.Add("iodine-app/src/IodineApp/Program.cs", "must hold the guide's program region, with the app's name as the window's title.");
+            violations.Add("iodine-app/src/IodineApp/Program.cs", "must hold the guide's main region in Program, with the app's name as the window's title.");
         }
 
         violations.AssertNone("The app template");

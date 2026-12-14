@@ -69,6 +69,9 @@ static class ListsPage
 
         void Jump(int index, ScrollAlign align) => list.ScrollToIndex(index, align, animate.Peek());
 
+        var goTo = Kit.Field(TextField(target)).W(110).FontMono()
+            .FilterEdits(static (text, start, end, insert, source) => insert.IndexOfAnyExcept("0123456789") < 0);
+
         return Kit.Section("100,000 messages",
             "Rows differ in height: click one to expand it, or star it. Expanded and starred are RowState: kept with " +
             "the message, not the row, so they survive the row being reused for another message.",
@@ -80,15 +83,14 @@ static class ListsPage
                         Kit.Button("Middle", () => Jump(inbox.Length / 2, ScrollAlign.Center)),
                         Kit.Button("End", () => Jump(inbox.Length - 1, ScrollAlign.End))),
                     Kit.Labelled("Go to message", Div().Flex().Gap(6).Children(
-                        Kit.Field(TextField(target)).W(110).FontMono()
-                            .FilterEdits(static (text, start, end, insert, source) => insert.IndexOfAnyExcept("0123456789") < 0),
+                        goTo,
                         Kit.Primary("Go", () =>
                         {
                             if (int.TryParse(target.Peek(), out int n))
                             {
                                 Jump(Math.Clamp(n - 1, 0, inbox.Length - 1), ScrollAlign.Start);
                             }
-                        }))),
+                        })), goTo),
                     Kit.Switch("Glide", animate),
                     Kit.Button("Collapse and unstar all", () => { expanded.Clear(); starred.Clear(); }),
                     Kit.Stat("rows made for 100,000 items", t => t.Append(rows.Value)))));

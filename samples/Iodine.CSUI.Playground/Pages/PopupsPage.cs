@@ -42,7 +42,7 @@ static class PopupsPage
                                     () => tip.Status))));
                     }
                     return Div().Py(30).Flex().Gap(8).JustifyCenter().Children(
-                        Tip("✂", "Cut", "⌘X"), Tip("⧉", "Copy", "⌘C"), Tip("📋", "Paste", "⌘V"), Tip("↶", "Undo", "⌘Z"));
+                        Tip("✂", "Cut", Kit.Keys("secondary-x")), Tip("⧉", "Copy", Kit.Keys("secondary-c")), Tip("📋", "Paste", Kit.Keys("secondary-v")), Tip("↶", "Undo", Kit.Keys("secondary-z")));
                 }),
                 Kit.Column(
                     Kit.Labelled("Side", Kit.Segmented(side, (Side.Top, "Top"), (Side.Bottom, "Bottom"), (Side.Left, "Left"), (Side.Right, "Right"))),

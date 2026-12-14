@@ -24,7 +24,7 @@ static class InputsPage
                 Kit.Rebuild(() => (int)max.Value, m => new Input(name)
                 {
                     OnChange = (text, ref details) => { if (text.Length > m) { details.Cancel(); refused.Value++; } },
-                }.Root(Kit.Field(TextField(placeholder: $"At most {m} characters")).W(300))),
+                }.Root(Kit.Field(TextField(placeholder: $"At most {m} characters")).W(300).Label("Name"))),
                 Kit.Column(
                     Kit.Slider("Longest", max, 1, 40),
                     Text(t => t.Append($"{name.Value.Length} characters · {refused.Value} edits refused")).TextSm())));
@@ -35,7 +35,7 @@ static class InputsPage
         field.Group(Div().Flex().Rounded(6).Border(1).BorderColor(static t => t.Border).OverflowHidden().Children(
             field.Decrement(Div().W(32).Flex().ItemsCenter().JustifyCenter().Cursor(CursorStyle.Pointer)
                 .Hover(static s => s.Bg(static t => t.SurfaceRaised)).Child(Text("−"))),
-            field.Input(TextField().W(110).H(32).Px(8).TextCenter().FontMono().BorderL(1).BorderR(1).BorderColor(static t => t.Border)),
+            field.Input(TextField().W(110).H(32).Px(8).TextCenter().FontMono().BorderL(1).BorderR(1).BorderColor(static t => t.Border).Label(label)),
             field.Increment(Div().W(32).Flex().ItemsCenter().JustifyCenter().Cursor(CursorStyle.Pointer)
                 .Hover(static s => s.Bg(static t => t.SurfaceRaised)).Child(Text("+"))))));
 
@@ -161,7 +161,7 @@ static class InputsPage
                             row.Child(Separator.Root(Div().W(10).H(2).Bg(static t => t.BorderStrong)));
                         }
 
-                        row.Child(otp.Input(TextField().W(40).H(48).TextCenter().TextXl().FontMono().Rounded(8).Border(1)
+                        row.Child(otp.Input(TextField().Label($"Digit {i + 1} of {k.Item2}").W(40).H(48).TextCenter().TextXl().FontMono().Rounded(8).Border(1)
                             .BorderColor(static t => t.Border)
                             .When(NodeStates.Filled, static s => s.BorderColor(static t => t.BorderStrong))
                             .When(NodeStates.Focused, static s => s.BorderColor(static t => t.Accent))));

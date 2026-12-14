@@ -31,28 +31,28 @@ static Node Counter()
 
 `Counter` runs once and returns a tree of nodes. The text reads `count.Value`, so it follows the signal: a click rewrites those characters, nothing else is rebuilt or laid out, and nothing is allocated. The colours come from the theme and follow the system's light or dark mode.
 
-This opens it in a window. With the usings first and `Counter` after, it is the whole `Program.cs`:
+This opens it in a window. With both in a `static class Program` and the usings first, it is the whole `Program.cs`. `[STAThread]` is for Windows, where drag and drop between apps and input methods need the UI thread in a single-threaded apartment, which statements at the top of a file can't ask for:
 
-<!-- region: usings program -->
+<!-- region: main -->
 ```csharp
-using Iodine.CSUI;
-
-using static Iodine.CSUI.UI;
-
-var text = TextSystem.CreateDefault();
-using var window = new PlatformWindow("Counter", 480, 320, text);
-using var ui = SignalWindow.Mount(window, Counter);
-
-window.Input += e =>
+[STAThread]
+static void Main()
 {
-    // Esc quits, unless something in the UI took it.
-    if (!ui.Dispatch(e) && e is KeyDownEvent { Key: Key.Escape })
+    var text = TextSystem.CreateDefault();
+    using var window = new PlatformWindow("Counter", 480, 320, text);
+    using var ui = SignalWindow.Mount(window, Counter);
+
+    window.Input += e =>
     {
-        window.Close();
-    }
-};
-window.Frame += () => ui.Draw();
-window.Run();
+        // Esc quits, unless something in the UI took it.
+        if (!ui.Dispatch(e) && e is KeyDownEvent { Key: Key.Escape })
+        {
+            window.Close();
+        }
+    };
+    window.Frame += () => ui.Draw();
+    window.Run();
+}
 ```
 
 ## Install

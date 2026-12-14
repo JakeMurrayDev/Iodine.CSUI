@@ -42,12 +42,13 @@ dotnet test
 
 <p>The template's <code>Program.cs</code> opens the window, and <code>Counter.cs</code> holds the view. Written as one file, the whole program is this:</p>
 
-<snippet name="usings program counter" title="Program.cs"/>
+<snippet name="usings app" title="Program.cs"/>
 
 <p>The window shows “Clicked 0 times” and a button. Each click adds one, and only the text changes.</p>
 
 <h3>Opening the window</h3>
 <ul>
+  <li><code>[STAThread]</code> puts the thread that runs <code>Main</code>, the UI thread, in a single-threaded apartment. Windows needs one for drag and drop between apps and for input methods, and statements at the top of a file run in a multithreaded one, which can't be changed once they run; so the program declares its <code>Main</code>. Elsewhere it does nothing.</li>
   <li><code>TextSystem.CreateDefault()</code> loads the system's fonts and the shaper. Every window on the thread can share it.</li>
   <li><code>new PlatformWindow(…)</code> opens an operating-system window with a GPU surface.</li>
   <li><code>SignalWindow.Mount(window, Counter)</code> calls <code>Counter</code> once and keeps the tree it returns. From here on, the window updates that tree in place.</li>

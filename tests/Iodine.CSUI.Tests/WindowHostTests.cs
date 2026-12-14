@@ -34,6 +34,7 @@ public class WindowHostTests
         public readonly List<DragData> SystemDrags = new();
         public bool TakesSystemDrags = true;
         public bool StartSystemDrag(DragData data) { SystemDrags.Add(data); return TakesSystemDrags; }
+        public string Title { get; set; } = "";
     }
 
     static readonly TextSystem Text = TextSystem.CreateDefault();
@@ -41,6 +42,27 @@ public class WindowHostTests
     static Point Inside(Node n, float dx = 4, float dy = 4) => new(n.WindowPosition.X + dx, n.WindowPosition.Y + dy);
 
     sealed record Photo(string Path);
+
+    [Fact]
+    public void A_screen_reader_hears_the_window_by_its_title_as_it_is_now()
+    {
+        if (!AccessKit.Available)
+        {
+            throw Xunit.Sdk.SkipException.ForSkip("AccessKit's native library isn't shipped for this platform yet");
+        }
+
+        var host = new RecordingHost(Text) { Title = "Board · 42 ms" };
+        var window = SignalWindow.Mount(host, () => Div().SizeFull().Child(Text("Board")));
+        window.Draw();
+        window.AccessKitUpdate(full: true).Should().Contain("label: \"Board · 42 ms\"");
+
+        host.Title = "Board · 3 ms";
+        window.AccessTitleChanged.Should().BeTrue("a changed title is news even in a frame that drew nothing");
+        window.AccessKitUpdate(full: false).Should().Contain("label: \"Board · 3 ms\"", "the window's name follows its title");
+        window.AccessTitleChanged.Should().BeFalse();
+        window.AccessKitUpdate(full: false).Should().NotContain("Board", "a title already sent isn't sent again");
+        window.Dispose();
+    }
 
     [Fact]
     public void A_drag_that_leaves_the_window_passes_to_the_OS_with_what_DragOut_gives_and_ends_in_the_app()
