@@ -136,10 +136,10 @@ Derived from the `cascade.*`, `state.*` and `tokens.*` probes. Painted pixels we
 |---|---|---|---|
 | Two plain setters | The later call | `cascade.last-setter` | yes |
 | Two recipes | The later one, where they clash; both still run | `cascade.recipe-twice` | yes |
-| A plain setter and a binding, most properties | Whichever wrote last | `cascade.setter-over-binding.width` | yes |
+| A plain setter and a binding, most properties | Whichever wrote last, so the binding returns when its signal changes | `cascade.setter-over-binding.width`, `cascade.replaced` | **no** |
 | A plain setter and a bound **background**, no state style on the node | The binding, always | `cascade.setter-over-binding` | **no** |
 | The same, once the node has any state style | Whichever wrote last | `cascade.setter-later.hover` | **no**: adding `.Hover(…)` changes who wins |
-| Two bindings to one property | Whichever ran last, so it changes as signals do | `cascade.two-bindings` | surprising |
+| Two bindings to one property | Whichever ran last, so it changes as signals do | `cascade.two-bindings`, `cascade.replaced` | **no** |
 | Base and an active state | The state. A base written meanwhile shows when the state ends | `cascade.base-under-state` | yes |
 | Two active states | The higher bit in `NodeStates`, whatever order they were written in | `cascade.state-order` | yes, undocumented |
 | Two styles for one state | Merged, the later winning | `cascade.same-state` | yes |
@@ -186,8 +186,8 @@ Each has a failing probe today and a named permanent guard. No product code was 
 
 - **Problem.** `node.Bg(red)` over a bound blue paints blue. Add any state style to the node and it paints red. `node.Style` reads back no background at all in the first case.
 - **Cause.** A bound background is kept beside the style, unless the node has state styles ([`UiStore.Style.cs:87`](../../../src/Iodine.CSUI/Nodes/UiStore.Style.cs#L87)).
-- **Probes.** `cascade.setter-over-binding`, `cascade.setter-later.hover`, `cascade.style-reads`.
-- **Guard.** A theory: every property × {plain, bound} × {with, without a state style} gives one answer. [The rule itself is the open decision](README.md#the-decision-i-need).
+- **Probes.** `cascade.setter-over-binding`, `cascade.setter-later.hover`, `cascade.style-reads`, `cascade.replaced`.
+- **Guard.** A theory: every property × {plain, bound} × {with, without a state style} gives one answer, before and after the binding's signal changes: [the later declaration](README.md#decided-the-last-declaration-wins).
 
 ### 6. Accessibility keeps an old value after a composing field is set (issue 27)
 
