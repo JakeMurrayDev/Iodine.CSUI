@@ -32,7 +32,7 @@ public static class Runner
 
     static int Usage()
     {
-        Console.WriteLine("check [id prefix] | shots [folder] | measure [avatars|large|theme|tracks|setters|readback] | profiles [contract|collections|posts]");
+        Console.WriteLine("check [id prefix] | shots [folder] | measure [avatars|large|theme|tracks|setters|readback|burst|eviction] | profiles [contract|collections|posts]");
         return 2;
     }
 

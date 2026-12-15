@@ -25,6 +25,8 @@ public static class Measure
         if (only is "" or "tracks") { Tracks(); }
         if (only is "" or "setters") { Setters(); }
         if (only is "" or "readback") { Readback(); }
+        if (only is "" or "burst") { Burst(); }
+        if (only is "" or "eviction") { Eviction(); }
         return 0;
     }
 
@@ -343,5 +345,58 @@ public static class Measure
                 return 0;
             }, w, h, 1);
         }
+    }
+
+    /// <summary>A large tree appears and goes, the thread is trimmed, and it appears again.</summary>
+    static void Burst()
+    {
+        Console.WriteLine("\nA burst of 5,000 boxes: mount and draw, before and after a trim (ms; managed bytes; bytes the store keeps)");
+        var on = Signal(false);
+        Kit.Gpu(() => Div().SizeFull().Flex().FlexCol().Show(() => on.Value, static () => Div().Flex().FlexCol().Children([.. Enumerable.Range(0, 5000).Select(static i => Div().H(4).Bg(Rgba.White))])), (w, _) =>
+        {
+            void Step(string name, Action act)
+            {
+                long from = GC.GetAllocatedBytesForCurrentThread();
+                long t = Stopwatch.GetTimestamp();
+                act();
+                w.Draw();
+                Console.WriteLine($"  {name,-34}{Stopwatch.GetElapsedTime(t).TotalMilliseconds,8:0.00}{GC.GetAllocatedBytesForCurrentThread() - from,14:N0}{ReservedBytes,14:N0}");
+            }
+
+            for (int i = 0; i < 60; i++) { on.Value = !on.Peek(); w.Draw(); }
+            on.Value = false;
+            w.Draw();
+            Step("appears, warm", () => on.Value = true);
+            Step("goes", () => on.Value = false);
+            Step("trimmed", TrimExcess);
+            Step("appears, first after the trim", () => on.Value = true);
+            Step("goes", () => on.Value = false);
+            Step("appears, second after the trim", () => on.Value = true);
+            return 0;
+        });
+    }
+
+    /// <summary>Images shown one after another until their pages pass the budget, then the first again.</summary>
+    static void Eviction()
+    {
+        Console.WriteLine("\n24 images of 2048 px, one shown a frame, then the first again");
+        ImageData[] images = [.. Enumerable.Range(0, 24).Select(static i =>
+        {
+            var pixels = new byte[2048 * 2048 * 4];
+            for (int k = 0; k < pixels.Length; k += 4) { pixels[k] = (byte)(i * 10); pixels[k + 1] = 100; pixels[k + 2] = 200; pixels[k + 3] = 255; }
+            return ImageData.FromRgba(2048, 2048, pixels, premultiplied: true);
+        })];
+        var at = Signal(0);
+        Kit.Gpu(() => Div().SizeFull().For(() => new[] { at.Value }, i => Image(images[i]).Size(200)), (w, host) =>
+        {
+            long most = 0;
+            for (int i = 0; i < images.Length; i++) { at.Value = i; w.Draw(); most = Math.Max(most, Pages(host.Text).Bytes); }
+            var full = Pages(host.Text);
+            long t = Stopwatch.GetTimestamp();
+            at.Value = 0;
+            w.Draw();
+            Console.WriteLine($"  most held {most / 1048576.0:0} MB, at the end {full.Bytes / 1048576.0:0} MB in {full.Pages} pages for {full.Images} images; the first drawn again in {Stopwatch.GetElapsedTime(t).TotalMilliseconds:0.0} ms, pixel {host.Pixel(100, 100)}");
+            return 0;
+        });
     }
 }
