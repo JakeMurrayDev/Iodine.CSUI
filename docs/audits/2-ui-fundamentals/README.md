@@ -39,7 +39,7 @@ Effort: **S** one file and its test; **M** several files in one subsystem; **L**
 |---|---|---|---|---|---|
 | 7 | Every design system writes the same token bridge | **Built:** one typed slot, `theme.With(tokens)` and `theme.Get<Tokens>()`. Like [Flutter's `ThemeExtension`](https://api.flutter.dev/flutter/material/ThemeExtension-class.html) without the interpolation | Unseal `Theme`: ties tokens to its 17 colours. A context: state styles can't read one today | styling, S | Harbor deletes its table; `tokens.typed` |
 | 8 | 100 avatars over ten files decode 100 times; opening a file blocks the UI | **Built:** one load a file, by path, time and length, opened on the pool | Each app writes 73 lines, and `Avatar` can't use them | images, M | At most 10 decodes and 1 MB; `image.load.open` |
-| 9 | A 4K photo stalls the UI thread for 32 ms | **Built:** smaller levels are made as an image is decoded | GPU levels: a new pass. Integer averages: still 8 ms | images, S–M | A 4K first frame under 8.3 ms on the same machine |
+| 9 | A 4K photo stalls the UI thread for 32 ms | **Built:** smaller levels are made as an image is decoded, so it holds the UI thread for 5.5 ms, the upload | GPU levels: a new pass. Integer averages: still 8 ms | images, S–M | A 4K first frame under 8.3 ms on the same machine |
 | 10 | `Avatar` takes only a path, and recycled ones misname people | **Built:** it takes an image or a loader, and its alternative text is a function | `alt: null` and rely on the row | headless, S | `people.image.source`, `people.alt.recycled` |
 | 11 | A big card grid builds everything; arrows know one axis | A grid layout for `VirtualList`, and two-way keys in `SelectableList` | `IListLayout` is public, so an app could write one | collections, M–L | 5,000 cards in under 300 nodes; `people.keys.grid` |
 | 12 | The app can't know about reduced motion, contrast, transparency or text size | Four signals, read from the OS. The framework's own motion obeys the first | App-made settings, which the person has already set elsewhere | platform, M | `motion.reduced`, on macOS first |
@@ -54,7 +54,7 @@ Effort: **S** one file and its test; **M** several files in one subsystem; **L**
 
 | | What | Why here |
 |---|---|---|
-| **P2** | Text dump of the access tree, picture comparison and a contrast rule in `Iodine.CSUI.Testing`; then the [Bridge example](visual-suite.md) | It would have caught three of the six P0s: 1, 2 and 3 |
+| **P2** | **Built:** picture comparison and a contrast rule in `Iodine.CSUI.Testing`. The text dump was there already, as `Snapshot()`. Next, the [Bridge example](visual-suite.md) | It would have caught three of the six P0s: 1, 2 and 3 |
 | **P2** | Debug messages for: a layout rule that never settles, a signal or context read in a state style | Three silent mistakes |
 | **P2** | Document the precedence table and `When(NodeStates.None, …)` | Already true, only unwritten |
 | **P2** | Letter spacing, underline and mixed runs in static text; side colours; several and inset shadows; a form error summary | Each is common and has a workaround |

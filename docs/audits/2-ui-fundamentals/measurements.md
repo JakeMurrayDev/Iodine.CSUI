@@ -22,6 +22,15 @@ All use one atlas page and one draw of it. A queued upload is a copy into that p
 
 The shared loader is [73 lines of consumer code](../../../eng/audit-2/Harbor/SharedImages.cs). `image.shared.consumer` shows that one caller's cancel leaves the others, a failure is retried, and a changed file loads again. Recycled rows are covered by `people.image.delayed`.
 
+**Since [item 8](README.md) was built** (16 December 2026, JIT, the same program, on a machine busy with other work, so the times are upper bounds):
+
+| Path | Time, ms | Managed allocation | Queued uploads |
+|---|---|---|---|
+| A consumer's shared loader | 6.05 / 12.40 / 43.56 | 0.23 MB | 10 |
+| `UI.Image(path)` | 3.22 / 3.53 / 3.65 | 0.19 MB | 10 |
+| `ImageData.LoadAsync` each | 3.76 / 4.19 / 7.53 | 0.22 MB | 10 |
+| Headless `Avatar` | 3.36 / 7.47 / 8.44 | 0.51 MB | 10 |
+
 **Eviction.** 24 images of 2,048 px, one shown a frame: pages hold at 256 MB and 12 images, the budget. Showing an evicted one again takes 18 ms, because its smaller levels are built again.
 
 ### 2. First placement of a large image: confirmed, and on the UI thread
@@ -48,6 +57,17 @@ A 1080p photo misses a 120 Hz frame (8.3 ms). A 4K photo misses one frame at 60 
 | Integer averages instead of floats | 8.4 ms (control) | gamma-space rounding; not compared by eye | same | everywhere |
 | Decode at the size shown | about 0 | sharp at that size, blurred if it grows | smallest | everywhere; needs the size first |
 | Build levels on the GPU | not measured | depends on the filter | none on the CPU | a new render or compute pass |
+
+**Since [item 9](README.md) was built** (the same day and conditions), an image decoded from a file's bytes has its levels when it is first drawn:
+
+| Size | First frame, median | …of which paint | Upload and encode | Waiting for the GPU | Allocated in `Draw` |
+|---|---|---|---|---|---|
+| 1920×1080, from its pixels | 11.8 | 7.2 | 1.7 | 2.6 | 2.8 MB |
+| 1920×1080, decoded | 4.4 | 0.01 | 1.8 | 2.6 | 51 KB |
+| 3840×2160, from its pixels | 37.3 | 27.9 | 5.2 | 3.8 | 10.9 MB |
+| 3840×2160, decoded | 9.5 | 0.02 | 5.5 | 3.9 | 51 KB |
+
+A 4K photo now holds the UI thread for about 5.5 ms, the upload, which fits a 120 Hz frame. The whole first frame with the wait for the GPU, which a window doesn't sit out, is still over 8.3 ms.
 
 **Recommendation.** Build levels in `LoadAsync`, from an option on by default. It is the smallest change, and every loader gets it. Keep the paint path for images made by `FromRgba`.
 

@@ -1,0 +1,181 @@
+using AwesomeAssertions;
+
+using Iodine.CSUI.Testing;
+
+using Xunit;
+
+using static Iodine.CSUI.UI;
+
+namespace Iodine.CSUI.Tests;
+
+public sealed class PictureTests(GpuFixture gpu) : IClassFixture<GpuFixture>, IDisposable
+{
+    readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("iodine-pictures-");
+
+    public void Dispose() => _folder.Delete(recursive: true);
+
+    static readonly Rgba White = Rgba.Hex(0xFFFFFF), Black = Rgba.Hex(0x000000);
+    static readonly Size Small = new(240, 120);
+
+    void Show(Func<Node> app, Action<TestWindow> test, float scale = 2)
+    {
+        if (gpu.Gpu is null)
+        {
+            throw gpu.Missing();
+        }
+
+        TestWindow.Run(() =>
+        {
+            using var w = new TestWindow(app, Small, scale);
+            test(w);
+        });
+    }
+
+    static Node Page() => Div().SizeFull().Bg(White).TextColor(Black).P(10);
+
+    [Fact]
+    public void A_picture_is_the_window_as_it_is_now()
+    {
+        Rgba red = Rgba.Hex(0xFF0000), blue = Rgba.Hex(0x0000FF);
+        var on = new Signal<bool>[1];
+        Show(() =>
+        {
+            on[0] = Signal(false);
+            return Page().Child(Div().W(50).H(50).Bg(() => on[0].Value ? blue : red));
+        }, w =>
+        {
+            var before = w.Picture();
+            (before.Width, before.Height, before.Scale).Should().Be((480, 240, 2f));
+            before.ColorAt(new Point(20, 20)).Should().Be(red);
+            before.ColorAt(new Point(100, 100)).Should().Be(White);
+
+            on[0].Value = true;
+            var after = w.Picture();
+            after.ColorAt(new Point(20, 20)).Should().Be(blue);
+            after.DifferenceFrom(before).Should().Be(new PictureDifference(100 * 100, 255, new Bounds(10, 10, 50, 50)));
+        });
+    }
+
+    [Fact]
+    public void A_picture_is_what_a_headless_host_draws()
+    {
+        static Node App() => Page().Children(Text("Pictures of text"), Div().W(60).H(30).Rounded(8).Bg(Rgba.Hex(0x336699)).Opacity(0.5f));
+        Show(App, w =>
+        {
+            using var text = TextSystem.CreateDefault();
+            using var host = new HeadlessHost(gpu.Gpu!, text, Small, 2);
+            using var window = SignalWindow.Mount(host, App);
+            window.Draw();
+            w.Picture().Pixels.ToArray().Should().Equal(host.ReadPixels());
+        });
+    }
+
+    [Fact]
+    public void A_picture_is_compared_with_the_one_kept()
+    {
+        string path = Path.Combine(_folder.FullName, "page.png"), now = Path.Combine(_folder.FullName, "page.new.png"), where = Path.Combine(_folder.FullName, "page.difference.png");
+        var shade = new Signal<Rgba>[1];
+        Show(() =>
+        {
+            shade[0] = Signal(Rgba.Hex(0x808080));
+            return Page().Children(Text("Kept"), Div().Absolute().Left(100).Top(40).W(20).H(10).Bg(() => shade[0].Value));
+        }, w =>
+        {
+            FluentActions.Invoking(() => w.Picture().ShouldMatch(path)).Should().Throw<InvalidOperationException>().WithMessage("*no picture at*page.new.png*");
+            File.Exists(path).Should().BeFalse();
+            File.Move(now, path);
+            w.Picture().ShouldMatch(path, tolerance: 0);
+
+            shade[0].Value = Rgba.Hex(0x838383);
+            w.Picture().ShouldMatch(path);
+
+            shade[0].Value = Rgba.Hex(0x909090);
+            FluentActions.Invoking(() => w.Picture().ShouldMatch(path)).Should().Throw<InvalidOperationException>().WithMessage("*in 800 of 115,200 pixels, by up to 16 of 255*");
+            w.Picture().ShouldMatch(path, allowed: 800);
+            w.Picture().ShouldMatch(path, tolerance: 16);
+            Picture.Load(now, 2).DifferenceFrom(w.Picture()).Pixels.Should().Be(0);
+            var marked = Picture.Load(where, 2);
+            marked.ColorAt(new Point(110, 45)).Should().Be(Rgba.Hex(0xFF0000));
+            marked.ColorAt(new Point(200, 100)).G.Should().BeGreaterThan(0.7f);
+
+            Environment.SetEnvironmentVariable(Picture.UpdateVariable, "1");
+            try { w.Picture().ShouldMatch(path); }
+            finally { Environment.SetEnvironmentVariable(Picture.UpdateVariable, null); }
+            w.Picture().ShouldMatch(path, tolerance: 0);
+        });
+
+        Show(Page, w => FluentActions.Invoking(() => w.Picture().ShouldMatch(path)).Should().Throw<InvalidOperationException>().WithMessage("*480 × 240*240 × 120*"), scale: 1);
+    }
+
+    [Theory]
+    [InlineData(0x767676, 0xFFFFFF, 4.54)]
+    [InlineData(0x777777, 0xFFFFFF, 4.48)]
+    [InlineData(0x000000, 0xFFFFFF, 21)]
+    [InlineData(0x3366CC, 0x3366CC, 1)]
+    [InlineData(0xFF0000, 0x00FF00, 2.91)]
+    public void Contrast_is_by_the_colors_whatever_the_size_of_the_letters(int ink, int ground, double ratio)
+    {
+        TextContrast.Between(Rgba.Hex((uint)ink), Rgba.Hex((uint)ground)).Should().BeApproximately(ratio, 0.01);
+        foreach (float scale in new[] { 1f, 1.25f, 2f })
+        {
+            Show(() => Page().Bg(Rgba.Hex((uint)ground)).TextColor(Rgba.Hex((uint)ink)).Children(Text("The quick brown fox").TextSize(11), Text("Large").TextSize(40)), w =>
+            {
+                var found = w.TextContrasts();
+                found.Select(t => t.Node.Name).Should().Equal("The quick brown fox", "Large");
+                found.Should().OnlyContain(t => Math.Abs(t.Ratio - ratio) < 0.03);
+            }, scale);
+        }
+    }
+
+    [Fact]
+    public void Contrast_is_with_what_shows_behind_the_text()
+    {
+        static Node Over(Node around, string text) => around.W(200).H(20).FlexNone().Child(Text(text));
+        Rgba grey = Rgba.Hex(0x808080);
+        Show(() => Page().P(0).Children(
+            Over(Div().Bg(() => Rgba.Hex(0x222222)).TextColor(White), "bound"),
+            Over(Div().TextColor(Black.WithAlpha(0.5f)), "see-through"),
+            Over(Div().Opacity(0.5f), "faded"),
+            Over(Div().Bg(Gradient.Linear(90, White, Black)).TextColor(grey), "over a gradient from white to black"),
+            Over(Div().Transform(Transform.Scale(0.8f)).Bg(Black).TextColor(grey), "scaled")), w =>
+        {
+            var found = w.TextContrasts().ToDictionary(t => t.Node.Name, t => t.Ratio);
+            found["bound"].Should().BeApproximately(TextContrast.Between(White, Rgba.Hex(0x222222)), 0.05);
+            found["see-through"].Should().BeApproximately(TextContrast.Between(grey, White), 0.1);
+            found["faded"].Should().BeApproximately(TextContrast.Between(grey, White), 0.1);
+            found["over a gradient from white to black"].Should().BeLessThan(1.3, "the text crosses the grey in the middle");
+            found["scaled"].Should().BeApproximately(TextContrast.Between(grey, Black), 0.1);
+        });
+    }
+
+    [Fact]
+    public void Text_that_does_not_show_has_no_contrast_to_check_and_text_the_color_of_its_background_fails()
+    {
+        Show(() => Page().P(0).Children(
+            Div().H(20).Relative().Children(Text("covered").TextColor(White), Div().Absolute().Left(0).Top(0).W(240).H(20).Bg(Black)),
+            Div().H(20).OverflowYScroll().Children(Div().H(40).FlexNone(), Text("scrolled away").TextColor(White)),
+            Div().Opacity(0).Child(Text("gone").TextColor(White)),
+            Text("there")), w =>
+        {
+            w.TextContrasts().Select(t => t.Node.Name).Should().Equal("there");
+            w.CheckContrast();
+        });
+
+        Show(() => Page().Child(Text("white on white").TextColor(White)), w =>
+            FluentActions.Invoking(() => w.CheckContrast()).Should().Throw<InvalidOperationException>().WithMessage("*1 nodes*1.00:1, #FFFFFF on #FFFFFF*white on white*"));
+    }
+
+    [Fact]
+    public void A_disabled_control_is_let_off_and_measuring_changes_nothing()
+    {
+        Show(() => Page().Children(
+            Div().Role(Role.Button).Focusable().Disabled(true).Child(Text("Save").TextColor(Rgba.Hex(0xCCCCCC))),
+            TextField("", "Placeholder").W(200)), w =>
+        {
+            var before = w.Picture();
+            w.TextContrasts().Should().HaveCount(2).And.Contain(t => t.Ratio < 2);
+            w.CheckContrast();
+            w.Picture().DifferenceFrom(before).Pixels.Should().Be(0);
+        });
+    }
+}

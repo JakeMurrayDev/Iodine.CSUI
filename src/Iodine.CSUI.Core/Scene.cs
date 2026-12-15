@@ -940,6 +940,11 @@ internal sealed class Scene
     /// <returns>The sprite's color.</returns>
     public Rgba SpriteColor(int index) => _sprites.Items[index].Color;
 
+    /// <summary>Gets a monochrome sprite.</summary>
+    /// <param name="index">The sprite's index, in the order monochrome sprites were inserted.</param>
+    /// <returns>The sprite, in place.</returns>
+    public ref readonly SpritePrim SpriteAt(int index) => ref _sprites.Items[index];
+
     /// <summary>Gives a range of monochrome sprites a new color in place, as when a text color changes.</summary>
     /// <param name="first">The index of the first sprite, in the order monochrome sprites were inserted.</param>
     /// <param name="count">The number of sprites.</param>

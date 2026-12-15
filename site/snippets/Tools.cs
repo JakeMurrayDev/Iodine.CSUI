@@ -136,6 +136,14 @@ static class Tests
         #endregion
     }
 
+    static void Pictures(TestWindow w)
+    {
+        #region test-pictures
+        w.CheckContrast();                                    // all text, 4.5:1 or more
+        w.Picture().ShouldMatch("pictures/board-macos.png");
+        #endregion
+    }
+
     static void Time(TestWindow w)
     {
         #region test-time
