@@ -130,7 +130,7 @@ public sealed class ScrollArea
         {
             var v = View;
             var range = v.Range;
-            float x = Snap(v.Offset.X, range.Width), y = Snap(v.Offset.Y, range.Height);
+            float x = Snap(v.Offset.X - Least(v, down: false), range.Width), y = Snap(v.Offset.Y, range.Height);
             float xStart = Direction == TextDirection.RightToLeft ? range.Width - x : x;
             return new ScrollEdges(xStart, range.Width - xStart, y, range.Height - y);
         }
@@ -331,8 +331,9 @@ public sealed class ScrollArea
     void ScrollTo(bool down, float offset)
     {
         var v = _viewport.ScrollOffset;
-        var range = _viewport.Peek().Range;
-        offset = Math.Clamp(offset, 0, down ? range.Height : range.Width);
+        var view = _viewport.Peek();
+        float least = Least(view, down);
+        offset = Math.Clamp(offset, least, least + (down ? view.Range.Height : view.Range.Width));
         var to = down ? new Point(v.X, offset) : new Point(offset, v.Y);
         if (to == v)
         {
@@ -357,8 +358,8 @@ public sealed class ScrollArea
         }
 
         var view = _viewport.Peek();
-        float at = down ? view.Offset.Y : view.Offset.X, max = down ? view.Range.Height : view.Range.Width;
-        if (delta > 0 ? at <= 0 : at >= max)
+        float at = down ? view.Offset.Y : view.Offset.X, least = Least(view, down);
+        if (delta > 0 ? at <= least : at >= least + (down ? view.Range.Height : view.Range.Width))
         {
             return false;
         }
@@ -404,8 +405,8 @@ public sealed class ScrollArea
             : st.BorderWidths.Left + st.Padding.Left + tst.Margin.Left;
         float length = ThumbLengthNow(down);
         float pointer = down ? at.Y : at.X;
-        var range = _viewport.Peek().Range;
-        ScrollTo(down, (pointer - start - length / 2) / maxOffset * (down ? range.Height : range.Width));
+        var view = _viewport.Peek();
+        ScrollTo(down, Least(view, down) + (pointer - start - length / 2) / maxOffset * (down ? view.Range.Height : view.Range.Width));
         StartDrag(e.Position, down);
     }
 
@@ -505,6 +506,9 @@ public sealed class ScrollArea
 
     float ThumbLengthNow(bool down) => Length(_viewport.Peek(), Track(down, track: false), down);
     float MaxThumbOffset(bool down) => Track(down, track: false) - ThumbLengthNow(down);
+
+    /// <summary>The view's least offset one way: its left or top end. Read from right to left, it starts at 0 on its right.</summary>
+    static float Least(ScrollState view, bool down) => !down && view.RightToLeft ? -view.Range.Width : 0;
 
     static float Snap(float offset, float max)
     {

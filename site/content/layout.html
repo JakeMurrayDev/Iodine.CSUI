@@ -125,6 +125,16 @@
 
 <p>It is worked out as the window paints, so scrolling lays nothing out. Without a view that scrolls it, the window's edges count.</p>
 
+<h2>Right to left</h2>
+
+<p>Provide <code>ReadingDirection</code> around a part of the tree, or all of it, and that part is laid out from the right: rows, wrapped lines, grid columns and what a column holds at its start. Children keep their order, so <kbd>Tab</kbd> and screen readers follow the reading.</p>
+
+<snippet name="right-to-left"/>
+
+<p><code>Ps</code> and <code>Pe</code> are the padding where reading starts and ends, <code>Ms</code> and <code>Me</code> the margin, <code>Start</code> and <code>End</code> the offsets of a placed box, and <code>BorderS</code> and <code>BorderE</code> the border. <code>Pl</code>, <code>Left</code> and the rest stay left and right. Use one kind or the other for a pair of edges on one node.</p>
+
+<p>A view that scrolls sideways starts at its right edge, and its offset goes from 0 down. Text lines up by its own paragraph, so a Latin name in an Arabic list still reads from its left. An icon that points somewhere isn't turned for you: give it <code>Transform.Scale(-1, 1)</code>. A translation isn't turned either: a switch's knob starts at the right, so move it by a negative distance where <code>ReadingDirection.Value</code> is right to left.</p>
+
 <h2>Scrolling</h2>
 
 <p>A box that scrolls needs a size smaller than its content: a fixed height, or a share of a flex line. Its content then moves inside it, by wheel, trackpad or scrollbar.</p>

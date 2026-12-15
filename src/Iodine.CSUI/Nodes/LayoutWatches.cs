@@ -123,9 +123,7 @@ internal sealed partial class UiStore
     {
         ref readonly var box = ref Tree.Box(id);
         var content = Tree.ContentSize(id);
-        var s = ScrollOf(id);
-        var offset = new Point(Math.Clamp(s.X, 0, MathF.Max(0, content.Width - box.Width)), Math.Clamp(s.Y, 0, MathF.Max(0, content.Height - box.Height)));
-        return new ScrollState(offset, content, new Size(box.Width, box.Height), byUser);
+        return new ScrollState(Tree.ClampScroll(id, ScrollOf(id)), content, new Size(box.Width, box.Height), byUser, Tree.IsRightToLeft(id));
     }
 
     /// <summary>A view's offset was set: tell a binding watching it, now, with who moved it.</summary>
@@ -334,14 +332,19 @@ public readonly record struct WindowBounds(Bounds Box, Bounds Clip, Size Window)
 /// <summary>
 /// Represents where a scroll view is scrolled to and over what, as <see cref="NodeLayout.ScrollState"/> reads it.
 /// </summary>
-/// <param name="Offset">The offset from the content's top left corner, clamped to the content as it shows.</param>
+/// <param name="Offset">
+/// The offset from where the content starts, clamped to the content as it shows: down from its top, and right from its
+/// left edge. A view that reads from right to left starts at its right edge, so its X goes from 0 down to minus the
+/// range's width.
+/// </param>
 /// <param name="Content">The size of the content the view scrolls over, padding included.</param>
 /// <param name="View">The view's own size, its border box.</param>
 /// <param name="ByUser">
 /// Whether the last move came from input (the wheel, a trackpad, a drag or fling, keys, the view's scrollbars, focus
 /// moving by key) rather than from code or layout.
 /// </param>
-public readonly record struct ScrollState(Point Offset, Size Content, Size View, bool ByUser)
+/// <param name="RightToLeft">Whether the view reads from right to left, and so starts at its right edge.</param>
+public readonly record struct ScrollState(Point Offset, Size Content, Size View, bool ByUser, bool RightToLeft = false)
 {
     /// <summary>Gets how far the view scrolls each way.</summary>
     /// <value>The content beyond the view on each axis; 0 on an axis where the content fits.</value>

@@ -70,7 +70,7 @@ public static partial class Mac
             field.Label(placeholder);
         }
 
-        var group = Div().FlexRow().ItemsCenter().Gap(4).WFull().H(m.Height).Pl(size == MacControlSize.Mini ? 4 : 7).Pr(3)
+        var group = Div().FlexRow().ItemsCenter().Gap(4).WFull().H(m.Height).Ps(size == MacControlSize.Mini ? 4 : 7).Pe(3)
             .Rounded(size == MacControlSize.Large ? 7 : m.Radius).TextSize(m.FontSize)
             .Bg(MacColors.FieldBackground).Border(1).BorderColor(MacColors.FieldBorder)
             .When(NodeStates.FocusWithin, static s => s.Outline(3, 0, static t => t.Focus))

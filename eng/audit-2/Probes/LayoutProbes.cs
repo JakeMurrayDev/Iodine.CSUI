@@ -46,11 +46,11 @@ public static class LayoutProbes
             });
         });
 
-        Runner.Add("layout.rtl.mirror", Outcome.Fails, "A right-to-left part of the tree mirrors its rows", () => Kit.Bare(() => Provide(ReadingDirection, TextDirection.RightToLeft, () => Div().SizeFull().Flex().Children(s_a = Div().Size(20), s_b = Div().Size(20).Flex1())), static w =>
-            new(s_a.Layout.Local.X > s_b.Layout.Local.X, $"the first child is at x={s_a.Layout.Local.X:0}; ReadingDirection reaches keys and popups, not layout, and there are no start/end edges")));
+        Runner.Add("layout.rtl.mirror", Outcome.Holds, "A right-to-left part of the tree mirrors its rows", () => Kit.Bare(() => Provide(ReadingDirection, TextDirection.RightToLeft, () => Div().SizeFull().Flex().Children(s_a = Div().Size(20), s_b = Div().Size(20).Flex1())), static w =>
+            new(s_a.Layout.Local.X > s_b.Layout.Local.X, $"the first child is at x={s_a.Layout.Local.X:0}, the second at x={s_b.Layout.Local.X:0}")));
 
-        Runner.Add("layout.rtl.composed", Outcome.Fails, "A consumer can mirror a row with one style", () =>
-            new(Enum.GetNames<FlexDirection>().Contains("RowReverse"), "FlexDirection has " + string.Join(", ", Enum.GetNames<FlexDirection>()) + ": mirroring means building the children in the other order and swapping every left and right by hand"));
+        Runner.Add("layout.rtl.composed", Outcome.Holds, "Edges set by start and end mirror with the row around them", () => Kit.Bare(() => Provide(ReadingDirection, TextDirection.RightToLeft, () => Div().SizeFull().Flex().Children(s_a = Div().Size(20).Ps(4).Me(6), s_b = Div().Size(20))), static w =>
+            new(s_a.Style.Padding.Right == 4 && s_a.Layout.Local.X - (s_b.Layout.Local.X + 20) == 6, $"a start padding of 4 is {s_a.Style.Padding.Right:0} on the right, and an end margin of 6 leaves {s_a.Layout.Local.X - s_b.Layout.Local.X - 20:0} on the left")));
 
         Runner.Add("scroll.anchor.list", Outcome.Fails, "Adding an item above the view keeps a plain scrolled list's content where it was", () => Anchor(virtualList: false));
         Runner.Add("scroll.anchor.virtual", Outcome.Fails, "Adding an item above the view keeps a virtual list's content where it was", () => Anchor(virtualList: true));

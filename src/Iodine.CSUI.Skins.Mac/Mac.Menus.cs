@@ -94,14 +94,14 @@ public static partial class Mac
     public static Node Submenu<TKey>(HL.MenuBase<TKey> menu, TKey key, HL.Menu<TKey> submenu, Func<Node[]> items)
         where TKey : notnull =>
         Div().FlexCol().Children(
-            submenu.Trigger(menu.Item(MenuRow(TitleOf(menu.Items, key), default, Svg(Glyphs.Right).Size(14)), key)),
+            submenu.Trigger(menu.Item(MenuRow(TitleOf(menu.Items, key), default, Svg(Glyphs.Right).Size(14).Transform(Transform.Rotate(Mirrored ? 180 : 0))), key)),
             submenu.Popover(() => MenuSurface(default).Children(items()), new PositionerOptions { SideOffset = 1, AlignOffset = -5 }));
 
     /// <summary>Builds a line between a menu's items, as AppKit draws a separator item.</summary>
     /// <param name="menu">The menu the line is in.</param>
     /// <returns>The line's node.</returns>
     public static Node MenuSeparator(HL.Menu menu) =>
-        menu.Separator(Div().H(11).FlexRow().ItemsCenter().Pl(30).Pr(16).Child(Div().H(1).Flex1().Bg(MacColors.Separator)));
+        menu.Separator(Div().H(11).FlexRow().ItemsCenter().Ps(30).Pe(16).Child(Div().H(1).Flex1().Bg(MacColors.Separator)));
 
     /// <summary>Builds a section of a menu: a small heading over its items, as AppKit draws a section header.</summary>
     /// <typeparam name="TKey">The type of the items' keys.</typeparam>
@@ -112,7 +112,7 @@ public static partial class Mac
     public static Node MenuSection<TKey>(HL.MenuBase<TKey> menu, string title, params Node[] items)
         where TKey : notnull
     {
-        var heading = menu.GroupLabel(Div().H(24).Pl(30).FlexRow().ItemsCenter()
+        var heading = menu.GroupLabel(Div().H(24).Ps(30).FlexRow().ItemsCenter()
             .Child(Text(title).TextSize(11).SemiBold().TextColor(MacColors.SecondaryLabel)));
         return menu.Group(Div().FlexCol().Child(heading).Children(items), heading);
     }
@@ -131,12 +131,12 @@ public static partial class Mac
 
     static Node MenuRow(Node title, Node mark, Node trailing, float lead = 25)
     {
-        var row = Div().FlexRow().ItemsCenter().Gap(20).H(24).Mx(5).Pl(lead).Pr(13).Rounded(8)
+        var row = Div().FlexRow().ItemsCenter().Gap(20).H(24).Mx(5).Ps(lead).Pe(13).Rounded(8)
             .When(NodeStates.Highlighted, static s => s.Bg(static t => t.Accent).TextColor(static t => t.TextOnAccent))
             .When(NodeStates.Disabled, static s => s.TextColor(MacColors.TertiaryLabel));
         if (mark.IsAlive)
         {
-            row.Child(mark.Absolute().Left(5).Top(0).W(14).H(24).FlexRow().ItemsCenter());
+            row.Child(mark.Absolute().Start(5).Top(0).W(14).H(24).FlexRow().ItemsCenter());
         }
 
         row.Child(title.FlexGrow().NoWrap());
@@ -147,6 +147,9 @@ public static partial class Mac
 
         return row;
     }
+
+    /// <summary>Whether what is being built reads from right to left, so that AppKit would draw it mirrored.</summary>
+    static bool Mirrored => ReadingDirection.Value == TextDirection.RightToLeft;
 
     static Node CheckMark() => Svg(Glyphs.Check).Size(14);
 
@@ -173,7 +176,8 @@ public static partial class Mac
             shortcuts.Add(keys, labels);
         }
 
-        return Div().FlexRow().ItemsCenter().NoWrap().AccessibilityHidden().Children(Text(labels.Modifiers), Div().MinW(14).Pl(1).Child(Text(labels.Key)));
+        return Provide(ReadingDirection, TextDirection.LeftToRight, () =>
+            Div().FlexRow().ItemsCenter().NoWrap().AccessibilityHidden().Children(Text(labels.Modifiers), Div().MinW(14).Pl(1).Child(Text(labels.Key))));
     }
 
     static string KeyLabel(Key k) => k switch
@@ -224,7 +228,7 @@ public static partial class Mac
         bool large = size == MacControlSize.Large;
         float right = large ? 9 : 6 * f;
         float gap = (large ? 57 : 49 * f) - m.PaddingX - arrow - right;
-        return Div().FlexRow().ItemsCenter().Gap(gap).H(m.Height).Pl(m.PaddingX).Pr(right).Rounded(m.Radius).TextSize(m.FontSize)
+        return Div().FlexRow().ItemsCenter().Gap(gap).H(m.Height).Ps(m.PaddingX).Pe(right).Rounded(m.Radius).TextSize(m.FontSize)
             .Bg(MacColors.SecondaryFill).Active(static s => s.Bg(MacColors.Pressed))
             .When(NodeStates.Disabled, static s => s.Bg(MacColors.QuaternaryFill).TextColor(MacColors.TertiaryLabel))
             .Children(content, Svg(glyph).Size(arrow).AccessibilityHidden());

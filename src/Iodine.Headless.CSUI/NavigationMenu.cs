@@ -537,8 +537,8 @@ public sealed class NavigationMenu
             {
                 ref var s = ref n.StyleRef;
                 s.Position = leaving ? Position.Absolute : Position.Relative;
-                s.Inset.Left = leaving ? 0 : float.NaN;
                 s.Inset.Top = leaving ? 0 : float.NaN;
+                n.Start(leaving ? 0 : float.NaN);
                 n.Inert(leaving);
             });
             return presence.Part(node);

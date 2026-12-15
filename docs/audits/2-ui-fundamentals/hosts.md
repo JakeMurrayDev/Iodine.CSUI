@@ -13,7 +13,7 @@ The styling, layout, behaviour and headless APIs assume no file, window, GPU, mo
 | `Avatar.Image(path)`, `UI.Image(path)`, `ImageData.LoadAsync(path)` | A file that `System.IO` can open, and a worker to decode on | An overload that takes an image, or a function that loads one. `Decode(bytes)` already works anywhere | **None**: it adds |
 | `IRenderHost` | Nothing, but nobody else can implement it: `Present` is internal | Leave it | **None**: with no outside implementation, changing it breaks nobody |
 | `HeadlessHost` | A fixed size for life | A way to resize it | None: it adds |
-| `FlexRow` | Rows run left to right whatever the reading direction | Decide whether direction mirrors rows | **High**: mirroring later moves every right-to-left app's layout |
+| `FlexRow` | Rows run left to right whatever the reading direction | Decide whether direction mirrors rows ([they do, since](README.md#decided-rows-mirror-right-to-left)) | **High**: mirroring later moves every right-to-left app's layout |
 | `TextStyle.Default` | A dark window | Follow the theme ([built since](authoring.md#3-default-text-is-unreadable-in-a-light-window)) | **High**: it changes how unstyled text looks |
 | Event positions | The window's coordinates | Add a local position | Medium: each control written meanwhile repeats the bug |
 | `PlatformConventions` | Nothing: presets exist for every desktop, iOS and Android | – | – |

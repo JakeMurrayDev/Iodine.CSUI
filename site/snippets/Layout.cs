@@ -249,6 +249,18 @@ static class Boxes
         #endregion
     }
 
+    static Node Mirrored(Func<Node> icon, string name)
+    {
+        #region right-to-left
+        // The icon is at the right, the name at its left, and the count at the far left.
+        return Provide(ReadingDirection, TextDirection.RightToLeft, () =>
+            Div().Flex().ItemsCenter().Gap(8).Ps(12).Pe(8).Children(
+                icon(),
+                Text(name).Flex1(),
+                Div().Me(4).Child(Text("3"))));
+        #endregion
+    }
+
     static Node Scroller(Node[] rows)
     {
         #region scroll

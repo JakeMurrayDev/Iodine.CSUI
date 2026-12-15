@@ -213,12 +213,22 @@ internal sealed class BoundarySegment : Segment, IErrorSink
 
 public static partial class UI
 {
-    /// <summary>Represents which way the layout reads, for keys that move along it.</summary>
+    /// <summary>Represents which way the layout reads: where rows start, and which way keys move along them.</summary>
     /// <remarks>
-    /// In a right-to-left layout, Left moves forward through a horizontal group, a slider and a row of slots, and Right
-    /// back, and popups placed at the inline start or end take the other side. Up, Down, Home and End don't change.
+    /// <para>
+    /// In a right-to-left layout, rows, grid columns and what a column holds at its start begin at the right, and
+    /// <c>Ps</c>, <c>Pe</c>, <c>Ms</c>, <c>Me</c>, <c>Start</c>, <c>End</c>, <c>BorderS</c> and <c>BorderE</c> set the
+    /// edges that follow. <c>Pl</c>, <c>Left</c> and the rest stay left and right. Children keep their order. A view
+    /// that scrolls sideways starts at its right, and its offset goes from 0 down.
+    /// </para>
+    /// <para>
+    /// Left moves forward through a horizontal group, a slider and a row of slots, and Right back, and popups placed at
+    /// the inline start or end take the other side. Up, Down, Home and End don't change.
+    /// </para>
+    /// <para>
     /// Provide it around the part of the tree it applies to:
     /// <c>Provide(ReadingDirection, TextDirection.RightToLeft, () => content)</c>. What reads it reads it where it is made.
+    /// </para>
     /// </remarks>
     public static readonly Context<TextDirection> ReadingDirection = new(TextDirection.LeftToRight);
 
@@ -234,7 +244,9 @@ public static partial class UI
     {
         var g = Graph.Current;
         var owner = g.CreateOwner(g.CurrentOwner, new ContextFrame(context.Id, new Provided<T>(value)));
-        return Reactive.RunWithOwner(owner, content);
+        return value is TextDirection direction && context.Id == ReadingDirection.Id
+            ? UiStore.Current.BuildDirected(owner, direction, content)
+            : Reactive.RunWithOwner(owner, content);
     }
 }
 

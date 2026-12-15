@@ -1,9 +1,15 @@
 #nullable enable
+*REMOVED*Iodine.CSUI.ScrollState.Deconstruct(out Iodine.CSUI.Point Offset, out Iodine.CSUI.Size Content, out Iodine.CSUI.Size View, out bool ByUser) -> void
+*REMOVED*Iodine.CSUI.ScrollState.ScrollState(Iodine.CSUI.Point Offset, Iodine.CSUI.Size Content, Iodine.CSUI.Size View, bool ByUser) -> void
 Iodine.CSUI.LateStart
 Iodine.CSUI.LateStart.Ensure() -> void
 Iodine.CSUI.LateStart.LateStart(System.Action! start) -> void
 Iodine.CSUI.Node.ToLocal(Iodine.CSUI.Point window) -> Iodine.CSUI.Point
 Iodine.CSUI.Node.ToWindow(Iodine.CSUI.Point local) -> Iodine.CSUI.Point
+Iodine.CSUI.ScrollState.Deconstruct(out Iodine.CSUI.Point Offset, out Iodine.CSUI.Size Content, out Iodine.CSUI.Size View, out bool ByUser, out bool RightToLeft) -> void
+Iodine.CSUI.ScrollState.RightToLeft.get -> bool
+Iodine.CSUI.ScrollState.RightToLeft.init -> void
+Iodine.CSUI.ScrollState.ScrollState(Iodine.CSUI.Point Offset, Iodine.CSUI.Size Content, Iodine.CSUI.Size View, bool ByUser, bool RightToLeft = false) -> void
 Iodine.CSUI.TextFieldColors.Text.get -> Iodine.CSUI.Rgba
 Iodine.CSUI.TextFieldColors.Text.init -> void
 Iodine.CSUI.Theme.Get<T>() -> T!
@@ -16,14 +22,18 @@ static Iodine.CSUI.NodeExtensions.H<T>(this T node, System.Func<Iodine.CSUI.Leng
 static Iodine.CSUI.NodeExtensions.M<T>(this T node, System.Func<float>! margin) -> T
 static Iodine.CSUI.NodeExtensions.MaxH<T>(this T node, System.Func<Iodine.CSUI.Length>! height) -> T
 static Iodine.CSUI.NodeExtensions.MaxW<T>(this T node, System.Func<Iodine.CSUI.Length>! width) -> T
+static Iodine.CSUI.NodeExtensions.Me<T>(this T node, System.Func<float>! margin) -> T
 static Iodine.CSUI.NodeExtensions.MinH<T>(this T node, System.Func<Iodine.CSUI.Length>! height) -> T
 static Iodine.CSUI.NodeExtensions.MinW<T>(this T node, System.Func<Iodine.CSUI.Length>! width) -> T
+static Iodine.CSUI.NodeExtensions.Ms<T>(this T node, System.Func<float>! margin) -> T
 static Iodine.CSUI.NodeExtensions.Mx<T>(this T node, System.Func<float>! margin) -> T
 static Iodine.CSUI.NodeExtensions.My<T>(this T node, System.Func<float>! margin) -> T
 static Iodine.CSUI.NodeExtensions.P<T>(this T node, System.Func<float>! padding) -> T
 static Iodine.CSUI.NodeExtensions.Pb<T>(this T node, System.Func<float>! padding) -> T
+static Iodine.CSUI.NodeExtensions.Pe<T>(this T node, System.Func<float>! padding) -> T
 static Iodine.CSUI.NodeExtensions.Pl<T>(this T node, System.Func<float>! padding) -> T
 static Iodine.CSUI.NodeExtensions.Pr<T>(this T node, System.Func<float>! padding) -> T
+static Iodine.CSUI.NodeExtensions.Ps<T>(this T node, System.Func<float>! padding) -> T
 static Iodine.CSUI.NodeExtensions.Pt<T>(this T node, System.Func<float>! padding) -> T
 static Iodine.CSUI.NodeExtensions.Px<T>(this T node, System.Func<float>! padding) -> T
 static Iodine.CSUI.NodeExtensions.Py<T>(this T node, System.Func<float>! padding) -> T

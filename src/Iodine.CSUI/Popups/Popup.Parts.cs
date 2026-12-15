@@ -330,8 +330,9 @@ public sealed partial class Popup
         {
             ref var s = ref n.StyleRef;
             bool across = p.PhysicalSide is Side.Top or Side.Bottom;
-            s.Inset.Left = across ? p.ArrowOffset : float.NaN;
-            s.Inset.Top = across ? float.NaN : p.ArrowOffset;
+            var border = n.Parent.IsAlive ? n.Parent.Style.BorderWidths : Edges.Zero;
+            s.Inset.Left = across ? p.ArrowOffset - border.Left : float.NaN;
+            s.Inset.Top = across ? float.NaN : p.ArrowOffset - border.Top;
         });
         return node;
     }

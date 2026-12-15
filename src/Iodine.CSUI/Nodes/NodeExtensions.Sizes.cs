@@ -159,6 +159,28 @@ public static partial class NodeExtensions
         return node;
     }
 
+    /// <summary>Binds the padding where reading starts to <paramref name="padding"/>: the left, or the right where the tree reads from right to left.</summary>
+    /// <typeparam name="T">The type of the styled node.</typeparam>
+    /// <param name="node">The node to style.</param>
+    /// <param name="padding">Computes the size in logical pixels; what it reads is tracked.</param>
+    /// <returns>The node.</returns>
+    public static T Ps<T>(this T node, Func<float> padding) where T : IStyledNode
+    {
+        node.Node.Store.DeclareReading(node.Node, Declared.PaddingLeft, start: true, padding, static (n, v) => n.Store.SetReading(n, Declared.PaddingLeft, start: true, v));
+        return node;
+    }
+
+    /// <summary>Binds the padding where reading ends to <paramref name="padding"/>: the right, or the left where the tree reads from right to left.</summary>
+    /// <typeparam name="T">The type of the styled node.</typeparam>
+    /// <param name="node">The node to style.</param>
+    /// <param name="padding">Computes the size in logical pixels; what it reads is tracked.</param>
+    /// <returns>The node.</returns>
+    public static T Pe<T>(this T node, Func<float> padding) where T : IStyledNode
+    {
+        node.Node.Store.DeclareReading(node.Node, Declared.PaddingLeft, start: false, padding, static (n, v) => n.Store.SetReading(n, Declared.PaddingLeft, start: false, v));
+        return node;
+    }
+
     /// <summary>Binds the margin on every side to <paramref name="margin"/>.</summary>
     /// <typeparam name="T">The type of the styled node.</typeparam>
     /// <param name="node">The node to style.</param>
@@ -189,6 +211,28 @@ public static partial class NodeExtensions
     public static T My<T>(this T node, Func<float> margin) where T : IStyledNode
     {
         node.Node.Declare(Declared.MarginY, margin, static (n, v) => n.Store.SetSpacing(n, Declared.MarginY, v));
+        return node;
+    }
+
+    /// <summary>Binds the margin where reading starts to <paramref name="margin"/>: the left, or the right where the tree reads from right to left.</summary>
+    /// <typeparam name="T">The type of the styled node.</typeparam>
+    /// <param name="node">The node to style.</param>
+    /// <param name="margin">Computes the size in logical pixels; what it reads is tracked.</param>
+    /// <returns>The node.</returns>
+    public static T Ms<T>(this T node, Func<float> margin) where T : IStyledNode
+    {
+        node.Node.Store.DeclareReading(node.Node, Declared.MarginLeft, start: true, margin, static (n, v) => n.Store.SetReading(n, Declared.MarginLeft, start: true, v));
+        return node;
+    }
+
+    /// <summary>Binds the margin where reading ends to <paramref name="margin"/>: the right, or the left where the tree reads from right to left.</summary>
+    /// <typeparam name="T">The type of the styled node.</typeparam>
+    /// <param name="node">The node to style.</param>
+    /// <param name="margin">Computes the size in logical pixels; what it reads is tracked.</param>
+    /// <returns>The node.</returns>
+    public static T Me<T>(this T node, Func<float> margin) where T : IStyledNode
+    {
+        node.Node.Store.DeclareReading(node.Node, Declared.MarginLeft, start: false, margin, static (n, v) => n.Store.SetReading(n, Declared.MarginLeft, start: false, v));
         return node;
     }
 

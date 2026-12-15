@@ -78,7 +78,7 @@ public static partial class Mac
     {
         var m = Metrics.Of(size);
         var toggle = new HL.Switch(value) { Disabled = disabled };
-        float travel = m.Travel;
+        float travel = Mirrored ? -m.Travel : m.Travel;
         var knob = Div().W(m.KnobWidth).H(m.KnobHeight).Rounded(m.KnobHeight / 2).Bg(MacColors.Knob)
             .Shadow(new BoxShadow(Rgba.Black.WithAlpha(0.22f), new Point(0, 0.5f), 1.5f, 0))
             .When(NodeStates.Disabled, static s => s.Bg(MacColors.DisabledKnob))

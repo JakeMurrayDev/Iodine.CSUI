@@ -199,7 +199,8 @@ public sealed partial class SignalWindow
         {
             bar.TrackX = new Bounds(inner.X + BarInset, inner.Bottom - BarWidth - BarInset, inner.Width - 2 * BarInset - (vertical ? BarWidth + BarInset : 0), BarWidth);
             float len = MathF.Min(bar.TrackX.Width, MathF.Max(MinThumb, bar.TrackX.Width * box.Width / content.Width));
-            float x = bar.TrackX.X + (bar.TrackX.Width - len) * Math.Clamp(s.X / maxX, 0, 1);
+            float along = Math.Clamp(s.X / maxX + (tree.IsRightToLeft(id) ? 1 : 0), 0, 1);
+            float x = bar.TrackX.X + (bar.TrackX.Width - len) * along;
             bar.ThumbX = new Bounds(x, bar.TrackX.Y, len, BarWidth);
             bar.QuadX = Thumb(bar.ThumbX, color, mask, scale);
         }
@@ -428,7 +429,7 @@ public sealed partial class SignalWindow
         {
             float room = drag.TrackX.Width - drag.ThumbX.Width;
             float f = room > 0 ? (at.X - _barGrab - drag.TrackX.X) / room : 0;
-            s = new Point(f * (content.Width - box.Width), s.Y);
+            s = new Point((tree.IsRightToLeft(id) ? f - 1 : f) * (content.Width - box.Width), s.Y);
         }
         _motion.Stop(id);
         SetScroll(id, Clamp(id, s));
@@ -452,13 +453,7 @@ public sealed partial class SignalWindow
         return true;
     }
 
-    Point Clamp(int id, Point s)
-    {
-        var tree = _store.Tree;
-        ref readonly var box = ref tree.Box(id);
-        var content = tree.ContentSize(id);
-        return new Point(Math.Clamp(s.X, 0, MathF.Max(0, content.Width - box.Width)), Math.Clamp(s.Y, 0, MathF.Max(0, content.Height - box.Height)));
-    }
+    Point Clamp(int id, Point s) => _store.Tree.ClampScroll(id, s);
 
     /// <summary>
     /// Set a view's offset; returns whether it moved. Moving shows its bars and repaints. <paramref name="byUser"/>: input
@@ -622,7 +617,7 @@ public sealed partial class SignalWindow
             var view = Painter.Inner(st, new Bounds(0, 0, box.Width, box.Height));
             float page = MathF.Max(KeyLine, MathF.Max(view.Height, 0) * 0.875f);
             var from = _motion.TargetOf(id) ?? _store.ScrollOf(id);
-            var range = Clamp(id, new Point(float.MaxValue, float.MaxValue));
+            var end = Clamp(id, new Point(tree.IsRightToLeft(id) ? float.MinValue : float.MaxValue, float.MaxValue));
             Point to = k.Key switch
             {
                 Key.Up => new(from.X, from.Y - KeyLine),
@@ -633,7 +628,7 @@ public sealed partial class SignalWindow
                 Key.PageDown => new(from.X, from.Y + page),
                 Key.Space => new(from.X, from.Y + (mods == Modifiers.Shift ? -page : page)),
                 Key.Home => st.OverflowY == Overflow.Scroll ? new(from.X, 0) : new(0, from.Y),
-                Key.End => st.OverflowY == Overflow.Scroll ? new(from.X, range.Y) : new(range.X, from.Y),
+                Key.End => st.OverflowY == Overflow.Scroll ? new(from.X, end.Y) : new(end.X, from.Y),
                 _ => from,
             };
             if (st.OverflowX != Overflow.Scroll)
@@ -826,8 +821,9 @@ public sealed partial class SignalWindow
                 ref readonly var box = ref tree.Box(node.Id);
                 var view = Painter.Inner(st, new Bounds(0, 0, box.Width, box.Height));
                 var s = _motion.TargetOf(node.Id) ?? _store.ScrollOf(node.Id);
+                float start = tree.IsRightToLeft(node.Id) ? view.Right - r.Start - r.Size : r.Start + view.X;
                 var to = Clamp(node.Id, list.Horizontal
-                    ? new Point(Along(r.Start + view.X, r.Size, view.X, view.Width, s.X, r.Align), s.Y)
+                    ? new Point(Along(start, r.Size, view.X, view.Width, s.X, Sideways(node.Id, r.Align)), s.Y)
                     : new Point(s.X, Along(r.Start + view.Y, r.Size, view.Y, view.Height, s.Y, r.Align)));
                 if (to != s)
                 {
@@ -901,7 +897,7 @@ public sealed partial class SignalWindow
                 ref readonly var pb = ref tree.Box(p);
                 var view = Painter.Inner(st, new Bounds(0, 0, pb.Width, pb.Height));
                 var s = _motion.TargetOf(p) ?? _store.ScrollOf(p);
-                float x = st.OverflowX == Overflow.Scroll ? Along(r.X, r.Width, view.X, view.Width, s.X, align) : s.X;
+                float x = st.OverflowX == Overflow.Scroll ? Along(r.X, r.Width, view.X, view.Width, s.X, Sideways(p, align)) : s.X;
                 float y = st.OverflowY == Overflow.Scroll ? Along(r.Y, r.Height, view.Y, view.Height, s.Y, align) : s.Y;
                 var to = Clamp(p, new Point(x, y));
                 var node = _store.NodeOf(p);
@@ -919,6 +915,14 @@ public sealed partial class SignalWindow
         _scrollRequests.Clear();
         return moved;
     }
+
+    /// <summary>An alignment across a view, as one counted from the left.</summary>
+    ScrollAlign Sideways(int view, ScrollAlign align) => !_store.Tree.IsRightToLeft(view) ? align : align switch
+    {
+        ScrollAlign.Start => ScrollAlign.End,
+        ScrollAlign.End => ScrollAlign.Start,
+        _ => align,
+    };
 
     /// <summary>The offset along one axis that shows [start, start + size) in [view, view + viewSize) by <paramref name="align"/>.</summary>
     static float Along(float start, float size, float view, float viewSize, float s, ScrollAlign align) => align switch

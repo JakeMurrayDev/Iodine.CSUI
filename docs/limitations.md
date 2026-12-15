@@ -8,6 +8,7 @@ This is a prototype.
   - **Windows and Linux** font lookup and fallback are written but untried.
   - **Faces drawn by the platform** (PingFang UI on macOS 26) are grey coverage only, and bold through CoreText's bold trait rather than the exact weight asked for. Elsewhere such a face is passed over.
   - **Wrapping.** A long word in right-to-left text overflows rather than splitting.
+  - **Text with no letters**, such as a price, reads from left to right wherever it is, so in a wide box of a right-to-left layout it lines up at the left. Give it `TextEnd()`.
   - **Line height.** A line holding glyphs from a fallback outline font that stands a tenth of an em or more above or below the primary font grows to fit them, as a browser's line box does; one that stands less keeps the paragraph's height. A colour font never grows a line, as emoji are drawn within the em on the baseline, so an emoji line doesn't jump: on Windows, Segoe UI Emoji stands 0.15 em off the UI font. Other fallback faces there may stand as far off and grow their lines; Windows is untried. Rich text sizes its lines by its own runs, not by fallback fonts.
   - **Selection.** A selection across a direction change highlights one span per line, from its leftmost to its rightmost edge.
   - **LCD antialiasing** takes three draws where one would do with dual-source blending, which the bundled wgpu lacks. It is off on Linux unless `IODINE_SUBPIXEL` turns it on, and it has been checked on Windows only through its tests, not by eye yet.
