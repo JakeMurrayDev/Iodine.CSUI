@@ -1474,8 +1474,8 @@ internal sealed partial class UiStore
     {
         ref var ed = ref EditorRef(box);
         int lineNode = ed.Line;
-        var origin = WindowOrigin(lineNode);
-        float x = at.X - origin.X + ed.ScrollX, y = at.Y - origin.Y + ed.ScrollY;
+        at = PlaceOf(lineNode).ToLocal(at);
+        float x = at.X + ed.ScrollX, y = at.Y + ed.ScrollY;
         ref var run = ref EditorRun(lineNode);
         TextLine single = default;
         var view = Paragraph(ref run, ref single);

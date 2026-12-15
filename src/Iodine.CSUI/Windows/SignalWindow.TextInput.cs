@@ -82,6 +82,13 @@ public sealed partial class SignalWindow
 
         var area = new Bounds(fieldX, text.Y + g.CaretY, fieldWidth, g.LineHeight);
         float cursor = text.X + g.CaretX - fieldX;
+        if (_store.HasTransforms && _store.PlaceOf(id) is { Transformed: true } place)
+        {
+            var caret = place.Around(new Bounds(text.X + g.CaretX, area.Y, 0, area.Height));
+            area = place.Around(area);
+            cursor = caret.X - area.X;
+        }
+
         if (area != _imeArea || cursor != _imeCursor)
         {
             _imeArea = area;

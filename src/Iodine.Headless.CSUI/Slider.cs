@@ -673,7 +673,7 @@ public sealed class Slider
             return double.NaN;
         }
 
-        var origin = _control.WindowPosition;
+        position = _control.ToLocal(position);
         var box = _control.Layout;
         ref readonly var st = ref _control.Style;
         float inset = Alignment == ThumbAlignment.Edge ? thumbSize / 2 : 0;
@@ -681,13 +681,13 @@ public sealed class Slider
         if (Vertical)
         {
             size = box.Height - st.Padding.Top - st.Padding.Bottom - st.BorderWidths.Vertical - 2 * inset;
-            start = origin.Y + st.BorderWidths.Top + st.Padding.Top + inset;
+            start = st.BorderWidths.Top + st.Padding.Top + inset;
             pos = start + size - (position.Y - _grab);
         }
         else
         {
             size = box.Width - st.Padding.Left - st.Padding.Right - st.BorderWidths.Horizontal - 2 * inset;
-            start = origin.X + st.BorderWidths.Left + st.Padding.Left + inset;
+            start = st.BorderWidths.Left + st.Padding.Left + inset;
             pos = Rtl ? start + size - (position.X - _grab) : position.X - _grab - start;
         }
         if (size <= 0)
@@ -720,9 +720,9 @@ public sealed class Slider
             return 0;
         }
 
-        var at = frame.WindowPosition;
+        position = frame.ToLocal(position);
         ref readonly var st = ref frame.Style;
-        return Vertical ? position.Y - (at.Y + st.BorderWidths.Top + centre) : position.X - (at.X + st.BorderWidths.Left + centre);
+        return Vertical ? position.Y - st.BorderWidths.Top - centre : position.X - st.BorderWidths.Left - centre;
     }
 
     void Press(in MouseDownEvent e)

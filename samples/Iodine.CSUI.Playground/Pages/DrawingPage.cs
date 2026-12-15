@@ -266,12 +266,6 @@ static class DrawingPage
         bool drawing = false;
         Node pad = default;
 
-        Point Local(Point p)
-        {
-            var o = pad.WindowPosition;
-            return new Point(p.X - o.X, p.Y - o.Y);
-        }
-
         pad = Canvas(() => version.Value, (c, _) =>
             {
                 c.FillRect(new Bounds(0, 0, c.Size.Width, c.Size.Height), Themes.Current.Background, Corners.All(8));
@@ -300,7 +294,7 @@ static class DrawingPage
             .OnMouseDown(e =>
             {
                 drawing = true;
-                strokes.Add(([Local(e.Position)], color.Peek(), (float)width.Peek()));
+                strokes.Add(([e.LocalPosition], color.Peek(), (float)width.Peek()));
                 version.Value++;
             })
             .OnMouseMove(e =>
@@ -310,7 +304,7 @@ static class DrawingPage
                     return;
                 }
 
-                strokes[^1].Points.Add(Local(e.Position));
+                strokes[^1].Points.Add(e.LocalPosition);
                 version.Value++;
             })
             .OnMouseUp(_ => drawing = false);

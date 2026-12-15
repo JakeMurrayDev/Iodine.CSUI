@@ -70,7 +70,7 @@ internal sealed partial class UiStore
         return scratch.AsSpan(0, n);
     }
 
-    /// <summary>How far a node's children are scrolled, if it is a scroll container: what <see cref="WindowOrigin"/> takes off below it.</summary>
+    /// <summary>How far a node's children are scrolled, if it is a scroll container: what <see cref="PlaceOf"/> takes off below it.</summary>
     internal Point ScrollShift(int id) =>
         (Ui[id].Flags & UiFlags.Scroll) != 0 && LayoutTree.IsScrollContainer(Tree.StyleOf(id)) ? _scroll[id] : default;
 

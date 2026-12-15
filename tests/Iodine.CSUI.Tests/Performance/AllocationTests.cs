@@ -28,6 +28,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         "layout virtual", "layout virtual heights", "layout virtual sideways", "layout grid", "layout grid areas", "layout wrap", "layout sticky",
         "services hover styles", "services actions", "services drag", "services theme",
         "services activate", "services provided theme", "services transitions", "services state effects", "services focus ring",
+        "services slider", "services slider transformed",
     ];
 
     [Theory, MemberData(nameof(SteadyFrames))]
@@ -478,6 +479,32 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                             dark.Value = !dark.Peek();
                         }
 
+                        window.Draw();
+                    };
+                }
+            case "services slider":
+            case "services slider transformed":
+                {
+                    var slider = new Iodine.Headless.CSUI.Slider(0);
+                    Node control = default;
+                    var window = SignalWindow.Mount(host, () =>
+                    {
+                        var root = U().SizeFull().P(40).Child(slider.Root(U().W(400)).Child(
+                            control = slider.Control(U().W(400).H(20)).Child(slider.Track(U().SizeFull().Bg(Rgba.Hex(0x333333))).Children(
+                                slider.Indicator(U().Bg(Rgba.Hex(0x4C8DFF))), slider.Thumb(U().W(20).H(20).Bg(Rgba.Hex(0xFFFFFF)))))));
+                        return name == "services slider" ? root : root.Transform(Transform.Scale(1.25f, 0.8f).About(0, 0));
+                    });
+                    app = window;
+                    window.Draw();
+                    window.Dispatch(new MouseDownEvent(control.ToWindow(new Point(20, 10)), MouseButton.Left));
+                    window.Draw();
+                    double before = slider.Value;
+                    window.Dispatch(new MouseMoveEvent(control.ToWindow(new Point(300, 10))));
+                    window.Draw();
+                    slider.Value.Should().NotBe(before);
+                    return i =>
+                    {
+                        window.Dispatch(new MouseMoveEvent(control.ToWindow(new Point(20 + i * 7 % 360, 10))));
                         window.Draw();
                     };
                 }

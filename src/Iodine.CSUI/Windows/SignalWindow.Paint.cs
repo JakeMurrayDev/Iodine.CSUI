@@ -214,7 +214,7 @@ public sealed partial class SignalWindow
             ref var fx = ref _store.EffectsOf(id);
             if (fx.Sticky)
             {
-                at = Stuck(id, fx.StickTo, parentOrigin, in box, at);
+                at = _store.Stuck(id, fx.StickTo, _sticky!.Port, parentOrigin, in box, at);
             }
         }
 
@@ -509,59 +509,6 @@ public sealed partial class SignalWindow
         sticky.Port = port;
     }
 
-    /// <summary>
-    /// Where a sticky node is drawn: where layout put it, moved to stay the distances it asks from the edges of the view
-    /// that scrolls it, but never out of the box that holds it, nor past where layout put it away from that edge.
-    /// </summary>
-    Point Stuck(int id, Edges edges, Point parentOrigin, in LayoutBox box, Point at)
-    {
-        var tree = _store.Tree;
-        int parent = tree.Parent(id);
-        Bounds holder;
-        var port = _sticky!.Port;
-        if (parent == 0)
-        {
-            holder = port;
-        }
-        else
-        {
-            ref readonly var pst = ref tree.StyleOf(parent);
-            ref readonly var pbox = ref tree.Box(parent);
-            if (LayoutTree.IsScrollContainer(pst))
-            {
-                var content = tree.ContentSize(parent);
-                holder = new Bounds(parentOrigin.X, parentOrigin.Y, MathF.Max(content.Width, pbox.Width), MathF.Max(content.Height, pbox.Height));
-            }
-            else
-            {
-                holder = Painter.Inner(pst, new Bounds(parentOrigin.X, parentOrigin.Y, pbox.Width, pbox.Height));
-                var p = pst.Padding;
-                holder = new Bounds(holder.X + p.Left, holder.Y + p.Top, MathF.Max(0, holder.Width - p.Horizontal), MathF.Max(0, holder.Height - p.Vertical));
-            }
-        }
-
-        float x = at.X, y = at.Y;
-        if (!float.IsNaN(edges.Top) && y < port.Y + edges.Top)
-        {
-            y = MathF.Max(at.Y, MathF.Min(port.Y + edges.Top, holder.Bottom - box.Height));
-        }
-        else if (!float.IsNaN(edges.Bottom) && y + box.Height > port.Bottom - edges.Bottom)
-        {
-            y = MathF.Min(at.Y, MathF.Max(port.Bottom - edges.Bottom - box.Height, holder.Y));
-        }
-
-        if (!float.IsNaN(edges.Left) && x < port.X + edges.Left)
-        {
-            x = MathF.Max(at.X, MathF.Min(port.X + edges.Left, holder.Right - box.Width));
-        }
-        else if (!float.IsNaN(edges.Right) && x + box.Width > port.Right - edges.Right)
-        {
-            x = MathF.Min(at.X, MathF.Max(port.Right - edges.Right - box.Width, holder.X));
-        }
-
-        return new Point(x, y);
-    }
-
     [MethodImpl(MethodImplOptions.NoInlining)]
     void LiveClip(in Bounds inner)
     {
@@ -652,11 +599,8 @@ public sealed partial class SignalWindow
 
                 if (fx.Snap)
                 {
-                    var vp = _host.LogicalSize;
-                    float x = origin.X + box.X, y = origin.Y + box.Y;
-                    float dx = MathF.Max(-x, MathF.Min(0, vp.Width - (x + box.Width)));
-                    float dy = MathF.Max(-y, MathF.Min(0, vp.Height - (y + box.Height)));
-                    origin = new Point(origin.X + dx, origin.Y + dy);
+                    var at = UiStore.Snapped(new Point(origin.X + box.X, origin.Y + box.Y), box.Width, box.Height, _host.LogicalSize);
+                    origin = new Point(at.X - box.X, at.Y - box.Y);
                 }
                 _overlayNow = id;
                 bool hits = _noHits;

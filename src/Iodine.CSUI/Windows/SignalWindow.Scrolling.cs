@@ -47,7 +47,6 @@ public sealed partial class SignalWindow
         public Bounds TrackY, TrackX, ThumbY, ThumbX;
         public float Alpha;
         public bool Hover;
-        public bool Interactive;
         public Bar? NextSpare;
     }
 
@@ -121,7 +120,7 @@ public sealed partial class SignalWindow
                 bar.QuadY = bar.QuadX = -1;
                 bar.TrackY = bar.TrackX = bar.ThumbY = bar.ThumbX = default;
                 bar.Alpha = 0;
-                bar.Hover = bar.Interactive = false;
+                bar.Hover = false;
             }
             else
             {
@@ -183,7 +182,6 @@ public sealed partial class SignalWindow
         }
         var bar = BarOf(id);
         bar.Stamp = _stamp;
-        bar.Interactive = !_scene.IsTransformed;
         bar.Alpha = AlphaOf(bar, Now);
         var inner = Painter.Inner(st, b);
         var color = ScrollbarColor;
@@ -337,19 +335,23 @@ public sealed partial class SignalWindow
         vertical = false;
         foreach (var bar in _bars.Values)
         {
-            if (bar.Stamp != _stamp || !bar.Interactive || !_store.Tree.IsLive(bar.Id, bar.Gen))
+            if (bar.Stamp != _stamp || !_store.Tree.IsLive(bar.Id, bar.Gen))
             {
                 continue;
             }
 
-            if (bar.QuadY >= 0 && bar.TrackY.Dilate(2).Contains(p)) { vertical = true; return bar; }
-            if (bar.QuadX >= 0 && bar.TrackX.Dilate(2).Contains(p))
+            var at = OnBar(bar, p);
+            if (bar.QuadY >= 0 && bar.TrackY.Dilate(2).Contains(at)) { vertical = true; return bar; }
+            if (bar.QuadX >= 0 && bar.TrackX.Dilate(2).Contains(at))
             {
                 return bar;
             }
         }
         return null;
     }
+
+    /// <summary>A point in the window where a bar's track and thumb are kept: before the transforms around its view.</summary>
+    Point OnBar(Bar bar, Point p) => _store.HasTransforms ? _store.PlaceOf(bar.Id).Untransformed(p) : p;
 
     /// <summary>A press on a scrollbar: on the thumb it drags; on the track it pages toward the press.</summary>
     bool BarMouseDown(in MouseDownEvent d)
@@ -366,11 +368,12 @@ public sealed partial class SignalWindow
         }
 
         var thumb = vertical ? bar.ThumbY : bar.ThumbX;
-        if (thumb.Dilate(2).Contains(d.Position))
+        var at = OnBar(bar, d.Position);
+        if (thumb.Dilate(2).Contains(at))
         {
             _barDrag = bar;
             _barDragVertical = vertical;
-            _barGrab = vertical ? d.Position.Y - thumb.Y : d.Position.X - thumb.X;
+            _barGrab = vertical ? at.Y - thumb.Y : at.X - thumb.X;
             ShowBars(bar.Id);
             return true;
         }
@@ -378,7 +381,7 @@ public sealed partial class SignalWindow
         ref readonly var box = ref _store.Tree.Box(id);
         var s = _motion.TargetOf(id) ?? _store.ScrollOf(id);
         float page = (vertical ? box.Height : box.Width) * 0.9f;
-        bool forward = vertical ? d.Position.Y > thumb.Y : d.Position.X > thumb.X;
+        bool forward = vertical ? at.Y > thumb.Y : at.X > thumb.X;
         var to = vertical ? new Point(s.X, s.Y + (forward ? page : -page)) : new Point(s.X + (forward ? page : -page), s.Y);
         _motion.GlideTo(new Node(_store, bar.Id, bar.Gen), Clamp(id, to), WheelGlideSeconds * 2);
         ShowBars(id);
@@ -414,16 +417,17 @@ public sealed partial class SignalWindow
         ref readonly var box = ref tree.Box(id);
         var content = tree.ContentSize(id);
         var s = _store.ScrollOf(id);
+        var at = OnBar(drag, m.Position);
         if (_barDragVertical)
         {
             float room = drag.TrackY.Height - drag.ThumbY.Height;
-            float f = room > 0 ? (m.Position.Y - _barGrab - drag.TrackY.Y) / room : 0;
+            float f = room > 0 ? (at.Y - _barGrab - drag.TrackY.Y) / room : 0;
             s = new Point(s.X, f * (content.Height - box.Height));
         }
         else
         {
             float room = drag.TrackX.Width - drag.ThumbX.Width;
-            float f = room > 0 ? (m.Position.X - _barGrab - drag.TrackX.X) / room : 0;
+            float f = room > 0 ? (at.X - _barGrab - drag.TrackX.X) / room : 0;
             s = new Point(f * (content.Width - box.Width), s.Y);
         }
         _motion.Stop(id);
@@ -518,7 +522,7 @@ public sealed partial class SignalWindow
             if (_store.WheelHandler(n.Id) is { } wheel && !_store.IsDisabled(n.Id))
             {
                 _handlerNode = n;
-                if (wheel(e))
+                if (wheel(e with { LocalPosition = LocalAt(n.Id, e.Position) }))
                 {
                     return true;
                 }
@@ -709,6 +713,18 @@ public sealed partial class SignalWindow
         _dragSamples[_dragSampleCount++] = (Now, p);
     }
 
+    /// <summary>How far the pointer moved over a node, before the transforms around it: a view at half size scrolls twice as far to keep up.</summary>
+    Point Moved(int id, Point from, Point to)
+    {
+        if (!_store.HasTransforms)
+        {
+            return to - from;
+        }
+
+        var place = _store.PlaceOf(id);
+        return place.ToLocal(to) - place.ToLocal(from);
+    }
+
     bool DragMouseMove(in MouseMoveEvent m)
     {
         if (!_dragNode.IsAlive)
@@ -729,6 +745,7 @@ public sealed partial class SignalWindow
             _capture = default;
         }
         Sample(m.Position);
+        delta = Moved(_dragNode.Id, _dragStart, m.Position);
         ref readonly var st = ref _store.Tree.StyleOf(_dragNode.Id);
         var s = new Point(
             st.OverflowX == Overflow.Scroll ? _dragScrollStart.X - delta.X : _dragScrollStart.X,
@@ -765,7 +782,8 @@ public sealed partial class SignalWindow
             return true;
         }
 
-        var v = new Point(-(float)((p1.X - p0.X) / dt), -(float)((p1.Y - p0.Y) / dt));
+        var moved = Moved(node.Id, p0, p1);
+        var v = new Point(-(float)(moved.X / dt), -(float)(moved.Y / dt));
         ref readonly var st = ref _store.Tree.StyleOf(node.Id);
         if (st.OverflowX != Overflow.Scroll)
         {

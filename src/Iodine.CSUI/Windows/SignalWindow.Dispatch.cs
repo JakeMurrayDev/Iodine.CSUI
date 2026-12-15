@@ -211,7 +211,7 @@ public sealed partial class SignalWindow
                 _store.SelectablePointerMove(id, m.Position);
             }
 
-            if (_capture.IsAlive && MouseMoveHandler(id) is { } captured && !_store.IsDisabled(id)) { _handlerNode = _capture; captured(m); }
+            if (_capture.IsAlive && MouseMoveHandler(id) is { } captured && !_store.IsDisabled(id)) { _handlerNode = _capture; captured(m with { LocalPosition = LocalAt(id, m.Position) }); }
             return true;
         }
         for (int i = _path.Count - 1; i >= 0; i--)
@@ -223,11 +223,14 @@ public sealed partial class SignalWindow
             }
 
             _handlerNode = n;
-            move(m);
+            move(m with { LocalPosition = LocalAt(n.Id, m.Position) });
             return true;
         }
         return _path.Count > 0;
     }
+
+    /// <summary>A point in the window from the top-left corner of a node, before the transforms on it and around it.</summary>
+    Point LocalAt(int id, Point window) => _store.PlaceOf(id).ToLocal(window);
 
     Action<MouseMoveEvent>? MouseMoveHandler(int id)
     {
@@ -304,7 +307,7 @@ public sealed partial class SignalWindow
         for (int i = _path.Count - 1; i >= 0; i--)
         {
             var n = At(_path, i);
-            if (n.IsAlive && _store.MouseDownHandler(n.Id) is { } down && !_store.IsDisabled(n.Id)) { _handlerNode = n; down(d); }
+            if (n.IsAlive && _store.MouseDownHandler(n.Id) is { } down && !_store.IsDisabled(n.Id)) { _handlerNode = n; down(d with { LocalPosition = LocalAt(n.Id, d.Position) }); }
         }
         return _path.Count > 0;
     }
@@ -355,7 +358,7 @@ public sealed partial class SignalWindow
             if (click != null && _downClicks > 0 && _downPath.Contains((n.Id, n.Gen)) && !_store.IsDisabled(n.Id))
             {
                 _handlerNode = n;
-                click(new ClickEvent(u.Position, u.Button, u.Modifiers, _downClicks, u.Pointer));
+                click(new ClickEvent(u.Position, u.Button, u.Modifiers, _downClicks, u.Pointer) { LocalPosition = LocalAt(n.Id, u.Position) });
                 break;
             }
         }
@@ -371,7 +374,7 @@ public sealed partial class SignalWindow
         for (int i = _downPath.Count - 1; i >= 0; i--)
         {
             var n = At(_downPath, i);
-            if (n.IsAlive && _store.MouseUpHandler(n.Id) is { } up) { _handlerNode = n; up(u); }
+            if (n.IsAlive && _store.MouseUpHandler(n.Id) is { } up) { _handlerNode = n; up(u with { LocalPosition = LocalAt(n.Id, u.Position) }); }
         }
     }
 
@@ -556,10 +559,10 @@ public sealed partial class SignalWindow
             return;
         }
 
-        var at = node.WindowPosition;
         ref readonly var box = ref _store.Tree.Box(node.Id);
+        var centre = new Point(box.Width / 2, box.Height / 2);
         _handlerNode = node;
-        click(new ClickEvent(new Point(at.X + box.Width / 2, at.Y + box.Height / 2), MouseButton.Left, Pointer: PointerKind.Keyboard));
+        click(new ClickEvent(node.ToWindow(centre), MouseButton.Left, Pointer: PointerKind.Keyboard) { LocalPosition = centre });
     }
 
     Node _spaceHeld;

@@ -277,6 +277,8 @@ internal sealed partial class UiStore
         }
 
         e.Transform = t;
+        HasTransforms |= t is not null;
+        TransformsMoved = true;
         if (e.Live && e.Layer > 0)
         {
             InvalidateBox(id);

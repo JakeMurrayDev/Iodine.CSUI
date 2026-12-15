@@ -11,7 +11,7 @@ Harbor is a small design system made for this audit. It sees the packages as any
 Both pictures come from the same calls. `fails` below means the claim failed, so the probe documents a defect or a gap. Run one with:
 
 ```bash
-dotnet run --project eng/audit-2/Probes -c Release -f net10.0 -- check slider.scaled
+dotnet run --project eng/audit-2/Probes -c Release -f net10.0 -- check motion.reduced
 ```
 
 ## What the consumer writes
@@ -81,7 +81,7 @@ A draught field and a unit picker share one border. `FocusWithin` lights the bor
 | The popup takes focus; Escape returns it; an outside press closes; a 380×230 window contains it | holds, `booking.popup.focus`, `.outside`, `booking.viewport` |
 | Composed text stays out of the signal until it is committed | holds, `booking.ime.*` (five probes, through composition events, not a real input method) |
 | Setting a composing field to the text being composed reaches accessibility | holds since it was [fixed](#6-accessibility-keeps-an-old-value-after-a-composing-field-is-set-issue-27), `booking.ime.signal.same`. This was [issue 27](https://github.com/JakeMurrayDev/Iodine.CSUI/issues/27) |
-| Under a scaled ancestor the popup opens beside the trigger as drawn | **fails**: 9 px inside it, `booking.popup.scaled`. Listed in [limitations](../../limitations.md) |
+| Under a scaled ancestor the popup opens beside the trigger as drawn | holds since it was [fixed](#4-pointer-positions-ignore-transforms), `booking.popup.scaled`. It opened 9 px inside it, as in the picture |
 | A form-wide error summary or group part exists | **fails**, `booking.field.error-summary`. Listed in limitations |
 
 ![A booking form at 120%, with its unit popup overlapping the trigger it belongs to](../../assets/audit-2-booking-scaled-deck.png)
@@ -106,7 +106,7 @@ Rendered at 1×, 1.25× and 2×, and the form also under a 120% transform. Nothi
 
 | Where the consumer had to… | Result |
 |---|---|
-| …duplicate input handling | Once: turning a window position into its own, `pad.scaled`. The obvious way is wrong under a transform (158° instead of 90°), and [Slider does the same](#4-pointer-positions-ignore-transforms) |
+| …duplicate input handling | No, since events hold a [`LocalPosition`](#4-pointer-positions-ignore-transforms), `pad.scaled`. Before, once: turning a window position into its own, and the obvious way was wrong under a transform (158° instead of 90°) |
 | …bypass accessibility | Partly: a range holds one number, so force is only in the value's text, `pad.keys` |
 | …reach into internals | No |
 | …draw ordinary controls by hand | No: chips reuse `Composite` for their one Tab stop and arrows, `pad.presets`. A canvas draws the dial, which is the custom part |
@@ -154,7 +154,7 @@ Resetting or removing a state style isn't possible; a later one merges over it. 
 
 ## Confirmed defects
 
-Each had a failing probe at the audited revision, and a named permanent guard. The audit changed no product code; 1, 2, 3, 5 and 6 have been fixed since.
+Each had a failing probe at the audited revision, and a named permanent guard. The audit changed no product code; 1 to 6 have been fixed since.
 
 ### 1. Nodes built during a frame lose their place in the tree
 
@@ -183,11 +183,13 @@ Each had a failing probe at the audited revision, and a named permanent guard. T
 
 ### 4. Pointer positions ignore transforms
 
+**Fixed after the audit.** Every pointer event also holds its position in the node that hears it, and the framework's own controls use it. How it works: [positions go through transforms](../../design/drawing.md).
+
 - **Problem.** Under a half-size parent, pressing three quarters along the headless `Slider` gives 0, not 75. Popups open in the wrong place. Any pad, colour picker or splitter an app writes has the same bug.
 - **Cause.** Events carry a window position only, and the natural conversion (`WindowPosition`, `BoundsIn`) gives layout boxes. [Hit testing](../../../src/Iodine.CSUI/Windows/SignalWindow.Paint.cs#L686) already turns the point into the node's coordinates, then keeps only whether it was inside.
 - **Probes.** `slider.scaled`, `pad.scaled`, `booking.popup.scaled`.
 - **Compare.** Flutter's [`PointerEvent.localPosition`](https://api.flutter.dev/flutter/gestures/PointerEvent-class.html) is the position in the receiver's own coordinates.
-- **Guard.** One theory that runs every pointer-driven headless part under a scale and a turn, and then a banned-symbol entry for `Node.WindowPosition` inside `Iodine.Headless.CSUI`.
+- **Guard.** `TransformedInputTests` runs every pointer-driven part under nine transforms, and `Node.WindowPosition` is a banned symbol in every library.
 
 ### 5. Who wins depends on an unrelated hover style
 

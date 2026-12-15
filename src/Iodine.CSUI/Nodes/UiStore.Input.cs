@@ -202,30 +202,6 @@ internal sealed partial class UiStore
         }
     }
 
-    /// <summary>Where the last layout put the node's border box in its window, after scrolling, as paint draws it.</summary>
-    internal Point WindowOrigin(int id)
-    {
-        float x = 0, y = 0;
-        for (int n = id; n != 0;)
-        {
-            ref readonly var box = ref Tree.Box(n);
-            x += box.X; y += box.Y;
-            if (Tree.StyleOf(n).Position == Position.Fixed)
-            {
-                break;
-            }
-
-            int p = Tree.Parent(n);
-            if (p != 0 && (Ui[p].Flags & UiFlags.Scroll) != 0 && LayoutTree.IsScrollContainer(Tree.StyleOf(p)))
-            {
-                var s = _scroll[p];
-                x -= s.X; y -= s.Y;
-            }
-            n = p;
-        }
-        return new Point(x, y);
-    }
-
     void GainHandler(int id, UiFlags handler)
     {
         ref var ui = ref Ui[id];

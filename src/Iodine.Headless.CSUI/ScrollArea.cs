@@ -396,14 +396,14 @@ public sealed class ScrollArea
         {
             return;
         }
-        var origin = track.WindowPosition;
+        var at = track.ToLocal(e.Position);
         ref readonly var st = ref track.Style;
         ref readonly var tst = ref thumb.Style;
         float start = down
-            ? origin.Y + st.BorderWidths.Top + st.Padding.Top + tst.Margin.Top
-            : origin.X + st.BorderWidths.Left + st.Padding.Left + tst.Margin.Left;
+            ? st.BorderWidths.Top + st.Padding.Top + tst.Margin.Top
+            : st.BorderWidths.Left + st.Padding.Left + tst.Margin.Left;
         float length = ThumbLengthNow(down);
-        float pointer = down ? e.Position.Y : e.Position.X;
+        float pointer = down ? at.Y : at.X;
         var range = _viewport.Peek().Range;
         ScrollTo(down, (pointer - start - length / 2) / maxOffset * (down ? range.Height : range.Width));
         StartDrag(e.Position, down);
@@ -425,14 +425,17 @@ public sealed class ScrollArea
         }
 
         bool down = axis == 2;
+        var track = down ? _scrollbarY : _scrollbarX;
         float maxOffset = MaxThumbOffset(down);
-        if (maxOffset <= 0)
+        if (maxOffset <= 0 || !track.IsAlive)
         {
             return;
         }
 
         var range = _viewport.Peek().Range;
-        float delta = down ? at.Y - _dragFrom.Y : at.X - _dragFrom.X;
+        var from = track.ToLocal(_dragFrom);
+        at = track.ToLocal(at);
+        float delta = down ? at.Y - from.Y : at.X - from.X;
         ScrollTo(down, (down ? _dragScroll.Y : _dragScroll.X) + delta / maxOffset * (down ? range.Height : range.Width));
     }
 

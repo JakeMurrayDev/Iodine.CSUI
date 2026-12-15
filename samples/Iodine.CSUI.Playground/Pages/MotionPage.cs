@@ -64,11 +64,7 @@ static class MotionPage
             .Child(Div().Absolute().Left(20).Top(20).Size(44).RoundedFull().ShadowMd()
                 .Bg(Gradient.Radial(Kit.Palette[0], Kit.Palette[1]))
                 .Transform(() => Transform.Translate(x.Value, y.Value)));
-        stage.OnClick(e =>
-        {
-            var o = stage.WindowPosition;
-            Go(Math.Clamp(e.Position.X - o.X - 42, 0, Travel + 60), Math.Clamp(e.Position.Y - o.Y - 42, 0, 106));
-        });
+        stage.OnClick(e => Go(Math.Clamp(e.LocalPosition.X - 42, 0, Travel + 60), Math.Clamp(e.LocalPosition.Y - 42, 0, 106)));
 
         var plot = Canvas(() => motion.Value, (c, m) =>
         {

@@ -57,23 +57,20 @@ public static class PadProbes
             });
         });
 
-        Runner.Add("pad.scaled", Outcome.Fails, "The pad aims right inside a scaled ancestor", () =>
+        Runner.Add("pad.scaled", Outcome.Holds, "The pad aims right inside a scaled ancestor", () =>
         {
             var pad = new WindPad();
             return Kit.Window(() => Div().Flex().P(20).Child(s_view = pad.Build().Transform(Transform.Scale(0.5f))), w =>
             {
-                var box = s_view.WindowBounds().Box;
-                var mid = new Point(box.X + box.Width / 2, box.Y + box.Height / 2);
-                var c = Center(pad);
-                var drawn = new Point(mid.X + (c.X - mid.X) * 0.5f, mid.Y + (c.Y - mid.Y) * 0.5f);
-                w.Click(new Point(drawn.X + 36, drawn.Y));
+                var c = pad.Pad.ToWindow(new Point(80, 80));
+                w.Click(new Point(c.X + 36, c.Y));
                 var v = pad.Value.Peek();
                 var helpers = typeof(Node).Assembly.GetExportedTypes().SelectMany(static t => t.GetMethods()).Where(static m => m.ReturnType == typeof(Point)).Select(static m => m.DeclaringType!.Name + "." + m.Name).Distinct();
                 return new(MathF.Abs(v.Bearing - 90) < 2 && v.Force > 0.95f, $"a press on the pad's right edge gives {v.Bearing:0}° at {v.Force:0.00}, not 90° at 1.00. Public methods that return a Point: {string.Join(", ", helpers)}");
             });
         });
 
-        Runner.Add("slider.scaled", Outcome.Fails, "The headless Slider tracks the pointer inside a scaled ancestor", () =>
+        Runner.Add("slider.scaled", Outcome.Holds, "The headless Slider tracks the pointer inside a scaled ancestor", () =>
         {
             var value = Signal(0d);
             var slider = new Slider(value);
@@ -82,8 +79,7 @@ public static class PadProbes
                 control = slider.Control(Div().H(20).WFull().Child(slider.Track(Div().H(4).WFull().Children(slider.Indicator(Div().H(4)), slider.Thumb(Div().Size(16)))))))), w =>
             {
                 var box = control.WindowBounds().Box;
-                float left = box.X + box.Width * 0.25f, width = box.Width * 0.5f;
-                w.Click(new Point(left + width * 0.75f, box.Y + box.Height / 2));
+                w.Click(new Point(box.X + box.Width * 0.75f, box.Y + box.Height / 2));
                 double got = value.Peek();
                 return new(Math.Abs(got - 75) < 4, $"a press three quarters along the drawn track gives {got:0}, not 75");
             });
