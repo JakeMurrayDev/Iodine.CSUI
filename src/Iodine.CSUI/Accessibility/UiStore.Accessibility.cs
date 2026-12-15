@@ -70,9 +70,12 @@ internal sealed partial class UiStore
         return scratch.AsSpan(0, n);
     }
 
-    /// <summary>How far a node's children are scrolled, if it is a scroll container: what <see cref="PlaceOf"/> takes off below it.</summary>
+    /// <summary>
+    /// How far a node's children are scrolled, if it is a scroll container: what <see cref="PlaceOf"/> takes off below it. It
+    /// is the offset paint shows, which keeps to the content where the one that was set goes past it or the content shrank.
+    /// </summary>
     internal Point ScrollShift(int id) =>
-        (Ui[id].Flags & UiFlags.Scroll) != 0 && LayoutTree.IsScrollContainer(Tree.StyleOf(id)) ? _scroll[id] : default;
+        (Ui[id].Flags & UiFlags.Scroll) != 0 && LayoutTree.IsScrollContainer(Tree.StyleOf(id)) ? Tree.ClampScroll(id, _scroll[id]) : default;
 
     /// <summary>Counts changes to what apps said about nodes.</summary>
     internal int AccessVersion;

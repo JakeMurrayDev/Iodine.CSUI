@@ -101,6 +101,46 @@ internal sealed partial class UiStore
         }
     }
 
+    /// <summary>For a frame's checks: what each binding was told of a box, a place or a scroll view is what the frame shows.</summary>
+    internal void ValidatePlaces(SignalWindow window)
+    {
+        foreach (var w in _watchList)
+        {
+            if (Here(w.Node) && (w.Ancestor == default || w.Ancestor.IsAlive))
+            {
+                Same(w.Node.Id, "box", w.Bounds.Peek(), BoundsWithin(w.Node.Id, w.Ancestor.IsAlive ? w.Ancestor.Id : 0));
+            }
+        }
+
+        foreach (var w in _windowWatchList)
+        {
+            if (Here(w.Node))
+            {
+                Same(w.Node.Id, "place in the window", w.Bounds.Peek(), WindowBoundsOf(w.Node.Id));
+            }
+        }
+
+        foreach (var w in _scrollWatchList)
+        {
+            if (Here(w.Node))
+            {
+                var now = ScrollStateOf(w.Node.Id, byUser: false);
+                var told = w.State.Peek();
+                Same(w.Node.Id, "scroll state", (told.Offset, told.Content, told.View), (now.Offset, now.Content, now.View));
+            }
+        }
+
+        bool Here(Node node) => node.IsAlive && window.Contains(node.Id);
+
+        static void Same<T>(int id, string what, T told, T now) where T : IEquatable<T>
+        {
+            if (!told.Equals(now))
+            {
+                throw new InvalidOperationException($"Iodine: a frame was drawn and what watches node {id}'s {what} was told {told}, not {now}.");
+            }
+        }
+    }
+
     internal ScrollState WatchScroll(Node node)
     {
         int id = Check(node);
