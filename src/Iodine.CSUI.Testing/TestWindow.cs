@@ -404,7 +404,8 @@ public sealed class TestWindow : IDisposable
     /// <exception cref="InvalidOperationException">The machine has no GPU to draw with.</exception>
     /// <remarks>
     /// It reads what is drawn, so a background that comes from a binding, a state, a gradient or a picture counts as it
-    /// looks. Placeholders and the text of disabled controls are measured too; icons aren't.
+    /// looks. A shadow or a dimming drawn over the text isn't counted. Placeholders and the text of disabled controls are
+    /// measured too; icons aren't.
     /// </remarks>
     public IReadOnlyList<TextContrast> TextContrasts()
     {

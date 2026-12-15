@@ -11,7 +11,8 @@ namespace Iodine.CSUI.Tests;
 /// a field only ever edits the item the field was focused for, and does so while only scrolling has happened since.
 /// In the other, a selectable list picks items by click, Shift, the platform's toggle modifier and the keyboard while
 /// the items are reordered and filtered: a row shows itself selected exactly when its item's key is selected, a
-/// reorder keeps the selection and the focused item, and the focused item is always one the list has.
+/// reorder keeps the selection and the focused item, and the focused item is always one the list has. And a list whose
+/// rows inherit their text's look, inside a list that does too, always stands as one made afresh does.
 /// </summary>
 public class VirtualListPropertyTests
 {
@@ -115,6 +116,84 @@ public class VirtualListPropertyTests
 
         f.Drafts["K14"].Should().Be("v");
         f.FieldFor("K14").Text.Should().Be("v");
+    });
+
+    sealed class Inherited
+    {
+        public readonly Signal<float> Size = Signal(13f);
+        public readonly Signal<bool> Bold = Signal(false);
+        public readonly Signal<float> Height = Signal(200f);
+        public readonly Signal<IReadOnlyList<string>> Items = Signal<IReadOnlyList<string>>(["even", "odd"]);
+        public readonly TestWindow Window;
+        public VirtualList<string> View = null!;
+
+        public Inherited()
+        {
+            Window = new TestWindow(() => Div().SizeFull().Bind(() => Size.Value, static (n, v) => n.TextSize(v)).Bind(() => Bold.Value, static (n, bold) => n.Weight(bold ? FontWeight.Bold : FontWeight.Normal)).Child(
+                (View = VirtualList(Items, 60, outer => Div().FlexCol().ItemsStart().FlexNone().Children(
+                    Text(() => outer.Item),
+                    VirtualList(() => Items.Value, 24, inner => Div().FlexNone().FlexRow().Children(Text(() => inner.Item), Text("same")), overscan: 0).H(() => Height.Value / 4)), overscan: 1))
+                .W(400).H(() => Height.Value)));
+        }
+
+        public List<(string Text, Size Size)> Texts()
+        {
+            var all = new List<(string, Size)>();
+            Add(View.Node);
+            return all;
+
+            void Add(Node node)
+            {
+                if ((UiStore.Current.Ui[node.Id].Flags & UiFlags.Text) != 0)
+                {
+                    all.Add((node.Text, new Size(node.Layout.Width, node.Layout.Height)));
+                }
+
+                for (var child = node.FirstChild; child.IsAlive; child = child.NextSibling)
+                {
+                    Add(child);
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Seeds))]
+    public void Rows_put_aside_while_the_texts_look_changed_come_back_in_the_new_one(int seed) => TestWindow.Run(() =>
+    {
+        var rng = new Random(seed);
+        var f = new Inherited();
+        using var w = f.Window;
+        for (int step = 0; step < FuzzSeeds.Steps(120); step++)
+        {
+            switch (rng.Next(5))
+            {
+                case 0:
+                    f.Size.Value = 10 + rng.Next(4) * 6;
+                    break;
+                case 1:
+                    f.Bold.Value = !f.Bold.Peek();
+                    break;
+                case 2:
+                    f.Height.Value = 80 + rng.Next(5) * 80;
+                    break;
+                case 3:
+                    f.View.ScrollToIndex(rng.Next(f.Items.Peek().Count), ScrollAlign.Start);
+                    break;
+                default:
+                    f.Items.Value = [.. Enumerable.Range(0, 1 + rng.Next(30)).Select(static i => i % 2 == 0 ? "even" : "odd")];
+                    break;
+            }
+
+            w.Draw();
+            w.Window.CheckInvariants();
+            float tall = f.Texts().Max(t => t.Size.Height);
+            f.Texts().Where(t => t.Size.Height != tall).Should().BeEmpty($"seed {seed}, step {step}: every text is {f.Size.Peek()} px");
+            foreach (var same in f.Texts().GroupBy(t => t.Text))
+            {
+                same.Select(t => t.Size.Width).Distinct().Should().ContainSingle($"seed {seed}, step {step}: \"{same.Key}\" is as wide in every row");
+            }
+        }
     });
 
     [Theory]

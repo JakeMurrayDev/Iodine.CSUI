@@ -166,6 +166,34 @@ public sealed class PictureTests(GpuFixture gpu) : IClassFixture<GpuFixture>, ID
     }
 
     [Fact]
+    public void Text_covered_by_a_box_with_text_of_its_own_has_no_contrast_to_check()
+    {
+        Show(() => Page().P(0).Children(
+            Div().H(20).Relative().Children(
+                Text("XXXXXXXX covered").TextColor(White),
+                Div().Absolute().Left(0).Top(0).W(240).H(20).Bg(White).Child(Text("XXXXXXXX on top").TextColor(Black))),
+            Div().H(20).Relative().Children(
+                Text("XXXXXXXX under").TextColor(Rgba.Hex(0x767676)),
+                Div().Absolute().Left(0).Top(0).FlexRow().H(20).Child(Text("XX").TextColor(Black)))), w =>
+        {
+            var found = w.TextContrasts();
+            found.Select(t => t.Node.Name).Should().Equal("XXXXXXXX on top", "XXXXXXXX under", "XX");
+            found.Select(t => Math.Round(t.Ratio, 1)).Should().Equal(21, 4.5, 21);
+        });
+    }
+
+    [Fact]
+    public void A_shadow_or_a_dimming_over_text_is_not_held_against_it()
+    {
+        Show(() => Page().P(0).Relative().Children(
+            Text("XXXXXXXX in a shadow").TextColor(Rgba.Hex(0x767676)),
+            Text("XXXXXXXX dimmed").TextColor(Rgba.Hex(0x767676)),
+            Div().Absolute().Left(0).Top(0).W(240).H(20).Bg(Black.WithAlpha(0.3f)),
+            Div().Absolute().Left(0).Top(20).W(240).H(40).Bg(Rgba.Hex(0x0000FF, 0.4f))), w =>
+            w.TextContrasts().Select(t => Math.Round(t.Ratio, 1)).Should().Equal(4.5, 4.5));
+    }
+
+    [Fact]
     public void A_disabled_control_is_let_off_and_measuring_changes_nothing()
     {
         Show(() => Page().Children(

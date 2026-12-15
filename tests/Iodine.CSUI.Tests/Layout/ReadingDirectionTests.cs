@@ -114,16 +114,27 @@ public class ReadingDirectionTests
             using var b = new TestWindow(() => Rtl(() => Tree(new Random(seed), right, 3).SizeFull()), Window);
             a.Draw();
             b.Draw();
-            right.Should().HaveCount(left.Count);
-            for (int i = 0; i < left.Count; i++)
-            {
-                Bounds l = At(left[i]), r = At(right[i]);
-                r.X.Should().BeApproximately(Window.Width - l.Right, 0.02f, $"node {i} of tree {seed} is mirrored");
-                r.Y.Should().BeApproximately(l.Y, 0.02f, $"node {i} of tree {seed} stays at its height");
-                r.Width.Should().BeApproximately(l.Width, 0.02f, $"node {i} of tree {seed} keeps its width");
-                right[i].ScrollState().Range.Should().Be(left[i].ScrollState().Range);
-            }
+            ShouldMirror("");
+            _ = a.Tree;
+            _ = b.Tree;
+            var tree = UiStore.Current.Tree;
+            left.Concat(right).ToList().ForEach(n => tree.MarkDirty(n.Id));
+            a.Draw();
+            b.Draw();
+            ShouldMirror(" after a screen reader has read it and it is laid out again");
 
+            void ShouldMirror(string when)
+            {
+                right.Should().HaveCount(left.Count);
+                for (int i = 0; i < left.Count; i++)
+                {
+                    Bounds l = At(left[i]), r = At(right[i]);
+                    r.X.Should().BeApproximately(Window.Width - l.Right, 0.02f, $"node {i} of tree {seed} is mirrored{when}");
+                    r.Y.Should().BeApproximately(l.Y, 0.02f, $"node {i} of tree {seed} stays at its height{when}");
+                    r.Width.Should().BeApproximately(l.Width, 0.02f, $"node {i} of tree {seed} keeps its width{when}");
+                    right[i].ScrollState().Range.Should().Be(left[i].ScrollState().Range);
+                }
+            }
         }
     });
 

@@ -37,12 +37,12 @@ public class HeadlessMenuFilterTests
     static Menu<string> Commanding(App a, MenuFilter filter, bool format = false) =>
         new(Keys(format ? WithFormat : Commands)) { Filter = filter, OnAction = a.Act };
 
-    static TestWindow Window(Menu<string> menu, App a, Menu<string>? format = null, bool keepMounted = false)
+    static TestWindow Window(Menu<string> menu, App a, Menu<string>? format = null, bool keepMounted = false, string? named = null)
     {
         Node Command(string name) => a.Items[name] = menu.Item(Item(name), name);
         return new TestWindow(() => Div().SizeFull().P(60).FlexCol().Gap(20).ItemsStart().Children(
             menu.Trigger(a.Trigger = Div().W(80).H(30).Label("Commands")),
-            menu.Popover(() => a.Popup = Div().W(220).P(6).FlexCol().Children(
+            menu.Popover(() => a.Popup = (named is null ? Div() : Div().Label(named)).W(220).P(6).FlexCol().Children(
                 Div().FlexRow().Children(
                     a.Input = menu.Input(TextField()).Flex1().H(24).Label("Search commands"),
                     a.Clear = menu.Clear(Div().W(20).H(20).Child(Text("×")))),
@@ -77,6 +77,20 @@ public class HeadlessMenuFilterTests
         w.Type("andm");
         filter.Value.Should().Be("pasteandm");
         Shown(w).Should().Equal(["Paste and match style"]);
+    });
+
+    [Fact]
+    public void The_box_around_the_field_and_the_list_is_named_as_the_list_is_unless_the_app_names_it() => TestWindow.Run(() =>
+    {
+        foreach (string? own in new[] { null, "Everything you can do" })
+        {
+            var a = new App();
+            var menu = Commanding(a, new MenuFilter());
+            using var w = Window(menu, a, named: own);
+            w.Click(a.Trigger);
+            w.Get(Role.Menu).Name.Should().Be("Commands");
+            w.Tree.All.Single(n => n.Node == a.Popup).Name.Should().Be(own ?? "Commands");
+        }
     });
 
     [Fact]

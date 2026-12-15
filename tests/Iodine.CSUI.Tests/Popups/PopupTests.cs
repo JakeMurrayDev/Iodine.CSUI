@@ -208,4 +208,27 @@ public class PopupTests
         w.Tab();
         FocusedName(w).Should().NotBe("Two");
     });
+
+    [Fact]
+    public void A_popups_own_name_wins_whenever_it_is_given() => TestWindow.Run(() =>
+    {
+        foreach (int way in new[] { 0, 1, 2, 3 })
+        {
+            var popup = new Popup(Signal(false));
+            Node trigger = default, box = default, caption = default;
+            using var w = new TestWindow(() => Div().P(40).FlexCol().ItemsStart().Children(
+                caption = Text("From a caption"),
+                trigger = popup.AddTrigger(Div().W(80).H(30).Child(Text("Colors"))).Node,
+                popup.Portal(() =>
+                {
+                    var node = Div().W(100).H(50);
+                    node = way == 1 ? node.Label("Given before") : node;
+                    box = popup.Popover(node, Role.Dialog);
+                    return way switch { 2 => box.Label("Given after"), 3 => box.LabelledBy(caption), _ => box };
+                })));
+            popup.Show(trigger);
+            w.Draw();
+            w.Tree.All.Single(n => n.Node == box).Name.Should().Be(way switch { 0 => "Colors", 1 => "Given before", 2 => "Given after", _ => "From a caption" });
+        }
+    });
 }

@@ -96,8 +96,9 @@ public static partial class NodeExtensions
     /// <returns><paramref name="node"/>, for chaining.</returns>
     /// <remarks>
     /// The name follows the label's text as it changes, and wins over <see cref="Label(Node, string)"/>. A label with no text
-    /// names the node by its own name. Pressing the label is the control's business: the headless check box, radio button and
-    /// switch make their labels press them.
+    /// names the node by its own name, and so does a picker, whose text is what is chosen. One label can name several nodes.
+    /// Pressing the label is the control's business: the headless check box, radio button and switch make their labels
+    /// press them.
     /// </remarks>
     public static Node LabelledBy(this Node node, Node label)
     {

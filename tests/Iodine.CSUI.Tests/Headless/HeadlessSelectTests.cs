@@ -88,6 +88,57 @@ public class HeadlessSelectTests
     });
 
     [Fact]
+    public void A_label_that_changes_renames_everything_it_names() => TestWindow.Run(() =>
+    {
+        var label = Signal("Fruit");
+        var select = Make();
+        Node popup = default, trigger = default;
+        using var w = new TestWindow(() => Div().P(40).FlexCol().ItemsStart().Children(
+            select.Label(Div().Child(Text(() => label.Value))),
+            trigger = select.Trigger(Div().W(160).H(30).Child(select.ValueText(Div(), placeholder: "Pick"))),
+            select.Popover(() => popup = Div().W(180).Child(select.List(Div().FlexCol().Children([.. Fruits.Select(f => select.Item(Div().H(24).Child(Text(f)), f))]))))));
+        w.Get(Role.ComboBox).Name.Should().Be("Fruit");
+        w.Click(trigger);
+        string[] Names() => [w.Get(Role.ComboBox).Name, w.Get(Role.ListBox).Name, w.Tree.All.Single(n => n.Node == popup).Name];
+        Names().Should().Equal("Fruit", "Fruit", "Fruit");
+        label.Value = "Obst";
+        w.Draw();
+        Names().Should().Equal("Obst", "Obst", "Obst");
+        w.Key(Key.Escape).Advance(TimeSpan.FromSeconds(1));
+        select.Open.Should().BeFalse();
+        label.Value = "Prutas";
+        w.Draw();
+        w.Get(Role.ComboBox).Name.Should().Be("Prutas");
+    });
+
+    [Fact]
+    public void A_picker_named_only_on_its_trigger_names_its_box_by_that_name_not_by_what_is_chosen() => TestWindow.Run(() =>
+    {
+        var name = Signal("Fruit");
+        var select = Make("Cherry");
+        Node popup = default, trigger = default;
+        using var w = new TestWindow(() => Div().P(40).FlexCol().ItemsStart().Children(
+            trigger = select.Trigger(Div().W(160).H(30).Label(() => name.Value).Child(select.ValueText(Div()))),
+            select.Popover(() => popup = Div().W(180).Child(select.List(Div().FlexCol().Children([.. Fruits.Select(f => select.Item(Div().H(24).Child(Text(f)), f))]))))));
+        w.Click(trigger);
+        string Box() => w.Tree.All.Single(n => n.Node == popup).Name;
+        Box().Should().Be("Fruit");
+        name.Value = "Obst";
+        w.Draw();
+        w.Get(Role.ComboBox).Name.Should().Be("Obst");
+        Box().Should().Be("Obst");
+    });
+
+    [Fact]
+    public void The_box_around_the_list_is_named_as_the_list_is() => TestWindow.Run(() =>
+    {
+        using var w = Window(Make(), out var a);
+        w.Click(a.Trigger);
+        w.Get(Role.ListBox).Name.Should().Be("Fruit");
+        w.Tree.All.Single(n => n.Node == a.Popup).Name.Should().Be("Fruit");
+    });
+
+    [Fact]
     public void Pressing_the_trigger_lays_the_list_over_it_the_chosen_option_on_the_value_text() => TestWindow.Run(() =>
     {
         var select = Make("Cherry");

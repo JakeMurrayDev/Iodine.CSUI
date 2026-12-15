@@ -21,6 +21,10 @@ public class FieldWidthTests
                 using var w = new TestWindow(() => Div().SizeFull().Flex().ItemsStart().Child(around(box = make())), new Size(1000, 600));
                 w.Draw();
                 box.Layout.Width.Should().Be(width, $"of a field holding '{text}'");
+                _ = w.Tree;
+                UiStore.Current.Tree.MarkDirty(box.Id);
+                w.Draw();
+                box.Layout.Width.Should().Be(width, $"of a field holding '{text}', laid out again after a screen reader has read it");
             }
         }
     });

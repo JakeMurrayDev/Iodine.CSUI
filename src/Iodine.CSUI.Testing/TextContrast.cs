@@ -29,9 +29,11 @@ public readonly record struct TextContrast(AccessNode Node, Rgba Color, Rgba Bac
     static string Hex(Rgba c) => $"#{(int)MathF.Round(c.R * 255):X2}{(int)MathF.Round(c.G * 255):X2}{(int)MathF.Round(c.B * 255):X2}";
 
     /// <summary>
-    /// Measures the text of a scene drawn three times: with its letters left out, which shows what is behind each, then in
-    /// black and in white, which differ only where a letter shows. So a letter under another box, or outside its clip, counts
-    /// for nothing, and one the color of what is behind it counts as the 1:1 it is.
+    /// Measures the text of a scene drawn several times: with its letters left out, which shows what is behind each, then in
+    /// black and in white, which differ only where a letter shows, and then with each letter in colors that spell its number,
+    /// which tell whose a pixel is where letters lie over each other. So a letter under another box, or outside its clip,
+    /// counts for nothing, and one the color of what is behind it counts as the 1:1 it is. Under a shadow or a dimming, the
+    /// letter and what is behind it are compared as they are beneath it, worked out where the letter covers most.
     /// </summary>
     internal static List<TextContrast> Measure(AccessTree tree, Scene scene, Func<Picture> draw)
     {
@@ -51,11 +53,17 @@ public readonly record struct TextContrast(AccessNode Node, Rgba Color, Rgba Bac
         }
 
         Picture behind, black, white;
+        var numbers = new List<Picture>();
         try
         {
-            behind = Draw(default);
-            black = Draw(new Rgba(0, 0, 0, 1));
-            white = Draw(new Rgba(1, 1, 1, 1));
+            behind = Draw(static _ => default);
+            black = Draw(static _ => new Rgba(0, 0, 0, 1));
+            white = Draw(static _ => new Rgba(1, 1, 1, 1));
+            for (int bit = 0; letters.Count >> bit != 0; bit += 3)
+            {
+                int from = bit;
+                numbers.Add(Draw(number => new Rgba(number >> from & 1, number >> (from + 1) & 1, number >> (from + 2) & 1, 1)));
+            }
         }
         finally
         {
@@ -65,22 +73,39 @@ public readonly record struct TextContrast(AccessNode Node, Rgba Color, Rgba Bac
             }
         }
 
-        Picture Draw(Rgba color)
+        Picture Draw(Func<int, Rgba> colorOf)
         {
-            foreach (var (sprite, _) in letters)
+            for (int i = 0; i < letters.Count; i++)
             {
-                scene.RecolorSprites(sprite, 1, color);
+                scene.RecolorSprites(letters[i].Sprite, 1, colorOf(i + 1));
             }
 
             return draw();
         }
 
+        int NumberAt(int pixel)
+        {
+            Rgba none = black.Color(pixel), all = white.Color(pixel);
+            int number = 0;
+            for (int i = 0; i < numbers.Count; i++)
+            {
+                var here = numbers[i].Color(pixel);
+                int bits = (Lit(here.R, none.R, all.R) ? 1 : 0) | (Lit(here.G, none.G, all.G) ? 2 : 0) | (Lit(here.B, none.B, all.B) ? 4 : 0);
+                number |= bits << (3 * i);
+            }
+
+            return number;
+
+            static bool Lit(float here, float none, float all) => here - none > (all - none) / 2;
+        }
+
         var nodes = new List<(AccessNode Node, Bounds Box)>();
         Place(tree.Root, nodes);
         var worst = new Dictionary<AccessNode, TextContrast>();
-        foreach (var (sprite, color) in letters)
+        for (int i = 0; i < letters.Count; i++)
         {
-            if (Letter(in scene.SpriteAt(sprite), scene, color, behind, black, white) is not { } found)
+            int number = i + 1;
+            if (Letter(in scene.SpriteAt(letters[i].Sprite), scene, letters[i].Color, behind, black, white, pixel => NumberAt(pixel) == number) is not { } found)
             {
                 continue;
             }
@@ -97,7 +122,7 @@ public readonly record struct TextContrast(AccessNode Node, Rgba Color, Rgba Bac
     }
 
     /// <summary>The least contrast among the pixels a letter covers at least half of, or null if it doesn't show.</summary>
-    static (int Pixel, Rgba Color, Rgba Behind, double Ratio)? Letter(in SpritePrim sprite, Scene scene, Rgba color, Picture behind, Picture black, Picture white)
+    static (int Pixel, Rgba Color, Rgba Behind, double Ratio)? Letter(in SpritePrim sprite, Scene scene, Rgba color, Picture behind, Picture black, Picture white, Func<int, bool> isOnTop)
     {
         ref readonly var layer = ref scene.Layers[sprite.Layer];
         if (layer.Opacity < 0.05f)
@@ -116,32 +141,50 @@ public readonly record struct TextContrast(AccessNode Node, Rgba Color, Rgba Bac
         int right = Math.Min(behind.Width, (int)MathF.Ceiling(max.X)), bottom = Math.Min(behind.Height, (int)MathF.Ceiling(max.Y));
 
         float alpha = color.A * layer.Opacity, half = layer.Opacity / 2;
-        (int, Rgba, Rgba, double)? least = null;
-        double ratio = double.PositiveInfinity;
+        (int Pixel, Rgba Color, Rgba Behind, double Ratio)? least = null, veiled = null;
+        float clearest = 0;
         for (int y = top; y < bottom; y++)
         {
             for (int x = left; x < right; x++)
             {
                 int pixel = y * behind.Width + x;
-                if (white.Color(pixel).G - black.Color(pixel).G < half)
+                Rgba none = black.Color(pixel), all = white.Color(pixel), seen = behind.Color(pixel);
+                float cover = all.G - none.G;
+                if (cover < half || !isOnTop(pixel))
                 {
                     continue;
                 }
 
-                var ground = behind.Color(pixel);
-                var ink = new Rgba(Over(color.R, ground.R), Over(color.G, ground.G), Over(color.B, ground.B), 1);
-                double here = Between(ink, ground);
-                if (here < ratio)
+                var beneath = new Rgba(Share(seen.R, none.R, all.R), Share(seen.G, none.G, all.G), Share(seen.B, none.B, all.B), 1);
+                if (Near(beneath, seen))
                 {
-                    (ratio, least) = (here, (pixel, ink, ground, here));
+                    var here = Over(pixel, seen);
+                    least = least is { } before && before.Ratio <= here.Ratio ? before : here;
+                }
+                else if (cover > clearest)
+                {
+                    (clearest, veiled) = (cover, Over(pixel, beneath));
                 }
             }
         }
 
-        return least;
+        return least is null || veiled is { } v && v.Ratio < least.Value.Ratio ? veiled : least;
 
-        float Over(float ink, float ground) => ground + (ink - ground) * alpha;
+        (int, Rgba, Rgba, double Ratio) Over(int pixel, Rgba ground)
+        {
+            var ink = new Rgba(Mix(color.R, ground.R), Mix(color.G, ground.G), Mix(color.B, ground.B), 1);
+            return (pixel, ink, ground, Between(ink, ground));
+        }
+
+        float Mix(float ink, float ground) => ground + (ink - ground) * alpha;
+
+        static bool Near(Rgba a, Rgba b) => MathF.Abs(a.R - b.R) <= Rounding && MathF.Abs(a.G - b.G) <= Rounding && MathF.Abs(a.B - b.B) <= Rounding;
+
+        static float Share(float seen, float none, float all) => all > none ? Math.Clamp((seen - none) / (all - none), 0, 1) : seen;
     }
+
+    /// <summary>How far a color worked out from three pictures, each rounded to 256 steps, can be from the one drawn.</summary>
+    const float Rounding = 5 / 255f;
 
     /// <summary>Lists the nodes and where each is drawn, in the order they are: the last one at a point is the one on top there.</summary>
     static void Place(AccessNode node, List<(AccessNode, Bounds)> into)

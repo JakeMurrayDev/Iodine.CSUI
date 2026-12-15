@@ -1156,10 +1156,11 @@ internal sealed class LayoutTree
     /// <returns>The node's marks before they were cleared.</returns>
     public ChangeMarks TakeChanges(int id)
     {
+        const RecordFlags marks = RecordFlags.Changed | RecordFlags.ChangedBelow | RecordFlags.States | RecordFlags.StatesWithin;
         ref var f = ref Nodes[id].Flags;
-        var marks = (ChangeMarks)((int)f >> 4);
-        f &= RecordFlags.Live | RecordFlags.Leaf | RecordFlags.SizeValid | RecordFlags.LayoutValid;
-        return marks;
+        var taken = (ChangeMarks)((int)(f & marks) >> 4);
+        f &= ~marks;
+        return taken;
     }
 
     /// <summary>Determines whether a node's cached layout is still valid.</summary>
