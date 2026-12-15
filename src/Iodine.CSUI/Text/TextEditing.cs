@@ -18,13 +18,18 @@ namespace Iodine.CSUI;
 /// </remarks>
 public readonly record struct TextFieldColors(Rgba Background, Rgba Border, Rgba FocusBorder, Rgba Selection, Rgba Caret, Rgba Placeholder)
 {
+    /// <summary>Gets or initializes the text's colour.</summary>
+    /// <value>The colour, or a transparent one to take the colour of the text around the field. The default is
+    /// transparent; <see cref="FromTheme"/> gives the theme's text colour.</value>
+    public Rgba Text { get; init; }
+
     /// <summary>Returns a field's colours in <paramref name="theme"/>.</summary>
     /// <param name="theme">The theme to take the colours from.</param>
-    /// <returns>A raised surface with a strong border, the focus colour when focused, the theme's selection, a caret in
-    /// the text colour and a muted placeholder.</returns>
+    /// <returns>A raised surface with a strong border, the focus colour when focused, the theme's selection, text and a
+    /// caret in the text colour and a muted placeholder.</returns>
     public static TextFieldColors FromTheme(Theme theme) => new(
         Background: theme.SurfaceRaised, Border: theme.BorderStrong, FocusBorder: theme.Focus,
-        Selection: theme.Selection, Caret: theme.Text, Placeholder: theme.TextMuted);
+        Selection: theme.Selection, Caret: theme.Text, Placeholder: theme.TextMuted) { Text = theme.Text };
 }
 
 /// <summary>
@@ -199,6 +204,11 @@ internal sealed partial class UiStore
 
     Node Editor(Node box, Node line, int placeholder, int caret, in TextFieldColors colors, bool multiline, bool followTheme)
     {
+        if (colors.Text.A > 0)
+        {
+            box.TextColor(colors.Text);
+        }
+
         GainHandler(box.Id, UiFlags.Focusable);
         Ui[box.Id].Flags |= UiFlags.Editor;
         _editors.Add(box.Id, new EditorState
@@ -236,6 +246,7 @@ internal sealed partial class UiStore
         }
 
         ed.Colors = next;
+        RethemeText(box, was.Text, next.Text);
         bool focused = (Ui[box].Flags & UiFlags.Focused) != 0;
         int placeholder = ed.Placeholder;
         var flags = Ui[box].Flags;
@@ -266,6 +277,24 @@ internal sealed partial class UiStore
         }
 
         InvalidatePaint(box);
+    }
+
+    /// <summary>Give a field's text the new theme's colour, unless the app gave the field one of its own.</summary>
+    void RethemeText(int box, Rgba was, Rgba next)
+    {
+        if ((Ui[box].Flags & UiFlags.StateStyled) != 0)
+        {
+            ref var b = ref BaseStyle(box);
+            if (b.TextColor == was)
+            {
+                b.TextColor = next;
+            }
+        }
+        else if ((Ui[box].Flags & UiFlags.OwnTextColor) == 0 && Tree.StyleOf(box).TextColor == was)
+        {
+            Tree.MutableStyle(box).TextColor = next;
+            Tree.ReshareStyle(box);
+        }
     }
 
     internal void BindField(Node box, Signal<string>? value, Action<ReadOnlySpan<char>>? changed)

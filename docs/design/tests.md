@@ -39,6 +39,7 @@ dotnet test --project tests/Iodine.CSUI.Policy.Tests -c Release
   - copy as text and HTML, paste making an issue of each line, and deleting asking first;
   - labels picked from a combobox into the draft;
   - a seeded store of 100,000 the same every time, and the inbox building only the rows on screen.
+- **Theme defaults** (`ThemeDefaultsTests`). Every built-in field, in both built-in themes, the app's and a provided one, draws its text and its placeholder at 4.5:1 or more on its own surface, and so does plain text on the window's background. A colour the root sets wins, set any of six ways. A provided theme starts text afresh, inner themes win, and a drag preview takes its source's. An app's own tokens reach bindings and state styles, and follow a switch.
 - **Node store.** Covers style sharing, copy-on-write and rejoining, node-level backgrounds, freed handles and slot reuse, a binding that outlives its node, `Show` freeing the branch it replaces, and static children keeping their place around a `For` list.
 - **Retained scene.** After each of 13 table operations (create, select, hover, click, update, swap, scroll, remove, counter, clear and more) and after grid recolours, the kept scene is compared with a fresh repaint of the same state, primitive by primitive and batch by batch. Further tests check that:
   - colour changes start no new scene, while text changes and scrolling do;

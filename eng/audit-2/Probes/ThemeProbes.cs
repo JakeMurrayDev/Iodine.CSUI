@@ -272,11 +272,16 @@ public static class ThemeProbes
             });
         });
 
-        Runner.Add("theme.default-text", Outcome.Fails, "Text in a window that sets no colours is readable in light mode", () => Contrast(static () => Div().SizeFull().P(20).Child(TextField("MMMMMMMM"))));
+        Runner.Add("theme.default-text", Outcome.Holds, "Text in a window that sets no colours is readable in light mode", () => Contrast(static () => Div().SizeFull().P(20).Child(TextField("MMMMMMMM"))));
 
         Runner.Add("theme.default-text.composed", Outcome.Holds, "One TextColor token on the root makes it readable", () => Contrast(static () => Div().SizeFull().P(20).TextColor(static t => t.Text).Child(TextField("MMMMMMMM"))));
 
-        Runner.Add("tokens.typed", Outcome.Fails, "An app can add its own tokens to Theme", () => new(!typeof(Theme).IsSealed, $"Theme is sealed={typeof(Theme).IsSealed}, with {typeof(Theme).GetProperties().Count(static p => p.PropertyType == typeof(Rgba))} colours, 3 radii, a focus ring and no spacing, type, motion, shadow, density or breakpoint tokens"));
+        Runner.Add("tokens.typed", Outcome.Holds, "An app can add its own tokens to Theme", () =>
+        {
+            var theme = Theme.Light.With(Tokens.Desk) with { Name = "Derived" };
+            bool found = theme.TryGet<Tokens>(out var tokens);
+            return new(found && ReferenceEquals(tokens, Tokens.Desk), $"a theme derived from one given Harbor's tokens has them={found}");
+        });
 
         Runner.Add("motion.interrupt", Outcome.Holds, "A transition cut short turns back from where it was, without a jump", () => Box(static n => n.Bg(Rgba.Black).Hover(static s => s.Bg(Rgba.White)).Transition(StyleProps.Background, 200, new Easing(0, 0, 1, 1)), static (w, b) =>
         {
@@ -386,7 +391,7 @@ public static class ThemeProbes
         }
 
         double ratio = (Luminance(ground) + 0.05) / (Luminance(ink) + 0.05);
-        return new Finding(ratio >= 4.5, $"field {ground}, text {ink}: contrast {ratio:0.0}:1, where WCAG 2.2 asks 4.5:1. TextStyle.Default is #E6E6E6 in every theme");
+        return new Finding(ratio >= 4.5, $"field {ground}, text {ink}: contrast {ratio:0.0}:1, where WCAG 2.2 asks 4.5:1");
     });
 
     static double Luminance((byte R, byte G, byte B) c)

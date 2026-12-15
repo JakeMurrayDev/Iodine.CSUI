@@ -71,6 +71,8 @@
 
 <snippet name="provide-theme"/>
 
+<p>Text that nothing gives a colour takes its theme's <code>Text</code>, and a window that draws no background of its own shows its theme's <code>Background</code>, so an app that sets no colours is readable in light and dark. Content given a theme by <code>ProvideTheme</code> starts with that theme's text colour. Give it a background too, such as <code>.Bg(t => t.Surface)</code>: a theme paints nothing by itself.</p>
+
 <p>Inside any other binding, <code>Themes.Current</code> reads the theme for that place in the tree, the provided one or the app's, and subscribes to it:</p>
 
 <snippet name="theme-current"/>
@@ -78,5 +80,13 @@
 <p>A state style takes tokens the same way, through its scope. <code>s.Bg(t => …)</code> reads the theme of the node being styled: the one provided above it, else the app's. <code>Themes.Current</code> inside a state style gives the same theme. State styles are not bindings, so a switch of the app's theme or a provided one works them all out again. <code>Themes.App</code> always reads the app's theme, wherever it is read.</p>
 
 <snippet name="theme-state"/>
+
+<h3>Your own tokens</h3>
+
+<p>A design system usually needs more than the built-in tokens: spacing, a brand colour, how long a press takes. Put them in a record and add it to a theme with <code>With</code>:</p>
+
+<snippet name="own-tokens"/>
+
+<p><code>Get</code> works wherever a token does, state styles included, and the tokens follow the theme they were added to. A theme holds one value of each type.</p>
 
 <p>A theme switch costs what its bindings do, and allocates nothing. Bound backgrounds, borders and text colours change in place, with nothing laid out: under 1,000 rows that bind a background token, a switch takes about 40 µs, and about 69 µs when they bind a text colour too.</p>

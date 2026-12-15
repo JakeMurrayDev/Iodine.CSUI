@@ -559,7 +559,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
     int _pixelWidth, _pixelHeight, _configuredWidth, _configuredHeight;
     float _scale = 1, _toLogical = 1;
     long _frameInterval, _frameStart;
-    bool _frameRequested, _presented, _visible = true, _closing, _textInput, _disposed, _secureKeyboard, _copyable;
+    bool _frameRequested, _presented, _backgroundChanged, _visible = true, _closing, _textInput, _disposed, _secureKeyboard, _copyable;
     Scene? _unpresented;
     TextInputKind _textKind;
     string _title;
@@ -1065,7 +1065,19 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
     GpuFrameStats IRenderHost.Present(Scene scene) => Present(scene);
 
-    bool IRenderHost.NeedsPresent => _renderer.Stale;
+    bool IRenderHost.NeedsPresent => _renderer.Stale || _backgroundChanged;
+
+    void IRenderHost.SetBackground(Rgba color)
+    {
+        if (_background != WindowBackground.Opaque || _renderer.ClearColor == color)
+        {
+            return;
+        }
+
+        _renderer.ClearColor = color;
+        _backgroundChanged = true;
+        _frameRequested = true;
+    }
 
     /// <summary>Renders a scene on the GPU and shows it.</summary>
     /// <param name="scene">The scene to render.</param>
@@ -1122,6 +1134,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             var stats = _renderer.Render(scene, _copyable ? st.Texture : null, view, wait: false);
             api.SurfacePresent(_surface);
             _presented = true;
+            _backgroundChanged = false;
             return stats;
         }
         finally

@@ -2,6 +2,8 @@
 
 ## Framework
 
+**Against nodes built during a frame, for text and windows that follow the theme** (a window's root and a provided theme's content start in the theme's text colour, an opaque window shows the theme's background, and a theme carries an app's tokens, against the branch below): `bench run`, `bench services` and `bench layout` were run five times a side under JIT, the two sides alternating. Every row overlaps. Every row allocates what the base does but those that mount a window, which take 104 B more for the binding that follows the background. Memory held with 1,000 and 10,000 rows mounted is the same. AOT wasn't run.
+
 **Against main, for nodes built during a frame and focus settled after layout** (a list's rows and a drag's preview built under the list's or the source's owner, focus settled again once a frame has laid out, and a list filled in the frame its view grows, against main after the last-declaration rule): `bench run`, `bench services` and `bench layout` were run five times a side under JIT, the two sides alternating. Every row overlaps, and every row allocates what main does but one: mounting a virtual list allocates 8 B more, for the owner it keeps. AOT wasn't run.
 
 **Against main, for the last declaration of a property winning** (each node keeps a list of the bindings it declared, and sizes and spacing can be bound, against main at the second audit's decision): `bench run`, `bench services` and `bench components` were run five times a side under JIT, the two sides alternating. Every row allocates what main does. AOT wasn't run.

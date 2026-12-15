@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Iodine.CSUI;
 
 using static Iodine.CSUI.UI;
@@ -65,36 +64,15 @@ public sealed record Tokens
         Button = new ButtonTokens(48, 24, 24, FontWeight.SemiBold),
     };
 
-    static readonly ConditionalWeakTable<Theme, Tokens> s_byTheme = new();
-
-    Theme? _theme;
-
-    public Tokens() { }
-
-    public Tokens(Tokens other)
+    public Theme Theme => new Theme
     {
-        (Name, Canvas, Panel, Ink, InkSoft, Line) = (other.Name, other.Canvas, other.Panel, other.Ink, other.InkSoft, other.Line);
-        (Brand, BrandDeep, BrandMist, OnBrand, Bad) = (other.Brand, other.BrandDeep, other.BrandMist, other.OnBrand, other.Bad);
-        (Unit, RowHeight, Radius, Body, Small, Title) = (other.Unit, other.RowHeight, other.Radius, other.Body, other.Small, other.Title);
-        (Leading, SplitAt, Quick, Raised, Dark, Button) = (other.Leading, other.SplitAt, other.Quick, other.Raised, other.Dark, other.Button);
-    }
+        Name = Name, IsDark = Dark, Background = Canvas, Surface = Panel, SurfaceRaised = Panel, Overlay = Ink.WithAlpha(0.4f),
+        Text = Ink, TextMuted = InkSoft, TextOnAccent = OnBrand, Border = Line, BorderStrong = InkSoft,
+        Accent = Brand, AccentHover = BrandDeep, AccentPressed = BrandDeep, Focus = BrandDeep, Selection = BrandMist,
+        Danger = Bad, Warning = Brand, Success = Brand, RadiusSm = Radius, RadiusMd = Radius, RadiusLg = Radius, FocusRingWidth = 2, FocusRingOffset = 2,
+    }.With(this);
 
-    public Theme Theme => _theme ??= MakeTheme();
-
-    Theme MakeTheme()
-    {
-        var theme = new Theme
-        {
-            Name = Name, IsDark = Dark, Background = Canvas, Surface = Panel, SurfaceRaised = Panel, Overlay = Ink.WithAlpha(0.4f),
-            Text = Ink, TextMuted = InkSoft, TextOnAccent = OnBrand, Border = Line, BorderStrong = InkSoft,
-            Accent = Brand, AccentHover = BrandDeep, AccentPressed = BrandDeep, Focus = BrandDeep, Selection = BrandMist,
-            Danger = Bad, Warning = Brand, Success = Brand, RadiusSm = Radius, RadiusMd = Radius, RadiusLg = Radius, FocusRingWidth = 2, FocusRingOffset = 2,
-        };
-        s_byTheme.Add(theme, this);
-        return theme;
-    }
-
-    public static Tokens Of(Theme theme) => s_byTheme.TryGetValue(theme, out var t) ? t : Desk;
+    public static Tokens Of(Theme theme) => theme.TryGet<Tokens>(out var tokens) ? tokens : Desk;
 
     public static Tokens Current => Of(Themes.Current);
 

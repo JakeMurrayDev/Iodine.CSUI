@@ -573,7 +573,8 @@ public readonly record struct TextStyle(
     /// <summary>Represents the line height text has unless a style sets one, as a multiple of the font size.</summary>
     public const float DefaultLineHeight = 1.3f;
 
-    /// <summary>Represents the text style at the root of a window: 14-pixel text in light gray.</summary>
+    /// <summary>Represents the text style where nothing sets one: 14-pixel text in light gray.</summary>
+    /// <remarks>A window replaces the color with its theme's text color.</remarks>
     public static readonly TextStyle Default = new(Rgba.Hex(0xE6E6E6), 14f);
 
     /// <summary>Returns this text style with what a node's style sets in its place.</summary>

@@ -23,13 +23,13 @@ Priorities match the [roadmap](README.md#roadmap). "–" means nothing to do.
 | Signal inside a state style | Awkward | Bind the condition instead | `state.signal-read` | Stale while the state holds. Documented; nothing warns | High | styling | P2 |
 | Scoped, nested, switching themes | Complete | `ProvideTheme` | `tokens.by-theme`, `theme.trace.input` | | High | styling | – |
 | …inside a virtual list or drag preview | Complete | | `context.virtual-rows`, `context.drag-preview` | Built since the audit | High | nodes | – |
-| App-defined typed tokens | Composable | A table keyed by `Theme` | `tokens.typed`, [Tokens.cs](../../../eng/audit-2/Harbor/Tokens.cs) | About 30 lines of bridge in every design system | High | styling | P1 |
+| App-defined typed tokens | Complete | `theme.With(tokens)`, `t.Get<Tokens>()` | `tokens.typed`, [Tokens.cs](../../../eng/audit-2/Harbor/Tokens.cs) | Built since the audit; Harbor's table is gone | High | styling | – |
 | Context inside a state style | Awkward | Go through `s.Theme` | `tokens.context-in-state` | Silently reads the default | High | styling | P1 |
 | Spacing, type, motion, density, breakpoint tokens | Composable | App tokens | [Tokens.cs](../../../eng/audit-2/Harbor/Tokens.cs) | Framework `Theme` has colour, radius and focus ring only | High | app | – |
 | Runtime switch leaves others untouched | Complete | | `theme.trace` | Bindings: yes. State-holding nodes elsewhere recompute, 0 B | High | styling | P3 |
 | High contrast | Composable | Another token set | `tokens.by-theme` | The app can't learn that the person asked for it | High | platform | P1 |
 | Named parts, style isolation | Complete | Parts are nodes the app makes | [component decisions](../../decisions/components.md) | | Medium | headless | – |
-| Readable default text | Missing | Set a root `TextColor` | `theme.default-text` | 1.2:1 in light mode | High | text | **P0** |
+| Readable default text | Complete | | `theme.default-text` | Built since the audit | High | text | – |
 | One behaviour, several looks | Complete | Headless classes take your nodes | Desk and Deck, plus the Mac skin | Fields start at a fixed 240 or 320 px | High | headless | P1 |
 
 Compared with [Tailwind's variants](https://tailwindcss.com/docs/hover-focus-and-other-states) (`group-*`, `peer-*`, `has-*`, `not-*`) and [Base UI's data attributes](https://base-ui.com/react/handbook/styling): those exist because CSS selects from outside. In C# the code that builds the group already holds the signal, so a relation is a variable. Only "has focus within" needed the framework, and it exists.

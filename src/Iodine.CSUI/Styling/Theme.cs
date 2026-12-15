@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Iodine.CSUI;
 
 /// <summary>Specifies which of the two themes an app shows: the one the OS is in, or one chosen.</summary>
@@ -130,6 +132,70 @@ public sealed record Theme
     /// <value><see cref="FocusRing.Offset"/> unless the theme says otherwise; 0 draws the ring against the box.</value>
     public float FocusRingOffset { get; init; } = FocusRing.Offset;
 
+    /// <summary>What <see cref="With{T}"/> added, the latest first.</summary>
+    ThemeTokens? Added { get; init; }
+
+    /// <summary>Returns this theme with an app's or a design system's own tokens added to it.</summary>
+    /// <typeparam name="T">The type of the tokens, usually a record. A theme holds one value of each type.</typeparam>
+    /// <param name="tokens">The tokens. They replace any of the same type added before.</param>
+    /// <returns>The theme, with the tokens.</returns>
+    /// <remarks>
+    /// The tokens go wherever the theme goes: a binding, a state style and code under <see cref="UI.ProvideTheme"/> all
+    /// read them with <see cref="Get{T}"/>, and follow them when the theme changes:
+    /// <c>.Bg(t => t.Get&lt;BrandTokens&gt;().Canvas)</c>.
+    /// </remarks>
+    public Theme With<T>(T tokens) where T : class
+    {
+        ArgumentNullException.ThrowIfNull(tokens);
+        return this with { Added = new ThemeTokens(typeof(T), tokens, ThemeTokens.Without(Added, typeof(T))) };
+    }
+
+    /// <summary>Gets the tokens of type <typeparamref name="T"/> added to this theme.</summary>
+    /// <typeparam name="T">The type of the tokens, as they were added.</typeparam>
+    /// <returns>The tokens.</returns>
+    /// <exception cref="InvalidOperationException">The theme has none: it wasn't made using <see cref="With{T}"/>, so
+    /// nothing gave the tokens to the theme in use here.</exception>
+    public T Get<T>() where T : class => TryGet<T>(out var tokens)
+        ? tokens
+        : throw new InvalidOperationException($"Iodine: the theme \"{Name}\" has no {typeof(T)}. Add them using theme.With(tokens), to Themes.LightTheme and Themes.DarkTheme for the whole app or in ProvideTheme for a part of it.");
+
+    /// <summary>Gets the tokens of type <typeparamref name="T"/> added to this theme, if it has any.</summary>
+    /// <typeparam name="T">The type of the tokens, as they were added.</typeparam>
+    /// <param name="tokens">The tokens, or <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> if the theme has them; otherwise, <see langword="false"/>.</returns>
+    public bool TryGet<T>([NotNullWhen(true)] out T? tokens) where T : class
+    {
+        for (var t = Added; t != null; t = t.Next)
+        {
+            if (t.Type == typeof(T))
+            {
+                tokens = (T)t.Value;
+                return true;
+            }
+        }
+
+        tokens = null;
+        return false;
+    }
+
+    /// <summary>The built-in theme of the same kind, for a colour this one leaves unset.</summary>
+    Theme BuiltIn => IsDark ? Dark : Light;
+
+    /// <summary>The colour text has where nothing sets one.</summary>
+    internal Rgba DefaultText => Text.A > 0 ? Text : BuiltIn.Text;
+
+    /// <summary>The colour an opaque window has where nothing is drawn.</summary>
+    internal Rgba WindowBackground
+    {
+        get
+        {
+            var under = BuiltIn.Background;
+            float a = Background.A;
+            return a >= 1 ? Background : new Rgba(
+                Background.R * a + under.R * (1 - a), Background.G * a + under.G * (1 - a), Background.B * a + under.B * (1 - a), 1);
+        }
+    }
+
     /// <summary>Gets the built-in light theme.</summary>
     /// <value>The light theme.</value>
     public static Theme Light { get; } = new()
@@ -178,6 +244,14 @@ public sealed record Theme
         Warning = Rgba.Hex(0xFFB224),
         Success = Rgba.Hex(0x3DD68C),
     };
+}
+
+/// <summary>One set of tokens added to a <see cref="Theme"/>, and those added before it. Themes with equal tokens are equal.</summary>
+internal sealed record ThemeTokens(Type Type, object Value, ThemeTokens? Next)
+{
+    /// <summary><paramref name="tokens"/> without those of <paramref name="type"/>.</summary>
+    internal static ThemeTokens? Without(ThemeTokens? tokens, Type type) =>
+        tokens is null ? null : tokens.Type == type ? tokens.Next : tokens with { Next = Without(tokens.Next, type) };
 }
 
 /// <summary>
@@ -360,7 +434,11 @@ public static partial class UI
     /// follows.</param>
     /// <param name="content">Builds the content.</param>
     /// <returns>The content's node.</returns>
-    /// <remarks>Bindings, state styles and text fields inside follow the provided theme.</remarks>
+    /// <remarks>
+    /// Bindings, state styles and text fields inside follow the provided theme. Text inside starts in its
+    /// <see cref="Theme.Text"/>, unless <paramref name="content"/> gives the node it returns a text colour. The theme
+    /// paints nothing itself: give the content a background, such as <c>.Bg(t => t.Surface)</c>.
+    /// </remarks>
     public static Node ProvideTheme(Func<Theme> theme, Func<Node> content)
     {
         var provided = Reactive.Memo<Theme>(theme, ReferenceEqualityComparer.Instance);
@@ -377,7 +455,12 @@ public static partial class UI
                 UiStore.Current.RequeueStates();
             }
         });
-        return Provide(Themes.Provided, (Memo<Theme>?)provided, content);
+        return Provide(Themes.Provided, (Memo<Theme>?)provided, () =>
+        {
+            var node = content();
+            node.Store.StartTheme(node, provided);
+            return node;
+        });
     }
 }
 

@@ -14,7 +14,7 @@ The styling, layout, behaviour and headless APIs assume no file, window, GPU, mo
 | `IRenderHost` | Nothing, but nobody else can implement it: `Present` is internal | Leave it | **None**: with no outside implementation, changing it breaks nobody |
 | `HeadlessHost` | A fixed size for life | A way to resize it | None: it adds |
 | `FlexRow` | Rows run left to right whatever the reading direction | Decide whether direction mirrors rows | **High**: mirroring later moves every right-to-left app's layout |
-| `TextStyle.Default` | A dark window | Follow the theme | **High**: it changes how unstyled text looks |
+| `TextStyle.Default` | A dark window | Follow the theme ([built since](authoring.md#3-default-text-is-unreadable-in-a-light-window)) | **High**: it changes how unstyled text looks |
 | Event positions | The window's coordinates | Add a local position | Medium: each control written meanwhile repeats the bug |
 | `PlatformConventions` | Nothing: presets exist for every desktop, iOS and Android | – | – |
 
@@ -98,7 +98,7 @@ No host needs a named profile. Two need a *setting* that doesn't exist: the imag
 | Decision | Now? | Why |
 |---|---|---|
 | Does `FlexRow` mirror right to left? | **Yes** | Changes meaning later |
-| Does default text follow the theme? | **Yes** | Changes appearance later |
+| Does default text follow the theme? | Decided: it does | Changes appearance later |
 | What wins, a setter or a binding? | **Yes** | Every design system will rely on it |
 | Public render host | No | Adding it later breaks nobody |
 | Splitting packages by platform | No | No second platform exists |

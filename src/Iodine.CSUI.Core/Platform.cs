@@ -73,6 +73,15 @@ public interface IRenderHost
     /// frame must present even if nothing in the window changed.</summary>
     /// <value><see langword="true"/> until a frame is presented on a working device; otherwise, <see langword="false"/>.</value>
     internal bool NeedsPresent => false;
+
+    /// <summary>
+    /// Sets the opaque color behind the scene. The host shows it from its next frame, which it asks for with
+    /// <see cref="NeedsPresent"/>; a window that lets what is behind it through ignores it.
+    /// </summary>
+    /// <param name="color">The color.</param>
+    internal void SetBackground(Rgba color)
+    {
+    }
 }
 
 /// <summary>Represents an offscreen host that renders to a texture.</summary>
@@ -85,7 +94,7 @@ public sealed unsafe class HeadlessHost : IRenderHost, IDisposable
 {
     OffscreenTarget _target;
     SceneRenderer _renderer;
-    bool _disposed;
+    bool _disposed, _backgroundChanged;
 
     /// <summary>Gets the GPU the host renders with.</summary>
     /// <value>The GPU context.</value>
@@ -135,6 +144,7 @@ public sealed unsafe class HeadlessHost : IRenderHost, IDisposable
             return default;
         }
 
+        _backgroundChanged = false;
         return _renderer.Render(scene, _target.Texture, _target.View, WaitForGpu);
     }
 
@@ -151,7 +161,7 @@ public sealed unsafe class HeadlessHost : IRenderHost, IDisposable
         SceneRenderer renderer;
         try
         {
-            renderer = new SceneRenderer(Gpu, OffscreenTarget.Format, Text);
+            renderer = new SceneRenderer(Gpu, OffscreenTarget.Format, Text) { ClearColor = _renderer.ClearColor };
         }
         catch
         {
@@ -167,7 +177,13 @@ public sealed unsafe class HeadlessHost : IRenderHost, IDisposable
 
     GpuFrameStats IRenderHost.Present(Scene scene) => Present(scene);
 
-    bool IRenderHost.NeedsPresent => _renderer.Stale;
+    bool IRenderHost.NeedsPresent => _renderer.Stale || _backgroundChanged;
+
+    void IRenderHost.SetBackground(Rgba color)
+    {
+        _backgroundChanged |= _renderer.ClearColor != color;
+        _renderer.ClearColor = color;
+    }
 
     /// <summary>Reads the texture's pixels back from the GPU.</summary>
     /// <returns>The pixels, 4 bytes each in RGBA order, row by row from the top.</returns>

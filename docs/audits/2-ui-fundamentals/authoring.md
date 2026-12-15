@@ -11,7 +11,7 @@ Harbor is a small design system made for this audit. It sees the packages as any
 Both pictures come from the same calls. `fails` below means the claim failed, so the probe documents a defect or a gap. Run one with:
 
 ```bash
-dotnet run --project eng/audit-2/Probes -c Release -f net10.0 -- check theme.default-text
+dotnet run --project eng/audit-2/Probes -c Release -f net10.0 -- check slider.scaled
 ```
 
 ## What the consumer writes
@@ -26,7 +26,7 @@ public static Node PanelBox(this Node node) => node
     .Set(static t => t.Unit, static (n, u) => n.P(u * 3).Gap(u * 2));
 ```
 
-`Bg(t => …)` is the framework's. `Set` is Harbor's: `Theme` can't carry an app's tokens, so Harbor keeps a `ConditionalWeakTable<Theme, Tokens>` and reads its own record from whichever theme is provided ([Tokens.cs](../../../eng/audit-2/Harbor/Tokens.cs)). That bridge is about 30 lines, and it works for nested providers, state styles and a switch while hovered (`tokens.by-theme`). No parser, selector engine or DSL was needed at any point.
+`Bg(t => …)` is the framework's. `Set` is Harbor's, and reads its own record from whichever theme is provided ([Tokens.cs](../../../eng/audit-2/Harbor/Tokens.cs)). At the audited revision `Theme` couldn't carry an app's tokens, so Harbor kept a `ConditionalWeakTable<Theme, Tokens>`, a bridge of about 30 lines. Since `theme.With(tokens)` was built, it doesn't. Either way it works for nested providers, state styles and a switch while hovered (`tokens.by-theme`). No parser, selector engine or DSL was needed at any point.
 
 ## The five situations
 
@@ -96,7 +96,7 @@ A draught field and a unit picker share one border. `FocusWithin` lights the bor
 | Disabled beats hover, press and component states, and hears no clicks | holds, `cascade.disabled` |
 | A consumer can zero its own transitions through a token | holds, `motion.reduced.composed`, but the framework's scroll glides, springs and drawers are out of its reach |
 | The framework reports reduced motion, contrast, transparency or text size | **fails**, `motion.reduced` |
-| Text with no colour set is readable in light mode | **fails**: 1.2:1, `theme.default-text` |
+| Text with no colour set is readable in light mode | holds since it was [fixed](#3-default-text-is-unreadable-in-a-light-window), `theme.default-text` |
 
 Rendered at 1×, 1.25× and 2×, and the form also under a 120% transform. Nothing looked wrong at fractional scale; that was checked by eye, not by a reference image.
 
@@ -154,7 +154,7 @@ Resetting or removing a state style isn't possible; a later one merges over it. 
 
 ## Confirmed defects
 
-Each had a failing probe at the audited revision, and a named permanent guard. The audit changed no product code; 1, 2, 5 and 6 have been fixed since.
+Each had a failing probe at the audited revision, and a named permanent guard. The audit changed no product code; 1, 2, 3, 5 and 6 have been fixed since.
 
 ### 1. Nodes built during a frame lose their place in the tree
 
@@ -175,9 +175,11 @@ Each had a failing probe at the audited revision, and a named permanent guard. T
 
 ### 3. Default text is unreadable in a light window
 
+**Fixed after the audit.** The window's own background was fixed with it: it was dark in every theme, so dark default text alone would have been lost on it. How it works: [themes](../../design/services.md).
+
 - **Problem.** A `TextField` with no colour set draws #E6E6E6 on white, 1.2:1. WCAG 2.2 asks for 4.5:1 ([1.4.3](https://www.w3.org/TR/WCAG22/#contrast-minimum)). The [guide](../../../site/content/services.html) says text fields use the provided theme.
 - **Cause.** [`TextStyle.Default`](../../../src/Iodine.CSUI.Core/Style.cs#L577) is a constant, and `TextFieldColors.FromTheme` has no text colour.
-- **Probe.** `theme.default-text`. **Guard.** A theory over both built-in themes and every built-in field: contrast of default text on its own background is at least 4.5:1.
+- **Probe.** `theme.default-text`. **Guard.** `ThemeDefaultsTests`: over both built-in themes and every built-in field, contrast of default text on its own background is at least 4.5:1.
 
 ### 4. Pointer positions ignore transforms
 

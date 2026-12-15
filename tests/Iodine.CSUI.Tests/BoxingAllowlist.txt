@@ -27,6 +27,8 @@ Iodine.CSUI.Reactive::Bind box !!0
 Iodine.CSUI.Keymap::Bind box !!0
 Iodine.CSUI.SignalWindow::DispatchAction box !!0
 Iodine.CSUI.NativeMenuItem::For box !!0
+# A theme's added tokens are constrained to `class` as well.
+Iodine.CSUI.Theme::With box !!0
 
 # Node.ChildNodes is an iterator for tools and tests; only the non-generic IEnumerator.Current boxes.
 Iodine.CSUI.UiStore+<ChildrenOf>d__*::System.Collections.IEnumerator.get_Current box Iodine.CSUI.Node

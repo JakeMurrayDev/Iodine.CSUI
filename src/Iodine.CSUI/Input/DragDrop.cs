@@ -396,7 +396,12 @@ public sealed partial class SignalWindow
         if (source.Preview != null)
         {
             _dndOwner = source.Home.Id == 0 ? _store.Graph.CreateRoot() : _store.Graph.CreateBranch();
-            _dndPreview = _store.Build(_dndOwner, (source, _dndPayload), static s => s.source.Preview!(s.Item2));
+            _dndPreview = _store.Build(_dndOwner, (source, _dndPayload), static s =>
+            {
+                var preview = s.source.Preview!(s.Item2);
+                preview.Store.StartTextColor(preview);
+                return preview;
+            });
             _store.Share(_dndPreview);
         }
 

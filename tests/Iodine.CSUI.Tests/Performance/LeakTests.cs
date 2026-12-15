@@ -13,7 +13,14 @@ public class LeakTests
     static SignalsTableApp Mount() => new SignalsTableApp(new CpuHost(TextSystem.CreateDefault()));
 
     /// <summary>Everything that lives in a slot: graph nodes, links, cleanups, UI nodes and style entries.</summary>
-    static ((int, int, int), (int, int, int, int)) Books => (Reactive.LiveCounts, UI.LiveCounts);
+    static ((int, int, int), (int, int, int, int)) Books
+    {
+        get
+        {
+            _ = Themes.App;
+            return (Reactive.LiveCounts, UI.LiveCounts);
+        }
+    }
 
     [Fact]
     public void Rows_release_every_graph_record_when_removed()
