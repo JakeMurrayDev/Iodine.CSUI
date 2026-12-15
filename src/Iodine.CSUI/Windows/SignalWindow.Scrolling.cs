@@ -785,7 +785,10 @@ public sealed partial class SignalWindow
         return true;
     }
 
-    /// <summary>Before layout: scroll lists asked to show an index, then let each make rows for its view.</summary>
+    /// <summary>
+    /// Before layout: scroll lists asked to show an index, then let each make rows for its view. A row that throws can
+    /// have an error boundary take lists away, its own among them: then it starts over, so none is passed by.
+    /// </summary>
     void UpdateVirtualLists(Size vp)
     {
         var lists = _store.VirtualLists;
@@ -817,7 +820,12 @@ public sealed partial class SignalWindow
                     else { _motion.Stop(node.Id); SetScroll(node.Id, to, byUser: false); }
                 }
             }
+            int count = lists.Count;
             list.Update();
+            if (lists.Count < count)
+            {
+                i = -1;
+            }
         }
     }
 

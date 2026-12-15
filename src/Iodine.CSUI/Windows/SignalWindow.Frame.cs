@@ -72,6 +72,22 @@ public sealed partial class SignalWindow
         }
     }
 
+    /// <summary>
+    /// Lay the window out, and again for as long as a virtual list finds its rows of another height than it assumed, or
+    /// its view showing more than it made rows for.
+    /// </summary>
+    void LayOut(Size vp)
+    {
+        FlexLayout.Compute(_store.Tree, _root.Id, vp);
+        for (int pass = 0; pass < 3 && _store.VirtualLists.Count > 0 && MeasureVirtualLists(); pass++)
+        {
+            _store.BeginTextPass();
+            UpdateVirtualLists(vp);
+            ResolveQueued();
+            FlexLayout.Compute(_store.Tree, _root.Id, vp);
+        }
+    }
+
     bool DrawFrame()
     {
         IdleTrim.Touch();
@@ -100,8 +116,7 @@ public sealed partial class SignalWindow
         _store.Text = _host.Text;
         var stats = new FrameStats();
         float scale = _host.ScaleFactor;
-        bool virtualLists = _store.VirtualLists.Count > 0;
-        if (virtualLists)
+        if (_store.VirtualLists.Count > 0)
         {
             UpdateVirtualLists(vp);
             if (_store.StatesQueued)
@@ -128,18 +143,11 @@ public sealed partial class SignalWindow
                 }
 
                 _store.FlushTextWrites();
-                FlexLayout.Compute(tree, _root.Id, vp);
-                for (int pass = 0; virtualLists && pass < 3 && MeasureVirtualLists(); pass++)
-                {
-                    _store.BeginTextPass();
-                    UpdateVirtualLists(vp);
-                    ResolveQueued();
-                    FlexLayout.Compute(tree, _root.Id, vp);
-                }
+                LayOut(vp);
                 for (int pass = 0; _store.HasLayoutWatches && pass < 3 && _store.UpdateLayoutWatches(); pass++)
                 {
                     ResolveQueued();
-                    if (virtualLists)
+                    if (_store.VirtualLists.Count > 0)
                     {
                         UpdateVirtualLists(vp);
                         ResolveQueued();
@@ -150,7 +158,15 @@ public sealed partial class SignalWindow
                         break;
                     }
 
-                    FlexLayout.Compute(tree, _root.Id, vp);
+                    LayOut(vp);
+                }
+                for (int pass = 0; pass < 3 && _focus.Settle(); pass++)
+                {
+                    ResolveQueued();
+                    if (NeedsLayout)
+                    {
+                        LayOut(vp);
+                    }
                 }
                 _lastViewport = vp;
             }

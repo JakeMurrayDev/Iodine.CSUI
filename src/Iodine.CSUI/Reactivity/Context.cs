@@ -134,7 +134,7 @@ internal sealed class BoundarySegment : Segment, IErrorSink
         _showingFallback = false;
         if (_error == null)
         {
-            _branch = Reactive.CreateOwner();
+            _branch = store.Graph.CreateBranch();
             var log = store.BeginCreationLog(out var outer);
             _building = true;
             _pending = null;
@@ -159,7 +159,7 @@ internal sealed class BoundarySegment : Segment, IErrorSink
         if (_error != null)
         {
             _showingFallback = true;
-            _branch = Reactive.CreateOwner();
+            _branch = store.Graph.CreateBranch();
             node = Reactive.RunWithOwner(_branch, this, static s => s._fallback(s._error!, s._reset ??= s.Reset));
         }
         store.Share(node);

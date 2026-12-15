@@ -166,6 +166,93 @@ public class SegmentFuzzTests
         w.Dispose();
     });
 
+    /// <summary>
+    /// A panel that shows other content, a virtual list among it, as its own width crosses two breakpoints, while focus
+    /// is put on whatever can hold it and rows fail to build. The layout itself then frees what holds focus.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Seeds))]
+    public void Content_swapped_by_its_panels_width_leaves_focus_and_lists_whole(int seed) => TestWindow.Run(() =>
+    {
+        var rng = new Random(seed);
+        var graph = Reactive.LiveCounts;
+        var ui = UI.LiveCounts;
+        var width = Signal(300f);
+        var height = Signal(80f);
+        var items = Signal<IReadOnlyList<int>>(Enumerable.Range(0, 40).ToArray());
+        int bad = -1;
+        Action? reset = null;
+
+        Node Row(VirtualRow<int> row) => row.Item == bad
+            ? throw new InvalidOperationException("row " + bad)
+            : Div().H(20).Focusable().Child(Text(() => "row " + row.Item));
+
+        var w = new TestWindow(() =>
+        {
+            var panel = Div().FlexCol().FlexNone().Focusable().W(() => width.Value);
+            return Div().FlexCol().Child(panel
+                .Show(() => panel.BoundsIn(panel).Width >= 200,
+                    () => Div().ErrorBoundary(
+                        () => VirtualList<int>(items, 20, Row, overscan: 1).H(() => height.Value),
+                        (_, r) => { reset = r; return Div().Focusable().Child(Text("fallback")); }),
+                    () => Div().Focusable().Child(Text("narrow")))
+                .Show(() => panel.BoundsIn(panel).Width >= 250, () => Div().Focusable().Child(Div().Focusable().Child(Text("wide")))));
+        });
+
+        for (int step = 0; step < FuzzSeeds.Steps(150); step++)
+        {
+            switch (rng.Next(6))
+            {
+                case 0:
+                    width.Value = rng.Next(4) * 50 + 150;
+                    break;
+                case 1:
+                    height.Value = rng.Next(1, 8) * 30;
+                    break;
+                case 2:
+                    items.Value = Enumerable.Range(rng.Next(5), rng.Next(40)).ToArray();
+                    break;
+                case 3:
+                    bad = rng.Next(3) == 0 ? rng.Next(40) : -1;
+                    break;
+                case 4:
+                    reset?.Invoke();
+                    reset = null;
+                    break;
+                default:
+                    var all = Focusable(w.Window.Root);
+                    all[rng.Next(all.Count)].Focus();
+                    break;
+            }
+
+            w.Draw();
+        }
+
+        w.Dispose();
+        Graph.Current.Validate();
+        Reactive.LiveCounts.Should().Be(graph, $"seed {seed}");
+        UI.LiveCounts.Should().Be(ui, $"seed {seed}");
+    });
+
+    static List<Node> Focusable(Node root)
+    {
+        var found = new List<Node>();
+        void Walk(Node x)
+        {
+            if (x.CanFocus)
+            {
+                found.Add(x);
+            }
+
+            foreach (var c in x.ChildNodes)
+            {
+                Walk(c);
+            }
+        }
+        Walk(root);
+        return found;
+    }
+
     static IReadOnlyList<int> RandomList(Random rng) =>
         Enumerable.Range(0, 12).Where(_ => rng.Next(2) == 0).OrderBy(_ => rng.Next(3)).ToArray();
 

@@ -15,14 +15,14 @@ Priorities match the [roadmap](README.md#roadmap). "–" means nothing to do.
 | Use case | Rating | How | Evidence | Limit | Conf. | Layer | Pri. |
 |---|---|---|---|---|---|---|---|
 | Recipes, variants, compound variants | Complete | Extension methods and arguments | `cascade.recipe-twice`, [Recipes.cs](../../../eng/audit-2/Harbor/Recipes.cs) | A second recipe overrides; both run | High | app | – |
-| Base, binding and state precedence | Awkward | `Bg`, `Bind`, `When` | `cascade.*` | A bound background follows a different rule | High | styling | P0 |
+| Base, binding and state precedence | Complete | `Bg`, `Bind`, `When` | `cascade.*` | One rule since the audit. `node.Style` doesn't read back a bound background | High | styling | P2 |
 | Local overrides over any recipe | Composable | `When(NodeStates.None, …)` | `cascade.override-by-none` | Undocumented | High | docs | P2 |
 | Combined states | Complete | `When(A \| B, …)` | `cascade.combined` | | High | styling | – |
 | Negated states | Awkward | Off style as the base | `cascade.negated` | No "not"; matters when three states meet | High | styling | defer |
 | Reset a state style | Missing | A later style merges | `cascade.same-state` | | High | styling | defer |
 | Signal inside a state style | Awkward | Bind the condition instead | `state.signal-read` | Stale while the state holds. Documented; nothing warns | High | styling | P2 |
 | Scoped, nested, switching themes | Complete | `ProvideTheme` | `tokens.by-theme`, `theme.trace.input` | | High | styling | – |
-| …inside a virtual list or drag preview | Missing | | `context.virtual-rows`, `context.drag-preview` | Rows read the app's theme | High | nodes | **P0** |
+| …inside a virtual list or drag preview | Complete | | `context.virtual-rows`, `context.drag-preview` | Built since the audit | High | nodes | – |
 | App-defined typed tokens | Composable | A table keyed by `Theme` | `tokens.typed`, [Tokens.cs](../../../eng/audit-2/Harbor/Tokens.cs) | About 30 lines of bridge in every design system | High | styling | P1 |
 | Context inside a state style | Awkward | Go through `s.Theme` | `tokens.context-in-state` | Silently reads the default | High | styling | P1 |
 | Spacing, type, motion, density, breakpoint tokens | Composable | App tokens | [Tokens.cs](../../../eng/audit-2/Harbor/Tokens.cs) | Framework `Theme` has colour, radius and focus ring only | High | app | – |
@@ -49,7 +49,7 @@ Compared with [Tailwind's variants](https://tailwindcss.com/docs/hover-focus-and
 | Fields that fit their column | Awkward | `WFull()` | `layout.field.width` | 320 px in a 200 px column | High | text | P1 |
 | Sticky, fixed, overlays | Partial | `Relative`, `Fixed`, popups | `StickyTests`, `PopupTests` | Access tree gives a sticky box's layout place (limits) | Medium | layout | – |
 | Container adaptation by restyling | Complete | `BoundsIn` and a memo | `workspace.adapt.style`, `.same-frame` | 0 B off the breakpoint, 344 B across it | High | layout | – |
-| Container adaptation by swapping | Partial | `Show` | `workspace.adapt.freed-focus` | Can leave focus on a freed node | High | windows | **P0** |
+| Container adaptation by swapping | Complete | `Show` | `workspace.adapt.freed-focus` | Focus moves on since the audit | High | windows | – |
 | Cycles | Awkward | Stops after 3 passes | `workspace.adapt.oscillates` | Ends inconsistent, silently | High | layout | P2 |
 | Transformed coordinates | Partial | Hit testing follows | `slider.scaled`, `pad.scaled`, `booking.popup.scaled` | Event positions and popups don't | High | input | **P0** |
 | Text size, insets, orientation, pointer precision | Missing | | `motion.reduced`, [hosts](hosts.md) | No public member | High | platform | P1 |
@@ -102,7 +102,7 @@ Avalonia's [container queries](https://docs.avaloniaui.net/docs/basics/user-inte
 | Relations across ancestors, siblings, groups | Composable | A signal read by both | `booking.focus-within` | | High | app | – |
 | Forms, validation, first bad field | Complete | `Form`, `FormField` | `booking.invalid`, `FormTests` | | High | forms | – |
 | Error summary, field groups | Missing | | `booking.field.error-summary` | Limits | High | forms | P2 |
-| Input methods | Partial | | `booking.ime.*`, `TextEditingFuzzTests` | Issue 27. No real input method tried (limits) | High | text | **P0** |
+| Input methods | Partial | | `booking.ime.*`, `TextEditingFuzzTests` | Issue 27 is fixed. No real input method tried (limits) | High | text | audit |
 | Names, roles, values, relations | Partial | | `people.alt.recycled`, `pad.keys` | Recycled avatars misname; a range holds one number | High | accessibility | P1 |
 | A real screen reader | Unverified | | limits | VoiceOver hasn't been run by hand; UI Automation and AT-SPI are untried | – | accessibility | audit |
 | Target size, dragging alternatives | Unverified | Deck uses 48 and 64 px | screenshots | Nothing checks [WCAG 2.5.7 and 2.5.8](https://www.w3.org/TR/WCAG22/) | Low | testing | P2 |
@@ -124,13 +124,13 @@ Avalonia's [container queries](https://docs.avaloniaui.net/docs/basics/user-inte
 
 | A | B | Together |
 |---|---|---|
-| `ProvideTheme` | `VirtualList` | Rows use the app's theme |
-| `ErrorBoundary` | `VirtualList` | The exception leaves the window's frame |
+| `ProvideTheme` | `VirtualList` | Rows used the app's theme, until fixed |
+| `ErrorBoundary` | `VirtualList` | The exception left the window's frame, until fixed |
 | `Avatar` | Recycling | The wrong person's name |
 | `Slider` | A scaled parent | The wrong value |
 | `DragScroll` | A control that drags | Both move |
-| A bound `Bg` | `Hover` | Who wins changes |
-| `Show` | A container breakpoint | Focus on a freed node |
+| A bound `Bg` | `Hover` | Who won changed, until fixed |
+| `Show` | A container breakpoint | Focus on a freed node, until fixed |
 | `GridCols` | A drag | Memory kept for good |
 
 Each half has good tests. None of these pairs had one. That is the most useful pattern in this audit: the next tests to write are for pairs.

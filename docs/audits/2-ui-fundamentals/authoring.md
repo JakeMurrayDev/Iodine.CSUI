@@ -11,7 +11,7 @@ Harbor is a small design system made for this audit. It sees the packages as any
 Both pictures come from the same calls. `fails` below means the claim failed, so the probe documents a defect or a gap. Run one with:
 
 ```bash
-dotnet run --project eng/audit-2/Probes -c Release -f net10.0 -- check context.virtual-rows
+dotnet run --project eng/audit-2/Probes -c Release -f net10.0 -- check theme.default-text
 ```
 
 ## What the consumer writes
@@ -45,7 +45,7 @@ return panel.Child(Details(1).Bind(() => wide.Value ? 2 : 1, static (n, columns)
 | The new layout shows in the frame that crosses | holds, `workspace.adapt.same-frame` |
 | A consumer-made splitter drags past its edge and stops on release | holds, `workspace.drag` |
 | Swapping content with `Show` at the breakpoint keeps them | **fails**: focus, edit selection and scroll are lost; the selection model survives, `workspace.adapt.show` |
-| Swapping content while focus is inside leaves the window consistent | **fails**: focus stays on a freed node, `workspace.adapt.freed-focus` |
+| Swapping content while focus is inside leaves the window consistent | holds since it was [fixed](#2-focus-can-rest-on-a-freed-node), `workspace.adapt.freed-focus` |
 | A rule that undoes its own condition settles | **fails**: it stops after 4 runs, laid out at 100 when the rule last saw 300, and says nothing, `workspace.adapt.oscillates` |
 | Crossing allocates nothing | **fails**: 344 B in `GridCols(int)`; a resize that doesn't cross allocates 0 B, `workspace.adapt.allocates` |
 
@@ -60,7 +60,7 @@ One `Selection` and one `ListCollection` back a virtual list and a card grid.
 | Selection is shared; arrows, typing and End reach unbuilt rows; reordering keeps focus and selection on their keys | holds, `people.selection.shared`, `people.keys.list`, `people.reorder` |
 | A load landing after its row was recycled isn't shown on the new row | holds, `people.image.delayed` |
 | A missing file shows the fallback | holds, `people.image.failed` |
-| A virtual list's rows read the theme provided around the list | **fails**, `context.virtual-rows` (pictured) |
+| A virtual list's rows read the theme provided around the list | holds since it was [fixed](#1-nodes-built-during-a-frame-lose-their-place-in-the-tree), `context.virtual-rows` (pictured before) |
 | A recycled row's picture is named for the person it shows | **fails**: 25 of 29 rows name two people, such as "Keeper 24 Keeper 116 Dock 0", `people.alt.recycled` |
 | Down in the grid moves to the card below | **fails**: it moves one card along, `people.keys.grid` |
 | A grid of 5,000 cards builds only what shows | **fails**: 187 nodes as a list, 35,009 as a grid, `people.grid.virtual` |
@@ -80,7 +80,7 @@ A draught field and a unit picker share one border. `FocusWithin` lights the bor
 | Border and label follow focus and invalidity; an invalid submit focuses the first bad field and names every error | holds, `booking.focus-within`, `booking.invalid` |
 | The popup takes focus; Escape returns it; an outside press closes; a 380×230 window contains it | holds, `booking.popup.focus`, `.outside`, `booking.viewport` |
 | Composed text stays out of the signal until it is committed | holds, `booking.ime.*` (five probes, through composition events, not a real input method) |
-| Setting a composing field to the text being composed reaches accessibility | **fails**: the field reads "かな", accessibility reads "", `booking.ime.signal.same`. This is [issue 27](https://github.com/JakeMurrayDev/Iodine.CSUI/issues/27) |
+| Setting a composing field to the text being composed reaches accessibility | holds since it was [fixed](#6-accessibility-keeps-an-old-value-after-a-composing-field-is-set-issue-27), `booking.ime.signal.same`. This was [issue 27](https://github.com/JakeMurrayDev/Iodine.CSUI/issues/27) |
 | Under a scaled ancestor the popup opens beside the trigger as drawn | **fails**: 9 px inside it, `booking.popup.scaled`. Listed in [limitations](../../limitations.md) |
 | A form-wide error summary or group part exists | **fails**, `booking.field.error-summary`. Listed in limitations |
 
@@ -154,9 +154,11 @@ Resetting or removing a state style isn't possible; a later one merges over it. 
 
 ## Confirmed defects
 
-Each had a failing probe at the audited revision, and a named permanent guard. The audit changed no product code; 5 has been fixed since.
+Each had a failing probe at the audited revision, and a named permanent guard. The audit changed no product code; 1, 2, 5 and 6 have been fixed since.
 
 ### 1. Nodes built during a frame lose their place in the tree
+
+**Fixed after the audit.** How it works: [architecture](../../design/architecture.md).
 
 - **Problem.** A virtual list's rows, and a drag's preview, don't see the context, theme, error boundary or loading boundary around them. A row that throws goes out of the window's frame, past the app's boundary.
 - **Cause.** [`VirtualList.cs:831`](../../../src/Iodine.CSUI/Collections/VirtualList.cs#L831) and [`DragDrop.cs:377`](../../../src/Iodine.CSUI/Input/DragDrop.cs#L377) make an owner with no parent.
@@ -164,6 +166,8 @@ Each had a failing probe at the audited revision, and a named permanent guard. T
 - **Guard.** `VirtualListTests.A_row_reads_the_contexts_and_boundaries_around_its_list`, a row in the coverage list in [tests.md](../../design/tests.md), and a ban on the parentless `Reactive.CreateOwner()` in `src/BannedSymbols.Shared.txt`, with an internal, explicitly named way to make a root for windows and the tray. The ban is what would have caught both.
 
 ### 2. Focus can rest on a freed node
+
+**Fixed after the audit.** The same work found that a virtual list whose view grew, or that a breakpoint swapped in, could stay short of rows until the next change; it is now filled in the same frame.
 
 - **Problem.** If a container breakpoint removes the focused node, the window keeps focus on it. A Debug build throws out of `Draw`.
 - **Cause.** Focus settles before layout ([`SignalWindow.Frame.cs:113`](../../../src/Iodine.CSUI/Windows/SignalWindow.Frame.cs#L113)); layout watches run after it (line 139) and can free nodes.
@@ -194,9 +198,11 @@ Each had a failing probe at the audited revision, and a named permanent guard. T
 
 ### 6. Accessibility keeps an old value after a composing field is set (issue 27)
 
+**Fixed after the audit.**
+
 - **Cause.** The accessible value leaves out composed text ([`UiStore.Accessibility.cs:40`](../../../src/Iodine.CSUI/Accessibility/UiStore.Accessibility.cs#L40)). Setting the field to the same characters changes nothing visible, so nothing marks the value changed. Committing by typing is fine.
 - **Probes.** `booking.ime.signal.same`; `booking.ime.password-manager` finds it in 60 of 4,000 random steps.
-- **Guard.** It exists: the nightly `TextEditingFuzzTests` found this and stays red until it is fixed. Add the two-step case as an ordinary test.
+- **Guard.** It exists: the nightly `TextEditingFuzzTests` found this and stayed red until it was fixed. The two-step case is `TextInputTests.Setting_a_field_to_just_what_is_being_composed_tells_assistive_technology`.
 
 ### 7. A recycled avatar keeps the last person's name
 

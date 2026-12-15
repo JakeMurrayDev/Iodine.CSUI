@@ -613,6 +613,46 @@ public class ServicesTests
     });
 
     [Fact]
+    public void A_drag_makes_its_payload_and_preview_inside_what_its_source_is_inside() => Run(_ =>
+    {
+        var theme = Theme.Light with { RadiusMd = 77 };
+        var seen = new List<string>();
+        bool bad = false;
+        Node source = default;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().ErrorBoundary(
+            () => ProvideTheme(() => theme, () => source = Div().W(100).H(40).Draggable(
+                () => { seen.Add("payload " + Themes.Current.RadiusMd); return new Card("a"); },
+                _ => { seen.Add("preview " + Themes.Current.RadiusMd); return bad ? throw new FormatException("bad preview") : Div().W(80).H(30); })),
+            static (e, _) => Text("caught " + e.Message)));
+        w.Draw();
+        int mounted = UI.LiveCounts.Nodes;
+
+        void Drag()
+        {
+            var start = Inside(source);
+            w.Dispatch(new MouseDownEvent(start, MouseButton.Left));
+            w.Dispatch(new MouseMoveEvent(new Point(start.X + 40, start.Y + 40)));
+        }
+
+        Drag();
+        w.IsDragging.Should().BeTrue();
+        seen.Should().Equal(["payload 77", "preview 77"]);
+        w.Dispatch(new MouseUpEvent(new Point(300, 300), MouseButton.Left));
+        w.Draw();
+        UI.LiveCounts.Nodes.Should().Be(mounted);
+
+        bad = true;
+        Drag();
+        w.IsDragging.Should().BeFalse("a drag whose preview throws never starts");
+        w.Draw();
+        w.Accessibility().Dump().Should().Contain("caught bad preview");
+        w.Dispatch(new MouseMoveEvent(new Point(310, 300)));
+        w.Dispatch(new MouseUpEvent(new Point(310, 300), MouseButton.Left));
+        w.CheckInvariants();
+        w.Dispose();
+    });
+
+    [Fact]
     public void Escape_cancels_a_drag_and_files_from_the_system_drop_on_the_node_under_them() => Run(_ =>
     {
         var dropped = new List<string>();

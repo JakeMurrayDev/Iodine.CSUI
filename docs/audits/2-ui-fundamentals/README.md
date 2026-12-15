@@ -13,8 +13,8 @@ The styling *model* needs little: one rule for what wins, and one typed place fo
 | Revision | `e071c07e765590d3957bfa775c32c61673953a0c`, level with `origin/main` on 2026-12-15 |
 | Local changes | None to product code, public API, versions, gates or policies. This audit adds `docs/audits`, `eng/audit-2` and four pictures |
 | Baseline | Build: 0 warnings. Tests: 1,438 pass on .NET 10. On .NET 11, 1,437 pass and one failed once, then passed in three reruns (`ShellTests`, notification layout) |
-| CI at that revision | Windows, Linux and macOS tests pass. The macOS AOT job was cancelled. Nightly is red: [issue 27](https://github.com/JakeMurrayDev/Iodine.CSUI/issues/27) |
-| Probes | 92: 46 claims hold, 46 fail, the same on .NET 10 and 11. Since item 5 was built: 50 hold, 42 fail |
+| CI at that revision | Windows, Linux and macOS tests pass. The macOS AOT job was cancelled: GitHub found no Mac runner for it. Nightly is red: [issue 27](https://github.com/JakeMurrayDev/Iodine.CSUI/issues/27) |
+| Probes | 92: 46 claims hold, 46 fail, the same on .NET 10 and 11. Since items 1, 2, 5 and 6 were built: 56 hold, 36 fail |
 
 ## Roadmap
 
@@ -24,14 +24,14 @@ Effort: **S** one file and its test; **M** several files in one subsystem; **L**
 
 | # | What a user sees | Smallest fix | Alternatives now | Owner, effort | Runtime cost | Proof → done |
 |---|---|---|---|---|---|---|
-| 1 | Virtual rows and drag previews ignore the theme, contexts and error boundary around them | Make their owner a child of the list's | Pass tokens into each row by hand | nodes, S | none expected: one owner either way | [defect 1](authoring.md#1-nodes-built-during-a-frame-lose-their-place-in-the-tree) |
-| 2 | Focus rests on a freed node after a container swap; Debug throws | Settle focus again after layout watches | Restyle, don't swap | windows, S | one check in frames where a watch ran | [defect 2](authoring.md#2-focus-can-rest-on-a-freed-node) |
+| 1 | Virtual rows and drag previews ignore the theme, contexts and error boundary around them | **Built:** they are made as the owner of the list or the source | None needed | nodes, S | none: one owner either way | [defect 1](authoring.md#1-nodes-built-during-a-frame-lose-their-place-in-the-tree) |
+| 2 | Focus rests on a freed node after a container swap; Debug throws | **Built:** focus settles again after layout | None needed | windows, S | one check a frame that lays out | [defect 2](authoring.md#2-focus-can-rest-on-a-freed-node) |
 | 3 | Unstyled text and fields are 1.2:1 in light mode | Default text colour follows the theme | A `TextColor` on the root | text, S–M | the inherited style is looked up at the root | [defect 3](authoring.md#3-default-text-is-unreadable-in-a-light-window) |
 | 4 | Sliders, popups and custom pads go wrong under a scale or turn | A local position on pointer events; `Slider` and popups use it | None for an app: no public conversion | input, M | one matrix multiply for a transformed target | [defect 4](authoring.md#4-pointer-positions-ignore-transforms) |
 | 5 | Adding a hover style changes which background wins | **Built:** [the last declaration replaces the earlier one](#decided-the-last-declaration-wins) | None needed | styling, S | [measured](../../archive/ab-runs.md#framework) | [defect 5](authoring.md#5-who-wins-depends-on-an-unrelated-hover-style) |
-| 6 | A screen reader keeps an old value after a composing field is set | Mark the value changed when composing ends | None | text, S | none | [defect 6](authoring.md#6-accessibility-keeps-an-old-value-after-a-composing-field-is-set-issue-27) |
+| 6 | A screen reader keeps an old value after a composing field is set | **Built:** the value is marked changed | None needed | text, S | none | [defect 6](authoring.md#6-accessibility-keeps-an-old-value-after-a-composing-field-is-set-issue-27) |
 
-**Urgent to look into, not confirmed as defects:** the `ShellTests` notification test that failed once on .NET 11, probably shared state between tests; and the macOS AOT job, whose last result on `main` is a cancellation.
+**Urgent to look into, not confirmed as a defect:** the `ShellTests` notification test that failed once on .NET 11, probably shared state between tests.
 
 ### P1: the smallest additions that unlock the most
 
@@ -56,7 +56,7 @@ Effort: **S** one file and its test; **M** several files in one subsystem; **L**
 |---|---|---|
 | **P2** | Text dump of the access tree, picture comparison and a contrast rule in `Iodine.CSUI.Testing`; then the [Bridge example](visual-suite.md) | It would have caught three of the six P0s: 1, 2 and 3 |
 | **P2** | Debug messages for: a layout rule that never settles, a signal or context read in a state style | Three silent mistakes |
-| **P2** | Document the precedence table, `When(NodeStates.None, …)`, and "restyle at a breakpoint, don't swap" | Already true, only unwritten |
+| **P2** | Document the precedence table and `When(NodeStates.None, …)` | Already true, only unwritten |
 | **P2** | Letter spacing, underline and mixed runs in static text; side colours; several and inset shadows; a form error summary | Each is common and has a workaround |
 | **P2** | A public "this allocated nothing" assertion for apps; resizable `HeadlessHost` with cursor and caret reports | Small, additive |
 | **P3** | Masks, blend modes, levels built on the GPU, narrower restyling on a theme change | Narrow demand, or no measured cost |

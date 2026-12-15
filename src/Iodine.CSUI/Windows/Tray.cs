@@ -63,7 +63,7 @@ public sealed unsafe partial class Tray : IDisposable
     Tray(SignalWindow? target)
     {
         _target = target;
-        _owner = Reactive.CreateOwner();
+        _owner = Graph.Current.CreateRoot();
     }
 
     /// <summary>

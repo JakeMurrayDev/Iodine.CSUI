@@ -33,7 +33,7 @@ internal sealed class SuspenseSegment : Segment
         Reactive.RunWithOwner(scope, this, static seg =>
         {
             Reactive.OnCleanup(seg, static s => ((SuspenseSegment)s).Close());
-            seg._contentOwner = Reactive.CreateOwner();
+            seg._contentOwner = seg._store.Graph.CreateBranch();
             var node = seg._store.Build(seg._contentOwner, seg._content, static c => c());
             seg._store.Share(node);
             seg._shown = (node.Id, node.Gen);

@@ -60,7 +60,7 @@ public static class WorkspaceProbes
             });
         });
 
-        Runner.Add("workspace.adapt.freed-focus", Outcome.Fails, "Swapping content at a breakpoint while focus is inside leaves the window consistent", () =>
+        Runner.Add("workspace.adapt.freed-focus", Outcome.Holds, "Swapping content at a breakpoint while focus is inside leaves the window consistent", () =>
         {
             var width = Signal(100f);
             Node field = default;

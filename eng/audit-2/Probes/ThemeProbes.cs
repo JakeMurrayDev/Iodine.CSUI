@@ -231,7 +231,7 @@ public static class ThemeProbes
             });
         });
 
-        Runner.Add("context.virtual-rows", Outcome.Fails, "A context, and so a provided theme, reaches a virtual list's rows as it reaches For rows", () =>
+        Runner.Add("context.virtual-rows", Outcome.Holds, "A context, and so a provided theme, reaches a virtual list's rows as it reaches For rows", () =>
         {
             string inFor = "", inVirtual = "";
             return Kit.Bare(() => Provide(s_where, "provided", () => HarborUI.Provide(static () => Tokens.Deck, () => Div().SizeFull().FlexCol().Children(
@@ -240,7 +240,7 @@ public static class ThemeProbes
                 new(inFor == inVirtual, $"For reads \"{inFor}\", VirtualList reads \"{inVirtual}\" (a string context, then Theme.Radius)"));
         });
 
-        Runner.Add("context.virtual-rows.errors", Outcome.Fails, "An error boundary above a virtual list catches a row that throws, as it does for For", () =>
+        Runner.Add("context.virtual-rows.errors", Outcome.Holds, "An error boundary above a virtual list catches a row that throws, as it does for For", () =>
         {
             string Try(Func<Func<int, Node>, Node> list)
             {
@@ -260,7 +260,7 @@ public static class ThemeProbes
             return new(inFor == inVirtual, $"For: {inFor}; VirtualList: {inVirtual}");
         });
 
-        Runner.Add("context.drag-preview", Outcome.Fails, "A drag preview is built with the theme provided around its source", () =>
+        Runner.Add("context.drag-preview", Outcome.Holds, "A drag preview is built with the theme provided around its source", () =>
         {
             string seen = "never built";
             Node source = default;

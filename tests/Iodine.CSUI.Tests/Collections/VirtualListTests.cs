@@ -1,6 +1,7 @@
 using System.Runtime.ExceptionServices;
 
 using Iodine.CSUI;
+using Iodine.CSUI.Testing;
 
 using static Iodine.CSUI.UI;
 
@@ -785,5 +786,118 @@ public class VirtualListTests
         right.ScrollToIndex(0, ScrollAlign.Start);
         w.Draw();
         In(1, "Item 3").Peek().Should().BeTrue("a row arriving at an item another list shows takes the value shown, not the one saved");
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_view_that_grows_is_filled_in_the_same_frame(bool byWatch) => TestWindow.Run(() =>
+    {
+        var height = Signal(60f);
+        var made = new Rows();
+        using var w = new TestWindow(() =>
+        {
+            var panel = Div().FlexCol().FlexNone().W(() => height.Value);
+            return Div().FlexCol().Child(panel.Child(VirtualList<string>(static () => Labels(1_000), 20, r => made.Build(r), overscan: 0)
+                .FlexNone().H(byWatch ? () => panel.BoundsIn(panel).Width : () => height.Value)));
+        }, new Size(600, 600));
+        w.Draw();
+        made.Made.Count.Should().BeInRange(3, 4);
+
+        height.Value = 400;
+        w.Window.Draw();
+
+        made.Showing(19).IsAlive.Should().BeTrue("the last row in view is there at once, not at the next change");
+        made.Made.Count.Should().BeInRange(20, 21);
+    });
+
+    [Fact]
+    public void A_list_a_layout_watch_swaps_in_shows_its_rows_in_the_same_frame() => TestWindow.Run(() =>
+    {
+        var width = Signal(100f);
+        var made = new Rows();
+        using var w = new TestWindow(() =>
+        {
+            var panel = Div().FlexCol().H(100).W(() => width.Value);
+            return Div().Flex().Child(panel.Show(() => panel.BoundsIn(panel).Width >= 200,
+                () => VirtualList<string>(static () => Labels(1_000), 20, r => made.Build(r)).H(100), static () => Div().Size(10)));
+        });
+        w.Draw();
+        made.Made.Should().BeEmpty();
+
+        width.Value = 300;
+        w.Window.Draw();
+
+        made.Showing(4).IsAlive.Should().BeTrue();
+    });
+
+    static readonly Context<string> Where = new("the default");
+
+    /// <summary>Rows are made by frames, long after the code that made the list ran.</summary>
+    [Fact]
+    public void A_row_reads_the_contexts_and_boundaries_around_its_list() => TestWindow.Run(() =>
+    {
+        var theme = Theme.Light with { RadiusMd = 77 };
+        var seen = new List<string>();
+        VirtualList<int> list = null!;
+        using var w = new TestWindow(() => Provide(Where, "around the list", () => ProvideTheme(() => theme, () =>
+            list = VirtualList<int>(static () => Enumerable.Range(0, 1_000).ToArray(), 20, row =>
+            {
+                seen.Add(Where.Value + " " + Themes.Current.RadiusMd);
+                return Div().H(20).Child(Text(() => row.Item + Where.Value));
+            }).H(100))));
+        w.Draw();
+        int first = seen.Count;
+        list.ScrollToIndex(500);
+        w.Draw();
+        list.Node.H(300);
+        w.Draw();
+
+        seen.Count.Should().BeGreaterThan(first, "a taller view makes rows in a later frame");
+        seen.Should().OnlyContain(s => s == "around the list 77");
+    });
+
+    [Fact]
+    public void An_error_boundary_around_a_list_takes_the_error_of_a_row_it_builds_later() => TestWindow.Run(() =>
+    {
+        VirtualList<int> list = null!;
+        Node below = default;
+        int live = 0;
+        using var w = new TestWindow(() => Div().SizeFull().FlexCol().Children(
+            Div().FlexNone().ErrorBoundary(
+                () => (list = VirtualList<int>(static () => Enumerable.Range(0, 1_000).ToArray(), 20, static row =>
+                    row.Item == 12 ? throw new FormatException("bad row") : Div().H(20).Child(Text(() => "row " + row.Item)))).Node.H(60),
+                static (e, _) => Text("caught " + e.Message)),
+            below = VirtualList<int>(static () => [1, 2, 3], 20, static row => Div().H(20).Child(Text(() => "below " + row.Item))).Node.H(60)));
+        w.Draw();
+        live = UI.LiveCounts.Nodes;
+        w.Tree.Dump().Should().Contain("row 2").And.Contain("below 3");
+
+        list.Node.H(400);
+        w.Draw();
+
+        w.Tree.Dump().Should().Contain("caught bad row").And.NotContain("row 2").And.Contain("below 3");
+        UI.LiveCounts.Nodes.Should().BeLessThan(live, "the list and every row it made are freed");
+        w.Window.CheckInvariants();
+    });
+
+    [Fact]
+    public void A_row_that_throws_with_no_boundary_leaves_the_list_whole() => TestWindow.Run(() =>
+    {
+        bool bad = true;
+        VirtualList<int> list = null!;
+        using var w = new TestWindow(() => Div().FlexCol().Child(list = VirtualList<int>(static () => Enumerable.Range(0, 1_000).ToArray(), 20, row =>
+            row.Item == 12 && bad ? throw new FormatException("bad row") : Div().H(20).Child(Text(() => "row " + row.Item))).H(60).FlexNone()));
+        w.Draw();
+        list.Node.H(400);
+
+        w.Invoking(static x => x.Draw()).Should().Throw<FormatException>();
+        w.Window.CheckInvariants();
+
+        bad = false;
+        list.Node.H(380);
+        w.Draw();
+        w.Tree.Dump().Should().Contain("row 12").And.Contain("row 15");
+        w.Window.CheckInvariants();
     });
 }

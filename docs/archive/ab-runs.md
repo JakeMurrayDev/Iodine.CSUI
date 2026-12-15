@@ -2,6 +2,8 @@
 
 ## Framework
 
+**Against main, for nodes built during a frame and focus settled after layout** (a list's rows and a drag's preview built under the list's or the source's owner, focus settled again once a frame has laid out, and a list filled in the frame its view grows, against main after the last-declaration rule): `bench run`, `bench services` and `bench layout` were run five times a side under JIT, the two sides alternating. Every row overlaps, and every row allocates what main does but one: mounting a virtual list allocates 8 B more, for the owner it keeps. AOT wasn't run.
+
 **Against main, for the last declaration of a property winning** (each node keeps a list of the bindings it declared, and sizes and spacing can be bound, against main at the second audit's decision): `bench run`, `bench services` and `bench components` were run five times a side under JIT, the two sides alternating. Every row allocates what main does. AOT wasn't run.
 - **`run` and `services`** overlap in every row. With 10,000 rows mounted, `run` holds 33.4 MB against 33.2: 20 B a bound property.
 - **`components`** has three of 86 rows apart: building and removing 100 radios 64.1–65.6 µs against 60.9–63.1, 100 toggles 46.7–50.8 against 44.9–46.7, and the pointer moving along a menubar 4.08–4.41 against 3.99–4.06.
