@@ -255,7 +255,7 @@ public static class ThemeProbes
             return new(moving && !b.IsTransitioning(), $"mid-way Style reads the target ({target:0.#}); reversed and settled within 116 ms={!b.IsTransitioning()}");
         }));
 
-        Runner.Add("motion.token-change", Outcome.Holds, "A token change during a running transition continues from the shown colour to the new target", () => TestWindow.Run(() =>
+        Runner.Add("motion.token-change", Outcome.Holds, "A token change during a running transition continues from the shown colour to the new target", () =>
         {
             var tokens = Signal(s_slow);
             Node button = default;
@@ -284,7 +284,7 @@ public static class ThemeProbes
             var end = host.Pixel(24, 30);
             int jump = Math.Abs(after.R - half.Item1) + Math.Abs(after.G - half.Item2) + Math.Abs(after.B - half.Item3);
             return new Finding(running && jump < 24 && end == (0x5B, 0x2A, 0x86), $"rest {rest}, half-way {half}, first frame after the change {after} (a step of {jump} levels), settled {end}");
-        }));
+        });
 
         Runner.Add("theme.trace", Outcome.Fails, "A provided theme's change re-runs only the styles under that provider", () => TestWindow.Run(() =>
         {

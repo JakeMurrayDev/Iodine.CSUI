@@ -20,8 +20,31 @@ public static class LayoutProbes
         Runner.Add("layout.clamp", Outcome.Holds, "Width, MinW and MaxW in percent and pixels together clamp a box", () => Kit.Bare(() => Div().SizeFull().Child(s_a = Div().H(10).W(Length.Percent(0.5f)).MinW(120).MaxW(160)), static w =>
             new(s_a.Layout.Width == 160, $"50% of 400 clamped to 120–160 is {s_a.Layout.Width}")));
 
-        Runner.Add("layout.field.width", Outcome.Fails, "A text area in a column narrower than itself fits the column, as a plain box does", () => Kit.Bare(() => Div().W(200).FlexCol().Children(s_a = TextArea(""), s_b = Div().H(10)), static w =>
+        Runner.Add("layout.field.width", Outcome.Fails, "A text area in a column narrower than itself fits the column, as a plain box does", () => Kit.Bare(() => Div().Flex().Child(Div().W(200).FlexCol().Children(s_a = TextArea(""), s_b = Div().H(10))), static w =>
             new(s_a.Layout.Width <= 200, $"in a 200 px column the area is {s_a.Layout.Width:0} px and a box is {s_b.Layout.Width:0} px: fields start with a fixed width (240, areas 320), which WFull() replaces")));
+
+        Runner.Add("layout.tracks.animated", Outcome.Fails, "A grid track that follows a drag allocates nothing a frame, as a width does (Release)", () =>
+        {
+            var width = Signal(100f);
+            return Kit.Bare(() => Div().SizeFull().Bind(() => width.Value, static (n, v) => n.GridCols(GridTrack.Px(v), GridTrack.Fr(1))).Children(Div().H(10), Div().H(10)), w =>
+            {
+                for (int i = 0; i < 300; i++)
+                {
+                    width.Value += 0.25f;
+                    w.Window.Draw();
+                }
+
+                long start = GC.GetAllocatedBytesForCurrentThread();
+                for (int i = 0; i < 200; i++)
+                {
+                    width.Value += 0.25f;
+                    w.Window.Draw();
+                }
+
+                long bytes = (GC.GetAllocatedBytesForCurrentThread() - start) / 200;
+                return new(bytes == 0, $"{bytes:n0} B a frame, and more each time: every distinct track list is kept for the life of the process");
+            });
+        });
 
         Runner.Add("layout.rtl.mirror", Outcome.Fails, "A right-to-left part of the tree mirrors its rows", () => Kit.Bare(() => Provide(ReadingDirection, TextDirection.RightToLeft, () => Div().SizeFull().Flex().Children(s_a = Div().Size(20), s_b = Div().Size(20).Flex1())), static w =>
             new(s_a.Layout.Local.X > s_b.Layout.Local.X, $"the first child is at x={s_a.Layout.Local.X:0}; ReadingDirection reaches keys and popups, not layout, and there are no start/end edges")));
