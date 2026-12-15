@@ -59,6 +59,24 @@ public static class ThemeProbes
             });
         });
 
+        Runner.Add("cascade.replaced", Outcome.Fails, "The last declaration of a property replaces the one before it, as a later prop does in React or a later spread in Svelte", () =>
+        {
+            string border = "", width = "", two = "", background = "";
+            string Read(Node b) => Kit.Near(b.Style.BorderColor, Red) ? "red" : Kit.Near(b.Style.BorderColor, Blue) ? "blue" : Kit.Near(b.Style.BorderColor, Green) ? "green" : "?";
+            void Run(Func<Node, Signal<bool>, Node> style, Action<Node> read)
+            {
+                Signal<bool> on = null!;
+                Box(n => style(n, on = Signal(false)), (w, b) => { read(b); on.Value = true; w.Draw(); read(b); return default; });
+            }
+
+            Run(static (n, on) => n.Border().BorderColor(() => on.Value ? Green : Blue).BorderColor(Red), b => border += Read(b) + " ");
+            Run(static (n, on) => n.Bind(() => on.Value ? 80f : 100f, static (b, v) => b.W(v)).W(30), b => width += b.WindowBounds().Box.Width + " ");
+            Run(static (n, on) => n.Border().BorderColor(() => on.Value ? Green : Blue).BorderColor(static () => Red), b => two += Read(b) + " ");
+            Signal<bool> bg = null!;
+            Painted(n => { bg = Signal(false); return n.Bg(() => bg.Value ? Green : Blue).Bg(Red); }, (_, read) => { background = read() + " "; bg.Value = true; background += read(); return default; });
+            return new(border == "red red " && width == "30 30 " && two == "red red " && background == "#FF0000 #FF0000", $"at first and after the signal changed: border {border}, width {width}, two bindings {two}, background {background}; a replaced declaration would stay red, 30 wide, red and #FF0000");
+        });
+
         Runner.Add("cascade.style-reads", Outcome.Fails, "node.Style reads back a bound background", () => Painted(static n => n.Bg(static () => Blue), static (box, read) =>
             new(Kit.Near(box.Style.Background, Blue), $"painted {read()}, Style.Background reads {Kit.Hex(box.Style.Background)}; with a state style on the node it reads the colour")));
 

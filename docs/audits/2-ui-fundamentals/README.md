@@ -14,7 +14,7 @@ The styling *model* needs little: one rule for what wins, and one typed place fo
 | Local changes | None to product code, public API, versions, gates or policies. This audit adds `docs/audits`, `eng/audit-2` and four pictures |
 | Baseline | Build: 0 warnings. Tests: 1,438 pass on .NET 10. On .NET 11, 1,437 pass and one failed once, then passed in three reruns (`ShellTests`, notification layout) |
 | CI at that revision | Windows, Linux and macOS tests pass. The macOS AOT job was cancelled. Nightly is red: [issue 27](https://github.com/JakeMurrayDev/Iodine.CSUI/issues/27) |
-| Probes | 91: 46 claims hold, 45 fail, the same on .NET 10 and 11 |
+| Probes | 92: 46 claims hold, 46 fail, the same on .NET 10 and 11 |
 
 ## Roadmap
 
@@ -28,7 +28,7 @@ Effort: **S** one file and its test; **M** several files in one subsystem; **L**
 | 2 | Focus rests on a freed node after a container swap; Debug throws | Settle focus again after layout watches | Restyle, don't swap | windows, S | one check in frames where a watch ran | [defect 2](authoring.md#2-focus-can-rest-on-a-freed-node) |
 | 3 | Unstyled text and fields are 1.2:1 in light mode | Default text colour follows the theme | A `TextColor` on the root | text, S–M | the inherited style is looked up at the root | [defect 3](authoring.md#3-default-text-is-unreadable-in-a-light-window) |
 | 4 | Sliders, popups and custom pads go wrong under a scale or turn | A local position on pointer events; `Slider` and popups use it | None for an app: no public conversion | input, M | one matrix multiply for a transformed target | [defect 4](authoring.md#4-pointer-positions-ignore-transforms) |
-| 5 | Adding a hover style changes which background wins | One rule, [to be decided](#the-decision-i-need) | Only ever bind, or only ever set | styling, S | to be measured on the table benchmark | [defect 5](authoring.md#5-who-wins-depends-on-an-unrelated-hover-style) |
+| 5 | Adding a hover style changes which background wins | [The last declaration replaces the earlier one](#decided-the-last-declaration-wins) | Only ever bind, or only ever set | styling, S | to be measured on the table benchmark | [defect 5](authoring.md#5-who-wins-depends-on-an-unrelated-hover-style) |
 | 6 | A screen reader keeps an old value after a composing field is set | Mark the value changed when composing ends | None | text, S | none | [defect 6](authoring.md#6-accessibility-keeps-an-old-value-after-a-composing-field-is-set-issue-27) |
 
 **Urgent to look into, not confirmed as defects:** the `ShellTests` notification test that failed once on .NET 11, probably shared state between tests; and the macOS AOT job, whose last result on `main` is a cancellation.
@@ -77,7 +77,7 @@ Effort: **S** one file and its test; **M** several files in one subsystem; **L**
 
 **3. The three changes worth most before more controls?** (a) *The tree holds everywhere*: 1, 2 and 4. (b) *Styling has one rule and one home for tokens*: 3, 5 and 7. (c) *Images load once and off the UI thread*: 8 to 10. I would decline a styling DSL, execution profiles, the analyzer and a universal backend, for the reasons above. I would defer negated states, keyframe lists and grid column flow until a second example needs them.
 
-**4. What to decide before the API is stable?** Whether rows mirror right to left, whether default text follows the theme, and what wins between a setter and a binding. Each changes the meaning of code already written. [The host boundary can wait](hosts.md#decide-now-or-wait): nobody outside can implement it yet, so changing it later breaks nobody.
+**4. What to decide before the API is stable?** Whether rows mirror right to left, whether default text follows the theme, and what wins when a property is declared twice ([decided](#decided-the-last-declaration-wins)). Each changes the meaning of code already written. [The host boundary can wait](hosts.md#decide-now-or-wait): nobody outside can implement it yet, so changing it later breaks nobody.
 
 **5. What would prove the fundamentals complete?** [A twelve-line pass/fail list](visual-suite.md#a-passfail-list-for-the-fundamentals-are-done), all automatic.
 
@@ -86,22 +86,44 @@ Effort: **S** one file and its test; **M** several files in one subsystem; **L**
 ## Recommended sequence
 
 1. Items 1, 2 and 6. Small, independent, no decision needed. Nightly turns green.
-2. The decision below, then 5, 3 and 7 together, since they share the same files.
+2. Items 5, 3 and 7 together, since they share the same files.
 3. Item 4, with a theory over every pointer control.
 4. The three testing helpers and Bridge, before anything else in P1, so the rest lands with pair tests.
 5. Images (8 to 10), then 15. After that, P1 in order of what the next app needs.
 
-## The decision I need
+## Decided: the last declaration wins
 
-**When a plain setter and a binding write the same property, which wins?** It matters most because every recipe and override will rely on the answer, and changing it later changes looks without a compile error.
+Settled on 15 December 2026. When one property is declared twice on a node, **the later declaration replaces the earlier one**, whether either is a plain value or a binding. The replaced binding is gone: it doesn't run again.
 
-| Option | What it means | Cost |
-|---|---|---|
-| **A. The last write wins, for every property** (recommended) | Already true for all but a bound background. `Bg(red)` after a bound blue paints red until the binding next runs | `Bg` checks one flag. May slow the in-place background edit that table rows use |
-| B. A binding always wins | What backgrounds do now without a state style | Every property must remember it is bound: more memory a node, and an override needs a layer |
-| C. Keep both and document it | No work | The answer still depends on an unrelated `.Hover(…)` |
+```csharp
+static Node CardLook(this Node n) => n.Border().BorderColor(() => selected.Value ? Green : Blue);
 
-**The smallest experiment that could change this:** make `Bg` follow rule A in a branch, then run the table benchmark's bound-background rows and `AllocationTests`. If a hovered or selected row costs measurably more, B deserves a second look, for backgrounds only.
+Div().CardLook().BorderColor(Red);   // red, and stays red when selected changes
+```
+
+This report first recommended "the last *write* wins". That was wrong: the earlier binding writes again when its signal changes, so the override above turns green. All four forms tried do this today (`cascade.replaced`).
+
+| Framework | One property given twice |
+|---|---|
+| Solid | [The last source with a value wins](https://raw.githubusercontent.com/solidjs/solid-docs/main/src/routes/reference/reactive-utilities/merge-props.mdx) in `mergeProps`, and stays reactive |
+| Svelte | [Order matters](https://svelte.dev/docs/svelte/basic-markup) between spreads and attributes; a plain duplicate is a [compile error](https://svelte.dev/docs/svelte/compiler-errors) |
+| Blazor | [The later position wins](https://learn.microsoft.com/en-us/aspnet/core/blazor/components/splat-attributes-and-arbitrary-parameters) between `@attributes` and an explicit attribute |
+
+What the rule leaves alone:
+
+- **State styles are a layer, not a second declaration.** `.Bg(Blue).Hover(s => s.Bg(Red))` keeps both.
+- **Bindings stay one-way.** A field given a signal is the only two-way form, and is a separate question.
+
+What it needs:
+
+- **A way from a node to its binding for a property.** A binding belongs to the scope that made it ([`Graph.Ownership.cs:154`](../../../src/Iodine.CSUI/Reactivity/Graph.Ownership.cs#L154)), so a later declaration can't find it today.
+- **Bound forms for the properties that lack one**, such as `W(() => …)` (proposed). The general `Bind(compute, apply)` hides which property it writes, so the rule can't cover it.
+
+Options turned down: a binding always wins (an override would need its own layer), and keeping both rules (the answer depends on an unrelated `.Hover(…)`).
+
+**The smallest experiment that could change how it's built:** do it for `Bg` alone in a branch, then run the table benchmark's bound-background rows and `AllocationTests`. It should cost only when a node is built. The cost isn't measured.
+
+**The next decision to make** is whether rows mirror right to left (item 13), for the same reason: it changes the meaning of code already written.
 
 ## What is still unknown
 
