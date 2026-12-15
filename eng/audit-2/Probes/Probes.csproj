@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Harbor.Probes</RootNamespace>
+    <AssemblyName>Harbor.Probes</AssemblyName>
+    <TargetFramework></TargetFramework>
+    <TargetFrameworks>$(LibraryTargetFrameworks)</TargetFrameworks>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Harbor/Harbor.csproj" />
+    <ProjectReference Include="../../../src/Iodine.CSUI.Testing/Iodine.CSUI.Testing.csproj" />
+  </ItemGroup>
+</Project>

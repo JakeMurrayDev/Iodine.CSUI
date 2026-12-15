@@ -1,0 +1,353 @@
+using Iodine.CSUI;
+using Iodine.CSUI.Testing;
+
+using static Iodine.CSUI.UI;
+
+namespace Harbor.Probes;
+
+public static class ThemeProbes
+{
+    static readonly Rgba Red = Rgba.Hex(0xFF0000), Green = Rgba.Hex(0x00FF00), Blue = Rgba.Hex(0x0000FF), Gold = Rgba.Hex(0xFFCC00);
+
+    static Finding Box(Func<Node, Node> style, Func<TestWindow, Node, Finding> test)
+    {
+        Node box = default;
+        return Kit.Bare(() => Div().P(20).Child(box = style(Div().Size(60))), w => test(w, box));
+    }
+
+    /// <summary>Reads the colour that reached the screen, as a bound colour is not in the node's <c>Style</c>.</summary>
+    static Finding Painted(Func<Node, Node> style, Func<Node, Func<string>, Finding> test)
+    {
+        Node box = default;
+        return Kit.Gpu(() => Div().P(20).Child(box = style(Div().Size(60))), (window, host) => test(box, () =>
+        {
+            window.Draw();
+            var (r, g, b) = host.Pixel(50, 50);
+            return $"#{r:X2}{g:X2}{b:X2}";
+        }), 100, 100);
+    }
+
+    static Finding Is(Rgba expected, Node box, string note = "") => new(Kit.Near(box.Style.Background, expected), $"background {Kit.Hex(box.Style.Background)}, expected {Kit.Hex(expected)}{note}");
+
+    public static void Register()
+    {
+        Runner.Add("cascade.last-setter", Outcome.Holds, "Of two plain setters the later call wins", () => Box(static n => n.Bg(Red).Bg(Green), static (_, b) => Is(Green, b)));
+
+        Runner.Add("cascade.setter-over-binding", Outcome.Fails, "A plain setter written after a binding wins, as it does over another setter", () => Painted(static n => n.Bg(static t => Blue).Bg(Red), static (_, read) => new(read() == "#FF0000", $"painted {read()}: the bound colour, whichever came first")));
+
+        Runner.Add("cascade.setter-later.hover", Outcome.Fails, "A plain setter on a mounted node acts the same whether or not the node has a hover style", () =>
+        {
+            string without = "", with = "";
+            Painted(static n => n.Bg(static t => Blue), (box, read) => { box.Bg(Red); without = read(); return default; });
+            Painted(static n => n.Bg(static t => Blue).Hover(static s => s.Opacity(1)), (box, read) => { box.Bg(Red); with = read(); return default; });
+            return new(without == with, $"node.Bg(red) over a bound blue paints {without} without a hover style and {with} with one");
+        });
+
+        Runner.Add("cascade.style-reads", Outcome.Fails, "node.Style reads back a bound background", () => Painted(static n => n.Bg(static () => Blue), static (box, read) =>
+            new(Kit.Near(box.Style.Background, Blue), $"painted {read()}, Style.Background reads {Kit.Hex(box.Style.Background)}; with a state style on the node it reads the colour")));
+
+        Runner.Add("cascade.override-by-none", Outcome.Holds, "When(None) is an override layer: over every binding, under every state, through a theme switch", () => Box(static n => n.Bg(static t => t.Accent).When(NodeStates.None, static s => s.Bg(Red)).Hover(static s => s.Bg(Green)), static (w, b) =>
+        {
+            Themes.Mode = ThemeMode.Dark;
+            w.Draw();
+            bool kept = Kit.Near(b.Style.Background, Red);
+            w.Hover(b);
+            bool hover = Kit.Near(b.Style.Background, Green);
+            w.Hover(new Point(390, 290));
+            return new(kept && hover && Kit.Near(b.Style.Background, Red), $"after the switch override={kept}, hover over it={hover}, back to {Kit.Hex(b.Style.Background)}");
+        }));
+
+        Runner.Add("cascade.two-bindings", Outcome.Fails, "Of two bindings to one property the later one always wins", () =>
+        {
+            var first = Signal(Red);
+            var second = Signal(Green);
+            return Painted(n => n.Bg(() => first.Value).Bg(() => second.Value), (_, read) =>
+            {
+                string start = read();
+                first.Value = Blue;
+                string then = read();
+                return new(start == "#00FF00" && then == "#00FF00", $"painted {start} at first, {then} after the first binding's signal changed: whichever ran last wins");
+            });
+        });
+
+        Runner.Add("cascade.state-order", Outcome.Holds, "States apply in the order of NodeStates, whatever order they are written in", () => Box(static n => n.Bg(Red).Focusable()
+            .State(NodeStates.Checked, true).When(NodeStates.Checked, static s => s.Bg(Blue)).Hover(static s => s.Bg(Green)), static (w, b) =>
+        {
+            w.Hover(b);
+            return Is(Blue, b, "; Checked is declared first and still beats Hover");
+        }));
+
+        Runner.Add("cascade.same-state", Outcome.Holds, "Two styles for one state merge, the later winning where they clash", () => Box(static n => n.Hover(static s => s.Bg(Red).Rounded(9)).Hover(static s => s.Bg(Green)), static (w, b) =>
+        {
+            w.Hover(b);
+            return new(Kit.Near(b.Style.Background, Green) && b.Style.CornerRadii.TopLeft == 9, $"background {Kit.Hex(b.Style.Background)}, radius {b.Style.CornerRadii.TopLeft}");
+        }));
+
+        Runner.Add("cascade.combined", Outcome.Holds, "When(A | B) needs both, and ranks by its highest state", () => Box(static n => n.Bg(Red).State(NodeStates.Open, true)
+            .When(NodeStates.Hover | NodeStates.Open, static s => s.Bg(Gold)), static (w, b) =>
+        {
+            bool one = Kit.Near(b.Style.Background, Red);
+            w.Hover(b);
+            return Is(Gold, b, $"; with Open alone it stayed the base ({one})");
+        }));
+
+        Runner.Add("cascade.negated", Outcome.Fails, "A style can apply while a state is off", () =>
+        {
+            var when = typeof(NodeExtensions).GetMethods().Where(static m => m.Name is "When" or "Unless" or "Not").Select(static m => m.Name + "(" + string.Join(", ", m.GetParameters().Skip(1).Select(static p => p.ParameterType.Name)) + ")");
+            return new(false, string.Join(" ", when) + ": no negation; compose by writing the off style as the base and undoing it in the on state");
+        });
+
+        Runner.Add("cascade.base-under-state", Outcome.Holds, "A base written while a state covers it waits, and shows when the state ends", () => Box(static n => n.Bg(Red).Hover(static s => s.Bg(Green)), static (w, b) =>
+        {
+            w.Hover(b);
+            b.Bg(Blue);
+            w.Draw();
+            bool covered = Kit.Near(b.Style.Background, Green);
+            w.Hover(new Point(390, 290));
+            return Is(Blue, b, $"; hover covered it meanwhile={covered}");
+        }));
+
+        Runner.Add("cascade.disabled", Outcome.Holds, "Disabled beats hover, press and component states, and a disabled node hears no clicks", () =>
+        {
+            var off = Signal(false);
+            int clicks = 0;
+            return Box(n => n.Bg(Red).OnClick(_ => clicks++).Hover(static s => s.Bg(Green)).State(NodeStates.Selected, true).When(NodeStates.Selected, static s => s.Bg(Blue)).Disabled(() => off.Value, static s => s.Bg(Gold)), (w, b) =>
+            {
+                w.Press(b);
+                off.Value = true;
+                w.Draw().Release();
+                return new(Kit.Near(b.Style.Background, Gold) && clicks == 0, $"background {Kit.Hex(b.Style.Background)}, clicks {clicks} after a press held into disabling");
+            });
+        });
+
+        Runner.Add("cascade.inherit-reset", Outcome.Holds, "Text properties inherit, override locally and inherit again once cleared", () =>
+        {
+            Node text = default;
+            return Kit.Bare(() => Div().TextSize(20).TextColor(Red).Child(text = Text("Hi")), w =>
+            {
+                float big = text.Layout.Height;
+                text.TextSize(10);
+                w.Draw();
+                float small = text.Layout.Height;
+                text.StyleRef.FontSize = null;
+                text.InvalidateLayout();
+                w.Draw();
+                return new(small < big && text.Layout.Height == big, $"line height {big} → {small} → {text.Layout.Height}; clearing goes through StyleRef, there is no builder for it");
+            });
+        });
+
+        Runner.Add("cascade.recipe-twice", Outcome.Holds, "A recipe applied to a node that has one already replaces it where they clash", () => Kit.Window(() => Div().P(20).Child(s_node = Div().ButtonLook(Tone.Brand).ButtonLook(Tone.Danger).Child(Text("Go"))), w =>
+        {
+            w.Hover(s_node);
+            w.Advance(TimeSpan.FromMilliseconds(200));
+            return new(Kit.Near(s_node.Style.Background, Tokens.Desk.Bad), $"hovered background {Kit.Hex(s_node.Style.Background)}: the second recipe's, though both recipes' functions still run");
+        }));
+
+        Runner.Add("state.signal-read", Outcome.Fails, "A signal read inside a state style restyles the node while the state holds", () =>
+        {
+            var tint = Signal(Green);
+            return Box(n => n.Bg(Red).Hover(s => s.Bg(tint.Value)), (w, b) =>
+            {
+                w.Hover(b);
+                tint.Value = Blue;
+                w.Draw().Draw();
+                string still = Kit.Hex(b.Style.Background);
+                w.Hover(new Point(390, 290)).Hover(b);
+                return new(still == Kit.Hex(Blue), $"stayed {still} while hovered; hovering again gives {Kit.Hex(b.Style.Background)}");
+            });
+        });
+
+        Runner.Add("state.signal-poked", Outcome.Holds, "Binding the same signal to any base property of the node works around it", () =>
+        {
+            var tint = Signal(Green);
+            return Box(n => n.Bg(Red).Bind(() => tint.Value, static (b, _) => { _ = b.StyleRef.Background; }).Hover(s => s.Bg(tint.Value)), (w, b) =>
+            {
+                w.Hover(b);
+                tint.Value = Blue;
+                w.Draw();
+                return Is(Blue, b, "; works because any StyleRef access queues the node's states, which no document says");
+            });
+        });
+
+        Runner.Add("tokens.context-in-state", Outcome.Fails, "A context read inside a state style gives the value provided above the node", () => Kit.Bare(() => Provide(Tokens.Plain, Signal(Tokens.Deck), () => Div().P(20).Child(s_node = Div().Size(60).Bg(Red)
+            .Hover(static s => s.Bg(Tokens.Plain.Value?.Value.Brand ?? Gold)))), w =>
+        {
+            w.Hover(s_node);
+            return Is(Tokens.Deck.Brand, s_node, "; the state style runs outside the tree, so the context gives its default");
+        }));
+
+        Runner.Add("tokens.by-theme", Outcome.Holds, "Tokens keyed by a provided Theme reach bindings and state styles, and switch while hovered", () =>
+        {
+            return TestWindow.Run(() =>
+            {
+                var tokens = Signal(Tokens.Desk);
+                int elsewhere = 0;
+                Node button = default, outside = default;
+                using var w = new TestWindow(() => Div().Children(
+                    HarborUI.Provide(() => tokens.Value, () => Div().P(20).Child(button = Recipes.Button("Dock", static () => { }, Tone.Brand))),
+                    HarborUI.Provide(static () => Tokens.Desk, () => outside = Div().Size(20).Bg(t => { elsewhere++; return t.Accent; }))), new Size(400, 300));
+                w.Hover(button).Advance(TimeSpan.FromMilliseconds(300));
+                string desk = $"{Kit.Hex(button.Style.Background)} h{button.Style.Height.Value}";
+                int before = elsewhere;
+                tokens.Value = Tokens.Deck;
+                w.Draw().Advance(TimeSpan.FromMilliseconds(400));
+                string deck = $"{Kit.Hex(button.Style.Background)} h{button.Style.Height.Value}";
+                bool right = Kit.Near(button.Style.Background, Tokens.Deck.BrandDeep) && button.Style.Height.Value == 48;
+                return new Finding(right && elsewhere == before, $"hovered {desk} → {deck}; a neighbour under another provider re-ran {elsewhere - before} times");
+            });
+        });
+
+        Runner.Add("context.virtual-rows", Outcome.Fails, "A context, and so a provided theme, reaches a virtual list's rows as it reaches For rows", () =>
+        {
+            string inFor = "", inVirtual = "";
+            return Kit.Bare(() => Provide(s_where, "provided", () => HarborUI.Provide(static () => Tokens.Deck, () => Div().SizeFull().FlexCol().Children(
+                Div().For(static () => s_one, _ => { inFor = s_where.Value + " " + Themes.Current.RadiusMd; return Div().H(20); }),
+                VirtualList<int>(static () => s_one, 20, _ => { inVirtual = s_where.Value + " " + Themes.Current.RadiusMd; return Div().H(20); }).Flex1()))), _ =>
+                new(inFor == inVirtual, $"For reads \"{inFor}\", VirtualList reads \"{inVirtual}\" (a string context, then Theme.Radius)"));
+        });
+
+        Runner.Add("context.virtual-rows.errors", Outcome.Fails, "An error boundary above a virtual list catches a row that throws, as it does for For", () =>
+        {
+            string Try(Func<Func<int, Node>, Node> list)
+            {
+                try
+                {
+                    string shown = "";
+                    Kit.Bare(() => Div().SizeFull().ErrorBoundary(() => list(static _ => throw new FormatException("bad row")), static (e, _) => Text("caught " + e.Message)), w => { shown = w.Tree.Dump(); return default; });
+                    return shown.Contains("caught bad row", StringComparison.Ordinal) ? "caught" : "nothing shown";
+                }
+                catch (FormatException)
+                {
+                    return "thrown out of the window's frame";
+                }
+            }
+
+            string inFor = Try(static row => Div().For(static () => s_one, row)), inVirtual = Try(static row => VirtualList<int>(static () => s_one, 20, r => row(r.Item)).SizeFull());
+            return new(inFor == inVirtual, $"For: {inFor}; VirtualList: {inVirtual}");
+        });
+
+        Runner.Add("context.drag-preview", Outcome.Fails, "A drag preview is built with the theme provided around its source", () =>
+        {
+            string seen = "never built";
+            Node source = default;
+            return Kit.Bare(() => HarborUI.Provide(static () => Tokens.Deck, () => source = Div().Size(40).Draggable(static () => "cargo", _ => { seen = "radius " + Themes.Current.RadiusMd; return Div().Size(10); })), w =>
+            {
+                w.Press(source).Hover(new Point(120, 120)).Hover(new Point(160, 160));
+                w.Release();
+                return new(seen == "radius " + Tokens.Deck.Theme.RadiusMd, $"the preview read {seen}; its source's theme has radius {Tokens.Deck.Theme.RadiusMd}");
+            });
+        });
+
+        Runner.Add("theme.default-text", Outcome.Fails, "Text in a window that sets no colours is readable in light mode", () => Contrast(static () => Div().SizeFull().P(20).Child(TextField("MMMMMMMM"))));
+
+        Runner.Add("theme.default-text.composed", Outcome.Holds, "One TextColor token on the root makes it readable", () => Contrast(static () => Div().SizeFull().P(20).TextColor(static t => t.Text).Child(TextField("MMMMMMMM"))));
+
+        Runner.Add("tokens.typed", Outcome.Fails, "An app can add its own tokens to Theme", () => new(!typeof(Theme).IsSealed, $"Theme is sealed={typeof(Theme).IsSealed}, with {typeof(Theme).GetProperties().Count(static p => p.PropertyType == typeof(Rgba))} colours, 3 radii, a focus ring and no spacing, type, motion, shadow, density or breakpoint tokens"));
+
+        Runner.Add("motion.interrupt", Outcome.Holds, "A transition cut short turns back from where it was, without a jump", () => Box(static n => n.Bg(Rgba.Black).Hover(static s => s.Bg(Rgba.White)).Transition(StyleProps.Background, 200, new Easing(0, 0, 1, 1)), static (w, b) =>
+        {
+            w.Hover(b).Advance(TimeSpan.FromMilliseconds(100));
+            float target = b.Style.Background.R;
+            w.Hover(new Point(390, 290));
+            w.Advance(TimeSpan.FromMilliseconds(16));
+            bool moving = b.IsTransitioning();
+            w.Advance(TimeSpan.FromMilliseconds(100));
+            return new(moving && !b.IsTransitioning(), $"mid-way Style reads the target ({target:0.#}); reversed and settled within 116 ms={!b.IsTransitioning()}");
+        }));
+
+        Runner.Add("motion.token-change", Outcome.Holds, "A token change during a running transition continues from the shown colour to the new target", () => TestWindow.Run(() =>
+        {
+            var tokens = Signal(s_slow);
+            Node button = default;
+            using var gpu = Iodine.CSUI.Rendering.GpuContext.CreateHeadless();
+            using var text = TextSystem.CreateDefault();
+            using var host = new HeadlessHost(gpu, text, new Size(160, 80), 2) { WaitForGpu = true };
+            using var window = SignalWindow.Mount(host, () => HarborUI.Provide(() => tokens.Value, () => Div().P(20).Child(button = Recipes.Button("Dock", static () => { }, Tone.Brand).W(80).H(30))));
+            window.Draw();
+            (byte, byte, byte) Step(int ms)
+            {
+                Thread.Sleep(ms);
+                Dispatcher.Current.RunDue();
+                window.Draw();
+                return host.Pixel(24, 30);
+            }
+
+            var rest = host.Pixel(24, 30);
+            window.Dispatch(new MouseMoveEvent(new Point(40, 35), Modifiers.None));
+            window.Draw();
+            var half = Step(150);
+            bool running = button.IsTransitioning();
+            tokens.Value = s_slow with { BrandDeep = Rgba.Hex(0x5B2A86) };
+            window.Draw();
+            var after = host.Pixel(24, 30);
+            Kit.Until(() => !button.IsTransitioning(), () => window.Draw());
+            var end = host.Pixel(24, 30);
+            int jump = Math.Abs(after.R - half.Item1) + Math.Abs(after.G - half.Item2) + Math.Abs(after.B - half.Item3);
+            return new Finding(running && jump < 24 && end == (0x5B, 0x2A, 0x86), $"rest {rest}, half-way {half}, first frame after the change {after} (a step of {jump} levels), settled {end}");
+        }));
+
+        Runner.Add("theme.trace", Outcome.Fails, "A provided theme's change re-runs only the styles under that provider", () => TestWindow.Run(() =>
+        {
+            var tokens = Signal(Tokens.Desk);
+            int[] runs = new int[4];
+            Node Part(int at) => Div().Size(30).Bg(t => { runs[at]++; return t.Accent; }).State(NodeStates.Selected, true).When(NodeStates.Selected, s => { runs[at + 1]++; s.BorderColor(static t => t.Danger); });
+            using var w = new TestWindow(() => Div().Children(HarborUI.Provide(() => tokens.Value, () => Part(0)), HarborUI.Provide(static () => Tokens.DeskNight, () => Part(2))), new Size(200, 200));
+            Array.Clear(runs);
+            tokens.Value = Tokens.Deck;
+            w.Draw();
+            return new Finding(runs[2] == 0 && runs[3] == 0, $"under the changed provider: binding {runs[0]}×, state style {runs[1]}×; under the other: binding {runs[2]}×, state style {runs[3]}×. Bindings are tracked; every node holding a state on the thread is queued again");
+        }));
+
+        Runner.Add("motion.reduced", Outcome.Fails, "The framework reports the person's reduced-motion, contrast, transparency or text-size preference", () =>
+        {
+            string[] words = ["Motion", "Contrast", "Transparency", "TextScale", "FontScale"];
+            var types = new[] { typeof(Node).Assembly, typeof(Rgba).Assembly }.SelectMany(static a => a.GetExportedTypes());
+            var found = types.SelectMany(static t => t.GetMembers().Select(m => t.Name + "." + m.Name)).Where(m => words.Any(v => m.Contains(v, StringComparison.OrdinalIgnoreCase))).Distinct().ToList();
+            return new(found.Count > 0, found.Count == 0 ? "no public member names any of them" : string.Join(", ", found));
+        });
+
+        Runner.Add("motion.reduced.composed", Outcome.Holds, "A consumer can zero its own transitions through a token", () => TestWindow.Run(() =>
+        {
+            Node button = default;
+            using var w = new TestWindow(() => HarborUI.Provide(static () => s_still, () => Div().P(20).Child(button = Recipes.Button("Dock", static () => { }, Tone.Brand))), new Size(400, 300));
+            w.Hover(button);
+            return new Finding(!button.IsTransitioning() && Kit.Near(button.Style.Background, s_still.BrandDeep), $"hover lands at once={!button.IsTransitioning()}; the framework's own scroll glide, springs and drawers are out of reach");
+        }));
+    }
+
+    /// <summary>The WCAG contrast between a field's background and the darkest pixel of its text, in a light window.</summary>
+    static Finding Contrast(Func<Node> app) => TestWindow.Run(() =>
+    {
+        Themes.Mode = ThemeMode.Light;
+        using var gpu = Iodine.CSUI.Rendering.GpuContext.CreateHeadless();
+        using var text = TextSystem.CreateDefault();
+        using var host = new HeadlessHost(gpu, text, new Size(280, 80), 2) { WaitForGpu = true };
+        using var window = SignalWindow.Mount(host, app);
+        window.Draw();
+        var ground = host.Pixel(200, 35);
+        var ink = ground;
+        for (float x = 30; x < 110; x++)
+        {
+            for (float y = 24; y < 46; y++)
+            {
+                var p = host.Pixel(x, y);
+                ink = p.G < ink.G ? p : ink;
+            }
+        }
+
+        double ratio = (Luminance(ground) + 0.05) / (Luminance(ink) + 0.05);
+        return new Finding(ratio >= 4.5, $"field {ground}, text {ink}: contrast {ratio:0.0}:1, where WCAG 2.2 asks 4.5:1. TextStyle.Default is #E6E6E6 in every theme");
+    });
+
+    static double Luminance((byte R, byte G, byte B) c)
+    {
+        static double Linear(byte v) => v / 255.0 is var s && s <= 0.04045 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
+        return 0.2126 * Linear(c.R) + 0.7152 * Linear(c.G) + 0.0722 * Linear(c.B);
+    }
+
+    static readonly Context<string> s_where = new("default");
+    static readonly IReadOnlyList<int> s_one = [1];
+    static readonly Tokens s_slow = Tokens.Desk with { Name = "Slow", Quick = TimeSpan.FromMilliseconds(400) };
+    static readonly Tokens s_still = Tokens.Desk with { Name = "Still", Quick = TimeSpan.Zero };
+    [ThreadStatic] static Node s_node;
+}
