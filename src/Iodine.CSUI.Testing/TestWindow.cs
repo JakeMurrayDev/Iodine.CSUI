@@ -160,7 +160,8 @@ public sealed class TestWindow : IDisposable
     /// <summary>Runs a test on a thread of its own, with a fresh store and graph and manual time.</summary>
     /// <param name="test">The test.</param>
     /// <remarks>An exception the test throws is rethrown here. The thread's dispatcher shuts down when the test ends, so
-    /// work another thread still has for it is cancelled rather than left waiting.</remarks>
+    /// work another thread still has for it is cancelled rather than left waiting. The thread's theme is made before the test
+    /// starts, so a test that compares <see cref="Reactive.LiveCounts"/> before and after a window counts the window's own.</remarks>
     public static void Run(Action test) => Run(() => { test(); return 0; });
 
     /// <summary>
@@ -182,6 +183,7 @@ public sealed class TestWindow : IDisposable
             {
                 Dispatcher.Current.UseManualTime();
                 PlatformConventions.Current = Conventions;
+                _ = Themes.App;
                 result = test();
             }
             catch (Exception e) { error = ExceptionDispatchInfo.Capture(e); }

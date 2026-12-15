@@ -20,7 +20,7 @@ public enum TitleBarStyle : byte
 /// <summary>Specifies what shows behind a window's content where it draws nothing.</summary>
 public enum WindowBackground : byte
 {
-    /// <summary>Specifies an opaque window, cleared to its renderer's colour.</summary>
+    /// <summary>Specifies an opaque window, in its theme's background colour where the content draws nothing.</summary>
     Opaque,
 
     /// <summary>Specifies a transparent window: what is behind it shows where the content draws nothing or draws translucently.</summary>

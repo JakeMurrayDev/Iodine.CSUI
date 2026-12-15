@@ -14,7 +14,7 @@ The styling *model* needs little: one rule for what wins, and one typed place fo
 | Local changes | None to product code, public API, versions, gates or policies. This audit adds `docs/audits`, `eng/audit-2` and four pictures |
 | Baseline | Build: 0 warnings. Tests: 1,438 pass on .NET 10. On .NET 11, 1,437 pass and one failed once, then passed in three reruns (`ShellTests`, notification layout) |
 | CI at that revision | Windows, Linux and macOS tests pass. The macOS AOT job was cancelled: GitHub found no Mac runner for it. Nightly is red: [issue 27](https://github.com/JakeMurrayDev/Iodine.CSUI/issues/27) |
-| Probes | 92: 46 claims hold, 46 fail, the same on .NET 10 and 11. Since items 1, 2, 5 and 6 were built: 56 hold, 36 fail |
+| Probes | 92: 46 claims hold, 46 fail, the same on .NET 10 and 11. Since items 1, 2, 3, 5, 6 and 7 were built: 58 hold, 34 fail |
 
 ## Roadmap
 
@@ -26,7 +26,7 @@ Effort: **S** one file and its test; **M** several files in one subsystem; **L**
 |---|---|---|---|---|---|---|
 | 1 | Virtual rows and drag previews ignore the theme, contexts and error boundary around them | **Built:** they are made as the owner of the list or the source | None needed | nodes, S | none: one owner either way | [defect 1](authoring.md#1-nodes-built-during-a-frame-lose-their-place-in-the-tree) |
 | 2 | Focus rests on a freed node after a container swap; Debug throws | **Built:** focus settles again after layout | None needed | windows, S | one check a frame that lays out | [defect 2](authoring.md#2-focus-can-rest-on-a-freed-node) |
-| 3 | Unstyled text and fields are 1.2:1 in light mode | Default text colour follows the theme | A `TextColor` on the root | text, S–M | the inherited style is looked up at the root | [defect 3](authoring.md#3-default-text-is-unreadable-in-a-light-window) |
+| 3 | Unstyled text and fields are 1.2:1 in light mode | **Built:** default text and the window's background follow the theme | None needed | text, S–M | one binding a window and a provided theme | [defect 3](authoring.md#3-default-text-is-unreadable-in-a-light-window) |
 | 4 | Sliders, popups and custom pads go wrong under a scale or turn | A local position on pointer events; `Slider` and popups use it | None for an app: no public conversion | input, M | one matrix multiply for a transformed target | [defect 4](authoring.md#4-pointer-positions-ignore-transforms) |
 | 5 | Adding a hover style changes which background wins | **Built:** [the last declaration replaces the earlier one](#decided-the-last-declaration-wins) | None needed | styling, S | [measured](../../archive/ab-runs.md#framework) | [defect 5](authoring.md#5-who-wins-depends-on-an-unrelated-hover-style) |
 | 6 | A screen reader keeps an old value after a composing field is set | **Built:** the value is marked changed | None needed | text, S | none | [defect 6](authoring.md#6-accessibility-keeps-an-old-value-after-a-composing-field-is-set-issue-27) |
@@ -37,7 +37,7 @@ Effort: **S** one file and its test; **M** several files in one subsystem; **L**
 
 | # | Problem | Recommendation | Alternative, and why not | Owner, effort | Done when |
 |---|---|---|---|---|---|
-| 7 | Every design system writes the same token bridge | One typed slot: `theme.With(tokens)`, `theme.Get<Tokens>()` (proposed). Like [Flutter's `ThemeExtension`](https://api.flutter.dev/flutter/material/ThemeExtension-class.html) without the interpolation | Unseal `Theme`: ties tokens to its 17 colours. A context: state styles can't read one today | styling, S | Harbor deletes its table; `tokens.typed` |
+| 7 | Every design system writes the same token bridge | **Built:** one typed slot, `theme.With(tokens)` and `theme.Get<Tokens>()`. Like [Flutter's `ThemeExtension`](https://api.flutter.dev/flutter/material/ThemeExtension-class.html) without the interpolation | Unseal `Theme`: ties tokens to its 17 colours. A context: state styles can't read one today | styling, S | Harbor deletes its table; `tokens.typed` |
 | 8 | 100 avatars over ten files decode 100 times; opening a file blocks the UI | Share a load in flight by path and file time; open on the pool | Each app writes 73 lines, and `Avatar` can't use them | images, M | At most 10 decodes and 1 MB; `image.load.open` |
 | 9 | A 4K photo stalls the UI thread for 32 ms | Build smaller levels in `LoadAsync` | GPU levels: a new pass. Integer averages: still 8 ms | images, S–M | A 4K first frame under 8.3 ms on the same machine |
 | 10 | `Avatar` takes only a path, and recycled ones misname people | Take an image or loader; alternative text as a function | `alt: null` and rely on the row | headless, S | `people.image.source`, `people.alt.recycled` |
@@ -77,7 +77,7 @@ Effort: **S** one file and its test; **M** several files in one subsystem; **L**
 
 **3. The three changes worth most before more controls?** (a) *The tree holds everywhere*: 1, 2 and 4. (b) *Styling has one rule and one home for tokens*: 3, 5 and 7. (c) *Images load once and off the UI thread*: 8 to 10. I would decline a styling DSL, execution profiles, the analyzer and a universal backend, for the reasons above. I would defer negated states, keyframe lists and grid column flow until a second example needs them.
 
-**4. What to decide before the API is stable?** Whether rows mirror right to left ([they do](#decided-rows-mirror-right-to-left)), whether default text follows the theme, and what wins when a property is declared twice ([decided](#decided-the-last-declaration-wins)). Each changes the meaning of code already written. [The host boundary can wait](hosts.md#decide-now-or-wait): nobody outside can implement it yet, so changing it later breaks nobody.
+**4. What to decide before the API is stable?** Whether rows mirror right to left ([they do](#decided-rows-mirror-right-to-left)), whether default text follows the theme (it does, [since](authoring.md#3-default-text-is-unreadable-in-a-light-window)), and what wins when a property is declared twice ([decided](#decided-the-last-declaration-wins)). Each changes the meaning of code already written. [The host boundary can wait](hosts.md#decide-now-or-wait): nobody outside can implement it yet, so changing it later breaks nobody.
 
 **5. What would prove the fundamentals complete?** [A twelve-line pass/fail list](visual-suite.md#a-passfail-list-for-the-fundamentals-are-done), all automatic.
 

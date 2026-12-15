@@ -212,7 +212,24 @@ public sealed partial class SignalWindow : IDisposable
     void Build()
     {
         var owner = _store.Graph.CreateRoot();
-        Install(owner, _store.Build(owner, _app, static app => app()));
+        Install(owner, _store.Build(owner, (Window: this, App: _app), static a =>
+        {
+            var root = a.App();
+            var store = root.Store;
+            store.StartTextColor(root);
+            var theme = store.ThemeStartedAt(root);
+            Reactive.Bind(a.Window, () => (theme.IsDisposed ? Themes.App : theme.Value).WindowBackground, static (w, c) => w.SetBackground(c));
+            return root;
+        }));
+    }
+
+    /// <summary>The colour shown where the tree draws nothing, in an opaque window: its root's theme's background.</summary>
+    internal Rgba Background { get; private set; }
+
+    void SetBackground(Rgba color)
+    {
+        Background = color;
+        _host.SetBackground(color);
     }
 
     /// <summary>Show a failed rebuild's error in the window, so the window stays whole until the next rebuild.</summary>

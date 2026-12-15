@@ -181,6 +181,13 @@ UI.ProvideTheme(() => Theme.Dark, () => Sidebar())           // a dark sidebar i
 
 - **Bindings.** `.Bg(t => …)`, `.TextColor(t => …)` and `.BorderColor(t => …)` are bindings, on any styled node: when the theme changes, they alone run again. `Themes.Current` reads the theme inside any other binding.
 - **Provided themes.** Inside `ProvideTheme`, token bindings, state styles and text fields read the provided theme, and follow it when the function given returns another (`ProvideTheme(() => dark.Value ? Theme.Dark : Theme.Light, …)`). `Themes.App` is always the app's theme, wherever it is read.
+- **Where nothing sets a colour.** Text takes its theme's `Text`, and an opaque window shows its theme's `Background`. So an app that sets no colours is readable in light and dark.
+  - The root of a window, and the node `ProvideTheme` returns, are given the theme's text colour as if they had declared it first. One they declare themselves wins, whichever comes first. Paint looks nothing up.
+  - Crossing into a provided theme starts text afresh: a muted colour outside doesn't reach in. `ProvideTheme` paints nothing itself, so give the content a background.
+  - A text field has its own surface, so it sets its own text colour from the theme. `TextFieldColors` given without `Text` take the colour around the field.
+  - The window's background is the colour the renderer clears to. A theme change presents the same scene again over the new one. Transparent and material windows ignore it.
+  - A token a theme leaves unset falls back to the built-in theme of the same kind, for these two only.
+- **An app's own tokens.** `theme.With(new Brand(…))` adds a value of any class, one of each type, and `t.Get<Brand>()` reads it wherever a token can be read: `.Bg(t => t.Get<Brand>().Canvas)`, in state styles too. They go with the theme, so `ProvideTheme` scopes them and a switch follows them. Reading a type the theme doesn't have throws, and says how to add it; `TryGet` asks first. `with` keeps them.
 - **Following the OS.** A window on the platform reads the OS's mode when it opens and listens for it to change. Headless hosts and tests set `Themes.System` themselves.
 - **One dependency.** The app's theme is a single memo of the mode, the OS's mode and the two themes, so each token binding depends on that one value. A switch under 1,000 rows went from 1.58 to 1.24 ms when bindings stopped depending on all four.
 

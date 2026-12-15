@@ -131,6 +131,18 @@ static class Theming
         #endregion
     }
 
+    #region own-tokens
+    sealed record Brand(Rgba Canvas, float Gap);
+
+    static void UseBrand()
+    {
+        Themes.LightTheme = Theme.Light.With(new Brand(Canvas: Rgba.Hex(0xFFF8F1), Gap: 12));
+        Themes.DarkTheme = Theme.Dark.With(new Brand(Canvas: Rgba.Hex(0x1D1712), Gap: 12));
+    }
+
+    static Node Page() => Div().Bg(t => t.Get<Brand>().Canvas).Gap(() => Themes.Current.Get<Brand>().Gap);
+    #endregion
+
     static Node StateStyle()
     {
         #region theme-state

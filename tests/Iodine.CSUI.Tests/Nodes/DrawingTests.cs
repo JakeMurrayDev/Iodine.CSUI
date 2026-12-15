@@ -26,6 +26,7 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             {
                 var d = Dispatcher.Current;
                 d.UseManualTime();
+                Themes.Mode = ThemeMode.Dark;
                 body(d);
             }
             catch (Exception e) { error = ExceptionDispatchInfo.Capture(e); }
@@ -1072,7 +1073,7 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         }
     }
 
-    static readonly (int, int, int, int) Clear = (0x16, 0x18, 0x1D, 255);
+    static readonly (int, int, int, int) Clear = (0x11, 0x12, 0x14, 255);
 
     [Fact]
     public void A_window_closed_before_it_drew_leaves_the_next_one_drawing()
@@ -1115,6 +1116,32 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     {
         (Math.Abs(actual.R - expected.R) <= tolerance && Math.Abs(actual.G - expected.G) <= tolerance
             && Math.Abs(actual.B - expected.B) <= tolerance).Should().BeTrue($"expected {expected}, got {actual}");
+    }
+
+    [Fact]
+    public void A_window_that_draws_nothing_shows_its_theme_s_background_and_follows_it()
+    {
+        if (gpu.Gpu == null)
+        {
+            throw gpu.Missing();
+        }
+
+        Run(_ =>
+        {
+            Themes.Mode = ThemeMode.Light;
+            using var host = new HeadlessHost(gpu.Gpu, TextSystem.CreateDefault(), new Size(20, 20), 1f);
+            using var w = SignalWindow.Mount(host, static () => Div().SizeFull());
+            w.Draw();
+            Near(new Frame(host.ReadPixels(), 20)[10, 10], (255, 255, 255, 255));
+            int version = w.Scene.Version;
+
+            Themes.Mode = ThemeMode.Dark;
+            w.Draw().Should().BeTrue();
+
+            Near(new Frame(host.ReadPixels(), 20)[10, 10], Clear);
+            w.Scene.Version.Should().Be(version, "the same scene is shown over another colour");
+            w.Draw().Should().BeFalse();
+        });
     }
 
     [Fact]
@@ -1182,7 +1209,7 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     {
         var f = Render(() => Div().SizeFull()
             .Child(Div().W(100).H(100).Opacity(0.5f).Child(Div().SizeFull().Bg(White))));
-        var expected = ((255 + 0x16) / 2, (255 + 0x18) / 2, (255 + 0x1D) / 2, 255);
+        var expected = ((255 + Clear.Item1) / 2, (255 + Clear.Item2) / 2, (255 + Clear.Item3) / 2, 255);
         Near(f[50, 50], expected, 2);
         Near(f[150, 50], Clear);
     }
