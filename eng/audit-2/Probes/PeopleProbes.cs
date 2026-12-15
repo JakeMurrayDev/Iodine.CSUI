@@ -90,6 +90,8 @@ public static class PeopleProbes
 
         Runner.Add("image.load.open", Outcome.Fails, "Loading an image never blocks the caller, even while the file opens", OpenBlocks);
 
+        Runner.Add("image.shared.consumer", Outcome.Holds, "A consumer can share loads: one caller's cancel leaves the others, a failure is retried, a changed file loads again", Shared);
+
         Runner.Add("people.image.failed", Outcome.Holds, "A missing file shows the fallback and does not throw", () =>
         {
             var app = Make(3, static i => i == 1 ? "/no/such/file.bmp" : null);
@@ -138,6 +140,33 @@ public static class PeopleProbes
             var wrong = rows.Where(static n => n.Split("Keeper ").Skip(1).Select(static part => part.Split(' ')[0]).Distinct().Count() != 1).ToList();
             return new(rows.Count > 5 && wrong.Count == 0, $"at first a row reads \"{loaded}\"; after scrolling {wrong.Count} of {rows.Count} rows name two people, as \"{wrong.FirstOrDefault()}\"");
         });
+    }
+
+    static Finding Shared()
+    {
+        string file = Path.Combine(Kit.Folder(), "a.bmp");
+        File.WriteAllBytes(file, Kit.Bmp(900, 10, 20, 30));
+        var images = new SharedImages();
+        using var leaves = new CancellationTokenSource();
+        var first = images.Get(file, leaves.Token);
+        var second = images.Get(file);
+        leaves.Cancel();
+        bool cancelled = false;
+        try { first.GetAwaiter().GetResult(); }
+        catch (OperationCanceledException) { cancelled = true; }
+        var kept = second.GetAwaiter().GetResult();
+        bool same = ReferenceEquals(images.Get(file).GetAwaiter().GetResult(), kept);
+        int once = images.Decodes;
+        File.WriteAllBytes(file, Kit.Bmp(16, 200, 0, 0));
+        bool fresh = images.Get(file).GetAwaiter().GetResult().Width == 16;
+        string missing = file + ".gone";
+        bool failed = false, retried;
+        try { images.Get(missing).GetAwaiter().GetResult(); }
+        catch (FileNotFoundException) { failed = true; }
+        File.WriteAllBytes(missing, Kit.Bmp(16, 0, 0, 200));
+        retried = images.Get(missing).GetAwaiter().GetResult().Width == 16;
+        GC.KeepAlive(kept);
+        return new(cancelled && same && once <= 2 && fresh && failed && retried, $"first cancelled={cancelled}, second got it, later callers share it={same} after {once} decode(s), changed file reloaded={fresh}, failure retried={failed && retried}");
     }
 
     static Finding OpenBlocks()

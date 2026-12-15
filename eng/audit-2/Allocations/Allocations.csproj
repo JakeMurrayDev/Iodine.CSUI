@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Harbor.Allocations</RootNamespace>
+    <AssemblyName>Harbor.Allocations</AssemblyName>
+    <TieredPGO>false</TieredPGO>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <ProjectReference Include="../Allocations.Analyzer/Allocations.Analyzer.csproj" />
+    <ProjectReference Include="../../../src/Iodine.CSUI/Iodine.CSUI.csproj" />
+    <ProjectReference Include="../../../src/Iodine.CSUI.Testing/Iodine.CSUI.Testing.csproj" />
+  </ItemGroup>
+</Project>
