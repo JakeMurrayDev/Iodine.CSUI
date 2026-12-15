@@ -93,6 +93,14 @@
 
 <p>The list finds its items in the new list by equality: the same object, or a record with the same values. An item replaced by one with other values counts as a new item, so the list follows another item in view instead.</p>
 
+<h3>A grid of cards</h3>
+
+<p>Give the list columns and it becomes a grid, which still makes only the cards in view. <code>Gap</code> spaces both ways, and in a plain list it spaces the rows:</p>
+
+<snippet name="virtual-grid"/>
+
+<p>The number then estimates the height of a line, which is as tall as its tallest card. As the window is resized and the columns change, the first card in view stays at the top. Each item takes one cell, so a card can't span. In a <a href="building-blocks.html">selectable list</a>, <kbd>↑</kbd> and <kbd>↓</kbd> go to the card above or below.</p>
+
 <h3>Sideways</h3>
 
 <p>With <code>Orientation.Horizontal</code> the list runs left to right and scrolls sideways, for a strip of photos or a timeline. The number is then an estimate of each item's width, and everything else works the same way along x.</p>
@@ -111,5 +119,5 @@
 <snippet name="virtual-row-state-use"/>
 
 <div class="note caution">
-  <p>Whatever a row keeps of its own, such as the text typed into a field in it or its hover, travels to the next item it shows: keep such state in the items or a <code>RowState</code>. A virtual list ignores <code>Gap</code> (space rows with their own padding), and <kbd>Tab</kbd> reaches only rows that exist.</p>
+  <p>Whatever a row keeps of its own, such as the text typed into a field in it or its hover, travels to the next item it shows: keep such state in the items or a <code>RowState</code>. <kbd>Tab</kbd> reaches only rows that exist.</p>
 </div>

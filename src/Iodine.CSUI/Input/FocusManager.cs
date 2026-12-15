@@ -227,12 +227,17 @@ internal sealed class FocusManager : IFreeWatcher
     }
 
     /// <summary>
-    /// Lets go of focus on a node that was freed, or inside a row a list put aside (see <see cref="Leaving"/>), giving
-    /// it to the nearest node it was within that can hold it, or to none: keys and text would otherwise go to a node no
-    /// one sees. Returns whether focus moved.
+    /// Gives focus to a node that asked for it before it was in the window, or lets go of focus on a node that was freed, or
+    /// inside a row a list put aside (see <see cref="Leaving"/>), giving it to the nearest node it was within that can hold
+    /// it, or to none: keys and text would otherwise go to a node no one sees. Returns whether focus moved.
     /// </summary>
     internal bool Settle()
     {
+        if (_window.TakePendingFocus())
+        {
+            return true;
+        }
+
         int leaving = _leaving;
         bool freed = _freed;
         _leaving = 0;

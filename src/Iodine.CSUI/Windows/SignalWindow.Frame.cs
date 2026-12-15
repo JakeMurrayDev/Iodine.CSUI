@@ -45,6 +45,10 @@ public sealed partial class SignalWindow
         if (ChecksEachDraw)
         {
             CheckInvariants();
+            if (drew && _watchesAgree && !NeedsLayout && !_store.TransformsMoved)
+            {
+                _store.ValidatePlaces(this);
+            }
         }
 
         return drew;
@@ -88,6 +92,46 @@ public sealed partial class SignalWindow
             FlexLayout.Compute(_store.Tree, _root.Id, vp);
         }
     }
+
+    /// <summary>
+    /// Tell the bindings watching where nodes are laid out and drawn what a layout changed, and lay out again for what they
+    /// do, until they know what the frame shows. A virtual list can move its view without needing a layout, so one that did
+    /// is looked at again too. Bindings that undo their own condition never agree, and are left after three layouts with
+    /// nothing more to draw.
+    /// </summary>
+    void TellWatches(Size vp)
+    {
+        for (int pass = 0; pass < 3; pass++)
+        {
+            if (!_store.HasLayoutWatches || !_store.UpdateLayoutWatches())
+            {
+                _watchesAgree = true;
+                return;
+            }
+
+            ResolveQueued();
+            if (_store.VirtualLists.Count > 0)
+            {
+                UpdateVirtualLists(vp);
+                ResolveQueued();
+            }
+
+            if (NeedsLayout)
+            {
+                LayOut(vp);
+            }
+            else if (_store.VirtualLists.Count == 0)
+            {
+                _watchesAgree = true;
+                return;
+            }
+        }
+
+        _watchesAgree = false;
+    }
+
+    /// <summary>Whether the bindings watching places knew, at the end of the last layout, what it shows.</summary>
+    bool _watchesAgree = true;
 
     bool DrawFrame()
     {
@@ -150,28 +194,14 @@ public sealed partial class SignalWindow
 
                 _store.FlushTextWrites();
                 LayOut(vp);
-                for (int pass = 0; _store.HasLayoutWatches && pass < 3 && _store.UpdateLayoutWatches(); pass++)
-                {
-                    ResolveQueued();
-                    if (_store.VirtualLists.Count > 0)
-                    {
-                        UpdateVirtualLists(vp);
-                        ResolveQueued();
-                    }
-
-                    if (!NeedsLayout)
-                    {
-                        break;
-                    }
-
-                    LayOut(vp);
-                }
+                TellWatches(vp);
                 for (int pass = 0; pass < 3 && _focus.Settle(); pass++)
                 {
                     ResolveQueued();
                     if (NeedsLayout)
                     {
                         LayOut(vp);
+                        TellWatches(vp);
                     }
                 }
                 _lastViewport = vp;

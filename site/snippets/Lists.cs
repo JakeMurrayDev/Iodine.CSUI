@@ -146,6 +146,15 @@ static class Virtual
         #endregion
     }
 
+    static VirtualList<string> Album(string[] photos)
+    {
+        #region virtual-grid
+        return VirtualList<string>(() => photos, 180, row =>
+            Div().P(8).Rounded(8).Bg(Line).Child(Text(() => row.Item)))
+            .GridColsFill(160).Gap(12).Flex1();   // as many columns as fit, each at least 160 px
+        #endregion
+    }
+
     static VirtualList<string> Strip(string[] photos)
     {
         #region virtual-horizontal

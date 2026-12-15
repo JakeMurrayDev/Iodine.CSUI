@@ -57,7 +57,7 @@ Compared with [Tailwind's variants](https://tailwindcss.com/docs/hover-focus-and
 | Gesture ownership | Missing | | `pad.touch-scroll` | Both the view and the pad move | High | input | P1 |
 | Scroll anchoring | Partial | `VirtualList` | `scroll.anchor.list`, `.virtual` | Built for virtual lists since the audit; a plain scrolled list jumps by what arrives above. [Browsers hold it by default](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Scroll_anchoring/Overview) | High | scrolling | P1 |
 | Virtual lists, variable heights, scroll to index | Complete | `VirtualList`, `IListLayout` | `people.keys.list`, `VirtualListTests`, `VirtualListPropertyTests` | Except the theme | High | collections | – |
-| Virtual grid | Missing | | `people.grid.virtual` | 35,009 nodes for 5,000 cards | High | collections | P1 |
+| Virtual grid | Complete | `VirtualList` with `GridColsFill` or other columns | `people.grid.virtual`, `VirtualGridTests` | Built since the audit: 306 nodes for 5,000 cards, from 35,009. A card takes one cell | High | collections | – |
 
 Avalonia's [container queries](https://docs.avaloniaui.net/docs/basics/user-interface/styling/container-queries) can't style the container or its ancestors, which rules cycles out by construction. CSS gets the same from [containment](https://www.w3.org/TR/css-conditional-5/). CSUI allows the cycle and stops counting, which is more flexible. It should say when it gives up.
 

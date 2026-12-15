@@ -54,7 +54,7 @@ public static class PeopleProbes
             });
         });
 
-        Runner.Add("people.keys.grid", Outcome.Fails, "Down in the grid view moves to the card below", () =>
+        Runner.Add("people.keys.grid", Outcome.Holds, "Down in the grid view moves to the card below", () =>
         {
             var app = Make(30);
             return Kit.Window(app.Build, w =>
@@ -66,7 +66,7 @@ public static class PeopleProbes
                 w.Key(Key.Down);
                 int down = app.List!.FocusedIndex;
                 w.Key(Key.Right);
-                return new(down == perRow, $"{perRow} cards a row; Down → card {down}, then Right → card {app.List.FocusedIndex}. SelectableList has one axis");
+                return new(down == perRow && app.List.FocusedIndex == perRow + 1, $"{perRow} cards a row; Down → card {down}, then Right → card {app.List.FocusedIndex}");
             });
         });
 
@@ -119,7 +119,7 @@ public static class PeopleProbes
             });
         });
 
-        Runner.Add("people.grid.virtual", Outcome.Fails, "A grid of 5,000 cards builds only what shows", () =>
+        Runner.Add("people.grid.virtual", Outcome.Holds, "A grid of 5,000 cards builds only what shows", () =>
         {
             var app = Make(5000);
             return Kit.Window(app.Build, w =>
@@ -129,7 +129,7 @@ public static class PeopleProbes
                 var clock = Stopwatch.StartNew();
                 w.Window.Draw();
                 double ms = clock.Elapsed.TotalMilliseconds;
-                return new(UI.LiveCounts.Nodes < 2000, $"{before:n0} nodes as a list, {UI.LiveCounts.Nodes:n0} as a grid; {ms:0} ms to switch");
+                return new(UI.LiveCounts.Nodes < 400, $"{before:n0} nodes as a list, {UI.LiveCounts.Nodes:n0} as a grid; {ms:0} ms to switch");
             });
         });
     }

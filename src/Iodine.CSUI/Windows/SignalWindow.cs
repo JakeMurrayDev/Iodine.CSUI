@@ -248,12 +248,26 @@ public sealed partial class SignalWindow : IDisposable
         _root = root;
         _store.Tree.MarkDirty(root.Id);
         _store.AddWindow(root.Id, this);
+        TakePendingFocus();
+    }
+
+    /// <summary>Gives focus to the node waiting for it, once it is in this window. Returns whether focus moved.</summary>
+    internal bool TakePendingFocus()
+    {
         var pending = _store.PendingFocus;
-        if (pending.IsAlive && Contains(pending.Id))
+        if (pending == default || (pending.IsAlive && !Contains(pending.Id)))
         {
-            _store.PendingFocus = default;
-            SetFocus(pending);
+            return false;
         }
+
+        _store.PendingFocus = default;
+        if (!pending.IsAlive || pending.IsFocused)
+        {
+            return false;
+        }
+
+        SetFocus(pending);
+        return true;
     }
 
     /// <summary>

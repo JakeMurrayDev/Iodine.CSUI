@@ -53,7 +53,7 @@ internal sealed partial class UiStore : ILeafMeasure
     internal readonly List<IVirtualList> VirtualLists = new();
     readonly Dictionary<int, SignalWindow> _windows = new();
 
-    /// <summary>A node asked for focus before it was in a window; the window that mounts it gives it focus.</summary>
+    /// <summary>A node that asked for focus before it was in a window, or before it was ready: the window it is in gives it focus in its next frame.</summary>
     internal Node PendingFocus;
 
     /// <summary>The text system of the window currently laying out or painting.</summary>

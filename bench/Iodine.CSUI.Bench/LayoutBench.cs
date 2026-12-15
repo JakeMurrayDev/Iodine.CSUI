@@ -292,6 +292,26 @@ static class LayoutBench
             window.Dispose();
         }
         {
+            var width = UI.Signal(600f);
+            var window = SignalWindow.Mount(host, () => UI.Div().SizeFull().ItemsStart().Child(
+                UI.VirtualList<string>(() => labels, 60, r => UI.Div().H(60).P(8).Child(UI.Text(() => r.Item)))
+                    .Node.GridColsFill(120).Gap(8).H(600).Bind(() => width.Value, static (n, w) => n.StyleRef.Width = w)));
+            window.Draw();
+            var at = new Point(300, 300);
+            int k = 0;
+            Add("frame: virtual grid of 100,000 cards scrolls 7 px", Micro.Time(() =>
+            {
+                window.Dispatch(new ScrollWheelEvent(at, new Point(0, k++ % 2000 < 1000 ? -7 : 7), Precise: true));
+                window.Draw();
+            }, 4000, warmup: 400), "4 cards a line, a line reused every 9 or 10 frames");
+            Add("frame: the same, its width crossing a column", Micro.Time(() =>
+            {
+                width.Value = k++ % 2 == 0 ? 500 : 600;
+                window.Draw();
+            }, 1000, warmup: 100), "from 4 columns to 3 and back");
+            window.Dispose();
+        }
+        {
             var few = labels.AsSpan(0, 10_000).ToArray();
             var window = SignalWindow.Mount(host, () => UI.Div().SizeFull().Child(
                 UI.Div().W(400).H(600).OverflowYScroll().For(() => few, s => Row(() => s))));

@@ -136,4 +136,23 @@ public class ScrollStateTests
             (bytes == 0).Should().BeTrue($"{bytes} bytes over 20 scrolls");
         });
     }
+
+    [Fact]
+    public void A_rule_that_undoes_its_own_condition_is_left_with_nothing_more_to_draw() => TestWindow.Run(() =>
+    {
+        Node panel = default;
+        int runs = 0;
+        using var w = new TestWindow(() =>
+        {
+            panel = Div().Flex();
+            panel.Child(Div().H(20).Bind(() => { runs++; return panel.BoundsIn(panel).Width >= 200 ? 100f : 300f; }, static (n, v) => n.W(v)));
+            return Div().Flex().ItemsStart().Child(panel);
+        });
+        w.Draw();
+        w.Window.IsDirty.Should().BeFalse("a window that stayed dirty would draw for ever");
+        runs.Should().BeLessThan(6);
+        runs = 0;
+        w.Window.Draw().Should().BeFalse();
+        runs.Should().Be(0);
+    });
 }

@@ -284,6 +284,14 @@ public interface IListLayout
     /// <value>The number of items in the list.</value>
     int Count { get; }
 
+    /// <summary>Gets how many items lie side by side in each line of the list: more than one in a grid of cards.</summary>
+    /// <value>The number of columns; 1 for a plain list.</value>
+    /// <remarks>
+    /// Item <c>i</c> is in line <c>i / Columns</c>. An offset is that of the item's line, and the item at an offset is the
+    /// first of the line there.
+    /// </remarks>
+    int Columns => 1;
+
     /// <summary>Gets the size of the view the items scroll in, along the list.</summary>
     /// <value>The view's size, in logical pixels.</value>
     float ViewportSize { get; }
@@ -344,8 +352,12 @@ internal interface IVirtualList
 /// <para>What is on screen stays still too when items come or go above it: the view follows the first item it shows, and the
 /// rows go on showing their items, with whatever focus they hold. A list at its start stays there, so an item arriving at the
 /// top shows. Items are told apart by equality.</para>
-/// <para>The list's own node is the scroll view: size it with its style (<c>.H(…)</c>, <c>.FlexGrow()</c>). Its gap is
-/// not used; space rows with their own padding or margins.</para>
+/// <para>The list's own node is the scroll view: size it with its style (<c>.H(…)</c>, <c>.FlexGrow()</c>), and space its
+/// rows with <c>.Gap(…)</c>.</para>
+/// <para>Give it columns, with <c>.GridColsFill(160)</c> or <c>.GridCols(3)</c>, and it is a grid of cards that makes only
+/// those in view. Each item takes one cell, in reading order, and a line of cards is as tall as its tallest, which
+/// <c>itemSize</c> then estimates. When the number of columns changes, the first item in view stays at the top. Row tracks and
+/// dense placement change nothing, and a list that runs sideways can't have columns.</para>
 /// <para>A <see cref="Orientation.Horizontal"/> list runs its items the way the tree reads and scrolls sideways; all of the
 /// above holds with widths for heights.</para>
 /// <para>A row with focus on it or inside it is kept when it scrolls out of view, where its item lies, and drawn
@@ -387,8 +399,18 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
 
     IReadOnlyList<T> _items = Array.Empty<T>();
     int _count, _first;
+
+    /// <summary>How many items each line holds, and the space between lines. Heights and offsets are those of lines.</summary>
+    int _columns = 1;
+    float _between;
+
+    /// <summary>The item kept at the top of the view as the number of columns changes, and where the view was put for it.</summary>
+    (int Index, float At)? _pinned;
     bool _stale = true;
     double[]? _heights;
+
+    /// <summary>The array the heights were last kept in, for the next ones: a list whose count or columns keep changing makes no new one.</summary>
+    double[]? _heightsMade;
     (int Index, ScrollAlign Align, bool Animate)? _request;
 
     VirtualList(float itemSize, int overscan, Orientation orientation, Func<VirtualRow<T>, Node> build)
@@ -460,6 +482,10 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     /// <inheritdoc />
     public int Count => _count;
 
+    /// <inheritdoc />
+    /// <remarks>It follows the list's width from the first frame that lays the list out.</remarks>
+    public int Columns => _columns;
+
     /// <summary>Gets the first item that has a row now, and one past the last.</summary>
     /// <value>The range of items with rows.</value>
     public (int First, int End) Rendered => (_first, _first + _active.Count);
@@ -475,7 +501,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
 
     Node IVirtualList.ParkedInTree()
     {
-        foreach (var s in _spare)
+        foreach (var s in _stale ? [] : _spare)
         {
             if (s.Node.IsAlive && s.Node.Store.Tree.Parent(s.Node.Id) != 0)
             {
@@ -496,7 +522,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
 
     /// <inheritdoc />
     /// <remarks>The offset is from the top of the list's content, or sideways from where it starts.</remarks>
-    public float OffsetOf(int index) => (float)Offset(Math.Clamp(index, 0, _count));
+    public float OffsetOf(int index) => (float)(index >= _count ? Extent : Offset(LineOf(Math.Max(0, index))));
 
     /// <inheritdoc />
     /// <remarks>The offset is from the top of the list's content, or sideways from where it starts.</remarks>
@@ -509,11 +535,12 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     void SetItems(IReadOnlyList<T> items)
     {
         var (seen, by) = Follow(items);
-        var view = seen < 0 ? default : new Place(seen, Along(_node.Store.ScrollOf(_node.Id)) - Offset(seen));
+        var view = seen < 0 ? default : new Place(seen, Along(_node.Store.ScrollOf(_node.Id)) - Offset(LineOf(seen)));
         var glide = seen < 0 ? null : Gliding();
-        double length = Offset(_count);
+        double extent = Extent;
+        _pinned = null;
         _items = items;
-        if (items.Count != _count)
+        if (items.Count != _count || by % _columns != 0)
         {
             _heights = null;
         }
@@ -579,15 +606,22 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
 
         if (seen >= 0)
         {
-            for (int k = Math.Max(0, seen + by - _first); k < _active.Count && _first + k < _count; k++)
+            for (int i = Math.Max(_first, LineOf(seen + by) * _columns), end = Math.Min(_first + _active.Count, _count); i < end;)
             {
-                if (_active[k].Size > 0 && Math.Abs(_active[k].Size - Height(_first + k)) > 0.01)
+                int line = LineOf(i);
+                double size = 0;
+                for (; i < end && LineOf(i) == line; i++)
                 {
-                    SetHeight(_first + k, _active[k].Size);
+                    size = Math.Max(size, _active[i - _first].Size);
+                }
+
+                if (size > 0 && Math.Abs(size - Height(line)) > 0.01)
+                {
+                    SetHeight(line, size);
                 }
             }
 
-            _node.Store.Tree.GrowContent(_node.Id, _horizontal, (float)(Offset(_count) - length));
+            _node.Store.Tree.GrowContent(_node.Id, _horizontal, (float)(Extent - extent));
             Return(view with { Index = seen + by }, glide is { } to ? to with { Index = Math.Clamp(to.Index + by, 0, Math.Max(0, _count - 1)) } : null);
         }
 
@@ -677,35 +711,95 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         _first = Math.Max(0, _first);
     }
 
-    /// <summary>Where a scroll under way is going, as a place that stays with an item.</summary>
-    Place? Gliding()
+    /// <summary>The place that stays with the first item of the line at an offset.</summary>
+    Place PlaceAt(double y)
     {
-        if (_node.Store.GlideTarget(_node.Id) is not { } target)
-        {
-            return null;
-        }
-
-        double at = Along(target);
-        int i = IndexAt(at);
-        return new Place(i, at - Offset(i));
+        int i = IndexAt(y);
+        return new Place(i, y - Offset(LineOf(i)));
     }
+
+    /// <summary>Where a scroll under way is going, as a place that stays with an item.</summary>
+    Place? Gliding() => _node.Store.GlideTarget(_node.Id) is { } target ? PlaceAt(Along(target)) : null;
 
     /// <summary>Put the view back at a place once sizes or items before it have changed, and a scroll under way on course for its own.</summary>
     void Return(Place view, Place? glide)
     {
         var store = _node.Store;
         var from = store.ScrollOf(_node.Id);
-        ScrollAlong(store, (float)Math.Max(0, Offset(view.Index) + view.Into));
+        ScrollAlong(store, (float)Math.Max(0, Offset(LineOf(view.Index)) + view.Into));
         if (glide is { } to)
         {
-            store.MoveGlide(_node.Id, PointAlong(from, (float)Math.Max(0, Offset(to.Index) + to.Into)));
+            store.MoveGlide(_node.Id, PointAlong(from, (float)Math.Max(0, Offset(LineOf(to.Index)) + to.Into)));
         }
     }
 
-    double Height(int i) => _heights == null ? _estimate : Prefix(i + 1) - Prefix(i);
+    /// <summary>
+    /// Follow the list's style: how many columns fit it, and the space between its lines. The first item in view stays at the
+    /// top, the same one for as long as nothing but the columns moves the view, so a window made narrow and wide again shows
+    /// what it did.
+    /// </summary>
+    void Arrange(int columns, float between)
+    {
+        var store = _node.Store;
+        float y = Along(store.ScrollOf(_node.Id));
+        bool follows = y > 0 && _count > 0;
+        var view = !follows ? default : _pinned is { } p && p.At == y ? new Place(p.Index, y - Offset(LineOf(p.Index))) : PlaceAt(y);
+        var glide = follows ? Gliding() : null;
+        double extent = Extent;
+        if (columns != _columns)
+        {
+            _heights = null;
+            store.MutableStyle(_top).GridColumn = store.MutableStyle(_bottom).GridColumn = store.MutableStyle(_gap).GridColumn = new GridPlacement(1, (short)columns);
+        }
 
-    /// <summary>The total height of items [0, i).</summary>
-    double Offset(int i) => _heights == null ? (double)i * _estimate : Prefix(i);
+        (_columns, _between, _stale) = (columns, between, true);
+        if (follows)
+        {
+            store.Tree.GrowContent(_node.Id, _horizontal, (float)(Extent - extent));
+            Return(view, glide);
+            _pinned = (view.Index, Along(store.ScrollOf(_node.Id)));
+        }
+    }
+
+    /// <summary>The columns and the space between lines the list's style and width give it now.</summary>
+    (int Columns, float Between) Arrangement()
+    {
+        var tree = _node.Store.Tree;
+        ref readonly var st = ref tree.StyleOf(_node.Id);
+        if (st.Display != Display.Grid)
+        {
+            return (1, _horizontal ? st.ColumnGap : st.RowGap);
+        }
+
+        if (_horizontal)
+        {
+            throw new InvalidOperationException("Iodine: A list that runs sideways can't have grid columns. Make a list that runs down, or leave the columns out.");
+        }
+
+        if (st.AutoFlow != GridAutoFlow.Row || st.AutoRows != GridTrack.Auto || st.Rows != default)
+        {
+            ref var own = ref _node.Store.MutableStyle(_node);
+            (own.AutoFlow, own.AutoRows, own.Rows) = (GridAutoFlow.Row, GridTrack.Auto, default);
+        }
+
+        return (GridLayout.ColumnsOf(tree, _node.Id), st.RowGap);
+    }
+
+    int LineOf(int index) => index / _columns;
+
+    int Lines => (_count + _columns - 1) / _columns;
+
+    /// <summary>How long the list's content is.</summary>
+    double Extent => Span(0, Lines);
+
+    /// <summary>The height of a line.</summary>
+    double Height(int line) => _heights == null ? _estimate : Prefix(line + 1) - Prefix(line);
+
+    /// <summary>Where a line starts: the total height of those before it, with the space after each.</summary>
+    double Offset(int line) => (_heights == null ? (double)line * _estimate : Prefix(line)) + ((double)line * _between);
+
+    /// <summary>The space lines [<paramref name="from"/>, <paramref name="to"/>) take, from the first one's start to the last one's end.</summary>
+    double Span(int from, int to) => to <= from ? 0 : Offset(to) - Offset(from) - _between;
 
     double Prefix(int i)
     {
@@ -718,57 +812,65 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         return sum;
     }
 
-    void SetHeight(int i, double height)
+    void SetHeight(int line, double height)
     {
+        int lines = Lines;
         if (_heights == null)
         {
-            var h = _heights = new double[_count + 1];
-            for (int k = 1; k <= _count; k++)
+            if (_heightsMade is null || _heightsMade.Length <= lines)
+            {
+                _heightsMade = new double[lines + 1 + (_heightsMade is null ? 0 : lines / 4)];
+            }
+
+            var h = _heights = _heightsMade;
+            Array.Clear(h, 0, lines + 1);
+            for (int k = 1; k <= lines; k++)
             {
                 h[k] += _estimate;
                 int parent = k + (k & -k);
-                if (parent <= _count)
+                if (parent <= lines)
                 {
                     h[parent] += h[k];
                 }
             }
         }
-        double delta = height - Height(i);
-        for (int k = i + 1; k <= _count; k += k & -k)
+        double delta = height - Height(line);
+        for (int k = line + 1; k <= lines; k += k & -k)
         {
             _heights[k] += delta;
         }
     }
 
-    /// <summary>The item at offset <paramref name="y"/> from the top (clamped to the list).</summary>
-    int IndexAt(double y)
+    /// <summary>The first item of the line at offset <paramref name="y"/> from the top (clamped to the list).</summary>
+    int IndexAt(double y) => LineAt(y) * _columns;
+
+    /// <summary>The line at offset <paramref name="y"/> from the top (clamped to the list), the space after it included.</summary>
+    int LineAt(double y)
     {
-        if (_count == 0)
+        if (_count == 0 || y <= 0)
         {
             return 0;
         }
 
-        if (y <= 0)
-        {
-            return 0;
-        }
-
+        int lines = Lines;
         if (_heights == null)
         {
-            return Math.Min(_count - 1, (int)(y / _estimate));
+            return (int)Math.Min(lines - 1, y / (_estimate + _between));
         }
+
         int pos = 0;
         double left = y;
-        for (int step = 1 << (31 - System.Numerics.BitOperations.LeadingZeroCount((uint)_count)); step > 0; step >>= 1)
+        for (int step = 1 << (31 - System.Numerics.BitOperations.LeadingZeroCount((uint)lines)); step > 0; step >>= 1)
         {
             int next = pos + step;
-            if (next <= _count && _heights[next] <= left)
+            if (next <= lines && _heights[next] + ((double)step * _between) is var taken && taken <= left)
             {
                 pos = next;
-                left -= _heights[next];
+                left -= taken;
             }
         }
-        return Math.Min(_count - 1, pos);
+
+        return Math.Min(lines - 1, pos);
     }
 
     float Viewport()
@@ -797,12 +899,22 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
             return;
         }
 
+        if (_pinned is { } p)
+        {
+            _pinned = p.At == Along(scroll) ? p with { At = at } : null;
+        }
+
         scroll = to;
         store.Tree.MarkMoved(_node.Id, MoveMarks.Scrolled);
     }
 
-    /// <summary>The items [From, To) that a view <paramref name="view"/> tall at <paramref name="y"/> shows.</summary>
-    (int From, int To) Needed(double y, float view) => (IndexAt(y), _count == 0 ? 0 : IndexAt(y + view) + 1);
+    /// <summary>The items [From, To) in the lines that a view <paramref name="view"/> tall at <paramref name="y"/> shows, those that show in its padding too.</summary>
+    (int From, int To) Needed(double y, float view)
+    {
+        ref readonly var pad = ref _node.Store.Tree.StyleOf(_node.Id).Padding;
+        var (before, after) = !_horizontal ? (pad.Top, pad.Bottom) : _node.Store.Tree.IsRightToLeft(_node.Id) ? (pad.Right, pad.Left) : (pad.Left, pad.Right);
+        return (IndexAt(y - before), _count == 0 ? 0 : Math.Min(_count, (LineAt(y + view + after) + 1) * _columns));
+    }
 
     /// <summary>Whether there is a row for each of the items [<paramref name="from"/>, <paramref name="to"/>).</summary>
     bool Covers(int from, int to) => _first <= from && _first + _active.Count >= to;
@@ -821,8 +933,14 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
             return false;
         }
 
+        var (columns, between) = Arrangement();
+        if (columns != _columns || between != _between)
+        {
+            Arrange(columns, between);
+        }
+
         double y = Along(store.ScrollOf(_node.Id));
-        double max = Math.Max(0, Offset(_count) - view);
+        double max = Math.Max(0, Extent - view);
         if (y > max)
         {
             y = max;
@@ -835,8 +953,9 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         }
 
         _stale = false;
+        int spare = (_overscan + _columns - 1) / _columns * _columns;
         store.Graph.RunAs(_home, static a => a.List.Assign(a.First, a.Last),
-            (List: this, First: Math.Max(0, from - _overscan), Last: Math.Min(_count, to + _overscan)));
+            (List: this, First: Math.Max(0, from - spare), Last: Math.Min(_count, to + spare)));
         return true;
     }
 
@@ -1005,43 +1124,46 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     }
 
     /// <summary>
-    /// Size the space above and below the rows to the items they stand for, and, with a row kept for focus out of view,
-    /// the space between it and the rows.
+    /// Size the space above and below the rows to the lines they stand for, and, with a row kept for focus out of view,
+    /// the space between it and the rows. The list's own gap falls on either side of each, so one that stands for nothing
+    /// is hidden where there is a gap.
     /// </summary>
     void Spacers()
     {
         var store = _node.Store;
-        int end = _first + _active.Count;
-        float above = (float)Offset(_first);
-        float below = (float)(Offset(_count) - Offset(end));
+        int first = LineOf(_first), end = LineOf(_first + _active.Count + _columns - 1), lines = Lines;
+        double above = Span(0, first), below = Span(end, lines);
         if (_kept is not null)
         {
+            int kept = LineOf(_keptAt);
             if (_keptAt < _first)
             {
-                above = (float)Offset(_keptAt);
-                Size(store, _gap, (float)(Offset(_first) - Offset(_keptAt + 1)));
+                above = Span(0, kept);
+                Size(store, _gap, Span(kept + 1, first));
             }
             else
             {
-                below = (float)(Offset(_count) - Offset(_keptAt + 1));
-                Size(store, _gap, (float)(Offset(_keptAt) - Offset(end)));
+                below = Span(kept + 1, lines);
+                Size(store, _gap, Span(end, kept));
             }
         }
 
         Size(store, _top, above);
         Size(store, _bottom, below);
 
-        void Size(UiStore store, Node spacer, float size)
+        void Size(UiStore store, Node spacer, double size)
         {
-            ref var st = ref store.MutableStyle(spacer);
-            ref var along = ref _horizontal ? ref st.Width : ref st.Height;
-            if (along == Length.Px(size))
+            var length = Length.Px((float)size);
+            bool hidden = size <= 0 && _between > 0;
+            ref readonly var now = ref store.Tree.StyleOf(spacer.Id);
+            if ((_horizontal ? now.Width : now.Height) == length && now.Hidden == hidden)
             {
                 return;
             }
 
-            along = size;
-            store.Tree.MarkDirty(spacer.Id);
+            ref var st = ref store.MutableStyle(spacer);
+            (_horizontal ? ref st.Width : ref st.Height) = length;
+            st.Hidden = hidden;
         }
     }
 
@@ -1062,29 +1184,33 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
             return false;
         }
 
+        if (Arrangement() != (_columns, _between))
+        {
+            return true;
+        }
+
         var store = _node.Store;
-        var tree = store.Tree;
         float y = Along(store.ScrollOf(_node.Id));
-        int anchor = IndexAt(y);
-        var place = new Place(anchor, y - Offset(anchor));
+        var place = PlaceAt(y);
         Place? glide = null;
         bool changed = false;
-        for (int k = 0; k < _active.Count; k++)
+        if (_kept is { } kept)
         {
-            int id = _active[k].Node.Id;
-            ref readonly var st = ref tree.StyleOf(id);
-            double h = _horizontal ? tree.Box(id).Width + st.Margin.Horizontal : tree.Box(id).Height + st.Margin.Vertical;
-            int i = _first + k;
-            _active[k].Size = h;
-            if (Math.Abs(h - Height(i)) <= 0.01)
+            Note(LineOf(_keptAt), kept.Size = SizeOf(kept));
+        }
+
+        for (int k = 0; k < _active.Count;)
+        {
+            int line = LineOf(_first + k);
+            double height = 0;
+            for (; k < _active.Count && LineOf(_first + k) == line; k++)
             {
-                continue;
+                height = Math.Max(height, _active[k].Size = SizeOf(_active[k]));
             }
 
-            glide = changed ? glide : Gliding();
-            SetHeight(i, h);
-            changed = true;
+            Note(line, height);
         }
+
         if (!changed)
         {
             float view = Viewport();
@@ -1100,6 +1226,27 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         _stale = true;
         Spacers();
         return true;
+
+        void Note(int line, double height)
+        {
+            if (Math.Abs(height - Height(line)) <= 0.01)
+            {
+                return;
+            }
+
+            glide = changed ? glide : Gliding();
+            SetHeight(line, height);
+            changed = true;
+        }
+    }
+
+    /// <summary>The space a row takes along the list, its margins included, as it was last laid out.</summary>
+    double SizeOf(Slot slot)
+    {
+        var tree = _node.Store.Tree;
+        int id = slot.Node.Id;
+        ref readonly var st = ref tree.StyleOf(id);
+        return _horizontal ? tree.Box(id).Width + st.Margin.Horizontal : tree.Box(id).Height + st.Margin.Vertical;
     }
 
     (float Start, float Size, ScrollAlign Align, bool Animate)? IVirtualList.TakeRequest()
@@ -1111,7 +1258,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
 
         _request = null;
         int i = Math.Clamp(r.Index, 0, Math.Max(0, _count - 1));
-        return ((float)Offset(i), _count == 0 ? 0 : (float)Height(i), r.Align, r.Animate);
+        return ((float)Offset(LineOf(i)), _count == 0 ? 0 : (float)Height(LineOf(i)), r.Align, r.Animate);
     }
 
     /// <inheritdoc />
