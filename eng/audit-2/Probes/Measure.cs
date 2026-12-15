@@ -23,6 +23,8 @@ public static class Measure
         if (only is "" or "large") { Large(); }
         if (only is "" or "theme") { Theme(); }
         if (only is "" or "tracks") { Tracks(); }
+        if (only is "" or "setters") { Setters(); }
+        if (only is "" or "readback") { Readback(); }
         return 0;
     }
 
@@ -276,6 +278,70 @@ public static class Measure
 
                 return 0;
             });
+        }
+    }
+
+    static readonly GridTracks s_one = GridTracks.Repeat(1, GridTrack.Fr(1)), s_two = GridTracks.Repeat(2, GridTrack.Fr(1));
+
+    /// <summary>What each style setter allocates when a signal changes its value and the window draws.</summary>
+    static void Setters()
+    {
+        Console.WriteLine("\nStyle setters in a binding, bytes a change");
+        (string Name, Action<Node, bool> Set)[] all =
+        [
+            ("W", static (n, b) => n.W(b ? 50 : 60)), ("P", static (n, b) => n.P(b ? 5 : 6)), ("Gap", static (n, b) => n.Gap(b ? 5 : 6)),
+            ("Bg", static (n, b) => n.Bg(b ? Rgba.White : Rgba.Black)), ("BorderColor", static (n, b) => n.BorderColor(b ? Rgba.White : Rgba.Black)),
+            ("Border", static (n, b) => n.Border(b ? 1 : 2)), ("Rounded", static (n, b) => n.Rounded(b ? 1 : 2)), ("TextSize", static (n, b) => n.TextSize(b ? 11 : 12)), ("Opacity", static (n, b) => n.Opacity(b ? 0.5f : 0.6f)),
+            ("GridCols(int)", static (n, b) => n.GridCols(b ? 1 : 2)), ("GridCols(kept tracks)", static (n, b) => n.GridCols(b ? s_one : s_two)),
+        ];
+        foreach (var (name, set) in all)
+        {
+            var on = Signal(false);
+            Kit.Bare(() => Div().Child(Div().Size(60).Bind(() => on.Value, set)), w =>
+            {
+                void Pass(int k) { for (int i = 0; i < k; i++) { on.Value = !on.Peek(); w.Window.Draw(); } }
+                Pass(2000);
+                long least = long.MaxValue;
+                for (int take = 0; take < 3; take++)
+                {
+                    long from = GC.GetAllocatedBytesForCurrentThread();
+                    Pass(1000);
+                    least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - from);
+                }
+
+                Console.WriteLine($"  {name,-24}{least / 1000.0,8:0.#}");
+                return default;
+            });
+        }
+    }
+
+    /// <summary>What an engine pays today to take a drawn window into its own texture: the pixels through the CPU.</summary>
+    static void Readback()
+    {
+        Console.WriteLine("\nDraw one changed frame, then ReadPixels (median, 95th, worst of 60; bytes a call)");
+        foreach (var (w, h) in new[] { (1280, 720), (1920, 1080), (3840, 2160) })
+        {
+            var on = Signal(false);
+            Kit.Gpu(() => Div().SizeFull().Bg(() => on.Value ? Rgba.White : Rgba.Black), (window, host) =>
+            {
+                List<double> draw = [], read = [];
+                long bytes = 0;
+                for (int i = -10; i < 60; i++)
+                {
+                    on.Value = !on.Peek();
+                    long t = Stopwatch.GetTimestamp();
+                    window.Draw();
+                    double drawn = Stopwatch.GetElapsedTime(t).TotalMilliseconds;
+                    long from = GC.GetAllocatedBytesForCurrentThread();
+                    t = Stopwatch.GetTimestamp();
+                    host.ReadPixels();
+                    double took = Stopwatch.GetElapsedTime(t).TotalMilliseconds;
+                    if (i >= 0) { draw.Add(drawn); read.Add(took); bytes = GC.GetAllocatedBytesForCurrentThread() - from; }
+                }
+
+                Console.WriteLine($"  {w}x{h}: draw {Spread(draw)}, read {Spread(read)}, {bytes:N0} B");
+                return 0;
+            }, w, h, 1);
         }
     }
 }

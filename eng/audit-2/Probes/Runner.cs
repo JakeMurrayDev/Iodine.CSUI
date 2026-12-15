@@ -23,7 +23,6 @@ public static class Runner
         return mode switch
         {
             "check" => Check(rest),
-            "scratch" => Scratch.Run(),
             "shots" => Shots.Save(rest.Length == 0 ? "out/audit-2/shots" : rest),
             "measure" => Measure.Run(args[1..]),
             "profiles" => Profiles.Run(args[1..]),
@@ -33,13 +32,14 @@ public static class Runner
 
     static int Usage()
     {
-        Console.WriteLine("check [id prefix] | shots [folder] | measure [avatars|large|theme|resize|grid] | profiles [collections|posts|contract]");
+        Console.WriteLine("check [id prefix] | shots [folder] | measure [avatars|large|theme|tracks|setters|readback] | profiles [contract|collections|posts]");
         return 2;
     }
 
     static int Check(string prefix)
     {
         WorkspaceProbes.Register();
+        HostProbes.Register();
         PeopleProbes.Register();
         BookingProbes.Register();
         ThemeProbes.Register();
