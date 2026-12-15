@@ -12,7 +12,7 @@ public static partial class Mac
     /// <param name="placeholder">The text shown while the field is empty, which also names it to assistive technology; <see langword="null"/> for none.</param>
     /// <param name="size">The field's size.</param>
     /// <param name="disabled">A function that says whether the field is disabled, read as a signal; <see langword="null"/> for never.</param>
-    /// <returns>The field's node, 240 points wide unless the app sizes it.</returns>
+    /// <returns>The field's node. It fills a column as any box does, and is 240 points wide where nothing sizes it.</returns>
     public static Node TextField(Signal<string> value, string? placeholder = null, MacControlSize size = MacControlSize.Regular,
         Func<bool>? disabled = null) =>
         Field(UI.TextField(value, placeholder), size, disabled);
@@ -22,7 +22,7 @@ public static partial class Mac
     /// <param name="placeholder">The text shown while the area is empty; <see langword="null"/> for none.</param>
     /// <param name="rows">How many lines high the area is.</param>
     /// <param name="disabled">A function that says whether the area is disabled, read as a signal; <see langword="null"/> for never.</param>
-    /// <returns>The area's node, 320 points wide unless the app sizes it.</returns>
+    /// <returns>The area's node. It fills a column as any box does, and is 320 points wide where nothing sizes it.</returns>
     public static Node TextArea(Signal<string> value, string? placeholder = null, int rows = 4, Func<bool>? disabled = null)
     {
         var area = UI.TextArea(value, placeholder, rows).Px(6).Py(4).Rounded(6).Border(1)

@@ -32,7 +32,7 @@ public class ReadingDirectionTests
         }
         else if (One(3))
         {
-            node.GridCols(GridTrack.Fr(), GridTrack.Auto, 30).GapX(Some(8)).GapY(Some(8)).JustifyItems((Align)random.Next(4));
+            node.GridCols(GridTrack.Fr(), GridTrack.Auto, 30).GapX(Some(8)).GapY(Some(8)).JustifyItems((Align)random.Next(Enum.GetValues<Align>().Length));
         }
         else
         {
@@ -47,7 +47,7 @@ public class ReadingDirectionTests
             }
 
             node.Gap(Some(8));
-            node.StyleRef.AlignItems = (Align)random.Next(4);
+            node.StyleRef.AlignItems = (Align)random.Next(Enum.GetValues<Align>().Length);
             node.StyleRef.JustifyContent = (Justify)random.Next(5);
         }
 

@@ -341,6 +341,9 @@ internal interface IVirtualList
 /// <para>Rows may differ in height. Each is assumed <c>rowHeight</c> tall until it has been laid out, and then its own
 /// height is kept. When a row measures differently, the view is moved by the difference above it, so what is on screen
 /// stays still. A list whose rows are all <c>rowHeight</c> tall keeps no heights at all.</para>
+/// <para>What is on screen stays still too when items come or go above it: the view follows the first item it shows, and the
+/// rows go on showing their items, with whatever focus they hold. A list at its start stays there, so an item arriving at the
+/// top shows. Items are told apart by equality.</para>
 /// <para>The list's own node is the scroll view: size it with its style (<c>.H(…)</c>, <c>.FlexGrow()</c>). Its gap is
 /// not used; space rows with their own padding or margins.</para>
 /// <para>A <see cref="Orientation.Horizontal"/> list runs its items the way the tree reads and scrolls sideways; all of the
@@ -358,7 +361,13 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         public Owner Owner;
         public Node Node;
         public readonly VirtualRow<T> Row = new();
+
+        /// <summary>The size along the list its item was laid out at, or 0 before it has been.</summary>
+        public double Size;
     }
+
+    /// <summary>A place in the content that stays with an item: so many pixels past where it starts.</summary>
+    readonly record struct Place(int Index, double Into);
 
     sealed class Rows : Segment;
 
@@ -499,6 +508,10 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
 
     void SetItems(IReadOnlyList<T> items)
     {
+        var (seen, by) = Follow(items);
+        var view = seen < 0 ? default : new Place(seen, Along(_node.Store.ScrollOf(_node.Id)) - Offset(seen));
+        var glide = seen < 0 ? null : Gliding();
+        double length = Offset(_count);
         _items = items;
         if (items.Count != _count)
         {
@@ -509,6 +522,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         _stale = true;
         using (Reactive.BatchScope())
         {
+            MoveRows(by);
             if (_kept is { } kept)
             {
                 var item = kept.Row.ItemSignal.Peek();
@@ -557,13 +571,134 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
                 }
 
                 var row = _active[k].Row;
+                row.IndexSignal.Set(i);
                 row.ItemSignal.Set(items[i]);
                 row.Arrive();
             }
         }
+
+        if (seen >= 0)
+        {
+            for (int k = Math.Max(0, seen + by - _first); k < _active.Count && _first + k < _count; k++)
+            {
+                if (_active[k].Size > 0 && Math.Abs(_active[k].Size - Height(_first + k)) > 0.01)
+                {
+                    SetHeight(_first + k, _active[k].Size);
+                }
+            }
+
+            _node.Store.Tree.GrowContent(_node.Id, _horizontal, (float)(Offset(_count) - length));
+            Return(view with { Index = seen + by }, glide is { } to ? to with { Index = Math.Clamp(to.Index + by, 0, Math.Max(0, _count - 1)) } : null);
+        }
+
         if (_node.IsAlive)
         {
             _node.Store.Tree.MarkDirty(_node.Id);
+        }
+    }
+
+    /// <summary>
+    /// The first item in view that a new list still has beside the item after it, and how many places it moved; or -1 when
+    /// the view has nothing to follow. A list at its start stays at its start, so what arrives at the top shows there; one
+    /// sorted another way, or of other items, stays at its offset.
+    /// </summary>
+    (int Seen, int By) Follow(IReadOnlyList<T> items)
+    {
+        const int Tries = 3;
+        double y = _active.Count == 0 || !_node.IsAlive ? 0 : Along(_node.Store.ScrollOf(_node.Id));
+        if (y <= 0 || _count == 0 || items.Count == 0)
+        {
+            return (-1, 0);
+        }
+
+        int first = Math.Max(IndexAt(y), _first), end = Math.Min(_first + _active.Count, _count), grown = items.Count - _count;
+        for (int i = first; i < end && i < first + Tries; i++)
+        {
+            if (Beside(items, i, i, end))
+            {
+                return (i, 0);
+            }
+
+            if (Beside(items, i + grown, i, end))
+            {
+                return (i, grown);
+            }
+        }
+
+        for (int i = first; i < end && i < first + Tries; i++)
+        {
+            for (int away = 1; away < items.Count; away++)
+            {
+                if (Beside(items, i + away, i, end))
+                {
+                    return (i, away);
+                }
+
+                if (Beside(items, i - away, i, end))
+                {
+                    return (i, -away);
+                }
+            }
+        }
+
+        return (-1, 0);
+    }
+
+    /// <summary>
+    /// Whether a new list has, at <paramref name="at"/>, the item now at <paramref name="i"/>, followed by the one that
+    /// follows it now. The rows know what the items were: the app may have changed the old list in place.
+    /// </summary>
+    bool Beside(IReadOnlyList<T> items, int at, int i, int end)
+    {
+        if (at < 0 || at >= items.Count || !Same(at, i))
+        {
+            return false;
+        }
+
+        return i + 1 < end ? at + 1 < items.Count && Same(at + 1, i + 1) : i == _first || (at > 0 && Same(at - 1, i - 1));
+
+        bool Same(int to, int from) => EqualityComparer<T>.Default.Equals(items[to], _active[from - _first].Row.ItemSignal.Peek());
+    }
+
+    /// <summary>The rows go on showing their items, <paramref name="by"/> places along. Those whose place is before the start are put aside.</summary>
+    void MoveRows(int by)
+    {
+        _first += by;
+        while (_first < 0 && _active.Count > 0)
+        {
+            var gone = _active[0];
+            LetGoOfFocus(gone);
+            gone.Row.Leave();
+            _spare.Push(gone);
+            _active.RemoveAt(0);
+            _first++;
+        }
+
+        _first = Math.Max(0, _first);
+    }
+
+    /// <summary>Where a scroll under way is going, as a place that stays with an item.</summary>
+    Place? Gliding()
+    {
+        if (_node.Store.GlideTarget(_node.Id) is not { } target)
+        {
+            return null;
+        }
+
+        double at = Along(target);
+        int i = IndexAt(at);
+        return new Place(i, at - Offset(i));
+    }
+
+    /// <summary>Put the view back at a place once sizes or items before it have changed, and a scroll under way on course for its own.</summary>
+    void Return(Place view, Place? glide)
+    {
+        var store = _node.Store;
+        var from = store.ScrollOf(_node.Id);
+        ScrollAlong(store, (float)Math.Max(0, Offset(view.Index) + view.Into));
+        if (glide is { } to)
+        {
+            store.MoveGlide(_node.Id, PointAlong(from, (float)Math.Max(0, Offset(to.Index) + to.Into)));
         }
     }
 
@@ -648,11 +783,15 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     /// <summary>How far the view is scrolled along the list, from where the list starts.</summary>
     float Along(Point scroll) => !_horizontal ? scroll.Y : _node.Store.Tree.IsRightToLeft(_node.Id) ? -scroll.X : scroll.X;
 
+    /// <summary><paramref name="scroll"/> with <paramref name="at"/> for its place along the list.</summary>
+    Point PointAlong(Point scroll, float at) =>
+        !_horizontal ? new Point(scroll.X, at) : new Point(_node.Store.Tree.IsRightToLeft(_node.Id) ? -at : at, scroll.Y);
+
     /// <summary>Scroll the view to <paramref name="at"/> along the list, keeping the other axis.</summary>
     void ScrollAlong(UiStore store, float at)
     {
         ref var scroll = ref store.ScrollRef(_node.Id);
-        var to = !_horizontal ? new Point(scroll.X, at) : new Point(store.Tree.IsRightToLeft(_node.Id) ? -at : at, scroll.Y);
+        var to = PointAlong(scroll, at);
         if (to == scroll)
         {
             return;
@@ -755,6 +894,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
                 else if (_spare.Count > 0)
                 {
                     slot = _spare.Pop();
+                    slot.Size = 0;
                     slot.Row.IndexSignal.Set(i);
                     slot.Row.ItemSignal.Set(_items[i]);
                     slot.Row.Arrive();
@@ -926,7 +1066,8 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         var tree = store.Tree;
         float y = Along(store.ScrollOf(_node.Id));
         int anchor = IndexAt(y);
-        double into = y - Offset(anchor);
+        var place = new Place(anchor, y - Offset(anchor));
+        Place? glide = null;
         bool changed = false;
         for (int k = 0; k < _active.Count; k++)
         {
@@ -934,11 +1075,13 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
             ref readonly var st = ref tree.StyleOf(id);
             double h = _horizontal ? tree.Box(id).Width + st.Margin.Horizontal : tree.Box(id).Height + st.Margin.Vertical;
             int i = _first + k;
+            _active[k].Size = h;
             if (Math.Abs(h - Height(i)) <= 0.01)
             {
                 continue;
             }
 
+            glide = changed ? glide : Gliding();
             SetHeight(i, h);
             changed = true;
         }
@@ -951,7 +1094,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
 
         if (y > 0)
         {
-            ScrollAlong(store, (float)Math.Max(0, Offset(anchor) + into));
+            Return(place, glide);
         }
 
         _stale = true;

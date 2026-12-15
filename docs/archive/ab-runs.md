@@ -2,6 +2,11 @@
 
 ## Framework
 
+**Against the branch below, for lists that keep their place, baselines and fields that fill their column** (a virtual list moves its offset with the items above what shows, a row can line its items up on their first line of text, and a text field's width gives way to its container's): `bench run`, `bench services` and `bench layout` were run five times a side under JIT, the two sides alternating, and `run` six times more.
+- **Every row overlaps** in both sets, and allocates what the base does but one: mounting a virtual list allocates 240 B more, for the size each row keeps and the list's new fields.
+- **Memory** with 10,000 rows mounted is 33.5 MB against 33.4, and with 1,000 the same. Layout keeps a scratch record for each item of its longest row or column, which is 4 B wider for the item's baseline.
+- Other work held the machine at load averages of 13 to 56. Medians of `run` differ by up to 68% in the first set and 29% in the second, and not on the same rows: creating 10,000 rows read 31% slower and then 19% faster. These runs can rule out a change in allocation but only a large one in time. AOT wasn't run.
+
 **Against the branch below, for rows that mirror from right to left** (each node keeps which way it reads, rows, grids and placed boxes are laid out from the side reading starts, and edges declared by start and end swap when a node turns): `bench run`, `bench services` and `bench layout` were run five times a side under JIT, the two sides alternating, and `services` six times more. Memory held with 1,000 and 10,000 rows mounted is the same.
 - **Every row of `run` and `layout` overlaps** and allocates what the base does. In `services` one row lay apart by 0.001 µs in the first set, a card dragged with a preview, and overlapped in the second: 2.87–3.33 µs against 2.96–3.24.
 - **The runs found one cost.** Mounting 40 buttons with a hover style allocated 320 B more, 8 a button. The byte that says which edges follow the reading had taken four in a style, and a node with state styles keeps a copy of its style. It now sits in a gap the style already had, and a test holds the style to 412 bytes.

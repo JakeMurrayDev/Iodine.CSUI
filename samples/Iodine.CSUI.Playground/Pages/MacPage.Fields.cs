@@ -28,7 +28,7 @@ static partial class MacPage
                     Mac.TextField(Signal("Mini"), size: MacControlSize.Mini).W(100).Label("Mini"),
                     Mac.TextField(Signal("Disabled"), disabled: static () => true).W(120).Label("Disabled"),
                     Mac.NumberField(count, 0, 99).Label("Count")),
-                Mac.TextArea(notes, rows: 3).Label("Notes"),
+                Mac.TextArea(notes, rows: 3).W(320).Label("Notes"),
                 Row(
                     Mac.Slider(volume),
                     Mac.Slider(steps, 0, 4, 1, tickMarks: 5),

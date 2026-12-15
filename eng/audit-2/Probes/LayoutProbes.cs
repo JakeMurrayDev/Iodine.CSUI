@@ -11,8 +11,8 @@ public static class LayoutProbes
 
     public static void Register()
     {
-        Runner.Add("layout.baseline", Outcome.Fails, "Text of two sizes in a row can sit on one baseline", () =>
-            new(Enum.GetNames<Align>().Contains("Baseline"), "Align has " + string.Join(", ", Enum.GetNames<Align>())));
+        Runner.Add("layout.baseline", Outcome.Holds, "Text of two sizes in a row can sit on one baseline", () => Kit.Bare(() => Div().Flex().ItemsBaseline().Bg(Rgba.Hex(0xFFFFFF)).TextColor(Rgba.Hex(0x000000)).Children(s_a = Text("H").TextSize(12), s_b = Text("H").TextSize(40)), static w =>
+            new(Foot(w, s_a) == Foot(w, s_b), $"a 12 px H stands at y={Foot(w, s_a):0.#} and a 40 px H beside it at y={Foot(w, s_b):0.#}")));
 
         Runner.Add("layout.lengths", Outcome.Fails, "Lengths cover content-based and font-relative sizes, and percent padding and gaps", () =>
             new(Enum.GetNames<LengthKind>().Length > 3, "LengthKind has " + string.Join(", ", Enum.GetNames<LengthKind>()) + "; padding, margin, gap and inset are floats in pixels"));
@@ -20,8 +20,8 @@ public static class LayoutProbes
         Runner.Add("layout.clamp", Outcome.Holds, "Width, MinW and MaxW in percent and pixels together clamp a box", () => Kit.Bare(() => Div().SizeFull().Child(s_a = Div().H(10).W(Length.Percent(0.5f)).MinW(120).MaxW(160)), static w =>
             new(s_a.Layout.Width == 160, $"50% of 400 clamped to 120–160 is {s_a.Layout.Width}")));
 
-        Runner.Add("layout.field.width", Outcome.Fails, "A text area in a column narrower than itself fits the column, as a plain box does", () => Kit.Bare(() => Div().Flex().Child(Div().W(200).FlexCol().Children(s_a = TextArea(""), s_b = Div().H(10))), static w =>
-            new(s_a.Layout.Width <= 200, $"in a 200 px column the area is {s_a.Layout.Width:0} px and a box is {s_b.Layout.Width:0} px: fields start with a fixed width (240, areas 320), which WFull() replaces")));
+        Runner.Add("layout.field.width", Outcome.Holds, "A text area in a column narrower than itself fits the column, as a plain box does", () => Kit.Bare(() => Div().Flex().Child(Div().W(200).FlexCol().Children(s_a = TextArea(""), s_b = Div().H(10))), static w =>
+            new(s_a.Layout.Width <= 200, $"in a 200 px column the area is {s_a.Layout.Width:0} px and a box is {s_b.Layout.Width:0} px")));
 
         Runner.Add("layout.tracks.animated", Outcome.Holds, "A grid track that follows a drag allocates nothing a frame, as a width does (Release)", () =>
         {
@@ -53,7 +53,7 @@ public static class LayoutProbes
             new(s_a.Style.Padding.Right == 4 && s_a.Layout.Local.X - (s_b.Layout.Local.X + 20) == 6, $"a start padding of 4 is {s_a.Style.Padding.Right:0} on the right, and an end margin of 6 leaves {s_a.Layout.Local.X - s_b.Layout.Local.X - 20:0} on the left")));
 
         Runner.Add("scroll.anchor.list", Outcome.Fails, "Adding an item above the view keeps a plain scrolled list's content where it was", () => Anchor(virtualList: false));
-        Runner.Add("scroll.anchor.virtual", Outcome.Fails, "Adding an item above the view keeps a virtual list's content where it was", () => Anchor(virtualList: true));
+        Runner.Add("scroll.anchor.virtual", Outcome.Holds, "Adding an item above the view keeps a virtual list's content where it was", () => Anchor(virtualList: true));
 
         Runner.Add("scroll.nested", Outcome.Holds, "The wheel moves the inner view first, then the outer one once the inner is at its end", () => Kit.Bare(() => s_view = Div().SizeFull().OverflowYScroll().Children(
             s_a = Div().H(120).FlexNone().OverflowYScroll().Child(Div().H(200).FlexNone()), Div().H(900).FlexNone()), static w =>
@@ -87,6 +87,25 @@ public static class LayoutProbes
             var have = typeof(StyledExtensions).GetMethods().Concat(typeof(TextBuilder).GetMethods()).Select(static m => m.Name).Concat(typeof(Style).GetFields().Select(static f => f.Name)).Distinct().Where(m => wanted.Any(m.Contains)).ToList();
             return new(have.Count > 0, have.Count == 0 ? "none of them on Style, the fluent methods or TextBuilder; underline and mixed runs exist only in RichTextArea" : string.Join(", ", have));
         });
+    }
+
+    /// <summary>Where the last dark row of pixels in a node's box ends, in the window.</summary>
+    static float Foot(TestWindow w, Node text)
+    {
+        var picture = w.Picture();
+        var box = text.WindowBounds().Box;
+        for (int y = (int)(box.Bottom * picture.Scale) - 1; y >= box.Y * picture.Scale; y--)
+        {
+            for (int x = (int)(box.X * picture.Scale); x < box.Right * picture.Scale; x++)
+            {
+                if (picture.Pixels.Span[(y * picture.Width + x) * 4] < 110)
+                {
+                    return (y + 1) / picture.Scale;
+                }
+            }
+        }
+
+        return float.NaN;
     }
 
     static Finding Anchor(bool virtualList)

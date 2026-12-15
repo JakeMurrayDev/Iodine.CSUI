@@ -171,6 +171,18 @@ internal sealed partial class UiStore
         }
     }
 
+    /// <summary>Where a view is gliding to, or null for one that isn't.</summary>
+    internal Point? GlideTarget(int id) => _windows.TryGetValue(RootOf(id), out var window) ? window.GlideTarget(id) : null;
+
+    /// <summary>A gliding view was moved with its content: the glide goes on from there to <paramref name="to"/>.</summary>
+    internal void MoveGlide(int id, Point to)
+    {
+        if (_windows.TryGetValue(RootOf(id), out var window))
+        {
+            window.MoveGlide(id, to);
+        }
+    }
+
     internal void Click(Node n)
     {
         int id = Check(n);

@@ -171,6 +171,37 @@ public sealed class CodePolicyTests
     }
 
     [Fact]
+    public void Tests_that_draw_on_the_GPU_ask_the_fixture_whether_there_is_one()
+    {
+        var violations = new Violations();
+        foreach ((string path, SyntaxNode root) in ParseCodeFiles())
+        {
+            if (!Repository.Relative(path).StartsWith("tests/Iodine.CSUI.Tests/", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            foreach (var node in root.DescendantNodes())
+            {
+                bool draws = node switch
+                {
+                    InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Picture" or "CreateHeadless" } } => true,
+                    ObjectCreationExpressionSyntax made => made.Type.ToString() == "HeadlessHost",
+                    _ => false,
+                };
+                if (draws && node.Ancestors().OfType<TypeDeclarationSyntax>().LastOrDefault() is { } type
+                    && !type.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>().Any(static n => n.Identifier.ValueText == "GpuFixture"))
+                {
+                    violations.Add(Location(path, node.GetLocation()),
+                        "draws on the GPU with no GpuFixture. Take one and throw its Missing() where Gpu is null: the Windows runners' adapter crashes the process.");
+                }
+            }
+        }
+
+        violations.AssertNone("Tests that draw on the GPU ask GpuFixture for it");
+    }
+
+    [Fact]
     public void Native_callbacks_are_static_functions_that_throw_nothing_back_into_native_code()
     {
         var violations = new Violations();

@@ -160,7 +160,7 @@ internal sealed partial class UiStore
         var colors = given ?? ThemeFieldColors();
         var line = NewText(text).FlexNone().NoWrap();
         var box = NewNode()
-            .FlexRow().ItemsCenter().W(240).Px(8).Py(6)
+            .FlexRow().ItemsCenter().Px(8).Py(6)
             .Bg(colors.Background).Border(1).BorderColor(colors.Border).Rounded(6).OverflowHidden();
         AddChild(box, line);
         int ph = 0;
@@ -187,7 +187,7 @@ internal sealed partial class UiStore
         var colors = given ?? ThemeFieldColors();
         var line = NewText(text).FlexNone();
         var box = NewNode()
-            .FlexCol().W(320).H(Math.Max(1, rows) * TextStyle.Default.LineBoxHeight + 2 * 6 + 2).Px(8).Py(6)
+            .FlexCol().H(Math.Max(1, rows) * TextStyle.Default.LineBoxHeight + 2 * 6 + 2).Px(8).Py(6)
             .Bg(colors.Background).Border(1).BorderColor(colors.Border).Rounded(6).OverflowHidden();
         AddChild(box, line);
         int ph = 0;
@@ -209,6 +209,7 @@ internal sealed partial class UiStore
             box.TextColor(colors.Text);
         }
 
+        Tree.UseNaturalWidth(box.Id);
         GainHandler(box.Id, UiFlags.Focusable);
         Ui[box.Id].Flags |= UiFlags.Editor;
         _editors.Add(box.Id, new EditorState
