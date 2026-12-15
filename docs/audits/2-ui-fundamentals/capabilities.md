@@ -114,7 +114,7 @@ Avalonia's [container queries](https://docs.avaloniaui.net/docs/basics/user-inte
 |---|---|---|---|---|
 | Finding members by guessing | Partial | [Working as an agent](authoring.md#working-as-an-agent) | Eight guesses failed, all at compile time | P2, docs |
 | Driving a window from a test | Complete | Every probe | | – |
-| Reading computed style | Partial | `cascade.style-reads` | A bound background reads as transparent | P0, with the rule |
+| Reading computed style | Partial | `cascade.style-reads` | A bound background reads as transparent | Open: the rule was built without it |
 | Access tree as a snapshot | Composable | `TestWindow.Get`, `AccessNode` | No text dump to compare | P2 |
 | Comparing pixels | Composable | `HeadlessHost.ReadPixels`, `SavePng` | No reference comparison in the testing package | P2 |
 | Inspecting layout and signals | Complete | [tools.md](../../design/tools.md), read, not re-tested | | – |

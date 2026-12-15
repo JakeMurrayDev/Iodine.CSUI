@@ -100,7 +100,7 @@ static class ServicesPage
         var density = Signal(1.0);
         static Node Row(string label) =>
             Div().Px(10).Flex().ItemsCenter().Rounded(6).Bg(static t => t.Background).TextSm()
-                .Bind(() => Density.Value(), static (n, d) => n.StyleRef.Height = 28 * d)
+                .H(() => 28 * Density.Value())
                 .Child(Text(label));
         return Kit.Section("Context",
             "A value one part of the tree provides and anything built inside reads, without passing it through every " +

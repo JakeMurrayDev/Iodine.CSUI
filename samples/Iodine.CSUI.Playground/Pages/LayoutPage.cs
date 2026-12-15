@@ -32,8 +32,8 @@ static class LayoutPage
             .Bind(() => wrap.Value, static (n, w) => n.StyleRef.Wrap = w)
             .Bind(() => justify.Value, static (n, j) => n.StyleRef.JustifyContent = j)
             .Bind(() => align.Value, static (n, a) => n.StyleRef.AlignItems = a)
-            .Bind(() => (float)gap.Value, static (n, g) => { ref var s = ref n.StyleRef; s.RowGap = g; s.ColumnGap = g; })
-            .Bind(() => (float)width.Value / 100, static (n, w) => n.StyleRef.Width = Length.Percent(w))
+            .Gap(() => (float)gap.Value)
+            .W(() => Length.Percent((float)width.Value / 100))
             .For(() => Enumerable.Range(0, (int)count.Value).ToArray(), i =>
                 Div().Px(14).Py(8 + i % 3 * 6).Rounded(6).Bg(Hue(i)).Flex().ItemsCenter().JustifyCenter()
                     .Bind(() => grow.Value && i % 3 == 0, static (n, g) => n.StyleRef.FlexGrow = g ? 1 : 0)
@@ -71,7 +71,7 @@ static class LayoutPage
             .AutoRows(GridTrack.Px(64))
             .Bind(() => fill.Value ? GridTracks.Fill((float)minWidth.Value) : GridTracks.Repeat((int)columns.Value, GridTrack.Fr(1)),
                 static (n, c) => { ref var s = ref n.StyleRef; s.Display = Display.Grid; s.Columns = c; })
-            .Bind(() => (float)gap.Value, static (n, g) => { ref var s = ref n.StyleRef; s.RowGap = g; s.ColumnGap = g; })
+            .Gap(() => (float)gap.Value)
             .Bind(() => dense.Value, static (n, d) => n.StyleRef.AutoFlow = d ? GridAutoFlow.RowDense : GridAutoFlow.Row)
             .For(() => Enumerable.Range(0, (int)count.Value).ToArray(), i =>
                 Div().Rounded(6).Bg(Hue(i)).Flex().ItemsCenter().JustifyCenter()
@@ -137,7 +137,7 @@ static class LayoutPage
         {
             int k = i;
             cards.Child(Div().Rounded(8).Bg(Gradient.Linear(135, Hue(k * 2), Hue(k * 2 + 3)))
-                .Bind(() => (float)width.Value, static (n, w) => n.StyleRef.Width = w)
+                .W(() => (float)width.Value)
                 .Bind(() => ratio.Value, static (n, r) => n.StyleRef.AspectRatio = r switch
                 {
                     Ratio.Square => 1,

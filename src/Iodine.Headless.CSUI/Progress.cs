@@ -159,8 +159,7 @@ public sealed class Progress
     /// <returns>The node.</returns>
     /// <remarks>While indeterminate its width is left to its styles (<c>.When(NodeStates.Indeterminate, …)</c>).</remarks>
     public Node Indicator(Node node) =>
-        node.State(Mask, States).Bind(() => Percent, static (n, p) =>
-            n.StyleRef.Width = p is { } share ? Length.Percent((float)(share / 100)) : Length.Auto);
+        node.State(Mask, States).W(() => Percent is { } share ? Length.Percent((float)(share / 100)) : Length.Auto);
 
     /// <summary>Makes a text node showing the value, with the bar's states.</summary>
     /// <param name="render">The function that writes the text from the text and the raw value, or <see langword="null"/> for the text as it is. It is given "indeterminate" as the text while indeterminate.</param>
@@ -280,7 +279,7 @@ public sealed class Meter
     /// <param name="node">The node.</param>
     /// <returns>The node.</returns>
     public Node Indicator(Node node) =>
-        node.Bind(() => Percent, static (n, p) => n.StyleRef.Width = Length.Percent((float)(p / 100)));
+        node.W(() => Length.Percent((float)(Percent / 100)));
 
     /// <summary>Makes a text node showing the value.</summary>
     /// <param name="render">The function that writes the text from the text and the raw value, or <see langword="null"/> for the text as it is.</param>

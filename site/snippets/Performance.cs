@@ -39,7 +39,7 @@ static class Frames
             // Restyle: the glyphs of the text inside take the new colour where they lie.
             .TextColor(() => selected.Value ? Rgba.White : Rgba.Hex(0xE6E6E6))
             // Layout, then repaint: a new height moves everything after it.
-            .Bind(() => density.Value, static (n, d) => n.StyleRef.Height = 28 * d)
+            .H(() => 28 * density.Value)
             // Layout, then repaint: new characters are shaped and measured.
             .Child(Text(() => selected.Value ? "Selected" : "Not selected"));
         #endregion
@@ -50,7 +50,7 @@ static class Frames
         #region static-apply
         // The node travels in the binding's own record, so a static apply captures nothing:
         // the binding costs one closure, the compute function's.
-        return node.Bind(() => density.Value, static (n, d) => n.StyleRef.Height = 28 * d);
+        return node.Bind(() => density.Value, static (n, d) => n.Rounded(4 * d));
         #endregion
     }
 

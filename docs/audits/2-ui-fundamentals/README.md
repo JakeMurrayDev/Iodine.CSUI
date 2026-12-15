@@ -14,7 +14,7 @@ The styling *model* needs little: one rule for what wins, and one typed place fo
 | Local changes | None to product code, public API, versions, gates or policies. This audit adds `docs/audits`, `eng/audit-2` and four pictures |
 | Baseline | Build: 0 warnings. Tests: 1,438 pass on .NET 10. On .NET 11, 1,437 pass and one failed once, then passed in three reruns (`ShellTests`, notification layout) |
 | CI at that revision | Windows, Linux and macOS tests pass. The macOS AOT job was cancelled. Nightly is red: [issue 27](https://github.com/JakeMurrayDev/Iodine.CSUI/issues/27) |
-| Probes | 92: 46 claims hold, 46 fail, the same on .NET 10 and 11 |
+| Probes | 92: 46 claims hold, 46 fail, the same on .NET 10 and 11. Since item 5 was built: 50 hold, 42 fail |
 
 ## Roadmap
 
@@ -28,7 +28,7 @@ Effort: **S** one file and its test; **M** several files in one subsystem; **L**
 | 2 | Focus rests on a freed node after a container swap; Debug throws | Settle focus again after layout watches | Restyle, don't swap | windows, S | one check in frames where a watch ran | [defect 2](authoring.md#2-focus-can-rest-on-a-freed-node) |
 | 3 | Unstyled text and fields are 1.2:1 in light mode | Default text colour follows the theme | A `TextColor` on the root | text, S–M | the inherited style is looked up at the root | [defect 3](authoring.md#3-default-text-is-unreadable-in-a-light-window) |
 | 4 | Sliders, popups and custom pads go wrong under a scale or turn | A local position on pointer events; `Slider` and popups use it | None for an app: no public conversion | input, M | one matrix multiply for a transformed target | [defect 4](authoring.md#4-pointer-positions-ignore-transforms) |
-| 5 | Adding a hover style changes which background wins | [The last declaration replaces the earlier one](#decided-the-last-declaration-wins) | Only ever bind, or only ever set | styling, S | to be measured on the table benchmark | [defect 5](authoring.md#5-who-wins-depends-on-an-unrelated-hover-style) |
+| 5 | Adding a hover style changes which background wins | **Built:** [the last declaration replaces the earlier one](#decided-the-last-declaration-wins) | None needed | styling, S | [measured](../../archive/ab-runs.md#framework) | [defect 5](authoring.md#5-who-wins-depends-on-an-unrelated-hover-style) |
 | 6 | A screen reader keeps an old value after a composing field is set | Mark the value changed when composing ends | None | text, S | none | [defect 6](authoring.md#6-accessibility-keeps-an-old-value-after-a-composing-field-is-set-issue-27) |
 
 **Urgent to look into, not confirmed as defects:** the `ShellTests` notification test that failed once on .NET 11, probably shared state between tests; and the macOS AOT job, whose last result on `main` is a cancellation.
@@ -101,7 +101,7 @@ static Node CardLook(this Node n) => n.Border().BorderColor(() => selected.Value
 Div().CardLook().BorderColor(Red);   // red, and stays red when selected changes
 ```
 
-This report first recommended "the last *write* wins". That was wrong: the earlier binding writes again when its signal changes, so the override above turns green. All four forms tried do this today (`cascade.replaced`).
+This report first recommended "the last *write* wins". That was wrong: the earlier binding writes again when its signal changes, so the override above turns green. All four forms tried did this at the audited revision (`cascade.replaced`).
 
 | Framework | One property given twice |
 |---|---|

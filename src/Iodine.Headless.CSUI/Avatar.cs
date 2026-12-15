@@ -130,7 +130,7 @@ public sealed class Avatar
         }
         if (keepMounted)
         {
-            into.Child(Build().Bind(() => _status.Value != ImageLoadingStatus.Loaded, static (n, hidden) => n.AccessibilityHidden(hidden)));
+            into.Child(Build().AccessibilityHidden(() => _status.Value != ImageLoadingStatus.Loaded));
         }
         else
         {

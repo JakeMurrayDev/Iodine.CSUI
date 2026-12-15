@@ -125,7 +125,7 @@ static class Animation
         #region spring
         var width = Spring(() => open.Value ? 320f : 48f, SpringOptions.Stiff);
         return Div().HFull().OverflowHidden().Bg(t => t.Surface)
-            .Bind(() => width.Value, static (n, w) => n.StyleRef.Width = w);   // lays out again each frame
+            .W(() => width.Value);   // lays out again each frame
         #endregion
     }
 
