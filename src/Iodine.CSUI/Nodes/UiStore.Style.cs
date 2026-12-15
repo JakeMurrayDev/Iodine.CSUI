@@ -78,11 +78,25 @@ internal sealed partial class UiStore
         _textWrites.Clear();
     }
 
-    /// <summary>Drop the glyphs and lines of every shaped text node in <paramref name="top"/>'s subtree, and mark it for layout.</summary>
+    /// <summary>
+    /// Drop the glyphs and lines of every shaped text node in <paramref name="top"/>'s subtree, and mark it for layout. The
+    /// rows its virtual lists keep for reuse are out of the tree, but inherit from it again when they next show.
+    /// </summary>
     internal void ReshapeBelow(int top)
     {
         for (int n = top; ;)
         {
+            if ((Ui[n].Flags & UiFlags.Plan) != 0)
+            {
+                foreach (var list in VirtualLists)
+                {
+                    if (list.Node.Id == n)
+                    {
+                        list.ReshapeParked();
+                    }
+                }
+            }
+
             if ((Ui[n].Flags & UiFlags.Text) != 0)
             {
                 ref var run = ref Runs[Tree.Payload(n)];

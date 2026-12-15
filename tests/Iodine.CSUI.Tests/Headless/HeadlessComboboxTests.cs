@@ -511,6 +511,7 @@ public class HeadlessComboboxTests
         box.Open.Should().BeTrue();
         w.Advance(Ms(50));
         w.Window.Focused.Should().Be(input);
+        w.Get(Role.Dialog).Name.Should().Be("Fruit");
         w.Type("ch").Key(Key.Down).Key(Key.Enter);
         Value(box).Should().Be("Cherry");
         box.Open.Should().BeFalse();

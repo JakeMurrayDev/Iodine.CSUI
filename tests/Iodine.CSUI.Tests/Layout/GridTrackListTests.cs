@@ -58,6 +58,27 @@ public class GridTrackListTests
     });
 
     [Fact]
+    public void Tracks_dragged_beside_grids_that_change_how_many_they_have_allocate_nothing() => TestWindow.Run(() =>
+    {
+        var width = Signal(50f);
+        using var w = new TestWindow(() => Div().SizeFull().Children(
+            Div().Bind(() => width.Value, static (n, v) => n.GridCols(GridTrack.Px(v), GridTrack.Px(8), GridTrack.Fr())).Child(Div().H(10)),
+            Div().Bind(() => (int)(width.Value * 16) % 5, static (n, count) =>
+            {
+                ReadOnlySpan<GridTrack> tracks = [GridTrack.Fr(), GridTrack.Px(30), GridTrack.Fr(), GridTrack.Px(40), GridTrack.Fr(2)];
+                n.GridCols(tracks[..(count + 1)]);
+            }).Child(Div().H(10))));
+        Allocation.Steady(
+            i =>
+            {
+                width.Value += 0.0625f;
+                w.Window.Draw();
+            },
+            1000,
+            1000).Should().Be(0);
+    });
+
+    [Fact]
     public void Lists_in_use_outlive_every_sweep() => TestWindow.Run(() =>
     {
         var width = Signal(50f);

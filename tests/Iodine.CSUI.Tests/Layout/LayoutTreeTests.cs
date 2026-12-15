@@ -35,6 +35,24 @@ public class LayoutTreeTests
     }
 
     [Fact]
+    public void Taking_a_nodes_change_marks_leaves_everything_else_known_of_it()
+    {
+        const LayoutTree.RecordFlags marks = LayoutTree.RecordFlags.Changed | LayoutTree.RecordFlags.ChangedBelow
+            | LayoutTree.RecordFlags.States | LayoutTree.RecordFlags.StatesWithin;
+        var t = new LayoutTree();
+        int id = t.Alloc();
+        foreach (var flag in Enum.GetValues<LayoutTree.RecordFlags>())
+        {
+            t.Nodes[id].Flags |= flag;
+        }
+
+        var before = t.Nodes[id].Flags;
+        t.TakeChanges(id).Should().Be(ChangeMarks.Changed | ChangeMarks.Below | ChangeMarks.States | ChangeMarks.StatesWithin);
+        t.Nodes[id].Flags.Should().Be(before & ~marks);
+        t.TakeChanges(id).Should().Be(ChangeMarks.None);
+    }
+
+    [Fact]
     public void Growing_past_the_initial_capacity_keeps_the_free_map_in_step()
     {
         var t = new LayoutTree();

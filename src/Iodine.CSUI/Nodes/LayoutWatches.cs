@@ -319,6 +319,7 @@ public static class NodeLayout
     /// changes, so it is never a frame behind.
     /// </para>
     /// <para>Scrolling doesn't move it: the box is where the node sits in the ancestor's content.</para>
+    /// <para>A hidden node isn't laid out, so it keeps the size it had when it last showed.</para>
     /// </remarks>
     /// <param name="node">The node.</param>
     /// <param name="ancestor">The ancestor, or <see langword="default"/> for the window.</param>
@@ -344,7 +345,7 @@ public static class NodeLayout
     /// The result also holds the part of the window that the boxes around the node that clip (scroll views, boxes hiding
     /// their overflow) let it show in, and the window's size. A binding that reads it runs again when a layout, a
     /// scroll or a transform moves the node, or the window resizes, in the same frame, as with <see cref="BoundsIn"/>. A popup is
-    /// placed beside its trigger with this.
+    /// placed beside its trigger with this. A hidden node isn't laid out, so it keeps the size it had when it last showed.
     /// </remarks>
     /// <param name="node">The node.</param>
     /// <returns>Where the node is drawn, what it can show in, and the window's size.</returns>

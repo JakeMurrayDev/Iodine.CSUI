@@ -334,6 +334,9 @@ internal interface IVirtualList
     bool Horizontal { get; }
     void Dispose();
 
+    /// <summary>What the rows kept for reuse inherit has changed: drop their texts' glyphs, as was done for the rows that show.</summary>
+    void ReshapeParked();
+
     /// <summary>For <see cref="SignalWindow.CheckInvariants"/>: a row kept for reuse that is still linked into the tree, or default.</summary>
     Node ParkedInTree();
 }
@@ -498,6 +501,17 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     /// <value>The list's orientation.</value>
     public Orientation Orientation => _horizontal ? Orientation.Horizontal : Orientation.Vertical;
     bool IVirtualList.Horizontal => _horizontal;
+
+    void IVirtualList.ReshapeParked()
+    {
+        foreach (var slot in _spare)
+        {
+            if (slot.Node.IsAlive)
+            {
+                _node.Store.ReshapeBelow(slot.Node.Id);
+            }
+        }
+    }
 
     Node IVirtualList.ParkedInTree()
     {

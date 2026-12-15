@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Iodine.CSUI;
 
 /// <summary>What an app said about a node for assistive technology; everything else is worked out from the node.</summary>
@@ -19,6 +21,9 @@ internal sealed class AccessInfo
     public AccessPopup Popup;
     public bool Current;
     public bool Multiselectable;
+
+    /// <summary>Whether the node whose text names this one is the framework's choice, which a <see cref="Label"/> of its own wins over.</summary>
+    public bool NamedByDefault;
     public List<(AccessAction Action, Action<string?> Run)>? Handlers;
 }
 
@@ -99,43 +104,67 @@ internal sealed partial class UiStore
     /// <summary>Whether any node has been named by another's text: changes in a label then rename what it labels.</summary>
     internal bool AnyLabels;
 
-    Dictionary<int, Node>? _labelledBy, _labelFor;
+    Dictionary<int, Node>? _labelledBy;
+    Dictionary<int, List<Node>>? _labelFor;
 
     /// <summary>The node whose text names <paramref name="id"/>, or default.</summary>
     internal Node LabelledByOf(int id) => _labelledBy is { } d && d.TryGetValue(id, out var by) ? by : default;
 
-    /// <summary>The node <paramref name="id"/> is the label of, or default.</summary>
-    internal Node LabelForOf(int id) => _labelFor is { } d && d.TryGetValue(id, out var of) ? of : default;
+    /// <summary>The nodes <paramref name="id"/> is the label of.</summary>
+    internal ReadOnlySpan<Node> LabelForOf(int id) => _labelFor is { } d && d.TryGetValue(id, out var of) ? CollectionsMarshal.AsSpan(of) : default;
 
-    internal void Link(Node node, Node label)
+    /// <summary>Names <paramref name="node"/> by the text of <paramref name="label"/>.</summary>
+    /// <param name="node">The node to name.</param>
+    /// <param name="label">The node whose text names it.</param>
+    /// <param name="byDefault">Whether a <see cref="AccessInfo.Label"/> the node has, or is given later, wins.</param>
+    internal void Link(Node node, Node label, bool byDefault = false)
     {
-        AccessRef(node);
+        AccessRef(node).NamedByDefault = byDefault;
         AccessRef(label);
-        (_labelledBy ??= new())[node.Id] = label;
-        (_labelFor ??= new())[label.Id] = node;
+        Relate(_labelledBy ??= new(), _labelFor ??= new(), node, label);
         _describedBy ??= new();
         _describedFor ??= new();
         AnyLabels = true;
+    }
+
+    static void Relate(Dictionary<int, Node> by, Dictionary<int, List<Node>> of, Node node, Node text)
+    {
+        Unrelate(by, of, node.Id);
+        by[node.Id] = text;
+        if (!of.TryGetValue(text.Id, out var all))
+        {
+            of.Add(text.Id, all = new List<Node>(1));
+        }
+
+        all.Add(node);
+    }
+
+    static void Unrelate(Dictionary<int, Node> by, Dictionary<int, List<Node>> of, int id)
+    {
+        if (by.Remove(id, out var text) && of.TryGetValue(text.Id, out var all))
+        {
+            all.RemoveAll(n => n.Id == id);
+        }
     }
 
     internal void LinkDescription(Node node, Node description)
     {
         AccessRef(node);
         AccessRef(description);
-        (_describedBy ??= new())[node.Id] = description;
-        (_describedFor ??= new())[description.Id] = node;
+        Relate(_describedBy ??= new(), _describedFor ??= new(), node, description);
         _labelledBy ??= new();
         _labelFor ??= new();
         AnyLabels = true;
     }
 
-    Dictionary<int, Node>? _describedBy, _describedFor;
+    Dictionary<int, Node>? _describedBy;
+    Dictionary<int, List<Node>>? _describedFor;
 
     /// <summary>The node whose text describes <paramref name="id"/>, or default.</summary>
     internal Node DescribedByOf(int id) => _describedBy is { } d && d.TryGetValue(id, out var by) ? by : default;
 
-    /// <summary>The node <paramref name="id"/> describes, or default.</summary>
-    internal Node DescriptionForOf(int id) => _describedFor is { } d && d.TryGetValue(id, out var of) ? of : default;
+    /// <summary>The nodes <paramref name="id"/> describes.</summary>
+    internal ReadOnlySpan<Node> DescriptionForOf(int id) => _describedFor is { } d && d.TryGetValue(id, out var of) ? CollectionsMarshal.AsSpan(of) : default;
 
     Dictionary<int, Node>? _activeDescendant;
 
@@ -179,9 +208,9 @@ internal sealed partial class UiStore
             return;
         }
 
-        _labelledBy!.Remove(id);
+        Unrelate(_labelledBy!, _labelFor!, id);
         _labelFor!.Remove(id);
-        _describedBy!.Remove(id);
+        Unrelate(_describedBy!, _describedFor!, id);
         _describedFor!.Remove(id);
     }
 

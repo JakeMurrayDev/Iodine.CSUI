@@ -4,7 +4,8 @@ namespace Iodine.CSUI;
 /// Every list of grid tracks in use, found by its content, so equal lists are one number. A list made as a
 /// <see cref="GridTracks"/> value is kept for good, since nothing says when the app is done with it. One that only a
 /// store's styles use belongs to that store, which lets it go when a <see cref="Sweep"/> finds no style using it, and
-/// its place and arrays go to the next new list: a track dragged across the screen allocates nothing a frame.
+/// its place and arrays go to the next new list with as many tracks: a track dragged across the screen allocates nothing a
+/// frame, whatever other grids do meanwhile.
 /// </summary>
 internal static class GridTrackLists
 {
@@ -32,7 +33,10 @@ internal static class GridTrackLists
     static readonly Lock s_gate = new();
     static volatile Entry[] s_entries = [new Entry { Tracks = [], Names = [] }, default, default, default];
     static int[] s_buckets = new int[16];
-    static int s_top = 1, s_free;
+    static int s_top = 1;
+
+    /// <summary>The first place let go for each number of tracks, so a new list finds an array its size. Long lists share the last.</summary>
+    static readonly int[] s_free = new int[17];
 
     /// <summary>How many lists are held, the empty one aside.</summary>
     internal static int Count
@@ -42,9 +46,12 @@ internal static class GridTrackLists
             lock (s_gate)
             {
                 int free = 0;
-                for (int at = s_free; at != 0; at = s_entries[at].Next)
+                foreach (int first in s_free)
                 {
-                    free++;
+                    for (int at = first; at != 0; at = s_entries[at].Next)
+                    {
+                        free++;
+                    }
                 }
 
                 return s_top - 1 - free;
@@ -96,10 +103,11 @@ internal static class GridTrackLists
 
     static int Add(ReadOnlySpan<GridTrack> tracks, ReadOnlySpan<GridLineName> names, bool fill, bool subgrid, StyleTable? owner, int hash)
     {
-        int at = s_free;
+        ref int free = ref FreeOf(tracks.Length);
+        int at = free;
         if (at != 0)
         {
-            s_free = s_entries[at].Next;
+            free = s_entries[at].Next;
         }
         else
         {
@@ -133,6 +141,8 @@ internal static class GridTrackLists
         bucket = at;
         return at | e.Generation << IndexBits;
     }
+
+    static ref int FreeOf(int tracks) => ref s_free[Math.Min(tracks, s_free.Length - 1)];
 
     static void Grow()
     {
@@ -200,8 +210,9 @@ internal static class GridTrackLists
                 Unlink(at);
                 e.Generation = (e.Generation + 1) % Generations;
                 e.Owner = 0;
-                e.Next = s_free;
-                s_free = at;
+                ref int free = ref FreeOf(e.Tracks.Length);
+                e.Next = free;
+                free = at;
             }
 
             _owner.TrackLists = kept;

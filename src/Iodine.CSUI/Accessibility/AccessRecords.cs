@@ -375,21 +375,19 @@ internal sealed class AccessRecords(UiStore store, Node root)
         var tree = store.Tree;
         for (int a = id; a != 0; a = tree.Parent(a))
         {
-            if (store.LabelForOf(a) is { IsAlive: true } labelled)
+            QueueAll(store.LabelForOf(a));
+            QueueAll(store.DescriptionForOf(a));
+        }
+    }
+
+    void QueueAll(ReadOnlySpan<Node> nodes)
+    {
+        foreach (var node in nodes)
+        {
+            int rec = node.IsAlive ? RecordIn(node.Id) : -1;
+            if (rec >= 0)
             {
-                int rec = RecordIn(labelled.Id);
-                if (rec >= 0)
-                {
-                    Queue(_refill, ref Records[rec].Refill, rec);
-                }
-            }
-            if (store.DescriptionForOf(a) is { IsAlive: true } described)
-            {
-                int rec = RecordIn(described.Id);
-                if (rec >= 0)
-                {
-                    Queue(_refill, ref Records[rec].Refill, rec);
-                }
+                Queue(_refill, ref Records[rec].Refill, rec);
             }
         }
     }
@@ -831,10 +829,11 @@ internal sealed class AccessRecords(UiStore store, Node root)
             }
 
             name = info.Label ?? "";
-            if (store.AnyLabels && store.LabelledByOf(id) is { IsAlive: true } label)
+            if (store.AnyLabels && store.LabelledByOf(id) is { IsAlive: true } label && !(info.NamedByDefault && name.Length > 0))
             {
                 int by = label.Id;
-                var named = Name(r.Name, (store.Ui[by].Flags & UiFlags.Text) != 0 ? store.TextChars(by) : TextWithin(by, everything: true));
+                bool isValue = store.AccessOf(by)?.Role == Role.ComboBox;
+                var named = isValue ? "" : Name(r.Name, (store.Ui[by].Flags & UiFlags.Text) != 0 ? store.TextChars(by) : TextWithin(by, everything: true));
                 if (named.Length == 0 && store.AccessOf(by)?.Label is { Length: > 0 } own)
                 {
                     named = own;

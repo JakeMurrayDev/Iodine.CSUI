@@ -255,11 +255,25 @@ public sealed partial class Popup
     /// <param name="options">Where it goes against the trigger, or <see langword="null"/> for the popup's
     /// defaults.</param>
     /// <returns>The node.</returns>
-    /// <remarks>Put it in the <see cref="Portal"/>: a picker's or a menu's popup needs no other box.</remarks>
+    /// <remarks>Put it in the <see cref="Portal"/>: a picker's or a menu's popup needs no other box. It is named as its
+    /// trigger is, unless the app names it with <see cref="NodeExtensions.Label(Node, string)"/> or
+    /// <see cref="NodeExtensions.LabelledBy"/>.</remarks>
     public Node Popover(Node node, Role role, PositionerOptions? options = null)
     {
         Positioner(node, options);
+        NameAsTrigger(node);
         return MakeSurface(node, role, states: false);
+    }
+
+    /// <summary>Names a box by what names its trigger, the trigger's label or its words, unless the app names it.</summary>
+    void NameAsTrigger(Node node)
+    {
+        var store = node.Store;
+        var trigger = ActiveTriggerNow is { IsAlive: true } active ? active : _triggers.Count > 0 ? _triggers[0].Node : default;
+        if (trigger.IsAlive && !store.LabelledByOf(node.Id).IsAlive)
+        {
+            store.Link(node, store.LabelledByOf(trigger.Id) is { IsAlive: true } label ? label : trigger, byDefault: true);
+        }
     }
 
     Node MakeSurface(Node node, Role role, bool states)
